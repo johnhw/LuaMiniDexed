@@ -98,7 +98,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		  pConfig->GetEngineTypeId ()),
 	m_bIgnoreAllNotesOff (false),
 	m_UI (this, pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
-	m_PCKeyboard (this),
+	m_PCKeyboard { {this, 0}, {this, 1}, {this, 2}, {this, 3} },
 	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
 	m_Device (DevicePWM),
@@ -349,7 +349,7 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 		pScheduler->Yield();
 	}
 
-	m_PCKeyboard.Process (bPlugAndPlayUpdated);
+	for (auto &Keyboard : m_PCKeyboard) Keyboard.Process (bPlugAndPlayUpdated);
 
 	if (m_bUseSerial)
 	{

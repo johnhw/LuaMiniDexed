@@ -20,25 +20,33 @@
 #include "pckeyboard.h"
 #include <circle/devicenameservice.h>
 #include <circle/util.h>
+#include <circle/string.h>
 #include <assert.h>
 
 // The key reports (modifiers, 6 key codes) go to Lua, which turns them
 // into notes (lua/pckeyboard.lua)
 
-CPCKeyboard *CPCKeyboard::s_pThis = 0;
+CPCKeyboard *CPCKeyboard::s_pThis[MaxKeyboards];
 
-CPCKeyboard::CPCKeyboard (CMiniDexed *pSynthesizer)
+CPCKeyboard::CPCKeyboard (CMiniDexed *pSynthesizer, unsigned nIndex)
 :	CMIDIDevice (pSynthesizer),
+	m_nIndex (nIndex),
 	m_pKeyboard (0)
 {
-	s_pThis = this;
+	assert (nIndex < MaxKeyboards);
+	s_pThis[nIndex] = this;
 
-	AddDevice ("ukbd1");
+	m_Name[0] = '\0';
+	CString Name;
+	Name.Format ("ukbd%u", nIndex + 1);
+	strncpy (m_Name, Name, sizeof m_Name - 1);
+	m_Name[sizeof m_Name - 1] = '\0';
+	AddDevice (m_Name);
 }
 
 CPCKeyboard::~CPCKeyboard (void)
 {
-	s_pThis = 0;
+	s_pThis[m_nIndex] = 0;
 }
 
 void CPCKeyboard::Process (boolean bPlugAndPlayUpdated)
@@ -51,32 +59,43 @@ void CPCKeyboard::Process (boolean bPlugAndPlayUpdated)
 	if (m_pKeyboard == 0)
 	{
 		m_pKeyboard =
-			(CUSBKeyboardDevice *) CDeviceNameService::Get ()->GetDevice ("ukbd1", FALSE);
+			(CUSBKeyboardDevice *) CDeviceNameService::Get ()->GetDevice (m_Name, FALSE);
 		if (m_pKeyboard != 0)
 		{
-			m_pKeyboard->RegisterKeyStatusHandlerRaw (KeyStatusHandlerRaw);
+			static void (*const Handlers[MaxKeyboards]) (unsigned char, const unsigned char *) =
+				{ KeyStatusHandlerRaw<0>, KeyStatusHandlerRaw<1>,
+				  KeyStatusHandlerRaw<2>, KeyStatusHandlerRaw<3> };
+			m_pKeyboard->RegisterKeyStatusHandlerRaw (Handlers[m_nIndex]);
 
-			m_pKeyboard->RegisterRemovedHandler (DeviceRemovedHandler);
+			m_pKeyboard->RegisterRemovedHandler (DeviceRemovedHandler, this);
 		}
 	}
 }
 
+template <unsigned N>
 void CPCKeyboard::KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned char RawKeys[6])
 {
-	assert (s_pThis != 0);
+	if (s_pThis[N] != 0)
+	{
+		s_pThis[N]->Report (ucModifiers, RawKeys);
+	}
+}
 
+void CPCKeyboard::Report (unsigned char ucModifiers, const unsigned char RawKeys[6])
+{
 	u8 Report[7] = { ucModifiers };
 	memcpy (Report + 1, RawKeys, 6);
-	s_pThis->HandleRaw (MD_EV_KEYS, Report, sizeof Report);
+	HandleRaw (MD_EV_KEYS, Report, sizeof Report);
 }
 
 // Unplugged: a report with no key down, so that the keys held then are
 // let go (lua/pckeyboard.lua plays their note offs)
 void CPCKeyboard::DeviceRemovedHandler (CDevice *pDevice, void *pContext)
 {
-	assert (s_pThis != 0);
-	s_pThis->m_pKeyboard = 0;
+	CPCKeyboard *pThis = (CPCKeyboard *) pContext;
+	assert (pThis != 0);
+	pThis->m_pKeyboard = 0;
 
 	u8 Report[7] = { 0 };
-	s_pThis->HandleRaw (MD_EV_KEYS, Report, sizeof Report);
+	pThis->HandleRaw (MD_EV_KEYS, Report, sizeof Report);
 }

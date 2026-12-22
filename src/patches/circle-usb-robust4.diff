@@ -1,0 +1,54 @@
+--- a/lib/usb/usbdevice.cpp
++++ b/lib/usb/usbdevice.cpp
+@@ -30,7 +30,8 @@
+ #include <circle/debug.h>
+ #include <assert.h>
+ 
+-#define MAX_CONFIG_DESC_SIZE		1024		// best guess
++#define MAX_CONFIG_DESC_SIZE		4096		// MiniDexed: was 1024, a "best guess": a
++						// synth with USB audio and MIDI went past it (DEV-D8)
+ 
+ static const char FromDevice[] = "usbdev";
+ 
+--- a/lib/usb/usbconfigparser.cpp
++++ b/lib/usb/usbconfigparser.cpp
+@@ -36,7 +36,7 @@
+ 	assert (m_pBuffer != 0);
+ 	
+ 	if (   m_nBufLen < 4		// wTotalLength must exist
+-	    || m_nBufLen > 1024)	// best guess
++	    || m_nBufLen > 4096)	// MiniDexed: as usbdevice.cpp's (was 1024)
+ 	{
+ 		return;
+ 	}
+--- a/lib/sound/hdmisoundbasedevice.cpp
++++ b/lib/sound/hdmisoundbasedevice.cpp
+@@ -202,6 +202,8 @@
+ 			CLogger::Get ()->Write (From, LogError,
+ 						"Requires HDMI display with audio support");
+ 
++			PeripheralExit ();	// (MiniDexed)
++
+ 			m_State = HDMISoundError;
+ 
+ 			return FALSE;
+@@ -234,7 +236,18 @@
+ 		// TODO? manage clocks for RASPPI >= 4
+ 		m_ulAudioClockRate = 108000000UL;
+ 		m_ulPixelClockRate = CMachineInfo::Get ()->GetClockRate (CLOCK_ID_PIXEL_BVB);
+-		assert (m_ulPixelClockRate <= 340000000UL);
++		// MiniDexed: refused, not asserted (a 4K60 mode's 594 MHz halted
++		// at every boot while that display was attached: DEV-D12)
++		if (m_ulPixelClockRate > 340000000UL)
++		{
++			CLogger::Get ()->Write (From, LogError,
++						"Pixel clock %lu Hz: HDMI sound needs 340 MHz at most (not 4K60)",
++						m_ulPixelClockRate);
++
++			m_State = HDMISoundError;
++
++			return FALSE;
++		}
+ #endif
+ 
+ #ifdef HDMI_DEBUG

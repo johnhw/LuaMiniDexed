@@ -32,7 +32,12 @@ class CMiniDexed;
 class CPCKeyboard : public CMIDIDevice
 {
 public:
-	CPCKeyboard (CMiniDexed *pSynthesizer);
+	// One for each USB keyboard: ukbd1, ukbd2, ... (DEV-D9: only ukbd1
+	// was used, so a keypad beside a keyboard, or a receiver that types on
+	// its second interface, did nothing)
+	static const unsigned MaxKeyboards = 4;
+
+	CPCKeyboard (CMiniDexed *pSynthesizer, unsigned nIndex);
 	~CPCKeyboard (void);
 
 	void Process (boolean bPlugAndPlayUpdated);
@@ -42,14 +47,18 @@ protected:
 	unsigned GetRawKind (void) const override { return MD_EV_KEYS; }
 
 private:
+	template <unsigned N>
 	static void KeyStatusHandlerRaw (unsigned char ucModifiers, const unsigned char RawKeys[6]);
+	void Report (unsigned char ucModifiers, const unsigned char RawKeys[6]);
 
 	static void DeviceRemovedHandler (CDevice *pDevice, void *pContext);
 
 private:
+	unsigned m_nIndex;
+	char m_Name[8];			// ukbdN
 	CUSBKeyboardDevice * volatile m_pKeyboard;
 
-	static CPCKeyboard *s_pThis;
+	static CPCKeyboard *s_pThis[MaxKeyboards];
 };
 
 #endif

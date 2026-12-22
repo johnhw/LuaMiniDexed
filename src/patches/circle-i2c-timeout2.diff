@@ -1,0 +1,112 @@
+--- a/lib/i2cmaster.cpp
++++ b/lib/i2cmaster.cpp
+@@ -37,8 +37,17 @@
+ // next second fails at once, so a stuck bus costs about 20 ms a second.
+ static const unsigned BaseTimeoutUs = 20000;
+ static const unsigned StuckHoldUs = 1000000;
+-static unsigned s_nStuckSince = 0;
+-static boolean s_bStuck = FALSE;
++// The hold is kept per bus and address (DEV-D13: one shared by every bus
++// failed the DAC's probe at boot for a second after the LCD's timed out)
++#define STUCK_SLOTS	8
++static unsigned s_nStuckSince[STUCK_SLOTS];
++static boolean s_bStuck[STUCK_SLOTS];
++static unsigned StuckSlot (unsigned nDevice, u8 ucAddress)
++{
++	return (nDevice * 31 + ucAddress) % STUCK_SLOTS;
++}
++static u8 s_ucStuckAddress[STUCK_SLOTS];
++static unsigned s_nStuckDevice[STUCK_SLOTS];
+ 
+ static unsigned TransferLimitUs (unsigned nCount, unsigned nClockSpeed)
+ {
+@@ -50,20 +59,29 @@
+ 	return CTimer::GetClockTicks () - nStart > nLimitUs;
+ }
+ 
+-static boolean BusStuck (void)
++static boolean BusStuck (unsigned nDevice, u8 ucAddress)
+ {
+-	if (s_bStuck && CTimer::GetClockTicks () - s_nStuckSince < StuckHoldUs)
++	const unsigned i = StuckSlot (nDevice, ucAddress);
++	if (   s_bStuck[i]
++	    && s_nStuckDevice[i] == nDevice && s_ucStuckAddress[i] == ucAddress
++	    && CTimer::GetClockTicks () - s_nStuckSince[i] < StuckHoldUs)
+ 	{
+ 		return TRUE;
+ 	}
+-	s_bStuck = FALSE;
++	if (s_nStuckDevice[i] == nDevice && s_ucStuckAddress[i] == ucAddress)
++	{
++		s_bStuck[i] = FALSE;
++	}
+ 	return FALSE;
+ }
+ 
+-static void SetStuck (void)
++static void SetStuck (unsigned nDevice, u8 ucAddress)
+ {
+-	s_bStuck = TRUE;
+-	s_nStuckSince = CTimer::GetClockTicks ();
++	const unsigned i = StuckSlot (nDevice, ucAddress);
++	s_bStuck[i] = TRUE;
++	s_nStuckDevice[i] = nDevice;
++	s_ucStuckAddress[i] = ucAddress;
++	s_nStuckSince[i] = CTimer::GetClockTicks ();
+ }
+ 
+ #if RASPPI < 4
+@@ -226,7 +244,7 @@
+ 		return -I2C_MASTER_INALID_PARM;
+ 	}
+ 
+-	if (BusStuck ())
++	if (BusStuck (m_nDevice, ucAddress))
+ 	{
+ 		return -I2C_MASTER_TIMEOUT;
+ 	}
+@@ -287,7 +305,7 @@
+ 	{
+ 		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
+ 		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
+-		SetStuck ();
++		SetStuck (m_nDevice, ucAddress);
+ 
+ 		nResult = -I2C_MASTER_TIMEOUT;
+ 	}
+@@ -329,7 +347,7 @@
+ 		return -I2C_MASTER_INALID_PARM;
+ 	}
+ 
+-	if (BusStuck ())
++	if (BusStuck (m_nDevice, ucAddress))
+ 	{
+ 		return -I2C_MASTER_TIMEOUT;
+ 	}
+@@ -390,7 +408,7 @@
+ 	{
+ 		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
+ 		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
+-		SetStuck ();
++		SetStuck (m_nDevice, ucAddress);
+ 
+ 		nResult = -I2C_MASTER_TIMEOUT;
+ 	}
+@@ -436,7 +454,7 @@
+ 		return -I2C_MASTER_INALID_PARM;
+ 	}
+ 
+-	if (BusStuck ())
++	if (BusStuck (m_nDevice, ucAddress))
+ 	{
+ 		return -I2C_MASTER_TIMEOUT;
+ 	}
+@@ -530,7 +548,7 @@
+ 	{
+ 		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
+ 		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
+-		SetStuck ();
++		SetStuck (m_nDevice, ucAddress);
+ 
+ 		nResult = -I2C_MASTER_TIMEOUT;
+ 	}
