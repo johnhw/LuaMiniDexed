@@ -84,6 +84,12 @@ public:
 
 	static u8 GetInstanceCount() { return s_nInstanceCount; }
 
+	// At boot, before the files are read: an upload a power cut stopped
+	// between its renames (Store) left NAME.old and no NAME: put back.
+	// A NAME.part beside NAME is what is left of a cut upload: removed.
+	// pFolder: e.g. "SD:/" (the firmware's and the network's files)
+	static void RecoverUploads(const char* pFolder);
+
 private:
 	void Command(char* pLine);
 

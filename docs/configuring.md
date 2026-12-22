@@ -867,6 +867,13 @@ FTP's user and password are `admin` and `admin` until you set `network.ftp_user`
 `network.ftp_password`; the log warns while the password is the default. FTP sends them
 unencrypted, so it too is for a network you trust.
 
+An upload replaces a file only once all of it has arrived; a cancelled or broken
+transfer leaves the old file as it was. If the power goes in the instant the new
+file takes the old one's place, the next boot puts the old one back (in the card's
+top folder, where `config.txt`, the kernel and `wpa_supplicant.conf` are; Lua puts
+back its own files). Even so, don't switch off while a kernel or `config.txt` is
+being sent: the Pi's firmware reads those before MiniDexed can repair anything.
+
 ### OSC
 
 With `network.osc = true`, MiniDexed takes Open Sound Control on UDP port 8000, from a

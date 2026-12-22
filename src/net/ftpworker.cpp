@@ -829,6 +829,58 @@ void CFTPWorker::Store(const char* pArgs)
 		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
 }
 
+void CFTPWorker::RecoverUploads(const char* pFolder)
+{
+	DIR Dir;
+	FILINFO Entry;
+	if (f_opendir(&Dir, pFolder) != FR_OK)
+		return;
+
+	const size_t nFolder = strlen(pFolder);
+	const bool bSlash = nFolder > 0 && pFolder[nFolder - 1] == '/';
+	char Name[FF_LFN_BUF + 1], Path[FF_LFN_BUF + 8], Other[FF_LFN_BUF + 8];
+	unsigned nRestored = 0, nRemoved = 0;
+	while (f_readdir(&Dir, &Entry) == FR_OK && Entry.fname[0] != '\0')
+	{
+		if (Entry.fattrib & AM_DIR)
+			continue;
+		const size_t nLength = strlen(Entry.fname);
+		size_t nSuffix = 0;
+		if (nLength > 4 && strcasecmp(Entry.fname + nLength - 4, ".old") == 0)
+			nSuffix = 4;
+		else if (nLength > 5 && strcasecmp(Entry.fname + nLength - 5, ".part") == 0)
+			nSuffix = 5;
+		if (nSuffix == 0 || nFolder + nLength + 2 > sizeof Path)
+			continue;
+
+		memcpy(Name, Entry.fname, nLength - nSuffix);
+		Name[nLength - nSuffix] = '\0';
+		snprintf(Path, sizeof Path, "%s%s%s", pFolder, bSlash ? "" : "/", Name);
+		snprintf(Other, sizeof Other, "%s%s%s", pFolder, bSlash ? "" : "/", Entry.fname);
+		FILINFO Info;
+		const bool bThere = f_stat(Path, &Info) == FR_OK;
+		if (nSuffix == 4 && !bThere)
+		{
+			if (f_rename(Other, Path) == FR_OK)
+			{
+				CLogger::Get()->Write("ftpd", LogWarning,
+					"%s put back (an upload a power cut stopped)", Path);
+				nRestored++;
+			}
+		}
+		else if (nSuffix == 5 && bThere)
+		{
+			if (f_unlink(Other) == FR_OK)
+				nRemoved++;
+		}
+	}
+	f_closedir(&Dir);
+	if (nRemoved > 0)
+		CLogger::Get()->Write("ftpd", LogNotice,
+			"%u uploads cut short removed from %s", nRemoved, pFolder);
+	(void) nRestored;
+}
+
 void CFTPWorker::Delete(const char* pArgs)
 {
 	CString Path;

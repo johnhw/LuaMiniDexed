@@ -20,6 +20,7 @@
 #include "kernel.h"
 #include "bootguard.h"
 #include "bootmark.h"
+#include "net/ftpworker.h"
 #include "luaapi.h"
 #include "gpio.h"
 #include <circle/logger.h>
@@ -95,6 +96,11 @@ bool CKernel::Initialize (void)
 	{
 		m_Lua.SetSafe (true);
 	}
+
+	// An FTP upload a power cut stopped between its two renames left only
+	// NAME.old: put back before anything reads it (the network's
+	// wpa_supplicant.conf, the next boot's config.txt and kernel)
+	CFTPWorker::RecoverUploads ("SD:/");
 
 	mLogger.RegisterPanicHandler (PanicHandler);
 
