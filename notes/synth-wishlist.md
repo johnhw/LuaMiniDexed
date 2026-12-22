@@ -164,8 +164,9 @@ HID pads, wired Xbox 360 and Xbox One, PS3, PS4 and Switch Pro.
 
 - **The reference:** the basic 32 algorithms must run as fast as at lua-1.4.1 and
   lua-1.5 (tests/hw/synthbench.lua on the Pi, alternating kernels built from those tags
-  and from the current tree, every hash the same). Check this first: Phase D left about
-  0.8% (1876 against 1861 ns a note a block) still to find.
+  and from the current tree, every hash the same). Phase D's cost when unused, 0.8% at
+  first, is now about 0.5% (1870 against 1861 ns a note a block: e1b7b38, ac58c94,
+  the per-block work cut to a word test and the cold fields moved out of the hot part).
 - **Unextended voices:** the target is no cost at all from the extra filters, the extra
   algorithms and the waveshaping when a TG doesn't use them; under 5% is the limit.
 - **The tight presets still fit:** after each feature, run the load test of the
