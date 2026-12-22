@@ -239,6 +239,8 @@ function M.run(log)
   end
   local was_shown = config.get("display.show_cc_edits")
   config.set("display.show_cc_edits", true)
+  local quiet = menu.EditQuiet
+  menu.EditQuiet = 0                    -- shown() presses a key just before
   learn.forget()
   arm("tg1.resonance", "TG1 Resonance")
   cc(47, 10)
@@ -259,6 +261,11 @@ function M.run(log)
   config.set("display.show_cc_edits", false)
   text = shown(function() midi.input("virtual", 0xB0, 20, 30) end)
   check("not shown: the setting off", text:find("Cutoff", 1, true), nil)
+  config.set("display.show_cc_edits", true)
+  menu.EditQuiet = 2000                 -- just after a key: the user is at the keys
+  text = shown(function() midi.input("virtual", 0xB0, 20, 60) end)
+  check("not shown: just after a key", text:find("Cutoff", 1, true), nil)
+  menu.EditQuiet = quiet
   config.set("display.show_cc_edits", was_shown)
   midi.input("virtual", 0xB0, 22, 0)
   midi.set_cc(map)
