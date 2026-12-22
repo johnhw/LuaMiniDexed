@@ -247,7 +247,9 @@ function M.unload(name)
 end
 
 local function compile(name, source)
-  local chunk, err = loadstring(source, "@" .. name)
+  -- (text only: LuaJIT does not check bytecode, and a corrupt file that
+  -- looks like it could crash the Pi)
+  local chunk, err = load(source, "@" .. name, "t")
   -- the interpreter runs it, so that the watchdog can stop it if it
   -- hangs (compiled code cannot be stopped)
   if chunk and not M.Compile then jit.off(chunk, true) end

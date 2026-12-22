@@ -969,7 +969,9 @@ int CLuaEngine::SDSearcher (lua_State *L)
 		LOGWARN ("%s is edited, or not build %s's: it is used", pPath, s_OtherBuild);
 	}
 
-	if (luaL_loadfile (L, pPath) == 0)
+	// (text only: LuaJIT does not check bytecode, which a corrupt file
+	// could look like)
+	if (luaL_loadfilex (L, pPath, "t") == 0)
 	{
 		lua_pushstring (L, pPath);
 		lua_pushcclosure (L, CardModule, 2);	// the chunk, run by it

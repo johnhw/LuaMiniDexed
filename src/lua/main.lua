@@ -292,7 +292,7 @@ local function run_startup()
   local text = f:read("*a")
   f:close()
   text = (text or ""):gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
-  local chunk, err = load(text, "@" .. M.StartupFile)
+  local chunk, err = load(text, "@" .. M.StartupFile, "t")    -- (no bytecode: see scripts.lua)
   if not chunk then log.error("%s", err) return end       -- it is there, but broken
   log("Running %s", M.StartupFile)
   jit.off(chunk, true)          -- interpreted: the watchdog can stop it
