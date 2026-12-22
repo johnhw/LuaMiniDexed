@@ -1,0 +1,13 @@
+--- a/lib/string.cpp
++++ b/lib/string.cpp
+@@ -199,7 +199,9 @@
+ {
+ 	if (m_pBuffer == 0)
+ 	{
+-		return *pString == '\0';
++		// MiniDexed: an empty string is equal to "" only (this gave 0,
++		// equal, for every other one: an FTP login of nothing matched)
++		return *pString == '\0' ? 0 : -1;
+ 	}
+ 
+ 	return strcmp (m_pBuffer, pString);

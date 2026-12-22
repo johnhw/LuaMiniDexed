@@ -356,7 +356,13 @@ void CFTPWorker::ReplyPath(TFTPStatus StatusCode)
 
 bool CFTPWorker::LoggedIn() const
 {
-	return m_User.Compare(m_pExpectedUser) == 0 && m_Password.Compare(m_pExpectedPassword) == 0;
+	// (by strcmp: Circle's CString::Compare took an empty string as equal
+	// to any other, so FTP needed no login: circle-string-compare.diff)
+	const char* pUser = m_User;
+	const char* pPassword = m_Password;
+	return    m_pExpectedUser != nullptr && m_pExpectedPassword != nullptr
+	       && strcmp(pUser ? pUser : "", m_pExpectedUser) == 0
+	       && strcmp(pPassword ? pPassword : "", m_pExpectedPassword) == 0;
 }
 
 bool CFTPWorker::CheckLoggedIn()
