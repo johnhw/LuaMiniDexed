@@ -778,6 +778,21 @@ end
 -- the boot is over (main.lua), which saves reading M.LastGood (about
 -- 13 ms on a Pi 4) while the boot waits for it
 local unkept, booted = nil, false
+
+-- The path of a table in v that contains itself ("modules.x.y"), or nil:
+-- such settings cannot be copied or resolved (a stack overflow)
+local function cycle(v, path, open)
+  if type(v) ~= "table" then return nil end
+  if open[v] then return path end
+  open[v] = true
+  for k, x in pairs(v) do
+    local found = cycle(x, path == "" and tostring(k) or path .. "." .. tostring(k), open)
+    if found then return found end
+  end
+  open[v] = nil
+  return nil
+end
+
 function M.keep()
   booted = true
   local text = unkept
@@ -834,6 +849,11 @@ function M.load(path, platform)
     -- leaves on FAT: not kept as the last good one, which is used instead
     root, err = nil, "it is empty (0 bytes)"
   end
+  local looped = root and cycle(root, "", {})
+  if looped then
+    root, err = nil, ("%s contains itself"):format(looped)
+  end
+  local good = root ~= nil
   local used = path
   if not root then
     if err then
@@ -849,14 +869,12 @@ function M.load(path, platform)
     end
     if system then
       root = run(M.LastGood, platform)
+      if root and cycle(root, "", {}) then root = nil end
       if root then
         used = M.LastGood
         log.warn("using %s", M.LastGood)
       end
     end
-  elseif system then
-    unkept = text
-    if booted then M.keep() end
   end
 
   if level >= 2 and root then  -- (before resolve: what derives from them follows)
@@ -875,6 +893,10 @@ function M.load(path, platform)
   if system then
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
+    if good and used == path and text then
+      unkept = text     -- (only now: it resolved)
+      if booted then M.keep() end
+    end
   end
   return c, err
 end
