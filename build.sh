@@ -73,9 +73,20 @@ fi
 # empty name string, a hub's over-current or supply change, a status read
 # that fails, a MIDI packet size under 4, HID report descriptors that are
 # truncated, too long or describe more axes, hats or buttons than fit
-for P in src/patches/circle-*.diff; do
+# usb-robust2: a HID device (a keyboard) or a hub is not stopped for good by
+# one transfer error (its keys let go, the request again in 500 ms), and a
+# hub port switched off by an over-current is powered again once it has gone
+# tcp-fin: a TCP receive tells an orderly close (FIN) from a reset (an FTP
+# upload cut short by a reset is not taken as complete)
+# (each one applied is taken off first, the last first, then all applied in
+# order: a patch on top of another one, as usb-robust2 on usb-robust, keeps
+# the first from looking applied)
+for P in $(ls -r src/patches/circle-*.diff); do
 	(cd circle-stdlib/libs/circle && \
-		(git apply -R --check ../../../$P 2>/dev/null || git apply ../../../$P))
+		(! git apply -R --check ../../../$P 2>/dev/null || git apply -R ../../../$P))
+done
+for P in src/patches/circle-*.diff; do
+	(cd circle-stdlib/libs/circle && git apply ../../../$P)
 done
 # and to its WLAN's hostap (a submodule of Circle's: src/patches/hostap-*.diff):
 # wpa-ssid: CWPASupplicant::GetSSID, the network connected to (md_net_ssid)

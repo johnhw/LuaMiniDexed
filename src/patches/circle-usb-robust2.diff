@@ -1,0 +1,206 @@
+--- a/include/circle/usb/usbhiddevice.h
++++ b/include/circle/usb/usbhiddevice.h
+@@ -24,6 +24,7 @@
+ #include <circle/usb/usbendpoint.h>
+ #include <circle/usb/usbrequest.h>
+ #include <circle/usb/usbhostcontroller.h>
++#include <circle/timer.h>
+ #include <circle/types.h>
+ 
+ class CUSBHIDDevice : public CUSBFunction
+@@ -59,6 +60,9 @@
+ 
+ 	static void SendCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
+ 
++	// MiniDexed: after a transfer error, the request again a little later
++	static void RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext);
++
+ private:
+ 	unsigned m_nMaxReportSize;
+ 
+@@ -66,6 +70,8 @@
+ 	CUSBEndpoint *m_pEndpointOut;		// interrupt out EP (optional)
+ 
+ 	u8 *m_pReportBuffer;
++
++	TKernelTimerHandle m_hRetryTimer;	// MiniDexed
+ };
+ 
+ #endif
+--- a/include/circle/usb/usbstandardhub.h
++++ b/include/circle/usb/usbstandardhub.h
+@@ -27,6 +27,7 @@
+ #include <circle/usb/usbdevice.h>
+ #include <circle/usb/usbhostcontroller.h>
+ #include <circle/numberpool.h>
++#include <circle/timer.h>
+ #include <circle/types.h>
+ 
+ class CUSBStandardHub : public CUSBFunction
+@@ -56,6 +57,9 @@
+ 	void HandlePortStatusChange (void);
+ 	friend class CUSBHostController;
+ 
++	// MiniDexed: after a transfer error, the status request again later
++	static void RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext);
++
+ private:
+ 	TUSBHubDescriptor *m_pHubDesc;
+ 
+@@ -74,6 +78,9 @@
+ 
+ 	unsigned m_nDeviceNumber;
+ 	static CNumberPool s_DeviceNumberPool;
++
++	TKernelTimerHandle m_hRetryTimer;		// MiniDexed
++	u8 m_nRepowered[USB_HUB_MAX_PORTS];		// after an over-current
+ };
+ 
+ #endif
+--- a/lib/usb/usbhiddevice.cpp
++++ b/lib/usb/usbhiddevice.cpp
+@@ -30,7 +30,8 @@
+ 	m_nMaxReportSize (nMaxReportSize),
+ 	m_pReportEndpoint (0),
+ 	m_pEndpointOut (0),
+-	m_pReportBuffer (0)
++	m_pReportBuffer (0),
++	m_hRetryTimer (0)
+ {
+ 	if (m_nMaxReportSize > 0)
+ 	{
+@@ -41,6 +42,12 @@
+ 
+ CUSBHIDDevice::~CUSBHIDDevice (void)
+ {
++	if (m_hRetryTimer != 0)
++	{
++		CTimer::Get ()->CancelKernelTimer (m_hRetryTimer);
++		m_hRetryTimer = 0;
++	}
++
+ 	delete [] m_pReportBuffer;
+ 	m_pReportBuffer = 0;
+ 
+@@ -228,6 +235,22 @@
+ 			if (pURB->GetUSBError () != USBErrorFrameOverrun)
+ 			{
+ 				bRestart = FALSE;
++
++				// MiniDexed: one error (a poor cable, a sag on a hub)
++				// stopped the device for good, its keys held down.
++				// An empty report (all keys up), then the request
++				// again in 500 ms (an unplugged device is removed by
++				// its hub before long: the destructor cancels it)
++				if (m_pReportBuffer != 0 && m_nMaxReportSize > 0)
++				{
++					memset (m_pReportBuffer, 0, m_nMaxReportSize);
++					ReportHandler (m_pReportBuffer, m_nMaxReportSize);
++				}
++				if (m_hRetryTimer == 0)
++				{
++					m_hRetryTimer = CTimer::Get ()->StartKernelTimer (
++						MSEC2HZ (500), RetryStub, 0, this);
++				}
+ 			}
+ 		}
+ 	}
+@@ -239,6 +262,18 @@
+ 	{
+ 		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
+ 	}
++}
++
++void CUSBHIDDevice::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext)
++{
++	CUSBHIDDevice *pThis = (CUSBHIDDevice *) pContext;
++	assert (pThis != 0);
++
++	pThis->m_hRetryTimer = 0;
++	if (!pThis->StartRequest ())
++	{
++		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
++	}
+ }
+ 
+ void CUSBHIDDevice::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
+--- a/lib/usb/usbstandardhub.cpp
++++ b/lib/usb/usbstandardhub.cpp
+@@ -44,17 +44,25 @@
+ 	, m_pHubInfo (0)
+ #endif
+ 	, m_nDeviceNumber (0)		// not assigned
++	, m_hRetryTimer (0)
+ {
+ 	for (unsigned nPort = 0; nPort < USB_HUB_MAX_PORTS; nPort++)
+ 	{
+ 		m_pDevice[nPort] = 0;
+ 		m_pStatus[nPort] = 0;
+ 		m_bPortConfigured[nPort] = FALSE;
++		m_nRepowered[nPort] = 0;
+ 	}
+ }
+ 
+ CUSBStandardHub::~CUSBStandardHub (void)
+ {
++	if (m_hRetryTimer != 0)
++	{
++		CTimer::Get ()->CancelKernelTimer (m_hRetryTimer);
++		m_hRetryTimer = 0;
++	}
++
+ 	if (m_nDeviceNumber != 0)
+ 	{
+ 		CDeviceNameService::Get ()->RemoveDevice (DevicePrefix, m_nDeviceNumber, FALSE);
+@@ -514,11 +522,29 @@
+ 		{
+ 			StartStatusChangeRequest ();
+ 		}
++		else if (m_hRetryTimer == 0)
++		{
++			// MiniDexed: one error stopped the hub's plug and unplug
++			// for good (a device unplugged then never removed, its
++			// notes held). Again in 500 ms (a hub unplugged is removed
++			// by its parent before long: the destructor cancels it)
++			m_hRetryTimer = CTimer::Get ()->StartKernelTimer (MSEC2HZ (500),
++									  RetryStub, 0, this);
++		}
+ 	}
+ 
+ 	delete pURB;
+ }
+ 
++void CUSBStandardHub::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext)
++{
++	CUSBStandardHub *pThis = (CUSBStandardHub *) pContext;
++	assert (pThis != 0);
++
++	pThis->m_hRetryTimer = 0;
++	pThis->StartStatusChangeRequest ();
++}
++
+ void CUSBStandardHub::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
+ {
+ 	CUSBStandardHub *pThis = (CUSBStandardHub *) pContext;
+@@ -589,6 +615,21 @@
+ 			GetHost ()->ControlMessage (GetEndpoint0 (),
+ 				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
+ 				CLEAR_FEATURE, C_PORT_OVER_CURRENT, nPort+1, 0, 0);
++
++			// MiniDexed: the hub switched the port off; once the
++			// over-current has gone, on again (a device's inrush on
++			// plugging in left the port dead until a reboot). At most
++			// 3 times: a short is left off
++			if (   !(m_pStatus[nPort]->wPortStatus & PORT_OVER_CURRENT__MASK)
++			    && !(m_pStatus[nPort]->wPortStatus & PORT_POWER__MASK)
++			    && m_nRepowered[nPort] < 3)
++			{
++				m_nRepowered[nPort]++;
++				CLogger::Get ()->Write (FromHub, LogWarning, "Port %u powered again", nPort+1);
++				GetHost ()->ControlMessage (GetEndpoint0 (),
++					REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
++					SET_FEATURE, PORT_POWER, nPort+1, 0, 0);
++			}
+ 		}
+ 
+ 		if (usChangeStatus & C_PORT_ENABLE__MASK)
