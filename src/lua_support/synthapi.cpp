@@ -204,7 +204,7 @@ void md_tg_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
 
 void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
 {
-	if (pKeys != 0) s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
+	if (pKeys != 0 && s_pEngine != 0) s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
 }
 
 void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)

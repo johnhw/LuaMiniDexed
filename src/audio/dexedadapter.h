@@ -636,14 +636,18 @@ private:
 			Event.nSeq = m_nSeq++;
 
 			// A panic or notes off drops the note ons still waiting
-			// (queued before it, due later): a strum stops too
+			// (queued before it, due later): a strum stops too. A
+			// panic (also a full reset's) drops every event due later:
+			// a delayed sustain or hold would come on after it, and
+			// every note then hang
 			if (EndsAll (Event))
 			{
+				const bool bPanic = Event.A == ControlPanic;
 				unsigned j = 0;
 				for (unsigned i = 0; i < m_nPending; i++)
 				{
 					const TEvent &rOld = m_Pending[i];
-					if (!(   rOld.Type == EventKeyDown
+					if (!(   (bPanic || rOld.Type == EventKeyDown)
 					      && (int32_t) (rOld.nTime - Event.nTime) > 0))
 					{
 						m_Pending[j++] = rOld;
