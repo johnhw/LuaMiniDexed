@@ -758,6 +758,12 @@ void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 
 void CLuaEngine::EnableWatchdog (bool bEnable)
 {
+	if (bEnable && !m_bWatchdogEnabled)
+	{
+		// (the hard stop too counts from now: on again at the end of a
+		// long pass it was off for, it stopped what came next at once)
+		m_nTickBegin = CTimer::GetClockTicks ();
+	}
 	if (bEnable)
 	{
 		m_nTickStart = CTimer::GetClockTicks ();
