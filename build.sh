@@ -78,13 +78,11 @@ fi
 # hub port switched off by an over-current is powered again once it has gone
 # tcp-fin: a TCP receive tells an orderly close (FIN) from a reset (an FTP
 # upload cut short by a reset is not taken as complete)
-# (each one applied is taken off first, the last first, then all applied in
-# order: a patch on top of another one, as usb-robust2 on usb-robust, keeps
-# the first from looking applied)
-for P in $(ls -r src/patches/circle-*.diff); do
-	(cd circle-stdlib/libs/circle && \
-		(! git apply -R --check ../../../$P 2>/dev/null || git apply -R ../../../$P))
-done
+# (Circle's tracked files are reset first, then all applied in order: every
+# change in it is these patches', and a patch changed since a tree had it,
+# or one on top of another, as usb-robust2 on usb-robust, could be neither
+# taken off nor applied)
+(cd circle-stdlib/libs/circle && git checkout -- .)
 for P in src/patches/circle-*.diff; do
 	(cd circle-stdlib/libs/circle && git apply ../../../$P)
 done

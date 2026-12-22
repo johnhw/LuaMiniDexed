@@ -50,11 +50,8 @@ then
 	echo "*** Configuring and building circle-stdlib for QEMU (raspi3b)"
 	# build.sh's changes to Circle (src/patches/circle-*.diff). A changed
 	# patch needs --full
-	# (as build.sh: those applied taken off, the last first, then all applied)
-	for P in $(ls -r src/patches/circle-*.diff); do
-		(cd circle-stdlib/libs/circle && \
-			(! git apply -R --check ../../../$P 2>/dev/null || git apply -R ../../../$P))
-	done
+	# (as build.sh: Circle's tracked files reset, then all applied)
+	(cd circle-stdlib/libs/circle && git checkout -- .)
 	for P in src/patches/circle-*.diff; do
 		(cd circle-stdlib/libs/circle && git apply ../../../$P)
 	done

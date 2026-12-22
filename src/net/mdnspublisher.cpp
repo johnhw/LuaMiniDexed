@@ -175,7 +175,10 @@ void CmDNSPublisher::Run (void)
 		{
 			for (unsigned n = 0; n < 64; n++)
 			{
-				if (m_pSocket->Receive (m_Buffer, sizeof m_Buffer, MSG_DONTWAIT) <= 0)
+				// (not into m_Buffer: UnpublishService builds its
+				// goodbye in it, under m_Mutex)
+				static u8 Drained[1600];
+				if (m_pSocket->Receive (Drained, sizeof Drained, MSG_DONTWAIT) <= 0)
 				{
 					break;
 				}

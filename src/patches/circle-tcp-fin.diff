@@ -15,3 +15,16 @@
  		case TCPStateClosing:
  		case TCPStateLastAck:
  		case TCPStateTimeWait:
+--- a/lib/net/transportlayer.cpp
++++ b/lib/net/transportlayer.cpp
+@@ -335,7 +335,9 @@
+ 	if (   hConnection >= (int) m_pConnection.GetCount ()
+ 	    || m_pConnection[hConnection] == 0)
+ 	{
+-		return -NET_ERROR_NOT_CONNECTED;
++		// MiniDexed: gone without our close: reset (or timed out). A
++		// close by the peer (FIN) stays (CloseWait) and is told apart
++		return -NET_ERROR_CONNECTION_RESET;
+ 	}
+ 
+ 	assert (pBuffer != 0);
