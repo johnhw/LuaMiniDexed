@@ -269,6 +269,49 @@ solver, one square root a sample, no other transcendental functions per sample.
 
 ## 8. Lua demos (small)
 
+**Built** (4393844): `examples/scripts/dx7eg.lua` and `examples/scripts/lfos.lua`.
+
+- **The DX7 EG in Lua.** The model ports Synth_Dexed's `env.cpp` (ACCURATE_ENVELOPE,
+  `levellut`, the statics, `sr_multiplier`, the attack's jump to 1716) and gives the
+  engine's level at every 64-sample block.
+  - **Bit-exact:** `tests/host/dx7eg` checks it against `env.cpp` itself for 300 random
+    EGs of 3000 blocks (rates, levels, output levels, rate scaling, 44.1-192 kHz, key ups
+    at random), with no difference.
+  - **How it drives the sound:** each operator's own EG is opened up (levels 1-3 at 99,
+    rates 2-3 at 99, rate 1 kept so that the attacks rise together). The script moves
+    `opN.gain` by the difference, as a linear curve, starting half a buffer early. At a key
+    up both EGs are taken to the moment and released.
+  - **Cost:** an EG is a few straight runs (a decay is one; an attack is one per 2^24 of
+    level, about 6 dB), so a curve is 2-25 points. On the Pi 4 a note-on for six
+    operators takes 0.7-0.9 ms, and a key-up about the same. Stepping block by block took
+    85 ms.
+  - **As heard** (`tools/render/dx7eg-compare.lua`: a sine carrier on two TGs, the gain
+    read once per 256-frame block, coarser than the Pi's 128):
+    - mean difference 0.02-0.18 dB over ten EGs (E.PIANO, brass, pad, slow attack,
+      percussive, an L1-0 wait, rate scaling 7, velocity 30 with KVS 7, output level 60,
+      a release level of 50);
+    - past the first 30 ms, worst 0.16-0.55 dB;
+    - inside the first block of an attack, up to 2.8 dB (a block's gain cannot follow it
+      within the block).
+    - The limits are the gain's 0.75 dB steps and the once-a-buffer reading.
+  - **Not covered:** the DX7II's EG shift, and the amplitude modulation's depth (it scales
+    with the operator's own EG level, now the top). A curve moves a whole TG, so the
+    script plays each note on a TG of its own (Voices 1-8). The script takes its channel's
+    notes itself: they go without the velocity curves.
+- **Several LFOs** (`lfos.lua`): LFOs 4-8 on one TG.
+  - Two operators' gains move against each other (a sine and a triangle half a cycle on).
+  - A smooth random LFO drifts the detune and pan.
+  - A key-synced 5.5 Hz vibrato goes through a source of the script's own (LFO 8 times
+    the mod wheel).
+  - A triangle in time with the tempo moves the cutoff.
+  - Menu: TG, Depth, Speed, On. The performance's LFOs 4-8 are given back when it is off.
+- **Checked:** both run on the Pi 4 (.233), loaded from the console:
+  - the gains follow the curves;
+  - three TGs share the notes, and a fourth note takes the oldest;
+  - op2 and op4 move as 8 × LFO 5 and 8 × LFO 6;
+  - off restores the voices and the matrix.
+- **QEMU:** `test examples` passes, 198 checks, re-frozen for the new checks.
+
 - **DX7 envelopes in Lua:** show that a script can reproduce the DX7's EG pretty much
   exactly (rates, levels, the curve shapes and timing) driving a level through the
   curves system. Mostly a demo script, but check that it's possible, and measure how
