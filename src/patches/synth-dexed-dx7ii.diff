@@ -150,15 +150,24 @@
      // MiniDexed: the TG's operator extensions (6, OP1 first) and amount
      // offsets (-99..99, OP1 first), and table slots (FmOpKernel::table;
      // -1: none; OP1 first), kept by Dexed; NULL: none
-@@ -150,6 +163,11 @@
+@@ -149,7 +162,10 @@
+ 
      int porta_rateindex_;
      int porta_gliss_;
-     int32_t pitch_offset_;  // MiniDexed: setPitchOffset
-+    // MiniDexed: the random pitch of this note (OP_EXT_RANDOM_PITCH), and
-+    // the pitch EG's scale (Q12; 0: as the DX7, not scaled)
-+    int32_t random_offset_;
-+    int32_t pitch_sum_;  // pitch_offset_ + random_offset_ (one add a block, as before)
+-    int32_t pitch_offset_;  // MiniDexed: setPitchOffset
++    // MiniDexed: setPitchOffset's and the random pitch's sum (one add a
++    // block), and the pitch EG's scale (Q12; 0: as the DX7, not scaled)
++    int32_t pitch_sum_;
 +    int32_t peg_mul_;
      // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
      // note's velocity sets it (op 0 is OP6, as params_)
      const OpExt *op_ext_;
+@@ -185,6 +201,8 @@
+     const int32_t *table_[6];
+     int32_t porta_curpitch_[6];
+     int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
++    int32_t pitch_offset_;  // MiniDexed: setPitchOffset
++    int32_t random_offset_;  // MiniDexed: this note's random pitch (OP_EXT_RANDOM_PITCH)
+ };
+ 
+ #endif

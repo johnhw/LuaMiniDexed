@@ -75,7 +75,7 @@
 +// MiniDexed: the operator gains (0.75 dB a step) on the levels prepare set
 +const int8_t Dx7Note::no_gain_[8] __attribute__((aligned(8))) = { 0 };
 +
-+__attribute__((noinline, cold)) void Dx7Note::applyOpGains(const Controllers *ctrls) {
++void Dx7Note::applyOpGains(const Controllers *ctrls) {
 +  for (int op = 0; op < 6; op++) {
 +    int gain = op_gain_[5 - op];
 +    if (gain == 0 || !(ctrls->opSwitch & (1 << op)))
@@ -123,7 +123,7 @@
      Env env_[6];
      FmOpParams params_[6];
      PitchEnv pitchenv_;
-@@ -172,6 +178,7 @@
+@@ -170,6 +176,7 @@
      // note's velocity sets it (op 0 is OP6, as params_)
      const OpExt *op_ext_;
      const int8_t *amount_offset_;
