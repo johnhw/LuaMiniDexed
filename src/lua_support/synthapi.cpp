@@ -566,6 +566,12 @@ void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
 	if (ValidTG (nTG)) s_pEngine->SetOpAmountOffset (nTG, nOp - 1, nOffset);
 }
 
+void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain)
+{
+	nTG--;
+	if (ValidTG (nTG)) s_pEngine->SetOpGain (nTG, nOp - 1, nGain);
+}
+
 // User interface
 
 // GPIO pins (support/gpio.h)

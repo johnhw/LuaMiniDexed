@@ -195,7 +195,8 @@ end
 
 -- The targets that are the engine's only (no setting): pitch_bend (the
 -- wheel, -1 to 1, as the modulation source), opN.amount (a wave's amount
--- moved from the voice's own, -99 to 99: synth.amount_offset) and
+-- moved from the voice's own, -99 to 99: synth.amount_offset), opN.gain
+-- (an operator's level, -99 to 99 steps of 0.75 dB: synth.op_gain) and
 -- master_volume (0-127, as synth.master_volume)
 local function curve_value(c, tg, applied)
   return curves.value(c.id, tg, c.param or 0, c.scale, applied)
@@ -217,8 +218,10 @@ function Kinds.engine(name)
         return true
        end }
   end
-  local op = name:match("^op([1-6])%.amount$")
+  local op, what = name:match("^op([1-6])%.(%a+)$")
+  if what ~= "amount" and what ~= "gain" then op = nil end
   if op then
+    local apply = what == "amount" and S().amount_offset or S().op_gain
     op = tonumber(op)
     local c = curve_of(name, 1)
     local lo, hi = curves.TargetInfo[c.id].min, curves.TargetInfo[c.id].max     -- (C++'s)
@@ -227,7 +230,7 @@ function Kinds.engine(name)
        get = function(tg) return curve_value(c, tg, true) end,
        set = function(tg, v)
         if type(v) ~= "number" then return nil, name .. ": a number" end
-        S().amount_offset(tg, op, clamp(floor(v + 0.5), lo, hi))
+        apply(tg, op, clamp(floor(v + 0.5), lo, hi))
         return true
        end }
   end

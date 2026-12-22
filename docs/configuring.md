@@ -1353,7 +1353,7 @@ mod = {
 | `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
 | `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
 | `channel` | only the controller or notes on this channel (1-16) |
-| LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1 |
+| LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1; `key_sync = true`: every note on starts it again (a `channel`, 1-16: that channel's notes only) |
 | Envelope | `rates` and `levels`: four each, 0-99, as a voice's EGs have them; `trigger`: `"single"` (the default) or `"multi"`; `channel`: only that channel's notes |
 
 **Envelopes** (`egs`, the sources `eg1`-`eg4`) are four-stage envelopes started by the
@@ -1387,7 +1387,9 @@ and a route.
   `reverb_send`, `delay_send` (0-99), `volume`, `pan` (0-127), `detune` (cents),
   `portamento.time`, `pitch_bend.range`, `mod_wheel.range`, `polyphony` and the other
   numeric TG settings; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`
-  (a wave's amount moved from the voice's own, -99 to 99). These move at audio rate.
+  (a wave's amount moved from the voice's own, -99 to 99); `op1.gain` to `op6.gain`
+  (an operator's level, -99 to 99 steps of 0.75 dB: a tremolo or a fade of one
+  operator, a carrier's loudness or a modulator's brightness). These move at audio rate.
 - **A voice parameter** (`"op3.level"`, `"voice.feedback"`) or `delay_ms`: set every
   5 ms in their own steps, so use them for slow movement.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own

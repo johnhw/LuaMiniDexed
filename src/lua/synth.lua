@@ -370,6 +370,17 @@ function M.amount_offset(tg, op, x)
   return true
 end
 
+-- An operator's gain, -99 to 99 steps of 0.75 dB (-74 to +74 dB) added to
+-- its level in every note (after its envelope); never saved, and 0 again
+-- at a voice load. The "opN.gain" curve targets (modmatrix) set it too:
+-- a tremolo, a fade or a crossfade of one operator, at audio rate.
+function M.op_gain(tg, op, x)
+  if not state(tg) then return no_tg(tg) end
+  if not is_op(op) then return no_op(op) end
+  native.md_tg_op_gain(tg, op, math.floor(x))
+  return true
+end
+
 -- One operator's extension (ExtSize bytes; all 0: none)
 function M.op_ext(tg, op, bytes)
   if not state(tg) then return no_tg(tg) end

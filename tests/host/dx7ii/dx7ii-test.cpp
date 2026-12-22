@@ -11,6 +11,8 @@
 //   differing, the mean near none;
 // - the pitch EG's range: 2, 1 and 1/2 octaves, a quarter, an eighth and a
 //   sixteenth of the DX7's 8; by velocity, in proportion to it.
+// - an operator's gain (Dexed::setOpGain, the opN.gain target): 0 as none,
+//   sample for sample; -16, 12 dB quieter; +8, 6 dB louder.
 
 #include "synth.h"
 #include "sin.h"
@@ -51,6 +53,7 @@ static Controllers s_Ctrls;
 static EngineMsfa s_Engine;
 static OpExt s_Ext[6];
 static int8_t s_Offsets[6] = { 0 }, s_Tables[6] = { -1, -1, -1, -1, -1, -1 };
+static int8_t s_Gain[6] = { 0 };
 
 const unsigned Blocks = 600;			// 64 samples each: 0.8 s
 static int32_t s_Out[Blocks * _N_];
@@ -59,7 +62,7 @@ static int32_t s_Out[Blocks * _N_];
 static void Play (const uint8_t *pVoice, int nNote, int nVelocity, bool bExt)
 {
 	Dx7Note note;
-	if (bExt) note.setOpExt (s_Ext, s_Offsets, s_Tables);
+	if (bExt) { note.setOpExt (s_Ext, s_Offsets, s_Tables); note.setOpGain (s_Gain); }
 	note.init (pVoice, nNote, nVelocity, nNote, -1, &s_Ctrls);
 	memset (s_Out, 0, sizeof s_Out);
 	for (unsigned b = 0; b < Blocks; b++)
@@ -232,6 +235,24 @@ int main (void)
 	}
 	Check (bVel, "PEG by velocity: the depth in proportion to it");
 	s_Ext[0][OP_EXT_PEG_VELOCITY] = 0;
+
+	// an operator's gain (OP1, the carrier)
+	memcpy (voice, InitVoice, sizeof voice);
+	voice[5 * 21 + 16] = 80;
+	Play (voice, 69, 100, false);
+	memcpy (ref, s_Out, sizeof ref);
+	double g0 = Peak ();
+	Play (voice, 69, 100, true);
+	Check (memcmp (ref, s_Out, sizeof ref) == 0, "gain 0: as none, sample for sample");
+	s_Gain[0] = -16;
+	Play (voice, 69, 100, true);
+	double down = 20 * log10 (Peak () / g0);
+	s_Gain[0] = 8;
+	Play (voice, 69, 100, true);
+	double up = 20 * log10 (Peak () / g0);
+	s_Gain[0] = 0;
+	snprintf (what, sizeof what, "gain -16: %.2f dB; +8: %.2f dB (want -12, +6)", down, up);
+	Check (fabs (down + 12) < 0.3 && fabs (up - 6) < 0.3, what);
 
 	printf ("%s\n", s_nFailed ? "FAILED" : "all passed");
 	return s_nFailed ? 1 : 0;

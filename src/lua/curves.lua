@@ -28,7 +28,8 @@
 -- setting the engine takes (core/tgparam.h: cutoff, resonance,
 -- reverb_send, delay_send 0-99; volume, pan 0-127; detune in cents, -99
 -- to 99; portamento.time, pitch_bend.range, mod_wheel.range, polyphony
--- ...), pitch_bend (-1 to 1) and op1.amount to op6.amount (-99 to 99) per
+-- ...), pitch_bend (-1 to 1), op1.amount to op6.amount (-99 to 99) and
+-- op1.gain to op6.gain (-99 to 99, 0.75 dB steps) per
 -- TG; master_volume (0-127); any effect parameter, "reverb.level",
 -- "eq.low_gain" (dB), "dattorro.predelay" (ms). A per-TG target needs its
 -- TG: tg = 2, or in the name ("tg2.pan"); a curve moves one TG (a

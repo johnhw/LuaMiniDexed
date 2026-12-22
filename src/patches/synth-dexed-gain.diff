@@ -1,0 +1,93 @@
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -129,6 +129,9 @@
+       ext_serial_ = serial;
+       ext_seen_ = 0;
+     }
++    // MiniDexed: the TG's operator gains (Dexed::setOpGain: 6, OP1 first,
++    // 0.75 dB steps), read at each block; NULL: none
++    void setOpGain(const int8_t *gain) { op_gain_ = gain; }
+     int32_t getPitchOffset(void) const { return pitch_offset_; }
+     void transferState(Dx7Note& src);
+     void transferSignal(Dx7Note &src);
+@@ -168,6 +171,7 @@
+     // note's velocity sets it (op 0 is OP6, as params_)
+     const OpExt *op_ext_;
+     const int8_t *amount_offset_;
++    const int8_t *op_gain_;
+     const int8_t *op_table_;
+     // MiniDexed: the count of the TG's changes to those (Dexed::setOpExt,
+     // never 0), and the one this note's operators' waves and amounts were
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -264,6 +264,7 @@
+   noise_seed_ = (uint64_t) (uintptr_t) this << 8;
+   op_ext_ = NULL;
+   amount_offset_ = NULL;
++  op_gain_ = NULL;
+   op_table_ = NULL;
+   ext_serial_ = NULL;
+   ext_seen_ = 0;
+@@ -494,6 +495,10 @@
+         uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
+         level -= ldiff;
+       }
++      if (op_gain_ != NULL && op_gain_[5 - op] != 0) {  // MiniDexed: Dexed::setOpGain
++        level += op_gain_[5 - op] * (1 << 21);            // (0.75 dB a step)
++        level = level < 0 ? 0 : (level > (1 << 28) ? (1 << 28) : level);
++      }
+       params_[op].level_in = level;
+     }
+ 
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -256,6 +256,10 @@
+     // OP1..OP6; -99..99), at each block
+     void setOpAmountOffset(uint8_t op, int offset);
+     int8_t getOpAmountOffset(uint8_t op) { return op < 6 ? op_amount_offset[op] : 0; }
++    // MiniDexed: added to every note's level of an operator (op 0..5 is
++    // OP1..OP6; -99..99, steps of 0.75 dB), at each block
++    void setOpGain(uint8_t op, int gain);
++    int8_t getOpGain(uint8_t op) { return op < 6 ? op_gain[op] : 0; }
+     void setSustain(bool sustain);
+     bool getSustain(void);
+     void setSostenuto(bool sostenuto);
+@@ -412,6 +416,7 @@
+     uint8_t data[NUM_VOICE_PARAMETERS];
+     OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
+     int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
++    int8_t op_gain[6];              // MiniDexed: setOpGain
+     int8_t op_table[6];             // MiniDexed: setOpTable
+     // MiniDexed: counts the changes to the three above (never 0: the notes
+     // set their operators' waves and amounts again on a change)
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -89,6 +89,7 @@
+     {
+       voices[i].dx7_note = new (at + NoteStride * i) Dx7Note;
+       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
++      voices[i].dx7_note->setOpGain(op_gain);
+       voices[i].keydown = false;
+       voices[i].sustained = false;
+       voices[i].sostenuted = false;
+@@ -411,6 +412,7 @@
+   opExtChanged();
+   memset(op_ext, 0, sizeof(op_ext));
+   memset(op_amount_offset, 0, sizeof(op_amount_offset));
++  memset(op_gain, 0, sizeof(op_gain));
+   memset(op_table, -1, sizeof(op_table));
+ }
+ 
+@@ -421,6 +423,12 @@
+     op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+ }
+ 
++void Dexed::setOpGain(uint8_t op, int gain)
++{
++  if (op < 6)
++    op_gain[op] = gain < -99 ? -99 : (gain > 99 ? 99 : gain);
++}
++
+ void Dexed::setOpAmountOffset(uint8_t op, int offset)
+ {
+   opExtChanged();

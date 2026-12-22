@@ -112,6 +112,7 @@ public:
 	void SetOpExt (unsigned nTG, unsigned nOp, const uint8_t *pExt);
 	void GetOpExt (unsigned nTG, unsigned nOp, uint8_t *pExt);
 	void SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset);
+	void SetOpGain (unsigned nTG, unsigned nOp, int nGain);	// (curves: opN.gain)
 	// The harmonic tables (FmOpKernel::build_table; notes/waves.md
 	// §4.4): which an operator plays (-1: none; LoadVoice resets it), and
 	// one built: true, or false if the kernel refuses, or an operator of
