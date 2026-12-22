@@ -94,6 +94,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: the screen about to be shown; change any row | |
 | `keys` | `report, n, device`: a USB PC keyboard's key report | Used up |
+| `gamepad` | `n, name, down, state`: a game controller's button pressed or let go | Used up |
 | `performance.load` | `perf, data`: before a performance is applied | |
 | `performance.applied` | `perf` | |
 | `performance.save` | `perf, extra`: put your own data in `extra` | |
@@ -989,6 +990,40 @@ the whole state: a key is pressed when its code first appears. With the menus on
 screen, a held arrow (or Backspace, Delete, Page Up/Down) repeats after
 `pckeyboard.RepeatDelay` ms (400; 0: never), every `pckeyboard.RepeatEvery` ms (50), for
 at most `pckeyboard.RepeatMax` ms (30000: in case a release is lost).
+
+### A game controller your own way
+
+Each button of a USB game controller (`upad1` to `upad4`, `lua/gamepad.lua`) goes to
+the `gamepad` hook first, pressed and let go:
+
+```lua
+hooks.on("gamepad", function(n, name, down, state)
+  if name == "x" and down then require("actions").run("goto:/Effects") return true end
+end)
+```
+
+Return true to use it up. Without that, the button does what it is bound to: the
+settings' `gamepad.bindings` (see [configuring.md](configuring.md#game-controllers)),
+over `gamepad.Bindings`, the defaults. A script can put its own over both, taken away
+when it unloads:
+
+```lua
+local gamepad = require "gamepad"
+gamepad.set_bindings { a = "note:60", b = "note:62", ["lb+a"] = "note:72", rb = "cc:64" }
+```
+
+`gamepad.state(n)` is pad n's state as last read (every `gamepad.Interval` ms, 10):
+`buttons` (`{ a = true, ... }`: those held), `axes` (`left_x`, `left_y`, `right_x`,
+`right_y` from -1 to 1, right and up positive, 0 within `gamepad.DeadZone` of the
+middle; `lt`, `rt` from 0 to 1), `raw` (each axis from 0 to 1, in the pad's order),
+`known` (a known pad: Xbox 360 and One, PS3, PS4, Switch Pro; a generic HID pad has
+its buttons as `b1`, `b2`, ... and its axes as `axis1`, ...: `gamepad.Maps["vvvv:pppp"]
+= { buttons = { [1] = "a", ... }, axes = { [1] = "left_x", ... } }` names them),
+`vendor` and `product`. `gamepad.value(n, name)` reads one control, `gamepad.pads()`
+lists the pads there. `gamepad.rumble(n, mode)` (0 off, 1 low, 2 high) and
+`gamepad.led(n, mode)` (0 off, 1 to 10: an Xbox 360 pad's quarter lit, 1 to 4) are
+true if the pad has them. Each control is also a mod matrix source: `pad1_left_x`,
+`pad1_rt`, `pad1_a` (0 or 1), `pad2_axis3`.
 
 ### The HDMI screen
 

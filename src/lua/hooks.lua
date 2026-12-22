@@ -108,6 +108,11 @@
 --       uint8_t pointer, valid only during the call. Each report is the
 --       whole state: a key is pressed when its code first appears.
 --       true: used up.
+--   gamepad (n, name, down, state)
+--       a USB game controller's button pressed (down true) or let go:
+--       pad n (1-4), the button's name ("a", "start", "up", ...: a
+--       generic pad's "b1", ...), state as gamepad.state(n) (gamepad.lua
+--       runs its binding, unless used up). true: used up.
 --   display.draw (rows, columns)
 --       a screen is about to be shown (display.lua): rows[1] and rows[2]
 --       are the menu's two lines, rows[3..#rows] blank (#rows: the
@@ -237,7 +242,7 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
         "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
         "net.up", "voice.edited", "target.moved", "learn.learnt", "learn.several",
-        "ui.event", "ui.input", "keys", "display.draw", "menu.build", "menu.shown", "performance.load",
+        "ui.event", "ui.input", "keys", "gamepad", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
         "tempo.continue", "tick", "file.changed", "screen.layout", "osc.message",
         "system.stable", "print" } do
