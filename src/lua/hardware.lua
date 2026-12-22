@@ -19,6 +19,17 @@
 --                            "no answer on I2C"
 --
 -- (The screen's dashboard shows them: examples/scripts/hdmilayout.lua.)
+--
+-- And the board itself, read once:
+--
+--   hardware.serial          its serial number, 16 hex digits (the
+--                            firmware's, set at the factory:
+--                            "10000000a1b2c3d4"); nil if unknown (QEMU)
+--   hardware.serial8         its last 8 digits (what differs between
+--                            boards), or nil
+--   hardware.animal          its animal (animals.lua: "Llama"), or nil:
+--                            its name on the network if another unit has
+--                            the hostname (net.lua)
 
 local native = require "native"
 local config = require "config"
@@ -27,6 +38,15 @@ local ui = require "ui"
 local sched = require "sched"
 
 local M = {}
+
+do
+  local buf = require("ffi").new("char[17]")
+  if native.md_board_serial(buf, 17) == 16 then
+    M.serial = require("ffi").string(buf, 16)
+    M.serial8 = M.serial:sub(9)
+    M.animal = require("animals").of(M.serial8)
+  end
+end
 
 M.DisplayMs = 3000              -- the display asked again after this
 

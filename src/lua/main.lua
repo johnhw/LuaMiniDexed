@@ -152,6 +152,8 @@ M.boot = {
     if ok and type(b) == "table" then
       log("MiniDexed %s (%s, %s)", b.describe or "?", (b.sha or "?"):sub(1, 12), b.date or "?")
     end
+    local hw = require "hardware"
+    log("board %s (%s)", hw.serial or "serial unknown", hw.animal or "no animal")
   end },
   { "constants", function(cfg)  -- modules: module constants (before the steps that use them)
     M.set_constants(cfg.modules)

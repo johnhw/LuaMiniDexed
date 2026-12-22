@@ -361,6 +361,10 @@ extern "C"
 	/* which Circle drops the clock to its least, and MHz. 0 if unknown */ \
 	X (unsigned, md_cpu_temperature, (int bMax)) \
 	X (unsigned, md_cpu_clock, (int bMax)) \
+	/* The board's serial number (the firmware's, set at the factory) */ \
+	/* as 16 hex digits into pBuffer (17 bytes at least): 16; 0 if */ \
+	/* unknown */ \
+	X (int, md_board_serial, (char *pBuffer, unsigned nSize)) \
 	/* The cap on the voices of every TG (the CPU guard), 1 to 64 (notes */ \
 	/* on voices given up stop): returns the cap. 0: only reads it. */ \
 	/* md_tg_voices: the voices a TG plays (its polyphony, capped) */ \

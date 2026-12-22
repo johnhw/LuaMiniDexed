@@ -1074,6 +1074,31 @@ unsigned md_cpu_clock (int bMax)
 	return TagClockRate.nRate / 1000000;
 }
 
+// (read once: the firmware's answer does not change)
+int md_board_serial (char *pBuffer, unsigned nSize)
+{
+	static u32 Serial[2];
+	static int nKnown = -1;
+	if (nKnown < 0)
+	{
+		CBcmPropertyTags Tags;
+		TPropertyTagSerial TagSerial;
+		nKnown = Tags.GetTag (PROPTAG_GET_BOARD_SERIAL, &TagSerial, sizeof TagSerial)
+			 && (TagSerial.Serial[0] | TagSerial.Serial[1]) != 0;
+		if (nKnown)
+		{
+			Serial[0] = TagSerial.Serial[0];	// (the low word)
+			Serial[1] = TagSerial.Serial[1];
+		}
+	}
+	if (!nKnown || pBuffer == 0 || nSize < 17)
+	{
+		return 0;
+	}
+	snprintf (pBuffer, nSize, "%08x%08x", (unsigned) Serial[1], (unsigned) Serial[0]);
+	return 16;
+}
+
 unsigned md_lcd_chunk (unsigned nBytes)
 {
 	return s_pUI != 0 ? s_pUI->SetLCDChunk (nBytes) : 0;
