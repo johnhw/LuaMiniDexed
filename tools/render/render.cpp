@@ -141,7 +141,8 @@ int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned
 	nSlot--;
 	for (unsigned t = 0; t < s_nTGs; t++)
 		for (unsigned o = 0; o < 6; o++)
-			if (s_TG[t]->getOpTable ((uint8_t) o) == nSlot) return 0;
+			if (s_TG[t]->getOpTable ((uint8_t) o) == nSlot
+			    || s_TG[t]->getOpTable2 ((uint8_t) o) == nSlot) return 0;
 	return nCount <= (unsigned) FmOpKernel::MaxHarmonics
 	       && FmOpKernel::build_table (nSlot, pAmps, pPhases, (int) nCount) ? 1 : 0;
 }
@@ -156,6 +157,16 @@ void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot)
 int md_tg_op_table_get (unsigned nTG, unsigned nOp)
 {
 	return Valid (nTG) && nOp >= 1 && nOp <= 6 ? s_TG[nTG - 1]->getOpTable ((uint8_t) (nOp - 1)) + 1 : 0;
+}
+
+void md_tg_op_table2_set (unsigned nTG, unsigned nOp, int nSlot)
+{
+	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpTable2 ((uint8_t) (nOp - 1), nSlot > 0 ? nSlot - 1 : -1);
+}
+
+int md_tg_op_table2_get (unsigned nTG, unsigned nOp)
+{
+	return Valid (nTG) && nOp >= 1 && nOp <= 6 ? s_TG[nTG - 1]->getOpTable2 ((uint8_t) (nOp - 1)) + 1 : 0;
 }
 
 void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)

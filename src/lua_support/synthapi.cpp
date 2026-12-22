@@ -383,7 +383,8 @@ void md_test_op_kernel (unsigned nWave, unsigned nAmount, unsigned nWidth, int n
 			int nPhase, int nFreq, int nGain, int32_t *pOut)
 {
 	if (pOut == 0) return;
-	FmOpKernel::compute_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot - 1), pOut, pIn,
+	FmOpTables Tables = { FmOpKernel::table (nSlot - 1), 0, -1 };
+	FmOpKernel::compute_wave (Byte (nWave), Byte (nAmount), &Tables, pOut, pIn,
 				  nPhase, nFreq, nGain, nGain, false, TestNoise (), Byte (nWidth));
 }
 
@@ -393,7 +394,8 @@ void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, unsigned nWidth, in
 			   int32_t *pFb, int32_t *pOut)
 {
 	if (pFb == 0 || pOut == 0) return;
-	FmOpKernel::compute_fb_wave (Byte (nWave), Byte (nAmount), FmOpKernel::table (nSlot - 1),
+	FmOpTables Tables = { FmOpKernel::table (nSlot - 1), 0, -1 };
+	FmOpKernel::compute_fb_wave (Byte (nWave), Byte (nAmount), &Tables,
 				     pOut, 0, (1 << 24) / 64,
 				     1 << 24, 1 << 24, pFb, nShift, false, TestNoise (), Byte (nWidth));
 }
@@ -609,6 +611,18 @@ int md_tg_op_table_get (unsigned nTG, unsigned nOp)
 {
 	nTG--;
 	return ValidTG (nTG) ? s_pEngine->GetOpTable (nTG, nOp - 1) + 1 : 0;
+}
+
+void md_tg_op_table2_set (unsigned nTG, unsigned nOp, int nSlot)
+{
+	nTG--;
+	if (ValidTG (nTG)) s_pEngine->SetOpTable2 (nTG, nOp - 1, nSlot > 0 ? nSlot - 1 : -1);
+}
+
+int md_tg_op_table2_get (unsigned nTG, unsigned nOp)
+{
+	nTG--;
+	return ValidTG (nTG) ? s_pEngine->GetOpTable2 (nTG, nOp - 1) + 1 : 0;
 }
 
 void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)

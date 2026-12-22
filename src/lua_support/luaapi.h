@@ -312,11 +312,15 @@ extern "C"
 	/* harmonics (pAmps, pPhases in radians; NULL: 0), peak 1; 0 if it */ \
 	/* cannot, or an operator plays that slot. md_tg_op_table_set sets which an */ \
 	/* operator plays when its wave is a table wave (16 and up); 0: none, */ \
-	/* the sine; md_tg_voice_load sets 0. */ \
+	/* the sine; md_tg_voice_load sets 0. md_tg_op_table2_set gives one a */ \
+	/* second table (0: none): it then morphs from the first to the second */ \
+	/* by its amount (0..99). */ \
 	X (int, md_wave_table, (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)) \
 	X (unsigned, md_wave_table_slots, (void)) \
 	X (void, md_tg_op_table_set, (unsigned nTG, unsigned nOp, int nSlot)) \
 	X (int, md_tg_op_table_get, (unsigned nTG, unsigned nOp)) \
+	X (void, md_tg_op_table2_set, (unsigned nTG, unsigned nOp, int nSlot)) \
+	X (int, md_tg_op_table2_get, (unsigned nTG, unsigned nOp)) \
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents); */ \
 	/* a note's logfreq as played ((1 << 24) * log2 (Hz)) */ \

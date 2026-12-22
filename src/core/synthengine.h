@@ -119,6 +119,8 @@ public:
 	// any TG plays the slot (it would hear it rewritten)
 	void SetOpTable (unsigned nTG, unsigned nOp, int nSlot);
 	int GetOpTable (unsigned nTG, unsigned nOp);
+	void SetOpTable2 (unsigned nTG, unsigned nOp, int nSlot);
+	int GetOpTable2 (unsigned nTG, unsigned nOp);
 	bool BuildWaveTable (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount);
 	// The cap on every TG's voices (the CPU guard), 1 to CConfig::MaxNotes;
 	// 0: reads it. GetVoices: the voices a TG plays (its polyphony, capped)

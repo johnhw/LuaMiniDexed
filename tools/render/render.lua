@@ -50,6 +50,8 @@ int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned
 unsigned md_wave_table_slots (void);
 void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot);
 int md_tg_op_table_get (unsigned nTG, unsigned nOp);
+void md_tg_op_table2_set (unsigned nTG, unsigned nOp, int nSlot);
+int md_tg_op_table2_get (unsigned nTG, unsigned nOp);
 void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset);
 int r_tg (unsigned nTG, const char *pName, float fValue);
 int r_control (unsigned nTG, const char *pName, unsigned nValue);

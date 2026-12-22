@@ -26,6 +26,16 @@
 #include <cstdlib>
 
 static const double One = 1 << 24;	// a cycle of phase; full gain
+
+// An operator's tables with table t alone (FmOpTables; t NULL: none)
+static FmOpTables *T (const int32_t *t)
+{
+	static FmOpTables s[4];
+	static int n;
+	FmOpTables *p = &s[n++ & 3];
+	p->a = t; p->b = NULL; p->mix = -1;
+	return p;
+}
 static int s_nFailed = 0;
 
 static void Check (bool bOK, const char *pWhat, double fError = -1)
@@ -257,6 +267,79 @@ static void TestNoise (void)
 	}
 }
 
+// The morph waves (FmOpTables): a table wave with a second table plays the two
+// mixed by its amount, the mix moving in a line across each block from
+// where the last ended; without one (or with no state), the table alone,
+// sample for sample
+static void TestMorph (void)
+{
+	const int32_t Freq = 1 << 18;
+	float sine[1] = { 1 }, saw[8];
+	for (int k = 0; k < 8; k++) saw[k] = 1.0f / (k + 1);
+	FmOpKernel::build_table (40, sine, NULL, 1);
+	FmOpKernel::build_table (41, saw, NULL, 8);
+	const int32_t *A = FmOpKernel::table (40), *B = FmOpKernel::table (41);
+	int32_t ya[_N_], yb[_N_], out[_N_], ref[_N_];
+	FmOpKernel::compute_wave (16, 0, T (A), ya, NULL, 77, Freq, 1 << 24, 1 << 24, false);
+	FmOpKernel::compute_wave (16, 0, T (B), yb, NULL, 77, Freq, 1 << 24, 1 << 24, false);
+
+	// no second table: the first's kernel
+	bool bSame = true;
+	FmOpTables none = { A, NULL, -1 };
+	FmOpKernel::compute_wave (16, 50, &none, out, NULL, 77, Freq, 1 << 23, 1 << 24, false);
+	FmOpKernel::compute_wave (16, 50, T (A), ref, NULL, 77, Freq, 1 << 23, 1 << 24, false);
+	bSame = bSame && memcmp (out, ref, sizeof out) == 0;
+	int32_t fb1[2] = { 1000, -2000 }, fb2[2] = { 1000, -2000 };
+	FmOpKernel::compute_fb_wave (16, 50, T (A), ref, 77, Freq, 1 << 23, 1 << 24, fb1, 3, false);
+	FmOpKernel::compute_fb_wave (16, 50, &none, out, 77, Freq, 1 << 23, 1 << 24, fb2, 3, false);
+	bSame = bSame && memcmp (out, ref, sizeof out) == 0 && fb1[0] == fb2[0] && fb1[1] == fb2[1];
+	Check (bSame && none.mix == -1, "morph: without a second table, the table's kernel, sample for sample");
+
+	// a steady amount (a new note's: no state yet) at 0, 50 and 99
+	static const int Amounts[] = { 0, 50, 99 };
+	for (int a : Amounts)
+	{
+		FmOpTables m = { A, B, -1 };
+		FmOpKernel::compute_wave (20, a, &m, out, NULL, 77, Freq, 1 << 24, 1 << 24, false);
+		int32_t mix = (a * 65536 + 49) / 99;
+		bool bOK = m.mix == mix;
+		for (int i = 0; i < _N_; i++)
+			bOK = bOK && out[i] == ya[i] + (int32_t) (((int64_t) (yb[i] - ya[i]) * mix) >> 16);
+		if (a == 0) bOK = bOK && memcmp (out, ya, sizeof out) == 0;
+		if (a == 99) bOK = bOK && memcmp (out, yb, sizeof out) == 0;
+		char what[100];
+		snprintf (what, sizeof what, "morph: amount %d, the two tables mixed (0: the first, 99: the second)", a);
+		Check (bOK, what);
+	}
+
+	// from 0 to 99 in a block: the mix a line, sample by sample, and the
+	// next block from where it ended
+	{
+		FmOpTables m = { A, B, 0 };
+		FmOpKernel::compute_wave (20, 99, &m, out, NULL, 77, Freq, 1 << 24, 1 << 24, false);
+		bool bOK = m.mix == 65536;
+		for (int i = 0; i < _N_; i++)
+			bOK = bOK && out[i] == ya[i] + (int32_t) (((int64_t) (yb[i] - ya[i]) * (1024 * (i + 1))) >> 16);
+		FmOpKernel::compute_wave (20, 99, &m, out, NULL, 77, Freq, 1 << 24, 1 << 24, false);
+		bOK = bOK && memcmp (out, yb, sizeof out) == 0 && m.mix == 65536;
+		Check (bOK, "morph: a change of amount moves the mix in a line across the block");
+	}
+
+	// with feedback: at 0 the first table's, at 99 the second's
+	{
+		bool bOK = true;
+		for (int a = 0; a <= 99; a += 99)
+		{
+			FmOpTables m = { A, B, -1 };
+			int32_t f1[2] = { 1000, -2000 }, f2[2] = { 1000, -2000 };
+			FmOpKernel::compute_fb_wave (16, 0, T (a ? B : A), ref, 77, Freq, 1 << 23, 1 << 24, f1, 3, false);
+			FmOpKernel::compute_fb_wave (20, a, &m, out, 77, Freq, 1 << 23, 1 << 24, f2, 3, false);
+			bOK = bOK && memcmp (out, ref, sizeof out) == 0 && f1[0] == f2[0] && f1[1] == f2[1];
+		}
+		Check (bOK, "morph: with feedback, at 0 the first table, at 99 the second");
+	}
+}
+
 int main (void)
 {
 	Sin::init ();
@@ -275,14 +358,14 @@ int main (void)
 	for (const TWave &W : Sines)
 	{
 		FmOpKernel::compute_pure (ref, 123, Freq, 1 << 23, 1 << 24, false);
-		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, NULL, 123, Freq, 1 << 23, 1 << 24, false);
+		FmOpKernel::compute_wave (W.w, W.amount, T (W.table), out, NULL, 123, Freq, 1 << 23, 1 << 24, false);
 		bSame = bSame && memcmp (out, ref, sizeof out) == 0;
 		FmOpKernel::compute (ref, in, 123, Freq, 1 << 23, 1 << 24, false);
-		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, in, 123, Freq, 1 << 23, 1 << 24, false);
+		FmOpKernel::compute_wave (W.w, W.amount, T (W.table), out, in, 123, Freq, 1 << 23, 1 << 24, false);
 		bSame = bSame && memcmp (out, ref, sizeof out) == 0;
 		int32_t fb1[2] = { 1000, -2000 }, fb2[2] = { 1000, -2000 };
 		FmOpKernel::compute_fb (ref, 123, Freq, 1 << 23, 1 << 24, fb1, 3, false);
-		FmOpKernel::compute_fb_wave (W.w, W.amount, W.table, out, 123, Freq, 1 << 23, 1 << 24, fb2, 3, false);
+		FmOpKernel::compute_fb_wave (W.w, W.amount, T (W.table), out, 123, Freq, 1 << 23, 1 << 24, fb2, 3, false);
 		bSame = bSame && memcmp (out, ref, sizeof out) == 0 && fb1[0] == fb2[0] && fb1[1] == fb2[1];
 	}
 	Check (bSame, "W1, blends at 0, unknown waves and tables without one: the sine's kernels, sample for sample");
@@ -335,7 +418,7 @@ int main (void)
 		else if (W.w < 8) snprintf (name, sizeof name, "W%d", W.w + 1);
 		else snprintf (name, sizeof name, "%s %d", BlendNames[W.w - 8], W.amount);
 		// as a carrier (the gain ramps as the kernel's: gain1 + (i + 1) dgain)
-		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
+		FmOpKernel::compute_wave (W.w, W.amount, T (W.table), out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
 		double err = 0, peak = 0, want = 0;	// (the samples' peak: a blend's
 		for (int i = 0; i < _N_; i++)		// may fall between them)
 		{
@@ -357,7 +440,7 @@ int main (void)
 
 		// modulated, at half gain, added to what is there
 		for (int i = 0; i < _N_; i++) out[i] = 1000;
-		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, in, 0, Freq, 1 << 23, 1 << 23, true);
+		FmOpKernel::compute_wave (W.w, W.amount, T (W.table), out, in, 0, Freq, 1 << 23, 1 << 23, true);
 		err = 0;
 		for (int i = 0; i < _N_; i++)
 		{
@@ -378,7 +461,7 @@ int main (void)
 			int32_t phase = 0;
 			for (int b = 0; b < 4; b++)
 			{
-				FmOpKernel::compute_fb_wave (W.w, W.amount, W.table, out, phase, Freq, 1 << 24, 1 << 24, fb, shift, false);
+				FmOpKernel::compute_fb_wave (W.w, W.amount, T (W.table), out, phase, Freq, 1 << 24, 1 << 24, fb, shift, false);
 				for (int i = 0; i < _N_; i++)
 				{
 					double t = (phase + (double) i * Freq) / One
@@ -399,7 +482,7 @@ int main (void)
 		if (W.w < 8) continue;
 		// a blend's or a table's harmonics: a DFT of a cycle (a block, at
 		// full gain)
-		FmOpKernel::compute_wave (W.w, W.amount, W.table, out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
+		FmOpKernel::compute_wave (W.w, W.amount, T (W.table), out, NULL, 0, Freq, 1 << 24, 1 << 24, false);
 		double h[_N_ / 2];
 		for (int k = 1; k < _N_ / 2; k++)
 		{
@@ -438,5 +521,6 @@ int main (void)
 	}
 
 	TestNoise ();
+	TestMorph ();
 	return s_nFailed == 0 ? 0 : 1;
 }

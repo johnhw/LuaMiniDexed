@@ -1060,6 +1060,18 @@ int CSynthEngine::GetOpTable (unsigned nTG, unsigned nOp)
 	return m_pTG[nTG]->getOpTable ((uint8_t) nOp);
 }
 
+void CSynthEngine::SetOpTable2 (unsigned nTG, unsigned nOp, int nSlot)
+{
+	if (nTG >= m_nToneGenerators || nOp >= 6) return;
+	m_pTG[nTG]->setOpTable2 ((uint8_t) nOp, nSlot);	// (-1 past the slots)
+}
+
+int CSynthEngine::GetOpTable2 (unsigned nTG, unsigned nOp)
+{
+	if (nTG >= m_nToneGenerators || nOp >= 6) return -1;
+	return m_pTG[nTG]->getOpTable2 ((uint8_t) nOp);
+}
+
 bool CSynthEngine::BuildWaveTable (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
 {
 	// (the active TGs: the others are never made, and never render)
@@ -1067,7 +1079,8 @@ bool CSynthEngine::BuildWaveTable (int nSlot, const float *pAmps, const float *p
 	{
 		for (unsigned nOp = 0; nOp < 6; nOp++)
 		{
-			if (m_pTG[nTG]->getOpTable ((uint8_t) nOp) == nSlot) return false;
+			if (m_pTG[nTG]->getOpTable ((uint8_t) nOp) == nSlot
+			    || m_pTG[nTG]->getOpTable2 ((uint8_t) nOp) == nSlot) return false;
 		}
 	}
 	return nCount <= (unsigned) FmOpKernel::MaxHarmonics

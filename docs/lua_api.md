@@ -105,6 +105,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `patch.bank(data)`, `patch.to_bank(list)` | A 32-voice bank, as 32 tables |
 | `patch.text(voice)` | A voice as Lua text, as a performance saves it |
 | `waves.define(name, harmonics, params, label)` | An operator wave of your own, from harmonics |
+| `waves.define_morph(name, a, b, param2, label)` | A wave of your own morphing from table `a` to `b` by its amount |
 
 ## Effects and moving things: `fx`, `curves`, `modmatrix`, `targets`
 

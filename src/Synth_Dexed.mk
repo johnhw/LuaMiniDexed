@@ -61,7 +61,10 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #   filters: the TG filter's nonlinear modes (PluginFx::Mode: an SVF and a
 #           single-saturator ladder), each in a loop of its own: the
 #           classic filter's as it was (tests/host/filters)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain algorithms filters,$(abspath patches/synth-dexed-$(p).diff))
+#   morph:  morph waves (notes/waves.md §2.6): a table wave with a second
+#           table (Dexed::setOpTable2) plays the two mixed by its amount,
+#           the mix moving in a line across each block (FmOpTables)
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain algorithms filters morph,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

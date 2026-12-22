@@ -488,8 +488,26 @@ again (say, after editing the script) changes every operator playing it. When th
 script is unloaded, those operators play the sine. A performance or voice that names a
 wave nobody has defined also plays the sine.
 
-A wave of your own, like the table waves, takes one of the engine's 32 table slots at
+A wave of your own, like the table waves, takes one of the engine's table slots at
 each setting of its parameters.
+
+**A morph of your own.** `waves.define_morph(name, a, b, param2, label)` adds a wave
+that plays two tables mixed by its amount: `a` at 0, `b` at 99, and the mix between.
+`a` and `b` are each a list of harmonics' amplitudes, or a function of the second
+parameter returning amplitudes (and phases), as `harmonics` above. `param2` is that
+parameter (`{ name, min, max, default, label }`; left out, there is none). The amount
+is the wave's first parameter, labelled Mix; velocity (`amount_velocity`) and the
+`opN.amount` targets move it, and it glides across each block. Each setting of
+`param2` takes two table slots.
+
+```lua
+-- from a hollow organ to a bright one, by the mod wheel
+local waves, modmatrix = require "waves", require "modmatrix"
+waves.define_morph("organ", { 1, 0, 0.5, 0, 0.25 }, { 1, 0.7, 0.5, 0.6, 0.4, 0.5, 0.3, 0.4 },
+                   nil, "Organ")
+require("synth").set_wave(1, 1, "organ", { amount = 0 })
+modmatrix.route { source = "mod_wheel", target = "op1.amount", depth = 99, tg = 1 }
+```
 
 **Moving a blend's amount.** The modulation targets `op1.amount` to `op6.amount` move a
 blend's (or the noise's) amount up or down from the voice's own (-99 to 99), without editing the voice.

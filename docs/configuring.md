@@ -1247,12 +1247,13 @@ operator's page.
 | `noise` | The sine turned into a band of noise around the operator's frequency: a breathy whistle when narrow, a hiss when wide. Each note's noise is its own | `amount` 0-99 (0: the sine, 99: the noise band alone), `width` 0-99 (a band about 4% of the frequency wide at 0, doubling every 9) |
 | `all`, `odds`, `evens` | A series of harmonics, each `slope` less than the last, up to harmonic `count` | `slope` 0-99, `count` 1-16 |
 | `res` | Harmonics in a bell around `centre`, `width` tenths of a harmonic wide | `centre` 1-16, `width` 1-99 |
+| `czsaw`, `czsquare`, `czpulse`, `czdouble` | Morph waves, in the spirit of the CZ-101's: from the sine to a saw, a square, a quarter-duty pulse or a double sine (harmonics 1 and 2) as `amount` rises. Route an envelope, an LFO or the mod wheel to `opN.amount` for the CZ's sweeps | `amount` 0-99 (the mix: 0 the sine, 99 the shape), `count` 1-16 (the shape's harmonics; not `czdouble`) |
 
 The other fields of an operator:
 
 | Field | Values |
 |---|---|
-| `amount_velocity` | 0-7: how much less a blend's or the noise's amount is for softer notes |
+| `amount_velocity` | 0-7: how much less a blend's, a morph's or the noise's amount is for softer notes |
 | `tx81z` | `{ mode = "ratio", coarse = 9 }` (0-63: the TX81Z's ratios), or `{ mode = "fixed", coarse = 8, fine = 2, range = 3 }` (`fine` 0-15, `range` 0-7): the TX81Z's frequencies in place of the DX7's; `{ mode = "dx7" }`: the DX7's, as with no `tx81z` |
 | `eg_shift` | 48, 24 or 12: the envelope kept within its top 48, 24 or 12 dB |
 
@@ -1292,11 +1293,26 @@ flute. On a modulator it roughens what it modulates. With a TX81Z fixed frequenc
 band stays where it is whatever the key, for cymbals, hats and surf.
 
 Each table wave (`all`, `odds`, `evens`, `res`) at each setting of its parameters takes
-one of the engine's 32 table slots; operators with the same wave and settings share
-one. When every slot is playing, a new one plays the sine, and the log says so.
+one of the engine's table slots, and a morph wave two (its `amount` takes none: moving
+it is free); operators with the same wave and settings share them. When every slot is
+playing, a new one plays the sine, and the log says so.
 
-A blend's or the noise's amount can move while you play: the modulation targets
-`op1.amount` to `op6.amount` (below) move it up or down from the voice's own.
+A blend's, a morph's or the noise's amount can move while you play: the modulation
+targets `op1.amount` to `op6.amount` (below) move it up or down from the voice's own.
+A morph's mix glides there across each block, so a sweep doesn't step.
+
+A CZ-style sweep: a saw that opens as each note starts and closes as it is held, from
+the TG's envelope 1 (an envelope moves the whole TG):
+
+```lua
+-- in a voice table
+ops = { { level = 99, wave = "czsaw", amount = 0, count = 16 }, ... }
+-- in the performance
+mod = {
+  egs = { { rates = { 80, 40, 30, 60 }, levels = { 99, 30, 30, 0 } } },
+  routes = { { source = "eg1", target = "op1.amount", depth = 99, tg = 1 } },
+},
+```
 
 ### Response curves
 
@@ -1466,7 +1482,7 @@ each operator, OP1 first (the DX7's own order is OP6 first):
 
 | Byte | Field | Values |
 |---|---|---|
-| 0 | wave | 0-7: W1-W8; 8-10: even, odd, rich; 11: noise; 16-19: all, odds, evens, res; 64-127: a script's (only meaningful to a unit that has defined the same wave) |
+| 0 | wave | 0-7: W1-W8; 8-10: even, odd, rich; 11: noise; 16-19: all, odds, evens, res; 20-23: czsaw, czsquare, czpulse, czdouble; 64-127: a script's (only meaningful to a unit that has defined the same wave) |
 | 1 | the wave's first parameter | 0-99 (amount, slope, centre) |
 | 2 | its second | 0-99 (count, width) |
 | 3 | amount velocity sensitivity | 0-7 |

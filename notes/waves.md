@@ -256,6 +256,40 @@ spectrum falls 12 dB an octave above about the rate).
   to 96% (about 60 ns a block at widths 80 to 99).
 - **Feedback** goes through as for any wave (the C kernel); the noise doesn't use it.
 
+### 2.6 Morph waves (p1: the mix, p2: the tables' parameter)
+
+Wishlist §7. A morph wave has two harmonic tables and plays them mixed:
+`a + (b - a) m`, m the operator's amount (p1, 0-99, as 0 to 1).
+
+- **The amount is the blends' amount**, so velocity (`amount_velocity`) and the
+  `opN.amount` modulation (an envelope, an LFO, the mod wheel, a script) move it with
+  nothing new. Changing it never rebuilds a table.
+- **It glides.** Each note's operator keeps where its mix ended (`FmOpTables`, Q16), and
+  each block moves it in a line to the block's amount, a step a sample. A new note starts
+  at its own amount.
+- **The tables depend on p2 only** (the built-in ones: the shape's harmonic count).
+  Each is an ordinary slot (§4.4), keyed `id:gen:a:p2` and `id:gen:b:p2`; Lua sets the
+  operator's second slot with `md_tg_op_table2_set`. An operator with no second table
+  plays its first alone, through the table kernel as before.
+- **The built-in ones are CZ-styled:** the sine to a saw, a square, a quarter-duty pulse
+  or a double sine (ids 20-23). They're not the CZ's phase distortion: a crossfade
+  adds the shape's harmonics together, in proportion, where the CZ's DCW brings the
+  higher ones in later. A morph through more than two tables would come closer.
+- **Scripts:** `waves.define_morph(name, a, b, param2, label)`; a and b are lists of
+  amplitudes or functions of p2.
+- **The engine** (`synth-dexed-morph.diff`): `Dexed::op_table2`, after everything else
+  in its class so nothing moves. A note's operator's tables are one `FmOpTables` (the
+  table, the second, the mix), in `Dx7Note::tables_` at the end of the note (the bare
+  table pointers were among its cold fields), and the kernels take a pointer to it in
+  place of the table's: the calls keep their arguments. A first version passed the
+  morph's state as one more argument and set one more pointer a note a block: synthbench
+  read about 0.2% slower (1871-1877 ns against 1867-1876); this one reads the same
+  (1867-1870 against 1869-1871, same session, hash unchanged). The morph kernel is the
+  table kernel's loop reading both tables (`Morph`, as `Table`), taken only when an
+  operator on a table wave has a second table. `tests/host/waves` pins it: without a
+  second table the table's kernel exactly, at 0 the first table, at 99 the second, the
+  line across a block, feedback.
+
 ## 3. Sound, levels and compatibility
 
 - **Output level keeps its meaning.** Every wave peaks at the same amplitude as the
