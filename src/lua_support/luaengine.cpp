@@ -140,6 +140,25 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 {
 	size_t nOld = pBlock != 0 ? BlockSize (nOldSize) : 0;
 	size_t nNew = BlockSize (nNewSize);
+
+	// Shrinking to a smaller bucket: the heap's realloc keeps the old
+	// block, so the bytes counted would be too few (a table rehashed
+	// small, at each GC, held its old size uncounted: the limit could be
+	// passed many times over). A block of the new size and a copy; if
+	// there is none, the old block kept (and counted as the heap does)
+	if (pBlock != 0 && nNewSize != 0 && nNewSize < nOldSize && nNew != 0 && nNew < nOld)
+	{
+		void *pResult = (*s_pBaseAlloc) (pParam, 0, 0, nNewSize);
+		if (pResult != 0)
+		{
+			memcpy (pResult, pBlock, nNewSize);
+			(*s_pBaseAlloc) (pParam, pBlock, nOldSize, 0);
+			s_nLuaBytes += (long long) nNew - (long long) nOld;
+
+			return pResult;
+		}
+	}
+
 	if (nNewSize == 0 || (pBlock != 0 && (nNewSize <= nOldSize || nNew == nOld)))
 	{
 		// freeing, shrinking or growing within the block: as the heap does it
