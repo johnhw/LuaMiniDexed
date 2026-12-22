@@ -749,6 +749,29 @@ console's `mod` command shows each script source and its longest call.
 For drift without a script, an LFO of shape `smooth` at a low rate does much the same:
 `{ shape = "smooth", rate = 0.2 }`.
 
+`examples/scripts/lfos.lua` uses five LFOs on one TG at once. Two operators' gains move
+against each other. A random drift moves the detune and pan. A key-synced vibrato is
+scaled by the mod wheel (a source of the script's own), and a filter LFO runs in time with
+the tempo.
+
+### Envelopes in Lua
+
+A curve of `opN.gain` can be an envelope. `examples/scripts/dx7eg.lua` works out the
+DX7's EG in Lua with the engine's own arithmetic. It gives the same levels as the
+engine's, block for block, at every rate, level, rate scaling and sample rate. Each
+envelope is a few straight lines: a decay is one line, and an attack is one line for each
+6 dB of level. So a whole envelope comes to 2-25 curve points, worked out in well under a
+millisecond on a Pi 4.
+
+The script opens each operator's own EG: levels 1-3 at 99, rates 2 and 3 at 99, rate 1
+kept. It then moves the gain by the difference. The gain moves in 0.75 dB steps and the
+curve is read once per audio buffer. Past the first few milliseconds of an attack, the
+sound comes within about 0.5 dB of the engine's own EG (0.2 dB on average).
+
+A curve moves a whole TG, so the script gives each note a TG of its own. The same approach
+gives an EG with more stages, loops, or levels set from MIDI, where the voice format has
+none.
+
 ## Performances
 
 A performance is the settings of every TG, plus any effect settings of its own. Lua can change a performance
@@ -1379,4 +1402,4 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
     a warning in the log.
 - **Examples:** `examples/scripts/` has complete scripts: transpose, spread, autochord
   and arpeggio (each with a hold), MPE, two encoders, a voice morph, mix scenes, a set
-  list and a phrase looper.
+  list, a phrase looper, the DX7's envelopes in Lua, and several LFOs at once.

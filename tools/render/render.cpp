@@ -51,6 +51,7 @@ static double s_MixSum;
 static float s_MixPeak;
 static unsigned long s_nClipped, s_nFrames;
 static float s_Buffer[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+static float s_Last[CConfig::AllToneGenerators][Chunk];	// (r_tg_last)
 
 static unsigned s_nNotes;		// engine.polyphony
 static bool Valid (unsigned nTG) { return nTG >= 1 && nTG <= s_nTGs; }	// from 1, as Lua
@@ -174,6 +175,20 @@ void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
 	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpAmountOffset ((uint8_t) (nOp - 1), nOffset);
 }
 
+void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain)
+{
+	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpGain ((uint8_t) (nOp - 1), nGain);
+}
+
+// A TG's output in the last block rendered (Chunk frames, before its
+// delay line): for tools that look at a TG's envelope
+unsigned r_tg_last (unsigned nTG, float *pOut)
+{
+	if (!Valid (nTG)) return 0;
+	memcpy (pOut, s_Last[nTG - 1], Chunk * sizeof (float));
+	return Chunk;
+}
+
 // A TG setting, by the performance file's name, in its units. Returns 0 for
 // a name it does not know.
 int r_tg (unsigned nTG, const char *pName, float fValue)
@@ -287,6 +302,7 @@ void r_run (unsigned nFrames)
 		for (unsigned t = 0; t < s_nTGs; t++)
 		{
 			s_TG[t]->getSamples (s_Buffer[t], Chunk);
+			memcpy (s_Last[t], s_Buffer[t], sizeof s_Last[t]);
 			CDelayLine &Line = *s_Delay[t];
 			for (unsigned i = 0; i < Chunk; i++)
 			{

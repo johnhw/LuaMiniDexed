@@ -432,6 +432,39 @@ function M.run(log)
   -- hdmistatus: its layout, the status pane filled; the setting's layout
   -- after it
   local screen = require "screen"
+  each("dx7eg", function()
+    local ffi_ = require "ffi"
+    local before = ffi_.string(synth.voice_bytes(1), 156)
+    check("dx7eg: menu", go("/DX7 EG/On"), true)
+    menu.event("up")                    -- On
+    local opened = true
+    for op = 1, 6 do
+      opened = opened and synth.voice_get(1, ("op%d.level2"):format(op)) == 99
+    end
+    check("dx7eg: EGs opened", opened, true)
+    inject(0x90, 60, 100)
+    check("dx7eg: the note plays", down(), "60")
+    pump(50)
+    inject(0x80, 60, 0)
+    check("dx7eg: released", down(), "")
+    menu.event("down")                  -- Off
+    check("dx7eg: the voice as it was", ffi_.string(synth.voice_bytes(1), 156) == before, true)
+  end)
+
+  each("lfos", function()
+    local modmatrix = require "modmatrix"
+    check("lfos: menu", go("/LFOs/On"), true)
+    menu.event("up")                    -- On
+    pump(100)
+    local names = {}
+    for _, t in ipairs(modmatrix.targets()) do names[#names + 1] = t[1] end
+    check("lfos: the targets moved", table.concat(names, " "),
+          "cutoff detune op2.gain op4.gain pan pitch_bend")
+    menu.event("down")                  -- Off
+    pump(50)
+    check("lfos: off", #modmatrix.targets(), 0)
+  end)
+
   each("hdmistatus", function()
     pump(300)
     local status = screen.pane("status")

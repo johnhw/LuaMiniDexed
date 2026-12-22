@@ -10,7 +10,7 @@
 -- routing; channels, note limits, note shift and note filters; the
 -- effects from the settings with the performance's overrides; the master
 -- volume; the modulation matrix's LFOs and routes (the sources below; the
--- targets: the TG settings above, opN.amount, and effect parameters).
+-- targets: the TG settings above, opN.amount, opN.gain, and effect parameters).
 -- What it leaves out: response curves (linear), tuning, scripts, voice
 -- banks other than the built-in one (bank 1), effect routes other than
 -- the default, the TX81Z's DX7-nearest copy (the extension plays anyway).
@@ -53,6 +53,8 @@ int md_tg_op_table_get (unsigned nTG, unsigned nOp);
 void md_tg_op_table2_set (unsigned nTG, unsigned nOp, int nSlot);
 int md_tg_op_table2_get (unsigned nTG, unsigned nOp);
 void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset);
+void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain);
+unsigned r_tg_last (unsigned nTG, float *pOut);
 int r_tg (unsigned nTG, const char *pName, float fValue);
 int r_control (unsigned nTG, const char *pName, unsigned nValue);
 int r_fx (const char *pEffect, const char *pParam, float fValue);
@@ -302,6 +304,8 @@ local function apply_routes(time)
     elseif name:match("^op%d%.amount$") then
       E.md_tg_op_amount_offset(t, tonumber(name:match("%d")), math.floor(sum + 0.5))
       amount_moved[t] = true
+    elseif name:match("^op%d%.gain$") then
+      E.md_tg_op_gain(t, tonumber(name:match("%d")), math.floor(sum + 0.5))
     elseif not warned_target then
       warned_target = true
       warn("route target %s is not played here", name)
