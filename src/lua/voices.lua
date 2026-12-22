@@ -50,6 +50,7 @@ M.MaxBank = 16384               -- the highest bank number (14 bits of bank sele
 M.PerBank = 32
 M.PackedSize = 128
 M.VoiceSize = 156               -- unpacked
+M.Fixed = { VoiceSize = true }          -- (the DX7's: modules may not set it)
 -- Where things are in an unpacked voice (the DX7's VCED order): 6
 -- operators of OpSize bytes, OP6 first (op k of 1..6 at (6 - k) * OpSize),
 -- then the voice's own parameters from Common (the pitch EG, the

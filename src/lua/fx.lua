@@ -72,6 +72,7 @@ M.DefaultRoute = {
   { effect = "compressor", from = "main", to = "main" },
 }
 M.MaxRouteSteps = require("config").platform.MaxRouteSteps      -- (CEffects::MaxSteps)
+M.Fixed = { MaxRouteSteps = true }      -- (modules may not set it: main.set_constants)
 
 -- floats from C++, as the tables wrote them (0.95f is 0.949999988)
 local function tidy(x)

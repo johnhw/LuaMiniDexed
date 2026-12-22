@@ -168,6 +168,7 @@ M.MaxNameLength = 40            -- a performance's name sent over SysEx
 M.MaxPerfSize = 262144          -- the largest performance file
 M.LibraryDir = "SD:/lua/library"        -- scripts loaded only when a performance needs them
 M.SendChunk = 256               -- bytes of a READ's answer
+M.Fixed = { SendChunk = true }          -- (it sizes send_buf: modules may not set it)
 M.Compile = false               -- true: the JIT may compile scripts (then the
         -- watchdog cannot stop one that hangs)
 

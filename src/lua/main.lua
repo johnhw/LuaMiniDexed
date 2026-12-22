@@ -107,7 +107,12 @@ function M.set_constants(modules)
       fault.warn(config.File:match("[^/]*$"), ("modules.%s: %s"):format(tostring(name), why))
     else
       for k, v in pairs(fields) do
-        if type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
+        if type(mod.Fixed) == "table" and mod.Fixed[k] then
+          -- (a C++ limit, or the size of a buffer made as it loaded:
+          -- more would write past it)
+          fault.warn(config.File:match("[^/]*$"), ("modules.%s.%s: fixed, not set")
+                     :format(name, tostring(k)))
+        elseif type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
            and type(v) ~= "function" then
           mod[k] = v
         else

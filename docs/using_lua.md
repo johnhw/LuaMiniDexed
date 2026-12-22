@@ -1197,7 +1197,9 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 
 ### Commands at boot: `test/boot.cmd`
 
-If `SD:/test/boot.cmd` exists, its commands run at every boot, one per line. Lines that
+If `SD:/test/boot.cmd` exists, its commands run at every boot, one per line (at the
+boot only: not after a full reset, nor in safe mode, so a `reset` or `reboot` in it
+cannot loop). Lines that
 start with `#` are comments. This works without a serial port, and the commands and
 their results appear in the log, including on an HDMI screen. Use it to try things out
 or to run a test on a Pi with no serial adapter:
@@ -1234,6 +1236,8 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   the `modules` setting in `minidexed.lua`:
   `modules = { pckeyboard = { Velocity = 90 }, menu = { MessageTime = 2000 } }`.
   A value must have the type of the one it replaces. Times are in milliseconds.
+  A module's `Fixed` constants (C++ limits, or sizes of buffers made as it loads,
+  such as `fx.MaxRouteSteps`) cannot be set: a warning says so.
 - **Replacing a module:** the modules are built into the kernel (as source, and as
   LuaJIT bytecode, which loads faster: build with `LUA_BYTECODE=0` for the source only),
   and the card has no

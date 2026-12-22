@@ -341,6 +341,12 @@ bool CLuaEngine::Initialize (void)
 		lua_setglobal (m_pState, "MINIDEXED_SAFE");
 	}
 
+	// Which Lua state of this boot this is: 1 the first (lua/console.lua
+	// runs SD:/test/boot.cmd in that one only)
+	static unsigned s_nStarts = 0;
+	lua_pushinteger (m_pState, ++s_nStarts);
+	lua_setglobal (m_pState, "MINIDEXED_START");
+
 	// The C functions Lua calls through the FFI (lua/native.lua)
 	CLuaAPI::Register (m_pState);
 

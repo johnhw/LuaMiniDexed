@@ -26,6 +26,7 @@ local log = require("util").logger("waves")
 local M = {}
 
 M.MaxHarmonics = 16             -- (more only alias: the 16th of C6 is 16.7 kHz)
+M.Fixed = { MaxHarmonics = true }       -- (it sizes buffers: modules may not set it)
 M.FirstTable = 16               -- the first table wave's id (the engine's)
 M.FirstScript, M.LastScript = 64, 127
 
