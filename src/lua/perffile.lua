@@ -304,6 +304,10 @@ end
 -- A file whose name ends in .json is read as the patch editor's JSON
 -- (perfjson.lua).
 function M.run(text, name)
+  if text == "" then
+    -- (what a save cut short leaves: loaded, it was every default, silently)
+    return nil, ("%s: it is empty (0 bytes)"):format(tostring(name or "performance"))
+  end
   if type(name) == "string" and name:lower():match("%.json$") then
     return require("perfjson").read(text, "performance")
   end

@@ -89,10 +89,14 @@ bool CUserInterface::Initialize (void)
 			unsigned nCPOL = m_pConfig->GetSPICPOL ();
 			unsigned nCPHA = m_pConfig->GetSPICPHA ();
 			LOGDBG("SPI: CPOL=%u; CPHA=%u; CLK=%lu",nCPOL,nCPHA,nSPIClock);
+			// (0: not set; GPIO 0 is the HAT EEPROM's ID_SD, never
+			// a display's: was driven as reset and backlight)
+			unsigned nReset = m_pConfig->GetST7789Reset ();
+			unsigned nBacklight = m_pConfig->GetST7789Backlight ();
 			m_pST7789Display = new CST7789Display (m_pSPIMaster,
 							m_pConfig->GetST7789Data(),
-							m_pConfig->GetST7789Reset(),
-							m_pConfig->GetST7789Backlight(),
+							nReset != 0 ? nReset : CST7789Display::None,
+							nBacklight != 0 ? nBacklight : CST7789Display::None,
 							m_pConfig->GetST7789Width(),
 							m_pConfig->GetST7789Height(),
 							nCPOL, nCPHA, nSPIClock,

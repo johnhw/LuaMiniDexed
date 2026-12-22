@@ -677,6 +677,14 @@ M.Derived = {
       sound.also_hdmi = false
     end
   end },
+  -- an ST7789 needs its D/C pin (none: GPIO 0 was taken, and the screen
+  -- stayed blank with no word why)
+  { "display.type", function(c, platform, warnings)
+    if c.display.type == "st7789" and c.st7789.data == nil then
+      warnings[#warnings + 1] = "display: an ST7789 needs st7789.data (its D/C pin): no display"
+      c.display.type = "none"
+    end
+  end },
   -- the display's size (M.DisplaySizes)
   { "display.columns", function(c, platform, warnings)
     local display = c.display

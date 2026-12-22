@@ -45,7 +45,11 @@ function M.pulse(pin, ms, level)
   local high = level == nil or is_high(level)
   local ok, err = M.write(pin, high)
   if not ok then return nil, err end
-  sched.after(ms, function() M.write(pin, not high) end).keep = true    -- (a reset does not leave it set)
+  -- the end of the pulse: the system's task, kept through a reset (as
+  -- the script's, its release cancelled it: the pin stayed set)
+  local ok2, t = require("hooks").as(nil, sched.after, ms, function() M.write(pin, not high) end)
+  if not ok2 then M.write(pin, not high); error(t, 2) end
+  t.keep = true
   return true
 end
 
