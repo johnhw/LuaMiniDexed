@@ -1,98 +1,74 @@
 --- a/src/PluginFx.h
 +++ b/src/PluginFx.h
-@@ -59,6 +59,17 @@
-     float dc_od;
-     float dc_r;
- 
-+    // MiniDexed: the nonlinear modes (Mode 1, 2): their own loops, chosen
-+    // once a block, so the classic filter's is as it was
-+    void processSVF(float *work, uint16_t sampleSize);
-+    void processSSL(float *work, uint16_t sampleSize);
-+    void nlTargets(void);
-+    float ns[4];                // the state (SVF: ns[0], ns[1])
-+    float nG, nK, nD;           // the coefficients at the block's end
-+    float tG, tK, tD;           // and those wanted (smoothed over a block)
-+    float nCutoff, nReso, nDrive;
-+    uint8_t nMode;              // the mode the state is for
-+
-   public:
-     PluginFx();
- 
-@@ -69,7 +80,18 @@
- 
-     float aGain;
- 
-+    // MiniDexed: the filter's mode: 0 the classic (OB-Xd's 4-pole), 1 the
-+    // nonlinear SVF, 2 the single-saturator ladder; Drive 0-1 (0: linear),
-+    // Output the SVF's (0 lowpass, 1 bandpass, 2 highpass, 3 notch),
-+    // Poles the ladder's tap (1-4: -6 to -24 dB an octave)
+@@ -52,6 +52,12 @@
+     // I am still keeping the 2pole w/multimode filter
+     inline float NR(float sample, float g);
+     bool bandPassSw;
++  public:
++    // MiniDexed: the filter's mode: 0 the classic (the OB-Xd's 4-pole,
++    // below), else PluginFxNL's (Dexed::fx_nl), which runs after this one.
++    // (In bandPassSw's padding: the class's layout, and Dexed's, as it was)
 +    uint8_t Mode;
-+    float Drive;
-+    uint8_t Output;
-+    uint8_t Poles;
-+
-     void init(FRAC_NUM sampleRate);
-+    // MiniDexed: a change of mode clears the new mode's state
-+    void setMode(uint8_t mode) { if (mode != Mode) { nMode = 0xff; Mode = mode; } }
++  private:
+     float rcor, rcorInv;
+     int32_t R;
+ 
+@@ -73,3 +79,33 @@
      void process(float *work, uint16_t sampleSize);
      float getGain(void);
  };
++
++// MiniDexed: the filter's nonlinear modes (PluginFx::Mode 1, an SVF, and 2,
++// a single-saturator ladder), after PluginFx::process (its DC filter and
++// gain), at its Cutoff and Reso. A class of its own, at the end of Dexed, so
++// that nothing of Dexed's moves for it.
++class PluginFxNL {
++    float sampleRate;
++    float sampleRateInv;
++    float ns[4];                // the state (SVF: ns[0], ns[1])
++    float nG, nK, nD;           // the coefficients at the last block's end
++    float tG, tK, tD;           // and those wanted (smoothed over a block)
++    float nCutoff, nReso, nDrive;
++    uint8_t nMode;              // the mode the state is for
++    void targets(const PluginFx &fx);
++    void start(const PluginFx &fx);
++    void processSVF(float *work, uint16_t sampleSize);
++    void processSSL(float *work, uint16_t sampleSize);
++
++  public:
++    PluginFxNL();
++    // Drive 0-1 (0: linear), Output the SVF's (0 lowpass, 1 bandpass,
++    // 2 highpass, 3 notch), Poles the ladder's tap (1-4: -6 to -24 dB an
++    // octave)
++    float Drive;
++    uint8_t Output;
++    uint8_t Poles;
++    void init(FRAC_NUM sampleRate);
++    void reset(void) { nMode = 0xff; }  // at a change of mode: the state cleared
++    void process(const PluginFx &fx, float *work, uint16_t sampleSize);
++};
 --- a/src/PluginFx.cpp
 +++ b/src/PluginFx.cpp
-@@ -29,6 +29,13 @@
- 
- const float dc = 1e-18;
- 
-+#ifndef FLOOR_K
-+#define FLOOR_K 2.0f
-+#define SVF_DRIVE 2.0f
-+#define SSL_DRIVE 4.0f
-+#define SSL_MAKEUP 0.75f
-+#endif
-+
- const float ramp_dt = 1.0 / 254;
- const float ramp_eps = 1.0 / 127;
- 
-@@ -60,6 +67,10 @@
+@@ -60,6 +60,7 @@
    Reso = 0.0;
    Gain = 1.0;
    aGain = 1.0;
 +  Mode = 0;
-+  Drive = 0;
-+  Output = 0;
-+  Poles = 4;
  }
  
  void PluginFx::init(FRAC_NUM sr) {
-@@ -93,6 +104,11 @@
-   dc_r = 1.0 - (126.0 / sr);
-   dc_id = 0;
-   dc_od = 0;
-+
-+  ns[0] = ns[1] = ns[2] = ns[3] = 0;
-+  nG = nK = nD = tG = tK = tD = 0;
-+  nCutoff = nReso = nDrive = -1;
-+  nMode = 0;
- }
- 
- inline float PluginFx::NR24(float sample, float g, float lpc) {
-@@ -148,6 +164,15 @@
+@@ -148,6 +149,10 @@
      }
    }
  
-+  // MiniDexed: the nonlinear modes, in loops of their own
-+  if (Mode != 0) {
-+    if (Mode == 1)
-+      processSVF(work, sampleSize);
-+    else
-+      processSSL(work, sampleSize);
++  // MiniDexed: a nonlinear mode's filter is PluginFxNL's
++  if (Mode != 0)
 +    return;
-+  }
 +
    // don't apply the LPF if the cutoff is to maximum
    if ( Cutoff == 1.0 )
      return;
-@@ -246,6 +271,121 @@
+@@ -246,6 +251,146 @@
  
  */
  
@@ -101,52 +77,86 @@
 +  zero-delay feedback is solved in closed form: one square root and one
 +  division a sample, no other transcendental function. Cutoff and resonance
 +  are mapped as the classic filter's (60 Hz to 19 kHz, held below Nyquist;
-+  the same curve of resonance), so a TG sounds alike in each mode. The
-+  coefficients move linearly over a block from the last block's to the new
-+  (a cutoff moved by a curve glides), and the state is cleared when the
-+  mode changes.
++  the same curve of resonance, on past self-oscillation at the top), so a
++  TG sounds alike in each mode. The coefficients move linearly over a block
++  from the last block's to the new (a cutoff moved by a curve glides), and
++  the state is cleared at a change of mode.
 +*/
 +
++#define NL_FLOOR 2.0f           // the least drive past m = 0.9, a step of m
++#define NL_SVF_DRIVE 2.0f       // the SVF's alpha at drive 1
++#define NL_SSL_DRIVE 4.0f       // the ladder's saturation (D) at drive 1
++#define NL_SSL_MAKEUP 0.75f     // the ladder's gain for its drive, a step of D
++
++PluginFxNL::PluginFxNL() {
++  Drive = 0;
++  Output = 0;
++  Poles = 4;
++  sampleRate = 44100;
++  sampleRateInv = 1 / sampleRate;
++  reset();
++}
++
++void PluginFxNL::init(FRAC_NUM sr) {
++  sampleRate = sr;
++  sampleRateInv = 1 / sampleRate;
++  reset();
++}
++
 +// The coefficients wanted, at a change of a setting (once a block at most)
-+void PluginFx::nlTargets(void) {
++void PluginFxNL::targets(const PluginFx &fx) {
 +  // the resonance m: the classic filter's curve (its feedback / 4) up to
 +  // 0.85, then on to 1.1, past self-oscillation (1) in the top few steps
-+  float rReso = 0.991f - logsc(1 - Reso, 0, 0.991f);       // 0 to 0.991
-+  float t = Reso > 0.85f ? (Reso - 0.85f) * (1 / 0.15f) : 0;
++  float rReso = 0.991f - logsc(1 - fx.Reso, 0, 0.991f);    // 0 to 0.991
++  float t = fx.Reso > 0.85f ? (fx.Reso - 0.85f) * (1 / 0.15f) : 0;
 +  float m = (3.5f * (rReso / 0.991f) + 0.9f * t * t) * 0.25f;
-+  float fc = logsc(Cutoff, 60, 19000);
++  float fc = logsc(fx.Cutoff, 60, 19000);
 +  if (fc > 0.45f * sampleRate)
 +    fc = 0.45f * sampleRate;
 +  float g = tanf(fc * sampleRateInv * (float) M_PI);
 +  float d = Drive < 0 ? 0 : Drive > 1 ? 1 : Drive;
-+  // near and past self-oscillation, a least drive that holds the level
-+  float least = m > 0.9f ? FLOOR_K * (m - 0.9f) : 0;
-+  if (Mode == 1) {
++  if (fx.Mode == 1) {
 +    // SVF: k the damping, 2 (none) to -0.2; alpha its growth with the level
 +    tG = g;
 +    tK = 2 - 2 * m;
-+    tD = SVF_DRIVE * d * d;
++    tD = NL_SVF_DRIVE * d * d;
 +  } else {
-+    // ladder: k the feedback, 0 to 4.4 (self-oscillates above 4)
++    // ladder: k the feedback, 0 to 4.4 (self-oscillates above 4); D the
++    // saturator's, v / (1 + D |v|)
 +    tG = g / (1 + g);
 +    tK = 4 * m;
-+    tD = SSL_DRIVE * d * d;
++    tD = NL_SSL_DRIVE * d * d;
 +  }
++  // near and past self-oscillation, a least drive that holds the level
++  float least = m > 0.9f ? NL_FLOOR * (m - 0.9f) : 0;
 +  if (tD < least)
 +    tD = least;
-+  nCutoff = Cutoff;
-+  nReso = Reso;
++  nCutoff = fx.Cutoff;
++  nReso = fx.Reso;
 +  nDrive = Drive;
 +}
 +
-+void PluginFx::processSVF(float *work, uint16_t sampleSize) {
-+  if (nMode != Mode) {
-+    nMode = Mode;
++// At the start of a block: a new mode cleared, the settings' changes taken
++void PluginFxNL::start(const PluginFx &fx) {
++  if (nMode != fx.Mode) {
++    nMode = fx.Mode;
 +    ns[0] = ns[1] = ns[2] = ns[3] = 0;
-+    nlTargets();
++    targets(fx);
 +    nG = tG; nK = tK; nD = tD;
-+  } else if (Cutoff != nCutoff || Reso != nReso || Drive != nDrive)
-+    nlTargets();
++  } else if (fx.Cutoff != nCutoff || fx.Reso != nReso || Drive != nDrive)
++    targets(fx);
++}
++
++void PluginFxNL::process(const PluginFx &fx, float *work, uint16_t sampleSize) {
++  start(fx);
++  if (fx.Mode == 1)
++    processSVF(work, sampleSize);
++  else
++    processSSL(work, sampleSize);
++  nG = tG; nK = tK; nD = tD;
++}
++
++void PluginFxNL::processSVF(float *work, uint16_t sampleSize) {
 +  float inv = 1.0f / sampleSize;
 +  float g = nG, k = nK, alpha = nD;
 +  float dg = (tG - g) * inv, dk = (tK - k) * inv, da = (tD - alpha) * inv;
@@ -172,17 +182,9 @@
 +    work[i] = y;
 +  }
 +  ns[0] = s1; ns[1] = s2;
-+  nG = tG; nK = tK; nD = tD;
 +}
 +
-+void PluginFx::processSSL(float *work, uint16_t sampleSize) {
-+  if (nMode != Mode) {
-+    nMode = Mode;
-+    ns[0] = ns[1] = ns[2] = ns[3] = 0;
-+    nlTargets();
-+    nG = tG; nK = tK; nD = tD;
-+  } else if (Cutoff != nCutoff || Reso != nReso || Drive != nDrive)
-+    nlTargets();
++void PluginFxNL::processSSL(float *work, uint16_t sampleSize) {
 +  float inv = 1.0f / sampleSize;
 +  float G = nG, k = nK, D = nD;
 +  float dG = (tG - G) * inv, dk = (tK - k) * inv, dD = (tD - D) * inv;
@@ -205,10 +207,9 @@
 +    float y = tap == 4 ? y4 : tap == 3 ? y3 : tap == 2 ? y2 : y1;
 +    // the bass lost to the resonance (1 / (1 + k)) made up in part, and
 +    // some of the level lost to the drive
-+    work[i] = y * (1 + 0.5f * k) * (1 + SSL_MAKEUP * D);
++    work[i] = y * (1 + 0.5f * k) * (1 + NL_SSL_MAKEUP * D);
 +  }
 +  ns[0] = s0; ns[1] = s1; ns[2] = s2; ns[3] = s3;
-+  nG = tG; nK = tK; nD = tD;
 +}
 +
  float PluginFx::getGain(void)
@@ -216,16 +217,46 @@
    return (Gain);
 --- a/src/dexed.h
 +++ b/src/dexed.h
-@@ -324,6 +324,12 @@
+@@ -324,6 +324,15 @@
      float getFilterCutoff(void);
      void setFilterResonance(float resonance);
      float getFilterResonance(void);
 +    // MiniDexed: the filter's mode (PluginFx::Mode), drive (0-1), the
-+    // SVF's output and the ladder's poles
-+    void setFilterMode(uint8_t mode) { fx.setMode(mode > 2 ? 0 : mode); }
-+    void setFilterDrive(float drive) { fx.Drive = drive; }
-+    void setFilterOutput(uint8_t output) { fx.Output = output > 3 ? 0 : output; }
-+    void setFilterPoles(uint8_t poles) { fx.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
++    // SVF's output and the ladder's poles (PluginFxNL)
++    void setFilterMode(uint8_t mode) {
++      if (mode > 2) mode = 0;
++      if (mode != fx.Mode) { fx_nl.reset(); fx.Mode = mode; }
++    }
++    void setFilterDrive(float drive) { fx_nl.Drive = drive; }
++    void setFilterOutput(uint8_t output) { fx_nl.Output = output > 3 ? 0 : output; }
++    void setFilterPoles(uint8_t poles) { fx_nl.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
      void setGain(float gain);
      float getGain(void);
  
+@@ -458,6 +467,7 @@
+ #ifndef TEENSYDUINO
+     Compressor* compressor;
+ #endif
++    PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
+ };
+ 
+ #endif
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -59,6 +59,7 @@
+   Env::init_sr(samplerate);
+   Porta::init_sr(samplerate);
+   fx.init(samplerate);
++  fx_nl.init(samplerate);
+ 
+   currentNote = 0;
+   resetControllers();
+@@ -348,6 +349,8 @@
+   }
+ 
+   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
++  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
++    fx_nl.process(fx, buffer, n_samples);
+ 
+ #ifndef TEENSYDUINO
+   if (use_compressor == true && !defer_compressor)

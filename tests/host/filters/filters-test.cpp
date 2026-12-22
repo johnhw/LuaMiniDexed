@@ -11,6 +11,20 @@
 #undef PluginFx
 #include "PluginFx.h"
 
+// the layout as before: Dexed's members after its filter do not move
+static_assert(sizeof(PluginFx) == sizeof(PluginFxBase), "PluginFx's size changed");
+
+// a TG's filter as Dexed has it (Dexed::getSamples, setFilterMode ...)
+struct Filter {
+	PluginFx fx;
+	PluginFxNL nl;
+	float &Cutoff = fx.Cutoff, &Reso = fx.Reso, &Gain = fx.Gain, &Drive = nl.Drive;
+	uint8_t &Output = nl.Output, &Poles = nl.Poles;
+	void init(float sr) { fx.init(sr); nl.init(sr); }
+	void setMode(uint8_t m) { if (m != fx.Mode) { nl.reset(); fx.Mode = m; } }
+	void process(float *buf, uint16_t n) { fx.process(buf, n); if (fx.Mode != 0) nl.process(fx, buf, n); }
+};
+
 typedef std::complex<double> cx;
 static int failures;
 static void check(bool ok, const char *what) {
@@ -42,7 +56,7 @@ static double reso_m(float r) {
 }
 
 // a sine's level and phase through the filter, once settled
-static cx measure(PluginFx &fx, double f, float level) {
+static cx measure(Filter &fx, double f, float level) {
 	float buf[N];
 	double w = 2 * M_PI * f / Rate;
 	long n = 0;
@@ -65,7 +79,7 @@ static cx dcblock(double f) {
 }
 
 static void classic_identity(void) {
-	PluginFx a; PluginFxBase b;
+	Filter a; PluginFxBase b;
 	a.init(Rate); b.init(Rate);
 	float x[N], y[N];
 	long differ = 0;
@@ -84,7 +98,7 @@ static void classic_identity(void) {
 }
 
 static void response(int mode, int out, float cutoff, float reso) {
-	PluginFx fx; fx.init(Rate);
+	Filter fx; fx.init(Rate);
 	fx.Cutoff = cutoff; fx.Reso = reso; fx.Drive = 0;
 	fx.setMode(mode);
 	if (mode == 1) fx.Output = out; else fx.Poles = out;
@@ -117,7 +131,7 @@ static void response(int mode, int out, float cutoff, float reso) {
 
 // After an impulse, at full resonance: rings on at a level, never runs away
 static void oscillation(int mode, float drive) {
-	PluginFx fx; fx.init(Rate);
+	Filter fx; fx.init(Rate);
 	fx.Cutoff = 0.5f; fx.Reso = 1; fx.Drive = drive;
 	fx.setMode(mode);
 	float buf[N];
@@ -139,7 +153,7 @@ static void oscillation(int mode, float drive) {
 }
 
 static void stability(int mode) {
-	PluginFx fx; fx.init(Rate);
+	Filter fx; fx.init(Rate);
 	fx.setMode(mode);
 	float buf[N];
 	double peak = 0;
@@ -168,7 +182,7 @@ static void stability(int mode) {
 }
 
 static void bench(int mode, const char *name) {
-	PluginFx fx; fx.init(Rate);
+	Filter fx; fx.init(Rate);
 	fx.Cutoff = 0.6f; fx.Reso = 0.5f; fx.Drive = 0.3f;
 	fx.setMode(mode);
 	float buf[N];

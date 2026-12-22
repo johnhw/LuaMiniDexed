@@ -459,14 +459,16 @@ unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso,
 {
 	if (nMode > 2 || s_pEngine == 0) return 0;
 	PluginFx *pFx = new PluginFx;
-	if (pFx == 0) return 0;
+	PluginFxNL *pNL = new PluginFxNL;
+	if (pFx == 0 || pNL == 0) { delete pFx; delete pNL; return 0; }
 	pFx->init (s_pEngine->GetSampleRate ());
+	pNL->init (s_pEngine->GetSampleRate ());
 	pFx->Cutoff = nCutoff >= 99 ? 1.0f : nCutoff / 99.0f;
 	pFx->Reso = nReso / 99.0f;
-	pFx->Drive = nDrive / 99.0f;
-	pFx->Output = (uint8_t) (nOut & 3);
-	pFx->Poles = (uint8_t) (nOut < 1 ? 1 : nOut > 4 ? 4 : nOut);
-	pFx->setMode ((uint8_t) nMode);
+	pFx->Mode = (uint8_t) nMode;			// (as Dexed::setFilterMode)
+	pNL->Drive = nDrive / 99.0f;
+	pNL->Output = (uint8_t) (nOut & 3);
+	pNL->Poles = (uint8_t) (nOut < 1 ? 1 : nOut > 4 ? 4 : nOut);
 	float Buffer[128];
 	uint32_t nNoise = 1, nHash = 2166136261u;
 	unsigned nTotal = 0;
@@ -479,7 +481,9 @@ unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso,
 			Buffer[j] = (int32_t) nNoise * (0.5f / 2147483648.0f);
 		}
 		unsigned nStart = CTimer::GetClockTicks ();
-		pFx->process (Buffer, (uint16_t) nFrames);
+		pFx->process (Buffer, (uint16_t) nFrames);	// (as Dexed::getSamples)
+		if (pFx->Mode != 0)
+			pNL->process (*pFx, Buffer, (uint16_t) nFrames);
 		nTotal += CTimer::GetClockTicks () - nStart;
 		i += nFrames / 64;
 		for (unsigned j = 0; j < nFrames; j++)
@@ -490,6 +494,7 @@ unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso,
 		}
 	}
 	delete pFx;
+	delete pNL;
 	if (pHash) *pHash = nHash;
 	return nTotal;
 }

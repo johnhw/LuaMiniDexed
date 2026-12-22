@@ -5,7 +5,8 @@
 -- to build: a change that makes them slower is a regression (wishlist §6).
 --
 -- Usage: tools/deploy.py put tests/hw/filterbench.lua lua/filterbench.lua,
--- then on the console: lua package.loaded.filterbench = nil; require "filterbench"
+-- then on the console: lua dofile "SD:/lua/filterbench.lua" (a module put after
+-- the boot is not found by require)
 
 local N = require "native"
 local Blocks = 2000
