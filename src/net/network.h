@@ -62,6 +62,13 @@ public:
 	bool Publish (const char *pName, const char *pType, unsigned nPort,
 		      const char *pText);	// TXT records separated by '\n'
 	void Unpublish (const char *pName);
+	// mDNS's name (NET-8): a probe of pName (no ".local"), its state
+	// (CmDNSPublisher::Probe*), the name claimed, a conflict since
+	bool MDNSProbe (const char *pName);
+	unsigned MDNSProbeState (void);
+	bool SetMDNSName (const char *pName);
+	bool MDNSConflict (void);
+	int MDNSName (char *pBuffer, unsigned nSize);	// (0: none claimed)
 	void StartSyslog (u32 nServer, unsigned nPort);
 	bool StartTelnet (unsigned nPort);	// the console (net/telnet.h)
 	void SetReady (bool bInit, bool bReady);	// net.lua's state, kept over a Lua reset

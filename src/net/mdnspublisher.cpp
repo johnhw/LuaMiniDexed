@@ -18,7 +18,9 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "mdnspublisher.h"
+#include "dnsscan.h"
 #include <circle/sched/scheduler.h>
+#include <circle/timer.h>
 #include <circle/net/in.h>
 #include <circle/logger.h>
 #include <circle/util.h>
@@ -30,6 +32,7 @@
 #define RR_TYPE_PTR		12
 #define RR_TYPE_TXT		16
 #define RR_TYPE_SRV		33
+#define RR_TYPE_ANY		255
 #define RR_CLASS_IN		1
 #define RR_CACHE_FLUSH		0x8000
 #define DNS_MAX_LABEL		63	// (a longer hostname is cut)
@@ -40,7 +43,14 @@ CmDNSPublisher::CmDNSPublisher (CNetSubSystem *pNet)
 	m_pSocket (nullptr),
 	m_bRunning (FALSE),
 	m_pWritePtr (nullptr),
-	m_pDataLen (nullptr)
+	m_pDataLen (nullptr),
+	m_bClaimed (FALSE),
+	m_bConflict (FALSE),
+	m_nProbe (ProbeNone),
+	m_nProbesSent (0),
+	m_nNextProbe (0),
+	m_nLastAnswer (0),
+	m_bAnnounce (FALSE)
 {
 	SetName ("mdnspub");
 }
@@ -87,6 +97,7 @@ boolean CmDNSPublisher::PublishService (const char *pServiceName, const char *pS
 	}
 	m_Mutex.Release ();
 	LOGDBG ("Publish service %s", (const char *) pService->ServiceName);
+	m_bAnnounce = TRUE;
 	m_Event.Set ();		// Trigger resent for everything
 	return TRUE;
 }
@@ -161,36 +172,48 @@ void CmDNSPublisher::Run (void)
 			m_Event.Wait ();
 		}
 	}
+	// (joined, so the queries and answers of others come: NET-8)
+	if (m_pSocket->SetOptionAddMembership (mDNSIP) < 0)
+	{
+		LOGWARN ("Cannot join the mDNS host group: no conflicts seen");
+	}
+
 	m_bRunning = TRUE;
+
+	// Every 50 ms: what came is read (else it is queued for ever: anyone
+	// who sends to port 5353 from port 5353 filled the heap), a probe goes
+	// on, and the services are announced: three times, a second apart,
+	// when one is published, then once before the short TTL runs out.
+	unsigned nAnnounce = 0;
+	u64 nNextAnnounce = 0;
 	while (1)
 	{
-		// Three times when a service is published, then once before
-		// the short TTL runs out
-		// (waited on a second at a time: what comes to the socket is
-		// read and dropped, else it is queued for ever: anyone who sends
-		// to port 5353 from port 5353 filled the heap)
 		m_Event.Clear ();
-		bool bTimedOut = true;
-		for (unsigned nSecond = 0; nSecond < TTLShort - 10; nSecond++)
+		ReadMessages ();
+
+		const u64 nNow = CTimer::GetClockTicks64 ();
+		if (m_bAnnounce)
 		{
-			for (unsigned n = 0; n < 64; n++)
+			m_bAnnounce = FALSE;
+			nAnnounce = 3;
+			nNextAnnounce = nNow;
+		}
+		if (m_nProbe == ProbeRunning && nNow >= m_nNextProbe)
+		{
+			if (m_nProbesSent < 3)
 			{
-				// (not into m_Buffer: UnpublishService builds its
-				// goodbye in it, under m_Mutex)
-				static u8 Drained[1600];
-				if (m_pSocket->Receive (Drained, sizeof Drained, MSG_DONTWAIT) <= 0)
-				{
-					break;
-				}
+				m_Mutex.Acquire ();
+				SendProbe ();
+				m_Mutex.Release ();
+				m_nProbesSent++;
+				m_nNextProbe = nNow + 250000;
 			}
-			if (!m_Event.WaitWithTimeout (1000000))
+			else
 			{
-				bTimedOut = false;
-				break;
+				m_nProbe = ProbeFree;
 			}
 		}
-		const unsigned nTimes = bTimedOut ? 1 : 3;
-		for (unsigned i = 1; i <= nTimes; i++)
+		if (nNow >= nNextAnnounce)
 		{
 			m_Mutex.Acquire ();
 			TPtrListElement *pElement = m_ServiceList.GetFirst ();
@@ -199,17 +222,195 @@ void CmDNSPublisher::Run (void)
 				TService *pService =
 					static_cast<TService *> (CPtrList::GetPtr (pElement));
 				assert (pService);
+
 				SendResponse (pService, FALSE);
+
 				pElement = m_ServiceList.GetNext (pElement);
 			}
 			m_Mutex.Release ();
-			if (i < nTimes)
+
+			if (nAnnounce > 1)
 			{
-				CScheduler::Get ()->Sleep (1);
+				nAnnounce--;
+				nNextAnnounce = nNow + 1000000;
 			}
+			else
+			{
+				nAnnounce = 0;
+				nNextAnnounce = nNow + (TTLShort - 10) * 1000000ULL;
+			}
+		}
+
+		m_Event.WaitWithTimeout (50000);
+	}
+}
+
+// What came to the socket (64 messages at most a pass): a query for our
+// name is answered, another host's address for it is a conflict (or, for
+// the name probed, makes it taken)
+void CmDNSPublisher::ReadMessages (void)
+{
+	u8 OwnIP[IP_ADDRESS_SIZE];
+	m_pNet->GetConfig ()->GetIPAddress ()->CopyTo (OwnIP);
+	for (unsigned n = 0; n < 64; n++)
+	{
+		// (not into m_Buffer: UnpublishService builds its goodbye in
+		// it, under m_Mutex)
+		static u8 Message[1600];
+		CIPAddress Sender;
+		u16 nSenderPort;
+		const int nLength = m_pSocket->ReceiveFrom (Message, sizeof Message, MSG_DONTWAIT,
+							    &Sender, &nSenderPort);
+		if (nLength <= 0)
+		{
+			break;
+		}
+		u8 SenderIP[IP_ADDRESS_SIZE];
+		Sender.CopyTo (SenderIP);
+		if (memcmp (SenderIP, OwnIP, IP_ADDRESS_SIZE) == 0)
+		{
+			continue;			// (our own)
+		}
+
+		TDNSScan Scan;
+		if (m_nProbe == ProbeRunning)
+		{
+			CString Name (m_ProbeName);
+			Name.Append ("." MDNS_DOMAIN);
+			if (DNSScan (Message, nLength, Name, OwnIP, &Scan) && Scan.bOtherAddress)
+			{
+				LOGNOTE ("%s.local is taken", (const char *) m_ProbeName);
+				m_nProbe = ProbeTaken;
+			}
+		}
+		if (!m_bClaimed)
+		{
+			continue;
+		}
+		CString Name (m_Hostname);
+		Name.Append ("." MDNS_DOMAIN);
+		if (!DNSScan (Message, nLength, Name, OwnIP, &Scan))
+		{
+			continue;
+		}
+		if (Scan.bOtherAddress && !m_bConflict)
+		{
+			LOGWARN ("Another host claims %s", (const char *) Name);
+			m_bConflict = TRUE;
+		}
+		const u64 nNow = CTimer::GetClockTicks64 ();
+		if (Scan.bAsked && nNow - m_nLastAnswer >= 1000000)	// (a second apart at most)
+		{
+			m_Mutex.Acquire ();
+			SendAddress ();
+			m_Mutex.Release ();
+			m_nLastAnswer = nNow;
 		}
 	}
 }
+
+void CmDNSPublisher::UnpublishAll (void)
+{
+	while (true)
+	{
+		m_Mutex.Acquire ();
+		TPtrListElement *pElement = m_ServiceList.GetFirst ();
+		CString Name;
+		if (pElement)
+		{
+			Name = static_cast<TService *> (CPtrList::GetPtr (pElement))->ServiceName;
+		}
+		m_Mutex.Release ();
+		if (!pElement || !UnpublishService (Name))
+		{
+			break;
+		}
+	}
+}
+
+void CmDNSPublisher::SetHostname (const char *pName)
+{
+	assert (pName);
+	m_Mutex.Acquire ();
+	m_Hostname = pName;
+	m_bClaimed = TRUE;
+	m_bConflict = FALSE;
+	m_Mutex.Release ();
+	LOGNOTE ("Hostname is %s.local", pName);
+	m_bAnnounce = TRUE;
+	m_Event.Set ();
+}
+
+const char *CmDNSPublisher::GetHostname (void)
+{
+	return m_Hostname.GetLength () ? (const char *) m_Hostname : m_pNet->GetHostname ();
+}
+
+void CmDNSPublisher::StartProbe (const char *pName)
+{
+	assert (pName);
+	m_ProbeName = pName;
+	m_nProbesSent = 0;
+	m_nNextProbe = 0;
+	m_nProbe = ProbeRunning;
+	m_Event.Set ();
+}
+
+boolean CmDNSPublisher::TakeConflict (void)
+{
+	boolean bConflict = m_bConflict;
+	m_bConflict = FALSE;
+	return bConflict;
+}
+
+// A query for m_ProbeName, type ANY (m_Mutex held: m_Buffer)
+boolean CmDNSPublisher::SendProbe (void)
+{
+	CString Name (m_ProbeName);
+	Name.Append ("." MDNS_DOMAIN);
+	assert (!m_pWritePtr);
+	m_pWritePtr = m_Buffer;
+	PutWord (0);		// Transaction ID
+	PutWord (0);		// a query
+	PutWord (1);		// Questions
+	PutWord (0);
+	PutWord (0);
+	PutWord (0);
+	PutDNSName (Name);
+	PutWord (RR_TYPE_ANY);
+	PutWord (RR_CLASS_IN);
+	unsigned nMsgSize = m_pWritePtr - m_Buffer;
+	m_pWritePtr = nullptr;
+	assert (m_pSocket);
+	return m_pSocket->Send (m_Buffer, nMsgSize, MSG_DONTWAIT) == (int) nMsgSize;
+}
+
+// Our A record, as an answer (m_Mutex held: m_Buffer)
+boolean CmDNSPublisher::SendAddress (void)
+{
+	CString Name (GetHostname ());
+	Name.Append ("." MDNS_DOMAIN);
+	assert (!m_pWritePtr);
+	m_pWritePtr = m_Buffer;
+	PutWord (0);		// Transaction ID
+	PutWord (0x8400);	// a response, authoritative
+	PutWord (0);
+	PutWord (1);		// Answer RRs
+	PutWord (0);
+	PutWord (0);
+	PutDNSName (Name);
+	PutWord (RR_TYPE_A);
+	PutWord (RR_CLASS_IN | RR_CACHE_FLUSH);
+	PutDWord (TTLShort);
+	ReserveDataLength ();
+	PutIPAddress (*m_pNet->GetConfig ()->GetIPAddress ());
+	SetDataLength ();
+	unsigned nMsgSize = m_pWritePtr - m_Buffer;
+	m_pWritePtr = nullptr;
+	assert (m_pSocket);
+	return m_pSocket->Send (m_Buffer, nMsgSize, MSG_DONTWAIT) == (int) nMsgSize;
+}
+
 boolean CmDNSPublisher::SendResponse (TService *pService, boolean bDelete)
 {
 	assert (pService);
@@ -221,7 +422,7 @@ boolean CmDNSPublisher::SendResponse (TService *pService, boolean bDelete)
 	CString ServiceName (pService->ServiceName);
 	ServiceName.Append (".");
 	ServiceName.Append (ServiceType);
-	CString Hostname (m_pNet->GetHostname ());
+	CString Hostname (GetHostname ());
 	Hostname.Append (Domain);
 	// Start writing buffer
 	assert (!m_pWritePtr);

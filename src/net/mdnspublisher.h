@@ -49,6 +49,27 @@ public:
 	/// \param pServiceName Name of the service to be unpublished (same as when published)
 	/// \return Operation successful?
 	boolean UnpublishService (const char *pServiceName);
+
+	/// \brief Every service unpublished (a goodbye for each)
+	void UnpublishAll (void);
+
+	// MiniDexed: the host name its address is published under (NET-8),
+	// without ".local"; until set, the network's. Once set, queries for it
+	// are answered, and another host claiming it is a conflict.
+	void SetHostname (const char *pName);
+	const char *GetHostname (void);
+	boolean IsClaimed (void) const		{ return m_bClaimed; }
+
+	// MiniDexed: is pName (without ".local") another host's? Three queries,
+	// 250 ms apart (RFC 6762 8.1), any answer giving it an address not ours
+	// (or another host probing it) makes it taken. GetProbe: ProbeNone,
+	// ProbeRunning, ProbeFree, ProbeTaken.
+	enum { ProbeNone, ProbeRunning, ProbeFree, ProbeTaken };
+	void StartProbe (const char *pName);
+	unsigned GetProbe (void) const		{ return m_nProbe; }
+
+	// MiniDexed: another host has claimed our name since the last call
+	boolean TakeConflict (void);
 	void Run (void) override;
 	static const unsigned MaxTextRecords = 10;
 private:
@@ -65,6 +86,9 @@ private:
 		CString	 *ppText[MaxTextRecords];
 	};
 	boolean SendResponse (TService *pService, boolean bDelete);
+	boolean SendAddress (void);		// our A record (an answer)
+	boolean SendProbe (void);		// a query for m_ProbeName
+	void ReadMessages (void);
 	// Helpers for writing to buffer
 	void PutByte (u8 uchValue);
 	void PutWord (u16 usValue);
@@ -85,5 +109,15 @@ private:
 	u8 m_Buffer[MaxMessageSize];
 	u8 *m_pWritePtr;
 	u8 *m_pDataLen;
+
+	CString m_Hostname;		// (empty: the network's)
+	boolean m_bClaimed;		// SetHostname called: answered, defended
+	boolean m_bConflict;
+	CString m_ProbeName;
+	volatile unsigned m_nProbe;
+	unsigned m_nProbesSent;
+	u64 m_nNextProbe;		// (us)
+	u64 m_nLastAnswer;
+	boolean m_bAnnounce;		// a service published: announced 3 times
 };
 #endif

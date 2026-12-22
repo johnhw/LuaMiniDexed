@@ -326,6 +326,58 @@ void CNetwork::Unpublish (const char *pName)
 	}
 }
 
+bool CNetwork::MDNSProbe (const char *pName)
+{
+	assert (pName);
+	if (!m_pNet)
+	{
+		return false;
+	}
+	if (!m_pmDNSPublisher)
+	{
+		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
+	}
+	TRACE (TraceNet, "mdns probe %s", pName);
+	m_pmDNSPublisher->StartProbe (pName);
+	return true;
+}
+
+unsigned CNetwork::MDNSProbeState (void)
+{
+	return m_pmDNSPublisher ? m_pmDNSPublisher->GetProbe () : CmDNSPublisher::ProbeNone;
+}
+
+bool CNetwork::SetMDNSName (const char *pName)
+{
+	assert (pName);
+	if (!m_pNet)
+	{
+		return false;
+	}
+	if (!m_pmDNSPublisher)
+	{
+		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
+	}
+	TRACE (TraceNet, "mdns name %s", pName);
+	m_pmDNSPublisher->SetHostname (pName);
+	return true;
+}
+
+int CNetwork::MDNSName (char *pBuffer, unsigned nSize)
+{
+	if (!m_pmDNSPublisher || !m_pmDNSPublisher->IsClaimed ())
+	{
+		return 0;
+	}
+	return snprintf (pBuffer, nSize, "%s", m_pmDNSPublisher->GetHostname ()) >= (int) nSize
+	       ? nSize - 1 : strlen (pBuffer);
+}
+
+bool CNetwork::MDNSConflict (void)
+{
+	return m_pmDNSPublisher && m_pmDNSPublisher->TakeConflict ();
+}
+
 void CNetwork::StartSyslog (u32 nServer, unsigned nPort)
 {
 	CString IPString = FormatIP (nServer);

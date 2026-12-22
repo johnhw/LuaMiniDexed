@@ -1112,13 +1112,11 @@ void CFTPWorker::Bye(const char* pArgs)
 	delete m_pControlSocket;
 	m_pControlSocket = nullptr;
 
-	// Unpublish the mDNS services: every one under the hostname (one call
-	// removes the first; lua/net.lua's M.services says which they are)
-	if (m_pmDNSPublisher && m_pHostname)
+	// Unpublish the mDNS services: every one (under whatever name
+	// lua/net.lua chose: NET-8)
+	if (m_pmDNSPublisher)
 	{
-		while (m_pmDNSPublisher->UnpublishService(m_pHostname))
-		{
-		}
+		m_pmDNSPublisher->UnpublishAll();
 	}
 
 	// Non-blocking 2 second delay before reboot

@@ -141,9 +141,11 @@
 --   system.stable ()
 --       the boot has run 60 s without a halt or Lua failing (main.stable:
 --       C++'s boot-loop guard counts it a good boot)
---   net.up (ip, hostname)
---       the network came up, or came back after going down (net.lua): ip
---       the address as text ("192.168.1.20"), hostname network.hostname's
+--   net.up (ip, name)
+--       the network came up, came back after going down, or its mDNS name
+--       changed (net.lua): ip the address as text ("192.168.1.20"), name
+--       the name on the network (net.name(): network.hostname, or
+--       "MiniDexed-Llama" if another host has that)
 --   osc.message (address, args, msg)
 --       an OSC message, before osc.map and the built-in addresses
 --       (declared by osc.lua). true: used up.

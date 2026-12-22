@@ -1211,6 +1211,32 @@ void md_net_unpublish (const char *pName)
 	if (s_pSynth != 0 && pName != 0) s_pSynth->GetNetwork ()->Unpublish (pName);
 }
 
+int md_net_mdns_probe (const char *pName)
+{
+	return s_pSynth != 0 && pName != 0 && s_pSynth->GetNetwork ()->MDNSProbe (pName) ? 1 : 0;
+}
+
+unsigned md_net_mdns_probe_state (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetNetwork ()->MDNSProbeState () : 0;
+}
+
+int md_net_mdns_name (const char *pName)
+{
+	return s_pSynth != 0 && pName != 0 && s_pSynth->GetNetwork ()->SetMDNSName (pName) ? 1 : 0;
+}
+
+int md_net_mdns_conflict (void)
+{
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->MDNSConflict () ? 1 : 0;
+}
+
+int md_net_mdns_hostname (char *pBuffer, unsigned nSize)
+{
+	return s_pSynth != 0 && pBuffer != 0 && nSize > 0
+	       ? s_pSynth->GetNetwork ()->MDNSName (pBuffer, nSize) : 0;
+}
+
 void md_net_syslog (uint32_t nServer, unsigned nPort)
 {
 	if (s_pSynth != 0) s_pSynth->GetNetwork ()->StartSyslog (nServer, nPort);
@@ -1346,6 +1372,11 @@ int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
 int md_net_ftp (const char *, const char *, unsigned)	{ return 0; }
 int md_net_publish (const char *, const char *, unsigned, const char *) { return 0; }
 void md_net_unpublish (const char *)			{ }
+int md_net_mdns_probe (const char *)			{ return 0; }
+unsigned md_net_mdns_probe_state (void)			{ return 0; }
+int md_net_mdns_name (const char *)			{ return 0; }
+int md_net_mdns_conflict (void)				{ return 0; }
+int md_net_mdns_hostname (char *, unsigned)		{ return 0; }
 void md_net_syslog (uint32_t, unsigned)			{ }
 int md_net_telnet (unsigned)				{ return 0; }
 void md_net_ready (int, int)				{ }

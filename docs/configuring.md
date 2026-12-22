@@ -835,7 +835,21 @@ the Pi may not join the network at all, even at 2.4 GHz. With FTP on, you can co
 taking it out.
 
 The Pi takes its address by DHCP and announces itself as `network.hostname`
-(`"MiniDexed"`, so `MiniDexed.local`). For a fixed address:
+(`"MiniDexed"`, so `MiniDexed.local`).
+
+**Two or more units on one network.** Each unit checks first that no other host has
+its name. If another does, the unit takes its own animal: one of 256, chosen from the
+Pi's serial number, so the same unit always gets the same animal (`MiniDexed-Rabbit.local`).
+If that name is taken too, the last 8 digits of the serial are added
+(`MiniDexed-Rabbit-cc1c64ca.local`). A unit that finds its name claimed while it runs
+moves on to the next name in the same way.
+- The name chosen is logged and shown on the display as the network comes up, and
+  the HDMI dashboard shows it.
+- Which unit keeps the plain name depends on which one starts first. For fixed names,
+  give each unit its own `network.hostname`.
+- DHCP always uses `network.hostname`.
+
+For a fixed address:
 
 ```lua
 network.dhcp = false

@@ -500,6 +500,17 @@ extern "C"
 	X (int, md_net_ftp, (const char *pUser, const char *pPassword, unsigned nPort)) \
 	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
 	X (void, md_net_unpublish, (const char *pName)) \
+	/* mDNS's name (NET-8, net/mdnspublisher.h): a probe of pName (no */ \
+	/* ".local") started: 1 (0 without the network); its state: 0 none, */ \
+	/* 1 running, 2 free, 3 taken; the name our address is published */ \
+	/* under (then answered and defended): 1; 1 once if another host has */ \
+	/* claimed it since */ \
+	X (int, md_net_mdns_probe, (const char *pName)) \
+	X (unsigned, md_net_mdns_probe_state, (void)) \
+	X (int, md_net_mdns_name, (const char *pName)) \
+	X (int, md_net_mdns_conflict, (void)) \
+	/* the name claimed into pBuffer (cut to nSize): its length; 0 if none */ \
+	X (int, md_net_mdns_hostname, (char *pBuffer, unsigned nSize)) \
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
 	/* The console over telnet (net/telnet.h) on nPort; 1 if it listens */ \
 	X (int, md_net_telnet, (unsigned nPort)) \

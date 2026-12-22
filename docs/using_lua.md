@@ -101,7 +101,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
-| `net.up` | `ip, hostname`: the network came up, or came back (`ip` as text) | |
+| `net.up` | `ip, name`: the network came up, came back, or its name changed (`ip` as text; `name` as `net.name()`) | |
 | `system.stable` | none: the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot; the settings are kept as the last good ones) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
@@ -1037,6 +1037,16 @@ an indicator for each). Each function returns true, false or nil, and a reason:
 - `hardware.dac()`: with `sound.device = "i2s"`, a DAC answered on I2C when the sound
   started (a PCM512x or WM8960). I2S itself only sends, so a DAC with no I2C (a
   PCM5102A) gives false.
+
+It also identifies the board, read once at start-up and logged:
+
+- `hardware.serial`: the Pi's serial number, 16 hex digits, set at the factory
+  (`"10000000cc1c64ca"`); nil if unknown.
+- `hardware.serial8`: its last 8 digits, the part that differs between boards.
+- `hardware.animal`: the board's animal (`"Rabbit"`), from `animals.lua`'s 256. The
+  network uses it when another unit has the hostname.
+
+`net.name()` gives the name the unit has on the network (without `.local`).
 
 `spi.transfer(bytes, { cs = 0, clock = 1000000, mode = 0 })` sends bytes and returns
 what came back at the same time (an MCP3008 ADC: `spi.transfer({ 1, 0x80, 0 })`). SPI

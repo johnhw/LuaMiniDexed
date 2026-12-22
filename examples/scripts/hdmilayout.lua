@@ -317,7 +317,7 @@ local Network = { weight = 30, name = "network", title = "Network", align = "lef
                   role = "network", widgets = {
   net_value("Type", setting("network.type"), 2000),
   net_value("SSID", function() return net.ssid() or "-" end, 2000),
-  net_value("Name", setting("network.hostname"), 2000),
+  net_value("Name", function() return net.name() end, 2000),
   net_value("IP", ip, 1000, P.named("highlight", 208)),
   P.indicators({ { "Telnet", service("network.telnet") }, { "FTP", service("network.ftp") },
                  { "OSC", function() return osc.counts.messages end },
