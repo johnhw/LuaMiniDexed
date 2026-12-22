@@ -129,6 +129,41 @@ local function on(s)
   return not s.setting or cfg.network[s.setting]
 end
 
+-- The ports each service takes ("udp:5004"), by its name. Circle does not
+-- refuse a port already taken: the first one bound would get every packet
+-- and the other none (NET-6), so a service whose port another has is not
+-- started.
+M.MDNSPort, M.FTPPassive = 5353, { 9000, 9015 }    -- (mdnspublisher.cpp, ftpworker.cpp)
+local function ports_of(name, n)
+  if name == "RTP-MIDI" then return { "udp:5004", "udp:5005" }
+  elseif name == "UDP MIDI" then return { "udp:" .. n.udp_midi_port }
+  elseif name == "telnet" then return { "tcp:" .. n.telnet_port }
+  elseif name == "OSC" then return { "udp:" .. n.osc_port }
+  elseif name == "FTP" then
+    local t = { "tcp:21" }
+    for p = M.FTPPassive[1], M.FTPPassive[2] do t[#t + 1] = "tcp:" .. p end
+    return t
+  end
+  return {}
+end
+
+-- The service before name (in M.Services' order: the first keeps it) whose
+-- port proto:port is, with the settings now; nil if none
+function M.port_user(proto, port, name)
+  local n = (cfg or config.current).network
+  local key = proto .. ":" .. port
+  if n.mdns and key == "udp:" .. M.MDNSPort then return "mDNS" end
+  for _, s in ipairs(M.Services) do
+    if s.name == name then break end
+    if not s.setting or n[s.setting] then
+      for _, k in ipairs(ports_of(s.name, n)) do
+        if k == key then return s.name end
+      end
+    end
+  end
+  return nil
+end
+
 local function publish_all()
   local n = cfg.network
   if not n.mdns then return end
@@ -147,8 +182,16 @@ local function start_services()
   init = true
   native.md_net_ready(1, 0)
   for _, s in ipairs(M.Services) do
+    local clash
+    for _, k in ipairs(ports_of(s.name, cfg.network)) do
+      local proto, port = k:match("^(%a+):(%d+)$")
+      local who = M.port_user(proto, tonumber(port), s.name)
+      if who then clash = ("%s port %s is %s's too"):format(proto:upper(), port, who) break end
+    end
     if not on(s) then
       log("%s off (network.%s = false)", s.name, s.setting)
+    elseif clash then
+      fault.warn("net", ("%s not started: %s (each service needs its own port)"):format(s.name, clash))
     elseif s.start then
       local ok, r, why = fault.call("net " .. s.name, s.start, cfg.network, s)
       if ok and r == nil and why then

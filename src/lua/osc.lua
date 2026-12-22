@@ -642,6 +642,12 @@ local function open()
   if now < next_try then return end
   next_try = now + 1e6                  -- (once a second until it opens)
   if native.md_net_running() == 0 then return end
+  local who = require("net").port_user("udp", M.port, "OSC")
+  if who then
+    log("UDP port %d is %s's: OSC not opened (network.osc_port)", M.port, who)
+    next_try = now + 60e6
+    return
+  end
   local h = native.md_udp_open(M.port)
   if h < 0 then
     log("UDP port %d cannot be opened", M.port)
