@@ -20,7 +20,15 @@
      // never 0), and the one this note's operators' waves and amounts were
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -264,6 +264,7 @@
+@@ -17,6 +17,7 @@
+ 
+ #include <math.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include "synth.h"
+ #include "freqlut.h"
+ #include "exp2.h"
+@@ -264,6 +265,7 @@
    noise_seed_ = (uint64_t) (uintptr_t) this << 8;
    op_ext_ = NULL;
    amount_offset_ = NULL;
@@ -28,12 +36,27 @@
    op_table_ = NULL;
    ext_serial_ = NULL;
    ext_seen_ = 0;
-@@ -494,6 +495,10 @@
+@@ -447,6 +449,14 @@
+   uint32_t ext_serial = ext_serial_ != NULL ? *ext_serial_ : 0;
+   const bool ext_set = op_ext_ != NULL && (ext_serial == 0 || ext_serial != ext_seen_);
+ 
++  // MiniDexed: Dexed::setOpGain's six, read once (all 0 nearly always)
++  int8_t gains[8] = { 0 };
++  uint64_t any_gain = 0;
++  if (op_gain_ != NULL) {
++    memcpy(gains, op_gain_, 6);
++    memcpy(&any_gain, gains, 8);
++  }
++
+   // ==== OP RENDER ====
+   for (int op = 0; op < 6; op++) {
+     // if ( ctrls->opSwitch[op] == '0' )  {
+@@ -494,6 +504,10 @@
          uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
          level -= ldiff;
        }
-+      if (op_gain_ != NULL && op_gain_[5 - op] != 0) {  // MiniDexed: Dexed::setOpGain
-+        level += op_gain_[5 - op] * (1 << 21);            // (0.75 dB a step)
++      if (any_gain != 0 && gains[5 - op] != 0) {  // MiniDexed: Dexed::setOpGain
++        level += gains[5 - op] * (1 << 21);         // (0.75 dB a step)
 +        level = level < 0 ? 0 : (level > (1 << 28) ? (1 << 28) : level);
 +      }
        params_[op].level_in = level;
