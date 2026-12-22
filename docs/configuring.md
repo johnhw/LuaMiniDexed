@@ -954,6 +954,11 @@ or a script crashes it at every boot, the next boots are safe ones:
 | 3, or the reset button held while powering on | That, with the network and the HDMI screen off, and USB started 30 s later |
 | 4 or more | Every setting's default (network and screen off too), and no USB |
 
+A boot that ended without a crash being recorded (the power switched off, or a hang
+only the chip's watchdog caught) counts as half: switching off and on a few times in a
+row, or a supply that flickers, does not make a safe boot (it takes 4 such boots for
+the first level).
+
 The display says it is a safe boot and why the last boot ended (also in the log and the
 Problems menu). A boot that runs a minute is a good one: the count starts again, and
 its settings are kept as `minidexed.last-good.lua`. Fix the cause (the setting, the

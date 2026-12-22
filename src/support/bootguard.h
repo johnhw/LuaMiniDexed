@@ -29,7 +29,10 @@
 //     halt) counts the boots that did not get to StableSeconds of running.
 //     After 2 of them the next boot is safe (level 1), after 3 safer
 //     (level 2), after 4 the safest (level 3): see config.lua (SafeLevel)
-//     and CKernel. The reset button held at power-on is level 2 at once.
+//     and CKernel. A boot that ended with no reason written (a power cut,
+//     or a hang only the hardware watchdog saw) counts a half: power
+//     cycles alone take 4, 6 and 8. The reset button held at power-on is
+//     level 2 at once.
 //   * A boot that runs StableSeconds clears the count (Stable); so does a
 //     reboot on purpose (Clean: md_reboot, FTP's).
 //

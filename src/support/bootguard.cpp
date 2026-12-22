@@ -47,7 +47,7 @@ struct TBootRecord
 {
 	u32 nMagic;
 	u32 nVersion;
-	u32 nUnfinished;		// boots that did not run StableSeconds
+	u32 nUnfinished;		// halves of boots that did not run StableSeconds (Begin)
 	u32 nBoots;
 	u32 nResetPin;			// the reset button's (0: none), from the last stable boot
 	char Reason[160];		// why the last boot ended ("" if it went well)
@@ -228,7 +228,20 @@ unsigned CBootGuard::Begin (bool bLevels)
 	}
 
 	strcpy (s_LastReason, s_Record.Reason);
-	s_nUnfinished = s_Record.nUnfinished;
+
+	// The count is in halves of a boot: each boot adds one as it starts;
+	// one that ended with a reason written (a halt, a hang the guard saw)
+	// another here. One that ended with none was a power cut, or a hang
+	// only the hardware watchdog saw: a half. (Two or three quick power
+	// cycles, a supply that flickers, made a safe boot: no USB, defaults.
+	// The PM_RSTS register reads the same after a power-on as after the
+	// watchdog: it cannot tell.)
+	unsigned nHalves = s_Record.nUnfinished;
+	if (s_LastReason[0] != '\0' && nHalves > 0)
+	{
+		nHalves++;
+	}
+	s_nUnfinished = (nHalves + 1) / 2;
 
 	// The reset button held at power-on (its pin as the last stable boot
 	// had it: the settings are not read yet)
@@ -240,9 +253,9 @@ unsigned CBootGuard::Begin (bool bLevels)
 		s_bButton = Pin.Read () == LOW;
 	}
 
-	s_nLevel =   s_nUnfinished >= 4 ? 3
-		   : s_nUnfinished >= 3 ? 2
-		   : s_nUnfinished >= 2 ? 1 : 0;
+	s_nLevel =   nHalves >= 8 ? 3
+		   : nHalves >= 6 ? 2
+		   : nHalves >= 4 ? 1 : 0;
 	if (s_bButton && s_nLevel < 2)
 	{
 		s_nLevel = 2;
@@ -253,7 +266,7 @@ unsigned CBootGuard::Begin (bool bLevels)
 	}
 
 	// This boot counts as unfinished until it runs StableSeconds
-	s_Record.nUnfinished++;
+	s_Record.nUnfinished = nHalves + 1;
 	s_Record.nBoots++;
 	s_Record.Reason[0] = '\0';
 	s_Record.nCheck = Check (s_Record);

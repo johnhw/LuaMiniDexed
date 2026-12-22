@@ -3,7 +3,8 @@
 # Boot-loop guard test (src/support/bootguard.h): on one card, boots that
 # halt (a data abort from Lua, through the FFI) are counted, and the next
 # boots are safe ones, level 1 then 2, each told why the last boot ended (the
-# exception, written to the boot record at the halt). Then a boot that runs
+# exception, written to the boot record at the halt). Boots that end with no
+# reason (a power cut) count a half. Then a boot that runs
 # 60 s clears the count and keeps the settings as the last good ones, and
 # the boot after it is a normal one.
 #
@@ -45,6 +46,13 @@ for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous
 	fi
 done
 
+# Boots that end with no reason written (a power cut; here a quit) count
+# a half each: 4 of them for level 1
+card
+for want in "0 0 $" "0 1 $" "0 1 $" "0 2 $" "1 2 $"; do
+	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || true
+	check "silent endings: $want" "$OUT/bootguard-state.log" "BOOTSTATE $want"
+done
 # Counted down: the boot that halted before this one is cleared after 60 s
 card
 "$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-crash.cmd" >/dev/null 2>&1 || true
