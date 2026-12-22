@@ -44,10 +44,11 @@
 -- A definition that does not fit is played in the extended mode instead
 -- (FmCore::set_extended): any shape of six operators, played in the order
 -- their modulation needs (any numbering), an operator heard and modulating
--- at once, up to six sums held, and a feedback loop through several
+-- at once, up to six sums held, and feedback loops through several
 -- operators:
 --
 --     feedback = { from = 4, to = 6, level = 5, trim = 1 }
+--     feedback = { { from = 1, to = 3 }, { from = 4, to = 6, level = 5 }, 2 }
 --
 -- OP4's output fed back into OP6, which must lead to OP4 through mod
 -- (OP6 -> OP5 -> OP4: each modulating only the next, and only the last,
@@ -55,7 +56,9 @@
 -- played together, a sample at a time. from = to: one operator onto
 -- itself. level: the loop's feedback 0-7 (nil: the voice's); trim: that
 -- much less again, each step half (nil: one less for each operator past
--- the first, as a longer loop feeds back harder). extended = true plays a
+-- the first, as a longer loop feeds back harder). A list: several loops
+-- (each an operator onto itself, or { from, to, level, trim }), no
+-- operator in two. extended = true plays a
 -- definition that fits in the extended mode anyway. The extended mode
 -- costs only the voices on such an algorithm (on every engine they play
 -- with the msfa engine's operators).
@@ -234,14 +237,21 @@ function M.compile_ext(def)
   local heard = {}
   for _, op in ipairs(out) do heard[op] = true end
 
-  -- the loop: its operators in order, to first
-  local fb, chain, level, trim = def.feedback, nil, 8, 0
-  if type(fb) == "number" then fb = { from = fb, to = fb } end
-  if fb ~= nil then
+  -- the loops: each one's operators in order, to first
+  local fbs = def.feedback
+  if type(fbs) == "number" or (type(fbs) == "table" and (fbs.from ~= nil or fbs.to ~= nil)) then
+    fbs = { fbs }
+  end
+  if fbs ~= nil and type(fbs) ~= "table" then
+    return nil, "feedback: an operator, { from = op, to = op }, or a list of them"
+  end
+  local loops, loop_of = {}, {}         -- loop_of[op]: its loop
+  for _, fb in ipairs(fbs or {}) do
+    if type(fb) == "number" then fb = { from = fb, to = fb } end
     if type(fb) ~= "table" then return nil, "feedback: an operator, or { from = op, to = op }" end
     local from, to = fb.from, fb.to
     if bad_op(from) or bad_op(to) then return nil, "feedback: from and to, operators (1-6)" end
-    chain = { to }
+    local chain = { to }
     local cur = to
     while cur ~= from do
       if #targets[cur] == 0 then
@@ -257,29 +267,36 @@ function M.compile_ext(def)
       end
       chain[#chain + 1] = cur
     end
+    local x = { ops = chain, level = 8, trim = #chain - 1 }
     if fb.level ~= nil then
       if type(fb.level) ~= "number" or fb.level ~= math.floor(fb.level) or fb.level < 0 or fb.level > 7 then
         return nil, "feedback.level: 0-7 (nil: the voice's)"
       end
-      level = fb.level
+      x.level = fb.level
     end
-    trim = #chain - 1
     if fb.trim ~= nil then
       if type(fb.trim) ~= "number" or fb.trim ~= math.floor(fb.trim) or fb.trim < -8 or fb.trim > 8 then
         return nil, "feedback.trim: -8 to 8"
       end
-      trim = fb.trim
+      x.trim = fb.trim
     end
+    for _, op in ipairs(chain) do
+      if loop_of[op] then return nil, ("OP%d is in two feedback loops"):format(op) end
+      loop_of[op] = x
+    end
+    loops[#loops + 1] = x
   end
-  local in_chain, prev = {}, {}         -- prev: the operator before in the loop
-  for i, op in ipairs(chain or {}) do in_chain[op] = i; prev[op] = chain[i - 1] end
+  local in_chain, prev = {}, {}         -- prev: the operator before in its loop
+  for _, x in ipairs(loops) do
+    for i, op in ipairs(x.ops) do in_chain[op] = i; prev[op] = x.ops[i - 1] end
+  end
 
-  -- the nodes: the loop (one), each other operator; node[op]
+  -- the nodes: each loop, each other operator; node[op]
   local nodes, node = {}, {}
-  if chain then
-    local x = { ops = chain }
-    nodes[1] = x
-    for _, op in ipairs(chain) do node[op] = x end
+  for _, x in ipairs(loops) do
+    x.loop = true
+    nodes[#nodes + 1] = x
+    for _, op in ipairs(x.ops) do node[op] = x end
   end
   for op = 6, 1, -1 do
     if not node[op] then
@@ -289,7 +306,7 @@ function M.compile_ext(def)
     end
   end
   for op = 1, 6 do
-    local internal = in_chain[op] and in_chain[op] < #chain
+    local internal = in_chain[op] and in_chain[op] < #loop_of[op].ops
     if not internal and not heard[op] and #targets[op] == 0 then
       return nil, ("OP%d is neither heard nor modulates anything"):format(op)
     end
@@ -354,7 +371,7 @@ function M.compile_ext(def)
   end
 
   -- the program
-  local bytes = { #order, level, trim + 8 }
+  local bytes = { #order }
   for _, x in ipairs(order) do
     local last = x.ops[#x.ops]
     local outm, fresh = heard[last] and 1 or 0, 0
@@ -366,9 +383,10 @@ function M.compile_ext(def)
         end
       end
     end
-    local loop = chain and x.ops == chain
     bytes[#bytes + 1] = #x.ops
-    bytes[#bytes + 1] = loop and 1 or 0
+    bytes[#bytes + 1] = x.loop and 1 or 0
+    bytes[#bytes + 1] = x.loop and x.level or 0
+    bytes[#bytes + 1] = (x.loop and x.trim or 0) + 8
     bytes[#bytes + 1] = outm
     bytes[#bytes + 1] = fresh
     for k = 1, 6 do bytes[#bytes + 1] = x.ops[k] and 6 - x.ops[k] or 0 end

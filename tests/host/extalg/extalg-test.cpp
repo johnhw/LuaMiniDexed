@@ -12,6 +12,12 @@
 //   loop3         ... at the voice's feedback: sounds, differs from the
 //                 one-operator feedback, stays bounded
 //   pairs, upward shapes only the extended mode plays: sound, bounded
+//   many          compute_loop_many as compute_loop one by one
+//   ahead         the loops done ahead (FmCore::loop_jobs, four notes at
+//                 once) as one note at a time, sample for sample
+//   several       two loops of three, each alone (the other at 0) as that
+//                 loop by itself; both at 0 as algorithm 4 at 0; operators
+//                 on themselves; all six; sound, bounded
 //   refused       programs set_extended refuses
 //   back          set_algorithm takes a slot back: as algorithm 1 again
 //
@@ -109,14 +115,15 @@ static bool Set (int nSlot, const std::vector<int> &Bytes)
 {
 	FmCore::ExtAlgorithm a;
 	memset (&a, 0, sizeof a);
-	a.steps = Bytes[0], a.level = Bytes[1], a.trim = (int8_t) (Bytes[2] - 8);
-	if (Bytes.size () != 3 + 16u * a.steps) return false;
+	a.steps = Bytes[0];
+	if (Bytes.size () != 1 + 18u * a.steps) return false;
 	for (unsigned i = 0; i < a.steps; i++)
 	{
-		const int *p = &Bytes[3 + 16 * i];
+		const int *p = &Bytes[1 + 18 * i];
 		FmCore::ExtStep &s = a.step[i];
-		s.n = p[0], s.loop = p[1], s.out = p[2], s.fresh = p[3];
-		for (int k = 0; k < 6; k++) s.ops[k] = p[4 + k], s.in[k] = p[10 + k];
+		s.n = p[0], s.loop = p[1], s.level = p[2], s.trim = (int8_t) (p[3] - 8);
+		s.out = p[4], s.fresh = p[5];
+		for (int k = 0; k < 6; k++) s.ops[k] = p[6 + k], s.in[k] = p[12 + k];
 	}
 	return FmCore::set_extended (nSlot, &a);
 }
@@ -229,6 +236,96 @@ int main (void)
 		Check (p > 0.01f && p < 8.0f, "%s: sounds, bounded (peak %g)", Name, p);
 	}
 
+	// compute_loop_many: as compute_loop one by one, for each length and
+	// several counts (interleaved four at a time), feedback on and off
+	{
+		bool bOK = true;
+		uint32_t r = 2463534242u;
+		auto Rand = [&r] () { r ^= r << 13; r ^= r >> 17; r ^= r << 5; return (int32_t) (r >> 1); };
+		for (int n = 1; n <= 6; n++)
+			for (int count = 1; count <= 9; count++)
+			{
+				FmOpKernel::LoopJob J[9];
+				static int32_t OutA[9][_N_], OutB[9][_N_];
+				int32_t FbA[9][2], FbB[9][2];
+				FmOpKernel::LoopOp O[9][6];
+				for (int c = 0; c < count; c++)
+				{
+					J[c].n = n;
+					J[c].output = OutA[c];
+					J[c].fb_buf = FbA[c];
+					J[c].fb_shift = (c % 4 == 3) ? 16 : 1 + Rand () % 8;
+					FbA[c][0] = FbB[c][0] = Rand () % (1 << 24) - (1 << 23);
+					FbA[c][1] = FbB[c][1] = Rand () % (1 << 24) - (1 << 23);
+					for (int k = 0; k < n; k++)
+					{
+						J[c].phase[k] = Rand ();
+						J[c].freq[k] = Rand () % (1 << 22);
+						J[c].gain1[k] = Rand () % (1 << 24);
+						J[c].gain2[k] = Rand () % (1 << 24);
+						O[c][k] = { 0, 0, 0, NULL, NULL, NULL, J[c].phase[k], J[c].freq[k],
+							    J[c].gain1[k], J[c].gain2[k] };
+					}
+				}
+				FmOpKernel::compute_loop_many (J, count);
+				for (int c = 0; c < count; c++)
+				{
+					FmOpKernel::compute_loop (n, O[c], OutB[c], false, FbB[c], J[c].fb_shift);
+					bOK = bOK && !memcmp (OutA[c], OutB[c], sizeof OutA[c])
+						  && FbA[c][0] == FbB[c][0] && FbA[c][1] == FbB[c][1];
+				}
+			}
+		Check (bOK, "compute_loop_many: as compute_loop, 1-6 operators, 1-9 loops at once");
+	}
+
+	// The loops done ahead (FmCore::loop_jobs), and not: the same samples
+	{
+		int nSame = 0, nAll = 0;
+		for (const char *Name : { "loop3", "loop3-off", "dx7-4", "dx7-6", "dx7-32", "upward",
+					  "two3", "two3-a", "two3-b", "selfs", "six" })
+		{
+			Check (Set (Slot, Prog[Name]), "%s: set_extended takes it", Name);
+			FmCore::loop_ahead = false;
+			std::vector<float> A = Play (Slot, 7);
+			FmCore::loop_ahead = true;
+			std::vector<float> B = Play (Slot, 7);
+			unsigned at = 0;
+			bool bSame = Same (A, B, &at);
+			if (!bSame) Check (false, "%s: ahead as not (differs at sample %u: %g, %g)", Name, at, A[at], B[at]);
+			nSame += bSame, nAll++;
+		}
+		Check (nSame == nAll, "the loops done ahead, four notes at once, as one by one: %d of %d", nSame, nAll);
+	}
+
+	// Several loops
+	{
+		auto Is = [&] (const char *a, const char *b, int nFb)
+		{
+			Set (Slot, Prog[a]);
+			std::vector<float> A = Play (Slot, nFb);
+			Set (Slot, Prog[b]);
+			std::vector<float> B = Play (Slot, nFb);
+			unsigned at = 0;
+			return Same (A, B, &at);
+		};
+		Check (Is ("two3-a", "one3-a", 7), "two3, the second loop at 0: as the first alone, sample for sample");
+		Check (Is ("two3-b", "one3-b", 7), "two3, the first loop at 0: as the second alone, sample for sample");
+		Check (Is ("selfs-off", "selfs-none", 7), "two operators on themselves at 0: as none");
+		Set (Slot, Prog["two3-off"]);
+		std::vector<float> A = Play (Slot, 7), B = Play (3, 0);
+		unsigned at = 0;
+		Check (Same (A, B, &at), "two3, both loops at 0: algorithm 4 at feedback 0, sample for sample");
+		for (const char *Name : { "two3", "selfs", "six" })
+		{
+			Set (Slot, Prog[Name]);
+			std::vector<float> C = Play (Slot, 7);
+			float p = Peak (C);
+			Check (p > 0.01f && p < 8.0f, "%s: sounds, bounded (peak %g)", Name, p);
+		}
+		Check (!Is ("two3", "one3-a", 7) && !Is ("two3", "one3-b", 7), "two3: neither loop alone");
+		Check (!Is ("selfs", "selfs-none", 7), "selfs: not as none");
+	}
+
 	// Refused
 	{
 		std::vector<int> Good = Prog["loop3"];
@@ -238,20 +335,23 @@ int main (void)
 			B[nAt] = nValue;
 			Check (!Set (Slot + 1, B), "refused: %s", pWhat);
 		};
-		// (step 1 of loop3: the loop: bytes 3.. n loop out fresh ops[6] in[6])
+		// (step 1 of loop3, the loop, from byte 1: n loop level trim out
+		// fresh ops[6] in[6])
 		Bad ("no steps", 0, 0);
-		Bad ("level 9", 1, 9);
-		Bad ("trim past 8", 2, 17);
-		Bad ("an operator twice", 3 + 4 + 1, Good[3 + 4]);
-		Bad ("an operator past OP1", 3 + 4, 6);
-		Bad ("n > 1 without the loop", 3 + 1, 0);
-		Bad ("no output", 3 + 2, 0);
-		Bad ("fresh output", 3 + 3, 1);
-		Bad ("a signal before it is written", 3 + 10, 1);
-		Bad ("a signal past 6", 3 + 10, 7);
-		std::vector<int> Two = Good;		// the second step a loop too
-		Two[3 + 16 + 1] = 1;
-		Check (!Set (Slot + 1, Two), "refused: two loops");
+		Bad ("level 9", 1 + 2, 9);
+		Bad ("trim past 8", 1 + 3, 17);
+		Bad ("an operator twice", 1 + 6 + 1, Good[1 + 6]);
+		Bad ("an operator past OP1", 1 + 6, 6);
+		Bad ("n > 1 without the loop", 1 + 1, 0);
+		Bad ("no output", 1 + 4, 0);
+		Bad ("fresh output", 1 + 5, 1);
+		Bad ("a signal before it is written", 1 + 12, 1);
+		Bad ("a signal past 6", 1 + 12, 7);
+		std::vector<int> Two = Good;		// the second step a loop too: fine
+		Two[1 + 18 + 1] = 1;
+		Check (Set (Slot + 1, Two), "taken: two loops");
+		Two[1 + 18 + 2] = 9;
+		Check (!Set (Slot + 1, Two), "refused: the second loop's level 9");
 		Check (!FmCore::set_extended (FmCore::Algorithms, 0) && !FmCore::set_extended (5, 0),
 		       "refused: a slot not 33-64");
 	}

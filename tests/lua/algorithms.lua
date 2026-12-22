@@ -10,7 +10,8 @@
 -- shape no DX7 algorithm has (three pairs, one modulator on two pairs)
 -- plays. The extended mode: the DX7's 32 played by it render as
 -- themselves; a loop through three operators plays, on every engine, its
--- level its own; shapes only it plays; its refusals. Leaves 33-64
+-- level its own; shapes only it plays; two loops, and operators on
+-- themselves, on every engine; its refusals. Leaves 33-64
 -- undefined.
 
 local ffi = require "ffi"
@@ -167,18 +168,34 @@ function M.run(log)
         "38: OP1 on OP6, OP2 on OP5")
   check(render(37, 0) ~= render(38, 0) and render(37, 0) ~= render(1, 0), "37 and 38 play")
   check(not alg.defined[33].extended, "a definition that fits stays as it was (33)")
+  -- several loops: two of three (and each alone: not as both), operators
+  -- on themselves, on every engine
+  local two = { mod = { [1] = { 2 }, [2] = { 3 }, [4] = { 5 }, [5] = { 6 } }, out = { 1, 4 },
+                feedback = { { from = 1, to = 3 }, { from = 4, to = 6, level = 5 } } }
+  check(alg.define(40, two) and alg.defined[40].extended, "40: two loops through three operators")
+  local l40 = render(40, 0)
+  two.feedback[2].level = 0
+  check(alg.define(40, two) and render(40, 0) ~= l40, "40, its second loop at 0: another sound")
+  check(alg.define(41, { mod = { [1] = { 2 }, [3] = { 4 } }, out = { 1, 3, 5, 6 }, feedback = { 2, 4, 6 } })
+        and alg.defined[41].extended, "41: three operators on themselves")
+  check(render(41, 0) ~= render(1, 0) and render(40, 0) ~= render(41, 0), "40 and 41 play")
+  for engine = 1, 2 do
+    check(render(41, engine) ~= render(1, engine), ("engine %d: 41 plays"):format(engine))
+  end
   local ExtBad = {
     { { mod = { [1] = { 2 }, [2] = { 1 } }, out = { 1, 3, 4, 5, 6 } }, "the operators modulate each other in a ring" },
     { { mod = { [1] = { 2 } }, out = { 1, 3, 4, 5, 6 }, feedback = { from = 2, to = 1 } }, "feedback from OP2 to OP1: OP1 does not lead" },
     { { mod = { [1] = { 2 }, [3] = { 2 } }, out = { 1, 3, 4, 5, 6 }, feedback = { from = 1, to = 2 } }, "feedback from OP1 to OP2: OP2 must modulate one" },
+    { { mod = { [1] = { 2 }, [2] = { 3 } }, out = { 1, 4, 5, 6 }, feedback = { { from = 1, to = 3 }, 2 } }, "OP2 is in two feedback loops" },
   }
   for _, b in ipairs(ExtBad) do
     local ok, err = alg.define(39, b[1])
     check(not ok and err and err:find(b[2], 1, true) ~= nil, "extended refused: " .. b[2])
     if ok or not err then log("  got: " .. tostring(err)) end
   end
-  check(N.md_algorithm_set_ext(39, ffi.new("uint8_t[3]", { 0, 8, 8 }), 3) == 0
-        and N.md_algorithm_set_ext(32, ffi.new("uint8_t[19]", { 1, 8, 8, 1, 0, 1, 0, 0, 1, 2, 3, 4, 5 }), 19) == 0,
+  check(N.md_algorithm_set_ext(39, ffi.new("uint8_t[1]", { 0 }), 1) == 0
+        and N.md_algorithm_set_ext(32, ffi.new("uint8_t[19]", { 1, 1, 0, 0, 8, 1, 0, 0, 1, 2, 3, 4, 5 }), 19) == 0
+        and N.md_algorithm_set_ext(39, ffi.new("uint8_t[19]", { 1, 1, 0, 0, 8, 1, 0, 0, 1, 2, 3, 4, 5 }), 19) == 0,
         "the engine refuses programs that are not valid, and 1-32")
 
   for n = alg.First, alg.Last do alg.clear(n) end

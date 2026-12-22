@@ -576,20 +576,20 @@ int md_algorithm_set (unsigned n, const uint8_t *pFlags)
 
 int md_algorithm_set_ext (unsigned n, const uint8_t *pProgram, unsigned nBytes)
 {
-	if (n < 33 || n > FmCore::Algorithms || pProgram == 0 || nBytes < 3) return 0;
+	if (n < 33 || n > FmCore::Algorithms || pProgram == 0 || nBytes < 1) return 0;
 	FmCore::ExtAlgorithm a;
 	memset (&a, 0, sizeof a);
 	a.steps = pProgram[0];
-	a.level = pProgram[1];
-	a.trim = (int8_t) ((int) pProgram[2] - 8);
-	if (a.steps < 1 || a.steps > 6 || nBytes != 3 + 16u * a.steps) return 0;
+	if (a.steps < 1 || a.steps > 6 || nBytes != 1 + 18u * a.steps) return 0;
 	for (unsigned i = 0; i < a.steps; i++)
 	{
-		const uint8_t *p = pProgram + 3 + 16 * i;
+		const uint8_t *p = pProgram + 1 + 18 * i;
 		FmCore::ExtStep &st = a.step[i];
-		st.n = p[0], st.loop = p[1], st.out = p[2], st.fresh = p[3];
-		memcpy (st.ops, p + 4, 6);
-		memcpy (st.in, p + 10, 6);
+		st.n = p[0], st.loop = p[1], st.level = p[2];
+		st.trim = (int8_t) ((int) p[3] - 8);
+		st.out = p[4], st.fresh = p[5];
+		memcpy (st.ops, p + 6, 6);
+		memcpy (st.in, p + 12, 6);
 	}
 	return FmCore::set_extended ((int) n - 1, &a) ? 1 : 0;
 }

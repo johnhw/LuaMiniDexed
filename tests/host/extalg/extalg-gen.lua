@@ -39,6 +39,23 @@ emit("pairs", { mod = { [1] = { 4 }, [2] = { 5, 1 }, [3] = { 6 } }, out = { 1, 2
 emit("upward", { mod = { [6] = { 1 }, [5] = { 2 } }, out = { 3, 4, 5, 6 },
                  feedback = { from = 1, to = 1, level = 6 } })
 
+-- several loops: two of three (each alone, the other at 0, as that one
+-- by itself), two operators on themselves (and off: as none), all six
+local chains = { [1] = { 2 }, [2] = { 3 }, [4] = { 5 }, [5] = { 6 } }
+emit("two3", { mod = chains, out = { 1, 4 }, feedback = { { from = 1, to = 3 }, { from = 4, to = 6, level = 5 } } })
+emit("two3-a", { mod = chains, out = { 1, 4 }, feedback = { { from = 1, to = 3 }, { from = 4, to = 6, level = 0 } } })
+emit("one3-a", { mod = chains, out = { 1, 4 }, feedback = { from = 1, to = 3 } })
+emit("two3-b", { mod = chains, out = { 1, 4 }, feedback = { { from = 1, to = 3, level = 0 }, { from = 4, to = 6 } } })
+emit("one3-b", { mod = chains, out = { 1, 4 }, feedback = { from = 4, to = 6 } })
+emit("two3-off", { mod = chains, out = { 1, 4 },
+                   feedback = { { from = 1, to = 3, level = 0 }, { from = 4, to = 6, level = 0 } } })
+local stacks = { [1] = { 2 }, [3] = { 4 } }
+emit("selfs", { mod = stacks, out = { 1, 3, 5, 6 }, feedback = { 2, 4, { from = 6, to = 6, level = 4 } } })
+emit("selfs-off", { mod = stacks, out = { 1, 3, 5, 6 },
+                    feedback = { { from = 2, to = 2, level = 0 }, { from = 4, to = 4, level = 0 } } })
+emit("selfs-none", { mod = stacks, out = { 1, 3, 5, 6 }, extended = true })
+emit("six", { out = { 1, 2, 3, 4, 5, 6 }, feedback = { 1, 2, 3, 4, 5, 6 } })
+
 -- what the compiler refuses
 local function refused(def, want)
   local p, err = alg.compile_ext(def)
@@ -51,3 +68,6 @@ refused({ mod = { [1] = { 2 }, [3] = { 2 } }, out = { 1, 3, 4, 5, 6 }, feedback 
         "must modulate one operator only")
 refused({ mod = { [1] = { 2 } }, out = { 1, 3, 4, 5, 6 }, feedback = { from = 2, to = 1 } }, "does not lead")
 refused({ mod = { [1] = { 2 } }, out = { 1, 3, 4, 5, 6 }, feedback = { from = 1, to = 2, level = 9 } }, "level")
+refused({ mod = chains, out = { 1, 4 }, feedback = { { from = 1, to = 3 }, { from = 2, to = 2 } } },
+        "in two feedback loops")
+refused({ mod = chains, out = { 1, 4 }, feedback = "x" }, "a list of them")

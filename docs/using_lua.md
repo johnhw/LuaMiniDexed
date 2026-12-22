@@ -567,7 +567,8 @@ ring:
 - the operators can be numbered in any order;
 - an operator can be heard and modulate at once;
 - up to six sums can be held at a time;
-- one feedback loop can run through several operators.
+- feedback loops can run through several operators, and there can be several of
+  them.
 
 ```lua
 assert(algorithms.define(34, {
@@ -591,13 +592,37 @@ longer loop feeds back harder, so `trim` turns it down by that many steps, each 
 it. Its default is one step for each operator past the first, the same as the Mark I
 engine's loops for algorithms 4 and 6.
 
+`feedback` can also be a list of loops, each one an operator feeding back onto itself or
+a `{ from, to, level, trim }` table. No operator can be in two loops. Each loop has its
+own level; a loop without one follows the voice's feedback setting:
+
+```lua
+assert(algorithms.define(35, {
+  name = "two stacks",
+  mod = { [1] = { 2 }, [3] = { 4 } },
+  out = { 1, 3, 5, 6 },
+  feedback = { 2, 4, { from = 6, to = 6, level = 4 } },  -- OP2, OP4 and OP6 on themselves
+}))
+```
+
 `extended = true` plays a definition in the extended mode even when it fits. Through
 this mode the DX7's 32 render sample for sample as they do normally.
 
-The extended mode costs nothing for voices on other algorithms. A voice on an extended
-algorithm costs about the same as on a DX7 algorithm, except for its loop, which is
-computed one sample at a time. On the mki and opl engines, extended algorithms play
-with the msfa engine's operators.
+The extended mode costs nothing for voices on other algorithms. Without loops, a voice
+on an extended algorithm costs about what it does on a DX7 algorithm. A loop is
+computed one sample at a time, so it costs more. On a Pi 4, with every voice on the
+algorithm:
+
+| Voices on | Cost against a DX7 voice |
+|---|---|
+| a loop through three operators | about 1.7× |
+| two such loops | about 2.1× |
+| three operators each feeding back on itself | about 1.45× |
+
+Loops on the plain sine with nothing modulating them from outside are computed for
+four notes at once, which is what makes them that cheap. A loop with an operator on
+another wave, or modulated from outside, is computed note by note and costs more. On
+the mki and opl engines, extended algorithms play with the msfa engine's operators.
 
 Definitions are not saved with voices: keep them in a script in `SD:/lua/scripts/`, so
 they are there at boot. An algorithm no script has defined plays as algorithm 1. A

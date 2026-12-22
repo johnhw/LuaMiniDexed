@@ -92,22 +92,38 @@ patch `synth-dexed-extalg.diff`; tests/host/extalg, tests/lua/algorithms.lua):
   extended mode 580-670 us (29%: about 1.2x, the sums in buffers of their own); a loop
   through three operators 1220-1430 us (58%: about 2.5x).
 
-**Next, if wanted (noted 2026-12-22): make the loop cheaper, then more loops.**
-- Why the loop costs 2.5x: the classic kernels do a block per operator in four
-  interleaved chains; a loop is one chain of dependent steps a sample at a time, and
-  `compute_loop` picks each operator's wave every sample.
-- **First, optimise `compute_loop`:** the wave chosen once a block (an all-sine loop
-  of its own, the common case), and four notes' loops interleaved, as the perf patch
-  did for the feedback operators (about a fifth faster then); the state in registers.
-  A guess, to be measured: about 1.5x a classic voice.
-- **Then several loops.** Self-feedback on several operators (each a loop of one with
-  no input) is cheap: the classic kernel, about extended mode's 1.2x. Several loops of
-  more than one operator each add about the cost above. Keep the extra loops' state out
-  of `Dx7Note`'s hot fields (an array only the extended path reads), so the classic
-  path stays as it is; levels for the extra loops from the definition (the voice has
-  one feedback setting). Musical value: two detuned self-feedback carriers (thick,
-  saw-like) or two different loops in one voice; no DX7, TX81Z or FM-X algorithm has
-  more than one feedback operator.
+**Built, the loops cheaper and several loops** (2026-12-22, after the above):
+- **Why a loop costs more:** the classic kernels do a block per operator in four
+  interleaved chains; a loop is one chain of dependent steps a sample at a time.
+- **Done ahead, four at once:** a loop of operators on the sine with no inputs from
+  outside is computed before its note (`FmCore::loop_jobs`, `Dexed::getSamples`), the
+  loops of a group of four notes interleaved (`FmOpKernel::compute_loop_many`, as the
+  perf patch's `compute_fb_many`). Other loops (another wave, an input) stay note by
+  note (`compute_loop`). The same samples either way (tests/host/extalg: 11 programs,
+  ahead against not; a one-unit error in the kernel shows at once).
+- **Several loops:** `feedback` takes a list (`{ 2, 4, { from = 6, to = 6, level = 4 } }`),
+  each loop with its own level and trim (in its step: `md_algorithm_set_ext` is now 1 +
+  18 bytes a step), no operator in two. The first loop's state is `fb_buf_`, as before;
+  the others' in `Dx7Note::fb_more_`, after the cold fields (the note still 21 cache
+  lines), found by `FmCore::fb_more_offset`.
+- **No cost unused:** the loops' work buffers are the TG's (`Dexed::loop_work`, made
+  once), not on `getSamples`' stack: the first version, with them there, cost every
+  voice about 0.5% (1878-1880 ns against 1861-1870). Now synthbench 1867-1870 against
+  1859-1870 for the kernel before (three boots each, the same session), hash 350aa0e4:
+  a note on a DX7 algorithm pays one compare a block.
+- **Pi 4, used** (16 x 32 at 48 kHz, every voice on it, all notes on, the TGs' time a
+  block; plain DX7 voices 567-632 us, 28%, in the same run):
+  - algorithm 1 in extended mode: 562-653 us, 28% (was 29%: its feedback operator is
+    done ahead now too);
+  - a loop through three operators: 915-1089 us, 45% (was 58%: about 1.7x a plain
+    voice, was 2.5x);
+  - two loops through three operators each: 1183-1407 us, 58%;
+  - three operators each on itself: 824-918 us, 39%.
+- **Tight presets** (the same kernel): 16x32 at 192 kHz 95-99%, 32x32 at 96 kHz 99%,
+  64x32 at 48 kHz 90-91%: all passed.
+- **Left:** the loop kernel is at the core's limit for scalar code (four chains of
+  dependent steps); NEON across the four chains would need the sine table gathered a
+  lane at a time. Loops on other waves, or with inputs, are still note by note.
 
 **Decided (2026-12-22): wanted next, in an "extended mode".**
 - Feedback loops through several operators, the third scratch buffer, and the means
