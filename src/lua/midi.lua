@@ -769,16 +769,39 @@ M.ResetSteps = {
 -- A panic message from a device: the TGs were silenced as it arrived
 -- (CMiniDexed::Panic); Lua's own state, then the midi.panic hooks
 -- (status: FF, or the CC's status byte; cc: 120, 121, 123 or nil)
+local function reset_steps()
+  for _, step in ipairs(M.ResetSteps) do
+    if step == "modules" then
+      for _, r in ipairs(hooks.resets()) do fault.call("reset " .. r[1], r[2]) end
+    else
+      fault.call("reset " .. step[1], step[2])
+    end
+  end
+end
+
+-- System Resets closer together than this (ms): the TGs are silenced at
+-- each (C++), but the steps (every script loaded again from the card) run
+-- once, this long after the last (a stream of FF stalled the main loop)
+M.ResetGapMs = 500
+local last_reset, reset_waiting = nil, nil
+
 local function panic(device, data, n, input)
   local status = data[0]
   if input then native.md_midi_panic(data, n) end    -- (midi.input: not from a device)
   if status == SystemReset then
-    for _, step in ipairs(M.ResetSteps) do
-      if step == "modules" then
-        for _, r in ipairs(hooks.resets()) do fault.call("reset " .. r[1], r[2]) end
-      else
-        fault.call("reset " .. step[1], step[2])
+    local now = tonumber(md_clock_us())
+    if last_reset and (now - last_reset) % 4294967296 < M.ResetGapMs * 1000 then
+      last_reset = now
+      if not reset_waiting or reset_waiting.cancelled then   -- (a reset of the scheduler)
+        reset_waiting = require("sched").after(M.ResetGapMs, function()
+          reset_waiting = nil
+          last_reset = tonumber(md_clock_us())
+          reset_steps()
+        end)
       end
+    else
+      last_reset = now
+      reset_steps()
     end
   end
   if hook_lists["midi.panic"] then
