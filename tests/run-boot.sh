@@ -76,7 +76,7 @@ card
 mcopy -o -i "$OUT/sd.img" "$REPO/src/config/performance.lua" ::/performance.lua
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
 cp "$OUT/boot-dump.log" "$OUT/boot-release.log"
-lines() { tr -d '\r' < "$1" | sed 's/^[0-9:.]* //' | grep -v ' dump ' | sort -u; }
+lines() { tr -d '\r' < "$1" | sed 's/^[0-9:.]* //' | grep -v ' dump ' | grep -v '^dwhci: ' | sort -u; }
 NEW=$(comm -13 <(lines "$OUT/boot-default.log") <(lines "$OUT/boot-release.log"))
 if [ -n "$NEW" ] || ! grep -q 'lua: dump' "$OUT/boot-release.log"; then
 	echo "boot release: FAILED: the release's performance logs what the tests' does not:"

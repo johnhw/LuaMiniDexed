@@ -43,6 +43,7 @@ if [ "$1" == "--full" ] \
    || ! grep -q -- "-DKERNEL_MAX_SIZE=$KERNEL_MAX_SIZE" "$CONFIG" \
    || ! grep -q -- '-DNO_CALIBRATE_DELAY' "$CONFIG" \
    || ! grep -q -- '-DNO_BUSY_WAIT' "$CONFIG" \
+   || ! grep -q -- '-DEXCLUDE_USB_AUDIO' "$CONFIG" \
    || ! grep -q -- "-DHEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS" "$CONFIG" \
    || ! grep -q -- '-ffp-contract=off' circle-stdlib/Config.mk 2>/dev/null
 then
@@ -68,6 +69,7 @@ then
 		-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME \
 		-o SCREEN_DMA_BURST_LENGTH=1 -o ARM_ALLOW_MULTI_CORE \
 		-o NO_CALIBRATE_DELAY -o NO_BUSY_WAIT -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE \
+		-o EXCLUDE_USB_STORAGE -o EXCLUDE_USB_AUDIO \
 		-o HEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS
 	make -j
 	for addon in display wlan Properties; do
