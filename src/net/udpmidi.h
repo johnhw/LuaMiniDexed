@@ -47,6 +47,9 @@ public:
 	virtual void Run() override;
 
 private:
+	// read in one scheduler round at most (the rest wait for the next)
+	static const unsigned MaxDatagramsPerRound = 32;
+
 	// UDP sockets
 	CSocket* m_pMIDISocket;
 

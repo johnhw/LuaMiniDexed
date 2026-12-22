@@ -57,6 +57,9 @@ public:
 	bool SendMIDIToHost(const u8* pData, size_t nSize);
 
 private:
+	// read in one scheduler round at most (the rest wait for the next)
+	static const unsigned MaxPacketsPerRound = 32;
+
 	void ControlInvitationState();
 	void MIDIInvitationState();
 	void ConnectedState();

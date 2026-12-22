@@ -74,13 +74,19 @@ void CUDPMIDIReceiver::Run()
 	while (true)
 	{
 		// (not waiting: the handler sends between datagrams.) An error
-		// is an ICMP answer to a datagram of ours: the peer's.
-		const int nMIDIResult = m_pMIDISocket->Receive(m_MIDIBuffer, sizeof(m_MIDIBuffer), MSG_DONTWAIT);
+		// is an ICMP answer to a datagram of ours: the peer's. Every
+		// datagram waiting is read, up to MaxDatagramsPerRound: one a
+		// round let a dense stream back up, late by the queue's length.
+		for (unsigned i = 0; i < MaxDatagramsPerRound; i++)
+		{
+			const int nMIDIResult = m_pMIDISocket->Receive(m_MIDIBuffer, sizeof(m_MIDIBuffer), MSG_DONTWAIT);
 
-		if (nMIDIResult < 0)
-			LOGDBG("MIDI socket receive error: %d", nMIDIResult);
-		else if (nMIDIResult > 0)
+			if (nMIDIResult < 0)
+				LOGDBG("MIDI socket receive error: %d", nMIDIResult);
+			if (nMIDIResult <= 0)
+				break;
 			m_pHandler->OnUDPMIDIDataReceived(m_MIDIBuffer, nMIDIResult);
+		}
 
 		m_pHandler->OnUDPMIDIPoll();
 

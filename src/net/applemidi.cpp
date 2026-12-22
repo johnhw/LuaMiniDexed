@@ -476,26 +476,36 @@ void CAppleMIDIParticipant::Run()
 
 	while (true)
 	{
-		// (an error is an ICMP answer to a packet of ours: the peer's)
-		if ((m_nControlResult = m_pControlSocket->ReceiveFrom(m_ControlBuffer, sizeof(m_ControlBuffer), MSG_DONTWAIT, &m_ForeignControlIPAddress, &m_nForeignControlPort)) < 0)
-			LOGDBG("Control socket receive error: %d", m_nControlResult);
-
-		if ((m_nMIDIResult = m_pMIDISocket->ReceiveFrom(m_MIDIBuffer, sizeof(m_MIDIBuffer), MSG_DONTWAIT, &m_ForeignMIDIIPAddress, &m_nForeignMIDIPort)) < 0)
-			LOGDBG("MIDI socket receive error: %d", m_nMIDIResult);
-
-		switch (m_State)
+		// Every packet waiting is read, up to MaxPacketsPerRound, and
+		// the state runs once a round even with none (its timeouts):
+		// one a round let a dense stream back up, late by the queue's
+		// length. (An error is an ICMP answer to a packet of ours: the
+		// peer's.)
+		for (unsigned i = 0; i < MaxPacketsPerRound; i++)
 		{
-		case TState::ControlInvitation:
-			ControlInvitationState();
-			break;
+			if ((m_nControlResult = m_pControlSocket->ReceiveFrom(m_ControlBuffer, sizeof(m_ControlBuffer), MSG_DONTWAIT, &m_ForeignControlIPAddress, &m_nForeignControlPort)) < 0)
+				LOGDBG("Control socket receive error: %d", m_nControlResult);
 
-		case TState::MIDIInvitation:
-			MIDIInvitationState();
-			break;
+			if ((m_nMIDIResult = m_pMIDISocket->ReceiveFrom(m_MIDIBuffer, sizeof(m_MIDIBuffer), MSG_DONTWAIT, &m_ForeignMIDIIPAddress, &m_nForeignMIDIPort)) < 0)
+				LOGDBG("MIDI socket receive error: %d", m_nMIDIResult);
 
-		case TState::Connected:
-			ConnectedState();
-			break;
+			switch (m_State)
+			{
+			case TState::ControlInvitation:
+				ControlInvitationState();
+				break;
+
+			case TState::MIDIInvitation:
+				MIDIInvitationState();
+				break;
+
+			case TState::Connected:
+				ConnectedState();
+				break;
+			}
+
+			if (m_nControlResult <= 0 && m_nMIDIResult <= 0)
+				break;
 		}
 
 		m_pHandler->OnAppleMIDIPoll();
