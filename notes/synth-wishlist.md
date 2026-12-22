@@ -189,6 +189,30 @@ HID pads, wired Xbox 360 and Xbox One, PS3, PS4 and Switch Pro.
 
 ## 6. Two new TG filter modes (medium)
 
+**Built** (2026-12-22, e50adbd and 122e4f3; docs/configuring.md, the `filter` row):
+`filter.mode` (`classic`, `svf`, `ladder`), `filter.drive`, `filter.output` (the SVF's
+lowpass, bandpass, highpass, notch) and `filter.poles` (the ladder's tap), TG settings
+that curves and the mod matrix move too; TG menu: Filter.
+- `src/patches/synth-dexed-filters.diff`: PluginFx keeps its layout (its new `Mode` byte
+  sits in padding) and runs the classic filter as before; the nonlinear modes are
+  PluginFxNL, last in Dexed, run after it when `Mode` is not 0. (A first version put
+  their state in PluginFx, which moved every member of Dexed after it: synthbench 0.45%
+  slower, filter off. Moved, it measured as the old kernel.)
+- Resonance: the classic curve up to 85% of the range, then on past self-oscillation
+  in the top few steps (about 97-99). Near and past it, a least drive holds the level,
+  so drive 0 is linear only below. Coefficients glide over each block.
+- Host tests (`tests/host/filters`): the classic output bit for bit as before; the
+  linear responses within 0.02 dB of the transfer functions; self-oscillation held
+  (0.06-0.4 rms at any drive); finite and bounded with settings at random.
+- On the Pi (`tests/hw/filterbench.lua`, one TG, ns a sample): classic off 9.3,
+  classic 136, svf 56, ladder 85. The new modes cost less than the classic filter.
+- Unused, no cost: synthbench 1869-1871 ns against the old kernel's 1869-1872 (A/B,
+  the same session), hash 350aa0e4. Load tests: 16x32 at 192 kHz 97%; 32x32 at
+  96 kHz and 64x32 at 48 kHz at the budget's edge on both kernels (32x32, three runs
+  each: the worst chunks' means within 0.7%, old 100-101%, new 100-103%).
+- **Not yet done:** listening tests, to settle the drive and resonance mappings
+  (NL_* in PluginFx.cpp); 2x oversampling only if the aliasing is objectionable.
+
 The brief: `notes-local/NL-SVF-and-SSL.md` (local, not in git). Both are TPT
 (trapezoidal) filters with zero-delay feedback solved in closed form: no iterative
 solver, one square root a sample, no other transcendental functions per sample.
