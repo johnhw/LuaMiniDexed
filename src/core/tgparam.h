@@ -87,7 +87,14 @@
 	X (CompressorRelease,	"compressor.release",	10,	5000,	200,	1) \
 	/* the portamento switch (CC 65): off, no glide whatever the time; */ \
 	/* on again at Reset All Controllers */				\
-	X (PortaSwitch,	"portamento.switch",	0,	1,	1,	0)
+	X (PortaSwitch,	"portamento.switch",	0,	1,	1,	0)	\
+	/* the filter's mode: 0 classic, 1 the nonlinear SVF, 2 the ladder; */ \
+	/* its drive (0: linear); the SVF's output (lowpass, bandpass, */	\
+	/* highpass, notch); the ladder's poles (-6 dB an octave each) */	\
+	X (FilterMode,	"filter.mode",	0,	2,	0,	1)	\
+	X (FilterDrive,	"filter.drive",	0,	99,	0,	1)	\
+	X (FilterOutput, "filter.output", 0,	3,	0,	1)	\
+	X (FilterPoles,	"filter.poles",	1,	4,	4,	1)
 
 enum TTGParam
 {

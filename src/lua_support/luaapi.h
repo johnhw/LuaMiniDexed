@@ -670,6 +670,12 @@ extern "C"
 	/* must be the system's sample rate: Dexed sets the EGs' and LFOs' */ \
 	/* rates for every engine (0: none run) */ \
 	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, uint32_t *pHash)) \
+	/* The TG filter's cost (tests/hw/filterbench.lua): a filter of its own */ \
+	/* (Synth_Dexed's PluginFx) in mode nMode (0 classic, 1 svf, 2 ladder) */ \
+	/* at cutoff and resonance 0-99 (cutoff 99: the classic's bypass), drive */ \
+	/* 0-99, output or poles nOut, over nBlocks blocks of 64 frames of noise. */ \
+	/* Returns the microseconds; *pHash: the output's hash */ \
+	X (unsigned, md_test_filter_bench, (unsigned nMode, unsigned nCutoff, unsigned nReso, unsigned nDrive, unsigned nOut, unsigned nBlocks, uint32_t *pHash)) \
 	/* The HDMI console in tests: bHold 1 keeps the log's lines off the */ \
 	/* panes (only md_test_screen_line's reach them), 0 lets them in */ \
 	/* again; md_test_screen_line: a log line (nSeverity 0 panic .. 4 */ \

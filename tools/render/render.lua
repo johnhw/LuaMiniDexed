@@ -117,7 +117,8 @@ local Settings = { "volume", "pan", "detune", "cutoff", "resonance", "reverb_sen
        "delay_send", "delay_ms", "compressor.enabled", "compressor.pre_gain",
        "compressor.threshold", "compressor.ratio", "compressor.attack", "compressor.release",
        "mono", "polyphony", "pitch_bend.range", "portamento.time", "mod_wheel.range",
-       "aftertouch.range", "phase" }
+       "aftertouch.range", "phase", "filter.mode", "filter.drive", "filter.output",
+       "filter.poles" }
 local function get(t, path)
   for part in path:gmatch("[^.]+") do
     if type(t) ~= "table" then return nil end
@@ -125,8 +126,12 @@ local function get(t, path)
   end
   return t
 end
-local function num(v)
-  if v == true or v == "sync" then return 1 elseif v == false or v == "random" then return 0 end
+local function num(v, name)
+  if v == true then return 1 elseif v == false then return 0 end
+  local row = perffile.by_path[name]
+  if type(v) == "string" and row and row.choices then  -- a choice: 0 for its first
+    for i, c in ipairs(row.choices) do if c == v then return i - 1 end end
+  end
   return v
 end
 
@@ -153,7 +158,7 @@ for t = 1, tgs do
   end
   tg_set[t] = {}
   for _, name in ipairs(Settings) do
-    local x = num(get(s, name))
+    local x = num(get(s, name), name)
     tg_set[t][name] = x
     E.r_tg(t, name, x)
   end

@@ -379,6 +379,10 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	case TGParamDetune:	pTG->setMasterTune ((int8_t) nValue);		return;
 	case TGParamCutoff:	pTG->setFilterCutoff (fValue / 99.0f);		return;
 	case TGParamResonance:	pTG->setFilterResonance (fValue / 99.0f);	return;
+	case TGParamFilterMode:	pTG->setFilterMode ((uint8_t) nValue);		return;
+	case TGParamFilterDrive: pTG->setFilterDrive (fValue / 99.0f);		return;
+	case TGParamFilterOutput: pTG->setFilterOutput ((uint8_t) nValue);	return;
+	case TGParamFilterPoles: pTG->setFilterPoles ((uint8_t) nValue);	return;
 	case TGParamPitchBend:	pTG->setPitchbend ((int16_t) nValue);		return;
 	case TGParamPhase:	pTG->setPhaseMode ((uint8_t) nValue);		return;
 	case TGParamMono:

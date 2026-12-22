@@ -187,6 +187,10 @@ int r_tg (unsigned nTG, const char *pName, float fValue)
 	else if (!strcmp (pName, "detune"))		pTG->setMasterTune ((int8_t) n);
 	else if (!strcmp (pName, "cutoff"))		pTG->setFilterCutoff (fValue / 99.0f);
 	else if (!strcmp (pName, "resonance"))		pTG->setFilterResonance (fValue / 99.0f);
+	else if (!strcmp (pName, "filter.mode"))	pTG->setFilterMode ((uint8_t) n);
+	else if (!strcmp (pName, "filter.drive"))	pTG->setFilterDrive (fValue / 99.0f);
+	else if (!strcmp (pName, "filter.output"))	pTG->setFilterOutput ((uint8_t) n);
+	else if (!strcmp (pName, "filter.poles"))	pTG->setFilterPoles ((uint8_t) n);
 	else if (!strcmp (pName, "compressor.enabled"))	pTG->setCompressor (n != 0);
 	else if (!strcmp (pName, "compressor.pre_gain"))	pTG->setCompressorPreGain_dB (fValue);
 	else if (!strcmp (pName, "compressor.threshold"))	pTG->setCompressorThresh_dBFS (fValue);

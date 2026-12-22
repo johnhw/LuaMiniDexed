@@ -370,7 +370,7 @@ function M.build(E)
   local H, fx_menu = E.H, E.fx_menu
   Handlers = H
   local Root, Main, TGMenu, Effects, EditVoice, Operator, Save
-  local PitchBend, Portamento, Compressor, Performance, Modulation, ModulationParameters
+  local PitchBend, Portamento, Filter, Compressor, Performance, Modulation, ModulationParameters
   local NoteLimits, Unison, AllTGs, MIDIMenu, Response
   local multi = native.md_tg_max() > 1
 
@@ -380,6 +380,10 @@ function M.build(E)
   Portamento = items(H.tg, {
     { "Mode", "portamento.mode" }, { "Glissando", "portamento.glissando" },
     { "Time", "portamento.time" },
+  })
+  Filter = items(H.tg, {
+    { "Mode", "filter.mode" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
+    { "Drive", "filter.drive" }, { "Output", "filter.output" }, { "Poles", "filter.poles" },
   })
   Compressor = items(H.tg, {
     { "On", "compressor.enabled" }, { "Pre-gain", "compressor.pre_gain" },
@@ -429,6 +433,7 @@ function M.build(E)
     item("Detune", H.tg, "detune"),
     item("Cutoff", H.tg, "cutoff"),
     item("Resonance", H.tg, "resonance"),
+    submenu("Filter", Filter),
     submenu("Pitch Bend", PitchBend),
     submenu("Portamento", Portamento),
     item("Poly/Mono", H.tg, "mono"),
