@@ -345,7 +345,7 @@ M.Sections = {
     apply = function(v) tempo.apply(v) end,
     gather = function() return tempo.saved() end },
   { "mod",              -- its modulation (none if it has none)
-    apply = function(v) require("modmatrix").set(v) end,
+    apply = function(v) M.loaded_mod = v; require("modmatrix").set(v) end,
     gather = function() return require("modmatrix").get() end },
   { "load_scripts",     -- the scripts it needs: loaded before it is
     apply = function() end,     -- applied (need_scripts), so they see it
@@ -383,6 +383,12 @@ end
 -- loaded again, then the performance.load hook run as when it was loaded,
 -- so the scripts are as they were then (as at boot)
 function M.scripts_again()
+  -- the performance's modulation (a System Reset clears the matrix: a
+  -- Save after it wrote the performance without its modulation)
+  if M.loaded_mod ~= nil then
+    local ok, err = pcall(require("modmatrix").set, M.loaded_mod)
+    if not ok then fault.warn("performance", "mod: " .. tostring(err)) end
+  end
   for _, problem in ipairs(scripts.need(M.load_scripts)) do
     fault.warn("performance", "load_scripts: " .. problem)
   end

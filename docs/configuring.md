@@ -1268,8 +1268,8 @@ and a route.
 `poly_aftertouch` is the pressure of the hardest-pressed key held: one value for the
 channel, or for every channel without `channel`. A change made while a route moves a
 target (from the menu or a CC) becomes its new setting, and saving the performance
-saves the settings, not the modulated values. A MIDI System Reset clears the matrix
-until a performance sets it again. At most 64 targets move at audio rate at once.
+saves the settings, not the modulated values. A MIDI System Reset sets the matrix
+back to the current performance's (what a script set goes). At most 64 targets move at audio rate at once.
 
 For a slow drift, an LFO of shape `smooth` at a low rate: `{ shape = "smooth", rate =
 0.2 }`.

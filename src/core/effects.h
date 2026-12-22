@@ -206,6 +206,11 @@ private:
 	unsigned m_nPendingSteps;
 	bool m_bRoutePending;
 	bool m_bClearPending;
+public:
+	// Effects cleared as a NaN or inf reached them (ProcessSteps)
+	unsigned GetNotFinite (void) const { return m_nNotFinite; }
+private:
+	volatile unsigned m_nNotFinite;
 
 	// The audio core's (Process, TakeChanges; the constructor before it
 	// runs). GetApplied and Dump read them from core 0: single words, at

@@ -74,6 +74,7 @@ CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
 	m_nPendingSteps (0),
 	m_bRoutePending (false),
 	m_bClearPending (false),
+	m_nNotFinite (0),
 	m_nReverbType (0),
 	m_fReverbLevelApplied (0.0f),
 	m_nSteps (0)
@@ -597,6 +598,14 @@ void CEffects::AddSends (unsigned nTG, float32_t *pSamples)
 	}
 }
 
+// A buffer's last frame not a finite number: an effect's state has a NaN
+// or an inf, and its feedback keeps it for ever (all silent after the
+// conversion). (Once in the state, every later frame has it.)
+static inline bool NotFinite (const float32_t *pL, const float32_t *pR, unsigned nFrames)
+{
+	return !isfinite (pL[nFrames - 1]) || !isfinite (pR[nFrames - 1]);
+}
+
 void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFrames)
 {
 	const bool *bActive = m_bActiveNow;
@@ -668,6 +677,19 @@ void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFra
 			arm_add_f32 (pOut[1], Wet[1], pOut[1], nFrames);
 			m_fReverbLevelApplied = fLevel;
 			} break;
+		}
+
+		// A NaN or inf (from a TG, or the effect's own state): the
+		// effect cleared and this chunk's buses silenced, so that it
+		// does not latch (a panic did not clear the effects)
+		if (nFrames > 0 && (NotFinite (pIn[0], pIn[1], nFrames) || NotFinite (pOut[0], pOut[1], nFrames)))
+		{
+			ClearEffect (s.nEffect);
+			memset (pIn[0], 0, nFrames * sizeof (float32_t));
+			memset (pIn[1], 0, nFrames * sizeof (float32_t));
+			memset (pOut[0], 0, nFrames * sizeof (float32_t));
+			memset (pOut[1], 0, nFrames * sizeof (float32_t));
+			m_nNotFinite++;
 		}
 	}
 }

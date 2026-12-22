@@ -195,8 +195,13 @@ function Tempo:realign(beat, from)
   end
 end
 
+-- (a finite number: another, or nil, NaN or inf, failed every later
+-- tempo.run, which stopped every script's tasks, or never ran)
+local function finite(v) return type(v) == "number" and v == v and v > -math.huge and v < math.huge end
+
 function Tempo:add(next, period, fn, ...)
   assert(type(fn) == "function", "tempo: not a function")
+  assert(finite(next), "tempo: the beat is not a finite number")
   self.seq = self.seq + 1
   local t = setmetatable({
     tempo = self, next = next, period = period, fn = fn,
@@ -208,7 +213,7 @@ function Tempo:add(next, period, fn, ...)
 end
 
 function Tempo:every(beats, fn, ...)
-  assert(type(beats) == "number" and beats > 0, "tempo.every: beats must be above 0")
+  assert(finite(beats) and beats > 0, "tempo.every: beats must be above 0")
   return self:add(align(self:beat(), beats), beats, fn, ...)
 end
 
@@ -217,6 +222,7 @@ function Tempo:at(beat, fn, ...)
 end
 
 function Tempo:after(beats, fn, ...)
+  assert(beats == nil or finite(beats), "tempo.after: beats is not a finite number")
   local t = self:add(self:beat() + (beats or 0), nil, fn, ...)
   t.relative = true
   return t
