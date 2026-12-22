@@ -682,6 +682,15 @@ void CFTPWorker::Store(const char* pArgs)
 	// all of it has come (as NAME.old meanwhile, which lua/datafile.lua
 	// puts back if a power cut leaves only it): a transfer that fails or is
 	// never opened leaves the file as it was
+	// (a name of FatFs's 255 characters has no room for ".part": NET-14)
+	const char *pName = strrchr(Path, '/');
+	pName = pName ? pName + 1 : static_cast<const char*>(Path);
+	if (strlen(pName) > FF_MAX_LFN - 5)
+	{
+		SendStatus(TFTPStatus::FileNameNotAllowed, "Name too long: 250 characters at most.");
+		return;
+	}
+
 	FIL File;
 	CString PartPath, OldPath;
 	PartPath.Format("%s.part", static_cast<const char*>(Path));
