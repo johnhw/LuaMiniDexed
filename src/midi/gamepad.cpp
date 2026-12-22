@@ -85,6 +85,16 @@ void CGamePad::Process (boolean bPlugAndPlayUpdated)
 	{
 		TGamePadState Initial = *pInitial;
 		Initial.buttons = 0;
+		// (at rest until a report comes, not at the drivers' 0: a stick
+		// in the middle, a known pad's triggers (analog buttons) let go;
+		// a generic pad's axes in the middle)
+		boolean bKnown = !!(m_State.properties & GamePadPropertyIsKnown);
+		for (int i = 0; i < Initial.naxes && i < MAX_AXIS; i++)
+		{
+			int nMin = Initial.axes[i].minimum, nMax = Initial.axes[i].maximum;
+			Initial.axes[i].value = bKnown && i >= GamePadAxisButtonLT
+						? nMin : nMin + (nMax - nMin + 1) / 2;
+		}
 		StatusHandler (m_nIndex, &Initial);
 	}
 
