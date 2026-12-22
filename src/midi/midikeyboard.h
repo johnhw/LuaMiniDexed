@@ -70,6 +70,9 @@ private:
 	static const unsigned SendPassUs = 2000;	// sending in one Process at most
 	static const unsigned StuckUs = 1000000;	// a send that failed after this long
 	boolean m_bSendStuck;		// the device took nothing: not sent to
+
+	static const unsigned RecoverEveryUs = 250000;	// a halted IN endpoint reset at most this often
+	u64 m_nLastRecover;
 };
 
 #endif

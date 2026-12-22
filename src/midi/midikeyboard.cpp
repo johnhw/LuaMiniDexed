@@ -33,7 +33,8 @@ CMIDIKeyboard::CMIDIKeyboard (CMiniDexed *pSynthesizer, unsigned nInstance)
 :	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld),
 	m_nInstance (nInstance),
 	m_pMIDIDevice (0),
-	m_bSendStuck (FALSE)
+	m_bSendStuck (FALSE),
+	m_nLastRecover (0)
 {
 	for (unsigned i = 0; i < MaxCables; i++)
 	{
@@ -66,6 +67,24 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 {
 	ProcessSend (SendPassUs);
 
+	// An IN endpoint halted by an error (a STALL, a transaction error):
+	// reset here, a task's work, not in Circle's interrupt
+	// (circle-usb-robust3.diff). Else the device's input stays dead until it
+	// is plugged in again (DEV-D6).
+	CUSBMIDIDevice *pDevice = m_pMIDIDevice;
+	if (pDevice != 0)
+	{
+		const u64 nNow = CTimer::GetClockTicks64 ();
+		if (nNow - m_nLastRecover >= RecoverEveryUs)
+		{
+			m_nLastRecover = nNow;
+			if (pDevice->RecoverHalted ())
+			{
+				LOGNOTE ("%s: input started again after a USB error", GetDeviceName ());
+			}
+		}
+	}
+
 	if (!bPlugAndPlayUpdated)
 	{
 		return;
@@ -78,9 +97,8 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 		if (m_pMIDIDevice != 0)
 		{
 			m_pMIDIDevice->RegisterPacketHandler (MIDIPacketHandler, this);
-			// a transfer error (a halted endpoint, which Circle does
-			// not reset on a Pi 4): every channel's sound off, not
-			// notes held until a panic
+			// a transfer error: every channel's sound off, not notes
+			// held until a panic (the endpoint is then reset, above)
 			m_pMIDIDevice->SetAllSoundOffOnUSBError (TRUE);
 
 			m_pMIDIDevice->RegisterRemovedHandler (DeviceRemovedHandler, this);

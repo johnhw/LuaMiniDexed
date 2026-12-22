@@ -1,0 +1,187 @@
+--- a/include/circle/usb/usbmidi.h
++++ b/include/circle/usb/usbmidi.h
+@@ -79,6 +79,13 @@
+ 	/// \note This will generate an event for each MIDI channel (1-16) for MIDI cable 0.
+ 	void SetAllSoundOffOnUSBError (boolean bEnable);
+ 
++	/// \brief MiniDexed: an IN endpoint halted by an error (a STALL, a
++	///	   transaction error) reset, and its transfers started again
++	/// \return TRUE if one was reset
++	/// \note From a task, never an interrupt: it waits for the controller.
++	///	  Without it, the device's input stays dead until it is unplugged.
++	boolean RecoverHalted (void);
++
+ private:
+ 	// returns TRUE, if valid MIDI data has been received
+ 	boolean CallPacketHandler (u8 *pData, unsigned nLength);
+@@ -88,6 +95,9 @@
+ 
+ 	boolean GetAllSoundOffOnUSBError (void) const;
+ 
++	typedef boolean TRecoverHandler (void *pParam);
++	void RegisterRecoverHandler (TRecoverHandler *pHandler, void *pParam);
++
+ 	friend class CUSBMIDIHostDevice;
+ 	friend class CUSBMIDIGadgetEndpoint;
+ 
+@@ -100,6 +110,9 @@
+ 
+ 	boolean m_bAllSoundOff;
+ 
++	TRecoverHandler *m_pRecoverHandler;
++	void *m_pRecoverParam;
++
+ 	unsigned m_nDeviceNumber;
+ 	static CNumberPool s_DeviceNumberPool;
+ };
+--- a/include/circle/usb/usbmidihost.h
++++ b/include/circle/usb/usbmidihost.h
+@@ -39,9 +39,11 @@
+ 	boolean Configure (void);
+ 
+ 	static boolean SendEventsHandler (const u8 *pData, unsigned nLength, void *pParam);
++	static boolean RecoverHandler (void *pParam);		// (MiniDexed)
+ 
+ private:
+ 	boolean StartRequest (void);
++	boolean Recover (void);
+ 
+ 	void CompletionRoutine (CUSBRequest *pURB);
+ 	static void CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext);
+@@ -59,6 +61,8 @@
+ 	u8 *m_pPacketBuffer;
+ 
+ 	TKernelTimerHandle m_hTimer;
++
++	volatile boolean m_bHalted;	// (the IN endpoint, by an error: Recover)
+ };
+ 
+ #endif
+--- a/lib/usb/usbmidi.cpp
++++ b/lib/usb/usbmidi.cpp
+@@ -44,6 +44,8 @@
+ :	m_pPacketHandler (0),
+ 	m_pSendEventsHandler (0),
+ 	m_bAllSoundOff (FALSE),
++	m_pRecoverHandler (0),
++	m_pRecoverParam (0),
+ 	m_nDeviceNumber (s_DeviceNumberPool.AllocateNumber (TRUE, FromMIDI))
+ {
+ 	CDeviceNameService::Get ()->AddDevice (DevicePrefix, m_nDeviceNumber, this, FALSE);
+@@ -289,6 +291,17 @@
+ 	assert (m_pSendEventsHandler);
+ }
+ 
++boolean CUSBMIDIDevice::RecoverHalted (void)
++{
++	return m_pRecoverHandler != 0 && (*m_pRecoverHandler) (m_pRecoverParam);
++}
++
++void CUSBMIDIDevice::RegisterRecoverHandler (TRecoverHandler *pHandler, void *pParam)
++{
++	m_pRecoverParam = pParam;
++	m_pRecoverHandler = pHandler;
++}
++
+ boolean CUSBMIDIDevice::GetAllSoundOffOnUSBError (void) const
+ {
+ 	return m_bAllSoundOff;
+--- a/lib/usb/usbmidihost.cpp
++++ b/lib/usb/usbmidihost.cpp
+@@ -26,6 +26,9 @@
+ #include <circle/usb/usbaudio.h>
+ #include <circle/usb/usb.h>
+ #include <circle/usb/usbhostcontroller.h>
++#if RASPPI >= 4
++#include <circle/usb/xhciendpoint.h>
++#endif
+ #include <circle/synchronize.h>
+ #include <circle/koptions.h>
+ #include <circle/logger.h>
+@@ -41,7 +44,8 @@
+ 	m_pEndpointIn (0),
+ 	m_pEndpointOut (0),
+ 	m_pPacketBuffer (0),
+-	m_hTimer (0)
++	m_hTimer (0),
++	m_bHalted (FALSE)
+ {
+ 	const TUSBDeviceDescriptor *pDeviceDesc = GetDevice ()->GetDeviceDescriptor ();
+ 	assert (pDeviceDesc != 0);
+@@ -180,6 +184,7 @@
+ 	m_pInterface = new CUSBMIDIDevice;
+ 	assert (m_pInterface != 0);
+ 	m_pInterface->RegisterSendEventsHandler (SendEventsHandler, this);
++	m_pInterface->RegisterRecoverHandler (RecoverHandler, this);
+ 
+ 	return StartRequest ();
+ }
+@@ -245,6 +250,21 @@
+ 		}
+ 	}
+ 
++	// MiniDexed: these halt the endpoint (xHCI) or the device's: a request
++	// started again would never complete (xHCI) or fail for ever. It waits
++	// for Recover, from a task (CUSBMIDIDevice::RecoverHalted).
++	const TUSBError Error = pURB->GetUSBError ();
++	if (   !pURB->GetStatus ()
++	    && (   Error == USBErrorStall
++		|| Error == USBErrorTransaction
++		|| Error == USBErrorBabble))
++	{
++		delete pURB;
++		m_bHalted = TRUE;
++
++		return;
++	}
++
+ 	delete pURB;
+ 
+ 	if (   bRestart
+@@ -260,6 +280,46 @@
+ 	}
+ }
+ 
++boolean CUSBMIDIHostDevice::RecoverHandler (void *pParam)
++{
++	CUSBMIDIHostDevice *pThis = (CUSBMIDIHostDevice *) pParam;
++	assert (pThis != 0);
++
++	return pThis->Recover ();
++}
++
++// The endpoint reset (xHCI: the host's side), its halt cleared on the device
++// (a STALL), the data toggle back to DATA0, and the requests started again
++boolean CUSBMIDIHostDevice::Recover (void)
++{
++	if (!m_bHalted)
++	{
++		return FALSE;
++	}
++	m_bHalted = FALSE;
++
++	assert (m_pEndpointIn != 0);
++#if RASPPI >= 4
++	CXHCIEndpoint *pXHCIEndpoint = m_pEndpointIn->GetXHCIEndpoint ();
++	if (   pXHCIEndpoint != 0
++	    && !pXHCIEndpoint->ResetFromHalted ())
++	{
++		CLogger::Get ()->Write (FromMIDI, LogWarning, "Cannot reset the IN endpoint");
++	}
++#endif
++
++	// (a transaction error leaves the device's endpoint as it was: this
++	// may fail, and need not succeed)
++	GetHost ()->ControlMessage (GetEndpoint0 (),
++				    REQUEST_TO_ENDPOINT | REQUEST_OUT, CLEAR_FEATURE,
++				    ENDPOINT_HALT, m_pEndpointIn->GetNumber () | 0x80, 0, 0);
++	m_pEndpointIn->ResetPID ();
++
++	CLogger::Get ()->Write (FromMIDI, LogNotice, "IN endpoint reset after an error");
++
++	return StartRequest ();
++}
++
+ void CUSBMIDIHostDevice::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
+ {
+ 	CUSBMIDIHostDevice *pThis = (CUSBMIDIHostDevice *) pContext;
