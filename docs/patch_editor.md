@@ -61,11 +61,13 @@ and on again: a note played, from the keyboard or MIDI, does not.
 - **Voice:** the bank and voice picker, the name, the algorithm (with its
   diagram), feedback, transpose, oscillator sync and pitch modulation
   sensitivity.
-- **LFO** and **Pitch EG**.
+- **LFO** and **Pitch EG** (with the DX7II's range and velocity switch;
+  **Random pitch**, the TX802's, is with the voice).
 - **OP1 to OP6:** each operator's level, frequency, detune, keyboard
   scaling, rate scaling, sensitivities and envelope. **Extension** holds
   what a DX7 doesn't have: the operator's wave (and its parameters), the
-  TX81Z's frequencies, and EG shift. The **On** switch in an operator's
+  TX81Z's frequencies, EG shift, and the key curve (the editor plays every
+  curve flat: the Pi's scripts define them). The **On** switch in an operator's
   title turns it off and on.
 - **Output:** volume, pan (0 is left, 127 right), detune, filter cutoff and
   resonance, the reverb and delay sends, and a delay of the whole TG.
@@ -281,7 +283,8 @@ loaded bank or forget kept things, or export the performance.
 | **Export voice…** | A TG's tab | Saves this TG's voice as a DX7 single voice (`.syx`) |
 
 A DX7 file can't hold the extension (the operators' waves, the TX81Z
-frequencies, EG shift). An export that would leave any out says what and
+frequencies, EG shift, the key curves, random pitch, the pitch EG's range and
+velocity). An export that would leave any out says what and
 asks first. A performance or TG file keeps everything.
 
 A file is read as the Pi reads it: a value that isn't valid is reported and

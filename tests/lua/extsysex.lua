@@ -27,6 +27,9 @@ local hash = require "tests.hash"
 
 local M = {}
 
+local S, V = voices.ExtSize, voices.ExtVersion    -- (an operator's bytes, the format)
+local E6 = 6 * S
+
 local Dir = "SD:/test/extsysex"
 local Ch = 5                            -- TG 1's channel (TG 2: Ch + 1)
 
@@ -88,7 +91,7 @@ function M.run(log)
       log("FAILED " .. what)
     end
   end
-  local function ext_of(tg) return ffi.string((synth.voice_ext(tg)), 54) end
+  local function ext_of(tg) return ffi.string((synth.voice_ext(tg)), E6) end
 
   -- every TG off but TG 1 and 2, on channels of their own
   local count = N.md_tg_count()
@@ -113,32 +116,32 @@ function M.run(log)
   voice[134] = 4                                -- (algorithm 5)
   local ops = { [1] = { wave = "W5", eg_shift = 24 }, [3] = { wave = "odd", amount = 40, amount_velocity = 5 },
           [6] = { tx81z = { mode = "ratio", coarse = 9, fine = 3 } } }
-  local ext = bytes_of(patch.ops_to_ext(ops), 54)
-  local ext_s = ffi.string(patch.ops_to_ext(ops), 54)
+  local ext = bytes_of(patch.ops_to_ext(ops), E6)
+  local ext_s = ffi.string(patch.ops_to_ext(ops), E6)
 
   -- 1. The DX7 dump, then the extension; and the other way round
   inject(dx7_dump(Ch, voice))
-  inject(ext_msg(0x10, Ch, 1, ext))
+  inject(ext_msg(0x10, Ch, V, ext))
   check(ext_of(1) == ext_s, "DX7 dump, then 10: the extension")
   check(synth.wave(1, 1) == "W5" and synth.wave(1, 3) == "odd", "its waves")
   local v = ffi.new("uint8_t[156]")
   N.md_tg_voice_get(1, v)
   check(v[134] == 4, "and the DX7 voice")
   check(not select(2, synth.voice_ext(2)), "TG 2, on another channel: nothing")
-  inject(ext_msg(0x10, Ch, 1, ext))
+  inject(ext_msg(0x10, Ch, V, ext))
   inject(dx7_dump(Ch, voice))
   check(not select(2, synth.voice_ext(1)), "10, then a DX7 dump: reset")
 
   -- 2. An operator's byte (11)
-  inject(ext_msg(0x10, Ch, 1, ext))
+  inject(ext_msg(0x10, Ch, V, ext))
   inject { 0xF0, 0x7D, 0x4D, 0x44, 0x11, Ch - 1, 1, 0, 7, 0xF7 }        -- OP2's wave: W8
   inject { 0xF0, 0x7D, 0x4D, 0x44, 0x11, Ch - 1, 2, 1, 70, 0xF7 }       -- OP3's amount
   check(synth.wave(1, 2) == "W8", "11: OP2's wave")
   local p = synth.voice_ext(1)
-  check(p[2 * 9 + 1] == 70 and p[2 * 9 + 3] == 5, "11: OP3's amount, the rest kept")
+  check(p[2 * S + 1] == 70 and p[2 * S + 3] == 5, "11: OP3's amount, the rest kept")
   local before = ext_of(1)
   inject { 0xF0, 0x7D, 0x4D, 0x44, 0x11, Ch - 1, 6, 0, 1, 0xF7 }        -- no OP7
-  inject { 0xF0, 0x7D, 0x4D, 0x44, 0x11, Ch - 1, 0, 9, 1, 0xF7 }        -- no byte 9
+  inject { 0xF0, 0x7D, 0x4D, 0x44, 0x11, Ch - 1, 0, S, 1, 0xF7 }        -- no byte S
   inject { 0xF0, 0x7D, 0x4D, 0x44, 0x11, Ch, 0, 0, 1, 0xF7 }            -- (TG 2's channel)
   check(ext_of(1) == before, "11 out of range, or for another channel: nothing")
   check(synth.wave(2, 1) == "W2", "11 on TG 2's channel: TG 2")
@@ -146,43 +149,56 @@ function M.run(log)
   -- 3. The request (12), and the DX7 dump request
   sent = {}
   inject { 0xF0, 0x7D, 0x4D, 0x44, 0x12, Ch - 1, 0xF7 }
-  local want = ffi.new("uint8_t[63]")
+  local want = ffi.new("uint8_t[?]", synth.ExtDumpSize)
   synth.ext_dump(1, want)
-  check(#sent == 1 and sent[1] == ffi.string(want, 63), "12: answered with a 10")
-  check(#sent == 1 and sent[1]:sub(1, 7) == string.char(0xF0, 0x7D, 0x4D, 0x44, 0x10, Ch - 1, 1)
-        and sent[1]:sub(8, 61) == ext_of(1), "the 10: header, format, the extension")
+  check(#sent == 1 and sent[1] == ffi.string(want, synth.ExtDumpSize), "12: answered with a 10")
+  check(#sent == 1 and sent[1]:sub(1, 7) == string.char(0xF0, 0x7D, 0x4D, 0x44, 0x10, Ch - 1, V)
+        and sent[1]:sub(8, 7 + E6) == ext_of(1), "the 10: header, format, the extension")
   sent = {}
   inject { 0xF0, 0x43, 0x20 + Ch - 1, 0x00, 0xF7 }
-  check(#sent == 2 and #sent[1] == 163 and sent[2] == ffi.string(want, 63), "a DX7 dump request: the DX7 dump, then a 10")
+  check(#sent == 2 and #sent[1] == 163 and sent[2] == ffi.string(want, synth.ExtDumpSize), "a DX7 dump request: the DX7 dump, then a 10")
   inject(dx7_dump(Ch, voice))
   sent = {}
   inject { 0xF0, 0x43, 0x20 + Ch - 1, 0x00, 0xF7 }
   check(#sent == 1 and #sent[1] == 163, "a DX7 voice: the DX7 dump alone")
   sent = {}
   inject { 0xF0, 0x7D, 0x4D, 0x44, 0x12, Ch - 1, 0xF7 }
-  check(#sent == 1 and sent[1]:sub(8, 61) == string.rep("\0", 54), "12 for a DX7 voice: a 10 of zeros")
+  check(#sent == 1 and sent[1]:sub(8, 7 + E6) == string.rep("\0", E6), "12 for a DX7 voice: a 10 of zeros")
 
   -- 4. Refusals change nothing; a newer format; script SysEx off
-  inject(ext_msg(0x10, Ch, 1, ext, (sum(ext) + 1) % 128))
+  inject(ext_msg(0x10, Ch, V, ext, (sum(ext) + 1) % 128))
   inject(ext_msg(0x10, Ch, 0, ext))
-  local short = { unpack(ext, 1, 53) }
-  inject(ext_msg(0x10, Ch, 1, short))
+  local short = { unpack(ext, 1, E6 - 1) }
+  inject(ext_msg(0x10, Ch, V, short))
   check(not select(2, synth.voice_ext(1)), "10 refused: checksum, format 0, length")
   local wide = {}
   for op = 0, 5 do
-    for i = 1, 9 do wide[#wide + 1] = ext[op * 9 + i] end
+    for i = 1, S do wide[#wide + 1] = ext[op * S + i] end
     wide[#wide + 1] = 99                        -- (a byte this format has not)
   end
-  inject(ext_msg(0x10, Ch, 2, wide))
+  inject(ext_msg(0x10, Ch, V + 1, wide))
   check(ext_of(1) == ext_s, "a newer format: the bytes known")
   inject(dx7_dump(Ch, voice))
-  local wide9 = {}
-  for i = 1, 60 do wide9[i] = 0 end
-  inject(ext_msg(0x10, Ch, 1, wide9))
-  check(not select(2, synth.voice_ext(1)), "this format, but 10 bytes an operator: refused")
+  local wider = {}
+  for i = 1, 6 * (S + 1) do wider[i] = 0 end
+  inject(ext_msg(0x10, Ch, V, wider))
+  check(not select(2, synth.voice_ext(1)), "this format, but a byte more an operator: refused")
+  -- format 1: 9 bytes an operator, the rest 0 (a voice's own, in OP1's, too)
+  local v1ops = { [1] = { wave = "W5", eg_shift = 24, key_curve = 3, random_pitch = 2 }, [3] = ops[3] }
+  local v1full = bytes_of(patch.ops_to_ext(v1ops), E6)
+  local v1 = {}
+  for op = 0, 5 do
+    for i = 1, voices.ExtSizeV1 do v1[#v1 + 1] = v1full[op * S + i] end
+  end
+  inject(ext_msg(0x10, Ch, 1, v1))
+  local want1 = patch.ops_to_ext { [1] = { wave = "W5", eg_shift = 24 }, [3] = ops[3] }
+  check(ext_of(1) == ffi.string(want1, E6), "format 1: its 9 bytes an operator, the rest 0")
+  inject(dx7_dump(Ch, voice))
+  inject(ext_msg(0x10, Ch, 1, ext))
+  check(not select(2, synth.voice_ext(1)), "format 1, but this format's length: refused")
   local enabled = scripts.sysex_enabled
   scripts.sysex_enabled = false
-  inject(ext_msg(0x10, Ch, 1, ext))
+  inject(ext_msg(0x10, Ch, V, ext))
   scripts.sysex_enabled = enabled
   check(ext_of(1) == ext_s, "lua.script_sysex off: still taken")
 
@@ -194,23 +210,23 @@ function M.run(log)
   local bank_ops = { [2] = ops, [32] = { [4] = { wave = "res", centre = 3, width = 15 } } }
   local bank_ext = {}
   for vn = 1, 32 do
-    local e = bank_ops[vn] and bytes_of(patch.ops_to_ext(bank_ops[vn]), 54) or {}
-    for i = 1, 54 do bank_ext[#bank_ext + 1] = e[i] or 0 end
+    local e = bank_ops[vn] and bytes_of(patch.ops_to_ext(bank_ops[vn]), E6) or {}
+    for i = 1, E6 do bank_ext[#bank_ext + 1] = e[i] or 0 end
   end
-  inject(ext_msg(0x13, Ch, 1, bank_ext))
+  inject(ext_msg(0x13, Ch, V, bank_ext))
   check(#list(Dir) == 0, "13 before any bank: nothing written")
   local packed = {}
   for i = 1, 32 do packed[i] = voices.pack(voice) end
   local data = { (table.concat(packed)):byte(1, -1) }
   inject(cat({ 0xF0, 0x43, Ch - 1, 0x09, 0x20, 0x00 }, data, { sum(data), 0xF7 }))
-  inject(ext_msg(0x13, Ch, 1, bank_ext))
+  inject(ext_msg(0x13, Ch, V, bank_ext))
   local files = list(Dir)
   check(#files == 2 and files[1]:match("_received%.ops%.lua$") and files[2]:match("_received%.syx$"),
         "a bank, then 13: the bank and its sidecar")
   local banks = voices.load(Dir)
   local bank = next(banks.file)
   local e2, e32 = voices.get_ext(banks, bank, 2), voices.get_ext(banks, bank, 32)
-  check(e2 and ffi.string(e2, 54) == ext_s and e32 and e32[3 * 9] == 19 and voices.get_ext(banks, bank, 1) == nil,
+  check(e2 and ffi.string(e2, E6) == ext_s and e32 and e32[3 * S] == 19 and voices.get_ext(banks, bank, 1) == nil,
         "the sidecar: voices 2 and 32, the others none")
   for _, name in ipairs(files) do os.remove(Dir .. "/" .. name) end
   voices.Dir = saved_dir

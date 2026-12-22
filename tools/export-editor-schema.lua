@@ -148,6 +148,15 @@ local shifts, shift_names = list(patch.EgShift), {}
 for i, db in ipairs(shifts) do shift_names[i] = db == 96 and "off" or db .. " dB" end
 op[#op + 1] = { path = "eg_shift", label = "EG Shift", type = "choice", choices = shift_names,
     values = shifts, default = 96 }
+op[#op + 1] = { path = "key_curve", label = "Key Curve", type = "number", min = 0,
+    max = patch.KeyCurves, default = 0 }
+-- The voice's own in the extension (patch.lua's VoiceExt; OP1's bytes)
+voice[#voice + 1] = { path = "random_pitch", label = "Random Pitch", type = "number", min = 0, max = 7, default = 0 }
+local ranges, range_names = list(patch.PegRanges), {}
+for i, r in ipairs(ranges) do range_names[i] = (r == 0.5 and "1/2" or tostring(r)) .. " oct" end
+voice[#voice + 1] = { path = "pitch_eg_range", label = "PEG Range", type = "choice", choices = range_names,
+    values = ranges, default = 8 }
+voice[#voice + 1] = { path = "pitch_eg_velocity", label = "PEG Vel Sw", type = "bool", default = false }
 
 local wave_list = {}
 for _, w in ipairs(waves.List) do
@@ -195,6 +204,7 @@ local init_voice = (voices.InitVoice .. string.char(63)):gsub(".", function(c)
 end)
 local ext = { size = voices.ExtSize, at = {} }
 for _, f in ipairs(voices.ExtFields) do ext.at[f[1]] = f[2] end
+for _, f in ipairs(voices.VoiceExtFields) do ext.at[f[1]] = f[2] end   -- (the voice's: OP1's bytes)
 
 -- scripts.lua (loaded last: it puts its own require in place of the
 -- global one, put back here)

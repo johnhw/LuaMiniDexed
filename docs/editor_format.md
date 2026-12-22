@@ -73,7 +73,9 @@ only the Pi could look up. A file carries its voices.
 
 - The operators are a list of six, OP1 first.
 - Each operator's extension is in its table: `wave` and the wave's
-  parameters, `amount_velocity`, `tx81z`, `eg_shift`.
+  parameters, `amount_velocity`, `tx81z`, `eg_shift`, `key_curve`; the
+  voice's own (`random_pitch`, `pitch_eg_range`, `pitch_eg_velocity`) are
+  at the voice table's top.
 - Whether an operator plays is its `on` flag.
 - So a TG in a file has no `bank`, `voice`, `ops` or `ops_on`; MiniDexed
   still reads them if a file written by hand has them.

@@ -118,6 +118,53 @@ function M.run(log)
   check(p.tg[1].voice_data == table.concat(hex, " "), "performance: a voice table as hex")
   check(p.tg[2].voice_data == "" and #warnings == 1, "performance: a bad one warned")
 
+  -- the extension's version 2: an operator's key curve; the voice's own
+  -- (random pitch, the pitch EG's range and velocity) at the table's top,
+  -- kept in OP1's bytes
+  local t2 = { name = "DX7II", random_pitch = 3, pitch_eg_range = 0.5, pitch_eg_velocity = true,
+               ops = { [2] = { key_curve = 4 } } }
+  local v2, e2 = patch.from_table(t2)
+  local voices = require "voices"
+  local S = voices.ExtSize
+  check(v2 and e2 and e2[voices.ExtRandomPitch] == 3 and e2[voices.ExtPegRange] == 3
+        and e2[voices.ExtPegVelocity] == 1 and e2[S + voices.ExtKeyCurve] == 4, "version 2: the bytes")
+  local back2 = patch.to_table(v2, e2)
+  check(back2.random_pitch == 3 and back2.pitch_eg_range == 0.5 and back2.pitch_eg_velocity == true
+        and back2.ops[2].key_curve == 4 and back2.ops[1].random_pitch == nil, "version 2: back as the table")
+  local text2 = patch.text(v2, e2)
+  check(text2 and text2:find("random_pitch = 3", 1, true) and text2:find("key_curve = 4", 1, true),
+        "version 2: as text, read back the same")
+  for _, bad in ipairs { { random_pitch = 8 }, { pitch_eg_range = 4 }, { pitch_eg_velocity = 1 },
+                         { ops = { { key_curve = 17 } } } } do
+    local r, e = patch.from_table(bad)
+    check(r == nil and e, "version 2: refused: " .. tostring(e))
+  end
+  check(patch.set(1, t2), "version 2: set on TG 1")
+  check(synth.voice_get(1, "random_pitch") == 3 and synth.voice_get(1, "pitch_eg_range") == 3
+        and synth.voice_get(1, "op2.key_curve") == 4, "version 2: synth.voice_get")
+  check(synth.voice_set(1, "pitch_eg_velocity", 0) and synth.voice_get(1, "pitch_eg_velocity") == 0
+        and synth.voice_get(1, "random_pitch") == 3, "version 2: synth.voice_set, the rest kept")
+  local g = patch.get(1)
+  check(g.random_pitch == 3 and g.pitch_eg_velocity == nil and g.ops[2].key_curve == 4, "version 2: patch.get")
+
+  -- key curves
+  check(synth.key_curve(1, function(n) return -n / 2 end) and synth.key_curves[1][128] == -63
+        and synth.key_curves[1][1] == 0, "key curve: a function")
+  check(synth.key_curve(2, { { 60, 0 }, { 36, -20 }, { 84, 10 } }) and synth.key_curves[2][1] == -20
+        and synth.key_curves[2][49] == -10 and synth.key_curves[2][61] == 0 and synth.key_curves[2][128] == 10,
+        "key curve: points, straight between, the ends held")
+  local flat = {}
+  for i = 1, 128 do flat[i] = 300 end
+  check(synth.key_curve(3, flat) and synth.key_curves[3][5] == 127, "key curve: 128 numbers, held to 127")
+  check(synth.key_curve(3, nil) and synth.key_curves[3] == nil, "key curve: none")
+  check(not synth.key_curve(17, flat) and not synth.key_curve(1, { 1, 2 })
+        and not synth.key_curve(1, function() error("x") end)
+        and not synth.key_curve(1, function() return 0 / 0 end), "key curve: refused")
+  N.md_tg_keydown(1, 60, 100)
+  N.md_tg_keyup(1, 60)
+  N.md_tg_control(1, 3, 0)
+  for n = 1, 2 do synth.key_curve(n, nil) end
+
   synth.bank_select(1, bank1)
   synth.voice_select(1, voice1)
   synth.voice_load(1, saved)

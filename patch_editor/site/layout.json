@@ -16,7 +16,8 @@
           "feedback",
           { "path": "transpose", "label": "Transpose" },
           { "path": "osc_sync", "label": "Osc sync" },
-          { "path": "pitch_mod_sens", "label": "Pitch mod sens." }
+          { "path": "pitch_mod_sens", "label": "Pitch mod sens." },
+          { "path": "random_pitch", "label": "Random pitch" }
         ]
       },
       {
@@ -33,7 +34,8 @@
       {
         "title": "Pitch EG", "schema": "voice", "root": "tg.{tg}.voice_data", "area": "voice",
         "items": [
-          { "envelope": "pitch", "path": "pitch_eg", "label": "Pitch EG" }
+          { "envelope": "pitch", "path": "pitch_eg", "label": "Pitch EG" },
+          { "row": [ { "path": "pitch_eg_range", "label": "Range" }, { "path": "pitch_eg_velocity", "label": "Vel." } ] }
         ]
       },
       {
@@ -59,7 +61,8 @@
             { "path": "tx81z.coarse", "label": "C", "when": { "path": "tx81z.mode", "not": "dx7" } },
             { "path": "tx81z.fine", "label": "F", "when": { "path": "tx81z.mode", "not": "dx7" } },
             { "path": "tx81z.range", "label": "R", "when": { "path": "tx81z.mode", "not": "dx7" } } ] },
-          { "path": "eg_shift", "label": "EG shift dB", "names": ["off", "48", "24", "12"] }
+          { "path": "eg_shift", "label": "EG shift dB", "names": ["off", "48", "24", "12"] },
+          { "path": "key_curve", "label": "Key curve" }
         ]
       },
       {

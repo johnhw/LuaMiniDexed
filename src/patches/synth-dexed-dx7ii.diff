@@ -1,0 +1,149 @@
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -47,8 +47,18 @@
+   OP_EXT_TX_FINE,       // 0..15
+   OP_EXT_TX_RANGE,      // 0..7
+   OP_EXT_EG_SHIFT,      // 0..3: off, 48, 24, 12 dB
++  // (version 2)
++  OP_EXT_KEY_CURVE,     // 0..16: 0 the DX7's level scaling, N key curve N (dx7_key_curve)
++  // the voice's own, in OP1's block (OP2-OP6's: 0, unused)
++  OP_EXT_RANDOM_PITCH,  // 0..7: a random detune at each note on (TX802)
++  OP_EXT_PEG_RANGE,     // 0..3: the pitch EG's span: the DX7's 8 octaves, 2, 1, 1/2
++  OP_EXT_PEG_VELOCITY,  // 0..1: the pitch EG's depth by velocity (DX7II)
+   OP_EXT_SIZE
+ };
++// MiniDexed: the key curves (fractional level scaling, DX7II): for each,
++// an output level offset (-127..127, as ScaleLevel's) for each MIDI note
++enum { DX7_KEY_CURVES = 16 };
++void dx7_key_curve_set(int n, const int8_t curve[128]);  // n 1..16
+ typedef uint8_t OpExt[OP_EXT_SIZE];
+ 
+ // MiniDexed: the TX81Z's frequency for an operator extension (its frequency
+@@ -150,6 +160,10 @@
+     int porta_rateindex_;
+     int porta_gliss_;
+     int32_t pitch_offset_;  // MiniDexed: setPitchOffset
++    // MiniDexed: the random pitch of this note (OP_EXT_RANDOM_PITCH), and
++    // the pitch EG's scale (Q12; 0: as the DX7, not scaled)
++    int32_t random_offset_;
++    int32_t peg_mul_;
+     // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
+     // note's velocity sets it (op 0 is OP6, as params_)
+     const OpExt *op_ext_;
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -240,9 +240,27 @@
+   0, 4342338, 7171437, 16777216
+ };
+ 
++// MiniDexed: the key curves (dx7_key_curve_set), every TG's
++static int8_t key_curves[DX7_KEY_CURVES][128];
++
++void dx7_key_curve_set(int n, const int8_t curve[128]) {
++  if (n < 1 || n > DX7_KEY_CURVES)
++    return;
++  for (int i = 0; i < 128; i++)
++    key_curves[n - 1][i] = curve != NULL ? (curve[i] < -127 ? -127 : curve[i]) : 0;
++}
++
++// MiniDexed: the random pitch's generator (xorshift32), every note's
++static uint32_t random_pitch_state = 2463534242u;
++
++// MiniDexed: the pitch EG's spans (OP_EXT_PEG_RANGE), Q12
++static const int32_t peg_range_mul[4] = { 4096, 1024, 512, 256 };
++
+ Dx7Note::Dx7Note() {
+   pitchenv_.setCold(&pitchenv_cold_);
+   pitch_offset_ = 0;
++  random_offset_ = 0;
++  peg_mul_ = 0;
+   noise_seed_ = (uint64_t) (uintptr_t) this << 8;
+   op_ext_ = NULL;
+   amount_offset_ = NULL;
+@@ -298,8 +316,11 @@
+     }
+     int outlevel = patch[off + 16];
+     outlevel = Env::scaleoutlevel(outlevel);
+-    int level_scaling = ScaleLevel(midinote, patch[off + 8], patch[off + 9],
+-                                   patch[off + 10], patch[off + 11], patch[off + 12]);
++    int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
++    int level_scaling = curve >= 1 && curve <= DX7_KEY_CURVES
++                        ? key_curves[curve - 1][midinote & 127]   // MiniDexed: the DX7II's
++                        : ScaleLevel(midinote, patch[off + 8], patch[off + 9],
++                                     patch[off + 10], patch[off + 11], patch[off + 12]);
+     outlevel += level_scaling;
+     outlevel = std::min(127, outlevel);
+     outlevel = outlevel << 5;
+@@ -327,6 +348,32 @@
+     levels[i] = patch[130 + i];
+   }
+   pitchenv_.set((const int32_t *)rates, (const int32_t*)levels);
++  // MiniDexed: the voice's random pitch, the pitch EG's span and velocity
++  // (OP1's extension); none: as the DX7
++  random_offset_ = 0;
++  peg_mul_ = 0;
++  if (op_ext_ != NULL) {
++    const OpExt &v = op_ext_[0];
++    int depth = v[OP_EXT_RANDOM_PITCH] & 7;
++    if (depth) {
++      uint32_t x = random_pitch_state;
++      x ^= x << 13; x ^= x >> 17; x ^= x << 5;
++      random_pitch_state = x;
++      // up to depth x 1.2 cents either way (1 cent: 2^24 / 1200)
++      int32_t most = depth * 16777;
++      random_offset_ = (int32_t) (x % (uint32_t) (2 * most + 1)) - most;
++    }
++    int range = v[OP_EXT_PEG_RANGE];
++    bool by_velocity = v[OP_EXT_PEG_VELOCITY] != 0;
++    if (range != 0 || by_velocity) {
++      int32_t mul = peg_range_mul[range <= 3 ? range : 0];
++      if (by_velocity) {
++        int vel = velocity < 0 ? 0 : (velocity > 127 ? 127 : velocity);
++        mul = mul * vel / 127;
++      }
++      peg_mul_ = mul != 0 ? mul : 1;   // (0 means not scaled: 1 is all but none)
++    }
++  }
+   algorithm_ = patch[134];
+   int feedback = patch[135];
+   fb_shift_ = feedback != 0 ? FEEDBACK_BITDEPTH - feedback : 16;
+@@ -354,8 +401,11 @@
+   int32_t pmod_2 = (int32_t)(((int64_t)ctrls->pitch_mod * (int64_t)senslfo) >> 14);
+   pmod_2 = abs(pmod_2);
+   int32_t pitch_mod = std::max(pmod_1, pmod_2);
+-  pitch_mod = pitchenv_.getsample() + (pitch_mod * (senslfo < 0 ? -1 : 1));
+-  pitch_mod += pitch_offset_;  // MiniDexed: the note's own (0: none)
++  int32_t peg = pitchenv_.getsample();
++  if (peg_mul_ != 0)  // MiniDexed: the pitch EG's span and velocity (DX7II)
++    peg = (int32_t) (((int64_t) peg * peg_mul_) >> 12);
++  pitch_mod = peg + (pitch_mod * (senslfo < 0 ? -1 : 1));
++  pitch_mod += pitch_offset_ + random_offset_;  // MiniDexed: the note's own (0: none)
+ 
+   // ---- PITCH BEND ----
+   int pitchbend = ctrls->values_[kControllerPitch];
+@@ -520,8 +570,11 @@
+     }
+     int outlevel = patch[off + 16];
+     outlevel = Env::scaleoutlevel(outlevel);
+-    int level_scaling = ScaleLevel(midinote, patch[off + 8], patch[off + 9],
+-                                   patch[off + 10], patch[off + 11], patch[off + 12]);
++    int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
++    int level_scaling = curve >= 1 && curve <= DX7_KEY_CURVES
++                        ? key_curves[curve - 1][midinote & 127]   // MiniDexed: the DX7II's
++                        : ScaleLevel(midinote, patch[off + 8], patch[off + 9],
++                                     patch[off + 10], patch[off + 11], patch[off + 12]);
+     outlevel += level_scaling;
+     outlevel = std::min(127, outlevel);
+     outlevel = outlevel << 5;
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -383,7 +383,8 @@
+ 
+ uint8_t Dexed::getOpExtMax(uint8_t field)
+ {
+-  static const uint8_t Max[OP_EXT_SIZE] = { 127, 99, 99, 7, 2, 63, 15, 7, 3 };
++  static const uint8_t Max[OP_EXT_SIZE] = { 127, 99, 99, 7, 2, 63, 15, 7, 3,
++                                            DX7_KEY_CURVES, 7, 3, 1 };
+   return field < OP_EXT_SIZE ? Max[field] : 0;
+ }
+ 

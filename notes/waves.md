@@ -378,8 +378,9 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
 
 ## 5. The operator extension: one format, everywhere
 
-A voice is now **the DX7's 156 bytes plus an extension of 55 bytes**: a format version
-(1), then 9 bytes per operator, OP1 first.
+A voice is now **the DX7's 156 bytes plus an extension of 79 bytes**: a format version
+(2), then 13 bytes per operator, OP1 first. (Format 1, MiniDexed 1.5's, had bytes 0-8:
+it is still read, the rest as 0.)
 
 | Byte | Field | Range | Default |
 |---|---|---|---|
@@ -392,6 +393,10 @@ A voice is now **the DX7's 156 bytes plus an extension of 55 bytes**: a format v
 | 6 | TX81Z FINE | 0–15 | 0 |
 | 7 | TX81Z fixed range | 0–7 | 0 |
 | 8 | EG shift | 0–3: off, 48, 24, 12 dB | 0 |
+| 9 | key curve (the DX7II's fractional scaling) | 0: the DX7's; 1–16: curve N | 0 |
+| 10 | random pitch (the voice's: OP1's block only) | 0–7: ±1.2 cents × N | 0 |
+| 11 | pitch EG range (the voice's) | 0–3: 8, 2, 1, ½ octaves | 0 |
+| 12 | pitch EG by velocity (the voice's) | 0–1 | 0 |
 
 - **Every byte is 7-bit**, so the block goes into SysEx unchanged.
 - **It's in operator order, OP1 first**, unlike the DX7's OP6-first bytes, because
@@ -532,10 +537,10 @@ Its commands are 1–6 and 7F; these take 10–13:
 
 | Message | Bytes |
 |---|---|
-| Voice extension (a dump) | `F0 7D 4D 44 10 0n vv <54 bytes> cs F7` (63 bytes) |
-| Operator parameter change | `F0 7D 4D 44 11 0n op ff xx F7` (op 0–5 is OP1–OP6; ff 0–8 is §5's byte; xx the value) |
+| Voice extension (a dump) | `F0 7D 4D 44 10 0n vv <78 bytes> cs F7` (87 bytes; format 1: 54, 63) |
+| Operator parameter change | `F0 7D 4D 44 11 0n op ff xx F7` (op 0–5 is OP1–OP6; ff 0–12 is §5's byte; xx the value) |
 | Extension request | `F0 7D 4D 44 12 0n F7` (the reply is a 10) |
-| Bank extension (32 voices) | `F0 7D 4D 44 13 0n vv <32 × 54 bytes> cs F7` (1737 bytes, within the DX7 bank dump's 4104) |
+| Bank extension (32 voices) | `F0 7D 4D 44 13 0n vv <32 × 78 bytes> cs F7` (2505 bytes, within the DX7 bank dump's 4104; format 1: 1737) |
 
 - **The channel:** n is the MIDI channel, and the message reaches every TG on it, as a
   DX7 voice dump does. vv is the format version and cs a DX7-style checksum.

@@ -266,7 +266,8 @@ function M.run(log)
   -- voice tables: the parameters by name, checked
   local ext = ffi.new("uint8_t[54]")
   local ok, err = patch.ops_to_ext { [2] = { wave = "res", centre = 3, width = 15 }, [4] = { wave = "odds" } }
-  check(ok and ok[9] == 19 and ok[10] == 3 and ok[11] == 15 and ok[27] == 17 and ok[28] == 50 and ok[29] == 8,
+  local S = require("voices").ExtSize
+  check(ok and ok[S] == 19 and ok[S + 1] == 3 and ok[S + 2] == 15 and ok[3 * S] == 17 and ok[3 * S + 1] == 50 and ok[3 * S + 2] == 8,
         "ops: a table wave's parameters, and their defaults")
   ok, err = patch.ops_to_ext { [1] = { wave = "all", count = 0 } }
   check(ok == nil and err:match("count"), "count 0: refused (1 to 16)")

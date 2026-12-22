@@ -59,7 +59,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 |---|---|
 | `reverb` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost |
 | `delay`, `chorus`, `eq`, `stereo`, `compressor` | the effects' measured responses, stability, cost; the master compressor against a TG's |
-| `waves`, `logwaves`, `tx81z`, `phase`, `controls` | the patched Synth_Dexed: the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the operators' phase, the pitch bend's steps and portamento's modes |
+| `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the patched Synth_Dexed: the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase, the pitch bend's steps and portamento's modes |
 | `tgqueue` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls |
 | `sound` | HDMI's second output: the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
 | `ansi` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |

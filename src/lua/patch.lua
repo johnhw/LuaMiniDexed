@@ -68,7 +68,16 @@
 --             (0-15), range = 0 (0-7: fixed) }: the TX81Z's frequencies
 --             in place of the DX7's (whose mode, coarse and fine are then
 --             set to the nearest, for playing without the extension);
---   eg_shift = 96 (or 48, 24, 12 dB: the envelope's range)
+--   eg_shift = 96 (or 48, 24, 12 dB: the envelope's range);
+--   key_curve = 0 (0-16: N, key curve N, synth.key_curve, in place of the
+--   DX7's breakpoint and depths: the DX7II's fractional level scaling)
+--
+-- And the voice its own (the extension's, kept in OP1's block: an
+-- extension's ops table has them in its [1]):
+--
+--   random_pitch = 0 (0-7: a random detune at each note, as the TX802's),
+--   pitch_eg_range = 8 (the DX7's), 2, 1 or 0.5 (octaves: the pitch EG's span),
+--   pitch_eg_velocity = false (true: the pitch EG's depth by velocity)
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -162,7 +171,26 @@ M.Tx81zFields = { { "coarse", voices.ExtCoarse, 63 }, { "fine", voices.ExtFine, 
 local Tx81zField = {}
 for _, f in ipairs(M.Tx81zFields) do Tx81zField[f[1]] = f end
 M.AmountVelocityMax = 7         -- (amount_velocity: 0 to this)
-local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true }
+local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true,
+                  key_curve = true }
+M.KeyCurves = 16                -- (key_curve: 0 to this)
+-- The voice's own fields (voices.VoiceExtFields): pitch_eg_range's values
+-- by byte, and each field's table value from its byte and back
+local PegRanges = { [0] = 8, 2, 1, 0.5 }
+M.PegRanges = PegRanges
+local VoiceExt = {
+  random_pitch = { voices.ExtRandomPitch,
+    function(b) return b end,
+    function(v) if type(v) == "number" and v == math.floor(v) and v >= 0 and v <= 7 then return v end end },
+  pitch_eg_range = { voices.ExtPegRange,
+    function(b) return PegRanges[b] end,
+    function(v) for b = 0, 3 do if v == PegRanges[b] then return b end end end },
+  pitch_eg_velocity = { voices.ExtPegVelocity,
+    function(b) return b ~= 0 end,
+    function(v) if type(v) == "boolean" then return v and 1 or 0 end end },
+}
+M.VoiceExtKeys = {}
+for k in pairs(VoiceExt) do ExtKeys[k] = true; M.VoiceExtKeys[k] = true end
 
 -- One operator's extension (ExtSize bytes at p) as a table of the fields
 -- that are not the default, or nil if none is. The wave's parameters are
@@ -189,6 +217,11 @@ function M.op_ext_to_table(p)
     any = true
   end
   if p[voices.ExtEgShift] ~= 0 then o.eg_shift = EgShiftDB[p[voices.ExtEgShift]]; any = true end
+  if p[voices.ExtKeyCurve] ~= 0 then o.key_curve = p[voices.ExtKeyCurve]; any = true end
+  for k, f in pairs(VoiceExt) do          -- (OP1's: the voice's)
+    local b = p[f[1]]
+    if b ~= 0 and f[2](b) ~= nil then o[k] = f[2](b); any = true end
+  end
   return any and o or nil
 end
 
@@ -274,6 +307,19 @@ function M.op_ext_from_table(o, p, what, strict)
     if not shift then return nil, ("%seg_shift: %s is not 96, 48, 24 or 12"):format(what, tostring(o.eg_shift)) end
     p[voices.ExtEgShift] = shift
   end
+  if o.key_curve ~= nil then
+    if not whole_in(o.key_curve, 0, M.KeyCurves) then
+      return nil, ("%skey_curve: %s is not 0-%d"):format(what, tostring(o.key_curve), M.KeyCurves)
+    end
+    p[voices.ExtKeyCurve] = o.key_curve
+  end
+  for k, f in pairs(VoiceExt) do
+    if o[k] ~= nil then
+      local b = f[3](o[k])
+      if not b then return nil, ("%s%s: %s is not valid"):format(what, k, tostring(o[k])) end
+      p[f[1]] = b
+    end
+  end
   return true
 end
 
@@ -320,6 +366,9 @@ function M.to_table(voice, ext)
     local x = ext and M.op_ext_to_table(ext + (op - 1) * ExtSize)
     if x then for k, value in pairs(x) do o[k] = value end end
     t.ops[op] = o
+  end
+  for k in pairs(VoiceExt) do             -- (the voice's own: at the top)
+    t[k], t.ops[1][k] = t.ops[1][k], nil
   end
   for k = 1, 4 do
     t.pitch_eg.rates[k] = v[Common + k - 1]
@@ -380,6 +429,14 @@ function M.from_table(t)
       for i = 0, ExtSize - 1 do if p[i] ~= 0 then has_ext = true end end
       local mode, c, f = require("tx81z").dx7_of(p)
       if mode then v[base + 17], v[base + 18], v[base + 19] = mode, c, f end
+    end
+  end
+  for k, f in pairs(VoiceExt) do          -- (the voice's own: in OP1's block)
+    if t[k] ~= nil then
+      local b = f[3](t[k])
+      if not b then return nil, ("%s: %s is not valid"):format(k, tostring(t[k])) end
+      ext[f[1]] = b
+      if b ~= 0 then has_ext = true end
     end
   end
   local peg = t.pitch_eg

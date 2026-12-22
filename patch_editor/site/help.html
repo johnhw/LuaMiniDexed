@@ -27,9 +27,9 @@
 </li><li>
 <strong>Voice:</strong> the bank and voice picker, the name, the algorithm (with its diagram), feedback, transpose, oscillator sync and pitch modulation sensitivity.
 </li><li>
-<strong>LFO</strong> and <strong>Pitch EG</strong>.
+<strong>LFO</strong> and <strong>Pitch EG</strong> (with the DX7II's range and velocity switch; <strong>Random pitch</strong>, the TX802's, is with the voice).
 </li><li>
-<strong>OP1 to OP6:</strong> each operator's level, frequency, detune, keyboard scaling, rate scaling, sensitivities and envelope. <strong>Extension</strong> holds what a DX7 doesn't have: the operator's wave (and its parameters), the TX81Z's frequencies, and EG shift. The <strong>On</strong> switch in an operator's title turns it off and on.
+<strong>OP1 to OP6:</strong> each operator's level, frequency, detune, keyboard scaling, rate scaling, sensitivities and envelope. <strong>Extension</strong> holds what a DX7 doesn't have: the operator's wave (and its parameters), the TX81Z's frequencies, EG shift, and the key curve (the editor plays every curve flat: the Pi's scripts define them). The <strong>On</strong> switch in an operator's title turns it off and on.
 </li><li>
 <strong>Output:</strong> volume, pan (0 is left, 127 right), detune, filter cutoff and resonance, the reverb and delay sends, and a delay of the whole TG.
 </li><li>
@@ -129,7 +129,7 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <tr><td><strong>Export TG…</strong></td><td>A TG's tab</td><td>Saves this TG as a TG file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export voice…</strong></td><td>A TG's tab</td><td>Saves this TG's voice as a DX7 single voice (<code>.syx</code>)</td></tr>
 </tbody></table>
-<p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
+<p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift, the key curves, random pitch, the pitch EG's range and velocity). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
 <p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range.</p>
 <p>The editor has eight TGs. A performance with more keeps its first eight; on the Pi, TGs that a file leaves out are off. The parts of a performance the editor doesn't edit (the modulation matrix, what scripts saved) are kept and written back unchanged.</p>
 <h2 id="to-and-from-the-pi">To and from the Pi</h2>

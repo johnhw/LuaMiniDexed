@@ -1205,6 +1205,7 @@ voice_data = { name = "BELL", algorithm = 5, feedback = 6,
 | `pitch_mod_sens` | 0-7 |
 | `lfo` | `speed`, `delay`, `pitch_depth`, `amp_depth` (0-99), `sync` (`true`/`false`), `wave` (`triangle`, `saw_down`, `saw_up`, `square`, `sine`, `sample_hold`) |
 | `pitch_eg` | `rates` and `levels`, four of each (0-99) |
+| `random_pitch`, `pitch_eg_range`, `pitch_eg_velocity` | see [Beyond the DX7](#beyond-the-dx7) |
 | `ops` | OP1 to OP6, in that order (the DX7's screens count from OP6) |
 
 Each operator:
@@ -1224,6 +1225,7 @@ Each operator:
 | `velocity_sens` | 0-7 |
 | `on` | `false` silences the operator (in a performance: kept as `ops_on`) |
 | `wave` and its parameters, `amount_velocity`, `tx81z`, `eg_shift` | see Operator waves, below |
+| `key_curve` | see [Beyond the DX7](#beyond-the-dx7) |
 
 Being Lua, a file may also name a voice once and use it on several TGs (`local bell =
 { ... }` before `return`, then `voice_data = bell`), as the start-up performance does.
@@ -1255,6 +1257,33 @@ The other fields of an operator:
 
 The msfa engine (the default) plays every wave. The mki and opl engines play W1-W8, and
 the others as a sine.
+
+### Beyond the DX7
+
+Some features of the DX7's successors, kept with the waves (not in the DX7 voice, so
+a DX7 file loses them):
+
+| Field | Where | Values |
+|---|---|---|
+| `random_pitch` | the voice | 0-7: each note detuned at random by up to 1.2 cents × the value, either way (the TX802's) |
+| `pitch_eg_range` | the voice | 8 (the DX7's), 2, 1 or 0.5: the octaves the pitch EG spans, for finer pitch envelopes (the DX7II's) |
+| `pitch_eg_velocity` | the voice | `true`: the pitch EG's depth in proportion to velocity (the DX7II's) |
+| `key_curve` | an operator | 1-16: the operator's level across the keys follows key curve N, in place of its break point and depths (the DX7II's fractional scaling); 0: the DX7's |
+
+A key curve is set by a script, for every TG at once: `synth.key_curve(n, spec)` with
+`spec` a function of the note (0-127), a list of `{ note, offset }` points (straight
+between them, the ends held), or 128 numbers. An offset is in the DX7's level-scaling
+steps, -127 to 127 (negative: quieter; 8 steps are about 6 dB):
+
+```lua
+-- SD:/lua/scripts/curves.lua: curve 1 falls 6 dB an octave above C3
+local synth = require "synth"
+synth.key_curve(1, { { 60, 0 }, { 120, -40 } })
+```
+
+A curve no script has set is flat (no scaling). The Edit Voice menu has Random Pitch,
+PEG Range and PEG Vel Sw on the voice's page and Key Curve on each operator's; the patch
+editor has them too (its curves are always flat: it doesn't run scripts).
 
 On a carrier, `noise` gives a pitched noise band (breath, wind, a bowed or blown edge)
 or, wide, a plain hiss. At a smaller amount the sine stays under it, as breath under a
@@ -1423,13 +1452,13 @@ it.
 
 | Message | Bytes |
 |---|---|
-| A voice's waves | `F0 7D 4D 44 10 0n vv <54 bytes> cs F7` (63 bytes) |
-| One operator's byte | `F0 7D 4D 44 11 0n op ff xx F7`: operator `op` (0-5: OP1-OP6), byte `ff` (0-8, below) to `xx` |
+| A voice's waves | `F0 7D 4D 44 10 0n vv <78 bytes> cs F7` (87 bytes) |
+| One operator's byte | `F0 7D 4D 44 11 0n op ff xx F7`: operator `op` (0-5: OP1-OP6), byte `ff` (0-12, below) to `xx` |
 | A request | `F0 7D 4D 44 12 0n F7`: the answer is a voice's waves (all zeros for a DX7 voice) |
-| A bank's waves | `F0 7D 4D 44 13 0n vv <32 x 54 bytes> cs F7` (1737 bytes) |
+| A bank's waves | `F0 7D 4D 44 13 0n vv <32 x 78 bytes> cs F7` (2505 bytes) |
 
-`vv` is the format, 1. `cs` is a DX7-style checksum of the bytes after `vv`, up to
-it: the two's complement of their sum, 7 bits. A voice's 54 bytes are 9 for
+`vv` is the format, 2. `cs` is a DX7-style checksum of the bytes after `vv`, up to
+it: the two's complement of their sum, 7 bits. A voice's 78 bytes are 13 for
 each operator, OP1 first (the DX7's own order is OP6 first):
 
 | Byte | Field | Values |
@@ -1443,6 +1472,10 @@ each operator, OP1 first (the DX7's own order is OP6 first):
 | 6 | TX81Z fine | 0-15 |
 | 7 | TX81Z fixed range | 0-7 |
 | 8 | EG shift | 0: off; 1, 2, 3: 48, 24, 12 dB |
+| 9 | key curve | 0: the DX7's level scaling; 1-16: key curve N |
+| 10 | random pitch (OP1's: the voice's; 0 in the others) | 0-7 |
+| 11 | pitch EG range (OP1's) | 0-3: 8, 2, 1, 1/2 octaves |
+| 12 | pitch EG by velocity (OP1's) | 0, 1 |
 
 - **Send the DX7 dump first, then the waves.** A DX7 voice dump resets a TG's waves, so a
   recorded stream played back in order gives the whole voice, and a plain DX7 dump sent
@@ -1454,7 +1487,8 @@ each operator, OP1 first (the DX7's own order is OP6 first):
   saved as a new bank; they are written as its `.ops.lua`. MiniDexed doesn't send
   bank dumps, so it never sends a `13`.
 - **A later format** may have more bytes for each operator. MiniDexed reads the bytes it
-  knows and skips the rest.
+  knows and skips the rest. **Format 1** (MiniDexed 1.5: 9 bytes an operator, 63 and 1737
+  bytes) is still read, with bytes 9-12 as 0.
 - `lua.script_sysex = false` does not turn these messages off: they change voices, not
   code. A `midi.in` hook sees them as it sees a DX7 dump.
 - `synth.ExtSysEx` (in `lua/synth.lua`) has the command bytes, for a tool to use.

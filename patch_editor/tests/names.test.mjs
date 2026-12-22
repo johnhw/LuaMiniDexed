@@ -15,7 +15,7 @@ const fieldsOf = table => {
 	const body = voicesLua.split(`M.${table} = {`)[1].split('\n}')[0];
 	return new Set([...body.matchAll(/^\s*\{ "([\w.]+)",/gm)].map(m => m[1]));
 };
-const voiceFields = fieldsOf('VoiceFields');
+const voiceFields = new Set([...fieldsOf('VoiceFields'), ...fieldsOf('VoiceExtFields')]);
 const opFields = new Set([...fieldsOf('OpFields'), ...fieldsOf('ExtFields')]);
 
 test('the examples', () => {

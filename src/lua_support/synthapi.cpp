@@ -521,6 +521,13 @@ unsigned md_op_ext_max (unsigned nField)
 	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
 }
 
+void md_key_curve_set (unsigned nCurve, const int8_t *pCurve)
+{
+	// (read at note on, on the audio cores: a curve half set plays a
+	// note or two of both, as a voice edited while it plays)
+	dx7_key_curve_set ((int) (nCurve <= DX7_KEY_CURVES ? nCurve : 0), pCurve);
+}
+
 double md_tx81z_freq (const uint8_t *pExt)
 {
 	return pExt != 0 ? tx81z_freq_value (pExt) : 0.0;

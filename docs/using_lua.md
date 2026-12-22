@@ -442,7 +442,18 @@ synth.voice_set(1, "op4.eg_shift", 2)          -- OP4's envelope within its top 
 synth.voice_set(1, "op1.tx81z.mode", 1)        -- 1: the TX81Z's 64 ratios, 2: its fixed
 synth.voice_set(1, "op1.tx81z.coarse", 9)      -- frequencies (0: the DX7's own)
 print(require("tx81z").frequency(1, 9, 0))     -- the ratio that gives (2.83)
+synth.voice_set(1, "random_pitch", 3)          -- the voice's own: up to 3.6 cents at random
+synth.voice_set(1, "pitch_eg_range", 1)        -- 0-3: the pitch EG over 8, 2, 1, 1/2 octaves
+synth.voice_set(1, "pitch_eg_velocity", 1)     -- its depth by velocity
+synth.key_curve(2, function(note) return (60 - note) / 3 end)   -- louder low, quieter high
+synth.voice_set(1, "op1.key_curve", 2)         -- OP1 follows key curve 2 (0: the DX7's scaling)
 ```
+
+`synth.key_curve(n, spec)` sets key curve n (1-16) for every TG: `spec` is a function of
+the note (0-127), a list of `{ note, offset }` points, or 128 numbers; each offset is in
+the DX7's level-scaling steps (-127 to 127, 8 about 6 dB); `nil` makes it flat. It
+returns true, or nil and why. `synth.key_curves[n]` has the 128 values set. See
+[Beyond the DX7](configuring.md#beyond-the-dx7).
 
 `synth.voice_get` and `voice_set` reach a wave's parameters as `"op2.p1"` and `"op2.p2"`
 (the raw values; `synth.wave` and `synth.set_wave` use their names). `"op2.amount"` is
