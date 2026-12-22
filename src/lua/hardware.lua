@@ -17,6 +17,10 @@
 --                            by Circle). I2S itself only sends, so a DAC
 --                            with no I2C (a PCM5102A) is not seen: false,
 --                            "no answer on I2C"
+--   hardware.usb(kind)       a USB device of that kind plugged in and
+--                            found: "midi" (umidi1, ...), "keyboard"
+--                            (ukbd1, ...) or "gamepad" (upad1, ...): true,
+--                            and how many; false, 0 if none
 --
 -- (The screen's dashboard shows them: examples/scripts/hdmilayout.lua.)
 --
@@ -94,6 +98,19 @@ function M.dac()
   if d < 0 then return nil, "not I2S" end
   if d == 0 then return false, "no answer on I2C" end
   return true, "on I2C"
+end
+
+M.USBPrefixes = { midi = "umidi", keyboard = "ukbd", gamepad = "upad" }
+M.USBMost = 8                   -- (numbers asked for, from 1)
+
+function M.usb(kind)
+  local prefix = M.USBPrefixes[kind]
+  if not prefix then return nil, "not a kind of USB device: " .. tostring(kind) end
+  local n = 0
+  for i = 1, M.USBMost do
+    if native.md_device_present(prefix .. i) ~= 0 then n = n + 1 end
+  end
+  return n > 0, n
 end
 
 return M

@@ -302,10 +302,14 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
         P.indicators({ { "Heart", heart } }, { label_width = StatLabel })),
   P.gap(),
   -- the devices: lit when there (hardware.lua: an encoder once used; the
-  -- display and DAC if they answer on I2C), in the stats' columns
+  -- display and DAC if they answer on I2C; USB MIDI, a keyboard, a game
+  -- controller plugged in), in the stats' columns
   P.indicators({ { "Rotary1", found(hardware.encoder, 1) },
                  { "Rotary2", found(hardware.encoder, 2) },
-                 { "LCD", found(hardware.display) }, { "DAC", found(hardware.dac) } },
+                 { "LCD", found(hardware.display) }, { "DAC", found(hardware.dac) },
+                 { "MIDI", found(hardware.usb, "midi") },          -- (USB: plugged in)
+                 { "Keybd", found(hardware.usb, "keyboard") },
+                 { "Game", found(hardware.usb, "gamepad") } },
                { columns = 2, column_width = 17, label_width = StatLabel, every = 500 }),
 } }
 

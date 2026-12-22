@@ -97,6 +97,13 @@ function M.run(log)
   check("dac: as md_audio_dac (" .. d .. ")", hardware.dac(), want)
   check("dac: not I2S in QEMU", d, config.get("sound.device") == "i2s" and d or -1)
 
+  -- USB devices plugged in (QEMU has none: a test's pad is not Circle's)
+  for _, kind in ipairs({ "midi", "keyboard", "gamepad" }) do
+    local there, n = hardware.usb(kind)
+    check("usb " .. kind .. ": none in QEMU", tostring(there) .. " " .. tostring(n), "false 0")
+  end
+  check("usb: not a kind", (hardware.usb("mouse")), nil)
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0
