@@ -126,7 +126,7 @@ function M.run(log)
   -- ... the queue keeps the last 16; a path too long to keep is not queued
   seen = {}
   for i = 1, 20 do native.md_fs_note(W, "SD:f" .. i) end
-  native.md_fs_note(W, "SD:" .. ("x"):rep(200))
+  native.md_fs_note(W, "SD:" .. ("x"):rep(600))
   live.poll()
   check("queue keeps 16", #seen, 16)
   check("the last ones", seen[1] .. " " .. seen[16], "write SD:/f5 write SD:/f20")

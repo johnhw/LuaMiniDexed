@@ -61,7 +61,7 @@ M.Lead = 1 / 32
 M.pending = {}
 
 local Ops = { [string.byte("w")] = "write", [string.byte("d")] = "delete" }
-local PathSize = 256
+local PathSize = 512                    -- (md_fs_note keeps as long)
 local path = ffi.new("char[?]", PathSize)
 
 -- FatFs's "SD:lua/x.lua" as Lua writes paths: "SD:/lua/x.lua"

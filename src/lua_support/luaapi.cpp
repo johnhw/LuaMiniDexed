@@ -761,7 +761,7 @@ int md_fs_unlink (const char *pPath)
 // Circle's scheduler, which switches only where a task yields: neither
 // does here, so no lock. When it is full, the oldest change goes.
 static const unsigned FileChanges = 16;
-static const unsigned FileChangePath = 128;
+static const unsigned FileChangePath = 512;	// (NET-15: 128 lost deep folders' long names)
 static struct { char nOp; char Path[FileChangePath]; } s_FileChange[FileChanges];
 static unsigned s_nFileChangeIn = 0, s_nFileChangeOut = 0;
 
