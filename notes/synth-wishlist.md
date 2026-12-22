@@ -13,7 +13,11 @@ block (`notes/waves.md` §5), never in the DX7's 156 bytes.
 13 bytes an operator. `random_pitch` (0-7, up to 1.2 cents x N), `pitch_eg_range` (8,
 2, 1, 1/2 octaves: the DX7's span is already 8, so there is no wider setting) and
 `pitch_eg_velocity` are the voice's (in OP1's block); `key_curve` (1-16) an operator's,
-the curves set by scripts (`synth.key_curve`). Unused, bit for bit the DX7's
+the curves set by scripts (`synth.key_curve`).
+Decided (2026-12-22): curves stay defined by scripts. A script may load them from a
+file; `synth.key_curve` takes effect at once (the next note on), so curves can change
+at runtime. The pitch EG range without a x2 setting, and the patch editor playing key
+curves flat and algorithms 33-64 as 1, are accepted as they are. Unused, bit for bit the DX7's
 (tests/host/dx7ii).
 
 - **Random pitch.** Each note-on gets a small random detune, as the TX802's random
@@ -62,6 +66,14 @@ follows was the state before.
 - **A cheaper first step:** routings without multi-operator feedback, as on the SY77,
   whose 45 algorithms are mostly new routings. That needs only the flag table, built
   from Lua, and perhaps the third buffer.
+
+**Decided (2026-12-22): wanted next, in an "extended mode".**
+- Feedback loops through several operators, the third scratch buffer, and the means
+  to customise both from Lua (which operators the loop runs through, its level).
+- No cost unless enabled: algorithms 1-32, and 33-64 as built, must render exactly as
+  now and as fast as now (synthbench on the Pi, against a kernel without it). Only a
+  voice (or TG) that turns extended mode on pays for the loop and the extra buffer,
+  e.g. a separate render path chosen once a block, not a test per sample.
 
 ## 3. A second LFO, defined in Lua (small, mostly there)
 
