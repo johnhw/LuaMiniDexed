@@ -29,7 +29,8 @@
 --                                  one; returns as midi.send (the DX7 dump's)
 --   midi.length(status)            the bytes of a message with this status
 --                                  (3 if it has no fixed length)
---   midi.set_thru(route, from, to) MIDI thru route 1 or 2 ("" or nil: off)
+--   midi.set_thru(route, from, to) MIDI thru route 1 to config.platform.ThruRoutes
+--                                  ("" or nil: off)
 --   midi.thru[route]               { from, to } as set now
 --   midi.thru_settings[route]      ... and as the settings have them
 --   midi.counts                    what came in, for status lights:
@@ -115,7 +116,9 @@ M.thru, M.thru_settings = {}, {}
 for route = 1, config.platform.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
 function M.set_thru(route, from, to)
-  if not M.thru[route] then return nil, ("route %s: 1-%d"):format(tostring(route), M.ThruRoutes) end
+  if not M.thru[route] then
+    return nil, ("route %s: 1-%d"):format(tostring(route), config.platform.ThruRoutes)   -- (M9)
+  end
   from, to = from or "", to or ""
   if from == "" or to == "" then from, to = "", "" end
   M.thru[route] = { from, to }
@@ -746,6 +749,14 @@ end
 local reset_buf = ffi.new("uint8_t[1]", 0xFF)
 function M.panic() native.md_midi_panic(reset_buf, 1) end
 
+-- The demo stopped (debug.demo): by a panic asked for (the panic action,
+-- a MIDI panic), not by M.panic's other callers (a performance applied)
+local function stop_demo()
+  local demo = package.loaded.demo
+  if demo and demo.running() then demo.stop() end
+end
+M.stop_demo = stop_demo
+
 -- What System Reset puts back, in order, after the TGs: { name, fn }, and
 -- "modules": each module's reset (hooks.on_release). Each
 -- runs on its own (fault.call): one that fails does not stop the others.
@@ -792,6 +803,7 @@ local function panic(device, data, n, input)
   -- it that Lua had not yet played: again here, in order, or a note on
   -- just before an All Notes Off, a DAW's stop, played after it and hung)
   native.md_midi_panic(data, n)
+  if status == SystemReset or data[1] ~= 121 then stop_demo() end   -- (not Reset All Controllers)
   if status == SystemReset then
     local now = tonumber(md_clock_us())
     if last_reset and (now - last_reset) % 4294967296 < M.ResetGapMs * 1000 then
@@ -1010,6 +1022,7 @@ local input_bufs, input_depth = {}, 0
 function M.input(device, status, d1, d2)
   if type(status) == "string" then
     local n = #status
+    if n == 0 then return end           -- (M10: data[0] was read past the buffer)
     local data = ffi.new("uint8_t[?]", n)
     ffi.copy(data, status, n)
     return message(device or "virtual", data, n, 0, true)

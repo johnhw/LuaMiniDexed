@@ -30,6 +30,7 @@
 
 #include "applemidi.h"
 #include "midiparser.h"
+#include "rtpjournal.h"
 
 // MiniDexed: a peer that comes back is let in at once; long SysEx sent in
 // segments; input from outside logged at debug level.
@@ -358,7 +359,32 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 	return true;
 }
 
-bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CAppleMIDIHandler* pHandler)
+static void NoteOff(const u8 Message[3], void* pParam)
+{
+	static_cast<CAppleMIDIHandler*>(pParam)->OnAppleMIDIDataReceived(Message, 3);
+}
+
+// Where the recovery journal starts in a MIDI command section (nullptr: none)
+static const u8* JournalOf(const u8* pBuffer, size_t nSize, size_t* pJournalSize)
+{
+	if (nSize < 1 || !(pBuffer[0] & 0x40))		// J
+		return nullptr;
+	size_t nHeader = 1, nLength = pBuffer[0] & 0x0F;
+	if (pBuffer[0] & 0x80)				// B
+	{
+		if (nSize < 2)
+			return nullptr;
+		nLength = (nLength << 8) | pBuffer[1];
+		nHeader = 2;
+	}
+	if (nHeader + nLength >= nSize)
+		return nullptr;
+	*pJournalSize = nSize - nHeader - nLength;
+	return pBuffer + nHeader + nLength;
+}
+
+bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CAppleMIDIHandler* pHandler,
+		     int nExpectedSequence)
 {
 	assert(pHandler != nullptr);
 
@@ -388,6 +414,21 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 	// RTP-MIDI variable-length header
 	const u8* const pMIDICommandSection = pBuffer + sizeof(TRTPMIDI);
 	size_t nRemaining = nSize - sizeof(TRTPMIDI);
+
+	// a packet ahead of the one expected (not one late, nor a repeat)
+	const u16 nAhead = (u16) (pOutPacket->nSequence - (u16) nExpectedSequence);
+	if (nExpectedSequence >= 0 && nAhead != 0 && nAhead < 0x8000)
+	{
+		size_t nJournal = 0;
+		const u8* pJournal = JournalOf(pMIDICommandSection, nRemaining, &nJournal);
+		if (pJournal != nullptr)
+		{
+			unsigned nOffs = RTPJournalNoteOffs(pJournal, nJournal, NoteOff, pHandler);
+			if (nOffs != 0)
+				LOGDBG("Packets lost: %u notes off from the journal", nOffs);
+		}
+	}
+
 	return ParseMIDICommandSection(pMIDICommandSection, nRemaining, pHandler);
 }
 
@@ -420,6 +461,7 @@ CAppleMIDIParticipant::CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom,
 	  m_nLastSyncTime(0),
 
 	  m_nSequence(0),
+	  m_bSequenceKnown(false),
 	  m_nLastFeedbackSequence(0),
 	  m_nLastFeedbackTime(0),
 
@@ -647,8 +689,12 @@ void CAppleMIDIParticipant::ConnectedState()
 	{
 		if (m_ForeignMIDIIPAddress != m_InitiatorIPAddress || m_nForeignMIDIPort != m_nInitiatorMIDIPort)
 			LOGDBG("Unexpected packet");
-		else if (ParseMIDIPacket(m_MIDIBuffer, m_nMIDIResult, &MIDIPacket, m_pHandler))
+		else if (ParseMIDIPacket(m_MIDIBuffer, m_nMIDIResult, &MIDIPacket, m_pHandler,
+					 m_bSequenceKnown ? (u16) (m_nSequence + 1) : -1))
+		{
 			m_nSequence = MIDIPacket.nSequence;
+			m_bSequenceKnown = true;
+		}
 		else if (ParseSyncPacket(m_MIDIBuffer, m_nMIDIResult, &SyncPacket))
 		{
 			if (SyncPacket.nSSRC == m_nInitiatorSSRC && (SyncPacket.nCount == 0 || SyncPacket.nCount == 2))
@@ -703,6 +749,7 @@ void CAppleMIDIParticipant::Reset()
 	m_nLastSyncTime = 0;
 
 	m_nSequence = 0;
+	m_bSequenceKnown = false;
 	m_nSendSequence = 0;
 	m_nLastFeedbackSequence = 0;
 	m_nLastFeedbackTime = 0;

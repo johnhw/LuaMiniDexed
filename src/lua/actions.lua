@@ -37,7 +37,7 @@
 --   tune_up, tune_down (1)       tune offset (every TG), cents
 --   tune (1)                     encoder: steps x amount cents
 --   tune_reset                   back to the tuning.offset setting
---   panic                        every TG silent (as System Reset)
+--   panic                        every TG silent (as System Reset), the demo stopped
 --   select, back, home, up, down, press_up, press_down, program_up,
 --   program_down, bank_up, bank_down, tg_up, tg_down
 --                                the menu events (menu.lua)
@@ -257,7 +257,7 @@ builtin = {
   tune_reset = function()
     tuning.set_offset(tuning.base_offset())
   end,
-  panic = function() require("midi").panic() end,
+  panic = function() local midi = require "midi"; midi.panic(); midi.stop_demo() end,
   menu = menu_steps("up", "down"),
   menu_press = menu_steps("press_up", "press_down"),
   reset = function() native.md_system_reset(0) end,

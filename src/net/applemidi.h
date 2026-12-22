@@ -117,6 +117,7 @@ private:
 	u64 m_nLastSyncTime = 0;
 
 	u16 m_nSequence = 0;		// the initiator's last packet's
+	bool m_bSequenceKnown = false;	// (a packet seen this session: M12)
 	u16 m_nSendSequence = 0;	// our packets'
 	u16 m_nLastFeedbackSequence = 0;
 	u64 m_nLastFeedbackTime = 0;
