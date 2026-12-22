@@ -398,7 +398,11 @@ function M.load(dir, headerless)
     if band(attrs.attrib, 6) ~= 0 then return end       -- hidden, system
     -- a bank or sidecar a reset left as its .old only (a store cut short
     -- between datafile.replace's renames): put back, and listed
-    local base = attrs.mode == "file" and datafile.recover_old(path, name)
+    local base = nil
+    if attrs.mode == "file" then
+      base = datafile.recover_old(path, name)
+      if base == false then return end  -- (a leftover, removed)
+    end
     if base then
       warn("%s/%s: put back (a store was cut short)", path, base)
       return load_entry(path, base, attrs, depth)
@@ -710,8 +714,15 @@ end
 -- first bank number free after the highest: "NNNNNN_name.syx". Returns its
 -- number, or nil and an error.
 function M.add(banks, data, name)
-  -- after the highest, else the first free (bank 1 is the built-in one)
-  local bank = banks.highest + 1
+  -- the same bank again (a librarian sending it twice, a loop): the bank
+  -- that has it (each was a new file, without end). (Lua's strings are
+  -- kept once each: comparing them is quick)
+  for i = 1, banks.highest do
+    if banks.data[i] == data then return i end
+  end
+  -- after the highest, else the first free; never bank 1, the built-in
+  -- one (the first received on a card with no banks hid it)
+  local bank = math.max(banks.highest, 1) + 1
   if bank > M.MaxBank then
     bank = 2
     while bank <= M.MaxBank and banks.file[bank] do bank = bank + 1 end

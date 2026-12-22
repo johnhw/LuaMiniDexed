@@ -1300,7 +1300,8 @@ skipped from then on.
 Ways to get voices in:
 
 - **Edit Voice → Store** saves the current voice into a bank slot.
-- **A bank dump** sent over MIDI is saved as a new bank.
+- **A bank dump** sent over MIDI is saved as a new bank (after the highest; never bank 1,
+  the built-in one). A bank already on the card is not saved again: that bank is used.
 - **TX802 files** load as normal banks.
 
 ### Operator waves in a bank
