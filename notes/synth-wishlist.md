@@ -73,6 +73,56 @@ What's missing for a true "LFO 2":
   share its LFO. A separate phase for each note would be a new engine feature, and it
   isn't DX7 heritage.
 
+## 4. Game controllers over USB (small to medium)
+
+Not strictly the synth engine, but a controller for it. Circle already has the
+drivers, and they are compiled into our build (`lib/usb/usbgamepad*.cpp`): generic
+HID pads, wired Xbox 360 and Xbox One, PS3, PS4 and Switch Pro.
+
+- **Each pad is a device**, `upad1`, `upad2` and so on. A status callback receives
+  a `TGamePadState`:
+  - the axes: both sticks, and the triggers as analog values;
+  - the buttons, as a bitmask. A known pad has one mapping (`TGamePadButton`),
+    so A is Cross on a PS4 pad.
+  - Some pads also have rumble and LEDs.
+- **C++ (a shim, about 100 lines, on the pattern of `src/midi/pckeyboard.cpp`):**
+  - find each `upadN` when the USB devices change, and install the status callback;
+  - copy each state into a snapshot, because the callback runs in USB interrupt
+    context;
+  - a native, `md_gamepad_state(n)`, reads the snapshot: the axes, the buttons,
+    the properties (known mapping, LED, rumble), and a count of changes;
+  - natives for rumble and LEDs, as feedback for a script.
+- **Lua (`gamepad.lua`, on the pattern of `pckeyboard.lua`):** it polls the
+  snapshot from the main loop, and a script can override every part of it.
+  - **A script sees each change first:** `hooks.on("gamepad", fn(state, pad))`, and
+    returning true uses the change up. `M.Enabled = false` turns the module off.
+  - **The default interface, with no settings:**
+    - the D-pad drives the menus as the PC keyboard's arrows do: up and down turn,
+      right selects, left goes back;
+    - A selects, B goes back, and Back/Select goes home;
+    - LB and RB step the TG, and LT and RT step the program;
+    - **Start runs `panic`**, the same action as everywhere else. With the menus
+      on the HDMI screen, menukeys.lua has each button first, as it does the keys.
+  - **User-defined mappings in the settings** (`input.gamepad`), as `M.Bindings`
+    does for the keyboard:
+    - any button to any action (`actions.lua`), by the buttons held with it;
+    - each analog axis (sticks, triggers) as a mod matrix source
+      (`modmatrix.source`): `pad1.left_x`, `pad1.lt` and so on, from 0 to 1 (a
+      stick from −1 to 1), with a dead zone and a response curve (`response.lua`).
+      A route sends it anywhere: cutoff, pitch bend, `opN.amount`, a mix of
+      two TGs (a vector stick, as on a Wavestation).
+    - a button as a note, or as a CC sent on (a sustain from a shoulder button).
+  - **A performance can carry its own mapping**, as it carries its mod matrix.
+- **Limits:**
+  - Wired only: Circle has no Xbox wireless adapter, and no Bluetooth HID.
+  - Xbox Series X|S pads speak the Xbox One's protocol, but Circle knows pads by
+    USB vendor and product ID: test before claiming them.
+  - A generic HID pad has no known mapping, only its raw axes and buttons in order:
+    a small table per pad (by vendor and product ID) maps them, in Lua.
+- **Tests:** a host test of the mapping from recorded states. A QEMU test can't
+  plug in a pad, so a native would push a state into the snapshot, as
+  `md_fs_note` does for FTP.
+
 ## Not wanted
 
 - **8 operators (FM-X).** It would change the voice format, SysEx and editor, and
