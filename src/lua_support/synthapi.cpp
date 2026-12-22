@@ -32,6 +32,8 @@
 #include "luaengine.h"
 #include "gpio.h"
 #include "encoder.h"
+#include "gamepad.h"
+#include <circle/devicenameservice.h>
 #include <circle/cputhrottle.h>
 #include <circle/koptions.h>
 #include <circle/bcmpropertytags.h>
@@ -1424,6 +1426,35 @@ static volatile bool s_bUSBStarted = false;
 
 void md_usb_start (void)		{ s_bUSBRequested = true; }
 int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
+
+int md_device_present (const char *pName)
+{
+	return pName != 0 && CDeviceNameService::Get ()->GetDevice (pName, FALSE) != 0 ? 1 : 0;
+}
+
+int md_pad_read (unsigned nPad, md_pad_state *pState)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	return pPad != 0 && pPad->Read (pState) ? 1 : 0;
+}
+
+int md_pad_rumble (unsigned nPad, unsigned nMode)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	return pPad != 0 && pPad->SetRumble (nMode) ? 1 : 0;
+}
+
+int md_pad_led (unsigned nPad, unsigned nMode)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	return pPad != 0 && pPad->SetLED (nMode) ? 1 : 0;
+}
+
+void md_test_pad_push (unsigned nPad, const md_pad_state *pState)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	if (pPad != 0) pPad->Inject (pState);
+}
 bool CLuaAPI::USBRequested (void)	{ return s_bUSBRequested; }
 void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }
 

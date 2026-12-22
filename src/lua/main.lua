@@ -184,6 +184,9 @@ M.boot = {
   { "controls", function(cfg)   -- the buttons and encoders (controls)
     ui.start(cfg)
   end },
+  { "gamepad", function(cfg)    -- USB game controllers (gamepad.lua)
+    require("gamepad").start(cfg)
+  end },
   { "menu", function(cfg)
     menu.start(cfg)
   end },

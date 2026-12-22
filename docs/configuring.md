@@ -726,6 +726,61 @@ already uses, a warning is logged and the control is left out. An HD44780 on GPI
 pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The README's pin map
 (`docs/images/gpio-pinmap.svg`) shows a setup where everything fits.
 
+### Game controllers
+
+A USB game controller works the menus as soon as it is plugged in: wired Xbox 360 and
+Xbox One pads, PS3 and PS4 pads, the Switch Pro controller, and generic HID pads (not
+a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
+
+| Button | Does |
+|---|---|
+| D-pad up, down | the menus up and down, as the encoder turns (held: repeats) |
+| D-pad right, A | select |
+| D-pad left, B | back |
+| Back (Select, Share) | home |
+| LB, RB | the TG before, after |
+| LT, RT | the program before, after |
+| Start | **panic**: every note off, every TG silent |
+| Y with up, down | as turned with the switch held |
+| Guide (Xbox, PS) | the help page on the HDMI screen |
+
+The buttons are named the same on every known pad (Cross is `a` on a PS4 pad). With
+the menus on the HDMI screen, the D-pad, A, B and Back move through them as the PC
+keyboard's arrows, Enter, Esc and Home do.
+
+Bindings change any button: an action (as for [Controls](#controls)), a note while it
+is held, a CC (127 held, 0 let go), or `false` for nothing. `"held+button"` is a
+button pressed with another held:
+
+```lua
+gamepad.bindings = {
+  x = "mute",
+  a = "note:60",                -- note 60 while held (on gamepad.channel)
+  lb = "cc:64",                 -- a sustain pedal
+  ["y+start"] = "safe_reset",
+  guide = false,
+}
+gamepad.dead_zone = 0.12        -- of a stick's travel, read as the middle
+gamepad.channel = 1             -- the notes' and CCs' channel
+gamepad.enabled = true          -- false: the buttons do nothing
+```
+
+The sticks, triggers and buttons are also [modulation](#modulation) sources:
+`pad1_left_x`, `pad1_left_y`, `pad1_right_x`, `pad1_right_y` (-1 to 1, right and up
+positive), `pad1_lt`, `pad1_rt` (0 to 1), `pad1_a` and the other buttons (0 or 1):
+
+```lua
+-- a performance: the right stick opens the filter, the left trigger is the mod wheel
+mod = {
+  { source = "pad1_right_y", target = "cutoff", depth = 40 },
+  { source = "pad1_lt", target = "mod_wheel", depth = 127 },
+}
+```
+
+A performance can carry its own bindings, over the settings': `gamepad = { a = "note:48" }`
+in the performance file. A script can do the rest (see
+[using_lua.md](using_lua.md#a-game-controller-your-own-way)).
+
 ### MIDI
 
 ```lua

@@ -27,6 +27,7 @@
 #include "userinterface.h"
 #include "midikeyboard.h"
 #include "pckeyboard.h"
+#include "gamepad.h"
 #include "serialmididevice.h"
 #include "driftresampler.h"
 #include <circle/timer.h>
@@ -164,6 +165,7 @@ private:
 
 	CMIDIKeyboard *m_pMIDIKeyboard[CConfig::MaxUSBMIDIDevices];
 	CPCKeyboard m_PCKeyboard[CPCKeyboard::MaxKeyboards];
+	CGamePad m_GamePad[CGamePad::MaxPads];
 	CSerialMIDIDevice m_SerialMIDI;
 	bool m_bUseSerial;
 	enum TSoundDevice { DevicePWM, DeviceI2S, DeviceHDMI, DeviceNull } m_Device;

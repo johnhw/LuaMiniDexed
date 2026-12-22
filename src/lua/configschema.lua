@@ -66,6 +66,7 @@ M.sections = {
   { "controls", "Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ \"perf:2\", \"set:reverb.level=0.6\" })" },
   { "network", "Network" },
   { "usb", "USB" },
+  { "gamepad", "USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC" },
   { "lua", "Lua scripts and the watchdog" },
   { "reset_button", "Reset button: held, it resets the system in safe mode" },
   { "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
@@ -314,6 +315,10 @@ M.schema = {
 
   { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device" },
   { "usb.gadget_pin",                   "pin",    nil,          "held low, it chooses gadget mode; nil: none" },
+  { "gamepad.enabled",                  "bool",   true,         "the buttons do what they are bound to (false: nothing; the sticks are still mod matrix sources)" },
+  { "gamepad.bindings",                 "pad_bindings", NONE,   "over the default, e.g. { x = \"mute\", lb = \"cc:64\", a = \"note:60\", [\"y+start\"] = \"reset\", guide = false }: an action, \"note:N\", \"cc:N\" or false; \"held+button\" with another held" },
+  { "gamepad.dead_zone",                "real",   0.12,         "of a stick's travel either side of the middle, read as 0", min = 0, max = 0.9 },
+  { "gamepad.channel",                  "number", 1,            "the channel of the notes and CCs the buttons play", min = 1, max = 16 },
 
   { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot" },
   { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)" },

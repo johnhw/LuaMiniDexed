@@ -1,0 +1,232 @@
+-- Test of the USB game controllers (lua/gamepad.lua, midi/gamepad.cpp).
+-- Run with the console command "test gamepad".
+--
+-- QEMU has no pads: md_test_pad_push gives pad 1 (and 2) a state as if one
+-- had sent it, then gamepad.poll() reads it as the task would. Checked:
+-- the state read (a known pad's names, the sticks' dead zone and sign, a
+-- generic pad's b1/axis1), the default bindings run their actions, a
+-- press and release between two reads is seen, a button with another held
+-- ("y+up"), the bindings over the default (settings, a performance's,
+-- a script's, false), notes and CCs while held and let go when unplugged,
+-- the "gamepad" hook first, M.Enabled, the mod matrix sources, rumble and
+-- LEDs refused without a device.
+
+local ffi = require "ffi"
+local native = require "native"
+local gamepad = require "gamepad"
+local actions = require "actions"
+local hooks = require "hooks"
+local modmatrix = require "modmatrix"
+local hash = require "tests.hash"
+
+local M = {}
+local T = native.test
+local B = gamepad.Buttons
+
+function M.run(log)
+  local h = hash.new()
+  local count, failed = 0, 0
+  local function check(name, got, want)
+    count = count + 1
+    h:add(name .. "=" .. tostring(got))
+    if got ~= want then
+      failed = failed + 1
+      log(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
+    end
+  end
+
+  -- the actions the bindings run, recorded (the test's own: released after)
+  local ran = {}
+  local function record(name) actions.register(name, function() ran[#ran + 1] = name end, "test") end
+  local function record_all()   -- (again after hooks.release("test"))
+    for _, name in ipairs({ "up", "down", "select", "back", "home", "panic", "press_up", "tg_up",
+                            "tg_down", "program_up", "program_down", "mute", "help" }) do
+      record(name)
+    end
+  end
+  record_all()
+  local function took()
+    local s = table.concat(ran, " ")
+    ran = {}
+    return s
+  end
+  -- the MIDI the buttons send, recorded
+  local sent = {}
+  local inject = native.md_midi_inject
+  native.md_midi_inject = function(dev, msg, n, cable)
+    sent[#sent + 1] = ("%s %02X %d %d"):format(tostring(dev), msg[0], msg[1], msg[2])
+    return 1
+  end
+  local function midi()
+    local s = table.concat(sent, ", ")
+    sent = {}
+    return s
+  end
+  local repeat_delay, enabled = gamepad.RepeatDelay, gamepad.Enabled
+  gamepad.RepeatDelay = 0       -- (the main loop does not run during the test)
+  gamepad.Enabled = true
+
+  local st = ffi.new("md_pad_state")
+  local function push(pad, buttons, axes, props)
+    st.buttons = buttons or 0
+    st.properties = props or 1 + 2 + 8         -- known, LED, rumble
+    st.vendor, st.product = 0x045e, 0x028e
+    st.nbuttons, st.naxes, st.nhats = 19, 6, 0
+    for i = 0, 15 do st.axis[i], st.axis_min[i], st.axis_max[i] = 128, 0, 255 end
+    st.axis[4], st.axis[5] = 0, 0
+    for i, v in pairs(axes or {}) do st.axis[i] = v end
+    T.md_test_pad_push(pad - 1, st)
+  end
+  local function poll() gamepad.poll() end
+  local function tap(name)                      -- pressed, a read, let go, a read
+    push(1, B[name]) poll()
+    push(1, 0) poll()
+  end
+
+  local ok, err = pcall(function()
+    -- 1. no pad
+    T.md_test_pad_push(0, nil)
+    T.md_test_pad_push(1, nil)
+    poll()
+    check("no pads", #gamepad.pads(), 0)
+    check("no value", gamepad.value(1, "a"), nil)
+    check("source 0 with no pad", modmatrix.value("pad1_left_x"), 0)
+
+    -- 2. a known pad: its state
+    push(1, 0)
+    poll()
+    check("one pad", table.concat(gamepad.pads(), ","), "1")
+    local s = gamepad.state(1)
+    check("known", s.known, true)
+    check("vendor", ("%04x:%04x"):format(s.vendor, s.product), "045e:028e")
+    check("centre: 0 (dead zone)", gamepad.value(1, "left_x"), 0)
+    check("trigger at rest", gamepad.value(1, "rt"), 0)
+    push(1, 0, { [0] = 255, [1] = 0, [5] = 255 })
+    poll()
+    check("stick right: 1", gamepad.value(1, "left_x"), 1)
+    check("stick up (Circle's 0): 1", gamepad.value(1, "left_y"), 1)
+    check("trigger full", gamepad.value(1, "rt"), 1)
+    check("raw axis 1", gamepad.value(1, "axis1"), 1)
+    check("source", modmatrix.value("pad1_left_x"), 1)
+    check("source of a button", modmatrix.value("pad1_a"), 0)
+    push(1, 0)
+    poll()
+    took()
+
+    -- 3. the default bindings
+    for _, name in ipairs({ "up", "down", "right", "a", "left", "b", "back", "start",
+                            "lb", "rb", "lt", "rt", "guide" }) do tap(name) end
+    check("defaults", took(),
+          "up down select select back back home panic tg_down tg_up program_down program_up help")
+    -- pressed and let go between two reads: seen once
+    push(1, B.a) push(1, 0) poll()
+    check("a quick press", took(), "select")
+    -- let go and pressed again between two reads
+    push(1, B.b) poll()
+    push(1, 0) push(1, B.b) poll()
+    push(1, 0) poll()
+    check("let go and pressed again", took(), "back back")
+    -- with another held: Y and up
+    push(1, B.y) poll()
+    push(1, B.y + B.up) poll()
+    push(1, 0) poll()
+    check("y+up", took(), "press_up")
+    check("held as a source", (function()
+      push(1, B.x) poll()
+      local v = modmatrix.value("pad1_x")
+      push(1, 0) poll()
+      return v
+    end)(), 1)
+
+    -- 4. bindings over the default
+    gamepad.configure({ gamepad = { enabled = true, bindings = { x = "mute", start = false,
+                                    a = "note:60", lb = "cc:64" } } })
+    tap("x") tap("start")
+    check("settings: x mute, start nothing", took(), "mute")
+    push(1, B.a) poll()
+    check("note on", midi(), "upad1 90 60 100")
+    push(1, 0) poll()
+    check("note off", midi(), "upad1 80 60 0")
+    tap("lb")
+    check("CC held and let go", midi(), "upad1 B0 64 127, upad1 B0 64 0")
+    check("set_bindings", gamepad.set_bindings({ x = "help" }, "performance"), true)
+    tap("x")
+    check("a performance's over the settings'", took(), "help")
+    hooks.as("test", function() gamepad.set_bindings({ x = "tg_up" }) end)
+    tap("x")
+    check("a script's over the performance's", took(), "tg_up")
+    hooks.release("test")
+    record_all()                                -- (released with the script)
+    tap("x")
+    check("the script gone: the performance's", took(), "help")
+    gamepad.set_bindings(nil, "performance")
+    gamepad.configure({ gamepad = { enabled = true } })
+    tap("x")
+    check("the settings without bindings: x nothing", took(), "")
+    check("a bad binding", gamepad.set_bindings(5), nil)
+
+    -- 5. unplugged while a note is held: it ends
+    gamepad.configure({ gamepad = { enabled = true, bindings = { a = "note:62" } } })
+    push(1, B.a) poll()
+    midi()
+    T.md_test_pad_push(0, nil)
+    poll()
+    check("unplugged: the note ends", midi(), "upad1 80 62 0")
+    check("no pad again", #gamepad.pads(), 0)
+    gamepad.configure({ gamepad = { enabled = true } })
+
+    -- 6. the gamepad hook first, and M.Enabled
+    push(1, 0) poll()
+    local seen = {}
+    hooks.on("gamepad", function(n, name, down)
+      seen[#seen + 1] = ("%d %s %s"):format(n, name, tostring(down))
+      return name == "up"
+    end, { owner = "test" })
+    tap("up") tap("down")
+    check("the hook sees each", table.concat(seen, ", "),
+          "1 up true, 1 up false, 1 down true, 1 down false")
+    check("the hook used up up", took(), "down")
+    hooks.release("test")
+    record_all()
+    gamepad.configure({ gamepad = { enabled = false } })
+    tap("up")
+    check("off: nothing", took(), "")
+    check("off: still read", gamepad.state(1) ~= nil, true)
+    gamepad.configure({ gamepad = { enabled = true } })
+
+    -- 7. a generic pad, and a second pad
+    push(2, 1 + 4, { [2] = 255 }, 0)
+    poll()
+    local g = gamepad.state(2)
+    check("generic: not known", g.known, false)
+    check("generic: b1 held", gamepad.value(2, "b1"), 1)
+    check("generic: b2 not", gamepad.value(2, "b2"), 0)
+    check("generic: b3 held", gamepad.value(2, "b3"), 1)
+    check("generic: axis3", gamepad.value(2, "axis3"), 1)
+    check("generic: no left_x", gamepad.value(2, "left_x"), nil)
+    check("two pads", table.concat(gamepad.pads(), ","), "1,2")
+
+    -- 8. rumble and LEDs: no device behind a test's pad
+    check("rumble refused", gamepad.rumble(1, 1), false)
+    check("led refused", gamepad.led(1, 1), false)
+    check("rumble bad mode", gamepad.rumble(1, 7), false)
+  end)
+  if not ok then
+    failed = failed + 1
+    log("FAILED: " .. tostring(err))
+  end
+
+  T.md_test_pad_push(0, nil)
+  T.md_test_pad_push(1, nil)
+  poll()
+  native.md_midi_inject = inject
+  gamepad.RepeatDelay, gamepad.Enabled = repeat_delay, enabled
+  gamepad.set_bindings(nil, "performance")
+  gamepad.configure(require("config").current)
+  hooks.release("test")
+  log(("%d checks, %d failed"):format(count, failed))
+  log("hash " .. h:hex())
+  return failed == 0
+end
+
+return M

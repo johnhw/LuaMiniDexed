@@ -293,6 +293,14 @@ usb = {
   gadget_pin = nil,  -- held low, it chooses gadget mode; nil: none
 }
 
+-- USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC
+gamepad = {
+  enabled = true,    -- the buttons do what they are bound to (false: nothing; the sticks are still mod matrix sources)
+  bindings = {},     -- over the default, e.g. { x = "mute", lb = "cc:64", a = "note:60", ["y+start"] = "reset", guide = false }: an action, "note:N", "cc:N" or false; "held+button" with another held
+  dead_zone = 0.12,  -- 0 to 0.9; of a stick's travel either side of the middle, read as 0
+  channel = 1,       -- 1 to 16; the channel of the notes and CCs the buttons play
+}
+
 -- Lua scripts and the watchdog
 lua = {
   scripts = true,                -- load SD:/lua/scripts/*.lua at boot

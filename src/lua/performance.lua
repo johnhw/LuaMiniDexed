@@ -350,6 +350,12 @@ M.Sections = {
   { "mod",              -- its modulation (none if it has none)
     apply = function(v) M.loaded_mod = v; require("modmatrix").set(v) end,
     gather = function() return require("modmatrix").get() end },
+  { "gamepad",          -- its game controller bindings, over the settings'
+    apply = function(v)
+    local ok, why = require("gamepad").set_bindings(v, "performance")
+    if not ok then fault.warn("performance", "gamepad: " .. tostring(why)) end
+    end,
+    gather = function() return require("gamepad").bindings("performance") end },
   { "load_scripts",     -- the scripts it needs: loaded before it is
     apply = function() end,     -- applied (need_scripts), so they see it
     gather = function() return M.load_scripts end },
