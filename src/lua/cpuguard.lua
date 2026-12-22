@@ -57,6 +57,8 @@ M.Hysteresis = 3        -- degrees the Pi cools before the heat cap rises
 M.Busy = 0.9            -- a chunk over this part of its time: fewer voices
 M.Easy = 0.7            -- every chunk under this part for M.Hold: more again
 M.Hold = 30000          -- ms
+M.MaxHold = 480000      -- ms: M.Hold doubles, up to this, while each step
+                        -- back is soon busy again (a load on the edge)
 M.Slow = 0.8            -- slowed: below this part of the most the clock can be
 M.Least = 2             -- the fewest voices per TG it goes down to
 
@@ -66,6 +68,8 @@ local full = 0          -- the most voices a TG plays, uncapped
 local heat = 0          -- the temperature the heat cap goes by (0: none)
 local heatcap, loadcap, slowcap -- nil: no cap of that kind
 local easy = 0          -- ms that every chunk has been easy
+local hold = nil        -- the wait now (M.Hold, longer after a step back undone)
+local raised = nil      -- ms since the last step back (nil: long ago)
 local cap               -- the cap applied (nil: none)
 local last = {}         -- the last look's readings (step's s), for the log
 
@@ -183,24 +187,39 @@ function M.step(s)
 
   -- Load at full speed: a quarter less when a chunk was near its time;
   -- a step back after M.Hold of easy chunks
+  hold = hold or M.Hold
   if over then
+    if raised and raised < 2 * hold then        -- the step back was too far:
+      hold = math.min(hold * 2, M.MaxHold)      -- wait longer next time
+    end
+    raised = nil
     easy = 0
     local now = cap or full
     if now > M.Least then
       loadcap = floor(now * 3 / 4)
       apply(("busy (a chunk took %d of %d us)"):format(s.longest, budget))
     end
-  elseif loadcap then
-    if budget > 0 and s.longest < budget * M.Easy then
-      easy = easy + M.Period
-    else
-      easy = 0
+  else
+    if raised then
+      raised = raised + M.Period
+      if raised >= 4 * hold then raised, hold = nil, M.Hold end   -- settled
     end
-    if easy >= M.Hold then
-      easy = 0
-      local more = math.ceil(loadcap * 4 / 3)
-      loadcap = more < full and more or nil
-      apply("less busy")
+    if loadcap then
+      -- easy seconds count in full; seconds neither busy nor easy a
+      -- quarter (a load that does not shrink with the notes, between
+      -- M.Easy and M.Busy, kept the cap down for good)
+      if budget > 0 and s.longest < budget * M.Easy then
+        easy = easy + M.Period
+      elseif budget > 0 then
+        easy = easy + M.Period / 4
+      end
+      if easy >= hold then
+        easy = 0
+        local more = math.ceil(loadcap * 4 / 3)
+        loadcap = more < full and more or nil
+        raised = 0
+        apply("less busy")
+      end
     end
   end
 end
@@ -210,13 +229,16 @@ function M.begin(cfg)
   local _, us = config.audio_chunk(cfg)
   budget = us
   full, heat, easy = largest(), 0, 0
+  hold, raised = M.Hold, nil
   native.md_audio_chunk_max(2)               -- the window starts now
 end
 
 function M.start(cfg)
   M.begin(cfg)
-  -- No clock to watch (QEMU): its chunk times say nothing of a Pi's
-  if native.md_cpu_clock(1) == 0 then return end
+  -- No clock to watch (QEMU): its chunk times say nothing of a Pi's. (A
+  -- Pi whose clock is fixed, the throttle not dynamic, has no most, but
+  -- a measured clock: the load and the heat are watched still)
+  if native.md_cpu_clock(1) == 0 and native.md_cpu_clock(0) == 0 then return end
   task = sched.every(M.Period, function() M.step(M.sense()) end)
   task.keep = true              -- (through a System Reset)
 end
@@ -235,6 +257,17 @@ end
 function M.configure(cfg)
   if cfg.engine.cpu_guard then M.start(cfg) else M.stop() end
 end
+
+-- A System Reset: the load cap goes (a known state; it comes back if the
+-- load is still there). The heat's and a slowed CPU's stay: they are the
+-- Pi's state, not the guard's
+require("hooks").on_release("cpuguard", function() end, function()
+  easy, hold, raised = 0, M.Hold, nil
+  if loadcap then
+    loadcap = nil
+    apply("a System Reset")
+  end
+end)
 
 -- The settings this module applies at once when they change (config.set)
 config.on_change("engine.cpu_guard", M.configure)

@@ -81,6 +81,24 @@ function M.run(log)
   check(step("easy") > busy2, "easy 3 s: a step back")
   for _ = 1, 9 do step("easy") end
   check(N.md_tg_voices(1) == full and not capped(), "easy longer: no cap")
+  for _ = 1, 12 do step("settled") end
+
+  -- A load neither busy nor easy (a cost that does not shrink with the
+  -- notes): the cap still lifts, at a quarter of the pace
+  longest = 2500
+  check(step("busy (2)") == math.floor(full * 0.75), "busy (2): a quarter less")
+  longest = 2000
+  for _ = 1, 11 do step("middling (2)") end
+  check(N.md_tg_voices(1) == math.floor(full * 0.75), "middling 11 s: still capped")
+  check(step("middling (2)") == full and not capped(), "middling 12 s: a step back")
+  -- Busy again at once: the next wait is twice as long
+  longest = 2500
+  check(step("busy (3)") == math.floor(full * 0.75), "busy at once: a quarter less")
+  longest = 1000
+  for _ = 1, 5 do step("easy (3)") end
+  check(N.md_tg_voices(1) == math.floor(full * 0.75), "easy 5 s: still capped (waits 6)")
+  check(step("easy (3)") == full and not capped(), "easy 6 s: a step back")
+  for _ = 1, 24 do step("settled (2)") end
 
   -- Slowed: half at once, half again while too slow, all back at speed
   clock, longest = 600, 1000
