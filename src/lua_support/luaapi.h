@@ -87,6 +87,26 @@ class CScreenConsole;
 		char altname[13];	/* 8.3 name, if different */	\
 	} md_fileinfo;							\
 									\
+	/* A USB game controller's state (md_pad_read, midi/gamepad.h) */	\
+	enum { MD_PAD_AXES = 16, MD_PAD_HATS = 6 };			\
+	typedef struct md_pad_state					\
+	{								\
+		uint32_t changes;	/* reports that changed it */	\
+		uint32_t buttons;	/* held: TGamePadButton bits */	\
+		uint32_t pressed;	/* since the last read */	\
+		uint32_t released;	/* since the last read */	\
+		uint32_t properties;	/* TGamePadProperty bits */	\
+		uint16_t vendor;					\
+		uint16_t product;					\
+		int32_t nbuttons;					\
+		int32_t naxes;						\
+		int32_t nhats;						\
+		int32_t axis[16];	/* value, from axis_min to */	\
+		int32_t axis_min[16];	/* axis_max */			\
+		int32_t axis_max[16];					\
+		int32_t hats[6];					\
+	} md_pad_state;							\
+									\
 	/* A TG parameter (core/tgparam.h, md_tg_param_info) */	\
 	typedef struct md_param_info					\
 	{								\
@@ -469,6 +489,15 @@ extern "C"
 	/* second or so: the kernel starts it 2 s after Lua at the latest) */ \
 	X (void, md_usb_start, (void)) \
 	X (int, md_usb_started, (void)) \
+	/* 1 if Circle has a device of this name ("umidi1", "ukbd1", */ \
+	/* "upad1", ...): plugged in and found */ \
+	X (int, md_device_present, (const char *pName)) \
+	/* USB game controller nPad (from 0, upadN+1; midi/gamepad.h): its */ \
+	/* state, 0 if there is none; rumble (0 off, 1 low, 2 high) and LEDs */ \
+	/* (0 off, 1-10): 1 if done */ \
+	X (int, md_pad_read, (unsigned nPad, md_pad_state *pState)) \
+	X (int, md_pad_rumble, (unsigned nPad, unsigned nMode)) \
+	X (int, md_pad_led, (unsigned nPad, unsigned nMode)) \
 	/* Turns the Lua watchdog off (0) and on; returns the old state */ \
 	X (int, md_watchdog_enable, (int bEnable)) \
 	/* Starts the watchdog's time again: for a run of separate jobs in one */ \
@@ -601,6 +630,8 @@ extern "C"
 // them apart, as native.test (lua/native.lua)
 #define LUAAPI_TEST_FUNCTIONS(X)					\
 	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
+	/* A game controller's state as if pad nPad sent it (0: unplugged) */ \
+	X (void, md_test_pad_push, (unsigned nPad, const md_pad_state *pState)) \
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG 0: effects */ \
 	/* A TG's last notes and controls applied, two words each (CDexedAdapter:: */ \
 	/* GetApplied): the event, and the frame it applied at. Returns how many */ \

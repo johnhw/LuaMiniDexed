@@ -415,6 +415,23 @@ local check = setmetatable({
     if type(v) ~= "table" or #v > limit("MaxEncoders") then return nil end
     return list_of(v, encoder)
   end,
+  pad_bindings = function (v)   -- gamepad.lua checks the actions as they run
+    if type(v) ~= "table" then return nil end
+    local out, bad = {}, {}
+    for k, t in pairs(v) do
+      if type(k) == "string" and k:match("^[%w_]+$") or type(k) == "string" and k:match("^[%w_]+%+[%w_]+$") then
+        if t == false or type(t) == "string" and t ~= "" then out[k] = t
+        elseif type(t) == "table" and #t > 0 then out[k] = copy(t)
+        else bad[#bad + 1] = ("[%q]"):format(k) end
+      else
+        bad[#bad + 1] = ("[%s]"):format(type(k) == "string" and ("%q"):format(k) or tostring(k))
+      end
+    end
+    if #bad == 0 then return out end
+    if next(out) == nil then return nil end
+    table.sort(bad)
+    return out, table.concat(bad, ", ")
+  end,
   modules = function (v)
     if type(v) ~= "table" then return nil end
     for k, t in pairs(v) do
@@ -446,6 +463,7 @@ local function expect(s)
     buttons = "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)",
     encoders = ("a list (%d at most) of "):format(limit("MaxEncoders"))
                .. describe_fields(M.EncoderFields),
+    pad_bindings = "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }",
     modules = "{ module = { Name = value, ... }, ... }",
   })[kind]
 end

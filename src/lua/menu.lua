@@ -1498,7 +1498,7 @@ end
 -- The MIDI devices registered so far (events.devices: those plugged in
 -- since boot; never taken away), as lists to choose from: "" (none, or
 -- any), then each but the menus' own ("ui"); outputs: not a PC keyboard
--- either. Made again only when a device is added.
+-- or a game controller either. Made again only when a device is added.
 local devices = { seen = -1 }
 local function device_names(outputs)
   if devices.seen < 0 or native.md_ev_device_name(devices.seen)[0] ~= 0 then
@@ -1507,7 +1507,7 @@ local function device_names(outputs)
     for _, name in ipairs(all) do
       if name ~= "ui" then
         table.insert(devices[false], name)
-        if not name:match("^ukbd") then table.insert(devices[true], name) end
+        if not name:match("^ukbd") and not name:match("^upad") then table.insert(devices[true], name) end
       end
     end
   end

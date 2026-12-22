@@ -131,8 +131,8 @@ end
 
 -- The performance's sections that are tables kept as the file has them,
 -- for the modules that read them (performance.Sections): effects
--- (fx.lua), mod (modmatrix.lua)
-M.Tables = { "effects", "mod" }
+-- (fx.lua), mod (modmatrix.lua), gamepad (gamepad.lua: its bindings)
+M.Tables = { "effects", "mod", "gamepad" }
 
 -- The performance's own settings, apart from its TGs
 M.extra_schema = {

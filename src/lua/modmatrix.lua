@@ -32,6 +32,9 @@
 --              "pitch_bend" (-1 to 1), "velocity" (of the last note on),
 --              "note" (the last note on: 0 for 0, 1 for 127),
 --              "lfo1" ... (-1 to 1), "eg1" ... (an envelope: 0 to 1),
+--              a game controller's: "pad1_left_x" (a stick, -1 to 1),
+--              "pad1_rt" (a trigger, 0 to 1), "pad1_a" (a button, 0 or
+--              1), "pad1_axis3" (0 to 1); 0 with no pad (gamepad.lua),
 --              a script's source by its name (modmatrix.source), or (from
 --              a script) a function: fn(now) -> value
 --   target   what it moves: any numeric target of targets.lua, named as
@@ -255,6 +258,10 @@ local function source_fn(name, ch, owner)
     local t = ch and last_ch[ch] or last
     return function() return t[name] end
   end
+  local pad, control = name:match("^pad(%d+)_([%w_]+)$")
+  if pad then                           -- a game controller's (gamepad.lua)
+    return require("gamepad").source(tonumber(pad), control)
+  end
   local g = tonumber(name:match("^eg(%d+)$"))
   if g then
     if g < 1 or g > M.EGs then return nil, ("not an envelope 1-%d: %s"):format(M.EGs, name) end
@@ -287,7 +294,7 @@ end
 -- A built-in source's name: these cannot be a script's
 local function builtin(name)
   return M.NamedCCs[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
-    or name:match("^eg%d+$")
+    or name:match("^eg%d+$") or name:match("^pad%d+_")
 end
 
 function M.source(name, fn)
