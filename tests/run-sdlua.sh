@@ -9,7 +9,8 @@
 #   broken   a module that does not load (midi.lua): logged, and the
 #            built-in one is used (not safe mode)
 #   looping  config.lua loops at the boot (before the settings are read):
-#            the watchdog stops it, and the built-in one is used (the loop
+#            the watchdog stops it, and the built-in one is used (as for
+#            any card module that fails as it loads; the loop
 #            is interpreted: the watchdog cannot stop a compiled one)
 #   stale    SD:/lua/BUILD of another build, with its MANIFEST: the
 #            unedited modules are not used (the built-in ones are)
@@ -74,7 +75,7 @@ mksd
 { echo 'jit.off(true, true) while true do end'; cat "$OUT/sdlua/config.lua"; } > "$OUT/sdlua-config.lua"
 mcopy -o -i "$IMG" "$OUT/sdlua-config.lua" ::/lua/config.lua
 run
-check looping "watchdog: Lua ran for over" "trying the built-in one" "safe	0"
+check looping "watchdog: Lua ran for over" "the built-in module 'config' is used" "safe	0"
 
 mksd
 echo 00000000 > "$OUT/sdlua-build"
