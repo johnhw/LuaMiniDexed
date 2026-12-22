@@ -549,7 +549,7 @@ local function check_lfo(l)
   if not Shapes[l.shape or "sine"] then return nil, "unknown shape: " .. tostring(l.shape) end
   if l.beats then
     if not finite(l.beats) or l.beats <= 0 then return nil, "beats: above 0" end
-  elseif type(l.rate) ~= "number" or l.rate <= 0 or l.rate > 50 then
+  elseif not finite(l.rate) or l.rate <= 0 or l.rate > 50 then   -- (NaN passed)
     return nil, "rate: Hz, above 0 to 50 (or beats)"
   end
   if l.phase ~= nil and not finite(l.phase) then return nil, "phase: 0 to 1" end
