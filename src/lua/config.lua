@@ -531,6 +531,9 @@ M.DisplaySizes = {
   end,
 }
 
+-- The most rows a display can have: [type] = rows
+M.DisplayMaxRows = { hd44780 = 4 }
+
 M.BoardDir = "SD:/boards"
 
 -- The settings of board preset name (a settings file), or nil
@@ -675,11 +678,19 @@ M.Derived = {
     end
   end },
   -- the display's size (M.DisplaySizes)
-  { "display.columns", function(c)
+  { "display.columns", function(c, platform, warnings)
     local display = c.display
     local size = M.DisplaySizes[display.type](c)
     display.columns = display.columns or size[1]
     display.rows = display.rows or size[2]
+    -- an HD44780 has at most 4 rows (more: Circle's driver halted, at
+    -- every boot)
+    local max = M.DisplayMaxRows[display.type]
+    if max and display.rows > max then
+      warnings[#warnings + 1] = ("display.rows: %d, but a %s has at most %d (%d used)")
+        :format(display.rows, display.type, max, max)
+      display.rows = max
+    end
   end },
   -- the SPI bus an ST7789 is on
   { "spi.bus", function(c)
