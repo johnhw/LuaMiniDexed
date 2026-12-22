@@ -415,6 +415,11 @@ end
 local checksum = voices.checksum
 
 function M.to_sysex(voice, ch)
+  if type(voice) == "table" then        -- (a voice table too, as the docs show: D-L4)
+    local v, err = M.from_table(voice)
+    if not v then return nil, err end
+    voice = v
+  end
   local v = assert(bytes_of(voice), "a voice is 156 bytes")
   local data = ffi.string(v, OpsOn)
   return string.char(voices.voice_header(band((ch or 1) - 1, 15))) .. data

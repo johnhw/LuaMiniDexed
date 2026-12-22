@@ -1113,8 +1113,10 @@ end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
+-- (not midi.headerless_sysex_voices: read when the banks are listed, at
+-- boot; set said "applied", DOC-D8)
 on_change({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc", "midi.voice_dump_device",
-      "midi.headerless_sysex_voices", "sound.compressor" }, M.configure)
+      "sound.compressor" }, M.configure)
 on_change("sound.master_volume", function(cfg) M.set_master_volume(cfg.sound.master_volume) end)
 
 return M

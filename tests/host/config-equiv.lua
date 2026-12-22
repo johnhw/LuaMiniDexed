@@ -243,10 +243,12 @@ for _, pf in ipairs(platforms) do
       -- (a chunk size not of whole blocks is rounded, with a warning:
       -- intended, counted below)
       -- (and quad_dac_8chan is only a Pi 5's: dropped with a warning, below;
-      -- a hostname over DHCP's 30 characters is cut, with a warning)
+      -- a hostname over DHCP's 30 characters is cut, with a warning, and
+      -- one with characters a DNS label has not is mended, with a warning)
       if not w:match("^engine%.") and not w:match("^sound%.chunk_size: %d+ is not a multiple")
          and not (pf.Model ~= 5 and w:match("^sound%.quad_dac_8chan: only a Pi 5 has it"))
-         and not w:match("^network%.hostname: .* is not a string of 30 characters at most") then
+         and not w:match("^network%.hostname: .* is not a string of 30 characters at most")
+         and not w:match("^network%.hostname: .* has characters a name on the network cannot") then
         warnings[#warnings + 1] = w
       end
     end
@@ -315,6 +317,14 @@ for _, pf in ipairs(platforms) do
         elseif pf.Model ~= 5 and o.QuadDAC8Chan == true and n.QuadDAC8Chan == false
                and (k == "QuadDAC8Chan" or k == "ChunkSize") then
           allowed = allowed + 1         -- only a Pi 5 has the 8 channels (config.lua)
+        elseif k == "NetworkHostname" and type(want) == "string"
+               and (got == want:gsub("%.local$", ""):gsub("[^%w%-]", "-")
+                    or (want == "" and got == "MiniDexed")) then
+          allowed = allowed + 1         -- a DNS label (config.lua, D-O11)
+        elseif k == "ToneGenerators" and f:match("QuadDAC") and got == 8 then
+          allowed = allowed + 1         -- the board's 8 TGs, one a channel (DOC-D4)
+        elseif k == "SSD1306LCDWidth" and (got == 128 or got == 132) then
+          allowed = allowed + 1         -- the widths the driver has (configschema, D11)
         elseif k == "NetworkHostname" and #want > 30 and got == want:sub(1, 30) then
           allowed = allowed + 1         -- cut to DHCP's 30 characters (config.lua)
         elseif k == "ChunkSize" and tonumber(want) and tonumber(got) and got % 64 == 0

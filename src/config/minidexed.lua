@@ -9,7 +9,7 @@
 --   if platform.MultiCore then engine.tone_generators = 16 end
 -- tools/ini2lua.py converts the minidexed.ini of older versions.
 
--- Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); every setting in this file replaces the board's
+-- Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default
 -- e.g. "pirate_audio"; nil: none
 board = nil
 
@@ -21,7 +21,7 @@ sound = {
   chunk_size = nil,          -- 64 to 4096; samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
   dac_i2c_address = nil,     -- nil: find it
   channels_swapped = false,
-  quad_dac_8chan = false,    -- eight channels, one per TG
+  quad_dac_8chan = false,    -- eight channels, one per TG (a Pi 5 only, with engine.tone_generators = 8 and the i2s device)
   also_hdmi = nil,           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan); nil: when the screen is on
   master_volume = 27,        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
   effects_route = nil,       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
@@ -32,7 +32,7 @@ engine = {
   type = "msfa",          -- msfa (modern), mki (Mark I) or opl
   preset = nil,           -- a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony, for each of them this file leaves out: "TG16 192kHz", "TG16 48kHz", "TG16 48kHz safe", "TG16 96kHz", "TG32 48kHz", "TG32 96kHz", "TG64 48kHz", "TG64x32 48kHz", "default", "risky", "super-safe"; nil: none
   tone_generators = nil,  -- 1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on a Pi 1
-  polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else 32 (1536 / TGs above 48 TGs) on a Pi 4 or 5, 16 (128 / TGs above 8 TGs) on a Pi 2 or 3, 8 on a Pi 1
+  polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil or 0: engine.preset's if it has one, else 32 (1536 / TGs above 48 TGs) on a Pi 4 or 5, 16 (128 / TGs above 8 TGs) on a Pi 2 or 3, 8 on a Pi 1
   cpu_guard = true,       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 }
 
@@ -221,8 +221,8 @@ hd44780 = {
 -- SSD1306 OLED on I2C (display.type = "ssd1306")
 ssd1306 = {
   i2c_address = 0x3C,
-  width = 128,         -- 64 to 128
-  height = 32,         -- 32 to 64
+  width = 128,         -- 128 to 132; 128, or 132 (SSD1305)
+  height = 32,         -- 32 to 64; 32 or 64
   rotate = false,
   mirror = false,
 }
@@ -263,7 +263,7 @@ controls = {
 network = {
   enabled = false,         -- the master switch: false, no network at all (the device is not started, nor any service below)
   type = "wlan",           -- wlan or ethernet
-  hostname = "MiniDexed",  -- the name on the network (DHCP, mDNS)
+  hostname = "MiniDexed",  -- the name on the network (DHCP, mDNS): letters, digits and -
   dhcp = true,             -- false: the addresses below
   ip_address = nil,
   subnet_mask = nil,
@@ -302,7 +302,7 @@ lua = {
   script_sysex_network = false,  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
   restore_modules = false,       -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
   late_note = 100,               -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never
-  watchdog_stop = 1000,          -- 0 to 600000; ms before the Lua code is stopped; 0: never
+  watchdog_stop = 1000,          -- 0 to 10000; ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is)
   watchdog_reboot = 0,           -- 0 to 3600; s before the system reboots; 0: never
   watchdog_hardware = 15,        -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off
   memory_limit = 0,              -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap

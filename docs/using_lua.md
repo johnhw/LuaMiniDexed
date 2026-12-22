@@ -406,7 +406,8 @@ local dump = patch.to_bank(bank)       -- a 32-voice dump again
 ```
 
 A voice can be written from scratch. Anything left out is INIT VOICE's, and a value
-out of range is an error that names it:
+out of range is an error that names it (a field it does not know, a misspelt `levl`,
+is not: it is left out, so check the names):
 
 ```lua
 patch.set(2, {
@@ -523,7 +524,8 @@ response.set(1, "velocity", "gentle")
 response.set(1, "breath_control", { { 0, 0 }, { 40, 90 }, { 127, 127 }, interp = "cubic" })
 ```
 
-A table is kept as its text (`"cubic 0 0 40 90 127 127"`), so a performance saves it.
+A table is kept as a table (a copy: `response.get` gives one), and a performance saves it
+as one, `{ { 0, 0 }, { 40, 90 }, { 127, 127 }, interp = "cubic" }`.
 A name a script defines is saved as the name, so that script must be loaded too. `examples/scripts/mpe.lua`
 uses them for MPE controllers: each channel's pitch bend and pressure act on its own
 notes.
@@ -770,7 +772,8 @@ include the notes sounding or the scripts loaded.
 ```lua
 local config = require "config"
 config.set("midi.program_change", false)   -- "live": applied now
-config.set("engine.polyphony", 12)         -- "reboot": from the next boot
+config.set("engine.polyphony", 12)         -- "reboot": read only at boot, so not applied
+                                           -- (SD:/minidexed.lua is not written)
 config.set("midi.program_change", nil)     -- back to the settings file's
 print(config.get("reverb.size"), config.changes())
 ```

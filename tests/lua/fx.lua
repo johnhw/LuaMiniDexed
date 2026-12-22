@@ -221,7 +221,9 @@ function M.run(log)
   check("route setting", #w .. " " .. route_text(c.sound.effects_route), "0 eq>main>main")
   local _, w2 = config.resolve({ sound = { effects_route = { { "eq", "main" } } } })
   check("bad route setting", table.concat(w2, "; "),
-        "sound.effects_route: a table is not a list (8 at most) of { effect = , from = , to = }")
+        "sound.effects_route: a table is not a list (8 at most) of { effect = , from = , to = } (or { effect, from, to })")
+  local c3, w3 = config.resolve({ sound = { effects_route = { { "eq", "main", "main" } } } })
+  check("route setting, in order", #w3 .. " " .. route_text(c3.sound.effects_route), "0 eq>main>main")
   check("no route setting", config.resolve({}).sound.effects_route, nil)
 
   -- Put back

@@ -169,7 +169,8 @@ function Tempo:anchor(now, beat)
 end
 
 function Tempo:set_bpm(bpm)
-  assert(type(bpm) == "number" and bpm == bpm, "tempo.set_bpm: not a number")
+  -- (a setter: nil and why, not an error, D-O6)
+  if type(bpm) ~= "number" or bpm ~= bpm then return nil, "tempo.set_bpm: not a number" end
   local now = self.clock()
   if self.driving == "internal" then self:anchor(now) end
   self.set = clamp_bpm(bpm)

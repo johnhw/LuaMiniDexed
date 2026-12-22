@@ -8,6 +8,7 @@
 
 sound.device = "i2s"
 sound.quad_dac_8chan = true
+engine.tone_generators = 8      -- (the quad DAC needs 8: one per output)
 display.type = "ssd1306"
 ssd1306.rotate = true
 controls.encoders = {

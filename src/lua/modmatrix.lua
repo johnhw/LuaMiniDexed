@@ -114,7 +114,6 @@ local log, copy = util.logger("modmatrix"), util.copy
 -- The sources named for their CC (as MIDI 1.0 numbers them): any other CC
 -- is "ccN"
 M.NamedCCs = { mod_wheel = 1, breath_control = 2, foot_control = 4, expression = 11 }
-local Named = M.NamedCCs
 local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
      smooth = true }
 
@@ -246,7 +245,7 @@ local function source_fn(name, ch, owner)
     return function(now) return call_source(src, now) end
   end
   if type(name) ~= "string" then return nil, "no source" end
-  local n = Named[name] or tonumber(name:match("^cc(%d+)$"))
+  local n = M.NamedCCs[name] or tonumber(name:match("^cc(%d+)$"))   -- (M.: modules may set it, D-L5)
   if n then
     if n > 119 then return nil, "not a CC 0-119: " .. name end
     local t = ch and cc_ch[ch] or cc
@@ -287,7 +286,7 @@ end
 
 -- A built-in source's name: these cannot be a script's
 local function builtin(name)
-  return Named[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
+  return M.NamedCCs[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
     or name:match("^eg%d+$")
 end
 

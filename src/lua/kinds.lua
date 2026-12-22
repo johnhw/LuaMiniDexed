@@ -27,7 +27,18 @@ local function in_range(v, s)
 end
 
 M.check = {
-  number = function(v, s) if whole(v) then return in_range(v, s) end end,
+  number = function(v, s)
+    if not whole(v) then return nil end
+    if s.values then            -- only these (the nearest kept)
+      local best
+      for _, c in ipairs(s.values) do
+        if v == c then return v end
+        if not best or math.abs(c - v) < math.abs(best - v) then best = c end
+      end
+      return best, true
+    end
+    return in_range(v, s)
+  end,
   real = function(v, s)
     if type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge then
       return in_range(v, s)
@@ -41,17 +52,26 @@ M.check = {
   end,
   choice = function(v, s)
     if type(v) == "string" then v = v:lower() end
-    for _, c in ipairs(s.choices) do if v == c then return v end end
+    for _, c in ipairs(s.choices) do
+      if v == c then return v end
+      -- (a number's choice given as text, "90": D-O9)
+      if type(c) == "number" and type(v) == "string" and tonumber(v) == c then return c end
+    end
   end,
-  channel = function(v, s)      -- 1-16, or one of s.channels ("omni", "off")
+  channel = function(v, s)      -- 1-16, or one of s.channels ("omni", "off"), any case
     if whole(v) and v >= 1 and v <= 16 then return v end
+    if type(v) == "string" then v = v:lower() end
     for _, c in ipairs(s.channels or { "omni", "off" }) do if v == c then return v end end
   end,
 }
 
 function M.expect(s)
   local kind = s[2]
-  if kind == "number" or kind == "real" then
+  if s.values then
+    local names = {}
+    for i, c in ipairs(s.values) do names[i] = tostring(c) end
+    return "one of " .. table.concat(names, ", ")
+  elseif kind == "number" or kind == "real" then
     return ("a %s from %s%s"):format(kind == "number" and "whole number" or "number",
       tostring(s.min), s.max and " to " .. tostring(s.max) or "")
   elseif kind == "choice" then

@@ -57,11 +57,11 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 |---|---|
 | `sched.after(ms, fn, ...)` | Runs `fn(...)` once, later |
 | `sched.every(ms, fn, ...)` | Runs it every `ms` until it returns `false` |
-| `sched.at(us, fn, ...)`, `sched.now()` | At a time; the time in µs since boot |
+| `sched.at(us, fn, ...)`, `sched.now()` | At a time; the time in µs since Lua started (a full reset starts it again) |
 | `sched.cancel(task)` | Cancels one (or `task:cancel()`); `task.keep = true`: a System Reset leaves it |
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
-| `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo |
+| `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo (`set_bpm` gives the tempo set, held to the range) |
 | `tempo.ms(beats)` | How long that is now, in ms |
 | `tempo.start()`, `stop()`, `continue()`, `running()`, `source()` | The transport; `"internal"` or `"midi"` |
 

@@ -323,12 +323,13 @@ function M.route(steps)
   if type(steps) ~= "table" or #steps > max then return nil, ("up to %d steps"):format(max) end
   for i, s in ipairs(steps) do
     local ok = type(s) == "table"
-    local effect = ok and M.by_name[s.effect]
-    local from, to = ok and M.buses[s.from], ok and M.buses[s.to]
+    -- (named, or { effect, from, to }: DOC-D3)
+    local effect = ok and M.by_name[s.effect or s[1]]
+    local from, to = ok and M.buses[s.from or s[2]], ok and M.buses[s.to or s[3]]
     if not effect or not from or not to then
       local names = {}
       for b = 0, #M.bus_names do names[#names + 1] = M.bus_names[b] end
-      return nil, ("step %d: { effect = , from = , to = } (buses: %s)"):format(i, table.concat(names, ", "))
+      return nil, ("step %d: { effect = , from = , to = } or { effect, from, to } (buses: %s)"):format(i, table.concat(names, ", "))
     end
     route_buf[3 * (i - 1)], route_buf[3 * (i - 1) + 1], route_buf[3 * (i - 1) + 2] =
       effect.id, from, to

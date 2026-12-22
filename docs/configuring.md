@@ -47,13 +47,20 @@ Restart after editing.
 
 `board = "NAME"` applies `SD:/boards/NAME.lua` (from `hwconfig/` in the source): a
 file of settings like this one, with only what the board fixes (sound device,
-display, buttons and encoders). Every setting in `minidexed.lua` replaces the
-board's, so a board's file can be updated without losing your own changes:
+display, buttons and encoders). A setting in `minidexed.lua` replaces the board's,
+so a board's file can be updated without losing your own changes, **unless it is
+the setting's default**: the shipped `minidexed.lua` gives every setting its
+default, and those give way to the board's (else naming a board there did
+nothing). So:
 
 ```lua
 board = "serdaco_mp32l"
-ssd1306.rotate = false          -- this one is mounted the other way up
+ssd1306.height = 64             -- this one is the taller display: kept
+ssd1306.rotate = false          -- the default: the board's (true) is used
 ```
+
+To undo a board's setting with the default value, copy its file to
+`SD:/boards/mine.lua`, change it there, and set `board = "mine"`.
 
 To add a board, put a file of its settings in `boards/` (and send it to
 `hwconfig/` upstream).
@@ -235,7 +242,8 @@ sound.effects_route = {
 ```
 
 With `sound.quad_dac_8chan` (8 outputs, one per TG), there are no effects: each TG goes
-out as it is.
+out as it is. It is a Pi 5's only, with `sound.device = "i2s"` and
+`engine.tone_generators = 8` (else it is not used, with a warning).
 
 The EQ shapes the whole mix, after the other effects. It has five bands: a low
 shelf, three peaks and a high shelf. Each band has a frequency in Hz and a gain in
@@ -312,6 +320,10 @@ ssd1306.height = 64
 display.type = "st7789"
 st7789.data = 9
 ```
+
+An ST7789 on SPI bus 0 takes pins 7, 8, 10 and 11, and `st7789.data` its own: the default
+menu encoder (clock 10, data 9, switch 11) then has no pins, and is left out with a
+warning. Move it (`controls.encoders`) to free pins, such as those of the board you use.
 
 The size in characters follows from the display: 16x2 for an HD44780, 20x2
 (20x4 at 64 pixels high) for a 128-pixel SSD1306, 15x2 for a 240-pixel ST7789.
@@ -695,12 +707,12 @@ The actions:
 
 | Group | Actions |
 |---|---|
-| Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` |
+| Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
 | System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card) |
-| HDMI screen | `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
+| HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
@@ -783,7 +795,7 @@ The MIDI menu can also set the thru route, and so can each performance.
 | `midi.thru_ignore_active_sensing` | `false` | `true`: the thru routes leave out active sensing |
 | `midi.expand_pc_across_banks` | `true` | Program changes 0-127 select from four banks in a row (`false`: 0-31 only, in the bank selected) |
 | `midi.ignore_all_notes_off` | `false` | `true`: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not. (Otherwise Omni TGs take it too, and CCs 120 and 123 are taken whatever their value) |
-| `midi.headerless_sysex_voices` | `false` | `true`: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too |
+| `midi.headerless_sysex_voices` | `false` | `true`: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too. Read at boot |
 | `midi.auto_voice_dump_on_pc` | `false` | `true`: a voice selected (by program change or the menus) is sent out as a voice dump on the TG's channel |
 | `midi.voice_dump_device` | `"ttyS1"` | Where those voice dumps go |
 | `usb.gadget` | `false` | `true`: the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), instead of a host for USB keyboards. Not on a Pi 5 |
@@ -957,8 +969,8 @@ without a serial console:
 - once the start-up performance plays, the display shows how many there were and the
   first (often the cause of the rest), and the log is written to `minidexed.log` on the
   card;
-- the **Problems** item at the end of the top menu shows each of the last 32, oldest
-  first: turn to go through them, Select writes the log to the card again (as the
+- the **Problems** item at the end of the top menu shows the first and the latest 31,
+  oldest first: turn to go through them, Select writes the log to the card again (as the
   `save_log` action does).
 
 **MiniDexed never stays down.** The chip's watchdog runs from the first moment of the
@@ -990,16 +1002,16 @@ These settings set how the system recovers when something goes wrong:
 | `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). Held while powering on, the boot is a safe one (level 2 above; the pin as a boot that ran a minute had it) |
 | `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
 | `midi_led.pin` | Flashes on MIDI input |
-| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms) |
+| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop) |
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
-| `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver); 0: off; at most 15. Read at boot; off in QEMU |
+| `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; at most 15. Read at boot; off in QEMU |
 | `lua.memory_limit` | The most memory Lua may use (MB); 0: all but 64 MB of the heap. Past it a script gets "not enough memory" and, if Lua stops, it is reset; one block (a table's values, a string) may be up to 16 MB |
 | `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped |
 | `lua.restore_modules` | `true`: at boot, write the built-in modules missing from `SD:/lua/` there, as copies to edit (files already there are kept) |
 | `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |
 | `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`) |
 | `lua.scripts` | `false`: don't load user scripts at boot |
-| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, and the performance asked for (`tools/lua-sysex.py`, the patch editor's Pi over MIDI) |
+| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, and the performance asked for (`tools/lua-sysex.py`, the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |
 | `lua.live_sync` | Beats a script sent over FTP waits for: it loads at the next bar line (4: a 4/4 bar on `tempo`'s beat); 0: at once |
 | `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; `tools/live.py`) |
@@ -1009,7 +1021,8 @@ These settings set how the system recovers when something goes wrong:
 A setting can be changed without editing the file: from the serial console with
 `set midi.program_change false`, or from a script with `config.set("reverb.size", 0.5)`.
 These apply at once:
-- the MIDI settings, except `midi.baud_rate` and the thru filters;
+- the MIDI settings, except `midi.baud_rate` and `midi.headerless_sysex_voices` (read
+  when the banks are listed, at boot);
 - the effects, `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
 - the controls;
 - `performance.select_channel`, `select_to_load` and `fade_ms`;
@@ -1018,8 +1031,9 @@ These apply at once:
   `screen.blank_after_ms` and `screen.panes`;
 - tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
-The others (the sound device, the TG count, the displays, network, USB) apply from the
-next boot, and are not written to the file. `set` alone lists what changed, and
+The others (the sound device, the TG count, the displays, network, USB) are read only
+at boot, and `set` does not write the file: `set` takes them (and says "not
+applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
 `set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
 the changed settings.
 
@@ -1359,8 +1373,8 @@ it.
 | A request | `F0 7D 4D 44 12 0n F7`: the answer is a voice's waves (all zeros for a DX7 voice) |
 | A bank's waves | `F0 7D 4D 44 13 0n vv <32 x 54 bytes> cs F7` (1737 bytes) |
 
-`vv` is the format, 1. `cs` is a DX7-style checksum of the bytes before it, from the
-first data byte: the two's complement of their sum, 7 bits. A voice's 54 bytes are 9 for
+`vv` is the format, 1. `cs` is a DX7-style checksum of the bytes after `vv`, up to
+it: the two's complement of their sum, 7 bits. A voice's 54 bytes are 9 for
 each operator, OP1 first (the DX7's own order is OP6 first):
 
 | Byte | Field | Values |

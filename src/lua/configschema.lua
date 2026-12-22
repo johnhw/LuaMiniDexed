@@ -45,7 +45,7 @@ end
 
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
-  { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); every setting in this file replaces the board's" },
+  { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default" },
   { "sound", "Sound output" },
   { "engine", "Synthesizer" },
   { "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
@@ -188,7 +188,7 @@ M.schema = {
   { "sound.chunk_size",                 "number", nil,          "samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
   { "sound.dac_i2c_address",            "i2c",    nil,          "nil: find it" },
   { "sound.channels_swapped",           "bool",   false },
-  { "sound.quad_dac_8chan",             "bool",   false,        "eight channels, one per TG" },
+  { "sound.quad_dac_8chan",             "bool",   false,        "eight channels, one per TG (a Pi 5 only, with engine.tone_generators = 8 and the i2s device)" },
   { "sound.also_hdmi",                  "bool",   nil,          "the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan); nil: when the screen is on" },
   { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127 },
   { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
@@ -197,12 +197,12 @@ M.schema = {
   { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },
   { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: engine.preset's, else "
                                                                 .. by_model(function(d) return d.tone_generators end), min = 1 },
-  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil: engine.preset's if it has one, else "
+  { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil or 0: engine.preset's if it has one, else "
                                                                 .. by_model(function(d)
                                                                   local most = math.floor(d.notes / d.polyphony)
                                                                   return most <= 1 and tostring(d.polyphony)
                                                                     or ("%d (%d / TGs above %d TGs)"):format(d.polyphony, d.notes, most)
-                                                                end), min = 1 },
+                                                                end), min = 0 },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
 
   -- (the effects' rows: below, from fxparams.lua)
@@ -245,7 +245,7 @@ M.schema = {
   { "screen.splash",                    "string", "SD:/pictures/logo.lua", "a picture (screen.picture: tools/ansi2lua.py) shown alone at power on, centred, faded in from white; the sound starts after it; \"\": none (at the next boot)" },
   { "screen.splash_white_ms",           "number", 0,            "ms the screen is held white before the splash fades in (a monitor may take seconds to show a new signal); the sound starts later by as much", min = 0, max = 10000 },
   { "screen.splash_fade_ms",            "number", 1000,         "ms the splash takes to fade in from white", min = 0, max = 10000 },
-  { "screen.splash_ease",               "number", 2,            "the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)", min = 0.1, max = 8 },
+  { "screen.splash_ease",               "real",   2,            "the fade's ease-in: the picture's share is the time's share to this power (1: even; 2, 3: slower at first)", min = 0.1, max = 8 },
   { "screen.splash_ms",                 "number", 500,          "ms the splash is held after the fade", min = 0, max = 10000 },
   { "screen.splash_row",                "number", 8,            "rows down from the top the splash starts", min = 0, max = 59 },
   { "screen.blank_after_ms",            "number", 0,            "ms with no input (the controls, a PC key, MIDI, a menu event) before the screen goes black, against burn-in on a stage TV or an OLED panel (10 minutes: 10 * 60000); input shows it again and does what it always does; 0: never", min = 0, max = 86400000 },
@@ -262,8 +262,8 @@ M.schema = {
   { "hd44780.pin_data7",                        "pin",    25 },
 
   { "ssd1306.i2c_address",              "i2c",    0x3C },
-  { "ssd1306.width",                    "number", 128,          nil, min = 64, max = 128 },
-  { "ssd1306.height",                   "number", 32,           nil, min = 32, max = 64 },
+  { "ssd1306.width",                    "number", 128,          "128, or 132 (SSD1305)", min = 128, max = 132, values = { 128, 132 } },
+  { "ssd1306.height",                   "number", 32,           "32 or 64", min = 32, max = 64, values = { 32, 64 } },
   { "ssd1306.rotate",                   "bool",   false },
   { "ssd1306.mirror",                   "bool",   false },
 
@@ -289,7 +289,7 @@ M.schema = {
 
   { "network.enabled",                  "bool",   false,        "the master switch: false, no network at all (the device is not started, nor any service below)" },
   { "network.type",                     "choice", "wlan",       "wlan or ethernet", choices = { "wlan", "ethernet" } },
-  { "network.hostname",                 "string", "MiniDexed",    "the name on the network (DHCP, mDNS)", max_length = 30 },
+  { "network.hostname",                 "string", "MiniDexed",    "the name on the network (DHCP, mDNS): letters, digits and -", max_length = 30 },
   { "network.dhcp",                     "bool",   true,         "false: the addresses below" },
   { "network.ip_address",                       "ip",     nil },
   { "network.subnet_mask",              "ip",     nil },
@@ -322,7 +322,7 @@ M.schema = {
   { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card" },
   { "lua.restore_modules",              "bool",   false,        "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
   { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never", min = 0, max = 10000 },
-  { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: never", min = 0, max = 600000 },
+  { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is)", min = 0, max = 10000 },
   { "lua.watchdog_reboot",              "number", 0,            "s before the system reboots; 0: never", min = 0, max = 3600 },
   { "lua.watchdog_hardware",            "number", 15,           "s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off", min = 0, max = 15 },
   { "lua.memory_limit",                 "number", 0,            "MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap", min = 0, max = 4096 },

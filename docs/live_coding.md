@@ -16,7 +16,7 @@ The scripts go to the Pi over the network, so turn it on in `minidexed.lua`:
 network.enabled = true
 network.type = "wlan"        -- or "ethernet"
 network.ftp = true           -- to send the scripts
-network.telnet = true        -- to see how each reload went (optional)
+network.telnet = true        -- to see how each reload went; --sync needs it
 ```
 
 For Wi-Fi, the card also needs `wpa_supplicant.conf` with your network's

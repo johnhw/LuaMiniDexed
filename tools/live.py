@@ -114,6 +114,8 @@ def main():
 		if not f.lower().endswith(".lua") or not os.path.isfile(f):
 			ap.error(f"not a .lua file: {f}")
 
+	if a.bpm is not None and a.sync is None:
+		ap.error("--bpm goes with --sync")	# (it was ignored: D-O8)
 	log = Log(a.ip, a.telnet_port)
 	if a.sync is not None:
 		if log.t is None:

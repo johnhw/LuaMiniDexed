@@ -88,7 +88,7 @@ M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        
 -- (CControlEncoder)
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
 M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
-M.HdmiChunkUnit = 384           -- frames: HDMI's chunk is a multiple (Circle's assert)
+M.HdmiChunkUnit = 384           -- samples (all channels): HDMI's chunk is a multiple (Circle's assert)
 M.HdmiChunks = 6                -- HDMI's default chunk, in those units
 M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lua too)
 
@@ -344,7 +344,9 @@ local function controls_pins(c, warnings)
   local controls = c.controls
   controls.encoders = keep(controls.encoders, "controls.encoders", M.EncoderFields)
   controls.buttons = keep(controls.buttons, "controls.buttons", M.ButtonFields)
+  M.pins_used = used            -- (gpio.lua refuses them: E11)
 end
+M.pins_used = {}                -- pin -> what takes it, as the settings have it
 
 -- Each kind: function(value, row) -> resolved value (and true if it was
 -- kept to the range), or nil if it is not one
@@ -391,11 +393,13 @@ local check = setmetatable({
     if type(v) ~= "table" or #v > limit("MaxRouteSteps") then return nil end
     local out = {}
     for i, step in ipairs(v) do
-      if type(step) ~= "table" or type(step.effect) ~= "string"
-         or type(step.from) ~= "string" or type(step.to) ~= "string" then
+      if type(step) ~= "table" then return nil end
+      -- (named, or { effect, from, to }: the docs' form was refused, DOC-D3)
+      local effect, from, to = step.effect or step[1], step.from or step[2], step.to or step[3]
+      if type(effect) ~= "string" or type(from) ~= "string" or type(to) ~= "string" then
         return nil
       end
-      out[i] = { effect = step.effect, from = step.from, to = step.to }
+      out[i] = { effect = effect, from = from, to = to }
     end
     return out
   end,
@@ -436,7 +440,7 @@ local function expect(s)
     ip = "an IP address (\"a.b.c.d\")",
     thru = ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")),
     cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
-    route = ("a list (%d at most) of { effect = , from = , to = }"):format(limit("MaxRouteSteps")),
+    route = ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(limit("MaxRouteSteps")),
     panes = ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }")
             :format(limit("MaxPanes")),
     buttons = "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)",
@@ -591,6 +595,19 @@ function M.default_polyphony(platform, tgs)
 end
 
 M.Derived = {
+  -- the hostname as a DNS label (letters, digits, -): DHCP and mDNS take no
+  -- other (a space or "!" was kept: D-O11)
+  { "network.hostname", function(c, platform, warnings)
+    local h = c.network.hostname
+    if h == nil or h == "" then c.network.hostname = "MiniDexed"; return end  -- (empty: the default)
+    local fixed = h:gsub("%.local$", ""):gsub("[^%w%-]", "-")
+    if fixed == "" then fixed = "MiniDexed" end
+    if fixed ~= h then
+      warnings[#warnings + 1] = ("network.hostname: %q has characters a name on the network cannot: %q")
+        :format(h, fixed)
+      c.network.hostname = fixed
+    end
+  end },
   -- the sample rate: the file's, the preset's (resolve), else 48 kHz
   { "sound.sample_rate", function(c)
     if c.sound.sample_rate == nil then c.sound.sample_rate = M.SampleRate end
@@ -600,10 +617,11 @@ M.Derived = {
     local engine = c.engine
     local tgs = engine.tone_generators
     local most = platform.AllToneGenerators
+    -- (kept to the range, as the docs say: it fell back to the default, DOC-D7)
     if tgs ~= nil and (tgs < 1 or tgs > most) then
-      warnings[#warnings + 1] = (most == 1 and "engine.tone_generators: %d is not 1"
-        or "engine.tone_generators: %d is not 1 to %d"):format(tgs, most)
-      tgs = nil
+      warnings[#warnings + 1] = (most == 1 and "engine.tone_generators: %s is not 1"   -- (%s: 1e300, F12)
+        or "engine.tone_generators: %s is not 1 to %d: %d"):format(tostring(tgs), most, most)
+      tgs = tgs < 1 and 1 or most
     end
     engine.tone_generators = tgs or math.min(M.model_defaults(platform).tone_generators, most)
   end },
@@ -611,9 +629,13 @@ M.Derived = {
   -- default fewer for many TGs (M.default_polyphony)
   { "engine.polyphony", function(c, platform, warnings)
     local engine = c.engine
+    -- (0 is the default, as a performance's polyphony: it gave one note
+    -- per TG; more than the most is kept to it: DOC-D7)
+    if engine.polyphony == 0 then engine.polyphony = nil end
     if engine.polyphony ~= nil and engine.polyphony > platform.MaxNotes then
-      warnings[#warnings + 1] = ("engine.polyphony: %d is more than %d"):format(engine.polyphony, platform.MaxNotes)
-      engine.polyphony = nil
+      warnings[#warnings + 1] = ("engine.polyphony: %s is more than %d: %d")
+        :format(tostring(engine.polyphony), platform.MaxNotes, platform.MaxNotes)
+      engine.polyphony = platform.MaxNotes
     end
     engine.polyphony = engine.polyphony or M.default_polyphony(platform, engine.tone_generators)
   end },
@@ -747,6 +769,13 @@ local function resolve(root, platform, warnings)
       end
     end
     if v == nil and board and path ~= "board" then v = lookup(board, path) end
+    -- (a value the file gives that is the default gives way to the board's:
+    -- the shipped minidexed.lua gives every default, and a board named in it
+    -- did nothing, DOC-D1)
+    if board and path ~= "board" and type(default) ~= "table" and v == default then
+      local b = lookup(board, path)
+      if b ~= nil then v = b end
+    end
     local value, kept = nil, false
     if v ~= nil then
       value, kept = check[kind](v, s)

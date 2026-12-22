@@ -5,7 +5,8 @@ needs programming. [Going further](#going-further), at the end, leads on to
 the rest.
 
 A few words first. MiniDexed is a Yamaha DX7-style FM synthesizer, many
-times over: it runs up to 16 *tone generators* (TGs) at once, each one a
+times over: it runs many *tone generators* (TGs) at once (32 on a Pi 4 or 5 by
+default, up to 64; 8 on a Pi 2 or 3), each one a
 synth of its own. A *voice* is one sound, as on a DX7. A *performance* says
 what every TG plays: its voice, its MIDI channel, its volume and so on.
 

@@ -1,4 +1,4 @@
--- pckeyboard.lua: plays notes from a USB PC keyboard (device "ukbd1").
+-- pckeyboard.lua: plays notes from a USB PC keyboard (devices "ukbd1" to "ukbd4").
 --
 --   local kbd = pckeyboard.new(function(message, length) ... end)
 --   kbd(report, n)        -- report: modifiers, then 6 key codes
@@ -93,12 +93,17 @@ M.Keys = {
 }
 M.Octave = 2                    -- Z's octave at the start: C2 (MIDI 48)
 M.OctaveMin, M.OctaveMax = -2, 6        -- (C-2 is MIDI 0; ] in octave 6 is 127)
-M.octave = M.Octave             -- Z's octave now
+M.octave = nil                  -- Z's octave now (nil: M.Octave, so that modules = {
+                                -- pckeyboard = { Octave = 3 } } is used: D-L5)
+-- The constants' ranges (main.lua checks modules' values: D-O5)
+M.Ranges = { Velocity = { 1, 127 }, Channel = { 1, 16 }, Octave = { -2, 6 },
+             OctaveMin = { -2, 6 }, OctaveMax = { -2, 6 } }
+local function octave_now() return M.octave or M.Octave end
 
 -- The note key code plays now (nil: none, or past MIDI's 127)
 function M.note(code)
   local k = M.Keys[code]
-  local n = k and 12 * (M.octave + 2) + k
+  local n = k and 12 * (octave_now() + 2) + k
   return n and n >= 0 and n <= 127 and n or nil
 end
 
@@ -149,7 +154,7 @@ local band = bit.band
 local Names = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
 local function note_name(n) return Names[n % 12 + 1] .. (math.floor(n / 12) - 2) end
 local function octave(by)
-  M.octave = util.clamp(M.octave + by, M.OctaveMin, M.OctaveMax)
+  M.octave = util.clamp(octave_now() + by, M.OctaveMin, M.OctaveMax)
   local low, top = 12 * (M.octave + 2), 0
   for _, k in pairs(M.Keys) do top = math.max(top, k) end
   menu = menu or require "menu"

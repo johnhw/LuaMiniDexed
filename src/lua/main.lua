@@ -112,6 +112,11 @@ function M.set_constants(modules)
           -- more would write past it)
           fault.warn(config.File:match("[^/]*$"), ("modules.%s.%s: fixed, not set")
                      :format(name, tostring(k)))
+        elseif type(mod.Ranges) == "table" and type(v) == "number" and mod.Ranges[k]
+               and not (v == math.floor(v) and v >= mod.Ranges[k][1] and v <= mod.Ranges[k][2]) then
+          -- (a channel of 17 sent another kind of message: D-O5)
+          fault.warn(config.File:match("[^/]*$"), ("modules.%s.%s: %s is not %d to %d, not set")
+                     :format(name, k, tostring(v), mod.Ranges[k][1], mod.Ranges[k][2]))
         elseif type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
            and type(v) ~= "function" then
           mod[k] = v

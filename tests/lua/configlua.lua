@@ -161,10 +161,11 @@ function M.run(log)
   check("pi4: 56", tgs(56), "56 27 ")
   check("pi4: 64", tgs(64), "64 24 ")
   check("pi4: 64 of 20", tgs(64, 20), "64 20 ")
-  check("pi4: 65", tgs(65), "32 32 engine.tone_generators: 65 is not 1 to 64")
+  check("pi4: 65", tgs(65), "64 24 engine.tone_generators: 65 is not 1 to 64: 64")   -- (kept to the range: DOC-D7)
   check("pi4: 1", tgs(1), "1 32 ")
   check("pi4: 2 of 64", tgs(2, 64), "2 64 ")
-  check("pi4: 65 notes", tgs(2, 65), "2 32 engine.polyphony: 65 is more than 64")
+  check("pi4: 65 notes", tgs(2, 65), "2 64 engine.polyphony: 65 is more than 64: 64")
+  check("pi4: 0 notes", tgs(2, 0), "2 32 ")              -- (0: the default, DOC-D7)
   -- a Pi 3: the same range, its own defaults; a later Pi: as the newest
   local pi3 = { Model = 3, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true }
   check("pi3: default", tgs(nil, nil, pi3), "8 16 ")
@@ -204,8 +205,8 @@ function M.run(log)
   check("bad engine", c.engine.type, "msfa")
   check("bad encoder", c.controls.encoders[1].turn, "menu")
   check("bad thru", #c.midi.thru, 0)
-  check("bad tgs", c.engine.tone_generators, math.min (config.model_defaults(pf).tone_generators, pf.AllToneGenerators))
-  check("bad polyphony", c.engine.polyphony, config.default_polyphony(pf, c.engine.tone_generators))
+  check("bad tgs", c.engine.tone_generators, pf.AllToneGenerators)
+  check("bad polyphony", c.engine.polyphony, pf.MaxNotes)
   check("low chunk", c.sound.chunk_size, pf.MultiCore and 128 or 64)    -- (whole blocks a channel)
   check("bad choice", c.sound.device, "pwm")
   check("high number", c.display.columns, 40)
@@ -227,8 +228,8 @@ function M.run(log)
     'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
     "reset_button.pin: 0 is not a GPIO pin, 1-53",
     (pf.AllToneGenerators == 1 and "engine.tone_generators: 99 is not 1"
-     or ("engine.tone_generators: 99 is not 1 to %d"):format(pf.AllToneGenerators)),
-    ("engine.polyphony: 1000 is more than %d"):format(pf.MaxNotes),
+     or ("engine.tone_generators: 99 is not 1 to %d: %d"):format(pf.AllToneGenerators, pf.AllToneGenerators)),
+    ("engine.polyphony: 1000 is more than %d: %d"):format(pf.MaxNotes, pf.MaxNotes),
     pf.MultiCore and "sound.chunk_size: 64 is not a multiple of 128: 128 is used" or nil,
   }, "; "))
 
@@ -268,23 +269,27 @@ function M.run(log)
   check("table: kept", c.midi.cc[74], "cutoff")
   check("table: added", #c.controls.encoders, 2)
 
-  -- A board preset: its settings, each replaced by the file's
+  -- A board preset: its settings, each replaced by the file's, unless
+  -- the file's is the default (DOC-D1: the shipped file has them all)
   local board_dir = config.BoardDir
   config.BoardDir = Dir
   write(Dir .. "/testboard.lua", [[
 		sound.device = "i2s"
 		display = { type = "ssd1306" }
 		ssd1306.rotate = true
+		ssd1306.height = 32
+		ssd1306.width = 132
 		controls.buttons = { { pin = 5, click = "back" } }
 		nonsense = 1
 	]])
   c, w, e = load([[
 		board = "testboard"
-		ssd1306 = { rotate = false }
+		ssd1306 = { rotate = false, height = 64 }
 		controls.encoders = {}
 	]])
   check("board: its value", c.sound.device .. " " .. c.display.type, "i2s ssd1306")
-  check("board: replaced", c.ssd1306.rotate, false)
+  check("board: replaced", c.ssd1306.height, 64)
+  check("board: a default gives way", tostring(c.ssd1306.rotate) .. " " .. c.ssd1306.width, "true 132")
   check("board: list", #c.controls.buttons .. " " .. #c.controls.encoders, "1 0")
   check("board: warnings", w, "SD:/test/configlua/testboard.lua: nonsense: not a setting")
   c, w, e = load([[ board = "missing" ]])

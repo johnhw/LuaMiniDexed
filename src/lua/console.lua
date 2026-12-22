@@ -585,7 +585,8 @@ commands.set = { function(args, rest)
   local how, err = config.set(path, value)
   if not how then return nil, err end
   log("%s = %s (%s)", path, datafile.serialize(config.get(path)),
-      how == "live" and "applied" or "from the next boot")
+      -- (it said "from the next boot", but nothing keeps it: DOC-D2)
+      how == "live" and "applied" or "not applied: read only at boot; set it in SD:/minidexed.lua")
 end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
 
 -- Lua code run (the API block above)
