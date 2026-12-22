@@ -79,7 +79,18 @@ local function script_of(p)
   local dir, file = p:match("^(.*)/([^/]+)$")
   if not dir or dir:lower() ~= scripts.Dir:lower() then return nil end
   local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
-  return name and scripts.valid_name(name) and name or nil
+  if not (name and scripts.valid_name(name)) then return nil end
+  -- The card's names ignore case, so a script loaded (or waiting) by a
+  -- name in other case is this one: "ARP.LUA" uploaded over arp.lua
+  -- reloads "arp", and deleting it unloads "arp" (not a second copy).
+  local lower = name:lower()
+  for other in pairs(scripts.loaded) do
+    if other:lower() == lower then return other end
+  end
+  for other in pairs(M.pending) do
+    if other:lower() == lower then return other end
+  end
+  return name
 end
 
 local function reload(name, source)

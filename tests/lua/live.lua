@@ -131,6 +131,20 @@ function M.run(log)
   check("queue keeps 16", #seen, 16)
   check("the last ones", seen[1] .. " " .. seen[16], "write SD:/f5 write SD:/f20")
 
+  -- 6b. The card's names ignore case: "T_LIVE.LUA" written over t_live.lua
+  -- replaces "t_live" (not a second copy), and deleting it by another case
+  -- unloads "t_live"
+  assert(scripts.store("t_live", version("c1")))
+  native.md_fs_note(W, "SD:lua/testlive/T_LIVE.LUA")
+  live.poll()
+  check("case: replaced", hooks.run("t.live"), "c1")
+  check("case: one copy", scripts.is_loaded("T_LIVE"), false)
+  check("case: one handler", #hooks.lists["t.live"], 1)
+  native.md_fs_note(D, "SD:lua/testlive/T_Live.lua")
+  live.poll()
+  check("case: delete unloads", scripts.is_loaded("t_live"), false)
+  send(version("v7"))
+
   -- 7. lua.live_reload off: the hook still runs, nothing reloads
   live.enabled = false
   seen = {}
