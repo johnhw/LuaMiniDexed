@@ -233,7 +233,7 @@ function M.run(log)
     if wait and wait ~= before then
       check("as long as RepeatDelay", wait.due - sched.now() > (pckeyboard.RepeatDelay - 100) * 1000, true)
       wait.fn()
-      check("repeated", menu.current().name, "Pitch Bend")
+      check("repeated", menu.current().name, "Filter")
       every = newest()
       check("then every RepeatEvery", every and every.period, pckeyboard.RepeatEvery * 1000)
       report[1] = 0
@@ -241,7 +241,7 @@ function M.run(log)
       check("released: stopped", every and every.cancelled, true)
     end
     local last = newest()
-    report[1] = Right                             -- (opens Pitch Bend: no repeat)
+    report[1] = Right                             -- (opens Filter: no repeat)
     kbd(report, 8)
     check("right: opened, no repeat", newest() == last, true)
     report[1] = 0

@@ -23,10 +23,10 @@ echo -- back to the list, then the move knob: the item before highlighted, not o
 menu back
 encoder 1 ccw
 lua show("list, move ccw")
-echo -- the value knob on Pitch Bend (a submenu): nothing
+echo -- the value knob on Filter (a submenu): nothing
 lua menu.go("/TG1")
 lua for _ = 1, 9 do menu.event("up") end
-lua show("Pitch Bend highlighted")
+lua show("Filter highlighted")
 encoder 2 cw
 lua show("value cw")
 echo -- the value knob on Resonance highlighted: opened and changed
