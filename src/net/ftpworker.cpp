@@ -456,7 +456,13 @@ bool CFTPWorker::Resolve(const char* pArgs, CString& rPath) const
 // A file's (or folder's) path in a volume: replies 550 if it is not one
 bool CFTPWorker::ResolveFile(const char* pArgs, CString& rPath)
 {
-	if (Resolve(pArgs, rPath) && rPath.GetLength() > 0
+	// (a file: not "", "." or "..", which named the folder itself, or its
+	// parent: DELE . deleted the folder, RNFR "" renamed it)
+	const char* pLast = pArgs ? strrchr(pArgs, '/') : nullptr;
+	pLast = pLast ? pLast + 1 : (pArgs ? pArgs : "");
+	const bool bFolder = *pLast == '\0' || strcmp(pLast, ".") == 0 || strcmp(pLast, "..") == 0;
+
+	if (!bFolder && Resolve(pArgs, rPath) && rPath.GetLength() > 0
 	    && static_cast<const char*>(rPath)[rPath.GetLength() - 1] != '/')
 		return true;
 
@@ -1117,12 +1123,51 @@ bool CFTPWorker::IsProtected(const char* pPath) const
 		|| strcasecmp(Info.fname, ProtectedInfo.altname) == 0))
 		return true;		// (looked up by its short name, FatFs may give that as fname)
 
-	// (not there: by the name given, without the dots and spaces at its end)
-	size_t nLength = strlen(pName);
-	while (nLength > 0 && (pName[nLength - 1] == '.' || pName[nLength - 1] == ' '))
-		--nLength;
-
-	return nLength == nProtected && strncasecmp(pName, pProtected, nLength) == 0;
+	// The name, or its copies an upload leaves if the power is cut (NAME.old,
+	// NAME.part), without the dots and spaces at its end. The file's long
+	// name too, if it is there (asked for by a short name: WPA_SU~2.OLD)
+	auto Matches = [pProtected, nProtected](const char* pGiven) -> bool
+	{
+		size_t nLength = strlen(pGiven);
+		while (nLength > 0 && (pGiven[nLength - 1] == '.' || pGiven[nLength - 1] == ' '))
+			--nLength;
+		if (nLength < nProtected || strncasecmp(pGiven, pProtected, nProtected) != 0)
+			return false;
+		const char* pRest = pGiven + nProtected;
+		const size_t nRest = nLength - nProtected;
+		return    nRest == 0
+		       || (nRest == 4 && strncasecmp(pRest, ".old", 4) == 0)
+		       || (nRest == 5 && strncasecmp(pRest, ".part", 5) == 0);
+	};
+	if (Matches(pName))
+		return true;
+	// (by a short name, f_stat may give the short name back: the folder's
+	// entry with this short or long name, by its long name)
+	char Folder[FF_LFN_BUF + 1];
+	size_t nFolder = pName - pPath > 1 ? pName - pPath - 1 : 1;
+	if (nFolder > 0 && pPath[nFolder - 1] == ':')
+		++nFolder;			// (the root: "SD:/")
+	if (nFolder >= sizeof Folder)
+		return true;			// (no such path)
+	memcpy(Folder, pPath, nFolder);
+	Folder[nFolder] = '\0';
+	DIR Dir;
+	FILINFO Entry;
+	bool bProtected = false;
+	if (f_opendir(&Dir, Folder) == FR_OK)
+	{
+		while (f_readdir(&Dir, &Entry) == FR_OK && Entry.fname[0] != '\0')
+		{
+			if (   strcasecmp(Entry.fname, pName) == 0
+			    || strcasecmp(Entry.altname, pName) == 0)
+			{
+				bProtected = Matches(Entry.fname);
+				break;
+			}
+		}
+		f_closedir(&Dir);
+	}
+	return bProtected;
 }
 
 void CFTPWorker::FormatLastModifiedDate(u16 nDate, char* pOutBuffer, size_t nSize)
