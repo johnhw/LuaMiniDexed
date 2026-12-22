@@ -78,6 +78,10 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 		if (m_pMIDIDevice != 0)
 		{
 			m_pMIDIDevice->RegisterPacketHandler (MIDIPacketHandler, this);
+			// a transfer error (a halted endpoint, which Circle does
+			// not reset on a Pi 4): every channel's sound off, not
+			// notes held until a panic
+			m_pMIDIDevice->SetAllSoundOffOnUSBError (TRUE);
 
 			m_pMIDIDevice->RegisterRemovedHandler (DeviceRemovedHandler, this);
 			m_bSendStuck = FALSE;

@@ -29,7 +29,7 @@
 #include "config.h"
 #include <circle/interrupt.h>
 #include <circle/serial.h>
-#include <circle/writebuffer.h>
+#include <circle/spinlock.h>
 #include <circle/types.h>
 
 class CMiniDexed;
@@ -62,7 +62,16 @@ private:
 	CSerialDevice *m_pSerial;
 	CMIDIParser m_Parser;
 
-	CWriteBufferDevice *m_pSendBuffer;
+	// What is sent, whole messages only (one that does not fit is
+	// dropped, not cut), and passed on to the UART as it takes it: Circle's
+	// write buffer cut a bank dump's end, and lost what the UART's ring
+	// did not take, at any byte (thru corrupted, note offs lost)
+	static const unsigned SendSize = 16384;		// a power of 2
+	u8 m_Send[SendSize];
+	volatile unsigned m_nSendIn;
+	volatile unsigned m_nSendOut;
+	unsigned m_nSendDropped;
+	CSpinLock m_SendLock;
 };
 
 #endif

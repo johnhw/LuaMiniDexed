@@ -39,14 +39,16 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 	m_pConfig (pConfig),
 	m_pSerial (0),
 	m_Parser (MessageHandler, this),
-	m_pSendBuffer (0)
+	m_nSendIn (0),
+	m_nSendOut (0),
+	m_nSendDropped (0),
+	m_SendLock (IRQ_LEVEL)
 {
 	// If the UART has already been claimed (serial debug logging via
 	// "logdev=ttyS1" in cmdline.txt), serial MIDI is not available.
 	if (CDeviceNameService::Get ()->GetDevice ("ttyS1", FALSE) == 0)
 	{
 		m_pSerial = new CSerialDevice (pInterrupt, TRUE, SERIAL_MIDI_DEVICE);
-		m_pSendBuffer = new CWriteBufferDevice (m_pSerial);
 	}
 
 	AddDevice ("ttyS1");
@@ -55,7 +57,6 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 CSerialMIDIDevice::~CSerialMIDIDevice (void)
 
 {
-	delete m_pSendBuffer;
 	delete m_pSerial;
 }
 
@@ -83,7 +84,32 @@ void CSerialMIDIDevice::Process (void)
 		return;
 	}
 
-	m_pSendBuffer->Update ();
+	// as much as the UART's ring takes (it says how much)
+	for (unsigned n = 0; n < 8; n++)
+	{
+		unsigned nIn = m_nSendIn;
+		unsigned nOut = m_nSendOut;
+		if (nIn == nOut)
+		{
+			break;
+		}
+		unsigned nFrom = nOut & (SendSize - 1);
+		unsigned nCount = nIn - nOut;
+		if (nCount > SendSize - nFrom)
+		{
+			nCount = SendSize - nFrom;	// (to the ring's end)
+		}
+		int nWritten = m_pSerial->Write (m_Send + nFrom, nCount);
+		if (nWritten <= 0)
+		{
+			break;
+		}
+		m_nSendOut = nOut + nWritten;
+		if ((unsigned) nWritten < nCount)
+		{
+			break;			// (the UART's ring is full)
+		}
+	}
 
 	Receive ();
 }
@@ -118,8 +144,24 @@ void CSerialMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void
 // (in any context: the write buffer takes its lock at IRQ level)
 void CSerialMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
-	if (m_pSendBuffer != 0)
+	if (m_pSerial == 0 || nLength == 0)
 	{
-		m_pSendBuffer->Write (pMessage, nLength);
+		return;
 	}
+
+	m_SendLock.Acquire ();
+	unsigned nIn = m_nSendIn;
+	if (SendSize - (nIn - m_nSendOut) < nLength)
+	{
+		m_nSendDropped++;		// (whole: a part would corrupt)
+	}
+	else
+	{
+		for (size_t i = 0; i < nLength; i++)
+		{
+			m_Send[(nIn + i) & (SendSize - 1)] = pMessage[i];
+		}
+		m_nSendIn = nIn + nLength;
+	}
+	m_SendLock.Release ();
 }

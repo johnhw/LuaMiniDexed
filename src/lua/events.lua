@@ -96,9 +96,14 @@ local function dispatch(name, data, n)
 end
 
 -- Handles all events waiting in the queue, also those that the handlers
--- queue meanwhile (a parsed raw event becomes a MIDI event)
+-- queue meanwhile (a parsed raw event becomes a MIDI event), up to
+-- M.MaxPerDrain: the rest wait for the next pass (an input faster than
+-- the handlers kept the main loop here: menus, tasks and output starved)
+M.MaxPerDrain = 2000
 function M.drain()
-  while native.md_ev_pop(event) ~= 0 do
+  local left = M.MaxPerDrain
+  while left > 0 and native.md_ev_pop(event) ~= 0 do
+    left = left - 1
     local name = device_name(event.device)
     local n, data = event.length, event.data
     if n > 4 then
