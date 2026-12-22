@@ -465,6 +465,9 @@ extern "C"
 	/* Starts the watchdog's time again: for a run of separate jobs in one */ \
 	/* pass (the console's commands) */ \
 	X (void, md_watchdog_kick, (void)) \
+	/* as kick, and the hard stop (one pass's limit) counts from now: */ \
+	/* the console's next command (not if past it already) */ \
+	X (void, md_watchdog_pass, (void)) \
 	/* The built-in Lua modules (luaengine.cpp): the name of the nIndex-th */ \
 	/* (NULL after the last); its source, inflated into pBuffer if nSize is */ \
 	/* enough, returns its size (-1: corrupt or none); the build stamp (as */ \

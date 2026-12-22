@@ -80,6 +80,9 @@ public:
 	void EnableWatchdog (bool bEnable);	// on: its time starts again
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
 	void KickWatchdog (void);
+	// A new piece of work in the same pass (the console's next command):
+	// the hard stop counts from now, unless this pass is past it already
+	void NewPass (void);
 	// Called by KickWatchdog too: the kernel's hardware watchdog kick, so
 	// that long card work that Lua kicks for (with the Lua watchdog off: a
 	// test) does not restart the Pi. A Lua stuck elsewhere still does.

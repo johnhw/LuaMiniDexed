@@ -737,6 +737,11 @@ void md_watchdog_kick (void)
 	CLuaEngine::Get ()->KickWatchdog ();
 }
 
+void md_watchdog_pass (void)
+{
+	CLuaEngine::Get ()->NewPass ();
+}
+
 // Curves: slots count from 1, and TGs (0: none, a target that is not a
 // TG's). The engine has a target's argument as one number (CCurves::
 // TTarget): the TG from 0 in its low byte, a TG parameter above it; an

@@ -781,7 +781,8 @@ function M.poll()
     end
   end
   while pending[1] and clock_us() >= resume_at and not until_fn do
-    native.md_watchdog_kick()   -- each command is timed on its own
+    native.md_watchdog_pass()   -- each command is timed on its own (the
+                                -- hard stop too: a test's batch of them)
     depth = table.remove(depths, 1) or 0
     M.execute(table.remove(pending, 1))
     depth = 0

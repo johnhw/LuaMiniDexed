@@ -793,6 +793,16 @@ void CLuaEngine::KickWatchdog (void)
 	}
 }
 
+void CLuaEngine::NewPass (void)
+{
+	unsigned nNow = CTimer::GetClockTicks ();
+	if (m_bInTick && !PastHardStop (nNow))
+	{
+		m_nTickBegin = nNow;
+	}
+	KickWatchdog ();
+}
+
 bool CLuaEngine::PastHardStop (unsigned nNow) const
 {
 	return    m_bInTick && m_bWatchdogEnabled
