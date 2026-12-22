@@ -407,6 +407,9 @@ unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned n
 			      unsigned nBlocks, unsigned nRate, uint32_t *pHash)
 {
 	if (pVoice == 0 || nNotes == 0 || nNotes > CConfig::MaxNotes || nEngine > 2 || nRate == 0) return 0;
+	// (only the engine's rate: Dexed's constructor sets the rate tables
+	// every TG shares, which another left wrong until a reboot: E6)
+	if (s_pEngine == 0 || nRate != s_pEngine->GetSampleRate ()) return 0;
 	CBenchDexed *pDexed = new CBenchDexed ((uint8_t) nNotes, nRate);
 	if (pDexed == 0) return 0;
 	uint8_t Voice[NUM_VOICE_PARAMETERS];
@@ -1133,6 +1136,7 @@ unsigned md_test_tg_modulation (unsigned nTG)
 unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
+	if (pOut == 0) return 0;			// (E13)
 	return s_pSynth != 0 ? s_pEngine->GetTGApplied (nTG, pOut, nMax) : 0;
 }
 

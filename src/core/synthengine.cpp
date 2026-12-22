@@ -709,27 +709,34 @@ void CSynthEngine::DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames)
 {
 	CDelayLine &Line = m_TGDelay[nTG];
 	unsigned nTarget = m_nTGDelay[nTG];
-	unsigned &rFade = m_nTGDelayFade[nTG];
-	if (rFade == 0 && nTarget != m_nTGDelayTo[nTG])
+	// (a copy, written back once: ClearEffects on core 0 sets it to 0 at
+	// any time, and a decrement across that wrapped it to 0xFFFFFFFF: E9)
+	unsigned nFade = m_nTGDelayFade[nTG];
+	if (nFade > TGDelayFade)
+	{
+		nFade = 0;
+	}
+	if (nFade == 0 && nTarget != m_nTGDelayTo[nTG])
 	{
 		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG];
 		m_nTGDelayTo[nTG] = nTarget;
-		rFade = TGDelayFade;
+		nFade = TGDelayFade;
 	}
 	unsigned nTo = m_nTGDelayTo[nTG];
 	unsigned i = 0;
-	if (rFade > 0)
+	if (nFade > 0)
 	{
 		unsigned nFrom = m_nTGDelayFrom[nTG];
 		const float32_t fStep = 1.0f / TGDelayFade;
-		for (; i < nFrames && rFade > 0; i++, rFade--)
+		for (; i < nFrames && nFade > 0; i++, nFade--)
 		{
 			Line.Write (pSamples[i]);
 			float32_t fOld = Line.Tap (nFrom);
-			pSamples[i] = fOld + (1.0f - rFade * fStep) * (Line.Tap (nTo) - fOld);
+			pSamples[i] = fOld + (1.0f - nFade * fStep) * (Line.Tap (nTo) - fOld);
 			Line.Advance ();
 		}
 	}
+	m_nTGDelayFade[nTG] = nFade;
 	for (; i < nFrames; i++)
 	{
 		Line.Write (pSamples[i]);
@@ -747,6 +754,12 @@ void CSynthEngine::SetFade (float fTarget, float fMillis)
 	if (fTarget > 1.0f)
 	{
 		fTarget = 1.0f;
+	}
+	// (at most a minute, also inf and NaN: a fade of 1e30 ms never came,
+	// silent until a reset: E14)
+	if (!(fMillis <= MaxFadeMs))
+	{
+		fMillis = isnan (fMillis) ? 0.0f : MaxFadeMs;
 	}
 	float fSamples = fMillis * m_nSampleRate / 1000.0f;
 

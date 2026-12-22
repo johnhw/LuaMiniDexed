@@ -77,7 +77,7 @@ private:
 	CLuaEngine	m_Lua;
 
 	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
-	unsigned	m_nLastAutoReset;	// clock ticks (us), 0: none yet
+	u64		m_nLastAutoReset;	// clock ticks (us), 0: none yet
 
 	// The chip's watchdog restarts the Pi when the main loop has not run
 	// for lua.watchdog_hardware seconds (a hang outside Lua's watchdog)

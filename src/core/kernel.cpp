@@ -27,6 +27,7 @@
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
 #include <circle/timer.h>
+#include <circle/multicore.h>
 #include <assert.h>
 #include <string.h>
 #include <circle/usb/usbhcidevice.h>
@@ -337,7 +338,8 @@ void CKernel::LuaFailed (const char *pWhy)
 // that stops within 10 s too, Lua is left stopped (LuaFailed).
 void CKernel::LuaStopped (void)
 {
-	unsigned nNow = CTimer::GetClockTicks ();
+	// (64 bits: 32 wrapped every 71.6 min, and a stop then was "recent": E12)
+	u64 nNow = CTimer::GetClockTicks64 ();
 	bool bRecent = m_nLastAutoReset != 0 && nNow - m_nLastAutoReset < RecentResetMicros;
 	m_nLastAutoReset = nNow ? nNow : 1;
 
@@ -525,6 +527,17 @@ bool CKernel::StartUSB (void)
 void CKernel::PanicHandler (void)
 {
 	EnableIRQs ();
+
+#ifdef ARM_ALLOW_MULTI_CORE
+	// On a TG core: core 0 is halted first, so that it does not draw (or
+	// lay out the panes) while the panic screen is drawn (SC5). It cannot
+	// be stopped holding a spin lock (they are taken with IRQs off).
+	if (CMultiCoreSupport::ThisCore () != 0)
+	{
+		CMultiCoreSupport::SendIPI (0, IPI_HALT_CORE);
+		CTimer::SimpleusDelay (5000);
+	}
+#endif
 
 	s_pThis->mScreen.Panic ();		// (nothing if it does not run)
 }

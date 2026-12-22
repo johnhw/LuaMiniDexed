@@ -7,12 +7,14 @@
 --   gpio.pulse(pin, ms [, level])  level (default high) for ms, then the
 --                                  other; true
 --
--- Each returns nil and why for a pin that is not one (0..53).
+-- Each returns nil and why for a pin that is not one (0..53), or one the
+-- hardware the settings name takes (config.pins_used: serial MIDI, the I2S
+-- DAC, I2C, the display, the controls, the LEDs): reading one made it an
+-- input and writing an output, and an I2S DAC's clock pin read stopped the
+-- sound until a reboot (E11).
 --
--- Pins are Broadcom (BCM) numbers, 0..53. Pins the hardware uses (the
--- sound device, the display, the buttons) are not checked: choose free
--- ones. The MIDI LED is a setting (midi_led in minidexed.lua): C++'s MIDI
--- handler flashes it.
+-- Pins are Broadcom (BCM) numbers, 0..53. The MIDI LED is a setting
+-- (midi_led in minidexed.lua): C++'s MIDI handler flashes it.
 
 local native = require "native"
 local sched = require "sched"
@@ -20,11 +22,17 @@ local sched = require "sched"
 local M = {}
 
 local function no_pin(pin)
+  local used = type(pin) == "number" and require("config").pins_used[pin]
+  if used then return nil, ("GPIO %d: %s uses it"):format(pin, used) end
   return nil, ("GPIO %s: not a pin (0..53)"):format(tostring(pin))
 end
 
+local function in_use(pin)
+  return require("config").pins_used[pin] ~= nil
+end
+
 function M.read(pin)
-  local v = type(pin) == "number" and native.md_gpio_read(pin) or -1
+  local v = type(pin) == "number" and not in_use(pin) and native.md_gpio_read(pin) or -1
   if v < 0 then return no_pin(pin) end
   return v
 end
@@ -35,7 +43,8 @@ local function is_high(level)
 end
 
 function M.write(pin, level)
-  if type(pin) ~= "number" or native.md_gpio_write(pin, is_high(level) and 1 or 0) == 0 then
+  if type(pin) ~= "number" or in_use(pin)
+     or native.md_gpio_write(pin, is_high(level) and 1 or 0) == 0 then
     return no_pin(pin)
   end
   return true

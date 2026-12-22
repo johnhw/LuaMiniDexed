@@ -24,6 +24,7 @@
 #include "sha1.h"
 #include <circle/logger.h>
 #include <circle/timer.h>
+#include <circle/synchronize.h>
 #include <circle/gpiopin.h>
 #include <circle/startup.h>
 #include <circle/memory.h>
@@ -581,12 +582,12 @@ void CLuaEngine::BeginWatch (unsigned nScale)
 void CLuaEngine::EndWatch (void)
 {
 	m_bInTick = false;
-	lua_sethook (m_pState, 0, 0, 0);
+	SetHookSafely (m_pState, false);
 	lj_stop_c = 0;
 
 	unsigned nNow = CTimer::GetClockTicks ();
 	unsigned nUs = nNow - m_nTickStart;
-	if (m_bLate || (m_nLateUs != 0 && nUs >= m_nLateUs * m_nWatchScale))
+	if (m_bLate || (m_nLateUs != 0 && nUs / m_nWatchScale >= Limit (m_nLateUs)))
 	{
 		// m_bLate: the watchdog saw it (the tick may have been timed
 		// again since, md_watchdog_kick)
@@ -696,7 +697,7 @@ void CLuaEngine::Watchdog (void)
 	unsigned nNow = CTimer::GetClockTicks ();
 	unsigned nElapsed = (nNow - m_nTickStart) / m_nWatchScale;
 
-	if (m_nLateUs != 0 && nElapsed >= m_nLateUs)
+	if (m_nLateUs != 0 && nElapsed >= Limit (m_nLateUs))
 	{
 		m_bLate = true;
 	}
@@ -704,7 +705,7 @@ void CLuaEngine::Watchdog (void)
 	// From the last stop: code that caught it (the console's pcall) and
 	// goes on gets the whole limit again, so the rest of the tick is not
 	// stopped too when it takes over one watchdog period
-	if (   (m_nStopUs != 0 && (nNow - m_nStopStart) / m_nWatchScale >= m_nStopUs)
+	if (   (m_nStopUs != 0 && (nNow - m_nStopStart) / m_nWatchScale >= Limit (m_nStopUs))
 	    || PastHardStop (nNow))
 	{
 		// set again every period: the code may catch the error and go on
@@ -712,7 +713,7 @@ void CLuaEngine::Watchdog (void)
 		lj_stop_c = 1;
 	}
 
-	if (m_nRebootUs != 0 && nElapsed >= m_nRebootUs)
+	if (m_nRebootUs != 0 && nElapsed >= Limit (m_nRebootUs))
 	{
 		reboot ();
 	}
@@ -722,18 +723,36 @@ void CLuaEngine::Watchdog (void)
 // it: a hook handler is removed, a failed event is reported)
 // The stop's bookkeeping, from the hook or from LuaJIT's pattern matcher
 // (lj_stop_c_fn, which then raises its own error): true past the hard stop
+// The stop hook set (or taken away) from the main thread with IRQs off: the
+// watchdog's IRQ sets it too, and LuaJIT rewrites its dispatch table in
+// two steps (lj_dispatch_update): one interleaved with the other left the
+// table hooked while the mode said not, or the other way, for good (E8)
+void CLuaEngine::SetHookSafely (lua_State *L, bool bStop)
+{
+	EnterCritical (IRQ_LEVEL);
+	if (bStop)
+	{
+		lua_sethook (L, StopHook, LUA_MASKCOUNT, 100);
+	}
+	else
+	{
+		lua_sethook (L, 0, 0, 0);
+	}
+	LeaveCritical ();
+}
+
 bool CLuaEngine::Stopped (lua_State *L)
 {
-	lua_sethook (L, 0, 0, 0);
+	unsigned nNow = CTimer::GetClockTicks ();
+	s_pThis->m_nStopStart = nNow;	// (first: the IRQ sees no stop due, E8)
+	SetHookSafely (L, false);
 	lj_stop_c = 0;
 	s_pThis->m_nStops++;
-	unsigned nNow = CTimer::GetClockTicks ();
-	s_pThis->m_nStopStart = nNow;
 	if (s_pThis->PastHardStop (nNow))
 	{
 		// (armed again at once: code that catches it and goes on is
 		// stopped too, until the pass ends)
-		lua_sethook (L, StopHook, LUA_MASKCOUNT, 100);
+		SetHookSafely (L, true);
 		return true;
 	}
 	return false;
@@ -749,11 +768,15 @@ void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 	unsigned nNow = CTimer::GetClockTicks ();
 	if (Stopped (L))
 	{
-		luaL_error (L, "watchdog: one pass of Lua ran for over %d s, stopped",
-			    (int) ((nNow - s_pThis->m_nTickBegin) / 1000000));
+		lua_pushfstring (L, "watchdog: one pass of Lua ran for over %d s, stopped",
+				 (int) ((nNow - s_pThis->m_nTickBegin) / 1000000));
+		lua_error (L);
 	}
-	luaL_error (L, "watchdog: Lua ran for over %d ms, stopped",
-		    (int) (s_pThis->m_nStopUs / 1000 * s_pThis->m_nWatchScale));
+	// (no place: the same message wherever it stopped, a C function or a
+	// line of a module's)
+	lua_pushfstring (L, "watchdog: Lua ran for over %d ms, stopped",
+			 (int) (s_pThis->m_nStopUs / 1000 * s_pThis->m_nWatchScale));
+	lua_error (L);
 }
 
 void CLuaEngine::EnableWatchdog (bool bEnable)
@@ -785,7 +808,7 @@ void CLuaEngine::KickWatchdog (void)
 	lj_stop_c = 0;
 	if (m_pState != 0)
 	{
-		lua_sethook (m_pState, 0, 0, 0);
+		SetHookSafely (m_pState, false);
 	}
 	if (s_pHardwareKick != 0)
 	{
@@ -823,7 +846,7 @@ void CLuaEngine::RequestReset (bool bSafe)
 	// Lua is stuck: the main loop cannot do it. Stuck means past the
 	// watchdog's stop (lua.watchdog_stop, ten times at the boot: Lua should
 	// have been stopped by then), and half a second more
-	unsigned nStuckUs = (m_nStopUs != 0 ? m_nStopUs : 500000) * m_nWatchScale + 500000;
+	unsigned nStuckUs = Limit (m_nStopUs != 0 ? m_nStopUs : 500000) * m_nWatchScale + 500000;
 	if (m_bInTick && CTimer::GetClockTicks () - m_nTickStart >= nStuckUs)
 	{
 		reboot ();

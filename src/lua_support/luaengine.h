@@ -165,6 +165,14 @@ private:
 	volatile unsigned m_nTickBegin;		// the tick's start (the log, the hard stop)
 	bool PastHardStop (unsigned nNow) const;
 	static bool Stopped (lua_State *L);
+	static void SetHookSafely (lua_State *L, bool bStop);
+	// A limit (us) as the clock, of 32 bits, can count it at this scale
+	// (lua.watchdog_reboot of 3600 s at the boot's 10 never came: E12)
+	unsigned Limit (unsigned nUs) const
+	{
+		const unsigned nMost = 4000000000u / m_nWatchScale;
+		return nUs < nMost ? nUs : nMost;
+	}
 	static void StopFromC (lua_State *L);
 	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it
 	volatile bool m_bLate;			// this tick ran past m_nLateUs

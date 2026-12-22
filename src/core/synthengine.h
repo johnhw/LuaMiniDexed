@@ -295,6 +295,7 @@ private:
 	unsigned m_nTGDelayFrom[CConfig::AllToneGenerators];
 	unsigned m_nTGDelayTo[CConfig::AllToneGenerators];
 	unsigned m_nTGDelayFade[CConfig::AllToneGenerators];
+	static constexpr float MaxFadeMs = 60000.0f;		// SetFade's longest
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	CEffects m_Effects;
 	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
