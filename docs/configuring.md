@@ -778,7 +778,7 @@ The MIDI menu can also set the thru route, and so can each performance.
 | `midi.thru_ignore_clock` | `false` | `true`: the thru routes leave out the MIDI clock |
 | `midi.thru_ignore_active_sensing` | `false` | `true`: the thru routes leave out active sensing |
 | `midi.expand_pc_across_banks` | `true` | Program changes 0-127 select from four banks in a row (`false`: 0-31 only, in the bank selected) |
-| `midi.ignore_all_notes_off` | `false` | `true`: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not |
+| `midi.ignore_all_notes_off` | `false` | `true`: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not. (Otherwise Omni TGs take it too, and CCs 120 and 123 are taken whatever their value) |
 | `midi.headerless_sysex_voices` | `false` | `true`: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too |
 | `midi.auto_voice_dump_on_pc` | `false` | `true`: a voice selected (by program change or the menus) is sent out as a voice dump on the TG's channel |
 | `midi.voice_dump_device` | `"ttyS1"` | Where those voice dumps go |

@@ -480,18 +480,22 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 
 		switch (pMessage[1])
 		{
+		// (the value should be 0: any is taken, a panic must work)
 		case 120:	// All Sound Off
-			m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, pMessage[2]);
+			m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
 			break;
 
 		case 121:	// Reset All Controllers
 			m_Engine.ResetControllers (nTG);
 			break;
 
-		case 123:	// All Notes Off
-			if (ucTGChannel != OmniMode && !m_bIgnoreAllNotesOff)
+		case 123:	// All Notes Off: Omni TGs too (MIDI lets them ignore
+				// it, but the default performance is all Omni: a DAW's
+				// panic did nothing). midi.ignore_all_notes_off for a
+				// device that sends it when it should not
+			if (!m_bIgnoreAllNotesOff)
 			{
-				m_Engine.SetTGControl (nTG, CSynthEngine::TGControlNotesOff, pMessage[2]);
+				m_Engine.SetTGControl (nTG, CSynthEngine::TGControlNotesOff, 0);
 			}
 			break;
 		}
