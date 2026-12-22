@@ -16,6 +16,16 @@
 #                      ~/build/MiniDexed/sdcard/kernel8-rpi4.img), bring the
 #                      card's Lua modules up to date with it (lua-sync), and
 #                      reboot (FTP's BYE). --no-lua: the kernel only.
+#   try [FILE]         a kernel on trial first, for a Pi nobody can power-cycle:
+#                      copied as kernel8-try.img, with tryboot.txt (config.txt
+#                      naming it), then booted once by the firmware's tryboot
+#                      flag (native.md_tryboot, over the console). If it comes
+#                      up as the new build (buildinfo's describe), it is copied
+#                      as kernel8-rpi4.img and booted again; if it hangs, the
+#                      hardware watchdog's reset boots config.txt's kernel, the
+#                      old one, and nothing is copied. Builds told apart by
+#                      describe: commit before. --wait S: how long to wait for
+#                      each boot (90). --no-lua as for kernel.
 #   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
 #                      with the build clone, then reboot (--no-reboot: not)
 #   put LOCAL REMOTE   copy a file (REMOTE from the card's root, e.g.
@@ -254,6 +264,87 @@ def console_reset(ip):
 	return r.returncode == 0
 
 
+def console_lua(ip, code, seconds=5):
+	"""Runs code in Lua over the console; its output, or "" if none"""
+	port = os.environ.get("MINIDEXED_SERIAL") or f"tcp:{ip}"
+	r = subprocess.run([sys.executable, os.path.join(HERE, "hwconsole.py"), "-p", port, "send",
+			    "-t", str(seconds), "lua " + code], check=False, capture_output=True,
+			   text=True, timeout=seconds + 30)
+	return r.stdout
+
+
+def running_build(ip):
+	"""The running build's describe, or None if the console does not answer"""
+	import re
+	try:
+		out = console_lua(ip, 'print("BUILD=" .. require("buildinfo").describe)', 3)
+	except subprocess.TimeoutExpired:
+		return None
+	m = re.search(r"lua: BUILD=(\S+)", out)
+	return m.group(1) if m else None
+
+
+def clone_build(clone):
+	"""The describe of the build in clone (src/lua/buildinfo.lua)"""
+	import re
+	with open(os.path.join(clone, "src", "lua", "buildinfo.lua")) as f:
+		m = re.search(r'describe = "([^"]*)"', f.read())
+	return m.group(1) if m else None
+
+
+def wait_build(ip, seconds):
+	"""Waits for the console after a reboot: the build then running, or None"""
+	time.sleep(8)
+	end = time.time() + seconds
+	while time.time() < end:
+		b = running_build(ip)
+		if b:
+			return b
+		time.sleep(3)
+	return None
+
+
+def try_kernel(a):
+	clone = clone_of(a.file, a.clone)
+	new = clone_build(clone)
+	old = running_build(a.ip)
+	print(f"running: {old}; on trial: {new}")
+	if not new:
+		sys.exit("deploy: the clone has no buildinfo")
+	if old == new:
+		sys.exit("deploy: that build is already running (commit first: builds are told apart by describe)")
+	ftp = connect(a.ip, a.port)
+	if not a.no_lua and not lua_sync(ftp, clone, a.file):
+		close(ftp)
+		sys.exit(1)
+	put(ftp, a.file, remote("kernel8-try.img"))
+	buf = io.BytesIO()
+	ftp.retrbinary("RETR " + remote("config.txt"), buf.write)
+	config = buf.getvalue().decode("latin-1")
+	tryboot = config.replace("kernel=kernel8-rpi4.img", "kernel=kernel8-try.img")
+	if tryboot == config:
+		close(ftp)
+		sys.exit("deploy: config.txt names no kernel8-rpi4.img: no trial")
+	ftp.storbinary("STOR " + remote("tryboot.txt"), io.BytesIO(tryboot.encode("latin-1")))
+	close(ftp)
+	out = console_lua(a.ip, 'print("TRY=" .. tostring(require("native").md_tryboot()))', 3)
+	# (a reboot leaves nothing printed; an old kernel has no md_tryboot)
+	if "TRY=0" in out or "missing declaration" in out or "attempt to call" in out:
+		sys.exit("deploy: the running kernel did not reboot for the trial:\n" + out)
+	print("trial boot ...")
+	got = wait_build(a.ip, a.wait)
+	if got != new:
+		sys.exit(f"deploy: the trial failed (now running: {got}); the card's kernel is unchanged")
+	print(f"trial ok: {got}; installing it")
+	ftp = connect(a.ip, a.port)
+	put(ftp, a.file, remote("kernel8-rpi4.img"))
+	bye(ftp)
+	got = wait_build(a.ip, a.wait)
+	if got != new:
+		sys.exit(f"deploy: after installing, running: {got} (not {new})")
+	print(f"installed: {got}")
+
+
 def main():
 	p = argparse.ArgumentParser(description="MiniDexed's SD card over FTP")
 	p.add_argument("--ip", default=os.environ.get("MINIDEXED_IP"))
@@ -268,6 +359,11 @@ def main():
 	s.add_argument("file", nargs="?", default=DefaultKernel)
 	s.add_argument("--no-lua", action="store_true")
 	s.add_argument("--clone")
+	s = sub.add_parser("try")
+	s.add_argument("file", nargs="?", default=DefaultKernel)
+	s.add_argument("--no-lua", action="store_true")
+	s.add_argument("--clone")
+	s.add_argument("--wait", type=int, default=90)
 	s = sub.add_parser("lua-sync")
 	s.add_argument("--clone", default=DefaultClone)
 	s.add_argument("--no-reboot", action="store_true")
@@ -292,6 +388,9 @@ def main():
 	User = a.user or User
 	Password = a.password or Password
 
+	if a.cmd == "try":
+		try_kernel(a)
+		return
 	ftp = connect(a.ip, a.port)
 	if a.cmd == "lua":
 		for f in a.files:

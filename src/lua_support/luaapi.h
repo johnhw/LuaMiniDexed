@@ -436,6 +436,11 @@ extern "C"
 	\
 	/* System (synthapi.cpp) */ \
 	X (void, md_reboot, (void)) \
+	/* As md_reboot, the next boot only from tryboot.txt (the firmware's */ \
+	/* one-shot flag: a kernel on trial; any later reset boots */ \
+	/* config.txt's again). 0 if the firmware refused the flag (no */ \
+	/* reboot then) */ \
+	X (int, md_tryboot, (void)) \
 	/* The boot-loop guard (bootguard.h): this boot's safe level (0: */ \
 	/* normal), the boots before that did not finish, why the last */ \
 	/* ended ("" if it went well), 1 if the reset button was held */ \

@@ -605,6 +605,22 @@ void md_reboot (void)
 	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
 }
 
+// (tools/deploy.py's "try": a kernel that hangs is reset by the watchdog
+// into the old one)
+int md_tryboot (void)
+{
+	static const u32 PropTagSetRebootFlags = 0x00038064;	// (Linux's RPI_FIRMWARE_SET_REBOOT_FLAGS)
+	CBcmPropertyTags Tags;
+	TPropertyTagSimple Flags;
+	Flags.nValue = 1;					// tryboot
+	if (!Tags.GetTag (PropTagSetRebootFlags, &Flags, sizeof Flags, 4))
+	{
+		return 0;
+	}
+	CBootGuard::Reboot ();
+	return 1;
+}
+
 // The logger's device at log level 0: writes nothing. (Circle's
 // CNullDevice registers itself by name, which a static object cannot.)
 class CLogSink : public CDevice
