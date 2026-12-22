@@ -174,6 +174,15 @@ HID pads, wired Xbox 360 and Xbox One, PS3, PS4 and Switch Pro.
   32 x 32 at 96 kHz and 64 x 32 at 48 kHz. They should still fit at the same polyphony.
   Lowering polyphony a little to make room is possible, but the aim is that these
   basic, already optimised modes keep their speed.
+- **The baseline (2026-12-22, .233, main c0369ac; logs in ~/build/tgperf):**
+  - synthbench: 1867 ns a note a block (lua-1.4.1 2236; lua-1.5 about 1861, by f1c484b:
+    `releasing.md`'s table). Every hash 350aa0e4.
+  - load.sh, the longest chunk of each step (it varies by several % from run to run):
+    16 x 32 at 192 kHz (chunk 1024): 97% at most, passed. 32 x 32 at 96 kHz (chunk 256):
+    100% at most (1328 of 1333 us), passed. 64 x 32 at 48 kHz (chunk 256): "all notes on"
+    86-102% over four runs, one of them over; f1c484b, before the synth work, 98% in each
+    of three. So the synth work changed nothing measurable, but none of the three has
+    any room left: a feature that costs an unextended TG anything shows here first.
 - **Extended mode, if needed:** if a feature can't be kept that cheap otherwise, it goes
   behind an extended mode set for each TG, chosen once a block, not tested per sample.
   Prefer not to need it. Extended modes may cost more CPU, within reason.
