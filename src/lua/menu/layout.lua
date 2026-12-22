@@ -109,7 +109,10 @@ M.Format = {
   pan = to_pan,
   midi_channel = to_midi_channel,
   on_off = to_on_off,
-  algorithm = function(v) return tostring(v + 1) end,
+  algorithm = function(v)               -- (33-64: a script's, with its name)
+    local name = v >= 32 and package.loaded.algorithms and package.loaded.algorithms.name(v + 1)
+    return name and ("%d %s"):format(v + 1, name) or tostring(v + 1)
+  end,
   lfo_wave = choice(voices.Waves, 1),     -- (Waves[0]: triangle)
   transpose = function(v) return to_note(v + 36) end,         -- (0: C1, 24: C3)
   breakpoint = function(v) return to_note(v + 21) end,        -- (0: A-1)

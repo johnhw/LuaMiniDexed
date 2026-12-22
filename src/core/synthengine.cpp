@@ -20,6 +20,7 @@
 #include "synthengine.h"
 #include "common.h"
 #include "trace.h"
+#include "fm_core.h"
 #include "ramp.h"
 #include "arm_scale_zip_f32.h"
 #include <string.h>
@@ -967,8 +968,9 @@ void CSynthEngine::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, uns
 }
 
 // The largest value of each byte of a voice (the DX7's VCED order: OP6
-// first, 21 bytes an operator). The engine checks none of them: an
-// algorithm above 31 indexes past its table of algorithms (and its signal
+// first, 21 bytes an operator; the algorithm up to 63: 33-64 are a
+// script's, md_algorithm_set). The engine checks none of them: an
+// algorithm above 63 indexes past its table of algorithms (and its signal
 // buffers), a feedback above 7 shifts by a negative count. Every voice
 // byte comes in through LoadVoice or WriteVoice, which hold to these, and
 // Lua reads them (md_voice_byte_max: lua/voices.lua's Max). 0 past the voice.
@@ -984,7 +986,7 @@ uint8_t CSynthEngine::VoiceByteMax (unsigned nOffset)
 	static const uint8_t VoiceMax[] =
 	{
 		99, 99, 99, 99, 99, 99, 99, 99,	// 126: pitch EG rates, levels
-		31, 7, 1,			// 134: algorithm, feedback, osc sync
+		FmCore::Algorithms - 1, 7, 1,	// 134: algorithm, feedback, osc sync
 		99, 99, 99, 99, 1, 5, 7,	// 137: LFO speed .. wave, pitch mod sens
 		48				// 144: transpose
 	};

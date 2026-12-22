@@ -103,7 +103,7 @@ function M.run(log)
   check(synth.tg_state(1).op_mask == 0x3F - 16, "set: OP2 off in the TG")
 
   for _, case in ipairs {
-    { { algorithm = 33 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },
+    { { algorithm = 65 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },
     { { lfo = { wave = "noise" } }, "lfo.wave" }, { { ops = { nil, { rates = { 1, 2, 100 } } } }, "ops[2].rates[3]" },
     { { name = 7 }, "name" }, { { osc_sync = 1 }, "osc_sync" },
   } do

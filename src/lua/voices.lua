@@ -328,6 +328,9 @@ function M.pack(v)
     p[j + 16] = v[i + 19]
   end
   for k = 0, 8 do p[102 + k] = v[126 + k] end
+  if v[M.Algorithm] > 31 then           -- a script's (33-64): a bank holds 1-32
+    p[110] = require("algorithms").fallback(v[M.Algorithm] + 1) - 1
+  end
   p[111] = bor(band(v[135], 7), lshift(band(v[136], 1), 3))
   for k = 0, 3 do p[112 + k] = v[137 + k] end
   p[116] = bor(band(v[141], 1), lshift(band(v[142], 7), 1), lshift(band(v[143], 7), 4))

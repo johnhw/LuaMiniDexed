@@ -54,7 +54,7 @@ package.preload.native = function()
             end },
     { __index = function() return function() return 0 end end })
 end
-local json = require "jsonout"
+local json = require("json").encode      -- (the Pi's own writer, on one line)
 local ffi = require "ffi"
 local patch = require "patch"
 local tx81z = require "tx81z"
@@ -88,7 +88,7 @@ local cases = {
   { name = "A NAME LONGER THAN TEN", ops = { E, { on = false }, E, { on = false }, E, E } },
   { name = "tab\there\127", transpose = -24 },
   { ops = { E, { wave = "W5" }, E, E, E, { eg_shift = 48, amount_velocity = 3 } } },    -- (an extension)
-  { algorithm = 33 }, { algorithm = 0 }, { transpose = 25 }, { feedback = 8 }, { osc_sync = 1 },
+  { algorithm = 65 }, { algorithm = 0 }, { transpose = 25 }, { feedback = 8 }, { osc_sync = 1 },
   { lfo = { wave = "ramp" } }, { name = 12 },
   { ops = { { detune = 8 }, E, E, E, E, E } }, { ops = { { coarse = 1.5 }, E, E, E, E, E } },
   { ops = { { left_curve = "lin" }, E, E, E, E, E } }, { ops = { { mode = 1 }, E, E, E, E, E } },
@@ -110,7 +110,7 @@ for _, data in ipairs({
   with(good, 162, (good:byte(162) + 1) % 128),          -- the checksum
   with(good, 2, 0x41),                                  -- not Yamaha's
   with(good, 6, 0x1C),                                  -- not a single voice
-  resum(with(good, 7 + 134, 32)),                               -- algorithm 33
+  resum(with(good, 7 + 134, 64)),                               -- algorithm 65
   resum(with(good, 7 + 20, 15)),                                -- detune past 14
   resum(with(good, 7 + 145, 200)),                      -- a name byte past 127
   good:sub(1, 162),
@@ -189,7 +189,7 @@ for _, tg in ipairs({
   { voice_data = onoff },
   { voice_data = onoff, ops_on = 63 },
   { voice_data = epiano, ops_on = 21 },
-  { voice_data = voice({ algorithm = 40 }), pan = 10 },
+  { voice_data = voice({ algorithm = 70 }), pan = 10 },
   { voice_data = voice({ ops = op({ wave = "W5", tx81z = { mode = "fixed", coarse = 3 } }) }) },
   { voice_data = voice({ ops = op({ wave = "W5" }) }), ops = { [2] = { eg_shift = 24 } } },
   { voice_data = out.rom[11].bytes:gsub("..", "%0 "):sub(1, -2), ops = { [3] = { wave = "W6" } }, ops_on = 62 },

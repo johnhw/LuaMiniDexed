@@ -60,7 +60,8 @@ and on again: a note played, from the keyboard or MIDI, does not.
   [Copy and paste](#copy-and-paste)).
 - **Voice:** the bank and voice picker, the name, the algorithm (with its
   diagram), feedback, transpose, oscillator sync and pitch modulation
-  sensitivity.
+  sensitivity. Algorithms 33-64 are the Pi's scripts' own: the editor
+  keeps the number, but plays and draws them as algorithm 1.
 - **LFO** and **Pitch EG** (with the DX7II's range and velocity switch;
   **Random pitch**, the TX802's, is with the voice).
 - **OP1 to OP6:** each operator's level, frequency, detune, keyboard

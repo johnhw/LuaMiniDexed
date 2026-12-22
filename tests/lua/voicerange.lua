@@ -1,7 +1,7 @@
 -- Test of the voice bytes' ranges (CMiniDexed::LoadVoice, WriteVoice).
 -- Run with the console command "test voicerange".
 --
--- The engine checks no voice byte: an algorithm above 31 read past its
+-- The engine checks no voice byte: an algorithm above 63 read past its
 -- table of algorithms (and could write past its signal buffers), a
 -- feedback above 7 shifted by a negative count. A voice parameter SysEx
 -- (F0 43 1n 01 06 63 F7: algorithm 100) or a single voice dump with a good
@@ -62,12 +62,12 @@ function M.run(log)
   local function on_edit(tg, offset, value) edits[offset] = value return true end
   hooks.on("voice.edited", on_edit, { owner = false, order = -1000 })
   local cases = {
-    { 134, 99, 31, "algorithm 100" }, { 135, 99, 7, "feedback 99" },
+    { 134, 99, 63, "algorithm 100" }, { 135, 99, 7, "feedback 99" },
     { 136, 5, 1, "osc sync 5" }, { 142, 9, 5, "LFO wave 9" },
     { 144, 60, 48, "transpose 60" }, { 143, 9, 7, "pitch mod sens 9" },
     { 5 * 21 + 18, 40, 31, "OP1 coarse 40" }, { 5 * 21 + 20, 20, 14, "OP1 detune 20" },
     { 5 * 21 + 11, 9, 3, "OP1 left curve 9" }, { 5 * 21 + 16, 120, 99, "OP1 level 120" },
-    { 145, 122, 122, "name 'z'" }, { 134, 200, 31, "algorithm 200 (a byte over 127)" },
+    { 145, 122, 122, "name 'z'" }, { 134, 200, 63, "algorithm 200 (a byte over 127)" },
     { 134, 4, 4, "algorithm 5" },
   }
   for _, c in ipairs(cases) do
@@ -87,7 +87,7 @@ function M.run(log)
   local wild = ffi.new("uint8_t[156]")
   ffi.fill(wild, 156, 127)
   synth.voice_load(1, wild)
-  check(byte(134) == 31 and byte(135) == 7, "voice of 127s: algorithm 32, feedback 7")
+  check(byte(134) == 63 and byte(135) == 7, "voice of 127s: algorithm 64, feedback 7")
   check(byte(0) == 99 and byte(18) == 31 and byte(20) == 14 and byte(144) == 48,
     "voice of 127s: rates, coarse, detune, transpose in range")
   check(byte(145) == 127, "voice of 127s: name kept")
@@ -102,7 +102,7 @@ function M.run(log)
   dump[161], dump[162] = voices.checksum(dump, 6, 155), 0xF7
   check(synth.sysex_kind(1, dump, 163) == "voice", "voice dump: checksum good")
   synth.sysex_voice_load(1, dump)
-  check(byte(134) == 31 and byte(135) == 7, "voice dump: algorithm 32, feedback 7")
+  check(byte(134) == 63 and byte(135) == 7, "voice dump: algorithm 64, feedback 7")
   plays("voice dump of algorithm 128")
 
   -- Lua's limits are the engine's (voices.Max): patch tables and the menus
@@ -114,10 +114,10 @@ function M.run(log)
   end
   check(agree, "voices.Max is the engine's")
   check(N.md_voice_byte_max(voices.VoiceSize) == 0, "no byte past the voice")
-  check(patch.from_table({ algorithm = 32 }) ~= nil, "patch: algorithm 32 accepted")
-  check(patch.from_table({ algorithm = 33 }) == nil, "patch: algorithm 33 refused")
+  check(patch.from_table({ algorithm = 64 }) ~= nil, "patch: algorithm 64 accepted (33-64: a script's)")
+  check(patch.from_table({ algorithm = 65 }) == nil, "patch: algorithm 65 refused")
   check(patch.from_table({ ops = { { coarse = 32 } } }) == nil, "patch: coarse 32 refused")
-  check(menus.VoiceParameters.algorithm.max == 31
+  check(menus.VoiceParameters.algorithm.max == 63
         and menus.VoiceParameters.feedback.max == 7
         and menus.OPParameters.detune.max == 14
         and menus.OPParameters.rate1.max == 99, "menus: the engine's ranges")

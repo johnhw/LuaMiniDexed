@@ -1198,7 +1198,7 @@ voice_data = { name = "BELL", algorithm = 5, feedback = 6,
 | Field | Values |
 |---|---|
 | `name` | up to 10 characters |
-| `algorithm` | 1-32 |
+| `algorithm` | 1-32, or 33-64: a script's ([Algorithms of your own](using_lua.md#algorithms-of-your-own)) |
 | `feedback` | 0-7 |
 | `osc_sync` | `true` or `false` |
 | `transpose` | -24 to 24 semitones (0: C3) |

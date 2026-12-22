@@ -296,6 +296,10 @@ extern "C"
 	/* Key curve nCurve (1-16; an operator's key_curve): an output level */ \
 	/* offset (-127..127) for each of the 128 notes, every TG's; 0: none */ \
 	X (void, md_key_curve_set, (unsigned nCurve, const int8_t *pCurve)) \
+	/* Algorithm n (33-64) of a script's: the engine's flag bytes, OP6 */ \
+	/* first (lua/algorithms.lua compiles them); NULL: as algorithm 1 */ \
+	/* again. 1, or 0 if n or a flag is not valid (nothing changed). */ \
+	X (int, md_algorithm_set, (unsigned n, const uint8_t *pFlags)) \
 	/* The frequency an extension's TX81Z system gives (the engine's tables): */ \
 	/* the ratio (system 1), Hz (2), 0 for the DX7's own (lua/tx81z.lua) */ \
 	X (double, md_tx81z_freq, (const uint8_t *pExt)) \

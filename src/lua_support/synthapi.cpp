@@ -25,6 +25,7 @@
 #include "bootguard.h"
 #include "minidexed.h"
 #include "fm_op_kernel.h"
+#include "fm_core.h"
 #include "mididevice.h"
 #include "midiparser.h"
 #include "effect_param.h"
@@ -519,6 +520,11 @@ void md_tg_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
 unsigned md_op_ext_max (unsigned nField)
 {
 	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
+}
+
+int md_algorithm_set (unsigned n, const uint8_t *pFlags)
+{
+	return n >= 33 && n <= FmCore::Algorithms && FmCore::set_algorithm ((int) n - 1, pFlags) ? 1 : 0;
 }
 
 void md_key_curve_set (unsigned nCurve, const int8_t *pCurve)

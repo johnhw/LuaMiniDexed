@@ -485,6 +485,7 @@ function M.key_curve(n, spec)
   return true
 end
 for n = 1, M.KeyCurves do native.md_key_curve_set(n, nil) end   -- (none until a script's)
+require "algorithms"            -- (and algorithms 33-64 as 1, until a script's)
 
 -- A voice parameter by its path (voices.lua's fields): the voice's own
 -- ("algorithm", "lfo.speed") or an operator's ("op3.level", "op1.on").
