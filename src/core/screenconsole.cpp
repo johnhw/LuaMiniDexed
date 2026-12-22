@@ -28,6 +28,7 @@
 #include <circle/interrupt.h>
 #include <circle/synchronize.h>
 #include <circle/timer.h>
+#include <circle/logger.h>
 #include <string.h>
 #include <stddef.h>
 #include <math.h>
@@ -217,11 +218,22 @@ bool CScreenConsole::Start (void)
 	    || !m_pFrameBuffer->Initialize ()
 	    || m_pFrameBuffer->GetWidth () != Width
 	    || m_pFrameBuffer->GetHeight () != Height
-	    || m_pFrameBuffer->GetDepth () != 16)
+	    || m_pFrameBuffer->GetDepth () != 16
+	    // (the three above are what was asked for: the firmware's own
+	    // reply is the pitch and the size. A smaller framebuffer, as
+	    // config.txt's max_framebuffer_width gives, had each frame's DMA
+	    // write past its end)
+	    || m_pFrameBuffer->GetPitch () < Width * sizeof (u16)
+	    || m_pFrameBuffer->GetSize () < m_pFrameBuffer->GetPitch () * Height)
 	{
+		unsigned nPitch = m_pFrameBuffer != 0 ? m_pFrameBuffer->GetPitch () : 0;
+		unsigned nSize = m_pFrameBuffer != 0 ? m_pFrameBuffer->GetSize () : 0;
 		delete m_pFrameBuffer;
 		m_pFrameBuffer = 0;
 		Stop ();
+		CLogger::Get ()->Write ("screen", LogWarning,
+					"No framebuffer of %ux%u (pitch %u, %u bytes): no screen",
+					Width, Height, nPitch, nSize);
 		return false;
 	}
 
