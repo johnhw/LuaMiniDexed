@@ -20,6 +20,7 @@
 #include "synthengine.h"
 #include "common.h"
 #include "trace.h"
+#include "fm_core.h"
 #include "ramp.h"
 #include "arm_scale_zip_f32.h"
 #include <string.h>
@@ -967,8 +968,9 @@ void CSynthEngine::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, uns
 }
 
 // The largest value of each byte of a voice (the DX7's VCED order: OP6
-// first, 21 bytes an operator). The engine checks none of them: an
-// algorithm above 31 indexes past its table of algorithms (and its signal
+// first, 21 bytes an operator; the algorithm up to 63: 33-64 are a
+// script's, md_algorithm_set). The engine checks none of them: an
+// algorithm above 63 indexes past its table of algorithms (and its signal
 // buffers), a feedback above 7 shifts by a negative count. Every voice
 // byte comes in through LoadVoice or WriteVoice, which hold to these, and
 // Lua reads them (md_voice_byte_max: lua/voices.lua's Max). 0 past the voice.
@@ -984,7 +986,7 @@ uint8_t CSynthEngine::VoiceByteMax (unsigned nOffset)
 	static const uint8_t VoiceMax[] =
 	{
 		99, 99, 99, 99, 99, 99, 99, 99,	// 126: pitch EG rates, levels
-		31, 7, 1,			// 134: algorithm, feedback, osc sync
+		FmCore::Algorithms - 1, 7, 1,	// 134: algorithm, feedback, osc sync
 		99, 99, 99, 99, 1, 5, 7,	// 137: LFO speed .. wave, pitch mod sens
 		48				// 144: transpose
 	};
@@ -1074,6 +1076,12 @@ void CSynthEngine::SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset)
 	m_pTG[nTG]->setOpAmountOffset ((uint8_t) nOp, nOffset);	// (held to -99..99)
 }
 
+void CSynthEngine::SetOpGain (unsigned nTG, unsigned nOp, int nGain)
+{
+	if (nTG >= m_nToneGenerators || nOp >= 6) return;
+	m_pTG[nTG]->setOpGain ((uint8_t) nOp, nGain);		// (held to -99..99)
+}
+
 // A TG's voice (156 bytes), for saving a performance. Dexed loads only the
 // first 155 and never sets the last, so it would be whatever the heap held.
 void CSynthEngine::GetVoice (unsigned nTG, uint8_t *pVoice)
@@ -1149,6 +1157,7 @@ static const char *CurveTargetNames[CCurves::TargetUnknown] =
 {
 	"", "tg_param", "master_volume", "fx",
 	"op1.amount", "op2.amount", "op3.amount", "op4.amount", "op5.amount", "op6.amount",
+	"op1.gain", "op2.gain", "op3.gain", "op4.gain", "op5.gain", "op6.gain",
 };
 
 // An operator's amount offset target: its operator (0..5), else 6
@@ -1156,6 +1165,13 @@ static unsigned CurveOp (unsigned nTarget)
 {
 	return nTarget >= CCurves::TargetOp1Amount && nTarget <= CCurves::TargetOp6Amount
 		? nTarget - CCurves::TargetOp1Amount : 6;
+}
+
+// An operator's gain target: its operator (0..5), else 6
+static unsigned CurveGainOp (unsigned nTarget)
+{
+	return nTarget >= CCurves::TargetOp1Gain && nTarget <= CCurves::TargetOp6Gain
+		? nTarget - CCurves::TargetOp1Gain : 6;
 }
 
 // A TG parameter target's argument: the parameter and the TG
@@ -1170,7 +1186,7 @@ bool CSynthEngine::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 		return false;
 	}
 	*ppName = CurveTargetNames[nTarget];
-	bool bOp = CurveOp (nTarget) < 6;
+	bool bOp = CurveOp (nTarget) < 6 || CurveGainOp (nTarget) < 6;
 	*pPerTG = bOp || nTarget == CCurves::TargetTGParam;
 	*pMin = bOp ? -99.0f : 0.0f;
 	*pMax = bOp ? 99.0f : nTarget == CCurves::TargetMasterVolume ? 1.0f
@@ -1207,6 +1223,10 @@ void CSynthEngine::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 	{
 		SetOpAmountOffset (nTG, CurveOp (nTarget), (int) lrintf (Clamp (fValue, -99.0f, 99.0f)));
 	}
+	else if (CurveGainOp (nTarget) < 6)
+	{
+		SetOpGain (nTG, CurveGainOp (nTarget), (int) lrintf (Clamp (fValue, -99.0f, 99.0f)));
+	}
 }
 
 void CSynthEngine::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
@@ -1231,6 +1251,10 @@ void CSynthEngine::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 	if (CurveOp (nTarget) < 6)
 	{
 		SetOpAmountOffset (nTG, CurveOp (nTarget), 0);
+	}
+	else if (CurveGainOp (nTarget) < 6)
+	{
+		SetOpGain (nTG, CurveGainOp (nTarget), 0);
 	}
 }
 
@@ -1258,6 +1282,11 @@ float CSynthEngine::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplie
 	{
 		if (nTG >= m_nToneGenerators) return NAN;
 		return bApplied ? m_pTG[nTG]->getOpAmountOffset ((uint8_t) CurveOp (nTarget)) : 0.0f;
+	}
+	if (CurveGainOp (nTarget) < 6)
+	{
+		if (nTG >= m_nToneGenerators) return NAN;
+		return bApplied ? m_pTG[nTG]->getOpGain ((uint8_t) CurveGainOp (nTarget)) : 0.0f;
 	}
 	return NAN;
 }

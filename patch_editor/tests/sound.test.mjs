@@ -140,7 +140,7 @@ test('an operator\'s extension and its table', async () => {
 	r.sound.sync(edit);
 	const ext = r.calls('ed_op_ext');
 	assert.equal(ext.length, 2);
-	assert.deepEqual([...ext[0][3]], [16, 40, 6, 3, 0, 0, 0, 0, 2]);
+	assert.deepEqual([...ext[0][3]], [16, 40, 6, 3, 0, 0, 0, 0, 2, 0, 0, 0, 0]);
 	assert.equal(r.calls('ed_wave_table').length, 1, 'one table for both');
 	const tables = r.calls('ed_op_table');
 	assert.deepEqual(tables.map(c => c.slice(1)), [[0, 0, 0], [1, 3, 0]]);
@@ -150,8 +150,18 @@ test('an operator\'s extension and its table', async () => {
 	r.log.length = 0;
 	edit.tg[0].voice_data.ops[0].tx81z = { mode: 'fixed', coarse: 8, fine: 2, range: 3 };
 	r.sound.sync(edit);
-	assert.deepEqual([...r.calls('ed_op_ext')[0][3]], [16, 40, 6, 3, 2, 8, 2, 3, 2]);
+	assert.deepEqual([...r.calls('ed_op_ext')[0][3]], [16, 40, 6, 3, 2, 8, 2, 3, 2, 0, 0, 0, 0]);
 	assert.ok(r.calls('ed_write_voice').length > 0, 'the DX7 frequency nearest it written too');
+
+	// the key curve (OP2's); the voice's own, in OP1's bytes
+	r.log.length = 0;
+	edit.tg[0].voice_data.ops[1].key_curve = 5;
+	Object.assign(edit.tg[0].voice_data, { random_pitch: 3, pitch_eg_range: 1, pitch_eg_velocity: true });
+	r.sound.sync(edit);
+	const ext2 = r.calls('ed_op_ext');
+	assert.deepEqual(ext2.map(c => c[2]), [0, 1]);
+	assert.deepEqual([...ext2[0][3]].slice(9), [0, 3, 2, 1]);
+	assert.deepEqual([...ext2[1][3]].slice(9), [5, 0, 0, 0]);
 });
 
 test('responses through the engine\'s curves', async () => {

@@ -203,6 +203,27 @@ function M.run(log)
   check(jump < 0.05, "no jumps")
   modmatrix.clear()
 
+  -- key sync: a note on (of its channel) starts the LFO again
+  local sched = require "sched"
+  check(modmatrix.lfo(1, { shape = "saw", rate = 1, key_sync = true, channel = 3 }), "a key-synced LFO")
+  check(not modmatrix.lfo(2, { rate = 1, key_sync = 1 }) and not modmatrix.lfo(2, { rate = 1, channel = 17 }),
+        "key_sync and channel checked")
+  local rk = modmatrix.route { source = "lfo1", target = "op2.gain", tg = 1, depth = 20 }
+  check(rk ~= nil, "a route to op2.gain")
+  midi.input("virtual", 0x92, 60, 100)
+  local t = sched.now()
+  check(math.abs(modmatrix.value("lfo1", nil, t) + 1) < 0.02, "a note on: the saw at its start")
+  check(math.abs(modmatrix.value("lfo1", nil, t + 250000) + 0.5) < 0.02, "a quarter second on: a quarter up")
+  midi.input("virtual", 0x93, 60, 100)                  -- (channel 4: not its)
+  check(math.abs(modmatrix.value("lfo1", nil, t + 250000) + 0.5) < 0.02, "another channel's note: not again")
+  midi.input("virtual", 0x82, 60, 0)
+  midi.input("virtual", 0x83, 60, 0)
+  run()
+  local gv = value("op2.gain", 1)
+  check(gv and gv >= -20 and gv <= 20, "op2.gain: a target, within the depth")
+  modmatrix.remove(rk)
+  modmatrix.clear()
+
   -- any numeric TG setting the engine takes has an audio-rate form
   -- (CCurves::TargetTGParam): portamento.time glides on a curve, in its
   -- own units, and the setting stays

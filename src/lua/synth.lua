@@ -370,6 +370,17 @@ function M.amount_offset(tg, op, x)
   return true
 end
 
+-- An operator's gain, -99 to 99 steps of 0.75 dB (-74 to +74 dB) added to
+-- its level in every note (after its envelope); never saved, and 0 again
+-- at a voice load. The "opN.gain" curve targets (modmatrix) set it too:
+-- a tremolo, a fade or a crossfade of one operator, at audio rate.
+function M.op_gain(tg, op, x)
+  if not state(tg) then return no_tg(tg) end
+  if not is_op(op) then return no_op(op) end
+  native.md_tg_op_gain(tg, op, math.floor(x))
+  return true
+end
+
 -- One operator's extension (ExtSize bytes; all 0: none)
 function M.op_ext(tg, op, bytes)
   if not state(tg) then return no_tg(tg) end
@@ -411,6 +422,71 @@ function M.wave(tg, op)
   return w.name, params
 end
 
+-- Key curve n (1 to M.KeyCurves): the output level an operator with
+-- key_curve = n has at each note, in place of the DX7's level scaling (the
+-- DX7II's fractional scaling), every TG's. A unit is an output level step
+-- of the DX7's scaling (about 0.75 dB), -127 to 127: negative quieter.
+-- spec: a function(note) -> offset (note 0-127); a list of { note, offset }
+-- points (straight between them, the ends held); 128 numbers (note 0
+-- first); nil: none (0 everywhere). true, or nil and why. Lua's start sets
+-- every curve to none: scripts define them (SD:/lua/scripts).
+M.KeyCurves = 16
+M.key_curves = {}               -- [n] = the 128 offsets set (note 0 first)
+local curve_buf = ffi.new("int8_t[128]")
+function M.key_curve(n, spec)
+  if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > M.KeyCurves then
+    return nil, ("key curve: %s is not 1-%d"):format(tostring(n), M.KeyCurves)
+  end
+  local values = {}
+  if spec == nil then
+    for i = 1, 128 do values[i] = 0 end
+  elseif type(spec) == "function" then
+    for i = 1, 128 do
+      local ok, v = pcall(spec, i - 1)
+      if not ok then return nil, "key curve: " .. tostring(v) end
+      values[i] = v
+    end
+  elseif type(spec) == "table" and type(spec[1]) == "table" then
+    local pts = {}
+    for i, p in ipairs(spec) do
+      if type(p[1]) ~= "number" or type(p[2]) ~= "number" then
+        return nil, ("key curve: point %d is not { note, offset }"):format(i)
+      end
+      pts[i] = p
+    end
+    table.sort(pts, function(a, b) return a[1] < b[1] end)
+    for i = 1, 128 do
+      local x, v = i - 1, nil
+      if x <= pts[1][1] then v = pts[1][2]
+      elseif x >= pts[#pts][1] then v = pts[#pts][2]
+      else
+        for k = 2, #pts do
+          local a, b = pts[k - 1], pts[k]
+          if x <= b[1] then v = a[2] + (b[2] - a[2]) * (x - a[1]) / (b[1] - a[1]) break end
+        end
+      end
+      values[i] = v
+    end
+  elseif type(spec) == "table" and #spec == 128 then
+    for i = 1, 128 do values[i] = spec[i] end
+  else
+    return nil, "key curve: a function, a list of { note, offset } or 128 numbers"
+  end
+  for i = 1, 128 do
+    local v = values[i]
+    if type(v) ~= "number" or v ~= v then
+      return nil, ("key curve: note %d: %s is not a number"):format(i - 1, tostring(v))
+    end
+    v = math.max(-127, math.min(127, math.floor(v + 0.5)))
+    values[i], curve_buf[i - 1] = v, v
+  end
+  native.md_key_curve_set(n, curve_buf)
+  M.key_curves[n] = spec ~= nil and values or nil
+  return true
+end
+for n = 1, M.KeyCurves do native.md_key_curve_set(n, nil) end   -- (none until a script's)
+require "algorithms"            -- (and algorithms 33-64 as 1, until a script's)
+
 -- A voice parameter by its path (voices.lua's fields): the voice's own
 -- ("algorithm", "lfo.speed") or an operator's ("op3.level", "op1.on").
 -- M.voice_field(path) -> op (0: the voice's own; 1-6), the field; nil if
@@ -441,8 +517,8 @@ end
 function M.voice_get(tg, path)
   local s, op, f = state(tg), M.voice_field(path)
   if not s or not op then return 0 end
-  if f.ext then
-    native.md_tg_op_ext_get(tg, op, op_buf)
+  if f.ext then                 -- (the voice's own: OP1's block)
+    native.md_tg_op_ext_get(tg, op == 0 and 1 or op, op_buf)
     return op_buf[f[2]]
   end
   if f[2] == OpEnable then return band(rshift(s.op_mask, 6 - op), 1) end
@@ -457,6 +533,7 @@ function M.voice_set(tg, path, value)
   if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
   value = clamp(whole(value), 0, voices.field_max(f))   -- (held to its range)
   if f.ext then
+    if op == 0 then op = 1 end  -- (the voice's own: OP1's block)
     trace.write("synth", "voice_set tg=%d op=%d ext=%d v=%d", tg, op, f[2], value)
     native.md_tg_op_ext_get(tg, op, op_buf)
     if f[2] == voices.ExtWave and value ~= op_buf[voices.ExtWave] then
@@ -576,15 +653,16 @@ end
 -- own messages, F0 7D 4D 44 cmd 0n ... F7 (scripts.Header: as the
 -- script upload's). n is the channel, as in a DX7 voice dump; vv the
 -- format (voices.ExtVersion); cs a DX7 checksum of the data before it.
---   10 0n vv <6 x ExtSize bytes, OP1 first> cs   a voice's (63 bytes)
+--   10 0n vv <6 x ExtSize bytes, OP1 first> cs   a voice's (87 bytes)
 --   11 0n op ff xx                               an operator's byte: op
 --                                                0-5 (OP1-OP6), ff the
---                                                byte (0-8), xx its value
+--                                                byte (0-12), xx its value
 --   12 0n                                        a request: answered with a 10
---   13 0n vv <32 x 6 x ExtSize bytes> cs         a bank's (1737 bytes)
+--   13 0n vv <32 x 6 x ExtSize bytes> cs         a bank's (2505 bytes)
 -- A DX7 voice dump resets a TG's extension, so the DX7 dump goes first,
 -- then the extension. A newer format's message (more bytes an operator)
--- is read for the bytes this one knows.
+-- is read for the bytes this one knows; format 1's (voices.ExtSizeV1 bytes
+-- an operator) with the rest 0.
 M.ExtSysEx = { dump = 0x10, param = 0x11, request = 0x12, bank = 0x13 }
 M.ExtDumpSize = 9 + 6 * ExtSize
 local ExtVoiceSize = 6 * ExtSize
@@ -602,7 +680,8 @@ function M.ext_dump(tg, out)
 end
 
 -- The bytes an operator takes in an extension message (a dump of count
--- voices, n bytes): ExtSize, more in a newer format; or nil and why
+-- voices, n bytes): ExtSize, more in a newer format, ExtSizeV1 in format
+-- 1; or nil and why
 function M.ext_stride(msg, n, count)
   local size = n - 9
   if n < 10 or msg[n - 1] ~= 0xF7 then return nil, "end status byte not detected" end
@@ -610,7 +689,8 @@ function M.ext_stride(msg, n, count)
   if version < 1 then return nil, "extension format 0" end
   if size % (6 * count) ~= 0 then return nil, "wrong extension length" end
   local stride = size / (6 * count)
-  if stride < ExtSize or (version == voices.ExtVersion and stride ~= ExtSize) then
+  local want = version == 1 and voices.ExtSizeV1 or ExtSize
+  if stride < want or (version <= voices.ExtVersion and stride ~= want) then
     return nil, "wrong extension length"
   end
   if checksum(msg, 7, size) ~= msg[n - 2] then return nil, "extension checksum error" end
@@ -619,7 +699,9 @@ end
 
 -- A voice's extension from p (6 operators of stride bytes) into ext_buf
 local function ext_read(p, stride)
-  for op = 0, 5 do ffi.copy(ext_buf + op * ExtSize, p + op * stride, ExtSize) end
+  ffi.fill(ext_buf, 6 * ExtSize)
+  local n = math.min(stride, ExtSize)
+  for op = 0, 5 do ffi.copy(ext_buf + op * ExtSize, p + op * stride, n) end
   return ext_buf
 end
 

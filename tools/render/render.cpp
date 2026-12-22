@@ -96,7 +96,7 @@ unsigned md_voice_byte_max (unsigned nOffset)
 	static const uint8_t OpMax[21] =
 		{ 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 99, 3, 3, 7, 3, 7, 99, 1, 31, 99, 14 };
 	static const uint8_t VoiceMax[] =
-		{ 99, 99, 99, 99, 99, 99, 99, 99, 31, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48 };
+		{ 99, 99, 99, 99, 99, 99, 99, 99, 63, 7, 1, 99, 99, 99, 99, 1, 5, 7, 48 };	// (algorithm: 33-64 a script's)
 	if (nOffset < 126) return OpMax[nOffset % 21];
 	if (nOffset < 145) return VoiceMax[nOffset - 126];
 	return nOffset < 156 ? 127 : 0;

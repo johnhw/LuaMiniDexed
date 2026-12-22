@@ -442,7 +442,18 @@ synth.voice_set(1, "op4.eg_shift", 2)          -- OP4's envelope within its top 
 synth.voice_set(1, "op1.tx81z.mode", 1)        -- 1: the TX81Z's 64 ratios, 2: its fixed
 synth.voice_set(1, "op1.tx81z.coarse", 9)      -- frequencies (0: the DX7's own)
 print(require("tx81z").frequency(1, 9, 0))     -- the ratio that gives (2.83)
+synth.voice_set(1, "random_pitch", 3)          -- the voice's own: up to 3.6 cents at random
+synth.voice_set(1, "pitch_eg_range", 1)        -- 0-3: the pitch EG over 8, 2, 1, 1/2 octaves
+synth.voice_set(1, "pitch_eg_velocity", 1)     -- its depth by velocity
+synth.key_curve(2, function(note) return (60 - note) / 3 end)   -- louder low, quieter high
+synth.voice_set(1, "op1.key_curve", 2)         -- OP1 follows key curve 2 (0: the DX7's scaling)
 ```
+
+`synth.key_curve(n, spec)` sets key curve n (1-16) for every TG: `spec` is a function of
+the note (0-127), a list of `{ note, offset }` points, or 128 numbers; each offset is in
+the DX7's level-scaling steps (-127 to 127, 8 about 6 dB); `nil` makes it flat. It
+returns true, or nil and why. `synth.key_curves[n]` has the 128 values set. See
+[Beyond the DX7](configuring.md#beyond-the-dx7).
 
 `synth.voice_get` and `voice_set` reach a wave's parameters as `"op2.p1"` and `"op2.p2"`
 (the raw values; `synth.wave` and `synth.set_wave` use their names). `"op2.amount"` is
@@ -495,6 +506,48 @@ modmatrix.route { source = "mod_wheel", target = "op2.amount", depth = 79, tg = 
 An LFO or a curve can be the source in the same way (see [Modulation](#modulation)).
 `synth.amount_offset(tg, op, x)` sets the offset directly. Loading a voice puts it back
 to 0.
+
+**A second LFO.** The voice's own LFO moves pitch and amplitude; a matrix LFO on
+`opN.gain` moves one operator's level, so a modulator's can sweep the brightness while
+the voice's LFO does vibrato. With `key_sync` it starts again at each note:
+
+```lua
+modmatrix.lfo(1, { shape = "triangle", rate = 5, key_sync = true })
+modmatrix.route { source = "lfo1", target = "op2.gain", depth = 12, tg = 1 }  -- OP2 +-9 dB
+```
+
+### Algorithms of your own
+
+Algorithms 33 to 64 are a script's: how the six operators modulate each other, and which
+are heard. A voice whose algorithm is one of them plays it (Edit Voice's Algorithm goes
+up to 64, with the name; a voice table has `algorithm = 33`):
+
+```lua
+local algorithms = require "algorithms"
+assert(algorithms.define(33, {
+  name = "fan",
+  mod = { [1] = { 5, 6 }, [3] = { 5, 6 }, [4] = { 5, 6 } },  -- [op] = what modulates it
+  out = { 1, 2, 3, 4 },                                       -- the operators heard
+  feedback = 6,                                               -- at the voice's level
+  dx7 = 22,                     -- the nearest DX7 algorithm: a packed bank keeps this
+}))
+```
+
+`define` returns true, or nil and why. What fits is what the engine plays, OP6 first,
+with two sums held between operators (all the DX7's 32 fit):
+
+- a modulator has a higher number than what it modulates;
+- each operator is heard or modulates, not both;
+- the operators one modulator modulates all have the same modulators;
+- no more than two such sums at once (three separate pairs need three: refused);
+- feedback on one operator, one that nothing modulates.
+
+Definitions are not saved with voices: keep them in a script in `SD:/lua/scripts/`, so
+they are there at boot. An algorithm no script has defined plays as algorithm 1. A
+single voice dump and a performance keep 33-64; a 32-voice bank holds 1-32, so saving a
+voice to a bank keeps its `dx7` algorithm instead. `algorithms.clear(n)`,
+`algorithms.name(n)` and `algorithms.compile(def)` (the engine's flag bytes) are there
+too.
 
 ### Response curves
 
@@ -633,8 +686,10 @@ audio-rate form:
   has: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
   (0-127), `detune` (cents), `portamento.time`, `pitch_bend.range`,
   `mod_wheel.range`, `polyphony` and the rest. Whole-number settings move in whole
-  steps. Also `pitch_bend` (the wheel, -1 to 1) and `op1.amount` to `op6.amount` (a
-  wave's amount moved from the voice's own, -99 to 99). `tg = 2`, or a name such as
+  steps. Also `pitch_bend` (the wheel, -1 to 1), `op1.amount` to `op6.amount` (a
+  wave's amount moved from the voice's own, -99 to 99) and `op1.gain` to `op6.gain`
+  (an operator's level, -99 to 99 steps of 0.75 dB; `synth.op_gain(tg, op, x)` sets
+  it directly). `tg = 2`, or a name such as
   `"tg2.cutoff"`, picks the TG: a curve moves one, so it must say which;
 - global: `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).

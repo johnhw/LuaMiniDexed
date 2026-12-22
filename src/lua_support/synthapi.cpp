@@ -25,6 +25,7 @@
 #include "bootguard.h"
 #include "minidexed.h"
 #include "fm_op_kernel.h"
+#include "fm_core.h"
 #include "mididevice.h"
 #include "midiparser.h"
 #include "effect_param.h"
@@ -521,6 +522,18 @@ unsigned md_op_ext_max (unsigned nField)
 	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
 }
 
+int md_algorithm_set (unsigned n, const uint8_t *pFlags)
+{
+	return n >= 33 && n <= FmCore::Algorithms && FmCore::set_algorithm ((int) n - 1, pFlags) ? 1 : 0;
+}
+
+void md_key_curve_set (unsigned nCurve, const int8_t *pCurve)
+{
+	// (read at note on, on the audio cores: a curve half set plays a
+	// note or two of both, as a voice edited while it plays)
+	dx7_key_curve_set ((int) (nCurve <= DX7_KEY_CURVES ? nCurve : 0), pCurve);
+}
+
 double md_tx81z_freq (const uint8_t *pExt)
 {
 	return pExt != 0 ? tx81z_freq_value (pExt) : 0.0;
@@ -557,6 +570,12 @@ void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
 {
 	nTG--;
 	if (ValidTG (nTG)) s_pEngine->SetOpAmountOffset (nTG, nOp - 1, nOffset);
+}
+
+void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain)
+{
+	nTG--;
+	if (ValidTG (nTG)) s_pEngine->SetOpGain (nTG, nOp - 1, nGain);
 }
 
 // User interface

@@ -2,7 +2,7 @@
 -- wave and the TX81Z features of notes/waves.md). Run with the
 -- console command "test opext".
 --
--- The engine keeps 9 bytes per operator, each held to its range; a DX7
+-- The engine keeps 13 bytes per operator, each held to its range; a DX7
 -- voice load sets them to 0; a note plays whatever they hold (tests/lua/
 -- waves.lua tests what the waves sound like). Leaves TG 1 as it was,
 -- silent.
@@ -14,8 +14,8 @@ local hash = require "tests.hash"
 
 local M = {}
 
-local Size = 9
-local Max = { [0] = 127, 99, 99, 7, 2, 63, 15, 7, 3 }
+local Size = 13
+local Max = { [0] = 127, 99, 99, 7, 2, 63, 15, 7, 3, 16, 7, 3, 1 }
 
 local function wait_ms(ms)
   local t = N.md_clock_us()
@@ -92,7 +92,7 @@ function M.run(log)
   plays("OP1 and OP6 extended")
 
   -- each byte held to its range
-  set(1, 2, { [0] = 200, 200, 200, 200, 200, 200, 200, 200, 200 })
+  set(1, 2, { [0] = 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200 })
   local two = get(1, 2)
   local held = true
   for i = 0, Size - 1 do if two[i] ~= Max[i] then held = false end end

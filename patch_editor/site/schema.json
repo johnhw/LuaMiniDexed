@@ -20,7 +20,10 @@
     {"byte": 141, "default": true, "format": "on_off", "label": "LFO Sync", "path": "lfo.sync", "shift": 0, "type": "bool"},
     {"byte": 142, "choices": ["triangle", "saw_down", "saw_up", "square", "sine", "sample_hold"], "default": "triangle", "format": "lfo_wave", "label": "LFO Wave", "path": "lfo.wave", "shift": 0, "type": "choice"},
     {"byte": 143, "default": 3, "label": "P Mod Sens.", "path": "pitch_mod_sens", "shift": 0, "type": "number"},
-    {"byte": 144, "default": 0, "format": "transpose", "label": "Transpose", "path": "transpose", "shift": -24, "type": "number"}
+    {"byte": 144, "default": 0, "format": "transpose", "label": "Transpose", "path": "transpose", "shift": -24, "type": "number"},
+    {"default": 0, "label": "Random Pitch", "max": 7, "min": 0, "path": "random_pitch", "type": "number"},
+    {"choices": ["8 oct", "2 oct", "1 oct", "1/2 oct"], "default": 8, "label": "PEG Range", "path": "pitch_eg_range", "type": "choice", "values": [8, 2, 1, 0.5]},
+    {"default": false, "label": "PEG Vel Sw", "path": "pitch_eg_velocity", "type": "bool"}
   ],
   "op": [
     {"byte": 0, "default": 99, "label": "EG Rate 1", "path": "rates.0", "shift": 0, "type": "number"},
@@ -51,7 +54,8 @@
     {"default": 0, "label": "TX Coarse", "max": 63, "min": 0, "path": "tx81z.coarse", "type": "number"},
     {"default": 0, "label": "TX Fine", "max": 15, "min": 0, "path": "tx81z.fine", "type": "number"},
     {"default": 0, "label": "TX Range", "max": 7, "min": 0, "path": "tx81z.range", "type": "number"},
-    {"choices": ["off", "48 dB", "24 dB", "12 dB"], "default": 96, "label": "EG Shift", "path": "eg_shift", "type": "choice", "values": [96, 48, 24, 12]}
+    {"choices": ["off", "48 dB", "24 dB", "12 dB"], "default": 96, "label": "EG Shift", "path": "eg_shift", "type": "choice", "values": [96, 48, 24, 12]},
+    {"default": 0, "label": "Key Curve", "max": 16, "min": 0, "path": "key_curve", "type": "number"}
   ],
   "waves": [
     {"id": 0, "label": "W1", "name": "W1", "params": []},
@@ -142,6 +146,6 @@
     {"default": "", "doc": "the scripts this performance needs, by name, apart by spaces (\"arpeggio autochord\"): each is loaded with it, from SD:/lua/library/ (else SD:/lua/scripts/), and unloaded when the next performance does not need it", "path": "load_scripts", "type": "string"}
   ],
   "init_voice": "63636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000000001000763636363636363000000000000000000630001000763636363323232320000012300000001000318494E495420564F4943453F",
-  "ext": {"at": {"amount_velocity": 3, "eg_shift": 8, "p1": 1, "p2": 2, "tx81z.coarse": 5, "tx81z.fine": 6, "tx81z.mode": 4, "tx81z.range": 7, "wave": 0}, "size": 9},
+  "ext": {"at": {"amount_velocity": 3, "eg_shift": 8, "key_curve": 9, "p1": 1, "p2": 2, "pitch_eg_range": 11, "pitch_eg_velocity": 12, "random_pitch": 10, "tx81z.coarse": 5, "tx81z.fine": 6, "tx81z.mode": 4, "tx81z.range": 7, "wave": 0}, "size": 13},
   "sysex": {"commands": {"begin": 1, "data": 2, "end": 3, "get": 8, "perf": 7, "read": 9, "reboot": 6, "reply": 127, "send": 126, "unload": 4}, "header": [240, 125, 77, 68], "max_name": 40, "max_performance": 262144, "max_script": 65536, "max_script_name": 32, "status": {"bad_data": 4, "bad_file": 10, "bad_message": 1, "bad_name": 8, "busy": 11, "disabled": 7, "lua_error": 5, "no_transfer": 2, "not_loaded": 9, "ok": 0, "store_failed": 6, "too_big": 3}}
 }

@@ -19,7 +19,8 @@
 //                       not valid
 //   d.initVoice         INIT VOICE's bytes, its operators on
 //   d.lost(t)           what a DX7 file of t leaves out: ["OP2: wave W5", ...]
-//   d.extBytes(o)       an operator's extension as the engine takes it
+//   d.extBytes(o, t)    an operator's extension as the engine takes it (t:
+//                       the voice, for OP1's: its own fields are there)
 //                       (schema.ext.size bytes, voices.lua's layout; the edit's
 //                       meanings: no tx81z mode is the DX7's frequency),
 //                       with its wave's name and parameters for its table:
@@ -196,14 +197,30 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		if (o.amount_velocity) out.push(`amount velocity ${o.amount_velocity}`);
 		if (isTable(o.tx81z) && SystemOf(o.tx81z.mode)) out.push(`TX81Z frequency (${o.tx81z.mode})`);
 		if (o.eg_shift !== undefined && o.eg_shift !== egShifts[0]) out.push(`EG shift ${o.eg_shift} dB`);
+		if (o.key_curve) out.push(`key curve ${o.key_curve}`);
+		return out;
+	}
+	// the voice's own extension fields (in OP1's bytes), as opExt
+	const pegRanges = S.voice.get('pitch_eg_range').values;
+	function voiceExt(t) {
+		const out = [];
+		if (t.random_pitch) out.push(`random pitch ${t.random_pitch}`);
+		if (t.pitch_eg_range !== undefined && t.pitch_eg_range !== pegRanges[0]) out.push(`pitch EG range ${t.pitch_eg_range} oct`);
+		if (t.pitch_eg_velocity === true) out.push('pitch EG by velocity');
 		return out;
 	}
 	const waveById = new Map([...schema.waves.values()].map(w => [w.id, w]));
 	const defaultWave = schema.waves.get(S.op.get('wave').default);
 	const egShifts = S.op.get('eg_shift').values;
 	const opMax = path => S.op.get(path).max;
-	function extBytes(o) {
+	function extBytes(o, t) {
 		const b = new Uint8Array(ExtSize);
+		if (isTable(t)) {		// (OP1's: the voice's own)
+			b[Ext.random_pitch] = clamp(whole(t.random_pitch ?? 0), 0, S.voice.get('random_pitch').max);
+			const r = pegRanges.indexOf(t.pitch_eg_range ?? pegRanges[0]);
+			b[Ext.pitch_eg_range] = r >= 0 ? r : 0;
+			b[Ext.pitch_eg_velocity] = t.pitch_eg_velocity === true ? 1 : 0;
+		}
 		if (!isTable(o)) return { bytes: b, wave: null };
 		const w = (typeof o.wave === 'number' ? waveById.get(o.wave) : schema.waves.get(o.wave)) ?? defaultWave;
 		b[Ext.wave] = w.id;
@@ -220,11 +237,13 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		}
 		const shift = egShifts.indexOf(o.eg_shift ?? egShifts[0]);
 		b[Ext.eg_shift] = shift >= 0 ? shift : 0;
+		b[Ext.key_curve] = clamp(whole(o.key_curve ?? 0), 0, opMax('key_curve'));
 		return { bytes: b, wave: w.name, p1: b[Ext.p1], p2: b[Ext.p2] };
 	}
 
 	function lost(t) {
 		const out = [];
+		if (isTable(t)) out.push(...voiceExt(t));
 		(Array.isArray(t?.ops) ? t.ops : []).forEach((o, i) => {
 			if (isTable(o)) for (const x of opExt(o)) out.push(`OP${i + 1}: ${x}`);
 		});
@@ -247,6 +266,7 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		};
 		const ops = t.ops;
 		if (ops !== undefined && ops !== null && !isTable(ops)) throw new Error('ops: a table of operators');
+		if (voiceExt(t).length) ext = true;
 		for (let op = 1; op <= 6; op++) {
 			const o = ops?.[op - 1];
 			if (o === undefined || o === null) continue;

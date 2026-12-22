@@ -54,7 +54,9 @@
 -- beats = 4 } (one cycle every 4 beats, in time with tempo.lua); shape:
 -- sine, triangle, saw, square, random (a new value each cycle) or smooth
 -- (a new value each cycle, glided to on a curve: a drift); phase: 0 to 1,
--- where in the cycle it starts.
+-- where in the cycle it starts; key_sync = true: every note on starts it
+-- again at its phase (as the DX7's LFO sync: random and smooth take a new
+-- value), with channel (1-16) the notes of that channel only.
 --
 -- An envelope (an EG, as a DX7II's pan EG): { rates = { 60, 40, 30, 50 },
 -- levels = { 99, 20, 50, 50 } }: four rates and four levels, 0-99, as a
@@ -152,9 +154,9 @@ end
 local function lfo_value(l, now)
   local x
   if l.beats then
-    x = tempo.beat() / l.beats
+    x = (tempo.beat() - (l.beat0 or 0)) / l.beats
   else
-    x = now / 1e6 * l.rate
+    x = (now - (l.t0 or 0)) / 1e6 * l.rate
   end
   x = x + (l.phase or 0)
   local cycle = floor(x)
@@ -390,7 +392,17 @@ local function eg_let_go(ch)
   end
 end
 
+-- The LFOs with key_sync: a note on (of their channel) starts each again
+local function lfo_note_on(ch)
+  for _, l in pairs(lfos) do
+    if l.key_sync and (not l.channel or l.channel == ch) then
+      if l.beats then l.beat0 = tempo.beat() else l.t0 = now_us() end
+    end
+  end
+end
+
 local function on_note(ch, note, vel)
+  lfo_note_on(ch)
   last.note, last_ch[ch].note = note / 127, note / 127
   last.velocity, last_ch[ch].velocity = vel / 127, vel / 127
   release(ch, note)             -- (struck again: no pressure yet)
@@ -559,7 +571,13 @@ local function check_lfo(l)
     return nil, "rate: Hz, above 0 to 50 (or beats)"
   end
   if l.phase ~= nil and not finite(l.phase) then return nil, "phase: 0 to 1" end
-  return { shape = l.shape or "sine", rate = l.rate, beats = l.beats, phase = l.phase }
+  if l.key_sync ~= nil and type(l.key_sync) ~= "boolean" then return nil, "key_sync: true or false" end
+  if l.channel ~= nil and (type(l.channel) ~= "number" or l.channel < 1 or l.channel > 16
+                           or l.channel ~= floor(l.channel)) then
+    return nil, "channel: 1-16"
+  end
+  return { shape = l.shape or "sine", rate = l.rate, beats = l.beats, phase = l.phase,
+           key_sync = l.key_sync or nil, channel = l.channel }
 end
 
 function M.lfo(n, l)

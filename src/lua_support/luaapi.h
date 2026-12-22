@@ -286,17 +286,27 @@ extern "C"
 	/* holds every byte loaded or written to it (lua/voices.lua's Max) */ \
 	X (unsigned, md_voice_byte_max, (unsigned nOffset)) \
 	/* An operator's extension past the DX7 voice (nOp 1..6 is OP1..OP6; */ \
-	/* 9 bytes: wave, p1, p2, amount velocity, frequency system, TX81Z */ \
-	/* coarse, fine, range, EG shift; notes/waves.md): each byte */ \
+	/* 13 bytes: wave, p1, p2, amount velocity, frequency system, TX81Z */ \
+	/* coarse, fine, range, EG shift, key curve; OP1's: random pitch, */ \
+	/* pitch EG range and velocity; notes/waves.md): each byte */ \
 	/* held to md_op_ext_max (0 past them). md_tg_voice_load sets it to 0s. */ \
 	X (void, md_tg_op_ext_set, (unsigned nTG, unsigned nOp, const uint8_t *pExt)) \
 	X (void, md_tg_op_ext_get, (unsigned nTG, unsigned nOp, uint8_t *pExt)) \
 	X (unsigned, md_op_ext_max, (unsigned nField)) \
+	/* Key curve nCurve (1-16; an operator's key_curve): an output level */ \
+	/* offset (-127..127) for each of the 128 notes, every TG's; 0: none */ \
+	X (void, md_key_curve_set, (unsigned nCurve, const int8_t *pCurve)) \
+	/* Algorithm n (33-64) of a script's: the engine's flag bytes, OP6 */ \
+	/* first (lua/algorithms.lua compiles them); NULL: as algorithm 1 */ \
+	/* again. 1, or 0 if n or a flag is not valid (nothing changed). */ \
+	X (int, md_algorithm_set, (unsigned n, const uint8_t *pFlags)) \
 	/* The frequency an extension's TX81Z system gives (the engine's tables): */ \
 	/* the ratio (system 1), Hz (2), 0 for the DX7's own (lua/tx81z.lua) */ \
 	X (double, md_tx81z_freq, (const uint8_t *pExt)) \
 	/* Added to an operator's amount (-99..99) in every note, as it plays */ \
 	X (void, md_tg_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
+	/* Added to an operator's level (-99..99, 0.75 dB steps) in every note */ \
+	X (void, md_tg_op_gain, (unsigned nTG, unsigned nOp, int nGain)) \
 	/* The harmonic tables (lua/waves.lua keeps the cache): md_wave_table */ \
 	/* builds slot nSlot (1..md_wave_table_slots ()) from nCount */ \
 	/* harmonics (pAmps, pPhases in radians; NULL: 0), peak 1; 0 if it */ \

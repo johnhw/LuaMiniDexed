@@ -1,11 +1,20 @@
 # Synth engine: wishlist
 
-These extensions keep to pure FM and the DX7's heritage. None of them is built yet. The
+These extensions keep to pure FM and the DX7's heritage. **Sections 1-4 are built**
+(December 2026: the plan's Phases B and D, notes/plan-2026-12.md); each says what was
+built and what was left, and the rest of the text is the wish as written. The
 rule for each is the one the engine already follows: **with the feature unused, the
 output is the DX7's, bit for bit.** Each new voice field goes in the operator extension
 block (`notes/waves.md` §5), never in the DX7's 156 bytes.
 
 ## 1. From the DX7II and TX802 (small)
+
+**Built** (4e25d51; docs/configuring.md, "Beyond the DX7"): the extension's format 2,
+13 bytes an operator. `random_pitch` (0-7, up to 1.2 cents x N), `pitch_eg_range` (8,
+2, 1, 1/2 octaves: the DX7's span is already 8, so there is no wider setting) and
+`pitch_eg_velocity` are the voice's (in OP1's block); `key_curve` (1-16) an operator's,
+the curves set by scripts (`synth.key_curve`). Unused, bit for bit the DX7's
+(tests/host/dx7ii).
 
 - **Random pitch.** Each note-on gets a small random detune, as the TX802's random
   pitch fluctuation does: one depth per voice, 0–7.
@@ -28,7 +37,15 @@ block (`notes/waves.md` §5), never in the DX7's 156 bytes.
 
 ## 2. User-defined algorithms (medium)
 
-**Not implemented.** The engine has the DX7's 32 algorithms only, in a fixed table
+**Built, the cheaper first step** (docs/using_lua.md, "Algorithms of your own"):
+algorithms 33-64 from Lua (`algorithms.define`), compiled to the engine's flag table
+and checked again in C++; the voice byte goes to 63; a packed bank keeps the
+definition's `dx7` fallback. No third buffer and no multi-operator loops: three
+separate pairs are refused. All 32 DX7 algorithms compile back to their own bytes, and
+a copy of 5 as 33 renders as 5 on every engine (tests/lua/algorithms.lua). What
+follows was the state before.
+
+**Was not implemented.** The engine has the DX7's 32 algorithms only, in a fixed table
 (`FmCore::algorithms[32]`). A voice's algorithm byte is held to 0–31
 (`synthengine.cpp`, `VoiceByteMax`).
 
@@ -47,6 +64,9 @@ block (`notes/waves.md` §5), never in the DX7's 156 bytes.
   from Lua, and perhaps the third buffer.
 
 ## 3. A second LFO, defined in Lua (small, mostly there)
+
+**Built** (b70a8ee): the `op1.gain`-`op6.gain` audio-rate targets (0.75 dB steps,
+`synth.op_gain`) and `key_sync` for the matrix LFOs. Per-note phase was not.
 
 Most of it exists:
 
@@ -74,6 +94,10 @@ What's missing for a true "LFO 2":
   isn't DX7 heritage.
 
 ## 4. Game controllers over USB (small to medium)
+
+**Built** (merged at 2332f1a; docs/configuring.md, "Game controllers"): `upad1`-`upad4`,
+`gamepad.lua`, the `gamepad` hook, bindings in the settings and performances, and the
+pads as modulation sources.
 
 Not strictly the synth engine, but a controller for it. Circle already has the
 drivers, and they are compiled into our build (`lib/usb/usbgamepad*.cpp`): generic

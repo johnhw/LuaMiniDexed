@@ -49,7 +49,7 @@ test('the effects are effects.cpp\'s', () => {
 });
 
 test('the voice bytes are held to the DX7\'s ranges', () => {
-	assert.equal(E.M._ed_voice_byte_max(134), 31);	// algorithm
+	assert.equal(E.M._ed_voice_byte_max(134), 63);	// algorithm (33-64: a script's)
 	assert.equal(E.M._ed_voice_byte_max(135), 7);	// feedback
 	assert.equal(E.M._ed_voice_byte_max(20), 14);	// OP6 detune
 	assert.equal(E.M._ed_voice_byte_max(156), 0);	// past the voice

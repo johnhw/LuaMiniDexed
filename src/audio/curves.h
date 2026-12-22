@@ -51,6 +51,12 @@ public:
 		TargetOp4Amount,
 		TargetOp5Amount,
 		TargetOp6Amount,
+		TargetOp1Gain,		// per TG: OP1's level, -99..99 steps of 0.75 dB
+		TargetOp2Gain,		// (CSynthEngine::SetOpGain)
+		TargetOp3Gain,
+		TargetOp4Gain,
+		TargetOp5Gain,
+		TargetOp6Gain,
 		TargetUnknown
 	};
 

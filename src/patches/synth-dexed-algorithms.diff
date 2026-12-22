@@ -1,0 +1,121 @@
+--- a/src/fm_core.h
++++ b/src/fm_core.h
+@@ -50,6 +50,13 @@
+     virtual ~FmCore() {};
+     static void dump();
+     static uint8_t get_carrier_operators(uint8_t algorithm);
++    // MiniDexed: algorithms 33-64 (n 32..63) of a script's own, in the
++    // table's flags (OP6 first); NULL: as algorithm 1 again. false if n or
++    // a flag is not valid (each flag is checked: a bus 0-2, the feedback
++    // bits both or neither, at most one operator with feedback, at least
++    // one heard). A block playing while one changes may read some of each.
++    enum { ClassicAlgorithms = 32, Algorithms = 64 };
++    static bool set_algorithm(int n, const uint8_t flags[6]);
+     virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
+     // MiniDexed: a note's feedback operator done ahead (Dexed::getSamples,
+     // FmOpKernel::compute_fb_many): fb_job gives its job this block into
+@@ -65,7 +72,7 @@
+     FmNoise *op_noise = NULL;
+   protected:
+     AlignedBuf<int32_t, _N_>buf_[2];
+-    const static FmAlgorithm algorithms[32];
++    static FmAlgorithm algorithms[Algorithms];   // MiniDexed: 32 more (set_algorithm)
+ };
+ 
+ #endif
+--- a/src/fm_core.cpp
++++ b/src/fm_core.cpp
+@@ -21,7 +21,7 @@
+ #include "fm_op_kernel.h"
+ #include "fm_core.h"
+ 
+-const FmAlgorithm FmCore::algorithms[32] = {
++FmAlgorithm FmCore::algorithms[FmCore::Algorithms] = {
+   { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 1
+   { { 0x01, 0x11, 0x11, 0x14, 0xc1, 0x14 } }, // 2
+   { { 0xc1, 0x11, 0x14, 0x01, 0x11, 0x14 } }, // 3
+@@ -54,6 +54,39 @@
+   { { 0x04, 0xc1, 0x11, 0x14, 0x04, 0x04 } }, // 30
+   { { 0xc1, 0x14, 0x04, 0x04, 0x04, 0x04 } }, // 31
+   { { 0xc4, 0x04, 0x04, 0x04, 0x04, 0x04 } }, // 32
++  // MiniDexed: a script's (set_algorithm), until then as 1
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 33: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 34: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 35: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 36: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 37: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 38: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 39: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 40: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 41: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 42: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 43: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 44: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 45: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 46: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 47: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 48: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 49: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 50: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 51: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 52: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 53: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 54: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 55: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 56: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 57: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 58: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 59: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 60: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 61: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 62: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 63: (as 1)
++  { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 64: (as 1)
+ };
+ 
+ int n_out(const FmAlgorithm &alg) {
+@@ -64,10 +97,32 @@
+   return count;
+ }
+ 
++bool FmCore::set_algorithm(int n, const uint8_t flags[6])
++{
++  static const uint8_t One[6] = { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 };
++  if (n < ClassicAlgorithms || n >= Algorithms)
++    return false;
++  if (flags == NULL)
++    flags = One;
++  int fb = 0, heard = 0;
++  for (int i = 0; i < 6; i++) {
++    uint8_t f = flags[i];
++    if ((f & 0x08) || (f & 3) == 3 || ((f >> 4) & 3) == 3 || ((f & 0xc0) != 0 && (f & 0xc0) != 0xc0))
++      return false;
++    fb += (f & 0xc0) != 0;
++    heard += (f & 3) == 0;
++  }
++  if (fb > 1 || heard == 0)
++    return false;
++  for (int i = 0; i < 6; i++)   // (each flag whole: a block reads valid ones)
++    __atomic_store_n(&algorithms[n].ops[i], (int32_t) flags[i], __ATOMIC_RELAXED);
++  return true;
++}
++
+ uint8_t FmCore::get_carrier_operators(uint8_t algorithm)
+ {
+   uint8_t op_out = 0;
+-  FmAlgorithm alg = algorithms[algorithm];
++  FmAlgorithm alg = algorithms[algorithm % Algorithms];
+ 
+   for (uint8_t i = 0; i < 6; i++)
+   {
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -1960,7 +1960,7 @@
+ 
+ void Dexed::setAlgorithm(uint8_t algorithm)
+ {
+-  algorithm  = constrain(algorithm, 0, 31);
++  algorithm  = constrain(algorithm, 0, FmCore::Algorithms - 1);  // MiniDexed: and a script's
+ 
+   data[DEXED_VOICE_OFFSET + DEXED_ALGORITHM] = algorithm;
+   doRefreshVoice();

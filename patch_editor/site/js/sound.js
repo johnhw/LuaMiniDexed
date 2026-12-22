@@ -153,7 +153,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		s.voice = built;
 		// the operators' extension
 		for (let op = 0; op < 6; op++) {
-			const x = DX7.extBytes(voice.ops?.[op]);
+			const x = DX7.extBytes(voice.ops?.[op], op === 0 ? voice : null);
 			if (x.bytes.every((v, i) => v === s.ext[op][i])) continue;
 			call('ed_op_ext', t, op, x.bytes);
 			call('ed_op_table', t, op, slots.assign(t, op, x.wave, x.p1, x.p2));

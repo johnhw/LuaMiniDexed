@@ -181,7 +181,7 @@ double ed_tx81z_freq (const uint8_t *pExt)
 // (IN_BUS_ONE, OUT_BUS_ADD ...), and FB_IN, FB_OUT. 0 for none.
 struct TAlgorithmTable : FmCore
 {
-	static unsigned Flags (unsigned a, unsigned o) { return a < 32 && o < 6 ? algorithms[a].ops[o] : 0; }
+	static unsigned Flags (unsigned a, unsigned o) { return a < (unsigned) Algorithms && o < 6 ? algorithms[a].ops[o] : 0; }
 };
 
 EMSCRIPTEN_KEEPALIVE

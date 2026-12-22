@@ -163,8 +163,10 @@ M.VoiceFields = {
 -- to 0. The rows are as OpFields', the offset in the operator's
 -- ExtSize bytes, and ext = true; patch.lua's tables name them as name
 -- says ("tx81z.coarse": the operator's tx81z = { coarse = }).
-M.ExtSize = 9
-M.ExtVersion = 1                -- the format (SysEx and files say which)
+M.ExtSize = 13
+M.ExtVersion = 2                -- the format (SysEx and files say which): 1 had
+                                -- bytes 0-8 (read with the rest 0)
+M.ExtSizeV1 = 9
 M.ExtFields = {
   { "wave", 0, "Wave", format = "op_wave" },
   { "p1", 1, "Wave P1" },                       -- the wave's parameters (waves.lua: they
@@ -175,17 +177,33 @@ M.ExtFields = {
   { "tx81z.fine", 6, "TX Fine", format = "tx81z_freq" },
   { "tx81z.range", 7, "TX Range", format = "tx81z_range" },
   { "eg_shift", 8, "EG Shift", format = "eg_shift" },
+  { "key_curve", 9, "Key Curve", format = "key_curve" },     -- (version 2)
+}
+-- The voice's own fields in the extension (version 2): in OP1's block (the
+-- other operators' bytes there stay 0, unused). Rows as VoiceFields', the
+-- offset in OP1's ExtSize bytes, ext = true and voice = true; a voice
+-- table has them at its top (patch.lua), an extension's ops table in its
+-- [1]
+M.VoiceExtFields = {
+  { "random_pitch", 10, "Random Pitch" },                     -- (TX802: 0-7)
+  { "pitch_eg_range", 11, "PEG Range", format = "peg_range" },  -- (DX7II)
+  { "pitch_eg_velocity", 12, "PEG Vel Sw", format = "on_off" },
 }
 -- The extension's fields by offset; M.ExtParam[slot]: a wave's parameter
 -- slot's (waves.lua: 1 or 2)
 M.ExtWave, M.ExtP1, M.ExtP2, M.ExtAmountVelocity = 0, 1, 2, 3
 M.ExtFreqSystem, M.ExtCoarse, M.ExtFine, M.ExtRange, M.ExtEgShift = 4, 5, 6, 7, 8
+M.ExtKeyCurve, M.ExtRandomPitch, M.ExtPegRange, M.ExtPegVelocity = 9, 10, 11, 12
 M.ExtParam = { M.ExtP1, M.ExtP2 }
 local ext_maxes = {}
 do
   local native = require "native"
   for _, f in ipairs(M.ExtFields) do
     f.ext = true
+    ext_maxes[f[2]] = native.md_op_ext_max(f[2])
+  end
+  for _, f in ipairs(M.VoiceExtFields) do
+    f.ext, f.voice = true, true
     ext_maxes[f[2]] = native.md_op_ext_max(f[2])
   end
 end
@@ -196,6 +214,7 @@ M.OpField, M.VoiceField, M.FieldAt = {}, {}, {}
 for _, f in ipairs(M.OpFields) do M.OpField[f[1]] = f end
 for _, f in ipairs(M.ExtFields) do M.OpField[f[1]] = f end
 for _, f in ipairs(M.VoiceFields) do M.VoiceField[f[1]] = f; M.FieldAt[f[2]] = f end
+for _, f in ipairs(M.VoiceExtFields) do M.VoiceField[f[1]] = f end
 
 -- The DX7 checksum of n bytes of data (a uint8_t pointer, or a string;
 -- default: all of the string) from index first (from 0, default 0): the
@@ -309,6 +328,9 @@ function M.pack(v)
     p[j + 16] = v[i + 19]
   end
   for k = 0, 8 do p[102 + k] = v[126 + k] end
+  if v[M.Algorithm] > 31 then           -- a script's (33-64): a bank holds 1-32
+    p[110] = require("algorithms").fallback(v[M.Algorithm] + 1) - 1
+  end
   p[111] = bor(band(v[135], 7), lshift(band(v[136], 1), 3))
   for k = 0, 3 do p[112 + k] = v[137 + k] end
   p[116] = bor(band(v[141], 1), lshift(band(v[142], 7), 1), lshift(band(v[143], 7), 4))

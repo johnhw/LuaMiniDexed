@@ -109,7 +109,10 @@ M.Format = {
   pan = to_pan,
   midi_channel = to_midi_channel,
   on_off = to_on_off,
-  algorithm = function(v) return tostring(v + 1) end,
+  algorithm = function(v)               -- (33-64: a script's, with its name)
+    local name = v >= 32 and package.loaded.algorithms and package.loaded.algorithms.name(v + 1)
+    return name and ("%d %s"):format(v + 1, name) or tostring(v + 1)
+  end,
   lfo_wave = choice(voices.Waves, 1),     -- (Waves[0]: triangle)
   transpose = function(v) return to_note(v + 36) end,         -- (0: C1, 24: C3)
   breakpoint = function(v) return to_note(v + 21) end,        -- (0: A-1)
@@ -127,6 +130,8 @@ M.Format = {
   end,
   freq_system = names { "DX7", "TX81Z Ratio", "TX81Z Fixed" },
   eg_shift = names { "Off", "48dB", "24dB", "12dB" },
+  peg_range = names { "8 Oct", "2 Oct", "1 Oct", "1/2 Oct" },
+  key_curve = function(v) return v == 0 and "DX7" or "Curve " .. v end,   -- (synth.key_curve)
   db = function(v) return to_signed(v) .. " dB" end,
   ms = function(v) return v .. " ms" end,
   ratio = function(v) return v .. ":1" end,
@@ -261,16 +266,20 @@ end
 for _, f in ipairs(voices.ExtFields) do
   M.OPParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
 end
+for _, f in ipairs(voices.VoiceExtFields) do
+  M.VoiceParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
+end
 
 -- The voice editor's items, in order: voices.lua's field names (their
 -- labels are the fields')
 M.VoiceItems = { "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2",
   "pitch_eg.rate3", "pitch_eg.rate4", "pitch_eg.level1", "pitch_eg.level2",
   "pitch_eg.level3", "pitch_eg.level4", "osc_sync", "lfo.speed", "lfo.delay",
-  "lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave", "pitch_mod_sens", "transpose" }
+  "lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave", "pitch_mod_sens", "transpose",
+  "random_pitch", "pitch_eg_range", "pitch_eg_velocity" }
 M.OpItems = { "level", "wave", "p1", "p2", "amount_velocity", "coarse", "fine", "detune", "mode",
   "tx81z.mode",
-  "tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "rate1", "rate2", "rate3",
+  "tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "key_curve", "rate1", "rate2", "rate3",
   "rate4", "level1", "level2", "level3", "level4", "breakpoint", "left_depth",
   "right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",
   "velocity_sens", "on" }
