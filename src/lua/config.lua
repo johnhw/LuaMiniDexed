@@ -826,6 +826,7 @@ function M.load(path, platform)
 
   local level = system and platform.SafeLevel or 0
   local root, err, text
+  if system then unkept = nil end     -- (an earlier load's: this one replaces it)
   if level >= 3 then
     root, text = {}, nil        -- (every default)
   elseif level >= 1 then
