@@ -246,6 +246,27 @@ solver, one square root a sample, no other transcendental functions per sample.
   as the curves system does). The aim: something like the CZ-101's sounds.
 - Same rules: unused, bit for bit as now and no slower.
 
+**Built** (b2a9cd1; `notes/waves.md` §2.6):
+
+- A table wave with a second table morphs between the two by the operator's amount,
+  the mix gliding in a line across each block. The amount is the blends' amount, so
+  velocity and the `opN.amount` routes (an envelope, an LFO, the mod wheel, a script)
+  move it with nothing new; moving it never rebuilds a table.
+- Built-in: `czsaw`, `czsquare`, `czpulse`, `czdouble` (the sine to the shape, `count`
+  harmonics); scripts: `waves.define_morph(name, a, b, param2, label)`.
+- Host: `tests/host/waves` (without a second table the table's kernel sample for
+  sample; 0 the first table, 99 the second; the line across a block; feedback); a
+  render of the mod wheel sweeping `czsaw`: a sine (harmonics at -66 dB) to a saw (-6,
+  -10, -13 dB...).
+- Pi, unused: synthbench 1867-1870 ns against the §6 kernel's 1869-1871 (same session,
+  hash 350aa0e4). A first version passed the morph state as an extra kernel argument:
+  1871-1877, so it was restructured. Tight presets: 16x32 at 192 kHz 98% (passed),
+  32x32 at 96 kHz 99% (passed), 64x32 at 48 kHz 100% (failed), as at the edge before.
+- Pi, used everywhere (16x32 at 48 kHz, all six operators): `czsaw` 83% peak against
+  `all` (one table) 61%.
+- Not yet done: listening on the Pi; a morph through more than two tables (closer to
+  the CZ's DCW, which brings the higher harmonics in later rather than all at once).
+
 ## 8. Lua demos (small)
 
 - **DX7 envelopes in Lua:** show that a script can reproduce the DX7's EG pretty much
