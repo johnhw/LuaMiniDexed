@@ -1,0 +1,15 @@
+--- a/addon/fatfs/ffconf.h
++++ b/addon/fatfs/ffconf.h
+@@ -280,7 +280,11 @@
+ */
+ 
+ 
+-#define FF_FS_LOCK		0
++#define FF_FS_LOCK		64
++/* MiniDexed: FatFs refuses to remove, rename or write a file that is open
++/  (FR_LOCKED): FTP's DELE or STOR over a file a script keeps open (a logger)
++/  freed its clusters while the script wrote on. 64: more than the C
++/  library's 20 open files (circle-newlib), with C++'s own and folders. */
+ /* The option FF_FS_LOCK switches file lock function to control duplicated file open
+ /  and illegal operation to open objects. This option must be 0 when FF_FS_READONLY
+ /  is 1.
