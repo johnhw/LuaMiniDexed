@@ -134,8 +134,10 @@ function Sched:after(ms, fn, ...)
 end
 
 function Sched:every(ms, fn, ...)
-  assert(ms and ms > 0, "sched.every: the period must be above 0")
-  local period = ms * 1000
+  assert(type(ms) == "number" and ms > 0 and ms < math.huge, "sched.every: the period must be above 0")
+  -- (at least 1 us: a smaller one, under the clock's last bit after an
+  -- hour, never moved the task on, and run looped on it for ever)
+  local period = math.max(ms * 1000, 1)
   return self:add(self:now() + period, period, fn, ...)
 end
 
@@ -225,6 +227,7 @@ function Sched:run()
       local due = t.due + t.period
       if due <= now then                -- fell behind: on the grid's next after now
         due = t.due + (math.floor((now - t.due) / t.period) + 1) * t.period
+        if due <= now then due = now + t.period end   -- (rounding)
       end
       t.due = due
       heap[#heap + 1] = t

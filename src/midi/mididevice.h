@@ -140,6 +140,7 @@ private:
 	{
 		u32 Notes[MaxCables][Channels][128 / 32];
 		u8 Pedals[MaxCables][Channels];
+		u8 Moved[MaxCables][Channels];	// 1: pitch bend off centre, 2: mod wheel up
 	};
 	THeld *m_pHeld;			// null without TrackHeld
 

@@ -1121,6 +1121,7 @@ local function perf_browse(event, value)
       if to_load then load_perf(value) end
     elseif s.parameter == "delete" and perfs.valid(value) then
       s.delete_mode = true
+      s.delete_bank = perfs.bank()      -- (a bank select meanwhile: not deleted)
       s.confirm_delete = false
     end
   else
@@ -1139,7 +1140,7 @@ local function perf_confirm_delete(event, value)
     if s.confirm_delete then
       s.selected_perf = 1
       s.confirm_delete = false
-      local ok = perfs.delete(value)
+      local ok = perfs.delete(value, s.delete_bank)
       screen("", "Delete", ok and "Completed" or "Error", false, false)
       s.splash = true
       start_timer(function()

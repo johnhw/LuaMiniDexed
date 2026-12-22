@@ -359,7 +359,29 @@ void CMIDIDevice::NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable)
 		}
 		break;
 
+	case 0xE0:		// (centre: 00 40)
+		if (pMessage[1] != 0 || pMessage[2] != 0x40)
+		{
+			m_pHeld->Moved[nCable][nChannel] |= 1;
+		}
+		else
+		{
+			m_pHeld->Moved[nCable][nChannel] &= ~1;
+		}
+		break;
+
 	case 0xB0:
+		if (uchData == 1)
+		{
+			if (pMessage[2] != 0)
+			{
+				m_pHeld->Moved[nCable][nChannel] |= 2;
+			}
+			else
+			{
+				m_pHeld->Moved[nCable][nChannel] &= ~2;
+			}
+		}
 		for (unsigned i = 0; i < sizeof Pedals; i++)
 		{
 			if (uchData == Pedals[i])
@@ -404,6 +426,18 @@ void CMIDIDevice::ReleaseHeld (void)
 					u8 Message[3] = { (u8) (0xB0 | nChannel), Pedals[i], 0 };
 					MIDIMessageHandler (Message, sizeof Message, nCable);
 				}
+			}
+			// the bend and the mod wheel back (a device unplugged
+			// mid-bend left its TGs detuned)
+			if (m_pHeld->Moved[nCable][nChannel] & 1)
+			{
+				u8 Message[3] = { (u8) (0xE0 | nChannel), 0, 0x40 };
+				MIDIMessageHandler (Message, sizeof Message, nCable);
+			}
+			if (m_pHeld->Moved[nCable][nChannel] & 2)
+			{
+				u8 Message[3] = { (u8) (0xB0 | nChannel), 1, 0 };
+				MIDIMessageHandler (Message, sizeof Message, nCable);
 			}
 		}
 	}

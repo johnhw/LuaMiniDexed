@@ -213,13 +213,16 @@ function M.save_new(name)
 end
 
 -- Deletes performance id of the bank: true, or nil and why
-function M.delete(id)
+-- (bank: the bank it is in, if not the one listed: refused if another is
+-- listed when the job runs, as a bank select may come meanwhile)
+function M.delete(id, bank)
   strace("perf_delete id=%u", id)
   if not st.banks then return nil, NoBanks end
-  if not valid(id) then
+  bank = bank or st.bank
+  if bank ~= st.bank or not valid(id) then
     return nil, ("performance %s: not in this bank"):format(tostring(id))
   end
-  pending.delete = id
+  pending.delete = { id = id, bank = bank }
   return true
 end
 
@@ -429,7 +432,9 @@ local function apply(p)
   end
 
   for _, section in ipairs(M.Sections) do section.apply(p[section[1]]) end
-  if M.fade_ms > 0 then native.md_fade(1, M.fade_ms) end
+  -- back in if faded at all (performance.fade_ms set to 0 while it
+  -- loaded left it silent)
+  if native.md_fade(-1, 0) < 1 then native.md_fade(1, M.fade_ms) end
   S.display_changed()
   if not booted then
     booted = true
@@ -698,8 +703,13 @@ end
 
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
-local function do_delete(id)
+local function do_delete(arg)
   if not st.banks then return nil, NoBanks end
+  if arg.bank ~= st.bank then
+    return nil, ("performance %d of bank %d: bank %d is listed now, not deleted")
+      :format(arg.id, arg.bank, st.bank)
+  end
+  local id = arg.id
   if st.bank == 1 and id == 1 then
     return nil, "the default performance cannot be deleted"
   end
