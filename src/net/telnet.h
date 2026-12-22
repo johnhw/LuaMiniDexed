@@ -62,6 +62,7 @@ private:
 
 	void Output (const void *pBuffer, size_t nCount);	// any context
 	void Session (void);
+	bool TakeOver (void);
 	bool SendPending (void);
 	void Input (const u8 *pData, int nLength);
 	bool Send (const char *pText, unsigned nLength);
@@ -70,6 +71,10 @@ private:
 	unsigned m_nPort;
 	CSocket *m_pListen;
 	CSocket *volatile m_pConnection;
+	CSocket *m_pNext;		// a client that takes the console from this one
+	u8 m_NextData[256];		// what it sent while it was checked
+	unsigned m_nNextData;
+	static const unsigned TakeOverMs = 1000;	// a new client must stay this long
 
 	CTee m_Tee;
 
@@ -91,6 +96,8 @@ private:
 	bool m_bLong;			// the line being typed went past m_Line
 	enum TState { StateData, StateIAC, StateOption, StateSB, StateSBIAC };
 	TState m_State;			// in a telnet command, or not
+	unsigned m_nSB;			// bytes in this subnegotiation (NET-16: at most MaxSB)
+	static const unsigned MaxSB = 64;
 	bool m_bCR;			// the last byte was \r (skip a \n or \0 after it)
 
 	static CTelnetConsole *s_pThis;

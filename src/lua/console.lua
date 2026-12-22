@@ -71,6 +71,8 @@ M.MaxDepth = 16                 -- run files in run files (one that runs itself 
 M.MaxCount = 1000               -- menu EVENT COUNT's largest count
 M.MaxLine = 4096                -- the longest line kept
 M.MaxWait = 86400000    -- wait's longest, ms (a day)
+M.MaxPending = 1000             -- lines typed that may wait to run (the rest dropped)
+M.MaxUnread = 4000              -- bytes handed on at a full reset (whole lines: md_con_unread keeps 4096)
 local resume_at = 0             -- clock (us) before which nothing runs ("wait")
 local until_fn = nil            -- "wait until": true once the commands go on
 
@@ -87,11 +89,30 @@ local function queue(lines, at_front)
       table.insert(depths, 1, depth + 1)
     end
   else
+    local dropped = 0
     for i = 1, #lines do
-      pending[#pending + 1] = lines[i]
-      depths[#pending] = false
+      if #pending < M.MaxPending then
+        pending[#pending + 1] = lines[i]
+        depths[#pending] = false
+      else
+        dropped = dropped + 1
+      end
+    end
+    if dropped > 0 then
+      log("console: %d lines dropped: %d wait to run already (Ctrl-C ends a wait and drops them)",
+          dropped, #pending)
     end
   end
+end
+
+-- Ctrl-C (a line of it from telnet, the byte from the serial port): the
+-- commands waiting are dropped and a wait ends (NET-9: a "wait" held back
+-- everything after it, with nothing to stop it)
+local function cancel()
+  if pending[1] or until_fn or clock_us() < resume_at then
+    log("console: Ctrl-C: %d commands dropped, the wait ended", #pending)
+  end
+  pending, depths, until_fn, resume_at = {}, {}, nil, 0
 end
 
 -- A file's path: NAME relative to M.ScriptDir, unless it names a device
@@ -744,7 +765,19 @@ end
 -- Before a full reset (kernel.cpp): the commands not yet run go back to
 -- C++, for the new Lua state's console
 function M.before_reset()
-  local text = table.concat(pending, "\n") .. (pending[1] and "\n" or "") .. partial
+  -- (whole lines only, M.MaxUnread bytes at most: C++ cut the text at any
+  -- byte, and a cut line was run joined to the next one typed)
+  local keep, size = {}, 0
+  for _, line in ipairs(pending) do
+    if size + #line + 1 > M.MaxUnread then break end
+    keep[#keep + 1] = line
+    size = size + #line + 1
+  end
+  if #keep < #pending then
+    log("console: %d commands not run after the reset (too many)", #pending - #keep)
+  end
+  local text = table.concat(keep, "\n") .. (keep[1] and "\n" or "")
+  if size + #partial <= M.MaxUnread then text = text .. partial end
   pending, depths, partial, held, until_fn = {}, {}, "", "", nil
   native.md_con_unread(text, #text)
 end
@@ -757,6 +790,12 @@ function M.poll()
     local from = native.md_con_source()
     if from ~= partial_from then partial, held, partial_from = held, partial, from end
     local text = partial .. ffi.string(readbuf, n)
+    local last = nil
+    for at in text:gmatch("()\3") do last = at end
+    if last then
+      text = text:sub(last + 1)
+      cancel()
+    end
     local lines, done = {}, 1
     for line, after in text:gmatch("([^\r\n]*)[\r\n]()") do
       lines[#lines + 1] = line  -- "\r\n" adds an empty line: ignored

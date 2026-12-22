@@ -50,6 +50,8 @@ CTelnetConsole::CTelnetConsole (unsigned nPort)
 	m_nPort (nPort),
 	m_pListen (nullptr),
 	m_pConnection (nullptr),
+	m_pNext (nullptr),
+	m_nNextData (0),
 	m_Tee (this),
 	m_nOutIn (0),
 	m_nOutOut (0),
@@ -57,6 +59,7 @@ CTelnetConsole::CTelnetConsole (unsigned nPort)
 	m_nLine (0),
 	m_bLong (false),
 	m_State (StateData),
+	m_nSB (0),
 	m_bCR (false)
 {
 }
@@ -179,6 +182,7 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 		switch (m_State)
 		{
 		case StateIAC:
+			m_nSB = 0;
 			m_State =   c == SB ? StateSB
 				 : (c >= WILL && c <= DONT) ? StateOption
 				 : StateData;		// a two-byte command, or IAC IAC
@@ -187,7 +191,9 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 			m_State = StateData;
 			continue;
 		case StateSB:
+			// (one never ended swallowed all input: NET-16)
 			if (c == IAC) m_State = StateSBIAC;
+			else if (++m_nSB > MaxSB) m_State = StateData;
 			continue;
 		case StateSBIAC:
 			m_State = c == SE ? StateData : StateSB;
@@ -244,6 +250,13 @@ void CTelnetConsole::Input (const u8 *pData, int nLength)
 		}
 		else if (c == 3)			// Ctrl-C: the line is dropped
 		{
+			// on an empty line, the console's waiting commands too
+			// (console.lua: a line of Ctrl-C)
+			if (m_nLine == 0 && !m_bLong && m_nInLength + 2 <= InSize)
+			{
+				m_In[m_nInLength++] = 3;
+				m_In[m_nInLength++] = '\n';
+			}
 			m_nLine = 0;
 			m_bLong = false;
 			echo ("^C\r\n", 4);
@@ -301,6 +314,16 @@ void CTelnetConsole::Session (void)
 		return;
 	}
 
+	if (m_nNextData > 0)			// (sent while it was checked: TakeOver)
+	{
+		Input (m_NextData, m_nNextData);
+		m_nNextData = 0;
+		if (m_pConnection == nullptr)
+		{
+			return;
+		}
+	}
+
 	u8 Buffer[FRAME_BUFFER_SIZE];	// (a smaller one loses the rest of a segment)
 	while (m_pConnection != nullptr)
 	{
@@ -321,7 +344,7 @@ void CTelnetConsole::Session (void)
 		{
 			break;
 		}
-		if (m_pListen->GetStatus ().bRxReady)	// a new client: it takes the console
+		if (m_pListen->GetStatus ().bRxReady && TakeOver ())	// a new client
 		{
 			static const char Taken[] = "MiniDexed console: taken by another client\r\n";
 			Send (Taken, sizeof Taken - 1);
@@ -335,13 +358,56 @@ void CTelnetConsole::Session (void)
 	}
 }
 
+// A new client takes the console only if it stays connected TakeOverMs: a
+// port scan, or a connection closed at once, does not end the session
+// (NET-16). True if it takes it (m_pNext: Run's next session).
+bool CTelnetConsole::TakeOver (void)
+{
+	CIPAddress IP;
+	u16 nPort;
+	CSocket *pNew = m_pListen->AcceptWithTimeout (&IP, &nPort, 200000);
+	if (pNew == nullptr)
+	{
+		return false;
+	}
+	m_nNextData = 0;
+	for (unsigned nMs = 0; nMs < TakeOverMs; nMs += PollMs)
+	{
+		u8 Buffer[FRAME_BUFFER_SIZE];
+		int n = pNew->Receive (Buffer, sizeof Buffer, MSG_DONTWAIT);
+		if (n < 0)
+		{
+			delete pNew;
+			LOGNOTE ("A connection closed at once: the console is kept");
+			return false;
+		}
+		for (int i = 0; i < n && m_nNextData < sizeof m_NextData; i++)
+		{
+			m_NextData[m_nNextData++] = Buffer[i];
+		}
+		CScheduler::Get ()->MsSleep (PollMs);
+	}
+	m_pNext = pNew;
+	return true;
+}
+
 void CTelnetConsole::Run (void)
 {
 	while (true)
 	{
 		CIPAddress IP;
 		u16 nPort;
-		CSocket *pConnection = m_pListen->Accept (&IP, &nPort);
+		CSocket *pConnection = m_pNext;
+		m_pNext = nullptr;
+		if (pConnection == nullptr)
+		{
+			m_nNextData = 0;
+			pConnection = m_pListen->Accept (&IP, &nPort);
+		}
+		else
+		{
+			IP.Set (pConnection->GetForeignIP ());
+		}
 		if (pConnection == nullptr)
 		{
 			CScheduler::Get ()->MsSleep (100);
