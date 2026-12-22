@@ -96,12 +96,27 @@ function M.recover(path, missing)
 end
 
 -- file, a name in dir: if it is a NAME.old a reset left alone (see above),
--- it is put back as NAME, which is returned; else nil
+-- it is put back as NAME, which is returned. A NAME.old or NAME.tmp beside
+-- its NAME is what a reset left of a write that was done (or never put in
+-- place): removed, and false returned (the name is not a file to list;
+-- they were warned of at every boot). Else nil.
 function M.recover_old(dir, file)
   local n = #M.Old
+  if #file > 4 and file:sub(-4) == ".tmp" then
+    local base = dir .. "/" .. file:sub(1, -5)
+    if exists(base) then
+      os.remove(dir .. "/" .. file)
+      return false
+    end
+    return nil
+  end
   if #file <= n or file:sub(-n) ~= M.Old then return nil end
   local base = file:sub(1, -n - 1)
   if M.recover(dir .. "/" .. base) then return base end
+  if exists(dir .. "/" .. base) then
+    os.remove(dir .. "/" .. file)
+    return false
+  end
 end
 
 -- tmp (written whole) in place of path; true, or nil and an error (path
