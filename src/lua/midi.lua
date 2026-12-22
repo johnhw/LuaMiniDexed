@@ -201,7 +201,8 @@ end
 
 -- The channel mode messages (CCs 124-127), always. The panics (120, 121,
 -- 123) are C++'s (CMiniDexed::Panic): each device takes them as they
--- arrive, and midi.play passes them there.
+-- arrive (at once, whatever Lua is doing), then again as Lua plays them
+-- in order; midi.play passes them there.
 M.ChannelMode = {
   [124] = function(tg, v, tgch, ch)     -- omni off: back to the previous channel
     if tgch == Omni then
@@ -787,7 +788,10 @@ local last_reset, reset_waiting = nil, nil
 
 local function panic(device, data, n, input)
   local status = data[0]
-  if input then native.md_midi_panic(data, n) end    -- (midi.input: not from a device)
+  -- (a device's was applied as it arrived, before the messages ahead of
+  -- it that Lua had not yet played: again here, in order, or a note on
+  -- just before an All Notes Off, a DAW's stop, played after it and hung)
+  native.md_midi_panic(data, n)
   if status == SystemReset then
     local now = tonumber(md_clock_us())
     if last_reset and (now - last_reset) % 4294967296 < M.ResetGapMs * 1000 then

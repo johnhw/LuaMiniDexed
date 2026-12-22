@@ -124,7 +124,7 @@ say("wait 100")
 say("# omni on and off (back to the previous channel)")
 midi(0xB1, 125, 0)		# TG2, TG3 to omni
 midi(0x93, 0x3C, 0x64)		# all omni TGs
-midi(0xB3, 123, 0)		# all notes off: TG with ch4 only, not the omni TGs
+midi(0xB3, 123, 0)		# all notes off: the TG on ch4 and the omni TGs
 midi(0xB5, 124, 0)		# omni off on ch6: TG2, TG3 back to ch2
 midi(0xB0, 124, 0)		# omni off for a TG not in omni: nothing
 midi(0x91, 0x3C, 0x00)
