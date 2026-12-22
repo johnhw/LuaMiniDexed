@@ -263,7 +263,7 @@ local function filtered(point, drop)
   if not old then return nil, false end
   local new = {}
   for i = 1, #old do
-    if not drop(old[i]) then new[#new + 1] = old[i] end
+    if not drop(old[i]) then new[#new + 1] = old[i] else old[i].gone = true end
   end
   return new, #new ~= #old
 end
@@ -401,10 +401,25 @@ local function finish(entry, where, t0, previous, ok, ...)
   return false, why
 end
 
+-- In a coroutine (a performance load's), fn runs in one of its own: a yield
+-- from it (across xpcall, which LuaJIT allows) left M.current its script's
+-- for all that ran until the job went on (UI-5). It is a failure instead.
+local isyieldable, cocreate, coresume, costatus =
+  coroutine.isyieldable, coroutine.create, coroutine.resume, coroutine.status
+local function no_yield(co, ok, ...)
+  if costatus(co) == "suspended" then return false, "a handler may not yield (coroutine.yield)" end
+  if not ok then return false, (...) end
+  return ...
+end
+
 function M.call(entry, where, fn, ...)
   fault = fault or require "fault"
   local previous = M.current
   M.current = entry.owner or false
+  if isyieldable and isyieldable() then
+    local co = cocreate(function(...) return xpcall(fn, traceback, ...) end)
+    return finish(entry, where, fault.clock(), previous, no_yield(co, coresume(co, ...)))
+  end
   return finish(entry, where, fault.clock(), previous, xpcall(fn, traceback, ...))
 end
 local call_entry = M.call
@@ -419,7 +434,10 @@ function M.run(point, ...)
   end
   for i = 1, #list do
     local e = list[i]
-    local ok, r = call_entry(e, handler_where, e.fn, ...)
+    -- (one taken away by a handler before it in this pass, by hooks.off or
+    -- its script's unload, runs no more: UI-8)
+    local ok, r = true, nil
+    if not e.gone then ok, r = call_entry(e, handler_where, e.fn, ...) end
     if not ok then
       -- failed or too slow: it goes; the others, and the built-in, go on
       M.errors = M.errors + 1

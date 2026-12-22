@@ -157,11 +157,13 @@ function M.tick()
   if now - last_step < M.StepInterval * 1000 then return end
   last_step = now
   local now_ms = now / 1000
-  for i = 1, #list do
-    local b = list[i]
+  local these = list             -- (an action may make a new list: UI-7)
+  for i = 1, #these do
+    local b = these[i]
     local action, action2 = buttons.step(b, level_of(b), now_ms)
     if action then run(action, nil, b) end
     if action2 then run(action2, nil, b) end
+    if list ~= these then break end     -- (the rest are gone: the new list's next tick)
   end
   for slot, e in pairs(encoders) do
     if e.switch and seen[slot] ~= e.pins and buttons.pressed(e.switch) then seen[slot] = e.pins end

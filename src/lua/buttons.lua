@@ -108,7 +108,12 @@ function M.trigger(b, level, now)
       return "press"
     end
   elseif b.last ~= 1 then                       -- released
+    local stale = b.stale
     b.last, b.changed, b.stale = 1, now, false
+    if stale then               -- (held since it was made: its press never
+      reset(b)                  -- fired, so neither does its release, UI-6)
+      return nil
+    end
     if b.fired then
       reset(b)
     elseif b.clicks == 1 and (b.double_click == nil or now - b.start >= b.double) then

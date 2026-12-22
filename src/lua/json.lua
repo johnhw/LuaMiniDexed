@@ -134,7 +134,7 @@ local function string_at(s, i)          -- (s:sub(i, i) is the opening quote)
 end
 
 function value(s, i, depth)
-  if depth > 100 then fail(s, i, "nested too deeply") end
+  if depth >= 100 then fail(s, i, "nested too deeply") end   -- (100 levels: the top is 0, F13)
   i = skip(s, i)
   local c = s:sub(i, i)
   if c == "{" then

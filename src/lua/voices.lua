@@ -381,7 +381,9 @@ end
 -- then on.
 function M.load(dir, headerless)
   dir = dir or M.Dir
-  local banks = { data = {}, file = {}, dir = {}, highest = 0, count = 0, log = {} }
+  -- (taken: every bank number a .syx file on the card has, a bank or not:
+  -- M.add gives none of them, F8)
+  local banks = { data = {}, file = {}, dir = {}, highest = 0, count = 0, log = {}, taken = {} }
   local listed = false
   local function warn(fmt, ...)
     local line = fmt:format(...)
@@ -432,6 +434,7 @@ function M.load(dir, headerless)
       warn("bank %d: not a bank number (1-%d)", bank, M.MaxBank)
       return
     end
+    banks.taken[bank] = true
     if banks.data[bank] then
       warn("bank %d: already loaded", bank)
       return
@@ -722,10 +725,14 @@ function M.add(banks, data, name)
   end
   -- after the highest, else the first free; never bank 1, the built-in
   -- one (the first received on a card with no banks hid it)
+  -- (nor a number a file on the card has: one that proved not a bank,
+  -- listed again at the next boot, hid the bank received: F8)
+  local taken = banks.taken or {}
   local bank = math.max(banks.highest, 1) + 1
+  while taken[bank] do bank = bank + 1 end
   if bank > M.MaxBank then
     bank = 2
-    while bank <= M.MaxBank and banks.file[bank] do bank = bank + 1 end
+    while bank <= M.MaxBank and (banks.file[bank] or taken[bank]) do bank = bank + 1 end
   end
   if bank > M.MaxBank then return nil, "no bank number free" end
   local file = ("%06d_%s.syx"):format(bank, name)
