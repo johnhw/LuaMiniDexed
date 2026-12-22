@@ -30,7 +30,8 @@
 -- "midi", the MIDI clock that comes in (24 clocks a beat, from any device;
 -- Start goes to beat 0, Song Position moves it, Stop holds it until
 -- Continue or Start); "auto", the MIDI clock while one comes in and the
--- internal tempo when it has stopped for tempo.ClockTimeout. The MIDI clock's
+-- internal tempo when it has stopped for tempo.ClockTimeout ("auto" takes
+-- no clock from the clock_out device: its echo). The MIDI clock's
 -- tempo is measured over the last tempo.ClockAverage clocks, from the times
 -- the messages came in (not when Lua saw them), and the beat moves on
 -- smoothly between clocks.
@@ -339,9 +340,13 @@ end
 -- this clock's time). d1, d2: Song Position's data.
 local Timing = { [Clock] = true, [Start] = true, [Continue] = true, [Stop] = true,
      [SongPosition] = true }
-function Tempo:midi(status, t, d1, d2)
+function Tempo:midi(status, t, d1, d2, device)
   -- (not Active Sensing and such: a keyboard's would hold the beat)
   if self.source_set == "internal" or not Timing[status] then return end
+  -- "auto": not from the device the clock goes out to (its echo, through
+  -- a DAW's MIDI thru or a merge, took the beat, which stopped the clock
+  -- out; it went back to internal after M.ClockTimeout, and so on)
+  if self.source_set == "auto" and device and device == self.out then return end
   self:take_midi(t)
   self.seen = t
   if status == Clock then
@@ -450,10 +455,10 @@ function M.continue() return default:control("continue") end
 
 -- A MIDI message as it came in (midi.lua): time is the event's 32-bit
 -- microseconds
-function M.midi_in(status, time, d1, d2)
+function M.midi_in(status, time, d1, d2, device)
   local now = sched.now()
   local age = (tonumber(native.md_clock_us()) - time) % 4294967296
-  default:midi(status, now - age, d1, d2)
+  default:midi(status, now - age, d1, d2, device)
 end
 
 -- The settings: tempo.bpm, source, swing, clock_out

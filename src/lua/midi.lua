@@ -984,9 +984,9 @@ local function handle(event, data, n)
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
   local status = data[0]
   if status >= TimingClock then                         -- clock, start, stop... (tempo.lua)
-    tempo_in(status, event.time)
+    tempo_in(status, event.time, nil, nil, device)
   elseif status == SongPosition and n >= 3 then
-    tempo_in(status, event.time, data[1], data[2])
+    tempo_in(status, event.time, data[1], data[2], device)
   end
   local kind = rshift(status, 4)
   if (kind == NoteOn or kind == NoteOff) and n >= 3 then

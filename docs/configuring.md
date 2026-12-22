@@ -759,6 +759,10 @@ tempo.clock_out = "ttyS1"  -- send the internal clock out (24 a beat, start/stop
 The MIDI menu has *Tempo* and *Clock* (the source). The console's `tempo` command shows
 the tempo and the beat, and sets the bpm or starts and stops the transport.
 
+With `"auto"`, a clock coming in from the `clock_out` device is ignored: it is our own
+clock echoed back (a DAW's MIDI thru, a merge box), which would otherwise take the beat
+and stop the clock going out.
+
 A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
 connected is left out (`nil`), never 0. A number out of its range is kept to the
 range, with a warning in the log.
