@@ -4,8 +4,10 @@
 # Circle's SSD1306 driver as released and as patched, each driven with the
 # same random screen writes at each size (ssd1306-test.cpp). The patched one
 # must leave the simulated display showing the same after every step, with at
-# least 4 times fewer bytes on the bus. 132x64 (an SSD1305), which overran
-# the released driver's frame, runs the patched one alone. Needs g++ and
+# least 4 times fewer bytes on the bus. At 132x64 (an SSD1305), which
+# overran the released driver's frame, the patched one is compared with
+# itself made to send the whole frame at each write. The patched one runs
+# under the address and undefined behaviour sanitizers. Needs g++ and
 # Circle's git history.
 #
 # Usage: tests/host/ssd1306/ssd1306-test.sh
@@ -15,7 +17,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../../.." && pwd)
 CIRCLE=$ROOT/circle-stdlib/libs/circle
 OUT=${TMPDIR:-/tmp}/ssd1306-test.$$
-mkdir -p "$OUT/old/addon/display" "$OUT/new/addon/display"
+mkdir -p "$OUT/old/addon/display" "$OUT/new/addon/display" "$OUT/whole"
 trap 'rm -rf "$OUT"' EXIT
 
 for f in ssd1306device.h ssd1306device.cpp chardevice.h chardevice.cpp font6x8.h; do
@@ -23,9 +25,14 @@ for f in ssd1306device.h ssd1306device.cpp chardevice.h chardevice.cpp font6x8.h
 	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
 done
 patch -s -p1 -d "$OUT/new" < "$ROOT/src/patches/circle-ssd1306-changes.diff"
-for v in old new; do
+cp -r "$OUT/new/addon" "$OUT/whole/"
+sed -i 's/if (!m_bShownValid)/if (true)/' "$OUT/whole/addon/display/ssd1306device.cpp"
+cmp -s "$OUT/new/addon/display/ssd1306device.cpp" "$OUT/whole/addon/display/ssd1306device.cpp" &&
+	{ echo "FAILED: no m_bShownValid in the patched driver to change"; exit 1; }
+for v in old new whole; do
 	D=$OUT/$v/addon/display
-	g++ -O2 -std=c++17 -w -I"$HERE/inc" -I"$D" -o "$OUT/$v-test" \
+	San=; [ $v = old ] || San="-fsanitize=address,undefined -fno-sanitize-recover=all"
+	g++ -O2 -std=c++17 -w $San -I"$HERE/inc" -I"$D" -o "$OUT/$v-test" \
 		"$HERE/ssd1306-test.cpp" "$D/ssd1306device.cpp" "$D/chardevice.cpp"
 done
 
@@ -50,8 +57,10 @@ for size in "128 32" "128 64" "132 32"; do
 		fi
 	done
 done
-if "$OUT/new-test" 132 64 3000 1 > "$OUT/new.txt"; then
-	echo "ok 132x64: ran ($(grep '^bytes' "$OUT/new.txt" | cut -d' ' -f2) bytes a write)"
+if "$OUT/whole-test" 132 64 3000 1 > "$OUT/old.txt" && "$OUT/new-test" 132 64 3000 1 > "$OUT/new.txt" &&
+   cmp -s <(grep -v '^bytes' "$OUT/old.txt") <(grep -v '^bytes' "$OUT/new.txt"); then
+	echo "ok 132x64: as with the whole frame sent" \
+		"($(grep '^bytes' "$OUT/new.txt" | cut -d' ' -f2) bytes a write, was $(grep '^bytes' "$OUT/old.txt" | cut -d' ' -f2))"
 else
 	echo "FAILED 132x64"
 	failed=1
