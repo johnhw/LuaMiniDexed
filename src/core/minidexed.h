@@ -68,7 +68,7 @@ public:
 	};
 
 	CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
-		    CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, FATFS *pFileSystem);
+		    CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster);
 	~CMiniDexed (void) {}
 
 	bool Initialize (void);
@@ -93,8 +93,8 @@ public:
 	// Reset (FF) on every TG; a TG whose channel is off takes them on any
 	// channel. Taken by each MIDI device as a message
 	// arrives (so that they work even if Lua is stuck), and by Lua for
-	// the messages it plays (md_midi_panic). All Notes Off is ignored by a
-	// TG in omni mode (MIDI 1.0), and if SetIgnoreAllNotesOff says so.
+	// the messages it plays (md_midi_panic). All Notes Off is ignored if
+	// SetIgnoreAllNotesOff says so (a TG in omni mode takes it).
 	// From a USB MIDI IRQ it may race the main loop's TG parameters:
 	// Reset All Controllers' expression, say, overwritten by a volume Lua
 	// is applying with the old one. Lua takes the panic afterwards too and
@@ -158,6 +158,7 @@ public:
 	static const unsigned RecordSliceMicros = 250000;	// a slice of a save, then a main-loop pass
 
 private:
+	bool SetupSoundQueue (void);	// m_pSoundDevice's queue and format; false: no memory
 	void ProcessSound (void);
 	// Writes nFrames frames of nChannels interleaved samples to the sound
 	// device, as 24-bit (no channel ends the chunk at 0: PCM510x auto-mute)

@@ -46,9 +46,7 @@ static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
 CKernel *CKernel::s_pThis = 0;
 
 CKernel::CKernel (void)
-:	
-	CStdlibAppStdio ("minidexed"),
-	m_Config (&mFileSystem),
+:	CStdlibAppStdio ("minidexed"),
 	m_GPIOManager (&mInterrupt),
  	m_I2CMaster (CMachineInfo::Get ()->GetDevice (DeviceI2CMaster), TRUE),
 	m_pSPIMaster (nullptr),
@@ -241,8 +239,7 @@ bool CKernel::Initialize (void)
 	// USB is started from the main loop (StartUSB), once the boot's
 	// performance plays: its second or so does not hold up the first notes
 	
-	m_pDexed = new CMiniDexed (&m_Config, &mInterrupt, &m_GPIOManager, &m_I2CMaster, m_pSPIMaster,
-				   &mFileSystem);
+	m_pDexed = new CMiniDexed (&m_Config, &mInterrupt, &m_GPIOManager, &m_I2CMaster, m_pSPIMaster);
 	assert (m_pDexed);
 
 	BootMark ("synth new");
@@ -382,7 +379,7 @@ void CKernel::KickHardwareWatchdogFromLua (void)
 	}
 }
 
-CStdlibApp::TShutdownMode CKernel::Run (void)
+void CKernel::Run (void)
 {
 	assert (m_pDexed);
 
@@ -481,8 +478,6 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 		m_CPUThrottle.Update ();
 	}
-
-	return ShutdownHalt;
 }
 
 // The audio's heartbeat: once the first chunk is written, a chunk at least

@@ -46,8 +46,8 @@ public:
 #else
 	// Cores 1 to 3 play the TGs (each takes the next not yet taken:
 	// CSynthEngine::RenderShare).
-	// A slot not used costs memory only (about 40 KB: its output buffer
-	// and delay line), not time
+	// A slot not used costs memory only (about 80 KB: its 16 KB output
+	// buffer and 64 KB delay line), not time
 	static const unsigned AllToneGenerators = 64;
 #endif
 	static const unsigned MaxNotes = 64;	// CDexedAdapter::MaxVoices
@@ -140,7 +140,7 @@ public:
 	B  (ScreenEnabled,                "screen.enabled",                   true)
 
 public:
-	CConfig (FATFS *pFileSystem, const char *pFileName = "minidexed.lua");
+	CConfig (const char *pFileName = "minidexed.lua");
 	~CConfig (void);
 
 	// Loads the settings with lua/config.lua. If that fails (a broken
@@ -170,7 +170,6 @@ private:
 	bool LoadBuiltIn (CLuaEngine *pLua);
 
 private:
-	FATFS *m_pFileSystem;
 	std::string m_FileName;
 
 #define CONFIG_MEMBER_N(name, path, def)	unsigned m_n##name;

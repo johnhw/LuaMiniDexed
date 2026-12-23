@@ -33,13 +33,6 @@
 #include "luaengine.h"
 #include "luaapi.h"
 
-enum TShutdownMode
-{
-	ShutdownNone,
-	ShutdownHalt,
-	ShutdownReboot
-};
-
 class CKernel : public CStdlibAppStdio
 {
 public:
@@ -48,7 +41,7 @@ public:
 
 	bool Initialize (void);
 
-	TShutdownMode Run (void);
+	void Run (void);		// (does not return)
 
 private:
 	static void PanicHandler (void);

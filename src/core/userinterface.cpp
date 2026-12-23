@@ -18,7 +18,6 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "userinterface.h"
-#include "minidexed.h"
 #include "trace.h"
 #include "luaapi.h"
 #include "encoder.h"
@@ -29,150 +28,130 @@
 
 LOGMODULE ("ui");
 
-CUserInterface::CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, CConfig *pConfig)
-:	m_pGPIOManager (pGPIOManager),
-	m_pI2CMaster (pI2CMaster),
+CUserInterface::CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, CConfig *pConfig)
+:	m_pI2CMaster (pI2CMaster),
 	m_pSPIMaster (pSPIMaster),
 	m_pConfig (pConfig),
 	m_pLCD (0),
-	m_pHD44780 (0),
-	m_pSSD1306 (0),
 	m_pST7789Display (0),
-	m_pST7789 (0),
 	m_pLCDBuffered (0),
 	m_nLCDWrites (0),
 	m_nLCDChunk (100),
 	m_nLCDQueued (0)
 {
-	CControlEncoder::Initialize (m_pGPIOManager);
+	CControlEncoder::Initialize (pGPIOManager);
 }
 
 CUserInterface::~CUserInterface (void)
 {
 	delete m_pLCDBuffered;
 	delete m_pLCD;
+	delete m_pST7789Display;
+}
+
+// A display's device started; 0 (and gone) if it does not answer
+template <class T>
+static CCharDevice *StartDevice (T *pDevice, const char *pName)
+{
+	if (!pDevice->Initialize ())
+	{
+		LOGERR ("%s display: not found", pName);
+		delete pDevice;
+
+		return 0;
+	}
+	LOGDBG ("LCD: %s", pName);
+
+	return pDevice;
+}
+
+CCharDevice *CUserInterface::StartDisplay (const char *pType)
+{
+	const CConfig &C = *m_pConfig;
+	if (strcmp (pType, "ssd1306") == 0)
+	{
+		return StartDevice (new CSSD1306Device (C.GetSSD1306LCDWidth (), C.GetSSD1306LCDHeight (),
+							m_pI2CMaster, C.GetSSD1306LCDI2CAddress (),
+							C.GetSSD1306LCDRotate (), C.GetSSD1306LCDMirror ()),
+				    "SSD1306");
+	}
+
+	if (strcmp (pType, "st7789") == 0)
+	{
+		if (m_pSPIMaster == 0)
+		{
+			LOGERR ("ST7789 display: no SPI");
+
+			return 0;
+		}
+		// (0: not set; GPIO 0 is the HAT EEPROM's ID_SD, never
+		// a display's: was driven as reset and backlight)
+		unsigned nReset = C.GetST7789Reset ();
+		unsigned nBacklight = C.GetST7789Backlight ();
+		m_pST7789Display = new CST7789Display (m_pSPIMaster, C.GetST7789Data (),
+						       nReset != 0 ? nReset : CST7789Display::None,
+						       nBacklight != 0 ? nBacklight : CST7789Display::None,
+						       C.GetST7789Width (), C.GetST7789Height (),
+						       C.GetSPICPOL (), C.GetSPICPHA (),
+						       1000 * C.GetSPIClockKHz (), C.GetST7789Select ());
+		CCharDevice *pLCD = 0;
+		if (m_pST7789Display->Initialize ())
+		{
+			m_pST7789Display->SetRotation (C.GetST7789Rotation ());
+			bool bLargeFont = !C.GetST7789SmallFont ();
+			pLCD = StartDevice (new CST7789Device (m_pSPIMaster, m_pST7789Display,
+							       C.GetLCDColumns (), C.GetLCDRows (),
+							       Font8x16, bLargeFont, bLargeFont),
+					    "ST7789");
+		}
+		else
+		{
+			LOGERR ("ST7789 display: not found");
+		}
+		if (pLCD == 0)
+		{
+			delete m_pST7789Display;
+			m_pST7789Display = 0;
+		}
+
+		return pLCD;
+	}
+
+	if (C.GetLCDI2CAddress () != 0)
+	{
+		return StartDevice (new CHD44780Device (m_pI2CMaster, C.GetLCDI2CAddress (),
+							C.GetLCDColumns (), C.GetLCDRows ()),
+				    "HD44780 I2C");
+	}
+
+	return StartDevice (new CHD44780Device (C.GetLCDColumns (), C.GetLCDRows (),
+						C.GetLCDPinData4 (), C.GetLCDPinData5 (),
+						C.GetLCDPinData6 (), C.GetLCDPinData7 (),
+						C.GetLCDPinEnable (), C.GetLCDPinRegisterSelect (),
+						C.GetLCDPinReadWrite ()),
+			    "HD44780");
 }
 
 bool CUserInterface::Initialize (void)
 {
 	assert (m_pConfig);
 
-	// display.type: none, hd44780, ssd1306 or st7789
+	// display.type: none, hd44780, ssd1306 or st7789. A display that is not
+	// there, or fails, is logged, and MiniDexed goes on without one (no
+	// display is better than no sound)
 	const char *pDisplay = m_pConfig->GetDisplayType ();
-	// A display that is not there, or fails, is logged, and MiniDexed goes
-	// on without one (no display is better than no sound)
 	if (strcmp (pDisplay, "none") != 0)
-	do
 	{
-		unsigned i2caddr = m_pConfig->GetLCDI2CAddress ();
-		if (strcmp (pDisplay, "ssd1306") == 0) {
-			m_pSSD1306 = new CSSD1306Device (m_pConfig->GetSSD1306LCDWidth (), m_pConfig->GetSSD1306LCDHeight (),
-											 m_pI2CMaster, m_pConfig->GetSSD1306LCDI2CAddress (),
-											 m_pConfig->GetSSD1306LCDRotate (), m_pConfig->GetSSD1306LCDMirror ());
-			if (!m_pSSD1306->Initialize ())
-			{
-				LOGERR ("SSD1306 display: not found");
-				break;
-			}
-			LOGDBG ("LCD: SSD1306");
-			m_pLCD = m_pSSD1306;
-		}
-		else if (strcmp (pDisplay, "st7789") == 0)
+		m_pLCD = StartDisplay (pDisplay);
+		if (m_pLCD != 0)
 		{
-			if (m_pSPIMaster == nullptr)
-			{
-				LOGERR ("ST7789 display: no SPI");
-				break;
-			}
-
-			unsigned long nSPIClock = 1000 * m_pConfig->GetSPIClockKHz();
-			unsigned nCPOL = m_pConfig->GetSPICPOL ();
-			unsigned nCPHA = m_pConfig->GetSPICPHA ();
-			LOGDBG("SPI: CPOL=%u; CPHA=%u; CLK=%lu",nCPOL,nCPHA,nSPIClock);
-			// (0: not set; GPIO 0 is the HAT EEPROM's ID_SD, never
-			// a display's: was driven as reset and backlight)
-			unsigned nReset = m_pConfig->GetST7789Reset ();
-			unsigned nBacklight = m_pConfig->GetST7789Backlight ();
-			m_pST7789Display = new CST7789Display (m_pSPIMaster,
-							m_pConfig->GetST7789Data(),
-							nReset != 0 ? nReset : CST7789Display::None,
-							nBacklight != 0 ? nBacklight : CST7789Display::None,
-							m_pConfig->GetST7789Width(),
-							m_pConfig->GetST7789Height(),
-							nCPOL, nCPHA, nSPIClock,
-							m_pConfig->GetST7789Select());
-			if (m_pST7789Display->Initialize())
-			{
-				m_pST7789Display->SetRotation (m_pConfig->GetST7789Rotation());
-				bool bLargeFont = !(m_pConfig->GetST7789SmallFont());
-				m_pST7789 = new CST7789Device (m_pSPIMaster, m_pST7789Display, m_pConfig->GetLCDColumns (), m_pConfig->GetLCDRows (), Font8x16, bLargeFont, bLargeFont);
-				if (m_pST7789->Initialize())
-				{
-					LOGDBG ("LCD: ST7789");
-					m_pLCD = m_pST7789;
-				}
-				else
-				{
-					LOGERR ("ST7789 display: its character device failed");
-					delete (m_pST7789);
-					delete (m_pST7789Display);
-					m_pST7789 = nullptr;
-					m_pST7789Display = nullptr;
-					break;
-				}
-			}
-			else
-			{
-				LOGERR ("ST7789 display: not found");
-				delete (m_pST7789Display);
-				m_pST7789Display = nullptr;
-				break;
-			}
-		}
-		else if (i2caddr == 0)
-		{
-			m_pHD44780 = new CHD44780Device (m_pConfig->GetLCDColumns (), m_pConfig->GetLCDRows (),
-							 m_pConfig->GetLCDPinData4 (),
-							 m_pConfig->GetLCDPinData5 (),
-							 m_pConfig->GetLCDPinData6 (),
-							 m_pConfig->GetLCDPinData7 (),
-							 m_pConfig->GetLCDPinEnable (),
-							 m_pConfig->GetLCDPinRegisterSelect (),
-							 m_pConfig->GetLCDPinReadWrite ());
-			if (!m_pHD44780->Initialize ())
-			{
-				LOGERR ("HD44780 display: not found");
-				break;
-			}
-			LOGDBG ("LCD: HD44780");
-			m_pLCD = m_pHD44780;
+			m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
+			assert (m_pLCDBuffered);
 		}
 		else
 		{
-			m_pHD44780 = new CHD44780Device (m_pI2CMaster, i2caddr,
-							m_pConfig->GetLCDColumns (), m_pConfig->GetLCDRows ());
-			if (!m_pHD44780->Initialize ())
-			{
-				LOGERR ("HD44780 display (I2C): not found");
-				break;
-			}
-			LOGDBG ("LCD: HD44780 I2C");
-			m_pLCD = m_pHD44780;
+			LOGERR ("display.type %s: going on without a display", pDisplay);
 		}
-		assert (m_pLCD);
-
-		m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
-		assert (m_pLCDBuffered);
-		LOGDBG ("LCD initialized");
-	}
-	while (0);
-	if (strcmp (pDisplay, "none") != 0 && m_pLCD == 0)
-	{
-		delete m_pSSD1306;
-		delete m_pHD44780;
-		m_pSSD1306 = 0;
-		m_pHD44780 = 0;
-		LOGERR ("display.type %s: going on without a display", pDisplay);
 	}
 
 	// The boot screen: lua/display.lua, else the default

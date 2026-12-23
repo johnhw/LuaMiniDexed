@@ -41,13 +41,6 @@
 class CStdlibApp
 {
 public:
-        enum TShutdownMode
-        {
-                ShutdownNone,
-                ShutdownHalt,
-                ShutdownReboot
-        };
-
         CStdlibApp (const char *kernel) :
                 FromKernel (kernel)
         {
@@ -62,11 +55,7 @@ public:
                 return mInterrupt.Initialize ();
         }
 
-        virtual void Cleanup (void)
-        {
-        }
-
-        virtual TShutdownMode Run (void) = 0;
+        virtual void Run (void) = 0;
 
         const char *GetKernelName(void) const
         {
@@ -235,13 +224,6 @@ public:
                 return true;
         }
 		
-        virtual void Cleanup (void)
-        {
-                f_mount(0, "", 0);
-
-                CStdlibAppScreen::Cleanup ();
-        }
-
 protected:
         CEMMCDevice     mEMMC;
         FATFS           mFileSystem;
