@@ -3,7 +3,7 @@
 -- every check's name and result.
 --
 --   reading      format 0 and 1, ticks a beat with tempo changes, SMPTE
---                frames, running status, SysEx, names, ports and their
+--                frames, running status (past meta events too), SysEx, names, ports and their
 --                devices; refused: not a file, format 2, too many events,
 --                and the file cut short at every length (refused, never an
 --                error)
@@ -13,7 +13,8 @@
 --                the end let go of held notes and pedals; a panic stops it;
 --                the live tempo
 --   patch, record  a recording's performance put in first; recorded while
---                it plays and saved at the end (record.audio off: the MIDI
+--                it plays and saved at the end, or stopped with the song
+--                (record.audio off: the MIDI
 --                file and the patch)
 --
 -- Plays on channel 16. Leaves the recording settings as they were.
@@ -119,6 +120,16 @@ function M.run(log)
   check("refused: format 2", select(2, smfplay.read(smf(2, 96, { {} }))), "format 2 (only 0 and 1 are played)")
   check("refused: data without a status", (select(2, smfplay.read(smf(0, 96, { { { 0, "\60\0" } } })))),
         "not a MIDI file: data without a status")
+  check("refused: data without a status, after a meta event",
+        (select(2, smfplay.read(smf(0, 96, { { { 0, name("x") }, { 0, "\60\0" } } })))),
+        "not a MIDI file: data without a status")
+  -- a running status goes on past a meta event and a SysEx
+  song = smfplay.read(smf(0, 96, { { { 0, "\159\60\100" }, { 0, "\255\1\1x" }, { 10, "\60\0" },
+    { 0, "\240\2\125\247" }, { 0, "\62\90" } } }))
+  l = {}
+  for _, e in ipairs(song and song.tracks[1].events or {}) do l[#l + 1] = hex(e[2]) end
+  check("read: running status past a meta event and a SysEx", table.concat(l, " "),
+        "9F 3C 64 9F 3C 00 F0 7D F7 9F 3E 5A")
   local cut_ok, cut_errors = true, 0
   for n = 1, #a - 1 do
     local ok, s, w = pcall(smfplay.read, a:sub(1, n))
@@ -198,6 +209,26 @@ function M.run(log)
   check("loop: stopped", smfplay.status().state, "stopped")
   check("stop: the held note let go", seen[#seen] and hex(seen[#seen].bytes), "8F 4A 00")
 
+  -- the song's own Reset All Controllers and All Notes Off do not stop it,
+  -- and nothing is left held after it (the hooks do not see those two)
+  play(smfplay.read(smf(0, 0xE728, { { { 0, "\191\121\0" }, { 10, "\159\60\100" }, { 20, "\191\123\0" },
+    { 0, "\159\62\100" }, { 20, "\143\62\0" }, { 0, "\159\64\100" } } })))
+  run_until(1000, stopped)
+  check("CC 121, 123 in the song: played to its end", list(),
+        "player:9F 3C 64 player:9F 3E 64 player:8F 3E 00 player:9F 40 64 player:8F 40 00")
+  -- a song that ends as it begins; a loop of no length, once
+  check("no events: played", play(smfplay.read(smf(0, 0xE728, { {} }))), true)
+  check("no length, looped: played", play(smfplay.read(smf(0, 0xE728, { { { 0, "\159\60\100" } } })),
+        { loop = true }), true)
+  check("no length, looped: once", list() .. " " .. smfplay.status().state, "player:9F 3C 64 player:8F 3C 00 stopped")
+  -- what cannot be played leaves the song that plays
+  play(smfplay.read(held), { loop = true })
+  check("refused: no patch", smfplay.play(smfplay.read(quick), { patch = "SD:/no-such.lua" }), nil)
+  check("refused: no track", (select(2, smfplay.play(smfplay.read(quick), { tracks = { 5 } }))), "no track 5")
+  check("refused: loop and record", smfplay.play(smfplay.read(quick), { loop = true, record = true }), nil)
+  check("refused: the song goes on", smfplay.status().state, "playing")
+  smfplay.stop()
+
   -- a panic stops it
   play(smfplay.read(held), { loop = true })
   run_until(20, function() return false end)
@@ -226,10 +257,9 @@ function M.run(log)
   local mid = dir .. "/take.mid"
   local f = io.open(mid, "wb") f:write(quick) f:close()
   f = io.open(dir .. "/take.lua", "wb") f:write(require("performance").text()) f:close()
-  record.configure({ record = { mode = "once", seconds = 4, format = "float", target = "SD:",
+  record.configure(config.resolve({ record = { mode = "once", seconds = 4, target = "SD:",
                                 naming = "custom", path = "test-smfplay/out", save_on_stop = false,
-                                abort_on_panic = true, reserve_mb = 16, audio = false,
-                                midi = "in", patch = false } })
+                                reserve_mb = 16, audio = false, midi = "in", patch = false } }))
   local tail = smfplay.Tail
   smfplay.Tail = 100
   check("patch, record: started", play(mid, { patch = true, record = true }), true)
@@ -245,6 +275,22 @@ function M.run(log)
     if bit.rshift(e[2]:byte(1), 4) == 9 then notes = notes + 1 end
   end
   check("record: what it played in it", notes, 2)
+  -- stopped as it records: the recording stops with it, kept (save_on_stop off)
+  play(smfplay.read(held), { record = true })
+  check("record: before its first note", smfplay.status().position, 0)
+  run_until(130, function() return false end)
+  smfplay.stop()
+  check("record: stopped with the song", record.status().state, "held")
+  -- another played within the tail: the recording ends there, not in the
+  -- middle of the other
+  play(smfplay.read(quick), { record = true })
+  run_until(1000, stopped)
+  check("record: the tail", record.status().state, "recording")
+  play(smfplay.read(held), { loop = true })
+  check("record: another played: stopped", record.status().state, "held")
+  run_until(200, function() return false end)
+  check("record: and left so", record.status().state .. " " .. smfplay.status().state, "held playing")
+  smfplay.stop()
   smfplay.Tail = tail
   record.configure(config.current or config.resolve({}))
   for _, d in ipairs({ dir .. "/out", dir }) do

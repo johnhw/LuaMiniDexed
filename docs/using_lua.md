@@ -986,9 +986,11 @@ local record = require "record"
 
 record.start()                  -- once mode: from empty (record.mode in the settings)
 record.stop()                   -- stops; then saves, if record.save_on_stop
+record.stop(true)               -- stops and saves, whatever the settings say
 local ok, path = record.save()  -- what is held, to the next free recording-NNNN.wav
-record.save("take 2")           -- or to take 2.wav (in the same folder: record.naming)
-record.abort()                  -- a save stopped, its file removed
+record.save("take 2")           -- or to take 2.wav (in the same folder: record.naming);
+                                -- refused if there is a take 2 already
+record.abort()                  -- a save stopped, its file removed, the recording kept
 local s = record.status()       -- s.state, s.seconds, s.max_seconds, s.peak, s.clips,
                                 -- s.file (the last saved), s.next_file, s.saving.done/.total,
                                 -- s.midi (MIDI messages that came in, kept for the .mid)
@@ -997,8 +999,8 @@ print(hardware.name(), hardware.session, hardware.session_name)  -- tiger 5a0f..
 ```
 
 `record.status().state` is `"off"`, `"idle"`, `"recording"`, `"full"` (once: the memory
-filled), `"held"` (stopped, not saved), `"saving"` or `"saved"`. The hook point
-`record.changed` runs at each change:
+filled), `"held"` (stopped, not saved: a loop too, after a save that was stopped or
+failed), `"saving"` or `"saved"`. The hook point `record.changed` runs at each change:
 
 ```lua
 hooks.on("record.changed", function(state, status)
@@ -1037,7 +1039,9 @@ A recording's file plays its "MIDI in" track only (its TG tracks would play ever
 twice), from the devices it names, so a script that tells your keyboards apart still
 does; `tracks = "all"` or `{ 1, 3 }` and `device = "NAME"` choose otherwise. Format 0
 and 1 files are played; a file that is cut short or damaged is refused, never half
-played. A panic stops it. The console command `play FILE [loop] [live] [patch] [record]`
+played. A panic stops it, but not the All Notes Off messages of the file itself. Stopped
+before its end, a recording made with `record = true` stops too, and is saved if
+`record.save_on_stop` is on; `record` with `loop` is refused, as it would never end. The console command `play FILE [loop] [live] [patch] [record]`
 and the action `play_recording` (the last recording's MIDI file, into the TGs as they
 are now) do the same.
 

@@ -35,6 +35,10 @@ hooks.on("midi.note_off", function(ch, note)
   if notes[ch] then notes[ch][note] = nil end
 end)
 
+hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch nil)
+  if ch then notes[ch] = nil else notes = {} end
+end)
+
 -- A new note's voice starts with no bend and no gain of its own: once it
 -- plays, it takes its channel's (an MPE controller sends them first)
 hooks.on("midi.after", function(device, data, n)

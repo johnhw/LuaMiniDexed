@@ -21,10 +21,9 @@
 -- Give the TGs a MIDI channel of their own: the script takes that
 -- channel's notes (every channel's, if the first TG is on Omni) and its
 -- sustain pedal, and gives each note to a TG itself, with that TG's note
--- limits, note shift and the voice's transpose. Turn it off before saving
--- the performance (the voice in the TGs has its EGs opened up while it is
--- on); loading a performance, or a program change on the channel, turns
--- it off. A note given a TG that is still sounding the one before (its
+-- limits, note shift and the voice's transpose. A performance saved while it
+-- is on has the voices as they were, not with their EGs opened up. Loading a
+-- performance, or a program change on the channel, turns it off. A note given a TG that is still sounding the one before (its
 -- release: a curve moves the whole TG) cuts that one short.
 --
 -- How close it comes: the gain moves in 0.75 dB steps (as the DX7's output
@@ -35,6 +34,14 @@
 -- notes/synth-wishlist.md §8 has the measurements.
 
 local floor, min = math.floor, math.min
+local voices = require "voices"
+local OpSize, VoiceSize = voices.OpSize, voices.VoiceSize
+
+-- Where an operator's field is among its bytes (voices.OpFields), and the
+-- operator (1-6; the voice keeps OP6 first) in the voice
+local function field(name) return voices.OpField[name][2] end
+local Rate1, Level1 = field "rate1", field "level1"
+local function op_offset(op) return (6 - op) * OpSize end
 
 ---------------------------------------------------------------------------
 -- The model: the engine's EG (Synth_Dexed's env.cpp, with
@@ -181,12 +188,11 @@ function Model.opened(rates, levels)
   return { rates[1], 99, 99, rates[4] }, { 99, 99, 99, levels[4] }
 end
 
--- A voice's operator (1-6; the voice keeps OP6 first, 21 bytes each): its
--- rates, its levels, and its offset in the voice
+-- A voice's operator (1-6): its rates, its levels, and its offset in the voice
 function Model.op(voice, op)
-  local off = (6 - op) * 21
+  local off = op_offset(op)
   local r, l = {}, {}
-  for i = 1, 4 do r[i], l[i] = voice[off + i - 1], voice[off + 3 + i] end
+  for i = 1, 4 do r[i], l[i] = voice[off + Rate1 + i - 1], voice[off + Level1 + i - 1] end
   return r, l, off
 end
 
@@ -210,24 +216,28 @@ local function scale_curve(group, depth, curve)
 end
 local function cdiv(a, b) local q = a / b return q < 0 and -floor(-q) or floor(q) end  -- (C's)
 
+local Level, Breakpoint, VelocitySens = field "level", field "breakpoint", field "velocity_sens"
+local LeftDepth, RightDepth = field "left_depth", field "right_depth"
+local LeftCurve, RightCurve = field "left_curve", field "right_curve"
+local RateScaling = field "rate_scaling"
 function Model.outlevel(voice, op, note, velocity)
-  local off = (6 - op) * 21
-  local ol = Model.scaleoutlevel(voice[off + 16])
-  local offset = note - voice[off + 8] - 17
+  local off = op_offset(op)
+  local ol = Model.scaleoutlevel(voice[off + Level])
+  local offset = note - voice[off + Breakpoint] - 17
   if offset >= 0 then
-    ol = ol + scale_curve(cdiv(offset + 1, 3), voice[off + 10], voice[off + 12])
+    ol = ol + scale_curve(cdiv(offset + 1, 3), voice[off + RightDepth], voice[off + RightCurve])
   else
-    ol = ol + scale_curve(cdiv(-(offset - 1), 3), voice[off + 9], voice[off + 11])
+    ol = ol + scale_curve(cdiv(-(offset - 1), 3), voice[off + LeftDepth], voice[off + LeftCurve])
   end
   ol = min(127, ol) * 32
   local v = VelData[floor(math.max(0, min(127, velocity)) / 2)] - 239
-  ol = ol + floor((voice[off + 15] * v + 7) / 8) * 16
+  ol = ol + floor((voice[off + VelocitySens] * v + 7) / 8) * 16
   return ol < 0 and 0 or ol
 end
 
 function Model.rate_scaling(voice, op, note)
   local x = min(31, math.max(0, floor(note / 3) - 7))
-  return floor(voice[(6 - op) * 21 + 13] * x / 8)
+  return floor(voice[op_offset(op) + RateScaling] * x / 8)
 end
 
 -- The gain curve (curves.lua's points: { ms, steps of 0.75 dB }) that takes
@@ -296,14 +306,14 @@ if ... == "model" then return Model end         -- (tests and tools take the mod
 local ffi = require "ffi"
 local hooks = require "hooks"
 local menu = require "menu"
-local native = require "native"
 local synth = require "synth"
 local curves = require "curves"
+local sched = require "sched"
+local config = require "config"
+local channels = require "channels"
+local util = require "util"
 
 local cfg = { tg = 1, voices = 1, on = false }
-local config = require "config"
-local targets = require "targets"
-local channels = require "channels"
 local Rate = config.current.sound.sample_rate
 local Lead = select(2, config.audio_chunk(config.current)) / 2000      -- (half a buffer, ms)
 local Limit = floor(60 * Rate / Model.Block)    -- (an EG still moving after a minute: held there)
@@ -316,8 +326,6 @@ local voice             -- its bytes
 local slots = {}        -- [tg][op] = the curve's slot
 local playing = {}      -- [tg] = { note, velocity, t0 (us), up (us or nil), held (by the pedal) }
 local sustain = false
-
-local function now() return native.md_clock_us() end
 
 local function envs(op, note, velocity)
   local r, l = ops[op][1], ops[op][2]
@@ -347,6 +355,7 @@ end
 -- The note the engine plays for a key on tg (its note limits and shift,
 -- synthengine.cpp's ApplyNoteLimits, and the voice's transpose: Synth_Dexed's
 -- keydown), or nil if it plays none
+local Transpose = voices.VoiceField.transpose[2]
 local function engine_note(tg, note)
   local s = synth.tg_state(tg)
   if s then
@@ -354,29 +363,25 @@ local function engine_note(tg, note)
     note = note + (s.note_shift or 0)
     if note < 0 or note > 127 then return nil end
   end
-  note = note + voice[144] - 24
+  note = note + voice[Transpose] - 24
   return note >= 0 and note or nil
-end
-
-local function cut(tg)                  -- (the TG's notes silenced at once)
-  native.md_tg_control(tg, targets.Control.panic, 0)
 end
 
 local function key_down(tg, note, velocity)
   local played = engine_note(tg, note)
   if not played then return end
-  if playing[tg] then cut(tg) end       -- (its release: the new curve is the TG's)
-  playing[tg] = { note = note, played = played, velocity = velocity, t0 = now() }
+  if playing[tg] then synth.silence(tg) end       -- (its release: the new curve is the TG's)
+  playing[tg] = { note = note, played = played, velocity = velocity, t0 = sched.now() }
   play_curves(tg, function(op)
     local target, own = envs(op, played, velocity)
     return (Model.curve(target, own, Rate, Limit, Lead))
   end)
-  native.md_tg_keydown(tg, note, velocity)
+  synth.note_on(tg, note, velocity)
 end
 
 local function key_up(tg)
   local p = playing[tg]
-  p.up, p.held = now(), false
+  p.up, p.held = sched.now(), false
   local blocks = floor((p.up - p.t0) * Rate / 1e6 / Model.Block)
   play_curves(tg, function(op)
     local target, own = envs(op, p.played, p.velocity)
@@ -384,7 +389,7 @@ local function key_up(tg)
     target:keyup() own:keyup()
     return (Model.curve(target, own, Rate, Limit, Lead))
   end)
-  native.md_tg_keyup(tg, p.note)
+  synth.note_off(tg, p.note)
 end
 
 -- The TG for a new note (of those that play it: their note limits): the
@@ -404,17 +409,22 @@ local function choose(note)
   return best
 end
 
+-- Whether tg still has the opened voice it was given (no other was loaded since)
+local function opened(tg)
+  return open ~= nil and ffi.string(synth.voice_bytes(tg), VoiceSize) == ffi.string(open, VoiceSize)
+end
+
 -- Off: the TGs as they were. Their notes, held or releasing, are cut: the
 -- curves gone, a note would jump to its opened EG's level. A TG whose voice
 -- is no longer the opened one (another voice loaded into it meanwhile)
 -- keeps that voice.
 local function stop()
-  for tg in pairs(playing) do cut(tg) end
+  for tg in pairs(playing) do synth.silence(tg) end
   for _, s in pairs(slots) do
     for _, slot in pairs(s) do curves.stop(slot) end
   end
   for tg, v in pairs(saved) do
-    if open and ffi.string(synth.voice_bytes(tg), 156) == ffi.string(open, 156) then
+    if opened(tg) then
       synth.voice_load(tg, v[1], v[2])
       if v[3] then synth.op_mask(tg, v[3]) end
     end
@@ -429,9 +439,8 @@ local function start()
   local ref = cfg.tg
   local v, ext = synth.voice_bytes(ref), synth.voice_ext(ref)
   voice = {}
-  for i = 0, 155 do voice[i] = v[i] end
-  open = ffi.new("uint8_t[?]", 156)
-  ffi.copy(open, v, 156)
+  for i = 0, VoiceSize - 1 do voice[i] = v[i] end
+  open = synth.voice_bytes(ref)
   for op = 1, 6 do
     local r, l, off = Model.op(voice, op)
     local r2, l2 = Model.opened(r, l)
@@ -439,16 +448,13 @@ local function start()
     for i = 1, 4 do same = same and r2[i] == r[i] and l2[i] == l[i] end
     if not same then
       ops[op] = { r, l }
-      for i = 1, 4 do open[off + i - 1], open[off + 3 + i] = r2[i], l2[i] end
+      for i = 1, 4 do open[off + Rate1 + i - 1], open[off + Level1 + i - 1] = r2[i], l2[i] end
     end
   end
   for tg = ref, min(ref + cfg.voices - 1, synth.tg_count()) do
     group[#group + 1] = tg
-    local sv, se = synth.voice_bytes(tg), synth.voice_ext(tg)
     local mask = synth.tg_state(tg) and synth.tg_state(tg).op_mask
-    saved[tg] = { ffi.new("uint8_t[?]", 156), ffi.new("uint8_t[?]", ffi.sizeof(se)), mask }
-    ffi.copy(saved[tg][1], sv, 156)
-    ffi.copy(saved[tg][2], se, ffi.sizeof(se))
+    saved[tg] = { synth.voice_bytes(tg), (synth.voice_ext(tg)), mask }
     synth.voice_load(tg, open, ext)
     if mask then synth.op_mask(tg, mask) end    -- (voice_load turns every operator on)
   end
@@ -507,19 +513,20 @@ hooks.on("midi.program", function(ch)
   stop()
 end)
 
--- A panic that ended the notes (System Reset; All Sound Off or All Notes
--- Off on the channel, the latter unless midi.ignore_all_notes_off; not
--- Reset All Controllers, which leaves them): the script's notes up, with
--- their release curves, and the pedal off
-hooks.on("midi.panic", function(ch, cc)
-  if ch ~= nil then
-    if cc == 121 or not ours(ch) then return end
-    local m = config.current.midi
-    if cc == 123 and m and m.ignore_all_notes_off then return end
-  end
+-- A panic that ended the channel's notes, or all (ch nil): the script's
+-- notes up, with their release curves, and the pedal off
+hooks.on("midi.panic", function(ch)
+  if ch ~= nil and not ours(ch) then return end
   sustain = false
   for tg, p in pairs(playing) do
     if not p.up then key_up(tg) end
+  end
+end)
+
+-- A save has the TGs' voices as they were
+hooks.on("performance.save", function(perf)
+  for tg, v in pairs(saved) do
+    if opened(tg) then perf.tg[tg].voice_data = util.hex(v[1], VoiceSize) end
   end
 end)
 

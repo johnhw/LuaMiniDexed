@@ -14,6 +14,8 @@ local bit = require "bit"
 local native = require "native"
 local record = require "record"
 local config = require "config"
+local util = require "util"
+local smfile = require "tests.smf"
 local lfs = require "lfs"
 local hash = require "tests.hash"
 
@@ -22,9 +24,12 @@ local M = {}
 local Folder = "rectest"
 local Dir = "SD:/" .. Folder
 
+-- (the defaults, these and t's: not resolved, as the test's are shorter than the shortest)
+local Defaults = config.resolve({}).record
 local function cfg(t)
-  local r = { mode = "once", seconds = 1, format = "float", target = "SD:", naming = "custom",
-              path = Folder, save_on_stop = false, abort_on_panic = true, reserve_mb = 16 }
+  local r = util.copy(Defaults)
+  for k, v in pairs({ mode = "once", seconds = 1, target = "SD:", naming = "custom",
+                      path = Folder, save_on_stop = false, reserve_mb = 16 }) do r[k] = v end
   for k, v in pairs(t or {}) do r[k] = v end
   return { record = r }
 end
@@ -207,6 +212,7 @@ function M.run(log)
   check("a name given", select(2, record.save("take one")), Dir .. "/take one.wav")
   finish_save()
   check("the named file", exists(Dir .. "/take one.wav"), true)
+  check("the name again: refused", select(2, record.save("take one")), Dir .. "/take one is there already")
   check("a bad name", select(2, record.save("../x")), "not a file name: ../x")
 
   -- An abort: no file, the recording kept
@@ -229,6 +235,23 @@ function M.run(log)
   native.md_midi_panic(ffi.new("uint8_t[3]", 0xB0, 123, 0), 3)
   finish_save()
   check("panic: not with abort_on_panic false", exists(path), true)
+
+  -- A new length while a save runs: once what is held is saved, not if the
+  -- save is aborted
+  record.configure(cfg())
+  record.start()
+  wait_ms(100)
+  record.stop()
+  record.save()
+  record.configure(cfg({ seconds = 2 }))
+  record.abort()
+  finish_save()
+  record.poll()
+  check("length: waits, the save aborted", record.status().max_seconds .. " " .. record.status().state, "1 held")
+  check("length: saved again", record.save(), true)
+  finish_save()
+  record.poll()
+  check("length: then taken", record.status().max_seconds, 2)
 
   -- Once, filling the memory
   record.configure(cfg({ seconds = 0.2 }))
@@ -266,6 +289,29 @@ function M.run(log)
   end
   check("loop: the next save follows, no overlap", ref1 ~= nil and ref2 ~= nil and ref2 >= ref1 + math.floor(0.3 * rate), true)
   check("loop: not long after", ref1 ~= nil and ref2 ~= nil and ref2 < ref1 + 10 * rate, true)
+
+  -- a save aborted: the loop waits, holding it, until it is saved
+  wait_until(5000, function() return record.status().recorded > 0.35 end)
+  ok, path = record.save()
+  record.abort()
+  finish_save()
+  record.poll()
+  check("loop: aborted, no file", exists(path), false)
+  wait_ms(50)
+  st = record.status()
+  check("loop: aborted, still held", st.state .. " " .. math.floor(st.seconds * 1000 + 0.5), "held 300")
+  ok, path = record.save()
+  finish_save()
+  record.poll()
+  w = read_wav(path)
+  check("loop: saved the second time", w and w.data_bytes, math.floor(0.3 * rate) * ch * 4)
+  check("loop: then recording again", record.status().state, "recording")
+  -- stop(true): saved, whatever the mode
+  wait_until(5000, function() return record.status().recorded > 0.1 end)
+  check("stop and save", record.stop(true), true)
+  check("stop and save: saving", record.status().state, "saving")
+  finish_save()
+  record.poll()
 
   -- Dry: before the effects. A short note into a long reverb; here the
   -- file is made and not silent (QEMU's effects make no tail to compare:
@@ -341,7 +387,6 @@ function M.run(log)
   -- (recording-NNNN.mid): notes from a kernel timer (as a USB device brings
   -- them) and a SysEx message, each in the file at its time in the WAV
   do
-    local recmidi = require "recmidi"
     local events = require "events"
     local function run_gen(period, n)
       native.test.md_test_midi_gen("umidi1", period, n)
@@ -357,7 +402,7 @@ function M.run(log)
       if not f then return nil end
       local s = f:read("*a")
       f:close()
-      return recmidi.parse(s)
+      return smfile.parse(s)
     end
     -- (TG1 E.PIANO 1 for it, a sharp onset; its voice put back after)
     local synth = require "synth"
@@ -682,6 +727,16 @@ function M.run(log)
     end
     lfs.rmdir(Dir .. "/m")
   end
+
+  -- Every setting is taken as it is set
+  for _, s in ipairs({ { "record.source", "dry" }, { "record.midi", "off" }, { "record.patch", false },
+                       { "record.audio", false } }) do
+    check("set " .. s[1], config.set(s[1], s[2]), "live")
+    config.set(s[1], nil)
+  end
+  config.set("record.audio", false)
+  check("set: taken", record.status().next_file and record.status().next_file:match("%.%a+$"), ".mid")
+  config.set("record.audio", nil)
 
   -- Off
   record.configure(cfg({ mode = "off" }))

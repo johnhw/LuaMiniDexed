@@ -9,16 +9,17 @@
 --   Width     the pan spread, 0 (centre) to 127 (hard left to hard right)
 --
 -- The settings are saved with the performance, and applied again when it
--- loads. Change the reference TG's voice, then touch any Spread item to
--- copy it again.
+-- loads (one saved without them: no copies). Change the reference TG's
+-- voice, then touch any Spread item to copy it again.
 
 local hooks = require "hooks"
 local menu = require "menu"
 local patch = require "patch"
 local synth = require "synth"
 local perffile = require "perffile"
+local performance = require "performance"
 
-local cfg = { ref = 1, copies = 0, detune = 10, width = 80 }
+local cfg                       -- { ref, copies, detune, width }: below
 
 -- The TG settings each copy keeps its own of: the voice (patch.set copies
 -- it), and the spread itself. Every other setting is copied.
@@ -26,7 +27,7 @@ local Own = { bank = true, voice = true, voice_data = true, ops = true, ops_on =
         detune = true, pan = true }
 
 local function apply()
-  local ref = math.max(1, cfg.ref)
+  local ref = cfg.ref
   local n = math.min(cfg.copies, synth.tg_count() - ref)        -- the copies that fit
   if n <= 0 then return end
 
@@ -47,7 +48,14 @@ local function apply()
   end
 end
 
-local function item(name, key, min, max, format)
+-- Saved with the performance: each its default, lowest and highest
+cfg = performance.script_settings("spread", {
+  ref = { 1, 1, synth.tg_count() }, copies = { 0, 0, synth.tg_count() - 1 },
+  detune = { 10, 0, 99 }, width = { 80, 0, 127 },
+}, apply)
+
+local function item(name, key, format)
+  local min, max = performance.setting_range(cfg, key)
   return menu.value_item {
     name = name, min = min, max = max, format = format,
     get = function() return cfg[key] end,
@@ -57,23 +65,9 @@ end
 
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.submenu_item("Spread", {
-    item("Ref TG", "ref", 1, synth.tg_count(), function(v) return "TG" .. v end),
-    item("Copies", "copies", 0, synth.tg_count() - 1),
-    item("Detune", "detune", 0, 99),
-    item("Width", "width", 0, 127),
+    item("Ref TG", "ref", function(v) return "TG" .. v end),
+    item("Copies", "copies"),
+    item("Detune", "detune"),
+    item("Width", "width"),
   }))
-end)
-
-hooks.on("performance.save", function(_, extra)
-  if cfg.copies > 0 then extra.spread = cfg end
-end)
-
-hooks.on("performance.applied", function(perf)
-  local saved = perf.scripts and perf.scripts.spread
-  if type(saved) == "table" then
-    for k in pairs(cfg) do
-      if type(saved[k]) == "number" then cfg[k] = saved[k] end
-    end
-    apply()
-  end
 end)

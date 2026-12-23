@@ -33,8 +33,9 @@ local hooks = require "hooks"
 local menu = require "menu"
 local synth = require "synth"
 local modmatrix = require "modmatrix"
+local performance = require "performance"
 
-local cfg = { tg = 1, depth = 50, speed = 50, on = 0 }
+local cfg                       -- the settings: below
 
 -- What it sets: LFO n's spec, and the routes (depths at Depth 50)
 local LFOs = {
@@ -98,7 +99,14 @@ local function apply()
   end
 end
 
-local function item(name, key, min, max, format)
+-- Saved with the performance: each its default, lowest and highest
+cfg = performance.script_settings("lfos", {
+  tg = { 1, 1, synth.tg_count() }, depth = { 50, 0, 99 }, speed = { 50, 0, 99 }, on = { 0, 0, 1 },
+}, apply)
+apply()                         -- (loaded while a performance that has it on plays)
+
+local function item(name, key, format)
+  local min, max = performance.setting_range(cfg, key)
   return menu.value_item {
     name = name, min = min, max = max, format = format,
     get = function() return cfg[key] end,
@@ -108,28 +116,11 @@ end
 
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.submenu_item("LFOs", {
-    item("TG", "tg", 1, synth.tg_count(), function(v) return "TG" .. v end),
-    item("Depth", "depth", 0, 99),
-    item("Speed", "speed", 0, 99),
-    item("On", "on", 0, 1, function(v) return v == 1 and "On" or "Off" end),
+    item("TG", "tg", function(v) return "TG" .. v end),
+    item("Depth", "depth"),
+    item("Speed", "speed"),
+    item("On", "on", function(v) return v == 1 and "On" or "Off" end),
   }))
-end)
-
-hooks.on("performance.save", function(_, extra)
-  if cfg.on == 1 then extra.lfos = cfg end
-end)
-
--- A performance's settings, or off
-hooks.on("performance.applied", function(perf)
-  local saved = perf.scripts and perf.scripts.lfos
-  if type(saved) == "table" then
-    for k in pairs(cfg) do
-      if type(saved[k]) == "number" then cfg[k] = saved[k] end
-    end
-  else
-    cfg.on = 0
-  end
-  apply()
 end)
 
 return {

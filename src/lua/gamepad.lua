@@ -284,6 +284,8 @@ local function poll_pad(n)
     return
   end
   local st = pads[n]
+  -- (nothing new: no work, no garbage)
+  if st and c.changes == st.changes and c.pressed == 0 and c.released == 0 then return end
   local new = st == nil
   st = convert(n, c, st)
   pads[n], held[n] = st, held[n] or {}
@@ -320,9 +322,11 @@ local function poll_pad(n)
   end
   for _, e in ipairs(events) do
     local name, is_down = e[1], e[2]
-    if not hooks.run("gamepad", n, name, is_down, st) and M.Enabled then
-      if is_down then fault.call("gamepad", press, n, name, down)
-      else fault.call("gamepad", release, n, name) end
+    local used = hooks.run("gamepad", n, name, is_down, st)
+    if not is_down then
+      fault.call("gamepad", release, n, name)   -- (always: what its press started ends)
+    elseif M.Enabled and not used then
+      fault.call("gamepad", press, n, name, down)
     end
   end
 end
@@ -395,6 +399,7 @@ function M.configure(cfg)
   settings_bindings = g.bindings
   if g.dead_zone then M.DeadZone = g.dead_zone end
   if g.channel then M.Channel = g.channel end
+  for _, st in pairs(pads) do st.changes = nil end      -- (each read again: the dead zone)
 end
 
 local task = nil

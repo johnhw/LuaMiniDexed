@@ -30,7 +30,13 @@
 --                                               M.Tail ms more (a render:
 --                                               with patch, the recording
 --                                               played again as it was, or
---                                               with the sound changed)
+--                                               with the sound changed).
+--                                               Stopped before that, it is
+--                                               kept, and saved if
+--                                               record.save_on_stop. Not with
+--                                               loop: it would never end
+--                              While a recording is being saved (the sound
+--                              is muted), the song waits for it: "loading"
 --   smfplay.stop()             stops: the notes it holds let go
 --   smfplay.status()           { state ("stopped", "loading", "playing"),
 --                              file, position and length (ms), loop }
@@ -43,19 +49,27 @@
 -- 21) and the port's device ("port N: NAME", as recmidi writes); the rest,
 -- and F7 escapes, are skipped. A file that is cut short, too big (more than
 -- M.MaxEvents), of format 2, or otherwise not a MIDI file is refused, not
--- half read.
+-- half read. A running status goes on past a meta event or a SysEx: the file
+-- standard ends it there, but there are files that count on it.
 --
 -- The timing: each event at its time from the start, on the scheduler's
 -- clock (sched.at: within a main-loop pass of it), at most M.Burst a pass.
--- A panic stops it. A stop, a loop's end and a song's end let go what it
--- holds: notes off, the pedals (64, 66, 69) up, from the device and on the
--- channel they were played on. Console: "play".
+-- A panic stops it (not the CC 120 and 123 of the song itself). A stop, a
+-- loop's end and a song's end let go what it holds: notes off, the pedals
+-- (64, 66, 69) up, from the device and on the channel they were played on.
+-- Console: "play".
 
 local bit = require "bit"
 local midi = require "midi"
 local sched = require "sched"
 local hooks = require "hooks"
 local datafile = require "datafile"
+local record = require "record"
+local held = require "held"
+local fault = require "fault"
+local perffile = require "perffile"
+local performance = require "performance"
+local tempo = require "tempo"
 local util = require "util"
 local log = util.logger("smfplay")
 
@@ -136,16 +150,13 @@ local function read_track(r, stop, total)
       elseif kind == 0x2F then
         break
       end
-      running = nil
     elseif status == 0xF0 then
       local data = r.bytes(r.var())
       if data:sub(-1) == "\247" then
         events[#events + 1] = { tick, "\240" .. data, port }
       end                                       -- (a SysEx in packets: skipped)
-      running = nil
     elseif status == 0xF7 then
       r.bytes(r.var())                          -- (an escape: skipped)
-      running = nil
     else
       local first
       if status >= 0x80 then
@@ -202,36 +213,23 @@ local function read(s)
     for _, x in ipairs(tt) do tempos[#tempos + 1] = x end
     song.tracks[t] = { name = name, events = events, devices = devices, ends = ends }
   end
-  -- every event's time in ms, through the tempo map (beats), or the frame rate
+  -- every event's time in ms, through the tempo map: { tick, us a beat, ms }
   table.sort(tempos, function(a, b) return a[1] < b[1] end)
-  local function ms_at(tick)
-    if not beats then return tick * ms_tick end
-    local at_tick, at_ms, us = 0, 0, 500000
-    for _, x in ipairs(tempos) do
-      if x[1] > tick then break end
-      at_ms = at_ms + (x[1] - at_tick) * us / division / 1000
-      at_tick, us = x[1], x[2]
-    end
-    return at_ms + (tick - at_tick) * us / division / 1000
+  local map = { { 0, 500000, 0 } }              -- (120 bpm until the first)
+  for _, x in ipairs(tempos) do
+    local last = map[#map]
+    x[3] = last[3] + (x[1] - last[1]) * last[2] / division / 1000
+    map[#map + 1] = x
   end
   local length = 0
   for _, track in ipairs(song.tracks) do
-    local i, at_tick, at_ms, us = 1, 0, 0, 500000
-    for _, e in ipairs(track.events) do
-      local ms
-      if beats then
-        while tempos[i] and tempos[i][1] <= e[1] do
-          at_ms = at_ms + (tempos[i][1] - at_tick) * us / division / 1000
-          at_tick, us = tempos[i][1], tempos[i][2]
-          i = i + 1
-        end
-        ms = at_ms + (e[1] - at_tick) * us / division / 1000
-      else
-        ms = e[1] * ms_tick
-      end
-      e.ms = ms
-      if ms > length then length = ms end
+    local i = 1
+    local function ms_at(tick)                  -- (a track's ticks, in order)
+      if not beats then return tick * ms_tick end
+      while map[i + 1] and map[i + 1][1] <= tick do i = i + 1 end
+      return map[i][3] + (tick - map[i][1]) * map[i][2] / division / 1000
     end
+    for _, e in ipairs(track.events) do e.ms = ms_at(e[1]) end
     length = math.max(length, ms_at(track.ends))
   end
   song.length = length
@@ -256,67 +254,36 @@ end
 -- Playing
 
 local st = {
-  state = "stopped", song = nil, list = nil, i = 1, task = nil,
+  state = "stopped", song = nil, list = nil, i = 1,
+  task = nil,                   -- what is to come: the next event, the wait to begin, or
+                                -- the end of a recording's tail
   start_us = 0, loop = false, live = false, ppq = 1, tick = 0, tick_us = 0,
-  held = {}, opts = nil,
+  recording = false,            -- it started the recorder (opts.record)
 }
 
--- What a message leaves held (notes, pedals), by device, channel and key
-local function note_held(device, bytes)
-  local status = bytes:byte(1)
-  if status >= 0xF0 then return end
-  local kind, ch = band(status, 0xF0), band(status, 15)
-  local key
-  if kind == 0x90 or kind == 0x80 then
-    key = bytes:byte(2)
-    local on = kind == 0x90 and bytes:byte(3) > 0
-    local d = st.held[device] or {}
-    st.held[device] = d
-    d[ch * 256 + key] = on or nil
-  elseif kind == 0xB0 then
-    local cc, v = bytes:byte(2), bytes:byte(3)
-    if cc == 64 or cc == 66 or cc == 69 then
-      local d = st.held[device] or {}
-      st.held[device] = d
-      d[ch * 256 + 128 + cc] = v >= 64 or nil
-    elseif cc == 120 or cc == 123 then
-      local d = st.held[device]
-      if d then for k = 0, 127 do d[ch * 256 + k] = nil end end
-    end
-  end
+local down = held.new()         -- what the song holds down, by the device's place in
+local devices = {}              -- the names of the song's devices
+
+local sending = false           -- (its own CC 120 and 123 are the song's, not a panic)
+local function input(device, ...)
+  sending = true
+  local ok, err = pcall(midi.input, device, ...)
+  sending = false
+  if not ok then error(err, 0) end
 end
 
--- (in a fixed order: by device, the notes before the pedals, by channel)
 local function let_go()
-  local held = st.held
-  st.held = {}
-  local devices = {}
-  for device in pairs(held) do devices[#devices + 1] = device end
-  table.sort(devices)
-  for _, device in ipairs(devices) do
-    local keys = {}
-    for k in pairs(held[device]) do keys[#keys + 1] = (k % 256 >= 128 and 65536 or 0) + k end
-    table.sort(keys)
-    for _, k in ipairs(keys) do
-      k = k % 65536
-      local ch, n = math.floor(k / 256), k % 256
-      if n < 128 then
-        midi.input(device, 0x80 + ch, n, 0)
-      else
-        midi.input(device, 0xB0 + ch, n - 128, 0)
-      end
-    end
-  end
+  down:let_go(function(place, status, d1) input(devices[place + 1], status, d1, 0) end)
 end
 
 local function send(e)
-  local device = e.device
   local bytes = e[2]
-  note_held(device, bytes)
+  local status, d1, d2 = bytes:byte(1, 3)
+  down:message(e.place, status, d1, d2)
   if #bytes > 3 then
-    midi.input(device, bytes)
+    input(e.device, bytes)
   else
-    midi.input(device, bytes:byte(1), bytes:byte(2), bytes:byte(3))
+    input(e.device, status, d1, d2)
   end
 end
 
@@ -324,7 +291,6 @@ end
 local function position()
   local now = sched.now()
   if not st.live then return (now - st.start_us) / 1000 end
-  local tempo = require "tempo"
   st.tick = st.tick + (now - st.tick_us) / 60e6 * tempo.bpm() * st.ppq
   st.tick_us = now
   return st.tick
@@ -334,12 +300,13 @@ local finish
 
 local function step()
   st.task = nil
-  if st.state ~= "playing" then return end
   local list, sent = st.list, 0
   local at = position()
   while list[st.i] and (st.live and list[st.i][1] or list[st.i].ms) <= at do
-    send(list[st.i])
     st.i = st.i + 1
+    send(list[st.i - 1])
+    if st.state ~= "playing" or st.list ~= list then return end -- (a script stopped it, or
+                                                                -- played another)
     sent = sent + 1
     if sent >= M.Burst then
       st.task = sched.after(0, step)
@@ -347,97 +314,112 @@ local function step()
     end
   end
   if not list[st.i] then
-    if not st.loop then return finish() end
+    -- (one shorter than the clock's step is played once: it would go round for ever here)
+    local ms = st.live and st.ticks / (tempo.bpm() * st.ppq) * 60000 or st.song.length
+    if not st.loop or #list == 0 or ms < 1 then return finish() end
     let_go()
-    if (st.live and st.ticks or st.song.length) <= 0 then return finish() end   -- (no length: once)
     st.i = 1
     if st.live then
       st.tick = st.tick - st.ticks
     else
       st.start_us = st.start_us + st.song.length * 1000
     end
-    if #list == 0 then return finish() end
     return step()
   end
   local e = list[st.i]
   if st.live then
-    local tempo = require "tempo"
-    local ms = (e[1] - at) / (tempo.bpm() * st.ppq) * 60000
+      local ms = (e[1] - at) / (tempo.bpm() * st.ppq) * 60000
     st.task = sched.after(math.max(ms, 0), step)
   else
     st.task = sched.at(st.start_us + e.ms * 1000, step)
   end
 end
 
-local function stop_hooks()
-  hooks.off("midi.panic", "smfplay", false)
-end
-
 local function halt()
   if st.task then st.task:cancel() end
   st.task = nil
-  let_go()
-  stop_hooks()
   st.state = "stopped"
+  let_go()
+  hooks.off("midi.panic", "smfplay", false)
+  if st.recording then                  -- (stopped early, the tail too: as the user's stop)
+    st.recording = false
+    record.stop()
+  end
 end
 
 -- The end (not looping): the recording, if any, saved after the tail
 finish = function()
-  halt()
-  log("%s: played", tostring(st.song and st.song.file or "the song"))
-  local opts = st.opts or {}
-  if opts.record then
-    local record = require "record"
-    sched.after(M.Tail, function()
-      record.stop()
-      local state = record.status().state
-      if state == "held" or state == "full" then
-        local ok, why = record.save()
-        if not ok then log("not saved: %s", tostring(why)) end
-      end
-    end)
-  end
+  log("%s: played", tostring(st.song.file or "the song"))
+  if not st.recording then return halt() end
+  st.state = "stopped"
+  let_go()
+  st.task = sched.after(M.Tail, function()
+    st.recording = false
+    halt()
+    local ok, why = record.stop(true)
+    if not ok then log.warn("not saved: %s", tostring(why)) end
+  end)
 end
 
 local function begin()
-  local opts = st.opts
-  if opts.record then
-    local record = require "record"
+  st.task = nil
+  if st.opts.record then
     local ok, why = record.start()
     if not ok then
-      st.state = "stopped"
-      log("not recorded: %s", tostring(why))
-      return
+      halt()
+      return nil, "not recorded: " .. tostring(why)
     end
+    st.recording = true
   end
   st.state = "playing"
-  st.i, st.held = 1, {}
-  st.start_us = sched.now() + (opts.record and M.LeadIn * 1000 or 0)
+  st.i = 1
+  st.start_us = sched.now() + (st.recording and M.LeadIn * 1000 or 0)
   st.tick_us, st.tick = st.start_us, 0
-  hooks.on("midi.panic", function() halt() end, { name = "smfplay", owner = false })
   log("%s: playing (%.1f s%s)", tostring(st.song.file or "a song"), st.song.length / 1000,
       st.loop and ", round and round" or "")
-  if opts.record then st.task = sched.at(st.start_us, step) else step() end
+  if st.recording then st.task = sched.at(st.start_us, step) else step() end
+  return true
 end
 
--- The events played, merged in time (a stable order: track, then file order)
+-- Begins once no recording is being saved (the sound is muted then): true, or
+-- nil and why not
+local function begin_after_save()
+  if record.status().state ~= "saving" then return begin() end
+  st.task = sched.every(10, function()
+    if record.status().state == "saving" then return end
+    local ok, why = begin()
+    if not ok then fault.warn("play", why) end
+    return false
+  end)
+  return true
+end
+
+-- The events played, merged in time (a stable order: track, then file order), and the names
+-- of their devices by place (from 1), or nil and why
 local function merge(song, tracks, device)
   local chosen = {}
   if tracks == "all" then
     for t = 1, #song.tracks do chosen[#chosen + 1] = t end
   elseif type(tracks) == "table" then
+    for _, t in ipairs(tracks) do
+      if not song.tracks[t] then return nil, "no track " .. tostring(t) end
+    end
     chosen = tracks
   elseif song.tracks[1] and song.tracks[1].name == "MIDI in" and #song.tracks > 1 then
     chosen = { 1 }                              -- (a recording: its input, not the TGs' too)
   else
     for t = 1, #song.tracks do chosen[#chosen + 1] = t end
   end
-  local list = {}
+  local list, names, places = {}, {}, {}
   for order, t in ipairs(chosen) do
     local track = song.tracks[t]
-    if not track then return nil, "no track " .. tostring(t) end
     for k, e in ipairs(track.events) do
-      e.device = device or track.devices[e[3]] or M.Device
+      local name = device or track.devices[e[3]] or M.Device
+      if not places[name] then
+        places[name] = #names
+        names[#names + 1] = name
+      end
+      e.device, e.place = name, places[name]
       e.key = order * 1e7 + k
       list[#list + 1] = e
     end
@@ -446,7 +428,14 @@ local function merge(song, tracks, device)
     if a[1] ~= b[1] then return a[1] < b[1] end
     return a.key < b.key
   end)
-  return list
+  return list, names
+end
+
+-- A performance file's table, or nil and why
+local function read_patch(path)
+  local text, err = datafile.read(path)
+  if not text then return nil, err end
+  return perffile.run(text, path)
 end
 
 function M.play(what, opts)
@@ -461,45 +450,38 @@ function M.play(what, opts)
   if opts.tempo == "live" and not song.beats then
     return nil, "timed in SMPTE frames: no beats to follow the live tempo with"
   end
-  local list
-  list, why = merge(song, opts.tracks, opts.device)
-  if not list then return nil, why end
-  halt()
+  if opts.loop and opts.record then return nil, "loop and record: the recording would never end" end
+  local patch = opts.patch
+  if patch == true then
+    if type(what) ~= "string" then return nil, "patch = true needs a path" end
+    patch = what:gsub("%.[Mm][Ii][Dd]$", "") .. ".lua"
+  end
+  if patch then
+    patch, why = read_patch(patch)
+    if not patch then return nil, why end
+  end
+  local list, names = merge(song, opts.tracks, opts.device)
+  if not list then return nil, names end
+  halt()                                        -- (nothing is wrong: what plays now ends)
+  devices = names
   st.song, st.list, st.opts = song, list, opts
   st.loop = opts.loop and true or false
   st.live = opts.tempo == "live"
   st.ppq = song.beats and song.division or 1
   st.ticks = 0                                  -- (the loop's length in ticks: the latest end)
   for _, t in ipairs(song.tracks) do st.ticks = math.max(st.ticks, t.ends) end
-  local patch = opts.patch
-  if patch then
-    if patch == true then
-      if type(what) ~= "string" then return nil, "patch = true needs a path" end
-      patch = what:gsub("%.[Mm][Ii][Dd]$", "") .. ".lua"
+  st.state = "loading"
+  hooks.on("midi.panic", function() if not sending then halt() end end,
+           { name = "smfplay", owner = false })
+  if not patch then return begin_after_save() end
+  return performance.apply_table(patch, nil, function(ok, err)
+    if st.state ~= "loading" or st.list ~= list then return end         -- (stopped meanwhile)
+    if ok then ok, err = begin_after_save() end
+    if not ok then
+      halt()
+      fault.warn("play", tostring(err))
     end
-    local perf, performance = require "perffile", require "performance"
-    local text, err = datafile.read(patch)
-    if not text then return nil, err end
-    local root
-    root, err = perf.run(text, patch)
-    if not root then return nil, err end
-    local ok
-    ok, err = performance.apply_table(root)
-    if not ok then return nil, err end
-    st.state = "loading"
-    -- (the performance is applied over the next passes: then it plays)
-    st.task = sched.every(10, function()
-      if st.state ~= "loading" then return false end
-      if performance.busy() then return end
-      st.task = nil
-      begin()
-      return false
-    end)
-    return true
-  end
-  begin()
-  if st.state ~= "playing" then return nil, "not recorded (the log says why)" end
-  return true
+  end)
 end
 
 function M.stop()
@@ -512,7 +494,7 @@ function M.status()
   local position = 0
   if st.state == "playing" then
     position = st.live and (st.list[st.i - 1] and st.list[st.i - 1].ms or 0)
-               or (sched.now() - st.start_us) / 1000
+               or math.max(sched.now() - st.start_us, 0) / 1000       -- (M.LeadIn: not begun)
   end
   return {
     state = st.state, file = st.song and st.song.file, loop = st.loop,

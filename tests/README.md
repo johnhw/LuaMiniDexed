@@ -137,7 +137,8 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
   needs a longer time limit, say so in `tests/lib.sh` (`inkernel_errors_ok`,
   `inkernel_limit`): `tests/run-all.sh` and `tests/hw/run-hw.sh` both read it. A test of the HDMI screen uses
   `tests/lua/screentest.lua` (the no-screen guard, `settled`, `held`: the screen put
-  back after it even if it fails, the key that types a character).
+  back after it even if it fails, the key that types a character). `tests/lua/smf.lua`
+  reads a MIDI file back.
 - **Host:** a `tests/host/NAME/NAME-test.sh` (or `tests/host/NAME.sh`);
   `tests/host/run.sh` finds it. `tests/host/lib.sh`, sourced first, gives a work
   folder and the paths, and skips the test without the submodule it needs

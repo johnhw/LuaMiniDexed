@@ -27,13 +27,18 @@ local actions = require "actions"
 local sched = require "sched"
 local synth = require "synth"
 local fx = require "fx"
+local performance = require "performance"
 
 local Count = 4
 local Step = 10                 -- ms between the steps of a glide
 local TGSettings = { "volume", "pan", "detune", "cutoff", "resonance",
          "reverb_send", "delay_send", "portamento.time" }
 
-local cfg = { scene = 1, glide = 2000, cc = 0 }
+-- Saved with the performance: each its default, lowest and highest
+local cfg = performance.script_settings("scenes", {
+  glide = { 2000, 0, 10000 }, cc = { 0, 0, 119 },
+})
+local scene = 1                 -- the scene Store and Go use
 local scenes = {}               -- [n] = a scene (below), or nil
 local task = nil                -- the glide
 
@@ -151,7 +156,7 @@ end)
 
 -- scene:N's N, or the menu's Scene; nil if not 1-Count
 local function scene_number(n)
-  n = math.floor(n or cfg.scene)
+  n = math.floor(n or scene)
   if n >= 1 and n <= Count then return n end
   menu.message("Scenes", "Scene " .. n, "No such scene")
 end
@@ -165,13 +170,11 @@ actions.register("scene_store", function(n)
   if n then store(n) end
 end)
 
--- System Reset: the glide stops (sched's tasks are cancelled)
-hooks.on("midi.panic", function(ch) if ch == nil then task = nil end end)
-
 ---------------------------------------------------------------------------
 -- The menu
 
-local function item(name, key, min, max, step, format)
+local function item(name, key, step, format)
+  local min, max = performance.setting_range(cfg, key)
   return menu.value_item {
     name = name, min = min, max = max, step = step, format = format,
     get = function() return cfg[key] end,
@@ -181,38 +184,35 @@ end
 
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.submenu_item("Scenes", {
-    item("Scene", "scene", 1, Count, 1, function(v)
-      return v .. (scenes[v] and "" or " (empty)")
-    end),
-    menu.command_item { name = "Store", run = function() store(cfg.scene) end,
-      format = function() return "Select: to " .. cfg.scene end },
-    menu.command_item { name = "Go", run = function() go(cfg.scene) end,
-      format = function() return "Select: to " .. cfg.scene end },
-    item("Glide", "glide", 0, 10000, 100, function(v) return v .. " ms" end),
-    item("CC", "cc", 0, 119, 1, function(v) return v == 0 and "Off" or tostring(v) end),
+    menu.value_item { name = "Scene", min = 1, max = Count,
+      get = function() return scene end,
+      set = function(v) scene = v end,
+      format = function(v) return v .. (scenes[v] and "" or " (empty)") end },
+    menu.command_item { name = "Store", run = function() store(scene) end,
+      format = function() return "Select: to " .. scene end },
+    menu.command_item { name = "Go", run = function() go(scene) end,
+      format = function() return "Select: to " .. scene end },
+    item("Glide", "glide", 100, function(v) return v .. " ms" end),
+    item("CC", "cc", 1, function(v) return v == 0 and "Off" or tostring(v) end),
   }))
 end)
 
 ---------------------------------------------------------------------------
--- Saved with the performance
+-- The scenes, saved with the performance beside the settings
 
 hooks.on("performance.save", function(_, extra)
-  local saved = { glide = cfg.glide, cc = cfg.cc, scenes = {} }
-  local any = false
+  local saved = {}
   for n = 1, Count do
-    if scenes[n] then saved.scenes[tostring(n)] = scenes[n] any = true end
+    if scenes[n] then saved[tostring(n)] = scenes[n] end
   end
-  if any then extra.scenes = saved end
+  if next(saved) then extra.scenes = { scenes = saved } end
 end)
 
-hooks.on("performance.applied", function(perf)
+hooks.on("performance.load", function(_, data)
   stop()
   scenes, crossfade = {}, nil
-  local saved = perf.scripts and perf.scripts.scenes
-  if type(saved) ~= "table" then return end
-  if type(saved.glide) == "number" then cfg.glide = saved.glide end
-  if type(saved.cc) == "number" then cfg.cc = saved.cc end
-  if type(saved.scenes) == "table" then
+  local saved = data.scripts and data.scripts.scenes
+  if type(saved) == "table" and type(saved.scenes) == "table" then
     for n = 1, Count do
       local s = saved.scenes[tostring(n)] or saved.scenes[n]
       if type(s) == "table" and type(s.tg) == "table" and type(s.fx) == "table" then

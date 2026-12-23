@@ -13,7 +13,7 @@
 -- a script's filter), then they play in whatever the TGs on that channel
 -- have (the start-up performance at boot). A midi.in hook that runs before
 -- any other stops the demo at the first note on from any other device (the
--- note itself plays as usual); a panic stops it too. As MIDI coming in,
+-- note itself plays as usual); a panic stops it too (midi.lua). As MIDI coming in,
 -- the demo keeps a blanked screen shown (screenui.lua).
 
 local bit = require "bit"
@@ -70,7 +70,6 @@ function M.stop()
   task, gate = nil, nil
   note_off()
   hooks.off("midi.in", "demo", false)
-  hooks.off("midi.panic", "demo", false)
 end
 
 function M.start(ch, ms)
@@ -81,9 +80,7 @@ function M.start(ch, ms)
   end
   channel, index = ch - 1, 0
   -- (MiniDexed's, even if a script starts it: its unloading leaves them)
-  local opts = { name = "demo", order = -math.huge, owner = false }
-  hooks.on("midi.in", note_in, opts)
-  hooks.on("midi.panic", function() M.stop() end, opts)
+  hooks.on("midi.in", note_in, { name = "demo", order = -math.huge, owner = false })
   task = sched.every(ms, step, ms)
   task.owner = nil
   log("a C major scale on channel %d until a note on arrives", ch)

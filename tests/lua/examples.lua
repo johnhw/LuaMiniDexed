@@ -104,6 +104,13 @@ local function left(name)
   return n
 end
 
+-- A performance's table applied, as a load applies one
+local function apply_performance(root)
+  local ended = false
+  performance.apply_table(root, nil, function() ended = true end)
+  pump(5000, nil, function() return ended end)
+end
+
 local function go(path)
   local ok, err = menu.go(path)
   return ok or err
@@ -165,6 +172,12 @@ function M.run(log)
     check("autochord: major", down(), "60 64 67")
     inject(0x80, 60, 0)
     check("autochord: released", down(), "")
+    inject(0x90, 60, 100)               -- a panic on another channel, and CC 121:
+    inject(0xB1, 123, 0)                -- its notes still sound, and are let go
+    inject(0xB0, 121, 0)
+    check("autochord: others' panic, still down", down(), "60 64 67")
+    inject(0x80, 60, 0)
+    check("autochord: others' panic, released", down(), "")
   end)
 
   each("arpeggio", function()
@@ -177,6 +190,29 @@ function M.run(log)
     inject(0x80, 64, 0)
     menu.event("down")                  -- Off: the note sounding ends
     check("arpeggio: off", down(), "")
+    -- a performance's settings, held to their ranges; then one without
+    local before = performance.capture()
+    local with = performance.capture()
+    with.scripts = { arpeggio = { mode = 2, octaves = 0, gate = 500 } }
+    apply_performance(with)
+    inject(0x90, 60, 100)
+    check("arpeggio: settings out of range", down(), "60")
+    inject(0x80, 60, 0)
+    with.scripts.arpeggio.octaves = 2
+    apply_performance(with)
+    inject(0x90, 60, 100)
+    pump(3000, nil, function() return down() == "72" end)
+    inject(0xB1, 123, 0)                -- a panic on another channel: the note, not
+    inject(0x80, 60, 0)                 -- the key's, still ends
+    go("/Arpeggio/Mode")
+    menu.event("down")
+    check("arpeggio: others' panic, the note ends", down(), "")
+    apply_performance(before)
+    inject(0x90, 60, 100)
+    inject(0x90, 64, 100)
+    check("arpeggio: a performance without it: off", down(), "60 64")
+    inject(0x80, 60, 0)
+    inject(0x80, 64, 0)
   end)
 
   each("mpe", function()
@@ -196,6 +232,7 @@ function M.run(log)
     local t = patch.get(1)
     t.ops[1].wave = "W5"
     patch.set(1, t)
+    local before = performance.capture()
     check("spread: menu", go("/Spread/Copies"), true)
     menu.event("up")                    -- one copy: TG 2
     local copy = patch.get(2)
@@ -203,6 +240,9 @@ function M.run(log)
     check("spread: waves copied", copy.ops[1].wave, "W5")
     check("spread: detuned", synth.get(1, "detune") .. " " .. synth.get(2, "detune"), "-10 10")
     check("spread: channel copied", synth.get(2, "channel"), 1)
+    check("spread: saved", performance.capture().scripts.spread.copies, 1)
+    apply_performance(before)           -- (one without it: no copies, and none saved)
+    check("spread: a performance without it", performance.capture().scripts, nil)
     synth.set(2, "channel", "off")
   end)
 
@@ -397,6 +437,10 @@ function M.run(log)
     actions.run("loop_stop")                    -- plays again
     pump(1000)
     check("looper: plays again", #heard > 0, true)
+    pump(2000, nil, function() return down() ~= "" end)
+    inject(0xB1, 123, 0)                        -- another channel's: its notes let go
+    check("looper: others' panic, silent", down(), "")
+    actions.run("loop_stop")
     inject(0xB0, 123, 0)                        -- All Notes Off: it stops
     heard = {}
     pump(1000)
@@ -435,6 +479,7 @@ function M.run(log)
   each("dx7eg", function()
     local ffi_ = require "ffi"
     local before = ffi_.string(synth.voice_bytes(1), 156)
+    local before_hex = performance.capture().tg[1].voice_data
     synth.op_mask(1, 0x3e)              -- (OP1 off: kept through On and Off)
     check("dx7eg: menu", go("/DX7 EG/On"), true)
     menu.event("up")                    -- On
@@ -443,6 +488,7 @@ function M.run(log)
       opened = opened and synth.voice_get(1, ("op%d.level2"):format(op)) == 99
     end
     check("dx7eg: EGs opened", opened, true)
+    check("dx7eg: saved as it was", performance.capture().tg[1].voice_data, before_hex)
     inject(0x90, 60, 100)
     check("dx7eg: the note plays", down(), "60")
     pump(50)

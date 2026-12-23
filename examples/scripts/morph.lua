@@ -38,11 +38,16 @@ local actions = require "actions"
 local synth = require "synth"
 local voices = require "voices"
 local util = require "util"
+local performance = require "performance"
 
 local VoiceSize, ExtSize = voices.VoiceSize, voices.ExtSize
 local OpSize, OpsOn = voices.OpSize, voices.OpsOn
 
-local cfg = { tg = 1, morph = 0, vary = 0, seed = 1, cc = 0 }
+-- Saved with the performance: each its default, lowest and highest
+local cfg = performance.script_settings("morph", {
+  tg = { 1, 1, synth.tg_count() }, morph = { 0, 0, 100 }, vary = { 0, 0, 100 },
+  seed = { 1, 1, 999 }, cc = { 0, 0, 119 },
+})
 local A, B = nil, nil           -- { v = 156-byte string, ext = 54-byte string }
 
 ---------------------------------------------------------------------------
@@ -81,7 +86,6 @@ local ExtSwitch = { [voices.ExtWave] = true, [voices.ExtFreqSystem] = true,
 local tg_buf = ffi.new("uint8_t[?]", VoiceSize)
 local out = ffi.new("uint8_t[?]", VoiceSize)
 local ext_out = ffi.new("uint8_t[?]", 6 * ExtSize)
-local ext_now = ffi.new("uint8_t[?]", 6 * ExtSize)
 
 local function tg_ok() return cfg.tg <= synth.tg_count() end
 
@@ -153,32 +157,11 @@ local function render()
   end
 end
 
--- Writes what differs from the TG's voice now: the notes playing go on
+-- (voice_update: the notes playing go on)
 local function apply()
   if not A or not tg_ok() then return end
-  local tg = cfg.tg
   render()
-  synth.voice_bytes(tg, tg_buf)
-  local i = 0
-  while i < OpsOn do                    -- (the runs of bytes that differ)
-    if out[i] ~= tg_buf[i] then
-      local j = i
-      while j + 1 < OpsOn and out[j + 1] ~= tg_buf[j + 1] do j = j + 1 end
-      synth.voice_write(tg, i, out + i, j - i + 1)
-      i = j + 1
-    else
-      i = i + 1
-    end
-  end
-  synth.set(tg, "ops_on", out[OpsOn])   -- (nothing if the same)
-  synth.voice_ext(tg, ext_now)
-  for op = 1, 6 do
-    local base = (op - 1) * ExtSize
-    if ffi.string(ext_now + base, ExtSize) ~= ffi.string(ext_out + base, ExtSize) then
-      synth.op_ext(tg, op, ext_out + base)
-    end
-  end
-  synth.display_changed()
+  synth.voice_update(cfg.tg, out, ext_out)
 end
 
 -- At most once a main-loop pass, however fast a CC moves
@@ -231,7 +214,8 @@ end)
 ---------------------------------------------------------------------------
 -- The menu
 
-local function item(name, key, min, max, format)
+local function item(name, key, format)
+  local min, max = performance.setting_range(cfg, key)
   return menu.value_item {
     name = name, min = min, max = max, format = format,
     get = function() return cfg[key] end,
@@ -241,20 +225,20 @@ end
 
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.submenu_item("Morph", {
-    item("TG", "tg", 1, synth.tg_count()),
+    item("TG", "tg"),
     menu.command_item { name = "Keep A", run = function() keep("a") end,
       format = function() return "A: " .. name_of(A) end },
     menu.command_item { name = "Keep B", run = function() keep("b") end,
       format = function() return "B: " .. name_of(B) end },
-    item("Morph", "morph", 0, 100),
-    item("Vary", "vary", 0, 100, function(v) return v .. "%" end),
-    item("Seed", "seed", 1, 999),
-    item("CC", "cc", 0, 119, function(v) return v == 0 and "Off" or tostring(v) end),
+    item("Morph", "morph"),
+    item("Vary", "vary", function(v) return v .. "%" end),
+    item("Seed", "seed"),
+    item("CC", "cc", function(v) return v == 0 and "Off" or tostring(v) end),
   }))
 end)
 
 ---------------------------------------------------------------------------
--- Saved with the performance
+-- A and B, saved with the performance beside the settings
 
 local function hex(s) return util.hex(ffi.cast("const uint8_t *", s), #s) end
 local function unhex(h, n)                      -- (spaces or none)
@@ -273,21 +257,13 @@ hooks.on("performance.save", function(_, extra)
   if not A then return end
   local saved = { a = { v = hex(A.v), ext = hex(A.ext) } }
   if B then saved.b = { v = hex(B.v), ext = hex(B.ext) } end
-  for k, v in pairs(cfg) do saved[k] = v end
   extra.morph = saved
 end)
 
-hooks.on("performance.applied", function(perf)
-  local saved = perf.scripts and perf.scripts.morph
-  A, B = nil, nil
-  cfg = { tg = 1, morph = 0, vary = 0, seed = 1, cc = cfg.cc }
-  if type(saved) ~= "table" then return end
-  A, B = unsnap(saved.a), unsnap(saved.b)
-  local Range = { tg = { 1, synth.tg_count() }, morph = { 0, 100 }, vary = { 0, 100 },
-      seed = { 1, 999 }, cc = { 0, 119 } }
-  for k, r in pairs(Range) do
-    if type(saved[k]) == "number" then cfg[k] = clamp(math.floor(saved[k]), r[1], r[2]) end
-  end
-  -- (the voice saved is already the one A, B and these make)
+-- (the voice saved is already the one A, B and the settings make)
+hooks.on("performance.load", function(_, data)
+  local saved = data.scripts and data.scripts.morph
+  A, B, dirty = nil, nil, false
+  if type(saved) == "table" then A, B = unsnap(saved.a), unsnap(saved.b) end
 end)
 

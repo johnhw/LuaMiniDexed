@@ -15,21 +15,21 @@
 -- The steps follow the tempo (tempo.lua: MIDI menu > Tempo, or the MIDI
 -- clock that comes in), on its grid, swung by tempo.swing. The settings
 -- are saved with the performance (a performance saved with it off turns
--- it off). The notes go out on the channel of the last key
--- pressed. MIDI System Reset turns it off.
+-- it off). The notes go out on the channel of the last key pressed.
 
 local hooks = require "hooks"
 local menu = require "menu"
 local midi = require "midi"
+local performance = require "performance"
 local sched = require "sched"
 local tempo = require "tempo"
 
 local Modes = { "Off", "Up", "Down", "Up/Down", "Random", "Played" }
 
-local cfg = { mode = 1, steps = 2, octaves = 1, gate = 50, hold = 0 }
+local cfg                       -- the settings: below
 
 local held = {}                 -- the keys held (or kept by Hold), in the order pressed:
-        -- { note, vel, down = the key is down }
+        -- { ch, note, vel, down = the key is down }
 local channel = 1               -- the channel of the last key pressed (1-16)
 local pos = 0                   -- the step in the pattern
 local sounding = nil            -- { ch, note } playing now
@@ -122,12 +122,12 @@ hooks.on("midi.note_on", function(ch, note, vel)
   if cfg.hold == 1 and not any_down() then held = {} end        -- a new chord
   for _, k in ipairs(held) do
     if k.note == note then              -- (kept by Hold, played again)
-      k.down, k.vel, channel = true, vel, ch
+      k.down, k.vel, k.ch, channel = true, vel, ch, ch
       return true
     end
   end
   if #held == 0 then pos = 0 end
-  held[#held + 1] = { note = note, vel = vel, down = true }
+  held[#held + 1] = { ch = ch, note = note, vel = vel, down = true }
   channel = ch
   if #held == 1 then            -- the first note at once, then on the beat
     step()
@@ -146,14 +146,26 @@ hooks.on("midi.note_off", function(ch, note)
   -- not one of ours (held before the arpeggio was on): plays as usual
 end)
 
--- All Notes Off: the keys are up. System Reset (ch nil) also cancelled the
--- step task: the arpeggio is off until turned on again.
+-- A channel's notes ended (all: ch nil): its keys are up
 hooks.on("midi.panic", function(ch)
-  held, sounding = {}, nil
-  if ch == nil then cfg.mode, task = 1, nil end
+  for i = #held, 1, -1 do
+    if ch == nil or held[i].ch == ch then table.remove(held, i) end
+  end
+  if sounding and (ch == nil or sounding[1] == ch) then sounding = nil end
 end)
 
-local function item(name, key, min, max, format)
+-- Saved with the performance: each its default, lowest and highest
+cfg = performance.script_settings("arpeggio", {
+  mode = { 1, 1, #Modes }, steps = { 2, 1, 4 }, octaves = { 1, 1, 4 },
+  gate = { 50, 5, 100 }, hold = { 0, 0, 1 },
+}, function()
+  held = {}
+  restart()
+end)
+restart()                       -- (loaded while a performance that has it on plays)
+
+local function item(name, key, format)
+  local min, max = performance.setting_range(cfg, key)
   return menu.value_item {
     name = name, min = min, max = max, format = format,
     get = function() return cfg[key] end,
@@ -171,28 +183,12 @@ end
 
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.submenu_item("Arpeggio", {
-    item("Mode", "mode", 1, #Modes, function(v) return Modes[v] end),
-    item("Steps", "steps", 1, 4),
-    item("Octaves", "octaves", 1, 4),
-    item("Gate", "gate", 5, 100, function(v) return v .. "%" end),
-    item("Hold", "hold", 0, 1, function(v) return v == 1 and "On" or "Off" end),
+    item("Mode", "mode", function(v) return Modes[v] end),
+    item("Steps", "steps"),
+    item("Octaves", "octaves"),
+    item("Gate", "gate", function(v) return v .. "%" end),
+    item("Hold", "hold", function(v) return v == 1 and "On" or "Off" end),
   }))
-end)
-
-hooks.on("performance.save", function(_, extra)
-  if on() then extra.arpeggio = cfg end
-end)
-
-hooks.on("performance.applied", function(perf)
-  local saved = perf.scripts and perf.scripts.arpeggio
-  cfg.mode, cfg.hold = 1, 0
-  if type(saved) == "table" then
-    for k in pairs(cfg) do
-      if type(saved[k]) == "number" then cfg[k] = saved[k] end
-    end
-  end
-  held = {}
-  restart()
 end)
 
 return { unload = release }

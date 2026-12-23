@@ -116,7 +116,7 @@ inkernel_names() {
 	local t
 	for t in "$TESTS"/lua/*.lua; do
 		t=$(basename "$t" .lua)
-		case $t in hash|screentest) ;; *) echo "$t" ;; esac
+		case $t in hash|screentest|smf) ;; *) echo "$t" ;; esac
 	done
 }
 
