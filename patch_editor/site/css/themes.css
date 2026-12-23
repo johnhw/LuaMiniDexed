@@ -1097,332 +1097,204 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 [data-theme="bevel"] ::selection { background: var(--bv-cyan); color: #06171b; }
 
 /* ---------------------------------------------------------------------
-   Grand Tourer: the dashboard of a hand-built car. Cream hide with a
-   stitched seam, panels of burr walnut cross-banded in straight grain with
-   a line of boxwood between (img/), edged in chrome, black enamel slots
-   with a bottle-green fill and a chrome needle, and the envelopes as
-   instruments under glass. The light is from above:
-   chrome shows sky, a dark horizon, then ground. */
+   Grand Tourer: a modern grand tourer's dashboard. The page is burr
+   walnut (img/, a photograph), and on it panels of dark satin metal,
+   finished in broad fine bands (Côtes de Genève, as a watch movement's),
+   each with one thin polished edge. Everything on them is quiet: matt
+   slots, a bottle-green fill, a needle; one warm white, one accent. */
 [data-theme="tourer"] {
-	--font: Optima, "Gill Sans Nova", "Gill Sans", Candara, "Segoe UI", "Noto Sans", sans-serif;
+	--font: "Gill Sans Nova", "Gill Sans", "Avenir Next", Avenir, "Segoe UI", "Noto Sans", system-ui, sans-serif;
 	--font-size: 12px;
-	--slider-font-size: 11.5px;
-	--font-weight: 500;
-	--serif: "Bodoni MT", Didot, "Playfair Display", "Hoefler Text", Garamond, "Times New Roman", serif;
+	--slider-font-size: 11px;
+	--font-weight: 400;
 
-	--gt-ivory: #f4ead2;
-	--gt-brass: #d9b878;		/* the inlay, the legends */
-	--gt-green: #17442f;
-	--gt-green-hi: #2f7a55;
-	--gt-hide: #d8c9aa;
-	--gt-stitch: #8c7650;
-	--gt-lamp: #ffb43c;
+	--gt-white: #efe9dd;
+	--gt-dim: #aaa294;
+	--gt-accent: #d2a56a;		/* copper: what is changed, focused or on */
+	--gt-green: #235443;
+	--gt-metal: #2b2c2e;
+	--gt-slot: #141516;
+	/* a polished edge: sky, then ground */
+	--gt-edge: linear-gradient(180deg, #f3f4f5, #a3a8ac 30%, #5d6266 58%, #b9bdc0);
+	/* the bands: each a turn of the light */
+	--gt-bands: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.034) 0, rgba(255, 255, 255, 0.008) 20px, rgba(0, 0, 0, 0.045) 35px, rgba(0, 0, 0, 0.055) 36px);
+	--gt-shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 10px 26px rgba(0, 0, 0, 0.5);
 
-	/* polished metal, lit from above; and round a corner */
-	--gt-chrome: linear-gradient(180deg, #ffffff 0%, #dfe3e6 14%, #a4abb0 34%, #4b5156 48%, #2f3437 51%, #9aa1a6 56%, #e9ecee 76%, #ffffff 88%, #8a9196 100%);
-	--gt-bezel: conic-gradient(from 225deg, #6d7479, #f7f9fa 9%, #ffffff 13%, #9ba2a7 20%, #dde1e4 27%, #ffffff 34%, #7c8388 41%, #34393c 49%, #b9bfc3 56%, #f4f6f7 62%, #8a9196 71%, #3f4548 79%, #c4c9cd 88%, #6d7479);
-	/* satin metal, turned: the light goes round it */
-	--gt-satin: linear-gradient(180deg, #f3f4f4, #c3c7ca 45%, #a5abaf 55%, #d6d9db);
-	/* black enamel, slightly domed */
-	--gt-enamel: linear-gradient(180deg, #3b3b3d 0%, #1b1b1d 42%, #0b0b0c 58%, #1c1c1f 100%);
-	/* the lacquer over the wood: a window's reflection across it */
-	--gt-lacquer: linear-gradient(112deg, rgba(255, 246, 226, 0.26) 0%, rgba(255, 246, 226, 0.09) 17%, rgba(255, 246, 226, 0) 29%, rgba(255, 246, 226, 0) 58%, rgba(255, 246, 226, 0.08) 71%, rgba(255, 246, 226, 0) 84%);
-	--gt-screw: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cdefs%3E%3CradialGradient id='a' cx='.36' cy='.28' r='.85'%3E%3Cstop stop-color='%23fff'/%3E%3Cstop offset='.45' stop-color='%23b9bfc3'/%3E%3Cstop offset='1' stop-color='%234b5156'/%3E%3C/radialGradient%3E%3C/defs%3E%3Ccircle cx='14' cy='14.5' r='13' fill='%23000' opacity='.6'/%3E%3Ccircle cx='14' cy='14' r='11.5' fill='url(%23a)' stroke='%23202427'/%3E%3Cpath d='M5.5 10.2 22.5 17.8' stroke='%2314171a' stroke-width='2.6'/%3E%3Cpath d='M5.2 11.6 22 19.1' stroke='%23fff' stroke-width='.8' opacity='.7'/%3E%3C/svg%3E");
-
-	--page: var(--gt-hide);
-	--panel: #3a1c0e;
-	--ink: var(--gt-ivory);
-	--ink-dim: #cdb68c;
-	--line: rgba(217, 184, 120, 0.55);
+	--page: #2a1409;
+	--panel: var(--gt-metal);
+	--ink: var(--gt-white);
+	--ink-dim: var(--gt-dim);
+	--line: #4a4b4d;
 	--area-ground: transparent;
 	--area-line: transparent;
 
-	--slider-ground: #101011;
-	--slider-hover: #1a1a1c;
+	--slider-ground: var(--gt-slot);
+	--slider-hover: #1c1d1f;
 	--slider-fill: var(--gt-green);
-	--slider-fill-drag: var(--gt-green-hi);
-	--slider-tick: rgba(244, 234, 210, 0.16);
-	--slider-zero: #e8ebed;
-	--slider-changed: var(--gt-lamp);
-	--slider-edit: #f7f0df;
-	--focus: var(--gt-lamp);
-	--bad: #ff6a4d;
+	--slider-fill-drag: #2f6d58;
+	--slider-tick: rgba(239, 233, 221, 0.22);
+	--slider-zero: #c9cdd0;
+	--slider-changed: var(--gt-accent);
+	--slider-edit: #0a0a0b;
+	--focus: var(--gt-accent);
+	--bad: #e8806c;
 
-	--slider-height: 24px;
-	--radius: 4px;
-	--pad: 16px;
-	--group-width: 252px;		/* (the banding takes some of it) */
+	--slider-height: 23px;
+	--radius: 3px;
+	--pad: 14px;
+	--group-width: 248px;
 
-	--eg-height: 124px;
-	--eg-ground: transparent;
-	--eg-line: rgba(244, 234, 210, 0.12);
-	--eg-zero: rgba(244, 234, 210, 0.45);
-	--eg-curve: #f7efdc;
-	--eg-area-top: rgba(86, 178, 128, 0.42);
-	--eg-area-bottom: rgba(23, 68, 47, 0.10);
-	--eg-held: rgba(244, 234, 210, 0.55);
-	--eg-handle: #f7efdc;
-	--eg-handle-ink: #1a1a1a;
-	--eg-handle-on: #c8321e;
-	--eg-handle-on-ink: #ffffff;
-	--eg-ruler: rgba(244, 234, 210, 0.32);
-	--eg-ruler-minor: rgba(244, 234, 210, 0.12);
+	--eg-ground: #111213;
+	--eg-line: rgba(239, 233, 221, 0.07);
+	--eg-zero: rgba(239, 233, 221, 0.28);
+	--eg-curve: var(--gt-white);
+	--eg-area-top: rgba(72, 140, 114, 0.40);
+	--eg-area-bottom: rgba(35, 84, 67, 0.06);
+	--eg-held: rgba(239, 233, 221, 0.40);
+	--eg-handle: #1b1c1e;
+	--eg-handle-ink: var(--gt-white);
+	--eg-handle-on: var(--gt-accent);
+	--eg-handle-on-ink: #16110a;
+	--eg-ruler: rgba(239, 233, 221, 0.26);
+	--eg-ruler-minor: rgba(239, 233, 221, 0.09);
 }
 [data-theme="tourer"] body {
-	background: radial-gradient(120% 90% at 50% 0%, rgba(255, 250, 235, 0.32), rgba(80, 55, 20, 0.34) 100%) fixed, url("../img/hide.jpg") 0 0 / 256px, var(--gt-hide);
 	min-height: 100vh; box-sizing: border-box;
+	background: linear-gradient(180deg, rgba(16, 9, 5, 0.30), rgba(16, 9, 5, 0.52) 900px), url("../img/burr-walnut.jpg") 50% 0 / 1120px, var(--page);
 }
-
-/* ---- the fascia: the header ---- */
-[data-theme="tourer"] header {
-	position: relative; padding: 14px 40px 18px; margin-bottom: 18px; gap: 11px 18px;
-	border: 5px solid transparent; border-radius: 16px;
-	background:
-		linear-gradient(180deg, rgba(255, 244, 220, 0.30), rgba(255, 244, 220, 0.05) 26%, transparent 27%) padding-box,
-		linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.42)) padding-box,
-		var(--gt-screw) 14px 13px / 15px no-repeat, var(--gt-screw) calc(100% - 14px) 13px / 15px no-repeat,
-		var(--gt-screw) 14px calc(100% - 13px) / 15px no-repeat, var(--gt-screw) calc(100% - 14px) calc(100% - 13px) / 15px no-repeat,
-		url("../img/burr-walnut.jpg") -60px -240px / 900px padding-box,
-		var(--gt-bezel) border-box;
-	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.7), 0 12px 22px rgba(60, 38, 12, 0.5), 0 2px 5px rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 3px 9px rgba(0, 0, 0, 0.55);
-}
-/* the badge between two chrome strips, the name in chrome letters */
-[data-theme="tourer"] header h1 {
-	display: flex; align-items: center; justify-content: center; gap: 16px; padding: 0 0 5px;
-	font: 400 22px/1.15 var(--serif); letter-spacing: 0.17em; text-transform: uppercase; white-space: nowrap;
-	color: transparent; background: linear-gradient(180deg, #ffffff 18%, #c9ced1 44%, #6f767b 53%, #e8ebec 62%, #ffffff 84%) text;
-	filter: drop-shadow(0 1px 0 rgba(0, 0, 0, 0.85)) drop-shadow(0 2px 2px rgba(0, 0, 0, 0.5));
-}
-[data-theme="tourer"] header h1::before {
-	content: ""; flex: none; width: 118px; height: 34px;
-	background: center / contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 236 68'%3E%3Cdefs%3E%3ClinearGradient id='c' x2='0' y2='1'%3E%3Cstop stop-color='%23fff'/%3E%3Cstop offset='.42' stop-color='%23b4babe'/%3E%3Cstop offset='.52' stop-color='%23454b4f'/%3E%3Cstop offset='.6' stop-color='%23cfd4d7'/%3E%3Cstop offset='1' stop-color='%23fff'/%3E%3C/linearGradient%3E%3CradialGradient id='g' cy='.3'%3E%3Cstop stop-color='%233f9a6c'/%3E%3Cstop offset='1' stop-color='%230b2b1c'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cg id='w' fill='url(%23c)' stroke='%2323282b' stroke-width='1'%3E%3Cpath d='M92 20C64 8 34 5 3 7c14 9 40 13 86 20z'/%3E%3Cpath d='M89 30C60 23 36 22 14 21c14 10 38 13 74 16z'/%3E%3Cpath d='M88 40c-23-3-42-4-58-3 12 9 32 11 59 10z'/%3E%3Cpath d='M90 50c-14 1-27 1-38 1 9 7 24 7 41 5z'/%3E%3C/g%3E%3Cuse href='%23w' transform='matrix(-1 0 0 1 236 0)'/%3E%3Ccircle cx='118' cy='35' r='29' fill='url(%23c)' stroke='%2323282b'/%3E%3Ccircle cx='118' cy='35' r='23' fill='url(%23g)' stroke='%2323282b'/%3E%3Cpath d='M100 35c6-19 12-19 18 0s12 19 18 0' fill='none' stroke='%23f7efdc' stroke-width='4' stroke-linecap='round'/%3E%3C/svg%3E");
-}
-[data-theme="tourer"] :is(#status, #keys, #midiname, #miditime) { color: var(--gt-ivory); text-shadow: 0 1px 2px #000000; }
-[data-theme="tourer"] #unsaved { color: #ffb3a0; text-shadow: 0 1px 2px #000000; }
-
-/* ---- the switchgear: enamel keys in chrome surrounds ---- */
-[data-theme="tourer"] button {
-	border: 2px solid transparent; border-radius: 7px; box-sizing: border-box; height: var(--slider-height);
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.04) 46%, transparent 47%) padding-box, var(--gt-enamel) padding-box, var(--gt-chrome) border-box;
-	color: var(--gt-ivory); font-weight: 600; letter-spacing: 0.035em; line-height: 1; text-shadow: 0 -1px 0 #000000;
-	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 5px rgba(0, 0, 0, 0.6);
-	transition: filter 0.12s;
-}
-[data-theme="tourer"] button:hover:not(:disabled) {
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.10) 46%, rgba(255, 255, 255, 0.05) 47%) padding-box, var(--gt-enamel) padding-box, var(--gt-chrome) border-box;
-	color: #ffffff;
-}
-[data-theme="tourer"] button:active:not(:disabled) { transform: translateY(1px); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.7), inset 0 2px 5px #000000; }
-[data-theme="tourer"] button:disabled { color: #8d8574; opacity: 1; filter: brightness(0.8); }
-[data-theme="tourer"] button:focus-visible { outline: 1.5px solid var(--focus); outline-offset: 1px; }
-/* on: the key's lamp lights it from behind */
-[data-theme="tourer"] :is(#sound.on, #midiin.on, #midiloop.on, #midiplay.on), [data-theme="tourer"] #parts button[aria-pressed="true"], [data-theme="tourer"] #phonemenu[aria-expanded="true"] {
-	background: radial-gradient(75% 110% at 50% 100%, rgba(255, 190, 80, 0.75), rgba(255, 150, 30, 0) 72%) padding-box, linear-gradient(180deg, rgba(255, 255, 255, 0.36), rgba(255, 255, 255, 0.05) 46%, transparent 47%) padding-box, linear-gradient(180deg, #4a3414, #1d1408) padding-box, var(--gt-chrome) border-box;
-	color: #ffe9bd; text-shadow: 0 0 7px rgba(255, 180, 60, 0.95);
-}
-[data-theme="tourer"] #panic {
-	border: 2px solid transparent; color: #ffffff; font-weight: 700;
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.07) 46%, transparent 47%) padding-box, linear-gradient(180deg, #c8321e, #7d1208 55%, #a82212) padding-box, var(--gt-chrome) border-box;
-}
-[data-theme="tourer"] #panic:hover { filter: brightness(1.18); }
-
-/* ---- the drop-downs and names: a chrome-framed window, ivory figures ---- */
-[data-theme="tourer"] :is(select.pick, .patch select, #perfname, .field input) {
-	border: 2px solid transparent; border-radius: 6px; color: var(--gt-ivory); box-sizing: border-box; font-weight: 600;
-	background: linear-gradient(180deg, #050505, #1d1d1f) padding-box, var(--gt-chrome) border-box;
-	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.2), 0 2px 4px rgba(0, 0, 0, 0.5);
-}
-[data-theme="tourer"] :is(select.pick, .patch select):hover { background: linear-gradient(180deg, #111112, #2b2b2e) padding-box, var(--gt-chrome) border-box; }
-[data-theme="tourer"] .patch select { padding: 0 0 0 5px; font-size: 11px; }
-[data-theme="tourer"] .hrow select#layout { width: 104px; }
-[data-theme="tourer"] .hrow select#theme { width: 128px; }
-[data-theme="tourer"] header button { padding: 0 11px; }
-[data-theme="tourer"] button.forget { padding: 0; width: var(--slider-height); font-size: 14px; }
-[data-theme="tourer"] option { background: #1a1a1c; color: var(--gt-ivory); }
-[data-theme="tourer"] .field .label { color: var(--gt-brass); z-index: 1; }
 
 /* ---- the panels ---- */
 [data-theme="tourer"] .area { padding: 0; border: 0; border-radius: 0; }
-[data-theme="tourer"] .group {
-	position: relative; isolation: isolate; border: 4px solid transparent; border-radius: 14px; padding: 17px 17px 18px;
-	background: linear-gradient(rgba(30, 10, 0, 0.18), rgba(30, 10, 0, 0.18)) padding-box, url("../img/walnut.jpg") 0 0 / 520px padding-box, var(--gt-bezel) border-box;
-	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.65), 0 10px 18px rgba(60, 38, 12, 0.5), 0 2px 4px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.8), inset 0 2px 6px rgba(0, 0, 0, 0.7);
+[data-theme="tourer"] :is(header, .group) {
+	border: 1.5px solid transparent; border-radius: 9px;
+	background: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 90px) padding-box, var(--gt-bands) padding-box, linear-gradient(var(--gt-metal), var(--gt-metal)) padding-box, var(--gt-edge) border-box;
+	box-shadow: var(--gt-shadow);
 }
-/* the burr, let into the straight grain, with a line of boxwood round it */
-[data-theme="tourer"] .group::before {
-	content: ""; position: absolute; inset: 7px; z-index: -1; border-radius: 6px; border: 1.5px solid #dcb56c;
-	background: linear-gradient(180deg, rgba(20, 6, 0, 0.12), rgba(20, 6, 0, 0.42)), url("../img/burr-walnut.jpg") var(--gt-cut, 0 0) / 700px;
-	box-shadow: 0 0 0 1px rgba(20, 6, 0, 0.75), inset 0 0 0 1px rgba(20, 6, 0, 0.75), inset 0 1px 8px rgba(0, 0, 0, 0.35);
+[data-theme="tourer"] .group { padding: 12px 14px 15px; }
+[data-theme="tourer"] .group .title { margin-bottom: 10px; }
+[data-theme="tourer"] .group h2, [data-theme="tourer"] .tgbar .title {
+	font-size: 11px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: var(--gt-white);
 }
-/* the lacquer over all of it */
-[data-theme="tourer"] .group::after {
-	content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 10px; pointer-events: none;
-	background: var(--gt-lacquer); box-shadow: inset 0 1px 0 rgba(255, 244, 214, 0.45);
-}
-/* (each panel from another part of the veneer) */
-[data-theme="tourer"] .group:nth-child(2) { --gt-cut: -310px -190px; }
-[data-theme="tourer"] .group:nth-child(3) { --gt-cut: -120px -420px; }
-[data-theme="tourer"] .group:nth-child(4) { --gt-cut: -520px -640px; }
-[data-theme="tourer"] .group:nth-child(5) { --gt-cut: -230px -90px; }
-[data-theme="tourer"] .group:nth-child(6) { --gt-cut: -640px -310px; }
-[data-theme="tourer"] .group:nth-child(7) { --gt-cut: -40px -560px; }
-[data-theme="tourer"] .area-tg .group:nth-child(odd) { background-position: 0 0, -90px -210px, 0 0; }
-[data-theme="tourer"] .area-ops .group:nth-child(n + 4) { background-position: 0 0, -260px -330px, 0 0; }
-[data-theme="tourer"] .group h2 {
-	font: 600 14.5px/1.2 var(--serif); letter-spacing: 0.09em; white-space: nowrap; text-transform: uppercase; color: #ffe9b4;
-	background: linear-gradient(180deg, #fffaf0 15%, #ffe6a8 50%, #e2b862 58%, #fff0c8 90%) text; -webkit-text-fill-color: transparent;
-	filter: drop-shadow(0 1px 0 #000000) drop-shadow(0 0 3px rgba(0, 0, 0, 0.95)) drop-shadow(0 1px 5px rgba(0, 0, 0, 0.7));
-}
-[data-theme="tourer"] .heading { color: #ffe6ae; border-top: 1px solid rgba(226, 190, 122, 0.5); box-shadow: 0 -1px 0 rgba(0, 0, 0, 0.5); letter-spacing: 0.12em; text-transform: uppercase; font-size: 10px; font-weight: 600; text-shadow: 0 1px 1px #000000, 0 0 4px #000000; }
+[data-theme="tourer"] .heading { border-top-color: #434446; letter-spacing: 0.18em; text-transform: uppercase; font-size: 9px; }
 
-/* ---- the slider: a slot in the wood, enamel along it, a needle ---- */
-[data-theme="tourer"] .slider {
-	border-radius: 5px;
-	background: linear-gradient(180deg, #040404, #17171a 70%, #232327);
-	box-shadow: inset 0 2px 4px #000000, inset 0 0 0 1px rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 226, 170, 0.38), 0 -1px 0 rgba(0, 0, 0, 0.55);
+/* ---- the header ---- */
+[data-theme="tourer"] header { padding: 13px 18px 16px; margin-bottom: 16px; gap: 10px 16px; }
+[data-theme="tourer"] header h1 {
+	font-size: 12px; font-weight: 400; letter-spacing: 0.42em; text-transform: uppercase; color: var(--gt-white);
+	padding-bottom: 11px; margin-bottom: 2px; border-bottom: 1px solid #454648; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
 }
-[data-theme="tourer"] .slider:hover { background: linear-gradient(180deg, #0c0c0d, #222226 70%, #2e2e33); }
-[data-theme="tourer"] .slider .fill {
-	top: 2px; bottom: 2px; border-radius: 3px;
-	background: linear-gradient(180deg, #4d9f76 0%, #1f5c40 28%, #123a27 62%, #1c5239 100%);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4), 0 0 3px rgba(0, 0, 0, 0.8);
+[data-theme="tourer"] #unsaved { color: var(--bad); }
+
+/* ---- keys: matt, with the panel's edge; copper when on ---- */
+[data-theme="tourer"] button {
+	border: 1px solid #505254; border-top-color: #6c6f72; border-bottom-color: #37383a; border-radius: 4px; box-sizing: border-box; height: var(--slider-height);
+	background: linear-gradient(180deg, #37393b, #2c2d2f); color: var(--gt-white); letter-spacing: 0.03em; line-height: 1;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
-[data-theme="tourer"] .slider.dragging .fill { background: linear-gradient(180deg, #7fd3a7 0%, #2f8059 28%, #1b553a 62%, #2b7350 100%); }
+[data-theme="tourer"] button:hover:not(:disabled) { background: linear-gradient(180deg, #434547, #37383a); }
+[data-theme="tourer"] button:active:not(:disabled) { background: #232425; box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6); }
+[data-theme="tourer"] button:disabled { color: #75716a; background: #2a2b2d; border-color: #3d3e40; box-shadow: none; }
+[data-theme="tourer"] button:focus-visible { outline: 1px solid var(--focus); outline-offset: 1px; }
+[data-theme="tourer"] button.forget { padding: 0; width: var(--slider-height); }
+[data-theme="tourer"] :is(#sound.on, #midiin.on, #midiloop.on, #midiplay.on) { background: linear-gradient(180deg, #37393b, #2c2d2f); color: #eec48e; border-color: var(--gt-accent); }
+[data-theme="tourer"] #panic { border: 1px solid #a4503f; background: linear-gradient(180deg, #6d2a1f, #571f16); color: #f7e7df; font-weight: 400; }
+[data-theme="tourer"] #panic:hover { background: linear-gradient(180deg, #82352a, #6d2a1f); }
+[data-theme="tourer"] :is(select.pick, .patch select, #perfname, .field input) {
+	border: 1px solid #45474a; border-bottom-color: #5e6164; border-radius: 4px; background: var(--gt-slot); color: var(--gt-white); box-sizing: border-box;
+	box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+[data-theme="tourer"] :is(select.pick, .patch select):hover { background: #1c1d1f; }
+[data-theme="tourer"] .hrow select#theme { width: 118px; }
+[data-theme="tourer"] .hrow select#layout { width: 96px; }
+[data-theme="tourer"] option { background: #1c1d1f; color: var(--gt-white); }
+
+/* ---- the slider: a matt slot, a flat fill, a needle ---- */
+[data-theme="tourer"] .slider { background: var(--gt-slot); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.6), 0 1px 0 rgba(255, 255, 255, 0.07); }
+[data-theme="tourer"] .slider:hover { background: var(--slider-hover); }
+[data-theme="tourer"] .slider .fill { background: linear-gradient(180deg, #295f4c, #204c3d); }
+[data-theme="tourer"] .slider.dragging .fill { background: #2f6d58; }
 [data-theme="tourer"] .slider:not(.choice):not(:has(.zero)) .fill::after {
-	content: ""; position: absolute; top: -1px; bottom: -1px; right: -3px; width: 4px; border-radius: 2px;
-	background: linear-gradient(90deg, #6f767b, #ffffff 45%, #8a9196); box-shadow: 1px 0 3px #000000, 0 0 0 0.5px #000000;
+	content: ""; position: absolute; top: 0; bottom: 0; right: -1px; width: 2px; background: linear-gradient(180deg, #f3f4f5, #9ea3a7);
 }
-[data-theme="tourer"] .slider .zero { width: 3px; margin-left: -1.5px; top: 1px; bottom: 1px; border-radius: 1px; background: linear-gradient(90deg, #7b8287, #ffffff 45%, #8a9196); box-shadow: 0 0 2px #000000; }
-[data-theme="tourer"] .slider .ticks i { top: auto; bottom: 1px; height: 5px; background: rgba(244, 234, 210, 0.34); }
-[data-theme="tourer"] .slider :is(.label, .value) { text-shadow: 0 1px 2px #000000, 0 0 2px rgba(0, 0, 0, 0.8); }
-[data-theme="tourer"] .slider .label { left: 11px; color: #efe2c4; }
-[data-theme="tourer"] .slider .value { color: #ffffff; font-weight: 600; }
-/* off its default: a jewelled lamp */
-[data-theme="tourer"] .slider.changed::before {
-	left: 3px; top: 50%; bottom: auto; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%;
-	background: radial-gradient(circle at 35% 30%, #fff3c9, var(--gt-lamp) 45%, #b45a00); box-shadow: 0 0 5px rgba(255, 170, 40, 0.9), 0 0 0 1px rgba(0, 0, 0, 0.7);
-}
-[data-theme="tourer"] :is(.slider:focus-visible, .slider.editing, .slider.menuopen), [data-theme="tourer"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1.5px var(--focus), 0 0 8px rgba(255, 180, 60, 0.55); }
-[data-theme="tourer"] .slider.editing { background: var(--slider-edit); }
-[data-theme="tourer"] .slider .edit { color: #1a1208; font-weight: 700; }
-/* four to a row, or a third of one: closer set */
-[data-theme="tourer"] .eg-sliders .slider { font-size: 10px; }
-[data-theme="tourer"] .eg-sliders .slider .label { left: 5px; right: 50%; text-overflow: clip; }
+[data-theme="tourer"] .slider .zero { background: linear-gradient(180deg, #f3f4f5, #9ea3a7); }
+[data-theme="tourer"] .slider .ticks i { top: auto; height: 3px; }
+[data-theme="tourer"] .slider .label { left: 10px; color: #cfc8ba; }
+[data-theme="tourer"] .slider .value { color: var(--gt-white); }
+[data-theme="tourer"] .slider.changed::before { width: 2px; }
+[data-theme="tourer"] :is(.slider:focus-visible, .slider.editing, .slider.menuopen), [data-theme="tourer"] .eg-sliders .slider.linked { box-shadow: 0 0 0 1px var(--focus); }
+[data-theme="tourer"] .eg-sliders .slider .label { left: 6px; right: 50%; text-overflow: clip; }
 [data-theme="tourer"] .eg-sliders .slider .value { right: 5px; }
-[data-theme="tourer"] .eg-sliders .slider.changed::before { left: 50%; top: 2px; margin: 0 0 0 -2px; width: 4px; height: 4px; }
-[data-theme="tourer"] .row .slider { font-size: 10.5px; }
-[data-theme="tourer"] .row .slider .label { left: 9px; }
+[data-theme="tourer"] .row .slider .label { left: 8px; }
 [data-theme="tourer"] .row .slider .value { right: 6px; }
-[data-theme="tourer"] .row .slider.changed::before { left: 2px; }
-[data-theme="tourer"] .row .slider.toggle { font-size: 10px; }
-[data-theme="tourer"] .row .slider.toggle .label { left: 2px; }
-/* choices: a bank of keys; the one pressed is satin metal */
-[data-theme="tourer"] .slider.expand .cells { gap: 2px; padding: 2px; }
-[data-theme="tourer"] .slider.expand .cell {
-	border: 0; border-radius: 3px; line-height: calc(var(--slider-height) - 4px); color: #d8cbab;
-	background: linear-gradient(180deg, #47474a, #242427 45%, #161618 55%, #29292c); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 1px #000000; text-shadow: 0 -1px 0 #000000;
-}
-[data-theme="tourer"] .slider.expand .cell.on { background: var(--gt-satin); color: #16110a; font-weight: 700; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7); box-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 1px rgba(0, 0, 0, 0.35), 0 1px 2px #000000; }
-/* a switch: enamel, satin metal when on */
-[data-theme="tourer"] .slider.toggle { background: linear-gradient(180deg, #47474a, #242427 45%, #161618 55%, #29292c); }
-[data-theme="tourer"] .slider.toggle .fill { background: var(--gt-satin); box-shadow: inset 0 1px 0 #ffffff, inset 0 -1px 1px rgba(0, 0, 0, 0.35); }
-[data-theme="tourer"] .slider.toggle .label { left: 2px; font-weight: 600; }
-[data-theme="tourer"] .slider.toggle[aria-valuenow="1"] .label { color: #16110a; font-weight: 700; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.7); }
+/* a choice made, a switch on: satin metal */
+[data-theme="tourer"] .slider.expand .cells { padding: 2px; gap: 1px; }
+[data-theme="tourer"] .slider.expand .cell { border: 0; border-radius: 2px; line-height: calc(var(--slider-height) - 4px); color: var(--gt-dim); }
+[data-theme="tourer"] .slider.expand .cell:hover { color: var(--gt-white); }
+[data-theme="tourer"] .slider.expand .cell.on, [data-theme="tourer"] .slider.toggle .fill { background: linear-gradient(180deg, #c6c8c9, #a9acae); }
+[data-theme="tourer"] .slider.expand .cell.on { color: #17181a; }
+[data-theme="tourer"] .slider.toggle .label { left: 2px; color: var(--gt-dim); }
+[data-theme="tourer"] .slider.toggle[aria-valuenow="1"] .label { color: #17181a; }
+[data-theme="tourer"] .slider.toggle .fill { inset: 2px; width: auto !important; border-radius: 2px; }
+[data-theme="tourer"] .slider.toggle:not([aria-valuenow="1"]) .fill { display: none; }
 [data-theme="tourer"] .slider.toggle.changed::before { display: none; }
 
-/* ---- the tabs: keys along the edge of the fascia ---- */
-[data-theme="tourer"] nav { gap: 6px; border-bottom: 0; margin-bottom: 14px; }
+/* ---- the tabs ---- */
+[data-theme="tourer"] nav { gap: 5px; border-bottom: 0; margin-bottom: 12px; }
 [data-theme="tourer"] .tablabel {
-	margin-bottom: 0; border: 3px solid transparent; border-radius: 10px; padding: 5px 9px 6px;
-	background: linear-gradient(180deg, rgba(255, 255, 255, 0.28), rgba(255, 255, 255, 0.03) 45%, transparent 46%) padding-box, var(--gt-enamel) padding-box, var(--gt-bezel) border-box;
-	box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6), 0 4px 7px rgba(60, 38, 12, 0.5);
-	color: var(--gt-ivory);
+	margin-bottom: 0; border: 1px solid #4b4d4f; border-radius: 6px; padding: 6px 9px 7px;
+	background: linear-gradient(180deg, #2f3032, #252628); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 4px 10px rgba(0, 0, 0, 0.35);
 }
-[data-theme="tourer"] .tablabel:hover { filter: brightness(1.15); }
-[data-theme="tourer"] .tablabel .top { color: #cfc3a6; font-weight: 600; }
-[data-theme="tourer"] .tablabel .voice { color: var(--gt-ivory); font-size: 11px; }
+[data-theme="tourer"] .tablabel:hover { background: linear-gradient(180deg, #393a3c, #2d2e30); }
+[data-theme="tourer"] .tablabel .voice { font-weight: 500; }
 [data-theme="tourer"] .tablabel.on {
-	border-color: transparent; color: #ffffff;
-	background: var(--gt-lacquer) padding-box, url("../img/burr-walnut.jpg") -200px -330px / 500px padding-box, var(--gt-bezel) border-box;
+	border: 1.5px solid transparent; padding: 5.5px 8.5px 6.5px;
+	background: var(--gt-bands) padding-box, linear-gradient(#3c3e40, #3c3e40) padding-box, var(--gt-edge) border-box;
 }
-[data-theme="tourer"] .tablabel.on :is(.top, .voice) { color: #fff6df; text-shadow: 0 1px 2px #000000; }
-[data-theme="tourer"] .tablabel.perf { font: 400 13px/1.2 var(--serif); letter-spacing: 0.1em; text-transform: uppercase; }
-/* mute and solo: warning lamps */
-[data-theme="tourer"] .ms { gap: 3px; }
-[data-theme="tourer"] .tablabel .ms button {
-	width: 18px; height: 18px; border: 1.5px solid transparent; border-radius: 50%; font-size: 9px; padding: 0; letter-spacing: 0; line-height: 1;
-	background: radial-gradient(circle at 35% 28%, #6b6b6f, #1b1b1d 60%) padding-box, var(--gt-bezel) border-box; color: #cbbf9f; box-shadow: 0 1px 2px #000000;
-}
-[data-theme="tourer"] .tablabel .ms button.lit { color: #ffffff; text-shadow: 0 0 2px #5a0000; background: radial-gradient(circle at 35% 28%, #ffd0b8, #e8371f 45%, #8a1206) padding-box, var(--gt-bezel) border-box; box-shadow: 0 0 8px rgba(255, 70, 30, 0.85); }
-[data-theme="tourer"] .tablabel .ms button.s.lit { text-shadow: 0 0 2px #5a3a00; background: radial-gradient(circle at 35% 28%, #fff6cf, #ffb52e 45%, #a35c00) padding-box, var(--gt-bezel) border-box; color: #2b1900; box-shadow: 0 0 8px rgba(255, 180, 50, 0.9); }
-[data-theme="tourer"] .tgbar {
-	padding: 0 4px 17px; margin-bottom: 15px;
-	background:
-		repeating-linear-gradient(90deg, #fffaf0 0 7px, rgba(70, 48, 16, 0.75) 7px 8px, transparent 8px 12px) 0 calc(100% - 9px) / 100% 2px no-repeat,
-		linear-gradient(180deg, rgba(70, 48, 16, 0.5), rgba(70, 48, 16, 0.12) 40%, rgba(255, 255, 255, 0.6)) 0 calc(100% - 3px) / 100% 4px no-repeat,
-		repeating-linear-gradient(90deg, #fffaf0 0 7px, rgba(70, 48, 16, 0.75) 7px 8px, transparent 8px 12px) 5px 100% / 100% 2px no-repeat;
-}
-[data-theme="tourer"] .tgbar .title { font: 400 17px/1 var(--serif); letter-spacing: 0.12em; color: #3a2a14; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); }
+[data-theme="tourer"] .tablabel.on .top { color: var(--gt-white); }
+[data-theme="tourer"] .tablabel.perf { font-weight: 400; letter-spacing: 0.08em; }
+[data-theme="tourer"] .tablabel .ms button { width: 18px; height: 17px; padding: 0; font-size: 9px; font-weight: 500; letter-spacing: 0; background: none; border-color: #55575a; color: var(--gt-dim); box-shadow: none; }
+[data-theme="tourer"] .tablabel .ms button.lit { background: #b4503d; border-color: #cf6f5b; color: #fff4ee; }
+[data-theme="tourer"] .tablabel .ms button.s.lit { background: var(--gt-accent); border-color: #e6bf8b; color: #1d1409; }
+[data-theme="tourer"] .tgbar { margin-bottom: 12px; }
+[data-theme="tourer"] .tgbar .title { margin: 0 8px 0 3px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
 
-/* ---- the instruments: a black face in a chrome bezel, under glass ---- */
+/* ---- the envelopes: an instrument's black face ---- */
 [data-theme="tourer"] .eg-graph {
-	position: relative; border: 5px solid transparent; border-radius: 14px;
-	background: radial-gradient(90% 120% at 50% 30%, #2b2d2c, #0c0d0d 75%) padding-box, var(--gt-bezel) border-box;
-	box-shadow: 0 2px 5px rgba(0, 0, 0, 0.75), 0 1px 0 rgba(255, 230, 180, 0.35);
-}
-[data-theme="tourer"] .eg-graph::after {
-	content: ""; position: absolute; inset: 0; border-radius: 9px; pointer-events: none;
-	background: linear-gradient(168deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.07) 30%, transparent 30.6%);
-	box-shadow: inset 0 0 0 1px #000000, inset 0 5px 12px #000000;
+	border: 1.5px solid transparent; border-radius: 7px;
+	background: radial-gradient(100% 130% at 50% 0%, #1d1f20, #0e0f10 80%) padding-box, var(--gt-edge) border-box;
 }
 [data-theme="tourer"] .eg-area { fill: var(--eg-shade); }
-[data-theme="tourer"] .eg-curve { stroke-width: 2; filter: drop-shadow(0 1px 1px #000000); }
-[data-theme="tourer"] .eg-handle circle { stroke: #8f979c; stroke-width: 2; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.9)); }
-[data-theme="tourer"] :is(.eg-ruler, .eg-times) text { fill: #d8c9a6; }
-[data-theme="tourer"] .eg-caption { color: #fff0cf; text-shadow: 0 1px 2px #000000, 0 0 4px #000000; font-size: 10.5px; }
-/* the algorithm: ivory plaques, the carriers green enamel */
-[data-theme="tourer"] .algorithm svg { filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, 0.75)); }
-[data-theme="tourer"] .algorithm .links path { stroke: #d5dadd; stroke-width: 1.6; }
-[data-theme="tourer"] .algorithm .links path.out { stroke: #ffffff; stroke-width: 2; }
-[data-theme="tourer"] .algorithm .fbn { fill: var(--gt-ivory); }
-[data-theme="tourer"] .algorithm .op rect { rx: 3.5; fill: var(--gt-ivory); stroke: #7d858a; stroke-width: 1.6; }
-[data-theme="tourer"] .algorithm .op text { fill: #20170b; }
-[data-theme="tourer"] .algorithm .op.carrier rect { fill: #1d6143; stroke: #dfe3e6; }
-[data-theme="tourer"] .algorithm .op.carrier text { fill: #ffffff; }
+[data-theme="tourer"] .eg-curve { stroke-width: 1.5; }
+[data-theme="tourer"] .eg-handle circle { stroke: #c9cdd0; stroke-width: 1.25; }
+[data-theme="tourer"] .eg-handle text { font-weight: 500; }
+[data-theme="tourer"] .algorithm .op rect { rx: 2.5; fill: var(--gt-slot); stroke: #8e9296; stroke-width: 1; }
+[data-theme="tourer"] .algorithm .op text { font-weight: 500; }
+[data-theme="tourer"] .algorithm .op.carrier rect { fill: #b9bcbe; stroke: #d9dbdc; }
+[data-theme="tourer"] .algorithm .op.carrier text { fill: #17181a; }
+[data-theme="tourer"] .algorithm .links path { stroke: #85898c; stroke-width: 1; }
+[data-theme="tourer"] .algorithm .links path.out { stroke: #b9bcbe; stroke-width: 1.25; }
 
-/* ---- the Phone layout's bars: more of the fascia ---- */
-[data-theme="tourer"][data-layout="phone"] #phonebar, [data-theme="tourer"][data-layout="phone"] #parts:not([hidden]) {
-	background: linear-gradient(180deg, rgba(255, 244, 220, 0.24), transparent 40%, rgba(0, 0, 0, 0.35)), url("../img/burr-walnut.jpg") -80px -300px / 700px;
+/* ---- what opens over it, and the help ---- */
+[data-theme="tourer"] :is(.menu, .tip) { background: #1d1e20; border: 1px solid #5a5d60; border-radius: 6px; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.6); }
+[data-theme="tourer"] .menu li.hi { background: var(--gt-green); }
+[data-theme="tourer"] .menu li.on { font-weight: 400; color: #eec48e; }
+[data-theme="tourer"] :is(#topidialog, article.help) {
+	border: 1.5px solid transparent; border-radius: 10px; color: var(--gt-white);
+	background: linear-gradient(var(--gt-metal), var(--gt-metal)) padding-box, var(--gt-edge) border-box; box-shadow: var(--gt-shadow);
 }
-[data-theme="tourer"][data-layout="phone"] #phonebar { margin: 0 -8px 8px; padding: calc(7px + env(safe-area-inset-top)) 8px 8px; border-bottom: 3px solid; border-image: var(--gt-chrome) 1; box-shadow: 0 4px 8px rgba(60, 38, 12, 0.5); }
-[data-theme="tourer"][data-layout="phone"] #parts:not([hidden]) { border-top: 3px solid; border-image: var(--gt-chrome) 1; box-shadow: 0 -4px 8px rgba(60, 38, 12, 0.45); }
-[data-theme="tourer"] #phonetitle { color: #fff6df; text-shadow: 0 1px 2px #000000, 0 0 5px #000000; }
-[data-theme="tourer"][data-layout="phone"]:not([data-menu]) nav#tabs { top: calc(56px + env(safe-area-inset-top)); background: none; }
+[data-theme="tourer"] article.help { padding: 14px 28px 26px; }
+[data-theme="tourer"] article.help :is(h1, h2, h3) { font-weight: 500; letter-spacing: 0.06em; }
+[data-theme="tourer"] article.help :is(code, pre) { background: var(--gt-slot); }
+[data-theme="tourer"] ::selection { background: var(--gt-green); color: #ffffff; }
+
+/* ---- the Phone layout: its bars of the same metal ---- */
+[data-theme="tourer"][data-layout="phone"] :is(#phonebar, #parts:not([hidden])) { background: var(--gt-bands), var(--gt-metal); }
+[data-theme="tourer"][data-layout="phone"] #phonebar { margin: 0 -8px 8px; padding: calc(7px + env(safe-area-inset-top)) 8px 7px; border-bottom: 1px solid #a3a8ac; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); }
+[data-theme="tourer"][data-layout="phone"] #parts:not([hidden]) { border-top: 1px solid #a3a8ac; box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.5); }
+[data-theme="tourer"] #phonetitle { font-weight: 500; letter-spacing: 0.04em; }
+[data-theme="tourer"][data-layout="phone"]:not([data-menu]) nav#tabs { top: calc(51px + env(safe-area-inset-top)); background: none; }
+[data-theme="tourer"][data-layout="phone"]:not([data-menu]) .tablabel.on { padding: 0; }
 [data-theme="tourer"][data-layout="phone"] body { padding-top: 0; }
-[data-theme="tourer"][data-layout="phone"] header { --gt-screw: none; padding: 12px; }
-[data-theme="tourer"][data-layout="phone"] header h1 { display: none; }
-[data-theme="tourer"][data-layout="phone"][data-menu] nav#tabs::before { color: #3a2a14; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.6); }
-[data-theme="tourer"][data-layout="phone"] .slider { font-size: var(--slider-font-size); }
-[data-theme="tourer"][data-layout="phone"] .eg-sliders .slider { font-size: 11.5px; }
-
-/* ---- what opens over it ---- */
-[data-theme="tourer"] :is(.menu, .tip) {
-	border: 3px solid transparent; border-radius: 9px; color: var(--gt-ivory);
-	background: linear-gradient(180deg, #2a2a2d, #101011) padding-box, var(--gt-bezel) border-box; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
-}
-[data-theme="tourer"] .menu li.hi { background: linear-gradient(180deg, #3f8f68, #17442f); color: #ffffff; }
-[data-theme="tourer"] .menu li.on { color: var(--gt-lamp); }
-[data-theme="tourer"] .menu li.on.hi { color: #ffffff; }
-[data-theme="tourer"] #topidialog {
-	border: 5px solid transparent; border-radius: 16px; color: var(--gt-ivory);
-	background: linear-gradient(rgba(25, 8, 0, 0.55), rgba(25, 8, 0, 0.55)) padding-box, url("../img/burr-walnut.jpg") 0 0 / 800px padding-box, var(--gt-bezel) border-box;
-	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.7);
-}
-[data-theme="tourer"] #topistatus { color: var(--gt-ivory); }
-/* the help: a page of the handbook */
-[data-theme="tourer"] article.help { color: #2c2010; background: #f8f1df; border: 1px solid #c9b88f; border-radius: 6px; padding: 14px 26px 26px; box-shadow: 0 8px 18px rgba(60, 38, 12, 0.4); --line: #c9b88f; --panel: #f1e7cd; --slider-ground: #eadfc3; }
-[data-theme="tourer"] article.help :is(h1, h2, h3) { font-family: var(--serif); font-weight: 400; letter-spacing: 0.04em; color: #17442f; }
-[data-theme="tourer"] article.help h1 { font-size: 22px; }
-[data-theme="tourer"] article.help h2 { font-size: 17px; }
-[data-theme="tourer"] article.help h3 { font-size: 14px; }
-[data-theme="tourer"] ::selection { background: var(--gt-green-hi); color: #ffffff; }
+[data-theme="tourer"][data-layout="phone"] header { padding: 12px; }
+[data-theme="tourer"][data-layout="phone"][data-menu] nav#tabs::before { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
+[data-theme="tourer"] #parts button[aria-pressed="true"], [data-theme="tourer"] #phonemenu[aria-expanded="true"] { background: linear-gradient(180deg, #c6c8c9, #a9acae); color: #17181a; border-color: #d9dbdc; }
