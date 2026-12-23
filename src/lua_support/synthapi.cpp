@@ -1808,6 +1808,7 @@ void md_record_status (md_record_info *pInfo)
 	pInfo->save_error = pRec->GetSaveError ();
 	pInfo->save_done = (double) pRec->GetSaveDone ();
 	pInfo->save_total = (double) pRec->GetSaveTotal ();
+	pInfo->save_reserved = (double) pRec->GetSaveReserved ();
 	pInfo->save_clips = pRec->GetSaveClips ();
 	pInfo->save_runs = pRec->GetSaveRuns ();
 	pInfo->save_us = pRec->GetSaveMicros ();

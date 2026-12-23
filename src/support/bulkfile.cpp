@@ -27,7 +27,10 @@ CBulkFile::CBulkFile (void)
 	m_nRuns (0),
 	m_nNextRun (0),
 	m_nContiguous (0),
-	m_nContiguousSectors (0)
+	m_nContiguousSectors (0),
+	m_nTarget (0),
+	m_nReserved (0),
+	m_Phase (PhaseReady)
 {
 	m_Path[0] = '\0';
 }
@@ -80,54 +83,97 @@ FRESULT CBulkFile::Open (const char *pPath, uint64_t nBytes)
 		return r;
 	}
 	m_bOpen = true;
-
-	// One piece if the volume has it (quicker to find than a chain is to
-	// make: each cluster of a chain is a FAT entry written)
-	if (nBytes > 0 && f_expand (&m_File, (FSIZE_t) nBytes, 1) == FR_OK)
-	{
-		m_nContiguous = pFS->database + (uint64_t) pFS->csize * (m_File.obj.sclust - 2);
-		m_nContiguousSectors = (nBytes + SectorBytes - 1) / SectorBytes;
-		m_nRuns = 1;
-
-		return FR_OK;
-	}
-
-	// Else a chain, and its map
-	r = f_lseek (&m_File, (FSIZE_t) nBytes);
-	if (r != FR_OK || f_tell (&m_File) != nBytes)
-	{
-		Abort ();
-		return r != FR_OK ? r : FR_DENIED;
-	}
-	if (m_pMap == 0)
-	{
-		m_pMap = new DWORD[MapEntries];
-	}
-	if (m_pMap != 0)
-	{
-		m_pMap[0] = MapEntries;
-		m_File.cltbl = m_pMap;
-		r = f_lseek (&m_File, CREATE_LINKMAP);
-		m_File.cltbl = 0;		// (FatFs's own seeks: by the chain)
-		if (r == FR_OK)
-		{
-			m_nRuns = (m_pMap[0] - 2) / 2;
-		}
-	}
-	// (no map: written with f_write, from the start)
-	r = f_lseek (&m_File, 0);
-	if (r != FR_OK)
-	{
-		Abort ();
-		return r;
-	}
+	m_nTarget = nBytes;
+	m_nReserved = 0;
+	m_Phase = nBytes > 0 ? PhaseExpand : PhaseReady;
 
 	return FR_OK;
 }
 
-bool CBulkFile::Write (const void *pData, size_t nBytes)
+// A step of reserving the file's space (Open's caller calls it until the
+// file is ready, between other work: on a volume of small clusters each
+// cluster of a chain is a FAT entry written, 64 MB in about 7 s): 1 ready,
+// 0 more to do, else -FRESULT (the file aborted)
+int CBulkFile::Reserve (void)
 {
 	if (!m_bOpen)
+	{
+		return -(int) FR_INVALID_OBJECT;
+	}
+	FATFS *pFS = m_File.obj.fs;
+	FRESULT r;
+	switch (m_Phase)
+	{
+	case PhaseReady:
+		return 1;
+
+	case PhaseExpand:
+		// One piece if the volume has it (quicker to find than a chain is
+		// to make)
+		if (f_expand (&m_File, (FSIZE_t) m_nTarget, 1) == FR_OK)
+		{
+			m_nContiguous = pFS->database + (uint64_t) pFS->csize * (m_File.obj.sclust - 2);
+			m_nContiguousSectors = (m_nTarget + SectorBytes - 1) / SectorBytes;
+			m_nRuns = 1;
+			m_nReserved = m_nTarget;
+			m_Phase = PhaseReady;
+
+			return 1;
+		}
+		m_Phase = PhaseChain;
+
+		return 0;
+
+	case PhaseChain:
+		// Else a chain, a step at a time
+		{
+			uint64_t nTo = m_nReserved + ReserveStep < m_nTarget ? m_nReserved + ReserveStep : m_nTarget;
+			r = f_lseek (&m_File, (FSIZE_t) nTo);
+			if (r != FR_OK || f_tell (&m_File) != nTo)
+			{
+				Abort ();
+				return -(int) (r != FR_OK ? r : FR_DENIED);
+			}
+			m_nReserved = nTo;
+			if (nTo < m_nTarget)
+			{
+				return 0;
+			}
+		}
+		// and its map
+		if (m_pMap == 0)
+		{
+			m_pMap = new DWORD[MapEntries];
+		}
+		if (m_pMap != 0)
+		{
+			m_pMap[0] = MapEntries;
+			m_File.cltbl = m_pMap;
+			r = f_lseek (&m_File, CREATE_LINKMAP);
+			m_File.cltbl = 0;		// (FatFs's own seeks: by the chain)
+			if (r == FR_OK)
+			{
+				m_nRuns = (m_pMap[0] - 2) / 2;
+			}
+		}
+		// (no map: written with f_write, from the start)
+		r = f_lseek (&m_File, 0);
+		if (r != FR_OK)
+		{
+			Abort ();
+			return -(int) r;
+		}
+		m_Phase = PhaseReady;
+
+		return 1;
+	}
+
+	return -(int) FR_INT_ERR;
+}
+
+bool CBulkFile::Write (const void *pData, size_t nBytes)
+{
+	if (!m_bOpen || m_Phase != PhaseReady)
 	{
 		return false;
 	}

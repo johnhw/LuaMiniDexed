@@ -394,3 +394,47 @@ reserving the space):
   the memory spare.
 - **No saving while recording.** A save always stops the recording first.
 - **The mix only**, for now.
+
+## Built (2026-12-23): steps 2-8
+
+What differs from the plan above:
+
+- **Memory:** the buffer is allocated once per kernel life and kept: Circle's heap never
+  reuses a block above 512 KB after a free, so `off` does not free it, and a later larger
+  `record.seconds` asks again (from the heap with more free, keeping `record.reserve_mb`).
+  The 2 MB staging buffer for 16-bit is kept the same way.
+- **Files:** `src/audio/recorder.{h,cpp}` (core 1's tap, the once/loop buffer),
+  `src/audio/wavsave.{h,cpp}` (the header, float or dithered 16-bit, a step at a time),
+  `src/support/runwriter.h` and `bulkfile.{h,cpp}` (whole sectors straight to the card a run
+  of clusters at a time: `f_expand` if a contiguous run is free, else `f_lseek` and the
+  cluster map; `f_write` only when neither works), `src/core/recording.{h,cpp}` (owns them;
+  `BeginSave`, `Slice`), `src/lua/record.lua`.
+- **The save:** `CMiniDexed::RecordSlice` in the main loop writes for 250 ms, then lets the
+  loop run once (Lua, the display, MIDI). The TGs are silenced and the output ramps to
+  zero over a chunk; back after. Abort: Back or Home in the menus (a `ui.event` hook takes
+  every menu event while saving), `record_abort`, or a panic (C++, as it arrives, if
+  `record.abort_on_panic`). An aborted file is removed, the recording kept.
+- **Lua:** `record.start/stop/toggle/save/abort/status`, actions `record_*`, a Record menu
+  (in the main menu when `record.mode` is not off at the boot), the save's progress as a
+  menu message, hook `record.changed`. A change of mode, seconds or reserve_mb lets the
+  recording go; format, target, folder and prefix keep it.
+- **Fast mode:** `circle-emmc-highspeed.diff` makes `SD_HIGH_SPEED` a run-time flag; `sdfast=1`
+  in `cmdline.txt`; `record.status().card_mhz` says which. Not tried on .233 with the flag:
+  a card that fails at 50 MHz there could not be recovered without someone at the Pi (the
+  compile-time 50 MHz bench kernel, step 1, did run and read back every byte).
+- **USB:** `md_fs_mount` mounts `USB:` (`umsd1`) when a drive is present; exFAT is not on
+  yet, and no drive has been tried.
+- **The release image:** 7 GiB, 32 KB clusters (`tools/make-image.sh -c 32`), sparse;
+  formatting steps in `tools/release-readme.txt`.
+
+**Tests:** host `recorder` (146 checks), in-kernel `test record` (QEMU and .233, the same
+hash), `tests/hw/record.sh` (.233, a held A4 for 30 s, all checks passed):
+
+| | .233, 512-byte clusters, 25 MHz |
+|---|---|
+| 30 s stereo float (11.0 MB) | saved in 1.8-2.2 s (5-6 MB/s, the space reserved included) |
+| the same as 16-bit (5.5 MB) | 0.9-1.4 s |
+| loop, 10 s kept of 25 | 0.5-0.9 s |
+| abort | taken before the first slice ended; no file; the recording kept |
+| underruns | none while recording, none from the saves |
+| the file | 30.06 s, peak 0.008 (TG 1 at the card's volume), pitch 436 Hz (A4; autocorrelation's step) |

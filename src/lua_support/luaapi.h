@@ -112,6 +112,8 @@ class CScreenConsole;
 		uint32_t save_clips;	/* 16-bit: samples clipped */	\
 		uint32_t save_runs;	/* 0: written with f_write */	\
 		uint32_t save_us;	/* the last save's time */	\
+		double save_reserved;	/* bytes of the file's space */	\
+					/* reserved (first, then written) */ \
 	} md_record_info;						\
 									\
 	/* A USB game controller's state (md_pad_read, midi/gamepad.h) */	\

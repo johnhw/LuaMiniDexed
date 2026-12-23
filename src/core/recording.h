@@ -82,6 +82,7 @@ public:
 	uint64_t GetSaveTotal (void) const	{ return m_WavSave.GetWriteBytes (); }
 	unsigned GetSaveClips (void) const	{ return m_WavSave.GetClips (); }
 	unsigned GetSaveRuns (void) const	{ return m_nSaveRuns; }
+	uint64_t GetSaveReserved (void) const	{ return m_File.GetReserved (); }	// (the file's space so far)
 	unsigned GetSaveMicros (void) const	{ return m_nSaveMicros; }
 
 private:

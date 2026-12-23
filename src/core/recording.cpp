@@ -139,7 +139,7 @@ int CRecording::BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned
 	{
 		return -(int) r;
 	}
-	m_nSaveRuns = m_File.GetRuns ();
+	m_nSaveRuns = 0;			// (known once the space is reserved: Slice)
 	m_nSaveError = 0;
 	m_nSaveMicros = 0;
 	m_bAbort = false;
@@ -165,6 +165,21 @@ bool CRecording::Slice (unsigned nMicros)
 			EndSave (SaveAborted, 0);
 
 			return false;
+		}
+		if (!m_File.IsReady ())
+		{
+			int nReserved = m_File.Reserve ();
+			if (nReserved < 0)
+			{
+				EndSave (SaveFailed, nReserved);
+
+				return false;
+			}
+			if (nReserved > 0)
+			{
+				m_nSaveRuns = m_File.GetRuns ();
+			}
+			continue;
 		}
 		int r = m_WavSave.Step (&m_File);
 		if (r < 0)

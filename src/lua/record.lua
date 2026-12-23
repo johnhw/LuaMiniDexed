@@ -285,8 +285,12 @@ local function poll()
     end
   end
   if i.save == 1 and saving_file then
-    local pct = i.save_total > 0 and math.floor(100 * i.save_done / i.save_total) or 0
-    say("Saving " .. pct .. "%", saving_file:match("[^/]*$"), "Back: abort", 2000)
+    -- (first the file's space reserved: slow on a card of small clusters)
+    local preparing = i.save_done == 0 and i.save_reserved < i.save_total
+    local part = preparing and i.save_reserved or i.save_done
+    local pct = i.save_total > 0 and math.floor(100 * part / i.save_total) or 0
+    say((preparing and "Preparing " or "Saving ") .. pct .. "%", saving_file:match("[^/]*$"),
+        "Back: abort", 2000)
   end
   changed(state_of(i))
   -- a USB drive taken out: let its volume go

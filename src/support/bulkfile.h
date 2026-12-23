@@ -41,9 +41,13 @@ public:
 	CBulkFile (void);
 	~CBulkFile (void);
 
-	// Creates pPath (replacing one there), nBytes long. FR_OK, or why not:
-	// FR_DENIED if the volume has not the room (the file is not made)
+	// Creates pPath (replacing one there), to be nBytes long. FR_OK, or why
+	// not: FR_DENIED if the volume has not the room (the file is not made).
+	// Its space is then reserved by Reserve, a step a call, before writing
 	FRESULT Open (const char *pPath, uint64_t nBytes);
+	int Reserve (void);			// 1 ready, 0 more, else -FRESULT
+	bool IsReady (void) const		{ return m_bOpen && m_Phase == PhaseReady; }
+	uint64_t GetReserved (void) const	{ return m_nReserved; }
 	bool IsOpen (void) const		{ return m_bOpen; }
 
 	// In order from the start, whole sectors (the last padded past the
@@ -72,6 +76,10 @@ private:
 	unsigned m_nNextRun;		// the map's pair that comes next
 	uint64_t m_nContiguous;		// f_expand: the one run's first sector (else 0)
 	uint64_t m_nContiguousSectors;
+	uint64_t m_nTarget;		// the file's size
+	uint64_t m_nReserved;		// its space so far
+	enum TPhase { PhaseExpand, PhaseChain, PhaseReady } m_Phase;
+	static const uint64_t ReserveStep = 1 << 20;	// a chain: 1 MB a step
 };
 
 #endif
