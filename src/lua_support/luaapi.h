@@ -701,7 +701,8 @@ extern "C"
 	/* with nCount > 0), 3 empty or off the screen, 4 overlaps a pane */ \
 	/* before it */ \
 	X (int, md_screen_layout, (const md_pane_spec *pSpecs, unsigned nCount)) \
-	/* Palette place nIndex (0-255) as 0xRRGGBB (every cell drawn again) */ \
+	/* Palette place nIndex (0-255) as 0xRRGGBB, or (0xFFFFFFFF) its own */ \
+	/* colour, as at the start (every cell drawn again) */ \
 	X (void, md_screen_palette, (unsigned nIndex, uint32_t nRGB)) \
 	/* The log panes' colours (pAttrs[nCount], in order; those not given */ \
 	/* stay): a panic's (fg | bg << 8), then the foregrounds of an */ \

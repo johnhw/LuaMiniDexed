@@ -240,8 +240,7 @@ M.LogColours = { panic = { "bright_white", "red" }, error = "bright_red",
                  warning = "bright_yellow", notice = false, debug = "grey", prefix = "grey" }
 M.Square = "\254"               -- ■
 
--- The palette's places (C++'s CScreenConsole::Colours; 256 on the host)
-M.PaletteSize = native.constants.PaletteSize or 256
+M.PaletteSize = native.constants.PaletteSize            -- the palette's places
 
 M.colours = {
   black = 0, red = 1, green = 2, yellow = 3, blue = 4, magenta = 5, cyan = 6, white = 7,
@@ -288,14 +287,6 @@ function M.rgb(r, g, b)
   return byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
 end
 
--- A place's own RGB, xterm's (as C++'s DefaultColour; places from 16)
-local Level = { 0x00, 0x5F, 0x87, 0xAF, 0xD7, 0xFF }     -- (the cube's)
-local function own_rgb(n)
-  if n >= 232 then return (8 + 10 * (n - 232)) * 0x10101 end   -- (the greys)
-  n = n - 16
-  return Level[floor(n / 36) + 1] * 65536 + Level[floor(n / 6) % 6 + 1] * 256 + Level[n % 6 + 1]
-end
-
 -- The colours scripts defined: name -> place; the places in use, place ->
 -- { rgb =, users = names }, and RGB -> place. Places are taken from 255
 -- down, as far as 16, and those given back first (screen.reset forgets
@@ -332,7 +323,7 @@ local function give(n)
   if p.users > 0 then return end
   places[n], by_rgb[p.rgb] = nil, nil
   free[#free + 1] = n
-  native.md_screen_palette(n, own_rgb(n))
+  native.md_screen_palette(n, 0xFFFFFFFF)
 end
 
 function M.define(name, rgb)
@@ -525,7 +516,7 @@ local function key_of(key)
   return h ~= 0 and h or 1
 end
 
-M.MaxLineBytes = 4 * 224        -- (screenconsole.h MaxText)
+local MaxLineBytes = 4 * native.constants.ScreenMaxText   -- (a cell is 4 bytes at most)
 
 function Pane:print(text, fg, bg, key)
   if self.kind ~= "log" then fail("pane %s is not a log pane", self.name or self.index) end
@@ -537,9 +528,8 @@ function Pane:print(text, fg, bg, key)
   text = tostring(text)
   local k = key ~= nil and not text:find("\n", 1, true) and key_of(key) or 0
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-    -- (C++ keeps MaxText - 1 cells, of 4 bytes at most each: the rest is
-    -- not made into cells, SC8)
-    if #line > M.MaxLineBytes then line = line:sub(1, M.MaxLineBytes) end
+    -- (more than C++ keeps is not made into cells: SC8)
+    if #line > MaxLineBytes then line = line:sub(1, MaxLineBytes) end
     native.md_pane_print(self.index, M.cells(line), a, k)
   end
 end
@@ -853,7 +843,7 @@ local Fields = {
   title_fg = "colour", align = "string",
 }
 local MaxSource = ffi.sizeof(ffi.new("md_pane_spec").source) - 1
-M.SourceWidth = 12      -- a log pane's source column (CScreenConsole::DefaultSourceWidth)
+M.SourceWidth = native.constants.ScreenSourceWidth      -- a log pane's source column
 -- Why C++ refused a layout (md_screen_layout's reasons, luaapi.h; Lua
 -- checks the others before)
 local Reasons = { [3] = "empty, or off the screen", [4] = "overlaps a pane before it" }

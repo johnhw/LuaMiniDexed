@@ -176,6 +176,8 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveMaxPoints", CCurves::MaxPoints},
 		{"BlockFrames", _N_},		// (Synth_Dexed's: a TG renders whole blocks)
 		{"PaletteSize", CScreenConsole::Colours},
+		{"ScreenMaxText", CScreenConsole::MaxText},
+		{"ScreenSourceWidth", CScreenConsole::DefaultSourceWidth},
 	};
 	for (const auto &C : Constants)
 	{

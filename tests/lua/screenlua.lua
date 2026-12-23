@@ -19,6 +19,8 @@
 --   8. Layouts refused (by Lua and by C++), the old one kept; the setting
 --      screen.panes applied (waiting while a layout not the setting's is
 --      shown), a bad one refused, the default again.
+--   9. Colours defined, then undefined: their places' own RGB again (the
+--      pixels as they were).
 -- The hash covers the cells after each part, and the pixels once.
 
 local ffi = require "ffi"
@@ -299,6 +301,15 @@ function M.run(log)
     local _, _, aw = screen.area()
     check(#screen.panes == 1 and screen.pane("log").w == aw, "the default again: one log pane, named log, within the margins")
     settled("the default layout")
+
+    -- 9. the places' own colours
+    screen.layout({})
+    for place = 200, 255 do screen.text(place - 200, 0, "\219", place) end
+    local pixels = T.md_test_screen_pixels()
+    for i = 1, 40 do screen.define("own" .. i, 0x102030 + i * 0x040404) end
+    check(T.md_test_screen_pixels() ~= pixels, "colours defined: their places' cells in them")
+    for i = 1, 40 do screen.undefine("own" .. i) end
+    check(T.md_test_screen_pixels() == pixels, "undefined: the places' own colours again")
 
   end)
   check(screen.colours.panel == nil, "screen.reset forgets defined colours")  -- (held's)

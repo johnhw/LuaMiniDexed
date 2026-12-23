@@ -872,6 +872,10 @@ void CScreenConsole::SetPalette (unsigned nIndex, u32 nRGB)
 	{
 		return;
 	}
+	if (nRGB == OwnColour)
+	{
+		nRGB = DefaultColour (nIndex);
+	}
 	m_PaletteRGB[nIndex] = nRGB & 0xFFFFFF;
 	u16 nColour = RGB565 (nRGB);
 	if (m_Palette[nIndex] != nColour)
