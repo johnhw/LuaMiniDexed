@@ -134,7 +134,18 @@ feedback job and the render agree; render_ext also passes by any step it could n
 safely. On the mki and opl engines a voice moving between its algorithm and an extended
 one jumped in level for a block (their gains are kept in a scale of their own: now taken
 across). Phase sums that wrap are now unsigned in the loop kernels and the tests (a
-test's own signed one made GCC at -O2 turn its loop endless).
+test's own signed one made GCC at -O2 turn its loop endless). A second review found:
+a silent voice's gains survived an engine change (now every voice's are cleared), and
+randomPhase took the extended path's gains on mki and opl for silence. Each TG's engine
+keeps a copy of the program, read again only when its version changes, and the
+extended path keeps its own gain (inverted) on mki and opl.
+- Cost (2026-12-23): classic voices the same bit for bit on all three engines; synthbench
+  on the Pi 1874-1883 ns against the pre-review kernel's 1872-1882 in the same session
+  (hash 350aa0e4). Extended voices on the host: +0.6% instructions on msfa (the output
+  the same bit for bit), +1.3% on mki and opl (their first block of a note now right).
+  Loads (16x32, same session): extended algorithm 1 27-34% against 31-36% before, one
+  loop 40-47% against 40-46%. The 32x32 at 96 kHz preset fails at 102-104% with both
+  kernels: at the edge, as before.
 
 **Decided (2026-12-22): wanted next, in an "extended mode".**
 - Feedback loops through several operators, the third scratch buffer, and the means
