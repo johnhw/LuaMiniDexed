@@ -27,6 +27,7 @@
 #define _recording_h
 
 #include "recorder.h"
+#include "eventlog.h"
 #include "wavsave.h"
 #include "bulkfile.h"
 #include <stddef.h>
@@ -56,6 +57,7 @@ public:
 	CRecording (void);
 
 	CRecorder *GetRecorder (void)		{ return &m_Recorder; }
+	CEventLog *GetEventLog (void)		{ return &m_EventLog; }	// (what the TGs were given)
 
 	// The memory for nFrames frames of nChannels, leaving nReserveBytes of
 	// the heap free for everything else; less if there is not that much.
@@ -93,6 +95,7 @@ private:
 
 private:
 	CRecorder m_Recorder;
+	CEventLog m_EventLog;
 	float *m_pBuffer;			// Allocate's
 	size_t m_nBufferBytes;
 

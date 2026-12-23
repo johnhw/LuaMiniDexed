@@ -183,6 +183,20 @@ SysEx: the file, the ports, evenly apart, the first note's onset in the WAV with
 off; loop mode's window, emptied at each save). QEMU's sound runs slower than real time
 (150 ms of notes are 79 ms of WAV there): the file is in the WAV's time, so it still fits.
 
+**5b built** (2026-12-23): the engine calls a hook (`CSynthEngine::SetEventHook`) in
+`KeyDown`, `KeyUp`, `SetTGControl` and `SetTGParam` (an active TG's, as given: every path
+meets there, scripts, sched and midi.play's delays included); synthapi.cpp's hook puts each
+into `CEventLog` (audio/eventlog.h: a ring of 16-byte events, 131072, set aside at the first
+start) with its frame (`ClockAt` now, plus the delay), under `EnterCritical` (the panics
+come from an interrupt). `md_record_tg_log(mode, n)`, `_count`, `_read` (paused only).
+recmidi.lua writes a track per TG: notes, the pedals, wheel, breath, foot, aftertouch,
+notes off, panic, pitch bend, volume, expression, pan (no other parameters: §5c). The patch
+(`record.patch`): `performance.text()` (the performance file's text, voices as hex) taken
+at each begin() (once: the start; loop: each restart), written as `NAME.lua` with the WAV.
+Tests: host (the ring), test record (TG 1's notes as they came; a midi.in hook moving
+notes up an octave and a midi.play delayed 50 ms seen in TG 1's track only; the patch's
+TG 1 voice). Checked with an outside parser (Python) too.
+
 **Wanted:** with each WAV, the MIDI that made it: the merged input stream (all devices,
 before any processing) and the output stream (after Lua), and the patch at the time,
 timed to fit the WAV. Optionally, later, every setting change as a stream.

@@ -240,6 +240,7 @@ M.schema = {
   { "record.naming",                    "choice", "auto",       "the files' folder: auto, recordings/NAME/SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: recordings/tiger/acre-ruby/); basic, recordings/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...", choices = { "auto", "basic", "custom" } },
   { "record.path",                      "string", "recordings", "record.naming = \"custom\": the folder, on record.target's volume, made if it is missing" },
   { "record.midi",                      "bool",   true,         "with each WAV, the MIDI that came in while it was recorded, as a MIDI file beside it (recording-0001.mid), timed to fit" },
+  { "record.patch",                     "bool",   true,         "with each WAV, the performance as it was when recording started, as a performance file beside it (recording-0001.lua: load it to play as it was)" },
   { "record.save_on_stop",              "bool",   true,         "once: a stop saves at once" },
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
   { "record.reserve_mb",                "number", 96,           "MB of memory left for everything else when the recording's is set aside", min = 16, max = 4096 },

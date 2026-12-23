@@ -26,6 +26,7 @@
 #include "effects.h"		// (and effect_mixer.hpp, after common.h)
 #include "curves.h"
 #include "delayline.h"
+#include "eventlog.h"
 #include <stdint.h>
 #include <atomic>
 
@@ -95,6 +96,19 @@ public:
 		TGControlUnknown	= CDexedAdapter::ControlUnknown
 	};
 	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs = 0);
+
+	// What the TGs are given, as it is given (an active TG's key down or
+	// up, control or parameter change): pHook (pParam, the kind (CEventLog's
+	// Kind...), the TG from 0, a, b, the delay in us). From the main loop
+	// and its interrupts (the panics). 0: none.
+	typedef void TEventHook (void *pParam, unsigned nKind, unsigned nTG, unsigned nA, int nB,
+				 unsigned nDelayUs);
+	void SetEventHook (TEventHook *pHook, void *pParam)
+	{
+		m_pEventHook = 0;
+		m_pEventParam = pParam;
+		m_pEventHook = pHook;
+	}
 	static const char *GetTGControlName (unsigned nControl);	// 0 past the last
 	void SetOPMask (uint8_t uchOPMask, uint8_t nTG);
 	// For lua/performance.lua, see synthapi.cpp
@@ -283,6 +297,9 @@ private:
 	// starts at (the TGs' frames rendered then), and while KeysTogether
 	// runs, the frame its keys are due
 	CSpinLock m_KeysLock;
+
+	TEventHook * volatile m_pEventHook = 0;
+	void *m_pEventParam = 0;
 	uint32_t m_nNextChunkFrame = 0;
 	bool m_bKeysTogether = false;
 	uint32_t m_nKeysFrame = 0;

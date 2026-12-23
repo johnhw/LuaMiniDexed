@@ -968,7 +968,7 @@ record.save("take 2")           -- or to take 2.wav (in the same folder: record.
 record.abort()                  -- a save stopped, its file removed
 local s = record.status()       -- s.state, s.seconds, s.max_seconds, s.peak, s.clips,
                                 -- s.file (the last saved), s.next_file, s.saving.done/.total,
-                                -- s.midi (MIDI messages kept for the .mid: record.midi)
+                                -- s.midi (MIDI messages that came in, kept for the .mid)
 local hardware = require "hardware"
 print(hardware.name(), hardware.session, hardware.session_name)  -- tiger 5a0f... acre-ruby
 ```

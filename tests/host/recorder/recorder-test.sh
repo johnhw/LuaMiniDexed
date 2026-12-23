@@ -14,7 +14,7 @@ mkdir -p "$OUT"
 trap 'rm -rf "$OUT"' EXIT
 
 g++ -O2 -std=c++14 -Wall -I"$HERE/inc" -I"$SRC/audio" -I"$SRC/support" \
-	-o "$OUT/recorder-test" "$HERE/recorder-test.cpp" "$SRC/audio/recorder.cpp" "$SRC/audio/wavsave.cpp"
+	-o "$OUT/recorder-test" "$HERE/recorder-test.cpp" "$SRC/audio/recorder.cpp" "$SRC/audio/eventlog.cpp" "$SRC/audio/wavsave.cpp"
 "$OUT/recorder-test" "$OUT"
 python3 - "$OUT/sine16.wav" <<'PY'
 import sys, wave

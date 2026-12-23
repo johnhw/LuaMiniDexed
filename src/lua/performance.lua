@@ -579,6 +579,14 @@ function M.capture()
   return root
 end
 
+-- The synthesizer's settings now as a performance file's text (each
+-- voice_data as hex): what saving would write, to keep beside a recording
+-- (record.lua) or load again as a performance
+function M.text()
+  local p, extra = gather()
+  return perf.serialize(p, native.md_tg_count(), extra, nil, true)
+end
+
 -- Writes text to path a sector per main-loop pass, as saving a
 -- performance does (a card write can take a long time: one at once could
 -- hold up MIDI, or the watchdog). done(ok), if given, is called after.

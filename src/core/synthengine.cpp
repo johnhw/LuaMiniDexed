@@ -339,6 +339,10 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	nValue = Clamp (nValue, Info.nMin, Info.nMax);
+	if (m_pEventHook != 0)
+	{
+		(*m_pEventHook) (m_pEventParam, CEventLog::KindParam, nTG, nParam, nValue, 0);
+	}
 	m_nTGParam[nTG][nParam] = nValue;
 	ApplyTGParam (nParam, nTG, (float) nValue);
 }
@@ -517,6 +521,10 @@ void CSynthEngine::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 
 	assert (m_pTG[nTG]);
 
+	if (m_pEventHook != 0 && pitch >= 0 && pitch <= 127)
+	{
+		(*m_pEventHook) (m_pEventParam, CEventLog::KindKeyUp, nTG, pitch, 0, nDelayUs);
+	}
 	if (pitch >= 0 && pitch <= 127)
 	{
 		int nKey = pitch;
@@ -546,6 +554,10 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 
 	assert (m_pTG[nTG]);
 
+	if (m_pEventHook != 0 && pitch >= 0 && pitch <= 127)
+	{
+		(*m_pEventHook) (m_pEventParam, CEventLog::KindKeyDown, nTG, pitch, velocity, nDelayUs);
+	}
 	int nKey = pitch;
 	pitch = ApplyNoteLimits (pitch, nTG);
 	if (nKey >= 0 && nKey <= 127)
@@ -690,6 +702,10 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
 
 	assert (m_pTG[nTG]);
+	if (m_pEventHook != 0)
+	{
+		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, nDelayUs);
+	}
 	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue,
 			     DelayFrames (nDelayUs));
 }

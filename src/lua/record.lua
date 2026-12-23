@@ -49,10 +49,12 @@
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
 -- one only.
 --
--- With record.midi, the MIDI that came in is kept as it is recorded
--- (recmidi.lua) and saved beside the WAV as a MIDI file, NAME.mid, the
--- same window of time (loop: what the WAV keeps), written when the WAV's
--- save has finished.
+-- With record.midi, the MIDI that came in, and what each TG was given, is
+-- kept as it is recorded (recmidi.lua) and saved beside the WAV as a MIDI
+-- file, NAME.mid, the same window of time (loop: what the WAV keeps); with
+-- record.patch, the performance as it was at the start (once: the start;
+-- loop: since the last save, or the configure) as NAME.lua. Both written
+-- when the WAV's save has finished.
 --
 -- The notes on how it was designed and measured: notes/recording.md.
 
@@ -83,6 +85,8 @@ local recording_dry = false      -- what the recorder takes: the dry mix (since 
 local saved = false             -- what is held was saved (since it was recorded)
 local recmidi = require "recmidi"
 local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
+local patch_text = nil           -- the performance at the start (record.patch)
+local patch_pending = nil        -- { path, bytes }: as midi_pending
 
 -- C++'s save errors (md_record_info's save_error) as text
 local SaveErrors = {
@@ -158,6 +162,11 @@ local function begin()
     log.warn("record.source = dry: the stereo output only; recording the output")
   end
   if settings.midi then recmidi.start(settings.mode == "loop") else recmidi.stop() end
+  patch_text = nil
+  if settings.patch then
+    local ok, text = pcall(function() return require("performance").text() end)
+    if ok then patch_text = text else log.warn("the patch: %s", tostring(text)) end
+  end
   return native.md_record_start() == 1
 end
 
@@ -173,6 +182,7 @@ function M.configure(cfg)
     path = r.path or config.default("record.path"),
     save_on_stop = r.save_on_stop ~= false,
     midi = r.midi ~= false,
+    patch = r.patch ~= false,
     reserve_mb = r.reserve_mb or config.default("record.reserve_mb"),
   }
   native.md_record_abort_on_panic(r.abort_on_panic ~= false and 1 or 0)
@@ -317,6 +327,7 @@ function M.save(name)
   -- fixed), written when the WAV is
   recmidi.pause()
   midi_pending = nil
+  patch_pending = patch_text and { path = path:gsub("%.wav$", ".lua"), bytes = patch_text } or nil
   if settings.midi then
     local h = status_now()
     local ok, bytes = pcall(recmidi.smf, h.held_start, h.held_start + h.frames, math.max(h.rate, 1))
@@ -347,11 +358,13 @@ local function poll()
     if i.save == 2 then
       saved = true
       last_file = saving_file
-      if midi_pending then
-        local f, err = io.open(midi_pending.path, "wb")
-        local ok = f and f:write(midi_pending.bytes)
-        if f then f:close() end
-        if not ok then log.warn("%s: %s", midi_pending.path, tostring(err or "not written")) end
+      for _, file in ipairs({ midi_pending or false, patch_pending or false }) do
+        if file then
+          local f, err = io.open(file.path, "wb")
+          local ok = f and f:write(file.bytes)
+          if f then f:close() end
+          if not ok then log.warn("%s: %s", file.path, tostring(err or "not written")) end
+        end
       end
       say("Record", "Saved", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
@@ -371,6 +384,7 @@ local function poll()
     require("storage").hold(saving_file:match("^(%w+:)"), false)
     saving_file = nil
     midi_pending = nil
+    patch_pending = nil
     if settings.mode == "loop" then
       begin()
       saved = false

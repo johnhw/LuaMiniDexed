@@ -40,6 +40,7 @@
 #include <circle/koptions.h>
 #include <circle/bcmpropertytags.h>
 #include <string.h>
+#include <stddef.h>
 #include <math.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
@@ -1849,6 +1850,63 @@ void md_record_status (md_record_info *pInfo)
 double md_record_clock_at (uint32_t nMicros)
 {
 	return s_pSynth->GetRecording ()->GetRecorder ()->ClockAt (nMicros, s_pSynth->GetSampleRate ());
+}
+
+// The engine's event hook while the log is set up: each event at its frame
+// (now, plus its delay: a note midi.play delayed sounds that much later)
+static void RecordEventHook (void *pParam, unsigned nKind, unsigned nTG, unsigned nA, int nB,
+			     unsigned nDelayUs)
+{
+	CRecording *pRec = (CRecording *) pParam;
+	CEventLog *pLog = pRec->GetEventLog ();
+	if (!pLog->IsOn ())
+	{
+		return;
+	}
+	unsigned nRate = s_pSynth->GetSampleRate ();
+	double fFrame =   pRec->GetRecorder ()->ClockAt (CTimer::GetClockTicks (), nRate)
+			+ (double) nDelayUs * nRate / 1000000.0;
+	EnterCritical ();		// (the panics, from an interrupt, add too)
+	pLog->Add (fFrame, nKind, nTG, nA, nB);
+	LeaveCritical ();
+}
+
+static_assert (sizeof (md_tg_logged) == sizeof (TLoggedEvent), "md_tg_logged is not TLoggedEvent");
+static_assert (offsetof (md_tg_logged, b) == offsetof (TLoggedEvent, nB), "md_tg_logged is not TLoggedEvent");
+
+int md_record_tg_log (int nMode, unsigned nEvents)
+{
+	CRecording *pRec = s_pSynth->GetRecording ();
+	CEventLog *pLog = pRec->GetEventLog ();
+	if (nMode == 0)
+	{
+		pLog->Pause ();
+		return 1;
+	}
+	if (pLog->GetCapacity () < nEvents && !pLog->SetCapacity (nEvents))
+	{
+		return 0;
+	}
+	s_pEngine->SetEventHook (RecordEventHook, pRec);
+	EnterCritical ();
+	pLog->Start ();
+	LeaveCritical ();
+	return pLog->IsOn () ? 1 : 0;
+}
+
+unsigned md_record_tg_log_count (void)
+{
+	return (unsigned) s_pSynth->GetRecording ()->GetEventLog ()->GetCount ();
+}
+
+unsigned md_record_tg_log_read (md_tg_logged *pOut, unsigned nMax)
+{
+	CEventLog *pLog = s_pSynth->GetRecording ()->GetEventLog ();
+	if (pOut == 0 || pLog->IsOn ())
+	{
+		return 0;
+	}
+	return (unsigned) pLog->Read ((TLoggedEvent *) pOut, nMax);
 }
 
 int md_record_save (const char *pPath, int b16)

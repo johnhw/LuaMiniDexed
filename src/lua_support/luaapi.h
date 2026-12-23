@@ -121,6 +121,20 @@ class CScreenConsole;
 					/* through the recorder so far */ \
 	} md_record_info;						\
 									\
+	/* What a TG was given, kept while recording (md_record_tg_log_read, */ \
+	/* audio/eventlog.h): kind 0 key up (a: the key), 1 key down (a, */ \
+	/* b: the velocity), 2 control (a: md_tg_control's, b: the value), */ \
+	/* 3 parameter (a: md_tg_param's, b: the value) */		\
+	typedef struct md_tg_logged					\
+	{								\
+		double frame;		/* on the session's clock */	\
+		uint8_t kind;						\
+		uint8_t tg;		/* from 0 */			\
+		uint8_t a;						\
+		uint8_t pad;						\
+		int32_t b;						\
+	} md_tg_logged;							\
+									\
 	/* A USB game controller's state (md_pad_read, midi/gamepad.h) */	\
 	enum { MD_PAD_AXES = 16, MD_PAD_HATS = 6 };			\
 	typedef struct md_pad_state					\
@@ -581,6 +595,15 @@ extern "C"
 	/* session's clock (md_record_info's clock, held_start): MIDI timed */ \
 	/* to the recording. -1 before the sound's first chunk. */ \
 	X (double, md_record_clock_at, (uint32_t nMicros)) \
+	/* What the TGs are given (each key down and up, control and */ \
+	/* parameter change, as the engine takes it: after Lua), kept with */ \
+	/* its frame: nMode 1 from empty (room for nEvents, the oldest */ \
+	/* going when it is full; 0 if there is no memory), 0 no more kept. */ \
+	/* md_record_tg_log_read: up to nMax of what is kept, the oldest */ \
+	/* first (once it is no longer kept): how many. */ \
+	X (int, md_record_tg_log, (int nMode, unsigned nEvents)) \
+	X (unsigned, md_record_tg_log_count, (void)) \
+	X (unsigned, md_record_tg_log_read, (md_tg_logged *pOut, unsigned nMax)) \
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \

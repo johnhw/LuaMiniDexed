@@ -9,6 +9,7 @@
 //   recorder-test.sh to read with Python's wave)
 
 #include "recorder.h"
+#include "eventlog.h"
 #include "wavsave.h"
 #include "runwriter.h"
 #include <stdio.h>
@@ -715,6 +716,32 @@ static void TestClockAt (void)
 	Check (R.ClockAt (0x00000100u, 48000) == 256 + 512 * 48000.0 / 1000000.0 - 64, "clock at: R.ClockAt (0x00000100u, 48000) == 256 + 512 * 48000.0 / 1000000.0 - 64");
 }
 
+// The TGs' event log: a ring, the oldest first, off until started
+static void TestEventLog (void)
+{
+	CEventLog L;
+	L.Add (1.0, CEventLog::KindKeyDown, 0, 60, 100);
+	Check (L.GetCount () == 0, "event log: nothing kept before a start");
+	Check (L.SetCapacity (4), "event log: room");
+	L.Start ();
+	for (int i = 0; i < 6; i++)
+	{
+		L.Add (i * 10.0, CEventLog::KindKeyDown, (unsigned) i, 60 + i, 100 + i);
+	}
+	Check (L.GetCount () == 4 && L.GetTotal () == 6, "event log: the last 4 of 6 kept");
+	TLoggedEvent E[8];
+	size_t n = L.Read (E, 8);
+	Check (n == 4 && E[0].fFrame == 20.0 && E[0].nA == 62 && E[3].nB == 105 && E[3].nTG == 5,
+	       "event log: read, the oldest first");
+	L.Pause ();
+	L.Add (99.0, CEventLog::KindKeyUp, 0, 1, 0);
+	Check (L.GetCount () == 4, "event log: paused: no more kept");
+	Check (L.Read (E, 2) == 2 && E[1].nA == 63, "event log: read at most nMax");
+	L.Start ();
+	Check (L.GetCount () == 0 && L.IsOn (), "event log: a start empties it");
+	Check (L.SetCapacity (2) && L.GetCapacity () == 4, "event log: never less room");
+}
+
 int main (int argc, char **argv)
 {
 	TestOnce ();
@@ -723,6 +750,7 @@ int main (int argc, char **argv)
 	TestChannels ();
 	TestBroadcast ();
 	TestClockAt ();
+	TestEventLog ();
 	TestPeaks ();
 	TestWavFloat ();
 	TestWav16 (argc > 1 ? argv[1] : 0);

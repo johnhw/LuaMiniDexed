@@ -106,6 +106,12 @@ local function float_energy(w, t0, t1)
   return e / math.max(b - a, 1)
 end
 
+local function util_hex(s)
+  local t = {}
+  for i = 1, #s do t[#t + 1] = ("%02X"):format(s:byte(i)) end
+  return table.concat(t, " ")
+end
+
 local function exists(path) return lfs.attributes(path) ~= nil end
 
 function M.run(log)
@@ -376,7 +382,8 @@ function M.run(log)
     local smf = read_mid(Dir .. "/m/recording-0001.mid")
     check("midi: the file", smf ~= nil, true)
     if smf then
-      check("midi: format 1, one track", smf.format .. " " .. #smf.tracks, "1 1")
+      check("midi: format 1, a track and one a TG", smf.format .. " " .. #smf.tracks,
+            "1 " .. (1 + native.md_tg_count()))
       check("midi: SMPTE 25 fps, 40 ticks", smf.division[1] .. " " .. smf.division[2], "231 40")
       local t = smf.tracks[1]
       check("midi: the track's name", t[1][2], "\255\3\7MIDI in")
@@ -453,6 +460,80 @@ function M.run(log)
       end
     end
 
+    -- TG 1's track: the same notes (no hooks: as they came), each at its
+    -- input's time or a little after (when Lua gave it to the TG: a few ms
+    -- in QEMU, as the main loop runs)
+    local function notes_of(track)
+      local l = {}
+      for _, e in ipairs(track or {}) do
+        local b = e[2]:byte(1)
+        if b < 0xF0 and (bit.rshift(b, 4) == 8 or bit.rshift(b, 4) == 9) then l[#l + 1] = e end
+      end
+      return l
+    end
+    if smf then
+      local ins, tg1 = notes_of(smf.tracks[1]), notes_of(smf.tracks[2])
+      check("midi: TG 1's track", smf.tracks[2] and smf.tracks[2][1][2], "\255\3\4TG 1")
+      check("midi: TG 1's notes", #tg1, 6)
+      local same = #tg1 == #ins
+      for i = 1, math.min(#tg1, #ins) do
+        if tg1[i][2]:byte(2) ~= ins[i][2]:byte(2) or math.abs(tg1[i][1] - ins[i][1]) > 8 then
+          same = false
+          log(("midi: in %d ms %s, TG 1 %d ms %s"):format(ins[i][1], util_hex(ins[i][2]), tg1[i][1], util_hex(tg1[i][2])))
+        end
+      end
+      check("midi: TG 1's notes as they came, when they came", same, true)
+    end
+    -- the patch: the performance at the start, a performance file
+    do
+      local f = io.open(Dir .. "/m/recording-0001.lua", "rb")
+      local text = f and f:read("*a")
+      if f then f:close() end
+      check("patch: the file", text ~= nil, true)
+      local root = text and require("perffile").run(text, "patch")
+      local hex = root and root.tg and root.tg[1] and root.tg[1].voice_data
+      local name = ""
+      if type(hex) == "string" then
+        local bytes = {}
+        for b in hex:gmatch("%x%x") do bytes[#bytes + 1] = tonumber(b, 16) end
+        for k = 146, 155 do name = name .. string.char(bytes[k] or 32) end
+      end
+      check("patch: TG 1's voice as it was", name, "E.PIANO 1 ")
+    end
+
+    -- After Lua: a hook moves the notes up an octave, and midi.play delays
+    -- one 50 ms: TG 1's track has what TG 1 was given
+    local hooks = require "hooks"
+    hooks.on("midi.in", function(device, data, n)
+      if n >= 3 and bit.band(data[0], 0xE0) == 0x80 then data[1] = data[1] + 12 end
+    end, "rectest")
+    record.start()
+    wait_ms(100)
+    run_gen(150, 2)                     -- 48 on, off: 60 to TG 1
+    midi.play(0x90, 72, 90, 50)         -- 72, 50 ms later
+    wait_ms(150)
+    midi.play(0x80, 72, 0)
+    wait_ms(100)
+    hooks.off("midi.in", "rectest")
+    record.stop()
+    ok, path = record.save()
+    check("after Lua: saved", path, Dir .. "/m/recording-0002.wav")
+    finish_save()
+    record.poll()
+    smf = read_mid(Dir .. "/m/recording-0002.mid")
+    if smf then
+      local ins, tg1 = notes_of(smf.tracks[1]), notes_of(smf.tracks[2])
+      local keys = {}
+      for _, e in ipairs(tg1) do keys[#keys + 1] = e[2]:byte(2) end
+      check("after Lua: in, as it came", #ins == 2 and ins[1][2]:byte(2) == 48, true)
+      check("after Lua: TG 1, as Lua gave it", table.concat(keys, " "), "60 60 72 72")
+      local gap = #tg1 == 4 and tg1[3][1] - tg1[2][1] or -1
+      if gap < 45 or gap > 75 then log(("after Lua: the delayed note %d ms after"):format(gap)) end
+      check("after Lua: the delayed note 50 ms later", gap >= 45 and gap <= 75, true)
+    else
+      check("after Lua: the file", false, true)
+    end
+
     synth.voice_load(1, voice_before, has_ext and ext_before or nil)
 
     -- record.midi off: no MIDI file
@@ -464,7 +545,7 @@ function M.run(log)
     ok, path = record.save()
     finish_save()
     record.poll()
-    check("midi off: no file", exists(Dir .. "/m/recording-0002.mid"), false)
+    check("midi off: no file", exists(Dir .. "/m/recording-0003.mid"), false)
 
     -- Loop: what the WAV keeps (the last 0.5 s of 1.4 s of notes); the
     -- next save follows with no message twice
@@ -473,8 +554,8 @@ function M.run(log)
     ok, path = record.save()
     finish_save()
     record.poll()
-    smf = read_mid(Dir .. "/m/recording-0003.mid")
-    local w = read_wav(Dir .. "/m/recording-0003.wav")
+    smf = read_mid(Dir .. "/m/recording-0004.mid")
+    local w = read_wav(Dir .. "/m/recording-0004.wav")
     local kept, inside = 0, true
     if smf and w then
       local len = #w.data / 4 / w.channels * 1000 / w.rate
