@@ -141,7 +141,9 @@ would), Esc closes. Ctrl+F is free today and plays no note.
     tunings are taken with the key; its performance by the load job, before it
     applies (the `performance.load` hook): a whole performance's capture takes tens of
     ms with many TGs (28 ms, 45 ms at worst, with 32 TGs on the Pi 4), too long for a
-    key's event. Undoing it loads the checkpoint as a performance, in steps.
+    key's event. Undoing it loads the checkpoint as a performance, in steps, and the
+    performance it was is the current one again: Save writes to its file, not to the
+    one undone (`performance.where`).
   So an undo puts back only what its own step changed: a CC moved since on another
   TG stays. A performance's undo is the exception: it puts the whole performance
   back, CCs, OSC and script changes made since included.

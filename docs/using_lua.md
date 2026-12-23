@@ -981,7 +981,7 @@ runs, the built-in ones too, and a script's handlers go when it is unloaded.
 local checkpoint = require "checkpoint"
 checkpoint.save(1)        -- keep it as slot 1, and write SD:/checkpoints/1.lua
 checkpoint.load(1)        -- back to it (from the card after a reboot)
-local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp) applies it
+local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp [, done]) applies it
 ```
 
 Buttons can do the same with the actions `checkpoint_save:N` and `checkpoint_restore:N`.
@@ -1152,7 +1152,7 @@ sets them through the menus, so the display, the encoder and the view stay in st
 | `menukeys.nudge(n [, fine])` | the value shown `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8): `true`, or nil and why |
 | `menukeys.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`): `true`, or nil and why |
 | `menu.shown_text()` | the three lines last written (line 1, line 2, the value) |
-| `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown: `true`, or nil and why (nothing to undo, or a performance the menus load is still loading). The actions `undo` and `redo` do the same |
+| `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown: `true`, or nil and why (nothing to undo, or a performance the menus load is still loading). The actions `undo` and `redo` do the same, and show why not |
 | `menu.undo_count()` | the steps that can be undone, and redone |
 | `menu.choices()` | the names to choose from: `{ title, names, current, choose }` (`choose(k)` sets name `k`, as one step to undo; in a list it highlights item `k`, as Up and Down would), for a list, a value with named steps, a voice (the bank's), a bank, a performance; nil if none |
 | `menu.text()` | while a name is entered (a voice's, a new performance's): `{ text, position, size }`, else nil |

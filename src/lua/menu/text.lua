@@ -103,9 +103,10 @@ function M.install(H, E)
       char = step_char(char, event == "up", kind.invalid)
     elseif event == "select" then
       if s.parameter == "performance_name" then
-        local ok = perfs.save_new(s.input_text)
-        screen("", "New Performance", ok and "Completed" or "Error", false, false)
-        E.back_later()
+        local name = s.input_text
+        handle("back")
+        E.show_done("", "New Performance", "Completed",
+                    function(done) return perfs.save_new(name, done) end)
         return
       end
       -- the voice name: shown again

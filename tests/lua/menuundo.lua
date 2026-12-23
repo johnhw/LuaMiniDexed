@@ -11,6 +11,9 @@
 --      All TGs' value: each TG's back. A performance loaded: no undo or
 --      redo while it loads, then the edits before it back. The time each
 --      takes is printed.
+--      Several loads in one pass: each step counted from the one asked for;
+--      undone and redone, the current performance and its file too. A save,
+--      a delete refused: said once done, not before.
 --   4. Ctrl+Z and Ctrl+Y on the PC keyboard; the actions; a device list
 --      not one of the menu's names, back.
 --   5. A performance loaded otherwise than by the menus clears it all.
@@ -21,6 +24,7 @@ local ffi = require "ffi"
 local menu = require "menu"
 local midi = require "midi"
 local actions = require "actions"
+local config = require "config"
 local performance = require "performance"
 local pckeyboard = require "pckeyboard"
 local S = require "synth"
@@ -196,6 +200,59 @@ function M.run(log)
   performance.capture()
   log(("a performance's capture (in the load job): %d us"):format(fault.clock() - t0))
 
+  -- several steps before the first is loaded; where Save goes, undone
+  if performance.last() >= 4 then
+    menu.undo_clear()
+    menu.go("/Performance/Load")
+    local from = performance.where()
+    local want = performance.current()
+    for _ = 1, 3 do
+      repeat want = want % performance.last() + 1 until performance.valid(want)
+      menu.event("up")
+    end
+    check("steps in one pass: each counted", performance.wanted(), want)
+    settle()
+    menu.tick()
+    check("steps in one pass: the last loaded", performance.current(), want)
+    check("steps in one pass: shown", (select(2, menu.shown_text())):match("%d+$"), ("%03d"):format(want))
+    local to = performance.where()
+    check("a load done: undo at once", menu.undo(), true)
+    settle()
+    check("load undone: its file", performance.where().path == from.path
+          and performance.current() == from.id, true)
+    menu.redo()
+    settle()
+    check("load redone: its file", performance.where().path == to.path
+          and performance.current() == to.id, true)
+    menu.undo()
+    settle()
+    -- the program buttons on performances (a select channel set), as fast
+    config.set("performance.select_channel", 16)
+    want = performance.current()
+    for _ = 1, 3 do
+      repeat want = want % performance.last() + 1 until performance.valid(want)
+      menu.event("program_up")
+    end
+    settle()
+    check("program_up, three in one pass: each counted", performance.current(), want)
+    config.set("performance.select_channel", nil)
+    -- a request refused as it runs: said then, not "Completed" before
+    menu.go("/Performance/Delete")
+    if performance.bank() == 1 and performance.valid(1) then
+      while performance.current() ~= 1 do performance.select(1) settle() end
+      menu.event("home")
+      menu.go("/Performance/Delete")
+      menu.event("select")
+      menu.event("up")
+      menu.event("select")
+      check("delete: not said yet", (select(3, menu.shown_text())), "Yes")
+      settle()
+      check("delete: refused, and why", (select(3, menu.shown_text())),
+            "the default performance cannot be deleted")
+      menu.event("back")
+    end
+  end
+
   -- 4. the keys, the actions
   menu.undo_clear()
   S.set(1, "cutoff", 30)
@@ -223,6 +280,11 @@ function M.run(log)
   check("the undo action", S.get(1, "cutoff"), 30)
   actions.run("redo")
   check("the redo action", S.get(1, "cutoff"), 31)
+  menu.undo_clear()
+  actions.run("undo")
+  check("the undo action: says why not", table.concat({ menu.shown_text() }, "|"),
+        "Undo||nothing to undo")
+  menu.event("back")
   local devices = midi.tg_device_text(1)
   midi.tg_device(1, "umidi1,umidi2")
   menu.go("/TG1/Device")

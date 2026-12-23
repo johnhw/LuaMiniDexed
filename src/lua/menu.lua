@@ -180,7 +180,6 @@ local s = {
   delete_mode = false, confirm_delete = false,
   selected_perf = 1, selected_perf_bank = 1,
   seen_perf_bank = nil, -- the bank listed when last looked at (perf_bank)
-  splash = false,
   timer = nil,          -- { time, handler }
   store_bank = nil,     -- Store: the bank and voice chosen (nil: the TG's)
   store_voice = 1,
@@ -357,19 +356,13 @@ local undo, redo = {}, {}
 local checkpoint                -- (required when used: the boot does not load it)
 
 -- The performances the menus asked for (a load, an undo) and not yet
--- applied: performance.applied is theirs, not a load from elsewhere. One
--- not applied by LoadWait (a request replaced by the next, a file not
--- read) is forgotten. awaiting: the checkpoint whose performance the
+-- done (load_done: the request's done): performance.applied is theirs, not
+-- a load from elsewhere. awaiting: the checkpoint whose performance the
 -- next load takes (before_load).
-local LoadWait = 3000           -- ms
-local loads, loads_until, awaiting = 0, 0, nil
-local function loading()
-  if loads > 0 and sched.now() > loads_until then loads, awaiting = 0, nil end
-  return loads > 0
-end
-local function own_load()
-  loads = (loading() and loads or 0) + 1
-  loads_until = sched.now() + LoadWait * 1000
+local loads, awaiting = 0, nil
+local function load_done()
+  loads = loads - 1
+  if loads == 0 then awaiting = nil end
 end
 
 local function clear_redo()
@@ -454,28 +447,31 @@ local function voices_undo(first, last)
 end
 
 -- A performance loaded: a checkpoint of all but its performance now (the
--- settings restore applies at once), and its performance taken by the
+-- settings restore applies at once) with where it is (Save goes on writing
+-- to its file once the load is undone), and its performance taken by the
 -- load job before it applies (the performance.load hook, M.start): a
 -- whole capture is too slow for a key's event
 local function before_load()
   checkpoint = checkpoint or require "checkpoint"
   awaiting = checkpoint.take { performance = false }
+  awaiting.where = perfs.where()
   return awaiting
 end
 local function load_checkpoint(cp)
   if not cp.performance then return end         -- (its load never ran: nothing changed)
-  own_load()
-  checkpoint.restore(cp)
+  loads = loads + 1
+  checkpoint.restore(cp, load_done)
 end
 
 -- Notes a performance about to be loaded by the menus, as a step to undo
+-- (its request's done: load_done)
 local function note_load()
   note_whole("performance", before_load, load_checkpoint)
-  own_load()
+  loads = loads + 1
 end
 
 local function move(from, to, what)
-  if loading() then return nil, "menu: a performance is loading" end
+  if loads > 0 then return nil, "menu: a performance is loading" end
   local step = table.remove(from)
   if not step then return nil, "menu: nothing to " .. what end
   if step.capture then          -- (the state it replaces: what the move back applies)
@@ -1031,23 +1027,34 @@ end
 Op.shortcut = op_shortcut
 H.op = value_handler(Op)
 
--- Overwrite ("overwrite") or save as the default ("default"): at once, showing the
--- performance's name (the Save menu shows it on Overwrite too). "export":
--- the patch editor's JSON, in SD:/export (performance.export_current)
+-- Asks for a performance's save, delete or export, and shows how it went once
+-- it is done (it takes some passes): word and name (nil: the file's), or "Error"
+-- and why. ask(done) asks for it (performance.lua's requests)
+local function show_done(title, word, name, ask)
+  local asked, refused
+  local function done(ok, why)
+    M.message(title, ok and word or "Error",
+              ok and (name or asked:match("[^/]*$")) or tostring(why))
+  end
+  asked, refused = ask(done)
+  if not asked then done(nil, refused) end
+end
+
+-- Overwrite ("overwrite") or save as the default ("default"), then back in
+-- the list: the performance's name is shown once it is saved (the Save menu
+-- shows it on Overwrite too). "export": the patch editor's JSON, in
+-- SD:/export (performance.export_current)
 function H.save(event)
   if event ~= Update then return end
-  if s.parameter == "export" then
-    local path = perfs.export_current() -- (a failed write is logged)
-    screen(item_name(), "Exported", path:match("[^/]*$"), false, false)
-    back_later()
+  local title, what = item_name(), s.parameter
+  handle(Back)
+  if what == "export" then
+    show_done(title, "Exported", nil, perfs.export_current)
     return
   end
-
-  local default = s.parameter == "default"
-  local name = default and perffile.DefaultName or perfs.name(perfs.current())
-  local ok = perfs.save_as(default)
-  screen(item_name(), ok and "Saved" or "Error", name, false, false)
-  back_later()
+  local default = what == "default"
+  show_done(title, "Saved", default and perffile.DefaultName or perfs.name(perfs.current()),
+            function(done) return perfs.save_as(default, done) end)
 end
 
 local function select_to_load()
@@ -1090,14 +1097,14 @@ local function change_perf_bank(bank, list_only)
   flush()
   if not list_only then
     note_load()
-    perfs.first()
+    if not perfs.first(load_done) then load_done() end
   end
 end
 
 -- A performance loaded from the menus: one step to undo
 local function load_perf(id)
   note_load()
-  perfs.select(id)
+  perfs.select(id, load_done)
 end
 
 -- The performance menu (H.performance) in three parts: browsing (and
@@ -1140,15 +1147,8 @@ local function perf_confirm_delete(event, value)
   elseif event == Select then
     s.delete_mode = false
     if s.confirm_delete then
-      s.selected_perf = 1
-      s.confirm_delete = false
-      local ok = perfs.delete(value, s.delete_bank)
-      screen("", "Delete", ok and "Completed" or "Error", false, false)
-      s.splash = true
-      start_timer(function()
-        s.splash = false
-        handle(Update)
-      end)
+      show_done("", "Delete", "Completed",
+                function(done) return perfs.delete(value, s.delete_bank, done) end)
       return false
     end
   else
@@ -1172,18 +1172,15 @@ end
 function H.performance(event)
   if not perfs.valid(s.selected_perf) then
     -- a bank change left the selection out of step
-    s.selected_perf = perfs.current()
+    s.selected_perf = perfs.wanted()
   end
-  -- the selection as it was: a redraw shows it, then starts again from
-  -- the performance loaded (not a parameter's redraw: a knob turned
-  -- while browsing, or asked to delete)
-  local value = s.selected_perf
+  -- a redraw starts again from the performance loaded, or asked for (not a
+  -- parameter's redraw: a knob turned while browsing, or asked to delete)
   if event == Update then
     s.delete_mode = false
-    s.selected_perf = perfs.current()
+    s.selected_perf = perfs.wanted()
   end
-  if s.splash then return end
-
+  local value = s.selected_perf
   local handled
   if s.delete_mode then
     handled = perf_confirm_delete(event, value)
@@ -1231,7 +1228,7 @@ Values[H.performance] = {
     return r
   end,
   choices = function(it)
-    if s.delete_mode or s.splash then return nil end
+    if s.delete_mode then return nil end
     local names, ids = pick_banks(perfs.name, perfs.valid, perfs.last())
     return { names = names, current = place(ids, s.selected_perf),
       choose = function(k)
@@ -1273,8 +1270,8 @@ local MasterVolume = {
 H.master_volume = value_handler(MasterVolume)
 
 -- A short message, then the screen as it was (after ms, default
--- M.MessageTime). A timed screen's follow-up waiting (a splash's end, the
--- Back after a save) runs after it, not instead.
+-- M.MessageTime). A timed screen's follow-up waiting (the Back after
+-- Store) runs after it, not instead.
 function M.message(menu, param, value, ms)
   screen(menu, param, value, false, false)
   local after = s.timer and s.timer.fn
@@ -1451,7 +1448,7 @@ do
     value_handler = value_handler, back_later = back_later,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
-    note_value = note_value, noted = noted, menu = M,
+    note_value = note_value, noted = noted, show_done = show_done, menu = M,
   }
   for _, name in ipairs { "menu.text", "menu.notes", "menu.unison" } do
     require(name).install(H, E)
@@ -1822,7 +1819,7 @@ end
 
 local function pgm_up_down(event)
   if perf_select_channel_on() then
-    local value = perfs.current()
+    local value = perfs.wanted()
     value = next_valid(value, value, perfs.last(), event == PgmUp, perfs.valid)
     s.selected_perf = value
     load_perf(value)
@@ -2265,7 +2262,7 @@ function M.reset()
   build()
   s.parent, s.current = menus.root, menus.main
   s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
-  s.timer, s.input_active, s.splash = nil, nil, false
+  s.timer, s.input_active = nil, nil
   cc_edit = nil
   if s.tgs == 1 then
     home()
@@ -2331,13 +2328,13 @@ do
     -- a performance loaded otherwise than by the menus (MIDI, the console):
     -- what could be undone is gone
     hooks.on("performance.applied", function()
-      if loading() then loads = loads - 1 else M.undo_clear() end
+      if loads == 0 then M.undo_clear() end
     end, { name = "menu.undo", owner = false })
     -- a load the menus asked for: the performance it replaces, for undo
     -- (note_load), taken in the load job before it applies (first of the
     -- hooks: they may change it)
     hooks.on("performance.load", function()
-      if awaiting and loading() then
+      if awaiting then
         awaiting.performance = perfs.capture()
         awaiting = nil
       end
