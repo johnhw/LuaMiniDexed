@@ -7,7 +7,7 @@
 # configured with --qemu (adds -DNO_SDHOST -DLEAVE_QEMU_ON_HALT).
 #
 # Usage: qemu/build.sh [--full]
-#   --full   reconfigure and rebuild circle-stdlib even if already set up for QEMU
+#   --full   rebuild circle-stdlib even if nothing in it changed
 #
 # Needs the aarch64-none-elf toolchain in $TOOLCHAIN_DIR (default
 # ~/toolchains: notes/toolchain.sh) or on PATH, and the submodules checked
@@ -32,51 +32,13 @@ if [ ! -f circle-stdlib/configure ]; then
 	exit 1
 fi
 
-CONFIG=circle-stdlib/libs/circle/Config.mk
-# Must match build.sh. Circle is reconfigured when it changes: libraries
-# built with another value would place the stacks and heap differently.
-KERNEL_MAX_SIZE=0x600000
-HEAP_BUCKETS=0x40,0x400,0x1000,0x4000,0x10000,0x40000,0x80000,0x100000,0x180000,0x200000,0x300000,0x400000,0x600000,0x800000,0xC00000,0x1000000
-if [ "$1" == "--full" ] \
-   || ! grep -q -- '-DLEAVE_QEMU_ON_HALT' "$CONFIG" 2>/dev/null \
-   || ! grep -q '^RASPPI = 3' "$CONFIG" \
-   || ! grep -q -- "-DKERNEL_MAX_SIZE=$KERNEL_MAX_SIZE" "$CONFIG" \
-   || ! grep -q -- '-DNO_CALIBRATE_DELAY' "$CONFIG" \
-   || ! grep -q -- '-DNO_BUSY_WAIT' "$CONFIG" \
-   || ! grep -q -- '-DEXCLUDE_USB_AUDIO' "$CONFIG" \
-   || ! grep -q -- "-DHEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS" "$CONFIG" \
-   || ! grep -q -- '-ffp-contract=off' circle-stdlib/Config.mk 2>/dev/null
-then
+# (rebuilt when its options or a patch of ours changed, or it was built for
+# a Pi or by an older version of this script: circle-build.sh's stamp)
+. ./circle-build.sh
+ARGS=(-r 3 --qemu --prefix aarch64-none-elf- -o ARM_ALLOW_MULTI_CORE)
+if [ "$1" == "--full" ] || ! circle_is_built "${ARGS[@]}"; then
 	echo "*** Configuring and building circle-stdlib for QEMU (raspi3b)"
-	# build.sh's changes to Circle (src/patches/circle-*.diff). A changed
-	# patch needs --full
-	# (as build.sh: Circle's tracked files reset, then all applied)
-	(cd circle-stdlib/libs/circle && git checkout -- .)
-	for P in src/patches/circle-*.diff; do
-		(cd circle-stdlib/libs/circle && git apply ../../../$P)
-	done
-	for P in src/patches/hostap-*.diff; do
-		(cd circle-stdlib/libs/circle/addon/wlan/hostap && \
-			(git apply -R --check ../../../../../../$P 2>/dev/null || git apply ../../../../../../$P))
-	done
-	# and to circle-stdlib (newlib's optimisation: build.sh)
-	for P in src/patches/stdlib-*.diff; do
-		(cd circle-stdlib && \
-			(git apply -R --check ../$P 2>/dev/null || git apply ../$P))
-	done
-	cd circle-stdlib
-	make mrproper || true
-	./configure -r 3 --qemu --prefix aarch64-none-elf- \
-		-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME \
-		-o SCREEN_DMA_BURST_LENGTH=1 -o ARM_ALLOW_MULTI_CORE \
-		-o NO_CALIBRATE_DELAY -o NO_BUSY_WAIT -o KERNEL_MAX_SIZE=$KERNEL_MAX_SIZE \
-		-o EXCLUDE_USB_AUDIO \
-		-o HEAP_BLOCK_BUCKET_SIZES=$HEAP_BUCKETS
-	make -j
-	for addon in display wlan Properties; do
-		(cd libs/circle/addon/$addon && (make clean || true) && make -j)
-	done
-	cd ..
+	build_circle "${ARGS[@]}"
 	(cd src && make clean)
 fi
 

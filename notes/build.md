@@ -195,10 +195,12 @@ qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/confi
 qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 
-* `qemu/build.sh` uses the same options as `build.sh` with `RPI=3`, minus
-  `USE_SDHOST` (QEMU doesn't emulate that SD controller), plus `configure --qemu`.
-  `--full` forces a circle-stdlib rebuild. Otherwise only `src` is rebuilt
-  (about a minute).
+* `qemu/build.sh` uses the same options as `build.sh` with `RPI=3` (both take
+  them, and the patches, from `circle-build.sh`), minus `USE_SDHOST` (QEMU
+  doesn't emulate that SD controller), plus `configure --qemu`.
+  circle-stdlib is rebuilt when an option, a patch of ours or the submodule
+  changed since (a stamp in its git directory), or with `--full`. Otherwise
+  only `src` is rebuilt (about a minute).
 * `qemu/make-sd.sh` sets `sound.device = "null"`. Arguments change settings,
   named as in the old `minidexed.ini` (`tools/ini2lua.py config --set`):
   `qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1`. Files in
@@ -332,11 +334,10 @@ These changes also apply on real hardware:
   lua: LuaJIT 2.1.... initialized, JIT compiler on
   ```
 
-* **Kernel size:** `build.sh` and `qemu/build.sh` set `KERNEL_MAX_SIZE`
+* **Kernel size:** `circle-build.sh` sets `KERNEL_MAX_SIZE`
   (0x600000, 6 MB), which covers code, data and
-  bss. The build checks it and prints what is left (`kernelcheck`). Change
-  both scripts together; `qemu/build.sh` reconfigures Circle when the value
-  differs from the configured one.
+  bss. The build checks it and prints what is left (`kernelcheck`). A change to it
+  rebuilds Circle.
 
 ### Lua modules
 
@@ -472,7 +473,7 @@ These changes also apply on real hardware:
       "SpeedFactor". `build.sh` now turns it off (`-o NO_CALIBRATE_DELAY`).
     * The SD card driver waited 500 ms each time the card was still busy
       starting up. `src/patches/circle-emmc-poll.diff` polls it every 10 ms
-      instead. `build.sh` and `qemu/build.sh` apply the patch once.
+      instead.
   * Making the screen optional would gain nothing: it takes 1 ms.
   * Reading the settings takes 0.04 s; the synth and the first audio buffer
     0.02 s.

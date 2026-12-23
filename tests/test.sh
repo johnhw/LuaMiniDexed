@@ -11,7 +11,7 @@
 #                      the host LuaJIT is built, if there is none)
 #   --no-host          skip the host tests
 #   --no-build         use the kernel already built
-#   --full             rebuild circle-stdlib as well (after a submodule change)
+#   --full             rebuild circle-stdlib even if nothing in it changed
 #
 # Exit status 0 if everything passed. The QEMU logs are in qemu/out/, and
 # the suite's own log in qemu/out/run-all.log.

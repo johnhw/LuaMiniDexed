@@ -52,8 +52,7 @@ sends the commands, dumps the screen at SECS, stops QEMU and writes a PNG). A pl
 boot shows the log; a command file can draw a layout first.
 
 **How to test.** QEMU: `qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh` in the
-QEMU clone (a new Circle patch needs `qemu/build.sh --full`, or an apply and a library
-rebuild). Screendumps: `RUN_OPTS="-m SOCK" tests/run-qemu.sh ...`, then `screendump` on
+QEMU clone (`qemu/build.sh` rebuilds Circle when one of its patches changed). Screendumps: `RUN_OPTS="-m SOCK" tests/run-qemu.sh ...`, then `screendump` on
 the monitor socket. Pi (no monitor): `config.txt` needs `hdmi_force_hotplug=1`,
 `hdmi_group=1`, `hdmi_mode=16`, `disable_overscan=1` for a 1080p framebuffer (put the
 card's own back after). `tests/hw/load.sh [-F|-L] [-x SETTING] [-c CODE] 32 32` for

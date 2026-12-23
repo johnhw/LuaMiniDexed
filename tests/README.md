@@ -29,7 +29,7 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
   `tests/host/run.sh [NAME...]` runs them, or the ones named.
 
 Options: `--host`, `--no-host`, `--no-build` (use the kernel already built),
-`--full` (rebuild circle-stdlib, after a submodule change).
+`--full` (rebuild circle-stdlib even if nothing in it changed).
 
 Don't use a checkout made by git on Windows: its scripts have CRLF line
 endings and bash can't run them. In WSL, clone into the Linux filesystem
