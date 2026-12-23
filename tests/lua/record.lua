@@ -349,6 +349,16 @@ function M.run(log)
       f:close()
       return recmidi.parse(s)
     end
+    -- (TG1 E.PIANO 1 for it, a sharp onset; its voice put back after)
+    local synth = require "synth"
+    local voice_before = synth.voice_bytes(1)
+    local ext_before, has_ext = synth.voice_ext(1)
+    local epiano = ffi.new("uint8_t[156]")
+    local k = 0
+    for b in require("voices_rom")[11]:gmatch("%x%x") do epiano[k] = tonumber(b, 16); k = k + 1 end
+    epiano[155] = 63
+    synth.voice_load(1, epiano)
+    wait_ms(300)
     record.configure(cfg({ seconds = 2, path = Folder .. "/m" }))
     check("midi: started", record.start(), true)
     wait_ms(100)
@@ -410,17 +420,40 @@ function M.run(log)
         local n = math.floor(#w.data / 4)
         local buf = ffi.new("float[?]", n)
         ffi.copy(buf, w.data, n * 4)
+        -- (the onset: the first sample well over what came before the note,
+        -- 20 ms before its event: a quiet voice over another's tail is
+        -- found as a loud one over silence)
+        local pre_end = math.max(math.floor((ons[1] - 20) * w.rate / 1000), 1) * w.channels
+        local pre = 0
+        for i = 0, math.min(pre_end, n) - 1 do pre = math.max(pre, math.abs(buf[i])) end
         local onset = nil
-        for i = 0, n - 1 do
-          if math.abs(buf[i]) > 1e-4 then onset = math.floor(i / w.channels) break end
+        for i = pre_end, n - 1 do
+          if math.abs(buf[i]) > 1.5 * pre + 1e-6 then onset = math.floor(i / w.channels) break end
         end
         local ms = onset and onset * 1000 / w.rate or -1
         local near = onset ~= nil and math.abs(ms - ons[1]) <= 8
-        if not near then log(("midi: the note at %d ms, its onset at %.1f ms"):format(ons[1], ms)) end
+        if not near then
+          log(("midi: the note at %d ms, its onset at %.1f ms"):format(ons[1], ms))
+          local line = {}
+          for t0 = 200, 420, 10 do
+            local p = 0
+            for k = math.floor(t0 * w.rate / 1000) * w.channels, math.min(math.floor((t0 + 10) * w.rate / 1000) * w.channels, n) - 1 do
+              p = math.max(p, math.abs(buf[k]))
+            end
+            line[#line + 1] = ("%d:%.0e"):format(t0, p)
+          end
+          log("midi: levels " .. table.concat(line, " "))
+          for tg = 1, native.md_tg_count() do
+            local st = synth.tg_state(tg)
+            log(("midi: TG%d ch %s vol %s %s"):format(tg, tostring(st.channel), tostring(st.volume), tostring(synth.voice_name(tg))))
+          end
+        end
         check("midi: the first note sounds as it is in the file", near, true)
         check("midi: within the WAV", t[#t][1] <= #w.data / 4 / w.channels * 1000 / w.rate, true)
       end
     end
+
+    synth.voice_load(1, voice_before, has_ext and ext_before or nil)
 
     -- record.midi off: no MIDI file
     record.configure(cfg({ seconds = 2, path = Folder .. "/m", midi = false }))
