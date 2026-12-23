@@ -32,7 +32,7 @@ function M.run(log)
   -- 128 frames at 48 kHz: 2666 us a chunk
   local cfg = { sound = { chunk_size = 256, sample_rate = 48000, quad_dac_8chan = false } }
   guard.begin(cfg)
-  local full = N.md_voices(0) >= 64 and N.md_tg_voices(1) or 0
+  local full = N.md_voices_get() >= 64 and N.md_tg_voices(1) or 0
   check(full >= 16, "no cap at the start")
   h:add("full " .. full)
 
@@ -44,7 +44,7 @@ function M.run(log)
     h:add(("%s: %d C %d MHz %d us -> %d"):format(what, temp, clock, longest, v))
     return v
   end
-  local function capped() return N.md_voices(0) < 64 end
+  local function capped() return N.md_voices_get() < 64 end
 
   -- Heat: nothing below 72; 3/4 there, falling to 1/4 at 78
   check(step("cool") == full and not capped(), "cool: no cap")
@@ -126,13 +126,13 @@ function M.run(log)
 
   -- Stop: no cap
   guard.stop()
-  check(N.md_voices(0) == 64 and N.md_tg_voices(1) == full, "stopped: no cap")
+  check(N.md_voices_get() == 64 and N.md_tg_voices(1) == full, "stopped: no cap")
 
   -- A full reset: C++ keeps the cap of the Lua state before, which this
   -- one's guard knows nothing of
-  N.md_voices(8)
+  N.md_voices_set(8)
   guard.begin(cfg)
-  check(N.md_voices(0) == 64 and N.md_tg_voices(1) == full, "started: a cap left from before a full reset lifted")
+  check(N.md_voices_get() == 64 and N.md_tg_voices(1) == full, "started: a cap left from before a full reset lifted")
   guard.stop()
 
   for k, value in pairs(saved) do guard[k] = value end

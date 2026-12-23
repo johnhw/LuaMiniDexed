@@ -225,7 +225,7 @@ written 2026-12-23; nothing built yet.
     (`diskutil eraseDisk FAT32 ... MBRFormat`) and Linux (`mkfs.vfat -F 32 -s
     64`).
 
-### Lua (`src/lua/record.lua`, `synthapi` FFI functions)
+### Lua (`src/lua/record.lua`, `recordapi` FFI functions)
 
 ```lua
 record.mode(m)           -- "off" | "once" | "loop" (allocates or frees)

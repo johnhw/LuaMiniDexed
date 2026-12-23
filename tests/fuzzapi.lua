@@ -551,7 +551,7 @@ function M.report(log)
       need(ok, "screen cells wrong")
     end)
   end
-  N.md_mute(0)
+  N.md_mute_set(0)
   require("actions").run("panic")
   require("menu").event("home")
   local down = down_notes()

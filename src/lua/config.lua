@@ -83,7 +83,7 @@ M.current = nil                 -- set when M.File is loaded
 -- The sections and settings (lua/configschema.lua)
 M.sections, M.schema = schema.sections, schema.schema
 
-M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        -- (md_log_level)
+M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        -- (md_log_level_set)
 -- An encoder's resolution: the transitions of its two pins in a detent
 -- (CControlEncoder)
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }

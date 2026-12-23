@@ -16,6 +16,7 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effect
        audio/effect_delay.o audio/effect_chorus.o audio/effect_eq.o audio/effect_stereo.o \
        audio/effect_compressor.o audio/arm_float_to_q23.o audio/arm_scale_zip_f32.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o lua_support/synthapi.o \
+       lua_support/sysapi.o lua_support/netapi.o lua_support/screenapi.o lua_support/recordapi.o \
        lua_support/luatest.o \
        midi/mididevice.o midi/midikeyboard.o midi/serialmididevice.o midi/midiparser.o \
        midi/pckeyboard.o midi/gamepad.o midi/udpmididevice.o \

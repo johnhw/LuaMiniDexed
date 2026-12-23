@@ -18,7 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // The generic part of the Lua API: event queue, console, tracing, time and
-// files. The synthesizer part is in synthapi.cpp.
+// files. The natives by area are in synthapi.cpp, sysapi.cpp, netapi.cpp, screenapi.cpp and recordapi.cpp.
 //
 #include "luaapi.h"
 #include "trace.h"

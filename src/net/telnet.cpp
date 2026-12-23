@@ -30,7 +30,7 @@
 
 LOGMODULE ("telnet");
 
-// synthapi.cpp: puts a device in front of the logger's (also while the log
+// sysapi.cpp: puts a device in front of the logger's (also while the log
 // is off); returns the device it is to write to
 CDevice *LogInsertDevice (CDevice *pDevice);
 

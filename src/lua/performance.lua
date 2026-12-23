@@ -350,11 +350,11 @@ local function quiet()
   local midi = require "midi"   -- (midi.lua requires this module)
   local ms = M.fade_ms
   if ms > 0 then
-    native.md_fade(0, ms)
+    native.md_fade_set(0, ms)
     -- if the audio is not running, the fade does not move: not for ever
     local now = sched.now
     local limit = now() + (2 * ms + 50) * 1000
-    while native.md_fade(-1, 0) > 0 and now() < limit do
+    while native.md_fade_get() > 0 and now() < limit do
       yield("fade out")
     end
     midi.panic()
@@ -621,7 +621,7 @@ local function apply(p)
   for _, section in ipairs(M.Sections) do section.apply(p[section[1]]) end
   -- back in if faded at all (performance.fade_ms set to 0 while it
   -- loaded left it silent)
-  if native.md_fade(-1, 0) < 1 then native.md_fade(1, M.fade_ms) end
+  if native.md_fade_get() < 1 then native.md_fade_set(1, M.fade_ms) end
   S.display_changed()
   if not booted then
     booted = true
@@ -1055,7 +1055,7 @@ function M.tick()
   local ok, step, why, said = coroutine.resume(job)
   if not ok then
     job, doing = nil, nil
-    native.md_fade(1, M.fade_ms)             -- (a load that failed part way: heard again)
+    native.md_fade_set(1, M.fade_ms)             -- (a load that failed part way: heard again)
     ensure_playable()                   -- (the start-up's: every TG was still off)
     finish(req, nil, tostring(step))
     error(step, 0)

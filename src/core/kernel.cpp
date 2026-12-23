@@ -106,7 +106,7 @@ bool CKernel::Initialize (void)
 	mLogger.RegisterPanicHandler (PanicHandler);
 
 #ifdef MINIDEXED_NOLOG
-	md_log_level (0);		// nothing is logged (src/Makefile, NOLOG)
+	md_log_level_set (0);		// nothing is logged (src/Makefile, NOLOG)
 #endif
 
 	// "trace=MASK" on the kernel command line traces from the start (the
