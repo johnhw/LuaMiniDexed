@@ -57,10 +57,8 @@ local function show()
 end
 
 ---------------------------------------------------------------------------
--- Playing: through the other scripts' hooks (not this one's), as keys
-
-local msg_buf = require("ffi").new("uint8_t[3]")
-local msg = { device = "looper", data = msg_buf, n = 3, cable = 0 }
+-- Playing: as keys that come in from a device "looper", so through the
+-- other scripts too (not this one's hooks)
 
 local function play(on, ch, note, vel)
   local key = ch * 128 + note
@@ -70,10 +68,7 @@ local function play(on, ch, note, vel)
   else
     sounding[key] = nil
   end
-  msg_buf[0], msg_buf[1], msg_buf[2] = (on and 0x90 or 0x80) + ch - 1, note, on and vel or 0
-  local point = on and "midi.note_on" or "midi.note_off"
-  if hooks.run(point, ch, note, on and vel or 0, msg) then return end
-  if on then midi.note_on(ch, note, vel) else midi.note_off(ch, note) end
+  midi.input("looper", (on and 0x90 or 0x80) + ch - 1, note, on and vel or 0)
 end
 
 local function release()
@@ -107,7 +102,7 @@ local function recording()
 end
 
 hooks.on("midi.note_on", function(ch, note, vel, m)
-  if m and m.device == "looper" then return end
+  if m.device == "looper" then return end
   if state == "armed" and recording() then
     state = "recording"
     show()
@@ -119,7 +114,7 @@ hooks.on("midi.note_on", function(ch, note, vel, m)
 end, { order = -100 })          -- (before the scripts that use keys up)
 
 hooks.on("midi.note_off", function(ch, note, _, m)
-  if m and m.device == "looper" then return end
+  if m.device == "looper" then return end
   local key = ch * 128 + note
   if recording() and held[key] then add(false, ch, note, 0) end
   held[key] = nil
@@ -227,8 +222,11 @@ actions.register("loop", loop)
 actions.register("loop_stop", stop)
 actions.register("loop_clear", function() clear() show() end)
 
-hooks.on("midi.panic", function()
-  sounding = {}                 -- (the TGs are silent already)
+hooks.on("midi.panic", function(ch)
+  for key, c in pairs(sounding) do      -- (the channel's notes ended already; all: ch nil)
+    if ch == nil or c == ch then sounding[key] = nil end
+  end
+  release()
   if state == "armed" or state == "recording" then
     clear()
   elseif state ~= "empty" then

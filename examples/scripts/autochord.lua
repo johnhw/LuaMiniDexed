@@ -81,7 +81,13 @@ hooks.on("midi.note_off", function(ch, note)
   let_go(key)
 end)
 
-hooks.on("midi.panic", function() added, down, kept = {}, {}, {} end)
+hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch nil)
+  for _, t in ipairs { added, down, kept } do
+    for key in pairs(t) do
+      if ch == nil or math.floor(key / 128) == ch then t[key] = nil end
+    end
+  end
+end)
 
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.value_item {
@@ -108,8 +114,8 @@ hooks.on("performance.save", function(_, extra)
   end
 end)
 
-hooks.on("performance.applied", function(perf)
-  local saved = perf.scripts and perf.scripts.autochord
+hooks.on("performance.load", function(_, data)
+  local saved = data.scripts and data.scripts.autochord
   saved = type(saved) == "table" and saved or {}
   chord = 1
   if hold and saved.hold ~= true then release_kept() end

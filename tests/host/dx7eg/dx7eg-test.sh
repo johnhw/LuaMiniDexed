@@ -29,4 +29,4 @@ fi
 
 g++ -O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$DEXED/src" \
 	-o "$OUT/dx7eg-env" "$HERE/dx7eg-env.cpp" "$DEXED/src/env.cpp"
-"$LUAJIT" "$HERE/dx7eg-test.lua" "$REPO/examples/scripts/dx7eg.lua" "$OUT/dx7eg-env"
+"$LUAJIT" "$HERE/dx7eg-test.lua" "$REPO/examples/scripts/dx7eg.lua" "$OUT/dx7eg-env" "$SRC/lua"
