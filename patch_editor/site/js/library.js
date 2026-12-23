@@ -11,9 +11,11 @@
 //
 //   setTree(state, path, value)  every value under path ('': the whole
 //                              edit) to value's, a leaf at a time (so what
-//                              shows each hears of it); a leaf value has
-//                              not is set to undefined (its default); a
-//                              list the edit has not is made a list
+//                              shows each hears of it); what value has not
+//                              is set to undefined (its default). A list
+//                              of another length, or a table in place of
+//                              a value or the other way (a response), is
+//                              set as one
 //   unison(tg, count, cents, random)   count copies of a TG's settings,
 //                              detuned across -cents..cents (whole
 //                              cents) by systematic sampling: evenly
@@ -49,22 +51,19 @@
 //     banks.removable(i)       banks.remove(i)    (a loaded one)
 //     banks.watch(fn)          banks.toJSON()     (the loaded ones)
 
-import { equal, isTable, leafCache, leaves, plain, sameLeaves } from './util.js';
+import { equal, given, isTable, leafCache, leaves, plain, sameLeaves } from './util.js';
 
-// (an object or a list value has that the edit has not is made first, as
-// the same kind: the state would make an object)
-function shape(state, path, value) {
-	if (!isTable(value)) return;
-	const here = path ? state.get(path) : state.root;
-	if (!isTable(here)) state.set(path, Array.isArray(value) ? [] : {});
-	for (const [k, v] of Object.entries(value)) shape(state, path ? `${path}.${k}` : k, v);
-}
+const kind = v => (Array.isArray(v) ? `list of ${v.length}` : isTable(v) ? 'table' : given(v) ? 'value' : 'none');
 
 export function setTree(state, path, value) {
-	const old = leaves(path ? state.get(path) : state.root, path), now = leaves(value, path);
-	shape(state, path, value);
-	for (const [p, v] of now) state.set(p, v);
-	for (const p of old.keys()) if (!now.has(p)) state.set(p, undefined);
+	const now = path ? state.get(path) : state.root;
+	const a = kind(now), b = kind(value);
+	const within = a === b ? isTable(value) : (a === 'table' && b === 'none') || (a === 'none' && b === 'table');
+	if (!within) return state.set(path, structuredClone(value));
+	if (b === 'table' && a === 'none') state.set(path, {});
+	for (const k of new Set([...Object.keys(now ?? {}), ...Object.keys(value ?? {})]))
+		setTree(state, path ? `${path}.${k}` : k, value?.[k]);
+	if (b === 'none') state.set(path, undefined);
 }
 
 export function unison(tg, count, cents = 7, random = Math.random) {

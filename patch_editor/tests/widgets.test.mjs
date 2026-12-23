@@ -72,6 +72,31 @@ test('the whole edit is put in place as one step', () => {
 	assert.equal(s.root.mod, undefined);
 });
 
+test('a table in place of a name, and lists of other lengths, leave nothing of what was there', () => {
+	const edits = [
+		{ response: { velocity: 'linear' } },
+		{ response: { velocity: [0, 64, 127] } },
+		{ response: { velocity: [0, 127] } },
+		{ response: { velocity: { 1: [0, 0], 2: [127, 90], interp: 'cubic' } }, mod: { routes: [{ from: 'x', to: 'y' }] } },
+		{ mod: { routes: [{ from: 'mod_wheel', to: 'tg1.cutoff', amount: 0.5 }, { from: 'x', to: 'y' }, { from: 'z' }] }, scripts: { arp: { on: true } } },
+		{},
+	];
+	for (const a of edits) for (const b of edits) {
+		const s = createState(structuredClone(a)), what = `${JSON.stringify(b)} over ${JSON.stringify(a)}`;
+		s.begin('load');
+		setTree(s, '', b);
+		s.end();
+		assert.deepEqual(JSON.parse(JSON.stringify(s.root)), b, what);
+		s.undo();
+		assert.deepEqual(JSON.parse(JSON.stringify(s.root)), a, `undone: ${what}`);
+		if (a !== b) { s.redo(); assert.deepEqual(JSON.parse(JSON.stringify(s.root)), b, `redone: ${what}`); }
+	}
+	const s = createState({}), mod = edits[4].mod;		// (a copy, not shared)
+	setTree(s, 'mod', mod);
+	s.set('mod.routes.0.amount', 1);
+	assert.equal(mod.routes[0].amount, 0.5);
+});
+
 test('a thing kept is labelled once, and kept once', () => {
 	assert.equal(labelFor('BRASS   1 ', new Set(['E.PIANO 1'])), 'BRASS   1');
 	assert.equal(labelFor('BRASS   1', new Set(['BRASS   1'])), 'BRASS   1 (edited)');
