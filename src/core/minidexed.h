@@ -138,15 +138,15 @@ public:
 
 	// Recording the output (core/recording.h, notes/recording.md): the
 	// recorder takes each chunk as mixed (core 1). A save mutes the output
-	// (faded over a chunk) and silences the TGs, then runs a slice at a
-	// time from the main loop (RecordSlice); at its end the TGs are
-	// silenced again and the output unmuted. With SetRecordAbortOnPanic, a
+	// (faded over a chunk; the notes play on, unheard), then runs a slice
+	// at a time from the main loop (RecordSlice); at its end the TGs are
+	// silenced and the output unmuted. With SetRecordAbortOnPanic, a
 	// panic message (All Sound Off, All Notes Off, System Reset) as it
 	// arrives aborts a save.
 	CRecording *GetRecording (void)		{ return &m_Recording; }
 	unsigned GetOutChannels (void) const	{ return m_nOutChannels; }
 	unsigned GetSampleRate (void) const	{ return m_pConfig->GetSampleRate (); }
-	int RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSave::TBroadcast *pBroadcast = 0);
+	int RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSave::TBroadcast *pBroadcast);
 	void RecordSlice (void);
 	void SetRecordAbortOnPanic (bool bAbort) { m_bRecordAbortOnPanic = bAbort; }
 	// The recorder's source: the output, or dry (the TGs' mix before the

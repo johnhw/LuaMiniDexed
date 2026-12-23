@@ -40,7 +40,9 @@ public:
 		StateUnknown
 	};
 
-	CRecorder (void);
+	// pfnMicros: a microsecond clock, if the audio core (Write) is not the
+	// main loop's: a stop then waits for it (0: they never overlap)
+	CRecorder (unsigned (*pfnMicros) (void) = 0);
 	~CRecorder (void);
 
 	// The main loop's (core 0). The buffer: pBuffer of nFrames frames of
@@ -58,17 +60,15 @@ public:
 	bool IsLoop (void) const		{ return m_bLoop; }
 	size_t GetLimit (void) const		{ return m_nLimit; }
 
-	// From empty. false if there is no buffer.
+	// From empty (stopped first, if recording). false if there is no buffer.
 	bool Start (void);
 	// Stops recording; what is held stays (StateStopped, or StateFull as it
-	// was). bWait: the audio core runs on another core and may be inside
-	// Write: wait (at most nWaitMicros, as counted by pfnMicros) for it to
-	// take the stop. Single-core: Write and Stop never overlap.
-	void Stop (bool bWait = true, unsigned nWaitMicros = 50000,
-		   unsigned (*pfnMicros) (void) = 0);
+	// was). The audio core may be inside Write: waits for it to take the
+	// stop, at most StopWaitMicros (an audio core that has stopped).
+	void Stop (void);
+	static const unsigned StopWaitMicros = 50000;
 	// Forgets what is held (StateIdle), and stops recording.
-	void Clear (bool bWait = true, unsigned nWaitMicros = 50000,
-		    unsigned (*pfnMicros) (void) = 0);
+	void Clear (void);
 
 	TState GetState (void) const;
 	// The frames held, and recorded since Start (loop: more than are held)
@@ -107,6 +107,7 @@ public:
 	double ClockAt (unsigned nMicros, unsigned nRate) const;
 
 private:
+	unsigned (*m_pfnMicros) (void);
 	float *m_pBuffer;
 	size_t m_nCapacity;			// frames
 	unsigned m_nChannels;

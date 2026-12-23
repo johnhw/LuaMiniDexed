@@ -21,8 +21,9 @@
 #include <circle/synchronize.h>
 #include <string.h>
 
-CRecorder::CRecorder (void)
-:	m_pBuffer (0),
+CRecorder::CRecorder (unsigned (*pfnMicros) (void))
+:	m_pfnMicros (pfnMicros),
+	m_pBuffer (0),
 	m_nCapacity (0),
 	m_nChannels (0),
 	m_bLoop (false),
@@ -86,10 +87,7 @@ bool CRecorder::Start (void)
 	{
 		return false;
 	}
-	if (m_bRun)
-	{
-		Stop (true);	// (no clock given: a stop is taken at the next Write)
-	}
+	Stop ();		// (the audio core may be inside Write: it would put the old total back)
 	m_nTotal = 0;
 	m_nClips = 0;
 	m_fPeak = 0.0f;
@@ -102,7 +100,7 @@ bool CRecorder::Start (void)
 	return true;
 }
 
-void CRecorder::Stop (bool bWait, unsigned nWaitMicros, unsigned (*pfnMicros) (void))
+void CRecorder::Stop (void)
 {
 	if (!m_bRun)
 	{
@@ -112,12 +110,12 @@ void CRecorder::Stop (bool bWait, unsigned nWaitMicros, unsigned (*pfnMicros) (v
 	DataMemBarrier ();
 	m_bRun = false;
 	DataMemBarrier ();
-	if (bWait && pfnMicros != 0)
+	if (m_pfnMicros != 0)
 	{
 		// (the audio core takes it at its next chunk: a few ms; an audio
 		// core that has stopped never does, and is not inside Write)
-		unsigned nStart = (*pfnMicros) ();
-		while (!m_bAcked && (*pfnMicros) () - nStart < nWaitMicros)
+		unsigned nStart = (*m_pfnMicros) ();
+		while (!m_bAcked && (*m_pfnMicros) () - nStart < StopWaitMicros)
 		{
 			DataMemBarrier ();
 		}
@@ -130,9 +128,9 @@ void CRecorder::Stop (bool bWait, unsigned nWaitMicros, unsigned (*pfnMicros) (v
 	DataMemBarrier ();
 }
 
-void CRecorder::Clear (bool bWait, unsigned nWaitMicros, unsigned (*pfnMicros) (void))
+void CRecorder::Clear (void)
 {
-	Stop (bWait, nWaitMicros, pfnMicros);
+	Stop ();
 	m_nTotal = 0;
 	m_State = StateIdle;
 	DataMemBarrier ();

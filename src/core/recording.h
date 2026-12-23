@@ -70,9 +70,9 @@ public:
 	// Begins writing what the recorder holds (it is stopped first) to
 	// pPath. 0, or an error (the file is not made).
 	// pBroadcast: the file's bext chunk, its time reference filled in here
-	// (the recorder's clock at what is held's first frame), or 0 for none
+	// (the recorder's clock at what is held's first frame)
 	int BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate,
-		       CWavSave::TBroadcast *pBroadcast = 0);
+		       CWavSave::TBroadcast *pBroadcast);
 	// The save's next writes, for about nMicros (each is a whole write of
 	// up to StagingBytes); true while it runs
 	bool Slice (unsigned nMicros);
@@ -101,7 +101,7 @@ private:
 
 	CWavSave m_WavSave;
 	CBulkFile m_File;
-	uint8_t *m_pStaging;			// made at the first save, kept
+	uint8_t *m_pStaging;			// Allocate's (made once, kept)
 	volatile TSave m_Save;
 	volatile bool m_bAbort;			// RequestAbort (any context); the main loop clears it
 	int m_nSaveError;

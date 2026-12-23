@@ -410,8 +410,8 @@ What differs from the plan above:
   cluster map; `f_write` only when neither works), `src/core/recording.{h,cpp}` (owns them;
   `BeginSave`, `Slice`), `src/lua/record.lua`.
 - **The save:** `CMiniDexed::RecordSlice` in the main loop writes for 250 ms, then lets the
-  loop run once (Lua, the display, MIDI). The TGs are silenced and the output ramps to
-  zero over a chunk; back after. Abort: Back or Home in the menus (a `ui.event` hook takes
+  loop run once (Lua, the display, MIDI). The output ramps to zero over a chunk (the
+  notes play on, unheard); at the end the TGs are silenced and it comes back. Abort: Back or Home in the menus (a `ui.event` hook takes
   every menu event while saving), `record_abort`, or a panic (C++, as it arrives, if
   `record.abort_on_panic`). An aborted file is removed, the recording kept.
 - **Lua:** `record.start/stop/toggle/save/abort/status`, actions `record_*`, a Record menu

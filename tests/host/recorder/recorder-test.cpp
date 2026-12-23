@@ -96,7 +96,7 @@ static void TestOnce (void)
 	Feed (R, 2, 640, 64);
 	Check (R.GetState () == CRecorder::StateRecording, "once: recording");
 	Check (R.GetFrames () == 640, "once: 640 frames");
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetState () == CRecorder::StateStopped, "once: stopped");
 	Check (IsCounter (Held (R), 2, 0, 640), "once: what was played, in order");
 
@@ -105,7 +105,7 @@ static void TestOnce (void)
 	Feed (R, 2, 1100, 48);
 	Check (R.GetState () == CRecorder::StateFull, "once: full");
 	Check (R.GetFrames () == 1000 && R.GetTotalFrames () == 1000, "once: 1000 frames, no more");
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetState () == CRecorder::StateFull, "once: still full after the stop");
 	Check (IsCounter (Held (R), 2, 0, 1000), "once: the first 1000 frames");
 
@@ -113,27 +113,63 @@ static void TestOnce (void)
 	R.Configure (false, 300);
 	R.Start ();
 	Feed (R, 2, 500, 64);
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetFrames () == 300 && IsCounter (Held (R), 2, 0, 300), "once: a limit of 300");
 
 	// writes after the stop are not taken; the stop is acknowledged
 	R.Start ();
 	Feed (R, 2, 64, 64);
-	R.Stop (false);
+	R.Stop ();
 	Feed (R, 2, 64, 64);
 	Check (R.GetFrames () == 64, "once: nothing after the stop");
 
 	// a chunk of another channel count is not recorded
 	R.Start ();
 	Feed (R, 1, 64, 64);
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetFrames () == 0, "once: a mono chunk is not recorded in stereo");
 
-	R.Clear (false);
+	R.Clear ();
 	Check (R.GetState () == CRecorder::StateIdle && R.GetFrames () == 0, "once: cleared");
 	const float *p;
 	size_t n;
 	Check (!R.GetPiece (0, &p, &n), "once: nothing held after a clear");
+}
+
+// The audio core on another core: while a stop waits (it asks the clock),
+// its next chunk comes
+static CRecorder *s_pWaiting = 0;
+static unsigned s_nWaits = 0;
+static unsigned AudioCoreClock (void)
+{
+	static unsigned nMicros = 0;
+	if (s_pWaiting != 0 && ++s_nWaits == 3)
+	{
+		float Chunk[2] = { 0, 0 };
+		s_pWaiting->Write (Chunk, 2, 1, false);
+	}
+	return nMicros += 10;
+}
+
+static void TestWait (void)
+{
+	std::vector<float> Buffer (100 * 2);
+	CRecorder R (AudioCoreClock);
+	R.SetBuffer (Buffer.data (), 100, 2);
+	R.Configure (false, 0);
+	s_pWaiting = &R;
+	s_nWaits = 0;
+	R.Start ();
+	Check (s_nWaits == 0, "wait: a start from idle waits for nothing");
+	Feed (R, 2, 50, 10);
+	R.Start ();
+	Check (s_nWaits >= 3 && s_nWaits < 10, "wait: a start while recording waits for the audio core");
+	Check (R.GetState () == CRecorder::StateRecording && R.GetFrames () == 0, "wait: then from empty");
+	s_nWaits = 10;			// (the audio core has stopped: given up)
+	R.Stop ();
+	Check (s_nWaits >= 10 + CRecorder::StopWaitMicros / 10 && R.GetState () == CRecorder::StateStopped,
+	       "wait: an audio core that has stopped is not waited for long");
+	s_pWaiting = 0;
 }
 
 static void TestSwap (void)
@@ -145,13 +181,13 @@ static void TestSwap (void)
 	R.Start ();
 	float Chunk[8] = { 1, 0, 11, 10, 21, 20, 31, 30 };	// swapped: right first
 	R.Write (Chunk, 2, 4, true);
-	R.Stop (false);
+	R.Stop ();
 	std::vector<float> v = Held (R);
 	Check (v.size () == 8 && v[0] == 0 && v[1] == 1 && v[6] == 30 && v[7] == 31,
 	       "swap: left and right put back");
 	R.Start ();
 	R.Write (Chunk, 2, 4, false);
-	R.Stop (false);
+	R.Stop ();
 	v = Held (R);
 	Check (v[0] == 1 && v[1] == 0, "swap: not swapped, as it came");
 }
@@ -166,7 +202,7 @@ static void TestLoop (void)
 	// less than the length: one piece
 	R.Start ();
 	Feed (R, 2, 700, 64);
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetState () == CRecorder::StateStopped, "loop: stopped");
 	Check (IsCounter (Held (R), 2, 0, 700), "loop: 700 frames, one piece");
 
@@ -174,14 +210,14 @@ static void TestLoop (void)
 	R.Start ();
 	Feed (R, 2, 2500, 64);
 	Check (R.GetState () == CRecorder::StateRecording, "loop: still recording after a wrap");
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetFrames () == 1000 && R.GetTotalFrames () == 2500, "loop: 1000 held of 2500");
 	Check (IsCounter (Held (R), 2, 1500, 1000), "loop: the last 1000, across the wrap");
 
 	// a whole number of lengths: one piece again
 	R.Start ();
 	Feed (R, 2, 2000, 100);
-	R.Stop (false);
+	R.Stop ();
 	const float *p;
 	size_t n;
 	Check (!R.GetPiece (1, &p, &n), "loop: at a whole length, no second piece");
@@ -191,14 +227,14 @@ static void TestLoop (void)
 	R.Configure (true, 333);
 	R.Start ();
 	Feed (R, 2, 1234, 37);
-	R.Stop (false);
+	R.Stop ();
 	Check (IsCounter (Held (R), 2, 1234 - 333, 333), "loop: a length of 333, chunks of 37");
 
 	// a chunk longer than the length
 	R.Configure (true, 50);
 	R.Start ();
 	Feed (R, 2, 230, 128);
-	R.Stop (false);
+	R.Stop ();
 	Check (IsCounter (Held (R), 2, 180, 50), "loop: a chunk longer than the length");
 }
 
@@ -212,7 +248,7 @@ static void TestChannels (void)
 		R.Configure (true, 0);
 		R.Start ();
 		Feed (R, nChannels, 1300, 64);
-		R.Stop (false);
+		R.Stop ();
 		char What[64];
 		snprintf (What, sizeof What, "channels: %u, looped", nChannels);
 		Check (IsCounter (Held (R), nChannels, 800, 500), What);
@@ -228,7 +264,7 @@ static void TestPeaks (void)
 	R.Start ();
 	float Chunk[8] = { 0.5f, -0.25f, 1.5f, -2.0f, 0.1f, 1.0f, -1.0f, 0.0f };
 	R.Write (Chunk, 2, 4, false);
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetClips () == 2, "peaks: 2 samples over full scale");
 	Check (R.GetPeak () == 2.0f, "peaks: the peak");
 	R.Start ();
@@ -383,14 +419,14 @@ static void TestBroadcast (void)
 	Check (R.GetClock () == 300, "clock: counts when not recording");
 	R.Start ();
 	Feed (R, 2, 500, 64);
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetHeldStart () == 300, "clock: once, the first frame at 300");
 
 	R.Configure (true, 1000);
 	for (int i = 0; i < 2; i++) R.Write (Chunk.data (), 2, 50, false);	// 800 + 100
 	R.Start ();
 	Feed (R, 2, 2500, 64);
-	R.Stop (false);
+	R.Stop ();
 	Check (R.GetClock () == 3400, "clock: 3400 frames");
 	Check (R.GetHeldStart () == 900 + 1500, "clock: loop, the last 1000's first frame");
 
@@ -644,7 +680,7 @@ static void TestEndToEnd (void)
 		R.Configure (true, 0);
 		R.Start ();
 		Feed (R, 2, 3456, 64, true);	// swapped for the DAC
-		R.Stop (false);
+		R.Stop ();
 
 		const float *p0 = 0, *p1 = 0;
 		size_t n0 = 0, n1 = 0;
@@ -745,6 +781,7 @@ static void TestEventLog (void)
 int main (int argc, char **argv)
 {
 	TestOnce ();
+	TestWait ();
 	TestSwap ();
 	TestLoop ();
 	TestChannels ();

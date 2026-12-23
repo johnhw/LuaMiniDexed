@@ -698,8 +698,7 @@ int CMiniDexed::RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSav
 	int nResult = m_Recording.BeginSave (pPath, Format, m_pConfig->GetSampleRate (), pBroadcast);
 	if (nResult == 0)
 	{
-		SilenceTGs ();
-		m_bMuteOutput = true;
+		m_bMuteOutput = true;	// (no panic here: it would cut the notes before the fade)
 	}
 
 	return nResult;
@@ -714,7 +713,7 @@ void CMiniDexed::RecordSlice (void)
 	}
 	if (!m_Recording.Slice (RecordSliceMicros))
 	{
-		SilenceTGs ();		// (what was played while it saved: nothing to hang)
+		SilenceTGs ();		// (what played on, and came in, while it saved: nothing to hang)
 		m_bMuteOutput = false;
 	}
 }

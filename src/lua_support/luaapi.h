@@ -564,15 +564,12 @@ extern "C"
 	X (void, md_record_clear, (void)) \
 	X (void, md_record_status, (md_record_info *pInfo)) \
 	/* Writes what is held to pPath (stopped first), b16: 16-bit, */ \
-	/* else float; the output muted until it is done. 0, or an error */ \
-	/* as md_record_info's save_error */ \
-	X (int, md_record_save, (const char *pPath, int b16)) \
-	/* The same, with a Broadcast WAV bext chunk: its description, */ \
-	/* originator reference, date (yyyy-mm-dd) and time (hh:mm:ss), each */ \
-	/* may be "" (the originator is MiniDexed; the time reference, the */ \
-	/* first sample in samples since the boot) */ \
-	X (int, md_record_save_bwf, (const char *pPath, int b16, const char *pDescription, \
-				    const char *pReference, const char *pDate, const char *pTime)) \
+	/* else float; the output muted until it is done. With a Broadcast */ \
+	/* WAV bext chunk: its description and originator reference, each may */ \
+	/* be "" (the originator is MiniDexed; the time reference, the first */ \
+	/* sample in samples since the boot). 0, or an error as */ \
+	/* md_record_info's save_error */ \
+	X (int, md_record_save, (const char *pPath, int b16, const char *pDescription, const char *pReference)) \
 	X (void, md_record_abort, (void)) \
 	/* A panic message (CC 120 or 123, System Reset) aborts a save */ \
 	X (void, md_record_abort_on_panic, (int bAbort)) \

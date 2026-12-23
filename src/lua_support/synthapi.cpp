@@ -1737,8 +1737,14 @@ unsigned md_test_screen_verify (int bScreen)
 	return s_pScreenConsole != 0 ? s_pScreenConsole->Verify (bScreen != 0) : 0;
 }
 
-// Recording (core/recording.h): the frames for some seconds at the
-// output's rate
+// Recording (core/recording.h): 0 before there is a synthesizer (Lua that
+// runs early: config.load, screen.boot_splash)
+static CRecording *Recording (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetRecording () : 0;
+}
+
+// The frames for some seconds at the output's rate
 static size_t RecordFrames (double fSeconds)
 {
 	if (!(fSeconds > 0.0))			// (NaN too)
@@ -1751,50 +1757,51 @@ static size_t RecordFrames (double fSeconds)
 
 double md_record_alloc (double fSeconds, unsigned nReserveMB)
 {
-	size_t nFrames = s_pSynth->GetRecording ()->Allocate (s_pSynth->GetOutChannels (),
-							      RecordFrames (fSeconds),
-							      (size_t) nReserveMB << 20);
+	if (Recording () == 0)
+	{
+		return 0.0;
+	}
+	size_t nFrames = Recording ()->Allocate (s_pSynth->GetOutChannels (), RecordFrames (fSeconds),
+						 (size_t) nReserveMB << 20);
 	return (double) nFrames / s_pSynth->GetSampleRate ();
 }
 
 int md_record_configure (int bLoop, double fSeconds)
 {
-	if (s_pSynth->GetRecording ()->IsSaving ())	// (the save reads the buffer)
+	if (Recording () == 0 || Recording ()->IsSaving ())	// (the save reads the buffer)
 	{
 		return 0;
 	}
 	return s_pSynth->GetRecording ()->GetRecorder ()->Configure (!!bLoop, RecordFrames (fSeconds)) ? 1 : 0;
 }
 
-static unsigned RecordMicros (void)
-{
-	return CTimer::GetClockTicks ();
-}
-
 int md_record_dry (int bDry)
 {
-	return s_pSynth->SetRecordDry (bDry != 0) ? 1 : 0;
+	return s_pSynth != 0 && s_pSynth->SetRecordDry (bDry != 0) ? 1 : 0;
 }
 
 int md_record_start (void)
 {
-	if (s_pSynth->GetRecording ()->IsSaving ())
+	if (Recording () == 0 || Recording ()->IsSaving ())
 	{
 		return 0;
 	}
-	return s_pSynth->GetRecording ()->GetRecorder ()->Start () ? 1 : 0;
+	return Recording ()->GetRecorder ()->Start () ? 1 : 0;
 }
 
 void md_record_stop (void)
 {
-	s_pSynth->GetRecording ()->GetRecorder ()->Stop (true, 50000, RecordMicros);
+	if (Recording () != 0)
+	{
+		Recording ()->GetRecorder ()->Stop ();
+	}
 }
 
 void md_record_clear (void)
 {
-	if (!s_pSynth->GetRecording ()->IsSaving ())
+	if (Recording () != 0 && !Recording ()->IsSaving ())
 	{
-		s_pSynth->GetRecording ()->GetRecorder ()->Clear (true, 50000, RecordMicros);
+		Recording ()->GetRecorder ()->Clear ();
 	}
 }
 
@@ -1804,7 +1811,12 @@ void md_record_status (md_record_info *pInfo)
 	{
 		return;
 	}
-	CRecording *pRec = s_pSynth->GetRecording ();
+	CRecording *pRec = Recording ();
+	if (pRec == 0)
+	{
+		memset (pInfo, 0, sizeof *pInfo);	// (idle, nothing held)
+		return;
+	}
 	CRecorder *pR = pRec->GetRecorder ();
 	pInfo->state = pR->GetState ();
 	pInfo->loop = pR->IsLoop ();
@@ -1858,7 +1870,11 @@ static_assert (offsetof (md_tg_logged, b) == offsetof (TLoggedEvent, nB), "md_tg
 
 int md_record_tg_log (int nMode, unsigned nEvents)
 {
-	CRecording *pRec = s_pSynth->GetRecording ();
+	CRecording *pRec = Recording ();
+	if (pRec == 0)
+	{
+		return 0;
+	}
 	CEventLog *pLog = pRec->GetEventLog ();
 	if (nMode == 0)
 	{
@@ -1878,12 +1894,16 @@ int md_record_tg_log (int nMode, unsigned nEvents)
 
 unsigned md_record_tg_log_count (void)
 {
-	return (unsigned) s_pSynth->GetRecording ()->GetEventLog ()->GetCount ();
+	return Recording () != 0 ? (unsigned) Recording ()->GetEventLog ()->GetCount () : 0;
 }
 
 unsigned md_record_tg_log_read (md_tg_logged *pOut, unsigned nMax)
 {
-	CEventLog *pLog = s_pSynth->GetRecording ()->GetEventLog ();
+	if (Recording () == 0)
+	{
+		return 0;
+	}
+	CEventLog *pLog = Recording ()->GetEventLog ();
 	if (pOut == 0 || pLog->IsOn ())
 	{
 		return 0;
@@ -1891,19 +1911,9 @@ unsigned md_record_tg_log_read (md_tg_logged *pOut, unsigned nMax)
 	return (unsigned) pLog->Read ((TLoggedEvent *) pOut, nMax);
 }
 
-int md_record_save (const char *pPath, int b16)
+int md_record_save (const char *pPath, int b16, const char *pDescription, const char *pReference)
 {
-	if (pPath == 0)
-	{
-		return CRecording::ErrorFormat;
-	}
-	return s_pSynth->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32);
-}
-
-int md_record_save_bwf (const char *pPath, int b16, const char *pDescription,
-			const char *pReference, const char *pDate, const char *pTime)
-{
-	if (pPath == 0)
+	if (pPath == 0 || s_pSynth == 0)
 	{
 		return CRecording::ErrorFormat;
 	}
@@ -1912,23 +1922,31 @@ int md_record_save_bwf (const char *pPath, int b16, const char *pDescription,
 	strncpy (Broadcast.Description, pDescription ? pDescription : "", sizeof Broadcast.Description - 1);
 	strncpy (Broadcast.Originator, "MiniDexed", sizeof Broadcast.Originator - 1);
 	strncpy (Broadcast.OriginatorReference, pReference ? pReference : "", sizeof Broadcast.OriginatorReference - 1);
-	strncpy (Broadcast.Date, pDate ? pDate : "", sizeof Broadcast.Date - 1);
-	strncpy (Broadcast.Time, pTime ? pTime : "", sizeof Broadcast.Time - 1);
 	return s_pSynth->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32, &Broadcast);
 }
 
 void md_record_abort (void)
 {
-	s_pSynth->GetRecording ()->RequestAbort ();
+	if (Recording () != 0)
+	{
+		Recording ()->RequestAbort ();
+	}
 }
 
 void md_record_abort_on_panic (int bAbort)
 {
-	s_pSynth->SetRecordAbortOnPanic (!!bAbort);
+	if (s_pSynth != 0)
+	{
+		s_pSynth->SetRecordAbortOnPanic (!!bAbort);
+	}
 }
 
 int md_test_record_slice (void)
 {
+	if (s_pSynth == 0)
+	{
+		return 0;
+	}
 	s_pSynth->RecordSlice ();
-	return s_pSynth->GetRecording ()->IsSaving () ? 1 : 0;
+	return Recording ()->IsSaving () ? 1 : 0;
 }
