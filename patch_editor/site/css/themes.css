@@ -927,8 +927,8 @@
 	--slider-font-size: 11px;
 	--font-weight: 400;
 
-	--bv-hi: rgba(255, 255, 255, 0.14);	/* a lit top edge */
-	--bv-lo: rgba(0, 0, 0, 0.45);		/* an unlit lower edge */
+	--bv-hi: rgba(255, 255, 255, 0.42);	/* a lit top edge */
+	--bv-lo: rgba(0, 0, 0, 0.60);		/* an unlit lower edge */
 	--bv-cast: rgba(3, 4, 7, 0.85);	/* a hard shadow */
 	--bv-key: #444d5d;			/* a key's face */
 	--bv-key-2: #303743;
@@ -975,9 +975,11 @@
 	--eg-ruler: rgba(255, 255, 255, 0.16);
 	--eg-ruler-minor: rgba(255, 255, 255, 0.06);
 
-	/* the surfaces */
-	--bv-raised: inset 0 1px 0 var(--bv-hi), inset 1px 0 0 rgba(255, 255, 255, 0.05), inset 0 -1px 0 var(--bv-lo);
-	--bv-milled: inset 0 2px 3px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.07);
+	/* the surfaces; gloss: a sheen on the upper half, ending in a hard line */
+	--bv-gloss: linear-gradient(rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.09) 50%, rgba(0, 0, 0, 0.06) 50%, rgba(0, 0, 0, 0) 100%);
+	--bv-fill: var(--bv-gloss), linear-gradient(#2fb4c9, #15697a);
+	--bv-raised: inset 0 1px 0 var(--bv-hi), inset 1px 0 0 rgba(255, 255, 255, 0.16), inset -1px 0 0 rgba(0, 0, 0, 0.30), inset 0 -1px 0 var(--bv-lo);
+	--bv-milled: inset 0 2px 3px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.18);
 	--bv-float: 6px 6px 0 var(--bv-cast), 12px 16px 28px rgba(0, 0, 0, 0.55);
 	--bv-key-up: var(--bv-raised), 0 4px 0 var(--bv-base), 3px 7px 8px rgba(0, 0, 0, 0.5);
 	--bv-key-down: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 2px 4px rgba(0, 0, 0, 0.45), 0 1px 0 var(--bv-base);
@@ -988,7 +990,7 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 [data-theme="bevel"] header h1 {
 	padding: 5px 24px; margin: -14px -24px 2px; flex-basis: calc(100% + 48px);
 	font-weight: 600; font-size: 13px; letter-spacing: 0.04em; color: var(--ink);
-	background: linear-gradient(#2f3541, #242932); box-shadow: var(--bv-raised), 0 4px 14px rgba(0, 0, 0, 0.45);
+	background: var(--bv-gloss), linear-gradient(#323946, #242932); box-shadow: var(--bv-raised), 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 [data-theme="bevel"] header h1::before { content: "≡ "; color: var(--bv-cyan); }
 /* an area: a tray milled into the page; its groups float over it */
@@ -999,7 +1001,7 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 }
 [data-theme="bevel"] .group {
 	border: 1px solid #0c0e13; border-radius: 4px;
-	background: linear-gradient(170deg, #343b47 0%, #2c323c 60%, #282d36 100%);
+	background: linear-gradient(rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02) 30px, rgba(255, 255, 255, 0) 31px), linear-gradient(170deg, #363d4a 0%, #2c323c 60%, #272c35 100%);
 	box-shadow: var(--bv-raised), var(--bv-float);
 }
 [data-theme="bevel"] .group h2 { font-weight: 600; font-size: 11px; color: var(--bv-cyan); text-transform: uppercase; letter-spacing: 0.08em; }
@@ -1008,10 +1010,10 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 /* sliders: a slot milled in, filled with a lit bar */
 [data-theme="bevel"] .slider { box-shadow: var(--bv-milled); }
 [data-theme="bevel"] .slider .fill {
-	background: linear-gradient(#2aa9bd, #16697a);
-	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 1px 0 0 rgba(0, 0, 0, 0.6);
+	background: var(--bv-fill);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.45), 1px 0 0 rgba(0, 0, 0, 0.6);
 }
-[data-theme="bevel"] .slider.dragging .fill { background: linear-gradient(#4fe0f2, #1e8ea2); }
+[data-theme="bevel"] .slider.dragging .fill { background: var(--bv-gloss), linear-gradient(#4fe0f2, #1e8ea2); }
 [data-theme="bevel"] .slider .label, [data-theme="bevel"] .slider .value { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8); }
 [data-theme="bevel"] .slider .ticks { display: none; }
 [data-theme="bevel"] .slider .zero { width: 1px; margin-left: 0; box-shadow: 0 0 4px var(--bv-amber); }
@@ -1021,28 +1023,28 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 /* choices as buttons: the one picked a key raised in the slot */
 [data-theme="bevel"] .slider.expand .cell { border-left: 0; }
 [data-theme="bevel"] .slider.expand .cell.on {
-	background: linear-gradient(#2aa9bd, #16697a); color: #fff; margin: 2px; border-radius: 2px;
+	background: var(--bv-fill); color: #fff; margin: 2px; border-radius: 2px;
 	line-height: calc(var(--slider-height) - 4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.6);
 }
-[data-theme="bevel"] .slider.toggle .fill { background: linear-gradient(#2aa9bd, #16697a); }
+[data-theme="bevel"] .slider.toggle .fill { background: var(--bv-fill); }
 /* buttons: deep keys on a plinth; pressed, they go down into it */
 [data-theme="bevel"] button, [data-theme="bevel"] button.forget {
-	background: linear-gradient(var(--bv-key), var(--bv-key-2)); color: var(--ink);
+	background: var(--bv-gloss), linear-gradient(var(--bv-key), var(--bv-key-2)); color: var(--ink);
 	border: 0; border-radius: 3px; box-shadow: var(--bv-key-up);
 	text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
 	transition: transform 0.05s, box-shadow 0.05s, background 0.1s;
 }
-[data-theme="bevel"] button:hover:not(:disabled) { background: linear-gradient(#46505f, #333a46); }
+[data-theme="bevel"] button:hover:not(:disabled) { background: var(--bv-gloss), linear-gradient(#4b5565, #363d4a); }
 [data-theme="bevel"] button:active:not(:disabled) { transform: translateY(4px); box-shadow: var(--bv-key-down); }
 [data-theme="bevel"] button:disabled { background: #22262e; color: #5a6270; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 0 var(--bv-base); transform: translateY(2px); text-shadow: none; }
 /* on: the key held down, its lamp lit */
 [data-theme="bevel"] #sound.on, [data-theme="bevel"] #midiin.on, [data-theme="bevel"] #midiloop.on, [data-theme="bevel"] #midiplay.on {
-	background: linear-gradient(#ffc46a, #e89a2c); color: #1d1405; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+	background: var(--bv-gloss), linear-gradient(#ffc46a, #e89a2c); color: #1d1405; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
 	transform: translateY(2px);
 	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 1px 0 var(--bv-base), 0 0 12px rgba(255, 181, 71, 0.45);
 }
-[data-theme="bevel"] #panic { background: linear-gradient(#ef5a5f, #b9282d); color: #fff; font-weight: 400; border: 0; }
-[data-theme="bevel"] #panic:hover:not(:disabled) { background: linear-gradient(#ff7075, #cf3338); }
+[data-theme="bevel"] #panic { background: var(--bv-gloss), linear-gradient(#ef5a5f, #b9282d); color: #fff; font-weight: 400; border: 0; }
+[data-theme="bevel"] #panic:hover:not(:disabled) { background: var(--bv-gloss), linear-gradient(#ff7075, #cf3338); }
 /* the performance, its name, the menus: set into the surface */
 [data-theme="bevel"] select.pick, [data-theme="bevel"] .patch select, [data-theme="bevel"] #perfname, [data-theme="bevel"] .field input {
 	background: var(--bv-well); color: var(--ink); border: 0; border-radius: 3px; box-shadow: var(--bv-milled);
@@ -1054,15 +1056,15 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 	background: linear-gradient(#2d333e, #252a33); border: 1px solid #0c0e13; border-radius: 4px;
 	box-shadow: var(--bv-raised), 6px 6px 0 var(--bv-cast), 10px 14px 26px rgba(0, 0, 0, 0.5);
 }
-[data-theme="bevel"] .menu li.hi { background: linear-gradient(#2aa9bd, #16697a); color: #fff; }
+[data-theme="bevel"] .menu li.hi { background: var(--bv-fill); color: #fff; }
 [data-theme="bevel"] .menu li.on { color: var(--bv-amber); font-weight: 600; }
 /* tabs: keys along a rail; the open one lit and pressed in */
 [data-theme="bevel"] nav { border-bottom: 0; padding-bottom: 8px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -1px 0 #0c0e13; }
 [data-theme="bevel"] .tablabel {
-	background: linear-gradient(var(--bv-key), var(--bv-key-2)); border-radius: 3px;
+	background: var(--bv-gloss), linear-gradient(var(--bv-key), var(--bv-key-2)); border-radius: 3px;
 	box-shadow: var(--bv-key-up); margin-bottom: 3px;
 }
-[data-theme="bevel"] .tablabel:hover { background: linear-gradient(#46505f, #333a46); }
+[data-theme="bevel"] .tablabel:hover { background: var(--bv-gloss), linear-gradient(#4b5565, #363d4a); }
 [data-theme="bevel"] .tablabel.on {
 	background: linear-gradient(#22262e, #1b1f26); color: var(--ink); transform: translateY(3px);
 	box-shadow: var(--bv-key-down), inset 0 -2px 0 var(--bv-cyan);
@@ -1071,7 +1073,7 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 [data-theme="bevel"] .tablabel.on .voice { color: var(--bv-cyan); }
 [data-theme="bevel"] .tablabel.perf { font-weight: 600; }
 [data-theme="bevel"] .ms button { height: 17px; background: var(--bv-well); color: var(--ink-dim); box-shadow: var(--bv-milled); transform: none; text-shadow: none; font-size: 10px; }
-[data-theme="bevel"] .ms button.lit { background: linear-gradient(#ffc46a, #e89a2c); color: #1d1405; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 8px rgba(255, 181, 71, 0.5); }
+[data-theme="bevel"] .ms button.lit { background: var(--bv-gloss), linear-gradient(#ffc46a, #e89a2c); color: #1d1405; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 8px rgba(255, 181, 71, 0.5); }
 /* the envelopes: a screen milled in, glass catching the light */
 [data-theme="bevel"] .eg-graph {
 	border: 0; border-radius: 3px; position: relative;
@@ -1084,7 +1086,7 @@ html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%,
 [data-theme="bevel"] .eg-handle text { font-weight: 600; }
 [data-theme="bevel"] .eg-ruler text, [data-theme="bevel"] .eg-times text { fill: var(--ink-dim); }
 /* the algorithm: small keys, carriers lit */
-[data-theme="bevel"] .algorithm .op rect { rx: 2; fill: #343b47; stroke: #0c0e13; filter: drop-shadow(2px 2px 0 rgba(4, 6, 10, 0.7)); }
+[data-theme="bevel"] .algorithm .op rect { rx: 2; fill: #3c4451; stroke: #0c0e13; filter: drop-shadow(2px 2px 0 rgba(4, 6, 10, 0.7)); }
 [data-theme="bevel"] .algorithm .op.carrier rect { fill: #1f8ea2; stroke: #0c0e13; }
 [data-theme="bevel"] .algorithm .op text { fill: var(--ink); font-weight: 600; }
 [data-theme="bevel"] .algorithm .links path { stroke: #7d8696; }
