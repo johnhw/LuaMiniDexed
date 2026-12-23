@@ -85,10 +85,12 @@
 --   midi.after (device, data, n, cable)
 --       after the built-in handling of a message that was not used up
 --   midi.panic (channel, cc, device)
---       after a panic message was handled (always, before any hook): All
---       Sound Off, Reset All Controllers, All Notes Off (cc 120, 121, 123)
---       or System Reset (channel and cc nil; the scripts are as at boot by
---       then: scripts.reset): drop held notes and such
+--       notes were ended by a panic message (always handled, before any
+--       hook): All Sound Off or All Notes Off (cc 120, 123) on channel, or
+--       System Reset (channel and cc nil: every channel; the scripts are as
+--       at boot by then: scripts.reset). Drop the notes held on channel. Not
+--       run for Reset All Controllers (cc 121), nor for an All Notes Off
+--       that midi.ignore_all_notes_off ignores: they end no note
 --   midi.out (device, data, n, cable)
 --       a message Lua sends (midi.send). true: not sent.
 --   ui.event (name)

@@ -47,9 +47,10 @@
 -- setting (sound.master_volume), cancels every timed task (sched.lua, tempo.lua),
 -- stops every curve (curves.lua), clears the modulation (modmatrix.lua) and
 -- puts the scripts back as at boot (scripts.reset): M.ResetSteps, a list
--- modules may add to. Scripts then get the midi.panic hook (to clear their
--- own state, such as held notes); the other hooks do not see these
--- messages.
+-- modules may add to. Those that ended notes then run the midi.panic hook
+-- (for scripts to clear their own state, such as held notes): not Reset All
+-- Controllers, nor an All Notes Off that midi.ignore_all_notes_off ignores.
+-- The other hooks do not see these messages.
 --
 -- Scripts see and change the messages through the hooks midi.in, the
 -- per-type midi.note_on, midi.cc, ... and midi.after (hooks.lua). A change
@@ -138,7 +139,8 @@ function M.configure(cfg)
 
   settings.rx_program_change = cfg.midi.program_change
   settings.program_out = cfg.midi.program_out
-  native.md_midi_ignore_all_notes_off(cfg.midi.ignore_all_notes_off and 1 or 0)
+  settings.ignore_all_notes_off = cfg.midi.ignore_all_notes_off
+  native.md_midi_ignore_all_notes_off(settings.ignore_all_notes_off and 1 or 0)
   settings.dump = cfg.debug.midi_dump
   M.set_cc(cfg.midi.cc)
   -- the MIDI LED: C++'s MIDI handler flashes it
@@ -820,12 +822,11 @@ local function panic(device, data, n, input)
       reset_steps()
     end
   end
-  if hook_lists["midi.panic"] then
-    if status == SystemReset then
-      run("midi.panic", nil, nil, device)
-    else
-      run("midi.panic", band(status, 15) + 1, data[1], device)
-    end
+  if not hook_lists["midi.panic"] then return end
+  if status == SystemReset then
+    run("midi.panic", nil, nil, device)
+  elseif data[1] == 120 or (data[1] == 123 and not settings.ignore_all_notes_off) then
+    run("midi.panic", band(status, 15) + 1, data[1], device)    -- (only if it ended notes)
   end
 end
 

@@ -363,6 +363,21 @@ function M.run(log)
   scripts.unload("t_cmd")
   _G.test_runs = nil
 
+  -- midi.panic: only when notes were ended
+  local config = require "config"
+  local ran = {}
+  local fn = hooks.on("midi.panic", function(ch, cc) ran[#ran + 1] = tostring(ch) .. ":" .. tostring(cc) end)
+  local ignore = config.get("midi.ignore_all_notes_off")
+  config.set("midi.ignore_all_notes_off", false)
+  for _, cc in ipairs { 120, 121, 123 } do inject(0xB2, cc, 0) end
+  check("panic: notes ended", table.concat(ran, " "), "3:120 3:123")
+  config.set("midi.ignore_all_notes_off", true)
+  ran = {}
+  for _, cc in ipairs { 120, 121, 123 } do inject(0xB2, cc, 0) end
+  check("panic: All Notes Off ignored", table.concat(ran, " "), "3:120")
+  config.set("midi.ignore_all_notes_off", ignore)
+  hooks.off("midi.panic", fn)
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0

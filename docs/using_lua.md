@@ -87,7 +87,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.sysex`, `midi.system` | `msg` | Used up |
 | `midi.after` | `device, data, n, cable`, after the built-in handling | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
-| `midi.panic` | `channel, cc, device`: after All Notes Off or System Reset | |
+| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset (`channel` nil) every note. Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
 | `menu.build` | `menus`: add items to the menus | |
@@ -186,7 +186,11 @@ hooks.on("midi.note_off", function(ch, note, vel, msg)
   sent[note] = nil
 end)
 
-hooks.on("midi.panic", function() sent = {} end)
+hooks.on("midi.panic", function(ch)      -- notes were ended: channel ch's, or all (nil)
+  for note, to in pairs(sent) do
+    if ch == nil or to == ch then sent[note] = nil end
+  end
+end)
 ```
 
 The settings `note_low`, `note_high`, `note_shift`, `note_filter`, `velocity_low` and

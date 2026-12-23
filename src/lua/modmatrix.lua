@@ -413,8 +413,7 @@ local function on_note_off(ch, note)
   eg_note_off(ch, note)
 end
 -- All Notes Off, All Sound Off, System Reset: no key is held
-local function on_panic(ch, n)
-  if n == 121 then return end           -- (Reset All Controllers: the keys stay)
+local function on_panic(ch)
   for c = ch or 1, ch or 16 do
     pressed[c] = {}
     pressure(c)
