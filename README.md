@@ -100,7 +100,8 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
   - **The DX7II's and TX802's voice features:** key curves, the pitch EG's range and velocity switch, and random pitch.
   - **An operator's level as a modulation target** (`op1.gain` to `op6.gain`), and LFOs that start again at each note.
 
-  All of these are described [above](#whats-new-since-minidexed). A voice that uses none of them sounds as it did, bit for bit, and costs the same (`tests/hw/synthbench.lua` on a Pi 4: within 0.5%).
+  All of these are described [above](#whats-new-since-minidexed). A voice that uses none of them sounds as it did, bit for bit, and costs the same (`tests/hw/synthbench.lua` on a Pi 4: within about 1%).
+- **The plate reverb sounds different:** it is modulated now, as it was always meant to be. Its LFOs never moved, so its tail stood still. Performances that use it (the default reverb) have a livelier tail.
 - **Recording:** the output recorded to memory as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive (FAT32 or exFAT, mounted when plugged in; a light on the HDMI screen). Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters ([Recording](docs/configuring.md#recording)).
   - Beside each WAV: a MIDI file of what came in and what each TG played, timed to fit it, and the performance as it was when the recording started.
   - `record.source = "dry"` records the TGs before the effects.
@@ -109,6 +110,9 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - **The release image is 7.5 GB** with 32 KB clusters, for room and speed for recordings; it fits any card sold as 8 GB.
 - **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions. The HDMI dashboard shows when a USB MIDI device, a PC keyboard or a game pad is plugged in.
 - **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
+- **The dashboard's colours are a setting** (`screen.theme`: plain, midnight, neon or ember).
+- **The menus are a table** (`layout.Menus`) that `SD:/lua/startup.lua` can reorder, rename and add to ([Using Lua](docs/using_lua.md#a-menu-item)).
+- **The patch editor** has a Phone layout for a small touch screen, and Unison no longer asks first (Undo puts it back). It now keeps the key curves, random pitch and pitch EG settings, and a performance's TGs past its eight, which it used to lose without a word.
 - **mDNS:** a unit whose name another host already has takes an animal's name of its own, chosen from its serial number (`MiniDexed-Rabbit.local`), and keeps it.
 - **`tools/deploy.py try`** boots a new kernel once on trial (the firmware's tryboot), and installs it only if it comes up; a kernel that hangs is reset and the old one boots.
 - **Reliability:** a fifth bug hunt, and a review of the whole code. Among the faults fixed:
@@ -119,7 +123,17 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
   - an upload cut short by a reset or a power cut could leave a file half-renamed; open files can no longer be removed or overwritten;
   - any telnet connection took the console over, and some telnet sequences swallowed all input;
   - a network service whose port another had already taken was started anyway;
+  - undoing a performance load, then saving, overwrote the other performance; a save dropped the TGs past this Pi's count and the settings of scripts not loaded; and an aborted or failed save of a loop recording lost the take;
+  - moving the volume or expression pedal undid a modulation of the other, a voice struck again on the MkI and OPL engines clicked, and an operator's gain could leave a note sounding for ever;
+  - an encoder that missed a step stayed half a click out from then on;
+  - a late or repeated RTP-MIDI packet could leave a note hanging;
   - HDMI at 4K60 could halt the Pi, some SSD1306 sizes the settings allowed did not work, and a stuck I2C device held up every bus.
+
+- **If you are upgrading:**
+  - FTP's `QUIT` and `BYE` no longer reboot the Pi, so any FTP client can be used. `SITE REBOOT` reboots it.
+  - A MIDI System Reset puts the tuning back to the settings'.
+  - A setting a script changes with `config.set` goes back when the script is unloaded. At hook points that only tell of something, returning `true` no longer stops the later handlers.
+  - Your own copy of `menu/layout.lua` on the card has to be made again. Scripts that call `native` directly may need new names: a function that both read and set is now two, `..._get` and `..._set`.
 
 **Since lua-1.4.1**
 
