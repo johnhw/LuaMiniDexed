@@ -9,5 +9,5 @@
 . "$(dirname "$0")/../lib.sh"
 need_dexed
 
-g++ -I"$HERE/inc" "${HostFlags[@]}" -I"$SRC/audio" -o "$OUT/tgqueue-test" "$HERE/tgqueue-test.cpp" "$DEXED"/src/*.cpp
+g++ -I"$HERE/inc" "${HostFlags[@]}" -I"$SRC/audio" -o "$OUT/tgqueue-test" "$HERE/tgqueue-test.cpp" "$DEXED"/src/*.cpp -pthread
 "$OUT/tgqueue-test"

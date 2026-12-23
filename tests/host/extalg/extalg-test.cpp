@@ -1,4 +1,4 @@
-// Host test of the extended algorithms (synth-dexed-extalg.diff:
+// Host test of a script's algorithms (33-128) (synth-dexed-extalg.diff:
 // FmCore::set_extended, render_ext, FmOpKernel::compute_loop), with the
 // programs lua/algorithms.lua compiles (extalg-gen.lua, on stdin):
 //
@@ -11,8 +11,9 @@
 //                 feedback 0, exactly
 //   loop3         ... at the voice's feedback: sounds, differs from the
 //                 one-operator feedback, stays bounded
-//   pairs, upward shapes only the extended mode plays: sound, bounded
+//   pairs, upward shapes the DX7 has not: sound, bounded
 //   morph         compute_loop's morph as compute_wave's; a glide ends exactly
+//   morph edit    a voice edit under a held note glides its morph too
 //   many          compute_loop_many as compute_loop one by one
 //   ahead         the loops done ahead (FmCore::loop_jobs, four notes at
 //                 once) as one note at a time, sample for sample
@@ -24,7 +25,12 @@
 //   redefine      a slot redefined under a playing note: heard from the next block
 //   torn          ext_read while another thread redefines: never torn
 //   refused       programs set_extended refuses
-//   back          set_algorithm takes a slot back: as algorithm 1 again
+//   back          a slot taken back (set_extended NULL), and one never defined:
+//                 as algorithm 1, on each engine
+//   carriers      get_carrier_operators: the operators heard, no modulator, in
+//                 the DX7's 32; a modulator held by its level 4 neither keeps
+//                 a finished note counted as playing nor its voice from the
+//                 next note, which takes it and not one still ringing
 //
 // Run by extalg-test.sh. Exit status 0 if all hold.
 
@@ -61,6 +67,19 @@ class CDexed : public Dexed
 public:
 	CDexed (uint8_t nNotes, uint32_t nRate) : Dexed (nNotes, nRate) {}
 	using Dexed::getSamples;
+	using Dexed::voices;
+	void Run (unsigned nChunks) { float B[Chunk]; while (nChunks--) getSamples (B, Chunk); }
+};
+
+// FmCore's table: the operators that write to neither bus are heard
+struct CFlags : public FmCore
+{
+	static uint8_t Heard (int nAlgorithm)
+	{
+		uint8_t m = 0;
+		for (int op = 0; op < 6; op++) m |= ((algorithms[nAlgorithm].ops[op] & 3) == 0) << op;
+		return m;
+	}
 };
 
 static void Voice (uint8_t *pVoice, int nAlgorithm, int nFeedback)
@@ -84,12 +103,12 @@ static void Voice (uint8_t *pVoice, int nAlgorithm, int nFeedback)
 }
 
 // A note, then a second over it, then both let go: the samples
-static std::vector<float> Play (int nAlgorithm, int nFeedback)
+static std::vector<float> Play (int nAlgorithm, int nFeedback, int nEngine = MSFA)
 {
 	uint8_t V[156];
 	Voice (V, nAlgorithm, nFeedback);
 	CDexed D (8, Rate);
-	D.setEngineType (MSFA);
+	D.setEngineType (nEngine);
 	D.seedPhase (12345);
 	D.activate ();
 	D.loadVoiceParameters (V);
@@ -212,6 +231,44 @@ int main (void)
 		}
 		Check (ta.mix == 65536, "a morph's glide to 99 ends at 99 (mix %d)", ta.mix);
 		Check (bOK, "compute_loop's morph as compute_wave's, the mix the same at each block");
+	}
+
+	// A morph's amount moved by a voice edit under a held note glides across
+	// the block, as a modulated one does: at the first sample it has hardly
+	// left the note without the edit
+	{
+		uint8_t V[156];
+		Voice (V, 31, 0);
+		for (int op = 0; op < 5; op++) V[op * 21 + 16] = 0;	// OP1 alone
+		V[5 * 21 + 5] = 99;
+		float a[1] = { 1 }, b[3] = { 0, 1, 0.5f }, First = 0, Most = 0;
+		FmOpKernel::build_table (60, a, NULL, 1);
+		FmOpKernel::build_table (61, b, NULL, 3);
+		for (int n = 40; n < 64; n++)
+		{
+			float Out[2][_N_];
+			for (int edit = 0; edit < 2; edit++)
+			{
+				CDexed D (1, Rate);
+				uint8_t Ext[OP_EXT_SIZE] = { FmOpKernel::FirstTableWave };
+				D.setEngineType (MSFA);
+				D.seedPhase (1);
+				D.loadVoiceParameters (V);
+				D.setOpExt (0, Ext);
+				D.setOpTable (0, 60);
+				D.setOpTable2 (0, 61);
+				D.keydown (57, 100);
+				for (int blk = 0; blk < n; blk++) D.getSamples (Out[edit], _N_);
+				Ext[OP_EXT_P1] = edit ? 99 : 0;
+				D.setOpExt (0, Ext);
+				D.doRefreshVoice ();
+				D.getSamples (Out[edit], _N_);
+			}
+			First = fmaxf (First, fabsf (Out[1][0] - Out[0][0]));
+			for (int i = 0; i < _N_; i++) Most = fmaxf (Most, fabsf (Out[1][i] - Out[0][i]));
+		}
+		Check (Most > 0.01f && First < 0.1f * Most, "a voice edit moves a held note's morph in a glide "
+		       "(the first sample by %g, the block's by up to %g)", First, Most);
 	}
 
 	// compute_loop of three: a reference
@@ -484,13 +541,58 @@ int main (void)
 		       "refused: a slot not 33-128");
 	}
 
-	// Back: set_algorithm, as algorithm 1 again
+	// Back: set_extended (NULL), and a slot never defined: as algorithm 1
 	{
 		Set (Slot, Prog["pairs"]);
-		FmCore::set_algorithm (Slot, NULL);
-		unsigned at = 0;
-		std::vector<float> A = Play (0, 7), B = Play (Slot, 7);
-		Check (Same (A, B, &at), "back: set_algorithm (NULL), as algorithm 1, sample for sample");
+		Check (FmCore::get_carrier_operators (Slot) == 0x38, "a script's carriers: OP1, OP2 and OP3");
+		Check (FmCore::set_extended (Slot, NULL) && !FmCore::set_extended (5, NULL), "back: a script's slot, not the DX7's");
+		Check (FmCore::get_carrier_operators (Slot) == FmCore::get_carrier_operators (0), "back: algorithm 1's carriers");
+		for (int engine = 0; engine < 3; engine++)
+		{
+			unsigned at = 0;
+			std::vector<float> A = Play (0, 7, engine), B = Play (Slot, 7, engine), C = Play (127, 7, engine);
+			Check (Same (A, B, &at) && Same (A, C, &at) && Peak (A) > 0.01f,
+			       "engine %d: taken back, and never defined (128): as algorithm 1, sample for sample", engine);
+		}
+	}
+
+	// Carriers
+	{
+		int nRight = 0;
+		for (int a = 0; a < 32; a++) nRight += FmCore::get_carrier_operators (a) == CFlags::Heard (a);
+		Check (nRight == 32, "the carriers are the operators heard: %d of 32", nRight);
+		for (int a : { 0, 6, 12, 15, 19 })	// 1; 7, 13, 16, 20: a modulator adds to a bus
+		{
+			uint8_t V[156];
+			Voice (V, a, 0);
+			for (int op = 0; op < 6; op++)
+			{
+				bool bHeard = CFlags::Heard (a) >> op & 1;
+				uint8_t *p = V + op * 21;
+				p[0] = p[1] = p[2] = p[4] = p[5] = p[6] = 99;
+				p[3] = bHeard ? 60 : 99;	// a carrier rings a while,
+				p[7] = bHeard ? 0 : 99;		// a modulator stays up
+				p[16] = bHeard ? 99 : 80;
+			}
+			CDexed D (2, Rate);
+			D.setEngineType (MSFA);
+			D.loadVoiceParameters (V);
+			D.keydown (60, 100);
+			D.keydown (48, 100);
+			D.Run (4);
+			D.keyup (48);
+			D.Run (3000);
+			D.keyup (60);
+			D.Run (40);			// 60 rings, 48 has long finished
+			D.keydown (72, 100);
+			bool bRight = false;
+			for (int v = 0; v < 2; v++) if (D.voices[v].key == 60) bRight = true;
+			D.keyup (72);
+			D.Run (3000);
+			Check (bRight && D.getNumNotesPlaying () == 0,
+			       "algorithm %d, its modulators held: a new note takes the finished voice, not the ringing one%s; "
+			       "none counted after the release (%d)", a + 1, bRight ? "" : " (it took it)", D.getNumNotesPlaying ());
+		}
 	}
 
 	printf ("%s\n", s_nFailed ? "FAILED" : "all passed");

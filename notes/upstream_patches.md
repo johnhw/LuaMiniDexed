@@ -62,7 +62,6 @@ applies and still does what it says.
 | `synth-dexed-perf.diff` | Synth_Dexed | the feedback operator done ahead; the notes summed as integers | speed, with the output the same bit for bit |
 | `synth-dexed-dx7ii.diff` | Synth_Dexed | the DX7II's and TX802's voice features, in the operators' extension: key curves, the pitch EG's range and velocity, random pitch | features of the later DX7s, off (and costing nothing) in a DX7 voice (`tests/host/dx7ii`) |
 | `synth-dexed-gain.diff` | Synth_Dexed | a gain for each operator of a TG, added to every note's level at each block (`setOpGain`) | an operator's level as a modulation target (`op1.gain` to `op6.gain`) |
-| `synth-dexed-algorithms.diff` | Synth_Dexed | room for 96 more algorithms, 33-128 (`FmCore::set_algorithm`), each as algorithm 1 until set | algorithms of a script's own (`algorithms.lua`) |
 | `synth-dexed-filters.diff` | Synth_Dexed | the TG filter's nonlinear modes (`PluginFx::Mode`): an SVF and a single-saturator ladder, each in a loop of its own | more filter sounds; the classic filter as it was (`tests/host/filters`) |
 | `synth-dexed-morph.diff` | Synth_Dexed | a second table for a table wave (`setOpTable2`), the two mixed by its amount, the mix moving in a line across each block | morph waves (`notes/waves.md` §2.6) |
 | `synth-dexed-extalg.diff` | Synth_Dexed | extended algorithms (`FmCore::set_extended`): a program of steps with up to six sums, any order, and feedback loops through several operators | any shape of algorithm; a mark in the algorithm's flags picks it, so the others pay nothing (`tests/host/extalg`) |
@@ -338,8 +337,11 @@ offset in cents) needs any pitch per key. The table belongs to the caller
 3. otherwise, any.
 
 Within each group it takes the quietest, judged by the loudest of its carriers as last
-computed (`Dx7Note`). Ties go round robin from `currentNote`. When every key is down,
-the oldest note is stolen, as before.
+computed (`Dx7Note`). The carriers are the operators that write to neither bus:
+`get_carrier_operators` took a modulator that adds to a bus for one too, in 15 of the 32
+algorithms, so a finished note with a modulator held up looked louder than one ringing
+(and went on being counted as playing). Ties go round robin from `currentNote`. When
+every key is down, the oldest note is stolen, as before.
 
 The steal itself is fixed. It recorded the key-press time on the wrong voice, and its
 clock was `millis()`, which wrapped every 72 minutes; it is now a key-press counter
@@ -350,7 +352,8 @@ one still sounding its release while a silent voice was free, and cut that relea
 short. When every voice was down, the steal judged age by `millis()`, so after 72
 minutes the oldest note could look the newest.
 
-**Checked by:** the QEMU suite's voice tests. The Pi 4 load test (32 TGs × 24 notes) was
+**Checked by:** the QEMU suite's voice tests, and `tests/host/extalg` (the carriers of
+the 32, and the voice taken). The Pi 4 load test (32 TGs × 24 notes) was
 unchanged: 1986 µs against 1962 µs.
 
 ### `synth-dexed-notes.diff`: a gain and a pitch offset per note
@@ -430,7 +433,8 @@ oscillators start at:
 - `PhaseRandom` (the default): a random phase, unless the voice has oscillator key
   sync on (then zero, as before). Only the operators already silent are moved; one
   still sounding (a voice stolen in its release) keeps its phase, since a jump would
-  click. The generator is the instance's own (xorshift32, `seedPhase`): CSynthEngine
+  click. (Silent in the engine's own scale: `FmCore::op_silent`, since extalg; before,
+  mki and opl clicked.) The generator is the instance's own (xorshift32, `seedPhase`): CSynthEngine
   and the render tool give each TG a different seed, so a render is repeatable.
 - `PhaseSync`: zero, as with key sync, whatever the voice has.
 
@@ -450,7 +454,8 @@ a note's keys for all its TGs one start frame, under a lock that `BeginChunk` ta
 
 **Checked by:** the host test `tests/host/phase/` (two TGs with different histories:
 alike in sync to 4e-9, the DC blocker's remainder; 0.3 apart at random; without the
-feedback cleared, 3e-5 apart), and `test phase` in QEMU (the setting; four TGs take each
+feedback cleared, 3e-5 apart; on each engine, a voice restruck in its release with no
+step at the join), and `test phase` in QEMU (the setting; four TGs take each
 key at the same frame).
 
 ### `synth-dexed-compressor.diff`: the compressor's DC blocker at any rate

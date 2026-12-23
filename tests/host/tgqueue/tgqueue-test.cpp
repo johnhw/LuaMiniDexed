@@ -8,9 +8,15 @@
 // routing's burst, about one run in sixteen). Here no chunk renders while
 // the events come, so the queue fills every time: after a chunk that
 // starts the notes, another note's keys (queued) and the flood behind.
+//
+// And the adapter's lock on Dexed's setters: an amount offset (a curve's, core
+// 1) and an operator's second table (core 0) set at the same time by two
+// threads each count as a change (Dexed::opExtChanged: one that did not left
+// the notes on the old settings).
 
 #include "dexedadapter.h"
 #include <stdio.h>
+#include <thread>
 
 static int s_nFailed = 0;
 
@@ -21,6 +27,13 @@ static void Check (bool bOK, const char *pWhat)
 }
 
 static float s_Buffer[256];
+
+class CSerial : public CDexedAdapter
+{
+public:
+	CSerial (void) : CDexedAdapter (1, 48000) {}
+	uint32_t Get (void) const { return op_ext_serial; }
+};
 
 static unsigned Down (CDexedAdapter *p)
 {
@@ -95,6 +108,19 @@ int main (void)
 		delete p;
 	}
 	Check (nLive == 0, "the sustain let go after the queue filled with controls");
+
+	{
+		const unsigned Times = 2000000;
+		CSerial *p = new CSerial;
+		uint32_t nBefore = p->Get ();
+		std::thread Curve ([p] { for (unsigned i = 0; i < Times; i++) p->setOpAmountOffset (0, i % 99); });
+		for (unsigned i = 0; i < Times; i++) p->setOpTable2 (1, i % 64);
+		Curve.join ();
+		uint32_t nCounted = p->Get () - nBefore;
+		printf ("(%u changes, %u counted)\n", 2 * Times, nCounted);
+		Check (nCounted == 2 * Times, "an amount offset and a second table set on two cores: every change counted");
+		delete p;
+	}
 
 	printf (s_nFailed == 0 ? "all ok\n" : "%d FAILED\n", s_nFailed);
 	return s_nFailed == 0 ? 0 : 1;

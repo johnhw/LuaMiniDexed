@@ -489,7 +489,8 @@ end, { { name = "count", slot = 1, min = 1, max = 16, default = 16, label = "Har
 require("synth").set_wave(1, 1, "saw", { count = 8 })
 ```
 
-A parameter is `{ name, slot = 1 or 2, min, max (99 at most), default, label }`. The
+A parameter is `{ name, slot = 1 or 2, min, max (99 at most), default, label }`. Its name
+can't be one a voice's operator already has (`level`, `fine`, `wave`...). The
 wave appears in the menus, and voices and performances store it by name. Defining it
 again (say, after editing the script) changes every operator playing it. When the
 script is unloaded, those operators play the sine. A performance or voice that names a
@@ -558,22 +559,11 @@ assert(algorithms.define(33, {
 }))
 ```
 
-`define` returns true, or nil and why. A definition that fits the DX7's own way of
-playing is played that way. All 32 DX7 algorithms fit. To fit, a definition must keep
-these rules:
+`define` returns true, or nil and why. Any shape of the six operators plays, as long as no
+operators modulate each other in a ring:
 
-- a modulator has a higher number than what it modulates (the engine plays OP6 first);
-- each operator is heard or modulates, not both;
-- the operators one modulator modulates all have the same modulators;
-- no more than two such sums at once (three separate pairs need three);
-- feedback on one operator, one that nothing modulates.
-
-A definition that breaks any of these rules plays in the **extended mode**. That mode
-takes any shape of the six operators, as long as no operators modulate each other in a
-ring:
 - the operators can be numbered in any order;
 - an operator can be heard and modulate at once;
-- up to six sums can be held at a time;
 - feedback loops can run through several operators, and there can be several of
   them.
 
@@ -612,13 +602,14 @@ assert(algorithms.define(35, {
 }))
 ```
 
-`extended = true` plays a definition in the extended mode even when it fits. Through
-this mode the DX7's 32 render sample for sample as they do normally.
+On the msfa engine, one of the DX7's 32 defined again this way sounds the same, sample
+for sample. **On the mki and opl engines, an algorithm of your own plays with the msfa
+engine's operators**, so the same definition does not have those engines' colour. The
+DX7's own 32 are played by the engine chosen, as always.
 
-The extended mode costs nothing for voices on other algorithms. Without loops, a voice
-on an extended algorithm costs about what it does on a DX7 algorithm. A loop is
-computed one sample at a time, so it costs more. On a Pi 4, with every voice on the
-algorithm:
+They cost nothing for voices on other algorithms. Without loops, a voice on one costs
+about what it does on a DX7 algorithm. A loop is computed one sample at a time, so it
+costs more. On a Pi 4, with every voice on the algorithm:
 
 | Voices on | Cost against a DX7 voice |
 |---|---|
@@ -628,15 +619,14 @@ algorithm:
 
 Loops on the plain sine with nothing modulating them from outside are computed for
 four notes at once, which is what makes them that cheap. A loop with an operator on
-another wave, or modulated from outside, is computed note by note and costs more. On
-the mki and opl engines, extended algorithms play with the msfa engine's operators.
+another wave, or modulated from outside, is computed note by note and costs more.
 
 Definitions are not saved with voices: keep them in a script in `SD:/lua/scripts/`, so
-they are there at boot. An algorithm no script has defined plays as algorithm 1. A
+they are there at boot. They go when the script is unloaded, and a definition one had
+replaced is back. An algorithm no script has defined plays as algorithm 1. A
 single voice dump and a performance keep 33-128; a 32-voice bank holds 1-32, so saving a
 voice to a bank keeps its `dx7` algorithm instead. `algorithms.clear(n)`,
-`algorithms.name(n)`, `algorithms.compile(def)` (the engine's flag bytes) and
-`algorithms.compile_ext(def)` (the extended mode's program) are there too.
+`algorithms.name(n)` and `algorithms.compile(def)` (the engine's program) are there too.
 
 ### Response curves
 
@@ -1446,8 +1436,9 @@ by such a list without changing the performance.
 ## Unloading cleanly
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
-routes, LFOs, actions, console commands, named responses, key curves, performance settings
-and SysEx handlers (`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
+routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
+performance settings and SysEx handlers (`midi.add_sysex`) go with it. A module that keeps
+things for scripts registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,

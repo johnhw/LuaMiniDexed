@@ -11,6 +11,6 @@
 . "$REPO/tests/host/luajit.sh"
 need_dexed
 
-"$LUAJIT" "$HERE/extalg-gen.lua" "$SRC" "$DEXED/src/fm_core.cpp" > "$OUT/programs"
+"$LUAJIT" "$HERE/extalg-gen.lua" "$SRC" "$REPO/tests/lua" > "$OUT/programs"
 g++ "${HostFlags[@]}" -o "$OUT/extalg-test" "$HERE/extalg-test.cpp" "$DEXED"/src/*.cpp -pthread
 "$OUT/extalg-test" < "$OUT/programs"

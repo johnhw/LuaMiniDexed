@@ -26,6 +26,7 @@ code; keep them.
 | Harmonic tables | all, odd, even series, res, script-defined | a table built on the main core from up to 16 harmonic amplitudes | no: a new table per change |
 | Morph waves | czsaw, czsquare, czpulse, czdouble, script-defined | two tables, mixed (§2.6) | yes: the mix, and velocity |
 | Noise | noise | a band of noise in quadrature around the operator | the amount and width |
+| Morphs | CZ-styled saw, square, pulse, double sine; script-defined | two tables mixed by the amount (§2.6) | yes: the amount, as a blend's |
 
 - Each operator has a wave id and two parameter bytes, `(wave, p1, p2)`, whatever the
   tier. One catalogue in Lua (`waves.lua`) lists each wave's id, name, parameters and
@@ -267,7 +268,7 @@ Wishlist §7. A morph wave has two harmonic tables and plays them mixed:
   nothing new. Changing it never rebuilds a table.
 - **It glides.** Each note's operator keeps where its mix ended (`FmOpTables`, Q16), and
   each block moves it in a line to the block's amount, a step a sample. A new note starts
-  at its own amount.
+  at its own amount; a voice edit under a held one glides too.
 - **The tables depend on p2 only** (the built-in ones: the shape's harmonic count).
   Each is an ordinary slot (§4.4), keyed `id:gen:a:p2` and `id:gen:b:p2`; Lua sets the
   operator's second slot with `md_tg_op_table2_set`. An operator with no second table

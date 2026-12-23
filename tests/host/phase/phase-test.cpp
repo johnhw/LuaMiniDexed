@@ -11,10 +11,16 @@
 //                (the phases at zero then, before the patch: every TG
 //                alike, a unison in phase until its voices were used once)
 //   key sync     PhaseRandom with the voice's key sync on: as sync
+//   restruck     PhaseRandom: a new note that takes a voice still sounding
+//                its release goes on from its phase (no click at the join)
+//
+// each on the three engines (msfa, mki, opl), whose notes keep their gains
+// in scales of their own.
 //
 // Run by phase-test.sh. Exit status 0 if all hold.
 
 #include "dexed.h"
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -61,10 +67,10 @@ struct TTG
 {
 	CDexed *pDexed;
 
-	TTG (uint32_t nSeed, uint8_t *pVoice, uint8_t uchMode)
+	TTG (uint32_t nSeed, uint8_t *pVoice, uint8_t uchMode, uint8_t uchEngine, uint8_t uchVoices = 8)
 	{
-		pDexed = new CDexed (8, Rate);
-		pDexed->setEngineType (MSFA);
+		pDexed = new CDexed (uchVoices, Rate);
+		pDexed->setEngineType (uchEngine);
 		pDexed->seedPhase (nSeed);
 		pDexed->activate ();
 		pDexed->loadVoiceParameters (pVoice);
@@ -127,14 +133,38 @@ static bool Same (TTG &rA, TTG &rB)
 	return fDiff <= fPeak * 1e-4f;
 }
 
-int main (void)
+// A voice of one still sounding its release, restruck: the largest step at
+// the join, over that of the wave itself just before it (several tries, at
+// other places in the wave)
+static float Restruck (uint8_t *pVoice, uint8_t uchEngine)
 {
+	float fJoin = 0, fUsual = 0;
+	for (unsigned s = 0; s < 24; s++)
+	{
+		TTG A (s * 7919 + 3, pVoice, Dexed::PhaseRandom, uchEngine, 1);
+		A.pDexed->keydown (60, 100);
+		A.Render (0, 20 + s);
+		A.pDexed->keyup (60);
+		A.Render (0, 2);
+		float fLast = A.Scratch[Chunk - 1];
+		for (unsigned i = 1; i < Chunk; i++) fUsual = fmaxf (fUsual, fabsf (A.Scratch[i] - A.Scratch[i - 1]));
+		A.pDexed->keydown (60, 100);
+		A.Render (0, 1);
+		fJoin = fmaxf (fJoin, fabsf (A.Scratch[0] - fLast));
+	}
+	return fJoin / fUsual;
+}
+
+static void Test (uint8_t uchEngine)
+{
+	static const char *const Name[3] = { "msfa", "mki", "opl" };
+	printf ("%s:\n", Name[uchEngine]);
 	uint8_t Free[156], Synced[156];
 	Voice (Free, false);
 	Voice (Synced, true);
 
 	{
-		TTG A (1, Free, Dexed::PhaseSync), B (2, Free, Dexed::PhaseSync);
+		TTG A (1, Free, Dexed::PhaseSync, uchEngine), B (2, Free, Dexed::PhaseSync, uchEngine);
 		A.Play (5, 40);
 		B.Play (9, 47);
 		Check (Same (A, B), "sync: the same samples, after different notes");
@@ -142,22 +172,40 @@ int main (void)
 		Check (Same (A, B), "sync: and again");
 	}
 	{
-		TTG A (1, Free, Dexed::PhaseRandom), B (2, Free, Dexed::PhaseRandom);
+		TTG A (1, Free, Dexed::PhaseRandom, uchEngine), B (2, Free, Dexed::PhaseRandom, uchEngine);
 		Check (!Same (A, B), "random: the first note of new TGs differs");
 		A.Play (5, 40);
 		B.Play (9, 47);
 		Check (!Same (A, B), "random: and after different notes");
 	}
 	{
-		TTG A (1, Free, Dexed::PhaseRandom), B (1, Free, Dexed::PhaseRandom);
+		TTG A (1, Free, Dexed::PhaseRandom, uchEngine), B (1, Free, Dexed::PhaseRandom, uchEngine);
 		Check (Same (A, B), "random: the same seed, the same phases");
 	}
 	{
-		TTG A (1, Synced, Dexed::PhaseRandom), B (2, Synced, Dexed::PhaseRandom);
+		TTG A (1, Synced, Dexed::PhaseRandom, uchEngine), B (2, Synced, Dexed::PhaseRandom, uchEngine);
 		A.Play (5, 40);
 		B.Play (9, 47);
 		Check (Same (A, B), "random, the voice's key sync on: in sync");
 	}
+	{
+		uint8_t Init[156];		// INIT VOICE (a sine), a slow release
+		Dexed D (1, Rate);
+		D.loadInitVoice ();
+		D.getVoiceData (Init);
+		Init[136] = Init[139] = Init[140] = 0;
+		Init[5 * 21 + 3] = 30;
+		float f = Restruck (Init, uchEngine);
+		printf ("(the step at the join %.2f times the wave's own)\n", f);
+		Check (f < 1.5f, "random: a voice sounding its release, restruck: its phase goes on");
+	}
+}
+
+int main (void)
+{
+	Test (MSFA);
+	Test (MKI);
+	Test (OPL);
 
 	printf ("%s\n", s_nFailed ? "FAILED" : "all ok");
 	return s_nFailed ? 1 : 0;

@@ -41,21 +41,43 @@
    noise_seed_ = (uint64_t) (uintptr_t) this << 8;
    op_ext_ = NULL;
    amount_offset_ = NULL;
-@@ -298,8 +317,11 @@
+@@ -284,6 +303,18 @@
+   }
+ }
+ 
++// MiniDexed: an operator's output level for a note: the DX7's scaling, or
++// its key curve's (the DX7II's), and the velocity
++int Dx7Note::outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const {
++  const uint8_t *p = patch + op * 21;
++  int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
++  int scaling = curve >= 1 && curve <= DX7_KEY_CURVES
++                ? key_curves[curve - 1][midinote & 127]
++                : ScaleLevel(midinote, p[8], p[9], p[10], p[11], p[12]);
++  int level = std::min(127, Env::scaleoutlevel(p[16]) + scaling) << 5;
++  return std::max(0, level + ScaleVelocity(velocity, p[15]));
++}
++
+ //void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity) {
+ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int srcnote, int porta, const Controllers *ctrls) {
+   note_logfreq_ = note_logfreq(midinote, ctrls);
+@@ -296,15 +327,7 @@
+       rates[i] = patch[off + i];
+       levels[i] = patch[off + 4 + i];
      }
-     int outlevel = patch[off + 16];
-     outlevel = Env::scaleoutlevel(outlevel);
+-    int outlevel = patch[off + 16];
+-    outlevel = Env::scaleoutlevel(outlevel);
 -    int level_scaling = ScaleLevel(midinote, patch[off + 8], patch[off + 9],
 -                                   patch[off + 10], patch[off + 11], patch[off + 12]);
-+    int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
-+    int level_scaling = curve >= 1 && curve <= DX7_KEY_CURVES
-+                        ? key_curves[curve - 1][midinote & 127]   // MiniDexed: the DX7II's
-+                        : ScaleLevel(midinote, patch[off + 8], patch[off + 9],
-+                                     patch[off + 10], patch[off + 11], patch[off + 12]);
-     outlevel += level_scaling;
-     outlevel = std::min(127, outlevel);
-     outlevel = outlevel << 5;
-@@ -327,6 +349,33 @@
+-    outlevel += level_scaling;
+-    outlevel = std::min(127, outlevel);
+-    outlevel = outlevel << 5;
+-    outlevel += ScaleVelocity(velocity, patch[off + 15]);
+-    outlevel = std::max(0, outlevel);
++    int outlevel = outLevel(patch, op, midinote, velocity);
+     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
+     env_[op].init((const int32_t*)rates, (const int32_t*)levels, outlevel, rate_scaling);
+     initEgShift(op, outlevel);
+@@ -327,6 +350,33 @@
      levels[i] = patch[130 + i];
    }
    pitchenv_.set((const int32_t *)rates, (const int32_t*)levels);
@@ -89,7 +111,7 @@
    algorithm_ = patch[134];
    int feedback = patch[135];
    fb_shift_ = feedback != 0 ? FEEDBACK_BITDEPTH - feedback : 16;
-@@ -354,8 +403,11 @@
+@@ -354,8 +404,11 @@
    int32_t pmod_2 = (int32_t)(((int64_t)ctrls->pitch_mod * (int64_t)senslfo) >> 14);
    pmod_2 = abs(pmod_2);
    int32_t pitch_mod = std::max(pmod_1, pmod_2);
@@ -103,20 +125,23 @@
  
    // ---- PITCH BEND ----
    int pitchbend = ctrls->values_[kControllerPitch];
-@@ -520,8 +572,11 @@
+@@ -518,15 +571,7 @@
+       rates[i] = patch[off + i];
+       levels[i] = patch[off + 4 + i];
      }
-     int outlevel = patch[off + 16];
-     outlevel = Env::scaleoutlevel(outlevel);
+-    int outlevel = patch[off + 16];
+-    outlevel = Env::scaleoutlevel(outlevel);
 -    int level_scaling = ScaleLevel(midinote, patch[off + 8], patch[off + 9],
 -                                   patch[off + 10], patch[off + 11], patch[off + 12]);
-+    int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
-+    int level_scaling = curve >= 1 && curve <= DX7_KEY_CURVES
-+                        ? key_curves[curve - 1][midinote & 127]   // MiniDexed: the DX7II's
-+                        : ScaleLevel(midinote, patch[off + 8], patch[off + 9],
-+                                     patch[off + 10], patch[off + 11], patch[off + 12]);
-     outlevel += level_scaling;
-     outlevel = std::min(127, outlevel);
-     outlevel = outlevel << 5;
+-    outlevel += level_scaling;
+-    outlevel = std::min(127, outlevel);
+-    outlevel = outlevel << 5;
+-    outlevel += ScaleVelocity(velocity, patch[off + 15]);
+-    outlevel = std::max(0, outlevel);
++    int outlevel = outLevel(patch, op, midinote, velocity);
+     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
+     env_[op].update((const int32_t*)rates, (const int32_t*)levels, (int32_t)outlevel, rate_scaling);
+     initEgShift(op, outlevel);
 --- a/src/dx7note.h
 +++ b/src/dx7note.h
 @@ -47,8 +47,18 @@
@@ -162,7 +187,15 @@
      // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
      // note's velocity sets it (op 0 is OP6, as params_)
      const OpExt *op_ext_;
-@@ -185,6 +201,8 @@
+@@ -162,6 +178,7 @@
+     uint32_t ext_seen_;
+     uint8_t note_amount_[6];
+     void initAmounts(int velocity);
++    int outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const;
+     // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
+     // each note of this voice, and each of its operators, a new one
+     uint64_t noise_seed_;
+@@ -185,6 +202,8 @@
      const int32_t *table_[6];
      int32_t porta_curpitch_[6];
      int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning

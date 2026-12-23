@@ -12,7 +12,8 @@
 // - the pitch EG's range: 2, 1 and 1/2 octaves, a quarter, an eighth and a
 //   sixteenth of the DX7's 8; by velocity, in proportion to it.
 // - an operator's gain (Dexed::setOpGain, the opN.gain target): 0 as none,
-//   sample for sample; -16, 12 dB quieter; +8, 6 dB louder.
+//   sample for sample; -16, 12 dB quieter; +8, 6 dB louder; +60, silent all
+//   the same once its release has ended.
 
 #include "synth.h"
 #include "sin.h"
@@ -253,6 +254,29 @@ int main (void)
 	s_Gain[0] = 0;
 	snprintf (what, sizeof what, "gain -16: %.2f dB; +8: %.2f dB (want -12, +6)", down, up);
 	Check (fabs (down + 12) < 0.3 && fabs (up - 6) < 0.3, what);
+
+	// ... raised, the note still ends: at the envelope's floor it is not
+	{
+		s_Gain[0] = 60;
+		Dx7Note note;
+		note.setOpExt (s_Ext, s_Offsets, s_Tables);
+		note.setOpGain (s_Gain);
+		note.init (voice, 69, 100, 69, -1, &s_Ctrls);
+		memset (s_Out, 0, sizeof s_Out);
+		for (unsigned b = 0; b < Blocks; b++)
+		{
+			if (b == 20) note.keyup ();
+			note.compute (s_Out + b * _N_, 1 << 23, 0, &s_Ctrls);
+		}
+		VoiceStatus Status;
+		note.peekVoiceStatus (Status);
+		int32_t nLeft = 0;
+		for (unsigned i = (Blocks - 10) * _N_; i < Blocks * _N_; i++) nLeft = abs (s_Out[i]) > nLeft ? abs (s_Out[i]) : nLeft;
+		snprintf (what, sizeof what, "gain +60, after the release: silent (%d), and counted so (%u, to %d)",
+			  nLeft, (unsigned) Status.amp[5], VOICE_SILENCE_LEVEL);
+		Check (nLeft == 0 && Status.amp[5] <= VOICE_SILENCE_LEVEL && Status.ampStep[5] == 4, what);
+		s_Gain[0] = 0;
+	}
 
 	printf ("%s\n", s_nFailed ? "FAILED" : "all passed");
 	return s_nFailed ? 1 : 0;

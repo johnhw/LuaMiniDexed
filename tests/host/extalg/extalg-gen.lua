@@ -1,31 +1,18 @@
 -- The programs extalg-test.cpp plays, from lua/algorithms.lua's compiler:
--- each of the DX7's 32 (FmCore's table, read from fm_core.cpp) in the
--- extended mode, and the shapes only it plays. A line each: a name, then
--- the bytes (md_algorithm_set_ext's). Usage: luajit extalg-gen.lua SRC FM_CORE_CPP
-local src, core = arg[1], arg[2]
+-- each of the DX7's 32 (tests/lua/dx7algs.lua), and shapes of others. A
+-- line each: a name, then the bytes (md_algorithm_set's).
+-- Usage: luajit extalg-gen.lua SRC TESTS_LUA
+local src, tests = arg[1], arg[2]
 package.path = src .. "/lua/?.lua;" .. package.path
-package.preload.native = function()
-  return { md_algorithm_set = function() return 1 end, md_algorithm_set_ext = function() return 1 end }
-end
+package.preload.native = function() return { md_algorithm_set = function() return 1 end } end
 local alg = require "algorithms"
 
 local function emit(name, def)
-  local p = assert(alg.compile_ext(def))
-  print(name .. " " .. table.concat(p, " "))
+  print(name .. " " .. table.concat(assert(alg.compile(def)), " "))
 end
 
-local n = 0
-for line in io.lines(core) do
-  local a, b, c, d, e, f, num = line:match(
-    "{ { (0x%x+), (0x%x+), (0x%x+), (0x%x+), (0x%x+), (0x%x+) } }, // (%d+)$")
-  if a and tonumber(num) <= 32 then
-    local def = alg.decompile { tonumber(a), tonumber(b), tonumber(c), tonumber(d), tonumber(e), tonumber(f) }
-    def.extended = true
-    emit("dx7-" .. num, def)
-    n = n + 1
-  end
-end
-assert(n == 32, "the DX7's 32 in fm_core.cpp: " .. n)
+local dx7 = dofile(tests .. "/dx7algs.lua")
+for n = 1, 32 do emit("dx7-" .. n, dx7[n]) end
 
 -- algorithm 4's shape with its loop through OP6, OP5, OP4 (at the voice's
 -- level, and at 0: none)
@@ -53,12 +40,12 @@ local stacks = { [1] = { 2 }, [3] = { 4 } }
 emit("selfs", { mod = stacks, out = { 1, 3, 5, 6 }, feedback = { 2, 4, { from = 6, to = 6, level = 4 } } })
 emit("selfs-off", { mod = stacks, out = { 1, 3, 5, 6 },
                     feedback = { { from = 2, to = 2, level = 0 }, { from = 4, to = 4, level = 0 } } })
-emit("selfs-none", { mod = stacks, out = { 1, 3, 5, 6 }, extended = true })
+emit("selfs-none", { mod = stacks, out = { 1, 3, 5, 6 } })
 emit("six", { out = { 1, 2, 3, 4, 5, 6 }, feedback = { 1, 2, 3, 4, 5, 6 } })
 
 -- what the compiler refuses
 local function refused(def, want)
-  local p, err = alg.compile_ext(def)
+  local p, err = alg.compile(def)
   io.stderr:write(("refused %-40s %s\n"):format(want, tostring(err)))
   assert(not p and err:find(want, 1, true), "not refused: " .. want .. " (" .. tostring(err) .. ")")
 end
