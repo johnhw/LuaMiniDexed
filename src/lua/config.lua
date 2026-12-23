@@ -577,11 +577,6 @@ local function board_settings(name, platform, warnings)
   return root
 end
 
--- The settings whose default (when the file leaves them nil) depends on
--- the platform or on other settings, and their checks against the
--- platform: { path, function(settings, platform, warnings, from_preset) },
--- in order, after every row is read (from_preset: { [path] = true } for
--- the values engine.preset gave)
 -- The TGs and the notes per TG when the settings leave them out, for each
 -- Pi model (platform.Model): tone_generators, and the polyphony that
 -- engine.tone_generators TGs get, polyphony for any count up to notes /
@@ -612,14 +607,19 @@ function M.default_polyphony(platform, tgs)
   return math.max(1, math.min(n, platform.MaxNotes))
 end
 
+-- The settings whose default (when the file leaves them nil) depends on
+-- the platform or on other settings, and their checks against the
+-- platform: { path, function(settings, platform, warnings, from_preset) },
+-- in order, after every row is read (from_preset: { [path] = true } for
+-- the values engine.preset gave)
 M.Derived = {
   -- the hostname as a DNS label (letters, digits, -): DHCP and mDNS take no
   -- other (a space or "!" was kept: D-O11)
   { "network.hostname", function(c, platform, warnings)
     local h = c.network.hostname
-    if h == nil or h == "" then c.network.hostname = "MiniDexed"; return end  -- (empty: the default)
+    if h == nil or h == "" then c.network.hostname = M.default("network.hostname") return end
     local fixed = h:gsub("%.local$", ""):gsub("[^%w%-]", "-")
-    if fixed == "" then fixed = "MiniDexed" end
+    if fixed == "" then fixed = M.default("network.hostname") end
     if fixed ~= h then
       warnings[#warnings + 1] = ("network.hostname: %q has characters a name on the network cannot: %q")
         :format(h, fixed)
@@ -994,8 +994,7 @@ end
 M.row = schema_row              -- a setting's schema row, by path (nil: none)
 
 -- { paths, fn, owner }. Never changed: a change makes a new list, so that
--- a handler may add or remove some while they run (and a run makes no
--- garbage: a CC mapped to a setting sets it for every message)
+-- a handler may add or remove some while they run
 local handlers = {}
 
 function M.on_change(paths, fn)

@@ -192,10 +192,10 @@ do
   local require_ = require
   _G.require = function(name)
     if package.loaded[name] ~= nil then return require_(name) end
-    local owner, current = hooks.owner, hooks.current
-    hooks.owner, hooks.current = nil, nil
+    local current = hooks.current
+    hooks.current = nil
     local ok, m = pcall(require_, name)
-    hooks.owner, hooks.current = owner, current
+    hooks.current = current
     if not ok then
       -- (LuaJIT leaves a marker that fails every later require: a
       -- module that failed once, out of memory say, may load later)
@@ -738,8 +738,6 @@ local function read(device, cable, data, n)
   local text = outgoing
   local from = seq * M.SendChunk
   if not text or from >= #text then return St.no_transfer, seq end
-  local size = 12 + math.ceil(M.SendChunk * 8 / 7)
-  if ffi.sizeof(send_buf) < size then send_buf = ffi.new("uint8_t[?]", size) end
   local i = send_head(Read)
   i = put_number(send_buf, i, seq, 2)
   local last = math.min(from + M.SendChunk, #text)

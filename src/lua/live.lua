@@ -198,7 +198,7 @@ end
 local function reset()
   for name in pairs(M.pending) do cancel(name) end
 end
-hooks.on_release("live", function() end, reset)
+hooks.on_release("live", nil, reset)
 
 function M.configure(cfg)
   M.enabled = cfg.lua.live_reload

@@ -336,9 +336,9 @@ function M.run(log)
   -- a periodic task of the script's, on a scheduler of the test's own
   local now = 0
   local s2 = sched.new(function() return now end)
-  hooks.owner = "t_slow"
+  hooks.current = "t_slow"
   s2:every(1, function() test_spin() end)
-  hooks.owner = nil
+  hooks.current = nil
   for _ = 1, 3 do now = now + 1000; s2:run() end
   check("slow task cancelled", #s2:list(), 0)
   hooks.off("t.slow", "builtin")

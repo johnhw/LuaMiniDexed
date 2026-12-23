@@ -122,9 +122,9 @@ function M.run(log)
         "past the TG count: left out")
 
   -- a script's route, apart from the performance's
-  hooks.owner = "myscript"
+  hooks.current = "myscript"
   local r = modmatrix.route { source = "aftertouch", target = "volume" }        -- every TG
-  hooks.owner = nil
+  hooks.current = nil
   check(r and #modmatrix.routes() == 2, "a script's route")
   modmatrix.set(nil)
   check(#modmatrix.routes() == 1, "set(nil) leaves the script's")
@@ -146,7 +146,7 @@ function M.run(log)
 
   -- a script's sources: by name, as a function, named before made
   modmatrix.clear()
-  hooks.owner = "drifter"
+  hooks.current = "drifter"
   local walk = 0.25
   check(modmatrix.source("walk", function() return walk end), "a source by name")
   check(not modmatrix.source("mod_wheel", function() return 0 end), "not a built-in's name")
@@ -154,7 +154,7 @@ function M.run(log)
   modmatrix.route { source = "walk", target = "pan", tg = 1, depth = 50 }
   modmatrix.route { source = function(t) return 0.5 end, target = "resonance", tg = 1, depth = 40 }
   modmatrix.route { source = "later", target = "cutoff", tg = 1, depth = 20 }
-  hooks.owner = nil
+  hooks.current = nil
   pan = curves.setting("pan", 1)
   res = curves.setting("resonance", 1)
   cutoff = curves.setting("cutoff", 1)
@@ -163,19 +163,19 @@ function M.run(log)
   check(near(value("resonance", 1), math.min(99, res + 20)), "a function's value")
   check(near(value("cutoff", 1), cutoff), "a source not made yet: 0")
   walk = -0.25
-  hooks.owner = "drifter"
+  hooks.current = "drifter"
   modmatrix.source("later", function() return 1 end)
-  hooks.owner = nil
+  hooks.current = nil
   run()
   check(near(value("pan", 1), math.min(127, math.max(0, pan - 12.5))), "the source moves it")
   check(near(value("cutoff", 1), math.min(99, cutoff + 20)), "made later: it moves it")
   check(#modmatrix.sources() == 2, "two sources listed")
 
   -- a failing source is turned off, the others go on
-  hooks.owner = "drifter"
+  hooks.current = "drifter"
   modmatrix.source("later", function() error("boom") end)
   modmatrix.source("walk", function() return "a string" end)
-  hooks.owner = nil
+  hooks.current = nil
   run()
   check(near(value("cutoff", 1), cutoff), "the failing source: 0")
   check(near(value("pan", 1), pan), "no number: 0")

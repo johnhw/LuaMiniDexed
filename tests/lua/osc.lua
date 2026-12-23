@@ -205,9 +205,9 @@ function M.run(log)
 
   -- 5. Actions and the tempo
   local ran = {}
-  hooks.owner = "t_osc"
+  hooks.current = "t_osc"
   actions.register("t_act", function(amount) ran[#ran + 1] = tostring(amount) end)
-  hooks.owner = nil
+  hooks.current = nil
   send("/action/t_act")
   send("/action/t_act", osc.float(1))
   send("/action/t_act", osc.float(0))           -- let go: nothing

@@ -52,7 +52,7 @@ local ui = require "ui"
 local sched = require "sched"
 local hooks = require "hooks"
 local util = require "util"
--- Main is required where used, as it requires this module; demo and
+-- Main is required where used, as it requires this module; demo, smfplay and
 -- inspect too, as the boot does not load them.
 
 local M = {}
@@ -694,7 +694,7 @@ commands.test = { function(args)
   local start = clock_us()
   -- a test may take seconds in one go
   local watchdog = native.md_watchdog_enable(0)
-  -- (outside any handler: a test sets hooks.owner to act as a script)
+  -- (outside any handler: a test sets hooks.current to act as a script)
   local current = hooks.current
   hooks.current = nil
   local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)

@@ -78,8 +78,8 @@ M.sections = {
   { "modules", "Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start" },
 }
 
--- The settings: { path, kind, default, comment, min = , max = , choices =,
--- live = }
+-- The settings: { path, kind, default, comment, min = , max = , values =,
+-- choices =, channels =, max_length =, live = }
 --   path:    where it is in the file and the resolved table (section.name)
 --   kind:    "number" (whole), "real" (decimals allowed): from min to max
 --              (a value out of range is kept to it, with a warning);
@@ -89,13 +89,14 @@ M.sections = {
 --              channels choices those it may be); "ip" (a string
 --              "a.b.c.d" or { a, b, c, d }); "cc_map" (midi.cc);
 --            "thru", "route", "buttons", "encoders", "panes" (the lists
---              below);
+--              below); "pad_bindings" (gamepad.bindings);
 --            "modules" (module constants)
 --   default: nil means none (no pin, no address: the hardware is not
 --            there) or, where the comment says, one the platform decides;
 --            a table is copied for each load
 --   comment: what it is, for src/config/minidexed.lua (which
 --            tools/ini2lua.py writes from these rows, ranges and all)
+--   values:  the only numbers it may be, of those from min to max
 --   max_length: a string's longest (a longer one is cut, with a warning;
 --            network.hostname: DHCP's limit)
 --   live:    true for a setting read each time it is used, so config.set

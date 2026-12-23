@@ -22,7 +22,7 @@
 --                                  The runner of hooks, tasks, setting
 --                                  handlers, commands and actions
 --   hooks.remove_owner(owner)      remove every handler of a script
---   hooks.on_release(name, fn, reset)  a module's release, fn(owner):
+--   hooks.on_release(name, fn, reset)  a module's release, fn(owner) (nil: none):
 --                                  what it keeps of a script's goes (its
 --                                  tasks, curves, routes, actions,
 --                                  commands, ...); reset(), if given: all
@@ -152,15 +152,12 @@
 --       the name on the network (net.name(): network.hostname, or
 --       "MiniDexed-Llama" if another host has that)
 --   osc.message (address, args, msg)
---       an OSC message, before osc.map and the built-in addresses
---       (declared by osc.lua). true: used up.
+--       an OSC message (osc.lua), before osc.map and the built-in
+--       addresses. true: used up.
 --   screen.layout (panes)
 --       the HDMI screen's background was cleared and its frames drawn
 --       (screen.lua): draw what a script keeps there (headers, pictures).
 --       Run after each layout, and again whenever its handlers change
---   osc.message (address, args, msg)
---       an OSC message arrived (osc.lua), before the built-in addresses.
---       true: used up
 --   print (text)
 --       a line printed (logging.lua: print's arguments joined by tabs, as
 --       print writes them), also when the log level is off: the screen's
@@ -207,18 +204,15 @@ end
 
 local M = {}
 
-M.owner = nil           -- a script whose things are being made (tests set it;
-      -- scripts.lua runs a script as hooks.current)
-M.current = nil         -- the owner of the handler running (sched.lua uses it);
+M.current = nil         -- the owner of the handler running, or the script loading;
       -- false: MiniDexed's own handler is running
 
 -- Whose is what is made now: the one whose handler, task or menu item is
--- running, else the script loading (nil: MiniDexed's own). A handler of
+-- running, or the script loading (nil: MiniDexed's own). A handler of
 -- MiniDexed's that runs while a script loads (a config.on_change, say)
 -- makes MiniDexed's, which stay when the script goes.
 function M.owner_now()
-  if M.current ~= nil then return M.current or nil end
-  return M.owner
+  return M.current or nil
 end
 
 local traceback = debug.traceback
@@ -386,7 +380,7 @@ end
 function M.release(owner)
   M.remove_owner(owner)
   for _, r in ipairs(releases) do
-    call(("%s: releasing %s"):format(r[1], tostring(owner)), r[2], owner)
+    if r[2] then call(("%s: releasing %s"):format(r[1], tostring(owner)), r[2], owner) end
   end
 end
 
