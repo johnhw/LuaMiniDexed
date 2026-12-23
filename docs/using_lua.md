@@ -627,7 +627,8 @@ another wave, or modulated from outside, is computed note by note and costs more
 the mki and opl engines, extended algorithms play with the msfa engine's operators.
 
 Definitions are not saved with voices: keep them in a script in `SD:/lua/scripts/`, so
-they are there at boot. An algorithm no script has defined plays as algorithm 1. A
+they are there at boot. They go when the script is unloaded, and a definition one had
+replaced is back. An algorithm no script has defined plays as algorithm 1. A
 single voice dump and a performance keep 33-128; a 32-voice bank holds 1-32, so saving a
 voice to a bank keeps its `dx7` algorithm instead. `algorithms.clear(n)`,
 `algorithms.name(n)`, `algorithms.compile(def)` (the engine's flag bytes) and
@@ -1394,7 +1395,7 @@ by such a list without changing the performance.
 ## Unloading cleanly
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
-routes, actions, console commands, named responses and SysEx handlers
+routes, actions, console commands, named responses, waves, algorithms and SysEx handlers
 (`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it

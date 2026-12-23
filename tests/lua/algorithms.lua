@@ -11,13 +11,15 @@
 -- plays. The extended mode: the DX7's 32 played by it render as
 -- themselves; a loop through three operators plays, on every engine, its
 -- level its own; shapes only it plays; two loops, and operators on
--- themselves, on every engine; its refusals. Leaves 33-128
--- undefined.
+-- themselves, on every engine; its refusals. A lone operator's feedback
+-- in a table plays as its number. A script's definitions go with it, and
+-- what they replaced is back. Leaves 33-128 undefined.
 
 local ffi = require "ffi"
 local bit = require "bit"
 local N = require "native"
 local alg = require "algorithms"
+local hooks = require "hooks"
 local voices = require "voices"
 local hash = require "tests.hash"
 
@@ -205,6 +207,29 @@ function M.run(log)
         and N.md_algorithm_set_ext(32, ffi.new("uint8_t[19]", { 1, 1, 0, 0, 8, 1, 0, 0, 1, 2, 3, 4, 5 }), 19) == 0
         and N.md_algorithm_set_ext(39, ffi.new("uint8_t[19]", { 1, 1, 0, 0, 8, 1, 0, 0, 1, 2, 3, 4, 5 }), 19) == 0,
         "the engine refuses programs that are not valid, and 1-32")
+
+  -- one operator onto itself, in a table with nothing else: as its number
+  for i, fb in ipairs { { 6 }, { from = 6, to = 6 }, { { from = 6, to = 6 } } } do
+    d5.feedback = fb
+    check(alg.define(42, d5) and not alg.defined[42].extended and render(42, 1) == render(5, 1),
+          ("feedback on OP6 alone, written as a table (%d): as 6"):format(i))
+  end
+  d5.feedback = { from = 6, to = 6, level = 3 }
+  check(alg.define(42, d5) and alg.defined[42].extended, "with a level of its own: extended")
+
+  -- a script's go when it does, in any order; what one replaced is back
+  local function as(owner, n, def) return select(2, hooks.as(owner, alg.define, n, def)) end
+  d5.feedback = 6
+  check(as("t_a", 43, d5) and as("t_b", 43, loop) and as("t_b", 43, shape) and render(43, 0) == h34,
+        "43: one script's, then another's, twice")
+  hooks.release("t_b")
+  check(alg.name(43) == "copy of 5" and render(43, 0) == render(5, 0), "the second unloaded: the first's is back")
+  as("t_b", 43, loop)
+  hooks.release("t_a")
+  check(alg.name(43) == "loop 4-6" and render(43, 0) == render(36, 0), "the first unloaded: the second's stays")
+  hooks.release("t_b")
+  check(not alg.defined[43] and render(43, 0) == render(1, 0), "both unloaded: as algorithm 1")
+  check(alg.defined[34] and render(34, 0) == h34, "MiniDexed's own (34) stays")
 
   for n = alg.First, alg.Last do alg.clear(n) end
   check(next(alg.defined) == nil, "cleared")

@@ -64,26 +64,32 @@
 -- with the msfa engine's operators).
 --
 -- The definitions are not saved: a script defines them (SD:/lua/scripts,
--- run at boot). Lua's start makes 33-128 algorithm 1 again; a voice on an
--- algorithm no script has defined plays as algorithm 1.
+-- run at boot), and they go when it is unloaded (hooks.on_release): what
+-- one replaced is back. Lua's start makes 33-128 algorithm 1 again; a voice
+-- on an algorithm no script has defined plays as algorithm 1.
 
 local ffi = require "ffi"
 local native = require "native"
 local bit = require "bit"
+local hooks = require "hooks"
+local util = require "util"
 
 local M = {}
 
 M.First, M.Last = 33, 128
-M.defined = {}                  -- [n] = { name, dx7, def, flags }
+M.defined = {}                  -- [n] = { name, dx7, def, flags or program, extended,
+                                -- owner, replaced: another's it took the place of }
 
 local Flags = ffi.new("uint8_t[6]")
+
+local function bad_op(op) return type(op) ~= "number" or op ~= math.floor(op) or op < 1 or op > 6 end
 
 local function op_list(v, what)
   if type(v) == "number" then v = { v } end
   if type(v) ~= "table" then return nil, what .. ": an operator or a list of them" end
   local out, seen = {}, {}
   for _, op in ipairs(v) do
-    if type(op) ~= "number" or op ~= math.floor(op) or op < 1 or op > 6 then
+    if bad_op(op) then
       return nil, ("%s: %s is not an operator (1-6)"):format(what, tostring(op))
     end
     if not seen[op] then seen[op] = true; out[#out + 1] = op end
@@ -92,42 +98,63 @@ local function op_list(v, what)
   return out
 end
 
-function M.compile(def)
+-- A definition's operators, checked: mods [op] = { the operators modulating
+-- it } (none: nil), targets [op] = { those it modulates }, heard [op] =
+-- true; or nil and why
+local function parse(def)
   if type(def) ~= "table" then return nil, "a definition: a table" end
-  local mod, heard, modulates = {}, {}, {}
   if def.mod ~= nil and type(def.mod) ~= "table" then return nil, "mod: { [op] = { operators } }" end
+  local mods, targets, heard = {}, {}, {}
+  for op = 1, 6 do targets[op] = {} end
   for t, list in pairs(def.mod or {}) do
-    if type(t) ~= "number" or t ~= math.floor(t) or t < 1 or t > 6 then
-      return nil, ("mod[%s]: not an operator (1-6)"):format(tostring(t))
-    end
+    if bad_op(t) then return nil, ("mod[%s]: not an operator (1-6)"):format(tostring(t)) end
     local l, err = op_list(list, ("mod[%d]"):format(t))
     if not l then return nil, err end
     for _, m in ipairs(l) do
       if m == t then return nil, ("OP%d modulates itself: that is feedback"):format(t) end
-      if m < t then
-        return nil, ("OP%d modulates OP%d: a modulator needs the higher number (the engine plays OP6 first)"):format(m, t)
-      end
-      modulates[m] = true
+      table.insert(targets[m], t)
     end
-    if #l > 0 then mod[t] = l end
+    if #l > 0 then mods[t] = l end
   end
   local out, err = op_list(def.out, "out")
   if not out then return nil, err end
   if #out == 0 then return nil, "out: no operator is heard" end
   for _, op in ipairs(out) do heard[op] = true end
   for op = 1, 6 do
-    if heard[op] and modulates[op] then
-      return nil, ("OP%d is heard and modulates: the engine has one output for each"):format(op)
-    end
-    if not heard[op] and not modulates[op] then
+    if not heard[op] and #targets[op] == 0 then
       return nil, ("OP%d is neither heard nor modulates anything"):format(op)
     end
   end
+  return mods, targets, heard
+end
+
+-- def.feedback, one operator onto itself with no level or trim of its own
+-- as its number: { 6 } and { from = 6, to = 6 } are 6
+local function feedback_of(def)
   local fb = def.feedback
-  if fb ~= nil then
-    if type(fb) ~= "number" or fb ~= math.floor(fb) or fb < 1 or fb > 6 then
-      return nil, "feedback: an operator (1-6)"
+  if type(fb) == "table" and #fb == 1 and fb.from == nil and fb.to == nil then fb = fb[1] end
+  if type(fb) == "table" and fb.from ~= nil and fb.from == fb.to and fb.level == nil and fb.trim == nil then
+    fb = fb.from
+  end
+  return fb
+end
+
+function M.compile(def)
+  local mod, targets, heard = parse(def)
+  if not mod then return nil, targets end
+  for op = 1, 6 do
+    for _, t in ipairs(targets[op]) do
+      if op < t then
+        return nil, ("OP%d modulates OP%d: a modulator needs the higher number (the engine plays OP6 first)"):format(op, t)
+      end
     end
+    if heard[op] and #targets[op] > 0 then
+      return nil, ("OP%d is heard and modulates: the engine has one output for each"):format(op)
+    end
+  end
+  local fb = feedback_of(def)
+  if fb ~= nil then
+    if bad_op(fb) then return nil, "feedback: an operator (1-6)" end
     if mod[fb] then
       return nil, ("feedback on OP%d, which is modulated: only on an operator nothing modulates"):format(fb)
     end
@@ -215,27 +242,9 @@ end
 
 -- The extended mode's program (md_algorithm_set_ext's bytes), or nil and
 -- why
-local function bad_op(t) return type(t) ~= "number" or t ~= math.floor(t) or t < 1 or t > 6 end
 function M.compile_ext(def)
-  if type(def) ~= "table" then return nil, "a definition: a table" end
-  if def.mod ~= nil and type(def.mod) ~= "table" then return nil, "mod: { [op] = { operators } }" end
-  local mods, targets = {}, {}                  -- [t] = { m... }; [m] = { t... }
-  for op = 1, 6 do targets[op] = {} end
-  for t, list in pairs(def.mod or {}) do
-    if bad_op(t) then return nil, ("mod[%s]: not an operator (1-6)"):format(tostring(t)) end
-    local l, err = op_list(list, ("mod[%d]"):format(t))
-    if not l then return nil, err end
-    for _, m in ipairs(l) do
-      if m == t then return nil, ("OP%d modulates itself: that is feedback"):format(t) end
-      table.insert(targets[m], t)
-    end
-    if #l > 0 then mods[t] = l end
-  end
-  local out, err = op_list(def.out, "out")
-  if not out then return nil, err end
-  if #out == 0 then return nil, "out: no operator is heard" end
-  local heard = {}
-  for _, op in ipairs(out) do heard[op] = true end
+  local mods, targets, heard = parse(def)
+  if not mods then return nil, targets end
 
   -- the loops: each one's operators in order, to first
   local fbs = def.feedback
@@ -286,9 +295,9 @@ function M.compile_ext(def)
     end
     loops[#loops + 1] = x
   end
-  local in_chain, prev = {}, {}         -- prev: the operator before in its loop
+  local prev = {}                       -- the operator before in its loop
   for _, x in ipairs(loops) do
-    for i, op in ipairs(x.ops) do in_chain[op] = i; prev[op] = x.ops[i - 1] end
+    for i, op in ipairs(x.ops) do prev[op] = x.ops[i - 1] end
   end
 
   -- the nodes: each loop, each other operator; node[op]
@@ -303,12 +312,6 @@ function M.compile_ext(def)
       local x = { ops = { op } }
       nodes[#nodes + 1] = x
       node[op] = x
-    end
-  end
-  for op = 1, 6 do
-    local internal = in_chain[op] and in_chain[op] < #loop_of[op].ops
-    if not internal and not heard[op] and #targets[op] == 0 then
-      return nil, ("OP%d is neither heard nor modulates anything"):format(op)
     end
   end
 
@@ -405,6 +408,16 @@ local function slot(n)
   return n
 end
 
+-- Algorithm n in the engine as definition d (M.defined's) has it, or as
+-- algorithm 1 (nil); false if the engine refused it
+local function send(n, d)
+  if d and d.program then
+    return native.md_algorithm_set_ext(n, ffi.new("uint8_t[?]", #d.program, d.program), #d.program) == 1
+  end
+  if d then for i = 1, 6 do Flags[i - 1] = d.flags[i] end end
+  return native.md_algorithm_set(n, d and Flags or nil) == 1
+end
+
 function M.define(n, def)
   local ok, err = slot(n)
   if not ok then return nil, err end
@@ -414,33 +427,41 @@ function M.define(n, def)
   if type(dx7) ~= "number" or dx7 ~= math.floor(dx7) or dx7 < 1 or dx7 > 32 then
     return nil, "dx7: a DX7 algorithm, 1-32"
   end
-  local flags, prog
-  if not def.extended and type(def.feedback) ~= "table" then flags = M.compile(def) end
-  if flags then
-    for i = 1, 6 do Flags[i - 1] = flags[i] end
-    if native.md_algorithm_set(n, Flags) ~= 1 then
-      return nil, ("algorithm %d: the engine refused it"):format(n)
-    end
-  else
-    prog, err = M.compile_ext(def)
-    if not prog then return nil, ("algorithm %d: %s"):format(n, err) end
-    local buf = ffi.new("uint8_t[?]", #prog, prog)
-    if native.md_algorithm_set_ext(n, buf, #prog) ~= 1 then
-      return nil, ("algorithm %d: the engine refused it"):format(n)
-    end
+  -- (the engine's own way if it fits, which a loop's table never does)
+  local d = { name = def.name, dx7 = dx7, def = def, owner = hooks.owner_now() }
+  if not def.extended then d.flags = M.compile(def) end
+  if not d.flags then
+    d.program, err = M.compile_ext(def)
+    if not d.program then return nil, ("algorithm %d: %s"):format(n, err) end
   end
-  M.defined[n] = { name = def.name, dx7 = dx7, def = def, flags = flags, program = prog,
-                   extended = prog ~= nil }
+  d.extended = d.program ~= nil
+  if not send(n, d) then return nil, ("algorithm %d: the engine refused it"):format(n) end
+  -- (another script's, back when this one goes; not its own from before.
+  -- MiniDexed's own, the console's, never goes)
+  d.replaced = d.owner and util.unstack(M.defined[n], d.owner)
+  M.defined[n] = d
   return true
 end
 
 function M.clear(n)
   local ok, err = slot(n)
   if not ok then return nil, err end
-  native.md_algorithm_set(n, nil)
+  send(n, nil)
   M.defined[n] = nil
   return true
 end
+
+-- A script's definitions go with it (hooks.release)
+function M.release(owner)
+  for n, d in pairs(M.defined) do
+    local top = util.unstack(d, owner)
+    if top ~= d then
+      M.defined[n] = top
+      send(n, top)
+    end
+  end
+end
+hooks.on_release("algorithms", M.release)
 
 function M.name(n)
   local d = M.defined[n]
