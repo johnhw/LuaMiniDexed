@@ -7,12 +7,7 @@
 #
 # Usage: tests/host/reverb/reverb-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-OUT=${TMPDIR:-/tmp}/reverb-test.$$
-mkdir -p "$OUT"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
 
 g++ -O2 -Wall -I"$HERE" -I"$SRC/audio" -I"$SRC/support" -o "$OUT/reverb-test" \
 	"$HERE/reverb-test.cpp" "$SRC/audio/effect_dattorro.cpp" "$SRC/audio/effect_platervbstereo.cpp"

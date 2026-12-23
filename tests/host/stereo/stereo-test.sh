@@ -4,12 +4,7 @@
 #
 # Usage: tests/host/stereo/stereo-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-OUT=${TMPDIR:-/tmp}/stereo-test.$$
-mkdir -p "$OUT"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
 
 g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -o "$OUT/stereo-test" \
 	"$HERE/stereo-test.cpp" "$SRC/audio/effect_stereo.cpp"

@@ -9,7 +9,6 @@
 #
 # Usage: tests/host/deploy/deploy-test.sh
 #
-HERE=$(cd "$(dirname "$0")" && pwd)
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
-timeout 120 python3 "$HERE/deploy-test.py" "$WORK"
+. "$(dirname "$0")/../lib.sh"
+
+timeout 120 python3 "$HERE/deploy-test.py" "$OUT"

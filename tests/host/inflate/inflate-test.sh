@@ -8,17 +8,12 @@
 #
 # Usage: tests/host/inflate/inflate-test.sh
 #
-set -e
-export ASAN_OPTIONS=detect_leaks=0
-HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../../.." && pwd)
-WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+. "$(dirname "$0")/../lib.sh"
 
 gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
-	-o "$WORK/inflate-test" -I"$REPO/src/support" "$HERE/inflate-test.c" "$REPO/src/support/inflate.c"
+	-o "$OUT/inflate-test" -I"$REPO/src/support" "$HERE/inflate-test.c" "$REPO/src/support/inflate.c"
 
-python3 - "$WORK" "$REPO"/src/lua/*.lua "$REPO"/src/lua/*/*.lua > "$WORK/list" <<'PY'
+python3 - "$OUT" "$REPO"/src/lua/*.lua "$REPO"/src/lua/*/*.lua > "$OUT/list" <<'PY'
 import os, random, sys, zlib
 work, files = sys.argv[1], sys.argv[2:]
 rnd = random.Random(1951)
@@ -60,14 +55,4 @@ for name, data in cases:
             n += 1
 PY
 
-OK=0 BAD=0 FAILED=0
-while read -r kind base; do
-	if [ "$kind" == ok ]; then
-		if "$WORK/inflate-test" "$base.z" "$base.out"; then OK=$((OK + 1)); else FAILED=$((FAILED + 1)); fi
-	else
-		if "$WORK/inflate-test" "$base.z" - 2>"$WORK/err"; then BAD=$((BAD + 1)); else
-			cat "$WORK/err" >&2; FAILED=$((FAILED + 1)); fi
-	fi
-done < "$WORK/list"
-echo "inflate: $OK streams match, $BAD corrupt streams handled, $FAILED failed"
-[ $FAILED -eq 0 ]
+"$OUT/inflate-test" < "$OUT/list"

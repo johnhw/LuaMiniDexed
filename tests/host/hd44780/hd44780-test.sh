@@ -9,19 +9,16 @@
 #
 # Usage: tests/host/hd44780/hd44780-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../../.." && pwd)
-CIRCLE=$ROOT/circle-stdlib/libs/circle
-OUT=${TMPDIR:-/tmp}/hd44780-test.$$
+. "$(dirname "$0")/../lib.sh"
+need_circle
+
 mkdir -p "$OUT/old/addon/display" "$OUT/new/addon/display"
-trap 'rm -rf "$OUT"' EXIT
 
 for f in hd44780device.h hd44780device.cpp chardevice.h chardevice.cpp; do
 	git -C "$CIRCLE" show "HEAD:addon/display/$f" > "$OUT/old/addon/display/$f"
 	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
 done
-patch -s -p1 -d "$OUT/new" < "$ROOT/src/patches/circle-hd44780-fast.diff"
+patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-hd44780-fast.diff"
 for v in old new; do
 	D=$OUT/$v/addon/display
 	g++ -O2 -std=c++17 -w -I"$HERE/inc" -I"$D" -o "$OUT/$v-test" \

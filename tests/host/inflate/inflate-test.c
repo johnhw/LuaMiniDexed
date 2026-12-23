@@ -1,6 +1,6 @@
-// Host test driver for src/support/inflate.c (see inflate-test.sh):
-// inflate-test COMPRESSED EXPECTED   -> 0 if it inflates to EXPECTED
-// inflate-test COMPRESSED -          -> 0 if Inflate() reports an error
+// Host test driver for src/support/inflate.c (inflate-test.sh runs it): on
+// stdin, lines "ok BASE" (BASE.z must inflate to BASE.out) and "bad BASE"
+// (BASE.z is damaged: anything but a crash).
 #include "inflate.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,38 +20,53 @@ static unsigned char *ReadFile (const char *pPath, size_t *pSize)
 	return p;
 }
 
-int main (int argc, char **argv)
+// 0 if BASE.z inflates to BASE.out; bBad: anything will do
+static int Test (const char *pBase, int bBad)
 {
-	if (argc != 3)
-	{
-		fprintf (stderr, "usage: inflate-test COMPRESSED EXPECTED|-\n");
-		return 2;
-	}
+	char Path[512];
 	size_t nIn, nExpected = 0;
-	unsigned char *pIn = ReadFile (argv[1], &nIn);
-	int bBad = strcmp (argv[2], "-") == 0;
-	unsigned char *pExpected = bBad ? 0 : ReadFile (argv[2], &nExpected);
+	snprintf (Path, sizeof Path, "%s.z", pBase);
+	unsigned char *pIn = ReadFile (Path, &nIn);
+	unsigned char *pExpected = 0;
+	if (!bBad)
+	{
+		snprintf (Path, sizeof Path, "%s.out", pBase);
+		pExpected = ReadFile (Path, &nExpected);
+	}
 
 	size_t nOutSize = bBad ? 1 << 20 : nExpected;
 	unsigned char *pOut = malloc (nOutSize + 1);
 	long nResult = Inflate (pOut, nOutSize, pIn, nIn);
 
-	if (bBad)
+	int nFailed = 0;
+	if (!bBad && (nResult != (long) nExpected || memcmp (pOut, pExpected, nExpected) != 0))
 	{
-		// Corrupt input may still decode to something: it must not crash
-		return 0;
+		fprintf (stderr, "%s: got %ld, want %zu\n", pBase, nResult, nExpected);
+		nFailed = 1;
 	}
-	if (nResult != (long) nExpected || memcmp (pOut, pExpected, nExpected) != 0)
-	{
-		fprintf (stderr, "%s: got %ld, want %zu\n", argv[1], nResult, nExpected);
-		return 1;
-	}
-
 	// One byte less room must fail, not overflow
-	if (nExpected > 0 && Inflate (pOut, nExpected - 1, pIn, nIn) >= 0)
+	else if (!bBad && nExpected > 0 && Inflate (pOut, nExpected - 1, pIn, nIn) >= 0)
 	{
-		fprintf (stderr, "%s: no error with a short output buffer\n", argv[1]);
-		return 1;
+		fprintf (stderr, "%s: no error with a short output buffer\n", pBase);
+		nFailed = 1;
 	}
-	return 0;
+	free (pIn);
+	free (pExpected);
+	free (pOut);
+	return nFailed;
+}
+
+int main (void)
+{
+	char Kind[8], Base[400];
+	unsigned nOK = 0, nBad = 0, nFailed = 0;
+	while (scanf ("%7s %399s", Kind, Base) == 2)
+	{
+		int bBad = strcmp (Kind, "bad") == 0;
+		if (Test (Base, bBad)) nFailed++;
+		else if (bBad) nBad++;
+		else nOK++;
+	}
+	printf ("inflate: %u streams match, %u corrupt streams handled, %u failed\n", nOK, nBad, nFailed);
+	return nFailed > 0 || nOK == 0;
 }

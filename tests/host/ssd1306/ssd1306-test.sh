@@ -12,19 +12,16 @@
 #
 # Usage: tests/host/ssd1306/ssd1306-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../../.." && pwd)
-CIRCLE=$ROOT/circle-stdlib/libs/circle
-OUT=${TMPDIR:-/tmp}/ssd1306-test.$$
+. "$(dirname "$0")/../lib.sh"
+need_circle
+
 mkdir -p "$OUT/old/addon/display" "$OUT/new/addon/display" "$OUT/whole"
-trap 'rm -rf "$OUT"' EXIT
 
 for f in ssd1306device.h ssd1306device.cpp chardevice.h chardevice.cpp font6x8.h; do
 	git -C "$CIRCLE" show "HEAD:addon/display/$f" > "$OUT/old/addon/display/$f"
 	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
 done
-patch -s -p1 -d "$OUT/new" < "$ROOT/src/patches/circle-ssd1306-changes.diff"
+patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-ssd1306-changes.diff"
 cp -r "$OUT/new/addon" "$OUT/whole/"
 sed -i 's/if (!m_bShownValid)/if (true)/' "$OUT/whole/addon/display/ssd1306device.cpp"
 cmp -s "$OUT/new/addon/display/ssd1306device.cpp" "$OUT/whole/addon/display/ssd1306device.cpp" &&

@@ -6,12 +6,7 @@
 #
 # Usage: tests/host/recorder/recorder-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-OUT=${TMPDIR:-/tmp}/recorder-test.$$
-mkdir -p "$OUT"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
 
 g++ -O2 -std=c++14 -Wall -I"$HERE/inc" -I"$SRC/audio" -I"$SRC/support" \
 	-o "$OUT/recorder-test" "$HERE/recorder-test.cpp" "$SRC/audio/recorder.cpp" "$SRC/audio/eventlog.cpp" "$SRC/audio/wavsave.cpp"

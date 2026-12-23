@@ -135,7 +135,9 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
   `tests/lua/screentest.lua` (the no-screen guard, `settled`, `held`: the screen put
   back after it even if it fails, the key that types a character).
 - **Host:** a `tests/host/NAME/NAME-test.sh` (or `tests/host/NAME.sh`);
-  `tests/host/run.sh` finds it. Exit 0 if it passes, 77 if it cannot run
+  `tests/host/run.sh` finds it. `tests/host/lib.sh`, sourced first, gives a work
+  folder and the paths, and skips the test without the submodule it needs
+  (`need_dexed`, `need_circle`). Exit 0 if it passes, 77 if it cannot run
   here (say why on the last line), anything else if it fails. Add it to the
   table above.
 

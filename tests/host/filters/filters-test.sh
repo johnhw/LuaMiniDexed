@@ -10,19 +10,11 @@
 #
 # Usage: tests/host/filters/filters-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-REPO=$(cd "$SRC/.." && pwd)
-DEXED=$REPO/Synth_Dexed
-OUT=${TMPDIR:-/tmp}/filters-test.$$
-mkdir -p "$OUT/base"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
+need_dexed
 
-[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED")" = yes ] || {
-	echo "FAILED: the Synth_Dexed patches do not apply"
-	exit 1
-}
+mkdir -p "$OUT/base"
+
 # the filter before the patch (no earlier patch changes PluginFx), as a class
 # of another name
 git -C "$DEXED" show HEAD:src/PluginFx.h > "$OUT/base/PluginFx.h"
