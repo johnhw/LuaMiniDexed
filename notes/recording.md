@@ -234,14 +234,9 @@ record.status()          -- { mode, state, seconds, max_seconds, peak, clips,
 
 Each step is committed when it works. Stop and report after step 1 and step 5.
 
-## Open questions
+## Answered (2026-12-23)
 
-- **Low-memory Pis** (1 GB Pi 4, Pi 3, Zero 2): allow `once` only, with a short
-  limit? Or refuse to record? Decide from the heap free measured in step 1 and
-  in QEMU.
-- **Save during `once` recording:** should `record.save()` without a stop be
-  allowed, saving what is held so far and then going on recording? It is the
-  same as stop then start, except for the gap. First guess: no; stop first.
-- **What is recorded:** the master output only. A TG on its own, or a dry mix
-  before the effects, could come later from the same recorder (another tap
-  point). Not in this plan.
+- **Low-memory Pis record too.** Every Pi may record; the length is limited by
+  the memory spare.
+- **No saving while recording.** A save always stops the recording first.
+- **The mix only**, for now.
