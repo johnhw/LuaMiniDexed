@@ -24,7 +24,7 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
 - The first build takes several minutes (it builds circle-stdlib); later ones
   about a minute.
 - The QEMU suite takes about 30 minutes, depending on the machine.
-- The host tests take under a minute: `tests/test.sh --host` runs only those
+- The host tests take a few minutes: `tests/test.sh --host` runs only those
   (and builds the host LuaJIT if there is none); after a build,
   `tests/host/run.sh [NAME...]` runs them, or the ones named.
 
