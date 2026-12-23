@@ -41,9 +41,6 @@ check() {
 	done
 	[ $ok = 1 ] && echo "sdlua $name: as expected" || STATUS=1
 }
-mksd() {
-	SD_LUA=copies "$REPO/qemu/make-sd.sh" "$@" >/dev/null || { echo "sdlua: qemu/make-sd.sh failed"; exit 1; }
-}
 # no_modules: SD:/lua/ without the module copies (their folders too)
 no_modules() {
 	local d
@@ -56,7 +53,7 @@ run() {
 	LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/sdlua.cmd" >/dev/null || STATUS=1
 }
 
-mksd
+SD_LUA=copies card
 run
 check shipped "src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "safe	0" "!another build" "!does not load"
 
@@ -71,13 +68,13 @@ run
 check broken "SD:/lua/midi.lua does not load: the built-in module 'midi' is used" \
 	"src	@lua/midi.lua	@SD:/lua/main.lua" "safe	0"
 
-mksd
+SD_LUA=copies card
 { echo 'jit.off(true, true) while true do end'; cat "$OUT/sdlua/config.lua"; } > "$OUT/sdlua-config.lua"
 mcopy -o -i "$IMG" "$OUT/sdlua-config.lua" ::/lua/config.lua
 run
 check looping "watchdog: Lua ran for over" "the built-in module 'config' is used" "safe	0"
 
-mksd
+SD_LUA=copies card
 echo 00000000 > "$OUT/sdlua-build"
 mcopy -o -i "$IMG" "$OUT/sdlua-build" ::/lua/BUILD
 run
@@ -93,12 +90,12 @@ run
 check stale-nomanifest "SD:/lua/ has the modules of another build (00000000" "if they fail, copy" \
 	"src	@SD:/lua/midi.lua	@SD:/lua/main.lua" "!unedited" "safe	0"
 
-mksd
+SD_LUA=copies card
 no_modules
 run
 check none "src	@lua/midi.lua	@lua/main.lua" "safe	0" "!another build" "!restored"
 
-mksd LuaRestoreModules=1
+SD_LUA=copies card LuaRestoreModules=1
 mdel -i "$IMG" ::/lua/midi.lua ::/lua/inspect.lua
 mcopy -o -i "$IMG" "$OUT/sdlua-main.lua" ::/lua/main.lua
 run
@@ -111,7 +108,7 @@ for f in midi inspect; do
 done
 cmp -s "$OUT/sdlua-main.lua" "$OUT/sdlua-back/main.lua" || { echo "sdlua restore: main.lua not kept"; STATUS=1; }
 
-mksd LuaRestoreModules=1
+SD_LUA=copies card LuaRestoreModules=1
 no_modules
 run
 check restore-all "restored SD:/lua/synth.lua" "src	@lua/midi.lua	@lua/main.lua" "safe	0"

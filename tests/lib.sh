@@ -6,7 +6,11 @@
 #   expect NAME FILE LABEL      0 if FILE is the expected output
 #                               tests/expected/NAME.gz (or FREEZE=1)
 #   run NAME CMD...             runs CMD; if it fails, adds NAME to FAILED
-#   card [SETTING...]           makes the test card (qemu/make-sd.sh), quietly
+#   card [SETTING...]           makes the test card (qemu/make-sd.sh), quietly.
+#                               If that fails the runner ends: the card there
+#                               is the last suite's, or half of one
+#   check LABEL LOG PATTERN     LOG has a line matching PATTERN (grep -E): says
+#                               so, or that it FAILED, and sets STATUS=1
 #   expect_lines NAME TRACE LABEL CATEGORY...
 #                               each category's trace lines ("synth ...") in
 #                               $OUT/NAME-CATEGORY, compared with NAME-CATEGORY;
@@ -73,7 +77,18 @@ run() {
 }
 
 card() {
-	"$REPO/qemu/make-sd.sh" "$@" >/dev/null
+	"$REPO/qemu/make-sd.sh" "$@" >/dev/null || { echo "card: qemu/make-sd.sh failed" >&2; exit 1; }
+}
+
+check() {
+	local suite
+	suite=$(basename "$0" .sh)
+	if grep -Eq "$3" "$2"; then
+		echo "${suite#run-}: $1: as expected"
+	else
+		echo "${suite#run-}: $1: FAILED (no line matching: $3)"
+		STATUS=1
+	fi
 }
 
 expect_lines() {
@@ -149,6 +164,12 @@ check_run() {
 		run "test $name" env LUA_ERRORS_OK="$(inkernel_errors_ok "$name")" \
 			"$TESTS/run-qemu.sh" -t "$(inkernel_limit "$name")" "$QOUT/test-$name.cmd"
 		sed -n "s/^.*lua: \(test $name: hash .*\)$/\1/p" "$QOUT/test-$name.log" | tr -d '\r' > "$QOUT/test-$name.hash"
+		# (none logged is never as expected, nor to be frozen)
+		if [ ! -s "$QOUT/test-$name.hash" ]; then
+			echo "test $name: logged no hash" >&2
+			FAILED+=("test $name")
+			return
+		fi
 		run "test $name" expect "test-$name" "$QOUT/test-$name.hash" "test $name"
 		;;
 	esac

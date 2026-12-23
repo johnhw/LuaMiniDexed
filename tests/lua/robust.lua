@@ -185,8 +185,8 @@ function M.run(log)
   end
   N.md_tg_control(1, 3, 0)
 
-  log(("robust: %d checks, %d failed"):format(count, failed))
-  log(("test robust: hash %s"):format(h:hex()))
+  log(("%d checks, %d failed"):format(count, failed))
+  log(("hash %s"):format(h:hex()))
   return failed == 0
 end
 
