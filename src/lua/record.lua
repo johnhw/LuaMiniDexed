@@ -11,8 +11,8 @@
 --   record.toggle()            start if not recording, else stop
 --   record.save([name])        writes what is held (loop: the last
 --                              record.seconds) to a new file, NAME.wav in
---                              record.folder (default: the next free
---                              record.prefix with four digits). The sound is
+--                              the folder (default: the next free
+--                              recording-NNNN.wav). The sound is
 --                              muted and the instrument waits until it is
 --                              written (about 2 s a minute of stereo, on a
 --                              card with large clusters; half that as
@@ -24,7 +24,8 @@
 --                              source ("mix" or "dry": what it takes),
 --                              recorded (seconds since the start: a loop's
 --                              more than it holds), peak, clips, file (the
---                              last saved), card_mhz (the SD card's bus:
+--                              last saved), next_file (where the next save
+--                              goes), card_mhz (the SD card's bus:
 --                              50 with cmdline.txt's sdfast=1), saving =
 --                              { done, total, file } while saving }; state:
 --                              "off", "idle", "recording", "full" (once:
@@ -38,6 +39,10 @@
 -- forgets what was held: a reset is meant to bring the instrument back to a
 -- known state quickly. While a save runs, a panic message (CC 120 or 123,
 -- System Reset) aborts it, if record.abort_on_panic.
+--
+-- The folder: record.naming "auto", NAME-SESSION (hardware.name() and
+-- hardware.session_name: tiger-acre-ruby, new each boot); "basic", wav;
+-- "custom", record.path.
 --
 -- Where: record.target "auto" uses the first USB drive if one is plugged in
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
@@ -59,7 +64,8 @@ local log = util.logger("record")
 local M = {}
 
 M.PollMs = 100                  -- how often a save and the state are looked at
-M.Digits = 4                    -- record.prefix's number: rec0001
+M.Prefix = "recording-"         -- the files: recording-0001.wav, ...
+M.Digits = 4                    -- (more past 9999)
 
 local info = ffi.new("md_record_info")
 local settings = { mode = "off" }
@@ -69,6 +75,7 @@ local saving_file = nil
 local recording_dry = false      -- what the recorder takes: the dry mix (since its start)
 local saved = false             -- what is held was saved (since it was recorded)
 local usb_mounted = {}          -- volume = true
+local usb_failed = nil           -- why the drive plugged in could not be mounted
 
 -- C++'s save errors (md_record_info's save_error) as text
 local SaveErrors = {
@@ -116,6 +123,7 @@ function M.status()
     clips = i.clips,
     source = recording_dry and "dry" or "mix",  -- (what this recording took)
     file = last_file,
+    next_file = M.next_file(),
     card_mhz = native.md_card_mhz(),
   }
   if i.save == 1 then
@@ -152,8 +160,8 @@ function M.configure(cfg)
     format = r.format or config.default("record.format"),
     source = r.source or config.default("record.source"),
     target = r.target or config.default("record.target"),
-    folder = r.folder or config.default("record.folder"),
-    prefix = r.prefix or config.default("record.prefix"),
+    naming = r.naming or config.default("record.naming"),
+    path = r.path or config.default("record.path"),
     save_on_stop = r.save_on_stop ~= false,
     reserve_mb = r.reserve_mb or config.default("record.reserve_mb"),
   }
@@ -209,15 +217,16 @@ local function volume()
   local want = settings.target
   if want == "auto" or want == "USB:" then
     if native.md_device_present("umsd1") == 1 then
-      if not usb_mounted["USB:"] then
+      if usb_mounted["USB:"] == nil then     -- (once a plug: false, it failed)
         local r = native.md_fs_mount("USB:", 1)
-        if r == 1 then
-          usb_mounted["USB:"] = true
-        elseif want == "USB:" then
-          return nil, "the USB drive: " .. lfs.error_text(-r)
-        else
-          log.warn("the USB drive: %s; to the card", lfs.error_text(-r))
+        usb_mounted["USB:"] = r == 1
+        if r ~= 1 then
+          usb_failed = lfs.error_text(-r)
+          log.warn("the USB drive: %s%s", usb_failed, want == "auto" and "; to the card" or "")
         end
+      end
+      if usb_mounted["USB:"] == false and want == "USB:" then
+        return nil, "the USB drive: " .. tostring(usb_failed)
       end
       if usb_mounted["USB:"] then return "USB:" end
     elseif want == "USB:" then
@@ -227,19 +236,49 @@ local function volume()
   return "SD:"
 end
 
--- The next free PREFIXnnnn.wav in the folder
-local function next_name(dir)
-  local prefix = settings.prefix
-  local pattern = "^" .. prefix:gsub("%p", "%%%0") .. "(%d+)%.[Ww][Aa][Vv]$"
-  local top = 0
-  local ok, iter = pcall(lfs.dir, dir)
-  if ok then
-    for name in iter do
-      local n = tonumber(name:match(pattern))
-      if n and n > top then top = n end
+-- The folder on the volume: by record.naming. A custom path: its parts as
+-- names are (letters, digits, "-", "_", ".", " "), none ".." or empty.
+local function folder()
+  if settings.naming == "basic" then return "wav" end
+  if settings.naming == "custom" then
+    local parts = {}
+    for part in tostring(settings.path):gmatch("[^/\\]+") do
+      part = part:gsub("[^%w%-_%. ]", "-")
+      if part ~= ".." and part ~= "." and part:match("%S") then parts[#parts + 1] = part end
     end
+    if #parts > 0 then return table.concat(parts, "/") end
+    return "recordings"
   end
-  return ("%s%0" .. M.Digits .. "d"):format(prefix, top + 1)
+  local hardware = require "hardware"
+  return hardware.name() .. "-" .. (hardware.session_name or "session")
+end
+
+-- The next free recording-NNNN.wav in a folder, from the highest there
+-- (remembered: a save adds one; a change of folder or volume asks again)
+local next_cache = {}            -- dir = the highest number there
+local function next_name(dir)
+  local top = next_cache[dir]
+  if not top then
+    top = 0
+    local pattern = "^" .. M.Prefix:gsub("%p", "%%%0") .. "(%d+)%.[Ww][Aa][Vv]$"
+    local ok, iter = pcall(lfs.dir, dir)
+    if ok then
+      for name in iter do
+        local n = tonumber(name:match(pattern))
+        if n and n > top then top = n end
+      end
+    end
+    next_cache[dir] = top
+  end
+  return ("%s%0" .. M.Digits .. "d"):format(M.Prefix, top + 1)
+end
+
+-- Where the next save goes (nil and why if nowhere)
+function M.next_file()
+  local vol, why = volume()
+  if not vol then return nil, why end
+  local dir = vol .. "/" .. folder()
+  return dir .. "/" .. next_name(dir) .. ".wav"
 end
 
 function M.save(name)
@@ -248,10 +287,16 @@ function M.save(name)
   if i.frames == 0 then return nil, "nothing recorded" end
   local vol, why = volume()
   if not vol then return nil, why end
-  local dir = vol .. "/" .. settings.folder
-  lfs.mkdirs(dir)
+  local dir = vol .. "/" .. folder()
   if name and not name:match("^[%w%-_ %.]+$") then return nil, "not a file name: " .. name end
+  lfs.mkdirs(dir)
+  local numbered = not name
   local path = ("%s/%s.wav"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
+  -- (a numbered name is never one there: files put in since it was asked)
+  while numbered and lfs.attributes(path) do
+    next_cache[dir] = (next_cache[dir] or 0) + 1
+    path = ("%s/%s.wav"):format(dir, next_name(dir))
+  end
   -- (a Broadcast WAV bext chunk: the time reference, the first sample in
   -- samples since the boot, places consecutive saves on a DAW's timeline)
   local build = package.loaded.buildinfo or require "buildinfo"
@@ -263,6 +308,7 @@ function M.save(name)
     log.error("%s", text)
     return nil, text
   end
+  if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
   saving_file = path
   log("saving %s (%.1f s)", path, i.frames / math.max(i.rate, 1))
   changed("saving")
@@ -290,9 +336,11 @@ local function poll()
         log.warn("%s: %d samples clipped (16-bit)", saving_file, i.save_clips)
       end
     elseif i.save == 4 then
+      next_cache[saving_file:match("^(.*)/")] = nil    -- (its number free again)
       log("save %s aborted: what was recorded is kept", saving_file)
       say("Record", "Save aborted", "Kept: save again", 3000)
     else
+      next_cache[saving_file:match("^(.*)/")] = nil
       fault.warn("record", ("save %s failed: %s"):format(saving_file, save_error(i.save_error)))
       say("Record", "Not saved", save_error(i.save_error), 5000)
     end
@@ -313,9 +361,12 @@ local function poll()
   end
   changed(state_of(i))
   -- a USB drive taken out: let its volume go
-  if usb_mounted["USB:"] and native.md_device_present("umsd1") ~= 1 and i.save ~= 1 then
-    native.md_fs_mount("USB:", 0)
+  if usb_mounted["USB:"] ~= nil and native.md_device_present("umsd1") ~= 1 and i.save ~= 1 then
+    if usb_mounted["USB:"] then native.md_fs_mount("USB:", 0) end
     usb_mounted["USB:"] = nil
+    for dir in pairs(next_cache) do
+      if dir:sub(1, 4) == "USB:" then next_cache[dir] = nil end
+    end
   end
 end
 
@@ -344,6 +395,12 @@ hooks.on("menu.build", function(menus)
       local st = M.status()
       return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
     end },
+    -- where the next save goes (read only): its file's name
+    menu.command_item { name = "File", run = function() end, format = function()
+      local st = M.status()
+      local f = (st.saving and st.saving.file) or st.next_file
+      return f and f:match("[^/]*$"):gsub("%.wav$", "") or "-"
+    end },
     menu.command_item { name = "Save", run = function()
       local ok, why = M.save()
       if not ok then say("Record", "Not saved", why, 3000) end
@@ -361,7 +418,7 @@ function M.boot(cfg)
 end
 
 config.on_change({ "record.mode", "record.seconds", "record.format", "record.target",
-                   "record.folder", "record.prefix", "record.save_on_stop",
+                   "record.naming", "record.path", "record.save_on_stop",
                    "record.abort_on_panic", "record.reserve_mb" }, M.configure)
 
 return M

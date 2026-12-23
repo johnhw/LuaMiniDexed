@@ -441,6 +441,10 @@ extern "C"
 	/* as 16 hex digits into pBuffer (17 bytes at least): 16; 0 if */ \
 	/* unknown */ \
 	X (int, md_board_serial, (char *pBuffer, unsigned nSize)) \
+	/* The session: 64 random bits drawn once a boot (the hardware's */ \
+	/* random number generator), the same across Lua resets, as 16 hex */ \
+	/* digits into pBuffer (17 bytes at least): 16 */ \
+	X (int, md_session_id, (char *pBuffer, unsigned nSize)) \
 	/* The cap on the voices of every TG (the CPU guard), 1 to 64 (notes */ \
 	/* on voices given up stop): returns the cap. 0: only reads it. */ \
 	/* md_tg_voices: the voices a TG plays (its polyphony, capped) */ \

@@ -13,6 +13,11 @@
 -- e.g. "pirate_audio"; nil: none
 board = nil
 
+-- This Pi: its name
+unit = {
+  name = "",  -- this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname
+}
+
 -- Sound output
 sound = {
   compressor = nil,          -- nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)
@@ -184,8 +189,8 @@ record = {
   format = "float",       -- float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time
   source = "mix",         -- mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start
   target = "auto",        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that
-  folder = "recordings",  -- the folder for recordings, made if it is missing
-  prefix = "rec",         -- files are named this and a number: rec0001.wav, rec0002.wav, ...
+  naming = "auto",        -- the files' folder: auto, NAME-SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: tiger-acre-ruby/); basic, wav/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...
+  path = "recordings",    -- record.naming = "custom": the folder, on record.target's volume, made if it is missing
   save_on_stop = true,    -- once: a stop saves at once
   abort_on_panic = true,  -- a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept
   reserve_mb = 96,        -- 16 to 4096; MB of memory left for everything else when the recording's is set aside

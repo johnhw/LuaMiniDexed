@@ -1,6 +1,7 @@
 {
 "sections": [
 	["board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default"],
+	["unit", "This Pi: its name"],
 	["sound", "Sound output"],
 	["engine", "Synthesizer"],
 	["reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting"],
@@ -33,6 +34,7 @@
 ],
 "settings": [
 	{"path": "board", "kind": "string", "comment": "e.g. \"pirate_audio\"; nil: none"},
+	{"path": "unit.name", "kind": "string", "default": "", "comment": "this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname", "max_length": 30},
 	{"path": "sound.compressor", "kind": "bool", "comment": "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)"},
 	{"path": "sound.device", "kind": "choice", "default": "pwm", "comment": "pwm (headphone jack), i2s (DAC), hdmi or null", "choices": ["pwm", "i2s", "hdmi", "null"]},
 	{"path": "sound.sample_rate", "kind": "number", "comment": "Hz; nil: engine.preset's, else 48000", "min": 8000, "max": 192000},
@@ -126,8 +128,8 @@
 	{"path": "record.format", "kind": "choice", "default": "float", "comment": "float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time", "choices": ["float", "16"]},
 	{"path": "record.source", "kind": "choice", "default": "mix", "comment": "mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start", "choices": ["mix", "dry"]},
 	{"path": "record.target", "kind": "choice", "default": "auto", "comment": "where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that", "choices": ["auto", "SD:", "USB:"]},
-	{"path": "record.folder", "kind": "string", "default": "recordings", "comment": "the folder for recordings, made if it is missing"},
-	{"path": "record.prefix", "kind": "string", "default": "rec", "comment": "files are named this and a number: rec0001.wav, rec0002.wav, ..."},
+	{"path": "record.naming", "kind": "choice", "default": "auto", "comment": "the files' folder: auto, NAME-SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: tiger-acre-ruby/); basic, wav/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...", "choices": ["auto", "basic", "custom"]},
+	{"path": "record.path", "kind": "string", "default": "recordings", "comment": "record.naming = \"custom\": the folder, on record.target's volume, made if it is missing"},
 	{"path": "record.save_on_stop", "kind": "bool", "default": true, "comment": "once: a stop saves at once"},
 	{"path": "record.abort_on_panic", "kind": "bool", "default": true, "comment": "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept"},
 	{"path": "record.reserve_mb", "kind": "number", "default": 96, "comment": "MB of memory left for everything else when the recording's is set aside", "min": 16, "max": 4096},

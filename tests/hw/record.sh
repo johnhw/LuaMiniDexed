@@ -139,8 +139,8 @@ state0, _, _, under0 = status()
 check(state0 is not None, "the console answers (state %s)" % state0)
 
 # Once: the note held, recorded, stopped
-check(configure(mode="once", seconds=max(60, int(seconds) + 10), save_on_stop=False, folder="rectest",
-                prefix="hw", format="float", target="SD:"), "configured: once")
+check(configure(mode="once", seconds=max(60, int(seconds) + 10), save_on_stop=False, naming="custom",
+                path="rectest", format="float", target="SD:"), "configured: once")
 lua(R + 'require("midi").note_on(1, %d, 110) print("START="..tostring(r.start()))' % note, 3, "START=")
 time.sleep(seconds)
 lua(R + 'require("midi").note_off(1, %d) print("STOP="..tostring(r.stop()))' % note, 3, "STOP=")

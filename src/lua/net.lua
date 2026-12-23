@@ -105,9 +105,15 @@ local name_buf = ffi.new("char[64]")
 M.ProbeLimit = 3                -- s a probe may take (then: free)
 
 -- The names a unit tries, in order: the hostname (as a DNS label: letters,
--- digits and "-"), then with the animal, then with the serial too
-function M.names(hostname)
+-- digits and "-"), then with the animal, then with the serial too. With a
+-- name given (unit.name), always the hostname and it: then with the serial
+function M.names(hostname, given)
   local base = tostring(hostname or "MiniDexed"):gsub("[^%w%-]", "-")
+  given = given and tostring(given):gsub("[^%w%-]", "-"):gsub("^%-+", ""):gsub("%-+$", "")
+  if given and given ~= "" then
+    local named = base .. "-" .. given
+    return { named, named .. "-" .. (hardware.serial8 or "2"), named .. "-" .. (hardware.serial8 and "2" or "3") }
+  end
   if hardware.animal then
     local animal = base .. "-" .. hardware.animal
     return { base, animal, animal .. "-" .. hardware.serial8 }
@@ -212,7 +218,7 @@ local function clock() return tonumber(native.md_clock_us()) end
 -- chosen.
 local function choose(from)
   if not naming then
-    naming = { names = M.names(cfg.network.hostname), i = from or 1 }
+    naming = { names = M.names(cfg.network.hostname, cfg.unit and cfg.unit.name), i = from or 1 }
     naming.i = math.min(naming.i, #naming.names)
   end
   local name = naming.names[naming.i]
@@ -254,7 +260,7 @@ local function rename()
     local was = chosen
     native.md_net_unpublish(was)
     local i = 1
-    for k, n in ipairs(M.names(cfg.network.hostname)) do if n == was then i = k + 1 end end
+    for k, n in ipairs(M.names(cfg.network.hostname, cfg.unit and cfg.unit.name)) do if n == was then i = k + 1 end end
     log.warn("another host claims %s.local: choosing again", was)
     renaming, naming = true, nil
     if not choose(i) then return end

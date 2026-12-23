@@ -93,6 +93,15 @@ no overlap.
 
 ## 4. File names: the Pi's name, the session, numbers (medium)
 
+**Built** (2026-12-23): `record.naming` (auto, basic, custom) and `record.path` in place of
+`record.folder` and `record.prefix`; `unit.name` (a new section, `unit`): the folders and the
+mDNS name (always `MiniDexed-NAME` when set); `md_session_id` (Circle's RNG, RNG200 on the Pi
+4 and 5; kept in C++ across Lua resets), `hardware.session`, `hardware.session_name`,
+`hardware.name()`; `words.lua` (the list, 2048 words); `record.status().next_file`, shown as
+File in the Record menu and as Recording in the dashboard's Configuration panel. A numbered
+file is never overwritten (one there since is skipped); an aborted or failed save gives its
+number back. .233 is `rabbit`; a boot there was `hockey-oval`.
+
 **Wanted:** three naming modes:
 
 | `record.naming` | the file |

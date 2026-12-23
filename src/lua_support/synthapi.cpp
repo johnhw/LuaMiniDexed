@@ -34,6 +34,7 @@
 #include "gpio.h"
 #include "encoder.h"
 #include "gamepad.h"
+#include <circle/bcmrandom.h>
 #include <circle/devicenameservice.h>
 #include <circle/cputhrottle.h>
 #include <circle/koptions.h>
@@ -1194,6 +1195,26 @@ unsigned md_cpu_clock (int bMax)
 }
 
 // (read once: the firmware's answer does not change)
+int md_session_id (char *pBuffer, unsigned nSize)
+{
+	static u32 Session[2];
+	static bool bDrawn = false;
+	if (!bDrawn)
+	{
+		CBcmRandomNumberGenerator Random;
+		Session[0] = Random.GetNumber ();
+		Session[1] = Random.GetNumber ();
+		bDrawn = true;
+	}
+	if (pBuffer == 0 || nSize < 17)
+	{
+		return 0;
+	}
+	snprintf (pBuffer, nSize, "%08x%08x", (unsigned) Session[1], (unsigned) Session[0]);
+
+	return 16;
+}
+
 int md_board_serial (char *pBuffer, unsigned nSize)
 {
 	static u32 Serial[2];

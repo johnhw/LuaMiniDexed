@@ -46,6 +46,7 @@ end
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
   { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default" },
+  { "unit", "This Pi: its name" },
   { "sound", "Sound output" },
   { "engine", "Synthesizer" },
   { "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
@@ -184,6 +185,7 @@ local FXComments = {
 M.schema = {
   { "board",                            "string", nil,          "e.g. \"pirate_audio\"; nil: none" },
 
+  { "unit.name",                        "string", "",           "this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname", max_length = 30 },
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
   { "sound.device",                     "choice", "pwm",        "pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
   { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000", min = 8000, max = 192000 },
@@ -235,8 +237,8 @@ M.schema = {
   { "record.format",                    "choice", "float",      "float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time", choices = { "float", "16" } },
   { "record.source",                    "choice", "mix",        "mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start", choices = { "mix", "dry" } },
   { "record.target",                    "choice", "auto",       "where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that", choices = { "auto", "SD:", "USB:" } },
-  { "record.folder",                    "string", "recordings", "the folder for recordings, made if it is missing" },
-  { "record.prefix",                    "string", "rec",        "files are named this and a number: rec0001.wav, rec0002.wav, ..." },
+  { "record.naming",                    "choice", "auto",       "the files' folder: auto, NAME-SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: tiger-acre-ruby/); basic, wav/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...", choices = { "auto", "basic", "custom" } },
+  { "record.path",                      "string", "recordings", "record.naming = \"custom\": the folder, on record.target's volume, made if it is missing" },
   { "record.save_on_stop",              "bool",   true,         "once: a stop saves at once" },
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
   { "record.reserve_mb",                "number", 96,           "MB of memory left for everything else when the recording's is set aside", min = 16, max = 4096 },

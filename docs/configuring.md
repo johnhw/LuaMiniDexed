@@ -888,6 +888,16 @@ do the same as the menu items, from a button.
 ### Network
 
 ```lua
+unit.name = "tiger"        -- this Pi's name: empty (the default) for its animal
+```
+
+`unit.name` names the Pi: on the network it is then always `MiniDexed-tiger.local` (with
+`network.hostname = "MiniDexed"`), and its recordings' folders begin `tiger-`. Empty, the
+Pi takes an animal's name from its serial number, used on the network only when another
+unit already has the hostname.
+
+
+```lua
 network.enabled = true
 network.type = "wlan"            -- or "ethernet"
 network.ftp = true               -- user admin, password admin
@@ -1025,8 +1035,8 @@ record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
 record.source = "mix"         -- mix: the output; dry: the TGs before the effects
 record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:"
-record.folder = "recordings"  -- the files: recordings/rec0001.wav, rec0002.wav, ...
-record.prefix = "rec"
+record.naming = "auto"        -- auto: NAME-SESSION/; basic: wav/; custom: record.path/
+record.path = "recordings"    -- (custom)
 record.save_on_stop = true    -- once: a stop saves at once
 record.abort_on_panic = true  -- a MIDI panic stops a save
 record.reserve_mb = 96        -- memory left for everything else
@@ -1036,6 +1046,18 @@ record.reserve_mb = 96        -- memory left for everything else
 - **loop** records all the time, and a save keeps the last `record.seconds`: for when
   something good happened and nobody pressed record. Each save empties the loop, so consecutive
   saves are consecutive pieces of the performance, with no overlap.
+- **The files** are `recording-0001.wav`, `recording-0002.wav`, ... in a folder chosen by
+  `record.naming`:
+  - `auto`: the Pi's name and the session's, `tiger-acre-ruby/`. The Pi's name is
+    `unit.name`, or if that is empty its animal (one of 256, from its serial number). The
+    session's name is two words drawn at random at each boot: each boot's recordings get a
+    folder of their own.
+  - `basic`: `wav/`.
+  - `custom`: `record.path` (subfolders allowed: `takes/live`).
+
+  The next file's name shows in the Record menu (File) and in the HDMI screen's
+  Configuration panel. A file is never overwritten: numbering continues from the highest
+  in the folder.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at
   that time when it is dropped in, so the pieces of a session line up by themselves, and

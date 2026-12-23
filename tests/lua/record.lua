@@ -21,8 +21,8 @@ local Folder = "rectest"
 local Dir = "SD:/" .. Folder
 
 local function cfg(t)
-  local r = { mode = "once", seconds = 1, format = "float", target = "SD:", folder = Folder,
-              prefix = "t", save_on_stop = false, abort_on_panic = true, reserve_mb = 16 }
+  local r = { mode = "once", seconds = 1, format = "float", target = "SD:", naming = "custom",
+              path = Folder, save_on_stop = false, abort_on_panic = true, reserve_mb = 16 }
   for k, v in pairs(t or {}) do r[k] = v end
   return { record = r }
 end
@@ -153,7 +153,7 @@ function M.run(log)
   local path
   ok, path = record.save()
   check("save begun", ok, true)
-  check("save's file", path, Dir .. "/t0001.wav")
+  check("save's file", path, Dir .. "/recording-0001.wav")
   check("saving", record.status().state, "saving")
   check("a second save refused", select(2, record.save()), "a save is running")
   check("no start while saving", select(2, record.start()), "a save is running")
@@ -182,7 +182,7 @@ function M.run(log)
   record.configure(cfg({ format = "16" }))
   check("16: still held", record.status().state, "saved")
   ok, path = record.save()
-  check("16: save begun", path, Dir .. "/t0002.wav")
+  check("16: save begun", path, Dir .. "/recording-0002.wav")
   finish_save()
   w = read_wav(path)
   check("16: a WAV file", w ~= nil, true)
@@ -199,7 +199,7 @@ function M.run(log)
   -- An abort: no file, the recording kept
   record.configure(cfg())
   ok, path = record.save()
-  check("abort: begun", path, Dir .. "/t0003.wav")
+  check("abort: begun", path, Dir .. "/recording-0003.wav")
   check("abort: asked", record.abort(), true)
   finish_save()
   check("abort: no file", exists(path), false)
@@ -288,6 +288,41 @@ function M.run(log)
   synth.param(1, "reverb_send", before.send)
   for _, p in ipairs({ "size", "level", "enabled" }) do fx.set("reverb", p, before[p]) end
   record.configure(cfg())
+
+  -- The names: auto (the Pi's name and the session's words), basic, custom;
+  -- the next file shown; a file put there since is not overwritten
+  local hardware = require "hardware"
+  local session_name = hardware.session_name
+  check("session: 16 hex digits", hardware.session and #hardware.session == 16 and
+        hardware.session:match("^%x+$") ~= nil, true)
+  check("session: two words", session_name and session_name:match("^%a+%-%a+$") ~= nil, true)
+  check("session: its words from its bits", session_name ==
+        require("words").of(tonumber(hardware.session:sub(-6), 16) % 4194304, 2), true)
+  hardware.session_name = "acre-ruby"   -- (a known session, for the names)
+  record.configure(cfg({ naming = "auto" }))
+  local auto = "SD:/" .. hardware.name() .. "-acre-ruby"
+  local next_auto = record.status().next_file
+  if next_auto ~= auto .. "/recording-0001.wav" then log("auto: " .. tostring(next_auto)) end
+  check("auto: the next file", next_auto == auto .. "/recording-0001.wav", true)
+  record.configure(cfg({ naming = "basic" }))
+  check("basic: the next file", record.status().next_file, "SD:/wav/recording-0001.wav")
+  record.configure(cfg({ naming = "custom", path = "../" .. Folder .. "/x y//" }))
+  check("custom: a path made safe", record.status().next_file, Dir .. "/x y/recording-0001.wav")
+  record.configure(cfg({ naming = "custom", path = Folder .. "/n" }))
+  check("custom: the next file", record.status().next_file, Dir .. "/n/recording-0001.wav")
+  lfs.mkdirs(Dir .. "/n")
+  local f = io.open(Dir .. "/n/recording-0001.wav", "wb") f:write("x") f:close()
+  record.start() wait_ms(50) record.stop()
+  ok, path = record.save()
+  check("custom: one there not overwritten", path, Dir .. "/n/recording-0002.wav")
+  finish_save()
+  record.poll()
+  check("custom: the next after it", record.status().next_file, Dir .. "/n/recording-0003.wav")
+  hardware.session_name = session_name
+  for _, d in ipairs({ Dir .. "/n" }) do
+    for name in lfs.dir(d) do if name ~= "." and name ~= ".." then os.remove(d .. "/" .. name) end end
+    lfs.rmdir(d)
+  end
 
   -- Off
   record.configure(cfg({ mode = "off" }))

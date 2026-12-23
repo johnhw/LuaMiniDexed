@@ -20,6 +20,7 @@
 
 local P = require "panels"     -- (P: short, as it is on nearly every line)
 local config = require "config"
+local record = require "record"
 local hooks = require "hooks"
 local sched = require "sched"
 local synth = require "synth"
@@ -349,6 +350,14 @@ local Configuration = { name = "configuration", title = "Configuration", align =
         conf("OSC port", when("network.osc", "network.osc_port"))),
   P.row(conf("Learn pickup", yes_no("midi.learn_pickup")),
         conf("UDP MIDI", when("network.udp_midi", "network.udp_midi_port"))),
+  P.gap(),
+  -- where the next recording goes (the file being saved, while it is)
+  conf("Recording", function()
+    local st = record.status()
+    if st.mode == "off" then return "off" end
+    local f = (st.saving and st.saving.file) or st.next_file
+    return f and f:gsub("^%w+:/", "") or "-"
+  end),
 } }
 
 local Keyboard = { size = 5, name = "keyboard", title = "Keyboard", align = "left", role = "audio",
