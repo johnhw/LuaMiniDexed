@@ -428,13 +428,15 @@ What differs from the plan above:
   formatting steps in `tools/release-readme.txt`.
 
 **Tests:** host `recorder` (146 checks), in-kernel `test record` (QEMU and .233, the same
-hash), `tests/hw/record.sh` (.233, a held A4 for 30 s, all checks passed):
+hash), `tests/hw/record.sh` (.233, a held A4 for 30 s, all checks passed). Before the space
+was reserved in slices, a 59 MB save held the main loop 8.5 s inside `record.save`.
 
 | | .233, 512-byte clusters, 25 MHz |
 |---|---|
 | 30 s stereo float (11.0 MB) | saved in 1.8-2.2 s (5-6 MB/s, the space reserved included) |
 | the same as 16-bit (5.5 MB) | 0.9-1.4 s |
 | loop, 10 s kept of 25 | 0.5-0.9 s |
+| 157 s stereo float (57.4 MB) | 15.7 s (3.7 MB/s): the space reserved (a chain: no contiguous run that long free) about 6 s, f_expand's search of the FAT about 1 s, then written. `record.save` returns in 3 ms; the console answers every 0.3 s through the save |
 | abort | taken before the first slice ended; no file; the recording kept |
 | underruns | none while recording, none from the saves |
 | the file | 30.06 s, peak 0.008 (TG 1 at the card's volume), pitch 436 Hz (A4; autocorrelation's step) |
