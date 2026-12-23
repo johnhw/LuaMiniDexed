@@ -9,6 +9,10 @@ written 2026-12-23; nothing built yet.
 - **The format is 32-bit float WAV.** Its samples are the floats the mix makes,
   before they are converted for the DAC. Peaks over full scale are kept, and
   nothing needs dither.
+- **Or 16-bit PCM, if chosen** (`record.format = "16"`). The memory stays
+  float. Each piece is converted as it is written, with TPDF dither and samples
+  over full scale clipped and counted. That halves the bytes, and so the save
+  time.
 - **Two modes, chosen in the config:**
   - `once`: an explicit start and stop.
   - `loop`: always recording, keeping the last N seconds. Saving writes those N
@@ -153,6 +157,74 @@ written 2026-12-23; nothing built yet.
   `FF_FS_LOCK` (`circle-fatfs-lock.diff`) stops them opening the file being
   saved. They are merely slow.
 
+### Where it is written: the SD card or a USB drive
+
+- **Circle supports USB mass storage.** `CUSBBulkOnlyMassStorageDevice` is made
+  by Circle's USB device factory for any drive plugged in, as `umsd1`–`umsd3`.
+  FatFs names those volumes `USB:`, `USB2:` and `USB3:` (`diskio.cpp`,
+  `FF_VOLUME_STRS`). Nothing in MiniDexed uses them yet.
+- **The setting:** `record.target = "auto" | "SD:" | "USB:"`.
+  - `auto` (the default) uses the first USB drive if one is plugged in,
+    otherwise the card.
+  - The status says which was used.
+- **Mounting:** `f_mount` on the first save to the drive, after Lua sees the
+  device (`md_device_present("umsd1")`). It is unmounted when the drive is
+  taken out.
+  - USB starts after the first performance (2 s after Lua at the latest), so a
+    drive plugged in at power on is there before anyone saves.
+- **The write path is the same** on either: `disk_write` takes the volume's
+  drive number.
+- **A drive taken out during a save** ends the save as `failed`. The recording
+  stays in RAM.
+- **exFAT:** drives over 32 GB, and SDXC cards, come formatted as exFAT, which
+  FatFs only reads with `FF_FS_EXFAT 1` (now 0). Turn it on, so a drive works
+  as it comes out of the packet: a few KB of code. exFAT's specification has
+  been open since 2019. `f_expand` and fast seek work on it.
+- **Speed:** not measured yet. The bench from step 1 can measure it on .233
+  with a drive plugged in (step 1b).
+  - Circle's bulk-only transport sends one request at a time.
+  - Circle's xHCI handles USB 3 speeds. Expect a typical drive to be at least
+    as fast as the card.
+
+### The card's fast mode (`sdfast`)
+
+- **Off by default.** Circle's `SD_HIGH_SPEED` (50 MHz, after CMD6 if the card
+  says it can) becomes a runtime flag: `circle-emmc-highspeed.diff` adds
+  `CEMMCDevice::SetHighSpeed (bool)`.
+- **It is set from `cmdline.txt`,** as `sdfast=1`. `circle_stdlib_app.h` reads
+  it with `mOptions.GetAppOptionDecimal` before `mEMMC.Initialize ()`.
+  - It cannot be a Lua setting: the card is started before Lua runs.
+  - A card that misbehaves is fixed by deleting the option on a PC.
+- **What it gives,** on .233: card writes about 20% faster, reads twice as fast
+  (loading banks, the boot).
+- **What it is not:** the 100 MHz modes (SDR50/SDR104) need 1.8 V signalling,
+  which Circle does not do.
+- **The status shows the card's bus speed** (`record.status().card_mhz`).
+
+### The release image: 7 GiB, 32 KB clusters
+
+- Today the image's file system is 256 MB. The images are to fit any card sold
+  as 8 GB, as smaller cards are rare.
+  - A card sold as "8 GB" holds 7.4–7.9 GB (10^9 bytes, less what the card
+    keeps for itself), so an image of exactly 8 GiB would not fit.
+  - Make it **7 GiB** (7.5 GB), FAT32 with 32 KB clusters (`mkfs.vfat -s 64`):
+    229,000 clusters, well over FAT32's minimum of 65,525.
+  - `make-image.sh` takes the size and the cluster size. `package-release.sh`
+    passes `7G`.
+- **The download stays small:** the image is mostly empty, so the zip barely
+  grows. The image file is made sparse (`truncate`), so building it uses no
+  more disk.
+- **Writing it does take longer.** Imager and Etcher write every byte: about 7
+  GB at the card's 10–20 MB/s, 6–12 minutes, against seconds today. Say so in
+  the README.
+- **Other sizes** use `MiniDexed-VERSION-files.zip` instead:
+  - Format the card as FAT32 (exFAT will not boot the Pi), with 32 KB clusters,
+    and copy the files on.
+  - The README gives the steps for Windows (`format /FS:FAT32 /A:32K`, or a tool
+    for cards over 32 GB, which Windows will not format as FAT32), macOS
+    (`diskutil eraseDisk FAT32 ... MBRFormat`) and Linux (`mkfs.vfat -F 32 -s
+    64`).
+
 ### Lua (`src/lua/record.lua`, `synthapi` FFI functions)
 
 ```lua
@@ -170,7 +242,8 @@ record.status()          -- { mode, state, seconds, max_seconds, peak, clips,
 - **Config** (a `record` table in the Lua config; `config.set` works at runtime):
 
   ```lua
-  record = { mode = "off", seconds = 600, folder = "recordings",
+  record = { mode = "off", seconds = 600, format = "float", -- or "16"
+             target = "auto", folder = "recordings",
              prefix = "rec", save_on_stop = true,
              abort = { cc = { 120, 123 } } }
   ```
@@ -197,6 +270,8 @@ record.status()          -- { mode, state, seconds, max_seconds, peak, clips,
    afterwards. Whether we need `f_expand` (a new upstream patch, with an entry in
    `notes/upstream_patches.md`) and which write size to use are chosen from these
    results. Stop and report.
+1b. **A USB drive measured** with the same bench (`USB:`), once one is plugged
+   into .233. That needs the drive mounted, and exFAT if the drive has it.
 2. **The recorder and the WAV writer, tested on the host.** `recorder.cpp` and
    `wavfile.cpp` are kept free of Circle, apart from a file interface, so the
    host tests can build them. The tests check:
@@ -207,6 +282,10 @@ record.status()          -- { mode, state, seconds, max_seconds, peak, clips,
      checked across the wrap;
    - the swap undone;
    - 1, 2 and 8 channels.
+   - 16-bit: the conversion, the dither's level and spectrum, clipping
+     counted, a header of format 1.
+   - The writer's runs: a fake volume, with runs of many sizes and a piece cut
+     at a run's end (the bug the bench had).
 3. **Into the kernel.** The tap in `ProcessSound` (all three paths), the
    allocation, the save mode in the main loop with its quiet passes, the mute
    and the abort, and the watchdogs. The FFI functions and `record.lua`.
@@ -228,7 +307,10 @@ record.status()          -- { mode, state, seconds, max_seconds, peak, clips,
    - The underrun count unchanged by recording. A 30-minute recording, if the
      memory allows.
 6. **The menu, actions, display and config,** with their menu tests refrozen.
-7. **The docs:** `README.md` (the feature, the time a save takes), `using_lua.md`
+7. **The card's fast mode** (`sdfast`) and **the release image** (7 GiB, 32
+   KB clusters, the README's formatting steps). Both are separate from
+   recording and can go in at any point.
+8. **The docs:** `README.md` (the feature, the time a save takes), `using_lua.md`
    (the API, the config, the event) and this note, which becomes the design
    once it is built.
 
@@ -301,6 +383,12 @@ reserving the space):
   larger partition.
 
 ## Answered (2026-12-23)
+
+- **Fast mode:** an option, off by default.
+- **The release image:** 8 GB-class cards, with instructions for reformatting
+  to other sizes.
+- **16-bit WAV** as an option, converted as it is written.
+- **Recording to USB drives** as well as the card.
 
 - **Low-memory Pis record too.** Every Pi may record; the length is limited by
   the memory spare.
