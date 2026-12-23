@@ -29,10 +29,8 @@
 #include <circle/net/netsubsystem.h>
 #include <circle/sched/scheduler.h>
 #include <circle/timer.h>
-#include <circle/startup.h>
 #include <circle/util.h>
 #include <fatfs/ff.h>
-#include "bootguard.h"
 
 #include <cstdio>
 #include <cstring>
@@ -43,8 +41,6 @@
 // Use a per-instance name for the log macros
 #define From m_LogName
 
-constexpr u16 PassivePortBase = 9000;
-constexpr u8 PassivePorts = 16;		// PASV uses 9000 to 9015 in turn
 constexpr size_t TextBufferSize = 512;
 // A client silent for this long is dropped; so is one that takes no data
 // for this long (TCP's Send waits for ever otherwise: FTP, one session at a
@@ -54,6 +50,7 @@ constexpr unsigned int SocketTimeout = 60;
 // otherwise be held by anyone who connects and keeps sending)
 constexpr unsigned int LoginTimeout = 30;
 constexpr unsigned int NumRetries = 3;
+constexpr size_t TempSuffixLength = sizeof RecoveryTempSuffix - 1;
 // A passive data connection the client does not open in this time is given
 // up (each of the NumRetries tries): else the worker waited for ever
 constexpr unsigned int AcceptTimeout = 10;
@@ -88,13 +85,14 @@ const TFTPCommand CFTPWorker::Commands[] =
 	{ "NLST",	&CFTPWorker::ListFileNames		},
 	{ "RNFR",	&CFTPWorker::RenameFrom			},
 	{ "RNTO",	&CFTPWorker::RenameTo			},
+	{ "SITE",	&CFTPWorker::Site			},
 	{ "BYE",	&CFTPWorker::Bye			},
 	{ "QUIT",	&CFTPWorker::Bye			},
 	{ "NOOP",	&CFTPWorker::NoOp			},
 };
 
 u8 CFTPWorker::s_nInstanceCount = 0;
-u8 CFTPWorker::s_nNextPassivePort = 0;
+u16 CFTPWorker::s_nPassivePorts = 0;
 
 // Volume names from ffconf.h
 const char* const VolumeNames[] = { FF_VOLUME_STRS };
@@ -116,12 +114,14 @@ static bool IsSeparator(char c)
 }
 
 CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword,
-		       const char* pProtected, CmDNSPublisher* pMDNSPublisher, const char* pHostname)
+		       const char* pProtected, u16 nPassiveFirst, u16 nPassiveLast)
 	: CTask(TASK_STACK_SIZE),
 	  m_LogName(),
 	  m_pExpectedUser(pExpectedUser),
 	  m_pExpectedPassword(pExpectedPassword),
 	  m_pProtected(pProtected),
+	  m_nPassiveFirst(nPassiveFirst),
+	  m_nPassiveLast(nPassiveLast),
 	  m_pControlSocket(pControlSocket),
 	  m_pDataSocket(nullptr),
 	  m_nDataSocketPort(0),
@@ -132,9 +132,7 @@ CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const
 	  m_Password(),
 	  m_TransferMode(TTransferMode::Active),
 	  m_Folder(),
-	  m_RenameFrom(),
-	  m_pmDNSPublisher(pMDNSPublisher),
-	  m_pHostname(pHostname)
+	  m_RenameFrom()
 {
 	++s_nInstanceCount;
 	m_LogName.Format("ftpd[%d]", s_nInstanceCount);
@@ -547,8 +545,7 @@ void CFTPWorker::Passive(const char* pArgs)
 	// again at once), which drops any connection queued on the last one
 	CloseDataListener();
 	m_TransferMode = TTransferMode::Passive;
-	m_nDataSocketPort = PassivePortBase + s_nNextPassivePort;
-	s_nNextPassivePort = (s_nNextPassivePort + 1) % PassivePorts;
+	m_nDataSocketPort = m_nPassiveFirst + s_nPassivePorts++ % (m_nPassiveLast - m_nPassiveFirst + 1);
 
 	CNetSubSystem* const pNet = CNetSubSystem::Get();
 	m_pDataSocket = new CSocket(pNet, IPPROTO_TCP);
@@ -678,25 +675,25 @@ void CFTPWorker::Store(const char* pArgs)
 	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
 		return;
 
-	// The upload goes to NAME.part, which takes the file's place only when
-	// all of it has come (as NAME.old meanwhile, which lua/datafile.lua
+	// The upload goes to NAME.md-tmp, which takes the file's place only when
+	// all of it has come (as NAME.md-old meanwhile, which lua/datafile.lua
 	// puts back if a power cut leaves only it): a transfer that fails or is
 	// never opened leaves the file as it was
-	// (a name of FatFs's 255 characters has no room for ".part": NET-14)
+	// (a name of FatFs's 255 characters has no room for ".md-tmp": NET-14)
 	const char *pName = strrchr(Path, '/');
 	pName = pName ? pName + 1 : static_cast<const char*>(Path);
-	if (strlen(pName) > FF_MAX_LFN - 5)
+	if (strlen(pName) > FF_MAX_LFN - TempSuffixLength)
 	{
-		SendStatus(TFTPStatus::FileNameNotAllowed, "Name too long: 250 characters at most.");
+		SendStatus(TFTPStatus::FileNameNotAllowed, "Name too long: 248 characters at most.");
 		return;
 	}
 
 	FIL File;
 	CString PartPath, OldPath;
-	PartPath.Format("%s.part", static_cast<const char*>(Path));
-	OldPath.Format("%s.old", static_cast<const char*>(Path));
+	PartPath.Format("%s%s", static_cast<const char*>(Path), RecoveryTempSuffix);
+	OldPath.Format("%s%s", static_cast<const char*>(Path), RecoveryOldSuffix);
 
-	// Not over a folder: it would be renamed NAME.old and the file put in
+	// Not over a folder: it would be renamed NAME.md-old and the file put in
 	// its place (SD:/performance, with every bank, gone from the synth)
 	FILINFO Info;
 	if (f_stat(Path, &Info) == FR_OK && (Info.fattrib & AM_DIR))
@@ -838,6 +835,12 @@ void CFTPWorker::Store(const char* pArgs)
 		SendStatus(TFTPStatus::ActionAborted, "File action aborted, local error.");
 }
 
+static bool EndsWith(const char* pName, const char* pSuffix)
+{
+	const size_t nName = strlen(pName), nSuffix = strlen(pSuffix);
+	return nName > nSuffix && strcasecmp(pName + nName - nSuffix, pSuffix) == 0;
+}
+
 void CFTPWorker::RecoverUploads(const char* pFolder)
 {
 	DIR Dir;
@@ -848,18 +851,15 @@ void CFTPWorker::RecoverUploads(const char* pFolder)
 	const size_t nFolder = strlen(pFolder);
 	const bool bSlash = nFolder > 0 && pFolder[nFolder - 1] == '/';
 	char Name[FF_LFN_BUF + 1], Path[FF_LFN_BUF + 8], Other[FF_LFN_BUF + 8];
-	unsigned nRestored = 0, nRemoved = 0;
+	unsigned nRemoved = 0;
 	while (f_readdir(&Dir, &Entry) == FR_OK && Entry.fname[0] != '\0')
 	{
 		if (Entry.fattrib & AM_DIR)
 			continue;
 		const size_t nLength = strlen(Entry.fname);
-		size_t nSuffix = 0;
-		if (nLength > 4 && strcasecmp(Entry.fname + nLength - 4, ".old") == 0)
-			nSuffix = 4;
-		else if (nLength > 5 && strcasecmp(Entry.fname + nLength - 5, ".part") == 0)
-			nSuffix = 5;
-		if (nSuffix == 0 || nFolder + nLength + 2 > sizeof Path)
+		const bool bOld = EndsWith(Entry.fname, RecoveryOldSuffix);
+		const size_t nSuffix = bOld ? sizeof RecoveryOldSuffix - 1 : TempSuffixLength;
+		if ((!bOld && !EndsWith(Entry.fname, RecoveryTempSuffix)) || nFolder + nLength + 2 > sizeof Path)
 			continue;
 
 		memcpy(Name, Entry.fname, nLength - nSuffix);
@@ -868,16 +868,13 @@ void CFTPWorker::RecoverUploads(const char* pFolder)
 		snprintf(Other, sizeof Other, "%s%s%s", pFolder, bSlash ? "" : "/", Entry.fname);
 		FILINFO Info;
 		const bool bThere = f_stat(Path, &Info) == FR_OK;
-		if (nSuffix == 4 && !bThere)
+		if (bOld && !bThere)
 		{
 			if (f_rename(Other, Path) == FR_OK)
-			{
 				CLogger::Get()->Write("ftpd", LogWarning,
 					"%s put back (an upload a power cut stopped)", Path);
-				nRestored++;
-			}
 		}
-		else if (nSuffix == 5 && bThere)
+		else if (!bOld && bThere)
 		{
 			if (f_unlink(Other) == FR_OK)
 				nRemoved++;
@@ -887,7 +884,6 @@ void CFTPWorker::RecoverUploads(const char* pFolder)
 	if (nRemoved > 0)
 		CLogger::Get()->Write("ftpd", LogNotice,
 			"%u uploads cut short removed from %s", nRemoved, pFolder);
-	(void) nRestored;
 }
 
 void CFTPWorker::Delete(const char* pArgs)
@@ -1107,37 +1103,30 @@ void CFTPWorker::RenameTo(const char* pArgs)
 	m_RenameFrom = "";
 }
 
+// (kernels up to December 2026 rebooted here: tools/deploy.py)
 void CFTPWorker::Bye(const char* pArgs)
 {
-	if (!LoggedIn())
+	SendStatus(TFTPStatus::ClosingControl, "Goodbye.");
+	delete m_pControlSocket;
+	m_pControlSocket = nullptr;
+}
+
+void CFTPWorker::Site(const char* pArgs)
+{
+	if (!CheckLoggedIn())
+		return;
+
+	// (not 502: that is a server without SITE, to tools/deploy.py)
+	if (strcasecmp(pArgs, "REBOOT") != 0)
 	{
-		SendStatus(TFTPStatus::ClosingControl, "Goodbye.");
-		delete m_pControlSocket;
-		m_pControlSocket = nullptr;
+		SendStatus(TFTPStatus::SyntaxError, "SITE REBOOT is the only one.");
 		return;
 	}
 
-	SendStatus(TFTPStatus::ClosingControl, "Goodbye. Rebooting");
+	SendStatus(TFTPStatus::Success, "Rebooting.");
 	delete m_pControlSocket;
 	m_pControlSocket = nullptr;
-
-	// Unpublish the mDNS services: every one (under whatever name
-	// lua/net.lua chose: NET-8)
-	if (m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher->UnpublishAll();
-	}
-
-	// Non-blocking 2 second delay before reboot
-	CTimer* const pTimer = CTimer::Get();
-	unsigned int start = pTimer->GetTicks();
-	while ((pTimer->GetTicks() - start) < 2 * HZ) {
-		CScheduler::Get()->Yield();
-	}
-
-	// Reboot the system if the user disconnects in order to apply any changes made
-	CBootGuard::Clean ();		// (on purpose: not a boot that failed)
-	reboot();
+	md_reboot();
 }
 
 void CFTPWorker::NoOp(const char* pArgs)
@@ -1145,88 +1134,19 @@ void CFTPWorker::NoOp(const char* pArgs)
 	SendStatus(TFTPStatus::Success, "Command OK.");
 }
 
-// The protected file (m_pProtected's name: wpa_supplicant.conf, with the
-// Wi-Fi password), in any folder, is never read nor renamed, by any name
-// FatFs takes for it: its short name (WPA_SU~1.CON), or with dots or spaces
-// after it. So the file a path names is compared with that folder's
-// protected file by their short names (unique in a folder). pPath is as
-// Resolve gives it: its last name is the file's.
+static const char* FileName(const char* pPath)
+{
+	const char* pName = pPath;
+	for (const char* p = pPath; *p; ++p)
+		if (IsSeparator(*p) || *p == ':')
+			pName = p + 1;
+	return pName;
+}
+
+// By its name only, in any folder (its short name, say, is not looked for)
 bool CFTPWorker::IsProtected(const char* pPath) const
 {
-	const char* pProtected = m_pProtected;
-	for (const char* p = m_pProtected; *p; ++p)
-		if (*p == '/' || *p == '\\' || *p == ':')
-			pProtected = p + 1;
-	const size_t nProtected = strlen(pProtected);
-	if (nProtected == 0)
-		return false;
-
-	const char* pName = strrchr(pPath, '/');
-	if (!pName)
-		return false;
-	++pName;
-
-	char Sibling[FF_LFN_BUF + 1];		// (Circle's Format has no %.*s)
-	const size_t nDir = pName - pPath;
-	if (nDir + nProtected + 1 > sizeof Sibling)
-		return true;			// (no such path)
-	memcpy(Sibling, pPath, nDir);
-	memcpy(Sibling + nDir, pProtected, nProtected + 1);
-
-	FILINFO Info, ProtectedInfo;
-	if (   f_stat(pPath, &Info) == FR_OK
-	    && f_stat(Sibling, &ProtectedInfo) == FR_OK
-	    && Info.fsize == ProtectedInfo.fsize && Info.fdate == ProtectedInfo.fdate
-	    && Info.ftime == ProtectedInfo.ftime
-	    && (   strcasecmp(Info.altname, ProtectedInfo.altname) == 0
-		|| strcasecmp(Info.fname, ProtectedInfo.altname) == 0))
-		return true;		// (looked up by its short name, FatFs may give that as fname)
-
-	// The name, or its copies an upload leaves if the power is cut (NAME.old,
-	// NAME.part), without the dots and spaces at its end. The file's long
-	// name too, if it is there (asked for by a short name: WPA_SU~2.OLD)
-	auto Matches = [pProtected, nProtected](const char* pGiven) -> bool
-	{
-		size_t nLength = strlen(pGiven);
-		while (nLength > 0 && (pGiven[nLength - 1] == '.' || pGiven[nLength - 1] == ' '))
-			--nLength;
-		if (nLength < nProtected || strncasecmp(pGiven, pProtected, nProtected) != 0)
-			return false;
-		const char* pRest = pGiven + nProtected;
-		const size_t nRest = nLength - nProtected;
-		return    nRest == 0
-		       || (nRest == 4 && strncasecmp(pRest, ".old", 4) == 0)
-		       || (nRest == 5 && strncasecmp(pRest, ".part", 5) == 0);
-	};
-	if (Matches(pName))
-		return true;
-	// (by a short name, f_stat may give the short name back: the folder's
-	// entry with this short or long name, by its long name)
-	char Folder[FF_LFN_BUF + 1];
-	size_t nFolder = pName - pPath > 1 ? pName - pPath - 1 : 1;
-	if (nFolder > 0 && pPath[nFolder - 1] == ':')
-		++nFolder;			// (the root: "SD:/")
-	if (nFolder >= sizeof Folder)
-		return true;			// (no such path)
-	memcpy(Folder, pPath, nFolder);
-	Folder[nFolder] = '\0';
-	DIR Dir;
-	FILINFO Entry;
-	bool bProtected = false;
-	if (f_opendir(&Dir, Folder) == FR_OK)
-	{
-		while (f_readdir(&Dir, &Entry) == FR_OK && Entry.fname[0] != '\0')
-		{
-			if (   strcasecmp(Entry.fname, pName) == 0
-			    || strcasecmp(Entry.altname, pName) == 0)
-			{
-				bProtected = Matches(Entry.fname);
-				break;
-			}
-		}
-		f_closedir(&Dir);
-	}
-	return bProtected;
+	return strcasecmp(FileName(pPath), FileName(m_pProtected)) == 0;
 }
 
 void CFTPWorker::FormatLastModifiedDate(u16 nDate, char* pOutBuffer, size_t nSize)

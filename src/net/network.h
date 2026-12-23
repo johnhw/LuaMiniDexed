@@ -41,7 +41,6 @@ class CNetwork
 {
 public:
 	CNetwork (CMiniDexed *pSynth);
-	~CNetwork (void);
 
 	bool Start (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
 		    u32 nGateway, u32 nDNS, const char *pFirmwarePath,
@@ -57,11 +56,14 @@ public:
 	// RTP-MIDI and UDP MIDI (the devices "rtp" and "udp": udpmididevice.h)
 	bool StartRTPMIDI (const char *pName, u16 nPort);
 	bool StartUDPMIDI (u16 nPort, u32 nSendIP);
-	// FTP: the Wi-Fi settings (Start's pWPAConfig) are never read
-	bool StartFTP (const char *pUser, const char *pPassword, u16 nPort);
+	// FTP: the Wi-Fi settings (Start's pWPAConfig) are never read;
+	// transfers use the ports nPassiveFirst to nPassiveLast
+	bool StartFTP (const char *pUser, const char *pPassword, u16 nPort,
+		       u16 nPassiveFirst, u16 nPassiveLast);
 	bool Publish (const char *pName, const char *pType, unsigned nPort,
 		      const char *pText);	// TXT records separated by '\n'
 	void Unpublish (const char *pName);
+	void UnpublishAll (void);		// under any name (before a reboot)
 	// mDNS's name (NET-8): a probe of pName (no ".local"), its state
 	// (CmDNSPublisher::Probe*), the name claimed, a conflict since
 	bool MDNSProbe (const char *pName);

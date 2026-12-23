@@ -34,15 +34,15 @@ LOGMODULE("ftpd");
 constexpr u8 MaxConnections = 1;
 
 CFTPDaemon::CFTPDaemon(const char* pUser, const char* pPassword, const char* pProtected, u16 nPort,
-		       CmDNSPublisher* pMDNSPublisher, const char* pHostname)
+		       u16 nPassiveFirst, u16 nPassiveLast)
 	: CTask(TASK_STACK_SIZE, true),
 	  m_pListenSocket(nullptr),
 	  m_pUser(pUser),
 	  m_pPassword(pPassword),
 	  m_pProtected(pProtected),
 	  m_nPort(nPort),
-	  m_pmDNSPublisher(pMDNSPublisher),
-	  m_pHostname(pHostname)
+	  m_nPassiveFirst(nPassiveFirst),
+	  m_nPassiveLast(nPassiveLast)
 {
 }
 
@@ -111,6 +111,6 @@ void CFTPDaemon::Run()
 		}
 
 		// Spawn new worker
-		new CFTPWorker(pConnection, m_pUser, m_pPassword, m_pProtected, m_pmDNSPublisher, m_pHostname);
+		new CFTPWorker(pConnection, m_pUser, m_pPassword, m_pProtected, m_nPassiveFirst, m_nPassiveLast);
 	}
 }

@@ -945,7 +945,7 @@ its own switch, so you can run only what you need:
 
 | Setting | Default | What it opens |
 |---|---|---|
-| `network.ftp` | off | the FTP server, port 21 (the whole card) |
+| `network.ftp` | off | the FTP server, port 21 (the whole card); transfers use ports 9000-9015; `SITE REBOOT` reboots |
 | `network.telnet` | off | the console, port `network.telnet_port` (23) |
 | `network.rtp_midi` | on | RTP-MIDI (AppleMIDI), UDP 5004-5005 |
 | `network.udp_midi` | off | MIDI over UDP, port `network.udp_midi_port` (1999) |

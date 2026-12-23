@@ -13,7 +13,8 @@
 #   nochannel no TG has a MIDI channel: not applied, TG 1 goes to omni
 #
 # Then the release's start-up performance (src/config/performance.lua)
-# must start with nothing logged that the default case does not log.
+# must start with nothing logged that the default case does not log. The
+# varied case's card also has FTP uploads cut short, to be put right.
 #
 # Usage: tests/run-boot.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
@@ -58,12 +59,35 @@ EOF
 	esac
 }
 
+# FTP uploads a power cut stopped (CFTPWorker::RecoverUploads): the one whose
+# new file had not taken its place is put back, a part of one is removed; a
+# user's own .old and .part are left alone
+put_uploads() {
+	local f
+	for f in cut.txt.md-old whole.txt whole.txt.md-tmp off.lua.old mine.txt mine.txt.part; do
+		echo "$f" > "$OUT/upload"
+		mcopy -o -i "$OUT/sd.img" "$OUT/upload" "::/$f"
+	done
+}
+check_uploads() {
+	local f got=""
+	for f in cut.txt cut.txt.md-old whole.txt whole.txt.md-tmp off.lua off.lua.old mine.txt.part; do
+		got+="$f=$(mtype -i "$OUT/sd.img" "::/$f" 2>/dev/null) "
+	done
+	[ "$got" = "cut.txt=cut.txt.md-old cut.txt.md-old= whole.txt=whole.txt whole.txt.md-tmp= off.lua= off.lua.old=off.lua.old mine.txt.part=mine.txt.part " ] &&
+		echo "boot: cut uploads as expected" && return
+	echo "boot: cut uploads: $got"
+	return 1
+}
+
 STATUS=0
 for perf in default varied nochannel; do
 	make_perf $perf "$OUT/boot-$perf.lua"
 	card
 	mcopy -o -i "$OUT/sd.img" "$OUT/boot-$perf.lua" ::/performance.lua
+	[ $perf = varied ] && put_uploads
 	"$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/boot-dump.cmd" >/dev/null || STATUS=1
+	[ $perf = varied ] && { check_uploads || STATUS=1; }
 	sed -n 's/^.*lua: dump //p' "$OUT/boot-dump.log" | tr -d '\r' > "$OUT/boot-$perf.dump"
 	expect "boot-$perf" "$OUT/boot-$perf.dump" "boot $perf: state" || STATUS=1
 	cp "$OUT/boot-dump.log" "$OUT/boot-$perf.log"

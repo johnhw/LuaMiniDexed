@@ -650,10 +650,12 @@ extern "C"
 	/* RTP-MIDI (AppleMIDI, UDP nPort and nPort + 1) under session name */ \
 	/* pName, the device "rtp"; MIDI over UDP received on nPort, sent to */ \
 	/* nSendIP at nPort (0xFFFFFFFF: broadcast, 0: not sent), the device */ \
-	/* "udp"; FTP on TCP nPort. 1 if it listens. */ \
+	/* "udp"; FTP on TCP nPort, its transfers on nPassiveFirst to */ \
+	/* nPassiveLast. 1 if it listens. */ \
 	X (int, md_net_rtpmidi, (const char *pName, unsigned nPort)) \
 	X (int, md_net_udpmidi, (unsigned nPort, uint32_t nSendIP)) \
-	X (int, md_net_ftp, (const char *pUser, const char *pPassword, unsigned nPort)) \
+	X (int, md_net_ftp, (const char *pUser, const char *pPassword, unsigned nPort, \
+			     unsigned nPassiveFirst, unsigned nPassiveLast)) \
 	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
 	X (void, md_net_unpublish, (const char *pName)) \
 	/* mDNS's name (NET-8, net/mdnspublisher.h): a probe of pName (no */ \

@@ -153,8 +153,9 @@ fit, in the wishlists.
   - `tools/lua-sysex.py` sends scripts by SysEx.
   - `tests/hw/run-hw.sh NAME` runs a test on the device.
   - `tests/hw/load.sh` and the benches measure performance.
-  - FTP for the card. Close the connection without `QUIT`: `QUIT` reboots the Pi. Never
-    print or overwrite `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of logs.
+  - FTP for the card. Close the connection without `QUIT`: a kernel from before
+    the review of 23 December 2026 reboots on it (`testing.md`). Never print or overwrite
+    `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of logs.
   - Telnet takes one client at a time: close one session before opening another.
 - **The console's watchdog stops any command that runs for more than a second.** Split long
   probes into lines with `wait`.

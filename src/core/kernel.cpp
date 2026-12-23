@@ -99,7 +99,7 @@ bool CKernel::Initialize (void)
 	}
 
 	// An FTP upload a power cut stopped between its two renames left only
-	// NAME.old: put back before anything reads it (the network's
+	// NAME.md-old: put back before anything reads it (the network's
 	// wpa_supplicant.conf, the next boot's config.txt and kernel)
 	CFTPWorker::RecoverUploads ("SD:/");
 

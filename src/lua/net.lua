@@ -73,7 +73,7 @@ M.Services = {
     if n.ftp_password == config.default("network.ftp_password") then
       log.warn("FTP's password is the default (network.ftp_password): anyone on the network can change the card")
     end
-    if native.md_net_ftp(n.ftp_user, n.ftp_password, s.port) == 0 then
+    if native.md_net_ftp(n.ftp_user, n.ftp_password, s.port, M.FTPPassive[1], M.FTPPassive[2]) == 0 then
       return nil, ("TCP port %d not free"):format(s.port)
     end
     end,

@@ -48,16 +48,6 @@ CNetwork::CNetwork (CMiniDexed *pSynth)
 {
 }
 
-CNetwork::~CNetwork (void)
-{
-	delete m_WLAN;
-	delete m_WPASupplicant;
-	delete m_pRTPMIDI;
-	delete m_pUDPMIDI;
-	delete m_pFTPDaemon;
-	delete m_pmDNSPublisher;
-}
-
 
 static CString FormatIP (u32 nIP)
 {
@@ -225,7 +215,8 @@ bool CNetwork::StartUDPMIDI (u16 nPort, u32 nSendIP)
 	return m_pUDPMIDI->Start (nPort, nSendIP);
 }
 
-bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort)
+bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort,
+			 u16 nPassiveFirst, u16 nPassiveLast)
 {
 	assert (pUser && pPassword);
 	if (!m_pNet || m_pFTPDaemon)
@@ -234,16 +225,10 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort)
 		return false;
 	}
 
-	// The daemon withdraws the mDNS services before a reboot (BYE)
-	if (!m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
-	}
-
 	m_FTPUser = pUser;
 	m_FTPPassword = pPassword;
 	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_WPAConfig, nPort,
-				       m_pmDNSPublisher, m_Hostname);
+				       nPassiveFirst, nPassiveLast);
 	if (!m_pFTPDaemon->Initialize())
 	{
 		LOGERR("Failed to init FTP daemon");
@@ -323,6 +308,14 @@ void CNetwork::Unpublish (const char *pName)
 		while (m_pmDNSPublisher->UnpublishService (pName))
 		{
 		}
+	}
+}
+
+void CNetwork::UnpublishAll (void)
+{
+	if (m_pmDNSPublisher)
+	{
+		m_pmDNSPublisher->UnpublishAll ();
 	}
 }
 
