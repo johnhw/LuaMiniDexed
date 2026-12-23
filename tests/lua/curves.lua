@@ -10,11 +10,13 @@
 -- time) rises
 -- while it runs, ends at its last value (applied to the TG), and stopping
 -- it applies the setting again; bad curves are refused. A curve on another
--- TG parameter (pitch_bend.range); none on a switch (mono). The natives
+-- TG parameter (pitch_bend.range); none on a switch (mono); a volume
+-- curve's value kept when the expression moves. The natives
 -- refuse a target's TG where it has none, and no TG where it has one.
 
 local curves = require "curves"
 local native = require "native"
+local synth = require "synth"
 local hash = require "tests.hash"
 
 local M = {}
@@ -129,6 +131,37 @@ function M.run(log)
     curves.stop(pb)
     check(curves.applied("pitch_bend.range", 1) == range, "pitch_bend.range: the setting again")
   end
+
+  -- Volume and expression make one gain: a curve's value stays when the
+  -- other moves (a CC 11), and so does a modulation source's switch
+  local ffi = require "ffi"
+  local dump = ffi.new "char[1024]"
+  local function engine(pattern)
+    native.test.md_test_engine(1, dump, 1024)
+    return tonumber(ffi.string(dump):match(pattern))
+  end
+  local function gain() return engine "gain (%-?%d+)" / 1e6 end
+  local function cc11(v)
+    native.md_midi_inject("umidi1", ffi.new("uint8_t[3]", 0xB0, 11, v), 3, 0)
+    require("events").drain()
+  end
+  local ducked = curves.play { target = "tg1.volume", points = { { 0, 20 } } }
+  wait_curve(ducked, 1e9)
+  check(near(gain(), 20 / 127, 1e-3), "a volume curve: the gain " .. gain())
+  cc11(64)
+  check(near(gain(), 20 * 64 / 127 ^ 2, 1e-3), "CC 11 keeps the volume curve's value: " .. gain())
+  curves.stop(ducked)
+  check(near(gain(), curves.setting("volume", 1) * 64 / 127 ^ 2, 1e-3), "the volume's setting again")
+  cc11(127)
+  -- (Lua offers no curve on a switch: the native itself)
+  local switch = native.md_curve_slots()
+  native.md_curve_start(switch, curves.TargetTGParam, 1, synth.params["foot_control.pitch"].id,
+                        0, 0, 1, ffi.new("float[1]", 0), ffi.new("float[1]", 1))
+  wait_curve(switch, 1e9)
+  check(engine "fc %d+ (%d+)" == 1, "a curve on foot_control.pitch reaches the engine")
+  native.md_curve_stop(switch, 1)
+  check(engine "fc %d+ (%d+)" == 0, "foot_control.pitch: the setting again")
+
   check(curves.play { target = "tg1.mono", points = { { 0, 1 } } } == nil, "a switch: no curve")
 
   -- The natives take a TG exactly where the target is a TG's, and no
@@ -147,11 +180,9 @@ function M.run(log)
   check(curves.state(1) == nil, "none started")
 
   -- System Reset (FF) stops every curve and applies the settings again
-  local ffi = require "ffi"
   local loop = curves.play { target = "cutoff", tg = 1, loop = true,
            points = { { 0, 0 }, { 100, 99 }, { 200, 0 } } }
   wait_curve(loop, 50)
-  local synth = require "synth"
   synth.set_master_volume(0)            -- silent (a CC 7, OSC): a trap
   native.md_midi_inject("umidi1", ffi.new("uint8_t[1]", 0xFF), 1, 0)
   require("events").drain()
