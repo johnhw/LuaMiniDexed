@@ -1,4 +1,4 @@
-/* Themes besides Plain (theme.css): DOS, Synth, Soft, DX7, Console, Amber. A theme is <html data-theme="NAME">:
+/* Themes besides Plain (theme.css): DOS, Synth, Soft, DX7, Console, Amber, Bevel. A theme is <html data-theme="NAME">:
    its properties set again, and whatever rules it needs beyond them.
    Plain dark is in theme.css and envelope.css. Pick one in the header
    (index.html's select#theme lists them). */
@@ -88,9 +88,9 @@
 /* the header on character columns (Amber's too): every width and gap a
    whole number of characters (1ch), so edges line up from row to row,
    as on a text screen; every control a block with its shadow */
-:is([data-theme="dos"], [data-theme="amber"]) header { gap: 8px 1ch; }
-:is([data-theme="dos"], [data-theme="amber"]) .hrow, :is([data-theme="dos"], [data-theme="amber"]) .hrow .grp, :is([data-theme="dos"], [data-theme="amber"]) #play, :is([data-theme="dos"], [data-theme="amber"]) .tgbar { gap: 1ch; }
-:is([data-theme="dos"], [data-theme="amber"]) header button, :is([data-theme="dos"], [data-theme="amber"]) .tgbar button { padding: 0 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header { gap: 8px 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .hrow, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .hrow .grp, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #play, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tgbar { gap: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header button, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tgbar button { padding: 0 1ch; }
 /* the two rows share columns: what is over what has the same edges
      0-30  performance          | Sound off (0-11), MIDI in (12-30)
     31-49  name                 | where MIDI goes
@@ -98,33 +98,33 @@
     64-73  Export...            | Play
     74-    Export bank...       | Loop, the file's name, the time
    and from the right: All notes off over Bend, the theme over Mod */
-:is([data-theme="dos"], [data-theme="amber"]) header button, :is([data-theme="dos"], [data-theme="amber"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"]) #topiout, :is([data-theme="dos"], [data-theme="amber"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"]) #perfname { box-sizing: border-box; flex: none; }
-:is([data-theme="dos"], [data-theme="amber"]) .hrow select#perf { width: 30ch; }
-:is([data-theme="dos"], [data-theme="amber"]) #perfname, :is([data-theme="dos"], [data-theme="amber"]) .hrow select#midiroute { width: 18ch; }
-:is([data-theme="dos"], [data-theme="amber"]) button.forget { width: 3ch; padding: 0; }
-:is([data-theme="dos"], [data-theme="amber"]) #perfimport, :is([data-theme="dos"], [data-theme="amber"]) #perfexport, :is([data-theme="dos"], [data-theme="amber"]) #midiplay { width: 10ch; }
-:is([data-theme="dos"], [data-theme="amber"]) #sound { width: 11ch; }
-:is([data-theme="dos"], [data-theme="amber"]) #midiin { width: 18ch; overflow: hidden; text-overflow: ellipsis; }
-:is([data-theme="dos"], [data-theme="amber"]) #midifile { width: 14ch; }
-:is([data-theme="dos"], [data-theme="amber"]) #undo { margin-left: 1ch; }
-:is([data-theme="dos"], [data-theme="amber"]) #midiname { order: 1; }	/* after Loop, so Play and Loop keep their columns */
-:is([data-theme="dos"], [data-theme="amber"]) #miditime { order: 2; }
-:is([data-theme="dos"], [data-theme="amber"]) .hrow select#theme { width: 12ch; }
-:is([data-theme="dos"], [data-theme="amber"]) #panic { width: 15ch; }
-:is([data-theme="dos"], [data-theme="amber"]) #play .slider { flex: none; box-sizing: border-box; width: 15ch; font-size: var(--font-size); }	/* (1ch: the header's) */
-:is([data-theme="dos"], [data-theme="amber"]) #play .slider:nth-child(2) { width: 12ch; }
-:is([data-theme="dos"], [data-theme="amber"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"]) #topiout, :is([data-theme="dos"], [data-theme="amber"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"]) #perfname { padding: 0 1ch; }
-:is([data-theme="dos"], [data-theme="amber"]) nav { gap: 1ch; }
-:is([data-theme="dos"], [data-theme="amber"]) .hrow { flex-basis: round(down, 100%, 1ch); }	/* so the right-hand groups end on a column too */
-:is([data-theme="dos"], [data-theme="amber"]) nav { width: round(down, 100%, 1ch); }
-:is([data-theme="dos"], [data-theme="amber"]) .tablabel { box-sizing: border-box; min-width: 0; width: 16ch; padding: 5px 1ch 6px; border: 0; margin-bottom: 0; }
-:is([data-theme="dos"], [data-theme="amber"]) .tablabel.perf { width: auto; padding: 5px 1ch 6px; }
-:is([data-theme="dos"], [data-theme="amber"]) .ms { gap: 0; }
-:is([data-theme="dos"], [data-theme="amber"]) .ms button { width: 3ch; box-sizing: border-box; }
-:is([data-theme="dos"], [data-theme="amber"]) .tablabel .top { gap: 1ch; }
-:is([data-theme="dos"], [data-theme="amber"]) .tgbar .title { margin-right: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header button, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topiout, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfname { box-sizing: border-box; flex: none; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .hrow select#perf { width: 30ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfname, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .hrow select#midiroute { width: 18ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) button.forget { width: 3ch; padding: 0; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfimport, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfexport, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #midiplay { width: 10ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #sound { width: 11ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #midiin { width: 18ch; overflow: hidden; text-overflow: ellipsis; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #midifile { width: 14ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #undo { margin-left: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #midiname { order: 1; }	/* after Loop, so Play and Loop keep their columns */
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #miditime { order: 2; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .hrow select#theme { width: 12ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #panic { width: 15ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #play .slider { flex: none; box-sizing: border-box; width: 15ch; font-size: var(--font-size); }	/* (1ch: the header's) */
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #play .slider:nth-child(2) { width: 12ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topiout, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfname { padding: 0 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) nav { gap: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .hrow { flex-basis: round(down, 100%, 1ch); }	/* so the right-hand groups end on a column too */
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) nav { width: round(down, 100%, 1ch); }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tablabel { box-sizing: border-box; min-width: 0; width: 16ch; padding: 5px 1ch 6px; border: 0; margin-bottom: 0; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tablabel.perf { width: auto; padding: 5px 1ch 6px; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .ms { gap: 0; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .ms button { width: 3ch; box-sizing: border-box; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tablabel .top { gap: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tgbar .title { margin-right: 1ch; }
 [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { box-shadow: 3px 3px 0 #000000; }
-:is([data-theme="dos"], [data-theme="amber"]) header button, :is([data-theme="dos"], [data-theme="amber"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"]) #topiout, :is([data-theme="dos"], [data-theme="amber"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"]) #perfname {
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header button, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topiout, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfname {
 	line-height: var(--slider-height); padding-top: 0; padding-bottom: 0; vertical-align: top;
 }
 [data-theme="dos"] #play .slider { box-shadow: 3px 3px 0 #000000; }
@@ -912,3 +912,184 @@
 /* the tooltip: framed in amber, no shadow; one weight, so the name bright */
 [data-theme="amber"] .tip { border-color: var(--h-amber); box-shadow: none; }
 [data-theme="amber"] .tip .name { color: var(--h-bright); }
+
+/* ---------------------------------------------------------------------
+   Bevel: DOS's light and shadow, made modern. The same character columns
+   in the header; dark graphite, lit from above and to the left. Groups
+   float: a hard shadow cast down and right (DOS's) under a soft one. Hard
+   surfaces: a bright top edge, a dark lower one. Buttons are deep keys
+   standing on a plinth that press down into it; what is set (sliders,
+   fields, the envelopes' screens) is milled into the surface. One cool
+   accent (cyan) for what is filled, one warm (amber) for what is on. */
+[data-theme="bevel"] {
+	--font: "Cascadia Mono", "JetBrains Mono", "SF Mono", Consolas, "DejaVu Sans Mono", ui-monospace, monospace;
+	--font-size: 12px;
+	--slider-font-size: 11px;
+	--font-weight: 400;
+
+	--bv-hi: rgba(255, 255, 255, 0.14);	/* a lit top edge */
+	--bv-lo: rgba(0, 0, 0, 0.45);		/* an unlit lower edge */
+	--bv-cast: rgba(3, 4, 7, 0.85);	/* a hard shadow */
+	--bv-key: #444d5d;			/* a key's face */
+	--bv-key-2: #303743;
+	--bv-base: #0b0d12;			/* the plinth under a key */
+	--bv-well: #12151b;			/* milled in */
+	--bv-cyan: #38d4e8;
+	--bv-cyan-2: #1e9fb4;
+	--bv-amber: #ffb547;
+	--bv-red: #e5484d;
+
+	--page: #171a21;
+	--panel: #262b34;
+	--ink: #e4e8ef;
+	--ink-dim: #8a93a3;
+	--line: #0c0e13;
+	--area-ground: #252a33;
+	--area-line: #0c0e13;
+
+	--slider-ground: var(--bv-well);
+	--slider-hover: #171b22;
+	--slider-fill: #1b6f80;
+	--slider-fill-drag: #2390a5;
+	--slider-tick: rgba(255, 255, 255, 0.06);
+	--slider-zero: var(--bv-amber);
+	--slider-changed: var(--bv-amber);
+	--slider-edit: #0a0c10;
+	--focus: var(--bv-cyan);
+	--bad: #ff6b6f;
+
+	--radius: 3px;
+	--slider-height: 22px;
+
+	--eg-ground: #0e1116;
+	--eg-line: rgba(56, 212, 232, 0.07);
+	--eg-zero: rgba(56, 212, 232, 0.30);
+	--eg-curve: var(--bv-cyan);
+	--eg-area-top: rgba(56, 212, 232, 0.30);
+	--eg-area-bottom: rgba(56, 212, 232, 0.02);
+	--eg-held: rgba(255, 181, 71, 0.7);
+	--eg-handle: #1c2129;
+	--eg-handle-ink: var(--ink);
+	--eg-handle-on: var(--bv-amber);
+	--eg-handle-on-ink: #16120a;
+	--eg-ruler: rgba(255, 255, 255, 0.16);
+	--eg-ruler-minor: rgba(255, 255, 255, 0.06);
+
+	/* the surfaces */
+	--bv-raised: inset 0 1px 0 var(--bv-hi), inset 1px 0 0 rgba(255, 255, 255, 0.05), inset 0 -1px 0 var(--bv-lo);
+	--bv-milled: inset 0 2px 3px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(0, 0, 0, 0.5), 0 1px 0 rgba(255, 255, 255, 0.07);
+	--bv-float: 6px 6px 0 var(--bv-cast), 12px 16px 28px rgba(0, 0, 0, 0.55);
+	--bv-key-up: var(--bv-raised), 0 4px 0 var(--bv-base), 3px 7px 8px rgba(0, 0, 0, 0.5);
+	--bv-key-down: inset 0 1px 0 rgba(255, 255, 255, 0.06), inset 0 2px 4px rgba(0, 0, 0, 0.45), 0 1px 0 var(--bv-base);
+}
+html[data-theme="bevel"] { background: radial-gradient(1400px 900px at 15% -10%, #262b36 0%, #171a21 55%, #121419 100%) fixed #121419; }
+[data-theme="bevel"] body { -webkit-font-smoothing: antialiased; }
+/* the title bar: a lit strip across the top, as DOS's menu bar */
+[data-theme="bevel"] header h1 {
+	padding: 5px 24px; margin: -14px -24px 2px; flex-basis: calc(100% + 48px);
+	font-weight: 600; font-size: 13px; letter-spacing: 0.04em; color: var(--ink);
+	background: linear-gradient(#2f3541, #242932); box-shadow: var(--bv-raised), 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+[data-theme="bevel"] header h1::before { content: "≡ "; color: var(--bv-cyan); }
+/* an area: a tray milled into the page; its groups float over it */
+[data-theme="bevel"] .area {
+	border: 0; border-radius: 6px; padding: 14px 18px 18px 14px;
+	background: linear-gradient(#20242c, #262b34);
+	box-shadow: inset 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 0 0 1px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+[data-theme="bevel"] .group {
+	border: 1px solid #0c0e13; border-radius: 4px;
+	background: linear-gradient(170deg, #343b47 0%, #2c323c 60%, #282d36 100%);
+	box-shadow: var(--bv-raised), var(--bv-float);
+}
+[data-theme="bevel"] .group h2 { font-weight: 600; font-size: 11px; color: var(--bv-cyan); text-transform: uppercase; letter-spacing: 0.08em; }
+[data-theme="bevel"] .group h2::before { content: "▌"; color: var(--bv-cyan); margin-right: 0.5ch; text-shadow: 0 0 6px rgba(56, 212, 232, 0.6); }
+[data-theme="bevel"] .heading { border-top: 1px solid #0c0e13; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+/* sliders: a slot milled in, filled with a lit bar */
+[data-theme="bevel"] .slider { box-shadow: var(--bv-milled); }
+[data-theme="bevel"] .slider .fill {
+	background: linear-gradient(#2aa9bd, #16697a);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.35), 1px 0 0 rgba(0, 0, 0, 0.6);
+}
+[data-theme="bevel"] .slider.dragging .fill { background: linear-gradient(#4fe0f2, #1e8ea2); }
+[data-theme="bevel"] .slider .label, [data-theme="bevel"] .slider .value { text-shadow: 0 1px 1px rgba(0, 0, 0, 0.8); }
+[data-theme="bevel"] .slider .ticks { display: none; }
+[data-theme="bevel"] .slider .zero { width: 1px; margin-left: 0; box-shadow: 0 0 4px var(--bv-amber); }
+[data-theme="bevel"] .slider.changed::before { width: 2px; box-shadow: 0 0 5px var(--bv-amber); }
+[data-theme="bevel"] .slider:focus-visible, [data-theme="bevel"] .slider.editing, [data-theme="bevel"] .slider.menuopen,
+[data-theme="bevel"] .eg-sliders .slider.linked { box-shadow: var(--bv-milled), 0 0 0 1px var(--bv-cyan), 0 0 8px rgba(56, 212, 232, 0.35); }
+/* choices as buttons: the one picked a key raised in the slot */
+[data-theme="bevel"] .slider.expand .cell { border-left: 0; }
+[data-theme="bevel"] .slider.expand .cell.on {
+	background: linear-gradient(#2aa9bd, #16697a); color: #fff; margin: 2px; border-radius: 2px;
+	line-height: calc(var(--slider-height) - 4px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+[data-theme="bevel"] .slider.toggle .fill { background: linear-gradient(#2aa9bd, #16697a); }
+/* buttons: deep keys on a plinth; pressed, they go down into it */
+[data-theme="bevel"] button, [data-theme="bevel"] button.forget {
+	background: linear-gradient(var(--bv-key), var(--bv-key-2)); color: var(--ink);
+	border: 0; border-radius: 3px; box-shadow: var(--bv-key-up);
+	text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
+	transition: transform 0.05s, box-shadow 0.05s, background 0.1s;
+}
+[data-theme="bevel"] button:hover:not(:disabled) { background: linear-gradient(#46505f, #333a46); }
+[data-theme="bevel"] button:active:not(:disabled) { transform: translateY(4px); box-shadow: var(--bv-key-down); }
+[data-theme="bevel"] button:disabled { background: #22262e; color: #5a6270; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 0 var(--bv-base); transform: translateY(2px); text-shadow: none; }
+/* on: the key held down, its lamp lit */
+[data-theme="bevel"] #sound.on, [data-theme="bevel"] #midiin.on, [data-theme="bevel"] #midiloop.on, [data-theme="bevel"] #midiplay.on {
+	background: linear-gradient(#ffc46a, #e89a2c); color: #1d1405; text-shadow: 0 1px 0 rgba(255, 255, 255, 0.3);
+	transform: translateY(2px);
+	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.25), 0 1px 0 var(--bv-base), 0 0 12px rgba(255, 181, 71, 0.45);
+}
+[data-theme="bevel"] #panic { background: linear-gradient(#ef5a5f, #b9282d); color: #fff; font-weight: 400; border: 0; }
+[data-theme="bevel"] #panic:hover:not(:disabled) { background: linear-gradient(#ff7075, #cf3338); }
+/* the performance, its name, the menus: set into the surface */
+[data-theme="bevel"] select.pick, [data-theme="bevel"] .patch select, [data-theme="bevel"] #perfname, [data-theme="bevel"] .field input {
+	background: var(--bv-well); color: var(--ink); border: 0; border-radius: 3px; box-shadow: var(--bv-milled);
+}
+[data-theme="bevel"] select.pick:hover, [data-theme="bevel"] .patch select:hover { background: #171b22; }
+[data-theme="bevel"] option { background: #1c2129; color: var(--ink); }
+[data-theme="bevel"] .field input:focus { box-shadow: var(--bv-milled), 0 0 0 1px var(--bv-cyan); }
+[data-theme="bevel"] .menu, [data-theme="bevel"] .tip {
+	background: linear-gradient(#2d333e, #252a33); border: 1px solid #0c0e13; border-radius: 4px;
+	box-shadow: var(--bv-raised), 6px 6px 0 var(--bv-cast), 10px 14px 26px rgba(0, 0, 0, 0.5);
+}
+[data-theme="bevel"] .menu li.hi { background: linear-gradient(#2aa9bd, #16697a); color: #fff; }
+[data-theme="bevel"] .menu li.on { color: var(--bv-amber); font-weight: 600; }
+/* tabs: keys along a rail; the open one lit and pressed in */
+[data-theme="bevel"] nav { border-bottom: 0; padding-bottom: 8px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -1px 0 #0c0e13; }
+[data-theme="bevel"] .tablabel {
+	background: linear-gradient(var(--bv-key), var(--bv-key-2)); border-radius: 3px;
+	box-shadow: var(--bv-key-up); margin-bottom: 3px;
+}
+[data-theme="bevel"] .tablabel:hover { background: linear-gradient(#46505f, #333a46); }
+[data-theme="bevel"] .tablabel.on {
+	background: linear-gradient(#22262e, #1b1f26); color: var(--ink); transform: translateY(3px);
+	box-shadow: var(--bv-key-down), inset 0 -2px 0 var(--bv-cyan);
+}
+[data-theme="bevel"] .tablabel .voice { color: var(--ink); font-weight: 600; }
+[data-theme="bevel"] .tablabel.on .voice { color: var(--bv-cyan); }
+[data-theme="bevel"] .tablabel.perf { font-weight: 600; }
+[data-theme="bevel"] .ms button { height: 17px; background: var(--bv-well); color: var(--ink-dim); box-shadow: var(--bv-milled); transform: none; text-shadow: none; font-size: 10px; }
+[data-theme="bevel"] .ms button.lit { background: linear-gradient(#ffc46a, #e89a2c); color: #1d1405; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 0 8px rgba(255, 181, 71, 0.5); }
+/* the envelopes: a screen milled in, glass catching the light */
+[data-theme="bevel"] .eg-graph {
+	border: 0; border-radius: 3px; position: relative;
+	background: linear-gradient(rgba(255, 255, 255, 0.035), transparent 40%), var(--eg-ground);
+	box-shadow: inset 0 3px 6px rgba(0, 0, 0, 0.8), inset 0 0 0 1px #050608, 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+[data-theme="bevel"] .eg-area { fill: var(--eg-shade); }
+[data-theme="bevel"] .eg-curve { stroke-width: 2; filter: drop-shadow(0 0 3px rgba(56, 212, 232, 0.55)); }
+[data-theme="bevel"] .eg-handle circle { stroke-width: 1.5; filter: drop-shadow(1px 2px 0 rgba(0, 0, 0, 0.7)); }
+[data-theme="bevel"] .eg-handle text { font-weight: 600; }
+[data-theme="bevel"] .eg-ruler text, [data-theme="bevel"] .eg-times text { fill: var(--ink-dim); }
+/* the algorithm: small keys, carriers lit */
+[data-theme="bevel"] .algorithm .op rect { rx: 2; fill: #343b47; stroke: #0c0e13; filter: drop-shadow(2px 2px 0 rgba(4, 6, 10, 0.7)); }
+[data-theme="bevel"] .algorithm .op.carrier rect { fill: #1f8ea2; stroke: #0c0e13; }
+[data-theme="bevel"] .algorithm .op text { fill: var(--ink); font-weight: 600; }
+[data-theme="bevel"] .algorithm .links path { stroke: #7d8696; }
+[data-theme="bevel"] .algorithm .links path.out { stroke: var(--bv-cyan); }
+[data-theme="bevel"] .help code, [data-theme="bevel"] .help pre { background: var(--bv-well); border: 0; box-shadow: var(--bv-milled); }
+[data-theme="bevel"] .help th, [data-theme="bevel"] .help td { border-color: #0c0e13; }
+[data-theme="bevel"] #topidialog { background: linear-gradient(#2d333e, #252a33); border: 1px solid #0c0e13; box-shadow: var(--bv-raised), 8px 8px 0 var(--bv-cast), 14px 20px 40px rgba(0, 0, 0, 0.6); }
+[data-theme="bevel"] ::selection { background: var(--bv-cyan); color: #06171b; }
