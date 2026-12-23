@@ -71,9 +71,18 @@
           "volume",
           { "path": "pan", "format": "pan" },
           "detune",
-          { "row": [ "cutoff", { "path": "resonance", "label": "Res." } ] },
           { "row": [ { "path": "reverb_send", "label": "Reverb" }, { "path": "delay_send", "label": "Delay" } ] },
           { "path": "delay_ms", "label": "Delay (ms)" }
+        ]
+      },
+      {
+        "title": "Filter", "schema": "tg", "root": "tg.{tg}", "area": "tg",
+        "items": [
+          { "path": "filter.mode", "label": "Mode" },
+          { "row": [ "cutoff", { "path": "resonance", "label": "Res." } ] },
+          { "path": "filter.drive", "label": "Drive", "when": { "path": "filter.mode", "not": "classic" } },
+          { "path": "filter.output", "label": "Output", "when": { "path": "filter.mode", "is": "svf" } },
+          { "path": "filter.poles", "label": "Poles", "when": { "path": "filter.mode", "is": "ladder" } }
         ]
       },
       {

@@ -14,7 +14,7 @@ import { completeSchema } from '../site/js/schema.js';
 import { dx7 } from '../site/js/dx7.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { createSound } from '../site/js/sound.js';
-import { Harmonics } from '../site/js/waves.js';
+import { Harmonics, Morphs, tableSlots } from '../site/js/waves.js';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
 const M = await createEngine();
@@ -32,10 +32,11 @@ async function rig() {
 	P._ed_init(48000, 8, 16, 0);
 	const arena = P._malloc(65536);
 	const log = [];
+	const refused = [];	// (the slots the engine would not build: one an operator plays)
 	const call = (name, ...args) => {
 		log.push([name, ...args]);
 		let at = arena;
-		P[`_${name}`](...args.map(a => {
+		const ret = P[`_${name}`](...args.map(a => {
 			if (a === null) return 0;
 			if (!ArrayBuffer.isView(a)) return a;
 			const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
@@ -44,6 +45,7 @@ async function rig() {
 			at += (b.length + 7) & ~7;
 			return p;
 		}));
+		if (name === 'ed_wave_table' && !ret) refused.push(args[0]);
 	};
 	const sound = createSound({ schema, DX7: D, engine: M, call, tgs: 8 });
 	const render = chunks => {		// the loudest sample of so many chunks
@@ -54,7 +56,7 @@ async function rig() {
 		}
 		return peak;
 	};
-	return { P, log, sound, render, calls: name => log.filter(c => c[0] === name) };
+	return { P, log, refused, sound, render, calls: name => log.filter(c => c[0] === name) };
 }
 const param = name => {
 	for (let id = 0; id < M._ed_tg_param_count(); id++) if (M.UTF8ToString(M._ed_tg_param_name(id)) === name) return id;
@@ -67,6 +69,68 @@ test('the table waves\' harmonics are waves.lua\'s', () => {
 		assert.equal(got.length, h.amps.length, `${h.wave} ${h.p1} ${h.p2}`);
 		got.forEach((a, i) => assert.ok(Math.abs(a - h.amps[i]) < 1e-12, `${h.wave} ${h.p1} ${h.p2} harmonic ${i + 1}`));
 	}
+});
+
+test('the morph waves\' two tables are waves.lua\'s', () => {
+	assert.ok(V.morphs.length > 0);
+	const near = (got, want, what) => {
+		assert.equal(got.length, want.length, what);
+		got.forEach((a, i) => assert.ok(Math.abs(a - want[i]) < 1e-12, `${what} harmonic ${i + 1}`));
+	};
+	for (const h of V.morphs) {
+		near([1], h.a, `${h.wave} ${h.p2} (first)`);
+		near(Morphs[h.wave](h.p2), h.b, `${h.wave} ${h.p2}`);
+	}
+	assert.deepEqual(Object.keys(Morphs).sort(), [...new Set(V.morphs.map(h => h.wave))].sort());
+});
+
+test('table slots: shared, a morph\'s two, its own rewritten only once stopped', () => {
+	const built = [];
+	const t = tableSlots(3, (slot, amps, mine) => built.push([slot, amps.length, mine]));
+	assert.deepEqual(t.assign(0, 0, 'czsaw', 50, 16), [0, 1]);
+	assert.deepEqual(t.assign(1, 2, 'czsaw', 10, 16), [0, 1], 'the mix (p1) takes no slot of its own');
+	assert.deepEqual(built, [[0, 1, false], [1, 16, false]]);
+	assert.deepEqual(t.assign(2, 0, 'czdouble', 0, 7), [2, -1], 'no slot left for its second');
+	t.release(2, 0);
+	assert.deepEqual(t.assign(2, 0, 'czdouble', 0, 0), [2, -1], 'its first table kept');
+	// (0, 0) to a plain table: slots 0 and 1 are (1, 2)'s, 2 (2, 0)'s
+	assert.deepEqual(t.assign(0, 0, 'all', 40, 6), [-1, -1], 'every slot played: a sine');
+	t.release(1, 2);
+	built.length = 0;
+	assert.deepEqual(t.assign(0, 0, 'all', 40, 6), [0, -1]);
+	assert.deepEqual(built, [[0, 6, false]]);
+	built.length = 0;
+	// its own table, the only one free, rewritten: build hears so
+	t.release(2, 0);
+	t.assign(1, 1, 'czdouble', 0, 0);	// (slots 1 and 2)
+	assert.deepEqual(t.assign(0, 0, 'all', 41, 6), [0, -1]);
+	assert.deepEqual(built.at(-1), [0, 6, true]);
+});
+
+test('a morph wave\'s missing parameter takes no slot of its own', () => {
+	let built = 0;
+	const t = tableSlots(4, () => built++);
+	assert.deepEqual(t.assign(0, 0, 'czdouble', 0, 7), [0, 1]);
+	assert.deepEqual(t.assign(0, 1, 'czdouble', 0, 3), [0, 1], 'a leftover p2 ignored');
+	assert.equal(built, 2);
+});
+
+test('every slot played: an operator\'s own table rewritten, stopped first', async () => {
+	const r = await rig();
+	const edit = demo();
+	const slots = M._ed_table_slots();
+	let n = 0;
+	// (each a morph's two tables, of its own)
+	const shapes = ['czsaw', 'czsquare', 'czpulse'];
+	for (const tg of edit.tg) for (const o of tg.voice_data.ops) { Object.assign(o, { wave: shapes[n % 3], amount: 50, count: 1 + (n / 3 | 0) }); n++; }
+	assert.ok(2 * n > slots, 'more tables than slots');
+	r.sound.sync(edit);
+	assert.deepEqual(r.refused, []);
+	r.log.length = 0;
+	Object.assign(edit.tg[0].voice_data.ops[0], { wave: 'all', slope: 98, count: 6 });
+	r.sound.sync(edit);
+	assert.deepEqual(r.refused, [], 'its own slot built');
+	assert.deepEqual(r.calls('ed_op_table').at(-1), ['ed_op_table', 0, 0, 0]);
 });
 
 test('the demo sounds; a muted TG does not', async () => {
@@ -278,4 +342,57 @@ test('controllers: sustain, mod wheel, pitch bend; the master volume', async () 
 	const full = await loud(127), half = await loud(64);
 	assert.ok(Math.abs(half / full - (64 / 127) ** 2) < 0.02, `${half} / ${full}`);
 	assert.equal(await loud(0), 0);
+});
+
+// TG 1 alone, OP1 alone (a carrier on algorithm 32), its oscillators in sync:
+// the samples of a note
+async function oneOp(set) {
+	const r = await rig();
+	const edit = demo();
+	const tg = edit.tg[0], v = tg.voice_data;
+	Object.assign(tg, { channel: 1, phase: 'sync', cutoff: 99, resonance: 0 });
+	v.algorithm = 32;
+	v.feedback = 0;
+	v.ops.forEach((o, i) => { o.level = i === 0 ? 99 : 0; });
+	for (let t = 1; t < 8; t++) edit.tg[t].channel = 'off';
+	set(edit);
+	r.sound.sync(edit);
+	r.sound.noteOn({ channel: 1 }, 57, 100);
+	const out = [];
+	for (let c = 0; c < 40; c++) {
+		const p = r.P._ed_render() >> 2;
+		for (let i = 0; i < 256; i++) out.push(r.P.HEAPF32[p + i]);
+	}
+	return { r, out };
+}
+const rms = a => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length);
+const diff = (a, b) => rms(a.map((x, i) => x - b[i])) / rms(b);
+
+test('a morph wave plays: the sine at mix 0, its shape at 99', async () => {
+	const op = (wave, amount) => e => Object.assign(e.tg[0].voice_data.ops[0], { wave, amount, count: 16 });
+	const sine = (await oneOp(op('W1', 0))).out;
+	const m0 = await oneOp(op('czsaw', 0)), m99 = await oneOp(op('czsaw', 99));
+	assert.equal(m99.r.calls('ed_op_table2').filter(c => c[3] >= 0).length, 1, 'a second table');
+	assert.ok(rms(sine) > 0.01, 'it sounds');
+	assert.ok(diff(m0.out, sine) < 0.02, `mix 0: the sine (${diff(m0.out, sine)})`);
+	assert.ok(diff(m99.out, sine) > 0.2, `mix 99: not the sine (${diff(m99.out, sine)})`);
+});
+
+test('the filter modes: sent, and heard', async () => {
+	const f = filter => e => Object.assign(e.tg[0], { cutoff: 40, resonance: 60 }, filter ? { filter } : {});
+	const classic = await oneOp(f(null));
+	const ladder = await oneOp(f({ mode: 'ladder', drive: 30, poles: 2 }));
+	const svf = await oneOp(f({ mode: 'svf' }));
+	const high = await oneOp(f({ mode: 'svf', output: 'highpass' }));
+	const sent = (r, name) => r.calls('ed_tg_param').filter(c => c[1] === 0 && c[2] === param(name)).map(c => c[3]);
+	assert.deepEqual(sent(ladder.r, 'filter.mode'), [2]);
+	assert.deepEqual(sent(ladder.r, 'filter.drive'), [30]);
+	assert.deepEqual(sent(ladder.r, 'filter.poles'), [2]);
+	assert.deepEqual(sent(svf.r, 'filter.mode'), [1]);
+	assert.deepEqual(sent(high.r, 'filter.output'), [2]);
+	const level = `${rms(classic.out)} ${rms(ladder.out)} ${rms(svf.out)} ${rms(high.out)}`;
+	assert.ok(rms(classic.out) > 0.005 && rms(ladder.out) > 0.005 && rms(svf.out) > 0.005, `they sound (${level})`);
+	assert.ok(diff(ladder.out, classic.out) > 0.1, 'the ladder is not the classic filter');
+	assert.ok(diff(svf.out, classic.out) > 0.1, 'the svf is not the classic filter');
+	assert.ok(rms(high.out) < rms(svf.out) / 10, `a 220 Hz sine through a low highpass: much quieter (${level})`);
 });

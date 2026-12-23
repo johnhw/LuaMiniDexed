@@ -76,7 +76,7 @@ With a monitor or TV on HDMI, the dashboard comes up at boot (above: a Pi 4 play
 
 A browser-based editor for whole performances, not just single voices. It runs the same sound engine as the Pi, compiled to WebAssembly, so what you hear while editing is what the Pi plays. Every engine and every effect is included.
 
-- Each TG has its own tab: the voice, its six operators (including the new waves and TX81Z features), envelopes you drag, and the TG's settings (output, keys, controllers, response curves). The Performance tab holds the effects.
+- Each TG has its own tab: the voice, its six operators (including the new waves and TX81Z features), envelopes you drag, and the TG's settings (output, filter, keys, controllers, response curves). The Performance tab holds the effects.
 - Play from the PC keyboard (two octaves, laid out as in a tracker), a MIDI keyboard (Web MIDI), or a MIDI file, by MIDI channel as the Pi plays them.
 - Undo and redo of every change.
 - Values can be dragged, or typed as numbers or simple sums.

@@ -66,12 +66,17 @@ and on again: a note played, from the keyboard or MIDI, does not.
   **Random pitch**, the TX802's, is with the voice).
 - **OP1 to OP6:** each operator's level, frequency, detune, keyboard
   scaling, rate scaling, sensitivities and envelope. **Extension** holds
-  what a DX7 doesn't have: the operator's wave (and its parameters), the
+  what a DX7 doesn't have: the operator's wave (and its parameters: a
+  morph wave's Mix moves it from the sine to its shape), the
   TX81Z's frequencies, EG shift, and the key curve (the editor plays every
   curve flat: the Pi's scripts define them). The **On** switch in an operator's
   title turns it off and on.
-- **Output:** volume, pan (0 is left, 127 right), detune, filter cutoff and
-  resonance, the reverb and delay sends, and a delay of the whole TG.
+- **Output:** volume, pan (0 is left, 127 right), detune, the reverb and
+  delay sends, and a delay of the whole TG.
+- **Filter:** the TG's filter: its mode (classic, svf or ladder), cutoff
+  and resonance, and what the mode has: the drive (svf and ladder), the
+  output (svf: lowpass, bandpass, highpass or notch) and the poles
+  (ladder).
 - **Compressor:** the TG's compressor: its threshold, ratio, attack,
   release and pre-gain, with an **On** switch in its title.
 - **Keys:** the MIDI channel and input, the key range, note shift, every

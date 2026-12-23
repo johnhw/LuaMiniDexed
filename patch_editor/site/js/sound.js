@@ -9,7 +9,7 @@
 //     setting's name, in its numbers; the delay in hundredths of a ms; the
 //     note limits; the responses);
 //   - the voice: patch.lua's from_table (dx7.js) and its operators'
-//     extension (op_ext_from_table), a table wave's table (waves.lua:
+//     extension (op_ext_from_table), a table wave's table, a morph's two (waves.lua:
 //     waves.js); a change of a few bytes is written while notes play (as a
 //     SysEx parameter change), more loads the voice;
 //   - the effects: fx.lua's apply (schema.js's fxNumber);
@@ -72,8 +72,8 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	const S = schema.sections;
 	const str = p => (p ? M.UTF8ToString(p) : null);
 	const ExtSize = schema.ext.size;
-	if (M._ed_ext_size() !== ExtSize || M._ed_max_harmonics() < MaxHarmonics)
-		throw new Error('the engine is not the one dx7.js and waves.js were written for (its extension size, its harmonics)');
+	if (M._ed_ext_size() !== ExtSize || M._ed_max_harmonics() < MaxHarmonics || typeof M._ed_op_table2 !== 'function')
+		throw new Error('the engine is not the one dx7.js and waves.js were written for (its extension size, its harmonics, morph waves)');
 	// the engine's TG controls by name (CSynthEngine::GetTGControlName)
 	const controlId = new Map();
 	for (let i = 0, p; (p = M._ed_control_name(i)); i++) controlId.set(str(p), i);
@@ -120,8 +120,11 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 	const fx = [...S.effects.values()];
 	const fxOf = (f, v) => fxNumber(f, v ?? f.default) ?? fxNumber(f, f.default);
 
-	const slots = tableSlots(M._ed_table_slots(), (slot, amps) => {
+	// (the operator being assigned: the engine refuses to rewrite a slot it plays)
+	let assigning = null;
+	const slots = tableSlots(M._ed_table_slots(), (slot, amps, mine) => {
 		const n = amps.length;
+		if (mine && assigning) { call('ed_op_table', ...assigning, -1); call('ed_op_table2', ...assigning, -1); }
 		call('ed_wave_table', slot, Float32Array.from(amps), new Float32Array(n), n);
 	});
 
@@ -145,7 +148,7 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 		if (!s.voice || outsideName > LoadOver) {
 			call('ed_load_voice', t, built);		// (every operator on, no extension)
 			s.ext.forEach(e => e.fill(0));
-			for (let op = 0; op < 6; op++) { slots.release(t, op); call('ed_op_table', t, op, -1); }
+			for (let op = 0; op < 6; op++) { slots.release(t, op); call('ed_op_table', t, op, -1); call('ed_op_table2', t, op, -1); }
 			s.mask = 63;
 		} else {
 			for (const i of changed) call('ed_write_voice', t, i, built[i]);
@@ -156,7 +159,11 @@ export function createSound({ schema, DX7, engine: M, call, tgs }) {
 			const x = DX7.extBytes(voice.ops?.[op], op === 0 ? voice : null);
 			if (x.bytes.every((v, i) => v === s.ext[op][i])) continue;
 			call('ed_op_ext', t, op, x.bytes);
-			call('ed_op_table', t, op, slots.assign(t, op, x.wave, x.p1, x.p2));
+			assigning = [t, op];
+			const [a, b] = slots.assign(t, op, x.wave, x.p1, x.p2);
+			assigning = null;
+			call('ed_op_table', t, op, a);
+			call('ed_op_table2', t, op, b);
 			s.ext[op] = x.bytes;
 		}
 		const mask = built[OpsOn] & 63;

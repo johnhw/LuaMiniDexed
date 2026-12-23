@@ -207,10 +207,19 @@ void ed_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
 }
 
 // Harmonic tables: the slot an operator plays (-1 none), and one built
+// (refused while any operator plays the slot)
 EMSCRIPTEN_KEEPALIVE
 void ed_op_table (unsigned nTG, unsigned nOp, int nSlot)
 {
 	s_pEngine->SetOpTable (nTG, nOp, nSlot);
+}
+
+// A morph wave's second table (-1 none): the two played mixed by the
+// operator's amount
+EMSCRIPTEN_KEEPALIVE
+void ed_op_table2 (unsigned nTG, unsigned nOp, int nSlot)
+{
+	s_pEngine->SetOpTable2 (nTG, nOp, nSlot);
 }
 
 EMSCRIPTEN_KEEPALIVE unsigned ed_table_slots (void) { return FmOpKernel::TableSlots; }
