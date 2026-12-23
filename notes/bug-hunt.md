@@ -44,7 +44,9 @@ user can answer go on a list for the morning.
 
 Write a plan before you start: a wishlist of what to attack, by area and by class of
 failure (the list below). If the work might outlast the context, keep a resume note beside
-the plan, saying where things stand and what comes next.
+the plan, saying where things stand and what comes next. Keep the hunt's notes (the plan,
+the hunters' reports, the fix list) somewhere durable, such as `~/build/hunt-DATE/`: the
+scratchpad can be cleared by a reboot.
 
 ### 2. Hunt: find, don't fix
 
@@ -79,6 +81,10 @@ fix proposed. Triage it:
 - **P1:** wrong behaviour a player would meet;
 - **P2:** minor.
 
+A hunter's halt, hang or corruption is usually P0, and its "wrong" P1, but triage by what
+a player would meet: a halt that needs a malformed packet from the LAN still outranks a
+wrong label.
+
 Mark the HW-confirmed findings. Put design questions (where the fix is a choice the user
 should make) in a section of their own. As the fixes land, keep a STATUS section and one
 LEFT line of what remains.
@@ -92,7 +98,9 @@ LEFT line of what remains.
   example "Network and MIDI: fixes from the bug hunt".
 - **A regression test.** Write `tests/lua/huntN.lua`, run on the device as `test huntN`,
   which checks each fault as it would have shown. Its header lists what each section
-  checks. Freeze its hash in `tests/expected/` and add it to the suite.
+  checks. Freeze its hash in `tests/expected/` and add it to the suite. Where it can, run
+  each check against the unfixed code first and see it fail: a regression test that never
+  failed proves nothing.
 - **Full testing.** Fixes touch the whole system, so a hunt is one of the times the full
   QEMU suite and the host tests are run: once before the merge into main, and again after
   any re-freeze. Re-freeze a hash only after checking the diff. Bisect if a batch fails.
@@ -145,9 +153,17 @@ fit, in the wishlists.
   - `tools/lua-sysex.py` sends scripts by SysEx.
   - `tests/hw/run-hw.sh NAME` runs a test on the device.
   - `tests/hw/load.sh` and the benches measure performance.
-  - FTP for the card (its rules are in CLAUDE.md).
+  - FTP for the card. Close the connection without `QUIT`: `QUIT` reboots the Pi. Never
+    print or overwrite `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of logs.
+  - Telnet takes one client at a time: close one session before opening another.
 - **The console's watchdog stops any command that runs for more than a second.** Split long
   probes into lines with `wait`.
+- **QEMU must end.** Run every QEMU test under a time limit and kill a hung one by its
+  PID, never with a `pkill -f` pattern that can match your own shell. Never run QEMU,
+  `make-sd.sh` or a build in a clone while a suite runs there.
+- **After a hang or reboot on the Pi,** check that it came back: the console answers, the
+  build is the one you installed, and the settings are the ones it had. The run-hw tests
+  put the settings back; ad-hoc probes must do it themselves.
 
 ## The hunters' brief
 

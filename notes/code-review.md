@@ -60,6 +60,10 @@ it.
 10. **Docs kept true.** The docs and the module API blocks must still describe what the
     code does, and stale comments are findings too.
 
+Don't pad the list. A short report is a good result when the code is in good shape, and
+say what is good where that helps the user decide. A finding about speed is a claim to
+measure on the Pi before the fix, not a reason to rewrite on sight.
+
 Not priorities: security (the user is not concerned with it on this instrument), and
 compatibility with the original MiniDexed's internals.
 
@@ -73,6 +77,7 @@ compatibility with the original MiniDexed's internals.
 | "review the new X code (only)", "do not test right now" | Only that code, from reading. Nothing built or run. |
 | A review from the non-compiling user's side | What can be done by editing Lua files and data alone, and what still needs a rebuild that should not. |
 | A feature review, a review for gaps | Not a code review: what natural features or holes are missing, *without* feature creep. Give a prioritised list that fits the project's philosophy. |
+| A review of where the project stands | A look back: how the work has gone since the fork, whether it is still heading for the goal, and what that suggests doing next. Prose, not a findings list. |
 | A docs review | Whether the quickstart is plain enough for a non-technical person, whether the features and Lua surfaces are documented, whether the docs are true. |
 
 Areas the user excludes (for example "excluding the patch editor") stay out.
@@ -98,6 +103,11 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    Mark each finding CONFIRMED (reproduced, or certain from the quoted code path) or
    PLAUSIBLE. Before claiming a check is missing or a function is unused, read the callers
    and grep for users. A later round says which of the last round's findings landed.
+
+   The main session checks the reviewers' top findings against the code before they go
+   to the user: a reviewer's report is a claim, made in the same confident tone whether it
+   is right or wrong. Findings that cross areas (one fix touching two reviewers' files)
+   are joined up here.
 4. **Summarise for the user:** the counts, then the important findings in plain words,
    grouped. The user decides what to fix. The usual answer is "fix all", sometimes "fix all
    but N".
@@ -108,7 +118,10 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    merges the branches, fixes what crosses them, and runs the full QEMU suite and the host
    tests before the merge into main. Re-freeze an expected hash only after checking that
    the difference is the change, and run `gzip -t` on a committed hash. Bisect if the suite
-   fails after a batch.
+   fails after a batch. A fix keeps the behaviour unless the finding was about the
+   behaviour: a frozen output that changes must be explained by the fix. Lua is LuaJIT
+   (Lua 5.1): no `//` or bitwise operators; check each edited file with the host LuaJIT's
+   `loadfile`.
 6. **Record it.** Put the results and any open questions in the notes (the area's progress
    note or the wishlist), and update the docs the fixes changed. Expect another round:
    reviews have usually been repeated until one turns up only small things.
