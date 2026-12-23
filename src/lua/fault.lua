@@ -34,13 +34,16 @@
 -- message whose handling fails is dropped). If main.tick() itself fails,
 -- the kernel resets Lua (in safe mode if it fails again within 10 s).
 -- The same error from the same place is logged in full once, then counted
--- and summed up at most every M.RepeatSeconds.
+-- and summed up at most every M.RepeatSeconds. So are errors whose text
+-- changes, once M.FullPerPlace of them were logged in full with no
+-- M.RepeatSeconds between two of the place's errors.
 
 local native = require "native"
 
 local M = {}
 
 M.RepeatSeconds = 5
+M.FullPerPlace = 3
 M.KeepProblems = 32
 M.counts = {}
 M.last = nil
@@ -48,7 +51,8 @@ M.problems = {}
 M.problem_count = 0
 
 local traceback = debug.traceback
-local seen = {}                 -- [where] = { error =, logged = time, quiet = n }
+local seen = {}                 -- [where] = { first = the text logged in full last, logged = time,
+                                -- last = time (any error), quiet = n, full = n }
 
 -- Microseconds, for timing a handler (64 bits: it does not wrap)
 function M.clock()
@@ -86,10 +90,17 @@ function M.report(where, err)
   local t = clock()
   M.last = { where = where, error = err, time = t / 1e6 }
   local s = seen[where]
+  if not s then
+    s = { full = 0, logged = t, last = t, quiet = 0 }
+    seen[where] = s
+  elseif t - s.last >= M.RepeatSeconds * 1e6 then
+    s.full = 0
+  end
+  s.last = t
   -- the first line of the message identifies it (the traceback varies)
   local first = err:match("^[^\n]*")
-  if not s or s.first ~= first then
-    seen[where] = { first = first, logged = t, quiet = 0 }
+  if s.first ~= first and s.full < M.FullPerPlace then
+    s.first, s.logged, s.quiet, s.full = first, t, 0, s.full + 1
     native.md_log(1, ("fault: %s: %s"):format(where, err))
     problem(where, first)
   elseif t - s.logged >= M.RepeatSeconds * 1e6 then

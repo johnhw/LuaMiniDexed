@@ -86,6 +86,14 @@ function M.run(log)
   -- a checkpoint keeps them
   local cp = checkpoint.take()
   check(cp.settings["reverb.size"] == 0.25, "checkpoint: the settings")
+  -- a table that contains itself: refused (changes() overflowed the stack)
+  local loop = { demo = {} }
+  loop.demo.again = loop
+  ok, err = config.set("modules", loop)
+  check(ok == nil and err:find("contains itself", 1, true) ~= nil, "a table that contains itself")
+  check(pcall(config.changes), "changes() after it")
+  config.set("modules", nil)
+
   config.set("reverb.size", nil)
   config.set("engine.polyphony", nil)
   config.set("midi.ignore_all_notes_off", true)
@@ -123,6 +131,43 @@ function M.run(log)
   config.set("reverb.size", 0.3)
   check(#test_seen == 3, "an unloaded script's handlers gone")
   _G.test_seen = nil
+
+  -- a setting a script sets goes with it
+  local function set_by(name, v)
+    scripts.load(name, ("require('config').set('reverb.size', %s)"):format(v))
+  end
+  local function is(v)
+    return config.get("reverb.size") == v and math.abs(fx.value("reverb", "size") - v) < 1e-6
+  end
+  config.set("reverb.size", 0.3)
+  set_by("t_set1", 0.6)
+  check(is(0.6) and config.changes()["reverb.size"] == 0.3
+        and config.set_by_scripts()["reverb.size"] == "t_set1", "a script's setting: applied, not among the changes")
+  scripts.unload("t_set1")
+  check(is(0.3) and next(config.set_by_scripts()) == nil, "back when the script goes")
+  set_by("t_set1", 0.6)
+  set_by("t_set2", 0.7)
+  scripts.unload("t_set1")
+  check(is(0.7), "another script's over it stays")
+  scripts.unload("t_set2")
+  check(is(0.3), "both gone: back to before the first")
+  set_by("t_set1", 0.6)
+  set_by("t_set2", 0.7)
+  scripts.unload("t_set2")
+  check(is(0.6), "the one on top gone: the one under it")
+  config.set("reverb.size", 0.4)
+  scripts.unload("t_set1")
+  check(is(0.4), "set since by the user: it stays")
+  -- a checkpoint: without the script's, which stays while it is loaded
+  set_by("t_set1", 0.6)
+  local with = checkpoint.take()
+  check(with.settings["reverb.size"] == 0.4, "a checkpoint: without the script's")
+  config.set("midi.program_change", false)
+  checkpoint.restore(with)
+  settle()
+  check(config.get("reverb.size") == 0.6 and config.get("midi.program_change") == true, "restored: the script's stays")
+  scripts.reset()                       -- (a System Reset's)
+  check(is(0.4), "a System Reset: back")
 
   config.set("reverb.size", nil)
   config.set("engine.polyphony", nil)

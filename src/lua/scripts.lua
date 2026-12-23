@@ -192,10 +192,10 @@ do
   local require_ = require
   _G.require = function(name)
     if package.loaded[name] ~= nil then return require_(name) end
-    local owner, current = hooks.owner, hooks.current
-    hooks.owner, hooks.current = nil, nil
+    local current = hooks.current
+    hooks.current = nil
     local ok, m = pcall(require_, name)
-    hooks.owner, hooks.current = owner, current
+    hooks.current = current
     if not ok then
       -- (LuaJIT leaves a marker that fails every later require: a
       -- module that failed once, out of memory say, may load later)
@@ -231,6 +231,8 @@ local undo = {}         -- name -> the error that undoes it at M.poll (see M.loa
 function M.unload(name)
   local s = loaded[name]
   if not s then return nil, "not loaded: " .. tostring(name) end
+  if s.unloading then return nil, name .. ": being unloaded" end        -- (by its own unload())
+  s.unloading = true
   if s.exports and type(s.exports.unload) == "function" then
     -- (as the script's, so that what it does there is released with it)
     hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload",
@@ -303,8 +305,9 @@ function M.load(name, source, from)
   end
 
   local old = loaded[name]
-  if old then M.unload(name) end
-  local ok
+  local ok = true
+  if old then ok, err = M.unload(name) end
+  if not ok then return nil, err end
   ok, err = run(name, chunk, source, from)
   if not ok then
     failure(name, err)
@@ -398,7 +401,7 @@ function M.load_file(name, source)
 end
 
 -- The names of the scripts in M.Dir, sorted. A script a reset left as its
--- .old only (a store cut short: datafile.recover) is put back.
+-- .md-old only (a store cut short: datafile.recover) is put back.
 function M.files()
   local names = {}
   if not lfs.attributes(M.Dir) then return names end
@@ -735,8 +738,6 @@ local function read(device, cable, data, n)
   local text = outgoing
   local from = seq * M.SendChunk
   if not text or from >= #text then return St.no_transfer, seq end
-  local size = 12 + math.ceil(M.SendChunk * 8 / 7)
-  if ffi.sizeof(send_buf) < size then send_buf = ffi.new("uint8_t[?]", size) end
   local i = send_head(Read)
   i = put_number(send_buf, i, seq, 2)
   local last = math.min(from + M.SendChunk, #text)

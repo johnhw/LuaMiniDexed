@@ -17,7 +17,8 @@
 --     settings = { ["midi.program_change"] = false, ... } }   the settings
 --                               changed since boot (config.set); restoring
 --                               sets those and puts the others back as the
---                               settings file has them
+--                               settings file has them (what a script set
+--                               is not kept, and stays while it is loaded)
 --
 --   checkpoint.take([o])         the configuration now. o.performance =
 --                                false: all but its performance (the slow
@@ -50,6 +51,7 @@ local fault = require "fault"
 local performance = require "performance"
 local synth = require "synth"
 local tuning = require "tuning"
+local util = require "util"
 
 local M = {}
 
@@ -78,13 +80,8 @@ function M.restore(cp, done)
   if type(cp) ~= "table" or type(cp.performance) ~= "table" then
     return nil, "not a checkpoint"
   end
-  local settings = type(cp.settings) == "table" and cp.settings or {}
-  for path in pairs(config.changes()) do                -- back to the file's
-    if settings[path] == nil then config.set(path, nil) end
-  end
-  for path, v in pairs(settings) do
-    local ok, err = config.set(path, v)
-    if not ok then fault.warn("checkpoint", err) end
+  for _, why in ipairs(config.restore(type(cp.settings) == "table" and cp.settings or {})) do
+    fault.warn("checkpoint", why)
   end
   if type(cp.master_volume) == "number" then
     synth.set_master_volume(math.floor(cp.master_volume))
@@ -95,7 +92,8 @@ function M.restore(cp, done)
     local ok, why = tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
     if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end
   end
-  performance.apply_table(cp.performance, cp.where, done)
+  -- (a copy: scripts keep and change what they are given)
+  performance.apply_table(util.copy(cp.performance), cp.where, done)
   synth.display_changed()
   return true
 end

@@ -45,7 +45,7 @@ every module. Load one with `local synth = require "synth"`.
 |---|---|
 | `hooks.on(point, fn [, { order, name }])` | Adds a handler; lower `order` runs first (default 0) |
 | `hooks.off(point, fn_or_name)` | Removes one (by name: from a script, only its own) |
-| `hooks.run(point, ...)`, `hooks.point(name)` | Runs, or declares, a point of your own |
+| `hooks.run(point, ...)`, `hooks.point(name [, kind])` | Runs, or declares, a point of your own |
 
 The points (MIDI by message type, the controls and menus, the display and
 screen, performances, the transport, OSC, files, the network, MIDI learn)
@@ -141,7 +141,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
 | `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |
-| `config.get(path)`, `config.set(path, v)` | A setting while running: `"midi.program_change"` |
+| `config.get(path)`, `config.set(path, v)` | A setting while running: `"midi.program_change"` (a script's goes back when it is unloaded) |
 | `config.changes()`, `config.on_change(paths, fn)` | What changed; follow a setting |
 | `config.current` | Every setting, as a table |
 

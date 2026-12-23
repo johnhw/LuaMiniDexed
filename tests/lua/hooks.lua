@@ -114,6 +114,22 @@ function M.run(log)
     check("unknown point taken", #hooks.lists["t.typo"], 2)
     hooks.remove_owner("t")
   end
+  do    -- true ends the run at a "used" point, and means nothing at a "tell" one
+    local n = 0
+    local function used() n = n + 1 return true end
+    for _, kind in ipairs { "used", "tell" } do
+      hooks.point("t." .. kind, kind)
+      hooks.on("t." .. kind, used, { owner = "t", name = "1" })
+      hooks.on("t." .. kind, function() return used() end, { owner = "t", name = "2" })
+      n = 0
+      check(kind .. ": run", hooks.run("t." .. kind), kind == "used" and true or nil)
+      check(kind .. ": handlers run", n, kind == "used" and 1 or 2)
+    end
+    for _, p in ipairs { "performance.save", "midi.panic", "tick" } do
+      check(p .. " only tells", hooks.Points[p], "tell")
+    end
+    hooks.remove_owner("t")
+  end
   local out = {}
   local function rec(s) return function() out[#out + 1] = s end end
   hooks.on("t.a", rec("b"), { name = "b", order = 5, owner = "o1" })
@@ -336,9 +352,9 @@ function M.run(log)
   -- a periodic task of the script's, on a scheduler of the test's own
   local now = 0
   local s2 = sched.new(function() return now end)
-  hooks.owner = "t_slow"
+  hooks.current = "t_slow"
   s2:every(1, function() test_spin() end)
-  hooks.owner = nil
+  hooks.current = nil
   for _ = 1, 3 do now = now + 1000; s2:run() end
   check("slow task cancelled", #s2:list(), 0)
   hooks.off("t.slow", "builtin")

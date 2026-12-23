@@ -74,11 +74,13 @@ function M.run(source, name, env, opts)
 end
 
 -- A file written is put in place of the old one (M.replace) in steps:
--- the old renamed PATH.old, the new (PATH.tmp, whole) renamed PATH, the
--- old removed. A reset between the two renames leaves no PATH but its
--- .old: M.recover(path) puts that back (the readers here, and a bank's
--- listing, call it).
-M.Old = ".old"
+-- the old renamed PATH.md-old, the new (PATH.md-tmp, whole) renamed PATH,
+-- the old removed. A reset between the two renames leaves no PATH but its
+-- .md-old: M.recover(path) puts that back (the readers here, and a bank's
+-- listing, call it). (Suffixes of our own: a NAME.old is a user's. An FTP
+-- upload's, net/ftpworker.cpp, are the same.)
+M.Old = ".md-old"
+M.Tmp = ".md-tmp"
 
 local function exists(path)
   local f = io.open(path, "rb")
@@ -95,24 +97,17 @@ function M.recover(path, missing)
   return os.rename(old, path) and true or false
 end
 
--- file, a name in dir: if it is a NAME.old a reset left alone (see above),
--- it is put back as NAME, which is returned. A NAME.old or NAME.tmp beside
--- its NAME is what a reset left of a write that was done (or never put in
+-- file, a name in dir: if it is a NAME.md-old a reset left alone (see above),
+-- it is put back as NAME, which is returned. A NAME.md-old or NAME.md-tmp
+-- beside its NAME is what a reset left of a write that was done (or never put in
 -- place): removed, and false returned (the name is not a file to list;
 -- they were warned of at every boot). Else nil.
 function M.recover_old(dir, file)
-  local n = #M.Old
-  if #file > 4 and file:sub(-4) == ".tmp" then
-    local base = dir .. "/" .. file:sub(1, -5)
-    if exists(base) then
-      os.remove(dir .. "/" .. file)
-      return false
-    end
-    return nil
-  end
-  if #file <= n or file:sub(-n) ~= M.Old then return nil end
-  local base = file:sub(1, -n - 1)
-  if M.recover(dir .. "/" .. base) then return base end
+  local old = file:sub(-#M.Old) == M.Old
+  if not old and file:sub(-#M.Tmp) ~= M.Tmp then return nil end
+  local base = file:sub(1, old and -#M.Old - 1 or -#M.Tmp - 1)
+  if base == "" then return nil end
+  if old and M.recover(dir .. "/" .. base) then return base end
   if exists(dir .. "/" .. base) then
     os.remove(dir .. "/" .. file)
     return false
@@ -154,10 +149,10 @@ function M.read(path)
 end
 
 -- Writes a whole file; true, or nil and an error. Written to path ..
--- ".tmp", then put in place of the old file (M.replace): a reset part way
+-- M.Tmp, then put in place of the old file (M.replace): a reset part way
 -- through leaves the old file whole, not cut short
 function M.write(path, text)
-  local tmp = path .. ".tmp"
+  local tmp = path .. M.Tmp
   local f, err = io.open(tmp, "wb")
   if not f then return nil, err end
   local ok

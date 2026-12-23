@@ -577,11 +577,6 @@ local function board_settings(name, platform, warnings)
   return root
 end
 
--- The settings whose default (when the file leaves them nil) depends on
--- the platform or on other settings, and their checks against the
--- platform: { path, function(settings, platform, warnings, from_preset) },
--- in order, after every row is read (from_preset: { [path] = true } for
--- the values engine.preset gave)
 -- The TGs and the notes per TG when the settings leave them out, for each
 -- Pi model (platform.Model): tone_generators, and the polyphony that
 -- engine.tone_generators TGs get, polyphony for any count up to notes /
@@ -612,14 +607,19 @@ function M.default_polyphony(platform, tgs)
   return math.max(1, math.min(n, platform.MaxNotes))
 end
 
+-- The settings whose default (when the file leaves them nil) depends on
+-- the platform or on other settings, and their checks against the
+-- platform: { path, function(settings, platform, warnings, from_preset) },
+-- in order, after every row is read (from_preset: { [path] = true } for
+-- the values engine.preset gave)
 M.Derived = {
   -- the hostname as a DNS label (letters, digits, -): DHCP and mDNS take no
   -- other (a space or "!" was kept: D-O11)
   { "network.hostname", function(c, platform, warnings)
     local h = c.network.hostname
-    if h == nil or h == "" then c.network.hostname = "MiniDexed"; return end  -- (empty: the default)
+    if h == nil or h == "" then c.network.hostname = M.default("network.hostname") return end
     local fixed = h:gsub("%.local$", ""):gsub("[^%w%-]", "-")
-    if fixed == "" then fixed = "MiniDexed" end
+    if fixed == "" then fixed = M.default("network.hostname") end
     if fixed ~= h then
       warnings[#warnings + 1] = ("network.hostname: %q has characters a name on the network cannot: %q")
         :format(h, fixed)
@@ -863,6 +863,10 @@ function M.audio_chunk(cfg)
   return frames, frames * 1e6 / s.sample_rate
 end
 
+-- The settings scripts set: [path] = { owner, value, replaced = the one it
+-- was set over }, the last of them without an owner: what it was before
+local scripted = {}
+
 -- Loads a settings file. Returns the resolved settings, and an error
 -- message or nil. Warnings are logged, and kept in M.warnings; the
 -- settings file's (M.File) are problems too (fault.warn: the menu's
@@ -947,6 +951,7 @@ function M.load(path, platform)
   M.warnings, M.error = warnings, err
 
   if system then
+    scripted = {}
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
     if good and used == path and text then
@@ -967,10 +972,23 @@ end
 --                             then: the sound device, the TG count, the
 --                             displays, pins...); nil and an error if it is
 --                             not valid. value nil: back to the file's.
+--                             A script's (hooks.owner_now) goes with it:
+--                             when it is unloaded (a System Reset unloads
+--                             them all) the setting is what it was, or as
+--                             another script set it over or under it. One
+--                             set since by anyone else (the menus, the
+--                             console, a CC) stays.
 --   config.get(path)          the value in config.current
 --   config.default(path)      the default the schema gives (a copy)
 --   config.changes()          { [path] = value } of the settings set since
---                             the file was read (checkpoint.lua keeps them)
+--                             the file was read (checkpoint.lua keeps
+--                             them), without what the scripts set
+--   config.set_by_scripts()   { [path] = the script } of the settings as a
+--                             script set them
+--   config.restore(changes)   the settings as changes() gave them, the
+--                             others back to the file's (one a script set
+--                             stays, and goes back to these with it): a
+--                             list of what was not valid
 --   config.on_change(paths, fn)   fn(cfg, path) after a setting that
 --                             starts with one of paths ("midi.thru",
 --                             "reverb") changes: the modules register what
@@ -994,8 +1012,7 @@ end
 M.row = schema_row              -- a setting's schema row, by path (nil: none)
 
 -- { paths, fn, owner }. Never changed: a change makes a new list, so that
--- a handler may add or remove some while they run (and a run makes no
--- garbage: a CC mapped to a setting sets it for every message)
+-- a handler may add or remove some while they run
 local handlers = {}
 
 function M.on_change(paths, fn)
@@ -1012,10 +1029,6 @@ local function without(drop)
   end
   handlers = new
 end
-
-hooks.on_release("config", function(owner)
-  without(function(h) return h.owner == owner end)
-end)
 
 -- path is p, or in p ("reverb.level" in "reverb")
 local function matches(h, path)
@@ -1050,42 +1063,115 @@ function M.default(path)
   return s and copy(s[3])
 end
 
-function M.set(path, value)
-  local s = schema_row(path)
-  if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
-  if not M.current then return nil, "no settings loaded" end
-  local v
-  if value == nil then
-    v = copy(lookup(M.loaded or {}, path))
-  else
-    local kept
-    v, kept = check[s[2]](value, s)
-    if v == nil then
-      return nil, ("%s: %s is not %s"):format(path, describe(value), expect(s))
-    elseif type(kept) == "string" then          -- (as load warns)
-      log.warn("%s: %s left out, not valid (the rest is used)", path, kept)
-    elseif kept then
-      log.warn("%s: %s is not %s: %s", path, describe(value), expect(s), describe(v))
-    end
+-- value for the setting of row s as the file's would be checked, nil the
+-- file's: true and the value, or nil and why
+local function accept(s, value)
+  local path = s[1]
+  if value == nil then return true, copy(lookup(M.loaded or {}, path)) end
+  local looped = type(value) == "table" and cycle(value, path, {})
+  if looped then return nil, ("%s contains itself"):format(looped) end
+  local v, kept = check[s[2]](value, s)
+  if v == nil then
+    return nil, ("%s: %s is not %s"):format(path, describe(value), expect(s))
+  elseif type(kept) == "string" then          -- (as load warns)
+    log.warn("%s: %s left out, not valid (the rest is used)", path, kept)
+  elseif kept then
+    log.warn("%s: %s is not %s: %s", path, describe(value), expect(s), describe(v))
   end
+  return true, v
+end
+
+-- Puts a checked value in config.current: true if it applied at once
+local function put(path, v)
   set(M.current, path, v)
   if path:match("^controls%.") or path:match("^midi_led%.") then
     local warnings = {}
     controls_pins(M.current, warnings)
     for _, w in ipairs(warnings) do log.warn("%s", w) end
   end
-  if not changed(path) and not s.live then return "reboot" end
-  return "live"
+  return changed(path) or schema_row(path).live
+end
+
+local function before_scripts(node)
+  while node.replaced do node = node.replaced end
+  return node
+end
+
+-- config.set by owner (nil: not a script)
+local function assign(path, value, owner)
+  local s = schema_row(path)
+  if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
+  if not M.current then return nil, "no settings loaded" end
+  local ok, v = accept(s, value)
+  if not ok then return nil, v end
+  if owner then
+    local top = scripted[path] or { value = lookup(M.current, path) }
+    if top.owner ~= owner then
+      top = { owner = owner, replaced = util.unstack(top, owner) }
+      scripted[path] = top
+    end
+    top.value = v
+  else
+    scripted[path] = nil
+  end
+  return put(path, v) and "live" or "reboot"
+end
+
+function M.set(path, value)
+  return assign(path, value, hooks.owner_now())
+end
+
+-- A script goes: its handlers, and the settings it set
+hooks.on_release("config", function(owner)
+  without(function(h) return h.owner == owner end)
+  local mine = {}
+  for path, top in pairs(scripted) do
+    if top.owner == owner then mine[#mine + 1] = path else util.unstack(top, owner) end
+  end
+  table.sort(mine)
+  for _, path in ipairs(mine) do
+    local top = util.unstack(scripted[path], owner)
+    if top then                 -- (nil: set by a handler of one before it)
+      scripted[path] = top.owner and top or nil
+      put(path, top.value)
+    end
+  end
+end)
+
+function M.set_by_scripts()
+  local out = {}
+  for path, top in pairs(scripted) do out[path] = top.owner end
+  return out
 end
 
 function M.changes()
   local out = {}
   if not (M.current and M.loaded) then return out end
   for _, s in ipairs(M.schema) do
-    local now = lookup(M.current, s[1])
-    if not same(now, lookup(M.loaded, s[1])) then out[s[1]] = copy(now) end
+    local path, now = s[1], nil
+    if scripted[path] then now = before_scripts(scripted[path]).value else now = lookup(M.current, path) end
+    if not same(now, lookup(M.loaded, path)) then out[path] = copy(now) end
   end
   return out
+end
+
+function M.restore(changes)
+  local problems = {}
+  local function back(path, value)
+    local ok, v
+    if scripted[path] then
+      ok, v = accept(schema_row(path), value)
+      if ok then before_scripts(scripted[path]).value = v end
+    else
+      ok, v = assign(path, value)
+    end
+    if not ok then problems[#problems + 1] = v end
+  end
+  for path in pairs(M.changes()) do
+    if changes[path] == nil then back(path, nil) end
+  end
+  for path, v in pairs(changes) do back(path, v) end
+  return problems
 end
 
 -- The resolved settings of a table (as a settings file gives it), for tests

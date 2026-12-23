@@ -39,14 +39,22 @@ function M.run(log)
   learn.set_mode(false)
   learn.forget()
   local learnt, several = nil, 0
-  -- (first, and used up: the menus' handlers do not show them)
+  -- (the menus' handlers do not show them: put back at the end)
+  local menus_own = {}
+  for _, point in ipairs { "learn.learnt", "learn.several" } do
+    for _, e in ipairs(hooks.lists[point] or {}) do
+      if e.name == "menu.shown_edits" then
+        menus_own[point] = e.fn
+        hooks.off(point, e.fn)
+      end
+    end
+  end
   local function on_learnt(ch, cc, t, previous, mode)
     learnt = ("%d/%d %s %s %s"):format(ch, cc, t.name, tostring(previous), mode)
-    return true
   end
-  local function on_several() several = several + 1 return true end
-  hooks.on("learn.learnt", on_learnt, { owner = false, order = -1000 })
-  hooks.on("learn.several", on_several, { owner = false, order = -1000 })
+  local function on_several() several = several + 1 end
+  hooks.on("learn.learnt", on_learnt, { owner = false })
+  hooks.on("learn.several", on_several, { owner = false })
   local function arm(path, name)
     learn.target { path = path, name = name }
     learn.arm()
@@ -279,6 +287,9 @@ function M.run(log)
   learn.File, learn.pickup = saved.file, saved.pickup
   hooks.off("learn.learnt", on_learnt)
   hooks.off("learn.several", on_several)
+  for point, fn in pairs(menus_own) do
+    hooks.on(point, fn, { name = "menu.shown_edits", owner = false })
+  end
   learn.start()
   S.set(1, "volume", saved.volume)
   S.set(1, "pan", saved.pan)

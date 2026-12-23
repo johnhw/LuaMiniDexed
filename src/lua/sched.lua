@@ -117,6 +117,10 @@ function Sched:add(due, period, fn, ...)
   -- (a NaN time is before nothing and after nothing: in the heap it held
   -- back every task added below it, another script's note offs too)
   assert(type(due) == "number" and due == due, "sched: the time is not a number")
+  -- (added while tasks run, it is due then at the earliest: one of an
+  -- earlier time was first in the heap at every pass, and the others due
+  -- never ran)
+  if self.pass then due = math.max(due, self.pass) end
   self.seq = self.seq + 1
   local t = setmetatable({
     sched = self, due = due, period = period, fn = fn,
@@ -215,6 +219,7 @@ function Sched:run()
   if #heap == 0 then return end
   local now = self:now()
   local last = self.seq         -- tasks added from here on wait
+  self.pass = now
   while true do
     local t = heap[1]
     if not t or t.due > now or t.seq > last then break end
@@ -235,6 +240,7 @@ function Sched:run()
     end
     heap = self.heap            -- cancel_all may have replaced it
   end
+  self.pass = nil
 end
 
 -- The scheduler of the system, on the microsecond clock (md_clock_us: 64

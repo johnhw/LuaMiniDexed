@@ -713,11 +713,11 @@ local function load_current()
 end
 
 -- Writes text to path, M.WriteChunk bytes per step
--- Written to path .. ".tmp" over several passes, then put in place of
+-- Written to path .. datafile.Tmp over several passes, then put in place of
 -- the old file in one pass: a reset (or a Lua failure) part way through
 -- leaves the old file whole, not cut short
 local function write_file(path, text)
-  local tmp = path .. ".tmp"
+  local tmp = path .. datafile.Tmp
   local f, why = io.open(tmp, "wb")
   if not f then return nil, why end
   yield("open")

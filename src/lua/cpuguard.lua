@@ -45,6 +45,7 @@
 local native = require "native"
 local sched = require "sched"
 local config = require "config"
+local hooks = require "hooks"
 local log = require("util").logger("cpuguard")
 
 local M = {}
@@ -247,11 +248,9 @@ function M.stop()
   if task then task:cancel() end
   task = nil
   M.longest_us = nil
-  heatcap, loadcap, slowcap = nil, nil, nil
-  if cap then
-    cap = nil
-    native.md_voices(maxnotes())
-  end
+  heatcap, loadcap, slowcap, cap = nil, nil, nil, nil
+  -- (always: C++ keeps the cap of the Lua state before a full reset)
+  native.md_voices(maxnotes())
 end
 
 function M.configure(cfg)
@@ -261,7 +260,7 @@ end
 -- A System Reset: the load cap goes (a known state; it comes back if the
 -- load is still there). The heat's and a slowed CPU's stay: they are the
 -- Pi's state, not the guard's
-require("hooks").on_release("cpuguard", function() end, function()
+hooks.on_release("cpuguard", nil, function()
   easy, hold, raised = 0, M.Hold, nil
   if loadcap then
     loadcap = nil

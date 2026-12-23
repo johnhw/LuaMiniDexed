@@ -52,7 +52,7 @@ local ui = require "ui"
 local sched = require "sched"
 local hooks = require "hooks"
 local util = require "util"
--- Main is required where used, as it requires this module; demo and
+-- Main is required where used, as it requires this module; demo, smfplay and
 -- inspect too, as the boot does not load them.
 
 local M = {}
@@ -591,7 +591,13 @@ commands.set = { function(args, rest)
     for p in pairs(changes) do paths[#paths + 1] = p end
     table.sort(paths)
     for _, p in ipairs(paths) do log("%s = %s", p, datafile.serialize(changes[p])) end
-    if #paths == 0 then log("no settings changed since boot") end
+    local scripted, by = {}, config.set_by_scripts()
+    for p in pairs(by) do scripted[#scripted + 1] = p end
+    table.sort(scripted)
+    for _, p in ipairs(scripted) do
+      log("%s = %s (the script %s's)", p, datafile.serialize(config.get(p)), by[p])
+    end
+    if #paths + #scripted == 0 then log("no settings changed since boot") end
     return
   end
   local text = rest:match("^%S+%s+(.-)%s*$")
@@ -696,7 +702,7 @@ commands.test = { function(args)
   local start = clock_us()
   -- a test may take seconds in one go
   local watchdog = native.md_watchdog_enable(0)
-  -- (outside any handler: a test sets hooks.owner to act as a script)
+  -- (outside any handler: a test sets hooks.current to act as a script)
   local current = hooks.current
   hooks.current = nil
   local ok_run, passed = pcall(test.run, function(s) log("test %s: %s", name, s) end)

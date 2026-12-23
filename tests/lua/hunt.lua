@@ -157,12 +157,12 @@ function M.run(log)
     midi.input("test", 0x80 + ch - 1, 64, 0)
     check(seen[#seen] == "test 60", "hooks: the later hook sees its own message (" .. tostring(seen[#seen]) .. ")")
     -- MiniDexed's handler running as a script loads
-    local owner, current = hooks.owner, hooks.current
-    hooks.owner, hooks.current = "script", false
+    local current = hooks.current
+    hooks.current = false
     check(hooks.owner_now() == nil, "hooks: MiniDexed's handler makes MiniDexed's")
-    hooks.current = nil
+    hooks.current = "script"
     check(hooks.owner_now() == "script", "hooks: the script loading makes its own")
-    hooks.owner, hooks.current = owner, current
+    hooks.current = current
   end)
 
   -- directories

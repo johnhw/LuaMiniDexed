@@ -96,9 +96,9 @@ function M.run(log)
   local n = 0
   t:every(1, function() n = n + 1 if n == 2 then return false end end)
   t:every(1, function() error("on purpose") end)
-  hooks.owner = "someone"
+  hooks.current = "someone"
   t:every(1, note("mine"))
-  hooks.owner = nil
+  hooks.current = nil
   step(0)
   check(t.errors == 1, "the failing task counted")
   check(#t:list() == 2, "and cancelled")

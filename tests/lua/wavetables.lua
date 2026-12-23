@@ -230,13 +230,13 @@ function M.run(log)
   end
 
   -- a script's wave: a 1/k saw
-  hooks.owner = "test.wavetables"
+  hooks.current = "test.wavetables"
   local id = waves.define("saw", function(p1, p2)
     local amps = {}
     for k = 1, p2 do amps[k] = 1 / k end
     return amps
   end, { { name = "count", slot = 2, min = 1, max = 16, default = 8 } }, "Saw")
-  hooks.owner = nil
+  hooks.current = nil
   check(id == waves.FirstScript and waves.find("saw").label == "Saw", "waves.define: the first script id")
   check(synth.set_wave(1, 1, "saw") and table_of(1, 1) > 0, "a script's wave: a table")
   local s = table_of(1, 1)

@@ -128,6 +128,13 @@ function M.run(log)
   guard.stop()
   check(N.md_voices(0) == 64 and N.md_tg_voices(1) == full, "stopped: no cap")
 
+  -- A full reset: C++ keeps the cap of the Lua state before, which this
+  -- one's guard knows nothing of
+  N.md_voices(8)
+  guard.begin(cfg)
+  check(N.md_voices(0) == 64 and N.md_tg_voices(1) == full, "started: a cap left from before a full reset lifted")
+  guard.stop()
+
   for k, value in pairs(saved) do guard[k] = value end
   if config.current then guard.configure(config.current) end
   log(("%d failed checks"):format(failed))

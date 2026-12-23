@@ -106,10 +106,12 @@ what a file means) is Lua's.
 
 - Hook points cover every MIDI message by type, panics, UI events, menus, performance
   load and save, settings changes and the tick; scripts declare points of their own.
-  A misspelt point is warned of.
+  A misspelt point is warned of. At the points that can be used up a handler's `true`
+  ends the run; at those that only tell, it means nothing (`hooks.Points`).
 - Everything a script registers (hooks, scheduled tasks, menu items, actions, console
   commands, routes, curves, settings handlers) has the script as owner and goes when it
-  is unloaded. System Reset puts the scripts back as at boot.
+  is unloaded; a setting it changed goes back to what it was, unless set since by someone
+  else (`config.set`). System Reset puts the scripts back as at boot.
 - Scripts are loaded from `SD:/lua/scripts/` at boot and over SysEx at runtime (off for the
   network by default). They run with full access to the Lua state, as the card already
   gives (decision 7).

@@ -69,7 +69,9 @@ own data.
 MiniDexed calls the handlers in order:
 
 - **A handler returns `true`:** the event is *used up*. No later handler runs, and nor
-  does the built-in handling.
+  does the built-in handling. Only some points can be used up (the table's last column);
+  at the others, which only tell of something, what a handler returns means nothing and
+  every handler runs.
 - **It returns nothing:** the event goes on as normal.
 
 Every hook a script adds belongs to that script. Unloading the script removes them all.
@@ -116,11 +118,13 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 
 This table is the list of hook points: the other docs link here, and
 `tests/host/hooks.sh` checks it against the code (`hooks.Points` in
-`src/lua/hooks.lua`, and the points the modules declare or run).
+`src/lua/hooks.lua`, which says of each whether it can be used up, and the points the
+modules declare or run).
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
 scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a
-misspelt name would otherwise do nothing: declare yours with `hooks.point("myscript.step")`.
+misspelt name would otherwise do nothing: declare yours with `hooks.point("myscript.step")`,
+or `hooks.point("myscript.step", "tell")` if a handler's `true` should not stop the others.
 
 Some details:
 
@@ -964,6 +968,11 @@ config.set("midi.program_change", nil)     -- back to the settings file's
 print(config.get("reverb.size"), config.changes())
 ```
 
+A setting a script changes is the script's, as its hooks are: when the script is unloaded
+(a System Reset unloads them all, then loads the boot's again) it goes back to what it was,
+unless the menus, the console or a CC set it since. `config.changes()` and the checkpoints
+leave out what scripts set.
+
 A module whose settings can change at once registers a handler,
 `config.on_change({ "mysection" }, function(cfg, path) ... end)`, next to the code
 that reads them: each built-in module does so at its end. A script can follow any
@@ -1474,9 +1483,10 @@ by such a list without changing the performance.
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
-performance settings and SysEx handlers (`midi.add_sysex`) go with it. A module that keeps
-things for scripts registers its own
-clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
+performance settings and SysEx handlers (`midi.add_sysex`) go with it, and the settings it
+changed (`config.set`) go back to what they were. A module that keeps things for scripts
+registers its own
+clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,
 whichever script happens to call it, says so: `hooks.on(point, fn, { owner = false })`,
@@ -1598,6 +1608,7 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   the `modules` setting in `minidexed.lua`:
   `modules = { pckeyboard = { Velocity = 90 }, menu = { MessageTime = 2000 } }`.
   A value must have the type of the one it replaces. Times are in milliseconds.
+  One taken out of the setting (`config.set`) goes back to the module's own value.
   A module's `Fixed` constants (C++ limits, or sizes of buffers made as it loads,
   such as `fx.MaxRouteSteps`) cannot be set: a warning says so.
 - **Replacing a module:** the modules are built into the kernel (as source, and as

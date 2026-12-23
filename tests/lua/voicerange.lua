@@ -59,8 +59,8 @@ function M.run(log)
 
   -- voice parameter changes (midi.lua's voice SysEx calls this)
   local edits = {}
-  local function on_edit(tg, offset, value) edits[offset] = value return true end
-  hooks.on("voice.edited", on_edit, { owner = false, order = -1000 })
+  local function on_edit(tg, offset, value) edits[offset] = value end
+  hooks.on("voice.edited", on_edit, { owner = false })
   local cases = {
     { 134, 99, 99, "algorithm 100 (a script's)" }, { 135, 99, 7, "feedback 99" },
     { 136, 5, 1, "osc sync 5" }, { 142, 9, 5, "LFO wave 9" },

@@ -19,7 +19,6 @@
 --   main.loop                  the main loop's timing (below);
 --                              main.reset_loop() starts it again
 
-local traceback = debug.traceback  -- (a script may set the global debug to anything)
 local ffi = require "ffi"
 local native = require "native"
 local lfs = require "lfs"               -- (first: it makes io and os kick the watchdog)
@@ -47,7 +46,9 @@ local datafile = require "datafile"
 local logging = require "logging"
 local screen = require "screen"
 local screenui = require "screenui"
-require "help"                  -- (the action help: F1)
+if screen.size() > 0 then       -- (without one the screen's UI is not loaded: 180 KB of Lua)
+  require "help"                -- (the action help: F1; it loads the panels, the menus' view and keys)
+end
 local tuning = require "tuning"
 local record = require "record"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
@@ -95,9 +96,14 @@ function M.restore_modules()
 end
 
 -- modules = { name = { Constant = value, ... } }: each module's constant
--- (an M.Name field of the same type) set, others warned of. Live: a
--- constant taken out of the setting keeps its value until the next boot.
+-- (an M.Name field of the same type) set, others warned of. Live: those
+-- set before go back to their own values first.
+local originals = {}            -- { module, name, value }, in the order set
 function M.set_constants(modules)
+  for i = #originals, 1, -1 do
+    local o = originals[i]
+    o[1][o[2]], originals[i] = o[3], nil
+  end
   for name, fields in pairs(modules or {}) do
     local ok, mod = pcall(require, name)       -- (a name in the settings: may be wrong)
     if not ok or type(mod) ~= "table" then
@@ -120,6 +126,7 @@ function M.set_constants(modules)
                      :format(name, k, tostring(v), mod.Ranges[k][1], mod.Ranges[k][2]))
         elseif type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
            and type(v) ~= "function" then
+          originals[#originals + 1] = { mod, k, mod[k] }
           mod[k] = v
         else
           fault.warn(config.File:match("[^/]*$"), ("modules.%s.%s: not a constant of that module, or not "
@@ -295,7 +302,8 @@ function M.stable()
 end
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
--- change them (M.boot). An error in it is logged and the boot goes on.
+-- change them (M.boot). An error in it is a problem
+-- (fault.report) and the boot goes on.
 M.StartupFile = "SD:/lua/startup.lua"
 
 local function run_startup()
@@ -310,11 +318,10 @@ local function run_startup()
   f:close()
   text = (text or ""):gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
   local chunk, err = load(text, "@" .. M.StartupFile, "t")    -- (no bytecode: see scripts.lua)
-  if not chunk then log.error("%s", err) return end       -- it is there, but broken
+  if not chunk then fault.report("startup.lua", err) return end   -- it is there, but broken
   log("Running %s", M.StartupFile)
   jit.off(chunk, true)          -- interpreted: the watchdog can stop it
-  local ok, run_err = xpcall(chunk, traceback)
-  if not ok then log.error("%s", run_err) end
+  fault.call("startup.lua", chunk)
 end
 
 function M.start()

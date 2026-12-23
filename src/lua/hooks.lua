@@ -22,7 +22,7 @@
 --                                  The runner of hooks, tasks, setting
 --                                  handlers, commands and actions
 --   hooks.remove_owner(owner)      remove every handler of a script
---   hooks.on_release(name, fn, reset)  a module's release, fn(owner):
+--   hooks.on_release(name, fn, reset)  a module's release, fn(owner) (nil: none):
 --                                  what it keeps of a script's goes (its
 --                                  tasks, curves, routes, actions,
 --                                  commands, ...); reset(), if given: all
@@ -35,9 +35,11 @@
 --   hooks.as(owner, fn, ...)       runs fn(...) as owner's (false or nil:
 --                                  MiniDexed's): what is made then is
 --                                  theirs; returns xpcall's results (with
---                                  the traceback)
---   hooks.point(name)              declares a point of a script's own, so
---                                  that hooks.on takes it without a warning
+--                                  the traceback; a yield is an error)
+--   hooks.point(name [, kind])     declares a point of a script's own, so
+--                                  that hooks.on takes it without a
+--                                  warning. kind: "used" (the default) or
+--                                  "tell" (hooks.Points)
 --   hooks.failed(owner, err)       a script's thing failed (hooks.call):
 --                                  scripts.lua sets it, to undo a reload
 --                                  that fails
@@ -48,7 +50,10 @@
 --   hooks.lists                    point -> its handlers (nil: none), to
 --                                  test cheaply before hooks.run
 --   hooks.errors                   handlers failed so far
---   hooks.Points                   the points known: { [name] = true }
+--   hooks.Points                   the points known: { [name] = kind }:
+--                                  "used", a handler's true means used up
+--                                  and ends the run, or "tell", it means
+--                                  nothing: every handler runs
 --
 -- opts (or a string, the name):
 --   name   a name, unique for its owner in this point: adding a handler
@@ -58,9 +63,10 @@
 --   owner  the script it belongs to; default hooks.owner_now(); false:
 --          MiniDexed's own, whoever is running
 --
--- hooks.run calls each handler with the arguments; the first that returns
--- a true value ends the run, and run returns that value: for the input
--- points this means "used up" (see below). A handler that raises an error
+-- hooks.run calls each handler with the arguments. At a "used" point the
+-- first that returns a true value ends the run, and run returns that value:
+-- used up (marked "true:" below). At a "tell" point (the others) every
+-- handler runs, whatever they return, and run returns nil. A handler that raises an error
 -- is logged and removed; the others, and the built-in handling, go on. So
 -- is a script's handler that is too slow time after time (fault.slow).
 --
@@ -154,15 +160,12 @@
 --       the name on the network (net.name(): network.hostname, or
 --       "MiniDexed-Llama" if another host has that)
 --   osc.message (address, args, msg)
---       an OSC message, before osc.map and the built-in addresses
---       (declared by osc.lua). true: used up.
+--       an OSC message (osc.lua), before osc.map and the built-in
+--       addresses. true: used up.
 --   screen.layout (panes)
 --       the HDMI screen's background was cleared and its frames drawn
 --       (screen.lua): draw what a script keeps there (headers, pictures).
 --       Run after each layout, and again whenever its handlers change
---   osc.message (address, args, msg)
---       an OSC message arrived (osc.lua), before the built-in addresses.
---       true: used up
 --   print (text)
 --       a line printed (logging.lua: print's arguments joined by tabs, as
 --       print writes them), also when the log level is off: the screen's
@@ -209,18 +212,15 @@ end
 
 local M = {}
 
-M.owner = nil           -- a script whose things are being made (tests set it;
-      -- scripts.lua runs a script as hooks.current)
-M.current = nil         -- the owner of the handler running (sched.lua uses it);
+M.current = nil         -- the owner of the handler running, or the script loading;
       -- false: MiniDexed's own handler is running
 
 -- Whose is what is made now: the one whose handler, task or menu item is
--- running, else the script loading (nil: MiniDexed's own). A handler of
+-- running, or the script loading (nil: MiniDexed's own). A handler of
 -- MiniDexed's that runs while a script loads (a config.on_change, say)
 -- makes MiniDexed's, which stay when the script goes.
 function M.owner_now()
-  if M.current ~= nil then return M.current or nil end
-  return M.owner
+  return M.current or nil
 end
 
 local traceback = debug.traceback
@@ -230,10 +230,27 @@ local function restore(previous, ...)
   return ...
 end
 
+-- xpcall with the traceback. In a coroutine (a performance load's), fn
+-- runs in one of its own: a yield from it (across xpcall, which LuaJIT
+-- allows) left M.current its script's for all that ran until the job went
+-- on (UI-5), or held the job for good. It is a failure instead.
+local isyieldable, cocreate, coresume, costatus =
+  coroutine.isyieldable, coroutine.create, coroutine.resume, coroutine.status
+local function no_yield(co, ok, ...)
+  if costatus(co) == "suspended" then return false, "a script may not yield (coroutine.yield)" end
+  if not ok then return false, (...) end
+  return ...
+end
+local function protected(fn, ...)
+  if not (isyieldable and isyieldable()) then return xpcall(fn, traceback, ...) end
+  local co = cocreate(function(...) return xpcall(fn, traceback, ...) end)
+  return no_yield(co, coresume(co, ...))
+end
+
 function M.as(owner, fn, ...)
   local previous = M.current
   M.current = owner or false
-  return restore(previous, xpcall(fn, traceback, ...))
+  return restore(previous, protected(fn, ...))
 end
 
 -- point -> array of { fn, name, owner, order, seq }. An array is never
@@ -250,18 +267,22 @@ local seq = 0
 M.Points = {}
 for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
         "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
-        "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
-        "net.up", "voice.edited", "target.moved", "learn.learnt", "learn.several",
-        "ui.event", "ui.input", "keys", "gamepad", "display.draw", "menu.build", "menu.shown", "performance.load",
-        "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-        "tempo.continue", "tick", "file.changed", "screen.layout", "osc.message",
+        "midi.sysex", "midi.system", "midi.out", "ui.event", "ui.input", "keys", "gamepad",
+        "osc.message" } do
+  M.Points[p] = "used"
+end
+for _, p in ipairs { "midi.after", "midi.panic", "net.up", "voice.edited", "target.moved",
+        "learn.learnt", "learn.several", "display.draw", "menu.build", "menu.shown",
+        "performance.load", "performance.applied", "performance.save", "tempo.start",
+        "tempo.stop", "tempo.continue", "tick", "file.changed", "screen.layout",
         "system.stable", "print", "record.changed", "storage.changed" } do
-  M.Points[p] = true
+  M.Points[p] = "tell"
 end
 
-function M.point(name)
+function M.point(name, kind)
   assert(type(name) == "string", "hook point must be a string")
-  M.Points[name] = true
+  assert(kind == nil or kind == "used" or kind == "tell", 'hook point\'s kind must be "used" or "tell"')
+  M.Points[name] = kind or "used"
 end
 
 local log = util.logger("hooks")
@@ -296,7 +317,7 @@ function M.on(point, fn, opts)
   local owner = opts.owner
   if owner == nil then owner = M.owner_now() else owner = owner or nil end
   if not M.Points[point] then
-    M.Points[point] = true              -- (warned of once)
+    M.Points[point] = "used"            -- (warned of once)
     local text = ("%s%s: no such hook point (hooks.point declares a script's own)")
                  :format(owner and (owner .. ": ") or "", point)
     log.warn("%s", text)
@@ -371,7 +392,7 @@ end
 function M.release(owner)
   M.remove_owner(owner)
   for _, r in ipairs(releases) do
-    call(("%s: releasing %s"):format(r[1], tostring(owner)), r[2], owner)
+    if r[2] then call(("%s: releasing %s"):format(r[1], tostring(owner)), r[2], owner) end
   end
 end
 
@@ -416,26 +437,11 @@ local function finish(entry, where, t0, previous, ok, ...)
   return false, why
 end
 
--- In a coroutine (a performance load's), fn runs in one of its own: a yield
--- from it (across xpcall, which LuaJIT allows) left M.current its script's
--- for all that ran until the job went on (UI-5). It is a failure instead.
-local isyieldable, cocreate, coresume, costatus =
-  coroutine.isyieldable, coroutine.create, coroutine.resume, coroutine.status
-local function no_yield(co, ok, ...)
-  if costatus(co) == "suspended" then return false, "a handler may not yield (coroutine.yield)" end
-  if not ok then return false, (...) end
-  return ...
-end
-
 function M.call(entry, where, fn, ...)
   fault = fault or require "fault"
   local previous = M.current
   M.current = entry.owner or false
-  if isyieldable and isyieldable() then
-    local co = cocreate(function(...) return xpcall(fn, traceback, ...) end)
-    return finish(entry, where, fault.clock(), previous, no_yield(co, coresume(co, ...)))
-  end
-  return finish(entry, where, fault.clock(), previous, xpcall(fn, traceback, ...))
+  return finish(entry, where, fault.clock(), previous, protected(fn, ...))
 end
 local call_entry = M.call
 
@@ -444,9 +450,10 @@ local function handler_where(e) return e.point .. " handler " .. describe(e) end
 function M.run(point, ...)
   local list = lists[point]
   if not list then
-    M.Points[point] = true
+    M.Points[point] = M.Points[point] or "used"
     return nil
   end
+  local tell = M.Points[point] == "tell"
   for i = 1, #list do
     local e = list[i]
     -- (one taken away by a handler before it in this pass, by hooks.off or
@@ -461,7 +468,7 @@ function M.run(point, ...)
         set(point, rest)
         if e.owner then M.removed({ [point] = true }) end
       end
-    elseif r then
+    elseif r and not tell then
       return r
     end
   end

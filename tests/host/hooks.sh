@@ -4,7 +4,8 @@
 # the one list the other docs link to) has every point the code has
 # (hooks.Points in src/lua/hooks.lua, as the host LuaJIT loads it, and the
 # points the modules declare or run by name: hooks.point("x"),
-# hooks.run("x")), and no other. Exit status 0 if it does.
+# hooks.run("x")), and no other, and says what true means at the points that
+# can be used up (hooks.Points: "used") and at no other. Exit status 0 if it does.
 #
 # Usage: tests/host/hooks.sh
 #
@@ -30,5 +31,14 @@ done
 for p in $(comm -13 "$T/code" "$T/doc"); do
 	echo "FAILED: docs/using_lua.md lists $p, which nothing runs or declares (hooks.Points)"; STATUS=1
 done
+# The last column: what true means, at the "used" points only
+(cd "$REPO/src" && "$LUAJIT" -e '
+  package.path = "lua/?.lua;" .. package.path
+  for p, kind in pairs(require("hooks").Points) do if kind == "used" then print(p) end end') | sort > "$T/used"
+sed -n '/^## Hook points/,/^## /p' "$REPO/docs/using_lua.md" | grep '^| `' | awk -F'|' '$4 !~ /^ *$/ { print $2 }' |
+	grep -o '`[^`]*`' | tr -d '`' | sort > "$T/doc-used"
+if ! diff "$T/used" "$T/doc-used" > "$T/diff"; then
+	echo "FAILED: what true means, in hooks.Points (<) and the table (>):"; cat "$T/diff"; STATUS=1
+fi
 [ $STATUS = 0 ] && echo "hooks: $(wc -l < "$T/doc") hook points, the table and the code agree"
 exit $STATUS
