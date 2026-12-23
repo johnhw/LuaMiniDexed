@@ -7,6 +7,9 @@
 --   { performance = { ... },    a performance file's table (every TG, the
 --                               effects, routing, responses, voices: as
 --                               performance.capture() gives it)
+--     where = performance.where()'s, if a caller put it there (the menus'
+--                               undo): the current performance and its file
+--                               go back too; else they stay (a slot's)
 --     master_volume = 0-127,
 --     tune_offset = cents,      every TG (tuning.offset)
 --     tunings = { [tg] = { [0] = Hz, ..., [127] = Hz } },   TGs not in
@@ -92,7 +95,7 @@ function M.restore(cp)
     local ok, why = tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
     if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end
   end
-  performance.apply_table(cp.performance)
+  performance.apply_table(cp.performance, cp.where)
   synth.display_changed()
   return true
 end

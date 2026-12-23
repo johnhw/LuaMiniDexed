@@ -134,9 +134,10 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | Function | Does |
 |---|---|
 | `performance.select(n)`, `performance.bank_select(n)` | Loads a performance, a bank (in the background) |
-| `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves, saves as new, deletes |
-| `performance.current()`, `performance.name(n)` | Which one; its name |
-| `performance.capture()`, `performance.apply_table(t)` | The current performance as a table; apply one |
+| `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves, saves as new, deletes. These and the loads take a last argument `done(ok, why)`, called when it has ended |
+| `performance.current()`, `performance.wanted()`, `performance.name(n)` | Which one; the one asked for last; a name |
+| `performance.capture()`, `performance.apply_table(t [, where])` | The current performance as a table; apply one (`where`, from `performance.where()`: go back to its file too) |
+| `performance.script_settings(name, spec, apply)` | A script's settings, saved with the performance |
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
 | `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |

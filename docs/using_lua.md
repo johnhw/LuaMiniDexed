@@ -925,8 +925,16 @@ print(performance.name(performance.current()))
 ```
 
 These calls don't wait for the job to finish. A load or save then runs a step at a time
-over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act once a
-load is done, use `performance.applied`.
+over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act when it
+is done, give a function as the last argument: it is called once, with `true`, or with nil
+and why (the card is full, say, or another request of the same kind came first):
+
+```lua
+performance.save_as(false, function(ok, why) print(ok and "saved" or why) end)
+```
+
+`performance.wanted()` is the performance asked for last (`performance.current()` until
+one is), so a script that steps through them can count on while a load runs.
 
 ### Performances as tables, and checkpoints
 
@@ -945,6 +953,10 @@ performance.apply_table {        -- what is left out takes its default
          { channel = 1, bank = 1, voice = 12, note_low = 60 } },
 }
 ```
+
+`performance.apply_table` leaves the current performance as it is, so a save still writes to
+its file. To go back to an earlier performance and its file, keep `performance.where()`
+with the table and give both: `performance.apply_table(t, where)`.
 
 A checkpoint is the whole configuration: the performance, the master volume, the tune
 offset, any tunings, and the settings changed since boot (`config.set`). It doesn't
@@ -1362,19 +1374,39 @@ end, "", "show the octave")
 
 ## Saving a script's settings in the performance
 
-A script can store its own values in each performance file, so they change with it:
+A script can keep its settings in each performance file, so they change with it:
+
+```lua
+local performance = require "performance"
+
+local cfg = performance.script_settings("echo", {     -- { default, min, max }
+  repeats = { 0, 0, 8 }, beats = { 0.5, 0.125, 4 }, dotted = { false },
+}, function(cfg)
+  print("echo: " .. cfg.repeats .. " repeats")
+end)
+```
+
+Read and set `cfg.repeats` as any table's field. When a performance is applied, each
+setting becomes what the performance has for it, held to its range, or its default if it
+has none; then the function runs. A save writes only the settings that differ from their
+defaults, as `scripts = { echo = { repeats = 3 } }`. If a default and its range are whole
+numbers, so is the value. The settings go when the script is unloaded.
+`performance.setting_range(cfg, "repeats")` gives the range and the default, for a menu item.
+
+For anything else (tables, notes, a pattern), use the hooks. Use the script's own name in
+`extra`: a performance saved while the script is not loaded then keeps its data.
 
 ```lua
 local hooks = require "hooks"
-local amount = 0
+local pattern = {}
 
 hooks.on("performance.save", function(perf, extra)
-  extra.echo = { repeats = amount }          -- numbers, strings, booleans, tables
+  extra.pattern = { steps = pattern }        -- numbers, strings, booleans, tables of them
 end)
 
 hooks.on("performance.load", function(perf, data)
-  local mine = data.scripts and data.scripts.echo
-  amount = mine and mine.repeats or 0
+  local mine = data.scripts and data.scripts.pattern
+  pattern = mine and mine.steps or {}
 end)
 ```
 

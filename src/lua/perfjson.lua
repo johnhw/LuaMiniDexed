@@ -19,8 +19,9 @@
 --   perfjson.tg(tg)                  a TG (perffile.parse's form) as a
 --                                    file has it: its settings that are
 --                                    not the default, the voice a table
---   perfjson.performance(p, extra, tg_count, name)    the same for a
---                                    performance (extra: the scripts')
+--   perfjson.performance(p, extra, tg_count, name [, step])  the same for a
+--                                    performance (extra: the scripts');
+--                                    step, if given: called after each TG
 --
 -- perffile.lua reads a performance's .json file through read, and
 -- performance.lua exports and loads TGs with these.
@@ -98,9 +99,12 @@ function M.tg(tg)
   return out
 end
 
-function M.performance(p, extra, tg_count, name)
+function M.performance(p, extra, tg_count, name, step)
   local out = { name = name, tg = {} }
-  for t = 1, tg_count do out.tg[t] = M.tg(p.tg[t] or {}) end
+  for t = 1, tg_count do
+    out.tg[t] = M.tg(p.tg[t] or {})
+    if step then step() end
+  end
   for _, section in ipairs(perf.Tables) do
     if type(p[section]) == "table" and next(p[section]) ~= nil then out[section] = p[section] end
   end
