@@ -191,6 +191,25 @@ function M.run(log)
   tuning.set("all", nil)
   check("equal again", native.md_tg_note_logfreq(3, 60), 50857777 + 1398101 * 60)
 
+  -- the offset's setting changed: a TG's tuning stays
+  local config = require "config"
+  local stretched = tuning.equal()
+  stretched[60] = 270
+  tuning.set(3, stretched)
+  local offset = config.get("tuning.offset")
+  config.set("tuning.offset", offset + 5)
+  check("offset changed: applied", tuning.offset(), offset + 5)
+  check("offset changed: the tuning stays", tuning.get(3)[60], 270)
+  config.set("tuning.offset", offset)
+
+  -- System Reset: the settings' tuning and offset again
+  tuning.set_offset(offset + 9)
+  tuning.mts(bulk, 408)
+  check("before a System Reset", tuning.offset() == offset + 9 and tuning.custom(3) ~= nil, true)
+  require("midi").input("virtual", 0xFF)
+  check("System Reset: the settings' offset", tuning.offset(), offset)
+  check("System Reset: the settings' scale", tuning.custom(3) == nil and tuning.custom(1) == nil, true)
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0

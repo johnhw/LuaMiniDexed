@@ -104,8 +104,8 @@ end
 local Kinds = {
   bool = function(f) f.type = "bool" end,
   on = function(f) f.type = "bool" end,
-  curve = function(f) f.type = "choice"; f.choices = list(patch.Curves) end,
-  wave = function(f) f.type = "choice"; f.choices = list(patch.Waves) end,
+  curve = function(f) f.type = "choice"; f.choices = list(voices.Curves) end,
+  wave = function(f) f.type = "choice"; f.choices = list(voices.Waves) end,
   mode = function(f) f.type = "choice"; f.choices = { "ratio", "fixed" } end,
 }
 
@@ -134,29 +134,29 @@ assert(#op == 22, "an operator has 21 bytes and its on")
 -- shift
 local wave_names = {}
 for _, w in ipairs(waves.List) do wave_names[#wave_names + 1] = w.name end
-op[#op + 1] = { path = "wave", label = "Wave", type = "choice", choices = wave_names,
+op[#op + 1] = { path = "wave", label = voices.OpField.wave[3], type = "choice", choices = wave_names,
     default = waves.Default.name, params = true }
-op[#op + 1] = { path = "amount_velocity", label = "Amt Vel Sens", type = "number", min = 0,
-    max = patch.AmountVelocityMax, default = 0 }
-op[#op + 1] = { path = "tx81z.mode", label = "Freq System", type = "choice",
-    choices = list(tx81z.SystemName), default = tx81z.SystemName[tx81z.System.dx7] }
-for _, f in ipairs(patch.Tx81zFields) do
-  op[#op + 1] = { path = "tx81z." .. f[1], label = "TX " .. f[1]:sub(1, 1):upper() .. f[1]:sub(2),
-      type = "number", min = 0, max = f[3], default = 0 }
+-- A field of the extension that is a number, as voices.lua's row has it
+local function ext_field(row)
+  return { path = row[1], label = row[3], type = "number", min = 0, max = row.max, default = 0 }
 end
+local ExtOp, ExtVoice = voices.OpField, voices.VoiceField
+op[#op + 1] = ext_field(ExtOp.amount_velocity)
+op[#op + 1] = { path = "tx81z.mode", label = ExtOp["tx81z.mode"][3], type = "choice",
+    choices = list(tx81z.SystemName), default = tx81z.SystemName[tx81z.System.dx7] }
+for _, name in ipairs { "tx81z.coarse", "tx81z.fine", "tx81z.range" } do op[#op + 1] = ext_field(ExtOp[name]) end
 local shifts, shift_names = list(patch.EgShift), {}
 for i, db in ipairs(shifts) do shift_names[i] = db == 96 and "off" or db .. " dB" end
-op[#op + 1] = { path = "eg_shift", label = "EG Shift", type = "choice", choices = shift_names,
+op[#op + 1] = { path = "eg_shift", label = ExtOp.eg_shift[3], type = "choice", choices = shift_names,
     values = shifts, default = 96 }
-op[#op + 1] = { path = "key_curve", label = "Key Curve", type = "number", min = 0,
-    max = patch.KeyCurves, default = 0 }
+op[#op + 1] = ext_field(ExtOp.key_curve)
 -- The voice's own in the extension (patch.lua's VoiceExt; OP1's bytes)
-voice[#voice + 1] = { path = "random_pitch", label = "Random Pitch", type = "number", min = 0, max = 7, default = 0 }
+voice[#voice + 1] = ext_field(ExtVoice.random_pitch)
 local ranges, range_names = list(patch.PegRanges), {}
 for i, r in ipairs(ranges) do range_names[i] = (r == 0.5 and "1/2" or tostring(r)) .. " oct" end
-voice[#voice + 1] = { path = "pitch_eg_range", label = "PEG Range", type = "choice", choices = range_names,
+voice[#voice + 1] = { path = "pitch_eg_range", label = ExtVoice.pitch_eg_range[3], type = "choice", choices = range_names,
     values = ranges, default = 8 }
-voice[#voice + 1] = { path = "pitch_eg_velocity", label = "PEG Vel Sw", type = "bool", default = false }
+voice[#voice + 1] = { path = "pitch_eg_velocity", label = ExtVoice.pitch_eg_velocity[3], type = "bool", default = false }
 
 local wave_list = {}
 for _, w in ipairs(waves.List) do

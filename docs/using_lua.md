@@ -789,7 +789,9 @@ audio-rate form:
 [Modulation](configuring.md#modulation) in configuring.md.
 
 From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
-script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets
+script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO, over the performance's LFO
+of that number, which is back when the script removes its own (`modmatrix.lfo(n, nil)`) or
+is unloaded. `modmatrix.set(m)` sets
 the performance's matrix. Each curve target in use takes a curve slot (64 in all,
 shared with `curves`). The console's `mod` command lists the routes and what they move,
 and can add, set and clear them.
@@ -1476,8 +1478,8 @@ by such a list without changing the performance.
 ## Unloading cleanly
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
-routes, actions, console commands, named responses and SysEx handlers
-(`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
+routes, LFOs, actions, console commands, named responses, key curves, performance settings
+and SysEx handlers (`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,
@@ -1512,11 +1514,14 @@ A broken script can't take the instrument down:
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one
   that failed part way left the output silent), puts the master volume back to its
-  setting (`sound.master_volume`), cancels the scheduled tasks and curves (not
+  setting (`sound.master_volume`) and the tuning to its settings (`tuning.scale`,
+  `tuning.keymap`, `tuning.offset`: a tuning sent over MIDI or set by a script goes),
+  cancels the scheduled tasks and curves (not
   MiniDexed's own tasks, such as the CPU guard's: a task with `task.keep = true` stays),
   and puts the scripts back as they were at boot: every script is unloaded, those in
   `SD:/lua/scripts/` are loaded again, then those the performance needs
-  (`load_scripts`), which get its data again (`performance.load`). So a script loaded
+  (`load_scripts`), which get its data again (`performance.load`). A script that sets a
+  tuning as it loads therefore has it back. So a script loaded
   over SysEx or from the console that misbehaves goes. The steps it takes are a list, `midi.ResetSteps`; each runs on
   its own, so one that fails does not stop the others.
 - **Safe mode** gives a clean start: a full reset that loads no user scripts. Send

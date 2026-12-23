@@ -162,7 +162,9 @@ M.velocity = {}
 local values = {}       -- [tg][source] = the value, if not linear
 local buf = ffi.new("uint8_t[128]")
 
+-- True, or nil and why
 function M.set(tg, source, value)
+  if type(tg) ~= "number" or tg < 1 or tg > native.md_tg_max() then return nil, ("TG%s: not a TG"):format(tostring(tg)) end
   if source ~= "velocity" and not Engine[source] then
     return nil, ("%s: not a response source"):format(tostring(source))
   end

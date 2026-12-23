@@ -124,7 +124,9 @@ what a file means) is Lua's.
   fails, and `tests/host/config-defaults.sh` checks they agree.
 - Performances are Lua tables: `SD:/performance.lua` (the start-up one) and
   `SD:/performance/NNN_Bank/NNNNNN_Name.lua`. A TG or setting left out has its default.
-  Scripts save their own data in a performance's `scripts` table.
+  Scripts save their own data in a performance's `scripts` table
+  (`performance.script_settings`, or the hooks). A save keeps what this Pi has no use for
+  as the file had it: the TGs past its count, the data of scripts that aren't loaded.
 - The data files run sandboxed, with an instruction limit.
 - The old ini files are not read; `tools/ini2lua.py` converts a card, carrying the old
   loader's rules (its output is frozen, from when it was checked against that loader

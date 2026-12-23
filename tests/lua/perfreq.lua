@@ -204,6 +204,17 @@ function M.run(log)
   check("the next performance: neither", #c.tg == max and c.scripts == nil, true)
   _G.test_set = nil
 
+  -- a bank that is not on the card: bank 1, whatever was before, and said
+  local missing = 999
+  while synth.bank_valid(missing) do missing = missing + 1 end
+  local two = synth.bank_next(1, true)
+  synth.set(1, "bank", two)
+  n0 = fault.problem_count
+  performance.apply_table { tg = { { channel = 1, bank = missing, voice = 3 } } }
+  settle()
+  check("a missing bank: bank 1", synth.get(1, "bank"), 1)
+  check("a missing bank: said", fault.problem_count - n0, 1)
+
   -- a voice on a wave that a script the performance loads defines
   lfs.mkdirs(scripts.LibraryDir)
   local lib = scripts.LibraryDir .. "/t_wave.lua"

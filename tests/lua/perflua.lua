@@ -116,6 +116,18 @@ function M.run(log)
         .. "tg[1].mono, tg[1].note_shift (kept to its range), tg[1].portamento.mode, "
         .. "tg[1].voice_data, tg[1].volume (kept to its range), tg[2].channel, tg[3].channel")
 
+  -- Misspelt names, everywhere in the file
+  p, hc, w = parse([[ return { efects = {}, midi_thru = { form = "umidi1" }, name = "X", scripts = {},
+    tg = { { tempo = 90, filter = {}, voice_data = { algoritm = 5, lfo = { sped = 3 }, ops = { { levl = 9, wave = "even", amount = 9 },
+      { wave = "no such wave", its_own = 1 } } } } } } ]])
+  list = {}
+  for item in w:gmatch("[^,]+") do list[#list + 1] = item:match("^%s*(.-)%s*$") end
+  table.sort(list)
+  check("misspelt: warnings", table.concat(list, ", "),
+        "efects (not a setting), midi_thru.form (not a setting), tg[1].tempo (not a setting), "
+        .. "tg[1].voice_data.algoritm (not a voice's), tg[1].voice_data.lfo.sped (not a voice's), "
+        .. "tg[1].voice_data.ops[1].levl (not a voice's)")
+
   -- Errors
   p, hc, w, e = parse("return { tg = ")
   check("syntax error", p == nil and e ~= nil, true)

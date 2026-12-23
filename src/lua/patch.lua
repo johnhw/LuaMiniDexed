@@ -10,6 +10,9 @@
 --                                 and its extension (nil if none); what it
 --                                 leaves out is INIT VOICE's. nil, err if a
 --                                 value is not valid
+--   patch.unknown_fields(t)       the names in a table that are not a
+--                                 voice's, which from_table passes over:
+--                                 { "algoritm", "ops[2].levl" }
 --   patch.ops_from_ext(ext)       an extension as a performance's ops:
 --                                 { [op] = { wave = "W5", ... } }, only
 --                                 the operators that have one
@@ -92,9 +95,6 @@ local band, lshift = bit.band, bit.lshift
 
 local M = {}
 
-M.Curves = { [0] = "-lin", "-exp", "+exp", "+lin" }
-M.Waves = { [0] = "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }
-
 -- The bytes are 0 up to the engine's limit for each (voices.Max). The
 -- fields are voices.lua's: { name, offset, kind }, but for the EGs' (the
 -- rates and levels lists, below) and an operator's on (the mask)
@@ -118,9 +118,9 @@ local function to_byte(v, hi, kind)
     if type(v) == "boolean" then return v and 1 or 0 end
     return nil
   elseif kind == "curve" then
-    if type(v) == "string" then return index_of(M.Curves, v) end
+    if type(v) == "string" then return index_of(voices.Curves, v) end
   elseif kind == "wave" then
-    if type(v) == "string" then return index_of(M.Waves, v) end
+    if type(v) == "string" then return index_of(voices.Waves, v) end
   elseif kind == "mode" then
     if v == "ratio" then return 0 elseif v == "fixed" then return 1 end
     return nil
@@ -135,8 +135,8 @@ end
 
 local function from_byte(b, kind)
   if kind == "bool" then return b ~= 0
-  elseif kind == "curve" then return M.Curves[b]
-  elseif kind == "wave" then return M.Waves[b]
+  elseif kind == "curve" then return voices.Curves[b]
+  elseif kind == "wave" then return voices.Waves[b]
   elseif kind == "mode" then return b == 0 and "ratio" or "fixed"
   elseif kind == "plus1" then return b + 1
   elseif kind == "detune" then return b - 7
@@ -162,18 +162,22 @@ end
 -- The operators' extension
 
 local ExtSize = voices.ExtSize
--- eg_shift's values (dB), by the extension's byte; and tx81z's fields,
--- with the extension's byte and the largest value of each
+-- eg_shift's values (dB), by the extension's byte; and tx81z's fields: the
+-- extension's byte, 0 to its row's max (voices.ExtFields)
 local EgShiftDB = { [0] = 96, 48, 24, 12 }
 M.EgShift = EgShiftDB
-M.Tx81zFields = { { "coarse", voices.ExtCoarse, 63 }, { "fine", voices.ExtFine, 15 },
-      { "range", voices.ExtRange, 7 } }
+local Tx81zFields = {}          -- { "coarse", byte, max } each
 local Tx81zField = {}
-for _, f in ipairs(M.Tx81zFields) do Tx81zField[f[1]] = f end
-M.AmountVelocityMax = 7         -- (amount_velocity: 0 to this)
+for _, name in ipairs { "coarse", "fine", "range" } do
+  local row = voices.OpField["tx81z." .. name]
+  local f = { name, row[2], row.max }
+  Tx81zFields[#Tx81zFields + 1], Tx81zField[name] = f, f
+end
+local ExtMax = {}               -- [field] = its largest value
+for _, name in ipairs { "amount_velocity", "key_curve" } do ExtMax[name] = voices.OpField[name].max end
+ExtMax.random_pitch = voices.VoiceField.random_pitch.max
 local ExtKeys = { wave = true, amount_velocity = true, tx81z = true, eg_shift = true,
                   key_curve = true }
-M.KeyCurves = 16                -- (key_curve: 0 to this)
 -- The voice's own fields (voices.VoiceExtFields): pitch_eg_range's values
 -- by byte, and each field's table value from its byte and back
 local PegRanges = { [0] = 8, 2, 1, 0.5 }
@@ -181,7 +185,7 @@ M.PegRanges = PegRanges
 local VoiceExt = {
   random_pitch = { voices.ExtRandomPitch,
     function(b) return b end,
-    function(v) if type(v) == "number" and v == math.floor(v) and v >= 0 and v <= 7 then return v end end },
+    function(v) if type(v) == "number" and v == math.floor(v) and v >= 0 and v <= ExtMax.random_pitch then return v end end },
   pitch_eg_range = { voices.ExtPegRange,
     function(b) return PegRanges[b] end,
     function(v) for b = 0, 3 do if v == PegRanges[b] then return b end end end },
@@ -274,7 +278,7 @@ function M.op_ext_from_table(o, p, what, strict)
     end
   end
   if o.amount_velocity ~= nil then
-    if not whole_in(o.amount_velocity, 0, M.AmountVelocityMax) then
+    if not whole_in(o.amount_velocity, 0, ExtMax.amount_velocity) then
       return nil, ("%samount_velocity: %s is not valid"):format(what, tostring(o.amount_velocity))
     end
     p[voices.ExtAmountVelocity] = o.amount_velocity
@@ -286,7 +290,7 @@ function M.op_ext_from_table(o, p, what, strict)
     local system = require("tx81z").System[mode]
     if not system then return nil, ("%stx81z.mode: %s is not ratio, fixed or dx7"):format(what, tostring(mode)) end
     p[voices.ExtFreqSystem] = system
-    for _, f in ipairs(M.Tx81zFields) do
+    for _, f in ipairs(Tx81zFields) do
       local v = tx[f[1]]
       if v ~= nil then
         if not whole_in(v, 0, f[3]) then
@@ -308,8 +312,8 @@ function M.op_ext_from_table(o, p, what, strict)
     p[voices.ExtEgShift] = shift
   end
   if o.key_curve ~= nil then
-    if not whole_in(o.key_curve, 0, M.KeyCurves) then
-      return nil, ("%skey_curve: %s is not 0-%d"):format(what, tostring(o.key_curve), M.KeyCurves)
+    if not whole_in(o.key_curve, 0, ExtMax.key_curve) then
+      return nil, ("%skey_curve: %s is not 0-%d"):format(what, tostring(o.key_curve), ExtMax.key_curve)
     end
     p[voices.ExtKeyCurve] = o.key_curve
   end
@@ -469,10 +473,43 @@ function M.from_table(t)
   return v, has_ext and ext or nil
 end
 
+-- The names in a voice table that are not a voice's (misspelt, say; from_table
+-- passes them over): { "algoritm", "ops[2].levl" }. An operator on a wave no
+-- script defines: any may be that wave's parameter, none is listed.
+local Known = { name = true, ops = true, lfo = {}, pitch_eg = { rates = true, levels = true } }
+for _, f in ipairs(VoiceFields) do
+  local group, key = f[1]:match("^(%w+)%.([%w_]+)$")
+  if group then Known[group][key] = true else Known[f[1]] = true end
+end
+for k in pairs(VoiceExt) do Known[k] = true end
+local KnownOp = { rates = true, levels = true, on = true }
+for _, f in ipairs(OpFields) do KnownOp[f[1]] = true end
+for k in pairs(ExtKeys) do KnownOp[k] = true end
+function M.unknown_fields(t)
+  local waves = require "waves"
+  local list = {}
+  local function look(fields, known, where, also)
+    if type(fields) ~= "table" then return end
+    for k, v in pairs(fields) do
+      if type(known[k]) == "table" then look(v, known[k], where .. k .. ".")
+      elseif not known[k] and not (also and also[k]) then list[#list + 1] = where .. tostring(k) end
+    end
+  end
+  look(t, Known, "")
+  local params = waves.param_names()
+  for op, o in pairs(type(t.ops) == "table" and t.ops or {}) do
+    if type(o) == "table" and (o.wave == nil or waves.find(o.wave)) then
+      look(o, KnownOp, ("ops[%s]."):format(tostring(op)), params)
+    end
+  end
+  table.sort(list)
+  return list
+end
+
 local checksum = voices.checksum
 
 function M.to_sysex(voice, ch)
-  if type(voice) == "table" then        -- (a voice table too, as the docs show: D-L4)
+  if type(voice) == "table" then        -- (a voice table too, as the docs show)
     local v, err = M.from_table(voice)
     if not v then return nil, err end
     voice = v
@@ -682,9 +719,12 @@ end
 
 local buf = ffi.new("uint8_t[?]", voices.VoiceSize)
 function M.get(tg)
-  require("native").md_tg_voice_get(tg, buf)
-  buf[OpsOn] = require("synth").get(tg, "ops_on") or voices.AllOps     -- (the engine's byte is 0)
-  local ext, any = require("synth").voice_ext(tg)
+  local S = require "synth"
+  local ok, why = S.is_tg(tg)
+  if not ok then return nil, why end
+  S.voice_bytes(tg, buf)
+  buf[OpsOn] = S.get(tg, "ops_on")      -- (the engine's byte is 0)
+  local ext, any = S.voice_ext(tg)
   return M.to_table(buf, any and ext or nil)
 end
 
@@ -698,7 +738,8 @@ function M.set(tg, t)
     v = bytes_of(t)
     if not v then return nil, "a voice is 156 bytes" end
   end
-  S.voice_load(tg, v, ext)
+  local ok, why = S.voice_load(tg, v, ext)
+  if not ok then return nil, why end
   if v[OpsOn] ~= voices.AllOps then S.op_mask(tg, v[OpsOn]) end
   return true
 end

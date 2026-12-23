@@ -148,7 +148,7 @@
     {"default": 63, "doc": "the operators that play, a bit each as the DX7 has them: 32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6 (63: all); a voice table's on fields set it (a save writes them there)", "max": 63, "min": 0, "path": "ops_on", "type": "number"}
   ],
   "performance": [
-    {"default": "", "doc": "MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it", "path": "midi_thru.from", "type": "string"},
+    {"default": "", "doc": "MIDI thru route 1 for this performance, e.g. \"umidi1\"; empty: as the settings have it; \"off\": none, whatever they have", "path": "midi_thru.from", "type": "string"},
     {"default": "", "doc": "e.g. \"ttyS1\"", "path": "midi_thru.to", "type": "string"},
     {"default": 0, "doc": "beats a minute for this performance (tempo.lua); 0: as the settings have it", "max": 300, "min": 0, "path": "tempo", "type": "real"},
     {"default": "", "doc": "the scripts this performance needs, by name, apart by spaces (\"arpeggio autochord\"): each is loaded with it, from SD:/lua/library/ (else SD:/lua/scripts/), and unloaded when the next performance does not need it", "path": "load_scripts", "type": "string"}

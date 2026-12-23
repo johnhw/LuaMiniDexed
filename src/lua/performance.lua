@@ -362,6 +362,7 @@ local function quiet()
   else
     for t = 1, native.md_tg_count() do native.md_tg_reset_controllers(t) end
   end
+  require("modmatrix").rest()
 end
 
 -- The performance's own sections, past its TGs, in the order they are
@@ -380,7 +381,9 @@ M.Sections = {
   { "midi_thru",                -- MIDI thru route 1: the performance's, else the settings'
     apply = function(thru)
     local midi = require "midi"
-    if thru.from ~= "" and thru.to ~= "" then
+    if thru.from == "off" then
+      midi.set_thru(1)
+    elseif thru.from ~= "" and thru.to ~= "" then
       midi.set_thru(1, thru.from, thru.to)
     else
       midi.set_thru(1, midi.thru_settings[1][1], midi.thru_settings[1][2])
@@ -389,14 +392,14 @@ M.Sections = {
     gather = function()         -- (if not as the settings have it)
     local midi = require "midi"
     local thru, set = midi.thru[1], midi.thru_settings[1]
-    if thru[1] ~= set[1] or thru[2] ~= set[2] then return { from = thru[1], to = thru[2] } end
-    return { from = "", to = "" }
+    if thru[1] == set[1] and thru[2] == set[2] then return { from = "", to = "" } end
+    return { from = thru[1] ~= "" and thru[1] or "off", to = thru[2] }
     end },
   { "tempo",            -- the performance's tempo, else the settings'
     apply = function(v) tempo.apply(v) end,
     gather = function() return tempo.saved() end },
   { "mod",              -- its modulation (none if it has none)
-    apply = function(v) M.loaded_mod = v; require("modmatrix").set(v) end,
+    apply = function(v) require("modmatrix").set(v) end,
     gather = function() return require("modmatrix").get() end },
   { "gamepad",          -- its game controller bindings, over the settings'
     apply = function(v)
@@ -566,12 +569,6 @@ end
 -- loaded again, then the performance.load hook run as when it was loaded,
 -- so the scripts are as they were then (as at boot)
 function M.scripts_again()
-  -- the performance's modulation (a System Reset clears the matrix: a
-  -- Save after it wrote the performance without its modulation)
-  if M.loaded_mod ~= nil then
-    local ok, err = pcall(require("modmatrix").set, M.loaded_mod)
-    if not ok then fault.warn("performance", "mod: " .. tostring(err)) end
-  end
   for _, problem in ipairs(scripts.need(M.load_scripts)) do
     fault.warn("performance", "load_scripts: " .. problem)
   end
@@ -583,16 +580,21 @@ function M.scripts_again()
   apply_settings()
 end
 
--- A TG's settings (perf.parse's form) into the synthesizer
+-- A TG's settings (perf.parse's form) into the synthesizer. One that cannot
+-- be set is said; a bank not on the card is bank 1 (not the bank of the
+-- performance before, so that a file always sounds the same)
 local function apply_tg(t, tg)
+  local playing = t <= native.md_tg_count()
   for _, b in ipairs(S.Bindings) do
-    local n = #b
-    if n == 1 then
-      b.set(t, perf.lookup(tg, b[1]))
-    else
-      local values = {}
-      for i = 1, n do values[i] = perf.lookup(tg, b[i]) end
-      b.set(t, unpack(values, 1, n))
+    local values = {}
+    for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
+    local _, why = b.set(t, unpack(values, 1, #b))
+    if why and playing then
+      if b[1] == "bank" then
+        S.bank_select(t, 1)
+        why = why .. ": bank 1 is used"
+      end
+      fault.warn("performance", ("TG%d: %s"):format(t, why))
     end
   end
 end

@@ -378,6 +378,34 @@ function M.run(log)
   config.set("midi.ignore_all_notes_off", ignore)
   hooks.off("midi.panic", fn)
 
+  -- a message played while one goes round the TGs does not change it
+  local midi, synth = require "midi", require "synth"
+  local was = {}
+  for t = 1, 3 do
+    was[t] = { synth.get(t, "channel"), synth.get(t, "volume") }
+    synth.set(t, "channel", 10)
+  end
+  local moved = hooks.on("target.moved", function() midi.play(0x8F, 0, 0) end)
+  midi.play(0xB9, 7, 99)
+  check("play in a play: every TG", ("%d %d %d"):format(synth.get(1, "volume"), synth.get(2, "volume"),
+                                                        synth.get(3, "volume")), "99 99 99")
+  hooks.off("target.moved", moved)
+  for t = 1, 3 do
+    synth.set(t, "channel", was[t][1])
+    synth.set(t, "volume", was[t][2])
+  end
+
+  -- a recorder's capture that fails is taken off, and the message handled
+  local capture = midi.capture
+  local seen = 0
+  local on = hooks.on("midi.cc", function() seen = seen + 1 end)
+  midi.capture = function() error("broken on purpose") end
+  inject(0xBF, 3, 1)
+  midi.input(nil, 0xBF, 3, 1)
+  check("a broken capture: the messages handled", seen .. " " .. tostring(midi.capture), "2 nil")
+  midi.capture = capture
+  hooks.off("midi.cc", on)
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0
