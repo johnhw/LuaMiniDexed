@@ -19,7 +19,6 @@
 --   main.loop                  the main loop's timing (below);
 --                              main.reset_loop() starts it again
 
-local traceback = debug.traceback  -- (a script may set the global debug to anything)
 local ffi = require "ffi"
 local native = require "native"
 local lfs = require "lfs"               -- (first: it makes io and os kick the watchdog)
@@ -47,7 +46,9 @@ local datafile = require "datafile"
 local logging = require "logging"
 local screen = require "screen"
 local screenui = require "screenui"
-require "help"                  -- (the action help: F1)
+if screen.size() > 0 then       -- (without one the screen's UI is not loaded: 180 KB of Lua)
+  require "help"                -- (the action help: F1; it loads the panels, the menus' view and keys)
+end
 local tuning = require "tuning"
 local record = require "record"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
@@ -301,7 +302,8 @@ function M.stable()
 end
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may
--- change them (M.boot). An error in it is logged and the boot goes on.
+-- change them (M.boot). An error in it is a problem
+-- (fault.report) and the boot goes on.
 M.StartupFile = "SD:/lua/startup.lua"
 
 local function run_startup()
@@ -316,11 +318,10 @@ local function run_startup()
   f:close()
   text = (text or ""):gsub("^#[^\n]*", "--")    -- (a first "#" line, as loadfile skips)
   local chunk, err = load(text, "@" .. M.StartupFile, "t")    -- (no bytecode: see scripts.lua)
-  if not chunk then log.error("%s", err) return end       -- it is there, but broken
+  if not chunk then fault.report("startup.lua", err) return end   -- it is there, but broken
   log("Running %s", M.StartupFile)
   jit.off(chunk, true)          -- interpreted: the watchdog can stop it
-  local ok, run_err = xpcall(chunk, traceback)
-  if not ok then log.error("%s", run_err) end
+  fault.call("startup.lua", chunk)
 end
 
 function M.start()

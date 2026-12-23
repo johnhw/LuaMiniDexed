@@ -15,6 +15,11 @@
 # Then the release's start-up performance (src/config/performance.lua)
 # must start with nothing logged that the default case does not log.
 #
+# Then a broken SD:/lua/startup.lua (one that does not compile, one that
+# fails as it runs), without the HDMI screen: each is a problem (the menu's
+# Problems), the boot goes on, and the screen's UI is not loaded
+# (tests/cmd/noscreen.cmd).
+#
 # Usage: tests/run-boot.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
 . "$(dirname "$0")/lib.sh"
@@ -85,5 +90,19 @@ if [ -n "$NEW" ] || ! grep -q 'lua: dump' "$OUT/boot-release.log"; then
 else
 	echo "boot release: passed"
 fi
+
+for startup in 'local x = = 1' 'error("on purpose")'; do
+	card screen.enabled=false
+	echo "$startup" > "$OUT/boot-startup.lua"
+	mcopy -o -i "$OUT/sd.img" "$OUT/boot-startup.lua" ::/lua/startup.lua
+	LUA_ERRORS_OK=1 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/noscreen.cmd" >/dev/null || STATUS=1
+	ok=1
+	for p in 'lua: problem:.startup\.lua.*startup\.lua:1: ' 'lua: noscreen: modules.0' 'lua: noscreen: keys' 'Lua main started'; do
+		grep -aq -- "$p" "$OUT/noscreen.log" || { echo "boot startup ($startup): no '$p'"; ok=0; }
+	done
+	n=$(grep -ac 'lua: fault: ' "$OUT/noscreen.log")
+	[ "$n" = 1 ] || { echo "boot startup ($startup): $n faults, not 1"; ok=0; }
+	[ $ok = 1 ] && echo "boot startup ($startup): as expected" || STATUS=1
+done
 card	# back to the default settings
 exit $STATUS
