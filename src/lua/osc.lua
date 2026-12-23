@@ -91,7 +91,6 @@ local targets = require "targets"
 local tempo = require "tempo"
 local config = require "config"
 local midi = require "midi"
-local traceback = debug.traceback  -- (a script may set the global debug to anything)
 
 local M = {}
 
@@ -621,10 +620,8 @@ function M.handle(packet, ip, port)
   end
   for _, msg in ipairs(msgs) do
     msg.ip, msg.port = ip, port
-    local ok, err = xpcall(M.dispatch, traceback, msg)
-    if not ok then
+    if not fault.call("osc " .. msg.address, M.dispatch, msg) then
       M.counts.errors = M.counts.errors + 1
-      fault.report("osc " .. msg.address, err)
     end
   end
 end
@@ -642,7 +639,7 @@ local function open()
   if now < next_try then return end
   next_try = now + 1e6                  -- (once a second until it opens)
   if native.md_net_running() == 0 then return end
-  local who = require("net").port_user("udp", M.port, "OSC")
+  local who = net.port_user("udp", M.port, "OSC")
   if who then
     log("UDP port %d is %s's: OSC not opened (network.osc_port)", M.port, who)
     next_try = now + 60e6

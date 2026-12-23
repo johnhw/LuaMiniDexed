@@ -37,13 +37,18 @@
 --   hardware.name()          this Pi's name: unit.name if set, else its
 --                            animal in lower case ("llama"), else
 --                            "minidexed" (QEMU): recordings' folders
+--   hardware.clean(name)     a name as a file or DNS name takes it: letters,
+--                            digits and "-"
 --   hardware.session         this boot's session: 16 hex digits drawn from
 --                            the hardware's random numbers (kept across a
 --                            Lua reset, new at each boot)
 --   hardware.session_name    the session's two words (words.lua: 22 of its
 --                            bits): "acre-ruby"
 
+local ffi = require "ffi"
 local native = require "native"
+local animals = require "animals"
+local words = require "words"
 local config = require "config"
 local i2c = require "i2c"
 local ui = require "ui"
@@ -52,26 +57,25 @@ local sched = require "sched"
 local M = {}
 
 do
-  local buf = require("ffi").new("char[17]")
+  local buf = ffi.new("char[17]")
   if native.md_board_serial(buf, 17) == 16 then
-    M.serial = require("ffi").string(buf, 16)
+    M.serial = ffi.string(buf, 16)
     M.serial8 = M.serial:sub(9)
-    M.animal = require("animals").of(M.serial8)
+    M.animal = animals.of(M.serial8)
   end
   if native.md_session_id(buf, 17) == 16 then
-    M.session = require("ffi").string(buf, 16)
-    M.session_name = require("words").of(tonumber(M.session:sub(-6), 16) % 4194304, 2)
+    M.session = ffi.string(buf, 16)
+    M.session_name = words.of(tonumber(M.session:sub(-6), 16) % 4194304, 2)
   end
 end
 
--- A name as a file or DNS name takes it: letters, digits and "-"
-local function clean(name)
+function M.clean(name)
   return (tostring(name):gsub("[^%w%-]", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
 end
 
 function M.name()
   local given = config.get("unit.name")
-  if given and given ~= "" and clean(given) ~= "" then return clean(given) end
+  if given and given ~= "" and M.clean(given) ~= "" then return M.clean(given) end
   if M.animal then return M.animal:lower() end
   return "minidexed"
 end

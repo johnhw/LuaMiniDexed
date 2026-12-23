@@ -47,13 +47,21 @@ end
 --   name      for the log
 --   setting   network.<setting> switches it on (none: always on)
 --   port      its port, if it is not a setting
+--   ports     fn(network settings, service): the ports it takes, as
+--             { "udp:5004", ... }. Circle does not refuse a port already
+--             taken: the first one bound would get every packet and the
+--             other none (NET-6), so a service whose port one before it has
+--             is not started
 --   start     fn(network settings, service): starts it; may return nil,
 --             why not
 --   mdns      { type, port_setting, text }: published while the network
 --             is up (network.mdns), under the hostname, at the service's
 --             port or the setting's
+-- and net.lua sets
+--   running   false if it was refused or failed (it is not published then)
 M.Services = {
   { name = "RTP-MIDI", setting = "rtp_midi", port = 5004,      -- (and 5005: MIDI)
+    ports = function(n, s) return { "udp:" .. s.port, "udp:" .. s.port + 1 } end,
     start = function(n, s)
     if native.md_net_rtpmidi(M.name(), s.port) == 0 then
       return nil, ("UDP ports %d-%d not free"):format(s.port, s.port + 1)
@@ -61,6 +69,7 @@ M.Services = {
     end,
     mdns = { type = "_apple-midi._udp" } },
   { name = "UDP MIDI", setting = "udp_midi",
+    ports = function(n) return { "udp:" .. n.udp_midi_port } end,
     start = function(n)
     -- sent to network.udp_midi_address: none set, broadcast; 0.0.0.0, not sent
     local to = n.udp_midi_address and ip_u32(n.udp_midi_address) or 0xFFFFFFFF
@@ -69,16 +78,23 @@ M.Services = {
     end
     end },
   { name = "FTP", setting = "ftp", port = 21,
+    passive = { 9000, 9015 },           -- the ports its transfers use, in turn
+    ports = function(n, s)
+    local t = { "tcp:" .. s.port }
+    for p = s.passive[1], s.passive[2] do t[#t + 1] = "tcp:" .. p end
+    return t
+    end,
     start = function(n, s)
     if n.ftp_password == config.default("network.ftp_password") then
       log.warn("FTP's password is the default (network.ftp_password): anyone on the network can change the card")
     end
-    if native.md_net_ftp(n.ftp_user, n.ftp_password, s.port, M.FTPPassive[1], M.FTPPassive[2]) == 0 then
+    if native.md_net_ftp(n.ftp_user, n.ftp_password, s.port, s.passive[1], s.passive[2]) == 0 then
       return nil, ("TCP port %d not free"):format(s.port)
     end
     end,
     mdns = { type = "_ftp._tcp", text = "app=MiniDexed" } },
   { name = "telnet", setting = "telnet",
+    ports = function(n) return { "tcp:" .. n.telnet_port } end,
     start = function(n)                                 -- the console (console.lua)
     if native.md_net_telnet(n.telnet_port) == 0 then
       return nil, ("TCP port %d not free (network.telnet_port)"):format(n.telnet_port)
@@ -86,7 +102,8 @@ M.Services = {
     end,
     mdns = { type = "_telnet._tcp", port_setting = "telnet_port", text = "app=MiniDexed" } },
   -- OSC: osc.lua opens its port itself (again after a Lua restart)
-  { name = "OSC", setting = "osc", mdns = { type = "_osc._udp", port_setting = "osc_port" } },
+  { name = "OSC", setting = "osc", ports = function(n) return { "udp:" .. n.osc_port } end,
+    mdns = { type = "_osc._udp", port_setting = "osc_port" } },
   { name = "syslog", setting = "syslog", start = function(n)
     local server = ip_u32(n.syslog_server)
     if server == 0 then return nil, "network.syslog_server not set" end
@@ -109,7 +126,7 @@ M.ProbeLimit = 3                -- s a probe may take (then: free)
 -- name given (unit.name), always the hostname and it: then with the serial
 function M.names(hostname, given)
   local base = tostring(hostname or "MiniDexed"):gsub("[^%w%-]", "-")
-  given = given and tostring(given):gsub("[^%w%-]", "-"):gsub("^%-+", ""):gsub("%-+$", "")
+  given = given and hardware.clean(given)
   if given and given ~= "" then
     local named = base .. "-" .. given
     return { named, named .. "-" .. (hardware.serial8 or "2"), named .. "-" .. (hardware.serial8 and "2" or "3") }
@@ -135,22 +152,13 @@ local function on(s)
   return not s.setting or cfg.network[s.setting]
 end
 
--- The ports each service takes ("udp:5004"), by its name. Circle does not
--- refuse a port already taken: the first one bound would get every packet
--- and the other none (NET-6), so a service whose port another has is not
--- started.
-M.MDNSPort, M.FTPPassive = 5353, { 9000, 9015 }    -- (mdnspublisher.cpp, ftpworker.cpp)
-local function ports_of(name, n)
-  if name == "RTP-MIDI" then return { "udp:5004", "udp:5005" }
-  elseif name == "UDP MIDI" then return { "udp:" .. n.udp_midi_port }
-  elseif name == "telnet" then return { "tcp:" .. n.telnet_port }
-  elseif name == "OSC" then return { "udp:" .. n.osc_port }
-  elseif name == "FTP" then
-    local t = { "tcp:21" }
-    for p = M.FTPPassive[1], M.FTPPassive[2] do t[#t + 1] = "tcp:" .. p end
-    return t
-  end
-  return {}
+local MDNSPort = "udp:5353"             -- (RFC 6762's: every host's)
+
+-- The ports a service takes (its ports function, which may be a script's)
+local function ports_of(s, n)
+  if not s.ports then return {} end
+  local ok, ports = fault.call("net " .. s.name, s.ports, n, s)
+  return ok and ports or {}
 end
 
 -- The service before name (in M.Services' order: the first keeps it) whose
@@ -158,11 +166,11 @@ end
 function M.port_user(proto, port, name)
   local n = (cfg or config.current).network
   local key = proto .. ":" .. port
-  if n.mdns and key == "udp:" .. M.MDNSPort then return "mDNS" end
+  if n.mdns and key == MDNSPort then return "mDNS" end
   for _, s in ipairs(M.Services) do
     if s.name == name then break end
     if not s.setting or n[s.setting] then
-      for _, k in ipairs(ports_of(s.name, n)) do
+      for _, k in ipairs(ports_of(s, n)) do
         if k == key then return s.name end
       end
     end
@@ -175,9 +183,20 @@ local function publish_all()
   if not n.mdns then return end
   for _, s in ipairs(M.Services) do
     local m = s.mdns
-    if m and on(s) and native.md_net_publish(M.name(), m.type,
+    if m and on(s) and s.running ~= false and native.md_net_publish(M.name(), m.type,
           s.port or n[m.port_setting], m.text) == 0 then
       log.warn("cannot publish the mDNS service %s", m.type)
+    end
+  end
+end
+
+-- Whose port a service would take, in words; nil if none
+local function clash(s)
+  for _, k in ipairs(ports_of(s, cfg.network)) do
+    local proto, port = k:match("^(%a+):(%d+)$")
+    local who = proto and M.port_user(proto, port, s.name)
+    if who then
+      return ("%s port %s is %s's too (each service needs its own port)"):format(proto:upper(), port, who)
     end
   end
 end
@@ -188,19 +207,17 @@ local function start_services()
   init = true
   native.md_net_ready(1, 0)
   for _, s in ipairs(M.Services) do
-    local clash
-    for _, k in ipairs(ports_of(s.name, cfg.network)) do
-      local proto, port = k:match("^(%a+):(%d+)$")
-      local who = M.port_user(proto, tonumber(port), s.name)
-      if who then clash = ("%s port %s is %s's too"):format(proto:upper(), port, who) break end
-    end
     if not on(s) then
       log("%s off (network.%s = false)", s.name, s.setting)
-    elseif clash then
-      fault.warn("net", ("%s not started: %s (each service needs its own port)"):format(s.name, clash))
-    elseif s.start then
-      local ok, r, why = fault.call("net " .. s.name, s.start, cfg.network, s)
-      if ok and r == nil and why then
+    else
+      local why = clash(s)
+      s.running = not why
+      if not why and s.start then
+        local ok, r, failed = fault.call("net " .. s.name, s.start, cfg.network, s)
+        why = ok and r == nil and failed
+        s.running = ok and not why
+      end
+      if why then
         fault.warn("net", ("%s not started: %s"):format(s.name, tostring(why)))
       end
     end
@@ -318,7 +335,9 @@ function M.tick()
     if cfg.network.mdns and not chosen and not choose() then return end
     start_services()
   end
-  if renaming or (ready and chosen and native.md_net_mdns_conflict() ~= 0) then
+  -- (a probe the link dropped under is sent again once it is back)
+  if not running and naming then naming.since = nil end
+  if ready and running and (renaming or (chosen and native.md_net_mdns_conflict() ~= 0)) then
     rename()
   end
   if ready and not running then
@@ -330,8 +349,10 @@ function M.tick()
     log("the network is up again")
     ready = true
     native.md_net_ready(1, 1)
-    publish_all()
-    hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
+    if not renaming then                -- (else rename does both, under the new name)
+      publish_all()
+      hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
+    end
   end
 end
 
