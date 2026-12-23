@@ -5,8 +5,7 @@
 -- tests/gen-config-tests.py (syntax errors, long lines, binary data, IP
 -- addresses, ...), converted by tools/ini2lua.py. Until Step 11 the ini
 -- files were loaded and the hash was the one frozen from the C++ loader
--- (CConfig, Step 2); tests/host/config-equiv.sh checks that the conversions
--- give the same settings as the old loader gave the ini files.
+-- (CConfig, Step 2); tests/host/ini2lua.sh checks the conversions.
 
 local config = require "config"
 local lfs = require "lfs"

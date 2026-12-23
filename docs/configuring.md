@@ -179,9 +179,9 @@ long and logs the temperature and clock each minute.
 
 ### Effects
 
-There are four effects: the reverb, a feedback delay, a chorus and an EQ. These settings
-are the defaults of every performance. A performance can override any of them (see
-[The format](#the-format)). Values are in real units: ms, Hz, dB, or 0-1.
+There are six effects: the reverb, a feedback delay, a chorus, an EQ, the stereo field and
+a compressor for the whole mix. These settings are the defaults of every performance. A
+performance can override any of them (see [The format](#the-format)). Values are in real units: ms, Hz, dB, or 0-1.
 
 ```lua
 reverb.type = "dattorro"        -- or "plate" (the default)
@@ -710,6 +710,7 @@ The actions:
 | Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
+| Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
 | System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card) |
 | HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
@@ -988,7 +989,7 @@ addresses follow the names used everywhere else:
 | `/param/reverb/size` | `value` | any other parameter (effects, `master_volume`) |
 | `.../norm` | `0-1` | either, as 0-1 over the parameter's range (`/tg/1/cutoff/norm`) |
 | `/action/panic`, `/action/perf/3` | `[press]` | an action, as a button runs it (a 0 does nothing) |
-| `/tempo/bpm`, `/tempo/start`, `/tempo/stop` | `[bpm]` | the tempo and transport |
+| `/tempo/bpm`, `/tempo/start`, `/tempo/stop`, `/tempo/continue` | `[bpm]` | the tempo and transport |
 | `/get/tg/1/cutoff`, `/get/param/...` | | answered with the value |
 | `/ping` | | answered with `/pong` |
 
@@ -1061,8 +1062,9 @@ record.reserve_mb = 96        -- memory left for everything else
 
   Each file's Broadcast WAV description names the Pi and the session too ("MiniDexed
   recording, mix, tiger, acre-ruby"), so a file copied out of its folder still says where
-  it came from. The next file's name shows in the Record menu (File) and in the HDMI screen's
-  Configuration panel. A file is never overwritten: numbering continues from the highest
+  it came from. The next file's name shows in the Record menu (File; the menu is
+  there if `record.mode` was not `"off"` at the boot) and in the HDMI screen's Configuration
+  panel. A file is never overwritten: numbering continues from the highest
   in the folder.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at
@@ -1197,18 +1199,22 @@ These settings set how the system recovers when something goes wrong:
 A setting can be changed without editing the file: from the serial console with
 `set midi.program_change false`, or from a script with `config.set("reverb.size", 0.5)`.
 These apply at once:
-- the MIDI settings, except `midi.baud_rate` and `midi.headerless_sysex_voices` (read
-  when the banks are listed, at boot);
-- the effects, `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
-- the controls;
-- `performance.select_channel`, `select_to_load` and `fade_ms`;
-- `display.midi_activity`, `show_midi_edits` and `show_cc_edits`;
-- `screen.fps`, `screen.budget_us`, `screen.margin_x`, `screen.margin_y`,
-  `screen.blank_after_ms` and `screen.panes`;
-- tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
-The others (the sound device, the TG count, the displays, network, USB) are read only
-at boot, and `set` does not write the file: `set` takes them (and says "not
+- the effects (`reverb`, `delay`, `chorus`, `eq`, `stereo`, `compressor`),
+  `sound.master_volume`, `sound.effects_route` and `sound.compressor`;
+- `midi`, but not `midi.baud_rate` or `midi.headerless_sysex_voices` (read when the banks
+  are listed, at boot);
+- `tempo`, `tuning`, `controls`, `gamepad`, `midi_led`, `performance` and `modules`;
+- `record`, but not `record.source`, `record.midi`, `record.audio` or `record.patch`;
+- `display.midi_activity`, `display.show_midi_edits` and `display.show_cc_edits`;
+- `screen.dashboard`, `screen.fps`, `screen.budget_us`, `screen.margin_x`,
+  `screen.margin_y`, `screen.blank_after_ms` and `screen.panes`;
+- `network.osc`, `network.osc_port` and `network.osc_reply_port`;
+- `lua.live_reload`, `lua.live_sync`, `lua.script_sysex` and `lua.script_sysex_network`;
+- `engine.cpu_guard`, `debug.log` and `debug.midi_dump`.
+
+The others (the sound device, the TG count, the displays, the rest of the network, USB)
+are read only at boot, and `set` does not write the file: `set` takes them (and says "not
 applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
 `set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
 the changed settings.
@@ -1287,6 +1293,7 @@ its range. The useful ones:
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
 | `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
 | `load_scripts = "arpeggio autochord"` | The scripts this performance needs, by name, apart by spaces. Each is loaded with the performance, from `SD:/lua/library/` (else `SD:/lua/scripts/`), and unloaded when the next performance doesn't name it; a script that was loaded already (at boot, say) is left alone. A script that is missing or fails is reported, and the performance plays without it. The console's `perf scripts NAME...` sets it for the current performance (`perf scripts -` clears it), and a save keeps it. See [Using Lua](using_lua.md#scripts-a-performance-needs). |
+| `gamepad = { a = "note:48" }` | This performance's game controller bindings, over the settings' (see [Game controllers](#game-controllers)) |
 | `mod = { lfos = { ... }, egs = { ... }, routes = { ... } }` | This performance's modulation: LFOs, envelopes and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back

@@ -1,0 +1,98 @@
+#!/bin/bash
+#
+# Checks the lists the docs keep by hand against the code:
+#   actions      docs/configuring.md's table (Controls) and actions.lua's,
+#                with those other modules register
+#   modules      src/lua/README.md and src/lua/
+#   patches      notes/upstream_patches.md's table and src/patches/*.diff
+#   host tests   tests/README.md's table and tests/host/
+#   settings     docs/configuring.md's list of what applies at once
+#                (Changing settings while running) and the modules'
+#                config.on_change
+# Exit status 0 if each has what the other has, and no more.
+#
+# Usage: tests/host/doclists.sh
+#
+HOST=$(cd "$(dirname "$0")" && pwd)
+REPO=$(cd "$HOST/../.." && pwd)
+. "$HOST/luajit.sh"
+cd "$REPO" || exit 1
+T=$(mktemp -d)
+trap 'rm -rf "$T"' EXIT
+STATUS=0
+
+# compare WHAT DOC: $T/code and $T/doc, a name a line
+compare() {
+	local n
+	sort -u -o "$T/code" "$T/code"; sort -u -o "$T/doc" "$T/doc"
+	[ -s "$T/code" ] && [ -s "$T/doc" ] || { echo "FAILED: $1: nothing found"; STATUS=1; }
+	for n in $(comm -23 "$T/code" "$T/doc"); do echo "FAILED: $1: $n is not in $2"; STATUS=1; done
+	for n in $(comm -13 "$T/code" "$T/doc"); do echo "FAILED: $1: $2 has $n, the code has not"; STATUS=1; done
+	echo "$1: $(wc -l < "$T/code") in the code, $(wc -l < "$T/doc") in $2"
+}
+names() { grep -o '`[^`]*`' | tr -d '`'; }	# the `names` in a text
+
+# The actions (goto:PATH is goto; what a row has in brackets is about them)
+"$LUAJIT" -e '
+	local text = io.open("src/lua/actions.lua"):read("*a")
+	for e in text:match("M%.MenuEvents = (%b{})"):gmatch("\"([%w_]+)\"") do print(e) end
+	local builtin = text:match("\nbuiltin = (%b{})")
+	for line in builtin:gmatch("[^\n]+") do
+		local name = line:match("^  %[?\"?([%w_]+)\"?%]? = ")
+		if name then print(name) end
+	end' > "$T/code"
+grep -rhoE 'actions\.register\("[a-z_]+"' src/lua | sed 's/.*("//; s/"$//' | grep -v '^name$' >> "$T/code"
+sed -n '/^| Group | Actions |/,/^$/p' docs/configuring.md | tail -n +3 | cut -d'|' -f3 |
+	sed -E 's/\([^)]*\)//g' | names | sed 's/:.*//' | grep -x '[a-z_]*' > "$T/doc"
+compare actions docs/configuring.md
+
+# The modules (3rdparty/ has its own README)
+(cd src/lua && find . -name '*.lua' ! -path './3rdparty/*') | sed 's|^\./||; s|\.lua$||' > "$T/code"
+grep '^| `' src/lua/README.md | cut -d'|' -f2 | names > "$T/doc"
+echo buildinfo >> "$T/code"	# (made by the build, so perhaps not here yet)
+compare modules src/lua/README.md
+
+(cd src/patches && ls ./*.diff) | sed 's|^\./||' > "$T/code"
+grep '^| `' notes/upstream_patches.md | cut -d'|' -f2 | names | grep '\.diff$' > "$T/doc"
+compare patches notes/upstream_patches.md
+
+bash "$HOST/run.sh" --list > "$T/code"
+sed -n '/^### Host tests/,/^`tests\/run-all.sh`/p' tests/README.md | grep '^| `' | cut -d'|' -f2 | names > "$T/doc"
+compare "host tests" tests/README.md
+
+# The settings that apply at once: a schema row is live if it says so or a
+# module's config.on_change has it or its section. The docs' list: what each
+# item names, less what it names after "but not"
+cat > "$T/live.lua" <<'LUA'
+	package.path = "src/lua/?.lua;" .. package.path
+	local code, doc = {}, {}
+	local all = io.popen("cat src/lua/*.lua"):read("*a")
+	for args in all:gmatch("on_change(%b())") do
+		-- (up to the function: its own strings are not settings)
+		for path in args:gsub("function.*", ""):gmatch("\"([%w_.]+)\"") do code[path] = true end
+	end
+	code[all:match("local Slot = \"([%w_.]+)\"")] = true	-- (screenui.lua)
+	local text = io.open("docs/configuring.md"):read("*a")
+	text = text:match("These apply at once:\n(.-)\n\nThe others")
+	local but = {}
+	for item in (text .. "\n- "):gmatch("(.-)\n%- ") do
+		local yes, no = item:match("^(.-)but not(.*)$")
+		for path in (yes or item):gmatch("`([%w_.]+)`") do doc[path] = true end
+		for path in (no or ""):gmatch("`([%w_.]+)`") do but[path] = true end
+	end
+	local function has(set, path)
+		while path do
+			if set[path] then return true end
+			path = path:match("^(.*)%.")
+		end
+	end
+	local f = { code = io.open(arg[1], "w"), doc = io.open(arg[2], "w") }
+	for _, row in ipairs(require("configschema").schema) do
+		local path = row[1]
+		if row.live or has(code, path) then f.code:write(path, "\n") end
+		if has(doc, path) and not has(but, path) then f.doc:write(path, "\n") end
+	end
+LUA
+"$LUAJIT" "$T/live.lua" "$T/code" "$T/doc" || STATUS=1
+compare "settings applied at once" docs/configuring.md
+exit $STATUS

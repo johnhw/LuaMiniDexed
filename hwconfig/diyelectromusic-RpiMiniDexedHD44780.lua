@@ -1,7 +1,6 @@
 -- diyelectromusic Raspberry Pi MiniDexed IO Module (HD44780 Version) (RpiMiniDexedHD44780)
 -- https://github.com/diyelectromusic/sdemp_pcbs/tree/main/RpiMiniDexedHD44780
 -- https://diyelectromusic.wordpress.com/2022/08/16/minidexed-raspberry-pi-io-board-part-3/
--- notes: ['For=the two buttons, and the rotary encoder switch itself:']
 --
 -- A board preset (lua/config.lua): board = "diyelectromusic-RpiMiniDexedHD44780" in minidexed.lua sets
 -- these, and minidexed.lua's own settings change any of them.

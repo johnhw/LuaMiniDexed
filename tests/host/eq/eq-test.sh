@@ -4,12 +4,7 @@
 #
 # Usage: tests/host/eq/eq-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-OUT=${TMPDIR:-/tmp}/eq-test.$$
-mkdir -p "$OUT"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
 
 g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -o "$OUT/eq-test" \
 	"$HERE/eq-test.cpp" "$SRC/audio/effect_eq.cpp"

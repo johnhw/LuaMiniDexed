@@ -24,6 +24,7 @@ code; keep them.
 | Shaped sines | W1–W8 | computed: the sine with a few cheap steps | no (no parameters) |
 | Harmonic blends | even, odd, rich | computed: from sin p and cos p | yes: the amount, per block, and velocity |
 | Harmonic tables | all, odd, even series, res, script-defined | a table built on the main core from up to 16 harmonic amplitudes | no: a new table per change |
+| Morph waves | czsaw, czsquare, czpulse, czdouble, script-defined | two tables, mixed (§2.6) | yes: the mix, and velocity |
 | Noise | noise | a band of noise in quadrature around the operator | the amount and width |
 
 - Each operator has a wave id and two parameter bytes, `(wave, p1, p2)`, whatever the

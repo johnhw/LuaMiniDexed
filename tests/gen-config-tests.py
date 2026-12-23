@@ -2,8 +2,7 @@
 # Generates minidexed.ini test cases into OUTDIR. qemu/make-sd.sh converts
 # them with tools/ini2lua.py into SD:/test/config/*.lua, which the "test
 # config" console command loads with lua/config.lua (tests/lua/config.lua);
-# tests/host/config-equiv.sh checks that the old loader read each ini as
-# the new one reads its conversion. Generated rather than stored, so
+# tests/host/ini2lua.sh checks the conversions. Generated rather than stored, so
 # that CRLF and binary cases survive git and the build clone sync.
 #
 # usage: gen-config-tests.py OUTDIR

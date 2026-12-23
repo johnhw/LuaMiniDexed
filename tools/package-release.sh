@@ -17,7 +17,9 @@
 # Usage: tools/package-release.sh [-c CLONE] [-o OUT] [-k] [-f] VERSION
 #   -c CLONE  the build clone (default ~/build/MiniDexed), set up as in
 #             notes/build.md; the working tree is synced into it
-#   -o OUT    where the zips go (default ~/build/release/VERSION)
+#   -o OUT    where the zips go (default ~/build/release/VERSION). It is
+#             emptied first: a folder with anything but an earlier package
+#             in it is refused
 #   -k        keep the kernels in CLONE/sdcard/ (built from this tree with
 #             this VERSION by an earlier run) instead of building them
 #   -f        a test package: any tree, tagged or not, clean or not; the
@@ -57,6 +59,11 @@ else
 	VERSION=$VERSION-$COMMIT
 fi
 OUT=${OUT:-$HOME/build/release/$VERSION}
+# (stage/: a run cut short; SHA256SUMS.txt: a finished one)
+if [ -e "$OUT" ] && [ -n "$(ls -A "$OUT")" ] && [ ! -d "$OUT/stage" ] && [ ! -f "$OUT/SHA256SUMS.txt" ]; then
+	echo "package-release.sh: $OUT has other files in it: it would be emptied" >&2
+	exit 1
+fi
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
 CACHE=${HW_CACHE:-$HOME/build/hw-cache}
 NAME=MiniDexed-$VERSION

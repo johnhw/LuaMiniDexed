@@ -1,11 +1,9 @@
 #!/bin/bash
 #
-# The regression set run before each commit (see notes/testing.md): the host
-# test of the inflate decoder, then in QEMU the smoke and queue tests, the
-# in-kernel tests (tests/lua/*.lua) and the suites. Their output is
-# compared with the expected output in tests/expected/ (see
-# tests/lib.sh; FREEZE=1 accepts the current output instead). Each
-# run stops at its "quit" or, if it hangs, at its time limit (QEMU is
+# The QEMU regression set (when to run what: notes/testing.md): the smoke
+# and queue tests, the in-kernel tests (tests/lua/*.lua) and the suites.
+# Their output is compared with the expected output in tests/expected/ (see
+# tests/lib.sh; FREEZE=1 accepts the current output instead). Each run stops at its "quit" or, if it hangs, at its time limit (QEMU is
 # killed). Exit status 0 if all pass. About 30 minutes.
 #
 # Usage: tests/run-all.sh [NAME...]   (after qemu/build.sh)
@@ -34,7 +32,6 @@ if [ $# -gt 0 ]; then
 	exit 1
 fi
 
-run inflate "$TESTS/test-inflate.sh"
 card
 check_run smoke
 check_run queue

@@ -20,7 +20,7 @@
 # file (a file the old version did not load is left out), and in every
 # name, the lists included, ".ini" becomes ".lua" (".INI" ".LUA"), so the
 # listing cases stay the same. qemu/make-sd.sh copies the --lua cases onto
-# the SD image; tests/host/perf-equiv.sh checks the conversions.
+# the SD image; tests/host/ini2lua.sh checks the conversions.
 #
 # Usage: tests/gen-perf-tests.py OUTDIR [--lua]
 

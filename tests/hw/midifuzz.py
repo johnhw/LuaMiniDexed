@@ -11,7 +11,7 @@
 # Never sent: anything that writes to the card (a DX7 bank dump or a bank
 # extension is saved as a new bank), the script SysEx (F0 7D 4D 44 with a
 # command below 0x10: uploads, a reboot), and the CCs of the card's menu
-# actions (46-50). System Reset (FF), which puts the state back as at boot,
+# actions (46-56). System Reset (FF), which puts the state back as at boot,
 # only with --system-reset.
 #
 # Then: all notes off, the console's stats and faults, a chord on every
@@ -41,7 +41,8 @@ sys.path.insert(0, os.path.join(REPO, "tools"))
 import hwconsole  # noqa: E402
 
 Ours = [0xF0, 0x7D, 0x4D, 0x44]
-MenuCCs = range(46, 51)
+MenuCCs = range(46, 57)	# (midi.cc's defaults: action:...)
+Waves = list(range(12)) + list(range(16, 24))	# the built-in ones (notes/waves.md §5.1)
 
 
 class Fuzz:
@@ -108,9 +109,9 @@ class Fuzz:
 		elif r < 0.55:			# p1, p2: its amount and width
 			ff, xx = R.choice([1, 2]), R.randrange(100)
 		elif r < 0.75:			# a built-in wave
-			ff, xx = 0, R.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 16, 17, 18, 19])
+			ff, xx = 0, R.choice(Waves)
 		else:
-			ff, xx = (R.randrange(9) if R.random() < 0.9 else self.d7()), self.d7()
+			ff, xx = (R.randrange(13) if R.random() < 0.9 else self.d7()), self.d7()
 		self.count("extension parameter")
 		return Ours + [0x11, self.channel(), op, ff, xx, 0xF7]
 
@@ -118,16 +119,19 @@ class Fuzz:
 	def checksum(data):
 		return -sum(data) & 0x7F
 
-	def ext_dump(self):			# F0 7D 4D 44 10 0n vv <54> cs F7
+	def ext_dump(self):			# F0 7D 4D 44 10 0n vv <54 or 78> cs F7
 		R, body = self.R, []
+		version = R.choice([1, 2, 2, 2])	# (1: before the DX7II's features)
 		for _ in range(6):
-			op = [R.choice([0, 11, 11, R.randrange(20), self.d7()]), R.randrange(100),
+			op = [R.choice([0, 11, 11, R.choice(Waves), self.d7()]), R.randrange(100),
 			      R.randrange(100), R.randrange(8), R.randrange(3), R.randrange(64),
 			      R.randrange(16), R.randrange(8), R.randrange(4)]
-			body += [self.d7() for _ in range(9)] if R.random() < 0.05 else op
+			if version == 2:	# key curve, random pitch, pitch EG range, velocity
+				op += [R.randrange(17), R.randrange(8), R.randrange(4), R.randrange(2)]
+			body += [self.d7() for _ in op] if R.random() < 0.05 else op
 		cs = self.checksum(body) if R.random() < 0.9 else self.d7()
 		self.count("extension dump")
-		return Ours + [0x10, R.randrange(4), 1 if R.random() < 0.95 else self.d7()] + body + [cs, 0xF7]
+		return Ours + [0x10, R.randrange(4), version if R.random() < 0.95 else self.d7()] + body + [cs, 0xF7]
 
 	def ext_request(self):
 		self.count("extension request")

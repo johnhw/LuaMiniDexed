@@ -1066,18 +1066,17 @@ script can add its own:
 
 ```lua
 local actions = require "actions"
-local synth = require "synth"
 
-local octave = 0
-actions.register("octave_up", function(amount)
-  octave = math.min(octave + (amount or 1), 3)
+local transpose = 0             -- semitones: a midi.note_on hook adds it to the note
+actions.register("transpose_up", function(amount)
+  transpose = math.min(transpose + (amount or 1), 24)
 end)
-actions.register("octave_down", function(amount)
-  octave = math.max(octave - (amount or 1), -3)
+actions.register("transpose_down", function(amount)
+  transpose = math.max(transpose - (amount or 1), -24)
 end)
 ```
 
-`fn(amount, steps, arg)` gets the action's number (`octave_up:2`), an encoder's steps
+`fn(amount, steps, arg)` gets the action's number (`transpose_up:12`), an encoder's steps
 (nil for a button) and the text after the colon. It may return false when it had
 nothing to do: `actions.run` returns false then, and a PC key bound before the menus
 (`pckeyboard.BeforeMenus`) does what it would without that binding.
@@ -1086,8 +1085,8 @@ Then bind them in `minidexed.lua`:
 
 ```lua
 controls.buttons = {
-  { pin = 5, click = "octave_up" },
-  { pin = 6, click = "octave_down" },
+  { pin = 5, click = "transpose_up" },
+  { pin = 6, click = "transpose_down" },
 }
 ```
 
@@ -1337,9 +1336,9 @@ end)
 ```lua
 local console = require "console"
 
-console.add("octave", function(args)
-  print("octave is " .. octave)
-end, "", "show the octave")
+console.add("transpose", function(args)
+  print("transpose is " .. transpose)
+end, "", "show the transposition")
 ```
 
 ## Saving a script's settings in the performance
@@ -1362,7 +1361,7 @@ end)
 
 A module can add a section of its own to the performance file, applied as it loads
 and gathered as it saves: `table.insert(performance.Sections, { "name", apply =
-fn(value), gather = fn() })`, with the name in `perf.Tables` so the file keeps it.
+fn(value), gather = fn() })`, with the name in `perffile.Tables` so the file keeps it.
 
 ## Scripts a performance needs
 
@@ -1465,7 +1464,14 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 | `reset`, `reboot` | Resets or restarts |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes a line to the log |
+| `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one |
+| `play FILE [loop] [live] [patch] [record]` | Plays a MIDI file ([Playing a MIDI file](#playing-a-midi-file)); `play stop` stops it |
+| `script status NAME` | Whether a script is loaded, and its last error |
+| `stats` | Counts of events, memory, the CPU and its guard, the voices by TG, the longest times |
+| `faults` | The errors caught, and how often each |
 | `log save [PATH]` | Writes the recent log (the last 16 KB, kept across a reset) to a file, `SD:/minidexed.log` by default: read it over FTP when there is no serial console. A script can call `require("logging").save()` |
+
+These are the most useful; `help` has the rest.
 
 ### Commands at boot: `test/boot.cmd`
 

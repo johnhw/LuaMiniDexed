@@ -22,15 +22,6 @@ printf '%s\nwait 63000\nlua print("KEPT", io.open("SD:/minidexed.last-good.lua",
 printf '%s\nquit 0\n' "$STATE" > "$OUT/bootguard-state.cmd"
 
 STATUS=0
-# check LABEL LOG PATTERN: the log has a line matching PATTERN (grep -E)
-check() {
-	if grep -Eq "$3" "$2"; then
-		echo "bootguard: $1: as expected"
-	else
-		echo "bootguard: $1: FAILED (no line matching: $3)"
-		STATUS=1
-	fi
-}
 
 card
 for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous exception" \

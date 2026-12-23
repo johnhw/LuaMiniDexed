@@ -23,7 +23,8 @@
 #                      up as the new build (buildinfo's describe), it is copied
 #                      as kernel8-rpi4.img and booted again; if it hangs, the
 #                      hardware watchdog's reset boots config.txt's kernel, the
-#                      old one, and nothing is copied. Builds told apart by
+#                      old one, which skips the new modules lua-sync has put on
+#                      the card by then (kernel8-try.img and tryboot.txt stay too). Builds told apart by
 #                      describe: commit before. --wait S: how long to wait for
 #                      each boot (90). --no-lua as for kernel.
 #   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
@@ -33,7 +34,9 @@
 #   put-dir LOCAL REMOTE
 #                      copy a folder and everything in it (REMOTE: the
 #                      folder it becomes, e.g. lua/tests)
-#   get REMOTE [LOCAL] copy a file from the card
+#   get REMOTE [LOCAL] copy a file from the card. Exit status 3 if the card
+#                      has no such file; any other failure is 1 (LOCAL is
+#                      written only once all of it has come)
 #   rm REMOTE          delete a file
 #   ls [REMOTE]        list a folder
 #   reboot             reboot (FTP's BYE)
@@ -70,6 +73,7 @@ import glob
 import hashlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -83,11 +87,23 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SrcLua = os.path.normpath(os.path.join(HERE, "..", "src", "lua"))
 DefaultClone = os.path.expanduser("~/build/MiniDexed")
 DefaultKernel = os.path.join(DefaultClone, "sdcard", "kernel8-rpi4.img")
+NotThere = 3		# get's exit status for a file the card does not have
+BusyTries, BusyWait = 6, 5	# (s) a server with a session still closing
 
 
 def connect(ip, port):
-	ftp = ftplib.FTP()
-	ftp.connect(ip, port, timeout=15)
+	# The server takes one session at a time: 421 (or closed at once) while
+	# the last is still closing
+	for left in reversed(range(BusyTries)):
+		ftp = ftplib.FTP()
+		try:
+			ftp.connect(ip, port, timeout=15)
+			break
+		except (ftplib.error_temp, EOFError, ConnectionResetError) as e:
+			ftp.close()
+			if not left or (isinstance(e, ftplib.Error) and not str(e).startswith("421")):
+				raise
+			time.sleep(BusyWait)
 	ftp.login(User, Password)
 	ftp.set_pasv(True)
 	return ftp
@@ -141,11 +157,14 @@ def lua_name(path):
 
 
 def fetch(ftp, rpath):
-	"""A remote file's bytes, or None if it is not there"""
+	"""A remote file's bytes, or None if it is not there (450: MiniDexed's
+	server; 550: others). A transfer that fails raises"""
 	buf = io.BytesIO()
 	try:
 		ftp.retrbinary("RETR " + rpath, buf.write)
-	except ftplib.Error:
+	except ftplib.Error as e:
+		if str(e)[:3] not in ("450", "550"):
+			raise
 		return None
 	return buf.getvalue()
 
@@ -160,7 +179,9 @@ def names_in(ftp, rdir):
 	try:
 		ftp.cwd(rdir)		# LIST lists the working folder (see "ls")
 		ftp.dir(lines.append)
-	except ftplib.Error:
+	except ftplib.error_perm as e:
+		if not str(e).startswith("550"):
+			raise
 		return set()
 	finally:
 		ftp.cwd(here)
@@ -275,7 +296,6 @@ def console_lua(ip, code, seconds=5):
 
 def running_build(ip):
 	"""The running build's describe, or None if the console does not answer"""
-	import re
 	try:
 		out = console_lua(ip, 'print("BUILD=" .. require("buildinfo").describe)', 3)
 	except subprocess.TimeoutExpired:
@@ -286,7 +306,6 @@ def running_build(ip):
 
 def clone_build(clone):
 	"""The describe of the build in clone (src/lua/buildinfo.lua)"""
-	import re
 	with open(os.path.join(clone, "src", "lua", "buildinfo.lua")) as f:
 		m = re.search(r'describe = "([^"]*)"', f.read())
 	return m.group(1) if m else None
@@ -430,10 +449,14 @@ def main():
 		close(ftp)
 	elif a.cmd == "get":
 		local = a.local or os.path.basename(a.remote)
-		with open(local, "wb") as f:
-			ftp.retrbinary("RETR " + remote(a.remote), f.write)
-		print(f"{remote(a.remote)} -> {local}")
+		data = fetch(ftp, remote(a.remote))
 		close(ftp)
+		if data is None:
+			print(f"deploy: {remote(a.remote)}: not on the card", file=sys.stderr)
+			sys.exit(NotThere)
+		with open(local, "wb") as f:
+			f.write(data)
+		print(f"{remote(a.remote)} -> {local}")
 	elif a.cmd == "rm":
 		ftp.delete(remote(a.remote))
 		close(ftp)
@@ -448,4 +471,7 @@ def main():
 
 
 if __name__ == "__main__":
-	main()
+	try:
+		main()
+	except ftplib.all_errors as e:
+		sys.exit(f"deploy: {e or type(e).__name__}")
