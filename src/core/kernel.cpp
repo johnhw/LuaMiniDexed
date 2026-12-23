@@ -56,6 +56,8 @@ CKernel::CKernel (void)
 	m_pUSB (0),
 	m_USBState (USBNotStarted),
 	m_nLuaStartTicks (0),
+	m_nStableStart (0),
+	m_bStable (false),
 	m_bLuaFailed (false),
 	m_nLastAutoReset (0),
 	m_nHardwareWatchdogS (0),
@@ -321,6 +323,10 @@ void CKernel::Reset (bool bSafe)
 	}
 
 	m_bLuaFailed = false;
+	// (the new state's settings may be others: they too are kept as the
+	// last good ones only once they have run a while)
+	m_bStable = false;
+	m_nStableStart = CTimer::GetClockTicks ();
 	CFaultLED::SetState (bSafe ? CFaultLED::StateSafe : CFaultLED::StateNormal);
 	LOGNOTE ("Full reset done");
 }
@@ -407,9 +413,8 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		m_USBState = USBFailed;
 	}
 
-	unsigned nRunStart = CTimer::GetClockTicks ();
-	bool bStable = false;
-	unsigned nPassStart = nRunStart;
+	m_nStableStart = CTimer::GetClockTicks ();
+	unsigned nPassStart = m_nStableStart;
 	while (42 == 42)
 	{
 		unsigned nNow = CTimer::GetClockTicks ();
@@ -465,10 +470,11 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 		// Running CBootGuard::StableSeconds: this boot worked (the count of
 		// failed ones cleared; Lua keeps the settings as the last good ones)
-		if (   !bStable && !m_bLuaFailed
-		    && nNow - nRunStart >= CBootGuard::StableSeconds * 1000000)
+		// (nNow is from before a reset in this pass: not used here)
+		if (   !m_bStable && !m_bLuaFailed
+		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::StableSeconds * 1000000)
 		{
-			bStable = true;
+			m_bStable = true;
 			CBootGuard::Stable (m_Config.GetResetButtonPin ());
 			CLuaAPI::CallHook ("main", "stable");
 		}

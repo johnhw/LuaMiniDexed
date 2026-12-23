@@ -5,7 +5,8 @@
 # boots are safe ones, level 1 then 2, each told why the last boot ended (the
 # exception, written to the boot record at the halt). Boots that end with no
 # reason (a power cut) count a half. Then a boot that runs
-# 60 s clears the count and keeps the settings as the last good ones, and
+# 60 s clears the count and keeps the settings as the last good ones (so do
+# 60 s after a full reset, which may have brought in others), and
 # the boot after it is a normal one.
 #
 # (Level 3 is every setting's default: the PWM sound device, which QEMU does
@@ -18,7 +19,7 @@ export RUN_OPTS="-a bootguard=1"	# (QEMU counts the boots, but is safe only so)
 
 STATE='lua local n=require("native"); local ffi=require("ffi"); print(("BOOTSTATE %d %d %s"):format(n.md_boot_level(), n.md_boot_unfinished(), ffi.string(n.md_boot_reason())))'
 printf '%s\nwait 200\nlua local ffi=require("ffi"); ffi.cast("volatile int *", 0xFFFFFFF000)[0] = 1\nwait 3000\nquit 0\n' "$STATE" > "$OUT/bootguard-crash.cmd"
-printf '%s\nwait 63000\nlua print("KEPT", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
+printf '%s\nwait 63000\nlua local f=io.open("SD:/minidexed.last-good.lua","rb"); print("KEPT", f ~= nil); if f then f:close() end\nlua os.remove("SD:/minidexed.last-good.lua")\nreset\nwait 100\nwait 63000\nlua print("KEPT AGAIN", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
 printf '%s\nquit 0\n' "$STATE" > "$OUT/bootguard-state.cmd"
 
 STATUS=0
@@ -56,9 +57,10 @@ done
 # Counted down: the boot that halted before this one is cleared after 60 s
 card
 "$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-crash.cmd" >/dev/null 2>&1 || true
-"$TESTS/run-qemu.sh" -t 120 "$OUT/bootguard-stable.cmd" >/dev/null 2>&1 || STATUS=1
+"$TESTS/run-qemu.sh" -t 200 "$OUT/bootguard-stable.cmd" >/dev/null 2>&1 || STATUS=1
 check "a boot after one that halted" "$OUT/bootguard-stable.log" "BOOTSTATE 0 1 except:"
 check "60 s: the settings kept" "$OUT/bootguard-stable.log" "KEPT	true"
+check "60 s after a full reset: its settings kept" "$OUT/bootguard-stable.log" "KEPT AGAIN	true"
 "$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || STATUS=1
 check "after a stable boot: normal" "$OUT/bootguard-state.log" "BOOTSTATE 0 0 $"
 
