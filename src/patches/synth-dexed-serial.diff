@@ -1,6 +1,6 @@
 --- a/src/dexed.cpp
 +++ b/src/dexed.cpp
-@@ -429,7 +429,6 @@
+@@ -436,7 +436,6 @@
  
  void Dexed::setOpExt(uint8_t op, const uint8_t *ext)
  {
@@ -8,7 +8,7 @@
    if (op >= 6)
      return;
    for (uint8_t i = 0; i < OP_EXT_SIZE; i++)
-@@ -437,6 +436,7 @@
+@@ -444,6 +443,7 @@
      uint8_t max = getOpExtMax(i);
      op_ext[op][i] = ext[i] < max ? ext[i] : max;
    }
@@ -16,7 +16,7 @@
  }
  
  void Dexed::getOpExt(uint8_t op, uint8_t *ext)
-@@ -447,26 +447,26 @@
+@@ -454,26 +454,26 @@
  
  void Dexed::resetOpExt(void)
  {
@@ -46,7 +46,7 @@
  }
  
  void Dexed::setOpGain(uint8_t op, int gain)
-@@ -477,9 +477,9 @@
+@@ -484,9 +484,9 @@
  
  void Dexed::setOpAmountOffset(uint8_t op, int offset)
  {
