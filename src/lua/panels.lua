@@ -250,7 +250,9 @@ local Least = 3                 -- a part's cells at least: its frame and one in
 local MenuLeast = 4             -- a menu's columns at least: 3 and its scroll marks
 local MaxStepMs = 1000          -- the time a frame's work is given at most (after a stall)
 
-local shown     -- the panels on the screen: { list, by_name, panes, tree, owner }
+local shown     -- the panels on the screen: { list, by_name, panes, tree, owner,
+                -- updates (the widgets that change: { w, s its surface, owed
+                -- the ms since its last update }), warned (step) }
 local covered   -- while a cover is shown (panels.cover): what it hid, { tree,
                 -- owner }, or false (no panels: the setting's layout)
 local off = {}  -- the panels switched off: name -> who did it (false: MiniDexed)
@@ -1585,37 +1587,27 @@ local function forget()
 end
 M.stop = forget
 
--- The widgets' work for ms
 -- Each widget's update, from where the last frame's stopped: a frame's
 -- take StepMs at most together (many slow ones held up MIDI and the menus
 -- a frame at a time, none slow enough alone to be stopped: SC6). A widget
 -- passed over is given the time it missed when it runs.
-local next_at, over_logged = 1, 0
+local next_at = 1
 local function step(ms, all_now)
   if not shown then return end
-  local all = {}
-  for _, panel in ipairs(shown.list) do
-    local s = panel.surface
-    if s then
-      for _, pl in ipairs(panel.placed) do
-        if pl.w.update then all[#all + 1] = { pl, s } end
-      end
-    end
-  end
+  local layout, all = shown, shown.updates
   local n = #all
   if n == 0 then return end
-  for _, e in ipairs(all) do e[1].owed = (e[1].owed or 0) + ms end
+  for i = 1, n do all[i].owed = all[i].owed + ms end
   if next_at > n then next_at = 1 end
   local t0, done = fault.clock(), 0
   while done < n do
     local e = all[(next_at - 1 + done) % n + 1]
     done = done + 1
-    tick(e[1].w, e[2], e[1].owed)
-    e[1].owed = 0
+    tick(e.w, e.s, e.owed)
+    e.owed = 0
     if not all_now and fault.clock() - t0 > M.StepMs * 1000 and done < n then
-      local now = sched.now()
-      if now - over_logged > 10e6 then
-        over_logged = now
+      if not layout.warned then         -- (once a layout)
+        layout.warned = true
         fault.warn("panels", ("widgets' updates took over %d ms in a frame: the rest wait for the next")
           :format(M.StepMs))
       end
@@ -1652,15 +1644,21 @@ local function lay_out(tree, owner)
   local done, err = screen.layout(panes)
   if not done then return nil, err end          -- (the screen and the panels as they were)
   forget()
+  local updates = {}
   for _, panel in ipairs(list) do
     for field, index in pairs(panel.panes) do panel[field] = screen.pane(index) end
     if panel.text_pane then
-      panel.surface = surface(panel, panel.text_pane, panel.pad, 0)
+      local s = surface(panel, panel.text_pane, panel.pad, 0)
+      panel.surface = s
+      for _, pl in ipairs(panel.placed) do
+        if pl.w.update then updates[#updates + 1] = { w = pl.w, s = s, owed = 0 } end
+      end
     else
       panel.background = surface(panel, screen.background, panel.ix + panel.pad, panel.iy)
     end
   end
-  shown = { list = list, by_name = by_name, panes = screen.panes, tree = tree, owner = owner }
+  shown = { list = list, by_name = by_name, panes = screen.panes, tree = tree, owner = owner,
+            updates = updates }
   arm()
   draw_background()
   -- (the paged log's mark, drawn at the layout: again over the frames)

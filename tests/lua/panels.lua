@@ -29,6 +29,8 @@
 --      (and a bad range) refused.
 --   9. The default dashboard (hdmilayout.lua) whose panels cannot be shown:
 --      its load fails, saying why, and nothing of it is left.
+--  10. A frame with nothing to change makes little garbage; the updates
+--      over StepMs are warned of once a layout.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -38,6 +40,7 @@ local panels = require "panels"
 local config = require "config"
 local fault = require "fault"
 local actions = require "actions"
+local sched = require "sched"
 local ffi = require "ffi"
 local midi = require "midi"
 local keycodes = require "keycodes"
@@ -499,6 +502,38 @@ function M.run(log)
             "a dashboard not shown: nothing of it left")
       scripts.errors.hdmilayout = nil
     end
+
+    -- 10. the frames' garbage, and the warning
+    local idle = {}
+    for i = 1, 25 do idle[i] = panels.value("v" .. i, function() return i end, { every = 0 }) end
+    check(panels.show { name = "idle", widgets = idle }, "25 widgets that do not change")
+    for _ = 1, 200 do panels.update(1) end        -- (compiled, if it will be)
+    collectgarbage()
+    collectgarbage("stop")
+    local kb = collectgarbage("count")
+    for _ = 1, 200 do panels.update(1) end
+    local garbage = (collectgarbage("count") - kb) * 1024 / 200
+    collectgarbage("restart")
+    check(garbage < 1000, ("a frame's garbage: %d bytes (under 1000)"):format(garbage))
+
+    local step_ms = panels.StepMs
+    slow_ms = panels.SlowMs
+    panels.StepMs, panels.SlowMs = 1, 1000
+    for k = 1, 2 do
+      local busy = {}
+      for i = 1, 3 do
+        busy[i] = panels.value("b", function()
+          local t0 = fault.clock()
+          while fault.clock() - t0 < 2000 do end
+        end, { every = 0 })
+      end
+      local count = fault.problem_count
+      check(panels.show { name = "busy", widgets = busy }, "widgets that take long")
+      screentest.until_(function() sched.run() return false end, 400)
+      check(fault.problem_count == count + 1,
+            ("layout %d: warned of once (%d)"):format(k, fault.problem_count - count))
+    end
+    panels.StepMs, panels.SlowMs = step_ms, slow_ms
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())
