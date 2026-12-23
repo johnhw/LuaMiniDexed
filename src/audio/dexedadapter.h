@@ -86,39 +86,24 @@ public:
 		m_SpinLock.Release ();
 	}
 
-	// Mono or poly (Dexed::setMonoMode), under the lock: a change ends
-	// every note (notesOff writes all the voices), which keydown and the
-	// render read under it
-	void setMonoMode (bool bMono)
+	// Dexed's own, under the lock, so that a chunk being rendered never
+	// sees half a change:
+	// mono or poly: a change ends every note (notesOff writes all the
+	// voices), which keydown and the render read
+	void setMonoMode (bool bMono)		{ Locked ([&] { Dexed::setMonoMode (bMono); }); }
+	// the operators' extension: a block sees an operator's bytes all old or
+	// all new
+	void setOpExt (uint8_t op, const uint8_t *ext)	{ Locked ([&] { Dexed::setOpExt (op, ext); }); }
+	void resetOpExt (void)			{ Locked ([&] { Dexed::resetOpExt (); }); }
+	// an operator's tables: once these return no block reads the old one
+	// (lua/waves.lua may then have it rebuilt)
+	void setOpTable (uint8_t op, int slot)	{ Locked ([&] { Dexed::setOpTable (op, slot); }); }
+	void setOpTable2 (uint8_t op, int slot)	{ Locked ([&] { Dexed::setOpTable2 (op, slot); }); }
+	// an amount offset, from core 0 or a curve (core 1): two changes at
+	// once would else count as one (Dexed::opExtChanged), and one be missed
+	void setOpAmountOffset (uint8_t op, int offset)
 	{
-		m_SpinLock.Acquire ();
-		Dexed::setMonoMode (bMono);
-		m_SpinLock.Release ();
-	}
-
-	// The operators' extension (Dexed::setOpExt), under the lock, so that
-	// a block sees an operator's bytes all old or all new
-	void setOpExt (uint8_t op, const uint8_t *ext)
-	{
-		m_SpinLock.Acquire ();
-		Dexed::setOpExt (op, ext);
-		m_SpinLock.Release ();
-	}
-
-	void resetOpExt (void)
-	{
-		m_SpinLock.Acquire ();
-		Dexed::resetOpExt ();
-		m_SpinLock.Release ();
-	}
-
-	// An operator's table (Dexed::setOpTable), under the lock: the chunk
-	// rendering holds it, so once this returns no block reads the old one
-	void setOpTable (uint8_t op, int slot)
-	{
-		m_SpinLock.Acquire ();
-		Dexed::setOpTable (op, slot);
-		m_SpinLock.Release ();
+		Locked ([&] { Dexed::setOpAmountOffset (op, offset); });
 	}
 
 	// The compressor's settings (dB, dBFS, the ratio, seconds), under the
@@ -170,12 +155,7 @@ public:
 
 	// At once, under the lock: for the TG parameters, which curves set from
 	// the audio loop (core 1), so not through the queue (core 0 only)
-	void ControllersRefreshNow (void)
-	{
-		m_SpinLock.Acquire ();
-		Dexed::ControllersRefresh ();
-		m_SpinLock.Release ();
-	}
+	void ControllersRefreshNow (void)	{ Locked ([&] { Dexed::ControllersRefresh (); }); }
 
 	// The events dropped as the queue was full (a burst of over QueueSize
 	// in one chunk)
@@ -406,6 +386,13 @@ public:
 	}
 
 private:
+	template <typename F> void Locked (F Do)
+	{
+		m_SpinLock.Acquire ();
+		Do ();
+		m_SpinLock.Release ();
+	}
+
 	// A live voice, for GetVoiceInfo and GetNotes (under m_SpinLock),
 	// found by its key (ProcessorVoice::key, synth-dexed-keys.diff: as it
 	// went down, before the transpose): held by sustain, sostenuto or

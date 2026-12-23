@@ -28,5 +28,5 @@ fi
 
 # (the render tool's host headers stand in for Circle and CMSIS)
 g++ -O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$HERE/inc" -I"$REPO/tools/render/hostinc" -I"$DEXED/src" -I"$SRC/audio" \
-	-o "$OUT/tgqueue-test" "$HERE/tgqueue-test.cpp" "$DEXED"/src/*.cpp
+	-o "$OUT/tgqueue-test" "$HERE/tgqueue-test.cpp" "$DEXED"/src/*.cpp -pthread
 "$OUT/tgqueue-test"
