@@ -57,13 +57,17 @@
 --                           is blank). update: every widget, whatever it takes
 --   panels.places(tree, x, y, w, h)   where each panel goes: a list of
 --                           { panel, x, y, w, h } (the frame's outside)
---   panels.theme()          the colour theme's name (nil: none)
+--   panels.theme()          the name of the colour theme in use (nil: none,
+--                           no panels shown): the last one set, else the
+--                           setting's (screen.theme)
 --   panels.set_theme(name)  a colour theme (themes.lua) by name ("default":
---                           themes.Default; nil: none). A layout shown is
+--                           themes.Default), over the setting's; nil: the
+--                           caller's gone. A layout shown is
 --                           drawn again in it. It belongs to the script
 --                           that sets it, and goes with it (the palette
 --                           places of its colours given back; the theme
---                           set before it is back). true, or nil
+--                           under it, set before or the setting's, is
+--                           back). true, or nil
 --                           and why: a theme not known or not valid, or
 --                           whose colours cannot all be defined (the
 --                           palette full), leaves the one before
@@ -265,8 +269,9 @@ local arrive                    -- lay_out's: the new panels taken on and their 
                                 -- drawn, run by the hook screen.layout
 local build_id = 0              -- (each layout made: a widget placed twice is seen)
 local theme, theme_name         -- the theme in use (themes.lua)
-local themes_set                -- those set, the last first: a chain { theme, name
-                                -- (nil: none), owner, replaced }, one an owner
+local themes_set                -- those set, the last first: a chain { theme, name,
+                                -- owner, replaced }, one an owner (nil: the
+                                -- setting's, while panels are shown)
 local theme_defined = {}        -- the colours it defined (screen.define)
 
 local function fail(fmt, ...)
@@ -569,6 +574,51 @@ hooks.on("screen.reset", function()
   if theme then apply_theme(theme, theme_name) end
 end, { name = "panels", owner = false })
 
+-- The theme called name: its table and name, or nil and why
+local function find_theme(name)
+  if name == "default" then name = themes.Default end
+  if type(themes[name]) == "table" then return themes[name], name end
+  local names = {}
+  for k, t in pairs(themes) do if type(t) == "table" then names[#names + 1] = k end end
+  table.sort(names)
+  return nil, ("panels: no theme %s (there are %s)"):format(tostring(name), table.concat(names, ", "))
+end
+
+-- The theme t in use, checked: true, or nil and why
+local function try_theme(t, name)
+  local ok, err = apply_theme(t, name)
+  if not ok then return nil, err end
+  ok, err = pcall(validate, t)
+  if ok then return true end
+  return nil, ("%s (theme %s)"):format(tostring(err), name)
+end
+
+-- The theme to use now in use: the last set, else while panels are shown
+-- the setting's (screen.theme; one not there or not valid is a problem, told
+-- once, and themes.Default is used), else none (its colours' palette places
+-- are free)
+local told                      -- the setting's name told of
+local function use_theme(panels_shown)
+  if themes_set then
+    if theme ~= themes_set.theme then
+      local ok, err = apply_theme(themes_set.theme, themes_set.name)
+      if not ok then fault.warn("panels", err) end
+    end
+    return
+  end
+  if not panels_shown then apply_theme(nil) return end
+  local name = config.get("screen.theme")
+  local t, called = find_theme(name ~= "" and name or "default")
+  if t and t == theme then return end
+  local ok, err = t, called
+  if t then ok, err = try_theme(t, called) end
+  if not ok then
+    if told ~= name then fault.warn("screen.theme", err) end
+    told = name
+    apply_theme(find_theme("default"))
+  end
+end
+
 local show, relayout            -- (below: the panels laid out)
 
 function M.theme()
@@ -576,18 +626,17 @@ function M.theme()
 end
 
 function M.set_theme(name)
-  if name == "default" then name = themes.Default end
-  local t = nil
-  if name ~= nil then
-    t = themes[name]
-    if type(t) ~= "table" then return nil, ("panels: no theme %s"):format(tostring(name)) end
+  if name == nil then                           -- (the caller's gone)
+    themes_set = util.unstack(themes_set, hooks.owner_now() or false)
+    use_theme(shown ~= nil)
+    if shown then return relayout("the theme before") end
+    return true
   end
+  local t, called = find_theme(name)
+  if not t then return nil, called end
+  name = called
   local was, was_name = theme, theme_name
-  local ok, err = apply_theme(t, name)
-  if ok and t then
-    local valid, why = pcall(validate, t)
-    if not valid then ok, err = nil, ("%s (theme %s)"):format(tostring(why), name) end
-  end
+  local ok, err = try_theme(t, name)
   if ok and shown then ok, err = show(shown.tree, shown.owner) end
   if not ok then                                -- (the theme as it was)
     apply_theme(was, was_name)
@@ -1591,8 +1640,9 @@ local function draw_background()
 end
 
 -- The panels gone from the screen: not updated, the console and menu
--- views no longer theirs
-local function forget()
+-- views no longer theirs, nor the setting's theme in use (but if relaid:
+-- others take their place)
+local function forget(relaid)
   if task then task:cancel(); task = nil end
   screenconsole.attach(nil)
   menuview.set_views(0)
@@ -1600,8 +1650,9 @@ local function forget()
     for _, panel in ipairs(shown.list) do panel.gone = true end
   end
   shown = nil
+  if not relaid then use_theme(false) end
 end
-M.stop = forget
+function M.stop() forget() end
 
 -- Each widget's update, from where the last frame's stopped: a frame's
 -- take StepMs at most together (many slow ones held up MIDI and the menus
@@ -1651,7 +1702,7 @@ end
 
 -- The panels of a layout just made on the screen, their frames drawn
 local function take_on(list, by_name, tree, owner)
-  forget()
+  forget(true)
   local updates = {}
   for _, panel in ipairs(list) do
     for field, index in pairs(panel.panes) do panel[field] = screen.pane(index) end
@@ -1718,17 +1769,25 @@ show = function(tree, owner)
   return nil, "panels: " .. (shown_ok and text or "an error that cannot be shown")
 end
 
+-- (tree shown, in the theme to use: there may have been no panels)
+local function show_new(tree, owner)
+  use_theme(true)
+  local ok, err = show(tree, owner)
+  if not ok then use_theme(shown ~= nil) end
+  return ok, err
+end
+
 function M.show(tree)
   covered = nil                 -- (the cover gone: this is shown, not what it hid)
-  return show(tree, hooks.owner_now())
+  return show_new(tree, hooks.owner_now())
 end
 
 function M.cover(tree)
   local under = covered
   if under == nil then under = shown and { tree = shown.tree, owner = shown.owner } or false end
-  local ok, err = show(tree, nil)
+  local ok, err = show_new(tree, nil)
   if not ok then
-    if under then show(under.tree, under.owner) end     -- (show's failure may have left none)
+    if under then show_new(under.tree, under.owner) end     -- (show's failure may have left none)
     return nil, err
   end
   covered = under
@@ -1825,6 +1884,12 @@ end, { name = "panels", owner = false, order = -1000 })
 config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
   if shown then relayout("the margins changed") end
 end)
+config.on_change("screen.theme", function()
+  told = nil
+  if themes_set or not shown then return end    -- (one set stands over it)
+  use_theme(true)
+  relayout("screen.theme changed")
+end)
 config.on_change("screen.fps", function()
   if shown then arm() end
 end)
@@ -1840,9 +1905,7 @@ hooks.on_release("panels", function(owner)
   local first = themes_set
   themes_set = util.unstack(first, owner)
   if themes_set ~= first then
-    local t = themes_set or {}
-    local ok, err = apply_theme(t.theme, t.name)
-    if not ok then fault.warn("panels", err) end
+    use_theme(shown ~= nil)
     changed = true
   end
   if covered and covered.owner == owner then covered = false end

@@ -1,8 +1,10 @@
--- themes.lua: colour themes for the screen's panels (panels.set_theme(name)),
+-- themes.lua: colour themes for the screen's panels (the setting
+-- screen.theme; from a script, panels.set_theme(name)),
 -- apart from what a layout shows and where. Change one here, or add one
 -- (themes.mine = { ... } in a script, then panels.set_theme("mine")).
 --
---   themes.Default   the theme's name panels.set_theme("default") gives
+--   themes.Default   the theme's name screen.theme = "" and
+--                    panels.set_theme("default") give
 --                    (not a theme: every other entry is one)
 --
 -- A theme (every part optional; colours by name or number, as screen.lua's):

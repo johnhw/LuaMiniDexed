@@ -7,8 +7,9 @@
 --                                pixels match the cells (N, N wrong)")
 --                                (what nil: no "WHAT: ")
 --   screentest.held(fn, margins)  fn() with the log held off the panes and
---                                the cells cleared (margins 0: the screen's
---                                margins 0 too); after it, even if it
+--                                the cells cleared, the panels in their own
+--                                colours (no theme: panels.Theme's) (margins
+--                                0: the screen's margins 0 too); after it, even if it
 --                                throws, the panels stopped, the margins
 --                                and the screen as the settings have them,
 --                                the log let go. Returns fn's results; an
@@ -26,6 +27,7 @@ local screen = require "screen"
 local panels = require "panels"
 local config = require "config"
 local keycodes = require "keycodes"
+local themes = require "themes"
 
 local M = {}
 
@@ -51,6 +53,8 @@ local function restore(ok, ...)
   panels.stop()
   config.set("screen.margin_x", nil)
   config.set("screen.margin_y", nil)
+  config.set("screen.theme", nil)
+  themes.t_none = nil
   T.md_test_screen_clear()
   screen.reset()
   T.md_test_screen_hold(0)
@@ -61,6 +65,8 @@ end
 function M.held(fn, margins)
   T.md_test_screen_hold(1)
   T.md_test_screen_clear()
+  themes.t_none = {}
+  config.set("screen.theme", "t_none")
   if margins then
     config.set("screen.margin_x", margins)
     config.set("screen.margin_y", margins)

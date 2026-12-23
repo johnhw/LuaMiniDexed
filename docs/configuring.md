@@ -373,6 +373,7 @@ screen.splash_ease = 2     -- the fade's curve: 1 even, 2 or 3 slow at first
 screen.splash_ms = 500     -- how long it is held after the fade
 screen.splash_row = 8      -- how far down it starts
 screen.dashboard = "hdmilayout"   -- the script that lays the screen out ("": none)
+screen.theme = ""          -- the panels' colours: plain, midnight, neon or ember ("": the default, ember)
 screen.blank_after_ms = 0  -- black after this long with no input (0: never)
 ```
 
@@ -648,25 +649,27 @@ and the layout of `screen.panes` comes back. The script need not clean up.
 
 **Colour themes.** The colours are kept apart from the layout, in `lua/themes.lua`:
 `plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
-amber and teal, the default: `themes.Default`). `P.set_theme("ember")` gives the panels
-its colours (`P.set_theme("default")`: the default theme), and a layout already shown is
-drawn again in them: every panel's (background, text, labels, frames, the error colour),
-the menu's, the keyboard's and the meters'. A script's theme goes with it, and the one
-set before is back. A panel is coloured by its **role**: a
-layout gives each panel one (`{ name = "midi", role = "messages", ... }`) and a theme
-colours roles (`roles = { messages = { accent = 80 } }`; `accent`: the frame and title),
-so a theme suits any layout. The roles the themes colour: `audio`, `messages`,
-`console`, `title`, `menu`, `status`, `synth`, `network`, `settings` and `log`. A theme's
-`panels = { name = ... }` is only for one layout's own panels; a panel's own colours in
-the layout win over the theme's. Colours a layout's widgets ask for by name come from
-the theme's `names` (`P.named("title", default)`). `P.theme()` gives the name of the one
-in use. A theme can define colours of its own by RGB. To change the look, edit
-a theme there or add one (`require("themes").mine = { ... }` in a script, then
-`P.set_theme("mine")`). `hdmilayout.lua` uses the default theme. To make a dashboard
-of your own, copy it to `SD:/lua/library/mine.lua`, set `screen.dashboard = "mine"`,
-and change its `Layout` to rearrange it:
-the keyboard and the title have sizes, the other panels share the screen by weight, so
-it fits any screen size and margins.
+amber and teal, the default: `themes.Default`). The setting `screen.theme` names the one
+the dashboard and every other layout of panels use (`""`: the default; a name that is no
+theme's is a problem, which lists those there are, and gives the default). From a
+script, `P.set_theme("neon")` puts another over it, and `P.set_theme(nil)` takes the
+script's away. Either way a layout already shown is drawn again in the new colours:
+every panel's (background, text, labels, frames, the error colour), the menu's, the
+keyboard's and the meters'. A script's theme goes with it, and the one set before is
+back. A panel is coloured by its **role**: a layout gives each panel one (`{ name =
+"midi", role = "messages", ... }`) and a theme colours roles (`roles = { messages = {
+accent = 80 } }`; `accent`: the frame and title), so a theme suits any layout. The roles
+the themes colour: `audio`, `messages`, `console`, `title`, `menu`, `status`, `synth`,
+`network`, `settings` and `log`. A theme's `panels = { name = ... }` is only for one
+layout's own panels; a panel's own colours in the layout win over the theme's. Colours a
+layout's widgets ask for by name come from the theme's `names` (`P.named("title",
+default)`). `P.theme()` gives the name of the one in use. A theme can define colours of
+its own by RGB. To change the look, edit a theme there or add one
+(`require("themes").mine = { ... }` in a script, then `screen.theme = "mine"`, or
+`P.set_theme("mine")` in the script). To make a dashboard of your own, copy it to
+`SD:/lua/library/mine.lua`, set `screen.dashboard = "mine"`, and change its `Layout` to
+rearrange it: the keyboard and the title have sizes, the other panels share the screen
+by weight, so it fits any screen size and margins.
 
 ### Controls
 
@@ -1206,7 +1209,7 @@ These apply at once:
 - `performance.select_channel`, `select_to_load` and `fade_ms`;
 - `display.midi_activity`, `show_midi_edits` and `show_cc_edits`;
 - `screen.fps`, `screen.budget_us`, `screen.margin_x`, `screen.margin_y`,
-  `screen.blank_after_ms` and `screen.panes`;
+  `screen.blank_after_ms`, `screen.theme` and `screen.panes`;
 - tuning, `debug.log`, `debug.midi_dump` and `engine.cpu_guard`.
 
 The others (the sound device, the TG count, the displays, network, USB) are read only
