@@ -439,6 +439,7 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 		unsigned nStart = CTimer::GetClockTicks ();
 		m_pDexed->Process(bUpdated);
+		m_pDexed->RecordSlice ();		// (a save: up to RecordSliceMicros)
 		unsigned nTime = CTimer::GetClockTicks () - nStart;
 		if (nTime > m_LoopStats.synth_worst) m_LoopStats.synth_worst = nTime;
 		CMIDILED::Update ();

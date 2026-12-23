@@ -101,6 +101,8 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
   - **An operator's level as a modulation target** (`op1.gain` to `op6.gain`), and LFOs that start again at each note.
 
   All of these are described [above](#whats-new-since-minidexed). A voice that uses none of them sounds as it did, bit for bit, and costs the same (`tests/hw/synthbench.lua` on a Pi 4: within 0.5%).
+- **Recording:** the output recorded to memory as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive. Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters ([Recording](docs/configuring.md#recording)).
+- **The release image is 7.5 GB** with 32 KB clusters, for room and speed for recordings; it fits any card sold as 8 GB.
 - **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions. The HDMI dashboard shows when a USB MIDI device, a PC keyboard or a game pad is plugged in.
 - **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
 - **mDNS:** a unit whose name another host already has takes an animal's name of its own, chosen from its serial number (`MiniDexed-Rabbit.local`), and keeps it.

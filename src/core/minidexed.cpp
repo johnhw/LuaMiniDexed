@@ -124,7 +124,10 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nFirstWriteTicks (0),
 	m_bFirstMarked (false),
 	m_nDropped (0),
-	m_Network (this)
+	m_Network (this),
+	m_bMuteOutput (false),
+	m_fMuteGain (1.0f),
+	m_bRecordAbortOnPanic (false)
 {
 	assert (m_pConfig);
 
@@ -462,6 +465,12 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 		return;
 	}
 
+	// (Reset All Controllers silences nothing: not an abort)
+	if (m_bRecordAbortOnPanic && (bReset || pMessage[1] != 121) && m_Recording.IsSaving ())
+	{
+		m_Recording.RequestAbort ();
+	}
+
 	u8 ucChannel = pMessage[0] & 0x0F;
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
 	{
@@ -523,6 +532,7 @@ void CMiniDexed::ProcessSound (void)
 		m_Engine.BeginChunk (nFrames);
 
 		m_Engine.MixMono (m_Mix, nFrames);
+		RecordAndMute (m_Mix, 1, nFrames, false);
 
 		WriteOutput (m_Mix, 1, nFrames);	// mono
 
@@ -590,11 +600,13 @@ void CMiniDexed::ProcessSound (void)
 		if (m_bQuadDAC8Chan)
 		{
 			m_Engine.Mix8 (m_Mix, nFrames);		// one TG a channel
+			RecordAndMute (m_Mix, MaxOutChannels, nFrames, false);
 			WriteOutput (m_Mix, MaxOutChannels, nFrames);
 		}
 		else
 		{
 			m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped);
+			RecordAndMute (m_Mix, 2, nFrames, m_bChannelsSwapped);
 			WriteOutput (m_Mix, 2, nFrames);
 			if (m_pHDMISound != 0)
 			{
@@ -619,6 +631,70 @@ unsigned CMiniDexed::GetUnderruns (void)
 	}
 	DataMemBarrier ();			// (m_nUnderrunBase was set before)
 	return m_pSoundDevice->GetUnderruns () - m_nUnderrunBase;
+}
+
+// Core 1 (a single core: the main loop's). The recorder first, so a
+// recording has none of the fades.
+void CMiniDexed::RecordAndMute (float32_t *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped)
+{
+	m_Recording.GetRecorder ()->Write (pSamples, nChannels, nFrames, bSwapped);
+
+	float fTarget = m_bMuteOutput ? 0.0f : 1.0f;
+	float fGain = m_fMuteGain;
+	if (fGain == fTarget)
+	{
+		if (fTarget == 0.0f)
+		{
+			memset (pSamples, 0, nChannels * nFrames * sizeof *pSamples);
+		}
+		return;
+	}
+	// a ramp over the chunk, from where the last one ended
+	float fStep = (fTarget - fGain) / nFrames;
+	for (unsigned f = 0; f < nFrames; f++)
+	{
+		fGain += fStep;
+		for (unsigned c = 0; c < nChannels; c++)
+		{
+			pSamples[f * nChannels + c] *= fGain;
+		}
+	}
+	m_fMuteGain = fTarget;
+}
+
+// Every TG's notes cut (as All Sound Off): the main loop's
+void CMiniDexed::SilenceTGs (void)
+{
+	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
+	{
+		m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+	}
+}
+
+int CMiniDexed::RecordSave (const char *pPath, CWavSave::TFormat Format)
+{
+	int nResult = m_Recording.BeginSave (pPath, Format, m_pConfig->GetSampleRate ());
+	if (nResult == 0)
+	{
+		SilenceTGs ();
+		m_bMuteOutput = true;
+	}
+
+	return nResult;
+}
+
+// The kernel's main loop, each pass: a slice of a save that runs
+void CMiniDexed::RecordSlice (void)
+{
+	if (!m_Recording.IsSaving ())
+	{
+		return;
+	}
+	if (!m_Recording.Slice (RecordSliceMicros))
+	{
+		SilenceTGs ();		// (what was played while it saved: nothing to hang)
+		m_bMuteOutput = false;
+	}
 }
 
 void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames)

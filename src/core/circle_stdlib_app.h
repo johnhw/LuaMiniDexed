@@ -185,6 +185,10 @@ public:
                         return false;
                 }
 
+                // MiniDexed: the card's high speed (50 MHz), if cmdline.txt
+                // has sdfast=1 (circle-emmc-highspeed.diff; off by default:
+                // a card that misbehaves is fixed by taking it out on a PC)
+                CEMMCDevice::SetHighSpeed (mOptions.GetAppOptionDecimal ("sdfast", 0) == 1);
                 if (!mEMMC.Initialize ())
                 {
                         return false;

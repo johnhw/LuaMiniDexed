@@ -39,10 +39,12 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
    - **Device:** your Pi.
    - **Operating system:** scroll down to **Use custom**, and pick the
      `.img` file.
-   - **Storage:** your SD card.
+   - **Storage:** your SD card, 8 GB or more (a smaller one: use the
+     files zip, below).
    - Click **Next**. If it asks about "OS customisation", choose **No**:
      that is for Raspberry Pi OS, not MiniDexed.
-3. Wait for it to write and check the card.
+3. Wait for it to write and check the card: 5-15 minutes, as the image
+   is 7.5 GB (nearly all of it empty: room for recordings).
 
 That's it: the card is complete. (balenaEtcher works too.)
 
@@ -204,8 +206,10 @@ when you want it:
 
 - update a card without erasing it: copy only the `kernel*.img` files, to
   keep your own settings and performances;
-- use all of a card bigger than 256 MB (the image makes a 256 MB
-  partition);
+- use all of a card bigger than 8 GB (the image makes a 7.5 GB
+  partition), or a card smaller than that. Format it as FAT32, with 32 KB
+  clusters if you will record (the release's `README.txt` says how on each
+  system), and copy the files in `sdcard/` onto it;
 - set up a card your own way.
 
 It also holds the patch editor (`patch_editor/`, as does the

@@ -87,6 +87,33 @@ class CScreenConsole;
 		char altname[13];	/* 8.3 name, if different */	\
 	} md_fileinfo;							\
 									\
+	/* Recording's state (md_record_status, core/recording.h) */	\
+	typedef struct md_record_info					\
+	{								\
+		uint32_t state;		/* 0 idle, 1 recording, 2 full, */	\
+					/* 3 stopped (CRecorder's) */	\
+		uint32_t loop;						\
+		uint32_t channels;					\
+		uint32_t rate;						\
+		double capacity;	/* frames the memory holds */	\
+		double limit;		/* frames: once, the most; loop, */	\
+					/* the length */		\
+		double frames;		/* held */			\
+		double total;		/* recorded since the start */	\
+		uint32_t clips;		/* samples over full scale */	\
+		float peak;						\
+		uint32_t save;		/* 0 none, 1 running, 2 done, */	\
+					/* 3 failed, 4 aborted */	\
+		int32_t save_error;	/* -FRESULT, or -100 nothing, */	\
+					/* -101 busy, -102 format, */	\
+					/* -103 memory, -104 write */	\
+		double save_done;	/* bytes written */		\
+		double save_total;	/* bytes to write */		\
+		uint32_t save_clips;	/* 16-bit: samples clipped */	\
+		uint32_t save_runs;	/* 0: written with f_write */	\
+		uint32_t save_us;	/* the last save's time */	\
+	} md_record_info;						\
+									\
 	/* A USB game controller's state (md_pad_read, midi/gamepad.h) */	\
 	enum { MD_PAD_AXES = 16, MD_PAD_HATS = 6 };			\
 	typedef struct md_pad_state					\
@@ -208,6 +235,12 @@ extern "C"
 	X (void, md_fs_dir_close, (int nHandle))			\
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
 	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
+	/* A USB drive's volume ("USB:", "USB2:", "USB3:": umsd1-3) mounted */ \
+	/* (bMount) or let go (after it is taken out): 1, or -FRESULT */ \
+	X (int, md_fs_mount, (const char *pVolume, int bMount)) \
+	/* The SD card's bus clock in MHz: 50 with cmdline.txt's sdfast=1 and */ \
+	/* a card that can, else 25; 0: no card */ \
+	X (unsigned, md_card_mhz, (void)) \
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
 	/* Files written ('w') or deleted ('d') by another part of the */ \
@@ -503,6 +536,26 @@ extern "C"
 	/* The C heap's untouched space in KB (freed blocks, which are */ \
 	/* reused, not counted): for finding leaks, as it only goes down */ \
 	X (unsigned, md_heap_free, (void)) \
+	/* Recording (core/recording.h, notes/recording.md). The memory: */ \
+	/* nSeconds at the output's rate and channels, leaving nReserveMB */ \
+	/* free; the seconds given (less if there is not the room; a */ \
+	/* block set aside before is used again if it is large enough) */ \
+	X (double, md_record_alloc, (double nSeconds, unsigned nReserveMB)) \
+	/* bLoop: keep the last nSeconds, or stop after them (0: all the */ \
+	/* memory); what was held is forgotten. 1, or 0 while recording */ \
+	X (int, md_record_configure, (int bLoop, double nSeconds)) \
+	/* From empty: 1, or 0 if there is no memory */ \
+	X (int, md_record_start, (void)) \
+	X (void, md_record_stop, (void)) \
+	X (void, md_record_clear, (void)) \
+	X (void, md_record_status, (md_record_info *pInfo)) \
+	/* Writes what is held to pPath (stopped first), b16: 16-bit, */ \
+	/* else float; the output muted until it is done. 0, or an error */ \
+	/* as md_record_info's save_error */ \
+	X (int, md_record_save, (const char *pPath, int b16)) \
+	X (void, md_record_abort, (void)) \
+	/* A panic message (CC 120 or 123, System Reset) aborts a save */ \
+	X (void, md_record_abort_on_panic, (int bAbort)) \
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \
@@ -661,6 +714,9 @@ extern "C"
 	/* The modulation a TG's controllers give, as last refreshed: pitch << 16 | */ \
 	/* amplitude << 8 | EG bias (0..127 each) */ \
 	X (unsigned, md_test_tg_modulation, (unsigned nTG)) \
+	/* A slice of a recording's save, as the main loop runs it (a test */ \
+	/* waits for the save inside one Lua call): 1 while it runs */ \
+	X (int, md_test_record_slice, (void)) \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData)) \

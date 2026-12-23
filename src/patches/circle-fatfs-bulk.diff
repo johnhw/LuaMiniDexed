@@ -1,0 +1,20 @@
+--- a/addon/fatfs/ffconf.h
++++ b/addon/fatfs/ffconf.h
+@@ -34,11 +34,15 @@
+ /* This option switches f_mkfs(). (0:Disable or 1:Enable) */
+ 
+ 
+-#define FF_USE_FASTSEEK	0
++#define FF_USE_FASTSEEK	1
++/* MiniDexed: the map of a file's contiguous runs (CREATE_LINKMAP), so a
++/  recording is written a run at a time straight to the card. */
+ /* This option switches fast seek feature. (0:Disable or 1:Enable) */
+ 
+ 
+-#define FF_USE_EXPAND	0
++#define FF_USE_EXPAND	1
++/* MiniDexed: f_expand gives a file its whole size in one contiguous piece,
++/  when the card has one. */
+ /* This option switches f_expand(). (0:Disable or 1:Enable) */
+ 
+ 

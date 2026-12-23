@@ -49,6 +49,7 @@ local screen = require "screen"
 local screenui = require "screenui"
 require "help"                  -- (the action help: F1)
 local tuning = require "tuning"
+local record = require "record"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
 -- "Safe mode" and "restored")
 local log = require("util").logger()
@@ -237,6 +238,9 @@ M.boot = {
     if cfg.debug.demo then
       require("demo").start()
     end
+  end },
+  { "record", function(cfg)    -- recording the output (record.lua)
+    record.boot(cfg)
   end },
   { "cpuguard", function(cfg)   -- engine.cpu_guard: fewer notes while the CPU is slowed
     cpuguard.configure(cfg)

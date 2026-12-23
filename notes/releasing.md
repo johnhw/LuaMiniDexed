@@ -137,7 +137,7 @@ name then gets the commit's hash, for test builds. It works in this order:
    `MANIFEST` (`src/lua/embed.py --sd`), into `lua-modules/`. They come from the same
    tree, so `BUILD` matches the kernels. After a kernel update, unedited copies give way
    to the new built-in modules.
-6. **SD card image:** makes a 256 MB image with one bootable FAT32 partition at 1 MiB,
+6. **SD card image:** makes a 7 GiB image (it fits any card sold as 8 GB) with one bootable FAT32 partition at 1 MiB, 32 KB clusters (recordings are saved fast: `notes/recording.md`),
    labelled `MINIDEXED` (`tools/make-image.sh -p`), holding the card files. It boots every Pi model.
 7. **Readme:** fills in `tools/release-readme.txt` with the version.
 8. **Zips:** writes these to `OUT` (default `~/build/release/VERSION/`):

@@ -177,6 +177,19 @@ performance = {
   fade_ms = 20,            -- 0 to 1000; ms the output fades out before a performance loads (the notes stop) and in after; 0: no fade, the notes go on
 }
 
+-- Recording: the output kept in memory as it plays, saved as a WAV file when it stops (the sound waits while it is written: about 2 s a minute of stereo, half that as 16-bit); the actions record_toggle, record_save and record_abort, and the Record menu
+record = {
+  mode = "off",           -- off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds
+  seconds = 600,          -- 1 to 10800; the longest recording (once), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)
+  format = "float",       -- float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time
+  target = "auto",        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that
+  folder = "recordings",  -- the folder for recordings, made if it is missing
+  prefix = "rec",         -- files are named this and a number: rec0001.wav, rec0002.wav, ...
+  save_on_stop = true,    -- once: a stop saves at once
+  abort_on_panic = true,  -- a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept
+  reserve_mb = 96,        -- 16 to 4096; MB of memory left for everything else when the recording's is set aside
+}
+
 -- Display: which one, its size in characters, what it shows; its own settings are in the section of its type
 display = {
   type = "none",             -- none, hd44780, ssd1306 or st7789

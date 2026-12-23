@@ -1,0 +1,344 @@
+-- record.lua: recording the output to memory as it plays, saved as a WAV file.
+--
+--   record.boot(cfg)           the boot step: what was held forgotten, then
+--                              configure
+--   record.configure(cfg)      the record section (config.lua): the mode, its
+--                              length and the memory for it; a loop starts
+--   record.start()             once: from empty; loop: from empty again.
+--                              true, or nil and why
+--   record.stop()              stops recording; once: then saves, if
+--                              record.save_on_stop. true, or nil and why
+--   record.toggle()            start if not recording, else stop
+--   record.save([name])        writes what is held (loop: the last
+--                              record.seconds) to a new file, NAME.wav in
+--                              record.folder (default: the next free
+--                              record.prefix with four digits). The sound is
+--                              muted and the instrument waits until it is
+--                              written (about 2 s a minute of stereo, on a
+--                              card with large clusters; half that as
+--                              16-bit). true and the file's path, or nil
+--                              and why
+--   record.abort()             stops a save; its file is removed, what was
+--                              recorded is kept (save it again)
+--   record.status()            { mode, state, seconds (held), max_seconds,
+--                              recorded (seconds since the start: a loop's
+--                              more than it holds), peak, clips, file (the
+--                              last saved), card_mhz (the SD card's bus:
+--                              50 with cmdline.txt's sdfast=1), saving =
+--                              { done, total, file } while saving }; state:
+--                              "off", "idle", "recording", "full" (once:
+--                              the memory filled), "held" (stopped, not saved
+--                              since), "saving", "saved"
+--
+-- C++ (core/recording.h) does the copying, the memory and the writing; this
+-- decides what, when, where and in which format, and says how it went: the
+-- hook point record.changed (state, status) runs at each change of state,
+-- and a failed save is a problem (fault.warn). A reset (Lua started again)
+-- forgets what was held: a reset is meant to bring the instrument back to a
+-- known state quickly. While a save runs, a panic message (CC 120 or 123,
+-- System Reset) aborts it, if record.abort_on_panic.
+--
+-- Where: record.target "auto" uses the first USB drive if one is plugged in
+-- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
+-- one only.
+--
+-- The notes on how it was designed and measured: notes/recording.md.
+
+local ffi = require "ffi"
+local native = require "native"
+local config = require "config"
+local hooks = require "hooks"
+local sched = require "sched"
+local fault = require "fault"
+local lfs = require "lfs"
+local util = require "util"
+local log = util.logger("record")
+-- Menu is required where used: it requires actions, which requires this.
+
+local M = {}
+
+M.PollMs = 100                  -- how often a save and the state are looked at
+M.Digits = 4                    -- record.prefix's number: rec0001
+
+local info = ffi.new("md_record_info")
+local settings = { mode = "off" }
+local last_state = nil
+local last_file = nil
+local saving_file = nil
+local saved = false             -- what is held was saved (since it was recorded)
+local usb_mounted = {}          -- volume = true
+
+-- C++'s save errors (md_record_info's save_error) as text
+local SaveErrors = {
+  [-100] = "nothing recorded", [-101] = "a save is running",
+  [-102] = "too long for a WAV file", [-103] = "no memory for the save",
+  [-104] = "a write failed (a full card, or one taken out)",
+}
+local function save_error(code)
+  if SaveErrors[code] then return SaveErrors[code] end
+  if code == -7 then return "not enough room" end
+  return lfs.error_text(-code)
+end
+
+-- A line on the display (the menu's message): the save's progress, its end
+local function say(line1, line2, line3, ms)
+  local menu = package.loaded.menu or require "menu"
+  fault.call("record", menu.message, line1, line2, line3 or "", ms)
+end
+
+local function status_now()
+  native.md_record_status(info)
+  return info
+end
+
+local RecorderStates = { [0] = "idle", "recording", "full", "held" }
+
+local function state_of(i)
+  if settings.mode == "off" then return "off" end
+  if i.save == 1 then return "saving" end
+  local s = RecorderStates[i.state] or "idle"
+  if (s == "held" or s == "full") and saved then return "saved" end
+  return s
+end
+
+function M.status()
+  local i = status_now()
+  local rate = i.rate > 0 and i.rate or 48000
+  local t = {
+    mode = settings.mode,
+    state = state_of(i),
+    seconds = i.frames / rate,
+    max_seconds = i.limit / rate,
+    recorded = i.total / rate,
+    peak = i.peak,
+    clips = i.clips,
+    file = last_file,
+    card_mhz = native.md_card_mhz(),
+  }
+  if i.save == 1 then
+    t.saving = { done = i.save_done, total = i.save_total, file = saving_file }
+  end
+  return t
+end
+
+local function changed(state)
+  if state == last_state then return end
+  last_state = state
+  if hooks.lists["record.changed"] then hooks.run("record.changed", state, M.status()) end
+end
+
+-- The settings. The mode, the length and the reserve set the memory and
+-- start again (what was held is forgotten); the others apply to the next
+-- save.
+local memory_key = nil
+function M.configure(cfg)
+  local r = cfg.record or {}
+  settings = {
+    mode = r.mode or "off",
+    seconds = r.seconds or config.default("record.seconds"),
+    format = r.format or config.default("record.format"),
+    target = r.target or config.default("record.target"),
+    folder = r.folder or config.default("record.folder"),
+    prefix = r.prefix or config.default("record.prefix"),
+    save_on_stop = r.save_on_stop ~= false,
+    reserve_mb = r.reserve_mb or config.default("record.reserve_mb"),
+  }
+  native.md_record_abort_on_panic(r.abort_on_panic ~= false and 1 or 0)
+  local key = ("%s %s %s"):format(settings.mode, settings.seconds, settings.reserve_mb)
+  if key == memory_key then return end
+  memory_key = key
+  if settings.mode == "off" then
+    native.md_record_clear()            -- (the memory stays set aside: Circle keeps it)
+    native.md_record_configure(0, 0)
+    changed("off")
+    return
+  end
+  local got = native.md_record_alloc(settings.seconds, settings.reserve_mb)
+  if got <= 0 then
+    fault.warn("record", "no memory for recording (record.reserve_mb)")
+  elseif got + 0.5 < settings.seconds then
+    log.warn("%d s of memory, not record.seconds' %d", got, settings.seconds)
+  end
+  local seconds = math.min(got, settings.seconds)
+  native.md_record_configure(settings.mode == "loop" and 1 or 0, seconds)
+  saved = false
+  log("%s, %d s, %s", settings.mode, seconds, settings.format)
+  if settings.mode == "loop" then native.md_record_start() end
+  changed(state_of(status_now()))
+end
+
+function M.start()
+  if settings.mode == "off" then return nil, "recording is off (record.mode)" end
+  if status_now().save == 1 then return nil, "a save is running" end
+  if native.md_record_start() ~= 1 then return nil, "no memory for recording" end
+  saved = false
+  changed("recording")
+  return true
+end
+
+function M.stop()
+  local i = status_now()
+  if i.state ~= 1 and i.state ~= 2 then return nil, "not recording" end
+  native.md_record_stop()
+  changed(state_of(status_now()))
+  if settings.mode == "once" and settings.save_on_stop then return M.save() end
+  return true
+end
+
+function M.toggle()
+  if status_now().state == 1 then return M.stop() end
+  return M.start()
+end
+
+-- The volume to write to: "SD:" or a USB drive's, mounted
+local function volume()
+  local want = settings.target
+  if want == "auto" or want == "USB:" then
+    if native.md_device_present("umsd1") == 1 then
+      if not usb_mounted["USB:"] then
+        local r = native.md_fs_mount("USB:", 1)
+        if r == 1 then
+          usb_mounted["USB:"] = true
+        elseif want == "USB:" then
+          return nil, "the USB drive: " .. lfs.error_text(-r)
+        else
+          log.warn("the USB drive: %s; to the card", lfs.error_text(-r))
+        end
+      end
+      if usb_mounted["USB:"] then return "USB:" end
+    elseif want == "USB:" then
+      return nil, "no USB drive"
+    end
+  end
+  return "SD:"
+end
+
+-- The next free PREFIXnnnn.wav in the folder
+local function next_name(dir)
+  local prefix = settings.prefix
+  local pattern = "^" .. prefix:gsub("%p", "%%%0") .. "(%d+)%.[Ww][Aa][Vv]$"
+  local top = 0
+  local ok, iter = pcall(lfs.dir, dir)
+  if ok then
+    for name in iter do
+      local n = tonumber(name:match(pattern))
+      if n and n > top then top = n end
+    end
+  end
+  return ("%s%0" .. M.Digits .. "d"):format(prefix, top + 1)
+end
+
+function M.save(name)
+  local i = status_now()
+  if i.save == 1 then return nil, "a save is running" end
+  if i.frames == 0 then return nil, "nothing recorded" end
+  local vol, why = volume()
+  if not vol then return nil, why end
+  local dir = vol .. "/" .. settings.folder
+  lfs.mkdirs(dir)
+  if name and not name:match("^[%w%-_ %.]+$") then return nil, "not a file name: " .. name end
+  local path = ("%s/%s.wav"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
+  local r = native.md_record_save(path, settings.format == "16" and 1 or 0)
+  if r ~= 0 then
+    local text = ("save %s: %s"):format(path, save_error(r))
+    log.error("%s", text)
+    return nil, text
+  end
+  saving_file = path
+  log("saving %s (%.1f s)", path, i.frames / math.max(i.rate, 1))
+  changed("saving")
+  return true, path
+end
+
+function M.abort()
+  if status_now().save ~= 1 then return nil, "no save is running" end
+  native.md_record_abort()
+  return true
+end
+
+-- A save's end (one M.save began: saving_file), and the states C++ changes
+-- (once: full)
+local function poll()
+  local i = status_now()
+  if saving_file and i.save ~= 1 then
+    if i.save == 2 then
+      saved = true
+      last_file = saving_file
+      say("Record", "Saved", saving_file:match("[^/]*$"), 3000)
+      log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
+          i.save_runs == 0 and " (fragmented: written slowly)" or "")
+      if i.save_clips > 0 then
+        log.warn("%s: %d samples clipped (16-bit)", saving_file, i.save_clips)
+      end
+    elseif i.save == 4 then
+      log("save %s aborted: what was recorded is kept", saving_file)
+      say("Record", "Save aborted", "Kept: save again", 3000)
+    else
+      fault.warn("record", ("save %s failed: %s"):format(saving_file, save_error(i.save_error)))
+      say("Record", "Not saved", save_error(i.save_error), 5000)
+    end
+    saving_file = nil
+    if settings.mode == "loop" then
+      native.md_record_start()
+      saved = false
+      i = status_now()
+    end
+  end
+  if i.save == 1 and saving_file then
+    local pct = i.save_total > 0 and math.floor(100 * i.save_done / i.save_total) or 0
+    say("Saving " .. pct .. "%", saving_file:match("[^/]*$"), "Back: abort", 2000)
+  end
+  changed(state_of(i))
+  -- a USB drive taken out: let its volume go
+  if usb_mounted["USB:"] and native.md_device_present("umsd1") ~= 1 and i.save ~= 1 then
+    native.md_fs_mount("USB:", 0)
+    usb_mounted["USB:"] = nil
+  end
+end
+
+M.poll = poll                   -- (tests: the poll at once)
+
+-- While a save runs, Back (or Home) aborts it, and the menus wait
+hooks.on("ui.event", function(name)
+  if not saving_file then return end
+  if name == "back" or name == "home" then M.abort() end
+  return true
+end)
+
+-- The Record menu, in the main menu when record.mode is not off (at the
+-- boot: a mode set while running shows it after a reset)
+local function time_text(sec) return ("%d:%02d"):format(math.floor(sec / 60), sec % 60) end
+hooks.on("menu.build", function(menus)
+  local mode = ((config.current or {}).record or {}).mode
+  if not mode or mode == "off" then return end
+  local menu = require "menu"
+  local main = menus.main
+  main[#main + 1] = menu.submenu_item("Record", {
+    menu.command_item { name = "Rec/Stop", run = function()
+      local ok, why = M.toggle()
+      if not ok then say("Record", "Not done", why, 3000) end
+    end, format = function()
+      local st = M.status()
+      return ("%s %s"):format(st.state, time_text(math.floor(st.seconds)))
+    end },
+    menu.command_item { name = "Save", run = function()
+      local ok, why = M.save()
+      if not ok then say("Record", "Not saved", why, 3000) end
+    end, format = function() return last_file and last_file:match("[^/]*$") or "" end },
+  })
+end)
+
+-- Lua starting again (a reset) forgets what was held; a save C++ is
+-- running goes on, and is watched
+function M.boot(cfg)
+  native.md_record_clear()
+  memory_key = nil
+  M.configure(cfg)
+  sched.every(M.PollMs, function() fault.call("record", poll) end).keep = true
+end
+
+config.on_change({ "record.mode", "record.seconds", "record.format", "record.target",
+                   "record.folder", "record.prefix", "record.save_on_stop",
+                   "record.abort_on_panic", "record.reserve_mb" }, M.configure)
+
+return M

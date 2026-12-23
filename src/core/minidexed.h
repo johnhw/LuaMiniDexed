@@ -30,6 +30,7 @@
 #include "gamepad.h"
 #include "serialmididevice.h"
 #include "driftresampler.h"
+#include "recording.h"
 #include <circle/timer.h>
 #include <fatfs/ff.h>
 #include <stdint.h>
@@ -135,11 +136,29 @@ public:
 	void GetChunkParts (unsigned *pMicros);
 	CNetwork *GetNetwork (void) { return &m_Network; }
 
+	// Recording the output (core/recording.h, notes/recording.md): the
+	// recorder takes each chunk as mixed (core 1). A save mutes the output
+	// (faded over a chunk) and silences the TGs, then runs a slice at a
+	// time from the main loop (RecordSlice); at its end the TGs are
+	// silenced again and the output unmuted. With SetRecordAbortOnPanic, a
+	// panic message (All Sound Off, All Notes Off, System Reset) as it
+	// arrives aborts a save.
+	CRecording *GetRecording (void)		{ return &m_Recording; }
+	unsigned GetOutChannels (void) const	{ return m_nOutChannels; }
+	unsigned GetSampleRate (void) const	{ return m_pConfig->GetSampleRate (); }
+	int RecordSave (const char *pPath, CWavSave::TFormat Format);
+	void RecordSlice (void);
+	void SetRecordAbortOnPanic (bool bAbort) { m_bRecordAbortOnPanic = bAbort; }
+	static const unsigned RecordSliceMicros = 250000;	// a slice of a save, then a main-loop pass
+
 private:
 	void ProcessSound (void);
 	// Writes nFrames frames of nChannels interleaved samples to the sound
 	// device, as 24-bit (no channel ends the chunk at 0: PCM510x auto-mute)
 	void WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames);
+	// The chunk to the recorder, then muted (or faded) if a save asks
+	void RecordAndMute (float32_t *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped);
+	void SilenceTGs (void);
 
 #ifdef ARM_ALLOW_MULTI_CORE
 	enum TCoreStatus
@@ -224,6 +243,11 @@ private:
 	int32_t m_Out[CConfig::MaxChunkSize];
 
 	CNetwork m_Network;
+
+	CRecording m_Recording;
+	volatile bool m_bMuteOutput;		// core 0 sets it (a save), core 1 reads it
+	float m_fMuteGain;			// core 1's: the gain at the last chunk's end
+	volatile bool m_bRecordAbortOnPanic;	// core 0 sets it, Panic reads it (any context)
 };
 
 #endif

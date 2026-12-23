@@ -180,6 +180,10 @@
 --   learn.several ()
 --       several controls moved while learning, each already doing
 --       something: nothing was learnt
+--   record.changed (state, status)
+--       recording's state changed (record.lua): "off", "idle",
+--       "recording", "full", "held", "saving" or "saved"; status as
+--       record.status() gives it
 --
 -- hooks.on warns of a point that is none of these and was not declared
 -- (hooks.point) or run before: a misspelt name would otherwise do nothing.
@@ -245,7 +249,7 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "ui.event", "ui.input", "keys", "gamepad", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
         "tempo.continue", "tick", "file.changed", "screen.layout", "osc.message",
-        "system.stable", "print" } do
+        "system.stable", "print", "record.changed" } do
   M.Points[p] = true
 end
 

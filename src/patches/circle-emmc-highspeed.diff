@@ -1,0 +1,71 @@
+--- a/addon/SDCard/emmc.h
++++ b/addon/SDCard/emmc.h
+@@ -59,6 +59,11 @@
+ 
+ 	boolean Initialize (void);
+ 
++	// MiniDexed: high speed (50 MHz, after CMD6 if the card says it can),
++	// asked for before Initialize; whether the card runs at it
++	static void SetHighSpeed (boolean bOn)	{ s_bHighSpeed = bOn; }
++	boolean IsHighSpeed (void) const	{ return m_bHighSpeedOn; }
++
+ 	int Read (void *pBuffer, size_t nCount);
+ 	int Write (const void *pBuffer, size_t nCount);
+ 
+@@ -138,6 +143,8 @@
+ 
+ 	u32 m_card_supports_sdhc;
+ 	u32 m_card_supports_hs;
++	boolean m_bHighSpeedOn;			// MiniDexed
++	static boolean s_bHighSpeed;
+ 	u32 m_card_supports_18v;
+ 	u32 m_card_ocr;
+ 	u32 m_card_rca;
+--- a/addon/SDCard/emmc.cpp
++++ b/addon/SDCard/emmc.cpp
+@@ -476,6 +476,8 @@
+ 
+ #define SD_BLOCK_SIZE		512
+ 
++boolean CEMMCDevice::s_bHighSpeed = FALSE;	// MiniDexed
++
+ CEMMCDevice::CEMMCDevice (CInterruptSystem *pInterruptSystem, CTimer *pTimer, CActLED *pActLED)
+ :	m_pInterruptSystem (pInterruptSystem),
+ 	m_pTimer (pTimer),
+@@ -1565,6 +1567,7 @@
+ 
+ 	m_card_supports_sdhc = 0;
+ 	m_card_supports_hs = 0;
++	m_bHighSpeedOn = FALSE;
+ 	m_card_supports_18v = 0;
+ 	m_card_ocr = 0;
+ 	m_card_rca = CARD_RCA_INVALID;
+@@ -2069,9 +2072,10 @@
+ 	LogWrite (LogDebug, "SCR: version %s, bus_widths %01x", sd_versions[m_pSCR->sd_version], m_pSCR->sd_bus_widths);
+ #endif
+ 
+-#ifdef SD_HIGH_SPEED
+ 	// If card supports CMD6, read switch information from card
+-	if (m_pSCR->sd_version >= SD_VER_1_1)
++	// (MiniDexed: when SetHighSpeed asked for it, at run time; was
++	// SD_HIGH_SPEED, off)
++	if (s_bHighSpeed && m_pSCR->sd_version >= SD_VER_1_1)
+ 	{
+ 		// 512 bit response
+ 		u8 cmd6_resp[64];
+@@ -2111,6 +2115,7 @@
+ #ifdef EMMC_DEBUG2
+ 					LogWrite (LogDebug, "Switch to 50MHz clock complete");
+ #endif
++					m_bHighSpeedOn = TRUE;
+ 				}
+ 			}
+ 		}
+@@ -2118,7 +2123,6 @@
+ 		// Restore block size
+ 		m_block_size = SD_BLOCK_SIZE;
+ 	}
+-#endif
+ 
+ #else
+ 	m_pSCR->sd_version = SD_VER_4;

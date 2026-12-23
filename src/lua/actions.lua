@@ -56,6 +56,10 @@
 --                                the parameter last shown (learn.lua)
 --   learn_mode                   learn mode on or off: each parameter the
 --                                menus show learns the control moved
+--   record_start, record_stop, record_toggle, record_save, record_abort
+--                                recording the output (record.lua): a
+--                                stop in once mode saves too
+--                                (record.save_on_stop)
 --   save_log                     the recent log to the card
 --                                (logging.File, SD:/minidexed.log), to
 --                                read on a computer
@@ -86,6 +90,7 @@ local synth = require "synth"
 local learn = require "learn"
 local performance = require "performance"
 local targets = require "targets"
+local record = require "record"
 -- Checkpoint is required where used, as the boot does not load it; menu,
 -- midi and ui too, as they require this module.
 
@@ -244,6 +249,14 @@ local function select_bank(n)
 end
 
 
+-- Recording (record.lua): what happened, or why not, on the display
+local RecordSaid = { start = "Recording", stop = "Stopped", save = "Saving", abort = "Aborting" }
+local function record_action(what)
+  local ok, why = record[what]()
+  local said = RecordSaid[what] or (record.status().state == "recording" and "Recording" or "Stopped")
+  require("menu").message("Record", ok and said or "Not done", ok and "" or why)
+end
+
 builtin = {
   mute = function() synth.mute(not synth.muted()) end,
   mute_on = function() synth.mute(true) end,
@@ -290,6 +303,11 @@ builtin = {
   end,
   undo = function() require("menu").undo() end,
   redo = function() require("menu").redo() end,
+  record_start = function() record_action("start") end,
+  record_stop = function() record_action("stop") end,
+  record_toggle = function() record_action("toggle") end,
+  record_save = function() record_action("save") end,
+  record_abort = function() record_action("abort") end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
     logging.save(nil, function(ok)
       require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))

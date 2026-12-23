@@ -138,10 +138,13 @@ ETITLE="MiniDexed $VERSION patch editor"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@UNDERLINE@/$(printf '%*s' ${#ETITLE} '' | tr ' ' =)/" \
 	"$CLONE/tools/editor-readme.txt" > "$STAGE/patch_editor/README.txt"
 
-# 6. The SD card image: one bootable FAT32 partition at 1 MiB
+# 6. The SD card image: one bootable FAT32 partition at 1 MiB, 7 GiB (it
+# fits any card sold as 8 GB, which hold 7.4-7.9 GB), 32 KB clusters (a
+# recording is saved fast, and there is room for hours of them:
+# notes/recording.md). Sparse: it takes no room here, and zips small.
 step "image"
 IMG=$STAGE/$NAME.img
-MT=$(bash "$CLONE/tools/make-image.sh" -p "$IMG" 256M)
+MT=$(bash "$CLONE/tools/make-image.sh" -p -c 32 "$IMG" 7G)
 mcopy -s -i "$MT" "$CARD"/* ::/
 
 # 7. The readme

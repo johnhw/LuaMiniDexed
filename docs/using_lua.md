@@ -108,6 +108,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
 | `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
 | `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
+| `record.changed` | `state, status`: recording's state changed (`"off"`, `"idle"`, `"recording"`, `"full"`, `"held"`, `"saving"`, `"saved"`); `status` as `record.status()` gives it | |
 | `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |
 | `target.moved` | `target, tg`: a CC (the CC map, MIDI learn) moved a target, on TG `tg` (nil: not a TG's) | |
 
@@ -953,6 +954,34 @@ local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp) applie
 ```
 
 Buttons can do the same with the actions `checkpoint_save:N` and `checkpoint_restore:N`.
+
+## Recording
+
+```lua
+local record = require "record"
+
+record.start()                  -- once mode: from empty (record.mode in the settings)
+record.stop()                   -- stops; then saves, if record.save_on_stop
+local ok, path = record.save()  -- what is held, to the next free recordings/recNNNN.wav
+record.save("take 2")           -- or to recordings/take 2.wav
+record.abort()                  -- a save stopped, its file removed
+local s = record.status()       -- s.state, s.seconds, s.max_seconds, s.peak, s.clips,
+                                -- s.file (the last saved), s.saving.done/.total
+```
+
+`record.status().state` is `"off"`, `"idle"`, `"recording"`, `"full"` (once: the memory
+filled), `"held"` (stopped, not saved), `"saving"` or `"saved"`. The hook point
+`record.changed` runs at each change:
+
+```lua
+hooks.on("record.changed", function(state, status)
+  if state == "saved" then print("saved " .. status.file) end
+end)
+```
+
+`record.save` returns at once; the file is written over the next moments with the sound
+muted, and the main loop runs about four times a second meanwhile (the display, an
+abort). The settings are in [Configuring: Recording](configuring.md#recording).
 
 ## Extending the UI
 

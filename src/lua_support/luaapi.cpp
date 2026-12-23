@@ -795,3 +795,39 @@ int md_fs_changed (char *pPath, unsigned nSize)
 	return 0;
 }
 
+
+// USB drives' volumes (FatFs's "USB:", "USB2:", "USB3:": diskio's umsd1-3)
+static FATFS s_USBVolume[3];
+
+int md_fs_mount (const char *pVolume, int bMount)
+{
+	static const char *Names[] = { "USB:", "USB2:", "USB3:" };
+	if (pVolume == 0)
+	{
+		return -FR_INVALID_DRIVE;
+	}
+	for (unsigned i = 0; i < 3; i++)
+	{
+		if (strcmp (pVolume, Names[i]) == 0)
+		{
+			return FSResult (bMount ? f_mount (&s_USBVolume[i], Names[i], 1)
+						: f_mount (0, Names[i], 0));
+		}
+	}
+
+	return -FR_INVALID_DRIVE;
+}
+
+#include <SDCard/emmc.h>
+#include <circle/devicenameservice.h>
+
+unsigned md_card_mhz (void)
+{
+	CEMMCDevice *pCard = (CEMMCDevice *) CDeviceNameService::Get ()->GetDevice ("emmc1", TRUE);
+	if (pCard == 0)
+	{
+		return 0;
+	}
+
+	return pCard->IsHighSpeed () ? 50 : 25;
+}

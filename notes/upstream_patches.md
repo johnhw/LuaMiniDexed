@@ -20,6 +20,7 @@ applies and still does what it says.
 | Diff | Project | Lines | What it gives | Why |
 |---|---|---|---|---|
 | `luajit-baremetal.diff` | LuaJIT | 82 | executable memory supplied by the kernel | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask |
+| `circle-emmc-highspeed.diff` | Circle | 71 | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` (`core/circle_stdlib_app.h`); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written (`notes/recording.md`, step 1) |
 | `circle-emmc-poll.diff` | Circle | 13 | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
 | `circle-tcp-ack.diff` | Circle | 20 | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
 | `circle-sound-underruns.diff` | Circle | 40 | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
@@ -40,6 +41,7 @@ applies and still does what it says.
 | `circle-panic-reboot.diff` | Circle | 77 | a halt hook (`g_pHaltHook`) and the last panic's text (`g_LastPanic`) | a halt restarts the Pi (the watchdog), and the boot record and the panic screen say why |
 | `circle-string-compare.diff` | Circle | 13 | `CString::Compare` of an empty string equal to "" only | it gave "equal" for every string: an FTP login of nothing matched any user |
 | `circle-fatfs-cache.diff` | Circle | 153 | a cache of the single sectors FatFs reads one at a time | listing folders of banks and performances read the same sectors again and again |
+| `circle-fatfs-bulk.diff` | Circle | 20 | FatFs's fast seek (`FF_USE_FASTSEEK`) and `f_expand` (`FF_USE_EXPAND`) | recordings are written a run of clusters at a time straight to the card (`support/bulkfile.cpp`): `f_write` stops each write at a cluster's end, 0.4 MB/s on a card with 512-byte clusters against 12-15 (`notes/recording.md`, step 1) |
 | `circle-fatfs-lock.diff` | Circle | 15 | FatFs's file lock (`FF_FS_LOCK`) | FTP and Lua could remove, rename or write a file the other had open |
 | `circle-accept-timeout.diff` | Circle | 156 | `CSocket::AcceptWithTimeout` | a listener could not be given up; the telnet console checks a new client without waiting for ever (NET-16) |
 | `circle-tcp-fin.diff` | Circle | 30 | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |

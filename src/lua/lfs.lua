@@ -6,7 +6,8 @@
 -- Additions to the lfs API: lfs.entries(path) iterates over names and their
 -- attributes in one pass, and attribute tables have the FAT attribute bits
 -- (attrib) and the 8.3 name (altname, "" if the same as the name);
--- lfs.mkdirs(path) makes a directory and those above it that are missing.
+-- lfs.mkdirs(path) makes a directory and those above it that are missing;
+-- lfs.error_text(code) a FatFs error code's (FRESULT's) text.
 --
 -- A card can stall a write for a second: that is not Lua stuck. After each
 -- file operation, here and through io and os (which this module wraps as
@@ -65,6 +66,11 @@ local errors = {
   [17] = "not enough memory", [18] = "too many open files",
   [19] = "invalid parameter",
 }
+
+-- A FatFs error code's text (as FRESULT: positive)
+function M.error_text(code)
+  return errors[code] or ("error " .. tostring(code))
+end
 
 local function result(code, path)       -- (1, or FatFs's error negated)
   if code == 1 then return true end

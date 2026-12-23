@@ -1729,3 +1729,111 @@ unsigned md_test_screen_verify (int bScreen)
 {
 	return s_pScreenConsole != 0 ? s_pScreenConsole->Verify (bScreen != 0) : 0;
 }
+
+// Recording (core/recording.h): the frames for some seconds at the
+// output's rate
+static size_t RecordFrames (double fSeconds)
+{
+	if (!(fSeconds > 0.0))			// (NaN too)
+	{
+		return 0;
+	}
+	double fFrames = fSeconds * s_pSynth->GetSampleRate ();
+	return fFrames > 4e9 ? (size_t) 4e9 : (size_t) fFrames;
+}
+
+double md_record_alloc (double fSeconds, unsigned nReserveMB)
+{
+	size_t nFrames = s_pSynth->GetRecording ()->Allocate (s_pSynth->GetOutChannels (),
+							      RecordFrames (fSeconds),
+							      (size_t) nReserveMB << 20);
+	return (double) nFrames / s_pSynth->GetSampleRate ();
+}
+
+int md_record_configure (int bLoop, double fSeconds)
+{
+	if (s_pSynth->GetRecording ()->IsSaving ())	// (the save reads the buffer)
+	{
+		return 0;
+	}
+	return s_pSynth->GetRecording ()->GetRecorder ()->Configure (!!bLoop, RecordFrames (fSeconds)) ? 1 : 0;
+}
+
+static unsigned RecordMicros (void)
+{
+	return CTimer::GetClockTicks ();
+}
+
+int md_record_start (void)
+{
+	if (s_pSynth->GetRecording ()->IsSaving ())
+	{
+		return 0;
+	}
+	return s_pSynth->GetRecording ()->GetRecorder ()->Start () ? 1 : 0;
+}
+
+void md_record_stop (void)
+{
+	s_pSynth->GetRecording ()->GetRecorder ()->Stop (true, 50000, RecordMicros);
+}
+
+void md_record_clear (void)
+{
+	if (!s_pSynth->GetRecording ()->IsSaving ())
+	{
+		s_pSynth->GetRecording ()->GetRecorder ()->Clear (true, 50000, RecordMicros);
+	}
+}
+
+void md_record_status (md_record_info *pInfo)
+{
+	if (pInfo == 0)
+	{
+		return;
+	}
+	CRecording *pRec = s_pSynth->GetRecording ();
+	CRecorder *pR = pRec->GetRecorder ();
+	pInfo->state = pR->GetState ();
+	pInfo->loop = pR->IsLoop ();
+	pInfo->channels = pR->GetChannels () != 0 ? pR->GetChannels () : s_pSynth->GetOutChannels ();
+	pInfo->rate = s_pSynth->GetSampleRate ();
+	pInfo->capacity = (double) pR->GetCapacity ();
+	pInfo->limit = (double) pR->GetLimit ();
+	pInfo->frames = (double) pR->GetFrames ();
+	pInfo->total = (double) pR->GetTotalFrames ();
+	pInfo->clips = pR->GetClips ();
+	pInfo->peak = pR->GetPeak ();
+	pInfo->save = pRec->GetSave ();
+	pInfo->save_error = pRec->GetSaveError ();
+	pInfo->save_done = (double) pRec->GetSaveDone ();
+	pInfo->save_total = (double) pRec->GetSaveTotal ();
+	pInfo->save_clips = pRec->GetSaveClips ();
+	pInfo->save_runs = pRec->GetSaveRuns ();
+	pInfo->save_us = pRec->GetSaveMicros ();
+}
+
+int md_record_save (const char *pPath, int b16)
+{
+	if (pPath == 0)
+	{
+		return CRecording::ErrorFormat;
+	}
+	return s_pSynth->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32);
+}
+
+void md_record_abort (void)
+{
+	s_pSynth->GetRecording ()->RequestAbort ();
+}
+
+void md_record_abort_on_panic (int bAbort)
+{
+	s_pSynth->SetRecordAbortOnPanic (!!bAbort);
+}
+
+int md_test_record_slice (void)
+{
+	s_pSynth->RecordSlice ();
+	return s_pSynth->GetRecording ()->IsSaving () ? 1 : 0;
+}

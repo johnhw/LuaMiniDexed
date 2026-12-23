@@ -1014,6 +1014,51 @@ tuning.keymap = "SD:/tuning/mykeys.kbm"         -- optional
 tuning.offset = 0                                -- cents, every TG
 ```
 
+### Recording
+
+MiniDexed can record its output: the whole mix, after the effects, as it plays. The
+recording is kept in memory, and written to a WAV file when it stops.
+
+```lua
+record.mode = "once"          -- off (the default), once or loop
+record.seconds = 600          -- once: the longest; loop: what a save keeps
+record.format = "float"       -- float (32-bit) or 16
+record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:"
+record.folder = "recordings"  -- the files: recordings/rec0001.wav, rec0002.wav, ...
+record.prefix = "rec"
+record.save_on_stop = true    -- once: a stop saves at once
+record.abort_on_panic = true  -- a MIDI panic stops a save
+record.reserve_mb = 96        -- memory left for everything else
+```
+
+- **once** records from a start until a stop, then saves (or until the memory is full).
+- **loop** records all the time, and a save keeps the last `record.seconds`: for when
+  something good happened and nobody pressed record.
+
+Start, stop and save with the actions `record_toggle`, `record_start`, `record_stop`,
+`record_save` and `record_abort` (on a button, a MIDI note or CC, a game pad: see
+[Controls](#controls)), or from a script (`record.start()`, [Using Lua](using_lua.md#recording)).
+
+**While a file is written, the sound is muted and the instrument waits.** The display
+shows the save's progress. On a card with 32 KB clusters a minute of stereo takes about
+2 seconds as float, 1 as 16-bit. A panic message (All Sound Off, All Notes Off, System
+Reset) or `record_abort` stops a save; its file is removed, and the recording is kept
+to save again. A reset forgets the recording.
+
+**Memory:** stereo takes 23 MB a minute (float). A Pi 4 with 1 GB holds about 35
+minutes, one with 2 GB about 40 more, as much as the free memory allows; `record.seconds`
+is cut down to fit, and the log says so.
+
+**The card:** the release's image has 32 KB clusters. A card you formatted yourself with
+small clusters (Windows' default for small cards is 4 KB or less; a 256 MB partition has
+512 bytes) takes longer to save to: reserving the file's space is the slow part.
+`sdfast=1` in `cmdline.txt` runs the card at 50 MHz instead of 25, if it says it can:
+writes about 20% faster, reads twice as fast. It is off by default, since not every
+card is reliable at it; if the Pi does not start with it, delete it from `cmdline.txt`
+on a computer.
+
+A WAV file holds at most 4 GB (about 3 hours of stereo float).
+
 ### Safety
 
 **Problems** are what MiniDexed left out or could not do: a setting, a performance

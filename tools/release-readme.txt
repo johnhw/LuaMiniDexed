@@ -36,8 +36,9 @@ whole performances in a web browser, with the Pi's own sound engine. Run
 A. From the image (the easiest way; this erases the card)
 
    1. Unzip MiniDexed-@VERSION@-image.zip.
-   2. Write MiniDexed-@VERSION@.img to a microSD card (any size from 256 MB up)
-      with one of these:
+   2. Write MiniDexed-@VERSION@.img to a microSD card of 8 GB or more with one
+      of these (the image is 7.5 GB, nearly all of it empty: writing takes
+      5-15 minutes, as the tools write every byte):
       - Raspberry Pi Imager (https://www.raspberrypi.com/software/): choose
         "Choose OS" > "Use custom", pick the .img file, then pick the card and
         "Write". If it offers OS customisation, say "No": it does not apply.
@@ -46,15 +47,23 @@ A. From the image (the easiest way; this erases the card)
       - On Linux or macOS, with dd. Make sure /dev/sdX is the card: dd will
         overwrite whatever disk it is given.
           sudo dd if=MiniDexed-@VERSION@.img of=/dev/sdX bs=4M conv=fsync
-   3. The card has one FAT32 partition of 256 MB named MINIDEXED. The rest of
-      a bigger card is left unused, which is fine. To use the whole card, copy
+   3. The card has one FAT32 partition of 7.5 GB named MINIDEXED, with room
+      for hours of recordings. The rest of a bigger card is left unused,
+      which is fine. To use the whole card, or a card smaller than 8 GB, copy
       the files instead (B).
 
 B. From the files (for tinkering: to update a card, or to use the whole card)
 
    1. Format the card as FAT32. Cards of 64 GB or more come formatted as exFAT,
       which the Pi cannot boot from; Raspberry Pi Imager's "Erase" option
-      formats one as FAT32.
+      formats one as FAT32. For recordings, choose 32 KB clusters
+      ("allocation unit size") if you can; small clusters make saving a
+      recording slow:
+      - Windows (cards up to 32 GB): format X: /FS:FAT32 /A:32K /Q
+        (larger cards: a FAT32 formatting tool, as Windows will not)
+      - macOS: sudo newfs_msdos -F 32 -c 64 -v MINIDEXED /dev/rdiskNs1
+        (diskutil list shows N; unmount the card first)
+      - Linux: sudo mkfs.vfat -F 32 -s 64 -n MINIDEXED /dev/sdX1
    2. Unzip MiniDexed-@VERSION@-files.zip, and copy everything inside its
       sdcard/ folder to the root of the card.
    3. When updating a card, your own minidexed.lua, performance.lua,
