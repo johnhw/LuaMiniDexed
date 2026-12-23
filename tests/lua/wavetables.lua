@@ -256,6 +256,16 @@ function M.run(log)
   check(worst < 1e-4, "defined again: the operator plays the new table")
   check(waves.define("W5", function() return { 1 } end) == nil and waves.define("a b", function() end) == nil
         and waves.define("x", 3) == nil, "waves.define: refuses a built-in, a bad name, no function")
+  -- (a voice table could then not be read: "level: not a parameter of W1")
+  local refused = true
+  for _, field in ipairs { "level", "fine", "wave", "rates", "tx81z", "eg_shift", "random_pitch" } do
+    local def = { { name = field, slot = 2, max = 9 } }
+    if waves.define("clash", function() return { 1 } end, def) or waves.define_morph("clash", { 1 }, { 1 }, def[1]) then
+      refused = false
+    end
+  end
+  check(refused and patch.from_table { ops = { { level = 80, fine = 2 } } },
+        "waves.define: refuses a parameter named as an operator's field")
   check(waves.define("bad", function() return { 0, 0 } end) == waves.FirstScript + 1, "a silent wave: defined")
   local cached = {}
   for slot, k in pairs(waves.table_keys()) do cached[slot] = k end

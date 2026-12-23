@@ -278,7 +278,6 @@ function M.assign(tg, op, ext)
     -- (a second table that cannot be made: the first alone)
     local s2, err2 = M.table_slot(w, p1, p2, tg, op, true, slot)
     slot2, err = s2 or 0, err2 and ("its first table alone: " .. err2)
-    native.md_tg_op_table_set(tg, op, slot)     -- (in case it was taken back: table_slot)
   end
   native.md_tg_op_table2_set(tg, op, slot2)
   if err and not warned[err] then
@@ -306,6 +305,16 @@ function M.table_keys() return keys end
 ---------------------------------------------------------------------------
 -- Scripts' waves
 
+-- A name an operator's table in a voice already has (patch.lua): a wave's
+-- parameter of that name would make every other wave's operator with the
+-- field an error
+local Lists = { rates = true, levels = true, tx81z = true }
+local function voice_field(name)
+  local voices = require "voices"
+  local f = voices.VoiceField[name]
+  return Lists[name] or voices.OpField[name] or (f and f.ext)
+end
+
 -- The arguments of define (a table wave), or of define_morph with morph
 -- set (a and b as functions); else nil and an error
 local function definition(name, harmonics, params, morph)
@@ -319,6 +328,9 @@ local function definition(name, harmonics, params, morph)
     if type(p.name) ~= "string" or (p.slot ~= 1 and p.slot ~= 2) or type(p.max) ~= "number"
        or p.max > 99 or (p.min or 0) < 0 or (p.min or 0) > p.max then
       return nil, name .. ": a parameter is { name = , slot = 1 or 2, min = , max = (99 at most), default = }"
+    end
+    if voice_field(p.name) then
+      return nil, ("%s: parameter %s: a voice's operator has a field of that name"):format(name, p.name)
     end
     if morph and p.slot == 1 and p.name ~= "amount" then
       return nil, name .. ": a morph wave's slot 1 is its amount (the mix)"

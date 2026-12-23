@@ -484,7 +484,8 @@ end, { { name = "count", slot = 1, min = 1, max = 16, default = 16, label = "Har
 require("synth").set_wave(1, 1, "saw", { count = 8 })
 ```
 
-A parameter is `{ name, slot = 1 or 2, min, max (99 at most), default, label }`. The
+A parameter is `{ name, slot = 1 or 2, min, max (99 at most), default, label }`. Its name
+can't be one a voice's operator already has (`level`, `fine`, `wave`...). The
 wave appears in the menus, and voices and performances store it by name. Defining it
 again (say, after editing the script) changes every operator playing it. When the
 script is unloaded, those operators play the sine. A performance or voice that names a
