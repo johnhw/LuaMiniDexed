@@ -43,6 +43,9 @@ function M.run(log)
     end
   end
 
+  -- (the CPU guard off meanwhile: on a Pi just started its own cap may be on)
+  local guard = require "cpuguard"
+  guard.stop()
   local full = N.md_tg_voices(1)                -- engine.polyphony
   if full < 8 then
     h:add("too few voices")
@@ -111,6 +114,8 @@ function M.run(log)
   check(N.md_tg_voices(2) == full, "TG 2 as it was")
 
   N.md_tg_control(1, 3, 0)
+  local config = require "config"
+  if config.current then guard.configure(config.current) end
   log(("%d failed checks"):format(failed))
   log("hash " .. h:hex())
   return failed == 0

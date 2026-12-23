@@ -78,7 +78,13 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   - **empty folders:** an upload of files only leaves out `performance/006_Empty`
     (`perffile`).
 
-  A card left from an older version fails many more: refresh it first.
+  With a USB keyboard and a gamepad plugged in, four more differ: `smoke` and `queue` (their
+  own keyboard's events), `gamepad` (the real pad answers besides the test's) and `hardware`.
+
+  A card left from an older version fails many more: refresh it first. The last whole run
+  was 57a51c8 on 23 December 2026 (52 minutes): only the differences above, and
+  `voiceguard`, which failed as the CPU guard had capped the notes on a Pi just started
+  (the test stops the guard now; run again it passed, with QEMU's hash).
 - `tests/hw/load.sh`: the audio load, 16 TGs × 32 notes with every effect, against the
   2666 µs a chunk plays for; options for each engine, wave and a soak with FTP traffic.
 - `tests/hw/synthbench.lua`: the synth engine alone, its time and a hash of its output (its
