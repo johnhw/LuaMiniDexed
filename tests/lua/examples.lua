@@ -457,8 +457,17 @@ function M.run(log)
     check("dx7eg: held by the pedal", down(), "62")
     inject(0xB0, 64, 0)
     check("dx7eg: the pedal up, released", down(), "")
-    -- a panic: the notes up
+    -- Reset All Controllers leaves the notes; a key no TG plays (below the
+    -- note limits) takes no TG's note
     inject(0x90, 64, 100)
+    inject(0xB0, 121, 0)
+    check("dx7eg: Reset All Controllers, still down", down(), "64")
+    synth.note_limits(1, 48, 96)
+    inject(0x90, 30, 100)
+    check("dx7eg: a key below the limits, the note kept", down(), "64")
+    inject(0x80, 30, 0)
+    synth.note_limits(1, 0, 127)
+    -- a panic: the notes up
     require("midi").panic()
     check("dx7eg: a panic, released", down(), "")
     menu.event("down")                  -- Off

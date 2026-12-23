@@ -387,14 +387,18 @@ local function key_up(tg)
   native.md_tg_keyup(tg, p.note)
 end
 
--- The TG for a new note: the one free longest, else the oldest note's
-local function choose()
+-- The TG for a new note (of those that play it: their note limits): the
+-- one free longest, else the oldest note's; nil if none plays it (then no
+-- note is taken from a TG)
+local function choose(note)
   local best, best_t
   for _, tg in ipairs(group) do
-    local p = playing[tg]
-    if not p then return tg end
-    local t = p.up and p.up - 1e12 or p.t0    -- (a free one before any held)
-    if not best_t or t < best_t then best, best_t = tg, t end
+    if engine_note(tg, note) then
+      local p = playing[tg]
+      if not p then return tg end
+      local t = p.up and p.up - 1e12 or p.t0  -- (a free one before any held)
+      if not best_t or t < best_t then best, best_t = tg, t end
+    end
   end
   if best and not playing[best].up then key_up(best) end
   return best
@@ -476,10 +480,9 @@ end
 hooks.on("midi.note_on", function(ch, note, velocity)
   if not ours(ch) then return end
   if velocity == 0 then return note_off(ch, note) end
-  local tg = choose()
-  if not tg then return end
-  key_down(tg, note, velocity)
-  return true
+  local tg = choose(note)
+  if tg then key_down(tg, note, velocity) end
+  return true                           -- (none plays it: not to the engine either)
 end)
 hooks.on("midi.note_off", note_off)
 
@@ -504,9 +507,16 @@ hooks.on("midi.program", function(ch)
   stop()
 end)
 
--- A panic (the engine has silenced the notes): the script's notes up, with
+-- A panic that ended the notes (System Reset; All Sound Off or All Notes
+-- Off on the channel, the latter unless midi.ignore_all_notes_off; not
+-- Reset All Controllers, which leaves them): the script's notes up, with
 -- their release curves, and the pedal off
-hooks.on("midi.panic", function()
+hooks.on("midi.panic", function(ch, cc)
+  if ch ~= nil then
+    if cc == 121 or not ours(ch) then return end
+    local m = config.current.midi
+    if cc == 123 and m and m.ignore_all_notes_off then return end
+  end
   sustain = false
   for tg, p in pairs(playing) do
     if not p.up then key_up(tg) end
