@@ -19,9 +19,13 @@
 --   On      on or off
 --
 -- Give the TGs a MIDI channel of their own: the script takes that
--- channel's notes and gives each to a TG itself. Turn it off before saving
+-- channel's notes (every channel's, if the first TG is on Omni) and its
+-- sustain pedal, and gives each note to a TG itself, with that TG's note
+-- limits, note shift and the voice's transpose. Turn it off before saving
 -- the performance (the voice in the TGs has its EGs opened up while it is
--- on); loading a performance turns it off.
+-- on); loading a performance, or a program change on the channel, turns
+-- it off. A note given a TG that is still sounding the one before (its
+-- release: a curve moves the whole TG) cuts that one short.
 --
 -- How close it comes: the gain moves in 0.75 dB steps (as the DX7's output
 -- level), and the curve is read once an audio buffer (2.7 ms at 48 kHz,
@@ -298,12 +302,15 @@ local curves = require "curves"
 
 local cfg = { tg = 1, voices = 1, on = false }
 local config = require "config"
+local targets = require "targets"
+local channels = require "channels"
 local Rate = config.current.sound.sample_rate
 local Lead = select(2, config.audio_chunk(config.current)) / 2000      -- (half a buffer, ms)
 local Limit = floor(60 * Rate / Model.Block)    -- (an EG still moving after a minute: held there)
 
 local group = {}        -- the TGs playing: { tg, ... }
-local saved = {}        -- [tg] = { voice, ext } as they were
+local saved = {}        -- [tg] = { voice, ext, op_mask } as they were
+local open              -- the voice with its EGs opened, as the TGs were given it
 local ops = {}          -- [op] = { rates, levels } of the voice played (nil: left alone)
 local voice             -- its bytes
 local slots = {}        -- [tg][op] = the curve's slot
@@ -320,21 +327,48 @@ local function envs(op, note, velocity)
          Model.env(r2, l2, ol, rs, Rate)
 end
 
+local warned = {}
+local function warn(what)
+  if not warned[what] then warned[what] = true print("dx7eg: " .. what) end
+end
+
 local function play_curves(tg, fn)
   slots[tg] = slots[tg] or {}
   for op = 1, 6 do
     if ops[op] then
       local pts = fn(op)
-      slots[tg][op] = curves.play { target = ("op%d.gain"):format(op), tg = tg, points = pts,
-                                    interp = "linear", slot = slots[tg][op] }
+      local slot, err = curves.play { target = ("op%d.gain"):format(op), tg = tg, points = pts,
+                                      interp = "linear", slot = slots[tg][op] }
+      if slot then slots[tg][op] = slot else warn(("OP%d's curve: %s"):format(op, tostring(err))) end
     end
   end
 end
 
+-- The note the engine plays for a key on tg (its note limits and shift,
+-- synthengine.cpp's ApplyNoteLimits, and the voice's transpose: Synth_Dexed's
+-- keydown), or nil if it plays none
+local function engine_note(tg, note)
+  local s = synth.tg_state(tg)
+  if s then
+    if note < (s.note_low or 0) or note > (s.note_high or 127) then return nil end
+    note = note + (s.note_shift or 0)
+    if note < 0 or note > 127 then return nil end
+  end
+  note = note + voice[144] - 24
+  return note >= 0 and note or nil
+end
+
+local function cut(tg)                  -- (the TG's notes silenced at once)
+  native.md_tg_control(tg, targets.Control.panic, 0)
+end
+
 local function key_down(tg, note, velocity)
-  playing[tg] = { note = note, velocity = velocity, t0 = now() }
+  local played = engine_note(tg, note)
+  if not played then return end
+  if playing[tg] then cut(tg) end       -- (its release: the new curve is the TG's)
+  playing[tg] = { note = note, played = played, velocity = velocity, t0 = now() }
   play_curves(tg, function(op)
-    local target, own = envs(op, note, velocity)
+    local target, own = envs(op, played, velocity)
     return (Model.curve(target, own, Rate, Limit, Lead))
   end)
   native.md_tg_keydown(tg, note, velocity)
@@ -345,7 +379,7 @@ local function key_up(tg)
   p.up, p.held = now(), false
   local blocks = floor((p.up - p.t0) * Rate / 1e6 / Model.Block)
   play_curves(tg, function(op)
-    local target, own = envs(op, p.note, p.velocity)
+    local target, own = envs(op, p.played, p.velocity)
     target:skip(blocks) own:skip(blocks)        -- (where they are now)
     target:keyup() own:keyup()
     return (Model.curve(target, own, Rate, Limit, Lead))
@@ -362,19 +396,27 @@ local function choose()
     local t = p.up and p.up - 1e12 or p.t0    -- (a free one before any held)
     if not best_t or t < best_t then best, best_t = tg, t end
   end
-  if not playing[best].up then key_up(best) end
+  if best and not playing[best].up then key_up(best) end
   return best
 end
 
+-- Off: the TGs as they were. Their notes, held or releasing, are cut: the
+-- curves gone, a note would jump to its opened EG's level. A TG whose voice
+-- is no longer the opened one (another voice loaded into it meanwhile)
+-- keeps that voice.
 local function stop()
-  for tg, p in pairs(playing) do
-    if not p.up then native.md_tg_keyup(tg, p.note) end
-  end
+  for tg in pairs(playing) do cut(tg) end
   for _, s in pairs(slots) do
     for _, slot in pairs(s) do curves.stop(slot) end
   end
-  for tg, v in pairs(saved) do synth.voice_load(tg, v[1], v[2]) end
-  group, saved, ops, slots, playing = {}, {}, {}, {}, {}
+  for tg, v in pairs(saved) do
+    if open and ffi.string(synth.voice_bytes(tg), 156) == ffi.string(open, 156) then
+      synth.voice_load(tg, v[1], v[2])
+      if v[3] then synth.op_mask(tg, v[3]) end
+    end
+  end
+  group, saved, ops, slots, playing, open = {}, {}, {}, {}, {}, nil
+  sustain = false
 end
 
 local function start()
@@ -384,7 +426,7 @@ local function start()
   local v, ext = synth.voice_bytes(ref), synth.voice_ext(ref)
   voice = {}
   for i = 0, 155 do voice[i] = v[i] end
-  local open = ffi.new("uint8_t[?]", 156)
+  open = ffi.new("uint8_t[?]", 156)
   ffi.copy(open, v, 156)
   for op = 1, 6 do
     local r, l, off = Model.op(voice, op)
@@ -399,33 +441,50 @@ local function start()
   for tg = ref, min(ref + cfg.voices - 1, synth.tg_count()) do
     group[#group + 1] = tg
     local sv, se = synth.voice_bytes(tg), synth.voice_ext(tg)
-    saved[tg] = { ffi.new("uint8_t[?]", 156), ffi.new("uint8_t[?]", ffi.sizeof(se)) }
+    local mask = synth.tg_state(tg) and synth.tg_state(tg).op_mask
+    saved[tg] = { ffi.new("uint8_t[?]", 156), ffi.new("uint8_t[?]", ffi.sizeof(se)), mask }
     ffi.copy(saved[tg][1], sv, 156)
     ffi.copy(saved[tg][2], se, ffi.sizeof(se))
     synth.voice_load(tg, open, ext)
+    if mask then synth.op_mask(tg, mask) end    -- (voice_load turns every operator on)
   end
+  if synth.channel(ref) == channels.Disabled then warn("TG" .. ref .. " has no MIDI channel") end
 end
 
-local function ours(ch) return cfg.on and synth.channel(cfg.tg) == ch end
+local function ours(ch)
+  if not cfg.on then return false end
+  local c = synth.channel(cfg.tg)
+  return c == ch or c == channels.Omni
+end
 
+-- A key up: the notes the script started on that key (others, such as
+-- ones held from before it was on, go on to the engine as they would)
 local function note_off(ch, note)
   if not ours(ch) then return end
+  local mine = false
   for tg, p in pairs(playing) do
-    if p.note == note and not p.up and not p.held then
-      if sustain then p.held = true else key_up(tg) end
+    if p.note == note and not p.up then
+      mine = true
+      if not p.held then
+        if sustain then p.held = true else key_up(tg) end
+      end
     end
   end
-  return true
+  return mine or nil
 end
 
 hooks.on("midi.note_on", function(ch, note, velocity)
   if not ours(ch) then return end
   if velocity == 0 then return note_off(ch, note) end
-  key_down(choose(), note, velocity)
+  local tg = choose()
+  if not tg then return end
+  key_down(tg, note, velocity)
   return true
 end)
 hooks.on("midi.note_off", note_off)
 
+-- The sustain pedal: the script's (the engine's would hold the notes as
+-- well, past the release curves)
 hooks.on("midi.cc", function(ch, cc, value)
   if cc ~= 64 or not ours(ch) then return end
   sustain = value >= 64
@@ -434,11 +493,24 @@ hooks.on("midi.cc", function(ch, cc, value)
       if p.held then key_up(tg) end
     end
   end
+  return true
 end)
 
+-- A program change loads another voice into the TG: off first (the voice
+-- that was there given back), then the change goes on
+hooks.on("midi.program", function(ch)
+  if not ours(ch) then return end
+  cfg.on = false
+  stop()
+end)
+
+-- A panic (the engine has silenced the notes): the script's notes up, with
+-- their release curves, and the pedal off
 hooks.on("midi.panic", function()
-  for _, p in pairs(playing) do p.up = p.up or now() end
   sustain = false
+  for tg, p in pairs(playing) do
+    if not p.up then key_up(tg) end
+  end
 end)
 
 hooks.on("performance.applied", function()

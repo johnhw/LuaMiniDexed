@@ -435,6 +435,7 @@ function M.run(log)
   each("dx7eg", function()
     local ffi_ = require "ffi"
     local before = ffi_.string(synth.voice_bytes(1), 156)
+    synth.op_mask(1, 0x3e)              -- (OP1 off: kept through On and Off)
     check("dx7eg: menu", go("/DX7 EG/On"), true)
     menu.event("up")                    -- On
     local opened = true
@@ -447,8 +448,23 @@ function M.run(log)
     pump(50)
     inject(0x80, 60, 0)
     check("dx7eg: released", down(), "")
+    check("dx7eg: the operators on as they were", synth.tg_state(1).op_mask, 0x3e)
+    -- the pedal is the script's: a note held by it, released by it
+    inject(0xB0, 64, 127)
+    inject(0x90, 62, 100)
+    inject(0x80, 62, 0)
+    pump(20)
+    check("dx7eg: held by the pedal", down(), "62")
+    inject(0xB0, 64, 0)
+    check("dx7eg: the pedal up, released", down(), "")
+    -- a panic: the notes up
+    inject(0x90, 64, 100)
+    require("midi").panic()
+    check("dx7eg: a panic, released", down(), "")
     menu.event("down")                  -- Off
     check("dx7eg: the voice as it was", ffi_.string(synth.voice_bytes(1), 156) == before, true)
+    check("dx7eg: the operators on as they were, off", synth.tg_state(1).op_mask, 0x3e)
+    synth.op_mask(1, 0x3f)
   end)
 
   each("lfos", function()

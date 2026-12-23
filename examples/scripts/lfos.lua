@@ -55,11 +55,20 @@ local Routes = {
 
 local made = {}         -- the routes made
 local taken = false     -- LFOs 4-8 are ours
+local named = false     -- the "vibrato" source is ours (another script's is left)
+
+local function source_owner(name)
+  for _, s in ipairs(modmatrix.sources()) do
+    if s.name == name then return s.owner end
+  end
+  return nil
+end
 
 local function give_back()
   for _, r in ipairs(made) do modmatrix.remove(r) end
   made = {}
-  modmatrix.source("vibrato", nil)
+  if named and source_owner("vibrato") == named then modmatrix.source("vibrato", nil) end
+  named = false
   if taken then
     -- the performance's LFOs again (or none)
     local m = modmatrix.get()
@@ -84,6 +93,7 @@ local function apply()
   modmatrix.source("vibrato", function(now)
     return modmatrix.value("lfo8", nil, now) * modmatrix.value("mod_wheel", nil, now)
   end)
+  named = source_owner("vibrato")
   local depth = cfg.depth / 50
   for _, r in ipairs(Routes) do
     local spec = { source = r.source, target = r.target, depth = r.depth * depth, tg = cfg.tg }
