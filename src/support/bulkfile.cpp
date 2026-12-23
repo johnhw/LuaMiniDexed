@@ -20,14 +20,13 @@
 #include "bulkfile.h"
 #include <fatfs/diskio.h>
 #include <string.h>
+#include <new>
 
 CBulkFile::CBulkFile (void)
 :	m_bOpen (false),
 	m_pMap (0),
 	m_nRuns (0),
 	m_nNextRun (0),
-	m_nContiguous (0),
-	m_nContiguousSectors (0),
 	m_nTarget (0),
 	m_nReserved (0),
 	m_Phase (PhaseReady)
@@ -52,7 +51,6 @@ FRESULT CBulkFile::Open (const char *pPath, uint64_t nBytes)
 	strcpy (m_Path, pPath);
 	m_nRuns = 0;
 	m_nNextRun = 0;
-	m_nContiguous = m_nContiguousSectors = 0;
 	Rewind ();
 
 	// The room first: a file that cannot be finished is not begun
@@ -85,7 +83,7 @@ FRESULT CBulkFile::Open (const char *pPath, uint64_t nBytes)
 	m_bOpen = true;
 	m_nTarget = nBytes;
 	m_nReserved = 0;
-	m_Phase = nBytes > 0 ? PhaseExpand : PhaseReady;
+	m_Phase = nBytes > 0 ? PhaseFind : PhaseReady;
 
 	return FR_OK;
 }
@@ -100,32 +98,23 @@ int CBulkFile::Reserve (void)
 	{
 		return -(int) FR_INVALID_OBJECT;
 	}
-	FATFS *pFS = m_File.obj.fs;
 	FRESULT r;
 	switch (m_Phase)
 	{
 	case PhaseReady:
 		return 1;
 
-	case PhaseExpand:
-		// One piece if the volume has it (quicker to find than a chain is
-		// to make)
-		if (f_expand (&m_File, (FSIZE_t) m_nTarget, 1) == FR_OK)
-		{
-			m_nContiguous = pFS->database + (uint64_t) pFS->csize * (m_File.obj.sclust - 2);
-			m_nContiguousSectors = (m_nTarget + SectorBytes - 1) / SectorBytes;
-			m_nRuns = 1;
-			m_nReserved = m_nTarget;
-			m_Phase = PhaseReady;
-
-			return 1;
-		}
+	case PhaseFind:
+		// One run if the volume has it: only found (the 0), the chain
+		// below then begins there. (None, or an error: the chain as it
+		// comes, and it tells.) f_expand would make the whole chain at
+		// once: seconds, with small clusters
+		f_expand (&m_File, (FSIZE_t) m_nTarget, 0);
 		m_Phase = PhaseChain;
 
 		return 0;
 
 	case PhaseChain:
-		// Else a chain, a step at a time
 		{
 			uint64_t nTo = m_nReserved + ReserveStep < m_nTarget ? m_nReserved + ReserveStep : m_nTarget;
 			r = f_lseek (&m_File, (FSIZE_t) nTo);
@@ -143,7 +132,7 @@ int CBulkFile::Reserve (void)
 		// and its map
 		if (m_pMap == 0)
 		{
-			m_pMap = new DWORD[MapEntries];
+			m_pMap = new (std::nothrow) DWORD[MapEntries];
 		}
 		if (m_pMap != 0)
 		{
@@ -202,14 +191,8 @@ FRESULT CBulkFile::Close (void)
 		return FR_INVALID_OBJECT;
 	}
 	m_bOpen = false;
-	if (m_nRuns > 0)
-	{
-		disk_ioctl (m_File.obj.fs->pdrv, CTRL_SYNC, 0);
-	}
-	FRESULT r = f_sync (&m_File);
-	FRESULT r2 = f_close (&m_File);
 
-	return r != FR_OK ? r : r2;
+	return f_close (&m_File);		// (it syncs the volume: the space reserved changed the file)
 }
 
 void CBulkFile::Abort (void)
@@ -225,23 +208,11 @@ void CBulkFile::Abort (void)
 
 bool CBulkFile::NextRun (uint64_t *pSector, uint64_t *pSectors)
 {
-	FATFS *pFS = m_File.obj.fs;
-	if (m_nContiguousSectors != 0)
-	{
-		if (m_nNextRun > 0)
-		{
-			return false;
-		}
-		m_nNextRun = 1;
-		*pSector = m_nContiguous;
-		*pSectors = m_nContiguousSectors;
-
-		return true;
-	}
 	if (m_pMap == 0 || m_nNextRun >= m_nRuns)
 	{
 		return false;
 	}
+	FATFS *pFS = m_File.obj.fs;
 	DWORD nClusters = m_pMap[1 + 2 * m_nNextRun];
 	DWORD nFirst = m_pMap[2 + 2 * m_nNextRun];
 	m_nNextRun++;
