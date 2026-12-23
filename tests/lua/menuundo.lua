@@ -14,6 +14,9 @@
 --      Several loads in one pass: each step counted from the one asked for;
 --      undone and redone, the current performance and its file too. A save,
 --      a delete refused: said once done, not before.
+--   3b. Unison: the TGs it took back as they were; its Detune leaves the
+--      other TGs' voices (and a note held on one) alone. A note limit set by
+--      a key, and Split's: a step each, asked for on the item shown only.
 --   4. Ctrl+Z and Ctrl+Y on the PC keyboard; the actions; a device list
 --      not one of the menu's names, back.
 --   5. A performance loaded otherwise than by the menus clears it all.
@@ -250,6 +253,73 @@ function M.run(log)
       check("delete: refused, and why", (select(3, menu.shown_text())),
             "the default performance cannot be deleted")
       menu.event("back")
+    end
+  end
+
+  -- 3b. unison, note limits
+  if N.md_tg_count() >= 3 then
+    local was = {}
+    for t = 1, 3 do
+      was[t] = { channel = S.get(t, "channel"), detune = S.get(t, "detune"), pan = S.get(t, "pan"),
+                 voice = S.get(t, "voice"), low = S.get(t, "note_low"), high = S.get(t, "note_high") }
+    end
+    S.set(2, "channel", 5)
+    S.set(2, "pan", 10)
+    S.set(2, "voice", 7)
+    S.voice_set(2, "feedback", 3)
+    S.set(1, "detune", -7)
+    menu.undo_clear()
+    menu.go("/TG1/Unison/Voices")
+    menu.event("up")
+    menu.event("up")
+    check("unison: TG2 taken", S.get(2, "channel") == S.get(1, "channel")
+          and S.voice_name(2) == S.voice_name(1), true)
+    S.set(2, "channel", 5)                              -- (a channel of its own: its note alone)
+    local function down() return select(2, S.voice_count(2)) end
+    local function wait_down(n)
+      local limit = N.md_clock_us() + 3000000
+      while down() ~= n and N.md_clock_us() < limit do N.md_watchdog_kick() end
+      return down()
+    end
+    S.note_on(2, 60, 100)
+    wait_down(1)
+    menu.go("/TG1/Unison/Detune")
+    menu.event("up")
+    check("unison: detuned", S.get(1, "detune") .. " " .. S.get(3, "detune"), "-1 1")
+    check("unison: the note held plays on", down(), 1)
+    S.note_off(2, 60)
+    wait_down(0)
+    menu.undo()
+    check("unison: the detune undone", S.get(1, "detune"), 0)
+    menu.undo()
+    menu.undo()
+    check("unison undone: TG2 as it was", S.get(2, "channel") .. " " .. S.get(2, "pan") .. " "
+          .. S.get(2, "voice") .. " " .. S.voice_get(2, "feedback"), "5 10 7 3")
+    check("unison undone: TG1's detune", S.get(1, "detune"), -7)
+    check("unison undone: one voice", (select(3, menu.shown_text())), "1")
+
+    local hooks = require "hooks"
+    menu.undo_clear()
+    menu.go("/TG1/Note Limits/Low")
+    menu.event("select")
+    menu.go("/TG2/Note Limits/Split")
+    check("split: not Low's wait", (select(3, menu.shown_text())) ~= "Play a key", true)
+    menu.event("select")
+    check("split: waits", (select(3, menu.shown_text())), "Play a key")
+    S.set(1, "channel", 5)
+    S.set(1, "note_low", 0)
+    S.set(1, "note_high", 127)
+    S.set(2, "note_low", 0)
+    hooks.run("midi.note_on", 5, 60, 100, 0)
+    check("split at 60", S.get(1, "note_high") .. " " .. S.get(2, "note_low"), "59 60")
+    check("split: a step", counts(), "1/0")
+    menu.undo()
+    check("split undone", S.get(1, "note_high") .. " " .. S.get(2, "note_low"), "127 0")
+    for t, w in ipairs(was) do
+      S.set(t, "voice", w.voice)
+      for _, k in ipairs { "channel", "detune", "pan" } do S.set(t, k, w[k]) end
+      S.set(t, "note_low", w.low)
+      S.set(t, "note_high", w.high)
     end
   end
 

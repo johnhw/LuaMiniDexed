@@ -38,6 +38,20 @@ function M.install(H, E)
     S.note_limits(tg, low or st.note_low, high or st.note_high, st.note_shift)
   end
 
+  -- Every TG's limits, for undo (Split changes several)
+  local function every_limits()
+    local list = {}
+    for t = 1, s.tgs do
+      local st = S.tg_state(t)
+      list[t] = { st.note_low, st.note_high }
+    end
+    return list
+  end
+  local function set_every_limits(list)
+    for t, x in ipairs(list) do set_limits(t, x[1], x[2]) end
+    flush()
+  end
+
   local learn_key
   local Notes                   -- (the note items' source, below)
 
@@ -46,9 +60,14 @@ function M.install(H, E)
     hooks.off("midi.note_on", learn_key)
   end
 
+  -- Waiting for a key for TG tg's item param (not for one left meanwhile)
+  local function waiting(tg, param)
+    return learning and learning.tg == tg and learning.param == param
+  end
+
   -- Select on a key item: waits for a key, or stops waiting
   local function toggle_learning(tg, param)
-    if learning then
+    if waiting(tg, param) then
       stop_learning()
     else
       learning = { tg = tg, param = param, parent = s.parent, item = s.item }
@@ -63,6 +82,7 @@ function M.install(H, E)
     if s.parent ~= l.parent or s.item ~= l.item or this_tg() ~= l.tg then
       return                    -- the menu moved on: the note plays
     end
+    E.note_whole("note limits", every_limits, set_every_limits)
     local tg = l.tg
     local st = S.tg_state(tg)
     if l.param == "low" then
@@ -137,17 +157,17 @@ function M.install(H, E)
       end
       local st = S.tg_state(tg)
       screen("TG" .. tg, item_name(),
-        learning and "Play a key" or F.note(st.note_low) .. ".." .. F.note(st.note_high),
+        waiting(tg, "split") and "Play a key" or F.note(st.note_low) .. ".." .. F.note(st.note_high),
         false, false)
       return
     end
     if event == "select" and (s.parameter == "low" or s.parameter == "high") then
       toggle_learning(tg, s.parameter)
       event = "update"
-    elseif learning and learning.param == s.parameter and (event == "down" or event == "up") then
+    elseif waiting(tg, s.parameter) and (event == "down" or event == "up") then
       stop_learning()
     end
-    if learning and learning.param == s.parameter and learning.tg == tg then
+    if waiting(tg, s.parameter) then
       if edit_value(event, Notes, tg_shortcut) then
         screen("TG" .. tg, item_name(), "Play a key", false, false)
       end

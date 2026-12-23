@@ -1448,7 +1448,9 @@ do
     value_handler = value_handler, back_later = back_later,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
-    note_value = note_value, noted = noted, show_done = show_done, menu = M,
+    note_value = note_value, noted = noted, note_whole = note_whole,
+    show_done = show_done, voice_state = voice_state, set_voice_state = set_voice_state,
+    menu = M,
   }
   for _, name in ipairs { "menu.text", "menu.notes", "menu.unison" } do
     require(name).install(H, E)
