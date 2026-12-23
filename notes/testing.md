@@ -120,6 +120,7 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   the default) costs 3-10% more a frame than 128. 32 × 24 takes at most 40% (38% at 128
   frames), so it is safe to 32 TGs; 64 × 24 takes 94% at the worst (72% at 128), too
   close. `tests/hw/load.sh -x 'sound.chunk_size = 128'` measures it.
+- `tests/hw/record.sh`: recording on the Pi over telnet: a held note recorded, saved as float and 16-bit (timed), fetched and checked (length, pitch); an abort, loop mode, underruns.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 

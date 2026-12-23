@@ -69,6 +69,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `ansi` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |
 | `config-defaults` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
 | `config-equiv`, `perf-equiv` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and the Soundplantage performances (if in `~/build/Soundplantage`) |
+| `luasyntax` | every Lua file in the repository parses as LuaJIT's Lua 5.1 (no `//` or bitwise operators): the tests, examples and card files the build does not compile |
 | `schema`, `editor-schema` | `tools/schema.json`, `src/config/minidexed.lua` and the patch editor's schema are current (`tools/export-schema.sh` remakes them) |
 | `tgpresets` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
 | `hooks` | `docs/using_lua.md`'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
