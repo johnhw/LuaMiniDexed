@@ -92,6 +92,7 @@ function M.run(log)
     return select(2, synth.voice_count(1))
   end
   synth.set(1, "channel", "off")
+  synth.set(1, "mono", false)
   synth.silence(1)
   check(down() == 0 and synth.note_on(1, 60, 100) and synth.note_on(1, 64, 90), "note_on")
   check(down() == 2, "note_on: two keys down")

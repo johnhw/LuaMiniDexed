@@ -201,7 +201,14 @@ function M.run(log)
   check("offset changed: applied", tuning.offset(), offset + 5)
   check("offset changed: the tuning stays", tuning.get(3)[60], 270)
   config.set("tuning.offset", offset)
-  tuning.set(3, nil)
+
+  -- System Reset: the settings' tuning and offset again
+  tuning.set_offset(offset + 9)
+  tuning.mts(bulk, 408)
+  check("before a System Reset", tuning.offset() == offset + 9 and tuning.custom(3) ~= nil, true)
+  require("midi").input("virtual", 0xFF)
+  check("System Reset: the settings' offset", tuning.offset(), offset)
+  check("System Reset: the settings' scale", tuning.custom(3) == nil and tuning.custom(1) == nil, true)
 
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

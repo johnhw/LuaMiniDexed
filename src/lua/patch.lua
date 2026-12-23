@@ -10,6 +10,9 @@
 --                                 and its extension (nil if none); what it
 --                                 leaves out is INIT VOICE's. nil, err if a
 --                                 value is not valid
+--   patch.unknown_fields(t)       the names in a table that are not a
+--                                 voice's, which from_table passes over:
+--                                 { "algoritm", "ops[2].levl" }
 --   patch.ops_from_ext(ext)       an extension as a performance's ops:
 --                                 { [op] = { wave = "W5", ... } }, only
 --                                 the operators that have one
