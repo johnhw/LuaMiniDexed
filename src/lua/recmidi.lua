@@ -19,10 +19,6 @@
 --                              WAV holds), its time 0 the WAV's first sample:
 --                              the input's track if it was kept, then the
 --                              TGs' if they were
---   recmidi.parse(bytes)       a Standard MIDI File read back (tests):
---                              { format, division, tracks = { { {ms, bytes
---                              (a string, the status first; meta events
---                              FF type ...)}, ... }, ... } }
 --
 -- The file: format 1, SMPTE time, 25 frames a second of 40 ticks (a tick a
 -- millisecond: absolute time with no tempo map, as a DAW lines it up with
@@ -53,6 +49,7 @@
 local ffi = require "ffi"
 local native = require "native"
 local bit = require "bit"
+local held = require "held"
 local band, rshift = bit.band, bit.rshift
 local floor = math.floor
 
@@ -75,7 +72,6 @@ local buf = nil                 -- md_recmidi_event[Capacity], made at the first
 local sysex = {}                -- slot = the SysEx kept there (a string)
 local count = 0                 -- kept since the start (loop: more than are held)
 local loop = false
-local active = false
 local keeping_in, keeping_out = true, true
 local clock_at = native.md_record_clock_at
 local last_frame = -math.huge   -- (the input in the order it came: never before the last)
@@ -132,13 +128,11 @@ function M.start(is_loop, keep_in, keep_out)
   sysex = {}
   last_frame = -math.huge
   device_names, device_index = {}, {}
-  active = true
   attach(keeping_in)
   native.md_record_tg_log(keeping_out and 1 or 0, M.Capacity)
 end
 
 function M.pause()
-  active = false
   attach(false)
   native.md_record_tg_log(0, 0)
 end
@@ -152,8 +146,6 @@ end
 function M.count()
   return math.min(count, M.Capacity)
 end
-
-function M.active() return active end
 
 -- A variable-length quantity
 local function vlq(v)
@@ -190,51 +182,34 @@ local function track(list)
   return "MTrk" .. u32(#body) .. body
 end
 
--- The events that let go what LIST (a track's { tick, bytes }, in order)
--- leaves held, at TICK: note offs, then the pedals up, each on its port
--- and channel, in a fixed order
-local Pedals = { [64] = true, [66] = true, [69] = true }
+-- Adds to LIST (a track's { tick, bytes }, in order) what lets go what it
+-- leaves held, at TICK, each on its port and channel
 local function closing(list, tick)
-  local held, port, ports = {}, 0, {}
+  local h, port = held.new(), 0
   for _, e in ipairs(list) do
-    local b = e[2]
-    local status = b:byte(1)
-    if status == 0xFF and b:byte(2) == 0x21 then
-      port = b:byte(4)
-    elseif status >= 0x80 and status < 0xF0 then
-      local kind, place = band(status, 0xF0), port * 16 + band(status, 15)
-      ports[place] = true
-      if kind == 0x90 or kind == 0x80 then
-        held[place * 256 + b:byte(2)] = kind == 0x90 and b:byte(3) > 0 or nil
-      elseif kind == 0xB0 then
-        local cc, v = b:byte(2), b:byte(3)
-        if Pedals[cc] then
-          held[place * 256 + 128 + cc] = v >= 64 or nil
-        elseif cc == 120 or cc == 123 then          -- (all sound off, all notes off)
-          for k = 0, 127 do held[place * 256 + k] = nil end
-        end
-      end
+    local status, d1, d2, d3 = e[2]:byte(1, 4)
+    if status == 0xFF and d1 == 0x21 then
+      port = d3
+    elseif status < 0xF0 then
+      h:message(port, status, d1, d2)
     end
   end
-  local keys = {}
-  for k in pairs(held) do keys[#keys + 1] = k end
-  table.sort(keys)
-  local out, at = {}, port
-  for _, k in ipairs(keys) do
-    local place, n = floor(k / 256), k % 256
-    if floor(place / 16) ~= at then
-      at = floor(place / 16)
-      out[#out + 1] = { tick, meta(0x21, string.char(at)) }
+  h:let_go(function(place, status, d1)
+    if place ~= port then
+      port = place
+      list[#list + 1] = { tick, meta(0x21, string.char(port)) }
     end
-    local ch = place % 16
-    out[#out + 1] = { tick, n < 128 and string.char(0x80 + ch, n, 64)
-                                    or string.char(0xB0 + ch, n - 128, 0) }
-  end
-  for _, e in ipairs(out) do list[#list + 1] = e end
+    list[#list + 1] = { tick, string.char(status, d1, status < 0x90 and 64 or 0) }
+  end)
+end
+
+local function by_time(a, b)
+  if a.frame ~= b.frame then return a.frame < b.frame end
+  return a.k < b.k
 end
 
 -- What the TGs were given, in [from, to): a list for each TG (1..count) of
--- { frame, k (the order given), bytes }
+-- { frame, k (the order given), bytes }, in order of time
 local function tg_lists(from, to, count)
   local targets = require "targets"
   local synth = require "synth"
@@ -290,53 +265,48 @@ local function tg_lists(from, to, count)
           bytes = char(0xB0 + ch, params[e.a], math.min(math.max(e.b, 0), 127))
         end
       end
-      if bytes then list[#list + 1] = { frame = e.frame, k = i, bytes = bytes } end
+      if bytes then
+        local last = list[#list]
+        -- (in the order given, but for the notes midi.play delays)
+        if last and e.frame < last.frame then list.sort = true end
+        list[#list + 1] = { frame = e.frame, k = i, bytes = bytes }
+      end
     end
+  end
+  for _, list in ipairs(lists) do
+    if list.sort then table.sort(list, by_time) end
   end
   return lists
 end
 
-local function by_time(a, b)
-  if a.frame ~= b.frame then return a.frame < b.frame end
-  return a.k < b.k
-end
-
 function M.smf(from, to, rate, tg_count)
-  local held = math.min(count, M.Capacity)
-  local first = count - held            -- (the oldest kept)
-  -- what falls in [from, to), in order of time (arrival order if equal)
-  local picked = {}
-  for k = first, count - 1 do
-    local slot = k % M.Capacity
-    local e = buf and buf[slot]
-    if e and e.frame >= from and e.frame < to then
-      picked[#picked + 1] = { frame = e.frame, k = k, slot = slot }
-    end
-  end
-  table.sort(picked, by_time)
   local list = { { 0, meta(3, "MIDI in") } }
   local ports, names = {}, {}
   local port = nil
   local body = {}
-  for _, p in ipairs(picked) do
-    local e = buf[p.slot]
-    local tick = floor((p.frame - from) * 1000 / rate + 0.5)
-    if not ports[e.device] then
-      names[#names + 1] = e.device
-      ports[e.device] = #names - 1
+  -- what falls in [from, to), from the oldest kept (in order of time: capture)
+  for k = count - M.count(), count - 1 do
+    local slot = k % M.Capacity
+    local e = buf[slot]
+    if e.frame >= from and e.frame < to then
+      local tick = floor((e.frame - from) * 1000 / rate + 0.5)
+      if not ports[e.device] then
+        names[#names + 1] = e.device
+        ports[e.device] = #names - 1
+      end
+      if ports[e.device] ~= port then
+        port = ports[e.device]
+        body[#body + 1] = { tick, meta(0x21, string.char(port)) }
+      end
+      local bytes
+      if e.n == 0 then
+        local s = sysex[slot] or "\240\247"
+        bytes = "\240" .. vlq(#s - 1) .. s:sub(2)
+      else
+        bytes = string.char(e.d[0], e.d[1], e.d[2]):sub(1, e.n)
+      end
+      body[#body + 1] = { tick, bytes }
     end
-    if ports[e.device] ~= port then
-      port = ports[e.device]
-      body[#body + 1] = { tick, meta(0x21, string.char(port)) }
-    end
-    local bytes
-    if e.n == 0 then
-      local s = sysex[p.slot] or "\240\247"
-      bytes = "\240" .. vlq(#s - 1) .. s:sub(2)
-    else
-      bytes = string.char(e.d[0], e.d[1], e.d[2]):sub(1, e.n)
-    end
-    body[#body + 1] = { tick, bytes }
   end
   for i, id in ipairs(names) do
     list[#list + 1] = { 0, meta(1, ("port %d: %s"):format(i - 1, device_names[id] or "?")) }
@@ -348,10 +318,8 @@ function M.smf(from, to, rate, tg_count)
   tg_count = keeping_out and (tg_count or native.md_tg_count()) or 0
   local lists = tg_count > 0 and tg_lists(from, to, tg_count) or {}
   for tg = 1, tg_count do
-    local l = lists[tg]
-    table.sort(l, by_time)
     local t = { { 0, meta(3, "TG " .. tg) } }
-    for _, e in ipairs(l) do
+    for _, e in ipairs(lists[tg]) do
       t[#t + 1] = { math.max(floor((e.frame - from) * 1000 / rate + 0.5), 0), e.bytes }
     end
     closing(t, last)
@@ -360,56 +328,6 @@ function M.smf(from, to, rate, tg_count)
   -- the header: format 1, the tracks, SMPTE -25 fps x 40 ticks
   return "MThd" .. u32(6) .. "\0\1" .. string.char(rshift(#tracks, 8), band(#tracks, 255))
          .. "\231\40" .. table.concat(tracks)
-end
-
--- Read back (tests)
-function M.parse(s)
-  local pos = 1
-  local function byte() local b = s:byte(pos) pos = pos + 1 return b end
-  local function num(n)
-    local v = 0
-    for _ = 1, n do v = v * 256 + byte() end
-    return v
-  end
-  local function var()
-    local v = 0
-    repeat local b = byte() v = v * 128 + band(b, 0x7F) until b < 0x80
-    return v
-  end
-  if s:sub(1, 4) ~= "MThd" then return nil, "not a MIDI file" end
-  pos = 5
-  local hl = num(4)
-  local format, ntracks, d1, d2 = num(2), num(2), byte(), byte()
-  pos = 9 + hl
-  local smf = { format = format, division = { d1, d2 }, tracks = {} }
-  for _ = 1, ntracks do
-    if s:sub(pos, pos + 3) ~= "MTrk" then return nil, "no track" end
-    pos = pos + 4
-    local stop = pos + 4 + num(4)
-    local t, run, list = 0, nil, {}
-    while pos < stop do
-      t = t + var()
-      local status = s:byte(pos)
-      local start = pos
-      if status == 0xFF then
-        pos = pos + 2
-        local len = var()
-        pos = pos + len
-      elseif status == 0xF0 or status == 0xF7 then
-        pos = pos + 1
-        local len = var()
-        pos = pos + len
-      else
-        if status >= 0x80 then run = status pos = pos + 1 end
-        local k = rshift(run, 4)
-        pos = pos + ((k == 0xC or k == 0xD) and 1 or 2)
-      end
-      list[#list + 1] = { t, s:sub(start, pos - 1) }
-    end
-    smf.tracks[#smf.tracks + 1] = list
-    pos = stop
-  end
-  return smf
 end
 
 return M

@@ -1048,7 +1048,12 @@ record.reserve_mb = 96        -- memory left for everything else
 - **once** records from a start until a stop, then saves (or until the memory is full).
 - **loop** records all the time, and a save keeps the last `record.seconds`: for when
   something good happened and nobody pressed record. Each save empties the loop, so consecutive
-  saves are consecutive pieces of the performance, with no overlap.
+  saves are consecutive pieces of the performance, with no overlap. If a save is stopped or
+  fails, the loop waits, stopped, with what it holds: save it again, or start (which records
+  over it).
+- **Changing a setting:** all of these can be changed while MiniDexed runs. A new `source`,
+  `midi` or `patch` applies from the next start. A new `mode`, `seconds` or `reserve_mb` empties
+  the recorder, but if a save is running it waits until what is held is saved.
 - **The files** are `recording-0001.wav`, `recording-0002.wav`, ... in a folder chosen by
   `record.naming`:
   - `auto`: `recordings/`, then the Pi's name, then the session's:
@@ -1063,7 +1068,7 @@ record.reserve_mb = 96        -- memory left for everything else
   recording, mix, tiger, acre-ruby"), so a file copied out of its folder still says where
   it came from. The next file's name shows in the Record menu (File) and in the HDMI screen's
   Configuration panel. A file is never overwritten: numbering continues from the highest
-  in the folder.
+  in the folder, and a script's name that is there already is refused.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
   Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at
   that time when it is dropped in, so the pieces of a session line up by themselves, and
