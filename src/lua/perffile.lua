@@ -13,8 +13,8 @@
 --
 -- A TG setting left out has its default (M.tg_schema), as does a TG left
 -- out; a file is saved with only what differs from the defaults. effects
--- lists only what differs from the settings (their reverb, delay, chorus
--- and eq sections, in the same units: fx.lua). scripts = { ... } holds
+-- lists only what differs from the settings (their reverb, delay, chorus,
+-- eq, stereo and compressor sections, in the same units: fx.lua). scripts = { ... } holds
 -- what scripts save with a performance (the performance.save hook). Banks
 -- are directories on the SD card:
 --
@@ -62,6 +62,7 @@ M.Extension = ".lua"
 --
 -- A value out of range is kept to the range, and a value of the wrong
 -- kind gives the default; both are warnings.
+
 -- The modulation sources, in the engine's order: each has a range and
 -- what it moves (pitch, amplitude, EG bias), and a response
 local Controllers = { "mod_wheel", "foot_control", "breath_control", "aftertouch" }
@@ -146,9 +147,10 @@ M.extra_schema = {
   { "load_scripts", "string", "", doc = "the scripts this performance needs, by name, apart by spaces (\"arpeggio autochord\"): each is loaded with it, from SD:/lua/library/ (else SD:/lua/scripts/), and unloaded when the next performance does not need it" },
 }
 
--- The settings by path
+-- The settings by path, a TG's (tg_path: which are) and the performance's
 M.by_path = {}
-for _, s in ipairs(M.tg_schema) do M.by_path[s[1]] = s end
+local tg_path = {}
+for _, s in ipairs(M.tg_schema) do M.by_path[s[1]], tg_path[s[1]] = s, true end
 for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 
 -- A file value, checked: the value (kept to the range), and whether it was
@@ -223,14 +225,21 @@ local function get(t, s, warnings, where)
   return value
 end
 
--- The settings a TG's table has that are not settings
-local function unknown(file, warnings, where)
+-- The settings a table has that are not settings (known: those that are, by
+-- path)
+local function is_group(known, k)
+  for path in pairs(known) do
+    if path:find(tostring(k) .. ".", 1, true) == 1 then return true end
+  end
+  return false
+end
+local function unknown(file, known, warnings, where)
   for k, v in pairs(file) do
-    if M.by_path[k] then
+    if known[k] then
       -- a setting, whatever its value (voice_data, ops: tables)
-    elseif type(v) == "table" then
+    elseif type(v) == "table" and (next(v) ~= nil or is_group(known, k)) then
       for k2 in pairs(v) do
-        if not M.by_path[tostring(k) .. "." .. tostring(k2)] then
+        if not known[tostring(k) .. "." .. tostring(k2)] then
           warnings[#warnings + 1] = ("%s%s.%s (not a setting)"):format(where, tostring(k), tostring(k2))
         end
       end
@@ -265,6 +274,9 @@ function M.parse(root, tg_count, step)
       for k, x in pairs(file) do copy[k] = x end
       copy.voice_data = nil
       if v then
+        for _, name in ipairs(patch.unknown_fields(file.voice_data)) do
+          warnings[#warnings + 1] = ("%svoice_data.%s (not a voice's)"):format(where, name)
+        end
         copy.voice_data = util.hex(v, voices.VoiceSize)
         if v[voices.OpsOn] ~= voices.AllOps and file.ops_on == nil then copy.ops_on = v[voices.OpsOn] end
         if ext then
@@ -287,7 +299,7 @@ function M.parse(root, tg_count, step)
     for _, s in ipairs(M.tg_schema) do
       put(tg, s[1], get(file, s, warnings, where))
     end
-    unknown(file, warnings, where)
+    unknown(file, tg_path, warnings, where)
     if tg.channel ~= "off" then
       has_channels = true
     end
@@ -301,6 +313,10 @@ function M.parse(root, tg_count, step)
     put(perf, s[1], get(root, s, warnings, ""))
   end
   if type(root.scripts) == "table" then perf.scripts = root.scripts end
+  local top = { tg = true, scripts = true, name = true }        -- (name: the editor's)
+  for _, s in ipairs(M.extra_schema) do top[s[1]] = true end
+  for _, name in ipairs(M.Tables) do top[name] = true end
+  unknown(root, top, warnings, "")
   return perf, has_channels, warnings
 end
 
@@ -434,10 +450,6 @@ function M.serialize(perf, tg_count, extra, step, hex)
   return table.concat(out, "\n") .. "\n"
 end
 
--- Lists the bank directories in SD:/performance: "001_Bank Name", the
--- number (1 to M.Banks), "_", the name. Returns { names = { [bank] =
--- name }, dirs = { [bank] = directory name }, last = highest bank, count =
--- n }, or nil if there is no performance directory.
 -- A problem with the banks or their files: the menu's Problems (fault.lua),
 -- or printed where it is not loaded (the host's checks); each once (a bank
 -- is listed again each time it is chosen)
@@ -449,6 +461,10 @@ local function warn(text)
   if fault then fault.warn("performance", text) else print("performance: " .. text) end
 end
 
+-- Lists the bank directories in SD:/performance: "001_Bank Name", the
+-- number (1 to M.Banks), "_", the name. Returns { names = { [bank] =
+-- name }, dirs = { [bank] = directory name }, last = highest bank, count =
+-- n }, or nil if there is no performance directory.
 function M.list_banks(log)
   log = log or warn
   if not lfs.attributes(M.Dir) then

@@ -1446,8 +1446,8 @@ by such a list without changing the performance.
 ## Unloading cleanly
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
-routes, actions, console commands, named responses and SysEx handlers
-(`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
+routes, LFOs, actions, console commands, named responses, key curves, performance settings
+and SysEx handlers (`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,

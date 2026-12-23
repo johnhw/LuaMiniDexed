@@ -71,7 +71,7 @@ M.DefaultRoute = {
   { effect = "stereo", from = "main", to = "main" },
   { effect = "compressor", from = "main", to = "main" },
 }
-M.MaxRouteSteps = require("config").platform.MaxRouteSteps      -- (CEffects::MaxSteps)
+M.MaxRouteSteps = config.platform.MaxRouteSteps      -- (CEffects::MaxSteps)
 M.Fixed = { MaxRouteSteps = true }      -- (modules may not set it: main.set_constants)
 
 -- floats from C++, as the tables wrote them (0.95f is 0.949999988)
@@ -323,7 +323,7 @@ function M.route(steps)
   if type(steps) ~= "table" or #steps > max then return nil, ("up to %d steps"):format(max) end
   for i, s in ipairs(steps) do
     local ok = type(s) == "table"
-    -- (named, or { effect, from, to }: DOC-D3)
+    -- (named, or { effect, from, to })
     local effect = ok and M.by_name[s.effect or s[1]]
     local from, to = ok and M.buses[s.from or s[2]], ok and M.buses[s.to or s[3]]
     if not effect or not from or not to then

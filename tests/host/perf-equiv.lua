@@ -3,7 +3,7 @@ local repo, work = arg[1], arg[2]
 package.preload.lfs = function() return {} end
 -- the C++ channel codes the old files held (CMIDIDevice::OmniMode, Disabled)
 package.preload.native = function() return { constants = { ChannelOmni = 16, ChannelDisabled = 17 },
-  md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 255 end } end
+  md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 0 end } end
 
 -- The old loader and its parser
 package.path = work .. "/old/?.lua"

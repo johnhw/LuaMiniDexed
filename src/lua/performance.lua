@@ -579,16 +579,21 @@ function M.scripts_again()
   apply_settings()
 end
 
--- A TG's settings (perf.parse's form) into the synthesizer
+-- A TG's settings (perf.parse's form) into the synthesizer. One that cannot
+-- be set is said; a bank not on the card is bank 1 (not the bank of the
+-- performance before, so that a file always sounds the same)
 local function apply_tg(t, tg)
+  local playing = t <= native.md_tg_count()
   for _, b in ipairs(S.Bindings) do
-    local n = #b
-    if n == 1 then
-      b.set(t, perf.lookup(tg, b[1]))
-    else
-      local values = {}
-      for i = 1, n do values[i] = perf.lookup(tg, b[i]) end
-      b.set(t, unpack(values, 1, n))
+    local values = {}
+    for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
+    local _, why = b.set(t, unpack(values, 1, #b))
+    if why and playing then
+      if b[1] == "bank" then
+        S.bank_select(t, 1)
+        why = why .. ": bank 1 is used"
+      end
+      fault.warn("performance", ("TG%d: %s"):format(t, why))
     end
   end
 end

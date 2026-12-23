@@ -1256,15 +1256,15 @@ return {
 
 Anything left out has its default. An effect setting left out is as the settings file
 has it (see [Effects](#effects)). Saving writes only the effect settings that differ.
-Performances from earlier versions had `reverb = { size = 70, ... }` in 0-99, and a
-global `compressor`. These still load: the reverb values become 0-1 and the compressor
-applies to every TG. A TG's `compressor = true` or `false`, as earlier versions wrote it,
-loads as `compressor = { enabled = ... }`. `src/config/performance.lua` lists every field with
-its range. The useful ones:
+A TG's `compressor = true` or `false`, as earlier versions wrote it,
+loads as `compressor = { enabled = ... }`. A name that isn't a setting, a
+performance's section or a voice's field is ignored, and said (in the Problems menu), so
+that a slip of the keyboard shows. `src/lua/perffile.lua` (`tg_schema`) lists every field
+with its range. The useful ones:
 
 | Field | Meaning |
 |---|---|
-| `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32) |
+| `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32). A bank that isn't on the card: bank 1 is used, and it is said in the Problems menu |
 | `channel` | 1-16, `"omni"` or `"off"`. Changed while keys or pedals hold notes (also by Omni Off, CC 124): those notes end |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. |

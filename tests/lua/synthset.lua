@@ -60,6 +60,31 @@ function M.run(log)
   check(synth.get(1, "no_such") == nil, "get: not a setting")
   check(synth.get(0, "volume") == nil, "get: no TG 0")
 
+  -- What cannot be done is said, not passed over
+  local patch, midi, response = require "patch", require "midi", require "response"
+  local function refused(what, ok, why) check(ok == nil and type(why) == "string", "refused: " .. what) end
+  local t1 = patch.get(1)
+  refused("a bank not on the card", synth.set(1, "bank", 16000))
+  refused("patch.get(99)", patch.get(99))
+  refused("patch.set(99)", patch.set(99, t1))
+  refused("response.set(99)", response.set(99, "velocity", "soft"))
+  refused("synth.wave(1)", synth.wave(1))
+  refused("synth.voice_load(99)", synth.voice_load(99, synth.voice_bytes(1)))
+  refused("midi.tg_device(0)", midi.tg_device(0, "umidi1"))
+  refused("midi.send_program: no channel", midi.send_program(99))
+
+  -- A key curve goes with its script, and the one it replaced is back
+  local hooks = require "hooks"
+  local function curve() return synth.key_curves[16] and synth.key_curves[16][1] end
+  synth.key_curve(16, function() return 5 end)
+  hooks.as("t_curve", synth.key_curve, 16, function() return 7 end)
+  hooks.as("t_curve", synth.key_curve, 16, function() return 9 end)
+  check(curve() == 9, "key curve: the script's")
+  hooks.release("t_curve")
+  check(curve() == 5, "key curve: gone with it, the one before back")
+  synth.key_curve(16, nil)
+  check(curve() == nil, "key curve: none")
+
   -- One TG played, its channel off
   local function down()
     local t = native.md_clock_us()
