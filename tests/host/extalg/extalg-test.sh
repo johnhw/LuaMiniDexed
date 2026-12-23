@@ -31,5 +31,5 @@ fi
 "$LUAJIT" "$HERE/extalg-gen.lua" "$SRC" "$DEXED/src/fm_core.cpp" > "$OUT/programs"
 # (the render tool's host headers stand in for Circle and CMSIS)
 g++ -O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$DEXED/src" \
-	-o "$OUT/extalg-test" "$HERE/extalg-test.cpp" "$DEXED"/src/*.cpp
+	-o "$OUT/extalg-test" "$HERE/extalg-test.cpp" "$DEXED"/src/*.cpp -pthread
 "$OUT/extalg-test" < "$OUT/programs"

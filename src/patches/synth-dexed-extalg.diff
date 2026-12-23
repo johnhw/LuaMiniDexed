@@ -1,13 +1,26 @@
 --- a/src/EngineMkI.cpp
 +++ b/src/EngineMkI.cpp
-@@ -441,6 +441,10 @@
+@@ -68,6 +68,7 @@
+ }
+ 
+ EngineMkI::EngineMkI() {
++    gain_scale = 1;     // MiniDexed: (FmCore::gain_scale)
+     
+     if (!initDone)
+     {
+@@ -441,6 +442,15 @@
  void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
      const int32_t kLevelThresh = ENV_MAX-100;
      FmAlgorithm alg = algorithms[algorithm];
-+    if (alg.ops[0] & ExtMark) {   // MiniDexed: an extended algorithm (FmCore::set_extended)
++    if (extended(alg)) {   // MiniDexed: an extended algorithm (FmCore::set_extended)
 +      render_ext(output, params, algorithm, fb_buf, feedback_shift);
 +      return;
 +    }
++    // MiniDexed: an operator the extended path played last (its level, as
++    // ~level_in: FmCore::gain_scale) taken back into this engine's scale
++    for (int op = 0; op < 6; op++)
++      if (params[op].gain_out < 0)
++        params[op].gain_out = ENV_MAX - ((~params[op].gain_out) >> (28 - ENV_BITDEPTH));
      bool has_contents[3] = { true, false, false };
      bool fb_on = feedback_shift < 16;
  
@@ -17,7 +30,7 @@
  
  void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
    const FmAlgorithm alg = algorithms[algorithm];
-+  if (alg.ops[0] & ExtMark) {   // MiniDexed: an extended algorithm (FmCore::set_extended)
++  if (extended(alg)) {   // MiniDexed: an extended algorithm (FmCore::set_extended)
 +    render_ext(output, params, algorithm, fb_buf, feedback_shift);
 +    return;
 +  }
@@ -40,17 +53,33 @@
  };
 --- a/src/EngineOpl.cpp
 +++ b/src/EngineOpl.cpp
-@@ -279,6 +279,10 @@
+@@ -279,6 +279,15 @@
  void EngineOpl::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
      const int32_t kLevelThresh = 507;  // really ????
      const FmAlgorithm alg = algorithms[algorithm];
-+    if (alg.ops[0] & ExtMark) {   // MiniDexed: an extended algorithm (FmCore::set_extended)
++    if (extended(alg)) {   // MiniDexed: an extended algorithm (FmCore::set_extended)
 +      render_ext(output, params, algorithm, fb_buf, feedback_shift);
 +      return;
 +    }
++    // MiniDexed: an operator the extended path played last (its level, as
++    // ~level_in: FmCore::gain_scale) taken back into this engine's scale
++    for (int op = 0; op < 6; op++)
++      if (params[op].gain_out < 0)
++        params[op].gain_out = 512 - ((~params[op].gain_out) >> 19);
      bool has_contents[3] = { true, false, false };
      for (uint8_t op = 0; op < 6; op++) {
          int32_t flags = alg.ops[op];
+--- a/src/EngineOpl.h
++++ b/src/EngineOpl.h
+@@ -28,7 +28,7 @@
+ 
+ class EngineOpl : public FmCore {
+ public:
+-    EngineOpl() {};
++    EngineOpl() { gain_scale = 2; }     // MiniDexed: (FmCore::gain_scale)
+     ~EngineOpl() {};
+     void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) override;
+     void compute(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add);
 --- a/src/dexed.cpp
 +++ b/src/dexed.cpp
 @@ -85,6 +85,7 @@
@@ -80,22 +109,26 @@
          for (int k = 0; k < n; k++)
          {
            // the state of the note a group on, on its way to the L2 cache
-@@ -286,6 +292,14 @@
+@@ -286,22 +292,39 @@
            }
            Dx7Note *dx7 = voices[group[k]].dx7_note;
            dx7->prepare(lfovalue[b], lfodelay[b], &controllers);
+-          fbop[k] = dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
 +          past[k] = dx7->pastClassic();
 +          if (past[k])
 +          {
 +            LoopWork &w = *loop_work;
-+            w.ahead[k].prog = NULL;
++            w.ahead[k].ext = -1;
 +            if (nljobs <= FmCore::MaxLoopJobs - FmCore::ExtLoops)
 +              nljobs += dx7->loopJobs(w.out.get() + nljobs * _N_, &w.jobs[nljobs], &w.ahead[k], &controllers);
 +          }
-           fbop[k] = dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
++          // (a note loop_jobs found extended has no feedback job of the
++          // DX7's kind: render plays it extended this block whatever changes)
++          fbop[k] = past[k] && loop_work->ahead[k].ext == 1 ? -1
++                    : dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
            fbjob[k] = njobs;
            if (fbop[k] >= 0)
-@@ -293,15 +307,21 @@
+             njobs++;
          }
          if (njobs > 0)
            FmOpKernel::compute_fb_many(jobs, njobs);
@@ -119,7 +152,7 @@
            if (g0 == 1.0f && g1 == 1.0f && by_note[b])
 --- a/src/dexed.h
 +++ b/src/dexed.h
-@@ -410,6 +410,14 @@
+@@ -409,6 +409,14 @@
      // MiniDexed: where the notes are (Dexed::Dexed), and each one's size
      uint8_t *notes_mem = NULL;
      static const size_t NoteStride = (sizeof(Dx7Note) + 63) & ~(size_t) 63;
@@ -136,7 +169,18 @@
      uint8_t init_voice[NUM_VOICE_PARAMETERS] = {
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -683,6 +683,10 @@
+@@ -670,7 +670,9 @@
+     rand ^= rand << 13;
+     rand ^= rand >> 17;
+     rand ^= rand << 5;
+-    if (params_[i].gain_out <= VOICE_SILENCE_LEVEL)
++    // (MiniDexed: a negative gain_out is a level the extended path left on
++    // the mki or opl engine, FmCore::gain_scale: not silence)
++    if (params_[i].gain_out >= 0 && params_[i].gain_out <= VOICE_SILENCE_LEVEL)
+       params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
+   }
+ }
+@@ -683,6 +685,10 @@
    // MiniDexed: and the feedback's last samples (the voice's last note's
    // otherwise), so that a note in sync starts the same each time
    fb_buf_[0] = fb_buf_[1] = 0;
@@ -178,12 +222,12 @@
  #endif
 --- a/src/fm_core.cpp
 +++ b/src/fm_core.cpp
-@@ -119,6 +119,209 @@
+@@ -119,6 +119,269 @@
    return true;
  }
  
-+FmCore::ExtAlgorithm FmCore::ext_[FmCore::Algorithms - FmCore::ClassicAlgorithms][2];
-+int FmCore::ext_sel_[FmCore::Algorithms - FmCore::ClassicAlgorithms];
++FmCore::ExtAlgorithm FmCore::ext_[FmCore::Algorithms - FmCore::ClassicAlgorithms];
++uint32_t FmCore::ext_ver_[FmCore::Algorithms - FmCore::ClassicAlgorithms];
 +int FmCore::fb_more_offset = 0;
 +bool FmCore::loop_ahead = true;
 +
@@ -214,10 +258,18 @@
 +  }
 +  if (seen != 0x3f || heard == 0)
 +    return false;
++  // the program written between two counts (odd while it is): a reader
++  // copies it, and keeps the copy only if the count was even and the same
++  // before and after (ext_read). (One core writes: Lua's.)
 +  int idx = (n - ClassicAlgorithms);
-+  int sel = __atomic_load_n(&ext_sel_[idx], __ATOMIC_RELAXED) ^ 1;
-+  ext_[idx][sel] = *a;
-+  __atomic_store_n(&ext_sel_[idx], sel, __ATOMIC_RELEASE);
++  uint32_t v = __atomic_load_n(&ext_ver_[idx], __ATOMIC_RELAXED);
++  __atomic_store_n(&ext_ver_[idx], v + 1, __ATOMIC_RELAXED);
++  __atomic_thread_fence(__ATOMIC_RELEASE);
++  uint8_t *to = (uint8_t *) &ext_[idx];
++  const uint8_t *from = (const uint8_t *) a;
++  for (size_t i = 0; i < sizeof *a; i++)
++    __atomic_store_n(to + i, from[i], __ATOMIC_RELAXED);
++  __atomic_store_n(&ext_ver_[idx], v + 2, __ATOMIC_RELEASE);
 +  for (int op = 5; op >= 0; op--) {     // (OP6's, with the mark, last)
 +    int32_t f = (heard & (1 << op)) ? OUT_BUS_ADD : OUT_BUS_ONE;
 +    if (op == 0)
@@ -229,6 +281,39 @@
 +
 +static const int32_t kExtLevelThresh = 1120;    // (as EngineMsfa's)
 +
++bool FmCore::ext_read(int idx, ExtAlgorithm *out)
++{
++  for (int tries = 0; tries < 8; tries++) {
++    uint32_t v = __atomic_load_n(&ext_ver_[idx], __ATOMIC_ACQUIRE);
++    if (v & 1)
++      continue;
++    uint8_t *to = (uint8_t *) out;
++    const uint8_t *from = (const uint8_t *) &ext_[idx];
++    for (size_t i = 0; i < sizeof *out; i++)
++      to[i] = __atomic_load_n(from + i, __ATOMIC_RELAXED);
++    __atomic_thread_fence(__ATOMIC_ACQUIRE);
++    if (__atomic_load_n(&ext_ver_[idx], __ATOMIC_RELAXED) == v)
++      return true;
++  }
++  out->steps = 0;
++  return false;
++}
++
++// An operator's gain at the block's start, as render_ext plays it (the
++// msfa's scale), from the gain_out the last block left (gain_scale)
++int32_t FmCore::ext_gain1(const FmOpParams &p) const
++{
++  int32_t g = p.gain_out;
++  if (gain_scale == 0)
++    return g;
++  if (g < 0)                            // (render_ext's: ~level_in)
++    return Exp2::lookup(~g - (14 * (1 << 24)));
++  // the engine's own: its level back (approximately), as the msfa's gain
++  int32_t level = gain_scale == 1 ? ((1 << 14) - (g == 0 ? (1 << 14) - 1 : g)) << (28 - 14)
++                                  : (512 - (g == 0 ? 511 : g)) << 19;
++  return Exp2::lookup(level - (14 * (1 << 24)));
++}
++
 +// A loop's feedback shift (16: none), from its level and trim
 +static inline int32_t loop_shift(const FmCore::ExtStep &st, int32_t fb_shift) {
 +  int32_t shift = st.level == FmCore::ExtVoiceLevel ? fb_shift : (st.level ? 8 - st.level : 16);
@@ -239,6 +324,15 @@
 +  return shift;
 +}
 +
++// A step that could not be played safely (set_extended refuses one: this
++// is for whatever a program holds), passed by in loop_jobs and render_ext
++static inline bool step_bad(const FmCore::ExtStep &st) {
++  bool bad = st.n < 1 || st.n > 6 || st.out == 0 || (st.out & 0x80);
++  for (int k = 0; k < st.n && !bad; k++)
++    bad = st.ops[k] > 5 || st.in[k] > FmCore::ExtSignals;
++  return bad;
++}
++
 +// Loop j's last two samples (j 0: fb_buf, the DX7's)
 +static inline int32_t *loop_state(int32_t *fb_buf, int j) {
 +  return j == 0 ? fb_buf : fb_buf + FmCore::fb_more_offset + 2 * (j - 1);
@@ -247,18 +341,21 @@
 +int FmCore::loop_jobs(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t fb_shift,
 +                      int32_t *out, FmOpKernel::LoopJob *jobs, ExtAhead *ahead)
 +{
-+  ahead->prog = NULL;
-+  if (!loop_ahead || algorithm < ClassicAlgorithms || algorithm >= Algorithms
-+      || !(algorithms[algorithm].ops[0] & ExtMark))
++  ahead->ext = -1;
++  if (!loop_ahead || algorithm < ClassicAlgorithms || algorithm >= Algorithms)
 +    return 0;
-+  int idx = algorithm - ClassicAlgorithms;
-+  const ExtAlgorithm *a = &ext_[idx][__atomic_load_n(&ext_sel_[idx], __ATOMIC_ACQUIRE)];
-+  ahead->prog = a;
++  ahead->ext = 0;
++  if (!(__atomic_load_n(&algorithms[algorithm].ops[0], __ATOMIC_ACQUIRE) & ExtMark))
++    return 0;
++  ahead->ext = 1;
++  const ExtAlgorithm *a = &ahead->prog;
++  ext_read(algorithm - ClassicAlgorithms, &ahead->prog);
 +  int count = 0, loop = 0;
-+  for (int i = 0; i < a->steps; i++) {
++  int steps = a->steps > 6 ? 6 : a->steps;
++  for (int i = 0; i < steps; i++) {
 +    const ExtStep &st = a->step[i];
 +    ahead->out[i] = NULL;
-+    if (!st.loop)
++    if (!st.loop || step_bad(st))
 +      continue;
 +    int32_t *state = loop_state(fb_buf, loop++);
 +    int32_t shift = loop_shift(st, fb_shift);
@@ -270,7 +367,7 @@
 +      int op = st.ops[k];
 +      FmOpParams &p = params[op];
 +      ok = st.in[k] == 0 && FmOpKernel::is_sine_fb(p.wave, p.amount, op_table(op, p.wave), &op_noise[op]);
-+      int32_t g1 = p.gain_out, g2 = Exp2::lookup(p.level_in - (14 * (1 << 24)));
++      int32_t g1 = ext_gain1(p), g2 = Exp2::lookup(p.level_in - (14 * (1 << 24)));
 +      audible = audible || g1 >= kExtLevelThresh || g2 >= kExtLevelThresh;
 +      j.phase[k] = p.phase;
 +      j.freq[k] = p.freq;
@@ -294,13 +391,20 @@
 +  int idx = algorithm - ClassicAlgorithms;
 +  if (idx < 0 || idx >= Algorithms - ClassicAlgorithms)
 +    return;
-+  const ExtAhead *ah = ext_ahead != NULL && ext_ahead->prog != NULL ? ext_ahead : NULL;
-+  const ExtAlgorithm &a = ah ? *ah->prog : ext_[idx][__atomic_load_n(&ext_sel_[idx], __ATOMIC_ACQUIRE)];
++  // the program: loop_jobs' copy, or one of its own (a whole one: ext_read)
++  const ExtAhead *ah = ext_ahead != NULL && ext_ahead->ext == 1 ? ext_ahead : NULL;
++  ExtAlgorithm own;
++  if (!ah)
++    ext_read(idx, &own);
++  const ExtAlgorithm &a = ah ? ah->prog : own;
 +  AlignedBuf<int32_t, _N_> sig[ExtSignals], tmp;
 +  bool has[1 + ExtSignals] = { true };
 +  int loop = 0;
-+  for (int i = 0; i < a.steps; i++) {
++  int steps = a.steps > 6 ? 6 : a.steps;
++  for (int i = 0; i < steps; i++) {
 +    const ExtStep &st = a.step[i];
++    if (step_bad(st))
++      continue;
 +    int32_t *state = NULL, shift = 16;
 +    if (st.loop) {
 +      state = loop_state(fb_buf, loop++);
@@ -310,9 +414,9 @@
 +    bool audible = false;
 +    for (int k = 0; k < st.n; k++) {
 +      FmOpParams &p = params[st.ops[k]];
-+      g1[k] = p.gain_out;
++      g1[k] = ext_gain1(p);
 +      g2[k] = Exp2::lookup(p.level_in - (14 * (1 << 24)));
-+      p.gain_out = g2[k];
++      p.gain_out = gain_scale == 0 ? g2[k] : ~p.level_in;
 +      audible = audible || g1[k] >= kExtLevelThresh || g2[k] >= kExtLevelThresh;
 +    }
 +    if (audible) {
@@ -380,7 +484,7 @@
 +    }
 +    for (int k = 0; k < st.n; k++) {
 +      FmOpParams &p = params[st.ops[k]];
-+      p.phase += p.freq << LG_N;
++      p.phase = (int32_t) ((uint32_t) p.phase + ((uint32_t) p.freq << LG_N));  // (it wraps)
 +    }
 +  }
 +}
@@ -390,7 +494,7 @@
    uint8_t op_out = 0;
 --- a/src/fm_core.h
 +++ b/src/fm_core.h
-@@ -57,6 +57,60 @@
+@@ -57,6 +57,74 @@
      // one heard). A block playing while one changes may read some of each.
      enum { ClassicAlgorithms = 32, Algorithms = 64 };
      static bool set_algorithm(int n, const uint8_t flags[6]);
@@ -415,7 +519,8 @@
 +    // Every engine plays them with the msfa's operators. false if n or the
 +    // program is not valid (nothing changed then); set_algorithm takes the
 +    // slot back. A block playing while one changes plays the old or the
-+    // new (two copies, one chosen once a block).
++    // new, whole (a version count: ext_read), and a note keeps the one it
++    // took for its block (ExtAhead).
 +    enum { ExtMark = 0x08, ExtSignals = 6, ExtVoiceLevel = 8, ExtLoops = 6 };
 +    struct ExtStep {
 +      uint8_t n, loop, out, fresh;
@@ -439,19 +544,32 @@
 +    // in *ahead; returns how many (0: not extended, or none). render_ext
 +    // then takes ext_ahead's outputs for those steps. loop_ahead false:
 +    // none (the tests: the same samples either way).
++    // loop_jobs also decides, for the block, whether the note plays the
++    // extended path (and which program: a copy, ext_read), so that render
++    // and fb_job agree with it even if the algorithm changes in between.
 +    enum { MaxLoopJobs = 24 };
 +    struct ExtAhead {
-+      const ExtAlgorithm *prog;
++      int8_t ext;                       // -1: not decided (render reads the
++                                        // mark), 0: classic, 1: extended, prog
++      ExtAlgorithm prog;
 +      const int32_t *out[6];
 +    };
 +    int loop_jobs(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t fb_shift,
 +                  int32_t *out, FmOpKernel::LoopJob *jobs, ExtAhead *ahead);
 +    const ExtAhead *ext_ahead = NULL;
 +    static bool loop_ahead;
++    // MiniDexed: whether render plays the extended path this block
++    bool extended(const FmAlgorithm &alg) const {
++      return ext_ahead != NULL && ext_ahead->ext >= 0 ? ext_ahead->ext != 0 : (alg.ops[0] & ExtMark) != 0;
++    }
++    // MiniDexed: slot idx's program (0..31), copied whole: false if it was
++    // being written all the while (set_extended: a version count, odd while
++    // it writes, so a copy is never half the old and half the new)
++    static bool ext_read(int idx, ExtAlgorithm *out);
      virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
      // MiniDexed: a note's feedback operator done ahead (Dexed::getSamples,
      // FmOpKernel::compute_fb_many): fb_job gives its job this block into
-@@ -70,9 +124,16 @@
+@@ -70,9 +138,23 @@
      // table wave this block, and its noise states (Dx7Note::render, fbJob)
      FmOpTables *op_tables = NULL;
      FmNoise *op_noise = NULL;
@@ -463,14 +581,21 @@
    protected:
      AlignedBuf<int32_t, _N_>buf_[2];
      static FmAlgorithm algorithms[Algorithms];   // MiniDexed: 32 more (set_algorithm)
-+    static ExtAlgorithm ext_[Algorithms - ClassicAlgorithms][2];  // (set_extended)
-+    static int ext_sel_[Algorithms - ClassicAlgorithms];
++    static ExtAlgorithm ext_[Algorithms - ClassicAlgorithms];  // (set_extended)
++    static uint32_t ext_ver_[Algorithms - ClassicAlgorithms];
++    // MiniDexed: the scale the engine's own render keeps FmOpParams::gain_out
++    // in: 0 the msfa's (as render_ext), 1 the mki's, 2 the opl's. With 1 or
++    // 2, render_ext keeps it as ~level_in (negative), which the engine's
++    // render takes back into its own (and render_ext takes the engine's), so
++    // that a voice moving between the two paths does not jump in level
++    uint8_t gain_scale = 0;
++    int32_t ext_gain1(const FmOpParams &p) const;
  };
  
  #endif
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
-@@ -1055,6 +1055,190 @@
+@@ -1057,6 +1057,195 @@
           && !is_blend(wave, amount) && !(wave >= 1 && wave <= MaxWave);
  }
  
@@ -542,6 +667,8 @@
 +        s.kind = LoopState::Mor;
 +        int32_t to = ((int32_t) (o.amount > 99 ? 99 : o.amount) * 65536 + 49) / 99;
 +        s.m = o.tables->mix < 0 ? to : o.tables->mix;
++        if (to - s.m < _N_ && to - s.m > -_N_)
++          s.m = to;
 +        s.dm = (to - s.m) / _N_;
 +        o.tables->mix = s.m + s.dm * _N_;
 +      }
@@ -570,9 +697,11 @@
 +    for (int k = 0; k < n; k++) {
 +      LoopState &s = st[k];
 +      s.gain += s.dgain;
-+      int32_t v = loop_at(s, s.phase + x + (s.in ? s.in[i] : 0), i);
++      // (the phase's sums wrap: in unsigned, where that is defined)
++      uint32_t p = (uint32_t) s.phase + (uint32_t) x + (uint32_t) (s.in ? s.in[i] : 0);
++      int32_t v = loop_at(s, (int32_t) p, i);
 +      x = (int32_t) (((int64_t) v * (int64_t) s.gain) >> 24);
-+      s.phase += s.freq;
++      s.phase = (int32_t) ((uint32_t) s.phase + (uint32_t) s.freq);
 +    }
 +    y0 = y;
 +    y = x;
@@ -586,7 +715,8 @@
 +// turn (as compute_loop: the feedback off for a shift of 16)
 +template <int K, int N>
 +static void compute_loop_k(const FmOpKernel::LoopJob *const *jobs) {
-+  int32_t gain[K][N], dgain[K][N], phase[K][N], freq[K][N];
++  int32_t gain[K][N], dgain[K][N];
++  uint32_t phase[K][N], freq[K][N];     // (they wrap: unsigned, where that is defined)
 +  int32_t y0[K], y[K], shift[K], mask[K];
 +  int32_t *out[K];
 +  for (int k = 0; k < K; k++) {
@@ -611,7 +741,7 @@
 +    for (int o = 0; o < N; o++) {
 +      for (int k = 0; k < K; k++) {
 +        gain[k][o] += dgain[k][o];
-+        int32_t v = Sin::lookup(phase[k][o] + x[k]);
++        int32_t v = Sin::lookup((int32_t) (phase[k][o] + (uint32_t) x[k]));
 +        x[k] = (int32_t) (((int64_t) v * (int64_t) gain[k][o]) >> 24);
 +        phase[k][o] += freq[k][o];
 +      }

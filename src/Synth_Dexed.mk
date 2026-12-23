@@ -70,7 +70,11 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 #           operators a sample at a time (FmOpKernel::compute_loop); a
 #           mark in the table's OP6 flags picks it, so the DX7's and the
 #           others' algorithms pay nothing (tests/host/extalg)
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain algorithms filters morph extalg,$(abspath patches/synth-dexed-$(p).diff))
+#   serial: the operators' extensions' change count (Dexed::opExtChanged)
+#           bumped after the change is written, release, and read acquire
+#           (Dx7Note::prepare): a note that saw the count before the change
+#           kept the old settings until the next change
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain algorithms filters morph extalg serial,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

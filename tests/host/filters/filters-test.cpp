@@ -21,8 +21,14 @@ struct Filter {
 	float &Cutoff = fx.Cutoff, &Reso = fx.Reso, &Gain = fx.Gain, &Drive = nl.Drive;
 	uint8_t &Output = nl.Output, &Poles = nl.Poles;
 	void init(float sr) { fx.init(sr); nl.init(sr); }
-	void setMode(uint8_t m) { if (m != fx.Mode) { nl.reset(); fx.Mode = m; } }
-	void process(float *buf, uint16_t n) { fx.process(buf, n); if (fx.Mode != 0) nl.process(fx, buf, n); }
+	void setMode(uint8_t m) { nl.Want = m > 2 ? 0 : m; }
+	void process(float *buf, uint16_t n) {
+		if (nl.Want != fx.Mode) {		// (taken at a block's start)
+			if (nl.Want == 0) fx.clearFilter();
+			nl.reset(); fx.Mode = nl.Want;
+		}
+		fx.process(buf, n); if (fx.Mode != 0) nl.process(fx, buf, n);
+	}
 };
 
 typedef std::complex<double> cx;
@@ -95,6 +101,27 @@ static void classic_identity(void) {
 	}
 	printf("classic: %ld of 20000 blocks differ from the filter before the patch\n", differ);
 	check(differ == 0, "the classic filter's output changed");
+}
+
+// back to the classic from a nonlinear mode: as a classic filter cleared
+// then (its state from before the other mode is not played on)
+static void back_to_classic(void) {
+	for (int mode = 1; mode <= 2; mode++) {
+		Filter a, b;
+		a.init(Rate); b.init(Rate);
+		a.Cutoff = b.Cutoff = 0.4f; a.Reso = b.Reso = 0.9f;
+		float x[N], y[N];
+		long differ = 0;
+		for (int blk = 0; blk < 600; blk++) {
+			if (blk == 100) a.setMode(mode);
+			if (blk == 300) { a.setMode(0); b.fx.clearFilter(); }
+			for (int i = 0; i < N; i++) x[i] = y[i] = rnd() * (blk < 100 ? 0.9f : 0.2f);
+			a.process(x, N); b.process(y, N);
+			if (blk >= 300) differ += memcmp(x, y, sizeof x) != 0;
+		}
+		printf("back to the classic from mode %d: %ld of 300 blocks differ from one cleared then\n", mode, differ);
+		check(differ == 0, "back to the classic: its old state played on");
+	}
 }
 
 static void response(int mode, int out, float cutoff, float reso) {
@@ -196,6 +223,7 @@ static void bench(int mode, const char *name) {
 
 int main(void) {
 	classic_identity();
+	back_to_classic();
 	for (int out = 0; out < 4; out++) response(1, out, 0.5f, 0.0f);
 	response(1, 0, 0.3f, 0.6f); response(1, 1, 0.8f, 0.85f); response(1, 2, 0.4f, 0.8f);
 	for (int poles = 1; poles <= 4; poles++) response(2, poles, 0.5f, 0.0f);

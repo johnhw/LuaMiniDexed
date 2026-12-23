@@ -12,12 +12,16 @@
 //   loop3         ... at the voice's feedback: sounds, differs from the
 //                 one-operator feedback, stays bounded
 //   pairs, upward shapes only the extended mode plays: sound, bounded
+//   morph         compute_loop's morph as compute_wave's; a glide ends exactly
 //   many          compute_loop_many as compute_loop one by one
 //   ahead         the loops done ahead (FmCore::loop_jobs, four notes at
 //                 once) as one note at a time, sample for sample
 //   several       two loops of three, each alone (the other at 0) as that
 //                 loop by itself; both at 0 as algorithm 4 at 0; operators
 //                 on themselves; all six; sound, bounded
+//   switch        a held note between the extended and classic path, each
+//                 engine: no jump in level
+//   torn          ext_read while another thread redefines: never torn
 //   refused       programs set_extended refuses
 //   back          set_algorithm takes a slot back: as algorithm 1 again
 //
@@ -34,6 +38,8 @@
 #include <map>
 #include <string>
 #include <vector>
+#include <atomic>
+#include <thread>
 
 static const unsigned Rate = 48000, Chunk = 256, Chunks = 60;
 static int s_nFailed = 0;
@@ -177,6 +183,34 @@ int main (void)
 			}
 		}
 		Check (bOK, "compute_loop of one operator: as compute_fb_wave (the sine, W3, even)");
+	}
+
+	// compute_loop's morph as the block kernel's (a loop of one, its
+	// feedback off: compute_wave), the mix written back the same; a glide
+	// from 50 to 0, and on to 99, ends at its amount exactly
+	{
+		float a[3] = { 1, 0.5f, 0.3f }, b[4] = { 0.2f, 1, 0, 0.6f };
+		FmOpKernel::build_table (60, a, NULL, 3);
+		FmOpKernel::build_table (61, b, NULL, 4);
+		FmOpTables ta = { FmOpKernel::table (60), FmOpKernel::table (61), -1 }, tb = ta;
+		int32_t A[_N_], B[_N_], fb[2] = { 0, 0 };
+		uint32_t phase = 0;		// (it wraps: unsigned, where that is defined)
+		const int32_t freq = 1 << 20;
+		bool bOK = true;
+		for (int blk = 0; blk < 300; blk++)
+		{
+			uint8_t amount = blk < 10 ? 50 : blk < 150 ? 0 : 99;
+			FmOpKernel::compute_wave (FmOpKernel::FirstTableWave, amount, &ta, A, NULL, (int32_t) phase, freq,
+						  1 << 23, 1 << 23, false);
+			FmOpKernel::LoopOp o = { FmOpKernel::FirstTableWave, amount, 0, &tb, NULL, NULL, (int32_t) phase, freq,
+						 1 << 23, 1 << 23 };
+			FmOpKernel::compute_loop (1, &o, B, false, fb, 16);
+			bOK = bOK && !memcmp (A, B, sizeof A) && ta.mix == tb.mix;
+			phase += (uint32_t) freq << LG_N;
+			if (blk == 149) Check (ta.mix == 0, "a morph's glide to 0 ends at 0 (mix %d)", ta.mix);
+		}
+		Check (ta.mix == 65536, "a morph's glide to 99 ends at 99 (mix %d)", ta.mix);
+		Check (bOK, "compute_loop's morph as compute_wave's, the mix the same at each block");
 	}
 
 	// compute_loop of three: a reference
@@ -324,6 +358,72 @@ int main (void)
 		}
 		Check (!Is ("two3", "one3-a", 7) && !Is ("two3", "one3-b", 7), "two3: neither loop alone");
 		Check (!Is ("selfs", "selfs-none", 7), "selfs: not as none");
+	}
+
+	// A held note moved between the extended and the classic path on each
+	// engine (its voice's algorithm switched, the DX7's 32 and its copy in
+	// the extended mode): no jump in level at the switch (mki and opl keep
+	// their gains in scales of their own: FmCore::gain_scale)
+	{
+		Check (Set (Slot, Prog["dx7-32"]), "dx7-32: set_extended takes it");
+		for (int engine = 0; engine < 3; engine++)
+		{
+			uint8_t V[156];
+			Voice (V, 31, 0);
+			for (unsigned op = 0; op < 6; op++) V[op * 21 + 1] = V[op * 21 + 5] = 99, V[op * 21 + 16] = 90;
+			CDexed D (8, Rate);
+			D.setEngineType (engine);
+			D.activate ();
+			D.loadVoiceParameters (V);
+			D.keydown (57, 100);
+			std::vector<float> B (_N_);
+			float steady = 0, worst = 1;
+			for (int blk = 0; blk < 400; blk++)
+			{
+				if (blk >= 100 && blk % 50 == 0) D.setAlgorithm (blk % 100 == 0 ? 31 : Slot);
+				D.getSamples (B.data (), _N_);
+				float p = Peak (B);
+				if (blk == 99) steady = p;
+				if (blk >= 100 && blk % 50 == 0 && steady > 0)
+					worst = fminf (worst, fminf (p / steady, steady / p));
+			}
+			Check (steady > 0.01f && worst > 0.9f, "engine %d: the extended and the classic path in turn, "
+			       "no jump at a switch (worst %.2f of the level)", engine, worst);
+		}
+	}
+
+	// The program copied whole while another core redefines it (ext_read):
+	// each copy is one program or the other, never half of each
+	{
+		FmCore::ExtAlgorithm a, b;
+		std::vector<int> pa = Prog["two3"], pb = Prog["six"];
+		Check (Set (Slot + 2, pa), "two3: set_extended takes it");
+		auto Parse = [] (const std::vector<int> &B, FmCore::ExtAlgorithm &x)
+		{
+			memset (&x, 0, sizeof x);
+			x.steps = B[0];
+			for (unsigned i = 0; i < x.steps; i++)
+			{
+				const int *p = &B[1 + 18 * i]; FmCore::ExtStep &s = x.step[i];
+				s.n = p[0], s.loop = p[1], s.level = p[2], s.trim = (int8_t) (p[3] - 8), s.out = p[4], s.fresh = p[5];
+				for (int k = 0; k < 6; k++) s.ops[k] = p[6 + k], s.in[k] = p[12 + k];
+			}
+		};
+		Parse (pa, a); Parse (pb, b);
+		std::atomic<bool> stop (false);
+		std::thread w ([&] { for (int i = 0; !stop; i++) FmCore::set_extended (Slot + 2, (i & 1) ? &b : &a); });
+		long reads = 0, torn = 0, failed = 0;
+		for (int i = 0; i < 2000000; i++)
+		{
+			FmCore::ExtAlgorithm c;
+			if (!FmCore::ext_read (Slot + 2 - FmCore::ClassicAlgorithms, &c)) { failed++; continue; }
+			reads++;
+			torn += memcmp (&c, &a, sizeof c) != 0 && memcmp (&c, &b, sizeof c) != 0;
+		}
+		stop = true;
+		w.join ();
+		Check (torn == 0 && reads > 0, "ext_read while it is redefined: %ld copies, %ld torn (%ld waited out)",
+		       reads, torn, failed);
 	}
 
 	// Refused

@@ -1,0 +1,87 @@
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -429,7 +429,6 @@
+ 
+ void Dexed::setOpExt(uint8_t op, const uint8_t *ext)
+ {
+-  opExtChanged();
+   if (op >= 6)
+     return;
+   for (uint8_t i = 0; i < OP_EXT_SIZE; i++)
+@@ -437,6 +436,7 @@
+     uint8_t max = getOpExtMax(i);
+     op_ext[op][i] = ext[i] < max ? ext[i] : max;
+   }
++  opExtChanged();
+ }
+ 
+ void Dexed::getOpExt(uint8_t op, uint8_t *ext)
+@@ -447,26 +447,26 @@
+ 
+ void Dexed::resetOpExt(void)
+ {
+-  opExtChanged();
+   memset(op_ext, 0, sizeof(op_ext));
+   memset(op_amount_offset, 0, sizeof(op_amount_offset));
+   memset(op_gain, 0, sizeof(op_gain));
+   memset(op_table, -1, sizeof(op_table));
+   memset(op_table2, -1, sizeof(op_table2));
++  opExtChanged();
+ }
+ 
+ void Dexed::setOpTable(uint8_t op, int slot)
+ {
+-  opExtChanged();
+   if (op < 6)
+     op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
++  opExtChanged();
+ }
+ 
+ void Dexed::setOpTable2(uint8_t op, int slot)
+ {
+-  opExtChanged();
+   if (op < 6)
+     op_table2[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
++  opExtChanged();
+ }
+ 
+ void Dexed::setOpGain(uint8_t op, int gain)
+@@ -477,9 +477,9 @@
+ 
+ void Dexed::setOpAmountOffset(uint8_t op, int offset)
+ {
+-  opExtChanged();
+   if (op < 6)
+     op_amount_offset[op] = offset < -99 ? -99 : (offset > 99 ? 99 : offset);
++  opExtChanged();
+ }
+ 
+ void Dexed::setNoteGain(uint8_t pitch, float gain)
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -441,7 +441,13 @@
+     // MiniDexed: counts the changes to the three above (never 0: the notes
+     // set their operators' waves and amounts again on a change)
+     uint32_t op_ext_serial = 1;
+-    void opExtChanged(void) { if (++op_ext_serial == 0) op_ext_serial = 1; }
++    // MiniDexed: after the change is written (another core's notes read the
++    // count first, acquire, then what it guards: a note that sees the new
++    // count sees the change, and it is set once for it: Dx7Note::prepare)
++    void opExtChanged(void) {
++      uint32_t s = op_ext_serial + 1;
++      __atomic_store_n(&op_ext_serial, s == 0 ? 1 : s, __ATOMIC_RELEASE);
++    }
+     uint8_t max_notes;
+     uint8_t used_notes;
+     PluginFx fx;
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -466,7 +466,7 @@
+ 
+   // MiniDexed: the operators' waves and amounts, again only if the TG's
+   // extensions changed (or this note's amounts: initAmounts)
+-  uint32_t ext_serial = ext_serial_ != NULL ? *ext_serial_ : 0;
++  uint32_t ext_serial = ext_serial_ != NULL ? __atomic_load_n(ext_serial_, __ATOMIC_ACQUIRE) : 0;
+   const bool ext_set = op_ext_ != NULL && (ext_serial == 0 || ext_serial != ext_seen_);
+ 
+   // ==== OP RENDER ====

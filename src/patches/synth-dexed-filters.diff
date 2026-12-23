@@ -1,52 +1,3 @@
---- a/src/PluginFx.h
-+++ b/src/PluginFx.h
-@@ -52,6 +52,12 @@
-     // I am still keeping the 2pole w/multimode filter
-     inline float NR(float sample, float g);
-     bool bandPassSw;
-+  public:
-+    // MiniDexed: the filter's mode: 0 the classic (the OB-Xd's 4-pole,
-+    // below), else PluginFxNL's (Dexed::fx_nl), which runs after this one.
-+    // (In bandPassSw's padding: the class's layout, and Dexed's, as it was)
-+    uint8_t Mode;
-+  private:
-     float rcor, rcorInv;
-     int32_t R;
- 
-@@ -73,3 +79,33 @@
-     void process(float *work, uint16_t sampleSize);
-     float getGain(void);
- };
-+
-+// MiniDexed: the filter's nonlinear modes (PluginFx::Mode 1, an SVF, and 2,
-+// a single-saturator ladder), after PluginFx::process (its DC filter and
-+// gain), at its Cutoff and Reso. A class of its own, at the end of Dexed, so
-+// that nothing of Dexed's moves for it.
-+class PluginFxNL {
-+    float sampleRate;
-+    float sampleRateInv;
-+    float ns[4];                // the state (SVF: ns[0], ns[1])
-+    float nG, nK, nD;           // the coefficients at the last block's end
-+    float tG, tK, tD;           // and those wanted (smoothed over a block)
-+    float nCutoff, nReso, nDrive;
-+    uint8_t nMode;              // the mode the state is for
-+    void targets(const PluginFx &fx);
-+    void start(const PluginFx &fx);
-+    void processSVF(float *work, uint16_t sampleSize);
-+    void processSSL(float *work, uint16_t sampleSize);
-+
-+  public:
-+    PluginFxNL();
-+    // Drive 0-1 (0: linear), Output the SVF's (0 lowpass, 1 bandpass,
-+    // 2 highpass, 3 notch), Poles the ladder's tap (1-4: -6 to -24 dB an
-+    // octave)
-+    float Drive;
-+    uint8_t Output;
-+    uint8_t Poles;
-+    void init(FRAC_NUM sampleRate);
-+    void reset(void) { nMode = 0xff; }  // at a change of mode: the state cleared
-+    void process(const PluginFx &fx, float *work, uint16_t sampleSize);
-+};
 --- a/src/PluginFx.cpp
 +++ b/src/PluginFx.cpp
 @@ -60,6 +60,7 @@
@@ -68,7 +19,7 @@
    // don't apply the LPF if the cutoff is to maximum
    if ( Cutoff == 1.0 )
      return;
-@@ -246,6 +251,146 @@
+@@ -246,6 +251,147 @@
  
  */
  
@@ -92,6 +43,7 @@
 +  Drive = 0;
 +  Output = 0;
 +  Poles = 4;
++  Want = 0;
 +  sampleRate = 44100;
 +  sampleRateInv = 1 / sampleRate;
 +  reset();
@@ -215,32 +167,67 @@
  float PluginFx::getGain(void)
  {
    return (Gain);
---- a/src/dexed.h
-+++ b/src/dexed.h
-@@ -324,6 +324,15 @@
-     float getFilterCutoff(void);
-     void setFilterResonance(float resonance);
-     float getFilterResonance(void);
-+    // MiniDexed: the filter's mode (PluginFx::Mode), drive (0-1), the
-+    // SVF's output and the ladder's poles (PluginFxNL)
-+    void setFilterMode(uint8_t mode) {
-+      if (mode > 2) mode = 0;
-+      if (mode != fx.Mode) { fx_nl.reset(); fx.Mode = mode; }
-+    }
-+    void setFilterDrive(float drive) { fx_nl.Drive = drive; }
-+    void setFilterOutput(uint8_t output) { fx_nl.Output = output > 3 ? 0 : output; }
-+    void setFilterPoles(uint8_t poles) { fx_nl.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
-     void setGain(float gain);
+--- a/src/PluginFx.h
++++ b/src/PluginFx.h
+@@ -52,6 +52,12 @@
+     // I am still keeping the 2pole w/multimode filter
+     inline float NR(float sample, float g);
+     bool bandPassSw;
++  public:
++    // MiniDexed: the filter's mode: 0 the classic (the OB-Xd's 4-pole,
++    // below), else PluginFxNL's (Dexed::fx_nl), which runs after this one.
++    // (In bandPassSw's padding: the class's layout, and Dexed's, as it was)
++    uint8_t Mode;
++  private:
+     float rcor, rcorInv;
+     int32_t R;
+ 
+@@ -69,7 +75,45 @@
+ 
+     float aGain;
+ 
++    // MiniDexed: the classic filter's state cleared (at a change back to
++    // it: its state from before the other mode would play a click)
++    void clearFilter(void) { s1 = s2 = s3 = s4 = c = d = 0; }
++
+     void init(FRAC_NUM sampleRate);
+     void process(float *work, uint16_t sampleSize);
      float getGain(void);
- 
-@@ -458,6 +467,7 @@
- #ifndef TEENSYDUINO
-     Compressor* compressor;
- #endif
-+    PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
  };
- 
- #endif
++
++// MiniDexed: the filter's nonlinear modes (PluginFx::Mode 1, an SVF, and 2,
++// a single-saturator ladder), after PluginFx::process (its DC filter and
++// gain), at its Cutoff and Reso. A class of its own, at the end of Dexed, so
++// that nothing of Dexed's moves for it.
++class PluginFxNL {
++    float sampleRate;
++    float sampleRateInv;
++    float ns[4];                // the state (SVF: ns[0], ns[1])
++    float nG, nK, nD;           // the coefficients at the last block's end
++    float tG, tK, tD;           // and those wanted (smoothed over a block)
++    float nCutoff, nReso, nDrive;
++    uint8_t nMode;              // the mode the state is for
++    void targets(const PluginFx &fx);
++    void start(const PluginFx &fx);
++    void processSVF(float *work, uint16_t sampleSize);
++    void processSSL(float *work, uint16_t sampleSize);
++
++  public:
++    PluginFxNL();
++    // Drive 0-1 (0: linear), Output the SVF's (0 lowpass, 1 bandpass,
++    // 2 highpass, 3 notch), Poles the ladder's tap (1-4: -6 to -24 dB an
++    // octave)
++    float Drive;
++    uint8_t Output;
++    uint8_t Poles;
++    // the mode set (Dexed::setFilterMode, from another core): getSamples
++    // takes it into PluginFx::Mode at a block's start, so that a block
++    // plays one mode throughout
++    uint8_t Want;
++    void init(FRAC_NUM sampleRate);
++    void reset(void) { nMode = 0xff; }  // at a change of mode: the state cleared
++    void process(const PluginFx &fx, float *work, uint16_t sampleSize);
++};
 --- a/src/dexed.cpp
 +++ b/src/dexed.cpp
 @@ -59,6 +59,7 @@
@@ -251,12 +238,49 @@
  
    currentNote = 0;
    resetControllers();
-@@ -348,6 +349,8 @@
+@@ -347,7 +348,20 @@
+     }
    }
  
++  // MiniDexed: the filter mode set (setFilterMode, from another core), taken
++  // once a block: the block plays one mode throughout. A new mode starts
++  // from silence (PluginFxNL::start), and so does the classic, back to it
++  uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
++  if (mode != fx.Mode)
++  {
++    if (mode == 0)
++      fx.clearFilter();
++    fx_nl.reset();
++    fx.Mode = mode;
++  }
    fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
 +  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
 +    fx_nl.process(fx, buffer, n_samples);
  
  #ifndef TEENSYDUINO
    if (use_compressor == true && !defer_compressor)
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -324,6 +324,14 @@
+     float getFilterCutoff(void);
+     void setFilterResonance(float resonance);
+     float getFilterResonance(void);
++    // MiniDexed: the filter's mode (PluginFx::Mode), drive (0-1), the
++    // SVF's output and the ladder's poles (PluginFxNL)
++    void setFilterMode(uint8_t mode) {
++      __atomic_store_n(&fx_nl.Want, mode > 2 ? 0 : mode, __ATOMIC_RELAXED);
++    }
++    void setFilterDrive(float drive) { fx_nl.Drive = drive; }
++    void setFilterOutput(uint8_t output) { fx_nl.Output = output > 3 ? 0 : output; }
++    void setFilterPoles(uint8_t poles) { fx_nl.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
+     void setGain(float gain);
+     float getGain(void);
+ 
+@@ -458,6 +466,7 @@
+ #ifndef TEENSYDUINO
+     Compressor* compressor;
+ #endif
++    PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
+ };
+ 
+ #endif
