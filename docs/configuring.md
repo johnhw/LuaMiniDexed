@@ -1102,6 +1102,12 @@ Start, stop and save with the actions `record_toggle`, `record_start`, `record_s
 `record_save` and `record_abort` (on a button, a MIDI note or CC, a game pad: see
 [Controls](#controls)), or from a script (`record.start()`, [Using Lua](using_lua.md#recording)).
 
+Play a recording's MIDI file back with the action `play_recording` (the last one saved,
+through the sound as it is now) or the console's `play FILE`: `play FILE patch record`
+plays it through its own performance and records it again, to hear a take with a
+changed sound, or record it without the noise of playing it live
+([Using Lua: Playing a MIDI file](using_lua.md#playing-a-midi-file)).
+
 **While a file is written, the sound is muted and the instrument waits.** The display
 shows the save's progress. On a card with 32 KB clusters a minute of stereo takes about
 2 seconds as float, 1 as 16-bit. A panic message (All Sound Off, All Notes Off, System

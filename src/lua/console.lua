@@ -206,6 +206,27 @@ commands.log = { function(args)
 end, "[off|error|warning|notice|debug] | save [PATH]",
    "the log level (off: this console says nothing either), or the recent log to a file" }
 
+commands.play = { function(args)
+  local smfplay = require "smfplay"
+  if args[1] == "stop" then
+    smfplay.stop()
+  elseif args[1] then
+    local opts = {}
+    for i = 2, #args do
+      local o = args[i]
+      if o == "loop" or o == "patch" or o == "record" then opts[o] = true
+      elseif o == "live" then opts.tempo = "live"
+      else return nil, Usage end
+    end
+    local ok, err = smfplay.play(args[1], opts)
+    if not ok then return nil, err end
+  end
+  local s = smfplay.status()
+  log("play: %s%s%s", s.state, s.file and (" " .. s.file) or "",
+      s.state ~= "stopped" and (" (%.1f of %.1f s)"):format(s.position / 1000, s.length / 1000) or "")
+end, "[FILE [loop] [live] [patch] [record] | stop]",
+   "play a MIDI file in, as if it came in (live: at the live tempo; patch: its .lua performance first; record: recorded, saved at the end)" }
+
 commands.demo = { function(args)
   local demo = require "demo"
   if args[1] == "off" then

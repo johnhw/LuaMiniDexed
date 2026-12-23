@@ -60,6 +60,9 @@
 --                                recording the output (record.lua): a
 --                                stop in once mode saves too
 --                                (record.save_on_stop)
+--   play_recording               play the last recording's MIDI file
+--                                (its .mid) into the TGs as they are now,
+--                                or stop it (smfplay.lua)
 --   save_log                     the recent log to the card
 --                                (logging.File, SD:/minidexed.log), to
 --                                read on a computer
@@ -308,6 +311,20 @@ builtin = {
   record_toggle = function() record_action("toggle") end,
   record_save = function() record_action("save") end,
   record_abort = function() record_action("abort") end,
+  play_recording = function()
+    local smfplay = require "smfplay"
+    local menu = require "menu"
+    if smfplay.status().state ~= "stopped" then
+      smfplay.stop()
+      menu.message("Play", "Stopped", "")
+      return
+    end
+    local file = record.status().file
+    local mid = file and file:gsub("%.%w+$", "") .. ".mid"
+    local ok, why = nil, "no recording saved yet"
+    if mid then ok, why = smfplay.play(mid) end
+    menu.message("Play", ok and "Playing" or "Not played", ok and mid:match("[^/]*$") or why)
+  end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
     logging.save(nil, function(ok)
       require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))

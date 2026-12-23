@@ -987,6 +987,37 @@ end)
 muted, and the main loop runs about four times a second meanwhile (the display, an
 abort). The settings are in [Configuring: Recording](configuring.md#recording).
 
+### Playing a MIDI file
+
+`smfplay` plays a Standard MIDI File (a recording's `.mid`, or one from a DAW) as if it
+came in: the hooks, your scripts, the routing and the TGs see it as live MIDI.
+
+```lua
+local smfplay = require "smfplay"
+
+smfplay.play("SD:/songs/backing.mid")                  -- once, at the file's tempo
+smfplay.play("SD:/songs/backing.mid", { loop = true, tempo = "live" })
+                                -- round and round, at tempo.bpm() (a MIDI clock's, if one drives)
+smfplay.stop()                  -- the notes it holds let go
+local s = smfplay.status()      -- s.state ("stopped", "loading", "playing"), s.file,
+                                -- s.position and s.length (ms)
+
+-- A recording again, as it was played, through the sound it had or a new one:
+local take = "SD:/recordings/tiger/acre-ruby/recording-0007.mid"
+smfplay.play(take, { patch = true, record = true })
+                                -- patch: its recording-0007.lua put in first;
+                                -- record: recorded while it plays, saved when it ends
+smfplay.play(take, { record = true })  -- the same playing, through the sound as it is now
+```
+
+A recording's file plays its "MIDI in" track only (its TG tracks would play every note
+twice), from the devices it names, so a script that tells your keyboards apart still
+does; `tracks = "all"` or `{ 1, 3 }` and `device = "NAME"` choose otherwise. Format 0
+and 1 files are played; a file that is cut short or damaged is refused, never half
+played. A panic stops it. The console command `play FILE [loop] [live] [patch] [record]`
+and the action `play_recording` (the last recording's MIDI file, into the TGs as they
+are now) do the same.
+
 ## Extending the UI
 
 ### A menu item
