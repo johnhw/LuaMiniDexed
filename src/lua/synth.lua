@@ -139,6 +139,11 @@ end
 
 -- Why a TG or an operator is refused: nil and a sentence
 local function no_tg(tg) return nil, ("TG%s: not an active TG"):format(tostring(tg)) end
+-- Whether tg is a TG that plays: true, or nil and why
+function M.is_tg(tg)
+  if state(tg) then return true end
+  return no_tg(tg)
+end
 local function no_op(op) return nil, ("OP%s: not an operator (1-6)"):format(tostring(op)) end
 local function is_op(op) return type(op) == "number" and op >= 1 and op <= 6 end
 
@@ -335,14 +340,16 @@ end
 -- A whole voice (156 bytes, the engine uses 155), all operators on, and
 -- its operators' extension (6 * voices.ExtSize bytes, OP1 first; nil: a
 -- DX7 voice, none). Everything that puts a voice into a TG comes here, so
--- that none gets half a voice.
+-- that none gets half a voice. True, or nil and why.
 function M.voice_load(tg, voice, ext)
+  local s = state(tg)
+  if not s then return no_tg(tg) end
   native.md_tg_voice_load(tg, voice)            -- (the extension reset)
   if ext then
     for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
   end
-  local s = state(tg)
-  if s then s.op_mask = voices.AllOps end
+  s.op_mask = voices.AllOps
+  return true
 end
 
 -- A TG's operators' extension into out (6 * voices.ExtSize bytes, OP1
@@ -371,7 +378,7 @@ end
 -- offsets), in place: the notes playing go on (no voice load). True, or
 -- nil and why.
 function M.voice_write(tg, offset, bytes, n)
-  if not state(tg) then return nil, ("TG%s: not an active TG"):format(tostring(tg)) end
+  if not state(tg) then return no_tg(tg) end
   if offset < 0 or n < 1 or offset + n > voices.VoiceSize then
     return nil, ("voice bytes %d to %d: past the voice"):format(offset, offset + n - 1)
   end
@@ -491,9 +498,10 @@ function M.set_wave(tg, op, wave, params)
 end
 
 -- An operator's wave (its name; its id if no wave has it) and its
--- parameters by name, or nil
+-- parameters by name; or nil and why
 function M.wave(tg, op)
-  if not state(tg) or op < 1 or op > 6 then return nil end
+  if not state(tg) then return no_tg(tg) end
+  if not is_op(op) then return no_op(op) end
   native.md_tg_op_ext_get(tg, op, op_buf)
   local w = waves.find(op_buf[voices.ExtWave])
   if not w then return op_buf[voices.ExtWave], {} end
@@ -512,9 +520,17 @@ end
 -- points (straight between them, the ends held); 128 numbers (note 0
 -- first); nil: none (0 everywhere). true, or nil and why. Lua's start sets
 -- every curve to none: scripts define them (SD:/lua/scripts).
-M.KeyCurves = 16
+-- A script's goes when it is unloaded: the curve it replaced is back.
+M.KeyCurves = voices.OpField.key_curve.max
 M.key_curves = {}               -- [n] = the 128 offsets set (note 0 first)
+local key_curve_top = {}        -- [n] = { values, owner =, replaced = }: who set it
 local curve_buf = ffi.new("int8_t[128]")
+local function play_key_curve(n)
+  local values = key_curve_top[n] and key_curve_top[n].values
+  M.key_curves[n] = values
+  for i = 1, 128 do curve_buf[i - 1] = values and values[i] or 0 end
+  native.md_key_curve_set(n, curve_buf)
+end
 function M.key_curve(n, spec)
   if type(n) ~= "number" or n ~= math.floor(n) or n < 1 or n > M.KeyCurves then
     return nil, ("key curve: %s is not 1-%d"):format(tostring(n), M.KeyCurves)
@@ -559,13 +575,24 @@ function M.key_curve(n, spec)
     if type(v) ~= "number" or v ~= v then
       return nil, ("key curve: note %d: %s is not a number"):format(i - 1, tostring(v))
     end
-    v = math.max(-127, math.min(127, math.floor(v + 0.5)))
-    values[i], curve_buf[i - 1] = v, v
+    values[i] = math.max(-127, math.min(127, math.floor(v + 0.5)))
   end
-  native.md_key_curve_set(n, curve_buf)
-  M.key_curves[n] = spec ~= nil and values or nil
+  local owner = hooks.owner_now()
+  -- (over another script's, not the same one's before; MiniDexed's own: over none)
+  local below = owner and util.unstack(key_curve_top[n], owner) or nil
+  key_curve_top[n] = { values = spec ~= nil and values or nil, owner = owner, replaced = below }
+  play_key_curve(n)
   return true
 end
+hooks.on_release("key curves", function(owner)
+  for n, top in pairs(key_curve_top) do
+    local left = util.unstack(top, owner)
+    if left ~= top then
+      key_curve_top[n] = left
+      play_key_curve(n)
+    end
+  end
+end)
 for n = 1, M.KeyCurves do native.md_key_curve_set(n, nil) end   -- (none until a script's)
 require "algorithms"            -- (and algorithms 33-128 as 1, until a script's)
 
@@ -849,16 +876,16 @@ function M.bank_name(bank)
   return voices.bank_name(banks, bank)
 end
 
--- A TG's voice bank: only a bank that is loaded
+-- A TG's voice bank: only a bank that is loaded. True, or nil and why
 local function bank_select(tg, bank)
   trace.write("synth", "bank tg=%d bank=%d", tg, whole(bank))
   bank = clamp(whole(bank), 1, voices.MaxBank)
   local s = state(tg)
-  if not s then return end
-  if voices.is_valid(banks, bank) then
-    s.bank = bank
-    changed()
-  end
+  if not s then return no_tg(tg) end
+  if not voices.is_valid(banks, bank) then return nil, ("bank %d: not on the card"):format(bank) end
+  s.bank = bank
+  changed()
+  return true
 end
 
 -- MIDI bank select (CC 0 and 32): MSB and LSB 0-127; bank MSB * 128 +
@@ -932,7 +959,7 @@ end
 -- Returns true, or nil and an error.
 function M.store_voice(tg, bank, n)
   local v = voice_of(tg)
-  if not v then return nil, "no such TG" end
+  if not v then return no_tg(tg) end
   local ext, any = M.voice_ext(tg)
   local ok, err = voices.store(banks, bank, n, v, any and require("patch").ops_from_ext(ext) or nil)
   trace.write("synth", "store_voice tg=%d bank=%d voice=%d ok=%d", tg, bank, n, ok and 1 or 0)
@@ -1037,7 +1064,7 @@ end
 -- the file's form: M.set, M.get, and performance.lua's load and save.
 --
 -- M.Bindings, in perf.tg_schema's order: { path, ..., set = fn(tg, value,
--- ...), get = fn(tg, state) -> value, ... }. A setting with an engine
+-- ...) (nil and why if it was not set), get = fn(tg, state) -> value, ... }. A setting with an engine
 -- parameter of its name (core/tgparam.h) is bound to it; the others are
 -- bound here (Special), and a binding of several settings sets them
 -- together. A setting's range is perffile.lua's; the engine parameter's is
@@ -1177,7 +1204,8 @@ end
 -- Sets a TG setting by its path, as a performance file has it ("voice",
 -- 1-32; "channel", 1-16, "omni" or "off"; "portamento.mode", "full_time";
 -- a number is kept to the setting's range). Returns true, or nil and why
--- (not a setting, not a value of it, or the TG is not playing).
+-- (not a setting, not a value of it, a bank that is not on the card, or the TG
+-- is not playing).
 function M.set(tg, path, v)
   local e = binding_of[path]
   if not e then return nil, tostring(path) .. " is not a TG setting" end
@@ -1189,12 +1217,14 @@ function M.set(tg, path, v)
         type(value) == "table" and "{...}" or tostring(value))
   local b, i = e[1], e[2]
   if #b == 1 then                       -- (no garbage: CCs and modulation come here)
-    b.set(tg, value)
+    local _, why = b.set(tg, value)
+    if why then return nil, why end
     return true
   end
   local values = { b.get(tg, s) }
   values[i] = value
-  b.set(tg, unpack(values, 1, #b))
+  local _, why = b.set(tg, unpack(values, 1, #b))
+  if why then return nil, why end
   return true
 end
 
@@ -1278,7 +1308,7 @@ end
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
 -- (not midi.headerless_sysex_voices: read when the banks are listed, at
--- boot; set said "applied", DOC-D8)
+-- boot)
 on_change({ "midi.expand_pc_across_banks", "midi.auto_voice_dump_on_pc", "midi.voice_dump_device",
       "sound.compressor" }, M.configure)
 on_change("sound.master_volume", function(cfg) M.set_master_volume(cfg.sound.master_volume) end)

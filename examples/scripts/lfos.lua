@@ -71,10 +71,7 @@ local function give_back()
   if named and source_owner("vibrato") == named then modmatrix.source("vibrato", nil) end
   named = false
   if taken then
-    -- the performance's LFOs again (or none)
-    local m = modmatrix.get()
-    local lfos = m and m.lfos or {}
-    for n in pairs(LFOs) do modmatrix.lfo(n, lfos[n]) end
+    for n in pairs(LFOs) do modmatrix.lfo(n, nil) end   -- (the performance's again, or none)
     taken = false
   end
 end
@@ -102,15 +99,10 @@ local function apply()
   end
 end
 
--- Saved with the performance: each its default, lowest and highest. A
--- performance's matrix replaces the LFOs: set them again (or, with the
--- script off in it, leave the performance's)
+-- Saved with the performance: each its default, lowest and highest
 cfg = performance.script_settings("lfos", {
   tg = { 1, 1, synth.tg_count() }, depth = { 50, 0, 99 }, speed = { 50, 0, 99 }, on = { 0, 0, 1 },
-}, function()
-  taken = false                 -- (the performance's own now)
-  apply()
-end)
+}, apply)
 apply()                         -- (loaded while a performance that has it on plays)
 
 local function item(name, key, format)

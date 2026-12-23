@@ -55,7 +55,7 @@ function M.poly_pressure(depth_db, curve)
     hooks.off("midi.poly_aftertouch", pressure_hook)
     pressure_hook = nil
   end
-  if not depth_db then return end
+  if not depth_db then return true end
   curve = curve or function(p) return p end
   pressure_hook = function(ch, note, value)
     local gain = gain_of(depth_db * curve(value / 127))
@@ -64,6 +64,7 @@ function M.poly_pressure(depth_db, curve)
     end
   end
   hooks.on("midi.poly_aftertouch", pressure_hook)
+  return true
 end
 
 return M

@@ -169,7 +169,7 @@ function Tempo:anchor(now, beat)
 end
 
 function Tempo:set_bpm(bpm)
-  -- (a setter: nil and why, not an error, D-O6)
+  -- (a setter: nil and why, not an error)
   if type(bpm) ~= "number" or bpm ~= bpm then return nil, "tempo.set_bpm: not a number" end
   local now = self.clock()
   if self.driving == "internal" then self:anchor(now) end
@@ -464,14 +464,17 @@ end
 
 -- The settings: tempo.bpm, source, swing, clock_out
 local settings_bpm = config.default("tempo.bpm")
-function M.configure(cfg)
+local function configure_rest(cfg)      -- (all but the bpm: a performance may have set that)
   local t = cfg.tempo
-  settings_bpm = t.bpm
-  default:set_bpm(settings_bpm)
   M.configure_source(t.source)
   default.swing = t.swing
   default.out = t.clock_out or false
   default.out_next = nil
+end
+function M.configure(cfg)
+  settings_bpm = cfg.tempo.bpm
+  default:set_bpm(settings_bpm)
+  configure_rest(cfg)
 end
 
 -- A performance's tempo (perf.tempo; 0 or nil: the settings')
@@ -516,8 +519,8 @@ function M.configure_source(source)
   end
 end
 
-config.on_change({ "tempo.bpm", "tempo.source", "tempo.swing",
-            "tempo.clock_out" }, M.configure)
+config.on_change("tempo.bpm", M.configure)
+config.on_change({ "tempo.source", "tempo.swing", "tempo.clock_out" }, configure_rest)
 
 hooks.on_release("tempo", M.release, M.cancel_all)      -- (scripts.unload)
 

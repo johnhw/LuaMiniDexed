@@ -1021,7 +1021,7 @@ code, and may be stored on the card. `lua.script_sysex_network = true` accepts t
 ```lua
 tuning.scale = "SD:/tuning/werckmeister3.scl"   -- a Scala file
 tuning.keymap = "SD:/tuning/mykeys.kbm"         -- optional
-tuning.offset = 0                                -- cents, every TG
+tuning.offset = 0                                -- cents, every TG (a MIDI System Reset goes back to these)
 ```
 
 ### Recording
@@ -1261,15 +1261,15 @@ return {
 
 Anything left out has its default. An effect setting left out is as the settings file
 has it (see [Effects](#effects)). Saving writes only the effect settings that differ.
-Performances from earlier versions had `reverb = { size = 70, ... }` in 0-99, and a
-global `compressor`. These still load: the reverb values become 0-1 and the compressor
-applies to every TG. A TG's `compressor = true` or `false`, as earlier versions wrote it,
-loads as `compressor = { enabled = ... }`. `src/config/performance.lua` lists every field with
-its range. The useful ones:
+A TG's `compressor = true` or `false`, as earlier versions wrote it,
+loads as `compressor = { enabled = ... }`. A name that isn't a setting, a
+performance's section or a voice's field is ignored, and said (in the Problems menu), so
+that a slip of the keyboard shows. `src/lua/perffile.lua` (`tg_schema`) lists every field
+with its range. The useful ones:
 
 | Field | Meaning |
 |---|---|
-| `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32) |
+| `bank`, `voice` | Voice bank (1-16384, as the bank's file is numbered) and voice (1-32). A bank that isn't on the card: bank 1 is used, and it is said in the Problems menu |
 | `channel` | 1-16, `"omni"` or `"off"`. Changed while keys or pedals hold notes (also by Omni Off, CC 124): those notes end |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. |
@@ -1289,7 +1289,7 @@ its range. The useful ones:
 | `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and `ini2lua.py` write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
 | `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see [Operator waves](#operator-waves)). |
 | `ops_on` | The operators that play: 63 (the default) all, else a bit each as the DX7 has them (32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6). Applied after the voice. A voice table's `on = false` fields set it, and a save writes it there: an operator turned off in the menu stays off. |
-| `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route |
+| `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route (`{ from = "off" }`: none, where the settings have one) |
 | `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
 | `load_scripts = "arpeggio autochord"` | The scripts this performance needs, by name, apart by spaces. Each is loaded with the performance, from `SD:/lua/library/` (else `SD:/lua/scripts/`), and unloaded when the next performance doesn't name it; a script that was loaded already (at boot, say) is left alone. A script that is missing or fails is reported, and the performance plays without it. The console's `perf scripts NAME...` sets it for the current performance (`perf scripts -` clears it), and a save keeps it. See [Using Lua](using_lua.md#scripts-a-performance-needs). |
 | `mod = { lfos = { ... }, egs = { ... }, routes = { ... } }` | This performance's modulation: LFOs, envelopes and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |

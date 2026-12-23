@@ -5,13 +5,15 @@
 -- the routes' sum, kept to its range; a channel filter; bad routes and
 -- LFOs refused with warnings; a script's routes going with it; the
 -- performance's matrix kept apart from the scripts', and through a
--- performance file and back; System Reset clearing it, the curves given
--- back. The updates are run with a time of the test's (modmatrix.run).
+-- performance file and back; System Reset leaving only that one, the curves
+-- given back. The updates are run with a time of the test's (modmatrix.run).
 -- Scripts' sources: by name and as a function, one named before it is
 -- made, one that fails or gives no number turned off while the others go
 -- on, and going with their script. The smooth LFO: in range, moving, and
 -- without jumps. Envelopes: started by the notes (single, multi), held,
--- released, on a channel; bad ones refused.
+-- released, on a channel; bad ones refused. The controllers at rest after
+-- Reset All Controllers, System Reset and a performance; a script's LFO and
+-- envelope over the performance's, and gone with it.
 
 local modmatrix = require "modmatrix"
 local curves = require "curves"
@@ -377,12 +379,70 @@ function M.run(log)
   check(modmatrix.source("eg2", function() return 0 end) == nil, "eg: a built-in name")
   modmatrix.clear()
 
-  -- System Reset clears it
+  -- the controllers at rest, as the engine's: Reset All Controllers (of its
+  -- channel), System Reset, a performance
+  local function at(name, ch) return modmatrix.value(name, ch) end
+  modmatrix.set { routes = { { source = "mod_wheel", target = "cutoff", tg = 2 } } }
+  local function up()
+    midi.input("virtual", 0xB1, 1, 127)
+    midi.input("virtual", 0xE1, 127, 127)
+    midi.input("virtual", 0xD1, 127)
+    midi.input("virtual", 0xB1, 11, 0)
+    midi.input("virtual", 0xB1, 74, 127)
+  end
+  local function values(ch)
+    return ("%.2g %.2g %.2g %.2g"):format(at("mod_wheel", ch), at("pitch_bend", ch), at("aftertouch", ch), at("expression", ch))
+  end
+  check(at("expression", 9) == 1, "rest: expression before any CC 11")
+  up()
+  check(values() == "1 1 1 0" and values(2) == "1 1 1 0", "rest: moved")
+  midi.input("virtual", 0xB4, 121, 0)
+  check(values() == "1 1 1 0" and values(2) == "1 1 1 0", "rest: another channel's Reset All Controllers")
+  midi.input("virtual", 0xB1, 121, 0)
+  check(values() == "0 0 0 1" and values(2) == "0 0 0 1", "rest: Reset All Controllers")
+  check(at("cc74") == 1, "rest: any other CC stays")
+  up()
+  local performance = require "performance"
+  local native = require "native"
+  local cp, limit = performance.capture(), native.md_clock_us() + 5000000
+  performance.apply_table(cp)
+  while performance.busy() and native.md_clock_us() < limit do performance.tick() end
+  check(values() == "0 0 0 1", "rest: a performance applied")
+
+  -- a script's LFO over the performance's: it stays when a performance
+  -- loads, and the performance's is back when it goes
+  local hooks = require "hooks"
+  local function lfo1() return at("lfo1") end           -- (square, at phase 0 or 0.5 of a slow one)
+  local up_, down_ = { shape = "square", rate = 0.001 }, { shape = "square", rate = 0.001, phase = 0.5 }
+  modmatrix.clear()
+  modmatrix.set { lfos = { up_ } }
+  local first = lfo1()
+  hooks.as("t_lfo", modmatrix.lfo, 1, down_)
+  check(lfo1() == -first, "LFOs: a script's over the performance's")
+  modmatrix.set { lfos = { up_ } }
+  check(lfo1() == -first, "LFOs: it stays when a performance loads")
+  hooks.as("t_lfo", modmatrix.lfo, 1, nil)
+  check(lfo1() == first, "LFOs: removed, the performance's is back")
+  hooks.as("t_lfo", modmatrix.lfo, 1, down_)
+  hooks.as("t_lfo", modmatrix.eg, 1, { rates = { 99, 99, 99, 99 }, levels = { 99, 99, 99, 99 } })
+  check(at("eg1") == 1, "envelopes: a script's")
+  modmatrix.release("t_lfo")
+  check(lfo1() == first and at("eg1") == 0, "LFOs, envelopes: gone with the script")
+  modmatrix.lfo(1, nil)
+  check(lfo1() == 0, "LFOs: removed from the console, whoever's")
+  check(not modmatrix.lfo(1.5, up_) and not modmatrix.remove({}), "LFO 1.5, a route not here: refused")
+
+  -- System Reset: the performance's matrix again, the scripts' gone
+  modmatrix.set { routes = { { source = "mod_wheel", target = "cutoff", tg = 2 } } }
+  modmatrix.route { source = "mod_wheel", target = "pan", tg = 2 }
   run()
+  midi.input("virtual", 0xB1, 1, 127)
   midi.input("virtual", 0xFF)
-  check(#modmatrix.routes() == 0 and modmatrix.get() == nil, "System Reset clears it")
+  check(#modmatrix.routes() == 1 and #modmatrix.get().routes == 1, "System Reset: the performance's only")
+  check(at("mod_wheel") == 0, "System Reset: the wheel at rest")
+  modmatrix.clear()
+  check(#modmatrix.routes() == 0 and modmatrix.get() == nil, "clear: none")
   check(free_curves() == curves.Slots, "every curve stopped")
-  midi.input("virtual", 0xB0, 1, 0)
 
   log(("hash %s"):format(h:hex()))
   return failed == 0
