@@ -19,6 +19,8 @@ local midi = require "midi"
 local pckeyboard = require "pckeyboard"
 local i2c = require "i2c"
 local spi = require "spi"
+local synth = require "synth"
+local voices = require "voices"
 local native = require "native"
 local hash = require "tests.hash"
 
@@ -67,6 +69,44 @@ function M.run(log)
   check("goto action where", menu.path(), "/TG1/Note Limits/Low")
   menu.event("home")
   check("go missing", select(2, menu.go("/TG1/No Such")), "no No Such in TG1")
+  menu.event("home")
+
+  -- A message showing does not use up the first event of a relative path
+  menu.go("/TG1")
+  menu.message("A", "message", "here")
+  check("go under a message", menu.go("Voice") and menu.path(), "/TG1/Voice")
+  -- a voice with a blank name shows as any other
+  local name = synth.voice_name(1)
+  menu.event("back")
+  synth.set_voice_name(1, "")
+  menu.go("Voice")
+  check("a voice named blank: shown", (menu.shown_text()):match("TG1$"), "TG1")
+  synth.set_voice_name(1, name)
+  -- synth.VolumeStep, changed by a user, is every volume's
+  local step = synth.VolumeStep
+  synth.VolumeStep = 1
+  menu.go("/TG1/Volume")
+  local volume = synth.get(1, "volume")
+  synth.set(1, "volume", 60)
+  menu.event("up")
+  check("volume: synth.VolumeStep", synth.get(1, "volume"), 61)
+  synth.set(1, "volume", volume)
+  synth.VolumeStep = step
+  -- an edit from outside (SysEx) of another TG's parameter than the one shown
+  if native.md_tg_count() > 1 then
+    local quiet = menu.EditQuiet
+    menu.EditQuiet = 0
+    menu.go("/TG1/Edit Voice/Algorithm")
+    menu.configure { display = { show_midi_edits = true, show_cc_edits = false } }
+    local offset = voices.VoiceField.algorithm[2]
+    hooks.run("voice.edited", 1, offset, 4)
+    check("an edit of the parameter shown: no message", (menu.shown_text()), "TG1")
+    hooks.run("voice.edited", 2, offset, 4)
+    check("an edit of another TG's: shown", (menu.shown_text()), "TG2")
+    menu.event("back")
+    menu.configure(config.current)
+    menu.EditQuiet = quiet
+  end
   menu.event("home")
 
   -- The display: rows past two, and the display.draw hook

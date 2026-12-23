@@ -118,7 +118,7 @@ function M.chunk(n)
   return native.md_lcd_chunk(n or 0)
 end
 
-M.Chunk = { hd44780 = 8 }       -- (about 2 ms a character on I2C)
+M.Chunk = { hd44780 = 8 }       -- (about 0.2 ms a character on I2C)
 M.ChunkOther = 100
 
 -- The two lines of a write on a display of COLUMNS columns, and what

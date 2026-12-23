@@ -857,10 +857,6 @@ function H.program(event)
   local value = edit(event, p, S.get(tg, "voice"), p.send, tg_shortcut)
   if not value then return end
 
-  if D.EmptyVoices[S.voice_name(tg)] then
-    return                      -- shown empty on an update: nothing written
-  end
-
   local bank = S.get(tg, "bank")
   local left = pad3(bank) .. ":" .. pad3(value)
   local label = "TG" .. tg
@@ -1254,11 +1250,10 @@ Values[H.perf_bank] = {
   end,
 }
 
-local MasterP = { min = 0, max = 127, format = F.volume }
+local MasterP = D.volume_step { min = 0, max = 127, format = F.volume }
 local MasterVolume = {
   get = function(r)
     local v = S.master_volume()
-    MasterP.step = S.VolumeStep         -- (a constant a user may change)
     r.p, r.value, r.text = MasterP, v, F.volume(v)
     return r
   end,
@@ -1387,7 +1382,7 @@ local function show_voice_edit(tg, offset, value)
   local params = op ~= 0 and M.OPParameters or M.VoiceParameters
   local param = f[1]
   local it = at(s.parent, s.item)
-  if not s.current and it and s.parameter == param
+  if not s.current and it and s.parameter == param and this_tg() == tg
      and ((op == 0 and it.handler == H.voice)
     or (op ~= 0 and it.handler == H.op and s.stack[s.depth - 1].parameter == op)) then
     return                      -- on the screen: redrawn
@@ -1988,6 +1983,7 @@ end
 -- taken. Returns true, or nil and a message (no more events are sent).
 function M.go(path)
   local rest = path
+  dismiss()                     -- (a message showing: it would use up the first event)
   if rest:sub(1, 1) == "/" then
     M.event(Home)
     rest = rest:sub(2)
@@ -2118,9 +2114,11 @@ local kinds = setmetatable({}, { __mode = "k" })
 local function kind_of(r)
   local p = r.p
   local k = kinds[p]
-  if k and k.min == p.min and k.max == p.max and k.names_key == p.names_key then return k end
+  if k and k.min == p.min and k.max == p.max and k.step == p.step
+     and k.names_key == p.names_key then return k end
   local steps = steps_of(p)
-  k = { kind = "number", steps = steps, min = p.min, max = p.max, names_key = p.names_key }
+  k = { kind = "number", steps = steps, min = p.min, max = p.max, step = p.step,
+        names_key = p.names_key }
   kinds[p] = k
   if p.kind == "number" or picture(p) or not steps or steps > M.NamesMax then return k end
   local names = step_names(r, steps)
@@ -2288,9 +2286,7 @@ do
     if not cc_edit or cc_edit[1] ~= t then cc_edit = { t, tg } end
   end
 
-  -- Subscribes fn to hook point (on), or not (off). (field: the module's
-  -- single callback field the point replaces, set too while a branch still
-  -- calls it: module[field] = fn or nil)
+  -- Subscribes fn to hook point (on), or not (off)
   local function subscribe(on, point, fn)
     if on then
       hooks.on(point, fn, { name = "menu.shown_edits", owner = false })

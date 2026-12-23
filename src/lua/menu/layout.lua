@@ -37,6 +37,7 @@ local fx = require "fx"
 local waves = require "waves"
 local response = require "response"
 local synth = require "synth"
+local util = require "util"
 
 local M = {}
 
@@ -98,11 +99,7 @@ local function to_detune(v)             -- (the voice keeps -7..7 as 0..14)
   return to_signed(v - 7)
 end
 
--- A MIDI note number as the performances count (C3 is 60)
-local MIDINoteNames = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
-local function to_note(v)
-  return MIDINoteNames[v % 12 + 1] .. (math.floor(v / 12) - 2)
-end
+local to_note = util.note_name
 
 M.Format = {
   volume = to_volume,
@@ -230,13 +227,21 @@ M.TGParameters = {
   ["delay_ms"] = { min = perf.by_path.delay_ms.min, max = perf.by_path.delay_ms.max,
                    next = delay_next, format = F.ms_fine, default = perf.by_path.delay_ms[3] },
 }
-local TGLook = {           -- (Volume's and Pan's step: as the master volume's)
-  volume = { synth.VolumeStep, F.volume }, pan = { synth.VolumeStep, F.pan },
+local TGLook = {
+  volume = { "VolumeStep", F.volume }, pan = { "VolumeStep", F.pan },   -- (volume_step)
   mono = { 1, F.poly_mono }, polyphony = { 1, F.polyphony },
   ["compressor.pre_gain"] = { 1, F.db }, ["compressor.threshold"] = { 1, F.db },
   ["compressor.ratio"] = { 1, F.ratio }, ["compressor.attack"] = { 1, F.ms },
   ["compressor.release"] = { 10, F.ms },
 }
+-- A range stepped by synth.VolumeStep, read at each step (a user may change it)
+local VolumeStep = { __index = function(_, k)
+  if k == "step" then return synth.VolumeStep end
+end }
+function M.volume_step(p)
+  p.step = nil
+  return setmetatable(p, VolumeStep)
+end
 -- (each setting that is a number, a switch or a choice)
 local Editable = { number = true, bool = true, choice = true }
 for _, row in ipairs(perf.tg_schema) do
@@ -249,6 +254,7 @@ for _, row in ipairs(perf.tg_schema) do
       p.to_number = function(v) return perf.to_number(row, v) end
       p.from_number = function(n) return perf.from_number(row, n) end
     end
+    if look[1] == "VolumeStep" then M.volume_step(p) end
     p.default = row[3]                  -- (the value, not its number: to_number)
     M.TGParameters[row[1]] = p
   end

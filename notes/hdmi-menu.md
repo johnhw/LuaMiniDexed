@@ -173,6 +173,9 @@ would), Esc closes. Ctrl+F is free today and plays no note.
    script changes are not recorded.
 5. Digits never start typing: Enter opens the number field first.
 
+(Since: Delete is the default wherever a value is; Backspace always goes back. §3 has
+the keys as they are.)
+
 ## 6. The menu as the layout shows it: an outline
 
 The Menu pane is a tree of the path, not one list:

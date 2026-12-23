@@ -11,6 +11,7 @@
 --   4. The number field: typed and drawn, set by Enter, refused in red,
 --      left by Esc; it takes every key, so no note plays.
 --   5. Ctrl with a letter plays nothing; the parser (menukeys.parse).
+--   6. The help page names every key bound, and the notes of Z and Q.
 -- Also: without a view the keypad's Enter selects; the field is edited at
 -- its cursor (lineedit.lua) and held to menukeys.TypedMax.
 -- The hash covers each check's name and result.
@@ -27,6 +28,8 @@ local pckeyboard = require "pckeyboard"
 local config = require "config"
 local S = require "synth"
 local keycodes = require "keycodes"
+local help = require "help"
+local util = require "util"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
@@ -222,6 +225,51 @@ function M.run(log)
     end
     check("parse +5 on 1e-05", ("%.6g"):format(keys.parse("+5", 1e-05) or 0), "5.00001")
     check("parse -0: 0", tostring(keys.parse("-0", 10)), "0")
+
+    -- 6. the help page
+    local names = {}
+    for name, text in pairs { Up = "↑", Down = "↓", Right = "→", Left = "←", PageUp = "Page Up",
+        PageDown = "Down", KeypadEnter = "Enter", Escape = "Esc", KeypadPlus = "+", KeypadMinus = "-",
+        KeypadStar = "*", KeypadSlash = "/" } do names[K[name]] = text end
+    for _, name in ipairs { "Enter", "Backspace", "Tab", "Delete", "Home", "End", "F1", "F12" } do
+      names[K[name]] = name
+    end
+    for c in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):gmatch "." do names[K.letter(c)] = c end
+    local rows = {}
+    for _, line in ipairs(help.Pages[1][2]) do
+      if type(line) == "table" then rows[#rows + 1] = line end
+    end
+    local function named(code, with)            -- (in one row: the modifiers, the key)
+      for _, row in ipairs(rows) do
+        local all = row[1]:find(names[code] or "?", 1, true)
+        for mod in with:gmatch "%a+" do
+          all = all and row[1]:find(mod:sub(1, 1):upper() .. mod:sub(2), 1, true)
+        end
+        if all then return true end
+      end
+    end
+    local missing = {}
+    local function every(t, with)
+      for code in pairs(t) do
+        if not named(code, with) then missing[#missing + 1] = with .. "+" .. (names[code] or code) end
+      end
+    end
+    every(keys.Keys, "")
+    every({ [keys.SearchKey] = true }, "ctrl")
+    for _, tables in ipairs { pckeyboard.Bindings, pckeyboard.BeforeMenus } do
+      for with, t in pairs(tables) do every(t, (with:gsub("_", " "))) end
+    end
+    table.sort(missing)
+    check("help: every key bound", table.concat(missing, " "), "")
+    local function said(code)
+      for _, row in ipairs(rows) do
+        if row[1]:sub(1, 2) == names[code] .. " " then
+          return row[2]:find("from " .. util.note_name(pckeyboard.note(code)), 1, true) ~= nil
+        end
+      end
+    end
+    check("help: Z's note", said(Z), true)
+    check("help: Q's note", said(K.letter "Q"), true)
 
     panels.stop()
     check("stopped: no view", view.views, 0)
