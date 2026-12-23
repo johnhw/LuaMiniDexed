@@ -8,7 +8,7 @@
      
      if (!initDone)
      {
-@@ -441,6 +442,15 @@
+@@ -441,6 +442,18 @@
  void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
      const int32_t kLevelThresh = ENV_MAX-100;
      FmAlgorithm alg = algorithms[algorithm];
@@ -18,9 +18,12 @@
 +    }
 +    // MiniDexed: an operator the extended path played last (its level, as
 +    // ~level_in: FmCore::gain_scale) taken back into this engine's scale
-+    for (int op = 0; op < 6; op++)
-+      if (params[op].gain_out < 0)
-+        params[op].gain_out = ENV_MAX - ((~params[op].gain_out) >> (28 - ENV_BITDEPTH));
++    // (one test for the six, the usual case none)
++    if ((params[0].gain_out | params[1].gain_out | params[2].gain_out
++         | params[3].gain_out | params[4].gain_out | params[5].gain_out) < 0)
++      for (int op = 0; op < 6; op++)
++        if (params[op].gain_out < 0)
++          params[op].gain_out = ENV_MAX - ((~params[op].gain_out) >> (28 - ENV_BITDEPTH));
      bool has_contents[3] = { true, false, false };
      bool fb_on = feedback_shift < 16;
  
@@ -53,7 +56,7 @@
  };
 --- a/src/EngineOpl.cpp
 +++ b/src/EngineOpl.cpp
-@@ -279,6 +279,15 @@
+@@ -279,6 +279,18 @@
  void EngineOpl::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
      const int32_t kLevelThresh = 507;  // really ????
      const FmAlgorithm alg = algorithms[algorithm];
@@ -63,9 +66,12 @@
 +    }
 +    // MiniDexed: an operator the extended path played last (its level, as
 +    // ~level_in: FmCore::gain_scale) taken back into this engine's scale
-+    for (int op = 0; op < 6; op++)
-+      if (params[op].gain_out < 0)
-+        params[op].gain_out = 512 - ((~params[op].gain_out) >> 19);
++    // (one test for the six, the usual case none)
++    if ((params[0].gain_out | params[1].gain_out | params[2].gain_out
++         | params[3].gain_out | params[4].gain_out | params[5].gain_out) < 0)
++      for (int op = 0; op < 6; op++)
++        if (params[op].gain_out < 0)
++          params[op].gain_out = 512 - ((~params[op].gain_out) >> 19);
      bool has_contents[3] = { true, false, false };
      for (uint8_t op = 0; op < 6; op++) {
          int32_t flags = alg.ops[op];
