@@ -9,6 +9,7 @@ For people working on this MiniDexed. Users want `docs/` and the top-level `READ
 | `waves.md` | the design of the operator waves and the TX81Z operator features (the code cites its sections) |
 | `build.md` | building (QEMU and every Pi model), refreshing a Pi during development, LuaJIT on bare metal, debugging, boot time |
 | `code-review.md` | what a code review here is for and looks for, the kinds asked for, how a thorough one is run |
+| `review-2026-12.md` | the review of 23 December 2026: the worst it found, what the user decided, what is left |
 | `bug-hunt.md` | how to run a bug hunt: the goal, the plan, find-then-fix, the fix list, the classes of failure, the tools, the hunters' brief |
 | `testing.md` | the test approach, the host and hardware tests, what the Pi 4 has shown, what is untested |
 | `releasing.md` | the release checklist and packaging |

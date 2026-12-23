@@ -71,7 +71,7 @@ script pattern: loaded
 ```
 
 Any FTP client works too: copy the file into `lua/scripts/` on the Pi.
-(Versions from before 24 December 2026 reboot when the client disconnects
+(lua-1.5 and earlier reboot when the client disconnects
 with `QUIT`, as most do.)
 Deleting it there stops the script.
 

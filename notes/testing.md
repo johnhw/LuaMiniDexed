@@ -166,6 +166,11 @@ QEMU suite passed with it. Anything that could stop the boot is tried in QEMU fi
   `reverb.dattorro.size` 1.5, predelay 50; the delay at level 0.8, tone 10000, feedback
   0.5; the chorus at level 0.6. A sustained voice hides the effects; an electric piano or
   a harp shows them.
+- After the review of 2026-12-23 (57a51c8 against 21cffd1, the same Pi in turn): synthbench's 24 hashes the
+  same, 1878-1890 ns a note a block (1864-1868); `load.sh 32 32` 54-55% at the worst (56%), its step
+  "effects on" 536-558 us where one chunk clears the delay's line as it is switched on (0.3 ms, each time);
+  the start-up performance at 1.02-1.03 s (1.01); a 30 s recording saved at 4.0 MB/s, always in small steps
+  (3.6 before), no underruns.
 - An overnight soak: Lua's memory steady at 2–4 MB, no faults.
 - Every performance of a full card (376) loads, the longest in 120 ms.
 - The faults the first pass found are fixed and checked there: the SD driver stalling the
