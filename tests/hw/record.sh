@@ -235,7 +235,7 @@ lua('local s, fx = require("synth"), require("fx") local b = _G.RB s.param(1, "r
 
 # Put back
 lua(R + 'r.configure(require("config").current) print("BACK=".."1")', 3, "BACK=")
-lua('local lfs=require("lfs") for n in lfs.dir("SD:/rectest") do if n:match("%.wav$") then os.remove("SD:/rectest/"..n) end end '
+lua('local lfs=require("lfs") for n in lfs.dir("SD:/rectest") do if n:match("%.wav$") or n:match("%.mid$") or n:match("%.lua$") then os.remove("SD:/rectest/"..n) end end '
     'lfs.rmdir("SD:/rectest") print("CLEAN=".."1")', 10, "CLEAN=")
 print("record.sh: %d failed" % failed)
 sys.exit(1 if failed else 0)

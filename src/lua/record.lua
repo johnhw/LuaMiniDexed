@@ -197,6 +197,10 @@ function M.configure(cfg)
   native.md_record_abort_on_panic(r.abort_on_panic ~= false and 1 or 0)
   local key = ("%s %s %s"):format(settings.mode, settings.seconds, settings.reserve_mb)
   if key == memory_key then return end
+  if status_now().save == 1 then        -- (the save reads the memory: tried at the next configure)
+    log.warn("a save is running: the new mode and length wait for the next configure")
+    return
+  end
   memory_key = key
   if settings.mode == "off" then
     recmidi.stop()
@@ -205,6 +209,10 @@ function M.configure(cfg)
     changed("off")
     return
   end
+  -- (the recorder stopped and emptied first: it takes no new memory, mode
+  -- or length while it runs, and a loop always runs)
+  recmidi.stop()
+  native.md_record_clear()
   local got = native.md_record_alloc(settings.seconds, settings.reserve_mb)
   if got <= 0 then
     fault.warn("record", "no memory for recording (record.reserve_mb)")
@@ -212,9 +220,11 @@ function M.configure(cfg)
     log.warn("%d s of memory, not record.seconds' %d", got, settings.seconds)
   end
   local seconds = math.min(got, settings.seconds)
-  native.md_record_configure(settings.mode == "loop" and 1 or 0, seconds)
+  if native.md_record_configure(settings.mode == "loop" and 1 or 0, seconds) ~= 1 then
+    log.warn("the recorder kept its mode and length: it would not stop")
+  end
   saved = false
-  log("%s, %d s, %s", settings.mode, seconds, settings.format)
+  log("%s, %g s, %s", settings.mode, seconds, settings.format)
   if settings.mode == "loop" then begin() end
   changed(state_of(status_now()))
 end

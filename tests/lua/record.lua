@@ -129,8 +129,12 @@ function M.run(log)
   local info = ffi.new("md_record_info")
   native.md_record_status(info)
   local ch, rate = info.channels, info.rate
-  for name in (pcall(lfs.dir, Dir) and lfs.dir(Dir) or function() end) do
-    if name:match("%.wav$") or name:match("%.mid$") then os.remove(Dir .. "/" .. name) end
+  -- (from empty: anything left in the folders, by an earlier run that
+  -- stopped or by tests/hw/record.sh, would move the numbers on)
+  for _, d in ipairs({ Dir .. "/m", Dir .. "/n", Dir }) do
+    for name in (pcall(lfs.dir, d) and lfs.dir(d) or function() end) do
+      if name ~= "." and name ~= ".." then os.remove(d .. "/" .. name) end
+    end
   end
 
   -- Once, a second
@@ -585,6 +589,10 @@ function M.run(log)
       return ok2, p2
     end
     take({ seconds = 2, path = Folder .. "/m", midi = "in" })
+    -- (after a loop: the recorder itself once and 2 s, not left looping)
+    local ri = ffi.new("md_record_info")
+    native.md_record_status(ri)
+    check("once after a loop: the recorder's mode and length", ri.loop .. " " .. ri.limit, "0 " .. 2 * rate)
     smf = read_mid(Dir .. "/m/recording-0005.mid")
     check("midi in: the input's track only", smf and (#smf.tracks .. " " .. smf.tracks[1][1][2]),
           "1 \255\3\7MIDI in")
@@ -592,7 +600,26 @@ function M.run(log)
     smf = read_mid(Dir .. "/m/recording-0006.mid")
     check("midi out: the TGs' tracks only", smf and (#smf.tracks .. " " .. smf.tracks[1][1][2]),
           native.md_tg_count() .. " \255\3\4TG 1")
-    check("midi out: TG 1's notes", smf and #notes_of(smf.tracks[1]), 2)
+    local outn = smf and #notes_of(smf.tracks[1])
+    if outn ~= 2 and smf then
+      for t = 1, math.min(#smf.tracks, 4) do
+        local l = {}
+        for _, e in ipairs(smf.tracks[t]) do l[#l + 1] = e[1] .. ":" .. util_hex(e[2]):sub(1, 8) end
+        log(("midi out: track %d: %s"):format(t, table.concat(l, " ")))
+      end
+      local h = ffi.new("md_record_info")
+      native.md_record_status(h)
+      log(("midi out: held %d +%d, the log %d"):format(h.held_start, h.frames, native.md_record_tg_log_count()))
+      local nlog = native.md_record_tg_log_count()
+      local lg = ffi.new("md_tg_logged[?]", math.max(nlog, 1))
+      nlog = native.md_record_tg_log_read(lg, nlog)
+      local l = {}
+      for k = 0, nlog - 1 do l[#l + 1] = ("%d/%d/%d@%.0f"):format(lg[k].kind, lg[k].tg, lg[k].a, lg[k].frame) end
+      log("midi out: logged " .. table.concat(l, " ") .. " clock " .. tostring(h.clock))
+      local st2 = record.status()
+      log(("midi out: mode %s max %.2f s, loop %d limit %d, state %s"):format(st2.mode, st2.max_seconds, h.loop, h.limit, st2.state))
+    end
+    check("midi out: TG 1's notes", outn, 2)
 
     -- record.audio off: no WAV; the MIDI file and the patch at once,
     -- numbered as the rest
