@@ -6,9 +6,10 @@
 -- add items: the menu.build hook).
 --
 --   layout.Format             the formats by name: fn(v [, get]) -> text
---   layout.SettingParameters, .TGParameters, .VoiceParameters,
---     .OPParameters           the editable values' { min, max, step, format }
---   layout.range(min, max, step, format)   a new one
+--   layout.Looks              how a target's value steps and shows, by its name,
+--                             where the default will not do (below)
+--   layout.range_of(t)        the { min, max, step, format, ... } a target
+--                             (targets.lua) is stepped by; nil if it cannot be
 --   layout.to_number(p, v), layout.from_number(p, n)   a value as the
 --                             number a menu steps, and back
 --   layout.VoiceItems, .OpItems   the voice editor's items, in order
@@ -17,21 +18,26 @@
 --   layout.AllTGItems         the settings All TGs sets on every TG
 --   layout.TGGroup            Tone's TG menus in groups of this many
 --   layout.ThruRoutes         the thru routes the MIDI menu sets
---   layout.tg_labels(menu)    [TG setting path] = its item's name in menu
+--   layout.labels(menu)       [target's name] = its item's name in menu
 --   layout.build(E)           the menus (below)
 --
 -- A format is fn(value [, get]) -> the text shown: get(name), for an
 -- operator's, gives its other parameters (the frequency's formats).
 --
--- An item is { name = "Volume", handler = H.tg, param = "volume" }: the
--- handlers are menu.lua's (menu.handlers); a submenu's handler is H.menu,
--- with menu = { item, ... }.
+-- An item that edits a value names its target (targets.lua: a TG setting, a
+-- voice parameter, an effect's parameter, a setting):
+--   { name = "Volume", handler = H.target, path = "tg{tg}.volume" }
+-- {tg}: the TG whose menu the item is in; {op}, {ctl} (or any other name):
+-- the param of its list (an operator's list: its number). alone = true: its
+-- name alone on line 1. The handlers are menu.lua's (menu.handlers); a
+-- submenu's handler is H.menu, with menu = { item, ... }.
 
 local native = require "native"
 local voices = require "voices"
 local channels = require "channels"
 local perfs = require "performance"
 local perf = require "perffile"
+local config = require "config"
 local display = require "display"
 local fx = require "fx"
 local waves = require "waves"
@@ -42,7 +48,6 @@ local util = require "util"
 local M = {}
 
 M.MaxVoiceBank, M.VoicesPerBank = voices.MaxBank, voices.PerBank
-local MaxVoiceBank, VoicesPerBank = M.MaxVoiceBank, M.VoicesPerBank
 local Handlers                          -- build's
 
 ---------------------------------------------------------------------------
@@ -95,10 +100,6 @@ local function to_signed(v)
   return v > 0 and "+" .. v or tostring(v)
 end
 
-local function to_detune(v)             -- (the voice keeps -7..7 as 0..14)
-  return to_signed(v - 7)
-end
-
 local to_note = util.note_name
 
 M.Format = {
@@ -107,23 +108,23 @@ M.Format = {
   midi_channel = to_midi_channel,
   on_off = to_on_off,
   algorithm = function(v)               -- (33-128: a script's, with its name)
-    local name = v >= 32 and package.loaded.algorithms and package.loaded.algorithms.name(v + 1)
-    return name and ("%d %s"):format(v + 1, name) or tostring(v + 1)
+    local name = v > 32 and package.loaded.algorithms and package.loaded.algorithms.name(v)
+    return name and ("%d %s"):format(v, name) or tostring(v)
   end,
   lfo_wave = choice(voices.Waves, 1),     -- (Waves[0]: triangle)
-  transpose = function(v) return to_note(v + 36) end,         -- (0: C1, 24: C3)
+  transpose = function(v) return to_note(v + 60) end,         -- (0: C3)
   breakpoint = function(v) return to_note(v + 21) end,        -- (0: A-1)
   curve = choice(voices.Curves, 1),
   osc_mode = names { "Ratio", "Fixed" },
-  detune = to_detune,
+  detune = to_signed,
   poly_mono = names { "Poly", "Mono" },
   polyphony = function(v) return v == 0 and "Default" or tostring(v) end,  -- (0: engine.polyphony)
   note = to_note,
   signed = to_signed,
   every = function(v) return v == 1 and "All" or "1 in " .. v end,
-  op_wave = function(v)
-    local w = waves.find(v)
-    return w and w.label or tostring(v)
+  op_wave = function(i)                 -- (by its place in the list)
+    local w = waves.List[i]
+    return w and (w.label or tostring(w.id)) or tostring(i)
   end,
   freq_system = names { "DX7", "TX81Z Ratio", "TX81Z Fixed" },
   eg_shift = names { "Off", "48dB", "24dB", "12dB" },
@@ -164,10 +165,6 @@ function F.tx81z_range(v, get) return v .. " " .. tx81z_text(get) end
 -- The menus step a number from min to max; a value that is not a number
 -- (a channel's "omni", a switch's true) has to_number(value) and
 -- from_number(n), and format(n) shows the number.
-function M.range(min, max, step, format)
-  return { min = min, max = max, step = step or 1, format = format }
-end
-local range = M.range
 
 -- The number a menu steps for a value, and back
 function M.to_number(p, v)
@@ -178,13 +175,6 @@ end
 function M.from_number(p, n)            -- (not "and/or": a switch's value can be false)
   if p.from_number then return p.from_number(n) end
   return n
-end
-
-local function channel_range()
-  local p = range(1, #channels.All, 1, F.midi_channel)
-  p.to_number = function(v) return perf.to_number("channel", v) end
-  p.from_number = function(n) return perf.from_number("channel", n) end
-  return p
 end
 
 -- The TG's output delay, ms (a layered TG a little behind another). Steps
@@ -210,70 +200,120 @@ end
 -- Tone's TG menus are in groups of this many (TG1-8, TG9-16, ...)
 M.TGGroup = 8
 
--- The settings (configschema.lua's paths) the menus change while running
--- (config.set: from the next boot as the file has them)
-M.SettingParameters = {
-  ["performance.select_channel"] = channel_range(),
-}
-
--- The TG parameters, by their path in a performance file: the range is
--- the TG setting's (lua/perffile.lua: a switch is 0-1, a choice 0 to the
--- last); here only how they step and show ({ step, format }: by 1, as a
--- number, a switch as on/off, a choice by its names, unless TGLook says)
-M.TGParameters = {
-  ["bank"] = range(1, MaxVoiceBank),
-  ["voice"] = range(1, VoicesPerBank),
-  ["channel"] = channel_range(),                -- then omni, off
-  ["delay_ms"] = { min = perf.by_path.delay_ms.min, max = perf.by_path.delay_ms.max,
-                   next = delay_next, format = F.ms_fine, default = perf.by_path.delay_ms[3] },
-}
-local TGLook = {
-  volume = { "VolumeStep", F.volume }, pan = { "VolumeStep", F.pan },   -- (volume_step)
-  mono = { 1, F.poly_mono }, polyphony = { 1, F.polyphony },
-  ["compressor.pre_gain"] = { 1, F.db }, ["compressor.threshold"] = { 1, F.db },
-  ["compressor.ratio"] = { 1, F.ratio }, ["compressor.attack"] = { 1, F.ms },
-  ["compressor.release"] = { 10, F.ms },
-}
--- A range stepped by synth.VolumeStep, read at each step (a user may change it)
-local VolumeStep = { __index = function(_, k)
-  if k == "step" then return synth.VolumeStep end
-end }
-function M.volume_step(p)
-  p.step = nil
-  return setmetatable(p, VolumeStep)
-end
--- (each setting that is a number, a switch or a choice)
-local Editable = { number = true, bool = true, choice = true }
-for _, row in ipairs(perf.tg_schema) do
-  if Editable[row[2]] and not M.TGParameters[row[1]] then
-    local look = TGLook[row[1]] or (row[2] == "bool" and { 1, F.on_off })
-                 or (row.choices and { 1, choice(row.choices, 0) }) or {}
-    local max = row.max or (row.choices and #row.choices - 1) or 1
-    local p = range(row.min or 0, max, look[1], look[2])
-    if row.choices or row[2] == "bool" then
-      p.to_number = function(v) return perf.to_number(row, v) end
-      p.from_number = function(n) return perf.from_number(row, n) end
+-- An operator's wave parameter (slot 1 or 2): the range and the name its
+-- wave gives it
+local wave_params = setmetatable({}, { __mode = "k" })  -- [a wave's parameter] = its p
+local function wave_param(slot)
+  return function(p, _, _, get)
+    local prm = waves.param(waves.find(get "wave"), slot)
+    if not prm then return p end
+    local wp = wave_params[prm]
+    if not wp then
+      wp = { min = prm.min or 0, max = prm.max, step = 1, label = prm.label }
+      wave_params[prm] = wp
     end
-    if look[1] == "VolumeStep" then M.volume_step(p) end
-    p.default = row[3]                  -- (the value, not its number: to_number)
-    M.TGParameters[row[1]] = p
+    return wp
   end
 end
 
--- The voice's parameters by name (voices.lua's fields): 0 to the engine's
--- limit, shown as the field's format says
-M.VoiceParameters, M.OPParameters = {}, {}
-for _, f in ipairs(voices.VoiceFields) do
-  M.VoiceParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
+-- How a target's value steps and shows, by its name (targets.lua's, an
+-- operator's as "op.level"), unless as a number by 1, a switch as Off and
+-- On, a choice by its names, a voice parameter as its field says
+-- (voices.lua), an effect's as fx.lua does:
+--   format = fn(v [, get]) -> text
+--   step = n, or fn() -> n
+--   next = fn(v, up) -> v, for steps that are not even
+--   range = fn(p, tg, op, get) -> p, the range now, if another value decides it
+--   to_number, from_number   (above)
+local function volume_step() return synth.VolumeStep end        -- (a constant a user may change)
+M.Looks = {
+  master_volume = { step = volume_step, format = F.volume },
+  volume = { step = volume_step, format = F.volume },
+  pan = { step = volume_step, format = F.pan },
+  mono = { format = F.poly_mono }, polyphony = { format = F.polyphony },
+  delay_ms = { next = delay_next, format = F.ms_fine },
+  note_low = { format = F.note }, note_high = { format = F.note }, note_shift = { format = F.signed },
+  ["note_filter.every"] = { format = F.every },
+  ["note_filter.offset"] = { range = function(p, tg)
+    p.max = synth.get(tg, "note_filter.every") - 1
+    return p
+  end },
+  ["compressor.pre_gain"] = { format = F.db }, ["compressor.threshold"] = { format = F.db },
+  ["compressor.ratio"] = { format = F.ratio }, ["compressor.attack"] = { format = F.ms },
+  ["compressor.release"] = { step = 10, format = F.ms },
+  ["op.wave"] = {                       -- (stepped through waves.List: scripts may add some)
+    range = function(p)
+      p.min, p.max = 1, #waves.List
+      return p
+    end,
+    to_number = function(id) return waves.index_of(id) or 1 end,
+    from_number = function(i) return waves.List[i] and waves.List[i].name end,
+  },
+  ["op.p1"] = { range = wave_param(1) }, ["op.p2"] = { range = wave_param(2) },
+}
+
+-- A setting's (row: perffile.lua's, configschema.lua's), into p: false if
+-- it is not one to step
+local function row_range(p, row)
+  local kind = row[2]
+  if kind == "bool" then
+    p.min, p.max, p.format = 0, 1, F.on_off
+  elseif kind == "choice" then
+    p.min, p.max, p.format = 0, #row.choices - 1, choice(row.choices, 0)
+  elseif kind == "channel" then         -- (1-16, omni, off)
+    p.min, p.max, p.format = 1, #channels.All, F.midi_channel
+  else
+    p.min, p.max = row.min, row.max
+    if kind == "real" and row.min and row.max then      -- (a step of 1, 0.1, ...: 50 or more)
+      p.step = 10 ^ math.floor(math.log10((row.max - row.min) / 50))
+      p.format = function(v) return ("%.6g"):format(v) end
+    end
+    return row.min ~= nil and row.max ~= nil
+  end
+  p.to_number = function(v) return perf.to_number(row, v) end
+  p.from_number = function(n) return perf.from_number(row, n) end
+  return true
 end
-for _, f in ipairs(voices.OpFields) do
-  M.OPParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
+
+local Step = { __index = function(p, k) if k == "step" then return p.step_now() end end }
+local ranges = {}               -- [a name of Looks] = its p (or false)
+local function make_range(t, name)
+  local p = { min = t.min, max = t.max, step = 1 }
+  local field = voices.OpField[name:match("^op%.(.+)$") or ""]
+                or voices.VoiceField[name:match("^voice%.(.+)$") or ""]
+  if t.row then
+    if not row_range(p, t.row) then return false end
+    -- (the default's value, not its number: to_number; a TG's channel has
+    -- none here: "off" would silence it)
+    if t.kind == "config" then p.default = config.default(t.path)
+    elseif t.name ~= "channel" then p.default = t.row[3] end
+  elseif t.kind == "effect" then
+    local param = fx.by_name[t.effect].by[t.param]
+    -- (a log step is a ratio, not a step of the grid)
+    p.step, p.default, p.name = not param.log and param.step or nil, param.default, fx.label(t.param)
+    p.next = function(v, up) return fx.step(param, v, up) end
+    p.format = function(v) return fx.text(param, v) end
+  elseif field then
+    p.name, p.format = field[3], F[field.format]
+  end
+  if not p.min or not p.max then return false end
+  local look = M.Looks[name] or {}
+  if look.next then p.step = nil end
+  for k, v in pairs(look) do p[k] = v end
+  if type(p.step) == "function" then
+    p.step_now, p.step = p.step, nil
+    setmetatable(p, Step)
+  end
+  return p
 end
-for _, f in ipairs(voices.ExtFields) do
-  M.OPParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
-end
-for _, f in ipairs(voices.VoiceExtFields) do
-  M.VoiceParameters[f[1]] = range(0, voices.field_max(f), 1, F[f.format])
+
+-- The p of target t (one for all TGs and operators); its name = the
+-- parameter's own, if it has one (a voice's, an effect's); label = what the
+-- operator's wave calls it, if it does
+function M.range_of(t)
+  local name = t.name:gsub("^op%d%.", "op.")
+  if ranges[name] == nil then ranges[name] = make_range(t, name) end
+  return ranges[name] or nil
 end
 
 -- The voice editor's items, in order: voices.lua's field names (their
@@ -325,12 +365,18 @@ local function items(handler, list)
   return menu
 end
 
--- An item for each voice field named in names (fields: by name)
-local function field_items(handler, names, fields)
+local function edit(name, path) return { name = name, handler = Handlers.target, path = path } end
+-- A menu of items that edit targets: { { name, path }, ... }
+local function edits(list)
   local menu = {}
-  for i, name in ipairs(names) do
-    menu[i] = { name = fields[name][3], handler = handler, param = name }
-  end
+  for i, it in ipairs(list) do menu[i] = edit(it[1], it[2]) end
+  return menu
+end
+-- An item for each voice field named in names (fields: by name), prefix
+-- before it
+local function field_items(prefix, names, fields)
+  local menu = {}
+  for i, name in ipairs(names) do menu[i] = edit(fields[name][3], prefix .. name) end
   return menu
 end
 
@@ -353,76 +399,76 @@ local function list(t)
   return out
 end
 
--- The labels of the TG settings in menu (a TG's), at any depth: [path] =
--- the name of the first item that sets it
-function M.tg_labels(menu)
-  local labels = {}
-  local function walk(m, depth)
+-- The names of the items in menu, at any depth, that edit a target: [its
+-- name, without the TG] = the first's name
+function M.labels(menu)
+  local labels, seen = {}, {}
+  local function walk(m)
+    if seen[m] then return end
+    seen[m] = true
     for _, it in ipairs(m) do
-      if it.handler == Handlers.tg and type(it.param) == "string" and not labels[it.param] then
-        labels[it.param] = it.name
-      end
-      if type(it.menu) == "table" and depth < 8 then walk(it.menu, depth + 1) end
+      local name = it.path and it.path:gsub("^tg{tg}%.", "")
+      if name and not labels[name] then labels[name] = it.name end
+      if type(it.menu) == "table" then walk(it.menu) end
     end
   end
-  walk(menu, 1)
+  walk(menu)
   return labels
 end
 
 -- The menus: { root = , main = , tg = , ... } (menu.lua keeps them as
--- menu.menus; root is the one it starts at). E: the engine's
--- { H = the handlers, fx_menu }.
-function M.build(E)
-  local H, fx_menu = E.H, E.fx_menu
+-- menu.menus; root is the one it starts at). H: the engine's handlers
+function M.build(H)
   Handlers = H
   local Root, Main, TGMenu, Effects, EditVoice, Operator, Save
   local PitchBend, Portamento, Filter, Compressor, Performance, Modulation, ModulationParameters
   local NoteLimits, Unison, AllTGs, MIDIMenu, Response
   local multi = native.md_tg_max() > 1
 
-  PitchBend = items(H.tg, {
-    { "Bend Range", "pitch_bend.range" }, { "Bend Step", "pitch_bend.step" },
-  })
-  Portamento = items(H.tg, {
-    { "Mode", "portamento.mode" }, { "Glissando", "portamento.glissando" },
-    { "Time", "portamento.time" },
-  })
-  Filter = items(H.tg, {
-    { "Mode", "filter.mode" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
-    { "Drive", "filter.drive" }, { "Output", "filter.output" }, { "Poles", "filter.poles" },
-  })
-  Compressor = items(H.tg, {
-    { "On", "compressor.enabled" }, { "Pre-gain", "compressor.pre_gain" },
-    { "Threshold", "compressor.threshold" }, { "Ratio", "compressor.ratio" },
-    { "Attack", "compressor.attack" }, { "Release", "compressor.release" },
-  })
-  -- param: the parameter, after the controller (Modulation's param):
-  -- "mod_wheel" .. "." .. "range"
-  ModulationParameters = items(H.modulation, {
-    { "Range", "range" }, { "Pitch", "pitch" }, { "Amplitude", "amplitude" }, { "EG Bias", "eg_bias" },
-  })
+  PitchBend = edits {
+    { "Bend Range", "tg{tg}.pitch_bend.range" }, { "Bend Step", "tg{tg}.pitch_bend.step" },
+  }
+  Portamento = edits {
+    { "Mode", "tg{tg}.portamento.mode" }, { "Glissando", "tg{tg}.portamento.glissando" },
+    { "Time", "tg{tg}.portamento.time" },
+  }
+  Filter = edits {
+    { "Mode", "tg{tg}.filter.mode" }, { "Cutoff", "tg{tg}.cutoff" }, { "Resonance", "tg{tg}.resonance" },
+    { "Drive", "tg{tg}.filter.drive" }, { "Output", "tg{tg}.filter.output" },
+    { "Poles", "tg{tg}.filter.poles" },
+  }
+  Compressor = edits {
+    { "On", "tg{tg}.compressor.enabled" }, { "Pre-gain", "tg{tg}.compressor.pre_gain" },
+    { "Threshold", "tg{tg}.compressor.threshold" }, { "Ratio", "tg{tg}.compressor.ratio" },
+    { "Attack", "tg{tg}.compressor.attack" }, { "Release", "tg{tg}.compressor.release" },
+  }
+  ModulationParameters = edits {        -- ({ctl}: Modulation's param)
+    { "Range", "tg{tg}.{ctl}.range" }, { "Pitch", "tg{tg}.{ctl}.pitch" },
+    { "Amplitude", "tg{tg}.{ctl}.amplitude" }, { "EG Bias", "tg{tg}.{ctl}.eg_bias" },
+  }
   Modulation = {}
   for _, c in ipairs(perf.Controllers) do
     Modulation[#Modulation + 1] = submenu(M.ControllerLabels[c] or c, ModulationParameters, c)
   end
 
-  Operator = field_items(H.op, M.OpItems, voices.OpField)
+  Operator = field_items("tg{tg}.op{op}.", M.OpItems, voices.OpField)
 
   EditVoice = {}
   for op = 1, 6 do EditVoice[#EditVoice + 1] = submenu("OP" .. op, Operator, op) end
-  for _, it in ipairs(field_items(H.voice, M.VoiceItems, voices.VoiceField)) do
+  for _, it in ipairs(field_items("tg{tg}.voice.", M.VoiceItems, voices.VoiceField)) do
     EditVoice[#EditVoice + 1] = it
   end
   EditVoice[#EditVoice + 1] = item("Name", H.text, "voice_name")
   EditVoice[#EditVoice + 1] = item("Store", H.store)
   EditVoice[#EditVoice + 1] = item("Randomize", H.randomize, "voice")
 
-  NoteLimits = items(H.notes, {
-    { "Low", "low" }, { "High", "high" }, { "Shift", "shift" }, { "Filter", "filter" },
-    { "Filter Pos", "filter_pos" }, { "Split", "split" },
-  })
-  NoteLimits[#NoteLimits + 1] = item("Vel Low", H.tg, "velocity_low")
-  NoteLimits[#NoteLimits + 1] = item("Vel High", H.tg, "velocity_high")
+  NoteLimits = {                        -- (Low, High and Split: Select learns a key)
+    { name = "Low", handler = H.note_key, param = "low", path = "tg{tg}.note_low" },
+    { name = "High", handler = H.note_key, param = "high", path = "tg{tg}.note_high" },
+    edit("Shift", "tg{tg}.note_shift"), edit("Filter", "tg{tg}.note_filter.every"),
+    edit("Filter Pos", "tg{tg}.note_filter.offset"), item("Split", H.split),
+    edit("Vel Low", "tg{tg}.velocity_low"), edit("Vel High", "tg{tg}.velocity_high"),
+  }
   Unison = items(H.unison, { { "Voices", "voices" }, { "Detune", "detune" }, { "Spread", "spread" } })
   Response = {}
   for _, source in ipairs(response.Sources) do
@@ -432,38 +478,45 @@ function M.build(E)
   TGMenu = list {
     item("Voice", H.program),
     item("Bank", H.voice_bank),
-    item("Volume", H.tg, "volume"),
-    { name = "Pan", handler = H.tg, param = "pan", when = multi },
-    { name = "Reverb-Send", handler = H.tg, param = "reverb_send", when = multi },
-    { name = "Delay-Send", handler = H.tg, param = "delay_send", when = multi },
-    item("Detune", H.tg, "detune"),
-    item("Cutoff", H.tg, "cutoff"),
-    item("Resonance", H.tg, "resonance"),
+    edit("Volume", "tg{tg}.volume"),
+    { name = "Pan", handler = H.target, path = "tg{tg}.pan", when = multi },
+    { name = "Reverb-Send", handler = H.target, path = "tg{tg}.reverb_send", when = multi },
+    { name = "Delay-Send", handler = H.target, path = "tg{tg}.delay_send", when = multi },
+    edit("Detune", "tg{tg}.detune"),
+    edit("Cutoff", "tg{tg}.cutoff"),
+    edit("Resonance", "tg{tg}.resonance"),
     submenu("Filter", Filter),
     submenu("Pitch Bend", PitchBend),
     submenu("Portamento", Portamento),
-    item("Poly/Mono", H.tg, "mono"),
-    item("Polyphony", H.tg, "polyphony"),
-    item("Phase", H.tg, "phase"),
+    edit("Poly/Mono", "tg{tg}.mono"),
+    edit("Polyphony", "tg{tg}.polyphony"),
+    edit("Phase", "tg{tg}.phase"),
     submenu("Modulation", Modulation),
-    item("Channel", H.tg, "channel"),
+    edit("Channel", "tg{tg}.channel"),
     { name = "Device", handler = H.device, param = 0 },
     submenu("Edit Voice", EditVoice),
     submenu("Note Limits", NoteLimits),
     { name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
-    item("Delay", H.tg, "delay_ms"),
+    edit("Delay", "tg{tg}.delay_ms"),
     submenu("Compressor", Compressor),
     submenu("Response", Response),
   }
 
-  -- each effect in the route (those in another's section are in its
-  -- menu: Dattorro's in the reverb's)
+  -- each effect: its parameters, then the effects whose settings are in
+  -- its section (the reverb's: Dattorro's)
+  local function effect_item(effect)
+    local menu = {}
+    for i, param in ipairs(effect.params) do
+      menu[i] = edit(fx.label(param.name), effect.name .. "." .. param.name)
+    end
+    for _, other in ipairs(fx.effects) do
+      if other.section:match("^(.*)%.[%w_]+$") == effect.section then menu[#menu + 1] = effect_item(other) end
+    end
+    return submenu(fx.label(effect.name), menu)
+  end
   Effects = {}
   for _, effect in ipairs(fx.effects) do
-    if not effect.section:match("%.") then
-      Effects[#Effects + 1] = { name = fx.label(effect.name), handler = H.menu,
-              menu = fx_menu(effect), param = 0 }
-    end
+    if not effect.section:match("%.") then Effects[#Effects + 1] = effect_item(effect) end
   end
 
   Save = {
@@ -478,18 +531,18 @@ function M.build(E)
     submenu("Save", Save),
     item("Delete", H.performance, "delete"),
     item("Bank", H.perf_bank),
-    item("PCCH", H.setting, "performance.select_channel"),
+    edit("PCCH", "performance.select_channel"),
     item("Randomize", H.randomize, "every_tg"),
   }
   -- All TGs: the TG menu's settings (their labels there, at any depth)
-  local labels = M.tg_labels(TGMenu)
+  local labels = M.labels(TGMenu)
   AllTGs = {
     item("Voice", H.all_voice, "voice"), item("Bank", H.all_voice, "bank"),
   }
   for _, x in ipairs(M.AllTGItems) do
     local path, label = x, nil
     if type(x) == "table" then path, label = x[1], x[2] end
-    AllTGs[#AllTGs + 1] = item(label or labels[path] or path, H.all, path)
+    AllTGs[#AllTGs + 1] = edit(label or labels[path] or path, "all." .. path)
   end
   -- the thru routes: param "N.from", "N.to"
   MIDIMenu = {}
@@ -523,7 +576,7 @@ function M.build(E)
   Main = { submenu("Tone", Tone) }
   for _, it in ipairs(list {
     { name = "Effects", handler = H.menu, menu = Effects, param = 0, when = multi },
-    item("Master Volume", H.master_volume),
+    { name = "Master Volume", handler = H.target, path = "master_volume", alone = true },
     submenu("Performance", Performance),
     { name = "All TGs", handler = H.menu, menu = AllTGs, param = 0, when = multi },
     submenu("MIDI", MIDIMenu),

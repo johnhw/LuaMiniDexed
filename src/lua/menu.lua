@@ -3,10 +3,10 @@
 -- state is read and changed through synth.lua.
 --
 -- The menus are data (menu/layout.lua): each menu is a list of items
---   { name, handler, menu = submenu, param = n or name }
--- and each editable parameter has a { min, max, step, format } entry
--- (M.SettingParameters, M.TGParameters, M.VoiceParameters, M.OPParameters:
--- menu/layout.lua's). This is the engine: the handlers, navigation, display.
+--   { name, handler, menu = submenu, param = n or name, path = a target }
+-- and each value that is edited is a target (targets.lua), stepped and
+-- shown as menu/layout.lua says (range_of). This is the engine: the
+-- handlers, navigation, display.
 -- The text entry, note limits and unison handlers are modules of their
 -- own (lua/menu/text.lua, notes.lua, unison.lua: menu.text, ...).
 -- Scripts add items with the menu.build hook (hooks.lua): a handler gets
@@ -22,8 +22,9 @@
 --                            and false
 --   menu.path()              where the menus are ("/TG1/Cutoff")
 --   menu.message(l1, l2, l3 [, ms])   a short message, then the screen again
---   menu.value_item(spec), menu.command_item(spec),
---   menu.submenu_item(name, items)    items for scripts (below)
+--   menu.target_item(name, path), menu.value_item(spec),
+--   menu.command_item(spec), menu.submenu_item(name, items)
+--                            items for scripts (below)
 --   menu.undo(), menu.redo()  the last change made through the menus back,
 --                            or again: true, or nil and why
 --   menu.undo_count(), menu.undo_clear()
@@ -87,7 +88,6 @@ local fx = require "fx"
 local midi = require "midi"
 local perffile = require "perffile"
 local ui = require "ui"
-local waves = require "waves"
 local actions = require "actions"
 local display = require "display"
 local channels = require "channels"
@@ -126,29 +126,6 @@ for _, e in ipairs(actions.MenuEvents) do M.Events[e] = e end
 local F = D.Format
 local MaxVoiceBank, VoicesPerBank = D.MaxVoiceBank, D.VoicesPerBank
 M.Format = D.Format
-M.SettingParameters, M.TGParameters = D.SettingParameters, D.TGParameters
-M.VoiceParameters, M.OPParameters = D.VoiceParameters, D.OPParameters
-
-
--- get(name), for an operator's: its other parameters (menu/layout.lua's formats)
-local function format_value(params, n, value, get)
-  local p = params[n]
-  return p and p.format and p.format(value, get) or tostring(value)
-end
-local op_getters = {}           -- [tg][op] (made once: the views read them every frame)
-local function op_getter(tg, op)
-  local by_op = op_getters[tg]
-  if not by_op then
-    by_op = {}
-    op_getters[tg] = by_op
-  end
-  local get = by_op[op]
-  if not get then
-    get = function(name) return S.voice_get(tg, ("op%d.%s"):format(op, name)) end
-    by_op[op] = get
-  end
-  return get
-end
 
 -- Writes the screen; in learn mode a parameter's screen says "Learn" on
 -- line 1, where its menu's name goes (learn.lua: moving a control learns it)
@@ -205,12 +182,6 @@ local flush                     -- the redraws C++ asked for, forward
 -- before the rest of the handler
 local function tg_set(tg, name, v)
   S.set(tg, name, v)
-  flush()
-end
-
-local function setting_set(path, v)
-  local ok, err = config.set(path, v)
-  if not ok then log.warn("%s", err) end
   flush()
 end
 
@@ -296,12 +267,34 @@ local function open_path(path, params)
   return parent, menu, item
 end
 
--- Press and turn: the same item of the next or previous TG (the TG
--- menus are wherever menu/layout.lua puts them)
-local function tg_shortcut(event)
+-- In an operator's list
+local function in_operator()
+  return s.depth > 0 and at(s.stack[s.depth - 1].parent, s.stack[s.depth - 1].item).menu == menus.operator
+end
+
+-- Press and turn: the same item of the next or previous operator in an
+-- operator's list, else of the next or previous TG (the TG menus are
+-- wherever menu/layout.lua puts them)
+local function is_shortcut(event)
+  return event == PressAndStepDown or event == PressAndStepUp
+end
+local function shortcut(event)
+  local by = event == PressAndStepDown and -1 or 1
+  if in_operator() then
+    local d = s.depth - 1
+    local op = s.stack[d].parameter + by
+    local i = index_of(s.stack[d].parent, menus.operator, op)
+    if i then
+      s.stack[d - 1].selection = i
+      s.stack[d].item = i
+      s.stack[d].parameter = op
+      handle(Update)
+    end
+    return
+  end
   local tg, d = tg_frame()
   if not tg then return end
-  tg = tg + (event == PressAndStepDown and -1 or 1)
+  tg = tg + by
   local path = tg >= 1 and tg <= s.tgs and tg_path(tg)
   if path and #path == d then           -- (the same depth: the frames above made again)
     local params = {}
@@ -310,23 +303,6 @@ local function tg_shortcut(event)
     s.stack[d].parent, s.stack[d].item, s.stack[d].parameter = parent, item, tg
     handle(Update)
   end
-end
-
--- Press and turn: the same item of the next or previous OP
-local function op_shortcut(event)
-  local d = s.depth - 1
-  local op = s.stack[d].parameter + (event == PressAndStepDown and -1 or 1)
-  local i = op >= 1 and index_of(s.stack[d].parent, menus.operator, op)
-  if i then
-    s.stack[d - 1].selection = i
-    s.stack[d].item = i
-    s.stack[d].parameter = op
-    handle(Update)
-  end
-end
-
-local function is_shortcut(event)
-  return event == PressAndStepDown or event == PressAndStepUp
 end
 
 -- The name of the menu the current one is in
@@ -502,9 +478,9 @@ end
 -- What every item that edits a value does with an event: steps the value
 -- (p: { min, max, step }) on down and up and writes it with set(value)
 -- (p.undo, if set: fn() -> note_whole's arguments, for a change of more
--- than the value), and passes the shortcut events to shortcut(event).
+-- than the value), and does the press-and-turn events (shortcut).
 -- Returns the value to show, or nil if there is nothing more to do.
-local function edit(event, p, value, set, shortcut)
+local function edit(event, p, value, set)
   if event == StepDown or event == StepUp then
     local u
     if p.undo then note_whole(p.undo()) else u = note_value(value, set) end
@@ -514,7 +490,7 @@ local function edit(event, p, value, set, shortcut)
     return value
   elseif Redraw[event] then
     return value
-  elseif shortcut and is_shortcut(event) then
+  elseif is_shortcut(event) then
     shortcut(event)
   end
   return nil
@@ -532,61 +508,51 @@ end
 --           a performance), or nil,
 --     tg = true if it has a value only in a TG's menus,
 --   and for its screen (value_handler; each fn(it, up, tg)):
---     path = fn -> the target's path (targets.lua) and name, for MIDI learn
---           (nil: not a target),
---     header = fn -> line 1 (default "TG<n>" if tg, else the menu's name),
---     label = fn -> line 2 (default the item's name),
---     shortcut = the press-and-turn (default the next TG's, if tg) }
+--     path = fn -> its target's path (targets.lua) and where that is
+--           ("TG1 OP2"), for MIDI learn (nil: not a target) }
 -- A source may have only choices and a get for its text (an item with a
 -- screen of its own: the performances). An item's source is it.source
--- (value_item's, an effect's), else Values[it.handler]; one with neither
--- shows no value.
+-- (value_item's), Target if it names one (it.path), else
+-- Values[it.handler]; one with none shows no value.
 local Values = {}
-local function source_of(it) return it.source or Values[it.handler] end
+local Target                    -- (below)
+local function source_of(it)
+  return it.source or it.path and Target or Values[it.handler]
+end
 
 -- The item shown, its list's parameter and its TG: what a source is given
 local function shown_where()
   return at(s.parent, s.item), s.depth > 0 and s.stack[s.depth - 1].parameter or nil, this_tg()
 end
 
--- The value of the item shown, now (a record, reused: read it at once)
+-- An item's screen through its source V (above): the value edited; the
+-- operator or TG (else its menu) and the item's name (or what its wave calls
+-- it: p.label), and its target for MIDI learn
 local now_record = {}
-local function value_now(V)
-  local it, up, tg = shown_where()
-  return V.get(now_record, it, up, tg)
-end
-
--- edit() for the item shown through its source V: the value to show and
--- its p, or nil (its setter is made only for a step: not for each redraw)
-local function edit_value(event, V, shortcut)
-  local it, up, tg = shown_where()
-  local r = V.get(now_record, it, up, tg)
-  local p = r.p
-  local set = (event == StepDown or event == StepUp) and V.set(it, up, tg) or nil
-  return edit(event, p, r.value, set, shortcut), p
-end
-
--- What most value items' handlers do: edit_value, then the value's screen
--- (header on line 1, label on line 2: the item's name if nil), with the
--- arrows of the value read back
-local function value_screen(event, V, header, shortcut, label)
-  if not edit_value(event, V, shortcut) then return end
-  local now = value_now(V)
-  local v, p = now.value, now.p
-  local number = type(v) == "number"
-  screen(header, label or item_name(), now.text, number and v > p.min, number and v < p.max)
-end
-
--- An item's screen through its source V (above): the value edited, its
--- header, label and shortcut, and its target for MIDI learn
 local function show_value(event, V)
   local it, up, tg = shown_where()
-  local path, name = V.path and V.path(it, up, tg)
-  if path then
-    learn.target { path = path, name = name or (V.tg and "TG" .. tg .. " " or "") .. it.name }
+  local r = V.get(now_record, it, up, tg)
+  if not r then                         -- (a path that is no target)
+    if Redraw[event] then screen(parent_name(), it.name, "?", false, false) end
+    return
   end
-  value_screen(event, V, V.header and V.header(it, up, tg) or (V.tg and "TG" .. tg or parent_name()),
-               V.shortcut or (V.tg and tg_shortcut or nil), V.label and V.label(it, up, tg))
+  local label = r.p.label or it.name
+  if V.path then
+    local path, where = V.path(it, up, tg)
+    learn.target { path = path, name = where ~= "" and where .. " " .. label or label }
+  end
+  -- (its setter is made only for a step: not for each redraw)
+  local set = (event == StepDown or event == StepUp) and V.set(it, up, tg) or nil
+  if not edit(event, r.p, r.value, set) then return end
+  if set then
+    r = V.get(now_record, it, up, tg)   -- (as it was taken)
+    label = r.p.label or it.name
+  end
+  local header = in_operator() and "OP" .. up or tg and "TG" .. tg or parent_name()
+  if it.alone then header, label = it.name, "" end
+  local v, p = r.value, r.p
+  local number = type(v) == "number"
+  screen(header, label, r.text, number and v > p.min, number and v < p.max)
 end
 
 -- The handler of the items with source V (it is their Values[] source)
@@ -596,15 +562,113 @@ local function value_handler(V)
   return handler
 end
 
--- A record of value name of a parameter table (M.TGParameters, ...): its
--- range p, the number v, its text (get: an operator's other parameters,
--- for its format)
-local function param_record(r, p, params, name, v, get)
-  if not p then return nil end
-  r.p, r.value, r.get = p, v, get
-  r.text = format_value(params, name, v, get)
+---------------------------------------------------------------------------
+-- The targets (targets.lua) the items edit (it.path), bound once each and
+-- kept by path, so that a redraw makes nothing:
+--   { t = the target, path, tg (all.: 1), p = its range (layout.range_of; all.:
+--     undone as a whole state), get = an operator's other parameters, set =
+--     fn(v) }
+
+-- An operator's parameters: get(name)
+local function op_getter(tg, op)
+  local paths = {}
+  return function(name)
+    local path = paths[name]
+    if not path then
+      path = ("op%d.%s"):format(op, name)
+      paths[name] = path
+    end
+    return S.voice_get(tg, path)
+  end
+end
+
+-- "all.": every TG's, undone as a whole state (each TG's value before is
+-- its own)
+local function undo_all(t, p)
+  local function capture()
+    local values = {}
+    for tg = 1, s.tgs do values[tg] = t.get(tg) end
+    return values
+  end
+  local function apply(values)
+    for tg, v in ipairs(values) do t.set(tg, v) end
+    flush()
+  end
+  return setmetatable({ undo = function() return t.path, capture, apply end }, { __index = p })
+end
+
+local bound = {}                -- [path] = the target bound, or false
+local function bind(path)
+  if bound[path] ~= nil then return bound[path] end
+  bound[path] = false
+  local t, why = targets.find(path)
+  local p = t and D.range_of(t)
+  if not p then
+    log.warn("%s", why or path .. ": not a value the menus can step")
+    return false
+  end
+  local all = t.tg == "all"
+  local e = { t = t, path = path, tg = all and 1 or t.tg, p = all and undo_all(t, p) or p }
+  e.op = tonumber(t.name:match("^op(%d)%."))
+  if e.op then e.get = op_getter(e.tg, e.op) end
+  function e.set(v)
+    local x, ok, err = D.from_number(e.p, v), nil, nil
+    for tg = e.tg or 1, all and s.tgs or e.tg or 1 do ok, err = t.set(tg, x) end
+    if not ok then log.warn("%s", err) end
+    flush()
+  end
+  bound[path] = e
+  return e
+end
+
+-- The target of an item: {tg} of its path the TG, any other name its
+-- list's parameter; nil if it has none there (kept by path and those:
+-- places)
+local places = {}
+local function target_of(it, up, tg)
+  local path = it.path
+  if not path:find("{", 1, true) then return bind(path) or nil end
+  if not tg then return nil end
+  local by_up = places[path] or {}
+  places[path] = by_up
+  local by_tg = by_up[up or 0] or {}
+  by_up[up or 0] = by_tg
+  if by_tg[tg] == nil then
+    by_tg[tg] = bind((path:gsub("{(%w+)}", function(k) return k == "tg" and tg or up end)))
+  end
+  return by_tg[tg] or nil
+end
+
+-- r: the value of target e, now
+local function read(r, e)
+  local p, v = e.p, e.t.get(e.tg)
+  if v == nil then return nil end
+  if p.range then p = p.range(p, e.tg, e.op, e.get) end
+  v = D.to_number(p, v)
+  r.p, r.value, r.get = p, v, e.get
+  r.text = p.format and p.format(v, e.get) or tostring(v)
   return r
 end
+
+-- Where a target is, as a message says it: "TG1", "TG1 OP2", "Reverb", "All", ""
+local function where_of(e)
+  local t = e.t
+  if t.kind == "effect" then return fx.label(t.effect) end
+  if t.tg == "all" then return "All" end
+  return (e.tg and "TG" .. e.tg or "") .. (t.kind == "voice" and e.op and " OP" .. e.op or "")
+end
+
+Target = {
+  get = function(r, it, up, tg)
+    local e = target_of(it, up, tg)
+    return e and read(r, e)
+  end,
+  set = function(it, up, tg) return target_of(it, up, tg).set end,
+  path = function(it, up, tg)
+    local e = target_of(it, up, tg)
+    return e.path, where_of(e)
+  end,
+}
 
 ---------------------------------------------------------------------------
 -- Handlers: handler(event)
@@ -680,26 +744,8 @@ function H.menu(event)
   end
 end
 
--- A setting (configschema.lua's path; M.SettingParameters)
-local Setting = {
-  get = function(r, it)
-    local path = it.param
-    local p = M.SettingParameters[path]
-    if not param_record(r, p, M.SettingParameters, path, p and D.to_number(p, config.get(path))) then
-      return nil
-    end
-    local default = config.default(path)
-    if default ~= nil then r.default = D.to_number(p, default) end
-    return r
-  end,
-  set = function(it)
-    local path = it.param
-    local p = M.SettingParameters[path]
-    return function(v) setting_set(path, D.from_number(p, v)) end
-  end,
-  path = function(it) return it.param end,
-}
-H.setting = value_handler(Setting)
+-- An item that edits a target (its path)
+function H.target(event) show_value(event, Target) end
 
 -- Runs fn(...) as owner, a script (menu items run as the script that
 -- made them): its results, or its error raised again (with the traceback)
@@ -708,6 +754,14 @@ local function owned(ok, ...)
   return ...
 end
 local function as_owner(owner, fn, ...) return owned(hooks.as(owner, fn, ...)) end
+
+-- An item that edits a target (targets.lua), for scripts:
+--   menu.target_item("Cutoff", "tg{tg}.cutoff")
+-- ({tg}: the TG whose menu it is in; menu/layout.lua), stepped and shown as
+-- the menus' own (layout.Looks), learnt and undone as they are
+function M.target_item(name, path)
+  return { name = name, path = path, handler = H.target }
+end
 
 -- An item for scripts that edits a Lua value (see the menu.build hook):
 --   menu.value_item { name = "Transpose", get = fn(), set = fn(v),
@@ -805,7 +859,7 @@ local Bank = {
     return { names = names, ids = ids, current = place(ids, S.get(tg, "bank")),
              choose = function(k) M.set_value(ids[k]) end }
   end,
-  path = function(_, _, tg) return ("tg%d.bank"):format(tg) end,
+  path = function(_, _, tg) return ("tg%d.bank"):format(tg), "TG" .. tg end,
 }
 H.voice_bank = value_handler(Bank)
 
@@ -854,7 +908,7 @@ function H.program(event)
           send = function() midi.send_program(tg) end }       -- (the setter: next set it)
     program_ps[tg] = p
   end
-  local value = edit(event, p, S.get(tg, "voice"), p.send, tg_shortcut)
+  local value = edit(event, p, S.get(tg, "voice"), p.send)
   if not value then return end
 
   local bank = S.get(tg, "bank")
@@ -884,144 +938,6 @@ Values[H.program] = {
       end }
   end,
 }
-
--- A TG setting (name: its path, M.TGParameters)
-local function tg_record(r, name, tg)
-  local p = M.TGParameters[name]
-  return param_record(r, p, M.TGParameters, name, p and D.to_number(p, S.get(tg, name)))
-end
-local function tg_setter(name, tg)
-  local p = M.TGParameters[name]
-  return function(v) tg_set(tg, name, D.from_number(p, v)) end
-end
-
--- A TG setting (its param: its path), at any depth of the TG's menu
-local TGSetting = {
-  tg = true,
-  get = function(r, it, _, tg) return tg_record(r, it.param, tg) end,
-  set = function(it, _, tg) return tg_setter(it.param, tg) end,
-  path = function(it, _, tg) return ("tg%d.%s"):format(tg, it.param) end,
-}
-H.tg = value_handler(TGSetting)
-
----------------------------------------------------------------------------
--- The effects (fx.lua): an item per parameter, made from C++'s tables
-
-local function fx_item(effect, param)
-  local e, pn = effect.name, param.name
-  -- (a log step is a ratio, not a step of the grid)
-  local p = { min = param.min, max = param.max, step = not param.log and param.step or nil,
-              default = param.default,
-              next = function(v, up) return fx.step(param, v, up) end,
-              format = function(v) return fx.text(param, v) end }
-  local function set(v) fx.set(e, pn, v); flush() end
-  local source = {
-    get = function(r)
-      local v = fx.get(e, pn)
-      r.p, r.value, r.text = p, v, fx.text(param, v)
-      return r
-    end,
-    set = function() return set end,
-    path = function() return e .. "." .. pn, fx.label(e) .. " " .. fx.label(pn) end,
-  }
-  return { name = fx.label(pn), source = source, handler = value_handler(source) }
-end
-
--- An effect's menu: its parameters, then the effects whose settings are
--- in its section (reverb: Dattorro's)
-local function fx_menu(effect)
-  local menu = {}
-  for _, param in ipairs(effect.params) do menu[#menu + 1] = fx_item(effect, param) end
-  for _, other in ipairs(fx.effects) do
-    if other.section:match("^(.*)%.[%w_]+$") == effect.section then
-      menu[#menu + 1] = { name = fx.label(other.name), handler = H.menu,
-              menu = fx_menu(other), param = 0 }
-    end
-  end
-  return menu
-end
-
--- A modulation setting: the controller ("mod_wheel", the list's parameter)
--- and the parameter ("range")
-local Modulation = {
-  tg = true,
-  get = function(r, it, up, tg) return tg_record(r, up .. "." .. it.param, tg) end,
-  set = function(it, up, tg) return tg_setter(up .. "." .. it.param, tg) end,
-  path = function(it, up, tg) return ("tg%d.%s.%s"):format(tg, up, it.param) end,
-}
-H.modulation = value_handler(Modulation)
-
-local Voice = {
-  tg = true,
-  get = function(r, it, _, tg)
-    local name = it.param
-    return param_record(r, M.VoiceParameters[name], M.VoiceParameters, name, S.voice_get(tg, name))
-  end,
-  set = function(it, _, tg)
-    local name = it.param
-    return function(v) S.voice_set(tg, name, v) end
-  end,
-  path = function(it, _, tg) return ("tg%d.voice.%s"):format(tg, it.param) end,
-}
-H.voice = value_handler(Voice)
-
--- An operator's (the list's parameter: the operator). The wave steps
--- through waves.List (its number: the place in the list); its parameters
--- p1 and p2 are named, and held to the range, as the wave has them.
-local WaveP = { min = 1, step = 1, format = function(i)
-  local w = waves.List[i]
-  return w and (w.label or tostring(w.id)) or tostring(i)
-end }
-local wave_params = setmetatable({}, { __mode = "k" })  -- [a wave's parameter] = its p
-local function op_param(tg, op, name)
-  if name == "wave" then
-    WaveP.max = #waves.List     -- (scripts may add waves)
-    return WaveP
-  end
-  local p = M.OPParameters[name]
-  if name ~= "p1" and name ~= "p2" then return p end
-  local wave = waves.find(S.voice_get(tg, ("op%d.wave"):format(op)))
-  local prm = waves.param(wave, name == "p1" and 1 or 2)
-  if not prm then return p end
-  local wp = wave_params[prm]
-  if not wp then
-    wp = { min = prm.min or 0, max = prm.max, step = 1, label = prm.label }
-    wave_params[prm] = wp
-  end
-  return wp
-end
-local Op = {
-  tg = true,
-  get = function(r, it, op, tg)
-    if type(op) ~= "number" then return nil end
-    local name = it.param
-    local get = op_getter(tg, op)
-    local v = S.voice_get(tg, ("op%d.%s"):format(op, name))
-    param_record(r, op_param(tg, op, name), M.OPParameters, name, v, get)
-    if name == "wave" then
-      local w = waves.find(v)
-      r.value = waves.index_of(w and w.id or -1) or 1
-    end
-    return r
-  end,
-  set = function(it, op, tg)
-    local name = it.param
-    local path = ("op%d.%s"):format(op, name)
-    if name == "wave" then
-      return function(i) S.voice_set(tg, path, waves.List[i] and waves.List[i].id or 0) end
-    end
-    return function(v) S.voice_set(tg, path, v) end
-  end,
-}
--- (line 2: a wave's p1 and p2 by the wave's names for them)
-function Op.label(it, op, tg) return op_param(tg, op, it.param).label or it.name end
-function Op.header(_, op) return "OP" .. op end
-function Op.path(it, op, tg)
-  return ("tg%d.op%d.%s"):format(tg, op, it.param),
-         ("TG%d OP%d %s"):format(tg, op, Op.label(it, op, tg))
-end
-Op.shortcut = op_shortcut
-H.op = value_handler(Op)
 
 -- Asks for a performance's save, delete or export, and shows how it went once
 -- it is done (it takes some passes): word and name (nil: the file's), or "Error"
@@ -1250,20 +1166,6 @@ Values[H.perf_bank] = {
   end,
 }
 
-local MasterP = D.volume_step { min = 0, max = 127, format = F.volume }
-local MasterVolume = {
-  get = function(r)
-    local v = S.master_volume()
-    r.p, r.value, r.text = MasterP, v, F.volume(v)
-    return r
-  end,
-  set = function() return S.set_master_volume end,
-  path = function() return "master_volume" end,
-  header = function(it) return it.name end,     -- (the item's name on line 1, none on line 2)
-  label = function() return "" end,
-}
-H.master_volume = value_handler(MasterVolume)
-
 -- A short message, then the screen as it was (after ms, default
 -- M.MessageTime). A timed screen's follow-up waiting (the Back after
 -- Store) runs after it, not instead.
@@ -1374,72 +1276,44 @@ function M.show_problems()
   M.message(n == 1 and "1 problem" or n .. " problems", first.where, first.text, M.ProblemTime)
 end
 
--- A voice parameter that SysEx (an editor) changed, shown for a moment
--- (display.show_midi_edits) unless that parameter is on the screen
-local function show_voice_edit(tg, offset, value)
-  local op, f = voices.field_at(offset)
-  if not f then return end              -- the name, the operators on
-  local params = op ~= 0 and M.OPParameters or M.VoiceParameters
-  local param = f[1]
-  local it = at(s.parent, s.item)
-  if not s.current and it and s.parameter == param and this_tg() == tg
-     and ((op == 0 and it.handler == H.voice)
-    or (op ~= 0 and it.handler == H.op and s.stack[s.depth - 1].parameter == op)) then
-    return                      -- on the screen: redrawn
-  end
-  edit_message("TG" .. tg .. (op ~= 0 and " OP" .. op or ""), f[3],
-      format_value(params, param, value, op ~= 0 and op_getter(tg, op) or nil))
+-- A value an edit from outside moved, shown for a moment (edit_message)
+-- unless it is on the screen (redrawn there)
+local labels = {}               -- [a target's name] = its item's (build)
+local shown_edit = {}
+local function show_edit(path)
+  local on = learn.shown()
+  if on and on.path == path then return end
+  local e = bind(path)
+  local r = e and read(shown_edit, e)
+  if not r then return end
+  local where, label = where_of(e), labels[e.t.name] or e.p.name or e.t.name
+  if where == "" then where, label = label, "" end
+  edit_message(where, label, r.text)
 end
 
--- A value a CC moved (targets.moved: the CC map, MIDI learn), shown for a
--- moment (display.show_cc_edits) unless it is on the screen: kept here,
--- and shown by M.tick (a knob sends many a second: one screen a pass)
-local cc_edit = nil             -- { t, tg }
-local tg_labels = {}            -- [TG setting path] = its item's name (the menus', build)
+-- A voice parameter that SysEx (an editor) changed (display.show_midi_edits)
+local function show_voice_edit(tg, offset)
+  local op, f = voices.field_at(offset)
+  if not f then return end              -- the name, the operators on
+  show_edit(op == 0 and ("tg%d.voice.%s"):format(tg, f[1]) or ("tg%d.op%d.%s"):format(tg, op, f[1]))
+end
 
+-- A value a CC moved (targets.moved: the CC map, MIDI learn;
+-- display.show_cc_edits): kept here, and shown by M.tick (a knob sends many
+-- a second: one screen a pass)
+local cc_edit = nil             -- { t, tg }
 local function show_cc_edit()
   local t, tg = cc_edit[1], cc_edit[2]
   cc_edit = nil
   if tg == "all" then tg = 1 end
-  local path = type(tg) == "number" and ("tg%d.%s"):format(tg, t.name) or t.path
-  local on = learn.shown()
-  if on and on.path == path then return end     -- (on the screen: redrawn)
-  local where = type(tg) == "number" and ("TG" .. tg) or ""
-  if t.kind == "setting" then
-    local p = M.TGParameters[t.name]
-    local v = S.get(tg, t.name)
-    edit_message(where, tg_labels[t.name] or t.name,
-        p and format_value(M.TGParameters, t.name, D.to_number(p, v)) or tostring(v))
-  elseif t.kind == "voice" then
-    local name = t.name:match("^voice%.(.+)$") or t.name
-    local op, f = S.voice_field(name)
-    if not op then return end
-    local params = op ~= 0 and M.OPParameters or M.VoiceParameters
-    edit_message(where .. (op ~= 0 and " OP" .. op or ""), f[3],
-        format_value(params, f[1], S.voice_get(tg, name), op ~= 0 and op_getter(tg, op) or nil))
-  elseif t.kind == "effect" then
-    local _, param = fx.find(t.effect, t.param)
-    local v = t.get()
-    edit_message(fx.label(t.effect), fx.label(t.param),
-        param and type(v) == "number" and fx.text(param, v) or tostring(v))
-  elseif t.name == "master_volume" then
-    local name = "master_volume"
-    for _, it in ipairs(menus.main) do
-      if it.handler == H.master_volume then name = it.name end
-    end
-    edit_message(name, "", F.volume(S.master_volume()))
-  else
-    local ok, v = pcall(t.get, tg)
-    edit_message(where, t.name, ok and tostring(v) or "?")
-  end
+  show_edit(type(tg) == "number" and ("tg%d.%s"):format(tg, t.name) or t.path)
 end
 
 -- Text entry, note limits, unison: modules of their own (lua/menu/)
 do
   local E = {
-    s = s, screen = screen, item_name = item_name,
-    tg = this_tg, tg_shortcut = tg_shortcut,
-    Values = Values, edit_value = edit_value, show_value = show_value,
+    s = s, screen = screen, item_name = item_name, tg = this_tg, shortcut = shortcut,
+    Values = Values, show_value = show_value,
     value_handler = value_handler, back_later = back_later,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
@@ -1546,47 +1420,6 @@ H.thru = value_handler(names_source(
 H.response = value_handler(names_source(function() return response.Shapes end,
   response.get, response.set,
   function(i, text) return i > 0 and (D.ShapeNames[text] or text) or "Custom" end))
-
--- All TGs at once: the value shown is TG1's. Undone as a whole state: each
--- TG's value before is its own.
-local all_params = {}           -- [TG parameter] = it, undone as a whole state
-local function all_param(name)
-  local p = M.TGParameters[name]
-  if not p then return nil end
-  local a = all_params[p]
-  if not a then
-    local function capture()
-      local values = {}
-      for t = 1, s.tgs do values[t] = S.get(t, name) end
-      return values
-    end
-    local function apply(values)
-      for t, v in ipairs(values) do S.set(t, name, v) end
-      flush()
-    end
-    a = setmetatable({ undo = function() return "all " .. name, capture, apply end },
-                     { __index = p })
-    all_params[p] = a
-  end
-  return a
-end
-local All = {
-  get = function(r, it)
-    local name = it.param
-    local p = all_param(name)
-    return param_record(r, p, M.TGParameters, name, p and D.to_number(p, S.get(1, name)))
-  end,
-  set = function(it)
-    local name = it.param
-    local p = all_param(name)
-    return function(v)
-      for t = 1, s.tgs do S.set(t, name, D.from_number(p, v)) end
-      flush()
-    end
-  end,
-  path = function(it) return "all." .. it.param, "All " .. it.name end,
-}
-H.all = value_handler(All)
 
 -- The voice ("voice") or bank ("bank") of all TGs: TG1's, stepped, copied
 local function all_as_tg1()
@@ -1881,13 +1714,13 @@ end
 ---------------------------------------------------------------------------
 
 local function build()
-  local m = D.build { H = H, fx_menu = fx_menu }
+  local m = D.build(H)
   for k in pairs(menus) do menus[k] = nil end
   for k, v in pairs(m) do menus[k] = v end
 
   -- Scripts add or change items here: hooks.on("menu.build", fn(menus))
   hooks.run("menu.build", menus)
-  tg_labels = D.tg_labels(menus.tg or {})
+  labels = D.labels(menus.main)
 end
 
 -- Handles a menu event

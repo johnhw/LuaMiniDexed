@@ -1071,6 +1071,19 @@ end)
 `edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
 Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
 
+Whatever has a name as a target (`targets.find`: a TG setting, a
+voice parameter, an effect's parameter, a setting) needs no `get` or `set`:
+
+```lua
+hooks.on("menu.build", function(menus)
+  table.insert(menus.main, menu.target_item("Fade", "performance.fade_ms"))
+  table.insert(menus.tg, menu.target_item("Bend", "tg{tg}.pitch_bend.range"))
+end)
+```
+
+`{tg}` is the TG whose menu the item is in. Its range, its steps and how it shows are the
+target's own; MIDI learn and undo work on it as on the menus' own items.
+
 `menu.command_item { name = "Store", run = fn, format = fn }` makes an item that runs
 `run()` on Select; `format()` gives the line it shows.
 
@@ -1084,10 +1097,10 @@ knob, presses a button or a PC key. That input only ends it (as do those that fo
 until there has been none for `menu.WelcomeQuiet` ms); `menu.welcome("")` ends it from
 code.
 
-To rework the menus as a whole (reorder, rename, drop items, change a value's range or
-how it shows), copy `src/lua/menu/layout.lua` to `SD:/lua/menu/layout.lua` and edit it there. It
-holds only the menus' data: the layout (`build`), the ranges (`TGParameters` and the
-rest) and the formats. The handlers and navigation stay in `menu.lua`.
+To rework the menus as a whole (reorder, rename, drop items, change how a value steps or
+shows), copy `src/lua/menu/layout.lua` to `SD:/lua/menu/layout.lua` and edit it there. It
+holds only the menus' data: the layout (`build`), how values step and show (`Looks`) and
+the formats. The handlers and navigation stay in `menu.lua`.
 
 ### A new action for buttons
 

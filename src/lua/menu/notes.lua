@@ -1,13 +1,13 @@
--- menu/notes.lua: the menus' note limits, note shift and note filter of a
--- TG (H.notes), and setting the limits from a key played.
-
---   notes.install(H, E)   adds H.notes (E: the menu engine, menu.lua)
+-- menu/notes.lua: the menus' note limits of a TG set from a key played: Low
+-- and High (H.note_key: items with a path too, stepped as any), Split.
+--
+--   notes.install(H, E)   adds H.note_key, H.split (E: the menu engine,
+--                         menu.lua)
 
 local hooks = require "hooks"
 local channels = require "channels"
-local perffile = require "perffile"
 local S = require "synth"
-local F = require("menu.layout").Format
+local util = require "util"
 
 local M = {}
 
@@ -15,18 +15,8 @@ local M = {}
 -- menu.lua's (menu.Events: each named as it is).
 function M.install(H, E)
   local Omni, Disabled = channels.Omni, channels.Disabled
-  local s, screen, item_name, this_tg, tg_shortcut = E.s, E.screen, E.item_name, E.tg, E.tg_shortcut
-  local edit_value, handle, flush = E.edit_value, E.handle, E.flush
-  -- Note limits and the note filter:
-  -- [param] = { the TG state's key, the performance file's path (the
-  -- range: lua/perffile.lua), the format }
-  local TGRows = perffile.by_path
-  local NoteItems = {
-    low = { "note_low", "note_low", F.note }, high = { "note_high", "note_high", F.note },
-    shift = { "note_shift", "note_shift", F.signed },
-    filter = { "note_every", "note_filter.every", F.every },
-    filter_pos = { "note_offset", "note_filter.offset" },
-  }
+  local s, screen, item_name, this_tg = E.s, E.screen, E.item_name, E.tg
+  local handle, flush = E.handle, E.flush
 
   -- Note limits from a key: Select on Low, High or Split waits for the next
   -- note on (from any device or channel, and not played), while the menu
@@ -53,7 +43,6 @@ function M.install(H, E)
   end
 
   local learn_key
-  local Notes                   -- (the note items' source, below)
 
   local function stop_learning()
     learning = nil
@@ -106,76 +95,31 @@ function M.install(H, E)
     return true         -- used: not played
   end
 
-  -- The value of a note item (not Split: a key played sets it)
-  local ps = setmetatable({}, { __mode = "k" })  -- [item] = its p (its range set at each read)
-  Notes = {
-    tg = true,
-    get = function(r, it, _, tg)
-      local n = NoteItems[it.param]
-      if not n then return nil end
-      local st = S.tg_state(tg)
-      local row = TGRows[n[2]]
-      local v = st[n[1]]
-      local p = ps[it] or { step = 1, format = n[3], default = row[3] }
-      ps[it] = p
-      p.min, p.max = row.min, n[1] == "note_offset" and st.note_every - 1 or row.max
-      r.p = p
-      r.value, r.text = v, n[3] and n[3](v) or tostring(v)
-      return r
-    end,
-    set = function(it, _, tg)
-      local key = NoteItems[it.param][1]
-      return function(v)
-        local st = S.tg_state(tg)
-        local t = { note_low = st.note_low, note_high = st.note_high,
-              note_shift = st.note_shift, note_every = st.note_every,
-              note_offset = st.note_offset }
-        t[key] = v
-        if key:match("^note_[lhs]") then
-          S.note_limits(tg, t.note_low, t.note_high, t.note_shift)
-        else
-          S.note_filter(tg, t.note_every, t.note_offset)
-        end
-      end
-    end,
-    path = function(it, _, tg)
-      local n = NoteItems[it.param]
-      return n and ("tg%d.%s"):format(tg, n[2])
-    end,
-  }
-
-  function H.notes(event)
-    local tg = this_tg()
-    if s.parameter == "split" then
-      if event == "select" then
-        toggle_learning(tg, "split")
-      elseif event == "press_down" or event == "press_up" then
-        tg_shortcut(event)
-        return
-      elseif event ~= "update" and event ~= "update_parameter" then
-        return
-      end
-      local st = S.tg_state(tg)
-      screen("TG" .. tg, item_name(),
-        waiting(tg, "split") and "Play a key" or F.note(st.note_low) .. ".." .. F.note(st.note_high),
-        false, false)
-      return
-    end
-    if event == "select" and (s.parameter == "low" or s.parameter == "high") then
-      toggle_learning(tg, s.parameter)
+  -- Low, High (param "low", "high"): a value, or the key played
+  function H.note_key(event)
+    local tg, param = this_tg(), s.parameter
+    if event == "select" then
+      toggle_learning(tg, param)
       event = "update"
-    elseif waiting(tg, s.parameter) and (event == "down" or event == "up") then
+    elseif waiting(tg, param) and (event == "down" or event == "up") then
       stop_learning()
     end
-    if waiting(tg, s.parameter) then
-      if edit_value(event, Notes, tg_shortcut) then
-        screen("TG" .. tg, item_name(), "Play a key", false, false)
-      end
+    H.target(event)
+    if waiting(tg, param) then screen("TG" .. tg, item_name(), "Play a key", false, false) end
+  end
+
+  function H.split(event)
+    local tg = this_tg()
+    if event == "select" then
+      toggle_learning(tg, "split")
+    elseif event ~= "update" and event ~= "update_parameter" then
+      if event ~= "down" and event ~= "up" then E.shortcut(event) end
       return
     end
-    E.show_value(event, Notes)
+    local st = S.tg_state(tg)
+    screen("TG" .. tg, item_name(), waiting(tg, "split") and "Play a key"
+           or util.note_name(st.note_low) .. ".." .. util.note_name(st.note_high), false, false)
   end
-  E.Values[H.notes] = Notes
 end
 
 return M
