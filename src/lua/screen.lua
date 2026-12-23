@@ -479,6 +479,8 @@ end
 local Pane = {}
 Pane.__index = Pane
 
+local shown_specs, shown_n = ffi.new("md_pane_spec[1]"), 0    -- C++'s layout now
+
 -- A place given to C++ (unsigned: 2^32 would become 0): one far past every
 -- edge stays past it
 local Far = 0xFFFF
@@ -542,7 +544,10 @@ end
 
 function Pane:clear(fg, bg)
   self.fg, self.bg = colour(fg, self.fg), colour(bg, self.bg)
-  native.md_pane_clear(self.index, self.fg + 256 * self.bg)
+  local a = self.fg + 256 * self.bg
+  native.md_pane_clear(self.index, a)
+  -- (screen.splash lays the panes out again from these)
+  if self.index > 0 then shown_specs[self.index - 1].attr = a end
 end
 
 -- (md_pane_scroll: rows back, < 0 forward; it gives the rows back after)
@@ -853,7 +858,6 @@ local Reasons = { [3] = "empty, or off the screen", [4] = "overlaps a pane befor
 
 M.panes = {}
 local by_name = {}
-local shown_specs, shown_n = ffi.new("md_pane_spec[1]"), 0    -- C++'s layout now
 local by_setting = true         -- the layout shown is the setting's (screen.panes)
 local layout_owner              -- else the script whose it is (nil: MiniDexed's)
 
