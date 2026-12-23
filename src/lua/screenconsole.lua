@@ -14,7 +14,8 @@
 -- is a console command (":help", ":test keys"). A module loaded is known
 -- by its name (synth.tg_count()). While a console is attached, what is
 -- printed (the hook print: a script's print, and so Lua's log lines)
--- shows there too. Page Up and Page Down page its output. The action and
+-- shows there too. Page Up and Page Down page its output; it follows the
+-- newest lines again at Enter, or once the keys go back. The action and
 -- the print handler are MiniDexed's, made once: with no console attached
 -- they do nothing.
 --
@@ -150,6 +151,7 @@ local Handler = {
 function M.focus(on)
   is_focused = (on and place ~= nil) or false
   pckeyboard.set_focus(is_focused and Handler or nil)
+  if place and not is_focused then place.log_pane:page(nil) end  -- (nothing left to page it)
   draw()
 end
 
