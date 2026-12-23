@@ -198,7 +198,7 @@
      uint8_t init_voice[NUM_VOICE_PARAMETERS] = {
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -665,12 +665,12 @@
+@@ -668,12 +668,12 @@
    }
  }
  
@@ -213,7 +213,7 @@
        params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
    }
  }
-@@ -683,6 +683,10 @@
+@@ -686,6 +686,10 @@
    // MiniDexed: and the feedback's last samples (the voice's last note's
    // otherwise), so that a note in sync starts the same each time
    fb_buf_[0] = fb_buf_[1] = 0;

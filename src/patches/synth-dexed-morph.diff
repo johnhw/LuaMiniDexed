@@ -94,7 +94,7 @@
    }
  }
  
-@@ -522,8 +527,10 @@
+@@ -525,8 +530,10 @@
        params_[op].width = op_ext_[5 - op][OP_EXT_P2];
        // (its table: kept apart, written only for a table wave; the
        // engine reads it only then: op_tables)
