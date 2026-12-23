@@ -1841,6 +1841,14 @@ void md_record_status (md_record_info *pInfo)
 	pInfo->save_clips = pRec->GetSaveClips ();
 	pInfo->save_runs = pRec->GetSaveRuns ();
 	pInfo->save_us = pRec->GetSaveMicros ();
+	pInfo->held_start = pR->GetState () != CRecorder::StateRecording
+			    ? (double) pR->GetHeldStart () : 0.0;
+	pInfo->clock = (double) pR->GetClock ();
+}
+
+double md_record_clock_at (uint32_t nMicros)
+{
+	return s_pSynth->GetRecording ()->GetRecorder ()->ClockAt (nMicros, s_pSynth->GetSampleRate ());
 }
 
 int md_record_save (const char *pPath, int b16)

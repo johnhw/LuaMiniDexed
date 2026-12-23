@@ -114,6 +114,11 @@ class CScreenConsole;
 		uint32_t save_us;	/* the last save's time */	\
 		double save_reserved;	/* bytes of the file's space */	\
 					/* reserved (first, then written) */ \
+		double held_start;	/* not recording: what is held */ \
+					/* began, on the session's clock */ \
+					/* (frames since the boot) */	\
+		double clock;		/* the session's clock: frames */ \
+					/* through the recorder so far */ \
 	} md_record_info;						\
 									\
 	/* A USB game controller's state (md_pad_read, midi/gamepad.h) */	\
@@ -572,6 +577,10 @@ extern "C"
 	/* at the master volume), 0 the output; whether dry is recorded */ \
 	/* (the stereo output only) */ \
 	X (int, md_record_dry, (int bDry)) \
+	/* A time on md_event's clock (CTimer ticks, us) as a frame on the */ \
+	/* session's clock (md_record_info's clock, held_start): MIDI timed */ \
+	/* to the recording. -1 before the sound's first chunk. */ \
+	X (double, md_record_clock_at, (uint32_t nMicros)) \
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \

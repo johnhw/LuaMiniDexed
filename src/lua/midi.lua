@@ -993,6 +993,8 @@ local function handle(event, data, n)
   if settings.dump then dump(data, n, event.cable) end
   local device = events.device_name(event.device)
   if n >= 1 then count(device, data[0]) end
+  local capture = M.capture             -- (recmidi.lua, while recording: as it came)
+  if capture then capture(event, data, n) end
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
   local status = data[0]
   if status >= TimingClock then                         -- clock, start, stop... (tempo.lua)

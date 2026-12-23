@@ -1,7 +1,8 @@
 -- Test of recording (lua/record.lua, core/recording.h): the modes, a save
 -- to the card read back (the header, the length, the samples there), 16-bit,
 -- an abort (no file left), a panic's abort, the once mode filling, the loop
--- mode keeping its last seconds, and the errors. Run with the console
+-- mode keeping its last seconds, the MIDI file beside the WAV (recmidi.lua),
+-- and the errors. Run with the console
 -- command "test record". The recorder and the WAV writer are tested on the
 -- host too (tests/host/recorder). Each check logs a line only if it fails;
 -- the hash covers every check's name and result (never the sound's own
@@ -9,6 +10,7 @@
 -- and removes its files.
 
 local ffi = require "ffi"
+local bit = require "bit"
 local native = require "native"
 local record = require "record"
 local config = require "config"
@@ -122,7 +124,7 @@ function M.run(log)
   native.md_record_status(info)
   local ch, rate = info.channels, info.rate
   for name in (pcall(lfs.dir, Dir) and lfs.dir(Dir) or function() end) do
-    if name:match("%.wav$") then os.remove(Dir .. "/" .. name) end
+    if name:match("%.wav$") or name:match("%.mid$") then os.remove(Dir .. "/" .. name) end
   end
 
   -- Once, a second
@@ -323,6 +325,142 @@ function M.run(log)
   for _, d in ipairs({ Dir .. "/n" }) do
     for name in lfs.dir(d) do if name ~= "." and name ~= ".." then os.remove(d .. "/" .. name) end end
     lfs.rmdir(d)
+  end
+
+  -- MIDI: what came in kept with the sound and saved beside it
+  -- (recording-NNNN.mid): notes from a kernel timer (as a USB device brings
+  -- them) and a SysEx message, each in the file at its time in the WAV
+  do
+    local recmidi = require "recmidi"
+    local events = require "events"
+    local function run_gen(period, n)
+      native.test.md_test_midi_gen("umidi1", period, n)
+      wait_until(period * n + 500, function()
+        events.drain()
+        return native.test.md_test_midi_gen("umidi1", period, 0) == 1 and
+               record.status().midi >= n
+      end)
+      events.drain()
+    end
+    local function read_mid(path)
+      local f = io.open(path, "rb")
+      if not f then return nil end
+      local s = f:read("*a")
+      f:close()
+      return recmidi.parse(s)
+    end
+    record.configure(cfg({ seconds = 2, path = Folder .. "/m" }))
+    check("midi: started", record.start(), true)
+    wait_ms(100)
+    run_gen(150, 6)                     -- on, off, on, off, on, off: 150 ms apart
+    local sx = ffi.new("uint8_t[6]", 0xF0, 0x7D, 0x01, 0x02, 0x03, 0xF7)
+    native.md_midi_inject("umidi1", sx, 6, 0)
+    events.drain()
+    wait_ms(100)
+    check("midi: kept", record.status().midi, 7)
+    record.stop()
+    ok, path = record.save()
+    check("midi: saved", path, Dir .. "/m/recording-0001.wav")
+    finish_save()
+    record.poll()
+    local smf = read_mid(Dir .. "/m/recording-0001.mid")
+    check("midi: the file", smf ~= nil, true)
+    if smf then
+      check("midi: format 1, one track", smf.format .. " " .. #smf.tracks, "1 1")
+      check("midi: SMPTE 25 fps, 40 ticks", smf.division[1] .. " " .. smf.division[2], "231 40")
+      local t = smf.tracks[1]
+      check("midi: the track's name", t[1][2], "\255\3\7MIDI in")
+      local notes, ons, text, ports, sysex = {}, {}, nil, 0, nil
+      for _, e in ipairs(t) do
+        local b = e[2]:byte(1)
+        if b == 0xFF and e[2]:byte(2) == 1 then text = e[2]:sub(4)
+        elseif b == 0xFF and e[2]:byte(2) == 0x21 then ports = ports + 1
+        elseif b == 0xF0 then sysex = e
+        elseif b < 0xF0 then
+          notes[#notes + 1] = e
+          if bit.rshift(b, 4) == 9 then ons[#ons + 1] = e[1] end
+        end
+      end
+      check("midi: the port's device", text, "port 0: umidi1")
+      check("midi: one port change", ports, 1)
+      check("midi: the notes", #notes, 6)
+      check("midi: as they came", notes[1] and notes[1][2], "\144\48\100")
+      check("midi: the SysEx", sysex and sysex[2], "\240\5\125\1\2\3\247")
+      local after = sysex ~= nil and notes[6] ~= nil and sysex[1] >= notes[6][1]
+      if not after then
+        log(("midi: the SysEx at %s ms, the last note at %s"):format(sysex and sysex[1], notes[6] and notes[6][1]))
+      end
+      check("midi: the SysEx after the notes", after, true)
+      -- evenly apart (150 ms on a Pi; QEMU's sound runs slower than real
+      -- time, and the file is in the WAV's time: less there)
+      local even = #notes == 6
+      local mean = even and (notes[6][1] - notes[1][1]) / 5 or 0
+      for i = 2, #notes do
+        local gap = notes[i][1] - notes[i - 1][1]
+        if math.abs(gap - mean) > 8 then
+          even = false
+          log(("midi: gap %d ms, the mean %.1f"):format(gap, mean))
+        end
+      end
+      check("midi: evenly apart", even, true)
+      -- the first note's onset in the WAV: its event, give or take a chunk
+      -- or two (QEMU's timing is looser than a Pi's)
+      local w = read_wav(Dir .. "/m/recording-0001.wav")
+      if w and ons[1] then
+        local n = math.floor(#w.data / 4)
+        local buf = ffi.new("float[?]", n)
+        ffi.copy(buf, w.data, n * 4)
+        local onset = nil
+        for i = 0, n - 1 do
+          if math.abs(buf[i]) > 1e-4 then onset = math.floor(i / w.channels) break end
+        end
+        local ms = onset and onset * 1000 / w.rate or -1
+        local near = onset ~= nil and math.abs(ms - ons[1]) <= 8
+        if not near then log(("midi: the note at %d ms, its onset at %.1f ms"):format(ons[1], ms)) end
+        check("midi: the first note sounds as it is in the file", near, true)
+        check("midi: within the WAV", t[#t][1] <= #w.data / 4 / w.channels * 1000 / w.rate, true)
+      end
+    end
+
+    -- record.midi off: no MIDI file
+    record.configure(cfg({ seconds = 2, path = Folder .. "/m", midi = false }))
+    record.start()
+    run_gen(50, 2)
+    record.stop()
+    check("midi off: none kept", record.status().midi, 0)
+    ok, path = record.save()
+    finish_save()
+    record.poll()
+    check("midi off: no file", exists(Dir .. "/m/recording-0002.mid"), false)
+
+    -- Loop: what the WAV keeps (the last 0.5 s of 1.4 s of notes); the
+    -- next save follows with no message twice
+    record.configure(cfg({ mode = "loop", seconds = 0.5, path = Folder .. "/m" }))
+    run_gen(100, 14)
+    ok, path = record.save()
+    finish_save()
+    record.poll()
+    smf = read_mid(Dir .. "/m/recording-0003.mid")
+    local w = read_wav(Dir .. "/m/recording-0003.wav")
+    local kept, inside = 0, true
+    if smf and w then
+      local len = #w.data / 4 / w.channels * 1000 / w.rate
+      for _, e in ipairs(smf.tracks[1]) do
+        if e[2]:byte(1) < 0xF0 then
+          kept = kept + 1
+          if e[1] < 0 or e[1] > len then inside = false end
+        end
+      end
+    end
+    -- (0.5 s of the WAV: 5 of them on a Pi, more in QEMU's slow time)
+    if kept < 3 or kept > 11 then log(("midi: loop: %d kept"):format(kept)) end
+    check("midi: loop: the last 0.5 s kept", kept >= 3 and kept <= 11, true)
+    check("midi: loop: within the WAV", inside, true)
+    check("midi: loop: kept again from empty", record.status().midi, 0)
+    for name in lfs.dir(Dir .. "/m") do
+      if name ~= "." and name ~= ".." then os.remove(Dir .. "/m/" .. name) end
+    end
+    lfs.rmdir(Dir .. "/m")
   end
 
   -- Off

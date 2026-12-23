@@ -92,6 +92,19 @@ public:
 	// a stereo chunk were swapped for the DAC (CConfig's ChannelsSwapped):
 	// they are put back, so the file has them as they are meant.
 	void Write (const float *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped);
+	// The audio core's, after each Write of nFrames: the time now
+	// (nMicros, a free-running microsecond clock, wrapping at 2^32) against
+	// the clock (the frames through Write: where the next chunk begins).
+	void Stamp (unsigned nMicros, unsigned nFrames);
+
+	// The main loop's: a time on that microsecond clock (an event's arrival)
+	// as a frame on the session's clock (GetClock, GetHeldStart). An event
+	// that comes after a stamp is played from the next chunk, which begins
+	// at the stamp's frame: the frame is that, plus the time since the
+	// stamp at nRate (at most a chunk), less half a chunk, so the event is
+	// within half a chunk of where its sound begins. One before the stamp
+	// (Lua was busy) is that much earlier. -1 if no stamp yet.
+	double ClockAt (unsigned nMicros, unsigned nRate) const;
 
 private:
 	float *m_pBuffer;
@@ -113,6 +126,13 @@ private:
 	volatile float m_fPeak;
 	volatile uint64_t m_nClock;		// the audio core's alone: frames through Write
 	volatile uint64_t m_nStartClock;	// the clock at the recording's first frame
+
+	// The last stamp, under a sequence count (odd while it is written: the
+	// reader tries again)
+	volatile unsigned m_nStampSeq;
+	volatile uint64_t m_nStampClock;
+	volatile unsigned m_nStampMicros;
+	volatile unsigned m_nStampFrames;
 };
 
 #endif

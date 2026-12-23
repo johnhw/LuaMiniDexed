@@ -168,6 +168,21 @@ In three steps (2026-12-23): **5a** the MIDI in (track 1, with the file and its 
 the easy one), **5b** the MIDI out (the TG tracks) and the patch, **5c** the settings
 transcript.
 
+**5a built** (2026-12-23): `recmidi.lua` keeps every message as it comes in (midi.lua's
+`handle`, before the hooks: `midi.capture`), in an FFI buffer (131072 messages, 16 bytes
+each; loop mode a ring, once mode stops when full), SysEx too, not the clock or system
+messages. Each is stamped with its arrival on the recorder's clock:
+`md_record_clock_at(us)`, from a stamp the audio core writes after each chunk
+(`CRecorder::Stamp`: the clock and the time, under a sequence count). The frame: the
+stamp's (the next chunk's start), plus the time since at the rate (at most a chunk), less
+half a chunk: within half a chunk of the note's onset if Lua sees it at once. The save
+writes `NAME.mid` (format 1, one track for now, SMPTE 25 x 40: milliseconds) of the WAV's
+window (`md_record_info.held_start`, `frames`) after the WAV is saved. `record.midi`
+(default on). Tests: the host (ClockAt), test record (notes from the kernel timer and a
+SysEx: the file, the ports, evenly apart, the first note's onset in the WAV within 8 ms;
+off; loop mode's window, emptied at each save). QEMU's sound runs slower than real time
+(150 ms of notes are 79 ms of WAV there): the file is in the WAV's time, so it still fits.
+
 **Wanted:** with each WAV, the MIDI that made it: the merged input stream (all devices,
 before any processing) and the output stream (after Lua), and the patch at the time,
 timed to fit the WAV. Optionally, later, every setting change as a stream.

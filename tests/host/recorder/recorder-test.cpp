@@ -693,6 +693,28 @@ static void TestEndToEnd (void)
 	}
 }
 
+// The stamps: a time on the microsecond clock as a frame (MIDI's times)
+static void TestClockAt (void)
+{
+	CRecorder R;
+	Check (R.ClockAt (1000, 48000) == -1.0, "clock at: no stamp yet");
+	std::vector<float> Chunk (128 * 2);
+	R.Write (Chunk.data (), 2, 128, false);
+	R.Stamp (1000000, 128);					// clock 128 at 1 s
+	// at the stamp: half a chunk before the next chunk's start
+	Check (R.ClockAt (1000000, 48000) == 128 - 64, "clock at: R.ClockAt (1000000, 48000) == 128 - 64");
+	// 1 ms later: 48 frames on
+	Check (R.ClockAt (1001000, 48000) == 128 + 48 - 64, "clock at: R.ClockAt (1001000, 48000) == 128 + 48 - 64");
+	// 1 s later: at most a chunk on (the next chunk late)
+	Check (R.ClockAt (2000000, 48000) == 128 + 128 - 64, "clock at: R.ClockAt (2000000, 48000) == 128 + 128 - 64");
+	// 10 ms before (Lua was busy): 480 frames back
+	Check (R.ClockAt (990000, 48000) == 128 - 480 - 64, "clock at: R.ClockAt (990000, 48000) == 128 - 480 - 64");
+	// across the clock's wrap at 2^32
+	R.Write (Chunk.data (), 2, 128, false);
+	R.Stamp (0xFFFFFF00u, 128);				// clock 256
+	Check (R.ClockAt (0x00000100u, 48000) == 256 + 512 * 48000.0 / 1000000.0 - 64, "clock at: R.ClockAt (0x00000100u, 48000) == 256 + 512 * 48000.0 / 1000000.0 - 64");
+}
+
 int main (int argc, char **argv)
 {
 	TestOnce ();
@@ -700,6 +722,7 @@ int main (int argc, char **argv)
 	TestLoop ();
 	TestChannels ();
 	TestBroadcast ();
+	TestClockAt ();
 	TestPeaks ();
 	TestWavFloat ();
 	TestWav16 (argc > 1 ? argv[1] : 0);

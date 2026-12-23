@@ -34,7 +34,11 @@ CRecorder::CRecorder (void)
 	m_nClips (0),
 	m_fPeak (0.0f),
 	m_nClock (0),
-	m_nStartClock (0)
+	m_nStartClock (0),
+	m_nStampSeq (0),
+	m_nStampClock (0),
+	m_nStampMicros (0),
+	m_nStampFrames (0)
 {
 }
 
@@ -198,6 +202,51 @@ bool CRecorder::GetPiece (unsigned nPiece, const float **ppSamples, size_t *pFra
 	*pFrames = nOldest;
 
 	return true;
+}
+
+void CRecorder::Stamp (unsigned nMicros, unsigned nFrames)
+{
+	m_nStampSeq = m_nStampSeq + 1;		// (odd: being written)
+	DataMemBarrier ();
+	m_nStampClock = m_nClock;
+	m_nStampMicros = nMicros;
+	m_nStampFrames = nFrames;
+	DataMemBarrier ();
+	m_nStampSeq = m_nStampSeq + 1;
+}
+
+double CRecorder::ClockAt (unsigned nMicros, unsigned nRate) const
+{
+	uint64_t nClock = 0;
+	unsigned nAt = 0, nFrames = 0;
+	for (unsigned nTry = 0; ; nTry++)
+	{
+		unsigned nSeq = m_nStampSeq;
+		DataMemBarrier ();
+		nClock = m_nStampClock;
+		nAt = m_nStampMicros;
+		nFrames = m_nStampFrames;
+		DataMemBarrier ();
+		if (nSeq == 0)
+		{
+			return -1.0;			// no chunk yet
+		}
+		if ((nSeq & 1) == 0 && nSeq == m_nStampSeq)
+		{
+			break;
+		}
+		if (nTry > 1000)
+		{
+			break;				// (the audio core stuck mid-stamp: as read)
+		}
+	}
+	int nDelta = (int) (nMicros - nAt);	// (signed: wraps at 2^32)
+	double fSince = (double) nDelta * nRate / 1000000.0;
+	if (fSince > nFrames)
+	{
+		fSince = nFrames;		// (the next chunk late: the sound waits for it)
+	}
+	return (double) nClock + fSince - nFrames / 2.0;
 }
 
 void CRecorder::Write (const float *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped)

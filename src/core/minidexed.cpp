@@ -642,6 +642,7 @@ void CMiniDexed::RecordAndMute (const float32_t *pRecord, float32_t *pSamples, u
 				unsigned nFrames, bool bSwapped)
 {
 	m_Recording.GetRecorder ()->Write (pRecord, nChannels, nFrames, bSwapped);
+	m_Recording.GetRecorder ()->Stamp (CTimer::GetClockTicks (), nFrames);	// (MIDI's times to frames)
 
 	float fTarget = m_bMuteOutput ? 0.0f : 1.0f;
 	float fGain = m_fMuteGain;

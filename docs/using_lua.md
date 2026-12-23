@@ -967,7 +967,8 @@ local ok, path = record.save()  -- what is held, to the next free recording-NNNN
 record.save("take 2")           -- or to take 2.wav (in the same folder: record.naming)
 record.abort()                  -- a save stopped, its file removed
 local s = record.status()       -- s.state, s.seconds, s.max_seconds, s.peak, s.clips,
-                                -- s.file (the last saved), s.next_file, s.saving.done/.total
+                                -- s.file (the last saved), s.next_file, s.saving.done/.total,
+                                -- s.midi (MIDI messages kept for the .mid: record.midi)
 local hardware = require "hardware"
 print(hardware.name(), hardware.session, hardware.session_name)  -- tiger 5a0f... acre-ruby
 ```

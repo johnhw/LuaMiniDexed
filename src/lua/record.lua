@@ -21,6 +21,7 @@
 --   record.abort()             stops a save; its file is removed, what was
 --                              recorded is kept (save it again)
 --   record.status()            { mode, state, seconds (held), max_seconds,
+--                              midi (MIDI messages kept: record.midi),
 --                              source ("mix" or "dry": what it takes),
 --                              recorded (seconds since the start: a loop's
 --                              more than it holds), peak, clips, file (the
@@ -47,6 +48,11 @@
 -- Where: record.target "auto" uses the first USB drive if one is plugged in
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
 -- one only.
+--
+-- With record.midi, the MIDI that came in is kept as it is recorded
+-- (recmidi.lua) and saved beside the WAV as a MIDI file, NAME.mid, the
+-- same window of time (loop: what the WAV keeps), written when the WAV's
+-- save has finished.
 --
 -- The notes on how it was designed and measured: notes/recording.md.
 
@@ -75,6 +81,8 @@ local last_file = nil
 local saving_file = nil
 local recording_dry = false      -- what the recorder takes: the dry mix (since its start)
 local saved = false             -- what is held was saved (since it was recorded)
+local recmidi = require "recmidi"
+local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
 
 -- C++'s save errors (md_record_info's save_error) as text
 local SaveErrors = {
@@ -119,6 +127,7 @@ function M.status()
     max_seconds = i.limit / rate,
     recorded = i.total / rate,
     peak = i.peak,
+    midi = recmidi.count(),
     clips = i.clips,
     source = recording_dry and "dry" or "mix",  -- (what this recording took)
     file = last_file,
@@ -148,6 +157,7 @@ local function begin()
   if settings.source == "dry" and not recording_dry then
     log.warn("record.source = dry: the stereo output only; recording the output")
   end
+  if settings.midi then recmidi.start(settings.mode == "loop") else recmidi.stop() end
   return native.md_record_start() == 1
 end
 
@@ -162,6 +172,7 @@ function M.configure(cfg)
     naming = r.naming or config.default("record.naming"),
     path = r.path or config.default("record.path"),
     save_on_stop = r.save_on_stop ~= false,
+    midi = r.midi ~= false,
     reserve_mb = r.reserve_mb or config.default("record.reserve_mb"),
   }
   native.md_record_abort_on_panic(r.abort_on_panic ~= false and 1 or 0)
@@ -169,6 +180,7 @@ function M.configure(cfg)
   if key == memory_key then return end
   memory_key = key
   if settings.mode == "off" then
+    recmidi.stop()
     native.md_record_clear()            -- (the memory stays set aside: Circle keeps it)
     native.md_record_configure(0, 0)
     changed("off")
@@ -201,6 +213,7 @@ function M.stop()
   local i = status_now()
   if i.state ~= 1 and i.state ~= 2 then return nil, "not recording" end
   native.md_record_stop()
+  recmidi.pause()
   changed(state_of(status_now()))
   if settings.mode == "once" and settings.save_on_stop then return M.save() end
   return true
@@ -300,6 +313,19 @@ function M.save(name)
     return nil, text
   end
   if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
+  -- the MIDI of the same window (the recorder stopped now: what is held is
+  -- fixed), written when the WAV is
+  recmidi.pause()
+  midi_pending = nil
+  if settings.midi then
+    local h = status_now()
+    local ok, bytes = pcall(recmidi.smf, h.held_start, h.held_start + h.frames, math.max(h.rate, 1))
+    if ok then
+      midi_pending = { path = path:gsub("%.wav$", ".mid"), bytes = bytes }
+    else
+      log.warn("the MIDI file: %s", tostring(bytes))
+    end
+  end
   require("storage").hold(vol, true)    -- (a drive not let go while written)
   saving_file = path
   log("saving %s (%.1f s)", path, i.frames / math.max(i.rate, 1))
@@ -321,6 +347,12 @@ local function poll()
     if i.save == 2 then
       saved = true
       last_file = saving_file
+      if midi_pending then
+        local f, err = io.open(midi_pending.path, "wb")
+        local ok = f and f:write(midi_pending.bytes)
+        if f then f:close() end
+        if not ok then log.warn("%s: %s", midi_pending.path, tostring(err or "not written")) end
+      end
       say("Record", "Saved", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
           i.save_runs == 0 and " (fragmented: written slowly)" or "")
@@ -338,6 +370,7 @@ local function poll()
     end
     require("storage").hold(saving_file:match("^(%w+:)"), false)
     saving_file = nil
+    midi_pending = nil
     if settings.mode == "loop" then
       begin()
       saved = false
