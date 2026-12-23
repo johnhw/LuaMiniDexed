@@ -170,6 +170,15 @@
  
            float g0 = voices[note].gain_now, g1 = voices[note].gain;
            if (g0 == 1.0f && g1 == 1.0f && by_note[b])
+@@ -659,7 +689,7 @@
+       // is drawn before init, while the operators' levels are the last note's
+       bool sync = data[136] || phaseMode == PhaseSync;
+       if (!sync)
+-        voices[note].dx7_note->randomPhase(phaseRand);
++        voices[note].dx7_note->randomPhase(phaseRand, &controllers);
+       voices[note].dx7_note->init(data, pitch, velo, srcnote, porta, &controllers);
+       if (sync)
+         voices[note].dx7_note->oscSync();
 --- a/src/dexed.h
 +++ b/src/dexed.h
 @@ -409,6 +409,14 @@
@@ -189,18 +198,22 @@
      uint8_t init_voice[NUM_VOICE_PARAMETERS] = {
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -670,7 +670,9 @@
+@@ -665,12 +665,12 @@
+   }
+ }
+ 
+-void Dx7Note::randomPhase(uint32_t &rand) {
++void Dx7Note::randomPhase(uint32_t &rand, const Controllers *ctrls) {
+   for (int i = 0; i < 6; i++) {
      rand ^= rand << 13;
      rand ^= rand >> 17;
      rand ^= rand << 5;
 -    if (params_[i].gain_out <= VOICE_SILENCE_LEVEL)
-+    // (MiniDexed: a negative gain_out is a gain the extended path left on
-+    // the mki or opl engine, FmCore::gain_scale: not silence)
-+    if (params_[i].gain_out >= 0 && params_[i].gain_out <= VOICE_SILENCE_LEVEL)
++    if (ctrls->core->op_silent(params_[i]))
        params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
    }
  }
-@@ -683,6 +685,10 @@
+@@ -683,6 +683,10 @@
    // MiniDexed: and the feedback's last samples (the voice's last note's
    // otherwise), so that a note in sync starts the same each time
    fb_buf_[0] = fb_buf_[1] = 0;
@@ -227,6 +240,15 @@
      // MiniDexed: the engine told where this note's tables and noise are
      void sideData(const Controllers *ctrls) {
        ctrls->core->op_tables = tables_;
+@@ -148,7 +155,7 @@
+     // after its release) start at a random phase, the others go on from
+     // theirs (a jump in a sounding one would click); rand: the TG's
+     // generator (xorshift32, not 0), moved on six steps
+-    void randomPhase(uint32_t &rand);
++    void randomPhase(uint32_t &rand, const Controllers *ctrls);
+     // MiniDexed: how much of a note every block reads (from its start)
+     static const size_t HotBytes;
+ 
 @@ -216,6 +223,12 @@
      // setOpTable2's
      const int8_t *op_table2_;
@@ -620,7 +642,7 @@
      virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
      // MiniDexed: a note's feedback operator done ahead (Dexed::getSamples,
      // FmOpKernel::compute_fb_many): fb_job gives its job this block into
-@@ -70,9 +147,24 @@
+@@ -70,9 +147,27 @@
      // table wave this block, and its noise states (Dx7Note::render, fbJob)
      FmOpTables *op_tables = NULL;
      FmNoise *op_noise = NULL;
@@ -629,6 +651,9 @@
 +    FmOpTables *op_table(int op, uint8_t wave) const {
 +      return wave >= FmOpKernel::FirstTableWave ? op_tables + op : NULL;
 +    }
++    // MiniDexed: whether an operator is silent, in any engine (gain_out is
++    // in the engine's own scale: gain_scale)
++    bool op_silent(const FmOpParams &p) const { return ext_gain1(p) <= VOICE_SILENCE_LEVEL; }
    protected:
      AlignedBuf<int32_t, _N_>buf_[2];
      static FmAlgorithm algorithms[Algorithms];   // MiniDexed: 96 more (set_algorithm)

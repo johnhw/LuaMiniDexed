@@ -418,7 +418,8 @@ oscillators start at:
 - `PhaseRandom` (the default): a random phase, unless the voice has oscillator key
   sync on (then zero, as before). Only the operators already silent are moved; one
   still sounding (a voice stolen in its release) keeps its phase, since a jump would
-  click. The generator is the instance's own (xorshift32, `seedPhase`): CSynthEngine
+  click. (Silent in the engine's own scale: `FmCore::op_silent`, since extalg; before,
+  mki and opl clicked.) The generator is the instance's own (xorshift32, `seedPhase`): CSynthEngine
   and the render tool give each TG a different seed, so a render is repeatable.
 - `PhaseSync`: zero, as with key sync, whatever the voice has.
 
@@ -438,7 +439,8 @@ a note's keys for all its TGs one start frame, under a lock that `BeginChunk` ta
 
 **Checked by:** the host test `tests/host/phase/` (two TGs with different histories:
 alike in sync to 4e-9, the DC blocker's remainder; 0.3 apart at random; without the
-feedback cleared, 3e-5 apart), and `test phase` in QEMU (the setting; four TGs take each
+feedback cleared, 3e-5 apart; on each engine, a voice restruck in its release with no
+step at the join), and `test phase` in QEMU (the setting; four TGs take each
 key at the same frame).
 
 ### `synth-dexed-compressor.diff`: the compressor's DC blocker at any rate
