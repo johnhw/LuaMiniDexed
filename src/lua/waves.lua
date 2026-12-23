@@ -223,6 +223,11 @@ end
 -- second). The harmonics are worked out before a slot is chosen, so a
 -- wave that has none takes no slot's table away.
 function M.table_slot(w, p1, p2, tg, op, second, keep)
+  -- (a parameter the wave does not have is 0: an operator's leftover value
+  -- from another wave would otherwise take a slot of its own for the same
+  -- table)
+  if not M.param(w, 1) then p1 = 0 end
+  if not M.param(w, 2) then p2 = 0 end
   local key = key_of(w, p1, p2, second)
   clock = clock + 1
   for slot, k in pairs(keys) do

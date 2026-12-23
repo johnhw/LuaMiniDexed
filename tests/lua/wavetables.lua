@@ -166,6 +166,16 @@ function M.run(log)
   check(N.md_wave_table(table_of(1, 1), amps_c, nil, 1) == 0, "a slot an operator plays: never rebuilt")
   synth.set_wave(1, 3, "W5")
   check(table_of(1, 3) == 0, "a wave that is not a table: no slot")
+  -- a wave without a second parameter (czdouble), two operators each with
+  -- another p2 left from the wave before: the same tables, so one slot
+  synth.set_wave(1, 5, "czsaw", { count = 5 })
+  synth.set_wave(1, 6, "czsaw", { count = 9 })
+  synth.set_wave(1, 5, "czdouble", { amount = 40 })
+  synth.set_wave(1, 6, "czdouble", { amount = 40 })
+  check(table_of(1, 5) > 0 and table_of(1, 5) == table_of(1, 6),
+        "a leftover parameter the wave does not have: the same slot")
+  synth.set_wave(1, 5, "W1")
+  synth.set_wave(1, 6, "W1")
   local name, params = synth.wave(1, 1)
   check(name == "all" and params.slope == 60 and params.count == 8, "synth.wave: the wave and its parameters")
   synth.set_wave(1, 4, "res", { centre = 40, width = 0 })
