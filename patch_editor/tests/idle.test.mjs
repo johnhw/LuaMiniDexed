@@ -30,7 +30,7 @@ async function worklet() {
 	return {
 		w,
 		renders: () => renders,
-		idles: () => w.port.posted.filter(m => m.idle).length,
+		idles: () => w.port.posted.filter(m => m.idle !== undefined).length,
 		run(n) {
 			let loud = 0;
 			for (let i = 0; i < n; i++) {
@@ -51,6 +51,7 @@ test('worklet: asleep after a second of silence, the engine not run', async () =
 	assert.equal(k.idles(), 0, 'not yet');
 	k.run(4);
 	assert.equal(k.idles(), 1, 'told the page');
+	assert.deepEqual(k.w.port.posted.at(-1), { idle: 0 }, 'and that no calls had come');
 	const before = k.renders();
 	k.run(500);
 	assert.equal(k.renders(), before, 'asleep: no render');
@@ -104,7 +105,8 @@ async function page() {
 	await new Promise(r => setImmediate(r));
 	node.port.onmessage({ data: { started: 48000 } });
 	await a.started;
-	return { a, idle: () => node.port.onmessage({ data: { idle: true } }), sent: () => node.port.sent };
+	const heard = () => node.port.sent.filter(m => m.calls).length;
+	return { a, heard, idle: (n = heard()) => node.port.onmessage({ data: { idle: n } }), sent: () => node.port.sent };
 }
 
 test('audio: suspended a while after the worklet sleeps; still "on"; a call wakes it', async () => {
@@ -131,6 +133,30 @@ test('audio: suspended a while after the worklet sleeps; still "on"; a call wake
 	} finally { mock.timers.reset(); }
 });
 
+test('audio: a note sent as the worklet says it sleeps is not cut off', async () => {
+	mock.timers.enable({ apis: ['setTimeout'] });
+	try {
+		const { a, idle, heard } = await page();
+		const before = heard();
+		a.call('ed_keydown', 0, 60, 100);
+		idle(before);				// (said before the note is sent)
+		await new Promise(r => queueMicrotask(r));
+		idle(before);				// (and before it arrives)
+		mock.timers.tick(10000);
+		assert.equal(a.context.state, 'running', 'the note plays on');
+		idle();
+		mock.timers.tick(10000);
+		assert.equal(a.context.state, 'suspended', 'and once it has heard of it, it sleeps');
+	} finally { mock.timers.reset(); }
+});
+
+test('worklet: an engine that does not start is told of', async () => {
+	const w = new Processor();
+	w.port.onmessage({ data: { wasm: new ArrayBuffer(8), tgs: 8 } });
+	for (let i = 0; i < 100 && !w.port.posted.length; i++) await new Promise(r => setTimeout(r, 10));
+	assert.match(w.port.posted[0]?.error ?? '', /^the engine did not start: ./);
+});
+
 test('audio: a key or click while it rests leaves the countdown, and wakes it to sleep again', async () => {
 	mock.timers.enable({ apis: ['setTimeout'] });
 	try {
@@ -155,6 +181,7 @@ test('audio: off stays off; a MIDI file playing keeps it awake; wake() before a 
 		assert.equal(a.on, false);
 		a.call('ed_keydown', 0, 60, 100);
 		assert.equal(a.context.state, 'suspended', 'a call does not turn it back on');
+		await new Promise(r => queueMicrotask(r));	// (sent)
 		a.setOn(true);
 		assert.equal(a.context.state, 'running');
 

@@ -59,12 +59,14 @@ export function startAudio({ tgs }) {
 	context.addEventListener('statechange', tell);
 	let stamp = null, timed = [];		// [{ at, calls }], made by at()
 	const asked = new Map();
-	let asks = 0;
+	let asks = 0, posted = 0;		// (posted: the messages with calls)
 	const flush = () => {
 		queued = false;
 		if (!node) return;
-		if (batch.length) { node.port.postMessage({ calls: batch }); batch = []; }
+		if (batch.length) timed.unshift({ calls: batch });
 		for (const t of timed) node.port.postMessage(t);
+		posted += timed.length;
+		batch = [];
 		timed = [];
 	};
 	const started = (async () => {
@@ -75,7 +77,9 @@ export function startAudio({ tgs }) {
 		node = new AudioWorkletNode(context, 'minidexed', { numberOfInputs: 0, outputChannelCount: [2] });
 		const rate = new Promise((resolve, reject) => {
 			node.port.onmessage = ({ data }) => {
-				if (data.idle) { resting = true; countdown(); }
+				// (idle: the messages it had had. Fewer than were sent: it
+				// had not heard of the last, and wakes for it)
+				if (data.idle !== undefined) { if (data.idle === posted && !queued) { resting = true; countdown(); } }
 				else if (data.answer !== undefined) { asked.get(data.answer)?.(data.voices); asked.delete(data.answer); }
 				else if (data.error) reject(new Error(data.error));
 				else resolve(data.started);
