@@ -31,6 +31,7 @@ local config = require "config"
 local performance = require "performance"
 local pckeyboard = require "pckeyboard"
 local S = require "synth"
+local waves = require "waves"
 local fault = require "fault"
 local keycodes = require "keycodes"
 local hash = require "tests.hash"
@@ -164,6 +165,34 @@ function M.run(log)
   check("bank undone", S.get(1, "bank"), bank)
   check("bank undone: the voice", S.voice_get(1, "algorithm"), (algorithm + 5) % 32)
   S.set(1, "voice", 1)
+
+  -- an operator's extension: what it sets of the operator, back too
+  do
+    local voice, ext = S.voice_bytes(1), (S.voice_ext(1))
+    local function op(...)
+      local t = {}
+      for i, name in ipairs { ... } do t[i] = S.voice_get(1, "op1." .. name) end
+      return table.concat(t, " ")
+    end
+    S.voice_set(1, "op1.tx81z.mode", 0)
+    S.voice_set(1, "op1.coarse", 9)
+    S.voice_set(1, "op1.fine", 33)
+    menu.undo_clear()
+    menu.go("/TG1/Edit Voice/OP1/Freq System")
+    menu.event("up")
+    check("freq system: sets coarse and fine", op("coarse", "fine") ~= "9 33", true)
+    menu.undo()
+    check("freq system undone: all of it", op("tx81z.mode", "coarse", "fine"), "0 9 33")
+    S.voice_set(1, "op1.wave", waves.find("even").id)
+    S.voice_set(1, "op1.p1", 21)
+    menu.go("/TG1/Edit Voice/OP1/Wave")
+    menu.event("up")
+    S.voice_set(1, "op2.coarse", 7)
+    menu.undo()
+    check("wave undone: its amount too", op("wave", "p1"), waves.find("even").id .. " 21")
+    check("wave undone: another operator as it is", S.voice_get(1, "op2.coarse"), 7)
+    S.voice_load(1, voice, ext)
+  end
 
   if menu.go("/All TGs/Cutoff") then
     local c2 = S.get(2, "cutoff")

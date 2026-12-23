@@ -475,13 +475,14 @@ end
 
 -- What every item that edits a value does with an event: steps the value
 -- (p: { min, max, step }) on down and up and writes it with set(value)
--- (p.undo, if set: fn() -> note_whole's arguments, for a change of more
--- than the value), and does the press-and-turn events (shortcut).
+-- (undo, or p.undo, if set: fn() -> note_whole's arguments, for a change of
+-- more than the value), and does the press-and-turn events (shortcut).
 -- Returns the value to show, or nil if there is nothing more to do.
-local function edit(event, p, value, set)
+local function edit(event, p, value, set, undo)
   if event == StepDown or event == StepUp then
     local u
-    if p.undo then note_whole(p.undo()) else u = note_value(value, set) end
+    undo = undo or p.undo
+    if undo then note_whole(undo()) else u = note_value(value, set) end
     value = step(value, p, event)
     set(value)
     if u then noted(u, value) end
@@ -501,6 +502,8 @@ end
 --           operator), of TG tg; nil if it has no value there,
 --     set = fn(it, up, tg) -> fn(v): its setter (an edit's: undo calls it
 --           with the value before),
+--     undo = fn(it, up, tg) -> as p.undo (edit), or nil: a change of more than
+--           the value,
 --     choices = fn(it, up, tg) -> names to choose from (M.choices), for an
 --           item whose values are not its steps' names (a voice of the bank,
 --           a performance), or nil,
@@ -541,7 +544,7 @@ local function show_value(event, V)
   end
   -- (its setter is made only for a step: not for each redraw)
   local set = (event == StepDown or event == StepUp) and V.set(it, up, tg) or nil
-  if not edit(event, r.p, r.value, set) then return end
+  if not edit(event, r.p, r.value, set, set and V.undo and V.undo(it, up, tg)) then return end
   if set then
     r = V.get(now_record, it, up, tg)   -- (as it was taken)
     label = r.p.label or it.name
@@ -563,9 +566,8 @@ end
 ---------------------------------------------------------------------------
 -- The targets (targets.lua) the items edit (it.path), bound once each and
 -- kept by path, so that a redraw makes nothing:
---   { t = the target, path, tg (all.: 1), p = its range (layout.range_of; all.:
---     undone as a whole state), get = an operator's other parameters, set =
---     fn(v) }
+--   { t = the target, path, tg (all.: 1), p = its range (layout.range_of),
+--     get = an operator's other parameters, set = fn(v), undo = a source's }
 
 -- An operator's parameters: get(name)
 local function op_getter(tg, op)
@@ -582,7 +584,7 @@ end
 
 -- "all.": every TG's, undone as a whole state (each TG's value before is
 -- its own)
-local function undo_all(t, p)
+local function undo_all(t)
   local function capture()
     local values = {}
     for tg = 1, s.tgs do values[tg] = t.get(tg) end
@@ -592,7 +594,27 @@ local function undo_all(t, p)
     for tg, v in ipairs(values) do t.set(tg, v) end
     flush()
   end
-  return setmetatable({ undo = function() return t.path, capture, apply end }, { __index = p })
+  return function() return t.path, capture, apply end
+end
+
+-- An operator's extension: its wave sets P1 and P2, and the TX81Z's
+-- frequencies the DX7's mode, coarse and fine, so all of the operator is put
+-- back (the rest of the voice as it is; the notes play on)
+local function undo_op(tg, op)
+  local first, ext_first = (6 - op) * voices.OpSize, (op - 1) * voices.ExtSize
+  local function capture()
+    return { S.voice_bytes(tg), (S.voice_ext(tg)) }
+  end
+  local function apply(was)
+    local voice, ext = S.voice_bytes(tg), (S.voice_ext(tg))
+    ffi.copy(voice + first, was[1] + first, voices.OpSize)
+    ffi.copy(ext + ext_first, was[2] + ext_first, voices.ExtSize)
+    voice[voices.OpsOn] = 0             -- (the operators on: as they are)
+    S.voice_update(tg, voice, ext)
+    S.voice_write(tg, first, voice + first, voices.OpSize)  -- (the extension set some of it)
+    flush()
+  end
+  return function() return "operator", capture, apply end
 end
 
 local bound = {}                -- [path] = the target bound, or false
@@ -606,9 +628,12 @@ local function bind(path)
     return false
   end
   local all = t.tg == "all"
-  local e = { t = t, path = path, tg = all and 1 or t.tg, p = all and undo_all(t, p) or p }
+  local e = { t = t, path = path, tg = all and 1 or t.tg, p = p }
   e.op = tonumber(t.name:match("^op(%d)%."))
   if e.op then e.get = op_getter(e.tg, e.op) end
+  local _, field = S.voice_field(t.name:gsub("^voice%.", ""))
+  if all then e.undo = undo_all(t)
+  elseif t.kind == "voice" and field.ext then e.undo = undo_op(e.tg, e.op or 1) end
   function e.set(v)
     local x, ok, err = D.from_number(e.p, v), nil, nil
     for tg = e.tg or 1, all and s.tgs or e.tg or 1 do ok, err = t.set(tg, x) end
@@ -662,6 +687,7 @@ Target = {
     return e and read(r, e)
   end,
   set = function(it, up, tg) return target_of(it, up, tg).set end,
+  undo = function(it, up, tg) return target_of(it, up, tg).undo end,
   path = function(it, up, tg)
     local e = target_of(it, up, tg)
     return e.path, where_of(e)
@@ -2027,9 +2053,11 @@ function M.set_value(v)
     return nil, ("menu: %s %s: not one it can have"):format(it.name, tostring(v))
   end
   local _, up, tg = shown_where()
-  local set = source_of(it).set(it, up, tg)
+  local V = source_of(it)
+  local set = V.set(it, up, tg)
+  local undo = V.undo and V.undo(it, up, tg) or p.undo
   local u
-  if p.undo then note_whole(p.undo()) else u = note_value(r.value, set) end
+  if undo then note_whole(undo()) else u = note_value(r.value, set) end
   set(v)
   if u then noted(u, v) end
   redraw()

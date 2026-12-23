@@ -137,6 +137,8 @@ would), Esc closes. Ctrl+F is free today and plays no note.
     (its bank and program, the voice's bytes with any edits, its operators'
     extension and mask), put back as the menus set them;
   - a value of All TGs: each TG's value;
+  - an operator's wave or TX81Z frequency: all of the operator (a wave sets its P1 and P2,
+    a frequency system the DX7's coarse and fine);
   - a performance loaded (Load, a bank, the program buttons with a performance
     select channel): a checkpoint (`checkpoint.lua`). Its settings, master volume and
     tunings are taken with the key; its performance by the load job, before it
