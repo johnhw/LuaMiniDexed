@@ -33,7 +33,12 @@ The list, and what each checks, is in `tests/README.md` (Host tests).
 ## Hardware tests (a Pi 4)
 
 The tools reach the Pi over the network: set `network.ftp = true` and
-`network.telnet = true`, and `MINIDEXED_IP`.
+`network.telnet = true`, and `MINIDEXED_IP`. Three things to know:
+- FTP's `QUIT` (or `BYE`) reboots the Pi: close the connection without it unless a
+  reboot is meant.
+- Telnet takes one client at a time: close one session before opening another.
+- Never print or overwrite `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of
+  logs.
 
 - `tools/deploy.py`: files over FTP. `kernel [--no-lua] [FILE]` puts a kernel on the card
   with the Lua modules that match it and reboots. `try` does the same, but boots the
