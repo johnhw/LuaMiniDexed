@@ -972,9 +972,9 @@ void CSynthEngine::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, uns
 }
 
 // The largest value of each byte of a voice (the DX7's VCED order: OP6
-// first, 21 bytes an operator; the algorithm up to 63: 33-64 are a
+// first, 21 bytes an operator; the algorithm up to 127: 33-128 are a
 // script's, md_algorithm_set). The engine checks none of them: an
-// algorithm above 63 indexes past its table of algorithms (and its signal
+// algorithm above 127 indexes past its table of algorithms (and its signal
 // buffers), a feedback above 7 shifts by a negative count. Every voice
 // byte comes in through LoadVoice or WriteVoice, which hold to these, and
 // Lua reads them (md_voice_byte_max: lua/voices.lua's Max). 0 past the voice.

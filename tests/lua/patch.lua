@@ -103,7 +103,7 @@ function M.run(log)
   check(synth.tg_state(1).op_mask == 0x3F - 16, "set: OP2 off in the TG")
 
   for _, case in ipairs {
-    { { algorithm = 65 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },
+    { { algorithm = 129 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },
     { { lfo = { wave = "noise" } }, "lfo.wave" }, { { ops = { nil, { rates = { 1, 2, 100 } } } }, "ops[2].rates[3]" },
     { { name = 7 }, "name" }, { { osc_sync = 1 }, "osc_sync" },
   } do
@@ -112,7 +112,7 @@ function M.run(log)
   end
 
   -- a performance with a voice table
-  local p, _, warnings = perf.parse({ tg = { { voice_data = v }, { voice_data = { algorithm = 99 } } } }, 2)
+  local p, _, warnings = perf.parse({ tg = { { voice_data = v }, { voice_data = { algorithm = 129 } } } }, 2)
   local hex = {}
   for i = 0, 155 do hex[#hex + 1] = ("%02X"):format(bytes[i]) end
   check(p.tg[1].voice_data == table.concat(hex, " "), "performance: a voice table as hex")

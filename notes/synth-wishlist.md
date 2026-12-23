@@ -150,6 +150,12 @@ extended path keeps its own gain (inverted) on mki and opl.
   loop 40-47% against 40-46%. The 32x32 at 96 kHz preset fails at 102-104% with both
   kernels: at the edge, as before.
 
+**Widened to 33-128 (2026-12-23):** the script slots now run to 128, the most a voice
+byte's 7 bits hold (`FmCore::Algorithms` = 128; `algorithms.Last`). The cost is static
+memory only, about 7.6 KB (96 slots of table, extended program and version, against 32):
+nothing per TG or per note, and the classic path reads the table as before. An
+undefined slot still plays as algorithm 1; a packed bank still keeps the `dx7` fallback.
+
 **Decided (2026-12-22): wanted next, in an "extended mode".**
 - Feedback loops through several operators, the third scratch buffer, and the means
   to customise both from Lua (which operators the loop runs through, its level).

@@ -481,7 +481,7 @@ int main (void)
 		Two[1 + 18 + 2] = 9;
 		Check (!Set (Slot + 1, Two), "refused: the second loop's level 9");
 		Check (!FmCore::set_extended (FmCore::Algorithms, 0) && !FmCore::set_extended (5, 0),
-		       "refused: a slot not 33-64");
+		       "refused: a slot not 33-128");
 	}
 
 	// Back: set_algorithm, as algorithm 1 again

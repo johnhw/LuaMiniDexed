@@ -250,7 +250,7 @@
  
  FmAlgorithm FmCore::algorithms[FmCore::Algorithms] = {
    { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 1
-@@ -119,6 +120,283 @@
+@@ -183,6 +184,283 @@
    return true;
  }
  
@@ -538,9 +538,9 @@
 +++ b/src/fm_core.h
 @@ -57,6 +57,83 @@
      // one heard). A block playing while one changes may read some of each.
-     enum { ClassicAlgorithms = 32, Algorithms = 64 };
+     enum { ClassicAlgorithms = 32, Algorithms = 128 };
      static bool set_algorithm(int n, const uint8_t flags[6]);
-+    // MiniDexed: extended algorithms (33-64 too, set_extended): a program
++    // MiniDexed: extended algorithms (33-128 too, set_extended): a program
 +    // of steps run in order, with up to ExtSignals signals held between
 +    // them, an operator's output going to the output and any signals at
 +    // once, and feedback loops through 1-6 operators each (compute_loop).
@@ -604,7 +604,7 @@
 +    bool extended(const FmAlgorithm &alg) const {
 +      return ext_ahead != NULL && ext_ahead->ext >= 0 ? ext_ahead->ext != 0 : (alg.ops[0] & ExtMark) != 0;
 +    }
-+    // MiniDexed: slot idx's program (0..31), copied whole: false if it was
++    // MiniDexed: slot idx's program (0..95), copied whole: false if it was
 +    // being written all the while (set_extended: a version count, odd while
 +    // it writes, so a copy is never half the old and half the new)
 +    static bool ext_read(int idx, ExtAlgorithm *out, uint32_t *version = NULL);
@@ -631,7 +631,7 @@
 +    }
    protected:
      AlignedBuf<int32_t, _N_>buf_[2];
-     static FmAlgorithm algorithms[Algorithms];   // MiniDexed: 32 more (set_algorithm)
+     static FmAlgorithm algorithms[Algorithms];   // MiniDexed: 96 more (set_algorithm)
 +    static ExtAlgorithm ext_[Algorithms - ClassicAlgorithms];  // (set_extended)
 +    static uint32_t ext_ver_[Algorithms - ClassicAlgorithms];
 +    // MiniDexed: the scale the engine's own render keeps FmOpParams::gain_out

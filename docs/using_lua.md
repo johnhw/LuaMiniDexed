@@ -536,9 +536,9 @@ modmatrix.route { source = "lfo1", target = "op2.gain", depth = 12, tg = 1 }  --
 
 ### Algorithms of your own
 
-Algorithms 33 to 64 are a script's: how the six operators modulate each other, and which
+Algorithms 33 to 128 are a script's: how the six operators modulate each other, and which
 are heard. A voice whose algorithm is one of them plays it (Edit Voice's Algorithm goes
-up to 64, with the name; a voice table has `algorithm = 33`):
+up to 128, with the name; a voice table has `algorithm = 33`):
 
 ```lua
 local algorithms = require "algorithms"
@@ -626,7 +626,7 @@ the mki and opl engines, extended algorithms play with the msfa engine's operato
 
 Definitions are not saved with voices: keep them in a script in `SD:/lua/scripts/`, so
 they are there at boot. An algorithm no script has defined plays as algorithm 1. A
-single voice dump and a performance keep 33-64; a 32-voice bank holds 1-32, so saving a
+single voice dump and a performance keep 33-128; a 32-voice bank holds 1-32, so saving a
 voice to a bank keeps its `dx7` algorithm instead. `algorithms.clear(n)`,
 `algorithms.name(n)`, `algorithms.compile(def)` (the engine's flag bytes) and
 `algorithms.compile_ext(def)` (the extended mode's program) are there too.

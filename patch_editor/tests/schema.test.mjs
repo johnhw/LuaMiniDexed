@@ -38,7 +38,7 @@ test('a voice byte has the engine\'s range: as many choices as values', () => {
 	const op = schema.sections.op;
 	assert.deepEqual([op.get('level').max, op.get('detune').min, op.get('detune').max, op.get('coarse').max], [99, -7, 7, 31]);
 	const v = schema.sections.voice;
-	assert.deepEqual([v.get('algorithm').min, v.get('algorithm').max, v.get('transpose').min, v.get('transpose').max], [1, 64, -24, 24]);
+	assert.deepEqual([v.get('algorithm').min, v.get('algorithm').max, v.get('transpose').min, v.get('transpose').max], [1, 128, -24, 24]);
 });
 
 test('defaults are in range', () => {

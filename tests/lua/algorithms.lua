@@ -1,4 +1,4 @@
--- Test of algorithms 33-64, a script's own (lua/algorithms.lua). Run with
+-- Test of algorithms 33-128, a script's own (lua/algorithms.lua). Run with
 -- the console command "test algorithms".
 --
 -- The compiler against the DX7's 32 (FmCore's table, OP6 first): each
@@ -11,7 +11,7 @@
 -- plays. The extended mode: the DX7's 32 played by it render as
 -- themselves; a loop through three operators plays, on every engine, its
 -- level its own; shapes only it plays; two loops, and operators on
--- themselves, on every engine; its refusals. Leaves 33-64
+-- themselves, on every engine; its refusals. Leaves 33-128
 -- undefined.
 
 local ffi = require "ffi"
@@ -84,8 +84,8 @@ function M.run(log)
     check(r == nil and err and err:find(b[2], 1, true) == 1, "refused: " .. b[2])
     if r or not err or err:find(b[2], 1, true) ~= 1 then log("  got: " .. tostring(err)) end
   end
-  check(not alg.define(32, { out = { 1, 2, 3, 4, 5, 6 } }) and not alg.define(65, { out = { 1, 2, 3, 4, 5, 6 } }),
-        "only 33-64")
+  check(not alg.define(32, { out = { 1, 2, 3, 4, 5, 6 } }) and not alg.define(129, { out = { 1, 2, 3, 4, 5, 6 } }),
+        "only 33-128")
   check(N.md_algorithm_set(33, ffi.new("uint8_t[6]", { 3, 4, 4, 4, 4, 4 })) == 0
         and N.md_algorithm_set(33, ffi.new("uint8_t[6]", { 0x41, 4, 4, 4, 4, 4 })) == 0
         and N.md_algorithm_set(33, ffi.new("uint8_t[6]", { 0xc4, 0xc4, 4, 4, 4, 4 })) == 0
@@ -124,15 +124,23 @@ function M.run(log)
   check(h34 ~= render(1, 0) and h34 ~= render(22, 0), "34 plays, as itself")
   check(table.concat(alg.compile(alg.decompile(alg.defined[34].flags)), ",") == table.concat(alg.defined[34].flags, ","),
         "34 decompiles to itself")
+  -- the last slot, 128: in the engine's table and in the extended mode's
+  check(alg.define(128, shape) and render(128, 0) == h34, "128, the last: plays as 34 does")
+  local ext = {}
+  for k, v in pairs(shape) do ext[k] = v end
+  ext.extended = true
+  check(alg.define(128, ext) and render(128, 0) ~= render(1, 0), "128 in the extended mode: plays")
+  alg.clear(128)
+  check(render(128, 0) == render(1, 0), "128 cleared: as algorithm 1")
 
-  -- a packed bank keeps the fallback; a single voice keeps 33-64
+  -- a packed bank keeps the fallback; a single voice keeps 33-128
   voice[voices.Algorithm] = 33
   local packed = voices.pack(voice)
   check(packed:byte(111) == 21, "packed: algorithm 34 as its fallback, 22")
   local patch = require "patch"
   local t = patch.to_table(voice)
   check(t.algorithm == 34 and patch.from_table(t)[voices.Algorithm] == 33, "a voice table: 34")
-  check(voices.field_max(voices.VoiceField.algorithm) == 63, "the voice byte: up to 63")
+  check(voices.field_max(voices.VoiceField.algorithm) == 127, "the voice byte: up to 127")
 
   -- the extended mode: the DX7's 32 played by it render as themselves
   -- (msfa), sample for sample

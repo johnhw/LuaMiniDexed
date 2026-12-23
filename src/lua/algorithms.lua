@@ -1,8 +1,8 @@
--- algorithms.lua: FM algorithms of a script's own, 33 to 64, beside the
--- DX7's 32. A voice whose algorithm byte is 32-63 plays one (the menus,
--- voice tables and single voice dumps count them 33-64).
+-- algorithms.lua: FM algorithms of a script's own, 33 to 128, beside the
+-- DX7's 32. A voice whose algorithm byte is 32-127 plays one (the menus,
+-- voice tables and single voice dumps count them 33-128).
 --
---   algorithms.define(n, def)   algorithm n (33-64) as def says; true, or
+--   algorithms.define(n, def)   algorithm n (33-128) as def says; true, or
 --                               nil and why (nothing changed then)
 --   algorithms.clear(n)         n plays as algorithm 1 again
 --   algorithms.name(n)          its name, or nil (not defined)
@@ -64,7 +64,7 @@
 -- with the msfa engine's operators).
 --
 -- The definitions are not saved: a script defines them (SD:/lua/scripts,
--- run at boot). Lua's start makes 33-64 algorithm 1 again; a voice on an
+-- run at boot). Lua's start makes 33-128 algorithm 1 again; a voice on an
 -- algorithm no script has defined plays as algorithm 1.
 
 local ffi = require "ffi"
@@ -73,7 +73,7 @@ local bit = require "bit"
 
 local M = {}
 
-M.First, M.Last = 33, 64
+M.First, M.Last = 33, 128
 M.defined = {}                  -- [n] = { name, dx7, def, flags }
 
 local Flags = ffi.new("uint8_t[6]")

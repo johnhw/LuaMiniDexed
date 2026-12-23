@@ -116,10 +116,10 @@ test('files that are not, and values that are not valid', () => {
 	assert.throws(() => F.read('{"format": "minidexed", "kind": "performance", "version": 2}', 'performance'), /version 2/);
 	const { value, warnings } = F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1,
 		tempo: 400, midi_thru: { from: 3, to: 'ttyS1' }, effects: { reverb: { size: 2, bogus: 1 }, nothing: { level: 1 } },
-		tg: [{ pan: 'left' }, { voice_data: { algorithm: 70 } }] }), 'performance');
+		tg: [{ pan: 'left' }, { voice_data: { algorithm: 129 } }] }), 'performance');
 	assert.deepEqual(warnings, [
 		'tg[1].pan', 'tg[1].voice_data: none: INIT VOICE',
-		'tg[2].voice_data: algorithm: 70 is not valid', 'tg[2].voice_data: none: INIT VOICE',
+		'tg[2].voice_data: algorithm: 129 is not valid', 'tg[2].voice_data: none: INIT VOICE',
 		'midi_thru.from', 'tempo (kept to its range)',
 		'effects.reverb.bogus: not an effect parameter, or not a value of it: ignored',
 		'effects.nothing.level: not an effect parameter, or not a value of it: ignored',

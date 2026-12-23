@@ -109,7 +109,7 @@ M.Format = {
   pan = to_pan,
   midi_channel = to_midi_channel,
   on_off = to_on_off,
-  algorithm = function(v)               -- (33-64: a script's, with its name)
+  algorithm = function(v)               -- (33-128: a script's, with its name)
     local name = v >= 32 and package.loaded.algorithms and package.loaded.algorithms.name(v + 1)
     return name and ("%d %s"):format(v + 1, name) or tostring(v + 1)
   end,

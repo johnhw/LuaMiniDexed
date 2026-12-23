@@ -108,7 +108,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `patch.text(voice)` | A voice as Lua text, as a performance saves it |
 | `waves.define(name, harmonics, params, label)` | An operator wave of your own, from harmonics |
 | `waves.define_morph(name, a, b, param2, label)` | A wave of your own morphing from table `a` to `b` by its amount |
-| `algorithms.define(n, def)` | Algorithm n (33-64) of your own: `{ name, mod, out, feedback, dx7, extended }` ([Algorithms of your own](using_lua.md#algorithms-of-your-own)) |
+| `algorithms.define(n, def)` | Algorithm n (33-128) of your own: `{ name, mod, out, feedback, dx7, extended }` ([Algorithms of your own](using_lua.md#algorithms-of-your-own)) |
 | `algorithms.clear(n)`, `algorithms.name(n)` | Forgets one (it plays as algorithm 1); its name |
 | `algorithms.compile(def)`, `algorithms.compile_ext(def)` | A definition as the engine's flag bytes (nil and why if it does not fit them); as the extended mode's program |
 
