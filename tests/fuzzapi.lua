@@ -269,7 +269,7 @@ local function screen_call()
   elseif x == 7 then p:read(place(200), place(60), place(300))
   elseif x == 8 then p:field(place(60), text(), text(), pick(Colours))
   elseif x == 9 then p:bar(place(200), place(60), place(300), pick({ 0, 0.5, 1, -1, 2, 0 / 0, "x" }))
-  elseif x == 10 then p:toggle(place(200), place(60), text(), r(1, 2) == 1)
+  elseif x == 10 then p:back()
   elseif x == 11 then
     screen.box(place(191), place(59), place(80), place(40), { style = pick({ "single", "double", "none", "x" }),
       fill = r(1, 2) == 1, title = r(1, 2) == 1 and text() or nil, align = pick({ "left", "right", "centre", "up" }),

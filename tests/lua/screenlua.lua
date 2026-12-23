@@ -10,7 +10,7 @@
 --   3. A framed layout whose frames share lines: the joins where they
 --      meet, the titles, the panes' places inside their frames.
 --   4. Text panes: a field written again unchanged draws nothing, runs of
---      colours, a bar, a toggle, a picture (blit), cut at the edge.
+--      colours, a bar, a picture (blit), cut at the edge.
 --   5. Log panes: filtered by source, printed lines; a log line's UTF-8
 --      as cells (C++'s mapping).
 --   6. The hook screen.layout: run when a handler is added and removed.
@@ -80,7 +80,6 @@ function M.run(log)
     check(not pcall(screen.attr, "mauve"), "an unknown colour refused")
     check(screen.attr(16, 255) == 16 + 256 * 255, "xterm's colours by number")
     check(not pcall(screen.attr, 256), "colour 256 refused")
-    check(screen.rgb(0x1A, 0x1A, 0x1A) == 0x1A1A1A and screen.rgb(300, -5, 0.5) == 0xFF0000, "rgb")
     local panel = screen.define("panel", 0x1A1A1A)
     check(panel == 255 and screen.colour("panel") == 255, "a defined colour: the top place")
     check(screen.define("panel_too", 0x1A1A1A) == 255, "the same RGB shares its place")
@@ -182,9 +181,7 @@ function M.run(log)
     same(st:read(0, 5, 10), "\xDB\xDB\xDB\xDB\xDB\xDD\xB0\xB0\xB0\xB0", "a bar at 0.55: five and a half")
     st:bar(0, 6, 4, 2)
     same(st:read(0, 6, 4), "\xDB\xDB\xDB\xDB", "a bar kept to full")
-    st:toggle(0, 7, "MUTE", true)
-    local _, ma = st:read(0, 7, 1)
-    check(ma[1] == 4 + 256 * 15, "a toggle on: its colours swapped")
+    st:put(0, 7, "MUTE", "blue", "bright_white")
     st:put(85, 8, "cut at the edge")
     same(st:read(85, 8, 6), "cut at", "a put cut at the pane's edge")
     same(at(191, 38), "\xB3", "the frame beyond it untouched")

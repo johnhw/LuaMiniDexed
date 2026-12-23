@@ -36,6 +36,7 @@
 --  12. What a script's screen.layout handler draws on a frame stays, when
 --      the panels are shown as when the background is drawn again, and it
 --      finds the new panels.
+--  13. A meter's attack and peak_release.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -568,6 +569,30 @@ function M.run(log)
     check(T.md_test_screen_hash() == drawn, "the same drawn again")
     hooks.off("screen.layout", drawing)
     same(screen.background:read(19, 0, 6), ("\196"):rep(6), "gone with its handler")
+
+    -- 13. a meter's attack and its peak's fall: 22 cells of 2 dB
+    local level = 0
+    ok, err = panels.show { cols = { { size = 27, name = "vu", widgets = {
+      panels.vu("A", function() return level end,
+                { range = 44, attack = 100, hold = 100, peak_release = 80,
+                  colours = { { 1, "green" } }, dim = { 22 } }) } }, { name = "rest" } } }
+    check(ok, "a meter: " .. tostring(err))
+    local mp = panels.get("vu").text_pane
+    local function lit(what, want)                -- (the cells lit, 1 on)
+      local _, c = mp:read(2, 0, 22)
+      local cells = {}
+      for i, x in ipairs(c) do if x % 256 == 2 then cells[#cells + 1] = i end end
+      local got = ("%d to %d, %d"):format(cells[1] or 0, cells[#cells - 1] or 0, cells[#cells] or 0)
+      check(got == want, ("%s: %s (want %s)"):format(what, got, want))
+    end
+    level = 1
+    panels.update(3)                              -- (100 ms: 63% of the way, 28 dB)
+    lit("attack 100, after 100 ms: its peak at once", "1 to 14, 22")
+    level = 0
+    panels.update(3)                              -- (2 dB down; the peak held)
+    lit("falling, the peak held", "1 to 13, 22")
+    panels.update(3)                              -- (the peak 8 dB down, the level 2)
+    lit("the peak falling 80 dB a second", "1 to 12, 18")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

@@ -76,8 +76,6 @@
 --   pane:field(row, label, value, fg, bg)  "label value" on a row, padded to
 --                           the pane's width (the label in M.LabelColour)
 --   pane:bar(col, row, width, fraction, fg, bg)  a bar, in half cells
---   pane:toggle(col, row, label, on, fg, bg)     the label, its colours
---                           swapped when on
 --   pane.gone               true once its layout has gone: then its
 --                           methods do nothing (a script's task may
 --                           outlive the layout it drew in)
@@ -138,7 +136,7 @@
 --   screen.Square           ■ as a cell's byte (screen.raw it)
 --   screen.Glyphs           the bars' cells' bytes, the same way: full █,
 --                           half ▌, right_half ▐, empty ░, tick ·
---   screen.Aligns           the alignments: left, centre (center), right
+--   screen.Aligns           the alignments: left, centre, right
 --   screen.indent(n, width, align)   the columns before a thing n wide,
 --                           aligned in width
 -- A line drawn onto another joins it: the cell's arms are added (┬ ├ ┼ ╦,
@@ -146,7 +144,7 @@
 -- double), the new line's arms replacing the old's where both have one.
 --
 -- Colours: by name (screen.colours: black, red, green, yellow, blue,
--- magenta, cyan, white, then bright_ of each; grey, gray and dim are
+-- magenta, cyan, white, then bright_ of each; grey and dim are
 -- bright_black) or by the palette's place, 0 to screen.PaletteSize - 1:
 -- the 16 named, then xterm's 256-colour set (16-231 a 6 x 6 x 6 cube,
 -- 232-255 greys)
@@ -164,7 +162,6 @@
 --                           and why
 --   screen.attr(fg, bg)     the cell attribute, fg + 256 * bg
 --   screen.palette(colour, 0xRRGGBB)   a place's RGB (every cell drawn again)
---   screen.rgb(r, g, b)     0xRRGGBB from 0-255 each
 --   screen.LabelColour      pane:field's labels
 --   screen.TitleColour      a frame's title, unless given one
 --   screen.LogColours       the log's lines, by severity: panic, error,
@@ -246,7 +243,7 @@ M.colours = {
   black = 0, red = 1, green = 2, yellow = 3, blue = 4, magenta = 5, cyan = 6, white = 7,
   bright_black = 8, bright_red = 9, bright_green = 10, bright_yellow = 11,
   bright_blue = 12, bright_magenta = 13, bright_cyan = 14, bright_white = 15,
-  grey = 8, gray = 8, dim = 8,
+  grey = 8, dim = 8,
 }
 local Builtin = {}              -- the names above: screen.define leaves them be
 for name in pairs(M.colours) do Builtin[name] = true end
@@ -280,11 +277,6 @@ end
 
 function M.palette(c, rgb)
   native.md_screen_palette(colour(c), rgb_of(rgb))
-end
-
-local function byte_of(v) return clamp(floor(tonumber(v) or 0), 0, 255) end
-function M.rgb(r, g, b)
-  return byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
 end
 
 -- The colours scripts defined: name -> place; the places in use, place ->
@@ -580,12 +572,6 @@ function Pane:bar(col, row, width, fraction, fg, bg)
                   M.bar_runs(width, fraction, nil, colour(fg, self.fg), colour(bg, self.bg)))
 end
 
-function Pane:toggle(col, row, label, on, fg, bg)
-  fg, bg = colour(fg, self.fg), colour(bg, self.bg)
-  if on then fg, bg = bg, fg end
-  return self:put(col, row, label, fg, bg)
-end
-
 -- A pane whose layout has gone (pane.gone): its methods do nothing (each
 -- of Pane's, so none is missed), giving what a pane would
 local function nothing() end
@@ -593,7 +579,7 @@ local Gone = { gone = true }
 Gone.__index = Gone
 for k, f in pairs(Pane) do if type(f) == "function" then Gone[k] = nothing end end
 function Gone.put(_, col) return col end
-Gone.bar, Gone.toggle = Gone.put, Gone.put
+Gone.bar = Gone.put
 function Gone.field() return 0 end
 function Gone.page() return 0 end
 Gone.back = Gone.page
@@ -712,13 +698,13 @@ function M.vline(x, y, h, st, fg, bg)
   end
 end
 
-M.Aligns = { left = true, centre = true, center = true, right = true }
+M.Aligns = { left = true, centre = true, right = true }
 local Aligns = M.Aligns
 
 function M.indent(n, width, align)
   local room = max(0, width - n)
   if align == "right" then return room end
-  if align == "centre" or align == "center" then return floor(room / 2) end
+  if align == "centre" then return floor(room / 2) end
   return 0
 end
 
