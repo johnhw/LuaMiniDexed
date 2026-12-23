@@ -34,7 +34,7 @@
       {
         "title": "Pitch EG", "schema": "voice", "root": "tg.{tg}.voice_data", "area": "voice",
         "items": [
-          { "envelope": "pitch", "path": "pitch_eg", "label": "Pitch EG" },
+          { "envelope": "pitch", "path": "pitch_eg", "label": "Pitch EG", "range": "pitch_eg_range" },
           { "row": [ { "path": "pitch_eg_range", "label": "Range" }, { "path": "pitch_eg_velocity", "label": "Vel." } ] }
         ]
       },

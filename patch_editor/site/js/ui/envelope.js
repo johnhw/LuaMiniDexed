@@ -21,6 +21,7 @@
 //   kind         'amp' (an operator's) or 'pitch'
 //   label        what it is called (for the handles' names)
 //   rates, levels   the eight sliders' specs (label, min, max, default ...)
+//   range        a pitch envelope's range in octaves: { path, default }
 
 import { slider, endRun } from './slider.js';
 import { Amp, Pitch, segments, time } from './egmodel.js';
@@ -170,7 +171,8 @@ export function envelope(spec, state, root) {
 		startDot.setAttribute('cx', x[0]);
 		startDot.setAttribute('cy', yOf(segs[0].from));
 
-		// level lines: amp, 0 and the peak; pitch, the octaves and 0
+		// level lines: amp, 0 and the peak; pitch, eighths of the range (the
+		// DX7's: octaves) and 0
 		lines.replaceChildren();
 		const levelsAt = kind.signed ? [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75] : [0, 1];
 		for (const v of levelsAt)
@@ -224,7 +226,7 @@ export function envelope(spec, state, root) {
 			+ (kind.signed ? ` · held at ${semis(segs[2].to)}` : '');
 	}
 	const semis = y => {
-		const s = Pitch.semitones(y);
+		const s = Pitch.semitones(y, value(spec.range.path, spec.range));
 		return `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.abs(s) < 10 ? 1 : 0)} st`;
 	};
 
@@ -235,6 +237,7 @@ export function envelope(spec, state, root) {
 		requestAnimationFrame(() => { queued = false; draw(); });
 	};
 	for (let i = 0; i < 4; i++) { state.watch(rp(i), redraw); state.watch(lp(i), redraw); }
+	if (spec.range) state.watch(spec.range.path, redraw);
 
 	new ResizeObserver(() => {
 		width = svg.clientWidth;
