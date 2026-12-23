@@ -230,6 +230,15 @@ private:
 		u8 Char;
 		u16 Attr;
 	};
+	struct TKept				// a log pane's state, kept for its place
+	{
+		unsigned Since;			// the history before this is cleared
+		unsigned Back;			// rows paged back (0: following)
+		// the last line it took (a history number) and its key (0:
+		// none, or none since: a line in its place, Print)
+		unsigned LastLine;
+		u32 LastKey;
+	};
 	struct TPane
 	{
 		u8 Kind;
@@ -242,18 +251,8 @@ private:
 		// log: the rows waiting to scroll in (at most H: the oldest go),
 		// a ring in its own cells of m_Pending
 		unsigned PendingFirst, PendingCount;
-		unsigned Back;			// rows paged back (0: following)
 		bool Redraw;			// written again from the history
-		unsigned Since;			// the history before this is cleared
-		// log: the last line it took (a history number) and its key (0:
-		// none, or none since: a line in its place, Print)
-		unsigned LastLine;
-		u32 LastKey;
-	};
-	struct TKept				// a log pane's state, for its place again
-	{
-		unsigned Since, Back, LastLine;
-		u32 LastKey;
+		TKept Kept;			// log
 	};
 	struct TJob				// a 2D pixel copy: nCount blocks of nBytes,
 	{					// each stride skipped after each block

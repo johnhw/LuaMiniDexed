@@ -19,6 +19,9 @@
 --      by one with it elsewhere; the log's colours; two panes scrolling at
 --      once (the DMA's moves chained); paging back and forward; a pane
 --      cleared; a palette change drawn over several frames by the budget.
+--      A pane paged back keeps its rows while lines come, however it is
+--      drawn again, and the next page goes on from them; the rows gone from
+--      the history, it is at the oldest left.
 --   5. The frame clock, through the main loop's own Update: the frames in
 --      600 ms (within one of fps x 0.6, less the times a busy host made
 --      them skip), and the frame times a 200 ms stall skipped.
@@ -301,6 +304,48 @@ function M.run(log)
     T.md_test_screen_clear()
     check(layout {} == 0, "the default layout again")
     settled("the default layout again")
+
+    -- paged back while lines come: the same rows, also written again, and
+    -- the next page from them
+    T.md_test_screen_clear()
+    check(layout { { x = 1, y = 1, w = 60, h = 10 } } == 0, "a pane to page")
+    local made = 0
+    local function more(n)
+      for _ = 1, n do
+        made = made + 1
+        T.md_test_screen_line(3, "", "", ("row %d"):format(made))
+        if made % 32 == 0 then T.md_test_screen_run(50, 0) end
+      end
+      T.md_test_screen_run(100, 0)
+    end
+    local function top(want, what)
+      T.md_test_screen_run(100, 0)
+      local row = tonumber(text(1, 60, 1):match("row (%d+)"))
+      check(row == want, ("%s: row %s at the top (want %d)"):format(what, tostring(row), want))
+    end
+    local function written_again()      -- (the log's colours, as they are)
+      N.md_screen_log_colours(ffi.new("uint16_t[2]", 0x010F, 0x09), 2)
+    end
+    more(60)
+    N.md_pane_scroll(1, 9)
+    top(42, "paged back a page")
+    more(5)
+    top(42, "5 lines more")
+    N.md_pane_scroll(1, 9)
+    top(33, "a page further")
+    more(20)
+    written_again()
+    top(33, "20 lines more, the pane written again")
+    N.md_pane_scroll(1, 9)
+    top(24, "a page further still")
+    more(300)                           -- (256 are kept)
+    written_again()
+    top(made - 255, "its rows gone: the oldest left")
+    check(N.md_pane_scroll(1, -1000000) == 0, "following")
+    top(made - 9, "following")
+    T.md_test_screen_clear()
+    check(layout {} == 0, "the default layout once more")
+    settled("the default layout once more")
 
     -- 5. the frame clock: 600 ms of the loop's Update
     N.md_screen_rate(30, 4000)

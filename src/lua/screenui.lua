@@ -25,7 +25,8 @@
 --   screenui.HoldMs           ms after the last page before the log follows
 --                             the newest lines again (0: only log_follow)
 --   screenui.PagedText, PagedColour   the mark over a paged log (its
---                             rows back for %d), on the row above it
+--                             rows back for %d, as at the last page), on
+--                             the row above it
 --
 -- The dashboard (screen.dashboard): a script that lays the screen out,
 -- loaded by scripts.choose. None without a screen, in safe mode, or while

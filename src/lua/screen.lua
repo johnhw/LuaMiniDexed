@@ -68,7 +68,9 @@
 --   pane:page(pages)        a log pane paged a page (its rows less one)
 --                           at a time: forward, to newer lines (< 0: back;
 --                           nil: following the log again); the rows it is
---                           back (0: following)
+--                           back (0: following). Paged back, it stays at
+--                           its rows as lines come (its rows gone from the
+--                           log kept, at the oldest left)
 --   pane:back()             the rows a log pane is paged back (0: following)
 --   pane:read(col, row, n)  the cells there, as code page 437: chars, attrs
 --   pane:field(row, label, value, fg, bg)  "label value" on a row, padded to

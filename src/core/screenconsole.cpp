@@ -428,7 +428,7 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 		TPane &rPane = m_Pane[i];
 		if (rPane.Kind == KindLog)	// (kept for the same place again: SC4)
 		{
-			m_Kept[i] = { rPane.Since, rPane.Back, rPane.LastLine, rPane.LastKey };
+			m_Kept[i] = rPane.Kept;
 		}
 		memset (&rPane, 0, sizeof rPane);
 		if (i > nCount)
@@ -442,14 +442,11 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 		{
 			m_PlaceKey[i] = nPlace;
 			m_PlaceId[i] = ++m_nPlaces;
-			m_Kept[i] = { 0, 0, 0, 0 };
+			m_Kept[i] = TKept ();
 		}
 		else if (r.kind == KindLog)	// the same log pane: its clear, paging
 		{				// and last line stay (SC4)
-			rPane.Since = m_Kept[i].Since;
-			rPane.Back = m_Kept[i].Back;
-			rPane.LastLine = m_Kept[i].LastLine;
-			rPane.LastKey = m_Kept[i].LastKey;
+			rPane.Kept = m_Kept[i];
 		}
 		rPane.Kind = r.kind;
 		rPane.Attr = r.attr;
@@ -590,10 +587,10 @@ void CScreenConsole::ClearPane (unsigned nPane, unsigned nAttr)
 		rPane.Attr = (u16) nAttr;
 		rPane.PendingFirst = 0;
 		rPane.PendingCount = 0;
-		rPane.Back = 0;
+		rPane.Kept.Back = 0;
 		rPane.Redraw = false;
-		rPane.Since = m_nHistoryIn;
-		rPane.LastKey = 0;
+		rPane.Kept.Since = m_nHistoryIn;
+		rPane.Kept.LastKey = 0;
 	}
 	ClearCells (nPane, (u16) nAttr);
 }
@@ -625,11 +622,6 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 	TPane &rPane = m_Pane[nPane];
 	if (nRows > 0xFFFF) nRows = 0xFFFF;	// (Back + nRows must not overflow)
 	if (nRows < -0xFFFF) nRows = -0xFFFF;
-	int nBack = (int) rPane.Back + nRows;
-	if (nBack < 0)
-	{
-		nBack = 0;
-	}
 
 	// at most its history's rows less its height
 	unsigned nTotal = 0;
@@ -641,15 +633,15 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 			nTotal += CountRows (rPane, rLine);
 		}
 	}
-	unsigned nMost = nTotal > rPane.H ? nTotal - rPane.H : 0;
-	if ((unsigned) nBack > nMost)
-	{
-		nBack = (int) nMost;
-	}
+	int nMost = nTotal > rPane.H ? (int) (nTotal - rPane.H) : 0;
+	// (Back may be past it: lines have come since, and the oldest gone)
+	int nBack = (rPane.Kept.Back < (unsigned) nMost ? (int) rPane.Kept.Back : nMost) + nRows;
+	if (nBack < 0) nBack = 0;
+	if (nBack > nMost) nBack = nMost;
 
-	if ((unsigned) nBack != rPane.Back || nBack > 0)
+	if ((unsigned) nBack != rPane.Kept.Back || nBack > 0)
 	{
-		rPane.Back = (unsigned) nBack;
+		rPane.Kept.Back = (unsigned) nBack;
 		rPane.Redraw = true;
 	}
 	return nBack;
@@ -1045,7 +1037,7 @@ unsigned CScreenConsole::Oldest (const TPane &rPane) const
 	// lines back from the newest (the counters wrap: differences, not sizes)
 	unsigned nBack = HistoryLines;
 	if (m_nHistoryIn - m_nHistoryFloor < nBack) nBack = m_nHistoryIn - m_nHistoryFloor;
-	if (m_nHistoryIn - rPane.Since < nBack) nBack = m_nHistoryIn - rPane.Since;
+	if (m_nHistoryIn - rPane.Kept.Since < nBack) nBack = m_nHistoryIn - rPane.Kept.Since;
 	return m_nHistoryIn - nBack;
 }
 
@@ -1103,9 +1095,13 @@ void CScreenConsole::DrainLog (void)
 			{
 				continue;
 			}
-			rPane.LastLine = nLine;
-			rPane.LastKey = rLine.Key;
-			if (rPane.Back == 0 && !rPane.Redraw)
+			rPane.Kept.LastLine = nLine;
+			rPane.Kept.LastKey = rLine.Key;
+			if (rPane.Kept.Back > 0)	// (paged back: the same rows stay)
+			{
+				rPane.Kept.Back += CountRows (rPane, rLine);
+			}
+			else if (!rPane.Redraw)
 			{
 				WrapLine (rPane, rLine, [&] (const TCell *pRow) { AddRow (rPane, pRow); });
 			}
@@ -1123,13 +1119,13 @@ bool CScreenConsole::Replaces (const TLine &rLine)
 		return false;
 	}
 	TPane &rPane = m_Pane[rLine.Pane];
-	if (   rPane.Kind != KindLog || rPane.LastKey != rLine.Key
-	    || m_nHistoryIn - rPane.LastLine > m_nHistoryIn - Oldest (rPane)	// (gone from the history)
+	if (   rPane.Kind != KindLog || rPane.Kept.LastKey != rLine.Key
+	    || m_nHistoryIn - rPane.Kept.LastLine > m_nHistoryIn - Oldest (rPane)	// (gone from the history)
 	    || !Takes (rPane, rLine.Pane, rLine))
 	{
 		return false;
 	}
-	m_History[rPane.LastLine % HistoryLines] = rLine;
+	m_History[rPane.Kept.LastLine % HistoryLines] = rLine;
 	rPane.Redraw = true;
 	return true;
 }
@@ -1149,7 +1145,8 @@ void CScreenConsole::AddRow (TPane &rPane, const TCell *pRow)
 }
 
 // A log pane written again from the history: its last rows (less those it
-// is paged back), at the bottom; only the cells that change are drawn
+// is paged back: at most to the oldest), at the bottom; only the cells that
+// change are drawn
 void CScreenConsole::RedrawPane (unsigned nPane)
 {
 	TPane &rPane = m_Pane[nPane];
@@ -1161,7 +1158,7 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 
 	// back from the newest line until the rows fill the pane and the rows
 	// paged back
-	unsigned nNeed = rPane.H + rPane.Back;
+	unsigned nNeed = rPane.H + rPane.Kept.Back;
 	unsigned nRows = 0, nFirst = m_nHistoryIn;
 	while (nFirst != nOldest && nRows < nNeed)
 	{
@@ -1172,9 +1169,10 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 		}
 		nFirst--;
 	}
-	unsigned nSkip = nRows > nNeed ? nRows - nNeed : 0;	// of the first line's
-	unsigned nShown = nRows - nSkip > rPane.Back ? nRows - nSkip - rPane.Back : 0;
-	unsigned y = rPane.H - (nShown < rPane.H ? nShown : rPane.H);	// the first row's
+	unsigned nSkip = 0;					// of the first line's
+	if (nRows >= nNeed) nSkip = nRows - nNeed;
+	else rPane.Kept.Back = nRows > rPane.H ? nRows - rPane.H : 0;	// (gone: the oldest)
+	unsigned y = rPane.H - (nRows - nSkip - rPane.Kept.Back);	// the first row's
 
 	for (unsigned i = 0; i < y; i++)			// above: empty
 	{
