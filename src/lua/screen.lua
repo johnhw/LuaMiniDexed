@@ -205,7 +205,9 @@
 -- The hook screen.layout (panes) runs after a layout's frames are drawn,
 -- and whenever its handlers change: what a script draws on the background
 -- (headers, pictures), it draws there, so the screen can always be made
--- again. Every call here does nothing if there is no screen.
+-- again. The hook screen.reset () runs in screen.reset, once the colours
+-- defined are forgotten and before the layout is back: a script defines
+-- its own again there. Every call here does nothing if there is no screen.
 --
 -- Errors: an argument of the wrong kind (a place or size that is not a
 -- whole number from 0, a colour or line style that is not one, a picture
@@ -1098,19 +1100,12 @@ function M.blanked() return blanked end
 
 -- As at the start: the palette's own colours, the background's, the
 -- setting's layout, rate and log colours
--- Run after screen.reset has forgotten the colours defined, before the
--- layout comes back (panels.lua defines its theme's again: SC3)
-M.after_reset = {}
-
 function M.reset()
   native.md_screen_reset()
   blanked = false               -- (C++ shows it again)
   forget_defined()
   M.background.fg, M.background.bg = Fg, Bg
-  for _, f in ipairs(M.after_reset) do
-    local ok, err = pcall(f)
-    if not ok then fault.warn("screen", "after reset: " .. tostring(err)) end
-  end
+  hooks.run("screen.reset")
   M.configure(config.current)
 end
 
@@ -1120,6 +1115,7 @@ function M.stats(reset)
   return s
 end
 
+hooks.point("screen.reset")
 hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 -- (a script's layout stays: the setting's comes back when the script goes)

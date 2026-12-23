@@ -13,7 +13,7 @@
 -- every default back and gives its colours' palette places back; the dark
 -- themes share their colours' names, so a switch keeps the places. A
 -- script's theme goes with it, and the one before it is back, whichever
--- script goes first. Each
+-- script goes first. screen.reset keeps the theme's colours. Each
 -- theme in themes.lua shows a layout of every role it colours.
 -- The hash covers each check's name and result.
 
@@ -132,6 +132,15 @@ function M.run(log)
     check("both gone: none", panels.theme(), nil)
     check("the defaults shown", frame(), screen.colour(panels.Theme.border_fg))
     panels.stop()
+
+    panels.set_theme("ember")
+    screen.reset()
+    T.md_test_screen_hold(1)
+    check("screen.reset: the theme's colours again", screen.colours.theme_bg ~= nil, true)
+    check("and a layout shown in it", panels.show(tree) and panels.get("audio").bg,
+          screen.colours.theme_bg)
+    panels.stop()
+    panels.set_theme(nil)
 
     local names = {}
     for name, t in pairs(themes) do if type(t) == "table" then names[#names + 1] = name end end

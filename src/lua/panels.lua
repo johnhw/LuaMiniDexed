@@ -564,10 +564,10 @@ end
 
 -- screen.reset forgot every colour defined: the theme's again (SC3: the
 -- panels could not be shown after it, "fg theme_text is not a colour")
-screen.after_reset[#screen.after_reset + 1] = function()
+hooks.on("screen.reset", function()
   theme_defined = {}
   if theme then apply_theme(theme, theme_name) end
-end
+end, { name = "panels", owner = false })
 
 local show, relayout            -- (below: the panels laid out)
 
