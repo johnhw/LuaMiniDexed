@@ -31,6 +31,8 @@
 --      its load fails, saying why, and nothing of it is left.
 --  10. A frame with nothing to change makes little garbage; the updates
 --      over StepMs are warned of once a layout.
+--  11. A cover whose layout beneath no longer fits (the margins changed):
+--      uncovered, the setting's layout, not the cover still.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -534,6 +536,18 @@ function M.run(log)
             ("layout %d: warned of once (%d)"):format(k, fault.problem_count - count))
     end
     panels.StepMs, panels.SlowMs = step_ms, slow_ms
+
+    -- 11. a cover over a layout that no longer fits
+    check(panels.show { rows = { { name = "tall", size = 50 }, { name = "low" } } }, "a tall layout")
+    config.set("screen.margin_y", 10)
+    check(panels.get("tall") ~= nil, "margins it does not fit in: kept")
+    check(panels.cover { name = "cover" }, "a cover")
+    local back, whynot = panels.uncover()
+    check(back == nil and tostring(whynot):find("cells", 1, true), "uncovered: nil and why: "
+          .. tostring(whynot))
+    check(not panels.covered() and panels.get("cover") == nil and screen.pane("log") ~= nil,
+          "the cover gone, the setting's layout shown")
+    config.set("screen.margin_y", 0)
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

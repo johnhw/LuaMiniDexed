@@ -21,7 +21,8 @@
 --                           setting's layout to come back. true, or nil
 --                           and why (the screen as it was)
 --   panels.uncover()        what the cover hid, shown again (the setting's
---                           layout if none): true, or nil and why
+--                           layout if none): true, or nil and why (it can
+--                           no longer be shown: the setting's layout)
 --   panels.covered()        true while a cover is shown
 --   panels.stop()           the panels forgotten: no longer updated or laid
 --                           out again (what they drew stays until the next
@@ -1715,10 +1716,14 @@ function M.uncover()
   if covered == nil then return nil, "panels: no cover shown" end
   local under = covered
   covered = nil
-  if under then return show(under.tree, under.owner) end
+  local ok, err = true, nil
+  if under then
+    ok, err = show(under.tree, under.owner)
+    if ok then return true end          -- (else it fits no more, say: the margins changed)
+  end
   forget()
   screen.layout()                       -- (the setting's)
-  return true
+  return ok, err
 end
 
 function M.covered() return covered ~= nil end
