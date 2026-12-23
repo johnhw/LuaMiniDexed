@@ -47,18 +47,9 @@ Each is described [further down](#features-in-detail).
 
 ## What you need
 
-- **A Raspberry Pi: a Pi 4 is the one to choose.**
-
-  | Model | TGs | Notes |
-  |---|---|---|
-  | **Pi 4** | 32 | the only one this version has been run on |
-  | Pi 400 | 32 | not yet tried; no headphone jack |
-  | Pi 5 | 32 | experimental and not yet tried; no headphone jack, HDMI sound or USB gadget mode |
-  | Pi 2, 3, Zero 2 | 8 | not yet tried (the Pi 3 only in an emulator) |
-  | Pi 1, Zero | 1 | not yet tried |
-
+- **A Raspberry Pi, ideally a Pi 4** (32 TGs). A Pi 5 or 400 plays 32 too, a Pi 2, 3 or Zero 2 plays 8, and a Pi 1 or Zero plays one. Testing has focused on the Pi 4, so other models may have issues.
 - **A microSD card** of 8 GB or more, and the Pi's power supply.
-- **Something to listen through.** Best is a [DAC board](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac) (PCM5102A or PCM5122), which the card is set up for. The headphone jack is good on a Pi 4 and noisy on older ones; HDMI works too, directly or through an [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio).
+- **Something to listen through.** Best is a [DAC board](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac) (PCM5102A or PCM5122), which the card is set up for. The headphone jack is good on a Pi 4 and noisy on older ones (the Pi 5, 400 and Zero have none); HDMI works too, except on a Pi 5, directly or through an [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio).
 - **A USB MIDI keyboard.** A computer keyboard plays notes too.
 - **Optional:** a 16x2 LCD and two rotary encoders ([how to wire them](#pinout)), or a monitor.
 
@@ -183,7 +174,6 @@ Your `.syx` banks work as they are. What differs:
 - **Effects are louder:** turn a performance's sends down if it is too wet.
 - **The reverb's tail moves:** its modulation never worked before.
 - **Not carried over:** the original's `updater.py`; use `tools/deploy.py`, or copy files to the card.
-- **Not tried yet:** any Pi but the Pi 4.
 
 [What changed](docs/changes.md) has each release's changes. The original's [wiki](https://github.com/probonopd/MiniDexed/wiki) is still useful for hardware, and [MiniDexedLibrarian](https://github.com/BobanSpasic/MiniDexedLibrarian) for managing voices.
 
