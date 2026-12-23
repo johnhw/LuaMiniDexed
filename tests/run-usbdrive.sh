@@ -19,7 +19,7 @@ rm -f "$IMG"
 truncate -s 64M "$IMG"
 mkfs.vfat -F 32 -n USBTEST "$IMG" >/dev/null || { echo "usbdrive: mkfs.vfat failed"; exit 1; }
 
-SAVE='lua local r=require("record") local n=require("native") r.configure({record={mode="once", seconds=2, target="auto", naming="basic", save_on_stop=false}}) r.start() local t=tonumber(n.md_clock_us()) while tonumber(n.md_clock_us())-t<300000 do end r.stop() local ok,p=r.save() while n.test.md_test_record_slice()==1 do end r.poll() print("USBSAVE", ok, p, r.status().state, require("lfs").attributes(p, "size"))'
+SAVE='lua local r=require("record") local n=require("native") local c=require("util").copy(require("config").current.record) c.mode, c.seconds, c.target, c.naming, c.save_on_stop = "once", 2, "auto", "basic", false r.configure({record=c}) r.start() local t=tonumber(n.md_clock_us()) while tonumber(n.md_clock_us())-t<300000 do end r.stop() local ok,p=r.save() while n.test.md_test_record_slice()==1 do end r.poll() print("USBSAVE", ok, p, r.status().state, require("lfs").attributes(p, "size"))'
 cat > "$OUT/usbdrive.cmd" <<EOF
 lua _G.SEEN = {} require("hooks").on("storage.changed", function(v, m) _G.SEEN[#_G.SEEN + 1] = v .. "=" .. tostring(m) end)
 wait 8000
@@ -51,7 +51,7 @@ truncate -s 16M "$IMG"
 cat > "$OUT/usbdrive-blank.cmd" <<EOF
 wait 8000
 lua local s=require("storage") local m, why = s.mounted("USB:") print("USBBLANK", m, why)
-lua require("record").configure({record={mode="once", seconds=2, target="auto", naming="basic"}}) print("USBNEXT", require("record").status().next_file)
+lua local c=require("util").copy(require("config").current.record) c.mode, c.seconds, c.target, c.naming, c.save_on_stop = "once", 2, "auto", "basic", false require("record").configure({record=c}) print("USBNEXT", require("record").status().next_file)
 lua require("record").configure(require("config").current) print("USBDONE")
 quit 0
 EOF
