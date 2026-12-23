@@ -29,10 +29,11 @@ failed = 0
 def console(lines, wait=3, until=None):
     """Console lines over telnet; the log printed back, with nothing of the network's settings"""
     cmd = ["python3", repo + "/tools/hwconsole.py", "-p", "tcp:" + ip, "send", "-t", str(wait)]
-    if until:
-        cmd += ["-u", until]
+    if until:                   # (not the console's echo of the command: there a quote follows)
+        cmd += ["-u", until + r"""(?!["'])"""]
     r = subprocess.run(cmd + lines, capture_output=True, text=True, timeout=wait + 60)
-    return "\n".join(l for l in r.stdout.splitlines() if not re.search("wpa|ssid|psk", l, re.I))
+    return "\n".join(l for l in r.stdout.splitlines()
+                     if not re.search("wpa|ssid|psk", l, re.I) and "lua: > " not in l and not l.startswith("lua "))
 
 def lua(code, wait=3, until=None):
     return console(["lua " + code], wait, until)
@@ -58,11 +59,16 @@ def status():
     t = lua(R + STATUS, 3, "UNDERRUNS=")
     return value(t, "STATE"), float(value(t, "HELD") or 0), value(t, "FILE"), int(value(t, "UNDERRUNS") or -1)
 
+wanted = {}                     # the settings so far: each configure adds to them (a change of
+                                # mode, seconds or reserve_mb lets the recording go)
 def configure(**kw):
+    wanted.update(kw)
     fields = ", ".join('%s = %s' % (k, repr(v).replace("'", '"') if isinstance(v, str) else
-                                    ("true" if v is True else "false" if v is False else v)) for k, v in kw.items())
+                                    ("true" if v is True else "false" if v is False else v)) for k, v in wanted.items())
     t = lua(R + 'local c={} for k,v in pairs(require("config").current.record or {}) do c[k]=v end '
-            'for k,v in pairs({' + fields + '}) do c[k]=v end r.configure({record=c}) print("CONF=ok")', 3, "CONF=")
+            'for k,v in pairs({' + fields + '}) do c[k]=v end r.configure({record=c}) print("CONF=".."ok")', 3, "CONF=")
+    if "CONF=ok" not in t:
+        print("  configure: " + t.replace("\n", "\n  configure: "))
     return "CONF=ok" in t
 
 def save_and_wait(limit=600):
@@ -127,6 +133,7 @@ def pitch(x, rate):
     return rate / best_lag if best_lag else 0
 
 print("record.sh: %s s, note %d" % (seconds, note))
+console(["demo off"], 2)       # (a card with debug.demo plays a scale after the boot)
 state0, _, _, under0 = status()
 check(state0 is not None, "the console answers (state %s)" % state0)
 
@@ -172,7 +179,7 @@ if path16:
         check(abs(n / w["rate"] - held) < 0.01, "16: %.2f s in the file" % (n / w["rate"]))
 
 # An abort: asked just after the save starts; taken within a slice or two
-lua(R + 'r.save() r.abort() print("ASKED=1")', 3, "ASKED=")
+lua(R + 'r.save() r.abort() print("ASKED=".."1")', 3, "ASKED=")
 time.sleep(2)
 state, held2, _, _ = status()
 t = lua('local ffi=require("ffi") local i=ffi.new("md_record_info") require("native").md_record_status(i) print("RESULT="..i.save)', 3, "RESULT=")
@@ -181,9 +188,9 @@ check(abs(held2 - held) < 0.01, "abort: the recording kept")
 
 # Loop: 10 s kept of 25
 check(configure(mode="loop", seconds=10, format="float"), "configured: loop")
-lua('require("midi").note_on(1, %d, 110) print("N=1")' % note, 3, "N=")
+lua('require("midi").note_on(1, %d, 110) print("N=".."1")' % note, 3, "N=")
 time.sleep(25)
-lua('require("midi").note_off(1, %d) print("N=1")' % note, 3, "N=")
+lua('require("midi").note_off(1, %d) print("N=".."1")' % note, 3, "N=")
 state, held, _, _ = status()
 check(state == "recording" and abs(held - 10) < 0.05, "loop: 10 s held, recording (%s, %.2f)" % (state, held))
 pathl, _ = save_and_wait()
@@ -199,9 +206,9 @@ print("  underruns: %d before, %d after recording, %d at the end (saves mute; a 
 check(under1 == under0, "recording added no underruns")
 
 # Put back
-lua(R + 'r.configure(require("config").current) print("BACK=1")', 3, "BACK=")
+lua(R + 'r.configure(require("config").current) print("BACK=".."1")', 3, "BACK=")
 lua('local lfs=require("lfs") for n in lfs.dir("SD:/rectest") do if n:match("%.wav$") then os.remove("SD:/rectest/"..n) end end '
-    'lfs.rmdir("SD:/rectest") print("CLEAN=1")', 10, "CLEAN=")
+    'lfs.rmdir("SD:/rectest") print("CLEAN=".."1")', 10, "CLEAN=")
 print("record.sh: %d failed" % failed)
 sys.exit(1 if failed else 0)
 PY
