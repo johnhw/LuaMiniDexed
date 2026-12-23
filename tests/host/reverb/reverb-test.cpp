@@ -107,6 +107,19 @@ static int IR (int argc, char **argv)
 	return 0;
 }
 
+// The performance's default settings (src/lua/synth.lua): size 70, high damp
+// 50, low damp 50, low pass 30, diffusion 65
+static void Defaults (R &r)
+{
+	r.SetSize (0.70f); r.SetHighDamp (0.50f); r.SetLowPass (0.30f); r.SetDiffusion (0.65f);
+}
+
+static void Defaults (AudioEffectPlateReverb &p)
+{
+	p.size (0.70f); p.hidamp (0.50f); p.lodamp (0.50f); p.lowpass (0.30f); p.diffusion (0.65f);
+	p.level (1.0f);
+}
+
 static int Props (void)
 {
 	const float fRate = 48000.0f;
@@ -204,6 +217,79 @@ static int Props (void)
 		delete p;
 	}
 
+	// The plate's taps are modulated: the same impulse a second later comes
+	// back otherwise, in both channels; and cleanly: a sine's output has next
+	// to nothing above 5 kHz (a tap that jumps clicks). (The LFOs once stood
+	// still, their steps 0; and the right channel's last tap took its place
+	// from one LFO and its fraction from the other)
+	{
+		static float Out[2][2][48000];
+		for (int k = 0; k < 2; k++)
+		{
+			AudioEffectPlateReverb *p = new AudioEffectPlateReverb (fRate);
+			Defaults (*p);
+			float in[Block], l[Block], rr[Block];
+			memset (in, 0, sizeof in);
+			for (int n = 0; k == 1 && n < 48128; n += Block) p->doReverb (in, in, l, rr, Block);
+			for (unsigned n = 0; n + Block <= 48000; n += Block)
+			{
+				in[0] = n == 0 ? 1.0f : 0.0f;
+				p->doReverb (in, in, Out[k][0] + n, Out[k][1] + n, Block);
+			}
+			delete p;
+		}
+		for (int c = 0; c < 2; c++)
+		{
+			double fDiff = 0, fAll = 0;
+			for (int i = 0; i < 48000; i++)
+			{
+				fDiff += pow (Out[0][c][i] - Out[1][c][i], 2);
+				fAll += pow (Out[0][c][i], 2);
+			}
+			printf ("the plate's impulse a second later, %s: %.2f of its energy differs\n",
+				c ? "right" : "left", fDiff / fAll);
+			Check (fDiff > 0.01 * fAll, "the plate reverb's taps are modulated");
+		}
+	}
+	{
+		AudioEffectPlateReverb *p = new AudioEffectPlateReverb (fRate);
+		Defaults (*p);
+		p->lowpass (1.0f);
+		float in[Block], Wet[2][Block];
+		double fHigh[2] = { 0, 0 }, fAll[2] = { 0, 0 };
+		float State[2][8] = {};		// eight one-pole high passes at 5 kHz in turn, and
+		float Last[2][8] = {};		// each one's last input
+		const float a = 1.0f / (1.0f + 2 * 3.14159265f * 5000.0f / fRate);
+		unsigned t = 0;
+		for (unsigned n = 0; n < 4 * fRate; n += Block)
+		{
+			for (unsigned i = 0; i < Block; i++, t++) in[i] = 0.25f * sinf (2 * 3.14159265f * (t % 48) / 48);
+			p->doReverb (in, in, Wet[0], Wet[1], Block);
+			for (int c = 0; c < 2; c++)
+			{
+				for (unsigned i = 0; i < Block; i++)
+				{
+					float x = Wet[c][i];
+					if (n > 2 * fRate) fAll[c] += x * x;
+					for (int k = 0; k < 8; k++)
+					{
+						float y = a * (State[c][k] + x - Last[c][k]);
+						Last[c][k] = x;
+						State[c][k] = x = y;
+					}
+					if (n > 2 * fRate) fHigh[c] += x * x;
+				}
+			}
+		}
+		delete p;
+		for (int c = 0; c < 2; c++)
+		{
+			printf ("a 1 kHz sine through the plate, %s: %.1f dB high-passed\n",
+				c ? "right" : "left", 10 * log10 (fHigh[c] / fAll[c]));
+			Check (fHigh[c] < 1e-10 * fAll[c], "the plate reverb's modulation is smooth");
+		}
+	}
+
 	// The two channels are decorrelated (a stereo tail from a mono input)
 	{
 		R r (fRate);
@@ -296,19 +382,6 @@ static int Props (void)
 
 	printf (s_nFailed ? "PROPERTIES FAILED: %d\n" : "properties hold\n", s_nFailed);
 	return s_nFailed ? 1 : 0;
-}
-
-// The performance's default settings (src/lua/synth.lua): size 70, high damp
-// 50, low damp 50, low pass 30, diffusion 65
-static void Defaults (R &r)
-{
-	r.SetSize (0.70f); r.SetHighDamp (0.50f); r.SetLowPass (0.30f); r.SetDiffusion (0.65f);
-}
-
-static void Defaults (AudioEffectPlateReverb &p)
-{
-	p.size (0.70f); p.hidamp (0.50f); p.lodamp (0.50f); p.lowpass (0.30f); p.diffusion (0.65f);
-	p.level (1.0f);
 }
 
 static int Level (void)

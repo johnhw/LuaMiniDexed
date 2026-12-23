@@ -149,9 +149,9 @@ AudioEffectPlateReverb::AudioEffectPlateReverb(float32_t samplerate)
     master_lowpass_r = 0.0f;
 
     lfo1_phase_acc = 0;
-    lfo1_adder = (UINT32_MAX + 1)/(samplerate * LFO1_FREQ_HZ);
+    lfo1_adder = (uint32_t) (4294967296.0f/(samplerate * LFO1_FREQ_HZ));
     lfo2_phase_acc = 0;
-    lfo2_adder = (UINT32_MAX + 1)/(samplerate * LFO2_FREQ_HZ);  
+    lfo2_adder = (uint32_t) (4294967296.0f/(samplerate * LFO2_FREQ_HZ));  
 
     reverb_level = 0.0f;
 }
@@ -191,6 +191,7 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         idx = ((lfo1_phase_acc >> 24)+64) & 0xFF;
         y0 = AudioWaveformSine[idx];
         y1 = AudioWaveformSine[idx + 1];
+        idx = lfo1_phase_acc & 0x00FFFFFF;   // fractional part
         y = (int64_t)y0 * (0x00FFFFFF - idx);
         y += (int64_t)y1 * idx;
         lfo1_out_cos = (int32_t) (y >> (32-8)); // 16bit output        
@@ -206,6 +207,7 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         idx = ((lfo2_phase_acc >> 24)+64) & 0xFF;
         y0 = AudioWaveformSine[idx];
         y1 = AudioWaveformSine[idx + 1];
+        idx = lfo2_phase_acc & 0x00FFFFFF;   // fractional part
         y = (int64_t)y0 * (0x00FFFFFF - idx);
         y += (int64_t)y1 * idx;
         lfo2_out_cos = (int32_t) (y >> (32-8)); // 16bit output   
@@ -417,7 +419,7 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         temp1 = lp_dly4_buf[temp16++];
         if (temp16  >= sizeof(lp_dly4_buf)/sizeof(float32_t)) temp16 = 0;
         temp2 = lp_dly4_buf[temp16]; 
-        input = (float32_t)(lfo2_out_cos & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float32_t)(lfo1_out_sin & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.5f;
 
         // Master lowpass filter
