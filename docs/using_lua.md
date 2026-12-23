@@ -869,6 +869,20 @@ print(synth.set(2, "channel", 17))        -- nil   channel: 17 is not a value of
 
 `synth.Names` lists every path.
 
+### Play one TG
+
+`midi.note_on` plays the TGs on a channel. `synth.note_on` plays one TG, whatever its
+channel, for a script that shares the notes out itself (a round robin, a voice allocator):
+
+```lua
+synth.note_on(3, 60, 100)                 -- TG 3 alone; its channel may be "off"
+synth.note_off(3, 60)
+synth.silence(3)                          -- every note of TG 3 cut at once
+```
+
+`synth.voice_update(tg, voice, ext)` changes a TG's voice under the notes it is playing
+(only the bytes that differ are written), where loading a voice ends them.
+
 ### Change a performance as it loads
 
 `performance.load` gets each performance after its file is read and before it is

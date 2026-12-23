@@ -88,6 +88,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `synth.set_wave(tg, op, name, params)`, `synth.wave(tg, op)` | An operator's wave |
 | `synth.op_gain(tg, op, x)`, `synth.amount_offset(tg, op, x)` | An operator's level, moved from the voice's (-99 to 99, steps of 0.75 dB); its wave's amount, moved from the voice's (-99 to 99): as the `opN.gain` and `opN.amount` targets |
 | `synth.key_curve(n, spec)` | Key curve n (1-16), for every TG: a function of the note, `{ note, offset }` points or 128 offsets; `nil`: flat |
+| `synth.note_on(tg, note, vel)`, `synth.note_off(tg, note)`, `synth.silence(tg)` | Plays one TG, whatever its channel |
+| `synth.voice_update(tg, voice, ext)` | Changes the voice's bytes that differ, the notes playing on |
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |

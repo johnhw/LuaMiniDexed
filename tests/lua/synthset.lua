@@ -6,7 +6,13 @@
 -- is not one of it is refused (nil, error; C++ asserted on a channel out
 -- of range: the kernel stopped); a number is kept to the setting's range.
 -- TG 1's settings are put back after.
+--
+-- And a TG played alone (note_on, note_off, silence), its voice changed
+-- under a note (voice_update).
 
+local ffi = require "ffi"
+local native = require "native"
+local voices = require "voices"
 local synth = require "synth"
 local hash = require "tests.hash"
 
@@ -53,6 +59,43 @@ function M.run(log)
   check(ok == nil and err == "TG99 is not playing", "no such TG: refused")
   check(synth.get(1, "no_such") == nil, "get: not a setting")
   check(synth.get(0, "volume") == nil, "get: no TG 0")
+
+  -- One TG played, its channel off
+  local function down()
+    local t = native.md_clock_us()
+    while native.md_clock_us() - t < 20000 do end
+    return select(2, synth.voice_count(1))
+  end
+  synth.set(1, "channel", "off")
+  synth.silence(1)
+  check(down() == 0 and synth.note_on(1, 60, 100) and synth.note_on(1, 64, 90), "note_on")
+  check(down() == 2, "note_on: two keys down")
+  check(synth.note_off(1, 64) and down() == 1, "note_off")
+  check(synth.note_on(1, 60, 0) and down() == 0, "note_on: velocity 0, the key up")
+  check(synth.note_on(99, 60, 100) == nil and synth.note_on(1, 200, 100) == nil
+        and synth.note_off(1, "C") == nil and synth.silence(0) == nil, "no such TG or note: refused")
+
+  -- The voice changed under a note
+  local was, was_ext = synth.voice_bytes(1), (synth.voice_ext(1))
+  local mask = synth.get(1, "ops_on")
+  local v, ext = synth.voice_bytes(1), (synth.voice_ext(1))
+  check(synth.voice_update(1, v, ext) and synth.get(1, "ops_on") == mask, "voice_update: the same")
+  synth.note_on(1, 60, 100)
+  check(down() == 1, "voice_update: a key down")
+  v[0], v[1], v[voices.OpsOn] = (v[0] + 7) % 100, (v[1] + 9) % 100, 47
+  ext[voices.ExtSize + voices.ExtWave] = 4
+  check(synth.voice_update(1, v, ext), "voice_update")
+  check(down() == 1, "voice_update: the note goes on")
+  local now, now_ext = synth.voice_bytes(1), (synth.voice_ext(1))
+  check(ffi.string(now, voices.OpsOn) == ffi.string(v, voices.OpsOn) and synth.get(1, "ops_on") == 47
+        and now_ext[voices.ExtSize + voices.ExtWave] == 4, "voice_update: the voice")
+  check(synth.voice_update(99, v, ext) == nil, "voice_update: no such TG")
+  was[voices.OpsOn] = mask
+  synth.voice_update(1, was, was_ext)
+  check(ffi.string(synth.voice_bytes(1), voices.OpsOn) == ffi.string(was, voices.OpsOn)
+        and synth.get(1, "ops_on") == mask, "voice_update: back")
+  synth.silence(1)
+  check(down() == 0, "silence")
 
   for name, v in pairs(old) do synth.set(1, name, v) end
   check(synth.get(1, "channel") == old.channel and synth.get(1, "volume") == old.volume, "put back")
