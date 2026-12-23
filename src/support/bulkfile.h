@@ -2,8 +2,8 @@
 // bulkfile.h
 //
 // A large file written fast (notes/recording.md, step 1's measurements):
-// its whole size reserved when it is created (f_expand if the volume has
-// that much in one piece, else f_lseek past the end), its runs of clusters
+// its whole size reserved when it is created (f_lseek past the end, a step
+// at a time, in one piece where f_expand finds one), its runs of clusters
 // mapped (FatFs's fast seek), then written a run at a time straight to the
 // device with disk_write. f_write stops each write at a cluster's end,
 // which on a card with small clusters is a write a sector (0.4 MB/s
@@ -48,7 +48,6 @@ public:
 	int Reserve (void);			// 1 ready, 0 more, else -FRESULT
 	bool IsReady (void) const		{ return m_bOpen && m_Phase == PhaseReady; }
 	uint64_t GetReserved (void) const	{ return m_nReserved; }
-	bool IsOpen (void) const		{ return m_bOpen; }
 
 	// In order from the start, whole sectors (the last padded past the
 	// file's end)
@@ -74,12 +73,10 @@ private:
 	DWORD *m_pMap;			// FatFs's map: its length, then (clusters, first) pairs, 0
 	unsigned m_nRuns;
 	unsigned m_nNextRun;		// the map's pair that comes next
-	uint64_t m_nContiguous;		// f_expand: the one run's first sector (else 0)
-	uint64_t m_nContiguousSectors;
 	uint64_t m_nTarget;		// the file's size
 	uint64_t m_nReserved;		// its space so far
-	enum TPhase { PhaseExpand, PhaseChain, PhaseReady } m_Phase;
-	static const uint64_t ReserveStep = 1 << 20;	// a chain: 1 MB a step
+	enum TPhase { PhaseFind, PhaseChain, PhaseReady } m_Phase;
+	static const uint64_t ReserveStep = 1 << 20;	// of the chain: 1 MB a step
 };
 
 #endif

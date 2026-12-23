@@ -29,25 +29,11 @@ int main (void)
 	// 128 KB boot stack, and as a local it pushed the stack below
 	// MEM_KERNEL_END, where xHCI refuses DMA buffers (a USB keyboard's LEDs)
 	CKernel &Kernel = *new CKernel;
-	if (!Kernel.Initialize ())
+	if (Kernel.Initialize ())
 	{
-		halt ();
-		return EXIT_HALT;
+		Kernel.Run ();		// (does not return)
 	}
-	
-	CStdlibApp::TShutdownMode ShutdownMode = Kernel.Run ();
+	halt ();
 
-	Kernel.Cleanup ();
-
-	switch (ShutdownMode)
-	{
-	case CStdlibApp::ShutdownReboot:
-		reboot ();
-		return EXIT_REBOOT;
-
-	case CStdlibApp::ShutdownHalt:
-	default:
-		halt ();
-		return EXIT_HALT;
-	}
+	return EXIT_HALT;
 }

@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "effect_chorus.h"
+#include "common.h"
 #include <math.h>
 
 static const float Pi = 3.14159265f;
@@ -32,11 +33,6 @@ const TEffectParameter CChorus::Parameters[CChorus::ParameterUnknown] =
 	{ "delay", 5.0f, 30.0f, 12.0f, 0.5f, "ms", 0, 0 },
 	{ "level", 0.0f, 2.0f, 0.0f, 0.01f, "", 0, 0 },	// off
 };
-
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return fValue < fMin ? fMin : fValue > fMax ? fMax : fValue;
-}
 
 CChorus::CChorus (float32_t fSampleRate)
 :	m_fSampleRate (fSampleRate),

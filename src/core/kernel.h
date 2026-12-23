@@ -33,13 +33,6 @@
 #include "luaengine.h"
 #include "luaapi.h"
 
-enum TShutdownMode
-{
-	ShutdownNone,
-	ShutdownHalt,
-	ShutdownReboot
-};
-
 class CKernel : public CStdlibAppStdio
 {
 public:
@@ -48,7 +41,7 @@ public:
 
 	bool Initialize (void);
 
-	TShutdownMode Run (void);
+	void Run (void);		// (does not return)
 
 private:
 	static void PanicHandler (void);
@@ -75,6 +68,11 @@ private:
 	bool StartUSB (void);
 	CScheduler	m_Scheduler;
 	CLuaEngine	m_Lua;
+
+	// Run: when it began, or the last full reset; and whether it has run
+	// CBootGuard::StableSeconds since
+	unsigned	m_nStableStart;
+	bool		m_bStable;
 
 	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
 	u64		m_nLastAutoReset;	// clock ticks (us), 0: none yet

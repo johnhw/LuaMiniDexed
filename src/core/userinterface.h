@@ -29,15 +29,13 @@
 #include <circle/i2cmaster.h>
 #include <circle/spimaster.h>
 
-class CMiniDexed;
-
 // The display; it sets the controls' encoders up (encoder.h: the "ui"
 // event device they send their detents to). The controls and the menus
 // are Lua's (lua/ui.lua, lua/menu.lua).
 class CUserInterface
 {
 public:
-	CUserInterface (CMiniDexed *pMiniDexed, CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, CConfig *pConfig);
+	CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, CConfig *pConfig);
 	~CUserInterface (void);
 
 	bool Initialize (void);
@@ -50,7 +48,7 @@ public:
 	unsigned GetLCDQueued (void) const	{ return m_nLCDQueued; }	// not sent yet
 
 	// The bytes sent to the display device per main-loop pass: a slow
-	// display (HD44780: about 2 ms a character on I2C) then holds up the
+	// display (HD44780: about 0.3 ms a character on I2C) then holds up the
 	// notes for less. 100 until Lua sets it (display.lua's Chunk, by the
 	// display's type). Sets it if nBytes > 0 (at most MaxLCDChunk);
 	// returns the previous value.
@@ -63,20 +61,17 @@ public:
 	CSPIMaster *GetSPIMaster (void) const	{ return m_pSPIMaster; }
 
 private:
+	CCharDevice *StartDisplay (const char *pType);	// 0 if it is not there, or fails
 	void LCDWrite (const char *pString);
 	void LCDFlush (unsigned nMaxBytes);
 
 private:
-	CGPIOManager *m_pGPIOManager;
 	CI2CMaster *m_pI2CMaster;
 	CSPIMaster *m_pSPIMaster;
 	CConfig *m_pConfig;
 
-	CCharDevice    *m_pLCD;
-	CHD44780Device *m_pHD44780;
-	CSSD1306Device *m_pSSD1306;
-	CST7789Display *m_pST7789Display;
-	CST7789Device  *m_pST7789;
+	CCharDevice *m_pLCD;
+	CST7789Display *m_pST7789Display;	// (under m_pLCD, if it is one)
 	CWriteBufferDevice *m_pLCDBuffered;
 
 	unsigned m_nLCDWrites;

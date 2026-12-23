@@ -10,7 +10,7 @@
 # controls.encoders fed levels by md_test_control_encoder: a click, a
 # long press, a double click, a detent run their actions; System Reset
 # unmutes.
-# Their "synth" trace lines (mute, tune_offset, master_volume_change) and
+# Their "synth" trace lines (mute, tune_offset, master_volume) and
 # the actions' log lines
 # are compared with tests/expected/controls.gz.
 #
@@ -42,7 +42,7 @@ controls.encoders = {
 	{ clock = 5, data = 6, turn = "tune", resolution = "half" },
 }
 LUA
-grep -a "trace: synth \(mute\|tune_offset\|master_volume_change\)\|trace: gpio encoder\|lua: ui: \|lua: controls: \|lua: -- " "$OUT/controls.log" |
+grep -a "trace: synth \(mute\|tune_offset\|master_volume\)\|trace: gpio encoder\|lua: ui: \|lua: controls: \|lua: -- " "$OUT/controls.log" |
 	sed 's/^.*\(trace: \|lua: \)/\1/' | tr -d '\r' > "$OUT/controls.lines"
 expect controls "$OUT/controls.lines" "controls: buttons bound to actions" || STATUS=1
 # The two-knob example (examples/scripts/twoknobs.lua, tests/cmd/knobs.cmd):

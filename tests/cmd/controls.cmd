@@ -36,16 +36,23 @@ echo -- encoder 1 (volume:4): one detent clockwise, one back, a bounce
 lua n.md_master_volume(64 / 127)
 lua n.test.md_test_control_encoder(1, 1, 1); n.test.md_test_control_encoder(2, 1, 1)	-- at rest (QEMU pins read low)
 lua for _, l in ipairs { 1, 0, 2, 3 } do n.test.md_test_control_encoder(1, math.floor(l / 2), l % 2) end
-wait 100
+wait 300
 lua for _, l in ipairs { 2, 0, 1, 3 } do n.test.md_test_control_encoder(1, math.floor(l / 2), l % 2) end
-wait 100
+wait 300
 lua for _, l in ipairs { 1, 3, 1, 3 } do n.test.md_test_control_encoder(1, math.floor(l / 2), l % 2) end
-wait 100
+wait 300
+echo -- a transition missed (a late interrupt): still a detent, and so are the next one and the one back
+lua for _, l in ipairs { 1, 2, 3 } do n.test.md_test_control_encoder(1, math.floor(l / 2), l % 2) end
+wait 300
+lua for _, l in ipairs { 1, 0, 2, 3 } do n.test.md_test_control_encoder(1, math.floor(l / 2), l % 2) end
+wait 300
+lua for _, l in ipairs { 2, 0, 1, 3 } do n.test.md_test_control_encoder(1, math.floor(l / 2), l % 2) end
+wait 300
 echo -- encoder 2 (tune, half steps): two detents counterclockwise
 lua for _, l in ipairs { 2, 0, 1, 3 } do n.test.md_test_control_encoder(2, math.floor(l / 2), l % 2) end
-wait 100
+wait 300
 echo -- no encoder in slot 8: nothing
 lua n.test.md_test_control_encoder(8, 0, 0)
-wait 100
+wait 300
 trace synth off
 quit 0

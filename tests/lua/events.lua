@@ -1,6 +1,6 @@
 -- Test of the TGs' event queues (CDexedAdapter): notes and controls are
 -- applied by the core rendering the TG, at the start of its next chunk, or
--- later, to the nearest 64-frame block, with a delay (md_tg_keydown_at, ...).
+-- later, to the nearest 64-frame block, with a delay (md_tg_keys).
 -- Run with the console command "test events".
 --
 -- Each case queues events on TG 1, waits for them to be applied and reads
@@ -22,6 +22,11 @@ local M = {}
 local C = targets.Control
 local Block = 64
 local Names = { [0] = "down", "up", "ctl" }
+
+-- A key of TG 1's, delay_us later (velocity 0: up)
+local function key_at(note, velocity, delay_us)
+  N.md_tg_keys(ffi.new("int16_t[3]", 1, note, velocity), 1, delay_us)
+end
 
 local applied = ffi.new("uint32_t[64]")
 
@@ -98,19 +103,19 @@ function M.run(log)
   case("delays", ("down60/100@0 down64/100@%d up60@%d down67/100@%d up64@%d up67@%d"):format(
     at(2000), at(4000), at(5000), at(10000), at(12000)), function()
     N.md_tg_keydown(1, 60, 100)
-    N.md_tg_keydown_at(1, 67, 100, 5000)
-    N.md_tg_keydown_at(1, 64, 100, 2000)
-    N.md_tg_keyup_at(1, 64, 10000)
-    N.md_tg_keyup_at(1, 60, 4000)
-    N.md_tg_keyup_at(1, 67, 12000)
+    key_at(67, 100, 5000)
+    key_at(64, 100, 2000)
+    key_at(64, 0, 10000)
+    key_at(60, 0, 4000)
+    key_at(67, 0, 12000)
   end)
 
   -- a key up queued at once after a key down that waits (a quick key
   -- under a strum) follows it: the note does not hang
   case("key up waits", ("down60/100@0 up60@0 down64/100@%d up64@%d"):format(
     at(4000) - at(2000), at(4000) - at(2000)), function()
-    N.md_tg_keydown_at(1, 60, 100, 2000)
-    N.md_tg_keydown_at(1, 64, 100, 4000)
+    key_at(60, 100, 2000)
+    key_at(64, 100, 4000)
     N.md_tg_keyup(1, 60)
     N.md_tg_keyup(1, 64)
   end)
@@ -118,31 +123,31 @@ function M.run(log)
   -- equal times: the order queued
   case("ties", ("down60/1@%d down61/2@%d down62/3@%d up60@%d up61@%d up62@%d"):format(
     0, 0, 0, at(3000) - at(1000), at(3000) - at(1000), at(3000) - at(1000)), function()
-    N.md_tg_keydown_at(1, 60, 1, 1000)
-    N.md_tg_keydown_at(1, 61, 2, 1000)
-    N.md_tg_keydown_at(1, 62, 3, 1000)
-    N.md_tg_keyup_at(1, 60, 3000)
-    N.md_tg_keyup_at(1, 61, 3000)
-    N.md_tg_keyup_at(1, 62, 3000)
+    key_at(60, 1, 1000)
+    key_at(61, 2, 1000)
+    key_at(62, 3, 1000)
+    key_at(60, 0, 3000)
+    key_at(61, 0, 3000)
+    key_at(62, 0, 3000)
   end)
 
   -- a panic drops the note ons still waiting (a strum), not what came
   -- after it
   case("panic", ("down60/100@0 ctl3/0@0 down72/100@%d"):format(at(6000)), function()
     N.md_tg_keydown(1, 60, 100)
-    N.md_tg_keydown_at(1, 64, 100, 5000)
-    N.md_tg_keydown_at(1, 67, 100, 10000)
+    key_at(64, 100, 5000)
+    key_at(67, 100, 10000)
     N.md_tg_control(1, C.panic, 0)
-    N.md_tg_keydown_at(1, 72, 100, 6000)
+    key_at(72, 100, 6000)
   end)
   N.md_tg_control(1, C.panic, 0)
   wait_ms(10)
 
-  -- controls queue too, with a delay
-  case("controls", ("ctl0/1@0 ctl5/64@%d ctl0/0@%d"):format(at(3000), at(8000)), function()
+  -- controls queue too
+  case("controls", "ctl0/1@0 ctl5/64@0 ctl0/0@0", function()
     N.md_tg_control(1, C.sustain, 1)
-    N.md_tg_control_at(1, C.mod_wheel, 64, 3000)
-    N.md_tg_control_at(1, C.sustain, 0, 8000)
+    N.md_tg_control(1, C.mod_wheel, 64)
+    N.md_tg_control(1, C.sustain, 0)
   end)
   N.md_tg_control(1, C.mod_wheel, 0)
   wait_ms(10)

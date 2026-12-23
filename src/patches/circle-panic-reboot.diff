@@ -20,40 +20,39 @@ diff -ruN a/lib/sysinit.cpp b/lib/sysinit.cpp
 diff -ruN a/lib/logger.cpp b/lib/logger.cpp
 --- a/lib/logger.cpp
 +++ b/lib/logger.cpp
-@@ -28,6 +28,28 @@
+@@ -28,6 +28,27 @@
  #include <circle/version.h>
  #include <circle/debug.h>
  
 +char g_LastPanic[160] = "";			// MiniDexed (startup.h)
-+#define s_LastPanic	g_LastPanic
 +
 +// "source: message", cut to fit
 +static void KeepPanic (const char *pSource, const char *pMessage)
 +{
 +	unsigned n = 0;
-+	for (const char *p = pSource; *p && n < sizeof s_LastPanic - 1; p++)
++	for (const char *p = pSource; *p && n < sizeof g_LastPanic - 1; p++)
 +	{
-+		s_LastPanic[n++] = *p;
++		g_LastPanic[n++] = *p;
 +	}
-+	for (const char *p = ": "; *p && n < sizeof s_LastPanic - 1; p++)
++	for (const char *p = ": "; *p && n < sizeof g_LastPanic - 1; p++)
 +	{
-+		s_LastPanic[n++] = *p;
++		g_LastPanic[n++] = *p;
 +	}
-+	for (const char *p = pMessage; *p && n < sizeof s_LastPanic - 1; p++)
++	for (const char *p = pMessage; *p && n < sizeof g_LastPanic - 1; p++)
 +	{
-+		s_LastPanic[n++] = *p;
++		g_LastPanic[n++] = *p;
 +	}
-+	s_LastPanic[n] = '\0';
++	g_LastPanic[n] = '\0';
 +}
 +
  struct TLogEvent
  {
  	TLogSeverity	Severity;
-@@ -207,6 +229,9 @@
+@@ -207,6 +228,9 @@
  
  	if (Severity == LogPanic)
  	{
-+		// MiniDexed: kept for the panic handler (GetLastPanic)
++		// MiniDexed: kept for the panic handler (g_LastPanic)
 +		KeepPanic (pSource, Message);
 +
  		if (m_pPanicHandler != 0)
@@ -75,3 +74,60 @@ diff -ruN a/include/circle/startup.h b/include/circle/startup.h
  void error_halt (unsigned errnum) NORETURN;
  void reboot (void) NORETURN;
  
+--- a/include/circle/sched/scheduler.h
++++ b/include/circle/sched/scheduler.h
+@@ -100,6 +100,10 @@
+ 	/// \return Pointer to the only scheduler object in the system
+ 	static CScheduler *Get (void);
+ 
++	/// \brief MiniDexed: no more task switches: Yield() returns at once, a sleep waits
++	/// \note For a halt that still uses a device whose driver yields (the SD card)
++	static void Freeze (void)	{ s_bFrozen = TRUE; }
++
+ 	/// \return Is the scheduler available in the system?
+ 	/// \note The scheduler is optional in Circle.
+ 	static boolean IsActive (void)
+@@ -133,6 +137,7 @@
+ 	CSpinLock m_SpinLock;
+ 
+ 	static CScheduler *s_pThis;
++	static boolean s_bFrozen;
+ };
+ 
+ #endif
+--- a/lib/sched/scheduler.cpp
++++ b/lib/sched/scheduler.cpp
+@@ -27,6 +27,7 @@
+ static const char FromScheduler[] = "sched";
+ 
+ CScheduler *CScheduler::s_pThis = 0;
++boolean CScheduler::s_bFrozen = FALSE;
+ 
+ CScheduler::CScheduler (void)
+ :	m_nTasks (0),
+@@ -54,6 +55,11 @@
+ 
+ void CScheduler::Yield (void)
+ {
++	if (s_bFrozen)
++	{
++		return;
++	}
++
+ 	while ((m_nCurrent = GetNextTask ()) == MAX_TASKS)	// no task is ready
+ 	{
+ 		assert (m_nTasks > 0);
+@@ -105,6 +111,13 @@
+ 
+ void CScheduler::usSleep (unsigned nMicroSeconds)
+ {
++	if (s_bFrozen)
++	{
++		CTimer::SimpleusDelay (nMicroSeconds);
++
++		return;
++	}
++
+ 	if (nMicroSeconds > 0)
+ 	{
+ 		unsigned nTicks = nMicroSeconds * (CLOCKHZ / 1000000);

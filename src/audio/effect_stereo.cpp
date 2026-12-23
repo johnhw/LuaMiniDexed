@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "effect_stereo.h"
+#include "common.h"
 #include <math.h>
 
 const TEffectParameter CStereo::Parameters[CStereo::ParameterUnknown] =
@@ -27,11 +28,6 @@ const TEffectParameter CStereo::Parameters[CStereo::ParameterUnknown] =
 };
 
 static const float HalfPi = 1.5707963268f;
-
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return fValue < fMin ? fMin : fValue > fMax ? fMax : fValue;
-}
 
 CStereo::CStereo (void)
 {

@@ -18,10 +18,17 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // Test helpers: a MIDI source for the latency tests (the gen console
-// command).
+// command); a task that fails (tests/run-bootguard.sh).
 //
 #include "luaapi.h"
 #include "mididevice.h"
+#include <circle/logger.h>
+#ifdef ARM_ALLOW_MULTI_CORE
+#include <circle/multicore.h>
+#endif
+#include <circle/sched/scheduler.h>
+#include <circle/sched/task.h>
+#include <circle/startup.h>
 #include <circle/timer.h>
 #include <string.h>
 
@@ -71,4 +78,55 @@ int md_test_midi_gen (const char *pDevice, unsigned nPeriodMs, unsigned nCount)
 	CTimer::Get ()->StartKernelTimer (s_Generator.nTicks, GeneratorHandler);
 
 	return 1;
+}
+
+// The halt hook (CBootGuard's), then 3 s of Yields as the card's driver does
+// while it waits (QEMU's card never makes it wait): no other task may run
+static void (*s_pHaltHook) (void) = 0;
+static void HaltHook (void)
+{
+	if (s_pHaltHook != 0) (*s_pHaltHook) ();
+#ifdef ARM_ALLOW_MULTI_CORE
+	if (CMultiCoreSupport::ThisCore () != 0) return;
+#endif
+	unsigned nStart = CTimer::GetClockTicks ();
+	while (CTimer::GetClockTicks () - nStart < 3 * CLOCKHZ)
+	{
+		CScheduler::Get ()->Yield ();
+	}
+}
+
+// A Circle task that ends the system: a panic of its own, or its stack
+// written over to the end, as one too deep would (found at the next Yield)
+class CFailingTask : public CTask
+{
+public:
+	CFailingTask (bool bStack) : m_bStack (bStack) { SetName ("failing"); }
+
+	void Run (void)
+	{
+		if (!m_bStack)
+		{
+			CLogger::Get ()->Write ("failing", LogPanic, "A task's panic");
+		}
+		// (from a little below the stack's end: a local is within
+		// 256 bytes of its top)
+		volatile u8 Local = 0;
+		volatile u8 *pLow = (volatile u8 *) ((uintptr) &Local - TASK_STACK_SIZE);
+		for (unsigned i = 0; i < 512; i++)
+		{
+			pLow[i] = 0xAA;
+		}
+		CScheduler::Get ()->Yield ();
+	}
+
+private:
+	bool m_bStack;
+};
+
+void md_test_task_fail (int bStack)
+{
+	s_pHaltHook = g_pHaltHook;
+	g_pHaltHook = HaltHook;
+	new CFailingTask (bStack != 0);
 }

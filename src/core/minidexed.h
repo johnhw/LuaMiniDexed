@@ -68,7 +68,7 @@ public:
 	};
 
 	CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
-		    CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, FATFS *pFileSystem);
+		    CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster);
 	~CMiniDexed (void) {}
 
 	bool Initialize (void);
@@ -93,8 +93,8 @@ public:
 	// Reset (FF) on every TG; a TG whose channel is off takes them on any
 	// channel. Taken by each MIDI device as a message
 	// arrives (so that they work even if Lua is stuck), and by Lua for
-	// the messages it plays (md_midi_panic). All Notes Off is ignored by a
-	// TG in omni mode (MIDI 1.0), and if SetIgnoreAllNotesOff says so.
+	// the messages it plays (md_midi_panic). All Notes Off is ignored if
+	// SetIgnoreAllNotesOff says so (a TG in omni mode takes it).
 	// From a USB MIDI IRQ it may race the main loop's TG parameters:
 	// Reset All Controllers' expression, say, overwritten by a volume Lua
 	// is applying with the old one. Lua takes the panic afterwards too and
@@ -138,15 +138,15 @@ public:
 
 	// Recording the output (core/recording.h, notes/recording.md): the
 	// recorder takes each chunk as mixed (core 1). A save mutes the output
-	// (faded over a chunk) and silences the TGs, then runs a slice at a
-	// time from the main loop (RecordSlice); at its end the TGs are
-	// silenced again and the output unmuted. With SetRecordAbortOnPanic, a
+	// (faded over a chunk; the notes play on, unheard), then runs a slice
+	// at a time from the main loop (RecordSlice); at its end the TGs are
+	// silenced and the output unmuted. With SetRecordAbortOnPanic, a
 	// panic message (All Sound Off, All Notes Off, System Reset) as it
 	// arrives aborts a save.
 	CRecording *GetRecording (void)		{ return &m_Recording; }
 	unsigned GetOutChannels (void) const	{ return m_nOutChannels; }
 	unsigned GetSampleRate (void) const	{ return m_pConfig->GetSampleRate (); }
-	int RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSave::TBroadcast *pBroadcast = 0);
+	int RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSave::TBroadcast *pBroadcast);
 	void RecordSlice (void);
 	void SetRecordAbortOnPanic (bool bAbort) { m_bRecordAbortOnPanic = bAbort; }
 	// The recorder's source: the output, or dry (the TGs' mix before the
@@ -158,6 +158,7 @@ public:
 	static const unsigned RecordSliceMicros = 250000;	// a slice of a save, then a main-loop pass
 
 private:
+	bool SetupSoundQueue (void);	// m_pSoundDevice's queue and format; false: no memory
 	void ProcessSound (void);
 	// Writes nFrames frames of nChannels interleaved samples to the sound
 	// device, as 24-bit (no channel ends the chunk at 0: PCM510x auto-mute)
@@ -243,6 +244,9 @@ private:
 	u64 m_nFirstWriteTicks;
 	bool m_bFirstMarked;			// (core 0's)
 	volatile unsigned m_nDropped;		// GetDropped (core 1 counts)
+	void ReportNotFinite (void);		// logs CEffects::GetNotFinite as it moves
+	unsigned m_nNotFinite;			// (core 0's: the count logged last, and when)
+	unsigned m_nNotFiniteTicks;
 
 	// The chunk mixed, and as written (core 1's; at most MaxChunkSize
 	// samples in all its channels)

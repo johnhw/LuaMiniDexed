@@ -75,7 +75,7 @@ end
 local function result(code, path)       -- (1, or FatFs's error negated)
   if code == 1 then return true end
   code = -code
-  return nil, ("%s: %s"):format(path, errors[code] or ("error " .. code)), code
+  return nil, ("%s: %s"):format(path, M.error_text(code)), code
 end
 
 -- FAT date and time to seconds since 1970 (local time, no time zone)
@@ -96,7 +96,7 @@ local function attributes_of(i)
   local t = fat_time(i.date, i.time)
   return {
     mode = dir and "directory" or "file",
-    size = dir and 0 or tonumber(i.size),
+    size = dir and 0 or i.size,
     modification = t,
     access = t,
     change = t,

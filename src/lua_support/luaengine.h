@@ -138,6 +138,8 @@ private:
 
 	bool CallUnwatched (const char *pModule, const char *pFunction,
 			    int nArgs, int nResults);
+	// Pushes MODULE.FUNCTION; false (logged, nothing pushed) if there is none
+	bool PushFunction (const char *pModule, const char *pFunction);
 
 	static void StopHook (lua_State *L, lua_Debug *pDebug);
 	void BeginWatch (unsigned nScale);	// the limits times nScale

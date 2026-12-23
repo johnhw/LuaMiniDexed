@@ -39,7 +39,6 @@ public:
 
 	static bool IsAvailable (void)		{ return s_pPool != 0; }
 	static size_t GetPoolSize (void)	{ return s_nPoolSize; }
-	static size_t GetUsed (void)		{ return s_nUsedBlocks * BlockSize; }
 
 	// Returns 0 if not enough memory is available
 	static void *Alloc (size_t nSize);

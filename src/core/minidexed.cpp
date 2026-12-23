@@ -87,7 +87,7 @@ private:
 };
 
 CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
-			CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, FATFS *pFileSystem)
+			CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster)
 :
 #ifdef ARM_ALLOW_MULTI_CORE
 	CMultiCoreSupport (CMemorySystem::Get ()),
@@ -97,7 +97,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		  pConfig->GetSampleRate (), pConfig->GetChunkSize () / 2,
 		  pConfig->GetEngineTypeId ()),
 	m_bIgnoreAllNotesOff (false),
-	m_UI (this, pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
+	m_UI (pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
 	m_PCKeyboard { {this, 0}, {this, 1}, {this, 2}, {this, 3} },
 	m_GamePad { {this, 0}, {this, 1}, {this, 2}, {this, 3} },
 	m_SerialMIDI (this, pInterrupt, pConfig),
@@ -124,6 +124,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nFirstWriteTicks (0),
 	m_bFirstMarked (false),
 	m_nDropped (0),
+	m_nNotFinite (0),
+	m_nNotFiniteTicks (0),
 	m_Network (this),
 	m_bMuteOutput (false),
 	m_fMuteGain (1.0f),
@@ -235,6 +237,26 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// main.lua sets the defaults (synth.boot)
 };
 
+// 24-bit samples (in 32), m_nOutChannels of them a frame
+bool CMiniDexed::SetupSoundQueue (void)
+{
+	// Need 2 x ChunkSize / Channel queue frames as the audio driver uses
+	// two DMA channels each of ChunkSize and one single single frame
+	// contains a sample for each of all the channels.
+	//
+	// See discussion here: https://github.com/rsta2/circle/discussions/453
+	if (!m_pSoundDevice->AllocateQueueFrames (2 * m_pConfig->GetChunkSize () / m_nOutChannels))
+	{
+		LOGERR ("Cannot allocate sound queue");
+
+		return false;
+	}
+	m_pSoundDevice->SetWriteFormat (SoundFormatSigned24_32, m_nOutChannels);
+	m_nQueueSizeFrames = m_pSoundDevice->GetQueueSizeFrames ();
+
+	return true;
+}
+
 bool CMiniDexed::Initialize (void)
 {
 	LOGNOTE("CMiniDexed::Initialize called");
@@ -256,33 +278,13 @@ bool CMiniDexed::Initialize (void)
 	
 	
 	// setup and start the sound device
-	int Channels = 1;	// 16-bit Mono
 #ifdef ARM_ALLOW_MULTI_CORE
-	if (m_bQuadDAC8Chan)
-	{
-		Channels = MaxOutChannels;	// 16-bit 8-channel mono
-	}
-	else
-	{
-		Channels = 2;	// 16-bit Stereo
-	}
+	m_nOutChannels = m_bQuadDAC8Chan ? MaxOutChannels : 2;
 #endif
-	// Need 2 x ChunkSize / Channel queue frames as the audio driver uses
-	// two DMA channels each of ChunkSize and one single single frame
-	// contains a sample for each of all the channels.
-	//
-	// See discussion here: https://github.com/rsta2/circle/discussions/453
-	if (!m_pSoundDevice->AllocateQueueFrames (2 * m_pConfig->GetChunkSize () / Channels))
+	if (!SetupSoundQueue ())
 	{
-		LOGERR ("Cannot allocate sound queue");
-
 		return false;
 	}
-
-	m_pSoundDevice->SetWriteFormat (SoundFormatSigned24_32, Channels);
-	m_nOutChannels = Channels;
-
-	m_nQueueSizeFrames = m_pSoundDevice->GetQueueSizeFrames ();
 
 	if (!m_pSoundDevice->Start ())
 	{
@@ -294,13 +296,10 @@ bool CMiniDexed::Initialize (void)
 		m_Device = DeviceNull;
 		m_pSoundDevice = new CNullSoundBaseDevice (m_pConfig->GetSampleRate (),
 							   m_pConfig->GetChunkSize ());
-		if (!m_pSoundDevice->AllocateQueueFrames (2 * m_pConfig->GetChunkSize () / Channels))
+		if (!SetupSoundQueue ())
 		{
-			LOGERR ("Cannot allocate sound queue");
 			return false;
 		}
-		m_pSoundDevice->SetWriteFormat (SoundFormatSigned24_32, Channels);
-		m_nQueueSizeFrames = m_pSoundDevice->GetQueueSizeFrames ();
 		m_pSoundDevice->Start ();
 	}
 	BootMark ("sound start");
@@ -374,8 +373,26 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 		m_bFirstMarked = true;
 	}
 
+	ReportNotFinite ();
+
 	// Allow other tasks to run
 	pScheduler->Yield();
+}
+
+// An effect given a NaN or an infinity is cleared (CEffects): heard as a
+// drop-out, so the log says so, at most every 10 s
+void CMiniDexed::ReportNotFinite (void)
+{
+	unsigned nCount = m_Engine.GetEffects ()->GetNotFinite ();
+	unsigned nNow = CTimer::GetClockTicks ();
+	if (   nCount == m_nNotFinite
+	    || (m_nNotFinite != 0 && nNow - m_nNotFiniteTicks < 10 * CLOCKHZ))
+	{
+		return;
+	}
+	LOGERR ("An effect was given a sound that is not a number, and cleared (%u chunks so far)", nCount);
+	m_nNotFinite = nCount;
+	m_nNotFiniteTicks = nNow;
 }
 
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -681,8 +698,7 @@ int CMiniDexed::RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSav
 	int nResult = m_Recording.BeginSave (pPath, Format, m_pConfig->GetSampleRate (), pBroadcast);
 	if (nResult == 0)
 	{
-		SilenceTGs ();
-		m_bMuteOutput = true;
+		m_bMuteOutput = true;	// (no panic here: it would cut the notes before the fade)
 	}
 
 	return nResult;
@@ -697,7 +713,7 @@ void CMiniDexed::RecordSlice (void)
 	}
 	if (!m_Recording.Slice (RecordSliceMicros))
 	{
-		SilenceTGs ();		// (what was played while it saved: nothing to hang)
+		SilenceTGs ();		// (what played on, and came in, while it saved: nothing to hang)
 		m_bMuteOutput = false;
 	}
 }

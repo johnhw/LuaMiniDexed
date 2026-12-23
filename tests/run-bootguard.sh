@@ -3,9 +3,11 @@
 # Boot-loop guard test (src/support/bootguard.h): on one card, boots that
 # halt (a data abort from Lua, through the FFI) are counted, and the next
 # boots are safe ones, level 1 then 2, each told why the last boot ended (the
-# exception, written to the boot record at the halt). Boots that end with no
+# exception, written to the boot record at the halt); the same for a halt in
+# another task, and for a task out of stack. Boots that end with no
 # reason (a power cut) count a half. Then a boot that runs
-# 60 s clears the count and keeps the settings as the last good ones, and
+# 60 s clears the count and keeps the settings as the last good ones (so do
+# 60 s after a full reset, which may have brought in others), and
 # the boot after it is a normal one.
 #
 # (Level 3 is every setting's default: the PWM sound device, which QEMU does
@@ -16,9 +18,9 @@
 . "$(dirname "$0")/lib.sh"
 export RUN_OPTS="-a bootguard=1"	# (QEMU counts the boots, but is safe only so)
 
-STATE='lua local n=require("native"); local ffi=require("ffi"); print(("BOOTSTATE %d %d %s"):format(n.md_boot_level(), n.md_boot_unfinished(), ffi.string(n.md_boot_reason())))'
+STATE='lua local n=require("native"); local ffi=require("ffi"); print(("BOOTSTATE %d %d %s"):format(n.md_boot_level(), n.test.md_test_boot_unfinished(), ffi.string(n.md_boot_reason())))'
 printf '%s\nwait 200\nlua local ffi=require("ffi"); ffi.cast("volatile int *", 0xFFFFFFF000)[0] = 1\nwait 3000\nquit 0\n' "$STATE" > "$OUT/bootguard-crash.cmd"
-printf '%s\nwait 63000\nlua print("KEPT", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
+printf '%s\nwait 63000\nlua local f=io.open("SD:/minidexed.last-good.lua","rb"); print("KEPT", f ~= nil); if f then f:close() end\nlua os.remove("SD:/minidexed.last-good.lua")\nreset\nwait 100\nwait 63000\nlua print("KEPT AGAIN", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
 printf '%s\nquit 0\n' "$STATE" > "$OUT/bootguard-state.cmd"
 
 STATUS=0
@@ -37,6 +39,24 @@ for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous
 	fi
 done
 
+# A halt in a Circle task: no other task goes on while the reason is written
+# (the card's driver yields as it waits: the main loop ran on, and a task out
+# of stack panicked again before the sector was written)
+card
+for how in 0 1; do
+	printf 'lua require("native").test.md_test_task_fail(%s)\nwait 500\necho -- THE MAIN LOOP RAN ON\nquit 0\n' $how > "$OUT/bootguard-task.cmd"
+	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-task.cmd" >/dev/null 2>&1 || true
+	if grep -q "lua: -- THE MAIN LOOP" "$OUT/bootguard-task.log"; then
+		echo "bootguard: a halt in a task: FAILED (the main loop ran on)"
+		STATUS=1
+	fi
+	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || true
+	case $how in
+	0) check "a panic in a task: the reason" "$OUT/bootguard-state.log" "BOOTSTATE 0 1 failing: A task's panic" ;;
+	1) check "a task out of stack: the reason" "$OUT/bootguard-state.log" "BOOTSTATE [01] [23] sched: Task failing ran out of stack" ;;
+	esac
+done
+
 # Boots that end with no reason written (a power cut; here a quit) count
 # a half each: 4 of them for level 1
 card
@@ -47,9 +67,10 @@ done
 # Counted down: the boot that halted before this one is cleared after 60 s
 card
 "$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-crash.cmd" >/dev/null 2>&1 || true
-"$TESTS/run-qemu.sh" -t 120 "$OUT/bootguard-stable.cmd" >/dev/null 2>&1 || STATUS=1
+"$TESTS/run-qemu.sh" -t 200 "$OUT/bootguard-stable.cmd" >/dev/null 2>&1 || STATUS=1
 check "a boot after one that halted" "$OUT/bootguard-stable.log" "BOOTSTATE 0 1 except:"
 check "60 s: the settings kept" "$OUT/bootguard-stable.log" "KEPT	true"
+check "60 s after a full reset: its settings kept" "$OUT/bootguard-stable.log" "KEPT AGAIN	true"
 "$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || STATUS=1
 check "after a stable boot: normal" "$OUT/bootguard-state.log" "BOOTSTATE 0 0 $"
 

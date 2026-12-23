@@ -361,8 +361,10 @@ reserving the space):
     card only.
 
 **The write path, then:**
-- `f_expand` if it succeeds; otherwise `f_lseek` to reserve the space,
-  then `CREATE_LINKMAP` for the runs.
+- `f_expand` with `opt` 0, which only finds a contiguous run if there is one, then
+  `f_lseek` 1 MB a step to reserve the space there (making the chain in one `f_expand`
+  held the main loop 1.2–1.8 s for 32 MB, so about 10 s for 200 MB), then
+  `CREATE_LINKMAP` for the runs.
 - `disk_write` straight to each run in pieces of 1–4 MB, going through the
   sector cache (`circle-fatfs-cache.diff` updates it on writes).
 - Then `f_sync` for the directory entry. FatFs needs `FF_USE_FASTSEEK 1` and
@@ -406,12 +408,12 @@ What differs from the plan above:
 - **Files:** `src/audio/recorder.{h,cpp}` (core 1's tap, the once/loop buffer),
   `src/audio/wavsave.{h,cpp}` (the header, float or dithered 16-bit, a step at a time),
   `src/support/runwriter.h` and `bulkfile.{h,cpp}` (whole sectors straight to the card a run
-  of clusters at a time: `f_expand` if a contiguous run is free, else `f_lseek` and the
-  cluster map; `f_write` only when neither works), `src/core/recording.{h,cpp}` (owns them;
-  `BeginSave`, `Slice`), `src/lua/record.lua`.
+  of clusters at a time: `f_expand` finds a contiguous run if one is free, `f_lseek` makes
+  the chain there 1 MB a step, then the cluster map; `f_write` only when there is no
+  map), `src/core/recording.{h,cpp}` (owns them; `BeginSave`, `Slice`), `src/lua/record.lua`.
 - **The save:** `CMiniDexed::RecordSlice` in the main loop writes for 250 ms, then lets the
-  loop run once (Lua, the display, MIDI). The TGs are silenced and the output ramps to
-  zero over a chunk; back after. Abort: Back or Home in the menus (a `ui.event` hook takes
+  loop run once (Lua, the display, MIDI). The output ramps to zero over a chunk (the
+  notes play on, unheard); at the end the TGs are silenced and it comes back. Abort: Back or Home in the menus (a `ui.event` hook takes
   every menu event while saving), `record_abort`, or a panic (C++, as it arrives, if
   `record.abort_on_panic`). An aborted file is removed, the recording kept.
 - **Lua:** `record.start/stop/toggle/save/abort/status`, actions `record_*`, a Record menu
@@ -427,9 +429,11 @@ What differs from the plan above:
 - **The release image:** 7 GiB, 32 KB clusters (`tools/make-image.sh -c 32`), sparse;
   formatting steps in `tools/release-readme.txt`.
 
-**Tests:** host `recorder` (146 checks), in-kernel `test record` (QEMU and .233, the same
+**Tests:** host `recorder` (175 checks) and `bulkfile`, in-kernel `test record` (QEMU and .233, the same
 hash), `tests/hw/record.sh` (.233, a held A4 for 30 s, all checks passed). Before the space
 was reserved in slices, a 59 MB save held the main loop 8.5 s inside `record.save`.
+Measured before the chain was always made in steps (a contiguous run was then made by
+`f_expand` in one call, quicker): to be measured again.
 
 | | .233, 512-byte clusters, 25 MHz |
 |---|---|

@@ -24,6 +24,7 @@
 // SOFTWARE.
 //
 #include "effect_dattorro.h"
+#include "common.h"
 #include <math.h>
 
 static const float PaperRate = 29761.0f;	// the sample rate of the paper's lengths
@@ -81,11 +82,6 @@ const TEffectParameter CDattorroReverb::Parameters[CDattorroReverb::ParameterUnk
 	{ "low_cut", 0.0f, 1000.0f, 0.0f, 10.0f, "Hz", 0, 0 },
 	{ "freeze", 0.0f, 1.0f, 0.0f, 1.0f, "", "off,on", 0 },
 };
-
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return fValue < fMin ? fMin : fValue > fMax ? fMax : fValue;
-}
 
 // The coefficient k of a one-pole low pass (y += k * (x - y)) at fHz
 static float LowPassCoefficient (float fHz, float fSampleRate)

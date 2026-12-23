@@ -408,12 +408,12 @@ function M.save(name)
   -- (a Broadcast WAV bext chunk: the time reference, the first sample in
   -- samples since the boot, places consecutive saves on a DAW's timeline)
   local build = package.loaded.buildinfo or require "buildinfo"
-  local r = native.md_record_save_bwf(path, settings.format == "16" and 1 or 0,
+  local r = native.md_record_save(path, settings.format == "16" and 1 or 0,
     -- (the Pi and the session in the description too: a file copied out
     -- of its folder still says where it came from)
     ("MiniDexed recording, %s, %s, %s"):format(recording_dry and "dry" or "mix",
       require("hardware").name(), require("hardware").session_name or "-"),
-    "MiniDexed " .. tostring(build.describe), "", "")
+    "MiniDexed " .. tostring(build.describe))
   if r ~= 0 then
     local text = ("save %s: %s"):format(path, save_error(r))
     log.error("%s", text)

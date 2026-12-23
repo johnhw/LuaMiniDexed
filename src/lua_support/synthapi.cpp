@@ -172,7 +172,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"ChannelOmni", CMiniDexed::OmniMode}, {"ChannelDisabled", CMiniDexed::Disabled},
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
-		{"FXFlagHidden", TEffectParameter::FlagHidden}, {"FXFlagLog", TEffectParameter::FlagLog},
+		{"FXFlagLog", TEffectParameter::FlagLog},
 		{"CurveMaxPoints", CCurves::MaxPoints},
 		{"BlockFrames", _N_},		// (Synth_Dexed's: a TG renders whole blocks)
 		{"PaletteSize", CScreenConsole::Colours},
@@ -197,27 +197,9 @@ void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 	if (ValidTG (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue);
 }
 
-void md_tg_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
-}
-
-void md_tg_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG, nDelayUs);
-}
-
 void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
 {
 	if (pKeys != 0 && s_pEngine != 0) s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
-}
-
-void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue, nDelayUs);
 }
 
 void md_tg_note_gain (unsigned nTG, int nNote, float fGain)
@@ -524,7 +506,7 @@ void md_tune_offset (float fCents)
 	if (s_pSynth != 0) s_pEngine->SetTuneOffset (fCents);
 }
 
-int md_tg_note_logfreq (unsigned nTG, unsigned nNote)
+int md_test_tg_note_logfreq (unsigned nTG, unsigned nNote)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pEngine->GetNoteLogFreq (nTG, nNote) : 0;
@@ -681,15 +663,12 @@ void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
 	CMIDILED::Configure (nPin, nFlashMs, !!bActiveLow);
 }
 
-// The other tasks run for a moment first, so the network sends what is
-// queued: the console's last lines over telnet (a reboot does not close the
-// connection: they would be lost). The main loop stops meanwhile.
 unsigned md_boot_level (void)
 {
 	return CBootGuard::GetLevel ();
 }
 
-unsigned md_boot_unfinished (void)
+unsigned md_test_boot_unfinished (void)
 {
 	return CBootGuard::GetUnfinished ();
 }
@@ -704,6 +683,9 @@ int md_boot_button (void)
 	return CBootGuard::ButtonHeld () ? 1 : 0;
 }
 
+// The other tasks run for a moment first, so the network sends what is
+// queued: the console's last lines over telnet (a reboot does not close the
+// connection: they would be lost). The main loop stops meanwhile.
 void md_reboot (void)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -1085,7 +1067,7 @@ int md_audio_dac (void)
 	return s_pSynth != 0 ? s_pSynth->GetDAC () : -1;
 }
 
-void md_audio_chunk_parts (unsigned *pMicros)
+void md_test_audio_chunk_parts (unsigned *pMicros)
 {
 	if (pMicros == 0) return;
 	for (unsigned i = 0; i < CMiniDexed::ChunkParts; i++) pMicros[i] = 0;
@@ -1198,7 +1180,6 @@ unsigned md_cpu_clock (int bMax)
 	return TagClockRate.nRate / 1000000;
 }
 
-// (read once: the firmware's answer does not change)
 int md_session_id (char *pBuffer, unsigned nSize)
 {
 	static u32 Session[2];
@@ -1219,6 +1200,7 @@ int md_session_id (char *pBuffer, unsigned nSize)
 	return 16;
 }
 
+// (read once: the firmware's answer does not change)
 int md_board_serial (char *pBuffer, unsigned nSize)
 {
 	static u32 Serial[2];
@@ -1761,8 +1743,14 @@ unsigned md_test_screen_verify (int bScreen)
 	return s_pScreenConsole != 0 ? s_pScreenConsole->Verify (bScreen != 0) : 0;
 }
 
-// Recording (core/recording.h): the frames for some seconds at the
-// output's rate
+// Recording (core/recording.h): 0 before there is a synthesizer (Lua that
+// runs early: config.load, screen.boot_splash)
+static CRecording *Recording (void)
+{
+	return s_pSynth != 0 ? s_pSynth->GetRecording () : 0;
+}
+
+// The frames for some seconds at the output's rate
 static size_t RecordFrames (double fSeconds)
 {
 	if (!(fSeconds > 0.0))			// (NaN too)
@@ -1775,50 +1763,51 @@ static size_t RecordFrames (double fSeconds)
 
 double md_record_alloc (double fSeconds, unsigned nReserveMB)
 {
-	size_t nFrames = s_pSynth->GetRecording ()->Allocate (s_pSynth->GetOutChannels (),
-							      RecordFrames (fSeconds),
-							      (size_t) nReserveMB << 20);
+	if (Recording () == 0)
+	{
+		return 0.0;
+	}
+	size_t nFrames = Recording ()->Allocate (s_pSynth->GetOutChannels (), RecordFrames (fSeconds),
+						 (size_t) nReserveMB << 20);
 	return (double) nFrames / s_pSynth->GetSampleRate ();
 }
 
 int md_record_configure (int bLoop, double fSeconds)
 {
-	if (s_pSynth->GetRecording ()->IsSaving ())	// (the save reads the buffer)
+	if (Recording () == 0 || Recording ()->IsSaving ())	// (the save reads the buffer)
 	{
 		return 0;
 	}
 	return s_pSynth->GetRecording ()->GetRecorder ()->Configure (!!bLoop, RecordFrames (fSeconds)) ? 1 : 0;
 }
 
-static unsigned RecordMicros (void)
-{
-	return CTimer::GetClockTicks ();
-}
-
 int md_record_dry (int bDry)
 {
-	return s_pSynth->SetRecordDry (bDry != 0) ? 1 : 0;
+	return s_pSynth != 0 && s_pSynth->SetRecordDry (bDry != 0) ? 1 : 0;
 }
 
 int md_record_start (void)
 {
-	if (s_pSynth->GetRecording ()->IsSaving ())
+	if (Recording () == 0 || Recording ()->IsSaving ())
 	{
 		return 0;
 	}
-	return s_pSynth->GetRecording ()->GetRecorder ()->Start () ? 1 : 0;
+	return Recording ()->GetRecorder ()->Start () ? 1 : 0;
 }
 
 void md_record_stop (void)
 {
-	s_pSynth->GetRecording ()->GetRecorder ()->Stop (true, 50000, RecordMicros);
+	if (Recording () != 0)
+	{
+		Recording ()->GetRecorder ()->Stop ();
+	}
 }
 
 void md_record_clear (void)
 {
-	if (!s_pSynth->GetRecording ()->IsSaving ())
+	if (Recording () != 0 && !Recording ()->IsSaving ())
 	{
-		s_pSynth->GetRecording ()->GetRecorder ()->Clear (true, 50000, RecordMicros);
+		Recording ()->GetRecorder ()->Clear ();
 	}
 }
 
@@ -1828,7 +1817,12 @@ void md_record_status (md_record_info *pInfo)
 	{
 		return;
 	}
-	CRecording *pRec = s_pSynth->GetRecording ();
+	CRecording *pRec = Recording ();
+	if (pRec == 0)
+	{
+		memset (pInfo, 0, sizeof *pInfo);	// (idle, nothing held)
+		return;
+	}
 	CRecorder *pR = pRec->GetRecorder ();
 	pInfo->state = pR->GetState ();
 	pInfo->loop = pR->IsLoop ();
@@ -1855,7 +1849,7 @@ void md_record_status (md_record_info *pInfo)
 
 double md_record_clock_at (uint32_t nMicros)
 {
-	return s_pSynth->GetRecording ()->GetRecorder ()->ClockAt (nMicros, s_pSynth->GetSampleRate ());
+	return Recording () != 0 ? Recording ()->GetRecorder ()->ClockAt (nMicros, s_pSynth->GetSampleRate ()) : -1.0;
 }
 
 // The engine's event hook while the log is set up: each event at its frame
@@ -1882,7 +1876,11 @@ static_assert (offsetof (md_tg_logged, b) == offsetof (TLoggedEvent, nB), "md_tg
 
 int md_record_tg_log (int nMode, unsigned nEvents)
 {
-	CRecording *pRec = s_pSynth->GetRecording ();
+	CRecording *pRec = Recording ();
+	if (pRec == 0)
+	{
+		return 0;
+	}
 	CEventLog *pLog = pRec->GetEventLog ();
 	if (nMode == 0)
 	{
@@ -1902,12 +1900,16 @@ int md_record_tg_log (int nMode, unsigned nEvents)
 
 unsigned md_record_tg_log_count (void)
 {
-	return (unsigned) s_pSynth->GetRecording ()->GetEventLog ()->GetCount ();
+	return Recording () != 0 ? (unsigned) Recording ()->GetEventLog ()->GetCount () : 0;
 }
 
 unsigned md_record_tg_log_read (md_tg_logged *pOut, unsigned nMax)
 {
-	CEventLog *pLog = s_pSynth->GetRecording ()->GetEventLog ();
+	if (Recording () == 0)
+	{
+		return 0;
+	}
+	CEventLog *pLog = Recording ()->GetEventLog ();
 	if (pOut == 0 || pLog->IsOn ())
 	{
 		return 0;
@@ -1915,19 +1917,9 @@ unsigned md_record_tg_log_read (md_tg_logged *pOut, unsigned nMax)
 	return (unsigned) pLog->Read ((TLoggedEvent *) pOut, nMax);
 }
 
-int md_record_save (const char *pPath, int b16)
+int md_record_save (const char *pPath, int b16, const char *pDescription, const char *pReference)
 {
-	if (pPath == 0)
-	{
-		return CRecording::ErrorFormat;
-	}
-	return s_pSynth->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32);
-}
-
-int md_record_save_bwf (const char *pPath, int b16, const char *pDescription,
-			const char *pReference, const char *pDate, const char *pTime)
-{
-	if (pPath == 0)
+	if (pPath == 0 || s_pSynth == 0)
 	{
 		return CRecording::ErrorFormat;
 	}
@@ -1936,23 +1928,31 @@ int md_record_save_bwf (const char *pPath, int b16, const char *pDescription,
 	strncpy (Broadcast.Description, pDescription ? pDescription : "", sizeof Broadcast.Description - 1);
 	strncpy (Broadcast.Originator, "MiniDexed", sizeof Broadcast.Originator - 1);
 	strncpy (Broadcast.OriginatorReference, pReference ? pReference : "", sizeof Broadcast.OriginatorReference - 1);
-	strncpy (Broadcast.Date, pDate ? pDate : "", sizeof Broadcast.Date - 1);
-	strncpy (Broadcast.Time, pTime ? pTime : "", sizeof Broadcast.Time - 1);
 	return s_pSynth->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32, &Broadcast);
 }
 
 void md_record_abort (void)
 {
-	s_pSynth->GetRecording ()->RequestAbort ();
+	if (Recording () != 0)
+	{
+		Recording ()->RequestAbort ();
+	}
 }
 
 void md_record_abort_on_panic (int bAbort)
 {
-	s_pSynth->SetRecordAbortOnPanic (!!bAbort);
+	if (s_pSynth != 0)
+	{
+		s_pSynth->SetRecordAbortOnPanic (!!bAbort);
+	}
 }
 
 int md_test_record_slice (void)
 {
+	if (s_pSynth == 0)
+	{
+		return 0;
+	}
 	s_pSynth->RecordSlice ();
-	return s_pSynth->GetRecording ()->IsSaving () ? 1 : 0;
+	return Recording ()->IsSaving () ? 1 : 0;
 }

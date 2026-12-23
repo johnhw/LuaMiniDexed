@@ -95,7 +95,7 @@ function M.run(log)
     for n = 0, 127 do hz[n] = 440 * 2 ^ ((n - 69) / 12) end
     hz[60] = math.huge
     check(tuning.set(1, hz) ~= nil, "tunings: an infinite Hz set")
-    local lf = N.md_tg_note_logfreq(1, 60)
+    local lf = N.test.md_test_tg_note_logfreq(1, 60)
     check(lf > 0 and lf <= math.log(30000) / math.log(2) * 2 ^ 24 + 1, "tunings: at most 30 kHz")
     tuning.set(1, nil)
   end)

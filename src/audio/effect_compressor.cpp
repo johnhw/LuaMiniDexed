@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "effect_compressor.h"
+#include "common.h"
 #include <math.h>
 
 // The defaults are Synth_Dexed's Compressor's, but for a gentler
@@ -35,11 +36,6 @@ static const double Pi = 3.14159265358979323846;
 static const float Silence = 1.0e-13f;		// -130 dBFS: the level's floor
 static const float Log2ToDB = 3.0102999566f;	// 10 log10 (2): power's log2 in dB
 static const float DBToLog2 = 0.1660964047f;	// 1 / (20 log10 (2)): gain's dB to log2
-
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return fValue < fMin ? fMin : fValue > fMax ? fMax : fValue;
-}
 
 CCompressor::CCompressor (float32_t fSampleRate)
 :	m_fSampleRate (fSampleRate)

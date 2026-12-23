@@ -46,9 +46,7 @@ static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
 CKernel *CKernel::s_pThis = 0;
 
 CKernel::CKernel (void)
-:	
-	CStdlibAppStdio ("minidexed"),
-	m_Config (&mFileSystem),
+:	CStdlibAppStdio ("minidexed"),
 	m_GPIOManager (&mInterrupt),
  	m_I2CMaster (CMachineInfo::Get ()->GetDevice (DeviceI2CMaster), TRUE),
 	m_pSPIMaster (nullptr),
@@ -56,6 +54,8 @@ CKernel::CKernel (void)
 	m_pUSB (0),
 	m_USBState (USBNotStarted),
 	m_nLuaStartTicks (0),
+	m_nStableStart (0),
+	m_bStable (false),
 	m_bLuaFailed (false),
 	m_nLastAutoReset (0),
 	m_nHardwareWatchdogS (0),
@@ -239,8 +239,7 @@ bool CKernel::Initialize (void)
 	// USB is started from the main loop (StartUSB), once the boot's
 	// performance plays: its second or so does not hold up the first notes
 	
-	m_pDexed = new CMiniDexed (&m_Config, &mInterrupt, &m_GPIOManager, &m_I2CMaster, m_pSPIMaster,
-				   &mFileSystem);
+	m_pDexed = new CMiniDexed (&m_Config, &mInterrupt, &m_GPIOManager, &m_I2CMaster, m_pSPIMaster);
 	assert (m_pDexed);
 
 	BootMark ("synth new");
@@ -321,6 +320,10 @@ void CKernel::Reset (bool bSafe)
 	}
 
 	m_bLuaFailed = false;
+	// (the new state's settings may be others: they too are kept as the
+	// last good ones only once they have run a while)
+	m_bStable = false;
+	m_nStableStart = CTimer::GetClockTicks ();
 	CFaultLED::SetState (bSafe ? CFaultLED::StateSafe : CFaultLED::StateNormal);
 	LOGNOTE ("Full reset done");
 }
@@ -376,7 +379,7 @@ void CKernel::KickHardwareWatchdogFromLua (void)
 	}
 }
 
-CStdlibApp::TShutdownMode CKernel::Run (void)
+void CKernel::Run (void)
 {
 	assert (m_pDexed);
 
@@ -407,9 +410,8 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 		m_USBState = USBFailed;
 	}
 
-	unsigned nRunStart = CTimer::GetClockTicks ();
-	bool bStable = false;
-	unsigned nPassStart = nRunStart;
+	m_nStableStart = CTimer::GetClockTicks ();
+	unsigned nPassStart = m_nStableStart;
 	while (42 == 42)
 	{
 		unsigned nNow = CTimer::GetClockTicks ();
@@ -465,18 +467,17 @@ CStdlibApp::TShutdownMode CKernel::Run (void)
 
 		// Running CBootGuard::StableSeconds: this boot worked (the count of
 		// failed ones cleared; Lua keeps the settings as the last good ones)
-		if (   !bStable && !m_bLuaFailed
-		    && nNow - nRunStart >= CBootGuard::StableSeconds * 1000000)
+		// (nNow is from before a reset in this pass: not used here)
+		if (   !m_bStable && !m_bLuaFailed
+		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::StableSeconds * 1000000)
 		{
-			bStable = true;
+			m_bStable = true;
 			CBootGuard::Stable (m_Config.GetResetButtonPin ());
 			CLuaAPI::CallHook ("main", "stable");
 		}
 
 		m_CPUThrottle.Update ();
 	}
-
-	return ShutdownHalt;
 }
 
 // The audio's heartbeat: once the first chunk is written, a chunk at least

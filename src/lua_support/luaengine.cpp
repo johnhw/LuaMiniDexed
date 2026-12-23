@@ -447,17 +447,28 @@ bool CLuaEngine::CallUnwatched (const char *pModule, const char *pFunction,
 				int nArgs, int nResults)
 {
 	assert (m_pState != 0);
-	lua_State *L = m_pState;
-	int nBase = lua_gettop (L) - nArgs;
+	int nBase = lua_gettop (m_pState) - nArgs;
 	assert (nBase >= 0);
+	if (!PushFunction (pModule, pFunction))
+	{
+		lua_settop (m_pState, nBase);
+
+		return false;
+	}
+	lua_insert (m_pState, nBase+1);		// function below the arguments
+
+	return Call (nArgs, nResults);
+}
+
+bool CLuaEngine::PushFunction (const char *pModule, const char *pFunction)
+{
+	lua_State *L = m_pState;
 
 	// require (pModule)
 	lua_getglobal (L, "require");
 	lua_pushstring (L, pModule);
 	if (!Call (1, 1))
 	{
-		lua_settop (L, nBase);
-
 		return false;
 	}
 
@@ -475,56 +486,29 @@ bool CLuaEngine::CallUnwatched (const char *pModule, const char *pFunction,
 	if (!lua_isfunction (L, -1))
 	{
 		LOGERR ("%s.%s is not a function", pModule, pFunction);
-		lua_settop (L, nBase);
+		lua_pop (L, 1);
 
 		return false;
 	}
 
-	lua_insert (L, nBase+1);		// function below the arguments
-
-	return Call (nArgs, nResults);
+	return true;
 }
 
 bool CLuaEngine::Start (void)
 {
 	assert (m_pState != 0);
-	lua_State *L = m_pState;
 
 	// The boot is watched too, with ten times the limits: it reads the SD
 	// card, which may be slow
 	BeginWatch (10);
 	bool bStarted = CallFunction ("main", "start", 0, 0);
 	EndWatch ();
-	if (!bStarted)
+	if (!bStarted || !PushFunction ("main", "tick"))
 	{
 		return false;
 	}
 
-	lua_getglobal (L, "require");
-	lua_pushstring (L, "main");
-	if (!Call (1, 1))
-	{
-		return false;
-	}
-
-	if (lua_istable (L, -1))
-	{
-		lua_getfield (L, -1, "tick");
-	}
-	else
-	{
-		lua_pushnil (L);
-	}
-	lua_remove (L, -2);
-	if (!lua_isfunction (L, -1))
-	{
-		LOGERR ("main.tick is not a function");
-		lua_pop (L, 1);
-
-		return false;
-	}
-
-	m_nTickRef = luaL_ref (L, LUA_REGISTRYINDEX);
+	m_nTickRef = luaL_ref (m_pState, LUA_REGISTRYINDEX);
 
 	return true;
 }
@@ -719,10 +703,6 @@ void CLuaEngine::Watchdog (void)
 	}
 }
 
-// Runs in the stuck Lua code: an error stops it (a pcall around it catches
-// it: a hook handler is removed, a failed event is reported)
-// The stop's bookkeeping, from the hook or from LuaJIT's pattern matcher
-// (lj_stop_c_fn, which then raises its own error): true past the hard stop
 // The stop hook set (or taken away) from the main thread with IRQs off: the
 // watchdog's IRQ sets it too, and LuaJIT rewrites its dispatch table in
 // two steps (lj_dispatch_update): one interleaved with the other left the
@@ -741,6 +721,8 @@ void CLuaEngine::SetHookSafely (lua_State *L, bool bStop)
 	LeaveCritical ();
 }
 
+// The stop's bookkeeping, from the hook or from LuaJIT's pattern matcher
+// (lj_stop_c_fn, which then raises its own error): true past the hard stop
 bool CLuaEngine::Stopped (lua_State *L)
 {
 	unsigned nNow = CTimer::GetClockTicks ();
@@ -763,6 +745,8 @@ void CLuaEngine::StopFromC (lua_State *L)
 	Stopped (L);
 }
 
+// Runs in the stuck Lua code: an error stops it (a pcall around it catches
+// it: a hook handler is removed, a failed event is reported)
 void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 {
 	unsigned nNow = CTimer::GetClockTicks ();

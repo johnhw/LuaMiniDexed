@@ -305,6 +305,8 @@ commands.stats = { function()
   log("events: %d (%s), dropped %d; Lua memory %d KB, heap free %d KB; longest audio chunk %d us",
       events.count, table.concat(devices, " "), events.dropped(),
       collectgarbage("count"), native.md_heap_free(), native.md_audio_chunk_max(0))
+  log("audio: %d chunks filled with silence (late), %d dropped (early)",
+      native.md_audio_underruns(), native.md_audio_dropped())
   local g = cpuguard.state()
   local why = {}
   if g.hot then why[#why + 1] = "warm" end

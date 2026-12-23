@@ -95,7 +95,7 @@ public:
 		TGControlRefresh	= CDexedAdapter::ControlRefresh,
 		TGControlUnknown	= CDexedAdapter::ControlUnknown
 	};
-	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs = 0);
+	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue);
 
 	// What the TGs are given, as it is given (an active TG's key down or
 	// up, control or parameter change): pHook (pParam, the kind (CEventLog's

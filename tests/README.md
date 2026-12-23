@@ -29,7 +29,7 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
   `tests/host/run.sh [NAME...]` runs them, or the ones named.
 
 Options: `--host`, `--no-host`, `--no-build` (use the kernel already built),
-`--full` (rebuild circle-stdlib, after a submodule change).
+`--full` (rebuild circle-stdlib even if nothing in it changed).
 
 Don't use a checkout made by git on Windows: its scripts have CRLF line
 endings and bash can't run them. In WSL, clone into the Linux filesystem
@@ -66,6 +66,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `hd44780` | `circle-hd44780-fast.diff`: Circle's HD44780 driver as released and as patched, driven through `CCharDevice` with the same random writes (runs, clears, line clears, newlines, font definitions) at eight sizes, into a simulated PCF8574 and HD44780 decoding the I2C bytes: the display the same after every step, at least 3 times quicker, the HD44780's times between instructions kept; a transfer lost puts no character in another's place |
 | `ssd1306` | `circle-ssd1306-changes.diff`: Circle's SSD1306 driver as released and as patched, driven through `CCharDevice` with the same random writes at 128x32, 128x64 and 132x32, into a simulated SSD1306 decoding commands, window and data from the I2C bytes: the display the same after every step, at least 4 times fewer bytes; at 132x64 the patched one against itself sending the whole frame, under the sanitizers; a transfer lost is put right by the next write |
 | `recorder` | recording (`audio/recorder.cpp`, `audio/wavsave.cpp`, `support/runwriter.h`): once and loop modes, a counter recorded so the order is checked across the wrap, the stereo swap undone, 1, 2 and 8 channels, clips; the float and 16-bit WAV headers by a strict parser (and Python's wave), the dither unbiased, white and at TPDF's level; whole-sector writes spread over runs of every size; a looped recording saved through scattered runs and read back |
+| `bulkfile` | a recording's file (`support/bulkfile.cpp`) on Circle's FatFs, a disk in memory (FAT32 of 512-byte and 32 KB clusters, exFAT): finding a contiguous run allocates nothing, no step of reserving makes more than 1 MB of chain, one run on an empty volume and several on a fragmented one, read back as written; an abort part way and a volume that fills up give every cluster back |
 | `sound` | HDMI's second output: the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
 | `ansi` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |
 | `config-defaults` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |

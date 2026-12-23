@@ -40,9 +40,8 @@ extern "C"
 
 LOGMODULE ("config");
 
-CConfig::CConfig (FATFS *pFileSystem, const char *pFileName)
-:	m_pFileSystem (pFileSystem),
-	m_FileName (pFileName)
+CConfig::CConfig (const char *pFileName)
+:	m_FileName (pFileName)
 {
 #define DEF_VALUE(name, path, def)	m_##name = def;
 #define DEF_N(name, path, def)	m_n##name = def;
@@ -236,13 +235,13 @@ bool CConfig::Load (CLuaEngine *pLua)
 	lua_settop (L, nTop);
 	if (!bOK)
 	{
-		*this = CConfig (m_pFileSystem, m_FileName.c_str ());
+		*this = CConfig (m_FileName.c_str ());
 
 		if (!LoadBuiltIn (pLua))
 		{
 			LOGERR ("%s: cannot be loaded, using the defaults", m_FileName.c_str ());
 
-			*this = CConfig (m_pFileSystem, m_FileName.c_str ());
+			*this = CConfig (m_FileName.c_str ());
 		}
 	}
 

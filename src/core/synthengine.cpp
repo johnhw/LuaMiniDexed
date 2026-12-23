@@ -351,9 +351,9 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 // amplitude, 2 EG bias), from its three switches (from nPitch on)
 unsigned CSynthEngine::TargetBits (unsigned nTG, unsigned nPitch) const
 {
-	return   (m_nTGParam[nTG][nPitch] ? 1 : 0)
-	       | (m_nTGParam[nTG][nPitch + 1] ? 2 : 0)
-	       | (m_nTGParam[nTG][nPitch + 2] ? 4 : 0);
+	return   (m_fTGApplied[nTG][nPitch] >= 0.5f ? 1 : 0)
+	       | (m_fTGApplied[nTG][nPitch + 1] >= 0.5f ? 2 : 0)
+	       | (m_fTGApplied[nTG][nPitch + 2] >= 0.5f ? 4 : 0);
 }
 
 // A value to the engine, in the parameter's range (from a curve: between
@@ -366,11 +366,9 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 	int nValue = (int) lrintf (fValue);
 	switch (nParam)
 	{
-	case TGParamVolume:
-		pTG->setGain (fValue * m_nTGParam[nTG][TGParamExpression] / (127.0f * 127.0f));
-		return;
-	case TGParamExpression:
-		pTG->setGain (m_nTGParam[nTG][TGParamVolume] * fValue / (127.0f * 127.0f));
+	case TGParamVolume: case TGParamExpression:	// (each as a curve may have it)
+		pTG->setGain (m_fTGApplied[nTG][TGParamVolume] * m_fTGApplied[nTG][TGParamExpression]
+			      / (127.0f * 127.0f));
 		return;
 	case TGParamPan:
 		tg_mixer->pan (nTG, fValue / 127.0f);
@@ -683,8 +681,7 @@ const char *CSynthEngine::GetTGControlName (unsigned nControl)
 	return nControl < TGControlUnknown ? TGControls[nControl].pName : 0;
 }
 
-void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue,
-				unsigned nDelayUs)
+void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue)
 {
 	if (nControl >= TGControlUnknown)
 	{
@@ -704,10 +701,9 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	assert (m_pTG[nTG]);
 	if (m_pEventHook != 0)
 	{
-		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, nDelayUs);
+		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, 0);
 	}
-	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue,
-			     DelayFrames (nDelayUs));
+	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue);
 }
 
 void CSynthEngine::SetOPMask (uint8_t uchOPMask, uint8_t nTG)

@@ -119,7 +119,7 @@ function M.run(log)
 
   -- event queue
   section("event queue", function()
-    for i = 1, 140 do N.md_tg_keydown_at(1, 30 + i % 60, 100, 5000000) end
+    for i = 1, 140 do N.md_tg_keys(require("ffi").new("int16_t[3]", 1, 30 + i % 60, 100), 1, 5000000) end
     wait_ms(10)
     N.md_tg_control(1, require("targets").Control.panic, 0)
     N.md_tg_keydown(1, 72, 100)
