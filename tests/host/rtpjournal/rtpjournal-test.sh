@@ -7,12 +7,8 @@
 #
 # Usage: tests/host/rtpjournal/rtpjournal-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-OUT=${TMPDIR:-/tmp}/rtpjournal-test.$$
-mkdir -p "$OUT"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
+
 g++ -O1 -g -std=c++14 -Wall -fsanitize=address,undefined -fno-sanitize-recover=all -I"$SRC/net" \
 	-o "$OUT/rtpjournal-test" "$HERE/rtpjournal-test.cpp" "$SRC/net/rtpjournal.cpp"
 "$OUT/rtpjournal-test"

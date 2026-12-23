@@ -102,6 +102,10 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 
   All of these are described [above](#whats-new-since-minidexed). A voice that uses none of them sounds as it did, bit for bit, and costs the same (`tests/hw/synthbench.lua` on a Pi 4: within 0.5%).
 - **Recording:** the output recorded to memory as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive (FAT32 or exFAT, mounted when plugged in; a light on the HDMI screen). Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters ([Recording](docs/configuring.md#recording)).
+  - Beside each WAV: a MIDI file of what came in and what each TG played, timed to fit it, and the performance as it was when the recording started.
+  - `record.source = "dry"` records the TGs before the effects.
+- **A MIDI file player:** plays a `.mid` file (a recording's, or a DAW's) as if it came in, through the sound as it is now or the recording's own, and can record it again as it plays ([Using Lua](docs/using_lua.md#playing-a-midi-file)).
+- **Quicker displays:** an HD44780 is written about 4 times quicker, and an SSD1306 is sent only what changed, so MIDI waits less for the display (checked against simulated displays, not yet on real ones).
 - **The release image is 7.5 GB** with 32 KB clusters, for room and speed for recordings; it fits any card sold as 8 GB.
 - **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions. The HDMI dashboard shows when a USB MIDI device, a PC keyboard or a game pad is plugged in.
 - **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
@@ -116,6 +120,8 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
   - any telnet connection took the console over, and some telnet sequences swallowed all input;
   - a network service whose port another had already taken was started anyway;
   - HDMI at 4K60 could halt the Pi, some SSD1306 sizes the settings allowed did not work, and a stuck I2C device held up every bus.
+
+**Since lua-1.4.1**
 
 - **The HDMI screen** (above): plug in a monitor or TV and it shows the dashboard at boot: the performance and tempo, a table of the TGs (idle ones greyed), the output levels, the notes playing on an 88-key strip, the CPU's load and temperature, and whether the encoders, the LCD and the DAC have been found. The menus appear as an outline worked from the PC keyboard, with search, typed values and undo; F1 shows the keys. A Lua console and the system log (paged with Shift+Page Up/Down) share the screen. `screen.dashboard` chooses the layout script, `screen.blank_after_ms` blanks it when idle, and `screen.enabled = false` turns it off at no cost.
 - **Sound to HDMI as well:** with the screen on, the sound goes to the monitor's speakers as well as to the DAC or headphone jack (`sound.also_hdmi`), resampled to follow HDMI's own clock.

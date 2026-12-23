@@ -80,8 +80,8 @@ git checkout BRANCH
 original project's tags. The name is shown on the display at boot, so it must fit in 16
 characters.
 
-**CI:** a push to `main` (or a pull request) only builds the kernels, as the run's
-artifacts (`.github/workflows/build.yml`); it makes no GitHub release.
+**CI:** a push to `main` (or a pull request) runs the host tests and builds
+the kernels, as the run's artifacts (`.github/workflows/build.yml`); it makes no GitHub release.
 
 **Pushing:** push `main` and the tag (`git push origin main VERSION`) only when the release
 is to be published.

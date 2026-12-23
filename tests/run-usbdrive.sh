@@ -13,14 +13,6 @@
 . "$(dirname "$0")/lib.sh"
 
 STATUS=0
-check() {
-	if grep -Eq "$3" "$2"; then
-		echo "usbdrive: $1: as expected"
-	else
-		echo "usbdrive: $1: FAILED (no line matching: $3)"
-		STATUS=1
-	fi
-}
 
 IMG=$OUT/usbdrive.img
 rm -f "$IMG"

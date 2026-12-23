@@ -30,9 +30,6 @@
 # Exit status 0 if every step is within its budget.
 #
 HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../.." && pwd)
-OUT=$REPO/qemu/out/hw
-DEPLOY="python3 $REPO/tools/deploy.py"
 SOAK= QUIET= HOLD= GUARD= WAVE= BENCH= TABLES= ENGINE= FLOOD= LOGOFF=
 EXTRA=() CODE=()
 while getopts "gkFLx:c:e:w:Ts:qH" opt; do
@@ -55,14 +52,12 @@ done
 shift $((OPTIND - 1))
 TGS=${1:-16}
 POLYPHONY=${2:-32}
-mkdir -p "$OUT"
-[ -n "$MINIDEXED_IP" ] || { echo "load.sh: set MINIDEXED_IP" >&2; exit 1; }
 
-$DEPLOY get minidexed.lua "$OUT/card-minidexed.lua" >/dev/null || exit 1
+. "$HERE/lib.sh"
+card_settings
 had_startup=
-$DEPLOY get lua/startup.lua "$OUT/card-startup.lua" >/dev/null 2>&1 && had_startup=1
-# a few tries: the server takes one session at a time ("421 Maximum
-# number of connections reached" while another is still closing)
+card_get lua/startup.lua "$OUT/card-startup.lua" && had_startup=1
+# a few tries: the Pi may be starting again (it was not up to the load)
 retry() {
 	local i
 	for i in 1 2 3 4 5 6; do "$@" >/dev/null 2>&1 && return 0; sleep 5; done
@@ -91,7 +86,8 @@ restore() {
 }
 trap restore EXIT
 
-{ cat "$OUT/card-minidexed.lua"
+{ echo "$Mark"
+  cat "$OUT/card-minidexed.lua"
   printf '\n-- tests/hw/load.sh\nengine.tone_generators = %s\nengine.polyphony = %s\n' "$TGS" "$POLYPHONY"
   [ -n "$ENGINE" ] && printf 'engine.type = "%s"\n' "$ENGINE"
   for x in "${EXTRA[@]}"; do printf '%s\n' "$x"; done

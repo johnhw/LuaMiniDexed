@@ -6,7 +6,9 @@
 // with Circle's driver and with the patched one, and compares.
 //
 // Usage: ssd1306-test WIDTH HEIGHT STEPS SEED
+#define private public		// (the frame buffer's size, below)
 #include "ssd1306device.h"
+#undef private
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -59,6 +61,11 @@ struct Sim : CI2CMaster {
 
 int main (int argc, char **argv) {
 	unsigned width = atoi (argv[1]), height = atoi (argv[2]), steps = atoi (argv[3]);
+	// (a frame past its buffer stays inside the object: no sanitizer sees it)
+	if (width * height / 8 > sizeof CSSD1306Device::TFrameBufferUpdatePacket::FrameBuffer) {
+		fprintf (stderr, "%ux%u: more than the frame buffer holds\n", width, height);
+		return 2;
+	}
 	std::mt19937 rng (atoi (argv[4]));
 	Sim sim;
 	CSSD1306Device oled (width, height, &sim, 0x3C, false, false);

@@ -1,6 +1,6 @@
 # How this MiniDexed is built
 
-This is the design as it stands (lua-1.2, December 2026): what runs in C++, what runs in
+This is the design as it stands: what runs in C++, what runs in
 Lua, and why. The user's side is in `docs/`; how to build, test and release is in
 `build.md`, `testing.md` and `releasing.md`; the operator waves have their own design,
 `waves.md`.
@@ -24,15 +24,14 @@ Lua, and why. The user's side is in `docs/`; how to build, test and release is i
 | Folder | What |
 |---|---|
 | `core/` | start-up (`main`, `kernel`), the synth (`minidexed`: the TGs, the TG parameter table `tgparam.h`, the effects chain), the settings C++ needs at boot (`config`), control encoders |
-| `audio/` | the Dexed adapter, the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device |
+| `audio/` | the Dexed adapter, the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device, the recorder and its WAV files, the event log |
 | `lua_support/` | the Lua engine (`luaengine`: modules, searchers, watchdog), executable memory for the JIT (`execmem`), the natives (`luaapi`, `synthapi`), in-kernel test natives (`luatest`) |
 | `midi/` | USB, serial and UDP MIDI devices, the MIDI 1.0 byte parser, the PC keyboard's key reports, MIDI thru, the panics |
 | `net/` | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, mDNS, telnet console, syslog |
-| `support/` | `common.h`, tracing, GPIO and LEDs, the inflate decoder, boot marks |
+| `support/` | `common.h`, tracing, GPIO and LEDs, the inflate decoder, SHA-1, boot marks, the boot-loop guard, whole-cluster file writes |
 
-`src/patches/` holds the changes applied to submodules at build time: LuaJIT on bare
-metal; Synth_Dexed's microtuning, curves, per-note gain and pitch, voice handling and
-operator waves; Circle's SD card poll, I2C timeout, TCP ACK and WM8960 changes.
+`src/patches/` holds the changes applied to the submodules (LuaJIT, Synth_Dexed, Circle,
+circle-stdlib) at build time: `upstream_patches.md` lists them.
 
 What stays in C++ and why (Step 9's rule: only what is better in an interrupt handler,
 or for speed or concurrency, **and** has nothing a user would configure):
@@ -55,17 +54,7 @@ module without a rebuild, and a card module that fails to load falls back to the
 one. Copies of another build (`SD:/lua/BUILD`) are skipped if `SD:/lua/MANIFEST` shows
 them unedited, and used with a warning if edited (`notes/build.md`, Refreshing a Pi).
 
-| Area | Modules |
-|---|---|
-| Boot and main loop | `main` (boot steps and `tick` parts as lists), `fault`, `cpuguard` (fewer voices before the sound breaks up), `logging`, `trace`, `console`, `live` (live coding: a script sent over FTP reloaded) |
-| MIDI | `midi` (dispatch, CC maps, system SysEx table), `channels`, `expression`, `response` (velocity and CC curves), `learn` (MIDI learn), `tempo` (clock, tap) |
-| Synth | `synth` (TG state, voices as tables, the one TG API), `voices` and `voices_rom` (banks, sidecars), `patch` (voice SysEx), `tuning` (Scala, MTS), `waves` and `tx81z` (operator extension), `fx` and `fxparams` (effects) |
-| Modulation | `targets` (every settable thing by name and unit), `curves`, `modmatrix` (routes from sources to targets, LFOs), `sched` (timed tasks) |
-| Performances and settings | `performance`, `perffile` (the file format), `checkpoint`, `config` and `configschema` (the schema, also exported as JSON), `datafile` (sandboxed data files) |
-| UI | `ui`, `buttons`, `actions`, `menu` and `menu/*`, `display`, `pckeyboard`, `gpio`, `i2c`, `spi` |
-| Scripts | `scripts` (load from SD and SysEx, unload), `hooks`, `events` |
-| Screen (HDMI) | `screen` (the text screen and its natives), `panels`, `themes`, `menuview` (the menus on the screen), `screenui` (the dashboard, blanking, the system log), `screenconsole` (the Lua console), `lineedit` |
-| Network | `net` (which services start, and when), `osc` (OSC messages and the OSC map) |
+`src/lua/README.md` lists every module and what it does.
 
 ### The natives
 
@@ -106,6 +95,12 @@ what a file means) is Lua's.
 - Lua's memory is capped below C++'s heap; running out restarts the Pi cleanly.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
   one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
+- The boot-loop guard (`support/bootguard.h`): a halt restarts the Pi after 2 s, its
+  message kept in the boot record on the card. Boots that do not last 60 s are counted,
+  and the next is a safe boot (`config.lua`): after 2 of them level 1, the last good
+  settings; after 3 level 2, those with the network and the HDMI screen off; after 4
+  level 3, every setting's default. One that ended with no reason written (a power cut) counts a half. The
+  reset button held at power-on asks for level 2.
 
 ## Scripts and hooks
 
@@ -132,8 +127,8 @@ what a file means) is Lua's.
   Scripts save their own data in a performance's `scripts` table.
 - The data files run sandboxed, with an instruction limit.
 - The old ini files are not read; `tools/ini2lua.py` converts a card, carrying the old
-  loader's rules (checked setting for setting by `tests/host/config-equiv.sh` and
-  `perf-equiv.sh`). Only files Circle or the firmware read stay: `config.txt`,
+  loader's rules (its output is frozen, from when it was checked against that loader
+  setting for setting: `tests/host/ini2lua.sh`). Only files Circle or the firmware read stay: `config.txt`,
   `cmdline.txt`, `wpa_supplicant.conf`.
 
 ## Conventions (scripts' side)
@@ -156,7 +151,7 @@ what a file means) is Lua's.
    the reset SysEx.
 2. **Kernel size:** Lua source compressed in the kernel (raw deflate), with each module's
    bytecode, which is loaded instead of parsing the source (`LUA_BYTECODE=0` builds the
-   sources only). The kernel limit is 6 MB (`KERNEL_MAX_SIZE`), about 1.7 MB to spare.
+   sources only). The kernel limit is 6 MB (`KERNEL_MAX_SIZE`); the build prints what is left.
 3. **Testing:** QEMU (a Pi 3) for the suite; real hardware is a Pi 4.
 4. **Libraries:** an `lfs` shim and `inspect.lua` only.
 5. **Main loop:** pure Lua, no C++ note fast path; slow work in steps.
@@ -164,10 +159,9 @@ what a file means) is Lua's.
    loaded); Lua is made robust instead.
 7. **Accepted:** scripts have full access; SysEx script loading can be switched off.
 8. **Not planned:** a general audio graph, sample-accurate events (64-frame blocks, 1.3 ms,
-   are below audible jitter), Lua-defined algorithms (shelved: the 32 algorithms cover
-   nearly every useful shape; operator waves widen the sound more for less), performance
-   SysEx (PCED: no checkable source for the layout). (The display on HDMI was once here;
-   it is now the screen, with the dashboard, menus and Lua console.)
+   are below audible jitter), performance SysEx (PCED: no checkable source for the
+   layout). (The display on HDMI and algorithms made in Lua were once here; both are
+   built: `hdmi.md`, `synth-wishlist.md` §2.)
 
 ## Open problems
 

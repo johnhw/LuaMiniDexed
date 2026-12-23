@@ -3,8 +3,9 @@
 MiniDexed builds three projects it does not own: Circle (bare-metal Raspberry Pi
 support, through circle-stdlib), Synth_Dexed (the DX7 sound engine) and LuaJIT. Their
 code is never edited in place. Each change is a diff in `src/patches/`, applied at build
-time to the submodule's checkout. This note lists every diff: what it changes, why it was
-needed, and what it was checked with.
+time to the submodule's checkout. The table below lists every diff
+(`tests/host/doclists.sh` checks it), and the sections after it say more of the larger
+ones: what each changes, why it was needed, and what it was checked with.
 
 The submodules are pinned:
 
@@ -17,60 +18,67 @@ applies and still does what it says.
 
 ## Summary
 
-| Diff | Project | Lines | What it gives | Why |
-|---|---|---|---|---|
-| `luajit-baremetal.diff` | LuaJIT | 82 | executable memory supplied by the kernel | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask |
-| `circle-emmc-highspeed.diff` | Circle | 71 | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` (`core/circle_stdlib_app.h`); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written (`notes/recording.md`, step 1) |
-| `circle-emmc-poll.diff` | Circle | 13 | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
-| `circle-tcp-ack.diff` | Circle | 20 | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
-| `circle-sound-underruns.diff` | Circle | 40 | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
-| `circle-log-lines.diff` | Circle | 99 | `CLogger::RegisterLineHandler`: each log line handed over with its severity and source | the HDMI console shows the log in panes, coloured by severity; Circle's logger offered only the text written to its device |
-| `circle-dma-source-stride.diff` | Circle | 132 | `SetupMemCopy2D` with a source stride, and the source's cache clean made optional | the HDMI console scrolls a narrow pane by a DMA move inside its pixels; it cleans the rows it drew itself, not the whole screen each copy |
-| `circle-i2c-timeout.diff` | Circle | 228 | a time limit on every I2C wait | a stuck bus hung the main loop until the hardware watchdog reset the Pi |
-| `synth-dexed-tuning.diff` | Synth_Dexed | 150 | a tuning table per instance | microtuning (Scala, MIDI Tuning Standard) |
-| `synth-dexed-voices.diff` | Synth_Dexed | 125 | a better choice of voice for a new note; a fixed steal | a new note cut off a release still sounding while a silent voice was free; the steal's clock wrapped every 72 minutes |
-| `synth-dexed-notes.diff` | Synth_Dexed | 165 | a gain and a pitch offset per note | per-note expression (MPE, poly aftertouch, drift) |
-| `synth-dexed-curves.diff` | Synth_Dexed | 67 | a response table per controller | response curves for the mod wheel, foot, breath and aftertouch |
-| `synth-dexed-waves.diff` | Synth_Dexed | 1657 | an extension of each operator | operator waves and the TX81Z's operator features |
-| `synth-dexed-phase.diff` | Synth_Dexed | 92 | the phase a note's oscillators start at: random, or zero | a unison's sound changed after its voices were first used, and all notes off changed it back |
-| `synth-dexed-compressor.diff` | Synth_Dexed | 67 | the compressor's DC blocker computed for any sample rate | its table had 96 kHz's a2 mistyped (a TG's compressor gave NaN) and nothing for rates it did not list |
-| `synth-dexed-controls.diff` | Synth_Dexed | 137 | the pitch bend's steps up to its range; portamento's fingered and full-time modes, and its switch | with a step set, the bend ignored its range (always an octave, in 12 / step pieces, the top one only at the wheel's very end); "fingered" turned portamento off (upstream #916, #917) |
-| `synth-dexed-speed.diff` | Synth_Dexed | 403 | the same output, bit for bit, about a third less time a note at 32 notes on a Pi 4 | the amplitude modulation's `expf` called for every operator of every note each block; the sine kernel waited on its own chains (notes/testing.md) |
-| `stdlib-newlib-O2.diff` | circle-stdlib | 13 | newlib built with `-O2 -ffp-contract=off` | circle-stdlib's `configure` gave newlib no `-O`, so libc and libm were built unoptimised (`expf` about 150 cycles); no fused multiply-adds, so libm's results are the same bit for bit |
-| `circle-clock-overflow.diff` | Circle | 24 | the microsecond clock from the counter without a 64-bit overflow | the clock jumped back to 0 after 95 hours at the Pi 4's 54 MHz |
-| `circle-panic-reboot.diff` | Circle | 77 | a halt hook (`g_pHaltHook`) and the last panic's text (`g_LastPanic`) | a halt restarts the Pi (the watchdog), and the boot record and the panic screen say why |
-| `circle-string-compare.diff` | Circle | 13 | `CString::Compare` of an empty string equal to "" only | it gave "equal" for every string: an FTP login of nothing matched any user |
-| `circle-fatfs-cache.diff` | Circle | 153 | a cache of the single sectors FatFs reads one at a time | listing folders of banks and performances read the same sectors again and again |
-| `circle-fatfs-bulk.diff` | Circle | 31 | FatFs's fast seek (`FF_USE_FASTSEEK`), `f_expand` (`FF_USE_EXPAND`) and exFAT (`FF_FS_EXFAT`: USB drives of 64 GB and more) | recordings are written a run of clusters at a time straight to the card (`support/bulkfile.cpp`): `f_write` stops each write at a cluster's end, 0.4 MB/s on a card with 512-byte clusters against 12-15 (`notes/recording.md`, step 1) |
-| `circle-fatfs-lock.diff` | Circle | 15 | FatFs's file lock (`FF_FS_LOCK`) | FTP and Lua could remove, rename or write a file the other had open |
-| `circle-accept-timeout.diff` | Circle | 156 | `CSocket::AcceptWithTimeout` | a listener could not be given up; the telnet console checks a new client without waiting for ever (NET-16) |
-| `circle-tcp-fin.diff` | Circle | 30 | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |
-| `circle-tcp-window.diff` | Circle | 145 | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
-| `circle-usb-storage.diff` | Circle | 29 | a USB drive's start-up: no medium (an empty card reader) gives up at once, else it waits at most 2 s for the unit to be ready (was 10 s) | it runs in the main loop: an empty card reader held it 10 s at each plug-in (two: a watchdog reset), why USB storage was left out until recording needed it (storage.lua) |
-| `circle-usb-robust.diff` | Circle | 273 | USB descriptors checked before use (sizes, counts, strings) | a device with a bad descriptor halted the Pi or overran the stack |
-| `circle-usb-robust2.diff` | Circle | 206 | a HID device's and a hub's request made again after a transfer error | one error left a keyboard or a hub dead until replugged (DEV-D4, D5) |
-| `circle-usb-robust3.diff` | Circle | 187 | a USB MIDI IN endpoint that halts is reset and started again (xHCI) | one stall left a Pi 4's USB MIDI input dead (DEV-D6) |
-| `circle-usb-robust4.diff` | Circle | 54 | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
-| `circle-i2c-timeout2.diff` | Circle | 112 | the I2C hold after a timeout kept per bus and address | one timeout failed every I2C transfer for a second, the DAC's probe at boot too (DEV-D13) |
-| `circle-hd44780-fast.diff` | Circle | 156 | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
-| `circle-ssd1306-changes.diff` | Circle | 171 | an SSD1306 sent only what a write changed: each run of changed pages as one window of its changed columns, against a copy of what the display shows | every write sent the whole frame, changed or not: 512 or 1024 bytes, 12-23 ms of busy wait in the main loop; an SSD1305's 132x64 frame overran its buffer |
-| `hostap-wpa-ssid.diff` | hostap | 67 | the SSID of the network connected to | the status shows the Wi-Fi network |
-| `synth-dexed-fixes.diff` | Synth_Dexed | 129 | small fixes: mono mode set at the start, a key transposed below 0 silent, and others | mono at random; a thump or a high note where a low note was asked |
-| `synth-dexed-keys.diff` | Synth_Dexed | 72 | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
-| `synth-dexed-perf.diff` | Synth_Dexed | 322 | the feedback operator done ahead; the notes summed as integers | speed, with the output the same bit for bit |
-| `WM8960.diff` | Circle | 182 | (not applied) | upstream MiniDexed's, left over: see the last section |
+| Diff | Project | What it gives | Why |
+|---|---|---|---|
+| `luajit-baremetal.diff` | LuaJIT | executable memory supplied by the kernel; a floor for the C stack; the watchdog can stop a pattern match | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask; recursion through C ran off the stack (no guard page), and a match that backtracks for ever runs in C, where the watchdog's hook never does |
+| `circle-emmc-highspeed.diff` | Circle | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` (`core/circle_stdlib_app.h`); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written (`notes/recording.md`, step 1) |
+| `circle-emmc-poll.diff` | Circle | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
+| `circle-tcp-ack.diff` | Circle | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
+| `circle-sound-underruns.diff` | Circle | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
+| `circle-log-lines.diff` | Circle | `CLogger::RegisterLineHandler`: each log line handed over with its severity and source | the HDMI console shows the log in panes, coloured by severity; Circle's logger offered only the text written to its device |
+| `circle-dma-source-stride.diff` | Circle | `SetupMemCopy2D` with a source stride, and the source's cache clean made optional | the HDMI console scrolls a narrow pane by a DMA move inside its pixels; it cleans the rows it drew itself, not the whole screen each copy |
+| `circle-i2c-timeout.diff` | Circle | a time limit on every I2C wait | a stuck bus hung the main loop until the hardware watchdog reset the Pi |
+| `synth-dexed-tuning.diff` | Synth_Dexed | a tuning table per instance | microtuning (Scala, MIDI Tuning Standard) |
+| `synth-dexed-voices.diff` | Synth_Dexed | a better choice of voice for a new note; a fixed steal | a new note cut off a release still sounding while a silent voice was free; the steal's clock wrapped every 72 minutes |
+| `synth-dexed-notes.diff` | Synth_Dexed | a gain and a pitch offset per note | per-note expression (MPE, poly aftertouch, drift) |
+| `synth-dexed-curves.diff` | Synth_Dexed | a response table per controller | response curves for the mod wheel, foot, breath and aftertouch |
+| `synth-dexed-waves.diff` | Synth_Dexed | an extension of each operator | operator waves and the TX81Z's operator features |
+| `synth-dexed-phase.diff` | Synth_Dexed | the phase a note's oscillators start at: random, or zero | a unison's sound changed after its voices were first used, and all notes off changed it back |
+| `synth-dexed-compressor.diff` | Synth_Dexed | the compressor's DC blocker computed for any sample rate | its table had 96 kHz's a2 mistyped (a TG's compressor gave NaN) and nothing for rates it did not list |
+| `synth-dexed-controls.diff` | Synth_Dexed | the pitch bend's steps up to its range; portamento's fingered and full-time modes, and its switch | with a step set, the bend ignored its range (always an octave, in 12 / step pieces, the top one only at the wheel's very end); "fingered" turned portamento off (upstream #916, #917) |
+| `synth-dexed-speed.diff` | Synth_Dexed | the same output, bit for bit, about a third less time a note at 32 notes on a Pi 4 | the amplitude modulation's `expf` called for every operator of every note each block; the sine kernel waited on its own chains (notes/testing.md) |
+| `stdlib-newlib-O2.diff` | circle-stdlib | newlib built with `-O2 -ffp-contract=off` | circle-stdlib's `configure` gave newlib no `-O`, so libc and libm were built unoptimised (`expf` about 150 cycles); no fused multiply-adds, so libm's results are the same bit for bit |
+| `circle-clock-overflow.diff` | Circle | the microsecond clock from the counter without a 64-bit overflow | the clock jumped back to 0 after 95 hours at the Pi 4's 54 MHz |
+| `circle-panic-reboot.diff` | Circle | a halt hook (`g_pHaltHook`) and the last panic's text (`g_LastPanic`) | a halt restarts the Pi (the watchdog), and the boot record and the panic screen say why |
+| `circle-string-compare.diff` | Circle | `CString::Compare` of an empty string equal to "" only | it gave "equal" for every string: an FTP login of nothing matched any user |
+| `circle-fatfs-cache.diff` | Circle | a cache of the single sectors FatFs reads one at a time | listing folders of banks and performances read the same sectors again and again |
+| `circle-fatfs-bulk.diff` | Circle | FatFs's fast seek (`FF_USE_FASTSEEK`), `f_expand` (`FF_USE_EXPAND`) and exFAT (`FF_FS_EXFAT`: USB drives of 64 GB and more) | recordings are written a run of clusters at a time straight to the card (`support/bulkfile.cpp`): `f_write` stops each write at a cluster's end, 0.4 MB/s on a card with 512-byte clusters against 12-15 (`notes/recording.md`, step 1) |
+| `circle-fatfs-lock.diff` | Circle | FatFs's file lock (`FF_FS_LOCK`) | FTP and Lua could remove, rename or write a file the other had open |
+| `circle-accept-timeout.diff` | Circle | `CSocket::AcceptWithTimeout` | a listener could not be given up; the telnet console checks a new client without waiting for ever (NET-16) |
+| `circle-tcp-fin.diff` | Circle | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |
+| `circle-tcp-window.diff` | Circle | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
+| `circle-usb-storage.diff` | Circle | a USB drive's start-up: no medium (an empty card reader) gives up at once, else it waits at most 2 s for the unit to be ready (was 10 s) | it runs in the main loop: an empty card reader held it 10 s at each plug-in (two: a watchdog reset), why USB storage was left out until recording needed it (storage.lua) |
+| `circle-usb-robust.diff` | Circle | USB descriptors checked before use (sizes, counts, strings) | a device with a bad descriptor halted the Pi or overran the stack |
+| `circle-usb-robust2.diff` | Circle | a HID device's and a hub's request made again after a transfer error | one error left a keyboard or a hub dead until replugged (DEV-D4, D5) |
+| `circle-usb-robust3.diff` | Circle | a USB MIDI IN endpoint that halts is reset and started again (xHCI) | one stall left a Pi 4's USB MIDI input dead (DEV-D6) |
+| `circle-usb-robust4.diff` | Circle | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
+| `circle-i2c-timeout2.diff` | Circle | the I2C hold after a timeout kept per bus and address | one timeout failed every I2C transfer for a second, the DAC's probe at boot too (DEV-D13) |
+| `circle-hd44780-fast.diff` | Circle | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
+| `circle-ssd1306-changes.diff` | Circle | an SSD1306 sent only what a write changed: each run of changed pages as one window of its changed columns, against a copy of what the display shows | every write sent the whole frame, changed or not: 512 or 1024 bytes, 12-23 ms of busy wait in the main loop; an SSD1305's 132x64 frame overran its buffer |
+| `circle-task-canary.diff` | Circle | a canary in the last bytes of each task's stack, checked at each task switch | a task that ran its stack out wrote over what is below it and failed somewhere else later; now a panic names it |
+| `hostap-wpa-ssid.diff` | hostap | the SSID of the network connected to | the status shows the Wi-Fi network |
+| `synth-dexed-fixes.diff` | Synth_Dexed | small fixes: mono mode set at the start; mono with more keys down than voices; a key transposed below 0 silent; operator frequencies whose shift was out of range; the LFO's state set at the start | mono at random; a new key that took no voice; a thump or a high note where a low note was asked; a sound that differed from boot to boot |
+| `synth-dexed-keys.diff` | Synth_Dexed | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
+| `synth-dexed-perf.diff` | Synth_Dexed | the feedback operator done ahead; the notes summed as integers | speed, with the output the same bit for bit |
+| `synth-dexed-dx7ii.diff` | Synth_Dexed | the DX7II's and TX802's voice features, in the operators' extension: key curves, the pitch EG's range and velocity, random pitch | features of the later DX7s, off (and costing nothing) in a DX7 voice (`tests/host/dx7ii`) |
+| `synth-dexed-gain.diff` | Synth_Dexed | a gain for each operator of a TG, added to every note's level at each block (`setOpGain`) | an operator's level as a modulation target (`op1.gain` to `op6.gain`) |
+| `synth-dexed-algorithms.diff` | Synth_Dexed | room for 96 more algorithms, 33-128 (`FmCore::set_algorithm`), each as algorithm 1 until set | algorithms of a script's own (`algorithms.lua`) |
+| `synth-dexed-filters.diff` | Synth_Dexed | the TG filter's nonlinear modes (`PluginFx::Mode`): an SVF and a single-saturator ladder, each in a loop of its own | more filter sounds; the classic filter as it was (`tests/host/filters`) |
+| `synth-dexed-morph.diff` | Synth_Dexed | a second table for a table wave (`setOpTable2`), the two mixed by its amount, the mix moving in a line across each block | morph waves (`notes/waves.md` §2.6) |
+| `synth-dexed-extalg.diff` | Synth_Dexed | extended algorithms (`FmCore::set_extended`): a program of steps with up to six sums, any order, and feedback loops through several operators | any shape of algorithm; a mark in the algorithm's flags picks it, so the others pay nothing (`tests/host/extalg`) |
+| `synth-dexed-serial.diff` | Synth_Dexed | the count of changes to the operators' extensions bumped after the change is written (release), and read with acquire | a note that saw the count before the change kept the old settings until the next one |
 
 ## How they are applied
 
-- **Circle:** `build.sh` and `qemu/build.sh` apply every `src/patches/circle-*.diff` to
-  `circle-stdlib/libs/circle` before circle-stdlib is built. Each is applied once: a diff
-  that already reverses cleanly (`git apply -R --check`) is skipped. In `qemu/build.sh`,
-  a changed Circle diff needs `--full` to take effect. Likewise every
-  `src/patches/stdlib-*.diff` to `circle-stdlib` itself (its `configure`); `qemu/build.sh`
-  reconfigures a tree that was configured without it.
+- **Circle:** every `src/patches/circle-*.diff` is applied to `circle-stdlib/libs/circle`,
+  every `hostap-*.diff` to its hostap and every `stdlib-*.diff` to `circle-stdlib` itself
+  (its `configure`), before circle-stdlib is built. One script does it for `build.sh` and
+  `qemu/build.sh` alike: a stamp records the set applied, and when a diff is added or
+  changed, the tracked files are reset, all of them are applied again and Circle is
+  rebuilt. **Local edits to Circle are lost then.**
 - **Synth_Dexed:** `src/Synth_Dexed.mk` runs `src/patches/apply-synth-dexed.sh` when make
-  starts, before anything that includes `dexed.h` is compiled. The order is tuning,
-  voices, notes, curves, waves, keys, phase, compressor.
+  starts, before anything that includes `dexed.h` is compiled. `SYNTH_DEXED_PATCHES`,
+  there, is the list, in the order they are applied.
   - The diffs stack: each is against the tree with the ones before it applied, so they
     are applied as a set.
   - A stamp in the submodule's git directory records the set applied. When any diff
@@ -85,7 +93,7 @@ applies and still does what it says.
 
 ## LuaJIT
 
-### `luajit-baremetal.diff`: executable memory from the kernel
+### `luajit-baremetal.diff`: executable memory from the kernel, and two ways to stop
 
 **What:** a new build option, `LUAJIT_MCODE_EXTERNAL`. With it, the JIT's machine code
 and the FFI's callback trampolines come from `lj_mcode_ext_alloc` and
@@ -98,6 +106,14 @@ callbacks, which Lua needs to receive calls from C. MiniDexed's `execmem.cpp` su
 2 MB pool, and clears the never-execute bit (PXN) on its pages in the AArch64 page
 tables.
 
+Two more changes, both set by the host (`luaengine.cpp`) and off otherwise:
+
+- `lj_cstack_floor`: a call from C into Lua (`string.gsub`'s function, `table.sort`'s
+  comparator, `__tostring`) made below this address raises "stack overflow". Lua's own
+  stack allows thousands of these nested; the C stack, with no guard page, tens.
+- `lj_stop_c`: the pattern matcher checks it at each step and raises the watchdog's
+  error. A match that backtracks for ever runs in C, where the watchdog's hook never runs.
+
 **Limits:**
 
 - 32-bit builds (Pi 1 and 2) run the interpreter only (`LUAJIT_DISABLE_JIT`).
@@ -109,7 +125,7 @@ tables.
 `SECURITY_PRNG=0`. Those are build options, not changes to the code.
 
 **Checked by:** the boot self test, which makes an FFI call and a callback and runs a JIT
-trace; and `test jit`.
+trace; `test jit`; `test recursion` (the floor); `tests/run-watchdog.sh`.
 
 ## Circle
 
@@ -479,15 +495,24 @@ ranges and steps, a 7-bit wheel's ends, the dead zone; glides measured 10-30 ms 
 note for each mode, legato and not, mono and poly, time 0 and the switch off). Not
 checked against a TX816: the zones a real one gives each step are not known here.
 
-## `WM8960.diff`: not applied
+### `synth-dexed-speed.diff`: the same output, faster
 
-This came from upstream MiniDexed in April 2022 (addbd45, "Add WM8960 support"), when
-Circle's WM8960 DAC support was only on its develop branch. Upstream stopped applying it
-in January 2023 (fcea41e), once Circle had that support itself; Circle at our pin has
-`wm8960soundcontroller.h`. No build script here applies it.
+**What:** nothing the sound shows; the output is the same bit for bit.
 
-`notes/design.md` still lists "WM8960 changes" among Circle's patches. Both that line
-and the file are candidates for removal.
+- The amplitude modulation's `expf` values are remembered, a slot each by a hash (a
+  chunk's few all fit): every note of a block asks for the same ones.
+- The sine kernel runs a block at a time in four chains, without the input or bus it does
+  not have. The envelopes' and the frequency table's lookups are inline.
+- A note's state that is read every block is kept together, on whole cache lines, its
+  envelopes' rates, noise and wave tables apart; a note's two blocks of a chunk run one
+  after the other, and the notes a group on are fetched ahead into the L2 cache. With many
+  TGs the state comes from memory.
+- The operators' waves and amounts are set again only after a change to them (a count of
+  the changes: `synth-dexed-serial.diff` orders it).
+- The compressor's `expf` and `frexpf` are inline, four at a time where they can be, with
+  newlib's operations; its block arrays are out of each other's cache sets; and four TGs'
+  compressors run at once (`Compressor::doCompression4`, left to it by `getSamples`), the
+  `exp` that is 1 (below 2^-26) not computed.
 
 ## Reporting upstream
 

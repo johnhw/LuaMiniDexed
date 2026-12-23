@@ -1,6 +1,7 @@
 name: Build
 
-# Builds the kernels and keeps them as the run's artifacts. Releases are not
+# Runs the host tests (tests/README.md), and builds the kernels and keeps them
+# as the run's artifacts. The QEMU suite is not run here. Releases are not
 # made here: notes/releasing.md (tools/package-release.sh) makes them.
 
 permissions:
@@ -12,6 +13,20 @@ on:
   pull_request:
 
 jobs:
+  host-tests:
+    name: Host tests
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Get specific commits of git submodules
+        run: sh -ex ./submod.sh
+
+      - name: Run the host tests
+        run: tests/test.sh --host
+
   build64:
     name: Build 64-bit kernels
     runs-on: ubuntu-22.04
@@ -25,7 +40,7 @@ jobs:
 
       - name: Compute Git Info for Artifact Name
         id: gitinfo
-        run: echo "::set-output name=git_info::$(date +%Y-%m-%d)-$(git rev-parse --short HEAD)"
+        run: echo "git_info=$(date +%Y-%m-%d)-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
 
       - name: Get specific commits of git submodules
         run: sh -ex ./submod.sh

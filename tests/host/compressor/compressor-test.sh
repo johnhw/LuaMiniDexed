@@ -8,21 +8,11 @@
 #
 # Usage: tests/host/compressor/compressor-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-REPO=$(cd "$SRC/.." && pwd)
-DEXED=$REPO/Synth_Dexed
-OUT=${TMPDIR:-/tmp}/compressor-test.$$
-mkdir -p "$OUT"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
 
 FLAGS=()
 if [ -f "$DEXED/src/compressor.h" ]; then
-	[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED")" = yes ] || {
-		echo "FAILED: the Synth_Dexed patches do not apply"
-		exit 1
-	}
+	need_dexed
 	FLAGS=(-DWITH_DEXED -D__circle__ -DRASPPI=4 -I"$DEXED/src")
 else
 	echo "(the Synth_Dexed submodule is not checked out: no comparison with the TGs' compressor)"

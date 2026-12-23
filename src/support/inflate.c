@@ -21,7 +21,7 @@
 // are built into the kernel compressed (lua/embed.py). It favours size and
 // simplicity over speed: Huffman codes are decoded bit by bit, as in Mark
 // Adler's "puff". Corrupt or truncated input gives an error, never a read or
-// write outside the buffers. Tested on the host by tests/test-inflate.sh.
+// write outside the buffers. Tested on the host by tests/host/inflate.
 //
 #include "inflate.h"
 

@@ -590,18 +590,6 @@ def new_form(e, v):
     if kind in ("number", "real") and "max" in e:
         v = min(e["max"], v)
     return v
-    kind = e["kind"]
-    if kind in ("pin", "i2c"):
-        return v or None
-    if kind == "channel":
-        if v == 0 or (v > 16 and "omni" not in e.get("channels", ["omni", "off"])):
-            return "off"
-        return v if v <= 16 else "omni"
-    if e["path"] == "spi.bus" and v == 255:
-        return None
-    if kind in ("number", "real") and "min" in e:
-        return max(e["min"], min(e["max"], v))
-    return v
 
 
 def old_config_value(name, raw, kind=None):
@@ -654,8 +642,8 @@ def old_config_default(name, new_default):
 
 
 # The old versions' buttons, MIDI buttons and rotary encoder: this version
-# has them as controls (controls.encoders, .buttons, .midi_buttons), each
-# trigger bound to an action. The button names and their actions:
+# has them as controls (controls.encoders, controls.buttons; a CC in midi.cc),
+# each trigger bound to an action. The button names and their actions:
 LEGACY_BUTTONS = [("Prev", "down"), ("Next", "up"), ("Back", "back"), ("Select", "select"),
                   ("Home", "home"), ("PgmUp", "program_up"), ("PgmDown", "program_down"),
                   ("BankUp", "bank_up"), ("BankDown", "bank_down"), ("TGUp", "tg_up"),
@@ -679,8 +667,8 @@ LEGACY_NEW_DEFAULTS.update(
 
 def legacy_controls(v):
     """The controls of the old settings v (name: value): (encoders, buttons,
-    midi_buttons). A pin or CC that cannot be one (it never worked) is
-    left out."""
+    MIDI buttons: a CC and its action each). A pin or CC that cannot be one
+    (it never worked) is left out."""
     def pin_ok(p):
         return 1 <= p <= 53
 
@@ -1051,7 +1039,7 @@ def performance_doc(tg_schema):
         if "choices" in e:
             text += "; " + " or ".join(e["choices"])
         if e["doc"]:
-            text += ("; " if "min" in e or "choices" in e else "; ") + e["doc"]
+            text += "; " + e["doc"]
         out.append(text.rstrip())
     return out + ["-- effects = { reverb = { size = 0.8, ... }, delay = { ... }, ... }: what",
                   "-- differs from the settings (their reverb, delay, chorus and eq sections).",

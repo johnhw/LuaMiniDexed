@@ -7,12 +7,8 @@
 #
 # Usage: tests/host/dnsscan/dnsscan-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-SRC=$(cd "$HERE/../../../src" && pwd)
-OUT=${TMPDIR:-/tmp}/dnsscan-test.$$
-mkdir -p "$OUT"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
+
 g++ -O1 -g -std=c++14 -Wall -fsanitize=address,undefined -fno-sanitize-recover=all -I"$SRC/net" \
 	-o "$OUT/dnsscan-test" "$HERE/dnsscan-test.cpp" "$SRC/net/dnsscan.cpp"
 "$OUT/dnsscan-test"
