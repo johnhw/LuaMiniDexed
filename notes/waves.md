@@ -266,7 +266,7 @@ Wishlist §7. A morph wave has two harmonic tables and plays them mixed:
   nothing new. Changing it never rebuilds a table.
 - **It glides.** Each note's operator keeps where its mix ended (`FmOpTables`, Q16), and
   each block moves it in a line to the block's amount, a step a sample. A new note starts
-  at its own amount.
+  at its own amount; a voice edit under a held one glides too.
 - **The tables depend on p2 only** (the built-in ones: the shape's harmonic count).
   Each is an ordinary slot (§4.4), keyed `id:gen:a:p2` and `id:gen:b:p2`; Lua sets the
   operator's second slot with `md_tg_op_table2_set`. An operator with no second table

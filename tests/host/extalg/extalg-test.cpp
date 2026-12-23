@@ -13,6 +13,7 @@
 //                 one-operator feedback, stays bounded
 //   pairs, upward shapes only the extended mode plays: sound, bounded
 //   morph         compute_loop's morph as compute_wave's; a glide ends exactly
+//   morph edit    a voice edit under a held note glides its morph too
 //   many          compute_loop_many as compute_loop one by one
 //   ahead         the loops done ahead (FmCore::loop_jobs, four notes at
 //                 once) as one note at a time, sample for sample
@@ -229,6 +230,44 @@ int main (void)
 		}
 		Check (ta.mix == 65536, "a morph's glide to 99 ends at 99 (mix %d)", ta.mix);
 		Check (bOK, "compute_loop's morph as compute_wave's, the mix the same at each block");
+	}
+
+	// A morph's amount moved by a voice edit under a held note glides across
+	// the block, as a modulated one does: at the first sample it has hardly
+	// left the note without the edit
+	{
+		uint8_t V[156];
+		Voice (V, 31, 0);
+		for (int op = 0; op < 5; op++) V[op * 21 + 16] = 0;	// OP1 alone
+		V[5 * 21 + 5] = 99;
+		float a[1] = { 1 }, b[3] = { 0, 1, 0.5f }, First = 0, Most = 0;
+		FmOpKernel::build_table (60, a, NULL, 1);
+		FmOpKernel::build_table (61, b, NULL, 3);
+		for (int n = 40; n < 64; n++)
+		{
+			float Out[2][_N_];
+			for (int edit = 0; edit < 2; edit++)
+			{
+				CDexed D (1, Rate);
+				uint8_t Ext[OP_EXT_SIZE] = { FmOpKernel::FirstTableWave };
+				D.setEngineType (MSFA);
+				D.seedPhase (1);
+				D.loadVoiceParameters (V);
+				D.setOpExt (0, Ext);
+				D.setOpTable (0, 60);
+				D.setOpTable2 (0, 61);
+				D.keydown (57, 100);
+				for (int blk = 0; blk < n; blk++) D.getSamples (Out[edit], _N_);
+				Ext[OP_EXT_P1] = edit ? 99 : 0;
+				D.setOpExt (0, Ext);
+				D.doRefreshVoice ();
+				D.getSamples (Out[edit], _N_);
+			}
+			First = fmaxf (First, fabsf (Out[1][0] - Out[0][0]));
+			for (int i = 0; i < _N_; i++) Most = fmaxf (Most, fabsf (Out[1][i] - Out[0][i]));
+		}
+		Check (Most > 0.01f && First < 0.1f * Most, "a voice edit moves a held note's morph in a glide "
+		       "(the first sample by %g, the block's by up to %g)", First, Most);
 	}
 
 	// compute_loop of three: a reference

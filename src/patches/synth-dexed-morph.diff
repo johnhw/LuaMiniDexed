@@ -85,15 +85,18 @@
      params_[op].width = 0;
      env_[op].setCold(&env_cold_[op]);  // MiniDexed: kept apart (cold)
      FmOpKernel::seed_noise(&noise_[op], 0);
-@@ -302,6 +305,8 @@
-     int s = ext[OP_EXT_AMOUNT_VEL];
-     int v = velocity < 0 ? 0 : (velocity > 127 ? 127 : velocity);
-     note_amount_[op] = (uint8_t) ((p1 * (7 * 127 - s * (127 - v)) + 7 * 127 / 2) / (7 * 127));
-+    if (ext[OP_EXT_WAVE] >= FmOpKernel::FirstTableWave)
-+      tables_[op].mix = -1;     // (a new note's morph starts at its amount)
-   }
+@@ -387,8 +390,10 @@
+   porta_rateindex_ = (porta < 128) ? porta : 127;
+   porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
+   initAmounts(velocity);
+-  for (int op = 0; op < 6; op++)  // MiniDexed: each note's own noise
++  for (int op = 0; op < 6; op++) {  // MiniDexed: each note's own noise
+     FmOpKernel::seed_noise(&noise_[op], noise_seed_++);
++    tables_[op].mix = -1;       // (its morph starts at its amount; update's glides on)
++  }
  }
  
+ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
 @@ -525,8 +530,10 @@
        params_[op].width = op_ext_[5 - op][OP_EXT_P2];
        // (its table: kept apart, written only for a table wave; the
