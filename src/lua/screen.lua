@@ -1091,7 +1091,7 @@ function M.stats(reset)
   return s
 end
 
-hooks.point("screen.reset")
+hooks.point("screen.reset", "tell")
 hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 -- (a script's layout stays: the setting's comes back when the script goes)

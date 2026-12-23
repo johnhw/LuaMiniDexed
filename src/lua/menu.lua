@@ -611,7 +611,6 @@ local function undo_op(tg, op)
     ffi.copy(ext + ext_first, was[2] + ext_first, voices.ExtSize)
     voice[voices.OpsOn] = 0             -- (the operators on: as they are)
     S.voice_update(tg, voice, ext)
-    S.voice_write(tg, first, voice + first, voices.OpSize)  -- (the extension set some of it)
     flush()
   end
   return function() return "operator", capture, apply end

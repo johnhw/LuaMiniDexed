@@ -209,6 +209,9 @@ function M.run(log)
     local bank = { "\240\67\0\9\32\0" }
     for i = 1, 4096 do bank[#bank + 1] = "\0" end
     bank[#bank + 1] = "\0\247"
+    local C, datafile = require("native").constants, require "datafile"
+    check(C.RecoveryOldSuffix == datafile.Old and C.RecoveryTempSuffix == datafile.Tmp,
+          "banks: FTP's suffixes are datafile's")
     write(dir .. "/000007_x.syx.md-old", table.concat(bank))
     write(dir .. "/000008_y.syx.old", table.concat(bank))   -- (a user's own)
     local banks = voices.load(dir)

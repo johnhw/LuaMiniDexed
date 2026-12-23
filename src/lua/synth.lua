@@ -388,10 +388,23 @@ end
 
 -- (see the top)
 function M.voice_update(tg, voice, ext)
-  local s, now = state(tg), voice_of(tg)
-  if not now then return no_tg(tg) end
+  local s = state(tg)
+  if not voice_of(tg) then return no_tg(tg) end
   local moved = false
-  local i = 0
+  -- (the extension first: a TX81Z operator's sets the DX7's mode, coarse and
+  -- fine, which are the voice's to say)
+  for op = 1, 6 do
+    native.md_tg_op_ext_get(tg, op, op_buf)
+    local base = (op - 1) * ExtSize
+    for k = 0, ExtSize - 1 do
+      if op_buf[k] ~= (ext and ext[base + k] or 0) then
+        op_ext_set(tg, op, ext and ext + base or no_ext)
+        moved = true
+        break
+      end
+    end
+  end
+  local now, i = voice_of(tg), 0
   while i < OpsOn do                    -- (the runs of bytes that differ)
     local j = i
     while j < OpsOn and voice[j] ~= now[j] do j = j + 1 end
@@ -404,17 +417,6 @@ function M.voice_update(tg, voice, ext)
   if voice[OpsOn] ~= 0 and voice[OpsOn] ~= s.op_mask then
     M.op_mask(tg, voice[OpsOn])
     moved = true
-  end
-  for op = 1, 6 do
-    native.md_tg_op_ext_get(tg, op, op_buf)
-    local base = (op - 1) * ExtSize
-    for k = 0, ExtSize - 1 do
-      if op_buf[k] ~= (ext and ext[base + k] or 0) then
-        op_ext_set(tg, op, ext and ext + base or no_ext)
-        moved = true
-        break
-      end
-    end
   end
   if moved then M.display_changed() end
   return true

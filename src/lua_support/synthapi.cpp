@@ -175,6 +175,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"FXFlagLog", TEffectParameter::FlagLog},
 		{"CurveMaxPoints", CCurves::MaxPoints},
 		{"BlockFrames", _N_},		// (Synth_Dexed's: a TG renders whole blocks)
+		{"MaxPads", CGamePad::MaxPads},
 		{"PaletteSize", CScreenConsole::Colours},
 		{"ScreenMaxText", CScreenConsole::MaxText},
 		{"ScreenSourceWidth", CScreenConsole::DefaultSourceWidth},

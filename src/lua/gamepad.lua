@@ -84,7 +84,7 @@ local log = util.logger("gamepad")
 local M = {}
 
 M.Enabled = true
-M.Pads = 4                      -- (CGamePad::MaxPads)
+M.Pads = native.constants.MaxPads
 M.Interval = 10                 -- ms between reads
 M.DeadZone = 0.12               -- of a stick's travel, either side of the middle
 M.Channel = 1                   -- the notes' and CCs' channel, 1-16

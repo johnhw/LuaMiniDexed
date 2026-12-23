@@ -125,7 +125,7 @@ M.ProbeLimit = 3                -- s a probe may take (then: free)
 -- digits and "-"), then with the animal, then with the serial too. With a
 -- name given (unit.name), always the hostname and it: then with the serial
 function M.names(hostname, given)
-  local base = tostring(hostname or "MiniDexed"):gsub("[^%w%-]", "-")
+  local base = tostring(hostname or config.default("network.hostname")):gsub("[^%w%-]", "-")
   given = given and hardware.clean(given)
   if given and given ~= "" then
     local named = base .. "-" .. given
@@ -139,7 +139,7 @@ function M.names(hostname, given)
 end
 
 function M.name()
-  return chosen or (cfg and cfg.network.hostname) or "MiniDexed"
+  return chosen or (cfg and cfg.network.hostname) or config.default("network.hostname")
 end
 
 function M.format_ip(n)

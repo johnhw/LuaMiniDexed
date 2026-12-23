@@ -382,8 +382,9 @@ local function begin()
 end
 
 -- Begins once no recording is being saved (the sound is muted then): true, or
--- nil and why not
-local function begin_after_save()
+-- nil and why not. (The song's tasks are nobody's: those of a script that
+-- played it would go with the script, its notes left held)
+local function begin_song()
   if record.status().state ~= "saving" then return begin() end
   st.task = sched.every(10, function()
     if record.status().state == "saving" then return end
@@ -392,6 +393,11 @@ local function begin_after_save()
     return false
   end)
   return true
+end
+local function begin_after_save()
+  local ran, ok, why = hooks.as(false, begin_song)
+  if not ran then error(ok, 0) end
+  return ok, why
 end
 
 -- The events played, merged in time (a stable order: track, then file order), and the names
