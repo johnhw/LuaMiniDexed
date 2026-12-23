@@ -44,9 +44,8 @@ work, 8–15 December 2026:
 4. **Operator waves:** the TX81Z's waveforms and frequency system, harmonic blends and
    tables, noise.
 
-Releases: lua-1.0 (14 December), lua-1.1 (15 December), lua-1.2 (16 December), lua-1.3
-(17 December). Upstream is
-not followed: the changes are too wide to merge either way.
+Releases are the `lua-*` tags (`git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-*'`).
+Upstream is not followed: the changes are too wide to merge either way.
 
 The full plans and records of that work (`devplan.md`, `lua-plan.md`, `refinements.md`,
 `debug_plan.md`, `hw-test-pass.md`, `waveforms-plan.md`, and the shelved

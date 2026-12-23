@@ -44,6 +44,7 @@ edit).
 | `demo` | The demo mode: a scale until the first note arrives |
 | `native` | The C functions (`src/lua_support/luaapi.h`) through FFI |
 | `lfs` | LuaFileSystem's API on the SD card |
+| `buildinfo` **G** | The build: its tag, commit and date (`tools/buildinfo.py`) |
 | `util` | Small shared helpers: deep copy and equality, ... |
 
 ## The synthesizer
@@ -64,6 +65,7 @@ edit).
 | `sched` **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | `tempo` **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
 | `learn` | MIDI learn: a CC moves the parameter the menus show |
+| `gamepad` **S** | USB game controllers: buttons to actions, notes and CCs; the sticks as modulation |
 | `actions` **S** | Named actions that controls and scripts run, and scripts add |
 
 ## Files and data
@@ -74,10 +76,16 @@ edit).
 | `voices` **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |
 | `voices_rom` | The built-in voice bank (ROM1A), unpacked |
 | `waves` **S** | The operators' waves and their harmonic tables |
+| `algorithms` **S** | FM algorithms of a script's own (33-128) |
 | `tx81z` | An operator's TX81Z frequency, and the DX7 frequency nearest it |
 | `perffile` | Performance files and performance banks (the Pi's format) |
+| `tgpresets` | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | `perfjson` | Performances and TGs as JSON (the patch editor's exchange format) |
 | `json` | JSON text from Lua values and back |
+| `record` **S** | Recording the output to memory, and saving it as a WAV |
+| `recmidi` | The MIDI file beside a recording |
+| `smfplay` **S** | Plays a MIDI file in, as if it came in |
+| `storage` | USB drives: mounted as they are plugged in |
 | `fxparams` **G** | The effects' parameter tables, from the C++ (`tools/export-schema.sh`) |
 
 ## The interface
@@ -93,6 +101,20 @@ edit).
 | `menu/unison` | The menus' unison: a TG and the next ones play its voice, detuned and spread |
 | `display` **S** | What the display shows |
 | `pckeyboard` | Notes from a USB PC keyboard |
+| `keycodes` | A PC keyboard's key codes, by name |
+| `help` | The PC keyboard's keys, shown over the HDMI screen |
+
+## The HDMI screen
+
+| Module | What it does |
+|---|---|
+| `screen` **S** | The text screen: panes, colours, the log |
+| `panels` **S** | Panels of widgets on it: layouts, meters, tables |
+| `themes` | The panels' colour themes |
+| `menuview`, `menukeys` | The menus as an outline on the screen, and the PC keyboard's keys on them |
+| `screenui` | Which dashboard is shown, blanking, paging the log |
+| `screenconsole`, `lineedit` | The Lua console on the screen, and its line editor |
+| `cp437` **G** | The characters of code page 437 |
 
 ## Hardware and network
 
@@ -102,6 +124,8 @@ edit).
 | `i2c` **S** | I2C devices for scripts: ADCs, port expanders, LED drivers |
 | `spi` **S** | SPI devices for scripts: ADCs, shift registers, DACs |
 | `net` | Network bring-up, and the services as it comes and goes |
+| `hardware` **S** | Whether the controls, the display and the DAC are there; the unit's name |
+| `animals`, `words` | The names a unit and a session are given |
 | `osc` **S** | Open Sound Control over UDP |
 
 ## Third-party

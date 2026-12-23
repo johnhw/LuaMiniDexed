@@ -47,8 +47,8 @@ write.
   (`channel`, `volume`, `pan`, `pitch_bend`, `portamento`, `response`, ...)
   and its voice in `voice_data`.
 - `effects`, `tempo`, `midi_thru`, `load_scripts`: as in a performance file.
-- `mod` (the modulation matrix) and `scripts` (what scripts save) are kept
-  as they are. The editor doesn't edit them but writes them back unchanged.
+- `mod` (the modulation matrix), `gamepad` (game controller bindings) and
+  `scripts` (what scripts save) are kept as they are. The editor doesn't edit them but writes them back unchanged.
 
 ## A TG
 

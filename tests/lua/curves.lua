@@ -1,4 +1,4 @@
--- Test of the curves (src/curves.cpp, lua/curves.lua). Run with the
+-- Test of the curves (src/audio/curves.cpp, lua/curves.lua). Run with the
 -- console command "test curves".
 --
 -- Interpolation (md_curve_eval): every mode passes through the points and

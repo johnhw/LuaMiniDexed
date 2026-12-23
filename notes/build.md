@@ -191,7 +191,7 @@ Scripts are in `qemu/`. Run them from inside the QEMU clone:
 ```
 cd ~/build/MiniDexed-qemu
 qemu/build.sh            # configures circle-stdlib for QEMU if needed (~5 min first time), then builds src
-qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/config/minidexed.lua and src/config/performance.lua
+qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/config/minidexed.lua and tests/data/performance.lua
 qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 
@@ -213,6 +213,10 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 | `-d` | write QEMU guest errors and unimplemented-device accesses to `qemu/out/qemu-debug.log` |
 | `-m SOCK` | QEMU monitor on a unix socket |
 | `-L N` | Circle log level (default 4, debug) |
+| `-i FILE` | send FILE to the serial console (console commands) |
+| `-a OPTS` | add OPTS to the kernel command line, e.g. `trace=64` |
+| `-n FWD` | a USB network device, with host forwards FWD (`none` for none) |
+| `-u IMG` | a USB drive of the raw image IMG |
 
   Without `-t`, the serial port and QEMU monitor share the terminal:
   `Ctrl-A X` quits, `Ctrl-A C` toggles the monitor.
@@ -348,17 +352,17 @@ These changes also apply on real hardware:
   * `CLuaEngine::EmbeddedSearcher` inflates a module when it is required
     (`src/support/inflate.c`, a small decoder written for this) and checks its size
     and FNV-1a hash.
-  * `tests/test-inflate.sh` tests the decoder on the host. It round-trips
+  * `tests/host/inflate` tests the decoder on the host. It round-trips
     the Lua modules and generated data at every zlib level and strategy
-    (1040 streams), and feeds it truncated and corrupted streams under the
-    address and undefined behaviour sanitizers. A wrong length table entry
-    makes 81 streams fail.
+    and feeds it truncated and corrupted streams under the address and
+    undefined behaviour sanitizers.
 * **`require` order:** `SD:/lua/name.lua` or `SD:/lua/name/init.lua` first
   (`CLuaEngine::SDSearcher`), then the built-in module
-  (`CLuaEngine::EmbeddedSearcher`). The release puts every module on the SD
-  card (`lua/embed.py --sd`, with `SD:/lua/BUILD`, the build stamp), to be
-  edited without a rebuild; `qemu/make-sd.sh` does the same, so the tests run
-  from the SD card's copies. A module on the SD card that does not load (a
+  (`CLuaEngine::EmbeddedSearcher`). A release's card has none,
+  nor has the test card. `tools/deploy.py lua`, `lua.restore_modules` or
+  `SD_LUA=copies qemu/make-sd.sh` puts copies there, to be edited without a
+  rebuild (`lua/embed.py --sd` writes them, with `SD:/lua/BUILD`, the build
+  stamp). A module on the SD card that does not load (a
   syntax error) is logged and the built-in one is used. A `BUILD` that is not
   the kernel's (modules of an older release) logs a warning; with a
   `SD:/lua/MANIFEST`, the modules whose SHA-1 still matches it are skipped

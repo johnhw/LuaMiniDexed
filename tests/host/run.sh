@@ -7,6 +7,7 @@
 # failure's last 20 lines under it) and a summary.
 #
 # Usage: tests/host/run.sh [NAME...]   (e.g. schema waves; default: all)
+#        tests/host/run.sh --list      their names
 #   needs a host LuaJIT (tests/host/luajit.sh finds it), g++ and python3
 #
 # Exit status 0 if none failed.
@@ -20,6 +21,10 @@ done
 # A test's name: its folder's (waves), or its file's (schema)
 name() { case $1 in "$HOST"/*/*) basename "$(dirname "$1")" ;; *) basename "$1" .sh ;; esac; }
 
+if [ "$1" = --list ]; then
+	for t in "${TESTS[@]}"; do name "$t"; done
+	exit
+fi
 if [ $# -gt 0 ]; then
 	WANT=" $* " PICKED=()
 	for t in "${TESTS[@]}"; do [[ $WANT == *" $(name "$t") "* ]] && PICKED+=("$t"); done

@@ -4,7 +4,7 @@
 # dx7ii-test.cpp). Builds from the Synth_Dexed submodule with
 # MiniDexed's patches applied (as the build applies them). Needs g++.
 #
-# Usage: tests/host/tx81z/dx7ii-test.sh
+# Usage: tests/host/dx7ii/dx7ii-test.sh
 #
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)

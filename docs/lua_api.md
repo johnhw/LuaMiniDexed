@@ -156,6 +156,16 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
 | `console.add(name, fn, usage, description)` | A console command |
 
+## Recording: `record`, `smfplay`
+
+| Function | Does |
+|---|---|
+| `record.start()`, `record.stop()`, `record.toggle()` | Records the output to memory (`record.mode` in the settings); a stop in once mode saves too, with `record.save_on_stop` |
+| `record.save([name])`, `record.abort()` | Saves what is held to a new file (the sound waits meanwhile); stops a save |
+| `record.status()` | `state`, `mode`, `seconds`, `max_seconds`, `peak`, `clips`, `file` (the last saved), `next_file`... The hook point `record.changed` runs at each change of state |
+| `smfplay.play(path, opts)` | Plays a MIDI file as if it came in; `opts`: `loop`, `tempo`, `tracks`, `device`, `patch`, `record` ([Playing a MIDI file](using_lua.md#playing-a-midi-file)) |
+| `smfplay.stop()`, `smfplay.status()` | Stops it; its state, file, position and length |
+
 ## Hardware: `gpio`, `i2c`, `spi`, `hardware`, `gamepad`
 
 | Function | Does |

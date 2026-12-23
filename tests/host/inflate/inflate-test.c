@@ -1,7 +1,7 @@
-// Host test driver for src/inflate.c (see tests/test-inflate.sh):
-// test-inflate COMPRESSED EXPECTED   -> 0 if it inflates to EXPECTED
-// test-inflate COMPRESSED -          -> 0 if Inflate() reports an error
-#include "../src/support/inflate.h"
+// Host test driver for src/support/inflate.c (see inflate-test.sh):
+// inflate-test COMPRESSED EXPECTED   -> 0 if it inflates to EXPECTED
+// inflate-test COMPRESSED -          -> 0 if Inflate() reports an error
+#include "inflate.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,7 +24,7 @@ int main (int argc, char **argv)
 {
 	if (argc != 3)
 	{
-		fprintf (stderr, "usage: test-inflate COMPRESSED EXPECTED|-\n");
+		fprintf (stderr, "usage: inflate-test COMPRESSED EXPECTED|-\n");
 		return 2;
 	}
 	size_t nIn, nExpected = 0;
