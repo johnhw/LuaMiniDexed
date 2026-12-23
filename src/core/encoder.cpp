@@ -144,20 +144,20 @@ void CControlEncoder::Step (unsigned nLevels)
 	m_nState = ((m_nState << 2) | (nLevels & 3)) & 15;
 	m_nCount += Delta[m_nState];
 
-	int nSteps = 0;
-	if (m_nCount >= (int) m_nTransitions)
+	// A full step rests with both levels high: there, a detent if most of
+	// it was seen, and the count from 0 whatever was missed (a transition
+	// lost to a late interrupt put every later detent out of step)
+	bool bRest = m_nTransitions == 4 && nLevels == 3;
+	int nNeeded = bRest ? 2 : (int) m_nTransitions;
+	int nSteps = m_nCount >= nNeeded ? 1 : m_nCount <= -nNeeded ? -1 : 0;
+	if (nSteps != 0 || bRest)
 	{
-		nSteps = 1;
-	}
-	else if (m_nCount <= -(int) m_nTransitions)
-	{
-		nSteps = -1;
+		m_nCount = 0;
 	}
 	if (nSteps == 0)
 	{
 		return;
 	}
-	m_nCount = 0;
 
 	u8 Data[] = { MD_UI_CONTROL, (u8) (m_nIndex + 1), (u8) (s8) nSteps };	// (Lua's slot, from 1)
 	CLuaAPI::PushRaw (s_nEventDevice, MD_EV_UI, Data, sizeof Data);
