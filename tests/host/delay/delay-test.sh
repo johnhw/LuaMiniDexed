@@ -11,6 +11,6 @@ OUT=${TMPDIR:-/tmp}/delay-test.$$
 mkdir -p "$OUT"
 trap 'rm -rf "$OUT"' EXIT
 
-g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -o "$OUT/delay-test" \
+g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -I"$SRC/support" -o "$OUT/delay-test" \
 	"$HERE/delay-test.cpp" "$SRC/audio/effect_delay.cpp"
 "$OUT/delay-test"

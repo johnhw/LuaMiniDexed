@@ -11,6 +11,6 @@ OUT=${TMPDIR:-/tmp}/chorus-test.$$
 mkdir -p "$OUT"
 trap 'rm -rf "$OUT"' EXIT
 
-g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -o "$OUT/chorus-test" \
+g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -I"$SRC/support" -o "$OUT/chorus-test" \
 	"$HERE/chorus-test.cpp" "$SRC/audio/effect_chorus.cpp"
 "$OUT/chorus-test"

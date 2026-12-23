@@ -29,6 +29,6 @@ else
 fi
 
 # (the render tool's host headers stand in for Circle and CMSIS)
-g++ -O2 -std=c++14 -Wall -Wno-unused-function -I"$REPO/tools/render/hostinc" -I"$SRC/audio" "${FLAGS[@]}" \
+g++ -O2 -std=c++14 -Wall -Wno-unused-function -I"$REPO/tools/render/hostinc" -I"$SRC/audio" -I"$SRC/support" "${FLAGS[@]}" \
 	-o "$OUT/compressor-test" "$HERE/compressor-test.cpp" "$SRC/audio/effect_compressor.cpp"
 "$OUT/compressor-test"

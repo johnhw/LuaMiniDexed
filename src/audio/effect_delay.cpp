@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "effect_delay.h"
+#include "common.h"
 #include <math.h>
 
 static const float Pi = 3.14159265f;
@@ -33,11 +34,6 @@ const TEffectParameter CFeedbackDelay::Parameters[CFeedbackDelay::ParameterUnkno
 	{ "level", 0.0f, 4.0f, 0.0f, 0.01f, "", 0, 0 },		// off
 	{ "reverb_send", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },
 };
-
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return fValue < fMin ? fMin : fValue > fMax ? fMax : fValue;
-}
 
 CFeedbackDelay::CFeedbackDelay (float32_t fSampleRate)
 :	m_fSampleRate (fSampleRate),

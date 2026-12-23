@@ -11,6 +11,6 @@ OUT=${TMPDIR:-/tmp}/eq-test.$$
 mkdir -p "$OUT"
 trap 'rm -rf "$OUT"' EXIT
 
-g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -o "$OUT/eq-test" \
+g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -I"$SRC/support" -o "$OUT/eq-test" \
 	"$HERE/eq-test.cpp" "$SRC/audio/effect_eq.cpp"
 "$OUT/eq-test"

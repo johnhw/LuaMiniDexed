@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "effect_eq.h"
+#include "common.h"
 #include <math.h>
 
 static const double Pi = 3.14159265358979323846;
@@ -60,11 +61,6 @@ static const unsigned ParameterBand[CEqualizer::ParameterUnknown] =
 {
 	0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4
 };
-
-static float Clamp (float fValue, float fMin, float fMax)
-{
-	return fValue < fMin ? fMin : fValue > fMax ? fMax : fValue;
-}
 
 CEqualizer::CEqualizer (float32_t fSampleRate)
 :	m_fSampleRate (fSampleRate),
