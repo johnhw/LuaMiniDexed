@@ -1,0 +1,77 @@
+//
+// bulkfile.h
+//
+// A large file written fast (notes/recording.md, step 1's measurements):
+// its whole size reserved when it is created (f_expand if the volume has
+// that much in one piece, else f_lseek past the end), its runs of clusters
+// mapped (FatFs's fast seek), then written a run at a time straight to the
+// device with disk_write. f_write stops each write at a cluster's end,
+// which on a card with small clusters is a write a sector (0.4 MB/s
+// against 12-15). If the map does not fit (a very fragmented volume),
+// f_write it is.
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2026  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+#ifndef _bulkfile_h
+#define _bulkfile_h
+
+#include "runwriter.h"
+#include <fatfs/ff.h>
+
+class CBulkFile : public CRunWriter
+{
+public:
+	static const unsigned MapEntries = 65536;	// 256 KB: 32767 runs (a heap bucket's size)
+	static const unsigned MaxPath = 256;
+
+	CBulkFile (void);
+	~CBulkFile (void);
+
+	// Creates pPath (replacing one there), nBytes long. FR_OK, or why not:
+	// FR_DENIED if the volume has not the room (the file is not made)
+	FRESULT Open (const char *pPath, uint64_t nBytes);
+	bool IsOpen (void) const		{ return m_bOpen; }
+
+	// In order from the start, whole sectors (the last padded past the
+	// file's end)
+	bool Write (const void *pData, size_t nBytes);
+
+	// The directory entry written, the file closed
+	FRESULT Close (void);
+	// The file closed and removed (a save given up)
+	void Abort (void);
+
+	// How it is written: straight to the device (the runs it has), or with
+	// f_write (0 runs)
+	unsigned GetRuns (void) const		{ return m_nRuns; }
+
+private:
+	bool NextRun (uint64_t *pSector, uint64_t *pSectors);
+	bool WriteSectors (uint64_t nSector, const void *pData, unsigned nCount);
+
+private:
+	FIL m_File;
+	bool m_bOpen;
+	char m_Path[MaxPath];
+	DWORD *m_pMap;			// FatFs's map: its length, then (clusters, first) pairs, 0
+	unsigned m_nRuns;
+	unsigned m_nNextRun;		// the map's pair that comes next
+	uint64_t m_nContiguous;		// f_expand: the one run's first sector (else 0)
+	uint64_t m_nContiguousSectors;
+};
+
+#endif

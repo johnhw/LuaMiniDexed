@@ -1,0 +1,111 @@
+//
+// recorder.h
+//
+// The output recorded to RAM as it is played (notes/recording.md): the
+// audio core copies each chunk of the mix, as floats, into one buffer that
+// the main loop set aside. Two modes: once (from the start until stopped
+// or full) and loop (always the last N frames, wrapping round).
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2026  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+#ifndef _recorder_h
+#define _recorder_h
+
+#include <stddef.h>
+#include <stdint.h>
+
+class CRecorder
+{
+public:
+	enum TState
+	{
+		StateIdle,		// nothing held (or what was held is forgotten)
+		StateRecording,
+		StateFull,		// once: the buffer filled, recording stopped by itself
+		StateStopped,		// stopped: what is held can be saved
+		StateUnknown
+	};
+
+	CRecorder (void);
+	~CRecorder (void);
+
+	// The main loop's (core 0). The buffer: pBuffer of nFrames frames of
+	// nChannels floats, the caller's, kept until SetBuffer again (the heap
+	// does not take blocks this large back: the caller keeps one for the
+	// kernel's life). Only while not recording; what was held is forgotten.
+	void SetBuffer (float *pBuffer, size_t nFrames, unsigned nChannels);
+	size_t GetCapacity (void) const		{ return m_nCapacity; }
+	unsigned GetChannels (void) const	{ return m_nChannels; }
+
+	// bLoop: keep the last nFrames (loop) or stop when nFrames are held
+	// (once); nFrames 0 or over the capacity: the capacity. Only while not
+	// recording; what was held is forgotten.
+	bool Configure (bool bLoop, size_t nFrames);
+	bool IsLoop (void) const		{ return m_bLoop; }
+	size_t GetLimit (void) const		{ return m_nLimit; }
+
+	// From empty. false if there is no buffer.
+	bool Start (void);
+	// Stops recording; what is held stays (StateStopped, or StateFull as it
+	// was). bWait: the audio core runs on another core and may be inside
+	// Write: wait (at most nWaitMicros, as counted by pfnMicros) for it to
+	// take the stop. Single-core: Write and Stop never overlap.
+	void Stop (bool bWait = true, unsigned nWaitMicros = 50000,
+		   unsigned (*pfnMicros) (void) = 0);
+	// Forgets what is held (StateIdle), and stops recording.
+	void Clear (bool bWait = true, unsigned nWaitMicros = 50000,
+		    unsigned (*pfnMicros) (void) = 0);
+
+	TState GetState (void) const;
+	// The frames held, and recorded since Start (loop: more than are held)
+	size_t GetFrames (void) const;
+	uint64_t GetTotalFrames (void) const;
+	unsigned GetClips (void) const		{ return m_nClips; }	// samples over full scale
+	float GetPeak (void) const		{ return m_fPeak; }
+
+	// What is held, in order: at most two pieces (loop: the older end of
+	// the buffer, then its start). nPiece 0 or 1; false if there is none.
+	// Only when not recording.
+	bool GetPiece (unsigned nPiece, const float **ppSamples, size_t *pFrames) const;
+
+	// The audio core's: a chunk of the mix, interleaved, nChannels as the
+	// buffer's (else nothing is recorded). bSwapped: the left and right of
+	// a stereo chunk were swapped for the DAC (CConfig's ChannelsSwapped):
+	// they are put back, so the file has them as they are meant.
+	void Write (const float *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped);
+
+private:
+	float *m_pBuffer;
+	size_t m_nCapacity;			// frames
+	unsigned m_nChannels;
+	bool m_bLoop;
+	size_t m_nLimit;			// frames: once, the most; loop, the length
+
+	// Shared with the audio core: the main loop sets m_bRun (and clears
+	// m_bAcked) to start or stop; the audio core reads it at each Write,
+	// sets m_bAcked when it has seen a stop, and alone moves m_nTotal and
+	// m_State while recording. Each side's writes go before a
+	// DataMemBarrier, and its reads after one.
+	volatile bool m_bRun;
+	volatile bool m_bAcked;
+	volatile TState m_State;
+	volatile uint64_t m_nTotal;		// frames written since Start
+	volatile unsigned m_nClips;
+	volatile float m_fPeak;
+};
+
+#endif
