@@ -169,6 +169,15 @@ function M.run(log)
       local l = er and pane("inline"):read(1, er, 58) or ""
       check(l:find(" Plate ", 1, true) and l:find(" Dattorro ", 1, true), "the reverb's types: " .. l)
     end
+    -- a message: the last row, while it shows
+    menu.go("/TG1")
+    menu.message("Overwrite", "Saved", "Name")
+    panels.update(1)
+    check(line("short", 11):find("^Overwrite  Saved  Name ") ~= nil, "a message: " .. line("short", 11))
+    menu.dismiss()
+    panels.update(1)
+    check(not line("short", 11):find("Saved", 1, true), "and gone: " .. line("short", 11))
+
     local ok2, e2 = panels.show { widgets = { panels.menu(), panels.gap() } }
     check(not ok2 and tostring(e2):find("is its last", 1, true), "a menu not last refused: " .. tostring(e2))
 

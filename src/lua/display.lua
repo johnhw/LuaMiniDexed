@@ -51,8 +51,11 @@
 -- Anything else written to the display (M.raw, md_lcd_write, C++) makes
 -- the next write send the whole screen.
 --
--- A welcome (menu.lua's, the display.welcome setting) shows in place of
--- the writes, which go on underneath: when it ends, the last write shows.
+-- A message (menu.message) and a welcome (menu.lua's, the display.welcome
+-- setting) are layers over the writes, which go on underneath: when they
+-- end, the last write shows. The welcome is over the message.
+--   display.over(menu, param, value)   a message, laid out as a write; no
+--                             arguments: it ends
 --   display.welcome(lines)    shows lines (a list of strings), each centred
 --                             on the columns, the block on the rows; nil:
 --                             the welcome ends
@@ -111,6 +114,7 @@ M.ActivityNote, M.ActivityCC = "*", "~"
 M.ActivityTime = 150            -- ms
 local mark, mark_until = " ", 0
 local last = nil                -- the last write's arguments
+local over = nil                -- the message's, while it shows (M.over)
 local welcome = nil             -- the welcome's lines while it shows (M.welcome)
 local fit                       -- (below)
 
@@ -217,8 +221,10 @@ local shown = nil       -- what the display shows (M.update), nil: not known
 local pending = nil     -- the latest write, not sent yet
 local writes = -1       -- md_lcd_writes() after our last write
 
-local function rewrite()
-  if last then M.write(last[1], last[2], last[3], last[4], last[5]) end
+local show                      -- (below)
+local function rewrite()        -- (the top layer again)
+  local w = over or last
+  if w then show(w) end
 end
 
 -- A MIDI message arrived ("note" or "cc"): the mark shows it
@@ -272,8 +278,9 @@ local function send(columns, line1, line2, tail, extra)
   M.flush()
 end
 
-function M.write(menu, param, value, down, up)
-  last = { menu, param, value, down, up }
+-- Shows w, a write's arguments (under the welcome: only traced)
+function show(w)
+  local menu, param, value, down, up = w[1], w[2], w[3], w[4], w[5]
   if trace.enabled("lcd") then
     trace.write("lcd", "%s|%s|%s|%s%s", escape(menu), escape(param),
           escape(value), down and "<" or " ", up and ">" or " ")
@@ -300,6 +307,16 @@ function M.write(menu, param, value, down, up)
     end
   end
   send(columns, line1, line2, tail, extra)
+end
+
+function M.write(menu, param, value, down, up)
+  last = { menu, param, value, down, up }
+  if not over then show(last) end
+end
+
+function M.over(menu, param, value)
+  over = menu and { menu, param, value } or nil
+  rewrite()
 end
 
 -- Draws the screen again: the last write, the display.draw hook run anew

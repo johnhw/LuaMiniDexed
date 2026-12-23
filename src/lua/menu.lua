@@ -21,7 +21,10 @@
 --   menu.current()           the item shown and true, or the one highlighted
 --                            and false
 --   menu.path()              where the menus are ("/TG1/Cutoff")
---   menu.message(l1, l2, l3 [, ms])   a short message, then the screen again
+--   menu.message(l1, l2, l3 [, ms])   a short message over the menus, which go
+--                            on underneath (display.over)
+--   menu.dismiss()           it ends now: true if one showed
+--   menu.message_text()      its three lines while it shows, or nil
 --   menu.target_item(name, path), menu.value_item(spec),
 --   menu.command_item(spec), menu.submenu_item(name, items)
 --                            items for scripts (below)
@@ -63,7 +66,7 @@
 --   menu.set_value(v)        sets that value to v (held to its range, whole
 --                            if its step is), through its own setter, as
 --                            one step to undo: true, or nil and why
---   menu.shown_text()        the three lines last written to the display
+--   menu.shown_text()        the three lines the display shows
 --   menu.choices()           names to choose from (below), or nil
 --   menu.Pictures, menu.SwitchNames   how a value's kind is told (below)
 --   menu.ChoicesMax, menu.NamesMax   the most steps of a value with
@@ -132,12 +135,15 @@ M.Format = D.Format
 -- Then runs the menu.shown hook (menu, param, value): another view of the
 -- menus (the HDMI screen's, menuview.lua) redraws from the state
 local write = display.write
-local shown_lines = { "", "", "" }      -- the screen last written (M.shown_text)
+local shown_lines = { "", "", "" }      -- the screen last written
+local message = nil     -- the message over it: { line 1, 2, 3, time (its end), passive }
+-- The views redraw (the menu.shown hook): what shows changed
+local function shown_again() hooks.run("menu.shown", M.shown_text()) end
 local function screen(menu, param, value, ...)
   if learn.mode() and learn.listening() then menu = "Learn" end
   local r = write(menu, param, value, ...)
   shown_lines[1], shown_lines[2], shown_lines[3] = menu, param, value
-  hooks.run("menu.shown", menu, param, value)
+  shown_again()
   return r
 end
 
@@ -157,7 +163,6 @@ local s = {
   delete_mode = false, confirm_delete = false,
   selected_perf = 1, selected_perf_bank = 1,
   seen_perf_bank = nil, -- the bank listed when last looked at (perf_bank)
-  timer = nil,          -- { time, handler }
   store_bank = nil,     -- Store: the bank and voice chosen (nil: the TG's)
   store_voice = 1,
   confirm = false,      -- Randomize: Select again to do it
@@ -184,12 +189,6 @@ local function tg_set(tg, name, v)
   S.set(tg, name, v)
   flush()
 end
-
-local function start_timer(fn, ms)
-  s.timer = { time = sched.now() + (ms or M.MessageTime) * 1000, fn = fn }
-end
--- Back to the list once the message shown has had its time
-local function back_later() start_timer(function() handle(Back) end) end
 
 -- Redraws the screen shown (a view's change)
 local function redraw(event)
@@ -793,16 +792,14 @@ end
 
 -- An item for scripts that does something on Select:
 --   menu.command_item { name = "Store", run = fn(), format = fn() }
--- The line shows format() (again after run, unless run showed a message:
--- then when the message goes). run runs as the script that made the
--- item, as value_item's set does.
+-- The line shows format() (again after run). run runs as the script that
+-- made the item, as value_item's set does.
 function M.command_item(spec)
   local format = spec.format or function() return "" end
   local owner = hooks.owner_now()
   return { name = spec.name, handler = function(event)
     if event == Select then
       as_owner(owner, spec.run)
-      if s.timer then return end
     elseif not Redraw[event] then
       return
     end
@@ -945,6 +942,7 @@ Values[H.program] = {
 local function show_done(title, word, name, ask)
   local asked, refused
   local function done(ok, why)
+    handle(Update)              -- (what it changed: a name, the list)
     M.message(title, ok and word or "Error",
               ok and (name or asked:match("[^/]*$")) or tostring(why))
   end
@@ -1061,7 +1059,6 @@ local function perf_confirm_delete(event, value)
     if s.confirm_delete then
       show_done("", "Delete", "Completed",
                 function(done) return perfs.delete(value, s.delete_bank, done) end)
-      return false
     end
   else
     return false
@@ -1166,13 +1163,24 @@ Values[H.perf_bank] = {
   end,
 }
 
--- A short message, then the screen as it was (after ms, default
--- M.MessageTime). A timed screen's follow-up waiting (the Back after
--- Store) runs after it, not instead.
+-- A short message over the menus for ms (default M.MessageTime): they go on
+-- underneath, and show as they are then
 function M.message(menu, param, value, ms)
-  screen(menu, param, value, false, false)
-  local after = s.timer and s.timer.fn
-  start_timer(after or function() handle(Update) end, ms)
+  message = { menu, param, value, time = sched.now() + (ms or M.MessageTime) * 1000 }
+  display.over(menu, param, value)
+  shown_again()
+end
+
+function M.dismiss()
+  if not message then return false end
+  message = nil
+  display.over()
+  shown_again()
+  return true
+end
+
+function M.message_text()
+  if message then return message[1], message[2], message[3] end
 end
 
 -- A value an edit from outside moved (a CC, SysEx), shown as M.message
@@ -1183,9 +1191,9 @@ end
 local keys_until = 0
 local function edit_message(menu, param, value)
   if sched.now() < keys_until then return end
-  local passive = not s.timer or s.timer.passive
+  local passive = not message or message.passive
   M.message(menu, param, value)
-  if s.timer then s.timer.passive = passive end
+  message.passive = passive
 end
 
 -- The welcome (M.welcome). The input hook stays until an input comes
@@ -1198,11 +1206,6 @@ local quiet_until = 0           -- (sched.now's time)
 local function welcome_seen()
   local view = package.loaded.menuview
   return config.get("display.type") ~= "none" or (type(view) == "table" and view.views > 0)
-end
-
--- The views (the menu.shown hook) redraw: the welcome came or went
-local function shown_again()
-  hooks.run("menu.shown", shown_lines[1], shown_lines[2], shown_lines[3])
 end
 
 local function end_welcome()
@@ -1314,7 +1317,7 @@ do
   local E = {
     s = s, screen = screen, item_name = item_name, tg = this_tg, shortcut = shortcut,
     Values = Values, show_value = show_value,
-    value_handler = value_handler, back_later = back_later,
+    value_handler = value_handler,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
     note_value = note_value, noted = noted, note_whole = note_whole,
@@ -1470,11 +1473,9 @@ function H.store(event)
   elseif event == Select then
     local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
     if not ok then log.warn("store: %s", tostring(err)) end
-    flush()                     -- the redraw it asks for, before the message
-    screen("TG" .. tg, ok and "Stored" or "Error",
-      pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. S.voice_name(tg),
-      false, false)
-    back_later()
+    handle(Back)
+    M.message("TG" .. tg, ok and "Stored" or "Error",
+              pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. S.voice_name(tg))
     return
   elseif event ~= UpdateParameter then
     return
@@ -1498,9 +1499,9 @@ function H.randomize(event)
     if not all then first, last = this_tg(), this_tg() end
     note_whole(voices_undo(first, last))
     for t = first, last do S.voice_load(t, voices.random(random_voice)) end
-    flush()                     -- the redraw it asks for, before the message
-    screen(label, item_name(), all and "Done" or S.voice_name(this_tg()), false, false)
-    back_later()
+    local name = item_name()
+    handle(Back)
+    M.message(label, name, all and "Done" or S.voice_name(first))
     return
   else
     return
@@ -1545,7 +1546,7 @@ function H.learn(event)
       local e = list[learn_index]
       learn.forget(e.channel, e.cc)
       M.message("CC" .. e.cc, "Forgotten", e.name)
-      return
+      list = learn.list()
     elseif not Redraw[event] then
       return
     end
@@ -1562,8 +1563,9 @@ function H.learn(event)
   if event == Select then
     if what == "forget" then
       learn.forget()
-      screen(parent_name(), item_name(), "Done", false, false)
-      back_later()
+      local menu, name = parent_name(), item_name()
+      handle(Back)
+      M.message(menu, name, "Done")
       return
     end
     if learn.current() then learn.arm() end
@@ -1754,7 +1756,6 @@ function handle(event)
 end
 
 function flush()
-  if s.timer then return end    -- (a message shows: redrawn when it goes)
   local pending = S.take_pending()
   if pending ~= 0 then
     if bit.band(pending, PendingParameter) ~= 0 then handle(UpdateParameter) end
@@ -1762,33 +1763,18 @@ function flush()
   end
 end
 
--- Handles a menu event, then any redraws still asked for (tg_set and
--- setting_set do theirs at once). While a message shows (a timer, as
--- after Save or Store), a key first ends it, as its time would (back to
--- the menu, or the screen redrawn): a menu key does no more, so that it
--- does not act on a screen not yet seen (nor go back twice); the program,
--- bank, TG and Home keys then act as ever. A redraw keeps the message.
+-- Handles a menu event, then any redraws still asked for. While a message
+-- shows, a key ends it: a menu key does no more, so that it does not act on
+-- a screen not yet seen; the program, bank, TG and Home keys then act as
+-- ever. A redraw keeps the message.
 local Dismiss = { [Select] = true, [Back] = true, [StepDown] = true, [StepUp] = true,
       [PressAndStepDown] = true, [PressAndStepUp] = true }
 
--- The message showing ends, as its time would: true if one showed
-local function dismiss()
-  local t = s.timer
-  if not t then return false end
-  s.timer = nil
-  t.fn()
-  return true
-end
-
 function M.event(event)
-  if not Redraw[event] then keys_until = sched.now() + M.EditQuiet * 1000 end
-  if s.timer then
-    if Redraw[event] then return end
-    local passive = s.timer.passive
-    if dismiss() and Dismiss[event] and not passive then
-      flush()
-      return
-    end
+  if not Redraw[event] then
+    keys_until = sched.now() + M.EditQuiet * 1000
+    local passive = message and message.passive
+    if M.dismiss() and Dismiss[event] and not passive then return end
   end
   handle(event)
   flush()
@@ -1799,6 +1785,7 @@ end
 local function highlight(i)
   local menu = s.current
   if not menu or not menu[i] or unused(menu, i) then return false end
+  M.dismiss()
   for _ = 1, #menu do
     if s.selection == i then break end
     M.event(s.selection < i and StepUp or StepDown)
@@ -1816,7 +1803,7 @@ end
 -- taken. Returns true, or nil and a message (no more events are sent).
 function M.go(path)
   local rest = path
-  dismiss()                     -- (a message showing: it would use up the first event)
+  M.dismiss()                   -- (it would use up the first event)
   if rest:sub(1, 1) == "/" then
     M.event(Home)
     rest = rest:sub(2)
@@ -2023,15 +2010,18 @@ function M.value(r)
   return r
 end
 
--- The lines the menus last wrote: line 1, line 2, line 3 (the LCD's)
-function M.shown_text() return shown_lines[1], shown_lines[2], shown_lines[3] end
+-- The lines the LCD shows (a message's, else the menus' last): 1, 2, 3
+function M.shown_text()
+  local l = message or shown_lines
+  return l[1], l[2], l[3]
+end
 
 local set_record = {}
 function M.set_value(v)
   if type(v) ~= "number" or v ~= v then
     return nil, ("menu: %s is not a number"):format(tostring(v))
   end
-  dismiss()                     -- (a message showing ends, as a key ends it)
+  M.dismiss()                   -- (as a key ends it)
   local r = M.value(set_record)
   if not r then return nil, "menu: no value is shown" end
   local it, p = r.item, r.p
@@ -2070,7 +2060,7 @@ function M.choices()
              choose = function(k) highlight(ids[k]) end }
   end
   local it, up, tg = shown_where()
-  if not it or s.timer then return nil end
+  if not it then return nil end
   local V = source_of(it)
   if V and V.choices then
     local c = V.choices(it, up, tg)
@@ -2095,20 +2085,16 @@ function M.reset()
   build()
   s.parent, s.current = menus.root, menus.main
   s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
-  s.timer, s.input_active = nil, nil
+  s.input_active = nil
   cc_edit = nil
   if s.tgs == 1 then
     home()
   end
 end
 
--- Called from the main loop: the timers and redraws C++ asked for
+-- Called from the main loop: a message's end and the redraws asked for
 function M.tick()
-  local t = s.timer
-  if t and sched.now() >= t.time then
-    s.timer = nil
-    t.fn()
-  end
+  if message and sched.now() >= message.time then M.dismiss() end
   if cc_edit then show_cc_edit() end
 
   flush()

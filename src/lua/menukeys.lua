@@ -351,25 +351,20 @@ end
 local function open_now() return (select(2, menu.current())) end
 
 -- The highlighted item's screen opened, if the list is shown (a value is
--- edited there: the screen shows the list all the same). A message
--- showing is ended by the first Select (and may go back): then a second.
--- true if it is open.
+-- edited there: the screen shows the list all the same): true if it is
+-- (a message showing goes first: it would use up the event)
 local function open()
-  for _ = 1, 2 do
-    if open_now() then return true end
-    event("select")
-  end
+  if open_now() then return true end
+  menu.dismiss()
+  event("select")
   return open_now()
 end
 
--- The list again, from an item's screen (a message showing, ended first,
--- may need a second Back): true if it is
+-- The list again, from an item's screen
 local function to_list()
-  for _ = 1, 3 do
-    if not open_now() then return true end
-    event("back")
-  end
-  return not open_now()
+  if not open_now() then return end
+  menu.dismiss()
+  event("back")
 end
 
 -- A step of the value highlighted (its screen opened): n 1 up, -1 down

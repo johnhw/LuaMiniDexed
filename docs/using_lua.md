@@ -1089,7 +1089,9 @@ target's own; MIDI learn and undo work on it as on the menus' own items.
 
 `menu.submenu_item("Echo", { item, ... })` makes a submenu of items.
 
-`menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.
+`menu.message("Echo", "Repeats", "4")` shows a short message over the menus, which go on
+underneath: a key ends it (`menu.dismiss()` from code), else its time (`menu.MessageTime`
+ms, or a fourth argument). The HDMI screen's menu panel has it on its last row.
 
 `menu.welcome("Hello\nthere")` shows a welcome, as at power on (the `display.welcome`
 setting): each line centred, held over whatever the menus write until someone turns a

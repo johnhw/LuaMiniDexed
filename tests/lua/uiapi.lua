@@ -75,6 +75,27 @@ function M.run(log)
   menu.go("/TG1")
   menu.message("A", "message", "here")
   check("go under a message", menu.go("Voice") and menu.path(), "/TG1/Voice")
+  -- A message is over the menus: they go on underneath, and show then
+  menu.go("/TG1/Cutoff")
+  local cutoff = synth.get(1, "cutoff")
+  menu.message("A", "message", "here")
+  synth.set(1, "cutoff", 33)
+  menu.tick()
+  check("a message stays over a redraw", (select(2, menu.shown_text())), "message")
+  menu.event("up")
+  check("a key ends it, and does no more", synth.get(1, "cutoff") .. " "
+        .. select(3, menu.shown_text()), "33 33")
+  menu.message("A", "message", "here", 1)
+  local t = native.md_clock_us()
+  while native.md_clock_us() - t < 2000 do end
+  menu.tick()
+  check("its time ends it", menu.message_text(), nil)
+  synth.set(1, "cutoff", cutoff)
+  menu.message("A", "message", "here")
+  menu.event("tg_up")
+  check("a TG key acts too", menu.message_text() == nil and menu.path(),
+        native.md_tg_count() > 1 and "/TG2" or "/TG1/Cutoff")
+  menu.go("/TG1/Voice")
   -- a voice with a blank name shows as any other
   local name = synth.voice_name(1)
   menu.event("back")
