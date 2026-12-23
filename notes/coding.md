@@ -111,7 +111,7 @@ repeated here.
 
 - Each belongs to its owner, `hooks.owner_now()` when it is made, and goes on
   `hooks.on_release`. A replaced thing (a console command, an action, a named
-  response) is a chain — each entry's `.replaced` is the one before — and
+  response, a setting) is a chain — each entry's `.replaced` is the one before — and
   release takes the owner's entries out with `util.unstack`, so unloading in
   any order brings back what is left.
 - Notifications scripts may want are hook points, not a single callback field.

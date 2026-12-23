@@ -1195,7 +1195,8 @@ These settings set how the system recovers when something goes wrong:
 ### Changing settings while running
 
 A setting can be changed without editing the file: from the serial console with
-`set midi.program_change false`, or from a script with `config.set("reverb.size", 0.5)`.
+`set midi.program_change false`, or from a script with `config.set("reverb.size", 0.5)`
+(a script's goes back when it is unloaded).
 These apply at once:
 - the MIDI settings, except `midi.baud_rate` and `midi.headerless_sysex_voices` (read
   when the banks are listed, at boot);

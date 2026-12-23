@@ -14,7 +14,8 @@
 --     settings = { ["midi.program_change"] = false, ... } }   the settings
 --                               changed since boot (config.set); restoring
 --                               sets those and puts the others back as the
---                               settings file has them
+--                               settings file has them (what a script set
+--                               is not kept, and stays while it is loaded)
 --
 --   checkpoint.take([o])         the configuration now. o.performance =
 --                                false: all but its performance (the slow
@@ -76,13 +77,8 @@ function M.restore(cp)
   if type(cp) ~= "table" or type(cp.performance) ~= "table" then
     return nil, "not a checkpoint"
   end
-  local settings = type(cp.settings) == "table" and cp.settings or {}
-  for path in pairs(config.changes()) do                -- back to the file's
-    if settings[path] == nil then config.set(path, nil) end
-  end
-  for path, v in pairs(settings) do
-    local ok, err = config.set(path, v)
-    if not ok then fault.warn("checkpoint", err) end
+  for _, why in ipairs(config.restore(type(cp.settings) == "table" and cp.settings or {})) do
+    fault.warn("checkpoint", why)
   end
   if type(cp.master_volume) == "number" then
     synth.set_master_volume(math.floor(cp.master_volume))

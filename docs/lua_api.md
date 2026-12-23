@@ -138,7 +138,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
 | `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |
-| `config.get(path)`, `config.set(path, v)` | A setting while running: `"midi.program_change"` |
+| `config.get(path)`, `config.set(path, v)` | A setting while running: `"midi.program_change"` (a script's goes back when it is unloaded) |
 | `config.changes()`, `config.on_change(paths, fn)` | What changed; follow a setting |
 | `config.current` | Every setting, as a table |
 

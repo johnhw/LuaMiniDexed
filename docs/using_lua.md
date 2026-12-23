@@ -945,6 +945,11 @@ config.set("midi.program_change", nil)     -- back to the settings file's
 print(config.get("reverb.size"), config.changes())
 ```
 
+A setting a script changes is the script's, as its hooks are: when the script is unloaded
+(a System Reset unloads them all, then loads the boot's again) it goes back to what it was,
+unless the menus, the console or a CC set it since. `config.changes()` and the checkpoints
+leave out what scripts set.
+
 A module whose settings can change at once registers a handler,
 `config.on_change({ "mysection" }, function(cfg, path) ... end)`, next to the code
 that reads them: each built-in module does so at its end. A script can follow any
@@ -1399,7 +1404,8 @@ by such a list without changing the performance.
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, actions, console commands, named responses and SysEx handlers
-(`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
+(`midi.add_sysex`) go with it, and the settings it changed (`config.set`) go back to what
+they were. A module that keeps things for scripts registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,
