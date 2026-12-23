@@ -48,7 +48,7 @@ import { pickFile, isJSON, bankName, fileIO } from './files.js';
 import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
-import { slider } from './ui/slider.js';
+import { endRun, slider } from './ui/slider.js';
 import { useEngine } from './ui/egmodel.js';
 import { piProtocol } from './topi.js';
 import { midiHeader } from './ui/midiheader.js';
@@ -543,13 +543,15 @@ const refresh = () => {
 	status.textContent = last ? (last.changes.length === 1 ? last.changes[0].path : last.label) : '';
 };
 state.watch('#history', refresh);
-undo.addEventListener('click', () => reveal(state.undo()));
-redo.addEventListener('click', () => reveal(state.redo()));
+// (a run of steps still open, ended first: it is what undo takes back)
+const go = back => { endRun(); reveal(back ? state.undo() : state.redo()); };
+undo.addEventListener('click', () => go(true));
+redo.addEventListener('click', () => go(false));
 document.addEventListener('keydown', e => {
 	if (e.target.tagName === 'INPUT') return;
 	const k = e.key.toLowerCase();
-	if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); reveal(e.shiftKey ? state.redo() : state.undo()); }
-	else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); reveal(state.redo()); }
+	if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); go(!e.shiftKey); }
+	else if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); go(false); }
 	else if (e.altKey && /^Digit[0-9]$/.test(e.code)) {
 		const n = +e.code.slice(5);
 		if (n === 0) show('perf');

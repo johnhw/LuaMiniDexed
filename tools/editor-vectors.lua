@@ -14,10 +14,13 @@
 --   banks     bank of each file given, and to_bank of its tables:
 --             { name, data (hex), tables (its first two) and rebank
 --             (hex), or error = true }
+--   script_bank  to_bank of a voice on a script's algorithm: { table, bank
+--             (hex) }
 --   nearest   tx81z.nearest_dx7: { mode, x, coarse, fine }
 --   normal    a voice table as the Pi keeps it: to_table of from_table
---             (the tables above, and extensions): { table, normal } or
---             { table, error = true }
+--             (the tables above, extensions, and each of the schema's
+--             extension fields at its ends and past them): { table, normal }
+--             or { table, error = true }
 --   tgs       a JSON file's TG as the Pi reads it (perffile.parse) and
 --             exports it again (perfjson.tg): { tg, out, warnings (sorted;
 --             a voice_data warning cut to "tg[1].voice_data") }
@@ -58,6 +61,7 @@ local json = require("json").encode      -- (the Pi's own writer, on one line)
 local ffi = require "ffi"
 local patch = require "patch"
 local tx81z = require "tx81z"
+local util = require "util"
 
 local function hex(s, n)
   if type(s) ~= "string" then s = ffi.string(s, n) end
@@ -131,6 +135,12 @@ for i = 3, #arg do
             or { name = name, data = hex(data), error = true }
 end
 
+-- a script's algorithm in a bank
+do
+  local t = { name = "SCRIPT", algorithm = 40 }
+  out.script_bank = { table = t, bank = hex(assert(patch.to_bank({ t }, 1))) }
+end
+
 -- the nearest DX7 frequency of a TX81Z's
 for _, x in ipairs({ 0.5, 0.71, 0.78, 0.87, 1, 1.41, 1.57, 2.82, 3.14, 7.07, 12.25, 25.95, 31.99, 40, 0.25 }) do
   local _, c, f = tx81z.nearest_dx7(0, x)
@@ -160,6 +170,32 @@ for _, o in ipairs({
   { eg_shift = 96 }, { eg_shift = 48 }, { eg_shift = 12 }, { eg_shift = 30 },
   { wave = "W2", eg_shift = 24, amount_velocity = 2, tx81z = { mode = "fixed", coarse = 1 }, on = false },
 }) do normal_cases[#normal_cases + 1] = { ops = op(o) } end
+-- and each field the schema has in the extension (schema.json's rows), at
+-- its ends, and past them or not one of its choices: a new one is tried
+-- here unasked. The voice's own at the top, and in OP1's table
+do
+  local f = assert(io.open(repo .. "/patch_editor/site/schema.json", "rb"))
+  local schema = assert(require("json").decode(f:read("*a")))
+  f:close()
+  local function values(row)
+    if row.type == "bool" then return { true, false, 1 } end
+    if row.type == "number" then return { row.min, row.max, row.max + 1, row.min - 1 } end
+    local list = row.values or row.choices
+    return { list[1], list[2], list[#list], row.values and 7 or "nothing" }
+  end
+  for _, section in ipairs({ "op", "voice" }) do
+    for _, row in ipairs(schema[section]) do
+      for _, v in ipairs(schema.ext.at[row.path] and values(row) or {}) do
+        local t = {}
+        util.put(t, row.path, v)
+        normal_cases[#normal_cases + 1] = { ops = op(t) }
+        if section == "voice" then normal_cases[#normal_cases + 1] = t end
+      end
+    end
+  end
+  -- (both: the top's is the voice's)
+  normal_cases[#normal_cases + 1] = { random_pitch = 0, ops = op({ random_pitch = 3, key_curve = 2 }) }
+end
 for _, t in ipairs(normal_cases) do
   local v, ext = patch.from_table(t)
   out.normal[#out.normal + 1] = v and { table = t, normal = patch.to_table(v, ext) } or { table = t, error = true }
@@ -184,6 +220,7 @@ for _, tg in ipairs({
   { voice_data = epiano, pan = 200, detune = -100, volume = 1.5, channel = 17, mono = 1, delay_ms = 300,
     portamento = { mode = "Full_Time" }, compressor = { enabled = "yes" }, device = 3 },
   { voice_data = epiano, channel = "omni", velocity_low = 0, response = { velocity = { 0, 64, 127 } } },
+  { voice_data = epiano, channel = "OMNI" },
   { voice_data = epiano, bogus = 1, note_filter = { every = 2, bogus = 3 } },
   { voice_data = epiano, bank = 3, voice = 7, ops_on = 63 },
   { voice_data = onoff },
@@ -192,6 +229,9 @@ for _, tg in ipairs({
   { voice_data = voice({ algorithm = 129 }), pan = 10 },
   { voice_data = voice({ ops = op({ wave = "W5", tx81z = { mode = "fixed", coarse = 3 } }) }) },
   { voice_data = voice({ ops = op({ wave = "W5" }) }), ops = { [2] = { eg_shift = 24 } } },
+  { voice_data = voice({ random_pitch = 5, pitch_eg_range = 2 }), ops = { [2] = { key_curve = 4 } } },
+  { voice_data = voice({ random_pitch = 5 }), ops = { { random_pitch = 3, pitch_eg_velocity = true } } },
+  { voice_data = voice({ random_pitch = 5, pitch_eg_range = 0.5, pitch_eg_velocity = true }) },
   { voice_data = out.rom[11].bytes:gsub("..", "%0 "):sub(1, -2), ops = { [3] = { wave = "W6" } }, ops_on = 62 },
   { voice_data = out.rom[11].bytes:gsub("..", "%0 "):sub(1, -2) },
   { voice_data = 12 },

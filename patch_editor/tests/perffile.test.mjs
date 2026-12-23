@@ -10,6 +10,8 @@ import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
 import { dx7 } from '../site/js/dx7.js';
 import { perfFiles } from '../site/js/perffile.js';
+import { setTree } from '../site/js/library.js';
+import { createState } from '../site/js/state.js';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
 const M = await createEngine();
@@ -59,6 +61,8 @@ function busyEdit() {
 	const edit = F.read(demoText, 'performance').value;
 	const op = edit.tg[1].voice_data.ops[2];
 	Object.assign(op, { wave: 'noise', amount: 40, eg_shift: 24, amount_velocity: 3, tx81z: { mode: 'fixed', coarse: 8, fine: 2, range: 3 } });
+	edit.tg[1].voice_data.ops[1].key_curve = 4;	// (an operator's whole extension)
+	Object.assign(edit.tg[1].voice_data, { random_pitch: 5, pitch_eg_range: 2, pitch_eg_velocity: true });
 	edit.tg[1].voice_data.ops[4].width = 9;		// (a parameter of no wave chosen: left out)
 	edit.tg[2].voice_data.ops[0].tx81z = { mode: 'dx7', coarse: 4 };	// (the DX7's: left out)
 	edit.tg[2].voice_data.ops[1].on = false;
@@ -90,6 +94,28 @@ test('export, import, export: the same text', () => {
 	}
 });
 
+test('the TGs past the editor\'s: warned of if they play, and carried as they are', () => {
+	const file = JSON.parse(demoText);
+	const more = [{ channel: 3, voice_data: { name: 'NINTH', ops: [{ wave: 'W5' }, {}, {}, {}, {}, {}] }, detune: 4 }, {},
+		{ channel: 'off', bank: 2, voice: 7 }, { channel: 'OMNI', pan: 10, bogus: 1 }];
+	file.tg = [...file.tg, ...more];
+	const { value, warnings, note } = F.read(JSON.stringify(file), 'performance');
+	assert.deepEqual(warnings, []);
+	assert.match(note, /TG 9, 12 are not shown/);
+	assert.equal(value.tg.length, 8);
+	// loaded over the demo and back, as a pick does; then out again
+	const s = createState(F.read(demoText, 'performance').value);
+	setTree(s, '', value);
+	const out = F.text('performance', s.root), got = JSON.parse(out);
+	assert.equal(got.tg.length, 12);
+	assert.deepEqual(got.tg.slice(8), more);
+	assert.equal(got.more_tgs, undefined);
+	assert.equal(F.text('performance', F.read(out, 'performance').value), out);
+	setTree(s, '', F.read(demoText, 'performance').value);
+	assert.equal(JSON.parse(F.text('performance', s.root)).tg.length, 8);
+	assert.equal(F.read(demoText, 'performance').note, '');
+});
+
 test('what a file holds, and leaves out', () => {
 	const file = JSON.parse(F.text('performance', busyEdit()));
 	assert.deepEqual(Object.keys(file).slice(0, 3), ['format', 'kind', 'version']);
@@ -101,7 +127,10 @@ test('what a file holds, and leaves out', () => {
 	const op = file.tg[1].voice_data.ops[2];
 	assert.deepEqual([op.wave, op.amount, op.width, op.eg_shift, op.amount_velocity], ['noise', 40, 30, 24, 3]);
 	assert.deepEqual(op.tx81z, { mode: 'fixed', coarse: 8, fine: 2, range: 3 });
-	assert.equal(file.tg[1].voice_data.ops[4].width, undefined);
+	assert.equal(file.tg[1].voice_data.ops[1].key_curve, 4);
+	const v = file.tg[1].voice_data;
+	assert.deepEqual([v.random_pitch, v.pitch_eg_range, v.pitch_eg_velocity], [5, 2, true]);
+	assert.equal(v.ops[4].width, undefined);
 	assert.equal(file.tg[2].voice_data.ops[0].tx81z, undefined);
 	assert.equal(file.tg[2].voice_data.ops[1].on, false);
 	assert.deepEqual(file.mod, busyEdit().mod);

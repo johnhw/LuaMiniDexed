@@ -3,15 +3,17 @@
 // the Pi listens to every device; devices plugged in later are taken too.
 //
 //   const m = createMidiIn({ onMessage(data, inputName), onChange(),
-//                            request })   request: navigator.requestMIDIAccess
+//                            onLost(), request })
+//                     onLost: an input has gone (unplugged), with what it
+//                     held; request: navigator.requestMIDIAccess
 //   m.enable()        asks for access (a promise); then m.state is
 //                     'on', 'denied' (with m.error) or 'unsupported'
 //   m.disable()       'off': no input listened to
 //   m.state, m.inputs (the inputs' names), m.error
 
-export function createMidiIn({ onMessage, onChange = () => {}, request }) {
+export function createMidiIn({ onMessage, onChange = () => {}, onLost = () => {}, request }) {
 	request ??= globalThis.navigator?.requestMIDIAccess?.bind(globalThis.navigator);
-	let access = null;
+	let access = null, heard = [];		// (heard: the ids of the inputs listened to)
 	const m = { state: request ? 'off' : 'unsupported', inputs: [], error: null };
 	function attach() {
 		m.inputs = [];
@@ -22,6 +24,9 @@ export function createMidiIn({ onMessage, onChange = () => {}, request }) {
 				m.inputs.push(input.name || 'MIDI input');
 			} else input.onmidimessage = null;
 		}
+		const before = heard;
+		heard = m.state === 'on' ? [...access.inputs.keys()] : [];
+		if (m.state === 'on' && before.some(id => !heard.includes(id))) onLost();
 	}
 	m.enable = async () => {
 		if (!request) { m.state = 'unsupported'; onChange(); return; }

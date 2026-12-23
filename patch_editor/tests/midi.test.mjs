@@ -253,7 +253,8 @@ test('MIDI in: every input, those plugged in later, off again; refused and missi
 	const inputs = new Map([['a', { name: 'Keys' }]]);
 	const access = { inputs };
 	const got = [];
-	const m = createMidiIn({ onMessage: (data, name) => got.push([name, ...data]), request: async () => access });
+	let lost = 0;
+	const m = createMidiIn({ onMessage: (data, name) => got.push([name, ...data]), onLost: () => lost++, request: async () => access });
 	assert.equal(m.state, 'off');
 	await m.enable();
 	assert.equal(m.state, 'on');
@@ -264,7 +265,12 @@ test('MIDI in: every input, those plugged in later, off again; refused and missi
 	assert.deepEqual(m.inputs, ['Keys', 'Pads']);
 	inputs.get('b').onmidimessage({ data: [0x99, 36, 90] });
 	assert.deepEqual(got, [['Keys', 0x90, 60, 100], ['Pads', 0x99, 36, 90]]);
+	assert.equal(lost, 0);
+	inputs.delete('b');			// (unplugged: what it held is let go)
+	access.onstatechange();
+	assert.deepEqual([m.inputs, lost], [['Keys'], 1]);
 	m.disable();
+	assert.equal(lost, 1);
 	assert.equal(m.state, 'off');
 	assert.equal(inputs.get('a').onmidimessage, null);
 

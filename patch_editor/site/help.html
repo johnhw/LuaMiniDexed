@@ -88,7 +88,7 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <p>The header shows the range and the velocity. Notes are named as the Pi's menus name them, middle C (MIDI note 60) being C3: at first the Z key plays C2. The notes play on the MIDI channel of the TG whose tab is open, so every TG on that channel plays, as on the Pi. A TG whose channel is off plays alone.</p>
 <p>The header's <strong>Volume</strong> is the master volume (as the Pi's, 64 is -12 dB); <strong>Mod</strong> is the mod wheel, and <strong>Bend</strong> the pitch bend, which springs back when you let go.</p>
 <h2 id="midi-in-and-midi-files">MIDI in and MIDI files</h2>
-<p><strong>MIDI in</strong> plays the editor from a MIDI keyboard or controller connected to the computer. Click it; the browser asks whether the page may use MIDI devices. It then listens to every MIDI input, including ones plugged in later, and shows how many there are. Click it again to stop. Chrome, Edge and Firefox have MIDI; Safari doesn't. The editor remembers whether it was on.</p>
+<p><strong>MIDI in</strong> plays the editor from a MIDI keyboard or controller connected to the computer. Click it; the browser asks whether the page may use MIDI devices. It then listens to every MIDI input, including ones plugged in later, and shows how many there are; unplugging one lets go of the notes held. Click it again to stop. Chrome, Edge and Firefox have MIDI; Safari doesn't. The editor remembers whether it was on.</p>
 <p><strong>MIDI file…</strong> opens a MIDI file (<code>.mid</code>, type 0 or 1). <strong>Play</strong> plays it from the start and <strong>Stop</strong> stops it, letting go of its notes and pedals. <strong>Loop</strong> plays it round and round. The time played shows beside it. <strong>All notes off</strong> (Esc) stops it too.</p>
 <p>Both play as the Pi does:</p>
 <ul><li>
@@ -126,15 +126,15 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <table><thead><tr><th>Button</th><th>Where</th><th>Does</th></tr></thead><tbody>
 <tr><td><strong>Import…</strong></td><td>Header</td><td>Opens a performance file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export…</strong></td><td>Header</td><td>Saves the performance as a performance file (<code>.json</code>)</td></tr>
-<tr><td><strong>Export bank…</strong></td><td>Header</td><td>Saves the eight TGs' voices as a DX7 bank (<code>.syx</code>)</td></tr>
+<tr><td><strong>Export bank…</strong></td><td>Header</td><td>Saves the eight TGs' voices (TG 1 to TG 8) as a DX7 bank (<code>.syx</code>)</td></tr>
 <tr><td><strong>Pi over MIDI…</strong></td><td>Header</td><td>Sends the performance to the Pi over MIDI, gets the Pi's, or sends it a script (<a href="#to-and-from-the-pi">below</a>)</td></tr>
 <tr><td><strong>Import…</strong></td><td>A TG's tab</td><td>Opens a TG file (<code>.json</code>: the TG's settings and voice), a DX7 voice (<code>.syx</code>, into this TG), or a DX7 bank (<code>.syx</code>, into the bank list)</td></tr>
 <tr><td><strong>Export TG…</strong></td><td>A TG's tab</td><td>Saves this TG as a TG file (<code>.json</code>)</td></tr>
 <tr><td><strong>Export voice…</strong></td><td>A TG's tab</td><td>Saves this TG's voice as a DX7 single voice (<code>.syx</code>)</td></tr>
 </tbody></table>
-<p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift, the key curves, random pitch, the pitch EG's range and velocity). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
+<p>A DX7 file can't hold the extension (the operators' waves, the TX81Z frequencies, EG shift, the key curves, random pitch, the pitch EG's range and velocity), nor a script's algorithm (33-128: a bank has algorithm 1 in its place). An export that would leave any out says what and asks first. A performance or TG file keeps everything.</p>
 <p>A file is read as the Pi reads it: a value that isn't valid is reported and replaced by its default, and a number out of range is kept to its range.</p>
-<p>The editor has eight TGs. A performance with more keeps its first eight; on the Pi, TGs that a file leaves out are off. The parts of a performance the editor doesn't edit (the modulation matrix, what scripts saved) are kept and written back unchanged.</p>
+<p>The editor has eight TGs. A performance with more opens with its first eight; if any of the others plays, the editor says which. It doesn't show or play them, but keeps them, and exports and sends them back unchanged. So it does the other parts of a performance it doesn't edit (the modulation matrix, what scripts saved). On the Pi, TGs that a file leaves out are off.</p>
 <h2 id="to-and-from-the-pi">To and from the Pi</h2>
 <p><strong>Over MIDI:</strong> <strong>Pi over MIDI…</strong> talks to a Pi connected to this computer. Pick the Pi's MIDI output. The Pi must be connected both ways (USB, or a MIDI interface with both cables), since it answers each message; the browser asks first for MIDI with SysEx (Chrome, Edge and Firefox have it).</p>
 <ul><li>

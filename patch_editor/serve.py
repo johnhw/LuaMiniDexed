@@ -36,12 +36,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 		pass
 
 
+class Server(http.server.ThreadingHTTPServer):
+	# (on Windows, reusing an address lets two servers have one port, and
+	# the second would not move on to the next)
+	allow_reuse_address = os.name != "nt"
+
+
 def main():
 	port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
 	handler = functools.partial(Handler, directory=Site)
 	for p in range(port, port + 20):
 		try:
-			server = http.server.ThreadingHTTPServer(("127.0.0.1", p), handler)
+			server = Server(("127.0.0.1", p), handler)
 			break
 		except OSError:
 			continue

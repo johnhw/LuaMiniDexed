@@ -14,8 +14,8 @@
 //     io.saveDX7(voices, name)       a DX7 file of voices ([{ voice, what }]:
 //                                    one, a single voice dump; more, a
 //                                    bank), if what it leaves out (the
-//                                    operators' extension) is all right
-//                                    with the person
+//                                    extension, a script's algorithm) is
+//                                    all right with the person
 
 // a file the person picks: { name, bytes }, or null
 export function pickFile(accept) {
@@ -51,18 +51,19 @@ export function fileIO(files, DX7) {
 			alert(`${file.name} is ${e.message}.`);
 			return null;
 		}
-		if (got.warnings.length)
-			alert(`${file.name}: not valid, the default used:\n\n  ${got.warnings.join('\n  ')}`);
+		const said = got.warnings.length ? [`not valid, the default used:\n\n  ${got.warnings.join('\n  ')}`] : [];
+		if (got.note) said.push(got.note);
+		if (said.length) alert(`${file.name}: ${said.join('\n\n')}`);
 		return got.value;
 	}
 	function saveFile(kind, body, name) {
 		download(new Blob([files.text(kind, body)], { type: 'application/json' }), name, 'json');
 	}
 	// A DX7 file of voices (one: a single voice dump; more: a bank), if what
-	// it leaves out (the operators' extension) is all right with the person
+	// it leaves out (dx7.js's lost) is all right with the person
 	function saveDX7(voices, name) {
 		const lost = voices.flatMap(({ voice, what }) => DX7.lost(voice).map(l => `${what}${l}`));
-		if (lost.length && !confirm(`A DX7 file has no operator extension. This one leaves out:\n\n  ${lost.join('\n  ')}\n\nExport it all the same?`)) return;
+		if (lost.length && !confirm(`A DX7 file holds only what a DX7 has. This one leaves out:\n\n  ${lost.join('\n  ')}\n\nExport it all the same?`)) return;
 		try {
 			const bytes = voices.length === 1 ? DX7.toSysex(DX7.fromTable(voices[0].voice).bytes, 1)
 				: DX7.toBank(voices.map(v => v.voice), 1);

@@ -78,7 +78,7 @@ done
 # shellcheck disable=SC2086
 em++ -O3 -o "$SITE/engine.mjs" $OBJS \
 	-sMODULARIZE -sEXPORT_ES6 -sENVIRONMENT=web,worker,node \
-	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString,stringToNewUTF8 \
+	-sALLOW_MEMORY_GROWTH -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32,UTF8ToString \
 	-sEXPORTED_FUNCTIONS=_malloc,_free
 ls -la "$SITE"/engine.*
 

@@ -108,7 +108,7 @@ export function piDialog({ Pi, files, state, perfs, pickPerf }) {
 		}
 		const e = perfs.add(got.value, got.value.name);
 		pickPerf(e.value, e.label);
-		say(`Got “${got.value.name}” from the Pi${got.warnings.length ? ` (not valid here, the default used: ${got.warnings.join(', ')})` : ''}.`, got.warnings.length > 0);
+		say(`Got “${got.value.name}” from the Pi${got.warnings.length ? ` (not valid here, the default used: ${got.warnings.join(', ')})` : ''}.${got.note && ` ${got.note}`}`, got.warnings.length > 0);
 	}));
 	script.addEventListener('click', async () => {
 		const picked = await pickFile('.lua');

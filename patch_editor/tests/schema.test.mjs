@@ -64,6 +64,7 @@ test('the layout places every field, and only the schema\'s', () => {
 			else if (it.envelope) {		// its eight fields
 				const pre = it.path ? `${it.path}.` : '';
 				for (const w of ['rates', 'levels']) for (let i = 0; i < 4; i++) use(s, `${pre}${w}.${i}`);
+				if (it.envelope === 'pitch') assert.ok(schema.sections[s].has(it.range), 'a pitch envelope\'s range');
 			} else if (it.path) {
 				use(s, it.path);
 				if (it.names) assert.equal(it.names.length, schema.sections[s].get(it.path).choices.length,

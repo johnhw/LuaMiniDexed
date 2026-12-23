@@ -31,7 +31,8 @@
 //   then) }; or
 //   { row: [items] } (side by side); or
 //   { envelope: 'amp' | 'pitch', path } (the envelope, envelope.js, of
-//   the fields path.rates.0 .. path.levels.3; path '' for none); or
+//   the fields path.rates.0 .. path.levels.3; path '' for none; range:
+//   the field with a pitch envelope's range in octaves); or
 //   { widget: name, path } (the page's widget; with a path, it wraps
 //   that value's slider); or
 //   { heading } (a line of text).
@@ -167,7 +168,8 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			const [rates, levels] = sliderSpecs(p => schema.sections[s].get(p), eg(item),
 				kind === 'pitch' ? ' (50: no change)' : '');
 			const at = eg(item) ? join(root, item.path) : root;
-			return envelope({ kind, label: item.label, rates, levels }, state, at);
+			const range = item.range && { path: join(root, item.range), default: schema.sections[s].get(item.range).default };
+			return envelope({ kind, label: item.label, rates, levels, range }, state, at);
 		}
 		if (item.row) {
 			const row = document.createElement('div');

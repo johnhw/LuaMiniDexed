@@ -1,7 +1,9 @@
 // The edit's one state object, and the only way it changes: set(path,
 // value). Each change is recorded for undo; the changes between begin()
 // and end() (a drag, an import) are one step. Undo and redo put the values
-// back through the same path, so whatever shows a value hears of it.
+// back through the same path, so whatever shows a value hears of it. While
+// a step is open they do nothing, and return null (its changes are not yet
+// a step to take back).
 //
 // A path is the keys from the root, joined by dots: "tg.0.voice_data.ops.3.level".
 //
@@ -66,7 +68,7 @@ export function createState(root, { limit = Limit } = {}) {
 		if (step.changes.length) record(step);
 	}
 	function undo() {
-		const step = undos.pop();
+		const step = group ? null : undos.pop();
 		if (!step) return null;
 		for (const c of [...step.changes].reverse()) put(c.path, c.old);
 		redos.push(step);
@@ -74,7 +76,7 @@ export function createState(root, { limit = Limit } = {}) {
 		return step;
 	}
 	function redo() {
-		const step = redos.pop();
+		const step = group ? null : redos.pop();
 		if (!step) return null;
 		for (const c of step.changes) put(c.path, c.value);
 		undos.push(step);

@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engine, peaks } from './engine-api.mjs';
-import { segments, Amp, useEngine } from '../site/js/ui/egmodel.js';
+import { segments, Amp, Pitch, useEngine } from '../site/js/ui/egmodel.js';
 
 const rate = 48000;
 useEngine((await engine(rate)).M);
@@ -70,4 +70,10 @@ test('an attack takes the time the model gives', async () => {
 		assert.ok(Math.abs(got - near) < 0.1 * near + 2 * dt,
 			`rate ${r1}: engine ${got.toFixed(3)} s, model ${near.toFixed(3)} s`);
 	}
+});
+
+test('the pitch EG\'s semitones are its range\'s', () => {
+	const top = segments(Pitch, [99, 99, 99, 99], [99, 50, 50, 50])[0].to;
+	for (const range of [8, 2, 1, 0.5])
+		assert.ok(Math.abs(Pitch.semitones(top, range) - range * 6) < range * 0.1, `${range} octaves: ${Pitch.semitones(top, range)} st`);
 });

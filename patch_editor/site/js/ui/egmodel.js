@@ -8,7 +8,8 @@
 //   segments(kind, rates, levels) -> four segments, 1 to 4:
 //     { from, to, seconds, points: [[seconds, y], ...] }
 //   kind: Amp (y: 0 silent to 1 the peak, in the engine's log level, as
-//   the levels 0 to 99 are) or Pitch (y: -1 to 1, about four octaves).
+//   the levels 0 to 99 are) or Pitch (y: -1 to 1, half the range either way:
+//   Pitch.semitones(y, range in octaves)).
 //   Segment 4 starts at the key's release, from segment 3's level.
 //
 //   time(seconds) -> it, short: "4 ms", "0.35 s"
@@ -25,7 +26,7 @@ export function useEngine(engine) {
 export const Amp = { name: 'amp', id: 0, signed: false };
 export const Pitch = {
 	name: 'pitch', id: 1, signed: true,
-	semitones: y => y * 4 * 12,		// (y 1: four octaves)
+	semitones: (y, range) => y * range / 2 * 12,
 };
 
 export function segments(kind, rates, levels) {

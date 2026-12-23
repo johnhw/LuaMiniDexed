@@ -11,8 +11,9 @@
 // is one ed_render, but while asleep: after a second of silence (every
 // sample under Quiet, no note sounding, no batch waiting) the engine is not
 // run and the quanta are silence, until the next message with calls; going
-// to sleep is told to the page ({ idle: true }), which may then suspend the
-// AudioContext (audio.js).
+// to sleep is told to the page ({ idle: how many messages with calls have
+// come }), which may then suspend the AudioContext (audio.js), unless it has
+// sent another since. An engine that does not start is told as { error }.
 
 import createEngine from '../engine.mjs';
 import { createTimeline } from './timeline.js';
@@ -29,8 +30,9 @@ class Engine extends AudioWorkletProcessor {
 		this.timeline = createTimeline(calls => this.run(calls));
 		this.quiet = 0;			// quanta of silence in a row
 		this.asleep = false;
+		this.heard = 0;			// messages with calls
 		this.port.onmessage = ({ data }) => {
-			if (data.calls) this.wake();
+			if (data.calls) { this.heard++; this.wake(); }
 			if (data.wasm) this.start(data.wasm, data.tgs);
 			else if (data.cancel) { if (this.M) this.timeline.cancel(); }
 			else if (data.ask !== undefined) this.port.postMessage({ answer: data.ask, voices: this.voices() });
@@ -41,8 +43,10 @@ class Engine extends AudioWorkletProcessor {
 	}
 	async start(bytes, tgs) {
 		const M = await createEngine({
-			instantiateWasm(imports, done) {
-				WebAssembly.instantiate(bytes, imports).then(r => done(r.instance, r.module));
+			instantiateWasm: (imports, done) => {
+				// (a failure is not passed on by createEngine, which would wait for ever)
+				WebAssembly.instantiate(bytes, imports).then(r => done(r.instance, r.module))
+					.catch(e => this.port.postMessage({ error: `the engine did not start: ${e.message}` }));
 				return {};
 			},
 		});
@@ -103,7 +107,7 @@ class Engine extends AudioWorkletProcessor {
 		else if (++this.quiet * L.length >= QuietSeconds * sampleRate) {
 			if (this.voices().every(n => n === 0)) {
 				this.asleep = true;
-				this.port.postMessage({ idle: true });
+				this.port.postMessage({ idle: this.heard });
 			} else this.quiet = 0;
 		}
 		return true;

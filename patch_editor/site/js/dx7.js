@@ -13,7 +13,7 @@
 //                       voice's own is written
 //   d.toTable(bytes)    156 bytes as a voice table (no extension: a DX7
 //                       file has none)
-//   d.fromTable(t)      { bytes (156), ext: true if t has an operator
+//   d.fromTable(t)      { bytes (156), ext: true if t has an
 //                       extension, which a DX7 file leaves out }; what t
 //                       leaves out is INIT VOICE's. Throws if a value is
 //                       not valid
@@ -25,12 +25,15 @@
 //                       meanings: no tx81z mode is the DX7's frequency),
 //                       with its wave's name and parameters for its table:
 //                       { bytes, wave, p1, p2 }. Never throws: what is not
-//                       valid is the default
+//                       valid is the default, or kept to its range
+//   (an extension's fields are the schema's that have a byte in it,
+//   schema.ext.at: one added to voices.lua's rows needs nothing here)
 //   d.normalize(t, warn)  t as the Pi keeps it (patch.lua's to_table of its
-//                       from_table): every byte's field, and each
-//                       operator's extension checked and as to_table has
-//                       it (only what is not the default; a wave's
-//                       parameters all). Throws as from_table refuses;
+//                       from_table): every byte's field, and the
+//                       extension checked and as to_table has it (only
+//                       what is not the default; a wave's parameters
+//                       all; the voice's own, at the top). Throws as
+//                       from_table refuses;
 //                       warn(text), if given, hears of a wave not known
 //                       (which plays the sine)
 //
@@ -54,6 +57,7 @@ import { at, clamp, given, isTable, put, whole } from './util.js';
 
 export const OpSize = 21, Common = 126, NameOffset = 145, NameSize = 10, OpsOn = 155;
 export const VoiceSize = 156, PackedSize = 128, BankSize = 4096, PerBank = 32;
+const Algorithms = 32;			// (a DX7's; those past it are scripts')
 
 export function checksum(data, first = 0, n = data.length - first) {
 	let sum = 0;
@@ -106,6 +110,7 @@ export function pack(v) {
 		p[j + 16] = v[i + 19];
 	}
 	for (let k = 0; k <= 8; k++) p[102 + k] = v[126 + k];
+	if (p[110] >= Algorithms) p[110] = 0;	// (a script's: the first, as the editor plays it)
 	p[111] = (v[135] & 7) | ((v[136] & 1) << 3);
 	for (let k = 0; k < 4; k++) p[112 + k] = v[137 + k];
 	p[116] = (v[141] & 1) | ((v[142] & 7) << 1) | ((v[143] & 7) << 4);
@@ -138,16 +143,20 @@ const hex = n => n.toString(16).toUpperCase().padStart(2, '0');
 
 export function dx7(schema, { tx81zFreq } = {}) {
 	const S = schema.sections;
+	const waves = [...schema.waves.values()];
 	const byteFields = section => [...S[section].values()].filter(f => f.byte !== undefined);
 	const opFields = byteFields('op'), voiceFields = byteFields('voice');
-	const waveId = new Map([...schema.waves.values()].map(w => [w.name, w.id]));
 	const InitVoice = schema.initVoice;
-	// the extension's bytes by name; the TX81Z's frequency systems by
-	// number (dx7: 0) and its fields past the mode
+	// the extension: its bytes by name, and the fields that have one: an
+	// operator's, and the voice's own (in OP1's bytes). A byte of 0 is a
+	// field's default, the DX7's own
 	const Ext = schema.ext.at, ExtSize = schema.ext.size;
-	const systems = S.op.get('tx81z.mode').choices;
-	const SystemOf = mode => (given(mode) ? (systems.indexOf(mode) >= 0 ? systems.indexOf(mode) : undefined) : 0);
-	const txFields = [...S.op.keys()].filter(p => p.startsWith('tx81z.') && p !== 'tx81z.mode').map(p => p.slice(6));
+	const extFields = section => [...S[section].values()].filter(f => Ext[f.path] !== undefined);
+	const voiceExt = extFields('voice'), opExt = [...extFields('op'), ...voiceExt];	// (OP1's may have the voice's)
+	const TxMode = S.op.get('tx81z.mode');
+	const txFields = opExt.filter(f => f.path.startsWith('tx81z.') && f !== TxMode);
+	const waveOf = v => schema.waves.get(v) ?? waves.find(w => w.id === v);	// (by name, or id)
+	const slot = p => Ext[`p${p.slot}`];		// (a wave's parameter's byte)
 
 	// a field's largest byte, and each byte's
 	const hi = f => f.type === 'bool' ? 1 : f.type === 'choice' ? f.choices.length - 1 : f.max - f.shift;
@@ -155,22 +164,23 @@ export function dx7(schema, { tx81zFreq } = {}) {
 	for (let op = 0; op < 6; op++) for (const f of opFields) maxes[op * OpSize + f.byte] = hi(f);
 	for (const f of voiceFields) maxes[f.byte] = hi(f);
 
-	// patch.lua's to_byte and from_byte, by the field's type. (A choice
-	// but the mode may be its byte, as patch.lua takes it.)
+	// patch.lua's to_byte and from_byte, by the field's type. (A DX7
+	// choice but the mode may be its byte, as patch.lua takes it.)
 	function toByte(v, f) {
 		if (f.type === 'bool') return typeof v === 'boolean' ? +v : null;
-		if (f.type === 'choice' && (typeof v === 'string' || f.path === 'mode')) {
-			const i = typeof v === 'string' ? f.choices.indexOf(v) : -1;
-			return i >= 0 ? i : null;
+		let lo = f.min, max = f.max;
+		if (f.type === 'choice') {
+			const i = (f.values ?? f.choices).indexOf(v);
+			if (i >= 0) return i;
+			if (f.byte === undefined || f.path === 'mode') return null;
+			lo = 0; max = hi(f);
 		}
-		if (!Number.isInteger(v)) return null;
-		const b = v - f.shift;
-		return b >= 0 && b <= hi(f) ? b : null;
+		return Number.isInteger(v) && v >= lo && v <= max ? v - (f.shift ?? 0) : null;
 	}
 	function fromByte(b, f) {
 		if (f.type === 'bool') return b !== 0;
-		if (f.type === 'choice') return f.choices[b];
-		return b + f.shift;
+		if (f.type === 'choice') return (f.values ?? f.choices)[b];
+		return b + (f.shift ?? 0);
 	}
 
 	function toTable(v) {
@@ -189,63 +199,51 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		return t;
 	}
 
-	// an operator's extension as patch.lua's op_ext_from_table has it: its
-	// fields that make a byte other than 0 (what a DX7 file loses)
-	function opExt(o) {
-		const out = [];
-		if (o.wave !== undefined && waveId.get(o.wave) !== 0) out.push(`wave ${o.wave}`);	// (W1: none)
-		if (o.amount_velocity) out.push(`amount velocity ${o.amount_velocity}`);
-		if (isTable(o.tx81z) && SystemOf(o.tx81z.mode)) out.push(`TX81Z frequency (${o.tx81z.mode})`);
-		if (o.eg_shift !== undefined && o.eg_shift !== egShifts[0]) out.push(`EG shift ${o.eg_shift} dB`);
-		if (o.key_curve) out.push(`key curve ${o.key_curve}`);
-		return out;
-	}
-	// the voice's own extension fields (in OP1's bytes), as opExt
-	const pegRanges = S.voice.get('pitch_eg_range').values;
-	function voiceExt(t) {
-		const out = [];
-		if (t.random_pitch) out.push(`random pitch ${t.random_pitch}`);
-		if (t.pitch_eg_range !== undefined && t.pitch_eg_range !== pegRanges[0]) out.push(`pitch EG range ${t.pitch_eg_range} oct`);
-		if (t.pitch_eg_velocity === true) out.push('pitch EG by velocity');
-		return out;
-	}
-	const waveById = new Map([...schema.waves.values()].map(w => [w.id, w]));
-	const defaultWave = schema.waves.get(S.op.get('wave').default);
-	const egShifts = S.op.get('eg_shift').values;
-	const opMax = path => S.op.get(path).max;
-	function extBytes(o, t) {
+	// An operator's extension as bytes (patch.lua's op_ext_from_table),
+	// t the voice, for OP1's. bad(path, value) hears of what is not valid,
+	// and may throw; else it is kept to its range, or the default
+	function toExt(o, t, bad) {
+		o = { ...o };
+		for (const f of voiceExt) if (given(t?.[f.path])) o[f.path] = t[f.path];
 		const b = new Uint8Array(ExtSize);
-		if (isTable(t)) {		// (OP1's: the voice's own)
-			b[Ext.random_pitch] = clamp(whole(t.random_pitch ?? 0), 0, S.voice.get('random_pitch').max);
-			const r = pegRanges.indexOf(t.pitch_eg_range ?? pegRanges[0]);
-			b[Ext.pitch_eg_range] = r >= 0 ? r : 0;
-			b[Ext.pitch_eg_velocity] = t.pitch_eg_velocity === true ? 1 : 0;
+		for (const f of [...opExt, ...waveOf(o.wave)?.params ?? []]) {
+			const v = at(o, f.path) ?? f.default;
+			let x = f.path === 'wave' ? waveOf(v)?.id ?? null : toByte(v, f);
+			if (x === null) {
+				bad?.(f.path, v);
+				x = f.type === 'number' ? clamp(whole(v), f.min, f.max) : 0;
+			}
+			b[Ext[f.path] ?? slot(f)] = x;
 		}
-		if (!isTable(o)) return { bytes: b, wave: null };
-		const w = (typeof o.wave === 'number' ? waveById.get(o.wave) : schema.waves.get(o.wave)) ?? defaultWave;
-		b[Ext.wave] = w.id;
-		for (const [i, p] of w.params.entries()) {
-			const v = o[p.path] ?? p.default;
-			b[(p.slot ?? i + 1) === 1 ? Ext.p1 : Ext.p2] = clamp(whole(v), p.min ?? 0, p.max);
-		}
-		b[Ext.amount_velocity] = clamp(whole(o.amount_velocity ?? 0), 0, opMax('amount_velocity'));
-		const tx = isTable(o.tx81z) ? o.tx81z : null;
-		const system = tx ? SystemOf(tx.mode) ?? 0 : 0;
-		if (system) {
-			b[Ext['tx81z.mode']] = system;
-			for (const k of txFields) b[Ext[`tx81z.${k}`]] = clamp(whole(tx[k] ?? 0), 0, opMax(`tx81z.${k}`));
-		}
-		const shift = egShifts.indexOf(o.eg_shift ?? egShifts[0]);
-		b[Ext.eg_shift] = shift >= 0 ? shift : 0;
-		b[Ext.key_curve] = clamp(whole(o.key_curve ?? 0), 0, opMax('key_curve'));
-		return { bytes: b, wave: w.name, p1: b[Ext.p1], p2: b[Ext.p2] };
+		if (!b[Ext['tx81z.mode']]) for (const f of txFields) b[Ext[f.path]] = 0;	// (dx7: checked, not kept)
+		return b;
+	}
+	const extsOf = t => Array.from({ length: 6 }, (_, i) => toExt(t.ops?.[i], i === 0 ? t : null));
+	// and back (op_ext_to_table): the fields that are not the default
+	function fromExt(b) {
+		const out = {}, w = waveOf(b[Ext.wave]);
+		for (const f of opExt)
+			if (b[Ext[f.path]]) put(out, f.path, f.path === 'wave' ? w.name : fromByte(b[Ext[f.path]], f));
+		for (const p of w.params) out[p.path] = b[slot(p)];
+		if (out.tx81z) out.tx81z = { coarse: 0, fine: 0, ...(out.tx81z.mode === 'fixed' && { range: 0 }), ...out.tx81z };
+		return out;
+	}
+	function extBytes(o, t) {
+		const bytes = toExt(o, t);
+		return { bytes, wave: waveOf(bytes[Ext.wave]).name, p1: bytes[Ext.p1], p2: bytes[Ext.p2] };
 	}
 
 	function lost(t) {
 		const out = [];
-		if (isTable(t)) out.push(...voiceExt(t));
-		(Array.isArray(t?.ops) ? t.ops : []).forEach((o, i) => {
-			if (isTable(o)) for (const x of opExt(o)) out.push(`OP${i + 1}: ${x}`);
+		if (!isTable(t)) return out;
+		if (t.algorithm > Algorithms) out.push(`Algorithm ${t.algorithm} (a script's: a DX7 has ${Algorithms})`);
+		extsOf(t).forEach((b, i) => {
+			for (const f of opExt) {
+				const x = b[Ext[f.path]];
+				if (!x || txFields.includes(f)) continue;	// (the mode says it)
+				const v = f.path === 'wave' ? waveOf(x).name : f.type === 'bool' ? '' : f.choices?.[x] ?? x;
+				out.push(`${voiceExt.includes(f) ? '' : `OP${i + 1}: `}${f.label} ${v}`.trimEnd());
+			}
 		});
 		return out;
 	}
@@ -253,7 +251,6 @@ export function dx7(schema, { tx81zFreq } = {}) {
 	function fromTable(t) {
 		if (!isTable(t)) throw new Error('a voice table');
 		const v = InitVoice.slice();
-		let ext = false;
 		const set = (at, value, f, what) => {
 			if (value === undefined || value === null) return;
 			const b = toByte(value, f);
@@ -266,7 +263,7 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		};
 		const ops = t.ops;
 		if (ops !== undefined && ops !== null && !isTable(ops)) throw new Error('ops: a table of operators');
-		if (voiceExt(t).length) ext = true;
+		const exts = extsOf(t);
 		for (let op = 1; op <= 6; op++) {
 			const o = ops?.[op - 1];
 			if (o === undefined || o === null) continue;
@@ -276,11 +273,10 @@ export function dx7(schema, { tx81zFreq } = {}) {
 			lists(o, what);
 			for (const f of opFields) set(base + f.byte, at(o, f.path), f, what + f.path);
 			if (o.on === false) v[OpsOn] &= ~(1 << (6 - op));
-			if (opExt(o).length) ext = true;
 			// the DX7 frequency nearest a TX81Z's (tx81z.lua's dx7_of)
-			const x = extBytes(o).bytes, system = x[Ext['tx81z.mode']];
+			const x = exts[op - 1], system = x[Ext['tx81z.mode']];
 			if (system && tx81zFreq) {
-				const mode = systems[system] === 'fixed' ? 1 : 0;
+				const mode = TxMode.choices[system] === 'fixed' ? 1 : 0;
 				const [c, f] = nearestDX7(mode, tx81zFreq(x));
 				v[base + 17] = mode; v[base + 18] = c; v[base + 19] = f;
 			}
@@ -302,7 +298,7 @@ export function dx7(schema, { tx81zFreq } = {}) {
 				v[NameOffset + k] = c >= 32 && c < 127 ? c : 32;
 			}
 		}
-		return { bytes: v, ext };
+		return { bytes: v, ext: exts.some(b => b.some(x => x !== 0)) };
 	}
 
 	function toSysex(v, ch = 1) {
@@ -363,72 +359,34 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		}
 	}
 
-	// patch.lua's op_ext_from_table (not strict: a field that is no one's
-	// is let be), then op_ext_to_table: an operator's extension as the Pi
-	// keeps it, or null if it has none
-	const paramNames = new Set([...schema.waves.values()].flatMap(w => w.params.map(p => p.path)));
-	const wholeIn = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
-	function extTable(o, what, warn) {
-		let w = defaultWave, id = 0;
-		if (given(o.wave)) {
-			if (typeof o.wave !== 'string' && typeof o.wave !== 'number') throw new Error(`${what}wave: ${o.wave} is not a wave`);
-			w = typeof o.wave === 'number' ? waveById.get(o.wave) : schema.waves.get(o.wave);
-			if (w) id = w.id;
-			else warn?.(`${what}wave: no wave ${o.wave}: the sine`);
-		}
-		const params = {};
-		for (const p of w?.params ?? []) {
-			const v = given(o[p.path]) ? o[p.path] : p.default;
-			if (!wholeIn(v, p.min ?? 0, p.max)) throw new Error(`${what}${p.path}: ${v} is not valid`);
-			params[p.path] = v;
-		}
-		if (w) for (const k of Object.keys(o))
-			if (paramNames.has(k) && !(k in params) && given(o[k])) throw new Error(`${what}${k}: not a parameter of ${w.name}`);
-		const out = {};
-		let any = false;
-		if (id !== 0) { out.wave = w.name; any = true; }
-		for (const p of waveById.get(id)?.params ?? []) out[p.path] = Math.max(p.min ?? 0, Math.min(p.max, params[p.path] ?? 0));
-		if (given(o.amount_velocity)) {
-			if (!wholeIn(o.amount_velocity, 0, opMax('amount_velocity'))) throw new Error(`${what}amount_velocity: ${o.amount_velocity} is not valid`);
-			if (o.amount_velocity) { out.amount_velocity = o.amount_velocity; any = true; }
-		}
-		const tx = o.tx81z;
-		if (given(tx)) {
-			if (!isTable(tx)) throw new Error(`${what}tx81z: a table`);
-			const system = SystemOf(tx.mode);
-			if (system === undefined) throw new Error(`${what}tx81z.mode: ${tx.mode} is not ${systems.join(', ')}`);
-			const f = {};
-			for (const k of txFields) {
-				if (given(tx[k]) && !wholeIn(tx[k], 0, opMax(`tx81z.${k}`))) throw new Error(`${what}tx81z.${k}: ${tx[k]} is not valid`);
-				f[k] = system && given(tx[k]) ? tx[k] : 0;
-			}
-			for (const k of Object.keys(tx))
-				if (k !== 'mode' && !txFields.includes(k)) throw new Error(`${what}tx81z.${k}: not a field`);
-			if (system) {
-				const mode = systems[system];
-				out.tx81z = { mode, coarse: f.coarse, fine: f.fine };
-				if (mode === 'fixed' || f.range) out.tx81z.range = f.range;
-				any = true;
-			}
-		}
-		if (given(o.eg_shift)) {
-			if (!egShifts.includes(o.eg_shift)) throw new Error(`${what}eg_shift: ${o.eg_shift} is not ${egShifts.join(', ')}`);
-			if (o.eg_shift !== egShifts[0]) { out.eg_shift = o.eg_shift; any = true; }
-		}
-		return any ? out : null;
-	}
+	// (as patch.lua: strict of a wave's parameters and of tx81z's fields; a
+	// field that is no one's is let be)
+	const paramNames = new Set(waves.flatMap(w => w.params.map(p => p.path)));
 	function normalize(t, warn) {
 		if (isTable(t) && Array.isArray(t.ops))		// (no mode: ratio, as in a file)
 			t = { ...t, ops: t.ops.map(o => (isTable(o) && isTable(o.tx81z) && !given(o.tx81z.mode)
 				? { ...o, tx81z: { ...o.tx81z, mode: 'ratio' } } : o)) };
-		const { bytes } = fromTable(t);
-		const n = toTable(bytes);
-		for (let op = 1; op <= 6; op++) {
-			const o = t.ops?.[op - 1];
-			if (!given(o)) continue;
-			const x = extTable(o, `ops[${op}].`, warn);
-			if (x) Object.assign(n.ops[op - 1], x);
-		}
+		const n = toTable(fromTable(t).bytes);
+		n.ops.forEach((out, i) => {
+			const o = t.ops?.[i] ?? {}, what = `ops[${i + 1}].`;
+			const b = toExt(o, i === 0 ? t : null, (path, v) => {
+				if (path !== 'wave' || !['string', 'number'].includes(typeof v))
+					throw new Error(`${path in o ? what : ''}${path}: ${v} is not valid`);
+				warn?.(`${what}wave: no wave ${v}: the sine`);
+			});
+			const w = waveOf(o.wave ?? 0);		// (none: its parameters are not known)
+			for (const k of Object.keys(o))
+				if (w && given(o[k]) && paramNames.has(k) && !w.params.some(p => p.path === k))
+					throw new Error(`${what}${k}: not a parameter of ${w.name}`);
+			if (given(o.tx81z)) {
+				if (!isTable(o.tx81z)) throw new Error(`${what}tx81z: a table`);
+				for (const k of Object.keys(o.tx81z))
+					if (Ext[`tx81z.${k}`] === undefined) throw new Error(`${what}tx81z.${k}: not a field`);
+			}
+			Object.assign(out, fromExt(b));
+		});
+		for (const { path } of voiceExt)		// (the voice's own: at the top)
+			if (path in n.ops[0]) { n[path] = n.ops[0][path]; delete n.ops[0][path]; }
 		return n;
 	}
 
