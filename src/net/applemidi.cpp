@@ -415,8 +415,18 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 	const u8* const pMIDICommandSection = pBuffer + sizeof(TRTPMIDI);
 	size_t nRemaining = nSize - sizeof(TRTPMIDI);
 
-	// a packet ahead of the one expected (not one late, nor a repeat)
+	// A packet late or repeated (UDP over Wi-Fi: up to 256 behind) is
+	// dropped, and the sequence kept: a note on played after its note off,
+	// which came before it, hung. From further behind: a new count, taken.
 	const u16 nAhead = (u16) (pOutPacket->nSequence - (u16) nExpectedSequence);
+	if (nExpectedSequence >= 0 && nAhead >= 0xFF00)
+	{
+		LOGDBG("Packet %u late or repeated: dropped", pOutPacket->nSequence);
+		pOutPacket->nSequence = (u16) (nExpectedSequence - 1);
+		return true;
+	}
+
+	// a packet ahead of the one expected: some were lost
 	if (nExpectedSequence >= 0 && nAhead != 0 && nAhead < 0x8000)
 	{
 		size_t nJournal = 0;

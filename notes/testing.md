@@ -34,8 +34,10 @@ The list, and what each checks, is in `tests/README.md` (Host tests).
 
 The tools reach the Pi over the network: set `network.ftp = true` and
 `network.telnet = true`, and `MINIDEXED_IP`. Three things to know:
-- FTP's `QUIT` (or `BYE`) reboots the Pi: close the connection without it unless a
-  reboot is meant.
+- FTP's `SITE REBOOT` reboots the Pi (`tools/deploy.py reboot`); `QUIT` and `BYE` only
+  close. **But a kernel from before the review of 23 December 2026 reboots on `QUIT` and
+  `BYE`** (such a kernel answers 502 to `SITE X`, a newer one 501). Until a Pi (.233, say)
+  is known to run a newer kernel, close the connection without `QUIT`.
 - Telnet takes one client at a time: close one session before opening another.
 - Never print or overwrite `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of
   logs.
@@ -140,7 +142,7 @@ The tools reach the Pi over the network: set `network.ftp = true` and
 and put back after (the HDMI tests: `notes/hdmi-progress.md`); settings changed for a test are
 changed from the card's own file and put back. A kernel goes on the card only after the
 QEMU suite passed with it. Anything that could stop the boot is tried in QEMU first. FTP
-`QUIT` reboots the Pi (`deploy.py` closes without it). One telnet client at a time.
+`QUIT` reboots a Pi with an older kernel (above; `deploy.py` closes without it). One telnet client at a time.
 
 ## What the Pi 4 has shown (December 2026)
 

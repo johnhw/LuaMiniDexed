@@ -23,6 +23,7 @@
 #include "luaapi.h"
 #include "trace.h"
 #include "luaengine.h"
+#include "net/ftpworker.h"
 #include "net/telnet.h"
 #include <circle/device.h>
 #include <circle/koptions.h>
@@ -94,6 +95,10 @@ void CLuaAPI::Register (lua_State *L)
 	lua_setfield (L, -2, "LongBufferSize");
 	lua_pushnumber (L, MaxDevices);		// RegisterDevice's most
 	lua_setfield (L, -2, "MaxEventDevices");
+	lua_pushstring (L, RecoveryTempSuffix);	// (ftpworker.h)
+	lua_setfield (L, -2, "RecoveryTempSuffix");
+	lua_pushstring (L, RecoveryOldSuffix);
+	lua_setfield (L, -2, "RecoveryOldSuffix");
 	lua_newtable (L);			// trace = { synth = 1, ... } (lua/trace.lua)
 	for (const auto &C : TraceCategories)
 	{

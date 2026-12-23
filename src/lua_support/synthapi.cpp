@@ -706,6 +706,10 @@ int md_boot_button (void)
 
 void md_reboot (void)
 {
+#ifdef ARM_ALLOW_MULTI_CORE
+	// (mDNS's goodbye: sent while Reboot waits)
+	if (s_pSynth != 0) s_pSynth->GetNetwork ()->UnpublishAll ();
+#endif
 	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
 }
 
@@ -721,7 +725,7 @@ int md_tryboot (void)
 	{
 		return 0;
 	}
-	CBootGuard::Reboot ();
+	md_reboot ();
 	return 1;
 }
 
@@ -1335,10 +1339,13 @@ int md_net_udpmidi (unsigned nPort, uint32_t nSendIP)
 	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartUDPMIDI (nPort, nSendIP) ? 1 : 0;
 }
 
-int md_net_ftp (const char *pUser, const char *pPassword, unsigned nPort)
+int md_net_ftp (const char *pUser, const char *pPassword, unsigned nPort,
+		unsigned nPassiveFirst, unsigned nPassiveLast)
 {
 	if (pUser == 0 || pPassword == 0 || nPort == 0 || nPort > 65535) return 0;
-	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartFTP (pUser, pPassword, nPort) ? 1 : 0;
+	if (nPassiveFirst == 0 || nPassiveLast < nPassiveFirst || nPassiveLast > 65535) return 0;
+	return s_pSynth != 0 && s_pSynth->GetNetwork ()->StartFTP (pUser, pPassword, nPort,
+								  nPassiveFirst, nPassiveLast) ? 1 : 0;
 }
 
 int md_net_publish (const char *pName, const char *pType, unsigned nPort, const char *pText)
@@ -1510,7 +1517,7 @@ int md_net_ssid (char *, unsigned)			{ return -1; }
 unsigned md_net_state (void)				{ return 0; }
 int md_net_rtpmidi (const char *, unsigned)		{ return 0; }
 int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
-int md_net_ftp (const char *, const char *, unsigned)	{ return 0; }
+int md_net_ftp (const char *, const char *, unsigned, unsigned, unsigned) { return 0; }
 int md_net_publish (const char *, const char *, unsigned, const char *) { return 0; }
 void md_net_unpublish (const char *)			{ }
 int md_net_mdns_probe (const char *)			{ return 0; }

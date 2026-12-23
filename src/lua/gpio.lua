@@ -17,18 +17,20 @@
 -- (midi_led in minidexed.lua): C++'s MIDI handler flashes it.
 
 local native = require "native"
+local config = require "config"
+local hooks = require "hooks"
 local sched = require "sched"
 
 local M = {}
 
 local function no_pin(pin)
-  local used = type(pin) == "number" and require("config").pins_used[pin]
+  local used = type(pin) == "number" and config.pins_used[pin]
   if used then return nil, ("GPIO %d: %s uses it"):format(pin, used) end
   return nil, ("GPIO %s: not a pin (0..53)"):format(tostring(pin))
 end
 
 local function in_use(pin)
-  return require("config").pins_used[pin] ~= nil
+  return config.pins_used[pin] ~= nil
 end
 
 function M.read(pin)
@@ -56,7 +58,7 @@ function M.pulse(pin, ms, level)
   if not ok then return nil, err end
   -- the end of the pulse: the system's task, kept through a reset (as
   -- the script's, its release cancelled it: the pin stayed set)
-  local ok2, t = require("hooks").as(nil, sched.after, ms, function() M.write(pin, not high) end)
+  local ok2, t = hooks.as(nil, sched.after, ms, function() M.write(pin, not high) end)
   if not ok2 then M.write(pin, not high); error(t, 2) end
   t.keep = true
   return true

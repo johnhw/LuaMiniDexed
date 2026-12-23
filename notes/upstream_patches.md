@@ -49,7 +49,7 @@ applies and still does what it says.
 | `circle-tcp-window.diff` | Circle | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
 | `circle-usb-storage.diff` | Circle | a USB drive's start-up: no medium (an empty card reader) gives up at once, else it waits at most 2 s for the unit to be ready (was 10 s) | it runs in the main loop: an empty card reader held it 10 s at each plug-in (two: a watchdog reset), why USB storage was left out until recording needed it (storage.lua) |
 | `circle-usb-robust.diff` | Circle | USB descriptors checked before use (sizes, counts, strings) | a device with a bad descriptor halted the Pi or overran the stack |
-| `circle-usb-robust2.diff` | Circle | a HID device's and a hub's request made again after a transfer error | one error left a keyboard or a hub dead until replugged (DEV-D4, D5) |
+| `circle-usb-robust2.diff` | Circle | a HID device's and a hub's request made again after a transfer error; what the device held let go of meanwhile (a keyboard's keys, a pad's buttons: its sticks stay) | one error left a keyboard or a hub dead until replugged (DEV-D4, D5) |
 | `circle-usb-robust3.diff` | Circle | a USB MIDI IN endpoint that halts is reset and started again (xHCI) | one stall left a Pi 4's USB MIDI input dead (DEV-D6) |
 | `circle-usb-robust4.diff` | Circle | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
 | `circle-i2c-timeout2.diff` | Circle | the I2C hold after a timeout kept per bus and address | one timeout failed every I2C transfer for a second, the DAC's probe at boot too (DEV-D13) |
@@ -256,7 +256,8 @@ character, a busy wait on core 0, where Lua's MIDI handling waits behind it.
   (`m_nNextAddress`), moving it on after each character as the display does (one line:
   0x00-0x4F; two: 0x00-0x27 then 0x40-0x67, and back). A character where the counter
   already points goes without its address: a run of characters needs it once. A clear
-  sets the counter to 0; a font definition (CGRAM) makes it unknown, as does `Initialize`.
+  sets the counter to 0; a font definition (CGRAM) makes it unknown, as does `Initialize`, and an I2C transfer that fails (the
+  rest of a run then keeps its places; a character whose address was lost is left out).
 - **A byte in one I2C transfer.** The four expander bytes (high half with enable, without,
   low half with, without) go in one `Write`. The PCF8574 changes its pins at each byte, so
   each enable pulse lasts a byte's time (22.5 µs at 400 kHz; the HD44780 needs 0.45 µs).
@@ -288,6 +289,8 @@ four pages), 12 to 23 ms at 400 kHz, a busy wait on core 0. A clear sent it twic
 - A clear only clears the frame: the write's update sends it.
 - A whole-frame write (the first, and the driver's own `Print`, `Clear` and `Flip` with
   their immediate flag) sets the window back to the whole display first.
+- A transfer that fails (a loose lead) makes the copy invalid: the next write sends the
+  whole frame.
 - The frame buffer holds 132x64 (it held 128x64: an SSD1305's 132 columns at 64 rows ran
   32 bytes past it).
 

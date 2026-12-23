@@ -5,7 +5,11 @@
 // after each step, then a line of timings: the script runs it with Circle's
 // driver and with the patched one, and compares.
 //
-// Usage: hd44780-test COLUMNS ROWS STEPS SEED
+// With "lossy": one transfer of each run of characters is lost (a loose
+// lead): each cell must then hold what it held or its new character, never
+// another's; and the same run again must put it right.
+//
+// Usage: hd44780-test COLUMNS ROWS STEPS SEED [lossy]
 #include "hd44780device.h"
 #include <stdio.h>
 #include <string.h>
@@ -15,6 +19,7 @@ unsigned long g_nDelayUs = 0;
 
 struct Sim : CI2CMaster {
 	double bus_us = 0; unsigned long transfers = 0, bytes = 0;
+	int fail = 0;			// the transfer from now that is lost (0: none)
 	bool en = false, mode8 = true, two_lines = false, have_high = false, cgram = false;
 	u8 high = 0, ac = 0; u8 ddram[128]; u8 cg[64];
 	double last_done = -1e9, min_gap = 1e9, clear_gap = 1e9; bool last_clear = false;
@@ -47,6 +52,7 @@ struct Sim : CI2CMaster {
 		have_high = false; exec ((high << 4) | nib, rs, t);
 	}
 	int Write (u8, const void *p, unsigned n) override {
+		if (fail != 0 && --fail == 0) return -1;
 		transfers++; bytes += n;
 		double start = now ();
 		const u8 *b = (const u8 *) p;
@@ -66,9 +72,43 @@ static unsigned addr (unsigned x, unsigned y, unsigned cols) {
 	return base[y] + x + (y >= 2 ? cols : 0);
 }
 
+static int lossy (unsigned cols, unsigned rows, unsigned steps, std::mt19937 &rng) {
+	Sim sim;
+	CHD44780Device lcd (&sim, 0x27, cols, rows);
+	lcd.Initialize ();
+	lcd.Write ("\x1b[H\x1b[J\x1b[?25l", 12);
+	std::string shown (cols * rows, ' ');
+	auto check = [&] (unsigned k, const std::string &now) {
+		for (unsigned i = 0; i < cols * rows; i++) {
+			char c = sim.ddram[addr (i % cols, i / cols, cols)];
+			if (c == now[i] || c == shown[i]) continue;
+			printf ("step %u: column %u, row %u: '%c' (was '%c', written '%c')\n",
+				k, i % cols, i / cols, c, shown[i], now[i]);
+			return false;
+		}
+		return true;
+	};
+	for (unsigned k = 0; k < steps; k++) {
+		unsigned r = rng () % rows, c = rng () % (cols - 1), n = 1 + rng () % (cols - c - 1);
+		char esc[32]; snprintf (esc, sizeof esc, "\x1b[%u;%uH", r + 1, c + 1);
+		std::string s = esc, now = shown;
+		for (unsigned i = 0; i < n; i++) now[r * cols + c + i] = '!' + rng () % 94;
+		s += now.substr (r * cols + c, n);
+		sim.fail = 1 + rng () % (n + 2);
+		lcd.Write (s.data (), s.size ());
+		sim.fail = 0;
+		if (!check (k, now)) return 1;
+		lcd.Write (s.data (), s.size ());
+		shown = now;
+		if (!check (k, now)) return 1;
+	}
+	return 0;
+}
+
 int main (int argc, char **argv) {
 	unsigned cols = atoi (argv[1]), rows = atoi (argv[2]), steps = atoi (argv[3]);
 	std::mt19937 rng (atoi (argv[4]));
+	if (argc > 5) return lossy (cols, rows, steps, rng);
 	Sim sim;
 	CHD44780Device lcd (&sim, 0x27, cols, rows);
 	lcd.Initialize ();

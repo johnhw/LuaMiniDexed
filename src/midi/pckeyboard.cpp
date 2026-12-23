@@ -36,12 +36,9 @@ CPCKeyboard::CPCKeyboard (CMiniDexed *pSynthesizer, unsigned nIndex)
 	assert (nIndex < MaxKeyboards);
 	s_pThis[nIndex] = this;
 
-	m_Name[0] = '\0';
 	CString Name;
 	Name.Format ("ukbd%u", nIndex + 1);
-	strncpy (m_Name, Name, sizeof m_Name - 1);
-	m_Name[sizeof m_Name - 1] = '\0';
-	AddDevice (m_Name);
+	AddDevice (Name);
 }
 
 CPCKeyboard::~CPCKeyboard (void)
@@ -59,7 +56,7 @@ void CPCKeyboard::Process (boolean bPlugAndPlayUpdated)
 	if (m_pKeyboard == 0)
 	{
 		m_pKeyboard =
-			(CUSBKeyboardDevice *) CDeviceNameService::Get ()->GetDevice (m_Name, FALSE);
+			(CUSBKeyboardDevice *) CDeviceNameService::Get ()->GetDevice (GetDeviceName (), FALSE);
 		if (m_pKeyboard != 0)
 		{
 			static void (*const Handlers[MaxKeyboards]) (unsigned char, const unsigned char *) =

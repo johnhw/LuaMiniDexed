@@ -15,7 +15,7 @@
 #   kernel [FILE]      copy the Pi 4 kernel (default
 #                      ~/build/MiniDexed/sdcard/kernel8-rpi4.img), bring the
 #                      card's Lua modules up to date with it (lua-sync), and
-#                      reboot (FTP's BYE). --no-lua: the kernel only.
+#                      reboot. --no-lua: the kernel only.
 #   try [FILE]         a kernel on trial first, for a Pi nobody can power-cycle:
 #                      copied as kernel8-try.img, with tryboot.txt (config.txt
 #                      naming it), then booted once by the firmware's tryboot
@@ -39,7 +39,8 @@
 #                      written only once all of it has come)
 #   rm REMOTE          delete a file
 #   ls [REMOTE]        list a folder
-#   reboot             reboot (FTP's BYE)
+#   reboot             reboot (FTP's SITE REBOOT; BYE to an older kernel,
+#                      which has no SITE and reboots on BYE)
 #
 # A release has no Lua modules on the card: they are built into the kernel.
 # Copies in SD:/lua/ (put there with "lua", by qemu/make-sd.sh's
@@ -65,7 +66,8 @@
 # and password: --user and --password, else $MINIDEXED_FTP_USER and
 # $MINIDEXED_FTP_PASSWORD, else admin and admin (the settings
 # network.ftp_user and network.ftp_password; tools/live.py takes them from
-# the same variables). Closing the connection without BYE does not reboot.
+# the same variables). The connection is closed without BYE, on which a
+# kernel from before the review of 23 December 2026 reboots.
 
 import argparse
 import ftplib
@@ -133,18 +135,25 @@ def put(ftp, local, rpath):
 
 
 def close(ftp):
-	"""Ends the session without BYE (which would reboot)"""
+	"""Ends the session without BYE (on which an older kernel reboots)"""
 	try:
 		ftp.close()
 	except OSError:
 		pass
 
 
-def bye(ftp):
+def reboot(ftp):
+	"""Reboots: SITE REBOOT, or BYE if the server has no SITE (an older
+	kernel, which reboots on BYE)"""
 	try:
-		print(ftp.sendcmd("BYE"))
+		try:
+			print(ftp.sendcmd("SITE REBOOT"))
+		except ftplib.error_perm as e:
+			if not str(e).startswith("502"):
+				sys.exit(f"deploy: not rebooted: {e}")
+			print(ftp.sendcmd("BYE"))
 	except (ftplib.Error, OSError, EOFError):
-		pass
+		pass			# (gone before its reply came)
 	close(ftp)
 
 
@@ -357,7 +366,7 @@ def try_kernel(a):
 	print(f"trial ok: {got}; installing it")
 	ftp = connect(a.ip, a.port)
 	put(ftp, a.file, remote("kernel8-rpi4.img"))
-	bye(ftp)
+	reboot(ftp)
 	got = wait_build(a.ip, a.wait)
 	if got != new:
 		sys.exit(f"deploy: after installing, running: {got} (not {new})")
@@ -423,12 +432,12 @@ def main():
 			close(ftp)
 			sys.exit(1)
 		put(ftp, a.file, remote(os.path.basename(a.file)))
-		bye(ftp)
+		reboot(ftp)
 	elif a.cmd == "lua-sync":
 		kernel = os.path.join(a.clone, "sdcard", "kernel8-rpi4.img")
 		ok = lua_sync(ftp, a.clone, kernel if os.path.exists(kernel) else None)
 		if ok and not a.no_reboot:
-			bye(ftp)
+			reboot(ftp)
 		else:
 			close(ftp)
 		if not ok:
@@ -467,7 +476,7 @@ def main():
 		ftp.retrlines("LIST")
 		close(ftp)
 	elif a.cmd == "reboot":
-		bye(ftp)
+		reboot(ftp)
 
 
 if __name__ == "__main__":

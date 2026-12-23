@@ -27,7 +27,13 @@
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
 #include <circle/string.h>
-#include "mdnspublisher.h"
+
+// What a file's name has after it while a new one takes its place: the new
+// one, not whole yet, and the old one. lua/datafile.lua's too (to Lua:
+// native.constants.RecoveryTempSuffix and RecoveryOldSuffix), and nothing a
+// user names a file
+constexpr char RecoveryTempSuffix[] = ".md-tmp";
+constexpr char RecoveryOldSuffix[] = ".md-old";
 
 // The replies' codes (RFC 959)
 enum TFTPStatus
@@ -74,10 +80,11 @@ class CFTPWorker : protected CTask
 {
 public:
 	// pProtected: a FatFs path (the Wi-Fi settings, lua/net.lua's
-	// WPAConfig): a file of its name is never read nor renamed. The
-	// strings are kept as pointers.
+	// WPAConfig): a file of its name is never read nor renamed. PASV uses
+	// the ports nPassiveFirst to nPassiveLast in turn. The strings are
+	// kept as pointers.
 	CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const char* pExpectedPassword,
-		   const char* pProtected, CmDNSPublisher* pMDNSPublisher, const char* pHostname);
+		   const char* pProtected, u16 nPassiveFirst, u16 nPassiveLast);
 	virtual ~CFTPWorker() override;
 
 	virtual void Run() override;
@@ -85,8 +92,8 @@ public:
 	static u8 GetInstanceCount() { return s_nInstanceCount; }
 
 	// At boot, before the files are read: an upload a power cut stopped
-	// between its renames (Store) left NAME.old and no NAME: put back.
-	// A NAME.part beside NAME is what is left of a cut upload: removed.
+	// between its renames (Store) left NAME.md-old and no NAME: put back.
+	// A NAME.md-tmp beside NAME is what is left of a cut upload: removed.
 	// pFolder: e.g. "SD:/" (the firmware's and the network's files)
 	static void RecoverUploads(const char* pFolder);
 
@@ -134,6 +141,7 @@ private:
 	void ListFileNames(const char* pArgs);
 	void RenameFrom(const char* pArgs);
 	void RenameTo(const char* pArgs);
+	void Site(const char* pArgs);		// SITE REBOOT
 	void Bye(const char* pArgs);
 	void NoOp(const char* pArgs);
 
@@ -143,6 +151,7 @@ private:
 	const char* m_pExpectedUser;
 	const char* m_pExpectedPassword;
 	const char* m_pProtected;
+	u16 m_nPassiveFirst, m_nPassiveLast;
 
 	// TCP sockets
 	CSocket* m_pControlSocket;
@@ -171,15 +180,12 @@ private:
 	CString m_Folder;		// the current folder, as Join gives it
 	CString m_RenameFrom;		// RNFR's path, resolved
 
-	CmDNSPublisher* m_pmDNSPublisher;
-	const char* m_pHostname;	// the mDNS services' name (CNetwork's)
-
 	static void FormatLastModifiedDate(u16 nDate, char* pOutBuffer, size_t nSize);
 	static void FormatLastModifiedTime(u16 nDate, char* pOutBuffer, size_t nSize);
 
 	static const TFTPCommand Commands[];
 	static u8 s_nInstanceCount;
-	static u8 s_nNextPassivePort;
+	static u16 s_nPassivePorts;	// used so far (one a transfer)
 };
 
 #endif

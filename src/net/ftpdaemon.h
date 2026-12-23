@@ -25,16 +25,15 @@
 
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
-#include "mdnspublisher.h"
 
 class CFTPDaemon : protected CTask
 {
 public:
 	// On TCP port nPort. pProtected: a file never read (CFTPWorker).
-	// pHostname: the mDNS services' name, withdrawn before a reboot. The
-	// strings are kept as pointers.
+	// Transfers use the ports nPassiveFirst to nPassiveLast. The strings
+	// are kept as pointers.
 	CFTPDaemon(const char* pUser, const char* pPassword, const char* pProtected, u16 nPort,
-		   CmDNSPublisher* pMDNSPublisher, const char* pHostname);
+		   u16 nPassiveFirst, u16 nPassiveLast);
 	virtual ~CFTPDaemon() override;
 
 	bool Initialize();
@@ -49,8 +48,7 @@ private:
 	const char* m_pPassword;
 	const char* m_pProtected;
 	u16 m_nPort;
-	CmDNSPublisher* m_pmDNSPublisher;
-	const char* m_pHostname;
+	u16 m_nPassiveFirst, m_nPassiveLast;
 };
 
 #endif

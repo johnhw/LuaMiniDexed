@@ -1,0 +1,132 @@
+-- tests/host/net.lua (net.sh runs it): lua/net.lua's service list and mDNS
+-- name with the natives stubbed: ports, refusals, what is published, and a
+-- link that drops while a new name is being chosen.
+package.path = arg[1] .. "/src/lua/?.lua"
+
+local settings = { network = { enabled = true, dhcp = true, mdns = true, hostname = "MiniDexed",
+  type = "ethernet", rtp_midi = true, ftp = true, telnet = true, udp_midi = false, osc = false,
+  syslog = false, telnet_port = 23, udp_midi_port = 1999, osc_port = 8000,
+  ftp_user = "a", ftp_password = "b" } }
+
+local did, link, probe, conflict, clock      -- what net.lua did; the stubs' state
+local function note(fmt, ...) did[#did + 1] = fmt:format(...) end
+local native = setmetatable({
+  md_net_state = function() return 0 end,
+  md_net_ip = function() return 0 end,
+  md_net_running = function() return link and 1 or 0 end,
+  md_clock_us = function() clock = clock + 1e5 return clock end,
+  md_net_mdns_probe = function(name) note("probe %s", name) return 1 end,
+  md_net_mdns_probe_state = function() return probe end,
+  md_net_mdns_conflict = function() local c = conflict conflict = 0 return c end,
+  md_net_publish = function(name, kind, port) note("publish %s %s %d", name, kind, port) return 1 end,
+  md_net_unpublish = function(name) note("unpublish %s", name) end,
+  md_net_rtpmidi = function(_, port) note("rtp %d", port) return 1 end,
+  md_net_ftp = function(_, _, port, first, last) note("ftp %d %d-%d", port, first, last) return 1 end,
+  md_net_telnet = function(port) note("telnet %d", port) return port ~= 99 and 1 or 0 end,
+}, { __index = function() return function() return 1 end end })
+
+package.preload.native = function() return native end
+package.preload.config = function() return { current = settings, default = function() return "" end } end
+package.preload.fault = function()
+  return { warn = function(_, text) note("warn %s", text) end,
+           call = function(where, fn, ...)
+             local r = { pcall(fn, ...) }
+             if not r[1] then note("fault %s", where) end
+             return unpack(r, 1, 4)
+           end }
+end
+package.preload.hooks = function() return { run = function(point, _, name) note("%s %s", point, name) end } end
+package.preload.util = function()
+  local log = setmetatable({ warn = function() end }, { __call = function() end })
+  return { logger = function() return log end }
+end
+package.preload.hardware = function()
+  return { animal = "Llama", serial8 = "a1b2c3d4", clean = function(name) return name end }
+end
+
+-- A fresh net.lua, brought up with network settings changed as in change;
+-- prepare(net) before it starts
+local function up(change, prepare)
+  package.loaded.net = nil
+  did, link, probe, conflict, clock = {}, true, 2, 0, 0
+  local was = {}
+  for k, v in pairs(change) do was[k], settings.network[k] = settings.network[k], v end
+  local net = require "net"
+  if prepare then prepare(net) end
+  net.start(settings)
+  for _ = 1, 3 do net.tick() end
+  for k in pairs(change) do settings.network[k] = was[k] end
+  return net
+end
+
+local failed = 0
+local function check(what, want)
+  local got = table.concat(did, "\n")
+  want = table.concat(want, "\n")
+  if got ~= want then
+    failed = failed + 1
+    print(("FAILED %s:\n%s\n(expected)\n%s"):format(what, got, want))
+  end
+  did = {}
+end
+local function service(net, name)
+  for _, s in ipairs(net.Services) do if s.name == name then return s end end
+end
+local Each = " (each service needs its own port)"
+
+up {}
+check("as set", { "probe MiniDexed", "rtp 5004", "ftp 21 9000-9015", "telnet 23",
+  "publish MiniDexed _apple-midi._udp 5004", "publish MiniDexed _ftp._tcp 21",
+  "publish MiniDexed _telnet._tcp 23", "net.up MiniDexed" })
+
+up({ telnet_port = 21, rtp_midi = false }, function(net) service(net, "FTP").port = 2121 end)
+check("FTP moved, telnet on 21", { "probe MiniDexed", "ftp 2121 9000-9015", "telnet 21",
+  "publish MiniDexed _ftp._tcp 2121", "publish MiniDexed _telnet._tcp 21", "net.up MiniDexed" })
+
+up({ telnet_port = 21, rtp_midi = false })
+check("telnet on FTP's port: refused, not published", { "probe MiniDexed", "ftp 21 9000-9015",
+  "warn telnet not started: TCP port 21 is FTP's too" .. Each,
+  "publish MiniDexed _ftp._tcp 21", "net.up MiniDexed" })
+
+up({ telnet_port = 99, rtp_midi = false, ftp = false })
+check("telnet's port not free: not published", { "probe MiniDexed", "telnet 99",
+  "warn telnet not started: TCP port 99 not free (network.telnet_port)", "net.up MiniDexed" })
+
+up({ osc = true, osc_port = 8001, ftp = false, telnet = false },
+   function(net) service(net, "RTP-MIDI").port = 8000 end)
+check("RTP-MIDI moved onto OSC's port", { "probe MiniDexed", "rtp 8000",
+  "warn OSC not started: UDP port 8001 is RTP-MIDI's too" .. Each,
+  "publish MiniDexed _apple-midi._udp 8000", "net.up MiniDexed" })
+
+up({ rtp_midi = false, ftp = false }, function(net)
+  local function start() note("mine") end
+  net.Services[#net.Services + 1] = { name = "mine", start = start,
+    ports = function() return { "tcp:23" } end }
+  net.Services[#net.Services + 1] = { name = "bad", start = start, ports = function() error "x" end }
+end)
+check("a script's own services", { "probe MiniDexed", "telnet 23",
+  "warn mine not started: TCP port 23 is telnet's too" .. Each, "fault net bad", "mine",
+  "publish MiniDexed _telnet._tcp 23", "net.up MiniDexed" })
+
+-- Another host claims the name; the link drops and comes back during the
+-- probe of the next one, which is then sent again
+local net = up {}
+did = {}
+conflict, probe = 1, 1
+net.tick()
+check("a conflict", { "unpublish MiniDexed", "probe MiniDexed-Llama" })
+link = false
+for _ = 1, 50 do net.tick() end
+check("the link down", { "unpublish MiniDexed" })
+link = true
+net.tick()
+net.tick()
+check("the link back", { "probe MiniDexed-Llama" })
+probe = 2
+net.tick()
+net.tick()
+check("the name chosen", { "publish MiniDexed-Llama _apple-midi._udp 5004",
+  "publish MiniDexed-Llama _ftp._tcp 21", "publish MiniDexed-Llama _telnet._tcp 23", "net.up MiniDexed-Llama" })
+
+print(failed == 0 and "net: all passed" or ("net: %d failed"):format(failed))
+os.exit(failed == 0 and 0 or 1)

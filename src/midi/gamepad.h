@@ -73,7 +73,6 @@ private:
 
 private:
 	unsigned m_nIndex;
-	char m_Name[8];			// upadN
 	CUSBGamePadDevice * volatile m_pDevice;
 	boolean m_bPresent;		// a device, or a test's state
 	md_pad_state m_State;		// pressed, released: since the last read

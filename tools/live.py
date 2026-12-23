@@ -151,7 +151,7 @@ def main():
 	except KeyboardInterrupt:
 		pass
 	finally:
-		deploy.close(ftp)		# (not BYE: that reboots)
+		deploy.close(ftp)		# (not BYE: an older kernel reboots on it)
 
 
 if __name__ == "__main__":

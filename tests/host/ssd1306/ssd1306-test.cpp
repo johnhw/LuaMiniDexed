@@ -5,7 +5,11 @@
 // display shows after each step, then the bytes sent: the script runs it
 // with Circle's driver and with the patched one, and compares.
 //
-// Usage: ssd1306-test WIDTH HEIGHT STEPS SEED
+// With "lossy": the first or second transfer of a write fails (a loose
+// lead), then the same write again: a second display, whose transfers all
+// arrive, must show the same.
+//
+// Usage: ssd1306-test WIDTH HEIGHT STEPS SEED [lossy]
 #define private public		// (the frame buffer's size, below)
 #include "ssd1306device.h"
 #undef private
@@ -18,6 +22,7 @@ unsigned long g_nDelayUs = 0;
 
 struct Sim : CI2CMaster {
 	unsigned long bytes = 0;
+	int fail = 0;			// the transfer from now that fails (0: none)
 	u8 ram[8][132];
 	unsigned c0 = 0, c1 = 131, p0 = 0, p1 = 7, col = 0, page = 0;
 	int pending = 0; u8 cmd = 0; u8 args[2]; int nargs = 0;
@@ -45,6 +50,7 @@ struct Sim : CI2CMaster {
 		if (++col > c1) { col = c0; if (++page > p1) page = p0; }
 	}
 	int Write (u8, const void *p, unsigned n) override {
+		if (fail != 0 && --fail == 0) return -1;
 		bytes += 1 + n;
 		const u8 *b = (const u8 *) p;
 		unsigned i = 0;
@@ -59,6 +65,35 @@ struct Sim : CI2CMaster {
 	}
 };
 
+static std::string text (std::mt19937 &rng) {
+	char esc[32]; snprintf (esc, sizeof esc, "\x1b[%u;%uH", 1 + rng () % 2, 1 + rng () % 14);
+	std::string s = esc;
+	for (int i = 0; i < 6; i++) s += (char) (' ' + rng () % 95);
+	return s;
+}
+
+static int lossy (unsigned width, unsigned height, unsigned steps, std::mt19937 &rng) {
+	Sim sim, good;
+	CSSD1306Device a (width, height, &sim, 0x3C, false, false), b (width, height, &good, 0x3C, false, false);
+	if (!a.Initialize () || !b.Initialize ()) return 2;
+	a.Write ("\x1b[H\x1b[J\x1b[?25l", 12); b.Write ("\x1b[H\x1b[J\x1b[?25l", 12);
+	for (unsigned k = 0; k < steps; k++) {
+		std::string s = text (rng);
+		sim.fail = 1 + rng () % 2;
+		a.Write (s.data (), s.size ());
+		sim.fail = 0;
+		a.Write (s.data (), s.size ());
+		b.Write (s.data (), s.size ());
+		for (unsigned p = 0; p < height / 8; p++) {
+			if (memcmp (sim.ram[p], good.ram[p], width) != 0) {
+				printf ("step %u: page %u is not what was written again\n", k, p);
+				return 1;
+			}
+		}
+	}
+	return 0;
+}
+
 int main (int argc, char **argv) {
 	unsigned width = atoi (argv[1]), height = atoi (argv[2]), steps = atoi (argv[3]);
 	// (a frame past its buffer stays inside the object: no sanitizer sees it)
@@ -67,6 +102,7 @@ int main (int argc, char **argv) {
 		return 2;
 	}
 	std::mt19937 rng (atoi (argv[4]));
+	if (argc > 5) return lossy (width, height, steps, rng);
 	Sim sim;
 	CSSD1306Device oled (width, height, &sim, 0x3C, false, false);
 	if (!oled.Initialize ()) { fprintf (stderr, "not initialized\n"); return 2; }

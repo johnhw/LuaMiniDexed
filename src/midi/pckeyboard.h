@@ -55,7 +55,6 @@ private:
 
 private:
 	unsigned m_nIndex;
-	char m_Name[8];			// ukbdN
 	CUSBKeyboardDevice * volatile m_pKeyboard;
 
 	static CPCKeyboard *s_pThis[MaxKeyboards];

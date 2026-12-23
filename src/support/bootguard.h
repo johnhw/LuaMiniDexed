@@ -34,7 +34,7 @@
 //     cycles alone take 4, 6 and 8. The reset button held at power-on is
 //     level 2 at once.
 //   * A boot that runs StableSeconds clears the count (Stable); so does a
-//     reboot on purpose (Clean: md_reboot, FTP's).
+//     reboot on purpose (Clean: md_reboot).
 //
 #ifndef _bootguard_h
 #define _bootguard_h
