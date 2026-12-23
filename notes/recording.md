@@ -234,6 +234,72 @@ record.status()          -- { mode, state, seconds, max_seconds, peak, clips,
 
 Each step is committed when it works. Stop and report after step 1 and step 5.
 
+## Step 1: the card measured (2026-12-23)
+
+**Setup.**
+- The bench was `md_card_bench` and `tests/cardbench.lua`, on the branch
+  `rec-bench` (temporary, not merged).
+- .233 is a Pi 4 with 1 GB: there is no high heap, and 0.9 GB of the low heap
+  is free.
+- Its card is 30 GB, but its file system is the 256 MB development image
+  (`make-hw-sd.sh`), which `mkfs.vfat` formats with **512-byte clusters**.
+  228 MB is free.
+
+**How the file is written** (MB/s over the whole call, which includes
+reserving the space):
+
+| How | 25 MHz | 50 MHz |
+|---|---|---|
+| `f_write`, a file that grows (4 KB–1 MB pieces) | 0.38–0.42 | |
+| `f_write` after `f_lseek` reserved the space | 0.43 | |
+| `f_write` after `f_expand` | 0.45 | 0.44 |
+| `f_expand`, then `disk_write` straight to its sectors, 1 MB | 7.7 (32 MB) | 8.5 (32 MB) |
+| `f_lseek` reserves, fast seek's map of runs, `disk_write` per run, 4 MB | 5.95 (64 MB) | 5.96 (64 MB) |
+| the same, the writing alone (without reserving) | **12.4** | **14.8–16.5** |
+| raw multi-sector read | (12.5 at most) | **23.5** |
+
+- **`f_write` is slow on this card** because it stops each write at a
+  cluster's end. With 512-byte clusters, a 1 MB write is 2048 writes of one
+  sector, each about 1.2 ms. A file that grows is no worse than one whose
+  space is reserved.
+- **Writing whole runs is limited by the bus.** At 25 MHz, multi-sector
+  `disk_write`s of 1–4 MB reach the bus's 12.5 MB/s. At 50 MHz they reach the
+  card's write speed, about 15 MB/s. Single writes take 50–400 ms; none took
+  over a second.
+- **Reserving the space is what remains slow on this card:** 7 s for 64 MB
+  with `f_lseek`, and 1.2–1.8 s for 32 MB with `f_expand`. It is per cluster,
+  so with 32 KB clusters it takes 1/64 of that. `f_expand` fails (FR_DENIED)
+  when there is no contiguous free space as large as the file. Here that was 64
+  MB on a 228 MB volume, nearly empty but fragmented.
+- **50 MHz (`SD_HIGH_SPEED` in Circle's `emmc.cpp`, off upstream):**
+  - The card switched to it, and every byte read back as written (192 MB,
+    both read paths).
+  - Writes are about 20% faster and reads twice as fast.
+  - Circle only switches if the card says it can (CMD6). Tried on .233's
+    card only.
+
+**The write path, then:**
+- `f_expand` if it succeeds; otherwise `f_lseek` to reserve the space,
+  then `CREATE_LINKMAP` for the runs.
+- `disk_write` straight to each run in pieces of 1–4 MB, going through the
+  sector cache (`circle-fatfs-cache.diff` updates it on writes).
+- Then `f_sync` for the directory entry. FatFs needs `FF_USE_FASTSEEK 1` and
+  `FF_USE_EXPAND 1` (`circle-fatfs-bulk.diff`).
+- Expected save time:
+  - On a card with 32 KB clusters: about 1.6 s a minute of stereo float at
+    15 MB/s (2 s at 12), so 30 minutes takes about 50–60 s.
+  - On the 256 MB image: about 4 s a minute, mostly reserving the space.
+
+**Problems found:**
+- **The release image** (`package-release.sh`: `make-image.sh -p IMG
+  256M`) is the same 256 MB, 512-byte-cluster file system. A user who flashes
+  it can record about 10 minutes before the card is full, and the space is
+  slow to reserve. Possible fixes: a larger image with larger clusters, or a
+  first boot that grows the partition (not possible on FAT from Circle; it
+  would need a tool on the PC).
+- `.233`'s own card has the same limits until it is reformatted with a
+  larger partition.
+
 ## Answered (2026-12-23)
 
 - **Low-memory Pis record too.** Every Pi may record; the length is limited by
