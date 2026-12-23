@@ -29,13 +29,19 @@
 --   end)
 --   display.redraw()           draws the screen again (the hook runs)
 --
--- A character display is slow (an HD44780 on I2C takes about 2 ms a
--- character, and the notes wait while the main loop writes it), so
+-- A character display is slow (an HD44780 on I2C took about 2 ms a
+-- character before circle-hd44780-fast.diff, about 0.2 ms in a run since,
+-- by its timings; the notes wait while the main loop writes it), so
 -- M.write sends only the characters that changed since the last write,
 -- and C++ sends the display at most md_lcd_chunk() bytes per main-loop
 -- pass (M.Chunk). While the display is still behind, a new write
 -- waits: only the latest one is sent (M.flush, every main-loop pass).
 --   M.Diff = false             always send the whole screen
+--   M.Join = 2                 unchanged characters a run of changed ones
+--                              may take in rather than move the cursor: a
+--                              move is 6-7 bytes of M.Chunk; on the display,
+--                              an HD44780 sends it as one byte, as it does
+--                              a character, and the others for nothing
 --   M.Coalesce = false         send every write, even if the display is
 --                              behind (the tests: then what is sent does
 --                              not depend on timing)
@@ -97,6 +103,7 @@ function M.raw(bytes)
 end
 
 M.Diff = true
+M.Join = 2
 M.Coalesce = true
 
 M.midi_activity = false
@@ -172,7 +179,7 @@ end
 -- The bytes that turn screen OLD into screen NEW (M.screen), or nil if
 -- only a whole write will do (no OLD, another width, control characters, which
 -- the display interprets). Runs of changed characters are sent with a
--- cursor move each; runs two characters or less apart are joined. The
+-- cursor move each; runs M.Join characters or less apart are joined. The
 -- tail is sent again after any change, from where a whole write leaves
 -- the cursor (the tail may move it, or turn it on: then it is turned off
 -- first).
@@ -187,7 +194,8 @@ function M.update(old, new)
       while i <= #b do
         if a:byte(i) ~= b:byte(i) then
           local j, last = i, i
-          while j <= #b and j - last <= 3 do
+          local reach = M.Join + 1
+          while j <= #b and j - last <= reach do
             if a:byte(j) ~= b:byte(j) then last = j end
             j = j + 1
           end

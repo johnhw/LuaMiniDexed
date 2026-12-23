@@ -52,6 +52,7 @@ applies and still does what it says.
 | `circle-usb-robust3.diff` | Circle | 187 | a USB MIDI IN endpoint that halts is reset and started again (xHCI) | one stall left a Pi 4's USB MIDI input dead (DEV-D6) |
 | `circle-usb-robust4.diff` | Circle | 54 | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
 | `circle-i2c-timeout2.diff` | Circle | 112 | the I2C hold after a timeout kept per bus and address | one timeout failed every I2C transfer for a second, the DAC's probe at boot too (DEV-D13) |
+| `circle-hd44780-fast.diff` | Circle | 156 | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
 | `hostap-wpa-ssid.diff` | hostap | 67 | the SSID of the network connected to | the status shows the Wi-Fi network |
 | `synth-dexed-fixes.diff` | Synth_Dexed | 129 | small fixes: mono mode set at the start, a key transposed below 0 silent, and others | mono at random; a thump or a high note where a low note was asked |
 | `synth-dexed-keys.diff` | Synth_Dexed | 72 | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
@@ -227,6 +228,34 @@ from its first chunk written, so the start-up gap before the cores run is left o
 reads it as `md_audio_underruns`, which the layout's Stats panel shows (red above 0).
 Devices that override `GetChunk` do not count. Checked in QEMU (the null device pulls its
 chunks the same way).
+
+### `circle-hd44780-fast.diff`: an HD44780 written about 4 times quicker
+
+Circle's driver sent every character as two bytes, its DDRAM address and then the
+character, and each byte as two halves. Over I2C each half took two transfers (the enable
+line up, then down) and waits of 5 and 100 µs. At 400 kHz that is about 0.8 ms a
+character, a busy wait on core 0, where Lua's MIDI handling waits behind it.
+
+- **The address only when needed.** The driver keeps the display's address counter
+  (`m_nNextAddress`), moving it on after each character as the display does (one line:
+  0x00-0x4F; two: 0x00-0x27 then 0x40-0x67, and back). A character where the counter
+  already points goes without its address: a run of characters needs it once. A clear
+  sets the counter to 0; a font definition (CGRAM) makes it unknown, as does `Initialize`.
+- **A byte in one I2C transfer.** The four expander bytes (high half with enable, without,
+  low half with, without) go in one `Write`. The PCF8574 changes its pins at each byte, so
+  each enable pulse lasts a byte's time (22.5 µs at 400 kHz; the HD44780 needs 0.45 µs).
+  One 50 µs wait follows the byte (the HD44780 needs 37 µs for most commands, more on slow
+  clones); the next transfer adds about 45 µs before its first enable pulse. A clear keeps
+  its 2 ms. The parallel (GPIO) interface keeps its timing and gains from the first change.
+
+Checked on the host (December 2026): Circle's `CCharDevice` and the driver, old and new,
+compiled against stubs, with a simulated PCF8574 and HD44780 decoding the I2C bytes
+(`tests/host/hd44780`). 3000 random screen writes (runs, clears, line clears, newlines,
+font definitions) at 8x2 to 40x2 and 20x4 leave the display showing the same as the old
+driver after every step. A character in a run takes about 0.17 ms (five bytes at 400 kHz
+and the wait); with the clears and moves, 0.33 ms a character against 1.3 ms; at least
+167 µs between instructions. A copy that forgets to drop the counter after
+a font definition fails it. **Not yet checked on a real HD44780.**
 
 ## Synth_Dexed
 
