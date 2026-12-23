@@ -171,7 +171,8 @@ function M.run(log)
     check("float: 32 bits", w.bits, 32)
     check("float: data at 1024", w.data_at, 1024)
     check("float: a bext chunk", w.bext, true)
-    check("float: its description", w.description, "MiniDexed recording, mix")
+    check("float: its description", w.description ==
+          ("MiniDexed recording, mix, %s, %s"):format(require("hardware").name(), require("hardware").session_name), true)
     check("float: the frames held", w.data_bytes == frames * ch * 4, true)
     check("float: RIFF's size", w.riff == w.size - 8, true)
     check("float: the size", w.size == 1024 + frames * ch * 4, true)
@@ -300,12 +301,12 @@ function M.run(log)
         require("words").of(tonumber(hardware.session:sub(-6), 16) % 4194304, 2), true)
   hardware.session_name = "acre-ruby"   -- (a known session, for the names)
   record.configure(cfg({ naming = "auto" }))
-  local auto = "SD:/" .. hardware.name() .. "-acre-ruby"
+  local auto = "SD:/recordings/" .. hardware.name() .. "/acre-ruby"
   local next_auto = record.status().next_file
   if next_auto ~= auto .. "/recording-0001.wav" then log("auto: " .. tostring(next_auto)) end
   check("auto: the next file", next_auto == auto .. "/recording-0001.wav", true)
   record.configure(cfg({ naming = "basic" }))
-  check("basic: the next file", record.status().next_file, "SD:/wav/recording-0001.wav")
+  check("basic: the next file", record.status().next_file, "SD:/recordings/recording-0001.wav")
   record.configure(cfg({ naming = "custom", path = "../" .. Folder .. "/x y//" }))
   check("custom: a path made safe", record.status().next_file, Dir .. "/x y/recording-0001.wav")
   record.configure(cfg({ naming = "custom", path = Folder .. "/n" }))

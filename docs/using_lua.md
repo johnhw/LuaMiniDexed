@@ -108,6 +108,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
 | `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
 | `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
+| `storage.changed` | `volume, mounted`: a USB drive plugged in or taken out (`"USB:"`, `"USB2:"`, `"USB3:"`); `mounted` true, false (not mountable) or nil (taken out) | |
 | `record.changed` | `state, status`: recording's state changed (`"off"`, `"idle"`, `"recording"`, `"full"`, `"held"`, `"saving"`, `"saved"`); `status` as `record.status()` gives it | |
 | `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |
 | `target.moved` | `target, tg`: a CC (the CC map, MIDI learn) moved a target, on TG `tg` (nil: not a TG's) | |

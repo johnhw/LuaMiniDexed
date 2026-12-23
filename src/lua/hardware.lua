@@ -19,7 +19,7 @@
 --                            "no answer on I2C"
 --   hardware.usb(kind)       a USB device of that kind plugged in and
 --                            found: "midi" (umidi1, ...), "keyboard"
---                            (ukbd1, ...) or "gamepad" (upad1, ...): true,
+--                            (ukbd1, ...), "gamepad" (upad1, ...) or "storage" (a drive: umsd1, ...): true,
 --                            and how many; false, 0 if none
 --
 -- (The screen's dashboard shows them: examples/scripts/hdmilayout.lua.)
@@ -124,7 +124,7 @@ function M.dac()
   return true, "on I2C"
 end
 
-M.USBPrefixes = { midi = "umidi", keyboard = "ukbd", gamepad = "upad" }
+M.USBPrefixes = { midi = "umidi", keyboard = "ukbd", gamepad = "upad", storage = "umsd" }
 M.USBMost = 8                   -- (numbers asked for, from 1)
 
 function M.usb(kind)

@@ -1,0 +1,74 @@
+-- storage.lua: USB drives, mounted as they are plugged in and let go as
+-- they are taken out (FAT32 or exFAT; up to three: USB:, USB2:, USB3:).
+--
+--   storage.mounted(volume)    true if mounted ("USB:"); false and why if
+--                              plugged in but not mountable; nil if absent
+--   storage.hold(volume, on)   a file is being written there (record.lua's
+--                              save): it is not let go meanwhile
+--   storage.poll()             (the boot starts it every M.PollMs; tests)
+--
+-- The hook point storage.changed (volume, mounted) runs at each change:
+-- mounted true, false (plugged in, not mountable: unformatted, or a file
+-- system FatFs does not read) or nil (taken out).
+
+local native = require "native"
+local hooks = require "hooks"
+local sched = require "sched"
+local fault = require "fault"
+local lfs = require "lfs"
+local util = require "util"
+local log = util.logger("storage")
+
+local M = {}
+
+M.PollMs = 500
+M.Drives = { { device = "umsd1", volume = "USB:" }, { device = "umsd2", volume = "USB2:" },
+             { device = "umsd3", volume = "USB3:" } }
+
+local state = {}                -- volume = true (mounted), false (not mountable)
+local why = {}                  -- volume = why it was not mountable
+local held = {}                 -- volume = true while a file is written there
+
+function M.mounted(volume)
+  local s = state[volume]
+  if s == false then return false, why[volume] end
+  return s
+end
+
+function M.hold(volume, on)
+  held[volume] = on or nil
+end
+
+local function changed(volume)
+  if hooks.lists["storage.changed"] then hooks.run("storage.changed", volume, state[volume]) end
+end
+
+function M.poll()
+  for _, d in ipairs(M.Drives) do
+    local present = native.md_device_present(d.device) == 1
+    local v = d.volume
+    if present and state[v] == nil then
+      local r = native.md_fs_mount(v, 1)
+      state[v] = r == 1
+      if r == 1 then
+        log("%s mounted (%s)", v, d.device)
+      else
+        why[v] = lfs.error_text(-r)
+        log.warn("%s (%s) not mounted: %s", v, d.device, why[v])
+      end
+      changed(v)
+    elseif not present and state[v] ~= nil and not held[v] then
+      if state[v] then native.md_fs_mount(v, 0) end
+      state[v], why[v] = nil, nil
+      log("%s taken out", v)
+      changed(v)
+    end
+  end
+end
+
+function M.boot()
+  M.poll()
+  sched.every(M.PollMs, function() fault.call("storage", M.poll) end).keep = true
+end
+
+return M

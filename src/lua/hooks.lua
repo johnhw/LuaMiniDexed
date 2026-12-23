@@ -180,6 +180,10 @@
 --   learn.several ()
 --       several controls moved while learning, each already doing
 --       something: nothing was learnt
+--   storage.changed (volume, mounted)
+--       a USB drive plugged in or taken out (storage.lua): volume "USB:"
+--       (or "USB2:", "USB3:"); mounted true, false (not mountable) or nil
+--       (taken out)
 --   record.changed (state, status)
 --       recording's state changed (record.lua): "off", "idle",
 --       "recording", "full", "held", "saving" or "saved"; status as
@@ -249,7 +253,7 @@ for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_afte
         "ui.event", "ui.input", "keys", "gamepad", "display.draw", "menu.build", "menu.shown", "performance.load",
         "performance.applied", "performance.save", "tempo.start", "tempo.stop",
         "tempo.continue", "tick", "file.changed", "screen.layout", "osc.message",
-        "system.stable", "print", "record.changed" } do
+        "system.stable", "print", "record.changed", "storage.changed" } do
   M.Points[p] = true
 end
 

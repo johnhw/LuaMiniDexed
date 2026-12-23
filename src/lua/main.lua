@@ -239,6 +239,9 @@ M.boot = {
       require("demo").start()
     end
   end },
+  { "storage", function()       -- USB drives mounted as they come (storage.lua)
+    require("storage").boot()
+  end },
   { "record", function(cfg)    -- recording the output (record.lua)
     record.boot(cfg)
   end },

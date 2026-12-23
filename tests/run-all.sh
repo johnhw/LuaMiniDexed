@@ -58,6 +58,7 @@ run sdlua "$TESTS/run-sdlua.sh"
 run gpio "$TESTS/run-gpio.sh"
 run debug "$TESTS/run-debug.sh"
 run bootguard "$TESTS/run-bootguard.sh"
+run usbdrive "$TESTS/run-usbdrive.sh"
 
 if [ ${#FAILED[@]} -eq 0 ]; then
 	echo "ALL PASSED"

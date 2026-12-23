@@ -237,7 +237,7 @@ M.schema = {
   { "record.format",                    "choice", "float",      "float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time", choices = { "float", "16" } },
   { "record.source",                    "choice", "mix",        "mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start", choices = { "mix", "dry" } },
   { "record.target",                    "choice", "auto",       "where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that", choices = { "auto", "SD:", "USB:" } },
-  { "record.naming",                    "choice", "auto",       "the files' folder: auto, NAME-SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: tiger-acre-ruby/); basic, wav/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...", choices = { "auto", "basic", "custom" } },
+  { "record.naming",                    "choice", "auto",       "the files' folder: auto, recordings/NAME/SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: recordings/tiger/acre-ruby/); basic, recordings/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...", choices = { "auto", "basic", "custom" } },
   { "record.path",                      "string", "recordings", "record.naming = \"custom\": the folder, on record.target's volume, made if it is missing" },
   { "record.save_on_stop",              "bool",   true,         "once: a stop saves at once" },
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },

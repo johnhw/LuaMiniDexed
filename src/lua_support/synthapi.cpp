@@ -1548,7 +1548,10 @@ int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
 
 int md_device_present (const char *pName)
 {
-	return pName != 0 && CDeviceNameService::Get ()->GetDevice (pName, FALSE) != 0 ? 1 : 0;
+	// (a character device, or a block device: a USB drive, umsd1)
+	return    pName != 0
+	       && (   CDeviceNameService::Get ()->GetDevice (pName, FALSE) != 0
+		   || CDeviceNameService::Get ()->GetDevice (pName, TRUE) != 0) ? 1 : 0;
 }
 
 int md_pad_read (unsigned nPad, md_pad_state *pState)

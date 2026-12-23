@@ -21,6 +21,8 @@
 #                gateway 10.0.2.2, no DHCP answer seen by Circle: set a
 #                static 10.0.2.15), with host forwards FWD ("none" for none),
 #                e.g. "hostfwd=tcp::2121-:21,hostfwd=udp::1999-:1999"
+#   -u IMG       a USB drive (mass storage) of the raw image IMG (a FAT32 or
+#                exFAT file system, no partition table needed): umsd1, USB:
 #
 # Needs qemu-system-arm (provides qemu-system-aarch64), qemu/build.sh and
 # qemu/make-sd.sh run first.
@@ -39,7 +41,7 @@ EXTRA=()
 LOGLEVEL=4
 APPEND=""
 
-while getopts "t:l:gdm:L:i:a:n:" opt; do
+while getopts "t:l:gdm:L:i:a:n:u:" opt; do
 	case $opt in
 	t) TIMEOUT=$OPTARG ;;
 	l) SERIAL="file:$OPTARG" ;;
@@ -51,6 +53,7 @@ while getopts "t:l:gdm:L:i:a:n:" opt; do
 	a) APPEND="$APPEND $OPTARG" ;;
 	n) FWD=",$OPTARG"; [ "$OPTARG" == none ] && FWD=""
 	   EXTRA+=(-device usb-net,netdev=n0 -netdev "user,id=n0$FWD") ;;
+	u) EXTRA+=(-device usb-storage,drive=usbdrive -drive "if=none,id=usbdrive,file=$OPTARG,format=raw") ;;
 	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0" >&2; exit 1 ;;
 	esac
 done

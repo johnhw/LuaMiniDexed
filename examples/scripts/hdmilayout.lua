@@ -286,6 +286,11 @@ local function stat(label, fn, every, o)
   o.label_width, o.every = StatLabel, every
   return P.value(label, fn, o)
 end
+
+-- A USB drive: lit while mounted (storage.lua; a drive that cannot be
+-- mounted is not lit, and the log says why)
+local function disk() return require("storage").mounted("USB:") == true end
+
 local function heap_mb() return util.heap_kb() / 1024 end
 local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", role = "status",
                 widgets = {
@@ -310,7 +315,8 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
                  { "LCD", found(hardware.display) }, { "DAC", found(hardware.dac) },
                  { "MIDI", found(hardware.usb, "midi") },          -- (USB: plugged in)
                  { "Keybd", found(hardware.usb, "keyboard") },
-                 { "Game", found(hardware.usb, "gamepad") } },
+                 { "Game", found(hardware.usb, "gamepad") },
+                 { "Disk", disk } },
                { columns = 2, column_width = 17, label_width = StatLabel, every = 500 }),
 } }
 

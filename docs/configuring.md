@@ -892,7 +892,7 @@ unit.name = "tiger"        -- this Pi's name: empty (the default) for its animal
 ```
 
 `unit.name` names the Pi: on the network it is then always `MiniDexed-tiger.local` (with
-`network.hostname = "MiniDexed"`), and its recordings' folders begin `tiger-`. Empty, the
+`network.hostname = "MiniDexed"`), and its recordings go in `recordings/tiger/`. Empty, the
 Pi takes an animal's name from its serial number, used on the network only when another
 unit already has the hostname.
 
@@ -1035,7 +1035,7 @@ record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
 record.source = "mix"         -- mix: the output; dry: the TGs before the effects
 record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:"
-record.naming = "auto"        -- auto: NAME-SESSION/; basic: wav/; custom: record.path/
+record.naming = "auto"        -- auto: recordings/NAME/SESSION/; basic: recordings/; custom: record.path/
 record.path = "recordings"    -- (custom)
 record.save_on_stop = true    -- once: a stop saves at once
 record.abort_on_panic = true  -- a MIDI panic stops a save
@@ -1048,14 +1048,17 @@ record.reserve_mb = 96        -- memory left for everything else
   saves are consecutive pieces of the performance, with no overlap.
 - **The files** are `recording-0001.wav`, `recording-0002.wav`, ... in a folder chosen by
   `record.naming`:
-  - `auto`: the Pi's name and the session's, `tiger-acre-ruby/`. The Pi's name is
-    `unit.name`, or if that is empty its animal (one of 256, from its serial number). The
-    session's name is two words drawn at random at each boot: each boot's recordings get a
-    folder of their own.
-  - `basic`: `wav/`.
+  - `auto`: `recordings/`, then the Pi's name, then the session's:
+    `recordings/tiger/acre-ruby/`. The Pi's name is `unit.name`, or if that is empty its
+    animal (one of 256, from its serial number). The session's name is two words drawn at
+    random at each boot: each boot's recordings get a folder of their own, and each Pi's
+    sessions sit together (a USB drive shared between Pis sorts itself).
+  - `basic`: `recordings/`.
   - `custom`: `record.path` (subfolders allowed: `takes/live`).
 
-  The next file's name shows in the Record menu (File) and in the HDMI screen's
+  Each file's Broadcast WAV description names the Pi and the session too ("MiniDexed
+  recording, mix, tiger, acre-ruby"), so a file copied out of its folder still says where
+  it came from. The next file's name shows in the Record menu (File) and in the HDMI screen's
   Configuration panel. A file is never overwritten: numbering continues from the highest
   in the folder.
 - Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
@@ -1090,6 +1093,13 @@ card is reliable at it; if the Pi does not start with it, delete it from `cmdlin
 on a computer.
 
 A WAV file holds at most 4 GB (about 3 hours of stereo float).
+
+**A USB drive** (a stick or a card reader, FAT32 or exFAT) is mounted as it is plugged in,
+as `USB:`, and the HDMI screen's Disk light comes on; the log says if it cannot be read
+(unformatted, or NTFS). With `record.target = "auto"` (the default) recordings go to it
+while it is plugged in, else to the card. Don't pull it out while a file is being saved to
+it (the save fails, and the recording is kept to save again). Scripts can read and write
+it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.
 
 ### Safety
 

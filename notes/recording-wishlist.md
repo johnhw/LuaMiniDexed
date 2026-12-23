@@ -36,6 +36,17 @@ recorder's buffers come from; one source at a time, no recording of both at once
 
 ## 2. USB storage: an indicator (small to medium)
 
+**Built** (2026-12-23): Circle's USB storage had been left out of the build (an empty card
+reader held the main loop 10 s at each plug-in): back in, with `circle-usb-storage.diff` (no
+medium: no wait; else 2 s at most). exFAT on (`circle-fatfs-bulk.diff`). `storage.lua` mounts
+USB:, USB2:, USB3: as drives come and goes (hook `storage.changed`, `storage.mounted`, held
+while a save writes); `hardware.usb("storage")`; the dashboard's Disk light.
+`md_device_present` now sees block devices (it never saw `umsd1`, so the mount on a save
+could not have worked). `tests/run-usbdrive.sh`: QEMU with a FAT32 drive (mounted, a
+recording saved there and read back on the host) and a blank one (not mounted, why logged,
+recordings to the card). Not tried: exFAT (no formatter here), a real drive, an empty card
+reader, pulling a drive out mid-save.
+
 **Wanted:** a light in the status pane while a USB storage device is plugged in. (The
 free space in the log is dropped, 2026-12-23: the user has other ways to find it, and
 a second's stall on a large drive is not worth it.)
@@ -92,6 +103,10 @@ no overlap.
   between them.
 
 ## 4. File names: the Pi's name, the session, numbers (medium)
+
+**Changed** (2026-12-23, the user): nested under one root, `recordings/NAME/SESSION/` (auto) and
+`recordings/` (basic): the card's root gains one folder however many Pis and boots, each Pi's
+sessions together; the bext description names the Pi and the session.
 
 **Built** (2026-12-23): `record.naming` (auto, basic, custom) and `record.path` in place of
 `record.folder` and `record.prefix`; `unit.name` (a new section, `unit`): the folders and the

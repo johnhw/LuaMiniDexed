@@ -1,0 +1,29 @@
+--- a/lib/usb/usbmassdevice.cpp
++++ b/lib/usb/usbmassdevice.cpp
+@@ -311,7 +311,9 @@
+ 		return FALSE;
+ 	}
+ 
+-	unsigned nTries = 100;
++	// MiniDexed: at most 2 s, and none if there is no medium (an empty card
++	// reader): this runs in the main loop, which waited 10 s (100 tries)
++	unsigned nTries = 20;
+ 	while (--nTries)
+ 	{
+ 		CTimer::Get ()->MsDelay (100);
+@@ -343,6 +345,15 @@
+ 
+ 			return FALSE;
+ 		}
++
++		// NOT READY, MEDIUM NOT PRESENT: it will not become ready (MiniDexed)
++		if (   SCSIRequestSenseResponse7x.SenseKey == 0x02
++		    && SCSIRequestSenseResponse7x.AdditionalSenseCode == 0x3A)
++		{
++			CLogger::Get ()->Write (FromUmsd, LogWarning, "No medium");
++
++			return FALSE;
++		}
+ 	}
+ 
+ 	if (nTries == 0)

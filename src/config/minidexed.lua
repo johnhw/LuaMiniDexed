@@ -189,7 +189,7 @@ record = {
   format = "float",       -- float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time
   source = "mix",         -- mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start
   target = "auto",        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that
-  naming = "auto",        -- the files' folder: auto, NAME-SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: tiger-acre-ruby/); basic, wav/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...
+  naming = "auto",        -- the files' folder: auto, recordings/NAME/SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: recordings/tiger/acre-ruby/); basic, recordings/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...
   path = "recordings",    -- record.naming = "custom": the folder, on record.target's volume, made if it is missing
   save_on_stop = true,    -- once: a stop saves at once
   abort_on_panic = true,  -- a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept

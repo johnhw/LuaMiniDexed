@@ -40,9 +40,9 @@
 -- known state quickly. While a save runs, a panic message (CC 120 or 123,
 -- System Reset) aborts it, if record.abort_on_panic.
 --
--- The folder: record.naming "auto", NAME-SESSION (hardware.name() and
--- hardware.session_name: tiger-acre-ruby, new each boot); "basic", wav;
--- "custom", record.path.
+-- The folder: record.naming "auto", recordings/NAME/SESSION
+-- (hardware.name() and hardware.session_name: recordings/tiger/acre-ruby,
+-- the session new each boot); "basic", recordings; "custom", record.path.
 --
 -- Where: record.target "auto" uses the first USB drive if one is plugged in
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
@@ -64,6 +64,7 @@ local log = util.logger("record")
 local M = {}
 
 M.PollMs = 100                  -- how often a save and the state are looked at
+M.Root = "recordings"           -- record.naming auto and basic: the folder they are in
 M.Prefix = "recording-"         -- the files: recording-0001.wav, ...
 M.Digits = 4                    -- (more past 9999)
 
@@ -74,8 +75,6 @@ local last_file = nil
 local saving_file = nil
 local recording_dry = false      -- what the recorder takes: the dry mix (since its start)
 local saved = false             -- what is held was saved (since it was recorded)
-local usb_mounted = {}          -- volume = true
-local usb_failed = nil           -- why the drive plugged in could not be mounted
 
 -- C++'s save errors (md_record_info's save_error) as text
 local SaveErrors = {
@@ -216,21 +215,10 @@ end
 local function volume()
   local want = settings.target
   if want == "auto" or want == "USB:" then
-    if native.md_device_present("umsd1") == 1 then
-      if usb_mounted["USB:"] == nil then     -- (once a plug: false, it failed)
-        local r = native.md_fs_mount("USB:", 1)
-        usb_mounted["USB:"] = r == 1
-        if r ~= 1 then
-          usb_failed = lfs.error_text(-r)
-          log.warn("the USB drive: %s%s", usb_failed, want == "auto" and "; to the card" or "")
-        end
-      end
-      if usb_mounted["USB:"] == false and want == "USB:" then
-        return nil, "the USB drive: " .. tostring(usb_failed)
-      end
-      if usb_mounted["USB:"] then return "USB:" end
-    elseif want == "USB:" then
-      return nil, "no USB drive"
+    local mounted, why = require("storage").mounted("USB:")
+    if mounted then return "USB:" end
+    if want == "USB:" then
+      return nil, mounted == false and "the USB drive: " .. tostring(why) or "no USB drive"
     end
   end
   return "SD:"
@@ -239,7 +227,7 @@ end
 -- The folder on the volume: by record.naming. A custom path: its parts as
 -- names are (letters, digits, "-", "_", ".", " "), none ".." or empty.
 local function folder()
-  if settings.naming == "basic" then return "wav" end
+  if settings.naming == "basic" then return M.Root end
   if settings.naming == "custom" then
     local parts = {}
     for part in tostring(settings.path):gmatch("[^/\\]+") do
@@ -250,7 +238,7 @@ local function folder()
     return "recordings"
   end
   local hardware = require "hardware"
-  return hardware.name() .. "-" .. (hardware.session_name or "session")
+  return M.Root .. "/" .. hardware.name() .. "/" .. (hardware.session_name or "session")
 end
 
 -- The next free recording-NNNN.wav in a folder, from the highest there
@@ -301,7 +289,10 @@ function M.save(name)
   -- samples since the boot, places consecutive saves on a DAW's timeline)
   local build = package.loaded.buildinfo or require "buildinfo"
   local r = native.md_record_save_bwf(path, settings.format == "16" and 1 or 0,
-    ("MiniDexed recording, %s"):format(recording_dry and "dry" or "mix"),
+    -- (the Pi and the session in the description too: a file copied out
+    -- of its folder still says where it came from)
+    ("MiniDexed recording, %s, %s, %s"):format(recording_dry and "dry" or "mix",
+      require("hardware").name(), require("hardware").session_name or "-"),
     "MiniDexed " .. tostring(build.describe), "", "")
   if r ~= 0 then
     local text = ("save %s: %s"):format(path, save_error(r))
@@ -309,6 +300,7 @@ function M.save(name)
     return nil, text
   end
   if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
+  require("storage").hold(vol, true)    -- (a drive not let go while written)
   saving_file = path
   log("saving %s (%.1f s)", path, i.frames / math.max(i.rate, 1))
   changed("saving")
@@ -344,6 +336,7 @@ local function poll()
       fault.warn("record", ("save %s failed: %s"):format(saving_file, save_error(i.save_error)))
       say("Record", "Not saved", save_error(i.save_error), 5000)
     end
+    require("storage").hold(saving_file:match("^(%w+:)"), false)
     saving_file = nil
     if settings.mode == "loop" then
       begin()
@@ -360,17 +353,16 @@ local function poll()
         "Back: abort", 2000)
   end
   changed(state_of(i))
-  -- a USB drive taken out: let its volume go
-  if usb_mounted["USB:"] ~= nil and native.md_device_present("umsd1") ~= 1 and i.save ~= 1 then
-    if usb_mounted["USB:"] then native.md_fs_mount("USB:", 0) end
-    usb_mounted["USB:"] = nil
-    for dir in pairs(next_cache) do
-      if dir:sub(1, 4) == "USB:" then next_cache[dir] = nil end
-    end
-  end
 end
 
 M.poll = poll                   -- (tests: the poll at once)
+
+-- A drive plugged in or taken out: its folders' numbers asked again
+hooks.on("storage.changed", function(volume)
+  for dir in pairs(next_cache) do
+    if dir:sub(1, #volume) == volume then next_cache[dir] = nil end
+  end
+end)
 
 -- While a save runs, Back (or Home) aborts it, and the menus wait
 hooks.on("ui.event", function(name)

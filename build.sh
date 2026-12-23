@@ -22,11 +22,13 @@ OPTIONS="-o USE_PWM_AUDIO_ON_ZERO -o SAVE_VFP_REGS_ON_IRQ -o REALTIME -o SCREEN_
 # (all of MiniDexed's file and USB work is in tasks on core 0). Must match
 # qemu/build.sh.
 OPTIONS="${OPTIONS} -o NO_BUSY_WAIT"
-# USB storage and audio are not used: left out of Circle. An empty card
-# reader (in a hub or dock) held the main loop for 10 s at each plug-in, and
-# some audio interfaces' descriptors reach asserts in Circle's USB audio
-# parser (a halt, at every boot while plugged in). Must match qemu/build.sh.
-OPTIONS="${OPTIONS} -o EXCLUDE_USB_STORAGE -o EXCLUDE_USB_AUDIO"
+# USB audio is not used: left out of Circle (some audio interfaces'
+# descriptors reach asserts in Circle's USB audio parser: a halt, at every
+# boot while plugged in). USB storage is in (recordings, storage.lua): an
+# empty card reader (in a hub or dock) held the main loop 10 s at each
+# plug-in, now none (circle-usb-storage.diff: no medium, no wait; else 2 s
+# at most). Must match qemu/build.sh.
+OPTIONS="${OPTIONS} -o EXCLUDE_USB_AUDIO"
 if [ "${RPI}" -gt "1" ]; then
     OPTIONS="${OPTIONS} -o ARM_ALLOW_MULTI_CORE"
 fi
