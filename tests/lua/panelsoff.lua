@@ -12,12 +12,14 @@
 --   3. Off holds for a new layout (panels.show again).
 --   4. On again: their panes and widgets are back, the source read again.
 --   5. Refusals: a name not a string; a name no layout has is only noted.
+--   6. Off by two scripts: on again once both are gone.
 -- The hash covers the cells after each part.
 
 local N = require "native"
 local T = N.test
 local screen = require "screen"
 local panels = require "panels"
+local hooks = require "hooks"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
@@ -113,6 +115,13 @@ function M.run(log)
           "a name no layout has: noted")
     check(panels.set_enabled("nosuch", true) and panels.enabled("nosuch"), "and on again")
 
+    -- 6. switched off by two scripts
+    hooks.as("t_a", panels.set_enabled, "vals", false)
+    hooks.as("t_b", panels.set_enabled, "vals", false)
+    hooks.release("t_b")
+    check(not panels.enabled("vals") and not screen.pane("vals.widgets"), "one script gone: still off")
+    hooks.release("t_a")
+    check(panels.enabled("vals") and screen.pane("vals.widgets"), "both gone: on")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

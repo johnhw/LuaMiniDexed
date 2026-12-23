@@ -11,7 +11,9 @@
 -- themes.Default; an unknown one, or one with a colour that is not
 -- (anywhere in it), is refused and leaves the one before; none puts
 -- every default back and gives its colours' palette places back; the dark
--- themes share their colours' names, so a switch keeps the places. Each
+-- themes share their colours' names, so a switch keeps the places. A
+-- script's theme goes with it, and the one before it is back, whichever
+-- script goes first. Each
 -- theme in themes.lua shows a layout of every role it colours.
 -- The hash covers each check's name and result.
 
@@ -20,6 +22,7 @@ local T = N.test
 local screen = require "screen"
 local panels = require "panels"
 local themes = require "themes"
+local hooks = require "hooks"
 local view = require "menuview"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
@@ -112,6 +115,22 @@ function M.run(log)
           screen.colour(plain_bg))
     check("the keys'", keys.c.down, screen.colour(panels.KeyColours.down))
     check("no names: the default", titled.fg, screen.colour("red"))
+
+    -- two scripts' themes, over MiniDexed's own (none), the panels shown
+    local function by(owner, name) return select(2, hooks.as(owner, panels.set_theme, name)) end
+    local function frame() return panels.get("audio").border_fg end
+    check("a script's theme", by("t_a", "ember"), true)
+    check("another script's over it", by("t_b", "neon") and frame(), 205)
+    hooks.release("t_b")
+    check("it goes: the first's is back", panels.theme(), "ember")
+    check("and shown", frame(), 214)
+    by("t_a", "midnight")
+    by("t_b", "neon")
+    hooks.release("t_a")
+    check("the one under goes: the other stays", panels.theme(), "neon")
+    hooks.release("t_b")
+    check("both gone: none", panels.theme(), nil)
+    check("the defaults shown", frame(), screen.colour(panels.Theme.border_fg))
     panels.stop()
 
     local names = {}

@@ -48,8 +48,8 @@
 --                           dropped). The screen is laid out again at once
 --                           (lines printed to a panel's log go). It holds
 --                           for later layouts too, until switched back or
---                           the script that switched it off goes. true, or
---                           nil and why
+--                           the script that switched it off (each that
+--                           did) goes. true, or nil and why
 --   panels.update(frames)   the widgets' work for this many frames at the
 --                           screen's frame rate (screen.fps), for tests (a
 --                           task runs it at that rate, by the time that
@@ -62,7 +62,8 @@
 --                           themes.Default; nil: none). A layout shown is
 --                           drawn again in it. It belongs to the script
 --                           that sets it, and goes with it (the palette
---                           places of its colours given back). true, or nil
+--                           places of its colours given back; the theme
+--                           set before it is back). true, or nil
 --                           and why: a theme not known or not valid, or
 --                           whose colours cannot all be defined (the
 --                           palette full), leaves the one before
@@ -256,13 +257,16 @@ local shown     -- the panels on the screen: { list, by_name, panes, tree, owner
                 -- the ms since its last update }), warned (step) }
 local covered   -- while a cover is shown (panels.cover): what it hid, { tree,
                 -- owner }, or false (no panels: the setting's layout)
-local off = {}  -- the panels switched off: name -> who did it (false: MiniDexed)
+local off = {}  -- the panels switched off: name -> who did it, a chain { owner
+                -- (false: MiniDexed), replaced }, one entry an owner
 local task      -- the widgets' work at the frame rate
 local showing = false           -- (show running: not again from inside, a widget's)
 local arrive                    -- lay_out's: the new panels taken on and their frames
                                 -- drawn, run by the hook screen.layout
 local build_id = 0              -- (each layout made: a widget placed twice is seen)
-local theme, theme_name, theme_owner    -- the theme in use (themes.lua)
+local theme, theme_name         -- the theme in use (themes.lua)
+local themes_set                -- those set, the last first: a chain { theme, name
+                                -- (nil: none), owner, replaced }, one an owner
 local theme_defined = {}        -- the colours it defined (screen.define)
 
 local function fail(fmt, ...)
@@ -520,16 +524,24 @@ local function validate(t)
   end
 end
 
+-- chain with entry (owner and what it is) in front, in place of its
+-- owner's before
+local function put_first(chain, entry)
+  entry.owner = hooks.owner_now() or false
+  entry.replaced = util.unstack(chain, entry.owner)
+  return entry
+end
+
 -- The theme t (nil: none) in use, its colours defined, the last's given back
 -- (a name both define keeps its palette place, recoloured: screen.define)
-local function apply_theme(t, name, owner)
+local function apply_theme(t, name)
   local next_names = t and type(t.define) == "table" and t.define or {}
   local kept = {}
   for _, n in ipairs(theme_defined) do
     if next_names[n] ~= nil then kept[#kept + 1], kept[n] = n, true else screen.undefine(n) end
   end
   theme_defined = kept
-  theme, theme_name, theme_owner = t, name, owner
+  theme, theme_name = t, name
   if not (t and t.define) then return true end
   if type(t.define) ~= "table" then
     apply_theme(nil)
@@ -554,7 +566,7 @@ end
 -- panels could not be shown after it, "fg theme_text is not a colour")
 screen.after_reset[#screen.after_reset + 1] = function()
   theme_defined = {}
-  if theme then apply_theme(theme, theme_name, theme_owner) end
+  if theme then apply_theme(theme, theme_name) end
 end
 
 local show, relayout            -- (below: the panels laid out)
@@ -570,18 +582,20 @@ function M.set_theme(name)
     t = themes[name]
     if type(t) ~= "table" then return nil, ("panels: no theme %s"):format(tostring(name)) end
   end
-  local was = { theme, theme_name, theme_owner }
-  local ok, err = apply_theme(t, name, hooks.owner_now())
+  local was, was_name = theme, theme_name
+  local ok, err = apply_theme(t, name)
   if ok and t then
     local valid, why = pcall(validate, t)
     if not valid then ok, err = nil, ("%s (theme %s)"):format(tostring(why), name) end
   end
   if ok and shown then ok, err = show(shown.tree, shown.owner) end
   if not ok then                                -- (the theme as it was)
-    apply_theme(was[1], was[2], was[3])
+    apply_theme(was, was_name)
     if shown then relayout("the theme put back") end
+    return nil, err
   end
-  return ok, err
+  themes_set = put_first(themes_set, { theme = t, name = name })
+  return true
 end
 
 ---------------------------------------------------------------------------
@@ -1754,9 +1768,8 @@ end
 function M.set_enabled(name, on)
   if type(name) ~= "string" then return nil, "panels: a panel's name is a string" end
   local before = off[name]
-  local was = before == nil
-  if on then off[name] = nil else off[name] = hooks.owner_now() or false end
-  if was == (on and true or false) or not shown then return true end
+  if on then off[name] = nil else off[name] = put_first(before, {}) end
+  if (before == nil) == (on and true or false) or not shown then return true end
   local ok, err = show(shown.tree, shown.owner)
   if not ok then                                -- (as it was)
     off[name] = before
@@ -1816,14 +1829,20 @@ config.on_change("screen.fps", function()
   if shown then arm() end
 end)
 
--- A script's panels, theme and panels switched off go with it
+-- A script's panels, theme and panels switched off go with it: the theme
+-- set before it is back, a panel is on once no other keeps it off
 hooks.on_release("panels", function(owner)
   local changed = false
   for name, by in pairs(off) do
-    if by == owner then off[name], changed = nil, true end
+    off[name] = util.unstack(by, owner)
+    changed = changed or off[name] == nil
   end
-  if theme and theme_owner == owner then
-    apply_theme(nil)
+  local first = themes_set
+  themes_set = util.unstack(first, owner)
+  if themes_set ~= first then
+    local t = themes_set or {}
+    local ok, err = apply_theme(t.theme, t.name)
+    if not ok then fault.warn("panels", err) end
     changed = true
   end
   if covered and covered.owner == owner then covered = false end

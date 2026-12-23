@@ -637,7 +637,8 @@ its frame, with "(off)" after its title, and is blank inside. It has no panes an
 widgets, so nothing of it is drawn or updated, and prints to its log are dropped. The
 screen is laid out again at once: log panes show the log's lines again, but lines a
 script printed to a panel (the MIDI and OSC messages) start afresh. A panel stays off in
-later layouts too, until switched back on or the script that switched it off goes.
+later layouts too, until switched back on or the script that switched it off goes (if
+several did, once all have).
 `P.enabled(name)` tells whether a panel is on. From the console: `lua
 require("panels").set_enabled("osc", false)`. A layout's own hooks can check `P.enabled`
 too: `hdmilayout.lua`'s MIDI and OSC hooks do no work for a panel that is off.
@@ -650,7 +651,8 @@ and the layout of `screen.panes` comes back. The script need not clean up.
 amber and teal, the default: `themes.Default`). `P.set_theme("ember")` gives the panels
 its colours (`P.set_theme("default")`: the default theme), and a layout already shown is
 drawn again in them: every panel's (background, text, labels, frames, the error colour),
-the menu's, the keyboard's and the meters'. A panel is coloured by its **role**: a
+the menu's, the keyboard's and the meters'. A script's theme goes with it, and the one
+set before is back. A panel is coloured by its **role**: a
 layout gives each panel one (`{ name = "midi", role = "messages", ... }`) and a theme
 colours roles (`roles = { messages = { accent = 80 } }`; `accent`: the frame and title),
 so a theme suits any layout. The roles the themes colour: `audio`, `messages`,
