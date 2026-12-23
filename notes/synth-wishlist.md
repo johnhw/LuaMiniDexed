@@ -1,6 +1,8 @@
 # Synth engine: wishlist
 
-These extensions keep to pure FM and the DX7's heritage (the filters of §6 apart).
+These extensions keep to pure FM and the DX7's heritage, with exceptions: the filters of
+§6, and the CZ-styled waves of §7 and §9 (phase distortion is Casio's, dynamic
+waveshaping not Yamaha's either).
 **1-8 are built** (1-4 before; 5-8 and §2's extended mode added and built 2026-12-22;
 §9, the table modes, is planned, not built)
 (December 2026: the plan's Phases B and D, notes/plan-2026-12.md); each says what was
@@ -409,10 +411,11 @@ solver, one square root a sample, no other transcendental functions per sample.
 - **Several LFOs:** a demo script that uses several LFOs at once, effectively (the
   matrix LFOs, key sync, op gains and so on).
 
-## 9. Table modes: wavetable, phase distortion, waveshaper (medium to large)
+## 9. Table modes: wavetable, phase distortion, waveshaper (medium)
 
-**Planned (2026-12-23), not built.** An operator's tables can be used in three
-distinct ways, each a sequence of up to 8 tables swept by the operator's amount. It
+**Planned (2026-12-23), not built; revised the same day** (WS built from WT tables, no
+kernel of its own). An operator's tables can be used in three distinct ways, each a
+sequence of up to 8 tables swept by the operator's amount. It
 grows out of §7 (a morph is a wavetable of two) and the CZ-101 question: a crossfade
 brings every harmonic in at once, but the CZ's DCW brings the higher ones in later.
 Both new modes do that.
@@ -427,7 +430,7 @@ by the operator's gain as every wave's is.
 |---|---|---|
 | **WT**, wavetable | `S(x)(φ)` | a waveform, read by phase (as today's tables) |
 | **PD**, phase distortion | `sin(2π (φ + S(x)(φ)))` | a phase displacement, read by phase |
-| **WS**, waveshaper | `S(x)(sin 2πφ)` | a transfer curve over -1..1, read by amplitude |
+| **WS**, waveshaper | `S(x)(sin 2πφ)` | a transfer curve over -1..1 (built as WT tables, below) |
 
 - **WT** is today's morph with more tables: a spectrum that moves through up to 8
   shapes (a PPG or Waldorf style scan).
@@ -441,6 +444,25 @@ by the operator's gain as every wave's is.
   rising drive brings the higher harmonics in later (dynamic waveshaping, as Le Brun
   describes it). The operator's sine is always full scale before its envelope, so the
   drive has to be in the curve, not in the input level.
+- **WS needs no kernel of its own.** With the drive in each table, a WS operator plays
+  `T_k(sin 2πφ)`, neighbouring curves mixed; each `T_k(sin 2πφ)` is a fixed waveform of
+  φ, and mixing curves after the sine is mixing those waveforms. FM input only moves φ,
+  so that holds with it too. WS is therefore WT with tables Lua builds: the same
+  output, no engine work. And a Chebyshev curve of order n on a sine has exactly n
+  harmonics, so the tables are built from harmonic amounts, band-limited from the start
+  (a shaper kernel reading a curve by amplitude would alias more).
+- **PD keeps its kernel.** Mixing two displacements and then taking the sine is not
+  mixing the two waveforms: mixing the phase moves the CZ's sharp edge from one place
+  to the next, while mixing waveforms fades one edge out as another fades in, which at
+  8 steps would be heard as two edges. The moving edge is phase distortion's point.
+- **Why here:** the TG filter is one a TG, shared by its notes. WS and PD give each
+  note a smooth brightening on its own envelope, with no filter a voice. And their
+  sweeps brighten steadily, as an analogue filter does, where FM's harmonics wax and
+  wane as the index rises (its "wobble"): a new kind of sound here, not one the six
+  operators already make. One operator does a sweep an FM pair would.
+- **The 8-table WT itself** matters most as the base the others build on: as a scan
+  through spectra it is less use in FM than in a PPG, since most operators are
+  modulators, and a modulator scanning through spectra is a messy one.
 
 ### The sequence: up to 8 tables, swept by the amount
 
@@ -452,15 +474,15 @@ by the operator's gain as every wave's is.
   from a parametric definition sampled at N points: PD's tables are the CZ's
   displacement at N knees (d from ½ down to the definition's least), so the knee moves
   as the CZ's does, piecewise; WS's are `T(a_k x) / a_k` at N drives, the first the
-  sine itself. So no mode needs a depth multiply or a 1/a divide per sample, and every
-  kernel is "interpolate two neighbouring tables, then apply".
+  sine itself. So no mode needs a depth multiply or a 1/a divide per sample: WT and WS
+  mix two neighbouring tables, PD mixes two displacements and takes the sine.
 - At any moment a note's operator reads two tables, as today's morph does, so the cost
   a sample does not grow with N.
 - The amount is the blends' and morph's amount, so velocity (`amount_velocity`), the
   `opN.amount` routes (a matrix EG as the DCW envelope, an LFO, the mod wheel, a
   script) and key scaling of the amount (the CZ's DCW key follow, which also holds the
   aliasing down on high notes) move it with nothing new. Moving it never rebuilds a
-  table.
+  table. The built-in PD waves and the docs show key scaling, not leave it optional.
 - **The glide:** the position glides a step a sample across each block, as the morph's
   mix does (Q16, per note's operator). A glide that crosses from one pair to the next
   within a block splits the block at the crossing: two kernel calls, at most N - 1. At
@@ -477,13 +499,12 @@ by the operator's gain as every wave's is.
 2. **Once a block, per note's operator on such a wave:** the pair and the fraction
    from the position, and the split point if the glide crosses into the next pair.
    A few instructions, on these operators only.
-3. **Three kernels,** template variants of today's table kernel, chosen by the wave:
+3. **Two kernels,** chosen by the wave (WS plays through WT's):
    - WT: today's `Morph` loop, unchanged;
-   - PD: wrap the phase sum, read and interpolate D from the two tables (two lane
-     loads each, as now), add, then the existing sine (`neon_fm_kernel`'s polynomial);
-   - WS: the existing sine, then the two tables read by amplitude (x in -1..1 mapped
-     onto the same 1024 points) and interpolated.
-   PD and WS cost about what the table kernel costs (the dearest today); WT as morph.
+   - PD, a template variant of the table kernel: wrap the phase sum, read and
+     interpolate D from the two tables (two lane loads each, as now), add, then the
+     existing sine (`neon_fm_kernel`'s polynomial).
+   PD costs about what the table kernel costs (the dearest today); WT and WS as morph.
 4. **Wave ids** choose the mode, as the morph waves' do: the voice format and the
    operator extension block do not change.
 5. **Slots:** the 64 slots of 8 KB (512 KB) are shared by key as now (`id:gen:k:p2`,
@@ -501,8 +522,10 @@ by the operator's gain as every wave's is.
 - `waves.define_pd(name, def, param2, label)`: a list of 1-8 displacement tables
   (values or functions of φ), or `{ curve = f(φ, x), steps = N }`, sampled at N
   positions (f the bending function at sequence position x).
-- `waves.define_ws(name, def, param2, label)`: a list of 1-8 curves, or
-  `{ chebyshev = { h1, h2, ... }, drives = N }`, the curve at N drives from 0 to 1.
+- `waves.define_ws(name, def, param2, label)`: `{ chebyshev = { h1, h2, ... }, drives = N }`
+  (or a curve as a function, with an order to cut its harmonics at): the curve at N
+  drives from 0 to 1, each `T(a_k sin) / a_k` turned into harmonic amounts and built as
+  an ordinary WT table. Only Lua: the engine sees a WT sequence.
 - One native in place of `md_tg_op_table2_set`: an operator's slot list (1-8).
 - **Built-ins:**
   - WT: `czsaw` and the others stay (2 tables); `wtscan`, a few 8-table sweeps (sine
@@ -526,8 +549,8 @@ by the operator's gain as every wave's is.
 - Unused: no cost. Voices on DX7 waves, shaped sines, blends, single tables and today's
   morph take the same paths as now. synthbench on the Pi against the kernel before,
   same session, hash unchanged.
-- Used: the tight presets' load test with every operator on PD, then on WS, then on an
-  8-table WT moving (the glide splitting blocks). Report the cost against a DX7 voice,
+- Used: the tight presets' load test with every operator on PD, then on an 8-table WT
+  moving (the glide splitting blocks); WS costs what WT does. Report the cost against a DX7 voice,
   as the extended algorithms' table does.
 
 ### Tests
@@ -538,9 +561,10 @@ by the operator's gain as every wave's is.
   - a WT of 2 is today's morph bit for bit;
   - PD with a zero table is the sine, and the CZ saw at its knees against a reference
     computed in double;
-  - WS with the identity curve is the sine, and a Chebyshev curve gives its
-    harmonics at full drive;
-  - FM input and feedback through each mode.
+  - FM input and feedback through WT and PD.
+- **Lua, WS:** the identity curve gives the sine; a Chebyshev curve's tables hold its
+  harmonics at full drive, and drive 0 the sine; the tables against `T(a sin) / a`
+  computed in double.
 - **Lua:** definitions, their refusals (more than 8 tables, a curve that is not a
   number), slot sharing and release.
 - **Editor:** its tables against the Pi's, slot lists, each mode heard.
@@ -555,8 +579,8 @@ by the operator's gain as every wave's is.
 - **Linear between neighbours.** With 8 tables, PD's moving knee and WS's drive are
   piecewise approximations; listen whether 8 is enough, or whether a step needs
   shaping.
-- **Aliasing.** A sharp PD knee or a high-order WS curve, with FM input on top,
-  aliases at high positions. Key scaling of the amount is the first answer, 2x
+- **Aliasing.** A sharp PD knee, with FM input on top, aliases at high positions and
+  high notes (WS is band-limited by its order; FM input still adds sidebands). Key scaling of the amount is the first answer, 2x
   oversampling of these kernels only if that is not enough.
 - **WS's level.** `T(a x) / a` keeps small drives at the sine's level, if the curve's
   slope at 0 is 1; built-ins keep to that, a script's need not.
@@ -564,10 +588,12 @@ by the operator's gain as every wave's is.
 ### Order of work
 
 1. The table list and the split glide, with WT up to 8 (today's morph bit for bit).
-2. PD: kernel, `define_pd`, built-ins, tests, Pi cost.
-3. WS: kernel, `define_ws`, built-ins, tests, Pi cost.
+2. WS: `define_ws` building WT tables, its built-ins and tests. No engine work.
+3. PD: kernel, `define_pd`, the CZ built-ins, tests, Pi cost.
 4. The slot pool (measure, then 128 if needed).
 5. The patch editor and the docs (`using_lua.md`, `notes/waves.md`, README).
+
+One new kernel, not two: smaller in all than §7's morph work was.
 
 ## Not wanted
 
