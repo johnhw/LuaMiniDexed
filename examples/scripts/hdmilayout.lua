@@ -33,6 +33,7 @@ local performance = require "performance"
 local tempo = require "tempo"
 local channels = require "channels"
 local hardware = require "hardware"
+local storage = require "storage"
 local util = require "util"
 
 -- The colours: a theme of lua/themes.lua by name (plain, midnight, neon,
@@ -289,7 +290,7 @@ end
 
 -- A USB drive: lit while mounted (storage.lua; a drive that cannot be
 -- mounted is not lit, and the log says why)
-local function disk() return require("storage").mounted("USB:") == true end
+local function disk() return storage.mounted("USB:") == true end
 
 local function heap_mb() return util.heap_kb() / 1024 end
 local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", role = "status",

@@ -578,12 +578,12 @@ function giving it), each column `{ heading = "Vol", fn = function(i) ... end, w
 align = "right", format = ..., colours = ... }` giving row `i`'s value, formatted and
 coloured as a `value`'s. A column with no width shares what the others leave. It takes
 the rows left in its panel (or `lines = n`); more rows than fit are shown a page at a
-time, the next every `page` ms (4000; 0: not by itself). `P.page(1)` pages the tables
+time. `P.page(1)` pages the tables
 shown that have more rows than fit on (`P.page(-1)` back, round from either end;
 `P.page(1, "synth")` only those of a panel),
 and so do the actions `table_page_down` and `table_page_up` (their amount: whole pages),
 which Ctrl+Page Down and Ctrl+Page Up run on a PC keyboard. A table pages only by hand
-unless `page` (ms) is given; then a table paged by hand stays there for `hold` ms
+unless `page = ms` is given (the next page every so many ms); then a table paged by hand stays there for `hold` ms
 (30000) before it pages by itself again. `row_fg = fn(i)` gives every cell of row i a
 colour (nil: each its own). `range = "%d-%d/%d"` shows the rows up (the first, the
 last, of all) at the right of the headings' row while there are more than fit (a table
@@ -659,7 +659,7 @@ so a theme suits any layout. The roles the themes colour: `audio`, `messages`,
 `console`, `title`, `menu`, `status`, `synth`, `network`, `settings` and `log`. A theme's
 `panels = { name = ... }` is only for one layout's own panels; a panel's own colours in
 the layout win over the theme's. Colours a layout's widgets ask for by name come from
-the theme's `names` (`P.role("title", default)`). `P.theme()` gives the name of the one
+the theme's `names` (`P.named("title", default)`). `P.theme()` gives the name of the one
 in use. A theme can define colours of its own by RGB. To change the look, edit
 a theme there or add one (`require("themes").mine = { ... }` in a script, then
 `P.set_theme("mine")`). `hdmilayout.lua` uses the default theme. To make a dashboard
