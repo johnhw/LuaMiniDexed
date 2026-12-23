@@ -6,7 +6,8 @@
 # files are fetched and checked (the header, the length, not silent, the
 # pitch by autocorrelation). Then loop mode across a wrap, an abort of a
 # save (how soon it is taken, no file left), and the sound device's
-# underruns, which recording must not add to. The record settings are put
+# underruns, which recording must not add to; dry against the mix (a
+# reverb's tail in one, not the other). The record settings are put
 # back and the files removed at the end.
 #
 # Usage: MINIDEXED_IP=... tests/hw/record.sh [SECONDS] [NOTE]
@@ -204,6 +205,33 @@ check(state == "recording", "loop: recording again after the save (%s)" % state)
 print("  underruns: %d before, %d after recording, %d at the end (saves mute; a save's slices may add some)" %
       (under0, under1, under2))
 check(under1 == under0, "recording added no underruns")
+
+# Dry against the mix: a short note into a long reverb; the mix has a tail
+# after the note, the dry (before the effects) has less
+lua('local s, fx = require("synth"), require("fx") _G.RB = { s.tg_state(1).reverb_send, fx.get("reverb", "size"), '
+    'fx.get("reverb", "level"), fx.get("reverb", "enabled") } s.param(1, "reverb_send", 99) '
+    'fx.set("reverb", "size", 1) fx.set("reverb", "level", 4) fx.set("reverb", "enabled", 1) print("RB=".."1")', 3, "RB=")
+tails = {}
+for source in ("mix", "dry"):
+    check(configure(mode="once", seconds=3, format="float", source=source), "configured: " + source)
+    time.sleep(4)                       # (the last tail gone)
+    lua(R + 'r.start() require("midi").note_on(1, %d, 127) print("N=".."1")' % note, 3, "N=")
+    time.sleep(0.3)
+    lua('require("midi").note_off(1, %d) print("N=".."1")' % note, 3, "N=")
+    time.sleep(3.5)
+    p, _ = save_and_wait()
+    loc = p and fetch(p)
+    w = loc and wav(loc)
+    if w:
+        x = samples(w)
+        r = w["rate"]
+        head = sum(v * v for v in x[0:int(0.3 * r)]) / (0.3 * r)
+        tail = sum(v * v for v in x[int(1.5 * r):int(3 * r)]) / (1.5 * r)
+        tails[source] = tail / max(head, 1e-30)
+        print("  %s: tail/head energy %.3g" % (source, tails[source]))
+check(len(tails) == 2 and tails["mix"] > 4 * tails["dry"], "dry: much less tail than the mix")
+lua('local s, fx = require("synth"), require("fx") local b = _G.RB s.param(1, "reverb_send", b[1]) '
+    'fx.set("reverb", "size", b[2]) fx.set("reverb", "level", b[3]) fx.set("reverb", "enabled", b[4]) print("RB=".."2")', 3, "RB=")
 
 # Put back
 lua(R + 'r.configure(require("config").current) print("BACK=".."1")', 3, "BACK=")

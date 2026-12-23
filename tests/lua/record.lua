@@ -89,6 +89,17 @@ local function float_peak(data)
   return peak
 end
 
+-- A float file's energy (mean square) from t0 to t1 seconds
+local function float_energy(w, t0, t1)
+  local n = math.floor(#w.data / 4)
+  local buf = ffi.new("float[?]", n)
+  ffi.copy(buf, w.data, n * 4)
+  local a, b = math.floor(t0 * w.rate) * w.channels, math.min(math.floor(t1 * w.rate) * w.channels, n)
+  local e = 0
+  for i = a, b - 1 do e = e + buf[i] * buf[i] end
+  return e / math.max(b - a, 1)
+end
+
 local function exists(path) return lfs.attributes(path) ~= nil end
 
 function M.run(log)
@@ -222,6 +233,41 @@ function M.run(log)
   w = read_wav(path)
   check("loop: the last 0.3 s", w and w.data_bytes, math.floor(0.3 * rate) * ch * 4)
   check("loop: recording again", record.status().state, "recording")
+
+  -- Dry: before the effects. A short note into a long reverb; here the
+  -- file is made and not silent (QEMU's effects make no tail to compare:
+  -- tests/hw/record.sh compares the mix's tail with the dry's on a Pi)
+  local synth = require "synth"
+  local fx = require "fx"
+  local before = { send = synth.tg_state(1).reverb_send, size = fx.get("reverb", "size"),
+                   level = fx.get("reverb", "level"), enabled = fx.get("reverb", "enabled") }
+  synth.param(1, "reverb_send", 99)
+  fx.set("reverb", "size", 1)
+  fx.set("reverb", "level", 4)
+  fx.set("reverb", "enabled", 1)
+  for _, source in ipairs({ "mix", "dry" }) do
+    record.configure(cfg({ seconds = 1, source = source }))
+    wait_ms(1500)                       -- (the last tail gone)
+    record.start()
+    check(source .. ": what it takes", record.status().source, source)
+    midi.note_on(1, 69, 127)
+    wait_ms(150)
+    midi.note_off(1, 69)
+    wait_until(5000, function() return record.status().state == "full" end)
+    ok, path = record.save(source)
+    finish_save()
+    record.poll()
+    w = read_wav(path)
+    check(source .. ": saved", w ~= nil, true)
+    if w then
+      local head = float_energy(w, 0, 0.2)
+      if head == 0 then log(source .. ": silent at the start") end
+      check(source .. ": not silent", head > 0, true)
+    end
+  end
+  synth.param(1, "reverb_send", before.send)
+  for _, p in ipairs({ "size", "level", "enabled" }) do fx.set("reverb", p, before[p]) end
+  record.configure(cfg())
 
   -- Off
   record.configure(cfg({ mode = "off" }))

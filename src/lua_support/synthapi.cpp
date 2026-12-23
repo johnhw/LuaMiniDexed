@@ -1764,6 +1764,11 @@ static unsigned RecordMicros (void)
 	return CTimer::GetClockTicks ();
 }
 
+int md_record_dry (int bDry)
+{
+	return s_pSynth->SetRecordDry (bDry != 0) ? 1 : 0;
+}
+
 int md_record_start (void)
 {
 	if (s_pSynth->GetRecording ()->IsSaving ())

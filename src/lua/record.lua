@@ -21,6 +21,7 @@
 --   record.abort()             stops a save; its file is removed, what was
 --                              recorded is kept (save it again)
 --   record.status()            { mode, state, seconds (held), max_seconds,
+--                              source ("mix" or "dry": what it takes),
 --                              recorded (seconds since the start: a loop's
 --                              more than it holds), peak, clips, file (the
 --                              last saved), card_mhz (the SD card's bus:
@@ -65,6 +66,7 @@ local settings = { mode = "off" }
 local last_state = nil
 local last_file = nil
 local saving_file = nil
+local recording_dry = false      -- what the recorder takes: the dry mix (since its start)
 local saved = false             -- what is held was saved (since it was recorded)
 local usb_mounted = {}          -- volume = true
 
@@ -112,6 +114,7 @@ function M.status()
     recorded = i.total / rate,
     peak = i.peak,
     clips = i.clips,
+    source = recording_dry and "dry" or "mix",  -- (what this recording took)
     file = last_file,
     card_mhz = native.md_card_mhz(),
   }
@@ -131,12 +134,23 @@ end
 -- start again (what was held is forgotten); the others apply to the next
 -- save.
 local memory_key = nil
+-- The recorder started (from empty), from the source set now: a change of
+-- record.source waits for the next start. Whether it started.
+local function begin()
+  recording_dry = native.md_record_dry(settings.source == "dry" and 1 or 0) == 1
+  if settings.source == "dry" and not recording_dry then
+    log.warn("record.source = dry: the stereo output only; recording the output")
+  end
+  return native.md_record_start() == 1
+end
+
 function M.configure(cfg)
   local r = cfg.record or {}
   settings = {
     mode = r.mode or "off",
     seconds = r.seconds or config.default("record.seconds"),
     format = r.format or config.default("record.format"),
+    source = r.source or config.default("record.source"),
     target = r.target or config.default("record.target"),
     folder = r.folder or config.default("record.folder"),
     prefix = r.prefix or config.default("record.prefix"),
@@ -163,14 +177,14 @@ function M.configure(cfg)
   native.md_record_configure(settings.mode == "loop" and 1 or 0, seconds)
   saved = false
   log("%s, %d s, %s", settings.mode, seconds, settings.format)
-  if settings.mode == "loop" then native.md_record_start() end
+  if settings.mode == "loop" then begin() end
   changed(state_of(status_now()))
 end
 
 function M.start()
   if settings.mode == "off" then return nil, "recording is off (record.mode)" end
   if status_now().save == 1 then return nil, "a save is running" end
-  if native.md_record_start() ~= 1 then return nil, "no memory for recording" end
+  if not begin() then return nil, "no memory for recording" end
   saved = false
   changed("recording")
   return true
@@ -279,7 +293,7 @@ local function poll()
     end
     saving_file = nil
     if settings.mode == "loop" then
-      native.md_record_start()
+      begin()
       saved = false
       i = status_now()
     end

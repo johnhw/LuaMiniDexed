@@ -241,7 +241,7 @@ void CSynthEngine::MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
 	FinishStereo (pOut, nFrames, bSwap);
 }
 
-void CSynthEngine::FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
+void CSynthEngine::FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap, float32_t *pDry)
 {
 	float32_t fMasterVolume = OutputGain (nFrames);
 
@@ -250,6 +250,18 @@ void CSynthEngine::FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
 	// the mix buffer of all TGs
 	float32_t *SampleBuffer[2];
 	tg_mixer->getBuffers(SampleBuffer);
+
+	// Dry: before the effects, at the master gain (ramped as below)
+	if (pDry != 0)
+	{
+		const float32_t *pL = SampleBuffer[bSwap ? 1 : 0], *pR = SampleBuffer[bSwap ? 0 : 1];
+		for (unsigned i = 0; i < nFrames; i++)
+		{
+			float32_t fGain = RampGain (m_fMasterVolumeApplied, fMasterVolume, i, nFrames);
+			pDry[2 * i] = pL[i] * fGain;
+			pDry[2 * i + 1] = pR[i] * fGain;
+		}
+	}
 
 	// The effects, by their route (effects.h)
 	m_Effects.ProcessSteps (SampleBuffer[indexL], SampleBuffer[indexR], nFrames);

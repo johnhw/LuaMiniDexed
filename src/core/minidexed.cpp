@@ -127,7 +127,8 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_Network (this),
 	m_bMuteOutput (false),
 	m_fMuteGain (1.0f),
-	m_bRecordAbortOnPanic (false)
+	m_bRecordAbortOnPanic (false),
+	m_bRecordDry (false)
 {
 	assert (m_pConfig);
 
@@ -532,7 +533,7 @@ void CMiniDexed::ProcessSound (void)
 		m_Engine.BeginChunk (nFrames);
 
 		m_Engine.MixMono (m_Mix, nFrames);
-		RecordAndMute (m_Mix, 1, nFrames, false);
+		RecordAndMute (m_Mix, m_Mix, 1, nFrames, false);	// (no effects: dry is the mix)
 
 		WriteOutput (m_Mix, 1, nFrames);	// mono
 
@@ -600,13 +601,15 @@ void CMiniDexed::ProcessSound (void)
 		if (m_bQuadDAC8Chan)
 		{
 			m_Engine.Mix8 (m_Mix, nFrames);		// one TG a channel
-			RecordAndMute (m_Mix, MaxOutChannels, nFrames, false);
+			RecordAndMute (m_Mix, m_Mix, MaxOutChannels, nFrames, false);	// (no dry here)
 			WriteOutput (m_Mix, MaxOutChannels, nFrames);
 		}
 		else
 		{
-			m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped);
-			RecordAndMute (m_Mix, 2, nFrames, m_bChannelsSwapped);
+			// (dry: only while recording, the copy's cost then only)
+			bool bDry = m_bRecordDry && m_Recording.GetRecorder ()->GetState () == CRecorder::StateRecording;
+			m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped, bDry ? m_Dry : 0);
+			RecordAndMute (bDry ? m_Dry : m_Mix, m_Mix, 2, nFrames, m_bChannelsSwapped);
 			WriteOutput (m_Mix, 2, nFrames);
 			if (m_pHDMISound != 0)
 			{
@@ -633,11 +636,12 @@ unsigned CMiniDexed::GetUnderruns (void)
 	return m_pSoundDevice->GetUnderruns () - m_nUnderrunBase;
 }
 
-// Core 1 (a single core: the main loop's). The recorder first, so a
-// recording has none of the fades.
-void CMiniDexed::RecordAndMute (float32_t *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped)
+// Core 1 (a single core: the main loop's). The recorder first (pRecord:
+// the output, or the dry mix), so a recording has none of the fades.
+void CMiniDexed::RecordAndMute (const float32_t *pRecord, float32_t *pSamples, unsigned nChannels,
+				unsigned nFrames, bool bSwapped)
 {
-	m_Recording.GetRecorder ()->Write (pSamples, nChannels, nFrames, bSwapped);
+	m_Recording.GetRecorder ()->Write (pRecord, nChannels, nFrames, bSwapped);
 
 	float fTarget = m_bMuteOutput ? 0.0f : 1.0f;
 	float fGain = m_fMuteGain;

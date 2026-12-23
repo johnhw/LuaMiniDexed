@@ -124,6 +124,7 @@
 	{"path": "record.mode", "kind": "choice", "default": "off", "comment": "off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds", "choices": ["off", "once", "loop"]},
 	{"path": "record.seconds", "kind": "number", "default": 600, "comment": "the longest recording (once), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)", "min": 1, "max": 10800},
 	{"path": "record.format", "kind": "choice", "default": "float", "comment": "float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time", "choices": ["float", "16"]},
+	{"path": "record.source", "kind": "choice", "default": "mix", "comment": "mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start", "choices": ["mix", "dry"]},
 	{"path": "record.target", "kind": "choice", "default": "auto", "comment": "where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that", "choices": ["auto", "SD:", "USB:"]},
 	{"path": "record.folder", "kind": "string", "default": "recordings", "comment": "the folder for recordings, made if it is missing"},
 	{"path": "record.prefix", "kind": "string", "default": "rec", "comment": "files are named this and a number: rec0001.wav, rec0002.wav, ..."},

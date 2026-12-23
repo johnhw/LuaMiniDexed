@@ -223,7 +223,9 @@ public:
 	void RenderShare (unsigned nFrames, bool bMix);
 	void BeginMix (unsigned nFrames);
 	bool MixReady (bool bWait);			// true: every TG is mixed
-	void FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap);
+	// pDry, if given: the TGs' mix before the effects, at the master
+	// gain, interleaved as pOut (the recorder's dry source)
+	void FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap, float32_t *pDry = 0);
 	// The TGs mixed and through the effects, at the master gain (ramped
 	// over the chunk), interleaved L R (bSwap: R L)
 	void MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap);

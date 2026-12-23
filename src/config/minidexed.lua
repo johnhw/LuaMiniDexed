@@ -182,6 +182,7 @@ record = {
   mode = "off",           -- off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds
   seconds = 600,          -- 1 to 10800; the longest recording (once), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)
   format = "float",       -- float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time
+  source = "mix",         -- mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start
   target = "auto",        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that
   folder = "recordings",  -- the folder for recordings, made if it is missing
   prefix = "rec",         -- files are named this and a number: rec0001.wav, rec0002.wav, ...

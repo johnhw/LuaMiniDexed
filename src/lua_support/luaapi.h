@@ -558,6 +558,10 @@ extern "C"
 	X (void, md_record_abort, (void)) \
 	/* A panic message (CC 120 or 123, System Reset) aborts a save */ \
 	X (void, md_record_abort_on_panic, (int bAbort)) \
+	/* The recorder's source: 1 dry (the TGs' mix before the effects, */ \
+	/* at the master volume), 0 the output; whether dry is recorded */ \
+	/* (the stereo output only) */ \
+	X (int, md_record_dry, (int bDry)) \
 	/* A full reset after this tick (a new Lua state); bSafe: without the */ \
 	/* user's Lua files (luaengine.h) */ \
 	X (void, md_system_reset, (int bSafe)) \

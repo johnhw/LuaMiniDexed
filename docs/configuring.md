@@ -1023,6 +1023,7 @@ recording is kept in memory, and written to a WAV file when it stops.
 record.mode = "once"          -- off (the default), once or loop
 record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
+record.source = "mix"         -- mix: the output; dry: the TGs before the effects
 record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:"
 record.folder = "recordings"  -- the files: recordings/rec0001.wav, rec0002.wav, ...
 record.prefix = "rec"
@@ -1034,6 +1035,10 @@ record.reserve_mb = 96        -- memory left for everything else
 - **once** records from a start until a stop, then saves (or until the memory is full).
 - **loop** records all the time, and a save keeps the last `record.seconds`: for when
   something good happened and nobody pressed record.
+- **dry** (`record.source`) records the TGs' mix before the effects (chorus, delay,
+  reverb, EQ, compressor), at the master volume: to add effects later. The stereo
+  output only (with 8 outputs there is no mix, and mono has no effects); a change
+  applies from the next start.
 
 Start, stop and save with the actions `record_toggle`, `record_start`, `record_stop`,
 `record_save` and `record_abort` (on a button, a MIDI note or CC, a game pad: see

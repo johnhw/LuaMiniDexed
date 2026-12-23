@@ -149,6 +149,12 @@ public:
 	int RecordSave (const char *pPath, CWavSave::TFormat Format);
 	void RecordSlice (void);
 	void SetRecordAbortOnPanic (bool bAbort) { m_bRecordAbortOnPanic = bAbort; }
+	// The recorder's source: the output, or dry (the TGs' mix before the
+	// effects, at the master volume: the stereo output only, as the 8-
+	// channel output has no mix and the mono none of the effects). Whether
+	// dry is what it records.
+	bool SetRecordDry (bool bDry)	{ m_bRecordDry = bDry && !m_bQuadDAC8Chan && m_nOutChannels == 2;
+					  return m_bRecordDry; }
 	static const unsigned RecordSliceMicros = 250000;	// a slice of a save, then a main-loop pass
 
 private:
@@ -157,7 +163,8 @@ private:
 	// device, as 24-bit (no channel ends the chunk at 0: PCM510x auto-mute)
 	void WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames);
 	// The chunk to the recorder, then muted (or faded) if a save asks
-	void RecordAndMute (float32_t *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped);
+	void RecordAndMute (const float32_t *pRecord, float32_t *pSamples, unsigned nChannels,
+			    unsigned nFrames, bool bSwapped);
 	void SilenceTGs (void);
 
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -248,6 +255,8 @@ private:
 	volatile bool m_bMuteOutput;		// core 0 sets it (a save), core 1 reads it
 	float m_fMuteGain;			// core 1's: the gain at the last chunk's end
 	volatile bool m_bRecordAbortOnPanic;	// core 0 sets it, Panic reads it (any context)
+	volatile bool m_bRecordDry;		// core 0 sets it, core 1 reads it
+	float32_t m_Dry[CConfig::MaxChunkSize];	// the dry mix, when recorded
 };
 
 #endif

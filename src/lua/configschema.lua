@@ -233,6 +233,7 @@ M.schema = {
   { "record.mode",                      "choice", "off",        "off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds", choices = { "off", "once", "loop" } },
   { "record.seconds",                   "number", 600,          "the longest recording (once), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)", min = 1, max = 10800 },
   { "record.format",                    "choice", "float",      "float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time", choices = { "float", "16" } },
+  { "record.source",                    "choice", "mix",        "mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start", choices = { "mix", "dry" } },
   { "record.target",                    "choice", "auto",       "where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that", choices = { "auto", "SD:", "USB:" } },
   { "record.folder",                    "string", "recordings", "the folder for recordings, made if it is missing" },
   { "record.prefix",                    "string", "rec",        "files are named this and a number: rec0001.wav, rec0002.wav, ..." },
