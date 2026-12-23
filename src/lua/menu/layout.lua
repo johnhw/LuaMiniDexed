@@ -1,54 +1,49 @@
--- menu/layout.lua: the menus' data, apart from menu.lua's engine: how values
--- show, the range of each editable value, and the menus themselves
--- (M.build). The voice parameters are voices.lua's fields. A card's
--- SD:/lua/menu/layout.lua replaces this file: change it there to reorder,
--- rename or leave out items without copying the engine (scripts can also
--- add items: the menu.build hook).
+-- menu/layout.lua: the menus' data, apart from menu.lua's engine: the menus
+-- themselves (M.Menus) and how values step and show (M.Looks). Change them
+-- from SD:/lua/startup.lua, which runs before the menus are built:
 --
---   layout.Format             the formats by name: fn(v [, get]) -> text
+--   local layout = require "menu.layout"
+--   table.insert(layout.Menus.tg, 3, { "Bend", "pitch_bend.range" })
+--   layout.Menus.main[2][1] = "FX"
+--   layout.Looks.pan = nil                  -- (as a number)
+--
+-- or with a copy of this file as SD:/lua/menu/layout.lua, which replaces it.
+-- Scripts can also change the menus built (the menu.build hook).
+--
+--   layout.Menus              the menus, by name (below)
+--   layout.TGGroup            Tone's TG menus in groups of this many
 --   layout.Looks              how a target's value steps and shows, by its name,
 --                             where the default will not do (below)
+--   layout.Format             the formats by name: fn(v [, get]) -> text.
+--                             get(name), for an operator's, gives its other
+--                             parameters (the frequency's formats)
+--   layout.Labels, .ShapeNames   names as shown
+--   layout.EmptyVoices        voice names the program steps pass over
 --   layout.range_of(t)        the { min, max, step, format, ... } a target
 --                             (targets.lua) is stepped by; nil if it cannot be
 --   layout.to_number(p, v), layout.from_number(p, n)   a value as the
 --                             number a menu steps, and back
---   layout.VoiceItems, .OpItems   the voice editor's items, in order
---   layout.Labels, .ControllerLabels, .ShapeNames   names as shown
---   layout.EmptyVoices        voice names the program steps pass over
---   layout.AllTGItems         the settings All TGs sets on every TG
---   layout.TGGroup            Tone's TG menus in groups of this many
---   layout.ThruRoutes         the thru routes the MIDI menu sets
 --   layout.labels(menu)       [target's name] = its item's name in menu
---   layout.build(E)           the menus (below)
---
--- A format is fn(value [, get]) -> the text shown: get(name), for an
--- operator's, gives its other parameters (the frequency's formats).
---
--- An item that edits a value names its target (targets.lua: a TG setting, a
--- voice parameter, an effect's parameter, a setting):
---   { name = "Volume", handler = H.target, path = "tg{tg}.volume" }
--- {tg}: the TG whose menu the item is in; {op}, {ctl} (or any other name):
--- the param of its list (an operator's list: its number). alone = true: its
--- name alone on line 1. The handlers are menu.lua's (menu.handlers); a
--- submenu's handler is H.menu, with menu = { item, ... }.
+--   layout.build(H)           the menus, made of M.Menus: { root = , main = ,
+--                             tg = , ... }, each a list of items as menu.lua
+--                             has them: { name, handler, menu, path, param }
 
 local native = require "native"
 local voices = require "voices"
 local channels = require "channels"
+local fault = require "fault"
 local perfs = require "performance"
 local perf = require "perffile"
 local config = require "config"
 local display = require "display"
 local fx = require "fx"
 local waves = require "waves"
-local response = require "response"
 local synth = require "synth"
 local util = require "util"
 
 local M = {}
 
 M.MaxVoiceBank, M.VoicesPerBank = voices.MaxBank, voices.PerBank
-local Handlers                          -- build's
 
 ---------------------------------------------------------------------------
 -- Value formatting
@@ -197,9 +192,6 @@ function F.ms_fine(ms)
   return (("%.2f"):format(h / 100):gsub("0$", "")) .. " ms"
 end
 
--- Tone's TG menus are in groups of this many (TG1-8, TG9-16, ...)
-M.TGGroup = 8
-
 -- An operator's wave parameter (slot 1 or 2): the range and the name its
 -- wave gives it
 local wave_params = setmetatable({}, { __mode = "k" })  -- [a wave's parameter] = its p
@@ -316,28 +308,10 @@ function M.range_of(t)
   return ranges[name] or nil
 end
 
--- The voice editor's items, in order: voices.lua's field names (their
--- labels are the fields')
-M.VoiceItems = { "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2",
-  "pitch_eg.rate3", "pitch_eg.rate4", "pitch_eg.level1", "pitch_eg.level2",
-  "pitch_eg.level3", "pitch_eg.level4", "osc_sync", "lfo.speed", "lfo.delay",
-  "lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave", "pitch_mod_sens", "transpose",
-  "random_pitch", "pitch_eg_range", "pitch_eg_velocity" }
-M.OpItems = { "level", "wave", "p1", "p2", "amount_velocity", "coarse", "fine", "detune", "mode",
-  "tx81z.mode",
-  "tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "key_curve", "rate1", "rate2", "rate3",
-  "rate4", "level1", "level2", "level3", "level4", "breakpoint", "left_depth",
-  "right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",
-  "velocity_sens", "on" }
-
 ---------------------------------------------------------------------------
 -- Names the menus show
 
--- The controllers (perf.Controllers) and response sources
--- (response.Sources), and the response shapes (response.Shapes; another
--- shows its own name)
-M.ControllerLabels = { velocity = "Velocity", mod_wheel = "Mod. Wheel",
-  foot_control = "Foot Control", breath_control = "Breath Control", aftertouch = "Aftertouch" }
+-- The response shapes (response.Shapes; another shows its own name)
 M.ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = "S-Curve" }
 
 -- Voice names that mean an empty slot (the program steps pass over them)
@@ -346,58 +320,161 @@ M.EmptyVoices = {
   ["----------"] = true, ["~~~~~~~~~~"] = true,
 }
 
--- The TG settings of All TGs, set on every TG at once: a path, or
--- { path, label } (else the label is the TG menu's)
-M.AllTGItems = { "volume", "pan", "reverb_send", "detune", "cutoff", "resonance",
-  "pitch_bend.range", { "portamento.time", "Porta Time" }, "mono", "channel",
-  "delay_send", { "compressor.enabled", "Compressor" }, "polyphony", "phase" }
-
--- How many MIDI thru routes the MIDI menu sets (config.platform.ThruRoutes at most)
-M.ThruRoutes = 1
-
 ---------------------------------------------------------------------------
 -- The menus
 
--- A menu of items with one handler: { { name, param }, ... }
-local function items(handler, list)
-  local menu = {}
-  for i, it in ipairs(list) do menu[i] = { name = it[1], handler = handler, param = it[2] } end
-  return menu
+-- Tone's TG menus are in groups of this many (TG1-8, TG9-16, ...)
+M.TGGroup = 8
+
+-- Tone: the TGs' menus; more than TGGroup, in groups (first: a group's
+-- first TG. One whose TGs are not in use is passed over)
+local function tone()
+  local tgs, groups = native.md_tg_max(), {}
+  for first = 1, tgs, M.TGGroup do
+    local last = math.min(first + M.TGGroup - 1, tgs)
+    local group = {}
+    for tg = first, last do group[#group + 1] = { "TG" .. tg, menu = "tg", param = tg } end
+    if tgs <= M.TGGroup then return group end
+    groups[#groups + 1] = { first == last and "TG" .. first or ("TG%d-%d"):format(first, last),
+                            menu = group, first = first }
+  end
+  return groups
 end
 
-local function edit(name, path) return { name = name, handler = Handlers.target, path = path } end
--- A menu of items that edit targets: { { name, path }, ... }
-local function edits(list)
-  local menu = {}
-  for i, it in ipairs(list) do menu[i] = edit(it[1], it[2]) end
-  return menu
-end
--- An item for each voice field named in names (fields: by name), prefix
--- before it
-local function field_items(prefix, names, fields)
-  local menu = {}
-  for i, name in ipairs(names) do menu[i] = edit(fields[name][3], prefix .. name) end
-  return menu
-end
-
-local function item(name, handler, param)
-  return { name = name, handler = handler, param = param or 0 }
-end
-local function submenu(name, menu, param)
-  return { name = name, handler = Handlers.menu, menu = menu, param = param or 0 }
-end
-
--- A menu of items, less those whose when is false: { item, ... }
-local function list(t)
-  local out = {}
-  for _, it in ipairs(t) do
-    if it.when ~= false then
-      it.when = nil
-      out[#out + 1] = it
+-- The effects: each one's parameters, then those whose settings are in its
+-- section (the reverb's: Dattorro's)
+local function effects(section)
+  local list = {}
+  for _, effect in ipairs(fx.effects) do
+    if effect.section:match("^(.*)%.[%w_]+$") == section then
+      local menu = { prefix = effect.name .. "." }
+      for i, param in ipairs(effect.params) do menu[i] = { fx.label(param.name), param.name } end
+      for _, other in ipairs(effects(effect.section)) do menu[#menu + 1] = other end
+      list[#list + 1] = { fx.label(effect.name), menu = menu }
     end
   end
-  return out
+  return list
 end
+
+-- Each menu is a list of items (or a function that makes one, as the menus
+-- are built):
+--   { "Cutoff", "cutoff" }      edits a target (targets.lua: a TG setting, a
+--                               voice or an effect's parameter, a setting):
+--                               the menu's prefix, then this. {tg} in it is
+--                               the TG whose menu it is in; {op}, {ctl} (any
+--                               other name) its list's param
+--   "level"                     the same, with the target's own name
+--   { "Store", "@store", param }   a screen of its own: a handler of menu.lua's
+--                               (menu.handlers), which has the param
+--   { "Filter", menu = "filter", param = }   opens a menu: by its name here,
+--                               or a list
+-- and it may have
+--   path = "display.show_cc_edits"   a target whatever the prefix
+--   multi = true                only on a Pi that plays several TGs
+--   alone = true                its name alone on line 1
+--   detail = fn() -> text       shown on line 1 while it is highlighted
+--   handler = "note_key"        for a target with a handler of its own
+-- wrap = true: Down from the first item goes to the last, and back.
+M.Menus = {
+  root = { { "MiniDexed", menu = "main" } },            -- (where the menus start)
+  main = { wrap = true,
+    { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
+    { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
+    { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
+    { "Problems", "@problems" },
+  },
+  tone = tone,
+  effects = effects,
+
+  tg = { prefix = "tg{tg}.",
+    { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Volume", "volume" },
+    { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
+    { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune" },
+    { "Cutoff", "cutoff" }, { "Resonance", "resonance" }, { "Filter", menu = "filter" },
+    { "Pitch Bend", menu = "pitch_bend" }, { "Portamento", menu = "portamento" },
+    { "Poly/Mono", "mono" }, { "Polyphony", "polyphony" }, { "Phase", "phase" },
+    { "Modulation", menu = "modulation" }, { "Channel", "channel" }, { "Device", "@device" },
+    { "Edit Voice", menu = "edit_voice" }, { "Note Limits", menu = "note_limits" },
+    { "Unison", menu = "unison", multi = true }, { "Delay", "delay_ms" },
+    { "Compressor", menu = "compressor" }, { "Response", menu = "response" },
+  },
+  filter = { prefix = "tg{tg}.",
+    { "Mode", "filter.mode" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
+    { "Drive", "filter.drive" }, { "Output", "filter.output" }, { "Poles", "filter.poles" },
+  },
+  pitch_bend = { prefix = "tg{tg}.pitch_bend.", { "Bend Range", "range" }, { "Bend Step", "step" } },
+  portamento = { prefix = "tg{tg}.portamento.",
+    { "Mode", "mode" }, { "Glissando", "glissando" }, { "Time", "time" },
+  },
+  modulation = {
+    { "Mod. Wheel", menu = "modulation_parameters", param = "mod_wheel" },
+    { "Foot Control", menu = "modulation_parameters", param = "foot_control" },
+    { "Breath Control", menu = "modulation_parameters", param = "breath_control" },
+    { "Aftertouch", menu = "modulation_parameters", param = "aftertouch" },
+  },
+  modulation_parameters = { prefix = "tg{tg}.{ctl}.",
+    { "Range", "range" }, { "Pitch", "pitch" }, { "Amplitude", "amplitude" }, { "EG Bias", "eg_bias" },
+  },
+  note_limits = { prefix = "tg{tg}.",           -- (Low, High and Split: Select learns a key)
+    { "Low", "note_low", handler = "note_key", param = "low" },
+    { "High", "note_high", handler = "note_key", param = "high" }, { "Shift", "note_shift" },
+    { "Filter", "note_filter.every" }, { "Filter Pos", "note_filter.offset" },
+    { "Split", "@split" }, { "Vel Low", "velocity_low" }, { "Vel High", "velocity_high" },
+  },
+  unison = {
+    { "Voices", "@unison", "voices" }, { "Detune", "@unison", "detune" }, { "Spread", "@unison", "spread" },
+  },
+  compressor = { prefix = "tg{tg}.compressor.",
+    { "On", "enabled" }, { "Pre-gain", "pre_gain" }, { "Threshold", "threshold" },
+    { "Ratio", "ratio" }, { "Attack", "attack" }, { "Release", "release" },
+  },
+  response = {
+    { "Velocity", "@response", "velocity" }, { "Mod. Wheel", "@response", "mod_wheel" },
+    { "Foot Control", "@response", "foot_control" }, { "Breath Control", "@response", "breath_control" },
+    { "Aftertouch", "@response", "aftertouch" },
+  },
+
+  -- (the voice editor's names are voices.lua's fields')
+  edit_voice = { prefix = "tg{tg}.voice.",
+    { "OP1", menu = "operator", param = 1 }, { "OP2", menu = "operator", param = 2 },
+    { "OP3", menu = "operator", param = 3 }, { "OP4", menu = "operator", param = 4 },
+    { "OP5", menu = "operator", param = 5 }, { "OP6", menu = "operator", param = 6 },
+    "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2", "pitch_eg.rate3", "pitch_eg.rate4",
+    "pitch_eg.level1", "pitch_eg.level2", "pitch_eg.level3", "pitch_eg.level4", "osc_sync",
+    "lfo.speed", "lfo.delay", "lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave",
+    "pitch_mod_sens", "transpose", "random_pitch", "pitch_eg_range", "pitch_eg_velocity",
+    { "Name", "@text", "voice_name" }, { "Store", "@store" }, { "Randomize", "@randomize", "voice" },
+  },
+  operator = { prefix = "tg{tg}.op{op}.",
+    "level", "wave", "p1", "p2", "amount_velocity", "coarse", "fine", "detune", "mode",
+    "tx81z.mode", "tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "key_curve",
+    "rate1", "rate2", "rate3", "rate4", "level1", "level2", "level3", "level4", "breakpoint",
+    "left_depth", "right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",
+    "velocity_sens", "on",
+  },
+
+  performance = {
+    { "Load", "@performance", "load" }, { "Save", menu = "save" }, { "Delete", "@performance", "delete" },
+    { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel" },
+    { "Randomize", "@randomize", "every_tg" },
+  },
+  save = {
+    { "Overwrite", "@save", "overwrite", detail = function() return perfs.name(perfs.current()) end },
+    { "New", "@text", "performance_name" }, { "Save as default", "@save", "default" },
+    { "Export JSON", "@save", "export" },
+  },
+  -- (set on every TG at once; named as in the TG's menu)
+  all_tgs = { prefix = "all.",
+    { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" }, "volume", "pan",
+    "reverb_send", "detune", "cutoff", "resonance", "pitch_bend.range", { "Porta Time", "portamento.time" },
+    "mono", "channel", "delay_send", { "Compressor", "compressor.enabled" }, "polyphony", "phase",
+  },
+  midi = {                      -- (a second thru route's: "2.from", "2.to")
+    { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
+    { "Learn CC", "@learn", "learn" }, { "Learn Mode", "@learn", "mode" },
+    { "Learnt CCs", "@learn", "list" }, { "Forget CCs", "@learn", "forget" },
+  },
+}
 
 -- The names of the items in menu, at any depth, that edit a target: [its
 -- name, without the TG] = the first's name
@@ -416,184 +493,57 @@ function M.labels(menu)
   return labels
 end
 
--- The menus: { root = , main = , tg = , ... } (menu.lua keeps them as
--- menu.menus; root is the one it starts at). H: the engine's handlers
+-- The name of an item that has none: a voice parameter's label, an effect
+-- parameter's, or the TG menu's name for it (tg: the TG menu)
+local function own_name(path, tg)
+  local field = voices.OpField[path:match("%.op{op}%.(.+)$") or ""]
+                or voices.VoiceField[path:match("%.voice%.(.+)$") or ""]
+  return field and field[3] or tg and M.labels(tg)[path:match("^all%.(.+)$")] or path
+end
+
 function M.build(H)
-  Handlers = H
-  local Root, Main, TGMenu, Effects, EditVoice, Operator, Save
-  local PitchBend, Portamento, Filter, Compressor, Performance, Modulation, ModulationParameters
-  local NoteLimits, Unison, AllTGs, MIDIMenu, Response
+  local menus = {}
   local multi = native.md_tg_max() > 1
-
-  PitchBend = edits {
-    { "Bend Range", "tg{tg}.pitch_bend.range" }, { "Bend Step", "tg{tg}.pitch_bend.step" },
-  }
-  Portamento = edits {
-    { "Mode", "tg{tg}.portamento.mode" }, { "Glissando", "tg{tg}.portamento.glissando" },
-    { "Time", "tg{tg}.portamento.time" },
-  }
-  Filter = edits {
-    { "Mode", "tg{tg}.filter.mode" }, { "Cutoff", "tg{tg}.cutoff" }, { "Resonance", "tg{tg}.resonance" },
-    { "Drive", "tg{tg}.filter.drive" }, { "Output", "tg{tg}.filter.output" },
-    { "Poles", "tg{tg}.filter.poles" },
-  }
-  Compressor = edits {
-    { "On", "tg{tg}.compressor.enabled" }, { "Pre-gain", "tg{tg}.compressor.pre_gain" },
-    { "Threshold", "tg{tg}.compressor.threshold" }, { "Ratio", "tg{tg}.compressor.ratio" },
-    { "Attack", "tg{tg}.compressor.attack" }, { "Release", "tg{tg}.compressor.release" },
-  }
-  ModulationParameters = edits {        -- ({ctl}: Modulation's param)
-    { "Range", "tg{tg}.{ctl}.range" }, { "Pitch", "tg{tg}.{ctl}.pitch" },
-    { "Amplitude", "tg{tg}.{ctl}.amplitude" }, { "EG Bias", "tg{tg}.{ctl}.eg_bias" },
-  }
-  Modulation = {}
-  for _, c in ipairs(perf.Controllers) do
-    Modulation[#Modulation + 1] = submenu(M.ControllerLabels[c] or c, ModulationParameters, c)
-  end
-
-  Operator = field_items("tg{tg}.op{op}.", M.OpItems, voices.OpField)
-
-  EditVoice = {}
-  for op = 1, 6 do EditVoice[#EditVoice + 1] = submenu("OP" .. op, Operator, op) end
-  for _, it in ipairs(field_items("tg{tg}.voice.", M.VoiceItems, voices.VoiceField)) do
-    EditVoice[#EditVoice + 1] = it
-  end
-  EditVoice[#EditVoice + 1] = item("Name", H.text, "voice_name")
-  EditVoice[#EditVoice + 1] = item("Store", H.store)
-  EditVoice[#EditVoice + 1] = item("Randomize", H.randomize, "voice")
-
-  NoteLimits = {                        -- (Low, High and Split: Select learns a key)
-    { name = "Low", handler = H.note_key, param = "low", path = "tg{tg}.note_low" },
-    { name = "High", handler = H.note_key, param = "high", path = "tg{tg}.note_high" },
-    edit("Shift", "tg{tg}.note_shift"), edit("Filter", "tg{tg}.note_filter.every"),
-    edit("Filter Pos", "tg{tg}.note_filter.offset"), item("Split", H.split),
-    edit("Vel Low", "tg{tg}.velocity_low"), edit("Vel High", "tg{tg}.velocity_high"),
-  }
-  Unison = items(H.unison, { { "Voices", "voices" }, { "Detune", "detune" }, { "Spread", "spread" } })
-  Response = {}
-  for _, source in ipairs(response.Sources) do
-    Response[#Response + 1] = item(M.ControllerLabels[source] or source, H.response, source)
-  end
-
-  TGMenu = list {
-    item("Voice", H.program),
-    item("Bank", H.voice_bank),
-    edit("Volume", "tg{tg}.volume"),
-    { name = "Pan", handler = H.target, path = "tg{tg}.pan", when = multi },
-    { name = "Reverb-Send", handler = H.target, path = "tg{tg}.reverb_send", when = multi },
-    { name = "Delay-Send", handler = H.target, path = "tg{tg}.delay_send", when = multi },
-    edit("Detune", "tg{tg}.detune"),
-    edit("Cutoff", "tg{tg}.cutoff"),
-    edit("Resonance", "tg{tg}.resonance"),
-    submenu("Filter", Filter),
-    submenu("Pitch Bend", PitchBend),
-    submenu("Portamento", Portamento),
-    edit("Poly/Mono", "tg{tg}.mono"),
-    edit("Polyphony", "tg{tg}.polyphony"),
-    edit("Phase", "tg{tg}.phase"),
-    submenu("Modulation", Modulation),
-    edit("Channel", "tg{tg}.channel"),
-    { name = "Device", handler = H.device, param = 0 },
-    submenu("Edit Voice", EditVoice),
-    submenu("Note Limits", NoteLimits),
-    { name = "Unison", handler = H.menu, menu = Unison, param = 0, when = multi },
-    edit("Delay", "tg{tg}.delay_ms"),
-    submenu("Compressor", Compressor),
-    submenu("Response", Response),
-  }
-
-  -- each effect: its parameters, then the effects whose settings are in
-  -- its section (the reverb's: Dattorro's)
-  local function effect_item(effect)
-    local menu = {}
-    for i, param in ipairs(effect.params) do
-      menu[i] = edit(fx.label(param.name), effect.name .. "." .. param.name)
+  local menu_of
+  local function item(x, prefix)
+    if type(x) == "string" then x = { false, x } end
+    local it, what = { name = x[1], param = x[3] }, x[2] or ""
+    for k, v in pairs(x) do if type(k) == "string" then it[k] = v end end
+    local handler = what:match("^@(.+)$")
+    if x.menu then
+      it.handler, it.menu = H.menu, menu_of(x.menu)
+      if not it.menu then handler = "menu " .. tostring(x.menu) end
+    else
+      if not handler then it.path = x.path or prefix .. what end
+      handler = x.handler or handler or "target"
+      it.handler = H[handler]
     end
-    for _, other in ipairs(fx.effects) do
-      if other.section:match("^(.*)%.[%w_]+$") == effect.section then menu[#menu + 1] = effect_item(other) end
+    if not it.handler or x.menu and not it.menu then    -- (a user's table)
+      fault.warn("menu.layout", ("%s: no %s"):format(tostring(x[1]), handler))
+      return nil
     end
-    return submenu(fx.label(effect.name), menu)
+    it.name = it.name or own_name(it.path, menus.tg)
+    return it
   end
-  Effects = {}
-  for _, effect in ipairs(fx.effects) do
-    if not effect.section:match("%.") then Effects[#Effects + 1] = effect_item(effect) end
-  end
-
-  Save = {
-    item("Overwrite", H.save, "overwrite"),
-    item("New", H.text, "performance_name"),
-    item("Save as default", H.save, "default"),
-    item("Export JSON", H.save, "export"),
-  }
-  Save[1].detail = function() return perfs.name(perfs.current()) end
-  Performance = {
-    item("Load", H.performance, "load"),
-    submenu("Save", Save),
-    item("Delete", H.performance, "delete"),
-    item("Bank", H.perf_bank),
-    edit("PCCH", "performance.select_channel"),
-    item("Randomize", H.randomize, "every_tg"),
-  }
-  -- All TGs: the TG menu's settings (their labels there, at any depth)
-  local labels = M.labels(TGMenu)
-  AllTGs = {
-    item("Voice", H.all_voice, "voice"), item("Bank", H.all_voice, "bank"),
-  }
-  for _, x in ipairs(M.AllTGItems) do
-    local path, label = x, nil
-    if type(x) == "table" then path, label = x[1], x[2] end
-    AllTGs[#AllTGs + 1] = edit(label or labels[path] or path, "all." .. path)
-  end
-  -- the thru routes: param "N.from", "N.to"
-  MIDIMenu = {}
-  for route = 1, M.ThruRoutes do
-    local n = route > 1 and tostring(route) or ""
-    MIDIMenu[#MIDIMenu + 1] = item("Thru" .. n .. " In", H.thru, route .. ".from")
-    MIDIMenu[#MIDIMenu + 1] = item("Thru" .. n .. " Out", H.thru, route .. ".to")
-  end
-  MIDIMenu[#MIDIMenu + 1] = item("Learn CC", H.learn, "learn")
-  MIDIMenu[#MIDIMenu + 1] = item("Learn Mode", H.learn, "mode")
-  MIDIMenu[#MIDIMenu + 1] = item("Learnt CCs", H.learn, "list")
-  MIDIMenu[#MIDIMenu + 1] = item("Forget CCs", H.learn, "forget")
-
-  -- Tone: the TGs' menus, in groups of M.TGGroup (TG1-8, TG9-16, ...;
-  -- none if they all fit in one); a group whose TGs are not in use is
-  -- passed over (first: its first TG)
-  local tgs = native.md_tg_max()
-  local Tone = {}
-  if tgs <= M.TGGroup then
-    for tg = 1, tgs do Tone[#Tone + 1] = submenu("TG" .. tg, TGMenu, tg) end
-  else
-    for first = 1, tgs, M.TGGroup do
-      local last = math.min(first + M.TGGroup - 1, tgs)
-      local group = {}
-      for tg = first, last do group[#group + 1] = submenu("TG" .. tg, TGMenu, tg) end
-      local it = submenu(first == last and "TG" .. first or ("TG%d-%d"):format(first, last), group)
-      it.first = first
-      Tone[#Tone + 1] = it
+  local function fill(menu, list)
+    if type(list) == "function" then list = list() end
+    menu.wrap = list.wrap
+    for _, x in ipairs(list) do
+      if multi or not (type(x) == "table" and x.multi) then menu[#menu + 1] = item(x, list.prefix or "") end
     end
+    return menu
   end
-  Main = { submenu("Tone", Tone) }
-  for _, it in ipairs(list {
-    { name = "Effects", handler = H.menu, menu = Effects, param = 0, when = multi },
-    { name = "Master Volume", handler = H.target, path = "master_volume", alone = true },
-    submenu("Performance", Performance),
-    { name = "All TGs", handler = H.menu, menu = AllTGs, param = 0, when = multi },
-    submenu("MIDI", MIDIMenu),
-    item("Problems", H.problems),
-  }) do Main[#Main + 1] = it end
-  Main.wrap = true      -- Down from the first item goes to the last, and back
-  Root = { submenu("MiniDexed", Main) }
-
-  local m = {}
-  m.root, m.main, m.tg, m.effects = Root, Main, TGMenu, Effects
-  m.tone = Tone
-  m.edit_voice, m.operator, m.save = EditVoice, Operator, Save
-  m.pitch_bend, m.portamento, m.performance = PitchBend, Portamento, Performance
-  m.modulation, m.modulation_parameters = Modulation, ModulationParameters
-  m.note_limits, m.unison, m.all_tgs, m.midi = NoteLimits, Unison, AllTGs, MIDIMenu
-  m.response = Response
-  return m
+  function menu_of(m)           -- by its name (made once), or a list
+    if type(m) == "table" then return fill({}, m) end
+    if not menus[m] and M.Menus[m] then
+      menus[m] = {}
+      fill(menus[m], M.Menus[m])
+    end
+    return menus[m]
+  end
+  menu_of "tg"                  -- (first: the names of all_tgs')
+  for name in pairs(M.Menus) do menu_of(name) end
+  return menus
 end
 
 return M

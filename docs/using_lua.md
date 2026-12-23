@@ -1099,10 +1099,28 @@ knob, presses a button or a PC key. That input only ends it (as do those that fo
 until there has been none for `menu.WelcomeQuiet` ms); `menu.welcome("")` ends it from
 code.
 
-To rework the menus as a whole (reorder, rename, drop items, change how a value steps or
-shows), copy `src/lua/menu/layout.lua` to `SD:/lua/menu/layout.lua` and edit it there. It
-holds only the menus' data: the layout (`build`), how values step and show (`Looks`) and
-the formats. The handlers and navigation stay in `menu.lua`.
+The menus themselves are a table, `Menus` in `src/lua/menu/layout.lua`: each menu by its
+name, a list of items. To reorder, rename or drop items, change it in `SD:/lua/startup.lua`,
+which runs before the menus are built:
+
+```lua
+local layout = require "menu.layout"
+local tg = layout.Menus.tg
+
+table.remove(tg, 3)                                     -- no Volume
+table.insert(tg, 1, { "Bend", "pitch_bend.range" })     -- a TG setting (the menu's prefix is "tg{tg}.")
+layout.Menus.main[2][1] = "FX"                          -- Effects, renamed
+table.insert(layout.Menus.main, { "Mine", menu = {      -- a menu of your own
+  { "Fade", "performance.fade_ms" }, { "Size", "reverb.size" }, { "Volumes", "all.volume" },
+} })
+table.insert(layout.Menus.midi, 3, { "Thru2 In", "@thru", "2.from" })   -- a second thru route
+table.insert(layout.Menus.midi, 4, { "Thru2 Out", "@thru", "2.to" })
+```
+
+The file says what an item may have. `layout.Looks` is how a value steps and shows, by its
+target's name (`layout.Looks.cutoff = { step = 5 }`). A copy of the file as
+`SD:/lua/menu/layout.lua` replaces it altogether; a copy made before `Menus` was a table has
+to be made again.
 
 ### A new action for buttons
 

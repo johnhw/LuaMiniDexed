@@ -15,9 +15,9 @@ of what it offers. This list is the map.
 - **A module's constants** (upper-case names, such as `pckeyboard.Velocity`):
   the `modules` setting, e.g. `modules = { demo = { Step = 250 } }`.
 - **A module itself:** copy it to `SD:/lua/`, keeping its folder, and edit
-  it there. The copy replaces the built-in module. `menu/layout.lua` (the
-  menus' items, their order and names) is the module meant to be replaced
-  this way.
+  it there. The copy replaces the built-in module.
+- **The menus' items, their order and names:** a table, `Menus` in
+  `menu/layout.lua`, to change from `SD:/lua/startup.lua`.
 
 Marks: **S** means scripts use it directly; **G** means generated (do not
 edit).

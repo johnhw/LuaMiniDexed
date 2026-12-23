@@ -19,8 +19,8 @@ menu with state of its own.
   of 10): they become one new engine call, `menu.set_value(v)`, which sets the value
   being edited through the item's own setter (`edit()`'s `set`), then redraws the
   LCD as a turn would.
-- **Output:** `menu.lua`'s `screen()` is the one place the LCD is written. It runs a
-  new hook, `menu.shown`, after each write. The HDMI view redraws from the engine's state
+- **Output:** `menu.lua`'s `screen()` is the one place the LCD is written (a message is a
+  layer over it: `display.over`). It runs a new hook, `menu.shown`, after each write. The HDMI view redraws from the engine's state
   on that hook. So whatever changes the LCD (an encoder, a MIDI CC moving the
   value shown, a performance load, a script's `menu.go`) redraws the HDMI menu in the
   same main-loop pass, and the HDMI keys redraw the LCD the same way.
@@ -31,13 +31,14 @@ menu with state of its own.
   (unused TGs) and wrapping are the engine's.
 
 **Values in lists.** The LCD only knows an item's value while it is open. For the
-HDMI list, each item that edits a value has a *source* (`menu.lua`: `Values[handler]`,
-or the item's own `it.source`): `get` fills a record (the number, its range `p`, its
+HDMI list, each item that edits a value has a *source*: `menu.lua`'s `Target` for one that
+names a target (`it.path`: a TG setting, a voice or an effect's parameter, a setting), the
+item's own (`it.source`), or its handler's (`Values[handler]`). `get` fills a record (the number, its range `p`, its
 text), `set` makes its setter, and `choices`, where the values are not the steps'
 names (a voice of the bank, a performance), gives the names to choose from. The
-handler and the view read the same source, so they cannot differ. TG, voice,
-operator, setting, effect, note, unison, device, response and delay items have
-one; script items made with `menu.value_item` get one too, and text entry shows
+handler and the view read the same source, so they cannot differ. Unison, device,
+response and thru items have their own; script items made with `menu.value_item` get one
+too, and text entry shows
 the name being typed. Items without one (store, delete, the performance browser,
 which has only `choices`) show their name and a `►` if they open something.
 

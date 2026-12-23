@@ -130,15 +130,15 @@ local F = D.Format
 local MaxVoiceBank, VoicesPerBank = D.MaxVoiceBank, D.VoicesPerBank
 M.Format = D.Format
 
--- Writes the screen; in learn mode a parameter's screen says "Learn" on
--- line 1, where its menu's name goes (learn.lua: moving a control learns it)
--- Then runs the menu.shown hook (menu, param, value): another view of the
--- menus (the HDMI screen's, menuview.lua) redraws from the state
 local write = display.write
 local shown_lines = { "", "", "" }      -- the screen last written
 local message = nil     -- the message over it: { line 1, 2, 3, time (its end), passive }
--- The views redraw (the menu.shown hook): what shows changed
+-- What shows changed: another view of the menus (the HDMI screen's,
+-- menuview.lua) redraws from the state (the menu.shown hook)
 local function shown_again() hooks.run("menu.shown", M.shown_text()) end
+
+-- Writes the screen; in learn mode a parameter's screen says "Learn" on
+-- line 1, where its menu's name goes (learn.lua: moving a control learns it)
 local function screen(menu, param, value, ...)
   if learn.mode() and learn.listening() then menu = "Learn" end
   local r = write(menu, param, value, ...)
@@ -165,7 +165,6 @@ local s = {
   seen_perf_bank = nil, -- the bank listed when last looked at (perf_bank)
   store_bank = nil,     -- Store: the bank and voice chosen (nil: the TG's)
   store_voice = 1,
-  confirm = false,      -- Randomize: Select again to do it
   unison = {},          -- [tg] = { voices, detune, spread }
   input_active = nil,   -- the text kind being typed (menu/text.lua; Back and Home end it)
 }
@@ -1492,9 +1491,7 @@ local random_voice = ffi.new("uint8_t[?]", voices.VoiceSize)
 function H.randomize(event)
   local all = s.parameter == "every_tg"
   local label = all and "Every TG" or "TG" .. this_tg()
-  if Redraw[event] then
-    s.confirm = false
-  elseif event == Select then
+  if event == Select then
     local first, last = 1, s.tgs
     if not all then first, last = this_tg(), this_tg() end
     note_whole(voices_undo(first, last))
@@ -1502,10 +1499,8 @@ function H.randomize(event)
     local name = item_name()
     handle(Back)
     M.message(label, name, all and "Done" or S.voice_name(first))
-    return
-  else
-    return
   end
+  if not Redraw[event] then return end
   screen(label, item_name(), "Select: random", false, false)
 end
 

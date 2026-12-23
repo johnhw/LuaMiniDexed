@@ -17,6 +17,8 @@ local voices = require "voices"
 local S = require "synth"
 local fx = require "fx"
 local config = require "config"
+local fault = require "fault"
+local layout = require "menu.layout"
 local native = require "native"
 local hash = require "tests.hash"
 
@@ -203,6 +205,21 @@ function M.run(log)
   end
   hooks.off("menu.build", build)
   config.set("display.show_cc_edits", nil)
+
+  -- The menus are a table to change (layout.Menus), then built again
+  local tg = layout.Menus.tg
+  table.insert(tg, 1, { "Bend", "pitch_bend.range" })
+  table.insert(tg, 2, { "Mine", menu = { "tg{tg}.voice.feedback", { "Fade", path = "performance.fade_ms" } } })
+  table.insert(tg, 3, { "Wrong", "@no_such_handler" })
+  menu.reset()
+  check("layout: an item added, first", menu.menus.tg[1].name, "Bend")
+  check("layout: a wrong one left out, and said", menu.menus.tg[3].name .. " "
+        .. fault.problems[#fault.problems].text, "Voice Wrong: no no_such_handler")
+  check("layout: a menu of its own", menu.go("/TG1/Mine/Feedback"), true)
+  check("layout: its item's value", menu.value() and menu.value().p.max, 7)
+  for _ = 1, 3 do table.remove(tg, 1) end
+  menu.reset()
+  check("layout: as it was", menu.menus.tg[1].name, "Voice")
 
   hooks.off("menu.shown", "test")
   S.set(1, "volume", volume)
