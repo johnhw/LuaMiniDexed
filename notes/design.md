@@ -181,4 +181,7 @@ what a file means) is Lua's.
    holds up the loop. UDP MIDI datagrams are untested (QEMU has no network MIDI input).
 4. **QEMU console input** stops at 2 KB per command file (Circle's receive ring); tests
    inject long SysEx from files instead.
-5. **The SSD1306** sends its whole frame per write (about 12 ms at 400 kHz); unmeasured.
+5. **The character displays** were busy waits in the main loop: an HD44780 on I2C about
+   0.8 ms a character, an SSD1306 its whole frame (12-23 ms) at every write. Since
+   `circle-hd44780-fast.diff` and `circle-ssd1306-changes.diff` they send only what
+   changed, a few times quicker (host-tested; not yet on the real displays).

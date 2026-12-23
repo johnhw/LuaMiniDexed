@@ -82,6 +82,8 @@ fi
 # upload cut short by a reset is not taken as complete)
 # hd44780-fast: an HD44780's character in a run sent without its address, and
 # a byte over I2C in one transfer with one wait (about 4 times quicker)
+# ssd1306-changes: an SSD1306 sent only the columns a write changed, not its
+# whole frame each time (an SSD1305's 132x64 frame no longer overruns)
 # (Circle's tracked files are reset first, then all applied in order: every
 # change in it is these patches', and a patch changed since a tree had it,
 # or one on top of another, as usb-robust2 on usb-robust, could be neither

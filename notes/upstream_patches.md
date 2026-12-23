@@ -53,6 +53,7 @@ applies and still does what it says.
 | `circle-usb-robust4.diff` | Circle | 54 | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
 | `circle-i2c-timeout2.diff` | Circle | 112 | the I2C hold after a timeout kept per bus and address | one timeout failed every I2C transfer for a second, the DAC's probe at boot too (DEV-D13) |
 | `circle-hd44780-fast.diff` | Circle | 156 | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
+| `circle-ssd1306-changes.diff` | Circle | 171 | an SSD1306 sent only what a write changed: each run of changed pages as one window of its changed columns, against a copy of what the display shows | every write sent the whole frame, changed or not: 512 or 1024 bytes, 12-23 ms of busy wait in the main loop; an SSD1305's 132x64 frame overran its buffer |
 | `hostap-wpa-ssid.diff` | hostap | 67 | the SSID of the network connected to | the status shows the Wi-Fi network |
 | `synth-dexed-fixes.diff` | Synth_Dexed | 129 | small fixes: mono mode set at the start, a key transposed below 0 silent, and others | mono at random; a thump or a high note where a low note was asked |
 | `synth-dexed-keys.diff` | Synth_Dexed | 72 | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
@@ -256,6 +257,32 @@ driver after every step. A character in a run takes about 0.17 ms (five bytes at
 and the wait); with the clears and moves, 0.33 ms a character against 1.3 ms; at least
 167 µs between instructions. A copy that forgets to drop the counter after
 a font definition fails it. **Not yet checked on a real HD44780.**
+
+### `circle-ssd1306-changes.diff`: an SSD1306 sent only what changed
+
+Circle's driver sent the whole frame at the end of every write, forced, even when nothing
+had changed: 513 bytes at 128x32, 1025 at 128x64 (where the two text rows use only the top
+four pages), 12 to 23 ms at 400 kHz, a busy wait on core 0. A clear sent it twice.
+
+- The driver keeps a copy of what the display shows (`m_Shown`, valid once a whole frame
+  has been sent). At the end of a write it compares the frame with it page by page; each
+  run of pages that changed goes as one window (`SetColumnAddress`, `SetPageAddress`, in
+  one transfer of commands) of the columns that changed in any of them, then their data.
+  A text row is two pages, so a changed row is one window. A write that changes nothing
+  sends nothing.
+- A clear only clears the frame: the write's update sends it.
+- A whole-frame write (the first, and the driver's own `Print`, `Clear` and `Flip` with
+  their immediate flag) sets the window back to the whole display first.
+- The frame buffer holds 132x64 (it held 128x64: an SSD1305's 132 columns at 64 rows ran
+  32 bytes past it).
+
+Checked on the host (December 2026): Circle's `CCharDevice` and the driver, old and new,
+compiled against stubs, with a simulated SSD1306 decoding the commands, the window and
+horizontal addressing from the I2C bytes (`tests/host/ssd1306`). 3000 random writes at
+128x32, 128x64 and 132x32 leave the display the same as the old driver after every step,
+with about 125 bytes a write against 547 to 1089 (a one-character change: 22). A
+copy that takes only the first page's columns for a window fails it. **Not yet checked on
+a real SSD1306.**
 
 ## Synth_Dexed
 
