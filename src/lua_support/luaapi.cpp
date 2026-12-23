@@ -46,7 +46,7 @@ extern "C"
 LOGMODULE ("luaapi");
 
 // The event queue's devices, and its ring for long messages (SysEx): Lua
-// has them as constants (MaxEventDevices, LongBufferSize)
+// has the ring's size as a constant (LongBufferSize)
 static const unsigned MaxDevices = 16;
 static const unsigned LongBufferSize = 16384;		// power of 2
 
@@ -92,8 +92,6 @@ void CLuaAPI::Register (lua_State *L)
 	lua_setfield (L, -2, "LogSize");
 	lua_pushnumber (L, LongBufferSize);	// the longest message queued (SysEx)
 	lua_setfield (L, -2, "LongBufferSize");
-	lua_pushnumber (L, MaxDevices);		// RegisterDevice's most
-	lua_setfield (L, -2, "MaxEventDevices");
 	lua_newtable (L);			// trace = { synth = 1, ... } (lua/trace.lua)
 	for (const auto &C : TraceCategories)
 	{
@@ -650,7 +648,7 @@ static bool s_bDirOpen[MaxOpenDirs];
 
 static void CopyFileInfo (const FILINFO *pFileInfo, md_fileinfo *pInfo)
 {
-	pInfo->size = (uint32_t) pFileInfo->fsize;
+	pInfo->size = (double) pFileInfo->fsize;
 	pInfo->date = pFileInfo->fdate;
 	pInfo->time = pFileInfo->ftime;
 	pInfo->attrib = pFileInfo->fattrib;

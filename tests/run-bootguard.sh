@@ -17,7 +17,7 @@
 . "$(dirname "$0")/lib.sh"
 export RUN_OPTS="-a bootguard=1"	# (QEMU counts the boots, but is safe only so)
 
-STATE='lua local n=require("native"); local ffi=require("ffi"); print(("BOOTSTATE %d %d %s"):format(n.md_boot_level(), n.md_boot_unfinished(), ffi.string(n.md_boot_reason())))'
+STATE='lua local n=require("native"); local ffi=require("ffi"); print(("BOOTSTATE %d %d %s"):format(n.md_boot_level(), n.test.md_test_boot_unfinished(), ffi.string(n.md_boot_reason())))'
 printf '%s\nwait 200\nlua local ffi=require("ffi"); ffi.cast("volatile int *", 0xFFFFFFF000)[0] = 1\nwait 3000\nquit 0\n' "$STATE" > "$OUT/bootguard-crash.cmd"
 printf '%s\nwait 63000\nlua local f=io.open("SD:/minidexed.last-good.lua","rb"); print("KEPT", f ~= nil); if f then f:close() end\nlua os.remove("SD:/minidexed.last-good.lua")\nreset\nwait 100\nwait 63000\nlua print("KEPT AGAIN", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
 printf '%s\nquit 0\n' "$STATE" > "$OUT/bootguard-state.cmd"

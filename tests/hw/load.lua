@@ -112,7 +112,7 @@ local function run(i)
   main.reset_loop()
   sched.after(s[2], function()
     local us = N.md_audio_chunk_max(0)
-    N.md_audio_chunk_parts(parts)       -- that chunk's: each core's TGs, then the mix
+    N.test.md_test_audio_chunk_parts(parts)       -- that chunk's: each core's TGs, then the mix
     local loop = main.loop              -- core 0: the longest main-loop tick and gap
     rec("%-32s %5d us  %3d%%  %-4s  TGs %4d %4d %4d, mix %4d  %2d C %4d MHz %2d voices  Lua %5d KB, tick %5d us, gap %5d us%s",
         s[1], us, math.floor(100 * us / budget + 0.5), us < budget and "ok" or "OVER",

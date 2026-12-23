@@ -79,7 +79,7 @@ class CScreenConsole;
 	/* A file or directory (see md_fs_*) */				\
 	typedef struct md_fileinfo					\
 	{								\
-		uint32_t size;						\
+		double size;		/* (exFAT: may be over 4 GB) */	\
 		uint16_t date;		/* FAT date and time */		\
 		uint16_t time;						\
 		uint8_t attrib;		/* FAT attributes, 0x10: directory */	\
@@ -255,13 +255,13 @@ extern "C"
 	X (int, md_fs_dir_next, (int nHandle, md_fileinfo *pInfo))	\
 	X (void, md_fs_dir_close, (int nHandle))			\
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
-	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
 	/* A USB drive's volume ("USB:", "USB2:", "USB3:": umsd1-3) mounted */ \
 	/* (bMount) or let go (after it is taken out): 1, or -FRESULT */ \
 	X (int, md_fs_mount, (const char *pVolume, int bMount)) \
 	/* The SD card's bus clock in MHz: 50 with cmdline.txt's sdfast=1 and */ \
 	/* a card that can, else 25; 0: no card */ \
 	X (unsigned, md_card_mhz, (void)) \
+	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
 	/* Files written ('w') or deleted ('d') by another part of the */ \
@@ -291,7 +291,7 @@ extern "C"
 	X (int, md_midi_inject_packet, (const char *pDevice, const uint8_t *pData, \
 					unsigned nLength, unsigned nCable)) \
 									\
-	/* Synthesizer (synthapi.cpp). nTG: 1 to md_tg_max(), as Lua counts them (synthapi.cpp makes it the engine's 0-based index; the curves' nTG is the engine's); an inactive TG's calls are only traced. */ \
+	/* Synthesizer (synthapi.cpp). nTG: 1 to md_tg_max(), as Lua counts them (synthapi.cpp makes it the engine's 0-based index); an inactive TG's calls are only traced. */ \
 	X (unsigned, md_tg_count, (void)) \
 	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
 	X (void, md_tg_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \
@@ -302,17 +302,12 @@ extern "C"
 	X (void, md_tg_control, (unsigned nTG, unsigned nControl, unsigned nValue)) \
 	/* Control n's name ("sustain"), NULL past the last (lua/midi.lua) */ \
 	X (const char *, md_tg_control_name, (unsigned nControl)) \
-	/* The same, nDelayUs later: after the start of the TG's next chunk, to the */ \
-	/* nearest 64-frame block (1.3 ms at 48 kHz). A panic or notes off drops */ \
-	/* the note ons still waiting. */ \
-	X (void, md_tg_keydown_at, (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)) \
-	X (void, md_tg_keyup_at, (unsigned nTG, int nNote, unsigned nDelayUs)) \
-	X (void, md_tg_control_at, (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)) \
-	/* Keys for several TGs that start together (lua/midi.lua: a note that */ \
-	/* several TGs play): nCount of { TG (from 1), note, velocity (0: a key */ \
-	/* up) }, all at the start of the same chunk, nDelayUs after it, so their */ \
-	/* oscillators stay in step (the TG setting phase, "sync"). One alone */ \
-	/* is as md_tg_keydown (_at) and md_tg_keyup (_at). */ \
+	/* Keys nDelayUs later (after the start of the TG's next chunk, to the */ \
+	/* nearest 64-frame block: 1.3 ms at 48 kHz; a panic or notes off drops */ \
+	/* the note ons still waiting): nCount of { TG (from 1), note, velocity */ \
+	/* (0: a key up) }. Several start in the same chunk, so the TGs' */ \
+	/* oscillators stay in step (lua/midi.lua: a note that several TGs */ \
+	/* play; the TG setting phase, "sync"). */ \
 	X (void, md_tg_keys, (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)) \
 	/* One note's own gain (1: as played; it ramps over 64 frames) and pitch */ \
 	/* offset (semitones), for the voices playing the key (down, or still */ \
@@ -383,16 +378,14 @@ extern "C"
 	X (void, md_tg_op_table2_set, (unsigned nTG, unsigned nOp, int nSlot)) \
 	X (int, md_tg_op_table2_get, (unsigned nTG, unsigned nOp)) \
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
-	/* ascending; NULL: equal temperament); the offset of every TG (cents); */ \
-	/* a note's logfreq as played ((1 << 24) * log2 (Hz)) */ \
+	/* ascending; NULL: equal temperament); the offset of every TG (cents) */ \
 	X (void, md_tg_tuning, (unsigned nTG, const double *pHz)) \
 	X (void, md_tune_offset, (float fCents)) \
-	X (int, md_tg_note_logfreq, (unsigned nTG, unsigned nNote)) \
 	/* The master volume: 0..1 (squared for loudness) */ \
 	X (void, md_master_volume, (float fVolume)) \
 	/* The effects (core/effects.h): each effect's name and settings */ \
-	/* section, its parameters by number (0 if none), set (clamped) and */ \
-	/* read in their own units; the buses; the route as (effect, from, */ \
+	/* section, its parameters by number (0 if none), set (clamped) in */ \
+	/* their own units; the buses; the route as (effect, from, */ \
 	/* to) triples, returning 0 if it is wrong (then nothing changes); */ \
 	/* md_fx_route_get returns the steps (writing up to nMax) */ \
 	X (const char *, md_fx_name, (unsigned nEffect)) \
@@ -434,9 +427,6 @@ extern "C"
 	/* The longest audio chunk so far (us); nMode 1: start again; 2: */ \
 	/* instead the longest since the last such call (the CPU guard's) */ \
 	X (unsigned, md_audio_chunk_max, (int nMode)) \
-	/* That chunk's parts (us): core 1's TGs, core 2's, core 3's, the */ \
-	/* mixing and effects (pMicros[4]; 0 for a part not taken) */ \
-	X (void, md_audio_chunk_parts, (unsigned *pMicros)) \
 	/* Chunks the sound device had to fill with silence (underruns: */ \
 	/* the audio was late), since the first chunk (a caller wanting */ \
 	/* those since some time takes the difference) */ \
@@ -541,10 +531,9 @@ extern "C"
 	/* reboot then) */ \
 	X (int, md_tryboot, (void)) \
 	/* The boot-loop guard (bootguard.h): this boot's safe level (0: */ \
-	/* normal), the boots before that did not finish, why the last */ \
-	/* ended ("" if it went well), 1 if the reset button was held */ \
+	/* normal), why the last boot ended ("" if it went well), 1 if the */ \
+	/* reset button was held */ \
 	X (unsigned, md_boot_level, (void)) \
-	X (unsigned, md_boot_unfinished, (void)) \
 	X (const char *, md_boot_reason, (void)) \
 	X (int, md_boot_button, (void)) \
 	/* The log. md_log: a line at nSeverity (1 error, 2 warning, 3 */ \
@@ -752,6 +741,13 @@ extern "C"
 // them apart, as native.test (lua/native.lua)
 #define LUAAPI_TEST_FUNCTIONS(X)					\
 	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
+	/* The boots before this one that did not finish (bootguard.h) */ \
+	X (unsigned, md_test_boot_unfinished, (void)) \
+	/* The parts of md_audio_chunk_max's chunk (us): core 1's TGs, core 2's, */ \
+	/* core 3's, the mixing and effects (pMicros[4]; 0 for a part not taken) */ \
+	X (void, md_test_audio_chunk_parts, (unsigned *pMicros)) \
+	/* A note's logfreq as played ((1 << 24) * log2 (Hz)) */ \
+	X (int, md_test_tg_note_logfreq, (unsigned nTG, unsigned nNote)) \
 	/* A game controller's state as if pad nPad sent it (0: unplugged) */ \
 	X (void, md_test_pad_push, (unsigned nPad, const md_pad_state *pState)) \
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG 0: effects */ \

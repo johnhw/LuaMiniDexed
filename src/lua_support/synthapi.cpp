@@ -172,7 +172,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"ChannelOmni", CMiniDexed::OmniMode}, {"ChannelDisabled", CMiniDexed::Disabled},
 		{"CurveStep", CCurves::InterpStep}, {"CurveLinear", CCurves::InterpLinear},
 		{"CurveCubic", CCurves::InterpCubic},
-		{"FXFlagHidden", TEffectParameter::FlagHidden}, {"FXFlagLog", TEffectParameter::FlagLog},
+		{"FXFlagLog", TEffectParameter::FlagLog},
 		{"CurveMaxPoints", CCurves::MaxPoints},
 		{"BlockFrames", _N_},		// (Synth_Dexed's: a TG renders whole blocks)
 		{"PaletteSize", CScreenConsole::Colours},
@@ -195,27 +195,9 @@ void md_tg_control (unsigned nTG, unsigned nControl, unsigned nValue)
 	if (ValidTG (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue);
 }
 
-void md_tg_keydown_at (unsigned nTG, int nNote, unsigned nVelocity, unsigned nDelayUs)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, nDelayUs);
-}
-
-void md_tg_keyup_at (unsigned nTG, int nNote, unsigned nDelayUs)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->KeyUp ((int16_t) nNote, nTG, nDelayUs);
-}
-
 void md_tg_keys (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)
 {
 	if (pKeys != 0 && s_pEngine != 0) s_pEngine->KeysTogether (pKeys, nCount, nDelayUs);
-}
-
-void md_tg_control_at (unsigned nTG, unsigned nControl, unsigned nValue, unsigned nDelayUs)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetTGControl (nTG, nControl, nValue, nDelayUs);
 }
 
 void md_tg_note_gain (unsigned nTG, int nNote, float fGain)
@@ -522,7 +504,7 @@ void md_tune_offset (float fCents)
 	if (s_pSynth != 0) s_pEngine->SetTuneOffset (fCents);
 }
 
-int md_tg_note_logfreq (unsigned nTG, unsigned nNote)
+int md_test_tg_note_logfreq (unsigned nTG, unsigned nNote)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pEngine->GetNoteLogFreq (nTG, nNote) : 0;
@@ -682,15 +664,12 @@ void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
 	CMIDILED::Configure (nPin, nFlashMs, !!bActiveLow);
 }
 
-// The other tasks run for a moment first, so the network sends what is
-// queued: the console's last lines over telnet (a reboot does not close the
-// connection: they would be lost). The main loop stops meanwhile.
 unsigned md_boot_level (void)
 {
 	return CBootGuard::GetLevel ();
 }
 
-unsigned md_boot_unfinished (void)
+unsigned md_test_boot_unfinished (void)
 {
 	return CBootGuard::GetUnfinished ();
 }
@@ -705,6 +684,9 @@ int md_boot_button (void)
 	return CBootGuard::ButtonHeld () ? 1 : 0;
 }
 
+// The other tasks run for a moment first, so the network sends what is
+// queued: the console's last lines over telnet (a reboot does not close the
+// connection: they would be lost). The main loop stops meanwhile.
 void md_reboot (void)
 {
 	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
@@ -1082,7 +1064,7 @@ int md_audio_dac (void)
 	return s_pSynth != 0 ? s_pSynth->GetDAC () : -1;
 }
 
-void md_audio_chunk_parts (unsigned *pMicros)
+void md_test_audio_chunk_parts (unsigned *pMicros)
 {
 	if (pMicros == 0) return;
 	for (unsigned i = 0; i < CMiniDexed::ChunkParts; i++) pMicros[i] = 0;
@@ -1195,7 +1177,6 @@ unsigned md_cpu_clock (int bMax)
 	return TagClockRate.nRate / 1000000;
 }
 
-// (read once: the firmware's answer does not change)
 int md_session_id (char *pBuffer, unsigned nSize)
 {
 	static u32 Session[2];
@@ -1216,6 +1197,7 @@ int md_session_id (char *pBuffer, unsigned nSize)
 	return 16;
 }
 
+// (read once: the firmware's answer does not change)
 int md_board_serial (char *pBuffer, unsigned nSize)
 {
 	static u32 Serial[2];
@@ -1849,7 +1831,7 @@ void md_record_status (md_record_info *pInfo)
 
 double md_record_clock_at (uint32_t nMicros)
 {
-	return s_pSynth->GetRecording ()->GetRecorder ()->ClockAt (nMicros, s_pSynth->GetSampleRate ());
+	return Recording () != 0 ? Recording ()->GetRecorder ()->ClockAt (nMicros, s_pSynth->GetSampleRate ()) : -1.0;
 }
 
 // The engine's event hook while the log is set up: each event at its frame

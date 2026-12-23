@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 #
 # Builds the Lua modules into the kernel, compressed: writes an assembler
-# file with a table LuaEmbeddedModules { name, start, end, size, hash }
-# ending in a null entry (see luaengine.cpp), and one raw deflate file
-# (zlib level 9, no header) per module in OUTDIR, which the assembler file
-# includes. The kernel inflates a module when it is required (inflate.c)
+# file with a table LuaEmbeddedModules { name, start, end, size, hash,
+# bytecode, its end, size, hash } ending in a null entry (see luaengine.cpp),
+# and one raw deflate file (zlib level 9, no header) per module in OUTDIR,
+# which the assembler file includes. The kernel inflates a module when it is required (inflate.c)
 # and checks its size and FNV-1a hash.
 #
 # lua/foo/bar.lua becomes "foo.bar"; third-party modules keep their own

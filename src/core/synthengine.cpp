@@ -681,8 +681,7 @@ const char *CSynthEngine::GetTGControlName (unsigned nControl)
 	return nControl < TGControlUnknown ? TGControls[nControl].pName : 0;
 }
 
-void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue,
-				unsigned nDelayUs)
+void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue)
 {
 	if (nControl >= TGControlUnknown)
 	{
@@ -702,10 +701,9 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	assert (m_pTG[nTG]);
 	if (m_pEventHook != 0)
 	{
-		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, nDelayUs);
+		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, 0);
 	}
-	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue,
-			     DelayFrames (nDelayUs));
+	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue);
 }
 
 void CSynthEngine::SetOPMask (uint8_t uchOPMask, uint8_t nTG)

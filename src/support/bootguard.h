@@ -61,8 +61,10 @@ public:
 	// Reboots, 0.3 s on (the log written): on purpose (pReason 0: not
 	// counted) or not (pReason kept, the boot counted as one that failed)
 	static void Reboot (const char *pReason = 0);
-	// Why the system may be about to go down (the audio stopped, Lua is
-	// stuck): the next boot shows it, if this one does not end well
+	// Why the system may be about to go down (the audio stopped): the next
+	// boot shows it, if this one does not end well. Not from an IRQ (it
+	// writes a file): the Lua watchdog's restart (lua.watchdog_reboot, a
+	// safe reset while Lua is stuck) leaves no reason, and counts a half
 	static void Note (const char *pReason);
 
 	static unsigned GetLevel (void)		{ return s_nLevel; }
