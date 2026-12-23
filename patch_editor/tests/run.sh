@@ -12,8 +12,17 @@
 # player (midi.test.mjs: files read, messages played, the sources, the
 # timeline, the lookahead and loop, Web MIDI faked), and the Pi's names
 # for the values in the tooltips (names.test.mjs). The engine
-# must be built first (patch_editor/wasm/build.sh). Exit status 0 if all
-# pass.
+# must be built first (patch_editor/wasm/build.sh). First, with a host
+# LuaJIT, that the golden vectors are what the Pi's Lua gives now. Exit
+# status 0 if all pass.
 #
 # Usage: patch_editor/tests/run.sh
-cd "$(dirname "$0")" && node --test ./*.test.mjs
+cd "$(dirname "$0")" || exit 1
+RESULT=0
+if (. ../../tests/host/luajit.sh) 2>/dev/null; then
+	bash ./make-vectors.sh --check || RESULT=1
+else
+	echo "golden vectors: not checked (no host LuaJIT)"
+fi
+node --test ./*.test.mjs || RESULT=1
+exit $RESULT

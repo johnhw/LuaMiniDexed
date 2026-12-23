@@ -4,12 +4,15 @@
 # tools/editor-vectors.lua: run again when patch.lua, voices.lua or
 # tx81z.lua changes what it gives, and commit the result. The banks are
 # some of tests/gen-voice-tests.py's (junk in spare bits, bare data, wrong
-# headers). Needs the host LuaJIT (LUAJIT, default
-# ~/build/luajit-host/src/luajit), Node and Python.
+# headers). Needs the host LuaJIT (tests/host/luajit.sh), Node and Python.
+#
+# Usage: make-vectors.sh [--check]
+#   --check    writes nothing: exit status 1 if vectors/dx7.json is not
+#              what the Pi's Lua gives now
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
-LUAJIT=${LUAJIT:-$HOME/build/luajit-host/src/luajit}
+. "$REPO/tests/host/luajit.sh"
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
@@ -37,5 +40,14 @@ python3 "$REPO/tests/gen-voice-tests.py" "$TMP" >/dev/null
 V=$TMP/test/sysex/voice
 "$LUAJIT" "$REPO/tools/editor-vectors.lua" "$REPO" "$MAXES" \
 	"$V/0001_Normal.syx" "$V/0022_dupraw.syx" "$V/24_bad checksum.syx" "$V/00216_spread216.syx" \
-	"$V/17_rawlong.syx" "$V/13_badformat.syx" "$V/12_badcompany.syx" > "$HERE/vectors/dx7.json"
-echo "wrote $HERE/vectors/dx7.json"
+	"$V/17_rawlong.syx" "$V/13_badformat.syx" "$V/12_badcompany.syx" > "$TMP/dx7.json"
+if [ "$1" = --check ]; then
+	cmp -s "$TMP/dx7.json" "$HERE/vectors/dx7.json" || {
+		echo "patch_editor/tests/vectors/dx7.json is not current: run patch_editor/tests/make-vectors.sh"
+		exit 1
+	}
+	echo "golden vectors: current"
+else
+	cp "$TMP/dx7.json" "$HERE/vectors/dx7.json"
+	echo "wrote $HERE/vectors/dx7.json"
+fi
