@@ -1034,7 +1034,12 @@ record.reserve_mb = 96        -- memory left for everything else
 
 - **once** records from a start until a stop, then saves (or until the memory is full).
 - **loop** records all the time, and a save keeps the last `record.seconds`: for when
-  something good happened and nobody pressed record.
+  something good happened and nobody pressed record. Each save empties the loop, so consecutive
+  saves are consecutive pieces of the performance, with no overlap.
+- Each file is a **Broadcast WAV**: its header says where it starts, in samples since the
+  Pi started. Most DAWs (Reaper, Pro Tools, Cubase, Logic, Audition) place such a file at
+  that time when it is dropped in, so the pieces of a session line up by themselves, and
+  any gap shows.
 - **dry** (`record.source`) records the TGs' mix before the effects (chorus, delay,
   reverb, EQ, compressor), at the master volume: to add effects later. The stereo
   output only (with 8 outputs there is no mix, and mono has no effects); a change

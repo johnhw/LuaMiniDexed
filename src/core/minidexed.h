@@ -146,7 +146,7 @@ public:
 	CRecording *GetRecording (void)		{ return &m_Recording; }
 	unsigned GetOutChannels (void) const	{ return m_nOutChannels; }
 	unsigned GetSampleRate (void) const	{ return m_pConfig->GetSampleRate (); }
-	int RecordSave (const char *pPath, CWavSave::TFormat Format);
+	int RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSave::TBroadcast *pBroadcast = 0);
 	void RecordSlice (void);
 	void SetRecordAbortOnPanic (bool bAbort) { m_bRecordAbortOnPanic = bAbort; }
 	// The recorder's source: the output, or dry (the TGs' mix before the

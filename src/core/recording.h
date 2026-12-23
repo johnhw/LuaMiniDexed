@@ -67,7 +67,10 @@ public:
 
 	// Begins writing what the recorder holds (it is stopped first) to
 	// pPath. 0, or an error (the file is not made).
-	int BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate);
+	// pBroadcast: the file's bext chunk, its time reference filled in here
+	// (the recorder's clock at what is held's first frame), or 0 for none
+	int BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate,
+		       CWavSave::TBroadcast *pBroadcast = 0);
 	// The save's next writes, for about nMicros (each is a whole write of
 	// up to StagingBytes); true while it runs
 	bool Slice (unsigned nMicros);

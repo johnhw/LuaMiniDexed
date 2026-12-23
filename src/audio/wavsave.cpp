@@ -54,6 +54,7 @@ static uint8_t *Put32 (uint8_t *p, uint32_t n)
 CWavSave::CWavSave (void)
 :	m_nChannels (0),
 	m_nSampleRate (0),
+	m_bBroadcast (false),
 	m_Format (FormatFloat32),
 	m_pStaging (0),
 	m_nStagingBytes (0),
@@ -66,11 +67,20 @@ CWavSave::CWavSave (void)
 	m_nRandom (0x12345678)
 {
 	m_pPiece[0] = m_pPiece[1] = 0;
+	memset (&m_Broadcast, 0, sizeof m_Broadcast);
 	m_nPieceSamples[0] = m_nPieceSamples[1] = 0;
 }
 
+// A string into a fixed field of n bytes (the rest left zero)
+static uint8_t *PutText (uint8_t *p, const char *pText, size_t n)
+{
+	size_t nLen = strlen (pText);
+	memcpy (p, pText, nLen < n ? nLen : n);
+	return p + n;
+}
+
 void CWavSave::MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampleRate,
-			   TFormat Format, uint64_t nFrames)
+			   TFormat Format, uint64_t nFrames, const TBroadcast *pBroadcast)
 {
 	unsigned nBits = Format == FormatPCM16 ? 16 : 32;
 	unsigned nBlockAlign = nChannels * nBits / 8;
@@ -113,7 +123,23 @@ void CWavSave::MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampl
 		p = Put32 (p, (uint32_t) nFrames);
 	}
 
-	// JUNK to the sector's end, less the data chunk's own 8 bytes
+	if (pBroadcast != 0)			// 602 bytes, version 1, no coding history
+	{
+		p = Put4CC (p, "bext");
+		p = Put32 (p, 602);
+		uint8_t *pChunk = p;
+		p = PutText (p, pBroadcast->Description, 256);
+		p = PutText (p, pBroadcast->Originator, 32);
+		p = PutText (p, pBroadcast->OriginatorReference, 32);
+		p = PutText (p, pBroadcast->Date, 10);
+		p = PutText (p, pBroadcast->Time, 8);
+		p = Put32 (p, (uint32_t) pBroadcast->nTimeReference);
+		p = Put32 (p, (uint32_t) (pBroadcast->nTimeReference >> 32));
+		p = Put16 (p, 1);		// the version
+		p = pChunk + 602;		// (the UMID and the reserved bytes: zeros)
+	}
+
+	// JUNK to the header's end, less the data chunk's own 8 bytes
 	unsigned nUsed = (unsigned) (p - pHeader);
 	p = Put4CC (p, "JUNK");
 	p = Put32 (p, HeaderBytes - nUsed - 16);
@@ -124,15 +150,20 @@ void CWavSave::MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampl
 
 bool CWavSave::Begin (const float *pPiece0, size_t nFrames0, const float *pPiece1, size_t nFrames1,
 		      unsigned nChannels, unsigned nSampleRate, TFormat Format,
-		      uint8_t *pStaging, size_t nStagingBytes)
+		      uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast)
 {
 	if (   nChannels == 0 || nChannels > 32 || nSampleRate == 0 || Format >= FormatUnknown
-	    || pStaging == 0 || nStagingBytes < SectorBytes || nStagingBytes % SectorBytes != 0
+	    || pStaging == 0 || nStagingBytes < HeaderBytes || nStagingBytes % SectorBytes != 0
 	    || (pPiece0 == 0 && nFrames0 != 0) || (pPiece1 == 0 && nFrames1 != 0))
 	{
 		return false;
 	}
 	m_Format = Format;
+	m_bBroadcast = pBroadcast != 0;
+	if (m_bBroadcast)
+	{
+		m_Broadcast = *pBroadcast;
+	}
 	uint64_t nFrames = (uint64_t) nFrames0 + nFrames1;
 	uint64_t nDataBytes = nFrames * nChannels * SampleBytes ();
 	if (HeaderBytes + nDataBytes > 0xFFFFFFFFu)
@@ -176,7 +207,8 @@ int CWavSave::Step (CRecordSink *pSink)
 	if (m_nBytesDone == 0)
 	{
 		MakeHeader (m_pStaging, m_nChannels, m_nSampleRate, m_Format,
-			    (m_nPieceSamples[0] + m_nPieceSamples[1]) / m_nChannels);
+			    (m_nPieceSamples[0] + m_nPieceSamples[1]) / m_nChannels,
+			    m_bBroadcast ? &m_Broadcast : 0);
 		nBytes = HeaderBytes;
 	}
 	// the samples (the staging buffer and the header are whole samples)

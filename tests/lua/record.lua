@@ -59,12 +59,16 @@ local function read_wav(path)
   if not f then return nil end
   local s = f:read("*a")
   f:close()
-  if #s < 512 or s:sub(1, 4) ~= "RIFF" or s:sub(9, 12) ~= "WAVE" then return nil end
+  if #s < 1024 or s:sub(1, 4) ~= "RIFF" or s:sub(9, 12) ~= "WAVE" then return nil end
   local w = { size = #s, riff = u32(s, 5) }
   local at = 13
   while at + 8 <= #s + 1 do
     local id, n = s:sub(at, at + 3), u32(s, at + 4)
-    if id == "fmt " then
+    if id == "bext" then
+      w.bext = true
+      w.description = s:sub(at + 8, at + 8 + 255):gsub("%z.*", "")
+      w.time_reference = u32(s, at + 8 + 338) + u32(s, at + 8 + 342) * 4294967296
+    elseif id == "fmt " then
       w.format, w.channels, w.rate, w.bits = u16(s, at + 8), u16(s, at + 10), u32(s, at + 12), u16(s, at + 22)
     elseif id == "data" then
       w.data_at, w.data_bytes = at + 8 - 1, n     -- (from 0)
@@ -165,10 +169,12 @@ function M.run(log)
     check("float: channels", w.channels, ch)
     check("float: rate", w.rate, rate)
     check("float: 32 bits", w.bits, 32)
-    check("float: data at 512", w.data_at, 512)
+    check("float: data at 1024", w.data_at, 1024)
+    check("float: a bext chunk", w.bext, true)
+    check("float: its description", w.description, "MiniDexed recording, mix")
     check("float: the frames held", w.data_bytes == frames * ch * 4, true)
     check("float: RIFF's size", w.riff == w.size - 8, true)
-    check("float: the size", w.size == 512 + frames * ch * 4, true)
+    check("float: the size", w.size == 1024 + frames * ch * 4, true)
     check("float: the note in the file", float_peak(w.data) > 0.00001, true)
   end
 
@@ -233,6 +239,20 @@ function M.run(log)
   w = read_wav(path)
   check("loop: the last 0.3 s", w and w.data_bytes, math.floor(0.3 * rate) * ch * 4)
   check("loop: recording again", record.status().state, "recording")
+  -- the next save: from empty, so it follows the last with no overlap
+  -- (its time reference past the last's end; the gap, the save's time)
+  local ref1 = w and w.time_reference
+  check("loop: refilled in time", wait_until(5000, function() return record.status().recorded > 0.35 end), true)
+  ok, path = record.save()
+  finish_save()
+  record.poll()
+  local w2 = read_wav(path)
+  local ref2 = w2 and w2.time_reference
+  if ref1 and ref2 and not (ref2 >= ref1 + math.floor(0.3 * rate)) then
+    log(("loop: references %d then %d"):format(ref1, ref2))
+  end
+  check("loop: the next save follows, no overlap", ref1 ~= nil and ref2 ~= nil and ref2 >= ref1 + math.floor(0.3 * rate), true)
+  check("loop: not long after", ref1 ~= nil and ref2 ~= nil and ref2 < ref1 + 10 * rate, true)
 
   -- Dry: before the effects. A short note into a long reverb; here the
   -- file is made and not silent (QEMU's effects make no tail to compare:

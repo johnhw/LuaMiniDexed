@@ -32,7 +32,9 @@ CRecorder::CRecorder (void)
 	m_State (StateIdle),
 	m_nTotal (0),
 	m_nClips (0),
-	m_fPeak (0.0f)
+	m_fPeak (0.0f),
+	m_nClock (0),
+	m_nStartClock (0)
 {
 }
 
@@ -152,6 +154,15 @@ uint64_t CRecorder::GetTotalFrames (void) const
 	return m_nTotal;
 }
 
+uint64_t CRecorder::GetHeldStart (void) const
+{
+	DataMemBarrier ();
+	uint64_t nTotal = m_nTotal;
+	uint64_t nHeld = nTotal <= m_nLimit ? nTotal : m_nLimit;
+
+	return m_nStartClock + (nTotal - nHeld);
+}
+
 bool CRecorder::GetPiece (unsigned nPiece, const float **ppSamples, size_t *pFrames) const
 {
 	DataMemBarrier ();
@@ -191,6 +202,8 @@ bool CRecorder::GetPiece (unsigned nPiece, const float **ppSamples, size_t *pFra
 
 void CRecorder::Write (const float *pSamples, unsigned nChannels, unsigned nFrames, bool bSwapped)
 {
+	uint64_t nClock = m_nClock;
+	m_nClock = nClock + nFrames;
 	DataMemBarrier ();
 	if (!m_bRun)
 	{
@@ -207,6 +220,10 @@ void CRecorder::Write (const float *pSamples, unsigned nChannels, unsigned nFram
 	}
 
 	uint64_t nTotal = m_nTotal;
+	if (nTotal == 0)
+	{
+		m_nStartClock = nClock;		// (its first frame)
+	}
 	size_t nFramesLeft = nFrames;
 	if (!m_bLoop && nTotal + nFramesLeft > m_nLimit)
 	{

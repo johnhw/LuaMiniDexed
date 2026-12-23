@@ -81,6 +81,11 @@ public:
 	// the buffer, then its start). nPiece 0 or 1; false if there is none.
 	// Only when not recording.
 	bool GetPiece (unsigned nPiece, const float **ppSamples, size_t *pFrames) const;
+	// When what is held began: its first frame, counted in frames since
+	// the first Write (every chunk is written, recording or not: the
+	// session's clock). Only when not recording.
+	uint64_t GetHeldStart (void) const;
+	uint64_t GetClock (void) const		{ return m_nClock; }	// (frames so far)
 
 	// The audio core's: a chunk of the mix, interleaved, nChannels as the
 	// buffer's (else nothing is recorded). bSwapped: the left and right of
@@ -106,6 +111,8 @@ private:
 	volatile uint64_t m_nTotal;		// frames written since Start
 	volatile unsigned m_nClips;
 	volatile float m_fPeak;
+	volatile uint64_t m_nClock;		// the audio core's alone: frames through Write
+	volatile uint64_t m_nStartClock;	// the clock at the recording's first frame
 };
 
 #endif

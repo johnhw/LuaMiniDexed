@@ -51,17 +51,31 @@ public:
 	};
 
 	static const unsigned SectorBytes = 512;
-	static const unsigned HeaderBytes = SectorBytes;
+	static const unsigned HeaderBytes = 2 * SectorBytes;	// (room for bext)
+
+	// Broadcast WAV's bext chunk (EBU Tech 3285, version 1): where the file
+	// sits in time (a DAW places it there), and who made it. Strings are
+	// cut to the chunk's fields; empty ones are left zero.
+	struct TBroadcast
+	{
+		char Description[257];
+		char Originator[33];
+		char OriginatorReference[33];
+		char Date[11];			// yyyy-mm-dd, or empty
+		char Time[9];			// hh:mm:ss, or empty
+		uint64_t nTimeReference;	// the first sample, in samples since a start
+	};
 
 	CWavSave (void);
 
 	// The samples: up to two pieces in order (pPiece1 0 for none), of
 	// nChannels interleaved. pStaging: the caller's buffer for each write,
-	// a multiple of SectorBytes (at least one). false if the file would
-	// be over WAV's 4 GB, or an argument is wrong.
+	// a multiple of SectorBytes (at least HeaderBytes). pBroadcast: a bext
+	// chunk, or 0 for none. false if the file would be over WAV's 4 GB, or
+	// an argument is wrong.
 	bool Begin (const float *pPiece0, size_t nFrames0, const float *pPiece1, size_t nFrames1,
 		    unsigned nChannels, unsigned nSampleRate, TFormat Format,
-		    uint8_t *pStaging, size_t nStagingBytes);
+		    uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast = 0);
 
 	// The file's size (the header and the samples), and what is written:
 	// that rounded up to a whole sector
@@ -77,7 +91,7 @@ public:
 
 	// The header: HeaderBytes at pHeader, for nFrames frames of samples
 	static void MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampleRate,
-				TFormat Format, uint64_t nFrames);
+				TFormat Format, uint64_t nFrames, const TBroadcast *pBroadcast = 0);
 
 private:
 	unsigned SampleBytes (void) const	{ return m_Format == FormatPCM16 ? 2 : 4; }
@@ -90,6 +104,8 @@ private:
 	uint64_t m_nPieceSamples[2];
 	unsigned m_nChannels;
 	unsigned m_nSampleRate;
+	bool m_bBroadcast;
+	TBroadcast m_Broadcast;
 	TFormat m_Format;
 	uint8_t *m_pStaging;
 	size_t m_nStagingBytes;

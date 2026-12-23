@@ -1828,6 +1828,23 @@ int md_record_save (const char *pPath, int b16)
 	return s_pSynth->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32);
 }
 
+int md_record_save_bwf (const char *pPath, int b16, const char *pDescription,
+			const char *pReference, const char *pDate, const char *pTime)
+{
+	if (pPath == 0)
+	{
+		return CRecording::ErrorFormat;
+	}
+	static CWavSave::TBroadcast Broadcast;		// (the main loop's alone)
+	memset (&Broadcast, 0, sizeof Broadcast);
+	strncpy (Broadcast.Description, pDescription ? pDescription : "", sizeof Broadcast.Description - 1);
+	strncpy (Broadcast.Originator, "MiniDexed", sizeof Broadcast.Originator - 1);
+	strncpy (Broadcast.OriginatorReference, pReference ? pReference : "", sizeof Broadcast.OriginatorReference - 1);
+	strncpy (Broadcast.Date, pDate ? pDate : "", sizeof Broadcast.Date - 1);
+	strncpy (Broadcast.Time, pTime ? pTime : "", sizeof Broadcast.Time - 1);
+	return s_pSynth->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32, &Broadcast);
+}
+
 void md_record_abort (void)
 {
 	s_pSynth->GetRecording ()->RequestAbort ();

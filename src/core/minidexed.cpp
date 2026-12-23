@@ -675,9 +675,9 @@ void CMiniDexed::SilenceTGs (void)
 	}
 }
 
-int CMiniDexed::RecordSave (const char *pPath, CWavSave::TFormat Format)
+int CMiniDexed::RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSave::TBroadcast *pBroadcast)
 {
-	int nResult = m_Recording.BeginSave (pPath, Format, m_pConfig->GetSampleRate ());
+	int nResult = m_Recording.BeginSave (pPath, Format, m_pConfig->GetSampleRate (), pBroadcast);
 	if (nResult == 0)
 	{
 		SilenceTGs ();

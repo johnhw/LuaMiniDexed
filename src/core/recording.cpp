@@ -100,7 +100,8 @@ size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserve
 	return m_Recorder.GetCapacity ();
 }
 
-int CRecording::BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate)
+int CRecording::BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate,
+			     CWavSave::TBroadcast *pBroadcast)
 {
 	if (IsSaving ())
 	{
@@ -127,8 +128,12 @@ int CRecording::BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned
 			return ErrorMemory;
 		}
 	}
+	if (pBroadcast != 0)
+	{
+		pBroadcast->nTimeReference = m_Recorder.GetHeldStart ();
+	}
 	if (!m_WavSave.Begin (p0, n0, p1, n1, m_Recorder.GetChannels (), nSampleRate, Format,
-			      m_pStaging, StagingBytes))
+			      m_pStaging, StagingBytes, pBroadcast))
 	{
 		return ErrorFormat;
 	}

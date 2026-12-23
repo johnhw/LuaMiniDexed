@@ -245,7 +245,12 @@ struct TWav
 	uint32_t nFact = 0;
 	bool bFact = false;
 	size_t nDataAt = 0, nDataBytes = 0;
+	bool bBext = false;
+	uint64_t nTimeReference = 0;
+	std::string Description, Originator;
 };
+
+static const size_t H = CWavSave::HeaderBytes;		// the data's place
 
 static uint32_t Get32 (const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
 static unsigned Get16 (const uint8_t *p) { return p[0] | p[1] << 8; }
@@ -288,6 +293,15 @@ static TWav Parse (const std::vector<uint8_t> &File)
 			}
 			else if (w.nFormat == 3 && (nSize != 18 || Get16 (c + 16) != 0)) { w.Why = "float fmt"; return w; }
 			bFmt = true;
+		}
+		else if (memcmp (p + at, "bext", 4) == 0)
+		{
+			if (nSize < 602) { w.Why = "bext size"; return w; }
+			if (Get16 (c + 346) != 1) { w.Why = "bext version"; return w; }
+			w.bBext = true;
+			w.Description.assign ((const char *) c, strnlen ((const char *) c, 256));
+			w.Originator.assign ((const char *) c + 256, strnlen ((const char *) c + 256, 32));
+			w.nTimeReference = Get32 (c + 338) | (uint64_t) Get32 (c + 342) << 32;
 		}
 		else if (memcmp (p + at, "fact", 4) == 0)
 		{
@@ -356,6 +370,56 @@ static std::vector<uint8_t> Save (const float *p0, size_t n0, const float *p1, s
 	return File;
 }
 
+// The recorder's clock (every Write's frames) and a bext chunk's time
+// reference from it: what is held's first frame
+static void TestBroadcast (void)
+{
+	std::vector<float> Buffer (1000 * 2), Chunk (64 * 2, 0.0f);
+	CRecorder R;
+	R.SetBuffer (Buffer.data (), 1000, 2);
+	R.Configure (false, 0);
+	for (int i = 0; i < 5; i++) R.Write (Chunk.data (), 2, 60, false);	// idle: 300 frames
+	Check (R.GetClock () == 300, "clock: counts when not recording");
+	R.Start ();
+	Feed (R, 2, 500, 64);
+	R.Stop (false);
+	Check (R.GetHeldStart () == 300, "clock: once, the first frame at 300");
+
+	R.Configure (true, 1000);
+	for (int i = 0; i < 2; i++) R.Write (Chunk.data (), 2, 50, false);	// 800 + 100
+	R.Start ();
+	Feed (R, 2, 2500, 64);
+	R.Stop (false);
+	Check (R.GetClock () == 3400, "clock: 3400 frames");
+	Check (R.GetHeldStart () == 900 + 1500, "clock: loop, the last 1000's first frame");
+
+	const float *p0 = 0, *p1 = 0;
+	size_t n0 = 0, n1 = 0;
+	R.GetPiece (0, &p0, &n0);
+	R.GetPiece (1, &p1, &n1);
+	CWavSave::TBroadcast B;
+	memset (&B, 0, sizeof B);
+	strcpy (B.Description, "MiniDexed recording, mix");
+	strcpy (B.Originator, "MiniDexed");
+	B.nTimeReference = R.GetHeldStart () + ((uint64_t) 1 << 32);	// (the high word too)
+	std::vector<uint8_t> Staging (H);
+	CWavSave S;
+	CMemorySink Sink;
+	Check (S.Begin (p0, n0, p1, n1, 2, 48000, CWavSave::FormatFloat32, Staging.data (), H, &B), "bext: begun");
+	while (S.Step (&Sink) == 1) {}
+	std::vector<uint8_t> File (Sink.Bytes.begin (), Sink.Bytes.begin () + S.GetFileBytes ());
+	TWav w = Parse (File);
+	Check (w.bOK, w.bOK ? "bext: a valid file" : w.Why.c_str ());
+	Check (w.bBext && w.nTimeReference == 2400 + ((uint64_t) 1 << 32), "bext: the time reference");
+	Check (w.Description == "MiniDexed recording, mix" && w.Originator == "MiniDexed", "bext: the texts");
+	Check (w.nDataAt == H && w.nDataBytes == 1000 * 2 * 4, "bext: the data after it");
+	std::vector<float> Got (2000);
+	memcpy (Got.data (), File.data () + H, Got.size () * 4);
+	Check (IsCounter (Got, 2, 1500, 1000), "bext: the samples unchanged");
+	Check (!S.Begin (p0, n0, p1, n1, 2, 48000, CWavSave::FormatFloat32, Staging.data (), 512),
+	       "a staging buffer smaller than the header refused");
+}
+
 static void TestWavFloat (void)
 {
 	for (unsigned nChannels : { 1u, 2u, 8u })
@@ -363,7 +427,7 @@ static void TestWavFloat (void)
 		std::vector<float> A (777 * nChannels), B (333 * nChannels);
 		Counter (A.data (), nChannels, 777, 0);
 		Counter (B.data (), nChannels, 333, 777);
-		for (size_t nStaging : { (size_t) 512, (size_t) 4096, (size_t) 1 << 20 })
+		for (size_t nStaging : { (size_t) H, (size_t) 4096, (size_t) 1 << 20 })
 		{
 			std::vector<uint8_t> File = Save (A.data (), 777, B.data (), 333, nChannels,
 							  CWavSave::FormatFloat32, nStaging);
@@ -375,10 +439,10 @@ static void TestWavFloat (void)
 			Check (   w.nChannels == nChannels && w.nRate == 48000 && w.nBits == 32
 			       && (nChannels > 2 ? w.nFormat == 0xFFFE && w.nSubFormat == 3 : w.nFormat == 3), What);
 			snprintf (What, sizeof What, "float %u ch, staging %zu: data in the second sector", nChannels, nStaging);
-			Check (w.nDataAt == 512 && w.nDataBytes == 1110u * nChannels * 4, What);
+			Check (w.nDataAt == H && w.nDataBytes == 1110u * nChannels * 4, What);
 			std::vector<float> Got (1110 * nChannels);
-			if (w.nDataAt == 512 && File.size () >= 512 + Got.size () * 4)
-				memcpy (Got.data (), File.data () + 512, Got.size () * 4);
+			if (w.nDataAt == H && File.size () >= H + Got.size () * 4)
+				memcpy (Got.data (), File.data () + H, Got.size () * 4);
 			snprintf (What, sizeof What, "float %u ch, staging %zu: the samples, both pieces", nChannels, nStaging);
 			Check (IsCounter (Got, nChannels, 0, 1110), What);
 		}
@@ -387,13 +451,13 @@ static void TestWavFloat (void)
 	// nothing recorded: a valid empty file
 	std::vector<uint8_t> Empty = Save (0, 0, 0, 0, 2, CWavSave::FormatFloat32, 4096);
 	TWav w = Parse (Empty);
-	Check (w.bOK && w.nDataBytes == 0 && Empty.size () == 512, "float: an empty recording, a valid file");
+	Check (w.bOK && w.nDataBytes == 0 && Empty.size () == H, "float: an empty recording, a valid file");
 
 	// over 4 GB refused
-	std::vector<uint8_t> Staging (512);
+	std::vector<uint8_t> Staging (H);
 	CWavSave S;
 	Check (!S.Begin ((const float *) 16, (size_t) 600000000, 0, 0, 2, 48000, CWavSave::FormatFloat32,
-			 Staging.data (), 512), "float: over 4 GB refused");
+			 Staging.data (), H), "float: over 4 GB refused");
 	Check (!S.Begin (0, 0, 0, 0, 2, 48000, CWavSave::FormatFloat32, Staging.data (), 500),
 	       "a staging buffer not whole sectors refused");
 
@@ -429,7 +493,7 @@ static void TestWav16 (const char *pOutDir)
 	unsigned nBad = 0;
 	for (unsigned i = 0; i < 2 * N && w.bOK; i++)
 	{
-		int16_t s = (int16_t) Get16 (File.data () + 512 + 2 * i);
+		int16_t s = (int16_t) Get16 (File.data () + H + 2 * i);
 		float f = A[i] * 32768.0f;
 		if (f >= 32767.5f || f <= -32768.5f) { nOver++; f = f > 0 ? 32767.0f : -32768.0f; }
 		if (fabsf (s - f) > 1.5f) nBad++;
@@ -445,7 +509,7 @@ static void TestWav16 (const char *pOutDir)
 	double fSum = 0, fSum2 = 0, fLag = 0, fPrev = 0;
 	for (unsigned i = 0; i < M; i++)
 	{
-		double e = (int16_t) Get16 (File.data () + 512 + 2 * i) - 0.3;
+		double e = (int16_t) Get16 (File.data () + H + 2 * i) - 0.3;
 		fSum += e;
 		fSum2 += e * e;
 		fLag += e * fPrev;
@@ -466,7 +530,7 @@ static void TestWav16 (const char *pOutDir)
 	int nMax = 0;
 	for (unsigned i = 0; i < 10000; i++)
 	{
-		int s = (int16_t) Get16 (File.data () + 512 + 2 * i);
+		int s = (int16_t) Get16 (File.data () + H + 2 * i);
 		if (abs (s) > nMax) nMax = abs (s);
 	}
 	Check (nMax <= 1, "16: silence within one step");
@@ -615,12 +679,12 @@ static void TestEndToEnd (void)
 				if (Format == CWavSave::FormatFloat32)
 				{
 					float fGot;
-					memcpy (&fGot, File.data () + 512 + (f * 2 + c) * 4, 4);
+					memcpy (&fGot, File.data () + H + (f * 2 + c) * 4, 4);
 					bSame = fGot == fWant;
 				}
 				else	// (the counter is far over full scale: every sample clipped)
 				{
-					int16_t s = (int16_t) Get16 (File.data () + 512 + (f * 2 + c) * 2);
+					int16_t s = (int16_t) Get16 (File.data () + H + (f * 2 + c) * 2);
 					bSame = s == 32767;
 				}
 			}
@@ -635,6 +699,7 @@ int main (int argc, char **argv)
 	TestSwap ();
 	TestLoop ();
 	TestChannels ();
+	TestBroadcast ();
 	TestPeaks ();
 	TestWavFloat ();
 	TestWav16 (argc > 1 ? argv[1] : 0);

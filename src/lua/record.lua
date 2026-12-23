@@ -252,7 +252,12 @@ function M.save(name)
   lfs.mkdirs(dir)
   if name and not name:match("^[%w%-_ %.]+$") then return nil, "not a file name: " .. name end
   local path = ("%s/%s.wav"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
-  local r = native.md_record_save(path, settings.format == "16" and 1 or 0)
+  -- (a Broadcast WAV bext chunk: the time reference, the first sample in
+  -- samples since the boot, places consecutive saves on a DAW's timeline)
+  local build = package.loaded.buildinfo or require "buildinfo"
+  local r = native.md_record_save_bwf(path, settings.format == "16" and 1 or 0,
+    ("MiniDexed recording, %s"):format(recording_dry and "dry" or "mix"),
+    "MiniDexed " .. tostring(build.describe), "", "")
   if r ~= 0 then
     local text = ("save %s: %s"):format(path, save_error(r))
     log.error("%s", text)

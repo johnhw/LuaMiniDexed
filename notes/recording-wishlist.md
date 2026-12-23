@@ -12,6 +12,9 @@ committed when it works and tested as recording was: host tests where the code a
 
 ## 1. Dry recording (small)
 
+**Built** (2026-12-23, 15ad1ad): `record.source`; on .233 the mix's reverb tail after a note is
+0.0019 of its start's energy, the dry's 5e-63.
+
 **Wanted:** a setting to record the sound without its effects. It only changes where the
 recorder's buffers come from; one source at a time, no recording of both at once.
 
@@ -58,6 +61,11 @@ a second's stall on a large drive is not worth it.)
   recording kept).
 
 ## 3. Loop mode: each save starts a fresh window (small)
+
+**Built** (2026-12-23): the clearing was already there (`CRecorder::Start` begins from empty, and
+loop mode starts it again after each save); added the `bext` chunk (`CWavSave::TBroadcast`, the
+header now 1024 bytes), its time reference from the recorder's clock (every chunk's frames since
+the boot: `GetHeldStart`). No date or time in it: the Pi has no clock set (no NTP).
 
 **Wanted:** activating loop recording, and each save in loop mode, clears the loop
 buffer, so consecutive loop saves are consecutive pieces of the performance: no repeat,
