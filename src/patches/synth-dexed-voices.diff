@@ -123,3 +123,18 @@ index 332ca86..ff8f811 100644
      void transferState(Dx7Note& src);
      void transferSignal(Dx7Note &src);
      void transferPortamento(Dx7Note &src);
+diff --git a/src/fm_core.cpp b/src/fm_core.cpp
+index af46f6e..0ded276 100644
+--- a/src/fm_core.cpp
++++ b/src/fm_core.cpp
+@@ -71,7 +71,9 @@ uint8_t FmCore::get_carrier_operators(uint8_t algorithm)
+ 
+   for (uint8_t i = 0; i < 6; i++)
+   {
+-    if ((alg.ops[i]&OUT_BUS_ADD) == OUT_BUS_ADD)
++    // MiniDexed: to neither bus, so heard (OUT_BUS_ADD alone was tested:
++    // a modulator adding to a bus has it too)
++    if ((alg.ops[i] & (OUT_BUS_ONE | OUT_BUS_TWO)) == 0)
+       op_out |= 1 << i;
+   }
+ 

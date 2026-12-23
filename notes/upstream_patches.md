@@ -322,8 +322,11 @@ offset in cents) needs any pitch per key. The table belongs to the caller
 3. otherwise, any.
 
 Within each group it takes the quietest, judged by the loudest of its carriers as last
-computed (`Dx7Note`). Ties go round robin from `currentNote`. When every key is down,
-the oldest note is stolen, as before.
+computed (`Dx7Note`). The carriers are the operators that write to neither bus:
+`get_carrier_operators` took a modulator that adds to a bus for one too, in 15 of the 32
+algorithms, so a finished note with a modulator held up looked louder than one ringing
+(and went on being counted as playing). Ties go round robin from `currentNote`. When
+every key is down, the oldest note is stolen, as before.
 
 The steal itself is fixed. It recorded the key-press time on the wrong voice, and its
 clock was `millis()`, which wrapped every 72 minutes; it is now a key-press counter
@@ -334,7 +337,8 @@ one still sounding its release while a silent voice was free, and cut that relea
 short. When every voice was down, the steal judged age by `millis()`, so after 72
 minutes the oldest note could look the newest.
 
-**Checked by:** the QEMU suite's voice tests. The Pi 4 load test (32 TGs × 24 notes) was
+**Checked by:** the QEMU suite's voice tests, and `tests/host/extalg` (the carriers of
+the 32, and the voice taken). The Pi 4 load test (32 TGs × 24 notes) was
 unchanged: 1986 µs against 1962 µs.
 
 ### `synth-dexed-notes.diff`: a gain and a pitch offset per note

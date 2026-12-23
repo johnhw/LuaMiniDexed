@@ -25,6 +25,10 @@
 //   torn          ext_read while another thread redefines: never torn
 //   refused       programs set_extended refuses
 //   back          set_algorithm takes a slot back: as algorithm 1 again
+//   carriers      get_carrier_operators: the operators heard, no modulator, in
+//                 the DX7's 32; a modulator held by its level 4 neither keeps
+//                 a finished note counted as playing nor its voice from the
+//                 next note, which takes it and not one still ringing
 //
 // Run by extalg-test.sh. Exit status 0 if all hold.
 
@@ -61,6 +65,19 @@ class CDexed : public Dexed
 public:
 	CDexed (uint8_t nNotes, uint32_t nRate) : Dexed (nNotes, nRate) {}
 	using Dexed::getSamples;
+	using Dexed::voices;
+	void Run (unsigned nChunks) { float B[Chunk]; while (nChunks--) getSamples (B, Chunk); }
+};
+
+// FmCore's table: the operators that write to neither bus are heard
+struct CFlags : public FmCore
+{
+	static uint8_t Heard (int nAlgorithm)
+	{
+		uint8_t m = 0;
+		for (int op = 0; op < 6; op++) m |= ((algorithms[nAlgorithm].ops[op] & 3) == 0) << op;
+		return m;
+	}
 };
 
 static void Voice (uint8_t *pVoice, int nAlgorithm, int nFeedback)
@@ -491,6 +508,45 @@ int main (void)
 		unsigned at = 0;
 		std::vector<float> A = Play (0, 7), B = Play (Slot, 7);
 		Check (Same (A, B, &at), "back: set_algorithm (NULL), as algorithm 1, sample for sample");
+	}
+
+	// Carriers
+	{
+		int nRight = 0;
+		for (int a = 0; a < 32; a++) nRight += FmCore::get_carrier_operators (a) == CFlags::Heard (a);
+		Check (nRight == 32, "the carriers are the operators heard: %d of 32", nRight);
+		for (int a : { 0, 6, 12, 15, 19 })	// 1; 7, 13, 16, 20: a modulator adds to a bus
+		{
+			uint8_t V[156];
+			Voice (V, a, 0);
+			for (int op = 0; op < 6; op++)
+			{
+				bool bHeard = CFlags::Heard (a) >> op & 1;
+				uint8_t *p = V + op * 21;
+				p[0] = p[1] = p[2] = p[4] = p[5] = p[6] = 99;
+				p[3] = bHeard ? 60 : 99;	// a carrier rings a while,
+				p[7] = bHeard ? 0 : 99;		// a modulator stays up
+				p[16] = bHeard ? 99 : 80;
+			}
+			CDexed D (2, Rate);
+			D.setEngineType (MSFA);
+			D.loadVoiceParameters (V);
+			D.keydown (60, 100);
+			D.keydown (48, 100);
+			D.Run (4);
+			D.keyup (48);
+			D.Run (3000);
+			D.keyup (60);
+			D.Run (40);			// 60 rings, 48 has long finished
+			D.keydown (72, 100);
+			bool bRight = false;
+			for (int v = 0; v < 2; v++) if (D.voices[v].key == 60) bRight = true;
+			D.keyup (72);
+			D.Run (3000);
+			Check (bRight && D.getNumNotesPlaying () == 0,
+			       "algorithm %d, its modulators held: a new note takes the finished voice, not the ringing one%s; "
+			       "none counted after the release (%d)", a + 1, bRight ? "" : " (it took it)", D.getNumNotesPlaying ());
+		}
 	}
 
 	printf ("%s\n", s_nFailed ? "FAILED" : "all passed");
