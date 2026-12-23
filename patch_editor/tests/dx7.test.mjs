@@ -44,7 +44,11 @@ test('tables that leave fields out, or are not valid', () => {
 		assert.equal(hex(r.bytes), c.bytes, `case ${i + 1}`);
 		assert.equal(r.ext, c.ext, `case ${i + 1}: extension`);
 	}
-	assert.deepEqual(D.lost(V.tables.find(c => c.ext).table), ['OP2: wave W5', 'OP6: amount velocity 3', 'OP6: EG shift 48 dB']);
+	const label = path => schema.sections.op.get(path).label;
+	assert.deepEqual(D.lost(V.tables.find(c => c.ext).table), [`OP2: ${label('wave')} W5`, `OP6: ${label('amount_velocity')} 3`, `OP6: ${label('eg_shift')} 48 dB`]);
+	assert.deepEqual(D.lost({ algorithm: 40, random_pitch: 5, pitch_eg_velocity: true, ops: [{ key_curve: 4, tx81z: { mode: 'fixed', coarse: 3 } }] }), [
+		'Algorithm 40 (a script\'s: a DX7 has 32)', ...[['tx81z.mode', ' fixed'], ['key_curve', ' 4']].map(([p, v]) => `OP1: ${label(p)}${v}`),
+		`${schema.sections.voice.get('random_pitch').label} 5`, schema.sections.voice.get('pitch_eg_velocity').label]);
 	assert.deepEqual(D.lost(V.rom[0].table), []);
 });
 
@@ -67,6 +71,9 @@ test('banks: junk in spare bits, bare data, wrong headers; import then export', 
 	}
 	// the ROM's bank, in and out, byte for byte
 	assert.equal(hex(D.toBank(D.bank(bytes(V.rom_bank)), 1)), V.rom_bank);
+	// a script's algorithm: a DX7's in its place, as voices.pack
+	assert.equal(hex(D.toBank([V.script_bank.table], 1)), V.script_bank.bank);
+	assert.equal(D.bank(bytes(V.script_bank.bank))[0].algorithm, 1);
 	assert.throws(() => D.read(new Uint8Array(10)), /not a DX7 voice or bank/);
 });
 

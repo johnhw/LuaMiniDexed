@@ -59,6 +59,8 @@ function busyEdit() {
 	const edit = F.read(demoText, 'performance').value;
 	const op = edit.tg[1].voice_data.ops[2];
 	Object.assign(op, { wave: 'noise', amount: 40, eg_shift: 24, amount_velocity: 3, tx81z: { mode: 'fixed', coarse: 8, fine: 2, range: 3 } });
+	edit.tg[1].voice_data.ops[1].key_curve = 4;	// (an operator's whole extension)
+	Object.assign(edit.tg[1].voice_data, { random_pitch: 5, pitch_eg_range: 2, pitch_eg_velocity: true });
 	edit.tg[1].voice_data.ops[4].width = 9;		// (a parameter of no wave chosen: left out)
 	edit.tg[2].voice_data.ops[0].tx81z = { mode: 'dx7', coarse: 4 };	// (the DX7's: left out)
 	edit.tg[2].voice_data.ops[1].on = false;
@@ -101,7 +103,10 @@ test('what a file holds, and leaves out', () => {
 	const op = file.tg[1].voice_data.ops[2];
 	assert.deepEqual([op.wave, op.amount, op.width, op.eg_shift, op.amount_velocity], ['noise', 40, 30, 24, 3]);
 	assert.deepEqual(op.tx81z, { mode: 'fixed', coarse: 8, fine: 2, range: 3 });
-	assert.equal(file.tg[1].voice_data.ops[4].width, undefined);
+	assert.equal(file.tg[1].voice_data.ops[1].key_curve, 4);
+	const v = file.tg[1].voice_data;
+	assert.deepEqual([v.random_pitch, v.pitch_eg_range, v.pitch_eg_velocity], [5, 2, true]);
+	assert.equal(v.ops[4].width, undefined);
 	assert.equal(file.tg[2].voice_data.ops[0].tx81z, undefined);
 	assert.equal(file.tg[2].voice_data.ops[1].on, false);
 	assert.deepEqual(file.mod, busyEdit().mod);

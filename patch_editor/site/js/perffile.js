@@ -35,10 +35,10 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	const S = schema.sections;
 	const known = new Set([...S.tg.keys(), ...S.performance.keys()]);	// (perffile's by_path)
 	const waveNames = new Set([...schema.waves.values()].flatMap(w => w.params.map(p => p.path)));
-	// an operator's extension's keys (the fields with no DX7 byte but on;
-	// tx81z.mode: tx81z), and its waves' parameters
-	const ExtKeys = new Set([...[...S.op.values()].filter(f => f.byte === undefined && f.path !== 'on')
-		.map(f => f.path.split('.')[0]), ...waveNames]);
+	// the extension's keys (tx81z.mode: tx81z), an operator's and the
+	// voice's own, and the waves' parameters
+	const ExtKeys = new Set([...Object.keys(schema.ext.at).map(k => k.split('.')[0]), ...waveNames]);
+	const noExt = o => Object.fromEntries(Object.entries(o).filter(([k]) => !ExtKeys.has(k)));
 
 	// perffile.lua's check (kinds.lua's): [value, kept to its range], or
 	// null if it is not one
@@ -50,11 +50,10 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		case 'real': return typeof v === 'number' && Number.isFinite(v) ? range(v) : null;
 		case 'bool': return typeof v === 'boolean' ? [v, false] : null;
 		case 'string': return typeof v === 'string' ? [v, false] : null;
-		case 'choice': {
+		case 'choice': case 'channel': {
 			const x = typeof v === 'string' ? v.toLowerCase() : v;
 			return f.choices.includes(x) ? [x, false] : null;
 		}
-		case 'channel': return f.choices.includes(v) ? [v, false] : null;
 		case 'response': return typeof v === 'string' || isTable(v) ? [v, false] : null;
 		case 'ops': {
 			if (!isObject(v) && !Array.isArray(v)) return null;
@@ -93,8 +92,8 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 				t.ops = t.ops.map(o => (Array.isArray(o) && !o.length ? {} : o));
 			if (ops) {	// (perffile.parse: ops's extension, not the voice's)
 				warn('its operators\' extension is ignored (ops has one)');
-				t.ops = Array.isArray(t.ops) ? t.ops.map(o => (isObject(o)
-					? Object.fromEntries(Object.entries(o).filter(([k]) => !ExtKeys.has(k))) : o)) : t.ops;
+				t = noExt(t);
+				if (Array.isArray(t.ops)) t.ops = t.ops.map(o => (isObject(o) ? noExt(o) : o));
 			}
 		} else if (typeof v === 'string' && v !== '') {
 			const bytes = v.trim().split(/\s+/);

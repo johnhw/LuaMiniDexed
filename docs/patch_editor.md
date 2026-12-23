@@ -296,7 +296,8 @@ loaded bank or forget kept things, or export the performance.
 
 A DX7 file can't hold the extension (the operators' waves, the TX81Z
 frequencies, EG shift, the key curves, random pitch, the pitch EG's range and
-velocity). An export that would leave any out says what and
+velocity), nor a script's algorithm (33-128: a bank has algorithm 1 in its
+place). An export that would leave any out says what and
 asks first. A performance or TG file keeps everything.
 
 A file is read as the Pi reads it: a value that isn't valid is reported and

@@ -125,5 +125,5 @@ not an effect parameter, or not a value of it: ignored`.
   - Export TG… writes a TG file.
   - Export voice… writes a DX7 single voice dump.
 - Export bank… (header) writes the eight TGs' voices as a DX7 bank. A DX7
-  file can't hold the operator extension, so the editor lists what an
-  export leaves out and asks first.
+  file can't hold the extension or a script's algorithm, so the editor lists
+  what an export leaves out and asks first.
