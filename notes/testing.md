@@ -13,10 +13,13 @@ the approach, the hardware tests, and what has and has not been tested.
   check that the difference is that change and nothing else (for a hash, by running the
   test with the change taken out and getting the old hash), then re-freeze it and say why
   in the commit. Adding a setting changes `test config`'s hash, for example.
-- **Run before each commit:** the QEMU suite (`qemu/build.sh && qemu/make-sd.sh &&
-  tests/run-all.sh`, about 30 minutes, ends with `ALL PASSED`) and the host tests, in a
-  Linux build clone (`build.md`): `tests/host/run.sh`, which ends with a summary and
-  fails if any failed. A test it reports as skipped did not run (the Synth_Dexed
+- **Before each commit, test what it touches:** the host tests, the QEMU tests and the
+  hardware tests that cover the change. Run the whole QEMU suite (`qemu/build.sh &&
+  qemu/make-sd.sh && tests/run-all.sh`, ends with `ALL PASSED`) and the whole hardware
+  suite only before a release, or for a change likely to have wide effects (a bug hunt's
+  fixes, a merge of a big branch): they take too long for every commit. The host tests
+  run in a Linux build clone (`build.md`): `tests/host/run.sh`, which ends with a summary
+  and fails if any failed. A test it reports as skipped did not run (the Synth_Dexed
   submodule is not checked out there).
 - **QEMU runs must end.** Each run stops at its `quit`, or is killed at its time limit
   (`qemu/run.sh -t`). Never `pkill -f` a pattern that matches your own shell; never run
