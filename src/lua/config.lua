@@ -1054,6 +1054,8 @@ function M.set(path, value)
   local s = schema_row(path)
   if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
   if not M.current then return nil, "no settings loaded" end
+  local looped = cycle(value, path, {})
+  if looped then return nil, ("%s contains itself"):format(looped) end
   local v
   if value == nil then
     v = copy(lookup(M.loaded or {}, path))

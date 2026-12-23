@@ -1508,6 +1508,7 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   the `modules` setting in `minidexed.lua`:
   `modules = { pckeyboard = { Velocity = 90 }, menu = { MessageTime = 2000 } }`.
   A value must have the type of the one it replaces. Times are in milliseconds.
+  One taken out of the setting (`config.set`) goes back to the module's own value.
   A module's `Fixed` constants (C++ limits, or sizes of buffers made as it loads,
   such as `fx.MaxRouteSteps`) cannot be set: a warning says so.
 - **Replacing a module:** the modules are built into the kernel (as source, and as

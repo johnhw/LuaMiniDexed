@@ -47,6 +47,7 @@ local fault = require "fault"
 local performance = require "performance"
 local synth = require "synth"
 local tuning = require "tuning"
+local util = require "util"
 
 local M = {}
 
@@ -92,7 +93,7 @@ function M.restore(cp)
     local ok, why = tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
     if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end
   end
-  performance.apply_table(cp.performance)
+  performance.apply_table(util.copy(cp.performance))    -- (scripts keep and change what they are given)
   synth.display_changed()
   return true
 end

@@ -95,9 +95,14 @@ function M.restore_modules()
 end
 
 -- modules = { name = { Constant = value, ... } }: each module's constant
--- (an M.Name field of the same type) set, others warned of. Live: a
--- constant taken out of the setting keeps its value until the next boot.
+-- (an M.Name field of the same type) set, others warned of. Live: those
+-- set before go back to their own values first.
+local originals = {}            -- { module, name, value }, in the order set
 function M.set_constants(modules)
+  for i = #originals, 1, -1 do
+    local o = originals[i]
+    o[1][o[2]], originals[i] = o[3], nil
+  end
   for name, fields in pairs(modules or {}) do
     local ok, mod = pcall(require, name)       -- (a name in the settings: may be wrong)
     if not ok or type(mod) ~= "table" then
@@ -120,6 +125,7 @@ function M.set_constants(modules)
                      :format(name, k, tostring(v), mod.Ranges[k][1], mod.Ranges[k][2]))
         elseif type(k) == "string" and k:match("^%u") and type(mod[k]) == type(v)
            and type(v) ~= "function" then
+          originals[#originals + 1] = { mod, k, mod[k] }
           mod[k] = v
         else
           fault.warn(config.File:match("[^/]*$"), ("modules.%s.%s: not a constant of that module, or not "

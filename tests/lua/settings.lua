@@ -86,6 +86,14 @@ function M.run(log)
   -- a checkpoint keeps them
   local cp = checkpoint.take()
   check(cp.settings["reverb.size"] == 0.25, "checkpoint: the settings")
+  -- a table that contains itself: refused (changes() overflowed the stack)
+  local loop = { demo = {} }
+  loop.demo.again = loop
+  ok, err = config.set("modules", loop)
+  check(ok == nil and err:find("contains itself", 1, true) ~= nil, "a table that contains itself")
+  check(pcall(config.changes), "changes() after it")
+  config.set("modules", nil)
+
   config.set("reverb.size", nil)
   config.set("engine.polyphony", nil)
   config.set("midi.ignore_all_notes_off", true)

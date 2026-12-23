@@ -321,6 +321,18 @@ function M.run(log)
 
   os.remove(File)
 
+  -- modules' constants (main.set_constants): one taken out goes back
+  local main, fault = require "main", require "fault"
+  main.set_constants(nil)
+  local times, slow = fault.SlowTimes, fault.SlowMs
+  main.set_constants({ fault = { SlowTimes = 7, SlowMs = 150 } })
+  main.set_constants({ fault = { SlowTimes = 8 } })
+  check("modules: set again", fault.SlowTimes, 8)
+  check("modules: one taken out", fault.SlowMs, slow)
+  main.set_constants(nil)
+  check("modules: none, as shipped", fault.SlowTimes, times)
+  main.set_constants(config.current.modules)
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0

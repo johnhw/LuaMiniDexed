@@ -17,6 +17,7 @@ local midi = require "midi"
 local patch = require "patch"
 local tuning = require "tuning"
 local datafile = require "datafile"
+local hooks = require "hooks"
 local hash = require "tests.hash"
 
 local M = {}
@@ -97,6 +98,21 @@ function M.run(log)
   local saved = datafile.read(file)
   check(saved ~= nil and saved:find("volume = 77", 1, true) ~= nil, "save: written")
   N.md_fs_unlink(file)
+
+  -- a script that changes what it is given leaves the checkpoint as it was
+  hooks.on("performance.save", function(_, extra) extra.t_cp = { n = 1 } end, "t_cp")
+  local mine = checkpoint.take()
+  hooks.off("performance.save", "t_cp")
+  local given
+  hooks.on("performance.load", function(_, data)
+    given = data.scripts and data.scripts.t_cp
+    if given then given.n = 2 end
+  end, "t_cp")
+  checkpoint.restore(mine)
+  settle()
+  hooks.off("performance.load", "t_cp")
+  check(given ~= nil and given.n == 2, "a script given its data")
+  check(mine.performance.scripts.t_cp.n == 1, "the checkpoint not changed by it")
 
   checkpoint.restore(cp)
   check(settle() and checkpoint.text(checkpoint.take()) == text, "as it was")
