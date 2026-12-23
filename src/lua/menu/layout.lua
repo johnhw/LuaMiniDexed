@@ -233,6 +233,7 @@ M.Looks = {
   ["compressor.pre_gain"] = { format = F.db }, ["compressor.threshold"] = { format = F.db },
   ["compressor.ratio"] = { format = F.ratio }, ["compressor.attack"] = { format = F.ms },
   ["compressor.release"] = { step = 10, format = F.ms },
+  ["tempo.source"] = { format = names(config.row("tempo.source").choices) },    -- (as the file has them)
   ["op.wave"] = {                       -- (stepped through waves.List: scripts may add some)
     range = function(p)
       p.min, p.max = 1, #waves.List
