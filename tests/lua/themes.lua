@@ -9,10 +9,12 @@
 -- theme set while shown recolours them); the defaults
 -- (panels.Theme and the like) are not changed. "default" is
 -- themes.Default; an unknown one, or one with a colour that is not
--- (anywhere in it), is refused and leaves the one before; none puts
+-- (anywhere in it), is refused and leaves the one before; nil puts
 -- every default back and gives its colours' palette places back; the dark
--- themes share their colours' names, so a switch keeps the places. Each
--- theme in themes.lua shows a layout of every role it colours.
+-- themes share their colours' names, so a switch keeps the places. A
+-- script's theme goes with it, and the one before it is back, whichever
+-- script goes first; under them, the setting's (screen.theme).
+-- screen.reset keeps the theme's colours. Each theme in themes.lua shows a layout of every role it colours.
 -- The hash covers each check's name and result.
 
 local N = require "native"
@@ -20,6 +22,9 @@ local T = N.test
 local screen = require "screen"
 local panels = require "panels"
 local themes = require "themes"
+local hooks = require "hooks"
+local config = require "config"
+local fault = require "fault"
 local view = require "menuview"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
@@ -106,16 +111,70 @@ function M.run(log)
     themes.broken = nil
     check("not a name refused", panels.set_theme(42), nil)
     check("none", panels.set_theme(nil), true)
-    check("none: no name", panels.theme(), nil)
+    check("none: no name", panels.theme(), nil)           -- (no panels shown)
     check("its colours given back", screen.colours.theme_bg, nil)
     check("shown again: the defaults", panels.show(tree) and panels.get("audio").bg,
           screen.colour(plain_bg))
     check("the keys'", keys.c.down, screen.colour(panels.KeyColours.down))
     check("no names: the default", titled.fg, screen.colour("red"))
+
+    -- two scripts' themes, over MiniDexed's own (none), the panels shown
+    local function by(owner, name) return select(2, hooks.as(owner, panels.set_theme, name)) end
+    local function frame() return panels.get("audio").border_fg end
+    check("a script's theme", by("t_a", "ember"), true)
+    check("another script's over it", by("t_b", "neon") and frame(), 205)
+    hooks.release("t_b")
+    check("it goes: the first's is back", panels.theme(), "ember")
+    check("and shown", frame(), 214)
+    by("t_a", "midnight")
+    by("t_b", "neon")
+    hooks.release("t_a")
+    check("the one under goes: the other stays", panels.theme(), "neon")
+    hooks.release("t_b")
+    check("both gone: none", panels.theme(), "t_none")     -- (screentest's setting)
+    check("the defaults shown", frame(), screen.colour(panels.Theme.border_fg))
     panels.stop()
 
+    panels.set_theme("ember")
+    screen.reset()
+    T.md_test_screen_hold(1)
+    check("screen.reset: the theme's colours again", screen.colours.theme_bg ~= nil, true)
+    check("and a layout shown in it", panels.show(tree) and panels.get("audio").bg,
+          screen.colours.theme_bg)
+    panels.stop()
+    panels.set_theme(nil)
+
+    -- the setting: live, under a script's, a name not known a problem
+    config.set("screen.theme", "neon")
+    check("the setting: nothing in use with no panels", screen.colours.theme_bg, nil)
+    local function used() return panels.theme() .. " " .. frame() end
+    check("the setting's theme", panels.show(tree) and used(), "neon 205")
+    config.set("screen.theme", "midnight")
+    check("changed: drawn again", used(), "midnight 84")
+    by("t_a", "ember")
+    config.set("screen.theme", "neon")
+    check("a script's stands over it", used(), "ember 214")
+    hooks.release("t_a")
+    check("the script gone: the setting's", used(), "neon 205")
+    config.set("screen.theme", "nosuch")
+    local p = fault.problems[#fault.problems]
+    check("one not known: the default", panels.theme(), themes.Default)
+    local want = "no theme nosuch (there are ember, midnight, neon, plain"
+    check("a problem naming those there are",
+          p and p.where == "screen.theme" and p.text:find(want, 1, true) ~= nil, true)
+    local count = fault.problem_count
+    panels.show(tree)
+    check("told once", fault.problem_count, count)
+    config.set("screen.theme", "")
+    check("\"\": the default", panels.theme(), themes.Default)
+    panels.stop()
+    check("no panels: its colours given back", screen.colours.theme_bg, nil)
+    config.set("screen.theme", "t_none")
+
     local names = {}
-    for name, t in pairs(themes) do if type(t) == "table" then names[#names + 1] = name end end
+    for name, t in pairs(themes) do
+      if name ~= "t_none" and type(t) == "table" then names[#names + 1] = name end
+    end
     table.sort(names)
     for _, name in ipairs(names) do
       panels.set_theme(name)

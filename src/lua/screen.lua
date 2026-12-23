@@ -68,14 +68,14 @@
 --   pane:page(pages)        a log pane paged a page (its rows less one)
 --                           at a time: forward, to newer lines (< 0: back;
 --                           nil: following the log again); the rows it is
---                           back (0: following)
+--                           back (0: following). Paged back, it stays at
+--                           its rows as lines come (its rows gone from the
+--                           log kept, at the oldest left)
 --   pane:back()             the rows a log pane is paged back (0: following)
 --   pane:read(col, row, n)  the cells there, as code page 437: chars, attrs
 --   pane:field(row, label, value, fg, bg)  "label value" on a row, padded to
 --                           the pane's width (the label in M.LabelColour)
 --   pane:bar(col, row, width, fraction, fg, bg)  a bar, in half cells
---   pane:toggle(col, row, label, on, fg, bg)     the label, its colours
---                           swapped when on
 --   pane.gone               true once its layout has gone: then its
 --                           methods do nothing (a script's task may
 --                           outlive the layout it drew in)
@@ -136,7 +136,7 @@
 --   screen.Square           ■ as a cell's byte (screen.raw it)
 --   screen.Glyphs           the bars' cells' bytes, the same way: full █,
 --                           half ▌, right_half ▐, empty ░, tick ·
---   screen.Aligns           the alignments: left, centre (center), right
+--   screen.Aligns           the alignments: left, centre, right
 --   screen.indent(n, width, align)   the columns before a thing n wide,
 --                           aligned in width
 -- A line drawn onto another joins it: the cell's arms are added (┬ ├ ┼ ╦,
@@ -144,7 +144,7 @@
 -- double), the new line's arms replacing the old's where both have one.
 --
 -- Colours: by name (screen.colours: black, red, green, yellow, blue,
--- magenta, cyan, white, then bright_ of each; grey, gray and dim are
+-- magenta, cyan, white, then bright_ of each; grey and dim are
 -- bright_black) or by the palette's place, 0 to screen.PaletteSize - 1:
 -- the 16 named, then xterm's 256-colour set (16-231 a 6 x 6 x 6 cube,
 -- 232-255 greys)
@@ -162,7 +162,6 @@
 --                           and why
 --   screen.attr(fg, bg)     the cell attribute, fg + 256 * bg
 --   screen.palette(colour, 0xRRGGBB)   a place's RGB (every cell drawn again)
---   screen.rgb(r, g, b)     0xRRGGBB from 0-255 each
 --   screen.LabelColour      pane:field's labels
 --   screen.TitleColour      a frame's title, unless given one
 --   screen.LogColours       the log's lines, by severity: panic, error,
@@ -203,7 +202,9 @@
 -- The hook screen.layout (panes) runs after a layout's frames are drawn,
 -- and whenever its handlers change: what a script draws on the background
 -- (headers, pictures), it draws there, so the screen can always be made
--- again. Every call here does nothing if there is no screen.
+-- again. The hook screen.reset () runs in screen.reset, once the colours
+-- defined are forgotten and before the layout is back: a script defines
+-- its own again there. Every call here does nothing if there is no screen.
 --
 -- Errors: an argument of the wrong kind (a place or size that is not a
 -- whole number from 0, a colour or line style that is not one, a picture
@@ -236,14 +237,13 @@ M.LogColours = { panic = { "bright_white", "red" }, error = "bright_red",
                  warning = "bright_yellow", notice = false, debug = "grey", prefix = "grey" }
 M.Square = "\254"               -- ■
 
--- The palette's places (C++'s CScreenConsole::Colours; 256 on the host)
-M.PaletteSize = native.constants.PaletteSize or 256
+M.PaletteSize = native.constants.PaletteSize            -- the palette's places
 
 M.colours = {
   black = 0, red = 1, green = 2, yellow = 3, blue = 4, magenta = 5, cyan = 6, white = 7,
   bright_black = 8, bright_red = 9, bright_green = 10, bright_yellow = 11,
   bright_blue = 12, bright_magenta = 13, bright_cyan = 14, bright_white = 15,
-  grey = 8, gray = 8, dim = 8,
+  grey = 8, dim = 8,
 }
 local Builtin = {}              -- the names above: screen.define leaves them be
 for name in pairs(M.colours) do Builtin[name] = true end
@@ -277,19 +277,6 @@ end
 
 function M.palette(c, rgb)
   native.md_screen_palette(colour(c), rgb_of(rgb))
-end
-
-local function byte_of(v) return clamp(floor(tonumber(v) or 0), 0, 255) end
-function M.rgb(r, g, b)
-  return byte_of(r) * 65536 + byte_of(g) * 256 + byte_of(b)
-end
-
--- A place's own RGB, xterm's (as C++'s DefaultColour; places from 16)
-local Level = { 0x00, 0x5F, 0x87, 0xAF, 0xD7, 0xFF }     -- (the cube's)
-local function own_rgb(n)
-  if n >= 232 then return (8 + 10 * (n - 232)) * 0x10101 end   -- (the greys)
-  n = n - 16
-  return Level[floor(n / 36) + 1] * 65536 + Level[floor(n / 6) % 6 + 1] * 256 + Level[n % 6 + 1]
 end
 
 -- The colours scripts defined: name -> place; the places in use, place ->
@@ -328,7 +315,7 @@ local function give(n)
   if p.users > 0 then return end
   places[n], by_rgb[p.rgb] = nil, nil
   free[#free + 1] = n
-  native.md_screen_palette(n, own_rgb(n))
+  native.md_screen_palette(n, 0xFFFFFFFF)
 end
 
 function M.define(name, rgb)
@@ -477,6 +464,8 @@ end
 local Pane = {}
 Pane.__index = Pane
 
+local shown_specs, shown_n = ffi.new("md_pane_spec[1]"), 0    -- C++'s layout now
+
 -- A place given to C++ (unsigned: 2^32 would become 0): one far past every
 -- edge stays past it
 local Far = 0xFFFF
@@ -519,7 +508,7 @@ local function key_of(key)
   return h ~= 0 and h or 1
 end
 
-M.MaxLineBytes = 4 * 224        -- (screenconsole.h MaxText)
+local MaxLineBytes = 4 * native.constants.ScreenMaxText   -- (a cell is 4 bytes at most)
 
 function Pane:print(text, fg, bg, key)
   if self.kind ~= "log" then fail("pane %s is not a log pane", self.name or self.index) end
@@ -531,16 +520,18 @@ function Pane:print(text, fg, bg, key)
   text = tostring(text)
   local k = key ~= nil and not text:find("\n", 1, true) and key_of(key) or 0
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
-    -- (C++ keeps MaxText - 1 cells, of 4 bytes at most each: the rest is
-    -- not made into cells, SC8)
-    if #line > M.MaxLineBytes then line = line:sub(1, M.MaxLineBytes) end
+    -- (more than C++ keeps is not made into cells: SC8)
+    if #line > MaxLineBytes then line = line:sub(1, MaxLineBytes) end
     native.md_pane_print(self.index, M.cells(line), a, k)
   end
 end
 
 function Pane:clear(fg, bg)
   self.fg, self.bg = colour(fg, self.fg), colour(bg, self.bg)
-  native.md_pane_clear(self.index, self.fg + 256 * self.bg)
+  local a = self.fg + 256 * self.bg
+  native.md_pane_clear(self.index, a)
+  -- (screen.splash lays the panes out again from these)
+  if self.index > 0 then shown_specs[self.index - 1].attr = a end
 end
 
 -- (md_pane_scroll: rows back, < 0 forward; it gives the rows back after)
@@ -581,12 +572,6 @@ function Pane:bar(col, row, width, fraction, fg, bg)
                   M.bar_runs(width, fraction, nil, colour(fg, self.fg), colour(bg, self.bg)))
 end
 
-function Pane:toggle(col, row, label, on, fg, bg)
-  fg, bg = colour(fg, self.fg), colour(bg, self.bg)
-  if on then fg, bg = bg, fg end
-  return self:put(col, row, label, fg, bg)
-end
-
 -- A pane whose layout has gone (pane.gone): its methods do nothing (each
 -- of Pane's, so none is missed), giving what a pane would
 local function nothing() end
@@ -594,7 +579,7 @@ local Gone = { gone = true }
 Gone.__index = Gone
 for k, f in pairs(Pane) do if type(f) == "function" then Gone[k] = nothing end end
 function Gone.put(_, col) return col end
-Gone.bar, Gone.toggle = Gone.put, Gone.put
+Gone.bar = Gone.put
 function Gone.field() return 0 end
 function Gone.page() return 0 end
 Gone.back = Gone.page
@@ -713,13 +698,13 @@ function M.vline(x, y, h, st, fg, bg)
   end
 end
 
-M.Aligns = { left = true, centre = true, center = true, right = true }
+M.Aligns = { left = true, centre = true, right = true }
 local Aligns = M.Aligns
 
 function M.indent(n, width, align)
   local room = max(0, width - n)
   if align == "right" then return room end
-  if align == "centre" or align == "center" then return floor(room / 2) end
+  if align == "centre" then return floor(room / 2) end
   return 0
 end
 
@@ -844,14 +829,13 @@ local Fields = {
   title_fg = "colour", align = "string",
 }
 local MaxSource = ffi.sizeof(ffi.new("md_pane_spec").source) - 1
-M.SourceWidth = 12      -- a log pane's source column (CScreenConsole::DefaultSourceWidth)
+M.SourceWidth = native.constants.ScreenSourceWidth      -- a log pane's source column
 -- Why C++ refused a layout (md_screen_layout's reasons, luaapi.h; Lua
 -- checks the others before)
 local Reasons = { [3] = "empty, or off the screen", [4] = "overlaps a pane before it" }
 
 M.panes = {}
 local by_name = {}
-local shown_specs, shown_n = ffi.new("md_pane_spec[1]"), 0    -- C++'s layout now
 local by_setting = true         -- the layout shown is the setting's (screen.panes)
 local layout_owner              -- else the script whose it is (nil: MiniDexed's)
 
@@ -1092,19 +1076,12 @@ function M.blanked() return blanked end
 
 -- As at the start: the palette's own colours, the background's, the
 -- setting's layout, rate and log colours
--- Run after screen.reset has forgotten the colours defined, before the
--- layout comes back (panels.lua defines its theme's again: SC3)
-M.after_reset = {}
-
 function M.reset()
   native.md_screen_reset()
   blanked = false               -- (C++ shows it again)
   forget_defined()
   M.background.fg, M.background.bg = Fg, Bg
-  for _, f in ipairs(M.after_reset) do
-    local ok, err = pcall(f)
-    if not ok then fault.warn("screen", "after reset: " .. tostring(err)) end
-  end
+  hooks.run("screen.reset")
   M.configure(config.current)
 end
 
@@ -1114,6 +1091,7 @@ function M.stats(reset)
   return s
 end
 
+hooks.point("screen.reset")
 hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 -- (a script's layout stays: the setting's comes back when the script goes)

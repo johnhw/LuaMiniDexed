@@ -13,7 +13,7 @@
 -- move a panel to another split. The panels' sources are the functions
 -- above it. The keyboard and the title have sizes; the rest share the
 -- screen by weight, at any size or margins. Each panel has a role, which
--- the theme colours. Times are in ms. Unloaded, the screen goes back to the
+-- the theme (the setting screen.theme) colours. Times are in ms. Unloaded, the screen goes back to the
 -- setting's layout (screen.panes) and the palette's own colours. If the
 -- panels cannot be shown (too many for the screen), loading it fails with
 -- why (the menu's Problems).
@@ -33,11 +33,8 @@ local performance = require "performance"
 local tempo = require "tempo"
 local channels = require "channels"
 local hardware = require "hardware"
+local storage = require "storage"
 local util = require "util"
-
--- The colours: a theme of lua/themes.lua by name (plain, midnight, neon,
--- ember, or one of your own; "default" is themes.Default)
-P.set_theme("default")
 
 ---------------------------------------------------------------------------
 -- Sources
@@ -289,7 +286,7 @@ end
 
 -- A USB drive: lit while mounted (storage.lua; a drive that cannot be
 -- mounted is not lit, and the log says why)
-local function disk() return require("storage").mounted("USB:") == true end
+local function disk() return storage.mounted("USB:") == true end
 
 local function heap_mb() return util.heap_kb() / 1024 end
 local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", role = "status",
@@ -388,7 +385,7 @@ local Layout = { rows = {
 } }
 
 local ok, err = P.show(Layout)
-if not ok then error(err, 0) end            -- (its theme goes with it)
+if not ok then error(err, 0) end
 sched.every(100, function()
   flush("midi", midi_log, midi_line)
   flush("osc", osc_log, osc_line)

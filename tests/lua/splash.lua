@@ -20,6 +20,7 @@
 --      same pixels as before; the framebuffer matches the cells).
 --      With 500 ms white first (screen.splash_white_ms): that much longer,
 --      the colours as they were after it too.
+--   7. A pane's colours set by pane:clear are kept over a splash.
 -- The hash covers the cells after each part.
 
 local N = require "native"
@@ -137,6 +138,14 @@ function M.run(log)
     settled("after the fade")
     check(T.md_test_screen_hash() == now, "the cells after the fade")
     h:add(T.md_test_screen_hash())
+
+    -- 7. a pane's own colours
+    pl:clear("yellow", "blue")
+    check(screen.splash(art, 10000), "a splash over a pane cleared in its own colours")
+    N.md_screen_freeze(0)
+    settled("let go again")
+    local _, a = pl:read(0, 0, 1)
+    check(a[1] == screen.attr("yellow", "blue"), "the pane's colours kept: " .. tostring(a[1]))
 
   end)
   log(("%d checks failed"):format(failed))

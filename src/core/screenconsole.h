@@ -84,10 +84,13 @@ public:
 	// _y, screen.fps, screen.budget_us). SetRate clamps to the limits.
 	static const unsigned DefaultMarginX = 4;
 	static const unsigned DefaultMarginY = 2;
+	static const unsigned DefaultSourceWidth = 12;	// a log pane's source column
 	static const unsigned DefaultFPS = 30;
 	static const unsigned DefaultBudgetMicros = 4000;
 	static const unsigned MinFPS = 1, MaxFPS = 60;
 	static const unsigned MinBudgetMicros = 200, MaxBudgetMicros = 30000;
+
+	static const unsigned MaxText = 224;		// a line's cells, and its '\0'
 
 	// The palette (256 places: the first 16 the ANSI colours, in their
 	// order, then xterm's) and a cell's attribute: the foreground's place in
@@ -145,7 +148,8 @@ public:
 	bool Print (unsigned nPane, const char *pText, unsigned nAttr, u32 nKey = 0);
 	void ClearPane (unsigned nPane, unsigned nAttr);
 	int ScrollBack (unsigned nPane, int nRows);
-	void SetPalette (unsigned nIndex, u32 nRGB);
+	void SetPalette (unsigned nIndex, u32 nRGB);	// (OwnColour: as at the start)
+	static const u32 OwnColour = 0xFFFFFFFF;
 	// The log panes' colours (md_screen_log_colours): LogColours of them,
 	// in TLogColour's order; nCount given, the rest kept
 	void SetLogColours (const u16 *pAttrs, unsigned nCount);
@@ -199,7 +203,6 @@ private:
 	// few ms): its IRQ lost, the channel cancelled
 	static const unsigned CopyTimeoutMicros = 200000;
 	static const unsigned MaxFadeMillis = 10000;
-	static const unsigned DefaultSourceWidth = 12;	// (as screen.lua's)
 	// a log pane's wrapped rows start under the text only if this much
 	// is left for it (else at the left)
 	static const unsigned MinWrapText = 24;
@@ -208,7 +211,7 @@ private:
 	// (360 bytes a cell), which the audio cores feel (notes/hdmi.md §9.6);
 	// 12 rows (830 KB): a whole screen takes 5 frames
 	static const unsigned MaxCellsPerFrame = Columns * 12;
-	static const unsigned MaxTime = 12, MaxSource = 24, MaxText = 224;
+	static const unsigned MaxTime = 12, MaxSource = 24;
 	static const unsigned PaneSources = sizeof (md_pane_spec::source);
 	enum { KindNone, KindText, KindLog };
 	// The log's colours (m_LogColours): by severity (Circle's TLogSeverity,
@@ -230,6 +233,15 @@ private:
 		u8 Char;
 		u16 Attr;
 	};
+	struct TKept				// a log pane's state, kept for its place
+	{
+		unsigned Since;			// the history before this is cleared
+		unsigned Back;			// rows paged back (0: following)
+		// the last line it took (a history number) and its key (0:
+		// none, or none since: a line in its place, Print)
+		unsigned LastLine;
+		u32 LastKey;
+	};
 	struct TPane
 	{
 		u8 Kind;
@@ -242,18 +254,8 @@ private:
 		// log: the rows waiting to scroll in (at most H: the oldest go),
 		// a ring in its own cells of m_Pending
 		unsigned PendingFirst, PendingCount;
-		unsigned Back;			// rows paged back (0: following)
 		bool Redraw;			// written again from the history
-		unsigned Since;			// the history before this is cleared
-		// log: the last line it took (a history number) and its key (0:
-		// none, or none since: a line in its place, Print)
-		unsigned LastLine;
-		u32 LastKey;
-	};
-	struct TKept				// a log pane's state, for its place again
-	{
-		unsigned Since, Back, LastLine;
-		u32 LastKey;
+		TKept Kept;			// log
 	};
 	struct TJob				// a 2D pixel copy: nCount blocks of nBytes,
 	{					// each stride skipped after each block

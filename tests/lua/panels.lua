@@ -29,6 +29,14 @@
 --      (and a bad range) refused.
 --   9. The default dashboard (hdmilayout.lua) whose panels cannot be shown:
 --      its load fails, saying why, and nothing of it is left.
+--  10. A frame with nothing to change makes little garbage; the updates
+--      over StepMs are warned of once a layout.
+--  11. A cover whose layout beneath no longer fits (the margins changed):
+--      uncovered, the setting's layout, not the cover still.
+--  12. What a script's screen.layout handler draws on a frame stays, when
+--      the panels are shown as when the background is drawn again, and it
+--      finds the new panels.
+--  13. A meter's attack and peak_release.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -38,6 +46,8 @@ local panels = require "panels"
 local config = require "config"
 local fault = require "fault"
 local actions = require "actions"
+local sched = require "sched"
+local hooks = require "hooks"
 local ffi = require "ffi"
 local midi = require "midi"
 local keycodes = require "keycodes"
@@ -499,6 +509,90 @@ function M.run(log)
             "a dashboard not shown: nothing of it left")
       scripts.errors.hdmilayout = nil
     end
+
+    -- 10. the frames' garbage, and the warning
+    local idle = {}
+    for i = 1, 25 do idle[i] = panels.value("v" .. i, function() return i end, { every = 0 }) end
+    check(panels.show { name = "idle", widgets = idle }, "25 widgets that do not change")
+    for _ = 1, 200 do panels.update(1) end        -- (compiled, if it will be)
+    collectgarbage()
+    collectgarbage("stop")
+    local kb = collectgarbage("count")
+    for _ = 1, 200 do panels.update(1) end
+    local garbage = (collectgarbage("count") - kb) * 1024 / 200
+    collectgarbage("restart")
+    check(garbage < 1000, ("a frame's garbage: %d bytes (under 1000)"):format(garbage))
+
+    local step_ms = panels.StepMs
+    slow_ms = panels.SlowMs
+    panels.StepMs, panels.SlowMs = 1, 1000
+    for k = 1, 2 do
+      local busy = {}
+      for i = 1, 3 do
+        busy[i] = panels.value("b", function()
+          local t0 = fault.clock()
+          while fault.clock() - t0 < 2000 do end
+        end, { every = 0 })
+      end
+      local count = fault.problem_count
+      check(panels.show { name = "busy", widgets = busy }, "widgets that take long")
+      screentest.until_(function() sched.run() return false end, 400)
+      check(fault.problem_count == count + 1,
+            ("layout %d: warned of once (%d)"):format(k, fault.problem_count - count))
+    end
+    panels.StepMs, panels.SlowMs = step_ms, slow_ms
+
+    -- 11. a cover over a layout that no longer fits
+    check(panels.show { rows = { { name = "tall", size = 50 }, { name = "low" } } }, "a tall layout")
+    config.set("screen.margin_y", 10)
+    check(panels.get("tall") ~= nil, "margins it does not fit in: kept")
+    check(panels.cover { name = "cover" }, "a cover")
+    local back, whynot = panels.uncover()
+    check(back == nil and tostring(whynot):find("cells", 1, true), "uncovered: nil and why: "
+          .. tostring(whynot))
+    check(not panels.covered() and panels.get("cover") == nil and screen.pane("log") ~= nil,
+          "the cover gone, the setting's layout shown")
+    config.set("screen.margin_y", 0)
+
+    -- 12. a script's drawing on a frame
+    local found
+    local function drawing()
+      found = panels.get("framed")
+      screen.text(20, 0, "mine", "yellow")
+    end
+    hooks.on("screen.layout", drawing, "t_panels")
+    ok = panels.show { name = "framed", title = "F" }
+    check(ok and found and found == panels.get("framed"), "the handler finds the panels shown")
+    same(screen.background:read(19, 0, 6), "\196mine\196", "drawn over the frame when shown")
+    local drawn = T.md_test_screen_hash()
+    screen.redraw()
+    check(T.md_test_screen_hash() == drawn, "the same drawn again")
+    hooks.off("screen.layout", drawing)
+    same(screen.background:read(19, 0, 6), ("\196"):rep(6), "gone with its handler")
+
+    -- 13. a meter's attack and its peak's fall: 22 cells of 2 dB
+    local level = 0
+    ok, err = panels.show { cols = { { size = 27, name = "vu", widgets = {
+      panels.vu("A", function() return level end,
+                { range = 44, attack = 100, hold = 100, peak_release = 80,
+                  colours = { { 1, "green" } }, dim = { 22 } }) } }, { name = "rest" } } }
+    check(ok, "a meter: " .. tostring(err))
+    local mp = panels.get("vu").text_pane
+    local function lit(what, want)                -- (the cells lit, 1 on)
+      local _, c = mp:read(2, 0, 22)
+      local cells = {}
+      for i, x in ipairs(c) do if x % 256 == 2 then cells[#cells + 1] = i end end
+      local got = ("%d to %d, %d"):format(cells[1] or 0, cells[#cells - 1] or 0, cells[#cells] or 0)
+      check(got == want, ("%s: %s (want %s)"):format(what, got, want))
+    end
+    level = 1
+    panels.update(3)                              -- (100 ms: 63% of the way, 28 dB)
+    lit("attack 100, after 100 ms: its peak at once", "1 to 14, 22")
+    level = 0
+    panels.update(3)                              -- (2 dB down; the peak held)
+    lit("falling, the peak held", "1 to 13, 22")
+    panels.update(3)                              -- (the peak 8 dB down, the level 2)
+    lit("the peak falling 80 dB a second", "1 to 12, 18")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

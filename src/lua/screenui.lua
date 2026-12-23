@@ -25,7 +25,8 @@
 --   screenui.HoldMs           ms after the last page before the log follows
 --                             the newest lines again (0: only log_follow)
 --   screenui.PagedText, PagedColour   the mark over a paged log (its
---                             rows back for %d), on the row above it
+--                             rows back for %d, as at the last page), on
+--                             the row above it
 --
 -- The dashboard (screen.dashboard): a script that lays the screen out,
 -- loaded by scripts.choose. None without a screen, in safe mode, or while
@@ -144,7 +145,7 @@ end
 ---------------------------------------------------------------------------
 -- Paging the system log
 
-local paged                     -- the mark: { pane, back, x, y, under (a picture) }
+local paged                     -- the mark: { pane, x, y, under (a picture) }
 local follow                    -- the task that follows the newest lines again
 
 local function log_pane()
@@ -173,17 +174,19 @@ local function mark(pane, back)
   local chars, attrs = screen.background:read(x, y, #text)
   local bytes = {}
   for i, a in ipairs(attrs) do bytes[i] = string.char(a % 256, math.floor(a / 256)) end
-  paged = { pane = pane, back = back, x = x, y = y,
+  paged = { pane = pane, x = x, y = y,
             under = { colours = 256, rows = { { chars, table.concat(bytes) } } } }
   screen.text(x, y, screen.raw(text), M.PagedColour, math.floor((attrs[1] or 0) / 256))
 end
 
--- The mark drawn again (panels.lua, once its frames are drawn over it)
-function M.remark()
-  if paged and not paged.pane.gone then
-    local pane, back = paged.pane, paged.back
-    paged = nil                 -- (what it covered is drawn again)
-    mark(pane, back)
+-- pane, paged back rows: the mark, and following again after HoldMs
+local function hold(pane, back)
+  mark(pane, back)
+  if follow then follow:cancel() end
+  follow = nil
+  if back > 0 and M.HoldMs > 0 then
+    follow = sched.after(M.HoldMs, M.page_log)
+    follow.keep = true
   end
 end
 
@@ -194,34 +197,17 @@ function M.page_log(n)
     return nil, ("screen: %s is not a number of pages"):format(tostring(n))
   end
   local back = pane:page(n and math.floor(n))
-  mark(pane, back)
-  if follow then follow:cancel() end
-  follow = nil
-  if back > 0 and M.HoldMs > 0 then
-    follow = sched.after(M.HoldMs, M.page_log)
-    follow.keep = true
-  end
+  hold(pane, back)
   return back
 end
 
--- The background drawn again: the mark again; a new layout: the mark on
--- its pane of the same name if C++ kept that paged (a log pane in the
--- same place keeps its paging, SC4), else none (its panes follow the log)
+-- The background drawn again, or a new layout: the mark again if the log
+-- is paged back (C++ keeps a log pane's paging for its place, also over a
+-- layout without it, the help page's: SC4)
 hooks.on("screen.layout", function()
-  if not paged then return end
-  local pane, back = paged.pane, paged.back
   paged = nil                   -- (what it covered is drawn again)
-  if pane.gone then
-    local now = pane.name and screen.pane(pane.name)
-    if now and not now.gone and now:back() > 0 then
-      mark(now, now:back())     -- (the follow, if any, goes on)
-      return
-    end
-    if follow then follow:cancel() end
-    follow = nil
-  else
-    mark(pane, back)
-  end
+  local pane = log_pane()
+  hold(pane, pane and pane:back() or 0)
 end, { name = "screenui", owner = false, order = 100 })   -- (after the frames' handlers)
 
 ---------------------------------------------------------------------------

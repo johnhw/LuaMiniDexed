@@ -10,7 +10,7 @@
 --   3. A framed layout whose frames share lines: the joins where they
 --      meet, the titles, the panes' places inside their frames.
 --   4. Text panes: a field written again unchanged draws nothing, runs of
---      colours, a bar, a toggle, a picture (blit), cut at the edge.
+--      colours, a bar, a picture (blit), cut at the edge.
 --   5. Log panes: filtered by source, printed lines; a log line's UTF-8
 --      as cells (C++'s mapping).
 --   6. The hook screen.layout: run when a handler is added and removed.
@@ -19,6 +19,8 @@
 --   8. Layouts refused (by Lua and by C++), the old one kept; the setting
 --      screen.panes applied (waiting while a layout not the setting's is
 --      shown), a bad one refused, the default again.
+--   9. Colours defined, then undefined: their places' own RGB again (the
+--      pixels as they were).
 -- The hash covers the cells after each part, and the pixels once.
 
 local ffi = require "ffi"
@@ -78,7 +80,6 @@ function M.run(log)
     check(not pcall(screen.attr, "mauve"), "an unknown colour refused")
     check(screen.attr(16, 255) == 16 + 256 * 255, "xterm's colours by number")
     check(not pcall(screen.attr, 256), "colour 256 refused")
-    check(screen.rgb(0x1A, 0x1A, 0x1A) == 0x1A1A1A and screen.rgb(300, -5, 0.5) == 0xFF0000, "rgb")
     local panel = screen.define("panel", 0x1A1A1A)
     check(panel == 255 and screen.colour("panel") == 255, "a defined colour: the top place")
     check(screen.define("panel_too", 0x1A1A1A) == 255, "the same RGB shares its place")
@@ -180,9 +181,7 @@ function M.run(log)
     same(st:read(0, 5, 10), "\xDB\xDB\xDB\xDB\xDB\xDD\xB0\xB0\xB0\xB0", "a bar at 0.55: five and a half")
     st:bar(0, 6, 4, 2)
     same(st:read(0, 6, 4), "\xDB\xDB\xDB\xDB", "a bar kept to full")
-    st:toggle(0, 7, "MUTE", true)
-    local _, ma = st:read(0, 7, 1)
-    check(ma[1] == 4 + 256 * 15, "a toggle on: its colours swapped")
+    st:put(0, 7, "MUTE", "blue", "bright_white")
     st:put(85, 8, "cut at the edge")
     same(st:read(85, 8, 6), "cut at", "a put cut at the pane's edge")
     same(at(191, 38), "\xB3", "the frame beyond it untouched")
@@ -299,6 +298,15 @@ function M.run(log)
     local _, _, aw = screen.area()
     check(#screen.panes == 1 and screen.pane("log").w == aw, "the default again: one log pane, named log, within the margins")
     settled("the default layout")
+
+    -- 9. the places' own colours
+    screen.layout({})
+    for place = 200, 255 do screen.text(place - 200, 0, "\219", place) end
+    local pixels = T.md_test_screen_pixels()
+    for i = 1, 40 do screen.define("own" .. i, 0x102030 + i * 0x040404) end
+    check(T.md_test_screen_pixels() ~= pixels, "colours defined: their places' cells in them")
+    for i = 1, 40 do screen.undefine("own" .. i) end
+    check(T.md_test_screen_pixels() == pixels, "undefined: the places' own colours again")
 
   end)
   check(screen.colours.panel == nil, "screen.reset forgets defined colours")  -- (held's)
