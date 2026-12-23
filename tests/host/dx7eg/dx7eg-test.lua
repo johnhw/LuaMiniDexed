@@ -10,7 +10,7 @@
 package.path = arg[3] .. "/?.lua;" .. package.path
 package.preload.lfs = function() return {} end
 package.preload.native = function()     -- (voices.lua asks it for the bytes' ranges: not used here)
-  return { md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 255 end }
+  return { md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 0 end }
 end
 local Model = assert(loadfile(arg[1]))("model")
 local env_bin = arg[2]
