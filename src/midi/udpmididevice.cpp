@@ -37,7 +37,7 @@ static const unsigned SendPassUs = 2000;
 static const size_t DatagramSize = 1000;
 
 CRTPMIDIDevice::CRTPMIDIDevice (CMiniDexed *pSynthesizer)
-:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld),
+:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld | Network),
 	m_pParticipant (nullptr),
 	m_Parser (MessageHandler, this)
 {
@@ -101,7 +101,7 @@ void CRTPMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCab
 }
 
 CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer)
-:	CMIDIDevice (pSynthesizer, SendQueued),
+:	CMIDIDevice (pSynthesizer, SendQueued | Network),
 	m_pReceiver (nullptr),
 	m_pSendSocket (nullptr),
 	m_nDestPort (0),

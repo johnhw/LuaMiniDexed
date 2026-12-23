@@ -67,6 +67,7 @@ void CMIDIDevice::SetThru (unsigned nRoute, const char *pFrom, const char *pTo, 
 
 CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 :	m_pSynthesizer (pSynthesizer),
+	m_bNetwork ((nFlags & Network) != 0),
 	m_nEventDevice (0),
 	m_pSendRing (nullptr),
 	m_nSendIn (0),
@@ -143,8 +144,7 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 	    && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x05
 	    && pMessage[6] == 0xF7)
 	{
-		bool bNetwork = m_DeviceName.compare ("rtp") == 0 || m_DeviceName.compare ("udp") == 0;
-		if (bNetwork && !s_bNetworkReset)
+		if (m_bNetwork && !s_bNetworkReset)
 		{
 			LOGWARN ("Reset SysEx from %s refused (lua.script_sysex_network)",
 				 m_DeviceName.c_str ());

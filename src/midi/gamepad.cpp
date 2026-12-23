@@ -42,9 +42,7 @@ CGamePad::CGamePad (CMiniDexed *pSynthesizer, unsigned nIndex)
 
 	CString Name;
 	Name.Format ("upad%u", nIndex + 1);
-	strncpy (m_Name, Name, sizeof m_Name - 1);
-	m_Name[sizeof m_Name - 1] = '\0';
-	AddDevice (m_Name);
+	AddDevice (Name);
 }
 
 CGamePad::~CGamePad (void)
@@ -62,7 +60,7 @@ void CGamePad::Process (boolean bPlugAndPlayUpdated)
 	// (Circle numbers the pads from 1, the lowest free: upadN is the
 	// status handler's index N-1)
 	CUSBGamePadDevice *pDevice =
-		(CUSBGamePadDevice *) CDeviceNameService::Get ()->GetDevice (m_Name, FALSE);
+		(CUSBGamePadDevice *) CDeviceNameService::Get ()->GetDevice (GetDeviceName (), FALSE);
 	if (pDevice == 0)
 	{
 		return;
@@ -98,7 +96,7 @@ void CGamePad::Process (boolean bPlugAndPlayUpdated)
 		StatusHandler (m_nIndex, &Initial);
 	}
 
-	LOGNOTE ("%s: %04x:%04x, properties %x", m_Name, (unsigned) m_State.vendor,
+	LOGNOTE ("%s: %04x:%04x, properties %x", GetDeviceName (), (unsigned) m_State.vendor,
 		 (unsigned) m_State.product, m_State.properties);
 
 	pDevice->RegisterRemovedHandler (RemovedHandler, this);

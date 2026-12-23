@@ -70,7 +70,7 @@ private:
 	u8 m_Send[SendSize];
 	volatile unsigned m_nSendIn;
 	volatile unsigned m_nSendOut;
-	unsigned m_nSendDropped;
+	volatile unsigned m_nSendDropped;	// (under m_SendLock)
 	CSpinLock m_SendLock;
 };
 

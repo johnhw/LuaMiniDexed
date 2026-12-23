@@ -111,6 +111,17 @@ void CSerialMIDIDevice::Process (void)
 		}
 	}
 
+	// (once all that was queued has gone: not a line for each one lost)
+	if (m_nSendDropped != 0 && m_nSendIn == m_nSendOut)
+	{
+		m_SendLock.Acquire ();
+		unsigned nDropped = m_nSendDropped;
+		m_nSendDropped = 0;
+		m_SendLock.Release ();
+		LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
+			 GetDeviceName (), nDropped);
+	}
+
 	Receive ();
 }
 

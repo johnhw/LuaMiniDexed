@@ -41,7 +41,9 @@ public:
 	//   TrackHeld   the notes and pedals held down are noted, so that
 	//               ReleaseHeld can let go of them when the device goes
 	//               (USB unplugged, an RTP-MIDI session ended)
-	static const unsigned SendQueued = 1, TrackHeld = 2;
+	//   Network     anyone on the network can send to it (as
+	//               lua/scripts.lua's NetworkDevices)
+	static const unsigned SendQueued = 1, TrackHeld = 2, Network = 4;
 
 	CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags = 0);
 	virtual ~CMIDIDevice (void);
@@ -81,6 +83,10 @@ public:
 	static bool InjectPacket (const char *pDeviceName, const u8 *pData, size_t nLength,
 				  unsigned nCable);
 
+	// The reset SysEx from a Network device is taken only if
+	// lua.script_sysex_network allows (scripts.lua)
+	static volatile bool s_bNetworkReset;
+
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);
@@ -114,6 +120,7 @@ private:
 
 private:
 	CMiniDexed *m_pSynthesizer;
+	const bool m_bNetwork;
 
 	std::string m_DeviceName;
 	unsigned m_nEventDevice;	// device id in the Lua event queue
@@ -151,11 +158,6 @@ private:
 	static char s_ThruFrom[ThruRoutes][ThruNameSize];
 	static char s_ThruTo[ThruRoutes][ThruNameSize];
 	static unsigned s_ThruIgnore[ThruRoutes];
-public:
-	// The reset SysEx from network MIDI (rtp, udp: anyone on the network)
-	// is taken only if lua.script_sysex_network allows (scripts.lua)
-	static volatile bool s_bNetworkReset;
-private:
 };
 
 #endif
