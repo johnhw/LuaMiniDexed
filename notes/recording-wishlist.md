@@ -17,8 +17,7 @@ recorder's buffers come from; one source at a time, no recording of both at once
 
 - A setting `record.source = "mix" | "dry"` (default `mix`, as now).
 - **Dry** is the TGs' stereo sum after each TG's level and pan, before chorus, delay,
-  reverb, the master EQ and compressor, and the master volume. (To confirm: whether the
-  master volume should apply to dry.)
+  reverb, the master EQ and compressor; the master volume applies (decided 2026-12-23).
 - The tap moves in `CMiniDexed::ProcessSound`: the recorder's `Write` takes the dry sum
   instead of `m_Mix`. The dry sum has to exist as a buffer in each of the three paths:
   - stereo (`FinishStereo`): the TG sum is made before the effects; copy it there.
@@ -109,13 +108,13 @@ Example: `tiger-acre-ruby/recording-0001.wav`.
   `MiniDexed`, `MiniDexed-<animal>`, `MiniDexed-<animal>-<serial8>`). There are only 256
   animals, so two Pis can share one (1 in 256); a given name is the fix, and session
   names keep their folders apart regardless.
-  - To decide: whether the suffix is then always used (`MiniDexed-tiger.local`), or, as
-    now, only when the plain name is taken. Proposed: as now, unless `system.name` is
-    set, then always.
+  - Decided (2026-12-23): with a name set, the suffix is always used
+    (`MiniDexed-tiger.local`); without one, as now (the animal only when the plain name is
+    taken).
 - **The session:** a 64-bit ID drawn at boot from the Pi's hardware RNG (Circle's
   `CBcmRandomNumberGenerator`; to check that it drives the Pi 4's RNG200 and the Pi 5's,
   else a fallback from the timer and serial), kept in C++ so a Lua reset keeps the
-  session and a reboot starts a new one (to confirm). Lua reads it as it reads the
+  session and a reboot starts a new one (decided 2026-12-23). Lua reads it as it reads the
   hardware ID: `hardware.session` (16 hex digits) and `hardware.session_name`.
 - **The session's name:** two words from a 2048-word list, chosen by 22 bits of the ID
   (11 bits a word): `acre-ruby`. The list is `notes-local/sanitised_wordlist_2048.txt`
@@ -124,8 +123,8 @@ Example: `tiger-acre-ruby/recording-0001.wav`.
   load), with its origin noted; the user agreed (2026-12-23).
 - **Numbers:** four digits, from 0001. A session folder is new at each boot, so it starts
   at 1; `basic` and `custom` folders are shared across sessions, so the next number is
-  one past the highest there (as `next_name` does now). After 9999: refused, with a
-  message (proposed), rather than five digits.
+  one past the highest there (as `next_name` does now). Past 9999 nothing special is done
+  (the user: not a worry): `%04d` simply gives five digits.
 - `custom`: `record.path` is a folder on the target volume (`record.target`), created
   if missing, both levels for `auto`.
 - Replaces `record.folder` and `record.prefix` (a break, fine on this branch; the schema
@@ -144,10 +143,10 @@ before any processing) and the output stream (after Lua), and the patch at the t
 timed to fit the WAV. Optionally, later, every setting change as a stream.
 
 - **The file:** a Standard MIDI File beside the WAV (`recording-0001.mid`), format 1:
-  - track 1: the merged input, as it arrived (device, channel and data; the device as a
-    text or port meta event);
+  - track 1: the merged input before Lua, one track with every channel, as it was
+    received (device, channel and data; the device as a port meta event);
   - tracks 2 to N+1: what each TG was given after Lua (note on/off, controllers, pitch
-    bend, aftertouch), one track per TG, its channel the TG's.
+    bend, aftertouch), one track per TG, its channel the TG's (decided 2026-12-23).
   - Parameter changes (sysex, Lua's direct parameter sets) as SysEx where a DX7 message
     exists, else a private meta event (or left to the setting stream below).
 - **Timing:** SMPTE division (25 fps x 40 = millisecond ticks) so time is absolute and
@@ -181,11 +180,11 @@ timed to fit the WAV. Optionally, later, every setting change as a stream.
   Python) and its events within a millisecond of the notes' onsets in the WAV; loop mode
   across a wrap; the patch file loads back as the same performance.
 
-## Open questions
+## Decided (2026-12-23)
 
-1. Dry: does the master volume apply? 8-channel output: dry not offered (proposed)?
-2. The Pi's name: is the network suffix always used when a name is set (proposed), or
-   only on a clash as now?
-3. The session: kept across a Lua reset, new at each reboot (proposed)?
-4. Past recording-9999: refuse (proposed) or five digits?
-5. MIDI output: one track per TG (proposed), or one track of everything with channels?
+1. Dry: the master volume applies. 8-channel output: dry not offered, for now.
+2. The Pi's name: with a name set, the network suffix is always used.
+3. The session: kept across a Lua reset, new at each reboot.
+4. Numbers past 9999: no special case.
+5. MIDI: the input before Lua as one multi-channel track, as received; the output after
+   Lua one track per TG.
