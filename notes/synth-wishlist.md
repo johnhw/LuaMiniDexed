@@ -125,6 +125,17 @@ patch `synth-dexed-extalg.diff`; tests/host/extalg, tests/lua/algorithms.lua):
   dependent steps); NEON across the four chains would need the sine table gathered a
   lane at a time. Loops on other waves, or with inputs, are still note by note.
 
+**Review (2026-12-23), fixed:** a program redefined while an audio core read it could be
+read half old and half new (two copies swapped: two redefinitions within a block broke
+it), and a step with no output then wrote out of bounds. Now one copy and a version
+count: a reader copies it whole or tries again (8 times, then plays nothing for the
+block), and each note keeps its copy for the block, so the loops done ahead, the
+feedback job and the render agree; render_ext also passes by any step it could not play
+safely. On the mki and opl engines a voice moving between its algorithm and an extended
+one jumped in level for a block (their gains are kept in a scale of their own: now taken
+across). Phase sums that wrap are now unsigned in the loop kernels and the tests (a
+test's own signed one made GCC at -O2 turn its loop endless).
+
 **Decided (2026-12-22): wanted next, in an "extended mode".**
 - Feedback loops through several operators, the third scratch buffer, and the means
   to customise both from Lua (which operators the loop runs through, its level).
@@ -294,6 +305,11 @@ solver, one square root a sample, no other transcendental functions per sample.
   mode chosen once a block, a separate loop for each).
 - **Test:** frequency response, modulation, self-oscillation, numerical stability, and
   by ear, before the parameter mappings are final.
+- **Review (2026-12-22), fixed:** a mode change from Lua raced the audio core's block
+  (the mode is now asked for, and taken at the start of the next block); going back to
+  the classic mode played on its state from before (now cleared). **Unsettled:** the
+  ladder's drive also raises the level (no make-up gain): decide by ear on the Pi
+  whether drive should keep the loudness.
 
 ## 7. Waveshaping: morphing between two tables (medium)
 
@@ -323,6 +339,11 @@ solver, one square root a sample, no other transcendental functions per sample.
   `all` (one table) 61%.
 - Not yet done: listening on the Pi; a morph through more than two tables (closer to
   the CZ's DCW, which brings the higher harmonics in later rather than all at once).
+- **Review (2026-12-22), fixed:** a glide stopped short of its amount (within a block's
+  step: it now lands on it); the change counter's write and read were not ordered (now
+  release and acquire: patch `serial`); operators on a wave with no second parameter
+  took a table slot each for leftover values (now keyed as 0). **Left as is:** the mix
+  starts again from the amount at a legato note or a voice refresh, as a blend does.
 
 ## 8. Lua demos (small)
 
