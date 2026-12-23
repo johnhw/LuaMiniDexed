@@ -120,7 +120,7 @@ for route = 1, config.platform.ThruRoutes do M.thru[route], M.thru_settings[rout
 
 function M.set_thru(route, from, to)
   if not M.thru[route] then
-    return nil, ("route %s: 1-%d"):format(tostring(route), config.platform.ThruRoutes)   -- (M9)
+    return nil, ("route %s: 1-%d"):format(tostring(route), config.platform.ThruRoutes)
   end
   from, to = from or "", to or ""
   if from == "" or to == "" then from, to = "", "" end
@@ -162,8 +162,9 @@ end
 
 ---------------------------------------------------------------------------
 -- Latency statistics of note on/off, in microseconds: from when the
--- message arrived (the IRQ, as stamped in the event queue) to the keydown
--- or keyup call. bins[i] counts latencies below M.BinLimits[i]; the last
+-- message arrived (the IRQ, as stamped in the event queue) to when Lua
+-- takes it, just before its hooks and its key down or up (a slow hook does
+-- not show here: fault.slow says those). bins[i] counts latencies below M.BinLimits[i]; the last
 -- bin is everything above.
 
 M.BinLimits = { 100, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000 }
@@ -311,7 +312,7 @@ local program_msg = ffi.new("uint8_t[3]")
 
 -- Sends a message out of a device, unless a midi.out hook drops it.
 -- data: a uint8_t pointer, or a Lua string. Returns true if sent, else
--- false and "dropped" (a hook) or "no device".
+-- nil and "dropped" (a hook) or "no device".
 local send_buf = ffi.new("uint8_t[?]", MaxSysEx)
 function M.send(device, data, n, cable)
   if type(data) == "string" then
@@ -334,14 +335,15 @@ local send = M.send
 function M.send_program(tg)
   local device = settings.program_out
   local ch = tg_channel(tg)
-  if not device or device == "" or type(ch) ~= "number" then return end
+  if not device or device == "" then return nil, "no device (midi.program_out)" end
+  if type(ch) ~= "number" then return nil, ("TG%s: no channel of its own"):format(tostring(tg)) end
   local bank = S.get(tg, "bank") - 1            -- (MIDI bank select from 0)
   program_msg[0], program_msg[1], program_msg[2] = 0xB0 + ch - 1, 0, rshift(bank, 7)
   send(device, program_msg, 3)
   program_msg[1], program_msg[2] = 32, band(bank, 127)
   send(device, program_msg, 3)
   program_msg[0], program_msg[1] = 0xC0 + ch - 1, S.get(tg, "voice") - 1
-  send(device, program_msg, 2)
+  return send(device, program_msg, 2)
 end
 
 -- Script upload over SysEx (scripts.lua): F0 7D 4D 44 ..., all but the
@@ -647,15 +649,18 @@ local tg_device_text = {}
 local PanicCC = { [120] = true, [121] = true, [123] = true }
 
 -- midi.tg_device(tg, text): the TG takes channel messages only from these
--- devices ("umidi1" or "umidi1,ttyS1"); nil or "": from any
+-- devices ("umidi1" or "umidi1,ttyS1"); nil or "": from any. True, or nil
+-- and why
 function M.tg_device(tg, text)
+  if type(tg) ~= "number" or tg < 1 or tg > MaxKeys then return nil, ("TG%s: not a TG"):format(tostring(tg)) end
   if text == nil or text == "" or text == "any" then
     tg_devices[tg], tg_device_text[tg] = nil, nil
-    return
+    return true
   end
   local set = {}
   for name in tostring(text):gmatch("[^,%s]+") do set[name] = true end
   tg_devices[tg], tg_device_text[tg] = set, text
+  return true
 end
 
 -- The TG's devices as set ("" for any)
@@ -812,7 +817,7 @@ end
 M.ResetGapMs = 500
 local last_reset, reset_waiting = nil, nil
 
-local function panic(device, data, n, input)
+local function panic(device, data, n)
   local status = data[0]
   -- (a device's was applied as it arrived, before the messages ahead of
   -- it that Lua had not yet played: again here, in order, or a note on
@@ -897,12 +902,11 @@ local function repair(point, data, n, o0, o1, o2)
   if n > 2 then data[2] = o2 end
 end
 
--- input: from midi.input, not a device (C++ has not seen it)
-local function message(device, data, n, cable, input)
+local function message(device, data, n, cable)
   local status = n >= 1 and data[0] or 0
   if status == SystemReset or (n >= 3 and rshift(status, 4) == ControlChange
              and PanicCC[data[1]]) then
-    return panic(device, data, n, input)
+    return panic(device, data, n)
   end
   if is_script_sysex(data, n) then
     return scripts.sysex(device, data, n, cable)
@@ -928,18 +932,30 @@ end
 -- as if it came from device "script", without the hooks. With delay_ms, its
 -- notes sound that much later, to 1.3 ms (a 64-frame block): finer than
 -- sched, for strums, micro-delays and humanising. Other messages act at once.
-local play_buf = ffi.new("uint8_t[3]")
-function M.play(status, d1, d2, delay_ms)
-  play_buf[0], play_buf[1], play_buf[2] = status, d1 or 0, d2 or 0
-  local n = length(status)
-  if delay_ms and delay_ms > 0 then
-    play_delay = floor(delay_ms * 1000 + 0.5)
-    local ok, err = pcall(base, "script", play_buf, n, 0)
-    play_delay = 0
-    if not ok then error(err, 0) end
-  else
-    base("script", play_buf, n, 0)
+-- fn(device, data, n) with a message of up to 3 bytes, in a buffer per depth:
+-- a hook that plays or inputs a message while one is handled does not change
+-- the one before
+local bufs, depth = {}, 0
+local function with_message(fn, device, status, d1, d2)
+  local data = bufs[depth + 1]
+  if not data then
+    data = ffi.new("uint8_t[3]")
+    bufs[depth + 1] = data
   end
+  data[0], data[1], data[2] = status, d1 or 0, d2 or 0
+  depth = depth + 1
+  local ok, err = pcall(fn, device, data, length(status))
+  depth = depth - 1
+  if not ok then error(err, 0) end
+end
+
+local function play(device, data, n) base(device, data, n, 0) end
+function M.play(status, d1, d2, delay_ms)
+  local outer = play_delay
+  play_delay = delay_ms and delay_ms > 0 and floor(delay_ms * 1000 + 0.5) or 0
+  local ok, err = pcall(with_message, play, "script", status, d1, d2)
+  play_delay = outer
+  if not ok then error(err, 0) end
 end
 
 -- midi.play's messages by channel (1-16), as everywhere in Lua
@@ -1004,14 +1020,20 @@ local function count(name, status)
   end
 end
 
+-- The recorder's copy of a message as it came (M.capture: recmidi.lua, while
+-- recording). One that fails is taken off: the message plays all the same
+local function captured(device, time, data, n)
+  local capture = M.capture
+  if capture and not fault.call("midi: recording", capture, device, time, data, n) then M.capture = nil end
+end
+
 local activity = display.activity
 local tempo_in = tempo.midi_in
 local function handle(event, data, n)
   if settings.dump then dump(data, n, event.cable) end
   local device = events.device_name(event.device)
   if n >= 1 then count(device, data[0]) end
-  local capture = M.capture             -- (recmidi.lua, while recording: as it came)
-  if capture then capture(device, event.time, data, n) end
+  captured(device, event.time, data, n)
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
   local status = data[0]
   if status >= TimingClock then                         -- clock, start, stop... (tempo.lua)
@@ -1035,32 +1057,20 @@ end
 -- as for a MIDI input (midi.play skips the hooks). bytes: a string, for
 -- SysEx. For bridges from other protocols, scripts whose notes other
 -- scripts should see, and tests.
--- A buffer per depth: a hook that inputs a message while one is handled
--- does not change the one before
-local input_bufs, input_depth = {}, 0
+local function input(device, data, n)
+  captured(device, native.md_clock_us() % 4294967296, data, n)
+  message(device, data, n, 0)
+end
 function M.input(device, status, d1, d2)
+  device = device or "virtual"
   if type(status) == "string" then
     local n = #status
-    if n == 0 then return end           -- (M10: data[0] was read past the buffer)
+    if n == 0 then return end
     local data = ffi.new("uint8_t[?]", n)
     ffi.copy(data, status, n)
-    local capture = M.capture
-    if capture then capture(device or "virtual", native.md_clock_us() % 4294967296, data, n) end
-    return message(device or "virtual", data, n, 0, true)
+    return input(device, data, n)
   end
-  local n = length(status)
-  input_depth = input_depth + 1
-  local data = input_bufs[input_depth]
-  if not data then
-    data = ffi.new("uint8_t[3]")
-    input_bufs[input_depth] = data
-  end
-  data[0], data[1], data[2] = status, d1 or 0, d2 or 0
-  local capture = M.capture             -- (recmidi.lua: as if it came in)
-  if capture then pcall(capture, device or "virtual", native.md_clock_us() % 4294967296, data, n) end
-  local ok, err = pcall(message, device or "virtual", data, n, 0, true)
-  input_depth = input_depth - 1
-  if not ok then error(err, 0) end
+  with_message(input, device, status, d1, d2)
 end
 
 -- Raw input (the PC keyboard's key reports): a parser per device, made on
