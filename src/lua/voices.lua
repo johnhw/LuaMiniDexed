@@ -420,7 +420,7 @@ function M.load(dir, headerless)
   local sidecars = {}           -- { path, name, bank }
   local function load_entry(path, name, attrs, depth)
     if band(attrs.attrib, 6) ~= 0 then return end       -- hidden, system
-    -- a bank or sidecar a reset left as its .old only (a store cut short
+    -- a bank or sidecar a reset left as its .md-old only (a store cut short
     -- between datafile.replace's renames): put back, and listed
     local base = nil
     if attrs.mode == "file" then

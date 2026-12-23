@@ -14,7 +14,9 @@
 --                  smoke test: QEMU and the Pi write through it, at 0)
 --   mono           three keys on one voice: the last one sounds
 --   transpose      a key the voice's transpose takes below note 0: silent
---   banks          a bank left as its .old only is put back
+--   banks          a bank left as its .md-old only is put back; a user's
+--                  own .old is left alone
+--   old files      so are those of a user's scripts
 --
 -- Leaves TG 1 as the performance had it, silent.
 
@@ -207,10 +209,34 @@ function M.run(log)
     local bank = { "\240\67\0\9\32\0" }
     for i = 1, 4096 do bank[#bank + 1] = "\0" end
     bank[#bank + 1] = "\0\247"
-    write(dir .. "/000007_x.syx.old", table.concat(bank))
+    write(dir .. "/000007_x.syx.md-old", table.concat(bank))
+    write(dir .. "/000008_y.syx.old", table.concat(bank))   -- (a user's own)
     local banks = voices.load(dir)
-    check(banks.file[7] == "000007_x.syx", "banks: a .old only put back")
+    check(banks.file[7] == "000007_x.syx", "banks: a .md-old only put back")
+    check(banks.file[8] == nil and lfs.attributes(dir .. "/000008_y.syx.old") ~= nil,
+          "banks: a user's .old left alone")
     for f in lfs.dir(dir) do os.remove(dir .. "/" .. f) end
+  end)
+
+  section("old files", function()
+    local scripts, datafile = require "scripts", require "datafile"
+    -- A user's own NAME.lua.old, beside its NAME.lua or alone (a script
+    -- turned off by renaming it): never removed, put back or listed
+    local dir = scripts.Dir
+    scripts.Dir = "SD:/t_h2old"
+    check(scripts.store("a", "return 1\n"), "old files: a script stored")
+    for _, name in ipairs { "a", "b" } do
+      local f = io.open(scripts.Dir .. "/" .. name .. ".lua.old", "wb")
+      f:write("return 0\n")
+      f:close()
+    end
+    check(table.concat(scripts.files(), " ") == "a", "old files: a user's .old is not listed")
+    check(scripts.store("a", "return 2\n"), "old files: the script stored again")
+    check(datafile.read(scripts.Dir .. "/a.lua.old") == "return 0\n"
+          and datafile.read(scripts.Dir .. "/b.lua.old") == "return 0\n", "old files: both left alone")
+    for file in lfs.dir(scripts.Dir) do os.remove(scripts.Dir .. "/" .. file) end
+    os.remove(scripts.Dir)
+    scripts.Dir = dir
   end)
 
   log(("%d checks, %d failed"):format(count, failed))

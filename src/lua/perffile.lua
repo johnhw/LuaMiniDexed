@@ -516,7 +516,7 @@ function M.list_performances(banks, bank, log)
     return perfs
   end
   local ini = 0
-  local olds, seen = {}, {}     -- files a reset left as their .old only (datafile.recover)
+  local olds, seen = {}, {}     -- files a reset left as their .md-old only (datafile.recover)
   local function entry(name, attrs)
     -- hidden (0x02) and system (0x04) entries and directories are
     -- skipped

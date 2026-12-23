@@ -398,7 +398,7 @@ function M.load_file(name, source)
 end
 
 -- The names of the scripts in M.Dir, sorted. A script a reset left as its
--- .old only (a store cut short: datafile.recover) is put back.
+-- .md-old only (a store cut short: datafile.recover) is put back.
 function M.files()
   local names = {}
   if not lfs.attributes(M.Dir) then return names end

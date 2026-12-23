@@ -137,7 +137,8 @@ repeated here.
 - Use `util` rather than another copy: `util.clamp`, `util.round`, `util.copy`,
   `util.same`, `util.lookup`/`util.put`, `util.hex`, `util.logger`,
   `util.unstack`. When a third module needs a helper, it goes into `util`.
-- Files through `datafile.read`/`write` (they keep `.old` and recover it);
+- Files through `datafile.read`/`write` (they keep the old file as
+  `NAME.md-old` meanwhile, and recover it);
   long writes through `performance.write_file` (in steps).
 
 ### Comments
