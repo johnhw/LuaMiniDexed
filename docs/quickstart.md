@@ -14,7 +14,7 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
 
 - **A Raspberry Pi.** A Pi 4 or 5 is best (32 TGs). A Pi 2, 3 or Zero 2
   plays 8 TGs, and a Pi 1 or the first Zero plays one.
-- **A microSD card,** any size. Everything on it is erased.
+- **A microSD card,** 8 GB or more. Everything on it is erased.
 - **The Pi's power supply.**
 - **Headphones or speakers,** on an I2S DAC board (a PCM5102A or
   PCM5122): the card is set up for one. The sound also goes to an HDMI
@@ -171,6 +171,8 @@ every setting, including the pins for a knob, buttons and displays.
 
 - **The Pi stops responding a few seconds after it starts:** open
   `cmdline.txt` on the card, delete `usbspeed=full` from it, and save.
+- **USB devices come and go on a Pi 4:** its bootloader may be old. Raspberry Pi
+  Imager can write a card that updates it (**Misc utility images**, Bootloader).
 - **No sound:** check `device` in `minidexed.lua` (above). On HDMI, the TV
   or monitor must play sound.
 - **Notes stuck, or things gone strange:** send All Notes Off from your

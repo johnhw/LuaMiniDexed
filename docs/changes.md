@@ -1,0 +1,122 @@
+# What changed, release by release
+
+The newest first. What LuaMiniDexed does as a whole is in the
+[README](../README.md); where it differs from the original MiniDexed is
+[there too](../README.md#coming-from-minidexed).
+
+## Since lua-1.5
+
+**If you are upgrading:**
+
+- FTP's `QUIT` and `BYE` no longer reboot the Pi, so any FTP client can be used. `SITE REBOOT` reboots it.
+- A MIDI System Reset puts the tuning back to the settings'.
+- A setting a script changes with `config.set` goes back when the script is unloaded. At hook points that only tell of something, returning `true` no longer stops the later handlers.
+- Your own copy of `menu/layout.lua` on the card has to be made again. Scripts that call `native` directly may need new names: a function that both read and set is now two, `..._get` and `..._set`.
+
+**What is new:**
+
+- **Sound:**
+  - **Two more filters for each TG:** a state-variable filter and a ladder, both with drive.
+  - **Morph waves** in the spirit of the CZ-101's: `czsaw`, `czsquare`, `czpulse` and `czdouble`, with `waves.define_morph` for your own.
+  - **Algorithms of your own** (33-128): any arrangement, including feedback loops through several operators.
+  - **The DX7II's and TX802's voice features:** key curves, the pitch EG's range and velocity switch, and random pitch.
+  - **An operator's level as a modulation target** (`op1.gain` to `op6.gain`), and LFOs that start again at each note.
+
+  All of these are described in the [README](../README.md#features-in-detail). A voice that uses none of them sounds as it did, bit for bit, and costs the same (`tests/hw/synthbench.lua` on a Pi 4: within about 1%).
+- **The plate reverb sounds different:** it is modulated now, as it was always meant to be. Its LFOs never moved, so its tail stood still. Performances that use it (the default reverb) have a livelier tail.
+- **Recording:** the output recorded to memory as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive (FAT32 or exFAT, mounted when plugged in; a light on the HDMI screen). Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters ([Recording](configuring.md#recording)).
+  - Beside each WAV: a MIDI file of what came in and what each TG played, timed to fit it, and the performance as it was when the recording started.
+  - `record.source = "dry"` records the TGs before the effects.
+- **A MIDI file player:** plays a `.mid` file (a recording's, or a DAW's) as if it came in, through the sound as it is now or the recording's own, and can record it again as it plays ([Using Lua](using_lua.md#playing-a-midi-file)).
+- **Quicker displays:** an HD44780 is written about 4 times quicker, and an SSD1306 is sent only what changed, so MIDI waits less for the display (checked against simulated displays, not yet on real ones).
+- **The release image is 7.5 GB** with 32 KB clusters, for room and speed for recordings; it fits any card sold as 8 GB.
+- **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions. The HDMI dashboard shows when a USB MIDI device, a PC keyboard or a game pad is plugged in.
+- **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
+- **The dashboard's colours are a setting** (`screen.theme`: plain, midnight, neon or ember).
+- **The menus are a table** (`layout.Menus`) that `SD:/lua/startup.lua` can reorder, rename and add to ([Using Lua](using_lua.md#a-menu-item)).
+- **The patch editor** has a Phone layout for a small touch screen, and Unison no longer asks first (Undo puts it back). It now keeps the key curves, random pitch and pitch EG settings, and a performance's TGs past its eight, which it used to lose without a word.
+- **mDNS:** a unit whose name another host already has takes an animal's name of its own, chosen from its serial number (`MiniDexed-Rabbit.local`), and keeps it.
+- **`tools/deploy.py try`** boots a new kernel once on trial (the firmware's tryboot), and installs it only if it comes up; a kernel that hangs is reset and the old one boots.
+- **Reliability:** a fifth bug hunt, and a review of the whole code. Among the faults fixed:
+  - a USB MIDI keyboard whose endpoint stalled once stayed silent until a reboot (Pi 4), and only the first USB PC keyboard was used;
+  - a script that looped in a card module at boot, or in a pattern match, held up the Pi: the Lua watchdog now runs from the start of the boot, and a boot that keeps failing comes up in safe mode;
+  - RTP-MIDI ignored its recovery journal, so a lost packet could leave notes hanging; MIDI panic now also stops the demo, and is applied in order after the notes before it;
+  - a stream of controller messages could lock the menus;
+  - an upload cut short by a reset or a power cut could leave a file half-renamed; open files can no longer be removed or overwritten;
+  - any telnet connection took the console over, and some telnet sequences swallowed all input;
+  - a network service whose port another had already taken was started anyway;
+  - undoing a performance load, then saving, overwrote the other performance; a save dropped the TGs past this Pi's count and the settings of scripts not loaded; and an aborted or failed save of a loop recording lost the take;
+  - moving the volume or expression pedal undid a modulation of the other, a voice struck again on the MkI and OPL engines clicked, and an operator's gain could leave a note sounding for ever;
+  - an encoder that missed a step stayed half a click out from then on;
+  - a late or repeated RTP-MIDI packet could leave a note hanging;
+  - HDMI at 4K60 could halt the Pi, some SSD1306 sizes the settings allowed did not work, and a stuck I2C device held up every bus.
+
+## Since lua-1.4.1
+
+- **The HDMI screen**: plug in a monitor or TV and it shows the dashboard at boot: the performance and tempo, a table of the TGs (idle ones greyed), the output levels, the notes playing on an 88-key strip, the CPU's load and temperature, and whether the encoders, the LCD and the DAC have been found. The menus appear as an outline worked from the PC keyboard, with search, typed values and undo; F1 shows the keys. A Lua console and the system log (paged with Shift+Page Up/Down) share the screen. `screen.dashboard` chooses the layout script, `screen.blank_after_ms` blanks it when idle, and `screen.enabled = false` turns it off at no cost.
+- **Sound to HDMI as well:** with the screen on, the sound goes to the monitor's speakers as well as to the DAC or headphone jack (`sound.also_hdmi`), resampled to follow HDMI's own clock.
+- **TG presets** (`engine.preset`): one name sets the number of TGs, the sample rate and the chunk size (and, for some, the notes per TG): `"TG16 48kHz"`, `"TG32 96kHz"`, `"TG64 48kHz"` and so on, with the aliases `default`, `super-safe` and `risky`. Anything set in the file itself wins ([Configuring](configuring.md#tg-presets)).
+- **Up to 64 TGs, experimentally, on a Pi 4**, and a Pi 4 or 5 now starts with 32. The engine is faster again: the TGs are shared out among the cores, a note's blocks are worked on together, and the compressors run four TGs at once.
+- **A welcome message** on the LCD (`display.welcome`) until the first input.
+- **The chorus** takes stereo in, with a delay line for each channel.
+- **Scripts** can read the build (`require "buildinfo"`), tell when someone is at the controls (the `ui.input` hook) and check the devices found (`require "hardware"`).
+
+## Since lua-1.4
+
+- **More notes:** the synth engine plays about a fifth more notes in the same time on a Pi 4 (24 voices from the Soundplantage performances: 2.2 µs a note for each 64 samples, 2.7 µs before), with the same output, bit for bit. Each note's feedback operator is a long chain of dependent steps, so four notes' are now worked on together, and the notes are summed as integers.
+- **Reliability:** a third bug hunt, of the card, the hardware inputs, and the engine under hostile settings. Among the faults fixed:
+  - an effects route into a bus nothing else used (delay to reverb, with the reverb off) stopped the kernel;
+  - an SPI clock under 4 kHz (allowed by the settings) or a long SPI transfer stopped the Pi at every boot;
+  - a data file of LuaJIT bytecode (a performance, a checkpoint, the settings) could crash it; a start-up performance whose load failed left every TG silent;
+  - unplugging a USB MIDI keyboard with keys or the sustain pedal down left the notes sounding, and a USB device that stopped taking messages held up the main loop for seconds;
+  - a chunk size that was not a whole number of 64-frame blocks played out of tune and clicked (it is now rounded, with a warning);
+  - mono with fewer voices than keys held kept the first note, and a key transposed below note 0 played a thump;
+  - an empty (0-byte) settings file, as a write cut short leaves, replaced the last good copy kept for just that case;
+  - the reset button or MIDI LED set on an I2S DAC's pin silenced it;
+  - an LFO's start state was left as memory had it, so a voice could sound slightly different from boot to boot.
+- **More reliability:** a fourth hunt, of the Lua runtime, the scheduler and tempo, and the curves:
+  - a script that set the global `debug` (as a flag: `debug = true`) halted the Pi, at every boot if the script was on the card, and stopped MIDI and the timed tasks;
+  - a note played to several TGs, then a fast run of controller messages (a mod wheel), could leave its note off out of the TG's queue: the note hung;
+  - after about 95 hours on a Pi 4 the microsecond clock jumped back to 0, and timed tasks (note offs a script scheduled too) stopped for as long again;
+  - a note off a script timed with `tempo.after` never came while a DAW looped back before it;
+  - a long curve (hours) ran slow and, after about 9 hours, stopped;
+  - a timed task at a time of NaN held back every task after it;
+  - a script on the card that could not be read was left out, not replaced by its last good copy as an empty one is.
+
+## Since lua-1.3
+
+- **Compressors:** each TG's compressor now has its threshold, ratio, attack, release and pre-gain (it had only on and off), and a new compressor on the whole mix comes last in the effects, off until enabled (by default gentle: -12 dBFS at 2:1). An older performance's `compressor = true` still loads.
+- **Stereo:** the whole mix's width (0 mono, 1 as it is, 2 twice as wide) and position, as an effect after the EQ. The modulation matrix can move them: an LFO on `stereo.position` pans the whole mix.
+- **Phase** (a TG setting): where each note's oscillators start. `random`, the default, starts a new note's silent operators at a random phase, so a unison sounds the same from the first note. Before, its TGs started in phase and the sound changed suddenly after 20-30 notes. `sync` starts them at zero, as key sync does. A note that several TGs play now starts in all of them in the same audio chunk.
+- **Pitch bend steps and portamento fixed** (upstream issues #917 and #916): with a bend step, the wheel bends in steps of that many semitones up to the bend range (it always bent an octave, and a 7-bit wheel stopped a step short). Portamento's fingered mode glides only between held keys in mono; it used to turn portamento off. CC 65 is now the portamento switch.
+- **Values changed from outside are shown** (#549): a value a CC moves (the CC map, MIDI learn), such as `TG1 Cutoff 64`, is shown for a moment, as SysEx voice edits already were (`display.show_cc_edits`).
+- **Envelopes in the modulation matrix** (#576): `eg1`-`eg4`, four-stage envelopes started by the notes, with DX-style rates and levels. They give the DX7II's pan EG (route one to `pan`), or a filter or effect sweep.
+- **The Pi over MIDI:** the patch editor (or `tools/lua-sysex.py`) sends a performance to the Pi, where it plays at once and can be saved. It also gets the Pi's current performance back, and sends scripts. A performance can name the scripts it needs (`load_scripts`): they load and unload with it, from `lua/library/` on the card.
+- **The patch editor:** copy a TG and paste it over another (Ctrl+C, Ctrl+V); the DX7, Console and Amber themes; a Wide layout (a TG's groups in two rows, the operators in one); Reset opens E.PIANO 1 in unison on every TG, with no effects, and Unison detunes across ±7 cents; each slider's tooltip starts with the name a script, the CC map or MIDI learn uses for it, and its OSC address.
+- **Faster boot:** the built-in Lua modules are also kept as bytecode, the card's sectors are cached, and the settings file is read once. On a Pi 4 the start-up performance plays about 0.2 s sooner than in lua-1.3.
+- **FTP:** `ls FOLDER` lists that folder (it always listed the current one). An upload replaces a file only once all of it has arrived, so a failed one leaves the file as it was.
+- **Reliability:** more faults found in review and by fuzzing are fixed. Among them:
+  - RTP-MIDI packets with running status, or cut short, read wrongly or past their end;
+  - program changes ignored on every channel once a performance select channel was set;
+  - a TG's MIDI channel changing while keys were held left them hanging;
+  - a hung FTP transfer holding a session until a reboot.
+
+  System Reset now also cancels scripts' tasks and reloads the performance's scripts. Saves are atomic: a reset or power cut during one leaves the old file.
+- **A pin map** of the GPIO header ([Pinout](../README.md#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
+- **For script writers:** the natives count slots, voices, encoders, curves and MIDI thru routes from 1, and the console's `encoder` command too. Functions that fail return nil and the reason, not false. `md_safe_mode` is gone: use `require("native").safe`. Upstream's `updater.py` and `miditest.py` are removed, and `syslogserver.py` is now in `tools/`.
+
+## Since lua-1.2
+
+- **The patch editor.**
+- **Pan is the right way round:** pan 0 is now left and 127 right, as the performance file says. All earlier versions, including upstream MiniDexed, had the sides swapped, so a performance balanced by ear comes out mirrored.
+- **Effects:** a send's gain is now the square of its value, so the default send of 50 is -12 dB, not -24. The reverb's and delay's levels go up to 4 (+12 dB), and the chorus's to 2. **Existing performances sound wetter**: turn their sends down if they are too wet.
+- **The CPU guard** now acts before the sound can break up, as the Pi nears its heat limit or an audio chunk nears its time, not only once the Pi has slowed.
+- **JSON performances:** a `.json` file in a performance bank loads like a `.lua` one, and the Performance menu can export the current performance for the editor.
+- **Reliability:** about 30 faults found in review and by fuzzing are fixed. Among them:
+  - notes left hanging when the transpose, note limits or a script's MIDI handler changed while keys were down, and when a voice's own transpose changed (as the editor's slider does);
+  - silence after a NaN value (from OSC or a setting);
+  - hangs from an empty performance bank or a damaged `.kbm` tuning file;
+  - "Save as default" overwriting another bank's first performance;
+  - OSC's `/midi/raw` letting the network load scripts even with that turned off.
+
+  Voice banks are now saved safely: a reset during a save no longer leaves a bank cut short. Changing a TG's `delay_ms` while it plays crossfades (about 10 ms) instead of clicking.

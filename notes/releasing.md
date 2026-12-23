@@ -61,9 +61,11 @@ All of these must pass on the commit to be released (the head of the branch bein
    rebuild it first (`patch_editor/wasm/build.sh`; `tests/host/editor-schema.sh` checks
    the schema) and commit the result. The tests also fail if `help.html` is older than
    `docs/patch_editor.md`.
-6. **The docs:** `README.md` and `docs/` must describe what the release does.
+6. **The docs:** `README.md` and `docs/` must describe what the release does. What is new
+   goes in `docs/changes.md`, with what to know when upgrading first; the README says what
+   the whole thing does, for a newcomer.
 7. **The summary:** with the checks' results, a few sentences describing the changes
-   since the last release, in plain words (from README's "What's new"), ready for the
+   since the last release, in plain words (from `docs/changes.md`), ready for the
    release's notes.
 
 ## 2. Merge and tag
@@ -167,4 +169,4 @@ name then gets the commit's hash, for test builds. It works in this order:
 
 1. Run `git push origin main VERSION`.
 2. Make a GitHub release from the tag, with the three zips and `SHA256SUMS.txt` attached and
-   the readme's first section as its text.
+   the first section of `docs/changes.md` as its text.
