@@ -16,14 +16,14 @@
 +      render_ext(output, params, algorithm, fb_buf, feedback_shift);
 +      return;
 +    }
-+    // MiniDexed: an operator the extended path played last (its level, as
-+    // ~level_in: FmCore::gain_scale) taken back into this engine's scale
-+    // (one test for the six, the usual case none)
++    // MiniDexed: an operator the extended path played last (its gain kept
++    // inverted: FmCore::gain_scale) starts the block at its level now, in
++    // this engine's scale (one test for the six, the usual case none)
 +    if ((params[0].gain_out | params[1].gain_out | params[2].gain_out
 +         | params[3].gain_out | params[4].gain_out | params[5].gain_out) < 0)
 +      for (int op = 0; op < 6; op++)
 +        if (params[op].gain_out < 0)
-+          params[op].gain_out = ENV_MAX - ((~params[op].gain_out) >> (28 - ENV_BITDEPTH));
++          params[op].gain_out = ENV_MAX - (params[op].level_in >> (28 - ENV_BITDEPTH));
      bool has_contents[3] = { true, false, false };
      bool fb_on = feedback_shift < 16;
  
@@ -64,14 +64,14 @@
 +      render_ext(output, params, algorithm, fb_buf, feedback_shift);
 +      return;
 +    }
-+    // MiniDexed: an operator the extended path played last (its level, as
-+    // ~level_in: FmCore::gain_scale) taken back into this engine's scale
-+    // (one test for the six, the usual case none)
++    // MiniDexed: an operator the extended path played last (its gain kept
++    // inverted: FmCore::gain_scale) starts the block at its level now, in
++    // this engine's scale (one test for the six, the usual case none)
 +    if ((params[0].gain_out | params[1].gain_out | params[2].gain_out
 +         | params[3].gain_out | params[4].gain_out | params[5].gain_out) < 0)
 +      for (int op = 0; op < 6; op++)
 +        if (params[op].gain_out < 0)
-+          params[op].gain_out = 512 - ((~params[op].gain_out) >> 19);
++          params[op].gain_out = 512 - (params[op].level_in >> 19);
      bool has_contents[3] = { true, false, false };
      for (uint8_t op = 0; op < 6; op++) {
          int32_t flags = alg.ops[op];
@@ -194,7 +194,7 @@
      rand ^= rand >> 17;
      rand ^= rand << 5;
 -    if (params_[i].gain_out <= VOICE_SILENCE_LEVEL)
-+    // (MiniDexed: a negative gain_out is a level the extended path left on
++    // (MiniDexed: a negative gain_out is a gain the extended path left on
 +    // the mki or opl engine, FmCore::gain_scale: not silence)
 +    if (params_[i].gain_out >= 0 && params_[i].gain_out <= VOICE_SILENCE_LEVEL)
        params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
@@ -348,8 +348,8 @@
 +  int32_t g = p.gain_out;
 +  if (gain_scale == 0)
 +    return g;
-+  if (g < 0)                            // (render_ext's: ~level_in)
-+    return Exp2::lookup(~g - (14 * (1 << 24)));
++  if (g < 0)                            // (render_ext's own: ~gain)
++    return ~g;
 +  // the engine's own: its level back (approximately), as the msfa's gain
 +  int32_t level = gain_scale == 1 ? ((1 << 14) - (g == 0 ? (1 << 14) - 1 : g)) << (28 - 14)
 +                                  : (512 - (g == 0 ? 511 : g)) << 19;
@@ -458,7 +458,7 @@
 +      FmOpParams &p = params[st.ops[k]];
 +      g1[k] = ext_gain1(p);
 +      g2[k] = Exp2::lookup(p.level_in - (14 * (1 << 24)));
-+      p.gain_out = gain_scale == 0 ? g2[k] : ~p.level_in;
++      p.gain_out = gain_scale == 0 ? g2[k] : ~g2[k];
 +      audible = audible || g1[k] >= kExtLevelThresh || g2[k] >= kExtLevelThresh;
 +    }
 +    if (audible) {
@@ -620,7 +620,7 @@
      virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
      // MiniDexed: a note's feedback operator done ahead (Dexed::getSamples,
      // FmOpKernel::compute_fb_many): fb_job gives its job this block into
-@@ -70,9 +147,23 @@
+@@ -70,9 +147,24 @@
      // table wave this block, and its noise states (Dx7Note::render, fbJob)
      FmOpTables *op_tables = NULL;
      FmNoise *op_noise = NULL;
@@ -636,9 +636,10 @@
 +    static uint32_t ext_ver_[Algorithms - ClassicAlgorithms];
 +    // MiniDexed: the scale the engine's own render keeps FmOpParams::gain_out
 +    // in: 0 the msfa's (as render_ext), 1 the mki's, 2 the opl's. With 1 or
-+    // 2, render_ext keeps it as ~level_in (negative), which the engine's
-+    // render takes back into its own (and render_ext takes the engine's), so
-+    // that a voice moving between the two paths does not jump in level
++    // 2, render_ext keeps its own gain there inverted (~gain: negative), and
++    // takes the engine's into its scale; the engine's render, finding one of
++    // render_ext's, starts the block at the operator's level now. So a voice
++    // moving between the two paths does not jump in level
 +    uint8_t gain_scale = 0;
 +    int32_t ext_gain1(const FmOpParams &p) const;
  };
