@@ -176,6 +176,15 @@ function M.run(log)
   t:control("stop")
   check(sent[#sent] == 0xFC and not t:running(), "Stop sent")
 
+  -- another setting changed: the performance's tempo stays
+  local config = require "config"
+  local set, swing = tempo.default.set, config.get("tempo.swing")
+  tempo.apply(90)
+  config.set("tempo.swing", swing == 60 and 55 or 60)
+  check(tempo.default.set == 90 and tempo.saved() == 90, "a change of swing keeps the performance's tempo")
+  config.set("tempo.swing", swing)
+  tempo.set_bpm(set)
+
   log(("hash %s"):format(h:hex()))
   return failed == 0
 end

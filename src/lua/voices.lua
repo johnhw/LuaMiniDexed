@@ -161,23 +161,24 @@ M.VoiceFields = {
 -- operator past the DX7's voice, kept by the engine (md_tg_op_ext_set), OP1
 -- first, every byte 0 for a DX7 operator. A DX7 voice load sets them all
 -- to 0. The rows are as OpFields', the offset in the operator's
--- ExtSize bytes, and ext = true; patch.lua's tables name them as name
+-- ExtSize bytes, with max (0 to it: checked against the engine's below)
+-- and ext = true; patch.lua's tables name them as name
 -- says ("tx81z.coarse": the operator's tx81z = { coarse = }).
 M.ExtSize = 13
 M.ExtVersion = 2                -- the format (SysEx and files say which): 1 had
                                 -- bytes 0-8 (read with the rest 0)
 M.ExtSizeV1 = 9
 M.ExtFields = {
-  { "wave", 0, "Wave", format = "op_wave" },
-  { "p1", 1, "Wave P1" },                       -- the wave's parameters (waves.lua: they
-  { "p2", 2, "Wave P2" },                       -- have names, as voice tables give them)
-  { "amount_velocity", 3, "Amt Vel Sens" },
-  { "tx81z.mode", 4, "Freq System", format = "freq_system" },
-  { "tx81z.coarse", 5, "TX Coarse", format = "tx81z_freq" },
-  { "tx81z.fine", 6, "TX Fine", format = "tx81z_freq" },
-  { "tx81z.range", 7, "TX Range", format = "tx81z_range" },
-  { "eg_shift", 8, "EG Shift", format = "eg_shift" },
-  { "key_curve", 9, "Key Curve", format = "key_curve" },     -- (version 2)
+  { "wave", 0, "Wave", max = 127, format = "op_wave" },
+  { "p1", 1, "Wave P1", max = 99 },                       -- the wave's parameters (waves.lua: they
+  { "p2", 2, "Wave P2", max = 99 },                       -- have names, as voice tables give them)
+  { "amount_velocity", 3, "Amt Vel Sens", max = 7 },
+  { "tx81z.mode", 4, "Freq System", max = 2, format = "freq_system" },
+  { "tx81z.coarse", 5, "TX Coarse", max = 63, format = "tx81z_freq" },
+  { "tx81z.fine", 6, "TX Fine", max = 15, format = "tx81z_freq" },
+  { "tx81z.range", 7, "TX Range", max = 7, format = "tx81z_range" },
+  { "eg_shift", 8, "EG Shift", max = 3, format = "eg_shift" },
+  { "key_curve", 9, "Key Curve", max = 16, format = "key_curve" },     -- (version 2)
 }
 -- The voice's own fields in the extension (version 2): in OP1's block (the
 -- other operators' bytes there stay 0, unused). Rows as VoiceFields', the
@@ -185,9 +186,9 @@ M.ExtFields = {
 -- table has them at its top (patch.lua), an extension's ops table in its
 -- [1]
 M.VoiceExtFields = {
-  { "random_pitch", 10, "Random Pitch" },                     -- (TX802: 0-7)
-  { "pitch_eg_range", 11, "PEG Range", format = "peg_range" },  -- (DX7II)
-  { "pitch_eg_velocity", 12, "PEG Vel Sw", format = "on_off" },
+  { "random_pitch", 10, "Random Pitch", max = 7 },                     -- (TX802: 0-7)
+  { "pitch_eg_range", 11, "PEG Range", max = 3, format = "peg_range" },  -- (DX7II)
+  { "pitch_eg_velocity", 12, "PEG Vel Sw", max = 1, format = "on_off" },
 }
 -- The extension's fields by offset; M.ExtParam[slot]: a wave's parameter
 -- slot's (waves.lua: 1 or 2)
@@ -195,17 +196,15 @@ M.ExtWave, M.ExtP1, M.ExtP2, M.ExtAmountVelocity = 0, 1, 2, 3
 M.ExtFreqSystem, M.ExtCoarse, M.ExtFine, M.ExtRange, M.ExtEgShift = 4, 5, 6, 7, 8
 M.ExtKeyCurve, M.ExtRandomPitch, M.ExtPegRange, M.ExtPegVelocity = 9, 10, 11, 12
 M.ExtParam = { M.ExtP1, M.ExtP2 }
-local ext_maxes = {}
 do
   local native = require "native"
-  for _, f in ipairs(M.ExtFields) do
+  local function check(f)
     f.ext = true
-    ext_maxes[f[2]] = native.md_op_ext_max(f[2])
+    local max = native.md_op_ext_max(f[2])      -- (the host tools' stub: 0)
+    assert(max == 0 or max == f.max, "voices.lua: " .. f[1] .. ": its max is not the engine's (Dexed::getOpExtMax)")
   end
-  for _, f in ipairs(M.VoiceExtFields) do
-    f.ext, f.voice = true, true
-    ext_maxes[f[2]] = native.md_op_ext_max(f[2])
-  end
+  for _, f in ipairs(M.ExtFields) do check(f) end
+  for _, f in ipairs(M.VoiceExtFields) do check(f) f.voice = true end
 end
 
 -- The rows by name, and the voice's by offset: M.OpField[name] (an
@@ -262,7 +261,7 @@ function M.field_max(f)
   if f.kind == "on" then return 1 end
   if f.ext then
     if f[2] == M.ExtWave then return require("waves").max_id() end
-    return ext_maxes[f[2]]
+    return f.max
   end
   return maxes[f[2]]            -- (an operator's: OP6's byte, as every operator's)
 end
@@ -404,7 +403,7 @@ end
 function M.load(dir, headerless)
   dir = dir or M.Dir
   -- (taken: every bank number a .syx file on the card has, a bank or not:
-  -- M.add gives none of them, F8)
+  -- M.add gives none of them)
   local banks = { data = {}, file = {}, dir = {}, highest = 0, count = 0, log = {}, taken = {} }
   local listed = false
   local function warn(fmt, ...)
@@ -748,7 +747,7 @@ function M.add(banks, data, name)
   -- after the highest, else the first free; never bank 1, the built-in
   -- one (the first received on a card with no banks hid it)
   -- (nor a number a file on the card has: one that proved not a bank,
-  -- listed again at the next boot, hid the bank received: F8)
+  -- listed again at the next boot, hid the bank received)
   local taken = banks.taken or {}
   local bank = math.max(banks.highest, 1) + 1
   while taken[bank] do bank = bank + 1 end
@@ -802,7 +801,6 @@ end
 -- The LFO waves and the key scaling curves, by their number (from 0)
 M.Waves = { [0] = "triangle", "saw_down", "saw_up", "square", "sine", "sample_hold" }
 M.Curves = { [0] = "-lin", "-exp", "+exp", "+lin" }
-M.AllOpsOn = 63                 -- the operators on byte: all six
 
 -- The field at byte offset of an unpacked voice: op (1-6; 0 for the
 -- voice's own) and its row; nil for a byte with no row (the name, the
@@ -839,7 +837,7 @@ function M.random(out)
   for _, f in ipairs(M.VoiceFields) do out[f[2]] = random_value(f, r) end
   local name = ("RANDOM %03d"):format(r(0, 999))
   for i = 0, M.NameSize - 1 do out[M.NameOffset + i] = name:byte(i + 1) end
-  out[M.OpsOn] = M.AllOpsOn
+  out[M.OpsOn] = M.AllOps
   return out
 end
 

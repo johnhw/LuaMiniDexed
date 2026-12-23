@@ -7,9 +7,14 @@
 --                             the scripts' routes stay. Returns the warnings.
 --   modmatrix.get()           the performance's matrix (a copy), or nil
 --   modmatrix.route(r)        a route of a script's own; returns it, or nil
---                             and the error (modmatrix.remove(r) takes it out)
---   modmatrix.lfo(n, lfo)     sets LFO n (1-modmatrix.LFOs); nil removes it
---   modmatrix.eg(n, eg)       sets envelope n (1-modmatrix.EGs); nil removes it
+--                             and the error
+--   modmatrix.remove(r)       takes a route out: true, or nil and why
+--   modmatrix.lfo(n, lfo)     sets LFO n (1-modmatrix.LFOs), nil removes it. A
+--                             script's is over the performance's until the
+--                             script removes it or is unloaded, whatever
+--                             performance loads meanwhile; then the
+--                             performance's is back
+--   modmatrix.eg(n, eg)       the same for envelope n (1-modmatrix.EGs)
 --   modmatrix.source(name, fn)
 --                             a source of a script's own: fn(now) gives its
 --                             value (now: sched.now(), us); nil removes it
@@ -17,7 +22,14 @@
 --                             off }, ... }
 --   modmatrix.value(source [, channel [, now]])
 --                             a source's value now (or at time now, us)
---   modmatrix.clear()         every route and LFO (System Reset does this)
+--   modmatrix.clear()         every route, LFO, envelope and source gone (a
+--                             System Reset does this, then sets the
+--                             performance's again)
+--   modmatrix.rest([ch])      the controllers' sources at rest, as the engine's
+--                             are by Reset All Controllers: the wheel, breath,
+--                             foot, aftertouch and pitch bend 0, expression 1
+--                             (midi.lua and performance.lua call it; ch nil:
+--                             every channel)
 --   modmatrix.targets()       the targets moved now: { { target, tg, value,
 --                             setting }, ... } (in the targets' units)
 --   modmatrix.settle()        the targets moved at control rate back at
@@ -26,7 +38,7 @@
 -- A route: { source = "mod_wheel", target = "cutoff", depth = 0.4, tg = 1 }
 --   source   what moves it, 0 to 1 unless said:
 --              "mod_wheel" (CC 1), "breath_control" (CC 2), "foot_control" (CC 4),
---              "expression" (CC 11), "cc74" (any CC 0-119), "aftertouch",
+--              "expression" (CC 11; 1 until one comes), "cc74" (any CC 0-119), "aftertouch",
 --              "poly_aftertouch" (the most any key held is pressed:
 --              each key's poly aftertouch, until its note off),
 --              "pitch_bend" (-1 to 1), "velocity" (of the last note on),
@@ -92,7 +104,8 @@
 -- its setting applies again.
 --
 -- A performance keeps its matrix as mod = { lfos = { ... }, egs = { ... },
--- routes = { ... } }. A route a script made goes when the script is unloaded.
+-- routes = { ... } }. What a script made (routes, LFOs, envelopes, sources) goes
+-- when the script is unloaded.
 
 local hooks = require "hooks"
 local curves = require "curves"
@@ -123,9 +136,10 @@ local Shapes = { sine = true, triangle = true, saw = true, square = true, random
      smooth = true }
 
 local perf = nil                -- the performance's matrix, as set (a copy)
-local lfos = {}                 -- [n] = { shape, rate or beats, phase, cycle, value }
+local lfos = {}                 -- [n] = { shape, rate or beats, phase, cycle, value }: the one
+        -- playing (of those made: make_slots)
 local egs = {}                  -- [n] = { rates, levels, trigger, channel, stage, from, t0,
-        -- keys = { [ch * 128 + note] = true }, held }
+        -- keys = { [ch * 128 + note] = true }, held }: the same
 local routes = {}               -- every route: { spec, source fn, keys, owner }
 local targets = {}              -- key -> { t (targets.find's), tg, name, lo, hi, sum; at audio
         -- rate: id, arg, scale, slot, last, times, values; else
@@ -143,6 +157,27 @@ for ch = 1, 16 do
   last_ch[ch] = { aftertouch = 0, poly_aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
   pressed[ch] = {}
 end
+
+-- The controllers at rest (CSynthEngine::ResetControllers' list). A source of
+-- any channel rests too if what it has is ch's: the last to come in, as far
+-- as is known
+local RestCC = { [1] = 0, [2] = 0, [4] = 0, [11] = 1 }
+local RestLast = { aftertouch = 0, pitch_bend = 0 }
+local function rest(any, own, values)
+  for k, v in pairs(values) do
+    if any[k] == own[k] then any[k] = v end
+    own[k] = v
+  end
+end
+function M.rest(ch)
+  for c = ch or 1, ch or 16 do
+    rest(cc, cc_ch[c], RestCC)
+    rest(last, last_ch[c], RestLast)
+  end
+end
+
+M.rest()
+for k, v in pairs(RestCC) do cc[k] = v end
 
 ---------------------------------------------------------------------------
 -- Sources
@@ -250,7 +285,7 @@ local function source_fn(name, ch, owner)
     return function(now) return call_source(src, now) end
   end
   if type(name) ~= "string" then return nil, "no source" end
-  local n = M.NamedCCs[name] or tonumber(name:match("^cc(%d+)$"))   -- (M.: modules may set it, D-L5)
+  local n = M.NamedCCs[name] or tonumber(name:match("^cc(%d+)$"))   -- (M.: modules may set it)
   if n then
     if n > 119 then return nil, "not a CC 0-119: " .. name end
     local t = ch and cc_ch[ch] or cc
@@ -413,8 +448,7 @@ local function on_note_off(ch, note)
   eg_note_off(ch, note)
 end
 -- All Notes Off, All Sound Off, System Reset: no key is held
-local function on_panic(ch, n)
-  if n == 121 then return end           -- (Reset All Controllers: the keys stay)
+local function on_panic(ch)
   for c = ch or 1, ch or 16 do
     pressed[c] = {}
     pressure(c)
@@ -559,6 +593,51 @@ end
 ---------------------------------------------------------------------------
 -- Routes and LFOs
 
+-- What the performance (owner false) and the scripts set of LFOs or
+-- envelopes: list[n] = { { x, owner }, ... }, the last one playing (now[n]:
+-- lfos or egs), the performance's first
+local function make_slots(now)
+  local list = {}
+  local slots = {}
+  local function show(n)
+    local l = list[n]
+    now[n] = l and l[#l] and l[#l][1]
+  end
+  local function drop(n, owner)
+    for i = #(list[n] or {}), 1, -1 do
+      if list[n][i][2] == owner then table.remove(list[n], i) end
+    end
+  end
+  function slots.set(n, x, owner)
+    drop(n, owner)
+    local l = list[n] or {}
+    list[n] = l
+    if x then table.insert(l, owner == false and 1 or #l + 1, { x, owner }) end
+    show(n)
+  end
+  function slots.release(owner)
+    for n in pairs(list) do drop(n, owner) show(n) end
+  end
+  function slots.clear(n)               -- (n nil: all)
+    for k in pairs(list) do
+      if n == nil or k == n then list[k] = nil show(k) end
+    end
+  end
+  return slots
+end
+local lfo_slots, eg_slots = make_slots(lfos), make_slots(egs)
+
+-- modmatrix.lfo and modmatrix.eg: x checked, as owner's. nil from the
+-- console or a module: whoever's it is
+local function set_slot(slots, n, x, owner)
+  owner = owner == nil and hooks.owner_now() or owner
+  if x == nil and owner == nil then slots.clear(n) else slots.set(n, x, owner == nil and "script" or owner) end
+  return true
+end
+
+local function is_index(n, max) return type(n) == "number" and n >= 1 and n <= max and n == floor(n) end
+local function is_channel(ch) return ch == nil or is_index(ch, 16) end
+
 -- A number, not NaN nor infinite
 local function finite(v) return type(v) == "number" and v == v and v ~= 1/0 and v ~= -1/0 end
 
@@ -572,24 +651,21 @@ local function check_lfo(l)
   end
   if l.phase ~= nil and not finite(l.phase) then return nil, "phase: 0 to 1" end
   if l.key_sync ~= nil and type(l.key_sync) ~= "boolean" then return nil, "key_sync: true or false" end
-  if l.channel ~= nil and (type(l.channel) ~= "number" or l.channel < 1 or l.channel > 16
-                           or l.channel ~= floor(l.channel)) then
-    return nil, "channel: 1-16"
-  end
+  if not is_channel(l.channel) then return nil, "channel: 1-16" end
   return { shape = l.shape or "sine", rate = l.rate, beats = l.beats, phase = l.phase,
            key_sync = l.key_sync or nil, channel = l.channel }
 end
 
-function M.lfo(n, l)
-  if type(n) ~= "number" or n < 1 or n > M.LFOs then
-    return nil, ("LFO 1-%d"):format(M.LFOs)
+local function set_lfo(n, l, owner)
+  if not is_index(n, M.LFOs) then return nil, ("LFO 1-%d"):format(M.LFOs) end
+  local x, err
+  if l ~= nil then
+    x, err = check_lfo(l)
+    if not x then return nil, err end
   end
-  if l == nil then lfos[n] = nil return true end
-  local x, err = check_lfo(l)
-  if not x then return nil, err end
-  lfos[n] = x
-  return true
+  return set_slot(lfo_slots, n, x, owner)
 end
+function M.lfo(n, l) return set_lfo(n, l) end
 
 local function check_eg(e)
   if type(e) ~= "table" then return nil, "not a table" end
@@ -604,32 +680,27 @@ local function check_eg(e)
   if e.trigger ~= nil and e.trigger ~= "single" and e.trigger ~= "multi" then
     return nil, "trigger: \"single\" or \"multi\""
   end
-  if e.channel ~= nil and not (type(e.channel) == "number" and e.channel >= 1 and e.channel <= 16) then
-    return nil, "channel: 1-16 or nil"
-  end
+  if not is_channel(e.channel) then return nil, "channel: 1-16 or nil" end
   local r, l = e.rates, e.levels
   return { rates = { r[1], r[2], r[3], r[4] }, levels = { l[1], l[2], l[3], l[4] },
        trigger = e.trigger or "single", channel = e.channel, stage = 0, from = 0, t0 = 0,
        keys = {}, held = 0 }
 end
 
-function M.eg(n, e)
-  if type(n) ~= "number" or n < 1 or n > M.EGs or n ~= floor(n) then
-    return nil, ("envelope 1-%d"):format(M.EGs)
+local function set_eg(n, e, owner)
+  if not is_index(n, M.EGs) then return nil, ("envelope 1-%d"):format(M.EGs) end
+  local x, err
+  if e ~= nil then
+    x, err = check_eg(e)
+    if not x then return nil, err end
   end
-  if e == nil then egs[n] = nil return true end
-  local x, err = check_eg(e)
-  if not x then return nil, err end
-  egs[n] = x
-  return true
+  return set_slot(eg_slots, n, x, owner)
 end
+function M.eg(n, e) return set_eg(n, e) end
 
 local function make_route(spec, owner)
   if type(spec) ~= "table" then return nil, "not a table" end
-  if spec.channel ~= nil and not (type(spec.channel) == "number" and spec.channel >= 1
-           and spec.channel <= 16) then
-    return nil, "channel: 1-16 or nil"
-  end
+  if not is_channel(spec.channel) then return nil, "channel: 1-16 or nil" end
   local fn, err = source_fn(spec.source, spec.channel, owner)
   if not fn then return nil, err end
   if spec.depth ~= nil and not finite(spec.depth) then return nil, "depth: a number" end
@@ -648,10 +719,13 @@ function M.route(spec)
 end
 
 function M.remove(spec)
-  for i = #routes, 1, -1 do
+  local n = #routes
+  for i = n, 1, -1 do
     if routes[i].spec == spec then table.remove(routes, i) end
   end
+  if #routes == n then return nil, "not a route here" end
   rebuild()
+  return true
 end
 
 function M.release(owner)
@@ -661,6 +735,8 @@ function M.release(owner)
   for name, src in pairs(sources) do
     if src.owner == owner then sources[name] = nil end
   end
+  lfo_slots.release(owner)
+  eg_slots.release(owner)
   rebuild()
 end
 
@@ -669,17 +745,17 @@ function M.set(m)
   for i = #routes, 1, -1 do
     if routes[i].owner == false then table.remove(routes, i) end
   end
-  for n = 1, M.LFOs do lfos[n] = nil end
-  for n = 1, M.EGs do egs[n] = nil end
+  lfo_slots.release(false)
+  eg_slots.release(false)
   perf = nil
   if type(m) == "table" then
     perf = copy(m)
     for n, l in pairs(type(m.lfos) == "table" and m.lfos or {}) do
-      local ok, err = M.lfo(n, l)
+      local ok, err = set_lfo(n, l, false)
       if not ok then warnings[#warnings + 1] = ("lfos[%s]: %s"):format(tostring(n), err) end
     end
     for n, e in pairs(type(m.egs) == "table" and m.egs or {}) do
-      local ok, err = M.eg(n, e)
+      local ok, err = set_eg(n, e, false)
       if not ok then warnings[#warnings + 1] = ("egs[%s]: %s"):format(tostring(n), err) end
     end
     for i, spec in ipairs(type(m.routes) == "table" and m.routes or {}) do
@@ -702,8 +778,8 @@ end
 
 function M.clear()
   routes, perf, sources = {}, nil, {}
-  for n = 1, M.LFOs do lfos[n] = nil end
-  for n = 1, M.EGs do egs[n] = nil end
+  lfo_slots.clear()
+  eg_slots.clear()
   rebuild()
 end
 
@@ -783,8 +859,13 @@ function M.run(now)
   end
 end
 
--- A script's routes and sources go when it is unloaded; System Reset
--- clears the matrix (a performance sets it again)
-hooks.on_release("modmatrix", M.release, M.clear)
+-- What a script made goes when it is unloaded. System Reset: the performance's
+-- matrix as it was set, and nothing else (the curves' own reset is before
+-- this one: this module requires curves)
+hooks.on_release("modmatrix", M.release, function()
+  local p = perf
+  M.clear()
+  M.set(p)
+end)
 
 return M

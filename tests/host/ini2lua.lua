@@ -8,7 +8,7 @@ local repo, what, file = arg[1], arg[2], arg[3]
 package.path = repo .. "/src/lua/?.lua"
 package.preload.lfs = function() return {} end
 package.preload.native = function() return { constants = {},
-  md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 255 end } end
+  md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 0 end } end
 
 if what == "settings" then
   local function text(v)

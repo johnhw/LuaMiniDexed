@@ -87,7 +87,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.sysex`, `midi.system` | `msg` | Used up |
 | `midi.after` | `device, data, n, cable`, after the built-in handling | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
-| `midi.panic` | `channel, cc, device`: after All Notes Off or System Reset | |
+| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset (`channel` nil) every note. Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
 | `menu.build` | `menus`: add items to the menus | |
@@ -186,7 +186,11 @@ hooks.on("midi.note_off", function(ch, note, vel, msg)
   sent[note] = nil
 end)
 
-hooks.on("midi.panic", function() sent = {} end)
+hooks.on("midi.panic", function(ch)      -- notes were ended: channel ch's, or all (nil)
+  for note, to in pairs(sent) do
+    if ch == nil or to == ch then sent[note] = nil end
+  end
+end)
 ```
 
 The settings `note_low`, `note_high`, `note_shift`, `note_filter`, `velocity_low` and
@@ -785,7 +789,9 @@ audio-rate form:
 [Modulation](configuring.md#modulation) in configuring.md.
 
 From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
-script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets
+script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO, over the performance's LFO
+of that number, which is back when the script removes its own (`modmatrix.lfo(n, nil)`) or
+is unloaded. `modmatrix.set(m)` sets
 the performance's matrix. Each curve target in use takes a curve slot (64 in all,
 shared with `curves`). The console's `mod` command lists the routes and what they move,
 and can add, set and clear them.
@@ -869,6 +875,20 @@ print(synth.set(2, "channel", 17))        -- nil   channel: 17 is not a value of
 
 `synth.Names` lists every path.
 
+### Play one TG
+
+`midi.note_on` plays the TGs on a channel. `synth.note_on` plays one TG, whatever its
+channel, for a script that shares the notes out itself (a round robin, a voice allocator):
+
+```lua
+synth.note_on(3, 60, 100)                 -- TG 3 alone; its channel may be "off"
+synth.note_off(3, 60)
+synth.silence(3)                          -- every note of TG 3 cut at once
+```
+
+`synth.voice_update(tg, voice, ext)` changes a TG's voice under the notes it is playing
+(only the bytes that differ are written), where loading a voice ends them.
+
 ### Change a performance as it loads
 
 `performance.load` gets each performance after its file is read and before it is
@@ -907,8 +927,16 @@ print(performance.name(performance.current()))
 ```
 
 These calls don't wait for the job to finish. A load or save then runs a step at a time
-over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act once a
-load is done, use `performance.applied`.
+over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act when it
+is done, give a function as the last argument: it is called once, with `true`, or with nil
+and why (the card is full, say, or another request of the same kind came first):
+
+```lua
+performance.save_as(false, function(ok, why) print(ok and "saved" or why) end)
+```
+
+`performance.wanted()` is the performance asked for last (`performance.current()` until
+one is), so a script that steps through them can count on while a load runs.
 
 ### Performances as tables, and checkpoints
 
@@ -927,6 +955,10 @@ performance.apply_table {        -- what is left out takes its default
          { channel = 1, bank = 1, voice = 12, note_low = 60 } },
 }
 ```
+
+`performance.apply_table` leaves the current performance as it is, so a save still writes to
+its file. To go back to an earlier performance and its file, keep `performance.where()`
+with the table and give both: `performance.apply_table(t, where)`.
 
 A checkpoint is the whole configuration: the performance, the master volume, the tune
 offset, any tunings, and the settings changed since boot (`config.set`). It doesn't
@@ -1343,19 +1375,39 @@ end, "", "show the transposition")
 
 ## Saving a script's settings in the performance
 
-A script can store its own values in each performance file, so they change with it:
+A script can keep its settings in each performance file, so they change with it:
+
+```lua
+local performance = require "performance"
+
+local cfg = performance.script_settings("echo", {     -- { default, min, max }
+  repeats = { 0, 0, 8 }, beats = { 0.5, 0.125, 4 }, dotted = { false },
+}, function(cfg)
+  print("echo: " .. cfg.repeats .. " repeats")
+end)
+```
+
+Read and set `cfg.repeats` as any table's field. When a performance is applied, each
+setting becomes what the performance has for it, held to its range, or its default if it
+has none; then the function runs. A save writes only the settings that differ from their
+defaults, as `scripts = { echo = { repeats = 3 } }`. If a default and its range are whole
+numbers, so is the value. The settings go when the script is unloaded.
+`performance.setting_range(cfg, "repeats")` gives the range and the default, for a menu item.
+
+For anything else (tables, notes, a pattern), use the hooks. Use the script's own name in
+`extra`: a performance saved while the script is not loaded then keeps its data.
 
 ```lua
 local hooks = require "hooks"
-local amount = 0
+local pattern = {}
 
 hooks.on("performance.save", function(perf, extra)
-  extra.echo = { repeats = amount }          -- numbers, strings, booleans, tables
+  extra.pattern = { steps = pattern }        -- numbers, strings, booleans, tables of them
 end)
 
 hooks.on("performance.load", function(perf, data)
-  local mine = data.scripts and data.scripts.echo
-  amount = mine and mine.repeats or 0
+  local mine = data.scripts and data.scripts.pattern
+  pattern = mine and mine.steps or {}
 end)
 ```
 
@@ -1393,8 +1445,8 @@ by such a list without changing the performance.
 ## Unloading cleanly
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
-routes, actions, console commands, named responses and SysEx handlers
-(`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
+routes, LFOs, actions, console commands, named responses, key curves, performance settings
+and SysEx handlers (`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,
@@ -1429,11 +1481,14 @@ A broken script can't take the instrument down:
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one
   that failed part way left the output silent), puts the master volume back to its
-  setting (`sound.master_volume`), cancels the scheduled tasks and curves (not
+  setting (`sound.master_volume`) and the tuning to its settings (`tuning.scale`,
+  `tuning.keymap`, `tuning.offset`: a tuning sent over MIDI or set by a script goes),
+  cancels the scheduled tasks and curves (not
   MiniDexed's own tasks, such as the CPU guard's: a task with `task.keep = true` stays),
   and puts the scripts back as they were at boot: every script is unloaded, those in
   `SD:/lua/scripts/` are loaded again, then those the performance needs
-  (`load_scripts`), which get its data again (`performance.load`). So a script loaded
+  (`load_scripts`), which get its data again (`performance.load`). A script that sets a
+  tuning as it loads therefore has it back. So a script loaded
   over SysEx or from the console that misbehaves goes. The steps it takes are a list, `midi.ResetSteps`; each runs on
   its own, so one that fails does not stop the others.
 - **Safe mode** gives a clean start: a full reset that loads no user scripts. Send
