@@ -10,6 +10,8 @@
 --                                      start, comes between: most devices
 --                                      take either)
 --   i2c.scan()                         the addresses that answer (a table)
+--   i2c.buffer(bytes), i2c.bytes_of(buf, n)   bytes as a C buffer and its
+--                                      length, and back (spi.lua's too)
 --
 -- bytes: a table of numbers 0-255 or a string. Addresses are 7-bit
 -- (config.I2CAddresses: 0x03-0x77). The bus is the Pi's I2C bus (GPIO 2 SDA, 3 SCL) at 400 kHz,
@@ -19,9 +21,9 @@
 -- Errors: "no answer" (no device there, or it refused), "bad parameter",
 -- "timeout": the transfer took too long (a device holding the clock low, a
 -- short: the bus is stuck). A transfer gives up after 20 ms or so, and for
--- a second after that every one fails at once, so the main loop (the
--- menus, MIDI) slows down but goes on; the sound is made on other cores
--- and does not wait.
+-- a second after that every one to the same address fails at once, so the
+-- main loop (the menus, MIDI) slows down but goes on; the sound is made on
+-- other cores and does not wait.
 
 local ffi = require "ffi"
 local native = require "native"
@@ -38,17 +40,19 @@ local function err(code)
 end
 
 -- bytes (a table or a string) as a C buffer, and its length
-local function buffer(bytes)
-  if type(bytes) == "string" then
-    return ffi.new("uint8_t[?]", #bytes, bytes), #bytes
-  end
+function M.buffer(bytes)
   local n = #bytes
-  local buf = ffi.new("uint8_t[?]", math.max(n, 1))
-  for i = 1, n do buf[i - 1] = bytes[i] end
+  local buf = ffi.new("uint8_t[?]", n + 1)      -- (+ 1: ffi.copy ends a string with a 0)
+  if type(bytes) == "string" then
+    ffi.copy(buf, bytes)
+  else
+    for i = 1, n do buf[i - 1] = bytes[i] end
+  end
   return buf, n
 end
 
-local function bytes_of(buf, n)
+-- n bytes of a C buffer as a table
+function M.bytes_of(buf, n)
   local t = {}
   for i = 1, n do t[i] = buf[i - 1] end
   return t
@@ -62,7 +66,7 @@ end
 
 function M.write(address, bytes)
   if not valid(address) then return err(-1) end
-  local buf, n = buffer(bytes)
+  local buf, n = M.buffer(bytes)
   local r = native.md_i2c_write(address, buf, n)
   if r < 0 then return err(r) end
   if r ~= n then return err(-4) end
@@ -75,17 +79,17 @@ function M.read(address, n)
   local r = native.md_i2c_read(address, buf, n)
   if r < 0 then return err(r) end
   if r ~= n then return err(-4) end
-  return bytes_of(buf, n)
+  return M.bytes_of(buf, n)
 end
 
 function M.write_read(address, bytes, n)
   if not valid(address) or type(n) ~= "number" or n < 1 then return err(-1) end
-  local out, nout = buffer(bytes)
+  local out, nout = M.buffer(bytes)
   local buf = ffi.new("uint8_t[?]", n)
   local r = native.md_i2c_write_read(address, out, nout, buf, n)
   if r < 0 then return err(r) end
   if r ~= n then return err(-4) end
-  return bytes_of(buf, n)
+  return M.bytes_of(buf, n)
 end
 
 -- A one-byte read of each address: what answers, and an error if the scan

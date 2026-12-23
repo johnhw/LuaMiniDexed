@@ -73,6 +73,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `config-equiv`, `perf-equiv` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and the Soundplantage performances (if in `~/build/Soundplantage`) |
 | `luasyntax` | every Lua file in the repository parses as LuaJIT's Lua 5.1 (no `//` or bitwise operators): the tests, examples and card files the build does not compile |
 | `schema`, `editor-schema` | `tools/schema.json`, `src/config/minidexed.lua` and the patch editor's schema are current (`tools/export-schema.sh` remakes them) |
+| `i2c` | `lua/i2c.lua` and `lua/spi.lua`: what they send from a string and a table, the buffer long enough |
 | `tgpresets` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
 | `hooks` | `docs/using_lua.md`'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
 | `sysex` | the script and performance SysEx's command numbers and statuses agree in `scripts.lua`, `tools/lua-sysex.py` and the patch editor's `topi.js` |
