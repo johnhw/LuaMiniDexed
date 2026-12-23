@@ -96,15 +96,15 @@ function M.run(log)
   step(31000); check(take() == "outer@31000", "inner waits")
   step(31000); check(take() == "inner@31000", "inner on the next pass")
 
-  -- owners: from hooks.owner (a script loading) and hooks.current (a
-  -- hook or task running), inherited by tasks a task makes
-  hooks.owner = "x"
+  -- owners: from hooks.current (the script loading, or whose hook or
+  -- task is running), inherited by tasks a task makes
+  hooks.current = "x"
   local tx = s:after(1, function() s:after(1, note("x2")) end)
-  hooks.owner = nil
+  hooks.current = nil
   hooks.current = "y"
   s:after(1, note("y"))
   hooks.current = nil
-  check(tx.owner == "x", "owner from hooks.owner")
+  check(tx.owner == "x", "owner from hooks.current")
   step(32000)
   check(take() == "y@32000", "y ran")
   check(#s.heap == 1 and s.heap[1].owner == "x", "x's task made by its task is x's")
@@ -113,6 +113,18 @@ function M.run(log)
   s:after(1, note("z")); s:every(1, note("w"))
   s:cancel_all()
   step(40000); check(take() == "" and #s.heap == 0, "cancel_all")
+
+  -- a task that adds itself again in the past: the others due run too
+  local again = 0
+  local function rearm()
+    again = again + 1
+    s:at(0, rearm)
+  end
+  s:at(0, rearm)
+  s:after(1, note("due"))
+  step(41000)
+  check(take() == "due@41000" and again == 1, "a task that adds itself in the past holds up no other")
+  s:cancel_all()
 
   -- random tasks against a sorted list
   local rnd = rng(3)
