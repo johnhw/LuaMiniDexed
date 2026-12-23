@@ -32,6 +32,7 @@ export function midiHeader({ sound, audio, target }) {
 			if (what === 'note') seen();
 		},
 		onChange: () => showMidiIn(),
+		onLost: () => sound.release('midi:'),	// (its keys and pedals will not come up)
 	});
 	const midiButton = document.getElementById('midiin');
 	let seenTimer = null;

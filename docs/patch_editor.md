@@ -186,7 +186,8 @@ when you let go.
 **MIDI in** plays the editor from a MIDI keyboard or controller connected
 to the computer. Click it; the browser asks whether the page may use MIDI
 devices. It then listens to every MIDI input, including ones plugged in
-later, and shows how many there are. Click it again to stop. Chrome, Edge
+later, and shows how many there are; unplugging one lets go of the notes
+held. Click it again to stop. Chrome, Edge
 and Firefox have MIDI; Safari doesn't. The editor remembers whether it was
 on.
 
