@@ -22,12 +22,15 @@
 -- Keys a mapping leaves out ("x", or outside its first..last note) play the
 -- next lower mapped key's pitch. New notes use a change; playing notes keep
 -- their pitch. The settings (tuning.scale, tuning.keymap, tuning.offset)
--- are applied at start-up (main.lua), and a full reset goes back to them.
+-- are applied at start-up (main.lua); a MIDI System Reset and a full reset go
+-- back to them (before the scripts are loaded again: one that sets a tuning
+-- as it loads has it back).
 
 local ffi = require "ffi"
 local native = require "native"
 local datafile = require "datafile"
 local fault = require "fault"
+local hooks = require "hooks"
 local kinds = require "kinds"
 local util = require "util"
 local config = require "config"
@@ -335,5 +338,8 @@ end
 -- The settings this module applies at once when they change (config.set)
 config.on_change({ "tuning.scale", "tuning.keymap" }, apply_scale)
 config.on_change("tuning.offset", apply_offset)
+
+-- (a script's tuning stays when it is unloaded: only a reset takes it away)
+hooks.on_release("tuning", function() end, function() M.start(config.current) end)
 
 return M

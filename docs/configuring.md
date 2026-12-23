@@ -1021,7 +1021,7 @@ code, and may be stored on the card. `lua.script_sysex_network = true` accepts t
 ```lua
 tuning.scale = "SD:/tuning/werckmeister3.scl"   -- a Scala file
 tuning.keymap = "SD:/tuning/mykeys.kbm"         -- optional
-tuning.offset = 0                                -- cents, every TG
+tuning.offset = 0                                -- cents, every TG (a MIDI System Reset goes back to these)
 ```
 
 ### Recording

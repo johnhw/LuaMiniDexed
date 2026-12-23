@@ -46,7 +46,7 @@
 -- TG; System Reset also unmutes, puts the master volume back to its
 -- setting (sound.master_volume), cancels every timed task (sched.lua, tempo.lua),
 -- stops every curve (curves.lua), puts the modulation back to the performance's
--- (modmatrix.lua) and
+-- (modmatrix.lua) and the tuning to the settings' (tuning.lua), and
 -- puts the scripts back as at boot (scripts.reset): M.ResetSteps, a list
 -- modules may add to. Those that ended notes then run the midi.panic hook
 -- (for scripts to clear their own state, such as held notes): not Reset All
