@@ -2,7 +2,8 @@
 -- notes/hdmi-menu.md §1): the menu.shown hook, menu.value_at(i) (the values
 -- of a list's items), menu.value(), menu.set_value(v) (held to the range,
 -- whole numbers, a bank that is there), a delay in ms, and menukeys.nudge(n,
--- fine) and menukeys.set_default(). Run with the console command "test
+-- fine) and menukeys.set_default(); an item that edits any target
+-- (menu.target_item). Run with the console command "test
 -- menuvalue".
 --
 -- Each check logs a line only if it fails; the hash covers every check's
@@ -15,6 +16,10 @@ local keys = require "menukeys"
 local voices = require "voices"
 local S = require "synth"
 local fx = require "fx"
+local config = require "config"
+local fault = require "fault"
+local layout = require "menu.layout"
+local native = require "native"
 local hash = require "tests.hash"
 
 local M = {}
@@ -128,10 +133,10 @@ function M.run(log)
   menu.go("/TG1/Edit Voice/OP2")
   local op = menu.menus.operator
   for i, it in ipairs(op) do
-    if it.param == "level" then
+    if it.path == "tg{tg}.op{op}.level" then
       local ov = menu.value_at(i)
       check("value_at op level", ov and ov.value, S.voice_get(1, "op2.level"))
-    elseif it.param == "wave" then
+    elseif it.path == "tg{tg}.op{op}.wave" then
       local ov = menu.value_at(i)
       check("value_at op wave has text", ov and type(ov.text), "string")
     end
@@ -158,6 +163,63 @@ function M.run(log)
     check("fx default", fx.get(fname, pname), fx.effects[1].params[1].default)
     fx.set(fname, pname, before)
   end
+
+  -- A voice parameter counts as a voice table does
+  menu.go("/TG1/Edit Voice/Algorithm")
+  local algorithm = S.voice_get(1, "algorithm")
+  menu.set_value(5)
+  check("algorithm set: 5", S.voice_get(1, "algorithm"), 4)
+  check("algorithm: its text", menu.value().text, "5")
+  menu.set_value(algorithm + 1)
+
+  -- Any target can be an item: a setting, a TG's setting from its menu
+  local function build(menus)
+    table.insert(menus.main, menu.target_item("Fade", "performance.fade_ms"))
+    table.insert(menus.main, menu.target_item("Show CCs", "display.show_cc_edits"))
+    table.insert(menus.main, menu.target_item("Not one", "no.such.thing"))
+    table.insert(menus.tg, menu.target_item("Fifth", "tg{tg}.pitch_bend.range"))
+  end
+  hooks.on("menu.build", build)
+  local shows = config.get("display.show_cc_edits")
+  menu.go("/Show CCs")
+  menu.event("up")
+  check("a setting as an item", tostring(config.get("display.show_cc_edits")) .. " "
+        .. select(3, menu.shown_text()), "true On")
+  menu.undo()
+  check("undone", config.get("display.show_cc_edits"), shows)
+  menu.go("/Fade")
+  local fade = config.get("performance.fade_ms")
+  menu.event("up")
+  check("a decimal setting: a step", config.get("performance.fade_ms"), fade + 10)
+  keys.set_default()
+  check("and its default", config.get("performance.fade_ms"), config.default("performance.fade_ms"))
+  config.set("performance.fade_ms", nil)
+  menu.go("/Not one")
+  check("no such target: ?", select(3, menu.shown_text()), "?")
+  menu.event("up")
+  if native.md_tg_count() > 1 then
+    menu.go("/TG2/Fifth")
+    menu.set_value(7)
+    check("a TG's setting: that TG's", S.get(2, "pitch_bend.range"), 7)
+    keys.set_default()
+  end
+  hooks.off("menu.build", build)
+  config.set("display.show_cc_edits", nil)
+
+  -- The menus are a table to change (layout.Menus), then built again
+  local tg = layout.Menus.tg
+  table.insert(tg, 1, { "Bend", "pitch_bend.range" })
+  table.insert(tg, 2, { "Mine", menu = { "tg{tg}.voice.feedback", { "Fade", path = "performance.fade_ms" } } })
+  table.insert(tg, 3, { "Wrong", "@no_such_handler" })
+  menu.reset()
+  check("layout: an item added, first", menu.menus.tg[1].name, "Bend")
+  check("layout: a wrong one left out, and said", menu.menus.tg[3].name .. " "
+        .. fault.problems[#fault.problems].text, "Voice Wrong: no no_such_handler")
+  check("layout: a menu of its own", menu.go("/TG1/Mine/Feedback"), true)
+  check("layout: its item's value", menu.value() and menu.value().p.max, 7)
+  for _ = 1, 3 do table.remove(tg, 1) end
+  menu.reset()
+  check("layout: as it was", menu.menus.tg[1].name, "Voice")
 
   hooks.off("menu.shown", "test")
   S.set(1, "volume", volume)

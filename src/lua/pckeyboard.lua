@@ -151,15 +151,13 @@ local band = bit.band
 
 -- The octave up or down (the keypad's * and /), held to its range; a
 -- message says the notes the keys now play
-local Names = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
-local function note_name(n) return Names[n % 12 + 1] .. (math.floor(n / 12) - 2) end
 local function octave(by)
   M.octave = util.clamp(octave_now() + by, M.OctaveMin, M.OctaveMax)
   local low, top = 12 * (M.octave + 2), 0
   for _, k in pairs(M.Keys) do top = math.max(top, k) end
   menu = menu or require "menu"
   menu.message("PC keyboard", "Octave " .. M.octave,
-               note_name(math.max(low, 0)) .. "-" .. note_name(math.min(low + top, 127)))
+               util.note_name(math.max(low, 0)) .. "-" .. util.note_name(math.min(low + top, 127)))
   return true
 end
 actions.register("octave_up", function() return octave(1) end, false)

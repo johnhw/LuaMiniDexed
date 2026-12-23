@@ -254,6 +254,11 @@ end
 
 -- Recording (record.lua): what happened, or why not, on the display
 local RecordSaid = { start = "Recording", stop = "Stopped", save = "Saving", abort = "Aborting" }
+local function undo_action(what)        -- (says why not)
+  local menu = require "menu"
+  local ok, why = menu[what]()
+  if not ok then menu.message(what == "undo" and "Undo" or "Redo", "", (why:gsub("^menu: ", ""))) end
+end
 local function record_action(what)
   local ok, why = record[what]()
   local said = RecordSaid[what] or (record.status().state == "recording" and "Recording" or "Stopped")
@@ -304,8 +309,8 @@ builtin = {
     learn.set_mode(not learn.mode())
     require("menu").message("MIDI", "Learn CC", learn.mode() and "On" or "Off")
   end,
-  undo = function() require("menu").undo() end,
-  redo = function() require("menu").redo() end,
+  undo = function() undo_action("undo") end,
+  redo = function() undo_action("redo") end,
   record_start = function() record_action("start") end,
   record_stop = function() record_action("stop") end,
   record_toggle = function() record_action("toggle") end,

@@ -19,8 +19,8 @@ menu with state of its own.
   of 10): they become one new engine call, `menu.set_value(v)`, which sets the value
   being edited through the item's own setter (`edit()`'s `set`), then redraws the
   LCD as a turn would.
-- **Output:** `menu.lua`'s `screen()` is the one place the LCD is written. It runs a
-  new hook, `menu.shown`, after each write. The HDMI view redraws from the engine's state
+- **Output:** `menu.lua`'s `screen()` is the one place the LCD is written (a message is a
+  layer over it: `display.over`). It runs a new hook, `menu.shown`, after each write. The HDMI view redraws from the engine's state
   on that hook. So whatever changes the LCD (an encoder, a MIDI CC moving the
   value shown, a performance load, a script's `menu.go`) redraws the HDMI menu in the
   same main-loop pass, and the HDMI keys redraw the LCD the same way.
@@ -31,13 +31,14 @@ menu with state of its own.
   (unused TGs) and wrapping are the engine's.
 
 **Values in lists.** The LCD only knows an item's value while it is open. For the
-HDMI list, each item that edits a value has a *source* (`menu.lua`: `Values[handler]`,
-or the item's own `it.source`): `get` fills a record (the number, its range `p`, its
+HDMI list, each item that edits a value has a *source*: `menu.lua`'s `Target` for one that
+names a target (`it.path`: a TG setting, a voice or an effect's parameter, a setting), the
+item's own (`it.source`), or its handler's (`Values[handler]`). `get` fills a record (the number, its range `p`, its
 text), `set` makes its setter, and `choices`, where the values are not the steps'
 names (a voice of the bank, a performance), gives the names to choose from. The
-handler and the view read the same source, so they cannot differ. TG, voice,
-operator, setting, effect, note, unison, device, response and delay items have
-one; script items made with `menu.value_item` get one too, and text entry shows
+handler and the view read the same source, so they cannot differ. Unison, device,
+response and thru items have their own; script items made with `menu.value_item` get one
+too, and text entry shows
 the name being typed. Items without one (store, delete, the performance browser,
 which has only `choices`) show their name and a `►` if they open something.
 
@@ -136,12 +137,18 @@ would), Esc closes. Ctrl+F is free today and plays no note.
     (its bank and program, the voice's bytes with any edits, its operators'
     extension and mask), put back as the menus set them;
   - a value of All TGs: each TG's value;
+  - an operator's wave or TX81Z frequency: all of the operator (a wave sets its P1 and P2,
+    a frequency system the DX7's coarse and fine);
   - a performance loaded (Load, a bank, the program buttons with a performance
     select channel): a checkpoint (`checkpoint.lua`). Its settings, master volume and
     tunings are taken with the key; its performance by the load job, before it
     applies (the `performance.load` hook): a whole performance's capture takes tens of
     ms with many TGs (28 ms, 45 ms at worst, with 32 TGs on the Pi 4), too long for a
-    key's event. Undoing it loads the checkpoint as a performance, in steps.
+    key's event. Undoing it loads the checkpoint as a performance, in steps, and the
+    performance it was is the current one again: Save writes to its file, not to the
+    one undone (`performance.where`);
+  - Unison (the TGs it takes, back as they were), and the note limits set by a key
+    played (Split changes several TGs').
   So an undo puts back only what its own step changed: a CC moved since on another
   TG stays. A performance's undo is the exception: it puts the whole performance
   back, CCs, OSC and script changes made since included.
@@ -168,6 +175,9 @@ would), Esc closes. Ctrl+F is free today and plays no note.
    step. A performance loaded from MIDI or the console clears the history. CC, OSC and
    script changes are not recorded.
 5. Digits never start typing: Enter opens the number field first.
+
+(Since: Delete is the default wherever a value is; Backspace always goes back. §3 has
+the keys as they are.)
 
 ## 6. The menu as the layout shows it: an outline
 

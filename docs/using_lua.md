@@ -974,7 +974,7 @@ runs, the built-in ones too, and a script's handlers go when it is unloaded.
 local checkpoint = require "checkpoint"
 checkpoint.save(1)        -- keep it as slot 1, and write SD:/checkpoints/1.lua
 checkpoint.load(1)        -- back to it (from the card after a reboot)
-local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp) applies it
+local cp = checkpoint.take()     -- a plain table: checkpoint.restore(cp [, done]) applies it
 ```
 
 Buttons can do the same with the actions `checkpoint_save:N` and `checkpoint_restore:N`.
@@ -1068,12 +1068,27 @@ end)
 `edit_voice` and the rest. Add items to any of them, or change or remove existing ones.
 Pass `format = function(v) return v .. " ms" end` to change how the value is shown.
 
+Whatever has a name as a target (`targets.find`: a TG setting, a
+voice parameter, an effect's parameter, a setting) needs no `get` or `set`:
+
+```lua
+hooks.on("menu.build", function(menus)
+  table.insert(menus.main, menu.target_item("Fade", "performance.fade_ms"))
+  table.insert(menus.tg, menu.target_item("Bend", "tg{tg}.pitch_bend.range"))
+end)
+```
+
+`{tg}` is the TG whose menu the item is in. Its range, its steps and how it shows are the
+target's own; MIDI learn and undo work on it as on the menus' own items.
+
 `menu.command_item { name = "Store", run = fn, format = fn }` makes an item that runs
 `run()` on Select; `format()` gives the line it shows.
 
 `menu.submenu_item("Echo", { item, ... })` makes a submenu of items.
 
-`menu.message("Echo", "Repeats", "4")` shows a short message, then puts the screen back.
+`menu.message("Echo", "Repeats", "4")` shows a short message over the menus, which go on
+underneath: a key ends it (`menu.dismiss()` from code), else its time (`menu.MessageTime`
+ms, or a fourth argument). The HDMI screen's menu panel has it on its last row.
 
 `menu.welcome("Hello\nthere")` shows a welcome, as at power on (the `display.welcome`
 setting): each line centred, held over whatever the menus write until someone turns a
@@ -1081,10 +1096,28 @@ knob, presses a button or a PC key. That input only ends it (as do those that fo
 until there has been none for `menu.WelcomeQuiet` ms); `menu.welcome("")` ends it from
 code.
 
-To rework the menus as a whole (reorder, rename, drop items, change a value's range or
-how it shows), copy `src/lua/menu/layout.lua` to `SD:/lua/menu/layout.lua` and edit it there. It
-holds only the menus' data: the layout (`build`), the ranges (`TGParameters` and the
-rest) and the formats. The handlers and navigation stay in `menu.lua`.
+The menus themselves are a table, `Menus` in `src/lua/menu/layout.lua`: each menu by its
+name, a list of items. To reorder, rename or drop items, change it in `SD:/lua/startup.lua`,
+which runs before the menus are built:
+
+```lua
+local layout = require "menu.layout"
+local tg = layout.Menus.tg
+
+table.remove(tg, 3)                                     -- no Volume
+table.insert(tg, 1, { "Bend", "pitch_bend.range" })     -- a TG setting (the menu's prefix is "tg{tg}.")
+layout.Menus.main[2][1] = "FX"                          -- Effects, renamed
+table.insert(layout.Menus.main, { "Mine", menu = {      -- a menu of your own
+  { "Fade", "performance.fade_ms" }, { "Size", "reverb.size" }, { "Volumes", "all.volume" },
+} })
+table.insert(layout.Menus.midi, 3, { "Thru2 In", "@thru", "2.from" })   -- a second thru route
+table.insert(layout.Menus.midi, 4, { "Thru2 Out", "@thru", "2.to" })
+```
+
+The file says what an item may have. `layout.Looks` is how a value steps and shows, by its
+target's name (`layout.Looks.cutoff = { step = 5 }`). A copy of the file as
+`SD:/lua/menu/layout.lua` replaces it altogether; a copy made before `Menus` was a table has
+to be made again.
 
 ### A new action for buttons
 
@@ -1148,7 +1181,7 @@ sets them through the menus, so the display, the encoder and the view stay in st
 | `menukeys.nudge(n [, fine])` | the value shown `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8): `true`, or nil and why |
 | `menukeys.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`): `true`, or nil and why |
 | `menu.shown_text()` | the three lines last written (line 1, line 2, the value) |
-| `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown: `true`, or nil and why (nothing to undo, or a performance the menus load is still loading). The actions `undo` and `redo` do the same |
+| `menu.undo()`, `menu.redo()` | the last change made through the menus back, or again, its item shown: `true`, or nil and why (nothing to undo, or a performance the menus load is still loading). The actions `undo` and `redo` do the same, and show why not |
 | `menu.undo_count()` | the steps that can be undone, and redone |
 | `menu.choices()` | the names to choose from: `{ title, names, current, choose }` (`choose(k)` sets name `k`, as one step to undo; in a list it highlights item `k`, as Up and Down would), for a list, a value with named steps, a voice (the bank's), a bank, a performance; nil if none |
 | `menu.text()` | while a name is entered (a voice's, a new performance's): `{ text, position, size }`, else nil |

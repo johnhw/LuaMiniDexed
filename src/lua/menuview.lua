@@ -25,7 +25,8 @@
 -- fit. A name being typed (menukeys.lua) shows its cursor.
 --
 -- While the display shows the welcome (menu.welcome), the view shows it
--- too: each line centred, the lines in the middle.
+-- too: each line centred, the lines in the middle. A message (menu.message:
+-- "Saved", why a key did nothing) has the last row while it shows.
 --
 -- A list to choose from (M.picker: a choice opened with Enter, or a
 -- search, Ctrl+F) takes the list's place while it is open: a field with
@@ -399,15 +400,35 @@ local function welcome_rows(lines, width, height, st, state)
   return rows
 end
 
+-- The message's row, in rows' last (made again only when its text changes)
+local function add_message(rows, width, height, st, state)
+  local a, b, c = menu.message_text()
+  if not a then return rows end
+  local text = (a .. "  " .. b .. "  " .. c):gsub("^ +", ""):gsub("\255", "\219")    -- (a bar's blocks)
+  local m = state.message
+  if not m or m.text ~= text then
+    m = { text = text, row = new_row(width, st.edit_fg, st.edit_bg):add(cells(text)):done() }
+    state.message = m
+  end
+  rows[height] = m.row
+  return rows
+end
+
+local outline                   -- (below)
+
 function M.rows(width, height, st, state)
   if state.style ~= st or state.width ~= width then     -- (what is kept was drawn for these)
     state.style, state.width = st, width
     state.drawn, state.paths = setmetatable({}, { __mode = "k" }), {}
     state.blank, state.picked = new_row(width, st.fg, st.bg):done(), nil
-    state.welcome = nil
+    state.welcome, state.message = nil, nil
   end
   local welcome = display.welcome_lines()
   if welcome then return welcome_rows(welcome, width, height, st, state) end
+  return add_message(outline(width, height, st, state), width, height, st, state)
+end
+
+function outline(width, height, st, state)
   local l = menu.list()
   local rows = {}
   local cw = max(1, width - 1)          -- (the last column: the scroll marks)

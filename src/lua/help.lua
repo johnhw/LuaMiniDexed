@@ -14,7 +14,8 @@
 --
 -- The action "help" (F1: pckeyboard.Bindings) opens it, or closes it.
 --
--- KEEP THIS UP TO DATE: the keys here are pckeyboard.lua's, menukeys.lua's,
+-- KEEP THIS UP TO DATE (test menukeys has each key bound named here, but
+-- cannot tell if what is said of it is true): the keys here are pckeyboard.lua's, menukeys.lua's,
 -- lineedit.lua's and screenconsole.lua's (notes/hdmi-progress.md). Only
 -- how to use the screen: nothing of the menus' structure or the Lua API,
 -- which change.
@@ -35,20 +36,19 @@ M.Pages = {
   { "Keyboard", {
     "In the menus",
     { "↑ ↓", "move up and down the list" },
-    { "→ Enter", "open the item highlighted" },
-    { "← Esc Backspace", "go back" },
+    { "→ Enter", "open the item highlighted (→ on a value: a step up)" },
+    { "← Esc Backspace", "go back (← on a value: a step down)" },
     { "Home", "back to the top of the menus" },
     { "Alt+↑ ↓  Shift+↑ ↓", "the same item of the next or previous TG (or operator)" },
     { "Tab  Shift+Tab", "the next or previous TG" },
     "",
-    "Changing a value (its own screen)",
-    { "↑ →  ↓ ←", "a step up, down" },
+    "Changing the value highlighted",
+    { "→  ←", "a step up, down" },
     { "Shift+arrow", "by 1, where a step is larger" },
     { "Ctrl+arrow", "10 steps" },
     { "Home End", "the least, the most" },
-    { "Backspace Delete", "back to its default" },
+    { "Delete", "back to its default" },
     { "Enter", "type a number; flip a switch; a list of the choices" },
-    { "Esc", "back to the list" },
     "",
     "Anywhere",
     { "Ctrl+F", "search the list, or the names a value can take" },
@@ -56,6 +56,7 @@ M.Pages = {
     { "Ctrl+Y  Ctrl+Shift+Z", "redo it" },
     { "Page Up  Page Down", "the next or previous program" },
     { "Keypad +  -", "the master volume" },
+    { "Keypad *  /", "the notes' octave, up or down" },
     { "Shift+Page Up  Down", "page back through the system log" },
     { "Shift+End", "the system log's newest lines again" },
     { "Ctrl+Page Up  Down", "page the TGs' table" },
@@ -63,8 +64,8 @@ M.Pages = {
     { "F12", "the Lua console" },
     "",
     "Playing",
-    { "Z S X D C V ... ,", "notes, an octave from C3, as a piano's keys" },
-    { "Q 2 W 3 E R ... U", "the octave below" },
+    { "Z S X D C V ... ,", "notes, an octave from C2 (60 is C3), as a piano's keys" },
+    { "Q 2 W 3 E R ... U", "the octave above, from C3" },
   } },
   { "Using the menus", {
     "The menus are a list: the highlighted line is where you",

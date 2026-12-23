@@ -77,7 +77,7 @@ M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured ov
 
 -- The tempo's range and the sources are the settings' (tempo.bpm,
 -- tempo.source); a performance's tempo has the same range
-local BPM, Source = config.row("tempo.bpm"), config.row("tempo.source")
+local BPM = config.row("tempo.bpm")
 assert(perffile.by_path.tempo.max == BPM.max, "perffile.lua: tempo: its max is not tempo.bpm's")
 
 local Clock, Start, Continue, Stop, SongPosition = 0xF8, 0xFA, 0xFB, 0xFC, 0xF2
@@ -496,18 +496,7 @@ hooks.on("menu.build", function(menus)
     get = function() return floor(default.set + 0.5) end,
     set = function(v) default:set_bpm(v) end,
   }
-  local sources = Source.choices
-  list[#list + 1] = menu.value_item {
-    name = "Clock", min = 1, max = #sources,
-    get = function()
-      for i, s in ipairs(sources) do
-        if s == default.source_set then return i end
-      end
-      return 1
-    end,
-    set = function(i) M.configure_source(sources[i]) end,
-    format = function(i) return sources[i] end,
-  }
+  list[#list + 1] = menu.target_item("Clock", "tempo.source")
 end, { name = "tempo" })
 
 function M.configure_source(source)

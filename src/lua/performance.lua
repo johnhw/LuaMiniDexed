@@ -14,7 +14,7 @@
 -- replaced it before it began). A failure is also a Problem (fault.warn).
 --
 --   performance.select(id [, done])      load performance id of the bank listed
---   performance.bank_select(b [, done])  list bank b (from 1); performance.first():
+--   performance.bank_select(b [, done])  list bank b (from 1); performance.first([done]):
 --                                and then load its first performance
 --   performance.save_as(default [, done])   save to the current performance's
 --                                file, or as the default performance
@@ -104,7 +104,6 @@ M.state = st
 -- list of them done in turn (M.write_file). where: what a failure is said of.
 -- M.Requests: the kinds, in the order they are done.
 local pending = { write = {} }
-local first = false             -- the bank's first performance after a bank select (M.first)
 
 local job = nil                 -- the coroutine of the request being done
 local doing = nil               -- and the request
@@ -235,10 +234,12 @@ function M.bank_select(b, done)
   return true
 end
 
--- Load the bank's first performance after the next bank select (if one
--- is asked for: else nothing)
-function M.first()
-  first = pending.bank ~= nil
+-- Load the bank's first performance after the next bank select: true, or nil
+-- and why (none is asked for)
+function M.first(done)
+  if not pending.bank then return nil, "no bank asked for" end
+  request("first", true, done)
+  return true
 end
 
 -- Saves the performance: to its file, or as the default performance.
@@ -944,24 +945,16 @@ local function do_delete(arg)
   return true
 end
 
--- (first is used up either way: a performance asked for meanwhile is
--- loaded instead of the first; left set, it was a request that never
--- ended, and held the menus and the console)
 local function do_bank(id)
-  local wanted = first
-  first = false
   if not bank_valid(id) then
+    local dropped = pending.first
+    pending.first = nil
+    if dropped then finish(dropped, nil, ("no bank %d"):format(id)) end
     log.warn("no bank %d", id)
     return nil, ("no bank %d"):format(id), true
   end
   set_bank(id)
-  if pending.select == nil and wanted then
-    local p = 1
-    for i = 1, perf.PerBank do
-      if valid(i) then p = i break end
-    end
-    M.select(p)
-  elseif not wanted then
+  if not pending.first then
     S.parameter_changed()               -- (listed, not loaded: the menus show it)
   end
   return true
@@ -980,6 +973,17 @@ local function do_select(id)    -- (a select asked meanwhile is done after)
     st.actual, st.path, st.loaded_bank = actual, path, loaded_bank
   end
   return ok, why, said
+end
+
+-- The first performance of the bank listed, unless one was asked for meanwhile
+local function do_first()
+  if pending.select then return nil, "another was asked for", true end
+  local id = 1
+  for i = 1, perf.PerBank do
+    if valid(i) then id = i break end
+  end
+  strace("perf_set id=%u", id)
+  return do_select(id)
 end
 
 local function do_write(w)
@@ -1011,6 +1015,7 @@ M.Requests = {
   { "save", do_save },          -- (true: as the default performance)
   { "save_new", do_save_new },
   { "bank", do_bank },
+  { "first", do_first },
   { "select", do_select },
   { "delete", do_delete },
 }

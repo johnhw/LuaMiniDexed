@@ -11,6 +11,12 @@
 --      All TGs' value: each TG's back. A performance loaded: no undo or
 --      redo while it loads, then the edits before it back. The time each
 --      takes is printed.
+--      Several loads in one pass: each step counted from the one asked for;
+--      undone and redone, the current performance and its file too. A save,
+--      a delete refused: said once done, not before.
+--   3b. Unison: the TGs it took back as they were; its Detune leaves the
+--      other TGs' voices (and a note held on one) alone. A note limit set by
+--      a key, and Split's: a step each, asked for on the item shown only.
 --   4. Ctrl+Z and Ctrl+Y on the PC keyboard; the actions; a device list
 --      not one of the menu's names, back.
 --   5. A performance loaded otherwise than by the menus clears it all.
@@ -21,9 +27,11 @@ local ffi = require "ffi"
 local menu = require "menu"
 local midi = require "midi"
 local actions = require "actions"
+local config = require "config"
 local performance = require "performance"
 local pckeyboard = require "pckeyboard"
 local S = require "synth"
+local waves = require "waves"
 local fault = require "fault"
 local keycodes = require "keycodes"
 local hash = require "tests.hash"
@@ -158,6 +166,34 @@ function M.run(log)
   check("bank undone: the voice", S.voice_get(1, "algorithm"), (algorithm + 5) % 32)
   S.set(1, "voice", 1)
 
+  -- an operator's extension: what it sets of the operator, back too
+  do
+    local voice, ext = S.voice_bytes(1), (S.voice_ext(1))
+    local function op(...)
+      local t = {}
+      for i, name in ipairs { ... } do t[i] = S.voice_get(1, "op1." .. name) end
+      return table.concat(t, " ")
+    end
+    S.voice_set(1, "op1.tx81z.mode", 0)
+    S.voice_set(1, "op1.coarse", 9)
+    S.voice_set(1, "op1.fine", 33)
+    menu.undo_clear()
+    menu.go("/TG1/Edit Voice/OP1/Freq System")
+    menu.event("up")
+    check("freq system: sets coarse and fine", op("coarse", "fine") ~= "9 33", true)
+    menu.undo()
+    check("freq system undone: all of it", op("tx81z.mode", "coarse", "fine"), "0 9 33")
+    S.voice_set(1, "op1.wave", waves.find("even").id)
+    S.voice_set(1, "op1.p1", 21)
+    menu.go("/TG1/Edit Voice/OP1/Wave")
+    menu.event("up")
+    S.voice_set(1, "op2.coarse", 7)
+    menu.undo()
+    check("wave undone: its amount too", op("wave", "p1"), waves.find("even").id .. " 21")
+    check("wave undone: another operator as it is", S.voice_get(1, "op2.coarse"), 7)
+    S.voice_load(1, voice, ext)
+  end
+
   if menu.go("/All TGs/Cutoff") then
     local c2 = S.get(2, "cutoff")
     S.set(1, "cutoff", 40)
@@ -196,6 +232,126 @@ function M.run(log)
   performance.capture()
   log(("a performance's capture (in the load job): %d us"):format(fault.clock() - t0))
 
+  -- several steps before the first is loaded; where Save goes, undone
+  if performance.last() >= 4 then
+    menu.undo_clear()
+    menu.go("/Performance/Load")
+    local from = performance.where()
+    local want = performance.current()
+    for _ = 1, 3 do
+      repeat want = want % performance.last() + 1 until performance.valid(want)
+      menu.event("up")
+    end
+    check("steps in one pass: each counted", performance.wanted(), want)
+    settle()
+    menu.tick()
+    check("steps in one pass: the last loaded", performance.current(), want)
+    check("steps in one pass: shown", (select(2, menu.shown_text())):match("%d+$"), ("%03d"):format(want))
+    local to = performance.where()
+    check("a load done: undo at once", menu.undo(), true)
+    settle()
+    check("load undone: its file", performance.where().path == from.path
+          and performance.current() == from.id, true)
+    menu.redo()
+    settle()
+    check("load redone: its file", performance.where().path == to.path
+          and performance.current() == to.id, true)
+    menu.undo()
+    settle()
+    -- the program buttons on performances (a select channel set), as fast
+    config.set("performance.select_channel", 16)
+    want = performance.current()
+    for _ = 1, 3 do
+      repeat want = want % performance.last() + 1 until performance.valid(want)
+      menu.event("program_up")
+    end
+    settle()
+    check("program_up, three in one pass: each counted", performance.current(), want)
+    config.set("performance.select_channel", nil)
+    -- a request refused as it runs: said then, not "Completed" before
+    menu.go("/Performance/Delete")
+    if performance.bank() == 1 and performance.valid(1) then
+      while performance.current() ~= 1 do performance.select(1) settle() end
+      menu.event("home")
+      menu.go("/Performance/Delete")
+      menu.event("select")
+      menu.event("up")
+      menu.event("select")
+      check("delete: not said yet", menu.message_text(), nil)
+      settle()
+      check("delete: refused, and why", (select(3, menu.shown_text())),
+            "the default performance cannot be deleted")
+      menu.event("back")
+    end
+  end
+
+  -- 3b. unison, note limits
+  if N.md_tg_count() >= 3 then
+    local was = {}
+    for t = 1, 3 do
+      was[t] = { channel = S.get(t, "channel"), detune = S.get(t, "detune"), pan = S.get(t, "pan"),
+                 voice = S.get(t, "voice"), low = S.get(t, "note_low"), high = S.get(t, "note_high") }
+    end
+    S.set(2, "channel", 5)
+    S.set(2, "pan", 10)
+    S.set(2, "voice", 7)
+    S.voice_set(2, "feedback", 3)
+    S.set(1, "detune", -7)
+    menu.undo_clear()
+    menu.go("/TG1/Unison/Voices")
+    menu.event("up")
+    menu.event("up")
+    check("unison: TG2 taken", S.get(2, "channel") == S.get(1, "channel")
+          and S.voice_name(2) == S.voice_name(1), true)
+    S.set(2, "channel", 5)                              -- (a channel of its own: its note alone)
+    local function down() return select(2, S.voice_count(2)) end
+    local function wait_down(n)
+      local limit = N.md_clock_us() + 3000000
+      while down() ~= n and N.md_clock_us() < limit do N.md_watchdog_kick() end
+      return down()
+    end
+    S.note_on(2, 60, 100)
+    wait_down(1)
+    menu.go("/TG1/Unison/Detune")
+    menu.event("up")
+    check("unison: detuned", S.get(1, "detune") .. " " .. S.get(3, "detune"), "-1 1")
+    check("unison: the note held plays on", down(), 1)
+    S.note_off(2, 60)
+    wait_down(0)
+    menu.undo()
+    check("unison: the detune undone", S.get(1, "detune"), 0)
+    menu.undo()
+    menu.undo()
+    check("unison undone: TG2 as it was", S.get(2, "channel") .. " " .. S.get(2, "pan") .. " "
+          .. S.get(2, "voice") .. " " .. S.voice_get(2, "feedback"), "5 10 7 3")
+    check("unison undone: TG1's detune", S.get(1, "detune"), -7)
+    check("unison undone: one voice", (select(3, menu.shown_text())), "1")
+
+    local hooks = require "hooks"
+    menu.undo_clear()
+    menu.go("/TG1/Note Limits/Low")
+    menu.event("select")
+    menu.go("/TG2/Note Limits/Split")
+    check("split: not Low's wait", (select(3, menu.shown_text())) ~= "Play a key", true)
+    menu.event("select")
+    check("split: waits", (select(3, menu.shown_text())), "Play a key")
+    S.set(1, "channel", 5)
+    S.set(1, "note_low", 0)
+    S.set(1, "note_high", 127)
+    S.set(2, "note_low", 0)
+    hooks.run("midi.note_on", 5, 60, 100, 0)
+    check("split at 60", S.get(1, "note_high") .. " " .. S.get(2, "note_low"), "59 60")
+    check("split: a step", counts(), "1/0")
+    menu.undo()
+    check("split undone", S.get(1, "note_high") .. " " .. S.get(2, "note_low"), "127 0")
+    for t, w in ipairs(was) do
+      S.set(t, "voice", w.voice)
+      for _, k in ipairs { "channel", "detune", "pan" } do S.set(t, k, w[k]) end
+      S.set(t, "note_low", w.low)
+      S.set(t, "note_high", w.high)
+    end
+  end
+
   -- 4. the keys, the actions
   menu.undo_clear()
   S.set(1, "cutoff", 30)
@@ -223,6 +379,11 @@ function M.run(log)
   check("the undo action", S.get(1, "cutoff"), 30)
   actions.run("redo")
   check("the redo action", S.get(1, "cutoff"), 31)
+  menu.undo_clear()
+  actions.run("undo")
+  check("the undo action: says why not", table.concat({ menu.shown_text() }, "|"),
+        "Undo||nothing to undo")
+  menu.event("back")
   local devices = midi.tg_device_text(1)
   midi.tg_device(1, "umidi1,umidi2")
   menu.go("/TG1/Device")

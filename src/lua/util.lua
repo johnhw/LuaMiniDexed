@@ -14,6 +14,7 @@
 --                             .replaced the one it replaced) without the
 --                             nodes of owner: the new top, or nil
 --   util.round(v)             to the nearest whole number
+--   util.note_name(n)         MIDI note n as the performances count: 60 is "C3"
 --   util.is_list(t)           true if t's keys are just 1..#t
 --   util.number_text(v)       a finite number as the shortest text that
 --                             reads back the same ("%d" if whole)
@@ -54,6 +55,11 @@ end
 
 function M.clamp(v, lo, hi)
   return v < lo and lo or v > hi and hi or v
+end
+
+local NoteNames = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" }
+function M.note_name(n)
+  return NoteNames[n % 12 + 1] .. (math.floor(n / 12) - 2)
 end
 
 -- n bytes from data (a uint8_t pointer or array) as hex, "90 3C 64", from

@@ -151,6 +151,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 |---|---|
 | `actions.register(name, fn)` | A new action for buttons, encoders, MIDI buttons and OSC |
 | `actions.run("set:tg2.volume=100")` | Runs any action: `"perf:3"`, `"goto:/TG1/Voice"`, `"panic"` |
+| `menu.target_item(name, path)` | A menu item that edits a target (`"tg{tg}.cutoff"`, `"reverb.size"`, a setting) |
 | `menu.value_item { name, min, max, get, set }` | A menu item that edits a value (add it in `menu.build`) |
 | `menu.command_item { name, run }`, `menu.submenu_item(name, items)` | A command; a submenu |
 | `menu.message("Echo", "Repeats", "4")` | A short message on the display, then the screen as it was |

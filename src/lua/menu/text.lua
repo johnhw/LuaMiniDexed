@@ -103,9 +103,10 @@ function M.install(H, E)
       char = step_char(char, event == "up", kind.invalid)
     elseif event == "select" then
       if s.parameter == "performance_name" then
-        local ok = perfs.save_new(s.input_text)
-        screen("", "New Performance", ok and "Completed" or "Error", false, false)
-        E.back_later()
+        local name = s.input_text
+        handle("back")
+        E.show_done("", "New Performance", "Completed",
+                    function(done) return perfs.save_new(name, done) end)
         return
       end
       -- the voice name: shown again
@@ -178,6 +179,7 @@ function M.install(H, E)
       if (c < 32 or c > 126 or kind.invalid[c]) and c ~= s.input_text:byte(i) then c = 32 end
       out[i] = string.char(c)
     end
+    menu.dismiss()
     s.input_text = table.concat(out)
     s.input_position = util.clamp(math.floor(position or s.input_position), 0, kind.size - 1)
     handle(SetText)

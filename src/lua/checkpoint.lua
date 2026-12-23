@@ -25,9 +25,9 @@
 --                                adds performance.capture() as
 --                                cp.performance later, as the menus' undo
 --                                does from the load job)
---   checkpoint.restore(cp)       applies one: the performance over the next
---                                main-loop passes (as loading a file, with
---                                its fade), the rest at once
+--   checkpoint.restore(cp [, done])   applies one: the performance over the
+--                                next main-loop passes (as loading a file, with
+--                                its fade; then done(ok, why)), the rest at once
 --   checkpoint.save(slot)        take(), kept as slot (a number or a name)
 --                                and written to SD:/checkpoints/<slot>.lua
 --                                over the next main-loop passes
@@ -74,7 +74,7 @@ function M.take(o)
   return cp
 end
 
-function M.restore(cp)
+function M.restore(cp, done)
   if type(cp) ~= "table" or type(cp.performance) ~= "table" then
     return nil, "not a checkpoint"
   end
@@ -95,7 +95,7 @@ function M.restore(cp)
     local ok, why = tuning.set(tg, type(tunings[tg]) == "table" and tunings[tg] or nil)
     if not ok then fault.warn("checkpoint", ("TG%d's tuning: %s"):format(tg, tostring(why))) end
   end
-  performance.apply_table(cp.performance, cp.where)
+  performance.apply_table(cp.performance, cp.where, done)
   synth.display_changed()
   return true
 end
