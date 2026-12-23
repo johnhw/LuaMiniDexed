@@ -644,6 +644,31 @@ function M.run(log)
     ok, path = record.save()
     check("no audio: loop: saved, recording again", tostring(ok) .. " " .. tostring(path) .. " " ..
           record.status().state, "true " .. Dir .. "/m/recording-0008.mid recording")
+    -- a note and the sustain pedal still held at the end: let go there, in
+    -- the input's track and TG 1's
+    record.configure(cfg({ seconds = 2, path = Folder .. "/m", audio = false }))
+    record.start()
+    wait_ms(50)
+    native.md_midi_inject("umidi1", ffi.new("uint8_t[3]", 0xB0, 64, 127), 3, 0)
+    run_gen(50, 1)                      -- (a note on, 48)
+    wait_ms(100)
+    record.stop()
+    record.save()
+    native.md_midi_inject("umidi1", ffi.new("uint8_t[3]", 0x80, 48, 0), 3, 0)
+    native.md_midi_inject("umidi1", ffi.new("uint8_t[3]", 0xB0, 64, 0), 3, 0)
+    events.drain()
+    smf = read_mid(Dir .. "/m/recording-0009.mid")
+    local function ending(track)                -- (the last two messages: no meta events)
+      local msgs = {}
+      for _, e in ipairs(track) do if e[2]:byte(1) < 0xF0 then msgs[#msgs + 1] = e end end
+      local l = {}
+      for i = math.max(#msgs - 1, 1), #msgs do l[#l + 1] = util_hex(msgs[i][2]) end
+      local on = notes_of(track)[1]
+      return table.concat(l, " ") .. ((on and msgs[#msgs][1] > on[1]) and " after" or " before")
+    end
+    check("held at the end: the input let go", smf and ending(smf.tracks[1]), "80 30 40 B0 40 00 after")
+    check("held at the end: TG 1 let go", smf and smf.tracks[2] and ending(smf.tracks[2]):gsub("^8%x", "8x"):gsub(" B%x", " Bx"),
+          "8x 30 40 Bx 40 00 after")
     -- nothing at all to save
     record.configure(cfg({ seconds = 2, path = Folder .. "/m", audio = false, midi = "off", patch = false }))
     record.start()

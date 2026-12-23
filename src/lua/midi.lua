@@ -994,7 +994,7 @@ local function handle(event, data, n)
   local device = events.device_name(event.device)
   if n >= 1 then count(device, data[0]) end
   local capture = M.capture             -- (recmidi.lua, while recording: as it came)
-  if capture then capture(event, data, n) end
+  if capture then capture(device, event.time, data, n) end
   if event.late ~= 0 then return end    -- Lua was busy: too late to play
   local status = data[0]
   if status >= TimingClock then                         -- clock, start, stop... (tempo.lua)
@@ -1027,6 +1027,8 @@ function M.input(device, status, d1, d2)
     if n == 0 then return end           -- (M10: data[0] was read past the buffer)
     local data = ffi.new("uint8_t[?]", n)
     ffi.copy(data, status, n)
+    local capture = M.capture
+    if capture then capture(device or "virtual", native.md_clock_us() % 4294967296, data, n) end
     return message(device or "virtual", data, n, 0, true)
   end
   local n = length(status)
@@ -1037,6 +1039,8 @@ function M.input(device, status, d1, d2)
     input_bufs[input_depth] = data
   end
   data[0], data[1], data[2] = status, d1 or 0, d2 or 0
+  local capture = M.capture             -- (recmidi.lua: as if it came in)
+  if capture then pcall(capture, device or "virtual", native.md_clock_us() % 4294967296, data, n) end
   local ok, err = pcall(message, device or "virtual", data, n, 0, true)
   input_depth = input_depth - 1
   if not ok then error(err, 0) end

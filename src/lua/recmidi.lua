@@ -4,7 +4,9 @@
 --   recmidi.start(loop, keep_in, keep_out)
 --                              from empty: (keep_in) every MIDI message that comes in
 --                              (the merged input of every device, as it came,
---                              before the hooks and the routing) is kept,
+--                              before the hooks and the routing, and what
+--                              midi.input brings in: the player, a script's
+--                              bridge) is kept,
 --                              stamped with its frame on the session's clock;
 --                              loop: the last M.Capacity kept, else the first;
 --                              (keep_out) what each TG is given (C++ keeps it:
@@ -38,6 +40,10 @@
 -- notes off (123), the panic (120); pitch bend, volume (7), expression (11)
 -- and pan (10). Other parameter changes are not in it (§5c).
 --
+-- Each track ends with what was still held let go, at the WAV's end: a note
+-- off for each note still on, and the pedals (64, 66, 69) up, so that a DAW
+-- or the player (smfplay.lua) is not left with a note sounding.
+--
 -- The time: a message's arrival (md_event's time, stamped as it came in)
 -- on the recorder's clock (native.md_record_clock_at: the last chunk's
 -- end at its time, plus the time since, less half a chunk). Its sound
@@ -46,7 +52,6 @@
 
 local ffi = require "ffi"
 local native = require "native"
-local events = require "events"
 local bit = require "bit"
 local band, rshift = bit.band, bit.rshift
 local floor = math.floor
@@ -59,7 +64,7 @@ ffi.cdef [[
 typedef struct md_recmidi_event
 {
   double frame;                 /* on the session's clock */
-  uint8_t device;               /* md_event's */
+  uint8_t device;               /* its name's place in M's device_names */
   uint8_t n;                    /* bytes: 1-3; 0, SysEx (M's sysex[slot]) */
   uint8_t d[3];
   uint8_t pad[3];
@@ -74,9 +79,12 @@ local active = false
 local keeping_in, keeping_out = true, true
 local clock_at = native.md_record_clock_at
 local last_frame = -math.huge   -- (the input in the order it came: never before the last)
+local device_names, device_index = {}, {}   -- (the devices' names, kept since the start)
 
--- (Kept: channel messages and SysEx. Not: F1-F7 but F0, and F8-FF.)
-local function capture(event, data, n)
+-- A message from device (its name) that came in at time (the clock's
+-- microseconds, 32 bits: md_event's time). Kept: channel messages and
+-- SysEx. Not: F1-F7 but F0, and F8-FF.
+local function capture(device, time, data, n)
   if n < 1 then return end
   local status = data[0]
   if status >= 0xF1 then return end
@@ -85,11 +93,18 @@ local function capture(event, data, n)
   local e = buf[slot]
   -- (each at most a chunk past the last stamp: one that came just before a
   -- stamp can map later than one just after it; the order it came wins)
-  local frame = clock_at(event.time)
+  local frame = clock_at(time)
   if frame < last_frame then frame = last_frame end
   last_frame = frame
   e.frame = frame
-  e.device = event.device
+  local index = device_index[device]
+  if not index then
+    if #device_names >= 255 then return end
+    device_names[#device_names + 1] = device
+    index = #device_names
+    device_index[device] = index
+  end
+  e.device = index
   if status == 0xF0 then
     e.n = 0
     sysex[slot] = ffi.string(data, n)
@@ -116,6 +131,7 @@ function M.start(is_loop, keep_in, keep_out)
   count = 0
   sysex = {}
   last_frame = -math.huge
+  device_names, device_index = {}, {}
   active = true
   attach(keeping_in)
   native.md_record_tg_log(keeping_out and 1 or 0, M.Capacity)
@@ -172,6 +188,49 @@ local function track(list)
   out[#out + 1] = "\0\255\47\0"         -- end of track
   local body = table.concat(out)
   return "MTrk" .. u32(#body) .. body
+end
+
+-- The events that let go what LIST (a track's { tick, bytes }, in order)
+-- leaves held, at TICK: note offs, then the pedals up, each on its port
+-- and channel, in a fixed order
+local Pedals = { [64] = true, [66] = true, [69] = true }
+local function closing(list, tick)
+  local held, port, ports = {}, 0, {}
+  for _, e in ipairs(list) do
+    local b = e[2]
+    local status = b:byte(1)
+    if status == 0xFF and b:byte(2) == 0x21 then
+      port = b:byte(4)
+    elseif status >= 0x80 and status < 0xF0 then
+      local kind, place = band(status, 0xF0), port * 16 + band(status, 15)
+      ports[place] = true
+      if kind == 0x90 or kind == 0x80 then
+        held[place * 256 + b:byte(2)] = kind == 0x90 and b:byte(3) > 0 or nil
+      elseif kind == 0xB0 then
+        local cc, v = b:byte(2), b:byte(3)
+        if Pedals[cc] then
+          held[place * 256 + 128 + cc] = v >= 64 or nil
+        elseif cc == 120 or cc == 123 then          -- (all sound off, all notes off)
+          for k = 0, 127 do held[place * 256 + k] = nil end
+        end
+      end
+    end
+  end
+  local keys = {}
+  for k in pairs(held) do keys[#keys + 1] = k end
+  table.sort(keys)
+  local out, at = {}, port
+  for _, k in ipairs(keys) do
+    local place, n = floor(k / 256), k % 256
+    if floor(place / 16) ~= at then
+      at = floor(place / 16)
+      out[#out + 1] = { tick, meta(0x21, string.char(at)) }
+    end
+    local ch = place % 16
+    out[#out + 1] = { tick, n < 128 and string.char(0x80 + ch, n, 64)
+                                    or string.char(0xB0 + ch, n - 128, 0) }
+  end
+  for _, e in ipairs(out) do list[#list + 1] = e end
 end
 
 -- What the TGs were given, in [from, to): a list for each TG (1..count) of
@@ -280,9 +339,11 @@ function M.smf(from, to, rate, tg_count)
     body[#body + 1] = { tick, bytes }
   end
   for i, id in ipairs(names) do
-    list[#list + 1] = { 0, meta(1, ("port %d: %s"):format(i - 1, events.device_name(id))) }
+    list[#list + 1] = { 0, meta(1, ("port %d: %s"):format(i - 1, device_names[id] or "?")) }
   end
   for _, b in ipairs(body) do list[#list + 1] = b end
+  local last = math.max(floor((to - from) * 1000 / rate + 0.5), 0)
+  closing(list, last)
   local tracks = { keeping_in and track(list) or nil }
   tg_count = keeping_out and (tg_count or native.md_tg_count()) or 0
   local lists = tg_count > 0 and tg_lists(from, to, tg_count) or {}
@@ -293,6 +354,7 @@ function M.smf(from, to, rate, tg_count)
     for _, e in ipairs(l) do
       t[#t + 1] = { math.max(floor((e.frame - from) * 1000 / rate + 0.5), 0), e.bytes }
     end
+    closing(t, last)
     tracks[#tracks + 1] = track(t)
   end
   -- the header: format 1, the tracks, SMPTE -25 fps x 40 ticks
