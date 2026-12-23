@@ -258,8 +258,9 @@ local covered   -- while a cover is shown (panels.cover): what it hid, { tree,
                 -- owner }, or false (no panels: the setting's layout)
 local off = {}  -- the panels switched off: name -> who did it (false: MiniDexed)
 local task      -- the widgets' work at the frame rate
-local showing = false           -- (show running: the screen.layout hook is ours, and
-                                -- not again from inside, a widget's)
+local showing = false           -- (show running: not again from inside, a widget's)
+local arrive                    -- lay_out's: the new panels taken on and their frames
+                                -- drawn, run by the hook screen.layout
 local build_id = 0              -- (each layout made: a widget placed twice is seen)
 local theme, theme_name, theme_owner    -- the theme in use (themes.lua)
 local theme_defined = {}        -- the colours it defined (screen.define)
@@ -1634,16 +1635,8 @@ local function arm()
   task.keep = true              -- (through a System Reset: the panels stay shown)
 end
 
-local function lay_out(tree, owner)
-  if screen.size() == 0 then return nil, "panels: no screen" end
-  local ok, list, panes, by_name = pcall(build, tree)
-  if not ok then return nil, list end
-  if #panes > config.platform.MaxPanes then
-    return nil, ("panels: %d panes (a text pane for each panel whose widgets change, and one "
-                 .. "for each log), %d at most"):format(#panes, config.platform.MaxPanes)
-  end
-  local done, err = screen.layout(panes)
-  if not done then return nil, err end          -- (the screen and the panels as they were)
+-- The panels of a layout just made on the screen, their frames drawn
+local function take_on(list, by_name, tree, owner)
   forget()
   local updates = {}
   for _, panel in ipairs(list) do
@@ -1660,11 +1653,27 @@ local function lay_out(tree, owner)
   end
   shown = { list = list, by_name = by_name, panes = screen.panes, tree = tree, owner = owner,
             updates = updates }
-  arm()
   draw_background()
-  -- (the paged log's mark, drawn at the layout: again over the frames)
-  local sui = package.loaded.screenui
-  if sui and sui.remark then sui.remark() end
+end
+
+local function lay_out(tree, owner)
+  if screen.size() == 0 then return nil, "panels: no screen" end
+  local ok, list, panes, by_name = pcall(build, tree)
+  if not ok then return nil, list end
+  if #panes > config.platform.MaxPanes then
+    return nil, ("panels: %d panes (a text pane for each panel whose widgets change, and one "
+                 .. "for each log), %d at most"):format(#panes, config.platform.MaxPanes)
+  end
+  local drawn, why
+  arrive = function()
+    arrive = nil
+    drawn, why = pcall(take_on, list, by_name, tree, owner)
+  end
+  local done, err = screen.layout(panes)
+  if not done then return nil, err end          -- (the screen and the panels as they were)
+  if arrive then arrive() end           -- (a script's handler before ours ended the hook)
+  if not drawn then error(why, 0) end
+  arm()
   -- the menu views (the keys work the menus as a view shows them:
   -- menukeys.lua; one too narrow to show any is none), the first console
   local views, first = 0, nil
@@ -1687,7 +1696,7 @@ show = function(tree, owner)
   if showing then return nil, "panels: shown again while being shown (from a widget?)" end
   showing = true
   local ok, done, err = hooks.as(owner, lay_out, tree, owner)
-  showing = false
+  showing, arrive = false, nil
   if ok then return done, err end
   forget()
   screen.layout()                       -- (the setting's)
@@ -1792,13 +1801,14 @@ end
 actions.register("table_page_up", paging(-1), false)
 actions.register("table_page_down", paging(1), false)
 
--- The background drawn again (screen.redraw), or a layout not ours: the
--- panels gone
+-- The background cleared: for our own new layout, the background drawn
+-- again (screen.redraw), or a layout not ours (the panels gone). Before the
+-- scripts' handlers, which draw over the frames
 hooks.on("screen.layout", function(panes)
-  if showing or not shown then return end
-  if panes ~= shown.panes then covered = nil forget() return end
-  fault.call("panels frames", draw_background)
-end, { name = "panels", owner = false })
+  if arrive then arrive()
+  elseif shown and panes == shown.panes then fault.call("panels frames", draw_background)
+  elseif shown and not showing then covered = nil forget() end
+end, { name = "panels", owner = false, order = -1000 })
 config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
   if shown then relayout("the margins changed") end
 end)

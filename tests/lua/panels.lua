@@ -33,6 +33,9 @@
 --      over StepMs are warned of once a layout.
 --  11. A cover whose layout beneath no longer fits (the margins changed):
 --      uncovered, the setting's layout, not the cover still.
+--  12. What a script's screen.layout handler draws on a frame stays, when
+--      the panels are shown as when the background is drawn again, and it
+--      finds the new panels.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -43,6 +46,7 @@ local config = require "config"
 local fault = require "fault"
 local actions = require "actions"
 local sched = require "sched"
+local hooks = require "hooks"
 local ffi = require "ffi"
 local midi = require "midi"
 local keycodes = require "keycodes"
@@ -548,6 +552,22 @@ function M.run(log)
     check(not panels.covered() and panels.get("cover") == nil and screen.pane("log") ~= nil,
           "the cover gone, the setting's layout shown")
     config.set("screen.margin_y", 0)
+
+    -- 12. a script's drawing on a frame
+    local found
+    local function drawing()
+      found = panels.get("framed")
+      screen.text(20, 0, "mine", "yellow")
+    end
+    hooks.on("screen.layout", drawing, "t_panels")
+    ok = panels.show { name = "framed", title = "F" }
+    check(ok and found and found == panels.get("framed"), "the handler finds the panels shown")
+    same(screen.background:read(19, 0, 6), "\196mine\196", "drawn over the frame when shown")
+    local drawn = T.md_test_screen_hash()
+    screen.redraw()
+    check(T.md_test_screen_hash() == drawn, "the same drawn again")
+    hooks.off("screen.layout", drawing)
+    same(screen.background:read(19, 0, 6), ("\196"):rep(6), "gone with its handler")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

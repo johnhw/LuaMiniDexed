@@ -20,7 +20,9 @@
 --      screenui.HoldMs. Page Up alone is still program up.
 --   5. A panels log named "log" (as hdmilayout.lua's): its pane "log.log"
 --      paged, the mark on its frame's top line; a background redrawn keeps
---      the mark; a relayout of the same place keeps it (SC4).
+--      the mark; a relayout of the same place keeps it (SC4), and so does
+--      another layout over it, gone again (the help page's), which starts
+--      HoldMs again.
 --   6. The keys' overlaps: with no log shown, Shift+Page Up and Down
 --      change the program (as without Shift), and with no table shown
 --      Ctrl+Page Up and Down do nothing; in the
@@ -281,6 +283,18 @@ function M.run(log)
     check("then following", lp:back(), 0)
     check("the frame without the mark", screen.background:read(lp.x, top, lp.w):find("paged", 1, true),
           nil)
+    actions.run("log_page_up")
+    check("covered by panels with no log", panels.cover { name = "cover", title = "Cover" }, true)
+    check("no mark on them", screen.background:read(lp.x, top, lp.w):find("paged", 1, true), nil)
+    screenui.HoldMs = 300
+    check("uncovered", panels.uncover(), true)
+    lp = screen.pane("log.log")
+    check("still paged", lp:back(), lp.h - 1)
+    check("and its mark again", (screen.background:read(lp.x + lp.w - #text, lp.y - 1, #text)), text)
+    ok_("following after HoldMs", waits(function() return lp:back() == 0 end, 2000))
+    check("the frame without the mark again",
+          screen.background:read(lp.x, top, lp.w):find("paged", 1, true), nil)
+    screenui.HoldMs = saved.hold
     panels.set_theme(nil)
     screen.layout({})
     local back, why = screenui.page_log(1)
