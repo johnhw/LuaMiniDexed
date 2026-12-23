@@ -45,6 +45,35 @@ Each is described [further down](#features-in-detail).
 
 ![The patch editor: TG 1 of a performance, with its voice, operators and envelopes](docs/images/patch_editor.png)
 
+**In Lua:** a whole arpeggiator. Hold a chord, and its notes play one at a time, in time with the music.
+
+```lua
+local hooks = require "hooks"
+local midi = require "midi"
+local tempo = require "tempo"
+
+local held = {}                 -- the keys that are down
+local note = 0
+
+hooks.on("midi.note_on", function(channel, key)
+  held[key] = true
+  return true                   -- don't play the chord itself
+end)
+
+hooks.on("midi.note_off", function(channel, key)
+  held[key] = nil
+end)
+
+tempo.every(1/4, function()     -- on every sixteenth note
+  if next(held) == nil then return end
+  repeat note = (note + 1) % 128 until held[note]
+  midi.note_on(1, note, 100)
+  midi.note_off(1, note, tempo.ms(1/8))
+end)
+```
+
+Save it in `lua/scripts/` on the card and it runs from the next start, or send it over MIDI or the network to run at once. [More to try](examples/scripts/).
+
 ## What you need
 
 - **A Raspberry Pi, ideally a Pi 4** (32 TGs). A Pi 5 or 400 plays 32 too, a Pi 2, 3 or Zero 2 plays 8, and a Pi 1 or Zero plays one. Testing has focused on the Pi 4, so other models may have issues.
