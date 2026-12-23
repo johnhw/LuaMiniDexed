@@ -81,7 +81,7 @@ A browser-based editor for whole performances, not just single voices. It runs t
 - Undo and redo of every change.
 - Values can be dragged, or typed as numbers or simple sums.
 - Unison: fill every TG with copies of one, detuned.
-- Themes: DOS (the default), Plain (light or dark), Synth, Soft, DX7 (an 80s synth panel), Console (a 1970s minicomputer front panel), Amber (a monochrome amber text screen) and Bevel (DOS's light and shadow made modern: floating panels, deep keys, milled sliders).
+- Themes: DOS (the default), Plain (light or dark), Synth, Soft, DX7 (an 80s synth panel), Console (a 1970s minicomputer front panel), Amber (a monochrome amber text screen), Bevel (DOS's light and shadow made modern: floating panels, deep keys, milled sliders) and Grand Tourer (a luxury car's dashboard: burr walnut, chrome, cream hide). Layouts: Standard, Wide, and Phone for a small touch screen.
 - It reads and writes performances and single TGs as JSON, which the Pi loads like its own performance files, and DX7 voice and bank SysEx (`.syx`).
 - **Pi over MIDI** sends the performance to the Pi over MIDI (USB or a MIDI interface), where it plays at once and can be saved on the card as a new performance. It also gets the Pi's performance back, and sends the Pi scripts.
 
