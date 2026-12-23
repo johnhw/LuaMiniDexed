@@ -1,4 +1,4 @@
--- Test of the HDMI screen's Lua side (lua/screen.lua, notes/hdmi.md §4).
+-- Test of the HDMI screen's Lua side (lua/screen.lua, notes/hdmi.md).
 -- Run with the console command "test screenlua".
 --
 -- With the log held off the panes (only injected lines reach them):

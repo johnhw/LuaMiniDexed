@@ -2,7 +2,7 @@
 -- filter of its own: native.test's md_test_filter_bench) over 2000 blocks of
 -- 64 frames of noise, three times, with the ns a sample and a hash of the
 -- output. The classic filter's rows keep their figures and hashes from build
--- to build: a change that makes them slower is a regression (wishlist §6).
+-- to build: a change that makes them slower is a regression (notes/performance.md).
 --
 -- Usage: tools/deploy.py put tests/hw/filterbench.lua lua/filterbench.lua,
 -- then on the console: lua dofile "SD:/lua/filterbench.lua" (a module put after

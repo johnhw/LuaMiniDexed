@@ -204,7 +204,7 @@ private:
 	unsigned m_nQueueSizeFrames;
 
 	// The second output (sound.also_hdmi): the device's sound resampled
-	// to HDMI's clock (notes/hdmi-audio.md). Made at boot; then core 1
+	// to HDMI's clock (notes/hdmi.md). Made at boot; then core 1
 	// writes it and owns the resampler and the buffers, and publishes the
 	// counts (volatile, each a word) that core 0 reads (GetHDMIInfo)
 	static const unsigned HDMIChunkSize = 2 * CDriftResampler::DMAFrames;	// samples

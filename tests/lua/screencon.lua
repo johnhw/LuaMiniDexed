@@ -1,5 +1,5 @@
 -- Test of the screen's Lua console (screenconsole.lua, lineedit.lua,
--- panels.console; notes/hdmi-menu.md §12.1). Run with the console command
+-- panels.console; notes/hdmi.md). Run with the console command
 -- "test screencon".
 --
 --   1. The line editor alone: typing, moving by character and word, the

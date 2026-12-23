@@ -1,5 +1,5 @@
 -- editor-vectors.lua: the patch editor's golden vectors for DX7 files
--- (notes/patch_editor_plan.md, section 7): what the Pi's own code
+-- (notes/patch_editor.md): what the Pi's own code
 -- (patch.lua, voices.lua, tx81z.lua) gives, for the editor's JavaScript
 -- (patch_editor/site/js/dx7.js) to give the same. As JSON:
 --

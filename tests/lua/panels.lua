@@ -1,4 +1,4 @@
--- Test of the screen's panels and widgets (lua/panels.lua, notes/hdmi-menu.md §7, §10a).
+-- Test of the screen's panels and widgets (lua/panels.lua, notes/hdmi.md).
 -- Run with the console command "test panels".
 --
 -- With the log held off the panes:

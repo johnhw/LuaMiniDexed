@@ -1,8 +1,8 @@
 //
 // eventlog.h
 //
-// What the TGs were given, kept while recording (notes/recording-wishlist.md
-// §5b): each key down and up, control and parameter change, with its frame
+// What the TGs were given, kept while recording (notes/recording.md,
+// The files): each key down and up, control and parameter change, with its frame
 // on the recording's clock, in a ring the main loop set aside. Saved with
 // the WAV as the TGs' tracks of its MIDI file (lua/record.lua).
 //

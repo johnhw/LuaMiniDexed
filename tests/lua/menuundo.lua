@@ -1,5 +1,5 @@
 -- Test of undo and redo of the changes made through the menus (lua/menu.lua:
--- menu.undo, menu.redo; notes/hdmi-menu.md §4). Run with the console command
+-- menu.undo, menu.redo; notes/hdmi.md). Run with the console command
 -- "test menuundo".
 --
 --   1. A value's steps: undone and redone one at a time (each its own

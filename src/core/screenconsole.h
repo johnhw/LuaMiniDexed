@@ -27,7 +27,7 @@
 // shown again, when every cell is drawn again and sent out once all are.
 // A frame that comes while the DMA still runs waits for the next. The CPU
 // never copies to the framebuffer (it competes with the audio for memory:
-// notes/hdmi.md §9.5), but in a panic.
+// notes/hdmi.md), but in a panic.
 //
 // Without Start (screen.enabled false, or no framebuffer) nothing of this
 // runs: Update () is one test, the log is not taken, and the Lua calls do
@@ -66,7 +66,7 @@ class CDMAChannel;
 class CScreenConsole : public CDevice
 {
 public:
-	static const unsigned Width = 1920;		// pixels (notes/hdmi.md §3.1)
+	static const unsigned Width = 1920;		// pixels (notes/hdmi.md)
 	static const unsigned Height = 1080;
 	static const unsigned CellWidth = ConsoleFontWidth;
 	static const unsigned CellHeight = ConsoleFontHeight;
@@ -208,7 +208,7 @@ private:
 	static const unsigned MinWrapText = 24;
 	static constexpr float MaxEase = 8.0f;
 	// The cells a frame draws at most: the CPU's writes to RAM in a burst
-	// (360 bytes a cell), which the audio cores feel (notes/hdmi.md §9.6);
+	// (360 bytes a cell), which the audio cores feel (notes/hdmi.md);
 	// 12 rows (830 KB): a whole screen takes 5 frames
 	static const unsigned MaxCellsPerFrame = Columns * 12;
 	static const unsigned MaxTime = 12, MaxSource = 24;

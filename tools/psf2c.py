@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# The HDMI console's font (notes/hdmi.md §3.7) from a PSF console font: all
+# The HDMI console's font (notes/hdmi.md) from a PSF console font: all
 # 256 characters of code page 437 in their DOS places, as a C++ array
 # (src/core/consolefont.cpp, and its header, consolefont.h, beside it). The
 # PSF's Unicode table says which glyph is which character. A line, block or
@@ -180,7 +180,7 @@ def main():
         if 2 in arms and plain is not None and table[byte] == table[plain]:
             single.append(byte)
     out = []
-    out.append("// consolefont.cpp: the HDMI console's font (notes/hdmi.md §3.7), all 256")
+    out.append("// consolefont.cpp: the HDMI console's font (notes/hdmi.md), all 256")
     out.append("// characters of code page 437 in their places, %dx%d pixels." % (width, height))
     out.append("// Made by tools/psf2c.py from %s; do not edit." % ", ".join(f.split("/")[-1] for f in a.fonts))
     if a.name:
@@ -219,7 +219,7 @@ def main():
 
 
 def write_font_h(path, width, height):
-    out = ["// consolefont.h: the HDMI console's font (notes/hdmi.md §3.7): 256 glyphs,",
+    out = ["// consolefont.h: the HDMI console's font (notes/hdmi.md): 256 glyphs,",
            "// code page 437, %dx%d pixels, one 16-bit word a row (the leftmost pixel" % (width, height),
            "// the top bit). Made by tools/psf2c.py with consolefont.cpp; do not edit.",
            "// The glyphs' origin and licence: consolefont.cpp's header.",

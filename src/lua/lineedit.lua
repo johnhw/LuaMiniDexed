@@ -1,6 +1,6 @@
 -- lineedit.lua: a line editor for typed keys (USB HID codes, as a PC
 -- keyboard sends them), with history: the screen's Lua console uses it
--- (notes/hdmi-menu.md §12.1). It draws nothing: view() gives what to show.
+-- (notes/hdmi.md). It draws nothing: view() gives what to show.
 --
 --   local ed = lineedit.new({ history = n, max = m })   n lines kept
 --                        (default lineedit.History, read when one is

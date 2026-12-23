@@ -143,7 +143,7 @@ For a clean refresh, every time:
    clock. `-s` adds a soak (every note struck again twice a second, a 3 MB
    file to the card and back over FTP all the while; `-q` without the FTP,
    `-H` with the notes held). It restores the card's files afterwards. The
-   figures measured are in `testing.md` (What the Pi 4 has shown).
+   figures measured are in `performance.md`.
    - A soak needs `fast=true` in `cmdline.txt`: without it, the first time
      the SoC passes `socmaxtemp` (default 60 C, after about a minute)
      Circle sets 600 MHz for good, and every chunk takes about 2.5 times as

@@ -1,5 +1,5 @@
 -- menukeys.lua: a PC keyboard's keys on the menus while a view of them is on
--- the screen (panels.menu; notes/hdmi-menu.md §3, §5). pckeyboard.lua hands
+-- the screen (panels.menu; notes/hdmi.md). pckeyboard.lua hands
 -- each key pressed here first; what is not used here plays or runs its
 -- action as ever. Without a view the keys are pckeyboard.lua's alone.
 --

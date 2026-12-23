@@ -34,7 +34,7 @@
 -- number if it is omni or off): its notes; the pedals (CC 64, 66, 69), the
 -- mod wheel (1), breath (2), foot (4), aftertouch (channel pressure),
 -- notes off (123), the panic (120); pitch bend, volume (7), expression (11)
--- and pan (10). Other parameter changes are not in it (§5c).
+-- and pan (10). Other parameter changes are not in it (notes/open.md).
 --
 -- Each track ends with what was still held let go, at the WAV's end: a note
 -- off for each note still on, and the pedals (64, 66, 69) up, so that a DAW

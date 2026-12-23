@@ -1,0 +1,85 @@
+# What is open
+
+Everything unfinished, untried or undecided, in one place. Take an item out when it is
+done; the commit says how. How things came to be is in `history.md`.
+
+## To judge by ear
+
+- **The plate reverb**, now that it is modulated (it never was before 23 December 2026). It
+  is the default sound.
+- **The new filters:** the drive and resonance mappings (`NL_*` in `PluginFx.cpp`), and
+  whether the ladder's drive should keep the loudness (it now raises it). Oversampling only
+  if the aliasing is objectionable.
+- **The morph waves**, on the Pi.
+- **The waves' amount against velocity:** a straight line now, or a curve (one line to change).
+- **HDMI sound** through a monitor's speakers.
+
+## Not tried on real hardware
+
+- **Any Pi but the Pi 4.** The Pi 3 runs in QEMU only. The Pi 5's kernel, with its own I2C,
+  has never booted. The Pi 1, 2 and Zero builds, which have no JIT, have never run. The wave
+  table slots were sized on a Pi 4 only.
+- **The screen with a PC keyboard:** the menus, the console and paging.
+- **Displays and controls:** the I2C and SPI displays with the quicker drivers
+  (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`), encoders, the reset button.
+- **MIDI in** over USB, RTP and UDP; RTP on a network that reorders packets.
+- **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
+  in a save, an empty card reader.
+- **`sdfast=1`** on .233: a card that failed at 50 MHz there could not be recovered with
+  nobody at the Pi.
+- **The CPU guard on a hot or overloaded Pi.** Still to do with `load.sh`: a load past 90% of
+  a chunk (notes taken away, none late, and back after 30 s, without flapping), and a Pi
+  taken past 72 °C (it cools before 78 °C and the clock never drops).
+- **The patch editor's Phone layout** on a phone, and in Safari.
+
+## Known problems
+
+- **Main-loop steps** of 10-25 ms remain, and notes wait for them (`performance.md`).
+- **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
+- **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
+  constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
+- **A panic on an audio core** can draw while core 0 is inside a frame: garbled at worst.
+- **`md_tg_notes`** takes each TG's render lock at the frame rate. A snapshot from the audio
+  core would avoid it.
+- **A response or wave no script here defines** is saved as linear or sine.
+- **After the help page falls back** to a plain layout, the dashboard has to be loaded again.
+- **Small things on the screen:** `+5` typed on a value shown with an exponent fails; End on
+  Voice Bank does nothing; a key's repeat keeps its first modifiers.
+- **Tests that can fail on a busy host:** `debug`, `boot`'s release case, `watchdog`, `record`,
+  `screen`, `screenfault`. Run the suite on an idle one.
+- **QEMU's console** takes 2 KB a command file (Circle's receive ring).
+- **.233's card** has a 256 MB file system with 512-byte clusters, so recordings save slowly.
+
+## To measure on the Pi before changing
+
+- Finished notes are retired only when Lua asks (ENGINE-10).
+- FTP downloads are read in pieces that do not line up with sectors (net-12).
+- `display.Chunk`, for the quicker HD44780.
+
+## Undecided
+
+- **The settings transcript:** each recording with every change to a setting while it was
+  made. On ice (the user, 23 December 2026: the use is not clear).
+  - A readable record, or an exact re-render? They need different work.
+  - The engine's event hook already sees TG parameters. Voices, effects and curves would
+    need about a dozen more hook points.
+  - The cheap middle way: write the TG parameter changes the MIDI file leaves out, which are
+    in the ring already, as text beside it.
+- **HDMI sound on whenever the screen is on:** a policy for the user.
+- **EG shift at release, and the fixed mode at the 0.5 multiples** (TX81Z): no source found,
+  so ours are choices.
+
+## Ideas
+
+- **The table modes** (wavetable, phase distortion, waveshaper): designed in `synth.md`, the
+  next piece of synth work.
+- **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
+- **The editor:** a live link to the Pi; playing key curves and scripts' algorithms.
+- **The screen:** designs from REXPaint (`tools/rex2lua.py`: a `.xp` is gzip, an int32
+  version, the layer count, then each layer's width, height, and cells by column: uint32
+  glyph, RGB, RGB); a font from the card; Tab completion in the console; a log line's file
+  and line.
+- **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
+  its ACED.
+- **Tidying that saves nothing by itself:** `menu.lua` split into modules (MENUS-21); the
+  stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).

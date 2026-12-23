@@ -1,5 +1,5 @@
 -- screenconsole.lua: a Lua console on the HDMI screen, typed on a PC
--- keyboard (notes/hdmi-menu.md §12.1). Its place is a panel with
+-- keyboard (notes/hdmi.md). Its place is a panel with
 -- panels.console() (a log with an input row); panels.lua attaches it when
 -- one is shown, and takes it away when the panels go.
 --

@@ -1,5 +1,5 @@
 -- Test of the keyboard widget (panels.keys, panels.notes) and its source,
--- md_tg_notes (notes/hdmi-menu.md §12.2). Run with the console command
+-- md_tg_notes (notes/hdmi.md). Run with the console command
 -- "test keys".
 --
 --   1. The keys laid out: 88 as a piano in 3 rows (the white keys 3 columns

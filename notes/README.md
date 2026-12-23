@@ -2,52 +2,52 @@
 
 For people working on this MiniDexed. Users want `docs/` and the top-level `README.md`.
 
-| File | What |
+**New here?** Read `design.md`, then `coding.md`, then `build.md`. **Looking for something
+to do?** `open.md`.
+
+## How it is built
+
+| Note | What |
 |---|---|
-| `design.md` | how it is built: the C++/Lua split and why, the main loop, robustness, scripts, settings, conventions, decisions, open problems |
-| `coding.md` | the coding standard: Lua and C++ layout, names, errors, logging, settings, ownership, hot paths |
-| `waves.md` | the design of the operator waves and the TX81Z operator features (the code cites its sections) |
-| `build.md` | building (QEMU and every Pi model), refreshing a Pi during development, LuaJIT on bare metal, debugging, boot time |
-| `code-review.md` | what a code review here is for and looks for, the kinds asked for, how a thorough one is run |
-| `review-2026-12.md` | the review of 23 December 2026: the worst it found, what the user decided, what is left |
-| `bug-hunt.md` | how to run a bug hunt: the goal, the plan, find-then-fix, the fix list, the classes of failure, the tools, the hunters' brief |
-| `testing.md` | the test approach, the host and hardware tests, what the Pi 4 has shown, what is untested |
-| `releasing.md` | the release checklist and packaging |
-| `hdmi.md`, `hdmi-menu.md`, `hdmi-progress.md` | the HDMI console: the plan and measurements; the on-screen menu and widgets; where the work stands |
-| `hdmi-audio.md` | HDMI as a second sound output beside the DAC: the drift resampler, its queue, what was measured |
-| `hdmi-layout/` | the user's stretched screen layout (`pilayout-wide`: REXPaint `.xp`, as text, and a screendump), the guide for the panels (`hdmi-menu.md` §10a) |
-| `patch_editor.md`, `patch_editor_plan.md` | the patch editor: the brief, the decisions and Stage 1's results; then the plan it was built to |
-| `recording.md` | recording the output to RAM and saving it as a float WAV: the plan (modes, the save, the steps) |
-| `recording-wishlist.md` | recording's follow-ups: what is built (dry recording, BWF times, names, USB drives, MIDI and the patch beside the WAV), what is not yet tried, and the settings transcript (5c), on ice |
-| `upstream_patches.md` | the changes applied to Circle, Synth_Dexed and LuaJIT (`src/patches/`): what each does, why, and what checked it |
-| `synth-wishlist.md` | the synth engine's extensions in the DX7's spirit (operator features, filters, CZ-style waves): §1-8 built, §9 planned; what each built and left |
-| `plan-2026-12.md` | the checklist of the unsupervised run of 22 December 2026 (the bug hunt's fix list, gamepad, synth), with its rules |
-| `sync-to-build-clone.sh`, `build-hw-all.sh`, `make-hw-sd.sh` | the build clone's sync, every model's kernels, a Pi 4 development card |
+| `design.md` | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
+| `synth.md` | what the engine has beyond a DX7, and the design of what comes next |
+| `waves.md` | the operator waves and TX81Z features (the code cites its section numbers) |
+| `hdmi.md` | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
+| `recording.md` | recording to RAM, the fast save, the files beside it |
+| `patch_editor.md` | the editor in the browser, and how it is kept in step with the Pi |
+| `upstream_patches.md` | our changes to Circle, Synth_Dexed and LuaJIT, one by one |
 
-## How it got here
+## How to work on it
 
-This fork began on 15 November 2026 from upstream MiniDexed (probonopd's, 3f0fb34). The
-work, 8–15 December 2026:
+| Note | What |
+|---|---|
+| `coding.md` | the coding standard, Lua and C++ |
+| `build.md` | building for QEMU and every Pi, refreshing a Pi, debugging |
+| `testing.md` | what to test when, and the rules for the real Pi |
+| `performance.md` | the speed rule, the tools, every measurement |
+| `code-review.md` | what a review looks for and how one is run |
+| `bug-hunt.md` | how a bug hunt is run |
+| `releasing.md` | the release checklist |
 
-1. **The move to Lua (CLAUDE.md's Steps 1–11).** LuaJIT on bare metal; the settings,
-   performances, voice banks, MIDI dispatch, buttons, menus, display, network bring-up
-   and boot moved to Lua one at a time, each checked against the C++ it replaced, then
-   the C++ removed. Then scripts from SD and SysEx with hooks, robustness (fault
-   isolation, panic, watchdog, full reset), the MIDI parser back in C++, a scheduler,
-   curves and click-free mixer ramps, and the ini files replaced by Lua files with a
-   converter.
-2. **Fixes and features on the way:** the original's quirks (MIDI parsing, USB SysEx,
-   buttons, menus, banks), many of upstream's open issues, microtuning, new effects
-   (Dattorro reverb, feedback delay, chorus, EQ), modulation matrix, tempo, MIDI learn,
-   a telnet console, I2C and SPI for scripts.
-3. **Reviews and a hardware pass** on a Pi 4, which found and fixed what QEMU could not
-   show (SD stalls, memory, FTP and telnet edge cases).
-4. **Operator waves:** the TX81Z's waveforms and frequency system, harmonic blends and
-   tables, noise.
+## Where it stands
 
-Releases are the `lua-*` tags (`git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-*'`).
-Upstream is not followed: the changes are too wide to merge either way.
+| Note | What |
+|---|---|
+| `open.md` | everything unfinished, untried or undecided |
+| `history.md` | what was done when, the last review, where the old plans are |
 
-The full plans and records of that work (`devplan.md`, `lua-plan.md`, `refinements.md`,
-`debug_plan.md`, `hw-test-pass.md`, `waveforms-plan.md`, and the shelved
-`algorithms-plan.md`) are in git history: `git show db474ca:notes/devplan.md`.
+## Scripts and pictures
+
+`sync-to-build-clone.sh` (the tree to a build clone), `build-hw-all.sh` (every model's
+kernel), `make-hw-sd.sh` (a Pi 4 development card), `toolchain.sh` (sourced by the build
+scripts). `hdmi-layout/` is the user's sketch of the dashboard.
+
+## Keeping them neat
+
+- **One note a subject, saying what is so now.** Rewrite the paragraph; don't add a dated one
+  below it.
+- **What is unfinished goes in `open.md`** only, and comes out when it is done.
+- **Measurements go in `performance.md`**, unless they belong to one subject's note.
+- A plan or a progress log lives while the work does. Then its reasons go into the subject's
+  note and it is deleted: git keeps it, and `history.md` says where.
+- What a user needs goes in `docs/`, and what a function takes in its module's header.

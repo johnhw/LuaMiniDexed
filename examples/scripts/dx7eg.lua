@@ -31,7 +31,7 @@
 -- chunk 256): within about 0.5 dB of the engine's levels, 0.2 dB on
 -- average, past an attack's first few ms. Left out: the DX7II's EG shift, and the amplitude
 -- modulation's depth (it follows the operator's own EG, now at the top).
--- notes/synth-wishlist.md §8 has the measurements.
+-- notes/synth.md (Modulation) has the measurements.
 
 local floor, min = math.floor, math.min
 local voices = require "voices"

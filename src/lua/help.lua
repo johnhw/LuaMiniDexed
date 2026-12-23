@@ -16,7 +16,7 @@
 --
 -- KEEP THIS UP TO DATE (test menukeys has each key bound named here, but
 -- cannot tell if what is said of it is true): the keys here are pckeyboard.lua's, menukeys.lua's,
--- lineedit.lua's and screenconsole.lua's (notes/hdmi-progress.md). Only
+-- lineedit.lua's and screenconsole.lua's (notes/hdmi.md). Only
 -- how to use the screen: nothing of the menus' structure or the Lua API,
 -- which change.
 

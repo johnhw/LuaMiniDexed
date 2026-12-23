@@ -1,4 +1,4 @@
--- screen.lua: the HDMI console (notes/hdmi.md §4; C++: core/screenconsole.cpp).
+-- screen.lua: the HDMI console (notes/hdmi.md; C++: core/screenconsole.cpp).
 --
 -- The screen is a grid of cells (192 x 60 at 1080p), counted from 0, each a
 -- character of code page 437 in a colour. A layout splits it into panes, up

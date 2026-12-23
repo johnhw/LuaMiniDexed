@@ -260,7 +260,7 @@ spectrum falls 12 dB an octave above about the rate).
 
 ### 2.6 Morph waves (p1: the mix, p2: the tables' parameter)
 
-Wishlist §7. A morph wave has two harmonic tables and plays them mixed:
+A morph wave has two harmonic tables and plays them mixed:
 `a + (b - a) m`, m the operator's amount (p1, 0-99, as 0 to 1).
 
 - **The amount is the blends' amount**, so velocity (`amount_velocity`) and the
@@ -276,7 +276,7 @@ Wishlist §7. A morph wave has two harmonic tables and plays them mixed:
 - **The built-in ones are CZ-styled:** the sine to a saw, a square, a quarter-duty pulse
   or a double sine (ids 20-23). They're not the CZ's phase distortion: a crossfade
   adds the shape's harmonics together, in proportion, where the CZ's DCW brings the
-  higher ones in later. A morph through more than two tables would come closer.
+  higher ones in later (`synth.md`, the table modes, would).
 - **Scripts:** `waves.define_morph(name, a, b, param2, label)`; a and b are lists of
   amplitudes or functions of p2.
 - **The engine** (`synth-dexed-morph.diff`): `Dexed::op_table2`, after everything else
@@ -398,7 +398,7 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
 
 ### 4.4 The table cache
 
-- **Slots:** tables live in a fixed set of slots, at first 32 × 8 KB = 256 KB.
+- **Slots:** tables live in a fixed set of slots, 64 × 8 KB = 512 KB.
   - Lua keys each slot by its wave and parameters. Two operators or TGs with the same
     table share one slot.
   - When none is free, the least recently used unreferenced slot is reused.
@@ -621,22 +621,6 @@ NEON.
   for the instruction cache. Avoid one kernel per (wave × feedback × add) combination
   where a runtime argument does the job.
 
-## 9. Still open
+## 9. Still open, and later
 
-- **The TX81Z's EG shift at release, and its fixed mode for the 0.5 multiples:** we
-  haven't found sources for either (§2.4). Ours are deliberate choices, which a real
-  TX81Z could settle.
-- **Whether the amount's velocity response feels right as a straight line**, or wants
-  a curve. That's a one-line change in the engine's amount table, to decide by playing.
-- **Is 32 slots the right table cache on a Pi 3 at 8 TGs?** Only a Pi 4 was
-  measured.
-
-## 10. Later
-
-- **More of the TX81Z's ACED**, such as its "reverb" release setting, as format
-  version 2, if wanted.
-- **Tables chosen per octave** (mipmaps), if aliasing turns out to matter.
-- **Importing TX81Z voices** (VCED + ACED, 4 operators) into 6: possible for a few
-  algorithms, as a converter in `tools/`.
-- **FS1R-style formant ("frmt") operators** and their unvoiced noise: a different
-  synthesis, not a wave.
+In `open.md`; the table modes that follow from §2.6 are designed in `synth.md`.

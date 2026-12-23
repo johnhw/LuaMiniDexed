@@ -207,7 +207,7 @@ severity, source, message and time (empty from `WriteNoAlloc`), before the line 
 the log's device. The handler runs in the writer's context: any core, a task or an IRQ.
 
 **Why:** the HDMI console (`core/screenconsole.cpp`) shows the log in panes, filtered
-and coloured by severity and source (`notes/hdmi.md` §9.6). Circle's logger gave only
+and coloured by severity and source (`notes/hdmi.md`). Circle's logger gave only
 the formatted text to its target device, which would have meant parsing it back.
 
 **Checked by:** every boot with the screen on: the log in its panes, in QEMU
@@ -227,8 +227,8 @@ defaults that keep the old behaviour:
   the strided range).
 
 **Why:** the HDMI console scrolls a narrow log pane by one DMA move of its columns
-inside the off-screen pixels: both sides skip the rest of each row (`notes/hdmi.md`
-§9.6, "Scrolling"). And it cleans the rows the CPU drew itself (`CleanChanged`), once
+inside the off-screen pixels: both sides skip the rest of each row (`notes/hdmi.md`,
+The renderer). And it cleans the rows the CPU drew itself (`CleanChanged`), once
 before a frame's moves and its copy out: otherwise each copy cleaned the whole 4 MB
 screen, and the moves chained from the DMA's IRQ would clean in the IRQ.
 

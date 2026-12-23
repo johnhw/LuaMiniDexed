@@ -1,5 +1,5 @@
 -- Test of what a second view of the menus reads and calls (lua/menu.lua,
--- notes/hdmi-menu.md §1): the menu.shown hook, menu.value_at(i) (the values
+-- notes/hdmi.md): the menu.shown hook, menu.value_at(i) (the values
 -- of a list's items), menu.value(), menu.set_value(v) (held to the range,
 -- whole numbers, a bank that is there), a delay in ms, and menukeys.nudge(n,
 -- fine) and menukeys.set_default(); an item that edits any target

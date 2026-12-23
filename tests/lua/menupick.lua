@@ -1,6 +1,6 @@
 -- Test of choosing by name, typing names, detents and key repeat on the
--- menus shown on the screen (lua/menukeys.lua, menuview.lua; notes/hdmi-menu.md
--- §2, §3). Run with the console command "test menupick".
+-- menus shown on the screen (lua/menukeys.lua, menuview.lua; notes/hdmi.md).
+-- Run with the console command "test menupick".
 --
 --   1. A long choice (Channel): Enter opens its list; typing narrows it,
 --      Enter sets the value, Esc closes it.

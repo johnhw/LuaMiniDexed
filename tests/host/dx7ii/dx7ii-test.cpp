@@ -1,6 +1,6 @@
 // Host test of the DX7II's and TX802's voice features in Synth_Dexed's
-// Dx7Note (the operator extension's version 2 bytes; notes/plan-2026-12.md,
-// Phase D). Run by dx7ii-test.sh. Exit status 0 if all hold.
+// Dx7Note (the operator extension's version 2 bytes; notes/synth.md,
+// From the DX7II and TX802). Run by dx7ii-test.sh. Exit status 0 if all hold.
 //
 // - none of them set (the extension all 0, or none): sample for sample as
 //   a DX7 voice;

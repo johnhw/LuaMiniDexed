@@ -1,0 +1,60 @@
+# How it got here
+
+This fork began on 15 November 2026 from upstream MiniDexed (probonopd's, 3f0fb34).
+Upstream is not followed: the changes are too wide to merge either way. Releases are the
+`lua-*` tags (`git tag -l --format='%(refname:short) %(creatordate:short)' 'lua-*'`).
+
+## December 2026
+
+| When | What |
+|---|---|
+| 8-15 | **The move to Lua** (CLAUDE.md's Steps 1-11): each part checked against the C++ it replaced, then the C++ removed. Scripts, hooks, resets, a scheduler, curves; the ini files replaced |
+| 8-15 | **Features on the way:** the original's quirks and many of upstream's issues fixed; microtuning, new effects, the modulation matrix, MIDI learn, the telnet console; then the operator waves. A pass on a real Pi 4 found what QEMU could not |
+| 16-17 | **The patch editor:** feasibility, three mock-ups with the user's comments, then the rest |
+| 19-21 | **The HDMI screen:** panes, panels, the menus, a console, the dashboard; two reviews and a hunt; seen on a real monitor, merged on the 21st (077736c) |
+| 19-20 | **Speed:** about a fifth less time a note; up to 64 TGs |
+| 21-22 | **A bug hunt** overnight, then a run without the user: its fixes, kernels tried before they are installed (`deploy.py try`), game controllers, the DX7II's features, algorithms from Lua |
+| 22-23 | **Filters, morph waves, feedback loops; recording,** with MIDI, patches and USB drives |
+| 23 | **A code review of everything** (below); the editor's Phone layout |
+
+## The code review of 23 December 2026
+
+Of 21cffd1, by eleven reviewers, one an area; about 140 findings, nearly all fixed, by ten
+agents in branches of their own (b06a773, 57a51c8). The reports are in
+`~/build/review-2026-12-23/`, not in the repository.
+
+**The worst of them:**
+- **Work lost.** An aborted or failed loop recording's save threw the take away. An undone
+  performance load left the other file for Save to overwrite. A Save dropped the TGs past
+  this Pi's count and the data of scripts not loaded. The editor dropped the key curve,
+  random pitch and pitch EG settings from every file.
+- **The sound.** The plate reverb had never been modulated. CC 7 or 11 undid a held
+  modulation of the volume. The CPU guard's cap outlived a full reset. mki and opl clicked
+  where a voice was struck again.
+- **Tests that hid things.** `test robust` had been compared with an empty file since the
+  15th. `qemu/build.sh` kept an old Circle when a patch changed.
+
+**The user's decisions:**
+- A System Reset puts the tuning back to the settings'. What a script sets with `config.set`
+  goes back when it is unloaded. At hook points that only tell, `true` stops nobody.
+- Every script's algorithm is an extended one. `screen.theme` is a setting.
+- FTP's `QUIT` closes and `SITE REBOOT` reboots. The guard on `wpa_supplicant.conf` is a plain
+  check of the name, against reading it and renaming it.
+- A recording is saved in small steps always. A loop whose save failed waits with the take.
+- The menus' tree is a table (`layout.Menus`): a card's own copy of `menu/layout.lua` has to
+  be made again.
+- The editor keeps eight TGs and carries the others unedited.
+- The host tests run in CI. The ini converter's output is frozen.
+
+## The old notes
+
+The plans, logs and progress notes were folded into these files, and are whole in git:
+
+| To read | Command |
+|---|---|
+| the HDMI plan, stage by stage, the menu's design, the progress log | `git show 0e9bb7c:notes/hdmi.md` (`hdmi-menu.md`, `hdmi-progress.md`, `hdmi-audio.md`) |
+| the editor's brief and plan | `git show 0e9bb7c:notes/patch_editor.md` (`patch_editor_plan.md`) |
+| recording's plan and wishlist | `git show 0e9bb7c:notes/recording.md` (`recording-wishlist.md`) |
+| the synth wishlist, and the plan of the 22nd | `git show 0e9bb7c:notes/synth-wishlist.md` (`plan-2026-12.md`) |
+| the move to Lua | `git show db474ca:notes/devplan.md` (`lua-plan.md`, `refinements.md`, `debug_plan.md`, `hw-test-pass.md`, `waveforms-plan.md`) |
+| the shelved plan for algorithms | `git show e7510f4:notes/algorithms-plan.md` |

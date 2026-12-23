@@ -116,8 +116,8 @@ At the end, report:
 - the design questions for the user;
 - the performance results, measured before and after.
 
-Record the lasting parts in `notes/testing.md` (what the Pi has shown) and, where they
-fit, in the wishlists.
+Record the lasting parts: what is left and the design questions in `open.md`, the
+measurements in `performance.md`, the hunt itself in a line or two of `history.md`.
 
 ## Classes of failure to try
 

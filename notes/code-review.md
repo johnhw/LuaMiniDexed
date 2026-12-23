@@ -122,6 +122,6 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    behaviour: a frozen output that changes must be explained by the fix. Lua is LuaJIT
    (Lua 5.1): no `//` or bitwise operators; check each edited file with the host LuaJIT's
    `loadfile`.
-6. **Record it.** Put the results and any open questions in the notes (the area's progress
-   note or the wishlist), and update the docs the fixes changed. Expect another round:
-   reviews have usually been repeated until one turns up only small things.
+6. **Record it.** The worst findings and the user's decisions go in `history.md`, what is
+   left in `open.md`, and what the fixes changed in the subject's note and the docs. Expect
+   another round: reviews have usually been repeated until one turns up only small things.

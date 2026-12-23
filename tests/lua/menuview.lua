@@ -1,5 +1,5 @@
 -- Test of the menus' outline on the screen (lua/menuview.lua, panels.menu;
--- notes/hdmi-menu.md §2, §6). Run with the console command "test menuview".
+-- notes/hdmi.md). Run with the console command "test menuview".
 --
 -- With the log held off the panes, three menu panels (one short enough to
 -- scroll, one inline) follow the menus as the test drives them:

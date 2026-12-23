@@ -1,7 +1,7 @@
 // DX7 files: a voice table (patch.lua's, as the editor's state has it) to
 // the DX7's 156 bytes and back, single voice dumps and 32-voice banks.
-// The Pi's patch.lua and voices.lua written again (notes/patch_editor_plan.md,
-// section 5), the fields and their bytes from the schema; the golden
+// The Pi's patch.lua and voices.lua written again (notes/patch_editor.md,
+// The engine in the browser), the fields and their bytes from the schema; the golden
 // vectors (tests/vectors/dx7.json, from patch.lua itself) check that the
 // two give the same.
 //

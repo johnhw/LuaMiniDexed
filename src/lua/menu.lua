@@ -310,7 +310,7 @@ local function parent_name()
 end
 
 ---------------------------------------------------------------------------
--- Undo and redo (notes/hdmi-menu.md §4): the changes made through the
+-- Undo and redo (notes/hdmi.md): the changes made through the
 -- menus, whichever control made them. A step is { path (the item's screen,
 -- menu.path()), t (us), before, apply = fn(before) } and either
 --   a value's: after, and apply its own setter (note_value), or

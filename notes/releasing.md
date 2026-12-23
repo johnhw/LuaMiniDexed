@@ -39,9 +39,9 @@ All of these must pass on the commit to be released (the head of the branch bein
       - the CPU load test (`tests/hw/load.sh`);
       - **the per-voice cost:** `tests/hw/synthbench.lua` on the Pi 4 (the
         command is at its top) gives ns a note a block for the release's kernel. Run it
-        three times, and record the mean and the total hash in the table below. It is
-        the reference that the next release's synth must not get slower than
-        (`notes/synth-wishlist.md` §5).
+        three times, and record the mean and the total hash in `performance.md`'s
+        table, against the last release's kernel in the same session. It is the
+        reference that the next release's synth must not get slower than (its rule).
 
       - FTP and telnet;
       - **the HDMI screen** (a monitor on HDMI0, the card's `config.txt` as released):
@@ -168,18 +168,3 @@ name then gets the commit's hash, for test builds. It works in this order:
 1. Run `git push origin main VERSION`.
 2. Make a GitHub release from the tag, with the three zips and `SHA256SUMS.txt` attached and
    the readme's first section as its text.
-
-## The per-voice cost of each release
-
-`tests/hw/synthbench.lua` on a Pi 4 (24 voices, 16 notes each, 500 blocks of 64 frames,
-at the card's sample rate): ns a note a block, the mean of three runs or more. Measure it
-for each release (step 1.3.4), against the previous release's kernel on the same Pi at
-the same time, as the Pi's figures drift a little from day to day.
-
-| Release | ns a note a block | Hash | Measured |
-|---|---|---|---|
-| lua-1.4.1 | 2236 (2226-2242) | 350aa0e4 | 2026-12-22, a kernel built from the tag |
-| lua-1.5 | about 1861 | (350aa0e4) | not measured itself: its kernel doesn't come up as a trial boot on the test Pi. f1c484b (after lua-1.5, the same Synth_Dexed patches) 1857-1864, 2026-12-22 |
-| main c0369ac (not a release) | 1867 (1862-1876) | 350aa0e4 | 2026-12-22, after the synth wishlist's sections 1-4 |
-
-lua-1.4.1 to lua-1.5: synth-dexed-speed.diff and newlib at -O2 (`testing.md`).

@@ -1,111 +1,96 @@
-We don't currently have a patch editor. We now are quite far from the original DX7 system (and anyway there isn't really an editor/emulator that simulates multiple TGs)
+# The patch editor
 
-# Stage 1: feasibility
+A static web page that edits a whole performance (voices, TG settings, effects), plays it
+with the Pi's own engine compiled to WebAssembly, and imports, exports and sends it to a
+Pi. The user's side is `docs/patch_editor.md`, and the file format `docs/editor_format.md`.
+This is the design.
 
-We need to determine if producing a web-based patch editor is reasonable. It will be a lot of code and a big maintenance surface. We will not do this unless it is.
+## What was decided
 
-- Can we compile the existing synthesis and export/import functionality to WebAssembly? Creating a separate reimplementation in Javascript of this core is not desirable and we should pause if that is the only viable option.
-- Is the patch editor itself simple enough to be a reasonable part of this project?
+- **No second synthesizer.** The engine is the Pi's C++, compiled. Had that not been
+  possible there would be no editor.
+- **The Pi comes first.** Its Lua may change a little to help the editor, never to become
+  more complex or less friendly.
+- **JSON is an exchange format**, not a second reference: `performance.lua` stays the Pi's
+  own. The editor does not open `performance.lua`, which would need a Lua reader.
+- **No Lua in the editor**, so what scripts define (algorithms 33-128, key curves, their
+  own waves) is kept in the files, but not played as the Pi plays it.
+- **No framework, no npm, no build step** for the site. Emscripten is the only build tool.
+  The built `engine.wasm` and `engine.mjs` are committed, so the site runs from a checkout,
+  a release or any static host.
+- **Eight TGs** are edited; a file's others are carried through unedited.
 
-## Stage 2: planning
+## The Pi's tables drive it
 
-We need a plan for this, including a plan for how we will keep the editor in sync with the RPi system. We need to document the interfaces that are used (if not already) and make sure that serialiasation formats remain compatible.
+What a parameter is (name, range, step, default, choices, units) is never written again for
+the editor:
 
-There are several desiderata:
+| What | From | How it arrives |
+|---|---|---|
+| voice fields, operator extension, TG and performance settings, response curves | `patch.lua`, `voices.lua`, `waves.lua`, `perffile.lua`, `response.lua` | `site/schema.json`, written by `tools/export-editor-schema.lua` |
+| effects, buses, algorithms, TG parameter ids | C++ | asked of the engine at start-up |
 
-- We should be able to import and export standard DX7 patches into individual TGs.
-- We should be able to import/export full TG specifications (inc. waveforms) etc in our custom format.
-- We should be able to import/export entire performances in our custom format (all TGs + effects).
-- Lua scripting is *not* part of the editor and functions that depend on it like microtuning can be ignored for now.
-- We should have a common interface control for all inputs - something like Blender's sliders, that allow variable precision sliding, direct number entry, and *possibly* simple expressions. Discrete controls should have the same look and feel but w/detents + labels. We'll treat values on a large-ish range, like 127 or 64 steps as if they were continuous for the UI purposes.
-- We should have a semantic grouping of one operator, in a portion of a screen.
-- We should have a group of six ops in a TG, and global TG params (like algorithm) on a separate group.
-- Individual TG should be on individual tabs
-- FX should be on their own tab.
-- We will favour a clean, simplistic aesthetic (gray/black/white?) but allow CSS customisation. Ideally the UI layout should be fairly easy to reconfigure via CSS, but at least colour scheme and font.
-- We'll use Comfortaa as the default font.
-- We need to be able to preview the audio, via PC keyboard and ideally via MIDI input (not essential), and through MIDI file upload. 
-- We need full undo/redo functionality.
+`site/layout.json`, written by hand, says which tab and group each goes in. A setting added
+on the Pi appears by itself, in "Other" at worst.
 
-## Stage 3: implementation
-Implement in stages, with human-review in between.
-- Branch to "patch_editor" branch. Keep code separate from the main project (in patch_editor/) but keep docs required for correct interplay in the main notes dir.
-- Port engine to WASM. See if feasible. Go/no go.
-- Performance study of synth engine; test if runs at adequate speed to be usable. Go/no go.
-- UI mockup 1: demo of slider controls. User fbk.
-- UI mockup 2: one TG tab, layout prototyped. User fbk.
-- UI mockup 3: complete UI test. User fbk.
-- Serialisation test: import/export DX7. Autonomous.
-- Serialisation test: import/export our custom formats, round-trip test, and verification that real HW can load.  Autonomous.
-- Audio test: PC keyboard only. User fbk.
-- Implement remaining features. User fbk.
+## The page
 
-# Decisions (16 December 2026)
+- **`js/ui/render.js`** builds the page from the schema and the layout.
+- **One control for every value** (`js/ui/slider.js`), after Blender's: drag, type a number
+  or simple arithmetic, step with Ctrl and the wheel, double-click for the default. The
+  wheel alone scrolls the page. Up to 8 short choices show as buttons, more as a menu.
+  - By touch, a drag up or down scrolls, a tap types at once, an emptied field is the
+    default, and a cancelled drag is put back.
+- **Widgets by hand** only where a slider will not do: the envelopes (`envelope.js`, with
+  `egmodel.js`, a port of the engine's envelope code that the tests hold to its sound), the
+  algorithm's diagram, the voice picker.
+- **Layouts and themes are CSS** (`site/css/`): Wide, Standard, and Phone (`phone.css`: one
+  part of a TG at a time, picked in a foot bar, with the header as a Menu page; swiping
+  strips were tried and dropped). The `Grand Tourer` theme is on the branch
+  `theme-grand-tourer`, not in `main`.
 
-1. Files only: the editor imports and exports files; no live link to the Pi
-   (planning should leave room for one).
-2. and 7. No Lua in the editor. A new reference format (JSON) holds a TG
-   (voice, operator extension, waves, TG settings) or a performance (all
-   TGs and the effects); the Pi gets a small Lua importer and exporter.
-   Whether the editor also opens performance.lua directly: Stage 2.
-3. Sounds the same as the Pi; bit-exact is a nice-to-have. Every engine
-   (msfa, mki, opl) and every effect.
-4. A static site, hosted or a local copy; not served by the Pi.
-5. Emscripten for the engine.
-6. Go if at least four TGs play in real time.
+## State and undo
 
-# Stage 1 results: GO
+The edit is one object, shaped as the file is. Every change goes through one function,
+which clamps it, writes it, records it and tells the engine and the controls. So undo covers
+everything, imports included. A gesture is one step, and the browser keeps the edit between
+visits.
 
-## The engine in WebAssembly
+**Nothing picked over is lost** (`js/library.js`): a voice or performance that another
+replaces is kept and listed.
 
-`patch_editor/wasm/` builds the Pi's own code, unchanged, with Emscripten:
-Synth_Dexed with MiniDexed's patches (all three engines), the TG adapter
-(`src/audio/dexedadapter.h`) and the effects (`src/core/effects.cpp`, plate,
-Dattorro, delay, chorus, EQ, sends and route). What it needed:
+## The engine in the browser
 
-- `shim/`: Circle's spin lock, barriers and timer as no-ops (one thread);
-  the part of `CConfig` the effects use; the dozen CMSIS-DSP functions used,
-  as plain C (CMSIS's arm_sin_f32/arm_cos_f32, the pan law, become sinf/cosf).
-- `engine.cpp`: the chunk's mixing as `CMiniDexed::ProcessSound` does it
-  (about 30 lines) and a small C API. 115 KB of wasm.
+- **Shared, not copied:** `CSynthEngine` (`src/core/synthengine.cpp`) is the synth without
+  the hardware: TGs, voices, waves, curves, effects, mixing. The Pi and the browser compile
+  the same file. `wasm/shim/` stands in for Circle and the few CMSIS functions used;
+  `wasm/engine.cpp` is a small C API. `wasm/build.sh` applies our Synth_Dexed patches itself.
+- **It runs in an AudioWorklet** (`worklet.js`), which the page hands the wasm bytes, so no
+  cross-origin isolation is needed. It sleeps when silent.
+- **`js/sound.js` keeps it in step:** after a change it works out what each part should be,
+  as the Pi's Lua does, and sends only what differs.
+- **Written again in JavaScript**, because the Pi does it in Lua: DX7 packing (`dx7.js`), the
+  file's checks (`perffile.js`), routing and controllers (`midi.js`, `sound.js`), the waves'
+  harmonics and slots (`waves.js`). Golden vectors from the Pi's own Lua test each.
+- **Speed** (one thread of a 4 GHz i7-6700K, 16 voices a TG, every effect): 4 TGs at 17
+  times real time on msfa and 8 on opl; 16 TGs at 4.9 and 2.8.
 
-No JavaScript reimplementation of any synthesis.
+## Kept in step by tests
 
-## Speed (bench.mjs, Node 25, one thread of an i7-6700K at 4 GHz)
+| Risk | Guard |
+|---|---|
+| a setting added on the Pi | `tests/host/editor-schema.sh` fails until the schema is made again |
+| JavaScript drifting from the Lua | `tests/make-vectors.sh`, written by `tools/editor-vectors.lua` from the Pi's modules |
+| a file read differently | the same files through both readers; `tests/lua/perfjson.lua` on the Pi's side |
+| the engine's code changing | the same sources, but **the built engine must be made again** (`releasing.md`) |
+| the help out of date | `help.html` is made from `docs/patch_editor.md`, and a test compares them |
 
-Every voice sounding, a new chord each second, every effect on:
+Run them with `patch_editor/tests/run.sh` (Node 20 or later; the host LuaJIT for the
+vectors). Looks are checked by eye, in headless Chromium at 1440 and 393 px.
 
-| TGs x 16 voices | msfa | mki | opl |
-|---|---|---|---|
-| 1 | 52x real time | 36x | 35x |
-| 4 | 17x | 10x | 8x |
-| 8 | 9x | 5.5x | 5x |
-| 16 | 4.9x | 2.9x | 2.8x |
+## The Pi's side
 
-Four TGs have a large margin; a whole 16-TG performance plays in real time.
-WebAssembly SIMD adds nothing (the operators are integer code).
-
-## The editor's size
-
-About 300 controls, nearly all from tables that exist: the DX7 voice (155),
-the operators' extension, `perffile.lua`'s TG schema (30 rows) and the
-effects' parameter tables (`effects.cpp`). `tools/export-schema.lua` already
-exports the settings' schema for `tools/ini2lua.py`; exporting the editor's
-from the same tables keeps it in step with the Pi. A rough size: 3000-4000
-lines of plain JavaScript and CSS (the slider, panels built from the
-schema, undo/redo, DX7 and JSON files, the AudioWorklet, PC keyboard, Web
-MIDI, a MIDI file player), plus the engine's C API. Reasonable for the
-project, if the panels are built from the schema and not by hand.
-
-## For Stage 2
-
-- The TG settings are applied in C++ (`CMiniDexed::SetTGParam` and
-  `ApplyTGParam`, about 70 lines, but in `minidexed.cpp` with Circle):
-  move them to a Circle-free file that the Pi and the browser both
-  compile, rather than copy them. Some settings are Lua-only on the Pi
-  (`note_filter`, `velocity_range`): small, in the editor's own code.
-- Bit-exactness: the Pi runs NEON operator kernels and CMSIS's table sine
-  for the pan law; the browser runs the C kernels and sinf. To measure
-  against QEMU's output in Stage 3.
-- `build.sh` takes the patched Synth_Dexed from the QEMU build clone; it
-  should apply the patches itself, as `tests/host/waves` does.
+`json.lua` reads and writes JSON; `perfjson.lua` turns a TG or a performance into the file
+and back. Loading goes through `perffile.parse`, as a `performance.lua` does, so the checks,
+warnings and defaults are the same. The voice is always carried whole, never as a bank and
+number, which an editor could not resolve.

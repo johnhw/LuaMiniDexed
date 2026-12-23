@@ -1,4 +1,4 @@
-// consolefont.cpp: the HDMI console's font (notes/hdmi.md §3.7), all 256
+// consolefont.cpp: the HDMI console's font (notes/hdmi.md), all 256
 // characters of code page 437 in their places, 10x18 pixels.
 // Made by tools/psf2c.py from FullGreek-Terminus18x10.psf.gz, Uni3-Terminus18x10.psf.gz, Uni2-Terminus18x10.psf.gz; do not edit.
 //

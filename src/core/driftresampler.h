@@ -6,7 +6,7 @@
 // per million away. Its samples go through this: a cubic (Catmull-Rom)
 // resampler whose rate follows the second output's queue, kept near a
 // target fill by a slow PI loop on its average. The first output's
-// samples are not touched (notes/hdmi-audio.md).
+// samples are not touched (notes/hdmi.md).
 //
 // Header only, no Circle: tests/host/sound/drift-test.cpp runs it
 // against simulated clocks.

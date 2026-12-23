@@ -1,5 +1,5 @@
 -- Test of the PC keyboard on the menus shown on the screen (lua/menukeys.lua,
--- notes/hdmi-menu.md §3, §5). Run with the console command "test menukeys".
+-- notes/hdmi.md). Run with the console command "test menukeys".
 --
 --   1. Without a menu view the keys are pckeyboard.lua's alone.
 --   2. In a list: ↑ ↓ move the highlight as the screen shows it, onto the

@@ -1,4 +1,4 @@
--- panels.lua: the HDMI screen as framed panels of widgets (notes/hdmi-menu.md §7, §10a).
+-- panels.lua: the HDMI screen as framed panels of widgets (notes/hdmi.md).
 --
 -- A layout is a tree: a panel, or a split of the screen into columns or
 -- rows, each part of a fixed size or a share (weight) of what is left. The

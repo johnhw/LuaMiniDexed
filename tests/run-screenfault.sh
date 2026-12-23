@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# The HDMI screen when Lua fails (notes/hdmi.md §3.6, stage 6), with the
+# The HDMI screen when Lua fails (notes/hdmi.md), with the
 # main loop running (tests/lua/screenrobust.lua tests the rest):
 #   - a script leaves a layout, changed colours and a frame rate; a full
 #     reset ("reset"): the setting's layout, the palette's own colours and

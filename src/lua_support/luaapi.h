@@ -205,7 +205,7 @@ class CScreenConsole;
 	} md_loop_info;							\
 									\
 	/* The second sound output, HDMI (md_audio_hdmi; */		\
-	/* notes/hdmi-audio.md); all 0 if it does not run */		\
+	/* notes/hdmi.md); all 0 if it does not run */		\
 	typedef struct md_hdmi_info					\
 	{								\
 		uint32_t running;	/* 1: it runs (sound.also_hdmi) */ \

@@ -2,8 +2,8 @@
 
 This is the design as it stands: what runs in C++, what runs in
 Lua, and why. The user's side is in `docs/`; how to build, test and release is in
-`build.md`, `testing.md` and `releasing.md`; the operator waves have their own design,
-`waves.md`.
+`build.md`, `testing.md` and `releasing.md`. The larger parts have notes of their own:
+`synth.md`, `waves.md`, `hdmi.md`, `recording.md`, `patch_editor.md`.
 
 ## Goals
 
@@ -69,7 +69,7 @@ what a file means) is Lua's.
 - One main loop on core 0. MIDI interrupts queue events; `main.tick()` drains the queue
   and runs its parts in turn (events, scheduled tasks, performance jobs, UI, menus,
   display, network, console). There is no C++ note fast path (decision below): note
-  latency is how long a pass takes (measured: `testing.md`, What the Pi 4 has shown).
+  latency is how long a pass takes (measured: `performance.md`).
 - Slow work runs in steps that let the queue drain: performance load and save, listing
   banks, display writes (only changed characters, a few bytes a pass), SD writes in
   32 KB blocks, I2C transfers with a time limit.
@@ -165,21 +165,8 @@ what a file means) is Lua's.
 8. **Not planned:** a general audio graph, sample-accurate events (64-frame blocks, 1.3 ms,
    are below audible jitter), performance SysEx (PCED: no checkable source for the
    layout). (The display on HDMI and algorithms made in Lua were once here; both are
-   built: `hdmi.md`, `synth-wishlist.md` §2.)
+   built: `hdmi.md`, `synth.md`.)
 
 ## Open problems
 
-1. **Untested hardware.** Only the Pi 4 has run on real hardware. The Pi 3 runs in QEMU
-   only; the Pi 5 kernel (its own I2C, the 6 MB layout) has never booted; the Pi 1, 2 and
-   Zero builds (interpreter only, no JIT) have never run.
-2. **Main-loop steps** of 10–25 ms remain (a sector write, a performance parse, listing a
-   bank, a voice bank's first read); notes wait for them. Measured on the Pi 4: not
-   heard as a problem yet.
-3. **Network MIDI** runs in Circle tasks the main loop schedules, so it waits while Lua
-   holds up the loop. UDP MIDI datagrams are untested (QEMU has no network MIDI input).
-4. **QEMU console input** stops at 2 KB per command file (Circle's receive ring); tests
-   inject long SysEx from files instead.
-5. **The character displays** were busy waits in the main loop: an HD44780 on I2C about
-   0.8 ms a character, an SSD1306 its whole frame (12-23 ms) at every write. Since
-   `circle-hd44780-fast.diff` and `circle-ssd1306-changes.diff` they send only what
-   changed, a few times quicker (host-tested; not yet on the real displays).
+In `open.md`, with everything else unfinished.

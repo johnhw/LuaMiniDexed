@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 #
-# ANSI art (.ans) as a picture for the HDMI screen (notes/hdmi.md §4.3): a Lua
+# ANSI art (.ans) as a picture for the HDMI screen (notes/hdmi.md): a Lua
 # data file of rows of cells, each row its characters (code page 437 bytes)
 # and its attributes, which screen.blit draws and screen.picture loads:
 #

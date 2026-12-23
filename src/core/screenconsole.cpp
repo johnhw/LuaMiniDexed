@@ -34,7 +34,7 @@
 #include <math.h>
 #include <assert.h>
 
-// The VGA colours, in ANSI order (notes/hdmi.md §3.7), as RGB
+// The VGA colours, in ANSI order (notes/hdmi.md), as RGB
 static const u32 VGAColours[16] =
 {
 	0x000000, 0xAA0000, 0x00AA00, 0xAA5500, 0x0000AA, 0xAA00AA, 0x00AAAA, 0xAAAAAA,
@@ -56,7 +56,7 @@ static const u16 BlackPixel = 0;		// (RGB565 black, not the palette's: a blank i
 						//  by memset, all bytes 0)
 
 #if RASPPI >= 4
-// DMA4: its own engine, fast, and the audio does not mind it (notes/hdmi.md §9.5)
+// DMA4: its own engine, fast, and the audio does not mind it (notes/hdmi.md)
 static const unsigned DMAKind = DMA_CHANNEL_EXTENDED, DMABurst = 4;
 #else
 static const unsigned DMAKind = DMA_CHANNEL_NORMAL, DMABurst = 1;	// longer bursts hung it
@@ -797,7 +797,7 @@ void CScreenConsole::Flush (void)
 	}
 	// As frames, each within the budget and sent out by the DMA, a little
 	// apart: not every cell drawn and every pane scrolled by the CPU at once,
-	// which made the audio late (SC7: ~8 MB of RAM traffic, notes/hdmi.md 9.6)
+	// which made the audio late (SC7: ~8 MB of RAM traffic, notes/hdmi.md)
 	for (unsigned n = 0; n < MaxFlushFrames && HasWork (); n++)
 	{
 		WaitDMA ();
@@ -1233,7 +1233,7 @@ void CScreenConsole::ApplyPanes (bool bDMA)
 // pixels move by DMA (bDMA: a job for this frame's chain; the new rows are
 // drawn by the next frame), or by the CPU (a panic, the tests): a move of
 // the whole screen by the CPU is 8 MB of RAM traffic in a few ms, which
-// makes the audio late (notes/hdmi.md §9.6)
+// makes the audio late (notes/hdmi.md)
 void CScreenConsole::ApplyScroll (unsigned nPane, bool bDMA)
 {
 	TPane &rPane = m_Pane[nPane];
@@ -1447,7 +1447,7 @@ void CScreenConsole::StartChain (unsigned nJobs)
 
 // The off-screen pixels sent out to the framebuffer, if they changed: a
 // block a pixel row, always (one 4 MB block, SetupMemCopy, makes the
-// audio late where this does not: notes/hdmi.md §9.6)
+// audio late where this does not: notes/hdmi.md)
 void CScreenConsole::StartCopy (void)
 {
 	if (!m_bNeedCopy)
@@ -1535,7 +1535,7 @@ void CScreenConsole::Update (void)
 }
 
 // The frame clock: frames are due at fixed times; a late one is drawn once
-// and the times it missed are skipped, never made up (notes/hdmi.md §3.2).
+// and the times it missed are skipped, never made up (notes/hdmi.md).
 // One that comes while the last frame still goes out waits for the next
 bool CScreenConsole::FrameDue (unsigned nNow)
 {

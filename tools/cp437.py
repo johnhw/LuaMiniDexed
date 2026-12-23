@@ -38,8 +38,8 @@ ARMS = {
 
 
 def write_lua(path):
-    out = ["-- cp437.lua: code page 437 for the HDMI console (screen.lua, notes/hdmi.md",
-           "-- §4.1). Made by tools/cp437.py; do not edit.",
+    out = ["-- cp437.lua: code page 437 for the HDMI console (screen.lua, notes/hdmi.md).",
+           "-- Made by tools/cp437.py; do not edit.",
            "return {",
            "  -- the Unicode character of each byte, 0x00 to 0xFF (0x00 blank;",
            "  -- 0x01-0x1F and 0x7F the PC's symbols)",

@@ -1,4 +1,4 @@
--- Test of the HDMI screen's robustness (notes/hdmi.md §5, stage 6). Run
+-- Test of the HDMI screen's robustness (notes/hdmi.md). Run
 -- with the console command "test screenrobust" (tests/run-screenfault.sh
 -- tests what needs the main loop: full resets, Lua stopped, a script
 -- printing without end).

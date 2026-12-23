@@ -1,6 +1,6 @@
 -- menuview.lua: the menus as an outline, for a screen bigger than the LCD
 -- (the HDMI screen's menu: panels.menu). A second view of menu.lua's state,
--- never a menu of its own (notes/hdmi-menu.md §1, §2, §6):
+-- never a menu of its own (notes/hdmi.md):
 --
 --   →Performance           the items opened to get here, each indented one
 --    →Save                 more

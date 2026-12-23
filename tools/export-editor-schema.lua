@@ -1,7 +1,6 @@
 -- export-editor-schema.lua: writes the patch editor's schema
 -- (patch_editor/site/schema.json) from the Pi's own tables, so that the
--- editor knows of no parameter the Pi does not (notes/patch_editor_plan.md,
--- section 1):
+-- editor knows of no parameter the Pi does not (notes/patch_editor.md):
 --
 --   voice, op     a voice's fields and an operator's (voices.lua's rows,
 --                 as patch.lua's tables have them), the extension's too
