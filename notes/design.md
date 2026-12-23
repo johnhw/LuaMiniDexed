@@ -111,7 +111,8 @@ what a file means) is Lua's.
 
 - Hook points cover every MIDI message by type, panics, UI events, menus, performance
   load and save, settings changes and the tick; scripts declare points of their own.
-  A misspelt point is warned of.
+  A misspelt point is warned of. At the points that can be used up a handler's `true`
+  ends the run; at those that only tell, it means nothing (`hooks.Points`).
 - Everything a script registers (hooks, scheduled tasks, menu items, actions, console
   commands, routes, curves, settings handlers) has the script as owner and goes when it
   is unloaded. System Reset puts the scripts back as at boot.

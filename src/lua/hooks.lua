@@ -36,8 +36,10 @@
 --                                  MiniDexed's): what is made then is
 --                                  theirs; returns xpcall's results (with
 --                                  the traceback; a yield is an error)
---   hooks.point(name)              declares a point of a script's own, so
---                                  that hooks.on takes it without a warning
+--   hooks.point(name [, kind])     declares a point of a script's own, so
+--                                  that hooks.on takes it without a
+--                                  warning. kind: "used" (the default) or
+--                                  "tell" (hooks.Points)
 --   hooks.failed(owner, err)       a script's thing failed (hooks.call):
 --                                  scripts.lua sets it, to undo a reload
 --                                  that fails
@@ -48,7 +50,10 @@
 --   hooks.lists                    point -> its handlers (nil: none), to
 --                                  test cheaply before hooks.run
 --   hooks.errors                   handlers failed so far
---   hooks.Points                   the points known: { [name] = true }
+--   hooks.Points                   the points known: { [name] = kind }:
+--                                  "used", a handler's true means used up
+--                                  and ends the run, or "tell", it means
+--                                  nothing: every handler runs
 --
 -- opts (or a string, the name):
 --   name   a name, unique for its owner in this point: adding a handler
@@ -58,9 +63,10 @@
 --   owner  the script it belongs to; default hooks.owner_now(); false:
 --          MiniDexed's own, whoever is running
 --
--- hooks.run calls each handler with the arguments; the first that returns
--- a true value ends the run, and run returns that value: for the input
--- points this means "used up" (see below). A handler that raises an error
+-- hooks.run calls each handler with the arguments. At a "used" point the
+-- first that returns a true value ends the run, and run returns that value:
+-- used up (marked "true:" below). At a "tell" point (the others) every
+-- handler runs, whatever they return, and run returns nil. A handler that raises an error
 -- is logged and removed; the others, and the built-in handling, go on. So
 -- is a script's handler that is too slow time after time (fault.slow).
 --
@@ -259,18 +265,22 @@ local seq = 0
 M.Points = {}
 for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
         "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
-        "midi.sysex", "midi.system", "midi.after", "midi.panic", "midi.out",
-        "net.up", "voice.edited", "target.moved", "learn.learnt", "learn.several",
-        "ui.event", "ui.input", "keys", "gamepad", "display.draw", "menu.build", "menu.shown", "performance.load",
-        "performance.applied", "performance.save", "tempo.start", "tempo.stop",
-        "tempo.continue", "tick", "file.changed", "screen.layout", "osc.message",
+        "midi.sysex", "midi.system", "midi.out", "ui.event", "ui.input", "keys", "gamepad",
+        "osc.message" } do
+  M.Points[p] = "used"
+end
+for _, p in ipairs { "midi.after", "midi.panic", "net.up", "voice.edited", "target.moved",
+        "learn.learnt", "learn.several", "display.draw", "menu.build", "menu.shown",
+        "performance.load", "performance.applied", "performance.save", "tempo.start",
+        "tempo.stop", "tempo.continue", "tick", "file.changed", "screen.layout",
         "system.stable", "print", "record.changed", "storage.changed" } do
-  M.Points[p] = true
+  M.Points[p] = "tell"
 end
 
-function M.point(name)
+function M.point(name, kind)
   assert(type(name) == "string", "hook point must be a string")
-  M.Points[name] = true
+  assert(kind == nil or kind == "used" or kind == "tell", 'hook point\'s kind must be "used" or "tell"')
+  M.Points[name] = kind or "used"
 end
 
 local log = util.logger("hooks")
@@ -305,7 +315,7 @@ function M.on(point, fn, opts)
   local owner = opts.owner
   if owner == nil then owner = M.owner_now() else owner = owner or nil end
   if not M.Points[point] then
-    M.Points[point] = true              -- (warned of once)
+    M.Points[point] = "used"            -- (warned of once)
     local text = ("%s%s: no such hook point (hooks.point declares a script's own)")
                  :format(owner and (owner .. ": ") or "", point)
     log.warn("%s", text)
@@ -438,9 +448,10 @@ local function handler_where(e) return e.point .. " handler " .. describe(e) end
 function M.run(point, ...)
   local list = lists[point]
   if not list then
-    M.Points[point] = true
+    M.Points[point] = M.Points[point] or "used"
     return nil
   end
+  local tell = M.Points[point] == "tell"
   for i = 1, #list do
     local e = list[i]
     -- (one taken away by a handler before it in this pass, by hooks.off or
@@ -455,7 +466,7 @@ function M.run(point, ...)
         set(point, rest)
         if e.owner then M.removed({ [point] = true }) end
       end
-    elseif r then
+    elseif r and not tell then
       return r
     end
   end

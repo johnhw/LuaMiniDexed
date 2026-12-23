@@ -45,7 +45,7 @@ every module. Load one with `local synth = require "synth"`.
 |---|---|
 | `hooks.on(point, fn [, { order, name }])` | Adds a handler; lower `order` runs first (default 0) |
 | `hooks.off(point, fn_or_name)` | Removes one (by name: from a script, only its own) |
-| `hooks.run(point, ...)`, `hooks.point(name)` | Runs, or declares, a point of your own |
+| `hooks.run(point, ...)`, `hooks.point(name [, kind])` | Runs, or declares, a point of your own |
 
 The points (MIDI by message type, the controls and menus, the display and
 screen, performances, the transport, OSC, files, the network, MIDI learn)

@@ -69,7 +69,9 @@ own data.
 MiniDexed calls the handlers in order:
 
 - **A handler returns `true`:** the event is *used up*. No later handler runs, and nor
-  does the built-in handling.
+  does the built-in handling. Only some points can be used up (the table's last column);
+  at the others, which only tell of something, what a handler returns means nothing and
+  every handler runs.
 - **It returns nothing:** the event goes on as normal.
 
 Every hook a script adds belongs to that script. Unloading the script removes them all.
@@ -115,11 +117,13 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 
 This table is the list of hook points: the other docs link here, and
 `tests/host/hooks.sh` checks it against the code (`hooks.Points` in
-`src/lua/hooks.lua`, and the points the modules declare or run).
+`src/lua/hooks.lua`, which says of each whether it can be used up, and the points the
+modules declare or run).
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
 scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a
-misspelt name would otherwise do nothing: declare yours with `hooks.point("myscript.step")`.
+misspelt name would otherwise do nothing: declare yours with `hooks.point("myscript.step")`,
+or `hooks.point("myscript.step", "tell")` if a handler's `true` should not stop the others.
 
 Some details:
 
@@ -1396,7 +1400,7 @@ by such a list without changing the performance.
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, actions, console commands, named responses and SysEx handlers
 (`midi.add_sysex`) go with it. A module that keeps things for scripts registers its own
-clean-up with `hooks.on_release(name, fn(owner), reset)` (`reset`, if given, clears
+clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
 everything of its kind on a MIDI System Reset). What a thing belongs to is decided when it
 is made: the script running then. A module that makes something of MiniDexed's own,
 whichever script happens to call it, says so: `hooks.on(point, fn, { owner = false })`,
