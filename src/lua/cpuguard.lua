@@ -247,11 +247,9 @@ function M.stop()
   if task then task:cancel() end
   task = nil
   M.longest_us = nil
-  heatcap, loadcap, slowcap = nil, nil, nil
-  if cap then
-    cap = nil
-    native.md_voices(maxnotes())
-  end
+  heatcap, loadcap, slowcap, cap = nil, nil, nil, nil
+  -- (always: C++ keeps the cap of the Lua state before a full reset)
+  native.md_voices(maxnotes())
 end
 
 function M.configure(cfg)
