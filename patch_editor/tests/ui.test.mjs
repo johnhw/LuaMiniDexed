@@ -58,6 +58,23 @@ test('the state: set, undo, redo, gestures', () => {
 	assert.equal(s.history().length, n);
 });
 
+test('undo and redo wait for the end of a step still open', () => {
+	const s = createState({ a: 0, b: 0 });
+	s.set('a', 1);
+	s.begin('a run of keys');
+	s.set('b', 5);
+	assert.equal(s.undo(), null);
+	assert.deepEqual(s.root, { a: 1, b: 5 });
+	s.end();
+	s.undo();
+	assert.deepEqual(s.root, { a: 1, b: 0 });
+	s.begin('a drag');
+	assert.equal(s.redo(), null);
+	s.end();
+	s.redo();
+	assert.deepEqual(s.root, { a: 1, b: 5 });
+});
+
 test('the state keeps 1000 steps', () => {
 	const s = createState({ x: 0 });
 	for (let i = 1; i <= 1100; i++) s.set('x', i);
