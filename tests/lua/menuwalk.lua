@@ -27,8 +27,6 @@ M.Skip = {
   ["MIDI/Learn Mode"] = true,   -- (each item opened then listens: test learn)
   ["Performance/Load"] = true,  -- (these load a performance: tests/run-menu.sh)
   ["Performance/Delete"] = true, ["Performance/Bank"] = true,
-  ["OP1/Freq System"] = true,   -- (a TX81Z frequency sets the DX7's coarse and fine,
-                                -- which its undo does not put back: a fault, open)
 }
 
 function M.run(log)
