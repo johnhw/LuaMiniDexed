@@ -191,7 +191,8 @@ when you want it:
   envelopes and effects in a browser, hearing the result as the Pi plays it.
 - **[Using Lua](using_lua.md):** MiniDexed's menus, MIDI handling and
   controls are Lua scripts you can read and change. Add your own: note
-  filters, arpeggios, chords, menu items, new buttons.
+  filters, arpeggios, chords, menu items, new buttons, operator waves and
+  algorithms.
 - **[Live coding](live_coding.md):** change a script while you play, and
   hear the change at once.
 - **[Lua API at a glance](lua_api.md):** the functions scripts can use.
