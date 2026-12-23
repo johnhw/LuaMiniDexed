@@ -1,19 +1,22 @@
 -- recmidi.lua: the MIDI that made a recording, saved beside its WAV as a
 -- Standard MIDI File (recording-0001.mid), timed to fit the WAV.
 --
---   recmidi.start(loop)        from empty: every MIDI message that comes in
+--   recmidi.start(loop, keep_in, keep_out)
+--                              from empty: (keep_in) every MIDI message that comes in
 --                              (the merged input of every device, as it came,
 --                              before the hooks and the routing) is kept,
 --                              stamped with its frame on the session's clock;
---                              loop: the last M.Capacity kept, else the first.
---                              And what each TG is given (C++ keeps it: the
---                              last M.Capacity)
+--                              loop: the last M.Capacity kept, else the first;
+--                              (keep_out) what each TG is given (C++ keeps it:
+--                              the last M.Capacity). nil: both.
 --   recmidi.pause()            no more kept (what is kept stays)
 --   recmidi.stop()             no more kept, and forgotten
 --   recmidi.count()            the messages kept
 --   recmidi.smf(from, to, rate)  the Standard MIDI File, as a string, of what
 --                              was kept between frames from and to (what the
---                              WAV holds), its time 0 the WAV's first sample
+--                              WAV holds), its time 0 the WAV's first sample:
+--                              the input's track if it was kept, then the
+--                              TGs' if they were
 --   recmidi.parse(bytes)       a Standard MIDI File read back (tests):
 --                              { format, division, tracks = { { {ms, bytes
 --                              (a string, the status first; meta events
@@ -68,7 +71,9 @@ local sysex = {}                -- slot = the SysEx kept there (a string)
 local count = 0                 -- kept since the start (loop: more than are held)
 local loop = false
 local active = false
+local keeping_in, keeping_out = true, true
 local clock_at = native.md_record_clock_at
+local last_frame = -math.huge   -- (the input in the order it came: never before the last)
 
 -- (Kept: channel messages and SysEx. Not: F1-F7 but F0, and F8-FF.)
 local function capture(event, data, n)
@@ -78,7 +83,12 @@ local function capture(event, data, n)
   local slot = count % M.Capacity
   if count >= M.Capacity and not loop then return end      -- (once: full)
   local e = buf[slot]
-  e.frame = clock_at(event.time)
+  -- (each at most a chunk past the last stamp: one that came just before a
+  -- stamp can map later than one just after it; the order it came wins)
+  local frame = clock_at(event.time)
+  if frame < last_frame then frame = last_frame end
+  last_frame = frame
+  e.frame = frame
   e.device = event.device
   if status == 0xF0 then
     e.n = 0
@@ -99,14 +109,16 @@ local function attach(on)
   midi.capture = on and capture or nil
 end
 
-function M.start(is_loop)
-  if not buf then buf = ffi.new("md_recmidi_event[?]", M.Capacity) end
+function M.start(is_loop, keep_in, keep_out)
+  keeping_in, keeping_out = keep_in ~= false, keep_out ~= false
+  if keeping_in and not buf then buf = ffi.new("md_recmidi_event[?]", M.Capacity) end
   loop = is_loop and true or false
   count = 0
   sysex = {}
+  last_frame = -math.huge
   active = true
-  attach(true)
-  native.md_record_tg_log(1, M.Capacity)
+  attach(keeping_in)
+  native.md_record_tg_log(keeping_out and 1 or 0, M.Capacity)
 end
 
 function M.pause()
@@ -271,9 +283,9 @@ function M.smf(from, to, rate, tg_count)
     list[#list + 1] = { 0, meta(1, ("port %d: %s"):format(i - 1, events.device_name(id))) }
   end
   for _, b in ipairs(body) do list[#list + 1] = b end
-  local tracks = { track(list) }
-  tg_count = tg_count or native.md_tg_count()
-  local lists = tg_lists(from, to, tg_count)
+  local tracks = { keeping_in and track(list) or nil }
+  tg_count = keeping_out and (tg_count or native.md_tg_count()) or 0
+  local lists = tg_count > 0 and tg_lists(from, to, tg_count) or {}
   for tg = 1, tg_count do
     local l = lists[tg]
     table.sort(l, by_time)

@@ -1037,7 +1037,8 @@ record.source = "mix"         -- mix: the output; dry: the TGs before the effect
 record.target = "auto"        -- auto: a USB drive if plugged in, else the card; or "SD:", "USB:"
 record.naming = "auto"        -- auto: recordings/NAME/SESSION/; basic: recordings/; custom: record.path/
 record.path = "recordings"    -- (custom)
-record.midi = true            -- a MIDI file of what came in, and what each TG played, beside each WAV
+record.audio = true           -- the WAV file (false: only the MIDI file and the patch)
+record.midi = "both"          -- the MIDI file: in (what came in), out (what each TG played), both, off
 record.patch = true           -- the performance at the start, beside each WAV
 record.save_on_stop = true    -- once: a stop saves at once
 record.abort_on_panic = true  -- a MIDI panic stops a save
@@ -1071,7 +1072,8 @@ record.reserve_mb = 96        -- memory left for everything else
   (`recording-0001.mid`) covering the same stretch of time (in loop mode, what the WAV keeps).
   Time is in milliseconds from the WAV's first sample (SMPTE time, so there's no tempo map
   to line up). Drop both files into a DAW at the same point and each note sits on its
-  sound, give or take a millisecond or two. `record.midi = false` saves no MIDI file.
+  sound, give or take a millisecond or two. `record.midi` chooses the tracks: `"both"` (the
+  default), `"in"` (track 1 only), `"out"` (the TG tracks only) or `"off"` (no MIDI file).
   - **Track 1, "MIDI in"**: every message from every device, merged, exactly as it arrived,
     before scripts or routing changed anything. Each message keeps its own channel, and each
     device gets a port of its own (named at the start of the track). The MIDI clock and the
@@ -1087,6 +1089,10 @@ record.reserve_mb = 96        -- memory left for everything else
   performance as it was when recording started (in loop mode, when the loop last started
   again: the last save, or switching loop mode on). It is an ordinary performance file:
   load it to play as it was.
+- **No audio** (`record.audio = false`): a save writes only the MIDI file and the patch, at
+  once, with no wait and no mute. Recording still uses its memory as usual (it sets the
+  stretch of time a save keeps), but nothing large is written. The files are numbered as
+  usual (`recording-0007.mid`, `recording-0007.lua`).
 - **dry** (`record.source`) records the TGs' mix before the effects (chorus, delay,
   reverb, EQ, compressor), at the master volume: to add effects later. The stereo
   output only (with 8 outputs there is no mix, and mono has no effects); a change

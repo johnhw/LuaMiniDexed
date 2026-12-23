@@ -537,7 +537,7 @@ function M.run(log)
     synth.voice_load(1, voice_before, has_ext and ext_before or nil)
 
     -- record.midi off: no MIDI file
-    record.configure(cfg({ seconds = 2, path = Folder .. "/m", midi = false }))
+    record.configure(cfg({ seconds = 2, path = Folder .. "/m", midi = "off" }))
     record.start()
     run_gen(50, 2)
     record.stop()
@@ -571,6 +571,60 @@ function M.run(log)
     check("midi: loop: the last 0.5 s kept", kept >= 3 and kept <= 11, true)
     check("midi: loop: within the WAV", inside, true)
     check("midi: loop: kept again from empty", record.status().midi, 0)
+    -- record.midi "in" or "out" only
+    local function take(t)
+      record.configure(cfg(t))
+      record.start()
+      wait_ms(50)
+      run_gen(50, 2)
+      wait_ms(100)                      -- (the last event inside the window)
+      record.stop()
+      local ok2, p2 = record.save()
+      finish_save()
+      record.poll()
+      return ok2, p2
+    end
+    take({ seconds = 2, path = Folder .. "/m", midi = "in" })
+    smf = read_mid(Dir .. "/m/recording-0005.mid")
+    check("midi in: the input's track only", smf and (#smf.tracks .. " " .. smf.tracks[1][1][2]),
+          "1 \255\3\7MIDI in")
+    take({ seconds = 2, path = Folder .. "/m", midi = "out" })
+    smf = read_mid(Dir .. "/m/recording-0006.mid")
+    check("midi out: the TGs' tracks only", smf and (#smf.tracks .. " " .. smf.tracks[1][1][2]),
+          native.md_tg_count() .. " \255\3\4TG 1")
+    check("midi out: TG 1's notes", smf and #notes_of(smf.tracks[1]), 2)
+
+    -- record.audio off: no WAV; the MIDI file and the patch at once,
+    -- numbered as the rest
+    record.configure(cfg({ seconds = 2, path = Folder .. "/m", audio = false }))
+    check("no audio: the next file", record.status().next_file, Dir .. "/m/recording-0007.mid")
+    record.start()
+    wait_ms(50)
+    run_gen(50, 2)
+    wait_ms(100)
+    record.stop()
+    ok, path = record.save()
+    check("no audio: saved at once", tostring(ok) .. " " .. tostring(path) .. " " .. record.status().state,
+          "true " .. Dir .. "/m/recording-0007.mid saved")
+    check("no audio: no WAV", exists(Dir .. "/m/recording-0007.wav"), false)
+    check("no audio: the patch", exists(Dir .. "/m/recording-0007.lua"), true)
+    smf = read_mid(Dir .. "/m/recording-0007.mid")
+    check("no audio: the notes", smf and #notes_of(smf.tracks[1]), 2)
+    check("no audio: numbered on", record.status().next_file, Dir .. "/m/recording-0008.mid")
+    -- loop: saved at once, recording again
+    record.configure(cfg({ mode = "loop", seconds = 0.5, path = Folder .. "/m", audio = false }))
+    wait_until(3000, function() return record.status().recorded > 0.3 end)
+    ok, path = record.save()
+    check("no audio: loop: saved, recording again", tostring(ok) .. " " .. tostring(path) .. " " ..
+          record.status().state, "true " .. Dir .. "/m/recording-0008.mid recording")
+    -- nothing at all to save
+    record.configure(cfg({ seconds = 2, path = Folder .. "/m", audio = false, midi = "off", patch = false }))
+    record.start()
+    wait_ms(50)
+    record.stop()
+    check("no audio, MIDI or patch: nothing to save", select(2, record.save()),
+          "nothing to save (record.audio, record.midi and record.patch are off)")
+
     for name in lfs.dir(Dir .. "/m") do
       if name ~= "." and name ~= ".." then os.remove(Dir .. "/m/" .. name) end
     end

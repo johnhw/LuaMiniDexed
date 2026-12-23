@@ -191,7 +191,8 @@ record = {
   target = "auto",        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that
   naming = "auto",        -- the files' folder: auto, recordings/NAME/SESSION/ (unit.name, or the Pi's animal, and the session's two words, new each boot: recordings/tiger/acre-ruby/); basic, recordings/; custom, record.path/. Files are recording-0001.wav, recording-0002.wav, ...
   path = "recordings",    -- record.naming = "custom": the folder, on record.target's volume, made if it is missing
-  midi = true,            -- with each WAV, the MIDI that came in while it was recorded, as a MIDI file beside it (recording-0001.mid), timed to fit
+  midi = "both",          -- a MIDI file beside each recording (recording-0001.mid), timed to fit the WAV: in, what came in (every device, before scripts and routing: track 1); out, what each TG was given after them (a track each); both; or off
+  audio = true,           -- save the sound as a WAV file; false: a save writes only the MIDI file and the patch (record.midi, record.patch), at once (the recording's memory is still used: it sets the time saved)
   patch = true,           -- with each WAV, the performance as it was when recording started, as a performance file beside it (recording-0001.lua: load it to play as it was)
   save_on_stop = true,    -- once: a stop saves at once
   abort_on_panic = true,  -- a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept

@@ -49,12 +49,15 @@
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
 -- one only.
 --
--- With record.midi, the MIDI that came in, and what each TG was given, is
--- kept as it is recorded (recmidi.lua) and saved beside the WAV as a MIDI
--- file, NAME.mid, the same window of time (loop: what the WAV keeps); with
--- record.patch, the performance as it was at the start (once: the start;
--- loop: since the last save, or the configure) as NAME.lua. Both written
--- when the WAV's save has finished.
+-- With record.midi, the MIDI that came in ("in"), what each TG was given
+-- ("out") or both, is kept as it is recorded (recmidi.lua) and saved beside
+-- the WAV as a MIDI file, NAME.mid, the same window of time (loop: what the
+-- WAV keeps); with record.patch, the performance as it was at the start
+-- (once: the start; loop: since the last save, or the configure) as
+-- NAME.lua. Both written when the WAV's save has finished. With
+-- record.audio false no WAV is written: the recorder still runs (its
+-- memory and clock set the window), and a save writes the other two at
+-- once, with no wait.
 --
 -- The notes on how it was designed and measured: notes/recording.md.
 
@@ -161,7 +164,11 @@ local function begin()
   if settings.source == "dry" and not recording_dry then
     log.warn("record.source = dry: the stereo output only; recording the output")
   end
-  if settings.midi then recmidi.start(settings.mode == "loop") else recmidi.stop() end
+  if settings.midi ~= "off" then
+    recmidi.start(settings.mode == "loop", settings.midi ~= "out", settings.midi ~= "in")
+  else
+    recmidi.stop()
+  end
   patch_text = nil
   if settings.patch then
     local ok, text = pcall(function() return require("performance").text() end)
@@ -181,8 +188,10 @@ function M.configure(cfg)
     naming = r.naming or config.default("record.naming"),
     path = r.path or config.default("record.path"),
     save_on_stop = r.save_on_stop ~= false,
-    midi = r.midi ~= false,
+    -- (true and false as "both" and "off")
+    midi = (r.midi == false and "off") or ((r.midi == nil or r.midi == true) and "both") or r.midi,
     patch = r.patch ~= false,
+    audio = r.audio ~= false,
     reserve_mb = r.reserve_mb or config.default("record.reserve_mb"),
   }
   native.md_record_abort_on_panic(r.abort_on_panic ~= false and 1 or 0)
@@ -264,19 +273,24 @@ local function folder()
   return M.Root .. "/" .. hardware.name() .. "/" .. (hardware.session_name or "session")
 end
 
--- The next free recording-NNNN.wav in a folder, from the highest there
+-- A recording's files: NAME.wav, NAME.mid, NAME.lua
+local Extensions = { wav = true, mid = true, lua = true }
+
+-- The next free recording-NNNN in a folder, from the highest there (any of
+-- its files: a .mid alone, with record.audio off, takes its number too)
 -- (remembered: a save adds one; a change of folder or volume asks again)
 local next_cache = {}            -- dir = the highest number there
 local function next_name(dir)
   local top = next_cache[dir]
   if not top then
     top = 0
-    local pattern = "^" .. M.Prefix:gsub("%p", "%%%0") .. "(%d+)%.[Ww][Aa][Vv]$"
+    local pattern = "^" .. M.Prefix:gsub("%p", "%%%0") .. "(%d+)%.(%a+)$"
     local ok, iter = pcall(lfs.dir, dir)
     if ok then
       for name in iter do
-        local n = tonumber(name:match(pattern))
-        if n and n > top then top = n end
+        local num, ext = name:match(pattern)
+        local n = tonumber(num)
+        if n and n > top and Extensions[ext:lower()] then top = n end
       end
     end
     next_cache[dir] = top
@@ -284,12 +298,63 @@ local function next_name(dir)
   return ("%s%0" .. M.Digits .. "d"):format(M.Prefix, top + 1)
 end
 
--- Where the next save goes (nil and why if nowhere)
+-- The first file a save writes: .wav, or with record.audio off .mid,
+-- else .lua (nil: none)
+local function first_extension()
+  if settings.audio ~= false then return ".wav" end
+  if settings.midi and settings.midi ~= "off" then return ".mid" end
+  if settings.patch then return ".lua" end
+end
+
+-- Whether any of a recording's files is there (path without its extension)
+local function taken(base)
+  for ext in pairs(Extensions) do
+    if lfs.attributes(base .. "." .. ext) then return true end
+  end
+  return false
+end
+
+-- Where the next save goes (nil and why if nowhere): its first file
 function M.next_file()
   local vol, why = volume()
   if not vol then return nil, why end
   local dir = vol .. "/" .. folder()
-  return dir .. "/" .. next_name(dir) .. ".wav"
+  return dir .. "/" .. next_name(dir) .. (first_extension() or ".wav")
+end
+
+-- The MIDI file and the patch of what is held (the recorder stopped: the
+-- window fixed), for base (the path without its extension): { path, bytes }
+-- each, or false
+local function side_files(base)
+  recmidi.pause()
+  local midi_file, patch_file = false, false
+  if patch_text then patch_file = { path = base .. ".lua", bytes = patch_text } end
+  if settings.midi ~= "off" then
+    local h = status_now()
+    local ok, bytes = pcall(recmidi.smf, h.held_start, h.held_start + h.frames, math.max(h.rate, 1))
+    if ok then
+      midi_file = { path = base .. ".mid", bytes = bytes }
+    else
+      log.warn("the MIDI file: %s", tostring(bytes))
+    end
+  end
+  return midi_file, patch_file
+end
+
+local function write_files(files)
+  local all = true
+  for _, file in ipairs(files) do
+    if file then
+      local f, err = io.open(file.path, "wb")
+      local ok = f and f:write(file.bytes)
+      if f then f:close() end
+      if not ok then
+        all = false
+        log.warn("%s: %s", file.path, tostring(err or "not written"))
+      end
+    end
+  end
+  return all
 end
 
 function M.save(name)
@@ -302,11 +367,33 @@ function M.save(name)
   if name and not name:match("^[%w%-_ %.]+$") then return nil, "not a file name: " .. name end
   lfs.mkdirs(dir)
   local numbered = not name
-  local path = ("%s/%s.wav"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
+  local ext = first_extension()
+  if not ext then return nil, "nothing to save (record.audio, record.midi and record.patch are off)" end
+  local base = ("%s/%s"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
   -- (a numbered name is never one there: files put in since it was asked)
-  while numbered and lfs.attributes(path) do
+  while numbered and taken(base) do
     next_cache[dir] = (next_cache[dir] or 0) + 1
-    path = ("%s/%s.wav"):format(dir, next_name(dir))
+    base = ("%s/%s"):format(dir, next_name(dir))
+  end
+  local path = base .. ext
+  if not settings.audio then
+    -- no WAV: the window fixed (stopped), the files written now
+    native.md_record_stop()
+    local midi_file, patch_file = side_files(base)
+    if not write_files({ midi_file, patch_file }) then
+      return nil, ("save %s: not written"):format(path)
+    end
+    if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
+    saved = true
+    last_file = path
+    log("saved %s (%.1f s, no audio: record.audio)", path, i.frames / math.max(i.rate, 1))
+    say("Record", "Saved", path:match("[^/]*$"), 3000)
+    if settings.mode == "loop" then
+      begin()
+      saved = false
+    end
+    changed(state_of(status_now()))
+    return true, path
   end
   -- (a Broadcast WAV bext chunk: the time reference, the first sample in
   -- samples since the boot, places consecutive saves on a DAW's timeline)
@@ -323,20 +410,9 @@ function M.save(name)
     return nil, text
   end
   if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
-  -- the MIDI of the same window (the recorder stopped now: what is held is
-  -- fixed), written when the WAV is
-  recmidi.pause()
-  midi_pending = nil
-  patch_pending = patch_text and { path = path:gsub("%.wav$", ".lua"), bytes = patch_text } or nil
-  if settings.midi then
-    local h = status_now()
-    local ok, bytes = pcall(recmidi.smf, h.held_start, h.held_start + h.frames, math.max(h.rate, 1))
-    if ok then
-      midi_pending = { path = path:gsub("%.wav$", ".mid"), bytes = bytes }
-    else
-      log.warn("the MIDI file: %s", tostring(bytes))
-    end
-  end
+  -- the MIDI and the patch of the same window (the recorder stopped now:
+  -- what is held is fixed), written when the WAV is
+  midi_pending, patch_pending = side_files(base)
   require("storage").hold(vol, true)    -- (a drive not let go while written)
   saving_file = path
   log("saving %s (%.1f s)", path, i.frames / math.max(i.rate, 1))
@@ -358,14 +434,7 @@ local function poll()
     if i.save == 2 then
       saved = true
       last_file = saving_file
-      for _, file in ipairs({ midi_pending or false, patch_pending or false }) do
-        if file then
-          local f, err = io.open(file.path, "wb")
-          local ok = f and f:write(file.bytes)
-          if f then f:close() end
-          if not ok then log.warn("%s: %s", file.path, tostring(err or "not written")) end
-        end
-      end
+      write_files({ midi_pending or false, patch_pending or false })
       say("Record", "Saved", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
           i.save_runs == 0 and " (fragmented: written slowly)" or "")
@@ -438,7 +507,7 @@ hooks.on("menu.build", function(menus)
     menu.command_item { name = "File", run = function() end, format = function()
       local st = M.status()
       local f = (st.saving and st.saving.file) or st.next_file
-      return f and f:match("[^/]*$"):gsub("%.wav$", "") or "-"
+      return f and f:match("[^/]*$"):gsub("%.%a+$", "") or "-"
     end },
     menu.command_item { name = "Save", run = function()
       local ok, why = M.save()
