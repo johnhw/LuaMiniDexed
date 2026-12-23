@@ -16,8 +16,10 @@
 //   f.editOf(perf)          the edit, from a performance file's table
 //   f.text(kind, body)      a file's text: kind "performance" (body: the
 //                           edit) or "tg" (body: a TG of it)
-//   f.read(text, kind)      { value: the edit (or a TG of it), warnings };
-//                           throws if the text is not a file of kind
+//   f.read(text, kind)      { value: the edit (or a TG of it), warnings,
+//                           note }; throws if the text is not a file of
+//                           kind. note: what else to say of it, or '':
+//                           the TGs past the editor's that play
 //   f.checkTG(tg, where)    { tg: a file's TG, checked, as the Pi exports
 //                           it (perfjson.tg: what is not the default, the
 //                           voice a table), warnings }
@@ -180,8 +182,9 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 	}
 	// The edit, from a performance file's table (effects and the
 	// performance's own settings as the file has them: what it leaves out
-	// has its default). The sections the editor does not edit (mod,
-	// scripts) are carried as they are.
+	// has its default). What the editor does not edit is carried as it is:
+	// the sections it does not know (mod, scripts), and the TGs past its
+	// own, as the edit's more_tgs.
 	const FileKeys = new Set(['format', 'kind', 'version']);
 	function editOf(perf) {
 		const edit = { name: String(perf.name ?? 'Untitled'), effects: structuredClone(perf.effects ?? {}), tg: [] };
@@ -190,6 +193,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 			put(edit, f.path, structuredClone(given(v) ? v : f.default));
 		}
 		for (let t = 0; t < tgs; t++) edit.tg.push(fullTG(perf.tg?.[t]));
+		if (perf.tg?.length > tgs) edit.more_tgs = structuredClone(perf.tg.slice(tgs));
 		for (const [k, v] of Object.entries(perf))
 			if (!(k in edit) && !FileKeys.has(k)) edit[k] = structuredClone(v);
 		return edit;
@@ -243,7 +247,9 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 			for (const f of S.effects.values()) put(effects, f.path, at(effects, f.path) ?? f.default);
 			body.effects = effects;
 		}
-		const out = kind === 'tg' ? fileTG(body) : { ...tidy({ ...body, tg: undefined }), tg: (body.tg ?? []).map(fileTG) };
+		const out = kind === 'tg' ? fileTG(body) : {
+			...tidy({ ...body, tg: undefined, more_tgs: undefined }),
+			tg: [...(body.tg ?? []).map(fileTG), ...(body.more_tgs ?? [])] };
 		const name = kind === 'performance' ? { name: out.name } : {};	// (first: what a reader looks for)
 		return JSON.stringify({ format: Format, kind, version: FormatVersion, ...name, ...out }, null, '\t') + '\n';
 	}
@@ -263,7 +269,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		const { format, kind: k, version, ...body } = data;
 		if (kind === 'tg') {
 			const { tg, warnings } = checkTG(body);
-			return { value: fullTG(tg), warnings };
+			return { value: fullTG(tg), warnings, note: '' };
 		}
 		const warnings = [];
 		const list = Array.isArray(body.tg) ? body.tg : [];
@@ -277,6 +283,9 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 			}
 			tg.push(c.tg);
 		}
+		const more = list.slice(tgs), ch = S.tg.get('channel');
+		const heard = more.flatMap((t, i) => ((check(ch, t?.channel)?.[0] ?? ch.default) !== 'off' ? [tgs + 1 + i] : []));
+		const note = heard.length ? `The editor has ${tgs} TGs: TG ${heard.join(', ')} ${heard.length > 1 ? 'are' : 'is'} not shown or played here, but kept as in the file, and exported and sent with the rest.` : '';
 		const own = {};
 		for (const f of S.performance.values()) {
 			const v = setting(body, f, warnings, '');
@@ -285,7 +294,7 @@ export function perfFiles(schema, DX7, { tgs = 8 } = {}) {
 		for (const f of S.performance.values()) delete body[f.path.split('.')[0]];
 		Object.assign(body, own);
 		body.effects = checkEffects(body.effects, warnings);
-		return { value: editOf({ ...body, tg }), warnings };
+		return { value: editOf({ ...body, tg: [...tg, ...more] }), warnings, note };
 	}
 
 	return { fullTG, editOf, text, read, checkTG };

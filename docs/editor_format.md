@@ -49,6 +49,7 @@ write.
 - `effects`, `tempo`, `midi_thru`, `load_scripts`: as in a performance file.
 - `mod` (the modulation matrix) and `scripts` (what scripts save) are kept
   as they are. The editor doesn't edit them but writes them back unchanged.
+  So it does the TGs past its eight.
 
 ## A TG
 

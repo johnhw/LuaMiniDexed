@@ -10,6 +10,8 @@ import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
 import { dx7 } from '../site/js/dx7.js';
 import { perfFiles } from '../site/js/perffile.js';
+import { setTree } from '../site/js/library.js';
+import { createState } from '../site/js/state.js';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
 const M = await createEngine();
@@ -90,6 +92,28 @@ test('export, import, export: the same text', () => {
 		assert.deepEqual(back.warnings, []);
 		assert.equal(F.text('tg', back.value), first);
 	}
+});
+
+test('the TGs past the editor\'s: warned of if they play, and carried as they are', () => {
+	const file = JSON.parse(demoText);
+	const more = [{ channel: 3, voice_data: { name: 'NINTH', ops: [{ wave: 'W5' }, {}, {}, {}, {}, {}] }, detune: 4 }, {},
+		{ channel: 'off', bank: 2, voice: 7 }, { channel: 'OMNI', pan: 10, bogus: 1 }];
+	file.tg = [...file.tg, ...more];
+	const { value, warnings, note } = F.read(JSON.stringify(file), 'performance');
+	assert.deepEqual(warnings, []);
+	assert.match(note, /TG 9, 12 are not shown/);
+	assert.equal(value.tg.length, 8);
+	// loaded over the demo and back, as a pick does; then out again
+	const s = createState(F.read(demoText, 'performance').value);
+	setTree(s, '', value);
+	const out = F.text('performance', s.root), got = JSON.parse(out);
+	assert.equal(got.tg.length, 12);
+	assert.deepEqual(got.tg.slice(8), more);
+	assert.equal(got.more_tgs, undefined);
+	assert.equal(F.text('performance', F.read(out, 'performance').value), out);
+	setTree(s, '', F.read(demoText, 'performance').value);
+	assert.equal(JSON.parse(F.text('performance', s.root)).tg.length, 8);
+	assert.equal(F.read(demoText, 'performance').note, '');
 });
 
 test('what a file holds, and leaves out', () => {

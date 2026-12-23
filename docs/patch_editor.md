@@ -288,7 +288,7 @@ loaded bank or forget kept things, or export the performance.
 |---|---|---|
 | **Import…** | Header | Opens a performance file (`.json`) |
 | **Export…** | Header | Saves the performance as a performance file (`.json`) |
-| **Export bank…** | Header | Saves the eight TGs' voices as a DX7 bank (`.syx`) |
+| **Export bank…** | Header | Saves the eight TGs' voices (TG 1 to TG 8) as a DX7 bank (`.syx`) |
 | **Pi over MIDI…** | Header | Sends the performance to the Pi over MIDI, gets the Pi's, or sends it a script ([below](#to-and-from-the-pi)) |
 | **Import…** | A TG's tab | Opens a TG file (`.json`: the TG's settings and voice), a DX7 voice (`.syx`, into this TG), or a DX7 bank (`.syx`, into the bank list) |
 | **Export TG…** | A TG's tab | Saves this TG as a TG file (`.json`) |
@@ -303,10 +303,11 @@ asks first. A performance or TG file keeps everything.
 A file is read as the Pi reads it: a value that isn't valid is reported and
 replaced by its default, and a number out of range is kept to its range.
 
-The editor has eight TGs. A performance with more keeps its first eight;
-on the Pi, TGs that a file leaves out are off. The parts of a performance
-the editor doesn't edit (the modulation matrix, what scripts saved) are
-kept and written back unchanged.
+The editor has eight TGs. A performance with more opens with its first
+eight; if any of the others plays, the editor says which. It doesn't show or
+play them, but keeps them, and exports and sends them back unchanged. So it
+does the other parts of a performance it doesn't edit (the modulation
+matrix, what scripts saved). On the Pi, TGs that a file leaves out are off.
 
 ## To and from the Pi
 

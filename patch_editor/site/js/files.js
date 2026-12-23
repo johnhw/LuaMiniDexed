@@ -51,8 +51,9 @@ export function fileIO(files, DX7) {
 			alert(`${file.name} is ${e.message}.`);
 			return null;
 		}
-		if (got.warnings.length)
-			alert(`${file.name}: not valid, the default used:\n\n  ${got.warnings.join('\n  ')}`);
+		const said = got.warnings.length ? [`not valid, the default used:\n\n  ${got.warnings.join('\n  ')}`] : [];
+		if (got.note) said.push(got.note);
+		if (said.length) alert(`${file.name}: ${said.join('\n\n')}`);
 		return got.value;
 	}
 	function saveFile(kind, body, name) {
