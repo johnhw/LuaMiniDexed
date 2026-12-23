@@ -1,10 +1,10 @@
 /* Phone (the header's Layout): for a touch screen about 400 px wide. One
    column; a TG's tab shows a part at a time (its voice, an operator or the
    TG's settings), picked from the bar at the foot (#parts; the part is
-   data-part, editor.js); the header's rows, the tabs and a TG's buttons are
-   strips to swipe along. After the themes, whose sizes it replaces. */
+   data-part, editor.js); the header and a TG's buttons are a page of their
+   own, the menu (data-menu), opened from the bar at the top (#phonebar). After the themes, whose sizes it replaces. */
 
-#parts { display: none; }
+#parts, #phonebar { display: none; }
 
 :root[data-layout="phone"] {
 	--font-size: 13px;
@@ -23,39 +23,82 @@
 /* (a smaller type in one of these and iOS zooms the page in to type) */
 [data-layout="phone"] :is(input, select) { font-size: 16px !important; }
 
-/* ---- the strips ---- */
+/* ---- the bar at the top, and the tabs: always in sight, all of them ---- */
 [data-layout="phone"] h1,
 [data-layout="phone"] #keys { display: none; }
-[data-layout="phone"] header { gap: 6px; margin-bottom: 6px; }
-[data-layout="phone"] :is(.hrow, nav#tabs, .tgbar) {
-	flex-wrap: nowrap;
-	overflow-x: auto;
-	scrollbar-width: none;
-	overscroll-behavior-x: contain;
-}
-[data-layout="phone"] :is(.hrow, nav#tabs, .tgbar)::-webkit-scrollbar { display: none; }
-[data-layout="phone"] .hrow { flex: 0 0 100%; min-width: 0; gap: 8px; }
-[data-layout="phone"] :is(.hrow, .hrow .grp, .tgbar, nav#tabs) > * { flex: none; }
-[data-layout="phone"] .hrow .right { margin-left: 0; }
-[data-layout="phone"] .hrow .grp:has(#undo) { order: -1; }
-[data-layout="phone"] #status { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-[data-layout="phone"] #play .slider { width: 130px; }
-[data-layout="phone"] .hrow select#perf { width: 170px; }
-[data-layout="phone"] .hrow select#layout { width: 110px; }
-[data-layout="phone"] .hrow select#theme { width: 130px; }
-/* the tabs stay in sight */
-[data-layout="phone"] nav#tabs {
+[data-layout="phone"] #phonebar {
+	display: flex;
+	gap: 6px;
+	align-items: center;
 	position: sticky;
 	top: 0;
-	z-index: 5;
-	margin-bottom: 10px;
-	padding-top: env(safe-area-inset-top);
+	z-index: 6;
+	padding: calc(4px + env(safe-area-inset-top)) 0 6px;
 	background: var(--page);
 }
-[data-layout="phone"] .tablabel { min-width: 104px; }
-[data-layout="phone"] .tablabel.perf { min-width: 0; }
-[data-layout="phone"] .ms { gap: 4px; }
-[data-layout="phone"] .ms button { width: 30px; height: 28px; font-size: 12px; }
+#phonetitle { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; text-align: center; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
+#phonemenu[aria-expanded="true"] { background: var(--ink); color: var(--panel); }
+[data-layout="phone"]:not([data-menu]) header,
+[data-layout="phone"]:not([data-menu]) .tgbar { display: none; }
+[data-layout="phone"]:not([data-menu]) nav#tabs {
+	position: sticky;
+	top: calc(46px + env(safe-area-inset-top));
+	z-index: 5;
+	flex-wrap: nowrap;
+	gap: 3px;
+	margin-bottom: 10px;
+	background: var(--page);
+}
+[data-layout="phone"]:not([data-menu]) .tablabel {
+	flex: 1;
+	min-width: 0;
+	height: 38px;
+	padding: 0;
+	line-height: 38px;
+	justify-content: center;
+	text-align: center;
+	font-size: 0 !important;	/* (the amber theme sets every size) */
+}
+[data-layout="phone"]:not([data-menu]) .tablabel::before { content: attr(data-short); font-size: 15px; }
+[data-layout="phone"]:not([data-menu]) .tablabel > * { display: none; }
+[data-layout="phone"]:not([data-menu]) .tablabel.silent::before { text-decoration: line-through; opacity: 0.55; }
+
+/* ---- the menu: the header, the TGs (mute and solo), and the TG's buttons ---- */
+[data-layout="phone"][data-menu] :is(#parts, .tab, .help) { display: none !important; }
+[data-layout="phone"][data-menu] header { display: flex; flex-direction: column; align-items: stretch; gap: 14px; margin-bottom: 14px; }
+[data-layout="phone"][data-menu] .hrow { flex: none; gap: 8px; }
+[data-layout="phone"][data-menu] .hrow .grp { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; }
+[data-layout="phone"][data-menu] .hrow .right { margin-left: 0; }
+[data-layout="phone"][data-menu] :is(.grp, .tgbar) > button:not(.forget) { flex: 1 1 28%; padding: 0 6px; }
+[data-layout="phone"][data-menu] .hrow .grp > select { flex: 1 1 40%; width: auto; }
+[data-layout="phone"][data-menu] .hrow:has(#sound) { order: -1; }
+[data-layout="phone"][data-menu] :is(.hrow:has(#sound), .grp:has(#perf), .grp:has(#layout), nav#tabs)::before {
+	content: "Sound and MIDI";
+	flex: 1 1 100%;
+	grid-column: 1 / -1;
+	margin-top: 4px;
+	font-size: 14px;
+	font-weight: 700;
+}
+[data-layout="phone"][data-menu] .grp:has(#perf)::before { content: "Performance"; }
+[data-layout="phone"][data-menu] .grp:has(#layout)::before { content: "Layout and theme"; }
+[data-layout="phone"][data-menu] nav#tabs:not(.none)::before { content: "The TGs: mute and solo"; }
+[data-layout="phone"][data-menu] .grp:has(#undo) { order: 0; }
+[data-layout="phone"][data-menu] #panic { flex: 1 1 100%; }
+[data-layout="phone"][data-menu] #midiname:empty, [data-layout="phone"][data-menu] #miditime:empty, [data-layout="phone"][data-menu] #status { display: none; }
+[data-layout="phone"][data-menu] #sound { flex: 1 1 100%; }
+[data-layout="phone"][data-menu] #perfname { flex: 1 1 60%; width: auto; }
+[data-layout="phone"][data-menu] .grp:has(#undo) :is(#undo, #redo) { display: none; }
+[data-layout="phone"][data-menu] #play { flex: 1 1 100%; }
+[data-layout="phone"][data-menu] #play .slider { flex: 1; width: auto; }
+[data-layout="phone"][data-menu] nav#tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; border-bottom: none; }
+[data-layout="phone"][data-menu] .tablabel { border-radius: var(--radius); margin: 0; padding: 8px 10px; min-width: 0; width: auto; }
+[data-layout="phone"][data-menu] .tablabel .top span:first-child { white-space: nowrap; }
+[data-layout="phone"][data-menu] .tablabel.perf { display: none; }
+[data-layout="phone"][data-menu] .ms { gap: 6px; }
+[data-layout="phone"][data-menu] .ms button { width: 34px; height: 30px; font-size: 12px; }
+[data-layout="phone"][data-menu] .tgbar { flex-wrap: wrap; gap: 8px; }
+[data-layout="phone"][data-menu] .tgbar .title { flex: 1 1 100%; }
 
 /* ---- one column, a part at a time ---- */
 [data-layout="phone"] :is(.tab-tg, .tab-performance):not([hidden]) {
@@ -90,8 +133,8 @@
 	background: var(--panel);
 	border-top: 1px solid var(--line);
 }
-#parts button { flex: 1; min-width: 0; height: var(--parts-height); padding: 0; font-size: 14px; }
-#parts button:is(:first-child, :last-child) { flex: 1.7; }
+#parts button { flex: 1; min-width: 0; height: var(--parts-height); padding: 0; font-size: 13px; letter-spacing: 0; }
+#parts button:first-child { flex: 1.3; }
 #parts button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
 
 /* ---- fingers ---- */

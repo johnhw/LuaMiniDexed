@@ -346,6 +346,7 @@ const widgets = {
 
 const page = document.getElementById('page');
 const parts = document.getElementById('parts');
+const phone = Object.fromEntries(['undo', 'redo', 'title', 'menu'].map(k => [k, document.getElementById(`phone${k}`)]));
 const nav = document.getElementById('tabs');
 const tabs = new Map();		// id -> { label, element (made when first shown), make }
 const session = { mute: new Set(), solo: new Set() };
@@ -418,6 +419,7 @@ piDialog({ Pi, files, state, perfs, pickPerf });
 function addTab(id, make, className, ...content) {
 	const label = document.createElement('div');
 	label.className = `tablabel ${className}`.trim();
+	label.dataset.short = id.startsWith('tg') ? +id.slice(2) + 1 : id === 'perf' ? 'FX' : '?';	// (the Phone layout's)
 	label.setAttribute('role', 'tab');
 	label.tabIndex = 0;
 	label.append(...content);
@@ -441,7 +443,19 @@ function show(id) {
 	shown = id;
 	if (id.startsWith('tg')) played = +id.slice(2);
 	parts.hidden = !id.startsWith('tg');
+	phoneTitle();
 	showKeys();
+}
+// the Phone layout's bar: what is shown, undo and redo, and the menu
+const phoneTitle = () => {
+	phone.title.textContent = !shown?.startsWith('tg') ? layout.performance.title
+		: `TG ${played + 1}  ${state.get(`tg.${played}.voice_data.name`) ?? ''}`;
+};
+function phoneMenu(open) {
+	document.documentElement.toggleAttribute('data-menu', open);
+	phone.menu.setAttribute('aria-expanded', open);
+	phone.menu.textContent = open ? 'Done' : 'Menu';
+	scrollTo(0, 0);
 }
 // the Phone layout shows a part of a TG's tab at a time: 'voice', 'op1' to
 // 'op6' or 'tg' (css/phone.css; the other layouts show all of it)
@@ -490,7 +504,7 @@ for (let t = 0; t < TGs; t++) {
 	top.append(title, ms);
 	const name = document.createElement('div');
 	name.className = 'voice';
-	const showName = () => { name.textContent = state.get(`tg.${t}.voice_data.name`) ?? ''; };
+	const showName = () => { name.textContent = state.get(`tg.${t}.voice_data.name`) ?? ''; phoneTitle(); };
 	state.watch(`tg.${t}.voice_data.name`, showName);
 	showName();
 	addTab(`tg${t}`, () => {
@@ -519,6 +533,9 @@ addTab('help', () => {
 	return article;
 }, 'perf help', 'Help');
 mutesolo();
+phone.undo.addEventListener('click', () => undo.click());
+phone.redo.addEventListener('click', () => redo.click());
+phone.menu.addEventListener('click', () => phoneMenu(!document.documentElement.hasAttribute('data-menu')));
 parts.addEventListener('click', e => {
 	const b = e.target.closest('button');
 	if (b) showPart(b.dataset.part);
@@ -562,8 +579,8 @@ function reveal(step) {
 
 const undo = document.getElementById('undo'), redo = document.getElementById('redo');
 const refresh = () => {
-	undo.disabled = !state.canUndo();
-	redo.disabled = !state.canRedo();
+	phone.undo.disabled = undo.disabled = !state.canUndo();
+	phone.redo.disabled = redo.disabled = !state.canRedo();
 	const last = state.history().at(-1);
 	status.textContent = last ? (last.changes.length === 1 ? last.changes[0].path : last.label) : '';
 };

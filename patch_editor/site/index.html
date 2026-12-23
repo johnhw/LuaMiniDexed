@@ -150,6 +150,13 @@
 </style>
 </head>
 <body>
+<!-- the Phone layout's: undo, what is shown, and the menu (the header and a TG's buttons, as a page; css/phone.css) -->
+<div id="phonebar">
+	<button id="phoneundo">Undo</button>
+	<button id="phoneredo">Redo</button>
+	<span id="phonetitle"></span>
+	<button id="phonemenu" aria-expanded="false">Menu</button>
+</div>
 <header>
 	<h1>LuaMiniDexed Patch Editor</h1>
 	<!-- the performance and its edits; All notes off at the right -->
@@ -218,12 +225,12 @@
 <!-- the Phone layout's: the part of a TG's tab shown (css/phone.css) -->
 <div id="parts" role="group" aria-label="Part of the TG">
 	<button data-part="voice">Voice</button>
-	<button data-part="op1" aria-label="OP1">1</button>
-	<button data-part="op2" aria-label="OP2">2</button>
-	<button data-part="op3" aria-label="OP3">3</button>
-	<button data-part="op4" aria-label="OP4">4</button>
-	<button data-part="op5" aria-label="OP5">5</button>
-	<button data-part="op6" aria-label="OP6">6</button>
+	<button data-part="op1">OP1</button>
+	<button data-part="op2">OP2</button>
+	<button data-part="op3">OP3</button>
+	<button data-part="op4">OP4</button>
+	<button data-part="op5">OP5</button>
+	<button data-part="op6">OP6</button>
 	<button data-part="tg">TG</button>
 </div>
 <dialog id="topidialog" aria-labelledby="topititle">

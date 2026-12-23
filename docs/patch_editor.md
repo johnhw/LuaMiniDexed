@@ -100,10 +100,12 @@ groups (also three by two) beside them, or under them in a narrow window.
 TG's six beside them, all as tall as each other, then the six operators
 in one row. **Phone**, for a small touch screen, has one column and larger
 controls, and shows a TG a part at a time: the bar at the foot picks its
-voice, an operator (1 to 6) or the TG's own settings. The header's rows, the
-tabs and a TG's buttons are strips to swipe along. On a screen as narrow as
-a phone's it is the layout until you pick another. The browser keeps the
-choice.
+voice, an operator (OP1 to OP6) or the TG's own settings. The tabs are 1 to
+8, FX (the Performance tab) and ? (this help). **Menu**, at the top, has the
+rest: the sound and MIDI, the performance, the layout and theme, mute and
+solo, and the TG's Import, Export, Unison, Copy and Paste. On a screen as
+narrow as a phone's it is the layout until you pick another. The browser
+keeps the choice.
 
 ### The Performance tab
 
