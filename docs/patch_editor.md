@@ -35,6 +35,12 @@ opens with **Sound off**. The first click or key anywhere in the page starts it
 (the button then reads **Sound on**); from then on only the button turns it off
 and on again: a note played, from the keyboard or MIDI, does not.
 
+At rest the sound sleeps, so an open editor costs next to nothing: after a
+second of silence the engine stops running, and five seconds later the
+browser's audio is paused too. The next note, edit, key or click wakes it in
+a few milliseconds, and the button still reads **Sound on**. A MIDI file
+playing keeps it awake.
+
 ## The page
 
 - **The header,** in two rows:

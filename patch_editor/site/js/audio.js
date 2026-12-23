@@ -15,10 +15,48 @@
 //   a.context                the AudioContext
 //   a.node                   the worklet's node (null until started)
 //   a.started                a promise: the sample rate, once playing
+//   a.on                     whether the sound is on: running, or asleep
+//                            (below); a.setOn(on) turns it on or off (the
+//                            Sound button), a.onChange(fn) is told
+//   a.wake()                 asleep: the context resumed (a promise)
+//   a.keepAwake(fn)          never asleep while fn() is true (a MIDI file
+//                            playing: the context's clock must run)
+//
+// Asleep: when the worklet has been silent a while it stops running the
+// engine and says so; SleepAfter ms later, if nothing has come since, the
+// context is suspended too, which stops the audio thread altogether (an
+// open editor then costs next to nothing). The next call, or a key or click
+// in the page, resumes it. The sound stays "on" all the while.
+
+const SleepAfter = 5000;
 
 export function startAudio({ tgs }) {
 	const context = new AudioContext({ latencyHint: 'interactive' });
 	let node = null, batch = [], queued = false;
+	let off = false, asleep = false, sleepTimer = null, busy = () => false;
+	let resting = false;		// the worklet asleep (it said so; no call since)
+	const told = new Set();
+	const tell = () => { for (const fn of told) fn(); };
+	const sleep = () => {
+		sleepTimer = null;
+		if (!resting || off || busy() || context.state !== 'running') return;
+		asleep = true;
+		context.suspend();
+	};
+	// the countdown to suspending, while the worklet rests
+	const countdown = () => {
+		clearTimeout(sleepTimer);
+		sleepTimer = resting ? setTimeout(sleep, SleepAfter) : null;
+	};
+	// suspended: resumed (a key, a click: the worklet may rest on, so the
+	// countdown starts again; a call stops it)
+	const wake = () => {
+		if (!asleep) return Promise.resolve();
+		asleep = false;
+		countdown();
+		return off ? Promise.resolve() : context.resume();
+	};
+	context.addEventListener('statechange', tell);
 	let stamp = null, timed = [];		// [{ at, calls }], made by at()
 	const asked = new Map();
 	let asks = 0;
@@ -37,7 +75,8 @@ export function startAudio({ tgs }) {
 		node = new AudioWorkletNode(context, 'minidexed', { numberOfInputs: 0, outputChannelCount: [2] });
 		const rate = new Promise((resolve, reject) => {
 			node.port.onmessage = ({ data }) => {
-				if (data.answer !== undefined) { asked.get(data.answer)?.(data.voices); asked.delete(data.answer); }
+				if (data.idle) { resting = true; countdown(); }
+				else if (data.answer !== undefined) { asked.get(data.answer)?.(data.voices); asked.delete(data.answer); }
 				else if (data.error) reject(new Error(data.error));
 				else resolve(data.started);
 			};
@@ -48,6 +87,9 @@ export function startAudio({ tgs }) {
 		return rate;
 	})();
 	function call(...args) {
+		resting = false;		// (the worklet wakes for it)
+		countdown();
+		wake();
 		if (stamp === null) batch.push(args);
 		else {
 			const last = timed.at(-1);
@@ -66,8 +108,23 @@ export function startAudio({ tgs }) {
 	}
 	function voices() {
 		if (!node) return Promise.resolve([]);
+		wake();
 		const ask = ++asks;
 		return new Promise(resolve => { asked.set(ask, resolve); node.port.postMessage({ ask, voices: true }); });
 	}
-	return { call, at, cancel, voices, context, started, get node() { return node; }, resume: () => context.state !== 'running' && context.resume() };
+	function setOn(on) {
+		off = !on;
+		asleep = false;
+		countdown();
+		if (on) context.resume(); else context.suspend();
+		tell();
+	}
+	return {
+		call, at, cancel, voices, context, started, wake, setOn,
+		get node() { return node; },
+		get on() { return context.state === 'running' || (asleep && !off); },
+		onChange: fn => told.add(fn),
+		keepAwake: fn => { busy = fn; },
+		resume: () => { off = false; asleep = false; return context.state !== 'running' && context.resume(); },
+	};
 }

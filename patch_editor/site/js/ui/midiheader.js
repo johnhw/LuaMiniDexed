@@ -25,6 +25,7 @@ export function midiHeader({ sound, audio, target }) {
 		onChange: () => showPlayer(),
 	});
 	player.loop = midiPrefs.loop;
+	audio.keepAwake(() => player.playing);		// (its clock is the context's)
 	const midiIn = createMidiIn({
 		onMessage: data => {
 			const what = playMidi(sound, data, routeTo('midi'));
@@ -78,11 +79,15 @@ export function midiHeader({ sound, audio, target }) {
 		playButton.classList.toggle('on', player.playing);
 		loopButton.classList.toggle('on', player.loop);
 		fileTime.textContent = f ? `${clock(player.position())} / ${clock(f.duration)}` : '';
+		if (player.playing && !ticking) { ticking = true; requestAnimationFrame(tickTime); }
 	}
-	(function tickTime() {
-		if (player.playing) fileTime.textContent = `${clock(player.position())} / ${clock(player.file.duration)}`;
+	// the time shown, a frame at a time while playing (only then)
+	let ticking = false;
+	function tickTime() {
+		if (!player.playing) { ticking = false; return; }
+		fileTime.textContent = `${clock(player.position())} / ${clock(player.file.duration)}`;
 		requestAnimationFrame(tickTime);
-	})();
+	}
 	document.getElementById('midifile').addEventListener('click', async () => {
 		const picked = await pickFile('.mid,.midi,.smf,audio/midi,audio/x-midi');
 		if (!picked) return;
@@ -95,6 +100,7 @@ export function midiHeader({ sound, audio, target }) {
 	playButton.addEventListener('click', async () => {
 		if (player.playing) return player.stop();
 		try { await audio.started; } catch { return; }	// (no sound: the Sound button says why)
+		await audio.wake();
 		player.play();
 	});
 	loopButton.addEventListener('click', () => {

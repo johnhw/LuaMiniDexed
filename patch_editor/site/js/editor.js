@@ -142,12 +142,15 @@ sound.sync(state.root);
 	let failed = false;		// (no sound at all: the button says why, and stays so)
 	const shown = () => {
 		if (failed) return;
-		const on = audio.context.state === 'running';
+		const on = audio.on;
 		button.textContent = on ? 'Sound on' : 'Sound off';
 		button.classList.toggle('on', on);
 	};
-	audio.context.addEventListener('statechange', shown);
-	button.addEventListener('click', () => (audio.context.state === 'running' ? audio.context.suspend() : audio.context.resume()));
+	audio.onChange(shown);
+	button.addEventListener('click', () => audio.setOn(!audio.on));
+	// asleep (audio.js: suspended while silent), a key or click wakes the
+	// sound before what it plays arrives
+	for (const g of ['pointerdown', 'keydown']) document.addEventListener(g, () => audio.wake(), true);
 	// A browser starts the sound only after a click or a key in the page: the
 	// first anywhere starts it (the Sound button's own click toggles it as
 	// before), and once it has started, turning it off is left to the button

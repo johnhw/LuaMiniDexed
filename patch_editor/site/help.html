@@ -8,6 +8,7 @@
 <p>It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops it. On Windows, double-clicking <code>serve.py</code> works too. Any other web server will do: serve the folder <code>patch_editor/site</code>. The same works in MiniDexed's source.</p>
 <p>The first time, it opens a demo performance: E.PIANO 1 on all eight TGs, in unison (detuned between -6 and +6 cents), with no effects. After that it opens where you left off: the browser keeps your edit, the undo history aside, between visits.</p>
 <p><strong>Sound:</strong> a browser only starts sound after a click or a key, so the editor opens with <strong>Sound off</strong>. The first click or key anywhere in the page starts it (the button then reads <strong>Sound on</strong>); from then on only the button turns it off and on again: a note played, from the keyboard or MIDI, does not.</p>
+<p>At rest the sound sleeps, so an open editor costs next to nothing: after a second of silence the engine stops running, and five seconds later the browser's audio is paused too. The next note, edit, key or click wakes it in a few milliseconds, and the button still reads <strong>Sound on</strong>. A MIDI file playing keeps it awake.</p>
 <h2 id="the-page">The page</h2>
 <ul><li>
 <strong>The header,</strong> in two rows:

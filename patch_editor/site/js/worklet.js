@@ -8,12 +8,18 @@
 // voices: true } is answered with { answer: ask, voices: [the notes each
 // TG has sounding] }. An argument is a number, a typed array (copied into the
 // engine's memory, its address passed) or null (0). Each 128-frame quantum
-// is one ed_render.
+// is one ed_render, but while asleep: after a second of silence (every
+// sample under Quiet, no note sounding, no batch waiting) the engine is not
+// run and the quanta are silence, until the next message with calls; going
+// to sleep is told to the page ({ idle: true }), which may then suspend the
+// AudioContext (audio.js).
 
 import createEngine from '../engine.mjs';
 import { createTimeline } from './timeline.js';
 
 const Arena = 64 * 1024;		// bytes, for a call's arrays
+const Quiet = 1e-5;			// a sample this small is silence (-100 dB)
+const QuietSeconds = 1;			// silence this long, then asleep
 
 class Engine extends AudioWorkletProcessor {
 	constructor() {
@@ -21,7 +27,10 @@ class Engine extends AudioWorkletProcessor {
 		this.M = null;
 		this.waiting = [];
 		this.timeline = createTimeline(calls => this.run(calls));
+		this.quiet = 0;			// quanta of silence in a row
+		this.asleep = false;
 		this.port.onmessage = ({ data }) => {
+			if (data.calls) this.wake();
 			if (data.wasm) this.start(data.wasm, data.tgs);
 			else if (data.cancel) { if (this.M) this.timeline.cancel(); }
 			else if (data.ask !== undefined) this.port.postMessage({ answer: data.ask, voices: this.voices() });
@@ -69,15 +78,33 @@ class Engine extends AudioWorkletProcessor {
 		if (!this.M) return [];
 		return Array.from({ length: this.tgs }, (_, t) => this.M._ed_voice_count(t));
 	}
+	wake() {
+		this.quiet = 0;
+		this.asleep = false;
+	}
 	process(inputs, outputs) {
 		const out = outputs[0];
 		if (!this.M || out.length < 2) return true;
+		if (this.asleep) {
+			if (!this.timeline.length) return true;	// (the outputs are silence)
+			this.wake();
+		}
 		this.timeline.due(currentTime + out[0].length / sampleRate);
 		const p = this.M._ed_render() >> 2, H = this.M.HEAPF32;
 		const L = out[0], R = out[1];
+		let peak = 0;
 		for (let i = 0; i < L.length; i++) {
-			L[i] = H[p + 2 * i];
-			R[i] = H[p + 2 * i + 1];
+			const l = H[p + 2 * i], r = H[p + 2 * i + 1];
+			L[i] = l;
+			R[i] = r;
+			peak = Math.max(peak, Math.abs(l), Math.abs(r));
+		}
+		if (peak >= Quiet || this.timeline.length) this.quiet = 0;
+		else if (++this.quiet * L.length >= QuietSeconds * sampleRate) {
+			if (this.voices().every(n => n === 0)) {
+				this.asleep = true;
+				this.port.postMessage({ idle: true });
+			} else this.quiet = 0;
 		}
 		return true;
 	}
