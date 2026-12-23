@@ -268,7 +268,7 @@ The interfaces are documented in the main notes, where Pi-side work sees them:
 
 ## 7. Tests
 
-All run from `tests/run-editor.sh`, on the host (Node and the host LuaJIT),
+All run from `patch_editor/tests/run.sh`, on the host (Node and the host LuaJIT),
 no browser needed:
 
 - **Schema:** `schema.json` is current.
