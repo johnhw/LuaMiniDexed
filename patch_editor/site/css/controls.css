@@ -10,7 +10,7 @@
 	overflow: hidden;
 	cursor: ew-resize;
 	user-select: none;
-	touch-action: none;
+	touch-action: pan-y;	/* (a finger along it slides it, up or down scrolls the page) */
 	outline: none;
 }
 .slider:hover { background: var(--slider-hover); }

@@ -24,7 +24,7 @@
 </li></ul>
 <h3 id="a-tgs-tab">A TG's tab</h3>
 <ul><li>
-<strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison…</strong>, <strong>Copy</strong> and <strong>Paste</strong> (see <a href="#files">Files</a>, <a href="#unison">Unison</a> and <a href="#copy-and-paste">Copy and paste</a>).
+<strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison</strong>, <strong>Copy</strong> and <strong>Paste</strong> (see <a href="#files">Files</a>, <a href="#unison">Unison</a> and <a href="#copy-and-paste">Copy and paste</a>).
 </li><li>
 <strong>Voice:</strong> the bank and voice picker, the name, the algorithm (with its diagram), feedback, transpose, oscillator sync and pitch modulation sensitivity. Algorithms 33-128 are the Pi's scripts' own: the editor keeps the number, but plays and draws them as algorithm 1.
 </li><li>
@@ -46,7 +46,7 @@
 </li><li>
 <strong>Responses:</strong> the velocity and controller curves.
 </li></ul>
-<p><strong>Layout</strong> in the header picks how a TG's tab is laid out. <strong>Standard</strong> puts the voice's groups over the operators (three by two), with the TG's groups (also three by two) beside them, or under them in a narrow window. <strong>Wide</strong>, for a wide screen, has two rows: the voice's groups with the TG's six beside them, all as tall as each other, then the six operators in one row. The browser keeps the choice.</p>
+<p><strong>Layout</strong> in the header picks how a TG's tab is laid out. <strong>Standard</strong> puts the voice's groups over the operators (three by two), with the TG's groups (also three by two) beside them, or under them in a narrow window. <strong>Wide</strong>, for a wide screen, has two rows: the voice's groups with the TG's six beside them, all as tall as each other, then the six operators in one row. <strong>Phone</strong>, for a small touch screen, has one column and larger controls, and shows a TG a part at a time: the bar at the foot picks its voice, an operator (1 to 6) or the TG's own settings. The header's rows, the tabs and a TG's buttons are strips to swipe along. On a screen as narrow as a phone's it is the layout until you pick another. The browser keeps the choice.</p>
 <h3 id="the-performance-tab">The Performance tab</h3>
 <p>The performance's tempo, and the effects: <strong>Reverb</strong> (plate or Dattorro; Dattorro's own settings appear when it is chosen), <strong>Delay</strong>, <strong>Chorus</strong>, <strong>EQ</strong>, <strong>Stereo</strong> (the whole mix's width and position) and <strong>Compressor</strong> (on the whole mix, last; off until switched on; the same settings as each TG's), each with an <strong>On</strong> switch in its title.</p>
 <p>Each value means exactly what it means in a performance file on the Pi: the names, ranges and units are the same. Hover over a control to see what it does and its range. In bold at the top is its name on the Pi: the name a script, a CC, MIDI learn or a curve moves it by (<code>tg1.op3.level</code>, <code>reverb.size</code>; see Using Lua); at the foot, its OSC address (<code>/tg/1/op3/level</code>, <code>/param/reverb/size</code>). A few have none, such as a voice's name and the performance's own settings.</p>
@@ -60,7 +60,8 @@
 <tr><td>Ctrl + mouse wheel</td><td>A step (Ctrl+Shift: 10)</td></tr>
 <tr><td>A digit</td><td>Starts typing. Tab goes on to the next value.</td></tr>
 </tbody></table>
-<p>When typing you can write sums: <code>64-12</code>, <code>(1+2)*3</code>. Starting with <code>+</code>, <code>*</code> or <code>/</code> changes the current value: <code>+5</code>, <code>*2</code>, <code>/2</code> (<code>-5</code> is just -5). <code>k</code> means thousands (<code>2.5k</code>), and the unit may follow (<code>375 ms</code>). Enter sets it, Escape cancels.</p>
+<p>When typing you can write sums: <code>64-12</code>, <code>(1+2)*3</code>. Starting with <code>+</code>, <code>*</code> or <code>/</code> changes the current value: <code>+5</code>, <code>*2</code>, <code>/2</code> (<code>-5</code> is just -5). <code>k</code> means thousands (<code>2.5k</code>), and the unit may follow (<code>375 ms</code>). Nothing typed is the default. Enter sets it, Escape cancels.</p>
+<p>On a touch screen, slide a finger along a value to change it, or up and down to scroll the page. A tap types a value.</p>
 <h3 id="envelopes">Envelopes</h3>
 <p>Each operator's envelope and the pitch envelope are drawn as the engine plays them, with a handle at the end of each of the four segments:</p>
 <ul><li>
@@ -113,7 +114,7 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <p>Nothing is lost when you pick over it. The voice you replace is kept, listed after the bank's voices with the other kept voices, so you can pick it back. A kept voice that has the name of another shows as <code>NAME (edited)</code>. <strong>×</strong> next to the picker forgets the kept voice shown. A loaded bank has <strong>Remove</strong> at the end of the bank list.</p>
 <p>Performances work the same way. Picking another performance in the header, or importing one, keeps the one you had in the list. <strong>×</strong> forgets the one shown.</p>
 <h2 id="unison">Unison</h2>
-<p><strong>Unison…</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -7 and +7 cents in a random order: a thick, chorused layer from one voice. It asks first. The performance as it was is kept in the list, and Undo puts it back.</p>
+<p><strong>Unison</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -7 and +7 cents in a random order: a thick, chorused layer from one voice. Undo puts the other TGs back, and the performance as it was is kept in the list.</p>
 <p>Each note's oscillators start at a random phase (the TG setting Phase, Random), so the copies chorus from the first note on. With Phase set to Sync on every TG, they start each note together, in phase: a harder attack, then the beating of the detune.</p>
 <h2 id="copy-and-paste">Copy and paste</h2>
 <p><strong>Copy</strong> on a TG's tab (or Ctrl+C) copies the TG, its settings and voice. <strong>Paste</strong> on another TG's tab (or Ctrl+V) puts the copy in place of that TG's settings and voice, as one change that Undo puts back. The TG pasted into keeps its own MIDI channel, so it doesn't start sounding with the one copied. The voice it had is kept in the voice list, as an import's is.</p>

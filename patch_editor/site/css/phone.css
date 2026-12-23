@@ -1,0 +1,107 @@
+/* Phone (the header's Layout): for a touch screen about 400 px wide. One
+   column; a TG's tab shows a part at a time (its voice, an operator or the
+   TG's settings), picked from the bar at the foot (#parts; the part is
+   data-part, editor.js); the header's rows, the tabs and a TG's buttons are
+   strips to swipe along. After the themes, whose sizes it replaces. */
+
+#parts { display: none; }
+
+:root[data-layout="phone"] {
+	--font-size: 13px;
+	--slider-font-size: 13px;
+	--slider-height: 36px;
+	--gap: 8px;
+	--pad: 10px;
+	--group-width: minmax(0, 1fr);
+	--eg-height: 170px;
+	--parts-height: 46px;
+	-webkit-text-size-adjust: 100%;
+}
+[data-layout="phone"] body {
+	padding: 8px max(8px, env(safe-area-inset-right)) calc(var(--parts-height) + 24px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+/* (a smaller type in one of these and iOS zooms the page in to type) */
+[data-layout="phone"] :is(input, select) { font-size: 16px !important; }
+
+/* ---- the strips ---- */
+[data-layout="phone"] h1,
+[data-layout="phone"] #keys { display: none; }
+[data-layout="phone"] header { gap: 6px; margin-bottom: 6px; }
+[data-layout="phone"] :is(.hrow, nav#tabs, .tgbar) {
+	flex-wrap: nowrap;
+	overflow-x: auto;
+	scrollbar-width: none;
+	overscroll-behavior-x: contain;
+}
+[data-layout="phone"] :is(.hrow, nav#tabs, .tgbar)::-webkit-scrollbar { display: none; }
+[data-layout="phone"] .hrow { flex: 0 0 100%; min-width: 0; gap: 8px; }
+[data-layout="phone"] :is(.hrow, .hrow .grp, .tgbar, nav#tabs) > * { flex: none; }
+[data-layout="phone"] .hrow .right { margin-left: 0; }
+[data-layout="phone"] .hrow .grp:has(#undo) { order: -1; }
+[data-layout="phone"] #status { max-width: 60vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[data-layout="phone"] #play .slider { width: 130px; }
+[data-layout="phone"] .hrow select#perf { width: 170px; }
+[data-layout="phone"] .hrow select#layout { width: 110px; }
+[data-layout="phone"] .hrow select#theme { width: 130px; }
+/* the tabs stay in sight */
+[data-layout="phone"] nav#tabs {
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	margin-bottom: 10px;
+	padding-top: env(safe-area-inset-top);
+	background: var(--page);
+}
+[data-layout="phone"] .tablabel { min-width: 104px; }
+[data-layout="phone"] .tablabel.perf { min-width: 0; }
+[data-layout="phone"] .ms { gap: 4px; }
+[data-layout="phone"] .ms button { width: 30px; height: 28px; font-size: 12px; }
+
+/* ---- one column, a part at a time ---- */
+[data-layout="phone"] :is(.tab-tg, .tab-performance):not([hidden]) {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+}
+[data-layout="phone"] .area { --cols: 1; padding: 0; border: none; background: none; }
+[data-layout="phone"] .group .title .slider { width: 76px; height: 28px; --slider-height: 28px; }
+[data-layout="phone"] .group .title { height: auto; }
+[data-layout="phone"] .group h2 { font-size: 14px; }
+
+[data-layout="phone"]:not([data-part="voice"]) .tab-tg .area-voice,
+[data-layout="phone"]:not([data-part^="op"]) .tab-tg .area-ops,
+[data-layout="phone"]:not([data-part="tg"]) .tab-tg :is(.area-tg, .area-other) { display: none; }
+[data-layout="phone"][data-part="op1"] .area-ops > :not(:nth-child(1)),
+[data-layout="phone"][data-part="op2"] .area-ops > :not(:nth-child(2)),
+[data-layout="phone"][data-part="op3"] .area-ops > :not(:nth-child(3)),
+[data-layout="phone"][data-part="op4"] .area-ops > :not(:nth-child(4)),
+[data-layout="phone"][data-part="op5"] .area-ops > :not(:nth-child(5)),
+[data-layout="phone"][data-part="op6"] .area-ops > :not(:nth-child(6)) { display: none; }
+
+[data-layout="phone"] #parts:not([hidden]) {
+	position: fixed;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 6;
+	display: flex;
+	gap: 4px;
+	padding: 6px max(8px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+	background: var(--panel);
+	border-top: 1px solid var(--line);
+}
+#parts button { flex: 1; min-width: 0; height: var(--parts-height); padding: 0; font-size: 14px; }
+#parts button:is(:first-child, :last-child) { flex: 1.7; }
+#parts button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+
+/* ---- fingers ---- */
+[data-layout="phone"] .menu li { padding: 10px 14px; }
+[data-layout="phone"] .eg-handle circle { r: 13px; }
+[data-layout="phone"] .eg-handle text { font-size: 13px; }
+[data-layout="phone"] .eg-caption { font-size: 12px; }
+[data-layout="phone"] .heading { font-size: 12px; }
+[data-layout="phone"] .algorithm svg { transform-origin: top center; }
+[data-layout="phone"] #topidialog { box-sizing: border-box; width: auto; max-width: calc(100vw - 16px); padding: 14px; }
+[data-layout="phone"] #topidialog .row { flex-wrap: wrap; }
+[data-layout="phone"] .help { font-size: 15px; }
+[data-layout="phone"] .help table { display: block; overflow-x: auto; }

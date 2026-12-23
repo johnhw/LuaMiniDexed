@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:,">
 <title>LuaMiniDexed Patch Editor</title>
 <!-- the theme before the first paint (js/editor.js keeps it, with the page's other preferences): DOS until one is picked -->
@@ -44,6 +44,7 @@
 <link rel="stylesheet" href="css/envelope.css">
 <link rel="stylesheet" href="css/widgets.css">
 <link rel="stylesheet" href="css/themes.css">
+<link rel="stylesheet" href="css/phone.css">
 <style>
 	body { margin: 0; padding: 14px 24px 24px; }
 	header { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 10px; }
@@ -170,9 +171,10 @@
 		<span id="status"></span>
 		<span id="unsaved" role="alert" hidden></span>
 		<span class="grp right">
-		<select id="layout" class="pick" aria-label="Layout" title="A TG's tab: Standard, or Wide (its groups in two rows, the operators in one; kept by the browser)">
+		<select id="layout" class="pick" aria-label="Layout" title="A TG's tab: Standard; Wide (its groups in two rows, the operators in one); or Phone (a part at a time, for a small touch screen). Kept by the browser">
 			<option value="">Standard</option>
 			<option value="wide">Wide</option>
+			<option value="phone">Phone</option>
 		</select>
 		<select id="theme" class="pick" aria-label="Theme" title="The editor's look (kept by the browser)">
 			<option value="dos">DOS</option>
@@ -213,6 +215,17 @@
 </header>
 <nav id="tabs" role="tablist"></nav>
 <main id="page"></main>
+<!-- the Phone layout's: the part of a TG's tab shown (css/phone.css) -->
+<div id="parts" role="group" aria-label="Part of the TG">
+	<button data-part="voice">Voice</button>
+	<button data-part="op1" aria-label="OP1">1</button>
+	<button data-part="op2" aria-label="OP2">2</button>
+	<button data-part="op3" aria-label="OP3">3</button>
+	<button data-part="op4" aria-label="OP4">4</button>
+	<button data-part="op5" aria-label="OP5">5</button>
+	<button data-part="op6" aria-label="OP6">6</button>
+	<button data-part="tg">TG</button>
+</div>
 <dialog id="topidialog" aria-labelledby="topititle">
 	<h2 id="topititle">The Pi, over MIDI</h2>
 	<p>For a Pi running LuaMiniDexed, connected both ways (USB, or a MIDI interface with both cables): it answers each message. The browser asks for MIDI with SysEx first.</p>

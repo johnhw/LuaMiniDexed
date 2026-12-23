@@ -61,7 +61,7 @@ playing keeps it awake.
 
 ### A TG's tab
 
-- **Import…**, **Export TG…**, **Export voice…**, **Unison…**, **Copy**
+- **Import…**, **Export TG…**, **Export voice…**, **Unison**, **Copy**
   and **Paste** (see [Files](#files), [Unison](#unison) and
   [Copy and paste](#copy-and-paste)).
 - **Voice:** the bank and voice picker, the name, the algorithm (with its
@@ -98,7 +98,12 @@ puts the voice's groups over the operators (three by two), with the TG's
 groups (also three by two) beside them, or under them in a narrow window.
 **Wide**, for a wide screen, has two rows: the voice's groups with the
 TG's six beside them, all as tall as each other, then the six operators
-in one row. The browser keeps the choice.
+in one row. **Phone**, for a small touch screen, has one column and larger
+controls, and shows a TG a part at a time: the bar at the foot picks its
+voice, an operator (1 to 6) or the TG's own settings. The header's rows, the
+tabs and a TG's buttons are strips to swipe along. On a screen as narrow as
+a phone's it is the layout until you pick another. The browser keeps the
+choice.
 
 ### The Performance tab
 
@@ -131,8 +136,11 @@ Every value is a slider:
 
 When typing you can write sums: `64-12`, `(1+2)*3`. Starting with `+`, `*` or
 `/` changes the current value: `+5`, `*2`, `/2` (`-5` is just -5). `k` means
-thousands (`2.5k`), and the unit may follow (`375 ms`). Enter sets it,
-Escape cancels.
+thousands (`2.5k`), and the unit may follow (`375 ms`). Nothing typed is the
+default. Enter sets it, Escape cancels.
+
+On a touch screen, slide a finger along a value to change it, or up and down to
+scroll the page. A tap types a value.
 
 ### Envelopes
 
@@ -242,10 +250,10 @@ shown.
 
 ## Unison
 
-**Unison…** on a TG's tab makes every TG a copy of that one, detuned evenly
+**Unison** on a TG's tab makes every TG a copy of that one, detuned evenly
 between -7 and +7 cents in a random order: a thick, chorused layer from
-one voice. It asks first. The performance as it was is kept in the list,
-and Undo puts it back.
+one voice. Undo puts the other TGs back, and the performance as it was is
+kept in the list.
 
 Each note's oscillators start at a random phase (the TG setting Phase,
 Random), so the copies chorus from the first note on. With Phase set to

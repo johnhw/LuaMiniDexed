@@ -60,7 +60,8 @@ const StoreVersion = 1;
 // the page's own (not the edit's), kept by the browser: the master volume,
 // the theme (index.html's head reads it first, and has the default) and the
 // layout
-const pagePrefs = prefs('minidexed-editor-page', { volume: 127, theme: document.documentElement.dataset.theme, layout: '' });
+const pagePrefs = prefs('minidexed-editor-page', { volume: 127, theme: document.documentElement.dataset.theme,
+	layout: matchMedia('(max-width: 500px)').matches ? 'phone' : '' });
 const TGs = 8;
 
 // start-up: the engine and the files fetched at once; how long each part
@@ -255,16 +256,17 @@ async function importTG(t) {
 	state.end();
 }
 // unison: every TG a copy of this one, detuned evenly across the range in
-// a random order (the performance before is kept, and it is one undo step)
+// a random order (the performance before is kept, and it is one undo step:
+// nothing is lost, so it does not ask)
 const UnisonCents = 7;
 function unisonFrom(t) {
 	const name = state.get(`tg.${t}.voice_data.name`) ?? 'its voice';
-	if (!confirm(`Unison: every TG (1 to ${TGs}) becomes a copy of TG ${t + 1} (${name}), detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order.\n\nThe other TGs' settings and voices are replaced. The performance as it is now is kept in the performance list, and Undo puts it back.`)) return;
 	perfs.keep(plain(state.root), state.root.name);
 	const copies = unison(plain(state.get(`tg.${t}`)), TGs, UnisonCents);
 	state.begin(`unison: TG ${t + 1}, ${name}`);
 	copies.forEach((tg, u) => setTree(state, `tg.${u}`, tg));
 	state.end();
+	say(`Unison of TG ${t + 1} (Undo reverses it)`);
 }
 // copy and paste: a TG, settings and voice, kept here and put on the
 // clipboard as a TG file's JSON (so it pastes into another tab, or as
@@ -325,7 +327,7 @@ function tgBar(t) {
 			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
 		button('Export voice…', 'This TG\'s voice, as a DX7 single voice dump (.syx)', () =>
 			saveDX7([{ voice: state.get(`tg.${t}.voice_data`), what: '' }], name())),
-		button('Unison…', `Every TG a copy of this one, detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order (asks first)`, () => unisonFrom(t)),
+		button('Unison', `Every TG a copy of this one, detuned evenly across -${UnisonCents} to +${UnisonCents} cents, in a random order (Undo puts them back)`, () => unisonFrom(t)),
 		button('Copy', 'This TG, its settings and voice, to paste into another (Ctrl+C)', () => {
 			const text = copyTG(t);
 			navigator.clipboard?.writeText(text).catch(() => {});
@@ -343,6 +345,7 @@ const widgets = {
 };
 
 const page = document.getElementById('page');
+const parts = document.getElementById('parts');
 const nav = document.getElementById('tabs');
 const tabs = new Map();		// id -> { label, element (made when first shown), make }
 const session = { mute: new Set(), solo: new Set() };
@@ -437,7 +440,21 @@ function show(id) {
 	}
 	shown = id;
 	if (id.startsWith('tg')) played = +id.slice(2);
+	parts.hidden = !id.startsWith('tg');
 	showKeys();
+}
+// the Phone layout shows a part of a TG's tab at a time: 'voice', 'op1' to
+// 'op6' or 'tg' (css/phone.css; the other layouts show all of it)
+function showPart(part) {
+	document.documentElement.dataset.part = part;
+	for (const b of parts.children) b.setAttribute('aria-pressed', b.dataset.part === part);
+}
+// the part a control of the tab is in
+function partOf(el) {
+	const area = el.closest('.area');
+	if (area.classList.contains('area-voice')) return 'voice';
+	if (!area.classList.contains('area-ops')) return 'tg';
+	return `op${[...area.children].indexOf(el.closest('.group')) + 1}`;
 }
 
 function mutesolo() {
@@ -502,6 +519,11 @@ addTab('help', () => {
 	return article;
 }, 'perf help', 'Help');
 mutesolo();
+parts.addEventListener('click', e => {
+	const b = e.target.closest('button');
+	if (b) showPart(b.dataset.part);
+});
+showPart('voice');
 show('tg0');
 mark('shown');
 requestAnimationFrame(() => setTimeout(() => {
@@ -525,7 +547,10 @@ function reveal(step) {
 		for (const c of step.changes) {
 			const el = tabs.get(shown).element.querySelector(`[data-path="${CSS.escape(c.path)}"]`);
 			if (!el || el.closest('[hidden]')) continue;
-			first ??= el;
+			if (!first) {
+				first = el;
+				if (el.closest('.tab-tg')) showPart(partOf(el));
+			}
 			el.classList.remove('flash');
 			void el.offsetWidth;		// (to start the animation again)
 			el.classList.add('flash');
@@ -584,8 +609,9 @@ document.getElementById('reset').addEventListener('click', async () => {
 	location.reload();
 });
 // the look: Plain (theme.css, ''), or a theme in css/themes.css; the
-// layout of a TG's tab: Standard (''), or Wide (css/layout.css). Each
-// kept; one not offered is the first offered.
+// layout of a TG's tab: Standard (''), Wide (css/layout.css) or Phone
+// (css/phone.css; a small screen's until one is picked). Each kept; one
+// not offered is the first offered.
 for (const [id, key] of [['theme', 'theme'], ['layout', 'layout']]) {
 	const pick = document.getElementById(id);
 	const set = name => {

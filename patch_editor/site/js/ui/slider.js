@@ -2,7 +2,8 @@
 //
 //   drag            change it (Shift: finer, Ctrl: in coarse steps)
 //   click           type a value (expr.js: "64", "+5", "*2", "2.5k")
-//                   a choice: that one, or a menu if they are not shown
+//                   (nothing: the default); a choice: that one, or a menu
+//                   if they are not shown
 //   double-click    the default
 //   Ctrl+wheel      a step (Ctrl+Shift: 10)
 //   arrows          a step (Ctrl: 10); Home, End: the ends
@@ -260,7 +261,7 @@ export function slider(spec, state, path) {
 		e.preventDefault();
 		el.focus();
 		el.setPointerCapture(e.pointerId);
-		drag = { x0: e.clientX, x: e.clientX, moved: false, t: toT(number()), acc: 0, i: index(number()) };
+		drag = { was: state.get(path), x0: e.clientX, x: e.clientX, moved: false, t: toT(number()), acc: 0, i: index(number()) };
 		if (expand) {
 			const c = e.target.closest('.cell');
 			if (c) drag.cell = +c.dataset.i;
@@ -304,20 +305,27 @@ export function slider(spec, state, path) {
 		drag = null;
 		el.classList.remove('dragging');
 		if (el.hasPointerCapture?.(e.pointerId)) el.releasePointerCapture(e.pointerId);
-		if (d.moved) { state.end(); return; }
+		if (d.moved) {
+			// (the browser took a finger's move for the page's scroll)
+			if (e.type === 'pointercancel') state.set(path, d.was);
+			state.end();
+			return;
+		}
 		if (e.type === 'pointercancel') return;
-		click(d);
+		click(d, e.pointerType === 'touch');
 	}
 	el.addEventListener('pointerup', release);
 	el.addEventListener('pointercancel', release);
 
-	function click(d) {
+	function click(d, touch) {
 		if (choices && d.cell !== undefined) return to(d.cell);
 		if (choices && max === 1) return to(1 - number());
 		if (expand && !el.classList.contains('squeezed')) return;
 		if (choices) return menu();
-		// typing waits for a double-click's second click
 		clearTimeout(clickTimer);
+		// (a phone shows its keyboard only for a focus in the touch itself)
+		if (touch) return edit();
+		// typing waits for a double-click's second click
 		clickTimer = setTimeout(() => edit(), 250);
 	}
 	el.addEventListener('dblclick', e => {
@@ -373,6 +381,7 @@ export function slider(spec, state, path) {
 		const input = document.createElement('input');
 		input.className = 'edit';
 		input.spellcheck = false;
+		if (min >= 0) input.inputMode = 'decimal';	// (a phone's number keys: no minus)
 		const n = number();
 		input.value = initial ?? (log ? String(n) : n.toFixed(decimals(step)));
 		el.append(input);
@@ -384,7 +393,7 @@ export function slider(spec, state, path) {
 			if (commit) {
 				let v;
 				try {
-					v = parse(input.value, number(), spec.unit ?? '');
+					v = input.value.trim() === '' ? toNumber(def) : parse(input.value, number(), spec.unit ?? '');
 				} catch (err) {
 					input.classList.remove('bad');
 					void input.offsetWidth;		// (the shake again)

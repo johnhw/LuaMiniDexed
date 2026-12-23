@@ -39,7 +39,7 @@
 	border-radius: var(--radius);
 	overflow: hidden;
 }
-.eg-graph svg { display: block; width: 100%; height: var(--eg-height); overflow: visible; }
+.eg-graph svg { display: block; width: 100%; height: var(--eg-height); overflow: visible; touch-action: none; }	/* (on a handle alone, a browser ignores it) */
 
 .eg-lines line { stroke: var(--eg-line); stroke-width: 1; }
 .eg-lines line.zero { stroke: var(--eg-zero); stroke-width: 1.5; }
