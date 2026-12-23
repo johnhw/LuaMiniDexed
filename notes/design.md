@@ -127,8 +127,8 @@ what a file means) is Lua's.
   Scripts save their own data in a performance's `scripts` table.
 - The data files run sandboxed, with an instruction limit.
 - The old ini files are not read; `tools/ini2lua.py` converts a card, carrying the old
-  loader's rules (checked setting for setting by `tests/host/config-equiv.sh` and
-  `perf-equiv.sh`). Only files Circle or the firmware read stay: `config.txt`,
+  loader's rules (its output is frozen, from when it was checked against that loader
+  setting for setting: `tests/host/ini2lua.sh`). Only files Circle or the firmware read stay: `config.txt`,
   `cmdline.txt`, `wpa_supplicant.conf`.
 
 ## Conventions (scripts' side)

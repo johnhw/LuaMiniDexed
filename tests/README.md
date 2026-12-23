@@ -69,7 +69,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `sound` | HDMI's second output: the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
 | `ansi` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |
 | `config-defaults` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
-| `config-equiv`, `perf-equiv` | the ini converter against the old loader: every setting of every test, shipped and hardware file, and the Soundplantage performances (if in `~/build/Soundplantage`) |
+| `ini2lua` | the ini converter's output for every settings and performance test case and the last shipped ini files, against `tests/expected/ini2lua-*.gz` (`FREEZE=1` accepts it); each converted performance as MiniDexed writes it; each board preset loads with no warning |
 | `luasyntax` | every Lua file in the repository parses as LuaJIT's Lua 5.1 (no `//` or bitwise operators): the tests, examples and card files the build does not compile |
 | `schema`, `editor-schema` | `tools/schema.json`, `src/config/minidexed.lua` and the patch editor's schema are current (`tools/export-schema.sh` remakes them) |
 | `tgpresets` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |

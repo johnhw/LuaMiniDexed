@@ -8,8 +8,7 @@
 -- 3. Listing: the banks and the performances in each bank.
 --
 -- The files are the ini test cases of tests/gen-perf-tests.py, converted
--- by tools/ini2lua.py; tests/host/perf-equiv.sh checks that the
--- conversions give the settings the old loader gave the ini files.
+-- by tools/ini2lua.py; tests/host/ini2lua.sh checks the conversions.
 local native = require "native"
 local perf = require "perffile"
 local lfs = require "lfs"
