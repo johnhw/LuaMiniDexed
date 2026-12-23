@@ -8,7 +8,18 @@
  #include <circle/types.h>
  
  class CUSBHIDDevice : public CUSBFunction
-@@ -59,6 +60,9 @@
+@@ -43,6 +44,10 @@
+ 	virtual void ReportHandler (const u8 *pReport,
+ 				    unsigned nReportSize) = 0;		// pReport is 0 on failure
+ 
++	// MiniDexed: is called after a transfer error: what is held down is let
++	// go of (by default by a report of zeros: a keyboard's with no key down)
++	virtual void ReleaseAll (void);
++
+ 	// cannot be called from ReportHandler() context
+ 	boolean SendToEndpointOut (const void *pBuffer, unsigned nBufSize,
+ 				   unsigned nTimeoutMs = USB_TIMEOUT_NONE);
+@@ -59,6 +64,9 @@
  
  	static void SendCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
  
@@ -18,7 +29,7 @@
  private:
  	unsigned m_nMaxReportSize;
  
-@@ -66,6 +70,8 @@
+@@ -66,6 +74,8 @@
  	CUSBEndpoint *m_pEndpointOut;		// interrupt out EP (optional)
  
  	u8 *m_pReportBuffer;
@@ -57,6 +68,19 @@
  };
  
  #endif
+--- a/include/circle/usb/usbgamepad.h
++++ b/include/circle/usb/usbgamepad.h
+@@ -211,6 +211,10 @@
+ 	/// \note Overwrite this if you have to do additional checks on received reports!
+ 	virtual void ReportHandler (const u8 *pReport, unsigned nReportSize);
+ 
++	// MiniDexed: the buttons let go, the axes as they were (a report of
++	// zeros is a PS4 pad's sticks hard left and up, its D-pad pressed)
++	void ReleaseAll (void) override;
++
+ 	/// \param pReportBuffer Pointer to report packet received via the USB status reporting endpoint
+ 	/// \note Updates the m_State member variable
+ 	/// \note m_usReportSize member has to be set here or in Configure() of the subclass.
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
 @@ -30,7 +30,8 @@
@@ -82,21 +106,17 @@
  	delete [] m_pReportBuffer;
  	m_pReportBuffer = 0;
  
-@@ -228,6 +235,22 @@
+@@ -228,6 +235,18 @@
  			if (pURB->GetUSBError () != USBErrorFrameOverrun)
  			{
  				bRestart = FALSE;
 +
 +				// MiniDexed: one error (a poor cable, a sag on a hub)
 +				// stopped the device for good, its keys held down.
-+				// An empty report (all keys up), then the request
-+				// again in 500 ms (an unplugged device is removed by
-+				// its hub before long: the destructor cancels it)
-+				if (m_pReportBuffer != 0 && m_nMaxReportSize > 0)
-+				{
-+					memset (m_pReportBuffer, 0, m_nMaxReportSize);
-+					ReportHandler (m_pReportBuffer, m_nMaxReportSize);
-+				}
++				// All let go of, then the request again in 500 ms (an
++				// unplugged device is removed by its hub before long:
++				// the destructor cancels it)
++				ReleaseAll ();
 +				if (m_hRetryTimer == 0)
 +				{
 +					m_hRetryTimer = CTimer::Get ()->StartKernelTimer (
@@ -105,10 +125,19 @@
  			}
  		}
  	}
-@@ -239,6 +262,18 @@
+@@ -239,6 +258,27 @@
  	{
  		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
  	}
++}
++
++void CUSBHIDDevice::ReleaseAll (void)
++{
++	if (m_pReportBuffer != 0 && m_nMaxReportSize > 0)
++	{
++		memset (m_pReportBuffer, 0, m_nMaxReportSize);
++		ReportHandler (m_pReportBuffer, m_nMaxReportSize);
++	}
 +}
 +
 +void CUSBHIDDevice::RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext)
@@ -204,3 +233,18 @@
  		}
  
  		if (usChangeStatus & C_PORT_ENABLE__MASK)
+--- a/lib/usb/usbgamepad.cpp
++++ b/lib/usb/usbgamepad.cpp
+@@ -96,3 +96,12 @@
+ 		(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
+ 	}
+ }
++
++void CUSBGamePadDevice::ReleaseAll (void)
++{
++	m_State.buttons = 0;
++	if (m_pStatusHandler != 0)
++	{
++		(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
++	}
++}
