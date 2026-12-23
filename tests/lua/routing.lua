@@ -157,6 +157,31 @@ function M.run(log)
   synth.set(1, "channel", ch0)
   synth.set(2, "channel", ch1)
 
+  -- MIDI thru: the performance's route stays when another setting changes
+  local config = require "config"
+  local function route() return midi.thru[1][1] .. ">" .. midi.thru[1][2] end
+  local thru, pc = midi.thru[1], config.get("midi.program_change")
+  midi.set_thru(1, "umidi1", "ttyS1")
+  config.set("midi.program_change", not pc)
+  config.set("midi.thru_ignore_clock", true)
+  check(route() == "umidi1>ttyS1", "thru: the route stays when another setting changes")
+  config.set("midi.program_change", pc)
+  config.set("midi.thru_ignore_clock", nil)
+  config.set("midi.thru", { { from = "ttyS1", to = "umidi1" } })
+  check(route() == "ttyS1>umidi1", "thru: its own setting applies")
+  -- ... turned off, over the setting's: saved so, and loaded so
+  local performance = require "performance"
+  local section
+  for _, s in ipairs(performance.Sections) do if s[1] == "midi_thru" then section = s end end
+  midi.set_thru(1)
+  local saved = section.gather()
+  section.apply({ from = "", to = "" })
+  local set = route()
+  section.apply(saved)
+  check(set == "ttyS1>umidi1" and saved.from == "off" and route() == ">", "thru: off in a performance")
+  config.set("midi.thru", nil)
+  midi.set_thru(1, thru[1], thru[2])
+
   N.md_tg_control(1, targets.Control.panic, 0)
   log(("%d failed checks"):format(failed))
   log("hash " .. h:hex())

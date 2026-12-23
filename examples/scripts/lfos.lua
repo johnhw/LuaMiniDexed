@@ -70,10 +70,7 @@ local function give_back()
   if named and source_owner("vibrato") == named then modmatrix.source("vibrato", nil) end
   named = false
   if taken then
-    -- the performance's LFOs again (or none)
-    local m = modmatrix.get()
-    local lfos = m and m.lfos or {}
-    for n in pairs(LFOs) do modmatrix.lfo(n, lfos[n]) end
+    for n in pairs(LFOs) do modmatrix.lfo(n, nil) end   -- (the performance's again, or none)
     taken = false
   end
 end
@@ -122,11 +119,9 @@ hooks.on("performance.save", function(_, extra)
   if cfg.on == 1 then extra.lfos = cfg end
 end)
 
--- A performance's matrix replaces the LFOs: set them again (or, with the
--- script off in it, leave the performance's)
+-- A performance's settings, or off
 hooks.on("performance.applied", function(perf)
   local saved = perf.scripts and perf.scripts.lfos
-  taken = false                 -- (the performance's own now)
   if type(saved) == "table" then
     for k in pairs(cfg) do
       if type(saved[k]) == "number" then cfg[k] = saved[k] end

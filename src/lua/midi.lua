@@ -45,7 +45,8 @@
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
 -- TG; System Reset also unmutes, puts the master volume back to its
 -- setting (sound.master_volume), cancels every timed task (sched.lua, tempo.lua),
--- stops every curve (curves.lua), clears the modulation (modmatrix.lua) and
+-- stops every curve (curves.lua), puts the modulation back to the performance's
+-- (modmatrix.lua) and
 -- puts the scripts back as at boot (scripts.reset): M.ResetSteps, a list
 -- modules may add to. Those that ended notes then run the midi.panic hook
 -- (for scripts to clear their own state, such as held notes): not Reset All
@@ -76,6 +77,7 @@ local targets = require "targets"
 local fault = require "fault"
 local scripts = require "scripts"
 local tempo = require "tempo"
+local modmatrix = require "modmatrix"
 local log = util.logger("midi")
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
@@ -127,16 +129,22 @@ function M.set_thru(route, from, to)
   return true
 end
 
--- Applies the MIDI settings of a configuration (config.lua) table
-function M.configure(cfg)
-  M.thru_ignore = (cfg.midi.thru_ignore_clock and 1 or 0)
-          + (cfg.midi.thru_ignore_active_sensing and 2 or 0)
+-- The MIDI settings of a configuration (config.lua) table, in the parts
+-- that change on their own: a route a performance or a script set stays when
+-- another setting changes
+local function configure_thru(cfg)
   for route = 1, config.platform.ThruRoutes do
     local t = cfg.midi.thru[route]
     M.thru_settings[route] = { t and t.from or "", t and t.to or "" }
     M.set_thru(route, M.thru_settings[route][1], M.thru_settings[route][2])
   end
-
+end
+local function configure_thru_ignore(cfg)
+  M.thru_ignore = (cfg.midi.thru_ignore_clock and 1 or 0)
+          + (cfg.midi.thru_ignore_active_sensing and 2 or 0)
+  for route, t in ipairs(M.thru) do M.set_thru(route, t[1], t[2]) end
+end
+local function configure_rest(cfg)
   settings.rx_program_change = cfg.midi.program_change
   settings.program_out = cfg.midi.program_out
   settings.ignore_all_notes_off = cfg.midi.ignore_all_notes_off
@@ -145,6 +153,11 @@ function M.configure(cfg)
   M.set_cc(cfg.midi.cc)
   -- the MIDI LED: C++'s MIDI handler flashes it
   native.md_midi_led(cfg.midi_led.pin or 0, cfg.midi_led.flash, cfg.midi_led.active_low and 1 or 0)
+end
+function M.configure(cfg)
+  configure_thru_ignore(cfg)
+  configure_thru(cfg)
+  configure_rest(cfg)
 end
 
 ---------------------------------------------------------------------------
@@ -806,6 +819,9 @@ local function panic(device, data, n, input)
   -- just before an All Notes Off, a DAW's stop, played after it and hung)
   native.md_midi_panic(data, n)
   if status == SystemReset or data[1] ~= 121 then stop_demo() end   -- (not Reset All Controllers)
+  -- (the modulation's own copies of the controllers C++ put to rest)
+  if status == SystemReset then modmatrix.rest()
+  elseif data[1] == 121 then modmatrix.rest(band(status, 15) + 1) end
   if status == SystemReset then
     local now = tonumber(md_clock_us())
     if last_reset and (now - last_reset) % 4294967296 < M.ResetGapMs * 1000 then
@@ -1094,8 +1110,9 @@ end
 
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
-on_change({ "midi.thru", "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing",
-      "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led" }, M.configure)
-on_change("midi.cc", M.configure)       -- the TGs' CCs (ui.lua: the MIDI buttons)
+on_change("midi.thru", configure_thru)
+on_change({ "midi.thru_ignore_clock", "midi.thru_ignore_active_sensing" }, configure_thru_ignore)
+on_change({ "midi.program_change", "midi.program_out", "midi.ignore_all_notes_off", "debug.midi_dump", "midi_led",
+      "midi.cc" }, configure_rest)      -- (midi.cc: the TGs' CCs; ui.lua: the MIDI buttons)
 
 return M

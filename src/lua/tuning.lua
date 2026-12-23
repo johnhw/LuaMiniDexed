@@ -305,11 +305,11 @@ end
 ---------------------------------------------------------------------------
 -- The settings (main.lua's boot)
 
--- Every TG to the settings' scale (or equal temperament) and offset: at boot,
--- and again when they change, so a scale or offset taken away goes from the
--- engine too
-function M.start(cfg)
-  base_offset = cfg.tuning.offset
+-- Every TG to the settings' scale (or equal temperament), and the offset: at
+-- boot, and each again when it changes, so a scale or offset taken away goes
+-- from the engine too (and a change of the offset leaves a script's or an MTS
+-- message's tuning as it is)
+local function apply_scale(cfg)
   local hz
   if cfg.tuning.scale and cfg.tuning.scale ~= "" then
     local keymap = cfg.tuning.keymap ~= "" and cfg.tuning.keymap or nil
@@ -321,11 +321,19 @@ function M.start(cfg)
       fault.warn("tuning", tostring(err) .. ": equal temperament")
     end
   end
-  for tg = 1, native.md_tg_max() do M.set(tg, hz) end
-  M.set_offset(cfg.tuning.offset)
+  M.set("all", hz)
+end
+local function apply_offset(cfg)
+  base_offset = cfg.tuning.offset
+  M.set_offset(base_offset)
+end
+function M.start(cfg)
+  apply_scale(cfg)
+  apply_offset(cfg)
 end
 
 -- The settings this module applies at once when they change (config.set)
-config.on_change("tuning", M.start)
+config.on_change({ "tuning.scale", "tuning.keymap" }, apply_scale)
+config.on_change("tuning.offset", apply_offset)
 
 return M

@@ -191,6 +191,18 @@ function M.run(log)
   tuning.set("all", nil)
   check("equal again", native.md_tg_note_logfreq(3, 60), 50857777 + 1398101 * 60)
 
+  -- the offset's setting changed: a TG's tuning stays
+  local config = require "config"
+  local stretched = tuning.equal()
+  stretched[60] = 270
+  tuning.set(3, stretched)
+  local offset = config.get("tuning.offset")
+  config.set("tuning.offset", offset + 5)
+  check("offset changed: applied", tuning.offset(), offset + 5)
+  check("offset changed: the tuning stays", tuning.get(3)[60], 270)
+  config.set("tuning.offset", offset)
+  tuning.set(3, nil)
+
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0

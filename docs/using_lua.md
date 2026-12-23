@@ -789,7 +789,9 @@ audio-rate form:
 [Modulation](configuring.md#modulation) in configuring.md.
 
 From a script, `modmatrix.route { ... }` adds a route of the script's own (it goes when the
-script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO. `modmatrix.set(m)` sets
+script is unloaded) and `modmatrix.lfo(n, { ... })` sets an LFO, over the performance's LFO
+of that number, which is back when the script removes its own (`modmatrix.lfo(n, nil)`) or
+is unloaded. `modmatrix.set(m)` sets
 the performance's matrix. Each curve target in use takes a curve slot (64 in all,
 shared with `curves`). The console's `mod` command lists the routes and what they move,
 and can add, set and clear them.
