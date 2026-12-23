@@ -86,6 +86,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `synth.set(tg, path, value)`, `synth.get(tg, path)` | Any TG setting, as a performance file has it: `"volume"`, `"pan"`, `"voice"`, `"channel"`, `"pitch_bend.range"`, ... (`synth.Names` lists them) |
 | `synth.voice_set(tg, field, v)`, `synth.voice_get(tg, field)` | A voice parameter, as the voice keeps it: `"algorithm"`, `"op3.level"`, `"lfo.speed"` |
 | `synth.set_wave(tg, op, name, params)`, `synth.wave(tg, op)` | An operator's wave |
+| `synth.op_gain(tg, op, x)`, `synth.amount_offset(tg, op, x)` | An operator's level, moved from the voice's (-99 to 99, steps of 0.75 dB); its wave's amount, moved from the voice's (-99 to 99): as the `opN.gain` and `opN.amount` targets |
+| `synth.key_curve(n, spec)` | Key curve n (1-16), for every TG: a function of the note, `{ note, offset }` points or 128 offsets; `nil`: flat |
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |
@@ -96,7 +98,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `tuning.load(scl [, kbm])`, `tuning.set(tg, hz)` | A Scala scale; play it on a TG (`"all"`) |
 | `tuning.set_offset(cents)` | Master tune |
 
-## Voices: `patch` and `waves`
+## Voices: `patch`, `waves` and `algorithms`
 
 | Function | Does |
 |---|---|
@@ -106,6 +108,9 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `patch.text(voice)` | A voice as Lua text, as a performance saves it |
 | `waves.define(name, harmonics, params, label)` | An operator wave of your own, from harmonics |
 | `waves.define_morph(name, a, b, param2, label)` | A wave of your own morphing from table `a` to `b` by its amount |
+| `algorithms.define(n, def)` | Algorithm n (33-64) of your own: `{ name, mod, out, feedback, dx7, extended }` ([Algorithms of your own](using_lua.md#algorithms-of-your-own)) |
+| `algorithms.clear(n)`, `algorithms.name(n)` | Forgets one (it plays as algorithm 1); its name |
+| `algorithms.compile(def)`, `algorithms.compile_ext(def)` | A definition as the engine's flag bytes (nil and why if it does not fit them); as the extended mode's program |
 
 ## Effects and moving things: `fx`, `curves`, `modmatrix`, `targets`
 
@@ -151,13 +156,16 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `display.redraw()` | Draw again (the `display.draw` hook fills extra rows) |
 | `console.add(name, fn, usage, description)` | A console command |
 
-## Hardware: `gpio`, `i2c`, `spi`, `hardware`
+## Hardware: `gpio`, `i2c`, `spi`, `hardware`, `gamepad`
 
 | Function | Does |
 |---|---|
 | `gpio.read(pin)`, `gpio.write(pin, level)`, `gpio.pulse(pin, ms)` | Single pins (BCM numbers) |
 | `i2c.write(addr, bytes)`, `i2c.read(addr, n)`, `i2c.write_read(addr, bytes, n)`, `i2c.scan()` | I2C devices on GPIO 2 and 3 |
 | `spi.transfer(bytes, { cs, clock, mode })` | SPI (with `spi.bus = 0` set) |
+| `gamepad.state(n)`, `gamepad.value(n, name)` | Game pad n (1-4) as last read: its buttons held and its axes; one button or axis |
+| `gamepad.set_bindings(t)` | Bindings of the script's own over the settings' (`{ a = "note:60", rb = "cc:64" }`) |
+| `gamepad.rumble(n, mode)`, `gamepad.led(n, mode)` | A pad's rumble and LEDs, where it has them |
 | `hardware.encoder(slot)`, `hardware.display()`, `hardware.dac()` | Whether an encoder has been used, the display answers on I2C, a DAC answered on I2C: true, false, or nil (none set up, or it cannot be asked), and why |
 
 ## The system: `scripts`, `live`, `fault`, `logging`, `osc`, `buildinfo`
