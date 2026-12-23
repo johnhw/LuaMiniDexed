@@ -571,14 +571,11 @@ unsigned md_op_ext_max (unsigned nField)
 	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
 }
 
-int md_algorithm_set (unsigned n, const uint8_t *pFlags)
+int md_algorithm_set (unsigned n, const uint8_t *pProgram, unsigned nBytes)
 {
-	return n >= 33 && n <= FmCore::Algorithms && FmCore::set_algorithm ((int) n - 1, pFlags) ? 1 : 0;
-}
-
-int md_algorithm_set_ext (unsigned n, const uint8_t *pProgram, unsigned nBytes)
-{
-	if (n < 33 || n > FmCore::Algorithms || pProgram == 0 || nBytes < 1) return 0;
+	if (n < 33 || n > FmCore::Algorithms) return 0;
+	if (pProgram == 0) return FmCore::set_extended ((int) n - 1, 0) ? 1 : 0;
+	if (nBytes < 1) return 0;
 	FmCore::ExtAlgorithm a;
 	memset (&a, 0, sizeof a);
 	a.steps = pProgram[0];

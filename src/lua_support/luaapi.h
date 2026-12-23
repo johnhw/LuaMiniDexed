@@ -350,17 +350,12 @@ extern "C"
 	/* Key curve nCurve (1-16; an operator's key_curve): an output level */ \
 	/* offset (-127..127) for each of the 128 notes, every TG's; 0: none */ \
 	X (void, md_key_curve_set, (unsigned nCurve, const int8_t *pCurve)) \
-	/* Algorithm n (33-64) of a script's: the engine's flag bytes, OP6 */ \
-	/* first (lua/algorithms.lua compiles them); NULL: as algorithm 1 */ \
-	/* again. 1, or 0 if n or a flag is not valid (nothing changed). */ \
-	X (int, md_algorithm_set, (unsigned n, const uint8_t *pFlags)) \
-	/* Algorithm n (33-64) as an extended program (FmCore::set_extended, */ \
-	/* lua/algorithms.lua): nBytes = 1 + 18 * steps: steps, then each */ \
+	/* Algorithm n (33-128) of a script's, a program (lua/algorithms.lua, */ \
+	/* FmCore::set_extended): nBytes = 1 + 18 * steps: steps, then each */ \
 	/* step's n, loop, its loop's level (0-7; 8: the voice's feedback) and */ \
-	/* trim + 8, out, fresh, ops[6] (0: OP6), in[6]. 1, or 0 if n or the */ \
-	/* program is not valid (nothing changed). md_algorithm_set takes the */ \
-	/* slot back. */ \
-	X (int, md_algorithm_set_ext, (unsigned n, const uint8_t *pProgram, unsigned nBytes)) \
+	/* trim + 8, out, fresh, ops[6] (0: OP6), in[6]; NULL: as algorithm 1 */ \
+	/* again. 1, or 0 if n or the program is not valid (nothing changed). */ \
+	X (int, md_algorithm_set, (unsigned n, const uint8_t *pProgram, unsigned nBytes)) \
 	/* The frequency an extension's TX81Z system gives (the engine's tables): */ \
 	/* the ratio (system 1), Hz (2), 0 for the DX7's own (lua/tx81z.lua) */ \
 	X (double, md_tx81z_freq, (const uint8_t *pExt)) \

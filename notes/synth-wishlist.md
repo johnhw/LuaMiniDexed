@@ -45,6 +45,14 @@ curves flat and algorithms 33-64 as 1, are accepted as they are. Unused, bit for
 
 ## 2. User-defined algorithms (medium)
 
+**Now one way of playing them** (2026-12-23, the user's decision after the code review):
+every algorithm of a script's is a program of the extended mode's
+(`algorithms.compile`, `md_algorithm_set`, `FmCore::set_extended`). The flag-table
+compiler below, its rules of what fits, the native and the 96 rows of table are gone,
+and `synth-dexed-algorithms.diff` with them. A definition that fitted before sounds the
+same on msfa; on mki and opl it now has msfa's operators. The DX7's 32 are the engine's
+own table, as ever; the test for a script's is the algorithm's number.
+
 **Built, the cheaper first step** (docs/using_lua.md, "Algorithms of your own"):
 algorithms 33-64 from Lua (`algorithms.define`), compiled to the engine's flag table
 and checked again in C++; the voice byte goes to 63; a packed bank keeps the

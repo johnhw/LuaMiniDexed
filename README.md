@@ -96,7 +96,7 @@ It is a static web page in [`patch_editor/site`](patch_editor/site). A performan
 - **Sound:**
   - **Two more filters for each TG:** a state-variable filter and a ladder, both with drive.
   - **Morph waves** in the spirit of the CZ-101's: `czsaw`, `czsquare`, `czpulse` and `czdouble`, with `waves.define_morph` for your own.
-  - **Algorithms of your own** (33-128), with an extended mode for any arrangement, including feedback loops through several operators.
+  - **Algorithms of your own** (33-128): any arrangement, including feedback loops through several operators.
   - **The DX7II's and TX802's voice features:** key curves, the pitch EG's range and velocity switch, and random pitch.
   - **An operator's level as a modulation target** (`op1.gain` to `op6.gain`), and LFOs that start again at each note.
 

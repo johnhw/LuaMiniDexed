@@ -1,4 +1,4 @@
-// Host test of the extended algorithms (synth-dexed-extalg.diff:
+// Host test of a script's algorithms (33-128) (synth-dexed-extalg.diff:
 // FmCore::set_extended, render_ext, FmOpKernel::compute_loop), with the
 // programs lua/algorithms.lua compiles (extalg-gen.lua, on stdin):
 //
@@ -11,7 +11,7 @@
 //                 feedback 0, exactly
 //   loop3         ... at the voice's feedback: sounds, differs from the
 //                 one-operator feedback, stays bounded
-//   pairs, upward shapes only the extended mode plays: sound, bounded
+//   pairs, upward shapes the DX7 has not: sound, bounded
 //   morph         compute_loop's morph as compute_wave's; a glide ends exactly
 //   morph edit    a voice edit under a held note glides its morph too
 //   many          compute_loop_many as compute_loop one by one
@@ -25,7 +25,8 @@
 //   redefine      a slot redefined under a playing note: heard from the next block
 //   torn          ext_read while another thread redefines: never torn
 //   refused       programs set_extended refuses
-//   back          set_algorithm takes a slot back: as algorithm 1 again
+//   back          a slot taken back (set_extended NULL), and one never defined:
+//                 as algorithm 1, on each engine
 //   carriers      get_carrier_operators: the operators heard, no modulator, in
 //                 the DX7's 32; a modulator held by its level 4 neither keeps
 //                 a finished note counted as playing nor its voice from the
@@ -102,12 +103,12 @@ static void Voice (uint8_t *pVoice, int nAlgorithm, int nFeedback)
 }
 
 // A note, then a second over it, then both let go: the samples
-static std::vector<float> Play (int nAlgorithm, int nFeedback)
+static std::vector<float> Play (int nAlgorithm, int nFeedback, int nEngine = MSFA)
 {
 	uint8_t V[156];
 	Voice (V, nAlgorithm, nFeedback);
 	CDexed D (8, Rate);
-	D.setEngineType (MSFA);
+	D.setEngineType (nEngine);
 	D.seedPhase (12345);
 	D.activate ();
 	D.loadVoiceParameters (V);
@@ -540,13 +541,19 @@ int main (void)
 		       "refused: a slot not 33-128");
 	}
 
-	// Back: set_algorithm, as algorithm 1 again
+	// Back: set_extended (NULL), and a slot never defined: as algorithm 1
 	{
 		Set (Slot, Prog["pairs"]);
-		FmCore::set_algorithm (Slot, NULL);
-		unsigned at = 0;
-		std::vector<float> A = Play (0, 7), B = Play (Slot, 7);
-		Check (Same (A, B, &at), "back: set_algorithm (NULL), as algorithm 1, sample for sample");
+		Check (FmCore::get_carrier_operators (Slot) == 0x38, "a script's carriers: OP1, OP2 and OP3");
+		Check (FmCore::set_extended (Slot, NULL) && !FmCore::set_extended (5, NULL), "back: a script's slot, not the DX7's");
+		Check (FmCore::get_carrier_operators (Slot) == FmCore::get_carrier_operators (0), "back: algorithm 1's carriers");
+		for (int engine = 0; engine < 3; engine++)
+		{
+			unsigned at = 0;
+			std::vector<float> A = Play (0, 7, engine), B = Play (Slot, 7, engine), C = Play (127, 7, engine);
+			Check (Same (A, B, &at) && Same (A, C, &at) && Peak (A) > 0.01f,
+			       "engine %d: taken back, and never defined (128): as algorithm 1, sample for sample", engine);
+		}
 	}
 
 	// Carriers

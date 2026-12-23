@@ -147,7 +147,7 @@ sched.after(Start, function()
     assert(algorithms.define(33, algdef))
     for t = 1, tgs do assert(synth.voice_set(t, "algorithm", 32)) end   -- (0-based)
     assert(synth.voice_get(tgs, "algorithm") == 32, "LOAD_ALGORITHM: not set")
-    rec("every voice on algorithm 33%s", algorithms.defined[33].extended and " (extended)" or "")
+    rec("every voice on algorithm 33")
   end
   if rawget(_G, "LOAD_TABLES") then     -- every slot's table in play (load.sh -T)
     local slots, k = N.md_wave_table_slots(), 0

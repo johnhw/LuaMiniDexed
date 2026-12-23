@@ -178,10 +178,11 @@ double ed_tx81z_freq (const uint8_t *pExt)
 // The algorithms, as the engine plays them (FmCore's table, fm_core.h):
 // the flags of operator nOp (0: OP6 .. 5: OP1, the order they are worked
 // out in) of algorithm nAlgorithm (0..31): the bus each reads and writes
-// (IN_BUS_ONE, OUT_BUS_ADD ...), and FB_IN, FB_OUT. 0 for none.
+// (IN_BUS_ONE, OUT_BUS_ADD ...), and FB_IN, FB_OUT. Past them (a
+// script's, on the Pi): algorithm 1's, as it plays here.
 struct TAlgorithmTable : FmCore
 {
-	static unsigned Flags (unsigned a, unsigned o) { return a < (unsigned) Algorithms && o < 6 ? algorithms[a].ops[o] : 0; }
+	static unsigned Flags (unsigned a, unsigned o) { return o < 6 ? algorithms[a < ClassicAlgorithms ? a : 0].ops[o] : 0; }
 };
 
 EMSCRIPTEN_KEEPALIVE

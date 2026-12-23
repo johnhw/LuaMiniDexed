@@ -149,7 +149,7 @@
  #endif
 --- a/src/fm_core.h
 +++ b/src/fm_core.h
-@@ -68,7 +68,7 @@
+@@ -61,7 +61,7 @@
      int fb_op = -1;
      // MiniDexed: the note being rendered's table for each operator on a
      // table wave this block, and its noise states (Dx7Note::render, fbJob)
