@@ -244,6 +244,9 @@ private:
 	u64 m_nFirstWriteTicks;
 	bool m_bFirstMarked;			// (core 0's)
 	volatile unsigned m_nDropped;		// GetDropped (core 1 counts)
+	void ReportNotFinite (void);		// logs CEffects::GetNotFinite as it moves
+	unsigned m_nNotFinite;			// (core 0's: the count logged last, and when)
+	unsigned m_nNotFiniteTicks;
 
 	// The chunk mixed, and as written (core 1's; at most MaxChunkSize
 	// samples in all its channels)
