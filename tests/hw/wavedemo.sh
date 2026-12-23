@@ -11,11 +11,7 @@
 #   NOTE   the MIDI note played (default 57, A3, 220 Hz; 84: C6, 1047 Hz)
 #
 HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../.." && pwd)
-OUT=$REPO/qemu/out/hw
-DEPLOY="python3 $REPO/tools/deploy.py"
-[ -n "$MINIDEXED_IP" ] || { echo "wavedemo.sh: set MINIDEXED_IP" >&2; exit 1; }
-mkdir -p "$OUT"
+. "$HERE/lib.sh"
 SAVED=$OUT/wavedemo-card-startup.lua	# the card's own, while the demo is on
 NONE=$OUT/wavedemo-card-had-none
 
@@ -36,8 +32,7 @@ if [ "$1" = remove ]; then
 fi
 
 if [ ! -f "$SAVED" ] && [ ! -f "$NONE" ]; then	# (not already on: keep the card's)
-	if $DEPLOY get lua/startup.lua "$SAVED" >/dev/null 2>&1; then :
-	else rm -f "$SAVED"; touch "$NONE"; fi
+	card_get lua/startup.lua "$SAVED" || touch "$NONE"
 fi
 NOTE=${2:-57}
 case $NOTE in *[!0-9]*|'') echo "wavedemo.sh: NOTE is a MIDI note number" >&2; exit 1 ;; esac

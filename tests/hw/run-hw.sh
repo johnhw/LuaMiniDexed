@@ -32,28 +32,19 @@
 #
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
-OUT=$(cd "$HERE/../.." && pwd)/qemu/out/hw
+. "$HERE/lib.sh"
 . "$HERE/../lib.sh"
 unset FREEZE
 export RUNNER=$HERE/run.sh
-DEPLOY="python3 $REPO/tools/deploy.py"
-mkdir -p "$OUT"
-[ -n "$MINIDEXED_IP" ] || { echo "run-hw.sh: set MINIDEXED_IP" >&2; exit 1; }
 
 UPLOAD=1
 [ "$1" = --no-upload ] && { UPLOAD=; shift; }
 NAMES=("$@")
 [ ${#NAMES[@]} -gt 0 ] || NAMES=(smoke queue $(inkernel_names))
 
-# The card's settings with 8 TGs; nothing else changed. The copy is marked,
-# so that a run cut short (before it put the card's back) is not taken for
-# the card's own by the next
-Mark="-- tests/hw/run-hw.sh: the test's settings (the card's are in qemu/out/hw/card-minidexed.lua)"
-$DEPLOY get minidexed.lua "$OUT/card-minidexed.lua" || exit 1
-if grep -qF -- "$Mark" "$OUT/card-minidexed.lua"; then
-	echo "run-hw.sh: the card has the test's settings from a run cut short: put the card's own back first" >&2
-	exit 1
-fi
+# The card's settings with 8 TGs; nothing else changed. (The copy is marked:
+# lib.sh)
+card_settings
 { echo "$Mark"; sed -E 's/^(\s*tone_generators\s*=\s*)[^,]*,/\18,/' "$OUT/card-minidexed.lua"; } > "$OUT/test-minidexed.lua"
 grep -Eq '^\s*tone_generators\s*=\s*8,' "$OUT/test-minidexed.lua" ||
 	{ echo "run-hw.sh: no tone_generators line in the card's minidexed.lua" >&2; exit 1; }
@@ -68,12 +59,12 @@ display = display or {}; display.type = "hd44780"; display.welcome = ""
 screen = screen or {}; screen.splash = ""; screen.splash_white_ms = 0; screen.dashboard = ""
 network = network or {}; network.osc = false
 SETTINGS
-cp "$OUT/card-minidexed.lua" "$OUT/card-minidexed.lua.keep"	# (the next run's get overwrites it)
 rm -f "$OUT/card-performance.lua"
 if [ -n "$UPLOAD" ]; then
-	$DEPLOY get performance.lua "$OUT/card-performance.lua" >/dev/null 2>&1 ||
-		rm -f "$OUT/card-performance.lua"	# (none: none is put back)
-	[ -f "$OUT/card-performance.lua" ] && cp "$OUT/card-performance.lua" "$OUT/card-performance.lua.keep"
+	# (none: none is put back)
+	if card_get performance.lua "$OUT/card-performance.lua"; then
+		cp "$OUT/card-performance.lua" "$OUT/card-performance.lua.keep"
+	fi
 fi
 $DEPLOY put "$OUT/test-minidexed.lua" minidexed.lua || exit 1
 # The last test's quit reboots the Pi: the card is written once it is back
@@ -91,7 +82,7 @@ restore() {
 		fi
 		sleep 5
 	done
-	echo "run-hw.sh: RESTORE FAILED: put $OUT/card-minidexed.lua.keep back as SD:/minidexed.lua" >&2
+	echo "run-hw.sh: RESTORE FAILED: put $OUT/card-minidexed.lua back as SD:/minidexed.lua" >&2
 	[ -f "$OUT/card-performance.lua" ] &&
 		echo "run-hw.sh: and $OUT/card-performance.lua.keep as SD:/performance.lua" >&2
 }
