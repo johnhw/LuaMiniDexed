@@ -65,13 +65,13 @@ function M.set_level(name)
   if not n then
     return nil, ("%s is not off, error, warning, notice or debug"):format(tostring(name))
   end
-  native.md_log_level(n)
+  native.md_log_level_set(n)
   quiet = n == 0
   return true
 end
 
 function M.level()
-  return Names[native.md_log_level(-1)]
+  return Names[native.md_log_level_get()]
 end
 
 local LogSize = native.constants.LogSize

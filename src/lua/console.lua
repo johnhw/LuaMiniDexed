@@ -571,7 +571,7 @@ commands.net = { function(args)
   if args[1] == "link" then     -- tests: force the link state seen
     local state = ({ down = 0, up = 1, real = -1 })[args[2]]
     if not state then return nil, Usage end
-    native.test.md_net_test_link(state)
+    native.test.md_test_net_link(state)
     return
   elseif args[1] then
     return nil, Usage

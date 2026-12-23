@@ -1,5 +1,5 @@
 -- Test of the chorus's controls (fx.get, fx.set, fx.configure, the chorus
--- settings) and of the output's fade (md_fade, which performance loads use).
+-- settings) and of the output's fade (md_fade_set, which performance loads use).
 -- Run with the console command "test chorus". The sound itself is tested on
 -- the host (tests/host/chorus/). Each check logs a line only if it fails;
 -- the hash covers every check's name and result. Leaves the chorus and the
@@ -29,7 +29,7 @@ end
 local function fade_reaches(want)
   local limit = tonumber(N.md_clock_us()) + 500000
   while tonumber(N.md_clock_us()) < limit do
-    if N.md_fade(-1, 0) == want then return true end
+    if N.md_fade_get() == want then return true end
   end
   return false
 end
@@ -85,12 +85,12 @@ function M.run(log)
   check("restored", f3(chorus_param("level")), f3(saved.level))
 
   -- The fade: at rest 1; out and in again as the audio runs
-  check("fade at rest", f3(N.md_fade(-1, 0)), "1.000")
-  N.md_fade(0, 5)
+  check("fade at rest", f3(N.md_fade_get()), "1.000")
+  N.md_fade_set(0, 5)
   check("fade out", fade_reaches(0), true)
-  N.md_fade(1, 5)
+  N.md_fade_set(1, 5)
   check("fade in", fade_reaches(1), true)
-  N.md_fade(2, 0)               -- clamped
+  N.md_fade_set(2, 0)               -- clamped
   check("fade high", fade_reaches(1), true)
   N.md_fx_clear()
   check("fx clear", true, true)

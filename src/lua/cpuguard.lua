@@ -23,7 +23,7 @@
 --
 -- Never fewer than M.Least. Each change is logged, with its reason. The
 -- notes given up fade out over a block (no click): those released and
--- quietest first, keys held last (md_voices, the adapter's SetVoices).
+-- quietest first, keys held last (md_voices_set, the adapter's SetVoices).
 --
 --   cpuguard.configure(cfg)   starts or stops it, as engine.cpu_guard
 --                             says (main.lua's boot; again when it changes)
@@ -139,11 +139,11 @@ local function apply(why)
   if want == cap then return end
   local s = last
   if want then
-    native.md_voices(want)
+    native.md_voices_set(want)
     log.warn("%s (%d C, %d MHz): at most %d notes per TG, not %d",
       why, s.temperature or 0, s.clock or 0, want, full)
   else
-    native.md_voices(maxnotes())
+    native.md_voices_set(maxnotes())
     log("%s (%d C, %d MHz): %d notes per TG again",
       why, s.temperature or 0, s.clock or 0, largest())
   end
@@ -250,7 +250,7 @@ function M.stop()
   M.longest_us = nil
   heatcap, loadcap, slowcap, cap = nil, nil, nil, nil
   -- (always: C++ keeps the cap of the Lua state before a full reset)
-  native.md_voices(maxnotes())
+  native.md_voices_set(maxnotes())
 end
 
 function M.configure(cfg)

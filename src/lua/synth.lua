@@ -995,8 +995,8 @@ function M.master_volume()
 end
 
 -- The output muted (actions.lua's mute), or not
-function M.mute(on) native.md_mute(on and 1 or 0) end
-function M.muted() return native.md_mute(-1) == 1 end
+function M.mute(on) native.md_mute_set(on and 1 or 0) end
+function M.muted() return native.md_mute_get() == 1 end
 
 -- Chunks the sound device filled with silence since the start (each a gap
 -- heard: the audio took longer than its time)

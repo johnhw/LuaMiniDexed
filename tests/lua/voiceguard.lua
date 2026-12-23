@@ -1,4 +1,4 @@
--- Test of fewer voices while playing (md_voices: cpuguard.lua's cap, the
+-- Test of fewer voices while playing (md_voices_set: cpuguard.lua's cap, the
 -- adapter's SetVoices) and of a TG's own polyphony. Run with the console
 -- command "test voiceguard".
 --
@@ -49,7 +49,7 @@ function M.run(log)
     log("hash " .. h:hex())
     return true
   end
-  check(N.md_voices(0) == 64, "no cap")
+  check(N.md_voices_get() == 64, "no cap")
   N.md_tg_control(1, 3, 0)              -- panic
   wait_ms(10)
   for note = 60, 65 do N.md_tg_keydown(1, note, 100) end
@@ -59,7 +59,8 @@ function M.run(log)
   local p, n = playing()
   check(n == 6, "6 notes")
 
-  check(N.md_voices(4) == 4 and N.md_tg_voices(1) == 4, "4 voices")
+  N.md_voices_set(4)
+  check(N.md_voices_get() == 4 and N.md_tg_voices(1) == 4, "4 voices")
   wait_ms(20)
   p, n = playing()
   check(n == 4 and p[63] == "down" and p[64] == "down" and p[65] == "down", "the held notes kept")
@@ -67,7 +68,7 @@ function M.run(log)
   for note = 60, 62 do if p[note] then released = released + 1 end end
   check(released == 1, "one released note kept")
 
-  N.md_voices(2)
+  N.md_voices_set(2)
   wait_ms(20)
   p, n = playing()
   check(n == 2, "2 voices: 2 notes")
@@ -80,7 +81,8 @@ function M.run(log)
   p = playing()
   check(p[70] == "down", "a new note plays")
 
-  check(N.md_voices(64) == 64 and N.md_tg_voices(1) == full, "no cap again")
+  N.md_voices_set(64)
+  check(N.md_voices_get() == 64 and N.md_tg_voices(1) == full, "no cap again")
   N.md_tg_keydown(1, 72, 100)
   wait_ms(20)
   p, n = playing()
@@ -100,9 +102,9 @@ function M.run(log)
   table.sort(seen)
   log("polyphony 3: " .. n .. " notes: " .. table.concat(seen, " "))
   check(n == 3 and p[65] == "down", "3 notes, the last among them")
-  N.md_voices(2)
+  N.md_voices_set(2)
   check(N.md_tg_voices(1) == 2, "under the cap: 2")
-  N.md_voices(64)
+  N.md_voices_set(64)
   check(N.md_tg_voices(1) == 3, "no cap: 3")
   synth.set(1, "polyphony", 0)
   check(N.md_tg_voices(1) == full, "polyphony 0: engine.polyphony")

@@ -191,7 +191,7 @@ sched.after(Start, function()
   end
   if rawget(_G, "LOAD_LOG_OFF") then
     rec("the log off")
-    N.md_log_level(0)
+    N.md_log_level_set(0)
   end
   if rawget(_G, "LOAD_SCREEN_FLOOD") then
     local n = 0

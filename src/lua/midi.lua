@@ -787,7 +787,7 @@ M.ResetSteps = {
     if S.muted() then S.mute(false) end
   end },
   { "fade", function()          -- a performance load's fade out, left by
-    if native.md_fade(-1, 0) < 1 then native.md_fade(1, 0) end    -- one that failed: heard again
+    if native.md_fade_get() < 1 then native.md_fade_set(1, 0) end    -- one that failed: heard again
   end },
   { "master volume", function() -- moved (a CC 7, OSC, a script): the
     S.set_master_volume(config.get("sound.master_volume"))   -- setting

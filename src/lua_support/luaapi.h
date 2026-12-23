@@ -397,12 +397,13 @@ extern "C"
 	X (void, md_boot_mark, (const char *pName)) \
 	X (unsigned, md_boot_marks, (char *pBuffer, unsigned nSize)) \
 	/* The output's fade (CSynthEngine::SetFade): to fTarget (0..1) over */ \
-	/* fMs; fTarget < 0: only ask. Returns the gain the last buffer */ \
-	/* ended at. A full reset sets it to 1. */ \
-	X (float, md_fade, (float fTarget, float fMs)) \
-	/* Mute (nOn 1) or unmute (0) the output; -1: only ask. Returns the */ \
-	/* state before. A full reset unmutes. */ \
-	X (int, md_mute, (int nOn)) \
+	/* fMs; read: the gain the last buffer ended at. A full reset sets */ \
+	/* it to 1. */ \
+	X (void, md_fade_set, (float fTarget, float fMs)) \
+	X (float, md_fade_get, (void)) \
+	/* The output muted (1) or not (0). A full reset unmutes. */ \
+	X (void, md_mute_set, (int bOn)) \
+	X (int, md_mute_get, (void)) \
 	/* Curves (audio/curves.h, lua/curves.lua): slots from 1; nTarget, nInterp */ \
 	/* as CCurves::TTarget, TInterp; nTG from 1 for a TG's target (0: */ \
 	/* none), nArg a TG parameter's id, an effect parameter's (effect * */ \
@@ -450,9 +451,10 @@ extern "C"
 	/* digits into pBuffer (17 bytes at least): 16 */ \
 	X (int, md_session_id, (char *pBuffer, unsigned nSize)) \
 	/* The cap on the voices of every TG (the CPU guard), 1 to 64 (notes */ \
-	/* on voices given up stop): returns the cap. 0: only reads it. */ \
+	/* on voices given up stop; 0 changes nothing) */ \
 	/* md_tg_voices: the voices a TG plays (its polyphony, capped) */ \
-	X (unsigned, md_voices, (unsigned nVoices)) \
+	X (void, md_voices_set, (unsigned nVoices)) \
+	X (unsigned, md_voices_get, (void)) \
 	X (unsigned, md_tg_voices, (unsigned nTG)) \
 	/* A TG's voices: how many sound (not yet silent), and in *pDown how many */ \
 	/* have their key down, with the key downs sent and not yet applied (they */ \
@@ -476,7 +478,7 @@ extern "C"
 	/* reading with bReset takes the peaks from it */ \
 	X (float, md_audio_peak, (unsigned nChannel, int bReset)) \
 	\
-	/* Hardware (synthapi.cpp). GPIO (support/gpio.h): read: an input with */ \
+	/* Hardware (sysapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \
 	/* it an output, 1, or 0: bad pin */ \
 	X (int, md_gpio_read, (unsigned nPin)) \
@@ -494,10 +496,11 @@ extern "C"
 	X (void, md_lcd_write, (const char *pData, size_t nLength)) \
 	/* Writes so far, by anyone (display.lua redraws all if another wrote); */ \
 	/* bytes written but not yet sent to the device; the bytes sent to the */ \
-	/* device per main-loop pass (set if nBytes > 0; returns the previous) */ \
+	/* device per main-loop pass (0 changes nothing) */ \
 	X (unsigned, md_lcd_writes, (void)) \
 	X (unsigned, md_lcd_queued, (void)) \
-	X (unsigned, md_lcd_chunk, (unsigned nBytes)) \
+	X (void, md_lcd_chunk_set, (unsigned nBytes)) \
+	X (unsigned, md_lcd_chunk_get, (void)) \
 	/* I2C (the bus the displays and DAC use, 400 kHz) and SPI (the spi */ \
 	/* settings' bus; none if not set): lua/i2c.lua, lua/spi.lua. Each */ \
 	/* returns the bytes moved, or < 0: an error (I2C: -1 bad parameter, */ \
@@ -518,7 +521,7 @@ extern "C"
 	X (int, md_spi_transfer, (unsigned nChipSelect, unsigned nClockHz, unsigned nMode, \
 				  const uint8_t *pWrite, uint8_t *pRead, unsigned nCount)) \
 	\
-	/* System (synthapi.cpp) */ \
+	/* System (sysapi.cpp) */ \
 	X (void, md_reboot, (void)) \
 	/* As md_reboot, the next boot only from tryboot.txt (the firmware's */ \
 	/* one-shot flag: a kernel on trial; any later reset boots */ \
@@ -533,12 +536,12 @@ extern "C"
 	X (int, md_boot_button, (void)) \
 	/* The log. md_log: a line at nSeverity (1 error, 2 warning, 3 */ \
 	/* notice, 4 debug: Circle's TLogSeverity), written if the level */ \
-	/* allows it (Lua's print is a notice). md_log_level: 0 off (nothing */ \
+	/* allows it (Lua's print is a notice). md_log_level_set: 0 off (nothing */ \
 	/* is written, C++'s lines neither), 1-4: Lua's lines up to that */ \
-	/* severity (C++'s: up to loglevel= in cmdline.txt); nLevel < 0 only */ \
-	/* reads. Returns the previous level. */ \
+	/* severity (C++'s: up to loglevel= in cmdline.txt). */ \
 	X (void, md_log, (unsigned nSeverity, const char *pText)) \
-	X (int, md_log_level, (int nLevel)) \
+	X (void, md_log_level_set, (unsigned nLevel)) \
+	X (unsigned, md_log_level_get, (void)) \
 	/* The log's recent text (Circle's ring of the last 16 KB), oldest */ \
 	/* first, up to nMax bytes; returns the bytes copied */ \
 	X (unsigned, md_log_read, (char *pBuffer, unsigned nMax)) \
@@ -617,7 +620,7 @@ extern "C"
 	X (int, md_lua_builtin_source, (unsigned nIndex, char *pBuffer, unsigned nSize)) \
 	X (const char *, md_lua_build, (void)) \
 	\
-	/* Network (synthapi.cpp, lua/net.lua). IP addresses are uint32_t, the */ \
+	/* Network (netapi.cpp, lua/net.lua). IP addresses are uint32_t, the */ \
 	/* first byte lowest; 0 is none (DHCP for nIP). md_net_start returns -1 */ \
 	/* if this build has no network. */ \
 	X (int, md_net_start, (const char *pType, const char *pHostname, uint32_t nIP, uint32_t nMask, uint32_t nGateway, uint32_t nDNS, const char *pFirmwarePath, const char *pWPAConfig)) \
@@ -735,7 +738,7 @@ extern "C"
 // The functions only tests and the console's debug commands use: Lua has
 // them apart, as native.test (lua/native.lua)
 #define LUAAPI_TEST_FUNCTIONS(X)					\
-	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
+	X (void, md_test_net_link, (int nState))	/* 0 down, 1 up, -1 real */ \
 	/* A Circle task that panics (0), or runs out of stack (1): a halt, */ \
 	/* its hook followed by 3 s of Yields (as the card's driver, waiting) */ \
 	X (void, md_test_task_fail, (int bStack)) \
@@ -836,6 +839,7 @@ public:
 
 	// The synthesizer the md_* synthesizer functions control (synthapi.cpp)
 	static void SetSynthesizer (CMiniDexed *pSynthesizer);
+	static CMiniDexed *GetSynthesizer (void);	// (0 before it is set)
 	static unsigned GetTGEventsDropped (void);	// (md_ev_dropped's)
 
 	// The display md_lcd_write() writes to; set before the synthesizer is,
@@ -859,7 +863,7 @@ public:
 	static void SetUSBStarted (void);
 
 	// Before a full reset: the old state's UDP sockets (md_udp_open)
-	// closed, as the new one does not know them (synthapi.cpp)
+	// closed, as the new one does not know them (netapi.cpp)
 	static void CloseUDPSockets (void);
 
 	// Event queue producers. RegisterDevice runs at task level; PushMIDI

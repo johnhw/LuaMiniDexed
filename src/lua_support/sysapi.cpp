@@ -1,0 +1,512 @@
+//
+// sysapi.cpp
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+// The system's part of the Lua API (see luaapi.h): GPIO, the boot, the log,
+// the watchdog, the display and its buses, the board, USB devices.
+//
+#include "luaapi.h"
+#include "bootmark.h"
+#include "bootguard.h"
+#include "minidexed.h"
+#include "userinterface.h"
+#include "luaengine.h"
+#include "gpio.h"
+#include "gamepad.h"
+#include <circle/bcmpropertytags.h>
+#include <circle/bcmrandom.h>
+#include <circle/cputhrottle.h>
+#include <circle/devicenameservice.h>
+#include <circle/koptions.h>
+#include <circle/logger.h>
+#include <circle/memory.h>
+#include <string.h>
+
+static CMiniDexed *Synth (void)	{ return CLuaAPI::GetSynthesizer (); }
+
+// GPIO pins (support/gpio.h)
+int md_gpio_read (unsigned nPin)
+{
+	return CGPIO::Read (nPin);
+}
+
+int md_gpio_write (unsigned nPin, int bHigh)
+{
+	return CGPIO::Write (nPin, !!bHigh) ? 1 : 0;
+}
+
+void md_fault_led (void)
+{
+	CFaultLED::Error ();
+}
+
+void md_midi_led (unsigned nPin, unsigned nFlashMs, int bActiveLow)
+{
+	CMIDILED::Configure (nPin, nFlashMs, !!bActiveLow);
+}
+
+unsigned md_boot_level (void)
+{
+	return CBootGuard::GetLevel ();
+}
+
+unsigned md_test_boot_unfinished (void)
+{
+	return CBootGuard::GetUnfinished ();
+}
+
+const char *md_boot_reason (void)
+{
+	return CBootGuard::GetLastReason ();
+}
+
+int md_boot_button (void)
+{
+	return CBootGuard::ButtonHeld () ? 1 : 0;
+}
+
+// The other tasks run for a moment first, so the network sends what is
+// queued: the console's last lines over telnet (a reboot does not close the
+// connection: they would be lost). The main loop stops meanwhile.
+void md_reboot (void)
+{
+#ifdef ARM_ALLOW_MULTI_CORE
+	// (mDNS's goodbye: sent while Reboot waits)
+	if (Synth () != 0) Synth ()->GetNetwork ()->UnpublishAll ();
+#endif
+	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
+}
+
+// (tools/deploy.py's "try": a kernel that hangs is reset by the watchdog
+// into the old one)
+int md_tryboot (void)
+{
+	static const u32 PropTagSetRebootFlags = 0x00038064;	// (Linux's RPI_FIRMWARE_SET_REBOOT_FLAGS)
+	CBcmPropertyTags Tags;
+	TPropertyTagSimple Flags;
+	Flags.nValue = 1;					// tryboot
+	if (!Tags.GetTag (PropTagSetRebootFlags, &Flags, sizeof Flags, 4))
+	{
+		return 0;
+	}
+	md_reboot ();
+	return 1;
+}
+
+// The logger's device at log level 0: writes nothing. (Circle's
+// CNullDevice registers itself by name, which a static object cannot.)
+class CLogSink : public CDevice
+{
+public:
+	int Write (const void *pBuffer, size_t nCount) { return (int) nCount; }
+};
+
+// The log level (md_log_level_set); at 0 the logger writes to s_LogSink and
+// s_pLogTarget keeps its device. A NOLOG build (src/Makefile) is at level 0
+// from the start (CKernel::Initialize) and stays there.
+#ifndef MINIDEXED_NOLOG
+static volatile int s_nLogLevel = LogDebug;
+#else
+static volatile int s_nLogLevel = 0;
+#endif
+static CLogSink s_LogSink;
+static CDevice *s_pLogTarget = 0;
+
+void md_log (unsigned nSeverity, const char *pText)
+{
+#ifdef MINIDEXED_NOLOG
+	return;
+#endif
+	if (nSeverity == 0 || (int) nSeverity > s_nLogLevel || pText == 0)
+	{
+		return;
+	}
+
+	// A long line is cut: the log ring (16 KB) would take it all, and the
+	// serial console drops what is over its 2 KB buffer (the end of line)
+	static const size_t MaxLine = 1024;
+	size_t nLength = strlen (pText);
+	if (nLength > MaxLine)
+	{
+		static char Line[MaxLine + 1];		// (core 0 only)
+		memcpy (Line, pText, MaxLine);
+		Line[MaxLine] = '\0';
+		CLogger::Get ()->Write ("lua", (TLogSeverity) nSeverity, "%s ... (%u bytes)",
+					Line, (unsigned) nLength);
+
+		return;
+	}
+
+	CLogger::Get ()->Write ("lua", (TLogSeverity) nSeverity, "%s", pText);
+}
+
+unsigned md_log_level_get (void)
+{
+	return s_nLogLevel;
+}
+
+void md_log_level_set (unsigned nLevel)
+{
+	if (nLevel > LogDebug)
+	{
+		nLevel = LogDebug;
+	}
+#ifdef MINIDEXED_NOLOG
+	nLevel = 0;
+#endif
+
+	CLogger *pLogger = CLogger::Get ();
+	if (nLevel == 0 && s_pLogTarget == 0)
+	{
+		s_pLogTarget = pLogger->GetTarget ();
+		pLogger->SetNewTarget (&s_LogSink);
+	}
+	else if (nLevel > 0 && s_pLogTarget != 0)
+	{
+		pLogger->SetNewTarget (s_pLogTarget);
+		s_pLogTarget = 0;
+	}
+	s_nLogLevel = nLevel;
+}
+
+// The telnet console's tee (net/telnet.cpp): in front of the logger's
+// device, or of the one kept while the log is off
+CDevice *LogInsertDevice (CDevice *pDevice)
+{
+	CDevice *pInner;
+	if (s_pLogTarget != 0)
+	{
+		pInner = s_pLogTarget;
+		s_pLogTarget = pDevice;
+	}
+	else
+	{
+		CLogger *pLogger = CLogger::Get ();
+		pInner = pLogger->GetTarget ();
+		pLogger->SetNewTarget (pDevice);
+	}
+	return pInner;
+}
+
+unsigned md_heap_free (void)
+{
+	return (unsigned) (CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY) / 1024);
+}
+
+unsigned md_log_read (char *pBuffer, unsigned nMax)
+{
+	if (pBuffer == 0)
+	{
+		return 0;
+	}
+
+	int nRead = CLogger::Get ()->Read (pBuffer, nMax, FALSE);
+
+	return nRead > 0 ? (unsigned) nRead : 0;
+}
+
+void md_system_reset (int bSafe)
+{
+	CLuaEngine::Get ()->RequestReset (!!bSafe);
+}
+
+int md_watchdog_enable (int bEnable)
+{
+	bool bWas = CLuaEngine::Get ()->IsWatchdogEnabled ();
+	CLuaEngine::Get ()->EnableWatchdog (!!bEnable);
+
+	return bWas ? 1 : 0;
+}
+
+void md_watchdog_kick (void)
+{
+	CLuaEngine::Get ()->KickWatchdog ();
+}
+
+void md_watchdog_pass (void)
+{
+	CLuaEngine::Get ()->NewPass ();
+}
+
+static CUserInterface *s_pUI = 0;
+
+void CLuaAPI::SetUserInterface (CUserInterface *pUI)
+{
+	s_pUI = pUI;
+}
+
+void md_lcd_write (const char *pData, size_t nLength)
+{
+	if (s_pUI != 0 && pData != 0)
+	{
+		s_pUI->LCDWrite (pData, nLength);
+	}
+}
+
+// I2C and SPI (luaapi.h). An I2C transfer gives up after a time limit
+// (src/patches/circle-i2c-timeout.diff): a device can stretch the clock, or
+// hold it low for ever. SPI's clock is the Pi's own, so a transfer always
+// ends, but QEMU does not emulate the SPI controller (Circle would wait for
+// ever): there is no SPI bus there. (Nor an I2C controller: there every
+// transfer times out, as on a stuck bus.)
+static const int NoBus = -7;
+
+static CI2CMaster *I2CBus (void)	{ return s_pUI != 0 ? s_pUI->GetI2CMaster () : 0; }
+#ifdef LEAVE_QEMU_ON_HALT
+static CSPIMaster *SPIBus (void)	{ return 0; }
+#else
+static CSPIMaster *SPIBus (void)	{ return s_pUI != 0 ? s_pUI->GetSPIMaster () : 0; }
+#endif
+
+int md_i2c_write (unsigned nAddress, const uint8_t *pData, unsigned nCount)
+{
+	CI2CMaster *pI2C = I2CBus ();
+	if (pI2C == 0) return NoBus;
+	if (nAddress > 0x7F || pData == 0 || nCount == 0) return -I2C_MASTER_INALID_PARM;
+	return pI2C->Write ((u8) nAddress, pData, nCount);
+}
+
+int md_i2c_read (unsigned nAddress, uint8_t *pData, unsigned nCount)
+{
+	CI2CMaster *pI2C = I2CBus ();
+	if (pI2C == 0) return NoBus;
+	if (nAddress > 0x7F || pData == 0 || nCount == 0) return -I2C_MASTER_INALID_PARM;
+	return pI2C->Read ((u8) nAddress, pData, nCount);
+}
+
+int md_i2c_write_read (unsigned nAddress, const uint8_t *pWrite, unsigned nWrite,
+		       uint8_t *pRead, unsigned nRead)
+{
+	CI2CMaster *pI2C = I2CBus ();
+	if (pI2C == 0) return NoBus;
+	if (nAddress > 0x7F || pWrite == 0 || nWrite == 0 || pRead == 0 || nRead == 0)
+	{
+		return -I2C_MASTER_INALID_PARM;
+	}
+#if RASPPI >= 5
+	// The Pi 5's I2C (RP1) has no repeated start: a write, a stop, then a read
+	int nResult = pI2C->Write ((u8) nAddress, pWrite, nWrite);
+	if (nResult < 0) return nResult;
+	if ((unsigned) nResult != nWrite) return -I2C_MASTER_DATA_LEFT;
+	return pI2C->Read ((u8) nAddress, pRead, nRead);
+#else
+	return pI2C->WriteReadRepeatedStart ((u8) nAddress, (void *) pWrite, nWrite, pRead, nRead);
+#endif
+}
+
+// Circle's SPI master asserts (stops the system) on a clock outside 4 kHz
+// to 125 MHz or over 65535 bytes; and a transfer waits in the main loop,
+// so one of over a second (65535 bytes at 4 kHz take 131 s) is refused too
+static const unsigned SPIMinClock = 4000, SPIMaxClock = 125000000;
+static const unsigned SPIMaxCount = 0xFFFF, SPIMaxUs = 1000000;
+
+int md_spi_transfer (unsigned nChipSelect, unsigned nClockHz, unsigned nMode,
+		     const uint8_t *pWrite, uint8_t *pRead, unsigned nCount)
+{
+	if (   nChipSelect > 2 || nMode > 3 || nClockHz < SPIMinClock || nClockHz > SPIMaxClock
+	    || pWrite == 0 || pRead == 0 || nCount == 0 || nCount > SPIMaxCount
+	    || (u64) nCount * 8 * 1000000 / nClockHz > SPIMaxUs)
+	{
+		return -1;
+	}
+	CSPIMaster *pSPI = SPIBus ();
+	if (pSPI == 0) return NoBus;
+	pSPI->SetClock (nClockHz);		// (the ST7789 driver sets its own before each write)
+	pSPI->SetMode (nMode >> 1, nMode & 1);
+	return pSPI->WriteRead (nChipSelect == 2 ? pSPI->ChipSelectNone : nChipSelect, pWrite, pRead, nCount);
+}
+
+unsigned md_lcd_writes (void)
+{
+	return s_pUI != 0 ? s_pUI->GetLCDWrites () : 0;
+}
+
+unsigned md_lcd_queued (void)
+{
+	return s_pUI != 0 ? s_pUI->GetLCDQueued () : 0;
+}
+
+// The most: where Circle slows the clock, socmaxtemp (cmdline.txt), unless
+// the firmware's own limit is lower
+unsigned md_cpu_temperature (int bMax)
+{
+	CCPUThrottle *pThrottle = CCPUThrottle::Get ();
+	if (pThrottle == 0)
+	{
+		return 0;
+	}
+	if (!bMax)
+	{
+		return pThrottle->GetTemperature ();
+	}
+
+	unsigned nMax = pThrottle->GetMaxTemperature ();
+	CKernelOptions *pOptions = CKernelOptions::Get ();
+	if (pOptions != 0 && pOptions->GetSoCMaxTemp () < nMax)
+	{
+		nMax = pOptions->GetSoCMaxTemp ();
+	}
+
+	return nMax;
+}
+
+// As measured: the rate asked for (CCPUThrottle::GetClockRate) may not be
+// the one it runs at
+unsigned md_cpu_clock (int bMax)
+{
+	if (bMax)
+	{
+		CCPUThrottle *pThrottle = CCPUThrottle::Get ();
+		return pThrottle != 0 && pThrottle->IsDynamic ()
+		       ? pThrottle->GetMaxClockRate () / 1000000 : 0;
+	}
+
+	CBcmPropertyTags Tags;
+	TPropertyTagClockRate TagClockRate;
+	TagClockRate.nClockId = CLOCK_ID_ARM;
+	if (!Tags.GetTag (PROPTAG_GET_CLOCK_RATE_MEASURED, &TagClockRate, sizeof TagClockRate, 4))
+	{
+		return 0;
+	}
+
+	return TagClockRate.nRate / 1000000;
+}
+
+int md_session_id (char *pBuffer, unsigned nSize)
+{
+	static u32 Session[2];
+	static bool bDrawn = false;
+	if (!bDrawn)
+	{
+		CBcmRandomNumberGenerator Random;
+		Session[0] = Random.GetNumber ();
+		Session[1] = Random.GetNumber ();
+		bDrawn = true;
+	}
+	if (pBuffer == 0 || nSize < 17)
+	{
+		return 0;
+	}
+	snprintf (pBuffer, nSize, "%08x%08x", (unsigned) Session[1], (unsigned) Session[0]);
+
+	return 16;
+}
+
+// (read once: the firmware's answer does not change)
+int md_board_serial (char *pBuffer, unsigned nSize)
+{
+	static u32 Serial[2];
+	static int nKnown = -1;
+	if (nKnown < 0)
+	{
+		CBcmPropertyTags Tags;
+		TPropertyTagSerial TagSerial;
+		nKnown = Tags.GetTag (PROPTAG_GET_BOARD_SERIAL, &TagSerial, sizeof TagSerial)
+			 && (TagSerial.Serial[0] | TagSerial.Serial[1]) != 0;
+		if (nKnown)
+		{
+			Serial[0] = TagSerial.Serial[0];	// (the low word)
+			Serial[1] = TagSerial.Serial[1];
+		}
+	}
+	if (!nKnown || pBuffer == 0 || nSize < 17)
+	{
+		return 0;
+	}
+	snprintf (pBuffer, nSize, "%08x%08x", (unsigned) Serial[1], (unsigned) Serial[0]);
+	return 16;
+}
+
+void md_lcd_chunk_set (unsigned nBytes)
+{
+	if (s_pUI != 0) s_pUI->SetLCDChunk (nBytes);
+}
+
+unsigned md_lcd_chunk_get (void)
+{
+	return s_pUI != 0 ? s_pUI->SetLCDChunk (0) : 0;		// (0: only reads it)
+}
+
+void md_boot_mark (const char *pName)
+{
+	if (pName != 0) BootMark (pName);	// it copies the name
+}
+
+unsigned md_boot_marks (char *pBuffer, unsigned nSize)
+{
+	return pBuffer != 0 && nSize > 0 ? BootMarksText (pBuffer, nSize) : 0;
+}
+
+static volatile bool s_bUSBRequested = false;
+static volatile bool s_bUSBStarted = false;
+
+void md_usb_start (void)		{ s_bUSBRequested = true; }
+int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
+
+int md_device_present (const char *pName)
+{
+	// (a character device, or a block device: a USB drive, umsd1)
+	return    pName != 0
+	       && (   CDeviceNameService::Get ()->GetDevice (pName, FALSE) != 0
+		   || CDeviceNameService::Get ()->GetDevice (pName, TRUE) != 0) ? 1 : 0;
+}
+
+int md_pad_read (unsigned nPad, md_pad_state *pState)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	return pPad != 0 && pPad->Read (pState) ? 1 : 0;
+}
+
+int md_pad_rumble (unsigned nPad, unsigned nMode)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	return pPad != 0 && pPad->SetRumble (nMode) ? 1 : 0;
+}
+
+int md_pad_led (unsigned nPad, unsigned nMode)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	return pPad != 0 && pPad->SetLED (nMode) ? 1 : 0;
+}
+
+void md_test_pad_push (unsigned nPad, const md_pad_state *pState)
+{
+	CGamePad *pPad = CGamePad::Get (nPad);
+	if (pPad != 0) pPad->Inject (pState);
+}
+bool CLuaAPI::USBRequested (void)	{ return s_bUSBRequested; }
+void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }
+
+// The main loop's times (the kernel's)
+
+static md_loop_info *s_pLoopStats = 0;
+
+void CLuaAPI::SetLoopStats (md_loop_info *pStats)		{ s_pLoopStats = pStats; }
+
+void md_loop_stats (md_loop_info *pStats, int bReset)
+{
+	if (pStats != 0)
+	{
+		memset (pStats, 0, sizeof *pStats);
+		if (s_pLoopStats != 0) *pStats = *s_pLoopStats;
+	}
+	if (bReset && s_pLoopStats != 0)
+	{
+		memset (s_pLoopStats, 0, sizeof *s_pLoopStats);
+	}
+}

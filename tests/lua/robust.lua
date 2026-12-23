@@ -128,14 +128,14 @@ function M.run(log)
   log(("patch.text: at most %d us"):format(longest))
 
   -- Action lists
-  N.md_mute(0)
+  N.md_mute_set(0)
   check("list: runs", actions.run({ "mute", "mute" }), true)
-  check("list: each in turn", N.md_mute(-1), 0)
+  check("list: each in turn", N.md_mute_get(), 0)
   local ok, missing = actions.run({ "mute", "no_such", "mute", "also_not" })
   check("list: missing", tostring(ok) .. " " .. tostring(missing), "nil no action no_such")
-  check("list: the rest ran", N.md_mute(-1), 0)
+  check("list: the rest ran", N.md_mute_get(), 0)
   check("list: empty", actions.run({}), true)
-  N.md_mute(0)
+  N.md_mute_set(0)
 
   -- The problems list: kept, capped, the first kept
   local keep, problems, n0 = fault.KeepProblems, fault.problems, fault.problem_count

@@ -168,8 +168,8 @@ function M.run(log)
   end)
 
   section("mono", function()
-    local cap = N.md_voices(0)
-    N.md_voices(1)
+    local cap = N.md_voices_get()
+    N.md_voices_set(1)
     S.set(1, "mono", true)
     wait_ms(20)
     for _, n in ipairs { 60, 64, 67 } do
@@ -181,7 +181,7 @@ function M.run(log)
     wait_ms(20)
     for _, n in ipairs { 60, 64 } do N.md_tg_keyup(1, n) end
     S.set(1, "mono", false)
-    N.md_voices(cap)
+    N.md_voices_set(cap)
     wait_ms(20)
   end)
 

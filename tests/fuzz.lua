@@ -127,7 +127,7 @@ function M.report(log)
     if not seen[key] then seen[key] = true; log("fuzz: problem " .. key) end
   end
   -- back to normal
-  N.md_mute(0)
+  N.md_mute_set(0)
   actions.run("panic")
   actions.run("tune_reset")
   require("menu").event("home")

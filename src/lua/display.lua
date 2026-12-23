@@ -33,7 +33,7 @@
 -- character before circle-hd44780-fast.diff, about 0.2 ms in a run since,
 -- by its timings; the notes wait while the main loop writes it), so
 -- M.write sends only the characters that changed since the last write,
--- and C++ sends the display at most md_lcd_chunk() bytes per main-loop
+-- and C++ sends the display at most md_lcd_chunk_set bytes per main-loop
 -- pass (M.Chunk). While the display is still behind, a new write
 -- waits: only the latest one is sent (M.flush, every main-loop pass).
 --   M.Diff = false             always send the whole screen
@@ -45,7 +45,7 @@
 --   M.Coalesce = false         send every write, even if the display is
 --                              behind (the tests: then what is sent does
 --                              not depend on timing)
---   display.chunk(n)           bytes per pass (returns the previous value)
+--   display.chunk()            bytes per pass; display.set_chunk(n)
 --   M.Chunk = { hd44780 = 8 }  the bytes per pass set at the boot, by
 --                              display.type; M.ChunkOther for the rest
 -- Anything else written to the display (M.raw, md_lcd_write, C++) makes
@@ -118,9 +118,8 @@ local over = nil                -- the message's, while it shows (M.over)
 local welcome = nil             -- the welcome's lines while it shows (M.welcome)
 local fit                       -- (below)
 
-function M.chunk(n)
-  return native.md_lcd_chunk(n or 0)
-end
+function M.chunk() return native.md_lcd_chunk_get() end
+function M.set_chunk(n) native.md_lcd_chunk_set(n) end
 
 M.Chunk = { hd44780 = 8 }       -- (an I2C one's characters take 0.2-0.3 ms each)
 M.ChunkOther = 100
@@ -360,7 +359,7 @@ config.on_change({ "display.midi_activity" }, M.configure)
 -- the display exists, before main.start()
 function M.boot()
   local cfg = config.current
-  M.chunk(M.Chunk[cfg and cfg.display.type] or M.ChunkOther)
+  M.set_chunk(M.Chunk[cfg and cfg.display.type] or M.ChunkOther)
   M.raw(ESC .. "[H" .. ESC .. "[J")             -- cursor home, clear the screen
   M.raw(ESC .. "[?25l" .. ESC .. "d+")          -- cursor off, autopage mode
   M.raw(M.BootText)
