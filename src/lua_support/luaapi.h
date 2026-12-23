@@ -741,6 +741,9 @@ extern "C"
 // them apart, as native.test (lua/native.lua)
 #define LUAAPI_TEST_FUNCTIONS(X)					\
 	X (void, md_net_test_link, (int nState))	/* 0 down, 1 up, -1 real */ \
+	/* A Circle task that panics (0), or runs out of stack (1): a halt, */ \
+	/* its hook followed by 3 s of Yields (as the card's driver, waiting) */ \
+	X (void, md_test_task_fail, (int bStack)) \
 	/* The boots before this one that did not finish (bootguard.h) */ \
 	X (unsigned, md_test_boot_unfinished, (void)) \
 	/* The parts of md_audio_chunk_max's chunk (us): core 1's TGs, core 2's, */ \

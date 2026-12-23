@@ -3,7 +3,8 @@
 # Boot-loop guard test (src/support/bootguard.h): on one card, boots that
 # halt (a data abort from Lua, through the FFI) are counted, and the next
 # boots are safe ones, level 1 then 2, each told why the last boot ended (the
-# exception, written to the boot record at the halt). Boots that end with no
+# exception, written to the boot record at the halt); the same for a halt in
+# another task, and for a task out of stack. Boots that end with no
 # reason (a power cut) count a half. Then a boot that runs
 # 60 s clears the count and keeps the settings as the last good ones (so do
 # 60 s after a full reset, which may have brought in others), and
@@ -45,6 +46,24 @@ for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous
 		check "level $level: the settings say so" "$log" "a safe boot \(level $level\)"
 		check "level $level: the reason a problem" "$log" "boot: the last boot ended: except:"
 	fi
+done
+
+# A halt in a Circle task: no other task goes on while the reason is written
+# (the card's driver yields as it waits: the main loop ran on, and a task out
+# of stack panicked again before the sector was written)
+card
+for how in 0 1; do
+	printf 'lua require("native").test.md_test_task_fail(%s)\nwait 500\necho -- THE MAIN LOOP RAN ON\nquit 0\n' $how > "$OUT/bootguard-task.cmd"
+	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-task.cmd" >/dev/null 2>&1 || true
+	if grep -q "lua: -- THE MAIN LOOP" "$OUT/bootguard-task.log"; then
+		echo "bootguard: a halt in a task: FAILED (the main loop ran on)"
+		STATUS=1
+	fi
+	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || true
+	case $how in
+	0) check "a panic in a task: the reason" "$OUT/bootguard-state.log" "BOOTSTATE 0 1 failing: A task's panic" ;;
+	1) check "a task out of stack: the reason" "$OUT/bootguard-state.log" "BOOTSTATE [01] [23] sched: Task failing ran out of stack" ;;
+	esac
 done
 
 # Boots that end with no reason written (a power cut; here a quit) count

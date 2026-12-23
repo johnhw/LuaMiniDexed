@@ -157,6 +157,11 @@ void CBootGuard::HaltHook (void)
 	}
 	s_bWritten = true;
 
+	// No other task from here: the card's driver yields as it waits, and a
+	// task let run would go on as if nothing had happened (or panic again:
+	// one that ran out of stack), its own transfer perhaps begun
+	CScheduler::Freeze ();
+
 	// (the sector directly: no FatFs, whose state a panic may have left
 	// half done; the watchdog is armed if the card hangs)
 	const char *pReason = g_LastPanic[0] != '\0' ? g_LastPanic
