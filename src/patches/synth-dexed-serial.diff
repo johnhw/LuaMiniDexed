@@ -76,7 +76,7 @@
      PluginFx fx;
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -469,8 +469,12 @@
+@@ -470,8 +470,12 @@
  
    // MiniDexed: the operators' waves and amounts, again only if the TG's
    // extensions changed (or this note's amounts: initAmounts)

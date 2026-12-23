@@ -68,7 +68,7 @@
    op_table_ = NULL;
    ext_serial_ = NULL;
    ext_seen_ = 0;
-@@ -394,6 +396,22 @@
+@@ -395,6 +397,22 @@
    render(buf, ctrls);
  }
  
@@ -91,7 +91,7 @@
  void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
    // ==== PITCH ====
    uint32_t pmd = pitchmoddepth_ * lfo_delay;  // Q32
-@@ -515,6 +533,12 @@
+@@ -516,6 +534,12 @@
    if (ext_set)
      ext_seen_ = ext_serial;
  

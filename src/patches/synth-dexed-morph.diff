@@ -85,7 +85,7 @@
      params_[op].width = 0;
      env_[op].setCold(&env_cold_[op]);  // MiniDexed: kept apart (cold)
      FmOpKernel::seed_noise(&noise_[op], 0);
-@@ -387,8 +390,10 @@
+@@ -388,8 +391,10 @@
    porta_rateindex_ = (porta < 128) ? porta : 127;
    porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
    initAmounts(velocity);
@@ -97,7 +97,7 @@
  }
  
  void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
-@@ -525,8 +530,10 @@
+@@ -526,8 +531,10 @@
        params_[op].width = op_ext_[5 - op][OP_EXT_P2];
        // (its table: kept apart, written only for a table wave; the
        // engine reads it only then: op_tables)
@@ -131,7 +131,7 @@
      int32_t getPitchOffset(void) const { return pitch_offset_; }
      void transferState(Dx7Note& src);
      void transferSignal(Dx7Note &src);
-@@ -205,11 +208,14 @@
+@@ -206,11 +209,14 @@
      EnvCold env_cold_[6];
      PitchEnvCold pitchenv_cold_;
      FmNoise noise_[6];

@@ -198,7 +198,7 @@
      uint8_t init_voice[NUM_VOICE_PARAMETERS] = {
 --- a/src/dx7note.cpp
 +++ b/src/dx7note.cpp
-@@ -668,12 +668,12 @@
+@@ -658,12 +658,12 @@
    }
  }
  
@@ -213,7 +213,7 @@
        params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
    }
  }
-@@ -686,6 +686,10 @@
+@@ -676,6 +676,10 @@
    // MiniDexed: and the feedback's last samples (the voice's last note's
    // otherwise), so that a note in sync starts the same each time
    fb_buf_[0] = fb_buf_[1] = 0;
@@ -249,7 +249,7 @@
      // MiniDexed: how much of a note every block reads (from its start)
      static const size_t HotBytes;
  
-@@ -216,6 +223,12 @@
+@@ -217,6 +224,12 @@
      // setOpTable2's
      const int8_t *op_table2_;
      FmOpTables tables_[6];
@@ -270,9 +270,9 @@
  #include "fm_core.h"
 +#include <string.h>     // MiniDexed: (memcpy: FmCore::ext_program)
  
- FmAlgorithm FmCore::algorithms[FmCore::Algorithms] = {
-   { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 1
-@@ -183,6 +184,283 @@
+ #define AS_1 { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }
+ #define AS_1_X8 AS_1, AS_1, AS_1, AS_1, AS_1, AS_1, AS_1, AS_1
+@@ -91,6 +92,283 @@
    return true;
  }
  
@@ -672,7 +672,7 @@
  #endif
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
-@@ -1057,6 +1057,195 @@
+@@ -1057,6 +1057,192 @@
           && !is_blend(wave, amount) && !(wave >= 1 && wave <= MaxWave);
  }
  
@@ -740,14 +740,11 @@
 +      s.b = o.tables->b;
 +      if (s.b == NULL) {
 +        s.kind = LoopState::Tab;
-+      } else {                          // (as Morph)
++      } else {
++        const Morph morph(o.tables, o.amount);
 +        s.kind = LoopState::Mor;
-+        int32_t to = ((int32_t) (o.amount > 99 ? 99 : o.amount) * 65536 + 49) / 99;
-+        s.m = o.tables->mix < 0 ? to : o.tables->mix;
-+        if (to - s.m < _N_ && to - s.m > -_N_)
-+          s.m = to;
-+        s.dm = (to - s.m) / _N_;
-+        o.tables->mix = s.m + s.dm * _N_;
++        s.m = morph.m;
++        s.dm = morph.dm;
 +      }
 +    } else if (is_noise(o.wave, o.amount, o.noise)) {
 +      float sn[_N_ + 4], cs[_N_ + 4];
