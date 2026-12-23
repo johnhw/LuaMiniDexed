@@ -12,6 +12,10 @@
 --   OSC            NaN to a mapped note: ignored, not an error
 --   data files     a save cut short between its renames: the old file
 --                  back; a key "goto": read back
+--   yield          a script that yields as it loads is refused (it held a
+--                  performance's load for good)
+--   unload         a script whose unload() unloads itself: once
+--   faults         errors of varying text at one place: a few in full
 --   JSON           a float written so that it reads back the same
 --   performances   a performance that is not there: the current one stays
 --   channels       a TG's channel changed with a key down: the note ends
@@ -56,12 +60,12 @@ function M.run(log)
     local now = 0
     local s = sched.new(function() return now end)
     local runs = 0
-    hooks.owner = "t_h2s"
+    hooks.current = "t_h2s"
     s:every(1, function()
       runs = runs + 1
       s:release("t_h2s")        -- (its script unloaded, from its own task)
     end)
-    hooks.owner = nil
+    hooks.current = nil
     for _ = 1, 3 do now = now + 1000; s:run() end
     check(runs == 1, "sched: a task that releases its own script stops")
 
@@ -80,10 +84,10 @@ function M.run(log)
     hooks.on("t.h2", b, { name = "n", owner = "t_h2b" })
     check(hooks.off("t.h2", nil) == false and #hooks.lists["t.h2"] == 2,
           "hooks: off(nil) removes nothing")
-    hooks.owner = "t_h2a"
+    hooks.current = "t_h2a"
     check(not hooks.off("t.h2", "n") and #hooks.lists["t.h2"] == 2,
           "hooks: a script's off by name leaves another's")
-    hooks.owner = nil
+    hooks.current = nil
     hooks.remove_owner("t_h2a")
     hooks.remove_owner("t_h2b")
   end)
@@ -152,6 +156,46 @@ function M.run(log)
     local t = datafile.run("return " .. datafile.serialize({ ["goto"] = 1, ["end"] = 2 }), "t_h2", {})
     check(type(t) == "table" and t["goto"] == 1 and t["end"] == 2, "data files: keys that are keywords")
     os.remove(path)
+  end)
+
+  section("yield", function()
+    -- (as a performance's load_scripts load: inside the load job)
+    local loads, ok, why = 0, nil, nil
+    _G.t_h2loads = function() loads = loads + 1 end
+    local co = coroutine.create(function()
+      ok, why = scripts.load("t_h2y", "t_h2loads() while true do coroutine.yield() end")
+    end)
+    coroutine.resume(co)
+    check(coroutine.status(co) == "dead" and loads == 1 and ok == nil
+          and tostring(why):find("yield", 1, true) ~= nil, "yield: a script that yields as it loads is refused")
+    check(hooks.owner_now() == nil and not scripts.is_loaded("t_h2y"), "yield: nothing left its own")
+    hooks.current = nil
+    _G.t_h2loads = nil
+    scripts.errors["t_h2y"] = nil
+  end)
+
+  section("unload", function()
+    _G.t_h2unloads = 0
+    scripts.load("t_h2w", [[return { unload = function()
+      t_h2unloads = t_h2unloads + 1
+      if t_h2unloads < 50 then require("scripts").unload("t_h2w") end
+    end }]])
+    scripts.unload("t_h2w")
+    check(t_h2unloads == 1 and not scripts.is_loaded("t_h2w"), "unload: one that unloads itself runs once")
+    _G.t_h2unloads = nil
+  end)
+
+  section("faults", function()
+    local seconds, n0 = fault.RepeatSeconds, fault.problem_count
+    fault.RepeatSeconds = 3600
+    for i = 1, 100 do fault.report("t_h2f", "bad value " .. i) end
+    check(fault.problem_count - n0 == fault.FullPerPlace, "faults: errors of varying text counted, not each logged")
+    check(fault.counts["t_h2f"] == 100 and fault.last.error == "bad value 100", "faults: all counted, the last kept")
+    fault.RepeatSeconds = 0             -- (quiet for so long: a new one is told of again)
+    fault.report("t_h2f", "bad value 101")
+    check(fault.problem_count - n0 == fault.FullPerPlace + 1, "faults: after a quiet time, in full again")
+    fault.RepeatSeconds = seconds
+    fault.counts["t_h2f"] = nil
   end)
 
   section("JSON", function()

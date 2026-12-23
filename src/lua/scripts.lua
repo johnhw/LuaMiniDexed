@@ -231,6 +231,8 @@ local undo = {}         -- name -> the error that undoes it at M.poll (see M.loa
 function M.unload(name)
   local s = loaded[name]
   if not s then return nil, "not loaded: " .. tostring(name) end
+  if s.unloading then return nil, name .. ": being unloaded" end        -- (by its own unload())
+  s.unloading = true
   if s.exports and type(s.exports.unload) == "function" then
     -- (as the script's, so that what it does there is released with it)
     hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload",
@@ -303,8 +305,9 @@ function M.load(name, source, from)
   end
 
   local old = loaded[name]
-  if old then M.unload(name) end
-  local ok
+  local ok = true
+  if old then ok, err = M.unload(name) end
+  if not ok then return nil, err end
   ok, err = run(name, chunk, source, from)
   if not ok then
     failure(name, err)

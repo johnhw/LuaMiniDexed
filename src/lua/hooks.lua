@@ -35,7 +35,7 @@
 --   hooks.as(owner, fn, ...)       runs fn(...) as owner's (false or nil:
 --                                  MiniDexed's): what is made then is
 --                                  theirs; returns xpcall's results (with
---                                  the traceback)
+--                                  the traceback; a yield is an error)
 --   hooks.point(name)              declares a point of a script's own, so
 --                                  that hooks.on takes it without a warning
 --   hooks.failed(owner, err)       a script's thing failed (hooks.call):
@@ -228,10 +228,27 @@ local function restore(previous, ...)
   return ...
 end
 
+-- xpcall with the traceback. In a coroutine (a performance load's), fn
+-- runs in one of its own: a yield from it (across xpcall, which LuaJIT
+-- allows) left M.current its script's for all that ran until the job went
+-- on (UI-5), or held the job for good. It is a failure instead.
+local isyieldable, cocreate, coresume, costatus =
+  coroutine.isyieldable, coroutine.create, coroutine.resume, coroutine.status
+local function no_yield(co, ok, ...)
+  if costatus(co) == "suspended" then return false, "a script may not yield (coroutine.yield)" end
+  if not ok then return false, (...) end
+  return ...
+end
+local function protected(fn, ...)
+  if not (isyieldable and isyieldable()) then return xpcall(fn, traceback, ...) end
+  local co = cocreate(function(...) return xpcall(fn, traceback, ...) end)
+  return no_yield(co, coresume(co, ...))
+end
+
 function M.as(owner, fn, ...)
   local previous = M.current
   M.current = owner or false
-  return restore(previous, xpcall(fn, traceback, ...))
+  return restore(previous, protected(fn, ...))
 end
 
 -- point -> array of { fn, name, owner, order, seq }. An array is never
@@ -414,26 +431,11 @@ local function finish(entry, where, t0, previous, ok, ...)
   return false, why
 end
 
--- In a coroutine (a performance load's), fn runs in one of its own: a yield
--- from it (across xpcall, which LuaJIT allows) left M.current its script's
--- for all that ran until the job went on (UI-5). It is a failure instead.
-local isyieldable, cocreate, coresume, costatus =
-  coroutine.isyieldable, coroutine.create, coroutine.resume, coroutine.status
-local function no_yield(co, ok, ...)
-  if costatus(co) == "suspended" then return false, "a handler may not yield (coroutine.yield)" end
-  if not ok then return false, (...) end
-  return ...
-end
-
 function M.call(entry, where, fn, ...)
   fault = fault or require "fault"
   local previous = M.current
   M.current = entry.owner or false
-  if isyieldable and isyieldable() then
-    local co = cocreate(function(...) return xpcall(fn, traceback, ...) end)
-    return finish(entry, where, fault.clock(), previous, no_yield(co, coresume(co, ...)))
-  end
-  return finish(entry, where, fault.clock(), previous, xpcall(fn, traceback, ...))
+  return finish(entry, where, fault.clock(), previous, protected(fn, ...))
 end
 local call_entry = M.call
 
