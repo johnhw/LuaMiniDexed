@@ -104,7 +104,21 @@
    delete[] voices;
    delete engineMsfa;
    delete engineMkI;
-@@ -272,6 +274,10 @@
+@@ -145,6 +147,13 @@
+ void Dexed::setEngineType(uint8_t engine)
+ {
+   panic();
++  // MiniDexed: every voice's gains cleared, the silent ones too (panic's
++  // are the live ones): a gain_out in one engine's scale (the mki's, the
++  // opl's, the extended path's negative level: FmCore::gain_scale) is not
++  // another's
++  for (uint8_t i = 0; i < max_notes; i++)
++    if (voices[i].dx7_note != NULL)
++      voices[i].dx7_note->oscSync();
+ 
+   switch(engine)
+   {
+@@ -272,6 +281,10 @@
          AlignedBuf<int32_t, _N_ * Group> fbout;
          FmOpKernel::FbJob jobs[Group];
          int fbop[Group], fbjob[Group], njobs = 0;
@@ -115,7 +129,7 @@
          for (int k = 0; k < n; k++)
          {
            // the state of the note a group on, on its way to the L2 cache
-@@ -286,22 +292,39 @@
+@@ -286,22 +299,39 @@
            }
            Dx7Note *dx7 = voices[group[k]].dx7_note;
            dx7->prepare(lfovalue[b], lfodelay[b], &controllers);
@@ -228,7 +242,15 @@
  #endif
 --- a/src/fm_core.cpp
 +++ b/src/fm_core.cpp
-@@ -119,6 +119,269 @@
+@@ -20,6 +20,7 @@
+ #include "exp2.h"
+ #include "fm_op_kernel.h"
+ #include "fm_core.h"
++#include <string.h>     // MiniDexed: (memcpy: FmCore::ext_program)
+ 
+ FmAlgorithm FmCore::algorithms[FmCore::Algorithms] = {
+   { { 0xc1, 0x11, 0x11, 0x14, 0x01, 0x14 } }, // 1
+@@ -119,6 +120,283 @@
    return true;
  }
  
@@ -287,7 +309,7 @@
 +
 +static const int32_t kExtLevelThresh = 1120;    // (as EngineMsfa's)
 +
-+bool FmCore::ext_read(int idx, ExtAlgorithm *out)
++bool FmCore::ext_read(int idx, ExtAlgorithm *out, uint32_t *version)
 +{
 +  for (int tries = 0; tries < 8; tries++) {
 +    uint32_t v = __atomic_load_n(&ext_ver_[idx], __ATOMIC_ACQUIRE);
@@ -298,11 +320,25 @@
 +    for (size_t i = 0; i < sizeof *out; i++)
 +      to[i] = __atomic_load_n(from + i, __ATOMIC_RELAXED);
 +    __atomic_thread_fence(__ATOMIC_ACQUIRE);
-+    if (__atomic_load_n(&ext_ver_[idx], __ATOMIC_RELAXED) == v)
++    if (__atomic_load_n(&ext_ver_[idx], __ATOMIC_RELAXED) == v) {
++      if (version)
++        *version = v;
 +      return true;
++    }
 +  }
 +  out->steps = 0;
 +  return false;
++}
++
++void FmCore::ext_program(int idx, ExtAlgorithm *out)
++{
++  // (the copy is whole at its version: still that version, even, it is
++  // the program now, or one a redefinition has only begun to replace)
++  uint32_t v = __atomic_load_n(&ext_ver_[idx], __ATOMIC_ACQUIRE);
++  if (idx != ext_cache_idx_ || v != ext_cache_ver_) {
++    ext_cache_idx_ = ext_read(idx, &ext_cache_, &ext_cache_ver_) ? idx : -1;
++  }
++  memcpy(out, &ext_cache_, sizeof *out);
 +}
 +
 +// An operator's gain at the block's start, as render_ext plays it (the
@@ -355,7 +391,7 @@
 +    return 0;
 +  ahead->ext = 1;
 +  const ExtAlgorithm *a = &ahead->prog;
-+  ext_read(algorithm - ClassicAlgorithms, &ahead->prog);
++  ext_program(algorithm - ClassicAlgorithms, &ahead->prog);
 +  int count = 0, loop = 0;
 +  int steps = a->steps > 6 ? 6 : a->steps;
 +  for (int i = 0; i < steps; i++) {
@@ -397,11 +433,11 @@
 +  int idx = algorithm - ClassicAlgorithms;
 +  if (idx < 0 || idx >= Algorithms - ClassicAlgorithms)
 +    return;
-+  // the program: loop_jobs' copy, or one of its own (a whole one: ext_read)
++  // the program: loop_jobs' copy, or one of its own (a whole one: ext_program)
 +  const ExtAhead *ah = ext_ahead != NULL && ext_ahead->ext == 1 ? ext_ahead : NULL;
 +  ExtAlgorithm own;
 +  if (!ah)
-+    ext_read(idx, &own);
++    ext_program(idx, &own);
 +  const ExtAlgorithm &a = ah ? ah->prog : own;
 +  AlignedBuf<int32_t, _N_> sig[ExtSignals], tmp;
 +  bool has[1 + ExtSignals] = { true };
@@ -500,7 +536,7 @@
    uint8_t op_out = 0;
 --- a/src/fm_core.h
 +++ b/src/fm_core.h
-@@ -57,6 +57,74 @@
+@@ -57,6 +57,83 @@
      // one heard). A block playing while one changes may read some of each.
      enum { ClassicAlgorithms = 32, Algorithms = 64 };
      static bool set_algorithm(int n, const uint8_t flags[6]);
@@ -571,11 +607,20 @@
 +    // MiniDexed: slot idx's program (0..31), copied whole: false if it was
 +    // being written all the while (set_extended: a version count, odd while
 +    // it writes, so a copy is never half the old and half the new)
-+    static bool ext_read(int idx, ExtAlgorithm *out);
++    static bool ext_read(int idx, ExtAlgorithm *out, uint32_t *version = NULL);
++    // MiniDexed: slot idx's program into *out, from this engine's copy of
++    // it (ext_read again only when its version has changed: a TG's engine
++    // is rendered on one core at a time)
++    void ext_program(int idx, ExtAlgorithm *out);
++  private:
++    ExtAlgorithm ext_cache_;
++    int ext_cache_idx_ = -1;
++    uint32_t ext_cache_ver_ = 0;
++  public:
      virtual void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) = 0;
      // MiniDexed: a note's feedback operator done ahead (Dexed::getSamples,
      // FmOpKernel::compute_fb_many): fb_job gives its job this block into
-@@ -70,9 +138,23 @@
+@@ -70,9 +147,23 @@
      // table wave this block, and its noise states (Dx7Note::render, fbJob)
      FmOpTables *op_tables = NULL;
      FmNoise *op_noise = NULL;

@@ -21,6 +21,7 @@
 //                 on themselves; all six; sound, bounded
 //   switch        a held note between the extended and classic path, each
 //                 engine: no jump in level
+//   redefine      a slot redefined under a playing note: heard from the next block
 //   torn          ext_read while another thread redefines: never torn
 //   refused       programs set_extended refuses
 //   back          set_algorithm takes a slot back: as algorithm 1 again
@@ -390,6 +391,33 @@ int main (void)
 			Check (steady > 0.01f && worst > 0.9f, "engine %d: the extended and the classic path in turn, "
 			       "no jump at a switch (worst %.2f of the level)", engine, worst);
 		}
+	}
+
+	// A slot redefined while a note plays it: the engine's copy of the
+	// program (FmCore::ext_program) follows, from the next block
+	{
+		auto Run = [&] (bool redefine)
+		{
+			Set (Slot + 3, Prog["two3"]);
+			uint8_t V[156];
+			Voice (V, Slot + 3, 5);
+			CDexed D (1, Rate);
+			D.activate ();
+			D.loadVoiceParameters (V);
+			D.keydown (57, 100);
+			std::vector<float> B (_N_), Out;
+			for (int blk = 0; blk < 40; blk++)
+			{
+				if (blk == 20 && redefine) Set (Slot + 3, Prog["six"]);
+				D.getSamples (B.data (), _N_);
+				if (blk == 19 || blk >= 21) Out.insert (Out.end (), B.begin (), B.end ());
+			}
+			return Out;
+		};
+		std::vector<float> X = Run (true), Z = Run (false);
+		bool before = !memcmp (X.data (), Z.data (), _N_ * sizeof (float));
+		bool after = memcmp (X.data () + _N_, Z.data () + _N_, (X.size () - _N_) * sizeof (float)) != 0;
+		Check (before && after, "a slot redefined while a note plays it: the same before, the new program after");
 	}
 
 	// The program copied whole while another core redefines it (ext_read):
