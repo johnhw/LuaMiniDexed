@@ -20,7 +20,8 @@ All of these must pass on the commit to be released (the head of the branch bein
    submodule is not checked out). Among them, the schema must be current
    (`tools/schema.json`, which `ini2lua.py` reads).
 3. **The real hardware** (`notes/testing.md` for the tools and the rules):
-   1. Put the kernel on the Pi with `tools/deploy.py kernel`.
+   1. Put the kernel on the Pi with `tools/deploy.py try` (`kernel` if someone can
+      power-cycle the Pi).
    2. Run `tests/hw/run-hw.sh`. It puts the current in-kernel tests, the example scripts
       and (for the run only) the tests' start-up performance on the card first, and puts
       the card's own settings and performance back after. Every test must match QEMU's,

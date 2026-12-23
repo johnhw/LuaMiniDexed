@@ -36,7 +36,10 @@ The tools reach the Pi over the network: set `network.ftp = true` and
 `network.telnet = true`, and `MINIDEXED_IP`.
 
 - `tools/deploy.py`: files over FTP. `kernel [--no-lua] [FILE]` puts a kernel on the card
-  with the Lua modules that match it and reboots; `put-dir`, `get`, `put`, `ls`.
+  with the Lua modules that match it and reboots. `try` does the same, but boots the
+  kernel once on trial first and keeps the old one if it does not come up: use it for a
+  Pi nobody can power-cycle (.233 always). It tells builds apart by `git describe`, so
+  commit first. Also `put-dir`, `get`, `put`, `ls`.
 - `tools/hwconsole.py send -t SECS CMD...`: the Lua console over telnet
   (`MINIDEXED_SERIAL=tcp:IP`) or a serial adapter on GPIO14/15 (`logdev=ttyS1` in
   `cmdline.txt`).

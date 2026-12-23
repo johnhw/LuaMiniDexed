@@ -17,8 +17,10 @@ For people working on this MiniDexed. Users want `docs/` and the top-level `READ
 | `hdmi-layout/` | the user's stretched screen layout (`pilayout-wide`: REXPaint `.xp`, as text, and a screendump), the guide for the panels (`hdmi-menu.md` §10a) |
 | `patch_editor.md`, `patch_editor_plan.md` | the patch editor: the brief, the decisions and Stage 1's results; then the plan it was built to |
 | `recording.md` | recording the output to RAM and saving it as a float WAV: the plan (modes, the save, the steps) |
-| `recording-wishlist.md` | recording's follow-ups, planned: dry recording, a USB storage light and its free space, loop saves as consecutive pieces (BWF time references), file names from the Pi's name and a session's words, MIDI and the patch recorded with the sound |
+| `recording-wishlist.md` | recording's follow-ups: what is built (dry recording, BWF times, names, USB drives, MIDI and the patch beside the WAV), what is not yet tried, and the settings transcript (5c), on ice |
 | `upstream_patches.md` | the changes applied to Circle, Synth_Dexed and LuaJIT (`src/patches/`): what each does, why, and what checked it |
+| `synth-wishlist.md` | the synth engine's extensions in the DX7's spirit (operator features, filters, CZ-style waves): §1-8 built, §9 planned; what each built and left |
+| `plan-2026-12.md` | the checklist of the unsupervised run of 22 December 2026 (the bug hunt's fix list, gamepad, synth), with its rules |
 | `sync-to-build-clone.sh`, `build-hw-all.sh`, `make-hw-sd.sh` | the build clone's sync, every model's kernels, a Pi 4 development card |
 
 ## How it got here

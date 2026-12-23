@@ -33,8 +33,8 @@ it.
    cases to a local tidy-up.
 3. **One source of truth.** The same fact must not be written twice: a constant typed into
    Lua that C++ owns, a protocol table copied into the editor's JavaScript, a list of names
-   kept by hand in three places. Derive it from one place, or push it from C++ (as
-   `config.cpp`'s `Limits` does).
+   kept by hand in three places. Derive it from one place, or ask C++ for it (as
+   `md_tg_max()` gives the TG count).
 4. **Hard-coding, and data over logic.** Fixed numbers, names and limits should be settings
    or data tables, not code. Where possible a behaviour should be a simple Lua table a user
    can edit, not an if-chain. Performance comes first on a hot path; say when it is the
