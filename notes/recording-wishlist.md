@@ -5,8 +5,8 @@ tests on .233 (2026-12-23). **Planned, not built.** Each item says what is wante
 fits what exists, and what is still to decide. The rule throughout: one recording at a
 time, and nothing new on the sound cores beyond a copy of a buffer.
 
-Order of work (proposed): **1** (trivial), **3** and **4** together (both touch the
-file's name and header), **2** (needs exFAT first), **5** (the largest). Each is
+Order of work (decided 2026-12-23, easiest first): **1**, **3**, **4**, **2**, then **5**
+in three steps: **5a** MIDI in, **5b** MIDI out, **5c** the settings transcript. Each is
 committed when it works and tested as recording was: host tests where the code allows,
 `test record` in QEMU, `tests/hw/record.sh` on .233.
 
@@ -31,10 +31,11 @@ recorder's buffers come from; one source at a time, no recording of both at once
 - Tests: `test record` records with `dry` and an effect on (reverb), and checks the
   dry file has no tail after the note's release while the mix does.
 
-## 2. USB storage: an indicator and its free space (small to medium)
+## 2. USB storage: an indicator (small to medium)
 
-**Wanted:** a light in the status pane while a USB storage device is plugged in, and the
-system log saying how much space is left on it.
+**Wanted:** a light in the status pane while a USB storage device is plugged in. (The
+free space in the log is dropped, 2026-12-23: the user has other ways to find it, and
+a second's stall on a large drive is not worth it.)
 
 - **exFAT first** (`FF_FS_EXFAT 1` in Circle's `ffconf.h`, a line in
   `circle-fatfs-bulk.diff`): most sticks of 64 GB and more come as exFAT, and a light
@@ -50,15 +51,8 @@ system log saying how much space is left on it.
 - **The light:** the HDMI dashboard's status pane gets a USB storage marker beside the
   MIDI, keyboard and pad ones; the LCD's status line a character, if there is room.
   While a save writes to the drive, the marker shows it (blinks, or a second state).
-- **Free space:** logged at mount ("USB: 58.2 GB free of 59.6 GB, exFAT") and after each
-  save. `f_getfree` is quick on FAT32 when the drive's FSInfo count is valid (FatFs
-  trusts it: `FF_FS_NOFSINFO 0`); otherwise, and always on exFAT, it reads the whole
-  allocation table, a second or more on a large drive. That stalls the main loop
-  (MIDI waits in its queue; the sound is not touched). So: once at mount, then kept up
-  to date from what saves use. Free space available to Lua (`lfs.free("USB:")` or in
-  `record.status()`).
-- The same free-space line for the card at boot is cheap and useful (the card's FSInfo
-  is valid after our own writes).
+- No free-space report. (A save still checks the room first, `CBulkFile::Open`'s
+  `f_getfree`: on exFAT that is the stall, once a save.)
 - Not testable in QEMU (no USB storage there); on .233 with a drive plugged in, FAT32 and
   exFAT both, and pulled out mid-idle and mid-save (the save must fail cleanly, the
   recording kept).
@@ -137,6 +131,10 @@ Example: `tiger-acre-ruby/recording-0001.wav`.
   the three modes; numbering across existing files; the menu line (menu test refrozen).
 
 ## 5. MIDI and the patch, recorded with the sound (large)
+
+In three steps (2026-12-23): **5a** the MIDI in (track 1, with the file and its timing:
+the easy one), **5b** the MIDI out (the TG tracks) and the patch, **5c** the settings
+transcript.
 
 **Wanted:** with each WAV, the MIDI that made it: the merged input stream (all devices,
 before any processing) and the output stream (after Lua), and the patch at the time,
