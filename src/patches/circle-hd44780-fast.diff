@@ -1,8 +1,7 @@
 diff --git a/addon/display/hd44780device.cpp b/addon/display/hd44780device.cpp
-index f2ed0a79..4e5598cc 100644
 --- a/addon/display/hd44780device.cpp
 +++ b/addon/display/hd44780device.cpp
-@@ -35,7 +35,8 @@ CHD44780Device::CHD44780Device (unsigned nColumns, unsigned nRows,
+@@ -35,7 +35,8 @@
  	m_pRW (0),
  	m_pI2CMaster (0),
  	m_nAddress (0),
@@ -12,7 +11,7 @@ index f2ed0a79..4e5598cc 100644
  {
  	m_EN.Write (LOW);
  	m_RS.Write (LOW);
-@@ -55,7 +56,8 @@ CHD44780Device::CHD44780Device (CI2CMaster *pI2CMaster, u8 nAddress,
+@@ -55,7 +56,8 @@
  :	CCharDevice (nColumns, nRows),
  	m_pI2CMaster (pI2CMaster),
  	m_nAddress (nAddress),
@@ -22,7 +21,7 @@ index f2ed0a79..4e5598cc 100644
  {
  	m_pRW = 0;
  }
-@@ -78,6 +80,8 @@ boolean CHD44780Device::Initialize (void)
+@@ -78,12 +80,14 @@
  
  	WriteByte (0x06, HD44780_CMD);	// set move cursor right, do not shift display
  
@@ -31,16 +30,14 @@ index f2ed0a79..4e5598cc 100644
  	return CCharDevice::Initialize();
  }
  
-@@ -85,6 +89,8 @@ void CHD44780Device::DevClearCursor (void)
+ void CHD44780Device::DevClearCursor (void)
  {
- 	WriteByte (0x01, HD44780_CMD);
+-	WriteByte (0x01, HD44780_CMD);
++	m_nNextAddress = WriteByte (0x01, HD44780_CMD) ? 0 : UnknownAddress;
  	CTimer::SimpleMsDelay (2);
-+
-+	m_nNextAddress = 0;
  }
  
- void CHD44780Device::DevSetCursorMode (boolean bVisible)
-@@ -94,14 +100,39 @@ void CHD44780Device::DevSetCursorMode (boolean bVisible)
+@@ -94,14 +98,34 @@
  
  void CHD44780Device::DevSetChar (unsigned nPosX, unsigned nPosY, char chChar)
  {
@@ -48,14 +45,11 @@ index f2ed0a79..4e5598cc 100644
 +	// The display moves on by itself after each character: a run of them
 +	// needs its address only once
 +	u8 nAddress = GetDDRAMAddress (nPosX, nPosY);
-+	if (nAddress != m_nNextAddress)
-+	{
-+		WriteByte (0x80 | nAddress, HD44780_CMD);
-+	}
- 
- 	WriteByte ((u8) chChar, HD44780_DATA);
++	// (a character whose address did not arrive would go elsewhere: left out)
++	boolean bOK = nAddress == m_nNextAddress || WriteByte (0x80 | nAddress, HD44780_CMD);
++	bOK = bOK && WriteByte ((u8) chChar, HD44780_DATA);
 +
-+	m_nNextAddress = NextDDRAMAddress (nAddress);
++	m_nNextAddress = bOK ? NextDDRAMAddress (nAddress) : UnknownAddress;
 +}
 +
 +// The address counter after a character at nAddress, as the display moves it
@@ -68,7 +62,8 @@ index f2ed0a79..4e5598cc 100644
 +	{
 +		return nNext == 0x50 ? 0x00 : nNext;
 +	}
-+
+ 
+-	WriteByte ((u8) chChar, HD44780_DATA);
 +	return nNext == 0x28 ? 0x40 : nNext == 0x68 ? 0x00 : nNext;
  }
  
@@ -76,31 +71,34 @@ index f2ed0a79..4e5598cc 100644
  {
 -	WriteByte (0x80 | GetDDRAMAddress (nCursorX, nCursorY), HD44780_CMD);
 +	u8 nAddress = GetDDRAMAddress (nCursorX, nCursorY);
-+	WriteByte (0x80 | nAddress, HD44780_CMD);
-+
-+	m_nNextAddress = nAddress;
++	m_nNextAddress = WriteByte (0x80 | nAddress, HD44780_CMD) ? nAddress : UnknownAddress;
  }
  
  void CHD44780Device::DevUpdateDisplay (void) {
-@@ -125,18 +156,43 @@ void CHD44780Device::DefineCharFont (char chChar, const u8 FontData[8])
+@@ -125,18 +149,44 @@
  
  		WriteByte (FontData[nLine] & 0x1F, HD44780_DATA);
  	}
-+
+-}
+ 
+-void CHD44780Device::WriteByte (u8 nData, int mode)
+-{
+-	WriteHalfByte (nData >> 4, mode);
+-	WriteHalfByte (nData & 0x0F, mode);
 +	m_nNextAddress = UnknownAddress;	// the counter is in the font memory now
  }
  
-+#define LCD_DATA_BIT		(1<<0)
-+#define LCD_ENABLE_BIT		(1<<2)
-+#define LCD_BACKLIGHT_BIT	(1<<3)
-+
+ #define LCD_DATA_BIT		(1<<0)
+ #define LCD_ENABLE_BIT		(1<<2)
+ #define LCD_BACKLIGHT_BIT	(1<<3)
+ 
 +// After a whole byte over I2C: the HD44780 takes 37 us for most commands
 +// (more on slow clones); the next transfer adds about 45 us at 400 kHz
 +// before its first enable pulse
 +static const unsigned I2CByteDelayUs = 50;
 +
- void CHD44780Device::WriteByte (u8 nData, int mode)
- {
++boolean CHD44780Device::WriteByte (u8 nData, int mode)
++{
 +	if (m_pI2CMaster)
 +	{
 +		// Both halves in one transfer: the expander's pins change at each
@@ -112,29 +110,30 @@ index f2ed0a79..4e5598cc 100644
 +		u8 nLow = ((nData << 4) & 0xF0) | nFlags;
 +		u8 Bytes[4] = { (u8) (nHigh | LCD_ENABLE_BIT), nHigh,
 +				(u8) (nLow | LCD_ENABLE_BIT), nLow };
-+		m_pI2CMaster->Write (m_nAddress, Bytes, sizeof Bytes);
++		boolean bOK = m_pI2CMaster->Write (m_nAddress, Bytes, sizeof Bytes) == (int) sizeof Bytes;
 +
 +		CTimer::SimpleusDelay (I2CByteDelayUs);
 +
-+		return;
++		return bOK;
 +	}
 +
- 	WriteHalfByte (nData >> 4, mode);
- 	WriteHalfByte (nData & 0x0F, mode);
- }
- 
--#define LCD_DATA_BIT		(1<<0)
--#define LCD_ENABLE_BIT		(1<<2)
--#define LCD_BACKLIGHT_BIT	(1<<3)
--
++	WriteHalfByte (nData >> 4, mode);
++	WriteHalfByte (nData & 0x0F, mode);
++	return TRUE;
++}
++
  void CHD44780Device::WriteHalfByte (u8 nData, int mode)
  {
  	if (m_pI2CMaster) {
 diff --git a/addon/display/hd44780device.h b/addon/display/hd44780device.h
-index 9f912d07..d80fbcea 100644
 --- a/addon/display/hd44780device.h
 +++ b/addon/display/hd44780device.h
-@@ -79,6 +79,7 @@ private:
+@@ -75,10 +75,11 @@
+ 	void DevSetChar (unsigned nPosX, unsigned nPosY, char chChar) override;
+ 	void DevUpdateDisplay (void) override;
+ 
+-	void WriteByte (u8 nData, int mode);
++	boolean WriteByte (u8 nData, int mode);	// FALSE: the I2C transfer failed
  	void WriteHalfByte (u8 nData, int mode);
  
  	u8 GetDDRAMAddress (unsigned nPosX, unsigned nPosY);
@@ -142,13 +141,14 @@ index 9f912d07..d80fbcea 100644
  
  private:
  	CGPIOPin  m_D4;
-@@ -93,6 +94,11 @@ private:
+@@ -93,6 +94,12 @@
  	u8 m_nAddress;
  
  	boolean m_bBlockCursor;
 +
 +	// The display's address counter: where its next character goes (one
-+	// there is sent without its address first), or UnknownAddress
++	// there is sent without its address first), or UnknownAddress (after a
++	// failed transfer too)
 +	static const u8 UnknownAddress = 0xFF;
 +	u8 m_nNextAddress;
  };

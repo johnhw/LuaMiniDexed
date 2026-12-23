@@ -1,8 +1,7 @@
 diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
-index 9e581cdb..3f30b82c 100644
 --- a/addon/display/ssd1306device.cpp
 +++ b/addon/display/ssd1306device.cpp
-@@ -121,7 +121,8 @@ CSSD1306Device::CSSD1306Device (unsigned nWidth, unsigned nHeight,
+@@ -121,7 +121,8 @@
  	m_bRotated (rotated),
  	m_bMirrored (mirrored),
  	m_FrameBuffers{{0x40, {0}}, {0x40, {0}}},
@@ -12,7 +11,7 @@ index 9e581cdb..3f30b82c 100644
  {
  }
  
-@@ -179,8 +180,8 @@ boolean CSSD1306Device::Initialize (void)
+@@ -179,8 +180,8 @@
  
  void CSSD1306Device::DevClearCursor (void)
  {
@@ -23,7 +22,7 @@ index 9e581cdb..3f30b82c 100644
  }
  
  void CSSD1306Device::DevSetCursorMode (boolean bVisible)
-@@ -198,7 +199,94 @@ void CSSD1306Device::DevSetCursor (unsigned nCursorX, unsigned nCursorY)
+@@ -198,7 +199,97 @@
  }
  
  void CSSD1306Device::DevUpdateDisplay (void) {
@@ -85,12 +84,13 @@ index 9e581cdb..3f30b82c 100644
 +	}
 +}
 +
-+// Pages nPage0 to nPage1, columns nColumn0 to nColumn1, sent and noted as shown
++// Pages nPage0 to nPage1, columns nColumn0 to nColumn1, sent and noted as shown (if
++// the display took them)
 +void CSSD1306Device::WriteWindow(unsigned nPage0, unsigned nPage1, unsigned nColumn0, unsigned nColumn1)
 +{
 +	const u8 Window[] = { SetColumnAddress, (u8) nColumn0, (u8) nColumn1,
 +			      SetPageAddress, (u8) nPage0, (u8) nPage1 };
-+	WriteCommands(Window, sizeof Window);
++	const bool bWindow = WriteCommands(Window, sizeof Window);
 +
 +	const u8 *pFrame = m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer;
 +	u8 Packet[1 + 132 * 64 / 8];
@@ -105,21 +105,32 @@ index 9e581cdb..3f30b82c 100644
 +			m_Shown[nRow + i] = pFrame[nRow + i];
 +		}
 +	}
-+	m_pI2CMaster->Write(m_nAddress, Packet, n);
++	if (m_pI2CMaster->Write(m_nAddress, Packet, n) != (int) n || !bWindow)
++		m_bShownValid = false;			// (the next write sends the whole frame)
 +}
 +
-+// Several commands in one transfer (control byte 0x00: commands follow)
-+void CSSD1306Device::WriteCommands(const u8 *pCommands, unsigned nCount) const
++// Several commands in one transfer (control byte 0x00: commands follow);
++// false if it failed
++bool CSSD1306Device::WriteCommands(const u8 *pCommands, unsigned nCount) const
 +{
 +	u8 Buffer[16];
 +	assert (nCount < sizeof Buffer);
 +	Buffer[0] = 0x00;
 +	memcpy (Buffer + 1, pCommands, nCount);
-+	m_pI2CMaster->Write(m_nAddress, Buffer, nCount + 1);
++	return m_pI2CMaster->Write(m_nAddress, Buffer, nCount + 1) == (int) nCount + 1;
  }
  
  void CSSD1306Device::WriteCommand(u8 nCommand) const
-@@ -216,9 +304,17 @@ void CSSD1306Device::WriteFrameBuffer(bool bForceFullUpdate) const
+@@ -207,7 +298,7 @@
+ 	m_pI2CMaster->Write(m_nAddress, Buffer, sizeof(Buffer));
+ }
+ 
+-void CSSD1306Device::WriteFrameBuffer(bool bForceFullUpdate) const
++void CSSD1306Device::WriteFrameBuffer(bool bForceFullUpdate)
+ {
+ 	// Reset start line
+ 	WriteCommand(SetStartLine | 0x00);
+@@ -216,9 +307,17 @@
  	const size_t nFrameBufferSize = m_nWidth * m_nHeight / 8;
  	const bool bNeedsUpdate = bForceFullUpdate || memcmp(m_FrameBuffers[0].FrameBuffer, m_FrameBuffers[1].FrameBuffer, nFrameBufferSize) != 0;
  
@@ -127,22 +138,22 @@ index 9e581cdb..3f30b82c 100644
 +	// Copy entire framebuffer (into the whole display: a change may have
 +	// left a smaller window)
  	if (bNeedsUpdate)
+-		m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], sizeof(TFrameBufferUpdatePacket::DataControlByte) + nFrameBufferSize);
 +	{
 +		const u8 Window[] = { SetColumnAddress, 0, (u8) (m_nWidth - 1),
 +				      SetPageAddress, 0, (u8) (m_nHeight / 8 - 1) };
-+		WriteCommands(Window, sizeof Window);
- 		m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], sizeof(TFrameBufferUpdatePacket::DataControlByte) + nFrameBufferSize);
++		const int nPacket = sizeof(TFrameBufferUpdatePacket::DataControlByte) + nFrameBufferSize;
++		m_bShownValid = WriteCommands(Window, sizeof Window)
++				&& m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], nPacket) == nPacket;
 +		memcpy(m_Shown, m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer, nFrameBufferSize);
-+		m_bShownValid = true;
 +	}
  }
  
  void CSSD1306Device::SwapFrameBuffers()
 diff --git a/addon/display/ssd1306device.h b/addon/display/ssd1306device.h
-index 1d7978f6..9e68ba2b 100644
 --- a/addon/display/ssd1306device.h
 +++ b/addon/display/ssd1306device.h
-@@ -76,17 +76,25 @@ private:
+@@ -76,17 +76,26 @@
  	struct TFrameBufferUpdatePacket
  	{
  		u8 DataControlByte;
@@ -152,8 +163,9 @@ index 1d7978f6..9e68ba2b 100644
  	PACKED;
  
  	void WriteCommand(u8 nCommand) const;
-+	void WriteCommands(const u8 *pCommands, unsigned nCount) const;
- 	void WriteFrameBuffer(bool bForceFullUpdate = false) const;
+-	void WriteFrameBuffer(bool bForceFullUpdate = false) const;
++	bool WriteCommands(const u8 *pCommands, unsigned nCount) const;
++	void WriteFrameBuffer(bool bForceFullUpdate = false);
 +	void WriteChanges();
 +	void WriteWindow(unsigned nPage0, unsigned nPage1, unsigned nColumn0, unsigned nColumn1);
  	void SwapFrameBuffers();
@@ -162,10 +174,11 @@ index 1d7978f6..9e68ba2b 100644
  	TFrameBufferUpdatePacket m_FrameBuffers[2];
  	u8 m_nCurrentFrameBuffer;
 +
-+	// What the display shows (valid once a whole frame has been sent): a
-+	// character write sends only the columns that differ from it
-+	mutable u8 m_Shown[132 * 64 / 8];
-+	mutable bool m_bShownValid;
++	// What the display shows (valid once a whole frame has been sent, until
++	// a transfer fails): a character write sends only the columns that
++	// differ from it
++	u8 m_Shown[132 * 64 / 8];
++	bool m_bShownValid;
  };
  
  #endif

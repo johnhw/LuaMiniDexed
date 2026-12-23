@@ -53,7 +53,7 @@ applies and still does what it says.
 | `circle-usb-robust4.diff` | Circle | 54 | configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 | a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI sound (DEV-D12) |
 | `circle-i2c-timeout2.diff` | Circle | 112 | the I2C hold after a timeout kept per bus and address | one timeout failed every I2C transfer for a second, the DAC's probe at boot too (DEV-D13) |
 | `circle-hd44780-fast.diff` | Circle | 156 | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
-| `circle-ssd1306-changes.diff` | Circle | 171 | an SSD1306 sent only what a write changed: each run of changed pages as one window of its changed columns, against a copy of what the display shows | every write sent the whole frame, changed or not: 512 or 1024 bytes, 12-23 ms of busy wait in the main loop; an SSD1305's 132x64 frame overran its buffer |
+| `circle-ssd1306-changes.diff` | Circle | 184 | an SSD1306 sent only what a write changed: each run of changed pages as one window of its changed columns, against a copy of what the display shows | every write sent the whole frame, changed or not: 512 or 1024 bytes, 12-23 ms of busy wait in the main loop; an SSD1305's 132x64 frame overran its buffer |
 | `hostap-wpa-ssid.diff` | hostap | 67 | the SSID of the network connected to | the status shows the Wi-Fi network |
 | `synth-dexed-fixes.diff` | Synth_Dexed | 129 | small fixes: mono mode set at the start, a key transposed below 0 silent, and others | mono at random; a thump or a high note where a low note was asked |
 | `synth-dexed-keys.diff` | Synth_Dexed | 72 | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
@@ -241,7 +241,8 @@ character, a busy wait on core 0, where Lua's MIDI handling waits behind it.
   (`m_nNextAddress`), moving it on after each character as the display does (one line:
   0x00-0x4F; two: 0x00-0x27 then 0x40-0x67, and back). A character where the counter
   already points goes without its address: a run of characters needs it once. A clear
-  sets the counter to 0; a font definition (CGRAM) makes it unknown, as does `Initialize`.
+  sets the counter to 0; a font definition (CGRAM) makes it unknown, as does `Initialize`, and an I2C transfer that fails (the
+  rest of a run then keeps its places; a character whose address was lost is left out).
 - **A byte in one I2C transfer.** The four expander bytes (high half with enable, without,
   low half with, without) go in one `Write`. The PCF8574 changes its pins at each byte, so
   each enable pulse lasts a byte's time (22.5 µs at 400 kHz; the HD44780 needs 0.45 µs).
@@ -273,6 +274,8 @@ four pages), 12 to 23 ms at 400 kHz, a busy wait on core 0. A clear sent it twic
 - A clear only clears the frame: the write's update sends it.
 - A whole-frame write (the first, and the driver's own `Print`, `Clear` and `Flip` with
   their immediate flag) sets the window back to the whole display first.
+- A transfer that fails (a loose lead) makes the copy invalid: the next write sends the
+  whole frame.
 - The frame buffer holds 132x64 (it held 128x64: an SSD1305's 132 columns at 64 rows ran
   32 bytes past it).
 

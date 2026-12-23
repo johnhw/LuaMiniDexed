@@ -56,5 +56,11 @@ else
 	echo "FAILED 132x64"
 	failed=1
 fi
+if "$OUT/new-test" 128 64 3000 1 lossy > "$OUT/new.txt"; then
+	echo "ok transfers lost: put right by the next write"
+else
+	echo "FAILED transfers lost: $(cat "$OUT/new.txt")"
+	failed=1
+fi
 [ $failed = 0 ] && echo "ssd1306: all passed"
 exit $failed

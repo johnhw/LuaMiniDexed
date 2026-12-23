@@ -52,5 +52,11 @@ for size in "16 2" "20 4" "16 4" "40 2" "16 1" "8 2" "20 2" "24 2"; do
 		fi
 	done
 done
+if "$OUT/new-test" 20 4 3000 1 lossy > "$OUT/new.txt"; then
+	echo "ok transfers lost: put right by the next write"
+else
+	echo "FAILED transfers lost: $(cat "$OUT/new.txt")"
+	failed=1
+fi
 [ $failed = 0 ] && echo "hd44780: all passed"
 exit $failed
