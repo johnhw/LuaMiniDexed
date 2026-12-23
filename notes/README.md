@@ -14,6 +14,7 @@ For people working on this MiniDexed. Users want `docs/` and the top-level `READ
 | `hdmi-audio.md` | HDMI as a second sound output beside the DAC: the drift resampler, its queue, what was measured |
 | `hdmi-layout/` | the user's stretched screen layout (`pilayout-wide`: REXPaint `.xp`, as text, and a screendump), the guide for the panels (`hdmi-menu.md` §10a) |
 | `patch_editor.md`, `patch_editor_plan.md` | the patch editor: the brief, the decisions and Stage 1's results; then the plan it was built to |
+| `recording.md` | recording the output to RAM and saving it as a float WAV: the plan (modes, the save, the steps) |
 | `upstream_patches.md` | the changes applied to Circle, Synth_Dexed and LuaJIT (`src/patches/`): what each does, why, and what checked it |
 | `sync-to-build-clone.sh`, `build-hw-all.sh`, `make-hw-sd.sh` | the build clone's sync, every model's kernels, a Pi 4 development card |
 
