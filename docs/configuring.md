@@ -25,9 +25,12 @@ Rules:
 
 - **Leaving a setting out** gives its default. The shipped file lists every setting with
   its default and a comment.
-- **Text** goes in quotes, and `true`/`false` are bare words. `--` starts a comment.
+- **Text** goes in plain quotes (not curly ones), and `true`/`false` are bare words, in small
+  letters. `--` starts a comment.
 - **A whole section** can be set as one table:
-  `sound = { device = "i2s", sample_rate = 48000 }`.
+  `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, and the
+  shipped file has every section so: a line such as `network.enabled = true` goes **below**
+  its section, at the file's end, say.
 - **A wrong value** is logged and its default used. In `midi.cc`, `controls.buttons`
   and `controls.encoders`, only the entry that is wrong is left out: the others
   still work. A few seconds after boot the
@@ -58,6 +61,9 @@ board = "serdaco_mp32l"
 ssd1306.height = 64             -- this one is the taller display: kept
 ssd1306.rotate = false          -- the default: the board's (true) is used
 ```
+
+The release's card has its own hardware's settings (`boards/luaminidexed.lua`) written in
+its `minidexed.lua`: with another board named, those you left as they were give way too.
 
 To undo a board's setting with the default value, copy its file to
 `SD:/boards/mine.lua`, change it there, and set `board = "mine"`.

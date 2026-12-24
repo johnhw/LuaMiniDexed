@@ -536,17 +536,43 @@ local function known_paths()
   return Known
 end
 
+-- What a settings file wrote that is lost, into warnings: names without
+-- quotes, which are nil in Lua (unset: { name = true }), and settings in env
+-- (new_env's sections) that a section's whole table below them replaced in root
+local function lost(root, env, unset, warnings)
+  for name in pairs(unset) do
+    name = name:gsub("[^%w%p]", "")             -- (curly quotes are letters of a name to LuaJIT)
+    warnings[#warnings + 1] = ("%s: no such name, so nothing is set by it (a text needs quotes: \"%s\")"):format(name, name)
+  end
+  for _, s in ipairs(M.schema) do
+    local section, path = s[1]:match("^([%w_]+)%.(.+)$")
+    local old = section and env[section]
+    if old and root[section] ~= old then
+      local v = lookup(old, path)
+      if v ~= nil and not same(v, s[3]) and lookup(root, s[1]) ~= v then
+        warnings[#warnings + 1] = ("%s: set above its section's table, which replaces it: put it at the file's end"):format(s[1])
+      end
+    end
+  end
+end
+
 -- Runs a settings file. Returns its table, or nil and an error message
--- (nil, nil if there is no such file), and the file's text.
+-- (nil, nil if there is no such file), the file's text, and what it wrote
+-- that is lost (warnings).
 local function run(path, platform)
   local text = datafile.read(path)
   if not text then return nil, nil end
   local pf = {}
   for k, v in pairs(platform or {}) do pf[k] = v end
-  local root, err = datafile.run(text, path, new_env(), {
+  local env, unset, warnings = new_env(), {}, {}
+  local sections = {}
+  for k, v in pairs(env) do sections[k] = v end
+  local root, err = datafile.run(text, path, env, {
     lib = { platform = pf },
+    unset = function(name) unset[tostring(name)] = true end,
   })
-  return root, err, text
+  if root then lost(root, sections, unset, warnings) end
+  return root, err, text, warnings
 end
 
 -- Each display's size in characters when display.columns or .rows is nil:
@@ -568,6 +594,7 @@ M.DisplaySizes = {
 M.DisplayMaxRows = { hd44780 = 4 }
 
 M.BoardDir = "SD:/boards"
+M.CardBoard = "luaminidexed"    -- the board whose settings tools/stage-card.sh writes into the release's file
 
 -- The settings of board preset name (a settings file), or nil
 local function board_settings(name, platform, warnings)
@@ -800,6 +827,9 @@ local function resolve(root, platform, warnings)
   platform = platform or Pi1
   platform_now = platform
   local board = board_settings(root.board, platform, warnings)
+  -- (the release's card has its own board's settings written in the file:
+  -- with another board named, those left as they were give way to it)
+  local card = board and root.board ~= M.CardBoard and board_settings(M.CardBoard, platform, {}) or {}
   local from_preset = {}        -- the paths taken from engine.preset
   local preset, preset_name = preset_settings(lookup(root, "engine.preset")
                                               or board and lookup(board, "engine.preset"), warnings)
@@ -809,6 +839,7 @@ local function resolve(root, platform, warnings)
     local v = lookup(root, path)
     -- (a table default the file left as it was: not given)
     if type(default) == "table" and same(v, default) then v = nil end
+    if v ~= nil and same(v, lookup(card, path)) then v = nil end
     if preset and preset[path] ~= nil then
       if v == nil then
         v = preset[path]
@@ -947,7 +978,7 @@ function M.load(path, platform)
   end
 
   local level = system and platform.SafeLevel or 0
-  local root, err, text
+  local root, err, text, gone
   if system then unkept = nil end     -- (an earlier load's: this one replaces it)
   if level >= 3 then
     root, text = {}, nil        -- (every default)
@@ -956,10 +987,10 @@ function M.load(path, platform)
     if root then
       path = M.LastGood
     else
-      root, err, text = run(path, platform)
+      root, err, text, gone = run(path, platform)
     end
   else
-    root, err, text = run(path, platform)
+    root, err, text, gone = run(path, platform)
   end
   if level >= 1 then
     text = nil                  -- (not kept as the last good settings)
@@ -994,8 +1025,12 @@ function M.load(path, platform)
       root = run(M.LastGood, platform)
       if root and cycle(root, "", {}) then root = nil end
       if root then
-        used = M.LastGood
-        log.warn("using %s", M.LastGood)
+        used, gone = M.LastGood, nil
+        if err then
+          log.warn("using %s", M.LastGood)
+        else                                    -- (deleted, or renamed by an editor)
+          warn(path, "is not there: the last good settings are used (minidexed.last-good.lua)")
+        end
       end
     end
   end
@@ -1009,6 +1044,7 @@ function M.load(path, platform)
   end
   local warnings = {}
   local c = resolve(root, platform, warnings)
+  for _, w in ipairs(gone or {}) do warnings[#warnings + 1] = w end
   for _, w in ipairs(warnings) do warn(used, w) end
   M.warnings, M.error = warnings, err
 
@@ -1016,8 +1052,8 @@ function M.load(path, platform)
     scripted = {}
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
-    if good and used == path and text then
-      unkept = text     -- (only now: it resolved)
+    if good and used == path and text and not (gone and gone[1]) then
+      unkept = text     -- (only now: it resolved; not one with a slip in it)
       if booted then M.keep() end
     end
   end

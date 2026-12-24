@@ -15,7 +15,7 @@
 #     boot          Circle's boot files (built in CLONE if missing: the
 #                   firmware downloaded, the armstub built), config.txt
 #     cmdline       cmdline.txt ($CMDLINE_EXTRA before the release's options)
-#     settings      minidexed.lua, performance.lua
+#     settings      minidexed.lua (and as minidexed.last-good.lua), performance.lua
 #     tools         tools/ (ini2lua.py and schema.json), getsysex.sh
 #     boards        boards/ (the board presets, hwconfig/*.lua)
 #     library       lua/library/ (the example scripts; no Lua modules in
@@ -88,6 +88,9 @@ if part settings; then
 	else
 		cp "$CLONE/src/config/minidexed.lua" "$DEST/"
 	fi
+	# (the settings used if the first edit of them cannot run; MiniDexed keeps
+	# its own from the first boot that lasts a minute)
+	cp "$DEST/minidexed.lua" "$DEST/minidexed.last-good.lua"
 fi
 if part tools; then
 	# the porting script for the ini files of older versions, with the

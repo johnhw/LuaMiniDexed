@@ -11,6 +11,9 @@
 --   sound.sample_rate = 44100              sound = { device = "i2s" },
 --                                         }
 --
+-- opts.unset(name): called for each name the file reads that nothing has set
+-- (a value without its quotes: device = i2s), whose value is nil.
+--
 -- A file that runs more than opts.max_instructions (default
 -- M.MaxInstructions; false: no limit but the Lua watchdog) is stopped: it
 -- runs in the interpreter, where the count holds, and a file that loops is
@@ -56,7 +59,11 @@ function M.run(source, name, env, opts)
     lib[k] = v
   end
   for k, v in pairs(opts.lib or {}) do lib[k] = v end
-  setmetatable(env, { __index = lib })
+  local unset = opts.unset
+  setmetatable(env, { __index = unset and function(_, name)
+    if lib[name] == nil then unset(name) end
+    return lib[name]
+  end or lib })
   setfenv(chunk, env)
   jit.off(chunk, true)
 

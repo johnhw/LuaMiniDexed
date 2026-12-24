@@ -78,7 +78,7 @@ Then, on the card:
      places in minidexed.lua. Change sound.device ("pwm" for the headphone
      jack, "hdmi"), the display and the encoders to match yours. If your
      board has a preset in boards/, the line board = "NAME" sets all of
-     that (take out the settings it should replace).
+     that.
    - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
      folder it makes onto the card.
    - For Wi-Fi, put your network's name and password in wpa_supplicant.conf,

@@ -829,7 +829,7 @@ local function panic(device, data, n)
   elseif data[1] == 121 then modmatrix.rest(band(status, 15) + 1) end
   if status == SystemReset then
     local now = tonumber(md_clock_us())
-    if last_reset and (now - last_reset) % 4294967296 < M.ResetGapMs * 1000 then
+    if last_reset and now - last_reset < M.ResetGapMs * 1000 then
       last_reset = now
       if not reset_waiting or reset_waiting.cancelled then   -- (a reset of the scheduler)
         reset_waiting = require("sched").after(M.ResetGapMs, function()

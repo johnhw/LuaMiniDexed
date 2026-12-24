@@ -98,6 +98,44 @@ load(1, nil)
 config.keep()
 check("a safe boot keeps nothing", io.open(config.LastGood, "rb") == nil)
 
+-- Slips in the file that Lua takes without a word (LONGRUN-3, 7): said, and the
+-- file not kept as the last good one
+local function file(text, last_good)
+  write(config.File, text)
+  os.remove(config.LastGood)
+  if last_good then write(config.LastGood, last_good) end
+  warned = {}
+  local cfg = config.load(config.File, { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0 })
+  config.keep()
+  return cfg, io.open(config.LastGood, "rb") ~= nil
+end
+local kept
+c, kept = file("sound = { device = hdmi }")
+check("no quotes: said", said('hdmi: no such name.*"hdmi"') and not kept)
+c, kept = file("sound = { device = \226\128\156i2s\226\128\157 }")
+check("curly quotes: said", said('i2s: no such name.*"i2s"') and not kept)
+c, kept = file("network.enabled = true\nnetwork = { enabled = false, ftp = true }")
+check("above its section: said", said("network.enabled: set above") and not said("network.ftp") and not kept)
+c, kept = file("network = { enabled = false }\nnetwork.enabled = true\nif platform.Model == 4 then sound.device = 'i2s' end")
+check("below it: used, nothing said, kept", c.network.enabled and c.sound.device == "i2s" and #warned == 0 and kept)
+os.remove(config.File)
+config.File = dir .. "/not-there.lua"
+write(config.LastGood, Good)
+warned = {}
+c = config.load(config.File, { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0 })
+check("no file: the last good one, said", c.network.hostname == "Good" and said("not there: the last good"))
+
+-- A board named on the release's card, whose file has its own board's settings written in
+config.BoardDir = repo .. "/hwconfig"
+config.File = dir .. "/minidexed.lua"
+local card = 'sound = { device = "i2s" }\ndisplay = { type = "hd44780" }\nhd44780 = { i2c_address = 0x27 }\nnetwork = { enabled = true }\n'
+c = file('board = "pirate_audio"\n' .. card)
+check("the card's display gives way to the board's", c.display.type == "st7789" and c.network.enabled)
+c = file('board = "luaminidexed"\n' .. card)
+check("its own board: as written", c.display.type == "hd44780" and c.hd44780.i2c_address == 0x27)
+c = file('board = "pirate_audio"\n' .. card:gsub("hd44780", "ssd1306", 1))
+check("one changed is the user's", c.display.type == "ssd1306")
+
 print = io.write
-io.write(("safeboot: %s\n"):format(failed == 0 and "levels 0-3 and boot.mode as they should be" or failed .. " failed"))
+io.write(("safeboot: %s\n"):format(failed == 0 and "levels 0-3, boot.mode, slips and boards as they should be" or failed .. " failed"))
 os.exit(failed == 0 and 0 or 1)
