@@ -273,7 +273,10 @@ M.boot = {
     require("storage").boot()
   end },
   { "record", function(cfg)    -- recording the output (record.lua)
-    once_playing(function() record.boot(cfg) end, M.Latest)     -- (it sets its memory aside)
+    -- (it sets its memory aside: that waits, but at a reset a save may still
+    -- run, to be watched from the start)
+    if (MINIDEXED_START or 1) > 1 then record.boot(cfg) return end
+    once_playing(function() record.boot(cfg) end, M.Latest)
   end },
   { "cpuguard", function(cfg)   -- engine.cpu_guard: fewer notes while the CPU is slowed
     cpuguard.configure(cfg)

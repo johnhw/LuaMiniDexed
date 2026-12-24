@@ -34,6 +34,8 @@ notes() { printf "midi 90 3c 64\nmidi 80 3c 00\n"; }
 	load store
 	notes
 	echo "echo -- the menu item: Transpose +2"
+	echo "wait until 9000 require('main').settled"	# (the card's problems are shown: gone)
+	echo "lua require('menu').dismiss()"
 	echo "trace lcd on"
 	echo "menu down"
 	echo "menu select"
