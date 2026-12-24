@@ -130,6 +130,10 @@ int main (void)
 	USB.In (0, 0x90, 60, 100);
 	Is (USB.Wait (100000), "", "no active sensing: a note held for 100 s stays");
 
+	const u8 FE = 0xFE;
+	CMIDIDevice::InjectMessage ("umidi1", &FE, 1, 0);
+	Is (USB.Wait (10000), "", "an FE from the console or a script is not the device's");
+
 	// active sensing on cable 1; the note on cable 0 is another keyboard's
 	USB.In (1, 0xFE);
 	USB.In (1, 0x90, 62, 100);

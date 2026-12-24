@@ -219,7 +219,15 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 		return false;
 	}
 
+	// (an FE from here is not the device's: no silence is waited for)
+	// (One of its own just now, lost with it: the next comes in 300 ms.)
+	THeld *pHeld = Iterator->second->m_pHeld;
+	u16 nSensing = pHeld != nullptr ? pHeld->nSensing : 0;
 	Iterator->second->MIDIMessageHandler (pMessage, nLength, nCable);
+	if (pHeld != nullptr)
+	{
+		pHeld->nSensing = nSensing;
+	}
 
 	return true;
 }
