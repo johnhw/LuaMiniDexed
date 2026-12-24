@@ -20,6 +20,7 @@ Upstream is not followed: the changes are too wide to merge either way. Releases
 | 24 | **The overdrive; oversampling** of the TGs, 2 to 32 times (`oversampling.md`) |
 | 24 | **`boot.mode`:** the SD card locked for a whole boot (`readonly`), and `iron` for the stage (`design.md`) |
 | 24 | **C++ read against the Lua-first rule** (`design.md`, The split): mDNS, the display's set-up and two smaller things to Lua |
+| 24 | **A bug hunt of everything,** in a day: 13 reports (190 findings: by reading, on hosts' harnesses, in QEMU, on the Pi 4), then nine fixers in clones of their own, merged and tested as one. The worst: a client that hung up halted the Pi, as did a USB MIDI keyboard's first key; no display had been started since the morning. The Pi 4 then found what no other test could: a Wi-Fi lock that kept it off the network |
 
 ## The code review of 23 December 2026
 
