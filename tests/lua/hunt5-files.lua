@@ -176,6 +176,19 @@ function M.run(log)
       if names(perffile.Dir) ~= had then lfs.rmdir(at:match("^(.*)/")) end
       st.banks = perffile.list_banks()
 
+      -- a name with no number: not listed, and said (a Mac's own file: not)
+      write(folder .. "/my song.lua", "return {}")
+      write(folder .. "/._my song.lua", "x")
+      local fault, n = require "fault", require("fault").problem_count
+      performance.bank_select(bank)
+      performance.bank_select(bank)
+      settle()
+      local last = fault.problems[#fault.problems]
+      check(fault.problem_count == n + 1 and last.text:find("my song.lua is not listed", 1, true) ~= nil,
+            "performances: one without a number is told of, once")
+      os.remove(folder .. "/my song.lua")
+      os.remove(folder .. "/._my song.lua")
+
       -- the current one deleted
       performance.bank_select(bank)
       performance.select(1)

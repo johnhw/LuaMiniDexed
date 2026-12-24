@@ -510,14 +510,20 @@ function M.bank_dir(banks, bank)
   return M.Dir .. "/" .. (banks.dirs and banks.dirs[bank] or ("%03d_%s"):format(bank, name))
 end
 
--- Performance files of older versions (*.ini) are not read: said once per
--- directory
+-- Files in a bank's directory that are not read, said once: those of older
+-- versions (*.ini), and performances whose names have no number (unnumbered:
+-- the first one's name)
 local told = {}
-local function tell_ini(dir, n)
-  if n > 0 and not told[dir] then
-    told[dir] = true
+local function tell_unread(dir, ini, n, unnumbered)
+  if ini + n == 0 or told[dir] then return end
+  told[dir] = true
+  if ini > 0 then
     warn(("%s: %d .ini performance files are not read any more: convert them with tools/ini2lua.py")
-      :format(dir, n))
+      :format(dir, ini))
+  end
+  if n > 0 then
+    warn(("%s: %s%s not listed: a performance's file name starts with a number: 000005_%s")
+      :format(dir, unnumbered, n > 1 and (" and %d more are"):format(n - 1) or " is", unnumbered))
   end
 end
 -- Lists the performances of a bank: files "000002_Name.lua", the number
@@ -540,7 +546,7 @@ function M.list_performances(banks, bank, log)
   if not lfs.attributes(dir) then
     return perfs
   end
-  local ini = 0
+  local ini, unnumbered, first = 0, 0, nil
   local olds, seen = {}, {}     -- files a reset left as their .md-old only (datafile.recover)
   local function entry(name, attrs)
     -- hidden (0x02) and system (0x04) entries and directories are
@@ -563,6 +569,9 @@ function M.list_performances(banks, bank, log)
           log("a second performance " .. tostring(n) .. ": " .. name .. " (ignored)")
         end
       end
+    elseif not hidden and attrs.mode ~= "directory" and name:sub(1, 1) ~= "."  -- (a Mac's "._x.lua")
+           and (name:lower():find("%.lua$") or name:lower():find("%.json$")) then
+      unnumbered, first = unnumbered + 1, first or name
     end
   end
   local ok, err = pcall(function()
@@ -587,7 +596,7 @@ function M.list_performances(banks, bank, log)
       entry(o[1], o[2])
     end
   end
-  tell_ini(dir, ini)
+  tell_unread(dir, ini, unnumbered, first)
   return perfs
 end
 
