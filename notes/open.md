@@ -32,13 +32,14 @@ done; the commit says how. How things came to be is in `history.md`.
   (it should show again within about 2 s of the next change of the screen); encoders, the reset button
   (and holding it on, or at power on, to open a locked card).
 - **The sound's DMA** (`circle-sound-unstuck.diff`; QEMU has none): silence at a panic, on I2S,
-  PWM and HDMI beside them; and that the missed-buffer count stays at 0 in normal play, so
-  `CONBLK_AD` reads as the driver takes it.
-- **MIDI in** over USB, RTP and UDP; RTP on a network that reorders packets.
+  PWM and HDMI beside them. (No buffer is missed in normal play: tried.)
+- **MIDI in** over USB; RTP on a network that reorders packets; a DIN lead pulled with keys held (a
+  keyboard that sends active sensing: the notes end within half a second).
 - **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
   in a save, an empty card reader, a write to one while the SD card is locked
   (`boot.mode`: done in QEMU).
-- **USB errors on a Pi 4 or 5** (`circle-usb-xerrors.diff`): QEMU has a Pi 3's USB controller, so
+- **USB errors on a Pi 4 or 5** (`circle-usb-xerrors.diff`): a port's power cut and
+  back was tried on a Pi 4 (`tests/hw/usbport.py`); the rest not. QEMU has a Pi 3's USB controller, so
   the xHCI driver's part has run only against a made-up controller (host test `xhci`): a halted endpoint reset (a keyboard with a bad lead), a
   transfer or a command that times out taken back, a keyboard knocked out and in again, a drive
   pulled out in an FTP upload. On a Pi 1 to 3 the same is tested in QEMU (`tests/run-usbmidi.sh`,

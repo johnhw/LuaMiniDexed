@@ -95,8 +95,9 @@ The tools reach the Pi over the network: set `network.ftp = true` and
 
   Don't run it in a clone where the QEMU suite runs: both write `qemu/out/test-NAME.log`.
 
-  A card left from an older version fails many more: refresh it first. The last whole runs
-  were on 24 December 2026 with the quick path (`performance.md`), three of them, 55 minutes
+  A card left from an older version fails many more: refresh it first. The last whole run
+  was on 24 December 2026 with the bug hunt's fixes: only the differences above. Before it
+  with the quick path (`performance.md`), three of them, 55 minutes
   each: only the differences above, and one lost end in each of the first two (`live`,
   `themes`; `live` then passed 500 times running and in 25 fresh boots). `screencon` failed
   a check in one of them: the CPU guard's line about the notes, on a Pi just started, came
@@ -160,6 +161,12 @@ Its speed, latency and boot time are in `performance.md`.
   twice in a second, with MIDI streaming: each was set up again within a second or two.
 - **Lua that will not stop** (`while true do pcall(...) end`): ended at 10 s, no restart, the sound
   went on.
+- **Sound settings at their edges:** 64 kHz (HDMI cannot carry it: off, and the DAC plays) and
+  192 kHz with chunks of 128 boot; there, 213 System Resets in 15 s with chords held lost no buffer
+  and left no note on. A new user's settings (`16x32x2x48`, the loop recorder on): 16 TGs of 32
+  notes, every effect on, take 36% of a chunk at worst.
+- **Recording:** a loop of 14.5 minutes saved as 16-bit in about 45 s (the card's 512-byte
+  clusters), the MIDI light on till its end; one too large for the card refused, and kept.
 - **A panic with notes held:** the Pi restarted, its reason kept. (Not listened to: `open.md`.)
 - **A fault on Wi-Fi only the Pi shows:** QEMU has no Wi-Fi, so a change to its driver is known to
   work only once `deploy.py try` has passed.

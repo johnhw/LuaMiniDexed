@@ -35,6 +35,7 @@ few ns from day to day.
 | main c0369ac (no release) | 1867 (1862-1876) | 350aa0e4 | 2026-12-22, after the DX7II features and algorithms |
 | main 57a51c8 (no release) | 1878-1890 | 350aa0e4 | 2026-12-23, after the code review (21cffd1 in turn: 1864-1868) |
 | the quick path (no release) | 1196-1198 | 350aa0e4 | 2026-12-24 |
+| the bug hunt's fixes (no release) | 1197-1199 | 350aa0e4 | 2026-12-24; the boot as before, 1.04 s |
 
 ## How much fits
 
