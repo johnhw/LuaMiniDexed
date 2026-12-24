@@ -64,7 +64,7 @@ EOF
 	esac
 }
 
-# FTP uploads a power cut stopped (CFTPWorker::RecoverUploads): the one whose
+# FTP uploads a power cut stopped (main.lua's uploads step): the one whose
 # new file had not taken its place is put back, a part of one is removed; a
 # user's own .old and .part are left alone
 put_uploads() {

@@ -21,7 +21,6 @@
 #include "bootguard.h"
 #include "bootmode.h"
 #include "bootmark.h"
-#include "net/ftpworker.h"
 #include "luaapi.h"
 #include "gpio.h"
 #include <circle/logger.h>
@@ -148,14 +147,6 @@ bool CKernel::Initialize (void)
 	// The card open to write, unless boot.mode or a request says not
 	// (nothing has written to it before this)
 	CBootMode::Settle ((CBootMode::TMode) m_Config.GetBootModeId ());
-	if (!CBootMode::IsLocked ())
-	{
-		// An FTP upload a power cut stopped between its two renames left
-		// only NAME.md-old: put back before anything else reads it (the
-		// network's wpa_supplicant.conf, the next boot's config.txt and
-		// kernel; datafile.read has read a settings file left so)
-		CFTPWorker::RecoverUploads ("SD:/");
-	}
 	BootMark ("settings");
 
 	// The HDMI console (notes/hdmi.md): only if screen.enabled, so that a

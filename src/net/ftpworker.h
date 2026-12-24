@@ -29,7 +29,8 @@
 #include <circle/string.h>
 
 // What a file's name has after it while a new one takes its place: the new
-// one, not whole yet, and the old one. lua/datafile.lua's too (to Lua:
+// one, not whole yet, and the old one. lua/datafile.lua's too, which puts back
+// what a power cut left between the two renames of Store (to Lua:
 // native.constants.RecoveryTempSuffix and RecoveryOldSuffix), and nothing a
 // user names a file
 constexpr char RecoveryTempSuffix[] = ".md-tmp";
@@ -90,12 +91,6 @@ public:
 	virtual void Run() override;
 
 	static u8 GetInstanceCount() { return s_nInstanceCount; }
-
-	// At boot, before the files are read: an upload a power cut stopped
-	// between its renames (Store) left NAME.md-old and no NAME: put back.
-	// A NAME.md-tmp beside NAME is what is left of a cut upload: removed.
-	// pFolder: e.g. "SD:/" (the firmware's and the network's files)
-	static void RecoverUploads(const char* pFolder);
 
 private:
 	void Command(char* pLine);

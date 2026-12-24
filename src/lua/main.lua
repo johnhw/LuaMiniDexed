@@ -169,6 +169,15 @@ M.boot = {
     local hw = require "hardware"
     log("board %s (%s)", hw.serial or "serial unknown", hw.animal or "no animal")
   end },
+  { "uploads", function()       -- FTP uploads (or files written here) a power cut stopped
+    -- between their two renames, put back before the network's or the next
+    -- boot's (config.txt, the kernel) are read. At power on only: at a
+    -- reset an upload may be under way
+    if card.locked() or (MINIDEXED_START or 1) > 1 then return end
+    local back, removed = datafile.recover_dir("SD:")
+    for _, name in ipairs(back) do log.warn("%s put back (an upload a power cut stopped)", name) end
+    if removed > 0 then log("%d uploads cut short removed", removed) end
+  end },
   { "constants", function(cfg)  -- modules: module constants (before the steps that use them)
     M.set_constants(cfg.modules)
     config.on_change("modules", function(c) M.set_constants(c.modules) end)

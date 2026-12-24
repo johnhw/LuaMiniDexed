@@ -103,8 +103,8 @@ what a file means) is Lua's.
   reset button held at power-on asks for level 2.
 - The boot's mode (`boot.mode`, `support/bootmode.h`): in `readonly` and `iron` nothing
   writes to the card. It is locked in Circle's card driver from the first line of `main()`,
-  and opened once the settings say `normal`, so what must write early (the boot record, an
-  upload put back) waits for that. `card.lua` says why in words, for every file opened,
+  and opened once the settings say `normal`, so what must write early (the boot record)
+  waits for that. `card.lua` says why in words, for every file opened,
   made or removed through Lua.
   - **The way back is a request kept in RAM:** one page below Circle's coherent region, which
     nothing else uses, written out of the caches. A reset leaves RAM as it is; a power cut

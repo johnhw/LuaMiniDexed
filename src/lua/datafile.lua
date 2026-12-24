@@ -17,6 +17,9 @@
 -- stopped in tens of ms.
 --
 -- datafile.serialize(value, indent) writes a value back as Lua source.
+--
+-- datafile.replace and the recover functions, below, are how a file is written so
+-- that a power cut leaves the old one or the new.
 
 local util = require "util"
 
@@ -112,6 +115,24 @@ function M.recover_old(dir, file)
     os.remove(dir .. "/" .. file)
     return false
   end
+end
+
+-- Every such file in the folder dir (without a "/" at its end: "SD:"): the
+-- names put back, and how many were removed
+function M.recover_dir(dir)
+  local left, back, removed = {}, {}, 0
+  for file in require("lfs").dir(dir .. "/") do         -- (the host tools load this module without it)
+    if file:sub(-#M.Old) == M.Old or file:sub(-#M.Tmp) == M.Tmp then left[#left + 1] = file end
+  end
+  for _, file in ipairs(left) do
+    local name = M.recover_old(dir, file)
+    if name then
+      back[#back + 1] = name
+    elseif name == false and not exists(dir .. "/" .. file) then
+      removed = removed + 1
+    end
+  end
+  return back, removed
 end
 
 -- tmp (written whole) in place of path; true, or nil and an error (path
