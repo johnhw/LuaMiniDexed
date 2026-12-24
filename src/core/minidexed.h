@@ -118,6 +118,9 @@ public:
 	// answered on I2C (none, or one with no I2C: a PCM5102A), 1 one did
 	// (a PCM512x or WM8960, set up by its controller)
 	int GetDAC (void) const { return m_nDAC; }
+
+	// The sound device did not start: no sound (the null device instead)
+	bool HasSoundFailed (void) const { return m_bSoundFailed; }
 	// The output's peak in channel nChannel (channels from 0, the left: 2,
 	// 8 with quad_dac_8chan, 1 when mono), the loudest sample (0..1 and
 	// more: clipped) written since the last read with bReset; -1: no such
@@ -198,6 +201,7 @@ private:
 	enum TSoundDevice { DevicePWM, DeviceI2S, DeviceHDMI, DeviceNull } m_Device;
 	bool m_bQuadDAC8Chan;
 	int m_nDAC;
+	bool m_bSoundFailed;
 
 	CSoundBaseDevice *m_pSoundDevice;
 	bool m_bChannelsSwapped;
@@ -244,9 +248,6 @@ private:
 	u64 m_nFirstWriteTicks;
 	bool m_bFirstMarked;			// (core 0's)
 	volatile unsigned m_nDropped;		// GetDropped (core 1 counts)
-	void ReportNotFinite (void);		// logs CEffects::GetNotFinite as it moves
-	unsigned m_nNotFinite;			// (core 0's: the count logged last, and when)
-	unsigned m_nNotFiniteTicks;
 
 	// The chunk mixed, and as written (core 1's; at most MaxChunkSize
 	// samples in all its channels)

@@ -105,6 +105,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_Device (DevicePWM),
 	m_bQuadDAC8Chan (false),
 	m_nDAC (-1),
+	m_bSoundFailed (false),
 	m_pSoundDevice (0),
 	m_bChannelsSwapped (pConfig->GetChannelsSwapped ()),
 	m_pHDMISound (0),
@@ -124,8 +125,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nFirstWriteTicks (0),
 	m_bFirstMarked (false),
 	m_nDropped (0),
-	m_nNotFinite (0),
-	m_nNotFiniteTicks (0),
 	m_Network (this),
 	m_bMuteOutput (false),
 	m_fMuteGain (1.0f),
@@ -293,6 +292,7 @@ bool CMiniDexed::Initialize (void)
 		// The failed device is left as it is (deleting a device that
 		// started part way is not safe).
 		LOGERR ("The sound device (%s) did not start: no sound", m_pConfig->GetSoundDevice ());
+		m_bSoundFailed = true;
 		m_Device = DeviceNull;
 		m_pSoundDevice = new CNullSoundBaseDevice (m_pConfig->GetSampleRate (),
 							   m_pConfig->GetChunkSize ());
@@ -373,26 +373,8 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 		m_bFirstMarked = true;
 	}
 
-	ReportNotFinite ();
-
 	// Allow other tasks to run
 	pScheduler->Yield();
-}
-
-// An effect given a NaN or an infinity is cleared (CEffects): heard as a
-// drop-out, so the log says so, at most every 10 s
-void CMiniDexed::ReportNotFinite (void)
-{
-	unsigned nCount = m_Engine.GetEffects ()->GetNotFinite ();
-	unsigned nNow = CTimer::GetClockTicks ();
-	if (   nCount == m_nNotFinite
-	    || (m_nNotFinite != 0 && nNow - m_nNotFiniteTicks < 10 * CLOCKHZ))
-	{
-		return;
-	}
-	LOGERR ("An effect was given a sound that is not a number, and cleared (%u chunks so far)", nCount);
-	m_nNotFinite = nCount;
-	m_nNotFiniteTicks = nNow;
 }
 
 #ifdef ARM_ALLOW_MULTI_CORE

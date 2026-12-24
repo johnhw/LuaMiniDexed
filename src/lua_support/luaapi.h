@@ -392,6 +392,9 @@ extern "C"
 	X (unsigned, md_fx_route_get, (uint8_t *pSteps, unsigned nMax)) \
 	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
 	X (void, md_fx_clear, (void)) \
+	/* The chunks in which an effect was cleared, given a sound that is */ \
+	/* not a number (since power on; lua/fx.lua says so) */ \
+	X (unsigned, md_fx_not_finite, (void)) \
 	/* The boot's steps (support/bootmark.h): a step of Lua's; all of */ \
 	/* them as text, "name microseconds-since-reset" lines */ \
 	X (void, md_boot_mark, (const char *pName)) \
@@ -432,6 +435,8 @@ extern "C"
 	/* The DAC as the sound started: -1 not I2S, 0 none answered on */ \
 	/* I2C (or one with no I2C, a PCM5102A), 1 one did (PCM512x, WM8960) */ \
 	X (int, md_audio_dac, (void)) \
+	/* 1: the sound device (sound.device) did not start: no sound */ \
+	X (int, md_audio_failed, (void)) \
 	/* The second output, HDMI (sound.also_hdmi; core/driftresampler.h) */ \
 	X (void, md_audio_hdmi, (md_hdmi_info *pInfo)) \
 	/* The main loop's times since the last reset (bReset: then start */ \
@@ -602,6 +607,8 @@ extern "C"
 	/* Starts USB after this tick, if it is not started (it takes a */ \
 	/* second or so: the kernel starts it 2 s after Lua at the latest) */ \
 	X (void, md_usb_start, (void)) \
+	/* 1: started; 0: not yet; -1: it will not (it failed, or a safe */ \
+	/* boot of level 3) */ \
 	X (int, md_usb_started, (void)) \
 	/* 1 if Circle has a device of this name ("umidi1", "ukbd1", */ \
 	/* "upad1", ...): plugged in and found */ \
@@ -877,9 +884,9 @@ public:
 	static void SetScreenConsole (CScreenConsole *pConsole);
 
 	// md_usb_start: asked for (the kernel's main loop); the kernel says
-	// when it has started
+	// when it has started, or that it will not
 	static bool USBRequested (void);
-	static void SetUSBStarted (void);
+	static void SetUSBStarted (bool bStarted);
 
 	// Before a full reset: the old state's UDP sockets (md_udp_open)
 	// closed, as the new one does not know them (netapi.cpp)

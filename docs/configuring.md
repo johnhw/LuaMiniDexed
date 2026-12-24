@@ -1202,7 +1202,8 @@ it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.cha
 
 **Problems** are what MiniDexed left out or could not do: a setting, a performance
 value, a CC map or control naming something that is not there, a MIDI learn entry,
-a Scala file, or a script that failed. Each is logged. They are kept to be seen
+a Scala file, a script that failed, or a sound device or USB that did not start. Each is
+logged. They are kept to be seen
 without a serial console:
 
 - once the start-up performance plays, the display shows how many there were and the

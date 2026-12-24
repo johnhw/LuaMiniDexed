@@ -483,10 +483,10 @@ unsigned md_boot_marks (char *pBuffer, unsigned nSize)
 }
 
 static volatile bool s_bUSBRequested = false;
-static volatile bool s_bUSBStarted = false;
+static volatile int s_nUSBStarted = 0;
 
 void md_usb_start (void)		{ s_bUSBRequested = true; }
-int md_usb_started (void)		{ return s_bUSBStarted ? 1 : 0; }
+int md_usb_started (void)		{ return s_nUSBStarted; }
 
 int md_device_present (const char *pName)
 {
@@ -520,7 +520,7 @@ void md_test_pad_push (unsigned nPad, const md_pad_state *pState)
 	if (pPad != 0) pPad->Inject (pState);
 }
 bool CLuaAPI::USBRequested (void)	{ return s_bUSBRequested; }
-void CLuaAPI::SetUSBStarted (void)	{ s_bUSBStarted = true; }
+void CLuaAPI::SetUSBStarted (bool bStarted)	{ s_nUSBStarted = bStarted ? 1 : -1; }
 
 // The main loop's times (the kernel's)
 

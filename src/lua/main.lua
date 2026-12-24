@@ -43,6 +43,7 @@ local modmatrix = require "modmatrix"
 local live = require "live"
 local osc = require "osc"
 local cpuguard = require "cpuguard"
+local fx = require "fx"
 local datafile = require "datafile"
 local logging = require "logging"
 local screen = require "screen"
@@ -244,6 +245,9 @@ M.boot = {
         sched.after(1, start).keep = true
         return
       end
+      if native.md_usb_started() < 0 then
+        fault.warn("usb", "not started: no USB MIDI, keyboard or drive")
+      end
       net.start(cfg)
     end
     once_playing(start, M.NetworkDelay)
@@ -264,6 +268,12 @@ M.boot = {
   end },
   { "cpuguard", function(cfg)   -- engine.cpu_guard: fewer notes while the CPU is slowed
     cpuguard.configure(cfg)
+  end },
+  { "devices", function()       -- the sound: a device that did not start, an effect cleared
+    if native.md_audio_failed() ~= 0 then
+      fault.warn("sound", ("%s (sound.device) did not start: no sound"):format(config.current.sound.device))
+    end
+    fx.watch()
   end },
   { "problems", function()      -- what went wrong, without a serial console
     -- (fault.problems: a setting, a performance or a script not

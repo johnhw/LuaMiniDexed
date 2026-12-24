@@ -35,6 +35,8 @@
 --   fx.configure(cfg)       the settings, applied
 --   fx.apply(over)          the settings with a performance's overrides
 --   fx.overrides()          what differs from the settings, for saving
+--   fx.watch()              looks every M.WatchMs for an effect the audio core
+--                           had to clear, and says so
 --
 -- The route: the effects in order, each from one bus to another
 -- (effects.h). The settings set it at the start (sound.effects_route), and
@@ -58,6 +60,8 @@ local util = require "util"
 local synth = require "synth"
 local config = require "config"
 local fault = require "fault"
+local sched = require "sched"
+local log = util.logger("fx")
 
 local M = {}
 
@@ -354,6 +358,28 @@ end
 function M.start(cfg)
   apply_route(cfg, true)
   M.configure(cfg)
+end
+
+-- An effect given a sound that is not a number (a fault in it or in the
+-- engine) would keep it, silent, for ever: the audio core clears it. That is
+-- heard as a drop-out, so it is said: a problem the first time, then a line.
+M.WatchMs = 10000
+local cleared = native.md_fx_not_finite()       -- (the chunks so far; a full reset keeps them)
+local watching, told = nil, false
+
+function M.check_cleared()
+  local n = native.md_fx_not_finite()
+  if n == cleared then return end
+  local text = ("an effect was given a sound that is not a number, and cleared (chunks: %d)"):format(n - cleared)
+  cleared = n
+  if told then log.warn("%s", text) else fault.warn("fx", text) end
+  told = true
+end
+
+function M.watch()
+  if watching then return end
+  watching = sched.every(M.WatchMs, function() fault.call("fx", M.check_cleared) end)
+  watching.keep = true
 end
 
 -- The settings this module applies at once when they change (config.set)

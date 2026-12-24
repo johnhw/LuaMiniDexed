@@ -226,6 +226,23 @@ function M.run(log)
   check("route setting, in order", #w3 .. " " .. route_text(c3.sound.effects_route), "0 eq>main>main")
   check("no route setting", config.resolve({}).sound.effects_route, nil)
 
+  -- An effect cleared (a sound that is not a number): a problem once, then a line
+  local fault, native = require "fault", require "native"
+  local real, n = native.md_fx_not_finite, native.md_fx_not_finite()
+  native.md_fx_not_finite = function() return n end
+  local before = fault.problem_count
+  fx.check_cleared()
+  check("cleared: none", fault.problem_count - before, 0)
+  n = n + 3
+  fx.check_cleared()
+  check("cleared: a problem", fault.problem_count - before, 1)
+  check("cleared: what", fault.problems[#fault.problems].text,
+        "an effect was given a sound that is not a number, and cleared (chunks: 3)")
+  n = n + 1
+  fx.check_cleared()
+  check("cleared: again, no problem", fault.problem_count - before, 1)
+  native.md_fx_not_finite = real
+
   -- Put back
   fx.configure(cfg)
   fx.route(fx.DefaultRoute)

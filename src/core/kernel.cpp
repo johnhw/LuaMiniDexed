@@ -409,6 +409,7 @@ void CKernel::Run (void)
 	{
 		LOGWARN ("Safe boot: USB is not started");
 		m_USBState = USBFailed;
+		CLuaAPI::SetUSBStarted (false);
 	}
 
 	m_nStableStart = CTimer::GetClockTicks ();
@@ -528,11 +529,12 @@ bool CKernel::StartUSB (void)
 	{
 		LOGERR ("USB did not start: no USB MIDI, keyboard or (Pi 3) Ethernet");
 		m_USBState = USBFailed;
+		CLuaAPI::SetUSBStarted (false);
 		return false;
 	}
 	m_USBState = USBStarted;
 	BootMark ("usb");
-	CLuaAPI::SetUSBStarted ();
+	CLuaAPI::SetUSBStarted (true);
 	return m_pUSB->UpdatePlugAndPlay ();
 }
 

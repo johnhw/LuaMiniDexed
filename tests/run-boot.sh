@@ -128,5 +128,14 @@ for startup in 'local x = = 1' 'error("on purpose")'; do
 	[ "$n" = 1 ] || { echo "boot startup ($startup): $n faults, not 1"; ok=0; }
 	[ $ok = 1 ] && echo "boot startup ($startup): as expected" || STATUS=1
 done
+# A sound device that does not start (no DAC answers at the address given): a
+# problem, and the rest goes on
+card
+printf '%s\n' "wait until 20000 require('main').settled" \
+	"lua for _, p in ipairs(require('fault').problems) do print('problem: ' .. p.where .. ': ' .. p.text) end" \
+	quit > "$OUT/boot-nosound.cmd"
+with_settings boot-nosound "$OUT/boot-nosound.cmd" -t 60 <<< 'sound = { device = "i2s", dac_i2c_address = 0x4c }' || STATUS=1
+check "no sound device: a problem" "$OUT/boot-nosound.log" 'lua: problem: sound: i2s .sound\.device. did not start: no sound'
+
 card	# back to the default settings
 exit $STATUS

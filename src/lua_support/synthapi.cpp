@@ -277,6 +277,11 @@ void md_fx_clear (void)
 	if (s_pSynth != 0) s_pEngine->ClearEffects ();
 }
 
+unsigned md_fx_not_finite (void)
+{
+	return s_pSynth != 0 ? s_pEngine->GetEffects ()->GetNotFinite () : 0;
+}
+
 void md_fade_set (float fTarget, float fMs)
 {
 	if (s_pSynth != 0 && fTarget >= 0.0f) s_pEngine->SetFade (fTarget, fMs);	// (not a NaN)
@@ -607,6 +612,11 @@ unsigned md_audio_underruns (void)
 unsigned md_audio_dropped (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetDropped () : 0;
+}
+
+int md_audio_failed (void)
+{
+	return s_pSynth != 0 && s_pSynth->HasSoundFailed () ? 1 : 0;
 }
 
 int md_audio_dac (void)
