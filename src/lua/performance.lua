@@ -348,7 +348,6 @@ end
 -- way the controllers come to rest: a wheel left up does not carry its
 -- modulation into the new performance.
 local function quiet()
-  local midi = require "midi"   -- (midi.lua requires this module)
   local ms = M.fade_ms
   if ms > 0 then
     native.md_fade_set(0, ms)
@@ -358,7 +357,12 @@ local function quiet()
     while native.md_fade_get() > 0 and now() < limit do
       yield("fade out")
     end
-    midi.panic()
+    -- (not midi.panic: C++ takes that for the player's, and aborts a
+    -- recording's save: record.abort_on_panic)
+    for t = 1, native.md_tg_count() do
+      native.md_tg_reset_controllers(t)
+      S.silence(t)
+    end
     native.md_fx_clear()
   else
     for t = 1, native.md_tg_count() do native.md_tg_reset_controllers(t) end
