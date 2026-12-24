@@ -361,12 +361,8 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
              { format = "%g kHz" }),
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
-  -- the TGs' own rate (engine.oversampling): "4x (192 kHz)"
-  P.value("Oversample", function() return config.get("engine.oversampling") end,
-          { label_width = 11, every = 2000, format = function(n)
-    if n == 1 then return "off" end
-    return ("%dx (%g kHz)"):format(n, n * config.get("sound.sample_rate") / 1000)
-  end }),
+  P.value("Oversample", setting("engine.oversampling"),
+          { label_width = 11, every = 2000, format = "%dx" }),
   P.row(stat("Missed", synth.underruns, 500, { colours = Missed }),
         P.indicators({ { "Heart", heart } }, { label_width = StatLabel })),
   P.gap(),

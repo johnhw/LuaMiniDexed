@@ -168,8 +168,8 @@ function M.run(log)
                     or " tiger/acre-ruby/0002.wav", 1, true), "its file, " .. c[1])
   end
   record.status = status
-  check(row_with("stats", "Oversample") and row_with("stats", "Oversample"):find("off", 1, true),
-        "the oversampling: off")
+  check(row_with("stats", "Oversample") and row_with("stats", "Oversample"):find(" 1x", 1, true),
+        "the oversampling: 1x")
   config.set(Slot, "")
 
   config.set(Slot, before)
