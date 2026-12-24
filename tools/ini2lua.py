@@ -576,7 +576,7 @@ def new_form(e, v):
     if not isinstance(v, int) or isinstance(v, bool):
         return v
     if kind == "pin":
-        return None if v == 0 else (v if 1 <= v <= 53 else e["default"])
+        return None if v == 0 else (v if 1 <= v <= 27 else e["default"])
     if kind == "i2c":
         return None if v == 0 else (v if 0x03 <= v <= 0x77 else e["default"])
     if kind == "channel":
@@ -670,7 +670,7 @@ def legacy_controls(v):
     MIDI buttons: a CC and its action each). A pin or CC that cannot be one
     (it never worked) is left out."""
     def pin_ok(p):
-        return 1 <= p <= 53
+        return 1 <= p <= 27
 
     pins = {}				# pin: button
     for name, action in LEGACY_BUTTONS:

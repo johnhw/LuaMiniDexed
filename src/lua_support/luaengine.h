@@ -57,6 +57,7 @@ public:
 	bool Restart (bool bSafe);
 	bool IsSafe (void) const	{ return m_bSafe; }
 	void SetSafe (bool bSafe)	{ m_bSafe = bSafe; }	// (before Initialize: a safe boot)
+	bool ResetButtonDown (void) const	{ return m_nResetHeldMs != 0; }
 
 	// The most memory Lua may use, in MB (0: all but 64 MB of the C heap);
 	// past it, Lua gets "not enough memory" instead of C++ running out.
@@ -185,6 +186,12 @@ private:
 	{
 		const unsigned nMost = 4000000000u / m_nWatchScale;
 		return nUs < nMost ? nUs : nMost;
+	}
+	// lua.watchdog_stop, or the start's (ten times it: BeginWatch): never under
+	// ten times a second, whatever the setting (a start cut short is no Lua)
+	unsigned StopUs (void) const
+	{
+		return m_nWatchScale > 1 && m_nStopUs != 0 && m_nStopUs < 1000000 ? 1000000 : m_nStopUs;
 	}
 	static void StopFromC (lua_State *L);
 	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it

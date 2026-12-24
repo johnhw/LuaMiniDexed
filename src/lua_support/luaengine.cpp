@@ -134,7 +134,9 @@ static size_t BlockSize (size_t nSize)
 
 static size_t HeapFree (void)
 {
-	return CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY);
+	// (LuaJIT's blocks and C++'s new come from below 1 GB, whatever the Pi
+	// has above it: HEAP_DEFAULT_MALLOC, HEAP_DEFAULT_NEW)
+	return CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_LOW);
 }
 
 static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t nNewSize)
@@ -194,6 +196,7 @@ static void *LimitedAlloc (void *pParam, void *pBlock, size_t nOldSize, size_t n
 	void *pResult = (*s_pBaseAlloc) (pParam, 0, 0, nNewSize);
 	if (pResult == 0)
 	{
+		s_nRefused++;
 		return 0;
 	}
 	size_t nFree = HeapFree ();
@@ -235,7 +238,7 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 	else
 	{
 		// all but the reserve of the heap free now, Lua's own included
-		size_t nFree = CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY)
+		size_t nFree = HeapFree ()
 			       + (s_nLuaBytes > 0 ? (size_t) s_nLuaBytes : 0);
 		s_nMemoryLimit = nFree > MemoryReserve + MinMemoryLimit ? nFree - MemoryReserve
 									: MinMemoryLimit;
@@ -245,6 +248,7 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 }
 
 static const unsigned WatchdogPeriodMs = 10;
+static const unsigned MinStopMs = 100;		// lua.watchdog_stop: less stopped what is only slow
 // A tick (a pass of the main loop's Lua, or the start's steps) is stopped
 // after this long whatever kicked the watchdog meanwhile (md_watchdog_kick:
 // each card access, each console command): Lua that loops over them would
@@ -628,6 +632,10 @@ void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRe
 	{
 		nResetPin = 0;
 	}
+	if (nStopMs != 0 && nStopMs < MinStopMs)
+	{
+		nStopMs = MinStopMs;
+	}
 	unsigned nRebootUs = (nRebootS < 4000 ? nRebootS : 4000) * 1000000;	// (32 bits of us)
 	bool bChanged =    !m_bWatchdogStarted || m_nLateUs != nLateMs * 1000
 			|| m_nStopUs != nStopMs * 1000 || m_nRebootUs != nRebootUs
@@ -697,7 +705,8 @@ void CLuaEngine::Watchdog (void)
 	// From the last stop: code that caught it (the console's pcall) and
 	// goes on gets the whole limit again, so the rest of the tick is not
 	// stopped too when it takes over one watchdog period
-	if (   (m_nStopUs != 0 && (nNow - m_nStopStart) / m_nWatchScale >= Limit (m_nStopUs))
+	unsigned nStopUs = StopUs ();
+	if (   (nStopUs != 0 && (nNow - m_nStopStart) / m_nWatchScale >= Limit (nStopUs))
 	    || PastHardStop (nNow))
 	{
 		// set again every period: the code may catch the error and go on
@@ -767,7 +776,7 @@ void CLuaEngine::StopHook (lua_State *L, lua_Debug *pDebug)
 	// (no place: the same message wherever it stopped, a C function or a
 	// line of a module's)
 	lua_pushfstring (L, "watchdog: Lua ran for over %d ms, stopped",
-			 (int) (s_pThis->m_nStopUs / 1000 * s_pThis->m_nWatchScale));
+			 (int) (s_pThis->StopUs () / 1000 * s_pThis->m_nWatchScale));
 	lua_error (L);
 }
 
@@ -836,7 +845,7 @@ void CLuaEngine::SetHardwareKick (void (*pKick) (void))
 // have been stopped by then), and half a second more
 bool CLuaEngine::IsStuck (void) const
 {
-	unsigned nStuckUs = Limit (m_nStopUs != 0 ? m_nStopUs : 500000) * m_nWatchScale + 500000;
+	unsigned nStuckUs = Limit (m_nStopUs != 0 ? StopUs () : 500000) * m_nWatchScale + 500000;
 	return m_bInTick && CTimer::GetClockTicks () - m_nTickStart >= nStuckUs;
 }
 

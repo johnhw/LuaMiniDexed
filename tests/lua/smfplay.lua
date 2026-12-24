@@ -259,7 +259,7 @@ function M.run(log)
   f = io.open(dir .. "/take.lua", "wb") f:write(require("performance").text()) f:close()
   record.configure(config.resolve({ record = { mode = "once", seconds = 4, target = "SD:",
                                 naming = "custom", path = "test-smfplay/out", save_on_stop = false,
-                                reserve_mb = 16, audio = false, midi = "in", patch = false } }))
+                                reserve_mb = 64, audio = false, midi = "in", patch = false } }))
   local tail = smfplay.Tail
   smfplay.Tail = 100
   check("patch, record: started", play(mid, { patch = true, record = true }), true)

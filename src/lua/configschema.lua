@@ -85,7 +85,7 @@ M.sections = {
 --   kind:    "number" (whole), "real" (decimals allowed): from min to max
 --              (a value out of range is kept to it, with a warning);
 --            "bool"; "string"; "choice" (one of choices, any case);
---            "pin" (a GPIO pin, 1-53); "i2c" (an I2C address, 0x03-0x77);
+--            "pin" (a GPIO pin of the header, 1-27); "i2c" (an I2C address, 0x03-0x77);
 --            "channel" (a MIDI channel: 1-16, "omni" or "off"; the
 --              channels choices those it may be); "ip" (a string
 --              "a.b.c.d" or { a, b, c, d }); "cc_map" (midi.cc);
@@ -250,7 +250,7 @@ M.schema = {
   { "record.patch",                     "bool",   true,         "with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was)" },
   { "record.save_on_stop",              "bool",   true,         "once: a stop saves at once" },
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
-  { "record.reserve_mb",                "number", 96,           "MB of memory left for everything else when the recording's is set aside", min = 16, max = 4096 },
+  { "record.reserve_mb",                "number", 96,           "MB of memory left for everything else when the recording's is set aside", min = 64, max = 4096 },
 
   { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
   { "display.columns",                  "number", nil,          "nil: the display's (config.DisplaySizes): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },
@@ -293,7 +293,7 @@ M.schema = {
 
   { "spi.bus",                          "number", nil,          "0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", min = 0, max = 6 },
   { "spi.mode",                         "number", 0,            nil, min = 0, max = 3 },
-  { "spi.clock_khz",                    "number", 15000,        nil, min = 4, max = 125000 },
+  { "spi.clock_khz",                    "number", 15000,        nil, min = 1000, max = 125000 },
 
   { "st7789.data",                      "pin",    nil,          "the D/C pin" },
   { "st7789.select",                    "number", 0,            "CE0 or CE1", min = 0, max = 1 },
@@ -350,9 +350,9 @@ M.schema = {
   { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card" },
   { "lua.restore_modules",              "bool",   false,        "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
   { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never", min = 0, max = 10000 },
-  { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is)", min = 0, max = 10000 },
+  { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is); else 100 at least", min = 0, max = 10000 },
   { "lua.watchdog_reboot",              "number", 0,            "s before the system reboots; 0: never", min = 0, max = 3600 },
-  { "lua.watchdog_hardware",            "number", 15,           "s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off", min = 0, max = 15 },
+  { "lua.watchdog_hardware",            "number", 15,           "s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off; else 5 at least", min = 0, max = 15 },
   { "lua.memory_limit",                 "number", 0,            "MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap", min = 0, max = 4096 },
 
   { "reset_button.pin",                 "pin",    nil,          "to ground; nil: none" },
