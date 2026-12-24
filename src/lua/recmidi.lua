@@ -165,9 +165,6 @@ function M.count()
   return math.min(count, M.Capacity)
 end
 
-end
-end
-
 -- A variable-length quantity
 local function vlq(v)
   v = floor(v)

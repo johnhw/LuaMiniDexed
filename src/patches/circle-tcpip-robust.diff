@@ -805,7 +805,7 @@ index 98ea5da..b22e3c6 100644
  	while (1)
  	{
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index 540181e..cc7695a 100644
+index 540181e..bbe0040 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
 @@ -58,6 +58,9 @@
@@ -983,7 +983,7 @@ index 540181e..cc7695a 100644
  			StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
  		}
  		break;
-@@ -685,6 +713,7 @@ void CTCPConnection::Process (void)
+@@ -685,22 +713,38 @@ void CTCPConnection::Process (void)
  		m_TxEvent.Set ();
  	}
  
@@ -991,11 +991,17 @@ index 540181e..cc7695a 100644
  	if (m_bRetransmit)
  	{
  #ifdef TCP_DEBUG
-@@ -693,14 +722,26 @@ void CTCPConnection::Process (void)
+ 		CLogger::Get ()->Write (FromTCP, LogDebug, "Retransmission (nxt %u, una %u)", m_nSND_NXT-m_nISS, m_nSND_UNA-m_nISS);
+ #endif
  		m_bRetransmit = FALSE;
- 		m_RetransmissionQueue.Reset ();
- 		m_nSND_NXT = m_nSND_UNA;
-+		bProbe = m_nSND_WND == 0;
+-		m_RetransmissionQueue.Reset ();
+-		m_nSND_NXT = m_nSND_UNA;
++		if (!m_RetransmissionQueue.IsEmpty ())	// (MiniDexed: else a FIN may be out)
++		{
++			m_RetransmissionQueue.Reset ();
++			m_nSND_NXT = m_nSND_UNA;
++			bProbe = m_nSND_WND == 0;
++		}
  	}
  
 +	// MiniDexed: signed (a window that shrank was taken for a huge one), and a
@@ -1021,7 +1027,7 @@ index 540181e..cc7695a 100644
  		nLength = min (nLength, m_nSND_MSS);
  
  #ifdef TCP_DEBUG
-@@ -721,6 +762,12 @@ void CTCPConnection::Process (void)
+@@ -721,6 +765,12 @@ void CTCPConnection::Process (void)
  		m_nSND_NXT += nLength;
  		StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
  	}
@@ -1034,7 +1040,7 @@ index 540181e..cc7695a 100644
  }
  
  int CTCPConnection::PacketReceived (const void	*pPacket,
-@@ -747,6 +794,13 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -747,6 +797,13 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  		return 0;
  	}
  	
@@ -1048,7 +1054,7 @@ index 540181e..cc7695a 100644
  	if (m_State != TCPStateListen)
  	{
  		if (   m_ForeignIP != rSenderIP
-@@ -762,6 +816,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -762,6 +819,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  			return 0;
  		}
  
@@ -1057,7 +1063,7 @@ index 540181e..cc7695a 100644
  		m_Checksum.SetDestinationAddress (rSenderIP);
  	}
  
-@@ -772,6 +828,11 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -772,6 +831,11 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  
  	u16 nFlags = pHeader->nDataOffsetFlags;
  	u32 nDataOffset = TCP_DATA_OFFSET (pHeader->nDataOffsetFlags)*4;
@@ -1069,7 +1075,7 @@ index 540181e..cc7695a 100644
  	u32 nDataLength = nLength-nDataOffset;
  
  	// Current Segment Variables
-@@ -872,12 +933,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -872,12 +936,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  			m_nSND_WL1 = nSEG_SEQ;
  			m_nSND_WL2 = nSEG_ACK;
  	
@@ -1084,7 +1090,7 @@ index 540181e..cc7695a 100644
  
  			m_nISS = CalculateISN ();
  			m_RTOCalculator.Initialize (m_nISS);
-@@ -894,7 +951,10 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -894,7 +954,10 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  			
  			NEW_STATE (TCPStateSynReceived);
  
@@ -1096,7 +1102,7 @@ index 540181e..cc7695a 100644
  		}
  		break;
  
-@@ -1000,11 +1060,6 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1000,11 +1063,6 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  						m_Event.Set ();
  					}
  
@@ -1108,7 +1114,7 @@ index 540181e..cc7695a 100644
  					break;
  				}
  			}
-@@ -1063,7 +1118,10 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1063,7 +1121,10 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  			{
  			case TCPStateSynReceived:
  				m_RetransmissionQueue.Flush ();
@@ -1120,7 +1126,7 @@ index 540181e..cc7695a 100644
  				{
  					NEW_STATE (TCPStateListen);
  					return 1;
-@@ -1113,7 +1171,12 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1113,7 +1174,12 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  			if (   m_State == TCPStateSynReceived
  			    && !m_bActiveOpen)
  			{
@@ -1134,7 +1140,7 @@ index 540181e..cc7695a 100644
  				return 1;
  			}
  			
-@@ -1149,6 +1212,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1149,6 +1215,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  				m_RTOCalculator.SegmentAcknowledged (nSEG_ACK);
  
  				NEW_STATE (TCPStateEstablished);
@@ -1143,7 +1149,7 @@ index 540181e..cc7695a 100644
  
  				// next transmission starts with this count
  				m_nRetransmissionCount = MAX_RETRANSMISSIONS;
-@@ -1172,12 +1237,13 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1172,12 +1240,13 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  				boolean bAckOfSYN = m_nSND_UNA == m_nISS;
  				m_nSND_UNA = nSEG_ACK;
  
@@ -1160,7 +1166,7 @@ index 540181e..cc7695a 100644
  				}
  
  				if (   m_State == TCPStateFinWait1
-@@ -1221,6 +1287,18 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1221,6 +1290,18 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  					    || (   m_nSND_WL1 == nSEG_SEQ
  						&& le (m_nSND_WL2, nSEG_ACK)))
  					{
@@ -1179,7 +1185,7 @@ index 540181e..cc7695a 100644
  						m_nSND_WND = nSEG_WND;
  						m_nSND_WL1 = nSEG_SEQ;
  						m_nSND_WL2 = nSEG_ACK;
-@@ -1331,10 +1409,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -1331,10 +1412,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
  					// following ACK could be piggybacked with data
  					SendSegment (TCP_FLAG_ACK, m_nSND_NXT, m_nRCV_NXT);
  
@@ -1191,7 +1197,7 @@ index 540181e..cc7695a 100644
  				}
  			}
  			else
-@@ -1461,13 +1536,14 @@ int CTCPConnection::NotificationReceived (TICMPNotificationType  Type,
+@@ -1461,13 +1539,14 @@ int CTCPConnection::NotificationReceived (TICMPNotificationType  Type,
  	StartTimer (TCPTimerTimeWait, HZ_TIMEWAIT);
  
  	m_Event.Set ();
@@ -1207,7 +1213,7 @@ index 540181e..cc7695a 100644
  
  	switch (m_State)
  	{
-@@ -1490,6 +1566,7 @@ CNetConnection::TStatus CTCPConnection::GetStatus (void) const
+@@ -1490,6 +1569,7 @@ CNetConnection::TStatus CTCPConnection::GetStatus (void) const
  	}
  
  	Status.bConnected = TRUE;
@@ -1215,7 +1221,7 @@ index 540181e..cc7695a 100644
  
  	if (   m_State == TCPStateCloseWait
  	    || m_nErrno < 0
-@@ -1606,6 +1683,10 @@ void CTCPConnection::ScanOptions (TTCPHeader *pHeader)
+@@ -1606,6 +1686,10 @@ void CTCPConnection::ScanOptions (TTCPHeader *pHeader)
  			// fall through
  
  		default:
@@ -1226,7 +1232,7 @@ index 540181e..cc7695a 100644
  			pOption = (TTCPOption *) ((u8 *) pOption+pOption->nLength);
  			break;
  		}
-@@ -1667,6 +1748,15 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
+@@ -1667,6 +1751,15 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
  	switch (nTimer)
  	{
  	case TCPTimerRetransmission:
@@ -1242,7 +1248,7 @@ index 540181e..cc7695a 100644
  		m_RTOCalculator.RetransmissionTimerExpired ();
  
  		if (m_nRetransmissionCount-- == 0)
-@@ -1681,25 +1771,21 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
+@@ -1681,25 +1774,21 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
  		case TCPStateListen:
  		case TCPStateFinWait2:
  		case TCPStateTimeWait:
@@ -1268,7 +1274,7 @@ index 540181e..cc7695a 100644
  			m_bFINQueued = TRUE;
  			break;
  		}
-@@ -1757,7 +1843,8 @@ void CTCPConnection::UnexpectedState (unsigned nLine)
+@@ -1757,7 +1846,8 @@ void CTCPConnection::UnexpectedState (unsigned nLine)
  {
  	DumpStatus ();
  

@@ -146,6 +146,13 @@ void CBootGuard::Handover (bool bStop)
 #endif
 }
 
+// The last panic's text
+static const char *PanicReason (void)
+{
+	return g_LastPanic[0] != '\0' ? g_LastPanic
+				       : "halted (abort, out of memory or a failed start)";
+}
+
 // Why this boot ends, in the record. Its half is there already (Begin's), but
 // after StableSeconds the count was cleared: then it is the late ones', two
 // halves each (Begin adds this one's second)
@@ -178,13 +185,26 @@ void CBootGuard::HaltHook (void)
 		WatchdogStart (HaltRebootSeconds);
 	}
 
+	static volatile bool s_bWritten = false;
 #ifdef ARM_ALLOW_MULTI_CORE
 	if (CMultiCoreSupport::ThisCore () != 0)
 	{
+		// Core 0 cannot if it waits, its interrupts off, for a lock that
+		// this core held as it failed (a TG's): then this one keeps the
+		// reason in RAM at least, for the next boot
+		for (unsigned i = 0; i < 500 && !s_bWritten; i++)
+		{
+			CTimer::SimpleMsDelay (1);
+		}
+		if (!s_bWritten && s_bRecord)
+		{
+			Failed (PanicReason ());
+			s_Record.nCheck = Check (s_Record);
+			CBootMode::KeepRecord (&s_Record);
+		}
 		return;
 	}
 #endif
-	static volatile bool s_bWritten = false;
 	if (s_bWritten || !s_bRecord)
 	{
 		return;
@@ -198,8 +218,7 @@ void CBootGuard::HaltHook (void)
 
 	// (the sector directly: no FatFs, whose state a panic may have left
 	// half done; the watchdog is armed if the card hangs)
-	Failed (g_LastPanic[0] != '\0' ? g_LastPanic
-				: "halted (abort, out of memory or a failed start)");
+	Failed (PanicReason ());
 	s_Record.nCheck = Check (s_Record);
 	CBootMode::KeepRecord (&s_Record);
 	if (s_nSector == 0 || CBootMode::IsLocked ())
