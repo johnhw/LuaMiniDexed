@@ -67,7 +67,10 @@ public:
 		return m_fLevel == 0.0f && m_fLevelApplied == 0.0f;
 	}
 
-	void Clear (void);		// silences the echoes; the time is set at once
+	// Silences the echoes; the time is set at once. On the audio core, so
+	// the lines (4 MB at 192 kHz) are not zeroed: Process takes what was
+	// written before as silent
+	void Clear (void);
 
 	// Writes the wet signal for the send's input (nFrames in each)
 	void Process (const float32_t *pInL, const float32_t *pInR,
@@ -86,6 +89,7 @@ private:
 private:
 	float32_t m_fSampleRate;
 	TChannel m_Channel[2];
+	unsigned m_nSince;		// samples written since Clear, at most a line's size
 
 	float m_fParameter[ParameterUnknown];
 
