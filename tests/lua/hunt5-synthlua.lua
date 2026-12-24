@@ -23,6 +23,7 @@
 --   gains          a System Reset takes a script's operator gains away
 --   master         the master compressor is a target, and its menu works
 --   detune         turned down past its lowest by a relative encoder: stays there
+--   midifile       a recording's MIDI file made in steps is the one made at once
 --   delete         the current performance deleted, in a bank with no number
 --                  1: the bank's first is loaded; the last one: none is
 --
@@ -220,6 +221,26 @@ function M.run(log)
     learn.start(config.current)
     S.set(1, "channel", ch)
     S.set(1, "detune", detune)
+  end)
+
+  section("midifile", function()
+    local recmidi, midi = require "recmidi", require "midi"
+    local ffi = require "ffi"
+    if midi.capture then return end             -- (a recording runs)
+    recmidi.start(true, true, false)
+    for i = 0, 9 do
+      midi.capture("hunt5", 0, ffi.new("uint8_t[3]", { i % 2 == 0 and 0x90 or 0x80, 60 + i / 2, 100 }), 3)
+    end
+    recmidi.pause()
+    local all = recmidi.smf(-1e12, 1e12, 1)
+    local size, steps = recmidi.StepEvents, 0
+    recmidi.StepEvents = 1
+    local co, out = coroutine.create(function() return recmidi.smf(-1e12, 1e12, 1, nil, coroutine.yield) end)
+    repeat steps, out = steps + 1, select(2, coroutine.resume(co)) until coroutine.status(co) == "dead"
+    recmidi.StepEvents = size
+    recmidi.stop()
+    check("midifile: in steps", steps > 10, true)
+    check("midifile: the same", out == all and #all > 60, true)
   end)
 
   -- Two banks of performances: { [bank] = { [number] = a TG's settings } }

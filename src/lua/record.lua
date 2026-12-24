@@ -101,6 +101,7 @@ local recording_dry = false      -- what the recorder takes: the dry mix (since 
 local saved = false             -- what is held was saved (since it was recorded)
 local recmidi = require "recmidi"
 local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
+local making = nil               -- the coroutine making it (make_midi)
 local patch_text = nil           -- the performance at the start (record.patch)
 local patch_pending = nil        -- { path, bytes }: as midi_pending
 
@@ -374,23 +375,39 @@ function M.next_file()
   return dir .. "/" .. next_name(dir) .. (first_extension() or ".wav")
 end
 
--- The MIDI file and the patch of what is held (the recorder stopped: the
--- window fixed), for base (the path without its extension): { path, bytes }
--- each, or false
-local function side_files(base)
+-- The MIDI file of what is held (the recorder stopped: the window fixed),
+-- for base (the path without its extension): { path, bytes }, or false. A
+-- long recording's takes a second or more: step is called every so often
+local function midi_file(base, step)
   recmidi.pause()
-  local midi_file, patch_file = false, false
-  if patch_text then patch_file = { path = base .. ".lua", bytes = patch_text } end
-  if settings.midi ~= "off" then
-    local h = status_now()
-    local ok, bytes = pcall(recmidi.smf, h.held_start, h.held_start + h.frames, math.max(h.rate, 1))
-    if ok then
-      midi_file = { path = base .. ".mid", bytes = bytes }
-    else
-      log.warn("the MIDI file: %s", tostring(bytes))
-    end
+  if settings.midi == "off" then return false end
+  local h = status_now()
+  local ok, bytes = pcall(recmidi.smf, h.held_start, h.held_start + h.frames, math.max(h.rate, 1), nil, step)
+  if ok then return { path = base .. ".mid", bytes = bytes } end
+  fault.warn("record", ("%s.mid: not made: %s"):format(base, tostring(bytes)))
+  return false
+end
+local function patch_file(base)         -- (the patch's, the same)
+  return patch_text and { path = base .. ".lua", bytes = patch_text } or false
+end
+
+-- midi_pending made in the next passes, a step in each (or by finish_midi)
+local function make_midi(base)
+  local co = coroutine.create(function() midi_pending = midi_file(base, coroutine.yield) end)
+  making = co
+  local function go()
+    if making ~= co then return end             -- (done, or the save's end)
+    coroutine.resume(co)
+    if coroutine.status(co) == "dead" then making = nil else sched.after(0, go).keep = true end
   end
-  return midi_file, patch_file
+  go()
+end
+local function finish_midi()
+  while making do
+    native.md_watchdog_kick()
+    coroutine.resume(making)
+    if coroutine.status(making) == "dead" then making = nil end
+  end
 end
 
 local function write_files(files)
@@ -433,8 +450,7 @@ function M.save(name)
   if not settings.audio then
     -- no WAV: the window fixed (stopped), the files written now
     native.md_record_stop()
-    local midi_file, patch_file = side_files(base)
-    if not write_files({ midi_file, patch_file }) then
+    if not write_files({ midi_file(base, native.md_watchdog_kick), patch_file(base) }) then
       for e in pairs(Extensions) do os.remove(base .. "." .. e) end     -- (none was there before)
       return nil, ("save %s: not written"):format(path)
     end
@@ -463,7 +479,8 @@ function M.save(name)
   if numbered then next_cache[dir] = (next_cache[dir] or 0) + 1 end
   -- the MIDI and the patch of the same window (the recorder stopped now:
   -- what is held is fixed), written when the WAV is
-  midi_pending, patch_pending = side_files(base)
+  patch_pending = patch_file(base)
+  make_midi(base)
   require("storage").hold(vol, true)    -- (a drive not let go while written)
   saving_file = path
   log("saving %s (%.1f s)", path, i.frames / math.max(i.rate, 1))
@@ -484,6 +501,7 @@ function poll()
   if saving_file and i.save ~= 1 then
     if i.save == 2 then
       last_file = saving_file
+      finish_midi()
       write_files({ midi_pending or false, patch_pending or false })
       say("Record", "Saved", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
@@ -502,6 +520,7 @@ function poll()
     end
     require("storage").hold(saving_file:match("^(%w+:)"), false)
     saving_file = nil
+    making = nil
     midi_pending = nil
     patch_pending = nil
     if i.save == 2 then
