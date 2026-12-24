@@ -659,7 +659,7 @@ right of its headings (`21-30/64`); Ctrl+Page Up and Ctrl+Page Down page them. A
 sounding no notes is greyed. Its Stats panel's Heart square flashes on each beat: in time with the music
 while the transport runs, and at the tempo set while it is stopped, so it also shows
 that the screen is alive. The Stats panel shows the voices sounding, the TGs'
-[oversampling](#oversampling) (`4x`), the temperature
+[oversampling](#oversampling) (`Over`: `4x`), the temperature
 and the clock (`cpuguard.temperature()`, `cpuguard.clock()`), the C heap left
 (`util.heap_kb()`), and missed audio buffers, chunks the sound device had to fill with
 silence because the audio was late (`synth.underruns()`). That count turns
