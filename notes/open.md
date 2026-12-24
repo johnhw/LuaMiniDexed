@@ -88,6 +88,9 @@ From the bug hunt of 24 December 2026, for the user:
   the network, wrong for a unit nobody is at. It could restart itself normally after, say, ten minutes.
 - **An LCD in the settings that is not there** is a problem on the screen at each boot; the
   release's card has one in its settings, so a new user without one sees it.
+- **The release's menu knob restarts the Pi** if its switch reads as pressed for two minutes
+  (`hwconfig/luaminidexed.lua`, `hold = "reboot"`): with two of its wires swapped, some knobs do so
+  at rest. The hold could be left to a reset button.
 - **FTP serves one client:** one that vanishes keeps the next waiting up to 60 s. A second
   worker takes 50 KB.
 - **An FTP upload whose client closes both connections without waiting for the reply** counts as
