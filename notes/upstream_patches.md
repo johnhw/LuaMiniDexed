@@ -121,7 +121,12 @@ Two more changes, both set by the host (`luaengine.cpp`) and off otherwise:
 
 - `lj_cstack_floor`: a call from C into Lua (`string.gsub`'s function, `table.sort`'s
   comparator, `__tostring`) made below this address raises "stack overflow". Lua's own
-  stack allows thousands of these nested; the C stack, with no guard page, tens.
+  stack allows thousands of these nested; the C stack, with no guard page, tens. So does
+  making a coroutine there: `coroutine.resume` and `wrap` go from the VM straight into the
+  next one, each with a Lua stack of its own, and endless recursion through them makes a
+  new one at each level (a few hundred bytes of C stack each). The VM's own resume is not
+  checked: only thousands of coroutines made beforehand, each resuming the next, could
+  still go too deep.
 - `lj_stop_c`: the pattern matcher checks it at each step and raises the watchdog's
   error. A match that backtracks for ever runs in C, where the watchdog's hook never runs.
 

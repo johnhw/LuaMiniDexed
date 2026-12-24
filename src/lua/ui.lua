@@ -25,6 +25,7 @@ local config = require "config"
 local channels = require "channels"
 local sched = require "sched"
 local fault = require "fault"
+local util = require "util"
 
 local M = {}
 
@@ -58,15 +59,36 @@ function M.menu_event(name)
   if menus and menus.Events[name] then menus.event(name) end
 end
 
+local function act(action, steps)
+  local ok, why = actions.run(action, steps)
+  if ok == nil then fault.warn("controls", why) end     -- (false: nothing to do)
+end
+
 -- An action of a control, unless a ui.input hook uses it up (hooks.lua):
 -- then a button's press (b) fires nothing more
 local function run(action, steps, b)
   if hooks.lists["ui.input"] and hooks.run("ui.input", "control") then
     if b then buttons.cancel(b) end
-    return
+    return false
   end
-  local ok, why = actions.run(action, steps)
-  if ok == nil then fault.warn("controls", why) end     -- (false: nothing to do)
+  act(action, steps)
+  return true
+end
+
+-- What a button's trigger t is bound to, if anything. A press that ran
+-- (b.pressed) has its release run whatever a hook says: a pedal's notes
+-- hung.
+local function fire(b, t)
+  local action = t and b[t]
+  if t == "press" then
+    b.pressed = action ~= nil   -- (first: the action may make a new list)
+    if action and not run(action, nil, b) then b.pressed = false end
+  elseif t == "release" and b.pressed then
+    b.pressed = false
+    if action then act(action) end
+  elseif action then
+    run(action, nil, b)
+  end
 end
 
 local function level_of(b)
@@ -74,9 +96,16 @@ local function level_of(b)
   return forced[b.pin] or native.md_gpio_read(b.pin)
 end
 
--- Builds the controls from a configuration (config.lua) table
+-- Builds the controls from a configuration (config.lua) table. A button that
+-- was there before goes on as it was, held or not; the release of one that
+-- goes while its press is held is run.
 function M.configure(cfg)
   local controls = cfg.controls
+  local old_pins, old_ccs = by_pin, by_cc
+  if controls.midi_channel ~= midi_channel or controls.midi_notes ~= midi_notes then
+    old_ccs = {}                -- (their key ups may not come: as new)
+  end
+  local old = list
   list, by_pin, by_cc, encoders = {}, {}, {}, {}
   local timeouts = { double = controls.double_click, long = controls.long_press }
   if timeouts.long < timeouts.double then
@@ -95,11 +124,15 @@ function M.configure(cfg)
       b.pin, b.cc = c.pin, c.cc
       index[key] = b
       list[#list + 1] = b
-      if b.pin then native.md_gpio_input(b.pin) end     -- (a script's output, maybe: gpio.write)
-      if b.cc then
+      local was = (c.pin and old_pins or old_ccs)[key]
+      if was then
+        buttons.carry(b, was)
+        b.level, b.pressed = was.level, was.pressed
+      elseif b.cc then
         b.level = 1             -- released
-      elseif level_of(b) == 0 then      -- an input with pull-up from now
-        buttons.held(b)         -- (at boot, or as the settings change)
+      else
+        native.md_gpio_input(b.pin)     -- (a display or an LED may have had it)
+        if level_of(b) == 0 then buttons.held(b) end    -- (at boot, or as the settings change)
       end
     end
     for _, t in ipairs(Triggers) do b[t] = c[t] or b[t] end
@@ -144,6 +177,16 @@ function M.configure(cfg)
 
   midi_channel = controls.midi_channel
   midi_notes = controls.midi_notes
+
+  for _, b in ipairs(old) do
+    if b.pressed then
+      local now = b.pin and by_pin[b.pin] or b.cc and old_ccs[b.cc] and by_cc[b.cc]
+      if not (now and now.pressed and util.same(now.release, b.release)) then
+        if now then now.pressed = false end
+        if b.release then act(b.release) end
+      end
+    end
+  end
 end
 
 -- A GPIO pin's level as the buttons see it, whatever the pin reads (0
@@ -162,9 +205,9 @@ function M.tick()
   local these = list             -- (an action may make a new list: UI-7)
   for i = 1, #these do
     local b = these[i]
-    local action, action2 = buttons.step(b, level_of(b), now_ms)
-    if action then run(action, nil, b) end
-    if action2 then run(action2, nil, b) end
+    local t1, t2 = buttons.trigger(b, level_of(b), now_ms)
+    if t1 then fire(b, t1) end
+    if t2 then fire(b, t2) end
     if list ~= these then break end     -- (the rest are gone: the new list's next tick)
   end
   for slot, e in pairs(encoders) do

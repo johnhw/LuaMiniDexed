@@ -25,6 +25,7 @@
 #include <circle/synchronize.h>
 
 static CGPIOPin *s_pPins[CGPIO::MaxPins];
+static bool s_bInput[CGPIO::MaxPins];		// set up as one (Read)
 static bool s_bOutput[CGPIO::MaxPins];
 static volatile bool s_bLevel[CGPIO::MaxPins];	// an output's level
 
@@ -40,21 +41,20 @@ int CGPIO::Read (unsigned nPin)
 		return s_bLevel[nPin] ? 1 : 0;
 	}
 
-	if (s_pPins[nPin] == 0)
+	if (!s_bInput[nPin])
 	{
-		s_pPins[nPin] = new CGPIOPin (nPin, GPIOModeInputPullUp);
+		if (s_pPins[nPin] == 0)
+		{
+			s_pPins[nPin] = new CGPIOPin (nPin, GPIOModeInputPullUp);
+		}
+		else
+		{
+			s_pPins[nPin]->SetMode (GPIOModeInputPullUp);
+		}
+		s_bInput[nPin] = true;
 	}
 
 	return s_pPins[nPin]->Read () ? 1 : 0;
-}
-
-void CGPIO::Input (unsigned nPin)
-{
-	if (nPin < MaxPins && s_bOutput[nPin])
-	{
-		s_pPins[nPin]->SetMode (GPIOModeInputPullUp);
-		s_bOutput[nPin] = false;
-	}
 }
 
 bool CGPIO::Write (unsigned nPin, bool bHigh)
@@ -76,11 +76,28 @@ bool CGPIO::Write (unsigned nPin, bool bHigh)
 		s_pPins[nPin]->SetMode (GPIOModeOutput, FALSE);
 		s_bOutput[nPin] = true;
 	}
+	s_bInput[nPin] = false;
 
 	s_bLevel[nPin] = bHigh;
 	s_pPins[nPin]->Write (bHigh ? HIGH : LOW);
 
 	return true;
+}
+
+void CGPIO::Release (unsigned nPin)
+{
+	if (nPin >= MaxPins)
+	{
+		return;
+	}
+
+	if (s_bOutput[nPin])
+	{
+		// (no pull: what an LED's transistor sees stays off)
+		s_pPins[nPin]->SetMode (GPIOModeInput);
+		s_bOutput[nPin] = false;
+	}
+	s_bInput[nPin] = false;
 }
 
 // The MIDI LED: its pin is used from the MIDI interrupt handlers, so it is
@@ -111,8 +128,13 @@ void CMIDILED::Configure (unsigned nPin, unsigned nFlashMs, bool bActiveLow)
 	{
 		SetLED (false);
 	}
+	bool bRelease = s_pLED != 0 && nPin != s_nLEDPin;
 	s_pLED = 0;
 	LeaveCritical ();
+	if (bRelease)
+	{
+		CGPIO::Release (s_nLEDPin);
+	}
 
 	if (nPin == 0 || nPin >= CGPIO::MaxPins)
 	{
@@ -212,6 +234,11 @@ void CFaultLED::Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow)
 	s_nFaultPin = nPin;
 	s_bFaultLit = false;
 	Update ();
+}
+
+unsigned CFaultLED::GetPin (void)
+{
+	return s_nFaultPin;
 }
 
 void CFaultLED::Error (void)

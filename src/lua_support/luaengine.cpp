@@ -266,6 +266,7 @@ CLuaEngine::CLuaEngine (void)
 	m_bWatchdogEnabled (true),
 	m_nLateUs (0), m_nStopUs (0), m_nRebootUs (0), m_nResetHoldMs (0), m_nUnlockHoldMs (0),
 	m_pResetPin (0),
+	m_nResetPin (0),
 	m_nResetHeldMs (0),
 	m_bInTick (false),
 	m_nTickStart (0),
@@ -654,6 +655,7 @@ void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRe
 	if (nResetPin != 0 && m_pResetPin == 0)
 	{
 		m_pResetPin = new CGPIOPin (nResetPin, GPIOModeInputPullUp);
+		m_nResetPin = nResetPin;
 	}
 
 	if (bChanged)		// (the boot's second call, with the settings: if they differ)

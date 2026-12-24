@@ -276,6 +276,23 @@ M.DisplayPins = {
   end,
 }
 
+-- Settings that others can take the place of: the controls, the reset button
+-- and the LEDs give way to what has their pins, the display's size to what
+-- the display can show (nil: its own). As asked for, for each resolved
+-- settings table ([settings] = { [path] = value }), so that they come back
+-- when what took their place goes.
+local Yielding = { "display.columns", "display.rows", "reset_button.pin", "midi_led.pin", "fault_led.pin",
+                   "controls.encoders", "controls.buttons" }
+local yielding = {}
+for _, path in ipairs(Yielding) do yielding[path] = true end
+local asked = setmetatable({}, { __mode = "k" })
+
+-- A setting of settings c as asked for
+local function given(c, path)
+  if c and yielding[path] and asked[c] then return asked[c][path] end
+  return lookup(c or {}, path)
+end
+
 -- The controls' GPIO pins, the reset button's and the LEDs' must be free:
 -- not the hardware's the settings use (serial MIDI, the I2S DAC, I2C, the
 -- display, the USB gadget pin) or another's (the reset button's and the
@@ -602,8 +619,17 @@ M.DisplaySizes = {
   end,
 }
 
--- The most rows a display can have: [type] = rows
-M.DisplayMaxRows = { hd44780 = 4 }
+-- The most columns and rows a display can have, by display.type (one not
+-- here: the settings' ranges)
+M.DisplayMost = {
+  hd44780 = function() return { 40, 4 } end,
+  ssd1306 = function(c) return { 20, math.floor(c.ssd1306.height / 16) } end,
+  st7789 = function(c)          -- (its size's columns: M.DisplaySizes)
+    local s = c.st7789
+    local height = (s.rotation == 90 or s.rotation == 270) and s.width or s.height
+    return { M.DisplaySizes.st7789(c)[1], math.max(math.floor(height / (s.small_font and 16 or 32)), 1) }
+  end,
+}
 
 M.BoardDir = "SD:/boards"
 M.CardBoard = "luaminidexed"    -- the board whose settings tools/stage-card.sh writes into the release's file
@@ -822,18 +848,20 @@ M.Derived = {
   -- the display's size (M.DisplaySizes)
   { "display.columns", function(c, platform, warnings)
     local display = c.display
-    -- (auto: the size is the display's own, and goes with it: put)
-    display.auto = display.auto or { columns = display.columns == nil, rows = display.rows == nil }
     local size = M.DisplaySizes[display.type](c)
-    if display.auto.columns then display.columns = size[1] end
-    if display.auto.rows then display.rows = size[2] end
-    -- an HD44780 has at most 4 rows (more: Circle's driver halted, at
-    -- every boot)
-    local max = M.DisplayMaxRows[display.type]
-    if max and display.rows > max then
-      warnings[#warnings + 1] = ("display.rows: %d, but a %s has at most %d (%d used)")
-        :format(display.rows, display.type, max, max)
-      display.rows = max
+    display.columns = display.columns or size[1]
+    display.rows = display.rows or size[2]
+    -- (more than it can: Circle's HD44780 driver halted, at every boot, and
+    -- an SSD1306's wrote rows over others)
+    local most = M.DisplayMost[display.type]
+    most = most and most(c) or {}
+    for i, name in ipairs { "columns", "rows" } do
+      local max = most[i]
+      if max and display[name] > max then
+        warnings[#warnings + 1] = ("display.%s: %d, but this %s has at most %d (%d used)")
+          :format(name, display[name], display.type, max, max)
+        display[name] = max
+      end
     end
   end },
   -- the SPI bus an ST7789 is on
@@ -916,6 +944,8 @@ local function resolve(root, platform, warnings)
     set(c, path, value)
   end
 
+  asked[c] = {}
+  for _, path in ipairs(Yielding) do asked[c][path] = copy(lookup(c, path)) end
   for _, d in ipairs(M.Derived) do d[2](c, platform, warnings, from_preset) end
   controls_pins(c, warnings)
 
@@ -1104,6 +1134,7 @@ function M.load(path, platform)
     scripted = {}
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
+    asked[M.loaded] = copy(asked[c])
     if good and used == path and text and not (gone and gone[1]) then
       unkept = text     -- (only now: it resolved; not one with a slip in it)
       if booted then M.keep() end
@@ -1217,7 +1248,7 @@ end
 -- file's: true and the value, or nil and why
 local function accept(s, value)
   local path = s[1]
-  if value == nil then return true, copy(lookup(M.loaded or {}, path)) end
+  if value == nil then return true, copy(given(M.loaded, path)) end
   local looped = type(value) == "table" and cycle(value, path, {})
   if looped then return nil, ("%s contains itself"):format(looped) end
   local v, kept = check[s[2]](value, s)
@@ -1231,32 +1262,37 @@ local function accept(s, value)
   return true, v
 end
 
--- Another display, or another of its settings: its size, if that is its own
--- (display.auto). One set is kept, until it is the file's again
-local function resize_display(path, v, warnings)
-  local display, loaded = M.current.display, M.loaded and M.loaded.display
-  for _, name in ipairs { "columns", "rows" } do
-    if path == "display." .. name then
-      display.auto[name] = loaded and loaded.auto[name] and v == loaded[name] or false
-    end
+-- The settings that give way, worked out again from what was asked for;
+-- returns the paths of those that changed
+local function yield_again()
+  local c, warnings, was = M.current, {}, {}
+  for _, path in ipairs(Yielding) do
+    was[path] = lookup(c, path)
+    set(c, path, copy(asked[c][path]))
   end
   for _, d in ipairs(M.Derived) do
-    if d[1] == "display.columns" then d[2](M.current, platform_now, warnings) end
+    if d[1] == "display.columns" then d[2](c, platform_now, warnings) end
   end
+  controls_pins(c, warnings)
+  for _, w in ipairs(warnings) do log.warn("%s", w) end
+  local other = {}
+  for _, path in ipairs(Yielding) do
+    if not same(was[path], lookup(c, path)) then other[#other + 1] = path end
+  end
+  return other
 end
 
 -- Puts a checked value in config.current: true if it applied at once
 local function put(path, v)
-  set(M.current, path, v)
-  local section, warnings = path:match("^[^.]+"), {}
-  local display = M.DisplayPins[section] or path:match("^display%.[tcr]")      -- (type, columns, rows)
-  if display then resize_display(path, v, warnings) end
-  if display or section == "controls" or section == "midi_led" then
-    controls_pins(M.current, warnings)
-    for _, w in ipairs(warnings) do log.warn("%s", w) end
-    if display and #warnings > 0 then changed("controls") end   -- (one on a pin the display has goes)
+  local section = path:match("^[^.]+")
+  if yielding[path] then asked[M.current][path] = copy(v) else set(M.current, path, v) end
+  local others = {}
+  if yielding[path] or M.DisplayPins[section] or path == "display.type" then others = yield_again() end
+  local applied = changed(path) or schema_row(path).live
+  for _, other in ipairs(others) do             -- (the LEDs first: they let their pins go)
+    if other ~= path then changed(other) end
   end
-  return changed(path) or schema_row(path).live
+  return applied
 end
 
 local function before_scripts(node)
@@ -1272,7 +1308,7 @@ local function assign(path, value, owner)
   local ok, v = accept(s, value)
   if not ok then return nil, v end
   if owner then
-    local top = scripted[path] or { value = lookup(M.current, path) }
+    local top = scripted[path] or { value = given(M.current, path) }
     if top.owner ~= owner then
       top = { owner = owner, replaced = util.unstack(top, owner) }
       scripted[path] = top
@@ -1316,8 +1352,8 @@ function M.changes()
   if not (M.current and M.loaded) then return out end
   for _, s in ipairs(M.schema) do
     local path, now = s[1], nil
-    if scripted[path] then now = before_scripts(scripted[path]).value else now = lookup(M.current, path) end
-    if not same(now, lookup(M.loaded, path)) then out[path] = copy(now) end
+    if scripted[path] then now = before_scripts(scripted[path]).value else now = given(M.current, path) end
+    if not same(now, given(M.loaded, path)) then out[path] = copy(now) end
   end
   return out
 end

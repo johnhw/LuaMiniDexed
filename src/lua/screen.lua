@@ -162,6 +162,7 @@
 --                           and why
 --   screen.attr(fg, bg)     the cell attribute, fg + 256 * bg
 --   screen.palette(colour, 0xRRGGBB)   a place's RGB (every cell drawn again)
+--                           (what a script defined or set goes with it)
 --   screen.LabelColour      pane:field's labels
 --   screen.TitleColour      a frame's title, unless given one
 --   screen.LogColours       the log's lines, by severity: panic, error,
@@ -275,8 +276,12 @@ local function rgb_of(rgb)
   return rgb
 end
 
+local recoloured = {}           -- the places a script gave an RGB (M.palette): place -> its owner
+
 function M.palette(c, rgb)
-  native.md_screen_palette(colour(c), rgb_of(rgb))
+  local n = colour(c)
+  native.md_screen_palette(n, rgb_of(rgb))
+  recoloured[n] = hooks.owner_now()
 end
 
 -- The colours scripts defined: name -> place; the places in use, place ->
@@ -284,10 +289,12 @@ end
 -- down, as far as 16, and those given back first (screen.reset forgets
 -- them all)
 local defined, places, by_rgb, free, next_place
+local definer                   -- name -> the script that defined it
 
 local function forget_defined()
   for name in pairs(defined or {}) do M.colours[name] = nil end
   defined, places, by_rgb, free, next_place = {}, {}, {}, {}, M.PaletteSize - 1
+  definer, recoloured = {}, {}
 end
 forget_defined()
 
@@ -318,11 +325,14 @@ local function give(n)
   native.md_screen_palette(n, 0xFFFFFFFF)
 end
 
-function M.define(name, rgb)
+-- (owner: whose it is, false MiniDexed's, a theme's; nil: whoever calls)
+function M.define(name, rgb, owner)
   if type(name) ~= "string" or name == "" then fail("%s is not a colour's name", tostring(name)) end
   rgb = rgb_of(rgb)
   if Builtin[name] then return nil, ("screen: %s is a colour of the palette's own"):format(name) end
+  if owner == nil then owner = hooks.owner_now() end
   local old = defined[name]
+  if not old then definer[name] = owner or nil end      -- (one there already stays whose it is)
   if old and places[old].rgb == rgb then return old end
   local n
   if old and places[old].users == 1 and not by_rgb[rgb] then     -- (its place, recoloured)
@@ -341,7 +351,7 @@ end
 function M.undefine(name)
   local n = defined[name]
   if not n then return nil, ("screen: %s is not a defined colour"):format(tostring(name)) end
-  defined[name], M.colours[name] = nil, nil
+  defined[name], M.colours[name], definer[name] = nil, nil, nil
   give(n)
   return true
 end
@@ -1098,8 +1108,19 @@ config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 config.on_change({ "screen.panes", "screen.margin_x", "screen.margin_y" }, function(cfg)
   if by_setting then apply_layout(cfg) end
 end)
--- A script's layout goes with it: the setting's is back
+-- A script's layout goes with it: the setting's is back. So do its colours.
 hooks.on_release("screen", function(owner)
+  local mine = {}
+  for name, by in pairs(definer) do
+    if by == owner then mine[#mine + 1] = name end
+  end
+  for _, name in ipairs(mine) do M.undefine(name) end
+  for n, by in pairs(recoloured) do
+    if by == owner then
+      recoloured[n] = nil
+      if not places[n] then native.md_screen_palette(n, 0xFFFFFFFF) end
+    end
+  end
   if not by_setting and layout_owner == owner then apply_layout(config.current) end
 end)
 

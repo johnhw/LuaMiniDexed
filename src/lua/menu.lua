@@ -891,36 +891,24 @@ local Bank = {
 }
 H.voice_bank = value_handler(Bank)
 
--- Voice up or down in a TG, changing the bank at the ends
-local function step_program(tg, value, up)
-  if not up then
-    value = value - 1
-    if value < 1 then
-      value = VoicesPerBank
-      tg_set(tg, "bank", S.bank_next(S.get(tg, "bank"), false))
-    end
-  else
-    value = value + 1
-    if value > VoicesPerBank then
-      value = 1
-      tg_set(tg, "bank", S.bank_next(S.get(tg, "bank"), true))
-    end
-  end
-  tg_set(tg, "voice", value)
-  return value
-end
-
--- Program up or down, skipping empty voices. One pass round the banks at
--- most: if all are empty, it stops where it started.
-local function step_program_skip(tg, up)
+-- Voice up or down in a TG, into the next bank at the ends, skipping empty
+-- voices by their names (only the one stepped to is loaded). One pass round
+-- the banks at most: if all are empty, it stops where it started.
+local function step_program(tg, up)
   local bank0, value0 = S.get(tg, "bank"), S.get(tg, "voice")
-  local value, tries = value0, 0
+  local bank, value, tries = bank0, value0, 0
   repeat
-    value = step_program(tg, value, up)
+    value = value + (up and 1 or -1)
+    if value < 1 or value > VoicesPerBank then
+      value = up and 1 or VoicesPerBank
+      bank = S.bank_next(bank, up)
+    end
     tries = tries + 1
-  until not D.EmptyVoices[S.voice_name(tg)]
-        or (value == value0 and S.get(tg, "bank") == bank0)
+  until not D.EmptyVoices[S.bank_voice_name(bank, value)]
+        or (value == value0 and bank == bank0)
         or tries > (MaxVoiceBank + 1) * VoicesPerBank
+  if bank ~= bank0 then tg_set(tg, "bank", bank) end
+  tg_set(tg, "voice", value)
   return value
 end
 
@@ -932,7 +920,7 @@ function H.program(event)
   local p = program_ps[tg]
   if not p then
     p = { min = 1, max = VoicesPerBank, undo = function() return voices_undo(tg) end,
-          next = function(_, up) return step_program_skip(tg, up) end,
+          next = function(_, up) return step_program(tg, up) end,
           send = function() midi.send_program(tg) end }       -- (the setter: next set it)
     program_ps[tg] = p
   end
@@ -1113,6 +1101,7 @@ function H.performance(event)
   if not perfs.valid(s.selected_perf) then
     -- a bank change left the selection out of step
     s.selected_perf = perfs.wanted()
+    s.delete_mode = false       -- (it asked about another)
   end
   -- a redraw starts again from the performance loaded, or asked for (not a
   -- parameter's redraw: a knob turned while browsing, or asked to delete)
@@ -1170,8 +1159,11 @@ Values[H.performance] = {
   choices = function(it)
     if s.delete_mode then return nil end
     local names, ids = pick_banks(perfs.name, perfs.valid, perfs.last())
+    local bank = perfs.bank()
     return { names = names, current = place(ids, s.selected_perf),
       choose = function(k)
+        -- (a bank select since the list was made: its numbers are another bank's)
+        if perfs.bank() ~= bank then return redraw(Update) end
         s.selected_perf = ids[k]
         if it.param == "load" then load_perf(ids[k]) end
         redraw()
@@ -1466,7 +1458,7 @@ local function all_as_tg1()
 end
 function H.all_voice(event)
   local function next_value(_, up)
-    if s.parameter == "voice" then return step_program_skip(1, up) end
+    if s.parameter == "voice" then return step_program(1, up) end
     tg_set(1, "bank", S.bank_next(S.get(1, "bank"), up))
     tg_set(1, "voice", S.get(1, "voice"))
     return 1
@@ -1705,7 +1697,7 @@ local function pgm_up_down(event)
     local tg = list_tg() or 1
     if tg <= s.tgs then
       note_whole(voices_undo(tg))
-      step_program_skip(tg, event == PgmUp)
+      step_program(tg, event == PgmUp)
       midi.send_program(tg)
     end
   end

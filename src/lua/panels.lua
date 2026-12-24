@@ -568,7 +568,7 @@ local function apply_theme(t, name)
   -- (the same places each time)
   table.sort(names, function(a, b) return tostring(a) < tostring(b) end)
   for _, n in ipairs(names) do
-    local ok, place_or_err, why = pcall(screen.define, n, t.define[n])
+    local ok, place_or_err, why = pcall(screen.define, n, t.define[n], false)
     if not ok or not place_or_err then
       apply_theme(nil)
       return nil, ("panels: theme %s: %s"):format(name, tostring(ok and why or place_or_err))
@@ -1824,8 +1824,11 @@ local function show_new(tree, owner)
 end
 
 function M.show(tree)
+  local under, was = covered, shown
   covered = nil                 -- (the cover gone: this is shown, not what it hid)
-  return show_new(tree, hooks.owner_now())
+  local ok, err = show_new(tree, hooks.owner_now())
+  if not ok and shown == was then covered = under end   -- (refused: the cover is still there)
+  return ok, err
 end
 
 function M.cover(tree)

@@ -1,3 +1,27 @@
+diff --git a/src/lib_base.c b/src/lib_base.c
+index f19f550b..c784ae74 100644
+--- a/src/lib_base.c
++++ b/src/lib_base.c
+@@ -600,9 +600,19 @@ LJLIB_CF(coroutine_isyieldable)
+   return 1;
+ }
+ 
++/* MiniDexed: the host's floor for the C stack (lj_api.c). A resume nests a C
++** frame without going through lua_call, and each coroutine has a Lua stack of
++** its own, so none ever overflowed: endless recursion through them makes a
++** new one at each level, and is stopped here.
++*/
++LUA_API uintptr_t lj_cstack_floor;
++
+ LJLIB_CF(coroutine_create)
+ {
+   lua_State *L1;
++  if (LJ_UNLIKELY(lj_cstack_floor != 0 &&
++		  (uintptr_t)__builtin_frame_address(0) < lj_cstack_floor))
++    lj_err_msg(L, LJ_ERR_STKOV);
+   if (!(L->base < L->top && tvisfunc(L->base)))
+     lj_err_argt(L, 1, LUA_TFUNCTION);
+   L1 = lua_newthread(L);
 diff --git a/src/lib_string.c b/src/lib_string.c
 index e107e25d..02f2ef60 100644
 --- a/src/lib_string.c

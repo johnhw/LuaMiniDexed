@@ -71,7 +71,18 @@ local function button(double, long, click, dbl, lng)
            double_click = dbl, long_press = lng }
 end
 
+-- (at a debounce of 2 ms: the sequences are made around it, and the shorter
+-- timeouts)
 function M.run(log)
+  local debounce = buttons.DebounceMs
+  buttons.DebounceMs = 2
+  local ok, passed = pcall(M.checks, log)
+  buttons.DebounceMs = debounce
+  if not ok then error(passed, 0) end
+  return passed
+end
+
+function M.checks(log)
   local h = hash.new()
   local count, failed = 0, 0
   local function check(name, got, want)

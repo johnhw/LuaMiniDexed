@@ -48,7 +48,9 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 - Up to 16 panes, which may not overlap: a layout that fails the check is refused whole and
   the old one stays. Pane 0 is the background, every cell no pane has.
   - A **log pane** takes the log's lines by severity and source, and lines printed to it.
-    It scrolls by itself, and pages back over the last 256 lines.
+    It scrolls by itself, and pages back over the last 512 lines. The log panes share
+    them: when there is no more room, the pane printed to the most (or the log) loses its
+    oldest, so a MIDI monitor's lines do not push out the system log's.
   - A **text pane** is written at places.
 - The size is fixed in code, so a layout means the same on every monitor.
 
