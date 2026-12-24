@@ -17,7 +17,7 @@ local ffi = require "ffi"
 local E = ffi.load(arg[1])
 local Model = loadfile(arg[2])("model")
 ffi.cdef [[
-int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine);
+int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine, unsigned nOver);
 void md_tg_voice_load (unsigned nTG, const uint8_t *pVoice);
 void r_key (unsigned nTG, unsigned nNote, unsigned nVelocity);
 void r_run (unsigned nFrames);
@@ -27,7 +27,7 @@ unsigned r_tg_last (unsigned nTG, float *pOut);
 ]]
 local Rate, Chunk = 48000, 256
 LEAD = tonumber(arg[3] or 2.667)
-assert(E.r_init(2, 8, Rate, 0) == 1)
+assert(E.r_init(2, 8, Rate, 0, 1) == 1)
 local buf = ffi.new("float[256]")
 
 local function voice(r, l, opts)

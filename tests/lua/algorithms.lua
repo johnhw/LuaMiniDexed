@@ -66,7 +66,7 @@ function M.run(log)
   local function render(a, engine)
     voice[voices.Algorithm] = a - 1
     local out = ffi.new("uint32_t[1]")
-    N.test.md_test_synth_bench(voice, 4, engine, 40, rate, out)
+    N.test.md_test_synth_bench(voice, 4, engine, 40, rate, 1, out)
     return out[0]
   end
   local same = 0

@@ -1,0 +1,1292 @@
+--- a/src/EngineMkI.cpp
++++ b/src/EngineMkI.cpp
+@@ -205,34 +205,42 @@
+     }
+ }
+ 
+-template <int W>
+-static void mki_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+-                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder) {
++template <class Last, int W>
++static void mki_fb_block(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                         int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
+     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+     int32_t gain = gain1;
+     int32_t phase = phase0;
+-    int32_t y0 = fb_buf[0];
+-    int32_t y = fb_buf[1];
++    Last last(fb_buf, over);
+     for (uint8_t i = 0; i < _N_; i++) {
+         gain += dgain;
+-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+-        y0 = y;
+-        y = mkiWave<W>(phase + scaled_fb, gain);
++        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
++        int32_t y = mkiWave<W>(phase + scaled_fb, gain);
++        last.next(i, y);
+         output[i] = y + adder[i];
+         phase += freq;
+     }
+-    fb_buf[0] = y0;
+-    fb_buf[1] = y;
++    last.done();
++}
++
++// (over: FmLast)
++template <int W>
++static void mki_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
++    if (over == 1)
++        mki_fb_block<FmLast, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
++    else
++        mki_fb_block<FmLastOver, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
+ }
+ 
+ typedef void (*MkiKernel)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, const int32_t *);
+-typedef void (*MkiKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *);
++typedef void (*MkiKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *, int);
+ static const MkiKernel mkiKernels[FmOpKernel::MaxWave + 1] = {
+     0, mki_wave_kernel<1>, mki_wave_kernel<2>, mki_wave_kernel<3>,
+     mki_wave_kernel<4>, mki_wave_kernel<5>, mki_wave_kernel<6>, mki_wave_kernel<7>
+ };
+ static const MkiKernelFb mkiKernelsFb[FmOpKernel::MaxWave + 1] = {
+-    0, mki_wave_kernel_fb<1>, mki_wave_kernel_fb<2>, mki_wave_kernel_fb<3>,
++    mki_wave_kernel_fb<0>, mki_wave_kernel_fb<1>, mki_wave_kernel_fb<2>, mki_wave_kernel_fb<3>,
+     mki_wave_kernel_fb<4>, mki_wave_kernel_fb<5>, mki_wave_kernel_fb<6>, mki_wave_kernel_fb<7>
+ };
+ 
+@@ -251,12 +259,7 @@
+ 
+ void EngineMkI::compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                                 int32_t *fb_buf, int32_t fb_shift, bool add) {
+-    w = mkiWaveOf(w);
+-    if (w == 0) {
+-        compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+-        return;
+-    }
+-    mkiKernelsFb[w](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros);
++    mkiKernelsFb[mkiWaveOf(w)](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
+ }
+ 
+ void EngineMkI::compute(int32_t *output, const int32_t *input,
+@@ -290,33 +293,16 @@
+ }
+ 
+ void EngineMkI::compute_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add) {
+-    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+-    int32_t gain = gain1;
+-    int32_t phase = phase0;
+-    const int32_t *adder = add ? output : zeros;
+-    int32_t y0 = fb_buf[0];
+-    int32_t y = fb_buf[1];
+-    
+-    for (uint8_t i = 0; i < _N_; i++) {
+-        gain += dgain;
+-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+-        y0 = y;
+-        y = mkiSin((phase+scaled_fb), gain);
+-        output[i] = y + adder[i];
+-        phase += freq;
+-    }
+-    
+-    fb_buf[0] = y0;
+-    fb_buf[1] = y;
++    mkiKernelsFb[0](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
+ }
+ 
+ // exclusively used for ALGO 6 with feedback
+-void EngineMkI::compute_fb2(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
++template <class Last>
++static void fb2_block(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift, int over) {
+     int32_t dgain[2];
+     int32_t gain[2];
+     int32_t phase[2];
+-    int32_t y0 = fb_buf[0];
+-    int32_t y = fb_buf[1];
++    Last last(fb_buf, over);
+     
+     phase[0] = parms[0].phase;
+     phase[1] = parms[1].phase;
+@@ -330,12 +316,11 @@
+     dgain[1] = (parms[1].gain_out - (parms[1].gain_out == 0 ? (ENV_MAX-1) : parms[1].gain_out));
+     
+     for (uint8_t i = 0; i < _N_; i++) {
+-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+         
+         // op 0
+         gain[0] += dgain[0];
+-        y0 = y;
+-        y = mkiSin(phase[0]+scaled_fb, gain[0]);
++        int32_t y = mkiSin(phase[0]+scaled_fb, gain[0]);
+         phase[0] += parms[0].freq;
+         
+         // op 1
+@@ -343,19 +328,26 @@
+         y = mkiSin(phase[1]+y, gain[1]);
+         phase[1] += parms[1].freq;
+         
++        last.next(i, y);
+         output[i] = y;
+     }
+-    fb_buf[0] = y0;
+-    fb_buf[1] = y;
++    last.done();
++}
++
++void EngineMkI::compute_fb2(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
++    if (over == 1)
++        fb2_block<FmLast>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
++    else
++        fb2_block<FmLastOver>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
+ }
+ 
+ // exclusively used for ALGO 4 with feedback
+-void EngineMkI::compute_fb3(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
++template <class Last>
++static void fb3_block(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift, int over) {
+     int32_t dgain[3];
+     int32_t gain[3];
+     int32_t phase[3];
+-    int32_t y0 = fb_buf[0];
+-    int32_t y = fb_buf[1];
++    Last last(fb_buf, over);
+     
+     phase[0] = parms[0].phase;
+     phase[1] = parms[1].phase;
+@@ -374,12 +366,11 @@
+     
+     
+     for (uint8_t i = 0; i < _N_; i++) {
+-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+         
+         // op 0
+         gain[0] += dgain[0];
+-        y0 = y;
+-        y = mkiSin(phase[0]+scaled_fb, gain[0]);
++        int32_t y = mkiSin(phase[0]+scaled_fb, gain[0]);
+         phase[0] += parms[0].freq;
+         
+         // op 1
+@@ -392,20 +383,27 @@
+         y = mkiSin(phase[2]+y, gain[2]);
+         phase[2] += parms[2].freq;
+         
++        last.next(i, y);
+         output[i] = y;
+     }
+-    fb_buf[0] = y0;
+-    fb_buf[1] = y;
++    last.done();
++}
++
++void EngineMkI::compute_fb3(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
++    if (over == 1)
++        fb3_block<FmLast>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
++    else
++        fb3_block<FmLastOver>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
+ }
+ 
+ // As compute_fb2 (nOps 2) and compute_fb3 (3), with each operator's wave
+-void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
++template <class Last>
++static void fbn_block(int nOps, int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift, int over) {
+     int32_t dgain[3];
+     int32_t gain[3];
+     int32_t phase[3];
+     MkiWaveFn fn[3];
+-    int32_t y0 = fb_buf[0];
+-    int32_t y = fb_buf[1];
++    Last last(fb_buf, over);
+ 
+     for (int k = 0; k < nOps; k++) {
+         phase[k] = parms[k].phase;
+@@ -420,11 +418,10 @@
+     }
+ 
+     for (uint8_t i = 0; i < _N_; i++) {
+-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
++        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+ 
+         gain[0] += dgain[0];
+-        y0 = y;
+-        y = fn[0](phase[0]+scaled_fb, gain[0]);
++        int32_t y = fn[0](phase[0]+scaled_fb, gain[0]);
+         phase[0] += parms[0].freq;
+ 
+         for (int k = 1; k < nOps; k++) {
+@@ -433,10 +430,17 @@
+             phase[k] += parms[k].freq;
+         }
+ 
++        last.next(i, y);
+         output[i] = y;
+     }
+-    fb_buf[0] = y0;
+-    fb_buf[1] = y;
++    last.done();
++}
++
++void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
++    if (over == 1)
++        fbn_block<FmLast>(nOps, output, parms, gain01, gain02, fb_buf, fb_shift, over);
++    else
++        fbn_block<FmLastOver>(nOps, output, parms, gain01, gain02, fb_buf, fb_shift, over);
+ }
+ 
+ void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
+--- a/src/EngineMsfa.cpp
++++ b/src/EngineMsfa.cpp
+@@ -67,7 +67,7 @@
+     int32_t outbus = flags & 3;
+     int32_t *outptr = (outbus == 0) ? output : buf_[outbus - 1].get();
+     int32_t gain1 = param.gain_out;
+-    int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
++    int32_t gain2 = this->gain2(params, op);
+     param.gain_out = gain2;
+ 
+     if (gain1 >= kLevelThresh || gain2 >= kLevelThresh) {
+@@ -84,16 +84,16 @@
+           // cout << op << " fb " << inbus << outbus << add << endl;
+           FmOpKernel::compute_fb_wave(param.wave, param.amount, op_table(op, param.wave), outptr, param.phase, param.freq,
+                                       gain1, gain2,
+-                                      fb_buf, feedback_shift, add, &op_noise[op], param.width);
++                                      fb_buf, feedback_shift, add, &op_noise[op], param.width, over);
+         } else {
+           // cout << op << " pure " << inbus << outbus << add << endl;
+           FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, NULL, param.phase, param.freq,
+-                                   gain1, gain2, add, &op_noise[op], param.width);
++                                   gain1, gain2, add, &op_noise[op], param.width, over);
+         }
+       } else {
+         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
+         FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, buf_[inbus - 1].get(),
+-                                 param.phase, param.freq, gain1, gain2, add, &op_noise[op], param.width);
++                                 param.phase, param.freq, gain1, gain2, add, &op_noise[op], param.width, over);
+       }
+       has_contents[outbus] = true;
+     } else if (!add) {
+--- a/src/EngineOpl.cpp
++++ b/src/EngineOpl.cpp
+@@ -170,34 +170,42 @@
+     }
+ }
+ 
+-template <int W>
+-static void opl_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+-                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder) {
++template <class Last, int W>
++static void opl_fb_block(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                         int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
+     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+     int32_t gain = gain1;
+     int32_t phase = phase0;
+-    int32_t y0 = fb_buf[0];
+-    int32_t y = fb_buf[1];
++    Last last(fb_buf, over);
+     for (uint8_t i = 0; i < _N_; i++) {
+         gain += dgain;
+-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+-        y0 = y;
+-        y = oplWave<W>((phase + scaled_fb) >> 14, gain) << 14;
++        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
++        int32_t y = oplWave<W>((phase + scaled_fb) >> 14, gain) << 14;
++        last.next(i, y);
+         output[i] = y + adder[i];
+         phase += freq;
+     }
+-    fb_buf[0] = y0;
+-    fb_buf[1] = y;
++    last.done();
++}
++
++// (over: FmLast)
++template <int W>
++static void opl_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
++                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
++    if (over == 1)
++        opl_fb_block<FmLast, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
++    else
++        opl_fb_block<FmLastOver, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
+ }
+ 
+ typedef void (*OplKernel)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, const int32_t *);
+-typedef void (*OplKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *);
++typedef void (*OplKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *, int);
+ static const OplKernel oplKernels[FmOpKernel::MaxWave + 1] = {
+     0, opl_wave_kernel<1>, opl_wave_kernel<2>, opl_wave_kernel<3>,
+     opl_wave_kernel<4>, opl_wave_kernel<5>, opl_wave_kernel<6>, opl_wave_kernel<7>
+ };
+ static const OplKernelFb oplKernelsFb[FmOpKernel::MaxWave + 1] = {
+-    0, opl_wave_kernel_fb<1>, opl_wave_kernel_fb<2>, opl_wave_kernel_fb<3>,
++    opl_wave_kernel_fb<0>, opl_wave_kernel_fb<1>, opl_wave_kernel_fb<2>, opl_wave_kernel_fb<3>,
+     opl_wave_kernel_fb<4>, opl_wave_kernel_fb<5>, opl_wave_kernel_fb<6>, opl_wave_kernel_fb<7>
+ };
+ 
+@@ -216,12 +224,7 @@
+ 
+ void EngineOpl::compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                                 int32_t *fb_buf, int32_t fb_shift, bool add) {
+-    w = oplWaveOf(w);
+-    if (w == 0) {
+-        compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+-        return;
+-    }
+-    oplKernelsFb[w](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros);
++    oplKernelsFb[oplWaveOf(w)](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
+ }
+ 
+ void EngineOpl::compute(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add) {
+@@ -255,24 +258,7 @@
+ void EngineOpl::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
+                                     int32_t gain1, int32_t gain2,
+                               int32_t *fb_buf, int32_t fb_shift, bool add) {
+-    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+-    int32_t gain = gain1;
+-    int32_t phase = phase0;
+-    const int32_t *adder = add ? output : zeros;
+-    int32_t y0 = fb_buf[0];
+-    int32_t y = fb_buf[1];
+-    
+-    for (uint8_t i = 0; i < _N_; i++) {
+-        gain += dgain;
+-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+-        y0 = y;
+-        y = oplSin((phase+scaled_fb) >> 14, gain) << 14;
+-        output[i] = y + adder[i];
+-        phase += freq;
+-    }
+-    
+-    fb_buf[0] = y0;
+-    fb_buf[1] = y;
++    oplKernelsFb[0](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
+ }
+ 
+ 
+--- a/src/PluginFx.cpp
++++ b/src/PluginFx.cpp
+@@ -625,3 +625,52 @@
+   memcpy(at0, at0 + Block, Late * sizeof at0[0]);
+   memcpy(at1, at1 + Block, Late * sizeof at1[0]);
+ }
++
++/*
++  MiniDexed: the way down (PluginFx.h). The sections' coefficients, those of
++  the two chains in turn: elliptic half-band filters by Valenzuela and
++  Constantinides's method, as Laurent de Soras's HIIR designs them. The last
++  halving's transition is from 20 to 28 kHz (at 48), so 24-28 kHz folds onto
++  20-24; before it, only what would fold onto 0-20 kHz matters.
++*/
++static const float Halve1[7] = { 0.033397508f, 0.126292939f, 0.260582948f, 0.415885886f, 0.577350269f, 0.739707378f, 0.908403154f };  // -112 dB
++static const float Halve2[3] = { 0.063787837f, 0.266780962f, 0.668548793f };  // -102 dB
++static const float Halve4[2] = { 0.110301210f, 0.536772124f };  // -102 dB
++static const float Halve8[2] = { 0.106725608f, 0.530058306f };  // -133 dB
++static const float Halve16[1] = { 0.333891961f };  // -95 dB
++
++void PluginFxDown::clear(void) {
++  memset(stage, 0, sizeof stage);
++}
++
++// 2n samples of work into its first n. A section's last output is the next
++// one's last input, so each chain needs one state more than it has sections.
++template <int N>
++void PluginFxDown::halve(const float (&c)[N], Stage &s, float *work, int n) {
++  float z[N + 2];
++  memcpy(z, s.z, sizeof z);
++  for (int i = 0; i < n; i++) {
++    float at[2] = { work[2 * i + 1], work[2 * i] };
++    for (int k = 0; k < N; k++) {
++      const float x = at[k & 1];
++      at[k & 1] = z[k] + c[k] * (x - z[k + 2]);
++      z[k] = x;
++    }
++    z[N] = at[N & 1];
++    z[N + 1] = at[~N & 1];
++    work[i] = 0.5f * (at[0] + at[1]);
++  }
++  for (int k = 0; k < N + 2; k++)               // (a sound long gone)
++    s.z[k] = fabsf(z[k]) < 1e-15f ? 0 : z[k];
++}
++
++void PluginFxDown::process(float *work, float *out, int n, int lg_over) {
++  switch (lg_over) {
++    case 5: halve(Halve16, stage[4], work, n * 16);  // fall through
++    case 4: halve(Halve8, stage[3], work, n * 8);    // fall through
++    case 3: halve(Halve4, stage[2], work, n * 4);    // fall through
++    case 2: halve(Halve2, stage[1], work, n * 2);    // fall through
++    case 1: halve(Halve1, stage[0], work, n);
++  }
++  memcpy(out, work, n * sizeof *out);
++}
+--- a/src/PluginFx.h
++++ b/src/PluginFx.h
+@@ -118,6 +118,23 @@
+     void process(const PluginFx &fx, float *work, uint16_t sampleSize);
+ };
+ 
++// MiniDexed: the way down from an oversampled TG (Dexed::over) to the audio
++// rate: halvings, each a half-band elliptic filter as two chains of allpass
++// sections (notes/oversampling.md). 0 to 20 kHz (at 48) is as it was, and
++// what folds back there is 95 dB down or more.
++class PluginFxDown {
++    static const int Stages = 5, Most = 7;      // (up to 32 times; a stage's sections)
++    struct Stage { float z[Most + 2]; };        // each section's last input, and each chain's last output
++    Stage stage[Stages];                        // the last halving first
++    template <int N> static void halve(const float (&c)[N], Stage &s, float *work, int n);
++
++  public:
++    PluginFxDown() { clear(); }
++    void clear(void);
++    // n samples into out from n * 2^lg_over in work, which is used up
++    void process(float *work, float *out, int n, int lg_over);
++};
++
+ // MiniDexed: the TG's overdrive, on its notes' sum, before PluginFx::process
+ // (its gain, the volume, and the filters). 0 dB: off, the sound untouched.
+ // A DC filter; the lows eased; the gain, up to 40 dB; x / sqrt(1 + x^2),
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -24,6 +24,7 @@
+ */
+ #include <arm_math.h>
+ #include <limits.h>
++#include <string.h>
+ #include <cstdlib>
+ #include <stdint.h>
+ #include <unistd.h>
+@@ -40,7 +41,7 @@
+ #include "compressor.h"
+ 
+ 
+-Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
++Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
+  : voices{nullptr},
+    samplerate{float32_t(rate)},
+    max_notes{maxnotes},
+@@ -58,9 +59,11 @@
+   PitchEnv::init(samplerate);
+   Env::init_sr(samplerate);
+   Porta::init_sr(samplerate);
+-  fx.init(samplerate);
+-  fx_nl.init(samplerate);
+-  fx_drive.init(samplerate);
++  for (over = 1, lg_over = 0; over < n_over && over < MaxOver; over *= 2)
++    lg_over++;
++  fx.init(samplerate * over);
++  fx_nl.init(samplerate * over);
++  fx_drive.init(samplerate * over);
+ 
+   currentNote = 0;
+   resetControllers();
+@@ -87,6 +90,11 @@
+     // block reads each live note's state, from memory with many TGs)
+     notes_mem = new uint8_t[NoteStride * max_notes + 63];
+     loop_work = new LoopWork;
++    if (over > 1)
++    {
++      fb_over = new int32_t[max_notes * Dx7Note::OverState(over)];
++      memset(fb_over, 0, max_notes * Dx7Note::OverState(over) * sizeof(int32_t));
++    }
+     uint8_t *at = (uint8_t *) (((uintptr_t) notes_mem + 63) & ~(uintptr_t) 63);
+     for (uint8_t i = 0; i < max_notes; i++)
+     {
+@@ -94,6 +102,8 @@
+       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
+       voices[i].dx7_note->setOpGain(op_gain);
+       voices[i].dx7_note->setOpTable2(op_table2);
++      if (over > 1)
++        voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
+       voices[i].keydown = false;
+       voices[i].sustained = false;
+       voices[i].sostenuted = false;
+@@ -121,6 +131,7 @@
+   engineMsfa = new EngineMsfa;
+   engineMkI = new EngineMkI;
+   engineOpl = new EngineOpl;
++  engineMsfa->over = engineMkI->over = engineOpl->over = over;
+   setEngineType(MKI);
+ #ifndef TEENSYDUINO
+   compressor = new Compressor(samplerate);
+@@ -135,6 +146,7 @@
+   for (uint8_t note = 0; note < max_notes; note++)
+     voices[note].dx7_note->~Dx7Note();
+   delete[] notes_mem;
++  delete[] fb_over;
+   delete loop_work;
+   delete[] voices;
+   delete engineMsfa;
+@@ -292,17 +304,49 @@
+ }
+ #endif
+ 
++// MiniDexed: what a TG's notes go through, together: the overdrive, the
++// volume and the filter
++inline void Dexed::effects(float *buffer, uint16_t n_samples)
++{
++  if (fx_drive.active())        // MiniDexed: the overdrive
++    fx_drive.process(buffer, n_samples);
++
++  // MiniDexed: the filter mode set (setFilterMode, from another core), taken
++  // once a block: the block plays one mode throughout. A new mode starts
++  // from silence (PluginFxNL::start), and so does the classic, back to it
++  uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
++  if (mode != fx.Mode)
++  {
++    if (mode == 0)
++      fx.clearFilter();
++    fx_nl.reset();
++    fx.Mode = mode;
++  }
++  fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
++  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
++    fx_nl.process(fx, buffer, n_samples);
++}
++
++// MiniDexed: a voice's edit (doRefreshVoice), taken by the notes playing
++void Dexed::refreshNotes(void)
++{
++  for (uint8_t i = 0; i < used_notes; i++)
++  {
++    if ( voices[i].live )
++      voices[i].dx7_note->update(data, voices[i].midi_note, voices[i].velocity, voices[i].porta, &controllers);
++  }
++  lfo.reset(data + 137);
++  refreshVoice = false;
++}
++
+ void Dexed::getSamples(float* buffer, uint16_t n_samples)
+ {
+   if (refreshVoice)
++    refreshNotes();
++  if (over > 1)         // MiniDexed: (oversampled)
+   {
+-    for (uint8_t i = 0; i < used_notes; i++)
+-    {
+-      if ( voices[i].live )
+-        voices[i].dx7_note->update(data, voices[i].midi_note, voices[i].velocity, voices[i].porta, &controllers);
+-    }
+-    lfo.reset(data + 137);
+-    refreshVoice = false;
++    getSamplesOver(buffer, n_samples);
++    return;
+   }
+ 
+   arm_fill_f32(0.0, buffer, n_samples);
+@@ -496,30 +540,77 @@
+     }
+   }
+ 
+-  if (fx_drive.active())        // MiniDexed: the overdrive
+-    fx_drive.process(buffer, n_samples);
++  effects(buffer, n_samples);
+ 
+-  // MiniDexed: the filter mode set (setFilterMode, from another core), taken
+-  // once a block: the block plays one mode throughout. A new mode starts
+-  // from silence (PluginFxNL::start), and so does the classic, back to it
+-  uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
+-  if (mode != fx.Mode)
++#ifndef TEENSYDUINO
++  if (use_compressor == true && !defer_compressor)
++    compressor->doCompression(buffer, n_samples);
++#endif
++}
++
++// MiniDexed: oversampled: each block of _N_ made at over times the rate, the
++// overdrive and the filter too, then down to it
++void Dexed::getSamplesOver(float *buffer, uint16_t n_samples)
++{
++  float __attribute__ ((aligned(16))) work[_N_ * MaxOver];
++  for (uint16_t i = 0; i < n_samples; i += _N_)
+   {
+-    if (mode == 0)
+-      fx.clearFilter();
+-    fx_nl.reset();
+-    fx.Mode = mode;
++    notesOver(work);
++    effects(work, _N_ * over);
++    fx_down.process(work, buffer + i, _N_, lg_over);
+   }
+-  fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
+-  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
+-    fx_nl.process(fx, buffer, n_samples);
+-
+ #ifndef TEENSYDUINO
+   if (use_compressor == true && !defer_compressor)
+     compressor->doCompression(buffer, n_samples);
+ #endif
+ }
+ 
++// A block's notes. What moves once a block at 1x (the pitch, the envelopes,
++// the LFO) does here too; the gains are lines between, over all its runs.
++void Dexed::notesOver(float *out)
++{
++  int32_t __attribute__ ((aligned(16))) sum[_N_ * MaxOver];     // (as getSamples': the
++                                                // notes at full gain, in 1 / 32768)
++  const int size = _N_ * over;
++  memset(sum, 0, size * sizeof *sum);
++  memset(out, 0, size * sizeof *out);
++  const int32_t lfo_val = lfo.getsample();
++  BlockMod mod(lfo_val, lfo.getdelay(), &controllers);
++
++  for (uint8_t note = 0; note < used_notes; note++)
++  {
++    ProcessorVoice &voice = voices[note];
++    if (!voice.live)
++      continue;
++    NoteRuns runs;
++    voice.dx7_note->refreshExt();
++    voice.dx7_note->prepareRuns(mod, &controllers, runs);
++    float gain = voice.gain_now;
++    const float step = (voice.gain - gain) / size;
++    const bool full = gain == 1.0f && voice.gain == 1.0f;
++    voice.gain_now = voice.gain;
++    for (int run = 0; run < over; run++)
++    {
++      AlignedBuf<int32_t, _N_> buf;
++      int32_t *a = buf.get();
++      memset(a, 0, _N_ * sizeof *a);
++      voice.dx7_note->renderRun(a, &controllers, runs, run, lg_over);
++      const int at = run * _N_;
++      if (full)
++        for (int j = 0; j < _N_; j++)
++          sum[at + j] += a[j] >> 13;
++      else
++        for (int j = 0; j < _N_; j++)
++        {
++          gain += step;
++          out[at + j] += (a[j] >> 13) * (1.0f / 32768.0f) * gain;
++        }
++    }
++  }
++  for (int j = 0; j < size; j++)
++    out[j] += sum[j] * (1.0f / 32768.0f);
++}
++
+ void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)
+ {
+   float tmp[n_samples];
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -170,7 +170,11 @@
+ class Dexed
+ {
+   public:
+-    Dexed(uint8_t maxnotes, uint32_t rate);
++    // MiniDexed: over: the notes, the overdrive and the filter at that many
++    // times rate (1, 2, 4 ... MaxOver), and down to it again (getSamplesOver)
++    enum { MaxOver = 32 };
++    Dexed(uint8_t maxnotes, uint32_t rate, int over = 1);
++    int getOver(void) const { return over; }
+     ~Dexed();
+ 
+     // Global methods
+@@ -499,6 +503,15 @@
+     PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
+     int8_t op_table2[6];  // MiniDexed: setOpTable2 (after the rest, likewise)
+     PluginFxDrive fx_drive;     // MiniDexed: the overdrive (likewise)
++    // MiniDexed: oversampled (over > 1): a block's notes are prepared as at
++    // 1x and played in over runs of _N_ samples
++    void refreshNotes(void);
++    void effects(float *buffer, uint16_t n_samples);
++    void getSamplesOver(float *buffer, uint16_t n_samples);
++    void notesOver(float *out);
++    int over, lg_over;
++    int32_t *fb_over = NULL;    // (the notes' feedback: Dx7Note::setOver)
++    PluginFxDown fx_down;
+ };
+ 
+ #endif
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -294,6 +294,7 @@
+     tables_[op].a = NULL;
+     tables_[op].b = NULL;
+     tables_[op].mix = -1;
++    tables_[op].runs = 1;
+     params_[op].width = 0;
+     FmOpKernel::seed_noise(&noise_[op], 0);
+     note_amount_[op] = 0;
+@@ -655,6 +656,42 @@
+ 
+ }
+ 
++void Dx7Note::prepareRuns(BlockMod &m, const Controllers *ctrls, NoteRuns &runs) {
++  for (int op = 0; op < 6; op++) {
++    runs.gain1[op] = ctrls->core->gain_now(params_[op]);
++    runs.level1[op] = ctrls->core->level_now(params_[op]);
++  }
++  prepare(m, ctrls);
++  for (int op = 0; op < 6; op++) {
++    runs.phase[op] = params_[op].phase;
++    runs.freq[op] = params_[op].freq;
++    runs.gain2[op] = Exp2::lookup(params_[op].level_in - (14 * (1 << 24)));
++    runs.level2[op] = params_[op].level_in;
++  }
++}
++
++void Dx7Note::renderRun(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int run, int lg_over) {
++  int32_t gain_to[6];
++  for (int op = 0; op < 6; op++) {
++    FmOpParams &p = params_[op];
++    p.phase = NoteRuns::phaseAt(runs.phase[op], runs.freq[op], run, lg_over);
++    p.freq = NoteRuns::freqAt(runs.freq[op], lg_over);
++    p.level_in = NoteRuns::between(runs.level1[op], runs.level2[op], run + 1, lg_over);
++    gain_to[op] = NoteRuns::between(runs.gain1[op], runs.gain2[op], run + 1, lg_over);
++    if (p.wave >= FmOpKernel::FirstTableWave)
++      tables_[op].runs = (1 << lg_over) - run;
++  }
++  sideData(ctrls);
++  ctrls->core->gain_to = gain_to;
++  ctrls->core->render(buf, params_, algorithm_, fb_over_, fb_shift_);
++  ctrls->core->gain_to = NULL;
++  if (run + 1 == 1 << lg_over)          // (as a block at 1x leaves them)
++    for (int op = 0; op < 6; op++) {
++      params_[op].phase = (int32_t) ((uint32_t) runs.phase[op] + ((uint32_t) runs.freq[op] << LG_N));
++      params_[op].freq = runs.freq[op];
++    }
++}
++
+ #ifdef FM_FAST
+ // Exp2::lookup (level - 14 << 24), from FastUnit's table
+ static inline int32_t levelGain(int32_t level) {
+@@ -827,6 +864,8 @@
+   fb_buf_[0] = fb_buf_[1] = 0;
+   for (int i = 0; i < 2 * (FmCore::ExtLoops - 1); i++)
+     fb_more_[i] = 0;
++  if (fb_over_ != NULL)
++    memset(fb_over_, 0, OverState(over_) * sizeof(int32_t));
+ }
+ 
+ const size_t Dx7Note::HotBytes = offsetof(Dx7Note, basepitch_);
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -91,6 +91,23 @@
+   BlockMod(int32_t lfo, int32_t delay, const Controllers *ctrls);
+ };
+ 
++// MiniDexed: a note's block oversampled (Dexed::over): what prepare set for
++// it, as at 1x, for its runs of _N_ samples to share out. Each run's phase is
++// worked out from the 1x frequency (its own is rounded), and its gains are on
++// the line from the last block's to this one's
++struct NoteRuns {
++  int32_t phase[6], freq[6];            // at the block's start; a 1x sample's
++  int32_t gain1[6], gain2[6];           // the msfa's scale
++  int32_t level1[6], level2[6];         // (the mki's and opl's: their gains are logs)
++  static int32_t phaseAt(int32_t phase, int32_t freq, int run, int lg_over) {
++    return (int32_t) ((uint32_t) phase + (uint32_t) (((int64_t) freq * run << LG_N) >> lg_over));
++  }
++  static int32_t freqAt(int32_t freq, int lg_over) { return (freq + (1 << lg_over >> 1)) >> lg_over; }
++  static int32_t between(int32_t a, int32_t b, int run, int lg_over) {
++    return a + (int32_t) (((int64_t) (b - a) * run) >> lg_over);
++  }
++};
++
+ struct NoteFreq;
+ 
+ class Dx7Note {
+@@ -115,6 +132,13 @@
+       sideData(ctrls);
+       return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
+     }
++    // MiniDexed: the same oversampled, 1 << lg_over times: prepareRuns, then
++    // renderRun for each run of the block, in order
++    void prepareRuns(BlockMod &mod, const Controllers *ctrls, NoteRuns &runs);
++    void renderRun(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int run, int lg_over);
++    // the feedback's last samples then (FmLastOver): OverState(over) of them
++    static int OverState(int over) { return 2 * over * FmCore::ExtLoops; }
++    void setOver(int32_t *fb_over, int over) { fb_over_ = fb_over; over_ = over; }
+     // MiniDexed: on an algorithm past the DX7's 32 (perhaps extended:
+     // FmCore::loop_jobs), and its loops' jobs this block
+     bool pastClassic() const { return algorithm_ >= FmCore::ClassicAlgorithms; }
+@@ -272,6 +296,8 @@
+     // two samples each (FmCore::fb_more_offset; the first's is fb_buf_):
+     // read only by the extended path
+     int32_t fb_more_[2 * (FmCore::ExtLoops - 1)] = { 0 };
++    int32_t *fb_over_ = NULL;   // MiniDexed: oversampled, those and fb_buf_ (setOver)
++    int over_ = 1;
+   public:
+     static const int FbMoreOffset;
+ };
+--- a/src/exp2.h
++++ b/src/exp2.h
+@@ -14,6 +14,9 @@
+    limitations under the License.
+ */
+ 
++#ifndef __EXP2_H
++#define __EXP2_H
++
+ class Exp2 {
+   public:
+     Exp2();
+@@ -81,3 +84,5 @@
+     return y ^ signum;
+   }
+ }
++
++#endif
+--- a/src/fm_core.cpp
++++ b/src/fm_core.cpp
+@@ -161,9 +161,18 @@
+   if (g < 0)                            // (render_ext's own: ~gain)
+     return ~g;
+   // the engine's own: its level back (approximately), as the msfa's gain
+-  int32_t level = gain_scale == 1 ? ((1 << 14) - (g == 0 ? (1 << 14) - 1 : g)) << (28 - 14)
+-                                  : (512 - (g == 0 ? 511 : g)) << 19;
+-  return Exp2::lookup(level - (14 * (1 << 24)));
++  return Exp2::lookup(level_now(p) - (14 * (1 << 24)));
++}
++
++int32_t FmCore::level_now(const FmOpParams &p) const
++{
++  const int32_t g = p.gain_out;
++  if (gain_scale == 0)
++    return 0;
++  if (g < 0)                            // (render_ext's: the engine starts at the level now)
++    return p.level_in;
++  return gain_scale == 1 ? ((1 << 14) - (g == 0 ? (1 << 14) - 1 : g)) << (28 - 14)
++                         : (512 - (g == 0 ? 511 : g)) << 19;
+ }
+ 
+ // A loop's feedback shift (16: none), from its level and trim
+@@ -186,7 +195,9 @@
+ }
+ 
+ // Loop j's last two samples (j 0: fb_buf, the DX7's)
+-static inline int32_t *loop_state(int32_t *fb_buf, int j) {
++static inline int32_t *loop_state(int32_t *fb_buf, int j, int over = 1) {
++  if (over > 1)         // (oversampled, they are together: Dx7Note::setOver)
++    return fb_buf + 2 * over * j;
+   return j == 0 ? fb_buf : fb_buf + FmCore::fb_more_offset + 2 * (j - 1);
+ }
+ 
+@@ -258,7 +269,7 @@
+       continue;
+     int32_t *state = NULL, shift = 16;
+     if (st.loop) {
+-      state = loop_state(fb_buf, loop++);
++      state = loop_state(fb_buf, loop++, over);
+       shift = loop_shift(st, fb_shift);
+     }
+     int32_t g1[6], g2[6];
+@@ -266,7 +277,7 @@
+     for (int k = 0; k < st.n; k++) {
+       FmOpParams &p = params[st.ops[k]];
+       g1[k] = ext_gain1(p);
+-      g2[k] = Exp2::lookup(p.level_in - (14 * (1 << 24)));
++      g2[k] = gain2(params, st.ops[k]);
+       p.gain_out = gain_scale == 0 ? g2[k] : ~g2[k];
+       audible = audible || g1[k] >= kExtLevelThresh || g2[k] >= kExtLevelThresh;
+     }
+@@ -289,12 +300,12 @@
+         int in = st.in[0];
+         FmOpKernel::compute_wave(p.wave, p.amount, op_table(op, p.wave), dst,
+                                  in && has[in] ? sig[in - 1].get() : NULL, p.phase, p.freq,
+-                                 g1[0], g2[0], add, &op_noise[op], p.width);
++                                 g1[0], g2[0], add, &op_noise[op], p.width, over);
+       } else if (st.n == 1 && !(st.in[0] && has[st.in[0]])) {
+         int op = st.ops[0];
+         FmOpParams &p = params[op];
+         FmOpKernel::compute_fb_wave(p.wave, p.amount, op_table(op, p.wave), dst, p.phase, p.freq,
+-                                    g1[0], g2[0], state, shift, add, &op_noise[op], p.width);
++                                    g1[0], g2[0], state, shift, add, &op_noise[op], p.width, over);
+       } else {
+         FmOpKernel::LoopOp lo[6];
+         for (int k = 0; k < st.n; k++) {
+@@ -311,7 +322,7 @@
+           lo[k].gain1 = g1[k];
+           lo[k].gain2 = g2[k];
+         }
+-        FmOpKernel::compute_loop(st.n, lo, dst, add, state, shift);
++        FmOpKernel::compute_loop(st.n, lo, dst, add, state, shift, over);
+       }
+       if (several) {
+         for (int t = 0; t <= ExtSignals; t++) {
+--- a/src/fm_core.h
++++ b/src/fm_core.h
+@@ -22,6 +22,7 @@
+ #include "fm_op_kernel.h"
+ #include "synth.h"
+ #include "controllers.h"
++#include "exp2.h"
+ 
+ class FmOperatorInfo {
+   public:
+@@ -135,6 +136,19 @@
+     // table wave this block, and its noise states (Dx7Note::render, fbJob)
+     FmOpTables *op_tables = NULL;
+     FmNoise *op_noise = NULL;
++    // MiniDexed: how many times the audio rate the blocks rendered are at
++    // (1, 2, 4 ... 32: Dexed::over; FmLast), and then the gain each operator
++    // is to end this run of _N_ at, in the msfa's scale (NoteRuns; NULL:
++    // its level_in's)
++    int over = 1;
++    const int32_t *gain_to = NULL;
++    int32_t gain2(const FmOpParams *params, int op) const {
++      return gain_to != NULL ? gain_to[op] : Exp2::lookup(params[op].level_in - (14 * (1 << 24)));
++    }
++    // MiniDexed: an operator's gain now, in the msfa's scale; and in the
++    // engine's own, the level it came from (as level_in; 0 for the msfa's)
++    int32_t gain_now(const FmOpParams &p) const { return ext_gain1(p); }
++    int32_t level_now(const FmOpParams &p) const;
+     // MiniDexed: operator op's table this block (NULL: not a table wave;
+     // the note's tables are read only for one)
+     FmOpTables *op_table(int op, uint8_t wave) const {
+--- a/src/fm_op_kernel.cpp
++++ b/src/fm_op_kernel.cpp
+@@ -287,37 +287,45 @@
+ #define noDOUBLE_ACCURACY
+ #define HIGH_ACCURACY
+ 
+-void FmOpKernel::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
+-                            int32_t gain1, int32_t gain2,
+-                            int32_t *fb_buf, int32_t fb_shift, bool add) {
++template <class Last>
++static void fb_block(int32_t *output, int32_t phase0, int32_t freq,
++                     int32_t gain1, int32_t gain2,
++                     int32_t *fb_buf, int32_t fb_shift, bool add, int over) {
+   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
+   int32_t gain = gain1;
+   int32_t phase = phase0;
+-  int32_t y0 = fb_buf[0];
+-  int32_t y = fb_buf[1];
++  Last last(fb_buf, over);
+   if (add) {
+     for (int i = 0; i < _N_; i++) {
+       gain += dgain;
+-      int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+-      y0 = y;
+-      y = Sin::lookup(phase + scaled_fb);
++      int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
++      int32_t y = Sin::lookup(phase + scaled_fb);
+       y = ((int64_t)y * (int64_t)gain) >> 24;
++      last.next(i, y);
+       output[i] += y;
+       phase += freq;
+     }
+   } else {
+     for (int i = 0; i < _N_; i++) {
+       gain += dgain;
+-      int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+-      y0 = y;
+-      y = Sin::lookup(phase + scaled_fb);
++      int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
++      int32_t y = Sin::lookup(phase + scaled_fb);
+       y = ((int64_t)y * (int64_t)gain) >> 24;
++      last.next(i, y);
+       output[i] = y;
+       phase += freq;
+     }
+   }
+-  fb_buf[0] = y0;
+-  fb_buf[1] = y;
++  last.done();
++}
++
++void FmOpKernel::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
++                            int32_t gain1, int32_t gain2,
++                            int32_t *fb_buf, int32_t fb_shift, bool add, int over) {
++  if (over == 1)
++    fb_block<FmLast>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
++  else
++    fb_block<FmLastOver>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+ }
+ 
+ // MiniDexed: the operators' waves (notes/waves.md). Each kernel
+@@ -349,23 +357,32 @@
+ }
+ 
+ // As compute_fb
+-template <class L>
+-static void kernel_fb(const L &lookup, int32_t *output, int32_t phase, int32_t freq,
+-                      int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add) {
++template <class Last, class L>
++static void fb_wave_block(const L &lookup, int32_t *output, int32_t phase, int32_t freq,
++                          int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add,
++                          int over) {
+   int32_t gain = gain1, dgain = gain_step(gain1, gain2);
+-  int32_t y0 = fb_buf[0];
+-  int32_t y = fb_buf[1];
++  Last last(fb_buf, over);
+   for (int i = 0; i < _N_; i++) {
+     gain += dgain;
+-    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+-    y0 = y;
+-    y = lookup(phase + scaled_fb);
++    int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
++    int32_t y = lookup(phase + scaled_fb);
+     y = ((int64_t) y * (int64_t) gain) >> 24;
++    last.next(i, y);
+     output[i] = add ? output[i] + y : y;
+     phase += freq;
+   }
+-  fb_buf[0] = y0;
+-  fb_buf[1] = y;
++  last.done();
++}
++
++template <class L>
++static void kernel_fb(const L &lookup, int32_t *output, int32_t phase, int32_t freq,
++                      int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add,
++                      int over) {
++  if (over == 1)
++    fb_wave_block<FmLast>(lookup, output, phase, freq, gain1, gain2, fb_buf, fb_shift, add, over);
++  else
++    fb_wave_block<FmLastOver>(lookup, output, phase, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+ }
+ 
+ // The TX81Z's waves, W2..W8. Each is the sine with up to four steps,
+@@ -453,14 +470,14 @@
+ 
+ template <int W>
+ static void wave_kernel_fb(int32_t *output, int32_t phase, int32_t freq, int32_t gain1, int32_t gain2,
+-                           int32_t *fb_buf, int32_t fb_shift, bool add) {
+-  kernel_fb(Wave<W>(), output, phase, freq, gain1, gain2, fb_buf, fb_shift, add);
++                           int32_t *fb_buf, int32_t fb_shift, bool add, int over) {
++  kernel_fb(Wave<W>(), output, phase, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+ }
+ 
+ typedef void (*WaveKernel)(const int32_t *, const int32_t *, int32_t *,
+                            int32_t, int32_t, int32_t, int32_t);
+ typedef void (*WaveKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t,
+-                             int32_t *, int32_t, bool);
++                             int32_t *, int32_t, bool, int);
+ static const WaveKernel wave_kernels[] = {
+   0, wave_kernel<1>, wave_kernel<2>, wave_kernel<3>,
+   wave_kernel<4>, wave_kernel<5>, wave_kernel<6>, wave_kernel<7>
+@@ -687,7 +704,7 @@
+     m = t->mix < 0 ? to : t->mix;
+     if (to - m < _N_ && to - m > -_N_)  // (the last of a glide: there exactly)
+       m = to;
+-    dm = (to - m) / _N_;
++    dm = t->runs > 1 ? (to - m) / (_N_ * t->runs) : (to - m) / _N_;
+     t->mix = m + dm * _N_;
+   }
+   int32_t operator()(int32_t phase) const {
+@@ -714,6 +731,7 @@
+ // The rate is the operator's frequency times 0.02 * 2^(width / 9) (width
+ // 0: 2%, 99: 40 times), at most a value every 2 samples (a hiss: down 3 dB
+ // at about a fifth of the sample rate, 10 kHz at 48 kHz). The band is
++// (oversampled, over times as rarely: the same noise)
+ // scaled to the sine's level (its RMS, whatever the width). The values are
+ // drawn four at a time, the noises filled four at a time where their lines
+ // are long, and the sines and the products are NEON's.
+@@ -890,7 +908,8 @@
+ }
+ 
+ // A block's multipliers of the sine (sn) and the cosine (cs)
+-static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *sn, float *cs) {
++static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *sn, float *cs,
++                        int over) {
+   // the band's RMS: the sine's (1 / sqrt(2)); each noise's is 1 / sqrt(2)
+   // times uniform values' (variance 1/3) between them, 2/9 on average
+   const float Gain = 0.70710678f * 2.1213203f;  // (1 / sqrt(2/9))
+@@ -914,7 +933,8 @@
+   // * 2^(width / 9)
+   float rate = (float) (freq < 0 ? -freq : freq) * (0.02f / (1 << 24))
+                * (float) (1 << (width / 9)) * Ninth[width % 9];
+-  rate = rate > 0.5f ? 0.5f : (rate < 1e-6f ? 1e-6f : rate);
++  const float most = 0.5f / over;
++  rate = rate > most ? most : (rate < 1e-6f ? 1e-6f : rate);
+   if (rate < 0.1f)
+     noise_lines(n, rate, dry, wet * Gain, sn, cs);
+   else
+@@ -993,7 +1013,7 @@
+ void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, int32_t *output,
+                               const int32_t *input, int32_t phase0, int32_t freq,
+                               int32_t gain1, int32_t gain2, bool add,
+-                              FmNoise *noise, uint8_t width) {
++                              FmNoise *noise, uint8_t width, int over) {
+   const int32_t *in = input ? input : zeros, *busin = add ? output : zeros;
+   if (is_table(wave, tables)) {
+     if (tables->b == NULL)
+@@ -1003,7 +1023,7 @@
+   }
+   else if (is_noise(wave, amount, noise)) {
+     float sn[_N_ + 4] __attribute__ ((aligned(16))), cs[_N_ + 4] __attribute__ ((aligned(16)));
+-    noise_scale(noise, freq, amount, width, sn, cs);
++    noise_scale(noise, freq, amount, width, sn, cs, over);
+ #ifdef __ARM_NEON
+     noise_kernel(in, busin, output, phase0, freq, gain1, gain2, sn, cs);
+ #else
+@@ -1027,28 +1047,28 @@
+ void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, int32_t *output,
+                                  int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                                  int32_t *fb_buf, int32_t fb_shift, bool add,
+-                                 FmNoise *noise, uint8_t width) {
++                                 FmNoise *noise, uint8_t width, int over) {
+   if (is_table(wave, tables)) {
+     if (tables->b == NULL)
+-      kernel_fb(Table(tables->a), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++      kernel_fb(Table(tables->a), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+     else
+-      kernel_fb(Morph(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++      kernel_fb(Morph(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+   }
+   else if (is_noise(wave, amount, noise)) {
+     float sn[_N_ + 4], cs[_N_ + 4];
+-    noise_scale(noise, freq, amount, width, sn, cs);
+-    kernel_fb(Quadrature(sn, cs), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++    noise_scale(noise, freq, amount, width, sn, cs, over);
++    kernel_fb(Quadrature(sn, cs), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+   }
+   else if (is_blend(wave, amount)) {
+     BlendCoeffs k = blend_coeffs(wave, amount);
+     if (wave != WaveOdd)
+-      kernel_fb(Blend<true>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++      kernel_fb(Blend<true>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+     else
+-      kernel_fb(Blend<false>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++      kernel_fb(Blend<false>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+   } else if (wave >= 1 && wave <= MaxWave)
+-    wave_kernels_fb[wave](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++    wave_kernels_fb[wave](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+   else
+-    compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
++    compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+ }
+ 
+ // As compute_fb_wave chooses
+@@ -1103,8 +1123,31 @@
+   }
+ }
+ 
++// Its samples: each operator in turn, the feedback as Last has it
++template <class Last>
++static void loop_block(int n, LoopState *st, int32_t *output, bool add,
++                       int32_t *fb_buf, int32_t fb_shift, int over) {
++  const bool fb = fb_shift < 16;
++  Last last(fb_buf, over);
++  for (int i = 0; i < _N_; i++) {
++    int32_t x = fb ? last.sum(i) >> (fb_shift + 1) : 0;
++    for (int k = 0; k < n; k++) {
++      LoopState &s = st[k];
++      s.gain += s.dgain;
++      // (the phase's sums wrap: in unsigned, where that is defined)
++      uint32_t p = (uint32_t) s.phase + (uint32_t) x + (uint32_t) (s.in ? s.in[i] : 0);
++      int32_t v = loop_at(s, (int32_t) p, i);
++      x = (int32_t) (((int64_t) v * (int64_t) s.gain) >> 24);
++      s.phase = (int32_t) ((uint32_t) s.phase + (uint32_t) s.freq);
++    }
++    last.next(i, x);
++    output[i] = add ? output[i] + x : x;
++  }
++  last.done();
++}
++
+ void FmOpKernel::compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
+-                              int32_t *fb_buf, int32_t fb_shift) {
++                              int32_t *fb_buf, int32_t fb_shift, int over) {
+   LoopState st[6];
+   if (n < 1 || n > 6)
+     return;
+@@ -1129,7 +1172,7 @@
+       }
+     } else if (is_noise(o.wave, o.amount, o.noise)) {
+       float sn[_N_ + 4], cs[_N_ + 4];
+-      noise_scale(o.noise, o.freq, o.amount, o.width, sn, cs);
++      noise_scale(o.noise, o.freq, o.amount, o.width, sn, cs, over);
+       for (int j = 0; j < _N_; j++) {
+         s.sn[j] = (int32_t) (sn[j] * (1 << 24));
+         s.cs[j] = (int32_t) (cs[j] * (1 << 24));
+@@ -1145,25 +1188,10 @@
+       s.kind = LoopState::Sine;
+     }
+   }
+-  const bool fb = fb_shift < 16;
+-  int32_t y0 = fb_buf[0], y = fb_buf[1];
+-  for (int i = 0; i < _N_; i++) {
+-    int32_t x = fb ? (y0 + y) >> (fb_shift + 1) : 0;
+-    for (int k = 0; k < n; k++) {
+-      LoopState &s = st[k];
+-      s.gain += s.dgain;
+-      // (the phase's sums wrap: in unsigned, where that is defined)
+-      uint32_t p = (uint32_t) s.phase + (uint32_t) x + (uint32_t) (s.in ? s.in[i] : 0);
+-      int32_t v = loop_at(s, (int32_t) p, i);
+-      x = (int32_t) (((int64_t) v * (int64_t) s.gain) >> 24);
+-      s.phase = (int32_t) ((uint32_t) s.phase + (uint32_t) s.freq);
+-    }
+-    y0 = y;
+-    y = x;
+-    output[i] = add ? output[i] + x : x;
+-  }
+-  fb_buf[0] = y0;
+-  fb_buf[1] = y;
++  if (over == 1)
++    loop_block<FmLast>(n, st, output, add, fb_buf, fb_shift, over);
++  else
++    loop_block<FmLastOver>(n, st, output, add, fb_buf, fb_shift, over);
+ }
+ 
+ // compute_loop_many's K loops of N operators each, a sample of each in
+--- a/src/fm_op_kernel.h
++++ b/src/fm_op_kernel.h
+@@ -39,6 +39,30 @@
+   const int32_t *a;
+   const int32_t *b;
+   int32_t mix;
++  int32_t runs;         // oversampled: the block's runs of _N_ left, this one too, that
++                        // the line is over (0, 1: this one alone)
++};
++
++// MiniDexed: a feedback operator's last two samples, as its loop keeps them
++// (sum: what it hears for sample i; next: sample i made; done: at the end).
++// At 1x, two in registers: buf[0] and [1] between blocks. Oversampled (over,
++// a power of 2 up to _N_ / 2), one and two samples of the 1x rate ago: over
++// and 2 * over back, so that the feedback sounds as at 1x. buf then has the
++// last 2 * over samples, a ring by the sample's number.
++struct FmLast {
++  int32_t y0, y, *const buf;
++  FmLast(int32_t *b, int) : y0(b[0]), y(b[1]), buf(b) {}
++  int32_t sum(int) const { return y0 + y; }
++  void next(int, int32_t v) { y0 = y; y = v; }
++  void done() { buf[0] = y0; buf[1] = y; }
++};
++struct FmLastOver {
++  int32_t *const buf;
++  const int over;
++  FmLastOver(int32_t *b, int n) : buf(b), over(n) {}
++  int32_t sum(int i) const { i &= over - 1; return buf[i] + buf[i + over]; }
++  void next(int i, int32_t v) { i &= over - 1; buf[i] = buf[i + over]; buf[i + over] = v; }
++  void done() {}
+ };
+ 
+ struct FmOpParams {
+@@ -72,9 +96,11 @@
+                              int32_t gain1, int32_t gain2, bool add);
+ 
+     // One op with feedback, no add.
++    // MiniDexed: over, here and below: how many times the audio rate the
++    // block is at (FmLast; and a noise's highest rate)
+     static void compute_fb(int32_t *output, int32_t phase0, int32_t freq,
+                            int32_t gain1, int32_t gain2,
+-                           int32_t *fb_buf, int32_t fb_gain, bool add);
++                           int32_t *fb_buf, int32_t fb_gain, bool add, int over = 1);
+ 
+     // MiniDexed: the operators' waves (notes/waves.md): the
+     // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
+@@ -91,12 +117,12 @@
+                              int32_t *output, const int32_t *input,
+                              int32_t phase0, int32_t freq,
+                              int32_t gain1, int32_t gain2, bool add,
+-                             FmNoise *noise = NULL, uint8_t width = 0);
++                             FmNoise *noise = NULL, uint8_t width = 0, int over = 1);
+     static void compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *tables,
+                                 int32_t *output, int32_t phase0,
+                                 int32_t freq, int32_t gain1, int32_t gain2,
+                                 int32_t *fb_buf, int32_t fb_shift, bool add,
+-                                FmNoise *noise = NULL, uint8_t width = 0);
++                                FmNoise *noise = NULL, uint8_t width = 0, int over = 1);
+     // MiniDexed: whether compute_fb_wave takes compute_fb (the sine) for
+     // these, and compute_fb (not adding) for n notes' operators at once,
+     // their samples interleaved: each note's feedback is a chain of
+@@ -126,7 +152,7 @@
+       int32_t phase, freq, gain1, gain2;
+     };
+     static void compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
+-                             int32_t *fb_buf, int32_t fb_shift);
++                             int32_t *fb_buf, int32_t fb_shift, int over = 1);
+     // MiniDexed: compute_loop (not adding) of operators on the sine with no
+     // inputs, for several loops at once (FmCore::loop_jobs: the notes of a
+     // group, and each note's loops), their samples interleaved four loops

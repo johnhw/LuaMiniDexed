@@ -29,7 +29,7 @@
 #include <math.h>
 
 CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsigned nSampleRate,
-			    unsigned nChunkFrames, unsigned nEngineType)
+			    unsigned nChunkFrames, unsigned nEngineType, unsigned nOversampling)
 :	m_nToneGenerators (nToneGenerators),
 	m_nPolyphony (nPolyphony),
 	m_nSampleRate (nSampleRate),
@@ -77,7 +77,7 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		m_pTG[i] = 0;
 		if (i < m_nToneGenerators)
 		{
-			m_pTG[i] = new CDexedAdapter (CConfig::MaxNotes, nSampleRate);
+			m_pTG[i] = new CDexedAdapter (CConfig::MaxNotes, nSampleRate, nOversampling);
 			assert (m_pTG[i]);
 			m_pTG[i]->SetVoices ((uint8_t) m_nPolyphony);
 

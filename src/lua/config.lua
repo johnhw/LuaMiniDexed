@@ -600,10 +600,11 @@ function M.model_defaults(platform)
 end
 
 -- The default notes per TG for tgs TGs on platform: the model's
--- polyphony, or fewer to keep the model's notes in all
-function M.default_polyphony(platform, tgs)
+-- polyphony, or fewer to keep the model's notes in all (oversampled N
+-- times, a note costs nearly N, so a share of them)
+function M.default_polyphony(platform, tgs, oversampling)
   local d = M.model_defaults(platform)
-  local n = math.min(d.polyphony, math.floor(d.notes / math.max(tgs or 1, 1)))
+  local n = math.min(d.polyphony, math.floor(d.notes / math.max(tgs or 1, 1) / (oversampling or 1)))
   return math.max(1, math.min(n, platform.MaxNotes))
 end
 
@@ -643,8 +644,19 @@ M.Derived = {
     end
     engine.tone_generators = tgs or math.min(M.model_defaults(platform).tone_generators, most)
   end },
+  -- the oversampling: a power of 2 (else the one below)
+  { "engine.oversampling", function(c, platform, warnings)
+    local engine = c.engine
+    local n = engine.oversampling or 1
+    local power = 1
+    while power * 2 <= n do power = power * 2 end
+    if power ~= n then
+      warnings[#warnings + 1] = ("engine.oversampling: %s is not 1, 2, 4, 8, 16 or 32: %d is used"):format(tostring(n), power)
+    end
+    engine.oversampling = power
+  end },
   -- polyphony: the notes per TG (a performance can set a TG's own); by
-  -- default fewer for many TGs (M.default_polyphony)
+  -- default fewer for many TGs or oversampled (M.default_polyphony)
   { "engine.polyphony", function(c, platform, warnings)
     local engine = c.engine
     -- (0 is the default, as a performance's polyphony: it gave one note
@@ -655,7 +667,7 @@ M.Derived = {
         :format(tostring(engine.polyphony), platform.MaxNotes, platform.MaxNotes)
       engine.polyphony = platform.MaxNotes
     end
-    engine.polyphony = engine.polyphony or M.default_polyphony(platform, engine.tone_generators)
+    engine.polyphony = engine.polyphony or M.default_polyphony(platform, engine.tone_generators, engine.oversampling)
   end },
   -- the 8 channels of four I2S DACs: only a Pi 5 has the lanes, and each
   -- of the 8 TGs goes to its own channel

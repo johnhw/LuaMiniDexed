@@ -37,6 +37,10 @@ expect("TG32 48kHz", { engine = { preset = "TG32 48kHz" } }, 32, 48000, 256, 32)
 expect("TG32 96kHz", { engine = { preset = "TG32 96kHz" } }, 32, 96000, 256, 16)
 expect("TG64 48kHz", { engine = { preset = "TG64 48kHz" } }, 64, 48000, 256, 24)
 expect("TG64x32 48kHz", { engine = { preset = "TG64x32 48kHz" } }, 64, 48000, 256, 32)
+expect("32x32x2x48", { engine = { preset = "32x32x2x48" } }, 32, 48000, 256, 32)
+expect("16x32x4x48", { engine = { preset = "16x32x4x48" } }, 16, 48000, 256, 32)
+expect("8x32x8x48", { engine = { preset = "8x32x8x48" } }, 8, 48000, 256, 32)
+expect("8x16x16x48", { engine = { preset = "8x16x16x48" } }, 8, 48000, 256, 16)
 expect("alias default", { engine = { preset = "default" } }, 32, 48000, 256, 32)
 expect("alias super-safe", { engine = { preset = "super-safe" } }, 16, 48000, 512, 32)
 expect("alias risky", { engine = { preset = "risky" } }, 64, 48000, 256, 32)
@@ -64,6 +68,24 @@ end
 local t, r, ch, p, w = resolve({ engine = { preset = "TG99" } })
 check("unknown: defaults", ("%d %d %d %d"):format(t, r, ch, p), "32 48000 256 32")
 check("unknown: warned", #w == 1 and w[1]:find("not a preset", 1, true) ~= nil, true)
+-- the oversampling: a preset's, the file's own over it, a power of 2, and
+-- fewer notes by default
+local function over(engine)
+  local c, warnings = config.resolve({ engine = engine }, Pi4)
+  return c.engine.oversampling, c.engine.polyphony, #warnings
+end
+for _, case in ipairs({
+  { "none", {}, 1, 32, 0 }, { "2x", { preset = "32x32x2x48" }, 2, 32, 0 },
+  { "16x", { preset = "8x16x16x48" }, 16, 16, 0 }, { "a preset without", { preset = "TG16 48kHz" }, 1, 32, 0 },
+  { "the file's own", { preset = "8x32x8x48", oversampling = 4 }, 4, 32, 0 },
+  { "by itself", { oversampling = 4 }, 4, 12, 0 }, { "8 TGs", { oversampling = 8, tone_generators = 8 }, 8, 24, 0 },
+  { "not a power of 2", { oversampling = 6, tone_generators = 8 }, 4, 32, 1 },
+}) do
+  local o, notes, warned = over(case[2])
+  check("oversampling, " .. case[1], o, case[3])
+  check("oversampling, " .. case[1] .. ": polyphony", notes, case[4])
+  check("oversampling, " .. case[1] .. ": warnings", warned, case[5])
+end
 -- every name found, each alias to a preset
 for _, name in ipairs(tgpresets.names()) do
   check("found: " .. name, tgpresets.find(name) ~= nil, true)

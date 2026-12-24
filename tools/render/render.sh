@@ -10,6 +10,7 @@
 #   SCORE        what to play: a Lua file returning a list of events
 #                (render.lua describes them)
 #   KEY=VALUE    settings: tgs=16 (TGs), notes=32 (per TG), engine=msfa,
+#                oversampling=1 (engine.oversampling: 1, 2, 4 ... 32),
 #                settings=FILE (a minidexed.lua: its effects and master
 #                volume), solo=2,3 (only those TGs), quiet=1
 #

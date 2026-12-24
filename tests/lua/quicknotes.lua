@@ -23,7 +23,7 @@ function M.run(log)
   for k = 0, 3 do
     local bad = {}
     for alg = 0, 31 do
-      local n = N.test.md_test_quick_notes(k * 32 + alg, Calls, rate, out)
+      local n = N.test.md_test_quick_notes(k * 32 + alg, Calls, rate, 1, out)
       if n ~= 0 then bad[#bad + 1] = ("%d (%d of %d)"):format(alg + 1, tonumber(n), Calls) end
       h:add(("%08x"):format(out[0]))
       N.md_watchdog_kick()

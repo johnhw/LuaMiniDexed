@@ -89,6 +89,7 @@ public:
 #define CONFIG_FIELDS(N, B, S)							\
 	N  (ToneGenerators,               "engine.tone_generators",           DefToneGenerators) \
 	N  (Polyphony,                    "engine.polyphony",                 DefaultNotes) \
+	N  (Oversampling,                 "engine.oversampling",              1) \
 	B  (USBGadget,                    "usb.gadget",                       false) \
 	N  (USBGadgetPin,                 "usb.gadget_pin",                   0) \
 	S  (SoundDevice,                  "sound.device",                     "pwm") \

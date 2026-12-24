@@ -33,7 +33,7 @@ static unsigned s_nTGs, s_nRate;
 class CTG : public Dexed
 {
 public:
-	CTG (uint8_t nNotes, uint32_t nRate) : Dexed (nNotes, nRate) {}
+	CTG (uint8_t nNotes, uint32_t nRate, int nOver) : Dexed (nNotes, nRate, nOver) {}
 	using Dexed::getSamples;
 };
 
@@ -60,8 +60,9 @@ extern "C" {
 
 // Makes the engine: nTGs TGs of nNotes notes (engine.polyphony; a TG's
 // polyphony can be up to CConfig::MaxNotes) at nRate Hz; engine: 0 msfa,
-// 1 mki, 2 opl (as engine.type). Returns 0 if it cannot.
-int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine)
+// 1 mki, 2 opl (as engine.type); nOver: engine.oversampling. Returns 0 if
+// it cannot.
+int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine, unsigned nOver)
 {
 	if (nTGs < 1 || nTGs > CConfig::AllToneGenerators) return 0;
 	if (nNotes < 1 || nNotes > CConfig::MaxNotes) return 0;
@@ -72,7 +73,7 @@ int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine)
 	s_pEffects = new CEffects ((float32_t) nRate, Chunk);
 	for (unsigned i = 0; i < nTGs; i++)
 	{
-		CTG *pTG = new CTG ((uint8_t) CConfig::MaxNotes, nRate);
+		CTG *pTG = new CTG ((uint8_t) CConfig::MaxNotes, nRate, nOver);
 		pTG->setMaxNotes ((uint8_t) nNotes);
 		pTG->setEngineType ((uint8_t) nEngine);
 		pTG->seedPhase (0x9E3779B9u * (i + 1));	// as CSynthEngine's TGs

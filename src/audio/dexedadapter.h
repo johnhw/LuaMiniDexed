@@ -59,8 +59,8 @@ public:
 		ControlUnknown
 	};
 
-	CDexedAdapter (uint8_t maxnotes, int rate)
-	: Dexed (maxnotes, rate),
+	CDexedAdapter (uint8_t maxnotes, int rate, int over = 1)
+	: Dexed (maxnotes, rate, over),
 	  m_nHead (0),
 	  m_nTail (0),
 	  m_nDone (0),

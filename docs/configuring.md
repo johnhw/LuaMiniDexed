@@ -69,7 +69,7 @@ To add a board, put a file of its settings in `boards/` (and send it to
 
 `engine.preset = "NAME"` sets how many TGs there are and how the sound is made for
 them: `engine.tone_generators`, `sound.sample_rate`, `sound.chunk_size` and, for some,
-`engine.polyphony`. Any of these that the file sets itself replaces the preset's:
+`engine.polyphony` and `engine.oversampling`. Any of these that the file sets itself replaces the preset's:
 
 ```lua
 engine.preset = "TG16 96kHz"
@@ -86,6 +86,12 @@ engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
 | `"TG32 96kHz"` | 32 | 96 kHz | 256 (1.3 ms) | 16 |
 | `"TG64 48kHz"` | 64 | 48 kHz | 256 (2.7 ms) | 24 |
 | `"TG64x32 48kHz"` (`"risky"`) | 64 | 48 kHz | 256 (2.7 ms) | 32 |
+| `"32x32x2x48"` | 32 | 48 kHz, TGs at 2x (96) | 256 (2.7 ms) | 32 |
+| `"16x32x4x48"` | 16 | 48 kHz, TGs at 4x (192) | 256 (2.7 ms) | 32 |
+| `"8x32x8x48"` | 8 | 48 kHz, TGs at 8x (384) | 256 (2.7 ms) | 32 |
+| `"8x16x16x48"` | 8 | 48 kHz, TGs at 16x (768) | 256 (2.7 ms) | 16 |
+
+The last four are [oversampled](#oversampling), and named TGs x notes x oversampling x kHz.
 
 Names are matched in any case. `"default"` is what a Pi 4 or 5 does with no preset. A
 higher rate costs as much more CPU (96 kHz twice 48 kHz), so 16 TGs at 192 kHz and 32 at
@@ -140,6 +146,7 @@ at 48 kHz.
 | `engine.preset` | not set | A [TG preset](#tg-presets): TGs, sample rate, chunk size and maybe notes per TG |
 | `engine.tone_generators` | the [TG preset](#tg-presets)'s, else 32 on a Pi 4/5, 8 on a Pi 2/3, 1 on a Pi 1 | 1 to 64 on any Pi but a Pi 1 (more than 16 is for layers: MIDI has 16 channels) |
 | `engine.polyphony` | 32 on a Pi 4/5, 16 on a Pi 2/3, 8 on a Pi 1; fewer for more TGs (below) | Notes per TG, up to 64. A performance can give a TG its own (`polyphony`) |
+| `engine.oversampling` | the [TG preset](#tg-presets)'s, else `1` | 1, 2, 4, 8, 16 or 32: the TGs' sound made at so many times the sample rate ([Oversampling](#oversampling)). Read at boot |
 | `engine.cpu_guard` | `true` | Fewer notes per TG before the sound can break up: as the Pi nears its heat limit, when the audio is near its time, and half while the CPU is slowed (see Heat) |
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
@@ -176,6 +183,30 @@ others in `lua/cpuguard.lua`), set in `modules`. A heatsink is still worth fitti
 warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
 `tests/hw/load.sh -s MINUTES TGS NOTES` checks a Pi: it plays every note for that
 long and logs the temperature and clock each minute.
+
+
+### Oversampling
+
+FM makes harmonics without end. Those above half the sample rate fold back down as tones
+that are not in the chord: a dirt under high, bright notes. `engine.oversampling = N` makes
+each TG's sound (its notes, overdrive and filter) at N times `sound.sample_rate`, filters it
+and brings it back down, one TG at a time, before the compressors, the mix and the effects,
+which stay at the sample rate.
+
+```lua
+engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
+```
+
+- **What it sounds like:** the same voices, cleaner at the top. Pitches, envelopes, levels
+  and the feedback's harmonics are those of 1x. 2x takes away most of the aliasing, 4x
+  nearly all of it; more is for the extreme (much modulation, high ratios, high notes).
+- **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. If you
+  set it without a preset or `engine.polyphony`, each TG gets a share of the default notes.
+- **The top of the band:** the sound is untouched to 20 kHz (at 48 kHz); from there to 24 it
+  falls away.
+- **Against a higher `sound.sample_rate`:** that takes everything up with it, the effects
+  and the DAC too. Oversampling leaves the output at 48 kHz, and prepares each note once for
+  every 64 frames however high N is.
 
 ### Effects
 

@@ -199,7 +199,7 @@ M.schema = {
   { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
 
   { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
-  { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },
+  { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },
   { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: engine.preset's, else "
                                                                 .. by_model(function(d) return d.tone_generators end), min = 1 },
   { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil or 0: engine.preset's if it has one, else "
@@ -208,6 +208,7 @@ M.schema = {
                                                                   return most <= 1 and tostring(d.polyphony)
                                                                     or ("%d (%d / TGs above %d TGs)"):format(d.polyphony, d.notes, most)
                                                                 end), min = 0 },
+  { "engine.oversampling",              "number", nil,          "the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32 },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
 
   -- (the effects' rows: below, from fxparams.lua)

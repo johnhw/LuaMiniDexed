@@ -48,14 +48,16 @@ class CSynthEngine
 public:
 	// nToneGenerators 1..CConfig::AllToneGenerators; nPolyphony (notes per
 	// TG) 1..CConfig::MaxNotes, else CConfig::DefaultNotes; nChunkFrames:
-	// the most frames a chunk has
+	// the most frames a chunk has; nOversampling: how many times
+	// nSampleRate the TGs run at (1, 2, 4 ... 32: notes/oversampling.md)
 	CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsigned nSampleRate,
-		      unsigned nChunkFrames, unsigned nEngineType);
+		      unsigned nChunkFrames, unsigned nEngineType, unsigned nOversampling = 1);
 	~CSynthEngine (void) {}
 
 	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
 	unsigned GetPolyphony (void) const { return m_nPolyphony; }
 	unsigned GetSampleRate (void) const { return m_nSampleRate; }
+	unsigned GetOversampling (void) const { return m_pTG[0]->getOver (); }
 
 	// A TG parameter (tgparam.h): clamped, traced, stored and applied;
 	// an inactive TG's is only traced

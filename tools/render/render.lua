@@ -38,7 +38,7 @@ for i = 5, #arg do
 end
 
 ffi.cdef [[
-int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine);
+int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine, unsigned nOver);
 unsigned md_tg_count (void);
 unsigned md_voice_byte_max (unsigned nOffset);
 unsigned md_op_ext_max (unsigned nField);
@@ -94,7 +94,8 @@ local notes = tonumber(opts.notes) or cfg.engine.polyphony
 local engines = { msfa = 0, mki = 1, opl = 2 }
 local engine = engines[opts.engine or cfg.engine.type] or 0
 local Rate = 48000
-assert(E.r_init(tgs, notes, Rate, engine) == 1, "the engine cannot start")
+local over = tonumber(opts.oversampling) or cfg.engine.oversampling
+assert(E.r_init(tgs, notes, Rate, engine, over) == 1, "the engine cannot start")
 
 -- The performance
 local perffile = require "perffile"

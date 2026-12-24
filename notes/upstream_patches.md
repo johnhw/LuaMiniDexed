@@ -68,6 +68,7 @@ applies and still does what it says.
 | `synth-dexed-serial.diff` | Synth_Dexed | the count of changes to the operators' extensions bumped after the change is written (release), and read with acquire | a note that saw the count before the change kept the old settings until the next one |
 | `synth-dexed-quick.diff` | Synth_Dexed | the DX7's algorithms on the msfa engine handed to the quick path (`src/audio/fm_fast.h`); a note's block and its start prepared with less work | the same output, bit for bit, in about a third less time a note, and half the time a key down, on a Pi 4 |
 | `synth-dexed-overdrive.diff` | Synth_Dexed | the TG's overdrive (`PluginFxDrive`), on its notes' sum, before the volume and the filter | a warm saturation, 0-40 dB; at 0 one test a chunk, and the output as it was (`tests/host/overdrive`, `test overdrive`) |
+| `synth-dexed-oversample.diff` | Synth_Dexed | the notes, the overdrive and the filter at 2 to 32 times the audio rate, and down to it again (`Dexed::getSamplesOver`, `PluginFxDown`); a feedback operator still hears itself a 1x sample late | less aliasing; at 1x one test a chunk, and the same samples: `oversampling.md` |
 
 ## How they are applied
 

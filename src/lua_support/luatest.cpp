@@ -183,19 +183,20 @@ void md_test_op_kernel_fb (unsigned nWave, unsigned nAmount, unsigned nWidth, in
 class CBenchDexed : public Dexed
 {
 public:
-	CBenchDexed (uint8_t nNotes, int nRate) : Dexed (nNotes, nRate) {}
+	CBenchDexed (uint8_t nNotes, int nRate, unsigned nOver)	// (0: as the engine)
+	: Dexed (nNotes, nRate, nOver != 0 ? nOver : Engine ()->GetOversampling ()) {}
 	using Dexed::getSamples;
 	using Dexed::use_quick;
 };
 
 unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine,
-			      unsigned nBlocks, unsigned nRate, uint32_t *pHash)
+			      unsigned nBlocks, unsigned nRate, unsigned nOver, uint32_t *pHash)
 {
 	if (pVoice == 0 || nNotes == 0 || nNotes > CConfig::MaxNotes || nEngine > 2 || nRate == 0) return 0;
 	// (only the engine's rate: Dexed's constructor sets the rate tables
 	// every TG shares, which another left wrong until a reboot: E6)
 	if (Engine () == 0 || nRate != Engine ()->GetSampleRate ()) return 0;
-	CBenchDexed *pDexed = new CBenchDexed ((uint8_t) nNotes, nRate);
+	CBenchDexed *pDexed = new CBenchDexed ((uint8_t) nNotes, nRate, nOver);
 	if (pDexed == 0) return 0;
 	uint8_t Voice[NUM_VOICE_PARAMETERS];
 	memcpy (Voice, pVoice, sizeof Voice);
@@ -244,7 +245,8 @@ static uint32_t Random (uint32_t *pState)
 	return *pState = x;
 }
 
-unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, uint32_t *pHash)
+unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, unsigned nOver,
+			      uint32_t *pHash)
 {
 	// (each of the DX7 voice's bytes, an operator's and then the rest: one
 	// more than the most it may be)
@@ -274,7 +276,7 @@ unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, u
 	CBenchDexed *pDexed[2];
 	for (unsigned k = 0; k < 2; k++)
 	{
-		CBenchDexed *p = pDexed[k] = new CBenchDexed (nNotes, nRate);
+		CBenchDexed *p = pDexed[k] = new CBenchDexed (nNotes, nRate, nOver);
 		if (p == 0) { if (k) delete pDexed[0]; return ~0u; }
 		p->use_quick = k == 0;
 		p->setEngineType (0);

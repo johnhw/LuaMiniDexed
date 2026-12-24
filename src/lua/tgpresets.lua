@@ -12,6 +12,8 @@
 --                     come that much later
 --   polyphony         engine.polyphony, if set (else as for that many TGs:
 --                     32 for up to 48 TGs on a Pi 4, 24 for 64)
+--   oversampling      engine.oversampling, if set (else 1): the TGs alone
+--                     at so many times the rate
 --
 -- Each of these that minidexed.lua sets itself replaces the preset's. A
 -- name is matched without regard to case ("tg16 96khz" is "TG16 96kHz").
@@ -38,6 +40,11 @@ M.Presets = {
   ["TG64 48kHz"]      = { tone_generators = 64, sample_rate = 48000, chunk_size = 256 },
   -- risky: 90% of a chunk's time with every note struck
   ["TG64x32 48kHz"]   = { tone_generators = 64, sample_rate = 48000, chunk_size = 256, polyphony = 32 },
+  -- oversampled: TGs x notes x oversampling x kHz
+  ["32x32x2x48"]      = { tone_generators = 32, sample_rate = 48000, chunk_size = 256, polyphony = 32, oversampling = 2 },
+  ["16x32x4x48"]      = { tone_generators = 16, sample_rate = 48000, chunk_size = 256, polyphony = 32, oversampling = 4 },
+  ["8x32x8x48"]       = { tone_generators = 8, sample_rate = 48000, chunk_size = 256, polyphony = 32, oversampling = 8 },
+  ["8x16x16x48"]      = { tone_generators = 8, sample_rate = 48000, chunk_size = 256, polyphony = 16, oversampling = 16 },
 }
 
 -- Other names for presets
@@ -51,6 +58,7 @@ M.Aliases = {
 M.Paths = {
   tone_generators = "engine.tone_generators", sample_rate = "sound.sample_rate",
   chunk_size = "sound.chunk_size", polyphony = "engine.polyphony",
+  oversampling = "engine.oversampling",
 }
 
 -- The names, sorted (the presets', then the aliases')
