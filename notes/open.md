@@ -26,7 +26,10 @@ done; the commit says how. How things came to be is in `history.md`.
 - **The screen with a PC keyboard:** the menus, the console and paging.
 - **Displays and controls:** a display changed while running (`display.open`: QEMU has an
   HD44780 on GPIO pins, only written to), the I2C and SPI displays with the quicker drivers
-  (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`), encoders, the reset button
+  (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`); one started by
+  `display.open` at all (its start sequence was left out until 24 December 2026: tried on
+  simulated displays only since), after a `reboot`, and with its power pulled and put back
+  (it should show again within about 2 s of the next change of the screen); encoders, the reset button
   (and holding it on, or at power on, to open a locked card).
 - **The sound's DMA** (`circle-sound-unstuck.diff`; QEMU has none): silence at a panic, on I2S,
   PWM and HDMI beside them; and that the missed-buffer count stays at 0 in normal play, so
