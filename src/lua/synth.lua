@@ -1007,9 +1007,13 @@ function M.underruns() return native.md_audio_underruns() end
 -- TG's voice (its default: the engine has applied every parameter's) and
 -- compressor (as the settings may force it). A start-up performance that
 -- does not load leaves this, which is the empty performance's state.
+-- After a full reset the engine has what was set before it: every setting and
+-- controller is put back at its default first.
+local reset_tgs                 -- (below: M.Bindings first)
 function M.boot(cfg)
   M.set_master_volume(cfg.sound.master_volume)
   require("fx").start(cfg)
+  if (MINIDEXED_START or 1) > 1 then reset_tgs() end
   for tg = 1, active do
     local s = tgs[tg]
     M.voice_select(tg, s.voice)
@@ -1200,6 +1204,17 @@ do
       M.Bindings[#M.Bindings + 1] = b
       for i, p in ipairs(b) do binding_of[p] = { b, i } end
     end
+  end
+end
+
+function reset_tgs()
+  for tg = 1, native.md_tg_max() do
+    for _, b in ipairs(M.Bindings) do
+      local values = {}
+      for i, path in ipairs(b) do values[i] = perf.by_path[path][3] end
+      b.set(tg, unpack(values, 1, #b))
+    end
+    if tg <= active then native.md_tg_reset_controllers(tg) end
   end
 end
 
