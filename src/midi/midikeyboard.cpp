@@ -67,21 +67,18 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 {
 	ProcessSend (SendPassUs);
 
-	// An IN endpoint halted by an error (a STALL, a transaction error):
-	// reset here, a task's work, not in Circle's interrupt
-	// (circle-usb-robust3.diff). Else the device's input stays dead until it
-	// is plugged in again (DEV-D6).
+	// An IN endpoint halted by an error (a STALL): reset here, a task's work,
+	// not in Circle's interrupt (circle-usb-robust3.diff). Else the device's
+	// input stays dead until it is plugged in again (DEV-D6).
 	CUSBMIDIDevice *pDevice = m_pMIDIDevice;
 	if (pDevice != 0)
 	{
 		const u64 nNow = CTimer::GetClockTicks64 ();
-		if (nNow - m_nLastRecover >= RecoverEveryUs)
+		if (   nNow - m_nLastRecover >= RecoverEveryUs
+		    && pDevice->RecoverHalted ())
 		{
 			m_nLastRecover = nNow;
-			if (pDevice->RecoverHalted ())
-			{
-				LOGNOTE ("%s: input started again after a USB error", GetDeviceName ());
-			}
+			LOGNOTE ("%s: input started again after a USB error", GetDeviceName ());
 		}
 	}
 
@@ -103,6 +100,7 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 
 			m_pMIDIDevice->RegisterRemovedHandler (DeviceRemovedHandler, this);
 			m_bSendStuck = FALSE;
+			LOGNOTE ("%s: ready", GetDeviceName ());
 		}
 	}
 }
