@@ -50,6 +50,12 @@ CRecording::CRecording (void)
 
 size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserveBytes)
 {
+	// (below it Lua is refused every new block: CLuaEngine's MemoryReserve)
+	static const size_t MinReserveBytes = 64 * 1024 * 1024;
+	if (nReserveBytes < MinReserveBytes)
+	{
+		nReserveBytes = MinReserveBytes;
+	}
 	if (   m_Recorder.GetState () == CRecorder::StateRecording || IsSaving ()
 	    || nChannels == 0)
 	{

@@ -62,8 +62,8 @@
 -- The boot's mode (boot.mode: src/support/bootmode.h): platform.BootMode is
 -- the one asked for this boot, over the file's; platform.CanLock false says
 -- that this Pi cannot lock its card (then it is normal, with a problem). A
--- safe boot takes the mode from the file itself, not from the settings it
--- uses: a card is not opened by a crash. M.ModeOff's settings are then off.
+-- safe boot takes the mode (and the reset button's pin) from the file itself,
+-- not from the settings it uses: a card is not opened by a crash. M.ModeOff's settings are then off.
 --
 -- The settings themselves are data, in lua/configschema.lua (which says
 -- how to add one). tools/ini2lua.py converts the minidexed.ini of older
@@ -138,8 +138,11 @@ local function ip(v)
   return parts
 end
 
--- (GPIO 0 and 1 are the HAT EEPROM's: C++ takes 0 as "none")
-local function is_pin(p) return whole(p) and p >= 1 and p <= 53 end
+-- (GPIO 0 and 1 are the HAT EEPROM's: C++ takes 0 as "none". Those above
+-- the header's are the Pi's own: the Wi-Fi chip's, the headphone jack's, a
+-- Pi 3's SD card's: a button there took the card or the network away)
+M.MostPin = 27
+local function is_pin(p) return whole(p) and p >= 1 and p <= M.MostPin end
 
 -- A list (1..n, nothing else) whose items pass ok(item); an item that does not is left out,
 -- the rest kept (and the second result names those left out: "[2], [5]").
@@ -245,6 +248,10 @@ M.HardwarePins = {
   i2s = { 18, 19, 20, 21 },     -- the I2S DAC
   i2c = { 2, 3 },                       -- the DAC's control, and I2C displays
   spi0 = { 7, 8, 10, 11 },      -- (not 9, MISO: the ST7789 is only written; Pirate Audio's takes it for D/C)
+  spi3 = { 0, 2, 3, 24 },       -- a Pi 4's others (Circle's spimaster.cpp), without their MISO too
+  spi4 = { 4, 6, 7, 25 },
+  spi5 = { 12, 14, 15, 26 },
+  spi6 = { 18, 20, 21, 27 },
 }
 
 -- The pins each display takes, as the settings have it: [type] =
@@ -259,10 +266,7 @@ M.DisplayPins = {
                h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 } } }
   end,
   st7789 = function(c)
-    local list = {}
-    if c.spi.bus == 0 then list[1] = { "SPI 0", M.HardwarePins.spi0 } end
-    list[#list + 1] = { "the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight } }
-    return list
+    return { { "the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight } } }
   end,
 }
 
@@ -298,6 +302,8 @@ local function controls_pins(c, warnings)
     fixed("the I2S DAC", hw.i2s)
     fixed("I2C", hw.i2c)
   end
+  local spi = c.spi.bus and hw["spi" .. c.spi.bus]      -- (a display's or a script's: spi.lua)
+  if spi then fixed("SPI " .. c.spi.bus, spi) end
   local display_pins = M.DisplayPins[c.display.type]
   for _, p in ipairs(display_pins and display_pins(c) or {}) do fixed(p[1], p[2]) end
   if c.usb.gadget_pin then fixed("usb.gadget_pin", { c.usb.gadget_pin }) end
@@ -463,7 +469,7 @@ end
 local function expect(s)
   local kind = s[2]
   return kinds.expect(s) or ({
-    pin = "a GPIO pin, 1-53",
+    pin = ("a GPIO pin of the header, 1-%d"):format(M.MostPin),
     i2c = ("an I2C address, 0x%02X-0x%02X"):format(M.I2CAddresses[1], M.I2CAddresses[2]),
     ip = "an IP address (\"a.b.c.d\")",
     thru = ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")),
@@ -646,12 +652,26 @@ function M.default_polyphony(platform, tgs, oversampling)
   return math.max(1, math.min(n, platform.MaxNotes))
 end
 
+-- A number that is 0 (off) or least at the least (CKernel and CLuaEngine
+-- hold them to it too)
+local function off_or(path, least)
+  return function(c, platform, warnings)
+    local v = lookup(c, path)
+    if v > 0 and v < least then
+      warnings[#warnings + 1] = ("%s: %s is not 0 (off), or %d or more: %d is used"):format(path, tostring(v), least, least)
+      set(c, path, least)
+    end
+  end
+end
+
 -- The settings whose default (when the file leaves them nil) depends on
 -- the platform or on other settings, and their checks against the
 -- platform: { path, function(settings, platform, warnings, from_preset) },
 -- in order, after every row is read (from_preset: { [path] = true } for
 -- the values engine.preset gave)
 M.Derived = {
+  { "lua.watchdog_stop", off_or("lua.watchdog_stop", 100) },    -- (less stops what is only slow; ms, not s)
+  { "lua.watchdog_hardware", off_or("lua.watchdog_hardware", 5) },      -- (less is over before the main loop's next kick)
   -- the hostname as a DNS label (letters, digits, -): DHCP and mDNS take no
   -- other (a space or "!" was kept: D-O11)
   { "network.hostname", function(c, platform, warnings)
@@ -735,7 +755,14 @@ M.Derived = {
         or (platform.BlockFrames or Pi1.BlockFrames) * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
       local size = math.floor(sound.chunk_size / unit + 0.5) * unit
       size = math.min(math.max(size, unit), math.floor(M.row("sound.chunk_size").max / unit) * unit)
-      if size ~= sound.chunk_size then
+      -- (one core plays one channel: two chunks of it are the device's
+      -- queue, which Circle asserts to be a second at most)
+      local most = platform.MultiCore and size or math.floor(sound.sample_rate / 2 / unit) * unit
+      if size > most then
+        warnings[#warnings + 1] = ("sound.chunk_size: %d is over half a second at %d Hz: %d is used")
+          :format(sound.chunk_size, sound.sample_rate, most)
+        sound.chunk_size = most
+      elseif size ~= sound.chunk_size then
         warnings[#warnings + 1] = ("sound.chunk_size: %d is not a multiple of %d: %d is used")
           :format(sound.chunk_size, unit, size)
         sound.chunk_size = size
@@ -1040,7 +1067,15 @@ function M.load(path, platform)
     turn_off(root, M.SafeOff)
   end
   if system then
-    root = boot_mode(root and copy(root) or {}, level >= 1 and run(M.File, platform), platform, warn)
+    local own = level >= 1 and run(M.File, platform) or nil
+    root = boot_mode(root and copy(root) or {}, own, platform, warn)
+    if own then
+      -- the reset button's pin is the file's: C++ keeps this boot's for the
+      -- next power-on (the last good one's, a pin low for good, made every
+      -- boot a safe one, whatever the file said)
+      root.reset_button = type(root.reset_button) == "table" and root.reset_button or {}
+      root.reset_button.pin = lookup(own, "reset_button.pin")
+    end
   end
   local warnings = {}
   local c = resolve(root, platform, warnings)

@@ -21,6 +21,8 @@
 # Problems), the boot goes on, and the screen's UI is not loaded
 # (tests/cmd/noscreen.cmd).
 #
+# And a sound device, and Wi-Fi, that do not start: problems, and it goes on.
+#
 # Usage: tests/run-boot.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
 . "$(dirname "$0")/lib.sh"
@@ -136,6 +138,14 @@ printf '%s\n' "wait until 20000 require('main').settled" \
 	quit > "$OUT/boot-nosound.cmd"
 with_settings boot-nosound "$OUT/boot-nosound.cmd" -t 60 <<< 'sound = { device = "i2s", dac_i2c_address = 0x4c }' || STATUS=1
 check "no sound device: a problem" "$OUT/boot-nosound.log" 'lua: problem: sound: i2s .sound\.device. did not start: no sound'
+# Wi-Fi that does not start (QEMU has none): a problem too, not a halt. (Its
+# driver takes the card's controller in this build: the card is gone after)
+card
+printf '%s\n' "wait until 60000 (function() for _, p in ipairs(require('fault').problems) do if p.where == 'net' then return true end end end)()" \
+	"wait 500" "lua for _, p in ipairs(require('fault').problems) do print('problem: ' .. p.where .. ': ' .. p.text) end" \
+	"quit 0" > "$OUT/boot-nowifi.cmd"
+with_settings boot-nowifi "$OUT/boot-nowifi.cmd" -t 90 <<< 'network = { enabled = true, type = "wlan" }' || STATUS=1
+check "no Wi-Fi: a problem, no halt" "$OUT/boot-nowifi.log" 'lua: problem: net: Wi-Fi did not start'
 
 card	# back to the default settings
 exit $STATUS

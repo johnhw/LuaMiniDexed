@@ -92,6 +92,31 @@ check("a Pi that loses its RAM: normal, said", c.boot.mode_id == 0 and c.network
 c = mode("this is not Lua", nil, "return " .. Iron)
 check("a file that cannot run: the last good one's mode", c.boot.mode == "iron")
 
+-- The reset button's pin is the file's too (C++ keeps it for the next power-on)
+local Old = "return { reset_button = { pin = 5, hold = 500 } }"
+for level = 1, 3 do
+  c = mode("{ reset_button = { pin = 6 } }", { SafeLevel = level }, Old)
+  check("level " .. level .. ": the file's reset button", c.reset_button.pin == 6)
+  c = mode("{}", { SafeLevel = level }, Old)
+  check("level " .. level .. ": the file has none", c.reset_button.pin == nil)
+end
+c = mode("this is not Lua", { SafeLevel = 1 }, Old)
+check("a file that cannot run: the last good one's", c.reset_button.pin == 5)
+
+-- What stopped a boot, whatever the level
+c = mode("{ lua = { watchdog_stop = 1, watchdog_hardware = 1 }, spi = { clock_khz = 15 } }")
+check("watchdogs too short: held, said", c.lua.watchdog_stop == 100 and c.lua.watchdog_hardware == 5
+  and said("watchdog_stop: 1 is not 0") and said("watchdog_hardware: 1 is not 0"))
+check("an SPI clock in MHz", c.spi.clock_khz == 1000 and said("spi.clock_khz"))
+c = mode("{ lua = { watchdog_stop = 0, watchdog_hardware = 0 } }")
+check("watchdogs off", c.lua.watchdog_stop == 0 and c.lua.watchdog_hardware == 0 and not said("watchdog"))
+c = mode("{ sound = { sample_rate = 8000, chunk_size = 4096 } }", { MultiCore = false, AllToneGenerators = 1, Model = 1 })
+check("one core: at most half a second a chunk", c.sound.chunk_size == 3968 and said("chunk_size"))
+c = mode("{ midi_led = { pin = 35 }, controls = { buttons = { { pin = 50, click = 'home' }, { pin = 27, click = 'home' } } } }")
+check("the Pi's own pins", c.midi_led.pin == nil and #c.controls.buttons == 1 and said("midi_led.pin") and said("controls.buttons"))
+c = mode("{ sound = { device = 'i2s' }, spi = { bus = 6 }, controls = { buttons = { { pin = 27, click = 'home' } } } }")
+check("SPI 6's pins", said("SPI 6: pin 18 is also used by the I2S DAC") and #c.controls.buttons == 0)
+
 write(config.File, 'return { sound = { device = "i2s" } }')
 -- A safe boot does not keep its settings as the last good ones
 load(1, nil)

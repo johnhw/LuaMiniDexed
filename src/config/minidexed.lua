@@ -203,7 +203,7 @@ record = {
   patch = true,           -- with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was)
   save_on_stop = true,    -- once: a stop saves at once
   abort_on_panic = true,  -- a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept
-  reserve_mb = 96,        -- 16 to 4096; MB of memory left for everything else when the recording's is set aside
+  reserve_mb = 96,        -- 64 to 4096; MB of memory left for everything else when the recording's is set aside
 }
 
 -- Display: which one, its size in characters, what it shows; its own settings are in the section of its type
@@ -261,7 +261,7 @@ ssd1306 = {
 spi = {
   bus = nil,          -- 0 to 6; 0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none
   mode = 0,           -- 0 to 3
-  clock_khz = 15000,  -- 4 to 125000
+  clock_khz = 15000,  -- 1000 to 125000
 }
 
 -- ST7789 colour display on SPI (display.type = "st7789")
@@ -340,9 +340,9 @@ lua = {
   script_sysex_network = false,  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
   restore_modules = false,       -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
   late_note = 100,               -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never
-  watchdog_stop = 1000,          -- 0 to 10000; ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is)
+  watchdog_stop = 1000,          -- 0 to 10000; ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is); else 100 at least
   watchdog_reboot = 0,           -- 0 to 3600; s before the system reboots; 0: never
-  watchdog_hardware = 15,        -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off
+  watchdog_hardware = 15,        -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off; else 5 at least
   memory_limit = 0,              -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
 }
 

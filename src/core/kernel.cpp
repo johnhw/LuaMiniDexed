@@ -38,9 +38,11 @@ LOGMODULE ("kernel");
 
 // (microseconds, as CTimer::GetClockTicks)
 static const unsigned RecentResetMicros = 10000000;	// Lua stopped again within it: safe mode
+static const unsigned LuaFailedMicros = 10000000;	// Lua cannot run: the Pi restarts after it
 static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua asks not sooner
 static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2), whatever Lua asks
 static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
+static const unsigned MinHardwareWatchdogS = 5;		// (USB's start alone holds the main loop up to 2 s)
 static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
 static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
 
@@ -57,7 +59,10 @@ CKernel::CKernel (void)
 	m_nLuaStartTicks (0),
 	m_nStableStart (0),
 	m_bStable (false),
+	m_bSettled (false),
 	m_bLuaFailed (false),
+	m_pLuaFailed (0),
+	m_nLuaFailedTicks (0),
 	m_nUSBStart (0),
 	m_nLastAutoReset (0),
 	m_nHardwareWatchdogS (0),
@@ -330,16 +335,22 @@ void CKernel::Reset (bool bSafe)
 }
 
 // Nothing plays MIDI now (only the panics and the reset SysEx are taken,
-// in C++); the reset button or SysEx tries again
+// in C++). The Pi restarts LuaFailedMicros later (Run), a boot that failed,
+// so that a cause that stays makes safe boots; the reset button or SysEx
+// tries again before that
 void CKernel::LuaFailed (const char *pWhy)
 {
-	LOGERR ("%s: MIDI is not played (the reset button or SysEx tries again)", pWhy);
+	LOGERR ("%s: MIDI is not played. The Pi restarts in %u s (the reset button or SysEx tries again)",
+		pWhy, LuaFailedMicros / 1000000);
+	m_pDexed->GetEngine ()->Silence ();	// (no note off comes any more)
 	m_bLuaFailed = true;
+	m_pLuaFailed = pWhy;
+	m_nLuaFailedTicks = CTimer::GetClockTicks ();
 	CFaultLED::SetState (CFaultLED::StateFailed);
 }
 
 // A full reset; in safe mode if Lua stopped within 10 s of the last one. If
-// that stops within 10 s too, Lua is left stopped (LuaFailed).
+// that stops within 10 s too, the Pi restarts (LuaFailed).
 void CKernel::LuaStopped (void)
 {
 	// (64 bits: 32 wrapped every 71.6 min, and a stop then was "recent": E12)
@@ -389,6 +400,10 @@ void CKernel::Run (void)
 #ifdef LEAVE_QEMU_ON_HALT
 	m_nHardwareWatchdogS = 0;	// QEMU would restart at once
 #endif
+	if (m_nHardwareWatchdogS != 0 && m_nHardwareWatchdogS < MinHardwareWatchdogS)
+	{
+		m_nHardwareWatchdogS = MinHardwareWatchdogS;
+	}
 	if (m_nHardwareWatchdogS > CBcmWatchdog::MaxTimeoutSeconds)
 	{
 		m_nHardwareWatchdogS = CBcmWatchdog::MaxTimeoutSeconds;
@@ -471,6 +486,12 @@ void CKernel::Run (void)
 			md_reboot ();
 		}
 
+		if (   m_bLuaFailed
+		    && CTimer::GetClockTicks () - m_nLuaFailedTicks >= LuaFailedMicros)
+		{
+			CBootGuard::Reboot (m_pLuaFailed);
+		}
+
 		mScreen.Update ();		// (its own times: md_screen_stats)
 
 		// Running CBootGuard::StableSeconds: this boot worked (the count of
@@ -480,8 +501,24 @@ void CKernel::Run (void)
 		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::StableSeconds * 1000000)
 		{
 			m_bStable = true;
-			CBootGuard::Stable (m_Config.GetResetButtonPin ());
+			// (the pin is looked at at the next power-on. Low now, it may be
+			// so for good, its wire shorted or the pin another's: every
+			// boot would be a safe one)
+			unsigned nPin = m_Config.GetResetButtonPin ();
+			if (m_Lua.ResetButtonDown ())
+			{
+				LOGWARN ("The reset button (GPIO %u) is down: "
+					 "the next power-on does not look at it", nPin);
+				nPin = 0;
+			}
+			CBootGuard::Stable (nPin);
 			CLuaAPI::CallHook ("main", "stable");
+		}
+		if (   m_bStable && !m_bSettled && !m_bLuaFailed
+		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::SettledSeconds * 1000000)
+		{
+			m_bSettled = true;
+			CBootGuard::Settled ();
 		}
 
 		m_CPUThrottle.Update ();

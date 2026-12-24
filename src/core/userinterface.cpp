@@ -147,8 +147,10 @@ int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
 int CUserInterface::StartST7789 (const md_display_spec &S)
 {
 	static const unsigned MaxPixels = 480;		// (a side; the driver takes w x h x 2 bytes)
+	static const unsigned MinSPIkHz = 1000;		// (a clear is one call: at 100 kHz over 9 s, the hardware
+							// watchdog's 15 before the display is up)
 	if (   !IsSize (S) || S.dc == 0 || !IsPin (S.dc) || !IsPin (S.reset) || !IsPin (S.backlight)
-	    || S.select > 1 || S.spi_mode > 3 || S.spi_khz < 4 || S.spi_khz > 125000
+	    || S.select > 1 || S.spi_mode > 3 || S.spi_khz < MinSPIkHz || S.spi_khz > 125000
 	    || S.width == 0 || S.width > MaxPixels || S.height == 0 || S.height > MaxPixels)
 	{
 		return DisplayWrong;

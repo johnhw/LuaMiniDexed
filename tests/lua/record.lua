@@ -29,7 +29,7 @@ local Defaults = config.resolve({}).record
 local function cfg(t)
   local r = util.copy(Defaults)
   for k, v in pairs({ mode = "once", seconds = 1, target = "SD:", naming = "custom",
-                      path = Folder, save_on_stop = false, reserve_mb = 16 }) do r[k] = v end
+                      path = Folder, save_on_stop = false, reserve_mb = 64 }) do r[k] = v end
   for k, v in pairs(t or {}) do r[k] = v end
   return { record = r }
 end

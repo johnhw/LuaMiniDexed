@@ -43,6 +43,7 @@ local M = {}
 
 M.FirmwarePath = "SD:firmware/"         -- WLAN firmware
 M.WPAConfig = "SD:wpa_supplicant.conf"  -- WLAN networks
+M.UpWait = 30                           -- s: a network not up by then is a problem
 
 -- { a, b, c, d } (config.lua's "ip") as the natives' uint32_t, 0 if absent
 local function ip_u32(ip)
@@ -300,6 +301,21 @@ local function wifi_unset()
   return text ~= nil and text:find('ssid="my-ssid"', 1, true) ~= nil
 end
 
+-- Why the network may not be up M.UpWait s after its start (it still comes up
+-- when it can)
+local function not_up()
+  if cfg.network.type ~= "wlan" then
+    return ("no %s connection after %d s: the cable, or no address given (DHCP)"):format(cfg.network.type, M.UpWait)
+  end
+  local ssid = M.ssid()
+  if ssid then return ("Wi-Fi: connected to %s, but no address given (DHCP)"):format(ssid) end
+  local f = io.open(M.WPAConfig, "rb")
+  if not f then return ("Wi-Fi: no %s"):format(M.WPAConfig) end
+  f:close()
+  return ("Wi-Fi: not connected after %d s: the network's name and password in %s, or it is out of reach")
+         :format(M.UpWait, M.WPAConfig)
+end
+
 -- Starts the network device, if the settings say so. Returns true if it is
 -- started.
 function M.start(settings)
@@ -339,6 +355,15 @@ function M.start(settings)
               ip, mask, gw, dns, M.FirmwarePath, M.WPAConfig)
   native.md_watchdog_enable(was)
   started = result == 1
+  if started then
+    sched.after(M.UpWait * 1000, function()
+      if not init then fault.warn("net", not_up()) end
+    end).keep = true
+  else
+    fault.warn("net", (cfg.network.type == "wlan"
+      and "Wi-Fi did not start (network.type): is it on this Pi, and its firmware in " .. M.FirmwarePath .. "?"
+      or "the network did not start (network.type %s)"):format(cfg.network.type))
+  end
   return started
 end
 

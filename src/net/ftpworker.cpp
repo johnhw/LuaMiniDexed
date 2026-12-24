@@ -692,8 +692,8 @@ void CFTPWorker::Store(const char* pArgs)
 		return;
 
 	// The upload goes to NAME.md-tmp, which takes the file's place only when
-	// all of it has come (as NAME.md-old meanwhile, which lua/datafile.lua
-	// puts back if a power cut leaves only it): a transfer that fails or is
+	// all of it has come (as NAME.md-old meanwhile if it cannot be done at
+	// once: lua/datafile.lua puts that back if a power cut leaves only it): a transfer that fails or is
 	// never opened leaves the file as it was
 	// (a name of FatFs's 255 characters has no room for ".md-tmp": NET-14)
 	const char *pName = strrchr(Path, '/');
@@ -828,7 +828,12 @@ void CFTPWorker::Store(const char* pArgs)
 	{
 		const bool bExists = f_stat(Path, &Info) == FR_OK;
 		f_unlink(OldPath);
-		if (   (bExists && f_rename(Path, OldPath) != FR_OK)
+		// In one sector's write (circle-fatfs-replace.diff): a power cut
+		// between two renames left no kernel or config.txt to boot. By
+		// two where it cannot be: exFAT, a file marked read-only
+		if (bExists && f_replace(PartPath, Path) == FR_OK)
+			LOGNOTE("%s replaced", static_cast<const char*>(Path));
+		else if (   (bExists && f_rename(Path, OldPath) != FR_OK)
 		    || f_rename(PartPath, Path) != FR_OK)
 		{
 			LOGERR("Could not replace %s", static_cast<const char*>(Path));

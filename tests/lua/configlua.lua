@@ -226,7 +226,7 @@ function M.run(log)
     'controls.encoders: a table is not a list (16 at most) of { clock, data = pin, turn = "action" or { "action", ... }, [switch = pin], [resolution = resolution], [press_turn, click, double_click, long_press, hold, press, release = "action" or { "action", ... } (with a switch)], [hold_time = ms (with a switch)] }',
     'network.ip_address: "300.1.1.1" is not an IP address ("a.b.c.d")',
     'network.subnet_mask: a table is not an IP address ("a.b.c.d")',
-    "reset_button.pin: 0 is not a GPIO pin, 1-53",
+    "reset_button.pin: 0 is not a GPIO pin of the header, 1-27",
     (pf.AllToneGenerators == 1 and "engine.tone_generators: 99 is not 1"
      or ("engine.tone_generators: 99 is not 1 to %d: %d"):format(pf.AllToneGenerators, pf.AllToneGenerators)),
     ("engine.polyphony: 1000 is more than %d: %d"):format(pf.MaxNotes, pf.MaxNotes),

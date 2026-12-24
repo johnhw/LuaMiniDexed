@@ -228,7 +228,8 @@ CDevice *LogInsertDevice (CDevice *pDevice)
 
 unsigned md_heap_free (void)
 {
-	return (unsigned) (CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_ANY) / 1024);
+	// (what Lua and C++ allocate from; above 1 GB only a recording goes)
+	return (unsigned) (CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_LOW) / 1024);
 }
 
 unsigned md_log_read (char *pBuffer, unsigned nMax)

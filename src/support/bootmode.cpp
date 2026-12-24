@@ -167,10 +167,14 @@ void CBootMode::Settle (TMode Configured)
 	{
 		CBootGuard::SetRAMState (CBootGuard::RAMKept);
 	}
+	// (nor may the count the last unlocked boot left stay there: nothing
+	// would take it off a locked card, and every power-on would be a safe
+	// boot. This boot's is in RAM)
+	const bool bLock = Configured != Normal;
 	s_Mode = Configured;
-	Lock (Configured != Normal && !bNew);
-	CBootGuard::Commit ();
-	Lock (Configured != Normal);
+	Lock (bLock && !bNew && !CBootGuard::CardCounts ());
+	CBootGuard::Commit (bLock);
+	Lock (bLock);
 
 	if (s_bLocked)
 	{

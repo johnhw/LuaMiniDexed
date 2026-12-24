@@ -74,6 +74,7 @@ private:
 	CNetSubSystem *m_pNet;
 	CNetDevice *m_pNetDevice;
 	CBcm4343Device *m_WLAN;
+	bool m_bFailed;			// it did not start: not tried again until a reboot
 	CWPASupplicant *m_WPASupplicant;
 	bool m_bNetworkReady;
 	bool m_bNetworkInit;

@@ -101,21 +101,34 @@ what a file means) is Lua's.
   (`lua.watchdog_stop`, 1 s) with an error; it can reboot if Lua stays stuck. User code
   runs in the interpreter so that it can be interrupted.
 - If `main.tick()` itself fails: a full reset; again within 10 s, a reset in safe mode
-  (built-in modules only, no scripts); again, Lua stays stopped until the reset SysEx or
-  button. There is no C++ fallback that plays notes (decision 6).
+  (built-in modules only, no scripts); again, Lua stays stopped, and the Pi restarts 10 s
+  later unless the reset SysEx or button tries again first. That boot counts as one that
+  failed, so a cause that stays ends in a safe boot. There is no C++ fallback that plays
+  notes (decision 6).
 - A full reset closes the Lua state and boots it again as at power on (0.3 s on a Pi 4);
   the network and the console carry over. The engine keeps its state through it, so
   `synth.boot` puts every TG setting back at its default before the start-up performance
   (which may not load).
-- Lua's memory is capped below C++'s heap; running out restarts the Pi cleanly.
+- Lua's memory is capped below C++'s heap (both are below 1 GB, whatever the Pi has);
+  running out restarts the Pi cleanly.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
   one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
 - The boot-loop guard (`support/bootguard.h`): a halt restarts the Pi after 2 s, its
   message kept in the boot record on the card. Boots that do not last 60 s are counted,
   and the next is a safe boot (`config.lua`): after 2 of them level 1, the last good
   settings; after 3 level 2, those with the network and the HDMI screen off; after 4
-  level 3, every setting's default. One that ended with no reason written (a power cut) counts a half. The
-  reset button held at power-on asks for level 2.
+  level 3, every setting's default. One that ended with no reason written (a power cut) counts a half, as
+  does a reboot on purpose within 10 s of the boot (a script that reboots as it loads; several
+  deploys in a row take longer each). Power cuts alone stop at level 1 where a cut can be told
+  from a hang (the RAM page of `boot.mode`, below, on a Pi seen to keep it), and a settings file
+  changed since the last boot, by its size and date at power-on, starts the count again:
+  someone trying out settings or wires must not lose the screen and USB. Halts after the 60 s are counted apart, until a boot has
+  run 10 minutes. The reset button held at power-on asks for level 2; its pin is the settings
+  file's in a safe boot too, and is not kept if it is low once the boot is stable (shorted).
+  Where the card is locked the count is RAM's only, and one an earlier boot left on the card is
+  cleared as it is locked.
+- A WLAN device that did not start is left as it is, and not started again until a reboot:
+  Circle's driver halts if it is deleted then, or started twice.
 - The boot's mode (`boot.mode`, `support/bootmode.h`): in `readonly` and `iron` nothing
   writes to the card. It is locked in Circle's card driver from the first line of `main()`,
   and opened once the settings say `normal`, so what must write early (the boot record)
