@@ -166,7 +166,6 @@ CScreenConsole::CScreenConsole (void)
 	m_Blank (BlankNone),
 	m_nHistory (0),
 	m_nHistoryIn (0),
-	m_nHistoryFloor (0),
 	m_nPlaces (0),
 	m_nPanes (0),
 	m_nNextFrame (0),
@@ -1057,11 +1056,10 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 }
 
 // Whether a line of the history came since a log pane was cleared (the
-// counters wrap: differences, not sizes)
+// numbers wrap: a difference, not a size)
 bool CScreenConsole::IsKept (const TPane &rPane, const TLine &rLine) const
 {
-	return    (int) (rLine.Number - m_nHistoryFloor) >= 0
-	       && (int) (rLine.Number - rPane.Kept.Since) >= 0;
+	return (int) (rLine.Number - rPane.Kept.Since) >= 0;
 }
 
 // A line at the history's end; full, the oldest line of the pane (or the
@@ -1737,7 +1735,8 @@ void CScreenConsole::Clear (void)
 	m_LogLock.Acquire ();
 	m_nLogOut = m_nLogIn;
 	m_LogLock.Release ();
-	m_nHistoryFloor = m_nHistoryIn;
+	m_nHistory = 0;
+	memset (m_nPrinted, 0, sizeof m_nPrinted);
 	ClearCells (0, NormalAttr);
 	for (unsigned i = 1; i <= m_nPanes; i++)
 	{

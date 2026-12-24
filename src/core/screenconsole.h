@@ -361,7 +361,6 @@ private:
 	unsigned m_nHistory;			// lines there
 	unsigned m_nPrinted[MaxPanes + 1];	// of them, those of each pane (0: the log)
 	unsigned m_nHistoryIn;			// lines ever added
-	unsigned m_nHistoryFloor;		// the lines before it are forgotten (Clear)
 	// each pane's place, kept while a layout has fewer panes: a line
 	// printed to a pane is shown by the pane in its place, not by another
 	// (m_PlaceId: a new one for each new place)
