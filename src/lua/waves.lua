@@ -365,11 +365,12 @@ function M.define(name, harmonics, params, label, harmonics2)
     end
     if not id then return nil, "no wave id free" end
   end
-  local w = { id = id, name = name, label = label or name, params = params, harmonics = harmonics,
-        harmonics2 = harmonics2, morph = harmonics2 ~= nil or nil,
-        gen = (old and old.gen or 0) + 1,
-        owner = require("hooks").owner_now() or (old and old.owner) }
   changed()
+  -- (gen: never one a wave of this id had before, even one released since,
+  -- whose tables are still in the cache: key_of)
+  local w = { id = id, name = name, label = label or name, params = params, harmonics = harmonics,
+        harmonics2 = harmonics2, morph = harmonics2 ~= nil or nil, gen = M.generation,
+        owner = require("hooks").owner_now() or (old and old.owner) }
   if old then
     for i, x in ipairs(M.List) do if x == old then M.List[i] = w end end
   else

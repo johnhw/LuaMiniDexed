@@ -182,8 +182,8 @@ quarters there, a quarter at `socmaxtemp`), so the Pi cools, and gives them back
 once it is 3 °C cooler. It also takes a quarter of the notes away whenever an audio
 chunk takes over 90% of its time at full speed, and gives them back step by step
 after 30 s of easy chunks. If the Pi slows all the same (its supply too low slows it
-too, with no warning), it halves the notes per TG until the CPU is back at full
-speed. Each change is logged, with its reason: dropped notes rather than broken-up
+too, with no warning), it halves the notes per TG until the CPU has been back at full
+speed for 5 s. Each change is logged, with its reason: dropped notes rather than broken-up
 sound. The thresholds are the module's (`cpuguard.Warm`, `cpuguard.Busy` and the
 others in `lua/cpuguard.lua`), set in `modules`. A heatsink is still worth fitting for a
 warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
@@ -1661,20 +1661,21 @@ and a route.
 - **Per TG**, in the units a performance file has: `cutoff`, `resonance`, `filter.drive`,
   `overdrive` (0-60 dB),
   `reverb_send`, `delay_send` (0-99), `volume`, `pan` (0-127), `detune` (cents),
-  `portamento.time`, `pitch_bend.range`, `mod_wheel.range`, `polyphony` and the other
-  numeric TG settings; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`
+  `portamento.time`, `pitch_bend.range`, `mod_wheel.range` and the other
+  numeric TG settings but `polyphony`; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`
   (a wave's amount moved from the voice's own, -99 to 99); `op1.gain` to `op6.gain`
   (an operator's level, -99 to 99 steps of 0.75 dB: a tremolo or a fade of one
   operator, a carrier's loudness or a modulator's brightness). These move at audio rate.
-- **A voice parameter** (`"op3.level"`, `"voice.feedback"`) or `delay_ms`: set every
-  5 ms in their own steps, so use them for slow movement.
+- **A voice parameter** (`"op3.level"`, `"voice.feedback"`; not `"op3.wave"`) or
+  `delay_ms`: set every 5 ms in their own steps, so use them for slow movement.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
-  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
+  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
+  compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
 
 `poly_aftertouch` is the pressure of the hardest-pressed key held: one value for the
 channel, or for every channel without `channel`. A change made while a route moves a
-target (from the menu or a CC) becomes its new setting, and saving the performance
-saves the settings, not the modulated values. A MIDI System Reset sets the matrix
+target (from the menu or a CC) becomes its new setting, and saving the performance or
+the voice saves the settings, not the modulated values. A MIDI System Reset sets the matrix
 back to the current performance's (what a script set goes). At most 64 targets move at audio rate at once.
 
 For a slow drift, an LFO of shape `smooth` at a low rate: `{ shape = "smooth", rate =

@@ -252,6 +252,7 @@ local function clamp(v) return v < 0 and 0 or v > 127 and 127 or v end
 
 -- Moves e's parameter for a CC's value (above)
 local function move(e, v)
+  synth.settle(e.t.tg == "all" and 1 or e.t.tg or 1, e.t.name)  -- (its setting, not as a route moves it)
   local p = position(e)
   -- in control: nothing else has moved the parameter since this CC did
   local held = p ~= nil and e.left ~= nil and abs(p - e.left) <= 1
@@ -259,6 +260,8 @@ local function move(e, v)
     local delta = e.mode == "relative" and (v < 64 and v or v - 128) or v - 64
     local base = (held and e.pos) or p or e.pos or 64
     v = clamp(base + delta)
+    -- (detune's CC 0 is none, not the lowest: turned down past it, it jumped)
+    if v == 0 and e.t.control == targets.Controls.detune then v = 1 end
     e.pos = v
   elseif M.pickup and p ~= nil and not held then
     local last = e.last

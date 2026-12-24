@@ -15,7 +15,9 @@
 --                                  voice's (-99 to 99), the master volume
 --                                  (0-127)
 --   "tg3.cutoff", "all.cutoff"     TG 3's, every TG's (any of the above)
---   "reverb.size", "eq.low_gain"   an effect parameter (fx.lua)
+--   "reverb.size", "eq.low_gain"   an effect parameter (fx.lua); the master
+--                                  compressor's: "master.compressor.ratio"
+--                                  ("compressor.ratio" is a TG's)
 --   "performance.select_channel"   a setting (configschema.lua), as
 --                                  config.set changes it
 --
@@ -186,7 +188,8 @@ function Kinds.setting(name)            -- a TG setting of the performance file
       return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
          min = numeric and row.min or nil, max = numeric and row.max or nil,
          whole = row[2] == "number",
-         curve = numeric and curve_of(name) or nil,
+         -- (polyphony: the engine takes none from a curve, as each change ends notes)
+         curve = numeric and name ~= "polyphony" and curve_of(name) or nil,
          get = function(tg) return S().get(tg, name) end,
          set = function(tg, v) return S().set(tg, name, v) end }
     end
@@ -289,7 +292,8 @@ function Kinds.voice(name)              -- a parameter of the TG's voice
 end
 
 function Kinds.effect(name)             -- an effect's parameter
-  local e, p = name:match("^([%w_]+)%.(.+)$")
+  -- ("compressor.threshold" is the TGs': the master's by a name of its own)
+  local e, p = name:gsub("^master%.compressor%.", "compressor."):match("^([%w_]+)%.(.+)$")
   local effect, param = require("fx").find(e, p)
   if not param then return nil end
   local fx = require "fx"

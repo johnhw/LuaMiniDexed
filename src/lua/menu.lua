@@ -533,6 +533,9 @@ end
 local now_record = {}
 local function show_value(event, V)
   local it, up, tg = shown_where()
+  if event == StepDown or event == StepUp then
+    S.settle(tg)                        -- (a step from the setting, not as a route moves it)
+  end
   local r = V.get(now_record, it, up, tg)
   if not r then                         -- (a path that is no target)
     if Redraw[event] then screen(parent_name(), it.name, "?", false, false) end
@@ -588,7 +591,10 @@ end
 local function undo_all(t)
   local function capture()
     local values = {}
-    for tg = 1, s.tgs do values[tg] = t.get(tg) end
+    for tg = 1, s.tgs do
+      S.settle(tg, t.name)              -- (a route's: its setting)
+      values[tg] = t.get(tg)
+    end
     return values
   end
   local function apply(values)

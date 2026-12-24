@@ -534,8 +534,8 @@ modmatrix.route { source = "mod_wheel", target = "op2.amount", depth = 79, tg = 
 ```
 
 An LFO or a curve can be the source in the same way (see [Modulation](#modulation)).
-`synth.amount_offset(tg, op, x)` sets the offset directly. Loading a voice puts it back
-to 0.
+`synth.amount_offset(tg, op, x)` sets the offset directly. Loading a voice or a System
+Reset puts it back to 0.
 
 **A second LFO.** The voice's own LFO moves pitch and amplitude; a matrix LFO on
 `opN.gain` moves one operator's level, so a modulator's can sweep the brightness while
@@ -768,14 +768,15 @@ audio-rate form:
 - per TG: every numeric TG setting the engine takes, in the units a performance file
   has: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
   (0-127), `detune` (cents), `portamento.time`, `pitch_bend.range`,
-  `mod_wheel.range`, `polyphony` and the rest. Whole-number settings move in whole
+  `mod_wheel.range` and the rest, but `polyphony`. Whole-number settings move in whole
   steps. Also `pitch_bend` (the wheel, -1 to 1), `op1.amount` to `op6.amount` (a
   wave's amount moved from the voice's own, -99 to 99) and `op1.gain` to `op6.gain`
   (an operator's level, -99 to 99 steps of 0.75 dB; `synth.op_gain(tg, op, x)` sets
   it directly). `tg = 2`, or a name such as
   `"tg2.cutoff"`, picks the TG: a curve moves one, so it must say which;
 - global: `master_volume` (0-127), and any effect parameter by its path, in its own
-  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
+  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
+  compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
 
 ### Modulation
 

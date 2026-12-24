@@ -231,6 +231,7 @@ function M.set(path, value, step)
   for _, tg in ipairs(tgs) do
     local v, ok, err = value, nil, nil
     if step then
+      if tg then synth.settle(tg, t.name) end      -- (from the setting, not as a route moves it)
       local now = t.get and t.get(tg)
       v = type(now) == "number" and now + step or nil
     end

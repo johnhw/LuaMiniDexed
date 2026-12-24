@@ -56,6 +56,13 @@ local function midi() return require "midi" end   -- (midi requires this module)
 
 local M = {}
 
+-- synth.settle([tg [, name]]): the settings and voice parameters a
+-- modulation route moves in steps (every TG's, a TG's or the one named) back as they
+-- were set, until its next update: before they are read to be kept, stepped or
+-- compared, or set (a value set that is the modulated one was not seen as a
+-- change). modmatrix.lua's, once it is loaded (it requires this module).
+function M.settle() end
+
 local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
 
 local Omni, Disabled = channels.Omni, channels.Disabled
@@ -344,6 +351,7 @@ end
 function M.voice_load(tg, voice, ext)
   local s = state(tg)
   if not s then return no_tg(tg) end
+  M.settle(tg)
   native.md_tg_voice_load(tg, voice)            -- (the extension reset)
   if ext then
     for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
@@ -356,6 +364,7 @@ end
 -- first; new if nil), and whether any operator has one (all 0 for an
 -- inactive TG)
 function M.voice_ext(tg, out)
+  M.settle(tg)
   out = out or ffi.new("uint8_t[?]", 6 * ExtSize)
   local any = false
   for op = 1, 6 do
@@ -369,6 +378,7 @@ end
 -- A TG's voice into out (voices.VoiceSize bytes; new if nil): INIT VOICE
 -- for an inactive TG
 function M.voice_bytes(tg, out)
+  M.settle(tg)
   out = out or ffi.new("uint8_t[?]", voices.VoiceSize)
   ffi.copy(out, voice_of(tg) or voices.InitVoice, voices.VoiceSize)
   return out
@@ -390,6 +400,7 @@ end
 function M.voice_update(tg, voice, ext)
   local s = state(tg)
   if not voice_of(tg) then return no_tg(tg) end
+  M.settle(tg)
   local moved = false
   -- (the extension first: a TX81Z operator's sets the DX7's mode, coarse and
   -- fine, which are the voice's to say)
@@ -452,7 +463,8 @@ function M.silence(tg)
 end
 
 -- The modulation of an operator's amount (a blend's: waves.lua), -99 to
--- 99, added to every note's; never saved, and 0 again at a voice load.
+-- 99, added to every note's; never saved, and 0 again at a voice load or a
+-- System Reset.
 -- The "opN.amount" curve targets (modmatrix) set it too.
 function M.amount_offset(tg, op, x)
   if not state(tg) then return no_tg(tg) end
@@ -463,7 +475,7 @@ end
 
 -- An operator's gain, -99 to 99 steps of 0.75 dB (-74 to +74 dB) added to
 -- its level in every note (after its envelope); never saved, and 0 again
--- at a voice load. The "opN.gain" curve targets (modmatrix) set it too:
+-- at a voice load or a System Reset. The "opN.gain" curve targets (modmatrix) set it too:
 -- a tremolo, a fade or a crossfade of one operator, at audio rate.
 function M.op_gain(tg, op, x)
   if not state(tg) then return no_tg(tg) end
@@ -471,6 +483,17 @@ function M.op_gain(tg, op, x)
   native.md_tg_op_gain(tg, op, math.floor(x))
   return true
 end
+
+-- A System Reset: none of a script's gains and amount offsets is left (an
+-- operator, or a whole TG, silent until its next voice)
+hooks.on_release("operators", nil, function()
+  for tg = 1, active do
+    for op = 1, 6 do
+      native.md_tg_op_gain(tg, op, 0)
+      native.md_tg_op_amount_offset(tg, op, 0)
+    end
+  end
+end)
 
 -- One operator's extension (ExtSize bytes; all 0: none)
 function M.op_ext(tg, op, bytes)
@@ -642,6 +665,7 @@ function M.voice_set(tg, path, value)
   local s, op, f = state(tg), M.voice_field(path)
   if not op then return nil, tostring(path) .. " is not a voice parameter" end
   if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
+  M.settle(tg, path)
   value = clamp(whole(value), 0, voices.field_max(f))   -- (held to its range)
   if f.ext then
     if op == 0 then op = 1 end  -- (the voice's own: OP1's block)
@@ -724,6 +748,7 @@ end
 -- characters above 126 become spaces
 function M.sysex_voice_load(tg, msg)
   if not state(tg) then return end
+  M.settle(tg)                          -- (here, for it uses write_buf)
   ffi.copy(write_buf, msg + 6, OpsOn)
   write_buf[OpsOn] = 0
   for i = NameOffset, NameOffset + NameSize - 1 do
@@ -755,6 +780,7 @@ end
 function M.voice_dump(tg, out)
   local s = tgs[tg]
   if not s then return end
+  M.settle(tg)
   ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, OpsOn)
   out[0], out[1], out[2], out[3], out[4], out[5] = voices.voice_header(channels.sysex(s.channel))
   out[6 + OpsOn], out[7 + OpsOn] = checksum(out, 6, OpsOn), 0xF7
@@ -819,6 +845,7 @@ end
 -- An extension message (checked: M.ext_stride) given to a TG's voice
 function M.sysex_ext_load(tg, msg, stride)
   if not state(tg) then return end
+  M.settle(tg)
   ext_read(msg + 7, stride)
   trace.write("synth", "ext_load tg=%d", tg)
   for op = 1, 6 do op_ext_set(tg, op, ext_buf + (op - 1) * ExtSize) end
@@ -960,6 +987,7 @@ end
 -- bank's sidecar (voices.store); the TG then has that bank and voice.
 -- Returns true, or nil and an error.
 function M.store_voice(tg, bank, n)
+  M.settle(tg)
   local v = voice_of(tg)
   if not v then return no_tg(tg) end
   local ext, any = M.voice_ext(tg)
@@ -1007,9 +1035,13 @@ function M.underruns() return native.md_audio_underruns() end
 -- TG's voice (its default: the engine has applied every parameter's) and
 -- compressor (as the settings may force it). A start-up performance that
 -- does not load leaves this, which is the empty performance's state.
+-- After a full reset the engine has what was set before it: every setting and
+-- controller is put back at its default first.
+local reset_tgs                 -- (below: M.Bindings first)
 function M.boot(cfg)
   M.set_master_volume(cfg.sound.master_volume)
   require("fx").start(cfg)
+  if (MINIDEXED_START or 1) > 1 then reset_tgs() end
   for tg = 1, active do
     local s = tgs[tg]
     M.voice_select(tg, s.voice)
@@ -1203,6 +1235,17 @@ do
   end
 end
 
+function reset_tgs()
+  for tg = 1, native.md_tg_max() do
+    for _, b in ipairs(M.Bindings) do
+      local values = {}
+      for i, path in ipairs(b) do values[i] = perf.by_path[path][3] end
+      b.set(tg, unpack(values, 1, #b))
+    end
+    if tg <= active then native.md_tg_reset_controllers(tg) end
+  end
+end
+
 -- Sets a TG setting by its path, as a performance file has it ("voice",
 -- 1-32; "channel", 1-16, "omni" or "off"; "portamento.mode", "full_time";
 -- a number is kept to the setting's range). Returns true, or nil and why
@@ -1215,6 +1258,7 @@ function M.set(tg, path, v)
   if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
   local s = state(tg)
   if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
+  M.settle(tg, path)
   trace.write("synth", "tg_set tg=%d %s=%s", tg, path,
         type(value) == "table" and "{...}" or tostring(value))
   local b, i = e[1], e[2]

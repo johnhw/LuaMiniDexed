@@ -350,7 +350,8 @@ local function effects(section)
   local list = {}
   for _, effect in ipairs(fx.effects) do
     if effect.section:match("^(.*)%.[%w_]+$") == section then
-      local menu = { prefix = effect.name .. "." }
+      -- ("compressor.ratio" is a TG's: targets.lua)
+      local menu = { prefix = (effect.name == "compressor" and "master." or "") .. effect.name .. "." }
       for i, param in ipairs(effect.params) do menu[i] = { fx.label(param.name), param.name } end
       for _, other in ipairs(effects(effect.section)) do menu[#menu + 1] = other end
       list[#list + 1] = { fx.label(effect.name), menu = menu }

@@ -31,7 +31,8 @@
 --                                its fade; then done(ok, why)), the rest at once
 --   checkpoint.save(slot)        take(), kept as slot (a number or a name)
 --                                and written to SD:/checkpoints/<slot>.lua
---                                over the next main-loop passes
+--                                over the next main-loop passes (one
+--                                being loaded: once it is)
 --   checkpoint.load(slot)        restores slot: as kept, else from its file.
 --                                true, or nil and an error
 --   checkpoint.text(cp)          as Lua source (what save writes)
@@ -49,6 +50,7 @@ local native = require "native"
 local config = require "config"
 local fault = require "fault"
 local performance = require "performance"
+local sched = require "sched"
 local synth = require "synth"
 local tuning = require "tuning"
 local util = require "util"
@@ -113,6 +115,10 @@ function M.save(slot)
   local file
   slot, file = path(slot)
   if not slot then return nil, file end
+  if performance.loading() then         -- (half of each now: once it is loaded)
+    sched.after(20, M.save, slot).keep = true
+    return true
+  end
   local cp = M.take()
   slots[slot] = cp
   lfs.mkdirs(M.Dir)

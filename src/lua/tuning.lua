@@ -39,6 +39,7 @@ local log = util.logger("tuning")
 local M = {}
 
 local tables = {}               -- [tg] = { [0..127] = Hz } (nil: equal)
+local sent = {}                 -- [tg] = the table as MTS messages made it (nil: none since M.set)
 local cents_offset = 0
 local base_offset = 0           -- the setting (tuning.offset)
 local hz_buf = ffi.new("double[128]")
@@ -207,6 +208,7 @@ function M.set(tg, hz)
   if type(tg) ~= "number" or tg < 1 or tg > native.md_tg_max() then
     return nil, ("TG%s: not a TG"):format(tostring(tg))
   end
+  sent[tg] = nil
   if hz then
     for n = 0, 127 do hz_buf[n] = hz[n] end
     native.md_tg_tuning(tg, hz_buf)
@@ -265,12 +267,14 @@ end
 -- active later too
 local function apply_changes(changes)
   for tg = 1, native.md_tg_max() do
-    local t = M.get(tg)
+    local t, up = sent[tg] or M.get(tg), {}
     for n, hz in pairs(changes) do t[n] = hz end
-    for n = 1, 127 do           -- kept ascending
-      if t[n] < t[n - 1] then t[n] = t[n - 1] end
+    up[0] = t[0]
+    for n = 1, 127 do           -- (played ascending; t as sent: a note put
+      up[n] = math.max(t[n], up[n - 1])         -- back puts back those it moved)
     end
-    M.set(tg, t)
+    M.set(tg, up)
+    sent[tg] = t
   end
 end
 

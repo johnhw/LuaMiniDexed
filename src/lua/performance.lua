@@ -118,7 +118,7 @@ end
 
 local function request(kind, arg, done)
   local was = pending[kind]
-  pending[kind] = { arg = arg, done = done, owner = hooks.owner_now() }
+  pending[kind] = { kind = kind, arg = arg, done = done, owner = hooks.owner_now() }
   if was then finish(was, nil, "another was asked for") end
 end
 
@@ -219,6 +219,17 @@ function M.busy()
   return false
 end
 
+-- A performance is being loaded, or waits to be: the settings are part the
+-- old one's, part the new one's (so not to be kept: M.capture)
+local Loads = { apply = true, first = true, select = true, delete = true }      -- (delete: the first one)
+function M.loading()
+  if startup or doing and Loads[doing.kind] then return true end
+  for kind in pairs(Loads) do
+    if pending[kind] then return true end
+  end
+  return false
+end
+
 ---------------------------------------------------------------------------
 -- Requests
 
@@ -312,7 +323,8 @@ end
 function M.program(pgm)
   strace("program_perf pgm=%u", pgm)
   if st.select_channel ~= Disabled then
-    if valid(pgm + 1) then M.select(pgm + 1) end
+    -- (a bank just chosen is listed in a later pass: do_select looks there)
+    if pending.bank or valid(pgm + 1) then M.select(pgm + 1) end
     S.parameter_changed()
   end
 end
@@ -347,7 +359,6 @@ end
 -- way the controllers come to rest: a wheel left up does not carry its
 -- modulation into the new performance.
 local function quiet()
-  local midi = require "midi"   -- (midi.lua requires this module)
   local ms = M.fade_ms
   if ms > 0 then
     native.md_fade_set(0, ms)
@@ -357,7 +368,12 @@ local function quiet()
     while native.md_fade_get() > 0 and now() < limit do
       yield("fade out")
     end
-    midi.panic()
+    -- (not midi.panic: C++ takes that for the player's, and aborts a
+    -- recording's save: record.abort_on_panic)
+    for t = 1, native.md_tg_count() do
+      native.md_tg_reset_controllers(t)
+      S.silence(t)
+    end
     native.md_fx_clear()
   else
     for t = 1, native.md_tg_count() do native.md_tg_reset_controllers(t) end
@@ -588,7 +604,8 @@ local function apply_tg(t, tg)
   for _, b in ipairs(S.Bindings) do
     local values = {}
     for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
-    local _, why = b.set(t, unpack(values, 1, #b))
+    -- (one that fails is said, and does not stop the rest: half a performance)
+    local _, _, why = fault.call("performance: " .. b[1], b.set, t, unpack(values, 1, #b))
     if why and playing then
       if b[1] == "bank" then
         S.bank_select(t, 1)
@@ -618,7 +635,9 @@ local function apply(p)
     yield("apply TG")
   end
 
-  for _, section in ipairs(M.Sections) do section.apply(p[section[1]]) end
+  for _, section in ipairs(M.Sections) do
+    fault.call("performance: " .. section[1], section.apply, p[section[1]])
+  end
   -- back in if faded at all (performance.fade_ms set to 0 while it
   -- loaded left it silent)
   if native.md_fade_get() < 1 then native.md_fade_set(1, M.fade_ms) end
@@ -702,11 +721,14 @@ end
 -- were) and is logged: nil, why and true (said) then.
 local function load_current()
   st.loaded_bank = st.bank
-  local p, err = load_file(st.path)
+  local file = tostring(st.path):match("[^/]*$")
+  local ok, p, err = fault.call("performance: " .. file, load_file, st.path)
   if p then
     apply(p)
-  else
-    fault.warn(tostring(st.path):match("[^/]*$"), err)
+  elseif ok then
+    fault.warn(file, err)
+  else                                  -- (said; nothing is applied yet)
+    p, err = nil, "failed"
   end
   ensure_playable()
   if not p then return nil, err, true end
@@ -848,9 +870,13 @@ function M.load_tg(t, path, done)
   local tg
   tg, err = require("perfjson").read(text, "tg")
   if not tg then return nil, err end
-  local root = M.capture()
-  root.tg[t] = tg
-  return M.apply_table(root, nil, done)
+  -- (captured when its turn comes: not half of a performance being loaded)
+  request("apply", { function()
+    local root = M.capture()
+    root.tg[t] = tg
+    return root
+  end }, done)
+  return true
 end
 
 -- Applies a performance file's table (M.capture's, or one a script made),
@@ -912,6 +938,13 @@ local function do_save_new(name)
   return true
 end
 
+-- The number of the bank's first performance, or nil
+local function first_valid()
+  for i = 1, perf.PerBank do
+    if valid(i) then return i end
+  end
+end
+
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
 local function do_delete(arg)
@@ -932,7 +965,6 @@ local function do_delete(arg)
   yield("remove file")
 
   local current = path == st.path
-  if current then set_performance(1) end
   st.perfs.names[id], st.perfs.files[id] = nil, nil
   if id == st.perfs.last then
     -- the one before it that is there
@@ -942,7 +974,15 @@ local function do_delete(arg)
     end
     st.perfs.last = last
   end
-  if current then load_current() end            -- (else the one playing stays, edits and all)
+  if current then                               -- (else the one playing stays, edits and all)
+    local first = first_valid()
+    if first then
+      set_performance(first)
+      load_current()
+    else                        -- (none left: what plays plays on, with no file)
+      st.path = nil
+    end
+  end
   return true
 end
 
@@ -979,10 +1019,7 @@ end
 -- The first performance of the bank listed, unless one was asked for meanwhile
 local function do_first()
   if pending.select then return nil, "another was asked for", true end
-  local id = 1
-  for i = 1, perf.PerBank do
-    if valid(i) then id = i break end
-  end
+  local id = first_valid() or 1
   strace("perf_set id=%u", id)
   return do_select(id)
 end
@@ -996,8 +1033,9 @@ local function do_write(w)
 end
 
 local function do_apply(arg)
-  local where = arg[2]
-  apply(prepare(arg[1], "performance"))
+  local root, where = arg[1], arg[2]
+  if type(root) == "function" then root = root() end    -- (M.load_tg)
+  apply(prepare(root, "performance"))
   ensure_playable()
   if where then
     if where.bank ~= st.bank then set_bank(where.bank) end
@@ -1026,7 +1064,7 @@ M.Requests = {
 local function next_job()
   if startup then
     startup = false
-    return {}, load_current
+    return { kind = "select" }, load_current
   end
   for _, r in ipairs(M.Requests) do
     local kind, fn = r[1], r[2]

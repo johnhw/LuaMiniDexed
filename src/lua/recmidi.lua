@@ -14,11 +14,13 @@
 --   recmidi.pause()            no more kept (what is kept stays)
 --   recmidi.stop()             no more kept, and forgotten
 --   recmidi.count()            the messages kept
---   recmidi.smf(from, to, rate)  the Standard MIDI File, as a string, of what
+--   recmidi.smf(from, to, rate [, tgs [, step]])  the Standard MIDI File, as a string, of what
 --                              was kept between frames from and to (what the
 --                              WAV holds), its time 0 the WAV's first sample:
 --                              the input's track if it was kept, then the
---                              TGs' if they were
+--                              TGs' if they were (tgs: how many). step, if
+--                              given, is called every M.StepEvents events
+--                              (to yield: a full log's takes a second)
 --
 -- The file: format 1, SMPTE time, 25 frames a second of 40 ticks (a tick a
 -- millisecond: absolute time with no tempo map, as a DAW lines it up with
@@ -56,6 +58,7 @@ local floor = math.floor
 local M = {}
 
 M.Capacity = 131072             -- messages kept (16 bytes each: 2 MB)
+M.StepEvents = 1024             -- events between two calls of smf's step
 
 ffi.cdef [[
 typedef struct md_recmidi_event
@@ -168,10 +171,22 @@ local function meta(kind, text)
   return "\255" .. string.char(kind) .. vlq(#text) .. text
 end
 
+-- smf's step, called now and then: once every M.StepEvents calls
+local step_fn, step_left = nil, 0
+local function tick_step()
+  if not step_fn then return end
+  step_left = step_left - 1
+  if step_left <= 0 then
+    step_left = M.StepEvents
+    step_fn()
+  end
+end
+
 -- A track: its events, { tick, bytes } in order
 local function track(list)
   local out, last = {}, 0
   for i = 1, #list do
+    tick_step()
     local t = list[i][1]
     out[#out + 1] = vlq(t - last)
     out[#out + 1] = list[i][2]
@@ -187,6 +202,7 @@ end
 local function closing(list, tick)
   local h, port = held.new(), 0
   for _, e in ipairs(list) do
+    tick_step()
     local status, d1, d2, d3 = e[2]:byte(1, 4)
     if status == 0xFF and d1 == 0x21 then
       port = d3
@@ -235,6 +251,7 @@ local function tg_lists(from, to, count)
   n = native.md_record_tg_log_read(log, n)
   local char = string.char
   for i = 0, n - 1 do
+    tick_step()
     local e = log[i]
     local tg = e.tg + 1
     local list = lists[tg]
@@ -279,13 +296,15 @@ local function tg_lists(from, to, count)
   return lists
 end
 
-function M.smf(from, to, rate, tg_count)
+function M.smf(from, to, rate, tg_count, step)
+  step_fn, step_left = step, M.StepEvents
   local list = { { 0, meta(3, "MIDI in") } }
   local ports, names = {}, {}
   local port = nil
   local body = {}
   -- what falls in [from, to), from the oldest kept (in order of time: capture)
   for k = count - M.count(), count - 1 do
+    tick_step()
     local slot = k % M.Capacity
     local e = buf[slot]
     if e.frame >= from and e.frame < to then

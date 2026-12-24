@@ -174,6 +174,11 @@ hooks.on("tick", function()
   last = pos
 end)
 
+-- Armed, then a DAW's start: from its first beat (the beat goes back to 0)
+hooks.on("tempo.start", function()
+  if state == "armed" then start = 0 end
+end)
+
 ---------------------------------------------------------------------------
 -- The controls
 
