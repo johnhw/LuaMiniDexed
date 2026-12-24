@@ -5,14 +5,14 @@ needs programming. [Going further](#going-further), at the end, leads on to
 the rest.
 
 A few words first. MiniDexed is a Yamaha DX7-style FM synthesizer, many
-times over: it runs many *tone generators* (TGs) at once (32 on a Pi 4 or 5 by
-default, up to 64; 8 on a Pi 2 or 3), each one a
+times over: it runs many *tone generators* (TGs) at once (16 on a Pi 4 as the
+card comes, up to 64; 32 on a Pi 5, 8 on a Pi 2 or 3), each one a
 synth of its own. A *voice* is one sound, as on a DX7. A *performance* says
 what every TG plays: its voice, its MIDI channel, its volume and so on.
 
 ## What you need
 
-- **A Raspberry Pi.** A Pi 4 or 5 is best (32 TGs). A Pi 2, 3 or Zero 2
+- **A Raspberry Pi.** A Pi 4 or 5 is best. A Pi 2, 3 or Zero 2
   plays 8 TGs, and a Pi 1 or the first Zero plays one.
 - **A microSD card,** 8 GB or more. Everything on it is erased.
 - **The Pi's power supply.**
@@ -122,7 +122,21 @@ log on the screen, Shift+Page Up and Down change program, as Page Up and Down do
   a web browser, and copy them to the card. It is in
   `MiniDexed-VERSION-editor.zip`: see [The patch editor](patch_editor.md).
 
-## 5. Use your knobs (MIDI learn)
+## 5. Keep what you just played
+
+The card comes set to record all the time, in memory: the last 15 minutes are always
+there (less on a Pi with little memory). When something good happened, open **Record** in
+the menus and choose **Save**. The sound, with its MIDI and the performance, goes to
+`recordings/` on the card, or on a USB drive if one is plugged in.
+
+**While it saves you hear nothing:** the sound is muted, for about half a minute if all 15
+minutes are there, and notes are not played. The display and the HDMI screen show how
+far it is, and a MIDI LED, if you have one, stays lit. Then it records again, from
+empty. A panic (All Notes Off) stops a save, and nothing is lost: save again. To do
+without it, set `mode = "off"` under `record = {`; see
+[Recording](configuring.md#recording).
+
+## 6. Use your knobs (MIDI learn)
 
 Many controllers already do something: the mod wheel, volume (CC 7), pan
 (10), expression (11), sustain (64), filter resonance (71) and cutoff (74),
@@ -139,6 +153,26 @@ jobs:
 MIDI → Learnt CCs lists them; choosing one forgets it. They are kept on the
 card. See [MIDI learn](configuring.md#midi) for endless encoders and for
 knobs that jump.
+
+## Wi-Fi
+
+The network is on, and needs only your Wi-Fi's name and password:
+
+1. Put the card in your computer and open `wpa_supplicant.conf` in a text editor.
+2. Put your network's name for `my-ssid` and its password for `my-password`. Keep the
+   quotes. Capitals matter.
+3. Change `country=GB` to your country's two letters (`US`, `DE`, `JP`...).
+4. Save, put the card back and power the Pi on. About ten seconds later the display shows
+   the Pi's address, and the HDMI dashboard's Network panel keeps it.
+
+It joins WPA2 networks, at 2.4 or 5 GHz. If it does not join, the Problems menu says so after
+half a minute: check the name, the password and the country. A Pi with a network cable
+instead: under `network = {` in `minidexed.lua`, change `type = "wlan"` to `"ethernet"`.
+
+The Pi is then `MiniDexed.local` on your network. A Mac, an iPad or a PC with rtpMIDI finds
+it as a network MIDI device. To copy files to and from the card without taking it out, set
+`ftp = true` under `network = {` as well, and choose a password of your own (`ftp_password`):
+anyone on your network can use it. See [Network](configuring.md#network) for the rest.
 
 ## Other sound outputs
 

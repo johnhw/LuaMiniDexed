@@ -16,7 +16,8 @@
 --                     at so many times the rate
 --
 -- Each of these that minidexed.lua sets itself replaces the preset's. A
--- name is matched without regard to case ("tg16 96khz" is "TG16 96kHz").
+-- name is matched without regard to case ("tg16 96khz" is "TG16 96kHz"), and
+-- may have TG before it ("TG16x32x2x48" is "16x32x2x48").
 --
 -- The load measured on a Pi 4 (tests/hw/load.sh: every effect on, every
 -- note struck at once; config.lua's ModelDefaults): 32 TGs of 32 notes at
@@ -42,6 +43,7 @@ M.Presets = {
   ["TG64x32 48kHz"]   = { tone_generators = 64, sample_rate = 48000, chunk_size = 256, polyphony = 32 },
   -- oversampled: TGs x notes x oversampling x kHz
   ["32x32x2x48"]      = { tone_generators = 32, sample_rate = 48000, chunk_size = 256, polyphony = 32, oversampling = 2 },
+  ["16x32x2x48"]      = { tone_generators = 16, sample_rate = 48000, chunk_size = 256, polyphony = 32, oversampling = 2 },
   ["16x32x4x48"]      = { tone_generators = 16, sample_rate = 48000, chunk_size = 256, polyphony = 32, oversampling = 4 },
   ["8x32x8x48"]       = { tone_generators = 8, sample_rate = 48000, chunk_size = 256, polyphony = 32, oversampling = 8 },
   ["8x16x16x48"]      = { tone_generators = 8, sample_rate = 48000, chunk_size = 256, polyphony = 16, oversampling = 16 },
@@ -84,6 +86,10 @@ function M.find(name)
   end
   local alias, target = lookup(M.Aliases)
   local key, preset = lookup(M.Presets)
+  if not key and not alias then
+    want = want:gsub("^tg", "")
+    key, preset = lookup(M.Presets)
+  end
   if alias then key, preset = target, M.Presets[target] end
   if not preset then return nil end
   local settings = {}

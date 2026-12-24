@@ -2,8 +2,8 @@ MiniDexed @VERSION@ (Lua edition)
 @UNDERLINE@
 
 MiniDexed turns a Raspberry Pi into an FM synthesizer of DX7-like tone
-generators: 1 to 64 (8 by default on a Pi 2 or 3, 32 on a Pi 4 or 5; more
-than 32 is experimental). In this edition, everything apart from the sound engine (the menus,
+generators: 1 to 64 (8 by default on a Pi 2 or 3, 16 on a Pi 4 as this card
+is set up, 32 on a Pi 5; more than 32 is experimental). In this edition, everything apart from the sound engine (the menus,
 MIDI handling, settings, performances) is written in Lua. You can change it, or
 add to it, by putting Lua files on the SD card. No rebuilding is needed.
 
@@ -82,10 +82,11 @@ Then, on the card:
    - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
      folder it makes onto the card.
    - For Wi-Fi, put your network's name and password in wpa_supplicant.conf,
-     take the # off its country= line and give your country's two letters
-     (country=GB, say: without it the Pi may not join at all, even at
-     2.4 GHz), and set network.enabled = true in minidexed.lua. The network is off by
-     default. Each service (FTP, telnet, RTP-MIDI, ...) has its own switch.
+     and your country's two letters after country= (with the wrong one the Pi
+     may not join). The network is on, and waits for that. RTP-MIDI is on too;
+     FTP, telnet and OSC each have a switch in minidexed.lua.
+   - The last 15 minutes played are always in memory: Record, Save in the menus
+     writes them to the card or a USB drive (docs/quickstart.md).
 
 Put the card in the Pi, plug in a USB MIDI keyboard and the audio, and power on.
 

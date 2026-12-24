@@ -76,7 +76,7 @@ Save it in `lua/scripts/` on the card and it runs from the next start, or send i
 
 ## What you need
 
-- **A Raspberry Pi, ideally a Pi 4** (32 TGs). A Pi 5 or 400 plays 32 too, a Pi 2, 3 or Zero 2 plays 8, and a Pi 1 or Zero plays one. Testing has focused on the Pi 4, so other models may have issues.
+- **A Raspberry Pi, ideally a Pi 4** (16 TGs as the card comes, 32 and more by a setting). A Pi 400 or 5 is as good, a Pi 2, 3 or Zero 2 plays 8, and a Pi 1 or Zero plays one. Testing has focused on the Pi 4, so other models may have issues.
 - **A microSD card** of 8 GB or more, and the Pi's power supply.
 - **Something to listen through.** Best is a [DAC board](https://github.com/probonopd/MiniDexed/wiki/Hardware#i2s-dac) (PCM5102A or PCM5122), which the card is set up for. The headphone jack is good on a Pi 4 and noisy on older ones (the Pi 5, 400 and Zero have none); HDMI works too, except on a Pi 5, directly or through an [audio extractor](https://github.com/probonopd/MiniDexed/wiki/Hardware#hdmi-to-audio).
 - **A USB MIDI keyboard.** A computer keyboard plays notes too.
@@ -130,7 +130,7 @@ An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, o
 
 ### Sound
 
-- **Tone generators:** each has its own voice, channel, key and velocity range, filter, compressor and polyphony (a pad 32 notes, a bass 4). A Pi 4 or 5 starts with 32 TGs of 32 notes, a Pi 2 or 3 with 8 of 16; these are settings, not limits. More than 16 is for layering, as MIDI has 16 channels. 64 TGs get 24 notes each, and are less tested. [TG presets](docs/configuring.md#tg-presets) pick the TGs and the sample rate by one name.
+- **Tone generators:** each has its own voice, channel, key and velocity range, filter, compressor and polyphony (a pad 32 notes, a bass 4). A Pi 4 or 5 starts with 32 TGs of 32 notes (the release's card: 16 on a Pi 4, made at twice the sample rate, for less aliasing), a Pi 2 or 3 with 8 of 16; these are settings, not limits. More than 16 is for layering, as MIDI has 16 channels. 64 TGs get 24 notes each, and are less tested. [TG presets](docs/configuring.md#tg-presets) pick the TGs and the sample rate by one name.
 - **Oversampling:** the TGs can run at 2 to 32 times the sample rate and be filtered back down, which takes away the aliasing of bright, high notes ([Configuring](docs/configuring.md#oversampling)).
 - **Filters:** the classic lowpass, a state-variable filter (lowpass, bandpass, highpass or notch) and a ladder (1 to 4 poles). The two new ones have a drive, and self-oscillate at the top of the resonance.
 - **Overdrive:** up to 60 dB of gain into a warm saturation for each TG, before its volume and filter, with the level made up again.

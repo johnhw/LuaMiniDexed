@@ -41,7 +41,7 @@ sound = {
 -- Synthesizer
 engine = {
   type = "msfa",          -- msfa (modern), mki (Mark I) or opl
-  preset = nil,           -- a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: "16x32x4x48", "32x32x2x48", "8x16x16x48", "8x32x8x48", "TG16 192kHz", "TG16 48kHz", "TG16 48kHz safe", "TG16 96kHz", "TG32 48kHz", "TG32 96kHz", "TG64 48kHz", "TG64x32 48kHz", "default", "risky", "super-safe"; nil: none
+  preset = nil,           -- a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: "16x32x2x48", "16x32x4x48", "32x32x2x48", "8x16x16x48", "8x32x8x48", "TG16 192kHz", "TG16 48kHz", "TG16 48kHz safe", "TG16 96kHz", "TG32 48kHz", "TG32 96kHz", "TG64 48kHz", "TG64x32 48kHz", "default", "risky", "super-safe"; nil: none
   tone_generators = nil,  -- 1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on a Pi 1
   polyphony = nil,        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil or 0: engine.preset's if it has one, else 32 (1536 / TGs above 48 TGs) on a Pi 4 or 5, 16 (128 / TGs above 8 TGs) on a Pi 2 or 3, 8 on a Pi 1
   oversampling = nil,     -- 1 to 32; the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1

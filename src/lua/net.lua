@@ -23,6 +23,8 @@
 --   net.clients(name)     how many are connected to "rtp", "ftp" or "telnet"
 --   net.name()            the name chosen (without ".local"); until then,
 --                         network.hostname
+--   net.wifi_unset        true if Wi-Fi is on but no network was put in
+--                         wpa_supplicant.conf yet (it is not started)
 --   net.goodbye()         before a reboot: the services withdrawn (card.reboot;
 --                         and the kernel's main loop, for FTP, SysEx and the button)
 
@@ -289,6 +291,15 @@ local function rename()
   hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
 end
 
+-- True if the card's list of Wi-Fi networks is still the release's, with no
+-- network in it (src/config/wpa_supplicant.conf)
+local function wifi_unset()
+  local f = io.open(M.WPAConfig, "rb")
+  local text = f and f:read("*a")
+  if f then f:close() end
+  return text ~= nil and text:find('ssid="my-ssid"', 1, true) ~= nil
+end
+
 -- Starts the network device, if the settings say so. Returns true if it is
 -- started.
 function M.start(settings)
@@ -308,6 +319,11 @@ function M.start(settings)
     return started
   end
   if started then return true end
+  M.wifi_unset = cfg.network.type == "wlan" and wifi_unset()
+  if M.wifi_unset then          -- (not a problem to show: the image comes so)
+    log.warn("Wi-Fi is not set up: put your network's name and password in %s", M.WPAConfig)
+    return false
+  end
   local ip, mask, gw, dns = 0, 0, 0, 0          -- DHCP
   if not cfg.network.dhcp then
     if cfg.network.ip_address and cfg.network.subnet_mask then

@@ -9,7 +9,8 @@
 #   -b BOARD  the card's minidexed.lua with board preset hwconfig/BOARD.lua's
 #             settings in place (its "path = value" lines, one setting
 #             each), and its lines after the last of them appended: the
-#             release's hardware is -b luaminidexed. Without, the defaults
+#             release's hardware is -b luaminidexed; and a new user's settings
+#             (below). Without, the defaults
 #             (src/config/minidexed.lua) as they are
 #   -p PARTS  only these (a comma list; default all of them):
 #     boot          Circle's boot files (built in CLONE if missing: the
@@ -25,7 +26,7 @@
 #                   converted to Lua) and its PDFs
 #     firmware      firmware/ (the Wi-Fi firmware: downloaded once into
 #                   $HW_CACHE/firmware if HW_CACHE is set, else into DEST)
-#     wifi          wpa_supplicant.conf: Circle's template, to fill in
+#     wifi          wpa_supplicant.conf: the template, to fill in
 #
 # Needs python3, make and git (and the aarch64-none-elf toolchain, for the
 # armstub: notes/toolchain.sh); the network for the downloads.
@@ -81,6 +82,11 @@ if part settings; then
 		while IFS= read -r line; do
 			sets+=(--set "${line/ = /=}")
 		done < <(grep -E '^[a-z_][a-z0-9_.]* = ' "$preset")
+		# and what a new user is best served by: the network (Wi-Fi waits
+		# for wpa_supplicant.conf to be filled in), the last 15 minutes
+		# always there to save, MIDI seen on the LCD
+		sets+=(--set network.enabled=true --set 'record.mode="loop"' --set record.seconds=900
+		       --set display.midi_activity=true)
 		[ ${#sets[@]} -gt 0 ] || { echo "stage-card.sh: no settings in $preset" >&2; exit 1; }
 		python3 "$CLONE/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$DEST/minidexed.lua"
 		last=$(grep -nE '^[a-z_][a-z0-9_.]* = ' "$preset" | tail -1 | cut -d: -f1)
@@ -130,6 +136,6 @@ if part firmware; then
 	[ "$FW" = "$DEST/firmware" ] || cp "$FW"/* "$DEST/firmware/"
 fi
 if part wifi; then
-	# Circle's template, never a configured one ($HW_CACHE has a real network's)
-	cp "$CIRCLE/addon/wlan/sample/hello_wlan/wpa_supplicant.conf" "$DEST/"
+	# (the template, never a configured one: $HW_CACHE has a real network's)
+	cp "$CLONE/src/config/wpa_supplicant.conf" "$DEST/"
 fi

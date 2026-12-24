@@ -93,11 +93,13 @@ engine.polyphony = 16           -- the preset's TGs and rate, fewer notes each
 | `"TG64 48kHz"` | 64 | 48 kHz | 256 (2.7 ms) | 24 |
 | `"TG64x32 48kHz"` (`"risky"`) | 64 | 48 kHz | 256 (2.7 ms) | 32 |
 | `"32x32x2x48"` | 32 | 48 kHz, TGs at 2x (96) | 256 (2.7 ms) | 32 |
+| `"16x32x2x48"` | 16 | 48 kHz, TGs at 2x (96) | 256 (2.7 ms) | 32 |
 | `"16x32x4x48"` | 16 | 48 kHz, TGs at 4x (192) | 256 (2.7 ms) | 32 |
 | `"8x32x8x48"` | 8 | 48 kHz, TGs at 8x (384) | 256 (2.7 ms) | 32 |
 | `"8x16x16x48"` | 8 | 48 kHz, TGs at 16x (768) | 256 (2.7 ms) | 16 |
 
-The last four are [oversampled](#oversampling), and named TGs x notes x oversampling x kHz.
+The last five are [oversampled](#oversampling), and named TGs x notes x oversampling x kHz.
+The release's card has `"16x32x2x48"` for a Pi 4, at the end of its `minidexed.lua`.
 
 Names are matched in any case. `"default"` is what a Pi 4 or 5 does with no preset. A
 higher rate costs as much more CPU (96 kHz twice 48 kHz), so 16 TGs at 192 kHz and 32 at
@@ -972,8 +974,9 @@ network.telnet = true            -- the console over the network: telnet MiniDex
 
 Wi-Fi also needs `wpa_supplicant.conf` (your network name and password) and the
 `firmware/` folder on the card. Set the file's `country=` line to your country's two
-letters (`country=GB`; the template has it commented out, `#country=DE`): without it
-the Pi may not join the network at all, even at 2.4 GHz. With FTP on, you can copy files to the card without
+letters (`country=GB` as it comes): with the wrong one, or none,
+the Pi may not join the network at all, even at 2.4 GHz. While the file still says
+`my-ssid`, as it comes, Wi-Fi is not started. With FTP on, you can copy files to the card without
 taking it out.
 
 The Pi takes its address by DHCP and announces itself as `network.hostname`
@@ -1116,6 +1119,8 @@ record.reserve_mb = 96        -- memory left for everything else
   saves are consecutive pieces of the performance, with no overlap. If a save is stopped or
   fails, the loop waits, stopped, with what it holds: save it again, or start (which records
   over it).
+- **While a save runs** nothing is heard and notes are not played: the MIDI LED
+  (`midi_led.pin`), if there is one, stays lit until it is done.
 - **Changing a setting:** all of these can be changed while MiniDexed runs. A new `source`,
   `midi` or `patch` applies from the next start. A new `mode`, `seconds` or `reserve_mb` empties
   the recorder, but if a save is running it waits until what is held is saved.
@@ -1250,7 +1255,7 @@ These settings set how the system recovers when something goes wrong:
 | `reset_button.unlock_hold` | How long to hold it to open a [read-only card](#read-only-and-iron) (ms; 10000); 0: never |
 | `boot.mode`, `boot.usb_settle` | [Read-only and iron](#read-only-and-iron) |
 | `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
-| `midi_led.pin` | Flashes on MIDI input |
+| `midi_led.pin` | Flashes on MIDI input; lit all the while a [recording](#recording) is saved, as notes are not played then |
 | `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop) |
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
 | `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; at most 15. Read at boot; off in QEMU |

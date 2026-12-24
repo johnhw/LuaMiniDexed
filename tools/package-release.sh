@@ -114,10 +114,13 @@ CARD=$STAGE/sdcard
 HW_CACHE=$CACHE SOUNDPLANTAGE=$SOUNDPLANTAGE CMDLINE_EXTRA= \
 	bash "$CLONE/tools/stage-card.sh" -b luaminidexed "$CLONE" "$CARD"
 cp "$CLONE"/sdcard/kernel*.img "$CARD/"
-grep -q '^\s*enabled = false,.*master switch' "$CARD/minidexed.lua" ||
-	{ echo "package-release.sh: the default minidexed.lua has the network on" >&2; exit 1; }
+grep -q '^\s*enabled = true,.*master switch' "$CARD/minidexed.lua" &&
+grep -q '^\s*mode = "loop",' "$CARD/minidexed.lua" ||
+	{ echo "package-release.sh: the card's minidexed.lua lacks a new user's settings (tools/stage-card.sh)" >&2; exit 1; }
+grep -q 'ssid="my-ssid"' "$CARD/wpa_supplicant.conf" ||
+	{ echo "package-release.sh: the card's wpa_supplicant.conf is not the template" >&2; exit 1; }
 grep -q '^\s*device = "i2s",' "$CARD/minidexed.lua" &&
-grep -q '^if platform.Model == 4 then engine.preset = "TG32 48kHz" end$' "$CARD/minidexed.lua" ||
+grep -q '^if platform.Model == 4 then engine.preset = "16x32x2x48" end$' "$CARD/minidexed.lua" ||
 	{ echo "package-release.sh: the card's minidexed.lua lacks the release's hardware (hwconfig/luaminidexed.lua)" >&2; exit 1; }
 
 # 5. The Lua modules as card copies (BUILD matches the stamped kernels)
