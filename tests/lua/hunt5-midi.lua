@@ -13,6 +13,8 @@
 --             is let go
 --   player    a song's All Notes Off that is ignored, then a stop: its note
 --             is let go
+--   serial reset   one System Reset on the serial line is not taken, two
+--             within a second are
 --
 -- Leaves TG 1 as the performance had it, silent.
 
@@ -222,6 +224,28 @@ function M.run(log)
     local ended = is(60)
     config.set("midi.ignore_all_notes_off", ignore)
     check(playing == "down" and ended, "a song stopped after an All Notes Off that is ignored: its note let go")
+  end)
+
+  section("serial reset", function()
+    -- (one FF may be a spike on the line: two in a second are a System Reset)
+    local ff = ffi.new("uint8_t[1]", 0xFF)
+    local function reset()
+      assert(N.md_midi_inject_raw("ttyS1", ff, 1) ~= 0)
+      events.drain()
+    end
+    fresh()
+    send(0x90, 60, 100)
+    reset()
+    check(is(60, "down"), "one System Reset on the serial line: not taken")
+    reset()
+    check(is(60), "a second at once: taken")
+    fresh()
+    send(0x90, 60, 100)
+    reset()
+    wait_ms(1100)
+    reset()
+    check(is(60, "down"), "two over a second apart: not taken")
+    reset()
   end)
 
   fresh()

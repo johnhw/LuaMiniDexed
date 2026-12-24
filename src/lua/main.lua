@@ -306,6 +306,8 @@ M.boot = {
     end
     if native.md_boot_button() == 1 then
       fault.warn("boot", "a safe boot: the reset button was held (or its pin is low: reset_button.pin, its wiring)")
+    elseif native.md_boot_level() >= 2 then
+      M.leave_safe_boot()
     end
     if cfg.boot.mode ~= "normal" and not card.locked() then
       fault.warn("boot", ("boot.mode %s: the card is not locked: SD:/data/boot.dat cannot be written (a full card?)")
@@ -326,6 +328,30 @@ M.PlayingDelay = 5000           -- ms: the boot's problems shown, at the latest
 M.settled = false               -- true once the boot's problems are shown (if any): the
                                 -- start-up done (tests: "wait until MS require('main').settled")
 M.ProblemWait = 500             -- ms after the start-up performance plays (its redraw first)
+
+-- A safe boot from level 2 has no network: nobody can reach the Pi. Once it
+-- has not been played or used for M.SafeBootMs it restarts, and the next boot
+-- is a normal one (this one ran its minute: the count is back at 0). Not if
+-- the reset button asked for it.
+M.SafeBootMs = 600000
+
+function M.leave_safe_boot()
+  local last, seen, input = sched.now(), midi.device_count(""), false
+  local function used() input = true end
+  for _, point in ipairs { "ui.input", "ui.event" } do  -- (first: it only watches)
+    hooks.on(point, used, { name = "safe boot", owner = false, order = -2000 })
+  end
+  sched.every(1000, function()
+    local n, down = midi.device_count(""), 0
+    for tg = 1, native.md_tg_count() do down = down + select(2, synth.voice_count(tg)) end
+    if input or n ~= seen or down > 0 then
+      last, seen, input = sched.now(), n, false
+    elseif sched.now() - last >= M.SafeBootMs * 1000 then
+      log("a safe boot not used for %d s: a normal boot is tried", M.SafeBootMs / 1000)
+      native.md_reboot()
+    end
+  end).keep = true
+end
 
 -- C++ calls it once the boot has run CBootGuard::StableSeconds (60 s)
 -- without a halt or Lua failing: the settings file that ran is kept as the

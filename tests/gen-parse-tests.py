@@ -63,7 +63,7 @@ serial("90 3c 80 3c 00", "b0 07 c0 05")
 # (the SysEx below sets TGs' channels, which releases any keys a TG holds:
 # the stray notes above leave some down, or not, as the program change's
 # voices land: a System Reset lets them all go first, the same each run)
-serial("ff")
+serial("ff", "ff")		# (two: one alone may be a spike on the line)
 say("# SysEx: whole, split, with real-time bytes, ended by another status")
 serial("f0 43 10 04 01 00 f7")
 serial("f0 43 11", "04 01 01", "f7")

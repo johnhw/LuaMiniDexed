@@ -919,7 +919,8 @@ The device names are:
 
 - `umidi1`: the first USB MIDI device (`umidi2` the next, up to four, two on a Pi 1 to 3 and
   Zero; one more is not used, and the log says so);
-- `ttyS1`: the serial (DIN) port;
+- `ttyS1`: the serial (DIN) port. A System Reset (`FF`) here counts only if a second one comes
+  within a second: noise on the line can look like one;
 - `rtp`: RTP-MIDI (AppleMIDI) over the network;
 - `udp`: MIDI over UDP;
 - `ukbd1`: a USB PC keyboard.
@@ -1272,7 +1273,9 @@ Pi has restarted by itself or from a menu at least once, by which it knows a pow
 hang). **An edited `minidexed.lua` is always tried:** if it was changed on a computer since the
 last boot, the count starts again. A crash that comes later than a minute each time counts too, until a boot has
 run 10 minutes. If Lua cannot run at all (nothing plays then), the Pi restarts by itself
-10 seconds later, and that boot counts.
+10 seconds later, and that boot counts. **A safe boot without the network restarts by itself**
+once it has not been played or used for 10 minutes, and the next boot is a normal one; not
+if the reset button asked for it.
 
 The display says it is a safe boot and why the last boot ended (also in the log and the
 Problems menu). A boot that runs a minute is a good one: the count starts again, and

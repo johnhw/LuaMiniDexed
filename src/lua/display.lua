@@ -487,7 +487,7 @@ function M.answers(cfg)
   return true, ("I2C 0x%02X"):format(address)
 end
 
-local function open_or_warn(cfg)
+local function open_or_warn(cfg, booting)
   local ok, why = M.open(cfg)
   if not ok then
     fault.warn("display", why .. ": no display")
@@ -495,7 +495,11 @@ local function open_or_warn(cfg)
   end
   -- (the drivers do not look. It is written to all the same: it may be slow to start)
   local there, address = M.answers(cfg)
-  if there == false then fault.warn("display", ("%s does not answer (%s)"):format(cfg.display.type, address)) end
+  if there == false then
+    -- (at boot no problem: a card set up for a display is used without one too)
+    local text = ("%s does not answer (%s)"):format(cfg.display.type, address)
+    if booting then log("%s", text) else fault.warn("display", text) end
+  end
   return true
 end
 
@@ -504,12 +508,12 @@ end
 local started = false
 function M.boot()
   started = true
-  if open_or_warn(config.current or config.resolve({})) then M.raw(M.BootText) end
+  if open_or_warn(config.current or config.resolve({}), true) then M.raw(M.BootText) end
 end
 
 -- After a full reset the display of the settings as they are now, started again: main.lua
 function M.start(cfg)
-  if not started then open_or_warn(cfg) end
+  if not started then open_or_warn(cfg, true) end
   started = true
 end
 

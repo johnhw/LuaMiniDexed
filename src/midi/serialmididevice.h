@@ -61,6 +61,8 @@ private:
 	// Null if the UART is already in use (e.g. as the log device, "logdev=ttyS1")
 	CSerialDevice *m_pSerial;
 	CMIDIParser m_Parser;
+	unsigned m_nResetTicks;			// us: the last System Reset not taken
+	bool m_bReset;				// there was one
 
 	// What is sent, whole messages only (one that does not fit is
 	// dropped, not cut), and passed on to the UART as it takes it: Circle's

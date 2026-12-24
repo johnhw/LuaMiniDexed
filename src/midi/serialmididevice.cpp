@@ -22,6 +22,7 @@
 //
 
 #include <circle/logger.h>
+#include <circle/timer.h>
 #include <cstring>
 #include "serialmididevice.h"
 #include <circle/devicenameservice.h>
@@ -39,6 +40,8 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 	m_pConfig (pConfig),
 	m_pSerial (0),
 	m_Parser (MessageHandler, this),
+	m_nResetTicks (0),
+	m_bReset (false),
 	m_nSendIn (0),
 	m_nSendOut (0),
 	m_nSendDropped (0),
@@ -160,9 +163,28 @@ void CSerialMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
 	m_Parser.Parse (pData, nLength);
 }
 
+// A System Reset is one byte, FF, which a spike on the line can be read as:
+// on this line it takes two of them within ResetPairUs
+static const unsigned ResetPairUs = 1000000;
+
 void CSerialMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
 {
-	static_cast<CSerialMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength);
+	CSerialMIDIDevice *pThis = static_cast<CSerialMIDIDevice *> (pParam);
+
+	if (pMessage[0] == 0xFF)
+	{
+		unsigned nNow = CTimer::GetClockTicks ();
+		bool bSecond = pThis->m_bReset && nNow - pThis->m_nResetTicks <= ResetPairUs;
+		pThis->m_bReset = !bSecond;
+		pThis->m_nResetTicks = nNow;
+		if (!bSecond)
+		{
+			LOGDBG ("One System Reset alone: not taken (two in a second are)");
+			return;
+		}
+	}
+
+	pThis->MIDIMessageHandler (pMessage, nLength);
 }
 
 // (in any context: the write buffer takes its lock at IRQ level)

@@ -3,7 +3,8 @@
 # Boot-loop guard test (src/support/bootguard.h): on one card, boots that
 # halt (a data abort from Lua, through the FFI) are counted, and the next
 # boots are safe ones, level 1 then 2, each told why the last boot ended (the
-# exception, written to the boot record at the halt); the same for a halt in
+# exception, written to the boot record at the halt), and one at level 2 that
+# nobody uses restarts; the same for a halt in
 # another task, and for a task out of stack. Boots that end with no
 # reason (a power cut) count a half. Then a boot that runs
 # 60 s clears the count and keeps the settings as the last good ones (so do
@@ -24,6 +25,7 @@ STATE='lua local n=require("native"); local ffi=require("ffi"); print(("BOOTSTAT
 printf '%s\nwait 200\nlua local ffi=require("ffi"); ffi.cast("volatile int *", 0xFFFFFFF000)[0] = 1\nwait 3000\nquit 0\n' "$STATE" > "$OUT/bootguard-crash.cmd"
 printf '%s\nwait 63000\nlua local f=io.open("SD:/minidexed.last-good.lua","rb"); print("KEPT", f ~= nil); if f then f:close() end\nlua os.remove("SD:/minidexed.last-good.lua")\nreset\nwait 100\nwait 63000\nlua print("KEPT AGAIN", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
 printf '%s\nquit 0\n' "$STATE" > "$OUT/bootguard-state.cmd"
+printf '%s\nlua require("main").SafeBootMs = 3000\nwait 9000\nquit 0\n' "$STATE" > "$OUT/bootguard-unused.cmd"
 
 STATUS=0
 
@@ -31,15 +33,18 @@ card
 for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous exception" \
 	     "2 3 except: Synchronous exception"; do
 	level=${want%% *}
+	run=crash
+	[ "$level" = 2 ] && run=unused		# (left alone, it restarts: main.SafeBootMs)
 	# (a halt ends the run before its quit: not a failure here)
-	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-crash.cmd" >/dev/null 2>&1 || true
-	log="$OUT/bootguard-crash.log"
+	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-$run.cmd" >/dev/null 2>&1 || true
+	log="$OUT/bootguard-$run.log"
 	check "boot at level $level" "$log" "BOOTSTATE $want"
 	if [ "$level" != 0 ]; then
 		check "level $level: the settings say so" "$log" "a safe boot \(level $level\)"
 		check "level $level: the reason a problem" "$log" "boot: the last boot ended: except:"
 	fi
 done
+check "level 2, not used: a normal boot is tried" "$log" "a safe boot not used for 3 s"
 
 # A halt in a Circle task: no other task goes on while the reason is written
 # (the card's driver yields as it waits: the main loop ran on, and a task out

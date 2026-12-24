@@ -138,7 +138,8 @@ what a file means) is Lua's.
   someone trying out settings or wires must not lose the screen and USB. Halts after the 60 s are counted apart, until a boot has
   run 10 minutes. The reset button held at power-on asks for level 2; its pin is the settings
   file's in a safe boot too, and is not kept if it is low once the boot is stable (shorted).
-  Where the card is locked the count is RAM's only, and one an earlier boot left on the card is
+  From level 2 on nobody can reach the Pi, so one not used for 10 minutes restarts normally
+  (`main.leave_safe_boot`). Where the card is locked the count is RAM's only, and one an earlier boot left on the card is
   cleared as it is locked.
 - A WLAN device that did not start is left as it is, and not started again until a reboot:
   Circle's driver halts if it is deleted then, or started twice.
@@ -231,6 +232,10 @@ what a file means) is Lua's.
    "none"). More pins only make a wrong number look right.
 10. **A MIDI System Reset does not load the performance again:** some DAWs send one as they
    start or stop, and edits not saved would go. The action `perf_reload` does it on purpose.
+11. **One FTP client at a time.** One that vanishes keeps the next waiting up to a minute: not worth
+    a second worker's memory.
+12. **The menu knob held for two minutes restarts the Pi** (the release's settings), though a
+    miswired one could do it by itself: kept.
 
 ## Open problems
 
