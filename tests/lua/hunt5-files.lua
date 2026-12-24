@@ -265,8 +265,9 @@ function M.run(log)
     -- the SysEx kept: the last of it
     local midi, most, capacity = require "midi", recmidi.SysExBytes, recmidi.Capacity
     local was = midi.capture
-    recmidi.SysExBytes, recmidi.Capacity = 1000, 7      -- (a loop: 10 messages in 7 slots)
     recmidi.start(true, true, false)
+    -- (a loop: 10 messages in 7 slots. Only now: its buffer is made at the start, and kept)
+    recmidi.SysExBytes, recmidi.Capacity = 1000, 7
     local buf = ffi.new("uint8_t[300]")
     ffi.fill(buf, 300, 1)
     buf[0], buf[299] = 0xF0, 0xF7
