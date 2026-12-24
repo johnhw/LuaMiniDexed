@@ -49,6 +49,11 @@ int md_gpio_write (unsigned nPin, int bHigh)
 	return CGPIO::Write (nPin, !!bHigh) ? 1 : 0;
 }
 
+void md_gpio_input (unsigned nPin)
+{
+	CGPIO::Release (nPin);
+}
+
 void md_fault_led (void)
 {
 	CFaultLED::Error ();

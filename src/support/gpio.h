@@ -39,6 +39,11 @@ public:
 
 	// Makes the pin an output (if it is not); false for an invalid pin
 	static bool Write (unsigned nPin, bool bHigh);
+
+	// The pin is let go: an output becomes an input, without a pull-up until
+	// the next read sets it up (another driver, a display's, may have made
+	// it an output meanwhile)
+	static void Release (unsigned nPin);
 };
 
 class CMIDILED
@@ -72,6 +77,7 @@ public:
 	// nPin 0: none. nHoldMs: lit for so long after an error; 0: until a
 	// reset. bActiveLow: lit when the pin is low.
 	static void Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow);
+	static unsigned GetPin (void);		// 0: none
 
 	// An error was caught (Lua, md_fault_led)
 	static void Error (void);

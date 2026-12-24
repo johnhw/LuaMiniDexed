@@ -18,6 +18,7 @@ local hooks = require "hooks"
 local menu = require "menu"
 local display = require "display"
 local config = require "config"
+local buttons = require "buttons"
 local midi = require "midi"
 local native = require "native"
 local sched = require "sched"
@@ -156,10 +157,10 @@ function M.run(log)
   ui.configure(cfg)
   local function click()
     inject(0xB0, ButtonCC, 127)
-    wait(5)
+    wait(buttons.DebounceMs + 5)
     ui.tick()
     inject(0xB0, ButtonCC, 0)
-    wait(5)
+    wait(buttons.DebounceMs + 5)
     ui.tick()
     menu.tick()
   end

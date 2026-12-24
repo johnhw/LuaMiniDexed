@@ -32,7 +32,7 @@
 local M = {}
 
 M.Triggers = { "click", "double_click", "long_press", "hold", "press", "release" }
-M.DebounceMs = 2
+M.DebounceMs = 10            -- (a cheap encoder's switch bounces for some ms: at 2, a click was a double click)
 
 local function reset(b)
   b.clicks = 0
@@ -58,6 +58,12 @@ end
 -- The button is held already (as it is made): nothing until it is released
 function M.held(b)
   b.last, b.fired, b.stale = 0, true, true
+end
+
+-- b goes on from where the button was (one it takes the place of) is
+function M.carry(b, was)
+  b.last, b.changed, b.start, b.clicks, b.fired = was.last, was.changed, was.start, was.clicks, was.fired
+  b.down, b.hold_done, b.stale = was.down, was.hold_done, was.stale
 end
 
 -- Pressed now (not held since it was made)

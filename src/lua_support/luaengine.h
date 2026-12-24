@@ -80,6 +80,7 @@ public:
 	// before the settings are read).
 	void StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
 			    unsigned nResetPin, unsigned nResetHoldMs, unsigned nUnlockHoldMs);
+	unsigned GetResetPin (void) const	{ return m_nResetPin; }		// 0: none
 	void EnableWatchdog (bool bEnable);	// on: its time starts again
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
 	void KickWatchdog (void);
@@ -171,6 +172,7 @@ private:
 	volatile bool m_bWatchdogEnabled;
 	unsigned m_nLateUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs, m_nUnlockHoldMs;
 	CGPIOPin *m_pResetPin;
+	unsigned m_nResetPin;
 	unsigned m_nResetHeldMs;
 	volatile bool m_bInTick;
 	volatile unsigned m_nTickStart;		// clock ticks (us), from the last kick

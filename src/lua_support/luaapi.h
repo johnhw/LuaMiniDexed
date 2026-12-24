@@ -514,6 +514,9 @@ extern "C"
 	/* it an output, 1, or 0: bad pin */ \
 	X (int, md_gpio_read, (unsigned nPin)) \
 	X (int, md_gpio_write, (unsigned nPin, int bHigh)) \
+	/* No longer an output: the next read sets it up as an input again, */ \
+	/* whatever had it meanwhile (a display's driver) */ \
+	X (void, md_gpio_input, (unsigned nPin)) \
 	/* The LED that the MIDI handler flashes (nPin 0: none) */ \
 	X (void, md_midi_led, (unsigned nPin, unsigned nFlashMs, int bActiveLow)) \
 	/* Lua caught an error: the fault LED (fault_led) is lit a while */ \
