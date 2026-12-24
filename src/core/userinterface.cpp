@@ -21,17 +21,13 @@
 #include "trace.h"
 #include "luaapi.h"
 #include "encoder.h"
-#include <circle/logger.h>
 #include <circle/string.h>
 #include <string.h>
 #include <assert.h>
 
-LOGMODULE ("ui");
-
-CUserInterface::CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, CConfig *pConfig)
+CUserInterface::CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster)
 :	m_pI2CMaster (pI2CMaster),
 	m_pSPIMaster (pSPIMaster),
-	m_pConfig (pConfig),
 	m_pLCD (0),
 	m_pST7789Display (0),
 	m_pLCDBuffered (0),
@@ -39,135 +35,143 @@ CUserInterface::CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMast
 	m_nLCDChunk (100),
 	m_nLCDQueued (0)
 {
+	memset (&m_Spec, 0, sizeof m_Spec);
 	CControlEncoder::Initialize (pGPIOManager);
 }
 
 CUserInterface::~CUserInterface (void)
 {
-	delete m_pLCDBuffered;
-	delete m_pLCD;
-	delete m_pST7789Display;
+	CloseDisplay ();
 }
 
-// A display's device started; 0 (and gone) if it does not answer
-template <class T>
-static CCharDevice *StartDevice (T *pDevice, const char *pName)
+void CUserInterface::Initialize (void)
 {
-	if (!pDevice->Initialize ())
-	{
-		LOGERR ("%s display: not found", pName);
-		delete pDevice;
-
-		return 0;
-	}
-	LOGDBG ("LCD: %s", pName);
-
-	return pDevice;
-}
-
-CCharDevice *CUserInterface::StartDisplay (const char *pType)
-{
-	const CConfig &C = *m_pConfig;
-	if (strcmp (pType, "ssd1306") == 0)
-	{
-		return StartDevice (new CSSD1306Device (C.GetSSD1306LCDWidth (), C.GetSSD1306LCDHeight (),
-							m_pI2CMaster, C.GetSSD1306LCDI2CAddress (),
-							C.GetSSD1306LCDRotate (), C.GetSSD1306LCDMirror ()),
-				    "SSD1306");
-	}
-
-	if (strcmp (pType, "st7789") == 0)
-	{
-		if (m_pSPIMaster == 0)
-		{
-			LOGERR ("ST7789 display: no SPI");
-
-			return 0;
-		}
-		// (0: not set; GPIO 0 is the HAT EEPROM's ID_SD, never
-		// a display's: was driven as reset and backlight)
-		unsigned nReset = C.GetST7789Reset ();
-		unsigned nBacklight = C.GetST7789Backlight ();
-		m_pST7789Display = new CST7789Display (m_pSPIMaster, C.GetST7789Data (),
-						       nReset != 0 ? nReset : CST7789Display::None,
-						       nBacklight != 0 ? nBacklight : CST7789Display::None,
-						       C.GetST7789Width (), C.GetST7789Height (),
-						       C.GetSPICPOL (), C.GetSPICPHA (),
-						       1000 * C.GetSPIClockKHz (), C.GetST7789Select ());
-		CCharDevice *pLCD = 0;
-		if (m_pST7789Display->Initialize ())
-		{
-			m_pST7789Display->SetRotation (C.GetST7789Rotation ());
-			bool bLargeFont = !C.GetST7789SmallFont ();
-			pLCD = StartDevice (new CST7789Device (m_pSPIMaster, m_pST7789Display,
-							       C.GetLCDColumns (), C.GetLCDRows (),
-							       Font8x16, bLargeFont, bLargeFont),
-					    "ST7789");
-		}
-		else
-		{
-			LOGERR ("ST7789 display: not found");
-		}
-		if (pLCD == 0)
-		{
-			delete m_pST7789Display;
-			m_pST7789Display = 0;
-		}
-
-		return pLCD;
-	}
-
-	if (C.GetLCDI2CAddress () != 0)
-	{
-		return StartDevice (new CHD44780Device (m_pI2CMaster, C.GetLCDI2CAddress (),
-							C.GetLCDColumns (), C.GetLCDRows ()),
-				    "HD44780 I2C");
-	}
-
-	return StartDevice (new CHD44780Device (C.GetLCDColumns (), C.GetLCDRows (),
-						C.GetLCDPinData4 (), C.GetLCDPinData5 (),
-						C.GetLCDPinData6 (), C.GetLCDPinData7 (),
-						C.GetLCDPinEnable (), C.GetLCDPinRegisterSelect (),
-						C.GetLCDPinReadWrite ()),
-			    "HD44780");
-}
-
-bool CUserInterface::Initialize (void)
-{
-	assert (m_pConfig);
-
-	// display.type: none, hd44780, ssd1306 or st7789. A display that is not
-	// there, or fails, is logged, and MiniDexed goes on without one (no
-	// display is better than no sound)
-	const char *pDisplay = m_pConfig->GetDisplayType ();
-	if (strcmp (pDisplay, "none") != 0)
-	{
-		m_pLCD = StartDisplay (pDisplay);
-		if (m_pLCD != 0)
-		{
-			m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
-			assert (m_pLCDBuffered);
-		}
-		else
-		{
-			LOGERR ("display.type %s: going on without a display", pDisplay);
-		}
-	}
-
-	// The boot screen: lua/display.lua, else the default
 	CLuaAPI::SetUserInterface (this);
-	if (!CLuaAPI::CallHook ("display", "boot"))
+	CLuaAPI::CallHook ("display", "boot");
+	LCDFlush (MaxLCDChunk);			// the boot screen at once
+}
+
+void CUserInterface::CloseDisplay (void)
+{
+	delete m_pLCDBuffered;			// (what it still held is not sent)
+	m_pLCDBuffered = 0;
+	m_nLCDQueued = 0;
+	delete m_pLCD;
+	m_pLCD = 0;
+	delete m_pST7789Display;
+	m_pST7789Display = 0;
+	memset (&m_Spec, 0, sizeof m_Spec);
+}
+
+static const int DisplayNotFound = -1, DisplayNoSPI = -2, DisplayWrong = -3;
+
+static bool IsPin (unsigned nPin)	{ return nPin < GPIO_PINS; }	// (Circle asserts)
+
+// (Circle's character devices assert a size over these)
+static bool IsSize (const md_display_spec &S)
+{
+	return    1 <= S.columns && S.columns <= CHAR_MAX_COLUMNS
+	       && 1 <= S.rows && S.rows <= CHAR_MAX_ROWS;
+}
+
+int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
+{
+	if (pSpec != 0 && m_pLCD != 0 && memcmp (pSpec, &m_Spec, sizeof m_Spec) == 0)
 	{
-		LCDWrite ("\x1B[H\x1B[J");		// cursor home and clear screen
-		LCDWrite ("\x1B[?25l\x1B""d+");	// cursor off, autopage mode
-		LCDWrite ("LuaMiniDexed\nLoading...");
+		return 1;
 	}
-	if (m_pLCDBuffered)
+	CloseDisplay ();
+	if (pSpec == 0)
 	{
-		LCDFlush (MaxLCDChunk);			// the boot screen at once
+		return 1;
 	}
 
-	return true;
+	const md_display_spec &S = *pSpec;
+	switch (S.kind)
+	{
+	case MD_DISPLAY_HD44780:
+		// (over 4 rows its driver halts)
+		if (!IsSize (S) || S.rows > 4 || S.i2c_address > 0x7F)
+		{
+			return DisplayWrong;
+		}
+		if (S.i2c_address != 0)
+		{
+			m_pLCD = new CHD44780Device (m_pI2CMaster, S.i2c_address, S.columns, S.rows);
+			break;
+		}
+		if (   !IsPin (S.data[0]) || !IsPin (S.data[1]) || !IsPin (S.data[2]) || !IsPin (S.data[3])
+		    || !IsPin (S.enable) || !IsPin (S.register_select) || !IsPin (S.read_write))
+		{
+			return DisplayWrong;
+		}
+		m_pLCD = new CHD44780Device (S.columns, S.rows, S.data[0], S.data[1], S.data[2], S.data[3],
+					     S.enable, S.register_select, S.read_write);
+		break;
+
+	case MD_DISPLAY_SSD1306:
+		if ((S.width != 128 && S.width != 132) || (S.height != 32 && S.height != 64)
+		    || S.i2c_address == 0 || S.i2c_address > 0x7F)
+		{
+			return DisplayWrong;
+		}
+		m_pLCD = new CSSD1306Device (S.width, S.height, m_pI2CMaster, S.i2c_address,
+					     S.rotate != 0, S.mirror != 0);
+		break;
+
+	case MD_DISPLAY_ST7789: {
+		int nResult = StartST7789 (S);
+		if (nResult < 0)
+		{
+			CloseDisplay ();
+			return nResult;
+		}
+		} break;
+
+	default:
+		return DisplayWrong;
+	}
+
+	if (!m_pLCD->Initialize ())
+	{
+		CloseDisplay ();
+		return DisplayNotFound;
+	}
+	m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
+	memcpy (&m_Spec, &S, sizeof m_Spec);	// (its padding too: compared whole)
+
+	return 1;
+}
+
+// The SPI display, and the character device on it (OpenDisplay starts that)
+int CUserInterface::StartST7789 (const md_display_spec &S)
+{
+	static const unsigned MaxPixels = 480;		// (a side; the driver takes w x h x 2 bytes)
+	if (   !IsSize (S) || S.dc == 0 || !IsPin (S.dc) || !IsPin (S.reset) || !IsPin (S.backlight)
+	    || S.select > 1 || S.spi_mode > 3 || S.spi_khz < 4 || S.spi_khz > 125000
+	    || S.width == 0 || S.width > MaxPixels || S.height == 0 || S.height > MaxPixels)
+	{
+		return DisplayWrong;
+	}
+	if (m_pSPIMaster == 0)
+	{
+		return DisplayNoSPI;
+	}
+	m_pST7789Display = new CST7789Display (m_pSPIMaster, S.dc,
+					       S.reset != 0 ? S.reset : CST7789Display::None,
+					       S.backlight != 0 ? S.backlight : CST7789Display::None,
+					       S.width, S.height, S.spi_mode >> 1, S.spi_mode & 1,
+					       1000 * S.spi_khz, S.select);
+	if (!m_pST7789Display->Initialize ())
+	{
+		return DisplayNotFound;
+	}
+	m_pST7789Display->SetRotation (S.rotation);
+	bool bLargeFont = S.small_font == 0;
+	m_pLCD = new CST7789Device (m_pSPIMaster, m_pST7789Display, S.columns, S.rows, Font8x16,
+				    bLargeFont, bLargeFont);
+
+	return 1;
 }
 
 void CUserInterface::Process (void)
@@ -214,11 +218,6 @@ static void TraceEscape (CString *pOut, const char *pText, size_t nLength)
 			pOut->Append (Char);
 		}
 	}
-}
-
-void CUserInterface::LCDWrite (const char *pString)
-{
-	LCDWrite (pString, strlen (pString));
 }
 
 void CUserInterface::LCDWrite (const char *pData, size_t nLength)

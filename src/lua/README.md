@@ -100,7 +100,7 @@ edit).
 | `menu/notes` | The menus' note limits, shift and filter |
 | `menu/text` | The menus' text entry |
 | `menu/unison` | The menus' unison: a TG and the next ones play its voice, detuned and spread |
-| `display` **S** | What the display shows |
+| `display` **S** | Which display there is, and what it shows |
 | `pckeyboard` | Notes from a USB PC keyboard |
 | `keycodes` | A PC keyboard's key codes, by name |
 | `help` | The PC keyboard's keys, shown over the HDMI screen |

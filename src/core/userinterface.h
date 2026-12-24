@@ -20,7 +20,7 @@
 #ifndef _userinterface_h
 #define _userinterface_h
 
-#include "config.h"
+#include "luaapi.h"
 #include <display/hd44780device.h>
 #include <display/ssd1306device.h>
 #include <display/st7789device.h>
@@ -35,12 +35,17 @@
 class CUserInterface
 {
 public:
-	CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster, CConfig *pConfig);
+	CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMaster, CSPIMaster *pSPIMaster);
 	~CUserInterface (void);
 
-	bool Initialize (void);
+	// The boot screen: Lua opens the display and draws on it
+	// (lua/display.lua's boot)
+	void Initialize (void);
 
 	void Process (void);
+
+	// md_display_open (luaapi.h): 1, or < 0 and no display is open
+	int OpenDisplay (const md_display_spec *pSpec);
 
 	// Writes to the display device, if there is one (traced as "display")
 	void LCDWrite (const char *pData, size_t nLength);
@@ -61,15 +66,15 @@ public:
 	CSPIMaster *GetSPIMaster (void) const	{ return m_pSPIMaster; }
 
 private:
-	CCharDevice *StartDisplay (const char *pType);	// 0 if it is not there, or fails
-	void LCDWrite (const char *pString);
+	void CloseDisplay (void);
+	int StartST7789 (const md_display_spec &S);
 	void LCDFlush (unsigned nMaxBytes);
 
 private:
 	CI2CMaster *m_pI2CMaster;
 	CSPIMaster *m_pSPIMaster;
-	CConfig *m_pConfig;
 
+	md_display_spec m_Spec;			// the display open (kind 0: none)
 	CCharDevice *m_pLCD;
 	CST7789Display *m_pST7789Display;	// (under m_pLCD, if it is one)
 	CWriteBufferDevice *m_pLCDBuffered;

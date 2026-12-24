@@ -14,8 +14,18 @@
 --   |[<]VALUE     [>]|
 --   +----------------+
 --
+-- Which display, and its pins, address and look, are the settings' (display.type
+-- and the section of that name). M.open starts it, in place of the one
+-- open; the boot does (M.boot), and a change of those settings,
+-- M.ReopenMs after the last of them (they come one by one: a type, then its
+-- pins). While it starts the main loop waits, an ST7789 0.6 s:
+--   display.open(cfg)       true, or nil and why not (then there is none)
+--   display.answers(cfg)    whether cfg's display is there, asked over I2C: true, or
+--                           false, and its address (and the error); nil and why if
+--                           it cannot be asked
+--
 -- The display's size is the display.columns and display.rows settings,
--- taken at the first use (a change applies from the next boot):
+-- taken at the first use:
 --   display.columns(), display.rows()   its size in characters
 --   display.set_size(columns, rows)     another size (a test's; nil: the
 --                                       settings' again)
@@ -69,11 +79,15 @@
 -- line 1 shows M.ActivityNote after a note and M.ActivityCC after a CC
 -- (midi.lua calls M.activity), for M.ActivityTime ms.
 
+local ffi = require "ffi"
 local native = require "native"
+local fault = require "fault"
 local trace = require "trace"
 local config = require "config"
 local sched = require "sched"           -- (its clock)
 local hooks = require "hooks"
+local i2c = require "i2c"
+-- Menu is required where used: it requires this module.
 
 local M = {}
 
@@ -355,14 +369,122 @@ function M.configure(cfg)
 end
 config.on_change({ "display.midi_activity" }, M.configure)
 
--- The boot screen, drawn from C++ (CUserInterface::Initialize) as soon as
--- the display exists, before main.start()
-function M.boot()
-  local cfg = config.current
-  M.set_chunk(M.Chunk[cfg and cfg.display.type] or M.ChunkOther)
+---------------------------------------------------------------------------
+-- Which display
+
+-- How a display's settings fill in what md_display_open takes (luaapi.h's
+-- md_display_spec, all 0: no such pin), by display.type
+M.Specs = {
+  hd44780 = function(spec, cfg)
+    local h = cfg.hd44780
+    spec.kind = ffi.C.MD_DISPLAY_HD44780
+    spec.i2c_address = h.i2c_address or 0
+    if h.i2c_address then return end
+    spec.data = { h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 }
+    spec.enable, spec.register_select = h.pin_enable, h.pin_register_select
+    spec.read_write = h.pin_read_write or 0
+  end,
+  ssd1306 = function(spec, cfg)
+    local d = cfg.ssd1306
+    spec.kind = ffi.C.MD_DISPLAY_SSD1306
+    spec.i2c_address, spec.width, spec.height = d.i2c_address, d.width, d.height
+    spec.rotate, spec.mirror = d.rotate and 1 or 0, d.mirror and 1 or 0
+  end,
+  st7789 = function(spec, cfg)
+    local d = cfg.st7789
+    spec.kind = ffi.C.MD_DISPLAY_ST7789
+    spec.dc, spec.reset, spec.backlight = d.data or 0, d.reset or 0, d.backlight or 0
+    spec.select, spec.rotation, spec.small_font = d.select, d.rotation, d.small_font and 1 or 0
+    spec.width, spec.height = d.width, d.height
+    spec.spi_mode, spec.spi_khz = cfg.spi.mode, cfg.spi.clock_khz
+  end,
+}
+
+-- Why md_display_open did not start one
+local Refusals = {
+  [-1] = "not found",
+  [-2] = "there is no SPI bus yet: it needs a reboot (spi.bus)",
+  [-3] = "a pin, address or size is not set, or not valid",
+}
+
+M.ReopenMs = 500
+
+function M.open(cfg)
+  local kind, spec = cfg.display.type, nil
+  local fill = M.Specs[kind]
+  if fill then
+    spec = ffi.new("md_display_spec")
+    spec.columns, spec.rows = cfg.display.columns, cfg.display.rows
+    fill(spec, cfg)
+  end
+  local result = native.md_display_open(spec)   -- (no spec: none)
+  size, shown, pending = nil, nil, nil
+  if result < 0 then return nil, ("%s: %s"):format(kind, Refusals[result] or result) end
+  M.set_chunk(M.Chunk[kind] or M.ChunkOther)
   M.raw(ESC .. "[H" .. ESC .. "[J")             -- cursor home, clear the screen
   M.raw(ESC .. "[?25l" .. ESC .. "d+")          -- cursor off, autopage mode
-  M.raw(M.BootText)
+  return true
 end
+
+-- How each is asked (its I2C address, and what to do there), or nil and why not
+local Ask = {
+  none = function() return nil, "none set up" end,
+  ssd1306 = function(cfg)       -- a NOP command (0xE3, after its control byte): changes nothing
+    return cfg.ssd1306.i2c_address, function(a) return i2c.write(a, { 0x80, 0xE3 }) end
+  end,
+  hd44780 = function(cfg)       -- the backpack's port read (a write would change its pins: the LCD's)
+    if not cfg.hd44780.i2c_address then return nil, "on GPIO pins: not readable" end
+    return cfg.hd44780.i2c_address, function(a) return i2c.read(a, 1) end
+  end,
+  st7789 = function() return nil, "on SPI: not readable" end,
+}
+
+function M.answers(cfg)
+  local address, ask = Ask[cfg.display.type](cfg)
+  if not address then return nil, ask end
+  local ok, err = ask(address)
+  if ok == nil then return false, ("I2C 0x%02X: %s"):format(address, err) end
+  return true, ("I2C 0x%02X"):format(address)
+end
+
+local function open_or_warn(cfg)
+  local ok, why = M.open(cfg)
+  if not ok then
+    fault.warn("display", why .. ": no display")
+    return false
+  end
+  -- (the drivers do not look. It is written to all the same: it may be slow to start)
+  local there, address = M.answers(cfg)
+  if there == false then fault.warn("display", ("%s does not answer (%s)"):format(cfg.display.type, address)) end
+  return true
+end
+
+-- The boot screen, from C++ (CUserInterface::Initialize) as soon as there can
+-- be a display, before main.start()
+local started = false
+function M.boot()
+  started = true
+  if open_or_warn(config.current or config.resolve({})) then M.raw(M.BootText) end
+end
+
+-- After a full reset the display of the settings as they are now (left as it is
+-- if it is the one open): main.lua
+function M.start(cfg)
+  if not started then open_or_warn(cfg) end
+  started = true
+end
+
+local reopening = nil
+local function reopen()
+  reopening = nil
+  if not open_or_warn(config.current) then return end
+  require("menu").event("update")               -- (the width may be another)
+  if welcome then M.welcome(welcome) else rewrite() end         -- (or a message is over the menus)
+end
+config.on_change({ "display.type", "display.columns", "display.rows", "hd44780", "ssd1306", "st7789" }, function()
+  if reopening then reopening:cancel() end
+  reopening = sched.after(M.ReopenMs, reopen)
+  reopening.keep = true
+end)
 
 return M

@@ -183,6 +183,9 @@ M.boot = {
     M.set_constants(cfg.modules)
     config.on_change("modules", function(c) M.set_constants(c.modules) end)
   end },
+  { "display", function(cfg)    -- (at power on it is there already: display.boot)
+    display.start(cfg)
+  end },
   -- HDMI: the rate, the log's colours, the layout (the splash came before:
   -- screen.boot_splash)
   { "screen", function(cfg)

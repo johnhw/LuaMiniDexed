@@ -50,7 +50,7 @@ local native = require "native"
 local animals = require "animals"
 local words = require "words"
 local config = require "config"
-local i2c = require "i2c"
+local display = require "display"
 local ui = require "ui"
 local sched = require "sched"
 
@@ -88,36 +88,12 @@ function M.encoder(slot)
   return seen, seen and "used" or "nothing from it yet"
 end
 
--- The display's I2C address and how to ask it, or nil and why not
-local function display_probe()
-  local kind = config.get("display.type")
-  if kind == "ssd1306" then
-    -- a NOP command (0xE3, after its control byte): changes nothing
-    return config.get("ssd1306.i2c_address"), function(a) return i2c.write(a, { 0x80, 0xE3 }) end
-  elseif kind == "hd44780" then
-    local address = config.get("hd44780.i2c_address")
-    if not address then return nil, "on GPIO pins: not readable" end
-    -- the backpack's port read (a write would change its pins: the LCD's)
-    return address, function(a) return i2c.read(a, 1) end
-  elseif kind == "st7789" then
-    return nil, "on SPI: not readable"
-  end
-  return nil, "none set up"
-end
-
 local asked, answer, why = nil, nil, nil       -- (the last asking: sched.now)
 function M.display()
   local now = sched.now()
   if asked and now - asked < M.DisplayMs * 1000 then return answer, why end
   asked = now
-  local address, probe = display_probe()
-  if not address then
-    answer, why = nil, probe
-  else
-    local ok, err = probe(address)
-    answer = ok ~= nil
-    why = answer and ("I2C 0x%02X"):format(address) or ("I2C 0x%02X: %s"):format(address, err)
-  end
+  answer, why = display.answers(config.current)
   return answer, why
 end
 

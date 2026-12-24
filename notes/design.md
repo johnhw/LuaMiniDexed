@@ -23,7 +23,7 @@ Lua, and why. The user's side is in `docs/`; how to build, test and release is i
 
 | Folder | What |
 |---|---|
-| `core/` | start-up (`main`, `kernel`), the synth (`minidexed`: the TGs, the TG parameter table `tgparam.h`, the effects chain), the settings C++ needs at boot (`config`), control encoders |
+| `core/` | start-up (`main`, `kernel`), the synth (`minidexed`: the TGs, the TG parameter table `tgparam.h`, the effects chain), the settings C++ needs at boot (`config`), the displays' drivers (`userinterface`: opened by `lua/display.lua`), control encoders |
 | `audio/` | the Dexed adapter, the quick path for the DX7's algorithms (`fm_fast.*`: `performance.md`), the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device, the recorder and its WAV files, the event log |
 | `lua_support/` | the Lua engine (`luaengine`: modules, searchers, watchdog), executable memory for the JIT (`execmem`), the natives (`luaapi`, and by area `synthapi`, `sysapi`, `netapi`, `screenapi`, `recordapi`), in-kernel test natives (`luatest`) |
 | `midi/` | USB, serial and UDP MIDI devices, the MIDI 1.0 byte parser, the PC keyboard's key reports, MIDI thru, the panics |

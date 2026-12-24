@@ -751,9 +751,11 @@ M.Derived = {
   -- the display's size (M.DisplaySizes)
   { "display.columns", function(c, platform, warnings)
     local display = c.display
+    -- (auto: the size is the display's own, and goes with it: put)
+    display.auto = display.auto or { columns = display.columns == nil, rows = display.rows == nil }
     local size = M.DisplaySizes[display.type](c)
-    display.columns = display.columns or size[1]
-    display.rows = display.rows or size[2]
+    if display.auto.columns then display.columns = size[1] end
+    if display.auto.rows then display.rows = size[2] end
     -- an HD44780 has at most 4 rows (more: Circle's driver halted, at
     -- every boot)
     local max = M.DisplayMaxRows[display.type]
@@ -1141,13 +1143,30 @@ local function accept(s, value)
   return true, v
 end
 
+-- Another display, or another of its settings: its size, if that is its own
+-- (display.auto). One set is kept, until it is the file's again
+local function resize_display(path, v, warnings)
+  local display, loaded = M.current.display, M.loaded and M.loaded.display
+  for _, name in ipairs { "columns", "rows" } do
+    if path == "display." .. name then
+      display.auto[name] = loaded and loaded.auto[name] and v == loaded[name] or false
+    end
+  end
+  for _, d in ipairs(M.Derived) do
+    if d[1] == "display.columns" then d[2](M.current, platform_now, warnings) end
+  end
+end
+
 -- Puts a checked value in config.current: true if it applied at once
 local function put(path, v)
   set(M.current, path, v)
-  if path:match("^controls%.") or path:match("^midi_led%.") then
-    local warnings = {}
+  local section, warnings = path:match("^[^.]+"), {}
+  local display = M.DisplayPins[section] or path:match("^display%.[tcr]")      -- (type, columns, rows)
+  if display then resize_display(path, v, warnings) end
+  if display or section == "controls" or section == "midi_led" then
     controls_pins(M.current, warnings)
     for _, w in ipairs(warnings) do log.warn("%s", w) end
+    if display and #warnings > 0 then changed("controls") end   -- (one on a pin the display has goes)
   end
   return changed(path) or schema_row(path).live
 end

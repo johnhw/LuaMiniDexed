@@ -103,33 +103,9 @@ public:
 	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan",             false) \
 	B  (AlsoHDMI,                     "sound.also_hdmi",                  true)	/* as config.lua: the screen is on */ \
 	N  (MIDIBaudRate,                 "midi.baud_rate",                   31250) \
-	S  (DisplayType,                  "display.type",                     "none")	/* none, hd44780, ssd1306, st7789 */ \
-	N  (LCDPinEnable,                 "hd44780.pin_enable",               17)	/* GPIO chip numbers */ \
-	N  (LCDPinRegisterSelect,         "hd44780.pin_register_select",      4) \
-	N  (LCDPinReadWrite,              "hd44780.pin_read_write",           0)	/* 0: not connected */ \
-	N  (LCDPinData4,                  "hd44780.pin_data4",                22) \
-	N  (LCDPinData5,                  "hd44780.pin_data5",                23) \
-	N  (LCDPinData6,                  "hd44780.pin_data6",                24) \
-	N  (LCDPinData7,                  "hd44780.pin_data7",                25) \
-	N  (LCDI2CAddress,                "hd44780.i2c_address",              0) \
-	N  (SSD1306LCDI2CAddress,         "ssd1306.i2c_address",              0x3C) \
-	N  (SSD1306LCDWidth,              "ssd1306.width",                    128) \
-	N  (SSD1306LCDHeight,             "ssd1306.height",                   32) \
-	B  (SSD1306LCDRotate,             "ssd1306.rotate",                   false) \
-	B  (SSD1306LCDMirror,             "ssd1306.mirror",                   false) \
 	N  (SPIBus,                       "spi.bus",                          SPI_INACTIVE) \
 	N  (SPIMode,                      "spi.mode",                         SPI_DEF_MODE) \
 	N  (SPIClockKHz,                  "spi.clock_khz",                    SPI_DEF_CLOCK) \
-	N  (ST7789Data,                   "st7789.data",                      0) \
-	N  (ST7789Select,                 "st7789.select",                    0) \
-	N  (ST7789Reset,                  "st7789.reset",                     0) \
-	N  (ST7789Backlight,              "st7789.backlight",                 0) \
-	N  (ST7789Width,                  "st7789.width",                     240) \
-	N  (ST7789Height,                 "st7789.height",                    240) \
-	N  (ST7789Rotation,               "st7789.rotation",                  0) \
-	B  (ST7789SmallFont,              "st7789.small_font",                false) \
-	N  (LCDColumns,                   "display.columns",                  16) \
-	N  (LCDRows,                      "display.rows",                     2) \
 	N  (LuaLateNote,                  "lua.late_note",                    100)	/* ms, 0: never */ \
 	N  (LuaWatchdogStop,              "lua.watchdog_stop",                1000)	/* ms, 0: never */ \
 	N  (LuaMemoryLimit,               "lua.memory_limit",                 0)	/* MB, 0: the heap but 64 MB */ \

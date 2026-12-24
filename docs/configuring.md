@@ -356,6 +356,8 @@ display.type = "st7789"
 st7789.data = 9
 ```
 
+To try one out, change these while MiniDexed runs (`set display.type "ssd1306"`, then `set ssd1306.rotate true`, on the console: [Changing settings while running](#changing-settings-while-running)): the display starts again each time. Put what works in the settings file. An I2C display that does not answer at its address is in the Problems menu, and on the console.
+
 An ST7789 on SPI bus 0 takes pins 7, 8, 10 and 11, and `st7789.data` its own: the default
 menu encoder (clock 10, data 9, switch 11) then has no pins, and is left out with a
 warning. Move it (`controls.encoders`) to free pins, such as those of the board you use.
@@ -1326,13 +1328,16 @@ These apply at once:
 - `tempo`, `tuning`, `controls`, `gamepad`, `midi_led`, `performance`, `record`
   and `modules`;
 - `display.midi_activity`, `display.show_midi_edits` and `display.show_cc_edits`;
+- which display there is: `display.type`, `display.columns`, `display.rows`, `hd44780`, `ssd1306`
+  and `st7789`. It starts again half a second after the last change, so a type and its
+  pins can be set one by one. If it cannot be started, Problems says why;
 - `screen.dashboard`, `screen.fps`, `screen.budget_us`, `screen.margin_x`,
   `screen.margin_y`, `screen.blank_after_ms`, `screen.theme` and `screen.panes`;
 - `network.osc`, `network.osc_port` and `network.osc_reply_port`;
 - `lua.live_reload`, `lua.live_sync`, `lua.script_sysex` and `lua.script_sysex_network`;
 - `engine.cpu_guard`, `debug.log` and `debug.midi_dump`.
 
-The others (the sound device, the TG count, the displays, the rest of the network, USB)
+The others (the sound device, the TG count, the SPI bus, the rest of the network, USB)
 are read only at boot, and `set` does not write the file: `set` takes them (and says "not
 applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
 `set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps

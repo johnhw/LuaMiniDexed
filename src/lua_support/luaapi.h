@@ -196,6 +196,32 @@ class CScreenConsole;
 	} md_voice;							\
 									\
 	/* The main loop's times (md_loop_stats) since the last reset */ \
+	/* A display (md_display_open): what it is on, and its size */	\
+	enum								\
+	{								\
+		MD_DISPLAY_HD44780 = 1,					\
+		MD_DISPLAY_SSD1306 = 2,		/* or an SSD1305, 132 wide */ \
+		MD_DISPLAY_ST7789 = 3					\
+	};								\
+									\
+	typedef struct md_display_spec					\
+	{								\
+		uint8_t kind;		/* MD_DISPLAY_... */		\
+		uint8_t columns, rows;	/* characters (not an SSD1306's: 20 x 2) */ \
+		uint8_t i2c_address;	/* 0: an HD44780 on the pins below */ \
+		uint8_t data[4];	/* an HD44780's GPIO pins 4 to 7 */ \
+		uint8_t enable, register_select;			\
+		uint8_t read_write;	/* 0: not connected */		\
+		uint8_t rotate, mirror;	/* an SSD1306's: 0 or 1 */	\
+		uint8_t dc, reset, backlight; /* an ST7789's pins (0: none) */ \
+		uint8_t select;		/* its chip select, 0 or 1 */	\
+		uint8_t small_font;	/* 8x16, else twice that */	\
+		uint8_t spi_mode;	/* 0 to 3 */			\
+		uint16_t width, height;	/* pixels */			\
+		uint16_t rotation;	/* an ST7789's, degrees: 0, 90, 180, 270 */ \
+		uint32_t spi_khz;					\
+	} md_display_spec;						\
+									\
 	typedef struct md_loop_info					\
 	{								\
 		uint32_t passes;	/* main loop passes */		\
@@ -496,6 +522,11 @@ extern "C"
 	/* none. nTransitions: 4 full step, 2 half, 1 quarter. Its detents are */ \
 	/* MD_UI_CONTROL events. 1, or 0 if it cannot be. */ \
 	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)) \
+	/* Starts this display in place of the one open (NULL: none; the */ \
+	/* same again: left as it is). 1, or none is open: -1 it was not */ \
+	/* found, -2 there is no SPI bus (spi.bus is read at boot), -3 a */ \
+	/* pin, size or address is wrong. An ST7789 takes 0.6 s */ \
+	X (int, md_display_open, (const md_display_spec *pSpec)) \
 	/* Display (lua/display.lua): bytes for the display's character */ \
 	/* device, escape sequences included. Traced as "display". */ \
 	X (void, md_lcd_write, (const char *pData, size_t nLength)) \

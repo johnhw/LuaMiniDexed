@@ -24,7 +24,8 @@ done; the commit says how. How things came to be is in `history.md`.
   has never booted. The Pi 1, 2 and Zero builds, which have no JIT, have never run. The wave
   table slots were sized on a Pi 4 only.
 - **The screen with a PC keyboard:** the menus, the console and paging.
-- **Displays and controls:** the I2C and SPI displays with the quicker drivers
+- **Displays and controls:** a display changed while running (`display.open`: QEMU has an
+  HD44780 on GPIO pins, only written to), the I2C and SPI displays with the quicker drivers
   (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`), encoders, the reset button
   (and holding it on, or at power on, to open a locked card).
 - **MIDI in** over USB, RTP and UDP; RTP on a network that reorders packets.

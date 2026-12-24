@@ -43,6 +43,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **mDNS:** a unit whose name another host already has takes an animal's name of its own, chosen from its serial number (`MiniDexed-Rabbit.local`), and keeps it.
 - **Read-only and iron** (`boot.mode`): the SD card locked from power on to power off, so that a power cut cannot damage it. Iron, for the stage, also turns off what a performance does not need: FTP, live reload, scripts over MIDI, new USB devices. `reboot normal`, a menu, a SysEx message or a button opens the card for one boot ([Read-only and iron](configuring.md#read-only-and-iron)).
 - **More in Problems:** a sound device or USB that did not start, and an effect that had to be cleared because the sound it was given was damaged. With USB failing, the network now starts all the same.
+- **A display set up without restarting:** its type, pins, address, rotation and size apply half a second after you change them (`set display.type "ssd1306"` on the console), and Problems says if it does not answer.
 - **`tools/deploy.py try`** boots a new kernel once on trial (the firmware's tryboot), and installs it only if it comes up; a kernel that hangs is reset and the old one boots.
 - **Reliability:** a fifth bug hunt, and a review of the whole code. Among the faults fixed:
   - a USB MIDI keyboard whose endpoint stalled once stayed silent until a reboot (Pi 4), and only the first USB PC keyboard was used;

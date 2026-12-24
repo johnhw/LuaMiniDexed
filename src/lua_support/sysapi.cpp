@@ -280,6 +280,11 @@ void CLuaAPI::SetUserInterface (CUserInterface *pUI)
 	s_pUI = pUI;
 }
 
+int md_display_open (const md_display_spec *pSpec)
+{
+	return s_pUI != 0 ? s_pUI->OpenDisplay (pSpec) : -1;
+}
+
 void md_lcd_write (const char *pData, size_t nLength)
 {
 	if (s_pUI != 0 && pData != 0)

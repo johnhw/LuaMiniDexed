@@ -97,7 +97,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 		  pConfig->GetSampleRate (), pConfig->GetChunkSize () / 2,
 		  pConfig->GetEngineTypeId (), pConfig->GetOversampling ()),
 	m_bIgnoreAllNotesOff (false),
-	m_UI (pGPIOManager, pI2CMaster, pSPIMaster, pConfig),
+	m_UI (pGPIOManager, pI2CMaster, pSPIMaster),
 	m_PCKeyboard { {this, 0}, {this, 1}, {this, 2}, {this, 3} },
 	m_GamePad { {this, 0}, {this, 1}, {this, 2}, {this, 3} },
 	m_SerialMIDI (this, pInterrupt, pConfig),
@@ -262,10 +262,7 @@ bool CMiniDexed::Initialize (void)
 	assert (m_pConfig);
 	assert (m_pSoundDevice);
 
-	if (!m_UI.Initialize ())
-	{
-		return false;
-	}
+	m_UI.Initialize ();
 
 
 	if (m_SerialMIDI.Initialize ())
