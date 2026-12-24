@@ -117,7 +117,8 @@ LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 300 "$OUT/watchdog.cmd" ||
 	grep "^synth key\|^synth panic" "$OUT/watchdog.trace"
 	tr -d '\r' < "$OUT/watchdog.log" |
 		grep -a "lua: -- \|lua: lua: watchdog\|kernel: Full reset\|safe mode\|Safe mode\|late note ons\|Lua stopped\|main.tick() \|scripts: waits" |
-		grep -v "lua: > " | sed 's/^[0-9:.]* //; s/busy for [0-9]* ms/busy for N ms/; s/stopped [1-9][0-9][0-9]* times/stopped N times/; s/stopped [2-9] times/stopped N times/'
+		grep -v "lua: > " | sed 's/^[0-9:.]* //; s/busy for [0-9]* ms/busy for N ms/; s/stopped [1-9][0-9][0-9]* times/stopped N times/; s/stopped [2-9] times/stopped N times/' |
+		grep -v "stopped N times"	# (after the hard stop: logged or not by where it landed)
 } > "$OUT/watchdog"
 expect watchdog "$OUT/watchdog" "watchdog: notes and log lines" || STATUS=1
 exit $STATUS
