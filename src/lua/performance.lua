@@ -312,7 +312,8 @@ end
 function M.program(pgm)
   strace("program_perf pgm=%u", pgm)
   if st.select_channel ~= Disabled then
-    if valid(pgm + 1) then M.select(pgm + 1) end
+    -- (a bank just chosen is listed in a later pass: do_select looks there)
+    if pending.bank or valid(pgm + 1) then M.select(pgm + 1) end
     S.parameter_changed()
   end
 end
