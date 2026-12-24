@@ -272,7 +272,7 @@ local function run(name, chunk, source, from)
   local ok, result = hooks.as(name, chunk, name)   -- (from a handler or task: still its own)
   if not ok then
     release(name)
-    return nil, result
+    return nil, util.error_text(result)
   end
   loaded[name] = { name = name, from = from, source = source, since = clock(),
        exports = type(result) == "table" and result or nil }

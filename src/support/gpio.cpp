@@ -48,6 +48,15 @@ int CGPIO::Read (unsigned nPin)
 	return s_pPins[nPin]->Read () ? 1 : 0;
 }
 
+void CGPIO::Input (unsigned nPin)
+{
+	if (nPin < MaxPins && s_bOutput[nPin])
+	{
+		s_pPins[nPin]->SetMode (GPIOModeInputPullUp);
+		s_bOutput[nPin] = false;
+	}
+}
+
 bool CGPIO::Write (unsigned nPin, bool bHigh)
 {
 	if (nPin >= MaxPins)

@@ -609,6 +609,13 @@ M.sysex = {
 }
 
 function M.add_sysex(entry, at)
+  assert(type(entry) == "table" and type(entry.bytes) == "table" and type(entry.fn) == "function",
+         "midi.add_sysex: { bytes = { [index] = value }, fn = function }")
+  assert(type(entry.n or 0) == "number" and type(entry.min or 0) == "number",
+         "midi.add_sysex: n and min are numbers")
+  for i in pairs(entry.bytes) do
+    assert(type(i) == "number", "midi.add_sysex: bytes has an index that is not a number")
+  end
   entry.owner = hooks.owner_now()
   table.insert(M.sysex, at or #M.sysex + 1, entry)
 end

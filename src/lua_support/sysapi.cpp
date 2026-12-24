@@ -44,6 +44,11 @@ int md_gpio_read (unsigned nPin)
 	return CGPIO::Read (nPin);
 }
 
+void md_gpio_input (unsigned nPin)
+{
+	CGPIO::Input (nPin);
+}
+
 int md_gpio_write (unsigned nPin, int bHigh)
 {
 	return CGPIO::Write (nPin, !!bHigh) ? 1 : 0;

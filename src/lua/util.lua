@@ -18,6 +18,8 @@
 --   util.is_list(t)           true if t's keys are just 1..#t
 --   util.number_text(v)       a finite number as the shortest text that
 --                             reads back the same ("%d" if whole)
+--   util.error_text(err)      an error as text (an error object's __tostring
+--                             may fail too, or give no string)
 --   util.heap_kb()            the C heap's free KB (nil on the host: no native)
 
 local M = {}
@@ -81,6 +83,11 @@ function M.is_list(t)
     if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then return false end
   end
   return true
+end
+
+function M.error_text(err)
+  local shown, text = pcall(tostring, err)
+  return shown and type(text) == "string" and text or "(an error that cannot be shown)"
 end
 
 local Digits = { "%.14g", "%.15g", "%.16g" }

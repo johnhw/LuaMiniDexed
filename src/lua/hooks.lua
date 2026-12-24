@@ -96,7 +96,9 @@
 --       notes were ended by a panic message (always handled, before any
 --       hook): All Sound Off or All Notes Off (cc 120, 123) on channel, or
 --       System Reset (channel and cc nil: every channel; the scripts are as
---       at boot by then: scripts.reset). Drop the notes held on channel. Not
+--       at boot by then: scripts.reset), or the script's MIDI handlers went,
+--       as one failed (channel and cc nil too, only that script's run, with
+--       device "script"). Drop the notes held on channel. Not
 --       run for Reset All Controllers (cc 121), nor for an All Notes Off
 --       that midi.ignore_all_notes_off ignores: they end no note
 --   midi.out (device, data, n, cable)
@@ -328,6 +330,7 @@ function M.on(point, fn, opts)
   end
   local name = opts.name
   local order = opts.order or 0
+  assert(type(order) == "number" and order == order, "hook order must be a number")
   seq = seq + 1
   local e = { fn = fn, name = name, owner = owner, order = order, seq = seq, point = point }
 
@@ -428,8 +431,7 @@ local function finish(entry, where, t0, previous, ok, ...)
   M.current = previous
   local why
   if not ok then
-    local shown, text = pcall(tostring, (...))  -- (its __tostring may fail too)
-    why = shown and text or "(an error that cannot be shown)"
+    why = util.error_text((...))
   elseif entry.timed ~= false and fault.slow(entry, us, entry.slow_ms) then
     why = ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
     if not (entry.owner or entry.slow_stops) then

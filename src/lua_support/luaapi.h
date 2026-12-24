@@ -511,8 +511,9 @@ extern "C"
 	\
 	/* Hardware (sysapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \
-	/* it an output, 1, or 0: bad pin */ \
+	/* it an output, 1, or 0: bad pin; input: an output is an input again */ \
 	X (int, md_gpio_read, (unsigned nPin)) \
+	X (void, md_gpio_input, (unsigned nPin)) \
 	X (int, md_gpio_write, (unsigned nPin, int bHigh)) \
 	/* The LED that the MIDI handler flashes (nPin 0: none) */ \
 	X (void, md_midi_led, (unsigned nPin, unsigned nFlashMs, int bActiveLow)) \

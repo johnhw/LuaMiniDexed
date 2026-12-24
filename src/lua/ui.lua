@@ -95,6 +95,7 @@ function M.configure(cfg)
       b.pin, b.cc = c.pin, c.cc
       index[key] = b
       list[#list + 1] = b
+      if b.pin then native.md_gpio_input(b.pin) end     -- (a script's output, maybe: gpio.write)
       if b.cc then
         b.level = 1             -- released
       elseif level_of(b) == 0 then      -- an input with pull-up from now
