@@ -260,6 +260,8 @@ local function move(e, v)
     local delta = e.mode == "relative" and (v < 64 and v or v - 128) or v - 64
     local base = (held and e.pos) or p or e.pos or 64
     v = clamp(base + delta)
+    -- (detune's CC 0 is none, not the lowest: turned down past it, it jumped)
+    if v == 0 and e.t.control == targets.Controls.detune then v = 1 end
     e.pos = v
   elseif M.pickup and p ~= nil and not held then
     local last = e.last

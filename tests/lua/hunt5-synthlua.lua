@@ -20,6 +20,9 @@
 --   bank           a bank received is compared with those read, not with
 --                  every file on the card
 --   tuning         an MTS note change put back puts back the notes it moved
+--   gains          a System Reset takes a script's operator gains away
+--   master         the master compressor is a target, and its menu works
+--   detune         turned down past its lowest by a relative encoder: stays there
 --   delete         the current performance deleted, in a bank with no number
 --                  1: the bank's first is loaded; the last one: none is
 --
@@ -179,6 +182,44 @@ function M.run(log)
     note(60, 60)
     check("tuning: put back", tuning.get(1)[64], before64)
     tuning.start(config.current)
+  end)
+
+  section("gains", function()
+    S.op_gain(1, 1, -99)
+    S.amount_offset(1, 2, 40)
+    for _, r in ipairs(require("hooks").resets()) do if r[1] == "operators" then r[2]() end end
+    check("gains: gone", curves.applied("op1.gain", 1), 0)
+    check("gains: the amounts too", curves.applied("op2.amount", 1), 0)
+  end)
+
+  section("master", function()
+    local fx, targets, menu = require "fx", require "targets", require "menu"
+    local was, tg = fx.get("compressor", "ratio"), S.get(1, "compressor.ratio")
+    check("master: set", targets.find("master.compressor.ratio").set(nil, 7), true)
+    check("master: the effect's", fx.get("compressor", "ratio"), 7)
+    check("master: not the TG's", S.get(1, "compressor.ratio"), tg)
+    menu.go("/Effects/Compressor/Ratio")
+    menu.event("up")
+    check("master: a menu step", fx.get("compressor", "ratio") > 7, true)
+    menu.go("/")
+    fx.set("compressor", "ratio", was)
+  end)
+
+  section("detune", function()
+    local learn, midi = require "learn", require "midi"
+    local file, detune, ch = learn.File, S.get(1, "detune"), S.get(1, "channel")
+    learn.File = "SD:/hunt5-learn.lua"          -- (the user's left alone)
+    datafile.write(learn.File, 'return { { channel = 2, cc = 74, path = "tg1.detune", mode = "relative" } }')
+    learn.start(config.current)
+    S.set(1, "channel", 2)
+    S.set(1, "detune", -96)
+    for _ = 1, 5 do midi.input("virtual", 0xB1, 74, 127) end
+    check("detune: at its lowest", S.get(1, "detune"), -99)
+    os.remove(learn.File)
+    learn.File = file
+    learn.start(config.current)
+    S.set(1, "channel", ch)
+    S.set(1, "detune", detune)
   end)
 
   -- Two banks of performances: { [bank] = { [number] = a TG's settings } }
