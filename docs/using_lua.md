@@ -89,7 +89,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.sysex`, `midi.system` | `msg` | Used up |
 | `midi.after` | `device, data, n, cable`, after the built-in handling | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
-| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset (`channel` nil) every note. Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
+| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset (`channel` nil) every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
 | `menu.build` | `menus`: add items to the menus | |
@@ -1483,7 +1483,8 @@ by such a list without changing the performance.
 
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
-performance settings and SysEx handlers (`midi.add_sysex`) go with it, and the settings it
+performance settings and SysEx handlers (`midi.add_sysex`) go with it, the notes it played
+(`midi.note_on`, `midi.play`) and had not ended are let go, and the settings it
 changed (`config.set`) go back to what they were. A module that keeps things for scripts
 registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
@@ -1491,13 +1492,14 @@ everything of its kind on a MIDI System Reset). What a thing belongs to is decid
 is made: the script running then. A module that makes something of MiniDexed's own,
 whichever script happens to call it, says so: `hooks.on(point, fn, { owner = false })`,
 `actions.register(name, fn, false)`, or `hooks.as(false, fn, ...)` around the code
-(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes it is still holding, return a table with an
-`unload` function:
+(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes played
+through `midi.input` or sent to other gear (`midi.send`), return a table with an `unload`
+function:
 
 ```lua
 return {
   unload = function()
-    for note in pairs(held) do midi.note_off(1, note) end
+    for note in pairs(held) do midi.send("umidi1", string.char(0x80, note, 0)) end
   end,
 }
 ```
@@ -1507,9 +1509,17 @@ return {
 A broken script can't take the instrument down:
 
 - **An error in a handler** is logged, and that handler is removed. The other handlers
-  and the built-in MIDI handling carry on. When a script's MIDI handler goes (it failed,
-  or the script was unloaded or reloaded), every TG's notes end: a handler that changed
-  notes on the way in (a transpose) would otherwise leave them held.
+  and the built-in MIDI handling carry on. If it handled a MIDI message (any `midi.` point
+  but `midi.panic`), the script's other MIDI handlers go with it: a transpose left with
+  only its note on handler would leave every note held. When a script's MIDI handlers go
+  (one failed, or the script was unloaded or reloaded), every TG's notes end, as a handler
+  that changed notes on the way in would otherwise leave them held; after a failure the
+  script's `midi.panic` handler runs, to drop the notes it holds. Its tasks, menus and
+  other hooks go on.
+- **A forgotten `local`** harms only the script: what it sets without `local` is its own
+  global (`require("scripts").globals.NAME` to others), so `type = "saw"` does not change
+  `type` for MiniDexed. It reads the shared ones as usual, and can set one on purpose
+  with `_G.name = value`. Lua's own are put back by a System Reset.
 - **An error while loading** means the script is skipped, and nothing it hooked in stays.
   If it was replacing a script, the old version is loaded again (see *Live coding*).
 - **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,

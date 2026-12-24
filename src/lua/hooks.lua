@@ -68,7 +68,9 @@
 -- used up (marked "true:" below). At a "tell" point (the others) every
 -- handler runs, whatever they return, and run returns nil. A handler that raises an error
 -- is logged and removed; the others, and the built-in handling, go on. So
--- is a script's handler that is too slow time after time (fault.slow).
+-- is a script's handler that is too slow time after time (fault.slow). With
+-- a script's handler of a MIDI message go its others (every midi. point but
+-- midi.panic): half a transpose would leave every note held.
 --
 -- The points that MiniDexed runs (scripts may run their own as well):
 --
@@ -358,17 +360,22 @@ end
 -- its note offs unchanged, and its notes held.
 M.removed = function() end
 
-function M.remove_owner(owner)
+-- Every point's handlers for which drop(e) is true
+local function remove(drop)
   local points, gone = {}, {}
   for point in pairs(lists) do points[#points + 1] = point end
   for _, point in ipairs(points) do
-    local list, removed = filtered(point, function(o) return o.owner == owner end)
+    local list, removed = filtered(point, drop)
     if removed then
       set(point, list)
       gone[point] = true
     end
   end
   if next(gone) ~= nil then M.removed(gone) end
+end
+
+function M.remove_owner(owner)
+  remove(function(o) return o.owner == owner end)
 end
 
 -- The modules' releases, { name, fn(owner) }, each added when its module
@@ -447,6 +454,30 @@ local call_entry = M.call
 
 local function handler_where(e) return e.point .. " handler " .. describe(e) end
 
+-- A script's handler failed. One of a MIDI message takes the script's other
+-- MIDI handlers with it: a transpose whose note off handler alone went
+-- went on changing the note ons, and every later note hung (RT-3). Every
+-- TG's notes were ended (M.removed), so the script's midi.panic handlers
+-- then run, to drop the notes it holds (an arpeggio's, say).
+local function on_messages(e)
+  return e.point:sub(1, 5) == "midi." and e.point ~= "midi.panic"
+end
+local remove_failed
+function remove_failed(e)
+  if e.gone then return end             -- (its script went meanwhile, or was replaced)
+  local messages = on_messages(e)
+  remove(function(o)
+    return o == e or (messages and o.owner == e.owner and on_messages(o))
+  end)
+  if not messages then return end
+  for _, o in ipairs(lists["midi.panic"] or {}) do
+    if o.owner == e.owner and not o.gone
+       and not call_entry(o, handler_where, o.fn, nil, nil, "script") then
+      remove_failed(o)
+    end
+  end
+end
+
 function M.run(point, ...)
   local list = lists[point]
   if not list then
@@ -463,10 +494,11 @@ function M.run(point, ...)
     if not ok then
       -- failed or too slow: it goes; the others, and the built-in, go on
       M.errors = M.errors + 1
-      local rest, removed = filtered(point, function(o) return o == e end)
-      if removed then
-        set(point, rest)
-        if e.owner then M.removed({ [point] = true }) end
+      if e.owner then
+        remove_failed(e)
+      else
+        local rest, removed = filtered(point, function(o) return o == e end)
+        if removed then set(point, rest) end
       end
     elseif r and not tell then
       return r

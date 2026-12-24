@@ -22,6 +22,8 @@
 --   midi.note_on(ch, note, velocity [, delay_ms]), midi.note_off(ch, note
 --                                  [, delay_ms]), midi.control(ch, cc,
 --                                  value)   the same, the channel 1-16
+--                                  A script's notes still on are let go when
+--                                  it is unloaded or something of it fails
 --   midi.panic()                   silence every TG and reset its controllers
 --   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
 --   midi.send_voice(tg, device [, cable])   a TG's voice out: its DX7
@@ -882,8 +884,21 @@ M.length = length
 -- came and reported: a filter gone wrong is no reason for silence, nor for
 -- note 200 reaching the TGs. (Changing a message into another is fine,
 -- and returning true still uses it up.)
-local function repair(point, data, n, o0, o1, o2)
+--
+-- failed: a handler failed meanwhile (hooks.errors), and may have changed
+-- the message first; its note off will not be changed. The message plays as
+-- it came if no other handler is left to change that; else a note on is
+-- not played (true: it would hang if the one that failed changed it).
+local function repair(point, data, n, o0, o1, o2, failed)
   if data[0] == o0 and (n < 2 or data[1] == o1) and (n < 3 or data[2] == o2) then
+    return
+  end
+  if failed and (hook_lists["midi.in"] or hook_lists[point]) then
+    if rshift(data[0], 4) == NoteOn and data[2] > 0 then return true end
+  elseif failed then
+    data[0] = o0
+    if n > 1 then data[1] = o1 end
+    if n > 2 then data[2] = o2 end
     return
   end
   local need = data_bytes(data[0])
@@ -913,13 +928,14 @@ local function message(device, data, n, cable)
   end
   if n >= 1 and n <= 3 then             -- (SysEx: as the hooks leave it)
     local o0, o1, o2 = data[0], n > 1 and data[1] or 0, n > 2 and data[2] or 0
+    local errors = hooks.errors
     if hook_lists["midi.in"] then
       if run("midi.in", device, data, n, cable) then return end
-      repair("midi.in", data, n, o0, o1, o2)
+      if repair("midi.in", data, n, o0, o1, o2, hooks.errors ~= errors) then return end
     end
     local point = typed(device, data, n, cable)
     if point == true then return end
-    if point then repair(point, data, n, o0, o1, o2) end
+    if point and repair(point, data, n, o0, o1, o2, hooks.errors ~= errors) then return end
   else
     if hook_lists["midi.in"] and run("midi.in", device, data, n, cable) then return end
     if n >= 1 and typed(device, data, n, cable) == true then return end
@@ -949,13 +965,68 @@ local function with_message(fn, device, status, d1, d2)
   if not ok then error(err, 0) end
 end
 
-local function play(device, data, n) base(device, data, n, 0) end
-function M.play(status, d1, d2, delay_ms)
+-- The notes on that each script played: owner -> [channel from 0 * 128 + note]:
+-- 0 off, 1 on, 2 on and played with delay_ms (a key played twice is one note
+-- to the engine: CSynthEngine::KeyDown).
+-- They are let go when it is unloaded, or something of its fails: the note
+-- offs were often tasks of the script's, and went with it (RT-4).
+local notes_on = {}
+local notes_due = {}            -- owner -> when the last of them played late (delay_ms) starts (us)
+local function keep_note(owner, data)
+  local kind = rshift(data[0], 4)
+  if kind ~= NoteOn and kind ~= NoteOff then return end
+  local on = notes_on[owner]
+  if not on then
+    on = ffi.new("uint8_t[2048]")
+    notes_on[owner] = on
+  end
+  local i = band(data[0], 15) * 128 + band(data[1], 127)
+  if kind == NoteOn and data[2] > 0 then
+    on[i] = play_delay > 0 and 2 or 1
+    if play_delay > 0 then
+      notes_due[owner] = math.max(notes_due[owner] or 0, tonumber(md_clock_us()) + play_delay)
+    end
+  else
+    on[i] = 0
+  end
+end
+
+local function play(device, data, n)
+  base(device, data, n, 0)
+  local owner = hooks.current
+  if owner then keep_note(owner, data) end
+end
+local function play_message(delay, status, d1, d2)
   local outer = play_delay
-  play_delay = delay_ms and delay_ms > 0 and floor(delay_ms * 1000 + 0.5) or 0
+  play_delay = delay
   local ok, err = pcall(with_message, play, "script", status, d1, d2)
   play_delay = outer
   if not ok then error(err, 0) end
+end
+function M.play(status, d1, d2, delay_ms)
+  play_message(delay_ms and delay_ms > 0 and floor(delay_ms * 1000 + 0.5) or 0, status, d1, d2)
+end
+
+local function let_go(owner)
+  local on = notes_on[owner]
+  if not on then return end
+  -- (one played late not before it starts: it would then never end)
+  local late = notes_due[owner] and notes_due[owner] - tonumber(md_clock_us()) + 1000 or 0
+  notes_on[owner], notes_due[owner] = nil, nil
+  late = math.max(late, 0)
+  for i = 0, 2047 do
+    if on[i] > 0 then
+      play_message(on[i] == 2 and late or 0, 0x80 + rshift(i, 7), band(i, 127), 0)
+    end
+  end
+end
+hooks.on_release("midi notes", function(owner) hooks.as(false, let_go, owner) end)
+do
+  local failed = hooks.failed           -- (scripts.lua's)
+  hooks.failed = function(owner, err)
+    hooks.as(false, let_go, owner)
+    return failed(owner, err)
+  end
 end
 
 -- midi.play's messages by channel (1-16), as everywhere in Lua
