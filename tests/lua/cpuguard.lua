@@ -24,10 +24,10 @@ function M.run(log)
 
   local saved = {}
   for _, k in ipairs { "Period", "Warm", "WarmPart", "HotPart", "Hysteresis",
-           "Busy", "Easy", "Hold", "Slow", "Least" } do
+           "Busy", "Easy", "Hold", "Slow", "SlowHold", "Least" } do
     saved[k] = guard[k]
   end
-  guard.Period, guard.Hold = 1000, 3000
+  guard.Period, guard.Hold, guard.SlowHold = 1000, 3000, 2000
 
   -- 128 frames at 48 kHz: 2666 us a chunk
   local cfg = { sound = { chunk_size = 256, sample_rate = 48000, quad_dac_8chan = false } }
@@ -108,8 +108,14 @@ function M.run(log)
   check(step("slowed, busy") == math.floor(math.floor(full / 2) / 2), "slowed and busy: a quarter")
   longest = 1000
   check(step("slowed, fine") == math.floor(math.floor(full / 2) / 2), "slowed, fine: no change")
+  local half2 = N.md_tg_voices(1)
   clock = 1500
-  check(step("full speed") == full and not capped(), "full speed: no cap")
+  check(step("full speed 1 s") == half2, "full speed for a second: still capped")
+  clock = 600
+  step("slowed again")
+  clock = 1500
+  check(step("full speed 1 s") == half2, "slowed each second: no notes back and gone again")
+  check(step("full speed 2 s") == full and not capped(), "full speed: no cap")
 
   -- Together: warm and slowed; back at speed the heat cap stays
   temp = 75
@@ -117,6 +123,7 @@ function M.run(log)
   clock = 600
   check(step("warm, slowed") == math.floor(math.floor(full * 0.5) / 2), "warm and slowed: half of that")
   clock = 1500
+  step("warm, full speed 1 s")
   check(step("warm, full speed") == math.floor(full * 0.5), "back at speed: the heat cap")
 
   -- Never fewer than Least

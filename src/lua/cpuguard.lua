@@ -19,7 +19,8 @@
 --   Slowed anyway (too hot, or the supply too low, which no temperature
 --   warns of): below M.Slow of the most the clock can be, half the voices
 --   go, and half again while the chunks still take over M.Busy of their
---   time. All come back at full speed.
+--   time. All come back after M.SlowHold ms at full speed (a supply on the
+--   edge slows it and lets it go again every second or so).
 --
 -- Never fewer than M.Least. Each change is logged, with its reason. The
 -- notes given up fade out over a block (no click): those released and
@@ -61,6 +62,7 @@ M.Hold = 30000          -- ms
 M.MaxHold = 480000      -- ms: M.Hold doubles, up to this, while each step
                         -- back is soon busy again (a load on the edge)
 M.Slow = 0.8            -- slowed: below this part of the most the clock can be
+M.SlowHold = 5000       -- ms at full speed before the voices given up come back
 M.Least = 2             -- the fewest voices per TG it goes down to
 
 local task
@@ -68,6 +70,7 @@ local budget = 0        -- us a chunk may take
 local full = 0          -- the most voices a TG plays, uncapped
 local heat = 0          -- the temperature the heat cap goes by (0: none)
 local heatcap, loadcap, slowcap -- nil: no cap of that kind
+local fast = 0          -- ms at full speed since it was slowed
 local easy = 0          -- ms that every chunk has been easy
 local hold = nil        -- the wait now (M.Hold, longer after a step back undone)
 local raised = nil      -- ms since the last step back (nil: long ago)
@@ -173,6 +176,7 @@ function M.step(s)
 
   -- Slowed: half, and half again while still too slow
   if s.most > 0 and s.clock > 0 and s.clock < s.most * M.Slow then
+    fast = 0
     if not slowcap then
       slowcap = floor((cap or full) / 2)
       apply("the CPU is slowed")
@@ -182,8 +186,11 @@ function M.step(s)
     end
     return
   elseif slowcap then
-    slowcap = nil
-    apply("the CPU is back at full speed")
+    fast = fast + M.Period
+    if fast >= M.SlowHold then
+      slowcap = nil
+      apply("the CPU is back at full speed")
+    end
   end
 
   -- Load at full speed: a quarter less when a chunk was near its time;
