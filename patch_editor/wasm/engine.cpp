@@ -105,8 +105,8 @@ void ed_panic (void)
 EMSCRIPTEN_KEEPALIVE
 unsigned ed_voice_count (unsigned nTG)
 {
-	unsigned nDown;
-	return s_pEngine->GetVoiceCount (nTG, nDown);
+	unsigned nDown, nPedals;
+	return s_pEngine->GetVoiceCount (nTG, nDown, nPedals);
 }
 
 // TG parameters (core/tgparam.h): their table, and setting one
