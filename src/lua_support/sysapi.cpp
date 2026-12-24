@@ -427,6 +427,19 @@ unsigned md_cpu_clock (int bMax)
 	return TagClockRate.nRate / 1000000;
 }
 
+int md_power_low (void)
+{
+	CBcmPropertyTags Tags;
+	TPropertyTagSimple Throttled;
+	Throttled.nValue = 0;		// (the bits seen before are not cleared)
+	if (!Tags.GetTag (PROPTAG_GET_THROTTLED, &Throttled, sizeof Throttled, 4))
+	{
+		return 0;
+	}
+
+	return Throttled.nValue & SystemStateUnderVoltageOccurred ? 1 : 0;
+}
+
 int md_session_id (char *pBuffer, unsigned nSize)
 {
 	static u32 Session[2];

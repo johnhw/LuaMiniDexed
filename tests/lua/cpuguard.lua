@@ -142,6 +142,15 @@ function M.run(log)
   check(N.md_voices_get() == 64 and N.md_tg_voices(1) == full, "started: a cap left from before a full reset lifted")
   guard.stop()
 
+  -- The supply's voltage too low: said once
+  local fault = require "fault"
+  local told = fault.problem_count
+  for _ = 1, 2 do
+    guard.step { clock = 1500, most = 1500, temperature = 50, limit = 78, longest = 1000, low_power = true }
+  end
+  check(fault.problem_count == told + 1, "a weak supply: said once")
+  table.remove(fault.problems)
+
   for k, value in pairs(saved) do guard[k] = value end
   if config.current then guard.configure(config.current) end
   log(("%d failed checks"):format(failed))

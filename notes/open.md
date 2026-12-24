@@ -36,7 +36,7 @@ done; the commit says how. How things came to be is in `history.md`.
   in a save, an empty card reader, a write to one while the SD card is locked
   (`boot.mode`: done in QEMU).
 - **USB errors on a Pi 4 or 5** (`circle-usb-xerrors.diff`): QEMU has a Pi 3's USB controller, so
-  the xHCI driver's part was never run: a halted endpoint reset (a keyboard with a bad lead), a
+  the xHCI driver's part has run only against a made-up controller (host test `xhci`): a halted endpoint reset (a keyboard with a bad lead), a
   transfer or a command that times out taken back, a keyboard knocked out and in again, a drive
   pulled out in an FTP upload. On a Pi 1 to 3 the same is tested in QEMU (`tests/run-usbmidi.sh`,
   `run-usbdrive.sh`), but for a channel that will not stop. Also the SD card driver's tries after an
