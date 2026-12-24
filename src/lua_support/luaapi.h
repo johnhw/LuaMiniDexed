@@ -210,7 +210,7 @@ class CScreenConsole;
 	typedef struct md_display_spec					\
 	{								\
 		uint8_t kind;		/* MD_DISPLAY_... */		\
-		uint8_t columns, rows;	/* characters (not an SSD1306's: 20 x 2) */ \
+		uint8_t columns, rows;	/* characters (not an SSD1306's: 20 x height / 16) */ \
 		uint8_t i2c_address;	/* 0: an HD44780 on the pins below */ \
 		uint8_t data[4];	/* an HD44780's GPIO pins 4 to 7 */ \
 		uint8_t enable, register_select;			\
@@ -542,9 +542,10 @@ extern "C"
 	/* MD_UI_CONTROL events. 1, or 0 if it cannot be. */ \
 	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)) \
 	/* Starts this display in place of the one open (NULL: none; the */ \
-	/* same again: left as it is). 1, or none is open: -1 it was not */ \
+	/* same is started again). 1, or none is open: -1 it was not */ \
 	/* found, -2 there is no SPI bus (spi.bus is read at boot), -3 a */ \
-	/* pin, size or address is wrong. An ST7789 takes 0.6 s */ \
+	/* pin, size or address is wrong, -4 a pin is the reset button's or */ \
+	/* the fault LED's (from the boot on). An ST7789 takes 0.6 s */ \
 	X (int, md_display_open, (const md_display_spec *pSpec)) \
 	/* Display (lua/display.lua): bytes for the display's character */ \
 	/* device, escape sequences included. Traced as "display". */ \
@@ -554,6 +555,9 @@ extern "C"
 	/* device per main-loop pass (0 changes nothing) */ \
 	X (unsigned, md_lcd_writes, (void)) \
 	X (unsigned, md_lcd_queued, (void)) \
+	/* 1: the display (on I2C) did not take something sent since it was */ \
+	/* opened: open it again, and write all of it */ \
+	X (int, md_lcd_failed, (void)) \
 	X (void, md_lcd_chunk_set, (unsigned nBytes)) \
 	X (unsigned, md_lcd_chunk_get, (void)) \
 	/* I2C (the bus the displays and DAC use, 400 kHz) and SPI (the spi */ \

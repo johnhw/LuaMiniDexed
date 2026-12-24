@@ -9,7 +9,12 @@
 // lead), then the same write again: a second display, whose transfers all
 // arrive, must show the same.
 //
-// Usage: ssd1306-test WIDTH HEIGHT STEPS SEED [lossy]
+// With "restart" (the patched driver, built with PATCHED): every character code
+// on every row, then the display loses its power and the transfers meanwhile
+// (HasFailed must say so), and a driver new to it: on again, showing the same as
+// a display that was never away.
+//
+// Usage: ssd1306-test WIDTH HEIGHT STEPS SEED [lossy|restart]
 #define private public		// (the frame buffer's size, below)
 #include "ssd1306device.h"
 #undef private
@@ -23,6 +28,7 @@ unsigned long g_nDelayUs = 0;
 struct Sim : CI2CMaster {
 	unsigned long bytes = 0;
 	int fail = 0;			// the transfer from now that fails (0: none)
+	bool off = true, dead = false;	// switched off (as after power on); no power
 	u8 ram[8][132];
 	unsigned c0 = 0, c1 = 131, p0 = 0, p1 = 7, col = 0, page = 0;
 	int pending = 0; u8 cmd = 0; u8 args[2]; int nargs = 0;
@@ -41,6 +47,7 @@ struct Sim : CI2CMaster {
 		if (--pending == 0) done ();
 	}
 	void done () {
+		if (cmd == 0xAE) off = true; else if (cmd == 0xAF) off = false;
 		if (cmd == 0x21) { c0 = args[0]; c1 = args[1]; col = c0; }
 		else if (cmd == 0x22) { p0 = args[0] & 7; p1 = args[1] & 7; page = p0; }
 		else if (cmd == 0x20 && args[0] != 0) { fprintf (stderr, "not horizontal addressing\n"); exit (2); }
@@ -50,7 +57,7 @@ struct Sim : CI2CMaster {
 		if (++col > c1) { col = c0; if (++page > p1) page = p0; }
 	}
 	int Write (u8, const void *p, unsigned n) override {
-		if (fail != 0 && --fail == 0) return -1;
+		if (dead || (fail != 0 && --fail == 0)) return -1;
 		bytes += 1 + n;
 		const u8 *b = (const u8 *) p;
 		unsigned i = 0;
@@ -65,8 +72,8 @@ struct Sim : CI2CMaster {
 	}
 };
 
-static std::string text (std::mt19937 &rng) {
-	char esc[32]; snprintf (esc, sizeof esc, "\x1b[%u;%uH", 1 + rng () % 2, 1 + rng () % 14);
+static std::string text (std::mt19937 &rng, unsigned rows) {
+	char esc[32]; snprintf (esc, sizeof esc, "\x1b[%u;%uH", 1 + rng () % rows, 1 + rng () % 14);
 	std::string s = esc;
 	for (int i = 0; i < 6; i++) s += (char) (' ' + rng () % 95);
 	return s;
@@ -78,7 +85,7 @@ static int lossy (unsigned width, unsigned height, unsigned steps, std::mt19937 
 	if (!a.Initialize () || !b.Initialize ()) return 2;
 	a.Write ("\x1b[H\x1b[J\x1b[?25l", 12); b.Write ("\x1b[H\x1b[J\x1b[?25l", 12);
 	for (unsigned k = 0; k < steps; k++) {
-		std::string s = text (rng);
+		std::string s = text (rng, height / 16);
 		sim.fail = 1 + rng () % 2;
 		a.Write (s.data (), s.size ());
 		sim.fail = 0;
@@ -94,6 +101,35 @@ static int lossy (unsigned width, unsigned height, unsigned steps, std::mt19937 
 	return 0;
 }
 
+#ifdef PATCHED
+static int restart (unsigned width, unsigned height, unsigned steps, std::mt19937 &rng) {
+	Sim sim, good;
+	const unsigned rows = height / 16;
+	CSSD1306Device b (width, height, &good, 0x3C, false, false);
+	b.Initialize (); b.Write ("\x1b[?25l\x1b" "d+", 9);
+	for (unsigned k = 0; k < steps; k++) {
+		CSSD1306Device a (width, height, &sim, 0x3C, false, false);
+		a.Initialize (); a.Write ("\x1b[?25l\x1b" "d+", 9);
+		std::string s = "\x1b[H";
+		for (unsigned i = 0; i < 20 * rows; i++) s += (char) (' ' + rng () % (256 - ' '));
+		a.Write (s.data (), s.size ()); b.Write (s.data (), s.size ());
+		if (sim.off || a.HasFailed ()) { printf ("start %u: %s\n", k, sim.off ? "off" : "failed, but nothing was lost"); return 1; }
+		for (unsigned p = 0; p < height / 8; p++) {
+			if (memcmp (sim.ram[p], good.ram[p], width) != 0) { printf ("start %u: page %u differs\n", k, p); return 1; }
+			bool any = false;
+			for (unsigned c = 0; c < width; c++) any = any || sim.ram[p][c] != 0;
+			if (!any) { printf ("start %u: page %u is empty\n", k, p); return 1; }
+		}
+		sim.dead = true;
+		a.Write ("\x1b[1;1Hx", 7);
+		sim.dead = false; sim.off = true;
+		memset (sim.ram, rng (), sizeof sim.ram);
+		if (!a.HasFailed ()) { printf ("start %u: transfers lost, not noticed\n", k); return 1; }
+	}
+	return 0;
+}
+#endif
+
 int main (int argc, char **argv) {
 	unsigned width = atoi (argv[1]), height = atoi (argv[2]), steps = atoi (argv[3]);
 	// (a frame past its buffer stays inside the object: no sanitizer sees it)
@@ -102,6 +138,9 @@ int main (int argc, char **argv) {
 		return 2;
 	}
 	std::mt19937 rng (atoi (argv[4]));
+#ifdef PATCHED
+	if (argc > 5 && strcmp (argv[5], "restart") == 0) return restart (width, height, steps, rng);
+#endif
 	if (argc > 5) return lossy (width, height, steps, rng);
 	Sim sim;
 	CSSD1306Device oled (width, height, &sim, 0x3C, false, false);
@@ -109,7 +148,7 @@ int main (int argc, char **argv) {
 	auto put = [&] (const std::string &s) { oled.Write (s.data (), s.size ()); };
 	put ("\x1b[H\x1b[J"); put ("\x1b[?25l\x1b" "d+");
 	unsigned long start = sim.bytes;
-	unsigned cols = 20, rows = 2;
+	unsigned cols = 20, rows = height / 16;
 	for (unsigned k = 0; k < steps; k++) {
 		unsigned op = rng () % 100; std::string s;
 		if (op < 75) {

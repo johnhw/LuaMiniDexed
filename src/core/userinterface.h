@@ -50,6 +50,7 @@ public:
 	// Writes to the display device, if there is one (traced as "display")
 	void LCDWrite (const char *pData, size_t nLength);
 	unsigned GetLCDWrites (void) const	{ return m_nLCDWrites; }
+	bool HasLCDFailed (void) const		{ return m_pLCD != 0 && m_pLCD->HasFailed (); }
 	unsigned GetLCDQueued (void) const	{ return m_nLCDQueued; }	// not sent yet
 
 	// The bytes sent to the display device per main-loop pass: a slow
@@ -68,14 +69,21 @@ public:
 private:
 	void CloseDisplay (void);
 	int StartST7789 (const md_display_spec &S);
+	// The display's device, started by its own type: Circle's
+	// CCharDevice::Initialize is not virtual, so that called through m_pLCD
+	// left out the display's start sequence
+	template <class TDevice> bool StartDevice (TDevice *pDevice)
+	{
+		m_pLCD = pDevice;
+		return pDevice->Initialize ();
+	}
 	void LCDFlush (unsigned nMaxBytes);
 
 private:
 	CI2CMaster *m_pI2CMaster;
 	CSPIMaster *m_pSPIMaster;
 
-	md_display_spec m_Spec;			// the display open (kind 0: none)
-	CCharDevice *m_pLCD;
+	CCharDevice *m_pLCD;			// the display open (0: none)
 	CST7789Display *m_pST7789Display;	// (under m_pLCD, if it is one)
 	CWriteBufferDevice *m_pLCDBuffered;
 

@@ -23,6 +23,9 @@
 --   display.answers(cfg)    whether cfg's display is there, asked over I2C: true, or
 --                           false, and its address (and the error); nil and why if
 --                           it cannot be asked
+-- A full reset starts it again too: it may have lost its power. One on I2C that did
+-- not take all it was sent (a loose lead, slow to start) is started again, and all of
+-- it written, once it answers: looked at every M.RetryMs.
 --
 -- The display's size is the display.columns and display.rows settings,
 -- taken at the first use:
@@ -30,6 +33,7 @@
 --   display.set_size(columns, rows)     another size (a test's; nil: the
 --                                       settings' again)
 --
+-- With one row, it shows the second of the menus' two lines, the value.
 -- More rows (the display.rows setting: a 4-line HD44780, an SSD1306 of 64
 -- pixels): the menus use the first two; scripts fill the rest, or change
 -- any, with the display.draw hook (hooks.lua):
@@ -88,6 +92,8 @@ local sched = require "sched"           -- (its clock)
 local hooks = require "hooks"
 local i2c = require "i2c"
 -- Menu is required where used: it requires this module.
+
+local log = require("util").logger("display")
 
 local M = {}
 
@@ -170,9 +176,11 @@ end
 
 -- The bytes for a whole write of lines (M.lines' results), then rows 3 on
 -- (extra: their texts, as wide as the display), each placed with a cursor
--- move; line 2 last, so that the tail follows it
+-- move; line 2 last, so that the tail follows it. line1 nil: a display of one
+-- row, line.
 function M.format_rows(columns, line1, line, tail, extra)
   local clear = #line < columns and ESC .. "[K" or ""
+  if not line1 then return ESC .. "[H" .. ESC .. "[?25l" .. line .. clear .. tail end
   local more = {}
   for i, text in ipairs(extra or {}) do
     more[i] = ("%s[%d;1H%s"):format(ESC, i + 2, text)
@@ -185,10 +193,11 @@ end
 -- as the display, the tail, and the cursor's place after line 2 as a whole
 -- write leaves it (the tail may move the cursor from there)
 function M.screen(columns, line1, line2, tail, extra)
-  local row, col = 2, #line2 + 1
+  local row, col = line1 and 2 or 1, #line2 + 1
   if col > columns then row, col = 1, 1 end     -- wrapped (autopage)
-  local rows = { line1, line2 .. (" "):rep(columns - #line2) }
-  for i, text in ipairs(extra or {}) do rows[i + 2] = text end
+  local rows = { line1 }                        -- (nil: one row, line2)
+  rows[#rows + 1] = line2 .. (" "):rep(columns - #line2)
+  for _, text in ipairs(extra or {}) do rows[#rows + 1] = text end
   return { columns = columns, rows = rows,
      tail = tail, after = ("%s[%d;%dH"):format(ESC, row, col) }
 end
@@ -304,7 +313,11 @@ function show(w)
   local extra = nil
   local nrows = M.rows()
   local hooked = hooks.lists["display.draw"]
-  if hooked or nrows > 2 then           -- (rows 3 on: blank if no hook fills them)
+  if nrows < 2 then
+    local rows = { line2 }
+    if hooked then hooks.run("display.draw", rows, columns) end
+    line1, line2 = nil, fit(rows[1], columns, false)
+  elseif hooked or nrows > 2 then       -- (rows 3 on: blank if no hook fills them)
     local rows = { line1, line2 }
     for r = 3, nrows do rows[r] = "" end
     if hooked then hooks.run("display.draw", rows, columns) end
@@ -356,9 +369,13 @@ function M.welcome(lines)
     rewrite()
     return
   end
-  local columns, nrows = M.columns(), math.max(M.rows(), 2)
+  local columns, nrows = M.columns(), M.rows()
   local rows = M.centred(lines, columns, nrows)
-  send(columns, rows[1], rows[2], "", { unpack(rows, 3) })
+  if nrows < 2 then
+    send(columns, nil, rows[1], "")
+  else
+    send(columns, rows[1], rows[2], "", { unpack(rows, 3) })
+  end
 end
 
 function M.welcome_lines() return welcome end
@@ -371,6 +388,8 @@ config.on_change({ "display.midi_activity" }, M.configure)
 
 ---------------------------------------------------------------------------
 -- Which display
+
+M.MinSpiKhz = 1000              -- an ST7789's clock at least
 
 -- How a display's settings fill in what md_display_open takes (luaapi.h's
 -- md_display_spec, all 0: no such pin), by display.type
@@ -396,7 +415,9 @@ M.Specs = {
     spec.dc, spec.reset, spec.backlight = d.data or 0, d.reset or 0, d.backlight or 0
     spec.select, spec.rotation, spec.small_font = d.select, d.rotation, d.small_font and 1 or 0
     spec.width, spec.height = d.width, d.height
-    spec.spi_mode, spec.spi_khz = cfg.spi.mode, cfg.spi.clock_khz
+    -- (its start clears the screen three times, 115 KB each at 240x240: at 100 kHz
+    -- the watchdog restarted the Pi in it, at every boot)
+    spec.spi_mode, spec.spi_khz = cfg.spi.mode, math.max(cfg.spi.clock_khz, M.MinSpiKhz)
   end,
 }
 
@@ -405,13 +426,32 @@ local Refusals = {
   [-1] = "not found",
   [-2] = "there is no SPI bus yet: it needs a reboot (spi.bus)",
   [-3] = "a pin, address or size is not set, or not valid",
+  [-4] = "one of its pins is the reset button's or the fault LED's until a restart",
 }
 
 M.ReopenMs = 500
+M.RetryMs = 2000
+
+-- An output on the I2S DAC's pins ends its sound until a restart: the pin of
+-- cfg's display that is one of them, or nil
+local function sound_pin(cfg)
+  local of = cfg.sound.device == "i2s" and config.DisplayPins[cfg.display.type]
+  local i2s = {}
+  for _, pin in ipairs(config.HardwarePins.i2s) do i2s[pin] = true end
+  for _, p in ipairs(of and of(cfg) or {}) do
+    for _, pin in pairs(p[2]) do
+      if i2s[pin] then return pin end
+    end
+  end
+end
 
 function M.open(cfg)
   local kind, spec = cfg.display.type, nil
-  local fill = M.Specs[kind]
+  local fill, taken = M.Specs[kind], sound_pin(cfg)
+  if taken then
+    native.md_display_open(nil)
+    return nil, ("%s: pin %d is the I2S DAC's"):format(kind, taken)
+  end
   if fill then
     spec = ffi.new("md_display_spec")
     spec.columns, spec.rows = cfg.display.columns, cfg.display.rows
@@ -467,11 +507,15 @@ function M.boot()
   if open_or_warn(config.current or config.resolve({})) then M.raw(M.BootText) end
 end
 
--- After a full reset the display of the settings as they are now (left as it is
--- if it is the one open): main.lua
+-- After a full reset the display of the settings as they are now, started again: main.lua
 function M.start(cfg)
   if not started then open_or_warn(cfg) end
   started = true
+end
+
+-- What was shown, on the display just opened
+local function write_again()
+  if welcome then M.welcome(welcome) else rewrite() end         -- (or a message is over the menus)
 end
 
 local reopening = nil
@@ -479,12 +523,22 @@ local function reopen()
   reopening = nil
   if not open_or_warn(config.current) then return end
   require("menu").event("update")               -- (the width may be another)
-  if welcome then M.welcome(welcome) else rewrite() end         -- (or a message is over the menus)
+  write_again()
 end
 config.on_change({ "display.type", "display.columns", "display.rows", "hd44780", "ssd1306", "st7789" }, function()
   if reopening then reopening:cancel() end
   reopening = sched.after(M.ReopenMs, reopen)
   reopening.keep = true
 end)
+
+-- The display lost something it was sent: started again once it answers
+sched.every(M.RetryMs, function()
+  local cfg = config.current
+  if reopening or native.md_lcd_failed() == 0 or not M.answers(cfg) then return end
+  if M.open(cfg) then
+    log("%s: started again (it had not taken all it was sent)", cfg.display.type)
+    write_again()
+  end
+end).keep = true
 
 return M

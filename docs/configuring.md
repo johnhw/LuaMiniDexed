@@ -372,9 +372,21 @@ An ST7789 on SPI bus 0 takes pins 7, 8, 10 and 11, and `st7789.data` its own: th
 menu encoder (clock 10, data 9, switch 11) then has no pins, and is left out with a
 warning. Move it (`controls.encoders`) to free pins, such as those of the board you use.
 
+The controls, the MIDI LED, the fault LED and the reset button give way to a display on
+their pins (a warning says so), and come back when it goes. While MiniDexed runs, a
+display is not opened on the pin of the reset button or the fault LED as they were at
+boot (put both in the settings file and restart), nor on the I2S DAC's: that would end
+the sound.
+
+A display on I2C that lost its power, or part of what it was sent (a loose lead), is
+started again within about two seconds of answering. A full reset starts any display
+again.
+
 The size in characters follows from the display: 16x2 for an HD44780, 20x2
 (20x4 at 64 pixels high) for a 128-pixel SSD1306, 15x2 for a 240-pixel ST7789.
-`display.columns` and `display.rows` change it (a 20x4 HD44780, say).
+`display.columns` and `display.rows` change it (a 20x4 HD44780, say), up to what the
+display has: 40x4 on an HD44780, the size above on an SSD1306. With one row, only the
+second of the menus' two lines shows: the value.
 
 `display.welcome` is shown at power on (and after a full reset), each line centred, until
 the first knob turn, button press or PC key; that input only clears it (it does nothing
@@ -402,9 +414,9 @@ expression, pitch bend).
 
 ### HDMI screen
 
-The HDMI screen is text: at 1080p, 192 columns by 60 rows (the size is the
-framebuffer's, so a TV's overscan or another mode gives fewer). By default it shows the
-log, coloured by severity. It is drawn at a fixed rate in the background and never
+The HDMI screen is text, always 192 columns by 60 rows at 1920x1080 (with any other
+framebuffer there is no screen). By default it shows the dashboard (below); without it
+(`screen.dashboard = ""`), the log, coloured by severity. It is drawn at a fixed rate in the background and never
 holds up the sound or MIDI.
 
 ```lua
