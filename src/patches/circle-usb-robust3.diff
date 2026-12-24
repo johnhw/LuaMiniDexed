@@ -123,11 +123,11 @@
 +	// MiniDexed: these halt the endpoint (xHCI) or the device's: a request
 +	// started again would never complete (xHCI) or fail for ever. It waits
 +	// for Recover, from a task (CUSBMIDIDevice::RecoverHalted).
-+	const TUSBError Error = pURB->GetUSBError ();
++	// (GetUSBError asserts that the request failed)
 +	if (   !pURB->GetStatus ()
-+	    && (   Error == USBErrorStall
-+		|| Error == USBErrorTransaction
-+		|| Error == USBErrorBabble))
++	    && (   pURB->GetUSBError () == USBErrorStall
++		|| pURB->GetUSBError () == USBErrorTransaction
++		|| pURB->GetUSBError () == USBErrorBabble))
 +	{
 +		delete pURB;
 +		m_bHalted = TRUE;

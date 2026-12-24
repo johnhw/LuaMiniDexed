@@ -19,6 +19,7 @@
 //
 #include "minidexed.h"
 #include "trace.h"
+#include <circle/devicenameservice.h>
 #include <circle/logger.h>
 #include <circle/memory.h>
 #include <circle/synchronize.h>
@@ -349,6 +350,16 @@ void CMiniDexed::Process (bool bPlugAndPlayUpdated)
 		assert (m_pMIDIKeyboard[i]);
 		m_pMIDIKeyboard[i]->Process (bPlugAndPlayUpdated);
 		pScheduler->Yield();
+	}
+	if (bPlugAndPlayUpdated)
+	{
+		CString Name;
+		Name.Format ("umidi%u", CConfig::MaxUSBMIDIDevices + 1);
+		if (CDeviceNameService::Get ()->GetDevice (Name, FALSE) != 0)
+		{
+			LOGWARN ("Only %u USB MIDI devices are used: the last plugged in is not",
+				 CConfig::MaxUSBMIDIDevices);
+		}
 	}
 
 	for (auto &Keyboard : m_PCKeyboard) Keyboard.Process (bPlugAndPlayUpdated);

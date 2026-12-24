@@ -903,7 +903,8 @@ range, with a warning in the log.
 
 The device names are:
 
-- `umidi1`: the first USB MIDI device;
+- `umidi1`: the first USB MIDI device (`umidi2` the next, up to four, two on a Pi 1 to 3 and
+  Zero; one more is not used, and the log says so);
 - `ttyS1`: the serial (DIN) port;
 - `rtp`: RTP-MIDI (AppleMIDI) over the network;
 - `udp`: MIDI over UDP;
@@ -1208,7 +1209,8 @@ A WAV file holds at most 4 GB (about 3 hours of stereo float).
 as `USB:`, and the HDMI screen's Disk light comes on; the log says if it cannot be read
 (unformatted, or NTFS). With `record.target = "auto"` (the default) recordings go to it
 while it is plugged in, else to the card. Don't pull it out while a file is being saved to
-it (the save fails, and the recording is kept to save again). Scripts can read and write
+it (the save fails, and the recording is kept to save again). A drive that stops answering is
+given up after 5 seconds or so, and used again once it is taken out and put back. Scripts can read and write
 it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.
 
 ### Safety

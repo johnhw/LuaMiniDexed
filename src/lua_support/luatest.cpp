@@ -26,6 +26,7 @@
 #include "minidexed.h"
 #include "fm_op_kernel.h"
 #include "fm_core.h"
+#include <circle/devicenameservice.h>
 #include <circle/logger.h>
 #ifdef ARM_ALLOW_MULTI_CORE
 #include <circle/multicore.h>
@@ -134,6 +135,42 @@ void md_test_task_fail (int bStack)
 	s_pHaltHook = g_pHaltHook;
 	g_pHaltHook = HaltHook;
 	new CFailingTask (bStack != 0);
+}
+
+// A Circle task that reads the USB drive until that fails
+class CUSBReader : public CTask
+{
+public:
+	CUSBReader (CDevice *pDevice) : m_pDevice (pDevice) { SetName ("usbreader"); }
+
+	void Run (void)
+	{
+		static u8 Buffer[0x10000];
+		unsigned nReads = 0;
+		do
+		{
+			m_pDevice->Seek (0);
+			nReads++;
+		}
+		while (m_pDevice->Read (Buffer, sizeof Buffer) == (int) sizeof Buffer);
+
+		CLogger::Get ()->Write ("usbreader", LogNotice, "ended after %u reads", nReads);
+	}
+
+private:
+	CDevice *m_pDevice;
+};
+
+int md_test_usb_reader (void)
+{
+	CDevice *pDevice = CDeviceNameService::Get ()->GetDevice ("umsd1", TRUE);
+	if (pDevice == 0)
+	{
+		return 0;
+	}
+	new CUSBReader (pDevice);
+
+	return 1;
 }
 
 // The synth's engine, or 0 before there is one
