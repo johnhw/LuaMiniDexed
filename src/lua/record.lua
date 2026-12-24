@@ -101,6 +101,7 @@ local recording_dry = false      -- what the recorder takes: the dry mix (since 
 local saved = false             -- what is held was saved (since it was recorded)
 local recmidi = require "recmidi"
 local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
+local midi_job = nil             -- the coroutine that makes its bytes, a part a pass meanwhile
 local patch_text = nil           -- the performance at the start (record.patch)
 local patch_pending = nil        -- { path, bytes }: as midi_pending
 
@@ -363,21 +364,43 @@ function M.next_file()
   return dir .. "/" .. next_name(dir) .. (first_extension() or ".wav")
 end
 
+-- The MIDI file's next part (a full one takes seconds, all at once): true
+-- while there is more. Its bytes go to midi_pending; if it fails, no file.
+local function midi_part()
+  if not midi_job then return false end
+  local kick = recmidi.pause_point
+  recmidi.pause_point = coroutine.yield
+  local ok, bytes = coroutine.resume(midi_job)
+  recmidi.pause_point = kick
+  if ok and coroutine.status(midi_job) == "suspended" then return true end
+  midi_job = nil
+  if ok then
+    midi_pending.bytes = bytes
+  else
+    midi_pending = nil
+    log.warn("the MIDI file: %s", tostring(bytes))
+  end
+  return false
+end
+local function midi_parts()
+  if midi_part() then sched.after(1, midi_parts) end
+end
+local function finish_midi()
+  while midi_part() do native.md_watchdog_kick() end
+end
+
 -- The MIDI file and the patch of what is held (the recorder stopped: the
 -- window fixed), for base (the path without its extension): { path, bytes }
--- each, or false
+-- each, or false; the MIDI file's bytes come from midi_job (midi_part)
 local function side_files(base)
   recmidi.pause()
   local midi_file, patch_file = false, false
   if patch_text then patch_file = { path = base .. ".lua", bytes = patch_text } end
   if settings.midi ~= "off" then
     local h = status_now()
-    local ok, bytes = pcall(recmidi.smf, h.held_start, h.held_start + h.frames, math.max(h.rate, 1))
-    if ok then
-      midi_file = { path = base .. ".mid", bytes = bytes }
-    else
-      log.warn("the MIDI file: %s", tostring(bytes))
-    end
+    local from, to, rate = h.held_start, h.held_start + h.frames, math.max(h.rate, 1)
+    midi_file = { path = base .. ".mid" }
+    midi_job = coroutine.create(function() return recmidi.smf(from, to, rate) end)
   end
   return midi_file, patch_file
 end
@@ -422,8 +445,11 @@ function M.save(name)
   if not settings.audio then
     -- no WAV: the window fixed (stopped), the files written now
     native.md_record_stop()
-    local midi_file, patch_file = side_files(base)
-    if not write_files({ midi_file, patch_file }) then
+    midi_pending, patch_pending = side_files(base)
+    finish_midi()
+    local files = { midi_pending or false, patch_pending or false }
+    midi_pending, patch_pending = nil, nil
+    if not write_files(files) then
       for e in pairs(Extensions) do os.remove(base .. "." .. e) end     -- (none was there before)
       return nil, ("save %s: not written"):format(path)
     end
@@ -453,6 +479,7 @@ function M.save(name)
   -- the MIDI and the patch of the same window (the recorder stopped now:
   -- what is held is fixed), written when the WAV is
   midi_pending, patch_pending = side_files(base)
+  midi_parts()
   require("storage").hold(vol, true)    -- (a drive not let go while written)
   saving_file = path
   log("saving %s (%.1f s)", path, i.frames / math.max(i.rate, 1))
@@ -473,6 +500,7 @@ function poll()
   if saving_file and i.save ~= 1 then
     if i.save == 2 then
       last_file = saving_file
+      finish_midi()
       write_files({ midi_pending or false, patch_pending or false })
       say("Record", "Saved", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
@@ -491,7 +519,7 @@ function poll()
     end
     require("storage").hold(saving_file:match("^(%w+:)"), false)
     saving_file = nil
-    midi_pending = nil
+    midi_pending, midi_job = nil, nil
     patch_pending = nil
     if i.save == 2 then
       done()

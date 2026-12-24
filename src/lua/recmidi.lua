@@ -18,7 +18,10 @@
 --                              was kept between frames from and to (what the
 --                              WAV holds), its time 0 the WAV's first sample:
 --                              the input's track if it was kept, then the
---                              TGs' if they were
+--                              TGs' if they were. A long one takes seconds:
+--                              M.pause_point() runs every few thousand
+--                              messages (the watchdog kicked; in a coroutine,
+--                              a yield: record.lua)
 --
 -- The file: format 1, SMPTE time, 25 frames a second of 40 ticks (a tick a
 -- millisecond: absolute time with no tempo map, as a DAW lines it up with
@@ -67,6 +70,13 @@ typedef struct md_recmidi_event
   uint8_t pad[3];
 } md_recmidi_event;
 ]]
+
+-- Called every PauseEvery messages while a file is made (record.lua sets it)
+M.pause_point = native.md_watchdog_kick
+local PauseEvery = 4096
+local function pause_at(i)
+  if i % PauseEvery == 0 then M.pause_point() end
+end
 
 local buf = nil                 -- md_recmidi_event[Capacity], made at the first start
 local sysex = {}                -- slot = the SysEx kept there (a string)
@@ -172,6 +182,7 @@ end
 local function track(list)
   local out, last = {}, 0
   for i = 1, #list do
+    pause_at(i)
     local t = list[i][1]
     out[#out + 1] = vlq(t - last)
     out[#out + 1] = list[i][2]
@@ -186,7 +197,8 @@ end
 -- leaves held, at TICK, each on its port and channel
 local function closing(list, tick)
   local h, port = held.new(), 0
-  for _, e in ipairs(list) do
+  for i, e in ipairs(list) do
+    pause_at(i)
     local status, d1, d2, d3 = e[2]:byte(1, 4)
     if status == 0xFF and d1 == 0x21 then
       port = d3
@@ -235,6 +247,7 @@ local function tg_lists(from, to, count)
   n = native.md_record_tg_log_read(log, n)
   local char = string.char
   for i = 0, n - 1 do
+    pause_at(i)
     local e = log[i]
     local tg = e.tg + 1
     local list = lists[tg]
@@ -286,6 +299,7 @@ function M.smf(from, to, rate, tg_count)
   local body = {}
   -- what falls in [from, to), from the oldest kept (in order of time: capture)
   for k = count - M.count(), count - 1 do
+    pause_at(k)
     local slot = k % M.Capacity
     local e = buf[slot]
     if e.frame >= from and e.frame < to then
