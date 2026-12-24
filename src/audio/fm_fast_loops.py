@@ -20,6 +20,10 @@ What it writes, and why it is generated:
   integer code: a sample of each is spread evenly through every 4 vectors
   (weave), where it costs 1 to 2 cycles a sample instead of 6.
 
+Oversampled (notes/oversampling.md), a chain hears its samples Over and
+2 * Over back (FmLastOver): the steps with the chains are written once for
+each Over, the others once for all.
+
 The arithmetic is FastUnit's (fm_fast.cpp says what each part does); the order
 of the operations changes nothing in the samples.
 """
@@ -27,7 +31,8 @@ import heapq
 import sys
 
 In, Add, Ramp, Sum = 1, 2, 4, 8         # (FastShape::Kind)
-Vectors = 16                            # a block's (_N_ / 4)
+Longest = 128                           # (FmCore::LongestRun)
+Overs = 1, 2, 4, 8, 16, 32              # (FastUnitOver's)
 
 # Registers held throughout: the constants (FastUnit::consts), and the step's
 Half, Mask, Two, Three, C1, C2, One, C0 = ('v%d' % r for r in range(16, 24))
@@ -139,14 +144,14 @@ def place(kind, slots, slack):
     return times
 
 
-def schedule(kind, slots, slack, lead, lag):
+def schedule(kind, vectors, slots, slack, lead, lag):
     """A step's instructions, in order, with their registers"""
     slots = slots.split()
     cycle, times = len(slots), place(kind, slots, slack)
     items, read_at, ready_at = [], {}, {}
-    for k in range(Vectors):
+    for k in range(vectors):
         for op, t in zip(vector_ops(kind), times):
-            if op.result[1] and k + 1 == Vectors:
+            if op.result[1] and k + 1 == vectors:
                 continue                # (no next vector)
             at = t + k * cycle
             reads = [(n, k + d) for n, d in op.operands]
@@ -156,13 +161,13 @@ def schedule(kind, slots, slack, lead, lag):
                 read_at.setdefault(r, []).append(at)
             ready_at[result] = at + op.latency
     for name, base, used in (('i', 'x3', In), ('b', 'x4', Add), ('m', 'x2', Sum)):
-        for k in range(0, Vectors, 2) if kind & used else ():
+        for k in range(0, vectors, 2) if kind & used else ():
             pair = [(name, k), (name, k + 1)]
             items.append(Item((min(read_at[pair[0]] + read_at[pair[1]]) - lead, 3),
                               'ldp q{o}, q{p}, [%s, #%d]' % (base, 16 * k), pair, [],
                               ('in', k) if name == 'i' else None))
     name, base = ('m', 'x2') if kind & Sum else ('y', 'x4')
-    for k in range(0, Vectors, 2):
+    for k in range(0, vectors, 2):
         pair = [(name, k), (name, k + 1)]
         items.append(Item((max(ready_at[r] for r in pair) + lag, 4),
                           'stp q{0}, q{1}, [%s, #%d]' % (base, 16 * k), [], pair,
@@ -240,17 +245,30 @@ def registers(kind, items):
 X, DX, Shift = ('x9', 'x10', 'x11', 'x12'), ('x13', 'x14', 'x15', 'x16'), ('w17', 'w19', 'w20', 'w21')
 A, B = ('22', '23', '24', '25'), ('26', '27', '28', '30')
 Held = ('22', '23', '24', '25'), ('0', '1', '2', '3')     # (chains_alone)
-Stride = 4 * (64 + 8)                   # (FastUnit::Stride)
 
 
-def chains(sample):
+def run(over):
+    """The samples of a step (FastUnitOver::Run)"""
+    return 64 if over == 1 else min(64 * over, Longest)
+
+
+def first(over):
+    """The samples of the block before in front of a chain's (FastUnitOver::First)"""
+    return max(4, 2 * over)
+
+
+def stride(over):
+    return 4 * (first(over) + run(over) + 4)   # (FastUnitOver::Stride)
+
+
+def chains(sample, over):
     """The next sample (sample on from x7) of each of the four, side by side"""
     def chain(k):
-        a, b, x, to = A[k], B[k], X[k], k * Stride + 4 * sample
+        a, b, x, to = A[k], B[k], X[k], k * stride(over) + 4 * sample
 
         def mem(op, r, at):
             return f'{op if at >= 0 else op.replace("r", "ur")} w{r}, [x7, #{at}]'
-        return [mem('ldr', a, to - 8), mem('ldr', b, to - 4), f'add w{a}, w{a}, w{b}', f'asr w{a}, w{a}, {Shift[k]}',
+        return [mem('ldr', a, to - 8 * over), mem('ldr', b, to - 4 * over), f'add w{a}, w{a}, w{b}', f'asr w{a}, w{a}, {Shift[k]}',
                 f'add x{a}, {x}, x{a}, lsl #40',
                 f'lsr x{b}, x{a}, #54', f'ubfx x{a}, x{a}, #32, #22', f'ldr x{b}, [x6, x{b}, lsl #3]',
                 f'smaddl x{a}, w{b}, w{a}, x{b}', f'asr x{a}, x{a}, #32',
@@ -263,7 +281,7 @@ def chains_alone(sample, last):
     samples are held: this sample goes where the one before last was (last: 0
     or 1, which that is)"""
     def chain(k):
-        a, was, b, x, to = Held[last][k], Held[1 - last][k], B[k], X[k], k * Stride + 4 * sample
+        a, was, b, x, to = Held[last][k], Held[1 - last][k], B[k], X[k], k * stride(1) + 4 * sample
         return [f'add w{a}, w{a}, w{was}', f'asr w{a}, w{a}, {Shift[k]}', f'add x{a}, {x}, x{a}, lsl #40',
                 f'lsr x{b}, x{a}, #54', f'ubfx x{a}, x{a}, #32, #22', f'ldr x{b}, [x6, x{b}, lsl #3]',
                 f'smaddl x{a}, w{b}, w{a}, x{b}', f'asr x{a}, x{a}, #32',
@@ -283,9 +301,9 @@ def weave(a, b):
     return out + b[n:]
 
 
-def step(kind, ticks):
+def step(kind, ticks, over=1):
     """A step: its phases and gains, then its vectors, with four samples of the
-    chains if ticks. w26: the phase, w24: the frequency, w23, w25: the gain
+    chains if ticks (over apart). w26: the phase, w24: the frequency, w23, w25: the gain
     and its step"""
     ramp = kind & Ramp
     out = [f'dup v{Phase}.4s, w26', f'dup v{PhaseStep}.4s, w24']
@@ -295,16 +313,19 @@ def step(kind, ticks):
     out += [f'shl v{PhaseStep}.4s, v{PhaseStep}.4s, #2']
     out += [f'scvtf v{Gain}.4s, v{Gain}.4s, #24', f'scvtf v{GainStep}.4s, v{GainStep}.4s, #22'] if ramp \
         else [f'scvtf s{Gain}, s{Gain}, #24']
-    n = 4 if ticks else 0
-    scalar = [i for k in range(n) for i in chains(k)] + ([f'add x7, x7, #{4 * n}'] if n else [])
-    return out + weave(schedule(kind, *Tuned[(kind, ticks)]), scalar)
+    vectors = run(over) // 4
+    n = vectors // 4 if ticks else 0
+    scalar = [i for k in range(n) for i in chains(k, over)] + ([f'add x7, x7, #{4 * n}'] if n else [])
+    return out + weave(schedule(kind, vectors, *Tuned[(kind, ticks)]), scalar)
 
-# Where FastUnit::Chains has its first chain's first sample
-Out = 128 + 4 * 4
+def out_at(over):
+    """Where FastUnitOver::Chains has its first chain's first sample"""
+    return 128 + 4 * first(over)
 
-# To the next step: its registers set, and to its kind's code
+
+# To the next step: its registers set, and to its kind's code (by over's table)
 Next = """
-	.macro next
+	.macro next over, run, lg
 	ldr w22, [x0], #4			// at, kind, in, out
 	add x25, x1, w22, uxtb
 	ubfx x23, x22, #16, #8
@@ -312,23 +333,23 @@ Next = """
 	lsr w27, w22, #24
 	ubfx x22, x22, #8, #8
 	ldr x28, [x1, #8]			// (the feedback operator's output)
-	add x3, x5, x23, lsl #8
+	add x3, x5, x23, lsl #\\lg
 	cmp w23, #3
 	csel x3, x28, x3, eq
 	ldp w23, w25, [x25, #16]		// gain, dgain
-	add x4, x5, x27, lsl #8
+	add x4, x5, x27, lsl #\\lg
 	cmp w27, #3
 	csel x4, x28, x4, eq
 	cmp w25, #0
 	cset w28, ne
 	add w22, w22, w28, lsl #2		// (Ramp)
-	cmp w8, #64
+	cmp w8, #\\run
 	cset w28, lt
 	add w22, w22, w28, lsl #5		// (with the chains)
-	adr x27, .Ltable
+	adr x27, .Ltable\\over
 	ldrsw x28, [x27, w22, uxtw #2]
 	add x27, x27, x28
-	ldr q28, .Llanes
+	ldr q28, .Llanes\\over
 	br x27
 	.endm
 """
@@ -336,11 +357,11 @@ Next = """
 Play = """
 	.text
 	.balign 64
-	.global fm_fast_play
-	.type fm_fast_play, %function
+	.global fm_fast_play{Over}
+	.type fm_fast_play{Over}, %function
 // x0, x1: the notes, from and to; x2: the mix; x3: the chains to move on, or
 // 0; x4: the sine's constants; x5: the chains' table; x6: the buses
-fm_fast_play:
+fm_fast_play{Over}:
 	stp x29, x30, [sp, #-176]!
 	stp x19, x20, [sp, #16]
 	stp x21, x22, [sp, #32]
@@ -362,8 +383,8 @@ fm_fast_play:
 	ldp q18, q19, [x4, #32]
 	ldp q20, q21, [x4, #64]
 	ldp q22, q23, [x4, #96]
-	mov w8, #64
-	cbz x3, .Lstep
+	mov w8, #{Run}
+	cbz x3, .Lstep{Over}
 	ldr w8, [x3]
 	add x7, x3, #{Out}
 	add x7, x7, x8, lsl #2
@@ -375,16 +396,16 @@ fm_fast_play:
 	ldp w20, w21, [x3, #88]
 
 	.balign 32
-.Lstep:
-	next
+.Lstep{Over}:
+	next {Next}
 """
 
 # What is not a sine: Copy (the feedback operator's output added to a bus),
 # Mix (a bus to the mix) and the note's end
 Others = """
 	.balign 32
-.Lcopy:						// out += in, or mix += in >> 13
-	mov w22, #4
+.Lcopy{Over}:						// out += in, or mix += in >> 13
+	mov w22, #{Loops}
 2:	ldp q0, q1, [x3], #32
 	ldp q4, q5, [x4]
 	add v4.4s, v4.4s, v0.4s
@@ -397,10 +418,10 @@ Others = """
 	stp q6, q7, [x4], #32
 	subs w22, w22, #1
 	b.ne 2b
-	next
+	next {Next}
 	.balign 32
-.Lmix:
-	mov w22, #4
+.Lmix{Over}:
+	mov w22, #{Loops}
 3:	ldp q0, q1, [x3], #32
 	ldp q4, q5, [x2]
 	ssra v4.4s, v0.4s, #13
@@ -413,17 +434,17 @@ Others = """
 	stp q6, q7, [x2], #32
 	subs w22, w22, #1
 	b.ne 3b
-	sub x2, x2, #256
-	next
+	sub x2, x2, #{Bytes}
+	next {Next}
 
 	.balign 32
-.Lnote:						// (its last step done: the next note)
+.Lnote{Over}:						// (its last step done: the next note)
 	add x1, x1, #112
 	cmp x1, x29
-	b.eq .Lend
+	b.eq .Lend{Over}
 	ldr x0, [x1]
-	next
-.Lend:
+	next {Next}
+.Lend{Over}:
 	ldr x3, [sp, #160]
 	cbz x3, 1f
 	str w8, [x3]
@@ -444,13 +465,13 @@ Others = """
 """
 
 Chains = """
-	.size fm_fast_play, . - fm_fast_play
+	.size fm_fast_play{Over}, . - fm_fast_play{Over}
 
 	.balign 64
-	.global fm_fast_chains
-	.type fm_fast_chains, %function
+	.global fm_fast_chains{Over}
+	.type fm_fast_chains{Over}, %function
 // x0: chains, to be done to the block's end; x1: their table
-fm_fast_chains:
+fm_fast_chains{Over}:
 	stp x29, x30, [sp, #-96]!
 	stp x19, x20, [sp, #16]
 	stp x21, x22, [sp, #32]
@@ -468,20 +489,21 @@ fm_fast_chains:
 	ldp w17, w19, [x0, #80]
 	ldp w20, w21, [x0, #88]
 	mov x5, x0
-	ldp w22, w0, [x7, #-8]			// (the last two samples of each)
+"""
+
+# (at 1x: the last two samples of each, held)
+ChainsHeld = """	ldp w22, w0, [x7, #-8]
 	add x4, x7, #{Stride}
 	ldp w23, w1, [x4, #-8]
 	add x4, x4, #{Stride}
 	ldp w24, w2, [x4, #-8]
 	add x4, x4, #{Stride}
 	ldp w25, w3, [x4, #-8]
-	.balign 32
-1:
 """
 
-ChainsEnd = """	add x7, x7, #8
-	add w8, w8, #2
-	cmp w8, #64
+ChainsEnd = """	add x7, x7, #{AtOnce} * 4
+	add w8, w8, #{AtOnce}
+	cmp w8, #{Run}
 	b.ne 1b
 	str w8, [x5]
 	ldp x19, x20, [sp, #16]
@@ -491,31 +513,50 @@ ChainsEnd = """	add x7, x7, #8
 	ldp x27, x28, [sp, #80]
 	ldp x29, x30, [sp], #96
 	ret
-	.size fm_fast_chains, . - fm_fast_chains
+	.size fm_fast_chains{Over}, . - fm_fast_chains{Over}
 """
 
 
 def main():
     out = ["// FastUnit's loops. Written by fm_fast_loops.py at build time: change that",
-           '#ifdef __aarch64__', Next, Play.replace('{Out}', str(Out))]
+           '#ifdef __aarch64__', Next]
 
     def code(lines):
         out.append('\n'.join('\t' + i for i in lines))
-    for kind in range(16):
-        for ticks in (False, True):
-            # (32: a Pi 4's branches to them were predicted worse from 64s)
-            out.append(f'\n\t.balign 32\n.Lkind{kind}_{int(ticks)}:')
-            code(step(kind, ticks) + (['add w8, w8, #4'] if ticks else []) + ['next'])
-    out.append(Others)
-    # by kind, then the same with the chains; Ramp's bit is any for the others
-    others = {16: '.Lcopy', 17: '.Lmix', 18: '.Lnote'}
-    out.append('\t.balign 16\n.Llanes:\t.word 0, 1, 2, 3\n.Ltable:')
-    for ticks in (0, 1):
-        code('.word %s - .Ltable' % (f'.Lkind{k}_{ticks}' if k < 16 else others.get(k & ~Ramp, '.Lnote'))
-             for k in range(32))
-    out.append(Chains.replace('{Out}', str(Out)).replace('{Stride}', str(Stride)))
-    code(chains_alone(0, 0) + chains_alone(1, 1))
-    out.append(ChainsEnd + '#endif\n')
+
+    def to_next(over):
+        return '%d, %d, %d' % (over, run(over), run(over).bit_length() + 1)
+
+    def text(t, over, **more):
+        for k, v in dict(more, Over=over, Out=out_at(over), Stride=stride(over), Run=run(over), Next=to_next(over),
+                         Bytes=4 * run(over), Loops=run(over) // 16).items():
+            t = t.replace('{%s}' % k, str(v))
+        out.append(t)
+    alone = {}                          # (the steps without the chains, by their length: whose)
+    for over in Overs:
+        text(Play, over)
+        whose = alone.setdefault(run(over), over)
+        for kind in range(16):
+            for ticks in (False, True) if whose == over else (True,):
+                # (32: a Pi 4's branches to them were predicted worse from 64s)
+                out.append(f'\n\t.balign 32\n.Lkind{kind}_{over}{'t' * ticks}:')
+                # (once the chains are done they stay so: any over's table will do)
+                code(step(kind, ticks, over) + ([f'add w8, w8, #{run(over) // 16}'] if ticks else []) + ['next ' + to_next(over)])
+        text(Others, over)
+        # by kind, then the same with the chains; Ramp's bit is any for the others
+        others = {16: '.Lcopy', 17: '.Lmix', 18: '.Lnote'}
+        out.append('\t.balign 16\n.Llanes%d:\t.word 0, 1, 2, 3\n.Ltable%d:' % (over, over))
+        for tag in (str(whose), f'{over}t'):
+            code('.word %s - .Ltable%d' % (f'.Lkind{k}_{tag}' if k < 16 else others.get(k & ~Ramp, '.Lnote') + str(over),
+                                           over) for k in range(32))
+        text(Chains, over)
+        if over == 1:
+            text(ChainsHeld, over)
+        out.append('\t.balign 32\n1:')
+        n = 2 if over == 1 else 4
+        code(chains_alone(0, 0) + chains_alone(1, 1) if over == 1 else [i for k in range(n) for i in chains(k, over)])
+        text(ChainsEnd, over, AtOnce=n)
+    out.append('#endif\n')
     with open(sys.argv[1], 'w') as f:
         f.write('\n'.join(out))
 

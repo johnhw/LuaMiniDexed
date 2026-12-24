@@ -21,11 +21,16 @@
 #if defined(__ARM_NEON) && defined(__aarch64__)
 #define FM_FAST 1
 
-// (fm_fast_loops.py, which knows where each member of FastShape, FastUnit::Note
-// and FastUnit::Chains is)
-extern "C" void fm_fast_play(const void *from, const void *to, int32_t *mix, void *chains,
-                             const void *consts, const int64_t *table, int32_t *bus);
-extern "C" void fm_fast_chains(void *chains, const int64_t *table);
+// (fm_fast_loops.py, which knows where each member of FastShape, FastUnitBase::Note
+// and FastUnitOver::Chains is; fm_fast_play1, 2, 4 ... 32: for each Over)
+extern "C" {
+typedef void FastPlay(const void *from, const void *to, int32_t *mix, void *chains,
+                      const void *consts, const int64_t *table, int32_t *bus);
+typedef void FastChains(void *chains, const int64_t *table);
+extern FastPlay fm_fast_play1, fm_fast_play2, fm_fast_play4, fm_fast_play8, fm_fast_play16, fm_fast_play32;
+extern FastChains fm_fast_chains1, fm_fast_chains2, fm_fast_chains4, fm_fast_chains8, fm_fast_chains16,
+                  fm_fast_chains32;
+}
 
 // How a note's operators play: which steps, from where to where. The same
 // for every note on an algorithm with the same operators sounding, so made
@@ -66,7 +71,8 @@ struct FastShapes {
   }
 };
 
-struct FastUnit {
+// (what is the same for every Over)
+struct FastUnitBase {
   enum { Notes = 4 };
   // A note's block: its shape, and what each operator that sounds plays
   struct Op { int32_t gain, dgain, phase, freq; };
@@ -77,10 +83,23 @@ struct FastUnit {
   };
   int notes;
   Note note[Notes];
+  FastShape spare[Notes];       // (shapes there was no place for: FastShapes)
+  static void init();
+  static int64_t table[];       // the chains' sine, then Exp2's (levelGain)
+  enum { ExpTable = 1024 };
+  static const uint32_t consts[8][4];   // the sine's constants
+};
 
+// A unit, oversampled Over times (notes/oversampling.md): then a run of the
+// block's _N_ * Over samples, FmCore::LongestRun of them
+template <int Over>
+struct FastUnitOver : FastUnitBase {
+  enum { Run = Over == 1 ? (int) _N_ : (int) FmCore::LongestRun, LgRun = Over == 1 ? LG_N : LG_N + 1,
+         Runs = _N_ * Over / Run };
   // The feedback operators, their samples up to at done. Each one's are at
-  // out[k] + First, its last two of the block before in front of them.
-  enum { First = 4, Stride = _N_ + 8 };
+  // out[k] + First, its last of the block before in front of them: those it
+  // hears, two, or oversampled 2 * Over (FmLastOver: in that order).
+  enum { Last = 2 * Over, First = Last > 4 ? Last : 4, Stride = First + Run + 4 };
   struct __attribute__ ((aligned(16))) Chains {
     int32_t at, count;
     uint64_t x[Notes] __attribute__ ((aligned(16))), dx[Notes];
@@ -88,8 +107,7 @@ struct FastUnit {
     int32_t *state[Notes];
     int32_t out[Notes][Stride] __attribute__ ((aligned(16)));
   } chains;
-  int32_t rare[Notes][_N_ + 2]; // (chains compute_fb plays: chain)
-  FastShape spare[Notes];       // (shapes there was no place for: FastShapes)
+  int32_t rare[Notes][Run + Last];      // (chains compute_fb plays: chain)
 
   void clear() { notes = 0; chains.count = 0; }
   // Operator s as a feedback chain: returns its output
@@ -97,34 +115,35 @@ struct FastUnit {
   void start();                 // the chains, once every note is planned
   void finish();                // the samples of them not done yet, and their state
   // Notes from to to, added to mix (or, by their shapes, each to its output);
-  // next: the unit whose chains to move on; bus: 3 buffers of _N_
-  void play(int from, int to, int32_t *mix, FastUnit *next, int32_t *bus) const {
-    fm_fast_play(note + from, note + to, mix, next != NULL ? &next->chains : NULL, consts, table, bus);
+  // next: the unit whose chains to move on; bus: 3 buffers of Run
+  void play(int from, int to, int32_t *mix, FastUnitOver *next, int32_t *bus) const {
+    static FastPlay *const Play = Over == 1 ? fm_fast_play1 : Over == 2 ? fm_fast_play2 : Over == 4 ? fm_fast_play4
+                                  : Over == 8 ? fm_fast_play8 : Over == 16 ? fm_fast_play16 : fm_fast_play32;
+    Play(note + from, note + to, mix, next != NULL ? &next->chains : NULL, consts, table, bus);
   }
   // Note k's output (NULL: silent, or in the mix)
   const int32_t *heard(int k, const int32_t *bus) const {
     const uint8_t at = note[k].shape->heard;
-    return at == FastShape::Silent ? NULL : at == FastShape::FbOut ? note[k].fbout : bus + at * _N_;
+    return at == FastShape::Silent ? NULL : at == FastShape::FbOut ? note[k].fbout : bus + at * Run;
   }
-  static void init();
-  static int64_t table[];       // the chains' sine, then Exp2's (levelGain)
-  enum { ExpTable = 1024 };
-  static const uint32_t consts[8][4];   // the sine's constants
 private:
   int32_t *chainRare(const Op &s, int32_t *fb_buf, int32_t fb_shift, int k);
 };
 
-inline int32_t *FastUnit::chain(const Op &s, int32_t *fb_buf, int32_t fb_shift) {
+typedef FastUnitOver<1> FastUnit;
+
+template <int Over>
+inline int32_t *FastUnitOver<Over>::chain(const Op &s, int32_t *fb_buf, int32_t fb_shift) {
   const int k = chains.count++;
-  if (__builtin_expect(((s.gain + s.dgain) | (s.gain + s.dgain * _N_)) < 0, 0))
+  if (__builtin_expect(((s.gain + s.dgain) | (s.gain + s.dgain * Run)) < 0, 0))
     return chainRare(s, fb_buf, fb_shift, k);
   chains.x[k] = ((uint64_t) (uint32_t) s.phase << 40) - ((uint64_t) 1 << 32) + (uint32_t) (s.gain + s.dgain);
   chains.dx[k] = ((uint64_t) (uint32_t) s.freq << 40) + (uint64_t) (int64_t) s.dgain;
   chains.shift[k] = fb_shift + 1;
   chains.state[k] = fb_buf;
   int32_t *o = chains.out[k] + First;
-  o[-2] = fb_buf[0];
-  o[-1] = fb_buf[1];
+  for (int i = 0; i < Last; i++)
+    o[i - Last] = fb_buf[i];
   return o;
 }
 

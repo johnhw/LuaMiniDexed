@@ -5,7 +5,9 @@
 --
 -- Each DX7 algorithm four times: as it is, with notes at gains of their own,
 -- with operator gains, and with the bend, the wheel and operators switched.
--- The hash covers the results and the samples.
+-- Then oversampled 2 to 32 times, against the kernels called N times a block
+-- (notes/oversampling.md): each algorithm once for each factor, of those
+-- kinds in turn. The hash covers the results and the samples.
 
 local ffi = require "ffi"
 local N = require "native"
@@ -13,7 +15,7 @@ local hash = require "tests.hash"
 
 local M = {}
 
-local Calls = 60
+local Calls, OverCalls = 60, 12
 local kinds = { "plain", "note gains", "operator gains", "bend, wheel, switches" }
 
 function M.run(log)
@@ -32,6 +34,20 @@ function M.run(log)
     if #bad > 0 then
       failed = failed + #bad
       log(("FAILED %s: algorithms %s differ"):format(kinds[k + 1], table.concat(bad, ", ")))
+    end
+  end
+  for _, over in ipairs { 2, 4, 8, 16, 32 } do
+    local bad = {}
+    for alg = 0, 31 do
+      local n = N.test.md_test_quick_notes((alg + over) % 4 * 32 + alg, OverCalls, rate, over, out)
+      if n ~= 0 then bad[#bad + 1] = ("%d (%d of %d)"):format(alg + 1, tonumber(n), OverCalls) end
+      h:add(("%08x"):format(out[0]))
+      N.md_watchdog_kick()
+    end
+    h:add(#bad)
+    if #bad > 0 then
+      failed = failed + #bad
+      log(("FAILED %dx: algorithms %s differ"):format(over, table.concat(bad, ", ")))
     end
   end
   log(("%d failed checks"):format(failed))

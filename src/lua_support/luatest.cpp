@@ -301,7 +301,9 @@ unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, u
 		if (r % 4 == 0) BOTH (keydown (20 + v % 90, 1 + (v >> 8) % 127));
 		if (r % 5 == 0) BOTH (keyup (20 + v % 90));
 		if (nChange == 1 && r % 3 == 0) BOTH (setNoteGain (36 + 3 * (v % nNotes), (v >> 8) % 5 * 0.25f));
-		if (nChange == 2 && r % 3 == 0) BOTH (setOpGain (v % 6, (int) (v >> 8) % 40 - 20));
+		// (oversampled, only down: a gain past full does not fit a float
+		// exactly, and the quick path's longer runs then round apart)
+		if (nChange == 2 && r % 3 == 0) BOTH (setOpGain (v % 6, (int) (v >> 8) % 40 - (nOver == 1 ? 20 : 39)));
 		if (nChange == 3 && r % 3 == 0) { BOTH (setPitchbend ((int16_t) ((int) (v % 16383) - 8192))); BOTH (setModWheel (v >> 24 & 127)); BOTH (ControllersRefresh ()); }
 		if (nChange == 3 && r % 7 == 0) BOTH (setOPAll (v & 0x3f));
 		if (c == nCalls * 3 / 4) for (unsigned i = 0; i < 128; i++) BOTH (keyup (i));

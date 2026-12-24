@@ -238,7 +238,7 @@
  void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
 --- a/src/EngineMsfa.cpp
 +++ b/src/EngineMsfa.cpp
-@@ -67,7 +67,7 @@
+@@ -67,10 +67,10 @@
      int32_t outbus = flags & 3;
      int32_t *outptr = (outbus == 0) ? output : buf_[outbus - 1].get();
      int32_t gain1 = param.gain_out;
@@ -246,7 +246,11 @@
 +    int32_t gain2 = this->gain2(params, op);
      param.gain_out = gain2;
  
-     if (gain1 >= kLevelThresh || gain2 >= kLevelThresh) {
+-    if (gain1 >= kLevelThresh || gain2 >= kLevelThresh) {
++    if (run != NULL ? run->sounding >> op & 1 : gain1 >= kLevelThresh || gain2 >= kLevelThresh) {
+       if (!has_contents[outbus]) {
+         add = false;
+       }
 @@ -84,16 +84,16 @@
            // cout << op << " fb " << inbus << outbus << add << endl;
            FmOpKernel::compute_fb_wave(param.wave, param.amount, op_table(op, param.wave), outptr, param.phase, param.freq,
@@ -516,7 +520,78 @@
    delete loop_work;
    delete[] voices;
    delete engineMsfa;
-@@ -292,17 +304,49 @@
+@@ -270,6 +282,70 @@
+   }
+ }
+ 
++// MiniDexed: the same oversampled, one block: each four notes planned once
++// for it, then played in Runs runs
++template <int Over>
++void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note,
++                          int32_t *sum, float *out)
++{
++  typedef FastUnitOver<Over> Unit;
++  AlignedBuf<int32_t, Unit::Run * 3> bus;
++  Unit units[2], *now = NULL, *next = &units[0];
++  FastRuns runs[FastUnit::Notes];
++  const uint8_t *now_notes = NULL;
++  int now_run = 0;
++  for (int at = 0, run = 0; ; )
++  {
++    const int n = count - at < FastUnit::Notes ? count - at : FastUnit::Notes;
++    const bool more = n > 0;
++    if (more)
++    {
++      next->clear();
++      shapes.unit++;
++      for (int k = 0; k < n; k++)
++      {
++        if (run == 0)
++        {
++          if (at + FastUnit::Notes + k < count)  // (as playQuick)
++          {
++            const char *q = (const char *) voices[notes[at + FastUnit::Notes + k]].dx7_note;
++            for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
++              __builtin_prefetch(q + o, 0, 2);
++          }
++          voices[notes[at + k]].dx7_note->planRuns(mod, &controllers, runs[k], lg_over);
++        }
++        voices[notes[at + k]].dx7_note->planRun(*next, runs[k], shapes, !by_note, lg_over);
++      }
++      next->start();
++    }
++    if (now != NULL)
++    {
++      Unit *ahead = more ? next : NULL;
++      if (!by_note)
++        now->play(0, now->notes, sum + now_run * Unit::Run, ahead, bus.get());
++      else
++        for (int k = 0; k < now->notes; k++)
++        {
++          now->play(k, k + 1, NULL, ahead, bus.get());
++          ProcessorVoice &voice = voices[now_notes[k]];
++          addRun(voice, now->heard(k, bus.get()), now_run * Unit::Run, Unit::Run, sum, out);
++        }
++    }
++    if (!more)
++      return;
++    next->finish();
++    now = next;
++    next = &units[now == &units[0]];
++    now_run = run;
++    now_notes = notes + at;
++    if (++run == Unit::Runs)
++    {
++      run = 0;
++      at += n;
++    }
++  }
++}
++
+ // MiniDexed: a note's block (NULL: silent) added to out at its gain, from
+ // where the last block ended (>> 13: as signed_saturate_rshift(x >> 4, 24,
+ // 9), which has nothing to limit in 32 bits)
+@@ -292,17 +368,49 @@
  }
  #endif
  
@@ -573,7 +648,7 @@
    }
  
    arm_fill_f32(0.0, buffer, n_samples);
-@@ -496,30 +540,77 @@
+@@ -496,30 +604,121 @@
      }
    }
  
@@ -617,6 +692,26 @@
  #endif
  }
  
++// A note's run, n samples from at on (NULL: silent), into the block's: at full gain into sum, in
++// 1 / 32768, else to out at its gain, which moves over all the block's runs
++void Dexed::addRun(ProcessorVoice &voice, const int32_t *in, int at, int n, int32_t *sum, float *out)
++{
++  const float gain0 = voice.gain_now, gain1 = voice.gain;
++  if (in == NULL)
++    ;
++  else if (gain0 == 1.0f && gain1 == 1.0f)
++    for (int j = 0; j < n; j++)
++      sum[at + j] += in[j] >> 13;
++  else
++  {
++    const float step = (gain1 - gain0) / (_N_ * over);
++    for (int j = 0; j < n; j++)
++      out[at + j] += (in[j] >> 13) * (1.0f / 32768.0f) * (gain0 + step * (at + j + 1));
++  }
++  if (at + n == _N_ * over)
++    voice.gain_now = gain1;
++}
++
 +// A block's notes. What moves once a block at 1x (the pitch, the envelopes,
 +// the LFO) does here too; the gains are lines between, over all its runs.
 +void Dexed::notesOver(float *out)
@@ -629,34 +724,58 @@
 +  const int32_t lfo_val = lfo.getsample();
 +  BlockMod mod(lfo_val, lfo.getdelay(), &controllers);
 +
++  // the live notes, those the quick path plays first (as getSamples; with a
++  // note at a gain of its own and one the quick path cannot play, none)
++  int slow = 0;
++  uint8_t slow_notes[256];
++  bool by_note = false;
++#ifdef FM_FAST
++  int quick = 0;
++  uint8_t quick_notes[256];
++#endif
 +  for (uint8_t note = 0; note < used_notes; note++)
++    if (voices[note].live)
++    {
++      voices[note].dx7_note->refreshExt();
++#ifdef FM_FAST
++      if (engineType == MSFA && use_quick && voices[note].dx7_note->quick())
++        quick_notes[quick++] = note;
++      else
++#endif
++        slow_notes[slow++] = note;
++      if (voices[note].gain_now != 1.0f || voices[note].gain != 1.0f)
++        by_note = true;
++    }
++#ifdef FM_FAST
++  if (quick > 0 && slow > 0 && by_note)
 +  {
-+    ProcessorVoice &voice = voices[note];
-+    if (!voice.live)
-+      continue;
++    quick = slow = 0;
++    for (uint8_t note = 0; note < used_notes; note++)
++      if (voices[note].live)
++        slow_notes[slow++] = note;
++  }
++  if (quick > 0)
++    switch (over)
++    {
++      case 2: playQuickOver<2>(quick_notes, quick, mod, by_note, sum, out); break;
++      case 4: playQuickOver<4>(quick_notes, quick, mod, by_note, sum, out); break;
++      case 8: playQuickOver<8>(quick_notes, quick, mod, by_note, sum, out); break;
++      case 16: playQuickOver<16>(quick_notes, quick, mod, by_note, sum, out); break;
++      default: playQuickOver<32>(quick_notes, quick, mod, by_note, sum, out);
++    }
++#endif
++
++  for (int i = 0; i < slow; i++)
++  {
++    ProcessorVoice &voice = voices[slow_notes[i]];
 +    NoteRuns runs;
-+    voice.dx7_note->refreshExt();
 +    voice.dx7_note->prepareRuns(mod, &controllers, runs);
-+    float gain = voice.gain_now;
-+    const float step = (voice.gain - gain) / size;
-+    const bool full = gain == 1.0f && voice.gain == 1.0f;
-+    voice.gain_now = voice.gain;
-+    for (int run = 0; run < over; run++)
++    for (int part = 0; part < over; part++)
 +    {
 +      AlignedBuf<int32_t, _N_> buf;
-+      int32_t *a = buf.get();
-+      memset(a, 0, _N_ * sizeof *a);
-+      voice.dx7_note->renderRun(a, &controllers, runs, run, lg_over);
-+      const int at = run * _N_;
-+      if (full)
-+        for (int j = 0; j < _N_; j++)
-+          sum[at + j] += a[j] >> 13;
-+      else
-+        for (int j = 0; j < _N_; j++)
-+        {
-+          gain += step;
-+          out[at + j] += (a[j] >> 13) * (1.0f / 32768.0f) * gain;
-+        }
++      memset(buf.get(), 0, _N_ * sizeof(int32_t));
++      voice.dx7_note->renderPart(buf.get(), &controllers, runs, part, lg_over);
++      addRun(voice, buf.get(), part * _N_, _N_, sum, out);
 +    }
 +  }
 +  for (int j = 0; j < size; j++)
@@ -681,7 +800,16 @@
      ~Dexed();
  
      // Global methods
-@@ -499,6 +503,15 @@
+@@ -459,6 +463,8 @@
+                    int32_t *sum, float *out);
+     FastShapes shapes;
+     static void addNote(ProcessorVoice &voice, const int32_t *in, float *out);
++    template <int Over>
++    void playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note, int32_t *sum, float *out);
+ #endif
+     uint8_t max_notes;
+     uint8_t used_notes;
+@@ -499,6 +505,16 @@
      PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
      int8_t op_table2[6];  // MiniDexed: setOpTable2 (after the rest, likewise)
      PluginFxDrive fx_drive;     // MiniDexed: the overdrive (likewise)
@@ -691,6 +819,7 @@
 +    void effects(float *buffer, uint16_t n_samples);
 +    void getSamplesOver(float *buffer, uint16_t n_samples);
 +    void notesOver(float *out);
++    void addRun(ProcessorVoice &voice, const int32_t *in, int at, int n, int32_t *sum, float *out);
 +    int over, lg_over;
 +    int32_t *fb_over = NULL;    // (the notes' feedback: Dx7Note::setOver)
 +    PluginFxDown fx_down;
@@ -707,10 +836,12 @@
      params_[op].width = 0;
      FmOpKernel::seed_noise(&noise_[op], 0);
      note_amount_[op] = 0;
-@@ -655,6 +656,42 @@
+@@ -655,6 +656,58 @@
  
  }
  
++static const int32_t LevelThresh = 1120;        // (EngineMsfa's kLevelThresh)
++
 +void Dx7Note::prepareRuns(BlockMod &m, const Controllers *ctrls, NoteRuns &runs) {
 +  for (int op = 0; op < 6; op++) {
 +    runs.gain1[op] = ctrls->core->gain_now(params_[op]);
@@ -725,32 +856,146 @@
 +  }
 +}
 +
-+void Dx7Note::renderRun(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int run, int lg_over) {
-+  int32_t gain_to[6];
++void Dx7Note::renderPart(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over) {
++  FmCore &core = *ctrls->core;
++  const int lg_run = LG_N + 1, lg_runs = lg_over - 1;   // (LongestRun)
++  const int run = part >> 1, in = (part & 1) * _N_;     // (the run, and where in it these start)
++  FmCore::Run r;
++  r.sounding = 0;
 +  for (int op = 0; op < 6; op++) {
 +    FmOpParams &p = params_[op];
-+    p.phase = NoteRuns::phaseAt(runs.phase[op], runs.freq[op], run, lg_over);
 +    p.freq = NoteRuns::freqAt(runs.freq[op], lg_over);
-+    p.level_in = NoteRuns::between(runs.level1[op], runs.level2[op], run + 1, lg_over);
-+    gain_to[op] = NoteRuns::between(runs.gain1[op], runs.gain2[op], run + 1, lg_over);
++    p.phase = (int32_t) ((uint32_t) NoteRuns::phaseAt(runs.phase[op], runs.freq[op], run << lg_run, lg_over)
++                         + (uint32_t) p.freq * in);
++    p.level_in = NoteRuns::between(runs.level1[op], runs.level2[op], part + 1, lg_over);
++    const int32_t gain1 = NoteRuns::between(runs.gain1[op], runs.gain2[op], run, lg_runs);
++    const int32_t gain2 = NoteRuns::between(runs.gain1[op], runs.gain2[op], run + 1, lg_runs);
++    const int32_t dgain = (gain2 - gain1 + _N_) >> lg_run;
++    r.gain2[op] = gain1 + dgain * (in + _N_);
++    if (gain1 >= LevelThresh || gain2 >= LevelThresh)
++      r.sounding |= 1 << op;
++    if (core.gain_scale == 0)
++      p.gain_out = gain1 + dgain * in;
 +    if (p.wave >= FmOpKernel::FirstTableWave)
-+      tables_[op].runs = (1 << lg_over) - run;
++      tables_[op].runs = (1 << lg_over) - part;
 +  }
 +  sideData(ctrls);
-+  ctrls->core->gain_to = gain_to;
-+  ctrls->core->render(buf, params_, algorithm_, fb_over_, fb_shift_);
-+  ctrls->core->gain_to = NULL;
-+  if (run + 1 == 1 << lg_over)          // (as a block at 1x leaves them)
++  core.run = &r;
++  core.render(buf, params_, algorithm_, fb_over_, fb_shift_);
++  core.run = NULL;
++  if (part + 1 == 1 << lg_over)         // (as a block at 1x leaves them)
 +    for (int op = 0; op < 6; op++) {
 +      params_[op].phase = (int32_t) ((uint32_t) runs.phase[op] + ((uint32_t) runs.freq[op] << LG_N));
 +      params_[op].freq = runs.freq[op];
++      if (core.gain_scale == 0)
++        params_[op].gain_out = runs.gain2[op];
 +    }
 +}
 +
  #ifdef FM_FAST
  // Exp2::lookup (level - 14 << 24), from FastUnit's table
  static inline int32_t levelGain(int32_t level) {
-@@ -827,6 +864,8 @@
+@@ -668,7 +721,6 @@
+ // operator moved on to the next block; returns those that sound, a bit each
+ template <int Levels>
+ inline unsigned Dx7Note::planOps(BlockMod &m, const Controllers *ctrls, FastUnit::Op *ops) {
+-  static const int32_t LevelThresh = 1120;      // (EngineMsfa's kLevelThresh)
+   const uint32_t *const amp = Levels == LevelsAmp ? ampMod(m, ctrls) : NULL;
+   unsigned sounding = 0;
+   for (int op = 0; op < 6; op++) {
+@@ -693,24 +745,24 @@
+   return sounding;
+ }
+ 
+-// MiniDexed: prepare, and the note's steps this block put into unit: the
+-// same as prepare and then EngineMsfa::render, in one walk over the operators
+-void Dx7Note::plan(BlockMod &m, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix) {
+-  preparePitch(m, ctrls);
+-  // the levels: the envelopes' alone, or with the amplitude modulation, but
+-  // for what is rarely used
++// (the levels: the envelopes' alone, or with the amplitude modulation, but
++// for what is rarely used; the operators into ops)
++inline unsigned Dx7Note::planLevels(BlockMod &m, const Controllers *ctrls, FastUnit::Op *ops) {
+   uint64_t gains;
+   memcpy(&gains, op_gain_, sizeof(gains));
+-  FastUnit::Note &note = unit.note[unit.notes++];
+-  unsigned sounding;
+   if (__builtin_expect(eg_shift_any_ || gains != 0 || ctrls->opSwitch != 0x3f, 0)) {
+     prepareLevels(m, ctrls);
+-    sounding = planOps<LevelsSet>(m, ctrls, note.op);
+-  } else if (amp_any_) {
+-    sounding = planOps<LevelsAmp>(m, ctrls, note.op);
+-  } else {
+-    sounding = planOps<LevelsEnv>(m, ctrls, note.op);
++    return planOps<LevelsSet>(m, ctrls, ops);
+   }
++  return amp_any_ ? planOps<LevelsAmp>(m, ctrls, ops) : planOps<LevelsEnv>(m, ctrls, ops);
++}
++
++// MiniDexed: prepare, and the note's steps this block put into unit: the
++// same as prepare and then EngineMsfa::render, in one walk over the operators
++void Dx7Note::plan(BlockMod &m, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix) {
++  preparePitch(m, ctrls);
++  FastUnit::Note &note = unit.note[unit.notes++];
++  const unsigned sounding = planLevels(m, ctrls, note.op);
+   preparePorta();
+   const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12,
+                                       unit.spare[&note - unit.note]);
+@@ -718,6 +770,53 @@
+   if (shape.fb >= 0)
+     note.fbout = unit.chain(note.op[shape.fb], fb_buf_, fb_shift_);
+ }
++
++void Dx7Note::planRuns(BlockMod &m, const Controllers *ctrls, FastRuns &runs, int lg_over) {
++  preparePitch(m, ctrls);
++  FastUnit::Op ops[6];
++  planLevels(m, ctrls, ops);
++  preparePorta();
++  for (int op = 0; op < 6; op++) {
++    FastRuns::Op &r = runs.op[op];
++    const int32_t gain2 = params_[op].gain_out;
++    r.phase = ops[op].phase;
++    r.freq = NoteRuns::freqAt(ops[op].freq, lg_over);
++    r.phase_step = (int64_t) ops[op].freq * FmCore::LongestRun;
++    r.phase_on = r.gain_on = 0;
++    r.gain = r.gain_now = ops[op].gain;
++    r.dgain = gain2 - r.gain;
++  }
++}
++
++template <int Over>
++void Dx7Note::planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over) {
++  FastUnitBase::Note &note = unit.note[unit.notes++];
++  unsigned sounding = 0;
++  for (int op = 0; op < 6; op++) {
++    FastRuns::Op &r = runs.op[op];
++    FastUnitBase::Op &s = note.op[op];
++    const int32_t gain1 = r.gain_now;
++    r.gain_on += r.dgain;
++    const int32_t gain2 = r.gain + (int32_t) (r.gain_on >> (LG_N + lg_over - unit.LgRun));
++    r.gain_now = gain2;
++    s.gain = gain1;
++    s.dgain = (gain2 - gain1 + (unit.Run >> 1)) >> unit.LgRun;
++    s.phase = (int32_t) ((uint32_t) r.phase + (uint32_t) (r.phase_on >> lg_over));
++    s.freq = r.freq;
++    r.phase_on += r.phase_step;
++    sounding |= (unsigned) (gain1 >= LevelThresh || gain2 >= LevelThresh) << op;
++  }
++  const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12,
++                                      unit.spare[&note - unit.note]);
++  note.shape = &shape;
++  if (shape.fb >= 0)
++    note.fbout = unit.chain(note.op[shape.fb], fb_over_, fb_shift_);
++}
++template void Dx7Note::planRun(FastUnitOver<2> &, FastRuns &, FastShapes &, bool, int);
++template void Dx7Note::planRun(FastUnitOver<4> &, FastRuns &, FastShapes &, bool, int);
++template void Dx7Note::planRun(FastUnitOver<8> &, FastRuns &, FastShapes &, bool, int);
++template void Dx7Note::planRun(FastUnitOver<16> &, FastRuns &, FastShapes &, bool, int);
++template void Dx7Note::planRun(FastUnitOver<32> &, FastRuns &, FastShapes &, bool, int);
+ #endif
+ 
+ void Dx7Note::keyup() {
+@@ -827,6 +926,8 @@
    fb_buf_[0] = fb_buf_[1] = 0;
    for (int i = 0; i < 2 * (FmCore::ExtLoops - 1); i++)
      fb_more_[i] = 0;
@@ -761,45 +1006,79 @@
  const size_t Dx7Note::HotBytes = offsetof(Dx7Note, basepitch_);
 --- a/src/dx7note.h
 +++ b/src/dx7note.h
-@@ -91,6 +91,23 @@
+@@ -91,6 +91,37 @@
    BlockMod(int32_t lfo, int32_t delay, const Controllers *ctrls);
  };
  
 +// MiniDexed: a note's block oversampled (Dexed::over): what prepare set for
-+// it, as at 1x, for its runs of _N_ samples to share out. Each run's phase is
-+// worked out from the 1x frequency (its own is rounded), and its gains are on
-+// the line from the last block's to this one's
++// it, as at 1x, for its runs (FmCore::LongestRun) to share out. Each run's
++// phase is worked out from the 1x frequency (its own is rounded), and its
++// gains are on the line from the last block's to this one's
 +struct NoteRuns {
 +  int32_t phase[6], freq[6];            // at the block's start; a 1x sample's
 +  int32_t gain1[6], gain2[6];           // the msfa's scale
 +  int32_t level1[6], level2[6];         // (the mki's and opl's: their gains are logs)
-+  static int32_t phaseAt(int32_t phase, int32_t freq, int run, int lg_over) {
-+    return (int32_t) ((uint32_t) phase + (uint32_t) (((int64_t) freq * run << LG_N) >> lg_over));
++  static int32_t phaseAt(int32_t phase, int32_t freq, int sample, int lg_over) {
++    return (int32_t) ((uint32_t) phase + (uint32_t) (((int64_t) freq * sample) >> lg_over));
 +  }
 +  static int32_t freqAt(int32_t freq, int lg_over) { return (freq + (1 << lg_over >> 1)) >> lg_over; }
-+  static int32_t between(int32_t a, int32_t b, int run, int lg_over) {
-+    return a + (int32_t) (((int64_t) (b - a) * run) >> lg_over);
++  static int32_t between(int32_t a, int32_t b, int run, int lg_runs) {
++    return a + (int32_t) (((int64_t) (b - a) * run) >> lg_runs);
 +  }
 +};
++
++#ifdef FM_FAST
++// MiniDexed: NoteRuns for the quick path: each operator's place in the block
++// at the next run, times over
++struct FastRuns {
++  struct Op {
++    int32_t phase, gain, dgain;         // at the block's start; the gain's change over it
++    int32_t freq;                       // an oversampled sample's (freqAt)
++    int64_t phase_on, phase_step;       // (so far, and a run's: << lg_over)
++    int64_t gain_on;
++    int32_t gain_now;
++  } op[6];
++};
++#endif
 +
  struct NoteFreq;
  
  class Dx7Note {
-@@ -115,6 +132,13 @@
+@@ -115,6 +146,13 @@
        sideData(ctrls);
        return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
      }
 +    // MiniDexed: the same oversampled, 1 << lg_over times: prepareRuns, then
-+    // renderRun for each run of the block, in order
++    // renderPart for each _N_ samples of the block, in order
 +    void prepareRuns(BlockMod &mod, const Controllers *ctrls, NoteRuns &runs);
-+    void renderRun(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int run, int lg_over);
++    void renderPart(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over);
 +    // the feedback's last samples then (FmLastOver): OverState(over) of them
 +    static int OverState(int over) { return 2 * over * FmCore::ExtLoops; }
 +    void setOver(int32_t *fb_over, int over) { fb_over_ = fb_over; over_ = over; }
      // MiniDexed: on an algorithm past the DX7's 32 (perhaps extended:
      // FmCore::loop_jobs), and its loops' jobs this block
      bool pastClassic() const { return algorithm_ >= FmCore::ClassicAlgorithms; }
-@@ -272,6 +296,8 @@
+@@ -128,6 +166,11 @@
+     // steps this block (a unit's: FastUnit)
+     bool quick() const { return plain_ && algorithm_ < FmCore::ClassicAlgorithms; }
+     void plan(BlockMod &mod, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix);
++    // the same oversampled: planRuns, then planRun for each run of the
++    // block, in order (as prepareRuns and renderPart)
++    void planRuns(BlockMod &mod, const Controllers *ctrls, FastRuns &runs, int lg_over);
++    template <int Over>
++    void planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over);
+ #endif
+     // MiniDexed: the engine told where this note's tables and noise are
+     void sideData(const Controllers *ctrls) {
+@@ -195,6 +238,7 @@
+     enum { LevelsSet, LevelsEnv, LevelsAmp };   // (planOps: the levels as they are, or set here)
+     template <int Levels>
+     unsigned planOps(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
++    unsigned planLevels(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
+ #endif
+     void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
+     Env env_[6];
+@@ -272,6 +316,8 @@
      // two samples each (FmCore::fb_more_offset; the first's is fb_buf_):
      // read only by the extended path
      int32_t fb_more_[2 * (FmCore::ExtLoops - 1)] = { 0 };
@@ -913,18 +1192,23 @@
  
  class FmOperatorInfo {
    public:
-@@ -135,6 +136,19 @@
+@@ -135,6 +136,24 @@
      // table wave this block, and its noise states (Dx7Note::render, fbJob)
      FmOpTables *op_tables = NULL;
      FmNoise *op_noise = NULL;
 +    // MiniDexed: how many times the audio rate the blocks rendered are at
-+    // (1, 2, 4 ... 32: Dexed::over; FmLast), and then the gain each operator
-+    // is to end this run of _N_ at, in the msfa's scale (NoteRuns; NULL:
-+    // its level_in's)
++    // (1, 2, 4 ... 32: Dexed::over; FmLast). Then a block is played in runs
++    // of LongestRun samples, each with one frequency and one line for a gain
++    // (the quick path's loops are that long: 256 fell out of a Pi 4's
++    // instruction cache), here _N_ at a time: run has the gains the
++    // operators end these _N_ at, in the msfa's scale, and which of them
++    // sound in the run (NoteRuns; NULL: as their levels are)
++    enum { LongestRun = 2 * _N_ };
++    struct Run { int32_t gain2[6]; uint8_t sounding; };
 +    int over = 1;
-+    const int32_t *gain_to = NULL;
++    const Run *run = NULL;
 +    int32_t gain2(const FmOpParams *params, int op) const {
-+      return gain_to != NULL ? gain_to[op] : Exp2::lookup(params[op].level_in - (14 * (1 << 24)));
++      return run != NULL ? run->gain2[op] : Exp2::lookup(params[op].level_in - (14 * (1 << 24)));
 +    }
 +    // MiniDexed: an operator's gain now, in the msfa's scale; and in the
 +    // engine's own, the level it came from (as level_in; 0 for the msfa's)
@@ -933,6 +1217,14 @@
      // MiniDexed: operator op's table this block (NULL: not a table wave;
      // the note's tables are read only for one)
      FmOpTables *op_table(int op, uint8_t wave) const {
+@@ -158,6 +177,7 @@
+     // render_ext's, starts the block at the operator's level now. So a voice
+     // moving between the two paths does not jump in level
+     uint8_t gain_scale = 0;
++    friend class Dx7Note;       // (renderPart)
+     int32_t ext_gain1(const FmOpParams &p) const;
+ };
+ 
 --- a/src/fm_op_kernel.cpp
 +++ b/src/fm_op_kernel.cpp
 @@ -287,37 +287,45 @@
