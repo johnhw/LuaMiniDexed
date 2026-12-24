@@ -33,7 +33,10 @@ It is quicker too: N samples in a row no longer wait for each other.
 ## The way down
 
 Halvings, each an elliptic half-band filter as two chains of allpass sections (HIIR's kind).
-Clean to 20 kHz: the last one lets 20-28 kHz fold onto 20-24, which is given up.
+Clean to 20 kHz: the last one lets 24-28 kHz fold onto 20-24, which is given up. All of them
+together: flat to 22 kHz, -0.06 dB at 23, -3 at 24, -19 at 25, -39 at 26, -64 at 27, and
+-112 from 28. The sound is 0.04 ms late at 2x and 0.06 at 32x, 0.07 more at 20 kHz (the last
+halving's phase).
 
 | Halving | Coefficients | What folds onto 0-20 kHz |
 |---|---|---|

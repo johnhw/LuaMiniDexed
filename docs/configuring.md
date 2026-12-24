@@ -202,8 +202,9 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   nearly all of it; more is for the extreme (much modulation, high ratios, high notes).
 - **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. If you
   set it without a preset or `engine.polyphony`, each TG gets a share of the default notes.
-- **The top of the band:** the sound is untouched to 20 kHz (at 48 kHz); from there to 24 it
-  falls away.
+- **The top of the band** (at 48 kHz): flat to 23 kHz, and 3 dB down at 24. What folds back
+  onto 0-20 kHz is at least 95 dB down; between 20 and 24 kHz, where hardly anyone hears
+  it, some still does.
 - **Against a higher `sound.sample_rate`:** that takes everything up with it, the effects
   and the DAC too. Oversampling leaves the output at 48 kHz, and prepares each note once for
   every 64 frames however high N is.
