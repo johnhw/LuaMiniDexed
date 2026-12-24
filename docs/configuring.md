@@ -1663,7 +1663,8 @@ and a route.
 - **A voice parameter** (`"op3.level"`, `"voice.feedback"`; not `"op3.wave"`) or
   `delay_ms`: set every 5 ms in their own steps, so use them for slow movement.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
-  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
+  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
+  compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
 
 `poly_aftertouch` is the pressure of the hardest-pressed key held: one value for the
 channel, or for every channel without `channel`. A change made while a route moves a

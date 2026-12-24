@@ -775,7 +775,8 @@ audio-rate form:
   it directly). `tg = 2`, or a name such as
   `"tg2.cutoff"`, picks the TG: a curve moves one, so it must say which;
 - global: `master_volume` (0-127), and any effect parameter by its path, in its own
-  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms).
+  units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
+  compressor's as `"master.compressor.threshold"` (`"compressor.threshold"` is a TG's).
 
 ### Modulation
 
