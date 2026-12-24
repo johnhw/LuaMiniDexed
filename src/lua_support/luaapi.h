@@ -656,6 +656,9 @@ extern "C"
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
 	/* The console over telnet (net/telnet.h) on nPort; 1 if it listens */ \
 	X (int, md_net_telnet, (unsigned nPort)) \
+	/* How many are connected to a service now: 0 RTP-MIDI (a session), */ \
+	/* 1 FTP, 2 telnet (CNetwork::TService) */ \
+	X (unsigned, md_net_clients, (unsigned nService)) \
 	X (void, md_net_ready, (int bInit, int bReady)) \
 	/* UDP for Lua (lua/osc.lua, any protocol a script speaks): a socket */ \
 	/* bound to nPort, read without waiting (from the main loop). It */ \

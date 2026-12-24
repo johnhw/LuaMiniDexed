@@ -21,6 +21,8 @@
 #include "network.h"
 #include "minidexed.h"
 #include "trace.h"
+#include "ftpworker.h"
+#include "telnet.h"
 #include <circle/logger.h>
 #include <circle/net/syslogdaemon.h>
 #include <circle/net/ipaddress.h>
@@ -242,6 +244,17 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort,
 
 	TRACE (TraceNet, "ftp %d", m_pFTPDaemon != nullptr);
 	return m_pFTPDaemon != nullptr;
+}
+
+unsigned CNetwork::Clients (unsigned nService) const
+{
+	switch (nService)
+	{
+	case ServiceRTPMIDI:	return m_pRTPMIDI != nullptr && m_pRTPMIDI->IsConnected () ? 1 : 0;
+	case ServiceFTP:	return CFTPWorker::GetInstanceCount ();
+	case ServiceTelnet:	return CTelnetConsole::Connected () ? 1 : 0;
+	default:		return 0;
+	}
 }
 
 bool CNetwork::StartTelnet (unsigned nPort)

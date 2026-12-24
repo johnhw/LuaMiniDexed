@@ -31,9 +31,11 @@
 --   names    colours a layout's widgets ask for by name:
 --            panels.named(name, default). hdmilayout.lua asks for title,
 --            title_shade (its title picture), subtitle, hint (the "F1 for
---            help" line), highlight (the IP address) and idle (a TG's row
---            while it sounds no notes); a name a theme does not set is the
---            layout's default (these set no hint or idle)
+--            help" line), highlight (the IP address), connected (a device or
+--            service that is there: its square, in the panel's active
+--            colour while in use) and idle (a TG's row while it
+--            sounds no notes); a name a theme does not set is the
+--            layout's default (these set no hint, connected or idle)
 -- panels.set_theme checks every colour, and refuses a theme with one that
 -- is not.
 --

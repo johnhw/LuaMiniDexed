@@ -132,6 +132,11 @@ int md_net_telnet (unsigned nPort)
 	return Synth () != 0 && Synth ()->GetNetwork ()->StartTelnet (nPort) ? 1 : 0;
 }
 
+unsigned md_net_clients (unsigned nService)
+{
+	return Synth () != 0 ? Synth ()->GetNetwork ()->Clients (nService) : 0;
+}
+
 void md_net_ready (int bInit, int bReady)
 {
 	if (Synth () != 0) Synth ()->GetNetwork ()->SetReady (bInit != 0, bReady != 0);
@@ -263,6 +268,7 @@ int md_net_mdns_conflict (void)				{ return 0; }
 int md_net_mdns_hostname (char *, unsigned)		{ return 0; }
 void md_net_syslog (uint32_t, unsigned)			{ }
 int md_net_telnet (unsigned)				{ return 0; }
+unsigned md_net_clients (unsigned)			{ return 0; }
 void md_net_ready (int, int)				{ }
 void md_test_net_link (int)				{ }
 int md_udp_open (unsigned)				{ return -1; }

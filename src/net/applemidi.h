@@ -55,6 +55,7 @@ public:
 	// In the participant's task (OnAppleMIDIPoll). False (silently) if
 	// no session is connected.
 	bool SendMIDIToHost(const u8* pData, size_t nSize);
+	bool IsConnected() const { return m_State == TState::Connected; }
 
 private:
 	// read in one scheduler round at most (the rest wait for the next)

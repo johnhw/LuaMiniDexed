@@ -90,7 +90,8 @@
 --           widgets = { widget, ... }, pad (columns inside the frame,
 --           default 1), role (what the theme colours it as: themes.lua's
 --           roles), and its colours: fg, bg (its text, its fill), label
---           (the labels'), on, off (lit and unlit squares), error (a
+--           (the labels'), on, off (lit and unlit squares), active (those
+--           of a thing in use), error (a
 --           source's "err"), border ("single", "double"), border_fg,
 --           border_bg, title_fg, accent (both border_fg and title_fg) }
 --
@@ -131,14 +132,17 @@
 --           length and a space); width: the widget's in a row. every
 --           default 160
 --   panels.indicators(items, { columns, column_width, label_width, heading, on, off,
---           hold, every })
---           items { { label, fn }, ... }: the label and a square, lit while
+--           active, hold, every, there_every })
+--           items { { label, fn [, busy] }, ... }: the label and a square, lit while
 --           fn() is true, or for hold ms (default 200) from when a number
---           fn() gives changes (a count of events); in columns of
+--           fn() gives changes (a count of events). With busy, a function
+--           of the same kind: while fn's is lit, in the active colour as
+--           busy() says (a thing there; and in use). In columns of
 --           column_width cells, or in one row, the squares of a column
 --           lined up after its longest label (or label_width columns
 --           from its left, as a value's); heading after them, in the
---           labels' colour
+--           labels' colour. there_every: ms between the calls of fn for the
+--           items with a busy (default: every), if it is the slower to ask
 --   panels.channels(fn, { heading, on, off, hold, every })
 --           16 squares under 123456789ABCDEFG: fn(ch) for ch 1-16, as an
 --           indicator's; heading (a string or a list, a line each) beside
@@ -237,6 +241,7 @@ M.StepMs = 25                   -- the widgets' updates of a frame, together; th
 
 M.Theme = {
   fg = "bright_white", bg = 234, label = 243, on = "bright_green", off = 237,
+  active = "bright_green",
   error = "bright_red", border = "single", border_fg = 245, border_bg = 0,
   title_fg = "bright_white",
 }
@@ -255,7 +260,7 @@ local Full, Half = screen.Glyphs.full, screen.Glyphs.half      -- █ ▌ (the m
 local HalfRaw = screen.raw(Half)
 local Borders = { single = true, double = true }
 local Aligns = screen.Aligns
-local PanelColours = { "fg", "bg", "label", "on", "off", "error", "border_fg", "border_bg",
+local PanelColours = { "fg", "bg", "label", "on", "off", "active", "error", "border_fg", "border_bg",
                        "title_fg" }
 local Least = 3                 -- a part's cells at least: its frame and one inside
 local MenuLeast = 4             -- a menu's columns at least: 3 and its scroll marks
@@ -889,11 +894,13 @@ local function lit(w, st, v, ms)
   return st.left >= 1           -- (frames' fractions of a ms do not add up exactly)
 end
 
--- Square i at (col, row): lit by v, or in the error colour; drawn if changed
-local function light(w, s, i, col, row, ms, v, err)
+-- Square i at (col, row): lit by v, or in the error colour; busy: in the
+-- active one; drawn if changed
+local function light(w, s, i, col, row, ms, v, err, busy)
   local st = w.state[i]
   local on = not err and lit(w, st, v, ms)
-  local fg = err and s.error or on and (w.on or s.on) or (w.off or s.off)
+  local fg = err and s.error or on and busy and (w.active or s.active)
+             or on and (w.on or s.on) or (w.off or s.off)
   if fg ~= st.shown then
     st.shown = fg
     s:put(col, row, Square, fg)
@@ -913,12 +920,14 @@ end
 local Indicators = kind("indicators", { columns = whole(1), column_width = whole(1),
                                         label_width = whole(1),
                                         heading = Text, on = Colour, off = Colour,
+                                        active = Colour, there_every = { Ms, 0 },
                                         hold = { Ms, 200 }, every = { Ms, 0 } })
 function M.indicators(items, o)
   if type(items) ~= "table" or #items == 0 then bad("indicators", "items", items, "a list") end
   for i, it in ipairs(items) do
     if type(it) ~= "table" then bad("indicators", "item " .. i, it, "{ label, fn }") end
     Fn(it[2], "indicators " .. tostring(it[1]), "fn")
+    if it[3] ~= nil then Fn(it[3], "indicators " .. tostring(it[1]), "busy") end
   end
   local w = widget("indicators", o, { items = items, state = squares(#items) })
   w.columns = min(w.columns or #items, #items)
@@ -955,13 +964,24 @@ function Indicators.draw(w, s, col, row, width)
     if hc < col + width then s:put(hc, row, fit(w.heading, col + width - hc), s.label) end
   end
   unshown(w)
+  w.ask_in = 0
 end
 function Indicators.update(w, s, ms)
+  w.ask_in = w.ask_in - ms
+  local ask = w.ask_in <= 0             -- (fn of the items with a busy: there_every)
+  if ask then w.ask_in = w.there_every end
   for i, it in ipairs(w.items) do
-    local at = w.spots[i]
+    local at, st = w.spots[i], w.state[i]
     if at then
-      local v, err = call(w, it[2])
-      light(w, s, i, at[1], at[2], ms, v, err)
+      local busy = false
+      if ask or not it[3] then st.v, st.err = call(w, it[2]) end
+      if it[3] then
+        local b, err = call(w, it[3])
+        st.busy = st.busy or {}
+        busy = lit(w, st.busy, b, ms)   -- (always asked: its count kept up)
+        st.err = st.err or err
+      end
+      light(w, s, i, at[1], at[2], ms, st.v, st.err, busy)
     end
   end
 end

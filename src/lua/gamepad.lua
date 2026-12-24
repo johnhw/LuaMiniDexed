@@ -10,6 +10,9 @@
 --                           mapping), led, rumble = (it has them), vendor,
 --                           product }, or nil: no pad n
 --   gamepad.pads()          the pads there, { 1, 3 }
+--   gamepad.activity()      how often a button changed or a stick or trigger
+--                           moved on any pad (by M.Move of its range at least:
+--                           a stick at rest trembles), a count that only goes up
 --   gamepad.value(n, name)  a control's value now: a button 0 or 1, a
 --                           stick -1 to 1 (past M.DeadZone), a trigger 0
 --                           to 1; "axisN" the N-th axis 0 to 1; nil if
@@ -87,6 +90,7 @@ M.Enabled = true
 M.Pads = native.constants.MaxPads
 M.Interval = 10                 -- ms between reads
 M.DeadZone = 0.12               -- of a stick's travel, either side of the middle
+M.Move = 0.05                   -- of an axis's travel, that counts as moved (M.activity)
 M.Channel = 1                   -- the notes' and CCs' channel, 1-16
 M.Velocity = 100
 M.RepeatDelay = 400             -- ms before a held D-pad button repeats (0: never)
@@ -273,6 +277,20 @@ local function convert(n, c, before)
   return st
 end
 
+-- Whether an axis is M.Move or more from where it last was so (kept in
+-- st.at: a slow move counts too)
+local function moved(st)
+  local at, yes = st.at, false
+  if not at then at = {} st.at = at end
+  for i, v in pairs(st.raw) do
+    if not at[i] or math.abs(v - at[i]) >= M.Move then at[i], yes = v, true end
+  end
+  return yes
+end
+
+local activity = 0
+function M.activity() return activity end
+
 -- Reads pad n; runs what its buttons pressed and let go do
 local function poll_pad(n)
   local c = state_c
@@ -320,6 +338,8 @@ local function poll_pad(n)
     log("pad %d: %04x:%04x%s", n, st.vendor, st.product,
         st.known and "" or " (no known mapping: buttons b1..., axes axis1...)")
   end
+  if not new and (#events > 0 or moved(st)) then activity = activity + 1 end
+  if new then moved(st) end
   for _, e in ipairs(events) do
     local name, is_down = e[1], e[2]
     local used = hooks.run("gamepad", n, name, is_down, st)

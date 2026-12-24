@@ -73,6 +73,10 @@ public:
 	int MDNSName (char *pBuffer, unsigned nSize);	// (0: none claimed)
 	void StartSyslog (u32 nServer, unsigned nPort);
 	bool StartTelnet (unsigned nPort);	// the console (net/telnet.h)
+	// Who is connected to a service now (from the main loop): RTP-MIDI's
+	// session and the console's client 0 or 1, FTP's as many as there are
+	enum TService { ServiceRTPMIDI, ServiceFTP, ServiceTelnet };
+	unsigned Clients (unsigned nService) const;
 	void SetReady (bool bInit, bool bReady);	// net.lua's state, kept over a Lua reset
 	void TestLink (int nState) { m_nTestLink = nState; }	// tests: 0 down, 1 up, -1 real
 

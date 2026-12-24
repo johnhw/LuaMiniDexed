@@ -622,6 +622,39 @@ function M.run(log)
     st.text = "ready"
     panels.update(1)
     check(bp:read(1, 0, 26):find("ready", 1, true), "the text changed alone")
+
+    -- 15. squares with two colours: a thing there, and in use
+    local there, count, asked = false, 0, 0
+    ok, err = panels.show { cols = { { size = 30, name = "use", widgets = {
+      panels.indicators({ { "A", function() asked = asked + 1 return there end,
+                            function() return count end },
+                          { "B", function() return true end } },
+                        { on = 214, there_every = 500, hold = 200 }) } }, { name = "rest" } } }
+    check(ok, "squares with a busy: " .. tostring(err))
+    local up = panels.get("use").text_pane
+    local function square(col)
+      local _, c = up:read(col, 0, 1)
+      return c[1] % 256
+    end
+    panels.update(30)
+    check(square(2) == 237 and square(5) == 214, "not there: unlit; one with no busy: on")
+    count = count + 1
+    panels.update(1)
+    check(square(2) == 237, "in use, not there: unlit")
+    there = true
+    panels.update(30)
+    check(square(2) == 214, "there: on")
+    asked = 0
+    panels.update(30)                             -- (1 s)
+    check(asked >= 1 and asked <= 3, ("there asked every 500 ms: %d times in a second"):format(asked))
+    count = count + 1
+    panels.update(1)
+    check(square(2) == 10 and square(5) == 214, "in use: the active colour")
+    panels.update(8)                              -- (267 ms)
+    check(square(2) == 214, "then on again")
+    there = false
+    panels.update(30)
+    check(square(2) == 237, "gone: unlit")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

@@ -224,6 +224,19 @@ function M.run(log)
     check("nothing new: not worked out again", g.names == names, true)
     check("two pads", table.concat(gamepad.pads(), ","), "1,2")
 
+    -- 7b. what is moved is counted (gamepad.activity): not a stick trembling
+    -- at rest, but a slow move, and a button
+    push(1, 0) poll()
+    local moves = gamepad.activity()
+    for i = 1, 6 do push(1, 0, { [0] = 128 + i % 2 * 5 }) poll() end
+    check("a trembling stick: nothing", gamepad.activity() - moves, 0)
+    for i = 1, 20 do push(1, 0, { [0] = 128 + 2 * i }) poll() end
+    check("a slow move: some", gamepad.activity() - moves > 0, true)
+    moves = gamepad.activity()
+    tap("a")
+    check("a button: pressed, let go", gamepad.activity() - moves >= 2, true)
+    took()
+
     -- 8. rumble and LEDs: no device behind a test's pad
     check("rumble refused", gamepad.rumble(1, 1), false)
     check("led refused", gamepad.led(1, 1), false)

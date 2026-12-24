@@ -42,6 +42,7 @@ local by_pin = {}               -- GPIO pin -> button
 local by_cc = {}                -- MIDI button (midi.cc) -> button; its level: b.level
 local forced = {}               -- GPIO pin -> level set by M.force (tests)
 local encoders = {}             -- encoder slot -> { turn, press_turn, switch, pins }
+local moves = {}                -- encoder slot -> its detents and presses so far (M.encoder_count)
 local seen = {}                 -- encoder slot -> its pins ("clock,data") once a detent or its
                                 -- switch came from it (M.encoder_seen)
 local midi_channel = Disabled
@@ -166,7 +167,14 @@ function M.tick()
     if list ~= these then break end     -- (the rest are gone: the new list's next tick)
   end
   for slot, e in pairs(encoders) do
-    if e.switch and seen[slot] ~= e.pins and buttons.pressed(e.switch) then seen[slot] = e.pins end
+    if e.switch then
+      local down = buttons.pressed(e.switch) and true or false
+      if down and not e.down then
+        seen[slot] = e.pins
+        moves[slot] = (moves[slot] or 0) + 1
+      end
+      e.down = down
+    end
   end
 end
 
@@ -178,6 +186,10 @@ function M.encoder_seen(slot)
   if not e then return nil end
   return seen[slot] == e.pins
 end
+
+-- How often encoder slot was turned or its switch pressed (a count that only
+-- goes up)
+function M.encoder_count(slot) return moves[slot] or 0 end
 
 -- A note or CC that may be a MIDI button (from midi.lua). Returns true if
 -- it is one (it then plays nothing).
@@ -211,6 +223,7 @@ local function turned(slot, steps)
   local e = encoders[slot]
   if not e then return end
   seen[slot] = e.pins
+  moves[slot] = (moves[slot] or 0) + 1
   local switch = e.switch
   if e.press_turn and switch and buttons.pressed(switch) then
     buttons.cancel(switch)      -- the press fires nothing more

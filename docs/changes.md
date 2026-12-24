@@ -35,6 +35,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The release image is 7.5 GB** with 32 KB clusters, for room and speed for recordings; it fits any card sold as 8 GB.
 - **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions. The HDMI dashboard shows when a USB MIDI device, a PC keyboard or a game pad is plugged in.
 - **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
+- **The dashboard's squares show use as well as presence:** a device or network service is orange when it is there and green while it is in use.
 - **The dashboard shows the recorder** (recording, once or loop, how much it holds, a save as it goes, and the next file) and the TGs' oversampling. Recordings are named `0001.wav`, `0002.wav`, ...
 - **The dashboard's colours are a setting** (`screen.theme`: plain, midnight, neon or ember).
 - **The menus are a table** (`layout.Menus`) that `SD:/lua/startup.lua` can reorder, rename and add to ([Using Lua](using_lua.md#a-menu-item)).

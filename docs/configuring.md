@@ -668,6 +668,13 @@ with the audio in real time.) Its CPU figure is the longest audio chunk in the g
 last second, as a share of a chunk's time (`cpuguard.longest_us`); it is blank while
 the guard is off (`engine.cpu_guard`).
 
+The Stats and Network panels' squares are orange for what is there and green while it is in
+use. For the devices: an encoder as it turns or is pressed (it is there once it has been
+used), a USB MIDI device's messages, the PC keyboard's keys, a game controller's buttons and
+sticks, a USB drive while a recording is written to it. (The display and the DAC cannot say:
+orange if they answer on I2C.) For the services: Telnet, FTP and RTP-MIDI are orange when on
+and green while someone is connected, OSC green as messages come.
+
 The last rows of the Audio panel are the [recorder](#recording)'s: a square, red while it
 records; the mode (`Once`, or `Loop ∞`); how much it holds of the most it can (`3:25/10:00`,
 or `last 10:00` once a loop is going round and the oldest is being let go); and a bar that

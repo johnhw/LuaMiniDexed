@@ -20,6 +20,7 @@
 -- name is chosen the same way, and "net.up" runs again with it. (DHCP
 -- keeps network.hostname.)
 --   net.names(hostname)   the names tried, in order
+--   net.clients(name)     how many are connected to "rtp", "ftp" or "telnet"
 --   net.name()            the name chosen (without ".local"); until then,
 --                         network.hostname
 
@@ -359,6 +360,14 @@ end
 -- For the console: started, services started, up, and the IP address
 function M.status()
   return started, init, ready, started and M.format_ip(native.md_net_ip()) or nil
+end
+
+-- How many are connected to a service now: "rtp" (an RTP-MIDI session),
+-- "ftp" or "telnet"; nil for another name
+local Counted = { rtp = 0, ftp = 1, telnet = 2 }        -- (CNetwork::TService)
+function M.clients(name)
+  local n = Counted[name]
+  return n and native.md_net_clients(n)
 end
 
 -- The WLAN's SSID while connected; nil if not (or the network is not WLAN)

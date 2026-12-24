@@ -52,6 +52,7 @@ public:
 	// Under session name pName, on UDP ports nPort (control) and nPort + 1
 	// (MIDI). False if it cannot listen. Started once; again: true.
 	bool Start (const char *pName, u16 nPort);
+	bool IsConnected (void) const	{ return m_pParticipant != 0 && m_pParticipant->IsConnected (); }
 
 private:
 	void OnAppleMIDIDataReceived (const u8 *pData, size_t nSize) override;

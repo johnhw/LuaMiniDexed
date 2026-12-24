@@ -34,6 +34,8 @@ local tempo = require "tempo"
 local channels = require "channels"
 local hardware = require "hardware"
 local storage = require "storage"
+local ui = require "ui"
+local gamepad = require "gamepad"
 local util = require "util"
 
 ---------------------------------------------------------------------------
@@ -80,6 +82,10 @@ end
 local function service(path)
   return function() local _, _, up = net.status() return up and config.get(path) == true end
 end
+local function clients(name) return function() return net.clients(name) > 0 end end
+
+-- The square of a thing that is there; in use, the panel's active colour (green)
+local Connected = P.named("connected", 214)     -- (orange)
 
 -- Recording (record.lua). At the foot of the Audio panel: a square lit while
 -- it records, the mode and how much is held of the most it can hold; then a
@@ -365,17 +371,20 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
   P.row(stat("Missed", synth.underruns, 500, { colours = Missed }),
         P.indicators({ { "Heart", heart } }, { label_width = StatLabel })),
   P.gap(),
-  -- the devices: lit when there (hardware.lua: an encoder once used; the
+  -- the devices: orange when there (hardware.lua: an encoder once used; the
   -- display and DAC if they answer on I2C; USB MIDI, a keyboard, a game
-  -- controller plugged in), in the stats' columns
-  P.indicators({ { "Rotary1", found(hardware.encoder, 1) },
-                 { "Rotary2", found(hardware.encoder, 2) },
+  -- controller plugged in; a drive mounted), green while in use (a turn, a
+  -- message, a key, a button or stick, a recording being written; the
+  -- display and the DAC do not say), in the stats' columns
+  P.indicators({ { "Rotary1", found(hardware.encoder, 1), function() return ui.encoder_count(1) end },
+                 { "Rotary2", found(hardware.encoder, 2), function() return ui.encoder_count(2) end },
                  { "LCD", found(hardware.display) }, { "DAC", found(hardware.dac) },
-                 { "MIDI", found(hardware.usb, "midi") },          -- (USB: plugged in)
-                 { "Keybd", found(hardware.usb, "keyboard") },
-                 { "Game", found(hardware.usb, "gamepad") },
-                 { "Disk", disk } },
-               { columns = 2, column_width = 17, label_width = StatLabel, every = 500 }),
+                 { "MIDI", found(hardware.usb, "midi"), function() return midi.device_count("umidi") end },
+                 { "Keybd", found(hardware.usb, "keyboard"), function() return keys end },
+                 { "Game", found(hardware.usb, "gamepad"), gamepad.activity },
+                 { "Disk", disk, function() return storage.writing("USB:") end } },
+               { columns = 2, column_width = 17, label_width = StatLabel, on = Connected,
+                 every = 100, there_every = 500 }),
 } }
 
 -- A value in the network's column, read every ms
@@ -388,9 +397,13 @@ local Network = { weight = 30, name = "network", title = "Network", align = "lef
   net_value("SSID", function() return net.ssid() or "-" end, 2000),
   net_value("Name", function() return net.name() end, 2000),
   net_value("IP", ip, 1000, P.named("highlight", 208)),
-  P.indicators({ { "Telnet", service("network.telnet") }, { "FTP", service("network.ftp") },
-                 { "OSC", function() return osc.counts.messages end },
-                 { "RTP", service("network.rtp_midi") } }, { columns = 2, column_width = 10 }),
+  -- the services: orange when on, green while someone is connected (OSC: as
+  -- messages come)
+  P.indicators({ { "Telnet", service("network.telnet"), clients("telnet") },
+                 { "FTP", service("network.ftp"), clients("ftp") },
+                 { "OSC", service("network.osc"), function() return osc.counts.messages end },
+                 { "RTP", service("network.rtp_midi"), clients("rtp") } },
+               { columns = 2, column_width = 10, on = Connected, every = 100, there_every = 500 }),
 } }
 
 -- Configuration: settings that seldom change, read every few seconds

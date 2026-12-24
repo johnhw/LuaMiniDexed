@@ -5,6 +5,7 @@
 --                              plugged in but not mountable; nil if absent
 --   storage.hold(volume, on)   a file is being written there (record.lua's
 --                              save): it is not let go meanwhile
+--   storage.writing(volume)    true while one is (held)
 --   storage.poll()             (the boot starts it every M.PollMs; tests)
 --
 -- The hook point storage.changed (volume, mounted) runs at each change:
@@ -38,6 +39,7 @@ end
 function M.hold(volume, on)
   held[volume] = on or nil
 end
+function M.writing(volume) return held[volume] == true end
 
 local function changed(volume)
   if hooks.lists["storage.changed"] then hooks.run("storage.changed", volume, state[volume]) end

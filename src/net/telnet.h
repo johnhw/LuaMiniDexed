@@ -49,6 +49,9 @@ public:
 	// none, or there is no telnet console
 	static int Read (u8 *pBuffer, unsigned nSize);
 
+	// Whether a client has the console
+	static bool Connected (void)	{ return s_pThis != nullptr && s_pThis->m_pConnection != nullptr; }
+
 private:
 	// The logger writes through this, to its own device and to the client
 	class CTee : public CDevice
