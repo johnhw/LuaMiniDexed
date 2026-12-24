@@ -369,13 +369,17 @@ function M.find_bank(data)
   return nil
 end
 
--- Loads one bank file; returns its voice data (4096 bytes), or nil. warn:
--- for a wrong checksum.
+-- Loads one bank file; returns its voice data (4096 bytes), or nil, and why
+-- if the file could not be read (else it is not a bank). warn: for a wrong
+-- checksum.
 local function read_bank(path, headerless, warn)
-  local f = io.open(path, "rb")
-  if not f then return nil end
-  local data = f:read(M.MaxFileSize) or ""
+  local f, err = io.open(path, "rb")
+  if not f then return nil, err or "cannot be opened" end
+  local data
+  data, err = f:read(M.MaxFileSize)
   f:close()
+  if not data and err then return nil, err end
+  data = data or ""
   local voices, sum = M.find_bank(data)
   if voices then
     if checksum(voices) ~= sum then
@@ -412,6 +416,7 @@ function M.load(dir, headerless)
     if listed then log.warn("%s", line) end      -- a bank read after the boot's log
   end
   banks.warn = warn                     -- (a sidecar's, read later)
+  banks.headerless = headerless         -- (M.store's read)
   local function holds_bank(size)
     return size >= M.FileSize or (headerless and size == M.BankSize)
   end
@@ -442,9 +447,12 @@ function M.load(dir, headerless)
           warn("%s: too many nested subdirectories (%d at most)", name, M.MaxSubDirs)
           return
         end
-        for entry, a in lfs.entries(path .. "/" .. name) do
-          load_entry(path .. "/" .. name, entry, a, depth + 1)
-        end
+        local ok, err = pcall(function()        -- (a card error: the banks read before it)
+          for entry, a in lfs.entries(path .. "/" .. name) do
+            load_entry(path .. "/" .. name, entry, a, depth + 1)
+          end
+        end)
+        if not ok then warn("%s", err) end
       else
         warn("%s: not a bank's file name (NNN_name.syx)", name)
       end
@@ -472,15 +480,22 @@ function M.load(dir, headerless)
   end
 
   -- A bank is read when first asked for; one that is not a bank is
-  -- taken out of the list
+  -- taken out of the list (one that cannot be read now is not: its init
+  -- voices are played, and it is read again when next asked for)
+  local unread = {}
   setmetatable(banks.data, { __index = function(data, index)
     local name = banks.file[index]
     if not name then return nil end
     local path = banks.dir[index] .. "/" .. name
-    local voices = read_bank(path, headerless, warn)
+    local voices, err = read_bank(path, headerless, warn)
     if voices then
       rawset(data, index, voices)
       return voices
+    end
+    if err then
+      if not unread[index] then warn("%s: cannot be read: %s", path, err) end
+      unread[index] = true
+      return nil
     end
     warn("%s: not a bank (size or format)", path)
     banks.file[index], banks.dir[index] = nil, nil
@@ -498,9 +513,12 @@ function M.load(dir, headerless)
     warn("%s: no such directory", dir)
     return banks
   end
-  for name, attrs in lfs.entries(dir) do
-    load_entry(dir, name, attrs, 0)
-  end
+  local ok, err = pcall(function()
+    for name, attrs in lfs.entries(dir) do
+      load_entry(dir, name, attrs, 0)
+    end
+  end)
+  if not ok then warn("%s", err) end
   -- each sidecar beside its bank, by the same name
   banks.sidecar, banks.ops = {}, {}
   for _, s in ipairs(sidecars) do
@@ -523,7 +541,8 @@ local function sidecar_path(dir, file)
 end
 
 -- A bank's sidecar, read when first asked for: { [voice] = ops }, {} if
--- it has none. A voice's entry that is not valid is logged and left out.
+-- it has none; {} and why if it cannot be read (it is read again when next
+-- asked for) or is not valid. A voice's entry that is not valid is logged and left out.
 local function bank_ops(banks, bank)
   banks.ops = banks.ops or {}
   local ops = banks.ops[bank]
@@ -534,12 +553,23 @@ local function bank_ops(banks, bank)
   if not name then return ops end
   local path = banks.dir[bank] .. "/" .. name
   local warn = banks.warn
-  local f = io.open(path, "rb")
-  if not f then warn("%s: cannot be read", path) return ops end
-  local source = f:read(M.MaxFileSize) or ""
-  f:close()
+  local f, why = io.open(path, "rb")
+  local source
+  if f then
+    source, why = f:read(M.MaxFileSize)
+    f:close()
+  end
+  if not source and why then
+    warn("%s: cannot be read", path)
+    banks.ops[bank] = nil
+    return ops, ("%s: cannot be read: %s"):format(path, why)
+  end
+  source = source or ""
   local t, err = datafile.run(source, path, {})
-  if not t then warn("%s: %s", path, err) return ops end
+  if not t then
+    warn("%s: %s", path, err)
+    return ops, ("%s: %s"):format(path, err)
+  end
   local patch = require "patch"
   for v, o in pairs(t) do
     if type(v) ~= "number" or v < 1 or v > M.PerBank or v ~= math.floor(v) then
@@ -660,10 +690,17 @@ local function write_bank(path, data)
     string.char(M.bank_header(0)) .. data .. string.char(checksum(data)) .. "\247")
 end
 
--- The voice data of a bank as it is now: its file's, the built-in bank's
--- (bank 1 without a file) or init voices
+-- The voice data of a bank as it is now: its file's (read again: it may
+-- have come over FTP since), the built-in bank's (bank 1 without a file) or
+-- init voices. Nil and why if its file is not a bank now, or cannot be read:
+-- a bank written from anything else would lose its other voices.
 local function bank_data(banks, bank)
-  if banks.data[bank] then return banks.data[bank] end
+  if banks.file[bank] then
+    local path = banks.dir[bank] .. "/" .. banks.file[bank]
+    local data, err = read_bank(path, banks.headerless, banks.warn)
+    if not data then return nil, ("%s: %s"):format(path, err and "cannot be read: " .. err or "not a bank") end
+    return data
+  end
   local out, parts = ffi.new("uint8_t[?]", M.VoiceSize), {}
   for v = 1, M.PerBank do
     parts[v] = M.pack(M.get_voice(banks, bank, v, out))
@@ -702,14 +739,26 @@ function M.store(banks, bank, n, voice, ops)
   if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
     return nil, "no such bank or voice"
   end
-  local data = bank_data(banks, bank)
+  local data, why = bank_data(banks, bank)
+  if not data then return nil, why end
   local at = (n - 1) * M.PackedSize
   data = data:sub(1, at) .. M.pack(voice) .. data:sub(at + M.PackedSize + 1)
   local dir, file = banks.dir[bank], banks.file[bank]
   if not file then
     dir, file = M.Dir, ("%06d_user.syx"):format(bank)
+    if lfs.attributes(dir .. "/" .. file) then
+      return nil, dir .. "/" .. file .. ": there already, and not listed (reset to list it)"
+    end
   end
-  local old = banks.file[bank] and bank_ops(banks, bank) or {}
+  local old, unread = {}, nil
+  if banks.file[bank] then              -- (its sidecar as it is now, as its voices: bank_data)
+    local path = sidecar_path(dir, file)
+    banks.sidecar = banks.sidecar or {}
+    if banks.ops then banks.ops[bank] = nil end
+    if lfs.attributes(path, "mode") == "file" then banks.sidecar[bank] = path:match("[^/]*$") end
+    old, unread = bank_ops(banks, bank)
+  end
+  if unread then return nil, unread end
   local ok, err = write_bank(dir .. "/" .. file, data)
   if not ok then return nil, err end
   banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
@@ -740,15 +789,32 @@ end
 function M.add(banks, data, name)
   -- the same bank again (a librarian sending it twice, a loop): the bank
   -- that has it (each was a new file, without end). (Lua's strings are
-  -- kept once each: comparing them is quick)
+  -- kept once each: comparing them is quick). Only with the banks read
+  -- already and those that came this way: reading every bank on the card held
+  -- up the notes
+  local received = "_" .. name .. ".syx"
   for i = 1, banks.highest do
-    if banks.data[i] == data then return i end
+    local file = banks.file[i]
+    if rawget(banks.data, i) == data
+       or (file and file:sub(-#received) == received and banks.data[i] == data) then
+      return i
+    end
   end
   -- after the highest, else the first free; never bank 1, the built-in
   -- one (the first received on a card with no banks hid it)
   -- (nor a number a file on the card has: one that proved not a bank,
-  -- listed again at the next boot, hid the bank received)
-  local taken = banks.taken or {}
+  -- listed again at the next boot, hid the bank received; nor one of a
+  -- file that came over FTP since they were listed)
+  local taken = {}
+  for i in pairs(banks.taken or {}) do taken[i] = true end
+  if lfs.attributes(M.Dir) then
+    local ok, err = pcall(function()
+      for file in lfs.dir(M.Dir) do
+        if file:sub(-4):lower() == ".syx" then taken[scan_number(file) or 0] = true end
+      end
+    end)
+    if not ok then return nil, err end
+  end
   local bank = math.max(banks.highest, 1) + 1
   while taken[bank] do bank = bank + 1 end
   if bank > M.MaxBank then
