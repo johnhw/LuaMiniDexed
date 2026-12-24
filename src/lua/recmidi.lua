@@ -28,7 +28,8 @@
 -- channel; each device a port (a MIDI Port meta event where the device
 -- changes, and a text event at the start naming each port's device). The
 -- clock, active sensing and the other system messages are not kept (a
--- Standard MIDI File has no place for them); SysEx is.
+-- Standard MIDI File has no place for them); SysEx is, the last
+-- M.SysExBytes of it.
 --
 -- Tracks 2 to N+1, "TG 1" to "TG N": what each TG was given, after Lua (the
 -- hooks, the routing, the scripts, midi.play's delayed notes: the engine's
@@ -59,6 +60,7 @@ local M = {}
 
 M.Capacity = 131072             -- messages kept (16 bytes each: 2 MB)
 M.StepEvents = 1024             -- events between two calls of smf's step
+M.SysExBytes = 2 * 1024 * 1024  -- of SysEx kept: past it the oldest goes
 
 ffi.cdef [[
 typedef struct md_recmidi_event
@@ -73,6 +75,8 @@ typedef struct md_recmidi_event
 
 local buf = nil                 -- md_recmidi_event[Capacity], made at the first start
 local sysex = {}                -- slot = the SysEx kept there (a string)
+local sysex_bytes = 0           -- their sizes' sum
+local sysex_from = 0            -- (counted as count: none is kept from before it)
 local count = 0                 -- kept since the start (loop: more than are held)
 local loop = false
 local keeping_in, keeping_out = true, true
@@ -104,9 +108,20 @@ local function capture(device, time, data, n)
     device_index[device] = index
   end
   e.device = index
+  local was = sysex[slot]
+  if was then sysex_bytes = sysex_bytes - #was end
   if status == 0xF0 then
     e.n = 0
     sysex[slot] = ffi.string(data, n)
+    sysex_bytes = sysex_bytes + n
+    while sysex_bytes > M.SysExBytes and sysex_from < count do
+      local s = sysex[sysex_from % M.Capacity]
+      if s then
+        sysex_bytes = sysex_bytes - #s
+        sysex[sysex_from % M.Capacity] = nil
+      end
+      sysex_from = sysex_from + 1
+    end
   else
     if n > 3 then n = 3 end
     e.n = n
@@ -128,7 +143,7 @@ function M.start(is_loop, keep_in, keep_out)
   if keeping_in and not buf then buf = ffi.new("md_recmidi_event[?]", M.Capacity) end
   loop = is_loop and true or false
   count = 0
-  sysex = {}
+  sysex, sysex_bytes, sysex_from = {}, 0, 0
   last_frame = -math.huge
   device_names, device_index = {}, {}
   attach(keeping_in)
@@ -143,11 +158,14 @@ end
 function M.stop()
   M.pause()
   count = 0
-  sysex = {}
+  sysex, sysex_bytes, sysex_from = {}, 0, 0
 end
 
 function M.count()
   return math.min(count, M.Capacity)
+end
+
+end
 end
 
 -- A variable-length quantity
@@ -307,7 +325,7 @@ function M.smf(from, to, rate, tg_count, step)
     tick_step()
     local slot = k % M.Capacity
     local e = buf[slot]
-    if e.frame >= from and e.frame < to then
+    if e.frame >= from and e.frame < to and (e.n > 0 or sysex[slot]) then
       local tick = floor((e.frame - from) * 1000 / rate + 0.5)
       if not ports[e.device] then
         names[#names + 1] = e.device
@@ -319,7 +337,7 @@ function M.smf(from, to, rate, tg_count, step)
       end
       local bytes
       if e.n == 0 then
-        local s = sysex[slot] or "\240\247"
+        local s = sysex[slot]
         bytes = "\240" .. vlq(#s - 1) .. s:sub(2)
       else
         bytes = string.char(e.d[0], e.d[1], e.d[2]):sub(1, e.n)
@@ -339,6 +357,7 @@ function M.smf(from, to, rate, tg_count, step)
   for tg = 1, tg_count do
     local t = { { 0, meta(3, "TG " .. tg) } }
     for _, e in ipairs(lists[tg]) do
+      tick_step()
       t[#t + 1] = { math.max(floor((e.frame - from) * 1000 / rate + 0.5), 0), e.bytes }
     end
     closing(t, last)

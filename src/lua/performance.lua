@@ -854,8 +854,9 @@ M.ExportDir = "SD:/export"
 -- Export). Returns the file's path.
 function M.export_current(done)
   lfs.mkdirs(M.ExportDir)
-  local name = safe_name(M.name(st.actual))
-  local path = ("%s/%s.json"):format(M.ExportDir, name ~= "" and name or "performance")
+  -- (the bank and the number too: every bank's "Pad" was the same file)
+  local path = ("%s/%03d_%06d_%s.json"):format(M.ExportDir, st.loaded_bank, st.actual,
+    safe_name(M.name(st.actual)))
   M.export(path, nil, done)
   return path
 end
@@ -923,13 +924,30 @@ end
 -- A new file for the performance: the current one once it is written
 local function do_save_new(name)
   if not st.banks then return nil, NoBanks end
+  if not st.banks.names[st.bank] then   -- (no folder for bank 1: files beside the folders are not listed)
+    st.banks = perf.list_banks() or st.banks    -- (there now, or missed in a card error?)
+    yield("list banks")
+    if st.banks.unread then return nil, st.banks.unread end
+    if not st.banks.names[st.bank] then
+      local ok, why = lfs.mkdir(("%s/%03d_Bank"):format(perf.Dir, st.bank))
+      if not ok then return nil, why end
+      st.banks = perf.list_banks() or st.banks
+      yield("list banks")
+    end
+  end
+  -- Listed again: a file that came over FTP since is not written over
+  local proposed = M.new_name()
+  st.perfs = perf.list_performances(st.banks, st.bank)
+  yield("list bank")
+  if st.perfs.unread then return nil, st.perfs.unread end
   local id = free_number()
   if not id then return nil, "the bank is full" end
   local index = ("%06d"):format(id)
   name = safe_name(name)
-  if name == "" then name = "Perf" .. index end
+  if name == "" or name == proposed then name = "Perf" .. index end
   local file = index .. "_" .. name .. perf.Extension
   local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
+  if lfs.attributes(path) then return nil, path .. ": there already" end
   local ok, why = save_to(path)
   if not ok then return nil, why end
   st.perfs.names[id], st.perfs.files[id] = name, file   -- as listing the bank would give it

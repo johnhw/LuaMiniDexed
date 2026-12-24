@@ -138,7 +138,7 @@ inkernel_wait() {
 inkernel_errors_ok() {
 	# these make scripts, handlers, settings files, sources and tasks fail on purpose
 	case $1 in
-	hooks|live|configlua|modmatrix|tempo|sidecar|settings|hunt2|hunt3|hunt4|hunt5-synthlua|hunt5-runtime|sched|panels|keys|actions) echo 1 ;;
+	hooks|live|configlua|modmatrix|tempo|sidecar|settings|hunt2|hunt3|hunt4|hunt5-synthlua|hunt5-runtime|hunt5-files|sched|panels|keys|actions) echo 1 ;;
 	esac
 }
 

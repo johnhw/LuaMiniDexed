@@ -338,14 +338,13 @@ local function next_name(dir)
   if not top then
     top = 0
     local pattern = "^" .. M.Prefix:gsub("%p", "%%%0") .. "(%d+)%.(%a+)$"
-    local ok, iter = pcall(lfs.dir, dir)
-    if ok then
-      for name in iter do
+    pcall(function()            -- (no folder yet; or a card error: M.save steps past what is there)
+      for name in lfs.dir(dir) do
         local num, ext = name:match(pattern)
-        local n = tonumber(num)
+        local n = num and #num <= 9 and tonumber(num)  -- (longer: not one of ours; a double loses count)
         if n and n > top and Extensions[ext:lower()] then top = n end
       end
-    end
+    end)
     next_cache[dir] = top
   end
   return ("%s%0" .. M.Digits .. "d"):format(M.Prefix, top + 1)
@@ -415,8 +414,13 @@ local function write_files(files)
   for _, file in ipairs(files) do
     if file then
       local f, err = io.open(file.path, "wb")
-      local ok = f and f:write(file.bytes)
-      if f then f:close() end
+      local ok = f
+      if f then
+        ok, err = f:write(file.bytes)
+        -- (a small file is written only now: a full card shows here)
+        local closed, close_err = f:close()
+        if ok and not closed then ok, err = false, close_err end
+      end
       if not ok then
         all = false
         log.warn("%s: %s", file.path, tostring(err or "not written"))
@@ -502,8 +506,11 @@ function poll()
     if i.save == 2 then
       last_file = saving_file
       finish_midi()
-      write_files({ midi_pending or false, patch_pending or false })
-      say("Record", "Saved", saving_file:match("[^/]*$"), 3000)
+      local all = write_files({ midi_pending or false, patch_pending or false })
+      if not all then
+        fault.warn("record", ("%s: saved, but not its MIDI file or patch"):format(saving_file))
+      end
+      say("Record", all and "Saved" or "Only WAV saved", saving_file:match("[^/]*$"), 3000)
       log("saved %s: %.1f MB in %.1f s%s", saving_file, i.save_total / 1048576, i.save_us / 1e6,
           i.save_runs == 0 and " (fragmented: written slowly)" or "")
       if i.save_clips > 0 then
@@ -588,8 +595,13 @@ hooks.on("menu.build", function(menus)
 end)
 
 -- Lua starting again (a reset) forgets what was held; a save C++ is
--- running goes on, and is watched
+-- running goes on, and is watched (its MIDI file and patch are lost)
 function M.boot(cfg)
+  local file = ffi.string(native.md_record_save_file())
+  if file ~= "" then
+    saving_file = file
+    require("storage").hold(file:match("^(%w+:)"), true)
+  end
   native.md_record_clear()
   memory_key, waiting = nil, nil
   saved = true                  -- (nothing held, though a save may still run)

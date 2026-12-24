@@ -5,8 +5,9 @@
 # (USB:, the storage.changed hook, hardware.usb("storage")); a recording is
 # saved to it (record.target "auto" picks it) and read back there, then the
 # image is read on the host (mtools): the file, its size, RIFF. It is pulled
-# out while a task reads it. Then a drive with no file system: not mounted, the
-# reason logged, recordings to the card.
+# out while a task reads it. A save with a full reset as it begins (Lua mounted
+# the drive again under it: the file was empty) is finished, and its end said. Then a
+# drive with no file system: not mounted, the reason logged, recordings to the card.
 #
 # Usage: tests/run-usbdrive.sh   (after qemu/build.sh)
 #
@@ -21,6 +22,7 @@ mkfs.vfat -F 32 -n USBTEST "$IMG" >/dev/null || { echo "usbdrive: mkfs.vfat fail
 
 # (2 s, 768 KB in one piece: far past what one USB transfer can say; the main loop saves
 # it, as ever)
+AGAIN='lua local r=require("record") local n=require("native") local c=require("util").copy(require("config").current.record) c.mode, c.seconds, c.target, c.naming, c.save_on_stop = "once", 2, "auto", "basic", false r.configure({record=c}) r.start() local t=tonumber(n.md_clock_us()) while tonumber(n.md_clock_us())-t<300000 do end r.stop() print("USBAGAIN", r.save()) n.md_system_reset(0)'
 cat > "$OUT/usbdrive.cmd" <<EOF
 lua _G.SEEN = {} require("hooks").on("storage.changed", function(v, m) _G.SEEN[#_G.SEEN + 1] = v .. "=" .. tostring(m) end)
 wait until 30000 require("storage").mounted("USB:")
@@ -31,6 +33,9 @@ lua local r=require("record") r.stop() _G.OK, _G.PATH = r.save()
 wait until 100000 require("record").status().state == "saved"
 lua print("USBSAVE", _G.OK, _G.PATH, require("record").status().state, require("lfs").attributes(_G.PATH or "", "size"))
 lua require("record").configure(require("config").current) print("USBDONE")
+$AGAIN
+wait 6000
+lua print("USBRESET", require("storage").mounted("USB:"), require("record").status().file, require("lfs").attributes("USB:/recordings/0002.wav", "size"))
 quit 0
 EOF
 
@@ -49,6 +54,7 @@ else
 	echo "usbdrive: the file on the host, its size: FAILED ($(stat -c %s "$OUT/usbdrive.wav" 2>/dev/null) bytes, the Pi said $GOT)"
 	STATUS=1
 fi
+check "a full reset as a save begins: finished" "$LOG" "USBRESET	true	USB:/recordings/0002.wav	[1-9][0-9]{4,}"
 
 # Pulled out while a task reads it (FTP's would): the task ends, the main loop
 # goes on

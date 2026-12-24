@@ -52,6 +52,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - RTP-MIDI ignored its recovery journal, so a lost packet could leave notes hanging; MIDI panic now also stops the demo, and is applied in order after the notes before it;
   - a stream of controller messages could lock the menus;
   - an upload cut short by a reset or a power cut could leave a file half-renamed; open files can no longer be removed or overwritten;
+  - a power cut in the instant a save or an upload was put in place could leave two names on one file, which was then lost as other files were saved; Save as new could replace a file copied over FTP since the bank was listed; a voice stored in a bank that could not be read just then emptied the rest of it; and Export JSON replaced another bank's performance of the same name (the files are now `BANK_NUMBER_NAME.json`);
   - any telnet connection took the console over, and some telnet sequences swallowed all input;
   - a network service whose port another had already taken was started anyway;
   - undoing a performance load, then saving, overwrote the other performance; a save dropped the TGs past this Pi's count and the settings of scripts not loaded; and an aborted or failed save of a loop recording lost the take;

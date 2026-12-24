@@ -448,15 +448,18 @@ end
 function M.files()
   local names = {}
   if not lfs.attributes(M.Dir) then return names end
-  for file in lfs.dir(M.Dir) do
-    local base = datafile.recover_old(M.Dir, file)
-    if base then
-      log.warn("put back %s/%s (a store was cut short)", M.Dir, base)
-      file = base
+  local ok, err = pcall(function()
+    for file in lfs.dir(M.Dir) do
+      local base = datafile.recover_old(M.Dir, file)
+      if base then
+        log.warn("put back %s/%s (a store was cut short)", M.Dir, base)
+        file = base
+      end
+      local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
+      if name and valid_name(name) then names[#names + 1] = name end
     end
-    local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
-    if name and valid_name(name) then names[#names + 1] = name end
-  end
+  end)
+  if not ok then require("fault").warn("scripts", err) end      -- (those read before it are loaded)
   table.sort(names)
   return names
 end
@@ -698,6 +701,9 @@ local function performance_received(t, text)
     return St.bad_file
   end
   local performance = require "performance"
+  -- (one still being applied or saved: this one's sound would go into its
+  -- file, or be taken for it)
+  if performance.busy() then return St.busy end
   performance.apply_table(root)
   log("performance %s received (%d bytes)%s", t.name, t.size, t.store and ", saved" or "")
   if t.store and not performance.save_new(t.name) then

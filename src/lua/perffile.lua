@@ -465,30 +465,37 @@ end
 -- Lists the bank directories in SD:/performance: "001_Bank Name", the
 -- number (1 to M.Banks), "_", the name. Returns { names = { [bank] =
 -- name }, dirs = { [bank] = directory name }, last = highest bank, count =
--- n }, or nil if there is no performance directory.
+-- n }, or nil if there is no performance directory. (unread: why the
+-- directory could not be read to its end, if so: there may be more.)
 function M.list_banks(log)
   log = log or warn
   if not lfs.attributes(M.Dir) then
     return nil
   end
   local banks = { names = {}, dirs = {}, last = 0, count = 0 }
-  for name, attrs in lfs.entries(M.Dir) do
-    -- hidden and system directories are skipped, as performance files are
-    local number, title = name:match("^(%d+)_(.+)$")
-    if attrs.mode == "directory" and bit.band(attrs.attrib, 6) == 0 and number then
-      local n = tonumber(number)
-      if n > 0 and n <= M.Banks then
-        if not banks.names[n] then
-          banks.names[n], banks.dirs[n] = title, name
-          banks.count = banks.count + 1
-          if n > banks.last then banks.last = n end
+  local ok, err = pcall(function()
+    for name, attrs in lfs.entries(M.Dir) do
+      -- hidden and system directories are skipped, as performance files are
+      local number, title = name:match("^(%d+)_(.+)$")
+      if attrs.mode == "directory" and bit.band(attrs.attrib, 6) == 0 and number then
+        local n = tonumber(number)
+        if n > 0 and n <= M.Banks then
+          if not banks.names[n] then
+            banks.names[n], banks.dirs[n] = title, name
+            banks.count = banks.count + 1
+            if n > banks.last then banks.last = n end
+          else
+            log("a second performance bank " .. tostring(n) .. ": " .. name .. " (ignored)")
+          end
         else
-          log("a second performance bank " .. tostring(n) .. ": " .. name .. " (ignored)")
+          log(("%s: not a performance bank number (1-%d)"):format(name, M.Banks))
         end
-      else
-        log(("%s: not a performance bank number (1-%d)"):format(name, M.Banks))
       end
     end
+  end)
+  if not ok then
+    banks.unread = err
+    log(err)
   end
   return banks
 end
@@ -517,7 +524,8 @@ end
 -- (1 to M.PerBank), "_", the name; or .json, the patch editor's
 -- (perfjson.lua). Returns { names = { [n] = name },
 -- files = { [n] = file name }, last = the highest n (0: none) }; a name may
--- be "" ("000003_.lua"). Bank 1 always has "Default" (SD:/performance.lua)
+-- be "" ("000003_.lua"). unread: why the folder could not be read to its end,
+-- if so (there may be more: performance.save_new refuses). Bank 1 always has "Default" (SD:/performance.lua)
 -- as performance 1.
 function M.list_performances(banks, bank, log)
   log = log or warn
@@ -557,13 +565,19 @@ function M.list_performances(banks, bank, log)
       end
     end
   end
-  for name, attrs in lfs.entries(dir) do
-    if attrs.mode ~= "directory" and name:sub(-#datafile.Old) == datafile.Old then
-      olds[#olds + 1] = { name:sub(1, -#datafile.Old - 1), attrs }
-    else
-      seen[name:lower()] = true
-      entry(name, attrs)
+  local ok, err = pcall(function()
+    for name, attrs in lfs.entries(dir) do
+      if attrs.mode ~= "directory" and name:sub(-#datafile.Old) == datafile.Old then
+        olds[#olds + 1] = { name:sub(1, -#datafile.Old - 1), attrs }
+      else
+        seen[name:lower()] = true
+        entry(name, attrs)
+      end
     end
+  end)
+  if not ok then
+    perfs.unread, olds = err, {}
+    log(err)
   end
   for _, o in ipairs(olds) do           -- put back, and listed; or left over: removed
     if seen[o[1]:lower()] then

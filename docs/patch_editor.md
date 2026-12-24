@@ -366,7 +366,7 @@ with the card in a computer, or over FTP while the Pi runs (with
 `network.ftp = true`).
 
 **From the Pi:** on the Pi, Performance → Save → Export JSON writes the
-current performance to `export/NAME.json` on the card. Import that file
+current performance to `export/BANK_NUMBER_NAME.json` on the card. Import that file
 here. A Pi performance that names its voices by bank and number, rather
 than holding them, has nothing for the editor to play: export it from the
 Pi this way, which writes each voice into the file.

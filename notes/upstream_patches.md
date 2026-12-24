@@ -169,9 +169,7 @@ match `qemu/build.sh`):
 ### `circle-emmc-poll.diff`: the SD card polled every 10 ms
 
 **What:** while the card is still busy starting (ACMD41), Circle's SD driver waits
-10 ms between polls instead of 500 ms. This matches what Linux does. It gives up after
-2 s (the SD specification gives a card 1 s): a card reset after an error, which never got
-ready, held the main loop until the hardware watchdog restarted the Pi.
+10 ms between polls instead of 500 ms. This matches what Linux does.
 
 **Why:** boot time. Together with `NO_CALIBRATE_DELAY`, the kernel's own start-up before
 Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready at
