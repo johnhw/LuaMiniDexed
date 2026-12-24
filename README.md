@@ -1,6 +1,6 @@
 # LuaMiniDexed
 
-![minidexed](https://user-images.githubusercontent.com/2480569/161813414-bb156a1c-efec-44c0-802a-8926412a08e0.jpg)
+![luaminidexed](docs/images/Mercury_LuaMiniDexed.png)
 
 **Turn a Raspberry Pi into a DX7-style FM synthesizer: dozens of DX7s at once, layered, with modern effects and powerful modulation and control.**
 
@@ -16,19 +16,19 @@ With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plu
 
 | Feature | What you get |
 |---|---|
-| **DX7 sound** | Plays DX7 voices and `.syx` banks as they are. Three engines, from clean to vintage |
-| **Many at once** | 32 tone generators (TGs) of 32 notes on a Pi 4, each a DX7 of its own, to layer, split or play on separate MIDI channels. Up to 64, experimentally |
+| **DX7 sound** | Plays DX7 voices and `.syx` banks exactly as the DX7 would. |
+| **Many at once** | 32 independent DX7s at once ("tone generators") on a Pi 4, to layer, split or play on separate MIDI channels. |
 | **Beyond the DX7** | The TX81Z's waves, CZ-style morphing waves, noise, more algorithms, DX7II features |
-| **Filters and effects** | Three filters per TG. Two reverbs, delay, chorus, EQ, stereo width, compressors |
+| **Filters and effects** | Filter and saturation on each TG. Two reverbs, delay, chorus, EQ, stereo width, compressors |
 | **Modulation** | LFOs, envelopes, velocity, pedals and any controller, to nearly any parameter |
 | **Tuning** | Microtuning from Scala files; unison |
 | **Performances** | Save every TG's sound, mix and effects, and recall them from the menus or by MIDI. The Soundplantage performances are included |
 | **MIDI** | USB, DIN and network. MIDI learn, MIDI clock, thru |
 | **Ways to control it** | Knobs and buttons, a small LCD or OLED, a PC keyboard, game pads, OSC from a tablet |
-| **HDMI screen** | A dashboard of everything it is doing, with the menus in full |
-| **Patch editor** | Edit whole performances in a web browser, with the same sound as the Pi |
+| **HDMI screen** | A dashboard of everything on a TV or monitor |
+| **Patch editor** | Edit whole performances in browser, with the same sound as the Pi |
 | **Recording** | To WAV and MIDI, on the card or a USB drive |
-| **Sound output** | An I2S DAC, the headphone jack or HDMI |
+| **Sound output** | An I2S DAC, the headphone jack or HDMI. Optional oversampling. |
 | **Network** | Wi-Fi or Ethernet, all optional: MIDI, OSC, and files over FTP |
 | **Scripting** | Arpeggiators, chords, loopers and your own ideas, in Lua; live coding |
 | **Built for the stage** | A script that fails is stopped and the notes go on; settings that will not run give way to the last that did |
