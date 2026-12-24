@@ -71,7 +71,7 @@ The header is padded to a whole sector, so every piece starts on one. This needs
   TG has what each was given after Lua: notes, pedals, wheel, bend, volume, pan. Each ends
   with whatever was held let go. Other parameter changes are not in it.
 - **The patch** (`record.patch`): the performance as it was at the start, as `.lua`.
-- **Names:** `recordings/NAME/SESSION/recording-0001.wav`, never overwritten. The session is
+- **Names:** `recordings/NAME/SESSION/0001.wav`, never overwritten. The session is
   a random number each boot, shown as two words; it survives a Lua reset.
 - `smfplay.lua` can play a take back through its patch, or a new sound, and record that.
 

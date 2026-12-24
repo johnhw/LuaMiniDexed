@@ -108,6 +108,9 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 - **Each widget runs under `fault.call`.** One that throws or is slow is stopped and said
   once, and the others go on. Values are clamped, since one infinity once held a meter up
   for good. A keys source from a script gets Lua tables, never C++'s memory.
+- **The recorder's state has one colour whatever the theme** (red recording, yellow kept but not
+  saved, cyan saving, green done): the bar at the foot of the Audio panel, and the file in the
+  Configuration panel while it is written.
 - Colours go by role, from the theme (`screen.theme`; `ember` is the default).
 - `hdmilayout.lua` follows the user's sketch, `hdmi-layout/pilayout-wide` (REXPaint `.xp`,
   text, screendump): a rough guide, not a drawing to copy.

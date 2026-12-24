@@ -33,10 +33,10 @@ card
 RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 120 "$OUT/usbdrive.cmd" >/dev/null 2>&1 || true
 LOG=$OUT/usbdrive.log
 check "mounted, the hook, hardware.usb" "$LOG" "USBSTATE	true	true	(USB:=true)?$"
-check "saved to the drive" "$LOG" "USBSAVE	true	USB:/recordings/recording-0001.wav	saved	[0-9]+"
-check "read back on the host" <(mdir -i "$IMG" -b ::/recordings 2>&1) "recording-0001.wav"
+check "saved to the drive" "$LOG" "USBSAVE	true	USB:/recordings/0001.wav	saved	[0-9]+"
+check "read back on the host" <(mdir -i "$IMG" -b ::/recordings 2>&1) "0001.wav"
 GOT=$(grep -a "lua: USBSAVE" "$LOG" | awk '{print $NF}' | tr -d '\r')
-mcopy -o -i "$IMG" ::/recordings/recording-0001.wav "$OUT/usbdrive.wav" 2>/dev/null
+mcopy -o -i "$IMG" ::/recordings/0001.wav "$OUT/usbdrive.wav" 2>/dev/null
 if [ -s "$OUT/usbdrive.wav" ] && [ "$(head -c 4 "$OUT/usbdrive.wav")" = RIFF ] &&
    [ "$(stat -c %s "$OUT/usbdrive.wav")" = "$GOT" ]; then
 	echo "usbdrive: the file on the host, its size: as expected"
@@ -59,6 +59,6 @@ RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 120 "$OUT/usbdrive-blank.cmd" >/dev/n
 LOG=$OUT/usbdrive-blank.log
 check "no file system: not mounted, why" "$LOG" "USBBLANK	false	[a-z]"
 check "no file system: the log says so" "$LOG" "storage: USB: \(umsd1\) not mounted"
-check "no file system: recordings to the card" "$LOG" "USBNEXT	SD:/recordings/recording-0001.wav"
+check "no file system: recordings to the card" "$LOG" "USBNEXT	SD:/recordings/0001.wav"
 rm -f "$IMG"
 exit $STATUS

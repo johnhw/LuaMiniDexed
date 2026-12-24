@@ -593,6 +593,35 @@ function M.run(log)
     lit("falling, the peak held", "1 to 13, 22")
     panels.update(3)                              -- (the peak 8 dB down, the level 2)
     lit("the peak falling 80 dB a second", "1 to 12, 18")
+
+    -- 14. a bar with no label, and colours a function gives (fg_fn)
+    local st = { v = 0.5, text = "SAVING", fg = 11 }
+    ok, err = panels.show { cols = { { size = 30, name = "state", widgets = {
+      panels.bar("", function() return st.v end, { inline = true, every = 0,
+        format = function() return st.text end, fg_fn = function() return st.fg end }),
+      panels.value("", function() return "file" end, { label_width = 0, every = 0,
+        fg_fn = function() return st.fg end }) } }, { name = "rest" } } }
+    check(ok, "a bar alone: " .. tostring(err))
+    panels.update(1)
+    local bp = panels.get("state").text_pane
+    local function colour(col, row)
+      local _, c = bp:read(col, row, 1)
+      return c[1] % 256
+    end
+    local text = bp:read(1, 0, 26)
+    check(text:sub(1, 1) == "[" and text:sub(-1) == "]" and text:find("SAVING", 1, true),
+          "the bar from edge to edge, its text: " .. bytes(text))
+    check(colour(2, 0) == 11 and colour(25, 0) == 237, "in its colour, the rest in the panel's off")
+    check(colour(1, 1) == 11, "a value in its colour")
+    st.fg = nil
+    panels.update(1)
+    check(colour(2, 0) == 15 and colour(25, 0) == 15 and colour(1, 1) == 15, "nil: the panel's")
+    st.fg = panels.named("t_none", 12)
+    panels.update(1)
+    check(colour(2, 0) == 12 and colour(1, 1) == 12, "a colour by a theme's name")
+    st.text = "ready"
+    panels.update(1)
+    check(bp:read(1, 0, 26):find("ready", 1, true), "the text changed alone")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

@@ -14,6 +14,9 @@
 --   8. Not loaded (quietly: no problem) in safe mode, nor while another
 --      script's layout is shown (it is kept); the dashboard's own layout
 --      does not stop another dashboard replacing it.
+--   9. The recorder on it, in each state (record.status answered by the
+--      test): the square, the mode, the time, the bar; the file, without its
+--      volume and "recordings/"; and the oversampling in the Stats.
 -- The hash covers each check's name and whether it passed.
 
 local native = require "native"
@@ -123,6 +126,51 @@ function M.run(log)
   check(not scripts.is_loaded("hdmilayout"), "replaces the one before")
   config.set(Slot, "")
   scripts.unload("t_dash2")
+
+  -- 9. the recorder, and the oversampling
+  local record = require "record"
+  local status, now = record.status, nil
+  record.status = function() return now end
+  -- a row of a panel with these words in it
+  local function row_with(name, words)
+    local pane = panels.get(name) and panels.get(name).text_pane
+    for r = 0, pane and pane.h - 1 or -1 do
+      local text = pane:read(0, r, pane.w)
+      if text:find(words, 1, true) then return text end
+    end
+  end
+  local File = "SD:/recordings/tiger/acre-ruby/0002.wav"
+  for _, c in ipairs {
+    { "off", "off", 0, 0, 0, "Off", "", "off" },
+    { "ready", "once", 0, 600, 0, "Once", "0:00/10:00", "ready", "idle" },
+    { "recording", "once", 205, 600, 205, "Once", "3:25/10:00", "recording" },
+    { "a loop's first round", "loop", 59, 600, 59, "Loop \236", "0:59/10:00", "recording", "recording" },
+    { "a loop going round", "loop", 600, 600, 4000, "Loop \236", "last 10:00", "recording", "recording" },
+    { "full", "once", 600, 600, 600, "Once", "10:00/10:00", "memory full" },
+    { "held", "once", 95, 600, 95, "Once", "1:35/10:00", "not saved" },
+    { "saving", "loop", 600, 600, 4000, "Loop \236", "last 10:00", "SAVING 45%" },
+    { "saved", "once", 95, 600, 95, "Once", "1:35/10:00", "saved" },
+  } do
+    now = { state = c[9] or c[1], mode = c[2], seconds = c[3], max_seconds = c[4], recorded = c[5],
+            next_file = File }
+    if c[1] == "saving" then
+      now.saving = { done = 45, total = 100, file = File:gsub("0002", "0001") }
+    end
+    config.set(Slot, "")
+    config.set(Slot, "hdmilayout")
+    panels.update(30)
+    local line, bar = row_with("audio", "Rec\254") or "", row_with("audio", c[8]) or ""
+    check(line:find(c[6], 1, true) and line:find(c[7], 1, true) and bar:find("[", 1, true),
+          "the recorder, " .. c[1])
+    if line == "" or bar == "" then log(("%s: %q %q"):format(c[1], line, bar)) end
+    local file = row_with("configuration", "Recording") or ""
+    check(file:find(c[1] == "off" and " off" or now.saving and " tiger/acre-ruby/0001.wav"
+                    or " tiger/acre-ruby/0002.wav", 1, true), "its file, " .. c[1])
+  end
+  record.status = status
+  check(row_with("stats", "Oversample") and row_with("stats", "Oversample"):find("off", 1, true),
+        "the oversampling: off")
+  config.set(Slot, "")
 
   config.set(Slot, before)
   log(("%d checks failed"):format(failed))

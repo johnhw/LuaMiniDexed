@@ -1,5 +1,5 @@
 -- recmidi.lua: the MIDI that made a recording, saved beside its WAV as a
--- Standard MIDI File (recording-0001.mid), timed to fit the WAV.
+-- Standard MIDI File (0001.mid), timed to fit the WAV.
 --
 --   recmidi.start(loop, keep_in, keep_out)
 --                              from empty: (keep_in) every MIDI message that comes in

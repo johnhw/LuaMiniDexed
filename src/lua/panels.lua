@@ -121,11 +121,13 @@
 --           places to others (fg and bg), e.g. { [15] = 208, [7] = 130 }
 --           to tint a white picture with a theme's colours. nil and why
 --           for a picture that cannot be read or is not one
---   panels.value(label, fn, { width, label_width, fg, format, colours, every })
+--   panels.value(label, fn, { width, label_width, fg, format, colours, fg_fn,
+--           every })
 --           "label value": fn() -> the value, shown by format (a string
 --           for string.format, or a function) in fg; colours a list of
 --           { up to, colour }, the first the value is at most (for
---           numbers). The label takes label_width columns (default: its
+--           numbers); or fg_fn: fn() -> its colour now (a panels.named
+--           too), or nil (fg). The label takes label_width columns (default: its
 --           length and a space); width: the widget's in a row. every
 --           default 160
 --   panels.indicators(items, { columns, column_width, label_width, heading, on, off,
@@ -151,10 +153,13 @@
 --           second (default: release)
 --   panels.output(channel)                   a VU meter's source: the
 --           output's channel (1 left, 2 right), the loudest since it looked
---   panels.bar(label, fn, { min, max, format, fg, inline, every })
+--   panels.bar(label, fn, { min, max, format, fg, fg_fn, inline, every })
 --           the label, then under it [█████24%░░░░] (one row with
---           inline = true): fn() -> a value; format as value's (default:
---           a percentage of min-max); every default 60
+--           inline = true; the bar alone if the label is ""): fn() -> a
+--           value; format as value's (default: a percentage of min-max),
+--           but asked for its text at each update; fg_fn as value's (the
+--           rest of the bar is then in the panel's off colour);
+--           every default 60
 --   panels.table(columns, { count, lines, page, hold, range, row_fg, every })
 --           a row for each of count (a number, or fn() -> it), its cells
 --           from columns { { heading, fn, width, align, format, colours,
@@ -846,8 +851,16 @@ local function cell(w, s, o, k, v, err, x, y, span, row_fg)
   s:put(x, y, fit(err or format_value(o, v), span, o.align), fg)
 end
 
+-- The colour a widget's fg_fn gives now, or nil (none, or it failed)
+local function colour_now(w)
+  local c = w.fg_fn and call(w, w.fg_fn) or nil
+  if getmetatable(c) == Named then c = resolve(c) end
+  return c
+end
+
 local Value = kind("value", { width = whole(1), label_width = whole(0), fg = Colour,
-                              format = Format, colours = Levels, every = { Ms, 160 } })
+                              format = Format, colours = Levels, fg_fn = Fn,
+                              every = { Ms, 160 } })
 function M.value(label, fn, o)
   local what = "value " .. tostring(label)
   return widget("value", o, { rows = 1, label = tostring(label), fn = Fn(fn, what, "fn") }, what)
@@ -860,7 +873,7 @@ end
 function Value.update(w, s)
   if w.vw == 0 then return end
   local v, err = call(w, w.fn)
-  cell(w, s, w, 1, v, err, w.at, w.row, w.vw)
+  cell(w, s, w, 1, v, err, w.at, w.row, w.vw, colour_now(w))
 end
 
 -- Indicators and channels: squares, each with its state { count, left
@@ -1092,7 +1105,8 @@ function Vu.update(w, s, ms)
 end
 
 local Bar = kind("bar", { min = { number(-math.huge), 0 }, max = { number(-math.huge), 1 },
-                          format = Format, fg = Colour, inline = Bool, every = { Ms, 60 } })
+                          format = Format, fg = Colour, fg_fn = Fn, inline = Bool,
+                          every = { Ms, 60 } })
 function M.bar(label, fn, o)
   local what = "bar " .. tostring(label)
   local w = widget("bar", o, { label = tostring(label), fn = Fn(fn, what, "fn") }, what)
@@ -1104,8 +1118,10 @@ end
 function Bar.draw(w, s, col, row, width)
   if w.inline then
     local l = screen.cells(w.label)
-    s:put(col, row, screen.raw(l), s.label)
-    col, width = col + #l + 1, max(0, width - #l - 1)
+    if #l > 0 then
+      s:put(col, row, screen.raw(l), s.label)
+      col, width = col + #l + 1, max(0, width - #l - 1)
+    end
   else
     s:put(col, row, fit(w.label, width), s.label)
     row = row + 1
@@ -1122,9 +1138,11 @@ function Bar.update(w, s)
   if f ~= f then f = 0 else f = max(0, min(1, f)) end          -- (NaN, and out of range)
   local text = err or (w.format and format_value(w, v)) or ("%d%%"):format(floor(f * 100 + 0.5))
   local halves = floor(f * w.span * 2 + 0.5)
-  if text == w.shown and halves == w.halves then return end
-  w.shown, w.halves = text, halves
-  s:put(w.at, w.bar_row, screen.bar_runs(w.span, f, text, w.fg or s.fg, s.bg))
+  local now = colour_now(w)
+  local fg = now or w.fg or s.fg
+  if text == w.shown and halves == w.halves and fg == w.shown_fg then return end
+  w.shown, w.halves, w.shown_fg = text, halves, fg
+  s:put(w.at, w.bar_row, screen.bar_runs(w.span, f, text, fg, s.bg, 0, now and s.off))
 end
 
 -- A table: columns side by side, a row for each of count; its cells

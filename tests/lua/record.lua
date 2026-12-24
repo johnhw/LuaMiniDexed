@@ -170,7 +170,7 @@ function M.run(log)
   local path
   ok, path = record.save()
   check("save begun", ok, true)
-  check("save's file", path, Dir .. "/recording-0001.wav")
+  check("save's file", path, Dir .. "/0001.wav")
   check("saving", record.status().state, "saving")
   check("a second save refused", select(2, record.save()), "a save is running")
   check("no start while saving", select(2, record.start()), "a save is running")
@@ -200,7 +200,7 @@ function M.run(log)
   record.configure(cfg({ format = "16" }))
   check("16: still held", record.status().state, "saved")
   ok, path = record.save()
-  check("16: save begun", path, Dir .. "/recording-0002.wav")
+  check("16: save begun", path, Dir .. "/0002.wav")
   finish_save()
   w = read_wav(path)
   check("16: a WAV file", w ~= nil, true)
@@ -218,7 +218,7 @@ function M.run(log)
   -- An abort: no file, the recording kept
   record.configure(cfg())
   ok, path = record.save()
-  check("abort: begun", path, Dir .. "/recording-0003.wav")
+  check("abort: begun", path, Dir .. "/0003.wav")
   check("abort: asked", record.abort(), true)
   finish_save()
   check("abort: no file", exists(path), false)
@@ -361,22 +361,22 @@ function M.run(log)
   record.configure(cfg({ naming = "auto" }))
   local auto = "SD:/recordings/" .. hardware.name() .. "/acre-ruby"
   local next_auto = record.status().next_file
-  if next_auto ~= auto .. "/recording-0001.wav" then log("auto: " .. tostring(next_auto)) end
-  check("auto: the next file", next_auto == auto .. "/recording-0001.wav", true)
+  if next_auto ~= auto .. "/0001.wav" then log("auto: " .. tostring(next_auto)) end
+  check("auto: the next file", next_auto == auto .. "/0001.wav", true)
   record.configure(cfg({ naming = "basic" }))
-  check("basic: the next file", record.status().next_file, "SD:/recordings/recording-0001.wav")
+  check("basic: the next file", record.status().next_file, "SD:/recordings/0001.wav")
   record.configure(cfg({ naming = "custom", path = "../" .. Folder .. "/x y//" }))
-  check("custom: a path made safe", record.status().next_file, Dir .. "/x y/recording-0001.wav")
+  check("custom: a path made safe", record.status().next_file, Dir .. "/x y/0001.wav")
   record.configure(cfg({ naming = "custom", path = Folder .. "/n" }))
-  check("custom: the next file", record.status().next_file, Dir .. "/n/recording-0001.wav")
+  check("custom: the next file", record.status().next_file, Dir .. "/n/0001.wav")
   lfs.mkdirs(Dir .. "/n")
-  local f = io.open(Dir .. "/n/recording-0001.wav", "wb") f:write("x") f:close()
+  local f = io.open(Dir .. "/n/0001.wav", "wb") f:write("x") f:close()
   record.start() wait_ms(50) record.stop()
   ok, path = record.save()
-  check("custom: one there not overwritten", path, Dir .. "/n/recording-0002.wav")
+  check("custom: one there not overwritten", path, Dir .. "/n/0002.wav")
   finish_save()
   record.poll()
-  check("custom: the next after it", record.status().next_file, Dir .. "/n/recording-0003.wav")
+  check("custom: the next after it", record.status().next_file, Dir .. "/n/0003.wav")
   hardware.session_name = session_name
   for _, d in ipairs({ Dir .. "/n" }) do
     for name in lfs.dir(d) do if name ~= "." and name ~= ".." then os.remove(d .. "/" .. name) end end
@@ -384,7 +384,7 @@ function M.run(log)
   end
 
   -- MIDI: what came in kept with the sound and saved beside it
-  -- (recording-NNNN.mid): notes from a kernel timer (as a USB device brings
+  -- (NNNN.mid): notes from a kernel timer (as a USB device brings
   -- them) and a SysEx message, each in the file at its time in the WAV
   do
     local events = require "events"
@@ -425,10 +425,10 @@ function M.run(log)
     check("midi: kept", record.status().midi, 7)
     record.stop()
     ok, path = record.save()
-    check("midi: saved", path, Dir .. "/m/recording-0001.wav")
+    check("midi: saved", path, Dir .. "/m/0001.wav")
     finish_save()
     record.poll()
-    local smf = read_mid(Dir .. "/m/recording-0001.mid")
+    local smf = read_mid(Dir .. "/m/0001.mid")
     check("midi: the file", smf ~= nil, true)
     if smf then
       check("midi: format 1, a track and one a TG", smf.format .. " " .. #smf.tracks,
@@ -471,7 +471,7 @@ function M.run(log)
       check("midi: evenly apart", even, true)
       -- the first note's onset in the WAV: its event, give or take a chunk
       -- or two (QEMU's timing is looser than a Pi's)
-      local w = read_wav(Dir .. "/m/recording-0001.wav")
+      local w = read_wav(Dir .. "/m/0001.wav")
       if w and ons[1] then
         local n = math.floor(#w.data / 4)
         local buf = ffi.new("float[?]", n)
@@ -535,7 +535,7 @@ function M.run(log)
     end
     -- the patch: the performance at the start, a performance file
     do
-      local f = io.open(Dir .. "/m/recording-0001.lua", "rb")
+      local f = io.open(Dir .. "/m/0001.lua", "rb")
       local text = f and f:read("*a")
       if f then f:close() end
       check("patch: the file", text ~= nil, true)
@@ -566,10 +566,10 @@ function M.run(log)
     hooks.off("midi.in", "rectest")
     record.stop()
     ok, path = record.save()
-    check("after Lua: saved", path, Dir .. "/m/recording-0002.wav")
+    check("after Lua: saved", path, Dir .. "/m/0002.wav")
     finish_save()
     record.poll()
-    smf = read_mid(Dir .. "/m/recording-0002.mid")
+    smf = read_mid(Dir .. "/m/0002.mid")
     if smf then
       local ins, tg1 = notes_of(smf.tracks[1]), notes_of(smf.tracks[2])
       local keys = {}
@@ -594,7 +594,7 @@ function M.run(log)
     ok, path = record.save()
     finish_save()
     record.poll()
-    check("midi off: no file", exists(Dir .. "/m/recording-0003.mid"), false)
+    check("midi off: no file", exists(Dir .. "/m/0003.mid"), false)
 
     -- Loop: what the WAV keeps (the last 0.5 s of 1.4 s of notes); the
     -- next save follows with no message twice
@@ -603,8 +603,8 @@ function M.run(log)
     ok, path = record.save()
     finish_save()
     record.poll()
-    smf = read_mid(Dir .. "/m/recording-0004.mid")
-    local w = read_wav(Dir .. "/m/recording-0004.wav")
+    smf = read_mid(Dir .. "/m/0004.mid")
+    local w = read_wav(Dir .. "/m/0004.wav")
     local kept, inside = 0, true
     if smf and w then
       local len = #w.data / 4 / w.channels * 1000 / w.rate
@@ -638,11 +638,11 @@ function M.run(log)
     local ri = ffi.new("md_record_info")
     native.md_record_status(ri)
     check("once after a loop: the recorder's mode and length", ri.loop .. " " .. ri.limit, "0 " .. 2 * rate)
-    smf = read_mid(Dir .. "/m/recording-0005.mid")
+    smf = read_mid(Dir .. "/m/0005.mid")
     check("midi in: the input's track only", smf and (#smf.tracks .. " " .. smf.tracks[1][1][2]),
           "1 \255\3\7MIDI in")
     take({ seconds = 2, path = Folder .. "/m", midi = "out" })
-    smf = read_mid(Dir .. "/m/recording-0006.mid")
+    smf = read_mid(Dir .. "/m/0006.mid")
     check("midi out: the TGs' tracks only", smf and (#smf.tracks .. " " .. smf.tracks[1][1][2]),
           native.md_tg_count() .. " \255\3\4TG 1")
     local outn = smf and #notes_of(smf.tracks[1])
@@ -669,7 +669,7 @@ function M.run(log)
     -- record.audio off: no WAV; the MIDI file and the patch at once,
     -- numbered as the rest
     record.configure(cfg({ seconds = 2, path = Folder .. "/m", audio = false }))
-    check("no audio: the next file", record.status().next_file, Dir .. "/m/recording-0007.mid")
+    check("no audio: the next file", record.status().next_file, Dir .. "/m/0007.mid")
     record.start()
     wait_ms(50)
     run_gen(50, 2)
@@ -677,18 +677,18 @@ function M.run(log)
     record.stop()
     ok, path = record.save()
     check("no audio: saved at once", tostring(ok) .. " " .. tostring(path) .. " " .. record.status().state,
-          "true " .. Dir .. "/m/recording-0007.mid saved")
-    check("no audio: no WAV", exists(Dir .. "/m/recording-0007.wav"), false)
-    check("no audio: the patch", exists(Dir .. "/m/recording-0007.lua"), true)
-    smf = read_mid(Dir .. "/m/recording-0007.mid")
+          "true " .. Dir .. "/m/0007.mid saved")
+    check("no audio: no WAV", exists(Dir .. "/m/0007.wav"), false)
+    check("no audio: the patch", exists(Dir .. "/m/0007.lua"), true)
+    smf = read_mid(Dir .. "/m/0007.mid")
     check("no audio: the notes", smf and #notes_of(smf.tracks[1]), 2)
-    check("no audio: numbered on", record.status().next_file, Dir .. "/m/recording-0008.mid")
+    check("no audio: numbered on", record.status().next_file, Dir .. "/m/0008.mid")
     -- loop: saved at once, recording again
     record.configure(cfg({ mode = "loop", seconds = 0.5, path = Folder .. "/m", audio = false }))
     wait_until(3000, function() return record.status().recorded > 0.3 end)
     ok, path = record.save()
     check("no audio: loop: saved, recording again", tostring(ok) .. " " .. tostring(path) .. " " ..
-          record.status().state, "true " .. Dir .. "/m/recording-0008.mid recording")
+          record.status().state, "true " .. Dir .. "/m/0008.mid recording")
     -- a note and the sustain pedal still held at the end: let go there, in
     -- the input's track and TG 1's
     record.configure(cfg({ seconds = 2, path = Folder .. "/m", audio = false }))
@@ -702,7 +702,7 @@ function M.run(log)
     native.md_midi_inject("umidi1", ffi.new("uint8_t[3]", 0x80, 48, 0), 3, 0)
     native.md_midi_inject("umidi1", ffi.new("uint8_t[3]", 0xB0, 64, 0), 3, 0)
     events.drain()
-    smf = read_mid(Dir .. "/m/recording-0009.mid")
+    smf = read_mid(Dir .. "/m/0009.mid")
     local function ending(track)                -- (the last two messages: no meta events)
       local msgs = {}
       for _, e in ipairs(track) do if e[2]:byte(1) < 0xF0 then msgs[#msgs + 1] = e end end

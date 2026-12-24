@@ -996,7 +996,7 @@ local record = require "record"
 record.start()                  -- once mode: from empty (record.mode in the settings)
 record.stop()                   -- stops; then saves, if record.save_on_stop
 record.stop(true)               -- stops and saves, whatever the settings say
-local ok, path = record.save()  -- what is held, to the next free recording-NNNN.wav
+local ok, path = record.save()  -- what is held, to the next free NNNN.wav
 record.save("take 2")           -- or to take 2.wav (in the same folder: record.naming);
                                 -- refused if there is a take 2 already
 record.abort()                  -- a save stopped, its file removed, the recording kept
@@ -1037,9 +1037,9 @@ local s = smfplay.status()      -- s.state ("stopped", "loading", "playing"), s.
                                 -- s.position and s.length (ms)
 
 -- A recording again, as it was played, through the sound it had or a new one:
-local take = "SD:/recordings/tiger/acre-ruby/recording-0007.mid"
+local take = "SD:/recordings/tiger/acre-ruby/0007.mid"
 smfplay.play(take, { patch = true, record = true })
-                                -- patch: its recording-0007.lua put in first;
+                                -- patch: its 0007.lua put in first;
                                 -- record: recorded while it plays, saved when it ends
 smfplay.play(take, { record = true })  -- the same playing, through the sound as it is now
 ```

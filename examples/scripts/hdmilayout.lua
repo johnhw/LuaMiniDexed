@@ -81,6 +81,57 @@ local function service(path)
   return function() local _, _, up = net.status() return up and config.get(path) == true end
 end
 
+-- Recording (record.lua). At the foot of the Audio panel: a square lit while
+-- it records, the mode and how much is held of the most it can hold; then a
+-- bar of that, or of a save as it is written, saying which. The file is in
+-- the Configuration panel. What each state shows: { the bar's text, its
+-- colour } (a colour is a state's in any theme). record.status is asked once
+-- for them all, 5 times a second
+local States = {
+  off       = { "off", 243 },
+  idle      = { "ready", "bright_green" },
+  recording = { "recording", "bright_red" },
+  full      = { "memory full", "bright_yellow" },
+  held      = { "not saved", "bright_yellow" },
+  saving    = { "SAVING", "bright_cyan" },
+  saved     = { "saved", "bright_green" },
+}
+local rec, rec_at               -- the status, and when it was asked for (us)
+local function recording()
+  local now = sched.now()
+  if not rec or now - rec_at >= 200000 then rec, rec_at = record.status(), now end
+  return rec
+end
+local function rec_colour() return (States[recording().state] or States.idle)[2] end
+local function clock(sec) return ("%d:%02d"):format(math.floor(sec / 60), math.floor(sec) % 60) end
+-- "0:12/10:00", or a loop's that goes round: "last 10:00"
+local function rec_time()
+  local r = recording()
+  if r.state == "off" then return "" end
+  local most = clock(r.max_seconds)
+  if r.mode == "loop" and r.recorded > r.seconds + 1 then return ("%13s"):format("last " .. most) end
+  return ("%13s"):format(clock(r.seconds) .. "/" .. most)
+end
+local function rec_part()       -- 0-1: the save written, or the memory used
+  local r = recording()
+  if r.saving then return r.saving.total > 0 and r.saving.done / r.saving.total or 0 end
+  return r.max_seconds > 0 and r.seconds / r.max_seconds or 0
+end
+local function rec_text(part)
+  local r = recording()
+  local text = (States[r.state] or States.idle)[1]
+  if r.saving then return ("%s %d%%"):format(text, math.floor(part * 100)) end
+  return text
+end
+-- The file being written, else the next one: "tiger/acre-ruby/0001.wav" (its
+-- path without the volume and the folder they are all in)
+local function rec_file()
+  local r = recording()
+  if r.state == "off" then return "off" end
+  local f = r.saving and r.saving.file or r.next_file
+  return f and f:gsub("^%w+:/", ""):gsub("^" .. record.Root .. "/", "") or "-"
+end
+
 local Load = { { 60, "bright_green" }, { 85, "bright_yellow" }, { 1e9, "bright_red" } }
 local Heat = { { 65, "bright_green" }, { 75, "bright_yellow" }, { 1e9, "bright_red" } }
 local Missed = { { 0, "bright_green" }, { 1e9, "bright_red" } }    -- (any at all: red)
@@ -191,6 +242,15 @@ local Audio = { weight = 30, name = "audio", title = "Audio", role = "audio", wi
                  { "Delay", effect("delay") }, { "EQ", effect("eq") },
                  { "Comp.", effect("compressor") }, { "Stereo", effect("stereo") } },
                { columns = 3, column_width = 9 }),
+  P.gap(),
+  P.row(P.indicators({ { "Rec", function() return recording().state == "recording" end } },
+                     { on = "bright_red", every = 100 }),
+        P.value("", function()
+          local mode = recording().mode
+          return mode == "loop" and "Loop ∞" or mode == "once" and "Once" or "Off"
+        end, { label_width = 0, width = 8 }),
+        P.value("", rec_time, { label_width = 0, width = 13 })),
+  P.bar("", rec_part, { inline = true, format = rec_text, fg_fn = rec_colour, every = 100 }),
 } }
 
 local Messages = { weight = 30, rows = {
@@ -259,7 +319,7 @@ local Title = { size = 7, name = "title", border = "double", role = "title", wid
   P.label("FM Synthesis", { fg = P.named("subtitle", 32), align = "centre" }),
 } }
 
-local Menu = { weight = 27, name = "menu", title = "Menu", align = "left", role = "menu",
+local Menu = { weight = 26, name = "menu", title = "Menu", align = "left", role = "menu",
                widgets = { P.menu() } }
 
 -- The heart: lit for HeartMs at each beat, so the screen shows it is
@@ -301,6 +361,12 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
              { format = "%g kHz" }),
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
+  -- the TGs' own rate (engine.oversampling): "4x (192 kHz)"
+  P.value("Oversample", function() return config.get("engine.oversampling") end,
+          { label_width = 11, every = 2000, format = function(n)
+    if n == 1 then return "off" end
+    return ("%dx (%g kHz)"):format(n, n * config.get("sound.sample_rate") / 1000)
+  end }),
   P.row(stat("Missed", synth.underruns, 500, { colours = Missed }),
         P.indicators({ { "Heart", heart } }, { label_width = StatLabel })),
   P.gap(),
@@ -354,13 +420,10 @@ local Configuration = { name = "configuration", title = "Configuration", align =
   P.row(conf("Learn pickup", yes_no("midi.learn_pickup")),
         conf("UDP MIDI", when("network.udp_midi", "network.udp_midi_port"))),
   P.gap(),
-  -- where the next recording goes (the file being saved, while it is)
-  conf("Recording", function()
-    local st = record.status()
-    if st.mode == "off" then return "off" end
-    local f = (st.saving and st.saving.file) or st.next_file
-    return f and f:gsub("^%w+:/", "") or "-"
-  end),
+  -- the next recording's file (the one being saved, while it is)
+  P.value("Recording", rec_file, { label_width = 14, every = 250, fg_fn = function()
+    return recording().saving and rec_colour() or nil
+  end }),
 } }
 
 local Keyboard = { size = 5, name = "keyboard", title = "Keyboard", align = "left", role = "audio",
@@ -376,7 +439,7 @@ local Layout = { rows = {
       { weight = 16, cols = { Synth, Lua } },
     } },
     { weight = 68, rows = {
-      { weight = 12, cols = { Stats, Network } },
+      { weight = 13, cols = { Stats, Network } },
       Menu,
     } },
   } },

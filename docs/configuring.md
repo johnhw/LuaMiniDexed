@@ -658,7 +658,8 @@ the notes it sounds. More TGs than fit are shown a page at a time, the rows up a
 right of its headings (`21-30/64`); Ctrl+Page Up and Ctrl+Page Down page them. A TG
 sounding no notes is greyed. Its Stats panel's Heart square flashes on each beat: in time with the music
 while the transport runs, and at the tempo set while it is stopped, so it also shows
-that the screen is alive. The Stats panel shows the voices sounding, the temperature
+that the screen is alive. The Stats panel shows the voices sounding, the TGs' own
+rate if they are [oversampled](#oversampling) (`4x (192 kHz)`), the temperature
 and the clock (`cpuguard.temperature()`, `cpuguard.clock()`), the C heap left
 (`util.heap_kb()`), and missed audio buffers, chunks the sound device had to fill with
 silence because the audio was late (`synth.underruns()`). That count turns
@@ -666,6 +667,13 @@ red if it is ever above 0. (In QEMU it climbs quickly: the emulator does not kee
 with the audio in real time.) Its CPU figure is the longest audio chunk in the guard's
 last second, as a share of a chunk's time (`cpuguard.longest_us`); it is blank while
 the guard is off (`engine.cpu_guard`).
+
+The last rows of the Audio panel are the [recorder](#recording)'s: a square, red while it
+records; the mode (`Once`, or `Loop ∞`); how much it holds of the most it can (`3:25/10:00`,
+or `last 10:00` once a loop is going round and the oldest is being let go); and a bar that
+says and shows what it is doing: `ready`, `recording`, `memory full`, `not saved`, `SAVING
+45%` (the bar is then the save's) or `saved`. The Configuration panel has the file: the
+next one, or the one being saved.
 
 **Switching a panel off.** `P.set_enabled("midi", false)` switches a panel off by its
 name, and `P.set_enabled("midi", true)` switches it back on. A panel that is off keeps
@@ -1095,7 +1103,7 @@ record.reserve_mb = 96        -- memory left for everything else
 - **Changing a setting:** all of these can be changed while MiniDexed runs. A new `source`,
   `midi` or `patch` applies from the next start. A new `mode`, `seconds` or `reserve_mb` empties
   the recorder, but if a save is running it waits until what is held is saved.
-- **The files** are `recording-0001.wav`, `recording-0002.wav`, ... in a folder chosen by
+- **The files** are `0001.wav`, `0002.wav`, ... in a folder chosen by
   `record.naming`:
   - `auto`: `recordings/`, then the Pi's name, then the session's:
     `recordings/tiger/acre-ruby/`. The Pi's name is `unit.name`, or if that is empty its
@@ -1116,7 +1124,7 @@ record.reserve_mb = 96        -- memory left for everything else
   that time when it is dropped in, so the pieces of a session line up by themselves, and
   any gap shows.
 - **The MIDI** is saved beside each WAV, as a Standard MIDI File of the same name
-  (`recording-0001.mid`) covering the same stretch of time (in loop mode, what the WAV keeps).
+  (`0001.mid`) covering the same stretch of time (in loop mode, what the WAV keeps).
   Time is in milliseconds from the WAV's first sample (SMPTE time, so there's no tempo map
   to line up). Drop both files into a DAW at the same point and each note sits on its
   sound, give or take a millisecond or two. `record.midi` chooses the tracks: `"both"` (the
@@ -1132,14 +1140,14 @@ record.reserve_mb = 96        -- memory left for everything else
     69), the mod wheel (1), breath (2), foot (4), aftertouch, pitch bend, volume (7),
     expression (11), pan (10), All Notes Off (123) and All Sound Off (120). Other changes
     to the sound (a voice edit, the filter, the effects) aren't in it.
-- **The patch** (`record.patch`) is saved beside each WAV too, as `recording-0001.lua`: the
+- **The patch** (`record.patch`) is saved beside each WAV too, as `0001.lua`: the
   performance as it was when recording started (in loop mode, when the loop last started
   again: the last save, or switching loop mode on). It is an ordinary performance file:
   load it to play as it was.
 - **No audio** (`record.audio = false`): a save writes only the MIDI file and the patch, at
   once, with no wait and no mute. Recording still uses its memory as usual (it sets the
   stretch of time a save keeps), but nothing large is written. The files are numbered as
-  usual (`recording-0007.mid`, `recording-0007.lua`).
+  usual (`0007.mid`, `0007.lua`).
 - **dry** (`record.source`) records the TGs' mix before the effects (chorus, delay,
   reverb, EQ, compressor), at the master volume: to add effects later. The stereo
   output only (with 8 outputs there is no mix, and mono has no effects); a change

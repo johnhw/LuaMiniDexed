@@ -268,7 +268,7 @@ function M.run(log)
   run_until(1000, function() return record.status().state == "saved" end)
   check("record: saved at the end", record.status().state, "saved")
   local out = record.status().file
-  check("record: the MIDI file", out and out:match("[^/]*$"), "recording-0001.mid")
+  check("record: the MIDI file", out and out:match("[^/]*$"), "0001.mid")
   local played = out and smfplay.load(out)
   local notes = 0
   for _, e in ipairs(played and played.tracks[1].events or {}) do

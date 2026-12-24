@@ -13,7 +13,7 @@
 --   record.save([name])        writes what is held (loop: the last
 --                              record.seconds) to a new file, NAME.wav in
 --                              the folder (default: the next free
---                              recording-NNNN.wav; a name already there is
+--                              NNNN.wav; a name already there is
 --                              refused). The sound is
 --                              muted and the instrument waits until it is
 --                              written (about 2 s a minute of stereo, on a
@@ -82,7 +82,7 @@ local M = {}
 
 M.PollMs = 100                  -- how often a save and the state are looked at
 M.Root = "recordings"           -- record.naming auto and basic: the folder they are in
-M.Prefix = "recording-"         -- the files: recording-0001.wav, ...
+M.Prefix = ""                   -- before the files' numbers: 0001.wav, ...
 M.Digits = 4                    -- (more past 9999)
 
 local info = ffi.new("md_record_info")
@@ -301,7 +301,7 @@ end
 -- A recording's files: NAME.wav, NAME.mid, NAME.lua
 local Extensions = { wav = true, mid = true, lua = true }
 
--- The next free recording-NNNN in a folder, from the highest there (any of
+-- The next free NNNN in a folder, from the highest there (any of
 -- its files: a .mid alone, with record.audio off, takes its number too)
 -- (remembered: a save adds one; a change of folder or volume asks again)
 local next_cache = {}            -- dir = the highest number there
