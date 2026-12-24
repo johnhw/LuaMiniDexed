@@ -36,6 +36,9 @@ local K = keycodes
 local letter = keycodes.letter
 
 function M.run(log)
+  -- (the CPU guard off meanwhile: on a Pi just started it may log its own lines here)
+  local guard = require "cpuguard"
+  guard.stop()
   local h = hash.new()
   local failed = 0
   local function check(what, got, want)
@@ -246,6 +249,8 @@ function M.run(log)
     check("a note", notes, 6)
 
   end, 0)
+  local config = require "config"
+  if config.current then guard.configure(config.current) end
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())
   return failed == 0

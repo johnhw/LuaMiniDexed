@@ -59,12 +59,6 @@ done; the commit says how. How things came to be is in `history.md`.
 - FTP downloads are read in pieces that do not line up with sectors (net-12).
 - `display.Chunk`, for the quicker HD44780.
 
-## Not explained
-
-- **`test screencon` on the Pi** gives QEMU's hash (BBB989CA) or another (8F33F6FD), its own
-  checks passing with both; 57a51c8 does it too. Probably a line of the log that comes or
-  not while it looks at the screen.
-
 ## Undecided
 
 - **The presets' notes:** 16 TGs at 192 kHz and 32 at 96 kHz play 16 notes a TG as 32 took all
