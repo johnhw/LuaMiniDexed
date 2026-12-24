@@ -37,9 +37,9 @@ Each is described [further down](#features-in-detail).
 
 ## What it looks like
 
-**On an HDMI monitor or TV:** the dashboard, here on a Pi 4 playing the Soundplantage performance *Piano + Pad*. A screen is optional.
+**On an HDMI monitor or TV:** the dashboard, here on a Pi 4 playing the Soundplantage performance *Piano + Pad*, four times oversampled, with a loop being recorded. A screen is optional.
 
-![The dashboard on the HDMI screen: audio, MIDI and OSC activity, the configuration, the TGs playing, the menus, a Lua console, the notes on an 88-key strip and the system log](docs/images/dashboard.png)
+![The dashboard on the HDMI screen: audio, MIDI and OSC activity, the recorder, the configuration, the TGs playing, the menus, a Lua console, the notes on an 88-key strip and the system log](docs/images/dashboard.png)
 
 **In a browser:** the patch editor. [Try it now](https://johnhw.github.io/patch_editor/index.html): it plays the Pi's own sound engine, so you can hear the synth before you build one.
 
