@@ -835,6 +835,7 @@ static void Fuzz (unsigned nSeed)
 		if (Clients.size () > 60) { delete Clients.front (); Clients.pop_front (); }
 	}
 	// They all go; what is left after a while: the listeners; and FTP and telnet serve
+	s_nLoss = 0;
 	for (CClient *p : Clients) p->Send (RST | ACK);
 	g_nStep = 20000;
 	for (unsigned i = 0; i < 700; i++) { Run (1000); s_pDev->Tx.clear (); }

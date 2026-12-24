@@ -226,10 +226,11 @@ end
 local function read(now)
   local own = own_ip()
   local own_bytes = ip_bytes(own)
+  local asking = host or (probing and probing.state == "running")
   for _ = 1, M.PerPoll do
     local n = native.md_udp_recv(socket, buf, MaxReceive, from_ip, from_port)
     if n <= 0 then return end
-    if from_ip[0] ~= own then
+    if asking and from_ip[0] ~= own then
       local msg = ffi.string(buf, n)
       if probing and probing.state == "running" and select(2, M.scan(msg, probing.key, own_bytes)) then
         log("%s.local is taken", probing.name)
