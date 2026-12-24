@@ -28,8 +28,8 @@
 -- setting the engine takes (core/tgparam.h: cutoff, resonance,
 -- reverb_send, delay_send 0-99; volume, pan 0-127; detune in cents, -99
 -- to 99; portamento.time, pitch_bend.range, mod_wheel.range ...; not
--- polyphony: each change would end notes), pitch_bend (-1 to 1), op1.amount to op6.amount (-99 to 99) and
--- op1.gain to op6.gain (-99 to 99, 0.75 dB steps) per
+-- polyphony: each change would end notes), pitch_bend (-1 to 1),
+-- op1.amount to op6.amount (-99 to 99) and op1.gain to op6.gain (-99 to 99, 0.75 dB steps) per
 -- TG; master_volume (0-127); any effect parameter, "reverb.level",
 -- "eq.low_gain" (dB), "dattorro.predelay" (ms). A per-TG target needs its
 -- TG: tg = 2, or in the name ("tg2.pan"); a curve moves one TG (a
@@ -41,8 +41,8 @@
 -- The curve runs once per audio buffer (a few ms); levels are smoothed
 -- within the buffer. It sets the target, not the setting: the menus show
 -- the setting, and MIDI or the menus may overwrite the target until the
--- next buffer, or for good once the curve has ended. A cubic curve passes through the points and may overshoot
--- between them: values are clamped.
+-- next buffer, or for good once the curve has ended. A cubic curve passes
+-- through the points and may overshoot between them: values are clamped.
 --
 -- Up to curves.Slots curves (64) run at a time; play uses a free slot
 -- unless spec.slot is given (that one is replaced: one's own, or a free
