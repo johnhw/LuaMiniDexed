@@ -35,7 +35,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
 - **The dashboard's colours are a setting** (`screen.theme`: plain, midnight, neon or ember).
 - **The menus are a table** (`layout.Menus`) that `SD:/lua/startup.lua` can reorder, rename and add to ([Using Lua](using_lua.md#a-menu-item)).
-- **The patch editor** has a Phone layout for a small touch screen, starts in the layout that suits the window until you pick one, and Unison no longer asks first (Undo puts it back). It now keeps the key curves, random pitch and pitch EG settings, and a performance's TGs past its eight, which it used to lose without a word.
+- **The patch editor** has a Phone layout for a small touch screen, starts in the layout that suits the window until you pick one, has a Flat theme (navy, cream, orange and coral), and Unison no longer asks first (Undo puts it back). It now keeps the key curves, random pitch and pitch EG settings, and a performance's TGs past its eight, which it used to lose without a word.
 - **mDNS:** a unit whose name another host already has takes an animal's name of its own, chosen from its serial number (`MiniDexed-Rabbit.local`), and keeps it.
 - **`tools/deploy.py try`** boots a new kernel once on trial (the firmware's tryboot), and installs it only if it comes up; a kernel that hangs is reset and the old one boots.
 - **Reliability:** a fifth bug hunt, and a review of the whole code. Among the faults fixed:

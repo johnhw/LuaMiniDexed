@@ -89,7 +89,7 @@
         "title": "Compressor", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "header": "compressor.enabled",
         "items": [
-          { "row": [ { "path": "compressor.threshold", "label": "Threshold" }, { "path": "compressor.ratio", "label": "Ratio" } ] },
+          { "row": [ { "path": "compressor.threshold", "label": "Thresh." }, { "path": "compressor.ratio", "label": "Ratio" } ] },
           { "row": [ { "path": "compressor.attack", "label": "Attack" }, { "path": "compressor.release", "label": "Release" } ] },
           { "path": "compressor.pre_gain", "label": "Pre-gain" }
         ]
@@ -236,7 +236,7 @@
         "title": "Compressor", "schema": "effects", "root": "effects", "area": "fx", "stack": "master",
         "header": "compressor.enabled",
         "items": [
-          { "row": [ { "path": "compressor.threshold", "label": "Threshold" }, { "path": "compressor.ratio", "label": "Ratio" } ] },
+          { "row": [ { "path": "compressor.threshold", "label": "Thresh." }, { "path": "compressor.ratio", "label": "Ratio" } ] },
           { "row": [ { "path": "compressor.attack", "label": "Attack" }, { "path": "compressor.release", "label": "Release" } ] },
           { "path": "compressor.pre_gain", "label": "Pre-gain" }
         ]

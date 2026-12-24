@@ -1,4 +1,4 @@
-/* Themes besides Plain (theme.css): DOS, Synth, Soft, DX7, Console, Amber, Bevel. A theme is <html data-theme="NAME">:
+/* Themes besides Plain (theme.css): DOS, Flat, Synth, Soft, DX7, Console, Amber, Bevel. A theme is <html data-theme="NAME">:
    its properties set again, and whatever rules it needs beyond them.
    Plain dark is in theme.css and envelope.css. Pick one in the header
    (index.html's select#theme lists them). */
@@ -155,6 +155,127 @@
 [data-theme="dos"] .algorithm .op text { font-weight: 400; }
 [data-theme="dos"] .help code, [data-theme="dos"] .help pre { background: #000000; border-radius: 0; }
 [data-theme="dos"] ::selection { background: #aaaaaa; color: #000000; }
+
+/* ---------------------------------------------------------------------
+   Flat: DOS's screen drawn today: navy, cream, orange and coral for its
+   blue, yellow, cyan and red. Everything is a square block of one solid
+   colour: no shadows, outlines or shading. A group's title is a bar whose
+   colour says whose it is: cream the voice's or the performance's, orange
+   an operator's, coral the TG's or an effect's. */
+@font-face {
+	font-family: "Inter";
+	src: url("../fonts/Inter.woff2") format("woff2");
+	font-weight: 100 900;
+	font-display: swap;
+}
+[data-theme="flat"] {
+	/* the palette */
+	--deep: #1b2547;		/* the page */
+	--block: #324376;		/* a group */
+	--well: #25335f;		/* what a value sits in */
+	--fill: #586ba4;	--fill-hi: #7285c0;	--fill-ink: #ffffff;
+	--voice: #f5dd90;	--voice-ink: #1b2547;	/* the title bars */
+	--op: #f68e5f;		--op-ink: #1b2547;
+	--tg: #f76c5e;		--tg-ink: #1b2547;
+	--hot: #f5dd90;		--hot-hi: #fae9b4;	--hot-ink: #1b2547;	/* what is on, shown or held */
+	--stop: #f76c5e;	--stop-hi: #ff8b7e;	--stop-ink: #1b2547;
+	--pop: #fbf4dd;		--pop-ink: #1b2547;	--pop-dim: #5f6b91;	/* what opens over the page */
+	--ink: #f7f4ea;
+	--ink-dim: #afbadb;
+	--bad: #ff9d92;
+
+	--font: "Inter", system-ui, "Segoe UI", sans-serif;
+	--font-size: 11.5px;
+	--slider-font-size: 10.5px;
+	--font-weight: 500;
+	--radius: 0px;
+
+	--page: var(--deep);
+	--panel: var(--block);
+	--line: var(--fill);
+	--area-ground: transparent;
+	--area-line: transparent;
+
+	--slider-ground: var(--well);
+	--slider-hover: var(--deep);
+	--slider-fill: var(--fill);
+	--slider-fill-drag: var(--fill-hi);
+	--slider-zero: var(--hot);
+	--slider-changed: var(--hot);
+	--slider-edit: var(--deep);
+	--focus: var(--hot);
+
+	--eg-ground: var(--deep);
+	--eg-line: color-mix(in srgb, var(--ink) 12%, transparent);
+	--eg-zero: color-mix(in srgb, var(--ink) 45%, transparent);
+	--eg-curve: var(--hot);
+	--eg-area: var(--fill);
+	--eg-held: var(--ink);
+	--eg-handle: var(--hot);
+	--eg-handle-ink: var(--hot-ink);
+	--eg-handle-on: var(--stop);
+	--eg-handle-on-ink: var(--stop-ink);
+	--eg-ruler: color-mix(in srgb, var(--ink) 30%, transparent);
+	--eg-ruler-minor: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+[data-theme="flat"] h1 { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+[data-theme="flat"] .area { border: 0; padding: 0; }
+[data-theme="flat"] .group { border: 0; padding: 0 12px 12px; }
+[data-theme="flat"] .group .title { margin: 0 -12px 10px; padding: 0 12px; min-height: 28px; background: var(--op); color: var(--op-ink); }
+[data-theme="flat"] .group h2 { font-size: 12px; font-weight: 700; }
+[data-theme="flat"] :is(.area-voice, .area-perf) .group .title { background: var(--voice); color: var(--voice-ink); }
+[data-theme="flat"] :is(.area-tg, .area-fx) .group .title { background: var(--tg); color: var(--tg-ink); }
+/* a switch on a bar: a dark block, lit when on */
+[data-theme="flat"] .group .title .slider { background: var(--well); color: var(--ink); }
+[data-theme="flat"] .group .title .slider .fill { background: var(--hot); }
+[data-theme="flat"] .group .title .slider[aria-valuenow="1"] { color: var(--hot-ink); }
+[data-theme="flat"] .slider.toggle[aria-valuenow="1"] { color: var(--fill-ink); font-weight: 700; }
+[data-theme="flat"] .slider .ticks { display: none; }
+[data-theme="flat"] .slider:not(.toggle) .label { left: 6px; }
+[data-theme="flat"] .slider .value { right: 6px; }
+[data-theme="flat"] .slider.expand .cell { border-left-color: var(--block); }
+[data-theme="flat"] .slider.expand .cell.on { color: var(--fill-ink); font-weight: 700; }
+/* buttons: blue; on, cream; the one that stops everything, coral */
+[data-theme="flat"] button, [data-theme="flat"] button.forget { background: var(--fill); color: var(--fill-ink); font-weight: 600; }
+[data-theme="flat"] button:hover:not(:disabled) { background: var(--fill-hi); }
+[data-theme="flat"] button:disabled { background: var(--well); color: var(--ink-dim); opacity: 1; }
+[data-theme="flat"] :is(#sound, #midiin, #midiloop, #midiplay).on { background: var(--hot); color: var(--hot-ink); }
+[data-theme="flat"] :is(#sound, #midiin, #midiloop, #midiplay).on:hover { background: var(--hot-hi); }
+[data-theme="flat"] #panic { background: var(--stop); color: var(--stop-ink); border: 0; font-weight: 700; }
+[data-theme="flat"] #panic:hover { background: var(--stop-hi); }
+[data-theme="flat"] :is(select.pick, .patch select, #perfname, .field input) { background: var(--well); color: var(--ink); border: 0; }
+[data-theme="flat"] .field input:focus { outline: 1.5px solid var(--focus); }
+[data-theme="flat"] :is(select.pick, .patch select):hover { background: var(--deep); }
+/* what opens over the page: a light block, since it casts no shadow */
+[data-theme="flat"] :is(.menu, .tip) { background: var(--pop); color: var(--pop-ink); border: 0; box-shadow: none; }
+[data-theme="flat"] .menu { padding: 0; }
+[data-theme="flat"] .menu li.hi { background: var(--hot); color: var(--hot-ink); }
+[data-theme="flat"] .menu li.on { background: var(--fill); color: var(--fill-ink); }
+[data-theme="flat"] .tip .foot { color: var(--pop-dim); }
+[data-theme="flat"] #topidialog { border: 0; }
+/* the tabs: blocks side by side, the one shown cream */
+[data-theme="flat"] nav { border-bottom: 4px solid var(--hot); }
+[data-theme="flat"] .tablabel { background: var(--block); border: 0; margin-bottom: 0; padding: 6px 10px 7px; }
+[data-theme="flat"] .tablabel:hover { background: var(--well); }
+[data-theme="flat"] .tablabel.on, [data-theme="flat"] .tablabel.on :is(.top, .voice) { background: var(--hot); color: var(--hot-ink); }
+[data-theme="flat"] .tablabel .voice { font-size: 11px; }
+[data-theme="flat"] .ms button { background: transparent; border: 0; color: inherit; }
+[data-theme="flat"] .ms button:hover:not(:disabled) { background: var(--fill); color: var(--fill-ink); }
+[data-theme="flat"] .ms button.lit { background: var(--stop); color: var(--stop-ink); }
+[data-theme="flat"] .eg-graph { border: 0; }
+[data-theme="flat"] .eg-curve { stroke-width: 2.5; stroke-linejoin: miter; }
+[data-theme="flat"] .eg-handle circle { stroke: none; }
+[data-theme="flat"] .eg-times text { fill: var(--ink); stroke: var(--deep); stroke-width: 3px; paint-order: stroke; }	/* readable over the area */
+[data-theme="flat"] .algorithm .op rect { rx: 0; fill: var(--fill); stroke: none; }
+[data-theme="flat"] .algorithm .op.carrier rect { fill: var(--hot); }
+[data-theme="flat"] .algorithm .op text { fill: var(--fill-ink); }
+[data-theme="flat"] .algorithm .op.carrier text { fill: var(--hot-ink); }
+[data-theme="flat"] .algorithm .links path { stroke-width: 2; }
+[data-theme="flat"] .help :is(code, pre) { background: var(--well); border: 0; border-radius: 0; }
+[data-theme="flat"] .help a { color: inherit; text-decoration-color: var(--hot); text-decoration-thickness: 2px; }
+[data-theme="flat"] ::selection { background: var(--hot); color: var(--hot-ink); }
+/* Phone: the part and the menu shown, cream too */
+[data-theme="flat"] :is(#parts button[aria-pressed="true"], #phonemenu[aria-expanded="true"]) { background: var(--hot); color: var(--hot-ink); }
 
 /* ---------------------------------------------------------------------
    Synth: a black instrument with gold trim. Spaced capitals for the
