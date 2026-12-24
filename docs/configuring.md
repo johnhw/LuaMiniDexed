@@ -798,7 +798,7 @@ The actions:
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
 | Controls | `set:sustain=127`, `set:tg2.mod_wheel=64`, `set:expression=100`: a performance control, as its MIDI CC sets it (0-127) |
-| Performances | `perf:N`: select performance N of the bank; `perf_bank:N`: select bank N and its first performance; `perf_reload`: load the current performance again as it was saved last (your edits since go; Undo brings them back). It brings back the sound when a controller or DAW has left volumes at 0 or channels off, which a panic does not touch |
+| Performances | `perf:N`: select performance N of the bank; `perf_bank:N`: select bank N and its first performance; `perf_reload`: load the current performance again as it was saved last (your edits since then go). It brings back the sound when a controller or DAW has left volumes at 0 or channels off, which a panic does not touch |
 
 Scripts can add more actions (see [using_lua.md](using_lua.md)).
 

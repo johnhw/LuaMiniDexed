@@ -117,7 +117,8 @@ log on the screen, Shift+Page Up and Down change program, as Page Up and Down do
   `000001_mybank.syx`, `000002_other.syx`... (the number is the bank's).
   Yamaha's banks can't be included, but many free DX7 banks are online.
 - **Your own performances:** set up the TGs and effects in the menus, then
-  Performance → Save.
+  Performance → Save: Overwrite, or New for a file of its own. When the bank is
+  full, New goes to the next bank with room, and the display says which.
 - **The patch editor:** edit sounds and whole performances on a computer, in
   a web browser, and copy them to the card. It is in
   `MiniDexed-VERSION-editor.zip`: see [The patch editor](patch_editor.md).

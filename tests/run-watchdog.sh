@@ -66,7 +66,7 @@ helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local
 	echo "lua require('main').loop.ticks = 'x'"
 	echo "wait 300"
 	echo "lua print('safe mode', MINIDEXED_SAFE and 1 or 0)"
-	echo "echo -- it fails again within 10 s: a reset in safe mode"
+	echo "echo -- it fails again within 60 s: a reset in safe mode"
 	echo "lua require('main').loop.ticks = 'x'"
 	echo "wait 300"
 	echo "lua print('safe mode', MINIDEXED_SAFE and 1 or 0)"

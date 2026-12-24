@@ -81,6 +81,26 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## Undecided
 
+From the bug hunt of 24 December 2026, for the user:
+
+- **A safe boot of level 2 has no network** until somebody restarts the Pi: right for a fault in
+  the network, wrong for a unit nobody is at. It could restart itself normally after, say, ten minutes.
+- **An LCD in the settings that is not there** is a problem on the screen at each boot; the
+  release's card has one in its settings, so a new user without one sees it.
+- **FTP serves one client:** one that vanishes keeps the next waiting up to 60 s. A second
+  worker takes 50 KB.
+- **An FTP upload whose client closes both connections without waiting for the reply** counts as
+  killed and is dropped (`docs/configuring.md`). FTP programs wait; a home-made script may not.
+- **A spike on the serial line can read as FF,** a System Reset. Two in a row could be asked for, on
+  `ttyS1` only.
+- **A UDP sender that vanishes** with the network up, and never sent active sensing, leaves its
+  notes on until a panic: nothing says that it has gone.
+- **A script's MIDI handler that fails** takes the script's other MIDI handlers, not the script.
+- **An edited built-in module** is compiled (quick), so a loop in it cannot be stopped as a
+  script's can. The hardware watchdog ends it.
+- **exFAT:** an entry that lies across two sectors can be cut in half by a power cut. FAT32, the
+  card's own, cannot.
+
 - **The presets' notes:** 16 TGs at 192 kHz and 32 at 96 kHz play 16 notes a TG as 32 took all
   the time; 32 now take about 80%. The same for the 24 notes of 64 TGs (81% with 32).
 

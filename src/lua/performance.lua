@@ -19,7 +19,9 @@
 --   performance.reload([done])          load the current one's file again, as saved last
 --   performance.save_as(default [, done])   save to the current performance's
 --                                file, or as the default performance
---   performance.save_new(name [, done])  save as a new file of the bank
+--   performance.save_new(name [, done])  save as a new file of the bank; if
+--                                it is full, of the next one with room, which
+--                                done is told of ("to bank 5 User")
 --   performance.delete(id [, bank [, done]])
 --   performance.apply_table(root [, where [, done]])   a performance file's
 --                                table applied, as loading a file does. where
@@ -275,7 +277,7 @@ end
 -- or nil and why
 function M.save_new(name, done)
   strace("perf_name name=%s", name)
-  if not free_number() then return nil, st.banks and "the bank is full" or NoBanks end
+  if not st.banks then return nil, NoBanks end
   request("save_new", name:match("^(.-) *$"), done)     -- (trailing spaces off: all spaces, "")
   return true
 end
@@ -930,7 +932,38 @@ local function do_save(default)
   return ok, why
 end
 
--- A new file for the performance: the current one once it is written
+-- With the bank listed full, lists the next one with room, or a new one
+-- (nothing is loaded: what is to be saved plays on): true and what it says,
+-- or nil and why
+local function bank_with_room()
+  local empty
+  for i = 1, perf.Banks - 1 do
+    local b = (st.bank - 1 + i) % perf.Banks + 1
+    if st.banks.names[b] then
+      local from, listed = st.bank, st.perfs
+      set_bank(b)
+      if not st.perfs.unread and free_number() then
+        st.chosen_bank = b
+        return true, ("to bank %d %s"):format(b, M.bank_name(b))
+      end
+      st.bank, st.perfs = from, listed
+    elseif b > 1 then
+      empty = empty or b
+    end
+  end
+  if not empty then return nil, "every bank is full" end
+  local ok, why = lfs.mkdir(("%s/%03d_User"):format(perf.Dir, empty))
+  if not ok then return nil, why end
+  st.banks = perf.list_banks() or st.banks
+  yield("list banks")
+  set_bank(empty)
+  st.chosen_bank = empty
+  return true, ("to bank %d %s"):format(empty, M.bank_name(empty))
+end
+
+-- A new file for the performance: the current one once it is written. True,
+-- and the bank if it is another than the one listed (that is full); or nil
+-- and why
 local function do_save_new(name)
   if not st.banks then return nil, NoBanks end
   if not st.banks.names[st.bank] then   -- (no folder for bank 1: files beside the folders are not listed)
@@ -949,6 +982,12 @@ local function do_save_new(name)
   st.perfs = perf.list_performances(st.banks, st.bank)
   yield("list bank")
   if st.perfs.unread then return nil, st.perfs.unread end
+  local other
+  if not free_number() then
+    local ok, said = bank_with_room()
+    if not ok then return nil, said end
+    other = said
+  end
   local id = free_number()
   if not id then return nil, "the bank is full" end
   local index = ("%06d"):format(id)
@@ -962,7 +1001,7 @@ local function do_save_new(name)
   st.perfs.names[id], st.perfs.files[id] = name, file   -- as listing the bank would give it
   st.perfs.last = math.max(st.perfs.last, id)
   st.actual, st.path, st.loaded_bank = id, path, st.bank
-  return true
+  return true, other
 end
 
 -- The number of the bank's first performance, or nil

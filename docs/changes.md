@@ -49,8 +49,9 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **A display that lost its power,** or that a restart of the Pi left on, is started again and written whole: an I2C one within two seconds of answering, any of them at a full reset. An SSD1306 of 64 pixels shows all four rows.
 - **A display set up without restarting:** its type, pins, address, rotation and size apply half a second after you change them (`set display.type "ssd1306"` on the console), and Problems says if it does not answer.
 - **`tools/deploy.py try`** boots a new kernel once on trial (the firmware's tryboot), and installs it only if it comes up; a kernel that hangs is reset and the old one boots.
-- **The release image is ready to play:** 16 TGs of 32 notes at 96 kHz (the new preset `"16x32x2x48"`) on a Pi 4, always recording the last 15 minutes, with the network on once your Wi-Fi's name and key are in `wpa_supplicant.conf` ([Quick start](quickstart.md)).
+- **The release image is ready to play:** 16 TGs of 32 notes, oversampled twice (the new preset `"16x32x2x48"`), on a Pi 4, always recording the last 15 minutes, with the network on once your Wi-Fi's name and key are in `wpa_supplicant.conf` ([Quick start](quickstart.md)).
 - **The current performance again, as saved** (the action `perf_reload`, for a button, a key or a menu; `performance.reload()`): for a TG turned down, muted or put on another channel. A MIDI System Reset leaves those as they are, as it did.
+- **Save, New with the bank full** goes to the next bank with room, or a new one (`005_User`), and the message says which. Choosing another bank to save in used to load a performance from it, and the unsaved sound went.
 - **The MIDI activity light stays on while a recording is saved** and MIDI waits.
 - **The dashboard's title** shows the version, its date and its commit.
 - **Reliability:** a sixth bug hunt, by reading, by fuzzing on a Pi 4 and in QEMU, and by failing each part of the hardware in turn. Among the faults fixed:

@@ -177,8 +177,8 @@ function M.run(log)
   section("unload", function()
     _G.t_h2unloads = 0
     scripts.load("t_h2w", [[return { unload = function()
-      t_h2unloads = t_h2unloads + 1
-      if t_h2unloads < 50 then require("scripts").unload("t_h2w") end
+      _G.t_h2unloads = _G.t_h2unloads + 1
+      if _G.t_h2unloads < 50 then require("scripts").unload("t_h2w") end
     end }]])
     scripts.unload("t_h2w")
     check(t_h2unloads == 1 and not scripts.is_loaded("t_h2w"), "unload: one that unloads itself runs once")

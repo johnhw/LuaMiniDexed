@@ -1,5 +1,5 @@
 diff --git a/include/circle/usb/dwhcidevice.h b/include/circle/usb/dwhcidevice.h
-index 6d28059..dc0587c 100644
+index 6d28059f..dc0587ca 100644
 --- a/include/circle/usb/dwhcidevice.h
 +++ b/include/circle/usb/dwhcidevice.h
 @@ -82,6 +82,9 @@ private:
@@ -13,7 +13,7 @@ index 6d28059..dc0587c 100644
  	boolean TransferStageAsync (CUSBRequest *pURB, boolean bIn, boolean bStatusStage,
  				    unsigned nTimeoutMs = USB_TIMEOUT_NONE);
 diff --git a/include/circle/usb/dwhcirootport.h b/include/circle/usb/dwhcirootport.h
-index 9e16120..f5a7012 100644
+index 9e16120a..f5a7012d 100644
 --- a/include/circle/usb/dwhcirootport.h
 +++ b/include/circle/usb/dwhcirootport.h
 @@ -39,10 +39,15 @@ public:
@@ -33,7 +33,7 @@ index 9e16120..f5a7012 100644
  
  #endif
 diff --git a/include/circle/usb/dwhcixactqueue.h b/include/circle/usb/dwhcixactqueue.h
-index 9cdd35e..b9e777d 100644
+index 9cdd35ea..b9e777d5 100644
 --- a/include/circle/usb/dwhcixactqueue.h
 +++ b/include/circle/usb/dwhcixactqueue.h
 @@ -29,6 +29,7 @@
@@ -55,7 +55,7 @@ index 9cdd35e..b9e777d 100644
  	void Enqueue (CDWHCITransferStageData *pStageData, u16 usFrameNumber);
  
 diff --git a/include/circle/usb/usbdevice.h b/include/circle/usb/usbdevice.h
-index e960dd3..0b6c4d2 100644
+index e960dd35..0b6c4d23 100644
 --- a/include/circle/usb/usbdevice.h
 +++ b/include/circle/usb/usbdevice.h
 @@ -77,6 +77,8 @@ public:
@@ -68,7 +68,7 @@ index e960dd3..0b6c4d2 100644
  	CUSBFunction *GetFunction (unsigned nIndex);
  
 diff --git a/include/circle/usb/usbfunction.h b/include/circle/usb/usbfunction.h
-index add4683..843b5aa 100644
+index add4683d..843b5aa6 100644
 --- a/include/circle/usb/usbfunction.h
 +++ b/include/circle/usb/usbfunction.h
 @@ -44,6 +44,11 @@ public:
@@ -84,7 +84,7 @@ index add4683..843b5aa 100644
  	u8 GetNumEndpoints (void) const;
  
 diff --git a/include/circle/usb/usbhiddevice.h b/include/circle/usb/usbhiddevice.h
-index e42fa0b..f475abc 100644
+index e42fa0bb..f475abc6 100644
 --- a/include/circle/usb/usbhiddevice.h
 +++ b/include/circle/usb/usbhiddevice.h
 @@ -36,6 +36,8 @@ public:
@@ -105,7 +105,7 @@ index e42fa0b..f475abc 100644
  
  #endif
 diff --git a/include/circle/usb/usbhostcontroller.h b/include/circle/usb/usbhostcontroller.h
-index 71c5239..36eaed9 100644
+index 71c52395..36eaed99 100644
 --- a/include/circle/usb/usbhostcontroller.h
 +++ b/include/circle/usb/usbhostcontroller.h
 @@ -71,6 +71,10 @@ public:
@@ -128,7 +128,7 @@ index 71c5239..36eaed9 100644
  
  private:
 diff --git a/include/circle/usb/usbmassdevice.h b/include/circle/usb/usbmassdevice.h
-index b9fb6f7..8eb44ab 100644
+index b9fb6f75..8eb44abf 100644
 --- a/include/circle/usb/usbmassdevice.h
 +++ b/include/circle/usb/usbmassdevice.h
 @@ -40,6 +40,8 @@ public:
@@ -167,7 +167,7 @@ index b9fb6f7..8eb44ab 100644
  	unsigned m_nDeviceNumber;
  };
 diff --git a/include/circle/usb/usbmidihost.h b/include/circle/usb/usbmidihost.h
-index 0346c43..e614168 100644
+index 0346c43d..e6141680 100644
 --- a/include/circle/usb/usbmidihost.h
 +++ b/include/circle/usb/usbmidihost.h
 @@ -38,6 +38,8 @@ public:
@@ -191,7 +191,7 @@ index 0346c43..e614168 100644
  
  #endif
 diff --git a/include/circle/usb/usbstandardhub.h b/include/circle/usb/usbstandardhub.h
-index fb180b6..30e1509 100644
+index fb180b63..30e15092 100644
 --- a/include/circle/usb/usbstandardhub.h
 +++ b/include/circle/usb/usbstandardhub.h
 @@ -44,6 +44,8 @@ public:
@@ -226,7 +226,7 @@ index fb180b6..30e1509 100644
  
  #endif
 diff --git a/include/circle/usb/xhci.h b/include/circle/usb/xhci.h
-index 400146e..b5770c0 100644
+index 400146ef..b5770c0b 100644
 --- a/include/circle/usb/xhci.h
 +++ b/include/circle/usb/xhci.h
 @@ -325,6 +325,10 @@ PACKED;
@@ -241,7 +241,7 @@ index 400146e..b5770c0 100644
  #define XHCI_TRB_COMPLETION_CODE_SHORT_PACKET			13
  #define XHCI_TRB_COMPLETION_CODE_RING_UNDERRUN			14
 diff --git a/include/circle/usb/xhcicommandmanager.h b/include/circle/usb/xhcicommandmanager.h
-index 5afe73d..cec5991 100644
+index 5afe73dc..cec5991b 100644
 --- a/include/circle/usb/xhcicommandmanager.h
 +++ b/include/circle/usb/xhcicommandmanager.h
 @@ -44,6 +44,7 @@ public:
@@ -262,7 +262,7 @@ index 5afe73d..cec5991 100644
  	friend class CXHCIEventManager;
  
 diff --git a/include/circle/usb/xhcidevice.h b/include/circle/usb/xhcidevice.h
-index b5eb023..c3f8eda 100644
+index b5eb023a..c3f8edaf 100644
 --- a/include/circle/usb/xhcidevice.h
 +++ b/include/circle/usb/xhcidevice.h
 @@ -50,6 +50,10 @@ public:
@@ -286,7 +286,7 @@ index b5eb023..c3f8eda 100644
  
  #endif
 diff --git a/include/circle/usb/xhciendpoint.h b/include/circle/usb/xhciendpoint.h
-index 3728ef9..d46e349 100644
+index 3728ef96..86b6fdde 100644
 --- a/include/circle/usb/xhciendpoint.h
 +++ b/include/circle/usb/xhciendpoint.h
 @@ -52,11 +52,23 @@ public:
@@ -313,7 +313,7 @@ index 3728ef9..d46e349 100644
  	static void CompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
  
  	// Cycle bit and Interrupter Target are set automatically
-@@ -89,6 +101,15 @@ private:
+@@ -89,6 +101,16 @@ private:
  	CUSBRequest	*m_pURB[2];
  	volatile boolean m_bTransferCompleted;
  
@@ -322,6 +322,7 @@ index 3728ef9..d46e349 100644
 +	volatile boolean m_bHalted;
 +	volatile boolean m_bInTransfer;		// a task is in Transfer, which resets it itself
 +	boolean		 m_bGivenUp;		// the device does not answer Recover
++	unsigned	 m_nErrors;		// transfers failed since one was right
 +	TXHCITRB	*m_pResumeTRB;
 +	boolean		 m_bResumeCycle;
 +	unsigned	 m_nRecoverTicks;	// the last Recover
@@ -330,7 +331,7 @@ index 3728ef9..d46e349 100644
  
  	CSpinLock	 m_SpinLock;
 diff --git a/include/circle/usb/xhcirootport.h b/include/circle/usb/xhcirootport.h
-index e137871..bbc65d6 100644
+index e1378712..bbc65d6c 100644
 --- a/include/circle/usb/xhcirootport.h
 +++ b/include/circle/usb/xhcirootport.h
 @@ -68,6 +68,8 @@ private:
@@ -343,7 +344,7 @@ index e137871..bbc65d6 100644
  };
  
 diff --git a/include/circle/usb/xhcislotmanager.h b/include/circle/usb/xhcislotmanager.h
-index f054581..e769f6c 100644
+index f054581f..e769f6cf 100644
 --- a/include/circle/usb/xhcislotmanager.h
 +++ b/include/circle/usb/xhcislotmanager.h
 @@ -38,6 +38,12 @@ public:
@@ -360,7 +361,7 @@ index f054581..e769f6c 100644
  
  #ifndef NDEBUG
 diff --git a/include/circle/usb/xhciusbdevice.h b/include/circle/usb/xhciusbdevice.h
-index fc3df2a..4140a58 100644
+index fc3df2a5..4140a58a 100644
 --- a/include/circle/usb/xhciusbdevice.h
 +++ b/include/circle/usb/xhciusbdevice.h
 @@ -44,7 +44,10 @@ public:
@@ -376,7 +377,7 @@ index fc3df2a..4140a58 100644
  	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID);
  
 diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
-index 52be187..b28f16d 100644
+index 52be187d..b28f16d6 100644
 --- a/lib/usb/dwhcidevice.cpp
 +++ b/lib/usb/dwhcidevice.cpp
 @@ -73,7 +73,9 @@ CDWHCIDevice::CDWHCIDevice (CInterruptSystem *pInterruptSystem, CTimer *pTimer,
@@ -576,7 +577,7 @@ index 52be187..b28f16d 100644
  #ifndef USE_USB_FIQ
  			PortStatusChanged (&m_RootPort);
 diff --git a/lib/usb/dwhcirootport.cpp b/lib/usb/dwhcirootport.cpp
-index cfe7b5e..dffc271 100644
+index cfe7b5e6..dffc2715 100644
 --- a/lib/usb/dwhcirootport.cpp
 +++ b/lib/usb/dwhcirootport.cpp
 @@ -26,7 +26,8 @@ static const char FromDWHCIRoot[] = "dwroot";
@@ -621,7 +622,7 @@ index cfe7b5e..dffc271 100644
  		{
  			m_pHost->ReScanDevices ();
 diff --git a/lib/usb/dwhcixactqueue.cpp b/lib/usb/dwhcixactqueue.cpp
-index ab2b37e..90a85fe 100644
+index ab2b37ee..90a85fea 100644
 --- a/lib/usb/dwhcixactqueue.cpp
 +++ b/lib/usb/dwhcixactqueue.cpp
 @@ -136,6 +136,42 @@ void CDWHCITransactionQueue::FlushDevice (CUSBDevice *pUSBDevice)
@@ -668,7 +669,7 @@ index ab2b37e..90a85fe 100644
  {
  	assert (pStageData != 0);
 diff --git a/lib/usb/gadget/dwusbgadget.cpp b/lib/usb/gadget/dwusbgadget.cpp
-index 0efdda7..f9e9065 100644
+index 0efdda78..f9e90651 100644
 --- a/lib/usb/gadget/dwusbgadget.cpp
 +++ b/lib/usb/gadget/dwusbgadget.cpp
 @@ -650,8 +650,9 @@ void CDWUSBGadget::HandleInEPInterrupt (void)
@@ -720,7 +721,7 @@ index 0efdda7..f9e9065 100644
  				assert (nEP <= NumberOfEPs);
  				assert (m_pEP[nEP]);
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index e335148..72a6bcc 100644
+index e335148b..72a6bcc5 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -168,6 +168,17 @@ CUSBDevice::~CUSBDevice (void)
@@ -742,7 +743,7 @@ index e335148..72a6bcc 100644
  {
  #if RASPPI <= 3 && defined (REALTIME) && !defined (USE_USB_SOF_INTR)
 diff --git a/lib/usb/usbendpoint.cpp b/lib/usb/usbendpoint.cpp
-index 167e5c7..88d7575 100644
+index 167e5c73..88d75753 100644
 --- a/lib/usb/usbendpoint.cpp
 +++ b/lib/usb/usbendpoint.cpp
 @@ -266,10 +266,15 @@ void CUSBEndpoint::SkipPID (unsigned nPackets, boolean bStatusStage)
@@ -764,7 +765,7 @@ index 167e5c7..88d7575 100644
  }
  
 diff --git a/lib/usb/usbfunction.cpp b/lib/usb/usbfunction.cpp
-index 2cb3341..f8d6c5e 100644
+index 2cb33419..f8d6c5ea 100644
 --- a/lib/usb/usbfunction.cpp
 +++ b/lib/usb/usbfunction.cpp
 @@ -123,8 +123,8 @@ CString *CUSBFunction::GetInterfaceName () const
@@ -779,7 +780,7 @@ index 2cb3341..f8d6c5e 100644
  
  CUSBDevice *CUSBFunction::GetDevice (void) const
 diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
-index 4b2641b..206a326 100644
+index 4b2641b0..206a326e 100644
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
 @@ -31,7 +31,8 @@ CUSBHIDDevice::CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize)
@@ -807,7 +808,7 @@ index 4b2641b..206a326 100644
  
  	if (pURB->GetStatus () != 0)
 diff --git a/lib/usb/usbhostcontroller.cpp b/lib/usb/usbhostcontroller.cpp
-index 5fa62c5..a6343e9 100644
+index 5fa62c59..a6343e9c 100644
 --- a/lib/usb/usbhostcontroller.cpp
 +++ b/lib/usb/usbhostcontroller.cpp
 @@ -184,9 +184,37 @@ boolean CUSBHostController::UpdatePlugAndPlay (void)
@@ -849,7 +850,7 @@ index 5fa62c5..a6343e9 100644
  {
  	assert (m_bPlugAndPlay);
 diff --git a/lib/usb/usbmassdevice.cpp b/lib/usb/usbmassdevice.cpp
-index 952219f..63696c3 100644
+index 952219f7..63696c3f 100644
 --- a/lib/usb/usbmassdevice.cpp
 +++ b/lib/usb/usbmassdevice.cpp
 @@ -19,6 +19,7 @@
@@ -1103,7 +1104,7 @@ index 952219f..63696c3 100644
  	CUSBHostController *pHost = GetHost ();
  	assert (pHost != 0);
 diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
-index c1583c7..9a55139 100644
+index c1583c70..9a55139a 100644
 --- a/lib/usb/usbmidihost.cpp
 +++ b/lib/usb/usbmidihost.cpp
 @@ -26,9 +26,6 @@
@@ -1259,7 +1260,7 @@ index c1583c7..9a55139 100644
  
  void CUSBMIDIHostDevice::TimerStub (TKernelTimerHandle hTimer, void *pParam, void *pContext)
 diff --git a/lib/usb/usbmouse.cpp b/lib/usb/usbmouse.cpp
-index afc007f..14db713 100644
+index afc007f1..14db7130 100644
 --- a/lib/usb/usbmouse.cpp
 +++ b/lib/usb/usbmouse.cpp
 @@ -372,7 +372,7 @@ void CUSBMouseDevice::DecodeReport (void)
@@ -1272,7 +1273,7 @@ index afc007f..14db713 100644
  				{
  					item = itemIndexes[index];
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index 333a4e7..b6fc583 100644
+index 333a4e75..b6fc5837 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
 @@ -45,6 +45,8 @@ CUSBStandardHub::CUSBStandardHub (CUSBFunction *pFunction)
@@ -1625,7 +1626,7 @@ index 333a4e7..b6fc583 100644
  			else
  			{
 diff --git a/lib/usb/xhcicommandmanager.cpp b/lib/usb/xhcicommandmanager.cpp
-index d3dfea0..51a2732 100644
+index d3dfea09..51a27329 100644
 --- a/lib/usb/xhcicommandmanager.cpp
 +++ b/lib/usb/xhcicommandmanager.cpp
 @@ -135,6 +135,17 @@ int CXHCICommandManager::ResetEndpoint (u8 uchSlotID, u8 uchEndpointID)
@@ -1688,7 +1689,7 @@ index d3dfea0..51a2732 100644
  					    u8 uchSlotID)
  {
 diff --git a/lib/usb/xhcidevice.cpp b/lib/usb/xhcidevice.cpp
-index 764cb74..f80f325 100644
+index 764cb74d..f80f325a 100644
 --- a/lib/usb/xhcidevice.cpp
 +++ b/lib/usb/xhcidevice.cpp
 @@ -58,7 +58,8 @@ CXHCIDevice::CXHCIDevice (CInterruptSystem *pInterruptSystem, CTimer *pTimer, bo
@@ -1729,36 +1730,47 @@ index 764cb74..f80f325 100644
  {
  	assert (m_pMMIO != 0);
 diff --git a/lib/usb/xhciendpoint.cpp b/lib/usb/xhciendpoint.cpp
-index a845481..43bb5cc 100644
+index a845481e..2f3bdf29 100644
 --- a/lib/usb/xhciendpoint.cpp
 +++ b/lib/usb/xhciendpoint.cpp
-@@ -43,6 +43,12 @@ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, CXHCIDevice *pXHCIDevice)
+@@ -33,6 +33,8 @@
+ 
+ static const char From[] = "xhciep";
+ 
++static const unsigned MaxErrorsLogged = 3;	// MiniDexed: of one endpoint, in a row
++
+ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, CXHCIDevice *pXHCIDevice)
+ :	m_pDevice (pDevice),
+ 	m_pXHCIDevice (pXHCIDevice),
+@@ -43,6 +45,13 @@ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, CXHCIDevice *pXHCIDevice)
  	m_uchEndpointType (XHCI_EP_CONTEXT_EP_TYPE_CONTROL),
  	m_pURB {0, 0},
  	m_bTransferCompleted (TRUE),
 +	m_bHalted (FALSE),
 +	m_bInTransfer (FALSE),
 +	m_bGivenUp (FALSE),
++	m_nErrors (0),
 +	m_pResumeTRB (0),
 +	m_bResumeCycle (FALSE),
 +	m_nRecoverTicks (0),
  	m_pInputContextBuffer (0)
  {
  	m_pTransferRing = new CXHCIRing (XHCIRingTypeTransfer,
-@@ -69,6 +75,12 @@ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, const TUSBEndpointDescrip
+@@ -69,6 +78,13 @@ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, const TUSBEndpointDescrip
  	m_uchEndpointType (0),
  	m_pURB {0, 0},
  	m_bTransferCompleted (TRUE),
 +	m_bHalted (FALSE),
 +	m_bInTransfer (FALSE),
 +	m_bGivenUp (FALSE),
++	m_nErrors (0),
 +	m_pResumeTRB (0),
 +	m_bResumeCycle (FALSE),
 +	m_nRecoverTicks (0),
  	m_pInputContextBuffer (0)
  {
  	m_pTransferRing = new CXHCIRing (XHCIRingTypeTransfer,
-@@ -156,6 +168,19 @@ CXHCIEndpoint::~CXHCIEndpoint (void)
+@@ -156,6 +172,19 @@ CXHCIEndpoint::~CXHCIEndpoint (void)
  	assert (m_bTransferCompleted);
  	assert (m_pInputContextBuffer == 0);
  
@@ -1778,7 +1790,7 @@ index a845481..43bb5cc 100644
  	m_uchEndpointID = 0;
  
  	delete m_pTransferRing;
-@@ -187,7 +212,11 @@ boolean CXHCIEndpoint::SetMaxPacketSize (u32 nMaxPacketSize)
+@@ -187,7 +216,11 @@ boolean CXHCIEndpoint::SetMaxPacketSize (u32 nMaxPacketSize)
  		return TRUE;
  	}
  
@@ -1791,7 +1803,7 @@ index a845481..43bb5cc 100644
  	m_usMaxPacketSize = nMaxPacketSize;
  
  	TXHCIInputContext *pInputContext = GetInputContextSetMaxPacketSize ();
-@@ -210,11 +239,20 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)
+@@ -210,11 +243,20 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)
  
  	pURB->SetCompletionRoutine (CompletionRoutine, 0, this);
  
@@ -1812,7 +1824,7 @@ index a845481..43bb5cc 100644
  		return FALSE;
  	}
  
-@@ -229,13 +267,12 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)
+@@ -229,13 +271,12 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)
  			m_pDevice->DumpStatus ();
  #endif
  
@@ -1830,7 +1842,7 @@ index a845481..43bb5cc 100644
  		}
  
  #ifdef NO_BUSY_WAIT
-@@ -245,9 +282,42 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)
+@@ -245,9 +286,42 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)
  
  	DataMemBarrier ();
  
@@ -1873,7 +1885,7 @@ index a845481..43bb5cc 100644
  boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
  {
  	assert (pURB != 0);
-@@ -388,6 +458,11 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+@@ -388,6 +462,11 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
  
  	DataSyncBarrier ();
  
@@ -1885,7 +1897,7 @@ index a845481..43bb5cc 100644
  	assert (m_pDevice != 0);
  	assert (XHCI_IS_ENDPOINTID (m_uchEndpointID));
  	m_pMMIO->db_write32 (m_pDevice->GetSlotID (), XHCI_REG_DB_TARGET_EP0 + m_uchEndpointID-1);
-@@ -437,8 +512,7 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
+@@ -437,10 +516,10 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
  			CleanAndInvalidateDataCacheRange ((uintptr) pBuffer, nBufLen);
  		}
  
@@ -1894,11 +1906,16 @@ index a845481..43bb5cc 100644
 +		pURB->SetResultLen (nTransferLength <= nBufLen ? nBufLen - nTransferLength : 0);
  
  		pURB->SetStatus (1);
++		m_nErrors = 0;
  	}
-@@ -450,6 +524,42 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
+ 	else if (   uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_UNDERRUN
+ 		 || uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_OVERRUN)
+@@ -450,8 +529,49 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
  	}
  	else if (pURB->GetEndpoint ()->GetType () != EndpointTypeIsochronous)
  	{
+-		CLogger::Get ()->Write (From, LogWarning, "Transfer error %u on endpoint %u",
+-					(unsigned) uchCompletionCode, (unsigned) m_uchEndpointID);
 +		// MiniDexed: what the error was, and that it halted the endpoint
 +		switch (uchCompletionCode)
 +		{
@@ -1935,10 +1952,17 @@ index a845481..43bb5cc 100644
 +			m_pXHCIDevice->EndpointHalted ();
 +		}
 +
- 		CLogger::Get ()->Write (From, LogWarning, "Transfer error %u on endpoint %u",
- 					(unsigned) uchCompletionCode, (unsigned) m_uchEndpointID);
++		// (a device with no power, or a bad lead, fails twice a second)
++		if (++m_nErrors <= MaxErrorsLogged)
++		{
++			CLogger::Get ()->Write (From, LogWarning, "Transfer error %u on endpoint %u%s",
++						(unsigned) uchCompletionCode, (unsigned) m_uchEndpointID,
++						m_nErrors == MaxErrorsLogged ? " (again: the next are not logged)" : "");
++		}
  	}
-@@ -466,20 +576,122 @@ boolean CXHCIEndpoint::ResetFromHalted (void)
+ 
+ 	m_SpinLock.Acquire ();
+@@ -466,20 +586,125 @@ boolean CXHCIEndpoint::ResetFromHalted (void)
  {
  	assert (m_pXHCIDevice);
  	assert (m_pDevice);
@@ -2048,8 +2072,11 @@ index a845481..43bb5cc 100644
 +		return TRUE;
 +	}
 +
-+	CLogger::Get ()->Write (From, LogNotice, "Endpoint %u reset after an error",
-+				(unsigned) m_uchEndpointID);
++	if (m_nErrors <= MaxErrorsLogged)
++	{
++		CLogger::Get ()->Write (From, LogNotice, "Endpoint %u reset after an error",
++					(unsigned) m_uchEndpointID);
++	}
 +
 +	// a request made since the error
 +	m_SpinLock.Acquire ();
@@ -2067,7 +2094,7 @@ index a845481..43bb5cc 100644
  }
  
  #ifndef NDEBUG
-@@ -591,7 +803,7 @@ TXHCIInputContext *CXHCIEndpoint::GetInputContextConfigureEndpoint (void)
+@@ -591,7 +816,7 @@ TXHCIInputContext *CXHCIEndpoint::GetInputContextConfigureEndpoint (void)
  
  	assert (m_pTransferRing != 0);
  	pEPContext->TRDequeuePointer =
@@ -2077,7 +2104,7 @@ index a845481..43bb5cc 100644
  	pEPContext->EPType = m_uchEndpointType;
  	pEPContext->MaxPacketSize = m_usMaxPacketSize;
 diff --git a/lib/usb/xhcirootport.cpp b/lib/usb/xhcirootport.cpp
-index 3ac6776..cd18d12 100644
+index 3ac67762..cd18d124 100644
 --- a/lib/usb/xhcirootport.cpp
 +++ b/lib/usb/xhcirootport.cpp
 @@ -29,7 +29,8 @@ CXHCIRootPort::CXHCIRootPort (u8 uchPortID, CXHCIDevice *pXHCIDevice)
@@ -2144,7 +2171,7 @@ index 3ac6776..cd18d12 100644
  	if (   m_pXHCIDevice->IsPlugAndPlay ()
  	    && (nPortSC & XHCI_REG_OP_PORTS_PORTSC_CSC))
 diff --git a/lib/usb/xhcislotmanager.cpp b/lib/usb/xhcislotmanager.cpp
-index 5efde04..7906d2b 100644
+index 5efde043..7906d2bf 100644
 --- a/lib/usb/xhcislotmanager.cpp
 +++ b/lib/usb/xhcislotmanager.cpp
 @@ -80,19 +80,29 @@ void CXHCISlotManager::AssignDevice (u8 uchSlotID, CXHCIUSBDevice *pUSBDevice)
@@ -2181,7 +2208,7 @@ index 5efde04..7906d2b 100644
  {
  	assert (pScratchpadBufferArray != 0);
 diff --git a/lib/usb/xhciusbdevice.cpp b/lib/usb/xhciusbdevice.cpp
-index d7d4c2e..d61c56d 100644
+index d7d4c2e4..d61c56d9 100644
 --- a/lib/usb/xhciusbdevice.cpp
 +++ b/lib/usb/xhciusbdevice.cpp
 @@ -74,13 +74,22 @@ CXHCIUSBDevice::~CXHCIUSBDevice (void)

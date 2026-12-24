@@ -25,6 +25,7 @@ local lfs = require "lfs"
 local native = require "native"
 local perffile = require "perffile"
 local performance = require "performance"
+local synth = require "synth"
 local hash = require "tests.hash"
 
 local M = {}
@@ -159,6 +160,21 @@ function M.run(log)
       lfs.entries = entries
       check(tostring(told):find("not read to its end", 1, true) ~= nil, "performances: a folder half read: refused")
       check(names(folder) == "000001_Perf000001.lua 000002_Perf000002.lua", "performances: nothing written then")
+
+      -- a full bank: in the next with room (made if there is none), nothing loaded
+      local most, had, said = perffile.PerBank, names(perffile.Dir), nil
+      perffile.PerBank = 2
+      synth.set(1, "volume", 44)
+      performance.save_new("Room", function(ok, why) said = ok and why end)
+      settle()
+      perffile.PerBank = most
+      local other, at = performance.bank(), performance.where().path
+      check(other ~= bank and said == ("to bank %d %s"):format(other, performance.bank_name(other))
+            and at:find("_Room.lua", 1, true) ~= nil and synth.get(1, "volume") == 44,
+            "performances: a full bank: saved in another, told which")
+      os.remove(at)
+      if names(perffile.Dir) ~= had then lfs.rmdir(at:match("^(.*)/")) end
+      st.banks = perffile.list_banks()
 
       -- the current one deleted
       performance.bank_select(bank)

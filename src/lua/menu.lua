@@ -963,7 +963,7 @@ local function show_done(title, word, name, ask)
   local function done(ok, why)
     handle(Update)              -- (what it changed: a name, the list)
     M.message(title, ok and word or "Error",
-              ok and (name or asked:match("[^/]*$")) or tostring(why))
+              ok and (why or name or asked:match("[^/]*$")) or tostring(why))
   end
   asked, refused = ask(done)
   if not asked then done(nil, refused) end

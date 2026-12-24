@@ -145,10 +145,10 @@ function M.run(log)
   _G.test_set = nil
   check("settings: the script", scripts.load("t_set", [[
     local performance = require "performance"
-    test_set = { applied = 0 }
-    test_set.cfg = performance.script_settings("t_set", {
+    _G.test_set = { applied = 0 }
+    _G.test_set.cfg = performance.script_settings("t_set", {
       copies = { 0, 0, 7 }, rate = { 0.5, 0.1, 4 }, on = { false } },
-      function(cfg) test_set.applied, test_set.copies = test_set.applied + 1, cfg.copies end)
+      function(cfg) _G.test_set.applied, _G.test_set.copies = _G.test_set.applied + 1, cfg.copies end)
   ]]), true)
   local cfg = _G.test_set.cfg
   local function values() return ("%s %s %s"):format(cfg.copies, cfg.rate, tostring(cfg.on)) end

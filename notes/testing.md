@@ -108,6 +108,10 @@ The tools reach the Pi over the network: set `network.ftp = true` and
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 
+- **When the network is dead but the Pi is not:** serial MIDI still answers. The reboot SysEx is
+  `F0 7D 4D 44 0A 00 F7`, and Lua code can be sent as SysEx too (`docs/using_lua.md`), its answer
+  coming back the same way.
+
 **Rules, so the Pi stays reachable:** never write `wpa_supplicant.conf`, `firmware/`,
 `cmdline.txt` or the network settings; `config.txt` only with the card's own backed up
 and put back after (the HDMI tests: `hdmi.md`); settings changed for a test are
@@ -141,5 +145,18 @@ Its speed, latency and boot time are in `performance.md`.
   listener has sent one itself.) The boot takes 0.01 s longer.
 - **A display changed while running:** only ones that are not there, on I2C and SPI: each said
   so, the sound went on.
+
+- **A hostile network** (the bug hunt of 24 December 2026): clients that connect and go, garbage,
+  stalled transfers and shut ports on FTP, telnet, OSC and UDP, at once for three minutes. It
+  halted the older kernel twice; now nothing, and no sound lost. 575,000 MIDI messages over
+  RTP and UDP, some damaged: no note left on, none lost at 6,500 a second. An RTP client that vanishes
+  is let go after its minute, with its notes.
+- **USB errors on the Pi 4:** the hub's port power cut under a keyboard and a gamepad, up to
+  twice in a second, with MIDI streaming: each was set up again within a second or two.
+- **Lua that will not stop** (`while true do pcall(...) end`): ended at 10 s, no restart, the sound
+  went on.
+- **A panic with notes held:** the Pi restarted, its reason kept. (Not listened to: `open.md`.)
+- **A fault on Wi-Fi only the Pi shows:** QEMU has no Wi-Fi, so a change to its driver is known to
+  work only once `deploy.py try` has passed.
 
 What has not been tried, on the Pi or at all, is in `open.md`.
