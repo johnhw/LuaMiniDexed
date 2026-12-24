@@ -94,7 +94,8 @@
 --       notes were ended by a panic message (always handled, before any
 --       hook): All Sound Off or All Notes Off (cc 120, 123) on channel, or
 --       System Reset (channel and cc nil: every channel; the scripts are as
---       at boot by then: scripts.reset). Drop the notes held on channel. Not
+--       at boot by then: scripts.reset); or by a flood that lost note offs
+--       (nil too). Drop the notes held on channel. Not
 --       run for Reset All Controllers (cc 121), nor for an All Notes Off
 --       that midi.ignore_all_notes_off ignores: they end no note
 --   midi.out (device, data, n, cable)

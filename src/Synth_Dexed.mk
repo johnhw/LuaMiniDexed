@@ -13,7 +13,7 @@ CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
 # this order when make starts, before anything that includes dexed.h is
 # compiled (see patches/apply-synth-dexed.sh). What each is for:
 # notes/upstream_patches.md
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain filters morph extalg serial quick overdrive oversample,$(abspath patches/synth-dexed-$(p).diff))
+SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain filters morph extalg serial quick overdrive oversample pedals,$(abspath patches/synth-dexed-$(p).diff))
 SYNTH_DEXED_PATCHED := $(shell sh $(abspath patches/apply-synth-dexed.sh) \
 	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
 ifneq ($(SYNTH_DEXED_PATCHED),yes)

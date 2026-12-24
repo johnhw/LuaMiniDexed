@@ -254,13 +254,14 @@ end
 local ValidChannel = {}
 for _, ch in ipairs(channels.All) do ValidChannel[ch] = true end
 
--- A TG that changes channel with notes sounding: they are released, with
--- its pedals, for their note offs and pedal ups would come on the old
--- channel, which no longer reaches it (they would hang)
-local held_voice = ffi.new("unsigned[1]")
+-- A TG that changes channel, or the devices it hears (midi.tg_device): its
+-- notes are released, with its pedals, for their note offs and pedal ups
+-- would come where it no longer hears them (they would hang; a pedal down
+-- with no note sounding would hold every note to come).
+local held_voice, held_pedals = ffi.new("unsigned[1]"), ffi.new("unsigned[1]")
 local voice_held = ffi.new("md_voice")
-local function holding(tg)
-  local sounding = native.md_tg_voice_count(tg, held_voice)
+local function holding(tg)              -- (and held_pedals)
+  local sounding = native.md_tg_voice_count(tg, held_voice, held_pedals)
   if held_voice[0] > 0 then return true end             -- a key down (or sent, not yet applied)
   if sounding == 0 then return false end
   for i = 1, native.md_tg_voices(tg) do                      -- a note a pedal holds
@@ -268,17 +269,21 @@ local function holding(tg)
   end
   return false
 end
-local function release_notes(tg)
-  if not holding(tg) then return end
+function M.release_pedals(tg)
   local C = targets.Control
   for _, name in ipairs(targets.Pedals) do native.md_tg_control(tg, C[name], 0) end
-  native.md_tg_control(tg, C.notes_off, 0)
+end
+function M.release_notes(tg)
+  if not state(tg) then return end
+  local held = holding(tg)              -- (a release tail is not: it is not cut)
+  if held or held_pedals[0] ~= 0 then M.release_pedals(tg) end
+  if held then native.md_tg_control(tg, targets.Control.notes_off, 0) end
 end
 
 local function set_channel(tg, ch)
   if not ValidChannel[ch] then return end
   local s = state(tg)
-  if s and s.channel ~= nil and s.channel ~= ch then release_notes(tg) end
+  if s and s.channel ~= nil and s.channel ~= ch then M.release_notes(tg) end
   native.md_tg_midi_channel(tg, channels.engine(ch))
   if s then
     if ch == Omni and s.channel ~= Omni then s.prev_channel = s.channel end
@@ -1292,7 +1297,7 @@ function M.tg_state(tg) return tgs[tg] end
 -- key down
 local voice_down = ffi.new("unsigned[1]")
 function M.voice_count(tg)
-  local sounding = native.md_tg_voice_count(tg, voice_down)
+  local sounding = native.md_tg_voice_count(tg, voice_down, nil)
   return sounding, voice_down[0]
 end
 

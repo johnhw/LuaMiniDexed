@@ -56,6 +56,11 @@ unsigned CLuaAPI::GetTGEventsDropped (void)
 	return s_pEngine != 0 ? s_pEngine->GetEventsDropped () : 0;
 }
 
+volatile bool &CLuaAPI::TGEndLost (void)
+{
+	return CDexedAdapter::EndLost ();
+}
+
 // The number of active tone generators (0 before the synthesizer exists)
 unsigned md_tg_count (void)
 {
@@ -653,12 +658,13 @@ unsigned md_tg_voices (unsigned nTG)
 	return s_pSynth != 0 ? s_pEngine->GetVoices (nTG) : 0;
 }
 
-unsigned md_tg_voice_count (unsigned nTG, unsigned *pDown)
+unsigned md_tg_voice_count (unsigned nTG, unsigned *pDown, unsigned *pPedals)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	unsigned nDown = 0;
-	unsigned nSounding = s_pSynth != 0 ? s_pEngine->GetVoiceCount (nTG, nDown) : 0;
+	unsigned nDown = 0, nPedals = 0;
+	unsigned nSounding = s_pSynth != 0 ? s_pEngine->GetVoiceCount (nTG, nDown, nPedals) : 0;
 	if (pDown != 0) *pDown = nDown;
+	if (pPedals != 0) *pPedals = nPedals;
 	return nSounding;
 }
 

@@ -71,6 +71,7 @@ applies and still does what it says.
 | `synth-dexed-quick.diff` | Synth_Dexed | the DX7's algorithms on the msfa engine handed to the quick path (`src/audio/fm_fast.h`); a note's block and its start prepared with less work | the same output, bit for bit, in about a third less time a note, and half the time a key down, on a Pi 4 |
 | `synth-dexed-overdrive.diff` | Synth_Dexed | the TG's overdrive (`PluginFxDrive`), on its notes' sum, before the volume and the filter | a warm saturation, 0-60 dB; at 0 one test a chunk, and the output as it was (`tests/host/overdrive`, `test overdrive`) |
 | `synth-dexed-oversample.diff` | Synth_Dexed | the notes, the overdrive and the filter at 2 to 32 times the audio rate, and down to it again (`Dexed::getSamplesOver`, `PluginFxDown`); a feedback operator still hears itself a 1x sample late | less aliasing; at 1x one test a chunk, and the same samples: `oversampling.md` |
+| `synth-dexed-pedals.diff` | Synth_Dexed | a panic and all notes off end every voice, also a key held under a mono note; a pedal let go leaves a note its key or another pedal holds; a voice load keeps the pedals | after a panic in mono the next note let go fell back to the old key and hung; sostenuto up cut notes under the fingers; a program change with the pedal down lost it (`tests/host/tgqueue`) |
 
 ## How they are applied
 
