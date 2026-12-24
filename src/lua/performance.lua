@@ -16,6 +16,7 @@
 --   performance.select(id [, done])      load performance id of the bank listed
 --   performance.bank_select(b [, done])  list bank b (from 1); performance.first([done]):
 --                                and then load its first performance
+--   performance.reload([done])          load the current one's file again, as saved last
 --   performance.save_as(default [, done])   save to the current performance's
 --                                file, or as the default performance
 --   performance.save_new(name [, done])  save as a new file of the bank
@@ -221,7 +222,7 @@ end
 
 -- A performance is being loaded, or waits to be: the settings are part the
 -- old one's, part the new one's (so not to be kept: M.capture)
-local Loads = { apply = true, first = true, select = true, delete = true }      -- (delete: the first one)
+local Loads = { apply = true, reload = true, first = true, select = true, delete = true }      -- (delete: the first one)
 function M.loading()
   if startup or doing and Loads[doing.kind] then return true end
   for kind in pairs(Loads) do
@@ -242,6 +243,14 @@ end
 function M.bank_select(b, done)
   strace("perf_bank_set id=%u", b)
   request("bank", b, done)
+  return true
+end
+
+-- Loads the current performance's file again, as it was saved last: true, or
+-- nil and why (it has no file)
+function M.reload(done)
+  if not st.path then return nil, "the performance has no file yet" end
+  request("reload", true, done)
   return true
 end
 
@@ -1063,12 +1072,26 @@ local function do_apply(arg)
   return true
 end
 
+-- (the file of the performance playing, whatever bank is listed now)
+local function do_reload()
+  local file = tostring(st.path):match("[^/]*$")
+  local p, err = load_file(st.path)
+  if not p then                         -- (what plays plays on)
+    fault.warn(file, err)
+    return nil, err, true
+  end
+  apply(p)
+  ensure_playable()
+  return true
+end
+
 -- The kinds of request, in the order they are done: { kind, fn(argument) }
 -- (a bank select before a performance select: the performance is then
 -- the new bank's)
 M.Requests = {
   { "write", do_write },
   { "apply", do_apply },
+  { "reload", do_reload },
   { "save", do_save },          -- (true: as the default performance)
   { "save_new", do_save_new },
   { "bank", do_bank },
