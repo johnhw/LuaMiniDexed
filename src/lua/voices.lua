@@ -740,9 +740,14 @@ end
 function M.add(banks, data, name)
   -- the same bank again (a librarian sending it twice, a loop): the bank
   -- that has it (each was a new file, without end). (Lua's strings are
-  -- kept once each: comparing them is quick)
+  -- kept once each: comparing them is quick. Of the files not read yet, only
+  -- those written here before are: all of a big card's at once held up the
+  -- main loop, and the notes with it)
+  local ending = "_" .. name .. ".syx"
   for i = 1, banks.highest do
-    if banks.data[i] == data then return i end
+    local read = rawget(banks.data, i)
+    if not read and (banks.file[i] or ""):sub(-#ending) == ending then read = banks.data[i] end
+    if read == data then return i end
   end
   -- after the highest, else the first free; never bank 1, the built-in
   -- one (the first received on a card with no banks hid it)

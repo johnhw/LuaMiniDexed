@@ -16,6 +16,10 @@
 --   checkpoint     one asked for while a performance loads has all of it
 --   panic          loading a performance is no MIDI panic (which stops the
 --                  saving of a recording)
+--   wave           a script's wave loaded again with other harmonics plays them
+--   bank           a bank received is compared with those read, not with
+--                  every file on the card
+--   tuning         an MTS note change put back puts back the notes it moved
 --   delete         the current performance deleted, in a bank with no number
 --                  1: the bank's first is loaded; the last one: none is
 --
@@ -133,6 +137,48 @@ function M.run(log)
     passes(20)
     check("setting: a voice of the value moved", S.voice_get(1, "op3.level"), 99)
     modmatrix.remove(r)
+  end)
+
+  section("wave", function()
+    local hooks, waves = require "hooks", require "waves"
+    local id
+    local function define(h)
+      hooks.as("hunt5", function() id = assert(waves.define("hunt5", function() return h end)) end)
+      S.set_wave(1, 2, "hunt5")
+      return waves.table_keys()[N.md_tg_op_table_get(1, 2)]
+    end
+    local first = define { 1, 0.5 }
+    waves.release("hunt5")
+    local again = define { 1, 0, 0.9 }
+    S.set_wave(1, 2, "W1")
+    waves.release("hunt5")
+    check("wave: another table", first ~= nil and again ~= nil and first ~= again, true)
+  end)
+
+  section("bank", function()
+    local voices = require "voices"
+    local data, dir0 = ("\1"):rep(voices.BankSize), voices.Dir
+    local read = {}
+    local banks = { file = { "000001_a.syx", "000002_received.syx" }, dir = { "x", "x" }, highest = 2, count = 2,
+                    data = setmetatable({}, { __index = function(_, i) read[#read + 1] = i return i == 2 and data or nil end }) }
+    voices.Dir = "SD:/hunt5"                    -- (not there: nothing is written)
+    check("bank: the same one", voices.add(banks, data, "received"), 2)
+    voices.Dir = dir0
+    check("bank: the files read", table.concat(read, " "), "2")
+  end)
+
+  section("tuning", function()
+    local tuning, ffi = require "tuning", require "ffi"
+    tuning.set("all", nil)
+    local function note(n, to)                  -- note n tuned to note to
+      tuning.mts(ffi.new("uint8_t[12]", { 0xF0, 0x7F, 0x7F, 8, 2, 0, 1, n, to, 0, 0, 0xF7 }), 12)
+    end
+    local before64 = tuning.get(1)[64]
+    note(60, 72)
+    check("tuning: kept ascending", tuning.get(1)[64], tuning.get(1)[60])
+    note(60, 60)
+    check("tuning: put back", tuning.get(1)[64], before64)
+    tuning.start(config.current)
   end)
 
   -- Two banks of performances: { [bank] = { [number] = a TG's settings } }
