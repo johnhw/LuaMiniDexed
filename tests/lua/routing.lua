@@ -79,6 +79,11 @@ function M.run(log)
     return played(since, note)
   end
 
+  -- (QEMU translates the synth's code at the first note, which takes longer
+  -- than inject waits)
+  try(59)
+  wait_ms(60)
+
   check(midi.tg_device_text(1) == "", "any at first")
   check(try(60), "any: plays from umidi1")
   midi.tg_device(1, "umidi1")
