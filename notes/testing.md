@@ -134,5 +134,12 @@ Its speed, latency and boot time are in `performance.md`.
   after `boot.usb_settle`, and the pad was ignored once it was made unknown. (Nobody was at the
   Pi: the hub's port power switched, and Circle's `RemoveDeviceAt` called, from Lua over
   Telnet, at the addresses in the kernel's map.)
+- **mDNS from Lua** (24 December 2026), listened to from a PC: the messages and their times
+  as the C++ publisher's were; another host's claim answered with the animal's name in a second;
+  the name back after a full reset; the services withdrawn before a reboot by FTP, SysEx and
+  the console. (Windows' firewall lets the messages in only for a moment after the
+  listener has sent one itself.) The boot takes 0.01 s longer.
+- **A display changed while running:** only ones that are not there, on I2C and SPI: each said
+  so, the sound went on.
 
 What has not been tried, on the Pi or at all, is in `open.md`.
