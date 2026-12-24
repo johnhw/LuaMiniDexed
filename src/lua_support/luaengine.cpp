@@ -539,6 +539,12 @@ void CLuaEngine::Tick (void)
 		{
 			LOGWARN ("main.tick() was stopped by the watchdog; it goes on");
 
+			// (without the script that was running: it would hold up
+			// every pass)
+			BeginWatch (1);
+			CallFunction ("main", "interrupted", 0, 0);
+			EndWatch ();
+
 			return;
 		}
 
@@ -701,7 +707,7 @@ void CLuaEngine::Watchdog (void)
 	    || PastHardStop (nNow))
 	{
 		// set again every period: the code may catch the error and go on
-		lua_sethook (m_pState, StopHook, LUA_MASKCOUNT, 100);
+		lua_sethook (m_pState, StopHook, LUA_MASKCOUNT, StopCount (nNow));
 		lj_stop_c = 1;
 	}
 
@@ -709,6 +715,14 @@ void CLuaEngine::Watchdog (void)
 	{
 		reboot ();
 	}
+}
+
+// Lua's instructions to the next stop. Past the hard stop every one is
+// stopped: with 100, "while true do pcall (f) end" went on for ever, as each
+// error landed inside f again (RT-2)
+int CLuaEngine::StopCount (unsigned nNow) const
+{
+	return PastHardStop (nNow) ? 1 : 100;
 }
 
 // The stop hook set (or taken away) from the main thread with IRQs off: the
@@ -720,7 +734,7 @@ void CLuaEngine::SetHookSafely (lua_State *L, bool bStop)
 	EnterCritical (IRQ_LEVEL);
 	if (bStop)
 	{
-		lua_sethook (L, StopHook, LUA_MASKCOUNT, 100);
+		lua_sethook (L, StopHook, LUA_MASKCOUNT, s_pThis->StopCount (CTimer::GetClockTicks ()));
 	}
 	else
 	{
@@ -952,6 +966,37 @@ static bool InflateChecked (char *pDest, size_t nSize, const char *pStart, const
 	       && Hash (pDest, nSize) == (uint32_t) nHash;
 }
 
+// A module on the card may be compiled: an edited built-in one, and the
+// tests' (run with the watchdog off). Any other is user code, interpreted as
+// the scripts are, so that the watchdog can stop a loop in it (unless
+// scripts.Compile is set)
+static bool IsCompiled (lua_State *L, const char *pName)
+{
+	for (const TLuaModule *pModule = LuaEmbeddedModules; pModule->pName != 0; pModule++)
+	{
+		if (strcmp (pModule->pName, pName) == 0)
+		{
+			return true;
+		}
+	}
+	if (strncmp (pName, "tests.", 6) == 0)
+	{
+		return true;
+	}
+
+	int nTop = lua_gettop (L);
+	lua_getfield (L, LUA_REGISTRYINDEX, "_LOADED");
+	lua_getfield (L, -1, "scripts");
+	bool bCompile = false;
+	if (lua_istable (L, -1))
+	{
+		lua_getfield (L, -1, "Compile");
+		bCompile = lua_toboolean (L, -1) != 0;
+	}
+	lua_settop (L, nTop);
+	return bCompile;
+}
+
 // package.loaders entry: finds a module on the SD card (package.path, empty
 // in safe mode). One that does not load is logged and left to the built-in
 // searcher.
@@ -1005,6 +1050,10 @@ int CLuaEngine::SDSearcher (lua_State *L)
 	// could look like)
 	if (luaL_loadfilex (L, pPath, "t") == 0)
 	{
+		if (!IsCompiled (L, pName))
+		{
+			luaJIT_setmode (L, -1, LUAJIT_MODE_ALLFUNC | LUAJIT_MODE_OFF);
+		}
 		lua_pushstring (L, pPath);
 		lua_pushcclosure (L, CardModule, 2);	// the chunk, run by it
 		return 1;

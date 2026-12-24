@@ -77,7 +77,7 @@ private:
 
 	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
 	u64		m_nUSBStart;		// clock ticks (us): USBWanted
-	u64		m_nLastAutoReset;	// clock ticks (us), 0: none yet
+	bool		m_bAutoReset;		// LuaStopped() reset it, and it has not been stable since
 
 	// The chip's watchdog restarts the Pi when the main loop has not run
 	// for lua.watchdog_hardware seconds (a hang outside Lua's watchdog)

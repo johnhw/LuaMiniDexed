@@ -56,6 +56,9 @@
 --                                 letters, digits, _ and -)
 --   scripts.poll()                undoes the replacements that failed (a
 --                                 main-loop task: main.tasks)
+--   scripts.stopped(name)         the watchdog stopped it in a pass it held
+--                                 up (main.interrupted): it is unloaded, or
+--                                 the one it replaced comes back
 --   scripts.start(cfg)            the boot step: the settings, then M.Dir's
 --   scripts.configure(cfg)        the SysEx settings (live)
 --   scripts.sysex(device, data, n, cable)  a script SysEx message (midi.lua):
@@ -234,10 +237,13 @@ function M.unload(name)
   if not s then return nil, "not loaded: " .. tostring(name) end
   if s.unloading then return nil, name .. ": being unloaded" end        -- (by its own unload())
   s.unloading = true
-  if s.exports and type(s.exports.unload) == "function" then
-    -- (as the script's, so that what it does there is released with it)
-    hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload",
-               s.exports.unload)
+  if not s.stopped and s.exports then
+    -- (as the script's, so that what it does there is released with it; the
+    -- look for it too: the table's __index may fail)
+    hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload", function()
+      local unload = s.exports.unload
+      if type(unload) == "function" then unload() end
+    end)
   end
   undo[name] = nil              -- (a failure of this version: not of the next)
   release(name)
@@ -332,6 +338,19 @@ hooks.failed = function(owner, err)
   if s and s.previous and clock() - s.since < M.Probation * 1e6 then
     undo[owner] = err
   end
+end
+
+-- (its unload() is not run: it may be what held the pass up)
+function M.stopped(name)
+  local s = loaded[name]
+  local why = "held up the main loop, and was stopped by the watchdog: unloaded"
+  failure(name, why)
+  log.error("%s %s", name, why)
+  if not s then release(name) return end        -- (as it loaded)
+  local previous = s.previous and clock() - s.since < M.Probation * 1e6 and s.previous
+  s.unloading, s.stopped = nil, true
+  M.unload(name)
+  if previous then restore(previous) end
 end
 
 function M.poll()

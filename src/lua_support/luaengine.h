@@ -178,6 +178,7 @@ private:
 	bool PastHardStop (unsigned nNow) const;
 	static bool Stopped (lua_State *L);
 	static void SetHookSafely (lua_State *L, bool bStop);
+	int StopCount (unsigned nNow) const;
 	// A limit (us) as the clock, of 32 bits, can count it at this scale
 	// (lua.watchdog_reboot of 3600 s at the boot's 10 never came: E12)
 	bool IsStuck (void) const;

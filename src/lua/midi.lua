@@ -1029,6 +1029,12 @@ do
   end
 end
 
+-- After the watchdog stopped a pass (main.interrupted): what play and the
+-- hooks put back as they end
+function M.recover()
+  play_delay, depth, msg_depth = 0, 0, 0
+end
+
 -- midi.play's messages by channel (1-16), as everywhere in Lua
 local function status(kind, ch, what)
   if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= math.floor(ch) then

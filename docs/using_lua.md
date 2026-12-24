@@ -1524,9 +1524,15 @@ A broken script can't take the instrument down:
   If it was replacing a script, the old version is loaded again (see *Live coding*).
 - **Code that runs too long** (`lua.watchdog_stop`, 1 s by default) is stopped. For this,
   scripts run in LuaJIT's interpreter, not compiled (`scripts.Compile = false`): compiled
-  code is faster but the watchdog cannot stop a compiled loop. A script that needs the
+  code is faster but the watchdog cannot stop a compiled loop. So do the modules of your
+  own that they `require`. A script that needs the
   speed, and is trusted not to hang, can set `scripts.Compile = true` in
   `SD:/lua/startup.lua` (or `modules = { scripts = { Compile = true } }` in the settings).
+  Code that catches the error and goes on, or that waits in a loop for a file, is ended
+  once the main loop's pass has taken 10 s, and its script is unloaded.
+- **Files, input, exit:** close the files you open (`f:close()`): one left open may keep it from
+  being saved over. There is no standard input (`io.read()` gives nil), and `os.exit()`
+  is an error: a script ends by returning.
 - **All Notes Off and System Reset** always work, because they are handled before any
   script sees them. System Reset also unmutes, ends a performance load's fade out (one
   that failed part way left the output silent), puts the master volume back to its

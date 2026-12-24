@@ -11,6 +11,13 @@
 --
 --   main.start()               the boot: SD:/lua/startup.lua, then M.boot
 --   main.tick()                one pass of the main loop: M.tasks
+--   main.interrupted([owner])  the watchdog stopped a handler (or a
+--                              script) where nothing put back whose it was
+--                              (hooks.current: owner again): what was left
+--                              half done is put right, and a script goes
+--                              (scripts.stopped). C++ calls it after a
+--                              pass it stopped, tick after a part that
+--                              failed or left it so
 --   main.boot                  the boot steps, { name, fn(cfg) } (below)
 --   main.tasks                 the main loop's parts, { name, fn [, wait] }
 --   main.restore_modules()     lua.restore_modules (below)
@@ -407,6 +414,15 @@ M.tasks = {
 
 local function is_busy() return performance.busy() end
 
+function M.interrupted(owner)
+  local who = hooks.current
+  hooks.current = owner
+  call("sched", sched.recover)
+  call("midi", midi.recover)
+  call("logging", logging.recover)
+  if who and who ~= owner then call("scripts", scripts.stopped, who) end
+end
+
 function M.tick()
   local t0 = tonumber(native.md_clock_us())
   if last_end > 0 then
@@ -416,12 +432,16 @@ function M.tick()
   end
   tick_start = t0
   local busy = nil              -- performance.busy(), asked once a pass
+  local owner = hooks.current   -- (nil, but in a test that runs a pass)
   for _, task in ipairs(M.tasks) do
     if task.wait and busy == nil then
       local ok, b = call("performance", is_busy)
       busy = ok and b or false
     end
-    if not (task.wait and busy) then call(task[1], task[2]) end
+    if not (task.wait and busy) then
+      local ok = call(task[1], task[2])
+      if not ok or hooks.current ~= owner then M.interrupted(owner) end
+    end
   end
   last_end = tonumber(native.md_clock_us())
   loop.ticks = loop.ticks + 1
