@@ -35,7 +35,7 @@ LOGMODULE("serialmididevice");
 
 CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem *pInterrupt,
 				      CConfig *pConfig)
-:	CMIDIDevice (pSynthesizer),
+:	CMIDIDevice (pSynthesizer, TrackHeld),
 	m_pConfig (pConfig),
 	m_pSerial (0),
 	m_Parser (MessageHandler, this),
@@ -123,22 +123,35 @@ void CSerialMIDIDevice::Process (void)
 	}
 
 	Receive ();
+	ProcessSensing ();
 }
 
 void CSerialMIDIDevice::Receive (void)
 {
 	u8 Buffer[100];
 	int nResult;
+	bool bError = false;
 	while ((nResult = m_pSerial->Read (Buffer, sizeof Buffer)) != 0)
 	{
 		if (nResult < 0)
 		{
 			// (a framing or overrun error: the line's, not ours)
 			LOGDBG ("Serial.Read() error: %d", nResult);
+			bError = true;
 			continue;	// the error is cleared; read on
 		}
 
 		HandleRaw (MD_EV_BYTES, Buffer, nResult);
+	}
+
+	// Bytes were lost or wrong, among those just read: a note off may
+	// have been, and with running status all that follows would be read a
+	// byte out of step (offs as ons). As a USB error: what is held is let
+	// go, and the parser waits for a status byte.
+	if (bError)
+	{
+		m_Parser.Reset ();
+		ReleaseHeld ();
 	}
 }
 

@@ -81,6 +81,7 @@ void CRTPMIDIDevice::OnAppleMIDISessionEnd (void)
 void CRTPMIDIDevice::OnAppleMIDIPoll (void)
 {
 	ProcessSend (SendPassUs);
+	ProcessSensing ();
 }
 
 void CRTPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
@@ -101,7 +102,7 @@ void CRTPMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCab
 }
 
 CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer)
-:	CMIDIDevice (pSynthesizer, SendQueued | Network),
+:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld | Network),
 	m_pReceiver (nullptr),
 	m_pSendSocket (nullptr),
 	m_nDestPort (0),
@@ -163,6 +164,7 @@ void CUDPMIDIDevice::OnUDPMIDIDataReceived (const u8 *pData, size_t nSize)
 void CUDPMIDIDevice::OnUDPMIDIPoll (void)
 {
 	ProcessSend (SendPassUs);
+	ProcessSensing ();
 }
 
 void CUDPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)

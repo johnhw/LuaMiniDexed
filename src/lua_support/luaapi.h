@@ -307,6 +307,10 @@ extern "C"
 	/* The panics (CMiniDexed::Panic): FF, or CC 120, 121 or 123 */	\
 	X (void, md_midi_panic, (const uint8_t *pMessage, unsigned nLength)) \
 	X (void, md_midi_ignore_all_notes_off, (int bIgnore))		\
+	/* The notes and pedals this input holds let go, and what it moved */ \
+	/* at rest, as when it is unplugged (its link is down): 0: no such */ \
+	/* device */							\
+	X (int, md_midi_release, (const char *pDevice))			\
 	/* The reset SysEx from network MIDI (rtp, udp): taken or not */	\
 	X (void, md_midi_network_reset, (int bAllow))			\
 	X (void, md_tg_reset_controllers, (unsigned nTG))			\

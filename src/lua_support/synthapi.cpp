@@ -100,6 +100,12 @@ int md_midi_inject_packet (const char *pDevice, const uint8_t *pData, unsigned n
 	return CMIDIDevice::InjectPacket (pDevice, pData, nLength, nCable) ? 1 : 0;
 }
 
+int md_midi_release (const char *pDevice)
+{
+	if (pDevice == 0) return 0;
+	return CMIDIDevice::ReleaseDevice (pDevice) ? 1 : 0;
+}
+
 // MIDI thru route nRoute (from 1), from one device to another
 void md_midi_thru (unsigned nRoute, const char *pFrom, const char *pTo, unsigned nIgnore)
 {

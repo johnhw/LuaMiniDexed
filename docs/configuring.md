@@ -901,6 +901,16 @@ The device names are:
 - `udp`: MIDI over UDP;
 - `ukbd1`: a USB PC keyboard.
 
+When a device goes, what it left held is let go: its notes and pedals, and the pitch
+bend, mod wheel, breath, foot, expression and aftertouch it moved go back to rest. For
+USB that is when it is unplugged; for the network, when the network goes down (and for
+RTP-MIDI when its session ends, up to a minute after a sender that just disappears).
+A DIN lead pulled out says nothing, but most keyboards send active sensing: once one
+has, half a second of silence from it counts as unplugged (1.5 s for the network). A
+byte garbled on the serial line lets go too, as it may have been a note off. A
+keyboard that sends no active sensing is left alone: if its lead comes out with keys
+down, plug it in again and press them, or send a panic.
+
 The MIDI menu can also set the thru route, and so can each performance.
 
 | Setting | Default | Meaning |

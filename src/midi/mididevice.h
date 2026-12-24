@@ -40,7 +40,8 @@ public:
 	//               USB device sends from (USB, the network).
 	//   TrackHeld   the notes and pedals held down are noted, so that
 	//               ReleaseHeld can let go of them when the device goes
-	//               (USB unplugged, an RTP-MIDI session ended)
+	//               (USB unplugged, an RTP-MIDI session ended, its lead
+	//               pulled: ProcessSensing)
 	//   Network     anyone on the network can send to it (as
 	//               lua/scripts.lua's NetworkDevices)
 	static const unsigned SendQueued = 1, TrackHeld = 2, Network = 4;
@@ -77,6 +78,10 @@ public:
 	// if there is no such device.
 	static bool InjectRaw (const char *pDeviceName, const u8 *pData, size_t nLength);
 
+	// Lets go of what the device with this name holds (ReleaseHeld): its
+	// link is down (the network's: lua/net.lua). False if there is none.
+	static bool ReleaseDevice (const char *pDeviceName);
+
 	// Passes a transport packet (a USB MIDI packet's bytes) on a cable to
 	// the device with this name (for tests). Returns false if there is no
 	// such device or it has no packets.
@@ -108,9 +113,17 @@ protected:
 	// time). Task level only.
 	void ProcessSend (unsigned nMaxUs);
 
-	// TrackHeld: a note off and a pedal up for each held down, as if the
-	// device had sent them
-	void ReleaseHeld (void);
+	// TrackHeld: a note off and a pedal up for each held down, and the
+	// controllers it moved at rest, as if the device had sent them. nCables:
+	// a bit each. IRQ safe.
+	void ReleaseHeld (u16 nCables = 0xFFFF);
+
+	// TrackHeld: MIDI 1.0's active sensing. A sender of FE sends something
+	// at least every 300 ms: once a cable had one, silence on it for longer
+	// means its lead was pulled, and what it holds is let go. One that never
+	// sends FE is left alone. Task level, called often, and after what has
+	// come in was read (else the main loop held up looks like silence).
+	void ProcessSensing (void);
 
 private:
 	void NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable);
@@ -139,15 +152,19 @@ private:
 
 	// What the device holds down (TrackHeld), by cable and channel: the
 	// notes (a bit each) and the pedals (Pedals' bits). Written by the
-	// handler (USB: in the IRQ) and ReleaseHeld (when the device has gone,
-	// so nothing comes from it meanwhile).
+	// handler (USB: in the IRQ) and ReleaseHeld (with IRQs off).
 	static const unsigned MaxCables = 16, Channels = 16;
 	static const u8 Pedals[4];		// CC 64, 66, 67, 69
+	struct TController { u8 uchCC, uchRest; };
+	static const TController Controllers[4];	// CC 1, 2, 4, 11, and their values at rest
+	static const u8 MovedBend = 0x10, MovedPressure = 0x20;
 	struct THeld
 	{
 		u32 Notes[MaxCables][Channels][128 / 32];
 		u8 Pedals[MaxCables][Channels];
-		u8 Moved[MaxCables][Channels];	// 1: pitch bend off centre, 2: mod wheel up
+		u8 Moved[MaxCables][Channels];	// not at rest: Controllers' bits, MovedBend, MovedPressure
+		unsigned nLastTicks[MaxCables];	// the last message (kept if nSensing has the cable)
+		volatile u16 nSensing;		// the cables that sent an FE (a bit each)
 	};
 	THeld *m_pHeld;			// null without TrackHeld
 
