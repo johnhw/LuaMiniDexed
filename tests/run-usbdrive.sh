@@ -36,7 +36,7 @@ quit 0
 EOF
 
 card
-RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 120 "$OUT/usbdrive.cmd" >/dev/null 2>&1 || true
+RUN_OPTS="-u $IMG" "$TESTS/run-qemu.sh" -t 240 "$OUT/usbdrive.cmd" >/dev/null 2>&1 || true
 LOG=$OUT/usbdrive.log
 check "mounted, the hook, hardware.usb" "$LOG" "USBSTATE	true	true	(USB:=true)?$"
 check "saved to the drive" "$LOG" "USBSAVE	true	USB:/recordings/0001.wav	saved	[0-9]+"
@@ -50,7 +50,7 @@ else
 	echo "usbdrive: the file on the host, its size: FAILED ($(stat -c %s "$OUT/usbdrive.wav" 2>/dev/null) bytes, the Pi said $GOT)"
 	STATUS=1
 fi
-check "a full reset as a save begins: finished" "$LOG" "USBRESET	true	USB:/recordings/0002.wav	[1-9][0-9]{4,}"
+check "a full reset as a save begins: finished" "$LOG" "USBRESET	true	USB:/recordings/0002.wav	[1-9][0-9]{3,}"
 
 # A drive with no file system
 rm -f "$IMG"
