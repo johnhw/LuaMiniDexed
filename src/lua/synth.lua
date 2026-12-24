@@ -1041,7 +1041,7 @@ local reset_tgs                 -- (below: M.Bindings first)
 function M.boot(cfg)
   M.set_master_volume(cfg.sound.master_volume)
   require("fx").start(cfg)
-  if (MINIDEXED_START or 1) > 1 then reset_tgs() end
+  if (MINIDEXED_START or 1) > 1 then fault.call("synth: reset", reset_tgs) end
   for tg = 1, active do
     local s = tgs[tg]
     M.voice_select(tg, s.voice)
