@@ -319,8 +319,12 @@ network = {
 
 -- USB
 usb = {
-  gadget = false,    -- the Pi is a USB MIDI device
-  gadget_pin = nil,  -- held low, it chooses gadget mode; nil: none
+  gadget = false,              -- the Pi is a USB MIDI device
+  gadget_pin = nil,            -- held low, it chooses gadget mode; nil: none
+  gadget_vendor = 4617,        -- 1 to 65535; the USB ID a computer sees, its vendor half (0x1209: pid.codes)
+  gadget_product = 61507,      -- 1 to 65535; and its product half (0xF043: MiniDexed)
+  gadget_maker = "probonopd",  -- the maker's name it sees (letters without accents)
+  gadget_name = "MiniDexed",   -- the device's: what its MIDI port is called
 }
 
 -- USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC

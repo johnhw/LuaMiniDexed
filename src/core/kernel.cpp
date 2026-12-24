@@ -232,7 +232,7 @@ bool CKernel::Initialize (void)
 	if (bUSBGadgetMode)
 	{
 		// Run the USB stack in USB Gadget (device) mode
-		m_pUSB = new CUSBMiniDexedMIDIGadget (&mInterrupt);
+		m_pUSB = new CUSBMiniDexedMIDIGadget (&mInterrupt, &m_Config);
 	}
 	else
 #endif

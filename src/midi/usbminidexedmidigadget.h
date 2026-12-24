@@ -22,83 +22,41 @@
 #ifndef _usbminidexedmidigadget_h
 #define _usbminidexedmidigadget_h
 
-#if RASPPI==5
-#include <circle/sysconfig.h>
-#include <assert.h>
-
-#warning No support for USB Gadget Mode on RPI 5 yet
-class CUSBMiniDexedMIDIGadget
-{
-public:
-	CUSBMiniDexedMIDIGadget (CInterruptSystem *pInterruptSystem)
-	{
-	}
-
-	~CUSBMiniDexedMIDIGadget (void)
-	{
-	}
-};
-#else
+// (Circle has no gadget mode for a Pi 5)
+#if RASPPI!=5
 #include <circle/usb/gadget/usbmidigadget.h>
-#include <circle/usb/gadget/usbmidigadgetendpoint.h>
-#include <circle/sysconfig.h>
-#include <assert.h>
+#include "config.h"
 
+// The Pi as a USB MIDI device (usb.gadget), with the ID and the names the
+// settings give it
 class CUSBMiniDexedMIDIGadget : public CUSBMIDIGadget
 {
-private:
-	static const unsigned StringDescriptors = 3;
-	// (the manufacturer is upstream's: a host may know the device by it)
-	const char *const s_MiniDexedStringDescriptor[StringDescriptors] =
-	{
-		"\x04\x03\x09\x04",		// Language ID
-		"probonopd",
-		"MiniDexed"
-	};
-
 public:
-	CUSBMiniDexedMIDIGadget (CInterruptSystem *pInterruptSystem)
-	: CUSBMIDIGadget (pInterruptSystem)
+	CUSBMiniDexedMIDIGadget (CInterruptSystem *pInterruptSystem, const CConfig *pConfig)
+	:	CUSBMIDIGadget (pInterruptSystem, pConfig->GetUSBGadgetVendor (),
+				pConfig->GetUSBGadgetProduct ()),
+		m_pConfig (pConfig)
 	{
-	}
-
-	~CUSBMiniDexedMIDIGadget (void)
-	{
-		assert(0);
 	}
 
 protected:
-	// Override GetDescriptor from CUSBMIDIGadget.
-	// See CUSBMIDIGadget for details.
-	// This will only act on the DESCRIPTOR_STRING.
-	// All other descriptors are returned from USBMIDIGadget.
-	//
+	// (the strings: 0 the language, 1 the maker, 2 the name. Circle's buffer
+	// holds 39 characters, and asserts: config.lua lets 32 through)
 	const void *GetDescriptor (u16 wValue, u16 wIndex, size_t *pLength) override
 	{
-		assert (pLength);
-
-		u8 uchDescIndex = wValue & 0xFF;
-
-		switch (wValue >> 8)
+		switch (wValue)
 		{
-		case DESCRIPTOR_STRING:
-			if (!uchDescIndex)
-			{
-				*pLength = (u8) s_MiniDexedStringDescriptor[0][0];
-				return s_MiniDexedStringDescriptor[0];
-			}
-			else if (uchDescIndex < StringDescriptors)
-			{
-				return CUSBMIDIGadget::ToStringDescriptor (s_MiniDexedStringDescriptor[uchDescIndex], pLength);
-			}
-			break;
-
+		case DESCRIPTOR_STRING << 8 | 1:
+			return ToStringDescriptor (m_pConfig->GetUSBGadgetMaker (), pLength);
+		case DESCRIPTOR_STRING << 8 | 2:
+			return ToStringDescriptor (m_pConfig->GetUSBGadgetName (), pLength);
 		default:
-			break;
+			return CUSBMIDIGadget::GetDescriptor (wValue, wIndex, pLength);
 		}
-
-		return CUSBMIDIGadget::GetDescriptor(wValue, wIndex, pLength);
 	}
+
+private:
+	const CConfig *m_pConfig;
 };
 #endif
 

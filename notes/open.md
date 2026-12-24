@@ -102,9 +102,6 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## Ideas
 
-- **Gadget mode's USB ID and names from Lua:** the ID is `build.sh`'s and the names a computer
-  shows are in `usbminidexedmidigadget.h`. Two or three settings (`usb.gadget_id`,
-  `usb.gadget_name`), read at boot, given to the descriptors there.
 - **The table modes** (wavetable, phase distortion, waveshaper): designed in `synth.md`, the
   next piece of synth work.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.

@@ -43,6 +43,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - **One that lost its power,** or that a restart of the Pi left on, is started again and written whole: an I2C one within two seconds of answering, any of them at a full reset. An SSD1306 of 64 pixels shows all four rows.
   - **Quicker:** an HD44780 is written about 4 times quicker, and an SSD1306 is sent only what changed, so MIDI waits less for the display (checked against simulated displays, not yet on real ones).
 - **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions.
+- **USB gadget mode** (`usb.gadget`: the Pi as a USB MIDI device for a computer): the names the computer shows and the USB ID are settings.
 - **The menus are a table** (`layout.Menus`) that `SD:/lua/startup.lua` can reorder, rename and add to ([Using Lua](using_lua.md#a-menu-item)).
 - **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
 - **The patch editor** has a Phone layout for a small touch screen, starts in the layout that suits the window until you pick one, has a Flat theme (navy, cream, orange and coral), and Unison no longer asks first (Undo puts it back). It keeps the key curves, random pitch and pitch EG settings, and a performance's TGs past its eight, which it used to lose without a word.

@@ -948,6 +948,8 @@ The MIDI menu can also set the thru route, and so can each performance.
 | `midi.voice_dump_device` | `"ttyS1"` | Where those voice dumps go |
 | `usb.gadget` | `false` | `true`: the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), instead of a host for USB keyboards. Not on a Pi 5 |
 | `usb.gadget_pin` | not set | With `usb.gadget`, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode |
+| `usb.gadget_name`, `usb.gadget_maker` | `"MiniDexed"`, `"probonopd"` | In gadget mode, what the computer calls it (at most 32 letters, without accents) |
+| `usb.gadget_vendor`, `usb.gadget_product` | `0x1209`, `0xF043` | And its USB ID. A computer may remember a name by it: change the product half if a new name does not show |
 
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a
 voice or operator parameter, an effect's parameter. The MIDI menu has:

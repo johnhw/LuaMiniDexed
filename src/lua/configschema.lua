@@ -338,6 +338,10 @@ M.schema = {
 
   { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device" },
   { "usb.gadget_pin",                   "pin",    nil,          "held low, it chooses gadget mode; nil: none" },
+  { "usb.gadget_vendor",                "number", 0x1209,       "the USB ID a computer sees, its vendor half (0x1209: pid.codes)", min = 1, max = 0xFFFF },
+  { "usb.gadget_product",               "number", 0xF043,       "and its product half (0xF043: MiniDexed)", min = 1, max = 0xFFFF },
+  { "usb.gadget_maker",                 "string", "probonopd",  "the maker's name it sees (letters without accents)", max_length = 32 },
+  { "usb.gadget_name",                  "string", "MiniDexed",  "the device's: what its MIDI port is called", max_length = 32 },
   { "gamepad.enabled",                  "bool",   true,         "the buttons do what they are bound to (false: nothing; the sticks are still mod matrix sources)" },
   { "gamepad.bindings",                 "pad_bindings", NONE,   "over the default, e.g. { x = \"mute\", lb = \"cc:64\", a = \"note:60\", [\"y+start\"] = \"reset\", guide = false }: an action, \"note:N\", \"cc:N\" or false; \"held+button\" with another held" },
   { "gamepad.dead_zone",                "real",   0.12,         "of a stick's travel either side of the middle, read as 0", min = 0, max = 0.9 },

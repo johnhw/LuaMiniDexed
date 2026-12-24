@@ -94,6 +94,10 @@ public:
 	N  (BootUSBSettle,                "boot.usb_settle",                  60)	/* s: boot.mode iron */ \
 	B  (USBGadget,                    "usb.gadget",                       false) \
 	N  (USBGadgetPin,                 "usb.gadget_pin",                   0) \
+	N  (USBGadgetVendor,              "usb.gadget_vendor",                0x1209) \
+	N  (USBGadgetProduct,             "usb.gadget_product",               0xF043) \
+	S  (USBGadgetMaker,               "usb.gadget_maker",                 "probonopd") \
+	S  (USBGadgetName,                "usb.gadget_name",                  "MiniDexed") \
 	S  (SoundDevice,                  "sound.device",                     "pwm") \
 	N  (SampleRate,                   "sound.sample_rate",                48000) \
 	N  (ChunkSize,                    "sound.chunk_size",                 CONFIG_DEF_CHUNKSIZE) \
