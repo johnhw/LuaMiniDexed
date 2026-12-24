@@ -22,7 +22,7 @@ applies and still does what it says.
 |---|---|---|---|
 | `luajit-baremetal.diff` | LuaJIT | executable memory supplied by the kernel; a floor for the C stack; the watchdog can stop a pattern match | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask; recursion through C ran off the stack (no guard page), and a match that backtracks for ever runs in C, where the watchdog's hook never does |
 | `circle-emmc-highspeed.diff` | Circle | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` (`core/circle_stdlib_app.h`); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written (`notes/recording.md`, step 1) |
-| `circle-emmc-poll.diff` | Circle | the SD card polled every 10 ms while it starts, for 2 s at most | boot time: Circle waited 500 ms a poll; and for ever, in the main loop, for a card that fails while playing and never gets ready |
+| `circle-emmc-poll.diff` | Circle | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
 | `circle-tcp-ack.diff` | Circle | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
 | `circle-sound-underruns.diff` | Circle | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
 | `circle-log-lines.diff` | Circle | `CLogger::RegisterLineHandler`: each log line handed over with its severity and source | the HDMI console shows the log in panes, coloured by severity; Circle's logger offered only the text written to its device |
@@ -156,9 +156,7 @@ match `qemu/build.sh`):
 ### `circle-emmc-poll.diff`: the SD card polled every 10 ms
 
 **What:** while the card is still busy starting (ACMD41), Circle's SD driver waits
-10 ms between polls instead of 500 ms. This matches what Linux does. It gives up after
-2 s (the SD specification gives a card 1 s): a card reset after an error, which never got
-ready, held the main loop until the hardware watchdog restarted the Pi.
+10 ms between polls instead of 500 ms. This matches what Linux does.
 
 **Why:** boot time. Together with `NO_CALIBRATE_DELAY`, the kernel's own start-up before
 Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready at
