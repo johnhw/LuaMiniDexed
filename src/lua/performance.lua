@@ -118,7 +118,7 @@ end
 
 local function request(kind, arg, done)
   local was = pending[kind]
-  pending[kind] = { arg = arg, done = done, owner = hooks.owner_now() }
+  pending[kind] = { kind = kind, arg = arg, done = done, owner = hooks.owner_now() }
   if was then finish(was, nil, "another was asked for") end
 end
 
@@ -215,6 +215,17 @@ function M.busy()
   if #pending.write > 0 then return true end
   for kind in pairs(pending) do
     if kind ~= "write" then return true end
+  end
+  return false
+end
+
+-- A performance is being loaded, or waits to be: the settings are part the
+-- old one's, part the new one's (so not to be kept: M.capture)
+local Loads = { apply = true, first = true, select = true, delete = true }      -- (delete: the first one)
+function M.loading()
+  if startup or doing and Loads[doing.kind] then return true end
+  for kind in pairs(Loads) do
+    if pending[kind] then return true end
   end
   return false
 end
@@ -859,9 +870,13 @@ function M.load_tg(t, path, done)
   local tg
   tg, err = require("perfjson").read(text, "tg")
   if not tg then return nil, err end
-  local root = M.capture()
-  root.tg[t] = tg
-  return M.apply_table(root, nil, done)
+  -- (captured when its turn comes: not half of a performance being loaded)
+  request("apply", { function()
+    local root = M.capture()
+    root.tg[t] = tg
+    return root
+  end }, done)
+  return true
 end
 
 -- Applies a performance file's table (M.capture's, or one a script made),
@@ -1018,8 +1033,9 @@ local function do_write(w)
 end
 
 local function do_apply(arg)
-  local where = arg[2]
-  apply(prepare(arg[1], "performance"))
+  local root, where = arg[1], arg[2]
+  if type(root) == "function" then root = root() end    -- (M.load_tg)
+  apply(prepare(root, "performance"))
   ensure_playable()
   if where then
     if where.bank ~= st.bank then set_bank(where.bank) end
@@ -1048,7 +1064,7 @@ M.Requests = {
 local function next_job()
   if startup then
     startup = false
-    return {}, load_current
+    return { kind = "select" }, load_current
   end
   for _, r in ipairs(M.Requests) do
     local kind, fn = r[1], r[2]

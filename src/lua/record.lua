@@ -176,6 +176,20 @@ local function changed(state)
   if hooks.lists["record.changed"] then hooks.run("record.changed", state, M.status()) end
 end
 
+-- The performance as the recording starts, kept for its .lua file; one being
+-- loaded, once it is (part of each till then). turn: the recording it is for
+local patch_turn = 0
+local function take_patch(turn)
+  if turn ~= patch_turn then return end         -- (another has started)
+  local performance = require "performance"
+  if performance.loading() then
+    sched.after(20, take_patch, turn).keep = true
+    return
+  end
+  local ok, text = pcall(performance.text)
+  if ok then patch_text = text else log.warn("the patch: %s", tostring(text)) end
+end
+
 -- The recorder started (from empty), from the source set now: a change of
 -- record.source waits for the next start. Whether it started.
 local function begin()
@@ -188,11 +202,8 @@ local function begin()
   else
     recmidi.stop()
   end
-  patch_text = nil
-  if settings.patch then
-    local ok, text = pcall(function() return require("performance").text() end)
-    if ok then patch_text = text else log.warn("the patch: %s", tostring(text)) end
-  end
+  patch_text, patch_turn = nil, patch_turn + 1
+  if settings.patch then take_patch(patch_turn) end
   return native.md_record_start() == 1
 end
 
