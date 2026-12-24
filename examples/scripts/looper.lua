@@ -227,6 +227,9 @@ actions.register("loop", loop)
 actions.register("loop_stop", stop)
 actions.register("loop_clear", function() clear() show() end)
 
+-- The transport stopped: the beat stands still, and the loop's note offs with it
+hooks.on("tempo.stop", release)
+
 hooks.on("midi.panic", function(ch)
   for key, c in pairs(sounding) do      -- (the channel's notes ended already; all: ch nil)
     if ch == nil or c == ch then sounding[key] = nil end

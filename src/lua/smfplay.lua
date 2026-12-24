@@ -78,7 +78,7 @@ local band, rshift = bit.band, bit.rshift
 local M = {}
 
 M.Device = "player"             -- the device its messages come from, if the file names none
-M.MaxEvents = 200000            -- a bigger file is refused (memory)
+M.MaxEvents = 300000            -- a bigger file is refused (memory); a recording's has up to 262144
 M.Burst = 256                   -- events sent in one main-loop pass at most
 M.Tail = 2000                   -- ms recorded after the end (opts.record), for the release
 M.LeadIn = 100                  -- ms recorded before the start (opts.record): its first note
@@ -279,7 +279,10 @@ end
 local function send(e)
   local bytes = e[2]
   local status, d1, d2 = bytes:byte(1, 3)
-  down:message(e.place, status, d1, d2)
+  -- (an All Notes Off that the synthesizer ignores ends no notes)
+  if not (d1 == 123 and band(status, 0xF0) == 0xB0 and midi.settings.ignore_all_notes_off) then
+    down:message(e.place, status, d1, d2)
+  end
   if #bytes > 3 then
     input(e.device, bytes)
   else
