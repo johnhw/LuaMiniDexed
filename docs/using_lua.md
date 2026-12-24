@@ -534,8 +534,8 @@ modmatrix.route { source = "mod_wheel", target = "op2.amount", depth = 79, tg = 
 ```
 
 An LFO or a curve can be the source in the same way (see [Modulation](#modulation)).
-`synth.amount_offset(tg, op, x)` sets the offset directly. Loading a voice puts it back
-to 0.
+`synth.amount_offset(tg, op, x)` sets the offset directly. Loading a voice or a System
+Reset puts it back to 0.
 
 **A second LFO.** The voice's own LFO moves pitch and amplitude; a matrix LFO on
 `opN.gain` moves one operator's level, so a modulator's can sweep the brightness while

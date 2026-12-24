@@ -104,7 +104,9 @@ what a file means) is Lua's.
   (built-in modules only, no scripts); again, Lua stays stopped until the reset SysEx or
   button. There is no C++ fallback that plays notes (decision 6).
 - A full reset closes the Lua state and boots it again as at power on (0.3 s on a Pi 4);
-  the network and the console carry over.
+  the network and the console carry over. The engine keeps its state through it, so
+  `synth.boot` puts every TG setting back at its default before the start-up performance
+  (which may not load).
 - Lua's memory is capped below C++'s heap; running out restarts the Pi cleanly.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
   one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
