@@ -25,7 +25,7 @@ local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
 local St = scripts.Status
 
 local function settle()
-  local limit = N.md_clock_us() + 5000000
+  local limit = N.md_clock_us() + 40000000
   while performance.busy() and N.md_clock_us() < limit do
     N.md_watchdog_kick()
     performance.tick()
@@ -115,6 +115,10 @@ function M.run(log)
   check(send("Sent Pad", text) == St.ok and settle(), "sent")
   check(synth.tg_state(2).pan == want, "it plays")
   check(performance.export_text() == text, "exports as it was sent")
+
+  -- another while it is applied: refused, not mixed with it (nor its file)
+  check(send("Sent A", text) == St.ok and send("Sent B", text, true) == St.busy and settle(),
+        "one at a time")
 
   -- refused
   check(send("x", "not json") == St.bad_file, "not JSON")

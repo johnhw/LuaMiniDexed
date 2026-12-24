@@ -1362,7 +1362,7 @@ The numbers in the file names set the order. Program changes on
 A performance may also be a `.json` file (`000003_Pad.json`): the patch editor's
 format, [docs/editor_format.md](editor_format.md). It loads like any other, and
 saving it writes JSON again. Performance → Save → Export JSON writes the current
-performance to `SD:/export/NAME.json` for the editor; on the console,
+performance to `SD:/export/BANK_NUMBER_NAME.json` for the editor; on the console,
 `perf export PATH [TG]` writes it (or one TG), and `perf import PATH [TG]` applies
 a file (into one TG, for a TG file) without changing the current performance's file.
 

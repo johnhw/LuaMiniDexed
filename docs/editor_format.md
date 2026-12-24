@@ -109,7 +109,7 @@ not an effect parameter, or not a value of it: ignored`.
 - A `.json` file in a performance bank (`SD:/performance/001_Bank/000003_Pad.json`)
   is listed and loads like a `.lua` one. Saving it writes JSON again.
 - Performance → Save → Export JSON writes the current performance to
-  `SD:/export/NAME.json`.
+  `SD:/export/BANK_NUMBER_NAME.json`.
 - On the console:
   - `perf export PATH` writes the performance; `perf export PATH 3` writes
     TG 3 as a TG file.
