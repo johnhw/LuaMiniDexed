@@ -8,7 +8,7 @@ local settings = { network = { enabled = true, dhcp = true, mdns = true, hostnam
   syslog = false, telnet_port = 23, udp_midi_port = 1999, osc_port = 8000,
   ftp_user = "a", ftp_password = "b" } }
 
-local did, link, probe, conflict     -- what net.lua did; the stubs' state
+local did, link, probe, conflict, clock      -- what net.lua did; the stubs' state
 local function note(fmt, ...) did[#did + 1] = fmt:format(...) end
 local native = setmetatable({
   md_net_state = function() return 0 end,
@@ -20,6 +20,7 @@ local native = setmetatable({
 }, { __index = function() return function() return 1 end end })
 
 package.preload.native = function() return native end
+package.preload.sched = function() return { now = function() clock = clock + 1e5 return clock end } end
 package.preload.mdns = function()
   return {
     probe = function(name) note("probe %s", name) return true end,
@@ -52,7 +53,7 @@ end
 -- prepare(net) before it starts
 local function up(change, prepare)
   package.loaded.net = nil
-  did, link, probe, conflict = {}, true, "free", false
+  did, link, probe, conflict, clock = {}, true, "free", false, 0
   local was = {}
   for k, v in pairs(change) do was[k], settings.network[k] = settings.network[k], v end
   local net = require "net"
@@ -138,7 +139,31 @@ native.md_net_state = function() return 7 end
 up {}
 check("after a Lua reset", { "probe MiniDexed", "publish MiniDexed _apple-midi._udp 5004",
   "publish MiniDexed _ftp._tcp 21", "publish MiniDexed _telnet._tcp 23" })
+-- ... and with mDNS off, the link down and back: said all the same
+net = up { mdns = false }
+settings.network.mdns = false
+did, link = {}, false
+net.tick()
+link = true
+net.tick()
+check("after a Lua reset, no mDNS: the link back", { "unpublish MiniDexed", "net.up MiniDexed" })
+settings.network.mdns = true
 native.md_net_state = function() return 0 end
+
+-- A probe that never ends, or that fails: the services start all the same
+net = up({ ftp = false, rtp_midi = false }, function() probe = "running" end)
+settings.network.ftp, settings.network.rtp_midi = false, false
+for _ = 1, 10 do net.tick() end
+check("a probe under way", { "probe MiniDexed" })
+for _ = 1, 40 do net.tick() end
+check("a probe that never ends", { "telnet 23", "publish MiniDexed _telnet._tcp 23", "net.up MiniDexed" })
+local mdns = require "mdns"
+local real = mdns.probe
+mdns.probe = function() error "x" end
+up { ftp = false, rtp_midi = false }
+check("a probe that fails", { "fault mdns", "telnet 23", "publish MiniDexed _telnet._tcp 23", "net.up MiniDexed" })
+mdns.probe = real
+settings.network.ftp, settings.network.rtp_midi = true, true
 
 -- The name another host's: the animal
 net = up({ ftp = false, telnet = false }, function() probe = "taken" end)

@@ -1,7 +1,7 @@
 # The demo (debug.demo, set by tests/run-debug.sh) plays; a note on stops
 # it (C#: a note the scale does not have). Then the log levels.
 trace synth on
-wait 1500
+wait 2500
 midi 90 3d 64
 wait 600
 midi 80 3d 00

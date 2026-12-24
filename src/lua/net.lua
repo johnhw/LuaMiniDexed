@@ -35,6 +35,7 @@ local hooks = require "hooks"
 local log = require("util").logger("net")
 local hardware = require "hardware"
 local mdns = require "mdns"
+local sched = require "sched"
 
 local M = {}
 
@@ -120,7 +121,8 @@ local started = false           -- the network device is started
 local init = false              -- the services have been started
 local ready = false             -- the network is up
 local chosen = nil              -- the mDNS name chosen (NET-8)
-local naming = nil              -- choosing one: { names, i, asked }
+local naming = nil              -- choosing one: { names, i, asked (us) }
+M.ProbeLimit = 3                -- s a probe may take (then: as free; the services wait for it)
 local again = false             -- Lua was reset with the network up: a name, and published
 
 -- The names a unit tries, in order: the hostname (as a DNS label: letters,
@@ -240,11 +242,13 @@ local function choose(from)
   end
   local name = naming.names[naming.i]
   if not naming.asked then
-    naming.asked = true
-    if mdns.probe(name) then return false end   -- (it cannot be asked: as free)
+    naming.asked = sched.now()
+    -- (one that fails, or cannot ask, must not keep FTP and telnet from starting)
+    local ok, asking = fault.call("mdns", mdns.probe, name)
+    if ok and asking then return false end
   end
   local state = mdns.probe_state()
-  if state == "running" then return false end
+  if state == "running" and sched.now() - naming.asked < M.ProbeLimit * 1e6 then return false end
   if state == "taken" and naming.i < #naming.names then
     log("%s.local is another host's: trying %s.local", name, naming.names[naming.i + 1])
     naming.i, naming.asked = naming.i + 1, nil
@@ -256,7 +260,7 @@ local function choose(from)
   local first = naming.names[1]
   naming = nil
   chosen = name
-  mdns.claim(name)
+  fault.call("mdns", mdns.claim, name)
   if name ~= first then
     log.warn("%s.local was another host's: this unit is %s.local", first, name)
   else
@@ -296,7 +300,7 @@ function M.start(settings)
     init = bit.band(state, 2) ~= 0
     ready = bit.band(state, 4) ~= 0
     log("the network is already started")
-    again = init
+    again = init and cfg.network.mdns
     return started
   end
   if not cfg.network.enabled then
@@ -330,7 +334,7 @@ function M.tick()
     if cfg.network.mdns and not chosen and not choose() then return end
     start_services()
   end
-  if again and running and cfg.network.mdns and choose() then
+  if again and running and choose() then
     again = false
     publish_all()
   end
@@ -348,8 +352,8 @@ function M.tick()
     log("the network is up again")
     ready = true
     native.md_net_ready(1, 1)
-    if not renaming and not again then  -- (else rename does both, under the new name)
-      publish_all()
+    if not renaming then                -- (else rename does both, under the new name)
+      if not again then publish_all() end
       hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
     end
   end
