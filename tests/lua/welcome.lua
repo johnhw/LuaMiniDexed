@@ -77,6 +77,8 @@ function M.run(log)
   display.set_size(16, 2)
   view.views = 0
   menu.WelcomeQuiet = 30
+  local debounce = buttons.DebounceMs
+  buttons.DebounceMs = 2                        -- (its clicks are shorter than the quiet time)
   local function take()
     local s = table.concat(sent)
     sent = {}
@@ -157,10 +159,10 @@ function M.run(log)
   ui.configure(cfg)
   local function click()
     inject(0xB0, ButtonCC, 127)
-    wait(buttons.DebounceMs + 5)
+    wait(5)
     ui.tick()
     inject(0xB0, ButtonCC, 0)
-    wait(buttons.DebounceMs + 5)
+    wait(5)
     ui.tick()
     menu.tick()
   end
@@ -255,6 +257,7 @@ function M.run(log)
 
   -- As it was
   menu.WelcomeQuiet, view.views = quiet, views
+  buttons.DebounceMs = debounce
   display.set_size(nil)
   display.raw, display.Coalesce, display.Diff = raw, coalesce, diff
   menu.event("home")
