@@ -917,6 +917,13 @@ local function do_save_new(name)
   return true
 end
 
+-- The number of the bank's first performance, or nil
+local function first_valid()
+  for i = 1, perf.PerBank do
+    if valid(i) then return i end
+  end
+end
+
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
 local function do_delete(arg)
@@ -937,7 +944,6 @@ local function do_delete(arg)
   yield("remove file")
 
   local current = path == st.path
-  if current then set_performance(1) end
   st.perfs.names[id], st.perfs.files[id] = nil, nil
   if id == st.perfs.last then
     -- the one before it that is there
@@ -947,7 +953,15 @@ local function do_delete(arg)
     end
     st.perfs.last = last
   end
-  if current then load_current() end            -- (else the one playing stays, edits and all)
+  if current then                               -- (else the one playing stays, edits and all)
+    local first = first_valid()
+    if first then
+      set_performance(first)
+      load_current()
+    else                        -- (none left: what plays plays on, with no file)
+      st.path = nil
+    end
+  end
   return true
 end
 
@@ -984,10 +998,7 @@ end
 -- The first performance of the bank listed, unless one was asked for meanwhile
 local function do_first()
   if pending.select then return nil, "another was asked for", true end
-  local id = 1
-  for i = 1, perf.PerBank do
-    if valid(i) then id = i break end
-  end
+  local id = first_valid() or 1
   strace("perf_set id=%u", id)
   return do_select(id)
 end
