@@ -1,0 +1,75 @@
+diff --git a/lib/i2cmaster-rp1.cpp b/lib/i2cmaster-rp1.cpp
+index 31023be..575a8e2 100644
+--- a/lib/i2cmaster-rp1.cpp
++++ b/lib/i2cmaster-rp1.cpp
+@@ -148,6 +148,33 @@ static unsigned s_GPIOConfig[DEVICES][CONFIGS][GPIOS] =
+ 
+ #define ALT_FUNC(device, config)	GPIOModeAlternateFunction3
+ 
++// MiniDexed: as i2cmaster.cpp's: a bus held low, or a device that stretches the
++// clock for good, costs one transfer's limit (20 ms and twice its bytes' time;
++// it was half a second each time), then each transfer to that address fails at
++// once for a second
++static const unsigned BaseTimeoutUs = 20000;
++static const unsigned StuckHoldUs = 1000000;
++static unsigned s_nStuckSince[DEVICES][128];
++static boolean s_bStuck[DEVICES][128];
++
++static void SetStuck (unsigned nDevice, u8 ucAddress)
++{
++	s_bStuck[nDevice][ucAddress & 0x7F] = TRUE;
++	s_nStuckSince[nDevice][ucAddress & 0x7F] = CTimer::GetClockTicks ();
++}
++
++static boolean BusStuck (unsigned nDevice, u8 ucAddress)
++{
++	boolean &bStuck = s_bStuck[nDevice][ucAddress & 0x7F];
++	if (   bStuck
++	    && CTimer::GetClockTicks () - s_nStuckSince[nDevice][ucAddress & 0x7F] >= StuckHoldUs)
++	{
++		bStuck = FALSE;
++	}
++
++	return bStuck;
++}
++
+ CI2CMaster::CI2CMaster (unsigned nDevice, boolean bFastMode, unsigned nConfig)
+ :	m_nDevice (nDevice),
+ 	m_nBaseAddress (0),
+@@ -341,6 +368,15 @@ boolean CI2CMaster::DisableAdapter (void)
+ 
+ int CI2CMaster::Transfer (boolean bRead, u8 ucAddress, void *pBuffer, unsigned nCount)
+ {
++	if (BusStuck (m_nDevice, ucAddress))		// MiniDexed
++	{
++		return -I2C_MASTER_TIMEOUT;
++	}
++
++	const unsigned nLimitUs =   BaseTimeoutUs
++				  + nCount * (20000000 / (m_BusTimings.bus_freq_hz > 0
++							  ? m_BusTimings.bus_freq_hz : 100000));
++
+ 	m_bRead = bRead;
+ 	m_pRXBufferPtr = m_pTXBufferPtr = static_cast<u8 *> (pBuffer);
+ 	m_nRXBufferLen = m_nTXBufferLen = nCount;
+@@ -350,6 +386,8 @@ int CI2CMaster::Transfer (boolean bRead, u8 ucAddress, void *pBuffer, unsigned n
+ 	int ret = wait_bus_not_busy ();
+ 	if (ret)
+ 	{
++		SetStuck (m_nDevice, ucAddress);
++
+ 		return ret;
+ 	}
+ 
+@@ -358,8 +396,10 @@ int CI2CMaster::Transfer (boolean bRead, u8 ucAddress, void *pBuffer, unsigned n
+ 	unsigned nStartTicks = CTimer::GetClockTicks ();
+ 	while (1)
+ 	{
+-		if (CTimer::GetClockTicks () - nStartTicks >= CLOCKHZ/2)
++		if (CTimer::GetClockTicks () - nStartTicks >= nLimitUs)
+ 		{
++			SetStuck (m_nDevice, ucAddress);
++
+ 			// TODO: Recover bus
+ 
+ 			m_nResult = -I2C_MASTER_TIMEOUT;
