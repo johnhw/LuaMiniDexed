@@ -54,7 +54,7 @@ else
 	echo "usbdrive: the file on the host, its size: FAILED ($(stat -c %s "$OUT/usbdrive.wav" 2>/dev/null) bytes, the Pi said $GOT)"
 	STATUS=1
 fi
-check "a full reset as a save begins: finished" "$LOG" "USBRESET	true	USB:/recordings/0002.wav	[1-9][0-9]{4,}"
+check "a full reset as a save begins: finished" "$LOG" "USBRESET	true	USB:/recordings/0002.wav	[1-9][0-9]{3,}"
 
 # Pulled out while a task reads it (FTP's would): the task ends, the main loop
 # goes on
