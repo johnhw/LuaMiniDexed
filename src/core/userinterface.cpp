@@ -21,7 +21,10 @@
 #include "trace.h"
 #include "luaapi.h"
 #include "encoder.h"
+#include "luaengine.h"
+#include "gpio.h"
 #include <circle/string.h>
+#include <initializer_list>
 #include <string.h>
 #include <assert.h>
 
@@ -35,7 +38,6 @@ CUserInterface::CUserInterface (CGPIOManager *pGPIOManager, CI2CMaster *pI2CMast
 	m_nLCDChunk (100),
 	m_nLCDQueued (0)
 {
-	memset (&m_Spec, 0, sizeof m_Spec);
 	CControlEncoder::Initialize (pGPIOManager);
 }
 
@@ -60,12 +62,18 @@ void CUserInterface::CloseDisplay (void)
 	m_pLCD = 0;
 	delete m_pST7789Display;
 	m_pST7789Display = 0;
-	memset (&m_Spec, 0, sizeof m_Spec);
 }
 
-static const int DisplayNotFound = -1, DisplayNoSPI = -2, DisplayWrong = -3;
+static const int DisplayNotFound = -1, DisplayNoSPI = -2, DisplayWrong = -3, DisplayTaken = -4;
 
 static bool IsPin (unsigned nPin)	{ return nPin < GPIO_PINS; }	// (Circle asserts)
+
+// The reset button's and the fault LED's pins are C++'s from the boot on: a display
+// on the button's held it down (a full reset 3 s later)
+static bool IsTaken (unsigned nPin)
+{
+	return nPin != 0 && (nPin == CLuaEngine::Get ()->GetResetPin () || nPin == CFaultLED::GetPin ());
+}
 
 // (Circle's character devices assert a size over these)
 static bool IsSize (const md_display_spec &S)
@@ -76,17 +84,14 @@ static bool IsSize (const md_display_spec &S)
 
 int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
 {
-	if (pSpec != 0 && m_pLCD != 0 && memcmp (pSpec, &m_Spec, sizeof m_Spec) == 0)
-	{
-		return 1;
-	}
-	CloseDisplay ();
+	CloseDisplay ();			// (the same one too: it may have lost its power)
 	if (pSpec == 0)
 	{
 		return 1;
 	}
 
 	const md_display_spec &S = *pSpec;
+	bool bStarted = false;
 	switch (S.kind)
 	{
 	case MD_DISPLAY_HD44780:
@@ -97,7 +102,8 @@ int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
 		}
 		if (S.i2c_address != 0)
 		{
-			m_pLCD = new CHD44780Device (m_pI2CMaster, S.i2c_address, S.columns, S.rows);
+			bStarted = StartDevice (new CHD44780Device (m_pI2CMaster, S.i2c_address,
+								    S.columns, S.rows));
 			break;
 		}
 		if (   !IsPin (S.data[0]) || !IsPin (S.data[1]) || !IsPin (S.data[2]) || !IsPin (S.data[3])
@@ -105,8 +111,17 @@ int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
 		{
 			return DisplayWrong;
 		}
-		m_pLCD = new CHD44780Device (S.columns, S.rows, S.data[0], S.data[1], S.data[2], S.data[3],
-					     S.enable, S.register_select, S.read_write);
+		for (unsigned nPin : { S.data[0], S.data[1], S.data[2], S.data[3],
+				       S.enable, S.register_select, S.read_write })
+		{
+			if (IsTaken (nPin))
+			{
+				return DisplayTaken;
+			}
+		}
+		bStarted = StartDevice (new CHD44780Device (S.columns, S.rows,
+							    S.data[0], S.data[1], S.data[2], S.data[3],
+							    S.enable, S.register_select, S.read_write));
 		break;
 
 	case MD_DISPLAY_SSD1306:
@@ -115,8 +130,8 @@ int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
 		{
 			return DisplayWrong;
 		}
-		m_pLCD = new CSSD1306Device (S.width, S.height, m_pI2CMaster, S.i2c_address,
-					     S.rotate != 0, S.mirror != 0);
+		bStarted = StartDevice (new CSSD1306Device (S.width, S.height, m_pI2CMaster, S.i2c_address,
+							    S.rotate != 0, S.mirror != 0));
 		break;
 
 	case MD_DISPLAY_ST7789: {
@@ -126,24 +141,24 @@ int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
 			CloseDisplay ();
 			return nResult;
 		}
+		bStarted = true;
 		} break;
 
 	default:
 		return DisplayWrong;
 	}
 
-	if (!m_pLCD->Initialize ())
+	if (!bStarted)
 	{
 		CloseDisplay ();
 		return DisplayNotFound;
 	}
 	m_pLCDBuffered = new CWriteBufferDevice (m_pLCD);
-	memcpy (&m_Spec, &S, sizeof m_Spec);	// (its padding too: compared whole)
 
 	return 1;
 }
 
-// The SPI display, and the character device on it (OpenDisplay starts that)
+// The SPI display, and the character device on it
 int CUserInterface::StartST7789 (const md_display_spec &S)
 {
 	static const unsigned MaxPixels = 480;		// (a side; the driver takes w x h x 2 bytes)
@@ -152,6 +167,10 @@ int CUserInterface::StartST7789 (const md_display_spec &S)
 	    || S.width == 0 || S.width > MaxPixels || S.height == 0 || S.height > MaxPixels)
 	{
 		return DisplayWrong;
+	}
+	if (IsTaken (S.dc) || IsTaken (S.reset) || IsTaken (S.backlight))
+	{
+		return DisplayTaken;
 	}
 	if (m_pSPIMaster == 0)
 	{
@@ -168,10 +187,8 @@ int CUserInterface::StartST7789 (const md_display_spec &S)
 	}
 	m_pST7789Display->SetRotation (S.rotation);
 	bool bLargeFont = S.small_font == 0;
-	m_pLCD = new CST7789Device (m_pSPIMaster, m_pST7789Display, S.columns, S.rows, Font8x16,
-				    bLargeFont, bLargeFont);
-
-	return 1;
+	return StartDevice (new CST7789Device (m_pSPIMaster, m_pST7789Display, S.columns, S.rows, Font8x16,
+					       bLargeFont, bLargeFont)) ? 1 : DisplayNotFound;
 }
 
 void CUserInterface::Process (void)

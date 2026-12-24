@@ -9,7 +9,12 @@
 // lead): each cell must then hold what it held or its new character, never
 // another's; and the same run again must put it right.
 //
-// Usage: hd44780-test COLUMNS ROWS STEPS SEED [lossy]
+// With "restart" (the patched driver, built with PATCHED): a display left in any
+// state (after power on, in use, a transfer cut at any byte), then a driver new
+// to it, as after a restart that left the display its power: what it then writes
+// must show. And HasFailed must tell a transfer that was not taken.
+//
+// Usage: hd44780-test COLUMNS ROWS STEPS SEED [lossy|restart]
 #include "hd44780device.h"
 #include <stdio.h>
 #include <string.h>
@@ -20,6 +25,7 @@ unsigned long g_nDelayUs = 0;
 struct Sim : CI2CMaster {
 	double bus_us = 0; unsigned long transfers = 0, bytes = 0;
 	int fail = 0;			// the transfer from now that is lost (0: none)
+	unsigned cut = 0;		// ... after so many of its bytes
 	bool en = false, mode8 = true, two_lines = false, have_high = false, cgram = false;
 	u8 high = 0, ac = 0; u8 ddram[128]; u8 cg[64];
 	double last_done = -1e9, min_gap = 1e9, clear_gap = 1e9; bool last_clear = false;
@@ -41,7 +47,7 @@ struct Sim : CI2CMaster {
 		if (rs) { if (cgram) cg[ac] = v; else ddram[ac & 0x7F] = v; incr (); }
 		else if (v & 0x80) { ac = v & 0x7F; cgram = false; }
 		else if (v & 0x40) { ac = v & 0x3F; cgram = true; }
-		else if (v & 0x20) { if (!(v & 0x10)) mode8 = false; two_lines = v & 0x08; }
+		else if (v & 0x20) { mode8 = v & 0x10; two_lines = v & 0x08; }
 		else if (v == 0x01) { memset (ddram, ' ', sizeof ddram); ac = 0; cgram = false; last_clear = true; }
 		last_done = t;
 	}
@@ -52,7 +58,8 @@ struct Sim : CI2CMaster {
 		have_high = false; exec ((high << 4) | nib, rs, t);
 	}
 	int Write (u8, const void *p, unsigned n) override {
-		if (fail != 0 && --fail == 0) return -1;
+		bool bFail = fail != 0 && --fail == 0;
+		if (bFail) n = cut < n ? cut : n;
 		transfers++; bytes += n;
 		double start = now ();
 		const u8 *b = (const u8 *) p;
@@ -63,7 +70,7 @@ struct Sim : CI2CMaster {
 			en = e;
 		}
 		bus_us += (1 + n) * 22.5 + 5;		// + start/stop and the driver's own time
-		return n;
+		return bFail ? -1 : (int) n;
 	}
 };
 
@@ -105,9 +112,47 @@ static int lossy (unsigned cols, unsigned rows, unsigned steps, std::mt19937 &rn
 	return 0;
 }
 
+#ifdef PATCHED
+static int restart (unsigned cols, unsigned rows, unsigned steps, std::mt19937 &rng) {
+	Sim sim;
+	for (unsigned k = 0; k < steps; k++) {
+		// (never deleted: its destructor would put the display back into 8-bit mode)
+		CHD44780Device *lcd = new CHD44780Device (&sim, 0x27, cols, rows);
+		lcd->Initialize ();
+		std::string s = "\x1b[H\x1b[J\x1b[?25l\x1b" "d+\x1b[H", now;
+		for (unsigned i = 0; i < cols * rows; i++) now += (char) ('!' + rng () % 94);
+		s += now;
+		lcd->Write (s.data (), s.size ());
+		for (unsigned i = 0; i < cols * rows; i++) {
+			char c = sim.ddram[addr (i % cols, i / cols, cols)];
+			if (c == now[i]) continue;
+			printf ("start %u: column %u, row %u: '%c', written '%c'\n", k, i % cols, i / cols, c, now[i]);
+			return 1;
+		}
+		if (lcd->HasFailed ()) { printf ("start %u: failed, but nothing was lost\n", k); return 1; }
+		switch (rng () % 3) {
+		case 0:			// its power went
+			sim.mode8 = true; sim.have_high = sim.cgram = sim.two_lines = false; sim.ac = 0;
+			memset (sim.ddram, 0xFF, sizeof sim.ddram);
+			break;
+		case 1:			// a transfer cut
+			sim.fail = 1 + rng () % 6; sim.cut = rng () % 4;
+			lcd->Write ("\x1b[1;1HABCDEFG", 13);
+			sim.fail = 0;
+			if (!lcd->HasFailed ()) { printf ("start %u: a transfer lost, not noticed\n", k); return 1; }
+			break;
+		}
+	}
+	return 0;
+}
+#endif
+
 int main (int argc, char **argv) {
 	unsigned cols = atoi (argv[1]), rows = atoi (argv[2]), steps = atoi (argv[3]);
 	std::mt19937 rng (atoi (argv[4]));
+#ifdef PATCHED
+	if (argc > 5 && strcmp (argv[5], "restart") == 0) return restart (cols, rows, steps, rng);
+#endif
 	if (argc > 5) return lossy (cols, rows, steps, rng);
 	Sim sim;
 	CHD44780Device lcd (&sim, 0x27, cols, rows);

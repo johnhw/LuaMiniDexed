@@ -374,6 +374,11 @@ unsigned md_lcd_queued (void)
 	return s_pUI != 0 ? s_pUI->GetLCDQueued () : 0;
 }
 
+int md_lcd_failed (void)
+{
+	return s_pUI != 0 && s_pUI->HasLCDFailed () ? 1 : 0;
+}
+
 // The most: where Circle slows the clock, socmaxtemp (cmdline.txt), unless
 // the firmware's own limit is lower
 unsigned md_cpu_temperature (int bMax)

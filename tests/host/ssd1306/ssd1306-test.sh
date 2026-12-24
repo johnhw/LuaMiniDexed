@@ -21,14 +21,18 @@ for f in ssd1306device.h ssd1306device.cpp chardevice.h chardevice.cpp font6x8.h
 	git -C "$CIRCLE" show "HEAD:addon/display/$f" > "$OUT/old/addon/display/$f"
 	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
 done
-patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-ssd1306-changes.diff"
+for p in display-failed ssd1306-changes; do
+	patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-$p.diff"
+done
+# (Circle's has 2 rows whatever the height: as many as the patched one's here)
+sed -i 's/SSD1306_ROWS)/nHeight \/ 16)/' "$OUT/old/addon/display/ssd1306device.cpp"
 cp -r "$OUT/new/addon" "$OUT/whole/"
 sed -i 's/if (!m_bShownValid)/if (true)/' "$OUT/whole/addon/display/ssd1306device.cpp"
 cmp -s "$OUT/new/addon/display/ssd1306device.cpp" "$OUT/whole/addon/display/ssd1306device.cpp" &&
 	{ echo "FAILED: no m_bShownValid in the patched driver to change"; exit 1; }
 for v in old new whole; do
 	D=$OUT/$v/addon/display
-	San=; [ $v = old ] || San="-fsanitize=address,undefined -fno-sanitize-recover=all"
+	San=; [ $v = old ] || San="-DPATCHED -fsanitize=address,undefined -fno-sanitize-recover=all"
 	g++ -O2 -std=c++17 -w $San -I"$HERE/inc" -I"$D" -o "$OUT/$v-test" \
 		"$HERE/ssd1306-test.cpp" "$D/ssd1306device.cpp" "$D/chardevice.cpp"
 done
@@ -68,5 +72,13 @@ else
 	echo "FAILED transfers lost: $(cat "$OUT/new.txt")"
 	failed=1
 fi
+for size in "128 32" "128 64" "132 64"; do
+	if "$OUT/new-test" $size 300 1 restart > "$OUT/new.txt"; then
+		echo "ok ${size/ /x}: every row and character code; on and right again after its power went"
+	else
+		echo "FAILED ${size/ /x} started again: $(cat "$OUT/new.txt")"
+		failed=1
+	fi
+done
 [ $failed = 0 ] && echo "ssd1306: all passed"
 exit $failed

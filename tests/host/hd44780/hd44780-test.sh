@@ -5,7 +5,8 @@
 # screen writes at several sizes (hd44780-test.cpp). The patched one must
 # leave the simulated display showing the same after every step, at least 3
 # times quicker, with the HD44780's times between instructions kept (37 us;
-# 1.52 ms after a clear). Needs g++ and Circle's git history.
+# 1.52 ms after a clear), and must start a display left in any state (a
+# restart that leaves it its power). Needs g++ and Circle's git history.
 #
 # Usage: tests/host/hd44780/hd44780-test.sh
 #
@@ -18,10 +19,13 @@ for f in hd44780device.h hd44780device.cpp chardevice.h chardevice.cpp; do
 	git -C "$CIRCLE" show "HEAD:addon/display/$f" > "$OUT/old/addon/display/$f"
 	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
 done
-patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-hd44780-fast.diff"
+for p in display-failed hd44780-fast; do
+	patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-$p.diff"
+done
 for v in old new; do
 	D=$OUT/$v/addon/display
-	g++ -O2 -std=c++17 -w -I"$HERE/inc" -I"$D" -o "$OUT/$v-test" \
+	Def=; [ $v = old ] || Def=-DPATCHED
+	g++ -O2 -std=c++17 -w $Def -I"$HERE/inc" -I"$D" -o "$OUT/$v-test" \
 		"$HERE/hd44780-test.cpp" "$D/hd44780device.cpp" "$D/chardevice.cpp"
 done
 
@@ -55,5 +59,13 @@ else
 	echo "FAILED transfers lost: $(cat "$OUT/new.txt")"
 	failed=1
 fi
+for size in "16 2" "20 4" "16 1"; do
+	if "$OUT/new-test" $size 2000 1 restart > "$OUT/new.txt"; then
+		echo "ok ${size/ /x} started again from any state: what is written shows"
+	else
+		echo "FAILED ${size/ /x} started again: $(cat "$OUT/new.txt")"
+		failed=1
+	fi
+done
 [ $failed = 0 ] && echo "hd44780: all passed"
 exit $failed

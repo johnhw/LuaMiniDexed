@@ -1,7 +1,17 @@
 diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
+index 9e581cdb..91e4ddf3 100644
 --- a/addon/display/ssd1306device.cpp
 +++ b/addon/display/ssd1306device.cpp
-@@ -121,7 +121,8 @@
+@@ -113,7 +113,7 @@ constexpr auto FontDouble = Font<FONT_SIZE, decltype(DoubleColumn)>(Font6x8, Dou
+ CSSD1306Device::CSSD1306Device (unsigned nWidth, unsigned nHeight,
+ 				CI2CMaster *pI2CMaster, u8 nAddress,
+ 			    bool rotated, bool mirrored)
+-:	CCharDevice (SSD1306_COLUMNS, SSD1306_ROWS),
++:	CCharDevice (SSD1306_COLUMNS, nHeight / 16),
+ 	m_nWidth (nWidth),
+ 	m_nHeight (nHeight),
+ 	m_pI2CMaster (pI2CMaster),
+@@ -121,7 +121,8 @@ CSSD1306Device::CSSD1306Device (unsigned nWidth, unsigned nHeight,
  	m_bRotated (rotated),
  	m_bMirrored (mirrored),
  	m_FrameBuffers{{0x40, {0}}, {0x40, {0}}},
@@ -11,7 +21,7 @@ diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
  {
  }
  
-@@ -179,8 +180,8 @@
+@@ -179,8 +180,8 @@ boolean CSSD1306Device::Initialize (void)
  
  void CSSD1306Device::DevClearCursor (void)
  {
@@ -22,14 +32,15 @@ diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
  }
  
  void CSSD1306Device::DevSetCursorMode (boolean bVisible)
-@@ -198,7 +199,97 @@
+@@ -198,16 +199,110 @@ void CSSD1306Device::DevSetCursor (unsigned nCursorX, unsigned nCursorY)
  }
  
  void CSSD1306Device::DevUpdateDisplay (void) {
 -	WriteFrameBuffer(true);
 +	WriteChanges();
-+}
-+
+ }
+ 
+-void CSSD1306Device::WriteCommand(u8 nCommand) const
 +// The frame's changes since what the display shows: each run of pages that
 +// changed, as one window of the columns that changed in any of them (a text
 +// row is two pages). The whole frame until it has been sent once.
@@ -106,23 +117,29 @@ diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
 +		}
 +	}
 +	if (m_pI2CMaster->Write(m_nAddress, Packet, n) != (int) n || !bWindow)
++	{
 +		m_bShownValid = false;			// (the next write sends the whole frame)
++		SetFailed ();
++	}
 +}
 +
 +// Several commands in one transfer (control byte 0x00: commands follow);
 +// false if it failed
-+bool CSSD1306Device::WriteCommands(const u8 *pCommands, unsigned nCount) const
++bool CSSD1306Device::WriteCommands(const u8 *pCommands, unsigned nCount)
 +{
 +	u8 Buffer[16];
 +	assert (nCount < sizeof Buffer);
 +	Buffer[0] = 0x00;
 +	memcpy (Buffer + 1, pCommands, nCount);
 +	return m_pI2CMaster->Write(m_nAddress, Buffer, nCount + 1) == (int) nCount + 1;
- }
- 
- void CSSD1306Device::WriteCommand(u8 nCommand) const
-@@ -207,7 +298,7 @@
- 	m_pI2CMaster->Write(m_nAddress, Buffer, sizeof(Buffer));
++}
++
++void CSSD1306Device::WriteCommand(u8 nCommand)
+ {
+ 	const u8 Buffer[] = { 0x80, nCommand };
+-	m_pI2CMaster->Write(m_nAddress, Buffer, sizeof(Buffer));
++	if (m_pI2CMaster->Write(m_nAddress, Buffer, sizeof(Buffer)) != (int) sizeof(Buffer))
++		SetFailed ();
  }
  
 -void CSSD1306Device::WriteFrameBuffer(bool bForceFullUpdate) const
@@ -130,7 +147,7 @@ diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
  {
  	// Reset start line
  	WriteCommand(SetStartLine | 0x00);
-@@ -216,9 +307,17 @@
+@@ -216,9 +311,19 @@ void CSSD1306Device::WriteFrameBuffer(bool bForceFullUpdate) const
  	const size_t nFrameBufferSize = m_nWidth * m_nHeight / 8;
  	const bool bNeedsUpdate = bForceFullUpdate || memcmp(m_FrameBuffers[0].FrameBuffer, m_FrameBuffers[1].FrameBuffer, nFrameBufferSize) != 0;
  
@@ -146,14 +163,36 @@ diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
 +		m_bShownValid = WriteCommands(Window, sizeof Window)
 +				&& m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], nPacket) == nPacket;
 +		memcpy(m_Shown, m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer, nFrameBufferSize);
++		if (!m_bShownValid)
++			SetFailed ();
 +	}
  }
  
  void CSSD1306Device::SwapFrameBuffers()
+@@ -237,7 +342,8 @@ void CSSD1306Device::DrawChar(char chChar, u8 nCursorX, u8 nCursorY, bool bInver
+ 	if (chChar == '\xFF')
+ 		chChar = '\x80';
+ 
+-	else if (chChar < ' ')
++	// (nor one past the font's end)
++	else if ((u8) chChar < ' ' || (u8) chChar > 0x80)
+ 		chChar = ' ';
+ 
+ 	for (u8 i = 0; i < 6; ++i)
 diff --git a/addon/display/ssd1306device.h b/addon/display/ssd1306device.h
+index 1d7978f6..76a5ea37 100644
 --- a/addon/display/ssd1306device.h
 +++ b/addon/display/ssd1306device.h
-@@ -76,17 +76,26 @@
+@@ -28,7 +28,7 @@
+ 
+ // Hard-codes how the text maps to the graphics display
+ #define SSD1306_COLUMNS	20	// 128/6 ~= 22
+-#define SSD1306_ROWS	2	// 32/8   = 4; But code uses Double Height Font
++				// A row is 16 pixels (a double height font)
+ 
+ class CSSD1306Device : public CCharDevice	/// LCD dot-matrix display driver (using SSD1306 controller)
+ {
+@@ -76,17 +76,26 @@ private:
  	struct TFrameBufferUpdatePacket
  	{
  		u8 DataControlByte;
@@ -162,9 +201,10 @@ diff --git a/addon/display/ssd1306device.h b/addon/display/ssd1306device.h
  	}
  	PACKED;
  
- 	void WriteCommand(u8 nCommand) const;
+-	void WriteCommand(u8 nCommand) const;
 -	void WriteFrameBuffer(bool bForceFullUpdate = false) const;
-+	bool WriteCommands(const u8 *pCommands, unsigned nCount) const;
++	void WriteCommand(u8 nCommand);
++	bool WriteCommands(const u8 *pCommands, unsigned nCount);
 +	void WriteFrameBuffer(bool bForceFullUpdate = false);
 +	void WriteChanges();
 +	void WriteWindow(unsigned nPage0, unsigned nPage1, unsigned nColumn0, unsigned nColumn1);

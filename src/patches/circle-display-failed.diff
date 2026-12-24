@@ -1,0 +1,40 @@
+diff --git a/addon/display/chardevice.cpp b/addon/display/chardevice.cpp
+index bcb03a98..349b6643 100644
+--- a/addon/display/chardevice.cpp
++++ b/addon/display/chardevice.cpp
+@@ -38,6 +38,7 @@ CCharDevice::CCharDevice (unsigned nColumns, unsigned nRows)
+ :	m_nColumns (nColumns),
+ 	m_nRows (nRows),
+ 	m_nState (ScreenStateStart),
++	m_bFailed (FALSE),
+ 	m_SpinLock (TASK_LEVEL)
+ {
+ 	assert (m_nColumns <= CHAR_MAX_COLUMNS);
+diff --git a/addon/display/chardevice.h b/addon/display/chardevice.h
+index e77a42df..b4afd744 100644
+--- a/addon/display/chardevice.h
++++ b/addon/display/chardevice.h
+@@ -75,6 +75,14 @@ public:
+ 	/// \return Number of written characters
+ 	int Write (const void *pBuffer, size_t nCount);
+ 
++	/// \return Did the display not take something sent since it was created?
++	/// \note Only displays on I2C are known to. What it shows is then not known:
++	///	  it needs to be initialized again, and all written again.
++	boolean HasFailed (void) const	{ return m_bFailed; }
++
++protected:
++	void SetFailed (void)		{ m_bFailed = TRUE; }
++
+ private:
+ 	void Write (char chChar);
+ 
+@@ -117,6 +125,8 @@ private:
+ 	unsigned m_nParam2;
+ 	boolean  m_bAutoPage;
+ 
++	volatile boolean m_bFailed;
++
+ 	char m_Buffer[CHAR_MAX_ROWS][CHAR_MAX_COLUMNS];
+ 
+ 	CSpinLock m_SpinLock;
