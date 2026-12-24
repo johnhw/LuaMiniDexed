@@ -193,7 +193,7 @@ M.schema = {
 
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
   { "sound.device",                     "choice", "pwm",        "pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
-  { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000", min = 8000, max = 192000 },
+  { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000 (HDMI: 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 or 192000)", min = 22050, max = 192000 },
   { "sound.chunk_size",                 "number", nil,          "samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
   { "sound.dac_i2c_address",            "i2c",    nil,          "nil: find it" },
   { "sound.channels_swapped",           "bool",   false },

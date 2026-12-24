@@ -99,6 +99,7 @@ M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        
 -- (CControlEncoder)
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
 M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
+M.HdmiRates = { 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: all that HDMI has
 M.HdmiChunkUnit = 384           -- samples (all channels): HDMI's chunk is a multiple (Circle's assert)
 M.HdmiChunks = 6                -- HDMI's default chunk, in those units
 M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lua too)
@@ -119,6 +120,11 @@ local function limit(name) return platform_now[name] or Pi1[name] end
 local log = util.logger("config")
 local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
 local whole = kinds.whole
+
+local function hdmi_rate(rate)
+  for _, r in ipairs(M.HdmiRates) do if r == rate then return true end end
+  return false
+end
 
 local function ip(v)
   local parts
@@ -638,9 +644,19 @@ M.Derived = {
       c.network.hostname = fixed
     end
   end },
-  -- the sample rate: the file's, the preset's (resolve), else 48 kHz
-  { "sound.sample_rate", function(c)
-    if c.sound.sample_rate == nil then c.sound.sample_rate = M.SampleRate end
+  -- the sample rate: the file's, the preset's (resolve), else 48 kHz. HDMI
+  -- has only its own (M.HdmiRates: another halted the kernel, at each boot)
+  { "sound.sample_rate", function(c, platform, warnings)
+    local sound = c.sound
+    if sound.sample_rate == nil then sound.sample_rate = M.SampleRate end
+    if sound.device ~= "hdmi" or hdmi_rate(sound.sample_rate) then return end
+    local nearest = M.HdmiRates[1]
+    for _, rate in ipairs(M.HdmiRates) do
+      if math.abs(rate - sound.sample_rate) < math.abs(nearest - sound.sample_rate) then nearest = rate end
+    end
+    warnings[#warnings + 1] = ("sound.sample_rate: HDMI has no %s Hz: %d is used")
+      :format(tostring(sound.sample_rate), nearest)
+    sound.sample_rate = nearest
   end },
   -- any number of TGs from 1 to the platform's most
   { "engine.tone_generators", function(c, platform, warnings)
@@ -733,6 +749,7 @@ M.Derived = {
       or sound.quad_dac_8chan and "quad_dac_8chan has no stereo"
       or platform.Model == 5 and "a Pi 5 has no HDMI sound"
       or not platform.MultiCore and "this Pi has one core"
+      or not hdmi_rate(sound.sample_rate) and ("HDMI has no %s Hz"):format(tostring(sound.sample_rate))
     if sound.also_hdmi == nil then
       sound.also_hdmi = not why and c.screen.enabled and true or false
     elseif why then
