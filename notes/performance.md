@@ -97,24 +97,47 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
 
 ## The boot
 
-By the console's `boot`, from the system timer. On a Pi 4 (24 December 2026, the development
-card, HDMI and I2S): the kernel starts at 0.57 s, the first audio buffer is at 0.70 s, the
-start-up performance plays at **1.04 s**, USB is up at 2.7 s and Wi-Fi at 11 s. A release card
-has been 0.07 s quicker. In December 2026 it went from 4.4 s to 0.79 s, then back up with what
-was added since (the HDMI screen, the dashboard, First Light).
+On a Pi 4 (24 December 2026), from the reset to the start-up performance playing: **5.04 s**.
 
-- **Before the kernel** the Pi takes 5.6 s from a restart, most of it before the timer starts:
-  its boot ROM, EEPROM bootloader and firmware. Nothing in `config.txt` shortens it (tried:
-  `boot_delay`, `initial_turbo`, no HDMI lines; an empty `device_tree=` does not boot).
+| | To the Pi's clock | On it (`boot`) | In all |
+|---|---|---|---|
+| Circle's firmware (30 April 2025), the kernel as at lua-1.5 plus the bug hunt | 5.68 s | 1.05 s | 6.7 s |
+| the same, the kernel's boot made quicker | 5.68 s | 0.86 s | 6.55 s |
+| the firmware of 11 December 2026, that kernel | 4.24 s | 0.87 s | 5.11 s |
+| and the last steps (the collector, the card's start) | 4.19 s | 0.85 s | **5.04 s** |
+
+Medians of 6 or 8 warm reboots, each within 60 ms of the others (`tests/hw/boottime.py`), but
+the first row's, a sum. The second and third rows are with the development card's settings,
+the others with the release's settings and performance.
+
+- **The Pi cannot see its first 4 s:** its clock starts after the boot ROM and the EEPROM's
+  bootloader. The console's `boot` counts from there; `boottime.py` times the rest from a PC.
+- **The firmware:** `start4cd.elf` (what `gpu_mem=16` loads) of 11 December 2026 saves 1.43 s,
+  measured in normal boots and in trial ones. Raspberry Pi's log names a 100 ms wait at each
+  start of the card taken out, quicker card reads, and the cameras and the Wi-Fi reset done in
+  the background. `tools/stage-card.sh` puts it on the card for the Pi 4 family only; the other
+  models keep Circle's.
+- **The EEPROM's bootloader** is most of what is left. .233's is of 11 January 2023; a newer one
+  has not been tried. Nothing in `config.txt` shortens the boot (tried: `boot_delay`,
+  `initial_turbo`, no HDMI lines; an empty `device_tree=` does not boot).
+- **On the Pi's clock:** the kernel starts at 0.57 s, the card is ready at 0.61, the settings
+  at 0.66, the first audio buffer plays at 0.71, Lua's `main` runs at 0.76 and the start-up
+  performance plays at 0.85. USB is up at 2.7 s and Wi-Fi at 11 s.
+- **The performance is applied whole** before the main loop starts, with no fade, and only to
+  the TGs that play. What it need not wait for comes after it: the banks' list, the learnt
+  CCs, the dashboard, uploads cut short, the recorder.
+- **With a monitor** the splash comes first, 1.5 s of it (`screen.splash`).
+- **Lua's collector** hardly runs until the start is over (`StartPause`): 5 ms of the modules' load.
 - **The card is slow to read,** 0.23 ms a 512-byte sector, and every name is looked for from the
-  root. `circle-fatfs-cache.diff` keeps 1024 sectors (90 ms less); Lua lists `SD:/lua/` once and
+  root. `circle-fatfs-cache.diff` keeps 1024 sectors (90 ms less), and
+  `circle-sector-ahead.diff` reads eight at a time where they are read in order; Lua lists `SD:/lua/` once and
   does not look for modules that are not there (0.1 s less).
 - **Circle waited:** 0.27 s for a delay loop's calibration (`NO_CALIBRATE_DELAY`), and 0.5 s
-  at a time for the card to start (`circle-emmc-poll.diff`: every 10 ms).
-- **Lua's modules** are bytecode: 4 ms for all, where parsing them took 73-98 ms.
+  at a time for the card to start (`circle-emmc-poll.diff`: every 1 ms).
+- **Lua's modules** are bytecode: parsing them took 73-98 ms more.
 - **Voice banks** are listed at boot and read at their first use (8 ms each).
 - **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
-- **The start-up performance** takes 0.14 s: 32 card reads, 4.4 ms a TG parsed, 2.8 ms a TG applied.
+- **The start-up performance** takes 0.05 s (the release's), read, checked and applied.
 
 ## What made it fast
 

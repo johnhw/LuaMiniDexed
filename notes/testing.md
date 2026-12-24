@@ -43,6 +43,7 @@ on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
 | `tests/hw/record.sh` | recording: saved, fetched and checked; an abort, loop mode, underruns |
 | `tests/hw/netstorm.py` | badly behaved FTP, telnet, OSC and UDP clients: the Pi must not restart |
 | `tests/hw/usbport.py` | a USB port's power off and on, as if the plug were pulled |
+| `tests/hw/boottime.py` | the boot from the reset itself, timed by the PC on the Pi's serial line; with `-t`, other firmware on trial |
 | `tests/hw/midifuzz.py` | random and malformed MIDI through the serial parser |
 | `tests/hw/wavedemo.sh` | the operator waves, by ear |
 | `tests/hw/filterbench.lua`, `screenbench.lua` | the cost of the TG filters and of the screen |

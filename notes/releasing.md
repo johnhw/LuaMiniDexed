@@ -32,6 +32,8 @@ BRANCH below: now `main`):
       start-up performance applied (Pi 4, with the release's card files). Aim for about
       700-800 ms (0.80 s on 18 December 2026). **Over 1 s: stop the release** and find out
       what is slower (compare the marks with the last release's) before going on.
+      `boot` does not see what comes before the Pi's clock starts (4.2 s of it):
+      `tests/hw/boottime.py` times it all, from the reset (5.0 s on 24 December 2026).
    4. Spot checks:
       - serial MIDI in;
       - a script loaded over SysEx;
@@ -109,7 +111,8 @@ name then gets the commit's hash, for test builds. It works in this order:
    tree.
 4. **Card files:** `tools/stage-card.sh -b luaminidexed` stages the SD card's files, as
    CI does (CI without `-b`):
-   - Circle's boot files;
+   - Circle's boot files, but for the Pi 4 family's firmware, a newer one (`Pi4Firmware` in
+     the script, its files checked by their SHA-256; try any other on the Pi 4 first);
    - `config.txt`, and `cmdline.txt` (`usbspeed=full fast=true socmaxtemp=78`);
    - `performance.lua` (First Light, as bank 1, performance 1), and `minidexed.lua`, also as
      `minidexed.last-good.lua`: the defaults with the release's settings in their places (the

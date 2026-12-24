@@ -14,7 +14,8 @@
 #             (src/config/minidexed.lua) as they are
 #   -p PARTS  only these (a comma list; default all of them):
 #     boot          Circle's boot files (built in CLONE if missing: the
-#                   firmware downloaded, the armstub built), config.txt
+#                   firmware downloaded, the armstub built), the Pi 4's
+#                   newer firmware (Pi4Firmware, below), config.txt
 #     cmdline       cmdline.txt ($CMDLINE_EXTRA before the release's options)
 #     settings      minidexed.lua (and as minidexed.last-good.lua), performance.lua
 #     tools         tools/ (ini2lua.py and schema.json), getsysex.sh
@@ -47,6 +48,15 @@ CLONE=$(cd "$1" && pwd) && DEST=$2
 mkdir -p "$DEST" && DEST=$(cd "$DEST" && pwd)
 CIRCLE=$CLONE/circle-stdlib/libs/circle
 SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
+# github.com/raspberrypi/firmware at 21 December 2026 (start4*.elf: 11 December)
+Pi4Firmware=9e4cd2592a1012a79b70e1abe6ed71953c4a0c37
+Pi4Sums="9ea79d7e61afc31a9a7c4c33c6fc8d80442399c1e575860843263775e82c30d6  bcm2711-rpi-4-b.dtb
+fe3ef77cb8aa01326289f4e949b677fa9c668f916a7359c44882d9b135010e0b  bcm2711-rpi-400.dtb
+e573c4641a5624e46b6aa29fac283ac1864be86ae9f9974c306256e85ddb3897  bcm2711-rpi-cm4.dtb
+c7ef88436750a443456256b3565341032969dfc985e141def01c87db3821beea  fixup4.dat
+35bc1b1e28cbb8ce0b8b6ffbc9bf879d135ff8cd5f85937a1dddf9908fe6b3ff  fixup4cd.dat
+b9c512d0dd89c294a019e648ae9d6c7651177de151e0a72be5ffb157a6cbdcd7  start4.elf
+ed0b743954a5379de9b34383a762830396183814c385c46e7c109242400e30cb  start4cd.elf"
 part() { [[ ",$PARTS," == *",$1,"* ]]; }
 
 if part boot; then
@@ -60,10 +70,24 @@ if part boot; then
 	# (not boot/'s own sources and notes, nor Circle's sample configs)
 	for f in "$BOOT"/*; do
 		case $(basename "$f") in
-		Makefile|README|armstub|config*.txt|COPYING.linux) ;;
+		Makefile|README|armstub|config*.txt|COPYING.linux|pi4-firmware-*) ;;
 		*) cp -r "$f" "$DEST/" ;;
 		esac
 	done
+	# The Pi 4's firmware, newer than Circle's (30 April 2025): from a reset
+	# to the first notes 1.4 s sooner (notes/performance.md, The boot). The
+	# other models keep Circle's: this one was tried on a Pi 4 only.
+	PI4=${HW_CACHE:-$BOOT}/pi4-firmware-${Pi4Firmware:0:12}
+	mkdir -p "$PI4"
+	if ! (cd "$PI4" && sha256sum --quiet -c <<< "$Pi4Sums") >/dev/null 2>&1; then
+		while read -r _ f; do
+			curl -fsSL --retry 3 -o "$PI4/$f" \
+				"https://github.com/raspberrypi/firmware/raw/$Pi4Firmware/boot/$f"
+		done <<< "$Pi4Sums"
+		(cd "$PI4" && sha256sum --quiet -c <<< "$Pi4Sums") ||
+			{ echo "stage-card.sh: the Pi 4's firmware did not download whole" >&2; exit 1; }
+	fi
+	while read -r _ f; do cp "$PI4/$f" "$DEST/"; done <<< "$Pi4Sums"
 	cp "$CLONE/src/config.txt" "$DEST/"
 fi
 if part cmdline; then

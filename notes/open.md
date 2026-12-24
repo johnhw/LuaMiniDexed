@@ -61,6 +61,9 @@ done; the commit says how. How things came to be is in `history.md`.
 - **After the help page falls back** to a plain layout, the dashboard has to be loaded again.
 - **Small things on the screen:** `+5` typed on a value shown with an exponent fails; End on
   Voice Bank does nothing; a key's repeat keeps its first modifiers.
+- **Raspberry Pi firmware:** only the Pi 4's is new on the release's card (1.4 s off the
+  boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
+  most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
 - **Tests that can fail on a busy host:** `debug`, `boot`'s release case, `watchdog`, `record`,
   `screen`, `screenfault`. Run the suite on an idle one. `net` failed once in six runs
   (24 December 2026: the address never shown), not reproduced, not even with every core busy.
