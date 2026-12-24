@@ -5,7 +5,7 @@
 // its whole size reserved when it is created (f_lseek past the end, a step
 // at a time, in one piece where f_expand finds one), its runs of clusters
 // mapped (FatFs's fast seek), then written a run at a time straight to the
-// device with disk_write. f_write stops each write at a cluster's end,
+// device with f_write_sectors. f_write stops each write at a cluster's end,
 // which on a card with small clusters is a write a sector (0.4 MB/s
 // against 12-15). If the map does not fit (a very fragmented volume),
 // f_write it is.
@@ -42,7 +42,7 @@ public:
 	~CBulkFile (void);
 
 	// Creates pPath (replacing one there), to be nBytes long. FR_OK, or why
-	// not: FR_DENIED if the volume has not the room (the file is not made).
+	// not: FR_DENIED if the volume has not the room (no file is left).
 	// Its space is then reserved by Reserve, a step a call, before writing
 	FRESULT Open (const char *pPath, uint64_t nBytes);
 	int Reserve (void);			// 1 ready, 0 more, else -FRESULT
@@ -57,6 +57,9 @@ public:
 	FRESULT Close (void);
 	// The file closed and removed (a save given up)
 	void Abort (void);
+
+	// The file's path, open or not ("" before the first)
+	const char *GetPath (void) const	{ return m_Path; }
 
 	// How it is written: straight to the device (the runs it has), or with
 	// f_write (0 runs)
@@ -77,6 +80,7 @@ private:
 	uint64_t m_nReserved;		// its space so far
 	enum TPhase { PhaseFind, PhaseChain, PhaseReady } m_Phase;
 	static const uint64_t ReserveStep = 1 << 20;	// of the chain: 1 MB a step
+	static const unsigned MaxFindSectors = 16384;	// of a FAT one run is looked for in (about 4 s)
 };
 
 #endif

@@ -1,0 +1,429 @@
+diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
+index 74a8258..f5c9a4f 100644
+--- a/addon/fatfs/diskio.cpp
++++ b/addon/fatfs/diskio.cpp
+@@ -37,8 +37,10 @@ static const char *s_pVolumeName[FF_VOLUMES] =
+ 
+ static CDevice *s_pVolume[FF_VOLUMES] = {0};
+ 
+-static u8 *s_pBuffer = 0;
+-static unsigned s_nBufferSize = 0;
++/* MiniDexed: one a volume (one for all was deleted by a task while      */
++/* another's transfer with another volume used it)                       */
++static u8 *s_pBuffer[FF_VOLUMES] = {0};
++static unsigned s_nBufferSize[FF_VOLUMES] = {0};
+ 
+ /* MiniDexed: a cache of single sectors, those FatFs reads one at a time  */
+ /* (directories, the FAT, the ends of files). Each sector read from an SD */
+@@ -198,17 +200,17 @@ DRESULT disk_read (
+ 	unsigned nSize = count * SECTOR_SIZE;
+ 	if (((uintptr) pBuffer & 3) != 0)
+ 	{
+-		if (s_nBufferSize < nSize)
++		if (s_nBufferSize[pdrv] < nSize)
+ 		{
+-			delete [] s_pBuffer;
++			delete [] s_pBuffer[pdrv];
+ 
+-			s_nBufferSize = nSize;
++			s_nBufferSize[pdrv] = nSize;
+ 
+-			s_pBuffer = new u8[s_nBufferSize];
+-			assert (s_pBuffer != 0);
++			s_pBuffer[pdrv] = new u8[nSize];
++			assert (s_pBuffer[pdrv] != 0);
+ 		}
+ 
+-		pBuffer = s_pBuffer;
++		pBuffer = s_pBuffer[pdrv];
+ 	}
+ 
+ 	QWORD offset = sector;
+@@ -264,19 +266,19 @@ DRESULT disk_write (
+ 	unsigned nSize = count * SECTOR_SIZE;
+ 	if (((uintptr) pBuffer & 3) != 0)
+ 	{
+-		if (s_nBufferSize < nSize)
++		if (s_nBufferSize[pdrv] < nSize)
+ 		{
+-			delete [] s_pBuffer;
++			delete [] s_pBuffer[pdrv];
+ 
+-			s_nBufferSize = nSize;
++			s_nBufferSize[pdrv] = nSize;
+ 
+-			s_pBuffer = new u8[s_nBufferSize];
+-			assert (s_pBuffer != 0);
++			s_pBuffer[pdrv] = new u8[nSize];
++			assert (s_pBuffer[pdrv] != 0);
+ 		}
+ 
+-		memcpy (s_pBuffer, buff, nSize);
++		memcpy (s_pBuffer[pdrv], buff, nSize);
+ 
+-		pBuffer = s_pBuffer;
++		pBuffer = s_pBuffer[pdrv];
+ 	}
+ 
+ 	QWORD offset = sector;
+diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
+index 27c7917..27dc4d4 100644
+--- a/addon/fatfs/ff.c
++++ b/addon/fatfs/ff.c
+@@ -1534,6 +1534,56 @@ static FRESULT remove_chain (	/* FR_OK(0):succeeded, !=0:error */
+ 
+ 
+ 
++/*-----------------------------------------------------------------------*/
++/* MiniDexed: FAT handling - Free a chain that no name has any more      */
++/*-----------------------------------------------------------------------*/
++/* A piece at a time on FAT16/32, the volume's lock let go between: a large
++/  file's chain (200 MB of 512-byte clusters) takes seconds, and the main loop
++/  waited for the lock all that time to open any file. */
++
++#define FREE_PIECE	4096	/* Clusters: 32 sectors of a FAT32's FAT */
++
++static FRESULT free_chain (	/* The volume is locked at the call, and at the return */
++	FFOBJID* obj,		/* The object the chain was (its sclust not used) */
++	DWORD clst			/* Its first cluster */
++)
++{
++	FRESULT res = FR_OK;
++	FATFS *fs = obj->fs;
++	DWORD nxt;
++	UINT n;
++
++
++	if (fs->fs_type == FS_EXFAT) return remove_chain(obj, clst, 0);	/* (a bitmap: soon done) */
++	for (;;) {
++		for (n = FREE_PIECE; n && res == FR_OK && clst >= 2 && clst < fs->n_fatent; n--) {
++			nxt = get_fat(obj, clst);
++			if (nxt == 1) return FR_INT_ERR;
++			if (nxt == 0xFFFFFFFF) return FR_DISK_ERR;
++			if (nxt == 0) return FR_OK;			/* Free already */
++			res = put_fat(fs, clst, 0);
++			if (res == FR_OK && fs->free_clst < fs->n_fatent - 2) {
++				fs->free_clst++;
++				fs->fsi_flag |= 1;
++			}
++			clst = nxt;
++		}
++		if (res != FR_OK || clst < 2 || clst >= fs->n_fatent) return res;
++#if FF_FS_REENTRANT
++#if FF_FS_LOCK
++		if (SysLock == 2 && SysLockVolume == fs->ldrv) {	/* The system's lock goes for good: the FAT does not need it */
++			SysLock = 1;
++			ff_mutex_give(FF_VOLUMES);
++		}
++#endif
++		ff_mutex_let(fs->ldrv);
++#endif
++	}
++}
++
++
++
++
+ /*-----------------------------------------------------------------------*/
+ /* FAT handling - Stretch a chain or Create a new chain                  */
+ /*-----------------------------------------------------------------------*/
+@@ -3756,6 +3806,9 @@ FRESULT f_mount (
+ 	if (vol < 0) return FR_INVALID_DRIVE;
+ 
+ 	cfs = FatFs[vol];			/* Pointer to the filesystem object of the volume */
++#if FF_FS_REENTRANT
++	if (cfs && ff_mutex_busy(vol)) return FR_LOCKED;	/* MiniDexed: another task is in the volume */
++#endif
+ 	if (cfs) {					/* Unregister current filesystem object */
+ 		FatFs[vol] = 0;
+ #if FF_FS_LOCK					/* Clear file lock semaphores correspond to this volume */
+@@ -4295,6 +4348,35 @@ FRESULT f_sync (
+ 
+ 
+ 
++#if !FF_FS_READONLY
++/*-----------------------------------------------------------------------*/
++/* MiniDexed: Write Sectors of an Open File                              */
++/*-----------------------------------------------------------------------*/
++/* Straight to the device, as the caller mapped them (CREATE_LINKMAP), but
++/  under the volume's lock, as any other use of the device, and only while
++/  the file is open on the volume that is mounted. */
++
++FRESULT f_write_sectors (
++	FIL* fp,			/* Open file whose sectors they are */
++	const void* buff,
++	LBA_t sect,
++	UINT count
++)
++{
++	FRESULT res;
++	FATFS *fs;
++
++
++	res = validate(&fp->obj, &fs);
++	if (res == FR_OK && disk_write(fs->pdrv, (const BYTE*)buff, sect, count) != RES_OK) res = FR_DISK_ERR;
++
++	LEAVE_FF(fs, res);
++}
++#endif
++
++
++
++
+ /*-----------------------------------------------------------------------*/
+ /* API: Close File                                                       */
+ /*-----------------------------------------------------------------------*/
+@@ -4307,8 +4389,7 @@ FRESULT f_close (
+ 	FATFS *fs;
+ 
+ #if !FF_FS_READONLY
+-	res = f_sync(fp);					/* Flush cached data */
+-	if (res == FR_OK)
++	FRESULT rs = f_sync(fp);			/* Flush cached data */
+ #endif
+ 	{
+ 		res = validate(&fp->obj, &fs);	/* Lock volume */
+@@ -4324,6 +4405,11 @@ FRESULT f_close (
+ #endif
+ 		}
+ 	}
++#if !FF_FS_READONLY
++	/* MiniDexed: closed even so if the sync failed (one card error left the
++	/  file open, FR_LOCKED, until the reboot: the caller has let go of fp) */
++	if (rs != FR_OK) res = rs;
++#endif
+ 	return res;
+ }
+ 
+@@ -5152,13 +5238,28 @@ FRESULT f_unlink (
+ 				}
+ 			}
+ 		}
++		if (res == FR_OK && dclst != 0 && !(dj.obj.attr & AM_DIR)) {
++			/* MiniDexed: another name in the folder for the same clusters (a
++			/  power cut inside f_rename)? Then only this name goes */
++			sdj = dj;
++			res = dir_sdi(&sdj, 0);
++			while (res == FR_OK && (res = DIR_READ_FILE(&sdj)) == FR_OK) {
++				if (sdj.dptr != dj.dptr
++					&& dclst == (fs->fs_type == FS_EXFAT ? ld_32(fs->dirbuf + XDIR_FstClus) : ld_clust(fs, sdj.dir))) {
++					dclst = 0;
++					break;
++				}
++				res = dir_next(&sdj, 0);
++			}
++			if (res == FR_NO_FILE) res = FR_OK;
++		}
+ 		if (res == FR_OK) {		/* It is ready to remove the object */
+ 			res = dir_remove(&dj);				/* Remove the directory entry */
+ 			if (res == FR_OK && dclst != 0) {	/* Remove the cluster chain if exist */
+ #if FF_FS_EXFAT
+-				res = remove_chain(&obj, dclst, 0);
++				res = free_chain(&obj, dclst);		/* MiniDexed: was remove_chain(&obj, dclst, 0) */
+ #else
+-				res = remove_chain(&dj.obj, dclst, 0);
++				res = free_chain(&dj.obj, dclst);
+ #endif
+ 			}
+ 			if (res == FR_OK) res = sync_fs(fs);
+@@ -5373,6 +5474,113 @@ FRESULT f_rename (
+ 	LEAVE_FF(fs, res);
+ }
+ 
++
++
++
++/*-----------------------------------------------------------------------*/
++/* MiniDexed: Put a File in Place of Another                             */
++/*-----------------------------------------------------------------------*/
++/* path becomes what path_tmp (written and closed) is, and path_tmp goes; the
++/  old path, if there is one, too. The order of the writes is what makes a
++/  power cut safe: first path_tmp's name goes, then path's entry gets its
++/  clusters (its first cluster and size are in one sector), then the old ones
++/  are freed. So path is always the old file or the new, whole, and no two
++/  names ever have the same clusters. A cut can only leave clusters that no
++/  name has. (If there was no path, one between the first two leaves none.
++/  exFAT, USB drives only: an entry that crosses two sectors can be cut in two:
++/  path is then lost.)
++*/
++
++FRESULT f_replace (
++	const TCHAR* path_tmp,	/* Pointer to the new file's name */
++	const TCHAR* path		/* Pointer to the name it gets, in the same volume */
++)
++{
++	FRESULT res;
++	FATFS *fs;
++	DIR djt, djn;
++	FFOBJID old;			/* The file replaced: its clusters (sclust 0: none) */
++	DWORD nclst = 0;
++	int had = 0;
++	BYTE buf[SZDIRE * 2], *dir;
++	DEF_NAMEBUFF
++
++
++	get_ldnumber(&path);	/* Snip the drive number of the name off */
++	res = mount_volume(&path_tmp, &fs, FA_WRITE);
++	if (res == FR_OK) {
++		djt.obj.fs = djn.obj.fs = old.fs = fs;
++		old.sclust = 0; old.stat = 0; old.objsize = 0; old.n_frag = 0;
++		INIT_NAMEBUFF(fs);
++		res = follow_path(&djt, path_tmp);		/* The new file */
++		if (res == FR_OK) {
++			if ((djt.fn[NSFLAG] & (NS_DOT | NS_NONAME)) || (djt.obj.attr & AM_DIR)) {
++				res = FR_INVALID_NAME;
++			} else {
++				res = chk_share(&djt, 2);
++			}
++		}
++		if (res == FR_OK) {						/* Its entry, but for the name */
++			if (fs->fs_type == FS_EXFAT) {
++				memcpy(buf, fs->dirbuf, SZDIRE * 2);
++				nclst = ld_32(buf + XDIR_FstClus);
++			} else {
++				memcpy(buf, djt.dir, SZDIRE);
++				nclst = ld_clust(fs, buf);
++			}
++			res = follow_path(&djn, path);		/* The file it replaces */
++			if (res == FR_OK) {
++				had = 1;
++				if ((djn.fn[NSFLAG] & (NS_DOT | NS_NONAME)) || (djn.obj.attr & AM_DIR)
++					|| (djn.obj.sclust == djt.obj.sclust && djn.dptr == djt.dptr)) {
++					res = FR_DENIED;
++				} else {
++					res = chk_share(&djn, 2);
++					if (fs->fs_type == FS_EXFAT) {
++						init_alloc_info(&old, 0);
++					} else {
++						old.sclust = ld_clust(fs, djn.dir);
++					}
++				}
++			} else if (res == FR_NO_FILE) {
++				res = FR_OK;
++			}
++		}
++		if (res == FR_OK) res = dir_remove(&djt);	/* 1: the new file's first name goes */
++		if (res == FR_OK && !had) res = dir_register(&djn);
++		if (res == FR_OK) {						/* 2: the new file at path */
++			if (fs->fs_type == FS_EXFAT) {
++				BYTE nf, nn;
++				WORD nh;
++
++				nf = fs->dirbuf[XDIR_NumSec]; nn = fs->dirbuf[XDIR_NumName];	/* (the name's own: as f_rename) */
++				nh = ld_16(fs->dirbuf + XDIR_NameHash);
++				memcpy(fs->dirbuf, buf, SZDIRE * 2);
++				fs->dirbuf[XDIR_NumSec] = nf; fs->dirbuf[XDIR_NumName] = nn;
++				st_16(fs->dirbuf + XDIR_NameHash, nh);
++				fs->dirbuf[XDIR_Attr] |= AM_ARC;
++				res = store_xdir(&djn);
++			} else {
++				res = move_window(fs, djn.sect);
++				if (res == FR_OK) {
++					dir = djn.dir;
++					memcpy(dir + 13, buf + 13, SZDIRE - 13);
++					dir[DIR_Attr] = buf[DIR_Attr] | AM_ARC;
++					fs->wflag = 1;
++				}
++			}
++		}
++		if (res == FR_OK) res = sync_window(fs);
++		if (res == FR_OK) {						/* 3: the old file's clusters are free */
++			if (old.sclust != 0 && old.sclust != nclst) free_chain(&old, old.sclust);	/* (an error: they stay taken) */
++			res = sync_fs(fs);
++		}
++		FREE_NAMEBUFF();
++	}
++
++	LEAVE_FF(fs, res);
++}
++
+ #endif /* !FF_FS_READONLY */
+ #endif /* FF_FS_MINIMIZE == 0 */
+ #endif /* FF_FS_MINIMIZE <= 1 */
+diff --git a/addon/fatfs/ff.h b/addon/fatfs/ff.h
+index b1bd58d..30046c9 100644
+--- a/addon/fatfs/ff.h
++++ b/addon/fatfs/ff.h
+@@ -335,6 +335,8 @@ FRESULT f_findnext (DIR* dp, FILINFO* fno);							/* Find next file */
+ FRESULT f_mkdir (const TCHAR* path);								/* Create a sub directory */
+ FRESULT f_unlink (const TCHAR* path);								/* Delete an existing file or directory */
+ FRESULT f_rename (const TCHAR* path_old, const TCHAR* path_new);	/* Rename/Move a file or directory */
++FRESULT f_replace (const TCHAR* path_tmp, const TCHAR* path);		/* MiniDexed: Put a file in place of another (or of none) */
++FRESULT f_write_sectors (FIL* fp, const void* buff, LBA_t sect, UINT count);	/* MiniDexed: Write sectors of an open file */
+ FRESULT f_stat (const TCHAR* path, FILINFO* fno);					/* Get file status */
+ FRESULT f_chmod (const TCHAR* path, BYTE attr, BYTE mask);			/* Change attribute of a file/dir */
+ FRESULT f_utime (const TCHAR* path, const FILINFO* fno);			/* Change timestamp of a file/dir */
+@@ -399,6 +401,8 @@ int ff_mutex_create (int vol);		/* Create a sync object */
+ void ff_mutex_delete (int vol);		/* Delete a sync object */
+ int ff_mutex_take (int vol);		/* Lock sync object */
+ void ff_mutex_give (int vol);		/* Unlock sync object */
++int ff_mutex_busy (int vol);		/* MiniDexed: Is a task in it, or waiting for it? */
++void ff_mutex_let (int vol);		/* MiniDexed: Let the tasks waiting for it have it first */
+ #endif
+ 
+ 
+diff --git a/addon/fatfs/ffsystem.cpp b/addon/fatfs/ffsystem.cpp
+index 3f94812..dfcd297 100644
+--- a/addon/fatfs/ffsystem.cpp
++++ b/addon/fatfs/ffsystem.cpp
+@@ -18,6 +18,7 @@
+ /*------------------------------------------------------------------------*/
+ 
+ static CGenericLock *s_pMutex[FF_VOLUMES + 1] = {0};
++static volatile unsigned s_nUsers[FF_VOLUMES + 1] = {0};	/* MiniDexed: the tasks that hold it or wait */
+ 
+ 
+ /*------------------------------------------------------------------------*/
+@@ -75,6 +76,7 @@ int ff_mutex_take (	/* Returns 1:Succeeded or 0:Timeout */
+ 	assert (vol <= FF_VOLUMES);
+ 	assert (s_pMutex[vol] != 0);
+ 
++	s_nUsers[vol]++;
+ 	s_pMutex[vol]->Acquire ();
+ 
+ 	return 1;
+@@ -94,9 +96,44 @@ void ff_mutex_give (
+ 	assert (vol <= FF_VOLUMES);
+ 	assert (s_pMutex[vol] != 0);
+ 
++	s_nUsers[vol]--;		/* (first: Release gives way to other tasks) */
+ 	s_pMutex[vol]->Release ();
+ }
+ 
++
++/*------------------------------------------------------------------------*/
++/* MiniDexed: Is a task in the volume, or waiting for it?                 */
++/*------------------------------------------------------------------------*/
++/* f_mount refuses then (FR_LOCKED): it deletes the mutex. (All of them are
++/  tasks of core 0, which change only where one yields.)
++*/
++
++int ff_mutex_busy (
++	int vol
++)
++{
++	assert (vol <= FF_VOLUMES);
++
++	return s_nUsers[vol] != 0;
++}
++
++
++/*------------------------------------------------------------------------*/
++/* MiniDexed: Let the tasks waiting for the volume have it, then go on    */
++/*------------------------------------------------------------------------*/
++/* (Still counted in it meanwhile: it is not unmounted.) */
++
++void ff_mutex_let (
++	int vol
++)
++{
++	assert (vol <= FF_VOLUMES);
++	assert (s_pMutex[vol] != 0);
++
++	s_pMutex[vol]->Release ();
++	s_pMutex[vol]->Acquire ();
++}
++
+ #endif	/* FF_FS_REENTRANT */
+ 
+ 

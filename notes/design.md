@@ -116,6 +116,9 @@ what a file means) is Lua's.
   (which may not load).
 - Lua's memory is capped below C++'s heap (both are below 1 GB, whatever the Pi has);
   running out restarts the Pi cleanly.
+- A file saved or uploaded takes the old one's place in one step (`f_replace`,
+  `upstream_patches.md`): a power cut leaves the old one or the new. A reboot asked for waits
+  for the FTP server's write in progress.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
   one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
 - What fails is quiet. A panic or a halt silences every sound output before anything else,
