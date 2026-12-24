@@ -263,9 +263,9 @@ function M.run(log)
     if not ok then error(err, 0) end
 
     -- the SysEx kept: the last of it
-    local midi, most = require "midi", recmidi.SysExBytes
+    local midi, most, capacity = require "midi", recmidi.SysExBytes, recmidi.Capacity
     local was = midi.capture
-    recmidi.SysExBytes = 1000
+    recmidi.SysExBytes, recmidi.Capacity = 1000, 7      -- (a loop: 10 messages in 7 slots)
     recmidi.start(true, true, false)
     local buf = ffi.new("uint8_t[300]")
     ffi.fill(buf, 300, 1)
@@ -277,7 +277,7 @@ function M.run(log)
     recmidi.pause()
     local now = native.md_record_clock_at(native.md_clock_us() % 4294967296)
     local text = recmidi.smf(now - 480000, now + 480000, 48000, 0)
-    recmidi.SysExBytes = most
+    recmidi.SysExBytes, recmidi.Capacity = most, capacity
     recmidi.stop()
     midi.capture = was
     local function kept(i) return text:find(string.char(i) .. ("\1"):rep(20), 1, true) ~= nil end

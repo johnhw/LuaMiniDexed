@@ -111,6 +111,8 @@ local function capture(device, time, data, n)
     e.n = 0
     sysex[slot] = ffi.string(data, n)
     sysex_bytes = sysex_bytes + n
+    -- (a loop past its capacity: the slots before these are later messages' now)
+    if sysex_from <= count - M.Capacity then sysex_from = count - M.Capacity + 1 end
     while sysex_bytes > M.SysExBytes and sysex_from < count do
       local s = sysex[sysex_from % M.Capacity]
       if s then
