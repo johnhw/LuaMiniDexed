@@ -236,14 +236,22 @@ end
 -- on (UI-5), or held the job for good. It is a failure instead.
 local isyieldable, cocreate, coresume, costatus =
   coroutine.isyieldable, coroutine.create, coroutine.resume, coroutine.status
+local nested = 0                -- (protected: how many deep)
 local function no_yield(co, ok, ...)
+  nested = nested - 1
   if costatus(co) == "suspended" then return false, "a script may not yield (coroutine.yield)" end
   if not ok then return false, (...) end
   return ...
 end
+-- (One in another in another: each takes some of the C stack. Deeper than
+-- M.MaxNested it is endless recursion, a display.draw handler that calls
+-- display.redraw, say.)
+M.MaxNested = 50
 local function protected(fn, ...)
   if not (isyieldable and isyieldable()) then return xpcall(fn, traceback, ...) end
+  if nested >= M.MaxNested then return false, "stack overflow (handlers calling each other without end)" end
   local co = cocreate(function(...) return xpcall(fn, traceback, ...) end)
+  nested = nested + 1
   return no_yield(co, coresume(co, ...))
 end
 

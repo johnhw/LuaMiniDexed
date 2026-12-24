@@ -10,6 +10,7 @@
 -- frames' sizes).
 
 local hash = require "tests.hash"
+local hooks = require "hooks"
 
 local M = {}
 
@@ -42,6 +43,28 @@ function M.run(log)
   -- __tostring, a loop the Lua watchdog stops, not a recursion.)
   local t = setmetatable({}, { __tostring = function(self) return ("%s"):format(self) end })
   case("tostring", function() return tostring(t) end)
+
+  -- Coroutines, each resumed by the one before: a resume nests a C frame
+  -- too, and each has a Lua stack of its own, so none overflowed
+  local function w() return coroutine.wrap(w)() end
+  case("coroutines", w)
+
+  -- Handlers that call each other without end, in a coroutine (as in a
+  -- performance's load): hooks.lua makes one more for each. The error is
+  -- the innermost's; the ones around it go on.
+  local deep, first = 0, nil
+  local function handler()
+    deep = deep + 1
+    local called, why = hooks.as("recursion test", handler)
+    if not called then first = first or tostring(why) end
+  end
+  local co = coroutine.create(function() return hooks.as("recursion test", handler) end)
+  local resumed, called = coroutine.resume(co)
+  local stopped = resumed and called and deep == hooks.MaxNested
+    and first ~= nil and first:find("stack overflow", 1, true) ~= nil
+  log(("handlers: %s"):format(stopped and "stopped" or ("NOT stopped: %d, %s"):format(deep, tostring(first))))
+  h:add("handlers" .. tostring(stopped))
+  ok = ok and stopped
 
   -- After them, Lua (and C under it) as ever
   local r = ("abc"):gsub("b", function() return "B" end)
