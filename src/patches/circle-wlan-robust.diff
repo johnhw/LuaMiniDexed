@@ -1,5 +1,5 @@
 diff --git a/addon/wlan/bcm4343.cpp b/addon/wlan/bcm4343.cpp
-index 1432685..e6dfbc0 100644
+index 1432685c..e6dfbc09 100644
 --- a/addon/wlan/bcm4343.cpp
 +++ b/addon/wlan/bcm4343.cpp
 @@ -118,6 +118,14 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
@@ -48,7 +48,7 @@ index 1432685..e6dfbc0 100644
  
  void CBcm4343Device::OpenNetEventHandler (ether_event_type_t Type,
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 276dbad..2aa64dc 100644
+index 276dbadb..6f1ca43c 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
 @@ -200,6 +200,7 @@ struct Ctlr {
@@ -203,18 +203,29 @@ index 276dbad..2aa64dc 100644
  	n = ctl->joinstatus;
  	ctl->joinstatus = 0;
  	return n - 1;
-@@ -1674,10 +1709,24 @@ cmddone(void *a)
+@@ -1674,10 +1709,35 @@ cmddone(void *a)
  	return ((Ctlr*)a)->rsp != nil;
  }
  
++static int
++once(void *a)
++{
++	USED(a);
++	return 1;
++}
++
 +/* MiniDexed: the main loop sends commands too (mDNS's group): no wait
-+   without an end */
++   without an end. It gives way first, as qlock does: the net task then sends
++   what waits. The last message of the key handshake must go before the
++   command that sets the keys: sent after it, encrypted, the access point
++   does not take it, and Wi-Fi never connects */
 +static void
 +tqlock(QLock *l, unsigned msecs)
 +{
 +	unsigned start;
 +
 +	start = m->ticks;
++	sleep(&up->sleep, once, nil);
 +	while(!canqlock(l))
 +		if(m->ticks-start > msecs*HZ/1000)
 +			error("ether4330: busy");
@@ -229,7 +240,7 @@ index 276dbad..2aa64dc 100644
  	Sdpcm *p;
  	Cmd *q;
  	int len, tlen;
-@@ -1688,14 +1737,25 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+@@ -1688,14 +1748,25 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
  		tlen = MAX(dlen, rlen);
  	len = sizeof(Sdpcm) + sizeof(Cmd) + tlen;
  	b = allocb(len);
@@ -259,7 +270,7 @@ index 276dbad..2aa64dc 100644
  	p = (Sdpcm*)b->wp;
  	put2(p->len, len);
  	put2(p->lenck, ~len);
-@@ -1720,14 +1780,17 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+@@ -1720,14 +1791,17 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
  	if(iodebug) dump("cmd", b->rp, len);
  	packetrw(1, b->rp, len);
  	ctl->txseq++;
@@ -280,7 +291,7 @@ index 276dbad..2aa64dc 100644
  	p = (Sdpcm*)b->rp;
  	q = (Cmd*)(b->rp + p->doffset);
  	if(q->status[0] | q->status[1] | q->status[2] | q->status[3]){
-@@ -1738,8 +1801,8 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+@@ -1738,8 +1812,8 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
  	if(!write)
  		memmove(res, q + 1, rlen);
  	freeb(b);
@@ -290,7 +301,7 @@ index 276dbad..2aa64dc 100644
  }
  
  static void
-@@ -2599,7 +2662,11 @@ etherbcmshutdown(Ether*edev)
+@@ -2599,7 +2673,11 @@ etherbcmshutdown(Ether*edev)
  
  	ctlr = edev->ctlr;
  	qlock(&ctlr->alock);
@@ -303,8 +314,14 @@ index 276dbad..2aa64dc 100644
  	qunlock(&ctlr->alock);
  
  	sdioreset();
+diff --git a/addon/wlan/hostap b/addon/wlan/hostap
+--- a/addon/wlan/hostap
++++ b/addon/wlan/hostap
+@@ -1 +1 @@
+-Subproject commit 203fdda454c00c91f97ce73fff356cd84e28b250
++Subproject commit 203fdda454c00c91f97ce73fff356cd84e28b250-dirty
 diff --git a/addon/wlan/p9proc.cpp b/addon/wlan/p9proc.cpp
-index 8373507..817061d 100644
+index 83735079..817061d5 100644
 --- a/addon/wlan/p9proc.cpp
 +++ b/addon/wlan/p9proc.cpp
 @@ -212,7 +212,12 @@ struct error_stack_t *get_error_stack (void)
