@@ -121,6 +121,7 @@ edit).
 
 | Module | What it does |
 |---|---|
+| `card` **S** | The SD card's lock (`boot.mode`): whether it is read-only, and the reboot that opens it |
 | `gpio` **S** | GPIO pins for scripts: LEDs, relays, buttons of your own |
 | `i2c` **S** | I2C devices for scripts: ADCs, port expanders, LED drivers |
 | `spi` **S** | SPI devices for scripts: ADCs, shift registers, DACs |

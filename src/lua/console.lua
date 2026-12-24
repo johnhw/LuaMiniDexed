@@ -32,6 +32,7 @@
 
 local ffi = require "ffi"
 local native = require "native"
+local card = require "card"
 local trace = require "trace"
 local events = require "events"
 local midi = require "midi"
@@ -728,9 +729,10 @@ commands.quit = { function(args)
   native.md_exit(tonumber(args[1]) or 0)
 end, "[CODE]", "exit QEMU (reboots real hardware)" }
 
-commands.reboot = { function()
-  native.md_reboot()
-end, "", "reboot (the kernel starts again)" }
+commands.reboot = { function(args)
+  local ok, why = card.reboot(args[1])
+  if not ok then return nil, why end
+end, "[normal|readonly|iron]", "reboot (the kernel starts again); with a mode: into it for that boot only, whatever boot.mode says (normal: the SD card can be written again)" }
 
 -- (a command runs once, when asked: its time is its own)
 for _, c in pairs(commands) do c.timed = false end

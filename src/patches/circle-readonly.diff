@@ -1,0 +1,110 @@
+--- a/addon/SDCard/emmc.h
++++ b/addon/SDCard/emmc.h
+@@ -64,6 +64,11 @@
+ 	static void SetHighSpeed (boolean bOn)	{ s_bHighSpeed = bOn; }
+ 	boolean IsHighSpeed (void) const	{ return m_bHighSpeedOn; }
+ 
++	// MiniDexed: a card nothing writes to: Write() fails at once, whoever
++	// calls it (CBootMode). GetWrites: the blocks written since the boot
++	static void SetReadOnly (boolean bOn)	{ s_bReadOnly = bOn; }
++	static unsigned GetWrites (void)	{ return s_nWrites; }
++
+ 	int Read (void *pBuffer, size_t nCount);
+ 	int Write (const void *pBuffer, size_t nCount);
+ 
+@@ -145,6 +150,8 @@
+ 	u32 m_card_supports_hs;
+ 	boolean m_bHighSpeedOn;			// MiniDexed
+ 	static boolean s_bHighSpeed;
++	static volatile boolean s_bReadOnly;	// MiniDexed
++	static volatile unsigned s_nWrites;
+ 	u32 m_card_supports_18v;
+ 	u32 m_card_ocr;
+ 	u32 m_card_rca;
+--- a/addon/SDCard/emmc.cpp
++++ b/addon/SDCard/emmc.cpp
+@@ -622,8 +622,17 @@
+ 	return nCount;
+ }
+ 
++volatile boolean CEMMCDevice::s_bReadOnly = FALSE;	// MiniDexed
++volatile unsigned CEMMCDevice::s_nWrites = 0;
++
+ int CEMMCDevice::Write (const void *pBuffer, size_t nCount)
+ {
++	if (s_bReadOnly)				// MiniDexed
++	{
++		return -1;
++	}
++	s_nWrites += nCount / SD_BLOCK_SIZE;
++
+ 	if (m_ullOffset % SD_BLOCK_SIZE != 0)
+ 	{
+ 		return -1;
+--- a/addon/fatfs/diskio.h
++++ b/addon/fatfs/diskio.h
+@@ -31,6 +31,7 @@
+ DRESULT disk_read (BYTE pdrv, BYTE* buff, LBA_t sector, UINT count);
+ DRESULT disk_write (BYTE pdrv, const BYTE* buff, LBA_t sector, UINT count);
+ DRESULT disk_ioctl (BYTE pdrv, BYTE cmd, void* buff);
++void disk_protect (BYTE pdrv, int on);	/* MiniDexed: write protected (FR_WRITE_PROTECTED), or not */
+ 
+ 
+ /* Disk Status Bits (DSTATUS) */
+--- a/addon/fatfs/diskio.cpp
++++ b/addon/fatfs/diskio.cpp
+@@ -114,6 +114,24 @@
+ 
+ 
+ /*-----------------------------------------------------------------------*/
++/* MiniDexed: a volume nothing writes to. FatFs asks disk_status before  */
++/* anything that would write (a file opened to write, a folder made, a   */
++/* rename, a removal) and refuses it with FR_WRITE_PROTECTED.            */
++/*-----------------------------------------------------------------------*/
++
++static volatile bool s_bProtected[FF_VOLUMES] = {false};
++
++void disk_protect (BYTE pdrv, int on)
++{
++	if (pdrv < FF_VOLUMES)
++	{
++		s_bProtected[pdrv] = on != 0;
++	}
++}
++
++
++
++/*-----------------------------------------------------------------------*/
+ /* Get Drive Status                                                      */
+ /*-----------------------------------------------------------------------*/
+ 
+@@ -124,7 +142,7 @@
+ 	if (   pdrv < FF_VOLUMES
+ 	    && s_pVolume[pdrv] != 0)
+ 	{
+-		return 0;
++		return s_bProtected[pdrv] ? STA_PROTECT : 0;
+ 	}
+ 
+ 	return STA_NOINIT;
+@@ -152,7 +170,7 @@
+ 	{
+ 		s_pVolume[pdrv]->RegisterRemovedHandler (disk_removed, &s_pVolume[pdrv]);
+ 
+-		return 0;
++		return s_bProtected[pdrv] ? STA_PROTECT : 0;
+ 	}
+ 
+ 	return STA_NOINIT;
+@@ -253,6 +271,11 @@
+ 		return RES_PARERR;
+ 	}
+ 
++	if (s_bProtected[pdrv])
++	{
++		return RES_WRPRT;
++	}
++
+ 	CDevice *pDevice = s_pVolume[pdrv];
+ 	if (pDevice == 0)
+ 	{

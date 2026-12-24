@@ -19,6 +19,7 @@
 //
 #include "kernel.h"
 #include "bootguard.h"
+#include "bootmode.h"
 #include "bootmark.h"
 #include "net/ftpworker.h"
 #include "luaapi.h"
@@ -31,6 +32,7 @@
 #include <assert.h>
 #include <string.h>
 #include <circle/usb/usbhcidevice.h>
+#include <circle/usb/usbdevice.h>
 #include "usbminidexedmidigadget.h"
 
 LOGMODULE ("kernel");
@@ -57,6 +59,7 @@ CKernel::CKernel (void)
 	m_nStableStart (0),
 	m_bStable (false),
 	m_bLuaFailed (false),
+	m_nUSBStart (0),
 	m_nLastAutoReset (0),
 	m_nHardwareWatchdogS (0),
 	m_nHardwareKickTicks (0),
@@ -97,11 +100,6 @@ bool CKernel::Initialize (void)
 	{
 		m_Lua.SetSafe (true);
 	}
-
-	// An FTP upload a power cut stopped between its two renames left only
-	// NAME.md-old: put back before anything reads it (the network's
-	// wpa_supplicant.conf, the next boot's config.txt and kernel)
-	CFTPWorker::RecoverUploads ("SD:/");
 
 	mLogger.RegisterPanicHandler (PanicHandler);
 
@@ -146,6 +144,18 @@ bool CKernel::Initialize (void)
 	BootMark ("lua state");
 	m_Config.Load (&m_Lua);
 	StartWatchdog ();	// with the settings
+
+	// The card open to write, unless boot.mode or a request says not
+	// (nothing has written to it before this)
+	CBootMode::Settle ((CBootMode::TMode) m_Config.GetBootModeId ());
+	if (!CBootMode::IsLocked ())
+	{
+		// An FTP upload a power cut stopped between its two renames left
+		// only NAME.md-old: put back before anything else reads it (the
+		// network's wpa_supplicant.conf, the next boot's config.txt and
+		// kernel; datafile.read has read a settings file left so)
+		CFTPWorker::RecoverUploads ("SD:/");
+	}
 	BootMark ("settings");
 
 	// The HDMI console (notes/hdmi.md): only if screen.enabled, so that a
@@ -267,7 +277,7 @@ void CKernel::StartWatchdog (void)
 {
 	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
 			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
-			     m_Config.GetResetButtonHold ());
+			     m_Config.GetResetButtonHold (), m_Config.GetResetButtonUnlockHold ());
 }
 
 // A full reset: a new Lua state, which boots as at power on (the default
@@ -462,6 +472,10 @@ void CKernel::Run (void)
 		{
 			Reset (Request == CLuaEngine::ResetSafe);
 		}
+		if (m_Lua.RebootRequested ())
+		{
+			md_reboot ();		// (CLuaEngine::RequestReboot: the mode is set)
+		}
 
 		mScreen.Update ();		// (its own times: md_screen_stats)
 
@@ -514,6 +528,11 @@ void CKernel::CheckAudio (unsigned nNow)
 bool CKernel::StartUSB (void)
 {
 	mScreen.Flush ();		// (the USB's start holds the main loop up to 2 s)
+	if (CBootMode::Get () == CBootMode::Iron)
+	{
+		m_nUSBStart = CTimer::GetClockTicks64 ();
+		CUSBDevice::SetWanted (USBWanted);
+	}
 	if (!m_pUSB->Initialize ())
 	{
 		LOGERR ("USB did not start: no USB MIDI, keyboard or (Pi 3) Ethernet");
@@ -524,6 +543,38 @@ bool CKernel::StartUSB (void)
 	BootMark ("usb");
 	CLuaAPI::SetUSBStarted ();
 	return m_pUSB->UpdatePlugAndPlay ();
+}
+
+// boot.mode iron: a USB device (or a hub) that comes in the first
+// boot.usb_settle seconds is known from then on, and may be taken out and
+// come back (a cable knocked loose). One of another make or model is ignored:
+// what it says of itself is not even read (circle-usb-wanted.diff)
+boolean CKernel::USBWanted (u16 usVendor, u16 usProduct)
+{
+	static const unsigned MaxKnown = 64;
+	static u32 s_Known[MaxKnown];
+	static unsigned s_nKnown = 0;
+
+	const u32 nDevice = (u32) usVendor << 16 | usProduct;
+	for (unsigned i = 0; i < s_nKnown; i++)
+	{
+		if (s_Known[i] == nDevice)
+		{
+			return TRUE;
+		}
+	}
+	const u64 nSettle = (u64) s_pThis->m_Config.GetBootUSBSettle () * 1000000;
+	if (CTimer::GetClockTicks64 () - s_pThis->m_nUSBStart >= nSettle)
+	{
+		LOGWARN ("USB: %04x:%04x is new since the boot: ignored (boot.mode iron)",
+			 (unsigned) usVendor, (unsigned) usProduct);
+		return FALSE;
+	}
+	if (s_nKnown < MaxKnown)
+	{
+		s_Known[s_nKnown++] = nDevice;
+	}
+	return TRUE;
 }
 
 void CKernel::PanicHandler (void)

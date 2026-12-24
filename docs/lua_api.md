@@ -182,7 +182,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `gamepad.rumble(n, mode)`, `gamepad.led(n, mode)` | A pad's rumble and LEDs, where it has them |
 | `hardware.encoder(slot)`, `hardware.display()`, `hardware.dac()` | Whether an encoder has been used, the display answers on I2C, a DAC answered on I2C: true, false, or nil (none set up, or it cannot be asked), and why |
 
-## The system: `scripts`, `live`, `fault`, `logging`, `osc`, `buildinfo`
+## The system: `scripts`, `live`, `fault`, `logging`, `card`, `osc`, `buildinfo`
 
 | Function | Does |
 |---|---|
@@ -193,5 +193,6 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `require("live").sync(beats, bpm)` | Live-coding reloads wait for the bar line |
 | `fault.warn(where, text)` | Reports a problem: logged, and listed in the Problems menu |
 | `logging.save()` | The recent log to `SD:/minidexed.log` |
+| `card.locked()`, `card.mode()` | Whether the SD card is read-only ([`boot.mode`](configuring.md#read-only-and-iron)), and this boot's mode. A script that saves by itself should look first; `io.open` to write returns nil and why, and tells the user |
 | `osc.map[address] = { target, norm }`, `osc.send(ip, port, address, ...)` | OSC in and out |
 | `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time by `tools/buildinfo.py`, and logged at boot |

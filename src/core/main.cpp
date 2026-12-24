@@ -17,10 +17,12 @@
 #include "bootmark.h"
 #include "kernel.h"
 #include "bootguard.h"
+#include "bootmode.h"
 #include <circle/startup.h>
 
 int main (void)
 {
+	CBootMode::Install ();		// the card locked, until the settings say
 	CBootGuard::Install ();		// the watchdog, and a halt restarts the Pi
 	BootMark ("main");
 	// cannot return here because some destructors used in CKernel are not implemented

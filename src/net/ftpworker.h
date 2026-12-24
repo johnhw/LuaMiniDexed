@@ -119,6 +119,7 @@ private:
 	static bool FatFsPath(const char* pFolder, CString& rPath);
 	bool Resolve(const char* pArgs, CString& rPath) const;
 	bool ResolveFile(const char* pArgs, CString& rPath);	// a name in a volume; replies if not
+	bool IsLocked(const char* pPath);	// on a card that is read-only; replies if so
 	bool IsProtected(const char* pPath) const;
 
 	void ListFolder(const char* pArgs, bool bNamesOnly);
@@ -141,7 +142,7 @@ private:
 	void ListFileNames(const char* pArgs);
 	void RenameFrom(const char* pArgs);
 	void RenameTo(const char* pArgs);
-	void Site(const char* pArgs);		// SITE REBOOT
+	void Site(const char* pArgs);		// SITE REBOOT [MODE]
 	void Bye(const char* pArgs);
 	void NoOp(const char* pArgs);
 

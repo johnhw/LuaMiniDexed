@@ -14,10 +14,17 @@
 -- it loads: main.lua loads it first), the watchdog's time starts again
 -- (lua.watchdog_stop is for code that computes too long), so a slow card
 -- does not stop the code that writes, or code after it.
+--
+-- While the SD card is read-only (boot.mode: card.lua), what would write to it
+-- here or through io and os fails with that as why, and a file opened to
+-- write shows it on the display (C++ would refuse it anyway, as "permission
+-- denied").
 
 local ffi = require "ffi"
 local bit = require "bit"
 local real = require "native"
+
+local card = require "card"
 
 local kick = real.md_watchdog_kick
 local function after(...) kick() return ... end
@@ -33,13 +40,21 @@ end
 -- io and os too
 for _, name in ipairs { "remove", "rename" } do
   local fn = os[name]
-  os[name] = function(...) return after(fn(...)) end
+  os[name] = function(path, ...)
+    local why = card.refusal(path)
+    if why then return nil, why, 13 end         -- (EACCES)
+    return after(fn(path, ...))
+  end
 end
 do
   local open = io.open
   local file
-  io.open = function(...)
-    local f, err, code = open(...)
+  io.open = function(path, mode, ...)
+    if mode and tostring(mode):find("[wa+]") then
+      local why = card.refusal(path, true)
+      if why then return nil, why, 13 end
+    end
+    local f, err, code = open(path, mode, ...)
     kick()
     if f and not file then
       file = getmetatable(f).__index
@@ -61,7 +76,7 @@ local errors = {
   [1] = "disk error", [2] = "internal error", [3] = "drive not ready",
   [4] = "no such file", [5] = "no such path", [6] = "invalid name",
   [7] = "access denied", [8] = "already exists", [9] = "invalid object",
-  [10] = "write protected", [11] = "invalid drive", [12] = "not enabled",
+  [10] = "read-only", [11] = "invalid drive", [12] = "not enabled",
   [13] = "no file system", [15] = "timeout", [16] = "locked",
   [17] = "not enough memory", [18] = "too many open files",
   [19] = "invalid parameter",
@@ -158,11 +173,15 @@ function M.attributes(path, name)
 end
 
 function M.mkdir(path)
+  local why = card.refusal(path)
+  if why then return nil, why, 10 end
   return result(native.md_fs_mkdir(path), path)
 end
 
 -- FatFs removes empty directories with f_unlink
 function M.rmdir(path)
+  local why = card.refusal(path)
+  if why then return nil, why, 10 end
   return result(native.md_fs_unlink(path), path)
 end
 

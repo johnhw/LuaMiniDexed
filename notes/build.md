@@ -121,6 +121,8 @@ For a clean refresh, every time:
    boots once on trial (the firmware's tryboot), and becomes the card's kernel only
    if it comes up as the new build. Commit first: builds are told apart by
    `git describe`.
+   A card that is read-only (`boot.mode`) refuses the copy: `tools/deploy.py reboot normal`
+   first, which opens it for one boot (`try` keeps it open through its trial).
    It makes the modules from the same clone, refuses if their build stamp is
    not the kernel's, replaces the card's unedited copies (saving them in
    `~/build/MiniDexed/sdcard/lua-backup-TIME/`), keeps edited ones with a

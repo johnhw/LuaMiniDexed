@@ -20,6 +20,8 @@
 #ifndef _luaengine_h
 #define _luaengine_h
 
+#include "bootmode.h"
+
 struct lua_State;
 struct lua_Debug;
 struct TLuaModule;
@@ -72,11 +74,12 @@ public:
 	// compiled); after nRebootS the system reboots. 0: never. After a
 	// tick, note ons that waited for Lua longer than nLateMs are skipped
 	// (they would sound late; 0: never). It also watches the reset button
-	// (a GPIO pin to ground, held nResetHoldMs: a safe reset). May be
+	// (a GPIO pin to ground, held nResetHoldMs: a safe reset; on to
+	// nUnlockHoldMs with the card locked: a reboot that opens it). May be
 	// called again with new values (the boot starts it with the defaults,
 	// before the settings are read).
 	void StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
-			    unsigned nResetPin, unsigned nResetHoldMs);
+			    unsigned nResetPin, unsigned nResetHoldMs, unsigned nUnlockHoldMs);
 	void EnableWatchdog (bool bEnable);	// on: its time starts again
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
 	void KickWatchdog (void);
@@ -94,6 +97,12 @@ public:
 	void RequestReset (bool bSafe);
 	enum TResetRequest { ResetNone, ResetNormal, ResetSafe };
 	TResetRequest TakeResetRequest (void);
+
+	// A reboot into Mode, that boot only (bootmode.h: Normal is the way out
+	// of a locked card): as RequestReset, by the main loop after the tick, or
+	// at once if Lua is stuck. IRQ safe. RebootRequested: the main loop asks
+	void RequestReboot (CBootMode::TMode Mode);
+	bool RebootRequested (void) const	{ return m_bRebootRequest; }
 
 	static CLuaEngine *Get (void)	{ return s_pThis; }
 
@@ -159,7 +168,7 @@ private:
 	// the watchdog (see StartWatchdog)
 	bool m_bWatchdogStarted;
 	volatile bool m_bWatchdogEnabled;
-	unsigned m_nLateUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs;
+	unsigned m_nLateUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs, m_nUnlockHoldMs;
 	CGPIOPin *m_pResetPin;
 	unsigned m_nResetHeldMs;
 	volatile bool m_bInTick;
@@ -170,6 +179,7 @@ private:
 	static void SetHookSafely (lua_State *L, bool bStop);
 	// A limit (us) as the clock, of 32 bits, can count it at this scale
 	// (lua.watchdog_reboot of 3600 s at the boot's 10 never came: E12)
+	bool IsStuck (void) const;
 	unsigned Limit (unsigned nUs) const
 	{
 		const unsigned nMost = 4000000000u / m_nWatchScale;
@@ -181,6 +191,7 @@ private:
 	volatile unsigned m_nStops;		// interruptions during this tick
 	unsigned m_nStoppedTicks;		// ticks in a row the watchdog stopped
 	volatile TResetRequest m_ResetRequest;
+	volatile bool m_bRebootRequest;
 	static void (*s_pHardwareKick) (void);
 	volatile unsigned m_nWatchScale;
 

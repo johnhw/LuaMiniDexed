@@ -18,6 +18,12 @@ unit = {
   name = "",  -- this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname
 }
 
+-- The boot's mode: whether anything may write to the SD card (docs/configuring.md, Read-only and iron, says how to get back)
+boot = {
+  mode = "normal",  -- normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored. To write to the card again: the console's reboot normal, for one boot
+  usb_settle = 60,  -- 5 to 3600; iron: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored
+}
+
 -- Sound output
 sound = {
   compressor = nil,          -- nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)
@@ -340,10 +346,11 @@ lua = {
   memory_limit = 0,              -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
 }
 
--- Reset button: held, it resets the system in safe mode
+-- Reset button: held, it resets the system in safe mode; held on while the SD card is read-only (boot.mode), it reboots so that it can be written
 reset_button = {
-  pin = nil,    -- to ground; nil: none
-  hold = 3000,  -- 100 to 60000; ms
+  pin = nil,            -- to ground; nil: none
+  hold = 3000,          -- 100 to 60000; ms
+  unlock_hold = 10000,  -- 0 to 60000; ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never
 }
 
 -- MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)

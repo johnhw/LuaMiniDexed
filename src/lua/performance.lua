@@ -637,6 +637,7 @@ end
 local function read_file(path)
   local f = io.open(path, "rb")
   if not f and datafile.recover(path, true) then f = io.open(path, "rb") end
+  if not f then f = io.open(path .. datafile.Old, "rb") end     -- (a read-only card)
   if not f then return nil, "cannot be read" end
   local parts, size = {}, 0
   while true do

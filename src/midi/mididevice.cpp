@@ -32,6 +32,7 @@
 #include <assert.h>
 #include "luaapi.h"
 #include "luaengine.h"
+#include "bootmode.h"
 #include "trace.h"
 #include "gpio.h"
 
@@ -152,6 +153,26 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		else if (CLuaEngine::Get () != 0)
 		{
 			CLuaEngine::Get ()->RequestReset (pMessage[5] & 1);
+		}
+
+		return;
+	}
+
+	// A reboot into a mode for the next boot only, F0 7D 4D 44 0A mode F7
+	// (mode: 0 normal, 1 readonly, 2 iron: bootmode.h). 0 is the way out of
+	// a locked card, so it is taken as the reset is
+	if (   nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
+	    && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x0A
+	    && pMessage[5] <= CBootMode::Iron && pMessage[6] == 0xF7)
+	{
+		if (m_bNetwork && !s_bNetworkReset)
+		{
+			LOGWARN ("Reboot SysEx from %s refused (lua.script_sysex_network)",
+				 m_DeviceName.c_str ());
+		}
+		else if (CLuaEngine::Get () != 0)
+		{
+			CLuaEngine::Get ()->RequestReboot ((CBootMode::TMode) pMessage[5]);
 		}
 
 		return;

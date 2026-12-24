@@ -27,6 +27,7 @@
 #include "mididevice.h"
 #include "screenconsole.h"
 #include "bootguard.h"
+#include "bootmode.h"
 #include <synth.h>			// (Synth_Dexed: _N_)
 #include <circle/logger.h>
 #include <assert.h>
@@ -201,6 +202,14 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	lua_pushnumber (L, CScreenConsole::MaxPanes);	lua_setfield (L, -2, "MaxPanes");
 	// the boot-loop guard's safe level (bootguard.h; config.lua applies it)
 	lua_pushnumber (L, CBootGuard::GetLevel ());	lua_setfield (L, -2, "SafeLevel");
+	// the boot's mode (bootmode.h): the one asked for this boot (once it is
+	// settled, the boot's), and whether this Pi can lock its card
+	if (CBootMode::GetRequest () != CBootMode::Unknown)
+	{
+		lua_pushstring (L, CBootMode::GetName (CBootMode::GetRequest ()));
+		lua_setfield (L, -2, "BootMode");
+	}
+	lua_pushboolean (L, CBootMode::CanLock ());	lua_setfield (L, -2, "CanLock");
 	lua_pushnumber (L, _N_);			lua_setfield (L, -2, "BlockFrames");
 
 	if (!pLua->CallFunction ("config", "load", 2, 2))

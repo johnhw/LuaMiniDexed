@@ -35,6 +35,10 @@
 //     level 2 at once.
 //   * A boot that runs StableSeconds clears the count (Stable); so does a
 //     reboot on purpose (Clean: md_reboot).
+//   * The record is kept in RAM too (CBootMode), which a reset leaves as it
+//     is: the count goes on while the card is locked (boot.mode), and from
+//     the boot's first moments, before the card is known not to be (Commit
+//     writes it there). There a power cut forgets it.
 //
 #ifndef _bootguard_h
 #define _bootguard_h
@@ -56,6 +60,9 @@ public:
 	// SD mounted: counts this boot, returns the level (0 if !bLevels: the
 	// boots are counted, the reason kept, but none is a safe one)
 	static unsigned Begin (bool bLevels = true);
+	// The mode is known (CBootMode::Settle): the record to the card, if it is
+	// not locked. False if it could not be written
+	static bool Commit (void);
 	static void Stable (unsigned nResetPin);	// ran StableSeconds: the count cleared
 	static void Clean (void);		// before a reboot on purpose
 	// Reboots, 0.3 s on (the log written): on purpose (pReason 0: not
@@ -71,6 +78,12 @@ public:
 	static unsigned GetUnfinished (void)	{ return s_nUnfinished; }
 	static const char *GetLastReason (void);	// why the last boot ended, or ""
 	static bool ButtonHeld (void)		{ return s_bButton; }
+
+	// Whether this Pi's RAM was seen to live through a reset (CBootMode):
+	// as the card's record has it, for this Pi
+	enum TRAMState { RAMNotKnown, RAMTried, RAMKept };
+	static TRAMState GetRAMState (void);
+	static bool SetRAMState (TRAMState State);	// (false: no record. Commit writes it)
 
 private:
 	static void HaltHook (void);

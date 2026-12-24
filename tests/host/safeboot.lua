@@ -58,11 +58,46 @@ c = load(3, Good)
 check("level 3: the defaults", c.sound.device == config.default("sound.device") and c.network.hostname == "MiniDexed")
 check("level 3: no network, no screen", c.network.enabled == false and c.screen.enabled == false)
 check("level 3: said", said("a safe boot %(level 3%): every setting's default"))
+-- boot.mode (bootmode.h): the file's, whatever settings a safe boot uses (the
+-- last good ones, or the defaults, would open the card); a request over it
+local function mode(text, more, last_good)
+  write(config.File, "return " .. text)
+  os.remove(config.LastGood)
+  if last_good then write(config.LastGood, last_good) end
+  warned = {}
+  local pf = { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0 }
+  for k, v in pairs(more or {}) do pf[k] = v end
+  return assert(config.load(config.File, pf))
+end
+local Iron = [[{ boot = { mode = "Iron" }, network = { enabled = true, ftp = true, telnet = true } }]]
+c = mode(Iron)
+check("iron: the mode, as C++ takes it too", c.boot.mode == "iron" and c.boot.mode_id == 2)
+check("iron: FTP, live reload and scripts by MIDI off, Telnet not",
+  not c.network.ftp and not c.lua.live_reload and not c.lua.script_sysex and c.network.telnet and c.network.enabled)
+c = mode([[{ boot = { mode = "readonly" }, network = { ftp = true }, lua = { restore_modules = true } }]])
+check("readonly: FTP stays, restore_modules off",
+  c.boot.mode_id == 1 and c.network.ftp and not c.lua.restore_modules and c.lua.script_sysex)
+check("none set: normal", mode("{}").boot.mode_id == 0)
+c = mode([[{ boot = { mode = "steel" } }]])
+check("not a mode: normal, said", c.boot.mode_id == 0 and said("boot.mode"))
+for level = 1, 3 do
+  c = mode(Iron, { SafeLevel = level }, Good)
+  check("level " .. level .. ": the file's mode", c.boot.mode == "iron" and not c.network.ftp)
+end
+c = mode(Iron, { BootMode = "normal" })
+check("asked to be normal: so, with FTP", c.boot.mode_id == 0 and c.network.ftp)
+check("asked to be iron", mode("{ network = { ftp = true } }", { BootMode = "iron" }).network.ftp == false)
+c = mode(Iron, { CanLock = false })
+check("a Pi that loses its RAM: normal, said", c.boot.mode_id == 0 and c.network.ftp and said("not used"))
+c = mode("this is not Lua", nil, "return " .. Iron)
+check("a file that cannot run: the last good one's mode", c.boot.mode == "iron")
+
+write(config.File, 'return { sound = { device = "i2s" } }')
 -- A safe boot does not keep its settings as the last good ones
 load(1, nil)
 config.keep()
 check("a safe boot keeps nothing", io.open(config.LastGood, "rb") == nil)
 
 print = io.write
-io.write(("safeboot: %s\n"):format(failed == 0 and "levels 0-3 as they should be" or failed .. " failed"))
+io.write(("safeboot: %s\n"):format(failed == 0 and "levels 0-3 and boot.mode as they should be" or failed .. " failed"))
 os.exit(failed == 0 and 0 or 1)

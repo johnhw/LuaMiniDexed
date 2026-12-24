@@ -23,6 +23,7 @@
 #include "luaapi.h"
 #include "bootmark.h"
 #include "bootguard.h"
+#include "bootmode.h"
 #include "minidexed.h"
 #include "userinterface.h"
 #include "luaengine.h"
@@ -35,6 +36,7 @@
 #include <circle/koptions.h>
 #include <circle/logger.h>
 #include <circle/memory.h>
+#include <SDCard/emmc.h>
 #include <string.h>
 
 static CMiniDexed *Synth (void)	{ return CLuaAPI::GetSynthesizer (); }
@@ -92,8 +94,35 @@ void md_reboot (void)
 	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
 }
 
+unsigned md_boot_mode (void)
+{
+	return CBootMode::Get ();
+}
+
+int md_reboot_as (unsigned nMode)
+{
+	if (nMode > CBootMode::Iron)
+	{
+		return 0;
+	}
+	CBootMode::Request ((CBootMode::TMode) nMode);
+	md_reboot ();
+	return 1;
+}
+
+int md_card_locked (void)
+{
+	return CBootMode::IsLocked () ? 1 : 0;
+}
+
+unsigned md_card_writes (void)
+{
+	return CEMMCDevice::GetWrites ();
+}
+
 // (tools/deploy.py's "try": a kernel that hangs is reset by the watchdog
-// into the old one)
+// into the old one. In this boot's mode: one tried from a boot that was
+// asked to be normal can then be written to the card)
 int md_tryboot (void)
 {
 	static const u32 PropTagSetRebootFlags = 0x00038064;	// (Linux's RPI_FIRMWARE_SET_REBOOT_FLAGS)
@@ -104,6 +133,7 @@ int md_tryboot (void)
 	{
 		return 0;
 	}
+	CBootMode::Request (CBootMode::Get ());
 	md_reboot ();
 	return 1;
 }

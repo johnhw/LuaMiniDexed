@@ -41,6 +41,11 @@ The tools reach the Pi over the network: set `network.ftp = true` and
 - Telnet takes one client at a time: close one session before opening another.
 - Never print or overwrite `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of
   logs.
+- **A Pi set to `boot.mode = "readonly"` or `"iron"`** refuses every copy:
+  `tools/deploy.py reboot normal` opens its card for one boot (over the console if iron has
+  FTP off). To try a mode on a Pi nobody can reach, ask for it for one boot (`reboot iron`
+  on the console): any reboot undoes it. Set it in the settings only after `reboot normal`
+  has been seen to work there, with Telnet on.
 
 - `tools/deploy.py`: files over FTP. `kernel [--no-lua] [FILE]` puts a kernel on the card
   with the Lua modules that match it and reboots. `try` does the same, but boots the

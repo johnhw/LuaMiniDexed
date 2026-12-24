@@ -52,6 +52,7 @@ private:
 	void KickHardwareWatchdog (void);
 	static void KickHardwareWatchdogFromLua (void);	// (at most once a second)
 	void CheckAudio (unsigned nNow);
+	static boolean USBWanted (u16 usVendor, u16 usProduct);
 
 private:
 	// do not change this order
@@ -75,6 +76,7 @@ private:
 	bool		m_bStable;
 
 	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
+	u64		m_nUSBStart;		// clock ticks (us): USBWanted
 	u64		m_nLastAutoReset;	// clock ticks (us), 0: none yet
 
 	// The chip's watchdog restarts the Pi when the main loop has not run

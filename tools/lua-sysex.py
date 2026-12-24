@@ -17,7 +17,10 @@
 #                                     name .json)
 #   lua-sysex.py unload NAME [--delete] [-o OUT.syx | --hex]
 #   lua-sysex.py reset [--safe] [-o OUT.syx | --hex]   a full reset
-#   lua-sysex.py reboot [-o OUT.syx | --hex]           restart the Pi
+#   lua-sysex.py reboot [normal | readonly | iron] [-o OUT.syx | --hex]
+#                                     restart the Pi (in that boot.mode, for
+#                                     that boot only: normal opens an SD card
+#                                     that is read-only)
 #
 # The name defaults to the file's name without .lua. --store also writes
 # the script to SD:/lua/scripts/ (so it loads at every boot); --library
@@ -34,7 +37,8 @@ import sys
 import time
 
 HEADER = [0xF0, 0x7D, 0x4D, 0x44]
-BEGIN, DATA, END, UNLOAD, RESET, REBOOT, PERF, GET, READ = 1, 2, 3, 4, 5, 6, 7, 8, 9
+BEGIN, DATA, END, UNLOAD, RESET, REBOOT, PERF, GET, READ, REBOOT_AS = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+MODES = ["normal", "readonly", "iron"]	# (CBootMode::TMode)
 SEND, REPLY = 0x7E, 0x7F
 CHUNK = 256		# source bytes per DATA message
 
@@ -192,6 +196,7 @@ def main():
     rp = sub.add_parser("reset")
     rp.add_argument("--safe", action="store_true")
     bp = sub.add_parser("reboot")
+    bp.add_argument("mode", nargs="?", choices=MODES)
     for p in (lp, pp, up, rp, bp):
         p.add_argument("-o", "--output")
         p.add_argument("--hex", action="store_true")
@@ -231,7 +236,7 @@ def main():
     elif a.cmd == "reset":
         msgs = [HEADER + [RESET, 1 if a.safe else 0, 0xF7]]
     else:
-        msgs = [HEADER + [REBOOT, 0xF7]]
+        msgs = [HEADER + ([REBOOT_AS, MODES.index(a.mode)] if a.mode else [REBOOT]) + [0xF7]]
 
     if a.port and a.cmd in ("reset", "reboot"):
         import mido	# no answer comes back

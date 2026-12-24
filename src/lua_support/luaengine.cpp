@@ -260,7 +260,7 @@ CLuaEngine::CLuaEngine (void)
 	m_bSafe (false),
 	m_bWatchdogStarted (false),
 	m_bWatchdogEnabled (true),
-	m_nLateUs (0), m_nStopUs (0), m_nRebootUs (0), m_nResetHoldMs (0),
+	m_nLateUs (0), m_nStopUs (0), m_nRebootUs (0), m_nResetHoldMs (0), m_nUnlockHoldMs (0),
 	m_pResetPin (0),
 	m_nResetHeldMs (0),
 	m_bInTick (false),
@@ -271,6 +271,7 @@ CLuaEngine::CLuaEngine (void)
 	m_nStops (0),
 	m_nStoppedTicks (0),
 	m_ResetRequest (ResetNone),
+	m_bRebootRequest (false),
 	m_nWatchScale (1)
 {
 	s_pThis = this;
@@ -621,7 +622,7 @@ static void WatchdogHandler (TKernelTimerHandle hTimer, void *pParam, void *pCon
 }
 
 void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRebootS,
-				unsigned nResetPin, unsigned nResetHoldMs)
+				unsigned nResetPin, unsigned nResetHoldMs, unsigned nUnlockHoldMs)
 {
 	if (nResetPin >= GPIO_PINS)	// (Circle asserts a pin out of range)
 	{
@@ -635,6 +636,7 @@ void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRe
 	m_nStopUs = nStopMs * 1000;
 	m_nRebootUs = nRebootUs;
 	m_nResetHoldMs = nResetHoldMs;
+	m_nUnlockHoldMs = nUnlockHoldMs;
 	if (nResetPin != 0 && m_pResetPin == 0)
 	{
 		m_pResetPin = new CGPIOPin (nResetPin, GPIOModeInputPullUp);
@@ -665,6 +667,12 @@ void CLuaEngine::Watchdog (void)
 			if (m_nResetHeldMs >= m_nResetHoldMs && m_nResetHeldMs < m_nResetHoldMs + WatchdogPeriodMs)
 			{
 				RequestReset (true);
+			}
+			// Held on, with the card locked: a boot that opens it
+			if (   m_nUnlockHoldMs != 0 && CBootMode::IsLocked ()
+			    && m_nResetHeldMs >= m_nUnlockHoldMs && m_nResetHeldMs < m_nUnlockHoldMs + WatchdogPeriodMs)
+			{
+				RequestReboot (CBootMode::Normal);
 			}
 		}
 		else
@@ -823,15 +831,29 @@ void CLuaEngine::SetHardwareKick (void (*pKick) (void))
 	s_pHardwareKick = pKick;
 }
 
+// Lua is stuck: the main loop cannot do what is asked. Stuck means past the
+// watchdog's stop (lua.watchdog_stop, ten times at the boot: Lua should
+// have been stopped by then), and half a second more
+bool CLuaEngine::IsStuck (void) const
+{
+	unsigned nStuckUs = Limit (m_nStopUs != 0 ? m_nStopUs : 500000) * m_nWatchScale + 500000;
+	return m_bInTick && CTimer::GetClockTicks () - m_nTickStart >= nStuckUs;
+}
+
 void CLuaEngine::RequestReset (bool bSafe)
 {
 	m_ResetRequest = bSafe ? ResetSafe : ResetNormal;
+	if (IsStuck ())
+	{
+		reboot ();
+	}
+}
 
-	// Lua is stuck: the main loop cannot do it. Stuck means past the
-	// watchdog's stop (lua.watchdog_stop, ten times at the boot: Lua should
-	// have been stopped by then), and half a second more
-	unsigned nStuckUs = Limit (m_nStopUs != 0 ? m_nStopUs : 500000) * m_nWatchScale + 500000;
-	if (m_bInTick && CTimer::GetClockTicks () - m_nTickStart >= nStuckUs)
+void CLuaEngine::RequestReboot (CBootMode::TMode Mode)
+{
+	CBootMode::Request (Mode);
+	m_bRebootRequest = true;
+	if (IsStuck ())
 	{
 		reboot ();
 	}

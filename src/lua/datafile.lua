@@ -140,6 +140,7 @@ end
 function M.read(path)
   local f, err = io.open(path, "rb")
   if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
+  if not f then f = io.open(path .. M.Old, "rb") end    -- (a read-only card: not put back)
   if not f then return nil, err end
   local text
   text, err = f:read("*a")

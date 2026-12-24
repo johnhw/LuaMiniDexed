@@ -101,6 +101,25 @@ what a file means) is Lua's.
   settings; after 3 level 2, those with the network and the HDMI screen off; after 4
   level 3, every setting's default. One that ended with no reason written (a power cut) counts a half. The
   reset button held at power-on asks for level 2.
+- The boot's mode (`boot.mode`, `support/bootmode.h`): in `readonly` and `iron` nothing
+  writes to the card. It is locked in Circle's card driver from the first line of `main()`,
+  and opened once the settings say `normal`, so what must write early (the boot record, an
+  upload put back) waits for that. `card.lua` says why in words, for every file opened,
+  made or removed through Lua.
+  - **The way back is a request kept in RAM:** one page below Circle's coherent region, which
+    nothing else uses, written out of the caches. A reset leaves RAM as it is; a power cut
+    does not. It holds the next boot's mode, taken as that boot starts, and the boot record,
+    so that crashes are counted while the card is locked. Nothing on the chip is made for this:
+    the reset status register (`PM_RSTS`) has bits the firmware reads as the boot
+    partition, and the firmware's tryboot flag needs a second `config.txt`.
+  - **Nobody is locked out by a Pi that loses its RAM in a reset:** a card is locked only once
+    this Pi, by its serial number in the boot record, was seen to keep it. If that is not
+    known the first locked boot reboots once to find out, and leaves the card open if
+    nothing came through. The Pi 4 keeps it; QEMU does too.
+  - A safe boot takes the mode from the settings file itself, not from the last good
+    settings or the defaults it uses: a crash must not open the card.
+  - `iron` turns off the settings in `config.ModeOff` and ignores USB devices not seen soon
+    after the boot (a known one may come back: a loose cable must not cost the keyboard).
 
 ## Scripts and hooks
 

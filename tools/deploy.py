@@ -39,8 +39,11 @@
 #                      written only once all of it has come)
 #   rm REMOTE          delete a file
 #   ls [REMOTE]        list a folder
-#   reboot             reboot (FTP's SITE REBOOT; BYE to an older kernel,
-#                      which has no SITE and reboots on BYE)
+#   reboot [MODE]      reboot (FTP's SITE REBOOT; BYE to an older kernel,
+#                      which has no SITE and reboots on BYE). MODE: normal,
+#                      readonly or iron, the boot.mode of that boot only:
+#                      "reboot normal" before copying to a card that is
+#                      read-only. By the console if there is no FTP (iron)
 #
 # A release has no Lua modules on the card: they are built into the kernel.
 # Copies in SD:/lua/ (put there with "lua", by qemu/make-sd.sh's
@@ -142,14 +145,14 @@ def close(ftp):
 		pass
 
 
-def reboot(ftp):
+def reboot(ftp, mode=None):
 	"""Reboots: SITE REBOOT, or BYE if the server has no SITE (an older
-	kernel, which reboots on BYE)"""
+	kernel, which reboots on BYE). mode: the boot.mode of that boot only"""
 	try:
 		try:
-			print(ftp.sendcmd("SITE REBOOT"))
+			print(ftp.sendcmd("SITE REBOOT" + (" " + mode.upper() if mode else "")))
 		except ftplib.error_perm as e:
-			if not str(e).startswith("502"):
+			if mode or not str(e).startswith("502"):
 				sys.exit(f"deploy: not rebooted: {e}")
 			print(ftp.sendcmd("BYE"))
 	except (ftplib.Error, OSError, EOFError):
@@ -285,6 +288,15 @@ def lua_sync(ftp, clone, kernel):
 		return True
 
 
+def console_reboot(ip, mode):
+	"""Reboots over the console (a Pi without FTP: boot.mode iron)"""
+	port = os.environ.get("MINIDEXED_SERIAL") or f"tcp:{ip}"
+	r = subprocess.run([sys.executable, os.path.join(HERE, "hwconsole.py"), "-p", port, "send",
+			    "-t", "2", "reboot " + mode], check=False)
+	if r.returncode != 0:
+		sys.exit("deploy: neither FTP nor the console answered: not rebooted")
+
+
 def console_reset(ip):
 	"""Resets Lua over the console: the serial port $MINIDEXED_SERIAL if
 	set, else telnet to ip. False if Lua was not seen to start again."""
@@ -408,7 +420,8 @@ def main():
 	s.add_argument("remote")
 	s = sub.add_parser("ls")
 	s.add_argument("remote", nargs="?", default="")
-	sub.add_parser("reboot")
+	s = sub.add_parser("reboot")
+	s.add_argument("mode", nargs="?", choices=["normal", "readonly", "iron"])
 	a = p.parse_args()
 	if not a.ip:
 		sys.exit("deploy: no address: --ip or $MINIDEXED_IP")
@@ -418,6 +431,14 @@ def main():
 
 	if a.cmd == "try":
 		try_kernel(a)
+		return
+	if a.cmd == "reboot" and a.mode:
+		try:
+			ftp = connect(a.ip, a.port)
+		except OSError:
+			console_reboot(a.ip, a.mode)
+			return
+		reboot(ftp, a.mode)
 		return
 	ftp = connect(a.ip, a.port)
 	if a.cmd == "lua":

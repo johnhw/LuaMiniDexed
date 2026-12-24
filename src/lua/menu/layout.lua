@@ -29,6 +29,7 @@
 --                             has them: { name, handler, menu, path, param }
 
 local native = require "native"
+local card = require "card"
 local voices = require "voices"
 local channels = require "channels"
 local fault = require "fault"
@@ -373,6 +374,7 @@ end
 -- and it may have
 --   path = "display.show_cc_edits"   a target whatever the prefix
 --   multi = true                only on a Pi that plays several TGs
+--   locked = true               only while the SD card is read-only (boot.mode)
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target with a handler of its own
@@ -384,6 +386,7 @@ M.Menus = {
     { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
     { "Problems", "@problems" },
+    { "SD Card", "@card", locked = true },
   },
   tone = tone,
   effects = effects,
@@ -506,7 +509,7 @@ end
 
 function M.build(H)
   local menus = {}
-  local multi = native.md_tg_max() > 1
+  local multi, locked = native.md_tg_max() > 1, card.locked()
   local menu_of
   local function item(x, prefix)
     if type(x) == "string" then x = { false, x } end
@@ -532,7 +535,10 @@ function M.build(H)
     if type(list) == "function" then list = list() end
     menu.wrap = list.wrap
     for _, x in ipairs(list) do
-      if multi or not (type(x) == "table" and x.multi) then menu[#menu + 1] = item(x, list.prefix or "") end
+      local o = type(x) == "table" and x or {}
+      if (multi or not o.multi) and (locked or not o.locked) then
+        menu[#menu + 1] = item(x, list.prefix or "")
+      end
     end
     return menu
   end

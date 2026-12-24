@@ -1,0 +1,54 @@
+--- a/include/circle/usb/usbdevice.h
++++ b/include/circle/usb/usbdevice.h
+@@ -82,6 +82,10 @@
+ 
+ 	void LogWrite (TLogSeverity Severity, const char *pMessage, ...);
+ 
++	// MiniDexed: asked of each device found (a hub too) before it is
++	// configured, on core 0 at task level; FALSE: it is ignored. 0: none is
++	static void SetWanted (boolean (*pWanted) (u16 usVendor, u16 usProduct)) { s_pWanted = pWanted; }
++
+ #if RASPPI >= 4
+ 	virtual boolean EnableHubFunction (void) = 0;
+ 
+@@ -125,6 +129,8 @@
+ 
+ 	CUSBFunction *m_pFunction[USBDEV_MAX_FUNCTIONS];
+ 
++	static boolean (*s_pWanted) (u16 usVendor, u16 usProduct);	// MiniDexed
++
+ #if RASPPI >= 4
+ 	unsigned m_nRootHubPortID;
+ 	u32	 m_nRouteString;
+--- a/lib/usb/usbdevice.cpp
++++ b/lib/usb/usbdevice.cpp
+@@ -35,6 +35,8 @@
+ 
+ static const char FromDevice[] = "usbdev";
+ 
++boolean (*CUSBDevice::s_pWanted) (u16 usVendor, u16 usProduct) = 0;	// MiniDexed
++
+ #if RASPPI <= 3
+ CNumberPool CUSBDevice::s_DeviceAddressPool (USB_FIRST_DEDICATED_ADDRESS, USB_MAX_ADDRESS);
+ #endif
+@@ -237,6 +239,20 @@
+ 	//debug_hexdump (m_pDeviceDesc, sizeof *m_pDeviceDesc, FromDevice);
+ #endif
+ 
++	// MiniDexed: a device the application does not want is left as it is,
++	// not configured, no driver made, as one that does not answer
++	if (   s_pWanted != 0
++	    && !(*s_pWanted) (m_pDeviceDesc->idVendor, m_pDeviceDesc->idProduct))
++	{
++		LogWrite (LogWarning, "Device %04x:%04x ignored", (unsigned) m_pDeviceDesc->idVendor,
++			  (unsigned) m_pDeviceDesc->idProduct);
++
++		delete m_pDeviceDesc;
++		m_pDeviceDesc = 0;
++
++		return FALSE;
++	}
++
+ #if RASPPI <= 3
+ 	unsigned nAddress = s_DeviceAddressPool.AllocateNumber (FALSE);
+ 	if (nAddress == CNumberPool::Invalid)

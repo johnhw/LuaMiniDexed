@@ -58,6 +58,7 @@ local datafile = require "datafile"
 local targets = require "targets"
 local fault = require "fault"
 local native = require "native"
+local card = require "card"
 local config = require "config"
 local synth = require "synth"
 local hooks = require "hooks"
@@ -126,7 +127,13 @@ function M.list()
   return list
 end
 
+local said_locked = false
 local function save()
+  if card.locked() then         -- (learnt until the power goes: said once)
+    if not said_locked then fault.warn("learn", "not saved: read-only SD card (boot.mode)") end
+    said_locked = true
+    return
+  end
   local ok, err = datafile.write(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
                .. datafile.serialize(M.list(), "") .. "\n")
   if not ok then fault.warn("learn", M.File .. ": " .. tostring(err)) end

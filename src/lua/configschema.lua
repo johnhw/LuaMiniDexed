@@ -47,6 +47,7 @@ end
 M.sections = {
   { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default" },
   { "unit", "This Pi: its name" },
+  { "boot", "The boot's mode: whether anything may write to the SD card (docs/configuring.md, Read-only and iron, says how to get back)" },
   { "sound", "Sound output" },
   { "engine", "Synthesizer" },
   { "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
@@ -70,7 +71,7 @@ M.sections = {
   { "usb", "USB" },
   { "gamepad", "USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC" },
   { "lua", "Lua scripts and the watchdog" },
-  { "reset_button", "Reset button: held, it resets the system in safe mode" },
+  { "reset_button", "Reset button: held, it resets the system in safe mode; held on while the SD card is read-only (boot.mode), it reboots so that it can be written" },
   { "midi_led", "MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)" },
   { "fault_led", "Fault LED: lit a while after a Lua error, blinking in safe mode, lit while Lua is stopped" },
   { "tuning", "Microtuning: a Scala scale and keyboard mapping, every TG" },
@@ -187,6 +188,9 @@ M.schema = {
   { "board",                            "string", nil,          "e.g. \"pirate_audio\"; nil: none" },
 
   { "unit.name",                        "string", "",           "this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname", max_length = 30 },
+  { "boot.mode",                        "choice", "normal",     "normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored. To write to the card again: the console's reboot normal, for one boot", choices = { "normal", "readonly", "iron" } },
+  { "boot.usb_settle",                  "number", 60,           "iron: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored", min = 5, max = 3600 },
+
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
   { "sound.device",                     "choice", "pwm",        "pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
   { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000", min = 8000, max = 192000 },
@@ -353,6 +357,7 @@ M.schema = {
 
   { "reset_button.pin",                 "pin",    nil,          "to ground; nil: none" },
   { "reset_button.hold",                        "number", 3000,         "ms", min = 100, max = 60000 },
+  { "reset_button.unlock_hold",         "number", 10000,        "ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never", min = 0, max = 60000 },
 
   { "midi_led.pin",                     "pin",    nil,          "nil: none" },
   { "midi_led.flash",                   "number", 30,           "ms it stays lit after a message", min = 1, max = 1000 },

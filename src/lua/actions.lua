@@ -49,6 +49,11 @@
 --   undo, redo                   the last change made through the menus,
 --                                back or again (menu.undo, menu.redo)
 --   reboot                       restart the Pi
+--   reboot_normal, reboot_readonly, reboot_iron
+--                                restart it in that mode, for that boot only,
+--                                whatever boot.mode says (card.lua):
+--                                reboot_normal opens a read-only SD card. Give
+--                                it to a button's hold, with a long hold_time
 --   console                      the screen's Lua console takes the keys,
 --                                or gives them back (screenconsole.lua,
 --                                while one is shown)
@@ -85,6 +90,7 @@
 --                                as lua/fx.lua names it
 
 local native = require "native"
+local card = require "card"
 local logging = require "logging"
 local tuning = require "tuning"
 local util = require "util"
@@ -262,7 +268,9 @@ end
 local function record_action(what)
   local ok, why = record[what]()
   local said = RecordSaid[what] or (record.status().state == "recording" and "Recording" or "Stopped")
-  require("menu").message("Record", ok and said or "Not done", ok and "" or why)
+  local note = not ok and why or ""
+  if said == "Recording" and not record.next_file() then note = "No drive to save to" end
+  require("menu").message("Record", ok and said or "Not done", note)
 end
 
 builtin = {
@@ -284,6 +292,9 @@ builtin = {
   reset = function() native.md_system_reset(0) end,
   safe_reset = function() native.md_system_reset(1) end,
   reboot = function() native.md_reboot() end,
+  reboot_normal = function() card.reboot("normal") end,
+  reboot_readonly = function() card.reboot("readonly") end,
+  reboot_iron = function() card.reboot("iron") end,
   set = set_value,
   ["goto"] = function(_, _, path)
     local ok, err = require("menu").go(path or "")
@@ -331,8 +342,9 @@ builtin = {
     menu.message("Play", ok and "Playing" or "Not played", ok and mid:match("[^/]*$") or why)
   end,
   save_log = function()         -- (a sector a main-loop pass: a card write can be slow)
-    logging.save(nil, function(ok)
-      require("menu").message("Log", ok and "Saved" or "Not saved", logging.File:match("[^/]*$"))
+    logging.save(nil, function(ok, why)
+      require("menu").message("Log", ok and "Saved" or "Not saved",
+        ok and logging.File:match("[^/]*$") or (tostring(why):gsub("^cannot be written: ", "")))
     end)
   end,
 }

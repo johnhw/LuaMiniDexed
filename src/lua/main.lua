@@ -22,6 +22,7 @@
 local ffi = require "ffi"
 local native = require "native"
 local lfs = require "lfs"               -- (first: it makes io and os kick the watchdog)
+local card = require "card"
 local events = require "events"
 local console = require "console"
 local midi = require "midi"
@@ -259,11 +260,12 @@ M.boot = {
     -- (fault.problems: a setting, a performance or a script not
     -- valid): M.ProblemWait ms after the start-up performance plays (or
     -- after M.PlayingDelay ms), the log is written to the card
-    -- (logging.File) and the display says how many, and the first
+    -- (logging.File; not a read-only one) and the display says how many,
+    -- and the first
     once_playing(function()
       M.settled = true
       if fault.problem_count == 0 then return end
-      logging.save()
+      if not card.locked() then logging.save() end
       menu.show_problems()
     end, M.PlayingDelay, M.ProblemWait)
   end },
@@ -294,10 +296,11 @@ M.ProblemWait = 500             -- ms after the start-up performance plays (its 
 
 -- C++ calls it once the boot has run CBootGuard::StableSeconds (60 s)
 -- without a halt or Lua failing: the settings file that ran is kept as the
--- last good one (config.keep; not in a safe boot, which did not run it),
+-- last good one (config.keep; not in a safe boot, which did not run it, nor
+-- on a read-only card),
 -- and the hook point "system.stable" runs
 function M.stable()
-  if native.md_boot_level() == 0 then config.keep() end
+  if native.md_boot_level() == 0 and not card.locked() then config.keep() end
   hooks.run("system.stable")
 end
 

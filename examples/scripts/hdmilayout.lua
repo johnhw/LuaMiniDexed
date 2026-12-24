@@ -20,6 +20,7 @@
 
 local P = require "panels"     -- (P: short, as it is on nearly every line)
 local config = require "config"
+local card = require "card"
 local record = require "record"
 local hooks = require "hooks"
 local sched = require "sched"
@@ -150,7 +151,8 @@ local function rec_file()
   local r = recording()
   if r.state == "off" then return "off" end
   local f = r.saving and r.saving.file or r.next_file
-  return f and f:gsub("^%w+:/", ""):gsub("^" .. record.Root .. "/", "") or "-"
+  return f and f:gsub("^%w+:/", ""):gsub("^" .. record.Root .. "/", "")
+    or card.locked() and "nowhere: no USB drive" or "-"
 end
 
 local Load = { { 60, "bright_green" }, { 85, "bright_yellow" }, { 1e9, "bright_red" } }
@@ -369,6 +371,11 @@ end
 -- mounted is not lit, and the log says why)
 local function disk() return storage.mounted("USB:") == true end
 
+-- The SD card: whether anything may write to it (boot.mode)
+local CardModes = { normal = "open", readonly = "read-only", iron = "iron" }
+local function card_mode() return CardModes[card.mode()] end
+local function card_colour() return card.locked() and P.named("connected", 214) or nil end
+
 local function heap_mb() return util.heap_kb() / 1024 end
 local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", role = "status",
                 widgets = {
@@ -382,7 +389,8 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
              { format = "%g kHz" }),
         stat("Chunk", function() local _, us = config.audio_chunk(config.current)
                                  return ("%.1f ms"):format(us / 1000) end, 2000)),
-  stat("Over", setting("engine.oversampling"), 2000, { format = "%dx" }),     -- (oversampling)
+  P.row(stat("Over", setting("engine.oversampling"), 2000, { format = "%dx" }),     -- (oversampling)
+        stat("SD", card_mode, 2000, { fg_fn = card_colour })),
   P.row(stat("Missed", synth.underruns, 500, { colours = Missed }),
         P.indicators({ { "Heart", heart } }, { label_width = StatLabel })),
   P.gap(),

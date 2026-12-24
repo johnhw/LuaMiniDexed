@@ -191,7 +191,7 @@ Use it [online](https://johnhw.github.io/patch_editor/index.html), or run your o
 
 ### Reliability and network
 
-- **It keeps playing.** Scripts are isolated and watched, and the CPU guard plays fewer notes before the sound can break up. A panic or System Reset restores normality. After several failed boots it starts in a safe mode.
+- **It keeps playing.** Scripts are isolated and watched, and the CPU guard plays fewer notes before the sound can break up. A panic or System Reset restores normality. After several failed boots it starts in a safe mode. For the stage, the SD card can be locked, so that a power cut cannot damage it ([Read-only and iron](docs/configuring.md#read-only-and-iron)).
 - **It says what is wrong:** a setting, performance or script that could not be used is shown on the display, in a Problems menu and in a log on the card.
 - **Checkpoints** keep the whole state in a slot, to go back to.
 - **Network,** off by default: RTP-MIDI (AppleMIDI), MIDI over UDP, OSC, FTP, mDNS, a telnet console and syslog, each with its own switch.

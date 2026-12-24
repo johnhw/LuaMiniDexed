@@ -90,6 +90,8 @@ public:
 	N  (ToneGenerators,               "engine.tone_generators",           DefToneGenerators) \
 	N  (Polyphony,                    "engine.polyphony",                 DefaultNotes) \
 	N  (Oversampling,                 "engine.oversampling",              1) \
+	N  (BootModeId,                   "boot.mode_id",                     0)	/* boot.mode: CBootMode::TMode */ \
+	N  (BootUSBSettle,                "boot.usb_settle",                  60)	/* s: boot.mode iron */ \
 	B  (USBGadget,                    "usb.gadget",                       false) \
 	N  (USBGadgetPin,                 "usb.gadget_pin",                   0) \
 	S  (SoundDevice,                  "sound.device",                     "pwm") \
@@ -135,6 +137,7 @@ public:
 	N  (LuaWatchdogHardware,          "lua.watchdog_hardware",            15)	/* s, 0: off; at most 15 */ \
 	N  (ResetButtonPin,               "reset_button.pin",                 0) \
 	N  (ResetButtonHold,              "reset_button.hold",                3000)	/* ms */ \
+	N  (ResetButtonUnlockHold,        "reset_button.unlock_hold",         10000)	/* ms */ \
 	N  (FaultLEDPin,                  "fault_led.pin",                    0) \
 	N  (FaultLEDHold,                 "fault_led.hold",                   2000)	/* ms, 0: until a reset */ \
 	B  (FaultLEDActiveLow,            "fault_led.active_low",             false) \

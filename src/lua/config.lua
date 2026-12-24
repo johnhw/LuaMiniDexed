@@ -59,6 +59,12 @@
 -- setting's default, M.SafeOff off too. Nothing is kept as the last good
 -- settings then.
 --
+-- The boot's mode (boot.mode: src/support/bootmode.h): platform.BootMode is
+-- the one asked for this boot, over the file's; platform.CanLock false says
+-- that this Pi cannot lock its card (then it is normal, with a problem). A
+-- safe boot takes the mode from the file itself, not from the settings it
+-- uses: a card is not opened by a crash. M.ModeOff's settings are then off.
+--
 -- The settings themselves are data, in lua/configschema.lua (which says
 -- how to add one). tools/ini2lua.py converts the minidexed.ini of older
 -- versions.
@@ -78,6 +84,11 @@ local M = {}
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
 M.SafeOff = { "network.enabled", "screen.enabled" }     -- a safe boot's (level 2) off
+-- What boot.mode turns off, by the mode (the settings set to false)
+M.ModeOff = {
+  readonly = { "lua.restore_modules" },
+  iron = { "lua.restore_modules", "network.ftp", "lua.live_reload", "lua.script_sysex" },
+}
 M.current = nil                 -- set when M.File is loaded
 
 -- The sections and settings (lua/configschema.lua)
@@ -756,7 +767,13 @@ M.Derived = {
   { "spi.bus", function(c)
     if c.display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
   end },
-  -- engine.type as C++ takes it: its place in the schema's choices, from 0
+  -- boot.mode as C++ takes it: its place in the schema's choices, from 0
+  { "boot.mode_id", function(c)
+    for i, name in ipairs(M.row("boot.mode").choices) do
+      if name == c.boot.mode then c.boot.mode_id = i - 1 end
+    end
+  end },
+  -- and engine.type
   { "engine.type_id", function(c)
     for i, name in ipairs(M.row("engine.type").choices) do
       if name == c.engine.type then c.engine.type_id = i - 1 end
@@ -879,6 +896,38 @@ end
 -- was set over }, the last of them without an owner: what it was before
 local scripted = {}
 
+-- root, each setting of list (paths) false in it
+local function turn_off(root, list)
+  for _, p in ipairs(list) do
+    local section, name = p:match("^([%w_]+)%.([%w_]+)$")
+    root[section] = type(root[section]) == "table" and root[section] or {}
+    root[section][name] = false
+  end
+end
+
+-- root (a copy) with this boot's mode as its boot.mode, and what that turns
+-- off. own: the settings file's own table, in a safe boot (which may use
+-- others)
+local function boot_mode(root, own, platform, warn)
+  local function mode_of(t)
+    local boot = type(t) == "table" and t.boot
+    local mode = type(boot) == "table" and boot.mode
+    mode = type(mode) == "string" and mode:lower()
+    return (M.ModeOff[mode] or mode == "normal") and mode or nil
+  end
+  local mode = platform.BootMode or mode_of(own) or mode_of(root)
+  if mode == nil then return root end   -- (not set, or not valid: resolve's)
+  if mode ~= "normal" and platform.CanLock == false then
+    warn("boot", ("boot.mode %s: not used: the card stays writable. A request to unlock it is kept in "
+      .. "RAM through a reboot, and this Pi's was not: reboot to try again"):format(mode))
+    mode = "normal"
+  end
+  root.boot = type(root.boot) == "table" and root.boot or {}
+  root.boot.mode = mode
+  if M.ModeOff[mode] then turn_off(root, M.ModeOff[mode]) end
+  return root
+end
+
 -- Loads a settings file. Returns the resolved settings, and an error
 -- message or nil. Warnings are logged, and kept in M.warnings; the
 -- settings file's (M.File) are problems too (fault.warn: the menu's
@@ -951,11 +1000,10 @@ function M.load(path, platform)
 
   if level >= 2 and root then  -- (before resolve: what derives from them follows)
     root = copy(root)
-    for _, p in ipairs(M.SafeOff) do
-      local section, name = p:match("^(%w+)%.(%w+)$")
-      root[section] = type(root[section]) == "table" and root[section] or {}
-      root[section][name] = false
-    end
+    turn_off(root, M.SafeOff)
+  end
+  if system then
+    root = boot_mode(root and copy(root) or {}, level >= 1 and run(M.File, platform), platform, warn)
   end
   local warnings = {}
   local c = resolve(root, platform, warnings)

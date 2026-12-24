@@ -56,7 +56,8 @@
 --
 -- Where: record.target "auto" uses the first USB drive if one is plugged in
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
--- one only.
+-- one only. While the card is read-only (boot.mode) a save needs a drive;
+-- without one it is refused, and what was recorded is kept until there is.
 --
 -- With record.midi, the MIDI that came in ("in"), what each TG was given
 -- ("out") or both, is kept as it is recorded (recmidi.lua) and saved beside
@@ -72,6 +73,7 @@
 
 local ffi = require "ffi"
 local native = require "native"
+local card = require "card"
 local config = require "config"
 local hooks = require "hooks"
 local sched = require "sched"
@@ -291,6 +293,7 @@ local function volume()
       return nil, mounted == false and "the USB drive: " .. tostring(why) or "no USB drive"
     end
   end
+  if card.locked() then return nil, "read-only SD card: plug in a USB drive" end
   return "SD:"
 end
 

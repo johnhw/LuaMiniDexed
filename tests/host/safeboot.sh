@@ -3,7 +3,8 @@
 # Checks the settings of each safe-boot level (config.lua, platform.SafeLevel:
 # the boot-loop guard's, src/support/bootguard.h): 0 the file's, 1 the last
 # good ones, 2 those without the network and the HDMI screen, 3 every
-# default without them. On the host, with the host LuaJIT ($LUAJIT). Exit
+# default without them; and boot.mode (src/support/bootmode.h) through them,
+# asked for and refused. On the host, with the host LuaJIT ($LUAJIT). Exit
 # status 0 if they are.
 #
 # Usage: tests/host/safeboot.sh

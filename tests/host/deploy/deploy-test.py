@@ -42,6 +42,7 @@ class Server:
 		self.busy = 0		# this many connections more are refused (421)
 		self.broken = set()	# paths whose transfer breaks off
 		self.reboots = 0
+		self.mode = None	# the last SITE REBOOT's
 		self.sock = socket.create_server(("127.0.0.1", 0))
 		self.port = self.sock.getsockname()[1]
 		threading.Thread(target=self.serve, daemon=True).start()
@@ -93,7 +94,8 @@ class Server:
 					else:
 						self.card[path] = d.makefile("rb").read()
 				say("451 Aborted" if path in self.broken else "226 Complete")
-			elif cmd == "BYE" or (cmd, arg.upper()) == ("SITE", "REBOOT"):
+			elif cmd == "BYE" or cmd == "SITE" and arg.upper().split()[:1] == ["REBOOT"]:
+				self.mode = arg.upper()[7:]
 				say("221 Goodbye. Rebooting")
 				self.reboots += 1
 				if self.card.get("lua/startup.lua", b"").find(b"loadtest") >= 0:
@@ -179,6 +181,12 @@ for name in ("load.sh", "run-hw.sh"):
 	check(f"{name}: a test's settings on the card refused", status == 1 and "cut short" in text and S.card == left)
 	with open(os.path.join(out, "card-minidexed.lua"), "rb") as f:
 		check(f"{name}: ... the card's own copy kept", f.read() == Own["minidexed.lua"])
+
+# The next boot's mode (boot.mode, for that boot only)
+run("reboot")
+check("reboot: no mode", S.mode == "")
+run("reboot", "normal")
+check("reboot normal: the mode asked for", S.mode == "NORMAL")
 
 print(f"deploy: {failed} failed")
 sys.exit(1 if failed else 0)

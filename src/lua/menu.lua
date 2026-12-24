@@ -80,6 +80,7 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
+local card = require "card"
 local trace = require "trace"
 local perfs = require "performance"
 local hooks = require "hooks"
@@ -1498,7 +1499,7 @@ function H.store(event)
     local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
     if not ok then log.warn("store: %s", tostring(err)) end
     handle(Back)
-    M.message("TG" .. tg, ok and "Stored" or "Error",
+    M.message("TG" .. tg, ok and "Stored" or "Error", not ok and card.locked() and "Read-only SD card" or
               pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " " .. S.voice_name(tg))
     return
   elseif event ~= UpdateParameter then
@@ -1654,6 +1655,25 @@ function H.problems(event)
   problem_page = util.clamp(problem_page, 1, #all)
   local page = all[problem_page]
   screen(("%d/%d"):format(page[1], #list), page[2], page[3], problem_page > 1, problem_page < #all)
+end
+
+-- The SD card, read-only (the item is there only then: boot.mode): turn to
+-- Unlock? Yes, then Select: a reboot that opens it, for that boot
+local unlock = false
+function H.card(event)
+  if event == StepUp or event == StepDown then
+    unlock = event == StepUp
+  elseif event == Select and unlock then
+    screen("SD Card", "Restarting", "to unlock it", false, false)
+    card.reboot("normal")
+    return
+  elseif not Redraw[event] then
+    return
+  elseif event == Update then
+    unlock = false
+  end
+  screen("SD Card", card.mode() == "iron" and "Locked: iron" or "Read-only",
+         "Unlock? " .. (unlock and "Yes" or "No"), unlock, not unlock)
 end
 
 ---------------------------------------------------------------------------

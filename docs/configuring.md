@@ -768,7 +768,7 @@ The actions:
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
-| System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card) |
+| System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `reboot_normal` `reboot_readonly` `reboot_iron` (restart in that [mode](#read-only-and-iron), for that boot only) |
 | HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
@@ -1002,7 +1002,7 @@ its own switch, so you can run only what you need:
 
 | Setting | Default | What it opens |
 |---|---|---|
-| `network.ftp` | off | the FTP server, port 21 (the whole card); transfers use ports 9000-9015; `SITE REBOOT` reboots |
+| `network.ftp` | off | the FTP server, port 21 (the whole card); transfers use ports 9000-9015; `SITE REBOOT` reboots, `SITE REBOOT NORMAL` into a boot that can write a [read-only card](#read-only-and-iron). Off in `boot.mode = "iron"` |
 | `network.telnet` | off | the console, port `network.telnet_port` (23) |
 | `network.rtp_midi` | on | RTP-MIDI (AppleMIDI), UDP 5004-5005 |
 | `network.udp_midi` | off | MIDI over UDP, port `network.udp_midi_port` (1999) |
@@ -1239,6 +1239,8 @@ These settings set how the system recovers when something goes wrong:
 | Setting | Meaning |
 |---|---|
 | `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). Held while powering on, the boot is a safe one (level 2 above; the pin as a boot that ran a minute had it) |
+| `reset_button.unlock_hold` | How long to hold it to open a [read-only card](#read-only-and-iron) (ms; 10000); 0: never |
+| `boot.mode`, `boot.usb_settle` | [Read-only and iron](#read-only-and-iron) |
 | `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
 | `midi_led.pin` | Flashes on MIDI input |
 | `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop) |
@@ -1254,6 +1256,60 @@ These settings set how the system recovers when something goes wrong:
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |
 | `lua.live_sync` | Beats a script sent over FTP waits for: it loads at the next bar line (4: a 4/4 bar on `tempo`'s beat); 0: at once |
 | `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; `tools/live.py`) |
+
+### Read-only and iron
+
+For a stage, or any place where the power may go at any moment, the SD card can be locked:
+
+```lua
+boot.mode = "readonly"          -- or "iron"; "normal" is the default
+```
+
+| `boot.mode` | What it does |
+|---|---|
+| `"normal"` | The card can be written |
+| `"readonly"` | **Nothing writes to the SD card,** from power on to power off. The card's driver refuses, so no script, upload or fault can get round it, and a power cut cannot damage the card. Everything else goes on, and USB drives are written as ever |
+| `"iron"` | That, and less that could go wrong in a performance: no FTP, no live reload, no scripts or performances sent over MIDI (notes, CCs, program changes and voices are taken as ever), and new USB devices are ignored |
+
+What you will notice:
+
+- **A save says "Not saved", and that the card is read-only.** An upload over FTP is refused with the same
+  reason. What MiniDexed writes by itself (the log after a boot with problems, the last good
+  settings) is left out without a word.
+- **Recordings go to a USB drive.** Without one, you are told when a recording starts that there is no drive
+  to save it to. It is kept in memory, and can be saved once a drive is plugged in (in iron, one that was there
+  at the start).
+- **MIDI learn works,** and forgets at power off. So do checkpoints, until a reset.
+- **The HDMI dashboard** shows `read-only` or `iron` at SD in the Stats pane.
+
+**USB in iron:** the devices found in the first `boot.usb_settle` seconds (60) are known, by
+their make and model. Those may be unplugged and come back, so a cable knocked loose does not
+cost you the keyboard. Anything else plugged in later is ignored. Plug in what you need, a USB
+drive too, before you power on.
+
+#### Getting back
+
+These reboot the Pi **with the card open, for that one boot**, whatever `boot.mode` says. The
+next reboot, a crash or a power cut brings your `boot.mode` back. To change the mode for good, do one of
+these, then edit `minidexed.lua`.
+
+| From | How |
+|---|---|
+| The console (serial or Telnet) | `reboot normal` |
+| The menus | **SD Card**, at the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select |
+| MIDI (USB or serial; from the network only with `lua.script_sysex_network`) | `tools/lua-sysex.py reboot normal --port NAME`, or send `F0 7D 4D 44 0A 00 F7` |
+| FTP (not in iron) | `SITE REBOOT NORMAL`, or `tools/deploy.py reboot normal` |
+| The reset button (`reset_button.pin`) | Hold it for 10 s (`reset_button.unlock_hold`; it makes a safe reset on the way, at 3 s). Or hold it while powering on: a safe boot, with the card open |
+| A button or an encoder | Give it the action `reboot_normal`: `{ pin = 5, hold = "reboot_normal", hold_time = 10000 }` |
+
+It works the other way too: `reboot iron` makes one boot iron without changing the settings.
+
+**Before you rely on it,** make sure that one of these ways works on your Pi as it is set up. Telnet in
+iron is on if you have it on: it is a way back, and anyone on that network can use it.
+
+The first time a card is locked on a Pi, the Pi may reboot once by itself. The request to unlock is kept in the Pi's
+memory (RAM), not on the card, and this checks that it lives through a reboot. If it did not, the card is
+left open, and the Problems menu says so.
 
 ### Changing settings while running
 

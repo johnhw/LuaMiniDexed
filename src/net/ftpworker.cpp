@@ -37,6 +37,7 @@
 
 #include "ftpworker.h"
 #include "luaapi.h"
+#include "bootmode.h"
 
 // Use a per-instance name for the log macros
 #define From m_LogName
@@ -468,6 +469,20 @@ bool CFTPWorker::ResolveFile(const char* pArgs, CString& rPath)
 	return false;
 }
 
+// A path that is to be written, on a card that is locked (boot.mode): replies
+// 550, and how it is opened
+bool CFTPWorker::IsLocked(const char* pPath)
+{
+	if (!CBootMode::IsLocked() || strncasecmp(pPath, "SD:", 3) != 0)
+		return false;
+
+	char Buffer[TextBufferSize];
+	snprintf(Buffer, sizeof(Buffer), "The SD card is read-only (boot.mode %s). SITE REBOOT NORMAL makes the next boot writable.",
+		 CBootMode::GetName(CBootMode::Get()));
+	SendStatus(TFTPStatus::FileNotFound, Buffer);
+	return true;
+}
+
 void CFTPWorker::System(const char* pArgs)
 {
 	// Some FTP clients (e.g. Directory Opus) will only attempt to parse LIST responses as IIS/DOS-style if we pretend to be Windows NT
@@ -672,7 +687,7 @@ void CFTPWorker::Retrieve(const char* pArgs)
 void CFTPWorker::Store(const char* pArgs)
 {
 	CString Path;
-	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path) || IsLocked(Path))
 		return;
 
 	// The upload goes to NAME.md-tmp, which takes the file's place only when
@@ -889,7 +904,7 @@ void CFTPWorker::RecoverUploads(const char* pFolder)
 void CFTPWorker::Delete(const char* pArgs)
 {
 	CString Path;
-	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path) || IsLocked(Path))
 		return;
 
 	if (f_unlink(Path) != FR_OK)
@@ -904,7 +919,7 @@ void CFTPWorker::Delete(const char* pArgs)
 void CFTPWorker::MakeDirectory(const char* pArgs)
 {
 	CString Path;
-	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path) || IsLocked(Path))
 		return;
 
 	if (f_mkdir(Path) != FR_OK)
@@ -1063,7 +1078,7 @@ void CFTPWorker::ListFolder(const char* pArgs, bool bNamesOnly)
 void CFTPWorker::RenameFrom(const char* pArgs)
 {
 	CString Path;
-	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path))
+	if (!CheckLoggedIn() || !ResolveFile(pArgs, Path) || IsLocked(Path))
 		return;
 
 	if (IsProtected(Path))
@@ -1088,7 +1103,7 @@ void CFTPWorker::RenameTo(const char* pArgs)
 	}
 
 	CString DestPath;
-	if (ResolveFile(pArgs, DestPath))
+	if (ResolveFile(pArgs, DestPath) && !IsLocked(DestPath))
 	{
 		if (f_rename(m_RenameFrom, DestPath) != FR_OK)
 			SendStatus(TFTPStatus::FileNameNotAllowed, "File name not allowed.");
@@ -1116,17 +1131,33 @@ void CFTPWorker::Site(const char* pArgs)
 	if (!CheckLoggedIn())
 		return;
 
+	// SITE REBOOT, or SITE REBOOT NORMAL (or READONLY, IRON: the next
+	// boot's mode, that boot only: bootmode.h)
 	// (not 502: that is a server without SITE, to tools/deploy.py)
-	if (strcasecmp(pArgs, "REBOOT") != 0)
+	CBootMode::TMode Mode = CBootMode::Unknown;
+	bool bValid = strncasecmp(pArgs, "REBOOT", 6) == 0;
+	if (bValid && pArgs[6] != '\0')
 	{
-		SendStatus(TFTPStatus::SyntaxError, "SITE REBOOT is the only one.");
+		for (unsigned i = CBootMode::Normal; i <= CBootMode::Iron; i++)
+		{
+			if (pArgs[6] == ' ' && strcasecmp(pArgs + 7, CBootMode::GetName((CBootMode::TMode) i)) == 0)
+				Mode = (CBootMode::TMode) i;
+		}
+		bValid = Mode != CBootMode::Unknown;
+	}
+	if (!bValid)
+	{
+		SendStatus(TFTPStatus::SyntaxError, "SITE REBOOT, or SITE REBOOT NORMAL, READONLY or IRON.");
 		return;
 	}
 
 	SendStatus(TFTPStatus::Success, "Rebooting.");
 	delete m_pControlSocket;
 	m_pControlSocket = nullptr;
-	md_reboot();
+	if (Mode != CBootMode::Unknown)
+		md_reboot_as(Mode);
+	else
+		md_reboot();
 }
 
 void CFTPWorker::NoOp(const char* pArgs)

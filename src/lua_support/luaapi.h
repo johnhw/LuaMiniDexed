@@ -523,6 +523,14 @@ extern "C"
 	\
 	/* System (sysapi.cpp) */ \
 	X (void, md_reboot, (void)) \
+	/* The boot's mode (bootmode.h, boot.mode): 0 normal, 1 readonly, 2 */ \
+	/* iron. md_reboot_as: a reboot into a mode, that boot only (0: no */ \
+	/* such mode). md_card_locked: 1 if nothing can write to the SD card; */ \
+	/* md_card_writes: the blocks written to it since the boot */ \
+	X (unsigned, md_boot_mode, (void)) \
+	X (int, md_reboot_as, (unsigned nMode)) \
+	X (int, md_card_locked, (void)) \
+	X (unsigned, md_card_writes, (void)) \
 	/* As md_reboot, the next boot only from tryboot.txt (the firmware's */ \
 	/* one-shot flag: a kernel on trial; any later reset boots */ \
 	/* config.txt's again). 0 if the firmware refused the flag (no */ \

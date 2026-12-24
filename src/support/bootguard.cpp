@@ -18,8 +18,10 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "bootguard.h"
+#include "bootmode.h"
 #include <circle/startup.h>
 #include <circle/bcm2835.h>
+#include <circle/bcmpropertytags.h>
 #include <circle/memio.h>
 #include <circle/synchronize.h>
 #include <circle/logger.h>
@@ -51,7 +53,9 @@ struct TBootRecord
 	u32 nBoots;
 	u32 nResetPin;			// the reset button's (0: none), from the last stable boot
 	char Reason[160];		// why the last boot ended ("" if it went well)
-	u8 Unused[512 - 5 * 4 - 160 - 4];
+	u32 nRAMState;			// CBootGuard::TRAMState, of the Pi
+	u32 nRAMSerial;			// with this serial number (its low word)
+	u8 Unused[512 - 7 * 4 - 160 - 4];
 	u32 nCheck;
 }
 PACKED;
@@ -59,7 +63,7 @@ PACKED;
 static_assert (sizeof (TBootRecord) == 512, "a boot record is one sector");
 
 static TBootRecord s_Record;
-static bool s_bRecord = false;			// read (Begin), so it may be written
+static bool s_bRecord = false;			// read (Begin), so it may be kept
 static LBA_t s_nSector = 0;			// its sector (0: not known: no raw write)
 static BYTE s_nDrive = 0;
 static char s_LastReason[sizeof s_Record.Reason] = "";
@@ -151,7 +155,7 @@ void CBootGuard::HaltHook (void)
 	}
 #endif
 	static volatile bool s_bWritten = false;
-	if (s_bWritten || !s_bRecord || s_nSector == 0)
+	if (s_bWritten || !s_bRecord)
 	{
 		return;
 	}
@@ -169,6 +173,11 @@ void CBootGuard::HaltHook (void)
 	strncpy (s_Record.Reason, pReason, sizeof s_Record.Reason - 1);
 	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
 	s_Record.nCheck = Check (s_Record);
+	CBootMode::KeepRecord (&s_Record);
+	if (s_nSector == 0 || CBootMode::IsLocked ())
+	{
+		return;
+	}
 	// Only over the record itself: the file may have been replaced since
 	// the boot (over FTP), its sector then another file's
 	static TBootRecord Sector ALIGN (64);
@@ -181,7 +190,8 @@ void CBootGuard::HaltHook (void)
 	disk_write (s_nDrive, (const BYTE *) &Sector, s_nSector, 1);
 }
 
-// s_Record to the file, in place (its sectors stay where they are)
+// s_Record to RAM, and to the file unless the card is locked: in place (its
+// sectors stay where they are)
 bool CBootGuard::Write (void)
 {
 	if (!s_bRecord)
@@ -189,6 +199,11 @@ bool CBootGuard::Write (void)
 		return false;
 	}
 	s_Record.nCheck = Check (s_Record);
+	CBootMode::KeepRecord (&s_Record);
+	if (CBootMode::IsLocked ())
+	{
+		return true;
+	}
 
 	FIL File;
 	if (f_open (&File, RecordFile, FA_WRITE | FA_OPEN_EXISTING) != FR_OK)
@@ -203,34 +218,37 @@ bool CBootGuard::Write (void)
 	return bOK;
 }
 
+static bool Valid (const TBootRecord &R)
+{
+	return R.nMagic == Magic && R.nVersion == Version && R.nCheck == Check (R);
+}
+
 unsigned CBootGuard::Begin (bool bLevels)
 {
 	memset (&s_Record, 0, sizeof s_Record);
+	s_Record.nMagic = Magic;		// (no record yet: a fresh start)
+	s_Record.nVersion = Version;
 
-	f_mkdir (RecordDir);				// (there already: an error, ignored)
 	FIL File;
-	if (f_open (&File, RecordFile, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
-	{
-		LOGWARN ("%s cannot be opened: no boot-loop guard", RecordFile);
-
-		return 0;
-	}
-
 	TBootRecord Read;
 	UINT nRead = 0;
-	if (   f_read (&File, &Read, sizeof Read, &nRead) == FR_OK
-	    && nRead == sizeof Read
-	    && Read.nMagic == Magic && Read.nVersion == Version
-	    && Read.nCheck == Check (Read))
+	if (f_open (&File, RecordFile, FA_READ) == FR_OK)
+	{
+		if (   f_read (&File, &Read, sizeof Read, &nRead) == FR_OK
+		    && nRead == sizeof Read && Valid (Read))
+		{
+			s_Record = Read;
+		}
+		f_close (&File);
+	}
+	// RAM's is the last boot's, if it came through the reset, and the card's
+	// too unless the card was locked, or not yet open: then only RAM's has it
+	// (an older one, from a reset of an older kernel's: the card's)
+	if (CBootMode::ReadRecord (&Read) && Valid (Read) && Read.nBoots >= s_Record.nBoots)
 	{
 		s_Record = Read;
-		s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
 	}
-	else
-	{
-		s_Record.nMagic = Magic;		// (new, or not one: a fresh start)
-		s_Record.nVersion = Version;
-	}
+	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
 
 	strcpy (s_LastReason, s_Record.Reason);
 
@@ -257,6 +275,10 @@ unsigned CBootGuard::Begin (bool bLevels)
 		CTimer::SimpleMsDelay (10);
 		s_bButton = Pin.Read () == LOW;
 	}
+	if (s_bButton)
+	{
+		CBootMode::Override (CBootMode::Normal);	// (to put something right: the card open)
+	}
 
 	s_nLevel =   nHalves >= 8 ? 3
 		   : nHalves >= 6 ? 2
@@ -274,22 +296,8 @@ unsigned CBootGuard::Begin (bool bLevels)
 	s_Record.nUnfinished = nHalves + 1;
 	s_Record.nBoots++;
 	s_Record.Reason[0] = '\0';
-	s_Record.nCheck = Check (s_Record);
-	f_lseek (&File, 0);
-	UINT nWritten = 0;
-	bool bOK =    f_write (&File, &s_Record, sizeof s_Record, &nWritten) == FR_OK
-		   && nWritten == sizeof s_Record
-		   && f_sync (&File) == FR_OK;
-
-	// Its sector, for the halt's direct write (one cluster holds it)
-	FATFS *pFS = File.obj.fs;
-	if (bOK && pFS != 0 && File.obj.sclust >= 2)
-	{
-		s_nSector = pFS->database + (LBA_t) pFS->csize * (File.obj.sclust - 2);
-		s_nDrive = pFS->pdrv;
-	}
-	f_close (&File);
-	s_bRecord = bOK;
+	s_bRecord = true;
+	Write ();				// (RAM only: the card is locked until Settle)
 
 	if (s_nLevel != 0)
 	{
@@ -303,6 +311,74 @@ unsigned CBootGuard::Begin (bool bLevels)
 	}
 
 	return s_nLevel;
+}
+
+bool CBootGuard::Commit (void)
+{
+	if (CBootMode::IsLocked ())
+	{
+		return false;
+	}
+
+	f_mkdir (RecordDir);				// (there already: an error, ignored)
+	FIL File;
+	if (f_open (&File, RecordFile, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
+	{
+		LOGWARN ("%s cannot be opened: boots that fail are counted only from one reset to the next",
+			 RecordFile);
+
+		return false;
+	}
+	s_Record.nCheck = Check (s_Record);
+	UINT nWritten = 0;
+	bool bOK =    f_write (&File, &s_Record, sizeof s_Record, &nWritten) == FR_OK
+		   && nWritten == sizeof s_Record
+		   && f_sync (&File) == FR_OK;
+
+	// Its sector, for the halt's direct write (one cluster holds it)
+	FATFS *pFS = File.obj.fs;
+	if (bOK && pFS != 0 && File.obj.sclust >= 2)
+	{
+		s_nSector = pFS->database + (LBA_t) pFS->csize * (File.obj.sclust - 2);
+		s_nDrive = pFS->pdrv;
+	}
+	f_close (&File);
+
+	return bOK;
+}
+
+// This Pi's serial number's low word (0: not known, as in QEMU)
+static u32 Serial (void)
+{
+	static u32 nSerial;
+	static bool bRead = false;
+	if (!bRead)
+	{
+		bRead = true;
+		CBcmPropertyTags Tags;
+		TPropertyTagSerial TagSerial;
+		if (Tags.GetTag (PROPTAG_GET_BOARD_SERIAL, &TagSerial, sizeof TagSerial))
+		{
+			nSerial = TagSerial.Serial[0];
+		}
+	}
+	return nSerial;
+}
+
+CBootGuard::TRAMState CBootGuard::GetRAMState (void)
+{
+	if (s_Record.nRAMSerial != Serial () || s_Record.nRAMState > RAMKept)
+	{
+		return RAMNotKnown;
+	}
+	return (TRAMState) s_Record.nRAMState;
+}
+
+bool CBootGuard::SetRAMState (TRAMState State)
+{
+	s_Record.nRAMState = State;
+	s_Record.nRAMSerial = Serial ();
+	return s_bRecord;
 }
 
 void CBootGuard::Stable (unsigned nResetPin)
