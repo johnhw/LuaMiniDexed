@@ -27,6 +27,7 @@
 #include <circle/logger.h>
 #include <circle/gpiopin.h>
 #include <circle/timer.h>
+#include <circle/sound/soundbasedevice.h>
 #include <circle/sched/scheduler.h>
 #ifdef ARM_ALLOW_MULTI_CORE
 #include <circle/multicore.h>
@@ -117,6 +118,7 @@ static void Terminate (void)
 void CBootGuard::Install (void)
 {
 	g_pHaltHook = HaltHook;
+	g_pPanicHook = CSoundBaseDevice::SilenceAll;
 	std::set_terminate (Terminate);
 	s_bWatching = true;
 	WatchdogStart (WatchdogSeconds);
@@ -165,6 +167,10 @@ void CBootGuard::Failed (const char *pReason)
 // whatever the cores do meanwhile; core 0 writes why to the boot record
 void CBootGuard::HaltHook (void)
 {
+	// (first: the sound's DMA goes round its last two chunks, loud, till the
+	// restart. A panic has done it before it wrote anything: g_pPanicHook)
+	CSoundBaseDevice::SilenceAll ();
+
 	static volatile bool s_bArmed = false;
 	if (!s_bArmed)
 	{

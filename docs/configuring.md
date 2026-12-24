@@ -115,12 +115,12 @@ presets are a Lua table in `lua/tgpresets.lua`: add a row there for one of your 
 | Setting | Default | Meaning |
 |---|---|---|
 | `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
-| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | |
+| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | Hz, 22050 to 192000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000: with `sound.device = "hdmi"` the nearest is used. |
 | `sound.chunk_size` | the [TG preset](#tg-presets)'s, else `256` on a Pi 2 and up (`1024` with `quad_dac_8chan`), `1024` on a Pi 1, `2304` for HDMI | Samples per audio buffer, all channels counted. Smaller means less latency but more CPU (see [Audio latency](#audio-latency)). |
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
 | `sound.compressor` | not set | `true`/`false` forces every TG's compressor; not set: each performance decides |
-| `sound.also_hdmi` | not set | The sound goes to HDMI as well as to the device. Not set: on when the screen is on and the device is `"pwm"` or `"i2s"`. Not on a Pi 5, nor on a single-core Pi (1, Zero), nor with `quad_dac_8chan`. |
+| `sound.also_hdmi` | not set | The sound goes to HDMI as well as to the device. Not set: on when the screen is on and the device is `"pwm"` or `"i2s"`. Not on a Pi 5, nor on a single-core Pi (1, Zero), nor with `quad_dac_8chan`, nor at a sample rate HDMI has not. |
 | `sound.dac_i2c_address` | not set | The I2C address of a DAC that needs setting up over I2C (a PCM5122, say). Not set: it is looked for. |
 
 With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound

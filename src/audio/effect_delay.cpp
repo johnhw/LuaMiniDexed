@@ -104,10 +104,10 @@ void CFeedbackDelay::Clear (void)
 {
 	for (unsigned i = 0; i < 2; i++)
 	{
-		m_Channel[i].Line.Clear ();
 		m_Channel[i].fLowPass = 0.0f;
 		m_Channel[i].fDelay = m_Channel[i].fTarget;	// silent: nothing to glide
 	}
+	m_nSince = 0;
 }
 
 void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
@@ -119,6 +119,9 @@ void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
 	float32_t fHalfCross = 0.5f * m_fCross;
 	float32_t fLevel = m_fLevelApplied;
 	float32_t fLevelStep = (m_fLevel - m_fLevelApplied) / nFrames;
+	const unsigned nSize = rL.Line.Size ();		// (both lines')
+	unsigned nSince = m_nSince;
+	const bool bAll = nSince >= nSize;		// (all written since Clear)
 
 	for (unsigned i = 0; i < nFrames; i++)
 	{
@@ -126,8 +129,10 @@ void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
 		rR.fDelay += m_fGlide * (rR.fTarget - rR.fDelay);
 
 		// Each echo through the low pass: the output, and what feeds back
-		rL.fLowPass += m_fTone * (rL.Line.TapLinear (rL.fDelay) - rL.fLowPass);
-		rR.fLowPass += m_fTone * (rR.Line.TapLinear (rR.fDelay) - rR.fLowPass);
+		float32_t fTapL = bAll ? rL.Line.TapLinear (rL.fDelay) : rL.Line.TapLinearSince (rL.fDelay, nSince);
+		float32_t fTapR = bAll ? rR.Line.TapLinear (rR.fDelay) : rR.Line.TapLinearSince (rR.fDelay, nSince);
+		rL.fLowPass += m_fTone * (fTapL - rL.fLowPass);
+		rR.fLowPass += m_fTone * (fTapR - rR.fLowPass);
 
 		// Ping-pong crosses the feedback, and sends the input (as mono)
 		// into the left line only, so the first echo is on the left
@@ -137,6 +142,7 @@ void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
 		rR.Line.Write (fStraight * pInR[i] + fFeedR);
 		rL.Line.Advance ();
 		rR.Line.Advance ();
+		nSince++;
 
 		fLevel += fLevelStep;
 		pOutL[i] = fLevel * rL.fLowPass;
@@ -144,4 +150,5 @@ void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
 	}
 
 	m_fLevelApplied = m_fLevel;
+	m_nSince = nSince < nSize ? nSince : nSize;
 }

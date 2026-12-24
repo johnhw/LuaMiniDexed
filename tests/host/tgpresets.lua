@@ -96,5 +96,25 @@ for alias, target in pairs(tgpresets.Aliases) do
   check("alias " .. alias .. " to a preset", tgpresets.Presets[target] ~= nil, true)
 end
 
+-- The sample rate: HDMI has only its own (another halted the kernel at each
+-- boot), as the device (the nearest, said) or beside it (not used)
+local function rate(device, hz, also)
+  local c, w = config.resolve({ sound = { device = device, sample_rate = hz, also_hdmi = also },
+                                screen = { enabled = true } }, Pi4)
+  return ("%s %s %d"):format(tostring(c.sound.sample_rate), tostring(c.sound.also_hdmi), #w)
+end
+for _, hz in ipairs(config.HdmiRates) do
+  check("hdmi " .. hz, rate("hdmi", hz), hz .. " false 0")
+  check("i2s and hdmi " .. hz, rate("i2s", hz), hz .. " true 0")
+end
+check("hdmi 64000", rate("hdmi", 64000), "48000 false 1")
+check("hdmi 100000", rate("hdmi", 100000), "96000 false 1")
+check("hdmi 47999", rate("hdmi", 47999), "48000 false 1")
+check("i2s 64000, hdmi by the screen", rate("i2s", 64000), "64000 false 0")
+check("i2s 64000, hdmi asked for", rate("i2s", 64000, true), "64000 false 1")
+-- Below 16384 Hz the engine's table of pitches overflows: from 22050 only
+check("i2s 8000", rate("i2s", 8000):match(" (%d)$"), "1")
+check("i2s 8000: a rate the engine plays", tonumber((rate("i2s", 8000):match("^%d+"))) >= 22050, true)
+
 print(("tgpresets: %d checks, %d failed"):format(n, failed))
 os.exit(failed == 0 and 0 or 1)

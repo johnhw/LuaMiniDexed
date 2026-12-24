@@ -279,7 +279,7 @@ void md_fx_clear (void)
 
 unsigned md_fx_not_finite (void)
 {
-	return s_pSynth != 0 ? s_pEngine->GetEffects ()->GetNotFinite () : 0;
+	return s_pSynth != 0 ? s_pEngine->GetEffects ()->GetNotFinite () + s_pEngine->GetNotFinite () : 0;
 }
 
 void md_fade_set (float fTarget, float fMs)

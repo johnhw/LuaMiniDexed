@@ -327,6 +327,11 @@ bool CMiniDexed::Initialize (void)
 	}
 
 #ifdef ARM_ALLOW_MULTI_CORE
+	// (a queue holds 2 chunks: 4, and 100 ms)
+	m_nWriteTicks = CTimer::GetClockTicks ();
+	m_nDeviceStuckTicks = CLOCKHZ / 10 + (unsigned) ((u64) CLOCKHZ * 2 * m_nQueueSizeFrames
+							 / m_pConfig->GetSampleRate ());
+
 	// start secondary cores
 	if (!CMultiCoreSupport::Initialize ())
 	{
@@ -629,6 +634,25 @@ void CMiniDexed::ProcessSound (void)
 					       m_nCoreMicros[2], CORES > 3 ? m_nCoreMicros[CORES - 1] : 0,
 					       (CTimer::GetClockTicks () - nMixTicks) / (CLOCKHZ / 1000000) };
 		ChunkDone (nStartTicks, Parts);
+		m_nWriteTicks = CTimer::GetClockTicks ();
+		m_bDeviceStuck = false;
+	}
+	else
+	{
+		CheckDevice ();
+	}
+}
+
+void CMiniDexed::CheckDevice (void)
+{
+	if (!m_bDeviceStuck && CTimer::GetClockTicks () - m_nWriteTicks >= m_nDeviceStuckTicks)
+	{
+		m_bDeviceStuck = true;		// (once: it goes on by itself if core 0 does)
+		m_pSoundDevice->SilenceBuffers ();
+		if (m_pHDMISound != 0)
+		{
+			m_pHDMISound->SilenceBuffers ();
+		}
 	}
 }
 

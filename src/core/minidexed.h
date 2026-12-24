@@ -151,6 +151,8 @@ public:
 	unsigned GetSampleRate (void) const	{ return m_pConfig->GetSampleRate (); }
 	int RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSave::TBroadcast *pBroadcast);
 	void RecordSlice (void);
+	// The output faded out over a chunk, for good (a reboot)
+	void MuteOutput (void)		{ m_bMuteOutput = true; }
 	void SetRecordAbortOnPanic (bool bAbort) { m_bRecordAbortOnPanic = bAbort; }
 	// The recorder's source: the output, or dry (the TGs' mix before the
 	// effects, at the master volume: the stereo output only, as the 8-
@@ -225,6 +227,14 @@ private:
 	volatile unsigned m_nHDMIRefused;	// writes the queue had no room for
 
 #ifdef ARM_ALLOW_MULTI_CORE
+	// The sound device takes nothing (core 0 hangs with its interrupts
+	// off): its DMA would play the last two chunks round and round, loud,
+	// till the hardware watchdog restarts the Pi. Core 1 silences them.
+	void CheckDevice (void);
+	unsigned m_nWriteTicks = 0;		// (core 1's) the last chunk's
+	unsigned m_nDeviceStuckTicks = 0;	// so long after it (set by Initialize)
+	bool m_bDeviceStuck = false;
+
 	volatile TCoreStatus m_CoreStatus[CORES];
 	volatile unsigned m_nCoreMicros[CORES];	// core 2's and 3's TGs, this chunk
 #endif
@@ -257,7 +267,7 @@ private:
 	CNetwork m_Network;
 
 	CRecording m_Recording;
-	volatile bool m_bMuteOutput;		// core 0 sets it (a save), core 1 reads it
+	volatile bool m_bMuteOutput;		// core 0 sets it (a save, a reboot), core 1 reads it
 	float m_fMuteGain;			// core 1's: the gain at the last chunk's end
 	volatile bool m_bRecordAbortOnPanic;	// core 0 sets it, Panic reads it (any context)
 	volatile bool m_bRecordDry;		// core 0 sets it, core 1 reads it

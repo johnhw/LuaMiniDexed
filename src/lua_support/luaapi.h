@@ -418,8 +418,8 @@ extern "C"
 	X (unsigned, md_fx_route_get, (uint8_t *pSteps, unsigned nMax)) \
 	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
 	X (void, md_fx_clear, (void)) \
-	/* The chunks in which an effect was cleared, given a sound that is */ \
-	/* not a number (since power on; lua/fx.lua says so) */ \
+	/* The chunks in which an effect, or a TG's filter, was cleared, given */ \
+	/* a sound that is not a number (since power on; lua/fx.lua says so) */ \
 	X (unsigned, md_fx_not_finite, (void)) \
 	/* The boot's steps (support/bootmark.h): a step of Lua's; all of */ \
 	/* them as text, "name microseconds-since-reset" lines */ \

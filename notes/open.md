@@ -28,6 +28,9 @@ done; the commit says how. How things came to be is in `history.md`.
   HD44780 on GPIO pins, only written to), the I2C and SPI displays with the quicker drivers
   (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`), encoders, the reset button
   (and holding it on, or at power on, to open a locked card).
+- **The sound's DMA** (`circle-sound-unstuck.diff`; QEMU has none): silence at a panic, on I2S,
+  PWM and HDMI beside them; and that the missed-buffer count stays at 0 in normal play, so
+  `CONBLK_AD` reads as the driver takes it.
 - **MIDI in** over USB, RTP and UDP; RTP on a network that reorders packets.
 - **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
   in a save, an empty card reader, a write to one while the SD card is locked

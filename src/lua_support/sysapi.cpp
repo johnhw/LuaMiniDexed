@@ -24,6 +24,7 @@
 #include "bootmark.h"
 #include "bootguard.h"
 #include "bootmode.h"
+#include "minidexed.h"
 #include "userinterface.h"
 #include "luaengine.h"
 #include "gpio.h"
@@ -81,9 +82,14 @@ int md_boot_button (void)
 
 // The other tasks run for a moment first, so the network sends what is
 // queued: the console's last lines over telnet (a reboot does not close the
-// connection: they would be lost). The main loop stops meanwhile.
+// connection: they would be lost). The main loop stops meanwhile; the sound
+// fades out, as no key up would come.
 void md_reboot (void)
 {
+	if (CLuaAPI::GetSynthesizer () != 0)
+	{
+		CLuaAPI::GetSynthesizer ()->MuteOutput ();
+	}
 	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
 }
 

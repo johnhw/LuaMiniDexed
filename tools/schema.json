@@ -40,7 +40,7 @@
 	{"path": "boot.usb_settle", "kind": "number", "default": 60, "comment": "iron: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored", "min": 5, "max": 3600},
 	{"path": "sound.compressor", "kind": "bool", "comment": "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)"},
 	{"path": "sound.device", "kind": "choice", "default": "pwm", "comment": "pwm (headphone jack), i2s (DAC), hdmi or null", "choices": ["pwm", "i2s", "hdmi", "null"]},
-	{"path": "sound.sample_rate", "kind": "number", "comment": "Hz; nil: engine.preset's, else 48000", "min": 8000, "max": 192000},
+	{"path": "sound.sample_rate", "kind": "number", "comment": "Hz; nil: engine.preset's, else 48000 (HDMI: 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 or 192000)", "min": 22050, "max": 192000},
 	{"path": "sound.chunk_size", "kind": "number", "comment": "samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", "min": 64, "max": 4096},
 	{"path": "sound.dac_i2c_address", "kind": "i2c", "comment": "nil: find it"},
 	{"path": "sound.channels_swapped", "kind": "bool", "default": false},

@@ -86,6 +86,18 @@ public:
 		return a + (fAgo - nWhole) * (Tap (nWhole + 1) - a);
 	}
 
+	unsigned Size (void) const	{ return m_nMask + 1; }
+
+	// As TapLinear, a line cleared nSince samples ago and not yet all
+	// written again: what is older is silent (it need not be zeroed)
+	float32_t TapLinearSince (float32_t fAgo, unsigned nSince) const
+	{
+		unsigned nWhole = (unsigned) fAgo;
+		float32_t a = nWhole <= nSince ? Tap (nWhole) : 0.0f;
+		float32_t b = nWhole < nSince ? Tap (nWhole + 1) : 0.0f;
+		return a + (fAgo - nWhole) * (b - a);
+	}
+
 	void Write (float32_t fValue)
 	{
 		m_pBuffer[m_nWrite & m_nMask] = fValue;

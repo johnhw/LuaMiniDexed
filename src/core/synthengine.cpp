@@ -165,6 +165,8 @@ void CSynthEngine::RenderShare (unsigned nFrames, bool bMix)
 	FinishTGs (Due, nDue, nFrames, true);
 }
 
+static const float32_t MaxSample = 1e6f;		// (full scale is 1)
+
 void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bCompress)
 {
 	if (bCompress && nCount == 4)
@@ -188,6 +190,17 @@ void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFr
 
 	for (unsigned k = 0; k < nCount; k++)
 	{
+		// A sample that is no number, or beyond any sound: the TG's filter
+		// (its drive, its compressor) has it in its state, and keeps it. It
+		// would silence every TG, through the effects, for good. The TG
+		// alone from silence instead.
+		if (!(fabsf (m_OutputLevel[pTG[k]][nFrames - 1]) < MaxSample))
+		{
+			memset (m_OutputLevel[pTG[k]], 0, nFrames * sizeof (float32_t));
+			m_pTG[pTG[k]]->clearSound ();
+			__atomic_fetch_add (&m_nNotFinite, 1, __ATOMIC_RELAXED);
+		}
+
 		DelayTG (pTG[k], m_OutputLevel[pTG[k]], nFrames);
 		// (its samples written before the flag is seen)
 		__atomic_store_n (&m_bTGReady[pTG[k]], 1, __ATOMIC_RELEASE);

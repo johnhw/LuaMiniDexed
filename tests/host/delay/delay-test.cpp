@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
+#include <initializer_list>
 
 typedef CFeedbackDelay D;
 static const float Rate = 48000.0f;
@@ -167,6 +168,39 @@ int main (int argc, char **argv)
 		float fPeak = 0;
 		for (unsigned i = 0; i < N; i++) fPeak = fmaxf (fPeak, fabsf (L[i]) + fabsf (R[i]));
 		Check (bOff && fPeak == 0, "off at level 0; on again, the old echoes are gone");
+	}
+
+	// The same from full lines (they are not zeroed: it is on the audio core),
+	// till they are all written again, the time gliding to the longest: as a
+	// new delay, bit for bit
+	{
+		D d (Rate), Fresh (Rate);
+		Set (d, 1500, 2000, 0.9f, 8000, 0.3f);
+		Set (Fresh, 1500, 2000, 0.9f, 8000, 0.3f);
+		float inL[Block], inR[Block], outL[2][Block], outR[2][Block];
+		auto In = [&] { for (unsigned i = 0; i < Block; i++) { inL[i] = Noise (); inR[i] = Noise (); } };
+		for (unsigned n = 0; n < 4 * Rate; n += Block) { In (); d.Process (inL, inR, outL[0], outR[0], Block); }
+		for (D *p : { &d, &Fresh })
+		{
+			p->SetParameter (D::ParameterLevel, 0);
+			memset (inL, 0, sizeof inL);
+			memset (inR, 0, sizeof inR);
+			p->Process (inL, inR, outL[0], outR[0], Block);
+			p->SetParameter (D::ParameterLevel, 1);
+			p->SetParameter (D::ParameterTimeLeft, 2000);
+			p->SetParameter (D::ParameterTimeRight, 3);
+		}
+		bool bSame = true;
+		float fPeak = 0;
+		for (unsigned n = 0; n < 8 * Rate; n += Block)
+		{
+			In ();
+			d.Process (inL, inR, outL[0], outR[0], Block);
+			Fresh.Process (inL, inR, outL[1], outR[1], Block);
+			if (memcmp (outL[0], outL[1], sizeof outL[0]) || memcmp (outR[0], outR[1], sizeof outR[0])) bSame = false;
+			for (unsigned i = 0; i < Block; i++) fPeak = fmaxf (fPeak, fabsf (outL[0][i]));
+		}
+		Check (bSame && fPeak > 0.1f, "on again from full lines: as a new one, sample for sample");
 	}
 
 	// Speed

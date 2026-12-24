@@ -1,0 +1,443 @@
+diff --git a/include/circle/sound/dmasoundbuffers.h b/include/circle/sound/dmasoundbuffers.h
+index 83f4daf..253e744 100644
+--- a/include/circle/sound/dmasoundbuffers.h
++++ b/include/circle/sound/dmasoundbuffers.h
+@@ -81,6 +81,8 @@ private:
+ 	boolean GetNextChunk (boolean bFirstCall);
+ 	boolean PutChunk (void);
+ 
++	void FindStep (void);
++
+ 	void InterruptHandler (void);
+ 	static void InterruptStub (void *pParam);
+ 
+diff --git a/include/circle/sound/soundbasedevice.h b/include/circle/sound/soundbasedevice.h
+index 58fe413..9445202 100644
+--- a/include/circle/sound/soundbasedevice.h
++++ b/include/circle/sound/soundbasedevice.h
+@@ -164,6 +164,16 @@ public:
+ 	/// \note Can be called on any core.
+ 	unsigned GetUnderruns (void) const	{ return m_nUnderruns; }
+ 
++	/// \brief MiniDexed: Every device plays silence from now on, for good (before a halt or
++	/// a reboot): what its DMA has, and all it takes
++	/// \note On any core, in any context: takes no lock, and waits for nothing.
++	static void SilenceAll (void);
++
++	/// \brief MiniDexed: Fill the buffers the DMA goes round with silence, once
++	/// (when their interrupt does not come: the DMA would repeat them)
++	/// \note Can be called on any core.
++	void SilenceBuffers (void);
++
+ 	/// \param pCallback Callback which is called, when more sound data is needed
+ 	/// \param pParam User parameter to be handed over to the callback
+ 	/// \note Is called, when at least half of the queue is empty
+@@ -245,6 +255,10 @@ private:
+ 
+ 	unsigned GetChunkInternal (void *pBuffer, unsigned nChunkSize);
+ 
++	void Register (void);
++	void KeepBuffer (void *pBuffer, unsigned nChunkSize);
++	void FillSilence (void *pBuffer, unsigned nChunkSize);
++
+ 	unsigned GetQueueBytesFree (void);
+ 	unsigned GetQueueBytesAvail (void);
+ 	void Enqueue (const void *pBuffer, unsigned nCount);
+@@ -293,6 +307,15 @@ private:
+ 	CSpinLock m_SpinLock;
+ 	volatile unsigned m_nUnderruns = 0;
+ 
++	// MiniDexed: the DMA's buffers, as GetChunk() is given them (its context), for
++	// SilenceAll() and SilenceBuffers() (any core)
++	void * volatile m_pDMAChunk[2] = {0, 0};
++	void *m_pLastChunk = 0;
++	volatile unsigned m_nDMAChunkSize = 0;	// words
++	CSoundBaseDevice *m_pNextDevice = 0;
++	static CSoundBaseDevice *s_pFirstDevice;
++	static volatile boolean s_bSilent;
++
+ 	u8 m_uchIEC958Status[IEC958_STATUS_BYTES];
+ 
+ 	// Input //////////////////////////////////////////////////////////////
+diff --git a/include/circle/startup.h b/include/circle/startup.h
+index 0ee78bf..def09ad 100644
+--- a/include/circle/startup.h
++++ b/include/circle/startup.h
+@@ -42,6 +42,10 @@ void halt (void) NORETURN;
+ // MiniDexed: called first by halt(), on the core that halts (each core that
+ // does, so it must allow for that): an application may reboot instead
+ extern void (*g_pHaltHook) (void);
++// MiniDexed: called first by a failed assertion, an exception and a panic's log
++// message, on its core, before anything is written (which takes long, with the
++// IRQs off perhaps): an application silences its sound there. More than once.
++extern void (*g_pPanicHook) (void);
+ // MiniDexed: the last panic's "source: message" (CLogger; "" if none)
+ extern char g_LastPanic[160];
+ void error_halt (unsigned errnum) NORETURN;
+diff --git a/lib/assert.cpp b/lib/assert.cpp
+index 3e23e33..febe643 100644
+--- a/lib/assert.cpp
++++ b/lib/assert.cpp
+@@ -24,6 +24,7 @@
+ #include <circle/synchronize.h>
+ #include <circle/sysconfig.h>
+ #include <circle/debug.h>
++#include <circle/startup.h>
+ #include <circle/types.h>
+ 
+ #ifndef NDEBUG
+@@ -33,6 +34,11 @@ void assertion_failed (const char *pExpr, const char *pFile, unsigned nLine)
+ 	uintptr ulStackPtr;
+ 	asm volatile ("mov %0,sp" : "=r" (ulStackPtr));
+ 
++	if (g_pPanicHook != 0)			// MiniDexed (startup.h)
++	{
++		(*g_pPanicHook) ();
++	}
++
+ 	// if an assertion fails on FIQ_LEVEL, the system would otherwise hang in the next spin lock
+ 	CInterruptSystem::DisableFIQ ();
+ 	EnableFIQs ();
+diff --git a/lib/dmachannel.cpp b/lib/dmachannel.cpp
+index 7a697f7..790470c 100644
+--- a/lib/dmachannel.cpp
++++ b/lib/dmachannel.cpp
+@@ -540,6 +540,32 @@ void CDMAChannel::InterruptHandler (void)
+ 
+ 	m_bStatus = nCS & CS_ERROR ? FALSE : TRUE;
+ 
++	// MiniDexed: A buffer that is being transferred is not complete: an end was missed
++	// (two while the interrupts were off give one interrupt), and the buffers were out of
++	// step for good. (Looked at for some us before it is believed: the DMA loads the next
++	// control block after it raised the interrupt.)
++	if (   m_bStatus
++	    && m_nBuffers > 1)
++	{
++		PeripheralEntry ();
++
++		unsigned nTries = 10;
++		while (   read32 (ARM_DMACHAN_CONBLK_AD (m_nChannel))
++		       == (u32) BUS_ADDRESS ((uintptr) m_pControlBlock[m_nCurrentBuffer]))
++		{
++			if (--nTries == 0)
++			{
++				m_nCurrentBuffer = (m_nCurrentBuffer + m_nBuffers-1) % m_nBuffers;
++
++				break;
++			}
++
++			CTimer::SimpleusDelay (1);
++		}
++
++		PeripheralExit ();
++	}
++
+ 	assert (m_pCompletionRoutine != 0);
+ 	TDMACompletionRoutine *pCompletionRoutine = m_pCompletionRoutine;
+ 	if (m_nBuffers == 1)
+diff --git a/lib/exceptionhandler.cpp b/lib/exceptionhandler.cpp
+index 5eb8172..1a7c4ee 100644
+--- a/lib/exceptionhandler.cpp
++++ b/lib/exceptionhandler.cpp
+@@ -20,6 +20,7 @@
+ #include <circle/exceptionhandler.h>
+ #include <circle/synchronize.h>
+ #include <circle/logger.h>
++#include <circle/startup.h>
+ #include <circle/debug.h>
+ #include <circle/multicore.h>
+ #include <circle/sysconfig.h>
+@@ -80,6 +81,11 @@ void CExceptionHandler::Throw (unsigned nException)
+ 
+ void CExceptionHandler::Throw (unsigned nException, TAbortFrame *pFrame)
+ {
++	if (g_pPanicHook != 0)			// MiniDexed (startup.h)
++	{
++		(*g_pPanicHook) ();
++	}
++
+ #ifdef ARM_ALLOW_MULTI_CORE
+ 	CString FromExcept;
+ 	FromExcept.Format ("core%u", CMultiCoreSupport::ThisCore ());
+diff --git a/lib/exceptionhandler64.cpp b/lib/exceptionhandler64.cpp
+index afb99dd..271dcc7 100644
+--- a/lib/exceptionhandler64.cpp
++++ b/lib/exceptionhandler64.cpp
+@@ -21,6 +21,7 @@
+ #include <circle/logger.h>
+ #include <circle/interrupt.h>
+ #include <circle/synchronize.h>
++#include <circle/startup.h>
+ #include <circle/debug.h>
+ #include <circle/sysconfig.h>
+ #include <circle/string.h>
+@@ -51,6 +52,11 @@ CExceptionHandler::~CExceptionHandler (void)
+ 
+ void CExceptionHandler::Throw (unsigned nException, TAbortFrame *pFrame)
+ {
++	if (g_pPanicHook != 0)			// MiniDexed (startup.h)
++	{
++		(*g_pPanicHook) ();
++	}
++
+ 	assert (pFrame != 0);
+ 
+ 	u64 sp = pFrame->sp_el0;
+diff --git a/lib/logger.cpp b/lib/logger.cpp
+index 769f9fa..1135fba 100644
+--- a/lib/logger.cpp
++++ b/lib/logger.cpp
+@@ -159,6 +159,11 @@ void CLogger::Write (const char *pSource, TLogSeverity Severity, const char *pMe
+ 
+ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pMessage, va_list Args)
+ {
++	if (Severity == LogPanic && g_pPanicHook != 0)	// MiniDexed (startup.h)
++	{
++		(*g_pPanicHook) ();
++	}
++
+ 	CString Message;
+ 	Message.FormatV (pMessage, Args);
+ 
+@@ -251,6 +256,11 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
+ 
+ void CLogger::WriteNoAlloc (const char *pSource, TLogSeverity Severity, const char *pMessage)
+ {
++	if (Severity == LogPanic && g_pPanicHook != 0)	// MiniDexed (startup.h)
++	{
++		(*g_pPanicHook) ();
++	}
++
+ 	if (Severity > m_nLogLevel)
+ 	{
+ 		return;
+diff --git a/lib/sound/dmasoundbuffers.cpp b/lib/sound/dmasoundbuffers.cpp
+index a91d851..8178d67 100644
+--- a/lib/sound/dmasoundbuffers.cpp
++++ b/lib/sound/dmasoundbuffers.cpp
+@@ -292,6 +292,32 @@ boolean CDMASoundBuffers::PutChunk (void)
+ 	return TRUE;
+ }
+ 
++// MiniDexed: The buffer to fill is the one that does not play. Two chunks that end
++// while the interrupts are off give one interrupt: by the count alone, each fill from
++// then on went to the buffer that had just begun to play, for good.
++void CDMASoundBuffers::FindStep (void)
++{
++	PeripheralEntry ();
++
++	// (looked at for some us before it is believed: the DMA loads the next control
++	// block after it raised the interrupt)
++	unsigned nTries = 10;
++	while (   read32 (ARM_DMACHAN_CONBLK_AD (m_nDMAChannel))
++	       == (u32) BUS_ADDRESS ((uintptr) m_pControlBlock[m_nNextBuffer]))
++	{
++		if (--nTries == 0)
++		{
++			m_nNextBuffer ^= 1;
++
++			break;
++		}
++
++		CTimer::SimpleusDelay (1);
++	}
++
++	PeripheralExit ();
++}
++
+ void CDMASoundBuffers::InterruptHandler (void)
+ {
+ 	assert (m_nDMAChannel <= DMA_CHANNEL_MAX);
+@@ -328,6 +354,8 @@ void CDMASoundBuffers::InterruptHandler (void)
+ 	case StateRunning:
+ 		if (m_bDirectionOut)
+ 		{
++			FindStep ();
++
+ 			if (GetNextChunk (FALSE))
+ 			{
+ 				break;
+diff --git a/lib/sound/soundbasedevice.cpp b/lib/sound/soundbasedevice.cpp
+index fb20652..414f47b 100644
+--- a/lib/sound/soundbasedevice.cpp
++++ b/lib/sound/soundbasedevice.cpp
+@@ -19,9 +19,13 @@
+ //
+ #include <circle/sound/soundbasedevice.h>
+ #include <circle/macros.h>
++#include <circle/synchronize.h>
+ #include <circle/util.h>
+ #include <assert.h>
+ 
++CSoundBaseDevice *CSoundBaseDevice::s_pFirstDevice = 0;
++volatile boolean CSoundBaseDevice::s_bSilent = FALSE;
++
+ CSoundBaseDevice::CSoundBaseDevice (void)
+ :	m_HWFormat (SoundFormatUnknown),
+ 	m_nQueueSize (0),
+@@ -42,6 +46,7 @@ CSoundBaseDevice::CSoundBaseDevice (void)
+ 	m_pReadCallback (0),
+ 	m_pReadCallbackParam (0)
+ {
++	Register ();
+ }
+ 
+ CSoundBaseDevice::CSoundBaseDevice (TSoundFormat HWFormat, u32 nRange32, unsigned nSampleRate,
+@@ -66,10 +71,22 @@ CSoundBaseDevice::CSoundBaseDevice (TSoundFormat HWFormat, u32 nRange32, unsigne
+ 	m_pReadCallbackParam (0)
+ {
+ 	Setup (HWFormat, nRange32, nSampleRate, 2, 2, bSwapChannels);
++
++	Register ();
+ }
+ 
+ CSoundBaseDevice::~CSoundBaseDevice (void)
+ {
++	for (CSoundBaseDevice **pp = &s_pFirstDevice; *pp != 0; pp = &(*pp)->m_pNextDevice)
++	{
++		if (*pp == this)
++		{
++			*pp = m_pNextDevice;
++
++			break;
++		}
++	}
++
+ 	m_pCallback = 0;
+ 	m_pReadCallback = 0;
+ 
+@@ -153,9 +170,7 @@ void CSoundBaseDevice::Setup (TSoundFormat HWFormat, u32 nRange32, unsigned nSam
+ 		case 176400:	uchFS = 12;	uchOrigFS = 3;	break;
+ 		case 192000:	uchFS = 14;	uchOrigFS = 1;	break;
+ 
+-		default:
+-			assert (0);
+-			break;
++		default:	uchFS = 1;	uchOrigFS = 0;	break;	// MiniDexed: not indicated
+ 		}
+ 
+ 		m_uchIEC958Status[0] = 0b100;	// consumer, PCM, no copyright, no pre-emphasis
+@@ -771,6 +786,8 @@ unsigned CSoundBaseDevice::GetChunkInternal (void *pBuffer, unsigned nChunkSize)
+ 	assert (nChunkSize % m_nHWTXChannels == 0);
+ 	unsigned nChunkSizeBytes = nChunkSize * m_nHWSampleSize;
+ 
++	KeepBuffer (pBuffer, nChunkSize);
++
+ 	m_SpinLock.Acquire ();
+ 
+ 	unsigned nQueueBytesAvail = GetQueueBytesAvail ();
+@@ -842,6 +859,11 @@ unsigned CSoundBaseDevice::GetChunkInternal (void *pBuffer, unsigned nChunkSize)
+ 		assert (i == nChunkSize);	// nChunkSize must be a multiple of 384
+ 	}
+ 
++	if (s_bSilent)			// MiniDexed (last: SilenceAll() may have come since)
++	{
++		FillSilence (pBuffer, nChunkSize);
++	}
++
+ 	if (   m_pCallback != 0
+ 	    && nQueueBytesAvail < m_nNeedDataThreshold)
+ 	{
+@@ -851,6 +873,90 @@ unsigned CSoundBaseDevice::GetChunkInternal (void *pBuffer, unsigned nChunkSize)
+ 	return nChunkSize;
+ }
+ 
++// MiniDexed
++
++void CSoundBaseDevice::Register (void)
++{
++	m_pNextDevice = s_pFirstDevice;
++	s_pFirstDevice = this;
++}
++
++// The DMA has two buffers: the first two that are not the same. One filled again at once:
++// the end of the other was missed (what was queued for it plays late), an underrun too
++void CSoundBaseDevice::KeepBuffer (void *pBuffer, unsigned nChunkSize)
++{
++	m_nDMAChunkSize = nChunkSize;
++	if (m_pDMAChunk[0] == 0)
++	{
++		m_pDMAChunk[0] = pBuffer;
++	}
++	else if (pBuffer != m_pDMAChunk[0])
++	{
++		m_pDMAChunk[1] = pBuffer;
++	}
++
++	if (   pBuffer == m_pLastChunk
++	    && m_pDMAChunk[1] != 0)
++	{
++		m_nUnderruns++;
++	}
++	m_pLastChunk = pBuffer;
++}
++
++void CSoundBaseDevice::FillSilence (void *pBuffer, unsigned nChunkSize)
++{
++	if (m_HWFormat == SoundFormatIEC958)
++	{
++		u32 *pBuffer32 = static_cast<u32 *> (pBuffer);
++		for (unsigned i = 0; i < nChunkSize; i++)
++		{
++			pBuffer32[i] = ConvertIEC958Sample (0,   i / m_nHWTXChannels
++							       % IEC958_FRAMES_PER_BLOCK);
++		}
++
++		return;
++	}
++
++	u8 *pBuffer8 = static_cast<u8 *> (pBuffer);
++	for (unsigned i = 0; i < nChunkSize; i += m_nHWTXChannels)
++	{
++		memcpy (pBuffer8, m_NullFrame, m_nHWTXFrameSize);
++
++		pBuffer8 += m_nHWTXFrameSize;
++	}
++}
++
++void CSoundBaseDevice::SilenceBuffers (void)
++{
++	for (unsigned i = 0; i < 2; i++)
++	{
++		void *pBuffer = m_pDMAChunk[i];
++		if (pBuffer != 0)
++		{
++			FillSilence (pBuffer, m_nDMAChunkSize);
++
++			CleanAndInvalidateDataCacheRange ((uintptr) pBuffer,
++							  m_nDMAChunkSize * m_nHWSampleSize);
++		}
++	}
++}
++
++void CSoundBaseDevice::SilenceAll (void)
++{
++	if (s_bSilent)			// (also a fault in here, which would come again)
++	{
++		return;
++	}
++
++	s_bSilent = TRUE;
++	DataMemBarrier ();		// (a chunk being taken now is silenced here, or there)
++
++	for (CSoundBaseDevice *p = s_pFirstDevice; p != 0; p = p->m_pNextDevice)
++	{
++		p->SilenceBuffers ();
++	}
++}
++
+ unsigned CSoundBaseDevice::GetQueueBytesFree (void)
+ {
+ 	assert (m_nQueueSize > 1);
+diff --git a/lib/sysinit.cpp b/lib/sysinit.cpp
+index 85c0cdd..df879da 100644
+--- a/lib/sysinit.cpp
++++ b/lib/sysinit.cpp
+@@ -95,6 +95,7 @@ void set_qemu_exit_status (int nStatus)
+ }
+ 
+ void (*g_pHaltHook) (void) = 0;		// MiniDexed (startup.h)
++void (*g_pPanicHook) (void) = 0;	// MiniDexed (startup.h)
+ 
+ void halt (void)
+ {

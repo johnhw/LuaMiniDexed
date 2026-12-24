@@ -26,6 +26,7 @@ applies and still does what it says.
 | `circle-emmc-retry.diff` | Circle | between the tries of a card transfer the lines are reset and the card stopped; at most 2 s for the card to get ready; 50 MHz only if the card says it switched | one CRC error of a transfer of several blocks failed all three tries; a card that died held the Pi for ever; one that refused high speed was clocked at 50 MHz |
 | `circle-tcp-ack.diff` | Circle | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
 | `circle-sound-underruns.diff` | Circle | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
+| `circle-sound-unstuck.diff` | Circle | silence from every sound device at once, on any core (`CSoundBaseDevice::SilenceAll`, `SilenceBuffers`); a hook a panic calls first (`g_pPanicHook`); the sound's DMA buffers back in step after a missed interrupt; HDMI at a rate with no code of its own | a halt played the last two chunks round and round, loud, for 2 s; interrupts off for over a chunk left a buzz until a reboot; `sound.sample_rate = 64000` halted at every boot |
 | `circle-log-lines.diff` | Circle | `CLogger::RegisterLineHandler`: each log line handed over with its severity and source | the HDMI console shows the log in panes, coloured by severity; Circle's logger offered only the text written to its device |
 | `circle-dma-source-stride.diff` | Circle | `SetupMemCopy2D` with a source stride, and the source's cache clean made optional | the HDMI console scrolls a narrow pane by a DMA move inside its pixels; it cleans the rows it drew itself, not the whole screen each copy |
 | `circle-i2c-timeout.diff` | Circle | a time limit on every I2C wait | a stuck bus hung the main loop until the hardware watchdog reset the Pi |
@@ -74,6 +75,7 @@ applies and still does what it says.
 | `synth-dexed-quick.diff` | Synth_Dexed | the DX7's algorithms on the msfa engine handed to the quick path (`src/audio/fm_fast.h`); a note's block and its start prepared with less work | the same output, bit for bit, in about a third less time a note, and half the time a key down, on a Pi 4 |
 | `synth-dexed-overdrive.diff` | Synth_Dexed | the TG's overdrive (`PluginFxDrive`), on its notes' sum, before the volume and the filter | a warm saturation, 0-60 dB; at 0 one test a chunk, and the output as it was (`tests/host/overdrive`, `test overdrive`) |
 | `synth-dexed-oversample.diff` | Synth_Dexed | the notes, the overdrive and the filter at 2 to 32 times the audio rate, and down to it again (`Dexed::getSamplesOver`, `PluginFxDown`); a feedback operator still hears itself a 1x sample late | less aliasing; at 1x one test a chunk, and the same samples: `oversampling.md` |
+| `synth-dexed-guards.diff` | Synth_Dexed | the classic filter's cutoff held below Nyquist; `Dexed::clearSound` (the filters, drive and compressor from silence); a voice's edit during a refresh not missed; a key curve above note 127; the compressor on a block over 2048 samples | below a 38 kHz sample rate the filter blew up, and its NaN silenced every TG for good. The same samples otherwise (`tests/host/tgsafe`) |
 
 ## How they are applied
 
@@ -252,6 +254,36 @@ from its first chunk written, so the start-up gap before the cores run is left o
 reads it as `md_audio_underruns`, which the layout's Stats panel shows (red above 0).
 Devices that override `GetChunk` do not count. Checked in QEMU (the null device pulls its
 chunks the same way).
+
+### `circle-sound-unstuck.diff`: silent at a halt, and in step
+
+The sound's DMA goes round two buffers by itself, and an interrupt on core 0 fills the one
+that has just been played. Four faults of that:
+
+- **A halt was loud.** The interrupts stop, the DMA does not: the last two chunks went round
+  (a 187 Hz buzz at full level) until the restart. `CSoundBaseDevice` now keeps the buffers
+  `GetChunk` is given, whatever the device (PWM, I2S, HDMI; both outputs; a Pi 5's too), and
+  `SilenceAll ()` fills them with that device's silence (PWM's is half way: no thump; HDMI's
+  keeps its status bits) and has every later chunk silent. It takes no lock and waits for
+  nothing, so any core may call it in any state. `g_pPanicHook` (`startup.h`) is called first
+  by a failed assertion, an exception and a panic's message, before the stack trace and the
+  log go out (tens of ms); the halt hook (`CBootGuard`) calls it again for a halt with no panic.
+- **So was a hang** of core 0 with its interrupts off, until the hardware watchdog (15 s).
+  Core 1 sees the queue stay full and calls `SilenceBuffers ()` (`CMiniDexed::CheckDevice`):
+  once, so the sound goes on if core 0 does.
+- **Two chunk ends with the interrupts off make one interrupt.** The buffer to fill was found
+  by counting, so from then on each fill went to the buffer that had just begun to play: a
+  buzz at the chunk rate until a reboot. Now the DMA is asked (`CONBLK_AD`: the control block
+  it is on): if it plays the buffer to be filled, the other one is filled instead, and an
+  underrun counted. It is read again for 10 us before it is believed, as the DMA loads
+  the next block a moment after the interrupt. In `CDMASoundBuffers` (PWM, I2S) and
+  `CDMAChannel` (HDMI). A Pi 5's I2S and PWM need nothing: its DMA stops at the end of each
+  buffer until the interrupt starts it again.
+- **An assertion for a sample rate HDMI has no code for** (64000, say) is "not indicated"
+  instead (`config.lua` does not ask for one).
+
+**Checked by** `tests/host/dmasound` (the patched code against a simulated DMA). QEMU has no
+sound DMA: the rest is for a Pi (`notes/open.md`).
 
 ### `circle-hd44780-fast.diff`: an HD44780 written about 4 times quicker
 
