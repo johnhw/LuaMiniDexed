@@ -137,6 +137,16 @@ void CBootGuard::Handover (bool bStop)
 #endif
 }
 
+// The last panic's text into s_Record
+static void SetReason (void)
+{
+	const char *pReason = g_LastPanic[0] != '\0' ? g_LastPanic
+				: "halted (abort, out of memory or a failed start)";
+	strncpy (s_Record.Reason, pReason, sizeof s_Record.Reason - 1);
+	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
+	s_Record.nCheck = Check (s_Record);
+}
+
 // A halt, on each core that halts: the Pi restarts HaltRebootSeconds later,
 // whatever the cores do meanwhile; core 0 writes why to the boot record
 void CBootGuard::HaltHook (void)
@@ -148,13 +158,25 @@ void CBootGuard::HaltHook (void)
 		WatchdogStart (HaltRebootSeconds);
 	}
 
+	static volatile bool s_bWritten = false;
 #ifdef ARM_ALLOW_MULTI_CORE
 	if (CMultiCoreSupport::ThisCore () != 0)
 	{
+		// Core 0 cannot if it waits, its interrupts off, for a lock that
+		// this core held as it failed (a TG's): then this one keeps the
+		// reason in RAM at least, for the next boot
+		for (unsigned i = 0; i < 500 && !s_bWritten; i++)
+		{
+			CTimer::SimpleMsDelay (1);
+		}
+		if (!s_bWritten && s_bRecord)
+		{
+			SetReason ();
+			CBootMode::KeepRecord (&s_Record);
+		}
 		return;
 	}
 #endif
-	static volatile bool s_bWritten = false;
 	if (s_bWritten || !s_bRecord)
 	{
 		return;
@@ -168,11 +190,7 @@ void CBootGuard::HaltHook (void)
 
 	// (the sector directly: no FatFs, whose state a panic may have left
 	// half done; the watchdog is armed if the card hangs)
-	const char *pReason = g_LastPanic[0] != '\0' ? g_LastPanic
-				: "halted (abort, out of memory or a failed start)";
-	strncpy (s_Record.Reason, pReason, sizeof s_Record.Reason - 1);
-	s_Record.Reason[sizeof s_Record.Reason - 1] = '\0';
-	s_Record.nCheck = Check (s_Record);
+	SetReason ();
 	CBootMode::KeepRecord (&s_Record);
 	if (s_nSector == 0 || CBootMode::IsLocked ())
 	{
