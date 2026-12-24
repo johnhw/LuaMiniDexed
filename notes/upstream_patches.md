@@ -254,6 +254,9 @@ asserts on much that comes from outside, and an assert is a halt.
 
 - A command waits 2.5 s for the chip's answer (and 3 s and 1 s for the driver's locks), then
   fails; a join, 20 s. The main loop sends commands too (the mDNS group).
+  The locks give way once before they are taken, as Circle's do: the net task then sends
+  what waits. The last message of the WPA key handshake must go before the command that
+  sets the keys, or Wi-Fi never connects (seen on the Pi 4, 24 December 2026).
 - The reader task catches its errors (three SDIO errors in a row halted the Pi) and tries
   again, after 1 s, then less and less often; after 5 the link is said to be down. The
   packet lock is let go of on every path.
@@ -261,10 +264,12 @@ asserts on much that comes from outside, and an assert is a halt.
   error in one jumped into the other.
 - A driver whose start failed (no firmware file) is shut down without a command, which
   nothing would answer. Command numbers past 32767 are compared as they are sent.
-- 500 frames at most wait for a chip that takes none; scan results and frames bigger than
+- 500 frames at most wait for a chip that takes none (the oldest go: the newest may be the
+  key handshake's); scan results and frames bigger than
   a buffer are dropped.
 
-**Checked by:** reading and the build only: there is no Wi-Fi in QEMU or on the host.
+**Checked by:** the Pi 4 connecting (WPA2); the errors by reading only: there is no Wi-Fi in
+QEMU or on the host.
 
 ### `circle-i2c-timeout.diff`: I2C waits with a limit
 

@@ -265,9 +265,10 @@ performance.
   emulates a Pi 5. Problems specific to the Pi 4 or 5 won't show up.
 * No PWM, I2S or HDMI audio emulation, so audio must use `sound.device = "null"`.
 * QEMU emulates USB (`-device usb-kbd` etc.), but USB MIDI hasn't been tried.
-  TCP and UDP work with QEMU 8.2 and a static address (`qemu/run.sh -n hostfwd=...`;
-  Circle's `doc/qemu.txt` still speaks of a patch), but slowly: seconds behind on a busy
-  host.
+  The network half works with QEMU 8.2 and a static address (`qemu/run.sh -n hostfwd=...`):
+  connections are made and short exchanges pass, but after a burst nothing is received for
+  up to half a minute, so transfers fail (Circle's `doc/qemu.txt` speaks of a patch to
+  QEMU). `tests/host/tcpip` runs the same code on the host.
 
 ## Source changes that made QEMU work (fork-local)
 

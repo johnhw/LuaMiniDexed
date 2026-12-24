@@ -1,23 +1,24 @@
 diff --git a/addon/wlan/bcm4343.cpp b/addon/wlan/bcm4343.cpp
-index 1432685c..e6dfbc09 100644
+index 1432685..eedc48b 100644
 --- a/addon/wlan/bcm4343.cpp
 +++ b/addon/wlan/bcm4343.cpp
-@@ -118,6 +118,14 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
+@@ -118,6 +118,15 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
  {
  	//hexdump (pBuffer, nLength, "wlantx");
  
-+	// MiniDexed: the chip takes none (not joined, or gone): dropped, without a
-+	// word (which syslog would send as another)
++	// MiniDexed: the chip takes none (not joined, or gone): the oldest is
++	// dropped (the newest may be the key handshake's), without a word (which
++	// syslog would send as another)
 +	assert (s_EtherDevice.oq != 0);
 +	if (s_EtherDevice.oq->nelem >= 500)
 +	{
-+		return TRUE;
++		freeb (qget (s_EtherDevice.oq));
 +	}
 +
  	Block *pBlock = allocb (nLength);
  	assert (pBlock != 0);
  
-@@ -126,7 +134,6 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
+@@ -126,7 +135,6 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
  	memcpy (pBlock->wp, pBuffer, nLength);
  	pBlock->wp += nLength;
  
@@ -25,7 +26,7 @@ index 1432685c..e6dfbc09 100644
  	qpass (s_EtherDevice.oq, pBlock);
  
  	if (waserror ())
-@@ -316,13 +323,19 @@ void CBcm4343Device::DumpStatus (void)
+@@ -316,13 +324,19 @@ void CBcm4343Device::DumpStatus (void)
  void CBcm4343Device::FrameReceived (const void *pBuffer, unsigned nLength)
  {
  	assert (s_pThis != 0);
@@ -48,7 +49,7 @@ index 1432685c..e6dfbc09 100644
  
  void CBcm4343Device::OpenNetEventHandler (ether_event_type_t Type,
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 276dbadb..6f1ca43c 100644
+index 276dbad..1cf5261 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
 @@ -200,6 +200,7 @@ struct Ctlr {
@@ -301,7 +302,15 @@ index 276dbadb..6f1ca43c 100644
  }
  
  static void
-@@ -2599,7 +2673,11 @@ etherbcmshutdown(Ether*edev)
+@@ -1890,6 +1964,7 @@ wljoin(Ctlr *ctl, char *ssid, int chan, uchar *bssid)
+ 		assert(p == params + sizeof(params) - 4);
+ 	}
+ 
++	ctl->joinstatus = 0;		/* (MiniDexed: not a late one, of a join given up) */
+ 	wlsetvar(ctl, "join", params, chan? sizeof params : sizeof params - 4);
+ 	ctl->status = Connecting;
+ 	switch(waitjoin(ctl)){
+@@ -2599,7 +2674,11 @@ etherbcmshutdown(Ether*edev)
  
  	ctlr = edev->ctlr;
  	qlock(&ctlr->alock);
@@ -314,14 +323,8 @@ index 276dbadb..6f1ca43c 100644
  	qunlock(&ctlr->alock);
  
  	sdioreset();
-diff --git a/addon/wlan/hostap b/addon/wlan/hostap
---- a/addon/wlan/hostap
-+++ b/addon/wlan/hostap
-@@ -1 +1 @@
--Subproject commit 203fdda454c00c91f97ce73fff356cd84e28b250
-+Subproject commit 203fdda454c00c91f97ce73fff356cd84e28b250-dirty
 diff --git a/addon/wlan/p9proc.cpp b/addon/wlan/p9proc.cpp
-index 83735079..817061d5 100644
+index 8373507..817061d 100644
 --- a/addon/wlan/p9proc.cpp
 +++ b/addon/wlan/p9proc.cpp
 @@ -212,7 +212,12 @@ struct error_stack_t *get_error_stack (void)
