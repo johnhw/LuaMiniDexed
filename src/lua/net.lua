@@ -389,6 +389,9 @@ function M.tick()
     ready = false
     native.md_net_ready(1, 0)
     mdns.unpublish(M.name())
+    -- (the note offs and pedal ups to come are lost)
+    native.md_midi_release("rtp")
+    native.md_midi_release("udp")
   elseif not ready and running then
     log("the network is up again")
     ready = true

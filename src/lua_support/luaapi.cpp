@@ -139,6 +139,14 @@ static unsigned s_nLongPending = 0;	// bytes of the last popped event, still unr
 
 static unsigned s_nDropped = 0;
 
+// A message that ends sound was dropped even so (over EventReserve of them
+// behind a full queue; or CLuaAPI::TGEndLost): md_ev_pop says it, once the
+// queue is empty, as an event MD_EV_LOST, and Lua lets every note go. Not
+// again within LostEveryUs, as the TGs' queues may be full for a chunk yet.
+static bool s_bEndLost = false;
+static unsigned s_nLastLost = 0;
+static const unsigned LostEveryUs = 50000;
+
 unsigned CLuaAPI::RegisterDevice (const char *pName)
 {
 	assert (pName != 0);
@@ -238,6 +246,10 @@ bool CLuaAPI::Push (unsigned nDevice, unsigned nKind, const uint8_t *pMessage,
 	    || (bLong && s_nLongIn - s_nLongOut + nLength > LongBufferSize))
 	{
 		s_nDropped++;
+		if (EndsSound (nKind, pMessage, nLength))
+		{
+			s_bEndLost = true;
+		}
 
 		LeaveCritical ();
 
@@ -292,9 +304,21 @@ int md_ev_pop (md_event *pEvent)
 
 	if (s_nEventOut == s_nEventIn)
 	{
+		bool bLost =    (s_bEndLost || CLuaAPI::TGEndLost ())
+			     && CTimer::GetClockTicks () - s_nLastLost >= LostEveryUs;
+		if (bLost)
+		{
+			s_bEndLost = CLuaAPI::TGEndLost () = false;
+			s_nLastLost = CTimer::GetClockTicks ();
+			memset (pEvent, 0, sizeof *pEvent);
+			pEvent->time = s_nLastLost;
+			pEvent->length = 1;
+			pEvent->kind = MD_EV_LOST;
+		}
+
 		LeaveCritical ();
 
-		return 0;
+		return bLost ? 1 : 0;
 	}
 
 	*pEvent = s_EventQueue[s_nEventOut++ % EventQueueSize];

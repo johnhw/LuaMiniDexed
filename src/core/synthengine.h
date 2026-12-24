@@ -144,10 +144,10 @@ public:
 	unsigned GetVoices (unsigned nTG) const;
 	// A TG's voices (CDexedAdapter::GetVoiceCount, GetVoiceInfo); 0, false:
 	// not an active TG
-	unsigned GetVoiceCount (unsigned nTG, unsigned &rDown)
+	unsigned GetVoiceCount (unsigned nTG, unsigned &rDown, unsigned &rPedals)
 	{
-		rDown = 0;
-		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetVoiceCount (rDown) : 0;
+		rDown = rPedals = 0;
+		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetVoiceCount (rDown, rPedals) : 0;
 	}
 	// Notes and controls the TGs' queues had no room for (lost), in all
 	unsigned GetEventsDropped (void) const

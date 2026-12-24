@@ -71,6 +71,9 @@ class CScreenConsole;
 					/* parses them, not queued */	\
 		MD_EV_KEYS = 2,		/* USB keyboard report: modifiers, */	\
 					/* 6 key codes */			\
+		MD_EV_LOST = 4,		/* messages that end sound were lost */ \
+					/* (a queue was full): every note is */ \
+					/* to be let go (lua/midi.lua) */	\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
 		MD_UI_CONTROL = 2	/*   2, controls encoder slot (from 1), steps */ \
 					/*   (signed: +1 or -1) */		\
@@ -307,6 +310,10 @@ extern "C"
 	/* The panics (CMiniDexed::Panic): FF, or CC 120, 121 or 123 */	\
 	X (void, md_midi_panic, (const uint8_t *pMessage, unsigned nLength)) \
 	X (void, md_midi_ignore_all_notes_off, (int bIgnore))		\
+	/* The notes and pedals this input holds let go, and what it moved */ \
+	/* at rest, as when it is unplugged (its link is down): 0: no such */ \
+	/* device */							\
+	X (int, md_midi_release, (const char *pDevice))			\
 	/* The reset SysEx from network MIDI (rtp, udp): taken or not */	\
 	X (void, md_midi_network_reset, (int bAllow))			\
 	X (void, md_tg_reset_controllers, (unsigned nTG))			\
@@ -491,7 +498,7 @@ extern "C"
 	/* have their key down, with the key downs sent and not yet applied (they */ \
 	/* start at the next chunk, or later); md_tg_voice_info: voice i (1 to md_tg_voices(nTG)); */ \
 	/* 0 if there is no such voice */ \
-	X (unsigned, md_tg_voice_count, (unsigned nTG, unsigned *pDown)) \
+	X (unsigned, md_tg_voice_count, (unsigned nTG, unsigned *pDown, unsigned *pPedals)) \
 	X (int, md_tg_voice_info, (unsigned nTG, unsigned nVoice, md_voice *pInfo)) \
 	/* A TG's notes merged into pState[128] and pLevel[128] (pLevel may */ \
 	/* be NULL), each kept at the most of what is there and the TG's */ \
@@ -890,6 +897,7 @@ public:
 	static void SetSynthesizer (CMiniDexed *pSynthesizer);
 	static CMiniDexed *GetSynthesizer (void);	// (0 before it is set)
 	static unsigned GetTGEventsDropped (void);	// (md_ev_dropped's)
+	static volatile bool &TGEndLost (void);		// (CDexedAdapter::EndLost)
 
 	// The display md_lcd_write() writes to; set before the synthesizer is,
 	// so that the boot screen can be drawn by Lua

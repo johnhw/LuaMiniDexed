@@ -160,33 +160,46 @@ public:
 	// The events dropped as the queue was full (a burst of over QueueSize
 	// in one chunk)
 	unsigned GetDropped (void) const { return m_nDropped; }
+	// One of them, of any TG, would have ended sound (over QueueSize of
+	// those in one chunk): set on core 0, cleared by who then lets every
+	// note go (md_ev_pop's MD_EV_LOST)
+	static volatile bool &EndLost (void)
+	{
+		static volatile bool bLost = false;
+		return bLost;
+	}
 
 	// The voices sounding (Dexed::getNumNotesPlaying: not every carrier
 	// silent), and in rDown the keys down as far as the sender knows: the
 	// voices with their key down, as the events waiting (queued, or due
-	// later) will leave them (a TG that changes channel releases its notes
-	// if it holds any: lua/synth.lua)
-	unsigned GetVoiceCount (unsigned &rDown)
+	// later) will leave them, and in rPedals the pedals down, the same way
+	// (bits 0 to 2: sustain, sostenuto, hold). A TG that changes channel
+	// lets them go if it holds any: lua/synth.lua
+	unsigned GetVoiceCount (unsigned &rDown, unsigned &rPedals)
 	{
 		uint8_t Down[128] = { 0 };		// voices of each key down
 		m_SpinLock.Acquire ();
 		for (uint8_t i = 0; i < used_notes; i++)
 		{
-			if (voices[i].live && voices[i].keydown && voices[i].key < 128)
+			// (not live but down: a key held under a mono note)
+			if (voices[i].keydown && voices[i].key < 128)
 			{
 				Down[voices[i].key]++;
 			}
 		}
+		rPedals =   (sustain ? 1 << ControlSustain : 0)
+			  | (sostenuto ? 1 << ControlSostenuto : 0)
+			  | (hold ? 1 << ControlHold : 0);
 		// then the events waiting, in the order they came: m_Pending's
 		// (Take appends, and every removal keeps the order), then the
 		// queue's (Take moves them under the lock)
 		for (unsigned i = 0; i < m_nPending; i++)
 		{
-			Replay (m_Pending[i], Down);
+			Replay (m_Pending[i], Down, rPedals);
 		}
 		for (unsigned n = m_nHead; n != m_nTail; n++)
 		{
-			Replay (m_Queue[n & (QueueSize-1)], Down);
+			Replay (m_Queue[n & (QueueSize-1)], Down, rPedals);
 		}
 		unsigned nSounding = getNumNotesPlaying ();
 		m_SpinLock.Release ();
@@ -494,8 +507,8 @@ private:
 		for (uint8_t i = nVoices; i < m_nShrinkFrom; i++)
 		{
 			ProcessorVoice &v = voices[i];
-			v.live = false;
-			v.sostenuted = false;
+			// (its key too: a note that took it in this render)
+			endNote (v);
 			v.key_pressed_timer = 0;
 			v.gain = v.gain_now = 1.0f;
 		}
@@ -541,8 +554,8 @@ private:
 	}
 
 	// GetVoiceCount's: an event waiting, applied to the voices of each key
-	// down (Dexed::keyup lets one voice of the key go)
-	static void Replay (const TEvent &rEvent, uint8_t *pDown)
+	// down (Dexed::keyup lets one voice of the key go), and the pedals
+	static void Replay (const TEvent &rEvent, uint8_t *pDown, unsigned &rPedals)
 	{
 		if (rEvent.Type == EventKeyDown)
 		{
@@ -555,6 +568,12 @@ private:
 		else if (EndsAll (rEvent))
 		{
 			memset (pDown, 0, 128);
+			if (rEvent.A == ControlPanic) rPedals = 0;
+		}
+		else if (rEvent.A <= ControlHold)
+		{
+			unsigned nBit = 1 << rEvent.A;
+			rPedals = rEvent.B != 0 ? rPedals | nBit : rPedals & ~nBit;
 		}
 	}
 
@@ -602,6 +621,7 @@ private:
 		else
 		{
 			m_nDropped++;
+			if (bEnds) EndLost () = true;
 		}
 	}
 
@@ -790,7 +810,15 @@ private:
 			case ControlSustain:	setSustain (rEvent.B != 0);		break;
 			case ControlSostenuto:	setSostenuto (rEvent.B != 0);		break;
 			case ControlHold:	setHold (rEvent.B != 0);		break;
-			case ControlPanic:	if (rEvent.B == 0) panic ();		break;
+			case ControlPanic:
+				if (rEvent.B == 0)
+				{
+					panic ();
+					setSustain (false);
+					setSostenuto (false);
+					setHold (false);
+				}
+				break;
 			case ControlNotesOff:	if (rEvent.B == 0) notesOff ();		break;
 			case ControlModWheel:	setModWheel (rEvent.B);			break;
 			case ControlBreath:	setBreathController (rEvent.B);		break;

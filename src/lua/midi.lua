@@ -98,7 +98,7 @@ local SongPosition = 0xF2
 local TimingClock, ActiveSensing, SystemReset = 0xF8, 0xFE, 0xFF  -- (0xF8 up: real time)
 
 local Omni, Disabled = channels.Omni, channels.Disabled
-local EvKeys = ffi.C.MD_EV_KEYS         -- md_event.kind (luaapi.h)
+local EvKeys, EvLost = ffi.C.MD_EV_KEYS, ffi.C.MD_EV_LOST       -- md_event.kind (luaapi.h)
 local MaxSysEx = native.constants.MaxSysEx   -- (a DX7 bank dump)
 
 -- The performance controls' ids (md_tg_control: targets.lua)
@@ -238,13 +238,21 @@ M.ChannelMode = {
 -- function(tg, value, tg_channel, channel) for the TGs on the CC's
 -- channel, M.cc_any[cc] = function(value) on any channel a TG listens to.
 -- The actions and buttons ("action:NAME", { click = ... }) are ui.lua's.
+-- A pedal's CC that is no longer its: the pedals are let go, as the TGs would
+-- not see it come up.
+local pedal_cc = {}             -- [cc] = its target, for the pedals' CCs
 function M.set_cc(map)
+  local was = pedal_cc
+  pedal_cc = {}
   local cc, any = {}, {}
   for n, f in pairs(M.ChannelMode) do cc[n] = f end
   for n, name in pairs(map) do
     if type(name) == "string" and not name:match("^action:") then
       local t = targets.find(name)
       local set = t and targets.cc(t)
+      for _, p in ipairs(targets.Pedals) do
+        if t and t.name == p then pedal_cc[n] = name end
+      end
       if not set then
         fault.warn("midi.cc", ("[%d] = %q is not a TG setting, an effect's or an action")
           :format(n, name))
@@ -262,6 +270,12 @@ function M.set_cc(map)
     end
   end
   M.cc, M.cc_any = cc, any
+  for n, name in pairs(was) do
+    if pedal_cc[n] ~= name then
+      for tg = 1, md_tg_count() do S.release_pedals(tg) end
+      break
+    end
+  end
 end
 M.set_cc(config.default("midi.cc"))
 
@@ -653,7 +667,9 @@ local PanicCC = { [120] = true, [121] = true, [123] = true }
 -- and why
 function M.tg_device(tg, text)
   if type(tg) ~= "number" or tg < 1 or tg > MaxKeys then return nil, ("TG%s: not a TG"):format(tostring(tg)) end
-  if text == nil or text == "" or text == "any" then
+  if text == "" or text == "any" then text = nil end
+  if text ~= tg_device_text[tg] then S.release_notes(tg) end
+  if text == nil then
     tg_devices[tg], tg_device_text[tg] = nil, nil
     return true
   end
@@ -1107,8 +1123,21 @@ function M.keys(report, n, device)
   p(report, n)
 end
 
+-- Messages that end sound were lost (a queue was full: a flood, while the
+-- main loop was held up): which notes they were is not known, so every one
+-- is let go, and the scripts that keep notes of their own told
+local function lost()
+  log.warn("messages came in faster than they were played, note offs lost: every note let go")
+  for tg = 1, md_tg_count() do
+    S.release_pedals(tg)
+    md_tg_control(tg, C.notes_off, 0)
+  end
+  if hook_lists["midi.panic"] then run("midi.panic") end
+end
+
 local function raw(event, data, n)
-  if event.kind == EvKeys then M.keys(data, n, events.device_name(event.device)) end
+  if event.kind == EvKeys then M.keys(data, n, events.device_name(event.device))
+  elseif event.kind == EvLost then lost() end
 end
 
 -- Every device's messages and raw input come here

@@ -66,6 +66,7 @@ CMIDIKeyboard::~CMIDIKeyboard (void)
 void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 {
 	ProcessSend (SendPassUs);
+	ProcessSensing ();
 
 	// An IN endpoint halted by an error (a STALL): reset here, a task's work,
 	// not in Circle's interrupt (circle-usb-robust3.diff). Else the device's

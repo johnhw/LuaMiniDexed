@@ -89,7 +89,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.sysex`, `midi.system` | `msg` | Used up |
 | `midi.after` | `device, data, n, cable`, after the built-in handling | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
-| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset (`channel` nil) every note. Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
+| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, or a flood that lost note offs (`channel` nil), every note. Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
 | `menu.build` | `menus`: add items to the menus | |
@@ -224,8 +224,9 @@ scripts play. The performance keeps this as `device`, and the TG menu has a Devi
 
 MIDI waits in a queue of 512 messages until the main loop takes it. If it comes in faster
 than that, newer messages are dropped (`md_ev_dropped()` counts them), but the last 64
-places are kept for note offs, pedal releases and panics, so a burst cannot leave notes
-stuck.
+places are kept for note offs, pedal releases and panics. If even some of those are lost
+(a flood), every note is let go once the queue is empty, with a line in the log, and
+`midi.panic` runs with no channel: a cut, but no stuck notes.
 
 ### Delays and echoes
 

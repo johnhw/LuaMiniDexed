@@ -8,7 +8,7 @@
 --       late, ...), data a uint8_t pointer valid only during the call
 --   events.on("raw", function(event, data, n) ... end)
 --       the raw input that Lua parses (event.kind: 2 a USB keyboard
---       report, 3 UI input; see luaapi.h). MIDI byte streams (serial,
+--       report, 3 UI input, 4 note offs lost; see luaapi.h). MIDI byte streams (serial,
 --       UDP) are parsed in C++.
 --   events.device_name(id), events.devices()   the devices' names
 --

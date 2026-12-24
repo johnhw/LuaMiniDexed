@@ -41,7 +41,13 @@ LOGMODULE ("mididevice");
 #define MIDI_TIMING_CLOCK	0xF8
 #define MIDI_ACTIVE_SENSING	0xFE
 
+// Silence from a cable that sent an FE, in us: it has gone (MIDI 1.0: more
+// than 300 ms; the network's delays are longer)
+static const unsigned SensingUs = 500000;
+static const unsigned SensingNetworkUs = 1500000;
+
 const u8 CMIDIDevice::Pedals[4] = { 64, 66, 67, 69 };
+const CMIDIDevice::TController CMIDIDevice::Controllers[4] = { {1, 0}, {2, 0}, {4, 0}, {11, 127} };
 
 CMIDIDevice::TDeviceMap CMIDIDevice::s_DeviceMap;
 char CMIDIDevice::s_ThruFrom[ThruRoutes][ThruNameSize];
@@ -213,7 +219,15 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 		return false;
 	}
 
+	// (an FE from here is not the device's: no silence is waited for)
+	// (One of its own just now, lost with it: the next comes in 300 ms.)
+	THeld *pHeld = Iterator->second->m_pHeld;
+	u16 nSensing = pHeld != nullptr ? pHeld->nSensing : 0;
 	Iterator->second->MIDIMessageHandler (pMessage, nLength, nCable);
+	if (pHeld != nullptr)
+	{
+		pHeld->nSensing = nSensing;
+	}
 
 	return true;
 }
@@ -352,15 +366,57 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 	}
 }
 
+bool CMIDIDevice::ReleaseDevice (const char *pDeviceName)
+{
+	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
+	if (Iterator == s_DeviceMap.end ())
+	{
+		return false;
+	}
+
+	Iterator->second->ReleaseHeld ();
+
+	return true;
+}
+
+static inline void SetBits (u8 *pByte, u8 uchBits, bool bOn)
+{
+	*pByte = bOn ? *pByte | uchBits : *pByte & ~uchBits;
+}
+
 void CMIDIDevice::NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
-	if (nLength != 3 || pMessage[1] >= 0x80 || nCable >= MaxCables)
+	if (nCable >= MaxCables)
+	{
+		return;
+	}
+
+	if (pMessage[0] == MIDI_ACTIVE_SENSING)
+	{
+		m_pHeld->nSensing = m_pHeld->nSensing | 1 << nCable;
+	}
+	if (m_pHeld->nSensing & 1 << nCable)
+	{
+		m_pHeld->nLastTicks[nCable] = CTimer::GetClockTicks ();
+	}
+
+	if (nLength < 2 || nLength > 3 || pMessage[1] >= 0x80)
 	{
 		return;
 	}
 
 	unsigned nChannel = pMessage[0] & 0x0F;
 	u8 uchData = pMessage[1];
+	u8 *pMoved = &m_pHeld->Moved[nCable][nChannel];
+	if (nLength == 2)
+	{
+		if ((pMessage[0] & 0xF0) == 0xD0)
+		{
+			SetBits (pMoved, MovedPressure, uchData != 0);
+		}
+		return;
+	}
+
 	u32 *pWord = &m_pHeld->Notes[nCable][nChannel][uchData / 32];
 	u32 nBit = 1U << (uchData % 32);
 	switch (pMessage[0] & 0xF0)
@@ -381,60 +437,56 @@ void CMIDIDevice::NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable)
 		break;
 
 	case 0xE0:		// (centre: 00 40)
-		if (pMessage[1] != 0 || pMessage[2] != 0x40)
-		{
-			m_pHeld->Moved[nCable][nChannel] |= 1;
-		}
-		else
-		{
-			m_pHeld->Moved[nCable][nChannel] &= ~1;
-		}
+		SetBits (pMoved, MovedBend, pMessage[1] != 0 || pMessage[2] != 0x40);
 		break;
 
 	case 0xB0:
-		if (uchData == 1)
+		for (unsigned i = 0; i < sizeof Controllers / sizeof Controllers[0]; i++)
 		{
-			if (pMessage[2] != 0)
+			if (uchData == Controllers[i].uchCC)
 			{
-				m_pHeld->Moved[nCable][nChannel] |= 2;
-			}
-			else
-			{
-				m_pHeld->Moved[nCable][nChannel] &= ~2;
+				SetBits (pMoved, 1 << i, pMessage[2] != Controllers[i].uchRest);
 			}
 		}
 		for (unsigned i = 0; i < sizeof Pedals; i++)
 		{
 			if (uchData == Pedals[i])
 			{
-				if (pMessage[2] >= 64)
-				{
-					m_pHeld->Pedals[nCable][nChannel] |= 1 << i;
-				}
-				else
-				{
-					m_pHeld->Pedals[nCable][nChannel] &= ~(1 << i);
-				}
+				SetBits (&m_pHeld->Pedals[nCable][nChannel], 1 << i, pMessage[2] >= 64);
 			}
 		}
 		break;
 	}
 }
 
-void CMIDIDevice::ReleaseHeld (void)
+// (each message goes through NoteHeld, which takes it off what is held)
+void CMIDIDevice::ReleaseHeld (u16 nCables)
 {
 	if (m_pHeld == nullptr)
 	{
 		return;
 	}
 
+	// (the device may still send, in the USB IRQ)
+	EnterCritical (IRQ_LEVEL);
+
 	for (unsigned nCable = 0; nCable < MaxCables; nCable++)
 	{
+		if (!(nCables & 1 << nCable))
+		{
+			continue;
+		}
+
 		for (unsigned nChannel = 0; nChannel < Channels; nChannel++)
 		{
 			for (unsigned nNote = 0; nNote < 128; nNote++)
 			{
-				if (m_pHeld->Notes[nCable][nChannel][nNote / 32] & (1U << (nNote % 32)))
+				u32 nWord = m_pHeld->Notes[nCable][nChannel][nNote / 32];
+				if (nWord == 0)
+				{
+					nNote |= 31;		// (none of these 32)
+				}
+				else if (nWord & (1U << (nNote % 32)))
 				{
 					u8 Message[3] = { (u8) (0x80 | nChannel), (u8) nNote, 0 };
 					MIDIMessageHandler (Message, sizeof Message, nCable);
@@ -448,22 +500,66 @@ void CMIDIDevice::ReleaseHeld (void)
 					MIDIMessageHandler (Message, sizeof Message, nCable);
 				}
 			}
-			// the bend and the mod wheel back (a device unplugged
-			// mid-bend left its TGs detuned)
-			if (m_pHeld->Moved[nCable][nChannel] & 1)
+			// what it moved back at rest (a device unplugged mid-bend
+			// left its TGs detuned; an expression pedal at its heel,
+			// silent)
+			u8 uchMoved = m_pHeld->Moved[nCable][nChannel];
+			for (unsigned i = 0; i < sizeof Controllers / sizeof Controllers[0]; i++)
+			{
+				if (uchMoved & (1 << i))
+				{
+					u8 Message[3] = { (u8) (0xB0 | nChannel), Controllers[i].uchCC,
+							  Controllers[i].uchRest };
+					MIDIMessageHandler (Message, sizeof Message, nCable);
+				}
+			}
+			if (uchMoved & MovedBend)
 			{
 				u8 Message[3] = { (u8) (0xE0 | nChannel), 0, 0x40 };
 				MIDIMessageHandler (Message, sizeof Message, nCable);
 			}
-			if (m_pHeld->Moved[nCable][nChannel] & 2)
+			if (uchMoved & MovedPressure)
 			{
-				u8 Message[3] = { (u8) (0xB0 | nChannel), 1, 0 };
+				u8 Message[2] = { (u8) (0xD0 | nChannel), 0 };
 				MIDIMessageHandler (Message, sizeof Message, nCable);
 			}
 		}
 	}
 
-	memset (m_pHeld, 0, sizeof *m_pHeld);
+	m_pHeld->nSensing = m_pHeld->nSensing & ~nCables;	// (until it sends an FE again)
+
+	LeaveCritical ();
+}
+
+void CMIDIDevice::ProcessSensing (void)
+{
+	if (m_pHeld == nullptr || m_pHeld->nSensing == 0)
+	{
+		return;
+	}
+
+	u16 nGone = 0;
+	EnterCritical (IRQ_LEVEL);
+	for (unsigned nCable = 0; nCable < MaxCables; nCable++)
+	{
+		if (   (m_pHeld->nSensing & 1 << nCable)
+		    &&    CTimer::GetClockTicks () - m_pHeld->nLastTicks[nCable]
+		       > (m_bNetwork ? SensingNetworkUs : SensingUs))
+		{
+			nGone |= 1 << nCable;
+		}
+	}
+	if (nGone != 0)
+	{
+		ReleaseHeld (nGone);
+	}
+	LeaveCritical ();
+
+	if (nGone != 0)
+	{
+		LOGNOTE ("%s: its active sensing stopped (unplugged?): what it held is let go",
+			 m_DeviceName.c_str ());
+	}
 }
 
 // Formats a message as hex bytes ("90 3C 64") into pBuffer, for trace lines.
