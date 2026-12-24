@@ -227,6 +227,11 @@ what a file means) is Lua's.
    layout). (The display on HDMI and algorithms made in Lua were once here; both are
    built: `hdmi.md`, `synth.md`.)
 
+9. **No Compute Module:** GPIO pins are 1 to 27 (0 and 1 are the HAT's own EEPROM bus; 0 is
+   "none"). More pins only make a wrong number look right.
+10. **A MIDI System Reset does not load the performance again:** some DAWs send one as they
+   start or stop, and edits not saved would go. The action `perf_reload` does it on purpose.
+
 ## Open problems
 
 In `open.md`, with everything else unfinished.
