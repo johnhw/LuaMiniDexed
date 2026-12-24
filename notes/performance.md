@@ -100,7 +100,7 @@ with every hash the same.
 The DX7's 32 algorithms on the msfa engine with every operator on the sine, which is nearly
 every note, have a renderer of their own: `src/audio/fm_fast.h`, with its loops written as
 assembly at build time by `fm_fast_loops.py`. Any other note (a wave, a script's algorithm,
-mki, opl) plays as before. A cycle is 0.67 ns at 1.5 GHz.
+mki, opl) plays as before (mki 1-4% quicker, the same output). A cycle is 0.67 ns at 1.5 GHz.
 
 **What a Cortex-A72 does with a vector** (measured, cycles each when independent):
 

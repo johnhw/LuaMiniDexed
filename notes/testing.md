@@ -57,7 +57,7 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   scripts and the tests' start-up performance on the card first (`--no-upload`: not), and
   the card's settings and performance back after. On a card refreshed from
   `notes/make-hw-sd.sh -t`'s image (its files over FTP, not its firmware, `config.txt`,
-  `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), eleven differ from QEMU and each
+  `cmdline.txt`, `wpa_supplicant.conf` or `minidexed.lua`), ten differ from QEMU and each
   passes its own checks. Every value each one hashes was compared with QEMU's (December
   2026), and each difference has one of these causes:
   - **the hardware:** a DAC on I2S answers (`hardware`; QEMU has no I2S);
@@ -73,7 +73,7 @@ The tools reach the Pi over the network: set `network.ftp = true` and
     the files in another order (`patch`, `voices`, `perffile`; the file order also changes
     `perffile`'s hash, though every file's values match). TG 1's bank voice differs with it,
     and with it what the menu tests hash: the voice names on the screen (`menuview`), an
-    edited voice (`menuundo`), an operator's level (`menuvalue`), a note's level (`keys`)
+    edited voice (`menuundo`), an operator's level (`menuvalue`)
     (lua-1.5, compared value by value with `HASH_TRACE=1`);
   - **empty folders:** an upload of files only leaves out `performance/006_Empty`
     (`perffile`).
@@ -81,10 +81,18 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   With a USB keyboard and a gamepad plugged in, four more differ: `smoke` and `queue` (their
   own keyboard's events), `gamepad` (the real pad answers besides the test's) and `hardware`.
 
-  A card left from an older version fails many more: refresh it first. The last whole run
-  was 57a51c8 on 23 December 2026 (52 minutes): only the differences above, and
-  `voiceguard`, which failed as the CPU guard had capped the notes on a Pi just started
-  (the test stops the guard now; run again it passed, with QEMU's hash).
+  `screencon` gives one of two hashes on the Pi, with older kernels too (`open.md`).
+
+  A test that "did not reach 'quit'" may still have passed: the runner knows the end by the
+  console's last line, and over the network that can be lost, as the Pi restarts before TCP sends it
+  again. Look at the test's log, then at the next test's `> reboot` line: an uptime of about
+  96 s means the Pi restarted at once, as after `quit`; some 15 s less, that the hardware watchdog
+  did it after a hang.
+
+  A card left from an older version fails many more: refresh it first. The last whole runs
+  were on 24 December 2026 with the quick path (`performance.md`), three of them, 55 minutes
+  each: only the differences above, and one lost end in each of the first two (`live`,
+  `themes`; `live` then passed 500 times running and in 25 fresh boots).
 - `tests/hw/load.sh`: the audio load, 16 TGs × 32 notes with every effect, against the
   2666 µs a chunk plays for; options for each engine, wave and a soak with FTP traffic.
 - `tests/hw/synthbench.lua`: the synth engine alone, its time and a hash of its output (its
