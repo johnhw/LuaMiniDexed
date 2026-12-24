@@ -66,6 +66,7 @@ applies and still does what it says.
 | `synth-dexed-morph.diff` | Synth_Dexed | a second table for a table wave (`setOpTable2`), the two mixed by its amount, the mix moving in a line across each block | morph waves (`notes/waves.md` §2.6) |
 | `synth-dexed-extalg.diff` | Synth_Dexed | extended algorithms (`FmCore::set_extended`): a program of steps with up to six sums, any order, and feedback loops through several operators | any shape of algorithm; a mark in the algorithm's flags picks it, so the others pay nothing (`tests/host/extalg`) |
 | `synth-dexed-serial.diff` | Synth_Dexed | the count of changes to the operators' extensions bumped after the change is written (release), and read with acquire | a note that saw the count before the change kept the old settings until the next one |
+| `synth-dexed-quick.diff` | Synth_Dexed | the DX7's algorithms on the msfa engine handed to the quick path (`src/audio/fm_fast.h`); a note's block and its start prepared with less work | the same output, bit for bit, in about a third less time a note, and half the time a key down, on a Pi 4 |
 
 ## How they are applied
 
@@ -521,6 +522,29 @@ checked against a TX816: the zones a real one gives each step are not known here
   newlib's operations; its block arrays are out of each other's cache sets; and four TGs'
   compressors run at once (`Compressor::doCompression4`, left to it by `getSamples`), the
   `exp` that is 1 (below 2^-26) not computed.
+
+### `synth-dexed-quick.diff`: the DX7's algorithms, the quick way
+
+**What:** nothing the sound shows; the output is the same bit for bit.
+
+- `Dexed::getSamples` sorts the live notes: those with every operator on the sine and one
+  of the DX7's 32 algorithms go to the quick path (`Dexed::playQuick`), the others play as
+  before. The quick path itself is not in the diff: it is `src/audio/fm_fast.h`,
+  `fm_fast.cpp` and `fm_fast_loops.py`, which writes the assembly at build time.
+  `fm_core.h` includes it where a build has it: the 64-bit kernels, not the 32-bit ones,
+  the host tests or the patch editor, which play every note as before.
+- What a block's modulation is for every note of a TG (the LFO's, the bend, the amplitude
+  modulation's exponentials) is worked out once a block (`BlockMod`), and a note's
+  frequencies only when its pitch changes.
+- What a note reads every block is 348 bytes, not 508: six cache lines, not eight. An
+  envelope's settings are passed to it, not pointed at.
+- A key down works out the detune once a note, not once an operator, takes each fine
+  tuning from a table, and seeds the noise only if a wave needs it.
+- The TG's DC filter holds its state in registers through a chunk.
+
+**Checked by:** `test quicknotes` (random voices, notes and changes, played the quick way
+and the old way, sample for sample: in QEMU and on a Pi), `tests/hw/synthbench.lua`'s
+hashes, and 313 random cases against the engine before it (`~/build/opt/run.sh`).
 
 ## Reporting upstream
 

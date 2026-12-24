@@ -1,0 +1,1459 @@
+--- a/src/PluginFx.cpp
++++ b/src/PluginFx.cpp
+@@ -111,16 +111,18 @@
+ 
+ void PluginFx::process(float *work, uint16_t sampleSize) {
+   // very basic DC filter
+-  float t_fd = work[0];
+-  work[0] = work[0] - dc_id + dc_r * dc_od;
+-  dc_id = t_fd;
+-  for (int i = 1; i < sampleSize; i++) {
+-    t_fd = work[i];
+-    work[i] = work[i] - dc_id + dc_r * work[i - 1];
+-    dc_id = t_fd;
++  // (MiniDexed: its state held here meanwhile: written back at each sample,
++  // as the compiler must with a member, it took twice the time)
++  const float r = dc_r;
++  float in = dc_id, out = dc_od;
++  for (int i = 0; i < sampleSize; i++) {
++    const float x = work[i];
++    out = x - in + r * out;
++    work[i] = out;
++    in = x;
+   }
+-
+-  dc_od = work[sampleSize - 1];
++  dc_id = in;
++  dc_od = out;
+ 
+   // Gain ramp and zero cross detection
+   if (Gain != aGain)
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -205,6 +205,92 @@
+   panic();
+ }
+ 
++#ifdef FM_FAST
++// MiniDexed: count notes (in order) for nb blocks the quick way (FastUnit),
++// four at a time, each four's blocks one after the other: added to sum (Q15
++// and as many blocks), or with a note at a gain of its own (by_note), one
++// by one to out. Each unit's feedback chains are done while the one before
++// it plays its sines.
++void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
++                      int32_t *sum, float *out)
++{
++  AlignedBuf<int32_t, _N_ * 3> bus;
++  FastUnit units[2], *now = NULL, *next = &units[0];
++  int now_b = 0;
++  const uint8_t *now_notes = NULL;
++  for (int at = 0, b = 0; ; )
++  {
++    const int n = count - at < FastUnit::Notes ? count - at : FastUnit::Notes;
++    const bool more = n > 0;
++    if (more)
++    {
++      next->clear();
++      shapes.unit++;
++      for (int k = 0; k < n; k++)
++      {
++        // the state of the note a group on, on its way to the L2 cache
++        // while these play (one note's at a time: a group's at once
++        // fills the queue of misses and some are dropped). Measured on
++        // the Pi 4 at 64 TGs: into L1, or two groups on, is slower.
++        if (b == 0 && at + FastUnit::Notes + k < count)
++        {
++          const char *q = (const char *) voices[notes[at + FastUnit::Notes + k]].dx7_note;
++          for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
++            __builtin_prefetch(q + o, 0, 2);
++        }
++        voices[notes[at + k]].dx7_note->plan(mod[b], &controllers, *next, shapes, !by_note[b]);
++      }
++      next->start();
++    }
++    if (now != NULL)
++    {
++      FastUnit *ahead = more ? next : NULL;
++      if (!by_note[now_b])
++        now->play(0, now->notes, sum + now_b * _N_, ahead, bus.get());
++      else
++        for (int k = 0; k < now->notes; k++)
++        {
++          now->play(k, k + 1, NULL, ahead, bus.get());
++          addNote(voices[now_notes[k]], now->heard(k, bus.get()), out + now_b * _N_);
++        }
++    }
++    if (!more)
++      return;
++    next->finish();
++    now = next;
++    next = &units[now == &units[0]];
++    now_b = b;
++    now_notes = notes + at;
++    if (++b == nb)
++    {
++      b = 0;
++      at += n;
++    }
++  }
++}
++
++// MiniDexed: a note's block (NULL: silent) added to out at its gain, from
++// where the last block ended (>> 13: as signed_saturate_rshift(x >> 4, 24,
++// 9), which has nothing to limit in 32 bits)
++void Dexed::addNote(ProcessorVoice &voice, const int32_t *in, float *out)
++{
++  float g0 = voice.gain_now, g1 = voice.gain;
++  float step = (g1 - g0) / _N_;
++  voice.gain_now = g1;
++  if (in == NULL)
++    return;
++  if (g0 == 1.0f && g1 == 1.0f)
++    for (int j = 0; j < _N_; ++j)
++      out[j] += (in[j] >> 13) / 32768.0;
++  else
++    for (int j = 0; j < _N_; ++j)
++    {
++      g0 += step;
++      out[j] += (in[j] >> 13) / 32768.0 * g0;
++    }
++}
++#endif
++
+ void Dexed::getSamples(float* buffer, uint16_t n_samples)
+ {
+   if (refreshVoice)
+@@ -242,37 +328,67 @@
+     for (int j = 0; j < _N_ * MaxBlocks; ++j)
+       sum.get()[j] = 0;
+ 
+-    int32_t lfovalue[MaxBlocks], lfodelay[MaxBlocks];
++    BlockMod mod[MaxBlocks];
+     for (int b = 0; b < nb; b++)
+     {
+-      lfovalue[b] = lfo.getsample();
+-      lfodelay[b] = lfo.getdelay();
++      int32_t value = lfo.getsample();
++      mod[b] = BlockMod(value, lfo.getdelay(), &controllers);
+     }
+ 
+     // MiniDexed: with a note at a gain of its own, every note is added to
+     // the buffer in turn, as before (the integer sum would round apart);
+     // after a block, every note's gain_now is its gain
+     bool by_note[MaxBlocks] = { false };
++    // MiniDexed: the live notes, those the quick path plays (FastUnit)
++    // first: all of them nearly always. With a note at a gain of its own
++    // and one the quick path cannot play, none (they are added in order)
++    int slow = 0;
++    uint8_t slow_notes[256];
++#ifdef FM_FAST
++    int quick = 0;
++    uint8_t quick_notes[256];
++#endif
+     for (uint8_t note = 0; note < used_notes; note++)
+       if (voices[note].live)
+       {
++        voices[note].dx7_note->refreshExt();
++#ifdef FM_FAST
++        if (engineType == MSFA && use_quick && voices[note].dx7_note->quick())
++          quick_notes[quick++] = note;
++        else
++#endif
++          slow_notes[slow++] = note;
+         if (voices[note].gain_now != 1.0f || voices[note].gain != 1.0f)
+           by_note[0] = true;
+         if (voices[note].gain != 1.0f)
+           by_note[1] = true;
+       }
+ 
+-    // MiniDexed: the live notes four at a time: their parameters, then their
++#ifdef FM_FAST
++    if (quick > 0 && slow > 0 && (by_note[0] || by_note[1]))
++    {
++      quick = slow = 0;
++      for (uint8_t note = 0; note < used_notes; note++)
++        if (voices[note].live)
++          slow_notes[slow++] = note;
++    }
++    if (quick > 0)
++    {
++      playQuick(quick_notes, quick, mod, nb, by_note, sum.get(), buffer + i);
++      for (int b = 0; b < nb; b++)
++        summed[b] = !by_note[b];
++    }
++#endif
++
++    // MiniDexed: the others four at a time: their parameters, then their
+     // feedback operators together (FmOpKernel::compute_fb_many), then each
+     // note's render and mix as before
+-    for (uint8_t note = 0; note < used_notes; )
++    for (int at = 0; at < slow; )
+     {
+       static const int Group = 4;
+-      uint8_t group[Group];
+-      int n = 0;
+-      for (; note < used_notes && n < Group; note++)
+-        if (voices[note].live)
+-          group[n++] = note;
++      const uint8_t *group = slow_notes + at;
++      const int n = slow - at < Group ? slow - at : Group;
++      at += n;
+ 
+       for (int b = 0; b < nb; b++)
+       {
+@@ -291,14 +407,14 @@
+           // while these play (one note's at a time: a group's at once
+           // fills the queue of misses and some are dropped). Measured on
+           // the Pi 4 at 64 TGs: into L1, or two groups on, is slower.
+-          if (b == 0 && group[k] + Group < used_notes)
++          if (b == 0 && at + k < slow)
+           {
+-            const char *q = (const char *) voices[group[k] + Group].dx7_note;
++            const char *q = (const char *) voices[slow_notes[at + k]].dx7_note;
+             for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
+               __builtin_prefetch(q + o, 0, 2);
+           }
+           Dx7Note *dx7 = voices[group[k]].dx7_note;
+-          dx7->prepare(lfovalue[b], lfodelay[b], &controllers);
++          dx7->prepare(mod[b], &controllers);
+           past[k] = dx7->pastClassic();
+           if (past[k])
+           {
+@@ -514,9 +630,11 @@
+   uint8_t best = currentNote;
+   int64_t bestScore = INT64_MAX;
+ 
++  uint8_t next = used_notes ? currentNote % used_notes : 0;
+   for (uint8_t k = 0; k < used_notes; k++)
+   {
+-    uint8_t n = (currentNote + k) % used_notes;
++    const uint8_t n = next;
++    next = n + 1 < used_notes ? n + 1 : 0;
+     ProcessorVoice &v = voices[n];
+     if (v.keydown || v.sostenuted)
+       continue;
+@@ -702,7 +820,7 @@
+     {
+       keydown_counter++;
+     }
+-    note = (note + 1) % used_notes;
++    note = note + 1 < used_notes ? note + 1 : 0;
+   }
+ 
+   if ( monoMode ) {
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -443,11 +443,20 @@
+     uint32_t op_ext_serial = 1;
+     // MiniDexed: after the change is written (another core's notes read the
+     // count first, acquire, then what it guards: a note that sees the new
+-    // count sees the change, and it is set once for it: Dx7Note::prepare)
++    // count sees the change, and it is set once for it: Dx7Note::refreshExt)
+     void opExtChanged(void) {
+       uint32_t s = op_ext_serial + 1;
+       __atomic_store_n(&op_ext_serial, s == 0 ? 1 : s, __ATOMIC_RELEASE);
+     }
++    // MiniDexed: whether notes play the quick way where they can (FastUnit);
++    // false: as every other note (the tests: the same samples either way)
++    bool use_quick = true;
++#ifdef FM_FAST
++    void playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
++                   int32_t *sum, float *out);
++    FastShapes shapes;
++    static void addNote(ProcessorVoice &voice, const int32_t *in, float *out);
++#endif
+     uint8_t max_notes;
+     uint8_t used_notes;
+     PluginFx fx;
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -72,7 +72,19 @@
+   return tuning[lo];
+ }
+ 
+-int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, const Controllers *ctrls);
++// MiniDexed: a note's logfreq in the tuning and the DX7's detune there (what
++// a step of it is, as a part of the logfreq): the same for each operator
++struct NoteFreq {
++  int32_t logfreq;
++  FRAC_NUM detune;
++  NoteFreq(int midinote, const Controllers *ctrls) {
++    logfreq = note_logfreq(midinote, ctrls);
++    // could use more precision, closer enough for now. those numbers comes from my DX7
++    //FRAC_NUM detuneRatio = 0.0209 * exp(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
++    detune = 0.0209 * EXP_FUNC(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
++  }
++};
++static int32_t osc_freq(const NoteFreq &note, int mode, int coarse, int fine, int detune);
+ 
+ // MiniDexed: the TX81Z's 64 coarse ratios, in its order (ascending): coarse
+ // c is the multiple tx81z_mul[c] (0: 0.5) times the YM2151's detune 2
+@@ -111,53 +123,56 @@
+   }
+ }
+ 
+-int32_t tx81z_freq(int midinote, const uint8_t *ext, int detune, const Controllers *ctrls, int *mode) {
++static int32_t tx81z_freq(const NoteFreq &note, const uint8_t *ext, int detune, int *mode) {
+   int coarse = ext[OP_EXT_TX_COARSE] & 63;
+   int sixteenths = tx81z_sixteenths(ext);
+   if (ext[OP_EXT_FREQ_SYSTEM] == 2) {
+     *mode = 1;
+     int hz = sixteenths << (ext[OP_EXT_TX_RANGE] & 7);  // (the same 8..255 as sixteenths)
+-    return osc_freq(midinote, 1, 0, 0, detune, ctrls) + log2_q24((FRAC_NUM)hz);
++    return osc_freq(note, 1, 0, 0, detune) + log2_q24((FRAC_NUM)hz);
+   }
+   *mode = 0;
+-  return osc_freq(midinote, 0, 1, 0, detune, ctrls)  // the note, the DX7's detune, ratio 1
++  return osc_freq(note, 0, 1, 0, detune)  // the note, the DX7's detune, ratio 1
+          + log2_q24(sixteenths / (FRAC_NUM)16) + tx81z_dt2_logfreq[tx81z_dt2[coarse]];
+ }
+ 
+-int32_t Dx7Note::opFreq(const uint8_t patch[156], int op, int midinote, const Controllers *ctrls, int *mode) {
++// (for tests/host/tx81z)
++int32_t tx81z_freq(int midinote, const uint8_t *ext, int detune, const Controllers *ctrls, int *mode) {
++  return tx81z_freq(NoteFreq(midinote, ctrls), ext, detune, mode);
++}
++
++inline int32_t Dx7Note::opFreq(const uint8_t patch[156], int op, const NoteFreq &note, int *mode) const {
+   int off = op * 21;
+   if (op_ext_ != NULL && op_ext_[5 - op][OP_EXT_FREQ_SYSTEM] != 0)
+-    return tx81z_freq(midinote, op_ext_[5 - op], patch[off + 20], ctrls, mode);
++    return tx81z_freq(note, op_ext_[5 - op], patch[off + 20], mode);
+   *mode = patch[off + 17];
+-  return osc_freq(midinote, *mode, patch[off + 18], patch[off + 19], patch[off + 20], ctrls);
++  return osc_freq(note, *mode, patch[off + 18], patch[off + 19], patch[off + 20]);
+ }
+ 
+-void Dx7Note::initEgShift(int op, int outlevel) {
+-  int shift = (op_ext_ != NULL && !released_) ? op_ext_[5 - op][OP_EXT_EG_SHIFT] : 0;
+-  // the envelope's peak (Env::advance at level 99)
+-  int32_t top = ((Env::scaleoutlevel(99) >> 1) << 6) + outlevel - 4256;
+-  eg_top_[op] = (top < 16 ? 16 : top) << 16;
+-  eg_shift_[op] = shift;
+-  if (shift)
+-    eg_level_[op] = eg_shift_level(0, eg_top_[op], shift);
++// MiniDexed: what each fine (0-99) adds to a logfreq, worked out once
++static int32_t fine_logfreq(int fine) {
++  // (1 << 24) / log(2)
++  //logfreq += (int32_t)floor(24204406.323123 * log(1 + 0.01 * fine) + 0.5);
++  return (int32_t)floor(24204406.323123 * LOG_FUNC(1 + 0.01 * fine) + 0.5);
+ }
++static struct FineTable {
++  int32_t of[100];
++  FineTable() {
++    for (int fine = 0; fine < 100; fine++)
++      of[fine] = fine_logfreq(fine);
++  }
++} fine_table;
+ 
+-int32_t osc_freq(int midinote, int mode, int coarse, int fine, int detune, const Controllers *ctrls) {
++static int32_t osc_freq(const NoteFreq &note, int mode, int coarse, int fine, int detune) {
+   // TODO: pitch randomization
+   int32_t logfreq;
+   if (mode == 0) {
+-    logfreq = note_logfreq(midinote, ctrls);
+-    // could use more precision, closer enough for now. those numbers comes from my DX7
+-    //FRAC_NUM detuneRatio = 0.0209 * exp(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
+-    FRAC_NUM detuneRatio = 0.0209 * EXP_FUNC(-0.396 * (((float)logfreq) / (1 << 24))) / 7;
+-    logfreq += detuneRatio * logfreq * (detune - 7);
++    logfreq = note.logfreq;
++    logfreq += note.detune * logfreq * (detune - 7);
+ 
+     logfreq += coarsemul[coarse & 31];
+-    if (fine) {
+-      // (1 << 24) / log(2)
+-      //logfreq += (int32_t)floor(24204406.323123 * log(1 + 0.01 * fine) + 0.5);
+-      logfreq += (int32_t)floor(24204406.323123 * LOG_FUNC(1 + 0.01 * fine) + 0.5);
+-    }
++    if (fine)
++      logfreq += fine < 100 ? fine_table.of[fine] : fine_logfreq(fine);
+ 
+     // // This was measured at 7.213Hz per count at 9600Hz, but the exact
+     // // value is somewhat dependent on midinote. Close enough for now.
+@@ -258,7 +273,6 @@
+ static const int32_t peg_range_mul[4] = { 4096, 1024, 512, 256 };
+ 
+ Dx7Note::Dx7Note() {
+-  pitchenv_.setCold(&pitchenv_cold_);
+   pitch_offset_ = 0;
+   random_offset_ = 0;
+   pitch_sum_ = 0;
+@@ -273,6 +287,7 @@
+   ext_seen_ = 0;
+   for (int op = 0; op < 6; op++) {
+     params_[op].phase = 0;
++    params_[op].freq = 0;       // (an operator switched off sets none)
+     params_[op].gain_out = 0;
+     params_[op].wave = 0;
+     params_[op].amount = 0;
+@@ -280,7 +295,6 @@
+     tables_[op].b = NULL;
+     tables_[op].mix = -1;
+     params_[op].width = 0;
+-    env_[op].setCold(&env_cold_[op]);  // MiniDexed: kept apart (cold)
+     FmOpKernel::seed_noise(&noise_[op], 0);
+     note_amount_[op] = 0;
+     eg_shift_[op] = 0;
+@@ -288,6 +302,12 @@
+     eg_level_[op] = 0;
+   }
+   released_ = false;
++  plain_ = true;
++  amp_any_ = false;
++  eg_shift_any_ = false;
++  noise_from_ = 0;
++  noise_seeded_ = true;
++  freq_switch_ = 0xffff;
+ }
+ 
+ // MiniDexed: each operator's amount for this note: p1, less as the
+@@ -308,15 +328,27 @@
+   }
+ }
+ 
++inline void Dx7Note::initEgShift(int op, int outlevel) {
++  int shift = (op_ext_ != NULL && !released_) ? op_ext_[5 - op][OP_EXT_EG_SHIFT] : 0;
++  eg_shift_[op] = shift;
++  eg_shift_any_ = op == 0 ? shift != 0 : eg_shift_any_ || shift != 0;
++  if (!shift)
++    return;
++  // the envelope's peak (Env::advance at level 99)
++  int32_t top = ((Env::scaleoutlevel(99) >> 1) << 6) + outlevel - 4256;
++  eg_top_[op] = (top < 16 ? 16 : top) << 16;
++  eg_level_[op] = eg_shift_level(0, eg_top_[op], shift);
++}
++
+ // MiniDexed: an operator's output level for a note: the DX7's scaling, or
+ // its key curve's (the DX7II's), and the velocity
+-int Dx7Note::outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const {
++inline int Dx7Note::outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const {
+   const uint8_t *p = patch + op * 21;
+   int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
+   int scaling = curve >= 1 && curve <= DX7_KEY_CURVES
+                 ? key_curves[curve - 1][midinote & 127]
+                 : ScaleLevel(midinote, p[8], p[9], p[10], p[11], p[12]);
+-  int level = std::min(127, Env::scaleoutlevel(p[16]) + scaling) << 5;
++  int level = std::min(127, (int) Env::scaleoutlevel(p[16]) + scaling) << 5;
+   return std::max(0, level + ScaleVelocity(velocity, p[15]));
+ }
+ 
+@@ -324,37 +356,28 @@
+ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int srcnote, int porta, const Controllers *ctrls) {
+   note_logfreq_ = note_logfreq(midinote, ctrls);
+   released_ = false;
+-  int rates[4];
+-  int levels[4];
++  // (the note's, and the one a glide starts from)
++  const bool glide = porta >= 0 && porta < 128 && srcnote != midinote;
++  const NoteFreq note(midinote, ctrls);
++  const NoteFreq src = glide ? NoteFreq(srcnote, ctrls) : note;
+   for (int op = 0; op < 6; op++) {
+     int off = op * 21;
+-    for (int i = 0; i < 4; i++) {
+-      rates[i] = patch[off + i];
+-      levels[i] = patch[off + 4 + i];
+-    }
+     int outlevel = outLevel(patch, op, midinote, velocity);
+     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
+-    env_[op].init((const int32_t*)rates, (const int32_t*)levels, outlevel, rate_scaling);
++    env_[op].init(env_cold_[op], patch + off, outlevel, rate_scaling);
+     initEgShift(op, outlevel);
+ 
+     int mode;
+-    int32_t freq = opFreq(patch, op, midinote, ctrls, &mode);
++    int32_t freq = opFreq(patch, op, note, &mode);
+     opMode[op] = mode;
+     basepitch_[op] = freq;
+-    ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
++    amp_sens_[op] = patch[off + 14] & 3;
++    amp_any_ = op == 0 ? amp_sens_[op] != 0 : amp_any_ || amp_sens_[op] != 0;
+ 
+     // Always set porta_curpitch_ to basepitch_ if no portamento transition
+-    if (porta < 0 || porta >= 128 || srcnote == midinote) {
+-      porta_curpitch_[op] = freq;
+-    } else {
+-      porta_curpitch_[op] = opFreq(patch, op, srcnote, ctrls, &mode);
+-    }
+-  }
+-  for (int i = 0; i < 4; i++) {
+-    rates[i] = patch[126 + i];
+-    levels[i] = patch[130 + i];
++    porta_curpitch_[op] = glide ? opFreq(patch, op, src, &mode) : freq;
+   }
+-  pitchenv_.set((const int32_t *)rates, (const int32_t*)levels);
++  pitchenv_.set(pitchenv_cold_, patch + 126);
+   // MiniDexed: the voice's random pitch, the pitch EG's span and velocity
+   // (OP1's extension); none: as the DX7
+   random_offset_ = 0;
+@@ -390,15 +413,21 @@
+   ampmoddepth_ = (patch[140] * 165) >> 6;
+   porta_rateindex_ = (porta < 128) ? porta : 127;
+   porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
++  freq_switch_ = 0xffff;        // (the frequencies again: prepare)
+   initAmounts(velocity);
+-  for (int op = 0; op < 6; op++) {  // MiniDexed: each note's own noise
+-    FmOpKernel::seed_noise(&noise_[op], noise_seed_++);
++  // MiniDexed: each note's own noise (seeded if a wave needs it: refreshExt)
++  noise_from_ = noise_seed_;
++  noise_seed_ += 6;
++  noise_seeded_ = false;
++  for (int op = 0; op < 6; op++) {
+     tables_[op].mix = -1;       // (its morph starts at its amount; update's glides on)
+   }
+ }
+ 
+ void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
+-  prepare(lfo_val, lfo_delay, ctrls);
++  refreshExt();
++  BlockMod mod(lfo_val, lfo_delay, ctrls);
++  prepare(mod, ctrls);
+   render(buf, ctrls);
+ }
+ 
+@@ -418,20 +447,11 @@
+   }
+ }
+ 
+-void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
+-  // ==== PITCH ====
+-  uint32_t pmd = pitchmoddepth_ * lfo_delay;  // Q32
+-  int32_t senslfo = pitchmodsens_ * (lfo_val - (1 << 23));
+-  int32_t pmod_1 = (((int64_t) pmd) * (int64_t) senslfo) >> 39;
+-  pmod_1 = abs(pmod_1);
+-  int32_t pmod_2 = (int32_t)(((int64_t)ctrls->pitch_mod * (int64_t)senslfo) >> 14);
+-  pmod_2 = abs(pmod_2);
+-  int32_t pitch_mod = std::max(pmod_1, pmod_2);
+-  int32_t peg = pitchenv_.getsample();
+-  if (peg_mul_ != 0)  // MiniDexed: the pitch EG's span and velocity (DX7II)
+-    peg = (int32_t) (((int64_t) peg * peg_mul_) >> 12);
+-  pitch_mod = peg + (pitch_mod * (senslfo < 0 ? -1 : 1));
+-  pitch_mod += pitch_sum_;  // MiniDexed: the note's own and its random pitch (0: none)
++// MiniDexed: what a block's modulation is for every note of the TG: the
++// LFO's, the pitch bend and tuning, and the least amplitude modulation
++BlockMod::BlockMod(int32_t lfo, int32_t delay, const Controllers *ctrls) {
++  lfo_val = lfo;
++  lfo_delay = delay;
+ 
+   // ---- PITCH BEND ----
+   int pitchbend = ctrls->values_[kControllerPitch];
+@@ -454,103 +474,166 @@
+       if (pitchbend < 0x2000) pb = -pb;
+     }
+   }
+-  int32_t pitch_base = pb + ctrls->masterTune;
+-  pitch_mod += pitch_base;
++  pitch_base = pb + ctrls->masterTune;
+ 
+   // ==== AMP MOD ====
+-  lfo_val = (1 << 24) - lfo_val;
+-  uint32_t amod_1 = (uint32_t)(((int64_t) ampmoddepth_ * (int64_t) lfo_delay) >> 8); // Q24 :D
+-  amod_1 = (uint32_t)(((int64_t) amod_1 * (int64_t) lfo_val) >> 24);
+-  uint32_t amod_2 = (uint32_t)(((int64_t) ctrls->amp_mod * (int64_t) lfo_val) >> 7); // Q?? :|
+-  uint32_t amd_mod = std::max(amod_1, amod_2);
+-
++  uint32_t amod_2 = (uint32_t)(((int64_t) ctrls->amp_mod * (int64_t) ((1 << 24) - lfo)) >> 7); // Q?? :|
+   // ==== EG AMP MOD ====
+   uint32_t amod_3 = (ctrls->eg_mod + 1) << 17;
+-  amd_mod = std::max((1 << 24) - amod_3, amd_mod);
++  amp = std::max((1 << 24) - amod_3, amod_2);
++  pitch_sens = amp_depth = -1;  // (none yet)
++}
+ 
+-  // MiniDexed: the operators' waves and amounts, again only if the TG's
+-  // extensions changed (or this note's amounts: initAmounts)
+-  // (read relaxed, a plain load each block; ordered with Dexed's release,
+-  // by a fence, only when it has changed and the extensions are read)
++// MiniDexed: the operators' waves and amounts, again only if the TG's
++// extensions changed (or this note's amounts: initAmounts)
++void Dx7Note::refreshExt() {
++  // (read relaxed, a plain load; ordered with Dexed's release, by a fence,
++  // only when it has changed and the extensions are read)
+   uint32_t ext_serial = ext_serial_ != NULL ? __atomic_load_n(ext_serial_, __ATOMIC_RELAXED) : 0;
+-  const bool ext_set = op_ext_ != NULL && (ext_serial == 0 || ext_serial != ext_seen_);
+-  if (ext_set)
+-    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+-
+-  // ==== OP RENDER ====
++  if (op_ext_ == NULL || (ext_serial != 0 && ext_serial == ext_seen_))
++    return;
++  __atomic_thread_fence(__ATOMIC_ACQUIRE);
++  plain_ = true;
++  bool noise = false;
++  for (int op = 0; op < 6; op++) {      // (OP1 first in op_ext_)
++    int amount = note_amount_[op] + amount_offset_[5 - op];
++    params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
++    params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
++    params_[op].width = op_ext_[5 - op][OP_EXT_P2];
++    plain_ = plain_ && params_[op].wave == 0;
++    noise = noise || params_[op].wave == FmOpKernel::WaveNoise;
++    // (its table: kept apart, written only for a table wave; the
++    // engine reads it only then: op_tables)
++    if (params_[op].wave >= FmOpKernel::FirstTableWave) {
++      tables_[op].a = FmOpKernel::table(op_table_[5 - op]);
++      tables_[op].b = op_table2_ != NULL ? FmOpKernel::table(op_table2_[5 - op]) : NULL;
++    }
++  }
++  if (noise && !noise_seeded_) {
++    noise_seeded_ = true;
++    for (int op = 0; op < 6; op++)
++      FmOpKernel::seed_noise(&noise_[op], noise_from_ + op);
++  }
++  ext_seen_ = ext_serial;
++}
++
++// The operators' frequencies, at the note's pitch modulation and the TG's
++void Dx7Note::setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls) {
++  freq_mod_ = pitch_mod;
++  freq_base_ = pitch_base;
++  freq_switch_ = ctrls->opSwitch;
+   for (int op = 0; op < 6; op++) {
+-    // if ( ctrls->opSwitch[op] == '0' )  {
+-    if (!(ctrls->opSwitch & (1 << op)))  {
+-      env_[op].getsample(); // advance the envelop even if it is not playing
+-      params_[op].level_in = 0;
++    if (!(ctrls->opSwitch & (1 << op)))
++      continue;
++    int32_t basepitch = basepitch_[op];
++    if (opMode[op]) {
++      params_[op].freq = Freqlut::lookup(basepitch + pitch_base);
+     } else {
+-      //int32_t gain = pow(2, 10 + level * (1.0 / (1 << 24)));
+-
+-      int32_t basepitch = basepitch_[op];
+-
+-      if (opMode[op]) {
+-        params_[op].freq = Freqlut::lookup(basepitch + pitch_base);
+-      } else {
+-        // If portamento is enabled but there is no transition, use basepitch_
+-        if (porta_rateindex_ >= 0) {
+-          if (porta_curpitch_[op] != basepitch_[op]) {
+-            basepitch = porta_curpitch_[op];
+-            if (porta_gliss_) {
+-              if (ctrls->tuning != NULL) {
+-                // to the tuning's notes, as this operator plays them
+-                int32_t offset = basepitch_[op] - note_logfreq_;
+-                basepitch = logfreq_round2tuning(basepitch - offset, ctrls->tuning) + offset;
+-              } else {
+-                basepitch = logfreq_round2semi(basepitch);
+-              }
++      // If portamento is enabled but there is no transition, use basepitch_
++      if (porta_rateindex_ >= 0) {
++        if (porta_curpitch_[op] != basepitch_[op]) {
++          basepitch = porta_curpitch_[op];
++          if (porta_gliss_) {
++            if (ctrls->tuning != NULL) {
++              // to the tuning's notes, as this operator plays them
++              int32_t offset = basepitch_[op] - note_logfreq_;
++              basepitch = logfreq_round2tuning(basepitch - offset, ctrls->tuning) + offset;
++            } else {
++              basepitch = logfreq_round2semi(basepitch);
+             }
+           }
+-          // else: no transition, use basepitch_ as is
+         }
+-        params_[op].freq = Freqlut::lookup(basepitch + pitch_mod);
++        // else: no transition, use basepitch_ as is
+       }
++      params_[op].freq = Freqlut::lookup(basepitch + pitch_mod);
++    }
++  }
++}
+ 
+-      int32_t level = env_[op].getsample();
+-      if (eg_shift_[op]) {  // MiniDexed: EG shift
+-        level = eg_shift_level(level, eg_top_[op], eg_shift_[op]);
+-        eg_level_[op] = level;
+-      }
+-      if (ampmodsens_[op] != 0) {
+-        uint32_t sensamp = (uint32_t)(((uint64_t) amd_mod) * ((uint64_t) ampmodsens_[op]) >> 24);
++void Dx7Note::prepare(BlockMod &m, const Controllers *ctrls) {
++  preparePitch(m, ctrls);
++  prepareLevels(m, ctrls);
++  preparePorta();
++}
+ 
+-        // TODO: mehhh.. this needs some real tuning.
+-        //uint32_t pt = exp(((float)sensamp) / 262144 * 0.07 + 12.2);
+-        uint32_t pt = ctrls->amp_exp(sensamp);  // MiniDexed: EXP_FUNC(...), remembered
+-        uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
+-        level -= ldiff;
+-      }
+-      params_[op].level_in = level;
+-    }
++inline void Dx7Note::preparePitch(BlockMod &m, const Controllers *ctrls) {
++  // ==== PITCH ====
++  if (m.pitch_sens != pitchmodsens_ || m.pitch_depth != pitchmoddepth_) {
++    m.pitch_sens = pitchmodsens_;
++    m.pitch_depth = pitchmoddepth_;
++    uint32_t pmd = pitchmoddepth_ * m.lfo_delay;  // Q32
++    int32_t senslfo = pitchmodsens_ * (m.lfo_val - (1 << 23));
++    int32_t pmod_1 = (((int64_t) pmd) * (int64_t) senslfo) >> 39;
++    pmod_1 = abs(pmod_1);
++    int32_t pmod_2 = (int32_t)(((int64_t)ctrls->pitch_mod * (int64_t)senslfo) >> 14);
++    pmod_2 = abs(pmod_2);
++    m.pitch_mod = std::max(pmod_1, pmod_2) * (senslfo < 0 ? -1 : 1);
++  }
++  int32_t peg = pitchenv_.getsample(pitchenv_cold_);
++  if (peg_mul_ != 0)  // MiniDexed: the pitch EG's span and velocity (DX7II)
++    peg = (int32_t) (((int64_t) peg * peg_mul_) >> 12);
++  int32_t pitch_mod = peg + m.pitch_mod;
++  pitch_mod += pitch_sum_;  // MiniDexed: the note's own and its random pitch (0: none)
++  pitch_mod += m.pitch_base;
++  // MiniDexed: the frequencies again only for another pitch (or operators
++  // switched on), or while it may glide
++  if (pitch_mod != freq_mod_ || m.pitch_base != freq_base_ || ctrls->opSwitch != freq_switch_
++      || porta_rateindex_ >= 0)
++    setFreqs(pitch_mod, m.pitch_base, ctrls);
++}
+ 
+-    // MiniDexed: the operator's wave and amount (OP1 first in op_ext_)
+-    if (ext_set) {
+-      int amount = note_amount_[op] + amount_offset_[5 - op];
+-      params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
+-      params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
+-      params_[op].width = op_ext_[5 - op][OP_EXT_P2];
+-      // (its table: kept apart, written only for a table wave; the
+-      // engine reads it only then: op_tables)
+-      if (params_[op].wave >= FmOpKernel::FirstTableWave) {
+-        tables_[op].a = FmOpKernel::table(op_table_[5 - op]);
+-        tables_[op].b = op_table2_ != NULL ? FmOpKernel::table(op_table2_[5 - op]) : NULL;
+-      }
++// The amplitude modulation: by the note's depth and the controllers', how
++// much of a level each sensitivity takes off (Q28; 0: none)
++inline const uint32_t *Dx7Note::ampMod(BlockMod &m, const Controllers *ctrls) const {
++  if (m.amp_depth != ampmoddepth_) {
++    m.amp_depth = ampmoddepth_;
++    uint32_t amod_1 = (uint32_t)(((int64_t) ampmoddepth_ * (int64_t) m.lfo_delay) >> 8); // Q24 :D
++    amod_1 = (uint32_t)(((int64_t) amod_1 * (int64_t) ((1 << 24) - m.lfo_val)) >> 24);
++    uint32_t amd_mod = std::max(amod_1, m.amp);
++    m.amp_part[0] = 0;
++    for (int i = 1; i < 4; i++) {
++      uint32_t sensamp = (uint32_t)(((uint64_t) amd_mod) * ((uint64_t) ampmodsenstab[i]) >> 24);
++
++      // TODO: mehhh.. this needs some real tuning.
++      //uint32_t pt = exp(((float)sensamp) / 262144 * 0.07 + 12.2);
++      m.amp_part[i] = ctrls->amp_exp(sensamp) << 4;  // MiniDexed: EXP_FUNC(...), remembered
+     }
+   }
++  return m.amp_part;
++}
++
++static inline int32_t ampLevel(int32_t level, uint32_t part) {
++  return level - (int32_t) (((uint64_t) (uint32_t) level * part) >> 28);
++}
++
++void Dx7Note::prepareLevels(BlockMod &m, const Controllers *ctrls) {
++  const uint32_t *amp = amp_any_ ? ampMod(m, ctrls) : NULL;
+ 
+-  if (ext_set)
+-    ext_seen_ = ext_serial;
++  // ==== THE LEVELS ====
++  const unsigned on = ctrls->opSwitch;
++  for (int op = 0; op < 6; op++) {
++    int32_t level = env_[op].getsample(env_cold_[op]);  // (advance the envelope even if it is not playing)
++    if (__builtin_expect(!(on & (1 << op)), 0)) {
++      params_[op].level_in = 0;
++      continue;
++    }
++    if (__builtin_expect(eg_shift_[op], 0)) {  // MiniDexed: EG shift
++      level = eg_shift_level(level, eg_top_[op], eg_shift_[op]);
++      eg_level_[op] = level;
++    }
++    if (amp_sens_[op] != 0)
++      level = ampLevel(level, amp[amp_sens_[op]]);
++    params_[op].level_in = level;
++  }
+ 
+   // MiniDexed: Dexed::setOpGain's, one word for all (0 nearly always)
+   uint64_t gains;
+   memcpy(&gains, op_gain_, sizeof(gains));
+   if (gains != 0)
+     applyOpGains(ctrls);
++}
+ 
++inline void Dx7Note::preparePorta() {
+   // ==== PORTAMENTO ====
+   int porta = porta_rateindex_;
+   if (porta >= 0) {
+@@ -572,6 +655,71 @@
+ 
+ }
+ 
++#ifdef FM_FAST
++// Exp2::lookup (level - 14 << 24), from FastUnit's table
++static inline int32_t levelGain(int32_t level) {
++  const int32_t x = level - (14 * (1 << 24));
++  const int64_t w = FastUnit::table[FastUnit::ExpTable + ((x >> 14) & (EXP2_N_SAMPLES - 1))];
++  const int32_t y = (int32_t) (w >> 32) + (int32_t) (((int64_t) (int32_t) w * (x & 0x3fff)) >> 14);
++  return y >> (6 - (x >> 24));
++}
++
++// An operator's gains, phase and frequency this block into its step, each
++// operator moved on to the next block; returns those that sound, a bit each
++template <int Levels>
++inline unsigned Dx7Note::planOps(BlockMod &m, const Controllers *ctrls, FastUnit::Op *ops) {
++  static const int32_t LevelThresh = 1120;      // (EngineMsfa's kLevelThresh)
++  const uint32_t *const amp = Levels == LevelsAmp ? ampMod(m, ctrls) : NULL;
++  unsigned sounding = 0;
++  for (int op = 0; op < 6; op++) {
++    FmOpParams &p = params_[op];
++    if (Levels != LevelsSet) {
++      int32_t level = env_[op].getsample(env_cold_[op]);
++      if (Levels == LevelsAmp)          // (a sensitivity of 0 takes off 0)
++        level = ampLevel(level, amp[amp_sens_[op]]);
++      p.level_in = level;
++    }
++    const int32_t gain1 = p.gain_out, gain2 = levelGain(p.level_in);
++    const int32_t phase = p.phase;
++    p.gain_out = gain2;
++    p.phase = (int32_t) ((uint32_t) phase + ((uint32_t) p.freq << LG_N));
++    FastUnit::Op &s = ops[op];
++    s.gain = gain1;
++    s.dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
++    s.phase = phase;
++    s.freq = p.freq;
++    sounding |= (unsigned) (gain1 >= LevelThresh || gain2 >= LevelThresh) << op;
++  }
++  return sounding;
++}
++
++// MiniDexed: prepare, and the note's steps this block put into unit: the
++// same as prepare and then EngineMsfa::render, in one walk over the operators
++void Dx7Note::plan(BlockMod &m, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix) {
++  preparePitch(m, ctrls);
++  // the levels: the envelopes' alone, or with the amplitude modulation, but
++  // for what is rarely used
++  uint64_t gains;
++  memcpy(&gains, op_gain_, sizeof(gains));
++  FastUnit::Note &note = unit.note[unit.notes++];
++  unsigned sounding;
++  if (__builtin_expect(eg_shift_any_ || gains != 0 || ctrls->opSwitch != 0x3f, 0)) {
++    prepareLevels(m, ctrls);
++    sounding = planOps<LevelsSet>(m, ctrls, note.op);
++  } else if (amp_any_) {
++    sounding = planOps<LevelsAmp>(m, ctrls, note.op);
++  } else {
++    sounding = planOps<LevelsEnv>(m, ctrls, note.op);
++  }
++  preparePorta();
++  const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12,
++                                      unit.spare[&note - unit.note]);
++  note.shape = &shape;
++  if (shape.fb >= 0)
++    note.fbout = unit.chain(note.op[shape.fb], fb_buf_, fb_shift_);
++}
++#endif
++
+ void Dx7Note::keyup() {
+   released_ = true;
+   for (int op = 0; op < 6; op++) {
+@@ -579,21 +727,21 @@
+       env_[op].setLevel(eg_level_[op]);
+       eg_shift_[op] = 0;
+     }
+-    env_[op].keydown(false);
++    env_[op].keydown(env_cold_[op], false);
+   }
+-  pitchenv_.keydown(false);
++  pitchenv_.keydown(pitchenv_cold_, false);
+ }
+ 
+ void Dx7Note::update(const uint8_t patch[156], int midinote, int velocity, int porta, const Controllers *ctrls) {
+   note_logfreq_ = note_logfreq(midinote, ctrls);
+-  int rates[4];
+-  int levels[4];
++  const NoteFreq note(midinote, ctrls);
+   for (int op = 0; op < 6; op++) {
+     int off = op * 21;
+     int mode;
+-    int32_t freq = opFreq(patch, op, midinote, ctrls, &mode);
++    int32_t freq = opFreq(patch, op, note, &mode);
+     basepitch_[op] = freq;
+-    ampmodsens_[op] = ampmodsenstab[patch[off + 14] & 3];
++    amp_sens_[op] = patch[off + 14] & 3;
++    amp_any_ = op == 0 ? amp_sens_[op] != 0 : amp_any_ || amp_sens_[op] != 0;
+     opMode[op] = mode;
+ 
+     // Always set porta_curpitch_ to basepitch_ if no portamento transition
+@@ -602,13 +750,9 @@
+     }
+     // else: porta_curpitch_ will be handled by portamento logic
+ 
+-    for (int i = 0; i < 4; i++) {
+-      rates[i] = patch[off + i];
+-      levels[i] = patch[off + 4 + i];
+-    }
+     int outlevel = outLevel(patch, op, midinote, velocity);
+     int rate_scaling = ScaleRate(midinote, patch[off + 13]);
+-    env_[op].update((const int32_t*)rates, (const int32_t*)levels, (int32_t)outlevel, rate_scaling);
++    env_[op].update(env_cold_[op], patch + off, outlevel, rate_scaling);
+     initEgShift(op, outlevel);
+   }
+   algorithm_ = patch[134];
+@@ -619,6 +763,7 @@
+   ampmoddepth_ = (patch[140] * 165) >> 6;
+   porta_rateindex_ = (porta < 128) ? porta : 127;
+   porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
++  freq_switch_ = 0xffff;        // (the frequencies again: prepare)
+   initAmounts(velocity);
+ }
+ 
+@@ -643,7 +788,7 @@
+ */
+ void Dx7Note::transferState(Dx7Note &src) {
+   for (int i = 0; i < 6; i++) {
+-    env_[i].transfer(src.env_[i]);
++    env_[i].transfer(env_cold_[i], src.env_[i], src.env_cold_[i]);
+     params_[i].gain_out = src.params_[i].gain_out;
+     params_[i].phase = src.params_[i].phase;
+   }
+@@ -684,6 +829,6 @@
+     fb_more_[i] = 0;
+ }
+ 
+-const size_t Dx7Note::HotBytes = offsetof(Dx7Note, eg_top_);
++const size_t Dx7Note::HotBytes = offsetof(Dx7Note, basepitch_);
+ const int Dx7Note::FbMoreOffset = FmCore::fb_more_offset =
+     (int) ((offsetof(Dx7Note, fb_more_) - offsetof(Dx7Note, fb_buf_)) / sizeof(int32_t));
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -77,6 +77,22 @@
+   return drop > 0 ? top - (drop >> shift) : level;
+ }
+ 
++// MiniDexed: a block's modulation, the same for every note of a TG
++struct BlockMod {
++  int32_t lfo_val, lfo_delay;
++  int32_t pitch_base;           // the bend and the master tune
++  uint32_t amp;                 // the controllers' amplitude modulation
++  // (the last note's depths, and what they came to: the same for them all,
++  // nearly always)
++  int pitch_depth, pitch_sens, amp_depth;
++  int32_t pitch_mod;
++  uint32_t amp_part[4];
++  BlockMod() {}
++  BlockMod(int32_t lfo, int32_t delay, const Controllers *ctrls);
++};
++
++struct NoteFreq;
++
+ class Dx7Note {
+   public:
+     Dx7Note();
+@@ -88,7 +104,9 @@
+     // MiniDexed: compute in two: the operators' parameters this block, then
+     // the engine's render; between them, its feedback operator's job
+     // (FmCore::fb_job) into *job with output out (-1: none)
+-    void prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
++    // (refreshExt first, once for a block or two)
++    void refreshExt();
++    void prepare(BlockMod &mod, const Controllers *ctrls);
+     void render(int32_t *buf, const Controllers *ctrls) {
+       sideData(ctrls);
+       ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
+@@ -104,6 +122,13 @@
+       sideData(ctrls);
+       return ctrls->core->loop_jobs(params_, algorithm_, fb_buf_, fb_shift_, out, jobs, ahead);
+     }
++#ifdef FM_FAST
++    // MiniDexed: whether the quick path can play it (FastUnit; the msfa
++    // engine only: the caller's to know), as refreshExt left it, and its
++    // steps this block (a unit's: FastUnit)
++    bool quick() const { return plain_ && algorithm_ < FmCore::ClassicAlgorithms; }
++    void plan(BlockMod &mod, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix);
++#endif
+     // MiniDexed: the engine told where this note's tables and noise are
+     void sideData(const Controllers *ctrls) {
+       ctrls->core->op_tables = tables_;
+@@ -162,14 +187,22 @@
+   private:
+     static const int8_t no_gain_[8];
+     void applyOpGains(const Controllers *ctrls);
++    void preparePitch(BlockMod &mod, const Controllers *ctrls);
++    void prepareLevels(BlockMod &mod, const Controllers *ctrls);
++    void preparePorta();
++    const uint32_t *ampMod(BlockMod &mod, const Controllers *ctrls) const;
++#ifdef FM_FAST
++    enum { LevelsSet, LevelsEnv, LevelsAmp };   // (planOps: the levels as they are, or set here)
++    template <int Levels>
++    unsigned planOps(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
++#endif
++    void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
+     Env env_[6];
+     FmOpParams params_[6];
+     PitchEnv pitchenv_;
+-    int32_t basepitch_[6];
+     int32_t fb_buf_[2]={0 ,0};
+     int32_t fb_shift_;
+-    int32_t ampmodsens_[6];
+-    int32_t opMode[6];
++    uint8_t amp_sens_[6];       // MiniDexed: 0..3 (ampmodsenstab)
+ 
+     int ampmoddepth_;
+     int algorithm_;
+@@ -177,40 +210,51 @@
+     int pitchmodsens_;
+ 
+     int porta_rateindex_;
+-    int porta_gliss_;
+     // MiniDexed: setPitchOffset's and the random pitch's sum (one add a
+     // block), and the pitch EG's scale (Q12; 0: as the DX7, not scaled)
+     int32_t pitch_sum_;
+     int32_t peg_mul_;
+-    // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
+-    // note's velocity sets it (op 0 is OP6, as params_)
+-    const OpExt *op_ext_;
+-    const int8_t *amount_offset_;
++    const OpExt *op_ext_;       // MiniDexed: setOpExt's
+     const int8_t *op_gain_;
+-    const int8_t *op_table_;
+     // MiniDexed: the count of the TG's changes to those (Dexed::setOpExt,
+     // never 0), and the one this note's operators' waves and amounts were
+     // last set at (0: to set): prepare sets them again only on a change
+     const uint32_t *ext_serial_;
+     uint32_t ext_seen_;
+-    uint8_t note_amount_[6];
+     void initAmounts(int velocity);
+     int outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const;
+-    // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
+-    // each note of this voice, and each of its operators, a new one
+-    uint64_t noise_seed_;
+     // MiniDexed: operator op's frequency (logfreq) for midinote, and its
+     // mode (1: fixed): from the DX7's bytes, or the TX81Z's (the operator
+     // extension's frequency system)
+-    int32_t opFreq(const uint8_t patch[156], int op, int midinote, const Controllers *ctrls, int *mode);
++    int32_t opFreq(const uint8_t patch[156], int op, const NoteFreq &note, int *mode) const;
+     // MiniDexed: EG shift (the operator extension's): the envelope's level
+     // kept within the top 96 >> shift dB below its peak (eg_top_), until
+     // the key is released (then on to silence from the level it was at)
+     void initEgShift(int op, int outlevel);
++    bool plain_;        // MiniDexed: every operator on the sine
++    bool eg_shift_any_; // MiniDexed: an operator with EG shift
++    bool amp_any_;      // MiniDexed: an operator the amplitude modulation moves
++    // MiniDexed: what the frequencies were last set for (setFreqs)
++    uint16_t freq_switch_;
++    int32_t freq_mod_, freq_base_;
++    // MiniDexed: the rest is read only now and then (a new pitch, a new
++    // stage, EG shift, portamento, a noise wave): kept after what every
++    // block reads
++    int32_t basepitch_[6];
++    uint8_t opMode[6];
+     uint8_t eg_shift_[6];
+     bool released_;
+-    // MiniDexed: the rest is read only now and then (a new stage, EG shift,
+-    // portamento, a noise wave): kept after what every block reads
++    int porta_gliss_;
++    // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
++    // note's velocity sets it (op 0 is OP6, as params_)
++    const int8_t *amount_offset_;
++    const int8_t *op_table_;
++    uint8_t note_amount_[6];
++    // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
++    // each note of this voice, and each of its operators, a new one
++    uint64_t noise_seed_;
++    uint64_t noise_from_;       // (this note's first, and whether noise_ is set from it)
++    bool noise_seeded_;
+     int32_t eg_top_[6];
+     int32_t eg_level_[6];
+     EnvCold env_cold_[6];
+--- a/src/env.cpp
++++ b/src/env.cpp
+@@ -48,24 +48,24 @@
+   sr_multiplier = (44100.0 / sampleRate) * (1 << 24);
+ }
+ 
+-void Env::init(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
++void Env::init(EnvCold &c, const uint8_t rl[8], int32_t ol, int32_t rate_scaling) {
+   for (int i = 0; i < 4; i++) {
+-    c_->rates_[i] = r[i];
+-    c_->levels_[i] = l[i];
++    c.rates_[i] = rl[i];
++    c.levels_[i] = rl[4 + i];
+   }
+-  c_->outlevel_ = ol;
+-  c_->rate_scaling_ = rate_scaling;
++  c.outlevel_ = ol;
++  c.rate_scaling_ = rate_scaling;
+   level_ = 0;
+   down_ = true;
+-  advance(0);
++  advance(c, 0);
+ }
+ 
+ // (Env::getsample: env.h, inline: MiniDexed)
+ 
+-void Env::keydown(bool d) {
++void Env::keydown(const EnvCold &c, bool d) {
+   if (down_ != d) {
+     down_ = d;
+-    advance(d ? 0 : 3);
++    advance(c, d ? 0 : 3);
+   }
+ }
+ 
+@@ -73,20 +73,20 @@
+   return outlevel >= 20 ? 28 + outlevel : levellut[outlevel];
+ }
+ 
+-void Env::advance(int newix) {
++void Env::advance(const EnvCold &c, int newix) {
+   ix_ = newix;
+   if (ix_ < 4) {
+-    int32_t newlevel = c_->levels_[ix_];
++    int32_t newlevel = c.levels_[ix_];
+     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
+-    actuallevel = (actuallevel << 6) + c_->outlevel_ - 4256;
++    actuallevel = (actuallevel << 6) + c.outlevel_ - 4256;
+     actuallevel = actuallevel < 16 ? 16 : actuallevel;
+     // level here is same as Java impl
+     targetlevel_ = actuallevel << 16;
+     rising_ = (targetlevel_ > level_);
+ 
+     // rate
+-    int32_t qrate = (c_->rates_[ix_] * 41) >> 6;
+-    qrate += c_->rate_scaling_;
++    int32_t qrate = (c.rates_[ix_] * 41) >> 6;
++    qrate += c.rate_scaling_;
+     qrate = std::min(int(qrate), 63);
+ 
+ #ifdef ACCURATE_ENVELOPE
+@@ -94,8 +94,8 @@
+       // approximate number of samples at 44.100 kHz to achieve the time
+       // empirically gathered using 2 TF1s, could probably use some double-checking
+       // and cleanup, but it's pretty close for now.
+-      int32_t staticrate = c_->rates_[ix_];
+-      staticrate += c_->rate_scaling_; // needs to be checked, as well, but seems correct
++      int32_t staticrate = c.rates_[ix_];
++      staticrate += c.rate_scaling_; // needs to be checked, as well, but seems correct
+       staticrate = std::min(int(staticrate), 99);
+       staticcount_ = staticrate < 77 ? statics[staticrate] : 20 * (99 - staticrate);
+       if (staticrate < 77 && (ix_ == 0 && newlevel == 0)) {
+@@ -113,21 +113,21 @@
+   }
+ }
+ 
+-void Env::update(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
++void Env::update(EnvCold &c, const uint8_t rl[8], int32_t ol, int32_t rate_scaling) {
+   for (int i = 0; i < 4; i++) {
+-    c_->rates_[i] = r[i];
+-    c_->levels_[i] = l[i];
++    c.rates_[i] = rl[i];
++    c.levels_[i] = rl[4 + i];
+   }
+-  c_->outlevel_ = ol;
+-  c_->rate_scaling_ = rate_scaling;
++  c.outlevel_ = ol;
++  c.rate_scaling_ = rate_scaling;
+   if ( down_ ) {
+     // for now we simply reset ourselves at level 3
+-    int32_t newlevel = c_->levels_[2];
++    int32_t newlevel = c.levels_[2];
+     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
+     actuallevel = (actuallevel << 6) - 4256;
+     actuallevel = actuallevel < 16 ? 16 : actuallevel;
+     targetlevel_ = actuallevel << 16;
+-    advance(2);
++    advance(c, 2);
+   }
+ }
+ 
+@@ -135,13 +135,13 @@
+   *step = ix_;
+ }
+ 
+-void Env::transfer(Env &src) {
++void Env::transfer(EnvCold &c, const Env &src, const EnvCold &src_c) {
+   for (int i = 0; i < 4; i++) {
+-    c_->rates_[i] = src.c_->rates_[i];
+-    c_->levels_[i] = src.c_->levels_[i];
++    c.rates_[i] = src_c.rates_[i];
++    c.levels_[i] = src_c.levels_[i];
+   }
+-  c_->outlevel_ = src.c_->outlevel_;
+-  c_->rate_scaling_ = src.c_->rate_scaling_;
++  c.outlevel_ = src_c.outlevel_;
++  c.rate_scaling_ = src_c.rate_scaling_;
+   level_ = src.level_;
+   targetlevel_ = src.targetlevel_;
+   rising_ = src.rising_;
+--- a/src/env.h
++++ b/src/env.h
+@@ -26,42 +26,38 @@
+ 
+ // MiniDexed: an envelope's settings (its rates and levels: read only when
+ // it moves to a new stage), kept apart from its state, which every block
+-// reads: a note's envelopes' state then fits in three cache lines
++// reads: a note's envelopes' state then fits in two cache lines
+ struct EnvCold {
+-  int32_t rates_[4];
+-  int32_t levels_[4];
++  uint8_t rates_[4];
++  uint8_t levels_[4];
+   int32_t outlevel_;
+   int32_t rate_scaling_;
+ };
+ 
+ class Env {
+   public:
+-    // MiniDexed: where this envelope's settings are (set once, before init)
+-    void setCold(EnvCold *c) { c_ = c; }
+-
++    // (MiniDexed: c: this envelope's settings, the same at every call)
+     // The rates and levels arrays are calibrated to match the Dx7 parameters
+     // (ie, value 0..99). The outlevel parameter is calibrated in microsteps
+     // (ie units of approx .023 dB), with 99 * 32 = nominal full scale. The
+     // rate_scaling parameter is in qRate units (ie 0..63).
+-    void init(const int32_t rates[4], const int32_t levels[4], int32_t outlevel,
+-              int32_t rate_scaling);
++    void init(EnvCold &c, const uint8_t rates_levels[8], int32_t outlevel, int32_t rate_scaling);
+ 
+-    void update(const int32_t rates[4], const int32_t levels[4], int32_t outlevel,
+-                int32_t rate_scaling);
++    void update(EnvCold &c, const uint8_t rates_levels[8], int32_t outlevel, int32_t rate_scaling);
+     // Result is in Q24/doubling log format. Also, result is subsampled
+     // for every N samples.
+     // A couple more things need to happen for this to be used as a gain
+     // value. First, the # of outputs scaling needs to be applied. Also,
+     // modulation.
+     // Then, of course, log to linear.
+-    int32_t getsample();
++    int32_t getsample(const EnvCold &c);
+ 
+-    void keydown(bool down);
++    void keydown(const EnvCold &c, bool down);
+     static int32_t scaleoutlevel(int32_t outlevel);
+     void getPosition(char *step);
+ 
+     static void init_sr(FRAC_NUM sample_rate);
+-    void transfer(Env &src);
++    void transfer(EnvCold &c, const Env &src, const EnvCold &src_c);
+     // MiniDexed: the level from here on (as getsample gives it), for EG
+     // shift's release (Dx7Note::keyup)
+     void setLevel(int32_t level) { level_ = level; }
+@@ -75,26 +71,25 @@
+     // (the state first: read every block; MiniDexed)
+     int32_t level_;
+     int32_t targetlevel_;
+-    int32_t ix_;
+     int32_t inc_;
+ #ifdef ACCURATE_ENVELOPE
+     int32_t staticcount_;
+ #endif
++    int8_t ix_;
+     bool rising_;
+     bool down_;
+-    EnvCold *c_;   // MiniDexed: the rates and levels (rates_ ... rate_scaling_)
+ 
+-    void advance(int newix);
++    void advance(const EnvCold &c, int newix);
+ };
+ 
+ // MiniDexed: inline (each operator of each note, each block)
+-inline int32_t Env::getsample() {
++inline int32_t Env::getsample(const EnvCold &c) {
+ #ifdef ACCURATE_ENVELOPE
+   if (staticcount_) {
+     staticcount_ -= _N_;
+     if (staticcount_ <= 0) {
+       staticcount_ = 0;
+-      advance(ix_ + 1);
++      advance(c, ix_ + 1);
+     }
+   }
+ #endif
+@@ -112,14 +107,14 @@
+       // TODO: should probably be more accurate when inc is large
+       if (level_ >= targetlevel_) {
+         level_ = targetlevel_;
+-        advance(ix_ + 1);
++        advance(c, ix_ + 1);
+       }
+     }
+     else {  // !rising
+       level_ -= inc_;
+       if (level_ <= targetlevel_) {
+         level_ = targetlevel_;
+-        advance(ix_ + 1);
++        advance(c, ix_ + 1);
+       }
+     }
+   }
+--- a/src/exp2.cpp
++++ b/src/exp2.cpp
+@@ -19,6 +19,7 @@
+ 
+ #include "synth.h"
+ #include "exp2.h"
++#include "fm_core.h"       // MiniDexed: (FM_FAST)
+ 
+ //#include <stdio.h>
+ 
+@@ -45,6 +46,9 @@
+     exp2tab[i << 1] = exp2tab[(i << 1) + 3] - exp2tab[(i << 1) + 1];
+   }
+   exp2tab[(EXP2_N_SAMPLES << 1) - 2] = (1U << 31) - exp2tab[(EXP2_N_SAMPLES << 1) - 1];
++#ifdef FM_FAST
++  FastUnit::init();
++#endif
+ }
+ 
+ 
+--- a/src/fm_core.h
++++ b/src/fm_core.h
+@@ -143,6 +143,8 @@
+     // MiniDexed: whether an operator is silent, in any engine (gain_out is
+     // in the engine's own scale: gain_scale)
+     bool op_silent(const FmOpParams &p) const { return ext_gain1(p) <= VOICE_SILENCE_LEVEL; }
++    // MiniDexed: a DX7 algorithm (n 0..31)
++    static const FmAlgorithm &classic(int n) { return algorithms[n]; }
+   protected:
+     AlignedBuf<int32_t, _N_>buf_[2];
+     const static FmAlgorithm algorithms[32];
+@@ -159,4 +161,12 @@
+     int32_t ext_gain1(const FmOpParams &p) const;
+ };
+ 
++// MiniDexed: the DX7's algorithms the quick way (FM_FAST: 64-bit NEON), in
++// the builds that have it (src/audio/fm_fast.h)
++#if defined(__ARM_NEON) && defined(__aarch64__) && defined(__has_include)
++#if __has_include("fm_fast.h")
++#include "fm_fast.h"
++#endif
++#endif
++
+ #endif
+--- a/src/pitchenv.cpp
++++ b/src/pitchenv.cpp
+@@ -42,32 +42,32 @@
+   82, 92, 103, 115, 127
+ };
+ 
+-void PitchEnv::set(const int32_t r[4], const int32_t l[4]) {
++void PitchEnv::set(PitchEnvCold &c, const uint8_t rl[8]) {
+   for (int i = 0; i < 4; i++) {
+-    c_->rates_[i] = r[i];
+-    c_->levels_[i] = l[i];
++    c.rates_[i] = rl[i];
++    c.levels_[i] = rl[4 + i];
+   }
+-  level_ = pitchenv_tab[l[3]] << 19;
++  level_ = pitchenv_tab[rl[7]] << 19;
+   down_ = true;
+-  advance(0);
++  advance(c, 0);
+ }
+ 
+ // (PitchEnv::getsample: pitchenv.h, inline: MiniDexed)
+ 
+-void PitchEnv::keydown(bool d) {
++void PitchEnv::keydown(const PitchEnvCold &c, bool d) {
+   if (down_ != d) {
+     down_ = d;
+-    advance(d ? 0 : 3);
++    advance(c, d ? 0 : 3);
+   }
+ }
+ 
+-void PitchEnv::advance(int newix) {
++void PitchEnv::advance(const PitchEnvCold &c, int newix) {
+   ix_ = newix;
+   if (ix_ < 4) {
+-    int32_t newlevel = c_->levels_[ix_];
++    int32_t newlevel = c.levels_[ix_];
+     targetlevel_ = pitchenv_tab[newlevel] << 19;
+     rising_ = (targetlevel_ > level_);
+-    inc_ = pitchenv_rate[c_->rates_[ix_]] * unit_;
++    inc_ = pitchenv_rate[c.rates_[ix_]] * unit_;
+   }
+ }
+ 
+--- a/src/pitchenv.h
++++ b/src/pitchenv.h
+@@ -22,55 +22,52 @@
+ // MiniDexed: the pitch envelope's rates and levels, apart from its state
+ // (read only at a new stage)
+ struct PitchEnvCold {
+-  int32_t rates_[4];
+-  int32_t levels_[4];
++  uint8_t rates_[4];
++  uint8_t levels_[4];
+ };
+ 
+ class PitchEnv {
+   public:
+-    // MiniDexed: where its rates and levels are (set once, before set)
+-    void setCold(PitchEnvCold *c) { c_ = c; }
++    // (MiniDexed: c: its rates and levels, the same at every call)
+     static void init(FRAC_NUM sample_rate);
+ 
+     // The rates and levels arrays are calibrated to match the Dx7 parameters
+     // (ie, value 0..99).
+-    void set(const int32_t rates[4], const int32_t levels[4]);
++    void set(PitchEnvCold &c, const uint8_t rates_levels[8]);
+ 
+     // Result is in Q24/octave
+-    int32_t getsample();
+-    void keydown(bool down);
++    int32_t getsample(const PitchEnvCold &c);
++    void keydown(const PitchEnvCold &c, bool down);
+     void getPosition(char *step);
+   private:
+     static int32_t unit_;
+     int32_t level_;
+     int32_t targetlevel_;
+-    bool rising_;
+-    int32_t ix_;
+     int32_t inc_;
+-
++    int8_t ix_;
++    bool rising_;
+     bool down_;
+-    PitchEnvCold *c_;   // MiniDexed: rates_ and levels_
+ 
+-    void advance(int newix);
++    void advance(const PitchEnvCold &c, int newix);
+ };
+ 
+ extern const uint8_t pitchenv_rate[];
+ extern const int8_t pitchenv_tab[];
+ 
+ // MiniDexed: inline (each operator of each note, each block)
+-inline int32_t PitchEnv::getsample() {
++inline int32_t PitchEnv::getsample(const PitchEnvCold &c) {
+   if (ix_ < 3 || ((ix_ < 4) && !down_)) {
+     if (rising_) {
+       level_ += inc_;
+       if (level_ >= targetlevel_) {
+         level_ = targetlevel_;
+-        advance(ix_ + 1);
++        advance(c, ix_ + 1);
+       }
+     } else {  // !rising
+       level_ -= inc_;
+       if (level_ <= targetlevel_) {
+         level_ = targetlevel_;
+-        advance(ix_ + 1);
++        advance(c, ix_ + 1);
+       }
+     }
+   }
+--- a/src/sin.cpp
++++ b/src/sin.cpp
+@@ -28,6 +28,7 @@
+ TABLE_MEM int32_t sintab[SIN_N_SAMPLES + 1];
+ #endif
+ 
++#include "fm_core.h"       // MiniDexed: (FM_FAST)
+ bool Sin::initDone = false;
+ void Sin::init() {
+   if (initDone)
+@@ -59,6 +60,9 @@
+     sintab[i << 1] = sintab[(i << 1) + 3] - sintab[(i << 1) + 1];
+   }
+   sintab[(SIN_N_SAMPLES << 1) - 2] = -sintab[(SIN_N_SAMPLES << 1) - 1];
++#ifdef FM_FAST
++  FastUnit::init();
++#endif
+ #else
+   sintab[SIN_N_SAMPLES] = 0;
+ #endif

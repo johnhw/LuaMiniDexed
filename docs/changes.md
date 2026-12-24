@@ -22,7 +22,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - **The DX7II's and TX802's voice features:** key curves, the pitch EG's range and velocity switch, and random pitch.
   - **An operator's level as a modulation target** (`op1.gain` to `op6.gain`), and LFOs that start again at each note.
 
-  All of these are described in the [README](../README.md#features-in-detail). A voice that uses none of them sounds as it did, bit for bit, and costs the same (`tests/hw/synthbench.lua` on a Pi 4: within about 1%).
+  All of these are described in the [README](../README.md#features-in-detail). A voice that uses none of them sounds as it did, bit for bit.
+- **More notes again:** the engine plays a DX7 voice's notes in about two thirds of the time on a Pi 4, and starts each one in about half, with the same output, bit for bit. (24 voices: 1.2 µs a note for each 64 samples, 1.9 µs before). With every effect on and every key struck at once, 64 TGs of 32 notes take about 80% of a Pi 4's time, where they took all of it. It is for notes on the DX7's own algorithms and sine; other waves and algorithms cost what they did.
 - **The plate reverb sounds different:** it is modulated now, as it was always meant to be. Its LFOs never moved, so its tail stood still. Performances that use it (the default reverb) have a livelier tail.
 - **Recording:** the output recorded to memory as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive (FAT32 or exFAT, mounted when plugged in; a light on the HDMI screen). Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters ([Recording](configuring.md#recording)).
   - Beside each WAV: a MIDI file of what came in and what each TG played, timed to fit it, and the performance as it was when the recording started.

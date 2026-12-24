@@ -52,11 +52,17 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## To measure on the Pi before changing
 
+- **The quick path takes a whole note or none** (`performance.md`): one operator on a wave
+  sends the note down the old path. The sines of such a note could go the quick way, the
+  wave called in between.
 - Finished notes are retired only when Lua asks (ENGINE-10).
 - FTP downloads are read in pieces that do not line up with sectors (net-12).
 - `display.Chunk`, for the quicker HD44780.
 
 ## Undecided
+
+- **The presets' notes:** 16 TGs at 192 kHz and 32 at 96 kHz play 16 notes a TG as 32 took all
+  the time; 32 now take about 80%. The same for the 24 notes of 64 TGs (81% with 32).
 
 - **The settings transcript:** each recording with every change to a setting while it was
   made. On ice (the user, 23 December 2026: the use is not clear).

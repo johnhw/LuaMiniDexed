@@ -16,6 +16,7 @@ Upstream is not followed: the changes are too wide to merge either way. Releases
 | 21-22 | **A bug hunt** overnight, then a run without the user: its fixes, kernels tried before they are installed (`deploy.py try`), game controllers, the DX7II's features, algorithms from Lua |
 | 22-23 | **Filters, morph waves, feedback loops; recording,** with MIDI, patches and USB drives |
 | 23 | **A code review of everything** (below); the editor's Phone layout |
+| 23-24 | **The quick path** for the DX7's algorithms: a third less time a note, the output the same (`performance.md`) |
 
 ## The code review of 23 December 2026
 

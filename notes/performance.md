@@ -8,7 +8,7 @@ fast. The HDMI screen's costs are in `hdmi.md`, recording's in `recording.md`.
 - **The DX7's 32 algorithms run as fast as at lua-1.4.1 and lua-1.5.** A feature a TG does
   not use should cost it nothing; 5% is the limit.
 - **The tight presets still fit** at the same polyphony: 16 TGs of 32 notes at 192 kHz, 32 of
-  32 at 96 kHz, 64 of 32 at 48 kHz.
+  32 at 96 kHz, 64 of 32 at 48 kHz. (Since 24 December each has about a fifth to spare.)
 - What cannot be kept that cheap goes behind a mode chosen once a block for a TG.
 
 **Check it** with kernels from before and after, in the same session, as the Pi drifts by a
@@ -34,30 +34,33 @@ few ns from day to day.
 | lua-1.5 | about 1861 | (350aa0e4) | not itself: its kernel does not come up as a trial boot. f1c484b, with the same Synth_Dexed patches, 1857-1864, 2026-12-22 |
 | main c0369ac (no release) | 1867 (1862-1876) | 350aa0e4 | 2026-12-22, after the DX7II features and algorithms |
 | main 57a51c8 (no release) | 1878-1890 | 350aa0e4 | 2026-12-23, after the code review (21cffd1 in turn: 1864-1868) |
+| the quick path (no release) | 1196-1198 | 350aa0e4 | 2026-12-24 |
 
 ## How much fits
 
 The longest chunk as a share of its time, every effect on, all notes sounding:
 
-| TGs × notes, 48 kHz | Worst chunk |
-|---|---|
-| 16 × 32 | 24% |
-| 32 × 32 | 48% (54-55% on 2026-12-23) |
-| 64 × 24 (the default for 64) | 72% |
-| 64 × 32 | 90% |
+| TGs × notes, 48 kHz | Worst chunk | Before the quick path, the same night |
+|---|---|---|
+| 16 × 32 | 21% | 27% |
+| 32 × 32 | 47% | 61% |
+| 64 × 24 (the default for 64) | 67% | 85% |
+| 64 × 32 | 81% | 94-100% |
 
-| Tight presets | Worst chunk |
-|---|---|
-| 16 × 32 at 192 kHz | 95-99% |
-| 32 × 32 at 96 kHz | 99-104%: at the edge |
-| 64 × 32 at 48 kHz, chunk 256 | 86-103%: at the edge |
+| Tight presets | Worst chunk | Before |
+|---|---|---|
+| 16 × 32 at 192 kHz | 82% | 104% |
+| 32 × 32 at 96 kHz | 79% | 104% |
+| 64 × 32 at 48 kHz, chunk 256 | 81% | 94-100% |
 
-None of the three has room left, so a feature that costs a plain TG anything shows there
-first.
+The worst chunk is the one in which every key of every TG goes down at once: with the notes
+held, 32 × 32 takes 31% (43% before). At 192 kHz two single chunks are over whatever plays:
+the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67.
 
 - **Smaller chunks:** 64 frames (`sound.chunk_size = 128`) cost 3-10% more a frame than 128.
   Safe to 32 TGs of 24 (40%); 64 of 24 takes 94%.
-- **Used features** (16 × 32 at 48 kHz, every voice; a plain voice 28%): a script's algorithm
+- **Used features** (16 × 32 at 48 kHz, every voice; a plain voice was 28% then, 21% now;
+  these play as they did): a script's algorithm
   28%, a loop through three operators 45%, two such loops 58%, morphs on every operator 83%
   at the peak against 61% for one table. Each wave: `waves.md` §8.
 - **Filters** (ns a sample for a TG): off 9, `classic` 136, `svf` 56, `ladder` 85.
@@ -76,8 +79,8 @@ first.
 
 ## What made it fast
 
-synthbench went from 2717 ns to about 1865 with every hash the same, and `load.sh 32 32`
-from 84-86% to about 50%.
+synthbench went from 2717 ns to about 1865 (at 57a51c8), then to 1197 with the quick path,
+with every hash the same.
 
 - **Newlib at `-O2`** (`stdlib-newlib-O2.diff`): an `expf` was about 100 ns at `-O0`.
 - **The cache matters more than instructions.** With many TGs a note's state leaves the
@@ -88,13 +91,69 @@ from 84-86% to about 50%.
   compressors, whose steps each wait on the sample before.
 - **TGs taken one at a time** by whichever core is free (`CSynthEngine::RenderShare`), not in
   fixed thirds.
-- **Work only on a change:** a note sets its waves and amounts again only when a count says so.
+- **Work only on a change:** a note sets its waves, amounts and frequencies again only when
+  they have changed; what a block's modulation is for every note is worked out once.
+- **The quick path** (below).
+
+## The quick path (24 December 2026)
+
+The DX7's 32 algorithms on the msfa engine with every operator on the sine, which is nearly
+every note, have a renderer of their own: `src/audio/fm_fast.h`, with its loops written as
+assembly at build time by `fm_fast_loops.py`. Any other note (a wave, a script's algorithm,
+mki, opl) plays as before. A cycle is 0.67 ns at 1.5 GHz.
+
+**What a Cortex-A72 does with a vector** (measured, cycles each when independent):
+
+| Operation on 4 lanes | Each | Latency |
+|---|---|---|
+| Float add, multiply, fused multiply-add | 1 | 3, 4, 7 |
+| Float to or from integer (`scvtf`, `fcvtzs`) | 2, but on one of the two pipes: another operation runs beside it | 3 |
+| Integer add, logic, `cmtst` | about 0.7 | 3 |
+| Shift, `ssra`, `bif` | 1 | 3-4 |
+| Integer multiply | 2 | 4 |
+
+So a sine is bound by its floating point, one operation a cycle, and the scalar units wait.
+From that:
+
+- **The feedback chains run inside the sines.** A chain waits on its last sample, 18 cycles
+  each. Four of them, for the next four notes, are spread through the sines of these four:
+  1-2 cycles a sample instead of 6.
+- **A chain's step is 14 instructions, not 22:** the phase and the gain in one 64-bit
+  register, moved on by one add, and a table word that holds the value and the slope so
+  that one multiply-add interpolates exactly.
+- **The sine's float is made from the phase's bits** (`bif`, `fsub`: 2 cycles), not converted
+  (3).
+- **Each step's 16 vectors are modulo scheduled,** a new one every 12-15 slots, with integer
+  work beside each conversion. The slots were found by timing about 80 random patterns for
+  each of the 16 kinds of step on the Pi: 5-10% better than stage by stage.
+- **The constants stay in registers** from step to step, and the steps are read from a shape
+  (which operators sound, from where to where) that most notes of a voice share.
+
+| Cycles a note a block, 16 notes | Before | After |
+|---|---|---|
+| All | 2830 | 1820 |
+| of which the sines (4-5 a note), with the chains inside them | not measured apart | 1430 |
+| of which preparing the note | not measured apart | 290 |
+| A key down | 1770 | 950 |
+
+What is left is close to what the core can do with these operations in this order. The
+polynomial's products and sums are each rounded, so fused multiply-adds, which would save
+3 cycles of 15-19, would change the samples.
+
+**To measure a change to it:** `~/build/opt/` (not in the repository). `run.sh DIR` builds an
+engine with the Pi's flags and compares 313 hashes in QEMU, in 25 s. `pi.sh ARGS DIR...` puts
+up to four engines in one trial kernel and times them with the cycle counter in a minute,
+and leaves the card's kernel alone. `tune6.py` searches the schedules. The same engine at
+another address differs by up to 2% (which cache lines clash), so compare within a boot.
 
 **Tried and dropped:** the feedback chain without its stack traffic (88 to 75 instructions, no
 faster: it waits on each sample); fetching the next TG ahead (3-5% slower); the sine's x from
 a bit select (the compiler adds moves); flush-to-zero on the audio cores (it changes the
-output, and nothing measured says it helps).
+output, and nothing measured says it helps). For the quick path: a loop of 4 or 8 vectors
+instead of all 16 (3% slower), fetching the next notes into the L1 cache (no faster), an
+envelope step of one branch (attacks and timed holds are too common).
 
-**Traps:** a member added in the middle of `Dexed` moves those after it and slows
-everything (0.45% once), so new state goes last. A buffer on `getSamples`' stack cost 0.5%.
+**Traps:** A loop's code at 64-byte steps: the branches between the quick path's steps were
+guessed wrong twice as often as at 32. A member added in the middle of `Dexed` moves those
+after it and slows everything (0.45% once), so new state goes last. A buffer on `getSamples`' stack cost 0.5%.
 One more argument to a kernel cost 0.2%.

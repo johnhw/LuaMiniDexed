@@ -1,0 +1,132 @@
+// MiniDexed: the DX7's algorithms on the msfa engine with every operator on
+// the sine, the quick way (NEON, 64-bit): the same samples as
+// EngineMsfa::render's, bit for bit.
+//
+// Up to four notes' block is a unit. Dx7Note::plan puts each note's numbers in
+// (each operator's gains, phase and frequency) and the shape it plays them in:
+// which operators sound, from where to where. The feedback operators are the
+// unit's chains: each sample waits on the last, so they are scalar code, and
+// wait more than they work. The sines are the vector units' work, which
+// leaves the scalar ones idle. So play, a unit's sines, moves the next unit's
+// chains on as it goes. (Dexed::playQuick; what was measured, on a Pi 4:
+// notes/performance.md.)
+//
+// Synth_Dexed's sources use it where the build has it (fm_core.h): the
+// kernels, not the host tests or the patch editor.
+#ifndef FM_FAST_H
+#define FM_FAST_H
+
+#include "fm_core.h"
+
+#if defined(__ARM_NEON) && defined(__aarch64__)
+#define FM_FAST 1
+
+// (fm_fast_loops.py, which knows where each member of FastShape, FastUnit::Note
+// and FastUnit::Chains is)
+extern "C" void fm_fast_play(const void *from, const void *to, int32_t *mix, void *chains,
+                             const void *consts, const int64_t *table, int32_t *bus);
+extern "C" void fm_fast_chains(void *chains, const int64_t *table);
+
+// How a note's operators play: which steps, from where to where. The same
+// for every note on an algorithm with the same operators sounding, so made
+// once and kept (a few a TG: FastShapes).
+struct FastShape {
+  // A step: an operator's sine (op, and Kind's bits), or Copy, Mix or End
+  // (the last). From and to the buses: 0 the output's, 1, 2, and FbOut, the
+  // feedback operator's own output
+  struct Step { uint8_t at, kind, in, out; };   // (at: Op, the operator's place in a Note)
+  enum Kind { In = 1, Add = 2, Ramp = 4, Sum = 8, Copy = 16, Mix = 17, End = 18 };
+  enum { FbOut = 3, Silent = 0xff };
+  Step step[8];
+  uint16_t key;                 // the algorithm (bits 0-4), the operators sounding
+                                // (5-10), feedback (11), adding to the mix (12), 1 (15)
+  int8_t fb;                    // the operator with feedback (-1: none)
+  uint8_t heard;                // the bus with the output (Silent: none, or in the mix)
+  void make(uint16_t key);
+};
+struct FastShapes {
+  FastShape shape[8];
+  uint32_t used[8];             // the unit each was last used in
+  uint32_t unit;                // the units so far
+  FastShapes() : unit(2) { for (int i = 0; i < 8; i++) shape[i].key = used[i] = 0; }
+  // The shape for key; made in spare if its place's is in use, in this unit
+  // or the one before (which is yet to play)
+  const FastShape &get(uint16_t key, FastShape &spare) {
+    const int i = ((key >> 5) ^ (key >> 8)) & 7;
+    FastShape *s = &shape[i];
+    if (__builtin_expect(s->key != key, 0)) {
+      if (unit - used[i] < 2)
+        s = &spare;
+      s->make(key);
+      if (s == &spare)
+        return spare;
+    }
+    used[i] = unit;
+    return *s;
+  }
+};
+
+struct FastUnit {
+  enum { Notes = 4 };
+  // A note's block: its shape, and what each operator that sounds plays
+  struct Op { int32_t gain, dgain, phase, freq; };
+  struct Note {
+    const FastShape *shape;
+    int32_t *fbout;             // the feedback operator's output
+    Op op[6];
+  };
+  int notes;
+  Note note[Notes];
+
+  // The feedback operators, their samples up to at done. Each one's are at
+  // out[k] + First, its last two of the block before in front of them.
+  enum { First = 4, Stride = _N_ + 8 };
+  struct __attribute__ ((aligned(16))) Chains {
+    int32_t at, count;
+    uint64_t x[Notes] __attribute__ ((aligned(16))), dx[Notes];
+    int32_t shift[Notes];
+    int32_t *state[Notes];
+    int32_t out[Notes][Stride] __attribute__ ((aligned(16)));
+  } chains;
+  int32_t rare[Notes][_N_ + 2]; // (chains compute_fb plays: chain)
+  FastShape spare[Notes];       // (shapes there was no place for: FastShapes)
+
+  void clear() { notes = 0; chains.count = 0; }
+  // Operator s as a feedback chain: returns its output
+  inline int32_t *chain(const Op &s, int32_t *fb_buf, int32_t fb_shift);
+  void start();                 // the chains, once every note is planned
+  void finish();                // the samples of them not done yet, and their state
+  // Notes from to to, added to mix (or, by their shapes, each to its output);
+  // next: the unit whose chains to move on; bus: 3 buffers of _N_
+  void play(int from, int to, int32_t *mix, FastUnit *next, int32_t *bus) const {
+    fm_fast_play(note + from, note + to, mix, next != NULL ? &next->chains : NULL, consts, table, bus);
+  }
+  // Note k's output (NULL: silent, or in the mix)
+  const int32_t *heard(int k, const int32_t *bus) const {
+    const uint8_t at = note[k].shape->heard;
+    return at == FastShape::Silent ? NULL : at == FastShape::FbOut ? note[k].fbout : bus + at * _N_;
+  }
+  static void init();
+  static int64_t table[];       // the chains' sine, then Exp2's (levelGain)
+  enum { ExpTable = 1024 };
+  static const uint32_t consts[8][4];   // the sine's constants
+private:
+  int32_t *chainRare(const Op &s, int32_t *fb_buf, int32_t fb_shift, int k);
+};
+
+inline int32_t *FastUnit::chain(const Op &s, int32_t *fb_buf, int32_t fb_shift) {
+  const int k = chains.count++;
+  if (__builtin_expect(((s.gain + s.dgain) | (s.gain + s.dgain * _N_)) < 0, 0))
+    return chainRare(s, fb_buf, fb_shift, k);
+  chains.x[k] = ((uint64_t) (uint32_t) s.phase << 40) - ((uint64_t) 1 << 32) + (uint32_t) (s.gain + s.dgain);
+  chains.dx[k] = ((uint64_t) (uint32_t) s.freq << 40) + (uint64_t) (int64_t) s.dgain;
+  chains.shift[k] = fb_shift + 1;
+  chains.state[k] = fb_buf;
+  int32_t *o = chains.out[k] + First;
+  o[-2] = fb_buf[0];
+  o[-1] = fb_buf[1];
+  return o;
+}
+
+#endif
+#endif

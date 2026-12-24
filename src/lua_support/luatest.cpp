@@ -185,6 +185,7 @@ class CBenchDexed : public Dexed
 public:
 	CBenchDexed (uint8_t nNotes, int nRate) : Dexed (nNotes, nRate) {}
 	using Dexed::getSamples;
+	using Dexed::use_quick;
 };
 
 unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine,
@@ -233,6 +234,89 @@ unsigned md_test_synth_bench (const uint8_t *pVoice, unsigned nNotes, unsigned n
 	delete pDexed;
 	if (pHash) *pHash = nHash;
 	return nTotal;
+}
+
+// The two engines of md_test_quick_notes get the same calls
+static uint32_t Random (uint32_t *pState)
+{
+	uint32_t x = *pState;
+	x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+	return *pState = x;
+}
+
+unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, uint32_t *pHash)
+{
+	// (each of the DX7 voice's bytes, an operator's and then the rest: one
+	// more than the most it may be)
+	static const uint8_t OpTop[21] = { 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 100, 4, 4, 8, 4, 8, 100, 2, 32, 100, 15 };
+	static const uint8_t Top[19] = { 100, 100, 100, 100, 100, 100, 100, 100, 32, 8, 2, 100, 100, 100, 100, 2, 6, 8, 49 };
+	if (nCalls == 0 || nRate == 0) return ~0u;
+	if (Engine () == 0 || nRate != Engine ()->GetSampleRate ()) return ~0u;	// (as md_test_synth_bench)
+	uint32_t nState = nSeed * 2654435761u + 12345;
+	if (nState == 0) nState = 1;
+	for (unsigned i = 0; i < 8; i++) Random (&nState);
+
+	uint8_t Voice[NUM_VOICE_PARAMETERS] = { 0 };
+	for (unsigned op = 0; op < 6; op++)
+	{
+		for (unsigned i = 0; i < 21; i++) Voice[op * 21 + i] = Random (&nState) % OpTop[i];
+		// (loud enough to be heard, most of them; the rest of any level)
+		if (Random (&nState) % 6) Voice[op * 21 + 16] = 75 + Random (&nState) % 25;
+		if (Random (&nState) % 3) Voice[op * 21 + 14] = 0;
+		if (Random (&nState) % 2) Voice[op * 21 + 4] = Voice[op * 21 + 5] = 99;
+	}
+	for (unsigned i = 0; i < 19; i++) Voice[126 + i] = Random (&nState) % Top[i];
+	if (Random (&nState) % 2) memset (Voice + 130, 50, 4);		// (no pitch EG)
+	Voice[134] = nSeed % 32;
+	Voice[NUM_VOICE_PARAMETERS - 1] = 0x3f;
+
+	const uint8_t nNotes = 1 + Random (&nState) % 12;
+	CBenchDexed *pDexed[2];
+	for (unsigned k = 0; k < 2; k++)
+	{
+		CBenchDexed *p = pDexed[k] = new CBenchDexed (nNotes, nRate);
+		if (p == 0) { if (k) delete pDexed[0]; return ~0u; }
+		p->use_quick = k == 0;
+		p->setEngineType (0);
+		p->seedPhase (1);
+		p->setMWController (99, 1, 0);
+		p->setFCController (99, 0, 0);
+		p->setBCController (99, 0, 0);
+		p->setATController (99, 0, 0);
+		p->resetControllers ();
+		p->loadVoiceParameters (Voice);
+	}
+	#define BOTH(call) (pDexed[0]->call, pDexed[1]->call)
+	static float Buffer[2][256];
+	for (unsigned i = 0; i < 2; i++) pDexed[i]->getSamples (Buffer[i], 64);
+	for (unsigned i = 0; i < nNotes; i++) BOTH (keydown (36 + 3 * i, 30 + 97 * i / nNotes));
+	const unsigned nChange = nSeed / 32 % 4;		// (what else moves, by the seed)
+	unsigned nDiffer = 0;
+	uint32_t nHash = 2166136261u;
+	for (unsigned c = 0; c < nCalls; c++)
+	{
+		uint32_t r = Random (&nState), v = Random (&nState);
+		if (r % 4 == 0) BOTH (keydown (20 + v % 90, 1 + (v >> 8) % 127));
+		if (r % 5 == 0) BOTH (keyup (20 + v % 90));
+		if (nChange == 1 && r % 3 == 0) BOTH (setNoteGain (36 + 3 * (v % nNotes), (v >> 8) % 5 * 0.25f));
+		if (nChange == 2 && r % 3 == 0) BOTH (setOpGain (v % 6, (int) (v >> 8) % 40 - 20));
+		if (nChange == 3 && r % 3 == 0) { BOTH (setPitchbend ((int16_t) ((int) (v % 16383) - 8192))); BOTH (setModWheel (v >> 24 & 127)); BOTH (ControllersRefresh ()); }
+		if (nChange == 3 && r % 7 == 0) BOTH (setOPAll (v & 0x3f));
+		if (c == nCalls * 3 / 4) for (unsigned i = 0; i < 128; i++) BOTH (keyup (i));
+		const unsigned nFrames = 64 * (1 + (r >> 16) % 4);
+		for (unsigned k = 0; k < 2; k++) pDexed[k]->getSamples (Buffer[k], nFrames);
+		if (memcmp (Buffer[0], Buffer[1], nFrames * sizeof (float))) nDiffer++;
+		for (unsigned j = 0; j < nFrames; j++)
+		{
+			uint32_t nBits;
+			memcpy (&nBits, &Buffer[0][j], sizeof nBits);
+			nHash = (nHash ^ nBits) * 16777619u;
+		}
+	}
+	#undef BOTH
+	for (unsigned k = 0; k < 2; k++) delete pDexed[k];
+	if (pHash) *pHash = nHash;
+	return nDiffer;
 }
 
 unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso, unsigned nDrive,

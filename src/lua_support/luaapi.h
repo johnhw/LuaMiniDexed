@@ -782,6 +782,12 @@ extern "C"
 	/* must be the system's sample rate: Dexed sets the EGs' and LFOs' */ \
 	/* rates for every engine (0: none run) */ \
 	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, uint32_t *pHash)) \
+	/* The quick path for the DX7's algorithms (audio/fm_fast.h) against the */ \
+	/* engine's own render: a random voice, notes and changes made from nSeed */ \
+	/* (algorithm nSeed % 32 + 1), nCalls calls of 1-4 blocks, played both */ \
+	/* ways. Returns how many calls' samples differ (0: none; ~0: not run); */ \
+	/* *pHash: the output's hash */ \
+	X (unsigned, md_test_quick_notes, (unsigned nSeed, unsigned nCalls, unsigned nRate, uint32_t *pHash)) \
 	/* The TG filter's cost (tests/hw/filterbench.lua): a filter of its own */ \
 	/* (Synth_Dexed's PluginFx) in mode nMode (0 classic, 1 svf, 2 ladder) */ \
 	/* at cutoff and resonance 0-99 (cutoff 99: the classic's bypass), drive */ \

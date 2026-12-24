@@ -15,12 +15,13 @@ int main (void)
 		Env::init_sr (rate);
 		EnvCold c;
 		Env e;
-		e.setCold (&c);
-		e.init (r, l, ol, rs);
+		uint8_t rl[8];
+		for (int i = 0; i < 4; i++) { rl[i] = r[i]; rl[4 + i] = l[i]; }
+		e.init (c, rl, ol, rs);
 		for (int k = 0; k < n; k++)
 		{
-			if (k == up) e.keydown (false);
-			printf ("%d\n", e.getsample ());
+			if (k == up) e.keydown (c, false);
+			printf ("%d\n", e.getsample (c));
 		}
 	}
 	return 0;
