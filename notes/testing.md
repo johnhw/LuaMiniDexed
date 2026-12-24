@@ -80,6 +80,7 @@ The tools reach the Pi over the network: set `network.ftp = true` and
     and with it what the menu tests hash: the voice names on the screen (`menuview`), an
     edited voice (`menuundo`), an operator's level (`menuvalue`)
     (lua-1.5, compared value by value with `HASH_TRACE=1`);
+  - **the network up:** `hunt5-net` checks a unit that has none yet: five of its checks fail;
   - **empty folders:** an upload of files only leaves out `performance/006_Empty`
     (`perffile`).
 
@@ -91,6 +92,8 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   again. Look at the test's log, then at the next test's `> reboot` line: an uptime of about
   96 s means the Pi restarted at once, as after `quit`; some 15 s less, that the hardware watchdog
   did it after a hang.
+
+  Don't run it in a clone where the QEMU suite runs: both write `qemu/out/test-NAME.log`.
 
   A card left from an older version fails many more: refresh it first. The last whole runs
   were on 24 December 2026 with the quick path (`performance.md`), three of them, 55 minutes
@@ -105,6 +108,8 @@ The tools reach the Pi over the network: set `network.ftp = true` and
   two kernels.
 - `tests/hw/record.sh`: recording over telnet: a held note recorded, saved as float and
   16-bit (timed), fetched and checked (length, pitch); an abort, loop mode, underruns.
+- `tests/hw/netstorm.py`: badly behaved FTP, telnet, OSC and UDP clients for 90 s; it must not
+  restart. `tests/hw/usbport.py`: the power of a USB port off and on, as if the plug were pulled.
 - `tests/hw/wavedemo.sh`: the operator waves by ear. `tests/hw/midifuzz.py`: random and
   malformed MIDI through the serial parser over telnet.
 

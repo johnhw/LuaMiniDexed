@@ -1,8 +1,8 @@
 # Bug hunt guide
 
-How to run a bug hunt on this project, drawn from the five hunts of December 2026 (tests
-`hunt`, `hunt2`, `hunt3`, `hunt4`, and the night of 2026-12-21, whose notes are in
-`~/build/hunt-2026-12-21/`). A bug hunt is not a code review (`code-review.md`): it looks
+How to run a bug hunt on this project, drawn from the six hunts of December 2026 (tests
+`hunt` to `hunt4`, `hunt5-AREA`; the notes of the last two are in `~/build/hunt-2026-12-21/`
+and `~/build/hunt-2026-12-24/`). A bug hunt is not a code review (`code-review.md`): it looks
 for behaviour that goes wrong, not for code that could be simpler.
 
 ## The goal
@@ -58,6 +58,10 @@ the hunt is over.** Don't let full test suites slow the hunt down.
   screen; the docs against the code. Every hunter gets the same brief (below). After the
   first round, a second round goes into new areas with the list of what is already known,
   so nothing is found twice.
+- **Then hunters that cut across the areas.** On 24 December 2026 three of them
+  (concurrency; our patches to Circle; long uptimes and a new user's first hour) added 30
+  findings to the ten area hunters' 155. A few were the same; most lay between two areas,
+  each sound from the inside.
 - **Hunters are read-only on the tree.** They write host harnesses in their own scratch
   folders and run them there:
   - g++ for C++ pieces taken out or included;
@@ -70,6 +74,8 @@ the hunt is over.** Don't let full test suites slow the hunt down.
 - **Be skeptical.** Read the callers before claiming a check is missing: it may be done
   further up. Mark each finding CONFIRMED (reproduced, or certain from the code with the
   path quoted) or PLAUSIBLE.
+- **Say what was looked at and found sound,** at the end of each report: the next hunt starts
+  elsewhere.
 - **Fuzz intelligently:** weight the input toward what is new or fragile, and mix
   malformed input in with valid input. Random noise alone is not enough.
 
@@ -96,6 +102,18 @@ LEFT line of what remains.
 - **Commits.** One commit per coherent fix, each with its targeted tests (the host tests
   and the QEMU tests for what changed). Group related fixes into one commit message, for
   example "Network and MIDI: fixes from the bug hunt".
+- **Fixers in parallel** (nine on 24 December 2026, about 190 findings in an afternoon): each in a
+  clone of its own, on one branch name, with a file saying which ids are done.
+  - Give a fault that several reports name to one fixer, and tell the others. Two wrote the same
+    FatFs function, and two the same GPIO native.
+  - Each needs its own scratch folder, its own `circle-stdlib/Config.mk` (a copied clone's points
+    at the old one), and a git identity.
+  - Merge their commits into one integration clone as they come, and push that somewhere safe.
+    A hash that conflicts is made again at the end, never picked.
+  - Fewer builds at once might have been quicker: the host was overloaded (a load of 30 to
+    60) and most timing tests had to be run again.
+- **Nothing in a clone changes while a suite runs there,** sources included: the SD card tests
+  compare the tree with the kernel.
 - **A regression test.** Write `tests/lua/huntN.lua`, run on the device as `test huntN`,
   which checks each fault as it would have shown. Its header lists what each section
   checks. Freeze its hash in `tests/expected/` and add it to the suite. Where it can, run
@@ -118,6 +136,74 @@ At the end, report:
 
 Record the lasting parts: what is left and the design questions in `open.md`, the
 measurements in `performance.md`, the hunt itself in a line or two of `history.md`.
+
+## What finds bugs
+
+What worked, with what each found on 24 December 2026.
+
+**Where to look**
+
+- **Our newest code first, and the last hunt's fixes above all.** The worst faults were
+  ours, and days old at most: a USB fix that halted the Pi at a USB MIDI keyboard's first
+  message, an FTP time limit that left a half-closed listener to halt it, a tidying that
+  left out every display's start sequence. Read a fix as harshly as the fault it was for.
+- **What happens after the failure.** Detecting an error is usually right; the recovery has
+  often never run. For each error path, follow the next three steps: is it asked again, can
+  that work, who still holds a pointer to what went? Then do it 300 times: a request lost at
+  each unplug would have halted the Pi at about the 250th.
+- **Every `assert` and panic, as a list.** For each, ask who supplies the value. If it is a device,
+  a packet, a file or a setting, it is a halt waiting for bad luck. Circle is written for hardware
+  that works.
+- **Every wait, as a list:** what ends it if the other side never answers? Look at the order too: a
+  full reset waited for the Wi-Fi chip before it silenced the notes.
+- **A table of who resets what.** Each piece of state against panic, System Reset, performance
+  load, script unload, full reset and restart. The empty cells are the bugs (Hold, sostenuto, the
+  lower key of a mono TG, half the TG settings after a full reset).
+- **Two owners of one thing:** a pin, a lock, a global, a file's temporary name, an error stack.
+  Search for each and count who writes it.
+- **Limits in combination.** Each setting was checked by itself; the halts came from pairs (a sample
+  rate and HDMI, a clock rate and a watchdog's time, a memory reserve and the Pi's size).
+
+**How to look**
+
+- **Run the real code against a made-up world.** The best evidence came from compiling the actual
+  source on the host against a stand-in for what is beyond it: a USB controller, a lossy network, a
+  card, a Pi that boots again and again (a process a boot, its RAM and card kept in files). QEMU
+  has few faults to offer; a stand-in has any you like. Keep it as a host test (`xhci`, `tcpip`,
+  `fatfs`, `bootguard`).
+- **Try every moment, not a random one.** Cut the power at each sector write in turn; reset at each
+  yield. A window of milliseconds is found at once (a full reset during an FTP transfer to a USB
+  drive halted at 45 of 60 moments).
+- **Fuzz against a model, not for crashes.** Keep the notes that should sound beside those that do:
+  after everything is let go, nothing may be down. Add slow changes to the mix (a channel, a map, a
+  pedal, a device), as the bugs are in what changes while a key is held.
+- **Clients that behave badly in ordinary ways:** connect and leave at once, stop reading,
+  die half way, come back late. Several kinds at once halted the Pi five times in a couple
+  of minutes, one of them through our own patch. `tests/hw/netstorm.py` is those clients.
+- **Be a person.** A new user editing a setting on a PC, 20 seconds a try; a card with no LCD; a
+  first bank that fills up; a value typed with curly quotes. No fuzz finds a message that is
+  missing, or work that is lost by doing the obvious thing.
+- **Be a week.** Clocks that wrap (71.6 minutes in microseconds), sockets nobody reads, tables that
+  grow at each reload. To tell a leak from a high-water mark, run the same load several times:
+  a leak goes on falling, the other stops.
+- **Break the hardware from software.** On the Pi, `tests/hw/usbport.py` switches a USB
+  port's power off and on; send serial MIDI at the wrong baud rate; kill a client with notes
+  held. In QEMU, `tests/usbmididev.py` is a USB keyboard that fails on request.
+- **Try what the documents say.** Each promise is a test: "Undo brings them back" did not.
+
+**What misleads**
+
+- **A quiet result from the wrong place.** QEMU has no Wi-Fi, no sound DMA and a Pi 3's USB. A fix
+  that passed everything there kept the Pi off its network. List what QEMU cannot show, and take
+  each such change to the Pi as soon as it compiles, not at the end.
+- **A busy host.** With nine fixers building, tests that watch the clock failed for no
+  fault. Run the same test on the code from before: if that fails as well, it is the load.
+  Decide on an idle host.
+- **"Passed" from a test that cannot fail.** Put the fault back, or a new one, and see it caught.
+- **A difference that is expected.** After a merge, look at each changed hash's cause before
+  it is frozen. Six tests failed in the merged suite, each for a change made on purpose; but
+  one of those, scripts no longer sharing globals, is something users will meet, and had to
+  be in `docs/changes.md`.
 
 ## Classes of failure to try
 
@@ -149,6 +235,8 @@ measurements in `performance.md`, the hunt itself in a line or two of `history.m
   `tests/run-all.sh NAME` runs single tests. `qemu/run.sh -t` gives a time limit.
 - **The Pi:**
   - `tests/hw/midifuzz.py` sends MIDI fuzz through the telnet console's `raw` command.
+  - `tests/hw/netstorm.py`: badly behaved network clients. `tests/hw/usbport.py`: a USB port off
+    and on.
   - `tools/hwconsole.py` and the console's `lua <code>` run code on the device.
   - `tools/lua-sysex.py` sends scripts by SysEx.
   - `tests/hw/run-hw.sh NAME` runs a test on the device.
@@ -157,11 +245,14 @@ measurements in `performance.md`, the hunt itself in a line or two of `history.m
     the review of 23 December 2026 reboots on it (`testing.md`). Never print or overwrite
     `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of logs.
   - Telnet takes one client at a time: close one session before opening another.
+  - **When its network is dead,** serial MIDI still answers: the reboot SysEx, and Lua sent as
+    SysEx (`testing.md`). Check that this works before the first risky test, not after.
 - **The console's watchdog stops any command that runs for more than a second.** Split long
   probes into lines with `wait`.
 - **QEMU must end.** Run every QEMU test under a time limit and kill a hung one by its
-  PID, never with a `pkill -f` pattern that can match your own shell. Never run QEMU,
-  `make-sd.sh` or a build in a clone while a suite runs there.
+  PID, never with a `pkill -f` pattern that can match your own shell. The same goes for
+  waiting: `until ! pgrep -f NAME` finds itself and never ends. Wait for a line in a log,
+  or a PID. Never run QEMU, `make-sd.sh` or a build in a clone while a suite runs there.
 - **After a hang or reboot on the Pi,** check that it came back: the console answers, the
   build is the one you installed, and the settings are the ones it had. The run-hw tests
   put the settings back; ad-hoc probes must do it themselves.
@@ -192,5 +283,7 @@ Adapt this. The tree is read-only for hunters, and a suite may be using it.
 > - the consequence;
 > - the evidence;
 > - an idea for reproducing it in QEMU or on the Pi.
+>
+> Write each finding down as you go. End with what you looked at and found sound.
 >
 > Your final message: the count, and the top five.
