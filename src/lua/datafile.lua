@@ -76,10 +76,11 @@ function M.run(source, name, env, opts)
   return env
 end
 
--- A file written is put in place of the old one (M.replace) in steps:
--- the old renamed PATH.md-old, the new (PATH.md-tmp, whole) renamed PATH,
--- the old removed. A reset between the two renames leaves no PATH but its
--- .md-old: M.recover(path) puts that back (the readers here, and a bank's
+-- A file is written as PATH.md-tmp, and that, whole, put in place of the old
+-- one (M.replace) in one step: a power cut leaves PATH the old file or the
+-- new (circle-fatfs-safe.diff's f_replace). Kernels up to December 2026 did it
+-- with two renames, the old one PATH.md-old meanwhile: one of those left with
+-- no PATH is put back by M.recover(path) (the readers here, and a bank's
 -- listing, call it). (Suffixes of our own: a NAME.old is a user's. An FTP
 -- upload's, net/ftpworker.cpp, are the same.)
 M.Old = ".md-old"
@@ -138,22 +139,12 @@ end
 -- tmp (written whole) in place of path; true, or nil and an error (path
 -- is then as it was, and tmp removed)
 function M.replace(tmp, path)
-  local old = path .. M.Old
-  -- (FAT's rename does not replace: the old file goes aside first; not
-  -- a directory in its place, which the rename then fails on)
-  local had = exists(path)
-  if had then
-    os.remove(old)
-    local ok, err = os.rename(path, old)
-    if not ok then os.remove(tmp) return nil, err end
-  end
-  local ok, err = os.rename(tmp, path)
+  local lfs = package.loaded.lfs                -- (not in the host's tools: rename replaces there)
+  local ok, err = (lfs and lfs.replace or os.rename)(tmp, path)
   if not ok then
-    if had then os.rename(old, path) end
     os.remove(tmp)
     return nil, err
   end
-  if had then os.remove(old) end
   return true
 end
 

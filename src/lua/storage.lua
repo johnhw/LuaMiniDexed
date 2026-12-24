@@ -26,6 +26,9 @@ M.PollMs = 500
 M.Drives = { { device = "umsd1", volume = "USB:" }, { device = "umsd2", volume = "USB2:" },
              { device = "umsd3", volume = "USB3:" } }
 
+-- (md_fs_mount: another task, the FTP server's, is in a file there: the next poll tries again)
+local InUse = -16
+
 local state = {}                -- volume = true (mounted), false (not mountable)
 local why = {}                  -- volume = why it was not mountable
 local held = {}                 -- volume = true while a file is written there
@@ -51,19 +54,22 @@ function M.poll()
     local v = d.volume
     if present and state[v] == nil then
       local r = native.md_fs_mount(v, 1)
-      state[v] = r == 1
-      if r == 1 then
-        log("%s mounted (%s)", v, d.device)
-      else
-        why[v] = lfs.error_text(-r)
-        log.warn("%s (%s) not mounted: %s", v, d.device, why[v])
+      if r ~= InUse then
+        state[v] = r == 1
+        if r == 1 then
+          log("%s mounted (%s)", v, d.device)
+        else
+          why[v] = lfs.error_text(-r)
+          log.warn("%s (%s) not mounted: %s", v, d.device, why[v])
+        end
+        changed(v)
       end
-      changed(v)
     elseif not present and state[v] ~= nil and not held[v] then
-      if state[v] then native.md_fs_mount(v, 0) end
-      state[v], why[v] = nil, nil
-      log("%s taken out", v)
-      changed(v)
+      if not state[v] or native.md_fs_mount(v, 0) ~= InUse then
+        state[v], why[v] = nil, nil
+        log("%s taken out", v)
+        changed(v)
+      end
     end
   end
 end

@@ -18,7 +18,6 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "bulkfile.h"
-#include <fatfs/diskio.h>
 #include <string.h>
 #include <new>
 
@@ -53,34 +52,26 @@ FRESULT CBulkFile::Open (const char *pPath, uint64_t nBytes)
 	m_nNextRun = 0;
 	Rewind ();
 
-	// The room first: a file that cannot be finished is not begun
-	char Volume[16] = "SD:";
-	const char *pColon = strchr (pPath, ':');
-	if (pColon != 0 && (size_t) (pColon - pPath) < sizeof Volume - 1)
-	{
-		memcpy (Volume, pPath, pColon - pPath + 1);
-		Volume[pColon - pPath + 1] = '\0';
-	}
-	DWORD nFree;
-	FATFS *pFS;
-	FRESULT r = f_getfree (Volume, &nFree, &pFS);
-	if (r != FR_OK)
-	{
-		return r;
-	}
-	uint64_t nClusterBytes = (uint64_t) pFS->csize * SectorBytes;
-	// (the clusters, and one more for the folder's entry if it grows)
-	if ((nBytes + nClusterBytes - 1) / nClusterBytes + 1 > nFree)
-	{
-		return FR_DENIED;
-	}
-
-	r = f_open (&m_File, pPath, FA_WRITE | FA_CREATE_ALWAYS);
+	FRESULT r = f_open (&m_File, pPath, FA_WRITE | FA_CREATE_ALWAYS);
 	if (r != FR_OK)
 	{
 		return r;
 	}
 	m_bOpen = true;
+
+	// The room: a file that cannot be finished is not begun. (If the volume
+	// does not know its free clusters, as some are formatted, f_getfree would
+	// read its whole FAT at once, 10 s on a large drive: Reserve finds out
+	// then.)
+	const FATFS *pFS = m_File.obj.fs;
+	uint64_t nClusterBytes = (uint64_t) pFS->csize * SectorBytes;
+	// (the clusters, and one more for the folder's entry if it grows)
+	if (   pFS->free_clst <= pFS->n_fatent - 2
+	    && (nBytes + nClusterBytes - 1) / nClusterBytes + 1 > pFS->free_clst)
+	{
+		Abort ();
+		return FR_DENIED;
+	}
 	m_nTarget = nBytes;
 	m_nReserved = 0;
 	m_Phase = nBytes > 0 ? PhaseFind : PhaseReady;
@@ -108,8 +99,12 @@ int CBulkFile::Reserve (void)
 		// One run if the volume has it: only found (the 0), the chain
 		// below then begins there. (None, or an error: the chain as it
 		// comes, and it tells.) f_expand would make the whole chain at
-		// once: seconds, with small clusters
-		f_expand (&m_File, (FSIZE_t) m_nTarget, 0);
+		// once: seconds, with small clusters. Not looked for in a very
+		// large FAT, which it might read to its end in this one step
+		if (m_File.obj.fs->fs_type == FS_EXFAT || m_File.obj.fs->fsize <= MaxFindSectors)
+		{
+			f_expand (&m_File, (FSIZE_t) m_nTarget, 0);
+		}
 		m_Phase = PhaseChain;
 
 		return 0;
@@ -224,6 +219,7 @@ bool CBulkFile::NextRun (uint64_t *pSector, uint64_t *pSectors)
 
 bool CBulkFile::WriteSectors (uint64_t nSector, const void *pData, unsigned nCount)
 {
-	// (through diskio's sector cache, which takes the new contents)
-	return disk_write (m_File.obj.fs->pdrv, (const BYTE *) pData, (LBA_t) nSector, nCount) == RES_OK;
+	// (through diskio's sector cache, which takes the new contents; under the
+	// volume's lock: another task's transfer, FTP's, may be running)
+	return f_write_sectors (&m_File, pData, (LBA_t) nSector, nCount) == FR_OK;
 }

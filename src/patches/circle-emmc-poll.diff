@@ -1,12 +1,29 @@
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
-index 86d7d6db..cc0c7b5c 100644
+index e0d10a6..3d06a7a 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
-@@ -1757,7 +1757,7 @@ int CEMMCDevice::CardReset (void)
+@@ -1708,6 +1708,7 @@ int CEMMCDevice::CardReset (void)
+ 
+ 	// Call initialization ACMD41
+ 	int card_is_busy = 1;
++	unsigned nBusyStart = CTimer::GetClockTicks ();	// MiniDexed
+ 	while (card_is_busy)
+ 	{
+ 		u32 v2_flags = 0;
+@@ -1760,7 +1761,16 @@ int CEMMCDevice::CardReset (void)
  #ifdef EMMC_DEBUG2
  			LogWrite (LogDebug, "Card is busy, retrying");
  #endif
 -			usDelay (500000);
++			// MiniDexed: 2 s at most (a card has 1 s, by the SD
++			// specification): one that never gets ready held the main
++			// loop until the hardware watchdog restarted the Pi
++			if (CTimer::GetClockTicks () - nBusyStart >= 2 * CLOCKHZ)
++			{
++				LogWrite (LogError, "Card is busy: given up");
++
++				return -1;
++			}
 +			usDelay (10000);	// MiniDexed: was 500 ms (boot time)
  		}
  	}

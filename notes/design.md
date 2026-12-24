@@ -106,6 +106,9 @@ what a file means) is Lua's.
 - A full reset closes the Lua state and boots it again as at power on (0.3 s on a Pi 4);
   the network and the console carry over.
 - Lua's memory is capped below C++'s heap; running out restarts the Pi cleanly.
+- A file saved or uploaded takes the old one's place in one step (`f_replace`,
+  `upstream_patches.md`): a power cut leaves the old one or the new. A reboot asked for waits
+  for the FTP server's write in progress.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
   one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
 - The boot-loop guard (`support/bootguard.h`): a halt restarts the Pi after 2 s, its

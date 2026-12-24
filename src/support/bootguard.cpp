@@ -414,6 +414,14 @@ void CBootGuard::Reboot (const char *pReason)
 		{
 			CScheduler::Get ()->Yield ();
 		}
+		// What another task does with a volume (FTP's) done first: cut
+		// part way, it is as a power cut. (No task gives way between a
+		// look and the next one, nor from here to the reboot)
+		while (   (ff_mutex_busy (0) || ff_mutex_busy (1) || ff_mutex_busy (2) || ff_mutex_busy (3))
+		       && pTimer->GetTicks () - nStart < HZ * 3)
+		{
+			CScheduler::Get ()->Yield ();
+		}
 	}
 	reboot ();
 }

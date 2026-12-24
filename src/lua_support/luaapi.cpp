@@ -33,6 +33,7 @@
 #include <circle/timer.h>
 #include <circle/string.h>
 #include <fatfs/ff.h>
+#include <fatfs/diskio.h>
 #include <assert.h>
 #include <string.h>
 #include <stdarg.h>
@@ -690,7 +691,8 @@ int md_fs_dir_open (const char *pPath)
 	return -1;
 }
 
-// Returns 1 and the next entry, or 0 at the end of the directory
+// Returns 1 and the next entry, 0 at the end of the directory, or FatFs's
+// error negated: what was listed is not all there is
 int md_fs_dir_next (int nHandle, md_fileinfo *pInfo)
 {
 	if (nHandle < 0 || nHandle >= (int) MaxOpenDirs || !s_bDirOpen[nHandle] || pInfo == 0)
@@ -699,8 +701,12 @@ int md_fs_dir_next (int nHandle, md_fileinfo *pInfo)
 	}
 
 	FILINFO FileInfo;
-	if (   f_readdir (&s_Dirs[nHandle], &FileInfo) != FR_OK
-	    || FileInfo.fname[0] == '\0')
+	FRESULT Result = f_readdir (&s_Dirs[nHandle], &FileInfo);
+	if (Result != FR_OK)
+	{
+		return -(int) Result;
+	}
+	if (FileInfo.fname[0] == '\0')
 	{
 		return 0;
 	}
@@ -759,6 +765,11 @@ int md_fs_unlink (const char *pPath)
 	return pPath != 0 ? FSResult (f_unlink (pPath)) : -FR_INVALID_NAME;
 }
 
+int md_fs_replace (const char *pTemp, const char *pPath)
+{
+	return pTemp != 0 && pPath != 0 ? FSResult (f_replace (pTemp, pPath)) : -FR_INVALID_NAME;
+}
+
 // The files others wrote or deleted, for Lua (lua/live.lua): a queue the
 // FTP server fills. It and the main loop run on core 0, as tasks of
 // Circle's scheduler, which switches only where a task yields: neither
@@ -813,6 +824,13 @@ int md_fs_mount (const char *pVolume, int bMount)
 	{
 		if (strcmp (pVolume, Names[i]) == 0)
 		{
+			// Mounted already, its drive still in (Lua has started again):
+			// left as it is, as a recording may be being saved there
+			if (   bMount && s_USBVolume[i].fs_type != 0
+			    && !(disk_status (s_USBVolume[i].pdrv) & STA_NOINIT))
+			{
+				return 1;
+			}
 			return FSResult (bMount ? f_mount (&s_USBVolume[i], Names[i], 1)
 						: f_mount (0, Names[i], 0));
 		}

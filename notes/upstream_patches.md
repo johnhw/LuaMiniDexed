@@ -22,7 +22,7 @@ applies and still does what it says.
 |---|---|---|---|
 | `luajit-baremetal.diff` | LuaJIT | executable memory supplied by the kernel; a floor for the C stack; the watchdog can stop a pattern match | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask; recursion through C ran off the stack (no guard page), and a match that backtracks for ever runs in C, where the watchdog's hook never does |
 | `circle-emmc-highspeed.diff` | Circle | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` (`core/circle_stdlib_app.h`); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written (`notes/recording.md`, step 1) |
-| `circle-emmc-poll.diff` | Circle | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
+| `circle-emmc-poll.diff` | Circle | the SD card polled every 10 ms while it starts, for 2 s at most | boot time: Circle waited 500 ms a poll; and for ever, in the main loop, for a card that fails while playing and never gets ready |
 | `circle-tcp-ack.diff` | Circle | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
 | `circle-sound-underruns.diff` | Circle | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
 | `circle-log-lines.diff` | Circle | `CLogger::RegisterLineHandler`: each log line handed over with its severity and source | the HDMI console shows the log in panes, coloured by severity; Circle's logger offered only the text written to its device |
@@ -44,6 +44,7 @@ applies and still does what it says.
 | `circle-fatfs-cache.diff` | Circle | a cache of the single sectors FatFs reads one at a time | listing folders of banks and performances read the same sectors again and again |
 | `circle-fatfs-bulk.diff` | Circle | FatFs's fast seek (`FF_USE_FASTSEEK`), `f_expand` (`FF_USE_EXPAND`) and exFAT (`FF_FS_EXFAT`: USB drives of 64 GB and more) | recordings are written a run of clusters at a time straight to the card (`support/bulkfile.cpp`): `f_write` stops each write at a cluster's end, 0.4 MB/s on a card with 512-byte clusters against 12-15 (`notes/recording.md`, step 1) |
 | `circle-fatfs-lock.diff` | Circle | FatFs's file lock (`FF_FS_LOCK`) | FTP and Lua could remove, rename or write a file the other had open |
+| `circle-fatfs-safe.diff` | Circle | `f_replace` (a file put in place of another, a power cut leaving one or the other); `f_unlink` leaves clusters that another name in the folder has; a chain freed in pieces; `f_close` closes after an error too; `f_write_sectors`; a volume not unmounted while a task is in it; a transfer buffer a volume | a power cut inside `f_rename` left two names on one file's clusters, and the clean-up freed the live file's (below) |
 | `circle-accept-timeout.diff` | Circle | `CSocket::AcceptWithTimeout` | a listener could not be given up; the telnet console checks a new client without waiting for ever (NET-16) |
 | `circle-tcp-fin.diff` | Circle | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |
 | `circle-tcp-window.diff` | Circle | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
@@ -155,13 +156,42 @@ match `qemu/build.sh`):
 ### `circle-emmc-poll.diff`: the SD card polled every 10 ms
 
 **What:** while the card is still busy starting (ACMD41), Circle's SD driver waits
-10 ms between polls instead of 500 ms. This matches what Linux does.
+10 ms between polls instead of 500 ms. This matches what Linux does. It gives up after
+2 s (the SD specification gives a card 1 s): a card reset after an error, which never got
+ready, held the main loop until the hardware watchdog restarted the Pi.
 
 **Why:** boot time. Together with `NO_CALIBRATE_DELAY`, the kernel's own start-up before
 Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready at
 1.23 s after reset instead of 1.96 s.
 
 **Checked by:** boot marks (`SD:/bootmarks.txt`) on the Pi 4.
+
+### `circle-fatfs-safe.diff`: files over power cuts, errors and other tasks
+
+**What**, in FatFs (`ff.c`) and its glue (`ffsystem.cpp`, `diskio.cpp`):
+
+- **`f_replace (tmp, path)`:** `tmp`, written and closed, in place of `path` (or of none). The
+  order of the writes is the point: `tmp`'s name goes first, then `path`'s entry gets
+  its clusters and size (one sector), then the old file's clusters are freed. A power cut
+  at any write leaves `path` the old file or the new, never two names on one chain; at worst
+  some clusters that no name has. Every save (`datafile.replace`, `lfs.replace`) and FTP's
+  uploads use it. On exFAT (USB drives) an entry crossing two sectors can still be cut in two.
+- **`f_unlink`** looks for another name in the folder with the same first cluster, and then
+  removes only the name: what a cut `f_rename` leaves (FTP's RNTO, a rename by a script, an older kernel).
+- **A removed file's chain is freed in pieces** of 4096 clusters, the volume's lock let go
+  between: 200 MB of 512-byte clusters is about 10000 sectors, seconds, in which the main loop
+  could open no file.
+- **`f_close`** closes the file though its last write failed: it stayed locked (`FF_FS_LOCK`)
+  until the reboot, and could not be saved again.
+- **`f_write_sectors`:** a recording's writes straight to the device, under the volume's lock
+  (FTP's transfers were in the driver at the same time), and refused once the volume is
+  mounted anew.
+- **`f_mount`** gives `FR_LOCKED` while a task is in the volume, or waits for it: it deleted the
+  mutex that task held (a halt).
+- One buffer for unaligned transfers for each volume, not one for all.
+
+**Checked by:** `tests/host/fatfs` (a cut after every sector written, in 40 folder layouts, on
+FAT16, FAT32 and exFAT; an error at each write; the locks), `test hunt5-files`.
 
 ### `circle-tcp-ack.diff`: a 1-byte ACK counted
 

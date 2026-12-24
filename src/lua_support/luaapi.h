@@ -278,11 +278,14 @@ extern "C"
 									\
 	/* Files and directories (luaapi.cpp), paths like "SD:/dir" */	\
 	X (int, md_fs_dir_open, (const char *pPath))			\
+	/* md_fs_dir_next: 1, 0 at the folder's end, or -FRESULT (it cannot */ \
+	/* be read to its end) */					\
 	X (int, md_fs_dir_next, (int nHandle, md_fileinfo *pInfo))	\
 	X (void, md_fs_dir_close, (int nHandle))			\
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
 	/* A USB drive's volume ("USB:", "USB2:", "USB3:": umsd1-3) mounted */ \
-	/* (bMount) or let go (after it is taken out): 1, or -FRESULT */ \
+	/* (bMount; 1 if it is already) or let go (after it is taken out): */ \
+	/* 1, or -FRESULT (-16, FR_LOCKED: a task is using it: try again) */ \
 	X (int, md_fs_mount, (const char *pVolume, int bMount)) \
 	/* The SD card's bus clock in MHz: 50 with cmdline.txt's sdfast=1 and */ \
 	/* a card that can, else 25; 0: no card */ \
@@ -290,6 +293,9 @@ extern "C"
 	/* mkdir, unlink: 1, or < 0: FatFs's error (FRESULT), negated */ \
 	X (int, md_fs_mkdir, (const char *pPath))			\
 	X (int, md_fs_unlink, (const char *pPath))			\
+	/* The file pTemp, whole and closed, in place of pPath (or of none): */ \
+	/* a power cut leaves pPath the old one or the new. 1, or -FRESULT */ \
+	X (int, md_fs_replace, (const char *pTemp, const char *pPath))	\
 	/* Files written ('w') or deleted ('d') by another part of the */ \
 	/* system (the FTP server; a rename is both): md_fs_note queues */ \
 	/* one, md_fs_changed takes the oldest (0: none), its path in */ \
@@ -612,6 +618,8 @@ extern "C"
 	/* sample in samples since the boot). 0, or an error as */ \
 	/* md_record_info's save_error */ \
 	X (int, md_record_save, (const char *pPath, int b16, const char *pDescription, const char *pReference)) \
+	/* The file being saved ("" if none is) */ \
+	X (const char *, md_record_save_file, (void)) \
 	X (void, md_record_abort, (void)) \
 	/* A panic message (CC 120 or 123, System Reset) aborts a save */ \
 	X (void, md_record_abort_on_panic, (int bAbort)) \

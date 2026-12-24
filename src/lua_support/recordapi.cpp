@@ -217,6 +217,11 @@ int md_record_save (const char *pPath, int b16, const char *pDescription, const 
 	return Synth ()->RecordSave (pPath, b16 ? CWavSave::FormatPCM16 : CWavSave::FormatFloat32, &Broadcast);
 }
 
+const char *md_record_save_file (void)
+{
+	return Recording () != 0 && Recording ()->IsSaving () ? Recording ()->GetSavePath () : "";
+}
+
 void md_record_abort (void)
 {
 	if (Recording () != 0)

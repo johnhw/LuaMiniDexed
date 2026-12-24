@@ -82,6 +82,7 @@ public:
 
 	bool IsSaving (void) const		{ return m_Save == SaveRunning; }
 	TSave GetSave (void) const		{ return m_Save; }
+	const char *GetSavePath (void) const	{ return m_File.GetPath (); }
 	int GetSaveError (void) const		{ return m_nSaveError; }
 	uint64_t GetSaveDone (void) const	{ return m_WavSave.GetBytesDone (); }
 	uint64_t GetSaveTotal (void) const	{ return m_WavSave.GetWriteBytes (); }

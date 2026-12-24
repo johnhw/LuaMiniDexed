@@ -28,11 +28,11 @@
 #include <circle/sched/task.h>
 #include <circle/string.h>
 
-// What a file's name has after it while a new one takes its place: the new
-// one, not whole yet, and the old one. lua/datafile.lua's too, which puts back
-// what a power cut left between the two renames of Store (to Lua:
-// native.constants.RecoveryTempSuffix and RecoveryOldSuffix), and nothing a
-// user names a file
+// What a new file's name has after it until it is whole and takes its place;
+// and what kernels up to December 2026 renamed the old one meanwhile.
+// lua/datafile.lua's too, which puts right what a power cut left of either (to
+// Lua: native.constants.RecoveryTempSuffix and RecoveryOldSuffix), and nothing
+// a user names a file
 constexpr char RecoveryTempSuffix[] = ".md-tmp";
 constexpr char RecoveryOldSuffix[] = ".md-old";
 

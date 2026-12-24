@@ -7,6 +7,8 @@
 -- attributes in one pass, and attribute tables have the FAT attribute bits
 -- (attrib) and the 8.3 name (altname, "" if the same as the name);
 -- lfs.mkdirs(path) makes a directory and those above it that are missing;
+-- lfs.replace(tmp, path) puts the file tmp in place of path, or of none
+-- (datafile.replace), so that a power cut leaves one or the other;
 -- lfs.error_text(code) a FatFs error code's (FRESULT's) text.
 --
 -- A card can stall a write for a second: that is not Lua stuck. After each
@@ -32,7 +34,7 @@ local function after(...) kick() return ... end
 -- The natives used here, each followed by a watchdog kick
 local native = {}
 for _, name in ipairs { "md_fs_dir_open", "md_fs_dir_next", "md_fs_dir_close",
-      "md_fs_stat", "md_fs_mkdir", "md_fs_unlink" } do
+      "md_fs_stat", "md_fs_mkdir", "md_fs_unlink", "md_fs_replace" } do
   local fn = real[name]
   native[name] = function(...) return after(fn(...)) end
 end
@@ -125,7 +127,9 @@ end
 -- ".."): what(entry) for each; an error if it cannot be opened (level 2:
 -- dir and entries tail-call this). The entries are read at once and the
 -- directory closed: a loop left part way (break, an error) keeps no handle
--- (C++ has only a few).
+-- (C++ has only a few). If the card fails part way, the loop has the entries
+-- read until then, and an error at its end: that they are all there is would
+-- not be true.
 local function iterate(path, what)
   local handle = native.md_fs_dir_open(path)
   if handle < 0 then
@@ -133,9 +137,12 @@ local function iterate(path, what)
   end
   local entry = ffi.new("md_fileinfo")
   local list = {}
+  local r
   local ok, err = pcall(function()
-    while native.md_fs_dir_next(handle, entry) ~= 0 do
+    r = native.md_fs_dir_next(handle, entry)
+    while r == 1 do
       list[#list + 1] = { what(entry) }
+      r = native.md_fs_dir_next(handle, entry)
     end
   end)
   native.md_fs_dir_close(handle)
@@ -145,6 +152,7 @@ local function iterate(path, what)
     i = i + 1
     local e = list[i]
     if e then return e[1], e[2] end
+    if r < 0 then error(("%s: not read to its end: %s"):format(path, M.error_text(-r)), 0) end
   end
 end
 
@@ -183,6 +191,12 @@ function M.rmdir(path)
   local why = card.refusal(path)
   if why then return nil, why, 10 end
   return result(native.md_fs_unlink(path), path)
+end
+
+function M.replace(tmp, path)
+  local why = card.refusal(path)
+  if why then return nil, why, 10 end
+  return result(native.md_fs_replace(tmp, path), path)
 end
 
 -- lfs.mkdirs(path): path and the directories above it that are missing
