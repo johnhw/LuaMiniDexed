@@ -1,0 +1,69 @@
+diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
+index 1677a11..2582eaa 100644
+--- a/addon/SDCard/emmc.cpp
++++ b/addon/SDCard/emmc.cpp
+@@ -1717,8 +1717,16 @@ int CEMMCDevice::CardReset (void)
+ 
+ 	// Call initialization ACMD41
+ 	int card_is_busy = 1;
++	unsigned tries = 200;		// MiniDexed: 2 s (the card has 1 s): it waited for ever
+ 	while (card_is_busy)
+ 	{
++		if (tries-- == 0)
++		{
++			LogWrite (LogError, "The card does not get ready");
++
++			return -1;
++		}
++
+ 		u32 v2_flags = 0;
+ 		if (v2_later)
+ 		{
+@@ -2113,6 +2121,11 @@ int CEMMCDevice::CardReset (void)
+ 				{
+ 					LogWrite (LogError, "Switch to %s mode failed", m_card_supports_18v ? "SDR25" : "High Speed");
+ 				}
++				else if ((cmd6_resp[16] & 0x0F) != 1)	// Group 1's function now
++				{
++					// MiniDexed: it may refuse: its clock stays as it is
++					LogWrite (LogWarning, "The card did not switch to high speed");
++				}
+ 				else
+ 				{
+ 					// Success; switch clock to 50MHz
+@@ -2341,7 +2354,7 @@ int CEMMCDevice::EnsureDataMode (void)
+ 			return -1;
+ 		}
+ 	}
+-	else if (cur_state == 5)
++	else if (cur_state == 5 || cur_state == 6)	// MiniDexed: 6, receiving data, too
+ 	{
+ 		// In the data transfer state - cancel the transmission
+ 		if(!IssueCommand (STOP_TRANSMISSION, 0))
+@@ -2450,9 +2463,25 @@ int CEMMCDevice::DoDataCommand (int is_write, u8 *buf, size_t buf_size, u32 bloc
+ 
+ 	int retry_count = 0;
+ 	int max_retries = 3;
++	const u32 blocks_to_transfer = m_blocks_to_transfer;
+ 	while (retry_count < max_retries)
+ 	{
+-		if (IssueCommand (command, block_no, 5000000))
++		// MiniDexed: after an error the card may still be in the transfer, and
++		// refuses the command: it is stopped first, the lines reset (each
++		// error of a transfer of several blocks failed all three tries)
++		boolean ready = TRUE;
++		if (retry_count > 0)
++		{
++#ifndef USE_SDHOST
++			ResetCmd ();
++			ResetDat ();
++#endif
++			ready = EnsureDataMode () == 0;
++			m_buf = buf;		// (a card reset uses these)
++			m_blocks_to_transfer = blocks_to_transfer;
++		}
++
++		if (ready && IssueCommand (command, block_no, 5000000))
+ 		{
+ 			break;
+ 		}
