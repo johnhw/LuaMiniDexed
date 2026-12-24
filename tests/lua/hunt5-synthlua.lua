@@ -8,6 +8,16 @@
 --                  was applied over it, its source still
 --   setting        what a route moves in steps is stored, dumped, captured,
 --                  stepped and set as its setting
+--   program        a bank select and program change on the performance
+--                  channel, together, load that bank's performance
+--   load           a performance whose response has a point left out, and a
+--                  section that fails: the rest is loaded all the same; one
+--                  that fails before it is applied leaves the current one's file
+--   checkpoint     one asked for while a performance loads has all of it
+--   panic          loading a performance is no MIDI panic (which stops the
+--                  saving of a recording)
+--   delete         the current performance deleted, in a bank with no number
+--                  1: the bank's first is loaded; the last one: none is
 --
 -- Puts the performance back as it was.
 
@@ -15,7 +25,10 @@ local N = require "native"
 local S = require "synth"
 local config = require "config"
 local curves = require "curves"
+local datafile = require "datafile"
+local lfs = require "lfs"
 local modmatrix = require "modmatrix"
+local perffile = require "perffile"
 local performance = require "performance"
 local hash = require "tests.hash"
 
@@ -122,8 +135,124 @@ function M.run(log)
     modmatrix.remove(r)
   end)
 
+  -- Two banks of performances: { [bank] = { [number] = a TG's settings } }
+  local Banks = {
+    [120] = { "volume = 11", "volume = 12" },
+    [121] = { [3] = "volume = 23", [7] = "volume = 27, response = { velocity = { nil, { 127, 127 } } }" },
+  }
+  local function dir(b) return ("SD:/performance/%03d_Hunt5"):format(b) end
+  local function file(b, n) return ("%s/%06d_P%d.lua"):format(dir(b), n, n) end
+  local function volumes()
+    local t = {}
+    for tg = 1, math.min(N.md_tg_count(), 4) do t[tg] = S.get(tg, "volume") end
+    return t[1] == t[#t] and t[1] or table.concat(t, " ")
+  end
+  local channel = performance.select_channel()
+  section("banks", function()
+    for b, list in pairs(Banks) do
+      lfs.mkdirs(dir(b))
+      for n, tg in pairs(list) do
+        local f = assert(io.open(file(b, n), "wb"))
+        f:write("return { tg = {", (" { channel = 1, " .. tg .. " },"):rep(N.md_tg_count()), " } }\n")
+        f:close()
+      end
+    end
+    performance.start(config.current)
+    performance.state.select_channel = 16
+    performance.choose_bank(120)
+    settle()
+    performance.program(1)
+    settle()
+    check("program: a performance", volumes(), 12)
+  end)
+
+  section("program", function()
+    performance.choose_bank(121)
+    performance.program(6)
+    settle()
+    check("program: with its bank select", performance.where().path, file(121, 7))
+    check("load: a point left out", volumes(), 27)
+  end)
+
+  section("load", function()
+    table.insert(performance.Sections, 1, { "hunt5", apply = function() error("hunt5: meant", 0) end,
+                                             gather = function() end })
+    local ok, err = pcall(function()
+      performance.choose_bank(120)
+      performance.program(0)
+      settle()
+    end)
+    table.remove(performance.Sections, 1)
+    check("load: a section that fails", ok and volumes() or err, 11)
+    local parse = perffile.parse
+    perffile.parse = function() error("hunt5: meant", 0) end
+    performance.program(1)
+    settle()
+    perffile.parse = parse
+    check("load: one that fails is not the current one", performance.where().path, file(120, 1))
+    check("load: nor applied", volumes(), 11)
+  end)
+
+  section("checkpoint", function()
+    local checkpoint = require "checkpoint"
+    performance.program(1)
+    local tg = 1
+    local set = S.Bindings[1].set
+    S.Bindings[1].set = function(...)           -- (asked for part way: at TG 2)
+      if tg and (...) == 2 then tg = nil checkpoint.save("hunt5") end
+      return set(...)
+    end
+    settle()
+    S.Bindings[1].set = set
+    passes(100)
+    require("sched").run()
+    settle()
+    local path = checkpoint.Dir .. "/hunt5.lua"
+    local cp = datafile.run(datafile.read(path) or "return { performance = { tg = {} } }", path, {})
+    local whole = tg == nil
+    for t = 1, N.md_tg_count() do whole = whole and (cp.performance.tg[t] or {}).volume == 12 end
+    check("checkpoint: the whole performance", whole, true)
+    os.remove(path)
+  end)
+
+  section("panic", function()
+    local panic, count = N.md_midi_panic, 0
+    N.md_midi_panic = function(...) count = count + 1 return panic(...) end
+    local fade = performance.fade_ms
+    performance.fade_ms = 5
+    performance.program(0)
+    settle()
+    performance.fade_ms = fade
+    N.md_midi_panic = panic
+    check("panic: loaded", volumes(), 11)
+    check("panic: none sent", count, 0)
+  end)
+
+  section("delete", function()
+    performance.choose_bank(121)
+    performance.program(6)
+    settle()
+    performance.delete(7)
+    settle()
+    check("delete: the first is loaded", performance.where().path, file(121, 3))
+    check("delete: and plays", volumes(), 23)
+    performance.delete(3)
+    settle()
+    check("delete: the last: no file", performance.where().path, nil)
+    check("delete: Save says so", performance.save_as(false, function(ok) check("delete: not saved", ok, nil) end), true)
+    settle()
+  end)
+  for b, list in pairs(Banks) do
+    for n in pairs(list) do os.remove(file(b, n)) end
+    lfs.rmdir(dir(b))
+  end
+  performance.start(config.current)
+  performance.state.select_channel = channel
+
+  if where0.bank ~= performance.bank() then performance.bank_select(where0.bank) end
   performance.apply_table(before, where0)
   check("the performance back", settle(), true)
+  check("its file", performance.where().path, where0.path)
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())
   return failed == 0

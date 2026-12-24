@@ -62,9 +62,11 @@ function M.interpolate(points, interp)
   if type(points) ~= "table" or #points < 2 or #points > curves.MaxPoints then
     return nil, ("2 to %d points"):format(curves.MaxPoints)
   end
-  for i, p in ipairs(points) do
+  for i = 1, #points do                 -- (not ipairs: it stops at a point left out)
+    local p = points[i]
     local x, y = type(p) == "table" and p[1], type(p) == "table" and p[2]
-    if type(x) ~= "number" or type(y) ~= "number" or x < 0 or x > 127 or y < 0 or y > 127 then
+    if type(x) ~= "number" or type(y) ~= "number"
+       or not (x >= 0 and x <= 127 and y >= 0 and y <= 127) then        -- (nor NaN)
       return nil, "points: X and Y are 0-127"
     end
     if i > 1 and x <= points[i - 1][1] then return nil, "points: X must go up" end
@@ -140,7 +142,7 @@ function M.table(v)
   if type(v) ~= "table" then return nil, NotOne end
   if v.power ~= nil then
     local g = v.power
-    if type(g) ~= "number" or g <= 0 or g > 10 or #v > 0 then
+    if type(g) ~= "number" or not (g > 0 and g <= 10) or #v > 0 then    -- (nor NaN)
       return nil, "power: a number above 0, at most 10, alone"
     end
     return M.power(g)

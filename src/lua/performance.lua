@@ -593,7 +593,8 @@ local function apply_tg(t, tg)
   for _, b in ipairs(S.Bindings) do
     local values = {}
     for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
-    local _, why = b.set(t, unpack(values, 1, #b))
+    -- (one that fails is said, and does not stop the rest: half a performance)
+    local _, _, why = fault.call("performance: " .. b[1], b.set, t, unpack(values, 1, #b))
     if why and playing then
       if b[1] == "bank" then
         S.bank_select(t, 1)
@@ -623,7 +624,9 @@ local function apply(p)
     yield("apply TG")
   end
 
-  for _, section in ipairs(M.Sections) do section.apply(p[section[1]]) end
+  for _, section in ipairs(M.Sections) do
+    fault.call("performance: " .. section[1], section.apply, p[section[1]])
+  end
   -- back in if faded at all (performance.fade_ms set to 0 while it
   -- loaded left it silent)
   if native.md_fade_get() < 1 then native.md_fade_set(1, M.fade_ms) end
@@ -707,11 +710,14 @@ end
 -- were) and is logged: nil, why and true (said) then.
 local function load_current()
   st.loaded_bank = st.bank
-  local p, err = load_file(st.path)
+  local file = tostring(st.path):match("[^/]*$")
+  local ok, p, err = fault.call("performance: " .. file, load_file, st.path)
   if p then
     apply(p)
-  else
-    fault.warn(tostring(st.path):match("[^/]*$"), err)
+  elseif ok then
+    fault.warn(file, err)
+  else                                  -- (said; nothing is applied yet)
+    p, err = nil, "failed"
   end
   ensure_playable()
   if not p then return nil, err, true end
