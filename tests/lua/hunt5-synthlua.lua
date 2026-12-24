@@ -24,6 +24,8 @@
 --   master         the master compressor is a target, and its menu works
 --   detune         turned down past its lowest by a relative encoder: stays there
 --   midifile       a recording's MIDI file made in steps is the one made at once
+--   reload         the current performance loaded again as its file has it, by
+--                  the action perf_reload
 --   delete         the current performance deleted, in a bank with no number
 --                  1: the bank's first is loaded; the last one: none is
 --
@@ -334,6 +336,18 @@ function M.run(log)
     N.md_midi_panic = panic
     check("panic: loaded", volumes(), 11)
     check("panic: none sent", count, 0)
+  end)
+
+  section("reload", function()
+    performance.choose_bank(121)
+    performance.program(6)
+    settle()
+    local saved = volumes()
+    for tg = 1, N.md_tg_count() do S.set(tg, "volume", 0) end
+    require("actions").run("perf_reload")
+    settle()
+    check("reload: as its file has it", volumes(), saved)
+    check("reload: its file", performance.where().path, file(121, 7))
   end)
 
   section("delete", function()

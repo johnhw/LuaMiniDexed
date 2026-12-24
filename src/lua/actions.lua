@@ -77,6 +77,10 @@
 --   perf:N                       select performance N of the bank
 --   perf_bank:N                  select performance bank N, and its first
 --                                performance
+--   perf_reload                  load the current performance again, as it
+--                                was saved last: a way back when its volumes,
+--                                channels or limits have been left silent
+--                                (which a panic does not touch)
 --   set:PATH=V, set:PATH+N, set:PATH-N
 --                                set a value, or step it (an encoder: N
 --                                a detent). PATH: a TG setting of the
@@ -258,6 +262,10 @@ local function select_bank(n)
   end
 end
 
+local function reload_performance()
+  local ok, why = performance.reload()
+  if not ok then require("menu").message("Reload", "Not done", why) end
+end
 
 -- Recording (record.lua): what happened, or why not, on the display
 local RecordSaid = { start = "Recording", stop = "Stopped", save = "Saving", abort = "Aborting" }
@@ -303,6 +311,7 @@ builtin = {
   end,
   perf = select_performance,
   perf_bank = select_bank,
+  perf_reload = reload_performance,
   checkpoint_save = function(_, _, slot)
     local ok, err = require("checkpoint").save(slot)
     if not ok then warn("checkpoint: " .. tostring(err)) end
