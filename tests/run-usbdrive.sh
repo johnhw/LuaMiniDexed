@@ -4,7 +4,9 @@
 # QEMU with a USB drive of a FAT32 image. It is mounted as it is found
 # (USB:, the storage.changed hook, hardware.usb("storage")); a recording is
 # saved to it (record.target "auto" picks it) and read back there, then the
-# image is read on the host (mtools): the file, its size, RIFF. Then a
+# image is read on the host (mtools): the file, its size, RIFF. A second save
+# with a full reset as it begins (Lua mounted the drive again under it: the file
+# was empty) is finished, and its end said. Then a
 # drive with no file system: not mounted, the reason logged, recordings to
 # the card.
 #
@@ -20,12 +22,16 @@ truncate -s 64M "$IMG"
 mkfs.vfat -F 32 -n USBTEST "$IMG" >/dev/null || { echo "usbdrive: mkfs.vfat failed"; exit 1; }
 
 SAVE='lua local r=require("record") local n=require("native") local c=require("util").copy(require("config").current.record) c.mode, c.seconds, c.target, c.naming, c.save_on_stop = "once", 2, "auto", "basic", false r.configure({record=c}) r.start() local t=tonumber(n.md_clock_us()) while tonumber(n.md_clock_us())-t<300000 do end r.stop() local ok,p=r.save() while n.test.md_test_record_slice()==1 do end r.poll() print("USBSAVE", ok, p, r.status().state, require("lfs").attributes(p, "size"))'
+AGAIN='lua local r=require("record") local n=require("native") local c=require("util").copy(require("config").current.record) c.mode, c.seconds, c.target, c.naming, c.save_on_stop = "once", 2, "auto", "basic", false r.configure({record=c}) r.start() local t=tonumber(n.md_clock_us()) while tonumber(n.md_clock_us())-t<300000 do end r.stop() print("USBAGAIN", r.save()) n.md_system_reset(0)'
 cat > "$OUT/usbdrive.cmd" <<EOF
 lua _G.SEEN = {} require("hooks").on("storage.changed", function(v, m) _G.SEEN[#_G.SEEN + 1] = v .. "=" .. tostring(m) end)
 wait 8000
 lua local s=require("storage") print("USBSTATE", s.mounted("USB:"), (require("hardware").usb("storage")), table.concat(_G.SEEN, ","))
 $SAVE
 lua require("record").configure(require("config").current) print("USBDONE")
+$AGAIN
+wait 6000
+lua print("USBRESET", require("storage").mounted("USB:"), require("record").status().file, require("lfs").attributes("USB:/recordings/0002.wav", "size"))
 quit 0
 EOF
 
@@ -44,6 +50,7 @@ else
 	echo "usbdrive: the file on the host, its size: FAILED ($(stat -c %s "$OUT/usbdrive.wav" 2>/dev/null) bytes, the Pi said $GOT)"
 	STATUS=1
 fi
+check "a full reset as a save begins: finished" "$LOG" "USBRESET	true	USB:/recordings/0002.wav	[1-9][0-9]{4,}"
 
 # A drive with no file system
 rm -f "$IMG"
