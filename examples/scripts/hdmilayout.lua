@@ -57,8 +57,20 @@ local function effect(name)
   return function() return fx.get(name, "enabled") == 1 end
 end
 
-local keys = 0                  -- PC keyboard reports (they play without MIDI's hooks)
-hooks.on("keys", function() keys = keys + 1 end, { order = -100 })
+-- PC keyboard reports (they play without MIDI's hooks) that differ from the
+-- keyboard's last: some send the same one twice a second with nothing pressed
+local keys = 0
+local last_report = {}          -- [device] = its last one's bytes, { n = how many }
+hooks.on("keys", function(report, n, device)
+  local last = last_report[device]
+  if not last then last = { n = 0 } last_report[device] = last end
+  local same = last.n == n
+  for i = 1, n do
+    if last[i] ~= report[i - 1] then last[i], same = report[i - 1], false end
+  end
+  last.n = n
+  if not same then keys = keys + 1 end
+end, { order = -100 })
 
 local function voices()
   local n = 0

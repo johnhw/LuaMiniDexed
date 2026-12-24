@@ -17,6 +17,7 @@
 --   9. The recorder on it, in each state (record.status answered by the
 --      test): the square, the mode, the time, the bar; the file, without its
 --      volume and "recordings/"; and the oversampling in the Stats.
+--  10. A keyboard that repeats its report does not light its square.
 -- The hash covers each check's name and whether it passed.
 
 local native = require "native"
@@ -25,6 +26,7 @@ local scripts = require "scripts"
 local screen = require "screen"
 local panels = require "panels"
 local fault = require "fault"
+local hooks = require "hooks"
 local hash = require "tests.hash"
 local screentest = require "tests.screentest"
 
@@ -172,6 +174,31 @@ function M.run(log)
   record.status = status
   check(row_with("stats", "Over    1x"),
         "the oversampling: 1x")
+
+  -- 10. the Audio panel's KBD square: keys, not a keyboard's repeats of the
+  -- same report
+  local ffi = require "ffi"
+  local report = ffi.new("uint8_t[8]")
+  local function keyed(key)
+    report[2] = key
+    hooks.run("keys", report, 7, "t_ukbd")
+    panels.update(1)
+    local pane = panels.get("audio").text_pane
+    for r = 0, pane.h - 1 do
+      local text, colours = pane:read(0, r, pane.w)
+      local at = text:find("KBD", 1, true)
+      if at then return colours[at + 3] end
+    end
+  end
+  panels.update(30)
+  keyed(0)
+  panels.update(30)
+  local unlit = keyed(0)
+  check(unlit == keyed(0), "the same report again: unlit")
+  check(keyed(4) ~= unlit, "a key: lit")
+  panels.update(30)
+  check(keyed(4) == unlit, "held, the report repeated: unlit")
+  check(keyed(0) ~= unlit, "let go: lit")
   config.set(Slot, "")
 
   config.set(Slot, before)
