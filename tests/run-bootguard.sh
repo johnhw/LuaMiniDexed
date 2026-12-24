@@ -78,14 +78,17 @@ check "after a stable boot: normal" "$OUT/bootguard-state.log" "BOOTSTATE 0 0 $"
 
 # Lua that stops again and again (its third time within 10 s, in safe mode):
 # the Pi restarts by itself 10 s later, a boot that failed. The new boot says
-# so (boot.cmd: what was typed is lost)
-card
+# so (boot.cmd: what was typed is lost). (No banks nor screen: on a busy host
+# a reset with them took most of the 10 s. On a very busy one it does without: run
+# it again then)
+card screen.enabled=false
+mdeltree -i "$OUT/sd.img" ::/sysex ::/performance
 cat > "$OUT/bootguard-boot.cmd" <<'EOF2'
 lua if require("ffi").string(require("native").md_boot_reason()) ~= "" then print("RESTARTED", require("native").md_boot_level(), require("native").test.md_test_boot_unfinished()) require("console").execute("quit 0") end
 EOF2
 mmd -i "$OUT/sd.img" ::/test 2>/dev/null
 mcopy -o -i "$OUT/sd.img" "$OUT/bootguard-boot.cmd" ::/test/boot.cmd
-for _ in 1 2 3; do printf "lua require('main').loop.ticks = 'x'\nwait 500\n"; done > "$OUT/bootguard-lua.cmd"
+for _ in 1 2 3; do printf "lua require('main').loop.ticks = 'x'\nwait 50\n"; done > "$OUT/bootguard-lua.cmd"
 LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 90 "$OUT/bootguard-lua.cmd" >/dev/null || STATUS=1
 check "Lua stopped for good: said" "$OUT/bootguard-lua.log" "Lua stopped again within 10 s, in safe mode: MIDI is not played. The Pi restarts in 10 s"
 check "Lua stopped for good: the Pi restarts" "$OUT/bootguard-lua.log" "The last boot ended: Lua stopped again within 10 s, in safe mode"
