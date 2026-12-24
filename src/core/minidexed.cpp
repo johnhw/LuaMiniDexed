@@ -33,6 +33,7 @@
 #include <math.h>
 #include "arm_float_to_q23.h"
 #include "bootmark.h"
+#include "gpio.h"
 
 
 LOGMODULE ("minidexed");
@@ -690,8 +691,10 @@ void CMiniDexed::RecordSlice (void)
 	{
 		return;
 	}
+	CMIDILED::Hold (true);		// (what is played now is not heard: the LED says so)
 	if (!m_Recording.Slice (RecordSliceMicros))
 	{
+		CMIDILED::Hold (false);
 		SilenceTGs ();		// (what played on, and came in, while it saved: nothing to hang)
 		m_bMuteOutput = false;
 	}

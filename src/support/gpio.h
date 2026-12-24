@@ -53,6 +53,9 @@ public:
 
 	// The main loop: off when the flash is over
 	static void Update (void);
+
+	// Lit until let go: a recording's save, while MIDI is not played
+	static void Hold (bool bHold);
 };
 
 // Lua failed: lit for a while after an error that Lua caught (and went on),

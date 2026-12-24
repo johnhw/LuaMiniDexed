@@ -82,6 +82,7 @@ static volatile unsigned s_nFlashTicks = 0;
 static volatile unsigned s_nOffTicks = 0;
 static volatile bool s_bLit = false;
 static volatile bool s_bActiveLow = false;
+static bool s_bHeld = false;			// (Hold: the main loop only)
 
 static void SetLED (bool bLit)
 {
@@ -134,9 +135,20 @@ void CMIDILED::Trigger (void)
 	}
 }
 
+void CMIDILED::Hold (bool bHold)
+{
+	s_bHeld = bHold;
+	if (bHold)
+	{
+		EnterCritical ();
+		Trigger ();
+		LeaveCritical ();
+	}
+}
+
 void CMIDILED::Update (void)
 {
-	if (s_pLED == 0 || !s_bLit)
+	if (s_pLED == 0 || !s_bLit || s_bHeld)
 	{
 		return;
 	}
