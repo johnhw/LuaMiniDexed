@@ -10,22 +10,22 @@ wait 100
 midi bf 17 00
 wait 300
 lua show("goto")
-echo -- the move knob: one item on, Cutoff, shown at once
-encoder 1 cw
+echo -- the move knob: two items on, Cutoff, shown at once
+encoder 1 cw 2
 lua show("move cw")
 echo -- the value knob: Cutoff down 3
 encoder 2 ccw 3
 lua show("value ccw 3")
-echo -- the move knob: back two items
-encoder 1 ccw 2
-lua show("move ccw 2")
+echo -- the move knob: back three items
+encoder 1 ccw 3
+lua show("move ccw 3")
 echo -- back to the list, then the move knob: the item before highlighted, not opened
 menu back
 encoder 1 ccw
 lua show("list, move ccw")
 echo -- the value knob on Filter (a submenu): nothing
 lua menu.go("/TG1")
-lua for _ = 1, 9 do menu.event("up") end
+lua for _ = 1, 10 do menu.event("up") end
 lua show("Filter highlighted")
 encoder 2 cw
 lua show("value cw")

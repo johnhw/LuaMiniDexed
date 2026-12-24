@@ -16,6 +16,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 **What is new:**
 
 - **Sound:**
+  - **An overdrive for each TG** (`overdrive`, 0 to 40 dB): a warm saturation before the volume and the filter, with the level made up again. TG menu: Overdrive.
   - **Two more filters for each TG:** a state-variable filter and a ladder, both with drive.
   - **Morph waves** in the spirit of the CZ-101's: `czsaw`, `czsquare`, `czpulse` and `czdouble`, with `waves.define_morph` for your own.
   - **Algorithms of your own** (33-128): any arrangement, including feedback loops through several operators.

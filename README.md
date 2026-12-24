@@ -132,6 +132,7 @@ An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, o
 
 - **Tone generators:** each has its own voice, channel, key and velocity range, filter, compressor and polyphony (a pad 32 notes, a bass 4). A Pi 4 or 5 starts with 32 TGs of 32 notes, a Pi 2 or 3 with 8 of 16; these are settings, not limits. More than 16 is for layering, as MIDI has 16 channels. 64 TGs get 24 notes each, and are less tested. [TG presets](docs/configuring.md#tg-presets) pick the TGs and the sample rate by one name.
 - **Filters:** the classic lowpass, a state-variable filter (lowpass, bandpass, highpass or notch) and a ladder (1 to 4 poles). The two new ones have a drive, and self-oscillate at the top of the resonance.
+- **Overdrive:** up to 40 dB of gain into a warm saturation for each TG, before its volume and filter, with the level made up again.
 - **Effects:** a plate and a Dattorro reverb (long tails, freeze), a feedback delay, chorus, a five-band EQ, stereo width and position, and a compressor on the whole mix. Parameters are in ms, Hz and dB. Each performance can have its own, and they can be reordered.
 - **Expression:** velocity layers, response curves for velocity and each controller, poly aftertouch for each note, a delay for each TG, and [MPE](examples/scripts/mpe.lua) from a script.
 - **Microtuning** from Scala files (`.scl`, `.kbm`), and unison from one menu item.

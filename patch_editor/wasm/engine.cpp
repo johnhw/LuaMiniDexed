@@ -259,6 +259,19 @@ float ed_curve_eval (unsigned nInterp, unsigned nPoints, const float *pTimes,
 // An operator's envelope (at output level 99) and the pitch envelope, run
 // alike: Start, Step (a block: the level), Stage (0-3; 4: done), Release;
 // Level0, the level it starts from; Y, a level as the editor draws it
+struct TRatesLevels		// (as a voice has them: four rates, four levels)
+{
+	uint8_t Bytes[8];
+	TRatesLevels (const int32_t *pRates, const int32_t *pLevels)
+	{
+		for (unsigned i = 0; i < 4; i++)
+		{
+			Bytes[i] = (uint8_t) pRates[i];
+			Bytes[4 + i] = (uint8_t) pLevels[i];
+		}
+	}
+};
+
 struct TOpEG
 {
 	EnvCold Cold;
@@ -266,12 +279,11 @@ struct TOpEG
 	static int32_t Outlevel (void) { return Env::scaleoutlevel (99) << 5; }
 	void Start (const int32_t *pRates, const int32_t *pLevels)
 	{
-		EG.setCold (&Cold);
-		EG.init (pRates, pLevels, Outlevel (), 0);
+		EG.init (Cold, TRatesLevels (pRates, pLevels).Bytes, Outlevel (), 0);
 	}
-	int32_t Step (void) { return EG.getsample (); }
+	int32_t Step (void) { return EG.getsample (Cold); }
 	unsigned Stage (void) { char n; EG.getPosition (&n); return n; }
-	void Release (void) { EG.keydown (false); }
+	void Release (void) { EG.keydown (Cold, false); }
 	static int32_t Level0 (const int32_t *) { return 0; }
 	// 0 (silent) to 1 (level 99's), in the log steps the levels 0-99 are
 	static float Y (int32_t nLevel)
@@ -287,12 +299,11 @@ struct TPitchEG
 	PitchEnv EG;
 	void Start (const int32_t *pRates, const int32_t *pLevels)
 	{
-		EG.setCold (&Cold);
-		EG.set (pRates, pLevels);
+		EG.set (Cold, TRatesLevels (pRates, pLevels).Bytes);
 	}
-	int32_t Step (void) { return EG.getsample (); }
+	int32_t Step (void) { return EG.getsample (Cold); }
 	unsigned Stage (void) { char n; EG.getPosition (&n); return n; }
-	void Release (void) { EG.keydown (false); }
+	void Release (void) { EG.keydown (Cold, false); }
 	static int32_t Level0 (const int32_t *pLevels) { return pitchenv_tab[pLevels[3]] << 19; }
 	static float Y (int32_t nLevel) { return nLevel / (128.0f * (1 << 19)); }	// (-1..1: 4 octaves)
 };

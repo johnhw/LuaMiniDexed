@@ -230,6 +230,7 @@ M.Looks = {
     p.max = synth.get(tg, "note_filter.every") - 1
     return p
   end },
+  overdrive = { format = F.db },
   ["compressor.pre_gain"] = { format = F.db }, ["compressor.threshold"] = { format = F.db },
   ["compressor.ratio"] = { format = F.ratio }, ["compressor.attack"] = { format = F.ms },
   ["compressor.release"] = { step = 10, format = F.ms },
@@ -391,6 +392,7 @@ M.Menus = {
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Volume", "volume" },
     { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
     { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune" },
+    { "Overdrive", "overdrive" },
     { "Cutoff", "cutoff" }, { "Resonance", "resonance" }, { "Filter", menu = "filter" },
     { "Pitch Bend", menu = "pitch_bend" }, { "Portamento", menu = "portamento" },
     { "Poly/Mono", "mono" }, { "Polyphony", "polyphony" }, { "Phase", "phase" },

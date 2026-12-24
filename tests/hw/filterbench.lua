@@ -21,6 +21,9 @@ local cases = {         -- name, mode, cutoff, resonance, drive, output/poles
   { "ladder 4", 2, 60, 50, 0, 4 },
   { "ladder 4 drive", 2, 60, 50, 50, 4 },
   { "ladder 2 osc", 2, 60, 99, 50, 2 },
+  { "overdrive off", 3, 0, 0, 0, 0 },
+  { "overdrive 20", 3, 0, 0, 20, 0 },
+  { "overdrive 40", 3, 0, 0, 40, 0 },
 }
 for _, c in ipairs(cases) do
   local best = math.huge

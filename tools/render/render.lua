@@ -122,7 +122,7 @@ local Settings = { "volume", "pan", "detune", "cutoff", "resonance", "reverb_sen
        "compressor.threshold", "compressor.ratio", "compressor.attack", "compressor.release",
        "mono", "polyphony", "pitch_bend.range", "portamento.time", "mod_wheel.range",
        "aftertouch.range", "phase", "filter.mode", "filter.drive", "filter.output",
-       "filter.poles" }
+       "filter.poles", "overdrive" }
 local function get(t, path)
   for part in path:gmatch("[^.]+") do
     if type(t) ~= "table" then return nil end

@@ -1285,6 +1285,7 @@ with its range. The useful ones:
 | `channel` | 1-16, `"omni"` or `"off"`. Changed while keys or pedals hold notes (also by Omni Off, CC 124): those notes end |
 | `device` | The MIDI inputs the TG plays from: `"umidi1"`, or a list such as `"umidi1,ttyS1"`. Not set: any input. TG menu: Device. |
 | `volume`, `pan`, `detune`, `cutoff`, `resonance`, `reverb_send` | Mix and tone. `pan` is 0 (left) to 127 (right), 64 the centre. |
+| `overdrive` | 0-40 dB of gain into a warm, tube-like saturation, before the TG's volume and filter. 0 (the default) is off, the sound untouched. About 10 warms the loud notes, 20 is well overdriven, 40 is fuzz. The level is made up again, so it changes the tone more than the loudness; soft voices still come up, and loud chords come down. It is one for the whole TG: the notes of a chord growl against each other, as through a guitar amplifier. Volume and expression (CC 7 and 11) don't change the drive; velocity does. TG menu: Overdrive. |
 | `filter = { mode = "ladder", drive = 30, poles = 4 }` | The TG's filter, after `cutoff` and `resonance` (0-99). `mode`: `"classic"` (the default, the filter as it always was: a 4-pole lowpass, off at cutoff 99); `"svf"`, a 2-pole state-variable filter whose resonance is held back as its level rises; `"ladder"`, four 1-pole lowpasses with a saturator in the resonance loop. Cutoff and resonance work alike in each, so a TG sounds much the same when its mode changes; in `svf` and `ladder` the top few steps of resonance (about 97-99) self-oscillate, at a level held by the filter. `drive` (0-99): `svf`, how much the level tames the resonance; `ladder`, how hard the input saturates (louder and grittier); 0 is linear but for that self-oscillation. `output` (`svf`): `"lowpass"` (the default), `"bandpass"`, `"highpass"` or `"notch"`. `poles` (`ladder`): 4 (the default, -24 dB an octave), 3, 2 or 1 (-6). The filter is one for the whole TG, not one a note; `svf` and `ladder` cost a little more than `classic`, which costs nothing at cutoff 99. TG menu: Filter. |
 | `delay_send` | 0-99: how much of the TG goes to the delay (default 50) |
 | `compressor = { enabled = true, threshold = -20, ratio = 5, attack = 5, release = 200, pre_gain = 0 }` | The TG's compressor (these are the defaults): on or off; the threshold in dBFS (-60 to 0); the ratio (1-20, 1 is none); the attack (1-1000 ms) and release (10-5000 ms); a gain before it in dB (-24 to 24). The master compressor (see [Effects](#effects)) has the same settings. TG menu: Compressor. |
@@ -1540,6 +1541,7 @@ Targets have the same names everywhere: in a performance file, the CC map, MIDI 
 and a route.
 
 - **Per TG**, in the units a performance file has: `cutoff`, `resonance`, `filter.drive`,
+  `overdrive` (0-40 dB),
   `reverb_send`, `delay_send` (0-99), `volume`, `pan` (0-127), `detune` (cents),
   `portamento.time`, `pitch_bend.range`, `mod_wheel.range`, `polyphony` and the other
   numeric TG settings; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`

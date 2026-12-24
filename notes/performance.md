@@ -64,6 +64,10 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
   28%, a loop through three operators 45%, two such loops 58%, morphs on every operator 83%
   at the peak against 61% for one table. Each wave: `waves.md` §8.
 - **Filters** (ns a sample for a TG): off 9, `classic` 136, `svf` 56, `ladder` 85.
+- **The overdrive:** 46 ns a sample for a TG, whatever the drive; one test a chunk when off.
+  Every TG at +30 dB, the worst chunk: 16 × 32, 27% (25% without); 64 × 24, 78% (74%). It is
+  about 50 instructions a sample and takes 70 cycles, so it waits more than it works: the
+  level's follower, sample by sample, inside the curve's loop is the likely place.
 - **Switching the delay on** clears its line, 0.3 ms in one chunk.
 
 ## Latency, boot and memory

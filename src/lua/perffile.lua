@@ -76,6 +76,7 @@ M.tg_schema = {
   { "volume", "number", 100, min = 0, max = 127 },
   { "pan", "number", 64, min = 0, max = 127, doc = "0 left, 64 centre, 127 right" },
   { "detune", "number", 0, min = -99, max = 99, doc = "cents" },
+  { "overdrive", "number", 0, min = 0, max = 40, doc = "dB of gain into a warm saturation, on the TG's notes together, before its volume and filter; the level is made up again; 0: off" },
   { "cutoff", "number", 99, min = 0, max = 99 },
   { "resonance", "number", 0, min = 0, max = 99 },
   { "filter.mode", "choice", "classic", choices = { "classic", "svf", "ladder" }, doc = "the filter: \"classic\" (the OB-Xd's 4-pole lowpass, as before), \"svf\" (a state-variable filter whose resonance is held by the level) or \"ladder\" (four poles with a saturator in the resonance loop); cutoff and resonance work alike in each" },

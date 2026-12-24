@@ -378,6 +378,18 @@ test('a morph wave plays: the sine at mix 0, its shape at 99', async () => {
 	assert.ok(diff(m99.out, sine) > 0.2, `mix 99: not the sine (${diff(m99.out, sine)})`);
 });
 
+test('the overdrive: sent, heard, and its level made up', async () => {
+	const off = await oneOp(() => {});
+	const zero = await oneOp(e => { e.tg[0].overdrive = 0; });
+	const on = await oneOp(e => { e.tg[0].overdrive = 20; });
+	const sent = r => r.calls('ed_tg_param').filter(c => c[1] === 0 && c[2] === param('overdrive')).map(c => c[3]);
+	assert.deepEqual(sent(on.r), [20]);
+	assert.equal(diff(zero.out, off.out), 0, '0 dB: the same samples');
+	assert.ok(diff(on.out, off.out) > 0.1, `20 dB: not the same (${diff(on.out, off.out)})`);
+	const louder = 20 * Math.log10(rms(on.out) / rms(off.out));
+	assert.ok(Math.abs(louder) < 8, `about as loud (${louder} dB)`);
+});
+
 test('the filter modes: sent, and heard', async () => {
 	const f = filter => e => Object.assign(e.tg[0], { cutoff: 40, resonance: 60 }, filter ? { filter } : {});
 	const classic = await oneOp(f(null));

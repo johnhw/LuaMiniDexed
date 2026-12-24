@@ -78,6 +78,7 @@
       {
         "title": "Filter", "schema": "tg", "root": "tg.{tg}", "area": "tg",
         "items": [
+          { "path": "overdrive", "label": "Overdrive (dB)" },
           { "path": "filter.mode", "label": "Mode" },
           { "row": [ "cutoff", { "path": "resonance", "label": "Res." } ] },
           { "path": "filter.drive", "label": "Drive", "when": { "path": "filter.mode", "not": "classic" } },

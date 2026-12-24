@@ -322,10 +322,13 @@ unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, u
 unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso, unsigned nDrive,
 			       unsigned nOut, unsigned nBlocks, uint32_t *pHash)
 {
-	if (nMode > 2 || Engine () == 0) return 0;
+	if (nMode > 3 || Engine () == 0) return 0;
 	PluginFx *pFx = new PluginFx;
 	PluginFxNL *pNL = new PluginFxNL;
-	if (pFx == 0 || pNL == 0) { delete pFx; delete pNL; return 0; }
+	PluginFxDrive *pDrive = new PluginFxDrive;
+	if (pFx == 0 || pNL == 0 || pDrive == 0) { delete pFx; delete pNL; delete pDrive; return 0; }
+	pDrive->init (Engine ()->GetSampleRate ());
+	pDrive->Want = nDrive;
 	pFx->init (Engine ()->GetSampleRate ());
 	pNL->init (Engine ()->GetSampleRate ());
 	pFx->Cutoff = nCutoff >= 99 ? 1.0f : nCutoff / 99.0f;
@@ -346,9 +349,15 @@ unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso,
 			Buffer[j] = (int32_t) nNoise * (0.5f / 2147483648.0f);
 		}
 		unsigned nStart = CTimer::GetClockTicks ();
-		pFx->process (Buffer, (uint16_t) nFrames);	// (as Dexed::getSamples)
-		if (pFx->Mode != 0)
-			pNL->process (*pFx, Buffer, (uint16_t) nFrames);
+		if (nMode == 3)					// (as Dexed::getSamples)
+		{
+			if (pDrive->active ()) pDrive->process (Buffer, (uint16_t) nFrames);
+		}
+		else
+		{
+			pFx->process (Buffer, (uint16_t) nFrames);
+			if (pFx->Mode != 0) pNL->process (*pFx, Buffer, (uint16_t) nFrames);
+		}
 		nTotal += CTimer::GetClockTicks () - nStart;
 		i += nFrames / 64;
 		for (unsigned j = 0; j < nFrames; j++)
@@ -360,6 +369,7 @@ unsigned md_test_filter_bench (unsigned nMode, unsigned nCutoff, unsigned nReso,
 	}
 	delete pFx;
 	delete pNL;
+	delete pDrive;
 	if (pHash) *pHash = nHash;
 	return nTotal;
 }
