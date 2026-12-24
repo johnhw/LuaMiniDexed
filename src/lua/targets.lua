@@ -186,7 +186,8 @@ function Kinds.setting(name)            -- a TG setting of the performance file
       return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
          min = numeric and row.min or nil, max = numeric and row.max or nil,
          whole = row[2] == "number",
-         curve = numeric and curve_of(name) or nil,
+         -- (polyphony: the engine takes none from a curve, as each change ends notes)
+         curve = numeric and name ~= "polyphony" and curve_of(name) or nil,
          get = function(tg) return S().get(tg, name) end,
          set = function(tg, v) return S().set(tg, name, v) end }
     end

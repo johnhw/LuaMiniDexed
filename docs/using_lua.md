@@ -768,7 +768,7 @@ audio-rate form:
 - per TG: every numeric TG setting the engine takes, in the units a performance file
   has: `cutoff`, `resonance`, `reverb_send`, `delay_send` (0-99), `volume`, `pan`
   (0-127), `detune` (cents), `portamento.time`, `pitch_bend.range`,
-  `mod_wheel.range`, `polyphony` and the rest. Whole-number settings move in whole
+  `mod_wheel.range` and the rest, but `polyphony`. Whole-number settings move in whole
   steps. Also `pitch_bend` (the wheel, -1 to 1), `op1.amount` to `op6.amount` (a
   wave's amount moved from the voice's own, -99 to 99) and `op1.gain` to `op6.gain`
   (an operator's level, -99 to 99 steps of 0.75 dB; `synth.op_gain(tg, op, x)` sets

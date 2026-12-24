@@ -32,8 +32,12 @@
 --                             every channel)
 --   modmatrix.targets()       the targets moved now: { { target, tg, value,
 --                             setting }, ... } (in the targets' units)
---   modmatrix.settle()        the targets moved at control rate back at
---                             their settings until the next update
+--   modmatrix.settle([tg [, name]])
+--                             the targets moved at control rate back at
+--                             their settings until the next update (TG tg's
+--                             only, the one named only); before anything
+--                             reads a setting to keep or step it, or sets it
+--                             (synth.settle)
 --
 -- A route: { source = "mod_wheel", target = "cutoff", depth = 0.4, tg = 1 }
 --   source   what moves it, 0 to 1 unless said:
@@ -114,6 +118,7 @@ local ffi = require "ffi"
 local fault = require "fault"
 local performance = require "performance"
 local sched = require "sched"
+local synth = require "synth"
 local tempo = require "tempo"
 
 local M = {}
@@ -498,6 +503,9 @@ local function route_keys(r)
   if not t.curve and not (t.min and t.get and t.set) then
     return nil, r.target .. ": not a number a route can move"
   end
+  if t.name == "polyphony" or t.name:match("^op%d%.wave$") then
+    return nil, r.target .. ": a route cannot move it (each change would end notes, or lose the wave's parameters)"
+  end
   if not t.per_tg then return { { t.path, t } } end
   local tgs = t.tg
   if tgs ~= nil and r.tg ~= nil then return nil, r.target .. ": the TG given twice" end
@@ -533,15 +541,20 @@ end
 
 -- A control-rate target back at its setting, unless it was changed
 -- meanwhile (then that is its setting); the next update reads it again
+local moving = false            -- this module is setting a target (M.settle has no part in it)
 local function settle(x)
-  if x.written ~= nil and x.base ~= nil and x.t.get(x.tg) == x.written then
-    x.t.set(x.tg, x.base)
-  end
+  local written, base = x.written, x.base
   x.written, x.base = nil, nil
+  if written ~= nil and base ~= nil and x.t.get(x.tg) == written then
+    moving = true
+    x.t.set(x.tg, base)
+    moving = false
+  end
 end
 
 -- The targets the routes name now: new ones get a curve (if they move at
 -- audio rate), ones no route names any more give theirs back
+local stepped = 0               -- the targets moved at control rate
 local unmoved = 0               -- targets without a curve, as last logged
 local report = nil              -- { first, missed }: logged by the next M.run
 local function rebuild()
@@ -556,15 +569,21 @@ local function rebuild()
     end
   end
   local missed, first = 0, nil
+  stepped = 0
   for k, w in pairs(want) do
     if not targets[k] then
       local t, tg = w[2], w[3]
       local x = { t = t, tg = tg, name = t.name, sum = 0,
-            lo = t.min, hi = t.max }
+            lo = t.min, hi = t.max,
+            path = t.name:gsub("^voice%.", "") }        -- (as synth.voice_set has it)
       if t.curve then
         x.id, x.ctg, x.arg, x.scale = targets_mod.curve(t, tg)
         x.slot = curves.claim(M.Owner)
         x.times, x.values = ffi.new("float[2]"), ffi.new("float[2]")
+        -- how far the value applied may be from the one asked for: an
+        -- operator's gain and amount are whole
+        x.near = t.kind == "engine" and t.whole and x.scale == 1 and 0.51
+          or (x.hi - x.lo) / x.scale * 1e-4
       end
       if t.curve and not x.slot then
         missed = missed + 1
@@ -573,6 +592,7 @@ local function rebuild()
         targets[k] = x
       end
     end
+    if targets[k] and not targets[k].slot then stepped = stepped + 1 end
   end
   -- one line, not one a target, and in the next tick: a script adding
   -- routes one by one rebuilds each time. Again when the number changes.
@@ -583,12 +603,18 @@ local function rebuild()
 end
 
 -- Every control-rate target back at its setting (performance.lua calls
--- this before it gathers the settings); the next update moves them again
-function M.settle()
+-- this before it gathers the settings), or those of a TG, or one; the next
+-- update moves them again
+function M.settle(tg, name)
+  if stepped == 0 or moving then return end
   for _, x in pairs(targets) do
-    if not x.slot then settle(x) end
+    if not x.slot and (tg == nil or x.tg == tg)
+       and (name == nil or x.path == name or x.name == name) then
+      settle(x)
+    end
   end
 end
+synth.settle = M.settle
 
 ---------------------------------------------------------------------------
 -- Routes and LFOs
@@ -821,6 +847,7 @@ function M.run(now)
   now = now or now_us()
   if now < next_due then return end
   next_due = now + M.Interval * 1000
+  moving = false                -- (a target's setter that failed left it)
 
   for _, x in pairs(targets) do x.sum = 0 end
   for _, r in ipairs(routes) do
@@ -841,7 +868,17 @@ function M.run(now)
           if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
         end
         v = v / x.scale
-        if not x.last or abs(v - x.last) > 1e-5 then glide(x, v) end
+        if not x.last or abs(v - x.last) > 1e-5 then
+          glide(x, v)
+        elseif abs(v - setting) > x.near then
+          -- its glide has ended, and the engine is at the bare setting: it
+          -- was applied over it since (or a voice load took an operator's
+          -- gain): moved again. (Elsewhere: a script's curve moves it.)
+          if abs(native.md_curve_target(x.id, x.ctg, x.arg, 1) - setting) <= x.near
+             and native.md_curve_state(x.slot, nil, nil) == 2 then
+            glide(x, v)
+          end
+        end
       end
     elseif busy then
       settle(x)
@@ -852,7 +889,11 @@ function M.run(now)
         local v = x.base + x.sum
         if x.t.whole then v = floor(v + 0.5) end
         if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
-        if v ~= now_v then x.t.set(x.tg, v) end
+        if v ~= now_v then
+          moving = true
+          x.t.set(x.tg, v)
+          moving = false
+        end
         x.written = x.t.get(x.tg)
       end
     end

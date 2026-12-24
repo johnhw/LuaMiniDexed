@@ -252,6 +252,7 @@ local function clamp(v) return v < 0 and 0 or v > 127 and 127 or v end
 
 -- Moves e's parameter for a CC's value (above)
 local function move(e, v)
+  synth.settle(e.t.tg == "all" and 1 or e.t.tg or 1, e.t.name)  -- (its setting, not as a route moves it)
   local p = position(e)
   -- in control: nothing else has moved the parameter since this CC did
   local held = p ~= nil and e.left ~= nil and abs(p - e.left) <= 1

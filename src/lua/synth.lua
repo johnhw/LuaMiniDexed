@@ -56,6 +56,13 @@ local function midi() return require "midi" end   -- (midi requires this module)
 
 local M = {}
 
+-- synth.settle([tg [, name]]): the settings and voice parameters a
+-- modulation route moves in steps (every TG's, a TG's or the one named) back as they
+-- were set, until its next update: before they are read to be kept, stepped or
+-- compared, or set (a value set that is the modulated one was not seen as a
+-- change). modmatrix.lua's, once it is loaded (it requires this module).
+function M.settle() end
+
 local band, bor, bxor, lshift, rshift = bit.band, bit.bor, bit.bxor, bit.lshift, bit.rshift
 
 local Omni, Disabled = channels.Omni, channels.Disabled
@@ -344,6 +351,7 @@ end
 function M.voice_load(tg, voice, ext)
   local s = state(tg)
   if not s then return no_tg(tg) end
+  M.settle(tg)
   native.md_tg_voice_load(tg, voice)            -- (the extension reset)
   if ext then
     for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
@@ -356,6 +364,7 @@ end
 -- first; new if nil), and whether any operator has one (all 0 for an
 -- inactive TG)
 function M.voice_ext(tg, out)
+  M.settle(tg)
   out = out or ffi.new("uint8_t[?]", 6 * ExtSize)
   local any = false
   for op = 1, 6 do
@@ -369,6 +378,7 @@ end
 -- A TG's voice into out (voices.VoiceSize bytes; new if nil): INIT VOICE
 -- for an inactive TG
 function M.voice_bytes(tg, out)
+  M.settle(tg)
   out = out or ffi.new("uint8_t[?]", voices.VoiceSize)
   ffi.copy(out, voice_of(tg) or voices.InitVoice, voices.VoiceSize)
   return out
@@ -390,6 +400,7 @@ end
 function M.voice_update(tg, voice, ext)
   local s = state(tg)
   if not voice_of(tg) then return no_tg(tg) end
+  M.settle(tg)
   local moved = false
   -- (the extension first: a TX81Z operator's sets the DX7's mode, coarse and
   -- fine, which are the voice's to say)
@@ -642,6 +653,7 @@ function M.voice_set(tg, path, value)
   local s, op, f = state(tg), M.voice_field(path)
   if not op then return nil, tostring(path) .. " is not a voice parameter" end
   if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
+  M.settle(tg, path)
   value = clamp(whole(value), 0, voices.field_max(f))   -- (held to its range)
   if f.ext then
     if op == 0 then op = 1 end  -- (the voice's own: OP1's block)
@@ -724,6 +736,7 @@ end
 -- characters above 126 become spaces
 function M.sysex_voice_load(tg, msg)
   if not state(tg) then return end
+  M.settle(tg)                          -- (here, for it uses write_buf)
   ffi.copy(write_buf, msg + 6, OpsOn)
   write_buf[OpsOn] = 0
   for i = NameOffset, NameOffset + NameSize - 1 do
@@ -755,6 +768,7 @@ end
 function M.voice_dump(tg, out)
   local s = tgs[tg]
   if not s then return end
+  M.settle(tg)
   ffi.copy(out + 6, voice_of(tg) or voices.InitVoice, OpsOn)
   out[0], out[1], out[2], out[3], out[4], out[5] = voices.voice_header(channels.sysex(s.channel))
   out[6 + OpsOn], out[7 + OpsOn] = checksum(out, 6, OpsOn), 0xF7
@@ -819,6 +833,7 @@ end
 -- An extension message (checked: M.ext_stride) given to a TG's voice
 function M.sysex_ext_load(tg, msg, stride)
   if not state(tg) then return end
+  M.settle(tg)
   ext_read(msg + 7, stride)
   trace.write("synth", "ext_load tg=%d", tg)
   for op = 1, 6 do op_ext_set(tg, op, ext_buf + (op - 1) * ExtSize) end
@@ -960,6 +975,7 @@ end
 -- bank's sidecar (voices.store); the TG then has that bank and voice.
 -- Returns true, or nil and an error.
 function M.store_voice(tg, bank, n)
+  M.settle(tg)
   local v = voice_of(tg)
   if not v then return no_tg(tg) end
   local ext, any = M.voice_ext(tg)
@@ -1230,6 +1246,7 @@ function M.set(tg, path, v)
   if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
   local s = state(tg)
   if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
+  M.settle(tg, path)
   trace.write("synth", "tg_set tg=%d %s=%s", tg, path,
         type(value) == "table" and "{...}" or tostring(value))
   local b, i = e[1], e[2]
