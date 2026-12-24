@@ -203,6 +203,9 @@ public:
 	}
 	// The effects, their parameters and their route (effects.h)
 	CEffects *GetEffects (void)	{ return &m_Effects; }
+	// The chunks in which a TG's sound was not finite, and the TG's
+	// filters and compressor were cleared for it
+	unsigned GetNotFinite (void) const	{ return m_nNotFinite; }
 	// Silences every effect's tail, and the TGs' delays
 	void ClearEffects (void);
 	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
@@ -309,6 +312,7 @@ private:
 	// RenderShare's: the next TG to take, each TG's ready flag (set when
 	// its samples are final), the next to mix (the mixing core's)
 	unsigned m_nShareNext;
+	volatile unsigned m_nNotFinite = 0;	// (any audio core adds to it)
 	uint8_t m_bTGReady[CConfig::AllToneGenerators];
 	unsigned m_nMixNext;
 	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse

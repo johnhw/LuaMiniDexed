@@ -1,0 +1,131 @@
+diff --git a/src/PluginFx.cpp b/src/PluginFx.cpp
+index 24cfebf..502f0b2 100644
+--- a/src/PluginFx.cpp
++++ b/src/PluginFx.cpp
+@@ -168,6 +168,10 @@ void PluginFx::process(float *work, uint16_t sampleSize) {
+     R24 = 3.5 * rReso;
+ 
+     float cutoffNorm = logsc(Cutoff, 60, 19000);
++    // MiniDexed: held below Nyquist, as PluginFxNL's (past it tan is
++    // negative, and the filter blew up: below a 38 kHz sample rate)
++    if (cutoffNorm > 0.45f * sampleRate)
++      cutoffNorm = 0.45f * sampleRate;
+     rCutoff = (float)tanf(cutoffNorm * sampleRateInv * M_PI);
+ 
+     pCutoff = Cutoff;
+diff --git a/src/PluginFx.h b/src/PluginFx.h
+index dde8a22..c859baf 100644
+--- a/src/PluginFx.h
++++ b/src/PluginFx.h
+@@ -78,6 +78,8 @@ class PluginFx {
+     // MiniDexed: the classic filter's state cleared (at a change back to
+     // it: its state from before the other mode would play a click)
+     void clearFilter(void) { s1 = s2 = s3 = s4 = c = d = 0; }
++    // MiniDexed: and the DC filter's
++    void clearAll(void) { clearFilter(); dc_id = dc_od = 0; }
+ 
+     void init(FRAC_NUM sampleRate);
+     void process(float *work, uint16_t sampleSize);
+@@ -167,4 +169,5 @@ class PluginFxDrive {
+     // whether there is anything to do: when off, one test a chunk
+     bool active(void) { return Want > 0 || mix > 0; }
+     void process(float *work, uint16_t sampleSize);
++    void stop(void) { mix = 0; }        // at once (process starts it from silence)
+ };
+diff --git a/src/compressor.h b/src/compressor.h
+index 9d3a46e..a186c17 100644
+--- a/src/compressor.h
++++ b/src/compressor.h
+@@ -214,15 +214,13 @@ class Compressor
+     //here's the method that does all the work
+     void doCompression(float *audio_block, uint16_t len) {
+       //Serial.println("AudioEffectGain_F32: updating.");  //for debugging.
+-      if (!audio_block) {
+-        printf("No audio_block available for Compressor!\n");
++      if (!audio_block)
+         return;
+-      }
+ 
+-      if (len > MAX_LEN) {
+-        printf("Compressor::doCompression() parameter len = %d is larger than predefined %d\n", len, MAX_LEN);
+-        return;
+-      }
++      // MiniDexed: a longer block in parts (a single-core Pi's chunk may be
++      // 4096; it was not compressed, and printed here)
++      for (; len > MAX_LEN; audio_block += MAX_LEN, len -= MAX_LEN)
++        doCompression(audio_block, MAX_LEN);
+ 
+       //apply a high-pass filter to get rid of the DC offset
+       if (use_HP_prefilter)
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index 47100a8..c4be1d3 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -391,16 +391,31 @@ inline void Dexed::effects(float *buffer, uint16_t n_samples)
+     fx_nl.process(fx, buffer, n_samples);
+ }
+ 
+-// MiniDexed: a voice's edit (doRefreshVoice), taken by the notes playing
++// MiniDexed: what a TG's notes go through (the compressor too), from
++// silence: a sound that is no number would stay in it for good. For the
++// core that renders, its chunk done
++void Dexed::clearSound(void)
++{
++  fx_drive.stop();
++  fx.clearAll();
++  fx_nl.reset();
++  fx_down.clear();
++#if !defined(TEENSYDUINO)
++  compressor->resetStates();
++#endif
++}
++
++// MiniDexed: a voice's edit (doRefreshVoice), taken by the notes playing.
++// The flag first: an edit that comes meanwhile (another core's) sets it again
+ void Dexed::refreshNotes(void)
+ {
++  __atomic_exchange_n(&refreshVoice, false, __ATOMIC_SEQ_CST);
+   for (uint8_t i = 0; i < used_notes; i++)
+   {
+     if ( voices[i].live )
+       voices[i].dx7_note->update(data, voices[i].midi_note, voices[i].velocity, voices[i].porta, &controllers);
+   }
+   lfo.reset(data + 137);
+-  refreshVoice = false;
+ }
+ 
+ void Dexed::getSamples(float* buffer, uint16_t n_samples)
+@@ -1099,7 +1114,7 @@ void Dexed::keyup(uint8_t pitch) {
+ 
+ void Dexed::doRefreshVoice(void)
+ {
+-  refreshVoice = true;
++  __atomic_store_n(&refreshVoice, true, __ATOMIC_RELEASE);  // MiniDexed: (after the voice's bytes)
+ }
+ 
+ void Dexed::setOPAll(uint8_t ops)
+diff --git a/src/dexed.h b/src/dexed.h
+index d435ac0..a2808ce 100644
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -194,6 +194,7 @@ class Dexed
+     void setNoteRefreshMode(bool mode);
+     uint8_t getMaxNotes(void);
+     void doRefreshVoice(void);
++    void clearSound(void);      // MiniDexed: the filters, drive and compressor from silence
+     void setOPAll(uint8_t ops);
+     bool decodeVoice(uint8_t* data, uint8_t* encoded_data);
+     bool encodeVoice(uint8_t* encoded_data);
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index f9e52b0..9e67fc1 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -347,7 +347,7 @@ inline int Dx7Note::outLevel(const uint8_t patch[156], int op, int midinote, int
+   const uint8_t *p = patch + op * 21;
+   int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
+   int scaling = curve >= 1 && curve <= DX7_KEY_CURVES
+-                ? key_curves[curve - 1][midinote & 127]
++                ? key_curves[curve - 1][midinote > 127 ? 127 : midinote]    // (a transpose: up to 151)
+                 : ScaleLevel(midinote, p[8], p[9], p[10], p[11], p[12]);
+   int level = std::min(127, (int) Env::scaleoutlevel(p[16]) + scaling) << 5;
+   return std::max(0, level + ScaleVelocity(velocity, p[15]));

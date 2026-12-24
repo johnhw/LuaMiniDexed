@@ -1,0 +1,176 @@
+// tgsafe-test.cpp: what keeps a TG's sound safe (tgsafe-test.sh)
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <atomic>
+#include <algorithm>
+#include <functional>
+#include "synthengine.h"
+#include "freqlut.h"
+
+volatile unsigned g_nTraceMask = 0;
+void TraceWrite (unsigned, const char *, ...) {}
+
+static int s_nFailed = 0;
+static void Check (bool bOK, const char *pWhat)
+{
+	printf ("%s: %s\n", bOK ? "ok" : "FAILED", pWhat);
+	if (!bOK) s_nFailed++;
+}
+
+static const unsigned Frames = 128;
+
+// One operator, a sine held; or six in a row, bright
+static void Voice (CSynthEngine *pEngine, unsigned nTG, uint8_t uchTranspose = 24)
+{
+	uint8_t V[156] = { 0 };
+	for (unsigned op = 0; op < 6; op++)
+	{
+		const uint8_t Op[21] = { 99, 99, 99, 99, 99, 99, 99, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+					 (uint8_t) (op == 5 ? 99 : 0), 0, 1, 0, 7 };
+		memcpy (V + 21 * op, Op, 21);
+	}
+	const uint8_t Rest[19] = { 99, 99, 99, 99, 50, 50, 50, 50, 0, 0, 0, 35, 0, 0, 0, 1, 0, 3, uchTranspose };
+	memcpy (V + 126, Rest, 19);
+	pEngine->LoadVoice (V, nTG);
+}
+
+static CSynthEngine *Make (unsigned nTGs, unsigned nRate, unsigned nOver = 1)
+{
+	Freqlut::initDone = false;		// (each its own rate)
+	CSynthEngine *pEngine = new CSynthEngine (nTGs, 16, nRate, Frames, 0, nOver);
+	for (unsigned t = 0; t < nTGs; t++) Voice (pEngine, t);
+	pEngine->SetMasterVolume (1.0f);
+	return pEngine;
+}
+
+// Chunks: the output's peak and each TG's (inf if any sample is not finite)
+struct TPeaks { float fOut, fTG[2]; };
+static TPeaks Run (CSynthEngine *pEngine, unsigned nChunks)
+{
+	static float Out[2 * Frames];
+	TPeaks P = { 0, { 0, 0 } };
+	const unsigned nTGs = pEngine->GetToneGenerators ();
+	auto Peak = [] (float &rTo, const float *p, unsigned n)
+	{
+		for (unsigned i = 0; i < n; i++) rTo = isfinite (p[i]) ? std::max (rTo, fabsf (p[i])) : INFINITY;
+	};
+	for (unsigned c = 0; c < nChunks; c++)
+	{
+		pEngine->BeginChunk (Frames);
+		for (unsigned t = 0; t < nTGs; t++)
+		{
+			pEngine->RenderTG (t, Frames);
+			Peak (P.fTG[t], pEngine->m_OutputLevel[t], Frames);
+		}
+		pEngine->MixStereo (Out, Frames, false);
+		Peak (P.fOut, Out, 2 * Frames);
+	}
+	return P;
+}
+
+static void LowRates (void)
+{
+	for (unsigned nRate : { 22050u, 24000u, 32000u })
+	{
+		float fWorst = 0;
+		for (int nCutoff = 70; nCutoff <= 98; nCutoff += 2)
+			for (int nReso : { 0, 50, 99 })
+			{
+				CSynthEngine *pEngine = Make (1, nRate);
+				pEngine->SetTGParam (TGParamCutoff, nCutoff, 0);
+				pEngine->SetTGParam (TGParamResonance, nReso, 0);
+				pEngine->KeyDown (60, 100, 0, 0);
+				fWorst = std::max (fWorst, Run (pEngine, 100).fTG[0]);
+				delete pEngine->m_pTG[0];	// (the engine itself: a little, left)
+				if (pEngine->GetNotFinite () != 0) fWorst = INFINITY;
+			}
+		char What[80];
+		snprintf (What, sizeof What, "%u Hz: the classic filter's loudest: %.3g", nRate, fWorst);
+		Check (fWorst < 10, What);
+	}
+}
+
+static void Damaged (void)
+{
+	static const struct { const char *pName; void (*pSet) (CSynthEngine *); void (*pHurt) (CDexedAdapter *); } Cases[] =
+	{
+		{ "the DC filter", [] (CSynthEngine *) {},
+		  [] (CDexedAdapter *p) { p->fx.dc_od = NAN; } },
+		{ "the DC filter (inf)", [] (CSynthEngine *) {},
+		  [] (CDexedAdapter *p) { p->fx.dc_id = INFINITY; } },
+		{ "the classic filter", [] (CSynthEngine *p) { p->SetTGParam (TGParamCutoff, 80, 0); },
+		  [] (CDexedAdapter *p) { p->fx.s3 = NAN; } },
+		{ "the ladder", [] (CSynthEngine *p) { p->SetTGParam (TGParamFilterMode, 2, 0); p->SetTGParam (TGParamCutoff, 80, 0); },
+		  [] (CDexedAdapter *p) { p->fx_nl.ns[2] = NAN; } },
+		{ "the overdrive", [] (CSynthEngine *p) { p->SetTGParam (TGParamOverdrive, 20, 0); },
+		  [] (CDexedAdapter *p) { p->fx_drive.level = NAN; } },
+		{ "the compressor's level", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
+		  [] (CDexedAdapter *p) { p->compressor->prev_level_lp_pow = NAN; } },
+		{ "the compressor's gain", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
+		  [] (CDexedAdapter *p) { p->compressor->prev_gain_dB = NAN; } },
+		{ "the compressor's high pass", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
+		  [] (CDexedAdapter *p) { p->compressor->hp_state[3] = NAN; } },
+	};
+	for (const auto &Case : Cases)
+	{
+		CSynthEngine *pEngine = Make (2, 48000);
+		Case.pSet (pEngine);
+		pEngine->KeyDown (60, 100, 0, 0);
+		pEngine->KeyDown (64, 100, 1, 0);
+		TPeaks Before = Run (pEngine, 100);
+		Case.pHurt (pEngine->m_pTG[0]);
+		TPeaks Hurt = Run (pEngine, 1);
+		TPeaks After = Run (pEngine, 400);
+		char What[120];
+		snprintf (What, sizeof What, "a NaN in %s: the other TG plays on, the TG after a chunk (%g, %g; %g, %g)",
+			  Case.pName, Hurt.fTG[0], Hurt.fTG[1], After.fTG[0], After.fTG[1]);
+		Check (   Before.fTG[0] > 0.01f && Hurt.fTG[0] == 0 && Hurt.fTG[1] > 0.01f && Hurt.fOut > 0.01f
+		       && After.fTG[0] > 0.01f && After.fTG[0] < 10 && After.fTG[1] > 0.01f && isfinite (After.fOut)
+		       && pEngine->GetNotFinite () == 1 && pEngine->GetEffects ()->GetNotFinite () == 0, What);
+	}
+}
+
+// A curve that is silent at the top of the keyboard, the voice transposed up
+static void KeyCurve (void)
+{
+	int8_t Curve[128];
+	for (int i = 0; i < 128; i++) Curve[i] = i < 40 ? 0 : -(i - 40);
+	dx7_key_curve_set (1, Curve);
+	float fPeak[2];
+	for (unsigned i = 0; i < 2; i++)
+	{
+		CSynthEngine *pEngine = Make (1, 48000);
+		Voice (pEngine, 0, i == 0 ? 24 : 36);
+		uint8_t Ext[OP_EXT_SIZE] = { 0 };
+		Ext[OP_EXT_KEY_CURVE] = 1;
+		pEngine->SetOpExt (0, 0, Ext);
+		pEngine->KeyDown (120, 100, 0, 0);
+		fPeak[i] = Run (pEngine, 40).fTG[0];
+	}
+	char What[80];
+	snprintf (What, sizeof What, "a key curve above note 127: %g, at 120 %g", fPeak[1], fPeak[0]);
+	Check (fPeak[1] <= fPeak[0], What);
+}
+
+static void LongChunk (void)
+{
+	static float a[4096], b[4096];
+	for (unsigned i = 0; i < 4096; i++) a[i] = b[i] = sinf (i * 0.05f);
+	Compressor Whole (48000), Parts (48000);
+	Whole.doCompression (a, 4096);
+	Parts.doCompression (b, 2048);
+	Parts.doCompression (b + 2048, 2048);
+	Check (memcmp (a, b, sizeof a) == 0 && a[4000] != sinf (4000 * 0.05f), "the compressor on 4096 samples");
+}
+
+int main (void)
+{
+	LowRates ();
+	Damaged ();
+	KeyCurve ();
+	LongChunk ();
+	printf (s_nFailed ? "tgsafe: %d FAILED\n" : "tgsafe: all passed\n", s_nFailed);
+	return s_nFailed ? 1 : 0;
+}

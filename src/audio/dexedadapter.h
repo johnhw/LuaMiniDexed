@@ -331,6 +331,10 @@ public:
 		m_SpinLock.Release ();
 	}
 
+	// The filters, drive and compressor from silence (Dexed's), between
+	// two chunks (CSynthEngine::FinishTGs)
+	void clearSound (void)			{ Locked ([&] { Dexed::clearSound (); }); }
+
 	// Compress on four TGs' chunks, at once where it can be (aarch64)
 	static void Compress4 (CDexedAdapter *const pTG[4], float32_t *const pBuffer[4],
 			       uint16_t n_samples)

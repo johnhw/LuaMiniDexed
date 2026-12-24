@@ -361,7 +361,7 @@ function M.start(cfg)
 end
 
 -- An effect given a sound that is not a number (a fault in it or in the
--- engine) would keep it, silent, for ever: the audio core clears it. That is
+-- engine), or a TG's filter that made one, would keep it, silent, for ever: the audio core clears it. That is
 -- heard as a drop-out, so it is said: a problem the first time, then a line.
 M.WatchMs = 10000
 local cleared = native.md_fx_not_finite()       -- (the chunks so far; a full reset keeps them)
@@ -370,7 +370,7 @@ local watching, told = nil, false
 function M.check_cleared()
   local n = native.md_fx_not_finite()
   if n == cleared then return end
-  local text = ("an effect was given a sound that is not a number, and cleared (chunks: %d)"):format(n - cleared)
+  local text = ("an effect or a TG's filter had a sound that is not a number, and was cleared (chunks: %d)"):format(n - cleared)
   cleared = n
   if told then log.warn("%s", text) else fault.warn("fx", text) end
   told = true

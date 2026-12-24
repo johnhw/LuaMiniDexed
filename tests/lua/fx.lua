@@ -237,7 +237,7 @@ function M.run(log)
   fx.check_cleared()
   check("cleared: a problem", fault.problem_count - before, 1)
   check("cleared: what", fault.problems[#fault.problems].text,
-        "an effect was given a sound that is not a number, and cleared (chunks: 3)")
+        "an effect or a TG's filter had a sound that is not a number, and was cleared (chunks: 3)")
   n = n + 1
   fx.check_cleared()
   check("cleared: again, no problem", fault.problem_count - before, 1)
