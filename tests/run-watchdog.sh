@@ -11,7 +11,12 @@
 #     once, and Lua does too when it is back (two synth lines per TG);
 #   - an endless loop is stopped after lua.watchdog_stop (1000 ms) and Lua
 #     goes on; so is a pattern match backtracking for ever (in C);
-#   - main.tick() fails: an automatic full reset; again within 10 s: one
+#   - so is a loop in a module of the user's own, which a script requires (it
+#     is not compiled), and one that catches the error each time, at the hard
+#     stop, 10 s;
+#   - a script whose tick handler waits in a loop for a file (each look kicks
+#     the watchdog) is stopped at the hard stop and unloaded; no reset;
+#   - main.tick() fails: an automatic full reset; again within 60 s: one
 #     in safe mode;
 #   - "reset": a new Lua state boots, the console goes on, notes play; the
 #     watchdog, turned off before it, is on again;
@@ -53,6 +58,8 @@ helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local
 	echo "echo -- a pattern match that backtracks for ever (in C) is stopped too"
 	echo "lua string.rep('a',3000):find(string.rep('a-',12)..'b')"
 	echo "wait 50"
+	echo "run loops.cmd"
+	echo "wait 50"
 	echo "midi 90 3d 64"
 	echo "midi 80 3d 00"
 	echo "echo -- main.tick() fails: an automatic reset"
@@ -84,14 +91,33 @@ helper="lua _G.B=function(ms,ev) local N,ffi=require'native',require'ffi'; local
 	echo "quit 0"
 } > "$OUT/watchdog.cmd"
 
+# (on the card, for the console's 2048 bytes)
+{
+	echo "echo -- so is a loop in a module of the user's own"
+	echo "lua require('ownloop')()"
+	echo "wait 50"
+	echo "echo -- a loop that catches the error is stopped at the hard stop"
+	echo "lua while true do pcall(function() while true do end end) end"
+	echo "wait 50"
+	echo "echo -- a script that waits for a file is stopped at the hard stop, and unloaded"
+	echo "lua require'scripts'.load('waits', require'datafile'.read('SD:/lua/waits.lua'))"
+	echo "wait 50"
+	echo "lua print('loaded', require'scripts'.is_loaded('waits'))"
+} > "$OUT/loops.cmd"
+
 STATUS=0
 card
-LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 60 "$OUT/watchdog.cmd" || STATUS=1
+mcopy -o -i "$OUT/sd.img" "$OUT/loops.cmd" ::/test/loops.cmd
+echo "return function() while true do end end" > "$OUT/ownloop.lua"
+echo "require('hooks').on('tick', function() local f repeat f = io.open('SD:/no.txt') until f end)" > "$OUT/waits.lua"
+mcopy -o -i "$OUT/sd.img" "$OUT/ownloop.lua" ::/lua/ownloop.lua
+mcopy -o -i "$OUT/sd.img" "$OUT/waits.lua" ::/lua/waits.lua
+LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 300 "$OUT/watchdog.cmd" || STATUS=1
 {
 	grep "^synth key\|^synth panic" "$OUT/watchdog.trace"
 	tr -d '\r' < "$OUT/watchdog.log" |
-		grep -a "lua: -- \|lua: lua: watchdog\|kernel: Full reset\|safe mode\|Safe mode\|late note ons\|Lua stopped\|main.tick() failed" |
-		grep -v "lua: > " | sed 's/^[0-9:.]* //; s/busy for [0-9]* ms/busy for N ms/'
+		grep -a "lua: -- \|lua: lua: watchdog\|kernel: Full reset\|safe mode\|Safe mode\|late note ons\|Lua stopped\|main.tick() \|scripts: waits" |
+		grep -v "lua: > " | sed 's/^[0-9:.]* //; s/busy for [0-9]* ms/busy for N ms/; s/stopped [1-9][0-9][0-9]* times/stopped N times/; s/stopped [2-9] times/stopped N times/'
 } > "$OUT/watchdog"
 expect watchdog "$OUT/watchdog" "watchdog: notes and log lines" || STATUS=1
 exit $STATUS

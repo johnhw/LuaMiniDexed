@@ -15,6 +15,16 @@
 -- (lua.watchdog_stop is for code that computes too long), so a slow card
 -- does not stop the code that writes, or code after it.
 --
+-- A script that forgot to close a file holds it until the garbage collector
+-- finds it, and an idle MiniDexed makes hardly any: the file could not be
+-- replaced (a save of it failed), and after 20 none opened. An open, rename
+-- or remove refused for that (denied, too many open) collects the garbage
+-- and tries once more.
+--
+-- There is no keyboard behind Lua's standard input: io.read(), io.lines()
+-- and io.stdin (and loadfile, dofile without a name) say so, as a read of
+-- it never came back. os.exit() is an error (it halted the Pi).
+--
 -- While the SD card is read-only (boot.mode: card.lua), what would write to it
 -- here or through io and os fails with that as why, and a file opened to
 -- write shows it on the display (C++ would refuse it anyway, as "permission
@@ -37,9 +47,22 @@ for _, name in ipairs { "md_fs_dir_open", "md_fs_dir_next", "md_fs_dir_close",
   native[name] = function(...) return after(fn(...)) end
 end
 
+-- fn(...), and again after a collection if it was refused for an open file
+local OpenFile = { [13] = true, [23] = true, [24] = true }      -- (EACCES, ENFILE, EMFILE)
+local function retried(fn)
+  return function(...)
+    local ok, err, code = fn(...)
+    if not ok and OpenFile[code] then
+      collectgarbage()
+      ok, err, code = fn(...)
+    end
+    return ok, err, code
+  end
+end
+
 -- io and os too
 for _, name in ipairs { "remove", "rename" } do
-  local fn = os[name]
+  local fn = retried(os[name])
   os[name] = function(path, ...)
     local why = card.refusal(path)
     if why then return nil, why, 13 end         -- (EACCES)
@@ -47,8 +70,7 @@ for _, name in ipairs { "remove", "rename" } do
   end
 end
 do
-  local open = io.open
-  local file
+  local open = retried(io.open)
   io.open = function(path, mode, ...)
     if mode and tostring(mode):find("[wa+]") then
       local why = card.refusal(path, true)
@@ -56,15 +78,40 @@ do
     end
     local f, err, code = open(path, mode, ...)
     kick()
-    if f and not file then
-      file = getmetatable(f).__index
-      for _, name in ipairs { "write", "read", "close", "flush", "seek" } do
-        local fn = file[name]
-        file[name] = function(...) return after(fn(...)) end
-      end
-    end
     return f, err, code
   end
+end
+do
+  local file, stdin = getmetatable(io.stdout).__index, io.stdin
+  for _, name in ipairs { "write", "close", "flush", "seek" } do
+    local fn = file[name]
+    file[name] = function(...) return after(fn(...)) end
+  end
+  local NoInput = "no input here (standard input)"
+  local function no_line() return nil end
+  local read, lines, io_lines = file.read, file.lines, io.lines
+  function file.read(f, ...)
+    if f == stdin then return nil, NoInput end
+    return after(read(f, ...))
+  end
+  function file.lines(f, ...)
+    if f == stdin then return no_line end
+    return lines(f, ...)
+  end
+  function io.read(...) return io.input():read(...) end
+  function io.lines(path, ...)
+    if path == nil then return io.input():lines() end
+    return io_lines(path, ...)
+  end
+  for _, name in ipairs { "loadfile", "dofile" } do
+    local fn = _G[name]
+    _G[name] = function(path, ...)
+      if path == nil then error(name .. ": no file named", 2) end
+      return fn(path, ...)
+    end
+  end
+  debug.debug = nil             -- (it reads it too)
+  os.exit = function() error("os.exit: a script ends by returning", 2) end
 end
 
 local M = {}

@@ -37,6 +37,9 @@ public:
 	// gives the level last written. Returns 0 or 1, -1 for an invalid pin.
 	static int Read (unsigned nPin);
 
+	// An output is an input again (a button's pin that a script wrote to)
+	static void Input (unsigned nPin);
+
 	// Makes the pin an output (if it is not); false for an invalid pin
 	static bool Write (unsigned nPin, bool bHigh);
 };

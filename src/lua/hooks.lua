@@ -68,7 +68,9 @@
 -- used up (marked "true:" below). At a "tell" point (the others) every
 -- handler runs, whatever they return, and run returns nil. A handler that raises an error
 -- is logged and removed; the others, and the built-in handling, go on. So
--- is a script's handler that is too slow time after time (fault.slow).
+-- is a script's handler that is too slow time after time (fault.slow). With
+-- a script's handler of a MIDI message go its others (every midi. point but
+-- midi.panic): half a transpose would leave every note held.
 --
 -- The points that MiniDexed runs (scripts may run their own as well):
 --
@@ -95,7 +97,9 @@
 --       hook): All Sound Off or All Notes Off (cc 120, 123) on channel, or
 --       System Reset (channel and cc nil: every channel; the scripts are as
 --       at boot by then: scripts.reset); or by a flood that lost note offs
---       (nil too). Drop the notes held on channel. Not
+--       (nil too), or the script's MIDI handlers went, as one failed (channel
+--       and cc nil too, only that script's run, with device "script").
+--       Drop the notes held on channel. Not
 --       run for Reset All Controllers (cc 121), nor for an All Notes Off
 --       that midi.ignore_all_notes_off ignores: they end no note
 --   midi.out (device, data, n, cable)
@@ -327,6 +331,7 @@ function M.on(point, fn, opts)
   end
   local name = opts.name
   local order = opts.order or 0
+  assert(type(order) == "number" and order == order, "hook order must be a number")
   seq = seq + 1
   local e = { fn = fn, name = name, owner = owner, order = order, seq = seq, point = point }
 
@@ -359,17 +364,22 @@ end
 -- its note offs unchanged, and its notes held.
 M.removed = function() end
 
-function M.remove_owner(owner)
+-- Every point's handlers for which drop(e) is true
+local function remove(drop)
   local points, gone = {}, {}
   for point in pairs(lists) do points[#points + 1] = point end
   for _, point in ipairs(points) do
-    local list, removed = filtered(point, function(o) return o.owner == owner end)
+    local list, removed = filtered(point, drop)
     if removed then
       set(point, list)
       gone[point] = true
     end
   end
   if next(gone) ~= nil then M.removed(gone) end
+end
+
+function M.remove_owner(owner)
+  remove(function(o) return o.owner == owner end)
 end
 
 -- The modules' releases, { name, fn(owner) }, each added when its module
@@ -422,8 +432,7 @@ local function finish(entry, where, t0, previous, ok, ...)
   M.current = previous
   local why
   if not ok then
-    local shown, text = pcall(tostring, (...))  -- (its __tostring may fail too)
-    why = shown and text or "(an error that cannot be shown)"
+    why = util.error_text((...))
   elseif entry.timed ~= false and fault.slow(entry, us, entry.slow_ms) then
     why = ("too slow: %d ms, %d times in a row"):format(us / 1000, fault.SlowTimes)
     if not (entry.owner or entry.slow_stops) then
@@ -448,6 +457,30 @@ local call_entry = M.call
 
 local function handler_where(e) return e.point .. " handler " .. describe(e) end
 
+-- A script's handler failed. One of a MIDI message takes the script's other
+-- MIDI handlers with it: a transpose whose note off handler alone went
+-- went on changing the note ons, and every later note hung (RT-3). Every
+-- TG's notes were ended (M.removed), so the script's midi.panic handlers
+-- then run, to drop the notes it holds (an arpeggio's, say).
+local function on_messages(e)
+  return e.point:sub(1, 5) == "midi." and e.point ~= "midi.panic"
+end
+local remove_failed
+function remove_failed(e)
+  if e.gone then return end             -- (its script went meanwhile, or was replaced)
+  local messages = on_messages(e)
+  remove(function(o)
+    return o == e or (messages and o.owner == e.owner and on_messages(o))
+  end)
+  if not messages then return end
+  for _, o in ipairs(lists["midi.panic"] or {}) do
+    if o.owner == e.owner and not o.gone
+       and not call_entry(o, handler_where, o.fn, nil, nil, "script") then
+      remove_failed(o)
+    end
+  end
+end
+
 function M.run(point, ...)
   local list = lists[point]
   if not list then
@@ -464,10 +497,11 @@ function M.run(point, ...)
     if not ok then
       -- failed or too slow: it goes; the others, and the built-in, go on
       M.errors = M.errors + 1
-      local rest, removed = filtered(point, function(o) return o == e end)
-      if removed then
-        set(point, rest)
-        if e.owner then M.removed({ [point] = true }) end
+      if e.owner then
+        remove_failed(e)
+      else
+        local rest, removed = filtered(point, function(o) return o == e end)
+        if removed then set(point, rest) end
       end
     elseif r and not tell then
       return r

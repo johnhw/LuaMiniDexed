@@ -60,6 +60,10 @@ _G.print = function(...)
   end
 end
 
+-- (main.interrupted: a print handler stopped by the watchdog left it set, and
+-- none ran again)
+function M.recover() in_hook = false end
+
 function M.set_level(name)
   local n = type(name) == "string" and Levels[name:lower()]
   if not n then

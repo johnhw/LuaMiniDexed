@@ -16,6 +16,9 @@
 --   sched.run_task(runner, t, where, ...)  runs task t (sched's or
 --                              tempo.lua's) with hooks.call, counting
 --                              runner.ran and runner.errors
+--   sched.recover()            after a task the watchdog stopped where run
+--                              could not go on (main.interrupted): a
+--                              periodic one of MiniDexed's runs again
 --   sched.describe(t)          "owner:#seq", for messages
 --
 -- Each returns a task: { due = us, period = us or nil, owner, name }.
@@ -223,11 +226,10 @@ function Sched:run()
   while true do
     local t = heap[1]
     if not t or t.due > now or t.seq > last then break end
+    self.running = t
     remove(heap, 1)
     t.late = now - t.due
-    self.running = t
     local ok, result = run_task(self, t, task_where, unpack(t.args, 1, t.args.n))
-    self.running = nil
     if ok and t.period and result ~= false and not t.cancelled then
       local due = t.due + t.period
       if due <= now then                -- fell behind: on the grid's next after now
@@ -238,9 +240,25 @@ function Sched:run()
       heap[#heap + 1] = t
       up(heap, #heap)
     end
+    self.running = nil          -- (last: recover)
     heap = self.heap            -- cancel_all may have replaced it
   end
   self.pass = nil
+end
+
+function Sched:recover()
+  local t = self.running
+  self.running, self.pass = nil, nil
+  if not t or not t.period or t.owner or t.cancelled then return end
+  local heap = { t }            -- (made again: it may have been stopped half way in)
+  t.index, t.due = 1, math.max(t.due, self:now() + t.period)
+  for _, other in pairs(self.heap) do
+    if other ~= t then
+      heap[#heap + 1] = other
+      up(heap, #heap)
+    end
+  end
+  self.heap = heap
 end
 
 -- The scheduler of the system, on the microsecond clock (md_clock_us: 64
@@ -256,7 +274,7 @@ local default = M.new(clock)
 M.default = default
 
 for _, name in ipairs { "now", "after", "every", "at", "cancel", "release",
-      "cancel_all", "reset", "list", "run" } do
+      "cancel_all", "reset", "list", "run", "recover" } do
   M[name] = function(...) return default[name](default, ...) end
 end
 M.describe = describe

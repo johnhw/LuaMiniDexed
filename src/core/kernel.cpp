@@ -37,7 +37,6 @@
 LOGMODULE ("kernel");
 
 // (microseconds, as CTimer::GetClockTicks)
-static const unsigned RecentResetMicros = 10000000;	// Lua stopped again within it: safe mode
 static const unsigned LuaFailedMicros = 10000000;	// Lua cannot run: the Pi restarts after it
 static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua asks not sooner
 static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2), whatever Lua asks
@@ -64,7 +63,7 @@ CKernel::CKernel (void)
 	m_pLuaFailed (0),
 	m_nLuaFailedTicks (0),
 	m_nUSBStart (0),
-	m_nLastAutoReset (0),
+	m_bAutoReset (false),
 	m_nHardwareWatchdogS (0),
 	m_nHardwareKickTicks (0),
 	m_nAudioChunks (0),
@@ -349,18 +348,18 @@ void CKernel::LuaFailed (const char *pWhy)
 	CFaultLED::SetState (CFaultLED::StateFailed);
 }
 
-// A full reset; in safe mode if Lua stopped within 10 s of the last one. If
-// that stops within 10 s too, the Pi restarts (LuaFailed).
+// A full reset; in safe mode if Lua has not run CBootGuard::StableSeconds
+// (60 s) since the last one. If it stops as soon in that, the Pi restarts
+// (LuaFailed). (Not within 10 s, as it was: Lua may take 30 s to stop, and
+// the resets then went on for ever: RT-1.)
 void CKernel::LuaStopped (void)
 {
-	// (64 bits: 32 wrapped every 71.6 min, and a stop then was "recent": E12)
-	u64 nNow = CTimer::GetClockTicks64 ();
-	bool bRecent = m_nLastAutoReset != 0 && nNow - m_nLastAutoReset < RecentResetMicros;
-	m_nLastAutoReset = nNow ? nNow : 1;
+	bool bRecent = m_bAutoReset;
+	m_bAutoReset = true;
 
 	if (bRecent && m_Lua.IsSafe ())
 	{
-		LuaFailed ("Lua stopped again within 10 s, in safe mode");
+		LuaFailed ("Lua stopped again within 60 s, in safe mode");
 
 		return;
 	}
@@ -501,6 +500,7 @@ void CKernel::Run (void)
 		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::StableSeconds * 1000000)
 		{
 			m_bStable = true;
+			m_bAutoReset = false;
 			// (the pin is looked at at the next power-on. Low now, it may be
 			// so for good, its wire shorted or the pin another's: every
 			// boot would be a safe one)

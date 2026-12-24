@@ -51,11 +51,20 @@
 --   scripts.loaded                name -> { name, from, source, exports,
 --                                 since, previous }
 --   scripts.errors                name -> the last error loading it or since
+--   scripts.globals               name -> the script's own globals: what it
+--                                 sets without local (kept when it is loaded
+--                                 again, not by a reset); it reads the
+--                                 real ones too
+--   scripts.restore_globals()     Lua's own globals and MiniDexed's as the boot
+--                                 had them (midi.ResetSteps)
 --   scripts.files()               the names of the scripts in M.Dir, sorted
 --   scripts.valid_name(name)      true if name will do for a script (1-32
 --                                 letters, digits, _ and -)
 --   scripts.poll()                undoes the replacements that failed (a
 --                                 main-loop task: main.tasks)
+--   scripts.stopped(name)         the watchdog stopped it in a pass it held
+--                                 up (main.interrupted): it is unloaded, or
+--                                 the one it replaced comes back
 --   scripts.start(cfg)            the boot step: the settings, then M.Dir's
 --   scripts.configure(cfg)        the SysEx settings (live)
 --   scripts.sysex(device, data, n, cable)  a script SysEx message (midi.lua):
@@ -180,6 +189,7 @@ local loaded = {}               -- name -> { name, from, source, exports, since,
 local order = {}                -- names, in load order
 M.loaded = loaded
 M.errors = {}                   -- name -> the last error loading it or since
+M.globals = {}                  -- name -> its globals (its functions' environment)
 
 local function clock() return tonumber(native.md_clock_us()) end
 
@@ -234,10 +244,13 @@ function M.unload(name)
   if not s then return nil, "not loaded: " .. tostring(name) end
   if s.unloading then return nil, name .. ": being unloaded" end        -- (by its own unload())
   s.unloading = true
-  if s.exports and type(s.exports.unload) == "function" then
-    -- (as the script's, so that what it does there is released with it)
-    hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload",
-               s.exports.unload)
+  if not s.stopped and s.exports then
+    -- (as the script's, so that what it does there is released with it; the
+    -- look for it too: the table's __index may fail)
+    hooks.call({ owner = name, timed = false }, "script " .. name .. ": unload", function()
+      local unload = s.exports.unload
+      if type(unload) == "function" then unload() end
+    end)
   end
   undo[name] = nil              -- (a failure of this version: not of the next)
   release(name)
@@ -263,15 +276,31 @@ M.compile = compile
 -- Runs a compiled script as its owner: true, or nil and the error (what it
 -- hooked in is released)
 local function run(name, chunk, source, from)
+  -- (a forgotten local, "type = 'saw'", was every module's type too: RT-5)
+  local env = M.globals[name] or setmetatable({}, { __index = _G })
+  M.globals[name] = env
+  setfenv(chunk, env)
   local ok, result = hooks.as(name, chunk, name)   -- (from a handler or task: still its own)
   if not ok then
     release(name)
-    return nil, result
+    return nil, util.error_text(result)
   end
   loaded[name] = { name = name, from = from, source = source, since = clock(),
        exports = type(result) == "table" and result or nil }
   order[#order + 1] = name
   return true
+end
+
+-- What the globals were as the scripts first loaded. A script has globals of its
+-- own (run), but the console, or a _G.next = 1, can still set these, which
+-- every module reads
+local standard = {}
+local pairs, rawset, real = pairs, rawset, _G
+local function keep_globals()
+  for k, v in pairs(real) do standard[k] = v end
+end
+function M.restore_globals()
+  for k, v in pairs(standard) do rawset(real, k, v) end
 end
 
 local function failure(name, err)
@@ -332,6 +361,19 @@ hooks.failed = function(owner, err)
   if s and s.previous and clock() - s.since < M.Probation * 1e6 then
     undo[owner] = err
   end
+end
+
+-- (its unload() is not run: it may be what held the pass up)
+function M.stopped(name)
+  local s = loaded[name]
+  local why = "held up the main loop, and was stopped by the watchdog: unloaded"
+  failure(name, why)
+  log.error("%s %s", name, why)
+  if not s then release(name) return end        -- (as it loaded)
+  local previous = s.previous and clock() - s.since < M.Probation * 1e6 and s.previous
+  s.unloading, s.stopped = nil, true
+  M.unload(name)
+  if previous then restore(previous) end
 end
 
 function M.poll()
@@ -814,6 +856,7 @@ config.on_change({ "lua.script_sysex", "lua.script_sysex_network" }, M.configure
 
 function M.start(cfg)
   M.configure(cfg)
+  keep_globals()
   if native.safe then
     log("safe mode: the scripts in %s are not loaded", M.Dir)
   elseif cfg.lua.scripts then
@@ -836,6 +879,7 @@ function M.reset()
   end
   outgoing, transfer = nil, nil
   for i = #order, 1, -1 do M.unload(order[i]) end
+  M.globals = {}
   local count = M.boot_loads and M.load_all() or 0
   log("reset: the scripts as at boot (%d loaded)", count)
   for slot, want in pairs(again) do

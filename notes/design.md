@@ -95,14 +95,19 @@ what a file means) is Lua's.
 
 - Every tick part, boot step, event, hook, scheduled task and console command runs
   through `fault.call`: an error is logged in full once, repeats are counted, and Lua
-  goes on. A script's hook that fails, or is too slow time after time, is removed. A hook
+  goes on. A script's hook that fails, or is too slow time after time, is removed; one of a
+  MIDI message takes the script's other MIDI hooks with it, so no note is left half changed. A hook
   that leaves malformed MIDI is undone.
 - The watchdog (a 10 ms timer) interrupts Lua code that runs too long
   (`lua.watchdog_stop`, 1 s) with an error; it can reboot if Lua stays stuck. User code
-  runs in the interpreter so that it can be interrupted.
-- If `main.tick()` itself fails: a full reset; again within 10 s, a reset in safe mode
-  (built-in modules only, no scripts); again, Lua stays stopped, and the Pi restarts 10 s
-  later unless the reset SysEx or button tries again first. That boot counts as one that
+  runs in the interpreter so that it can be interrupted: the scripts, the console's lines,
+  and the modules they require that are not MiniDexed's own.
+- One pass of Lua that runs over 10 s, whatever it catches and however often it reads the
+  card, is ended (the hard stop: from then on every instruction is an error), and the
+  script that was running is unloaded (`main.interrupted`).
+- If `main.tick()` itself fails: a full reset; again before it has run 60 s, a reset in safe
+  mode (built-in modules only, no scripts); again, Lua stays stopped, and the Pi restarts
+  10 s later unless the reset SysEx or button tries again first. That boot counts as one that
   failed, so a cause that stays ends in a safe boot. There is no C++ fallback that plays
   notes (decision 6).
 - A full reset closes the Lua state and boots it again as at power on (0.3 s on a Pi 4);

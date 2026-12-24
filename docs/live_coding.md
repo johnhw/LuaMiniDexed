@@ -117,10 +117,11 @@ console.
 
 - **A reload starts the script again,** so its `local` variables start
   again too. A global keeps its value across reloads:
-  `step = step or 0`.
+  `step = step or 0`. Globals are the script's own: another script or the
+  console sees them as `require("scripts").globals.pattern.step`.
 - **Everything a script starts belongs to it:** its hooks, tasks, curves
-  and modulation routes go when the next version replaces it. You don't
-  need to clean up.
+  and modulation routes go when the next version replaces it, and the notes
+  it has on are let go. You don't need to clean up.
 - **Try one line first** on the console, over telnet (`telnet
   MiniDexed.local`): `lua require("synth").set(1, "cutoff", 40)`.
 - **Several scripts at once** are fine: one for the drums, one for the

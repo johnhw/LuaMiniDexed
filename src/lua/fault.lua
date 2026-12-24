@@ -32,13 +32,14 @@
 -- A performance instrument must not stop: main.tick() runs each part of
 -- the main loop through fault.call, and events.lua each event (a MIDI
 -- message whose handling fails is dropped). If main.tick() itself fails,
--- the kernel resets Lua (in safe mode if it fails again within 10 s).
+-- the kernel resets Lua (in safe mode if it fails again within 60 s).
 -- The same error from the same place is logged in full once, then counted
 -- and summed up at most every M.RepeatSeconds. So are errors whose text
 -- changes, once M.FullPerPlace of them were logged in full with no
 -- M.RepeatSeconds between two of the place's errors.
 
 local native = require "native"
+local util = require "util"
 
 local M = {}
 
@@ -84,8 +85,7 @@ function M.report(where, err)
   -- one key per place: a task's sequence number ("task owner:#12") left
   -- out, or each failing one-shot task added a key for ever
   where = tostring(where):gsub("#%d+", "#")
-  local shown, text = pcall(tostring, err)       -- (an error object's __tostring may fail too)
-  err = shown and text or "(an error that cannot be shown)"
+  err = util.error_text(err)
   M.counts[where] = (M.counts[where] or 0) + 1
   local t = clock()
   M.last = { where = where, error = err, time = t / 1e6 }

@@ -516,7 +516,7 @@ end
 -- screen of its own: the performances). An item's source is it.source
 -- (value_item's), Target if it names one (it.path), else
 -- Values[it.handler]; one with none shows no value.
-local Values = {}
+local Values = setmetatable({}, { __mode = "k" })     -- (weak: menu.build makes some at each rebuild)
 local Target                    -- (below)
 local function source_of(it)
   return it.source or it.path and Target or Values[it.handler]
