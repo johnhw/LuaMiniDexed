@@ -101,7 +101,8 @@ public:
 	// A reboot into Mode, that boot only (bootmode.h: Normal is the way out
 	// of a locked card): as RequestReset, by the main loop after the tick, or
 	// at once if Lua is stuck. IRQ safe. RebootRequested: the main loop asks
-	void RequestReboot (CBootMode::TMode Mode);
+	// (Unknown: the settings' mode)
+	void RequestReboot (CBootMode::TMode Mode = CBootMode::Unknown);
 	bool RebootRequested (void) const	{ return m_bRebootRequest; }
 
 	static CLuaEngine *Get (void)	{ return s_pThis; }

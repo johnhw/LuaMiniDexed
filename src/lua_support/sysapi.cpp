@@ -24,7 +24,6 @@
 #include "bootmark.h"
 #include "bootguard.h"
 #include "bootmode.h"
-#include "minidexed.h"
 #include "userinterface.h"
 #include "luaengine.h"
 #include "gpio.h"
@@ -38,8 +37,6 @@
 #include <circle/memory.h>
 #include <SDCard/emmc.h>
 #include <string.h>
-
-static CMiniDexed *Synth (void)	{ return CLuaAPI::GetSynthesizer (); }
 
 // GPIO pins (support/gpio.h)
 int md_gpio_read (unsigned nPin)
@@ -87,10 +84,6 @@ int md_boot_button (void)
 // connection: they would be lost). The main loop stops meanwhile.
 void md_reboot (void)
 {
-#ifdef ARM_ALLOW_MULTI_CORE
-	// (mDNS's goodbye: sent while Reboot waits)
-	if (Synth () != 0) Synth ()->GetNetwork ()->UnpublishAll ();
-#endif
 	CBootGuard::Reboot ();		// (on purpose: not a boot that failed)
 }
 

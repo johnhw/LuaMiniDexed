@@ -44,7 +44,6 @@ CNetwork::CNetwork (CMiniDexed *pSynth)
 	m_pUDPMIDI (nullptr),
 	m_pFTPDaemon (nullptr),
 	m_pTelnet (nullptr),
-	m_pmDNSPublisher (nullptr),
 	m_bSyslog (false),
 	m_nTestLink (-1)
 {
@@ -271,117 +270,6 @@ bool CNetwork::StartTelnet (unsigned nPort)
 	}
 	TRACE (TraceNet, "telnet %u %d", nPort, m_pTelnet != nullptr);
 	return m_pTelnet != nullptr;
-}
-
-bool CNetwork::Publish (const char *pName, const char *pType, unsigned nPort,
-			const char *pText)
-{
-	assert (pName && pType);
-	if (!m_pNet)
-	{
-		TRACE (TraceNet, "publish %s %s %u 0", pName, pType, nPort);
-		return false;
-	}
-
-	if (!m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
-	}
-
-	// The TXT records, separated by '\n' (more than the publisher takes:
-	// left out)
-	static const unsigned MaxText = CmDNSPublisher::MaxTextRecords;
-	CString Text[MaxText];
-	const char *ppText[MaxText + 1] = {nullptr};
-	unsigned nText = 0;
-	while (pText && *pText && nText < MaxText)
-	{
-		const char *pEnd = strchr (pText, '\n');
-		size_t nLength = pEnd ? (size_t) (pEnd - pText) : strlen (pText);
-		char Record[256];
-		snprintf (Record, sizeof Record, "%.*s", (int) nLength, pText);
-		Text[nText] = Record;
-		ppText[nText] = Text[nText];
-		nText++;
-		pText = pEnd ? pEnd + 1 : nullptr;
-	}
-
-	bool bOK = m_pmDNSPublisher->PublishService (pName, pType, nPort, nText ? ppText : nullptr);
-	TRACE (TraceNet, "publish %s %s %u %d", pName, pType, nPort, bOK);
-	return bOK;
-}
-
-void CNetwork::Unpublish (const char *pName)
-{
-	assert (pName);
-	TRACE (TraceNet, "unpublish %s", pName);
-	if (m_pmDNSPublisher)
-	{
-		// every service of that name (one call removes the first)
-		while (m_pmDNSPublisher->UnpublishService (pName))
-		{
-		}
-	}
-}
-
-void CNetwork::UnpublishAll (void)
-{
-	if (m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher->UnpublishAll ();
-	}
-}
-
-bool CNetwork::MDNSProbe (const char *pName)
-{
-	assert (pName);
-	if (!m_pNet)
-	{
-		return false;
-	}
-	if (!m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
-	}
-	TRACE (TraceNet, "mdns probe %s", pName);
-	m_pmDNSPublisher->StartProbe (pName);
-	return true;
-}
-
-unsigned CNetwork::MDNSProbeState (void)
-{
-	return m_pmDNSPublisher ? m_pmDNSPublisher->GetProbe () : CmDNSPublisher::ProbeNone;
-}
-
-bool CNetwork::SetMDNSName (const char *pName)
-{
-	assert (pName);
-	if (!m_pNet)
-	{
-		return false;
-	}
-	if (!m_pmDNSPublisher)
-	{
-		m_pmDNSPublisher = new CmDNSPublisher (m_pNet);
-	}
-	TRACE (TraceNet, "mdns name %s", pName);
-	m_pmDNSPublisher->SetHostname (pName);
-	return true;
-}
-
-int CNetwork::MDNSName (char *pBuffer, unsigned nSize)
-{
-	if (!m_pmDNSPublisher || !m_pmDNSPublisher->IsClaimed ())
-	{
-		return 0;
-	}
-	return snprintf (pBuffer, nSize, "%s", m_pmDNSPublisher->GetHostname ()) >= (int) nSize
-	       ? nSize - 1 : strlen (pBuffer);
-}
-
-bool CNetwork::MDNSConflict (void)
-{
-	return m_pmDNSPublisher && m_pmDNSPublisher->TakeConflict ();
 }
 
 void CNetwork::StartSyslog (u32 nServer, unsigned nPort)

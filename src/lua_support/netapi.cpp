@@ -84,43 +84,6 @@ int md_net_ftp (const char *pUser, const char *pPassword, unsigned nPort,
 								  nPassiveFirst, nPassiveLast) ? 1 : 0;
 }
 
-int md_net_publish (const char *pName, const char *pType, unsigned nPort, const char *pText)
-{
-	if (pName == 0 || pType == 0 || nPort == 0 || nPort > 65535) return 0;
-	return Synth () != 0 && Synth ()->GetNetwork ()->Publish (pName, pType, nPort, pText) ? 1 : 0;
-}
-
-void md_net_unpublish (const char *pName)
-{
-	if (Synth () != 0 && pName != 0) Synth ()->GetNetwork ()->Unpublish (pName);
-}
-
-int md_net_mdns_probe (const char *pName)
-{
-	return Synth () != 0 && pName != 0 && Synth ()->GetNetwork ()->MDNSProbe (pName) ? 1 : 0;
-}
-
-unsigned md_net_mdns_probe_state (void)
-{
-	return Synth () != 0 ? Synth ()->GetNetwork ()->MDNSProbeState () : 0;
-}
-
-int md_net_mdns_name (const char *pName)
-{
-	return Synth () != 0 && pName != 0 && Synth ()->GetNetwork ()->SetMDNSName (pName) ? 1 : 0;
-}
-
-int md_net_mdns_conflict (void)
-{
-	return Synth () != 0 && Synth ()->GetNetwork ()->MDNSConflict () ? 1 : 0;
-}
-
-int md_net_mdns_hostname (char *pBuffer, unsigned nSize)
-{
-	return Synth () != 0 && pBuffer != 0 && nSize > 0
-	       ? Synth ()->GetNetwork ()->MDNSName (pBuffer, nSize) : 0;
-}
-
 void md_net_syslog (uint32_t nServer, unsigned nPort)
 {
 	if (Synth () != 0) Synth ()->GetNetwork ()->StartSyslog (nServer, nPort);
@@ -149,7 +112,7 @@ void md_test_net_link (int nState)
 
 // UDP for Lua: a few sockets, each bound to a port. ReceiveFrom and SendTo
 // with MSG_DONTWAIT neither wait nor yield, so the main loop calls them.
-static const unsigned UDPSockets = 4;
+static const unsigned UDPSockets = 6;		// (OSC's, mDNS's, and scripts')
 static struct { CSocket *pSocket; unsigned nPort; } s_UDP[UDPSockets];
 
 static CSocket *UDPSocket (int nHandle)
@@ -193,6 +156,12 @@ int md_udp_open (unsigned nPort)
 	s_UDP[nFree].pSocket = pSocket;
 	s_UDP[nFree].nPort = nPort;
 	return nFree;
+}
+
+int md_udp_join (int nHandle, uint32_t nGroup)
+{
+	CSocket *pSocket = UDPSocket (nHandle);
+	return pSocket != 0 && pSocket->SetOptionAddMembership (CIPAddress (nGroup)) >= 0 ? 1 : 0;
 }
 
 int md_udp_recv (int nHandle, uint8_t *pBuffer, unsigned nSize, uint32_t *pIP, uint16_t *pPort)
@@ -259,19 +228,13 @@ unsigned md_net_state (void)				{ return 0; }
 int md_net_rtpmidi (const char *, unsigned)		{ return 0; }
 int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
 int md_net_ftp (const char *, const char *, unsigned, unsigned, unsigned) { return 0; }
-int md_net_publish (const char *, const char *, unsigned, const char *) { return 0; }
-void md_net_unpublish (const char *)			{ }
-int md_net_mdns_probe (const char *)			{ return 0; }
-unsigned md_net_mdns_probe_state (void)			{ return 0; }
-int md_net_mdns_name (const char *)			{ return 0; }
-int md_net_mdns_conflict (void)				{ return 0; }
-int md_net_mdns_hostname (char *, unsigned)		{ return 0; }
 void md_net_syslog (uint32_t, unsigned)			{ }
 int md_net_telnet (unsigned)				{ return 0; }
 unsigned md_net_clients (unsigned)			{ return 0; }
 void md_net_ready (int, int)				{ }
 void md_test_net_link (int)				{ }
 int md_udp_open (unsigned)				{ return -1; }
+int md_udp_join (int, uint32_t)				{ return 0; }
 int md_udp_recv (int, uint8_t *, unsigned, uint32_t *, uint16_t *) { return -1; }
 int md_udp_send (int, uint32_t, unsigned, const uint8_t *, unsigned) { return -1; }
 void md_udp_close (int)					{ }

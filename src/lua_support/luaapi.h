@@ -686,19 +686,6 @@ extern "C"
 	X (int, md_net_udpmidi, (unsigned nPort, uint32_t nSendIP)) \
 	X (int, md_net_ftp, (const char *pUser, const char *pPassword, unsigned nPort, \
 			     unsigned nPassiveFirst, unsigned nPassiveLast)) \
-	X (int, md_net_publish, (const char *pName, const char *pType, unsigned nPort, const char *pText)) \
-	X (void, md_net_unpublish, (const char *pName)) \
-	/* mDNS's name (NET-8, net/mdnspublisher.h): a probe of pName (no */ \
-	/* ".local") started: 1 (0 without the network); its state: 0 none, */ \
-	/* 1 running, 2 free, 3 taken; the name our address is published */ \
-	/* under (then answered and defended): 1; 1 once if another host has */ \
-	/* claimed it since */ \
-	X (int, md_net_mdns_probe, (const char *pName)) \
-	X (unsigned, md_net_mdns_probe_state, (void)) \
-	X (int, md_net_mdns_name, (const char *pName)) \
-	X (int, md_net_mdns_conflict, (void)) \
-	/* the name claimed into pBuffer (cut to nSize): its length; 0 if none */ \
-	X (int, md_net_mdns_hostname, (char *pBuffer, unsigned nSize)) \
 	X (void, md_net_syslog, (uint32_t nServer, unsigned nPort)) \
 	/* The console over telnet (net/telnet.h) on nPort; 1 if it listens */ \
 	X (int, md_net_telnet, (unsigned nPort)) \
@@ -706,11 +693,13 @@ extern "C"
 	/* 1 FTP, 2 telnet (CNetwork::TService) */ \
 	X (unsigned, md_net_clients, (unsigned nService)) \
 	X (void, md_net_ready, (int bInit, int bReady)) \
-	/* UDP for Lua (lua/osc.lua, any protocol a script speaks): a socket */ \
-	/* bound to nPort, read without waiting (from the main loop). It */ \
-	/* outlives a Lua restart: opening a port open already gives its */ \
-	/* handle again. -1: no network yet, the port taken, no socket free */ \
+	/* UDP for Lua (lua/osc.lua, lua/mdns.lua, any protocol a script */ \
+	/* speaks): a socket bound to nPort, read without waiting (from the */ \
+	/* main loop), closed at a full reset; opening a port open already */ \
+	/* gives its handle again. -1: no network yet, no socket free. */ \
+	/* md_udp_join: it takes what is sent to a multicast group too: 1 */ \
 	X (int, md_udp_open, (unsigned nPort)) \
+	X (int, md_udp_join, (int nHandle, uint32_t nGroup)) \
 	/* The next datagram: its length (0: none waiting; < 0: an error), */ \
 	/* its sender's address (as md_net_ip) and port */ \
 	X (int, md_udp_recv, (int nHandle, uint8_t *pBuffer, unsigned nSize, \

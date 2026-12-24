@@ -40,10 +40,16 @@ function M.mode() return M.Modes[(boot_mode() or 0) + 1] end
 
 function M.locked() return native.md_card_locked() == 1 end
 
+-- (the services on the network withdrawn first, while the reboot waits a moment)
+local function goodbye()
+  local net = package.loaded.net
+  if type(net) == "table" then require("fault").call("net", net.goodbye) end
+end
+
 function M.reboot(mode)
-  if mode == nil then native.md_reboot() return true end
+  if mode == nil then goodbye() native.md_reboot() return true end
   for i, name in ipairs(M.Modes) do
-    if name == mode then native.md_reboot_as(i - 1) return true end
+    if name == mode then goodbye() native.md_reboot_as(i - 1) return true end
   end
   return nil, ("%s is not %s"):format(tostring(mode), table.concat(M.Modes, ", "))
 end

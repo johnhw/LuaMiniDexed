@@ -125,6 +125,7 @@ edit).
 | `gpio` **S** | GPIO pins for scripts: LEDs, relays, buttons of your own |
 | `i2c` **S** | I2C devices for scripts: ADCs, port expanders, LED drivers |
 | `spi` **S** | SPI devices for scripts: ADCs, shift registers, DACs |
+| `mdns` **S** | The unit's name and services on the local network (mDNS) |
 | `net` | Network bring-up, and the services as it comes and goes |
 | `hardware` **S** | Whether the controls, the display and the DAC are there; the unit's name |
 | `animals`, `words` | The names a unit and a session are given |

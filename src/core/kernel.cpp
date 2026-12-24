@@ -466,7 +466,9 @@ void CKernel::Run (void)
 		}
 		if (m_Lua.RebootRequested ())
 		{
-			md_reboot ();		// (CLuaEngine::RequestReboot: the mode is set)
+			// (CLuaEngine::RequestReboot: the mode is set)
+			CLuaAPI::CallHook ("net", "goodbye");
+			md_reboot ();
 		}
 
 		mScreen.Update ();		// (its own times: md_screen_stats)

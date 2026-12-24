@@ -27,7 +27,7 @@ Lua, and why. The user's side is in `docs/`; how to build, test and release is i
 | `audio/` | the Dexed adapter, the quick path for the DX7's algorithms (`fm_fast.*`: `performance.md`), the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device, the recorder and its WAV files, the event log |
 | `lua_support/` | the Lua engine (`luaengine`: modules, searchers, watchdog), executable memory for the JIT (`execmem`), the natives (`luaapi`, and by area `synthapi`, `sysapi`, `netapi`, `screenapi`, `recordapi`), in-kernel test natives (`luatest`) |
 | `midi/` | USB, serial and UDP MIDI devices, the MIDI 1.0 byte parser, the PC keyboard's key reports, MIDI thru, the panics |
-| `net/` | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, mDNS, telnet console, syslog |
+| `net/` | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, telnet console, syslog (mDNS is `lua/mdns.lua`) |
 | `support/` | `common.h`, tracing, GPIO and LEDs, the inflate decoder, SHA-1, boot marks, the boot-loop guard, whole-cluster file writes |
 
 `src/patches/` holds the changes applied to the submodules (LuaJIT, Synth_Dexed, Circle,
@@ -45,6 +45,19 @@ or for speed or concurrency, **and** has nothing a user would configure):
 - The reset SysEx (`F0 7D 4D 44 05 flags F7`), the reset button, the Lua watchdog, the
   MIDI and fault LEDs.
 - Drivers and the network stack (Circle).
+
+The whole of the C++ outside the sound was read against this rule on 24 December 2026.
+mDNS, the display's set-up, the putting back of cut uploads and the word on a cleared effect
+went to Lua. Looked at and left, so as not to ask again without a new reason:
+
+- **Finding modules on the card** (`luaengine`: the index, `BUILD` and `MANIFEST`): it is
+  what loads Lua, safe mode included.
+- **The HDMI log panes' wrapping and history:** they show the log before Lua runs and in a
+  panic. **The fault LED** and the reset button's settings: they work with Lua stopped.
+- **FTP, telnet, RTP-MIDI:** tasks with waiting sockets of their own, which Lua has not.
+- **What a device holds** (notes, pedals, let go when it is unplugged): the messages go the
+  way of its own, thru routes included.
+- **The WAV header, the engine's dumps for tests, `luatest`:** nothing gained.
 
 ### Lua (`src/lua/`)
 

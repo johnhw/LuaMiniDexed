@@ -2,9 +2,9 @@
 -- the network device, and tick() (every main-loop pass) starts the
 -- services once the network is up, and publishes or withdraws them as it
 -- goes down and comes back. If Lua does not run, neither does the network.
--- The protocols (UDP MIDI, RTP-MIDI, FTP, mDNS, syslog, the telnet
--- console's bytes) stay in C++: each step is a native, traced as "net" by
--- C++ whoever calls it.
+-- The protocols (UDP MIDI, RTP-MIDI, FTP, syslog, the telnet console's bytes)
+-- stay in C++: each step is a native, traced as "net" by C++ whoever calls
+-- it. The names and services others see are mdns.lua's.
 --
 -- The services (M.Services) are a list: a script may add one, or change
 -- one's port, before the network comes up. When the network comes up, and
@@ -23,6 +23,8 @@
 --   net.clients(name)     how many are connected to "rtp", "ftp" or "telnet"
 --   net.name()            the name chosen (without ".local"); until then,
 --                         network.hostname
+--   net.goodbye()         before a reboot: the services withdrawn (card.reboot;
+--                         and the kernel's main loop, for FTP, SysEx and the button)
 
 local native = require "native"
 local bit = require "bit"
@@ -32,6 +34,7 @@ local fault = require "fault"
 local hooks = require "hooks"
 local log = require("util").logger("net")
 local hardware = require "hardware"
+local mdns = require "mdns"
 
 local M = {}
 
@@ -117,10 +120,8 @@ local started = false           -- the network device is started
 local init = false              -- the services have been started
 local ready = false             -- the network is up
 local chosen = nil              -- the mDNS name chosen (NET-8)
-local naming = nil              -- choosing one: { names, i, since (us) }
-
-local name_buf = ffi.new("char[64]")
-M.ProbeLimit = 3                -- s a probe may take (then: free)
+local naming = nil              -- choosing one: { names, i, asked }
+local again = false             -- Lua was reset with the network up: a name, and published
 
 -- The names a unit tries, in order: the hostname (as a DNS label: letters,
 -- digits and "-"), then with the animal, then with the serial too. With a
@@ -184,9 +185,9 @@ local function publish_all()
   if not n.mdns then return end
   for _, s in ipairs(M.Services) do
     local m = s.mdns
-    if m and on(s) and s.running ~= false and native.md_net_publish(M.name(), m.type,
-          s.port or n[m.port_setting], m.text) == 0 then
-      log.warn("cannot publish the mDNS service %s", m.type)
+    if m and on(s) and s.running ~= false then
+      local ok, why = mdns.publish(M.name(), m.type, s.port or n[m.port_setting], m.text)
+      if not ok then log.warn("cannot publish the mDNS service %s: %s", m.type, why) end
     end
   end
 end
@@ -229,8 +230,6 @@ local function start_services()
   hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
 end
 
-local function clock() return tonumber(native.md_clock_us()) end
-
 -- Chooses the mDNS name, a step each main-loop pass, from names[from]: a
 -- probe of each until one is free (the last, even if taken). True once
 -- chosen.
@@ -240,28 +239,24 @@ local function choose(from)
     naming.i = math.min(naming.i, #naming.names)
   end
   local name = naming.names[naming.i]
-  if not naming.since then
-    if native.md_net_mdns_probe(name) == 0 then
-      naming.since = -1                         -- (no publisher: as free)
-    else
-      naming.since = clock()
-      return false
-    end
+  if not naming.asked then
+    naming.asked = true
+    if mdns.probe(name) then return false end   -- (it cannot be asked: as free)
   end
-  local state = naming.since < 0 and 2 or native.md_net_mdns_probe_state()
-  if state == 1 and clock() - naming.since < M.ProbeLimit * 1e6 then return false end
-  if state == 3 and naming.i < #naming.names then
+  local state = mdns.probe_state()
+  if state == "running" then return false end
+  if state == "taken" and naming.i < #naming.names then
     log("%s.local is another host's: trying %s.local", name, naming.names[naming.i + 1])
-    naming.i, naming.since = naming.i + 1, nil
+    naming.i, naming.asked = naming.i + 1, nil
     return false
   end
-  if state == 3 then
+  if state == "taken" then
     log.warn("%s.local is another host's too: used all the same", name)
   end
   local first = naming.names[1]
   naming = nil
   chosen = name
-  native.md_net_mdns_name(name)
+  mdns.claim(name)
   if name ~= first then
     log.warn("%s.local was another host's: this unit is %s.local", first, name)
   else
@@ -276,7 +271,7 @@ local renaming = false
 local function rename()
   if not renaming then
     local was = chosen
-    native.md_net_unpublish(was)
+    mdns.unpublish(was)
     local i = 1
     for k, n in ipairs(M.names(cfg.network.hostname, cfg.unit and cfg.unit.name)) do if n == was then i = k + 1 end end
     log.warn("another host claims %s.local: choosing again", was)
@@ -301,8 +296,7 @@ function M.start(settings)
     init = bit.band(state, 2) ~= 0
     ready = bit.band(state, 4) ~= 0
     log("the network is already started")
-    local n = native.md_net_mdns_hostname(name_buf, 64)   -- (the name chosen before)
-    chosen = n > 0 and ffi.string(name_buf, n) or nil
+    again = init
     return started
   end
   if not cfg.network.enabled then
@@ -336,26 +330,32 @@ function M.tick()
     if cfg.network.mdns and not chosen and not choose() then return end
     start_services()
   end
+  if again and running and cfg.network.mdns and choose() then
+    again = false
+    publish_all()
+  end
   -- (a probe the link dropped under is sent again once it is back)
-  if not running and naming then naming.since = nil end
-  if ready and running and (renaming or (chosen and native.md_net_mdns_conflict() ~= 0)) then
+  if not running and naming then naming.asked = nil end
+  if ready and running and (renaming or (chosen and mdns.conflict())) then
     rename()
   end
   if ready and not running then
     log.warn("the network is down")
     ready = false
     native.md_net_ready(1, 0)
-    native.md_net_unpublish(M.name())
+    mdns.unpublish(M.name())
   elseif not ready and running then
     log("the network is up again")
     ready = true
     native.md_net_ready(1, 1)
-    if not renaming then                -- (else rename does both, under the new name)
+    if not renaming and not again then  -- (else rename does both, under the new name)
       publish_all()
       hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
     end
   end
 end
+
+function M.goodbye() mdns.goodbye() end
 
 -- For the console: started, services started, up, and the IP address
 function M.status()

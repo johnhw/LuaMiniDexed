@@ -8,24 +8,28 @@ local settings = { network = { enabled = true, dhcp = true, mdns = true, hostnam
   syslog = false, telnet_port = 23, udp_midi_port = 1999, osc_port = 8000,
   ftp_user = "a", ftp_password = "b" } }
 
-local did, link, probe, conflict, clock      -- what net.lua did; the stubs' state
+local did, link, probe, conflict     -- what net.lua did; the stubs' state
 local function note(fmt, ...) did[#did + 1] = fmt:format(...) end
 local native = setmetatable({
   md_net_state = function() return 0 end,
   md_net_ip = function() return 0 end,
   md_net_running = function() return link and 1 or 0 end,
-  md_clock_us = function() clock = clock + 1e5 return clock end,
-  md_net_mdns_probe = function(name) note("probe %s", name) return 1 end,
-  md_net_mdns_probe_state = function() return probe end,
-  md_net_mdns_conflict = function() local c = conflict conflict = 0 return c end,
-  md_net_publish = function(name, kind, port) note("publish %s %s %d", name, kind, port) return 1 end,
-  md_net_unpublish = function(name) note("unpublish %s", name) end,
   md_net_rtpmidi = function(_, port) note("rtp %d", port) return 1 end,
   md_net_ftp = function(_, _, port, first, last) note("ftp %d %d-%d", port, first, last) return 1 end,
   md_net_telnet = function(port) note("telnet %d", port) return port ~= 99 and 1 or 0 end,
 }, { __index = function() return function() return 1 end end })
 
 package.preload.native = function() return native end
+package.preload.mdns = function()
+  return {
+    probe = function(name) note("probe %s", name) return true end,
+    probe_state = function() return probe end,
+    claim = function() end,
+    conflict = function() local c = conflict conflict = false return c end,
+    publish = function(name, kind, port) note("publish %s %s %d", name, kind, port) return true end,
+    unpublish = function(name) note("unpublish %s", name) end,
+  }
+end
 package.preload.config = function() return { current = settings, default = function() return "" end } end
 package.preload.fault = function()
   return { warn = function(_, text) note("warn %s", text) end,
@@ -48,7 +52,7 @@ end
 -- prepare(net) before it starts
 local function up(change, prepare)
   package.loaded.net = nil
-  did, link, probe, conflict, clock = {}, true, 2, 0, 0
+  did, link, probe, conflict = {}, true, "free", false
   local was = {}
   for k, v in pairs(change) do was[k], settings.network[k] = settings.network[k], v end
   local net = require "net"
@@ -112,7 +116,7 @@ check("a script's own services", { "probe MiniDexed", "telnet 23",
 -- probe of the next one, which is then sent again
 local net = up {}
 did = {}
-conflict, probe = 1, 1
+conflict, probe = true, "running"
 net.tick()
 check("a conflict", { "unpublish MiniDexed", "probe MiniDexed-Llama" })
 link = false
@@ -122,11 +126,30 @@ link = true
 net.tick()
 net.tick()
 check("the link back", { "probe MiniDexed-Llama" })
-probe = 2
+probe = "free"
 net.tick()
 net.tick()
 check("the name chosen", { "publish MiniDexed-Llama _apple-midi._udp 5004",
   "publish MiniDexed-Llama _ftp._tcp 21", "publish MiniDexed-Llama _telnet._tcp 23", "net.up MiniDexed-Llama" })
+
+-- Lua reset with the network up: a name chosen again, and the services
+-- published under it, but not started again
+native.md_net_state = function() return 7 end
+up {}
+check("after a Lua reset", { "probe MiniDexed", "publish MiniDexed _apple-midi._udp 5004",
+  "publish MiniDexed _ftp._tcp 21", "publish MiniDexed _telnet._tcp 23" })
+native.md_net_state = function() return 0 end
+
+-- The name another host's: the animal
+net = up({ ftp = false, telnet = false }, function() probe = "taken" end)
+net.tick()
+net.tick()
+check("a name taken, and the next", { "probe MiniDexed", "probe MiniDexed-Llama", "probe MiniDexed-Llama-a1b2c3d4" })
+probe = "free"
+net.tick()
+check("the last one free", { "rtp 5004", "ftp 21 9000-9015", "telnet 23",
+  "publish MiniDexed-Llama-a1b2c3d4 _apple-midi._udp 5004", "publish MiniDexed-Llama-a1b2c3d4 _ftp._tcp 21",
+  "publish MiniDexed-Llama-a1b2c3d4 _telnet._tcp 23", "net.up MiniDexed-Llama-a1b2c3d4" })
 
 print(failed == 0 and "net: all passed" or ("net: %d failed"):format(failed))
 os.exit(failed == 0 and 0 or 1)

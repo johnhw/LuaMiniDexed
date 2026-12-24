@@ -37,6 +37,7 @@
 
 #include "ftpworker.h"
 #include "luaapi.h"
+#include "luaengine.h"
 #include "bootmode.h"
 
 // Use a per-instance name for the log macros
@@ -1103,10 +1104,8 @@ void CFTPWorker::Site(const char* pArgs)
 	SendStatus(TFTPStatus::Success, "Rebooting.");
 	delete m_pControlSocket;
 	m_pControlSocket = nullptr;
-	if (Mode != CBootMode::Unknown)
-		md_reboot_as(Mode);
-	else
-		md_reboot();
+	// (by the main loop, once Lua has said goodbye on the network)
+	CLuaEngine::Get()->RequestReboot(Mode);
 }
 
 void CFTPWorker::NoOp(const char* pArgs)

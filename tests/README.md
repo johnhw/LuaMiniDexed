@@ -85,7 +85,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `deploy` | `tools/deploy.py` against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then |
 | `safeboot` | the settings of each safe-boot level (`config.lua`): the file's, the last good ones, those without the network and the screen, the defaults; and `boot.mode` through each, asked for and refused |
 | `inflate` | the decoder of the built-in Lua modules (`support/inflate.c`): every module and generated data at every zlib level and strategy; damaged and cut-short streams under the sanitizers |
-| `dnsscan` | what an mDNS message says about a name (`net/dnsscan.cpp`), and 200000 damaged messages under the sanitizers |
+| `mdns` | `lua/mdns.lua`: the messages sent (as the C++ publisher it replaced sent them, byte for byte), what a message says about a name, 60000 damaged messages, when it probes, announces, answers and says goodbye |
 | `rtpjournal` | the notes off an RTP-MIDI recovery journal gives (`net/rtpjournal.cpp`), and 200000 damaged ones under the sanitizers |
 
 `tests/run-all.sh` runs the QEMU part: it makes the test SD card

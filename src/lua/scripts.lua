@@ -135,6 +135,7 @@
 
 local ffi = require "ffi"
 local bit = require "bit"
+local card = require "card"
 local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
@@ -772,7 +773,7 @@ function M.sysex(device, data, n, cable)
   end
   if command == Reboot and n == 6 and data[5] == 0xF7 then
     log("reboot (SysEx)")
-    native.md_reboot()
+    card.reboot()
     return
   end
   if data[n - 1] ~= 0xF7 then

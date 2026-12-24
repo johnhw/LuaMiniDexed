@@ -851,7 +851,10 @@ void CLuaEngine::RequestReset (bool bSafe)
 
 void CLuaEngine::RequestReboot (CBootMode::TMode Mode)
 {
-	CBootMode::Request (Mode);
+	if (Mode != CBootMode::Unknown)
+	{
+		CBootMode::Request (Mode);
+	}
 	m_bRebootRequest = true;
 	if (IsStuck ())
 	{

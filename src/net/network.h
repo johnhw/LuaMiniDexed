@@ -19,7 +19,7 @@
 //
 // The network: the steps of its bring-up, which lua/net.lua decides when
 // to take (md_net_*), and the services it starts (UDP MIDI, RTP-MIDI, FTP,
-// mDNS, syslog). Each step is traced ("net"). IP addresses as
+// syslog). Each step is traced ("net"). IP addresses as
 // CIPAddress::Get() (0: none).
 //
 #ifndef _network_h
@@ -30,7 +30,6 @@
 #include <circle/net/netsubsystem.h>
 #include <wlan/bcm4343.h>
 #include <wlan/hostap/wpa_supplicant/wpasupplicant.h>
-#include "net/mdnspublisher.h"
 #include "net/ftpdaemon.h"
 #include "net/telnet.h"
 #include "udpmididevice.h"
@@ -60,17 +59,6 @@ public:
 	// transfers use the ports nPassiveFirst to nPassiveLast
 	bool StartFTP (const char *pUser, const char *pPassword, u16 nPort,
 		       u16 nPassiveFirst, u16 nPassiveLast);
-	bool Publish (const char *pName, const char *pType, unsigned nPort,
-		      const char *pText);	// TXT records separated by '\n'
-	void Unpublish (const char *pName);
-	void UnpublishAll (void);		// under any name (before a reboot)
-	// mDNS's name (NET-8): a probe of pName (no ".local"), its state
-	// (CmDNSPublisher::Probe*), the name claimed, a conflict since
-	bool MDNSProbe (const char *pName);
-	unsigned MDNSProbeState (void);
-	bool SetMDNSName (const char *pName);
-	bool MDNSConflict (void);
-	int MDNSName (char *pBuffer, unsigned nSize);	// (0: none claimed)
 	void StartSyslog (u32 nServer, unsigned nPort);
 	bool StartTelnet (unsigned nPort);	// the console (net/telnet.h)
 	// Who is connected to a service now (from the main loop): RTP-MIDI's
@@ -93,7 +81,6 @@ private:
 	CUDPMIDIDevice *m_pUDPMIDI;
 	CFTPDaemon *m_pFTPDaemon;
 	CTelnetConsole *m_pTelnet;
-	CmDNSPublisher *m_pmDNSPublisher;
 	CString m_Hostname;		// (network.hostname, from Start)
 	static const unsigned MaxHostname = 30;	// (Circle's DHCP client asserts it)
 	CString m_WPAConfig;		// (CFTPDaemon keeps a pointer)

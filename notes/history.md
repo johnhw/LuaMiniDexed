@@ -19,6 +19,7 @@ Upstream is not followed: the changes are too wide to merge either way. Releases
 | 23-24 | **The quick path** for the DX7's algorithms: a third less time a note, the output the same (`performance.md`) |
 | 24 | **The overdrive; oversampling** of the TGs, 2 to 32 times (`oversampling.md`) |
 | 24 | **`boot.mode`:** the SD card locked for a whole boot (`readonly`), and `iron` for the stage (`design.md`) |
+| 24 | **C++ read against the Lua-first rule** (`design.md`, The split): mDNS, the display's set-up and two smaller things to Lua |
 
 ## The code review of 23 December 2026
 
