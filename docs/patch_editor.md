@@ -79,8 +79,9 @@ playing keeps it awake.
   title turns it off and on.
 - **Output:** volume, pan (0 is left, 127 right), detune, the reverb and
   delay sends, and a delay of the whole TG.
-- **Filter:** the TG's overdrive (0 to 40 dB, before the volume and the
-  filter; 0 is off), and its filter: its mode (classic, svf or ladder),
+- **Filter:** the TG's overdrive (0 to 60 dB, before the volume and the
+  filter; 0 is off), and its filter: its mode (classic, svf or ladder;
+  classic at cutoff 99 is no filter at all),
   cutoff and resonance, and what the mode has: the drive (svf and ladder), the
   output (svf: lowpass, bandpass, highpass or notch) and the poles
   (ladder).

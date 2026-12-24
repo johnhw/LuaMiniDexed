@@ -46,7 +46,7 @@ static std::vector<float> Play (const uint8_t *voice, bool chord, float drive, b
 {
 	TG tg;
 	float skip[Chunk];
-	tg.setOverdrive (before ? 40 : drive);
+	tg.setOverdrive (before ? 60 : drive);
 	uint8_t v[156];
 	memcpy (v, voice, sizeof v);
 	tg.loadVoiceParameters (v);
@@ -85,7 +85,7 @@ int main (int argc, char **argv)
 	printf ("%s: off after it was on: the same samples\n", same ? "ok" : "FAILED");
 	failures += !same;
 
-	static const float Drives[] = { 5, 10, 20, 30, 40 };
+	static const float Drives[] = { 5, 10, 20, 30, 40, 50, 60 };
 	for (float drive : Drives)
 	{
 		std::vector<double> change;

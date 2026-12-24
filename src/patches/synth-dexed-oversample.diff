@@ -448,7 +448,7 @@
 +
  // MiniDexed: the TG's overdrive, on its notes' sum, before PluginFx::process
  // (its gain, the volume, and the filters). 0 dB: off, the sound untouched.
- // A DC filter; the lows eased; the gain, up to 40 dB; x / sqrt(1 + x^2),
+ // A DC filter; the lows eased; the gain, up to 60 dB; x / sqrt(1 + x^2),
 --- a/src/dexed.cpp
 +++ b/src/dexed.cpp
 @@ -24,6 +24,7 @@

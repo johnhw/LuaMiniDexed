@@ -61,6 +61,7 @@ int main() {
 	static const struct { int f, drive; double alias; } cases[] = {
 		{ 110, 10, -100 }, { 110, 40, -90 }, { 441, 10, -100 }, { 441, 20, -90 }, { 441, 40, -60 },
 		{ 2003, 10, -80 }, { 2003, 20, -65 }, { 2003, 40, -38 }, { 4193, 20, -42 }, { 4193, 40, -31 },
+		{ 110, 60, -60 }, { 441, 60, -46 }, { 2003, 60, -35 },
 	};
 	for (auto &c : cases) {
 		PluginFxDrive d;
@@ -85,22 +86,22 @@ int main() {
 		PluginFxDrive d;
 		d.init(48000);
 		Sound x = sine(110, 0.21f, 4 * 48000), most = x;
-		d.Want = 40;
+		d.Want = 60;
 		run(d, most);
 		float steady = jump(most, 48000, 4 * 48000);
 		PluginFxDrive e;
 		e.init(48000);
 		run(e, x, 0, 24064);
-		e.Want = 40; run(e, x, 24064, 48128);		// on
+		e.Want = 60; run(e, x, 24064, 48128);		// on
 		e.Want = 5; run(e, x, 48128, 72192);		// down
-		e.Want = 40; run(e, x, 72192, 96256);		// up
+		e.Want = 60; run(e, x, 72192, 96256);		// up
 		e.Want = 0; run(e, x, 96256, 120320);		// off
 		bool gone = !e.active();
 		for (int i = 0; i < 400; i++) {			// a sweep from 0 and back
-			e.Want = i < 200 ? i * 0.2f : (400 - i) * 0.2f;
+			e.Want = i < 200 ? i * 0.3f : (400 - i) * 0.3f;
 			run(e, x, 120320 + i * 128, 120320 + (i + 1) * 128);
 		}
-		snprintf(what, sizeof what, "on, moved, off, swept: largest jump %.4f (steady at +40 dB: %.4f)",
+		snprintf(what, sizeof what, "on, moved, off, swept: largest jump %.4f (steady at +60 dB: %.4f)",
 			 jump(x, 0, 120320 + 400 * 128), steady);
 		check(jump(x, 0, 120320 + 400 * 128) <= steady * 1.5f, what);
 		check(gone, "off again: nothing more to do");
@@ -122,7 +123,7 @@ int main() {
 	{	// silence after a note, whatever was before it, and no offset
 		PluginFxDrive d;
 		d.init(48000);
-		d.Want = 40;
+		d.Want = 60;
 		Sound x = sine(441, 0.5f, 5 * 48000);
 		std::fill(x.begin() + 48000, x.end(), 0.0f);
 		run(d, x);
@@ -154,7 +155,7 @@ int main() {
 			Sound x(64 * 100);
 			for (auto &v : x) v = gain * (2 * rnd() - 1);
 			for (int i = 0; i < 100; i++) {
-				if (rnd() < 0.1f) d.Want = rnd() < 0.2f ? 0 : rnd() < 0.1f ? 1000 : rnd() * 40;
+				if (rnd() < 0.1f) d.Want = rnd() < 0.2f ? 0 : rnd() < 0.1f ? 1000 : rnd() * 60;
 				bool wet = d.active();
 				d.process(&x[i * 64], 64);
 				for (int j = 0; j < 64; j++) {

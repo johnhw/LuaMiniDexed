@@ -17,6 +17,7 @@ Upstream is not followed: the changes are too wide to merge either way. Releases
 | 22-23 | **Filters, morph waves, feedback loops; recording,** with MIDI, patches and USB drives |
 | 23 | **A code review of everything** (below); the editor's Phone layout |
 | 23-24 | **The quick path** for the DX7's algorithms: a third less time a note, the output the same (`performance.md`) |
+| 24 | **The overdrive; oversampling** of the TGs, 2 to 32 times (`oversampling.md`) |
 
 ## The code review of 23 December 2026
 

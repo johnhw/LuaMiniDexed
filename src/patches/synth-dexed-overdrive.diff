@@ -25,8 +25,8 @@
 +
 +// The level made up at each 5 dB: the median change of loudness (K-weighted,
 +// ITU-R BS.1770) of 248 DX7 voices, a note and a chord of four, undone
-+static const float DriveMakeUp[9] = { 0, -4.3f, -8.2f, -11.5f, -14.1f, -15.8f, -17.0f, -17.7f, -18.1f };
-+#define DRIVE_MAX 40.0f
++static const float DriveMakeUp[13] = { 0, -4.3f, -8.2f, -11.5f, -14.1f, -15.8f, -17.0f, -17.7f, -18.1f, -18.3f, -18.5f, -18.6f, -18.7f };
++#define DRIVE_MAX 60.0f
 +#define DRIVE_BEND 6.0f         // dB over which the curve bends, from none
 +#define DRIVE_LEAN 0.35f        // the lean, of the level
 +#define DRIVE_LOW 0.6f          // the lows (below 120 Hz) cut at the most drive
@@ -126,14 +126,14 @@
 +void PluginFxDrive::set(float to) {
 +  dB = to;
 +  int i = (int) (dB / 5);
-+  if (i > 7)
-+    i = 7;
++  if (i > 11)
++    i = 11;
 +  float makeup = DriveMakeUp[i] + (dB / 5 - i) * (DriveMakeUp[i + 1] - DriveMakeUp[i]);
 +  rGain = expf(dB * 0.115129255f);              // 10^(dB / 20)
 +  rOut = expf(makeup * 0.115129255f);
 +  rKnee = dB < DRIVE_BEND ? dB / DRIVE_BEND : 1;
-+  rLow = DRIVE_LOW * dB / DRIVE_MAX;
-+  aHigh = 1 - expf(-2 * (float) M_PI * (16000 - 10000 * dB / DRIVE_MAX) / sampleRate);
++  rLow = DRIVE_LOW * (dB < 40 ? dB : 40) / 40;  // (both ease no more past 40 dB)
++  aHigh = 1 - expf(-2 * (float) M_PI * (16000 - 10000 * (dB < 40 ? dB : 40) / 40) / sampleRate);
 +}
 +
 +void PluginFxDrive::process(float *work, uint16_t sampleSize) {
@@ -247,7 +247,7 @@
 +
 +// MiniDexed: the TG's overdrive, on its notes' sum, before PluginFx::process
 +// (its gain, the volume, and the filters). 0 dB: off, the sound untouched.
-+// A DC filter; the lows eased; the gain, up to 40 dB; x / sqrt(1 + x^2),
++// A DC filter; the lows eased; the gain, up to 60 dB; x / sqrt(1 + x^2),
 +// leaning to one side as the level rises (even harmonics); the highs eased;
 +// and the level made up again. The curve runs at twice the rate, on its mean
 +// between samples, not on the samples: less of it folds back as aliasing.
@@ -272,7 +272,7 @@
 +
 +  public:
 +    PluginFxDrive();
-+    float Want;                         // dB, 0-40 (set from another core)
++    float Want;                         // dB, 0-60 (set from another core)
 +    void init(FRAC_NUM sampleRate);
 +    // whether there is anything to do: when off, one test a chunk
 +    bool active(void) { return Want > 0 || mix > 0; }
@@ -304,7 +304,7 @@
      void setFilterDrive(float drive) { fx_nl.Drive = drive; }
      void setFilterOutput(uint8_t output) { fx_nl.Output = output > 3 ? 0 : output; }
      void setFilterPoles(uint8_t poles) { fx_nl.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
-+    // MiniDexed: the overdrive before the volume and the filter, 0-40 dB (0:
++    // MiniDexed: the overdrive before the volume and the filter, 0-60 dB (0:
 +    // off, the sound untouched); taken at the start of a chunk
 +    void setOverdrive(float dB) { fx_drive.Want = dB; }
      void setGain(float gain);

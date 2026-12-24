@@ -255,7 +255,7 @@
 	{"path": "volume", "kind": "number", "default": 100, "min": 0, "max": 127},
 	{"path": "pan", "kind": "number", "default": 64, "min": 0, "max": 127, "doc": "0 left, 64 centre, 127 right"},
 	{"path": "detune", "kind": "number", "default": 0, "min": -99, "max": 99, "doc": "cents"},
-	{"path": "overdrive", "kind": "number", "default": 0, "min": 0, "max": 40, "doc": "dB of gain into a warm saturation, on the TG's notes together, before its volume and filter; the level is made up again; 0: off"},
+	{"path": "overdrive", "kind": "number", "default": 0, "min": 0, "max": 60, "doc": "dB of gain into a warm saturation, on the TG's notes together, before its volume and filter; the level is made up again; 0: off"},
 	{"path": "cutoff", "kind": "number", "default": 99, "min": 0, "max": 99},
 	{"path": "resonance", "kind": "number", "default": 0, "min": 0, "max": 99},
 	{"path": "filter.mode", "kind": "choice", "default": "classic", "choices": ["classic", "svf", "ladder"], "doc": "the filter: \"classic\" (the OB-Xd's 4-pole lowpass, as before), \"svf\" (a state-variable filter whose resonance is held by the level) or \"ladder\" (four poles with a saturator in the resonance loop); cutoff and resonance work alike in each"},

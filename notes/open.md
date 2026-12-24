@@ -11,7 +11,10 @@ done; the commit says how. How things came to be is in `history.md`.
   whether the ladder's drive should keep the loudness (it now raises it). Oversampling only
   if the aliasing is objectionable.
 - **The morph waves**, on the Pi.
-- **The overdrive**, on the Pi: chosen from samples made on the host.
+- **The overdrive**, on the Pi: chosen from samples made on the host, then in the editor.
+- **Oversampling:** 1x against 2x and 4x; and the feedback, kept a 48 kHz sample late so that
+  voices keep their sound (one high-rate sample would lose the DX7's fizz near 16 kHz at
+  feedback 7, if that is ever wanted).
 - **The waves' amount against velocity:** a straight line now, or a curve (one line to change).
 - **HDMI sound** through a monitor's speakers.
 

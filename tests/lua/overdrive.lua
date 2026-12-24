@@ -1,10 +1,10 @@
 -- Test of the TGs' overdrive (the setting overdrive; Synth_Dexed's
 -- PluginFxDrive). Run with the console command "test overdrive".
 --
---   setting   off by default, kept to 0-40 dB
+--   setting   off by default, kept to 0-60 dB
 --   curve     a curve moves it, and gives the setting back
 --   sound     noise through one of its own (md_test_filter_bench): off
---             after it was on, the noise untouched; at 10, 25 and 40 dB
+--             after it was on, the noise untouched; at 10, 25, 40 and 60 dB
 --             the samples of the hash, on a Pi as in QEMU (48 kHz)
 --
 -- What it sounds like (harmonics, aliasing, level, no clicks) is tested on
@@ -34,7 +34,7 @@ function M.run(log)
 
   local kept = S.get(1, "overdrive")
   S.set(1, "overdrive", 99)
-  check(S.get(1, "overdrive") == 40, "at most 40")
+  check(S.get(1, "overdrive") == 60, "at most 60")
   S.set(1, "overdrive", -5)
   check(S.get(1, "overdrive") == 0, "at least 0")
 
@@ -51,7 +51,7 @@ function M.run(log)
     return out[0]
   end
   local off = sound(0)
-  for _, dB in ipairs { 10, 25, 40 } do
+  for _, dB in ipairs { 10, 25, 40, 60 } do
     local x = sound(dB)
     check(x ~= off, dB .. " dB is heard")
     if config.get("sound.sample_rate") == 48000 then h:add(("%d dB: %08x"):format(dB, x)) end

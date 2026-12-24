@@ -12,7 +12,7 @@ to do?** `open.md`.
 | `design.md` | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | `synth.md` | what the engine has beyond a DX7, and the design of what comes next |
 | `waves.md` | the operator waves and TX81Z features (the code cites its section numbers) |
-| `oversampling.md` | the TGs' sound at 2 to 32 times the rate: the plan |
+| `oversampling.md` | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | `hdmi.md` | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
 | `recording.md` | recording to RAM, the fast save, the files beside it |
 | `patch_editor.md` | the editor in the browser, and how it is kept in step with the Pi |

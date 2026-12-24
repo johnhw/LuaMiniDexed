@@ -97,7 +97,7 @@
 	X (FilterPoles,	"filter.poles",	1,	4,	4,	1)	\
 	/* the overdrive on the TG's notes, before the volume and the */	\
 	/* filter, in dB (0: off) */						\
-	X (Overdrive,	"overdrive",	0,	40,	0,	1)
+	X (Overdrive,	"overdrive",	0,	60,	0,	1)
 
 enum TTGParam
 {

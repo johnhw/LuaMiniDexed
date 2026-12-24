@@ -53,10 +53,23 @@ The longest chunk as a share of its time, every effect on, all notes sounding:
 | 32 × 32 at 96 kHz | 79% | 104% |
 | 64 × 32 at 48 kHz, chunk 256 | 81% | 94-100% |
 
+| Oversampled presets (`oversampling.md`), 48 kHz out | Worst chunk |
+|---|---|
+| 32 × 32 at 2x | 67% |
+| 16 × 32 at 4x | 57% |
+| 8 × 32 at 8x | 51% |
+| the same, every TG at +40 dB of overdrive and through the `classic` filter | 70% |
+| 8 × 16 at 16x | 54% |
+
 The worst chunk is the one in which every key of every TG goes down at once: with the notes
 held, 32 × 32 takes 31% (43% before). At 192 kHz two single chunks are over whatever plays:
 the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67.
 
+- **Oversampling** costs less than its factor: a note takes 1220 ns a block at 1x, 2333 at 2x,
+  4345 at 4x, 8492 at 8x (`synthbench`, `SYNTHBENCH_OVER`), and the effects and the mix stay at 48 kHz: 32 TGs
+  of 32 at 2x take 67% where the same at `sample_rate = 96000` take 79%. A TG's own part (the
+  filter, the overdrive, the volume) does cost the factor. At 1x: no slower, side by side in
+  one kernel (the 1220 against the quick path's 1197 is where the code landed).
 - **Smaller chunks:** 64 frames (`sound.chunk_size = 128`) cost 3-10% more a frame than 128.
   Safe to 32 TGs of 24 (40%); 64 of 24 takes 94%.
 - **Used features** (16 × 32 at 48 kHz, every voice; a plain voice was 28% then, 21% now;

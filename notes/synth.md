@@ -73,14 +73,15 @@ the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
 
 ## The TG overdrive
 
-`overdrive`, 0-40 dB: `PluginFxDrive` (`synth-dexed-overdrive.diff`), on the TG's notes
+`overdrive`, 0-60 dB: `PluginFxDrive` (`synth-dexed-overdrive.diff`), on the TG's notes
 together, before the volume and the filter. Tests: `tests/host/overdrive`, `test overdrive`.
 The user chose the sound by ear from three (24 December 2026; the prototype and the samples
-are in `~/build/overdrive`): the warm one, voiced.
+are in `~/build/overdrive`): the warm one, voiced; and then, playing it, 60 dB for 40.
 
 In order: a DC filter (FM makes offsets, which the gain would lean on); the lows below
 120 Hz eased; the gain; the curve; the highs eased (a lowpass from 16 kHz down to 6); the
-make-up.
+make-up. Both easings are at their most at 40 dB and stay there (on to 60, the lowpass would
+be at 1 kHz).
 
 - **The curve** is `x / sqrt(1 + x²)`, soft at the knee, which is at 0 dBFS. A DX7 voice's
   note peaks at -13.5 dBFS (the median; 5% are under -23) and a chord of four at -5, so the
@@ -93,15 +94,16 @@ make-up.
   `(u + v) / (sqrt(1 + u²) + sqrt(1 + v²))`: no small difference to divide by, so no special
   case, and four at a time.
   Its roots and quotients are the processor's estimates and one step more, 90 dB down. A sine at a note's level: 440 Hz clean at +40 dB (-68 dB), 4.2 kHz
-  -46 dB at +20 and -34 at +40.
+  -46 dB at +20 and -34 at +40. Oversampled, the curve is at twice that rate again.
 - **The make-up** is a table by dB: the median change of loudness (K-weighted) of 248 voices,
   a note and a chord, undone. It is fixed, not a follower, so soft voices come up (by up to
-  20 dB at +40) and loud chords come down.
+  20 dB at +40, 35 at +60) and loud chords come down. From 40 to 60 dB the median voice gains
+  0.6 dB: it is all but square already.
 - **From 0:** the bend and the highs' filter come in over the first 6 dB, the sound fades in
   over 256 samples, and the drive moves by 2 dB a block at most, so nothing clicks.
 - The sound is 15 samples late through it. Two TGs in unison, one driven, comb a little.
 - **Left out:** finer steps in the notes' sum. The operators' output is in steps of 1/32768
-  already, near -79 dBFS after +40 dB and the make-up.
+  already, near -79 dBFS after +40 dB and the make-up, and -60 after +60: the last of a tail is gritty.
 
 ## Morph waves
 

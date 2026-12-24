@@ -1,10 +1,11 @@
 # Oversampling
 
-The TGs' sound made at 2 to 32 times the audio rate and brought back down to it, one TG at a
-time, before the compressors, the mix and the effects: FM makes harmonics without end, and
-at 48 kHz those above 24 kHz fold back as tones that are not in the chord.
-
-**This is the plan** (24 December 2026), on the branch `oversample`.
+`engine.oversampling`: the TGs' sound made at 2, 4, 8, 16 or 32 times the audio rate and
+brought back down to it, one TG at a time, before the compressors, the mix and the effects.
+FM makes harmonics without end, and at 48 kHz those above 24 kHz fold back as tones that are
+not in the chord. In `Dexed` (`synth-dexed-oversample.diff`: `getSamplesOver`, `notesOver`)
+and the quick path (`src/audio/fm_fast.h`). Tests: `tests/host/oversample`, `test
+quicknotes`. (24 December 2026.)
 
 ## What runs at which rate
 
@@ -14,29 +15,28 @@ at 48 kHz those above 24 kHz fold back as tones that are not in the chord.
 | The envelopes: a level each 64 frames, the gain a line between | The overdrive, the DC filter, the volume, the filter |
 | The compressor, the delay, the mix, the effects | The way down |
 
-- **A note is prepared once for each 64 frames** (`Dx7Note::prepare`), as at 1x, then its
-  operators play N runs of 64 samples. So the envelopes, the LFO and the pitches are 1x's
-  exactly, and the preparing (a sixth of a note's time) costs a sample 1/N as much.
-- **Each run's phase is worked out from the 1x frequency,** not summed at the high rate:
-  a phase is 24 bits a cycle, and at 32x a low note's step would be 3 cents out.
+- **A note is prepared once for each 64 frames,** as at 1x, then its operators play their
+  64 x N samples in runs of 128. So the envelopes, the LFO and the pitches are 1x's exactly,
+  and the preparing (a sixth of a note's time at 1x) is shared by N times the samples.
+- **Each run's phase is worked out from the 1x frequency,** not summed at the high rate: a
+  phase is 24 bits a cycle, and at 32x a low note's step would be up to 3 cents out.
+- **What a block at 1x glides over 64 samples** (a morph's mix, a note's own gain) glides over
+  all the block's runs, and the noise wave draws no more values a second than at 1x: else it
+  would be quieter, most of it above 20 kHz.
 
 ## Feedback
 
 The DX7's feedback operator hears the mean of its last two samples. How late that is shapes
 the sound: at a high rate the obvious way, one *new* sample late, changes the harmonics of
-every voice with much feedback. So it stays **one 48 kHz sample late**: N and 2N samples.
+every voice with much feedback. So it stays **one 48 kHz sample late**: N and 2N samples
+(`FmLastOver`), in loops through several operators too.
 Measured on one operator at feedback 4 to 7, 55 Hz to 3.5 kHz: every band's harmonics within
 0.1 dB of 1x's nearly everywhere, and what is not harmonics 15 to 60 dB lower.
 
-It is quicker too: N samples in a row no longer wait for each other.
-
 ## The way down
 
-Halvings, each an elliptic half-band filter as two chains of allpass sections (HIIR's kind).
-Clean to 20 kHz: the last one lets 24-28 kHz fold onto 20-24, which is given up. All of them
-together: flat to 22 kHz, -0.06 dB at 23, -3 at 24, -19 at 25, -39 at 26, -64 at 27, and
--112 from 28. The sound is 0.04 ms late at 2x and 0.06 at 32x, 0.07 more at 20 kHz (the last
-halving's phase).
+Halvings, each an elliptic half-band filter as two chains of allpass sections (`PluginFxDown`;
+the design and, to the bit, the output of Laurent de Soras's HIIR).
 
 | Halving | Coefficients | What folds onto 0-20 kHz |
 |---|---|---|
@@ -46,24 +46,36 @@ halving's phase).
 | 16x to 8x | 2 | -133 dB |
 | 32x to 16x | 1 | -95 dB |
 
-An FIR of the same strength is 39 multiplications for the last halving, against 7, and 0.39 ms
-late, against 0.04. HIIR as a submodule would be a hundred files for forty lines.
+- **All together** (at 48 kHz): flat to 22 kHz, -0.06 dB at 23, -3 at 24, -19 at 25, -39 at
+  26, -64 at 27, and -112 from 28. 24-28 kHz folds onto 20-24, which is given up.
+- **Late** by 0.04 ms at 2x and 0.06 at 32x, and 0.07 more at 20 kHz (the last halving's phase).
+- An FIR of the same strength is 39 multiplications for the last halving, against 7, and
+  0.39 ms late. HIIR as a submodule would be a hundred files for forty lines.
+- It costs a TG 24 cycles a 48 kHz sample at 2x and 100 at 8x: under 1% of a Pi 4 in all.
 
-## The settings
+## The quick path
 
-`engine.oversampling`: 1 (the default), 2, 4, 8, 16 or 32, read at boot; and a field of a TG
-preset. `sound.sample_rate` stays the rate of everything outside the TGs. New presets, named
-TGs x notes x oversampling x kHz: 32x32x2x48, 16x32x4x48, 8x32x8x48, 8x16x16x48.
+`fm_fast_loops.py` writes the loops for each N (the feedback's distance is in them); those
+without the feedback chains are shared. The runs are 128 samples long where 1x's are 64:
 
-## The steps
+| A step of (samples), at 8x on a Pi 4 | Cycles a note for each 64 samples |
+|---|---|
+| 64 | 1725 |
+| **128** | **1593** |
+| 256 | 1666 (1761 with three TGs in turn): out of the 48 KB instruction cache |
 
-1. **The way down:** the filters, checked against HIIR's own and against their design.
-2. **The simple version:** every kernel as it is, called N times a block, the feedback N
-   samples late. Any engine, wave or algorithm. The reference for what follows.
-3. **The setting,** the presets, the renderer (`tools/render`), the docs.
-4. **The quick path:** the generated loops for each N (the feedback's distance is in them), the
-   same samples as the simple version's. Then longer runs than 64 samples, if the Pi says
-   they are quicker.
-5. **The checks:** at 1x nothing changes, bit for bit, and nothing is slower; levels,
-   envelopes and pitch at N as at 1; the aliasing measured at each N; the load of each
-   preset on the Pi 4.
+At 1x it is 1824 to 1848. `renderPart` plays the same runs with the engine's own kernels, for every
+other wave, algorithm and engine, and as the reference: the two give the same samples
+(`test quicknotes`, each algorithm at each N; an operator's gain raised past full does not
+fit a float exactly, and rounds apart). The kernels add 0.2 MB.
+
+## What it does
+
+The harness is `tests/host/oversample` and `~/build/oversample` (not in the repository).
+
+- A bright high note (G6, a 3:1 modulator at 88): what is not a harmonic is 22 dB below them
+  at 1x, 82 at 2x, 85 at 4x and 87 at 8x.
+- Against 32x, the 24 test voices' error to 18 kHz falls by 5-10 dB with each doubling.
+- Pitch within 0.0001 cents of 1x, envelopes within 0.1 dB, the feedback's harmonics to
+  11 kHz within 0.2 dB. (Levels are 0.011 dB up: at 48 kHz the DC filter takes that off.)
+- The cost: `performance.md`.
