@@ -6,7 +6,7 @@ index 1677a11..2582eaa 100644
  
  	// Call initialization ACMD41
  	int card_is_busy = 1;
-+	unsigned tries = 200;		// MiniDexed: 2 s (the card has 1 s): it waited for ever
++	unsigned tries = 2000;		// MiniDexed: 2 s (the card has 1 s): it waited for ever
  	while (card_is_busy)
  	{
 +		if (tries-- == 0)

@@ -281,6 +281,17 @@ static bool Valid (const TBootRecord &R)
 	return R.nMagic == Magic && R.nVersion == Version && R.nCheck == Check (R);
 }
 
+// The record's sector, for direct writes (one cluster holds it)
+static void FindSector (const FIL &rFile)
+{
+	const FATFS *pFS = rFile.obj.fs;
+	if (pFS != 0 && rFile.obj.sclust >= 2)
+	{
+		s_nSector = pFS->database + (LBA_t) pFS->csize * (rFile.obj.sclust - 2);
+		s_nDrive = pFS->pdrv;
+	}
+}
+
 unsigned CBootGuard::Begin (bool bLevels)
 {
 	memset (&s_Record, 0, sizeof s_Record);
@@ -297,6 +308,7 @@ unsigned CBootGuard::Begin (bool bLevels)
 		    && nRead == sizeof Read && Valid (Read))
 		{
 			s_Record = Read;
+			FindSector (File);
 			// (a count of 1 makes no safe boot, however often it is found)
 			s_bCardCounts = Read.nUnfinished > 1 || Read.nLate != 0
 					|| Read.Reason[0] != '\0';
@@ -394,6 +406,23 @@ bool CBootGuard::Commit (bool bCleared)
 		return false;
 	}
 
+	TBootRecord Record = s_Record;
+	if (bCleared)
+	{
+		Record.nUnfinished = 0;
+		Record.nLate = 0;
+		Record.Reason[0] = '\0';
+	}
+	Record.nCheck = Check (Record);
+
+	// (the file is there: its one sector alone, where FatFs would take 20 ms
+	// of every boot. No other task runs yet)
+	if (   s_nSector != 0
+	    && disk_write (s_nDrive, (const BYTE *) &Record, s_nSector, 1) == RES_OK)
+	{
+		return true;
+	}
+
 	f_mkdir (RecordDir);				// (there already: an error, ignored)
 	FIL File;
 	if (f_open (&File, RecordFile, FA_READ | FA_WRITE | FA_OPEN_ALWAYS) != FR_OK)
@@ -403,25 +432,13 @@ bool CBootGuard::Commit (bool bCleared)
 
 		return false;
 	}
-	TBootRecord Record = s_Record;
-	if (bCleared)
-	{
-		Record.nUnfinished = 0;
-		Record.nLate = 0;
-		Record.Reason[0] = '\0';
-	}
-	Record.nCheck = Check (Record);
 	UINT nWritten = 0;
 	bool bOK =    f_write (&File, &Record, sizeof Record, &nWritten) == FR_OK
 		   && nWritten == sizeof Record
 		   && f_sync (&File) == FR_OK;
-
-	// Its sector, for the halt's direct write (one cluster holds it)
-	FATFS *pFS = File.obj.fs;
-	if (bOK && pFS != 0 && File.obj.sclust >= 2)
+	if (bOK)
 	{
-		s_nSector = pFS->database + (LBA_t) pFS->csize * (File.obj.sclust - 2);
-		s_nDrive = pFS->pdrv;
+		FindSector (File);
 	}
 	f_close (&File);
 

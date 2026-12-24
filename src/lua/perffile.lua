@@ -263,7 +263,12 @@ function M.parse(root, tg_count, step)
   local has_channels = false
   local warnings = {}
   local tgs = type(root.tg) == "table" and root.tg or {}
+  local absent                  -- a TG the file does not have: every default
   for t = 1, tg_count do
+    if tgs[t] == nil and absent then
+      perf.tg[t] = util.copy(absent)
+      goto continue
+    end
     local tg = {}
     local where = ("tg[%d]."):format(t)
     local file = type(tgs[t]) == "table" and tgs[t] or {}
@@ -305,7 +310,9 @@ function M.parse(root, tg_count, step)
       has_channels = true
     end
     perf.tg[t] = tg
+    if tgs[t] == nil then absent = tg end
     if step then step() end
+    ::continue::
   end
   for _, name in ipairs(M.Tables) do
     perf[name] = type(root[name]) == "table" and root[name] or nil

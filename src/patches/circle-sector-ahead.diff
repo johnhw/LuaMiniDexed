@@ -1,0 +1,85 @@
+diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
+index 6d508112..4770d39a 100644
+--- a/addon/fatfs/diskio.cpp
++++ b/addon/fatfs/diskio.cpp
+@@ -97,6 +97,53 @@ static void cache_store (BYTE pdrv, LBA_t sector, const BYTE *pData)
+ 	s_bCacheValid[i] = true;
+ }
+ 
++/* A few sectors: from the cache; or, if the one before them is in it (a      */
++/* folder, a file read in order), read with those after them: eight at once   */
++/* take three times as long as one on a Pi 4. False: read as asked for. A     */
++/* drive that failed is not read ahead any more: a bad sector near by would   */
++/* hold up each read of the good ones.                                        */
++#define AHEAD_SECTORS	8
++
++static u32 s_Ahead[FF_VOLUMES][AHEAD_SECTORS * SECTOR_SIZE / 4];
++static bool s_bNoAhead[FF_VOLUMES];
++
++static bool cache_read (CDevice *pDevice, BYTE pdrv, BYTE *buff, LBA_t sector, UINT count)
++{
++	UINT n = 0;
++	while (n < count && cache_find (pdrv, sector + n) >= 0)
++	{
++		n++;
++	}
++	if (n == count)
++	{
++		for (n = 0; n < count; n++)
++		{
++			memcpy (buff + n * SECTOR_SIZE,
++				s_pCache + cache_find (pdrv, sector + n) * SECTOR_SIZE, SECTOR_SIZE);
++		}
++		return true;
++	}
++	if (s_bNoAhead[pdrv] || cache_find (pdrv, sector - 1) < 0)
++	{
++		return false;
++	}
++
++	BYTE *pAhead = (BYTE *) s_Ahead[pdrv];
++	pDevice->Seek ((QWORD) sector * SECTOR_SIZE);
++	if (pDevice->Read (pAhead, AHEAD_SECTORS * SECTOR_SIZE) < 0)
++	{
++		s_bNoAhead[pdrv] = true;
++		return false;
++	}
++	for (n = 0; n < AHEAD_SECTORS; n++)
++	{
++		cache_store (pdrv, sector + n, pAhead + n * SECTOR_SIZE);
++	}
++	memcpy (buff, pAhead, count * SECTOR_SIZE);
++
++	return true;
++}
++
+ 
+ 
+ /*-----------------------------------------------------------------------*/
+@@ -166,6 +213,7 @@ DSTATUS disk_initialize (
+ 	}
+ 
+ 	cache_forget (pdrv);		/* (another card, perhaps) */
++	s_bNoAhead[pdrv] = false;
+ 
+ 	s_pVolume[pdrv] = CDeviceNameService::Get ()->GetDevice (s_pVolumeName[pdrv], TRUE);
+ 	if (s_pVolume[pdrv] != 0)
+@@ -202,15 +250,10 @@ DRESULT disk_read (
+ 		return RES_NOTRDY;
+ 	}
+ 
+-	if (count == 1)
++	if (   count < AHEAD_SECTORS
++	    && cache_read (pDevice, pdrv, buff, sector, count))
+ 	{
+-		int i = cache_find (pdrv, sector);
+-		if (i >= 0)
+-		{
+-			memcpy (buff, s_pCache + i * SECTOR_SIZE, SECTOR_SIZE);
+-
+-			return RES_OK;
+-		}
++		return RES_OK;
+ 	}
+ 
+ 	/* Ensure that the transfer buffer is word aligned */

@@ -235,8 +235,8 @@ def configured():
 	pi.type("reboot")
 	check("the boot after it: booted", pi.booted())
 	# (the open boot did not run its minute: what the card's record counted is
-	# cleared as the card is locked, two sectors; the next boot writes nothing)
-	check("the boot after it: locked again", pi.state() == "readonly 1 2", pi.state())
+	# cleared as the card is locked, one sector; the next boot writes nothing)
+	check("the boot after it: locked again", pi.state() == "readonly 1 1", pi.state())
 	pi.type("reboot")
 	check("the one after that: booted", pi.booted())
 	check("the one after that: nothing written", pi.state() == "readonly 1 0", pi.state())
@@ -249,14 +249,14 @@ def configured():
 	time.sleep(0.5)
 	pi.type('lua require("menu").event("select")')		# (Unlock? No: nothing)
 	time.sleep(1)
-	check("the menu, No: still up", pi.state() == "readonly 1 2", pi.state())
+	check("the menu, No: still up", pi.state() == "readonly 1 1", pi.state())
 	pi.type('lua require("menu").event("up") require("menu").event("select")')
 	check("the menu, Yes: booted", pi.booted())
 	check("the menu, Yes: open", (pi.state() or "").startswith("normal 0 "), pi.state())
 	pi.off()
 	pi = Pi()
 	check("a power cut: booted", pi.booted())
-	check("a power cut: locked", pi.state() == "readonly 1 2", pi.state())
+	check("a power cut: locked", pi.state() == "readonly 1 1", pi.state())
 	pi.off()
 
 

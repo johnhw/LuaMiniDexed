@@ -335,7 +335,7 @@ function M.program(pgm)
   strace("program_perf pgm=%u", pgm)
   if st.select_channel ~= Disabled then
     -- (a bank just chosen is listed in a later pass: do_select looks there)
-    if pending.bank or valid(pgm + 1) then M.select(pgm + 1) end
+    if pending.list or pending.bank or valid(pgm + 1) then M.select(pgm + 1) end
     S.parameter_changed()
   end
 end
@@ -370,7 +370,7 @@ end
 -- way the controllers come to rest: a wheel left up does not carry its
 -- modulation into the new performance.
 local function quiet()
-  local ms = M.fade_ms
+  local ms = booted and M.fade_ms or 0          -- (at the boot nothing sounds yet)
   if ms > 0 then
     native.md_fade_set(0, ms)
     -- if the audio is not running, the fade does not move: not for ever
@@ -638,10 +638,11 @@ local function gather_tg(t)
   return tg
 end
 
--- Applies a performance (perf.parse's form), one TG per step
+-- Applies a performance (perf.parse's form), one TG per step (those past
+-- this Pi's count play nothing: a save has them from the file)
 local function apply(p)
   quiet()
-  for t = 1, native.md_tg_max() do
+  for t = 1, native.md_tg_count() do
     apply_tg(t, p.tg[t])
     yield("apply TG")
   end
@@ -1118,10 +1119,22 @@ local function do_apply(arg)
   return true
 end
 
+-- The banks on the card, and the performances of the one listed
+local function do_list()
+  st.banks = perf.list_banks()
+  yield("list banks")
+  if bank_valid(st.bank) then
+    st.perfs = perf.list_performances(st.banks, st.bank)
+    S.parameter_changed()               -- (the menus show their names)
+  end
+  return true
+end
+
 -- The kinds of request, in the order they are done: { kind, fn(argument) }
 -- (a bank select before a performance select: the performance is then
 -- the new bank's)
 M.Requests = {
+  { "list", do_list },
   { "write", do_write },
   { "apply", do_apply },
   { "reload", reload },
@@ -1187,23 +1200,24 @@ end
 ---------------------------------------------------------------------------
 
 -- From main.lua's start-up: applies the start-up performance (or sets TG 1
--- to omni if it has no MIDI channel), as the first request
+-- to omni if it has no MIDI channel) at once: nothing plays yet that its
+-- steps would hold up
 function M.apply_startup()
   startup = true
+  repeat M.tick() until not (startup or job)
+  booted = true
 end
 
--- Lists the banks; the current performance is the default one (bank 1,
--- performance 1: performance.lua)
+-- The current performance is the default one (bank 1, performance 1:
+-- performance.lua). The banks are listed in the next passes, after the
+-- start-up performance (a program change that comes meanwhile waits)
 function M.start(cfg)
   if not lfs.attributes(perf.DefaultFile) and lfs.attributes("SD:/performance.ini") then
     fault.warn("performance.ini", "is not read any more: convert it with tools/ini2lua.py")
   end
-  st.banks = perf.list_banks()
   st.bank = 1
-  if bank_valid(1) then
-    st.perfs = perf.list_performances(st.banks, 1)
-  end
   set_performance(1)
+  request("list", true)
   M.configure(cfg)
 end
 

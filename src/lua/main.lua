@@ -146,6 +146,8 @@ function M.set_constants(modules)
   end
 end
 
+M.Latest = 3000                 -- ms: what comes after the start-up performance, at the latest
+
 -- fn() once: wait ms (default 0) after the start-up performance plays,
 -- or latest ms after this boot step, whichever is first. (Each task is
 -- MiniDexed's own, kept through a System Reset.)
@@ -177,7 +179,7 @@ M.boot = {
     local hw = require "hardware"
     log("board %s (%s)", hw.serial or "serial unknown", hw.animal or "no animal")
   end },
-  { "uploads", function()       -- FTP uploads (or files written here) a power cut stopped
+  { "uploads", function() once_playing(function()       -- FTP uploads (or files written here) a power cut stopped
     -- between their two renames, put back before the network's or the next
     -- boot's (config.txt, the kernel) are read. At power on only: at a
     -- reset an upload may be under way
@@ -185,7 +187,7 @@ M.boot = {
     local back, removed = datafile.recover_dir("SD:")
     for _, name in ipairs(back) do log.warn("%s put back (an upload a power cut stopped)", name) end
     if removed > 0 then log("%d uploads cut short removed", removed) end
-  end },
+  end, M.Latest) end },
   { "constants", function(cfg)  -- modules: module constants (before the steps that use them)
     M.set_constants(cfg.modules)
     config.on_change("modules", function(c) M.set_constants(c.modules) end)
@@ -220,12 +222,12 @@ M.boot = {
     menu.start(cfg)
   end },
   { "learn", function(cfg)      -- the CCs learnt before
-    learn.start(cfg)
+    once_playing(function() learn.start(cfg) end, M.Latest)
   end },
   { "tempo", function(cfg)      -- tempo, MIDI clock
     tempo.configure(cfg)
   end },
-  { "performances", function(cfg)       -- the banks and the start-up performance's file
+  { "performances", function(cfg)       -- the start-up performance's file; the banks are listed after it
     performance.start(cfg)
   end },
   { "tuning", function(cfg)     -- tuning.scale, .keymap, .offset
@@ -239,10 +241,7 @@ M.boot = {
     live.configure(cfg)
   end },
   { "dashboard", function(cfg)  -- screen.dashboard: a script lays the screen out
-    screenui.dashboard(cfg)
-  end },
-  { "performance", function()   -- the start-up performance (in steps)
-    performance.apply_startup()
+    once_playing(function() screenui.dashboard(cfg) end, M.Latest)
   end },
   { "network", function(cfg)    -- once the start-up performance plays: USB
     -- and Wi-Fi take a second each to start, which would hold up the
@@ -274,7 +273,7 @@ M.boot = {
     require("storage").boot()
   end },
   { "record", function(cfg)    -- recording the output (record.lua)
-    record.boot(cfg)
+    once_playing(function() record.boot(cfg) end, M.Latest)     -- (it sets its memory aside)
   end },
   { "cpuguard", function(cfg)   -- engine.cpu_guard: fewer notes while the CPU is slowed
     cpuguard.configure(cfg)
@@ -320,6 +319,12 @@ M.boot = {
         log("GetChunk: Maximum duration was %dus", native.md_audio_chunk_max(0))
       end).keep = true
     end
+  end },
+  -- the start-up performance, whole, before the main loop starts and takes
+  -- the first notes: what it need not wait for is above, for after it
+  -- (once_playing)
+  { "performance", function()
+    performance.apply_startup()
   end },
 }
 

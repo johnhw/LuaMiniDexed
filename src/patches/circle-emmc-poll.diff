@@ -1,5 +1,5 @@
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
-index 86d7d6db..cc0c7b5c 100644
+index 86d7d6db..8e0d0b99 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
 @@ -1757,7 +1757,7 @@ int CEMMCDevice::CardReset (void)
@@ -7,7 +7,19 @@ index 86d7d6db..cc0c7b5c 100644
  			LogWrite (LogDebug, "Card is busy, retrying");
  #endif
 -			usDelay (500000);
-+			usDelay (10000);	// MiniDexed: was 500 ms (boot time)
++			usDelay (1000);		// MiniDexed: was 500 ms (boot time)
  		}
  	}
+ 
+@@ -1774,7 +1774,10 @@ int CEMMCDevice::CardReset (void)
+ 	m_Host.SetClock (SD_CLOCK_NORMAL);
+ #endif
+ 
+-	// A small wait before the voltage switch
++	// A small wait before the voltage switch (MiniDexed: only if there is one)
++#ifndef USE_SDHOST
++	if (m_card_supports_18v)
++#endif
+ 	usDelay (5000);
+ #endif
  

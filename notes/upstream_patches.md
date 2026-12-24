@@ -22,7 +22,7 @@ applies and still does what it says.
 |---|---|---|---|
 | `luajit-baremetal.diff` | LuaJIT | executable memory supplied by the kernel; a floor for the C stack; the watchdog can stop a pattern match | the JIT and FFI callbacks need memory they can run code from, and there is no OS to ask; recursion through C ran off the stack (no guard page), and a match that backtracks for ever runs in C, where the watchdog's hook never does |
 | `circle-emmc-highspeed.diff` | Circle | the SD card's high speed (50 MHz, Circle's `SD_HIGH_SPEED`) chosen at run time: `CEMMCDevice::SetHighSpeed` before `Initialize`, `IsHighSpeed` after | off by default, on with `sdfast=1` in `cmdline.txt` (`core/circle_stdlib_app.h`); on .233's card writes about 20% faster and reads twice as fast, every byte read back as written (`notes/recording.md`, step 1) |
-| `circle-emmc-poll.diff` | Circle | the SD card polled every 10 ms while it starts | boot time: Circle waited 500 ms a poll |
+| `circle-emmc-poll.diff` | Circle | the SD card polled every 1 ms while it starts, and no wait for a voltage switch there is not | boot time: Circle waited 500 ms a poll |
 | `circle-emmc-retry.diff` | Circle | between the tries of a card transfer the lines are reset and the card stopped; at most 2 s for the card to get ready; 50 MHz only if the card says it switched | one CRC error of a transfer of several blocks failed all three tries; a card that died held the Pi for ever; one that refused high speed was clocked at 50 MHz |
 | `circle-tcp-ack.diff` | Circle | a 1-byte ACK counted as data | FTP downloads whose last segment was 1 byte never finished |
 | `circle-sound-underruns.diff` | Circle | a count of the chunks the sound device filled with silence | the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a trace |
@@ -52,6 +52,7 @@ applies and still does what it says.
 | `circle-tcpip-robust.diff` | Circle | the TCP/IP stack's faults: what a packet, a peer or the link can do is refused, not asserted; connections that end; `CSocket::AcceptWithTimeout` (below) | a client that connected and went, or one odd packet, halted the Pi; five halts in a few minutes end in a safe boot without a network |
 | `circle-wlan-robust.diff` | Circle | the Wi-Fi driver: a limit on each wait for the chip, errors that no one caught, an error stack for each task (below) | a chip that did not answer held up the main loop, or halted the Pi while it played |
 | `circle-readonly.diff` | Circle | `CEMMCDevice::SetReadOnly` (every write to the card fails; `GetWrites` counts the blocks written) and `disk_protect` (FatFs's `STA_PROTECT` for a volume) | `boot.mode` (`support/bootmode.h`): FatFs refuses before it changes anything, and the driver refuses whoever goes round it (the boot record's and a recording's own sector writes) |
+| `circle-sector-ahead.diff` | Circle | a card read in order (a folder, a file) reads eight sectors at once into the cache | boot time: eight take three times as long as one. It must sort after `circle-readonly.diff`: before it, that patch's write check still applied, with its lines moved, but inside `disk_read`, and no card mounted |
 | `circle-usb-wanted.diff` | Circle | `CUSBDevice::SetWanted`: the application asked of each USB device found, by its vendor and product, before it is configured | `boot.mode` iron ignores a device that is new since the boot (`CKernel::USBWanted`): its descriptors are not even read |
 | `circle-usb-storage.diff` | Circle | a USB drive's start-up: no medium (an empty card reader) gives up at once, else it waits at most 2 s for the unit to be ready (was 10 s) | it runs in the main loop: an empty card reader held it 10 s at each plug-in (two: a watchdog reset), why USB storage was left out until recording needed it (storage.lua) |
 | `circle-usb-robust.diff` | Circle | USB descriptors checked before use (sizes, counts, strings) | a device with a bad descriptor halted the Pi or overran the stack |
@@ -166,10 +167,11 @@ match `qemu/build.sh`):
   FatFs's lock becomes a scheduler mutex. All of MiniDexed's file and USB work runs in
   tasks on core 0 for this reason.
 
-### `circle-emmc-poll.diff`: the SD card polled every 10 ms
+### `circle-emmc-poll.diff`: the SD card polled every 1 ms
 
 **What:** while the card is still busy starting (ACMD41), Circle's SD driver waits
-10 ms between polls instead of 500 ms. This matches what Linux does.
+1 ms between polls instead of 500 ms. The 5 ms before the switch to 1.8 V are waited only if
+there is one (never, as Circle is built).
 
 **Why:** boot time. Together with `NO_CALIBRATE_DELAY`, the kernel's own start-up before
 Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready at

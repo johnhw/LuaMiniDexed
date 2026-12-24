@@ -268,6 +268,7 @@ function M.run(log)
       end
     end
     performance.start(config.current)
+    settle()
     performance.state.select_channel = 16
     performance.choose_bank(120)
     settle()
@@ -369,6 +370,7 @@ function M.run(log)
     lfs.rmdir(dir(b))
   end
   performance.start(config.current)
+  settle()
   performance.state.select_channel = channel
 
   if where0.bank ~= performance.bank() then performance.bank_select(where0.bank) end

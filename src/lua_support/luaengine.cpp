@@ -247,6 +247,11 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 	LOGNOTE ("Lua may use %u MB", (unsigned) (s_nMemoryLimit / (1024 * 1024)));
 }
 
+// The collector's pause: Lua's memory after a cycle, in percent of what the
+// last one left, at which the next begins
+static const int StartPause = 1000;
+static const int RunPause = 200;		// (LuaJIT's own)
+
 static const unsigned WatchdogPeriodMs = 10;
 static const unsigned MinStopMs = 100;		// lua.watchdog_stop: less stopped what is only slow
 // A tick (a pass of the main loop's Lua, or the start's steps) is stopped
@@ -331,6 +336,10 @@ bool CLuaEngine::Initialize (void)
 	s_nRefused = 0;
 
 	lua_atpanic (m_pState, Panic);
+
+	// The start's garbage is mostly left to lie (Start has the collector as
+	// it should be after it): each cycle would mark the modules again
+	lua_gc (m_pState, LUA_GCSETPAUSE, StartPause);
 
 	luaL_openlibs (m_pState);
 
@@ -509,6 +518,8 @@ bool CLuaEngine::Start (void)
 	BeginWatch (10);
 	bool bStarted = CallFunction ("main", "start", 0, 0);
 	EndWatch ();
+	lua_gc (m_pState, LUA_GCSETPAUSE, RunPause);
+	lua_gc (m_pState, LUA_GCRESTART, -1);
 	if (!bStarted || !PushFunction ("main", "tick"))
 	{
 		return false;
