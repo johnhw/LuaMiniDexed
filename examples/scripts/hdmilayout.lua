@@ -331,6 +331,18 @@ local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", ro
 local Lua = { weight = 70, name = "lua", title = "Lua console", align = "left", role = "console",
               widgets = { P.console() } }
 
+-- The build, for the title's sides: the version ("V1.5") and its commit's date
+-- ("24 Dec 26"), and the commit ("84ddea9c"); empty for a kernel built without git
+local Months = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
+local function build()
+  local ok, b = pcall(require, "buildinfo")
+  if not ok then return "", "" end
+  local y, m, d = b.date:match("^%d%d(%d%d)%-(%d%d)%-(%d%d)")
+  local version = b.tag:gsub("^lua%-", "V")
+  return y and ("%s %d %s %s"):format(version, d, Months[tonumber(m)], y) or version, b.sha:sub(1, 8)
+end
+local version, commit = build()
+
 -- The name in the Dreadlock letters (SD:/pictures/title.lua, 49 x 3), white
 -- and grey tinted with the theme's title colours; the plain name if the
 -- picture is not on the card
@@ -338,7 +350,7 @@ local Title = { size = 7, name = "title", border = "double", role = "title", wid
   P.picture("SD:/pictures/title.lua", { align = "centre", recolour = {
     [15] = P.named("title", "bright_red"), [7] = P.named("title_shade", "red") } })
   or P.label("LuaMiniDexed", { fg = P.named("title", "bright_red"), align = "centre" }),
-  P.label("F1 for help", { fg = P.named("hint", 244), align = "centre" }),    -- (a muted grey)
+  P.label({ version, "F1 for help", commit }, { fg = P.named("hint", 244), align = "centre" }),    -- (a muted grey)
   P.label("FM Synthesis", { fg = P.named("subtitle", 32), align = "centre" }),
 } }
 
@@ -417,7 +429,7 @@ end
 local Network = { weight = 30, name = "network", title = "Network", align = "left",
                   role = "network", widgets = {
   net_value("Type", setting("network.type"), 2000),
-  net_value("SSID", function() return net.ssid() or "-" end, 2000),
+  net_value("SSID", function() return net.ssid() or net.wifi_unset and "not set up" or "-" end, 2000),
   net_value("Name", function() return net.name() end, 2000),
   net_value("IP", ip, 1000, P.named("highlight", 208)),
   -- the services: orange when on, green while someone is connected (OSC: as

@@ -113,7 +113,8 @@
 -- kind, raises; a number out of range is clamped. A widget goes in one
 -- place in a layout. Times are in ms.
 --   panels.label(text, { fg, align, width })   a row of text; width: the
---           widget's in a row
+--           widget's in a row. text { left, centre, right }: three, each at
+--           its place (those at the sides left out where there is no room)
 --   panels.gap(rows)                         blank rows (default 1)
 --   panels.picture(art, { align, recolour })   a picture (screen.picture's
 --           table, or its path), as many rows as it has, cut at the
@@ -748,10 +749,17 @@ end
 
 local Label = kind("label", { fg = Colour, align = Align, width = whole(1) })
 function M.label(text, o)
-  return widget("label", o, { rows = 1, text = tostring(text) })
+  if type(text) ~= "table" then return widget("label", o, { rows = 1, text = tostring(text) }) end
+  return widget("label", o, { rows = 1, text = tostring(text[2] or ""),
+                              left = tostring(text[1] or ""), right = tostring(text[3] or "") })
 end
 function Label.draw(w, s, col, row, width)
-  s:put(col, row, fit(w.text, width, w.align), w.fg)
+  s:put(col, row, fit(w.text, width, w.left and "centre" or w.align), w.fg)
+  if not w.left then return end
+  local side = max(#screen.cells(w.left), #screen.cells(w.right))
+  if #screen.cells(w.text) + 2 * (side + 1) > width then return end
+  s:put(col, row, w.left, w.fg)
+  s:put(col + width - #screen.cells(w.right), row, w.right, w.fg)
 end
 
 local Gap = kind("gap")
