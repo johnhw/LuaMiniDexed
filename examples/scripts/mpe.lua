@@ -36,7 +36,11 @@ hooks.on("midi.note_off", function(ch, note)
 end)
 
 hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch nil)
-  if ch then notes[ch] = nil else notes = {} end
+  if ch then
+    notes[ch], bend[ch], gain[ch] = nil, nil, nil
+  else
+    notes, bend, gain = {}, {}, {}
+  end
 end)
 
 -- A new note's voice starts with no bend and no gain of its own: once it
