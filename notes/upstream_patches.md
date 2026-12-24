@@ -212,7 +212,7 @@ asserts on much that comes from outside, and an assert is a halt.
 
 ### `circle-wlan-robust.diff`: the Wi-Fi driver's waits and errors
 
-- A command waits 2 s for the chip's answer (and as long for the driver's locks), then
+- A command waits 2.5 s for the chip's answer (and 3 s and 1 s for the driver's locks), then
   fails; a join, 20 s. The main loop sends commands too (the mDNS group).
 - The reader task catches its errors (three SDIO errors in a row halted the Pi) and tries
   again, after 1 s, then less and less often; after 5 the link is said to be down. The

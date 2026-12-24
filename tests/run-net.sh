@@ -18,8 +18,7 @@
 # An unknown network.type is refused by the settings (lua/config.lua, the
 # configlua test), and so never reaches the bring-up.
 #
-# QEMU's usb-net does not receive with Circle without a patched QEMU (see
-# circle/doc/qemu.txt), so the protocols themselves are not exercised.
+# The protocols themselves are not exercised: tests/host/tcpip does that.
 #
 # Usage: tests/run-net.sh   (after qemu/build.sh; CASES="..." for some;
 #        FREEZE=1 to accept)

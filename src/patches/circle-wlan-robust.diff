@@ -48,7 +48,7 @@ index 1432685..e6dfbc0 100644
  
  void CBcm4343Device::OpenNetEventHandler (ether_event_type_t Type,
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 276dbad..f7e1ae3 100644
+index 276dbad..2aa64dc 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
 @@ -200,6 +200,7 @@ struct Ctlr {
@@ -269,7 +269,7 @@ index 276dbad..f7e1ae3 100644
  	b = nil;
 -	USED(b);
 -	sleep(&ctl->cmdr, cmddone, ctl);
-+	tsleep(&ctl->cmdr, cmddone, ctl, 2000);
++	tsleep(&ctl->cmdr, cmddone, ctl, 2500);	/* (as Linux waits) */
  	b = ctl->rsp;
  	ctl->rsp = nil;
 -	assert(b != nil);
