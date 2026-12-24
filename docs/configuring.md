@@ -1022,7 +1022,9 @@ FTP's user and password are `admin` and `admin` until you set `network.ftp_user`
 unencrypted, so it too is for a network you trust.
 
 An upload replaces a file only once all of it has arrived; a cancelled or broken
-transfer leaves the old file as it was. If the power goes in the instant the new
+transfer leaves the old file as it was. (So a program that uploads must keep its control
+connection open until the reply to the transfer, as FTP programs do: one that closes both
+at once looks as one that was killed.) If the power goes in the instant the new
 file takes the old one's place, the next boot puts the old one back (in the card's
 top folder, where `config.txt`, the kernel and `wpa_supplicant.conf` are; Lua puts
 back its own files). Even so, don't switch off while a kernel or `config.txt` is

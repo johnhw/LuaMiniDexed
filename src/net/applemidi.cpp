@@ -719,6 +719,11 @@ void CAppleMIDIParticipant::ConnectedState()
 				LOGDBG("Unexpected sync packet");
 			}
 		}
+		// The initiator's second invitation again: our answer was lost,
+		// and without one it gives up
+		else if (   ParseInvitationPacket(m_MIDIBuffer, m_nMIDIResult, &SessionPacket)
+			 && SessionPacket.nInitiatorToken == m_nInitiatorToken)
+			SendAcceptInvitationPacket(m_pMIDISocket, &m_InitiatorIPAddress, m_nInitiatorMIDIPort);
 	}
 
 	const u64 nTicks = GetSyncClock();

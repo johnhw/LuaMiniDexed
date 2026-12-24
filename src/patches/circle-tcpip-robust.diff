@@ -1,0 +1,1814 @@
+diff --git a/include/circle/net/dhcpclient.h b/include/circle/net/dhcpclient.h
+index 6bbd148..0490716 100644
+--- a/include/circle/net/dhcpclient.h
++++ b/include/circle/net/dhcpclient.h
+@@ -77,6 +77,7 @@ private:
+ 	CSocket m_Socket;
+ 
+ 	boolean m_bIsBound;
++	boolean m_bLinkWasUp;		// (MiniDexed)
+ 	unsigned m_nBoundSince;		// starting uptime for timers
+ 
+ 	u32 m_nOwnIPAddress;		// own IP address to be used
+diff --git a/include/circle/net/igmphandler.h b/include/circle/net/igmphandler.h
+index d9712de..79813e0 100644
+--- a/include/circle/net/igmphandler.h
++++ b/include/circle/net/igmphandler.h
+@@ -58,6 +58,7 @@ private:
+ 	CNetQueue	*m_pRxQueue;
+ 
+ 	boolean m_bAllSystemsJoined;
++	unsigned m_nLastJoinTicks;	// (MiniDexed)
+ 	unsigned m_nLastTicks;
+ 	unsigned m_nV1RouterTimer;			// 0 if not heard
+ 
+diff --git a/include/circle/net/netconnection.h b/include/circle/net/netconnection.h
+index 2811f69..c26879c 100644
+--- a/include/circle/net/netconnection.h
++++ b/include/circle/net/netconnection.h
+@@ -71,9 +71,16 @@ public:
+ 
+ 	virtual boolean IsConnected (void) const = 0;
+ 	virtual boolean IsTerminated (void) const = 0;
++	virtual boolean IsListening (void) const	{ return FALSE; }	// (MiniDexed)
+ 	
+ 	virtual void Process (void) = 0;
+ 
++	// MiniDexed (CTransportLayer): its handle, and whether its last round has
++	// been
++	int GetHandle (void) const		{ return m_hConnection; }
++	void SetHandle (int hConnection)	{ m_hConnection = hConnection; }
++	boolean SetEnding (void)		{ boolean b = m_bEnding; m_bEnding = TRUE; return b; }
++
+ 	// returns: -1: invalid packet, 0: not to me, 1: packet consumed
+ 	virtual int PacketReceived (const void *pPacket, unsigned nLength,
+ 				    CIPAddress &rSenderIP, CIPAddress &rReceiverIP, int nProtocol) = 0;
+@@ -90,6 +97,7 @@ public:
+ 		boolean bRxReady;	///< Ready to receive without blocking, or shutdown from peer
+ 		boolean bTxReady;	///< Ready to transmit without blocking
+ 		boolean bException;	///< Exception arrived (always FALSE)
++		boolean bPeerClosed;	///< The peer has ended it, or it is gone (MiniDexed)
+ 	};
+ 	virtual TStatus GetStatus (void) const = 0;
+ 
+@@ -103,6 +111,10 @@ protected:
+ 	int m_nProtocol;
+ 
+ 	CChecksumCalculator m_Checksum;
++
++private:
++	int m_hConnection = -1;
++	boolean m_bEnding = FALSE;
+ };
+ 
+ #endif
+diff --git a/include/circle/net/netqueue.h b/include/circle/net/netqueue.h
+index 0a123e6..14fc622 100644
+--- a/include/circle/net/netqueue.h
++++ b/include/circle/net/netqueue.h
+@@ -32,6 +32,7 @@ public:
+ 	~CNetQueue (void);
+ 
+ 	boolean IsEmpty (void) const;
++	unsigned GetCount (void) const	{ return m_nCount; }	// (MiniDexed)
+ 	
+ 	void Flush (void);
+ 	
+@@ -43,6 +44,7 @@ public:
+ private:
+ 	volatile TNetQueueEntry *m_pFirst;
+ 	volatile TNetQueueEntry *m_pLast;
++	volatile unsigned m_nCount;
+ 
+ 	CSpinLock m_SpinLock;
+ };
+diff --git a/include/circle/net/retranstimeoutcalc.h b/include/circle/net/retranstimeoutcalc.h
+index c209ee1..9174756 100644
+--- a/include/circle/net/retranstimeoutcalc.h
++++ b/include/circle/net/retranstimeoutcalc.h
+@@ -46,6 +46,7 @@ private:
+ 	CTimer *m_pTimer;
+ 
+ 	u32 m_nISN;
++	unsigned m_nMeasuredRTO;	// MiniDexed: before any backing off
+ 	unsigned m_nRTO;
+ 
+ 	boolean m_bFirstMeasurement;
+diff --git a/include/circle/net/socket.h b/include/circle/net/socket.h
+index 4f1813b..35b0194 100644
+--- a/include/circle/net/socket.h
++++ b/include/circle/net/socket.h
+@@ -63,6 +63,11 @@ public:
+ 	/// \return Newly created socket to be used to communicate with the remote host (0 on error)
+ 	CSocket *Accept (CIPAddress *pForeignIP, u16 *pForeignPort);
+ 
++	/// \brief Accept as above, but give up after a time
++	/// \param nTimeoutMicros	How long to wait for a connection (0: for ever)
++	/// \return As Accept() (0 also when no connection came in time)
++	CSocket *AcceptWithTimeout (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros);
++
+ 	/// \brief Send a message to a remote host
+ 	/// \param pBuffer Pointer to the message
+ 	/// \param nLength Length of the message
+@@ -148,6 +153,7 @@ private:
+ 	int m_hConnection;
+ 
+ 	unsigned m_nBackLog;
++	unsigned m_nFreeTicks;			// MiniDexed: when one was last free to a client
+ 	int m_hListenConnection[SOCKET_MAX_LISTEN_BACKLOG];
+ };
+ 
+diff --git a/include/circle/net/tcpconnection.h b/include/circle/net/tcpconnection.h
+index 2cee9e3..a12add2 100644
+--- a/include/circle/net/tcpconnection.h
++++ b/include/circle/net/tcpconnection.h
+@@ -93,6 +93,7 @@ public:
+ 
+ 	boolean IsConnected (void) const;
+ 	boolean IsTerminated (void) const;
++	boolean IsListening (void) const	{ return m_State == TCPStateListen; }
+ 	
+ 	void Process (void);
+ 	
+diff --git a/include/circle/net/transportlayer.h b/include/circle/net/transportlayer.h
+index e74f541..5f6aa33 100644
+--- a/include/circle/net/transportlayer.h
++++ b/include/circle/net/transportlayer.h
+@@ -73,6 +73,8 @@ public:
+ 	int SetOptionDropMembership (const CIPAddress &rGroupAddress, int hConnection);
+ 
+ 	boolean IsConnected (int hConnection) const;
++	boolean IsTerminated (int hConnection) const;	// closed, or gone (MiniDexed)
++	boolean IsListening (int hConnection) const;
+ 	const u8 *GetForeignIP (int hConnection) const;		// returns 0 if not connected
+ 
+ 	CNetConnection::TStatus GetStatus (int hConnection) const;
+@@ -80,12 +82,16 @@ public:
+ 	void ListConnections (CDevice *pTarget);
+ 
+ private:
++	int Register (unsigned nIndex);				// (MiniDexed)
++	CNetConnection *Find (int hConnection) const;
++
+ 	CNetConfig    *m_pNetConfig;
+ 	CNetworkLayer *m_pNetworkLayer;
+ 
+ 	CPtrArray m_pConnection;
+ 	u16 m_nOwnPort;
+ 	CSpinLock m_SpinLock;
++	unsigned m_nHandleCount;
+ 
+ 	CTCPRejector m_TCPRejector;
+ };
+diff --git a/lib/bcm54213.cpp b/lib/bcm54213.cpp
+index 19b03a5..dc5fc42 100644
+--- a/lib/bcm54213.cpp
++++ b/lib/bcm54213.cpp
+@@ -857,8 +857,13 @@ boolean CBcm54213Device::ReceiveFrame (void *pBuffer, unsigned *pResultLength)
+ 		}
+ 
+ 
+-		assert (nLength > 0);
+-		assert (nLength <= FRAME_BUFFER_SIZE);
++		if (   nLength <= 0			// MiniDexed: dropped, not asserted
++		    || nLength > FRAME_BUFFER_SIZE)
++		{
++			delete [] pRxBuffer;
++
++			goto out;
++		}
+ 		memcpy (pBuffer, pRxBuffer+LEADING_PAD, nLength);
+ 
+ 		*pResultLength = nLength;
+diff --git a/lib/macb.cpp b/lib/macb.cpp
+index df2513a..ef6d867 100644
+--- a/lib/macb.cpp
++++ b/lib/macb.cpp
+@@ -1023,9 +1023,6 @@ boolean CMACBDevice::IsSendFrameAdvisable (void)
+ 		return FALSE;
+ 	}
+ 
+-	assert (!(ctrl & MACB_BIT (TX_UNDERRUN)));
+-	assert (!(ctrl & MACB_BIT (TX_BUF_EXHAUSTED)));
+-
+ Timeout:
+ 	if (++m_tx_head == MACB_TX_RING_SIZE)
+ 	{
+diff --git a/lib/net/arphandler.cpp b/lib/net/arphandler.cpp
+index 20cea29..53da2a1 100644
+--- a/lib/net/arphandler.cpp
++++ b/lib/net/arphandler.cpp
+@@ -108,14 +108,27 @@ void CARPHandler::Process (void)
+ 			continue;
+ 		}
+ 
+-		if (   pOwnIPAddress->IsNull ()
+-		    || *pOwnIPAddress != pPacket->ProtocolAddressTarget)
++		if (pOwnIPAddress->IsNull ())
+ 		{
+ 			continue;
+ 		}
+ 
+ 		CMACAddress MACAddressSender (pPacket->HWAddressSender);
+ 		CIPAddress IPAddressSender (pPacket->ProtocolAddressSender);
++
++		// MiniDexed: whoever it is for, what it says of a host that is
++		// in the table is taken (RFC 826): a host that has another
++		// MAC address now was not reached while it went on trying
++		if (   !IPAddressSender.IsNull ()
++		    && !MACAddressSender.IsBroadcast ())
++		{
++			ReplyReceived (IPAddressSender, MACAddressSender);
++		}
++
++		if (*pOwnIPAddress != pPacket->ProtocolAddressTarget)
++		{
++			continue;
++		}
+ 		
+ 		switch (pPacket->nOPCode)
+ 		{
+@@ -124,10 +137,7 @@ void CARPHandler::Process (void)
+ 			RequestReceived (IPAddressSender, MACAddressSender);
+ 			break;
+ 
+-		case BE (ARP_REPLY):
+-			ReplyReceived (IPAddressSender, MACAddressSender);
+-			break;
+-
++		case BE (ARP_REPLY):		// (taken above)
+ 		default:
+ 			continue;
+ 		}
+@@ -282,7 +292,13 @@ boolean CARPHandler::Resolve (const CIPAddress &rIPAddress, CMACAddress *pMACAdd
+ 		}
+ 		else
+ 		{
+-			assert (nOldestEntry < m_nEntries);
++			// MiniDexed: all of them wait for a reply: dropped
++			if (nOldestEntry >= m_nEntries)
++			{
++				m_SpinLock.Release ();
++
++				return FALSE;
++			}
+ 			m_Entry[nOldestEntry].State = ARPStateFreeSlot;
+ 
+ 			nFreeSlot = nOldestEntry;
+@@ -319,18 +335,28 @@ void CARPHandler::ReplyReceived (const CIPAddress &rForeignIP, const CMACAddress
+ 
+ 	for (unsigned nEntry = 0; nEntry < m_nEntries; nEntry++)
+ 	{
+-		if (   m_Entry[nEntry].State != ARPStateRequestSent
+-		    && m_Entry[nEntry].State != ARPStateRetryRequest)
++		if (m_Entry[nEntry].State == ARPStateFreeSlot)
+ 		{
+ 			continue;
+ 		}
+ 			
+ 		if (rForeignIP == m_Entry[nEntry].IPAddress)
+ 		{
+-			CTimer::Get ()->CancelKernelTimer (m_Entry[nEntry].hTimer);
+-
+ 			rForeignMAC.CopyTo (m_Entry[nEntry].MACAddress);
+-			m_Entry[nEntry].State = ARPStateSendTxQueue;
++
++			if (   m_Entry[nEntry].State == ARPStateRequestSent
++			    || m_Entry[nEntry].State == ARPStateRetryRequest)
++			{
++				// MiniDexed: 0 if it has expired: its handle may
++				// be another timer's now (the Lua watchdog's)
++				if (m_Entry[nEntry].hTimer != 0)
++				{
++					CTimer::Get ()->CancelKernelTimer (m_Entry[nEntry].hTimer);
++					m_Entry[nEntry].hTimer = 0;
++				}
++
++				m_Entry[nEntry].State = ARPStateSendTxQueue;
++			}
+ 
+ 			break;
+ 		}
+@@ -429,6 +455,8 @@ void CARPHandler::TimerHandler (TKernelTimerHandle hTimer, void *pParam, void *p
+ 
+ 	pThis->m_SpinLock.Acquire ();
+ 
++	pThis->m_Entry[nEntry].hTimer = 0;
++
+ 	if (pThis->m_Entry[nEntry].State == ARPStateRequestSent)
+ 	{
+ 		pThis->m_Entry[nEntry].State = ARPStateRetryRequest;
+diff --git a/lib/net/dhcpclient.cpp b/lib/net/dhcpclient.cpp
+index cad2177..310b5d8 100644
+--- a/lib/net/dhcpclient.cpp
++++ b/lib/net/dhcpclient.cpp
+@@ -151,12 +151,19 @@ void CDHCPClient::Run (void)
+ 		case DHCPStatusNAK:
+ 		case DHCPStatusConfigError:
+ 		case DHCPStatusConfigChanged:
++			// (asked with an address still held, below: until its time is up)
++			if (   m_bIsBound
++			    && CTimer::Get ()->GetUptime () - m_nBoundSince >= m_nIPAddressLeaseTime)
++			{
++				HaltNetwork ();
++			}
+ 			CScheduler::Get ()->Sleep (RESTART_DELAY);
+ 			goto InitState;
+ 		}
+ 	
+ 	BoundState:
+ 		m_nBoundSince = CTimer::Get ()->GetUptime ();
++		m_bLinkWasUp = TRUE;
+ 
+ 		while (CTimer::Get ()->GetUptime () - m_nBoundSince < m_nRenewalTimeValue)
+ 		{
+@@ -167,7 +174,18 @@ void CDHCPClient::Run (void)
+ 				CScheduler::Get ()->Yield ();
+ 			}
+ 
+-			CScheduler::Get ()->Sleep (10);
++			// MiniDexed: the link is back: it may be another network's
++			// (the cable in another router, another Wi-Fi). The address
++			// is kept until there is an answer. It was asked for again
++			// only when half its time was up: hours
++			boolean bLinkUp = m_pNetSubSystem->GetNetDeviceLayer ()->IsRunning ();
++			if (bLinkUp && !m_bLinkWasUp)
++			{
++				goto InitState;
++			}
++			m_bLinkWasUp = bLinkUp;
++
++			CScheduler::Get ()->Sleep (1);
+ 		}
+ 
+ 	//RenewingState:
+@@ -610,8 +628,19 @@ boolean CDHCPClient::SendMessage (const u8 *pOptions, unsigned nOptionsSize)
+ 	assert (nOptionsSize <= DHCP_MAX_OPTIONS_SIZE);
+ 	memcpy (pMessage->Options, pOptions, nOptionsSize);
+ 
++	// MiniDexed: from 0.0.0.0 (RFC 2131 4.1), if asked while an address is held
++	u32 nOwnIP = *m_pNetConfig->GetIPAddress ();
++	if (m_nTxCIAddr == 0)
++	{
++		m_pNetConfig->SetIPAddress ((u32) 0);
++	}
++
+ 	// we always send a full sized message (with padding)
+-	return m_Socket.Send (pMessage, DHCP_MAX_MESSAGE_SIZE, 0) == DHCP_MAX_MESSAGE_SIZE;
++	boolean bOK = m_Socket.Send (pMessage, DHCP_MAX_MESSAGE_SIZE, 0) == DHCP_MAX_MESSAGE_SIZE;
++
++	m_pNetConfig->SetIPAddress (nOwnIP);	// (Send queues it, and does not give way)
++
++	return bOK;
+ }
+ 
+ boolean CDHCPClient::ReceiveMessage (void)
+@@ -786,11 +815,10 @@ void CDHCPClient::ScanOptions (const u8 *pOptions, unsigned nOptionsSize)
+ 
+ boolean CDHCPClient::CheckConfig (void)
+ {
+-	// all addresses and netmask must be set
++	// the address and netmask must be set (MiniDexed: a network of its own may
++	// have no router and no DNS server)
+ 	if (   m_nRxYIAddr     == 0
+-	    || m_nRxSubnetMask == 0
+-	    || m_nRxRouter     == 0
+-	    || m_nRxDNSServer  == 0)
++	    || m_nRxSubnetMask == 0)
+ 	{
+ 		CLogger::Get ()->Write (FromDHCPClient, LogWarning,
+ 					"Network configuration incomplete (%x %x %x %x)",
+@@ -800,7 +828,8 @@ boolean CDHCPClient::CheckConfig (void)
+ 	}
+ 
+ 	// the router and us must be on the same subnet
+-	if ((m_nRxYIAddr & m_nRxSubnetMask) != (m_nRxRouter & m_nRxSubnetMask))
++	if (   m_nRxRouter != 0
++	    && (m_nRxYIAddr & m_nRxSubnetMask) != (m_nRxRouter & m_nRxSubnetMask))
+ 	{
+ 		CLogger::Get ()->Write (FromDHCPClient, LogWarning,
+ 					"Not on same network with router (%x %x %x)",
+diff --git a/lib/net/icmphandler.cpp b/lib/net/icmphandler.cpp
+index 91ee0a0..f9d20e2 100644
+--- a/lib/net/icmphandler.cpp
++++ b/lib/net/icmphandler.cpp
+@@ -208,8 +208,12 @@ void CICMPHandler::DestinationUnreachable (unsigned nCode, const void *pReturned
+ 	nIPHeaderLength *= 4;
+ 
+ 	assert ((pIPHeader->nVersionIHL >> 4) == IP_VERSION);
+-	assert (*m_pNetConfig->GetIPAddress () == pIPHeader->SourceAddress);
+-	assert (nLength >= nIPHeaderLength + sizeof (TICMPDataDatagramHeader));
++	// MiniDexed: the address may have changed since it was sent (a new lease)
++	if (   *m_pNetConfig->GetIPAddress () != pIPHeader->SourceAddress
++	    || nLength < nIPHeaderLength + sizeof (TICMPDataDatagramHeader))
++	{
++		return;
++	}
+ 	TICMPDataDatagramHeader *pDatagramHeader =
+ 		(TICMPDataDatagramHeader *) ((u8 *) pIPHeader + nIPHeaderLength);
+ 
+diff --git a/lib/net/igmphandler.cpp b/lib/net/igmphandler.cpp
+index 3cf0b22..252d9ee 100644
+--- a/lib/net/igmphandler.cpp
++++ b/lib/net/igmphandler.cpp
+@@ -49,6 +49,7 @@ CIGMPHandler::CIGMPHandler (CNetConfig *pNetConfig, CNetworkLayer *pNetworkLayer
+ 	m_pLinkLayer (pLinkLayer),
+ 	m_pRxQueue (pRxQueue),
+ 	m_bAllSystemsJoined (FALSE),
++	m_nLastJoinTicks (0U - 5*HZ),
+ 	m_nLastTicks (0),
+ 	m_nV1RouterTimer (0),
+ 	m_nRandomSeed (0)
+@@ -76,21 +77,19 @@ CIGMPHandler::~CIGMPHandler (void)
+ void CIGMPHandler::Process (void)
+ {
+ 	assert (m_pLinkLayer != 0);
++	unsigned nTicks = CTimer::Get ()->GetTicks ();
++
++	// MiniDexed: a device that refuses it (Wi-Fi coming up) is asked again
++	// after a while
+ 	if (   !m_bAllSystemsJoined
++	    && nTicks - m_nLastJoinTicks >= 5*HZ
+ 	    && m_pLinkLayer->IsRunning ())
+ 	{
+ 		CIPAddress AllSystemsGroupIP (AllSystemsGroup);
+-#ifndef NDEBUG
+-		boolean bOK =
+-#endif
+-			m_pLinkLayer->JoinLocalGroup (AllSystemsGroupIP);
+-		assert (bOK);
+-
+-		m_bAllSystemsJoined = TRUE;
++		m_bAllSystemsJoined = m_pLinkLayer->JoinLocalGroup (AllSystemsGroupIP);
++		m_nLastJoinTicks = CTimer::Get ()->GetTicks ();
+ 	}
+ 
+-	unsigned nTicks = CTimer::Get ()->GetTicks ();
+-
+ 	u8 Buffer[FRAME_BUFFER_SIZE];
+ 	unsigned nLength;
+ 	void *pParam;
+diff --git a/lib/net/linklayer.cpp b/lib/net/linklayer.cpp
+index c80e85a..ecc9a3c 100644
+--- a/lib/net/linklayer.cpp
++++ b/lib/net/linklayer.cpp
+@@ -298,7 +298,14 @@ boolean CLinkLayer::JoinLocalGroup (const CIPAddress &rGroupAddress)
+ 	m_MulticastGroup[j].Set (Group.Get ());
+ 	m_nMulticastUseCounter[j]++;
+ 
+-	return UpdateMulticastFilter ();
++	if (!UpdateMulticastFilter ())
++	{
++		m_nMulticastUseCounter[j] = 0;		// (not joined: MiniDexed)
++
++		return FALSE;
++	}
++
++	return TRUE;
+ }
+ 
+ boolean CLinkLayer::LeaveLocalGroup (const CIPAddress &rGroupAddress)
+@@ -328,11 +335,12 @@ boolean CLinkLayer::UpdateMulticastFilter (void)
+ 	u8 Groups[MaxGroups+1][MAC_ADDRESS_SIZE];
+ 	memset (Groups, 0, sizeof Groups);
+ 
++	unsigned nGroups = 0;		// (MiniDexed: the list ends at the first 0)
+ 	for (unsigned i = 0; i < MaxGroups; i++)
+ 	{
+ 		if (m_nMulticastUseCounter[i] > 0)
+ 		{
+-			m_MulticastGroup[i].CopyTo (Groups[i]);
++			m_MulticastGroup[i].CopyTo (Groups[nGroups++]);
+ 		}
+ 	}
+ 
+diff --git a/lib/net/netdevlayer.cpp b/lib/net/netdevlayer.cpp
+index 575b1a9..0a39887 100644
+--- a/lib/net/netdevlayer.cpp
++++ b/lib/net/netdevlayer.cpp
+@@ -27,6 +27,12 @@
+ 
+ const char FromNetDev[] = "netdev";
+ 
++// MiniDexed: frames waiting for a device that takes none (no link, or no
++// device yet), and frames taken a round (a flood does not keep the other
++// tasks waiting: the device drops the rest)
++#define MAX_TX_QUEUE		500
++#define MAX_RX_PER_ROUND	200
++
+ CNetDeviceLayer::CNetDeviceLayer (CNetConfig *pNetConfig, TNetDeviceType DeviceType)
+ :	m_DeviceType (DeviceType),
+ 	m_pNetConfig (pNetConfig),
+@@ -119,10 +125,12 @@ void CNetDeviceLayer::Process (void)
+ 		}
+ 	}
+ 
+-	while (m_pDevice->ReceiveFrame (Buffer, &nLength))
++	for (unsigned i = 0; i < MAX_RX_PER_ROUND && m_pDevice->ReceiveFrame (Buffer, &nLength); i++)
+ 	{
+-		assert (nLength > 0);
+-		m_RxQueue.Enqueue (Buffer, nLength);
++		if (0 < nLength && nLength <= FRAME_BUFFER_SIZE)
++		{
++			m_RxQueue.Enqueue (Buffer, nLength);
++		}
+ 	}
+ }
+ 
+@@ -138,6 +146,11 @@ const CMACAddress *CNetDeviceLayer::GetMACAddress (void) const
+ 
+ void CNetDeviceLayer::Send (const void *pBuffer, unsigned nLength)
+ {
++	if (m_TxQueue.GetCount () >= MAX_TX_QUEUE)
++	{
++		return;
++	}
++
+ 	m_TxQueue.Enqueue (pBuffer, nLength);
+ }
+ 
+@@ -162,6 +175,5 @@ boolean CNetDeviceLayer::IsRunning (void) const
+ 
+ boolean CNetDeviceLayer::SetMulticastFilter (const u8 Groups[][MAC_ADDRESS_SIZE])
+ {
+-	assert (m_pDevice != 0);
+-	return m_pDevice->SetMulticastFilter (Groups);
++	return m_pDevice != 0 && m_pDevice->SetMulticastFilter (Groups);
+ }
+diff --git a/lib/net/netqueue.cpp b/lib/net/netqueue.cpp
+index aec3ce9..2c6f538 100644
+--- a/lib/net/netqueue.cpp
++++ b/lib/net/netqueue.cpp
+@@ -34,6 +34,7 @@ struct TNetQueueEntry
+ CNetQueue::CNetQueue (void)
+ :	m_pFirst (0),
+ 	m_pLast (0),
++	m_nCount (0),
+ 	m_SpinLock (TASK_LEVEL)
+ {
+ }
+@@ -67,6 +68,7 @@ void CNetQueue::Flush (void)
+ 			assert (m_pLast == pEntry);
+ 			m_pLast = 0;
+ 		}
++		m_nCount--;
+ 
+ 		m_SpinLock.Release ();
+ 
+@@ -104,6 +106,7 @@ void CNetQueue::Enqueue (const void *pBuffer, unsigned nLength, void *pParam)
+ 		m_pLast->pNext = pEntry;
+ 	}
+ 	m_pLast = pEntry;
++	m_nCount++;
+ 
+ 	m_SpinLock.Release ();
+ }
+@@ -129,6 +132,7 @@ unsigned CNetQueue::Dequeue (void *pBuffer, void **ppParam)
+ 			assert (m_pLast == pEntry);
+ 			m_pLast = 0;
+ 		}
++		m_nCount--;
+ 
+ 		m_SpinLock.Release ();
+ 
+diff --git a/lib/net/networklayer.cpp b/lib/net/networklayer.cpp
+index 8a95473..9ee1b53 100644
+--- a/lib/net/networklayer.cpp
++++ b/lib/net/networklayer.cpp
+@@ -124,7 +124,8 @@ void CNetworkLayer::Process (void)
+ 		}
+ 		
+ 		unsigned nTotalLength = le2be16 (pHeader->nTotalLength);
+-		if (nResultLength < nTotalLength)
++		if (   nResultLength < nTotalLength
++		    || nTotalLength <= nHeaderLength)	// (nothing in it: MiniDexed)
+ 		{
+ 			continue;
+ 		}
+diff --git a/lib/net/retranstimeoutcalc.cpp b/lib/net/retranstimeoutcalc.cpp
+index fca557b..722acbc 100644
+--- a/lib/net/retranstimeoutcalc.cpp
++++ b/lib/net/retranstimeoutcalc.cpp
+@@ -43,6 +43,7 @@ static const char FromRTO[] = "tcprto";
+ CRetransmissionTimeoutCalculator::CRetransmissionTimeoutCalculator (void)
+ :	m_pTimer (CTimer::Get ()),
+ 	m_nISN (0),
++	m_nMeasuredRTO (INITIAL_RTO),
+ 	m_nRTO (INITIAL_RTO),
+ 	m_bFirstMeasurement (TRUE),
+ 	m_bMeasurementRuns (FALSE),
+@@ -70,7 +71,7 @@ void CRetransmissionTimeoutCalculator::Initialize (u32 nISN)
+ #endif
+ 
+ 	m_nISN = nISN;
+-	m_nRTO = INITIAL_RTO;
++	m_nRTO = m_nMeasuredRTO = INITIAL_RTO;
+ 	m_bFirstMeasurement = TRUE;
+ 	m_bMeasurementRuns = FALSE;
+ 	m_nRetransmissions = 0;
+@@ -117,6 +118,13 @@ void CRetransmissionTimeoutCalculator::SegmentAcknowledged (u32 nAcknowledgmentN
+ 		Calculate (m_pTimer->GetTicks () - m_nStartTicks);
+ 	}
+ 
++	// MiniDexed: it got through: no longer backed off. (With losses here and
++	// there, it doubled from one to the next, up to minutes)
++	if (m_nRetransmissions > 0)
++	{
++		m_nRTO = m_nMeasuredRTO;
++	}
++
+ 	m_bMeasurementRuns = FALSE;
+ 	m_nRetransmissions = 0;
+ 
+@@ -189,6 +197,7 @@ void CRetransmissionTimeoutCalculator::Calculate (unsigned nRTT)
+ 	{
+ 		m_nRTO = MAX_RTO;
+ 	}
++	m_nMeasuredRTO = m_nRTO;
+ 
+ #ifdef RTO_DEBUG
+ 	CLogger::Get ()->Write (FromRTO, LogDebug, "New RTO is %u (srtt %u, rttvar %u)",
+diff --git a/lib/net/routecache.cpp b/lib/net/routecache.cpp
+index 724affc..75857ce 100644
+--- a/lib/net/routecache.cpp
++++ b/lib/net/routecache.cpp
+@@ -71,6 +71,11 @@ void CRouteCache::AddRoute (const u8 *pDestIP, const u8 *pGatewayIP)
+ 
+ 	if (pDestEntry == 0)
+ 	{
++		if (nCount >= 100)	// (MiniDexed: redirects without end)
++		{
++			Flush ();
++		}
++
+ 		pDestEntry = new TRouteCacheEntry;
+ 		assert (pDestEntry != 0);
+ 
+diff --git a/lib/net/socket.cpp b/lib/net/socket.cpp
+index 1194b0a..140ac26 100644
+--- a/lib/net/socket.cpp
++++ b/lib/net/socket.cpp
+@@ -20,6 +20,8 @@
+ #include <circle/net/socket.h>
+ #include <circle/net/netsubsystem.h>
+ #include <circle/net/in.h>
++#include <circle/sched/scheduler.h>
++#include <circle/timer.h>
+ #include <circle/util.h>
+ #include <assert.h>
+ 
+@@ -30,7 +32,8 @@ CSocket::CSocket (CNetSubSystem *pNetSubSystem, int nProtocol)
+ 	m_nProtocol (nProtocol),
+ 	m_nOwnPort (0),
+ 	m_hConnection (-1),
+-	m_nBackLog (0)
++	m_nBackLog (0),
++	m_nFreeTicks (0)
+ {
+ 	assert (m_pNetConfig != 0);
+ 	assert (m_pTransportLayer != 0);
+@@ -43,7 +46,8 @@ CSocket::CSocket (CSocket &rSocket, int hConnection)
+ 	m_nProtocol (rSocket.m_nProtocol),
+ 	m_nOwnPort (rSocket.m_nOwnPort),
+ 	m_hConnection (hConnection),
+-	m_nBackLog (0)
++	m_nBackLog (0),
++	m_nFreeTicks (0)
+ {
+ 	assert (m_pNetConfig != 0);
+ 	assert (m_pTransportLayer != 0);
+@@ -173,6 +177,15 @@ int CSocket::Listen (unsigned nBackLog)
+ }
+ 
+ CSocket *CSocket::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
++{
++	return AcceptWithTimeout (pForeignIP, pForeignPort, 0);
++}
++
++// MiniDexed: the listening connections are looked at every 2 ms, and one is
++// taken once its handshake is done. Circle waited on the first of them, from
++// the SYN on: a client that vanished after its SYN was taken for a connection,
++// and a listener that ended meanwhile (a reset) was waited on for ever.
++CSocket *CSocket::AcceptWithTimeout (CIPAddress *pForeignIP, u16 *pForeignPort, unsigned nTimeoutMicros)
+ {
+ 	if (   m_nBackLog == 0
+ 	    || m_nOwnPort == 0)
+@@ -182,48 +195,56 @@ CSocket *CSocket::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
+ 
+ 	assert (m_pTransportLayer != 0);
+ 	assert (m_nBackLog <= SOCKET_MAX_LISTEN_BACKLOG);
++	assert (pForeignIP != 0);
++	assert (pForeignPort != 0);
+ 
+-	// find a connection, which is already active or will be active first (with lowest handle)
+-#define INT_MAX		0x7FFFFFFF
+-	int hConnection = INT_MAX;
+-	unsigned nIndex = SOCKET_MAX_LISTEN_BACKLOG;
+-	for (unsigned i = 0; i < m_nBackLog; i++)
++	unsigned nStartTicks = CTimer::GetClockTicks ();
++	while (1)
+ 	{
+-		if (m_pTransportLayer->IsConnected (m_hListenConnection[i]))
++		unsigned nTicks = CTimer::Get ()->GetTicks ();
++		for (unsigned i = 0; i < m_nBackLog; i++)
+ 		{
+-			hConnection = m_hListenConnection[i];
+-			nIndex = i;
+-
+-			break;
++			if (m_pTransportLayer->IsListening (m_hListenConnection[i]))
++			{
++				m_nFreeTicks = nTicks;
++			}
+ 		}
+ 
+-		if (m_hListenConnection[i] < hConnection)
++		for (unsigned i = 0; i < m_nBackLog; i++)
+ 		{
+-			hConnection = m_hListenConnection[i];
+-			nIndex = i;
+-		}
+-	}
++			int hConnection = m_hListenConnection[i];
++			boolean bConnected = m_pTransportLayer->IsConnected (hConnection);
++			if (   !bConnected
++			    && !m_pTransportLayer->IsTerminated (hConnection))
++			{
++				// Clients that vanished half way have them all: one
++				// is let go (it ends by itself)
++				if (nTicks - m_nFreeTicks < HZ/5)
++				{
++					continue;
++				}
++				m_nFreeTicks = nTicks;
++				m_pTransportLayer->Disconnect (hConnection);
++			}
+ 
+-	assert (0 <= hConnection && hConnection < INT_MAX);
+-	assert (nIndex < m_nBackLog);
++			// a new listening one in its place
++			m_hListenConnection[i] = m_pTransportLayer->Listen (m_nOwnPort, m_nProtocol);
+ 
+-	CSocket *pNewSocket = 0;
++			if (   bConnected
++			    && m_pTransportLayer->Accept (pForeignIP, pForeignPort, hConnection) >= 0)
++			{
++				return new CSocket (*this, hConnection);
++			}
++		}
+ 
+-	assert (pForeignIP != 0);
+-	assert (pForeignPort != 0);
++		if (   nTimeoutMicros != 0
++		    && CTimer::GetClockTicks () - nStartTicks >= nTimeoutMicros)
++		{
++			return 0;
++		}
+ 
+-	// blocks until connection is active
+-	if (m_pTransportLayer->Accept (pForeignIP, pForeignPort, hConnection) >= 0)
+-	{
+-		pNewSocket = new CSocket (*this, hConnection);
+-		assert (pNewSocket != 0);
++		CScheduler::Get ()->MsSleep (2);
+ 	}
+-
+-	// replace the returned connection with a new listening one
+-	m_hListenConnection[nIndex] = m_pTransportLayer->Listen (m_nOwnPort, m_nProtocol);
+-	assert (m_hListenConnection[nIndex] >= 0);
+-
+-	return pNewSocket;
+ }
+ 
+ int CSocket::Send (const void *pBuffer, unsigned nLength, int nFlags)
+@@ -420,7 +441,7 @@ const u8 *CSocket::GetForeignIP (void) const
+ 
+ CSocket::TStatus CSocket::GetStatus (void) const
+ {
+-	TStatus Status = {FALSE, FALSE, FALSE, FALSE};
++	TStatus Status = {FALSE, FALSE, FALSE, FALSE, FALSE};
+ 
+ 	assert (m_pTransportLayer != 0);
+ 
+diff --git a/lib/net/syslogdaemon.cpp b/lib/net/syslogdaemon.cpp
+index 98ea5da..b22e3c6 100644
+--- a/lib/net/syslogdaemon.cpp
++++ b/lib/net/syslogdaemon.cpp
+@@ -109,7 +109,8 @@ void CSysLogDaemon::Run (void)
+ 	}
+ 
+ 	pLogger->RegisterEventNotificationHandler (EventNotificationHandler);
+-	pLogger->RegisterPanicHandler (PanicHandler);
++	// MiniDexed: not the panic handler: the application has one, and this
++	// one ran the other tasks on for 5 s, on whichever core it was
+ 
+ 	while (1)
+ 	{
+diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
+index 540181e..cc7695a 100644
+--- a/lib/net/tcpconnection.cpp
++++ b/lib/net/tcpconnection.cpp
+@@ -58,6 +58,9 @@
+ #define HZ_FIN_TIMEOUT			(60 * HZ)	// timeout in FIN-WAIT-2 state
+ 
+ #define MAX_RETRANSMISSIONS		5
++// MiniDexed: of our SYN|ACK (45 s in all), and how long Connect waits
++#define MAX_RETRANSMISSIONS_SYN_ACK	3
++#define CONNECT_TIMEOUT_US		10000000
+ 
+ struct TTCPHeader
+ {
+@@ -264,8 +267,23 @@ int CTCPConnection::Connect (void)
+ 	{
+ 	case TCPStateSynSent:
+ 	case TCPStateSynReceived:
++		// MiniDexed: with a limit (a firewall that answers nothing
++		// kept it here for minutes)
+ 		m_Event.Clear ();
+-		m_Event.Wait ();
++		if (   m_Event.WaitWithTimeout (CONNECT_TIMEOUT_US)
++		    && (   m_State == TCPStateSynSent
++			|| m_State == TCPStateSynReceived))
++		{
++			StopTimer (TCPTimerRetransmission);
++			NEW_STATE (TCPStateClosed);
++
++			return -NET_ERROR_CONNECTION_TIMED_OUT;
++		}
++		if (   m_nErrno == 0
++		    && m_State == TCPStateClosed)
++		{
++			return -NET_ERROR_CONNECTION_RESET;
++		}
+ 		break;
+ 
+ 	case TCPStateEstablished:
+@@ -288,6 +306,7 @@ int CTCPConnection::Connect (void)
+ 	return m_nErrno;
+ }
+ 
++// MiniDexed: does not wait: CSocket calls it once IsConnected
+ int CTCPConnection::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
+ {
+ 	if (m_nErrno < 0)
+@@ -295,29 +314,11 @@ int CTCPConnection::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
+ 		return m_nErrno;
+ 	}
+ 
+-	switch (m_State)
++	// (CLOSE-WAIT: a client that has sent all it had and closed already)
++	if (   m_State != TCPStateEstablished
++	    && m_State != TCPStateCloseWait)
+ 	{
+-	case TCPStateSynSent:
+-		UNEXPECTED_STATE ();
+-		// fall through
+-
+-	case TCPStateClosed:
+-	case TCPStateFinWait1:
+-	case TCPStateFinWait2:
+-	case TCPStateCloseWait:
+-	case TCPStateClosing:
+-	case TCPStateLastAck:
+-	case TCPStateTimeWait:
+ 		return -NET_ERROR_CONNECTION_RESET;
+-
+-	case TCPStateListen:
+-		m_Event.Clear ();
+-		m_Event.Wait ();
+-		break;
+-
+-	case TCPStateSynReceived:
+-	case TCPStateEstablished:
+-		break;
+ 	}
+ 
+ 	assert (pForeignIP != 0);
+@@ -326,7 +327,7 @@ int CTCPConnection::Accept (CIPAddress *pForeignIP, u16 *pForeignPort)
+ 	assert (pForeignPort != 0);
+ 	*pForeignPort = m_nForeignPort;
+ 
+-	return m_nErrno;
++	return 0;
+ }
+ 
+ int CTCPConnection::Close (void)
+@@ -344,7 +345,10 @@ int CTCPConnection::Close (void)
+ 
+ 	case TCPStateSynReceived:
+ 	case TCPStateEstablished:
+-		assert (!m_bFINQueued);
++		if (m_bFINQueued)		// (closed already)
++		{
++			return -NET_ERROR_CONNECTION_RESET;
++		}
+ 		m_StateAfterFIN = TCPStateFinWait1;
+ 		m_nRetransmissionCount = MAX_RETRANSMISSIONS;
+ 		m_bFINQueued = TRUE;
+@@ -355,7 +359,10 @@ int CTCPConnection::Close (void)
+ 		break;
+ 
+ 	case TCPStateCloseWait:
+-		assert (!m_bFINQueued);
++		if (m_bFINQueued)		// (closed already)
++		{
++			return -NET_ERROR_CONNECTION_RESET;
++		}
+ 		m_StateAfterFIN = TCPStateLastAck;	// RFC 1122 section 4.2.2.20 (a)
+ 		m_nRetransmissionCount = MAX_RETRANSMISSIONS;
+ 		m_bFINQueued = TRUE;
+@@ -427,6 +434,11 @@ int CTCPConnection::Send (const void *pData, unsigned nLength, int nFlags)
+ 		{
+ 			return m_nErrno;
+ 		}
++
++		if (m_State == TCPStateClosed)		// (meanwhile: MiniDexed)
++		{
++			return -NET_ERROR_CONNECTION_RESET;
++		}
+ 	}
+ 
+ 	unsigned nResult = nLength;
+@@ -593,7 +605,7 @@ int CTCPConnection::SetOptionDropMembership (const CIPAddress &rGroupAddress)
+ 
+ boolean CTCPConnection::IsConnected (void) const
+ {
+-	return     m_State > TCPStateSynSent
++	return     m_State > TCPStateSynReceived	// (MiniDexed: the handshake done)
+ 		&& m_State != TCPStateTimeWait;
+ }
+ 
+@@ -609,12 +621,19 @@ void CTCPConnection::Process (void)
+ 		m_nErrno = -NET_ERROR_CONNECTION_TIMED_OUT;
+ 		NEW_STATE (TCPStateClosed);
+ 		m_Event.Set ();
++		m_TxEvent.Set ();
+ 		return;
+ 	}
+ 
+ 	switch (m_State)
+ 	{
+ 	case TCPStateClosed:
++		// MiniDexed: the last round before it is deleted (CTransportLayer):
++		// the tasks that wait for it run first
++		m_Event.Set ();
++		m_TxEvent.Set ();
++		return;
++
+ 	case TCPStateListen:
+ 	case TCPStateFinWait2:
+ 	case TCPStateTimeWait:
+@@ -647,11 +666,20 @@ void CTCPConnection::Process (void)
+ 		    && m_TxQueue.IsEmpty ()
+ 		    && m_bFINQueued)
+ 		{
+-			SendSegment (TCP_FLAG_FIN | TCP_FLAG_ACK, m_nSND_NXT, m_nRCV_NXT);
+-			m_RTOCalculator.SegmentSent (m_nSND_NXT);
+-			m_nSND_NXT++;
+-			NEW_STATE (m_StateAfterFIN);
++			// MiniDexed: all before it is acknowledged, so it comes at
++			// m_nSND_UNA; sent again (from a state after it), too. It
++			// took the next number each time, and the peer never saw
++			// the end
++			SendSegment (TCP_FLAG_FIN | TCP_FLAG_ACK, m_nSND_UNA, m_nRCV_NXT);
++			m_RTOCalculator.SegmentSent (m_nSND_UNA);
++			m_nSND_NXT = m_nSND_UNA+1;
++			if (   m_State == TCPStateEstablished
++			    || m_State == TCPStateCloseWait)
++			{
++				NEW_STATE (m_StateAfterFIN);
++			}
+ 			m_bFINQueued = FALSE;
++			m_bRetransmit = FALSE;
+ 			StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
+ 		}
+ 		break;
+@@ -685,6 +713,7 @@ void CTCPConnection::Process (void)
+ 		m_TxEvent.Set ();
+ 	}
+ 
++	boolean bProbe = FALSE;
+ 	if (m_bRetransmit)
+ 	{
+ #ifdef TCP_DEBUG
+@@ -693,14 +722,26 @@ void CTCPConnection::Process (void)
+ 		m_bRetransmit = FALSE;
+ 		m_RetransmissionQueue.Reset ();
+ 		m_nSND_NXT = m_nSND_UNA;
++		bProbe = m_nSND_WND == 0;
+ 	}
+ 
++	// MiniDexed: signed (a window that shrank was taken for a huge one), and a
++	// shut window asked with a byte each time the timer runs out: without
++	// that, a peer that vanished, or its update lost, kept the connection for
++	// ever
+ 	u32 nBytesAvail;
+-	u32 nWindowLeft;
++	int nWindowLeft;
+ 	while (   (nBytesAvail = m_RetransmissionQueue.GetBytesAvailable ()) > 0
+-	       && (nWindowLeft = m_nSND_UNA+m_nSND_WND-m_nSND_NXT) > 0)
++	       && (   (nWindowLeft = (int) (m_nSND_UNA+m_nSND_WND-m_nSND_NXT)) > 0
++		   || bProbe))
+ 	{
+-		nLength = min (nBytesAvail, nWindowLeft);
++		if (bProbe)
++		{
++			nWindowLeft = 1;
++			bProbe = FALSE;
++		}
++
++		nLength = min (nBytesAvail, (u32) nWindowLeft);
+ 		nLength = min (nLength, m_nSND_MSS);
+ 
+ #ifdef TCP_DEBUG
+@@ -721,6 +762,12 @@ void CTCPConnection::Process (void)
+ 		m_nSND_NXT += nLength;
+ 		StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
+ 	}
++
++	if (   nBytesAvail > 0
++	    && m_hTimer[TCPTimerRetransmission] == 0)
++	{
++		StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
++	}
+ }
+ 
+ int CTCPConnection::PacketReceived (const void	*pPacket,
+@@ -747,6 +794,13 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 		return 0;
+ 	}
+ 	
++	// MiniDexed: one that is over, not yet deleted. (One that listened has no
++	// foreign address: the comparison asserts.) The rejector answers
++	if (m_State == TCPStateClosed)
++	{
++		return 0;
++	}
++
+ 	if (m_State != TCPStateListen)
+ 	{
+ 		if (   m_ForeignIP != rSenderIP
+@@ -762,6 +816,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 			return 0;
+ 		}
+ 
++		// (MiniDexed: the source too: it may listen since before a new lease)
++		m_Checksum.SetSourceAddress (*m_pNetConfig->GetIPAddress ());
+ 		m_Checksum.SetDestinationAddress (rSenderIP);
+ 	}
+ 
+@@ -772,6 +828,11 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 
+ 	u16 nFlags = pHeader->nDataOffsetFlags;
+ 	u32 nDataOffset = TCP_DATA_OFFSET (pHeader->nDataOffsetFlags)*4;
++	if (   nDataOffset < TCP_HEADER_SIZE		// (MiniDexed)
++	    || nDataOffset > nLength)
++	{
++		return -1;
++	}
+ 	u32 nDataLength = nLength-nDataOffset;
+ 
+ 	// Current Segment Variables
+@@ -872,12 +933,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 			m_nSND_WL1 = nSEG_SEQ;
+ 			m_nSND_WL2 = nSEG_ACK;
+ 	
+-			assert (nSEG_LEN > 0);
+-
+-			if (nDataLength > 0)
+-			{
+-				RxEnqueue ((u8 *) pPacket+nDataOffset, nDataLength);
+-			}
++			// (MiniDexed: data with a SYN is not taken: it is not
++			// acknowledged, so it comes again)
+ 
+ 			m_nISS = CalculateISN ();
+ 			m_RTOCalculator.Initialize (m_nISS);
+@@ -894,7 +951,10 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 			
+ 			NEW_STATE (TCPStateSynReceived);
+ 
+-			m_Event.Set ();
++			// MiniDexed: sent again if need be, and given up in the end:
++			// a client that vanished here was never freed
++			m_nRetransmissionCount = MAX_RETRANSMISSIONS_SYN_ACK;
++			StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
+ 		}
+ 		break;
+ 
+@@ -1000,11 +1060,6 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 						m_Event.Set ();
+ 					}
+ 
+-					if (nDataLength > 0)
+-					{
+-						RxEnqueue ((u8 *) pPacket+nDataOffset, nDataLength);
+-					}
+-
+ 					break;
+ 				}
+ 			}
+@@ -1063,7 +1118,10 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 			{
+ 			case TCPStateSynReceived:
+ 				m_RetransmissionQueue.Flush ();
+-				if (!m_bActiveOpen)
++				StopTimer (TCPTimerRetransmission);
++				m_bSendSYN = FALSE;
++				if (   !m_bActiveOpen
++				    && !m_bFINQueued)	// (closed by its owner: MiniDexed)
+ 				{
+ 					NEW_STATE (TCPStateListen);
+ 					return 1;
+@@ -1113,7 +1171,12 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 			if (   m_State == TCPStateSynReceived
+ 			    && !m_bActiveOpen)
+ 			{
+-				NEW_STATE (TCPStateListen);
++				// MiniDexed: the client has not heard our answer:
++				// again (another SYN: the timer ends this one)
++				if (nSEG_SEQ == m_nIRS)
++				{
++					SendSegment (TCP_FLAG_SYN | TCP_FLAG_ACK, m_nISS, m_nRCV_NXT);
++				}
+ 				return 1;
+ 			}
+ 			
+@@ -1149,6 +1212,8 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 				m_RTOCalculator.SegmentAcknowledged (nSEG_ACK);
+ 
+ 				NEW_STATE (TCPStateEstablished);
++				StopTimer (TCPTimerRetransmission);	// (MiniDexed)
++				m_bSendSYN = FALSE;
+ 
+ 				// next transmission starts with this count
+ 				m_nRetransmissionCount = MAX_RETRANSMISSIONS;
+@@ -1172,12 +1237,13 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 				boolean bAckOfSYN = m_nSND_UNA == m_nISS;
+ 				m_nSND_UNA = nSEG_ACK;
+ 
++				// MiniDexed: at any progress: the count is of losses
++				// in a row, not of a whole long transfer's
++				m_nRetransmissionCount = MAX_RETRANSMISSIONS;
++
+ 				if (nSEG_ACK == m_nSND_NXT)	// all segments are acknowledged
+ 				{
+ 					StopTimer (TCPTimerRetransmission);
+-
+-					// next transmission starts with this count
+-					m_nRetransmissionCount = MAX_RETRANSMISSIONS;
+ 				}
+ 
+ 				if (   m_State == TCPStateFinWait1
+@@ -1221,6 +1287,18 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 					    || (   m_nSND_WL1 == nSEG_SEQ
+ 						&& le (m_nSND_WL2, nSEG_ACK)))
+ 					{
++						// MiniDexed: a shut window: the peer is there,
++						// and says so; opened: from what it has on (the
++						// byte that asked may be lost)
++						if (nSEG_WND == 0)
++						{
++							m_nRetransmissionCount = MAX_RETRANSMISSIONS;
++						}
++						else if (m_nSND_WND == 0)
++						{
++							m_bRetransmit = TRUE;
++						}
++
+ 						m_nSND_WND = nSEG_WND;
+ 						m_nSND_WL1 = nSEG_SEQ;
+ 						m_nSND_WL2 = nSEG_ACK;
+@@ -1331,10 +1409,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
+ 					// following ACK could be piggybacked with data
+ 					SendSegment (TCP_FLAG_ACK, m_nSND_NXT, m_nRCV_NXT);
+ 
+-					if (nFlags & TCP_FLAG_PUSH)
+-					{
+-						m_Event.Set ();
+-					}
++					m_Event.Set ();		// (MiniDexed: PUSH or not)
+ 				}
+ 			}
+ 			else
+@@ -1461,13 +1536,14 @@ int CTCPConnection::NotificationReceived (TICMPNotificationType  Type,
+ 	StartTimer (TCPTimerTimeWait, HZ_TIMEWAIT);
+ 
+ 	m_Event.Set ();
++	m_TxEvent.Set ();
+ 
+ 	return 1;
+ }
+ 
+ CNetConnection::TStatus CTCPConnection::GetStatus (void) const
+ {
+-	TStatus Status = {FALSE, FALSE, FALSE, FALSE};
++	TStatus Status = {FALSE, FALSE, FALSE, FALSE, TRUE};
+ 
+ 	switch (m_State)
+ 	{
+@@ -1490,6 +1566,7 @@ CNetConnection::TStatus CTCPConnection::GetStatus (void) const
+ 	}
+ 
+ 	Status.bConnected = TRUE;
++	Status.bPeerClosed = m_State == TCPStateCloseWait || m_nErrno < 0;
+ 
+ 	if (   m_State == TCPStateCloseWait
+ 	    || m_nErrno < 0
+@@ -1606,6 +1683,10 @@ void CTCPConnection::ScanOptions (TTCPHeader *pHeader)
+ 			// fall through
+ 
+ 		default:
++			if (pOption->nLength < 2)	// (MiniDexed: no end otherwise)
++			{
++				return;
++			}
+ 			pOption = (TTCPOption *) ((u8 *) pOption+pOption->nLength);
+ 			break;
+ 		}
+@@ -1667,6 +1748,15 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
+ 	switch (nTimer)
+ 	{
+ 	case TCPTimerRetransmission:
++		// MiniDexed: nothing waits for an answer any more (reset a moment ago)
++		if (   m_State == TCPStateClosed
++		    || m_State == TCPStateListen
++		    || m_State == TCPStateFinWait2
++		    || m_State == TCPStateTimeWait)
++		{
++			break;
++		}
++
+ 		m_RTOCalculator.RetransmissionTimerExpired ();
+ 
+ 		if (m_nRetransmissionCount-- == 0)
+@@ -1681,25 +1771,21 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
+ 		case TCPStateListen:
+ 		case TCPStateFinWait2:
+ 		case TCPStateTimeWait:
+-			UNEXPECTED_STATE ();
+ 			break;
+ 
+ 		case TCPStateSynSent:
+ 		case TCPStateSynReceived:
+-			assert (!m_bSendSYN);
+ 			m_bSendSYN = TRUE;
+ 			break;
+ 
+ 		case TCPStateEstablished:
+ 		case TCPStateCloseWait:
+-			assert (!m_bRetransmit);
+ 			m_bRetransmit = TRUE;
+ 			break;
+ 
+ 		case TCPStateFinWait1:
+ 		case TCPStateClosing:
+ 		case TCPStateLastAck:
+-			assert (!m_bFINQueued);
+ 			m_bFINQueued = TRUE;
+ 			break;
+ 		}
+@@ -1757,7 +1843,8 @@ void CTCPConnection::UnexpectedState (unsigned nLine)
+ {
+ 	DumpStatus ();
+ 
+-	CLogger::Get ()->Write (FromTCP, LogPanic, "Unexpected state %u at line %u", m_State, nLine);
++	// (MiniDexed: no panic: a timer may close it while a packet is looked at)
++	CLogger::Get ()->Write (FromTCP, LogWarning, "Unexpected state %u at line %u", m_State, nLine);
+ }
+ 
+ #endif
+diff --git a/lib/net/tcprejector.cpp b/lib/net/tcprejector.cpp
+index 5a51148..b667a1d 100644
+--- a/lib/net/tcprejector.cpp
++++ b/lib/net/tcprejector.cpp
+@@ -104,6 +104,11 @@ int CTCPRejector::PacketReceived (const void *pPacket, unsigned nLength,
+ 
+ 	u16 nFlags = pHeader->nDataOffsetFlags;
+ 	u32 nDataOffset = TCP_DATA_OFFSET (pHeader->nDataOffsetFlags)*4;
++	if (   nDataOffset < sizeof (TTCPHeader)	// (MiniDexed)
++	    || nDataOffset > nLength)
++	{
++		return -1;
++	}
+ 	u32 nDataLength = nLength-nDataOffset;
+ 
+ 	// Current Segment Variables
+diff --git a/lib/net/transportlayer.cpp b/lib/net/transportlayer.cpp
+index 3d3936f..ce0a7c2 100644
+--- a/lib/net/transportlayer.cpp
++++ b/lib/net/transportlayer.cpp
+@@ -34,6 +34,7 @@ CTransportLayer::CTransportLayer (CNetConfig *pNetConfig, CNetworkLayer *pNetwor
+ 	m_pNetworkLayer (pNetworkLayer),
+ 	m_nOwnPort (OWN_PORT_MIN),
+ 	m_SpinLock (TASK_LEVEL),
++	m_nHandleCount (0),
+ 	m_TCPRejector (pNetConfig, pNetworkLayer)
+ {
+ 	assert (m_pNetConfig != 0);
+@@ -46,6 +47,40 @@ CTransportLayer::~CTransportLayer (void)
+ 	m_pNetConfig = 0;
+ }
+ 
++// MiniDexed: a handle is the connection's place in the list and a count, so
++// that one kept after its connection has gone is no other's: FTP and telnet
++// closed each other's connections, and listeners, with it
++#define HANDLE_INDEX_BITS	12
++#define HANDLE_INDEX_MASK	((1 << HANDLE_INDEX_BITS)-1)
++
++int CTransportLayer::Register (unsigned nIndex)
++{
++	m_nHandleCount = (m_nHandleCount+1) & (0x7FFFFFFF >> HANDLE_INDEX_BITS);
++
++	int hConnection = (int) (m_nHandleCount << HANDLE_INDEX_BITS | nIndex);
++	((CNetConnection *) m_pConnection[nIndex])->SetHandle (hConnection);
++
++	return hConnection;
++}
++
++CNetConnection *CTransportLayer::Find (int hConnection) const
++{
++	if (hConnection < 0)
++	{
++		return 0;
++	}
++
++	unsigned nIndex = hConnection & HANDLE_INDEX_MASK;
++	if (nIndex >= m_pConnection.GetCount ())
++	{
++		return 0;
++	}
++
++	CNetConnection *pConnection = (CNetConnection *) m_pConnection[nIndex];
++
++	return pConnection != 0 && pConnection->GetHandle () == hConnection ? pConnection : 0;
++}
++
+ boolean CTransportLayer::Initialize (void)
+ {
+ 	return TRUE;
+@@ -110,8 +145,12 @@ void CTransportLayer::Process (void)
+ 	{
+ 		if (m_pConnection[i] != 0)
+ 		{
+-			if (!((CNetConnection *) m_pConnection[i])->IsTerminated ())
+-			{			
++			// MiniDexed: one that is over has a last round, in which it
++			// wakes the tasks that wait for it: they were woken by its
++			// destructor, and went on in freed memory
++			if (   !((CNetConnection *) m_pConnection[i])->IsTerminated ()
++			    || !((CNetConnection *) m_pConnection[i])->SetEnding ())
++			{
+ 				((CNetConnection *) m_pConnection[i])->Process ();
+ 			}
+ 			else
+@@ -153,6 +192,13 @@ int CTransportLayer::Bind (u16 nOwnPort, int nProtocol)
+ 		}
+ 	}
+ 
++	if (i > HANDLE_INDEX_MASK)
++	{
++		m_SpinLock.Release ();
++
++		return -NET_ERROR_IO;
++	}
++
+ 	if (i >= m_pConnection.GetCount ())
+ 	{
+ 		i = m_pConnection.Append (0);
+@@ -169,10 +215,11 @@ int CTransportLayer::Bind (u16 nOwnPort, int nProtocol)
+ 	assert (m_pNetworkLayer != 0);
+ 	m_pConnection[i] = new CUDPConnection (m_pNetConfig, m_pNetworkLayer, nOwnPort);
+ 	assert (m_pConnection[i] != 0);
++	int hConnection = Register (i);
+ 
+ 	m_SpinLock.Release ();
+ 
+-	return i;
++	return hConnection;
+ }
+ 
+ int CTransportLayer::Connect (const CIPAddress &rIPAddress, u16 nPort, u16 nOwnPort, int nProtocol)
+@@ -188,6 +235,13 @@ int CTransportLayer::Connect (const CIPAddress &rIPAddress, u16 nPort, u16 nOwnP
+ 		}
+ 	}
+ 
++	if (i > HANDLE_INDEX_MASK)
++	{
++		m_SpinLock.Release ();
++
++		return -NET_ERROR_IO;
++	}
++
+ 	if (i >= m_pConnection.GetCount ())
+ 	{
+ 		i = m_pConnection.Append (0);
+@@ -234,16 +288,19 @@ int CTransportLayer::Connect (const CIPAddress &rIPAddress, u16 nPort, u16 nOwnP
+ 		return -NET_ERROR_PROTOCOL_NOT_SUPPORTED;
+ 	}
+ 
++	assert (m_pConnection[i] != 0);
++	CNetConnection *pConnection = (CNetConnection *) m_pConnection[i];
++	int hConnection = Register (i);
++
+ 	m_SpinLock.Release ();
+ 
+-	assert (m_pConnection[i] != 0);
+-	int nResult = ((CNetConnection *) m_pConnection[i])->Connect ();
++	int nResult = pConnection->Connect ();
+ 	if (nResult < 0)
+ 	{
+ 		return nResult;
+ 	}
+ 	
+-	return i;
++	return hConnection;
+ }
+ 
+ int CTransportLayer::Listen (u16 nOwnPort, int nProtocol)
+@@ -259,6 +316,13 @@ int CTransportLayer::Listen (u16 nOwnPort, int nProtocol)
+ 		}
+ 	}
+ 
++	if (i > HANDLE_INDEX_MASK)
++	{
++		m_SpinLock.Release ();
++
++		return -NET_ERROR_IO;
++	}
++
+ 	if (i >= m_pConnection.GetCount ())
+ 	{
+ 		i = m_pConnection.Append (0);
+@@ -282,57 +346,54 @@ int CTransportLayer::Listen (u16 nOwnPort, int nProtocol)
+ 	assert (m_pNetworkLayer != 0);
+ 	m_pConnection[i] = new CTCPConnection (m_pNetConfig, m_pNetworkLayer, nOwnPort);
+ 	assert (m_pConnection[i] != 0);
++	int hConnection = Register (i);
+ 
+ 	m_SpinLock.Release ();
+ 
+-	return i;
++	return hConnection;
+ }
+ 
+ int CTransportLayer::Accept (CIPAddress *pForeignIP, u16 *pForeignPort, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_INVALID_VALUE;
+ 	}
+ 
+ 	assert (pForeignIP != 0);
+ 	assert (pForeignPort != 0);
+-	return ((CNetConnection *) m_pConnection[hConnection])->Accept (pForeignIP, pForeignPort);
++	return pConnection->Accept (pForeignIP, pForeignPort);
+ }
+ 
+ int CTransportLayer::Disconnect (int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_INVALID_VALUE;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->Close ();
++	return pConnection->Close ();
+ }
+ 
+ int CTransportLayer::Send (const void *pData, unsigned nLength, int nFlags, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_NOT_CONNECTED;
+ 	}
+ 
+ 	assert (pData != 0);
+ 	assert (nLength > 0);
+-	return ((CNetConnection *) m_pConnection[hConnection])->Send (pData, nLength, nFlags);
++	return pConnection->Send (pData, nLength, nFlags);
+ }
+ 
+ int CTransportLayer::Receive (void *pBuffer, int nFlags, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		// MiniDexed: gone without our close: reset (or timed out). A
+ 		// close by the peer (FIN) stays (CloseWait) and is told apart
+@@ -340,134 +401,142 @@ int CTransportLayer::Receive (void *pBuffer, int nFlags, int hConnection)
+ 	}
+ 
+ 	assert (pBuffer != 0);
+-	return ((CNetConnection *) m_pConnection[hConnection])->Receive (pBuffer, nFlags);
++	return pConnection->Receive (pBuffer, nFlags);
+ }
+ 
+ int CTransportLayer::SendTo (const void *pData, unsigned nLength, int nFlags,
+ 			     const CIPAddress &rForeignIP, u16 nForeignPort, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_NOT_CONNECTED;
+ 	}
+ 
+ 	assert (pData != 0);
+ 	assert (nLength > 0);
+-	return ((CNetConnection *) m_pConnection[hConnection])->SendTo (pData, nLength, nFlags,
++	return pConnection->SendTo (pData, nLength, nFlags,
+ 									rForeignIP, nForeignPort);
+ }
+ 
+ int CTransportLayer::ReceiveFrom (void *pBuffer, int nFlags, CIPAddress *pForeignIP,
+ 				  u16 *pForeignPort, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_NOT_CONNECTED;
+ 	}
+ 
+ 	assert (pBuffer != 0);
+-	return ((CNetConnection *) m_pConnection[hConnection])->ReceiveFrom (pBuffer, nFlags,
++	return pConnection->ReceiveFrom (pBuffer, nFlags,
+ 									     pForeignIP, pForeignPort);
+ }
+ 
+ int CTransportLayer::SetOptionReceiveTimeout (unsigned nMicroSeconds, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_NOT_CONNECTED;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->SetOptionReceiveTimeout (nMicroSeconds);
++	return pConnection->SetOptionReceiveTimeout (nMicroSeconds);
+ }
+ 
+ int CTransportLayer::SetOptionSendTimeout (unsigned nMicroSeconds, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_NOT_CONNECTED;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->SetOptionSendTimeout (nMicroSeconds);
++	return pConnection->SetOptionSendTimeout (nMicroSeconds);
+ }
+ 
+ int CTransportLayer::SetOptionBroadcast (boolean bAllowed, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_INVALID_VALUE;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->SetOptionBroadcast (bAllowed);
++	return pConnection->SetOptionBroadcast (bAllowed);
+ }
+ 
+ int CTransportLayer::SetOptionAddMembership (const CIPAddress &rGroupAddress, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_INVALID_VALUE;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->SetOptionAddMembership (rGroupAddress);
++	return pConnection->SetOptionAddMembership (rGroupAddress);
+ }
+ 
+ int CTransportLayer::SetOptionDropMembership (const CIPAddress &rGroupAddress, int hConnection)
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return -NET_ERROR_INVALID_VALUE;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->SetOptionDropMembership (rGroupAddress);
++	return pConnection->SetOptionDropMembership (rGroupAddress);
+ }
+ 
+ boolean CTransportLayer::IsConnected (int hConnection) const
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return 0;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->IsConnected ();
++	return pConnection->IsConnected ();
++}
++
++boolean CTransportLayer::IsTerminated (int hConnection) const
++{
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
++	{
++		return TRUE;
++	}
++
++	return pConnection->IsTerminated ();
++}
++
++boolean CTransportLayer::IsListening (int hConnection) const
++{
++	CNetConnection *pConnection = Find (hConnection);
++
++	return pConnection != 0 && pConnection->IsListening ();
+ }
+ 
+ const u8 *CTransportLayer::GetForeignIP (int hConnection) const
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+ 		return 0;
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->GetForeignIP ();
++	return pConnection->GetForeignIP ();
+ }
+ 
+ CNetConnection::TStatus CTransportLayer::GetStatus (int hConnection) const
+ {
+-	assert (hConnection >= 0);
+-	if (   hConnection >= (int) m_pConnection.GetCount ()
+-	    || m_pConnection[hConnection] == 0)
++	CNetConnection *pConnection = Find (hConnection);
++	if (pConnection == 0)
+ 	{
+-		return {FALSE, FALSE, FALSE, FALSE};
++		return {FALSE, FALSE, FALSE, FALSE, TRUE};
+ 	}
+ 
+-	return ((CNetConnection *) m_pConnection[hConnection])->GetStatus ();
++	return pConnection->GetStatus ();
+ }
+ 
+ void CTransportLayer::ListConnections (CDevice *pTarget)
+diff --git a/lib/net/udpconnection.cpp b/lib/net/udpconnection.cpp
+index a9193e2..a13e23f 100644
+--- a/lib/net/udpconnection.cpp
++++ b/lib/net/udpconnection.cpp
+@@ -34,6 +34,10 @@ struct TUDPHeader
+ }
+ PACKED;
+ 
++// MiniDexed: datagrams waiting for a reader; the rest are dropped (a socket
++// that is not read for a while, or never, took all the memory)
++#define UDP_MAX_RX_QUEUE	500
++
+ struct TUDPPrivateData
+ {
+ 	u8	SourceAddress[IP_ADDRESS_SIZE];
+@@ -72,6 +76,14 @@ CUDPConnection::~CUDPConnection (void)
+ {
+ 	assert (!m_bOpen);
+ 	assert (!m_pHostGroup);
++
++	// MiniDexed: what was not read, with its sender
++	u8 Buffer[FRAME_BUFFER_SIZE];
++	void *pParam;
++	while (m_RxQueue.Dequeue (Buffer, &pParam) > 0)
++	{
++		delete (TUDPPrivateData *) pParam;
++	}
+ }
+ 
+ int CUDPConnection::Connect (void)
+@@ -429,7 +441,8 @@ void CUDPConnection::Process (void)
+ int CUDPConnection::PacketReceived (const void *pPacket, unsigned nLength,
+ 				    CIPAddress &rSenderIP, CIPAddress &rReceiverIP, int nProtocol)
+ {
+-	if (nProtocol != IPPROTO_UDP)
++	if (   nProtocol != IPPROTO_UDP
++	    || !m_bOpen)			// (closed, not yet deleted: MiniDexed)
+ 	{
+ 		return 0;
+ 	}
+@@ -499,6 +512,11 @@ int CUDPConnection::PacketReceived (const void *pPacket, unsigned nLength,
+ 		return 0;
+ 	}
+ 
++	if (m_RxQueue.GetCount () >= UDP_MAX_RX_QUEUE)
++	{
++		return 1;
++	}
++
+ 	nLength -= sizeof (TUDPHeader);
+ 	assert (nLength > 0);
+ 
+@@ -521,7 +539,8 @@ int CUDPConnection::NotificationReceived (TICMPNotificationType  Type,
+ 					  u16			 nReceivePort,
+ 					  int			 nProtocol)
+ {
+-	if (nProtocol != IPPROTO_UDP)
++	if (   nProtocol != IPPROTO_UDP
++	    || !m_bOpen)			// (closed, not yet deleted: MiniDexed)
+ 	{
+ 		return 0;
+ 	}
+@@ -549,6 +568,12 @@ int CUDPConnection::NotificationReceived (TICMPNotificationType  Type,
+ 			return 0;
+ 		}
+ 	}
++	else
++	{
++		// MiniDexed: one peer that is not there: nothing to the others
++		// (the next datagram, to whomever, was not sent)
++		return 1;
++	}
+ 
+ 	m_nErrno =   Type == ICMPNotificationDestUnreach
+ 		   ? -NET_ERROR_DESTINATION_UNREACHABLE
+@@ -561,7 +586,7 @@ int CUDPConnection::NotificationReceived (TICMPNotificationType  Type,
+ 
+ CNetConnection::TStatus CUDPConnection::GetStatus (void) const
+ {
+-	TStatus Status = {FALSE, FALSE, FALSE, FALSE};
++	TStatus Status = {FALSE, FALSE, FALSE, FALSE, FALSE};
+ 
+ 	if (!m_bOpen)
+ 	{
+diff --git a/lib/usb/lan7800.cpp b/lib/usb/lan7800.cpp
+index 1525086..f0238bf 100644
+--- a/lib/usb/lan7800.cpp
++++ b/lib/usb/lan7800.cpp
+@@ -469,9 +469,8 @@ boolean CLAN7800Device::ReceiveFrame (void *pBuffer, unsigned *pResultLength)
+ 	}
+ 	
+ 	u32 nFrameLength = nRxStatus & RX_CMD_A_LEN_MASK;
+-	assert (nFrameLength == nResultLength-RX_HEADER_SIZE);
+-	assert (nFrameLength > 4);
+-	if (nFrameLength <= 4)
++	if (   nFrameLength <= 4		// MiniDexed: dropped, not asserted
++	    || nFrameLength != nResultLength-RX_HEADER_SIZE)
+ 	{
+ 		return FALSE;
+ 	}
+diff --git a/lib/usb/smsc951x.cpp b/lib/usb/smsc951x.cpp
+index 7dd6ac4..77b7afb 100644
+--- a/lib/usb/smsc951x.cpp
++++ b/lib/usb/smsc951x.cpp
+@@ -298,9 +298,8 @@ boolean CSMSC951xDevice::ReceiveFrame (void *pBuffer, unsigned *pResultLength)
+ 	}
+ 	
+ 	u32 nFrameLength = RX_STS_FRAMELEN (nRxStatus);
+-	assert (nFrameLength == nResultLength-4);
+-	assert (nFrameLength > 4);
+-	if (nFrameLength <= 4)
++	if (   nFrameLength <= 4		// MiniDexed: dropped, not asserted
++	    || nFrameLength != nResultLength-4)
+ 	{
+ 		return FALSE;
+ 	}

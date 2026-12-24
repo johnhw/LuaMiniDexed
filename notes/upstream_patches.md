@@ -44,9 +44,10 @@ applies and still does what it says.
 | `circle-fatfs-cache.diff` | Circle | a cache of the single sectors FatFs reads one at a time | listing folders of banks and performances read the same sectors again and again |
 | `circle-fatfs-bulk.diff` | Circle | FatFs's fast seek (`FF_USE_FASTSEEK`), `f_expand` (`FF_USE_EXPAND`) and exFAT (`FF_FS_EXFAT`: USB drives of 64 GB and more) | recordings are written a run of clusters at a time straight to the card (`support/bulkfile.cpp`): `f_write` stops each write at a cluster's end, 0.4 MB/s on a card with 512-byte clusters against 12-15 (`notes/recording.md`, step 1) |
 | `circle-fatfs-lock.diff` | Circle | FatFs's file lock (`FF_FS_LOCK`) | FTP and Lua could remove, rename or write a file the other had open |
-| `circle-accept-timeout.diff` | Circle | `CSocket::AcceptWithTimeout` | a listener could not be given up; the telnet console checks a new client without waiting for ever (NET-16) |
 | `circle-tcp-fin.diff` | Circle | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |
 | `circle-tcp-window.diff` | Circle | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
+| `circle-tcpip-robust.diff` | Circle | the TCP/IP stack's faults: what a packet, a peer or the link can do is refused, not asserted; connections that end; `CSocket::AcceptWithTimeout` (below) | a client that connected and went, or one odd packet, halted the Pi; five halts in a few minutes end in a safe boot without a network |
+| `circle-wlan-robust.diff` | Circle | the Wi-Fi driver: a limit on each wait for the chip, errors that no one caught, an error stack for each task (below) | a chip that did not answer held up the main loop, or halted the Pi while it played |
 | `circle-readonly.diff` | Circle | `CEMMCDevice::SetReadOnly` (every write to the card fails; `GetWrites` counts the blocks written) and `disk_protect` (FatFs's `STA_PROTECT` for a volume) | `boot.mode` (`support/bootmode.h`): FatFs refuses before it changes anything, and the driver refuses whoever goes round it (the boot record's and a recording's own sector writes) |
 | `circle-usb-wanted.diff` | Circle | `CUSBDevice::SetWanted`: the application asked of each USB device found, by its vendor and product, before it is configured | `boot.mode` iron ignores a device that is new since the boot (`CKernel::USBWanted`): its descriptors are not even read |
 | `circle-usb-storage.diff` | Circle | a USB drive's start-up: no medium (an empty card reader) gives up at once, else it waits at most 2 s for the unit to be ready (was 10 s) | it runs in the main loop: an empty card reader held it 10 s at each plug-in (two: a watchdog reset), why USB storage was left out until recording needed it (storage.lua) |
@@ -174,6 +175,56 @@ or 1461 bytes. This is a plain bug in Circle, and a candidate to report upstream
 
 **Checked by:** FTP round trips of 0 to 1,000,003 bytes on a Pi 4, including 1459–1462,
 2920 and 2921, all identical.
+
+### `circle-tcpip-robust.diff`: the TCP/IP stack against damaged packets and vanished peers
+
+Bug hunt of 24 December 2026 (ME-1, ME-5, net, CONC, PATCHES, LONGRUN-6). Circle's stack
+asserts on much that comes from outside, and an assert is a halt.
+
+- **Packets:** an IP datagram with nothing in it (`nmap -sO`), a TCP option of length 0
+  (an endless loop), a TCP header past the packet's end, a frame of an odd size from the
+  Ethernet drivers: dropped. At most 200 frames a round, so a flood leaves the other
+  tasks their turn.
+- **A connection that is over** takes no more packets (one that only listened has no
+  foreign address: comparing it asserted). It is deleted a round later, once the tasks
+  that wait for it have run: they read freed memory.
+- **Handles** hold a count besides the place in the list. One kept after its connection had
+  gone was the next one's: FTP and telnet closed each other's connections and listeners.
+- **`CSocket::Accept`** looks at its listeners every 2 ms and takes a connection once its
+  handshake is done; `AcceptWithTimeout` gives up after a time. The SYN|ACK is sent again
+  (3 times), then the connection is freed: a client that vanished there kept 67 KB for ever.
+- **Sending:** a FIN sent again has its own number (the peer never saw the end); the count
+  of retransmissions is of losses in a row; the time-out is no longer backed off once
+  something got through; a shut window is asked again, so its owner's death or a lost
+  update does not hold the connection for ever.
+- **`CSocket::Connect`** gives up after 10 s. `TStatus::bPeerClosed`: the peer has gone.
+- **ARP:** a time-out's handle is forgotten once it has run (a late answer cancelled
+  whichever timer had its memory, such as the Lua watchdog's: CONC-1); a host's new MAC
+  address is taken; more than 20 absent hosts do not assert.
+- **DHCP:** asked again when the link comes back (it may be another network), the old
+  address kept until there is an answer; a server that names no router or DNS server is
+  taken. Listeners go on with the new address.
+- **UDP:** 500 datagrams at most wait for a reader; an ICMP error costs a socket with many
+  peers nothing.
+- **Syslog** does not take the panic handler: ours halts the other cores and shows why.
+
+**Checked by:** `tests/host/tcpip` (each of these fails without the patch).
+
+### `circle-wlan-robust.diff`: the Wi-Fi driver's waits and errors
+
+- A command waits 2 s for the chip's answer (and as long for the driver's locks), then
+  fails; a join, 20 s. The main loop sends commands too (the mDNS group).
+- The reader task catches its errors (three SDIO errors in a row halted the Pi) and tries
+  again, after 1 s, then less and less often; after 5 the link is said to be down. The
+  packet lock is let go of on every path.
+- Each task has its own error stack: the net task and the main loop shared one, and an
+  error in one jumped into the other.
+- A driver whose start failed (no firmware file) is shut down without a command, which
+  nothing would answer. Command numbers past 32767 are compared as they are sent.
+- 500 frames at most wait for a chip that takes none; scan results and frames bigger than
+  a buffer are dropped.
+
+**Checked by:** reading and the build only: there is no Wi-Fi in QEMU or on the host.
 
 ### `circle-i2c-timeout.diff`: I2C waits with a limit
 

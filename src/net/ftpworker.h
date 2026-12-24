@@ -96,6 +96,8 @@ private:
 	void Command(char* pLine);
 
 	CSocket* OpenDataConnection();
+	bool ClientGone() const;
+	bool PeekAbort();
 	void CloseDataListener();
 
 	bool SendStatus(TFTPStatus StatusCode, const char* pMessage);
@@ -140,6 +142,7 @@ private:
 	void Site(const char* pArgs);		// SITE REBOOT [MODE]
 	void Bye(const char* pArgs);
 	void NoOp(const char* pArgs);
+	void Abort(const char* pArgs);
 
 	CString m_LogName;
 
@@ -161,6 +164,8 @@ private:
 	char m_Line[LineSize];
 	size_t m_nLine;			// bytes in m_Line
 	bool m_bLineTooLong;		// dropping a line too long, up to its end
+	u8 m_Pending[512];		// read during a transfer, for Run
+	size_t m_nPending;
 	char m_Reply[LineSize];
 	u8 m_DataBuffer[FRAME_BUFFER_SIZE];
 	// An upload is written to the card in blocks this size: written as it

@@ -51,10 +51,9 @@ constexpr unsigned int SocketTimeout = 60;
 // Not logged in this long after connecting: closed (the one session would
 // otherwise be held by anyone who connects and keeps sending)
 constexpr unsigned int LoginTimeout = 30;
-constexpr unsigned int NumRetries = 3;
 constexpr size_t TempSuffixLength = sizeof RecoveryTempSuffix - 1;
 // A passive data connection the client does not open in this time is given
-// up (each of the NumRetries tries): else the worker waited for ever
+// up: else the worker waited for ever
 constexpr unsigned int AcceptTimeout = 10;
 
 const char MOTDBanner[] = "Welcome to the MiniDexed FTP server.";
@@ -91,6 +90,7 @@ const TFTPCommand CFTPWorker::Commands[] =
 	{ "BYE",	&CFTPWorker::Bye			},
 	{ "QUIT",	&CFTPWorker::Bye			},
 	{ "NOOP",	&CFTPWorker::NoOp			},
+	{ "ABOR",	&CFTPWorker::Abort			},
 };
 
 u8 CFTPWorker::s_nInstanceCount = 0;
@@ -130,6 +130,7 @@ CFTPWorker::CFTPWorker(CSocket* pControlSocket, const char* pExpectedUser, const
 	  m_DataSocketIPAddress(),
 	  m_nLine(0),
 	  m_bLineTooLong(false),
+	  m_nPending(0),
 	  m_User(),
 	  m_Password(),
 	  m_TransferMode(TTransferMode::Active),
@@ -179,7 +180,14 @@ void CFTPWorker::Run()
 		}
 
 		// (Receive takes up to a frame, and drops what does not fit)
-		const int nReceiveBytes = m_pControlSocket->Receive(m_ControlBuffer, sizeof(m_ControlBuffer), MSG_DONTWAIT);
+		int nReceiveBytes = m_nPending;
+		if (nReceiveBytes > 0)		// (sent during a transfer)
+		{
+			memcpy(m_ControlBuffer, m_Pending, m_nPending);
+			m_nPending = 0;
+		}
+		else
+			nReceiveBytes = m_pControlSocket->Receive(m_ControlBuffer, sizeof(m_ControlBuffer), MSG_DONTWAIT);
 
 		if (nReceiveBytes == 0)
 		{
@@ -235,6 +243,10 @@ void CFTPWorker::Run()
 // One command line, without its line end
 void CFTPWorker::Command(char* pLine)
 {
+	// (before ABOR, telnet's interrupt and synch: IAC IP IAC DM)
+	while (static_cast<u8>(*pLine) >= 0xF0)
+		++pLine;
+
 	char* pArgs = pLine;
 	while (*pArgs && *pArgs != ' ')
 		++pArgs;
@@ -283,41 +295,70 @@ void CFTPWorker::CloseDataListener()
 	}
 }
 
+// The client has gone (or closed the control connection, as one that is killed)
+bool CFTPWorker::ClientGone() const
+{
+	return m_pControlSocket == nullptr || m_pControlSocket->GetStatus().bPeerClosed;
+}
+
+// What the client sends during a transfer waits here for Run, which reads no
+// more until it is done; true if there is an ABOR in it
+bool CFTPWorker::PeekAbort()
+{
+	while (m_nPending < sizeof m_Pending && m_pControlSocket->GetStatus().bRxReady)
+	{
+		const int nReceived = m_pControlSocket->Receive(m_DataBuffer, sizeof m_DataBuffer, MSG_DONTWAIT);
+		if (nReceived <= 0)
+			break;
+		for (int i = 0; i < nReceived && m_nPending < sizeof m_Pending; i++)
+			m_Pending[m_nPending++] = m_DataBuffer[i];
+	}
+
+	for (size_t i = 0; i + 4 <= m_nPending; i++)
+	{
+		if (strncasecmp(reinterpret_cast<const char*>(m_Pending + i), "ABOR", 4) == 0)
+			return true;
+	}
+	return false;
+}
+
 CSocket* CFTPWorker::OpenDataConnection()
 {
 	CSocket* pDataSocket = nullptr;
-	u8 nRetries = NumRetries;
 
-	while (pDataSocket == nullptr && nRetries > 0)
+	// Active: Create new socket and connect to client (one try: it takes
+	// up to 10 s, and no one else is served meanwhile)
+	if (m_TransferMode == TTransferMode::Active)
 	{
-		// Active: Create new socket and connect to client
-		if (m_TransferMode == TTransferMode::Active)
+		if (m_nDataSocketPort == 0 || !m_DataSocketIPAddress.IsSet())
 		{
-			CNetSubSystem* const pNet = CNetSubSystem::Get();
-			pDataSocket = new CSocket(pNet, IPPROTO_TCP);
-
-			if (pDataSocket->Connect(m_DataSocketIPAddress, m_nDataSocketPort) < 0)
-			{
-				// (one reply to the command, after the last try: below)
-				delete pDataSocket;
-				pDataSocket = nullptr;
-			}
+			SendStatus(TFTPStatus::DataConnectionFailed, "Use PORT or PASV first.");
+			return nullptr;
 		}
 
-		// Passive: Use previously-created socket and accept connection from client
-		else if (m_TransferMode == TTransferMode::Passive && m_pDataSocket != nullptr)
+		pDataSocket = new CSocket(CNetSubSystem::Get(), IPPROTO_TCP);
+		if (pDataSocket->Connect(m_DataSocketIPAddress, m_nDataSocketPort) < 0)
+		{
+			delete pDataSocket;
+			pDataSocket = nullptr;
+		}
+	}
+
+	// Passive: Use previously-created socket and accept connection from
+	// client, as long as it is there
+	else if (m_pDataSocket != nullptr)
+	{
+		for (unsigned i = 0; i < AcceptTimeout * 10 && pDataSocket == nullptr && !ClientGone(); i++)
 		{
 			CIPAddress ClientIPAddress;
 			u16 nClientPort;
-			pDataSocket = m_pDataSocket->AcceptWithTimeout(&ClientIPAddress, &nClientPort, AcceptTimeout * 1000000);
+			pDataSocket = m_pDataSocket->AcceptWithTimeout(&ClientIPAddress, &nClientPort, 100000);
 		}
-
-		--nRetries;
 	}
 
 	if (pDataSocket == nullptr)
 	{
-		LOGNOTE("Unable to open data socket after %d attempts", NumRetries);
+		LOGNOTE("Unable to open data socket");
 		SendStatus(TFTPStatus::DataConnectionFailed, "Couldn't open data connection.");
 		return nullptr;
 	}
@@ -507,8 +548,10 @@ void CFTPWorker::Port(const char* pArgs)
 	strncpy(Buffer, pArgs, sizeof(Buffer) - 1);
 	Buffer[sizeof(Buffer) - 1] = '\0';
 
+	// (no port until this one is accepted: a transfer is refused)
 	CloseDataListener();
 	m_TransferMode = TTransferMode::Active;
+	m_nDataSocketPort = 0;
 
 	u8 PortBytes[6];
 	char* pSavePtr;
@@ -540,7 +583,8 @@ void CFTPWorker::Port(const char* pArgs)
 
 	// Only to the client itself (else a logged-in client could have the
 	// synth connect anywhere: FTP bounce)
-	if (memcmp(PortBytes, m_pControlSocket->GetForeignIP(), IP_ADDRESS_SIZE) != 0)
+	const u8* pClient = m_pControlSocket->GetForeignIP();		// (null: it has gone)
+	if (pClient == nullptr || memcmp(PortBytes, pClient, IP_ADDRESS_SIZE) != 0)
 	{
 		SendStatus(TFTPStatus::SyntaxError, "Address not the client's.");
 		return;
@@ -790,6 +834,17 @@ void CFTPWorker::Store(const char* pArgs)
 			LOGNOTE("Receive done, no more data");
 			if (nBuffered > 0 && !WriteBuffered())
 				bSuccess = false;
+
+			// A client that is killed ends the data connection as at
+			// the end of a file, and the control connection with it (a
+			// moment later, perhaps); one that cancels sends ABOR
+			for (unsigned i = 0; i < 10 && !ClientGone(); i++)
+				CScheduler::Get()->MsSleep(5);
+			if (ClientGone() || PeekAbort())
+			{
+				LOGWARN("Upload cancelled: the file is kept as it was");
+				bSuccess = false;
+			}
 			break;
 		}
 
@@ -1111,6 +1166,11 @@ void CFTPWorker::Site(const char* pArgs)
 void CFTPWorker::NoOp(const char* pArgs)
 {
 	SendStatus(TFTPStatus::Success, "Command OK.");
+}
+
+void CFTPWorker::Abort(const char* pArgs)
+{
+	SendStatus(TFTPStatus::TransferComplete, "Nothing is being transferred.");
 }
 
 static const char* FileName(const char* pPath)
