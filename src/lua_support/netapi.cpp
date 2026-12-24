@@ -113,7 +113,7 @@ void md_test_net_link (int nState)
 // UDP for Lua: a few sockets, each bound to a port. ReceiveFrom and SendTo
 // with MSG_DONTWAIT neither wait nor yield, so the main loop calls them.
 static const unsigned UDPSockets = 6;		// (OSC's, mDNS's, and scripts')
-static struct { CSocket *pSocket; unsigned nPort; } s_UDP[UDPSockets];
+static struct { CSocket *pSocket; unsigned nPort; uint32_t nGroup; } s_UDP[UDPSockets];
 
 static CSocket *UDPSocket (int nHandle)
 {
@@ -122,11 +122,12 @@ static CSocket *UDPSocket (int nHandle)
 
 int md_udp_open (unsigned nPort)
 {
-	CNetSubSystem *pNet = CNetSubSystem::Get ();
-	if (pNet == 0 || nPort == 0 || nPort > 65535)
+	// (before the network is started, Circle's Get asserts)
+	if (!(md_net_state () & 1) || nPort == 0 || nPort > 65535)
 	{
 		return -1;
 	}
+	CNetSubSystem *pNet = CNetSubSystem::Get ();
 	int nFree = -1;
 	for (unsigned i = 0; i < UDPSockets; i++)
 	{
@@ -155,13 +156,26 @@ int md_udp_open (unsigned nPort)
 	}
 	s_UDP[nFree].pSocket = pSocket;
 	s_UDP[nFree].nPort = nPort;
+	s_UDP[nFree].nGroup = 0;
 	return nFree;
 }
 
 int md_udp_join (int nHandle, uint32_t nGroup)
 {
 	CSocket *pSocket = UDPSocket (nHandle);
-	return pSocket != 0 && pSocket->SetOptionAddMembership (CIPAddress (nGroup)) >= 0 ? 1 : 0;
+	if (pSocket == 0)
+	{
+		return 0;
+	}
+	if (s_UDP[nHandle].nGroup != nGroup)	// (or joined, before a full reset)
+	{
+		if (pSocket->SetOptionAddMembership (CIPAddress (nGroup)) < 0)
+		{
+			return 0;
+		}
+		s_UDP[nHandle].nGroup = nGroup;
+	}
+	return 1;
 }
 
 int md_udp_recv (int nHandle, uint8_t *pBuffer, unsigned nSize, uint32_t *pIP, uint16_t *pPort)
@@ -206,14 +220,21 @@ void md_udp_close (int nHandle)
 	{
 		delete pSocket;
 		s_UDP[nHandle].pSocket = 0;
+		s_UDP[nHandle].nGroup = 0;
 	}
 }
 
+// One that has joined a group is kept: to leave it and join it again is four
+// commands to the Wi-Fi chip, waited for. (The new state's md_udp_open of its
+// port gives it; not read, its queue has an end)
 void CLuaAPI::CloseUDPSockets (void)
 {
 	for (unsigned i = 0; i < UDPSockets; i++)
 	{
-		md_udp_close (i);
+		if (s_UDP[i].nGroup == 0)
+		{
+			md_udp_close (i);
+		}
 	}
 }
 

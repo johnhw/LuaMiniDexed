@@ -104,7 +104,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
 | `file.changed` | `path, op`: a file written (`"write"`) or deleted (`"delete"`) over FTP | |
-| `net.up` | `ip, name`: the network came up, came back, or its name changed (`ip` as text; `name` as `net.name()`) | |
+| `net.up` | `ip, name`: the network came up, came back, or its name or address changed; or Lua was reset with it up (`ip` as text; `name` as `net.name()`) | |
 | `system.stable` | none: the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot; the settings are kept as the last good ones) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `screen.reset` | none: `screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`) | |

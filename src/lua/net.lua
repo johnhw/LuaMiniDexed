@@ -8,8 +8,8 @@
 --
 -- The services (M.Services) are a list: a script may add one, or change
 -- one's port, before the network comes up. When the network comes up, and
--- each time it comes back, the hook point "net.up" runs (ip, name): the
--- menus show the address (hooks.lua).
+-- each time it comes back, or has another address, the hook point "net.up"
+-- runs (ip, name): the menus show the address (hooks.lua).
 --
 -- The name (NET-8): with mDNS on, network.hostname is asked for on the
 -- network first (three queries, 250 ms apart: RFC 6762's probe). If another
@@ -124,6 +124,7 @@ local chosen = nil              -- the mDNS name chosen (NET-8)
 local naming = nil              -- choosing one: { names, i, asked (us) }
 M.ProbeLimit = 3                -- s a probe may take (then: as free; the services wait for it)
 local again = false             -- Lua was reset with the network up: a name, and published
+local address = 0               -- the address "net.up" last ran with
 
 -- The names a unit tries, in order: the hostname (as a DNS label: letters,
 -- digits and "-"), then with the animal, then with the serial too. With a
@@ -182,6 +183,14 @@ function M.port_user(proto, port, name)
   return nil
 end
 
+-- The scripts (and menus) told that the network is up; the services they have
+-- published meanwhile announced
+local function tell()
+  address = native.md_net_ip()
+  fault.call("mdns", mdns.up)
+  hooks.run("net.up", M.format_ip(address), M.name())
+end
+
 local function publish_all()
   local n = cfg.network
   if not n.mdns then return end
@@ -229,7 +238,7 @@ local function start_services()
   publish_all()
   ready = true
   native.md_net_ready(1, 1)
-  hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
+  tell()
 end
 
 -- Chooses the mDNS name, a step each main-loop pass, from names[from]: a
@@ -286,7 +295,7 @@ local function rename()
   end
   renaming = false
   publish_all()
-  hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
+  tell()
 end
 
 -- Starts the network device, if the settings say so. Returns true if it is
@@ -300,7 +309,7 @@ function M.start(settings)
     init = bit.band(state, 2) ~= 0
     ready = bit.band(state, 4) ~= 0
     log("the network is already started")
-    again = init and cfg.network.mdns
+    again = init
     return started
   end
   if not cfg.network.enabled then
@@ -334,9 +343,12 @@ function M.tick()
     if cfg.network.mdns and not chosen and not choose() then return end
     start_services()
   end
-  if again and running and choose() then
+  if again and running and (not cfg.network.mdns or choose()) then
     again = false
-    publish_all()
+    if ready then                       -- (else below)
+      publish_all()
+      tell()                            -- (the new state's scripts have not heard)
+    end
   end
   -- (a probe the link dropped under is sent again once it is back)
   if not running and naming then naming.asked = nil end
@@ -352,10 +364,14 @@ function M.tick()
     log("the network is up again")
     ready = true
     native.md_net_ready(1, 1)
-    if not renaming then                -- (else rename does both, under the new name)
-      if not again then publish_all() end
-      hooks.run("net.up", M.format_ip(native.md_net_ip()), M.name())
+    -- (else rename, or the name once chosen, does both)
+    if not renaming and not again then
+      publish_all()
+      tell()
     end
+  elseif ready and running and not renaming and not again and native.md_net_ip() ~= address then
+    log("the address is now %s", M.format_ip(native.md_net_ip()))
+    tell()
   end
 end
 

@@ -9,9 +9,10 @@ local Own, Other = 192 + 168 * 0x100 + 1 * 0x10000 + 233 * 0x1000000, 192 + 168 
 local OwnBytes, OtherBytes = "\192\168\1\233", "\192\168\1\117"
 
 -- The natives, the clock, and the timer mdns.lua starts
-local sent, waiting, now, poll, udp = {}, {}, 0, nil, true
+local sent, waiting, now, poll, udp, running = {}, {}, 0, nil, true, 0
 local native = {
   md_net_ip = function() return Own end,
+  md_net_running = function() return running end,
   md_udp_open = function() return udp and 0 or -1 end,
   md_udp_join = function() return 1 end,
   md_udp_send = function(_, _, _, msg, n) sent[#sent + 1] = msg:sub(1, n) return n end,
@@ -97,6 +98,8 @@ local q3 = header(0, 1, 0) .. name("MiniDexed.local") .. u16(255) .. u16(0x8001)
 check("ANY: asked", scan(q3), "asked -")
 local r = header(0x8400, 0, 1) .. a("MiniDexed.local", OtherBytes)
 check("another address", scan(r), "- other")
+check("another's probe, with the address it would like", scan(header(0, 1, 0, 1) .. name("MiniDexed.local")
+  .. u16(255) .. u16(1) .. a("MiniDexed.local", OtherBytes)), "asked -")
 check("another name's address", scan(r, "MiniDexed-Llama"), "- -")
 local ours = header(0x8400, 0, 1) .. a("MiniDexed.local", OwnBytes)
 check("our address", scan(ours), "- -")
@@ -146,6 +149,22 @@ local function run(ms)
   for _ = 1, ms / 50 do now = now + 50000 poll() end
 end
 local function took(n) local s = sent sent = {} return n and #s or s end
+
+check("before the network: waits", mdns.publish("early", "_x._udp", 1), true)
+check("... no probe", (mdns.probe("MiniDexed")), nil)
+running = 1
+mdns.up()
+run(50)
+check("... announced when it is up", took(true), 1)
+-- (no name claimed, no probe: what comes is read all the same, or it stays in memory)
+waiting = { { r, Other }, { "junk", Other } }
+run(50)
+check("read, though no name is claimed", #waiting, 0)
+mdns.unpublish("early")
+run(6000)
+took()
+package.loaded.mdns = nil
+mdns = require "mdns"
 
 udp = false
 check("no socket", (mdns.probe("MiniDexed")), nil)
