@@ -33,12 +33,23 @@
 //     or a hang only the hardware watchdog saw) counts a half: power
 //     cycles alone take 4, 6 and 8. The reset button held at power-on is
 //     level 2 at once.
+//   * Someone who tries things out (wires, settings) switches off and on
+//     within the minute. So a settings file changed since the last boot, at
+//     power-on, starts the count again (it is what should be tried); and
+//     power cuts alone go no further than level 1, on a Pi seen to keep its
+//     RAM through a reset (CBootMode): there a hang is told from a cut.
 //   * A boot that runs StableSeconds clears the count (Stable); so does a
-//     reboot on purpose (Clean: md_reboot).
+//     reboot on purpose (Clean: md_reboot), but one within QuickSeconds of
+//     the boot counts a half, as a power cut: nobody is so quick time after
+//     time, but a script or a boot.cmd that reboots is.
+//   * A boot that ends in a halt after that: the count is of such boots
+//     (nLate), and it goes on until one has run SettledSeconds (Settled).
+//     So a fault that comes after 70 s each time makes safe boots too.
 //   * The record is kept in RAM too (CBootMode), which a reset leaves as it
 //     is: the count goes on while the card is locked (boot.mode), and from
 //     the boot's first moments, before the card is known not to be (Commit
-//     writes it there). There a power cut forgets it.
+//     writes it there). There a power cut forgets it: the card's is cleared
+//     as the card is locked, or each power-on would find the same count.
 //
 #ifndef _bootguard_h
 #define _bootguard_h
@@ -49,6 +60,8 @@ class CBootGuard
 {
 public:
 	static const unsigned StableSeconds = 60;	// running this long: the boot worked
+	static const unsigned SettledSeconds = 600;	// and this long: no fault that comes late
+	static const unsigned QuickSeconds = 10;	// a reboot on purpose so soon counts a half
 	static const unsigned WatchdogSeconds = 15;	// a boot step may take this long
 	static const unsigned HaltRebootSeconds = 2;	// the panic screen shown this long
 	static const unsigned MaxLevel = 3;
@@ -61,9 +74,13 @@ public:
 	// boots are counted, the reason kept, but none is a safe one)
 	static unsigned Begin (bool bLevels = true);
 	// The mode is known (CBootMode::Settle): the record to the card, if it is
-	// not locked. False if it could not be written
-	static bool Commit (void);
+	// not locked. False if it could not be written. bCleared: as of a boot
+	// that went well, for a card about to be locked
+	static bool Commit (bool bCleared = false);
+	// The card's record has a count or a reason, which only Commit takes off it
+	static bool CardCounts (void)		{ return s_bCardCounts; }
 	static void Stable (unsigned nResetPin);	// ran StableSeconds: the count cleared
+	static void Settled (void);		// ran SettledSeconds
 	static void Clean (void);		// before a reboot on purpose
 	// Reboots, 0.3 s on (the log written): on purpose (pReason 0: not
 	// counted) or not (pReason kept, the boot counted as one that failed)
@@ -87,11 +104,13 @@ public:
 
 private:
 	static void HaltHook (void);
+	static void Failed (const char *pReason);	// s_Record: this boot ends so
 	static bool Write (void);
 
 	static unsigned s_nLevel;
 	static unsigned s_nUnfinished;
 	static bool s_bButton;
+	static bool s_bCardCounts;
 };
 
 #endif

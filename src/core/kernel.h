@@ -47,7 +47,7 @@ private:
 	static void PanicHandler (void);
 	void StartWatchdog (void);	// the Lua watchdog, with m_Config's values
 	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
-	void LuaFailed (const char *pWhy);	// Lua stays stopped, until a reset by hand
+	void LuaFailed (const char *pWhy);	// Lua stays stopped: the Pi restarts soon
 	void LuaStopped (void);		// main.tick() failed: an automatic reset
 	void KickHardwareWatchdog (void);
 	static void KickHardwareWatchdogFromLua (void);	// (at most once a second)
@@ -74,8 +74,11 @@ private:
 	// CBootGuard::StableSeconds since
 	unsigned	m_nStableStart;
 	bool		m_bStable;
+	bool		m_bSettled;		// and SettledSeconds
 
 	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
+	const char	*m_pLuaFailed;		// why, and
+	unsigned	m_nLuaFailedTicks;	// when (us)
 	u64		m_nUSBStart;		// clock ticks (us): USBWanted
 	u64		m_nLastAutoReset;	// clock ticks (us), 0: none yet
 

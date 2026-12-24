@@ -1570,8 +1570,8 @@ These are the most useful; `help` has the rest.
 ### Commands at boot: `test/boot.cmd`
 
 If `SD:/test/boot.cmd` exists, its commands run at every boot, one per line (at the
-boot only: not after a full reset, nor in safe mode, so a `reset` or `reboot` in it
-cannot loop). Lines that
+boot only: not after a full reset, nor in safe mode. So a `reset` in it cannot loop, and
+a `reboot` within 10 s of the boot stops at the fifth: a [safe one](configuring.md#safety)). Lines that
 start with `#` are comments. This works without a serial port, and the commands and
 their results appear in the log, including on an HDMI screen. Use it to try things out
 or to run a test on a Pi with no serial adapter:

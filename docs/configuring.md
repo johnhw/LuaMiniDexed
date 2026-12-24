@@ -1204,8 +1204,8 @@ it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.cha
 
 **Problems** are what MiniDexed left out or could not do: a setting, a performance
 value, a CC map or control naming something that is not there, a MIDI learn entry,
-a Scala file, a script that failed, or a sound device or USB that did not start. Each is
-logged. They are kept to be seen without a serial console:
+a Scala file, a script that failed, or a sound device, USB or network that did not start (or a network
+not connected after 30 s). Each is logged. They are kept to be seen without a serial console:
 
 - once the start-up performance plays, the display shows how many there were and the
   first (often the cause of the rest), and the log is written to `minidexed.log` on the
@@ -1228,26 +1228,33 @@ or a script crashes it at every boot, the next boots are safe ones:
 A boot that ended without a crash being recorded (the power switched off, or a hang
 only the chip's watchdog caught) counts as half: switching off and on a few times in a
 row, or a supply that flickers, does not make a safe boot (it takes 4 such boots for
-the first level).
+the first level). Switching off and on alone goes no further than the first level (once the
+Pi has restarted by itself or from a menu at least once, by which it knows a power cut from a
+hang). **An edited `minidexed.lua` is always tried:** if it was changed on a computer since the
+last boot, the count starts again. A crash that comes later than a minute each time counts too, until a boot has
+run 10 minutes. If Lua cannot run at all (nothing plays then), the Pi restarts by itself
+10 seconds later, and that boot counts.
 
 The display says it is a safe boot and why the last boot ended (also in the log and the
 Problems menu). A boot that runs a minute is a good one: the count starts again, and
 its settings are kept as `minidexed.last-good.lua`. Fix the cause (the setting, the
 device, the script), then power the Pi off and on. A restart on purpose (FTP, the
-`reboot` action) is not counted. The count is kept in `data/boot.dat` on the card.
+`reboot` action) is not counted, but one in the first 10 seconds counts as half: a script
+that restarts the Pi as it loads would do it for ever. The count is kept in
+`data/boot.dat` on the card.
 
 These settings set how the system recovers when something goes wrong:
 
 | Setting | Meaning |
 |---|---|
-| `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). Held while powering on, the boot is a safe one (level 2 above; the pin as a boot that ran a minute had it) |
+| `reset_button.pin` | A button to ground. Held 3 s, it resets in safe mode (no user scripts). Held while powering on, the boot is a safe one (level 2 above; the pin as a boot that ran a minute had it, not one that was low then: a wire shorted to ground is no button held) |
 | `reset_button.unlock_hold` | How long to hold it to open a [read-only card](#read-only-and-iron) (ms; 10000); 0: never |
 | `boot.mode`, `boot.usb_settle` | [Read-only and iron](#read-only-and-iron) |
 | `fault_led.pin` | Lights after a Lua error, and blinks in safe mode |
 | `midi_led.pin` | Flashes on MIDI input |
-| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop) |
+| `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop). At least 100, or 0 |
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
-| `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; at most 15. Read at boot; off in QEMU |
+| `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; else 5 to 15. Read at boot; off in QEMU |
 | `lua.memory_limit` | The most memory Lua may use (MB); 0: all but 64 MB of the heap. Past it a script gets "not enough memory" and, if Lua stops, it is reset; one block (a table's values, a string) may be up to 16 MB |
 | `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped |
 | `lua.restore_modules` | `true`: at boot, write the built-in modules missing from `SD:/lua/` there, as copies to edit (files already there are kept) |

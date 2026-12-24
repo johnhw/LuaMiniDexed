@@ -8,7 +8,9 @@
 # reason (a power cut) count a half. Then a boot that runs
 # 60 s clears the count and keeps the settings as the last good ones (so do
 # 60 s after a full reset, which may have brought in others), and
-# the boot after it is a normal one.
+# the boot after it is a normal one. Lua that cannot run at all: the Pi
+# restarts by itself, that boot counted too.
+# (The counting itself, in every order: tests/host/bootguard.)
 #
 # (Level 3 is every setting's default: the PWM sound device, which QEMU does
 # not have; tests/host/safeboot.sh checks its settings.)
@@ -73,6 +75,21 @@ check "60 s: the settings kept" "$OUT/bootguard-stable.log" "KEPT	true"
 check "60 s after a full reset: its settings kept" "$OUT/bootguard-stable.log" "KEPT AGAIN	true"
 "$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || STATUS=1
 check "after a stable boot: normal" "$OUT/bootguard-state.log" "BOOTSTATE 0 0 $"
+
+# Lua that stops again and again (its third time within 10 s, in safe mode):
+# the Pi restarts by itself 10 s later, a boot that failed. The new boot says
+# so (boot.cmd: what was typed is lost)
+card
+cat > "$OUT/bootguard-boot.cmd" <<'EOF2'
+lua if require("ffi").string(require("native").md_boot_reason()) ~= "" then print("RESTARTED", require("native").md_boot_level(), require("native").test.md_test_boot_unfinished()) require("console").execute("quit 0") end
+EOF2
+mmd -i "$OUT/sd.img" ::/test 2>/dev/null
+mcopy -o -i "$OUT/sd.img" "$OUT/bootguard-boot.cmd" ::/test/boot.cmd
+for _ in 1 2 3; do printf "lua require('main').loop.ticks = 'x'\nwait 500\n"; done > "$OUT/bootguard-lua.cmd"
+LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 90 "$OUT/bootguard-lua.cmd" >/dev/null || STATUS=1
+check "Lua stopped for good: said" "$OUT/bootguard-lua.log" "Lua stopped again within 10 s, in safe mode: MIDI is not played. The Pi restarts in 10 s"
+check "Lua stopped for good: the Pi restarts" "$OUT/bootguard-lua.log" "The last boot ended: Lua stopped again within 10 s, in safe mode"
+check "Lua stopped for good: counted" "$OUT/bootguard-lua.log" "RESTARTED	0	1"
 
 card	# (a fresh boot record for the tests after)
 exit $STATUS

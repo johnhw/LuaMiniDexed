@@ -291,14 +291,18 @@ M.boot = {
       menu.show_problems()
     end, M.PlayingDelay, M.ProblemWait)
   end },
-  { "last-boot", function()     -- why the boot before ended, if it did not end well
+  { "last-boot", function(cfg)  -- why the boot before ended, if it did not end well
     -- (the boot-loop guard's record: a panic's message; a problem, shown)
     local why = ffi.string(native.md_boot_reason())
     if why ~= "" then
       fault.warn("boot", "the last boot ended: " .. why)
     end
     if native.md_boot_button() == 1 then
-      fault.warn("boot", "a safe boot: the reset button was held")
+      fault.warn("boot", "a safe boot: the reset button was held (or its pin is low: reset_button.pin, its wiring)")
+    end
+    if cfg.boot.mode ~= "normal" and not card.locked() then
+      fault.warn("boot", ("boot.mode %s: the card is not locked: SD:/data/boot.dat cannot be written (a full card?)")
+                 :format(cfg.boot.mode))
     end
   end },
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
