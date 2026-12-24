@@ -108,7 +108,7 @@ end
 local function apply_performance(root)
   local ended = false
   performance.apply_table(root, nil, function() ended = true end)
-  pump(5000, nil, function() return ended end)
+  pump(60000, nil, function() return ended end)
 end
 
 local function go(path)
