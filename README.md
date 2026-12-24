@@ -2,13 +2,13 @@
 
 ![minidexed](https://user-images.githubusercontent.com/2480569/161813414-bb156a1c-efec-44c0-802a-8926412a08e0.jpg)
 
-**Turn a Raspberry Pi into a DX7-style FM synthesizer: dozens of DX7s at once, layered, with modern effects, ready to play about a second after power on (on a Pi 4).**
+**Turn a Raspberry Pi into a DX7-style FM synthesizer: dozens of DX7s at once, layered, with modern effects and powerful modulation and control.**
 
-Write an SD card, plug in a MIDI keyboard, and play. There is no operating system to set up, and you need no programming. If you do like to tinker, everything but the sound engine is a Lua script on the card: the menus, the controls, the MIDI handling and the settings can all be changed, even while it plays.
+With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plug in a MIDI keyboard, and start playing. There is no operating system and the device acts like a hardware instrument: near instant boot, constant low-latency playback without glitches. If you wish to tinker, everything but the sound engine is an editable Lua script on the card: the menus, the controls, the MIDI handling and the settings can all be changed, even during playback.
 
-It is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed), and builds on all it does ([what differs](#coming-from-minidexed)).
+**LuaMiniDexed** is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed) ([what differs](#coming-from-minidexed)).
 
-> **AI disclosure:** this Lua fork was primarily authored by Claude Opus 5.5.
+> **AI disclosure:** this Lua fork was primarily authored by Claude Opus 5.5 / 5.6.
 
 **[Get started](#get-started)** · **[Try the patch editor in your browser](https://johnhw.github.io/patch_editor/index.html)** · **[Documentation](#documentation)** · **[Downloads](../../releases)**
 
@@ -216,6 +216,8 @@ See [notes/build.md](notes/build.md) to build it, and [tests/README.md](tests/RE
 
 This project stands on the shoulders of giants: [MiniDexed](https://github.com/probonopd/MiniDexed) by [probonopd](https://github.com/probonopd) and its contributors, and the projects it builds on. Special thanks to:
 
+- [Mike Pall and the LuaJIT team](https://luajit.org/) for LuaJIT, the Lua interpreter that makes Lua fast and interoperable with C++.
+- [The Lua developers](https://www.lua.org/) for Lua.
 - [raphlinus](https://github.com/raphlinus) for the [MSFA](https://github.com/google/music-synthesizer-for-android) sound engine
 - [asb2m10](https://github.com/asb2m10/dexed) for the [Dexed](https://github.com/asb2m10/dexed) software
 - [dcoredump](https://github.com/dcoredump) for [Synth Dexed](https://codeberg.org/dcoredump/Synth_Dexed), a port of Dexed for embedded systems
