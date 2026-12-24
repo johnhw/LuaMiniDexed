@@ -678,8 +678,9 @@ and green while someone is connected, OSC green as messages come.
 The last rows of the Audio panel are the [recorder](#recording)'s: a square, red while it
 records; the mode (`Once`, or `Loop ∞`); how much it holds of the most it can (`3:25/10:00`,
 or `last 10:00` once a loop is going round and the oldest is being let go); and a bar that
-says and shows what it is doing: `ready`, `recording`, `memory full`, `not saved`, `SAVING
-45%` (the bar is then the save's) or `saved`. The Configuration panel has the file: the
+says and shows what it is doing: `ready`, `recording`, `memory full`, `not saved`,
+`preparing 30%` (room made for the file), `SAVING 45%` (the bar is then the save's) or
+`saved`. The Configuration panel has the file: the
 next one, or the one being saved.
 
 **Switching a panel off.** `P.set_enabled("midi", false)` switches a panel off by its

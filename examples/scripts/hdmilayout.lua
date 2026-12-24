@@ -120,13 +120,16 @@ local function rec_time()
 end
 local function rec_part()       -- 0-1: the save written, or the memory used
   local r = recording()
-  if r.saving then return r.saving.total > 0 and r.saving.done / r.saving.total or 0 end
+  local s = r.saving
+  if s then return s.preparing or s.total > 0 and s.done / s.total or 0 end
   return r.max_seconds > 0 and r.seconds / r.max_seconds or 0
 end
 local function rec_text(part)
   local r = recording()
   local text = (States[r.state] or States.idle)[1]
-  if r.saving then return ("%s %d%%"):format(text, math.floor(part * 100)) end
+  if r.saving then
+    return ("%s %d%%"):format(r.saving.preparing and "preparing" or text, math.floor(part * 100))
+  end
   return text
 end
 -- The file being written, else the next one: "tiger/acre-ruby/0001.wav" (its

@@ -50,7 +50,8 @@ done; the commit says how. How things came to be is in `history.md`.
 - **Small things on the screen:** `+5` typed on a value shown with an exponent fails; End on
   Voice Bank does nothing; a key's repeat keeps its first modifiers.
 - **Tests that can fail on a busy host:** `debug`, `boot`'s release case, `watchdog`, `record`,
-  `screen`, `screenfault`. Run the suite on an idle one.
+  `screen`, `screenfault`. Run the suite on an idle one. `net` failed once in six runs
+  (24 December 2026: the address never shown), not reproduced, not even with every core busy.
 - **QEMU's console** takes 2 KB a command file (Circle's receive ring).
 - **.233's card** has a 256 MB file system with 512-byte clusters, so recordings save slowly.
 

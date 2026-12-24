@@ -149,12 +149,14 @@ function M.run(log)
     { "full", "once", 600, 600, 600, "Once", "10:00/10:00", "memory full" },
     { "held", "once", 95, 600, 95, "Once", "1:35/10:00", "not saved" },
     { "saving", "loop", 600, 600, 4000, "Loop \236", "last 10:00", "SAVING 45%" },
+    { "preparing", "once", 95, 600, 95, "Once", "1:35/10:00", "preparing 30%", "saving" },
     { "saved", "once", 95, 600, 95, "Once", "1:35/10:00", "saved" },
   } do
     now = { state = c[9] or c[1], mode = c[2], seconds = c[3], max_seconds = c[4], recorded = c[5],
             next_file = File }
-    if c[1] == "saving" then
-      now.saving = { done = 45, total = 100, file = File:gsub("0002", "0001") }
+    if now.state == "saving" then
+      now.saving = { done = c[1] == "saving" and 45 or 0, total = 100, file = File:gsub("0002", "0001"),
+                     preparing = c[1] == "preparing" and 0.3 or nil }
     end
     config.set(Slot, "")
     config.set(Slot, "hdmilayout")

@@ -30,7 +30,10 @@
 --                              last saved), next_file (where the next save
 --                              goes), card_mhz (the SD card's bus:
 --                              50 with cmdline.txt's sdfast=1), saving =
---                              { done, total, file } while saving }; state:
+--                              { done, total, file, preparing (0-1: the
+--                              file's space reserved so far, before the first
+--                              byte is written; else nil) } while saving };
+--                              state:
 --                              "off", "idle", "recording", "full" (once:
 --                              the memory filled), "held" (stopped, not saved
 --                              since), "saving", "saved"
@@ -126,10 +129,19 @@ local RecorderStates = { [0] = "idle", "recording", "full", "held" }
 
 local function state_of(i)
   if settings.mode == "off" then return "off" end
-  if i.save == 1 then return "saving" end
+  -- (a save just ended is one until poll has seen how: not "held" meanwhile)
+  if i.save == 1 or saving_file then return "saving" end
   local s = RecorderStates[i.state] or "idle"
   if (s == "held" or s == "full") and saved then return "saved" end
   return s
+end
+
+-- While a save's file has its space reserved (slow on a card of small
+-- clusters), before the first byte: how far, 0-1; else nil
+local function preparing(i)
+  if i.save == 1 and i.save_done == 0 and i.save_reserved < i.save_total then
+    return i.save_reserved / i.save_total
+  end
 end
 
 function M.status()
@@ -149,8 +161,9 @@ function M.status()
     next_file = M.next_file(),
     card_mhz = native.md_card_mhz(),
   }
-  if i.save == 1 then
-    t.saving = { done = i.save_done, total = i.save_total, file = saving_file }
+  if i.save == 1 or saving_file then
+    t.saving = { done = i.save_done, total = i.save_total, file = saving_file,
+                 preparing = preparing(i) }
   end
   return t
 end
@@ -487,11 +500,10 @@ function poll()
     i = status_now()
   end
   if i.save == 1 and saving_file then
-    -- (first the file's space reserved: slow on a card of small clusters)
-    local preparing = i.save_done == 0 and i.save_reserved < i.save_total
-    local part = preparing and i.save_reserved or i.save_done
-    local pct = i.save_total > 0 and math.floor(100 * part / i.save_total) or 0
-    say((preparing and "Preparing " or "Saving ") .. pct .. "%", saving_file:match("[^/]*$"),
+    local reserved = preparing(i)
+    local part = reserved or i.save_total > 0 and i.save_done / i.save_total or 0
+    local pct = math.floor(100 * part)
+    say((reserved and "Preparing " or "Saving ") .. pct .. "%", saving_file:match("[^/]*$"),
         "Back: abort", 2000)
   end
   changed(state_of(i))
