@@ -214,7 +214,7 @@ function M.run(log)
   check("channel 17", c.performance.select_channel, "off")
   check("bad: warnings", w, table.concat({
     "sound.device: 3 is not one of pwm, i2s, hdmi, null",
-    "sound.sample_rate: 44100.5 is not a whole number from 8000 to 192000",
+    "sound.sample_rate: 44100.5 is not a whole number from 22050 to 192000",
     "sound.chunk_size: 0 is not a whole number from 64 to 4096: 64",
     'engine.type: "dx7" is not one of msfa, mki, opl',
     "midi.baud_rate: -5 is not a whole number from 300 to 4000000: 300",
