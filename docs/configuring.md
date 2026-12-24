@@ -176,10 +176,12 @@ quarters there, a quarter at `socmaxtemp`), so the Pi cools, and gives them back
 once it is 3 °C cooler. It also takes a quarter of the notes away whenever an audio
 chunk takes over 90% of its time at full speed, and gives them back step by step
 after 30 s of easy chunks. If the Pi slows all the same (its supply too low slows it
-too, with no warning), it halves the notes per TG until the CPU is back at full
+too), it halves the notes per TG until the CPU is back at full
 speed. Each change is logged, with its reason: dropped notes rather than broken-up
 sound. The thresholds are the module's (`cpuguard.Warm`, `cpuguard.Busy` and the
-others in `lua/cpuguard.lua`), set in `modules`. A heatsink is still worth fitting for a
+others in `lua/cpuguard.lua`), set in `modules`. If the
+supply's voltage has been too low, the guard says so once, among the Problems: a weak
+supply or a thin cable is behind many a slow Pi and many a USB or SD card fault. A heatsink is still worth fitting for a
 warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
 `tests/hw/load.sh -s MINUTES TGS NOTES` checks a Pi: it plays every note for that
 long and logs the temperature and clock each minute.

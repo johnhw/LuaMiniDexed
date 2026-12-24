@@ -21,6 +21,10 @@
 --   go, and half again while the chunks still take over M.Busy of their
 --   time. All come back at full speed.
 --
+-- It also looks, every M.PowerEvery looks, whether the supply's voltage has
+-- been too low, and says so once (a problem the user sees): a weak supply or a
+-- thin cable slows the Pi, and is behind many a USB or SD card fault.
+--
 -- Never fewer than M.Least. Each change is logged, with its reason. The
 -- notes given up fade out over a block (no click): those released and
 -- quietest first, keys held last (md_voices_set, the adapter's SetVoices).
@@ -38,7 +42,8 @@
 --   cpuguard.state()  -> { on, slowed, hot, busy, voices, clock, most,
 --                          temperature, limit }
 --   cpuguard.step(s)  one look, at s = { clock, most, temperature, limit,
---                     longest } (cpuguard.sense()); tests give their own
+--                     longest, low_power } (cpuguard.sense()); tests give
+--                     their own
 --   cpuguard.longest_us   the longest chunk (us) in the last look's second
 --                     (nil while it is off): the audio's load, for a screen
 
@@ -46,6 +51,7 @@ local native = require "native"
 local sched = require "sched"
 local config = require "config"
 local hooks = require "hooks"
+local fault = require "fault"
 local log = require("util").logger("cpuguard")
 
 local M = {}
@@ -61,6 +67,7 @@ M.Hold = 30000          -- ms
 M.MaxHold = 480000      -- ms: M.Hold doubles, up to this, while each step
                         -- back is soon busy again (a load on the edge)
 M.Slow = 0.8            -- slowed: below this part of the most the clock can be
+M.PowerEvery = 10       -- looks between asking of the supply (1 ms each)
 M.Least = 2             -- the fewest voices per TG it goes down to
 
 local task
@@ -72,6 +79,8 @@ local easy = 0          -- ms that every chunk has been easy
 local hold = nil        -- the wait now (M.Hold, longer after a step back undone)
 local raised = nil      -- ms since the last step back (nil: long ago)
 local cap               -- the cap applied (nil: none)
+local looks = 0         -- since the supply was asked of
+local power_told = false
 local last = {}         -- the last look's readings (step's s), for the log
 
 local function maxnotes()
@@ -114,6 +123,10 @@ function M.sense()
   local s = { longest = M.longest_us }
   s.clock, s.most = M.clock()
   s.temperature, s.limit = M.temperature()
+  if not power_told then
+    if looks == 0 then s.low_power = native.md_power_low() == 1 end
+    looks = (looks + 1) % M.PowerEvery
+  end
   return s
 end
 
@@ -154,6 +167,11 @@ function M.step(s)
   last = s
   if not cap then full = largest() end  -- uncapped: what it plays now
   local over = budget > 0 and s.longest > budget * M.Busy
+
+  if s.low_power and not power_told then
+    power_told = true
+    fault.warn("power", "the supply's voltage was too low: use a stronger supply or a shorter cable")
+  end
 
   -- Heat: the cap goes by the hottest reading, falling M.Hysteresis
   -- behind as it cools

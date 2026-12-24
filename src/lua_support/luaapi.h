@@ -473,6 +473,9 @@ extern "C"
 	/* which Circle drops the clock to its least, and MHz. 0 if unknown */ \
 	X (unsigned, md_cpu_temperature, (int bMax)) \
 	X (unsigned, md_cpu_clock, (int bMax)) \
+	/* 1 if the supply's voltage has been too low since the start (the */ \
+	/* firmware's word; about 1 ms), 0 if not or unknown */ \
+	X (int, md_power_low, (void)) \
 	/* The board's serial number (the firmware's, set at the factory) */ \
 	/* as 16 hex digits into pBuffer (17 bytes at least): 16; 0 if */ \
 	/* unknown */ \
