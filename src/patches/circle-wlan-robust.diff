@@ -1,23 +1,24 @@
 diff --git a/addon/wlan/bcm4343.cpp b/addon/wlan/bcm4343.cpp
-index 1432685..e6dfbc0 100644
+index 1432685..eedc48b 100644
 --- a/addon/wlan/bcm4343.cpp
 +++ b/addon/wlan/bcm4343.cpp
-@@ -118,6 +118,14 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
+@@ -118,6 +118,15 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
  {
  	//hexdump (pBuffer, nLength, "wlantx");
  
-+	// MiniDexed: the chip takes none (not joined, or gone): dropped, without a
-+	// word (which syslog would send as another)
++	// MiniDexed: the chip takes none (not joined, or gone): the oldest is
++	// dropped (the newest may be the key handshake's), without a word (which
++	// syslog would send as another)
 +	assert (s_EtherDevice.oq != 0);
 +	if (s_EtherDevice.oq->nelem >= 500)
 +	{
-+		return TRUE;
++		freeb (qget (s_EtherDevice.oq));
 +	}
 +
  	Block *pBlock = allocb (nLength);
  	assert (pBlock != 0);
  
-@@ -126,7 +134,6 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
+@@ -126,7 +135,6 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
  	memcpy (pBlock->wp, pBuffer, nLength);
  	pBlock->wp += nLength;
  
@@ -25,7 +26,7 @@ index 1432685..e6dfbc0 100644
  	qpass (s_EtherDevice.oq, pBlock);
  
  	if (waserror ())
-@@ -316,13 +323,19 @@ void CBcm4343Device::DumpStatus (void)
+@@ -316,13 +324,19 @@ void CBcm4343Device::DumpStatus (void)
  void CBcm4343Device::FrameReceived (const void *pBuffer, unsigned nLength)
  {
  	assert (s_pThis != 0);
@@ -48,7 +49,7 @@ index 1432685..e6dfbc0 100644
  
  void CBcm4343Device::OpenNetEventHandler (ether_event_type_t Type,
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 276dbad..2aa64dc 100644
+index 276dbad..1cf5261 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
 @@ -200,6 +200,7 @@ struct Ctlr {
@@ -203,18 +204,29 @@ index 276dbad..2aa64dc 100644
  	n = ctl->joinstatus;
  	ctl->joinstatus = 0;
  	return n - 1;
-@@ -1674,10 +1709,24 @@ cmddone(void *a)
+@@ -1674,10 +1709,35 @@ cmddone(void *a)
  	return ((Ctlr*)a)->rsp != nil;
  }
  
++static int
++once(void *a)
++{
++	USED(a);
++	return 1;
++}
++
 +/* MiniDexed: the main loop sends commands too (mDNS's group): no wait
-+   without an end */
++   without an end. It gives way first, as qlock does: the net task then sends
++   what waits. The last message of the key handshake must go before the
++   command that sets the keys: sent after it, encrypted, the access point
++   does not take it, and Wi-Fi never connects */
 +static void
 +tqlock(QLock *l, unsigned msecs)
 +{
 +	unsigned start;
 +
 +	start = m->ticks;
++	sleep(&up->sleep, once, nil);
 +	while(!canqlock(l))
 +		if(m->ticks-start > msecs*HZ/1000)
 +			error("ether4330: busy");
@@ -229,7 +241,7 @@ index 276dbad..2aa64dc 100644
  	Sdpcm *p;
  	Cmd *q;
  	int len, tlen;
-@@ -1688,14 +1737,25 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+@@ -1688,14 +1748,25 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
  		tlen = MAX(dlen, rlen);
  	len = sizeof(Sdpcm) + sizeof(Cmd) + tlen;
  	b = allocb(len);
@@ -259,7 +271,7 @@ index 276dbad..2aa64dc 100644
  	p = (Sdpcm*)b->wp;
  	put2(p->len, len);
  	put2(p->lenck, ~len);
-@@ -1720,14 +1780,17 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+@@ -1720,14 +1791,17 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
  	if(iodebug) dump("cmd", b->rp, len);
  	packetrw(1, b->rp, len);
  	ctl->txseq++;
@@ -280,7 +292,7 @@ index 276dbad..2aa64dc 100644
  	p = (Sdpcm*)b->rp;
  	q = (Cmd*)(b->rp + p->doffset);
  	if(q->status[0] | q->status[1] | q->status[2] | q->status[3]){
-@@ -1738,8 +1801,8 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+@@ -1738,8 +1812,8 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
  	if(!write)
  		memmove(res, q + 1, rlen);
  	freeb(b);
@@ -290,7 +302,15 @@ index 276dbad..2aa64dc 100644
  }
  
  static void
-@@ -2599,7 +2662,11 @@ etherbcmshutdown(Ether*edev)
+@@ -1890,6 +1964,7 @@ wljoin(Ctlr *ctl, char *ssid, int chan, uchar *bssid)
+ 		assert(p == params + sizeof(params) - 4);
+ 	}
+ 
++	ctl->joinstatus = 0;		/* (MiniDexed: not a late one, of a join given up) */
+ 	wlsetvar(ctl, "join", params, chan? sizeof params : sizeof params - 4);
+ 	ctl->status = Connecting;
+ 	switch(waitjoin(ctl)){
+@@ -2599,7 +2674,11 @@ etherbcmshutdown(Ether*edev)
  
  	ctlr = edev->ctlr;
  	qlock(&ctlr->alock);

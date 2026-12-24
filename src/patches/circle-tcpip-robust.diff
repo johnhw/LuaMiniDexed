@@ -63,10 +63,10 @@ index 2811f69..c26879c 100644
  
  #endif
 diff --git a/include/circle/net/netqueue.h b/include/circle/net/netqueue.h
-index 0a123e6..14fc622 100644
+index 0a123e6..9cccf80 100644
 --- a/include/circle/net/netqueue.h
 +++ b/include/circle/net/netqueue.h
-@@ -32,6 +32,7 @@ public:
+@@ -32,17 +32,19 @@ public:
  	~CNetQueue (void);
  
  	boolean IsEmpty (void) const;
@@ -74,7 +74,12 @@ index 0a123e6..14fc622 100644
  	
  	void Flush (void);
  	
-@@ -43,6 +44,7 @@ public:
+ 	void Enqueue (const void *pBuffer, unsigned nLength, void *pParam = 0);
+ 
+-	// returns length (0 if queue is empty)
++	// returns length (0 if queue is empty); pBuffer 0: dropped (MiniDexed)
+ 	unsigned Dequeue (void *pBuffer, void **ppParam = 0);
+ 
  private:
  	volatile TNetQueueEntry *m_pFirst;
  	volatile TNetQueueEntry *m_pLast;
@@ -483,7 +488,7 @@ index c80e85a..ecc9a3c 100644
  	}
  
 diff --git a/lib/net/netdevlayer.cpp b/lib/net/netdevlayer.cpp
-index 575b1a9..0a39887 100644
+index 575b1a9..a90f33b 100644
 --- a/lib/net/netdevlayer.cpp
 +++ b/lib/net/netdevlayer.cpp
 @@ -27,6 +27,12 @@
@@ -515,19 +520,20 @@ index 575b1a9..0a39887 100644
  	}
  }
  
-@@ -138,6 +146,11 @@ const CMACAddress *CNetDeviceLayer::GetMACAddress (void) const
+@@ -138,6 +146,12 @@ const CMACAddress *CNetDeviceLayer::GetMACAddress (void) const
  
  void CNetDeviceLayer::Send (const void *pBuffer, unsigned nLength)
  {
++	// (the oldest goes: the newest may be the Wi-Fi's key handshake)
 +	if (m_TxQueue.GetCount () >= MAX_TX_QUEUE)
 +	{
-+		return;
++		m_TxQueue.Dequeue (0);
 +	}
 +
  	m_TxQueue.Enqueue (pBuffer, nLength);
  }
  
-@@ -162,6 +175,5 @@ boolean CNetDeviceLayer::IsRunning (void) const
+@@ -162,6 +176,5 @@ boolean CNetDeviceLayer::IsRunning (void) const
  
  boolean CNetDeviceLayer::SetMulticastFilter (const u8 Groups[][MAC_ADDRESS_SIZE])
  {
@@ -536,7 +542,7 @@ index 575b1a9..0a39887 100644
 +	return m_pDevice != 0 && m_pDevice->SetMulticastFilter (Groups);
  }
 diff --git a/lib/net/netqueue.cpp b/lib/net/netqueue.cpp
-index aec3ce9..2c6f538 100644
+index aec3ce9..e48d53f 100644
 --- a/lib/net/netqueue.cpp
 +++ b/lib/net/netqueue.cpp
 @@ -34,6 +34,7 @@ struct TNetQueueEntry
@@ -571,6 +577,18 @@ index aec3ce9..2c6f538 100644
  
  		m_SpinLock.Release ();
  
+@@ -136,7 +140,10 @@ unsigned CNetQueue::Dequeue (void *pBuffer, void **ppParam)
+ 		assert (nResult > 0);
+ 		assert (nResult <= FRAME_BUFFER_SIZE);
+ 
+-		memcpy (pBuffer, (const void *) pEntry->Buffer, nResult);
++		if (pBuffer != 0)		// (MiniDexed: 0: dropped)
++		{
++			memcpy (pBuffer, (const void *) pEntry->Buffer, nResult);
++		}
+ 
+ 		if (ppParam != 0)
+ 		{
 diff --git a/lib/net/networklayer.cpp b/lib/net/networklayer.cpp
 index 8a95473..9ee1b53 100644
 --- a/lib/net/networklayer.cpp
