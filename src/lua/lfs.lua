@@ -6,6 +6,7 @@
 -- Additions to the lfs API: lfs.entries(path) iterates over names and their
 -- attributes in one pass, and attribute tables have the FAT attribute bits
 -- (attrib) and the 8.3 name (altname, "" if the same as the name);
+-- lfs.each(path, fn) calls fn(name, attributes) for each entry, and says if the card failed;
 -- lfs.mkdirs(path) makes a directory and those above it that are missing;
 -- lfs.replace(tmp, path) puts the file tmp in place of path, or of none
 -- (datafile.replace), so that a power cut leaves one or the other;
@@ -211,6 +212,16 @@ end
 -- lfs.entries(path): iterator over name, attributes for each entry
 function M.entries(path)
   return iterate(path, function(e) return ffi.string(e.name), attributes_of(e) end)
+end
+
+-- lfs.each(path, fn): fn(name, attributes) for each entry; true, or nil and
+-- why: a card error, before or after some of them (or fn's own)
+function M.each(path, fn)
+  local ok, err = pcall(function()
+    for name, attrs in M.entries(path) do fn(name, attrs) end
+  end)
+  if not ok then return nil, err end
+  return true
 end
 
 -- lfs.attributes(path [, name]): a table, or one field of it, or nil, error

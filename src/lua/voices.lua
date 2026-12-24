@@ -447,11 +447,9 @@ function M.load(dir, headerless)
           warn("%s: too many nested subdirectories (%d at most)", name, M.MaxSubDirs)
           return
         end
-        local ok, err = pcall(function()        -- (a card error: the banks read before it)
-          for entry, a in lfs.entries(path .. "/" .. name) do
-            load_entry(path .. "/" .. name, entry, a, depth + 1)
-          end
-        end)
+        local ok, err = lfs.each(path .. "/" .. name, function(entry, a)
+          load_entry(path .. "/" .. name, entry, a, depth + 1)
+        end)            -- (a card error: the banks read before it)
         if not ok then warn("%s", err) end
       else
         warn("%s: not a bank's file name (NNN_name.syx)", name)
@@ -513,11 +511,7 @@ function M.load(dir, headerless)
     warn("%s: no such directory", dir)
     return banks
   end
-  local ok, err = pcall(function()
-    for name, attrs in lfs.entries(dir) do
-      load_entry(dir, name, attrs, 0)
-    end
-  end)
+  local ok, err = lfs.each(dir, function(name, attrs) load_entry(dir, name, attrs, 0) end)
   if not ok then warn("%s", err) end
   -- each sidecar beside its bank, by the same name
   banks.sidecar, banks.ops = {}, {}
@@ -806,10 +800,8 @@ function M.add(banks, data, name)
   local taken = {}
   for i in pairs(banks.taken or {}) do taken[i] = true end
   if lfs.attributes(M.Dir) then
-    local ok, err = pcall(function()
-      for file in lfs.dir(M.Dir) do
-        if file:sub(-4):lower() == ".syx" then taken[scan_number(file) or 0] = true end
-      end
+    local ok, err = lfs.each(M.Dir, function(file)
+      if file:sub(-4):lower() == ".syx" then taken[scan_number(file) or 0] = true end
     end)
     if not ok then return nil, err end
   end

@@ -389,18 +389,6 @@ function M.voice_bytes(tg, out)
   return out
 end
 
--- Writes n bytes of a TG's voice from offset (from 0, as voices.lua's
--- offsets), in place: the notes playing go on (no voice load). True, or
--- nil and why.
-function M.voice_write(tg, offset, bytes, n)
-  if not state(tg) then return no_tg(tg) end
-  if offset < 0 or n < 1 or offset + n > voices.VoiceSize then
-    return nil, ("voice bytes %d to %d: past the voice"):format(offset, offset + n - 1)
-  end
-  native.md_tg_voice_write(tg, offset, bytes, n)
-  return true
-end
-
 -- (see the top)
 function M.voice_update(tg, voice, ext)
   local s = state(tg)

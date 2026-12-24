@@ -338,12 +338,11 @@ local function next_name(dir)
   if not top then
     top = 0
     local pattern = "^" .. M.Prefix:gsub("%p", "%%%0") .. "(%d+)%.(%a+)$"
-    pcall(function()            -- (no folder yet; or a card error: M.save steps past what is there)
-      for name in lfs.dir(dir) do
-        local num, ext = name:match(pattern)
-        local n = num and #num <= 9 and tonumber(num)  -- (longer: not one of ours; a double loses count)
-        if n and n > top and Extensions[ext:lower()] then top = n end
-      end
+    -- (no folder yet, or a card error: M.save steps past what is there)
+    lfs.each(dir, function(name)
+      local num, ext = name:match(pattern)
+      local n = num and #num <= 9 and tonumber(num)  -- (longer: not one of ours; a double loses count)
+      if n and n > top and Extensions[ext:lower()] then top = n end
     end)
     next_cache[dir] = top
   end

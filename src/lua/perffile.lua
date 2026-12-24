@@ -473,23 +473,21 @@ function M.list_banks(log)
     return nil
   end
   local banks = { names = {}, dirs = {}, last = 0, count = 0 }
-  local ok, err = pcall(function()
-    for name, attrs in lfs.entries(M.Dir) do
-      -- hidden and system directories are skipped, as performance files are
-      local number, title = name:match("^(%d+)_(.+)$")
-      if attrs.mode == "directory" and bit.band(attrs.attrib, 6) == 0 and number then
-        local n = tonumber(number)
-        if n > 0 and n <= M.Banks then
-          if not banks.names[n] then
-            banks.names[n], banks.dirs[n] = title, name
-            banks.count = banks.count + 1
-            if n > banks.last then banks.last = n end
-          else
-            log("a second performance bank " .. tostring(n) .. ": " .. name .. " (ignored)")
-          end
+  local ok, err = lfs.each(M.Dir, function(name, attrs)
+    -- hidden and system directories are skipped, as performance files are
+    local number, title = name:match("^(%d+)_(.+)$")
+    if attrs.mode == "directory" and bit.band(attrs.attrib, 6) == 0 and number then
+      local n = tonumber(number)
+      if n > 0 and n <= M.Banks then
+        if not banks.names[n] then
+          banks.names[n], banks.dirs[n] = title, name
+          banks.count = banks.count + 1
+          if n > banks.last then banks.last = n end
         else
-          log(("%s: not a performance bank number (1-%d)"):format(name, M.Banks))
+          log("a second performance bank " .. tostring(n) .. ": " .. name .. " (ignored)")
         end
+      else
+        log(("%s: not a performance bank number (1-%d)"):format(name, M.Banks))
       end
     end
   end)
@@ -574,14 +572,12 @@ function M.list_performances(banks, bank, log)
       unnumbered, first = unnumbered + 1, first or name
     end
   end
-  local ok, err = pcall(function()
-    for name, attrs in lfs.entries(dir) do
-      if attrs.mode ~= "directory" and name:sub(-#datafile.Old) == datafile.Old then
-        olds[#olds + 1] = { name:sub(1, -#datafile.Old - 1), attrs }
-      else
-        seen[name:lower()] = true
-        entry(name, attrs)
-      end
+  local ok, err = lfs.each(dir, function(name, attrs)
+    if attrs.mode ~= "directory" and name:sub(-#datafile.Old) == datafile.Old then
+      olds[#olds + 1] = { name:sub(1, -#datafile.Old - 1), attrs }
+    else
+      seen[name:lower()] = true
+      entry(name, attrs)
     end
   end)
   if not ok then

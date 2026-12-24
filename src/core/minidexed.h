@@ -80,7 +80,6 @@ public:
 #endif
 
 	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
-	CUserInterface *GetUserInterface (void) { return &m_UI; }
 
 	// The synthesizer itself (synthengine.h): the TGs, voices, effects,
 	// curves and mixing

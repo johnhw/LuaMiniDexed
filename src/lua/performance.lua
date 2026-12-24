@@ -727,11 +727,10 @@ local function ensure_playable()
   S.set(1, "channel", Omni)
 end
 
--- Loads a performance file and applies it to the TGs. A file that
--- cannot be read or parsed is not applied (the settings stay as they
--- were) and is logged: nil, why and true (said) then.
-local function load_current()
-  st.loaded_bank = st.bank
+-- Loads the current performance's file (whatever bank is listed now) and
+-- applies it to the TGs. One that cannot be read or parsed is not applied
+-- (the settings stay as they were) and is logged: nil, why and true (said) then.
+local function reload()
   local file = tostring(st.path):match("[^/]*$")
   local ok, p, err = fault.call("performance: " .. file, load_file, st.path)
   if p then
@@ -744,6 +743,11 @@ local function load_current()
   ensure_playable()
   if not p then return nil, err, true end
   return true
+end
+
+local function load_current()
+  st.loaded_bank = st.bank
+  return reload()
 end
 
 -- Writes text to path, M.WriteChunk bytes per step
@@ -932,33 +936,38 @@ local function do_save(default)
   return ok, why
 end
 
+-- A folder for bank b, listed: true, or nil and why
+local function make_bank(b, name)
+  local ok, why = lfs.mkdir(("%s/%03d_%s"):format(perf.Dir, b, name))
+  if not ok then return nil, why end
+  st.banks = perf.list_banks() or st.banks
+  yield("list banks")
+  return true
+end
+
 -- With the bank listed full, lists the next one with room, or a new one
 -- (nothing is loaded: what is to be saved plays on): true and what it says,
 -- or nil and why
 local function bank_with_room()
-  local empty
+  local from, listed, found, empty = st.bank, st.perfs, nil, nil
   for i = 1, perf.Banks - 1 do
-    local b = (st.bank - 1 + i) % perf.Banks + 1
+    local b = (from - 1 + i) % perf.Banks + 1
     if st.banks.names[b] then
-      local from, listed = st.bank, st.perfs
       set_bank(b)
-      if not st.perfs.unread and free_number() then
-        st.chosen_bank = b
-        return true, ("to bank %d %s"):format(b, M.bank_name(b))
-      end
-      st.bank, st.perfs = from, listed
+      if not st.perfs.unread and free_number() then found = b break end
     elseif b > 1 then
       empty = empty or b
     end
   end
-  if not empty then return nil, "every bank is full" end
-  local ok, why = lfs.mkdir(("%s/%03d_User"):format(perf.Dir, empty))
-  if not ok then return nil, why end
-  st.banks = perf.list_banks() or st.banks
-  yield("list banks")
-  set_bank(empty)
-  st.chosen_bank = empty
-  return true, ("to bank %d %s"):format(empty, M.bank_name(empty))
+  if not found then
+    st.bank, st.perfs = from, listed
+    if not empty then return nil, "every bank is full" end
+    local ok, why = make_bank(empty, "User")
+    if not ok then return nil, why end
+    set_bank(empty)
+  end
+  st.chosen_bank = st.bank
+  return true, ("to bank %d %s"):format(st.bank, M.bank_name(st.bank))
 end
 
 -- A new file for the performance: the current one once it is written. True,
@@ -971,10 +980,8 @@ local function do_save_new(name)
     yield("list banks")
     if st.banks.unread then return nil, st.banks.unread end
     if not st.banks.names[st.bank] then
-      local ok, why = lfs.mkdir(("%s/%03d_Bank"):format(perf.Dir, st.bank))
+      local ok, why = make_bank(st.bank, "Bank")
       if not ok then return nil, why end
-      st.banks = perf.list_banks() or st.banks
-      yield("list banks")
     end
   end
   -- Listed again: a file that came over FTP since is not written over
@@ -1111,26 +1118,13 @@ local function do_apply(arg)
   return true
 end
 
--- (the file of the performance playing, whatever bank is listed now)
-local function do_reload()
-  local file = tostring(st.path):match("[^/]*$")
-  local p, err = load_file(st.path)
-  if not p then                         -- (what plays plays on)
-    fault.warn(file, err)
-    return nil, err, true
-  end
-  apply(p)
-  ensure_playable()
-  return true
-end
-
 -- The kinds of request, in the order they are done: { kind, fn(argument) }
 -- (a bank select before a performance select: the performance is then
 -- the new bank's)
 M.Requests = {
   { "write", do_write },
   { "apply", do_apply },
-  { "reload", do_reload },
+  { "reload", reload },
   { "save", do_save },          -- (true: as the default performance)
   { "save_new", do_save_new },
   { "bank", do_bank },

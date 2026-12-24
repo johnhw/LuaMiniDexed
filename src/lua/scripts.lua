@@ -448,16 +448,14 @@ end
 function M.files()
   local names = {}
   if not lfs.attributes(M.Dir) then return names end
-  local ok, err = pcall(function()
-    for file in lfs.dir(M.Dir) do
-      local base = datafile.recover_old(M.Dir, file)
-      if base then
-        log.warn("put back %s/%s (a store was cut short)", M.Dir, base)
-        file = base
-      end
-      local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
-      if name and valid_name(name) then names[#names + 1] = name end
+  local ok, err = lfs.each(M.Dir, function(file)
+    local base = datafile.recover_old(M.Dir, file)
+    if base then
+      log.warn("put back %s/%s (a store was cut short)", M.Dir, base)
+      file = base
     end
+    local name = file:match("^(.+)%.[Ll][Uu][Aa]$")
+    if name and valid_name(name) then names[#names + 1] = name end
   end)
   if not ok then require("fault").warn("scripts", err) end      -- (those read before it are loaded)
   table.sort(names)
