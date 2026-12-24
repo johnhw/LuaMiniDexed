@@ -16,7 +16,7 @@
 # A field is one line in FIELDS below. Without git (a tarball), each is ""
 # (dirty: false).
 #
-# The repository: the one notes/sync-to-build-clone.sh last synced from (it
+# The repository: the one tools/sync-to-build-clone.sh last synced from (it
 # writes .git/synced-from, as the clone's own history is not the source's),
 # else the one this file is in.
 #

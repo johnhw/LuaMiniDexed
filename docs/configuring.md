@@ -1033,7 +1033,7 @@ network.dns_server = "192.168.1.1"
 MIDI over UDP is sent to `network.udp_midi_address` (not set: broadcast to the
 network; `"0.0.0.0"`: nothing sent).
 
-`network.enabled` is the master switch: off (the default), the network device is not
+`network.enabled` is the master switch (the release's card has it on): off, the network device is not
 started and nothing listens, whatever the other settings say. With it on, each service has
 its own switch, so you can run only what you need:
 

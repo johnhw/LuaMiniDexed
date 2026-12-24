@@ -32,7 +32,7 @@ for a in "$@"; do
 	esac
 done
 
-. notes/toolchain.sh
+. tools/toolchain.sh
 export TOOLCHAIN_DIR
 die() { echo "test.sh: $*" >&2; exit 1; }
 

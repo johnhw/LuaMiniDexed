@@ -10,7 +10,7 @@
 #   --full   rebuild circle-stdlib even if nothing in it changed
 #
 # Needs the aarch64-none-elf toolchain in $TOOLCHAIN_DIR (default
-# ~/toolchains: notes/toolchain.sh) or on PATH, and the submodules checked
+# ~/toolchains: tools/toolchain.sh) or on PATH, and the submodules checked
 # out (./submod.sh).
 #
 # Note: this configures circle-stdlib in place. A kernel built afterwards with
@@ -19,7 +19,7 @@
 set -e
 
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-. "$REPO/notes/toolchain.sh"
+. "$REPO/tools/toolchain.sh"
 if ! use_toolchain aarch64-none-elf; then
 	echo "aarch64-none-elf-gcc not found: put it in $TOOLCHAIN_DIR (notes/build.md), set TOOLCHAIN_DIR, or put it on PATH" >&2
 	exit 1

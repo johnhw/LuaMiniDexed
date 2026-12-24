@@ -10,7 +10,7 @@
 # Takes qemu/run.sh's options: -t and -i are used; -a cannot be (the
 # Pi's kernel command line is cmdline.txt on its card) and stops the run;
 # the others (-l -g -d -m -L -n) are ignored. The Pi's card must hold what
-# the test reads (notes/make-hw-sd.sh, tools/deploy.py).
+# the test reads (tools/make-hw-sd.sh, tools/deploy.py).
 #
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)

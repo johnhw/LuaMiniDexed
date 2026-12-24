@@ -1,8 +1,7 @@
 # Building MiniDexed and running it in QEMU
 
-Working notes for this fork. The commands assume Linux (or WSL2) on x86_64,
-Debian or Ubuntu. To just run the tests, `tests/test.sh` does all of this; see
-`tests/README.md`.
+The commands assume Linux (or WSL2) on x86_64, Debian or Ubuntu. To just run the tests,
+`tests/test.sh` does all of this (`tests/README.md`). `tools/README.md` lists the scripts.
 
 ## Where to build
 
@@ -16,15 +15,15 @@ If you edit in a Windows checkout, keep a Linux clone for building and copy
 your edits into it:
 
 ```
-notes/sync-to-build-clone.sh                       # -> ~/build/MiniDexed-qemu
-notes/sync-to-build-clone.sh ~/build/MiniDexed     # -> hardware clone
+tools/sync-to-build-clone.sh                       # -> ~/build/MiniDexed-qemu
+tools/sync-to-build-clone.sh ~/build/MiniDexed     # -> hardware clone
 ```
 
 The sync script copies tracked files and untracked files that aren't ignored,
 uncommitted changes included. It converts CRLF to LF and rewrites only files
 whose content changed. It doesn't touch submodules. If the script itself has
 CRLF line endings, run it with
-`tr -d '\r' < notes/sync-to-build-clone.sh | bash -s -- [DEST]`.
+`tr -d '\r' < tools/sync-to-build-clone.sh | bash -s -- [DEST]`.
 
 Two clones help if you build both kernels:
 
@@ -64,7 +63,7 @@ done
 * `arm-none-eabi` builds the Pi 1 and 2 kernels (32-bit).
 
 The scripts look in `~/toolchains` by default, each toolchain in the folder its
-archive unpacks to (`notes/toolchain.sh`, which also holds the version); set
+archive unpacks to (`tools/toolchain.sh`, which also holds the version); set
 `TOOLCHAIN_DIR` to the folder that holds them, or put a toolchain on `PATH`, to
 use another.
 
@@ -91,83 +90,43 @@ automatically. The checkout then shows as modified; that's expected.
 
 ## Refreshing a Pi during development
 
-**The Lua modules are built into the kernel; copies on the SD card take their
-place.** A release's card, and the cards `notes/make-hw-sd.sh` and
-`qemu/make-sd.sh` make, have no copies in `SD:/lua/` (only `SD:/lua/library/`,
-the example scripts). Copies get there from `tools/deploy.py lua` (your own
-edits), `qemu/make-sd.sh`'s `SD_LUA=copies` (every module, with
-`SD:/lua/BUILD` and `SD:/lua/MANIFEST`) or `lua.restore_modules` (below).
-With no `BUILD`, every copy is used. With the `BUILD` of another build, the
-kernel skips the copies that `MANIFEST` shows unedited (it uses its own) and
-uses the edited ones, so a new kernel can run new C++ against old edited
-Lua; a card from before `MANIFEST` (only `BUILD`) has every copy used. The
-kernel warns of another build in the log only, which on HDMI or with no
-serial console nobody sees.
-
-For a clean refresh, every time:
-
-1. Build from a clone that matches the repository exactly. The sync script
-   removes files deleted from the repository; a stray file in `src/lua/` is
-   built into the kernel and the card.
+1. Build from a clone that matches the repository exactly. The sync script removes files
+   deleted from the repository; a stray file in `src/lua/` is built into the kernel.
    ```
-   notes/sync-to-build-clone.sh ~/build/MiniDexed
-   ~/build/MiniDexed/notes/build-hw-all.sh ~/build/MiniDexed 4
+   tools/sync-to-build-clone.sh ~/build/MiniDexed
+   ~/build/MiniDexed/tools/build-hw-all.sh ~/build/MiniDexed 4
    ```
-2. Deploy the kernel and the modules together:
+2. Put the kernel on the card, with the Lua modules that match it, and reboot:
    ```
-   MINIDEXED_IP=<address> tools/deploy.py kernel
+   MINIDEXED_IP=<address> tools/deploy.py kernel      # or: try
    ```
-   On a Pi nobody can power-cycle, use `tools/deploy.py try` instead: the kernel
-   boots once on trial (the firmware's tryboot), and becomes the card's kernel only
-   if it comes up as the new build. Commit first: builds are told apart by
-   `git describe`.
+   On a Pi nobody can power-cycle use `try`: the kernel boots once on trial (the
+   firmware's tryboot), and becomes the card's only if it comes up as the new build.
+   Commit first: builds are told apart by `git describe`.
    A card that is read-only (`boot.mode`) refuses the copy: `tools/deploy.py reboot normal`
    first, which opens it for one boot (`try` keeps it open through its trial).
-   It makes the modules from the same clone, refuses if their build stamp is
-   not the kernel's, replaces the card's unedited copies (saving them in
-   `~/build/MiniDexed/sdcard/lua-backup-TIME/`), keeps edited ones with a
-   warning, writes `SD:/lua/BUILD` and `SD:/lua/MANIFEST`, then reboots.
-3. After a change to the Lua modules only (no kernel build), use
-   `tools/deploy.py lua-sync`. It still checks the modules against the
-   clone's kernel, so rebuild the kernel first if `src/lua/` changed:
-   the built-in modules are the fallback when a card module fails.
-4. To check what the Pi is running without a serial console, have
-   `SD:/lua/startup.lua` write a file a few seconds after boot
-   (`require("sched").after(5000, ...)`) with what you need, e.g.
-   `require("synth").params.delay.max` (the kernel's C++) and
-   `type(require("synth").eq)` (the Lua), and fetch it with
-   `tools/deploy.py get`. Put the normal `startup.lua` back afterwards.
-5. **CPU headroom:** `tests/hw/load.sh [-s MINUTES [-q] [-H]] [TGS
-   [POLYPHONY]]` (default 16 and 32) plays every voice of every TG with
-   every effect on (`tests/hw/load.lua`), and reports the longest audio
-   chunk of each step against the time a chunk plays for (2666 us at 256
-   samples and 48 kHz), with the SoC's temperature and the measured CPU
-   clock. `-s` adds a soak (every note struck again twice a second, a 3 MB
-   file to the card and back over FTP all the while; `-q` without the FTP,
-   `-H` with the notes held). It restores the card's files afterwards. The
-   figures measured are in `performance.md`.
-   - A soak needs `fast=true` in `cmdline.txt`: without it, the first time
-     the SoC passes `socmaxtemp` (default 60 C, after about a minute)
-     Circle sets 600 MHz for good, and every chunk takes about 2.5 times as
-     long. Upstream's card has the same flaw.
+3. After a change to the Lua modules only, `tools/deploy.py lua FILE...` puts them on the card
+   and resets Lua, with no kernel build.
 
-`SD:/lua/MANIFEST` lists each module's SHA-1 as the release has it: that is
-how `deploy.py` tells an unedited copy from your own edit. The kernel uses it
-too: with a `BUILD` that is not its own, it skips the modules that still
-match the MANIFEST and uses its built-in ones, so a kernel deployed without
-its modules still runs its own Lua (edited modules are used, with a warning). Cards made before
-it existed have only `BUILD`; their modules are all taken as unedited copies
-(and backed up before they are replaced).
+**Copies of the Lua modules on the card take the built-in ones' place.** A release's card
+has none; nor have those `tools/make-hw-sd.sh` and `qemu/make-sd.sh` make. They come from:
 
-To run only the built-in modules, delete `SD:/lua/*.lua` except your own
-files (`startup.lua`, `scripts/`); with `lua.restore_modules = true` the
-kernel writes them back, matching it, at the next boot.
+- `tools/deploy.py lua`: your own edits;
+- `lua.restore_modules = true`: at each boot, those not on the card, to be edited there;
+- `SD_LUA=copies qemu/make-sd.sh`: all of them.
+
+`SD:/lua/BUILD` says which build a card's copies came from, and `SD:/lua/MANIFEST` each one's
+SHA-1. A kernel of another build skips the copies the manifest shows unedited, and uses the edited
+ones, with a warning in the log. `deploy.py kernel`, `try` and `lua-sync` replace the unedited ones
+(saved in `~/build/MiniDexed/sdcard/lua-backup-TIME/`) and keep the edited ones. With no
+`MANIFEST`, every copy is used. To run only the built-in modules, delete `SD:/lua/*.lua` except
+`startup.lua`.
 
 ## Hardware build (all Pi models)
 
 ```
-~/build/MiniDexed/notes/build-hw-all.sh            # all models, ~20 min
-~/build/MiniDexed/notes/build-hw-all.sh ~/build/MiniDexed 4   # Pi 4 only
+~/build/MiniDexed/tools/build-hw-all.sh            # all models, ~20 min
+~/build/MiniDexed/tools/build-hw-all.sh ~/build/MiniDexed 4   # Pi 4 only
 ```
 
 This calls `build.sh` once per model, as CI does. `build.sh` rebuilds
@@ -184,7 +143,7 @@ circle-stdlib from scratch each time. The kernels end up in
 
 A full SD card also needs the Circle boot files, `config.txt`, `minidexed.lua`,
 `performance.lua`, the performances and the WLAN firmware.
-`notes/make-hw-sd.sh` makes a Pi 4 card image with all of them (see its usage).
+`tools/make-hw-sd.sh` makes a Pi 4 card image with all of them (see its usage).
 
 ## QEMU (headless boot, startup and debug testing)
 
@@ -264,43 +223,24 @@ performance.
 * Only the Pi 3 model is used. QEMU 8.2 has no `raspi4b`, and no QEMU version
   emulates a Pi 5. Problems specific to the Pi 4 or 5 won't show up.
 * No PWM, I2S or HDMI audio emulation, so audio must use `sound.device = "null"`.
-* QEMU emulates USB (`-device usb-kbd` etc.), but USB MIDI hasn't been tried.
-  The network half works with QEMU 8.2 and a static address (`qemu/run.sh -n hostfwd=...`):
+* USB is the Pi 3's controller. Keyboards and drives are QEMU's own (`-device usb-kbd`); a USB
+  MIDI keyboard is `tests/usbmididev.py`, over usb-redir.
+* The network half works with QEMU 8.2 and a static address (`qemu/run.sh -n hostfwd=...`):
   connections are made and short exchanges pass, but after a burst nothing is received for
-  up to half a minute, so transfers fail (Circle's `doc/qemu.txt` speaks of a patch to
-  QEMU). `tests/host/tcpip` runs the same code on the host.
+  up to half a minute, so transfers fail. `tests/host/tcpip` runs the same code on the host.
+* No Wi-Fi.
 
-## Source changes that made QEMU work (fork-local)
+## What QEMU needs of the source
 
-1. **`sound.device = "null"`** (`src/audio/nullsoundbasedevice.{h,cpp}`, selected in
-   `src/core/minidexed.cpp`). Without it, QEMU hangs completely during
-   `CMiniDexed::Initialize`, inside `CDMASoundBuffers::Start()`. The cause:
-   * QEMU's BCM2835 DMA model runs a transfer immediately, ignoring the
-     PWM/I2S pacing signal (DREQ).
-   * Circle's sound buffers chain their DMA control blocks in a loop, so the
-     transfer never ends. QEMU runs it inside the guest's register write while
-     holding its global lock (BQL).
-   * The QEMU main loop is starved, so the monitor doesn't answer, SIGTERM is
-     ignored (only `kill -9` works), and the serial port goes quiet.
+- **`sound.device = "null"`** (`src/audio/nullsoundbasedevice.{h,cpp}`) drains the sound queue at
+  the sample rate from a 100 Hz timer. With a real device QEMU hangs: its DMA model ignores
+  the pacing signal, and Circle's sound buffers are a loop of transfers, which then never ends,
+  inside one register write and with QEMU's global lock held (only `kill -9` stops it).
+- **`logdev=ttyS1`** on the command line: the UART is the log and the Lua console, at 115200 baud
+  (`src/core/circle_stdlib_app.h`). Serial MIDI uses the same UART, so it is off then.
 
-   The null device drains the sound queue at the sample rate from a 100 Hz
-   timer handler, so MiniDexed's audio loop runs at real-time pace.
-2. **Opt-in serial debug logging** (`src/core/circle_stdlib_app.h`). This used to be
-   disabled with `#if 0`. With `logdev=ttyS1` on the command line, the PL011
-   UART is set up at 115200 baud as the log device, and stdout (printf,
-   e.g. `debug.midi_dump` and profiler output) goes there too.
-   Otherwise nothing changes: the log goes to the screen.
-3. **Serial MIDI yields the UART** (`src/midi/serialmididevice.{h,cpp}`). Serial MIDI
-   uses the same UART (device 0, GPIO14/15). If `ttyS1` is already registered
-   for logging, serial MIDI creates no UART driver and logs that it's disabled.
-   Two drivers for UART 0 would fail an assertion; assertions are on, because
-   Circle doesn't define NDEBUG.
-
-These changes also apply on real hardware:
-* `sound.device = "null"` runs MiniDexed without a DAC.
-* Adding `logdev=ttyS1` to `cmdline.txt` gives a serial debug log on GPIO14
-  (TX) and GPIO15 (RX) at 115200 baud 8N1, through a 3.3 V USB-TTL adapter.
-  Serial MIDI is off while it's set.
+Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) and GPIO15
+(RX), 8N1, through a 3.3 V adapter.
 
 ## LuaJIT
 
@@ -329,12 +269,11 @@ These changes also apply on real hardware:
   `CKernel` and is set up right after logging and the SD card, before
   config loading. Lua's `print` goes to the Circle log (module `lua`).
   Errors are logged with a traceback. Use it from core 0 only.
-* **Self test:** the boot logs the LuaJIT version and whether the JIT
-  compiler is on. The console command `test jit` checks that a hot loop is
-  compiled, times it, and checks an FFI callback. `SD:/lua/startup.lua`, if it exists, runs at the start
-  of `main.start` and may change the boot steps. To try scripts in QEMU, put
-  them in `qemu/extra/lua/` and rerun `qemu/make-sd.sh`.
-  `io.open("SD:/...")` works from Lua.
+* **Self test:** the boot logs the LuaJIT version and whether the JIT compiler is on. The
+  console command `test jit` checks that a hot loop is compiled, times it, and checks an FFI
+  callback. `SD:/lua/startup.lua`, if it exists, runs at the start of `main.start` and may
+  change the boot steps. To try scripts in QEMU, put them in `qemu/extra/lua/` and rerun
+  `qemu/make-sd.sh`. `io.open("SD:/...")` works from Lua.
 * **Expected log in QEMU:**
 
   ```
@@ -362,22 +301,10 @@ These changes also apply on real hardware:
     and feeds it truncated and corrupted streams under the address and
     undefined behaviour sanitizers.
 * **`require` order:** `SD:/lua/name.lua` or `SD:/lua/name/init.lua` first
-  (`CLuaEngine::SDSearcher`), then the built-in module
-  (`CLuaEngine::EmbeddedSearcher`). A release's card has none,
-  nor has the test card. `tools/deploy.py lua`, `lua.restore_modules` or
-  `SD_LUA=copies qemu/make-sd.sh` puts copies there, to be edited without a
-  rebuild (`lua/embed.py --sd` writes them, with `SD:/lua/BUILD`, the build
-  stamp). A module on the SD card that does not load (a
-  syntax error) is logged and the built-in one is used. A `BUILD` that is not
-  the kernel's (modules of an older release) logs a warning; with a
-  `SD:/lua/MANIFEST`, the modules whose SHA-1 still matches it are skipped
-  (the built-in ones are used), and the edited ones are used. Safe mode uses
-  only the built-in modules. Tracebacks name built-in modules `lua/name.lua`
-  and the SD card's `SD:/lua/name.lua`. With `lua.restore_modules = true`,
-  each boot (not in safe mode) writes the built-in modules whose files are
-  not in `SD:/lua/` at all, as the release has them (and `BUILD`, if no
-  module was there); files that are there, edited or broken, are kept.
-  `tests/run-sdlua.sh` tests this.
+  (`CLuaEngine::SDSearcher`; which copies are used: Refreshing a Pi, above), then the built-in
+  module (`CLuaEngine::EmbeddedSearcher`). A copy that does not load is logged and the built-in one
+  used. Safe mode uses only the built-in ones. Tracebacks name them `lua/name.lua`, the card's
+  `SD:/lua/name.lua`. `tests/run-sdlua.sh` tests this.
 * **Calling Lua from C++:** push the arguments, then
   `m_Lua.CallFunction ("module", "function", nArgs, nResults)`.
 * **Host testing:** the build makes a host LuaJIT, with `ffi`, of the same
@@ -401,9 +328,9 @@ These changes also apply on real hardware:
   * Ubuntu's plain `gdb` is x86-only (`set architecture aarch64` fails).
   * The toolchain's `aarch64-none-elf-gdb` needs `libncursesw.so.5`, which
     Ubuntu 24.04 doesn't have. Use `gdb-multiarch`.
-* **Finding where a hang is when GDB and the monitor are unresponsive.** Use
-  this when QEMU's main loop is starved (see change 1). It's how the DMA hang
-  was found: trace translated blocks, then map the last addresses to source.
+* **Finding where a hang is when GDB and the monitor are unresponsive.** Use this when QEMU's
+  main loop is starved, as by the sound DMA (above): trace translated blocks, then map the
+  last addresses to source.
 
   ```
   timeout -s KILL 15 qemu-system-aarch64 ... -d in_asm -D /tmp/inasm.log
@@ -420,81 +347,8 @@ These changes also apply on real hardware:
   isn't installed.
 * **Stopping QEMU from a script:**
   * Use `timeout`, which `qemu/run.sh -t` does for you.
-  * Don't use `pkill -f qemu-system-aarch64` in a shell command line that
-    itself contains that string: it matches and kills its own shell. Use
-    `pkill qemu-system-aa` instead (process names are cut to 15 characters).
+  * Never `pkill -f` a name that is in your own command line (it kills its own shell), nor wait
+    with `pgrep -f` (it finds itself): use the PID.
   * A wedged QEMU only dies with `-9`.
-
-### Boot time
-
-* `BootMark(name)` (`src/support/bootmark.h`) records the system timer,
-  which counts from reset, so the firmware's time is included. The kernel
-  marks its steps, `main.start` marks each boot step, and `performance.lua`
-  marks the first performance applied. In Lua, `md_boot_mark(name)` adds a
-  mark (64 at most) and `md_boot_marks(buf, size)` returns them all as
-  "name microseconds" lines. The console's `boot` command lists them (on the
-  Pi: `tools/hwconsole.py send boot`).
-* On a Pi 4 at 1.5 GHz, the start-up performance is ready about 0.79 s after
-  reset (measured 2026-12-18 on five boots, 16 TGs, the hardware test card
-  of `notes/make-hw-sd.sh -t`). It was 0.87 s on 2026-12-13, 1.00 s on
-  2026-12-17 (twice the Lua source to parse), and 4.37 s before these
-  changes. With 64 TG slots (2026-12-19, the development card, three boots
-  each): 32 TGs 0.833 s, 16 TGs 0.821-0.828 s. lua-1.5 (2026-12-21, after a watchdog
-  reset, not a power cycle): 0.891 s on the release card (32 TGs, First Light, the DAC and
-  an I2C LCD), 0.965 s on the development card (an HDMI framebuffer, its test banks); the
-  kernel is ready by 0.76-0.83 s and the start-up performance takes 133-140 ms to apply on
-  both. Slower than 12-19's 0.833 s, not yet traced (the HDMI merge came between):
-  * The SD card is slow to read: each 512-byte sector takes about 0.23 ms,
-    even within a multi-sector read (2.2 MB/s; Circle's driver copies each
-    word from the controller, without DMA). FatFs reads directories and
-    the FAT a sector at a time, and every file opened looks its path up
-    again from the root; a name not in a folder is looked for to the
-    folder's end (13-16 ms in a root folder that has had many files).
-    `src/patches/circle-fatfs-cache.diff` caches 1024 single sectors (in
-    `addon/fatfs/diskio.cpp`, written through): the boot took 90 ms less
-    (the voice folders' listing 76 ms to 18 ms), `test fscache` 17 s, not
-    55 s. A failed look in the cached root takes 1.4 ms.
-  * The built-in modules are LuaJIT bytecode (lua/embed.py): loading them
-    all takes about 4 ms; parsing the source took 73-98 ms.
-  * `config.load` read the settings file twice and the last-good copy on
-    each boot (34 ms); the copy is now compared and kept after the boot.
-  * The firmware takes 0.57 s by the boot marks, but the system timer does not count from
-    the reset: it starts partway through the Pi's boot ROM, EEPROM bootloader and
-    firmware. Measured from outside (2026-12-21: the host's time from the console's
-    `reboot` to the Pi's `md_clock_us` once it answers), 5.6-5.7 s pass before the timer
-    starts on both Pi 4s, with the release card and the development card alike; a power
-    cycle seemed quicker (the LCD's first text about 3 s after power on, by eye). The
-    LCD's boot text is written at 0.66 s and its first screen sent by 0.79 s on the timer,
-    so the wait is the Pi's own, before the kernel. The start-up performance's load
-    (First Light: 140 ms) is work, not waiting between main-loop passes: its steps took
-    up to 0.87 ms a 512-byte read (32 of them), 4.4 ms a TG parsed and 2.8 ms a TG applied
-    (`performance.step_us`); taking several steps a pass at boot gained nothing.
-    config.txt can't shorten that wait (2026-12-21, timing restarts on .233). The card
-    already has boot_delay=0, disable_splash=1 and gpu_mem=16 (start4cd.elf). Against
-    5.62 s as it is: without the hdmi_* lines 5.66 s, with initial_turbo=60 5.66 s.
-    An empty device_tree= (no .dtb loaded) does not boot at all. What is left is the
-    EEPROM bootloader's own time (its BOOT_ORDER and HDMI diagnostics are EEPROM
-    settings, not config.txt's).
-  * The screen, logger, SD card and mount take 0.05 s. Two changes to Circle
-    made that 0.81 s shorter:
-    * Circle's delay loop calibration took 0.27 s and only logs a
-      "SpeedFactor". `build.sh` now turns it off (`-o NO_CALIBRATE_DELAY`).
-    * The SD card driver waited 500 ms each time the card was still busy
-      starting up. `src/patches/circle-emmc-poll.diff` polls it every 10 ms
-      instead.
-  * Making the screen optional would gain nothing: it takes 1 ms.
-  * Reading the settings takes 0.04 s; the synth and the first audio buffer
-    0.02 s.
-  * Lua loading its built-in modules: 37 ms inflating, checking and parsing
-    them (`menu` and `midi` over 5 ms each). Each `require` first looked for
-    the module on the card (two failed opens, 3.5 ms a module, 0.1 s in
-    all): `luaengine.cpp` now lists `SD:/lua/` once when Lua starts (7 ms)
-    and looks only for the modules there. With copies of all of them on the
-    card, as releases used to have, it took 0.14 s longer.
-  * The voice banks are read when first used: the boot only lists them.
-    Reading them all took 0.19 s for 25 banks, about 8 ms each.
-  * USB starts in the main loop once the start-up performance is applied (Lua's
-    `md_usb_start`), or 2 s after Lua starts if Lua has not asked. Starting it
-    takes 1.2 s.
-  * The network starts on the tick after USB is up (the Pi 3's Ethernet is on
-    USB). Starting Wi-Fi takes 1.1 s, with the Lua watchdog paused.
+* **Boot time:** `BootMark(name)` (`src/support/bootmark.h`; `md_boot_mark` in Lua) marks a step on
+  the system timer, and the console's `boot` lists them. The figures: `performance.md`.

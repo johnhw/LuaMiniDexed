@@ -92,9 +92,9 @@ be at 1 kHz).
 - **Aliasing:** the curve runs at twice the rate, and on its mean between two samples, not on
   the samples (antiderivative antialiasing). For this curve the mean is
   `(u + v) / (sqrt(1 + u²) + sqrt(1 + v²))`: no small difference to divide by, so no special
-  case, and four at a time.
-  Its roots and quotients are the processor's estimates and one step more, 90 dB down. A sine at a note's level: 440 Hz clean at +40 dB (-68 dB), 4.2 kHz
-  -46 dB at +20 and -34 at +40. Oversampled, the curve is at twice that rate again.
+  case, and four at a time. Its roots and quotients are the processor's estimates and one step
+  more, 90 dB down. A sine at a note's level: 440 Hz clean at +40 dB (-68 dB), 4.2 kHz -46 dB
+  at +20 and -34 at +40. Oversampled, the curve is at twice that rate again.
 - **The make-up** is a table by dB: the median change of loudness (K-weighted) of 248 voices,
   a note and a chord, undone. It is fixed, not a follower, so soft voices come up (by up to
   20 dB at +40, 35 at +60) and loud chords come down. From 40 to 60 dB the median voice gains
@@ -103,7 +103,8 @@ be at 1 kHz).
   over 256 samples, and the drive moves by 2 dB a block at most, so nothing clicks.
 - The sound is 15 samples late through it. Two TGs in unison, one driven, comb a little.
 - **Left out:** finer steps in the notes' sum. The operators' output is in steps of 1/32768
-  already, near -79 dBFS after +40 dB and the make-up, and -60 after +60: the last of a tail is gritty.
+  already, near -79 dBFS after +40 dB and the make-up, and -60 after +60: the last of a tail
+  is gritty.
 
 ## Morph waves
 

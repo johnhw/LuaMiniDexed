@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # notes/testing.md: the QEMU tests that need nothing but the card
-# notes/make-hw-sd.sh makes, run on the Pi over the serial console, and
+# tools/make-hw-sd.sh makes, run on the Pi over the serial console, and
 # compared with the QEMU expected outputs: smoke, queue and every in-kernel
 # test (tests/lua/). FREEZE is not honoured: hardware must match QEMU.
 #

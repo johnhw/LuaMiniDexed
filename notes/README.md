@@ -37,11 +37,10 @@ to do?** `open.md`.
 | `open.md` | everything unfinished, untried or undecided |
 | `history.md` | what was done when, the last review, where the old plans are |
 
-## Scripts and pictures
+## Elsewhere
 
-`sync-to-build-clone.sh` (the tree to a build clone), `build-hw-all.sh` (every model's
-kernel), `make-hw-sd.sh` (a Pi 4 development card), `toolchain.sh` (sourced by the build
-scripts). `hdmi-layout/` is the user's sketch of the dashboard.
+`tools/README.md` lists the scripts, `tests/README.md` the tests, `src/lua/README.md` the Lua
+modules. `hdmi-layout/` is the user's sketch of the dashboard.
 
 ## Keeping them neat
 

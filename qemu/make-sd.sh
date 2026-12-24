@@ -23,7 +23,7 @@
 #   versions, e.g.
 #   qemu/make-sd.sh 'controls.encoders={}' ProfileEnabled=1
 #
-# For a hardware card (notes/make-hw-sd.sh), the environment changes it:
+# For a hardware card (tools/make-hw-sd.sh), the environment changes it:
 #   SD_IMG     the image (default qemu/out/sd.img)
 #   SD_SIZE    its size (default 64M)
 #   SD_PART    if set, the image has an MBR partition table, with the FAT32

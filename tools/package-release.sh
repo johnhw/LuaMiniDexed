@@ -74,7 +74,7 @@ done
 [ -d "$CLONE/.git" ] || { echo "package-release.sh: no build clone $CLONE (notes/build.md)" >&2; exit 1; }
 
 sync() {
-	(cd "$REPO" && tr -d '\r' < notes/sync-to-build-clone.sh | bash -s -- "$CLONE" >/dev/null)
+	(cd "$REPO" && tr -d '\r' < tools/sync-to-build-clone.sh | bash -s -- "$CLONE" >/dev/null)
 }
 step() { echo "== $*"; }
 
@@ -91,7 +91,7 @@ if [ -z "$KEEP" ]; then
 	for RPI in 5 4 3 2 1; do
 		if [ $RPI -gt 2 ]; then T=aarch64-none-elf; else T=arm-none-eabi; fi
 		step "kernel for RPI=$RPI (log: $CLONE/build-rpi$RPI.log)"
-		(cd "$CLONE" && . notes/toolchain.sh && use_toolchain $T &&
+		(cd "$CLONE" && . tools/toolchain.sh && use_toolchain $T &&
 		 RPI=$RPI bash -ex build.sh > "build-rpi$RPI.log" 2>&1) ||
 			{ echo "package-release.sh: build failed: $CLONE/build-rpi$RPI.log" >&2; exit 1; }
 		cp "$CLONE"/src/kernel*.img "$CLONE/sdcard/"

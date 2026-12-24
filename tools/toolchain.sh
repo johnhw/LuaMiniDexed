@@ -1,5 +1,5 @@
-# notes/toolchain.sh: sourced by the build scripts (qemu/build.sh,
-# tests/test.sh, notes/build-hw-all.sh, notes/make-hw-sd.sh,
+# tools/toolchain.sh: sourced by the build scripts (qemu/build.sh,
+# tests/test.sh, tools/build-hw-all.sh, tools/make-hw-sd.sh,
 # tools/package-release.sh, tools/stage-card.sh): where the Arm GNU
 # toolchains are (notes/build.md, Toolchains).
 #

@@ -126,21 +126,23 @@ what a file means) is Lua's.
   5 ms round and round: `circle-sound-unstuck.diff`). A reboot on purpose fades the output
   out. A TG whose sound is no longer a number starts from silence alone
   (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees.
-- The boot-loop guard (`support/bootguard.h`): a halt restarts the Pi after 2 s, its
-  message kept in the boot record on the card. Boots that do not last 60 s are counted,
-  and the next is a safe boot (`config.lua`): after 2 of them level 1, the last good
-  settings; after 3 level 2, those with the network and the HDMI screen off; after 4
-  level 3, every setting's default. One that ended with no reason written (a power cut) counts a half, as
-  does a reboot on purpose within 10 s of the boot (a script that reboots as it loads; several
-  deploys in a row take longer each). Power cuts alone stop at level 1 where a cut can be told
-  from a hang (the RAM page of `boot.mode`, below, on a Pi seen to keep it), and a settings file
-  changed since the last boot, by its size and date at power-on, starts the count again:
-  someone trying out settings or wires must not lose the screen and USB. Halts after the 60 s are counted apart, until a boot has
-  run 10 minutes. The reset button held at power-on asks for level 2; its pin is the settings
-  file's in a safe boot too, and is not kept if it is low once the boot is stable (shorted).
-  From level 2 on nobody can reach the Pi, so one not used for 10 minutes restarts normally
-  (`main.leave_safe_boot`). Where the card is locked the count is RAM's only, and one an earlier boot left on the card is
-  cleared as it is locked.
+- The boot-loop guard (`support/bootguard.h`): a halt restarts the Pi after 2 s, its message
+  kept in the boot record on the card. Boots that do not last 60 s are counted, and the next
+  is a safe one (`config.lua`): after 2 of them level 1, the last good settings; after 3
+  level 2, those with the network and the HDMI screen off; after 4 level 3, every setting's
+  default.
+  - **Half a count:** a boot that ended with no reason written (a power cut), and a reboot on
+    purpose within 10 s of the boot (a script that reboots as it loads).
+  - **Power cuts alone stop at level 1,** where a cut can be told from a hang (the RAM page of
+    `boot.mode`, below, on a Pi seen to keep it). A settings file changed since the last boot
+    starts the count again: someone trying out settings must not lose the screen and USB.
+  - **Halts after the 60 s** are counted apart, until a boot has run 10 minutes.
+  - **From level 2 on nobody can reach the Pi,** so one not used for 10 minutes restarts normally
+    (`main.leave_safe_boot`), unless the reset button asked for level 2.
+  - **The button's pin** is the settings file's in a safe boot too, and is not kept if it is low
+    once the boot is stable (shorted).
+  - **Where the card is locked** the count is RAM's only, and one an earlier boot left on the card
+    is cleared as it is locked.
 - A WLAN device that did not start is left as it is, and not started again until a reboot:
   Circle's driver halts if it is deleted then, or started twice.
 - The boot's mode (`boot.mode`, `support/bootmode.h`): in `readonly` and `iron` nothing
@@ -192,9 +194,9 @@ what a file means) is Lua's.
   as the file had it: the TGs past its count, the data of scripts that aren't loaded.
 - The data files run sandboxed, with an instruction limit.
 - The old ini files are not read; `tools/ini2lua.py` converts a card, carrying the old
-  loader's rules (its output is frozen, from when it was checked against that loader
-  setting for setting: `tests/host/ini2lua.sh`). Only files Circle or the firmware read stay: `config.txt`,
-  `cmdline.txt`, `wpa_supplicant.conf`.
+  loader's rules (its output is frozen, from when it was checked against that loader setting
+  for setting: `tests/host/ini2lua.sh`). Only files Circle or the firmware read stay:
+  `config.txt`, `cmdline.txt`, `wpa_supplicant.conf`.
 
 ## Conventions (scripts' side)
 

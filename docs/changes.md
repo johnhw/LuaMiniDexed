@@ -8,77 +8,64 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 **If you are upgrading:**
 
-- FTP's `QUIT` and `BYE` no longer reboot the Pi, so any FTP client can be used. `SITE REBOOT` reboots it.
-- A MIDI System Reset puts the tuning back to the settings'.
-- A setting a script changes with `config.set` goes back when the script is unloaded. At hook points that only tell of something, returning `true` no longer stops the later handlers.
-- Each script has globals of its own now, kept while it is loaded again and cleared by a System Reset. Scripts that shared something through a global should `require` a module. A MIDI handler that fails takes the script's other MIDI handlers with it, and the notes the script had on end; its tasks and menus go on.
-- A setting whose value lost its quotes, or a line above its section's table, is a problem now: the card's file is not taken as the last good one.
-- A MIDI System Reset on the DIN input takes two within a second: one alone may be noise on the line. Over USB and the network one is enough, as before.
-- GPIO pins are 1 to 27: those only a Compute Module has are refused. The least `sound.sample_rate` is 22050, and the least `spi.clock_khz` 1000.
-- Your own copy of `menu/layout.lua` on the card has to be made again. Scripts that call `native` directly may need new names: a function that both read and set is now two, `..._get` and `..._set`.
+- **MIDI:** a System Reset puts the tuning back to the settings'. On the DIN input it takes two within a second, as one alone may be noise on the line; over USB and the network one is enough, as before.
+- **Settings:** a value that lost its quotes, or a line above its section's table, is a problem now, and the file is not kept as the last good one. GPIO pins are 1 to 27: those only a Compute Module has are refused. The least `sound.sample_rate` is 22050, and the least `spi.clock_khz` 1000.
+- **Scripts:**
+  - Each has globals of its own, kept while it is loaded again and cleared by a System Reset. Scripts that shared something through a global should `require` a module.
+  - A MIDI handler that fails takes the script's other MIDI handlers with it, and the notes the script had on end; its tasks and menus go on.
+  - A setting changed with `config.set` goes back when the script is unloaded. At hook points that only tell of something, returning `true` no longer stops the later handlers.
+  - Those that call `native` directly may need new names: a function that both read and set is now two, `..._get` and `..._set`.
+- **Files:** FTP's `QUIT` and `BYE` no longer reboot the Pi, so any FTP client can be used; `SITE REBOOT` does. Your own copy of `menu/layout.lua` on the card has to be made again. Export JSON names its files `BANK_NUMBER_NAME.json`.
 
 **What is new:**
 
-- **Sound:**
+- **Sound.** All of these are described in the [README](../README.md#features-in-detail). A voice that uses none of them sounds as it did, bit for bit.
   - **An overdrive for each TG** (`overdrive`, 0 to 60 dB): a warm saturation before the volume and the filter, with the level made up again. TG menu: Overdrive.
-  - **Oversampling** (`engine.oversampling`, 2 to 32 times; the presets `"32x32x2x48"`, `"16x32x4x48"`, `"8x32x8x48"` and `"8x16x16x48"`): each TG's sound is made at a higher rate and filtered back down, so bright, high notes lose the tones that do not belong to them. Off unless you set it ([Oversampling](configuring.md#oversampling)).
+  - **Oversampling** (`engine.oversampling`, 2 to 32 times; the presets `"16x32x2x48"`, `"32x32x2x48"`, `"16x32x4x48"`, `"8x32x8x48"` and `"8x16x16x48"`): each TG's sound is made at a higher rate and filtered back down, so bright, high notes lose the tones that do not belong to them ([Oversampling](configuring.md#oversampling)).
   - **Two more filters for each TG:** a state-variable filter and a ladder, both with drive.
   - **Morph waves** in the spirit of the CZ-101's: `czsaw`, `czsquare`, `czpulse` and `czdouble`, with `waves.define_morph` for your own.
   - **Algorithms of your own** (33-128): any arrangement, including feedback loops through several operators.
   - **The DX7II's and TX802's voice features:** key curves, the pitch EG's range and velocity switch, and random pitch.
   - **An operator's level as a modulation target** (`op1.gain` to `op6.gain`), and LFOs that start again at each note.
-
-  All of these are described in the [README](../README.md#features-in-detail). A voice that uses none of them sounds as it did, bit for bit.
-- **More notes again:** the engine plays a DX7 voice's notes in about two thirds of the time on a Pi 4, and starts each one in about half, with the same output, bit for bit. (24 voices: 1.2 µs a note for each 64 samples, 1.9 µs before). With every effect on and every key struck at once, 64 TGs of 32 notes take about 80% of a Pi 4's time, where they took all of it. It is for notes on the DX7's own algorithms and sine; other waves and algorithms cost what they did.
-- **The plate reverb sounds different:** it is modulated now, as it was always meant to be. Its LFOs never moved, so its tail stood still. Performances that use it (the default reverb) have a livelier tail.
-- **Recording:** the output recorded to memory as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive (FAT32 or exFAT, mounted when plugged in; a light on the HDMI screen). Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters ([Recording](configuring.md#recording)).
-  - Beside each WAV: a MIDI file of what came in and what each TG played, timed to fit it, and the performance as it was when the recording started.
-  - `record.source = "dry"` records the TGs before the effects.
-- **A MIDI file player:** plays a `.mid` file (a recording's, or a DAW's) as if it came in, through the sound as it is now or the recording's own, and can record it again as it plays ([Using Lua](using_lua.md#playing-a-midi-file)).
-- **Quicker displays:** an HD44780 is written about 4 times quicker, and an SSD1306 is sent only what changed, so MIDI waits less for the display (checked against simulated displays, not yet on real ones).
-- **The release image is 7.5 GB** with 32 KB clusters, for room and speed for recordings; it fits any card sold as 8 GB.
-- **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions. The HDMI dashboard shows when a USB MIDI device, a PC keyboard or a game pad is plugged in.
-- **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
-- **The dashboard's squares show use as well as presence:** a device or network service is orange when it is there and green while it is in use.
-- **The dashboard shows the recorder** (recording, once or loop, how much it holds, a save as it goes, and the next file) and the TGs' oversampling. Recordings are named `0001.wav`, `0002.wav`, ...
-- **The dashboard's colours are a setting** (`screen.theme`: plain, midnight, neon or ember).
+  - **The plate reverb sounds different:** it is modulated now, as it was always meant to be. Its LFOs never moved, so its tail stood still. Performances that use it (the default reverb) have a livelier tail.
+- **More notes again:** the engine plays a DX7 voice's notes in about two thirds of the time on a Pi 4, and starts each one in about half, with the same output, bit for bit (24 voices: 1.2 µs a note for each 64 samples, 1.9 µs before). With every effect on and every key struck at once, 64 TGs of 32 notes take about 80% of a Pi 4's time, where they took all of it. It is for notes on the DX7's own algorithms and sine; other waves and algorithms cost what they did.
+- **Recording:**
+  - **The output recorded to memory** as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive (FAT32 or exFAT, mounted when plugged in). Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters, and the MIDI activity light stays on ([Recording](configuring.md#recording)).
+  - **Beside each WAV:** a MIDI file of what came in and what each TG played, timed to fit it, and the performance as it was when the recording started. `record.source = "dry"` records the TGs before the effects.
+  - **A MIDI file player:** plays a `.mid` file (a recording's, or a DAW's) as if it came in, through the sound as it is now or the recording's own, and can record it again as it plays ([Using Lua](using_lua.md#playing-a-midi-file)).
+- **The release image is ready to play:** on a Pi 4, 16 TGs of 32 notes, oversampled twice; always recording the last 15 minutes; the network on once your Wi-Fi's name and key are in `wpa_supplicant.conf` ([Quick start](quickstart.md)). It is 7.5 GB with 32 KB clusters, for room and speed for recordings, and fits any card sold as 8 GB.
+- **Performances:**
+  - **The current one again, as saved** (the action `perf_reload`, for a button, a key or a menu; `performance.reload()`): for a TG turned down, muted or put on another channel, which a System Reset leaves as they are.
+  - **Save, New with the bank full** goes to the next bank with room, or a new one (`005_User`), and the message says which. Choosing another bank to save in used to load a performance from it, and the unsaved sound went.
+- **The HDMI dashboard** shows the recorder, the TGs' oversampling, and in its title the version, its date and its commit. Its squares are orange for a device or network service that is there and green while it is in use, USB MIDI devices, keyboards and game pads among them. Its colours are a setting (`screen.theme`: plain, midnight, neon or ember).
+- **Displays:**
+  - **Set up without restarting:** the type, pins, address, rotation and size apply half a second after you change them (`set display.type "ssd1306"` on the console), and Problems says if it does not answer. One that is missing at boot is only logged: a card set up for an LCD works without one.
+  - **One that lost its power,** or that a restart of the Pi left on, is started again and written whole: an I2C one within two seconds of answering, any of them at a full reset. An SSD1306 of 64 pixels shows all four rows.
+  - **Quicker:** an HD44780 is written about 4 times quicker, and an SSD1306 is sent only what changed, so MIDI waits less for the display (checked against simulated displays, not yet on real ones).
+- **Game controllers:** up to four USB game pads work the menus, and can play notes, send CCs and run actions.
 - **The menus are a table** (`layout.Menus`) that `SD:/lua/startup.lua` can reorder, rename and add to ([Using Lua](using_lua.md#a-menu-item)).
-- **The patch editor** has a Phone layout for a small touch screen, starts in the layout that suits the window until you pick one, has a Flat theme (navy, cream, orange and coral), and Unison no longer asks first (Undo puts it back). It now keeps the key curves, random pitch and pitch EG settings, and a performance's TGs past its eight, which it used to lose without a word.
+- **Examples:** `dx7eg.lua` works out the DX7's envelopes in Lua with the engine's own arithmetic and moves each operator along them, so an envelope can have more stages, loop or follow MIDI. `lfos.lua` runs five LFOs at once on one TG.
+- **The patch editor** has a Phone layout for a small touch screen, starts in the layout that suits the window until you pick one, has a Flat theme (navy, cream, orange and coral), and Unison no longer asks first (Undo puts it back). It keeps the key curves, random pitch and pitch EG settings, and a performance's TGs past its eight, which it used to lose without a word.
 - **mDNS:** a unit whose name another host already has takes an animal's name of its own, chosen from its serial number (`MiniDexed-Rabbit.local`), and keeps it. A script can announce services of its own (`mdns.publish`).
 - **Read-only and iron** (`boot.mode`): the SD card locked from power on to power off, so that a power cut cannot damage it. Iron, for the stage, also turns off what a performance does not need: FTP, live reload, scripts over MIDI, new USB devices. `reboot normal`, a menu, a SysEx message or a button opens the card for one boot ([Read-only and iron](configuring.md#read-only-and-iron)).
-- **More in Problems:** a sound device or USB that did not start, a performance file whose name has no number, and an effect that had to be cleared because the sound it was given was damaged. With USB failing, the network now starts all the same.
-- **A display that lost its power,** or that a restart of the Pi left on, is started again and written whole: an I2C one within two seconds of answering, any of them at a full reset. An SSD1306 of 64 pixels shows all four rows.
-- **A display set up without restarting:** its type, pins, address, rotation and size apply half a second after you change them (`set display.type "ssd1306"` on the console), and Problems says if it does not answer. One that is missing at boot is only logged: a card set up for an LCD works without one.
+- **More in Problems:** a sound device or USB that did not start, a network that does not come up, a supply voltage too low, a performance file whose name has no number, and an effect that had to be cleared because the sound it was given was damaged.
 - **`tools/deploy.py try`** boots a new kernel once on trial (the firmware's tryboot), and installs it only if it comes up; a kernel that hangs is reset and the old one boots.
-- **The release image is ready to play:** 16 TGs of 32 notes, oversampled twice (the new preset `"16x32x2x48"`), on a Pi 4, always recording the last 15 minutes, with the network on once your Wi-Fi's name and key are in `wpa_supplicant.conf` ([Quick start](quickstart.md)).
-- **The current performance again, as saved** (the action `perf_reload`, for a button, a key or a menu; `performance.reload()`): for a TG turned down, muted or put on another channel. A MIDI System Reset leaves those as they are, as it did.
-- **Save, New with the bank full** goes to the next bank with room, or a new one (`005_User`), and the message says which. Choosing another bank to save in used to load a performance from it, and the unsaved sound went.
-- **The MIDI activity light stays on while a recording is saved** and MIDI waits.
-- **The dashboard's title** shows the version, its date and its commit.
-- **Reliability:** a sixth bug hunt, by reading, by fuzzing on a Pi 4 and in QEMU, and by failing each part of the hardware in turn. Among the faults fixed:
-  - **Halts:** a client that left just as telnet or FTP took its connection; a USB MIDI message on a cable the device does not have; `mdns.publish` before the network was up; a sample rate HDMI cannot carry; a Pi with a broken Wi-Fi chip, which halted at every boot.
-  - **Sound:** a halt silences the output at once instead of repeating the last few milliseconds of it for as long as it lasts; a DMA interrupt that came late no longer leaves the sound buzzing; a voice whose numbers went wrong silences its own TG for one chunk instead of the whole mix.
-  - **Notes left hanging** by a full queue, a keyboard whose cable or network went, a changed MIDI channel or note map, the pedals, a script that failed, or a recording's save.
-  - **USB:** a stick that fails, is pulled out while written, or is full; a recording saved to a stick is whole or an error says so; a device that comes and goes on a bad cable; the Pi 4's USB controller starts again after a transfer it gave up on. A supply voltage too low is a problem.
-  - **The card:** an upload or save cut off at any moment leaves the old file or the new one, never neither: the kernel's and `config.txt`'s too. A card that stops answering no longer stops everything. A long file deleted no longer holds up the sound of a save.
-  - **The network** comes back by itself: after the router restarts, the cable moves or the lease goes; a long download survives lost packets; Wi-Fi commands have a time limit; clients that vanish leave nothing behind.
-  - **Boot:** Lua that cannot run at all is silence and a restart, not a dead unit; a safe boot without the network restarts normally once nobody has used it for 10 minutes; the count of failed boots is no longer lost or raised by the wrong things (power cuts alone, a changed settings file); a pin held low cannot keep it resetting; settings that asked for more memory or a shorter time than works are kept in bounds.
-  - **Scripts:** one that holds everything up is unloaded, rather than the Pi reset again and again; `pcall` in a loop cannot dodge the watchdog; `io.read` returns at once; a file left open by a script is closed for it.
-  - **Full reset** puts every TG setting and controller back, so that it always ends with sound, and starts the display again.
-- **Reliability, before that:** a fifth bug hunt, and a review of the whole code. Among the faults fixed:
-  - a USB MIDI keyboard whose endpoint stalled once stayed silent until a reboot (Pi 4), and only the first USB PC keyboard was used;
-  - a script that looped in a card module at boot, or in a pattern match, held up the Pi: the Lua watchdog now runs from the start of the boot, and a boot that keeps failing comes up in safe mode;
-  - RTP-MIDI ignored its recovery journal, so a lost packet could leave notes hanging; MIDI panic now also stops the demo, and is applied in order after the notes before it;
-  - a stream of controller messages could lock the menus;
-  - an upload cut short by a reset or a power cut could leave a file half-renamed; open files can no longer be removed or overwritten;
-  - a power cut in the instant a save or an upload was put in place could leave two names on one file, which was then lost as other files were saved; Save as new could replace a file copied over FTP since the bank was listed; a voice stored in a bank that could not be read just then emptied the rest of it; and Export JSON replaced another bank's performance of the same name (the files are now `BANK_NUMBER_NAME.json`);
-  - any telnet connection took the console over, and some telnet sequences swallowed all input;
-  - a network service whose port another had already taken was started anyway;
-  - undoing a performance load, then saving, overwrote the other performance; a save dropped the TGs past this Pi's count and the settings of scripts not loaded; and an aborted or failed save of a loop recording lost the take;
-  - moving the volume or expression pedal undid a modulation of the other, a voice struck again on the MkI and OPL engines clicked, and an operator's gain could leave a note sounding for ever;
-  - an encoder that missed a step stayed half a click out from then on;
-  - a late or repeated RTP-MIDI packet could leave a note hanging;
-  - HDMI at 4K60 could halt the Pi, some SSD1306 sizes the settings allowed did not work, and a stuck I2C device held up every bus.
+
+**Reliability:** two bug hunts and a review of the whole code, by reading, by fuzzing on a Pi 4 and in QEMU, and by failing each part of the hardware in turn. Among the faults fixed:
+
+- **Halts and hangs:** a telnet or FTP client that left just as it was taken; a sample rate HDMI cannot carry, and HDMI at 4K60; a broken Wi-Fi chip, at every boot; a stuck I2C device, which held up every bus; a stream of controller messages, which could lock the menus.
+- **Sound:** a halt silences the output at once, where it repeated the last few milliseconds until the restart. A sound interrupt that came late no longer leaves a buzz. A voice whose numbers went wrong silences its own TG for one chunk, not the whole mix. Moving the volume or expression pedal undid a modulation of the other; a voice struck again on the MkI and OPL engines clicked.
+- **Notes left hanging** by a full queue, a keyboard whose cable or network went, a changed MIDI channel or map, the pedals, a script that failed, a recording's save, an operator's gain, or a lost, late or repeated RTP-MIDI packet. MIDI panic also stops the demo, and is applied in order after the notes before it.
+- **USB:** a keyboard or drive that failed once stayed dead until it was plugged in again (Pi 4). A drive may now fail, fill up or be pulled out while it is written: the recording is whole, or an error says so. Every PC keyboard works, not only the first.
+- **Saved work:**
+  - A save or upload cut off at any moment, by a power cut too, leaves the old file or the new one, the kernel's and `config.txt`'s as well.
+  - Save after an undone load overwrote the other performance. A save dropped the TGs past this Pi's count and the settings of scripts not loaded. An aborted or failed save of a loop recording lost the take.
+  - Save, New could replace a file copied over FTP since the bank was listed; a voice stored in a bank that could not be read just then emptied the rest of it; Export JSON replaced another bank's performance of the same name.
+- **The network** comes back by itself after the router restarts, the cable moves or the lease goes. A long download survives lost packets. Clients that vanish leave nothing behind. A telnet client that connects and goes no longer takes the console from another, and a service whose port is taken says so.
+- **Starting up:** Lua that cannot run at all is silence and a restart, not a dead unit. A safe boot without the network restarts normally once nobody has used it for 10 minutes. Power cuts alone, or a changed settings file, no longer lead to one. A reset pin held low cannot keep it resetting. With USB failing, the network starts all the same.
+- **Scripts:** one that holds everything up is unloaded, where the Pi was reset again and again; neither `pcall` in a loop nor a pattern match nor a module on the card can dodge the watchdog; `io.read` returns at once; a file left open is closed.
+- **A full reset** puts every TG setting and controller back, so that it always ends with sound, and starts the display again.
+- **Encoders:** one that missed a step stayed half a click out from then on.
 
 ## Since lua-1.4.1
 

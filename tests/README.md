@@ -40,11 +40,13 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 | Part | Script | Checks |
 |---|---|---|
 | Host tests | `tests/host/run.sh` | the effects, the engine's patches, the tools and the schemas on the host: the table below |
-| In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... Each prints a hash of its results |
+| In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each prints a hash of its results |
 | Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, the boot's modes (`run-readonly.sh`: a card nothing writes to, byte for byte, and each way back), network bring-up, the welcome, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, debug, the boot-loop guard, USB drives, a USB MIDI keyboard (`run-usbmidi.sh`: `usbmididev.py` is the keyboard, over QEMU's usb-redir; transfer errors, plugged in and out, MIDI to one that hangs) |
-| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. Random and slow: run it after a change to the menus, MIDI or actions, then `qemu/make-sd.sh` |
-| API fuzz (not in the suite) | `tests/run-fuzz.sh api [SECONDS [SEED [PER_TICK]]]` | hostile input where text and values come from outside (`tests/fuzzapi.lua`): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls (`screen.lua` and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. Run after a change to the console, settings, OSC, file formats or the screen, then `qemu/make-sd.sh` |
-| UI fuzz (not in the suite) | `tests/run-fuzz.sh ui [SECONDS [SEED [PER_TICK]]]` | the HDMI screen's UI (`tests/fuzzui.lua`): a PC keyboard's reports at random (keys held and let go, modifiers, F12 to the console and back, typing), MIDI notes, and the layout turned over under it (the examples' layouts, panels off and on, themes, the frame rate, the margins, splashes, a panel of hostile widgets); then: nothing threw, no error caught but the hostile panel's, one widget's faults stopped only it, the keys not trapped (they play notes, the menus are at Home), no note left down. Run after a change to the screen, panels, menus or keyboard, then `qemu/make-sd.sh` |
+| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. After a change to the menus, MIDI or actions |
+| API fuzz (not in the suite) | `tests/run-fuzz.sh api [SECONDS [SEED [PER_TICK]]]` | hostile input where text and values come from outside (`tests/fuzzapi.lua`): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls (`screen.lua` and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. After a change to the console, settings, OSC, file formats or the screen |
+| UI fuzz (not in the suite) | `tests/run-fuzz.sh ui [SECONDS [SEED [PER_TICK]]]` | the HDMI screen's UI (`tests/fuzzui.lua`): a PC keyboard's reports at random (keys held and let go, modifiers, F12 to the console and back, typing), MIDI notes, and the layout turned over under it (the examples' layouts, panels off and on, themes, the frame rate, the margins, splashes, a panel of hostile widgets); then: nothing threw, no error caught but the hostile panel's, one widget's faults stopped only it, the keys not trapped (they play notes, the menus are at Home), no note left down. After a change to the screen, panels, menus or keyboard |
+
+A fuzz is random and slow, and may change the card: run `qemu/make-sd.sh` after it.
 
 ### Host tests
 
@@ -140,14 +142,13 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
 
 ## Adding a test
 
-- **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on
-  success (copy `tests/lua/eq.lua`). The suite finds it. Run it once, check
-  it passes, and freeze its hash. If it makes Lua errors on purpose, or
-  needs a longer time limit, say so in `tests/lib.sh` (`inkernel_errors_ok`,
-  `inkernel_limit`): `tests/run-all.sh` and `tests/hw/run-hw.sh` both read it. A test of the HDMI screen uses
-  `tests/lua/screentest.lua` (the no-screen guard, `settled`, `held`: the screen put
-  back after it even if it fails, the key that types a character). `tests/lua/smf.lua`
-  reads a MIDI file back.
+- **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on success (copy
+  `tests/lua/eq.lua`). The suite finds it. Run it once, check it passes, and freeze its hash.
+  If it makes Lua errors on purpose, or needs a longer time limit, say so in `tests/lib.sh`
+  (`inkernel_errors_ok`, `inkernel_limit`): `tests/run-all.sh` and `tests/hw/run-hw.sh` both
+  read it. A test of the HDMI screen uses `tests/lua/screentest.lua` (the no-screen guard,
+  `settled`, `held`: the screen put back after it even if it fails, the key that types a
+  character). `tests/lua/smf.lua` reads a MIDI file back.
 - **Host:** a `tests/host/NAME/NAME-test.sh` (or `tests/host/NAME.sh`);
   `tests/host/run.sh` finds it. `tests/host/lib.sh`, sourced first, gives a work
   folder and the paths, and skips the test without the submodule it needs
@@ -159,7 +160,7 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
 
 - QEMU emulates a Pi 3 only, with no audio output: the sound is tested on
   the host, and Pi 4/5 specifics only on hardware.
-- The network tests use stock QEMU, which doesn't deliver packets to Circle:
-  they check the bring-up steps, not the protocols.
+- QEMU 8.2 carries little of the network (`notes/build.md`): the QEMU tests check its bring-up,
+  and the host test `tcpip` the protocols.
 
 More detail: `notes/build.md` (building, QEMU options, debugging).

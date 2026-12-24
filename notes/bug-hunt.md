@@ -241,9 +241,7 @@ What worked, with what each found on 24 December 2026.
   - `tools/lua-sysex.py` sends scripts by SysEx.
   - `tests/hw/run-hw.sh NAME` runs a test on the device.
   - `tests/hw/load.sh` and the benches measure performance.
-  - FTP for the card. Close the connection without `QUIT`: a kernel from before
-    the review of 23 December 2026 reboots on it (`testing.md`). Never print or overwrite
-    `wpa_supplicant.conf`, and keep Wi-Fi names and keys out of logs.
+  - FTP for the card, within `testing.md`'s rules.
   - Telnet takes one client at a time: close one session before opening another.
   - **When its network is dead,** serial MIDI still answers: the reboot SysEx, and Lua sent as
     SysEx (`testing.md`). Check that this works before the first risky test, not after.

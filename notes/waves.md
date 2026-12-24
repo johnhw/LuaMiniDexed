@@ -488,8 +488,9 @@ it is still read, the rest as 0.)
   - `to_table` writes them only when they aren't the default.
   - `from_table` checks them against the catalogue, so an unknown wave or an
     out-of-range parameter is an error, as other fields are.
-- **Voice paths** (`synth.voice_field`): `"op3.wave"`, `"op3.amount"`,
-  `"op3.eg_shift"`, `"op3.tx81z.fine"` and so on join `"op3.level"`. They're stored in the extension rather than in a byte of the 156.
+- **Voice paths** (`synth.voice_field`): `"op3.wave"`, `"op3.amount"`, `"op3.eg_shift"`,
+  `"op3.tx81z.fine"` and so on join `"op3.level"`. They're stored in the extension rather than
+  in a byte of the 156.
   - Because they're on the same path system, the menus, MIDI learn, `show_midi_edits`
     and `modmatrix` targets reach them with little new code.
   - **The only modulation target among them is a blend's amount**, and modulation

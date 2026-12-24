@@ -5,7 +5,7 @@
 # dd. One FAT32 partition holds:
 #   - the Pi 4 boot files (Circle's boot/: firmware, armstub8-rpi4.bin),
 #     src/config.txt and CLONE/sdcard/kernel8-rpi4.img (build it first:
-#     notes/build-hw-all.sh CLONE 4);
+#     tools/build-hw-all.sh CLONE 4);
 #   - cmdline.txt with the serial debug log and console on GPIO14/15
 #     (logdev=ttyS1, 115200 baud);
 #   - what qemu/make-sd.sh puts on the QEMU card (the settings, the tests'
@@ -24,7 +24,7 @@
 # puts Circle's template there, to fill in (ssid, psk, country). It is kept
 # outside the repository: never commit it.
 #
-# Usage: notes/make-hw-sd.sh [-c CLONE] [-t] [-s SIZE] [key=value ...]
+# Usage: tools/make-hw-sd.sh [-c CLONE] [-t] [-s SIZE] [key=value ...]
 #   -c CLONE  the hardware build clone (default ~/build/MiniDexed)
 #   -t        the QEMU test voice banks instead of getsysex.sh's
 #   -s SIZE   the image size (default 256M)
@@ -52,8 +52,8 @@ KERNEL=$CLONE/sdcard/kernel8-rpi4.img
 IMG=$CLONE/sdcard-rpi4.img
 export MTOOLS_SKIP_CHECK=1
 
-[ -f "$KERNEL" ] || { echo "no $KERNEL: run notes/build-hw-all.sh $CLONE 4" >&2; exit 1; }
-"$REPO/notes/sync-to-build-clone.sh" "$CLONE" >/dev/null
+[ -f "$KERNEL" ] || { echo "no $KERNEL: run tools/build-hw-all.sh $CLONE 4" >&2; exit 1; }
+"$REPO/tools/sync-to-build-clone.sh" "$CLONE" >/dev/null
 
 # The boot files (the firmware, the Pi 4's armstub, config.txt), cmdline.txt
 # with the serial log and console, and the WLAN firmware, as the release's
@@ -69,7 +69,7 @@ fi
 
 # The voice banks
 if [ "$VOICES" = none ] && [ ! -d "$CACHE/sysex/voice" ]; then
-	(cd "$CACHE" && sh "$CLONE/getsysex.sh")
+	(cd "$CACHE" && sh "$CLONE/tools/getsysex.sh")
 fi
 
 # The QEMU card's contents, on a partitioned image

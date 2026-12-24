@@ -1,58 +1,20 @@
-# Prerequisites
-*.d
-
-# Compiled Object files
-*.slo
-*.lo
+# Built (src/, qemu/ and patch_editor/wasm/ ignore more of their own)
 *.o
-*.obj
-*.O
-
-# Precompiled Headers
-*.gch
-*.pch
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
+*.d
 *.a
-*.lib
-
-# Executables
-*.exe
-*.out
-*.app
-
-# Toolchain
-gcc-*
-arm-gnu-*
-
-# Build artifacts
-kernel*
-MiniDexed*
-!src/minidexed.lua
-__pycache__
-sdcard
-*.zip
+kernel*.elf
+kernel*.img
+kernel*.lst
+kernel*.map
 *.img
+__pycache__/
+/sdcard/
+/sdcard-*
 
-# Editor related files
+# Releases (tools/package-release.sh)
+*.zip
+
+# Editors' files
 *.swp
 *.swo
-
-# git submodules
-CMSIS_5
-circle-stdlib
-Synth_Dexed
-
-# Build directories
-minidexed_*
+*~

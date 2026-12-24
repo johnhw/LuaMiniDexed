@@ -2,7 +2,7 @@
 #
 # Writes the SD card's files of a build (all but the kernels) into DEST:
 # what the release's card (tools/package-release.sh) and CI's artifact
-# (.github/workflows/build.yml) hold, and the parts notes/make-hw-sd.sh
+# (.github/workflows/build.yml) hold, and the parts tools/make-hw-sd.sh
 # shares. CLONE is the build clone (its Circle, src/config, tools, examples).
 #
 # Usage: tools/stage-card.sh [-b BOARD] [-p PARTS] CLONE DEST
@@ -29,7 +29,7 @@
 #     wifi          wpa_supplicant.conf: the template, to fill in
 #
 # Needs python3, make and git (and the aarch64-none-elf toolchain, for the
-# armstub: notes/toolchain.sh); the network for the downloads.
+# armstub: tools/toolchain.sh); the network for the downloads.
 #
 set -e
 BOARD=
@@ -53,7 +53,7 @@ if part boot; then
 	BOOT=$CIRCLE/boot
 	[ -f "$BOOT/start4.elf" ] || (cd "$BOOT" && make)
 	if [ ! -f "$BOOT/armstub8-rpi4.bin" ]; then
-		. "$CLONE/notes/toolchain.sh"
+		. "$CLONE/tools/toolchain.sh"
 		(use_toolchain aarch64-none-elf || { echo "stage-card.sh: no aarch64-none-elf toolchain, for the armstub" >&2; exit 1; }
 		 cd "$BOOT" && make armstub64)
 	fi
@@ -103,7 +103,7 @@ if part tools; then
 	# settings' layout it reads
 	mkdir -p "$DEST/tools"
 	cp "$CLONE/tools/ini2lua.py" "$CLONE/tools/schema.json" "$DEST/tools/"
-	cp "$CLONE/getsysex.sh" "$DEST/"
+	cp "$CLONE/tools/getsysex.sh" "$DEST/"
 fi
 if part boards; then
 	mkdir -p "$DEST/boards"		# board = "NAME" in minidexed.lua

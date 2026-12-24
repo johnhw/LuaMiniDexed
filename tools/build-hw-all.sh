@@ -4,7 +4,7 @@
 # clone, the same way .github/workflows/build.yml does, and collect them in
 # <clone>/sdcard/, after syncing this working tree into it. Takes ~20 minutes (circle-stdlib is rebuilt per model).
 #
-# Usage: notes/build-hw-all.sh [CLONE] [MODELS]
+# Usage: tools/build-hw-all.sh [CLONE] [MODELS]
 #   CLONE   default ~/build/MiniDexed
 #   MODELS  default "5 4 3 2 1"; e.g. "4" to build only the Pi 4 kernel
 #

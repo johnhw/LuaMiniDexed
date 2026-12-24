@@ -2,7 +2,7 @@
 #
 # The serial debug console of MiniDexed on real hardware (notes/testing.md),
 # for scripts and for typing. The Pi's cmdline.txt must have logdev=ttyS1
-# (notes/make-hw-sd.sh writes it): the log comes out of GPIO14 and the Lua
+# (tools/make-hw-sd.sh writes it): the log comes out of GPIO14 and the Lua
 # console (src/lua/console.lua) reads commands from GPIO15, at 115200 baud.
 #
 # Usage: tools/hwconsole.py [-p PORT] COMMAND ...

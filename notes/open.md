@@ -24,27 +24,23 @@ done; the commit says how. How things came to be is in `history.md`.
   has never booted. The Pi 1, 2 and Zero builds, which have no JIT, have never run. The wave
   table slots were sized on a Pi 4 only.
 - **The screen with a PC keyboard:** the menus, the console and paging.
-- **Displays and controls:** a display changed while running (`display.open`: QEMU has an
-  HD44780 on GPIO pins, only written to), the I2C and SPI displays with the quicker drivers
-  (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`); one started by
-  `display.open` at all (its start sequence was left out until 24 December 2026: tried on
-  simulated displays only since), after a `reboot`, and with its power pulled and put back
-  (it should show again within about 2 s of the next change of the screen); encoders, the reset button
-  (and holding it on, or at power on, to open a locked card).
-- **The sound's DMA** (`circle-sound-unstuck.diff`; QEMU has none): silence at a panic, on I2S,
-  PWM and HDMI beside them. (No buffer is missed in normal play: tried.)
-- **MIDI in** over USB; RTP on a network that reorders packets; a DIN lead pulled with keys held (a
-  keyboard that sends active sensing: the notes end within half a second).
+- **Any display on this version:** every display's start sequence was left out until 24 December
+  2026, and since has run on simulated ones only. To see: an I2C LCD at power on, after a
+  `reboot`, and with its power pulled and put back (it shows again within about 2 s of the
+  next change); one changed while running; the quicker drivers.
+- **Encoders and the reset button,** and holding it, also at power on, to open a locked card.
+- **A crash, by ear** (`circle-sound-unstuck.diff`; QEMU has no sound DMA): it should go silent at
+  once, on I2S, PWM and HDMI.
+- **MIDI in** over USB; RTP on a network that reorders packets; a DIN lead pulled with keys held
+  (from a keyboard that sends active sensing the notes end within half a second).
 - **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
-  in a save, an empty card reader, a write to one while the SD card is locked
-  (`boot.mode`: done in QEMU).
-- **USB errors on a Pi 4 or 5** (`circle-usb-xerrors.diff`): a port's power cut and
-  back was tried on a Pi 4 (`tests/hw/usbport.py`); the rest not. QEMU has a Pi 3's USB controller, so
-  the xHCI driver's part has run only against a made-up controller (host test `xhci`): a halted endpoint reset (a keyboard with a bad lead), a
-  transfer or a command that times out taken back, a keyboard knocked out and in again, a drive
-  pulled out in an FTP upload. On a Pi 1 to 3 the same is tested in QEMU (`tests/run-usbmidi.sh`,
-  `run-usbdrive.sh`), but for a channel that will not stop. Also the SD card driver's tries after an
-  error (`circle-emmc-retry.diff`), the Pi 5's I2C limit and gadget mode's bus reset.
+  in a save or an FTP upload, an empty card reader, a write to one while the SD card is locked.
+- **USB errors on a Pi 4 or 5** (`circle-usb-xerrors.diff`). A port's power cut and back works on a
+  Pi 4. A halted endpoint (a keyboard with a bad lead) and a transfer or command that hangs have
+  met only a made-up controller (host test `xhci`), and a Pi 1 to 3's parts only QEMU.
+- **Errors hard to make:** the SD card's retries (`circle-emmc-retry.diff`), the Pi 5's I2C
+  limit, the low voltage warning, Wi-Fi's error paths.
+- **USB gadget mode** (`usb.gadget`: the Pi as a USB MIDI device) was never tried in this fork.
 - **`sdfast=1`** on .233: a card that failed at 50 MHz there could not be recovered with
   nobody at the Pi.
 - **The CPU guard on a hot or overloaded Pi.** Still to do with `load.sh`: a load past 90% of
@@ -82,8 +78,6 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## Undecided
 
-From the bug hunt of 24 December 2026, for the user:
-
 - **An FTP upload whose client closes both connections without waiting for the reply** counts as
   killed and is dropped (`docs/configuring.md`). FTP programs wait; a home-made script may not.
 - **A UDP sender that vanishes** with the network up, and never sent active sensing, leaves its
@@ -93,10 +87,8 @@ From the bug hunt of 24 December 2026, for the user:
   script's can. The hardware watchdog ends it.
 - **exFAT:** an entry that lies across two sectors can be cut in half by a power cut. FAT32, the
   card's own, cannot.
-
 - **The presets' notes:** 16 TGs at 192 kHz and 32 at 96 kHz play 16 notes a TG as 32 took all
   the time; 32 now take about 80%. The same for the 24 notes of 64 TGs (81% with 32).
-
 - **The settings transcript:** each recording with every change to a setting while it was
   made. On ice (the user, 23 December 2026: the use is not clear).
   - A readable record, or an exact re-render? They need different work.
@@ -110,6 +102,9 @@ From the bug hunt of 24 December 2026, for the user:
 
 ## Ideas
 
+- **Gadget mode's USB ID and names from Lua:** the ID is `build.sh`'s and the names a computer
+  shows are in `usbminidexedmidigadget.h`. Two or three settings (`usb.gadget_id`,
+  `usb.gadget_name`), read at boot, given to the descriptors there.
 - **The table modes** (wavetable, phase distortion, waveshaper): designed in `synth.md`, the
   next piece of synth work.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.

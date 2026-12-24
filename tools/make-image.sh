@@ -5,7 +5,7 @@
 #
 # Usage: tools/make-image.sh [-p] [-c KB] IMG SIZE
 #   -p    an MBR partition table with one bootable FAT32 partition at 1 MiB,
-#         as the Pi's firmware needs (notes/make-hw-sd.sh, the release's
+#         as the Pi's firmware needs (tools/make-hw-sd.sh, the release's
 #         image); without, a bare file system (QEMU's: qemu/make-sd.sh)
 #   -c KB the cluster size (e.g. 32: recordings are written fast, notes/
 #         recording.md); FAT32 needs 65525 clusters, so SIZE / KB must be

@@ -67,10 +67,11 @@ held, 32 × 32 takes 31% (43% before). At 192 kHz two single chunks are over wha
 the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67.
 
 - **Oversampling** costs less than its factor: a note takes 1220 ns a block at 1x, 2333 at 2x,
-  4345 at 4x, 8492 at 8x (`synthbench`, `SYNTHBENCH_OVER`), and the effects and the mix stay at 48 kHz: 32 TGs
-  of 32 at 2x take 67% where the same at `sample_rate = 96000` take 79%. A TG's own part (the
-  filter, the overdrive, the volume) does cost the factor. At 1x: no slower, side by side in
-  one kernel (the 1220 against the quick path's 1197 is where the code landed).
+  4345 at 4x, 8492 at 8x (`synthbench`, `SYNTHBENCH_OVER`), and the effects and the mix stay
+  at 48 kHz: 32 TGs of 32 at 2x take 67% where the same at `sample_rate = 96000` take 79%. A
+  TG's own part (the filter, the overdrive, the volume) does cost the factor. At 1x: no
+  slower, side by side in one kernel (the 1220 against the quick path's 1197 is where the code
+  landed).
 - **Smaller chunks:** 64 frames (`sound.chunk_size = 128`) cost 3-10% more a frame than 128.
   Safe to 32 TGs of 24 (40%); 64 of 24 takes 94%.
 - **Used features** (16 × 32 at 48 kHz, every voice; a plain voice was 28% then, 21% now;
@@ -90,10 +91,30 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
   in 131 s with none lost. (`run cmd/latency.cmd` on the console.)
 - **Main-loop steps** of 10-25 ms remain: a sector written, a performance parsed, a bank
   listed, a voice bank's first read. Notes wait for them; not heard as a problem.
-- **Boot:** the start-up performance plays about 1.0 s after power on; the network is up at
-  about 10 s.
+- **Boot:** below.
 - **Lua's memory** is steady at 2-4 MB over a night. Each of a full card's 376 performances
   loads in 120 ms or less.
+
+## The boot
+
+By the console's `boot`, from the system timer. On a Pi 4 (24 December 2026, the development
+card, HDMI and I2S): the kernel starts at 0.57 s, the first audio buffer is at 0.70 s, the
+start-up performance plays at **1.04 s**, USB is up at 2.7 s and Wi-Fi at 11 s. A release card
+has been 0.07 s quicker. In December 2026 it went from 4.4 s to 0.79 s, then back up with what
+was added since (the HDMI screen, the dashboard, First Light).
+
+- **Before the kernel** the Pi takes 5.6 s from a restart, most of it before the timer starts:
+  its boot ROM, EEPROM bootloader and firmware. Nothing in `config.txt` shortens it (tried:
+  `boot_delay`, `initial_turbo`, no HDMI lines; an empty `device_tree=` does not boot).
+- **The card is slow to read,** 0.23 ms a 512-byte sector, and every name is looked for from the
+  root. `circle-fatfs-cache.diff` keeps 1024 sectors (90 ms less); Lua lists `SD:/lua/` once and
+  does not look for modules that are not there (0.1 s less).
+- **Circle waited:** 0.27 s for a delay loop's calibration (`NO_CALIBRATE_DELAY`), and 0.5 s
+  at a time for the card to start (`circle-emmc-poll.diff`: every 10 ms).
+- **Lua's modules** are bytecode: 4 ms for all, where parsing them took 73-98 ms.
+- **Voice banks** are listed at boot and read at their first use (8 ms each).
+- **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
+- **The start-up performance** takes 0.14 s: 32 card reads, 4.4 ms a TG parsed, 2.8 ms a TG applied.
 
 ## What made it fast
 
@@ -173,5 +194,5 @@ envelope step of one branch (attacks and timed holds are too common).
 
 **Traps:** A loop's code at 64-byte steps: the branches between the quick path's steps were
 guessed wrong twice as often as at 32. A member added in the middle of `Dexed` moves those
-after it and slows everything (0.45% once), so new state goes last. A buffer on `getSamples`' stack cost 0.5%.
-One more argument to a kernel cost 0.2%.
+after it and slows everything (0.45% once), so new state goes last. A buffer on `getSamples`'
+stack cost 0.5%. One more argument to a kernel cost 0.2%.

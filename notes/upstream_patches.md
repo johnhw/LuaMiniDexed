@@ -188,7 +188,8 @@ Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready 
   some clusters that no name has. Every save (`datafile.replace`, `lfs.replace`) and FTP's
   uploads use it. On exFAT (USB drives) an entry crossing two sectors can still be cut in two.
 - **`f_unlink`** looks for another name in the folder with the same first cluster, and then
-  removes only the name: what a cut `f_rename` leaves (FTP's RNTO, a rename by a script, an older kernel).
+  removes only the name: what a cut `f_rename` leaves (FTP's RNTO, a rename by a script, an
+  older kernel).
 - **A removed file's chain is freed in pieces** of 4096 clusters, the volume's lock let go
   between: 200 MB of 512-byte clusters is about 10000 sectors, seconds, in which the main loop
   could open no file.
@@ -385,10 +386,11 @@ character, a busy wait on core 0, where Lua's MIDI handling waits behind it.
 
 - **The address only when needed.** The driver keeps the display's address counter
   (`m_nNextAddress`), moving it on after each character as the display does (one line:
-  0x00-0x4F; two: 0x00-0x27 then 0x40-0x67, and back). A character where the counter
-  already points goes without its address: a run of characters needs it once. A clear
-  sets the counter to 0; a font definition (CGRAM) makes it unknown, as does `Initialize`, and an I2C transfer that fails (the
-  rest of a run then keeps its places; a character whose address was lost is left out).
+  0x00-0x4F; two: 0x00-0x27 then 0x40-0x67, and back). A character where the counter already
+  points goes without its address: a run of characters needs it once. A clear sets the counter
+  to 0; a font definition (CGRAM) makes it unknown, as does `Initialize`, and an I2C transfer
+  that fails (the rest of a run then keeps its places; a character whose address was lost is
+  left out).
 - **A byte in one I2C transfer.** The four expander bytes (high half with enable, without,
   low half with, without) go in one `Write`. The PCF8574 changes its pins at each byte, so
   each enable pulse lasts a byte's time (22.5 µs at 400 kHz; the HD44780 needs 0.45 µs).
@@ -604,10 +606,10 @@ NaN at `sound.sample_rate = 96000`. A rate not in the table (32000, say) left th
 out, with a message on the console. The master compressor
 (`src/audio/effect_compressor.cpp`) has the same filter.
 
-**Checked:** `tests/host/compressor`: a TG's compressor at 96000 and 32000 Hz blocks DC
-and stays finite (without the diff: NaN, and DC through); and the master compressor compresses as a TG's does
-with the same settings, within 0.01 dB. At 44100 and 48000 the formula gives the table's
-coefficients to double precision (checked once, by hand), so the usual rates sound as
+**Checked:** `tests/host/compressor`: a TG's compressor at 96000 and 32000 Hz blocks DC and
+stays finite (without the diff: NaN, and DC through); and the master compressor compresses as
+a TG's does with the same settings, within 0.01 dB. At 44100 and 48000 the formula gives the
+table's coefficients to double precision (checked once, by hand), so the usual rates sound as
 before.
 
 ### `synth-dexed-controls.diff`: the pitch bend's steps and portamento's modes

@@ -11,13 +11,13 @@
 # Submodules (circle-stdlib, Synth_Dexed, CMSIS_5) are not touched: the clone
 # has its own, set up with ./submod.sh.
 #
-# Usage: notes/sync-to-build-clone.sh [DEST]   (default DEST: ~/build/MiniDexed-qemu)
+# Usage: tools/sync-to-build-clone.sh [DEST]   (default DEST: ~/build/MiniDexed-qemu)
 #
 set -e
 SRC=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 DST=${1:-$HOME/build/MiniDexed-qemu}
 # Piped into bash (as below), $0 says nothing: the repo is the current folder
-[ -f "$SRC/notes/sync-to-build-clone.sh" ] && [ -d "$SRC/src/lua" ] ||
+[ -f "$SRC/tools/sync-to-build-clone.sh" ] && [ -d "$SRC/src/lua" ] ||
 	{ echo "sync: $SRC is not MiniDexed (run it from the repo)" >&2; exit 1; }
 [ -d "$DST/.git" ] || { echo "$DST is not a git clone (see notes/build.md)" >&2; exit 1; }
 
