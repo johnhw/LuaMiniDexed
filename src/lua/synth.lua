@@ -463,7 +463,8 @@ function M.silence(tg)
 end
 
 -- The modulation of an operator's amount (a blend's: waves.lua), -99 to
--- 99, added to every note's; never saved, and 0 again at a voice load.
+-- 99, added to every note's; never saved, and 0 again at a voice load or a
+-- System Reset.
 -- The "opN.amount" curve targets (modmatrix) set it too.
 function M.amount_offset(tg, op, x)
   if not state(tg) then return no_tg(tg) end
@@ -474,7 +475,7 @@ end
 
 -- An operator's gain, -99 to 99 steps of 0.75 dB (-74 to +74 dB) added to
 -- its level in every note (after its envelope); never saved, and 0 again
--- at a voice load. The "opN.gain" curve targets (modmatrix) set it too:
+-- at a voice load or a System Reset. The "opN.gain" curve targets (modmatrix) set it too:
 -- a tremolo, a fade or a crossfade of one operator, at audio rate.
 function M.op_gain(tg, op, x)
   if not state(tg) then return no_tg(tg) end
@@ -482,6 +483,17 @@ function M.op_gain(tg, op, x)
   native.md_tg_op_gain(tg, op, math.floor(x))
   return true
 end
+
+-- A System Reset: none of a script's gains and amount offsets is left (an
+-- operator, or a whole TG, silent until its next voice)
+hooks.on_release("operators", nil, function()
+  for tg = 1, active do
+    for op = 1, 6 do
+      native.md_tg_op_gain(tg, op, 0)
+      native.md_tg_op_amount_offset(tg, op, 0)
+    end
+  end
+end)
 
 -- One operator's extension (ExtSize bytes; all 0: none)
 function M.op_ext(tg, op, bytes)
