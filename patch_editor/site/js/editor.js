@@ -59,9 +59,16 @@ const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs
 const StoreVersion = 1;
 // the page's own (not the edit's), kept by the browser: the master volume,
 // the theme (index.html's head reads it first, and has the default) and the
-// layout
-const pagePrefs = prefs('minidexed-editor-page', { volume: 127, theme: document.documentElement.dataset.theme,
-	layout: matchMedia('(max-width: 500px)').matches ? 'phone' : '' });
+// layout, once one is picked (until then each visit has the window's)
+const pagePrefs = prefs('minidexed-editor-page', { volume: 127, theme: document.documentElement.dataset.theme });
+// the layout a window gets, the first whose query it matches, else Standard:
+// Phone where Standard has room for one column of groups, or on a phone held
+// sideways; Wide where all of it fits (css/layout.css)
+const LayoutFor = [
+	['phone', '(max-width: 600px), (pointer: coarse) and (max-height: 500px)'],
+	['wide', '(min-width: 2420px)'],
+];
+const windowLayout = () => LayoutFor.find(([, query]) => matchMedia(query).matches)?.[0] ?? '';
 const TGs = 8;
 
 // start-up: the engine and the files fetched at once; how long each part
@@ -627,18 +634,21 @@ document.getElementById('reset').addEventListener('click', async () => {
 });
 // the look: Plain (theme.css, ''), or a theme in css/themes.css; the
 // layout of a TG's tab: Standard (''), Wide (css/layout.css) or Phone
-// (css/phone.css; a small screen's until one is picked). Each kept; one
-// not offered is the first offered.
-for (const [id, key] of [['theme', 'theme'], ['layout', 'layout']]) {
-	const pick = document.getElementById(id);
+// (css/phone.css). One picked is kept; one not offered is the first offered.
+for (const [key, first] of [['theme', pagePrefs.theme], ['layout', pagePrefs.layout ?? windowLayout()]]) {
+	const pick = document.getElementById(key);
 	const set = name => {
 		if (![...pick.options].some(o => o.value === name)) name = pick.options[0].value;
-		pick.value = pagePrefs[key] = name;
+		pick.value = name;
 		if (name || key === 'theme') document.documentElement.dataset[key] = name;
 		else delete document.documentElement.dataset[key];
 	};
-	set(pagePrefs[key]);
-	pick.addEventListener('change', () => { set(pick.value); pagePrefs.save(); });
+	set(first);
+	pick.addEventListener('change', () => {
+		set(pick.value);
+		pagePrefs[key] = pick.value;
+		pagePrefs.save();
+	});
 }
 refresh();
 window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn };

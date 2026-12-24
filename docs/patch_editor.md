@@ -47,7 +47,7 @@ playing keeps it awake.
   - **Editing:** the performance (pick, name, import, export), **Undo**,
     **Redo** and **Reset**; at the right, the layout (see
     [A TG's tab](#a-tgs-tab)), the theme (the editor's look, DOS until you
-    pick another; the browser keeps both) and **All notes off**, which silences everything (also Esc).
+    pick another, which the browser keeps) and **All notes off**, which silences everything (also Esc).
   - **Playing:** **Sound**, **MIDI in** and where MIDI goes, the MIDI file
     player (see [MIDI in and MIDI files](#midi-in-and-midi-files)); at the
     right, the PC keyboard's range, the master volume, the mod wheel and
@@ -103,9 +103,11 @@ controls, and shows a TG a part at a time: the bar at the foot picks its
 voice, an operator (OP1 to OP6) or the TG's own settings. The tabs are 1 to
 8, FX (the Performance tab) and ? (this help). **Menu**, at the top, has the
 rest: the sound and MIDI, the performance, the layout and theme, mute and
-solo, and the TG's Import, Export, Unison, Copy and Paste. On a screen as
-narrow as a phone's it is the layout until you pick another. The browser
-keeps the choice.
+solo, and the TG's Import, Export, Unison, Copy and Paste.
+
+Until you pick one, the editor picks it from the window each time it opens:
+Phone for a phone or a window as narrow, Wide where all of it fits (about
+2400 pixels across), otherwise Standard. The browser keeps one you pick.
 
 ### The Performance tab
 

@@ -46,7 +46,8 @@ on the Pi appears by itself, in "Other" at worst.
   algorithm's diagram, the voice picker.
 - **Layouts and themes are CSS** (`site/css/`): Wide, Standard, and Phone (`phone.css`: one
   part of a TG at a time, picked in a foot bar, with the header as a Menu page; swiping
-  strips were tried and dropped). The `Grand Tourer` theme is on the branch
+  strips were tried and dropped). Until one is picked, the window's size picks it as the page
+  opens (`LayoutFor`, `editor.js`), not as it is resized: a tablet's keyboard would. The `Grand Tourer` theme is on the branch
   `theme-grand-tourer`, not in `main`.
 
 ## State and undo
