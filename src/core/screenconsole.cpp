@@ -164,6 +164,7 @@ CScreenConsole::CScreenConsole (void)
 	m_nFreezeMillis (0),
 	m_nFreezeDeadline (0),
 	m_Blank (BlankNone),
+	m_nHistory (0),
 	m_nHistoryIn (0),
 	m_nHistoryFloor (0),
 	m_nPlaces (0),
@@ -184,6 +185,7 @@ CScreenConsole::CScreenConsole (void)
 	memset (m_Pane, 0, sizeof m_Pane);
 	memset (m_PlaceKey, 0, sizeof m_PlaceKey);	// (no pane's: its w is 0)
 	memset (m_Kept, 0, sizeof m_Kept);
+	memset (m_nPrinted, 0, sizeof m_nPrinted);
 	memset (m_PlaceId, 0, sizeof m_PlaceId);
 	memset (&m_Stats, 0, sizeof m_Stats);
 	m_Stats.columns = Columns;
@@ -569,6 +571,12 @@ bool CScreenConsole::Print (unsigned nPane, const char *pText, unsigned nAttr, u
 	{
 		return false;
 	}
+	// (a script's print is a line of the log's and one of the console's: a
+	// long listing lost its start. Read without the lock: a hint)
+	if (m_nLogIn - m_nLogOut >= LogLines / 2)
+	{
+		DrainLog ();
+	}
 	PushLine (LogNotice, nPane, nAttr, "", "", pText, nKey);
 	return true;
 }
@@ -625,9 +633,13 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 
 	// at most its history's rows less its height
 	unsigned nTotal = 0;
-	for (unsigned n = Oldest (rPane); n != m_nHistoryIn; n++)
+	for (unsigned n = m_nHistory; n > 0; n--)
 	{
-		const TLine &rLine = m_History[n % HistoryLines];
+		const TLine &rLine = m_History[m_Order[n - 1]];
+		if (!IsKept (rPane, rLine))
+		{
+			break;
+		}
 		if (Takes (rPane, nPane, rLine))
 		{
 			nTotal += CountRows (rPane, rLine);
@@ -653,6 +665,11 @@ void CScreenConsole::Reset (void)
 	m_bHold = false;
 	CancelFreeze ();
 	m_Blank = BlankNone;
+	for (unsigned i = 1; i <= MaxPanes; i++)
+	{
+		m_Pane[i].Kept.Back = 0;	// (paged back: the new start would not show)
+		m_Kept[i].Back = 0;
+	}
 	DefaultLayout ();			// (every cell drawn again)
 }
 
@@ -849,6 +866,10 @@ void CScreenConsole::LostCopy (void)
 	m_bScrolled = false;
 	m_bCopyBusy = false;
 	LeaveCritical ();
+	if (m_Blank == BlankOut)
+	{
+		m_Blank = BlankDrawing;		// (the black never went out)
+	}
 	MarkAllDirty ();
 	m_bNeedCopy = true;
 	m_Stats.copies_lost++;
@@ -1035,14 +1056,41 @@ void CScreenConsole::WrapLine (const TPane &rPane, const TLine &rLine, TEmit Emi
 	Emit (Row);
 }
 
-// The oldest line of the history a log pane may show
-unsigned CScreenConsole::Oldest (const TPane &rPane) const
+// Whether a line of the history came since a log pane was cleared (the
+// counters wrap: differences, not sizes)
+bool CScreenConsole::IsKept (const TPane &rPane, const TLine &rLine) const
 {
-	// lines back from the newest (the counters wrap: differences, not sizes)
-	unsigned nBack = HistoryLines;
-	if (m_nHistoryIn - m_nHistoryFloor < nBack) nBack = m_nHistoryIn - m_nHistoryFloor;
-	if (m_nHistoryIn - rPane.Kept.Since < nBack) nBack = m_nHistoryIn - rPane.Kept.Since;
-	return m_nHistoryIn - nBack;
+	return    (int) (rLine.Number - m_nHistoryFloor) >= 0
+	       && (int) (rLine.Number - rPane.Kept.Since) >= 0;
+}
+
+// A line at the history's end; full, the oldest line of the pane (or the
+// log) with the most goes
+CScreenConsole::TLine &CScreenConsole::AddHistory (const TLine &rLine)
+{
+	unsigned nPlace = m_nHistory;
+	if (m_nHistory == HistoryLines)
+	{
+		unsigned nMost = 0;
+		for (unsigned i = 1; i <= MaxPanes; i++)
+		{
+			if (m_nPrinted[i] > m_nPrinted[nMost]) nMost = i;
+		}
+		unsigned nAt = 0;
+		while (m_OrderPane[nAt] != nMost) nAt++;
+		nPlace = m_Order[nAt];
+		m_nPrinted[nMost]--;
+		m_nHistory--;
+		memmove (&m_Order[nAt], &m_Order[nAt + 1], (m_nHistory - nAt) * sizeof m_Order[0]);
+		memmove (&m_OrderPane[nAt], &m_OrderPane[nAt + 1], (m_nHistory - nAt) * sizeof m_OrderPane[0]);
+	}
+	m_Order[m_nHistory] = (u16) nPlace;
+	m_OrderPane[m_nHistory] = rLine.Pane;
+	m_nHistory++;
+	m_nPrinted[rLine.Pane]++;
+	m_History[nPlace] = rLine;
+	m_History[nPlace].Number = m_nHistoryIn++;
+	return m_History[nPlace];
 }
 
 // The rows WrapLine makes of a line (counted by making them: only when
@@ -1087,10 +1135,7 @@ void CScreenConsole::DrainLog (void)
 		{
 			continue;
 		}
-		unsigned nLine = m_nHistoryIn;
-		m_History[nLine % HistoryLines] = Line;
-		m_nHistoryIn++;
-		const TLine &rLine = m_History[nLine % HistoryLines];
+		const TLine &rLine = AddHistory (Line);
 
 		for (unsigned i = 1; i <= m_nPanes; i++)
 		{
@@ -1099,7 +1144,7 @@ void CScreenConsole::DrainLog (void)
 			{
 				continue;
 			}
-			rPane.Kept.LastLine = nLine;
+			rPane.Kept.LastLine = rLine.Number;
 			rPane.Kept.LastKey = rLine.Key;
 			if (rPane.Kept.Back > 0)	// (paged back: the same rows stay)
 			{
@@ -1124,14 +1169,26 @@ bool CScreenConsole::Replaces (const TLine &rLine)
 	}
 	TPane &rPane = m_Pane[rLine.Pane];
 	if (   rPane.Kind != KindLog || rPane.Kept.LastKey != rLine.Key
-	    || m_nHistoryIn - rPane.Kept.LastLine > m_nHistoryIn - Oldest (rPane)	// (gone from the history)
 	    || !Takes (rPane, rLine.Pane, rLine))
 	{
 		return false;
 	}
-	m_History[rPane.Kept.LastLine % HistoryLines] = rLine;
-	rPane.Redraw = true;
-	return true;
+	for (unsigned n = m_nHistory; n > 0; n--)
+	{
+		TLine &rLast = m_History[m_Order[n - 1]];
+		if (rLast.Number == rPane.Kept.LastLine && IsKept (rPane, rLast))
+		{
+			rLast = rLine;
+			rLast.Number = rPane.Kept.LastLine;
+			rPane.Redraw = true;
+			return true;
+		}
+		if ((int) (rLast.Number - rPane.Kept.LastLine) <= 0)
+		{
+			break;
+		}
+	}
+	return false;				// (gone from the history)
 }
 
 // A row to scroll into a log pane at the next frame. More rows than the
@@ -1158,15 +1215,18 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 	rPane.PendingFirst = 0;
 	rPane.PendingCount = 0;
 	m_Stats.redraws++;
-	unsigned nOldest = Oldest (rPane);
 
 	// back from the newest line until the rows fill the pane and the rows
 	// paged back
 	unsigned nNeed = rPane.H + rPane.Kept.Back;
-	unsigned nRows = 0, nFirst = m_nHistoryIn;
-	while (nFirst != nOldest && nRows < nNeed)
+	unsigned nRows = 0, nFirst = m_nHistory;
+	while (nFirst > 0 && nRows < nNeed)
 	{
-		const TLine &rLine = m_History[(nFirst - 1) % HistoryLines];
+		const TLine &rLine = m_History[m_Order[nFirst - 1]];
+		if (!IsKept (rPane, rLine))
+		{
+			break;
+		}
 		if (Takes (rPane, nPane, rLine))
 		{
 			nRows += CountRows (rPane, rLine);
@@ -1186,9 +1246,9 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 		}
 	}
 	unsigned nRow = 0;					// rows made
-	for (unsigned n = nFirst; n != m_nHistoryIn && y < rPane.H; n++)
+	for (unsigned n = nFirst; n < m_nHistory && y < rPane.H; n++)
 	{
-		const TLine &rLine = m_History[n % HistoryLines];
+		const TLine &rLine = m_History[m_Order[n]];
 		if (!Takes (rPane, nPane, rLine))
 		{
 			continue;

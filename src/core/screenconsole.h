@@ -196,7 +196,7 @@ public:
 
 private:
 	static const unsigned LogLines = 64;		// lines kept between frames
-	static const unsigned HistoryLines = 256;	// the log panes' scrollback
+	static const unsigned HistoryLines = 512;	// the log panes' scrollback, together
 	static const unsigned MaxFreezeMillis = 10000;
 	static const unsigned MaxFreezeDrawMicros = 2000000;	// drawn by then, or let go
 	// a copy (or chain) not done this long after it started (it takes a
@@ -224,6 +224,7 @@ private:
 		u16 Attr;			// a printed line's
 		u16 Place;			// a printed line's: its pane's m_PlaceId then
 		u32 Key;			// a printed line's (Print): 0, or as its pane's last
+		unsigned Number;		// in the history: lines ever added before it
 		char Time[MaxTime];
 		char Source[MaxSource];
 		char Text[MaxText];
@@ -279,7 +280,8 @@ private:
 	template <typename TEmit> void WrapLine (const TPane &rPane, const TLine &rLine,
 						 TEmit Emit) const;
 	unsigned CountRows (const TPane &rPane, const TLine &rLine) const;
-	unsigned Oldest (const TPane &rPane) const;
+	bool IsKept (const TPane &rPane, const TLine &rLine) const;
+	TLine &AddHistory (const TLine &rLine);
 	void AddRow (TPane &rPane, const TCell *pRow);
 	void RedrawPane (unsigned nPane);
 	void RedrawLogPanes (void);
@@ -349,8 +351,15 @@ private:
 
 	TBlank m_Blank;				// (Blank: no scrolls, no freeze)
 
-	// the recent lines, for redrawing and paging back
+	// the recent lines, for redrawing and paging back: m_History's places in
+	// the order the lines came, the oldest first, and the pane each was
+	// printed to (0: the log). When it is full, the one with the most lines
+	// loses its oldest: a pane printed to for every note leaves the others'
 	TLine m_History[HistoryLines];
+	u16 m_Order[HistoryLines];
+	u8 m_OrderPane[HistoryLines];
+	unsigned m_nHistory;			// lines there
+	unsigned m_nPrinted[MaxPanes + 1];	// of them, those of each pane (0: the log)
 	unsigned m_nHistoryIn;			// lines ever added
 	unsigned m_nHistoryFloor;		// the lines before it are forgotten (Clear)
 	// each pane's place, kept while a layout has fewer panes: a line
