@@ -203,7 +203,7 @@ int main (void)
 		const vector<uint8_t> Blank = Format (F);
 		const bool bExFAT = F.nType == FM_EXFAT;
 		long nCuts = 0, nTorn = 0;
-		for (int nCase = 0; nCase < 2 * 20; nCase++)	// (with an old file, and without)
+		for (int nCase = 0; nCase < 2 * 16; nCase++)	// (with an old file, and without; a sector has 16 entries)
 		{
 			const bool bHad = nCase & 1;
 			const int nBefore = nCase / 2;

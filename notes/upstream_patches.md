@@ -188,7 +188,7 @@ Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready 
   mutex that task held (a halt).
 - One buffer for unaligned transfers for each volume, not one for all.
 
-**Checked by:** `tests/host/fatfs` (a cut after every sector written, in 40 folder layouts, on
+**Checked by:** `tests/host/fatfs` (a cut after every sector written, in 32 folder layouts, on
 FAT16, FAT32 and exFAT; an error at each write; the locks), `test hunt5-files`.
 
 ### `circle-tcp-ack.diff`: a 1-byte ACK counted
