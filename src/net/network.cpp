@@ -37,6 +37,7 @@ CNetwork::CNetwork (CMiniDexed *pSynth)
 	m_pNet (nullptr),
 	m_pNetDevice (nullptr),
 	m_WLAN (nullptr),
+	m_bFailed (false),
 	m_WPASupplicant (nullptr),
 	m_bNetworkReady (false),
 	m_bNetworkInit (false),
@@ -71,6 +72,13 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 		LOGERR ("The network is already started");
 		return false;
 	}
+	// (after a full reset of Lua: Circle's WLAN driver starts once only, and
+	// asserts the second time)
+	if (m_bFailed)
+	{
+		LOGERR ("The network did not start before: not tried again until a reboot");
+		return false;
+	}
 
 	TNetDeviceType NetDeviceType;
 	if (strcmp (pType, "wlan") == 0)
@@ -85,7 +93,10 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 		else
 		{
 			LOGERR ("Failed to initialize WLAN, maybe firmware files are missing?");
-			delete m_WLAN; m_WLAN = nullptr;
+			// (left as it is: deleted, the driver sends a command to a
+			// chip that never started, which halts or waits for ever)
+			m_WLAN = nullptr;
+			m_bFailed = true;
 			return false;
 		}
 	}
@@ -134,8 +145,9 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 	if (!m_pNet || !m_pNet->Initialize(false))
 	{
 		LOGERR ("Failed to initialize network subsystem");
-		delete m_pNet; m_pNet = nullptr;
-		delete m_WLAN; m_WLAN = nullptr;
+		m_pNet = nullptr;		// (both left as they are, as above)
+		m_WLAN = nullptr;
+		m_bFailed = true;
 		return false;
 	}
 	// WPASupplicant needs to be started after netdevice available

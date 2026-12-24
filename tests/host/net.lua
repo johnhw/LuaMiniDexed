@@ -20,7 +20,11 @@ local native = setmetatable({
 }, { __index = function() return function() return 1 end end })
 
 package.preload.native = function() return native end
-package.preload.sched = function() return { now = function() clock = clock + 1e5 return clock end } end
+local later                             -- what sched.after was given last
+package.preload.sched = function()
+  return { now = function() clock = clock + 1e5 return clock end,
+           after = function(_, fn) later = fn return {} end }
+end
 package.preload.mdns = function()
   return {
     probe = function(name) note("probe %s", name) return true end,
@@ -175,6 +179,27 @@ net.tick()
 check("the last one free", { "rtp 5004", "ftp 21 9000-9015", "telnet 23",
   "publish MiniDexed-Llama-a1b2c3d4 _apple-midi._udp 5004", "publish MiniDexed-Llama-a1b2c3d4 _ftp._tcp 21",
   "publish MiniDexed-Llama-a1b2c3d4 _telnet._tcp 23", "net.up MiniDexed-Llama-a1b2c3d4" })
+
+-- A network that does not start, or does not come up, is a problem
+native.md_net_start = function() return 0 end
+up { type = "wlan" }
+check("no Wi-Fi", { "warn Wi-Fi did not start (network.type): is it on this Pi, and its firmware in SD:firmware/?" })
+up {}
+check("no Ethernet device", { "warn the network did not start (network.type ethernet)" })
+native.md_net_start = nil               -- (1 again)
+up({}, function() link = false end)
+later()
+check("not up in time", { "warn no ethernet connection after 30 s: the cable, or no address given (DHCP)" })
+up {}
+did = {}
+later()
+check("up in time", {})
+settings.network.type = "wlan"
+native.md_net_ssid = function() return -1 end
+up({}, function() link = false end)
+later()
+check("no Wi-Fi settings file", { "warn Wi-Fi: no SD:wpa_supplicant.conf" })
+settings.network.type = "ethernet"
 
 print(failed == 0 and "net: all passed" or ("net: %d failed"):format(failed))
 os.exit(failed == 0 and 0 or 1)
