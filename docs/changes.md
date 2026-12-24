@@ -9,6 +9,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 **If you are upgrading:**
 
 - **MIDI:** a System Reset puts the tuning back to the settings'. On the DIN input it takes two within a second, as one alone may be noise on the line; over USB and the network one is enough, as before.
+- **The splash is off** at power on, so that a Pi with a monitor plays 1.5 s sooner. For the logo again, set `screen.splash = "SD:/pictures/logo.lua"`.
 - **Settings:** a value that lost its quotes, or a line above its section's table, is a problem now, and the file is not kept as the last good one. GPIO pins are 1 to 27: those only a Compute Module has are refused. The least `sound.sample_rate` is 22050, and the least `spi.clock_khz` 1000.
 - **Scripts:**
   - Each has globals of its own, kept while it is loaded again and cleared by a System Reset. Scripts that shared something through a global should `require` a module.
@@ -29,7 +30,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - **An operator's level as a modulation target** (`op1.gain` to `op6.gain`), and LFOs that start again at each note.
   - **The plate reverb sounds different:** it is modulated now, as it was always meant to be. Its LFOs never moved, so its tail stood still. Performances that use it (the default reverb) have a livelier tail.
 - **More notes again:** the engine plays a DX7 voice's notes in about two thirds of the time on a Pi 4, and starts each one in about half, with the same output, bit for bit (24 voices: 1.2 µs a note for each 64 samples, 1.9 µs before). With every effect on and every key struck at once, 64 TGs of 32 notes take about 80% of a Pi 4's time, where they took all of it. It is for notes on the DX7's own algorithms and sine; other waves and algorithms cost what they did.
-- **Quicker to start:** a Pi 4 plays about 1.4 s sooner, about 5 s after a reset, with newer Raspberry Pi firmware on the card (`start4*.elf`, `fixup4*.dat` and the `bcm2711` files). If you upgrade by copying only the kernel, copy these too. The other models have the firmware they had.
+- **Quicker to start:** a Pi 4 plays about 1.4 s sooner, about 5 s after a reset, with newer Raspberry Pi firmware on the card (`start4*.elf`, `fixup4*.dat` and the `bcm2711` files). If you upgrade by copying only the kernel, copy these too. The other models have the firmware they had. (Boot times given for earlier versions left out the Pi's own first 5.7 s.)
 - **Recording:**
   - **The output recorded to memory** as it plays, and saved as a WAV file (32-bit float, or 16-bit) to the card or a USB drive (FAT32 or exFAT, mounted when plugged in). Once (start and stop) or loop (always recording: a save keeps the last minutes). The sound waits while the file is written, about 2 s a minute on a card with large clusters, and the MIDI activity light stays on ([Recording](configuring.md#recording)).
   - **Beside each WAV:** a MIDI file of what came in and what each TG played, timed to fit it, and the performance as it was when the recording started. `record.source = "dry"` records the TGs before the effects.

@@ -265,7 +265,7 @@ example scripts (`examples/`) and the source of every built-in Lua module
 | `boards/` | Presets for known boards (`luaminidexed.lua`: the card's own hardware) |
 | `lua/library/` | The example scripts, which performances and settings can load (the HDMI dashboard among them) |
 | `lua/scripts/` | Yours: scripts loaded at every boot (make the folder) |
-| `pictures/` | Pictures for the HDMI screen (the splash) |
+| `pictures/` | Pictures for the HDMI screen (the logo, for `screen.splash`) |
 | `tools/` | `ini2lua.py` and `schema.json`, to convert an older card (below) |
 | `getsysex.sh` | Fetches voice banks, on a computer |
 | `firmware/`, `wpa_supplicant.conf` | Wi-Fi: the firmware, and your network (to fill in) |

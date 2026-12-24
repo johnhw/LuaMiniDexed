@@ -102,7 +102,7 @@ Its speed, latency and boot time are in `performance.md`; what has not been trie
   `reverb.dattorro.size` 1.5, predelay 50; the delay at level 0.8, tone 10000, feedback 0.5; the
   chorus at level 0.6. A sustained voice hides the effects; an electric piano or a harp shows them.
 - **Overnight:** Lua's memory steady, no faults. Every performance of a full card loads.
-- **On a real monitor:** the splash, the dashboard and its indicators.
+- **On a real monitor:** the splash (then on by default), the dashboard and its indicators.
 - **`boot.mode`:** `readonly` and `iron` last through reboots and a crash with no block written to
   the card; telnet, FTP and serial MIDI each opened it for one boot. In `iron` a keyboard and a pad
   taken away came back.

@@ -425,7 +425,7 @@ screen.fps = 30            -- frames a second
 screen.budget_us = 4000    -- the most a frame may spend drawing; the rest waits
 screen.margin_x = 4        -- columns kept clear at the left and right
 screen.margin_y = 2        -- rows kept clear at the top and bottom
-screen.splash = "SD:/pictures/logo.lua"   -- the picture shown at power on ("": none)
+screen.splash = ""         -- a picture shown at power on, "SD:/pictures/logo.lua" say ("": none)
 screen.splash_white_ms = 0     -- how long the screen stays white before the fade
 screen.splash_fade_ms = 1000   -- how long it takes to fade in from white
 screen.splash_ease = 2     -- the fade's curve: 1 even, 2 or 3 slow at first
@@ -436,15 +436,15 @@ screen.theme = ""          -- the panels' colours: plain, midnight, neon or embe
 screen.blank_after_ms = 0  -- black after this long with no input (0: never)
 ```
 
-At power on the screen shows the splash picture by itself, centred across the screen,
-fading in from pure white. Many monitors take a few seconds to show a picture after the
+With `screen.splash = "SD:/pictures/logo.lua"` (the logo, on the release's card) or a picture
+of your own, the screen shows it by itself at power on, centred across the screen, fading in
+from pure white. There is none by default, as the synth waits for it. Many monitors take a few seconds to show a picture after the
 Pi starts sending one, and can miss the splash: `splash_white_ms` holds the screen white
 for that long first (5000 is plenty for most), and delays the sound by as much. The fade eases in: after a fraction t of `splash_fade_ms`,
 the picture has t to the power `splash_ease` of its own colour. The picture is then held
 for `splash_ms`. The boot waits for the splash, and the sound starts only after it,
-so with the defaults the synth is ready about 1.5 s later than without one. A full
-reset does not show it again. Set `screen.splash = ""` for no splash (from the next
-boot; left out, the setting is the logo).
+so the synth is ready about 1.5 s later than without one. A full reset does not show it
+again.
 
 With a screen, the boot loads a **dashboard**: the script `screen.dashboard` names, from
 `SD:/lua/library/` (else `SD:/lua/scripts/`), which lays the screen out. The default,

@@ -163,7 +163,8 @@ session and is not kept on the card (the user's decision).
 ## The splash
 
 The kernel calls `screen.boot_splash()` before the sound starts, and `md_screen_fade` fades
-the picture in from white. The sound waits for it: the user's call. It runs only at power
+the picture in from white. The sound waits for it, so it is off by default since lua-1.6
+(both the user's calls). It runs only at power
 on, before the scripts, so a picture is capped in size and instructions.
 `screen.splash_white_ms` holds white first, for a monitor slow to show a signal.
 

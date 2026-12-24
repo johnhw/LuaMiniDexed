@@ -112,6 +112,8 @@ the others with the release's settings and performance.
 
 - **The Pi cannot see its first 4 s:** its clock starts after the boot ROM and the EEPROM's
   bootloader. The console's `boot` counts from there; `boottime.py` times the rest from a PC.
+- **Every boot time given up to lua-1.5** (0.80 s for lua-1.5, 4.4 s to 0.79 s in December 2026)
+  **is the Pi's clock only,** not the true boot: with that firmware, add about 5.7 s.
 - **The firmware:** `start4cd.elf` (what `gpu_mem=16` loads) of 11 December 2026 saves 1.43 s,
   measured in normal boots and in trial ones. Raspberry Pi's log names a 100 ms wait at each
   start of the card taken out, quicker card reads, and the cameras and the Wi-Fi reset done in
@@ -126,7 +128,7 @@ the others with the release's settings and performance.
 - **The performance is applied whole** before the main loop starts, with no fade, and only to
   the TGs that play. What it need not wait for comes after it: the banks' list, the learnt
   CCs, the dashboard, uploads cut short, the recorder.
-- **With a monitor** the splash comes first, 1.5 s of it (`screen.splash`).
+- **A splash** (`screen.splash`, off by default since lua-1.6) adds 1.5 s with a monitor.
 - **Lua's collector** hardly runs until the start is over (`StartPause`): 5 ms of the modules' load.
 - **The card is slow to read,** 0.23 ms a 512-byte sector, and every name is looked for from the
   root. `circle-fatfs-cache.diff` keeps 1024 sectors (90 ms less), and

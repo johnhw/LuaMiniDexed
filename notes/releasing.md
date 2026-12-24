@@ -30,7 +30,7 @@ BRANCH below: now `main`):
    3. **Boot time:** with the release's card, after a cold boot (power off and on, not a
       reset), the console's `boot` command gives the boot's marks; the time is that of the
       start-up performance applied (Pi 4, with the release's card files). Aim for about
-      700-800 ms (0.80 s on 18 December 2026). **Over 1 s: stop the release** and find out
+      800-850 ms (0.80 s on 18 December 2026, 0.85 s on the 24th). **Over 1 s: stop the release** and find out
       what is slower (compare the marks with the last release's) before going on.
       `boot` does not see what comes before the Pi's clock starts (4.2 s of it):
       `tests/hw/boottime.py` times it all, from the reset (5.0 s on 24 December 2026).
@@ -48,7 +48,7 @@ BRANCH below: now `main`):
 
       - FTP and telnet;
       - **the HDMI screen** (a monitor on HDMI0, the card's `config.txt` as released):
-        the splash, then the dashboard at boot; its Stats indicators (a DAC, an
+        the dashboard at boot (and the splash, with `screen.splash` set); its Stats indicators (a DAC, an
         encoder once turned, an LCD); the menus from a PC keyboard (a value changed,
         undone, F1's help); the console and Shift+Page Up/Down on the log;
         `screen_off`/`screen_on`; the sound from the monitor (`sound.also_hdmi`) and the
@@ -133,7 +133,7 @@ name then gets the commit's hash, for test builds. It works in this order:
    - our **template** `wpa_supplicant.conf` (`src/config/`; Wi-Fi waits until its `my-ssid` is
      changed). Never use the one in `~/build/hw-cache`, which holds a real network's password;
    - `lua/library/` with the example scripts (the dashboard `hdmilayout` among them,
-     for `screen.dashboard`), and `pictures/` (the splash).
+     for `screen.dashboard`), and `pictures/` (the logo, for `screen.splash`).
 
    Voice banks are left out, as in CI: `getsysex.sh` fetches them. This is decided, for
    licensing: they are Yamaha's factory cartridges, not licensed for redistribution. It

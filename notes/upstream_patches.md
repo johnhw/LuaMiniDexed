@@ -175,7 +175,8 @@ there is one (never, as Circle is built).
 
 **Why:** boot time. Together with `NO_CALIBRATE_DELAY`, the kernel's own start-up before
 Lua went from 0.81 s to 0.05 s on a Pi 4. The start-up performance became ready at
-1.23 s after reset instead of 1.96 s.
+1.23 s on the Pi's clock instead of 1.96 s (it starts seconds after the reset:
+`performance.md`, The boot).
 
 **Checked by:** boot marks (`SD:/bootmarks.txt`) on the Pi 4.
 
