@@ -51,6 +51,12 @@
 --   scripts.loaded                name -> { name, from, source, exports,
 --                                 since, previous }
 --   scripts.errors                name -> the last error loading it or since
+--   scripts.globals               name -> the script's own globals: what it
+--                                 sets without local (kept when it is loaded
+--                                 again, not by a reset); it reads the
+--                                 real ones too
+--   scripts.restore_globals()     Lua's own globals and MiniDexed's as the boot
+--                                 had them (midi.ResetSteps)
 --   scripts.files()               the names of the scripts in M.Dir, sorted
 --   scripts.valid_name(name)      true if name will do for a script (1-32
 --                                 letters, digits, _ and -)
@@ -183,6 +189,7 @@ local loaded = {}               -- name -> { name, from, source, exports, since,
 local order = {}                -- names, in load order
 M.loaded = loaded
 M.errors = {}                   -- name -> the last error loading it or since
+M.globals = {}                  -- name -> its globals (its functions' environment)
 
 local function clock() return tonumber(native.md_clock_us()) end
 
@@ -269,6 +276,10 @@ M.compile = compile
 -- Runs a compiled script as its owner: true, or nil and the error (what it
 -- hooked in is released)
 local function run(name, chunk, source, from)
+  -- (a forgotten local, "type = 'saw'", was every module's type too: RT-5)
+  local env = M.globals[name] or setmetatable({}, { __index = _G })
+  M.globals[name] = env
+  setfenv(chunk, env)
   local ok, result = hooks.as(name, chunk, name)   -- (from a handler or task: still its own)
   if not ok then
     release(name)
@@ -278,6 +289,18 @@ local function run(name, chunk, source, from)
        exports = type(result) == "table" and result or nil }
   order[#order + 1] = name
   return true
+end
+
+-- What the globals were as the scripts first loaded. A script has globals of its
+-- own (run), but the console, or a _G.next = 1, can still set these, which
+-- every module reads
+local standard = {}
+local pairs, rawset, real = pairs, rawset, _G
+local function keep_globals()
+  for k, v in pairs(real) do standard[k] = v end
+end
+function M.restore_globals()
+  for k, v in pairs(standard) do rawset(real, k, v) end
 end
 
 local function failure(name, err)
@@ -833,6 +856,7 @@ config.on_change({ "lua.script_sysex", "lua.script_sysex_network" }, M.configure
 
 function M.start(cfg)
   M.configure(cfg)
+  keep_globals()
   if native.safe then
     log("safe mode: the scripts in %s are not loaded", M.Dir)
   elseif cfg.lua.scripts then
@@ -855,6 +879,7 @@ function M.reset()
   end
   outgoing, transfer = nil, nil
   for i = #order, 1, -1 do M.unload(order[i]) end
+  M.globals = {}
   local count = M.boot_loads and M.load_all() or 0
   log("reset: the scripts as at boot (%d loaded)", count)
   for slot, want in pairs(again) do

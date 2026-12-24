@@ -792,6 +792,7 @@ M.stop_demo = stop_demo
 -- A module (or SD:/lua/startup.lua) may add its own; a script uses the
 -- midi.panic hook, which goes with the script.
 M.ResetSteps = {
+  { "globals", function() scripts.restore_globals() end },      -- (first: the rest reads them)
   { "unmute", function()                -- muted (actions.lua): heard again
     if S.muted() then S.mute(false) end
   end },
