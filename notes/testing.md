@@ -127,5 +127,12 @@ Its speed, latency and boot time are in `performance.md`.
   effects; an electric piano or a harp shows them.
 - **Overnight:** Lua's memory steady, no faults. Every performance of a full card loads.
 - **On a real monitor:** the splash, the dashboard and its indicators.
+- **`boot.mode`** (24 December 2026), asked for one boot, then in the settings: `readonly` and
+  `iron` last through reboots and a crash (its reason kept) with no block written to the
+  card; FTP and a save say why they fail. A request over Telnet, FTP and serial MIDI each
+  opened the card for one boot. In `iron` a USB keyboard and a gamepad taken away came back
+  after `boot.usb_settle`, and the pad was ignored once it was made unknown. (Nobody was at the
+  Pi: the hub's port power switched, and Circle's `RemoveDeviceAt` called, from Lua over
+  Telnet, at the addresses in the kernel's map.)
 
 What has not been tried, on the Pi or at all, is in `open.md`.

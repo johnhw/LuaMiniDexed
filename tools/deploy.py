@@ -292,7 +292,7 @@ def console_reboot(ip, mode):
 	"""Reboots over the console (a Pi without FTP: boot.mode iron)"""
 	port = os.environ.get("MINIDEXED_SERIAL") or f"tcp:{ip}"
 	r = subprocess.run([sys.executable, os.path.join(HERE, "hwconsole.py"), "-p", port, "send",
-			    "-t", "2", "reboot " + mode], check=False)
+			    "-t", "2", "reboot " + mode if mode else "reboot"], check=False)
 	if r.returncode != 0:
 		sys.exit("deploy: neither FTP nor the console answered: not rebooted")
 
@@ -432,7 +432,7 @@ def main():
 	if a.cmd == "try":
 		try_kernel(a)
 		return
-	if a.cmd == "reboot" and a.mode:
+	if a.cmd == "reboot":
 		try:
 			ftp = connect(a.ip, a.port)
 		except OSError:
@@ -496,8 +496,6 @@ def main():
 		ftp.cwd(remote(a.remote))
 		ftp.retrlines("LIST")
 		close(ftp)
-	elif a.cmd == "reboot":
-		reboot(ftp)
 
 
 if __name__ == "__main__":

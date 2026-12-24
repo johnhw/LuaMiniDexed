@@ -25,10 +25,12 @@ done; the commit says how. How things came to be is in `history.md`.
   table slots were sized on a Pi 4 only.
 - **The screen with a PC keyboard:** the menus, the console and paging.
 - **Displays and controls:** the I2C and SPI displays with the quicker drivers
-  (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`), encoders, the reset button.
+  (`circle-hd44780-fast.diff`, `circle-ssd1306-changes.diff`), encoders, the reset button
+  (and holding it on, or at power on, to open a locked card).
 - **MIDI in** over USB, RTP and UDP; RTP on a network that reorders packets.
 - **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
-  in a save, an empty card reader.
+  in a save, an empty card reader, a write to one while the SD card is locked
+  (`boot.mode`: done in QEMU).
 - **`sdfast=1`** on .233: a card that failed at 50 MHz there could not be recovered with
   nobody at the Pi.
 - **The CPU guard on a hot or overloaded Pi.** Still to do with `load.sh`: a load past 90% of
