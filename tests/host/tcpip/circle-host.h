@@ -185,6 +185,7 @@ FRESULT f_write (FIL *, const void *, UINT, UINT *);
 FRESULT f_stat (const char *, FILINFO *);
 FRESULT f_unlink (const char *);
 FRESULT f_rename (const char *, const char *);
+FRESULT f_replace (const char *, const char *);
 static inline FRESULT f_close (FIL *) { return FR_OK; }
 static inline FRESULT f_mkdir (const char *) { return FR_OK; }
 static inline FRESULT f_opendir (DIR *, const char *) { return FR_OK; }

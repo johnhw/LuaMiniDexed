@@ -217,3 +217,10 @@ FRESULT f_rename (const char *pFrom, const char *pTo)
 	g_Disk.erase (pFrom);
 	return FR_OK;
 }
+
+FRESULT f_replace (const char *pFrom, const char *pTo)
+{
+	if (!g_Disk.count (pFrom)) return FR_NO_FILE;
+	g_Disk.erase (pTo);
+	return f_rename (pFrom, pTo);
+}

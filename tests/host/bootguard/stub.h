@@ -35,6 +35,9 @@ struct TEnded { bool bRebooted; };
 [[noreturn]] void reboot (void);
 [[noreturn]] void halt (void);
 extern void (*g_pHaltHook) (void);
+static void (*g_pPanicHook) (void) __attribute__ ((unused));
+struct CSoundBaseDevice { static void SilenceAll (void) {} };
+static inline bool ff_mutex_busy (int) { return false; }
 extern char g_LastPanic[160];
 #define LEAVE_QEMU_ON_HALT		// (no watchdog registers)
 

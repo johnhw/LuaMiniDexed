@@ -797,14 +797,9 @@ M.Derived = {
         or (platform.BlockFrames or Pi1.BlockFrames) * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
       local size = math.floor(sound.chunk_size / unit + 0.5) * unit
       size = math.min(math.max(size, unit), math.floor(M.row("sound.chunk_size").max / unit) * unit)
-      -- (one core plays one channel: two chunks of it are the device's
-      -- queue, which Circle asserts to be a second at most)
-      local most = platform.MultiCore and size or math.floor(sound.sample_rate / 2 / unit) * unit
-      if size > most then
-        warnings[#warnings + 1] = ("sound.chunk_size: %d is over half a second at %d Hz: %d is used")
-          :format(sound.chunk_size, sound.sample_rate, most)
-        sound.chunk_size = most
-      elseif size ~= sound.chunk_size then
+      -- (Circle asserts that the device's queue, two chunks, is a second at
+      -- most: the most frames at the least rate are)
+      if size ~= sound.chunk_size then
         warnings[#warnings + 1] = ("sound.chunk_size: %d is not a multiple of %d: %d is used")
           :format(sound.chunk_size, unit, size)
         sound.chunk_size = size
