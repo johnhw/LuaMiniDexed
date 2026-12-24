@@ -108,6 +108,11 @@ what a file means) is Lua's.
 - Lua's memory is capped below C++'s heap; running out restarts the Pi cleanly.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
   one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
+- What fails is quiet. A panic or a halt silences every sound output before anything else,
+  and so does core 1 when core 0 hangs with its interrupts off (the DMA would play the last
+  5 ms round and round: `circle-sound-unstuck.diff`). A reboot on purpose fades the output
+  out. A TG whose sound is no longer a number starts from silence alone
+  (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees.
 - The boot-loop guard (`support/bootguard.h`): a halt restarts the Pi after 2 s, its
   message kept in the boot record on the card. Boots that do not last 60 s are counted,
   and the next is a safe boot (`config.lua`): after 2 of them level 1, the last good

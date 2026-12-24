@@ -24,6 +24,7 @@
 //   * Every halt (an assert, a panic, an exception, abort, out of memory,
 //     a failed start) restarts the Pi 2 s later (Circle's halt hook), the
 //     panic screen seen meanwhile; its message is written to the boot record.
+//     The sound is silenced first of all (circle-sound-unstuck.diff).
 //   * The boot record (RecordFile: 512 bytes in a folder, never in the
 //     card's root; rewritten in place, its sectors written directly at a
 //     halt) counts the boots that did not get to StableSeconds of running.
