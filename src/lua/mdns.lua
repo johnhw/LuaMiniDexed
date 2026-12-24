@@ -6,10 +6,12 @@
 --
 --   mdns.publish(name, "_http._tcp", 80, "path=/")   true, or nil and why; the last
 --                             argument: its TXT records, a line each (or nil)
---                             (a script's goes when it is unloaded)
+--                             (a script's goes when it is unloaded). Before the
+--                             network is up, it waits for it
 --   mdns.unpublish(name)      the caller's services of that name: a goodbye, so
 --                             that they go from the other hosts' lists at once
 --   mdns.goodbye()            every service (net.goodbye, before a reboot)
+--   mdns.up()                 the network is up (net.lua): what waits is announced
 --
 -- The host's name (without ".local"):
 --
@@ -166,7 +168,8 @@ end
 
 -- What a message says of the host's name key (M.key): asked (a query for its
 -- address), other (an address for it that is not own, four bytes, and no
--- goodbye). nil: malformed
+-- goodbye, and no query: a probe of another's carries the one it would like,
+-- and is answered: RFC 6762, 8.2). nil: malformed
 function M.scan(msg, key, own)
   if #msg < 12 then return nil end
   local query = byte(msg, 3) < 128
@@ -186,7 +189,7 @@ function M.scan(msg, key, own)
     if not i or i + 9 > #msg then return nil end
     local size = word(msg, i + 8)
     if i + 9 + size > #msg then return nil end
-    if same and word(msg, i) == A and size == 4 and msg:sub(i + 4, i + 7) ~= "\0\0\0\0"
+    if same and not query and word(msg, i) == A and size == 4 and msg:sub(i + 4, i + 7) ~= "\0\0\0\0"
        and msg:sub(i + 10, i + 13) ~= own then
       other = true
     end
@@ -219,8 +222,8 @@ local function announce(s, gone)
   return send(M.announcement(s, host or s.name, own_ip(), gone))
 end
 
+-- (always: what is not read stays in the socket's queue)
 local function read(now)
-  if not (host or (probing and probing.state == "running")) then return end
   local own = own_ip()
   local own_bytes = ip_bytes(own)
   for _ = 1, M.PerPoll do
@@ -268,6 +271,7 @@ end
 
 local function open()
   if socket then return true end
+  if native.md_net_running() == 0 then return nil, "the network is not up" end
   local handle = native.md_udp_open(Port)
   if handle < 0 then return nil, "UDP port " .. Port .. " cannot be opened" end
   socket = handle
@@ -308,7 +312,9 @@ end
 
 function M.publish(name, kind, port, text)
   local s = { name = name, type = kind, port = port, text = text, owner = hooks.owner_now() }
-  local ok, why = open()
+  local waits = not socket and native.md_net_running() == 0     -- (M.up)
+  local ok, why = true, nil
+  if not waits then ok, why = open() end
   if ok and #M.announcement(s, host or name, 0) >= MaxSend then ok, why = nil, "too long" end
   if ok then
     table.insert(services, 1, s)
@@ -333,6 +339,10 @@ function M.unpublish(name)
 end
 
 hooks.on_release("mdns", function(owner) withdraw(owner) end)
+
+function M.up()
+  if services[1] and open() then announce_soon() end
+end
 
 function M.goodbye()
   for _, s in ipairs(services) do announce(s, true) end

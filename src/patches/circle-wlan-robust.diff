@@ -1,0 +1,323 @@
+diff --git a/addon/wlan/bcm4343.cpp b/addon/wlan/bcm4343.cpp
+index 1432685..e6dfbc0 100644
+--- a/addon/wlan/bcm4343.cpp
++++ b/addon/wlan/bcm4343.cpp
+@@ -118,6 +118,14 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
+ {
+ 	//hexdump (pBuffer, nLength, "wlantx");
+ 
++	// MiniDexed: the chip takes none (not joined, or gone): dropped, without a
++	// word (which syslog would send as another)
++	assert (s_EtherDevice.oq != 0);
++	if (s_EtherDevice.oq->nelem >= 500)
++	{
++		return TRUE;
++	}
++
+ 	Block *pBlock = allocb (nLength);
+ 	assert (pBlock != 0);
+ 
+@@ -126,7 +134,6 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
+ 	memcpy (pBlock->wp, pBuffer, nLength);
+ 	pBlock->wp += nLength;
+ 
+-	assert (s_EtherDevice.oq != 0);
+ 	qpass (s_EtherDevice.oq, pBlock);
+ 
+ 	if (waserror ())
+@@ -316,13 +323,19 @@ void CBcm4343Device::DumpStatus (void)
+ void CBcm4343Device::FrameReceived (const void *pBuffer, unsigned nLength)
+ {
+ 	assert (s_pThis != 0);
+-	s_pThis->m_RxQueue.Enqueue (pBuffer, nLength);
++	if (0 < nLength && nLength <= FRAME_BUFFER_SIZE)	// (MiniDexed: from the air)
++	{
++		s_pThis->m_RxQueue.Enqueue (pBuffer, nLength);
++	}
+ }
+ 
+ void CBcm4343Device::ScanResultReceived (const void *pBuffer, unsigned nLength)
+ {
+ 	assert (s_pThis != 0);
+-	s_pThis->m_ScanResultQueue.Enqueue (pBuffer, nLength);
++	if (0 < nLength && nLength <= FRAME_BUFFER_SIZE)	// (MiniDexed: from the air)
++	{
++		s_pThis->m_ScanResultQueue.Enqueue (pBuffer, nLength);
++	}
+ }
+ 
+ void CBcm4343Device::OpenNetEventHandler (ether_event_type_t Type,
+diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
+index 276dbad..f7e1ae3 100644
+--- a/addon/wlan/ether4330.c
++++ b/addon/wlan/ether4330.c
+@@ -200,6 +200,7 @@ struct Ctlr {
+ 	ulong	socramsize;
+ 	ulong	rambase;
+ 	short	reqid;
++	volatile int rxerrors;	/* MiniDexed: in a row (rproc) */
+ 	uchar	fcmask;
+ 	uchar	txwindow;
+ 	uchar	txseq;
+@@ -318,6 +319,7 @@ static void wlscanresult(Ether*, uchar*, int);
+ static void wlsetvar(Ctlr*, char*, void*, int);
+ static void etherbcmscan(void *a, uint secs);
+ static void callevhndlr(Ctlr*, ether_event_type_t, const ether_event_params_t *);
++static void linkdown(Ctlr*);
+ 
+ static uchar*
+ put2(uchar *p, short v)
+@@ -1263,16 +1265,34 @@ intwait(Ctlr *ctlr, int wait)
+ 	poperror();
+ }
+ 
++/* MiniDexed: with an end: a chip that is gone reads as anything */
++static void
++waitframe(ulong reg)
++{
++	int i;
++
++	for(i = 0; i < 1000 && cfgr(reg+1); i++)
++		;
++	for(i = 0; i < 1000 && cfgr(reg); i++)
++		;
++}
++
+ static Block*
+ wlreadpkt(Ctlr *ctl)
+ {
+-	Block *b;
++	Block *b, *new;
+ 	Sdpcm *p;
+-	int len, lenck;
++	int len, lenck, bad;
+ 
+-	b = allocb(2048);
++	new = b = allocb(2048);
+ 	p = (Sdpcm*)b->wp;
++	bad = 0;
+ 	qlock(&ctl->pktlock);
++	if(waserror()){			/* (MiniDexed) */
++		freeb(new);
++		qunlock(&ctl->pktlock);
++		nexterror();
++	}
+ 	for(;;){
+ 		packetrw(0, b->wp, sizeof(*p));
+ 		len = p->len[0] | p->len[1]<<8;
+@@ -1285,11 +1305,10 @@ wlreadpkt(Ctlr *ctl)
+ 		if(lenck != (len ^ 0xFFFF) ||
+ 		   len < sizeof(*p) || len > 2048){
+ 			print("ether4330: wlreadpkt error len %.4x lenck %.4x\n", len, lenck);
++			if(++bad == 10)
++				error(Eio);
+ 			cfgw(Framectl, Rfhalt);
+-			while(cfgr(Rfrmcnt+1))
+-				;
+-			while(cfgr(Rfrmcnt))
+-				;
++			waitframe(Rfrmcnt);
+ 			continue;
+ 		}
+ 		if(len > sizeof(*p))
+@@ -1297,6 +1316,7 @@ wlreadpkt(Ctlr *ctl)
+ 		b->wp += len;
+ 		break;
+ 	}
++	poperror();
+ 	qunlock(&ctl->pktlock);
+ 	return b;
+ }
+@@ -1346,12 +1366,13 @@ txstart(Ether *edev)
+ 		if(iodebug) dump("send", b->rp, len);
+ 		qlock(&ctl->pktlock);
+ 		if(waserror()){
+-			if(iodebug) print("halt frame %x %x\n", cfgr(Wfrmcnt+1), cfgr(Wfrmcnt+1));
+-			cfgw(Framectl, Wfhalt);
+-			while(cfgr(Wfrmcnt+1))
+-				;
+-			while(cfgr(Wfrmcnt))
+-				;
++			freeb(b);
++			/* MiniDexed: an error here left the lock held */
++			if(!waserror()){
++				cfgw(Framectl, Wfhalt);
++				waitframe(Wfrmcnt);
++				poperror();
++			}
+ 			qunlock(&ctl->pktlock);
+ 			nexterror();
+ 		}
+@@ -1378,6 +1399,18 @@ rproc(void *a)
+ 
+ 	edev = a;
+ 	ctl = edev->ctlr;
++	/* MiniDexed: an error (three tries failed) halted the Pi: there was
++	   nothing to catch it. Tried again, less and less often */
++	while(waserror()){
++		if(ctl->rxerrors < 60)
++			ctl->rxerrors++;
++		if(ctl->rxerrors == 5){
++			print("ether4330: the chip does not answer\n");
++			linkdown(ctl);
++			callevhndlr(ctl, ether_event_disassoc, 0);
++		}
++		tsleep(&up->sleep, return0, nil, ctl->rxerrors*1000);
++	}
+ 	flowstart = 0;
+ 	for(;;){
+ 		if(flowstart){
+@@ -1390,6 +1423,7 @@ rproc(void *a)
+ 			intwait(ctl, 1);
+ 			continue;
+ 		}
++		ctl->rxerrors = 0;
+ 		p = (Sdpcm*)b->rp;
+ 		if(p->window != ctl->txwindow || p->fcmask != ctl->fcmask){
+ 			lock(&ctl->txwinlock);
+@@ -1411,7 +1445,7 @@ rproc(void *a)
+ 			if(BLEN(b) < sizeof(Sdpcm) + sizeof(Cmd))
+ 				break;
+ 			q = (Cmd*)(b->rp + sizeof(*p));
+-			if((q->id[0] | q->id[1]<<8) != ctl->reqid)
++			if((q->id[0] | q->id[1]<<8) != (ushort)ctl->reqid || ctl->rsp != nil)
+ 				break;
+ 			ctl->rsp = b;
+ 			wakeup(&ctl->cmdr);
+@@ -1639,7 +1673,8 @@ bcmevent(Ctlr *ctl, uchar *p, int len)
+ 	case 26:	/* E_SCAN_COMPLETE */
+ 		break;
+ 	case 69:	/* E_ESCAN_RESULT */
+-		wlscanresult(ctl->edev, p + 48, len - 48);
++		if(len > 48)
++			wlscanresult(ctl->edev, p + 48, len - 48);
+ 		break;
+ 	default:
+ 		if(status){
+@@ -1662,7 +1697,7 @@ waitjoin(Ctlr *ctl)
+ {
+ 	int n;
+ 
+-	sleep(&ctl->joinr, joindone, ctl);
++	tsleep(&ctl->joinr, joindone, ctl, 20000);	/* MiniDexed: a limit (0: an error) */
+ 	n = ctl->joinstatus;
+ 	ctl->joinstatus = 0;
+ 	return n - 1;
+@@ -1674,10 +1709,24 @@ cmddone(void *a)
+ 	return ((Ctlr*)a)->rsp != nil;
+ }
+ 
++/* MiniDexed: the main loop sends commands too (mDNS's group): no wait
++   without an end */
++static void
++tqlock(QLock *l, unsigned msecs)
++{
++	unsigned start;
++
++	start = m->ticks;
++	while(!canqlock(l))
++		if(m->ticks-start > msecs*HZ/1000)
++			error("ether4330: busy");
++}
++
+ static void
+ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+ {
+-	Block *b;
++	Block * volatile b;		/* (volatile: changed after waserror) */
++	volatile int locked;
+ 	Sdpcm *p;
+ 	Cmd *q;
+ 	int len, tlen;
+@@ -1688,14 +1737,25 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+ 		tlen = MAX(dlen, rlen);
+ 	len = sizeof(Sdpcm) + sizeof(Cmd) + tlen;
+ 	b = allocb(len);
+-	qlock(&ctl->cmdlock);
++	locked = 0;
+ 	if(waserror()){
+-		freeb(b);
+-		qunlock(&ctl->cmdlock);
++		if(b != nil)
++			freeb(b);
++		if(locked > 1)
++			qunlock(&ctl->pktlock);
++		if(locked > 0)
++			qunlock(&ctl->cmdlock);
+ 		nexterror();
+ 	}
++	tqlock(&ctl->cmdlock, 3000);
++	locked = 1;
++	if(ctl->rsp != nil){		/* (late, for one given up) */
++		freeb(ctl->rsp);
++		ctl->rsp = nil;
++	}
+ 	memset(b->wp, 0, len);
+-	qlock(&ctl->pktlock);
++	tqlock(&ctl->pktlock, 1000);
++	locked = 2;
+ 	p = (Sdpcm*)b->wp;
+ 	put2(p->len, len);
+ 	put2(p->lenck, ~len);
+@@ -1720,14 +1780,17 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+ 	if(iodebug) dump("cmd", b->rp, len);
+ 	packetrw(1, b->rp, len);
+ 	ctl->txseq++;
++	locked = 1;
+ 	qunlock(&ctl->pktlock);
+ 	freeb(b);
+ 	b = nil;
+-	USED(b);
+-	sleep(&ctl->cmdr, cmddone, ctl);
++	tsleep(&ctl->cmdr, cmddone, ctl, 2000);
+ 	b = ctl->rsp;
+ 	ctl->rsp = nil;
+-	assert(b != nil);
++	if(b == nil){
++		++ctl->reqid;		/* (its reply is no one's now) */
++		error("ether4330: no answer to a command");
++	}
+ 	p = (Sdpcm*)b->rp;
+ 	q = (Cmd*)(b->rp + p->doffset);
+ 	if(q->status[0] | q->status[1] | q->status[2] | q->status[3]){
+@@ -1738,8 +1801,8 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
+ 	if(!write)
+ 		memmove(res, q + 1, rlen);
+ 	freeb(b);
+-	qunlock(&ctl->cmdlock);
+ 	poperror();
++	qunlock(&ctl->cmdlock);
+ }
+ 
+ static void
+@@ -2599,7 +2662,11 @@ etherbcmshutdown(Ether*edev)
+ 
+ 	ctlr = edev->ctlr;
+ 	qlock(&ctlr->alock);
+-	wlcmdint(ctlr, 3, 0);		/* DOWN */
++	/* MiniDexed: not if it never came up (no firmware): nothing answers */
++	if(ctlr->edev != nil && !waserror()){
++		wlcmdint(ctlr, 3, 0);		/* DOWN */
++		poperror();
++	}
+ 	qunlock(&ctlr->alock);
+ 
+ 	sdioreset();
+diff --git a/addon/wlan/p9proc.cpp b/addon/wlan/p9proc.cpp
+index 8373507..817061d 100644
+--- a/addon/wlan/p9proc.cpp
++++ b/addon/wlan/p9proc.cpp
+@@ -212,7 +212,12 @@ struct error_stack_t *get_error_stack (void)
+ 		(struct error_stack_t *) pTask->GetUserData (TASK_USER_DATA_ERROR_STACK);
+ 	if (errstack == 0)
+ 	{
+-		errstack = &up->errstack;
++		// MiniDexed: one of its own (the net task and the main loop shared
++		// up's: an error in one went on in the other)
++		errstack = new error_stack_t;
++		assert (errstack != 0);
++		errstack->stackptr = ERROR_STACK_SIZE;
++		pTask->SetUserData (errstack, TASK_USER_DATA_ERROR_STACK);
+ 	}
+ 
+ 	return errstack;

@@ -33,6 +33,7 @@ package.preload.mdns = function()
     conflict = function() local c = conflict conflict = false return c end,
     publish = function(name, kind, port) note("publish %s %s %d", name, kind, port) return true end,
     unpublish = function(name) note("unpublish %s", name) end,
+    up = function() end,
   }
 end
 package.preload.config = function() return { current = settings, default = function() return "" end } end
@@ -138,19 +139,26 @@ check("the name chosen", { "publish MiniDexed-Llama _apple-midi._udp 5004",
   "publish MiniDexed-Llama _ftp._tcp 21", "publish MiniDexed-Llama _telnet._tcp 23", "net.up MiniDexed-Llama" })
 
 -- Lua reset with the network up: a name chosen again, and the services
--- published under it, but not started again
+-- published under it, but not started again; "net.up" for the new scripts
 native.md_net_state = function() return 7 end
 up {}
 check("after a Lua reset", { "probe MiniDexed", "publish MiniDexed _apple-midi._udp 5004",
-  "publish MiniDexed _ftp._tcp 21", "publish MiniDexed _telnet._tcp 23" })
+  "publish MiniDexed _ftp._tcp 21", "publish MiniDexed _telnet._tcp 23", "net.up MiniDexed" })
 -- ... and with mDNS off, the link down and back: said all the same
 net = up { mdns = false }
+check("after a Lua reset, no mDNS", { "net.up MiniDexed" })
 settings.network.mdns = false
-did, link = {}, false
+link = false
 net.tick()
 link = true
 net.tick()
 check("after a Lua reset, no mDNS: the link back", { "unpublish MiniDexed", "net.up MiniDexed" })
+-- ... another address (a new lease)
+native.md_net_ip = function() return 7 end
+net.tick()
+net.tick()
+check("another address", { "net.up MiniDexed" })
+native.md_net_ip = function() return 0 end
 settings.network.mdns = true
 native.md_net_state = function() return 0 end
 

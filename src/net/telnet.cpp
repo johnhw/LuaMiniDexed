@@ -344,7 +344,7 @@ void CTelnetConsole::Session (void)
 		{
 			break;
 		}
-		if (m_pListen->GetStatus ().bRxReady && TakeOver ())	// a new client
+		if (TakeOver ())			// a new client
 		{
 			static const char Taken[] = "MiniDexed console: taken by another client\r\n";
 			Send (Taken, sizeof Taken - 1);
@@ -365,7 +365,7 @@ bool CTelnetConsole::TakeOver (void)
 {
 	CIPAddress IP;
 	u16 nPort;
-	CSocket *pNew = m_pListen->AcceptWithTimeout (&IP, &nPort, 200000);
+	CSocket *pNew = m_pListen->AcceptWithTimeout (&IP, &nPort, 1);	// (one look)
 	if (pNew == nullptr)
 	{
 		return false;
@@ -404,9 +404,14 @@ void CTelnetConsole::Run (void)
 			m_nNextData = 0;
 			pConnection = m_pListen->Accept (&IP, &nPort);
 		}
-		else
+		else if (pConnection->GetForeignIP () != nullptr)
 		{
 			IP.Set (pConnection->GetForeignIP ());
+		}
+		else				// (reset in the last moment)
+		{
+			delete pConnection;
+			continue;
 		}
 		if (pConnection == nullptr)
 		{

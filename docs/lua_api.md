@@ -195,5 +195,5 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `logging.save()` | The recent log to `SD:/minidexed.log` |
 | `card.locked()`, `card.mode()` | Whether the SD card is read-only ([`boot.mode`](configuring.md#read-only-and-iron)), and this boot's mode. A script that saves by itself should look first; `io.open` to write returns nil and why, and tells the user |
 | `osc.map[address] = { target, norm }`, `osc.send(ip, port, address, ...)` | OSC in and out |
-| `mdns.publish(net.name(), "_http._tcp", 80, "path=/")`, `mdns.unpublish(name)` | Tells the local network of a service your script has (withdrawn when it is unloaded) |
+| `mdns.publish(net.name(), "_http._tcp", 80, "path=/")`, `mdns.unpublish(name)` | Tells the local network of a service your script has (withdrawn when it is unloaded). Before the network is up, it waits for it |
 | `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time by `tools/buildinfo.py`, and logged at boot |

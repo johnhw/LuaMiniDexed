@@ -91,6 +91,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `safeboot` | the settings of each safe-boot level (`config.lua`): the file's, the last good ones, those without the network and the screen, the defaults; and `boot.mode` through each, asked for and refused; the reset button's pin; values that stopped a boot held to what is safe |
 | `inflate` | the decoder of the built-in Lua modules (`support/inflate.c`): every module and generated data at every zlib level and strategy; damaged and cut-short streams under the sanitizers |
 | `mdns` | `lua/mdns.lua`: the messages sent (as the C++ publisher it replaced sent them, byte for byte), what a message says about a name, 60000 damaged messages, when it probes, announces, answers and says goodbye |
+| `tcpip` | the network: Circle's TCP/IP stack as patched (`circle-tcp*.diff`), the FTP server, the telnet console and RTP-MIDI, against simulated hosts on a clock of its own, under the address sanitizer: damaged packets, clients that vanish, reset or are killed at any moment, lost packets, absent hosts, a new address; 4 rounds of random clients (`tcpip-test.sh fuzz SEED...` for more) |
 | `rtpjournal` | the notes off an RTP-MIDI recovery journal gives (`net/rtpjournal.cpp`), and 200000 damaged ones under the sanitizers |
 
 `tests/run-all.sh` runs the QEMU part: it makes the test SD card

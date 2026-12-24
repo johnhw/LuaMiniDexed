@@ -298,8 +298,8 @@ void CKernel::Reset (bool bSafe)
 
 	CLuaAPI::ClearQueue ();
 	CLuaAPI::CallHook ("console", "before_reset");	// also if the tick failed
+	m_pDexed->GetEngine ()->Silence ();	// (before anything that may wait)
 	CLuaAPI::CloseUDPSockets ();		// (OSC's, scripts': the new state opens its own)
-	m_pDexed->GetEngine ()->Silence ();
 	mScreen.Reset ();			// the old state's panes and colours go
 
 	// (a Reload that fails is not fatal: main.start loads the settings
