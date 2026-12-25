@@ -181,7 +181,7 @@ end
 -- perffile's rows: { path, kind, default, min = , max = , choices = , doc = }
 local function setting(row)
   local f = { path = row[1], type = row[2], default = row[3], min = row.min, max = row.max,
-        choices = row.choices, doc = row.doc }
+        choices = row.choices, doc = row.doc, draft = row.draft }
   if f.type == "response" then f.choices = response.Shapes end
   if f.type == "channel" then           -- (kinds.lua's: 1-16, and the row's others)
     f.choices = {}

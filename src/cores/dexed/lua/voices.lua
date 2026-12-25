@@ -543,6 +543,8 @@ local function bank_ops(banks, bank)
   if ops then return ops end
   ops = {}
   banks.ops[bank] = ops
+  banks.refused = banks.refused or {}   -- { [bank] = { [voice] = what the sidecar has, not valid } }
+  banks.refused[bank] = {}
   local name = banks.sidecar and banks.sidecar[bank]
   if not name then return ops end
   local path = banks.dir[bank] .. "/" .. name
@@ -568,9 +570,14 @@ local function bank_ops(banks, bank)
   for v, o in pairs(t) do
     if type(v) ~= "number" or v < 1 or v > M.PerBank or v ~= math.floor(v) then
       warn("%s: [%s]: not a voice (1-%d)", path, tostring(v), M.PerBank)
+      banks.refused[bank][v] = o
     else
       local ext, why = patch.ops_to_ext(o)
-      if ext then ops[v] = o else warn("%s: voice %d: %s", path, v, why) end
+      if ext then ops[v] = o
+      else
+        warn("%s: voice %d: %s", path, v, why)
+        banks.refused[bank][v] = o
+      end
     end
   end
   return ops
@@ -587,8 +594,14 @@ function M.get_ext(banks, bank, voice, out)
   return ext
 end
 
--- A sidecar's text: { [voice] = ops }, in order
-local function sidecar_text(ops)
+-- The same as the sidecar has it: { [operator] = { wave = , ... } }, or nil
+function M.get_ops(banks, bank, voice)
+  return banks.file[bank] and bank_ops(banks, bank)[voice] or nil
+end
+
+-- A sidecar's text: { [voice] = ops }, in order, then what was not valid in the one
+-- it replaces (refused: a newer version's, say), as it was
+local function sidecar_text(ops, refused)
   local voices = {}
   for v in pairs(ops) do voices[#voices + 1] = v end
   table.sort(voices)
@@ -602,6 +615,10 @@ local function sidecar_text(ops)
       end
     end
     out[#out + 1] = "  },"
+  end
+  for v, o in pairs(refused or {}) do
+    local ok, text = pcall(datafile.serialize, o, "  ")
+    if ok and ops[v] == nil then out[#out + 1] = ("  %s = %s,"):format(datafile.key_text(v), text) end
   end
   out[#out + 1] = "}\n"
   return table.concat(out, "\n")
@@ -703,14 +720,14 @@ local function bank_data(banks, bank)
 end
 
 -- Writes a bank's sidecar with ops ({ [voice] = ops }), or removes it if
--- ops is empty. true, or nil and an error ("(path): why"). What the bank
+-- ops is empty (and nothing is refused: sidecar_text). true, or nil and an error ("(path): why"). What the bank
 -- keeps (banks.ops, banks.sidecar) changes only when the card does, so
 -- it is never ahead of the file.
-local function write_sidecar(banks, bank, ops)
+local function write_sidecar(banks, bank, ops, refused)
   local path = sidecar_path(banks.dir[bank], banks.file[bank])
   local name
-  if next(ops) ~= nil then
-    local ok, err = datafile.write(path, sidecar_text(ops))
+  if next(ops) ~= nil or refused and next(refused) ~= nil then
+    local ok, err = datafile.write(path, sidecar_text(ops, refused))
     if not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
     name = path:match("[^/]*$")
   else
@@ -760,11 +777,14 @@ function M.store(banks, bank, n, voice, ops)
 
   -- the sidecar: written if any voice has an extension, removed if none
   if ops and next(ops) == nil then ops = nil end
-  if old[n] == nil and ops == nil then return true end
+  local refused = {}
+  for v, o in pairs(banks.refused and banks.refused[bank] or {}) do if v ~= n then refused[v] = o end end
+  local none = banks.refused == nil or banks.refused[bank] == nil or banks.refused[bank][n] == nil
+  if old[n] == nil and ops == nil and none then return true end
   local new = {}                                -- (old as it was, if the write fails)
   for v, o in pairs(old) do new[v] = o end
   new[n] = ops
-  ok, err = write_sidecar(banks, bank, new)
+  ok, err = write_sidecar(banks, bank, new, refused)
   if not ok then return nil, "the voice is stored, but not its operators' extension " .. err end
   return true
 end

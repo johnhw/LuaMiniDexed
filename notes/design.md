@@ -192,7 +192,11 @@ what a file means) is Lua's.
   `SD:/performance/NNN_Bank/NNNNNN_Name.lua`. A TG or setting left out has its default.
   Scripts save their own data in a performance's `scripts` table
   (`performance.script_settings`, or the hooks). A save keeps what this Pi has no use for
-  as the file had it: the TGs past its count, the data of scripts that aren't loaded.
+  as the file had it: the TGs past its count, the data of scripts that aren't loaded, and
+  what is not understood (`kept.lua`): a newer version's setting, choice or effect, a value
+  past its range, a wave no script has defined, a voice or bank that cannot be used. It
+  goes with its TG, or with its voice (undo, unison, checkpoints), and is written back
+  until that very thing is set, or another voice loaded.
 - The data files run sandboxed, with an instruction limit.
 - The old ini files are not read; `tools/ini2lua.py` converts a card, carrying the old
   loader's rules (its output is frozen, from when it was checked against that loader setting

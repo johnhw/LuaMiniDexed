@@ -70,6 +70,7 @@ function M.voice(S, host)
     S.settle(tg)
     for _, f in ipairs(M.Fields) do native.md_tg_pulse_set(tg, f[2], v[f[1]]) end
     names[tg] = v.name
+    state(tg).voice_kept = nil          -- (another's: synth.keep)
     changed()
     return true
   end

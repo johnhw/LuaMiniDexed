@@ -106,6 +106,11 @@ repeated here.
 - A default lives only in `configschema.lua` (settings) or `perffile.lua` (TG
   fields). Code does not repeat it: read `config.default(path)` or the schema
   row's range when it needs one.
+- **What a release's performances may have stays:** a TG setting's, effect parameter's or voice
+  field's name, kind and default, and all of its range and choices. A save leaves out what is at its
+  default, so another default changes what people saved. New things are free, and so is a
+  wider range. Not sure yet? `draft = true` in its row. `tools/released.lua` compares with the
+  record of the releases (host test `released`), and says how to break the rule on purpose.
 
 ### Things scripts add
 

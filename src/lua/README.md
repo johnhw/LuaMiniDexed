@@ -78,6 +78,7 @@ edit).
 | Module | What it does |
 |---|---|
 | `perffile` | Performance files and performance banks (the Pi's format) |
+| `kept` | What a file has that is not understood here, kept for a save to put back |
 | `tgpresets` | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | `perfjson` | Performances and TGs as JSON (the patch editor's exchange format) |
 | `json` | JSON text from Lua values and back |

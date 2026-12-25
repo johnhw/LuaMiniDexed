@@ -4,6 +4,13 @@ The newest first. What LuaMiniDexed does as a whole is in the
 [README](../README.md); where it differs from the original MiniDexed is
 [there too](../README.md#coming-from-minidexed).
 
+## After lua-1.6 (not released yet)
+
+- **A save keeps what this version does not understand.** Load a performance made by a newer version, or without the script or the voice bank it needs, and it plays as well as it can. Saving it used to lose the rest. Now a save puts back what the file had: settings, choices and effects it does not know, values past their range, a script's waves, voices it cannot use, and the number of a bank that is not on the card. Anything you change yourself is saved as you set it. Undo, checkpoints and JSON exports keep it too, and so does storing a voice in a bank.
+- **A wave whose script is not loaded** is in Problems, with the name of the wave: it plays as a sine until the script is there.
+- **MIDI learn** keeps a CC learnt for something that is not there now, until you learn that CC again or forget it.
+- **MIDI:** MiniDexed answers the standard Identity Request, so that an editor or a DAW can find which port it is on, and its version ([configuring.md](configuring.md#identity-request)).
+
 ## lua-1.6 (since lua-1.5)
 
 **If you are upgrading:**

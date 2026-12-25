@@ -52,7 +52,9 @@
 -- value (or passed it), so it does not jump.
 --
 -- What is learnt is kept in M.File, read at the start: { channel, cc, path,
--- name, mode }.
+-- name, mode }. An entry that moves nothing here (a parameter of a newer version, or
+-- of a script that is not loaded) stays in the file, until its CC is learnt again or
+-- forgotten.
 
 local datafile = require "datafile"
 local targets = require "targets"
@@ -72,6 +74,7 @@ M.WindowMs = 400                -- from the first CC, that learning watches
 M.pickup = false                -- midi.learn_pickup
 
 local floor, abs = math.floor, math.abs
+local idle = {}                 -- [ch * 128 + cc] = the file's entry, of a CC that moves nothing here
 local map = {}                  -- [ch * 128 + cc] = { path, name, mode, t, move = fn(v), ... }
 local target = nil
 local shown = false             -- the target is on the screen
@@ -134,20 +137,27 @@ local function save()
     said_locked = true
     return
   end
+  local list = M.list()
+  for key, x in pairs(idle) do if not map[key] then list[#list + 1] = x end end
+  for _, x in ipairs(list) do           -- (a mode that is not known: as the file has it)
+    local e = map[x.channel * 128 + x.cc]
+    if e and e.file_mode then x.mode = e.file_mode end
+  end
+  table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
   local ok, err = datafile.write(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
-               .. datafile.serialize(M.list(), "") .. "\n")
+               .. datafile.serialize(list, "") .. "\n")
   if not ok then fault.warn("learn", M.File .. ": " .. tostring(err)) end
 end
 
 function M.forget(ch, cc)
   if ch and cc then
-    map[ch * 128 + cc] = nil
+    map[ch * 128 + cc], idle[ch * 128 + cc] = nil, nil
   elseif ch then
-    for k in pairs(map) do
-      if math.floor(k / 128) == ch then map[k] = nil end
+    for _, t in ipairs { map, idle } do
+      for k in pairs(t) do if math.floor(k / 128) == ch then t[k] = nil end end
     end
   else
-    map = {}
+    map, idle = {}, {}
     M.disarm()
   end
   save()
@@ -228,7 +238,7 @@ function M.settle()
     return
   end
   local previous = M.mapped(ch, cc)
-  map[chosen] = e
+  map[chosen], idle[chosen] = e, nil
   save()
   local p = pedal(cc)
   if p then
@@ -306,7 +316,7 @@ end
 -- At the start (main.lua): what was learnt before
 function M.start(cfg)
   if cfg then M.configure(cfg) end
-  map = {}
+  map, idle = {}, {}
   local text = datafile.read(M.File)
   if not text then return end
   local list, err = datafile.run(text, M.File, {})
@@ -327,9 +337,15 @@ function M.start(cfg)
         fault.warn(M.File:match("[^/]*$"), ("CC %d: mode %q is not absolute, relative or offset"):format(x.cc, tostring(mode)))
         mode = "absolute"
       end
+      local key = x.channel * 128 + x.cc
       local e, why = bind(x.path, tostring(x.name or x.path), mode)
-      if e then map[x.channel * 128 + x.cc] = e
-      else fault.warn(M.File:match("[^/]*$"), why) end
+      if e then
+        map[key], idle[key] = e, nil
+        if mode ~= x.mode then e.file_mode = x.mode end
+      else
+        fault.warn(M.File:match("[^/]*$"), why)
+        if not map[key] then idle[key] = x end
+      end
     end
   end
 end

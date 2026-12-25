@@ -30,6 +30,7 @@ local json = require "json"
 local util = require "util"
 local perf = require "perffile"
 local core = require "core"
+local keep = require "kept"
 -- Patch is required where used: the host tools load this module, and the
 -- boot does not load patch.
 
@@ -72,21 +73,42 @@ function M.text(kind, t)
   return head .. ",\n" .. body:sub(3) .. "\n"
 end
 
--- Whether a file's voice_data replaces the TG setting name
-local function replaced(name)
-  return name == "bank" or name == "voice" or core.VoiceKeys[name]
+-- What is kept of the file the values came from (kept.lua: a list) into out, a file's
+-- table: a setting at its default is not in out, but in values
+local function put_kept(out, values, list)
+  if not list then return end
+  local all = util.copy(values)
+  keep.merge(list, all)
+  for _, e in ipairs(list) do
+    local v = all[e.path[1]]
+    if #e.path > 1 and type(v) == "table" then v = v[e.path[2]] end
+    if util.same(v, e.raw) then
+      if #e.path == 1 then out[e.path[1]] = e.raw
+      else
+        if type(out[e.path[1]]) ~= "table" then out[e.path[1]] = {} end
+        out[e.path[1]][e.path[2]] = e.raw
+      end
+    end
+  end
 end
 
 function M.tg(tg)
+  tg = perf.whole_voice(tg)
   local out = json.object({})
+  local kept = tg.voice_kept or {}
   local voice = core.json_voice(tg)
   for _, s in ipairs(perf.tg_schema) do
     local v = perf.lookup(tg, s[1])
-    if v ~= nil and not util.same(v, s[3]) and not (voice and replaced(s[1])) then
+    if v ~= nil and not util.same(v, s[3]) and not (voice and perf.VoicePaths[s[1]]) then
       perf.put(out, s[1], v)
     end
   end
-  out.voice_data = voice
+  if voice then
+    keep.merge(kept.voice, voice)
+    out.voice_data = voice
+  end
+  put_kept(out, tg, tg.kept)
+  if not voice then put_kept(out, tg, kept.tg) end
   return out
 end
 
@@ -103,6 +125,7 @@ function M.performance(p, extra, tg_count, name, step)
     local v = perf.lookup(p, s[1])
     if v ~= nil and not util.same(v, s[3]) then perf.put(out, s[1], v) end
   end
+  put_kept(out, p, p.kept)
   if extra and next(extra) ~= nil then out.scripts = extra end
   return out
 end

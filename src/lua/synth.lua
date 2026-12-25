@@ -29,6 +29,12 @@
 -- What a voice is, how it is read and changed, and the banks, are the synth
 -- core's: core.lua lists the functions it adds to this module (voice_get,
 -- voice_set, voice_name, bank_valid, ...) and its own (the DX7's: dx7voice.lua).
+--
+-- What a TG's file has that is not understood (kept.lua; perffile.parse's lists), for
+-- a save to put back:
+--   synth.keep(tg, kept, voice_kept)   its settings', and its voice's, once they are
+--                                set: a voice loaded after it ends the voice's
+--   synth.kept(tg)               both
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -265,6 +271,18 @@ end
 -- The voices: the core's functions, put in M (core.lua)
 
 core_voice = core.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole })
+
+-- (see the top; the state's voice_kept is the core's to end, as it loads a voice)
+function M.keep(tg, in_settings, in_voice)
+  local s = state(tg)
+  if not s then return no_tg(tg) end
+  s.kept, s.voice_kept = in_settings, in_voice
+  return true
+end
+function M.kept(tg)
+  local s = state(tg)
+  if s then return s.kept, s.voice_kept end
+end
 
 ---------------------------------------------------------------------------
 -- Notes for one TG
@@ -562,6 +580,7 @@ function reset_tgs()
       for i, path in ipairs(b) do values[i] = perf.by_path[path][3] end
       b.set(tg, unpack(values, 1, #b))
     end
+    tgs[tg].kept = nil
     if tg <= active then native.md_tg_reset_controllers(tg) end
   end
 end

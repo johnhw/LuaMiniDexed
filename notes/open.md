@@ -107,6 +107,8 @@ done; the commit says how. How things came to be is in `history.md`.
 
 - **The table modes** (wavetable, phase distortion, waveshaper): designed in `synth.md`, the
   next piece of synth work.
+- **The editor keeps only what it knows.** The Pi's saves keep what is not understood (`kept.lua`); the
+  editor drops it from what it opens, with a warning: a newer version's settings, a script's waves.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
 - **The editor:** a live link to the Pi; playing key curves and scripts' algorithms.
 - **The screen:** designs from REXPaint (`tools/rex2lua.py`: a `.xp` is gzip, an int32

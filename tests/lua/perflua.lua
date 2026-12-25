@@ -126,7 +126,8 @@ function M.run(log)
   check("misspelt: warnings", table.concat(list, ", "),
         "efects (not a setting), midi_thru.form (not a setting), tg[1].tempo (not a setting), "
         .. "tg[1].voice_data.algoritm (not a voice's), tg[1].voice_data.lfo.sped (not a voice's), "
-        .. "tg[1].voice_data.ops[1].levl (not a voice's)")
+        .. "tg[1].voice_data.ops[1].levl (not a voice's), "
+        .. "tg[1].voice_data.ops[2].wave (no wave no such wave: is its script loaded? A save keeps it)")
 
   -- Errors
   p, hc, w, e = parse("return { tg = ")
@@ -159,7 +160,9 @@ function M.run(log)
   check("saved: channel", q.tg[1].channel, 16)
   check("saved: omni", q.tg[2].channel, "omni")
   check("saved: shift", q.tg[1].note_shift, -24)
-  check("saved: data", q.tg[1].voice_data, "00 01 02")
+  -- (no voice: the bank's plays, and a save has it as it was: lua/kept.lua)
+  check("saved: data", q.tg[1].voice_data, "")
+  check("saved: data as given", q.tg[1].voice_kept.whole.voice_data, "00 01 02")
   check("saved: reverb", q.effects.reverb.enabled, false)
   check("saved: dattorro", q.effects.reverb.dattorro.predelay, 12.5)
   check("saved: compressor", tostring(q.tg[1].compressor.enabled) .. " " .. tostring(q.tg[2].compressor.enabled)

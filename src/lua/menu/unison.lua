@@ -44,6 +44,7 @@ function M.install(H, E)
     S.set(t, "bank", S.get(tg, "bank"))
     S.set(t, "voice", S.get(tg, "voice"))
     S.voice_paste(t, S.voice_copy(tg))
+    S.keep(t, S.kept(tg))
     for _, row in ipairs(perffile.tg_schema) do
       if not M.Skip[row[1]] then S.set(t, row[1], S.get(tg, row[1])) end
     end

@@ -70,8 +70,8 @@ The host tools load it as well as the kernel, so it may not require `native` as 
 | `CC` | what a CC does by default that is the core's: `{ [74] = "cutoff" }` |
 | `check` | `{ [kind] = fn(v) -> v or nil }`: the kinds of value that are its own |
 | `StateKeys` | what `synth.tgs[tg]` keeps for it, and the setting each starts at |
-| `read_tg(file, where, warnings)` | a TG as a file has it, before it is checked |
-| `write_tg(list, indent)` | a TG's settings, before they are written |
+| `read_tg(file, where, warnings)` | a TG as a file has it, before it is checked; and what of its voice it does not understand (`voice_kept`, `perffile.lua`'s `parse`), or nil |
+| `write_tg(list, indent, kept)` | a TG's settings, before they are written, with what `read_tg` kept in the voice |
 | `VoiceKeys`, `json_voice(tg)` | the settings that are the voice, and the voice in the patch editor's JSON |
 | `voice(synth, host)` | adds its voice functions to `synth` (below); returns `{ bindings, start(cfg), boot(tg, state) }` |
 | `sysex(midi, synth)` | sets `midi.send_voice`; returns `{ take(data, n, device, cable), commands, entries }` |
@@ -89,7 +89,7 @@ The functions `voice` adds to `synth`. A TG that does not play gives nil and why
 | `voice_name(tg)`, `set_voice_name(tg, name)` | |
 | `voice_field(path)` | a voice parameter: its part (0: the whole voice's), and `{ name, ..., label, format = }`: the third is the menus' name for it |
 | `voice_get(tg, path)`, `voice_set(tg, path, v)` | |
-| `voice_copy(tg)`, `voice_paste(tg, v, part)` | the whole voice, for undo, unison and copies. The host never looks in it. With a part, only that is put back |
+| `voice_copy(tg)`, `voice_paste(tg, v, part)` | the whole voice, for undo, unison and copies. The host never looks in it. What its file had that is not understood goes with it (`synth.tgs[tg].voice_kept`); a voice loaded ends it. With a part, only that is put back |
 | `voice_part(path)` | the part of the voice that setting `path` may change more of; nil: it alone |
 | `voice_path(n)` | the parameter that the hook `voice.edited`'s number is |
 | `voice_random(tg)`, `voice_hash(tg)` | Randomize; a number for `synth.dump` to compare |

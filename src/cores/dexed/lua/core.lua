@@ -61,19 +61,40 @@ M.check = {
 -- it starts at
 M.StateKeys = { op_mask = "ops_on" }
 
--- A TG as a performance file has it, for perffile.lua to read: a copy, if it is changed
+-- Whether data is a voice as text (voices.from_hex; one as a save writes it is seen at
+-- once: it is read again as it is loaded)
+local function is_voice_text(data)
+  if type(data) ~= "string" then return false end
+  local voices = require "voices"
+  if #data == voices.VoiceSize * 3 - 1 and not data:find("[^%x ]") and not data:find("%x%x%x")
+     and not data:find("  ", 1, true) and data:find("^%x") and data:find("%x$")
+     and not data:find(" %x ") then return true end
+  return voices.from_hex(data) ~= nil
+end
+
+-- A TG as a performance file has it, for perffile.lua to read: a copy, if it is changed;
+-- and what of its voice is not understood (perffile.parse's voice_kept)
 function M.read_tg(file, where, warnings)
-  if type(file.voice_data) == "table" then    -- a voice table: as hex,
+  local kept = {}
+  local data = file.voice_data
+  if data ~= nil and data ~= "" and type(data) ~= "table" and not is_voice_text(data) then
+    kept.whole = { voice_data = data, ops = file.ops, ops_on = file.ops_on }
+    warnings[#warnings + 1] = where .. "voice_data"
+    file = util.copy(file)
+    file.voice_data, file.ops, file.ops_on = nil, nil, nil
+  elseif type(data) == "table" then    -- a voice table: as hex,
     -- its extension as ops, its operators on as ops_on
     local patch, voices = require "patch", require "voices"
-    local v, ext = patch.from_table(file.voice_data)
+    local v, ext = patch.from_table(data)
     local copy = {}
     for k, x in pairs(file) do copy[k] = x end
     copy.voice_data = nil
     if v then
-      for _, name in ipairs(patch.unknown_fields(file.voice_data)) do
+      local names, unknown = patch.unknown_fields(data)
+      for _, name in ipairs(names) do
         warnings[#warnings + 1] = ("%svoice_data.%s (not a voice's)"):format(where, name)
       end
+      kept.voice = unknown
       copy.voice_data = util.hex(v, voices.VoiceSize)
       if v[voices.OpsOn] ~= voices.AllOps and file.ops_on == nil then copy.ops_on = v[voices.OpsOn] end
       if ext then
@@ -85,22 +106,34 @@ function M.read_tg(file, where, warnings)
       end
     else
       warnings[#warnings + 1] = ("%svoice_data: %s"):format(where, ext)
+      kept.whole = { voice_data = data, ops = file.ops, ops_on = file.ops_on }
+      copy.ops, copy.ops_on = nil, nil
     end
     file = copy
+  end
+  if type(file.ops) == "table" and not kept.voice then  -- (beside a hex voice, or the bank's)
+    local _, unknown = require("patch").unknown_fields({ ops = file.ops })
+    kept.voice = unknown
+  end
+  for _, e in ipairs(kept.voice or {}) do
+    if e.fields then
+      warnings[#warnings + 1] = ("%svoice_data.ops[%d].wave (no wave %s: is its script loaded? A save keeps it)")
+        :format(where, e.path[2], tostring(e.fields.wave))
+    end
   end
   if type(file.compressor) == "boolean" then  -- an older file's: on or off
     local copy = { compressor = { enabled = file.compressor } }
     for k, x in pairs(file) do if k ~= "compressor" then copy[k] = x end end
     file = copy
   end
-  return file
+  return file, kept
 end
 
 -- A TG's voice_data (156 hex bytes) as a voice table, its ops and ops_on
 -- folded in (patch.text: only what differs from INIT VOICE), so a saved
 -- voice can be read and edited by hand; as hex if it would not read back
--- the same
-function M.write_tg(list, indent)
+-- the same. kept: what its file had in it that is not understood
+function M.write_tg(list, indent, kept)
   local voice, ops, on
   for _, item in ipairs(list) do
     if item[1] == "voice_data" then voice = item
@@ -116,7 +149,7 @@ function M.write_tg(list, indent)
   end
   -- (byte 155, the operators on: ops_on's, not the hex's)
   local hex = voice[2]:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on and on[2] or voices.AllOps)
-  local source = patch.text(hex, ext, indent)
+  local source = patch.text(hex, ext, indent, kept)
   if not source then return end
   voice.source = source
   for i = #list, 1, -1 do

@@ -24,6 +24,7 @@ local voices = require "voices"
 local waves = require "waves"
 local fault = require "fault"
 local util = require "util"
+local keep = require "kept"
 local channels = require "channels"
 local config = require "config"
 local targets = require "targets"
@@ -137,6 +138,7 @@ return function(M, host)
       for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
     end
     s.op_mask = voices.AllOps
+    s.voice_kept = nil                            -- (another's: synth.keep)
     return true
   end
 
@@ -641,7 +643,13 @@ return function(M, host)
 
   -- Voice n (1-32) of a bank into a TG, with its sidecar's extension
   function M.load_bank_voice(tg, bank, n)
-    return M.voice_load(tg, voices.get_voice(banks, bank, n, voice_buf), voices.get_ext(banks, bank, n, ext_buf))
+    local ok, why = M.voice_load(tg, voices.get_voice(banks, bank, n, voice_buf), voices.get_ext(banks, bank, n, ext_buf))
+    local ops = ok and voices.get_ops(banks, bank, n)
+    if ops then                           -- (its waves that no script has defined)
+      local _, in_voice = require("patch").unknown_fields({ ops = ops })
+      state(tg).voice_kept = in_voice and { voice = in_voice }
+    end
+    return ok, why
   end
 
   -- The name of voice n (1-32) of a bank, as the bank has it
@@ -658,10 +666,17 @@ return function(M, host)
     local v = voice_of(tg)
     if not v then return no_tg(tg) end
     local ext, any = M.voice_ext(tg)
-    local ok, err = voices.store(banks, bank, n, v, any and require("patch").ops_from_ext(ext) or nil)
+    local s = state(tg)
+    local ops = any and require("patch").ops_from_ext(ext) or nil
+    for _, e in ipairs(s.voice_kept and s.voice_kept.voice or {}) do
+      if e.fields then                    -- (a wave no script has defined, for when one has)
+        ops = ops or {}
+        keep.merge({ e }, { ops = ops })
+      end
+    end
+    local ok, err = voices.store(banks, bank, n, v, ops)
     trace.write("synth", "store_voice tg=%d bank=%d voice=%d ok=%d", tg, bank, n, ok and 1 or 0)
     if not ok then return nil, err end
-    local s = state(tg)
     s.bank, s.voice = bank, n
     changed()
     return true
@@ -680,18 +695,22 @@ return function(M, host)
   -- What the menus do with a voice, whatever it is (core.lua)
 
   -- A TG's voice as it is: its bytes (edits and all), its operators' extension
-  -- and mask; put back whole (its notes end), or part of it ("op3": the rest as it
+  -- and mask, and what its file had that is not understood (kept.lua); put back whole (its notes end), or part of it ("op3": the rest as it
   -- is, and the notes play on)
   function M.voice_copy(tg)
     local ext, any = M.voice_ext(tg)
     local s = state(tg)
-    return { bytes = M.voice_bytes(tg), ext = any and ext or nil, mask = s and s.op_mask or voices.AllOps }
+    return { bytes = M.voice_bytes(tg), ext = any and ext or nil, mask = s and s.op_mask or voices.AllOps,
+             kept = s and s.voice_kept }
   end
   function M.voice_paste(tg, v, part)
     local op = part and tonumber(part:match("^op([1-6])$"))
     if not op then
       local ok, why = M.voice_load(tg, v.bytes, v.ext)
-      if ok then M.op_mask(tg, v.mask) end
+      if ok then
+        M.op_mask(tg, v.mask)
+        state(tg).voice_kept = v.kept
+      end
       return ok, why
     end
     local bytes, ext = M.voice_bytes(tg), (M.voice_ext(tg))

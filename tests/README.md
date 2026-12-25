@@ -83,6 +83,8 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | `config-defaults` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
 | `ini2lua` | the ini converter's output for every settings and performance test case and the last shipped ini files, against `tests/expected/ini2lua-*.gz` (`FREEZE=1` accepts it); each converted performance as MiniDexed writes it; each board preset loads with no warning |
 | `luasyntax` | every Lua file in the repository parses as LuaJIT's Lua 5.1 (no `//` or bitwise operators): the tests, examples and card files the build does not compile |
+| `kept` | what a performance's file has that this version does not understand (settings, choices, values past their range, waves, whole voices) is there after a save, as Lua and as JSON, unless it was set since |
+| `released` | nothing the releases' performances may have is gone, or has another kind, default or narrower range (`tools/released.lua`, the record in `tests/host/released/record.lua`) |
 | `schema`, `editor-schema` | `tools/schema.json`, `src/config/minidexed.lua` and the patch editor's schema are current (`tools/export-schema.sh` remakes them) |
 | `i2c` | `lua/i2c.lua` and `lua/spi.lua`: what they send from a string and a table, the buffer long enough |
 | `net` | `lua/net.lua`: each service's ports (moved, a script's own), one refused or failed not published, a link that drops while a new mDNS name is chosen |

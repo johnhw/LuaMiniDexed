@@ -29,6 +29,7 @@
 --   midi.send_voice(tg, device [, cable])   a TG's voice out: its DX7
 --                                  dump, then its extension's if it has
 --                                  one; returns as midi.send (the DX7 dump's)
+--   midi.version_bytes(build)      the version in the Identity Reply (below)
 --   midi.length(status)            the bytes of a message with this status
 --                                  (3 if it has no fixed length)
 --   midi.set_thru(route, from, to) MIDI thru route 1 to config.platform.ThruRoutes
@@ -432,18 +433,53 @@ local function tg_message(tg, tgch, kind, ch, data, n)
   end
 end
 
+-- The version as the Identity Reply has it, four bytes of 7 bits: 1, 6, 1, 0
+-- for the release lua-1.6.1. The last is 1 for a build that is not a release:
+-- the first three are the release's before it, or 0 if none is known. build:
+-- as buildinfo (tools/buildinfo.py), or nil
+function M.version_bytes(build)
+  build = build or {}
+  local tag = build.tag or ""
+  local version = { 0, 0, 0, (tag ~= "" and build.describe == tag) and 0 or 1 }
+  local i = 0
+  for number in (tag:match("%d[%d%.]*") or ""):gmatch("%d+") do
+    i = i + 1
+    if i > 3 then break end
+    version[i] = math.min(tonumber(number), 127)
+  end
+  return version
+end
+
+-- F0 7E dd 06 02, the maker (7D: non-commercial), the family ("MD", as
+-- scripts.Header), the member (none), the version, F7
+local identity
+do
+  local built, build = pcall(require, "buildinfo")      -- (made at build time)
+  local v, h = M.version_bytes(built and build or nil), scripts.Header
+  identity = ffi.new("uint8_t[15]", { SysEx, 0x7E, 0, 0x06, 0x02, h[2], h[3], h[4], 0, 0,
+                                      v[1], v[2], v[3], v[4], SysExEnd })
+end
+
 -- The synth-wide SysEx messages, tried in order before the TGs' (voice and
 -- parameter) SysEx. A message matches an entry if it has the length (n, or
 -- at least min) and each byte given in bytes (index from 0: a value, or a
--- list of values); fn(data, n) then returns true if it used the message up
--- (no other entry and no TG gets it). Scripts may add entries (M.add_sysex:
--- they go when the script is unloaded), and the core has its own, the first.
+-- list of values); fn(data, n, device, cable) then returns true if it used
+-- the message up (no other entry and no TG gets it). Scripts may add entries
+-- (M.add_sysex: they go when the script is unloaded), and the core has its own,
+-- the first.
 M.sysex = {
   { name = "master_volume", n = 8,      -- F0 7F 7F 04 01 ll hh F7 (device control)
     bytes = { [1] = 0x7F, [2] = 0x7F, [3] = 0x04, [4] = 0x01, [7] = SysExEnd },
     fn = function(data)
     local v = bor(band(data[5], 0x7F), lshift(band(data[6], 0x7F), 7))
     S.set_master_volume(v * 127 / 16383)
+    return true
+    end },
+  { name = "identity", n = 6,           -- F0 7E dd 06 01 F7: what are you? For any device
+    bytes = { [1] = 0x7E, [3] = 0x06, [4] = 0x01, [5] = SysExEnd },     -- ID, as the tuning's
+    fn = function(data, _, device, cable)       -- (a reply, 06 02, is not answered)
+    identity[2] = data[2]
+    M.send(device, identity, ffi.sizeof(identity), cable)
     return true
     end },
   { name = "tuning", min = 8,           -- MIDI Tuning Standard: every TG (tuning.lua)
@@ -536,7 +572,7 @@ local function base(device, data, n, cable)
 
   if status == SysEx then
     for _, e in ipairs(M.sysex) do
-      if sysex_matches(e, data, n) and e.fn(data, n) then
+      if sysex_matches(e, data, n) and e.fn(data, n, device, cable) then
         return
       end
     end
