@@ -90,7 +90,7 @@ with QEMU's (`HASH_TRACE=1`).
 - Don't run it in a clone where the QEMU suite runs: both write `qemu/out/test-NAME.log`.
 - A card left from an older version fails many more: refresh it first.
 
-The last whole run was on 24 December 2026, after the bug hunt: only these.
+The last whole run was on 24 December 2026, before lua-1.6: only these.
 
 ## What the Pi 4 has shown (December 2026)
 

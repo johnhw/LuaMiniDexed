@@ -36,6 +36,7 @@ few ns from day to day.
 | main 57a51c8 (no release) | 1878-1890 | 350aa0e4 | 2026-12-23, after the code review (21cffd1 in turn: 1864-1868) |
 | the quick path (no release) | 1196-1198 | 350aa0e4 | 2026-12-24 |
 | the bug hunt's fixes (no release) | 1197-1199 | 350aa0e4 | 2026-12-24; the boot as before, 1.04 s |
+| lua-1.6 | 1203-1214 | 350aa0e4 | 2026-12-24, with the Pi 4's newer firmware; `load.sh 16 32`: 24% at worst |
 
 ## How much fits
 

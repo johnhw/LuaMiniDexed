@@ -4,7 +4,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 [README](../README.md); where it differs from the original MiniDexed is
 [there too](../README.md#coming-from-minidexed).
 
-## Since lua-1.5
+## lua-1.6 (since lua-1.5)
 
 **If you are upgrading:**
 
@@ -70,7 +70,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **A full reset** puts every TG setting and controller back, so that it always ends with sound, and starts the display again.
 - **Encoders:** one that missed a step stayed half a click out from then on.
 
-## Since lua-1.4.1
+## lua-1.5 (since lua-1.4.1)
 
 - **The HDMI screen**: plug in a monitor or TV and it shows the dashboard at boot: the performance and tempo, a table of the TGs (idle ones greyed), the output levels, the notes playing on an 88-key strip, the CPU's load and temperature, and whether the encoders, the LCD and the DAC have been found. The menus appear as an outline worked from the PC keyboard, with search, typed values and undo; F1 shows the keys. A Lua console and the system log (paged with Shift+Page Up/Down) share the screen. `screen.dashboard` chooses the layout script, `screen.blank_after_ms` blanks it when idle, and `screen.enabled = false` turns it off at no cost.
 - **Sound to HDMI as well:** with the screen on, the sound goes to the monitor's speakers as well as to the DAC or headphone jack (`sound.also_hdmi`), resampled to follow HDMI's own clock.
@@ -80,7 +80,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The chorus** takes stereo in, with a delay line for each channel.
 - **Scripts** can read the build (`require "buildinfo"`), tell when someone is at the controls (the `ui.input` hook) and check the devices found (`require "hardware"`).
 
-## Since lua-1.4
+## lua-1.4.1 (since lua-1.4)
 
 - **More notes:** the synth engine plays about a fifth more notes in the same time on a Pi 4 (24 voices from the Soundplantage performances: 2.2 µs a note for each 64 samples, 2.7 µs before), with the same output, bit for bit. Each note's feedback operator is a long chain of dependent steps, so four notes' are now worked on together, and the notes are summed as integers.
 - **Reliability:** a third bug hunt, of the card, the hardware inputs, and the engine under hostile settings. Among the faults fixed:
@@ -102,7 +102,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - a timed task at a time of NaN held back every task after it;
   - a script on the card that could not be read was left out, not replaced by its last good copy as an empty one is.
 
-## Since lua-1.3
+## lua-1.4 (since lua-1.3)
 
 - **Compressors:** each TG's compressor now has its threshold, ratio, attack, release and pre-gain (it had only on and off), and a new compressor on the whole mix comes last in the effects, off until enabled (by default gentle: -12 dBFS at 2:1). An older performance's `compressor = true` still loads.
 - **Stereo:** the whole mix's width (0 mono, 1 as it is, 2 twice as wide) and position, as an effect after the EQ. The modulation matrix can move them: an LFO on `stereo.position` pans the whole mix.
@@ -124,7 +124,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **A pin map** of the GPIO header ([Pinout](../README.md#pinout)): where two encoders, MIDI, an I2C or SPI display and an I2S DAC go, and which pins are left for LEDs and buttons.
 - **For script writers:** the natives count slots, voices, encoders, curves and MIDI thru routes from 1, and the console's `encoder` command too. Functions that fail return nil and the reason, not false. `md_safe_mode` is gone: use `require("native").safe`. Upstream's `updater.py` and `miditest.py` are removed, and `syslogserver.py` is now in `tools/`.
 
-## Since lua-1.2
+## lua-1.3 (since lua-1.2)
 
 - **The patch editor.**
 - **Pan is the right way round:** pan 0 is now left and 127 right, as the performance file says. All earlier versions, including upstream MiniDexed, had the sides swapped, so a performance balanced by ear comes out mirrored.
