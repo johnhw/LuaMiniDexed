@@ -166,7 +166,7 @@ the others with the release's settings and performance.
   1,304 of them, in 117 folders: listed in 0.15 s.
 - **The library** (`library.lua`) is no part of the boot. 1,304 banks in a zip (41,664 voices): read in 2.0 s when
   first opened, notes meanwhile 1.5 ms late on average and 13 ms at most (`notelag.lua`); a search of three words
-  6 ms; a voice from it 1.4 ms; about 5 MB of Lua's memory.
+  6 ms, of the letters most names have up to 13; a voice from it 1.4 ms; about 5 MB of Lua's memory.
 - **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
 - **The start-up performance** takes 0.05 s (the release's), read, checked and applied.
 

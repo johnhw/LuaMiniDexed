@@ -9,7 +9,8 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 4. **Modulation.** A route's depth moved by a second source; eight named macros; a TG's level as a
    source; and a matrix editor on the live page, as only Lua files and the console have one.
 5. **CMSIS replaced** by a small library of our own (`src/audio/dsp/`), and its submodule gone: of all of it we
-   use about a dozen loops. Before the stages that add audio code (the delay, the pad core). From the third review.
+   use about a dozen loops, and it is 1.0 MB of the kernel's 4.9 (0.9 of it tables). Before the stages that add
+   audio code (the delay, the pad core). From the third review.
    - The operations twice: plain C++ (the Pis with no NEON, the host's tests, the browser) and NEON by
      hand (Pi 3 to 5), chosen when it is built (`DSP_BACKEND=portable` has the plain one on any Pi). Each checked
      against the other, at every length from 0 up, and aliased where the code does so.
@@ -54,7 +55,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 ## Decided
 
 - The search of the library stays at once, not in steps: 13 ms at most for 41,664 voices. It takes 250,000 at most (80 ms).
-
 - The library is apart from the numbered banks: numbers given by the synth would move as files come and go, and a
   program change would then play another sound.
 - No more effects for now (a phaser, a flanger).
