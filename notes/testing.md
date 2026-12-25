@@ -42,6 +42,7 @@ on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
 | `tests/hw/load.sh [TGS [NOTES]]` | the longest audio chunk with every note and effect on, against the time it plays for; each engine, wave, and a soak with FTP traffic. It needs `fast=true` in `cmdline.txt` |
 | `tests/hw/synthbench.lua` | the engine alone: ns a note, and a hash of its output (`performance.md`) |
 | `tests/hw/chunkbench.lua` | what any synth core costs: each factory voice, then every TG with all its notes (the script says how) |
+| `tests/hw/notelag.lua` | how long a note waits while voices, performances and soundfonts are loaded, and whether the audio came late: for any synth core (the script says how) |
 | `tests/hw/record.sh` | recording: saved, fetched and checked; an abort, loop mode, underruns |
 | `tests/hw/netstorm.py` | badly behaved FTP, telnet, OSC and UDP clients: the Pi must not restart |
 | `tests/hw/usbport.py` | a USB port's power off and on, as if the plug were pulled |
