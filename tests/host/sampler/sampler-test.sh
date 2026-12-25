@@ -17,7 +17,7 @@
 TSF=$REPO/TinySoundFont
 [ -f "$TSF/tsf.h" ] || skip "the submodule TinySoundFont is not checked out"
 cd "$SRC" || exit 1
-[ "$(sh patches/apply-patches.sh "$TSF" "$PWD"/patches/tsf-{check,level,samples,voices,render}.diff)" = yes ] ||
+[ "$(sh patches/apply-patches.sh -w "$TSF" "$PWD"/patches/tsf-{check,level,samples,voices,render}.diff)" = yes ] ||
 	{ echo "FAILED: patches/tsf-*.diff do not apply"; exit 1; }
 git -C "$TSF" show HEAD:tsf.h > "$OUT/tsf-upstream.h"
 python3 cores/sampler/builtin.py "$OUT/builtin.sf2"

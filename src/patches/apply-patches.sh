@@ -1,7 +1,9 @@
 #!/bin/sh
 #
-# Apply MiniDexed's patches to a submodule (Synth_Dexed, reSID), in order.
-# Usage: apply-patches.sh ROOT PATCH...   (prints yes or no)
+# Apply MiniDexed's patches to a submodule (Synth_Dexed, reSID, TinySoundFont), in order.
+# Usage: apply-patches.sh [-w] ROOT PATCH...   (prints yes or no)
+#   -w  the submodule's lines end in CR LF, the patches' in LF as all our files' do:
+#       lines are the same whatever their spaces (what a patch adds ends in LF)
 #
 # The patches stack (each is a diff against the tree with the ones before it
 # applied), so they are applied together: a stamp in the submodule's git
@@ -9,6 +11,8 @@
 # changed), the submodule's tracked files are reset and every patch applied
 # again. Local edits to the submodule are lost then: make them in a patch.
 #
+W=
+[ "$1" = -w ] && { W=--ignore-whitespace; shift; }
 [ -e "$1/.git" ] || { echo no; exit; }
 cd "$1" || { echo no; exit; }
 shift
@@ -20,7 +24,8 @@ if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ]; then
 fi
 git checkout -q -- . || { echo no; exit; }
 for p in "$@"; do
-	git apply "$p" >&2 || { rm -f "$STAMP"; echo no; exit; }
+	# shellcheck disable=SC2086
+	git apply $W "$p" >&2 || { rm -f "$STAMP"; echo no; exit; }
 done
 echo "$WANT" > "$STAMP"
 echo yes

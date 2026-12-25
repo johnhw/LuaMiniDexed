@@ -8,7 +8,7 @@ OBJS += $(addprefix $(CORE_DIR)/,tonegenerator.o font.o builtin.o coreapi.o)
 
 # MiniDexed's changes to TinySoundFont (patches/tsf-*.diff), applied in this order when
 # make starts (notes/upstream_patches.md)
-TSF_PATCHED := $(shell sh $(abspath patches/apply-patches.sh) $(TSF_DIR) \
+TSF_PATCHED := $(shell sh $(abspath patches/apply-patches.sh) -w $(TSF_DIR) \
 	$(foreach p,check level samples voices render,$(abspath patches/tsf-$(p).diff)))
 ifneq ($(TSF_PATCHED),yes)
 $(error TinySoundFont: patches/tsf-*.diff do not apply (is the submodule there? git submodule update --init TinySoundFont))

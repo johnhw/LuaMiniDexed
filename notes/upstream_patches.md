@@ -116,9 +116,7 @@ applies and still does what it says.
 - **reSID:** `src/cores/sid/core.mk`, in the same way (`src/patches/apply-patches.sh`, which
   Synth_Dexed's script uses too), only when the core `sid` is built. Its patches stack too.
 - **TinySoundFont:** `src/cores/sampler/core.mk`, the same way, only for the core `sampler`. Its one
-  file has CR LF line ends, and so have the diffs' lines: `.gitattributes` keeps them. To change one,
-  edit the submodule's `tsf.h`, and make the diff between it and the file with the diffs before it
-  (`diff -u --label a/tsf.h --label b/tsf.h`).
+  file has CR LF line ends; the diffs have LF, as all our files, and are applied without regard to that (`-w`).
 - **LuaJIT:** `src/LuaJIT.mk` applies the diff before building the static library, and
   rebuilds when the diff changes.
 
