@@ -539,7 +539,7 @@ def main():
         for kind in range(16):
             for ticks in (False, True) if whose == over else (True,):
                 # (32: a Pi 4's branches to them were predicted worse from 64s)
-                out.append(f'\n\t.balign 32\n.Lkind{kind}_{over}{'t' * ticks}:')
+                out.append(f'\n\t.balign 32\n.Lkind{kind}_{over}{"t" * ticks}:')
                 # (once the chains are done they stay so: any over's table will do)
                 code(step(kind, ticks, over) + ([f'add w8, w8, #{run(over) // 16}'] if ticks else []) + ['next ' + to_next(over)])
         text(Others, over)
