@@ -1,0 +1,27 @@
+- Read `notes/agents.md` first (the rules, the working loop, the traps), then the row for your change in `notes/README.md`, the index of the notes.
+
+- We are working on MiniDexed.
+- We are going to convert the code for the MiniDexed portion only (what is in src/) to use LuaJIT for all non-audio operations. 
+- All UI, inputs, MIDI processing, and configuration will be in Lua scripts.
+- The goal is small, simple, fast, and configurable. The Lua scripts should be easy to read and modify, and should be able to be loaded from the SD card or from MIDI SysEx at runtime.
+- Audio processing and anything running at audio rate will remain in C++.
+- We will proceed in stages, and test carefully equivalence at each stage.
+- If abstraction is needed, we will use LuaJIT FFI to call C++ functions from Lua.
+- We may need to create some small shims to allow access to hardware, but these should be simple and generic where possible. 
+- The Lua build should make it easy to configure the system both at startup and at runtime - fixed parameters should be avoided unless they are absolutely necessary.
+- Stop and report on progress after each stage. Identify any further problems that need to be addressed before proceeding to the next stage.
+- After each well-defined change, test and commit. Commit regularly, with the code in a working state at all times. You do not need to ask permission to commit.
+- The real Pi 4 at 192.168.1.233 (FTP admin/admin, telnet port 23): Claude may always overwrite anything on its SD card (kernels, settings, performances, voice banks, scripts, any other file) without asking. Back up what will be needed again first, and keep it reachable on the network.
+- Before writing code, read the coding standard, `notes/coding.md`, and follow it.
+- Testing (standing instruction, 2026-12-23): each commit needs the relevant parts of the code tested (the host tests, the QEMU tests and the hardware tests for what changed). Run the full QEMU suite and the full hardware suite only as part of the pre-release process, or where the changes are likely to have widespread effects: the test time is too long to run them on every commit.
+- Development docs (in `notes/` unless stated; `notes/README.md` indexes them all):
+    - `design.md`: how it is built (the C++/Lua split, main loop, robustness, scripts, settings) and decisions. The larger parts have notes of their own: `synth.md`, `waves.md`, `hdmi.md`, `recording.md`, `patch_editor.md`.
+    - `coding.md`: the coding standard (Lua and C++).
+    - `build.md`: building for QEMU and every Pi, refreshing a Pi (`tools/deploy.py try` for a Pi nobody can power-cycle), debugging.
+    - `testing.md`: the test approach, when to run what, the hardware tests, what the Pi has shown. `tests/README.md`: running and adding tests.
+    - `releasing.md`: the release checklist (the full QEMU and hardware suites run here).
+    - `code-review.md`: what a code review is for and looks for, and how one is run ("a code review, you know the drill").
+    - `bug-hunt.md`: how to run a bug hunt: find first, then a triaged fix list, then fixes; the Pi's hazards.
+    - `upstream_patches.md`: our patches to Circle, Synth_Dexed and LuaJIT.
+    - `performance.md`: the speed rule, the tools, every measurement.
+    - `open.md`: everything unfinished, untried or undecided. `history.md`: what was done when, and where the old plans are.
