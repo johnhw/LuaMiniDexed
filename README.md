@@ -2,13 +2,13 @@
 
 ![luaminidexed](docs/images/Mercury_LuaMiniDexed.png)
 
-**Turn a Raspberry Pi into a DX7-style FM synthesizer: dozens of DX7s at once, layered, with modern effects and powerful modulation and control.**
+**Turn a Raspberry Pi into a DX7-style FM synthesizer: dozens of emulated DX7s at once, layered, with modern effects and powerful modulation and control.**
 
-With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plug in a MIDI keyboard, and start playing. There is no operating system and the device acts like a hardware instrument: near instant boot, constant low-latency playback without glitches. If you wish to tinker, everything but the sound engine is an editable Lua script on the card: the menus, the controls, the MIDI handling and the settings can all be changed, even during playback.
+With just a RPi (ideally a RPi4) and the LuaMiniDexed SD card image, you can plug in a MIDI keyboard and start playing a powerful FM synthesizer. There is no operating system and the device acts like a hardware instrument: near instant boot, constant low-latency playback without glitches. If you wish to tinker, everything but the sound engine is an editable Lua script on the card: the menus, the controls, the MIDI handling and the settings can all be changed, even during playback.
 
 **LuaMiniDexed** is a fork of [MiniDexed](https://github.com/probonopd/MiniDexed) ([what differs](#coming-from-minidexed)).
 
-> **AI disclosure:** this Lua fork was primarily authored by Claude Opus 5.5 / 5.6.
+> **AI disclosure: this Lua fork was primarily authored by Claude Opus 5.5 / 5.6.**
 
 **[Get started](#get-started)** · **[Try the patch editor in your browser](https://johnhw.github.io/patch_editor/index.html)** · **[Documentation](#documentation)** · **[Downloads](../../releases)**
 
