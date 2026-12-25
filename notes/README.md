@@ -70,6 +70,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 
 | Note | What |
 |---|---|
+| `plan.md` | what is being built now, in order, and what was decided against |
 | `open.md` | everything unfinished, untried or undecided |
 | `history.md` | what was done when, the last review, where the old plans are |
 

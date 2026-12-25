@@ -124,5 +124,12 @@ done; the commit says how. How things came to be is in `history.md`.
   and line.
 - **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
   its ACED.
+- **Sound to a USB sound card.** Circle has the driver, left out of our build: some devices' descriptors reach asserts in its
+  parser, which halts the Pi at every boot with one plugged in. That first, then rates, unplugging, MIDI beside it.
+- **A performance changed with the old one's notes still sounding,** and its echoes: a study first (TGs to spare, pedals held,
+  the effects the two share, the CPU).
+- **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W
+  plugged in at power on (its issue 1042), a Komplete Kontrol A49 (discussion 1032), Arturia keyboards' chords on a Pi 1 to 3
+  (Circle's issue 676: notes lost).
 - **Tidying that saves nothing by itself:** `menu.lua` split into modules (MENUS-21); the
   stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).
