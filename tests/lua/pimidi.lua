@@ -256,6 +256,8 @@ function M.run(log)
   local text = performance.export_text()
   out = {}
   check(sysex(cat(Header, { 8, 0, 0xF7 })) == St.ok, "GET")
+  local from = require("native").md_clock_us()  -- (it is made in several passes of the main loop)
+  while not out[1] and require("native").md_clock_us() - from < 5e6 do require("sched").run() end
   local head = out[1]
   check(#out == 1 and head[5] == 0x7E and head[6] == 8 and #head == 15 and head[15] == 0xF7, "GET: its answer")
   check(number(head, 7, 3) == #text, "GET: the size")

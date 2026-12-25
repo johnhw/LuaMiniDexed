@@ -6,6 +6,7 @@
 --   json.encode(value)          JSON on one line
 --   json.encode(value, "\t")    indented, a list of numbers or strings on
 --                               one line
+--   json.encode(value, indent, step)   step() is called after each table (to yield)
 --   json.decode(text)           the value, or nil and an error
 --   json.ascii(text)            JSON with what is not ASCII as \uXXXX (for MIDI: 7 bits)
 --   json.object(t)              t, marked as an object: written {} when
@@ -45,7 +46,7 @@ local function scalar(v)
   end
 end
 
-local function encode(v, indent, at)
+local function encode(v, indent, at, step)
   local s = scalar(v)
   if s then return s end
   assert(type(v) == "table", "not data: " .. type(v))
@@ -54,9 +55,10 @@ local function encode(v, indent, at)
   if is_list(v) then
     local flat = true
     for i = 1, #v do
-      out[i] = encode(v[i], indent, inner)
+      out[i] = encode(v[i], indent, inner, step)
       if type(v[i]) == "table" then flat = false end
     end
+    if step then step() end
     if not indent or flat then return "[" .. table.concat(out, ", ") .. "]" end
     return "[\n" .. inner .. table.concat(out, ",\n" .. inner) .. "\n" .. at .. "]"
   end
@@ -66,14 +68,15 @@ local function encode(v, indent, at)
     if type(a) == type(b) then return a < b end
     return type(a) == "number"
   end)
-  for i, k in ipairs(keys) do out[i] = scalar(tostring(k)) .. ": " .. encode(v[k], indent, inner) end
+  for i, k in ipairs(keys) do out[i] = scalar(tostring(k)) .. ": " .. encode(v[k], indent, inner, step) end
+  if step then step() end
   if #out == 0 then return "{}" end
   if not indent then return "{" .. table.concat(out, ", ") .. "}" end
   return "{\n" .. inner .. table.concat(out, ",\n" .. inner) .. "\n" .. at .. "}"
 end
 
-function M.encode(v, indent)
-  return encode(v, indent, "")
+function M.encode(v, indent, step)
+  return encode(v, indent, "", step)
 end
 
 -- (what is no UTF-8 is a "?" in a box, U+FFFD)

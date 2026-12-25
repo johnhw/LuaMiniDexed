@@ -893,12 +893,12 @@ end
 -- A performance (gather's) as the patch editor's JSON (perfjson.lua)
 local function json_text(p, extra, count, name, step)
   local perfjson = require "perfjson"
-  return perfjson.text("performance", perfjson.performance(p, extra, count, name, step))
+  return perfjson.text("performance", perfjson.performance(p, extra, count, name, step), step)
 end
 
 -- The performance, or TG tg, as the patch editor's JSON (perfjson.lua),
--- each voice a voice table: the text. step, if given, is called after each
--- TG (to yield)
+-- each voice a voice table: the text. step, if given, is called often (to yield, if it has
+-- taken long enough)
 function M.export_text(tg, step)
   if tg then
     local perfjson = require "perfjson"
@@ -913,7 +913,12 @@ end
 -- next passes)
 function M.export(path, tg, done)
   return M.write_file(path, function()
-    return M.export_text(tg, function() yield("export TG") end)
+    local from = tonumber(native.md_clock_us())
+    return M.export_text(tg, function()
+      if tonumber(native.md_clock_us()) - from < 2000 then return end
+      yield("export")
+      from = tonumber(native.md_clock_us())
+    end)
   end, done)
 end
 

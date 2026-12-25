@@ -15,7 +15,7 @@
 --
 --   perfjson.read(text, kind)        the file's table (a performance
 --                                    file's, or a TG's), or nil and why
---   perfjson.text(kind, t)           a file's text, of a table
+--   perfjson.text(kind, t [, step])  a file's text, of a table; step, if given: called often
 --   perfjson.tg(tg)                  a TG (perffile.parse's form) as a
 --                                    file has it: its settings that are
 --                                    not the default, the voice a table
@@ -66,8 +66,8 @@ function M.read(text, kind)
   return numbered(t)
 end
 
-function M.text(kind, t)
-  local body = json.encode(t, "\t")
+function M.text(kind, t, step)
+  local body = json.encode(t, "\t", step)
   local head = ('{\n\t"format": "%s",\n\t"kind": "%s",\n\t"version": %d'):format(M.Format, kind, M.Version)
   if body:sub(1, 1) ~= "{" or body == "{}" then return head .. "\n}\n" end      -- (empty)
   return head .. ",\n" .. body:sub(3) .. "\n"

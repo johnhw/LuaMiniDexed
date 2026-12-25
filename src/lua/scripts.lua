@@ -774,18 +774,20 @@ local function send_head(command)
   return 6
 end
 
--- What GET may ask for, by its name: fn(data, how many bytes follow the what) gives a text,
--- or nil and a status
+-- What GET may ask for, by its name: fn(data, how many bytes follow the what, step) gives a
+-- text, or nil and a status. It calls step() now and then: a text that takes long (32 TGs'
+-- performance: 50 to 100 ms on a Pi 4) is made in several passes of the main loop, the notes
+-- played between
 local make = {}
-function make.performance(_, more)
+function make.performance(_, more, step)
   if more > 0 then return nil end
   local performance = require "performance"
   if performance.busy() then return nil, St.busy end
-  return performance.export_text()
+  return performance.export_text(nil, step)
 end
-function make.description(_, more)
+function make.description(_, more, step)
   if more > 0 then return nil end
-  return require("json").encode(require("remote").description())
+  return require("json").encode(require("remote").description(), nil, step)
 end
 function make.bank(data, more)
   if more ~= 3 then return nil end
@@ -794,12 +796,21 @@ function make.bank(data, more)
   return require("json").encode(bank)
 end
 
-local function get(device, cable, data, n)
-  local what
-  for name, k in pairs(M.Texts) do if k == data[5] then what = name end end
-  if not what or n < 7 then return St.bad_message end
-  local text, why = make[what](data, n - 7)
-  if not text then return why or St.bad_message end
+local making = nil              -- the GET whose text is being made: { co, what, device, cable }
+local MakeUs = 2000             -- how long a pass may take of it
+
+-- Goes on with it: the status of its answer when it is done, else nil
+local function make_on()
+  local m = making
+  if m.what == "performance" and require("performance").busy() then     -- (it is another by now)
+    making = nil
+    return St.busy
+  end
+  m.from = tonumber(native.md_clock_us())
+  local _, ok, text, why = coroutine.resume(m.co)
+  if coroutine.status(m.co) ~= "dead" then return nil end
+  making = nil
+  if not (ok and text) then return ok and why or St.bad_message end
   outgoing = text
   local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
   if hash < 0 then hash = hash + 4294967296 end
@@ -807,8 +818,33 @@ local function get(device, cable, data, n)
   i = put_number(send_buf, i, #text, 3)
   i = put_number(send_buf, i, hash, 5)
   send_buf[i] = 0xF7
-  require("midi").send(device, send_buf, i + 1, cable)
-  log("%s sent (%d bytes)", what, #text)
+  require("midi").send(m.device, send_buf, i + 1, m.cable)
+  log("%s sent (%d bytes)", m.what, #text)
+  return St.ok
+end
+
+local function get(device, cable, data, n)
+  local what
+  for name, k in pairs(M.Texts) do if k == data[5] then what = name end end
+  if not what or n < 7 then return St.bad_message end
+  local m = { what = what, device = device, cable = cable }
+  local function step()
+    if tonumber(native.md_clock_us()) - m.from > MakeUs then coroutine.yield() end
+  end
+  -- (data is gone after the first pass: only a bank's number is in it, and is read at once)
+  m.co = coroutine.create(function() return fault.call("GET", make[what], data, n - 7, step) end)
+  making, outgoing = m, nil
+  local status = make_on()
+  if status then return status end
+  require("hooks").as(false, function()
+    require("sched").every(1, function()
+      if making ~= m then return false end      -- (another was asked for)
+      local done = make_on()
+      if not done then return end
+      if done ~= St.ok then answer(device, cable, Get, done) end
+      return false
+    end)
+  end)
   return St.ok
 end
 
@@ -921,7 +957,7 @@ function M.reset()
     end
     held[slot] = nil
   end
-  outgoing, transfer = nil, nil
+  outgoing, transfer, making = nil, nil, nil
   for i = #order, 1, -1 do M.unload(order[i]) end
   M.globals = {}
   local count = M.boot_loads and M.load_all() or 0

@@ -102,6 +102,8 @@ function M.run(log)
   local function fetch(...)
     sent = {}
     message("test", 0, Header, { C.get }, { ... })
+    local from = N.md_clock_us()        -- (it is made in several passes of the main loop)
+    while not sent[1] and N.md_clock_us() - from < 5e6 do sched.run() end
     local head = sent[1] and sent[1].bytes
     if not head or head:byte(5) ~= C.send then return nil, head and head:byte(7) end
     local size = head:byte(7) + 128 * head:byte(8) + 16384 * head:byte(9)
