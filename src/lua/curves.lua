@@ -64,8 +64,8 @@ M.MaxPoints = native.constants.CurveMaxPoints   -- (CCurves::MaxPoints)
 -- The engine's targets (CCurves::TTarget), in the engine's units (0 to
 -- 1 for master_volume): M.Targets[name] = id, and M.TargetInfo[id] = {
 -- name, min, max, per_tg } (a TG or effect parameter's range is its own:
--- nil). M.TargetTGParam: a TG parameter, M.TargetFX: an effect parameter
--- (targets.lua names them).
+-- nil). M.TargetTGParam: a TG parameter, M.TargetFX: an effect parameter,
+-- M.TargetVoiceParam: a parameter of a TG's voice (targets.lua names them).
 M.Targets, M.TargetInfo = {}, {}
 do
   local info = ffi.new("md_target_info")
@@ -77,6 +77,8 @@ do
       M.TargetFX = id
     elseif name == "tg_param" then
       M.TargetTGParam = id
+    elseif name == "voice_param" then
+      M.TargetVoiceParam = id
     else
       M.Targets[name] = id
     end

@@ -3,7 +3,8 @@
 # A synth core (src/cores/README.md) in place of the DX7's: builds the QEMU kernel
 # with it, starts it with a performance that is its own (every default) and runs what
 # every core must do (tests/lua/core.lua), then notes over MIDI, a program change, a
-# save and a full reset. Then the kernel is built again as it was.
+# save and a full reset; then what is the core's own (tests/core-NAME.sh, if there is
+# one). Then the kernel is built again as it was.
 #
 # Usage: SYNTH_CORE=NAME tests/run-core.sh   (default: square)
 #
@@ -16,7 +17,9 @@ trap 'build "$WAS" || echo "core: the $WAS kernel was not built again (qemu/buil
 build "$CORE" || { echo "core: $CORE does not build:"; grep -m 10 "error" "$OUT/core-build.log"; exit 1; }
 STATUS=0
 card
-echo 'return { tg = { { channel = 1 }, { channel = 2, voice = 2 } } }' > "$OUT/core-performance.lua"
+TWO="voice = 2"			# (the DX7's settings are beside the host's, another core's in its own table)
+[ "$CORE" = dexed ] || TWO="core = { $CORE = { voice = 2 } }"
+echo "return { tg = { { channel = 1 }, { channel = 2, $TWO } } }" > "$OUT/core-performance.lua"
 mcopy -o -i "$OUT/sd.img" "$OUT/core-performance.lua" ::/performance.lua
 if [ "$CORE" != dexed ]; then	# (the card's settings are every default of the DX7's, its CCs too)
 	{ cat "$OUT/minidexed.lua"; echo 'midi.cc[71], midi.cc[74] = nil, nil'; } > "$OUT/core-minidexed.lua"
@@ -24,7 +27,7 @@ if [ "$CORE" != dexed ]; then	# (the card's settings are every default of the DX
 fi
 cat > "$OUT/core.cmd" <<'EOF'
 wait until 9000 require("main").settled
-lua print("CORE", require("core").Name, require("performance").name(1), require("fault").problem_count)
+lua print("CORE", require("synthcore").Name, require("performance").name(1), require("fault").problem_count)
 test core
 trace midi on
 midi c0 01
@@ -60,5 +63,7 @@ check "$CORE: a performance saved" "$LOG" "CORESAVE	true"
 check "$CORE: and loaded" "$LOG" "CORELOAD	true"
 check "$CORE: synth.dump" "$LOG" "COREDUMP	true"
 check "$CORE: after a full reset" "$LOG" "CORERESET	1"
+# shellcheck disable=SC1090
+[ -f "$TESTS/core-$CORE.sh" ] && . "$TESTS/core-$CORE.sh"
 card
 exit $STATUS

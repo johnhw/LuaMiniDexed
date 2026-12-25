@@ -1,0 +1,159 @@
+-- corespec-test.lua (corespec-test.sh): descriptions, right and wrong; voices of a newer
+-- version; the user's own ways; and the files of the core square: its own, the DX7's,
+-- another core's, as they come back from a save.
+local src = arg[1]
+package.path = src .. "/lua/?.lua;" .. src .. "/cores/square/lua/?.lua;" .. package.path
+package.preload.lfs = function() return {} end
+local corespec = require "corespec"
+local util = require "util"
+local datafile = require "datafile"
+
+local count, failed = 0, 0
+local function check(ok, what, more)
+  count = count + 1
+  if not ok then
+    failed = failed + 1
+    print(("FAILED %s: %s"):format(what, type(more) == "table" and datafile.serialize(more) or tostring(more)))
+  end
+end
+
+-- A description with each thing in it
+local function sid()
+  return { name = "sid", label = "Quad SID", name_size = 16, uses = { "pitch_bend", "mono" },
+    voice = {
+      { "cutoff", "number", 1024, min = 0, max = 2047, move = "audio" },
+      { "filter.mode", "choice", "lowpass", choices = { "lowpass", "bandpass", "highpass" } },
+      { "tone", "real", 0.5, min = 0, max = 1, init = 0.7 },
+      { group = "osc", count = 3, label = "Osc",
+        { "width", "number", 2048, min = 0, max = 4095, move = "audio" },
+        { "level", "number", 15, min = 0, max = 15, each = { 15, 0, 0 } },
+        { "sync", "bool", false } } },
+    cc = { [74] = "voice.cutoff" },
+    banks = { { name = "Factory", voices = { { name = "Lead", osc1 = { width = 1000 } }, { name = "Two", osc2 = { level = 9 } } } } } }
+end
+local errors = corespec.check(sid())
+check(#errors == 0, "a right one", errors)
+
+-- Each mistake is found, and named
+local Mistakes = {
+  { "a misspelt field", "lable", function(s) s.voice[1].lable = "Cut" end },
+  { "a field of its own", "colour", function(s) s.colour = "red" end },
+  { "one the host has not yet", "code", function(s) s.code = "x" end },
+  { "no name", "name", function(s) s.name = nil end },
+  { "no banks", "banks", function(s) s.banks = {} end },
+  { "no such kind", "cutoff", function(s) s.voice[1][2] = "integer" end },
+  { "a default past the range", "cutoff", function(s) s.voice[1][3] = 4000 end },
+  { "no range", "cutoff", function(s) s.voice[1].max = nil end },
+  { "a choice that is not there", "filter.mode", function(s) s.voice[2][3] = "comb" end },
+  { "init", "tone", function(s) s.voice[3].init = 2 end },
+  { "each: too few", "osc.level", function(s) s.voice[4][2].each = { 15, 0 } end },
+  { "a path twice", "cutoff", function(s) s.voice[5] = { "cutoff", "bool", false } end },
+  { "a value and a group", "filter", function(s) s.voice[5] = { "filter", "bool", false } end },
+  { "a row in a group's place", "osc2", function(s) s.voice[5] = { "osc2", "bool", false } end },
+  { "a reserved name", "bank", function(s) s.voice[5] = { "bank", "bool", false } end },
+  { "a path with capitals", "Tone", function(s) s.voice[3][1] = "Tone" end },
+  { "a switch at audio rate", "osc.sync", function(s) s.voice[4][3].move = "audio" end },
+  { "a CC to nothing", "cc 74", function(s) s.cc[74] = "voice.cutof" end },
+  { "a control the host has not", "uses", function(s) s.uses[1] = "bend" end },
+  { "a factory voice's misspelling", "osc1.wdith", function(s) s.banks[1].voices[1].osc1.wdith = 3 end },
+  { "a factory voice past the range", "osc1.width", function(s) s.banks[1].voices[1].osc1.width = 5000 end },
+}
+for _, m in ipairs(Mistakes) do
+  local s = sid()
+  m[3](s)
+  local e = corespec.check(s)
+  check(#e > 0 and table.concat(e, "; "):find(m[2], 1, true), m[1], e)
+end
+check(#corespec.check("x") == 1, "not a table")
+
+-- A voice of a newer version: played as near as it can be, and written back as it was
+local spec, said = sid(), {}
+local newer = { name = "New", cutoff = 3000, filter = { mode = "comb", drive = 4 }, tone = 0.25,
+  osc1 = { width = 7, shape = "sine" }, osc4 = { width = 9 }, lfo = { rate = 3 } }
+local before = util.copy(newer)
+local v = corespec.read_voice(spec, newer, said)
+check(util.same(newer, before), "the file's table is left alone")
+check(v.values.cutoff == 2047 and v.values["filter.mode"] == "lowpass" and v.values.tone == 0.25
+      and v.values["osc1.width"] == 7 and v.values["osc2.level"] == 0, "what plays", v.values)
+check(#said == 6, "each thing said", said)
+check(util.same(corespec.write_voice(spec, v), newer), "saved as it was", corespec.write_voice(spec, v))
+corespec.set(v, "cutoff", 500)
+corespec.set(v, "filter.mode", "bandpass")
+local w = corespec.write_voice(spec, v)
+check(w.cutoff == 500 and w.filter.mode == "bandpass" and w.filter.drive == 4, "what was set since is the user's", w)
+corespec.set(v, "filter.mode", "lowpass")
+w = corespec.write_voice(spec, v)
+check(w.filter.mode == nil and w.filter.drive == 4, "at its default: not in the file", w)
+check(corespec.read_voice(spec, { core = "square", name = "X" }, {}) == nil, "another synth's voice")
+
+-- A new voice: init, where there is one
+v = corespec.new_voice(spec)
+check(v.values.tone == 0.7 and v.values["osc1.level"] == 15 and v.values["osc3.level"] == 0, "a new voice", v.values)
+
+-- The user's own ways: what is wrong is left out, and said
+local refused = corespec.configure(spec, {
+  cutoff = { label = "Brightness", init = 99999, max = 1500, colour = 1 },
+  ["osc.width"] = { init = 300, hide = true }, tone = { min = 0.8, max = 0.2 }, wdith = { init = 1 }, ["filter.mode"] = 3 })
+check(#refused == 5, "each wrong one said", refused)
+v = corespec.new_voice(spec)
+check(v.values["osc3.width"] == 300 and v.values.cutoff == 1024, "init: a group's is each one's", v.values)
+local row = spec.voice[1]
+check(corespec.own(row, "label") == "Brightness" and corespec.own(row, "max") == 1500 and corespec.own(row, "min") == 0, "theirs, else ours")
+check(corespec.read_voice(spec, { name = "Loud", cutoff = 2000 }, {}).values.cutoff == 2000, "a voice past the user's max is as it is")
+
+---------------------------------------------------------------------------
+-- The core square's files
+
+local perf = require "perffile"
+local perfjson = require "perfjson"
+local core = require "synthcore"
+check(core.Name == "square", "the core square")
+
+-- text saved, and read back as a table; what was said
+local function through(tg, change)
+  local p, _, warnings = perf.parse({ tg = { tg } }, 1)
+  if change then change(p.tg[1]) end
+  local text = perf.serialize(p, 1)
+  local root, err = perf.run(text, "test.lua")
+  check(root, "it reads", err)
+  local json = perfjson.read(perfjson.text("tg", perfjson.tg(p.tg[1])), "tg")
+  return root and root.tg[1] or {}, table.concat(warnings, "; "), p.tg[1], json, text
+end
+
+local own = { channel = 1, core = { square = { voice = 3, voice_data = { name = "Mine", width = 12 } } } }
+local out, warnings, tg, json = through(own)
+check(util.same(out, own) and warnings == "", "its own", out)
+check(tg.voice == 3 and tg.voice_data.width == 12, "read into its places", tg)
+check(util.same(json, { channel = 1, core = { square = { voice_data = own.core.square.voice_data } } }), "and in JSON (its voice, not its number)", json)
+
+local newest = { core = { square = { voice_data = { name = "N", sub = 7, attack = 400, width = 12 }, glow = 3 } } }
+out, warnings, tg, json = through(newest)
+check(util.same(out, newest), "a newer version's", out)
+check(util.same(json, newest), "and in JSON", json)
+check(warnings:find("sub", 1, true) and warnings:find("attack", 1, true) and warnings:find("glow", 1, true), "said", warnings)
+
+local dx7 = { channel = 2, volume = 90, bank = 3, voice = 20, voice_data = "5F 1D 14", cutoff = 50, filter = { mode = "ladder" },
+  ops = { [3] = { wave = "W5" } }, compressor = { enabled = false }, pan = 10 }
+out, warnings, tg, json = through(dx7)
+check(util.same(out, dx7), "a DX7's TG is kept whole", out)
+check(util.same(json, dx7), "and in JSON", json)
+check(tg.bank == 1 and tg.voice == 1 and tg.volume == 90, "its first voice plays, with the host's settings", tg)
+check(warnings:find("another synth, dexed", 1, true), "said once", warnings)
+out = through(dx7, function(t) t.voice, t.volume, t.voice_data = 2, 80, { name = "P", width = 9 } end)
+check(out.voice == 20 and out.volume == 80 and out.voice_data == "5F 1D 14" and out.core.square.voice == 2
+      and out.core.square.voice_data.width == 9, "both together", out)
+
+local sids = { core = { sid = { chip = "8580", voice_data = { cutoff = 9 } }, square = { voice = 2 } } }
+out, warnings, tg, json = through(sids)
+check(util.same(out, sids) and tg.voice == 2, "another core's, and its own", out)
+check(util.same(json, sids), "and in JSON", json)
+check(warnings:find("another synth, sid", 1, true), "said", warnings)
+
+local not_mine = { core = { square = { voice_data = { core = "sid", name = "S", cutoff = 5 } } } }
+out, warnings, tg = through(not_mine)
+check(util.same(out, not_mine) and next(tg.voice_data) == nil, "a voice of another core in its place", out)
+out = through({ core = 5 })
+check(out.core == 5, "core is no table", out)
+
+print(("corespec: %d checks, %d failed"):format(count, failed))
+os.exit(failed == 0 and 0 or 1)

@@ -7,7 +7,8 @@ and C++ behind it, and a core or the host can be upgraded without the other.
 one they have, in `minidexed.lua`, and it must go on playing whatever they write there.
 
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
-comparison with the project's own goals (section 11). **It is a plan: only trials of it have run**, in QEMU (section 9). The review of the `divorce` branch that led here is at the end.
+comparison with the project's own goals (section 11). **Steps 1 and 2 of the order of work are built** (section 10): the
+description, its check and its files, with the core `square`. The rest is a plan. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
 
@@ -39,7 +40,7 @@ of this plan had it the wrong way round: it ignored fields it did not know, and 
 | **LV2** | "no major version": what breaks compatibility is a new plugin, by a new URI | a name never changes its meaning. A new meaning is a new name |
 | **LV2** | its author on what went wrong: "extension spam", and no strict test suite ("most of them are just broken"); on what went right: data that can be read without running code, and shared code between host and plugin | no extension mechanism; one strict checker, in the build; description is data; the loader is shared |
 | **LV2** | "static data": no good way to describe what changes as it runs | a list may be made as it runs (`choices = "samples"`); what depends on another value is code |
-| **CLAP** | value and modulation are two things, on one parameter | `move = "audio"`: an offset on the parameter, not a second one with a name of its own |
+| **CLAP** | value and modulation are two things, on one parameter | `move = "audio"`: the parameter's own name moves it, and what is set is kept apart |
 | **CLAP** | the same: "avoid shrinking parameter ranges"; store plain values and modulation in plain units | a range may only widen |
 | **CLAP** | drafts had "draft" in their names, so becoming stable broke them | `draft = true`: a mark beside the name, not in it |
 | **CLAP** | saving is the plugin's job; hosts must not guess at it | saving is the loader's, one way for every core; a core has code only for an old form |
@@ -100,7 +101,7 @@ return {
 | `init` | what a new voice starts with, if not the default. May change |
 | `min`, `max` | may widen, not narrow |
 | `choices` | saved by name: more may be added, anywhere; none taken out. A name in place of a list: made as it runs, by `code` |
-| `move` | `"audio"`: an offset at audio rate; `"step"` (the default for a number); `"no"`: only a person or a file sets it. In place of the exceptions the host has by name now (`mono`, `polyphony`, `op1.wave`) |
+| `move` | `"audio"`: moved at audio rate, by a curve or a route; `"step"` (the default for a number); `"no"`: only a person or a file sets it. In place of the exceptions the host has by name now (`mono`, `polyphony`, `op1.wave`) |
 | `draft` | `true`: on trial. It works and is saved, but nothing is promised (section 7). A whole core may be one |
 | `size` | the longest `string`, the largest `data` |
 | `unit`, `step`, `log`, `label`, `doc` | how it is shown and stepped |
@@ -271,10 +272,14 @@ The class has a base with a default for every optional member, so a new call of 
 
 | Member | Why |
 |---|---|
-| `ParamName[]` | the parameters' names, in the C++'s own order. The only thing written in both languages |
-| `LoadVoice (const TVoice &)` | **a whole voice at once**, under the lock: its values, and its packed data. The first trial set one after another: a note could be rendered with half of each voice |
+| `VoiceParamName[]` | the parameters' names, in the C++'s own order. The only thing written in both languages |
+| `LoadVoiceParams (const float *)` | **a whole voice at once**, under the lock. The first trial set one after another: a note could be rendered with half of each voice. (Its packed data: to come) |
 | `SetVoiceParam (n, float)` | one, as it is edited. `float`, not `int`: a real has to fit. A choice is its place in the list of this moment |
-| `MoveParam (n, float)` | the offset, from the audio loop. The value is kept apart: what is saved is never the moved one |
+| `MoveVoiceParam (n, float)` | from the audio loop: **the value it sounds at for now**, in its own units; no number: back at what is set. The two are kept apart: what is saved is never the moved one |
+| `OnVoiceParam (n, float)` | the one of these that a core writes: the value it sounds at now. The others are the base class's (`audio/tgbase.h`) |
+
+(The plan had the move as an offset, as CLAP has it. The host's matrix and curves send a value, in the target's own range, for the TG's settings and the effects: an
+offset would have given `voice.width` two ranges, or two names.)
 
 There is no call to read a voice back: Lua keeps each TG's, whole, and tells the engine. Each member says which core calls it, and whether the lock is held (as CLAP does for its threads).
 
@@ -331,13 +336,17 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 | core tables beside the host's settings could still clash | the key `core`, and `sid.chip` |
 | a voice on its own had no form; `data` could not reach the C++ with the values; `code` lacked parts the DX7 has now | a voice's form, `LoadVoice`, the table of parts |
 
+**Built since** (`tests/host/corespec`, 59 checks; `tests/core-square.sh`, in a kernel): all of the above but a script's own parameters, and the DX7's files on another core.
+
 **Not tried:** groups in the menus, a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor, any of it on a Pi.
 
 ## 10. The order of work
 
-1. **For `main`, whatever becomes of the rest:** nothing lost at a save (section 3), and the record for the performance's settings, the effects and the DX7's voice.
-2. **The loader, the checker and the file layer**, with `square` as data, names only in its C++, the base class, and `synth` in the settings.
-3. **Groups in the host's menus**; the menus by place, not by the text shown.
+1. **Done, in `main`:** nothing lost at a save (section 3; the editor still loses it), and the record for the performance's settings, the effects and the DX7's voice (`tools/released.lua`).
+2. **Done:** the loader, the checker and the file layer (`synthcore.lua`, `corespec.lua`, `tools/corecheck.lua`), with `square` as data, names only in its C++, the base class, and `synth.params`.
+   What nothing uses yet is refused by the checker as planned, until its step: `tg`, `live`, `settings`, `code`, `controllers`, the kinds `string` and `data`, `log`. A core's
+   record comes with the first core that is not a draft.
+3. **Groups in the host's menus**; the menus by place, not by the text shown, and only the controls that a core `uses`.
 4. **A SID-like toy core**, written from the guide alone.
 5. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
 6. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.

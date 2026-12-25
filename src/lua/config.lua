@@ -480,6 +480,7 @@ local check = setmetatable({
     return v
   end,
 }, { __index = kinds.check })
+check.core_params = check.modules       -- (what is in it: corespec.configure)
 
 -- A value for a message (a table's address would change every run)
 local function describe(v)
@@ -505,6 +506,7 @@ local function expect(s)
                .. describe_fields(M.EncoderFields),
     pad_bindings = "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }",
     modules = "{ module = { Name = value, ... }, ... }",
+    core_params = "{ parameter = { label = , init = , min = , max = , step = , hide = }, ... }",
   })[kind]
 end
 

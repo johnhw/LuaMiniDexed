@@ -1497,7 +1497,7 @@ function H.store(event)
 end
 
 -- Randomize: Select makes it (a random voice for the TG, "voice"; for
--- every TG, "every_tg": synth.voice_random)
+-- every TG, "every_tg": synth.voice_random); "init": a new voice (synth.voice_init)
 function H.randomize(event)
   local all = s.parameter == "every_tg"
   local label = all and "Every TG" or "TG" .. this_tg()
@@ -1505,13 +1505,15 @@ function H.randomize(event)
     local first, last = 1, s.tgs
     if not all then first, last = this_tg(), this_tg() end
     note_whole(voices_undo(first, last))
-    for t = first, last do S.voice_random(t) end
+    for t = first, last do
+      if s.parameter == "init" then S.voice_init(t) else S.voice_random(t) end
+    end
     local name = item_name()
     handle(Back)
     M.message(label, name, all and "Done" or S.voice_name(first))
   end
   if not Redraw[event] then return end
-  screen(label, item_name(), "Select: random", false, false)
+  screen(label, item_name(), s.parameter == "init" and "Select: start again" or "Select: random", false, false)
 end
 
 -- MIDI learn (learn.lua), by s.parameter:

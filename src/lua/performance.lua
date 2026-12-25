@@ -56,7 +56,7 @@ local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
 local keep = require "kept"
-local core = require "core"
+local core = require "synthcore"
 
 local fault = require "fault"
 local S = require "synth"

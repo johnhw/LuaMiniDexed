@@ -195,6 +195,9 @@ warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
 long and logs the temperature and clock each minute.
 
 
+`synth.params` is for a synth core other than the DX7's (`src/cores/README.md`): the names, limits and
+starting values of its voice's parameters, your way. The DX7's do not take it yet. It is read at boot.
+
 ### Oversampling
 
 FM makes harmonics without end. Those above half the sample rate fold back down as tones

@@ -29,7 +29,7 @@
 local json = require "json"
 local util = require "util"
 local perf = require "perffile"
-local core = require "core"
+local core = require "synthcore"
 local keep = require "kept"
 -- Patch is required where used: the host tools load this module, and the
 -- boot does not load patch.
@@ -109,6 +109,7 @@ function M.tg(tg)
   end
   put_kept(out, tg, tg.kept)
   if not voice then put_kept(out, tg, kept.tg) end
+  if core.json_tg then core.json_tg(out) end
   return out
 end
 

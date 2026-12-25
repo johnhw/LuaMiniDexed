@@ -29,14 +29,9 @@ static const float VibratoHz = 5.5f;
 static const float VibratoSemitones = 0.5f;	// at the most
 static const float Silent = 1e-4f;		// an envelope below it has ended
 
-const CToneGenerator::TCurveTarget CToneGenerator::CurveTarget[CurveTargets] =
+const char *const CToneGenerator::VoiceParamName[ParamCount] =
 {
-	{"width", -49.0f, 49.0f},
-};
-
-static const struct { int nMin, nMax, nDefault; } VoiceRange[CToneGenerator::VoiceFields] =
-{
-	{0, 99, 5}, {0, 99, 60}, {0, 99, 70}, {0, 99, 30}, {1, 99, 50},
+	"attack", "decay", "sustain", "release", "width",
 };
 
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
@@ -45,32 +40,24 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	m_nVoices (nMaxNotes < MaxVoices ? nMaxNotes : MaxVoices)
 {
 	memset (m_Note, 0, sizeof m_Note);
-	for (unsigned i = 0; i < VoiceFields; i++)
-	{
-		m_Voice[i] = VoiceRange[i].nDefault;
-	}
-	UpdateEnvelope ();
+	static const float Any[ParamCount] = { 5, 60, 70, 30, 50 };	// (until Lua gives it a voice)
+	LoadVoiceParams (Any);
 }
 
-void CToneGenerator::SetVoice (unsigned nField, int nValue)
+void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	if (nField >= VoiceFields) return;
-	const int nMin = VoiceRange[nField].nMin, nMax = VoiceRange[nField].nMax;
-	Locked ([&]
-	{
-		m_Voice[nField] = nValue < nMin ? nMin : nValue > nMax ? nMax : nValue;
-		UpdateEnvelope ();
-	});
+	m_Voice[n] = fValue < 0 ? 0 : fValue > 99 ? 99 : fValue;
+	if (n != ParamWidth) UpdateEnvelope ();
 }
 
 // 0..99 as 1 ms to 10 s; the decay's and release's to 1/1000 (-60 dB)
 void CToneGenerator::UpdateEnvelope (void)
 {
-	auto Frames = [this] (int n) { return m_fSampleRate * 0.001f * powf (10.0f, n * (4.0f / 99.0f)); };
-	m_fAttack = 1.0f / Frames (m_Voice[VoiceAttack]);
-	m_fDecay = expf (-6.9f / Frames (m_Voice[VoiceDecay]));
-	m_fRelease = expf (-6.9f / Frames (m_Voice[VoiceRelease]));
-	const float f = m_Voice[VoiceSustain] / 99.0f;
+	auto Frames = [this] (float n) { return m_fSampleRate * 0.001f * powf (10.0f, n * (4.0f / 99.0f)); };
+	m_fAttack = 1.0f / Frames (m_Voice[ParamAttack]);
+	m_fDecay = expf (-6.9f / Frames (m_Voice[ParamDecay]));
+	m_fRelease = expf (-6.9f / Frames (m_Voice[ParamRelease]));
+	const float f = m_Voice[ParamSustain] / 99.0f;
 	m_fSustain = f * f;
 }
 
@@ -306,7 +293,7 @@ void CToneGenerator::RenderNote (TNote &rNote, float32_t *pBuffer, unsigned nFra
 	float dt = 8.1757989f * exp2f ((rNote.fPitch + rNote.fOffset + fBend) / 12.0f) / m_fSampleRate;
 	if (dt > 0.45f) dt = 0.45f;
 	const uint32_t nStep = (uint32_t) (dt * 4294967296.0f);
-	float fWidth = (m_Voice[VoiceWidth] + m_fWidthOffset) / 100.0f;
+	float fWidth = m_Voice[ParamWidth] / 100.0f;
 	fWidth = fWidth < 0.01f ? 0.01f : fWidth > 0.99f ? 0.99f : fWidth;
 	const float fMean = 2.0f * fWidth - 1.0f;	// (taken off: no offset)
 	const float fScale = NoteLevel * rNote.fVelocity;
@@ -440,7 +427,7 @@ void CToneGenerator::GetNotes (uint8_t *pState, uint8_t *pLevel)
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
-	return snprintf (pBuffer, nSize, "square %d %d %d %d %d mono %d gain %d",
+	return snprintf (pBuffer, nSize, "square %g %g %g %g %g mono %d gain %d",
 			 m_Voice[0], m_Voice[1], m_Voice[2], m_Voice[3], m_Voice[4], m_bMono ? 1 : 0,
 			 (int) (m_fGain * 1000000.0f));
 }

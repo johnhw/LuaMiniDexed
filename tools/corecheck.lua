@@ -1,0 +1,30 @@
+-- corecheck.lua: a synth core's description (src/cores/NAME/lua/core.lua), checked as
+-- the kernel would (src/lua/corespec.lua). The build runs it: exit status 1, and what
+-- is wrong, stop it. A core of the old form (cores/README.md) is passed over.
+--
+-- Usage: luajit tools/corecheck.lua SRC NAME [PARAMETER...]   (SRC: the src folder)
+--   PARAMETER...   the names the core's C++ has: one that only one side has is a mistake
+local src, name = arg[1], arg[2]
+package.path = src .. "/cores/" .. name .. "/lua/?.lua;" .. src .. "/lua/?.lua"
+local ok, spec = pcall(require, "core")
+if not ok then io.stderr:write(tostring(spec), "\n") os.exit(1) end
+if type(spec) == "table" and type(spec.voice) == "function" then os.exit(0) end
+
+local corespec = require "corespec"
+local mistakes = corespec.check(spec)
+if #mistakes == 0 then
+  if spec.name ~= name then mistakes[1] = "name: its folder is " .. name end
+  local _, by = corespec.params(spec.voice)
+  local has = {}
+  for i = 3, #arg do
+    has[arg[i]] = true
+    if not by[arg[i]] then mistakes[#mistakes + 1] = arg[i] .. ": the C++ has it, core.lua has not" end
+  end
+  for path in pairs(#arg >= 3 and by or {}) do
+    if not has[path] then mistakes[#mistakes + 1] = path .. ": core.lua has it, the C++ has not" end
+  end
+end
+for _, m in ipairs(mistakes) do
+  io.stderr:write(("src/cores/%s/lua/core.lua:1: error: %s\n"):format(name, m))
+end
+os.exit(#mistakes == 0 and 0 or 1)

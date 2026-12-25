@@ -22,7 +22,7 @@
 #define _tonegenerator_h
 
 #include <synth_dexed.h>
-#include "tgevents.h"
+#include "tgbase.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -32,7 +32,7 @@ class CSynthEngine;
 // queue (audio/tgevents.h). What CSynthEngine asks of it is what it asks of any
 // core (cores/README.md); the voice (bytes, operators, tables) is the core's own
 // natives' (coreapi.cpp).
-class CToneGenerator : public Dexed, public CTGEvents<CToneGenerator, _N_>
+class CToneGenerator : public Dexed, public CTGBase<CToneGenerator, _N_>
 {
 public:
 	typedef CTGEvents<CToneGenerator, _N_> CEvents;
@@ -128,7 +128,6 @@ public:
 	void SetTuning (const int32_t *pLogFreq)	{ setTuning (pLogFreq); }
 
 	// Curve targets of its own (CCurves::TargetCore on)
-	struct TCurveTarget { const char *pName; float fMin, fMax; };
 	static const unsigned CurveTargets = 12;
 	static const TCurveTarget CurveTarget[CurveTargets];
 	void ApplyCurveTarget (unsigned n, float fValue);

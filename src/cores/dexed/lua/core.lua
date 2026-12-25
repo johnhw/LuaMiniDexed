@@ -126,14 +126,19 @@ function M.read_tg(file, where, warnings)
     for k, x in pairs(file) do if k ~= "compressor" then copy[k] = x end end
     file = copy
   end
+  if type(file.core) == "table" and file.core[M.Name] ~= nil then
+    warnings[#warnings + 1] = ("%score.%s (not a setting)"):format(where, M.Name)
+  end
   return file, kept
 end
 
 -- A TG's voice_data (156 hex bytes) as a voice table, its ops and ops_on
 -- folded in (patch.text: only what differs from INIT VOICE), so a saved
 -- voice can be read and edited by hand; as hex if it would not read back
--- the same. kept: what its file had in it that is not understood
-function M.write_tg(list, indent, kept)
+-- the same. kept: what its file had in it that is not understood. hex: the text is
+-- wanted quickly: hex, unless something is kept
+function M.write_tg(list, indent, kept, hex)
+  if hex and not kept then return end
   local voice, ops, on
   for _, item in ipairs(list) do
     if item[1] == "voice_data" then voice = item

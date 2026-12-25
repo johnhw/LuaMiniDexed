@@ -43,7 +43,12 @@ class CLuaEngine;
 class CUserInterface;
 class CScreenConsole;
 
+#if __has_include("coreapi.h")
 #include "coreapi.h"
+#else
+#define CORE_FUNCTIONS(X)
+#define CORE_TEST_FUNCTIONS(X)
+#endif
 
 #define LUAAPI_STR_(...)	#__VA_ARGS__
 #define LUAAPI_STR(...)		LUAAPI_STR_(__VA_ARGS__)
@@ -254,7 +259,7 @@ extern "C"
 }
 
 // X (return type, name, (parameters))
-// (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS: the synth core's own, its coreapi.h)
+// (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS: the synth core's own, its coreapi.h, if any)
 #define LUAAPI_FUNCTIONS(X)						\
 	CORE_FUNCTIONS (X)							\
 	/* Events (luaapi.cpp) */					\
@@ -418,6 +423,14 @@ extern "C"
 	X (float, md_curve_target, (unsigned nTarget, unsigned nTG, unsigned nArg, int bApplied)) \
 	/* Target n (from 1): 1, or 0 past the last (lua/curves.lua) */ \
 	X (int, md_curve_target_info, (unsigned nTarget, md_target_info *pInfo)) \
+									\
+	/* The parameters of a voice, numbered from 0 in the synth core's */ \
+	/* own order (audio/tgbase.h, synthapi.cpp): the name of one (NULL: */ \
+	/* no more); one of a TG's voice set; all of them, as many as there */ \
+	/* are names, at once */					\
+	X (const char *, md_voice_param_name, (unsigned nParam))	\
+	X (void, md_tg_voice_param, (unsigned nTG, unsigned nParam, float fValue)) \
+	X (void, md_tg_voice_params, (unsigned nTG, const float *pValues)) \
 	/* The longest audio chunk so far (us); nMode 1: start again; 2: */ \
 	/* instead the longest since the last such call (the CPU guard's) */ \
 	X (unsigned, md_audio_chunk_max, (int nMode)) \

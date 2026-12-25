@@ -14,7 +14,7 @@
 local perfs = require "performance"
 local S = require "synth"
 local util = require "util"
-local core = require "core"
+local core = require "synthcore"
 
 local M = {}
 

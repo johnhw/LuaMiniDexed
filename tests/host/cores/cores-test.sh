@@ -1,10 +1,11 @@
 #!/bin/bash
 #
 # The seam between the host and the synth cores (src/cores/README.md):
-#   - the host's C++ includes no core's header by name but the five every core has,
+#   - the host's C++ includes no core's header by name but the three a core may have,
 #     and names no class of Synth_Dexed's;
 #   - the host's Lua requires no module of a core's but core;
-#   - each core has the files, and its core.lua the fields, that the host uses;
+#   - each core has the files, and gives the functions, that the host uses; its
+#     description is right (tools/corecheck.lua), and has the square's C++'s names;
 #   - the patch editor's modules import only core.js of site/js/core/;
 #   - the core square's sound (cores-test.cpp): pitch, envelope, pedals, panic.
 # Needs g++ and a host LuaJIT.
@@ -21,7 +22,7 @@ HOST_CPP=$(git ls-files core audio lua_support midi net support | grep -E '\.(h|
 Shared="tonegenerator.h coreparams.h coreapi.h"
 for c in cores/*/; do
 	c=${c%/}
-	for f in core.mk $Shared lua/core.lua; do [ -f "$c/$f" ] || bad "$c has no $f"; done
+	for f in core.mk tonegenerator.h lua/core.lua; do [ -f "$c/$f" ] || bad "$c has no $f"; done
 	for f in $(cd "$c" && ls ./*.h | sed 's|^\./||'); do
 		case " $Shared " in *" $f "*) continue ;; esac
 		# shellcheck disable=SC2086
@@ -33,12 +34,12 @@ for c in cores/*/; do
 	done
 	"$LUAJIT" - "$c" <<'LUA' || STATUS=1
 	package.path = "lua/?.lua;" .. arg[1] .. "/lua/?.lua;" .. package.path
-	local core, bad = require "core", false
+	local core, bad = require "synthcore", false
 	for name, kind in pairs { Name = "string", NameSize = "number", MaxBank = "number", PerBank = "number",
 		TGRows = "table", check = "table", StateKeys = "table", CC = "table", VoiceKeys = "table", read_tg = "function",
 		write_tg = "function", json_voice = "function", voice = "function", sysex = "function",
 		menus = "function", voice_target = "function", engine_target = "function" } do
-		if type(core[name]) ~= kind then print(("FAILED: %s/lua/core.lua: %s is not a %s"):format(arg[1], name, kind)) bad = true end
+		if type(core[name]) ~= kind then print(("FAILED: %s: %s is not a %s"):format(arg[1], name, kind)) bad = true end
 	end
 	if "cores/" .. core.Name ~= arg[1] then print("FAILED: " .. arg[1] .. ": its Name is " .. core.Name) bad = true end
 	package.preload.lfs = function() return {} end
@@ -56,4 +57,7 @@ grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patc
 g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport \
 	-o "$OUT/cores-test" "$HERE/cores-test.cpp" cores/square/tonegenerator.cpp
 "$OUT/cores-test" || STATUS=1
+# shellcheck disable=SC2046
+"$LUAJIT" "$REPO/tools/corecheck.lua" . square $("$OUT/cores-test" names) || bad "square: its names"
+"$LUAJIT" "$REPO/tools/corecheck.lua" . square attack 2> /dev/null && bad "corecheck: names that are missing are not seen"
 exit $STATUS

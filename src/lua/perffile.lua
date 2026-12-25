@@ -31,7 +31,7 @@ local bit = require "bit"
 local channels = require "channels"
 local util = require "util"
 local keep = require "kept"
-local core = require "core"
+local core = require "synthcore"
 -- Perfjson is required where used: the boot does not load it, and it requires this
 -- module.
 
@@ -232,6 +232,8 @@ local function unknown(file, known, warnings, where, kept)
   for k, v in pairs(file) do
     if known[k] then
       -- a setting, whatever its value (voice_data, ops: tables)
+    elseif k == "core" and type(v) == "table" and where ~= "" then      -- (M.parse says whose)
+      kept = keep.add(kept, { k }, v)
     elseif type(v) == "table" and (next(v) ~= nil or is_group(known, k)) then
       local group = is_group(known, k)
       if not group then kept = keep.add(kept, { k }, v) end
@@ -265,6 +267,8 @@ end
 -- pitch_bend = { range = 2, step = 0 }, ... }, ... }, effects = the
 -- effects table or nil, mod = the modulation (modmatrix.lua) or nil,
 -- midi_thru = { from, to }, scripts = the file's scripts table or nil }.
+-- core = { [name] = its settings }, in a TG, is a synth core's own (synthcore.lua); the
+-- DX7's are beside the host's.
 -- What was not understood is kept beside it (kept.lua): perf.kept, the performance's
 -- own; each TG's kept; and its voice_kept: { tg = its voice's settings, voice = what is
 -- in its voice table, whole = the settings that are the voice (core.VoiceKeys) if no
@@ -275,6 +279,7 @@ function M.parse(root, tg_count, step)
   local perf = { tg = {} }
   local has_channels = false
   local warnings = {}
+  local others = {}             -- the other synths whose sounds the file has
   local tgs = type(root.tg) == "table" and root.tg or {}
   local absent                  -- a TG the file does not have: every default
   for t = 1, tg_count do
@@ -288,6 +293,9 @@ function M.parse(root, tg_count, step)
     local voice_kept
     file, voice_kept = core.read_tg(file, where, warnings)
     voice_kept = voice_kept or {}
+    for name in pairs(type(file.core) == "table" and file.core or {}) do
+      if name ~= core.Name then others[name == "." and "dexed" or tostring(name)] = true end
+    end
     for _, s in ipairs(M.tg_schema) do
       local count = #warnings
       put(tg, s[1], get(file, s, warnings, where))
@@ -307,6 +315,12 @@ function M.parse(root, tg_count, step)
     if tgs[t] == nil then absent = tg end
     if step then step() end
     ::continue::
+  end
+  if next(others) then
+    local names = {}
+    for name in pairs(others) do names[#names + 1] = name end
+    table.sort(names)
+    warnings[#warnings + 1] = ("the sounds of another synth, %s: kept, not played"):format(table.concat(names, ", "))
   end
   for _, name in ipairs(M.Tables) do
     perf[name] = type(root[name]) == "table" and root[name] or nil
@@ -457,7 +471,7 @@ function M.serialize(perf, tg_count, extra, step, hex)
     local list
     if tg.kept or voice_kept.tg then list = items(M.tg_schema, tg, tg.kept, voice_kept.tg)
     else list = items(M.tg_schema, tg) end
-    if not hex or voice_kept.voice then core.write_tg(list, "      ", voice_kept.voice) end
+    core.write_tg(list, "      ", voice_kept.voice, hex)
     if #list == 0 then
       out[#out + 1] = ("    {},  -- TG %d"):format(t)
     else

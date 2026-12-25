@@ -39,7 +39,11 @@
 #ifndef _tgparam_h
 #define _tgparam_h
 
+#if __has_include("coreparams.h")
 #include "coreparams.h"
+#else
+#define CORE_TG_PARAMETERS(X)
+#endif
 
 #define TG_CONTROLLER(X, id, name, pitch)						\
 	X (id##Range,	name ".range",	   0, 99, 99,	 1)	\

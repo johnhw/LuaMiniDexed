@@ -106,6 +106,7 @@ LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(sort $(wildcard $(CORE
 LUA_BYTECODE ?= 1
 ifeq ($(strip $(LUA_BYTECODE)),1)
 luamodules.S: FORCE $(LUAJIT_HOST)
+	@$(LUAJIT_HOST) ../tools/corecheck.lua . $(SYNTH_CORE)
 	@python3 lua/embed.py $@ luaz --bytecode $(LUAJIT_HOST) $(LUAJIT_BC_MODE) $(LUA_MODULES)
 else
 luamodules.S: FORCE

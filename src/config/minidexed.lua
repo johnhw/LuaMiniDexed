@@ -48,6 +48,11 @@ engine = {
   cpu_guard = true,       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 }
 
+-- The synth core's own (src/cores/README.md)
+synth = {
+  params = {},  -- the parameters your way: { width = { label = "Duty", init = 20, min = 5, max = 60, step = 5, hide = true } } (not the DX7's yet)
+}
+
 -- Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting
 reverb = {
   type = "plate",             -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)

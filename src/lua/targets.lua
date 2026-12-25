@@ -32,6 +32,7 @@
 --                         "effect" or "config", tg = n | "all" | nil
 --                         (per-TG kinds), min, max (numbers: their range;
 --                         whole: integers), curve (the audio-rate form),
+--                         fixed (true: a modulation route may not move it),
 --                         get = fn(tg) -> value, set = fn(tg, value) ->
 --                         true or nil, why; from_cc = fn(v 0-127) -> value }
 --                         (tg is ignored by the kinds that are not per
@@ -69,7 +70,7 @@ local fault = require "fault"
 local hooks = require "hooks"
 local perffile = require "perffile"
 local util = require "util"
-local core = require "core"
+local core = require "synthcore"
 -- Fx and synth are required where used, as they require this module.
 
 local floor = math.floor
@@ -166,7 +167,8 @@ end
 -- The audio-rate form of an engine target (curves.lua, src/audio/curves.h):
 -- { id = , param = , scale = } (the target's own units are the curve's
 -- times scale), or nil. Every engine parameter of a TG (synth.params,
--- core/tgparam.h) has one, in its own units; param is its id.
+-- core/tgparam.h) has one, in its own units; param is its id. (A voice parameter's is
+-- the synth core's: core.voice_target.)
 local function curve_of(name, scale)
   local p = S().params[name]
   if p then return { id = curves.TargetTGParam, param = p.id, scale = scale or 1 } end

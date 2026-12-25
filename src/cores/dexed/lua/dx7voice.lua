@@ -804,6 +804,7 @@ return function(M, host)
       banks = voices.load(nil, cfg.midi.headerless_sysex_voices)  -- (at boot only)
       for _, line in ipairs(banks.log) do log.warn("%s", line) end
       force_compressor(cfg)
+      if next(cfg.synth.params) then fault.warn("synth.params", "the DX7's parameters do not take it yet") end
     end,
     boot = function(tg, s) set_compressor(tg, s["compressor.enabled"]) end,
   }

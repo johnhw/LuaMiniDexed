@@ -21,7 +21,7 @@ of what it offers. This list is the map.
 
 What a TG sounds like, and everything that is the DX7's (its voices, waves, algorithms,
 SysEx and voice menus), is the synth core's: `src/cores/dexed/lua/`, listed in
-`src/cores/dexed/README.md`. The modules here reach it only through `require "core"`
+`src/cores/dexed/README.md`. The modules here reach it only through `require "synthcore"`
 (`src/cores/README.md`).
 
 Marks: **S** means scripts use it directly; **G** means generated (do not
@@ -59,6 +59,8 @@ edit).
 | `synth` **S** | The TGs' state and settings, voice banks, bank select, program change |
 | `midi` **S** | MIDI in and out: channels, the CC map, SysEx, routing notes to TGs |
 | `channels` | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
+| `synthcore` | The synth core, for the rest: its description (`core.lua`) made into what the host asks of any core |
+| `corespec` | What a core's description may say, and what a voice is by it |
 | `targets` | Every parameter a CC, MIDI learn, an action or a script can move, by name |
 | `performance` **S** | The performances and their banks: select, load, save, delete |
 | `fx` **S** | The effects by name: their parameters, the route |

@@ -9,7 +9,7 @@
 
 local hooks = require "hooks"
 local perffile = require "perffile"
-local core = require "core"
+local core = require "synthcore"
 local S = require "synth"
 local util = require "util"
 

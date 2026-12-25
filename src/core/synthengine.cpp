@@ -990,11 +990,11 @@ void CSynthEngine::ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue,
 // The curve targets' names (lua/curves.lua), as CCurves::TTarget; the synth's own follow
 static const char *CurveTargetNames[CCurves::TargetCore] =
 {
-	"", "tg_param", "master_volume", "fx",
+	"", "tg_param", "master_volume", "fx", "voice_param",
 };
 static_assert (CToneGenerator::CurveTargets <= CCurves::MaxCoreTargets, "CCurves::MaxCoreTargets");
 
-// A TG parameter target's argument: the parameter and the TG
+// A TG parameter target's argument, and a voice parameter's: the parameter and the TG
 static unsigned ArgParam (unsigned nArg)	{ return nArg >> 8; }
 static unsigned ArgTG (unsigned nArg)		{ return nArg & 0xFF; }
 
@@ -1015,10 +1015,10 @@ bool CSynthEngine::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 		return true;
 	}
 	*ppName = CurveTargetNames[nTarget];
-	*pPerTG = nTarget == CCurves::TargetTGParam;
+	*pPerTG = nTarget == CCurves::TargetTGParam || nTarget == CCurves::TargetVoiceParam;
 	*pMin = 0.0f;
 	*pMax = nTarget == CCurves::TargetMasterVolume ? 1.0f
-		: NAN;		// a TG parameter's, an effect parameter's own
+		: NAN;		// a TG parameter's, an effect or a voice parameter's own
 	return true;
 }
 
@@ -1045,6 +1045,9 @@ void CSynthEngine::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 		} return;
 	case CCurves::TargetFX:
 		m_Effects.ApplyParameter (nTG >> 8, nTG & 0xFF, fValue);
+		return;
+	case CCurves::TargetVoiceParam:
+		if (ArgTG (nTG) < m_nToneGenerators) m_pTG[ArgTG (nTG)]->MoveVoiceParam (ArgParam (nTG), fValue);
 		return;
 	}
 	unsigned n = nTarget - CCurves::TargetCore;
@@ -1073,6 +1076,9 @@ void CSynthEngine::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 	case CCurves::TargetFX:
 		m_Effects.RestoreParameter (nTG >> 8, nTG & 0xFF);
 		return;
+	case CCurves::TargetVoiceParam:
+		if (ArgTG (nTG) < m_nToneGenerators) m_pTG[ArgTG (nTG)]->MoveVoiceParam (ArgParam (nTG), NAN);
+		return;
 	}
 	unsigned n = nTarget - CCurves::TargetCore;	// (no setting: 0)
 	if (n < CToneGenerator::CurveTargets && nTG < m_nToneGenerators)
@@ -1100,6 +1106,9 @@ float CSynthEngine::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplie
 	case CCurves::TargetFX:
 		return bApplied ? m_Effects.GetApplied (nTG >> 8, nTG & 0xFF)
 				: m_Effects.GetParameter (nTG >> 8, nTG & 0xFF);
+	case CCurves::TargetVoiceParam:
+		if (ArgTG (nTG) >= m_nToneGenerators || ArgParam (nTG) >= CToneGenerator::VoiceParams) return NAN;
+		return m_pTG[ArgTG (nTG)]->GetVoiceParam (ArgParam (nTG), bApplied);
 	}
 	unsigned n = nTarget - CCurves::TargetCore;	// (the setting: none, 0)
 	if (n >= CToneGenerator::CurveTargets || nTG >= m_nToneGenerators)

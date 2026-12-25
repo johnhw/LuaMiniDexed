@@ -12,7 +12,7 @@
 -- tools/schema.json and src/config/minidexed.lua. An effect parameter is
 -- added in C++'s table; export-schema.sh regenerates fxparams.lua.
 
-local core = require "core"
+local core = require "synthcore"
 local fxparams = require "fxparams"
 local tgpresets = require "tgpresets"
 
@@ -51,6 +51,7 @@ M.sections = {
   { "boot", "The boot's mode: whether anything may write to the SD card (docs/configuring.md, Read-only and iron, says how to get back)" },
   { "sound", "Sound output" },
   { "engine", "Synthesizer" },
+  { "synth", "The synth core's own (src/cores/README.md)" },
   { "reverb", "Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting" },
   { "delay", "Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off" },
   { "chorus", "Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off" },
@@ -92,7 +93,7 @@ M.sections = {
 --              "a.b.c.d" or { a, b, c, d }); "cc_map" (midi.cc);
 --            "thru", "route", "buttons", "encoders", "panes" (the lists
 --              below); "pad_bindings" (gamepad.bindings);
---            "modules" (module constants)
+--            "modules" (module constants); "core_params" (synth.params)
 --   default: nil means none (no pin, no address: the hardware is not
 --            there) or, where the comment says, one the platform decides;
 --            a table is copied for each load
@@ -215,6 +216,7 @@ M.schema = {
                                                                 end), min = 0 },
   { "engine.oversampling",              "number", nil,          "the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32 },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
+  { "synth.params",                     "core_params", NONE,    "the parameters your way: { width = { label = \"Duty\", init = 20, min = 5, max = 60, step = 5, hide = true } } (not the DX7's yet)" },
 
   -- (the effects' rows: below, from fxparams.lua)
 
@@ -406,7 +408,7 @@ do
   end
   local at
   for i, row in ipairs(M.schema) do
-    if row[1] == "engine.cpu_guard" then at = i + 1 end
+    if row[1] == "synth.params" then at = i + 1 end
   end
   for i, row in ipairs(rows) do table.insert(M.schema, at + i - 1, row) end
 end

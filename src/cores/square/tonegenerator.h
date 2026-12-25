@@ -26,17 +26,20 @@
 #define _tonegenerator_h
 
 #include <arm_math.h>
-#include "tgevents.h"
+#include "tgbase.h"
 
-class CToneGenerator : public CTGEvents<CToneGenerator, 64>
+// The voice: one set of numbers for all the TG's notes, in the order of VoiceParamName
+enum TSquareParam { ParamAttack, ParamDecay, ParamSustain, ParamRelease, ParamWidth, ParamCount };
+
+class CToneGenerator : public CTGBase<CToneGenerator, 64, ParamCount>
 {
 public:
+	static const char *const VoiceParamName[ParamCount];
 	static const unsigned MaxVoices = 64;	// (CConfig::MaxNotes)
 
 	// (no oversampling: the edges are smoothed; and only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
-	unsigned GetOversampling (void) const	{ return 1; }
 
 	// What the TG is set to
 	void SetGain (float fGain)		{ m_fGain = fGain; }
@@ -46,18 +49,6 @@ public:
 	void SetNoteGain (uint8_t uchKey, float fGain);
 	void SetNotePitch (uint8_t uchKey, float fSemitones);
 	void SetTuning (const int32_t *pLogFreq)	{ m_pTuning = pLogFreq; }
-
-	// Its curve target: the pulse's width moved from the voice's, in percent
-	struct TCurveTarget { const char *pName; float fMin, fMax; };
-	static const unsigned CurveTargets = 1;
-	static const TCurveTarget CurveTarget[CurveTargets];
-	void ApplyCurveTarget (unsigned n, float fValue)	{ m_fWidthOffset = fValue; }
-	float GetCurveTarget (unsigned n)			{ return m_fWidthOffset; }
-
-	// The voice: one set of numbers for all the TG's notes
-	enum TVoiceField { VoiceAttack, VoiceDecay, VoiceSustain, VoiceRelease, VoiceWidth, VoiceFields };
-	void SetVoice (unsigned nField, int nValue);
-	int GetVoice (unsigned nField) const	{ return nField < VoiceFields ? m_Voice[nField] : 0; }
 
 	// What its notes are doing
 	unsigned GetVoiceCount (unsigned &rDown, unsigned &rPedals);
@@ -69,13 +60,11 @@ public:
 
 	// A chunk: whole, so nothing is left to finish
 	bool Render (float32_t *pBuffer, unsigned nFrames);
-	void FinishChunk (float32_t *pBuffer, unsigned nFrames) {}
-	static void FinishFour (CToneGenerator *const pTG[4], float32_t *const pBuffer[4],
-				unsigned nFrames) {}
-	void ClearSound (void) {}		// (it keeps nothing that a bad sample could stay in)
 
 private:
 	friend CTGEvents<CToneGenerator, 64>;
+	friend CTGBase<CToneGenerator, 64, ParamCount>;
+	void OnVoiceParam (unsigned n, float fValue);
 	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity);
 	void OnKeyUp (uint8_t uchKey);
 	void OnControl (uint8_t uchControl, uint8_t uchValue);
@@ -109,9 +98,8 @@ private:
 	unsigned m_nVoices;
 	uint32_t m_nAge = 0;
 
-	int m_Voice[VoiceFields];
+	float m_Voice[ParamCount];
 	float m_fAttack, m_fDecay, m_fSustain, m_fRelease;	// (steps and factors a frame)
-	float m_fWidthOffset = 0;
 
 	volatile float m_fGain = 1.0f;
 	float m_fGainNow = 0;			// as last rendered

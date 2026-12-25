@@ -30,7 +30,7 @@
 
 local native = require "native"
 local card = require "card"
-local core = require "core"
+local core = require "synthcore"
 local channels = require "channels"
 local fault = require "fault"
 local perfs = require "performance"
@@ -218,7 +218,8 @@ local function make_range(t, name)
     p.next = function(v, up) return fx.step(param, v, up) end
     p.format = function(v) return fx.text(param, v) end
   elseif field then
-    p.name, p.format = field[3], F[field.format]
+    p.name, p.format = field[3], F[field.format] or type(field.format) == "function" and field.format or nil
+    p.step = field.step or p.step
   end
   if not p.min or not p.max then return false end
   local look = M.Looks[name] or {}

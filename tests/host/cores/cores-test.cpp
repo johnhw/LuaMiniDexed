@@ -46,19 +46,41 @@ static unsigned Sounding (CToneGenerator *p)
 	return p->GetVoiceCount (nDown, nPedals);
 }
 
-int main (void)
+// With an argument: its parameters' names only
+int main (int nArgs, char **)
 {
-	CToneGenerator *p = new CToneGenerator (16, Rate);
 	typedef CToneGenerator G;
-	p->SetVoice (G::VoiceRelease, 20);
+	if (nArgs > 1)
+	{
+		for (unsigned n = 0; n < G::VoiceParams; n++) puts (G::VoiceParamName[n]);
+		return 0;
+	}
+	CToneGenerator *p = new CToneGenerator (16, Rate);
+	p->SetVoiceParam (ParamRelease, 20);
 	Check (Play (p, 20) == 0, "silent at rest");
 	p->keydown (69, 127);
 	float f = Play (p, 500);
 	Check (f > 0.05f && f < 0.5f, "a note's level", f);
 	Check (fabsf (s_fHz - 440) < 0.5f, "A4 is 440 Hz", s_fHz);
-	p->SetVoice (G::VoiceWidth, 10);
+	p->SetVoiceParam (ParamWidth, 10);
 	Play (p, 500);
 	Check (fabsf (s_fHz - 440) < 0.5f, "and at another width", s_fHz);
+	p->MoveVoiceParam (ParamWidth, 80);
+	Check (p->GetVoiceParam (ParamWidth) == 10 && p->GetVoiceParam (ParamWidth, true) == 80, "moved: what is set is kept apart");
+	p->SetVoiceParam (ParamWidth, 20);
+	Check (p->GetVoiceParam (ParamWidth, true) == 80, "set as it is moved: still where it is moved");
+	p->MoveVoiceParam (ParamWidth, NAN);
+	Check (p->GetVoiceParam (ParamWidth, true) == 20, "and back at what was set");
+	p->SetVoiceParam (ParamWidth, NAN);
+	p->MoveVoiceParam (ParamWidth, INFINITY);
+	Check (p->GetVoiceParam (ParamWidth, true) == 20, "what is no number is not taken");
+	const float Wild[ParamCount] = { -1e30f, 1e30f, 1e30f, 1e30f, -5 };
+	p->LoadVoiceParams (Wild);
+	p->SetVoiceParam (ParamCount, 1);
+	Check (Play (p, 200) < 1, "values far out of range");
+	const float Good[ParamCount] = { 5, 60, 70, 20, 10 };
+	p->LoadVoiceParams (Good);
+	Play (p, 500);
 	p->SetNotePitch (69, 12);
 	Play (p, 500);
 	Check (fabsf (s_fHz - 880) < 1, "its own pitch offset: an octave", s_fHz);
@@ -69,7 +91,7 @@ int main (void)
 	int32_t Tuning[128];
 	for (unsigned i = 0; i < 128; i++) Tuning[i] = (int32_t) (log2 (100.0) * (1 << 24));
 	p->SetTuning (Tuning);
-	p->SetVoice (G::VoiceWidth, 50);
+	p->SetVoiceParam (ParamWidth, 50);
 	p->keydown (30, 100);
 	Play (p, 500);
 	Check (fabsf (s_fHz - 100) < 0.2f, "a tuning: 100 Hz", s_fHz);

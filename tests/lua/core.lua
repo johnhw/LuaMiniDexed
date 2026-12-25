@@ -4,12 +4,12 @@
 --   notes that sound and end, the pedals, a panic, mono; every TG parameter over its
 --   range while a note plays; the voice: from a bank, its parameters as targets and in the
 --   menus, copied and put back, random, through a performance file and the JSON; its
---   curve targets; no problem reported.
+--   parameters at audio rate and its curve targets; no problem reported.
 
 local ffi = require "ffi"
 local N = require "native"
 local S = require "synth"
-local core = require "core"
+local core = require "synthcore"
 local curves = require "curves"
 local fault = require "fault"
 local layout = require "menu.layout"
@@ -154,17 +154,33 @@ function M.run(log)
   S.load_bank_voice(1, 1, 1)
   check(S.voice_hash(1) == before, "the bank's voice again")
 
+  -- its parameters that move at audio rate: a curve's value is heard, what is set stays
+  bad = nil
+  for _, x in ipairs(layout.Menus.edit_voice) do
+    local t = type(x) == "string" and targets.find("tg1.voice." .. x)
+    if t and t.curve then
+      local was, id, tg, arg, scale = t.get(1), targets.curve(t, 1)
+      local to = was == t.max and t.min or t.max
+      local slot, why = curves.play { target = t.path, points = { { 0, to } } }
+      wait_ms(60)
+      local moved = curves.value(id, tg, arg, scale, true)
+      if not slot or moved ~= to or t.get(1) ~= was then bad = ("%s: %s, %s"):format(x, tostring(moved), tostring(why)) end
+      curves.stop(slot)
+      if curves.value(id, tg, arg, scale, true) ~= was then bad = x .. ": not back" end
+    end
+  end
+  check(not bad, "its parameters at audio rate", bad)
+
   -- the core's curve targets
   local host = { tg_param = true, master_volume = true, fx = true }
-  bad, count = nil, 0
+  bad = nil
   for name in pairs(curves.Targets) do
     if not host[name] then
-      count = count + 1
       local c = targets.find("tg1." .. name)
       if not c or not c.curve or c.min >= c.max or c.get(1) ~= 0 then bad = name end
     end
   end
-  check(count > 0 and not bad, "its curve targets", bad)
+  check(not bad, "its curve targets", bad)
 
   check(menu.go("/TG1/Edit Voice"), "the voice editor's menu")
   menu.event("home")

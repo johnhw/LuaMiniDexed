@@ -375,7 +375,7 @@ int md_test_tg_note_logfreq (unsigned nTG, unsigned nNote)
 
 // Curves: slots count from 1, and TGs (0: none, a target that is not a
 // TG's). The engine has a target's argument as one number (CCurves::
-// TTarget): the TG from 0 in its low byte, a TG parameter above it; an
+// TTarget): the TG from 0 in its low byte, a TG or voice parameter above it; an
 // effect parameter's as Lua gives it. A TG is given exactly when the
 // target is a TG's (md_curve_target_info's per_tg), and an operator's
 // target has no argument: else the number would name another target's.
@@ -386,7 +386,7 @@ static bool CurveArg (unsigned nTarget, unsigned nTG, unsigned nArg, unsigned *p
 	bool bPerTG;
 	if (   !CSynthEngine::GetCurveTargetInfo (nTarget, &pName, &fMin, &fMax, &bPerTG)
 	    || bPerTG != (nTG != 0)
-	    || (bPerTG && nTarget != CCurves::TargetTGParam && nArg != 0))
+	    || (bPerTG && nArg != 0 && nTarget != CCurves::TargetTGParam && nTarget != CCurves::TargetVoiceParam))
 	{
 		return false;
 	}
@@ -453,6 +453,23 @@ float md_curve_target (unsigned nTarget, unsigned nTG, unsigned nArg, int bAppli
 	unsigned nEngineArg;
 	if (s_pSynth == 0 || !CurveArg (nTarget, nTG, nArg, &nEngineArg)) return NAN;
 	return s_pEngine->GetCurveTarget (nTarget, nEngineArg, bApplied != 0);
+}
+
+const char *md_voice_param_name (unsigned nParam)
+{
+	return nParam < CToneGenerator::VoiceParams ? CToneGenerator::VoiceParamName[nParam] : 0;
+}
+
+void md_tg_voice_param (unsigned nTG, unsigned nParam, float fValue)
+{
+	CToneGenerator *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
+	if (pTG) pTG->SetVoiceParam (nParam, fValue);
+}
+
+void md_tg_voice_params (unsigned nTG, const float *pValues)
+{
+	CToneGenerator *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
+	if (pTG) pTG->LoadVoiceParams (pValues);
 }
 
 int md_curve_target_info (unsigned nTarget, md_target_info *pInfo)
