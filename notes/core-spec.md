@@ -357,7 +357,7 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 | core tables beside the host's settings could still clash | the key `core`, and `sid.chip` |
 | a voice on its own had no form; `data` could not reach the C++ with the values; `code` lacked parts the DX7 has now | a voice's form, `LoadVoice`, the table of parts |
 
-**Built since** (`tests/host/corespec`, 59 checks; `tests/core-square.sh`, in a kernel): all of the above but a script's own parameters, and the DX7's files on another core.
+**Built since** (`tests/host/corespec`; `tests/core-square.sh`, in a kernel): all of the above but a script's own parameters, and the DX7's files on another core.
 
 **A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
 to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
@@ -421,6 +421,10 @@ compare every screen, menu and engine call (`menu`, `midi`, `parse`, `ui`) are u
 
 **One thing changed for a user:** a CC learnt for an operator's wave now goes evenly through the waves there are. It went through their numbers, of which some are
 no wave. (`set:op1.wave=17` means the 18th in the list now, not wave 17: a name, `set:op1.wave=odds`, means what it did.) And the DX7 has `synth.params`.
+
+**On a Pi 4** (25 December 2026, against `main`'s build), a call: a parameter set 2 us (1.4 before), read 0.7 (0.5), a voice of a bank 7.5 (3.4), `voice_update` with 4 bytes
+changed 5 (1.5), a performance's text 23 ms (23). Lua's memory (its JIT code aside) 3.5 MB (3.2). From power to the start-up performance ready 0.89 s (0.86). Memory and boot are all of this branch's, not the DX7's part alone.
+The engine's C++ was not touched. The test `dx7store` does 1500 random things to a voice and compares Lua's with the engine's after each.
 
 **Not done for the DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other
 cores have (`dx7menus.lua` takes it out, so that the menu is lua-1.6's).
