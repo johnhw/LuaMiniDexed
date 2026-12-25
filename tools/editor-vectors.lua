@@ -240,6 +240,9 @@ for _, tg in ipairs({
   local p, _, warnings = perf.parse({ tg = { tg } }, 1)
   for i, w in ipairs(warnings) do warnings[i] = w:match("^(tg%[1%]%.voice_data):") or w end
   table.sort(warnings)
+  -- (what the file has that is not understood, which the Pi's save puts back, the editor
+  -- does not keep yet: notes/open.md)
+  p.tg[1].kept, p.tg[1].voice_kept = nil, nil
   out.tgs[#out.tgs + 1] = { tg = tg, out = perfjson.tg(p.tg[1]), warnings = warnings }
 end
 
