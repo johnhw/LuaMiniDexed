@@ -6,8 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-1. **The bank list.** Listing the voice banks (the menus' list to choose from, the live page) must not read
-   every bank's file: with 1,304 banks it held up the main loop, and the notes, 1.7 s on a Pi 4.
 2. **The SysEx library.** `SD:/sysex/library/` takes `.syx` files of any name, folders and zips, apart from
    the numbered banks. Browsed by folder, searched by name, heard on a TG as one goes, from the menus and the
    HDMI screen. **Keep** copies a voice into a numbered favourites bank, which program changes reach.

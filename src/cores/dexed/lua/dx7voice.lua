@@ -43,6 +43,7 @@ local function in_range(bank) return bank >= 1 and bank <= voices.MaxBank end
 
 D.banks = {
   valid = function(bank) return voices.is_valid(banks, bank) end,
+  numbers = function() return voices.numbers(banks) end,
   -- the next one loaded, up or down, wrapping around
   next = function(bank, up)
     if not in_range(bank) then return 1 end

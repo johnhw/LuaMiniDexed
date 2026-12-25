@@ -206,9 +206,7 @@ function M.bank(n)
   if not synth.bank_valid(n) then return nil end
   local out = { bank = n, name = synth.bank_name(n), voices = {}, banks = {} }
   for i = 1, core.PerBank do out.voices[i] = trimmed(synth.bank_voice_name(n, i)) end
-  for b = 1, core.MaxBank do
-    if synth.bank_valid(b) then out.banks[#out.banks + 1] = { b, synth.bank_name(b) } end
-  end
+  for i, b in ipairs(synth.bank_numbers()) do out.banks[i] = { b, synth.bank_name(b) } end
   return out
 end
 

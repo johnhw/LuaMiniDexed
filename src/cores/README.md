@@ -118,7 +118,7 @@ them; the DX7 has all (`dexed/lua/dx7.lua`):
 |---|---|
 | `store(params)` | what a voice is, if not the host's name and values (the DX7's: 156 bytes and 78 more). A table: `fresh()` a new one, `copy(v)`, `get(v, path)` and `set(v, path, x)` in the description's values (`set`: false if it is none), `part(to, from, "op3")` a group copied, `name(v)`, `rename(tg, v, text)`; to the engine: `send(tg, v)` whole, `send_one(tg, v, path)` what was set, `update(tg, was, v)` what differs, the notes playing on; perhaps `random()`. **Lua's is the voice**, and the engine is only told: it is never read back |
 | `file` | the voice in a performance's TG, if not `voice_data = { name =, PATH = }`: `{ rows, check, read(file, where, warnings), write(list, indent, kept, hex), json(tg) }`. `rows`: the settings that are the voice, as `perffile.lua` has rows; `read` gives the TG as those have it, and what it did not understand, which `write` is given again |
-| `banks()` | may give functions in place of a list: `valid(b)`, `next(b, up)`, `name(b)`, `voice_name(b, n)`, `load(b, n)`, and `store(b, n, voice, kept, tg)` if voices can be stored in them (the menu has Store then) |
+| `banks()` | may give functions in place of a list: `valid(b)`, `numbers()` (every bank there is, in order, no file read for it), `next(b, up)`, `name(b)`, `voice_name(b, n)`, `load(b, n)`, and `store(b, n, voice, kept, tg)` if voices can be stored in them (the menu has Store then) |
 
 ### `CToneGenerator`
 

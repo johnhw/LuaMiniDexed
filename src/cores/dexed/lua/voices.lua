@@ -847,6 +847,17 @@ local function exists(banks, i)
 end
 M.is_valid = exists
 
+-- The numbers of the banks listed, in order: no file is read (is_valid reads one not read yet:
+-- to ask it of every bank of a big card took seconds). One whose file proves no bank when it is
+-- read is not in it from then on.
+function M.numbers(banks)
+  local list = {}
+  for i in pairs(banks.file) do list[#list + 1] = i end
+  if not banks.file[1] then list[#list + 1] = 1 end             -- (the built-in one)
+  table.sort(list)
+  return list
+end
+
 -- The next bank up or down from bank, wrapping around; bank itself if
 -- there is no other
 function M.next_up(banks, bank)

@@ -377,6 +377,11 @@ local function plain_banks(banks)
   end
   return {
     valid = function(b) return banks[b] ~= nil end,
+    numbers = function()
+      local list = {}
+      for b = 1, #banks do list[b] = b end
+      return list
+    end,
     next = function(b, up) return (b - 1 + (up and 1 or -1)) % #banks + 1 end,
     name = function(b) return banks[b] and banks[b].name or "" end,
     voice_name = function(b, n)
@@ -447,6 +452,7 @@ function M.voice(S, host)
     end
   end
   S.bank_valid, S.bank_next, S.bank_name, S.bank_voice_name = banks.valid, banks.next, banks.name, banks.voice_name
+  S.bank_numbers = banks.numbers
   function S.load_bank_voice(tg, b, n)
     if not state(tg) then return no_tg(tg) end
     return play(tg, banks.load(b, n))

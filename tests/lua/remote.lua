@@ -237,6 +237,12 @@ function M.run(log)
 
   -- the name; a voice picked
   check(set("tg1.voice_name", "Remote") == "Remote" and synth.voice_name(1):match("^Remote *$"), "the voice's name")
+  -- (every bank's file read for the list of them held up the notes for seconds, with many)
+  local open, opened = io.open, 0
+  io.open = function(...) opened = opened + 1 return open(...) end
+  local ok, listed = pcall(remote.bank, 1)
+  io.open = open
+  check(ok and #listed.banks == #synth.bank_numbers() and opened <= 1, "the banks listed, their files not read", opened)
   local bank = json.decode(fetch(2, 1, 0, 0) or "")
   check(bank and bank.bank == 1 and #bank.voices == core.PerBank and #bank.voices[2] > 0
         and bank.banks[1][1] == 1 and bank.name == bank.banks[1][2], "a bank's voices")

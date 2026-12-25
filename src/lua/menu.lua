@@ -824,16 +824,17 @@ end
 local function pad3(n) return ("%03d"):format(n) end
 
 -- The banks (voice or performance) for a list to choose from (M.choices):
--- their names ("001 name") and numbers, those valid of 1 to last
-local function pick_banks(names_of, valid, last)
-  local names, ids = {}, {}
-  for b = 1, last do
-    if valid(b) then
-      names[#names + 1] = pad3(b) .. " " .. names_of(b)
-      ids[#ids + 1] = b
-    end
-  end
+-- their names ("001 name") and their numbers, ids
+local function pick_banks(names_of, ids)
+  local names = {}
+  for i, b in ipairs(ids) do names[i] = pad3(b) .. " " .. names_of(b) end
   return names, ids
+end
+-- The numbers from 1 to last that are valid
+local function valid_to(last, valid)
+  local ids = {}
+  for b = 1, last do if valid(b) then ids[#ids + 1] = b end end
+  return ids
 end
 -- The voices of a bank, as pick_banks' (a number that has none is left out)
 local function voices_of(bank)
@@ -864,7 +865,7 @@ local Bank = {
   end,
   set = function(_, _, tg) return function(v) set_bank(tg, v) end end,
   choices = function(_, _, tg)
-    local names, ids = pick_banks(S.bank_name, S.bank_valid, MaxVoiceBank)
+    local names, ids = pick_banks(S.bank_name, S.bank_numbers())
     return { names = names, ids = ids, current = place(ids, S.get(tg, "bank")),
              choose = function(k) M.set_value(ids[k]) end }
   end,
@@ -1140,7 +1141,7 @@ Values[H.performance] = {
   end,
   choices = function(it)
     if s.delete_mode then return nil end
-    local names, ids = pick_banks(perfs.name, perfs.valid, perfs.last())
+    local names, ids = pick_banks(perfs.name, valid_to(perfs.last(), perfs.valid))
     local bank = perfs.bank()
     return { names = names, current = place(ids, s.selected_perf),
       choose = function(k)
@@ -1159,7 +1160,7 @@ Values[H.perf_bank] = {
     return r
   end,
   choices = function()
-    local names, ids = pick_banks(perfs.bank_name, perfs.bank_valid, perfs.last_bank())
+    local names, ids = pick_banks(perfs.bank_name, valid_to(perfs.last_bank(), perfs.bank_valid))
     return { names = names, current = place(ids, perf_bank()),
       choose = function(k)
         change_perf_bank(ids[k])
