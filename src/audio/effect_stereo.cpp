@@ -104,7 +104,7 @@ void CStereo::Clear (void)
 	m_bSettled = true;
 }
 
-void CStereo::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
+void CStereo::Process (float *pL, float *pR, unsigned nFrames)
 {
 	if (nFrames == 0)
 	{

@@ -31,7 +31,6 @@
 #ifndef _effect_dattorro_h
 #define _effect_dattorro_h
 
-#include <arm_math.h>
 #include "effect_param.h"
 #include "delayline.h"
 
@@ -81,7 +80,7 @@ public:
 	// the louder at the defaults, its low pass being the more open)
 	static constexpr float OutputGain = 0.33f;
 
-	CDattorroReverb (float32_t fSampleRate);
+	CDattorroReverb (float fSampleRate);
 	~CDattorroReverb (void);
 
 	void SetParameter (TParameter Parameter, float fValue);
@@ -97,8 +96,8 @@ public:
 	void Clear (void);			// silences the tail
 
 	// Writes the wet signal for the send's input (nFrames in each)
-	void Process (const float32_t *pInL, const float32_t *pInR,
-		      float32_t *pOutL, float32_t *pOutR, unsigned nFrames);
+	void Process (const float *pInL, const float *pInR,
+		      float *pOutL, float *pOutR, unsigned nFrames);
 
 private:
 	enum TDelayLine			// the paper's lengths at 29761 Hz
@@ -120,16 +119,16 @@ private:
 	static const unsigned OutputTaps = 14;
 	static const TTap s_OutputTap[OutputTaps];
 
-	static float32_t Interpolated (const CDelayLine &rLine, float32_t fDelay,
-				       float32_t &rState);
-	float32_t ModulatedAllpass (CDelayLine &rLine, float32_t x, float32_t g,
-				    float32_t fDelay, float32_t &rState);
+	static float Interpolated (const CDelayLine &rLine, float fDelay,
+				       float &rState);
+	float ModulatedAllpass (CDelayLine &rLine, float x, float g,
+				    float fDelay, float &rState);
 	unsigned Scaled (unsigned nSamples) const;	// at 29761 Hz, to this size
 	void ApplySize (void);
 	void ApplyDecay (void);
 
 private:
-	float32_t m_fSampleRate;
+	float m_fSampleRate;
 	CDelayLine m_Line[DelayLines];
 	unsigned m_nLength[DelayLines];	// each line's delay, in samples (at the
 					// current size)
@@ -137,38 +136,38 @@ private:
 	float m_fParameter[ParameterUnknown];
 
 	// The coefficients the audio uses (from the parameters)
-	float32_t m_fBandwidth;		// one-pole low pass: y += k * (x - y)
-	float32_t m_fDamping;
-	float32_t m_fDecay;
-	float32_t m_fDecayDiffusion1;
-	float32_t m_fDecayDiffusion2;
-	float32_t m_fInputDiffusion1;
-	float32_t m_fInputDiffusion2;
-	float32_t m_fExcursion;		// samples
-	float32_t m_fTankExcursion;	// samples, on the long delays
-	float32_t m_fLFOStep;		// 2 sin (pi f / fs)
-	float32_t m_fTankLFOStep;	// the same, at 0.618 of the rate
-	float32_t m_fLowCut;		// one-pole coefficient (0: none)
+	float m_fBandwidth;		// one-pole low pass: y += k * (x - y)
+	float m_fDamping;
+	float m_fDecay;
+	float m_fDecayDiffusion1;
+	float m_fDecayDiffusion2;
+	float m_fInputDiffusion1;
+	float m_fInputDiffusion2;
+	float m_fExcursion;		// samples
+	float m_fTankExcursion;	// samples, on the long delays
+	float m_fLFOStep;		// 2 sin (pi f / fs)
+	float m_fTankLFOStep;	// the same, at 0.618 of the rate
+	float m_fLowCut;		// one-pole coefficient (0: none)
 	unsigned m_nTap[OutputTaps];	// the output taps, scaled
 
 	// The state
-	float32_t m_fInputLowPass;
-	float32_t m_fLeftLowPass;
-	float32_t m_fRightLowPass;
-	float32_t m_fLeftAllpass;	// the modulated allpasses' interpolation
-	float32_t m_fRightAllpass;
-	float32_t m_fSin;		// the LFO, in quadrature
-	float32_t m_fCos;
-	float32_t m_fTankSin;		// the long delays' LFO
-	float32_t m_fTankCos;
-	float32_t m_fLeftTank;		// the long delays' interpolation
-	float32_t m_fRightTank;
-	float32_t m_fLeftHighPass;	// the low cut's low passes
-	float32_t m_fRightHighPass;
-	float32_t m_fTankDecay;		// the tank's gain and its input's, as
-	float32_t m_fTankInput;		// the last block left them (ramped)
-	float32_t m_fTankEnergy;	// the tank's mean square, smoothed
-	float32_t m_fFrozenEnergy;	// the same as it froze (0: not frozen)
+	float m_fInputLowPass;
+	float m_fLeftLowPass;
+	float m_fRightLowPass;
+	float m_fLeftAllpass;	// the modulated allpasses' interpolation
+	float m_fRightAllpass;
+	float m_fSin;		// the LFO, in quadrature
+	float m_fCos;
+	float m_fTankSin;		// the long delays' LFO
+	float m_fTankCos;
+	float m_fLeftTank;		// the long delays' interpolation
+	float m_fRightTank;
+	float m_fLeftHighPass;	// the low cut's low passes
+	float m_fRightHighPass;
+	float m_fTankDecay;		// the tank's gain and its input's, as
+	float m_fTankInput;		// the last block left them (ramped)
+	float m_fTankEnergy;	// the tank's mean square, smoothed
+	float m_fFrozenEnergy;	// the same as it froze (0: not frozen)
 };
 
 #endif

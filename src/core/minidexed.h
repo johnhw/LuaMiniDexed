@@ -165,9 +165,9 @@ private:
 	void ProcessSound (void);
 	// Writes nFrames frames of nChannels interleaved samples to the sound
 	// device, as 24-bit (no channel ends the chunk at 0: PCM510x auto-mute)
-	void WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames);
+	void WriteOutput (const float *pSamples, unsigned nChannels, unsigned nFrames);
 	// The chunk to the recorder, then muted (or faded) if a save asks
-	void RecordAndMute (const float32_t *pRecord, float32_t *pSamples, unsigned nChannels,
+	void RecordAndMute (const float *pRecord, float *pSamples, unsigned nChannels,
 			    unsigned nFrames, bool bSwapped);
 	void SilenceTGs (void);
 
@@ -213,10 +213,10 @@ private:
 	// counts (volatile, each a word) that core 0 reads (GetHDMIInfo)
 	static const unsigned HDMIChunkSize = 2 * CDriftResampler::DMAFrames;	// samples
 	static const unsigned HDMIMaxOut = CDriftResampler::MaxOut (CConfig::MaxChunkSize / 2);
-	void WriteHDMI (const float32_t *pStereo, unsigned nFrames);
+	void WriteHDMI (const float *pStereo, unsigned nFrames);
 	CHDMIOutput *m_pHDMISound;		// (0 but on a multi-core Pi 1-4)
 	CDriftResampler m_HDMIDrift;
-	float32_t m_HDMIResampled[HDMIMaxOut * CDriftResampler::Channels];
+	float m_HDMIResampled[HDMIMaxOut * CDriftResampler::Channels];
 	int32_t m_HDMIOut[HDMIMaxOut * CDriftResampler::Channels];
 	volatile unsigned m_nHDMIFill;		// the frames queued at the last write
 	volatile unsigned m_nHDMIFillAvg;	// m_HDMIDrift's, as published
@@ -259,7 +259,7 @@ private:
 
 	// The chunk mixed, and as written (core 1's; at most MaxChunkSize
 	// samples in all its channels)
-	float32_t m_Mix[CConfig::MaxChunkSize];
+	float m_Mix[CConfig::MaxChunkSize];
 	int32_t m_Out[CConfig::MaxChunkSize];
 
 	CNetwork m_Network;
@@ -269,7 +269,7 @@ private:
 	float m_fMuteGain;			// core 1's: the gain at the last chunk's end
 	volatile bool m_bRecordAbortOnPanic;	// core 0 sets it, Panic reads it (any context)
 	volatile bool m_bRecordDry;		// core 0 sets it, core 1 reads it
-	float32_t m_Dry[CConfig::MaxChunkSize];	// the dry mix, when recorded
+	float m_Dry[CConfig::MaxChunkSize];	// the dry mix, when recorded
 };
 
 #endif

@@ -62,7 +62,7 @@ static const unsigned ParameterBand[CEqualizer::ParameterUnknown] =
 	0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4
 };
 
-CEqualizer::CEqualizer (float32_t fSampleRate)
+CEqualizer::CEqualizer (float fSampleRate)
 :	m_fSampleRate (fSampleRate),
 	m_nBandsOn (0)
 {
@@ -172,7 +172,7 @@ void CEqualizer::Clear (void)
 }
 
 // Each band that is on, in turn, over the block (transposed direct form II)
-void CEqualizer::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
+void CEqualizer::Process (float *pL, float *pR, unsigned nFrames)
 {
 	for (unsigned i = 0; i < BandUnknown; i++)
 	{
@@ -184,13 +184,13 @@ void CEqualizer::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
 
 		for (unsigned ch = 0; ch < 2; ch++)
 		{
-			float32_t *p = ch == 0 ? pL : pR;
-			float32_t z1 = b.z[ch][0];
-			float32_t z2 = b.z[ch][1];
+			float *p = ch == 0 ? pL : pR;
+			float z1 = b.z[ch][0];
+			float z2 = b.z[ch][1];
 			for (unsigned n = 0; n < nFrames; n++)
 			{
-				float32_t x = p[n];
-				float32_t y = b.b0 * x + z1;
+				float x = p[n];
+				float y = b.b0 * x + z1;
 				z1 = b.b1 * x - b.a1 * y + z2;
 				z2 = b.b2 * x - b.a2 * y;
 				p[n] = y;

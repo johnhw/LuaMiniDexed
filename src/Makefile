@@ -3,7 +3,6 @@
 #
 
 CIRCLE_STDLIB_DIR = ../circle-stdlib
-CMSIS_DIR = ../CMSIS_5/CMSIS
 
 # The synth core the TGs are (cores/README.md), by its folder's name in cores/:
 # make SYNTH_CORE=square, say, or in the environment. .synth-core holds the name of
@@ -26,7 +25,7 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effect
        core/userinterface.o core/encoder.o core/screenconsole.o core/consolefont.o \
        audio/curves.o audio/nullsoundbasedevice.o audio/effect_platervbstereo.o audio/effect_dattorro.o \
        audio/effect_delay.o audio/effect_chorus.o audio/effect_eq.o audio/effect_stereo.o \
-       audio/effect_compressor.o audio/arm_float_to_q23.o audio/arm_scale_zip_f32.o \
+       audio/effect_compressor.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o lua_support/synthapi.o \
        lua_support/sysapi.o lua_support/netapi.o lua_support/screenapi.o lua_support/recordapi.o \
        lua_support/luatest.o \
@@ -52,12 +51,21 @@ DEFINE += -DMINIDEXED_NOLOG
 EXTRAINCLUDE += -include support/nolog.h
 endif
 
-include ./CMSIS.mk
+# make DSP_BACKEND=portable: the loops over samples in plain C++ on any Pi (audio/dsp/dsp.h), to
+# compare or to find a fault; else those by hand where there are some (a 64-bit Pi)
+# (.dsp-backend holds the last build's, as .synth-core does)
+ifeq ($(DSP_BACKEND),portable)
+DEFINE += -DDSP_PORTABLE
+endif
+ifneq ($(shell cat .dsp-backend 2>/dev/null),$(DSP_BACKEND)$(if $(DSP_BACKEND),,by-hand))
+$(shell echo $(or $(DSP_BACKEND),by-hand) > .dsp-backend)
+endif
+
 include $(CORE_DIR)/core.mk
 include ./LuaJIT.mk
 include ./Rules.mk
 
-$(OBJS) $(OBJS:.o=.d): .synth-core
+$(OBJS) $(OBJS:.o=.d): .synth-core .dsp-backend
 
 # (a header that has gone, which an older .d file names: no error, but what used
 # it is made again)

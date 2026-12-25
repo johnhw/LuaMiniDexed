@@ -20,26 +20,24 @@
 #ifndef _ramp_h
 #define _ramp_h
 
-#include <arm_math.h>
+#include "dsp/dsp.h"
 
 // The gain of sample i of a buffer whose gain goes from fFrom (the last
 // buffer's) to fTo
-static inline float32_t RampGain (float32_t fFrom, float32_t fTo, unsigned i, unsigned nFrames)
+static inline float RampGain (float fFrom, float fTo, unsigned i, unsigned nFrames)
 {
 	return fFrom == fTo ? fTo : fFrom + (fTo - fFrom) * (i + 1) / nFrames;
 }
 
-static inline void ScaleRamp (float32_t *pBuffer, unsigned nFrames, float32_t fFrom, float32_t fTo)
+static inline void ScaleRamp (float *pBuffer, unsigned nFrames, float fFrom, float fTo)
 {
 	if (fFrom == fTo)
 	{
-		arm_scale_f32 (pBuffer, fTo, pBuffer, nFrames);
-		return;
+		dsp::Scale (pBuffer, pBuffer, fTo, nFrames);
 	}
-
-	for (unsigned i = 0; i < nFrames; i++)
+	else
 	{
-		pBuffer[i] *= RampGain (fFrom, fTo, i, nFrames);
+		dsp::ScaleRamp (pBuffer, fFrom, fTo, nFrames);
 	}
 }
 

@@ -37,7 +37,7 @@ static const float Silence = 1.0e-13f;		// -130 dBFS: the level's floor
 static const float Log2ToDB = 3.0102999566f;	// 10 log10 (2): power's log2 in dB
 static const float DBToLog2 = 0.1660964047f;	// 1 / (20 log10 (2)): gain's dB to log2
 
-CCompressor::CCompressor (float32_t fSampleRate)
+CCompressor::CCompressor (float fSampleRate)
 :	m_fSampleRate (fSampleRate)
 {
 	for (unsigned i = 0; i < ParameterUnknown; i++)
@@ -95,9 +95,9 @@ void CCompressor::Clear (void)
 	m_fGain = 0.0f;
 }
 
-void CCompressor::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
+void CCompressor::Process (float *pL, float *pR, unsigned nFrames)
 {
-	float32_t *pChannel[2] = { pL, pR };
+	float *pChannel[2] = { pL, pR };
 	const float fThreshold = m_fParameter[ParameterThreshold];
 	const float c1 = m_fLevelConst, c2 = 1.0f - m_fLevelConst;
 	float fPower = m_fPower;

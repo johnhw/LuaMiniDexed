@@ -33,7 +33,6 @@
 #ifndef _delayline_h
 #define _delayline_h
 
-#include <arm_math.h>
 #include <string.h>
 #include <assert.h>
 
@@ -62,7 +61,7 @@ public:
 			nSize <<= 1;
 		}
 		delete [] m_pBuffer;
-		m_pBuffer = new float32_t[nSize];
+		m_pBuffer = new float[nSize];
 		assert (m_pBuffer);
 		m_nMask = nSize - 1;
 		Clear ();
@@ -73,16 +72,16 @@ public:
 		memset (m_pBuffer, 0, (m_nMask + 1) * sizeof *m_pBuffer);
 	}
 
-	float32_t Tap (unsigned nAgo) const
+	float Tap (unsigned nAgo) const
 	{
 		return m_pBuffer[(m_nWrite - nAgo) & m_nMask];
 	}
 
 	// fAgo (>= 0) samples back, linearly interpolated
-	float32_t TapLinear (float32_t fAgo) const
+	float TapLinear (float fAgo) const
 	{
 		unsigned nWhole = (unsigned) fAgo;
-		float32_t a = Tap (nWhole);
+		float a = Tap (nWhole);
 		return a + (fAgo - nWhole) * (Tap (nWhole + 1) - a);
 	}
 
@@ -90,15 +89,15 @@ public:
 
 	// As TapLinear, a line cleared nSince samples ago and not yet all
 	// written again: what is older is silent (it need not be zeroed)
-	float32_t TapLinearSince (float32_t fAgo, unsigned nSince) const
+	float TapLinearSince (float fAgo, unsigned nSince) const
 	{
 		unsigned nWhole = (unsigned) fAgo;
-		float32_t a = nWhole <= nSince ? Tap (nWhole) : 0.0f;
-		float32_t b = nWhole < nSince ? Tap (nWhole + 1) : 0.0f;
+		float a = nWhole <= nSince ? Tap (nWhole) : 0.0f;
+		float b = nWhole < nSince ? Tap (nWhole + 1) : 0.0f;
 		return a + (fAgo - nWhole) * (b - a);
 	}
 
-	void Write (float32_t fValue)
+	void Write (float fValue)
 	{
 		m_pBuffer[m_nWrite & m_nMask] = fValue;
 	}
@@ -110,10 +109,10 @@ public:
 
 	// A Schroeder allpass of nDelay samples, x fed back with -g (as
 	// Dattorro draws it); writes this sample's value
-	float32_t Allpass (float32_t x, float32_t g, unsigned nDelay)
+	float Allpass (float x, float g, unsigned nDelay)
 	{
-		float32_t fDelayed = Tap (nDelay);
-		float32_t v = x - g * fDelayed;
+		float fDelayed = Tap (nDelay);
+		float v = x - g * fDelayed;
 		Write (v);
 		return fDelayed + g * v;
 	}
@@ -122,7 +121,7 @@ private:
 	CDelayLine (const CDelayLine &);		// not copied: it owns its buffer
 	CDelayLine &operator= (const CDelayLine &);
 
-	float32_t *m_pBuffer;
+	float *m_pBuffer;
 	unsigned m_nMask;
 	unsigned m_nWrite;
 };

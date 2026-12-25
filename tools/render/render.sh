@@ -41,12 +41,12 @@ SOURCES=("$HERE/render.cpp" "$SRC/core/effects.cpp" "$SRC/audio/effect_platervbs
 	 "$SRC/audio/effect_dattorro.cpp" "$SRC/audio/effect_delay.cpp" "$SRC/audio/effect_chorus.cpp"
 	 "$SRC/audio/effect_eq.cpp" "$SRC/audio/effect_stereo.cpp" "$SRC/audio/effect_compressor.cpp")
 for f in "$DEXED"/src/*.cpp; do SOURCES+=("$f"); done
-STAMP=$(cat "${SOURCES[@]}" "$HERE"/hostinc/*.h "$HERE"/hostinc/circle/*.h "$DEXED"/src/*.h | md5sum | cut -c1-16)
+STAMP=$(cat "${SOURCES[@]}" "$SRC"/audio/*.h* "$SRC"/audio/dsp/*.h "$SRC"/audio/dsp/compat/*.h "$HERE"/hostinc/circle/*.h "$DEXED"/src/*.h | md5sum | cut -c1-16)
 if [ ! -f "$LIB" ] || [ "$(cat "$OUT/stamp" 2>/dev/null)" != "$STAMP" ]; then
 	mkdir -p "$OUT"
 	echo "render.sh: building the engine..." >&2
 	g++ -O2 -std=c++14 -w -fPIC -shared -D__circle__ -DARM_ALLOW_MULTI_CORE -DRASPPI=4 \
-		-I"$HERE/hostinc" -I"$DEXED/src" -I"$SRC/core" -I"$SRC/audio" -I"$SRC/support" \
+		-I"$HERE/hostinc" -I"$SRC/audio/dsp/compat" -I"$DEXED/src" -I"$SRC/core" -I"$SRC/audio" -I"$SRC/support" \
 		-o "$LIB" "${SOURCES[@]}"
 	echo "$STAMP" > "$OUT/stamp"
 fi

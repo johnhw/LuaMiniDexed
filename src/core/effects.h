@@ -42,7 +42,6 @@
 #ifndef M_PI				// effect_mixer.hpp needs it
 #define M_PI 3.14159265358979323846
 #endif
-#include <arm_math.h>
 #include <circle/spinlock.h>
 #include "config.h"
 #include "common.h"
@@ -102,7 +101,7 @@ public:
 	static const unsigned MaxSteps = 8;
 	static const unsigned MaxParameters = 16;
 
-	CEffects (float32_t fSampleRate, unsigned nChunkFrames);
+	CEffects (float fSampleRate, unsigned nChunkFrames);
 	~CEffects (void);
 
 	// The effects' names, and the settings section each is in ("reverb.dattorro")
@@ -152,8 +151,8 @@ public:
 	// TG's sends in TG order, then the effects by their route on the mix
 	// (pMainL, pMainR, in place)
 	void BeginSends (unsigned nFrames);
-	void AddSends (unsigned nTG, float32_t *pLeft, float32_t *pRight);	// (a mono TG: the same)
-	void ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFrames);
+	void AddSends (unsigned nTG, float *pLeft, float *pRight);	// (a mono TG: the same)
+	void ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames);
 
 	// Silences every tail (from the next buffer)
 	void Clear (void);
@@ -218,14 +217,14 @@ private:
 	bool m_bEnabled[EffectUnknown];
 	unsigned m_nReverbType;
 	float m_fReverbApplied[ReverbParameterUnknown];
-	float32_t m_fReverbLevelApplied;	// the ramp's start in the next buffer
+	float m_fReverbLevelApplied;	// the ramp's start in the next buffer
 	TStep m_Route[MaxSteps];
 	unsigned m_nSteps;
-	float32_t m_Wet[2][CConfig::MaxChunkSize];	// a reverb's or delay's output
+	float m_Wet[2][CConfig::MaxChunkSize];	// a reverb's or delay's output
 	// BeginSends' for this chunk: the effects that run, the buses needed
 	bool m_bActiveNow[EffectUnknown];
 	bool m_bNeedNow[BusUnknown];
-	float32_t *m_pBus[BusUnknown][2];
+	float *m_pBus[BusUnknown][2];
 };
 
 #endif

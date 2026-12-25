@@ -17,7 +17,7 @@ static const unsigned Chunk = 128;	// frames (an AudioWorklet's quantum)
 
 CSynthEngine *s_pEngine;
 unsigned s_nRate;
-static float32_t s_Out[2 * Chunk];	// interleaved L R
+static float s_Out[2 * Chunk];	// interleaved L R
 
 extern "C" {
 
@@ -47,7 +47,7 @@ EMSCRIPTEN_KEEPALIVE unsigned ed_tg_count (void) { return s_pEngine->GetToneGene
 
 // One chunk (ed_chunk_frames), interleaved L R: returns where it is
 EMSCRIPTEN_KEEPALIVE
-float32_t *ed_render (void)
+float *ed_render (void)
 {
 	s_pEngine->BeginChunk (Chunk);
 	for (unsigned nTG = 0; nTG < s_pEngine->GetToneGenerators (); nTG++)

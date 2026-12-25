@@ -52,7 +52,7 @@ done
 DEXED=$DEXED_ROOT/src
 
 FLAGS="-O3 -D__circle__ -I$HERE/shim -include $HERE/shim/config_wasm.h
-	-I$DEXED -I$SRC/cores/dexed -I$SRC/audio -I$SRC/core -I$SRC/support
+	-I$DEXED -I$SRC/cores/dexed -I$SRC/audio -I$SRC/audio/dsp/compat -I$SRC/core -I$SRC/support
 	-Wno-unused-command-line-argument ${EXTRA_FLAGS}"
 SOURCES="$HERE/engine.cpp $HERE/core_dexed.cpp $SRC/core/synthengine.cpp $SRC/cores/dexed/tonegenerator.cpp $SRC/core/effects.cpp
 	$SRC/audio/curves.cpp
@@ -63,17 +63,12 @@ for f in PluginFx dexed dx7note env exp2 fm_core fm_op_kernel freqlut lfo pitche
 	 EngineMkI EngineOpl EngineMsfa; do
 	SOURCES="$SOURCES $DEXED/$f.cpp"
 done
-CSOURCES="$SRC/audio/arm_scale_zip_f32.c"
 
 OBJS=
-for f in $SOURCES $CSOURCES; do
+for f in $SOURCES; do
 	o=$OUT/obj/$(basename "${f%.*}").o
-	case $f in
-	*.cpp) std="-std=gnu++17 -fno-exceptions -fno-rtti" ;;
-	*) std= ;;
-	esac
 	# shellcheck disable=SC2086
-	emcc $FLAGS $std -c "$f" -o "$o"
+	emcc $FLAGS -std=gnu++17 -fno-exceptions -fno-rtti -c "$f" -o "$o"
 	OBJS="$OBJS $o"
 done
 # shellcheck disable=SC2086

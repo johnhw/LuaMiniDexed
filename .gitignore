@@ -21,4 +21,5 @@ __pycache__/
 
 # The synth core built last (src/Makefile)
 /src/.synth-core
+/src/.dsp-backend
 /src/cores/sampler/builtin.sf2

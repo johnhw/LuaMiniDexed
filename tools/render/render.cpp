@@ -70,7 +70,7 @@ int r_init (unsigned nTGs, unsigned nNotes, unsigned nRate, unsigned nEngine, un
 	s_nNotes = nNotes;
 	s_nRate = nRate;
 	s_pMixer = new AudioStereoMixer<CConfig::AllToneGenerators> (Chunk);
-	s_pEffects = new CEffects ((float32_t) nRate, Chunk);
+	s_pEffects = new CEffects ((float) nRate, Chunk);
 	for (unsigned i = 0; i < nTGs; i++)
 	{
 		CTG *pTG = new CTG ((uint8_t) CConfig::MaxNotes, nRate, nOver);
@@ -319,7 +319,7 @@ void r_run (unsigned nFrames)
 				if (fabsf (v) > s_TGPeak[t]) s_TGPeak[t] = fabsf (v);
 			}
 		}
-		float32_t *pMix[2];
+		float *pMix[2];
 		s_pMixer->getBuffers (pMix);
 		s_pMixer->zeroFill ();
 		for (unsigned t = 0; t < s_nTGs; t++) s_pMixer->doAddMix (t, s_Buffer[t]);

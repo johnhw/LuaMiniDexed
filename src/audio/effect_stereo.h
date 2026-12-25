@@ -35,7 +35,6 @@
 #ifndef _effect_stereo_h
 #define _effect_stereo_h
 
-#include <arm_math.h>
 #include "effect_param.h"
 
 class CStereo
@@ -65,7 +64,7 @@ public:
 	void Clear (void);
 
 	// pL and pR in place (nFrames in each)
-	void Process (float32_t *pL, float32_t *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames);
 
 private:
 	void Update (void);

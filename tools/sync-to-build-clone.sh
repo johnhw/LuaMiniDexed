@@ -8,7 +8,7 @@
 # whose content differs are written, so make does not rebuild everything.
 # Files deleted from this tree are deleted from the clone too: those the
 # clone's git tracks, and those an earlier sync copied (.git/synced-files).
-# Submodules (circle-stdlib, Synth_Dexed, CMSIS_5) are not touched: the clone
+# Submodules (circle-stdlib, Synth_Dexed) are not touched: the clone
 # has its own, set up with tools/submod.sh.
 #
 # Usage: tools/sync-to-build-clone.sh [DEST]   (default DEST: ~/build/MiniDexed-qemu)

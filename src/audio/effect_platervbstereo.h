@@ -45,7 +45,6 @@
 #define _EFFECT_PLATERVBSTEREO_H
 
 #include <stdint.h>
-#include <arm_math.h>
 #include "common.h"
 
 /***
@@ -59,14 +58,14 @@
 class AudioEffectPlateReverb
 {
 public:
-    AudioEffectPlateReverb(float32_t samplerate);
-    void doReverb(const float32_t* inblockL, const float32_t* inblockR, float32_t* rvbblockL, float32_t* rvbblockR,uint16_t len);
+    AudioEffectPlateReverb(float samplerate);
+    void doReverb(const float* inblockL, const float* inblockR, float* rvbblockL, float* rvbblockR,uint16_t len);
 
     void size(float n)
     {
         n = constrain(n, 0.0f, 1.0f);
         n = mapfloat(n, 0.0f, 1.0f, 0.2f, rv_time_k_max);
-        float32_t attn = mapfloat(n, 0.0f, rv_time_k_max, 0.5f, 0.25f);
+        float attn = mapfloat(n, 0.0f, rv_time_k_max, 0.5f, 0.25f);
         rv_time_k = n;
         input_attn = attn;
     }
@@ -104,17 +103,17 @@ public:
         reverb_level = constrain(n, 0.0f, 4.0f);	// (MiniDexed: up to +12 dB)
     }
 
-    float32_t get_size(void) {return rv_time_k;}
+    float get_size(void) {return rv_time_k;}
     bool get_bypass(void) {return bypass;}
     // Bypassed, the tail is cleared, so it does not resume when the reverb
     // is used again (MiniDexed)
     void set_bypass(bool state) {if (state && !bypass) clear(); bypass = state;};
     void tgl_bypass(void) {bypass ^=1;}
-    float32_t get_level(void) {return reverb_level;}
+    float get_level(void) {return reverb_level;}
     void clear(void);            // silences the tail (MiniDexed)
     // Tests: the settings as stored (size, input attenuation, damping, low
     // pass, diffusion, level, bypass)
-    void get_state(float32_t *p)
+    void get_state(float *p)
     {
         p[0] = rv_time_k; p[1] = input_attn; p[2] = lp_hidamp_k; p[3] = lp_lodamp_k;
         p[4] = rv_time_scaler; p[5] = master_lowpass_f; p[6] = in_allp_k;
@@ -122,42 +121,42 @@ public:
     }
 private:
     bool bypass = false;
-    float32_t reverb_level;
-    float32_t input_attn;
+    float reverb_level;
+    float input_attn;
 
-    float32_t in_allp_k;            // input allpass coeff 
-    float32_t in_allp1_bufL[224];   // input allpass buffers
-    float32_t in_allp2_bufL[420];
-    float32_t in_allp3_bufL[856];
-    float32_t in_allp4_bufL[1089];
+    float in_allp_k;            // input allpass coeff 
+    float in_allp1_bufL[224];   // input allpass buffers
+    float in_allp2_bufL[420];
+    float in_allp3_bufL[856];
+    float in_allp4_bufL[1089];
     uint16_t in_allp1_idxL;
     uint16_t in_allp2_idxL;
     uint16_t in_allp3_idxL;
     uint16_t in_allp4_idxL;
-    float32_t in_allp_out_L;    // L allpass chain output
-    float32_t in_allp1_bufR[156]; // input allpass buffers
-    float32_t in_allp2_bufR[520];
-    float32_t in_allp3_bufR[956];
-    float32_t in_allp4_bufR[1289];
+    float in_allp_out_L;    // L allpass chain output
+    float in_allp1_bufR[156]; // input allpass buffers
+    float in_allp2_bufR[520];
+    float in_allp3_bufR[956];
+    float in_allp4_bufR[1289];
     uint16_t in_allp1_idxR;
     uint16_t in_allp2_idxR;
     uint16_t in_allp3_idxR;
     uint16_t in_allp4_idxR;
-    float32_t in_allp_out_R;    // R allpass chain output
-    float32_t lp_allp1_buf[2303]; // loop allpass buffers
-    float32_t lp_allp2_buf[2905];
-    float32_t lp_allp3_buf[3175];
-    float32_t lp_allp4_buf[2398];
+    float in_allp_out_R;    // R allpass chain output
+    float lp_allp1_buf[2303]; // loop allpass buffers
+    float lp_allp2_buf[2905];
+    float lp_allp3_buf[3175];
+    float lp_allp4_buf[2398];
     uint16_t lp_allp1_idx;
     uint16_t lp_allp2_idx;
     uint16_t lp_allp3_idx;
     uint16_t lp_allp4_idx;
-    float32_t loop_allp_k;         // loop allpass coeff
-    float32_t lp_allp_out;
-    float32_t lp_dly1_buf[3423];
-    float32_t lp_dly2_buf[4589];
-    float32_t lp_dly3_buf[4365];
-    float32_t lp_dly4_buf[3698];
+    float loop_allp_k;         // loop allpass coeff
+    float lp_allp_out;
+    float lp_dly1_buf[3423];
+    float lp_dly2_buf[4589];
+    float lp_dly3_buf[4365];
+    float lp_dly4_buf[3698];
     uint16_t lp_dly1_idx;
     uint16_t lp_dly2_idx;
     uint16_t lp_dly3_idx;
@@ -173,29 +172,29 @@ private:
     const uint16_t lp_dly3_offset_R = 487;
     const uint16_t lp_dly4_offset_R = 780;  
 
-    float32_t lp_hidamp_k;       // loop high band damping coeff
-    float32_t lp_lodamp_k;       // loop low baand damping coeff
+    float lp_hidamp_k;       // loop high band damping coeff
+    float lp_lodamp_k;       // loop low baand damping coeff
 
-    float32_t lpf1;             // lowpass filters
-    float32_t lpf2;
-    float32_t lpf3;
-    float32_t lpf4;
+    float lpf1;             // lowpass filters
+    float lpf2;
+    float lpf3;
+    float lpf4;
 
-    float32_t hpf1;             // highpass filters
-    float32_t hpf2;
-    float32_t hpf3;
-    float32_t hpf4;
+    float hpf1;             // highpass filters
+    float hpf2;
+    float hpf3;
+    float hpf4;
 
-    float32_t lp_lowpass_f;      // loop lowpass scaled frequency
-    float32_t lp_hipass_f;       // loop highpass scaled frequency 
+    float lp_lowpass_f;      // loop lowpass scaled frequency
+    float lp_hipass_f;       // loop highpass scaled frequency 
 
-    float32_t master_lowpass_f;
-    float32_t master_lowpass_l;
-    float32_t master_lowpass_r;
+    float master_lowpass_f;
+    float master_lowpass_l;
+    float master_lowpass_r;
 
-    const float32_t rv_time_k_max = 0.95f;
-    float32_t rv_time_k;         // reverb time coeff
-    float32_t rv_time_scaler;    // with high lodamp settings lower the max reverb time to avoid clipping
+    const float rv_time_k_max = 0.95f;
+    float rv_time_k;         // reverb time coeff
+    float rv_time_scaler;    // with high lodamp settings lower the max reverb time to avoid clipping
 
     uint32_t lfo1_phase_acc;     // LFO 1
     uint32_t lfo1_adder;

@@ -79,7 +79,7 @@ if [ $QEMU = 1 ]; then
 	fi
 fi
 
-# The submodules (circle-stdlib, Synth_Dexed, LuaJIT, CMSIS): the host tests
+# The submodules (circle-stdlib, Synth_Dexed, LuaJIT): the host tests
 # need Synth_Dexed and LuaJIT too
 if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || [ ! -d Synth_Dexed/src ]; then
 	echo "*** Fetching the submodules"

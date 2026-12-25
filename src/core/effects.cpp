@@ -68,7 +68,7 @@ static bool IsInsert (unsigned nEffect)
 	       || nEffect == CEffects::EffectStereo || nEffect == CEffects::EffectCompressor;
 }
 
-CEffects::CEffects (float32_t fSampleRate, unsigned nChunkFrames)
+CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 :	m_nSetSteps (0),
 	m_bParamsPending (false),
 	m_nPendingSteps (0),
@@ -587,7 +587,7 @@ void CEffects::BeginSends (unsigned nFrames)
 	}
 }
 
-void CEffects::AddSends (unsigned nTG, float32_t *pLeft, float32_t *pRight)
+void CEffects::AddSends (unsigned nTG, float *pLeft, float *pRight)
 {
 	for (unsigned b = BusReverb; b < BusUnknown; b++)
 	{
@@ -601,16 +601,16 @@ void CEffects::AddSends (unsigned nTG, float32_t *pLeft, float32_t *pRight)
 // A buffer's last frame not a finite number: an effect's state has a NaN
 // or an inf, and its feedback keeps it for ever (all silent after the
 // conversion). (Once in the state, every later frame has it.)
-static inline bool NotFinite (const float32_t *pL, const float32_t *pR, unsigned nFrames)
+static inline bool NotFinite (const float *pL, const float *pR, unsigned nFrames)
 {
 	return !isfinite (pL[nFrames - 1]) || !isfinite (pR[nFrames - 1]);
 }
 
-void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFrames)
+void CEffects::ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames)
 {
 	const bool *bActive = m_bActiveNow;
 	const bool *bNeed = m_bNeedNow;
-	float32_t *(&Bus)[BusUnknown][2] = m_pBus;
+	float *(&Bus)[BusUnknown][2] = m_pBus;
 	Bus[BusMain][0] = pMainL;
 	Bus[BusMain][1] = pMainR;
 
@@ -621,8 +621,8 @@ void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFra
 		{
 			continue;
 		}
-		float32_t **pIn = Bus[s.nFrom];
-		float32_t **pOut = Bus[s.nTo];
+		float **pIn = Bus[s.nFrom];
+		float **pOut = Bus[s.nTo];
 
 		switch (s.nEffect)
 		{
@@ -643,12 +643,12 @@ void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFra
 			break;
 
 		case EffectDelay: {
-			float32_t (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
+			float (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
 			m_pDelay->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
-			arm_add_f32 (pOut[0], Wet[0], pOut[0], nFrames);
-			arm_add_f32 (pOut[1], Wet[1], pOut[1], nFrames);
+			dsp::Add (pOut[0], pOut[0], Wet[0], nFrames);
+			dsp::Add (pOut[1], pOut[1], Wet[1], nFrames);
 			// the echoes on into the reverb (if it is to read them)
-			float32_t fSend = m_pDelay->GetParameter (CFeedbackDelay::ParameterReverbSend);
+			float fSend = m_pDelay->GetParameter (CFeedbackDelay::ParameterReverbSend);
 			if (bNeed[BusReverb] && fSend > 0.0f)
 			{
 				for (unsigned n = 0; n < nFrames; n++)
@@ -660,7 +660,7 @@ void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFra
 			} break;
 
 		case EffectReverb: {
-			float32_t (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
+			float (&Wet)[2][CConfig::MaxChunkSize] = m_Wet;
 			if (m_nReverbType == 1)
 			{
 				m_pDattorro->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
@@ -670,11 +670,11 @@ void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFra
 				m_pPlate->doReverb (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
 			}
 			// by the level (a change ramps over the buffer)
-			float32_t fLevel = m_pPlate->get_level ();
+			float fLevel = m_pPlate->get_level ();
 			ScaleRamp (Wet[0], nFrames, m_fReverbLevelApplied, fLevel);
 			ScaleRamp (Wet[1], nFrames, m_fReverbLevelApplied, fLevel);
-			arm_add_f32 (pOut[0], Wet[0], pOut[0], nFrames);
-			arm_add_f32 (pOut[1], Wet[1], pOut[1], nFrames);
+			dsp::Add (pOut[0], pOut[0], Wet[0], nFrames);
+			dsp::Add (pOut[1], pOut[1], Wet[1], nFrames);
 			m_fReverbLevelApplied = fLevel;
 			} break;
 		}
@@ -685,10 +685,10 @@ void CEffects::ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFra
 		if (nFrames > 0 && (NotFinite (pIn[0], pIn[1], nFrames) || NotFinite (pOut[0], pOut[1], nFrames)))
 		{
 			ClearEffect (s.nEffect);
-			memset (pIn[0], 0, nFrames * sizeof (float32_t));
-			memset (pIn[1], 0, nFrames * sizeof (float32_t));
-			memset (pOut[0], 0, nFrames * sizeof (float32_t));
-			memset (pOut[1], 0, nFrames * sizeof (float32_t));
+			memset (pIn[0], 0, nFrames * sizeof (float));
+			memset (pIn[1], 0, nFrames * sizeof (float));
+			memset (pOut[0], 0, nFrames * sizeof (float));
+			memset (pOut[1], 0, nFrames * sizeof (float));
 			m_nNotFinite++;
 		}
 	}
@@ -701,7 +701,7 @@ static int Milli (float fValue)
 
 unsigned CEffects::Dump (char *pBuffer, unsigned nSize)
 {
-	float32_t Reverb[10];
+	float Reverb[10];
 	m_pPlate->get_state (Reverb);
 	unsigned n = snprintf (pBuffer, nSize, " reverb");
 	for (unsigned i = 0; i < 10 && n < nSize; i++)

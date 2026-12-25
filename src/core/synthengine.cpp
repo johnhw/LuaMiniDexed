@@ -21,7 +21,7 @@
 #include "common.h"
 #include "trace.h"
 #include "ramp.h"
-#include "arm_scale_zip_f32.h"
+#include "dsp/dsp.h"
 #include <string.h>
 #include <stdio.h>
 #include <assert.h>
@@ -162,14 +162,14 @@ void CSynthEngine::RenderShare (unsigned nFrames, bool bMix)
 	FinishTGs (Due, nDue, nFrames, true);
 }
 
-static const float32_t MaxSample = 1e6f;		// (full scale is 1)
+static const float MaxSample = 1e6f;		// (full scale is 1)
 
 void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bFinish)
 {
 	if (bFinish && nCount == 4)
 	{
 		CToneGenerator *pFour[4];
-		float32_t *pBuffer[4];
+		float *pBuffer[4];
 		for (unsigned k = 0; k < 4; k++)
 		{
 			pFour[k] = m_pTG[pTG[k]];
@@ -198,7 +198,7 @@ void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFr
 		}
 		if (!bSound)
 		{
-			memset (m_OutputLevel[pTG[k]], 0, Channels * nFrames * sizeof (float32_t));
+			memset (m_OutputLevel[pTG[k]], 0, Channels * nFrames * sizeof (float));
 			m_pTG[pTG[k]]->ClearSound ();
 			__atomic_fetch_add (&m_nNotFinite, 1, __ATOMIC_RELAXED);
 		}
@@ -229,7 +229,7 @@ bool CSynthEngine::MixReady (bool bWait)
 			}
 			continue;
 		}
-		float32_t *pLeft = m_OutputLevel[nTG], *pRight = pLeft + (Channels - 1) * m_nFramesToProcess;
+		float *pLeft = m_OutputLevel[nTG], *pRight = pLeft + (Channels - 1) * m_nFramesToProcess;
 		tg_mixer->doAddMix (nTG, pLeft, pRight);
 		m_Effects.AddSends (nTG, pLeft, pRight);
 		m_nMixNext++;
@@ -246,7 +246,7 @@ void CSynthEngine::RenderTG (unsigned nTG, unsigned nFrames)
 	FinishTGs (&nTG, 1, nFrames, bDue);
 }
 
-void CSynthEngine::MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
+void CSynthEngine::MixStereo (float *pOut, unsigned nFrames, bool bSwap)
 {
 	BeginMix (nFrames);
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
@@ -257,23 +257,23 @@ void CSynthEngine::MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap)
 	FinishStereo (pOut, nFrames, bSwap);
 }
 
-void CSynthEngine::FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap, float32_t *pDry)
+void CSynthEngine::FinishStereo (float *pOut, unsigned nFrames, bool bSwap, float *pDry)
 {
-	float32_t fMasterVolume = OutputGain (nFrames);
+	float fMasterVolume = OutputGain (nFrames);
 
 	uint8_t indexL=0, indexR=1;
 
 	// the mix buffer of all TGs
-	float32_t *SampleBuffer[2];
+	float *SampleBuffer[2];
 	tg_mixer->getBuffers(SampleBuffer);
 
 	// Dry: before the effects, at the master gain (ramped as below)
 	if (pDry != 0)
 	{
-		const float32_t *pL = SampleBuffer[bSwap ? 1 : 0], *pR = SampleBuffer[bSwap ? 0 : 1];
+		const float *pL = SampleBuffer[bSwap ? 1 : 0], *pR = SampleBuffer[bSwap ? 0 : 1];
 		for (unsigned i = 0; i < nFrames; i++)
 		{
-			float32_t fGain = RampGain (m_fMasterVolumeApplied, fMasterVolume, i, nFrames);
+			float fGain = RampGain (m_fMasterVolumeApplied, fMasterVolume, i, nFrames);
 			pDry[2 * i] = pL[i] * fGain;
 			pDry[2 * i + 1] = pR[i] * fGain;
 		}
@@ -294,21 +294,21 @@ void CSynthEngine::FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap, 
 	{
 		ScaleRamp (SampleBuffer[indexL], nFrames, m_fMasterVolumeApplied, fMasterVolume);
 		ScaleRamp (SampleBuffer[indexR], nFrames, m_fMasterVolumeApplied, fMasterVolume);
-		arm_scale_zip_f32(SampleBuffer[indexL], SampleBuffer[indexR], 1.0f, pOut, nFrames);
+		dsp::Interleave (pOut, SampleBuffer[indexL], SampleBuffer[indexR], 1.0f, nFrames);
 	}
 	else
 	{
-		arm_scale_zip_f32(SampleBuffer[indexL], SampleBuffer[indexR], fMasterVolume, pOut, nFrames);
+		dsp::Interleave (pOut, SampleBuffer[indexL], SampleBuffer[indexR], fMasterVolume, nFrames);
 	}
 	m_fMasterVolumeApplied = fMasterVolume;
 }
 
-void CSynthEngine::Mix8 (float32_t *pOut, unsigned nFrames)
+void CSynthEngine::Mix8 (float *pOut, unsigned nFrames)
 {
 	// This is only supported when there are 8 TGs
 	assert (m_nToneGenerators == 8);
 
-	float32_t fMasterVolume = OutputGain (nFrames);
+	float fMasterVolume = OutputGain (nFrames);
 
 	// No mixing: one TG per audio channel; output=mono; no processing.
 	const int Outputs = 8;  // One TG per channel
@@ -331,17 +331,17 @@ void CSynthEngine::Mix8 (float32_t *pOut, unsigned nFrames)
 // The two sides of a TG as one, in the place of the left (an output that is one TG's)
 void CSynthEngine::ToMono (unsigned nTG, unsigned nFrames)
 {
-	float32_t *p = m_OutputLevel[nTG];
+	float *p = m_OutputLevel[nTG];
 	for (unsigned i = 0; Channels == 2 && i < nFrames; i++) p[i] = 0.5f * (p[i] + p[nFrames + i]);
 }
 
-void CSynthEngine::MixMono (float32_t *pOut, unsigned nFrames)
+void CSynthEngine::MixMono (float *pOut, unsigned nFrames)
 {
 	RenderTG (0, nFrames);
 	ToMono (0, nFrames);
 	memcpy (pOut, m_OutputLevel[0], nFrames * sizeof *pOut);
 
-	float32_t fMasterVolume = OutputGain (nFrames);
+	float fMasterVolume = OutputGain (nFrames);
 	ScaleRamp (pOut, nFrames, m_fMasterVolumeApplied, fMasterVolume);
 	m_fMasterVolumeApplied = fMasterVolume;
 }
@@ -706,7 +706,7 @@ void CSynthEngine::ClearEffects (void)
 // change of delay crossfades from the old tap to the new over TGDelayFade
 // samples (about 10 ms), so moving it while the TG sounds does not click; a
 // change during a crossfade waits for it to end. Steady, it is one tap.
-void CSynthEngine::DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames)
+void CSynthEngine::DelayTG (unsigned nTG, float *pSamples, unsigned nFrames)
 {
 	unsigned nTarget = m_nTGDelay[nTG];
 	// (a copy, written back once: ClearEffects on core 0 sets it to 0 at
@@ -730,11 +730,11 @@ void CSynthEngine::DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames)
 		unsigned i = 0;
 		if (nLeft > 0)
 		{
-			const float32_t fStep = 1.0f / TGDelayFade;
+			const float fStep = 1.0f / TGDelayFade;
 			for (; i < nFrames && nLeft > 0; i++, nLeft--)
 			{
 				Line.Write (pSamples[i]);
-				float32_t fOld = Line.Tap (nFrom);
+				float fOld = Line.Tap (nFrom);
 				pSamples[i] = fOld + (1.0f - nLeft * fStep) * (Line.Tap (nTo) - fOld);
 				Line.Advance ();
 			}
@@ -777,11 +777,11 @@ void CSynthEngine::SetFade (float fTarget, float fMillis)
 // The master volume (0 muted), times the fade, which moves towards its
 // target by its step a sample (the caller ramps to the result over the
 // buffer)
-float32_t CSynthEngine::OutputGain (unsigned nFrames)
+float CSynthEngine::OutputGain (unsigned nFrames)
 {
-	float32_t fTarget = m_fFadeTarget;
-	float32_t fStep = m_fFadeStep * nFrames;
-	float32_t fFade = m_fFade;
+	float fTarget = m_fFadeTarget;
+	float fStep = m_fFadeStep * nFrames;
+	float fFade = m_fFade;
 	if (fFade < fTarget)
 	{
 		fFade = fFade + fStep < fTarget ? fFade + fStep : fTarget;
@@ -795,7 +795,7 @@ float32_t CSynthEngine::OutputGain (unsigned nFrames)
 	return m_bMute ? 0.0f : fFade * nMasterVolume.load (std::memory_order_relaxed);
 }
 
-void CSynthEngine::SetMasterVolume (float32_t fVolume)
+void CSynthEngine::SetMasterVolume (float fVolume)
 {
 	if (isnan (fVolume))
 	{

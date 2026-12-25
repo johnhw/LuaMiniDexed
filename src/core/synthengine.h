@@ -207,7 +207,7 @@ public:
 	static bool GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 					float *pMin, float *pMax, bool *pPerTG);
 	// The master volume: 0..1, squared for loudness
-	void SetMasterVolume (float32_t fVolume);
+	void SetMasterVolume (float fVolume);
 	void SetMute (bool bMute);		// a full reset unmutes
 	bool IsMuted (void) const	{ return m_bMute; }
 	// The output's fade: a gain (0..1, after the master volume) that moves
@@ -230,15 +230,15 @@ public:
 	bool MixReady (bool bWait);			// true: every TG is mixed
 	// pDry, if given: the TGs' mix before the effects, at the master
 	// gain, interleaved as pOut (the recorder's dry source)
-	void FinishStereo (float32_t *pOut, unsigned nFrames, bool bSwap, float32_t *pDry = 0);
+	void FinishStereo (float *pOut, unsigned nFrames, bool bSwap, float *pDry = 0);
 	// The TGs mixed and through the effects, at the master gain (ramped
 	// over the chunk), interleaved L R (bSwap: R L)
-	void MixStereo (float32_t *pOut, unsigned nFrames, bool bSwap);
+	void MixStereo (float *pOut, unsigned nFrames, bool bSwap);
 	// Each of 8 TGs on its own channel, interleaved, at the master gain:
 	// no mixing, no effects (the Pi 5's quad DAC)
-	void Mix8 (float32_t *pOut, unsigned nFrames);
+	void Mix8 (float *pOut, unsigned nFrames);
 	// TG 1 alone, rendered and at the master gain (one core: the Pi 1)
-	void MixMono (float32_t *pOut, unsigned nFrames);
+	void MixMono (float *pOut, unsigned nFrames);
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
@@ -246,7 +246,7 @@ private:
 	unsigned DelayFrames (unsigned nDelayUs) const;
 	void TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs);
 	void TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs, float fGain);
-	float32_t OutputGain (unsigned nFrames);	// for this buffer
+	float OutputGain (unsigned nFrames);	// for this buffer
 	unsigned TGVoices (unsigned nTG) const;
 	unsigned Voices (unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
@@ -254,7 +254,7 @@ private:
 	void ToMono (unsigned nTG, unsigned nFrames);
 	// Each TG's output delay (TGParamDelay): a delay line on its samples,
 	// on the core that makes them
-	void DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames);
+	void DelayTG (unsigned nTG, float *pSamples, unsigned nFrames);
 	// RenderShare's TGs rendered: finished (bFinish, CToneGenerator::Render's: four at
 	// once if there are four), delayed, then marked ready to mix
 	void FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bFinish);
@@ -280,8 +280,8 @@ private:
 	// The pitch each key went down as (-1: up): its key up goes there, if
 	// the limits or the shift have changed since
 	int8_t m_nKeyPitch[CConfig::AllToneGenerators][128];
-	std::atomic<float32_t> nMasterVolume;
-	float32_t m_fMasterVolumeApplied;	// the gain of the last audio buffer: a
+	std::atomic<float> nMasterVolume;
+	float m_fMasterVolumeApplied;	// the gain of the last audio buffer: a
 						// change ramps over the next one
 	volatile unsigned m_nFramesToProcess;	// the last chunk's (GetTGPeak)
 	// KeysTogether against BeginChunk: the frame the next chunk to begin
@@ -295,7 +295,7 @@ private:
 	bool m_bKeysTogether = false;
 	uint32_t m_nKeysFrame = 0;
 	static const unsigned Channels = CToneGenerator::Channels;	// (2: left, then right)
-	float32_t m_OutputLevel[CConfig::AllToneGenerators][Channels * CConfig::MaxChunkSize];
+	float m_OutputLevel[CConfig::AllToneGenerators][Channels * CConfig::MaxChunkSize];
 	// RenderShare's: the next TG to take, each TG's ready flag (set when
 	// its samples are final), the next to mix (the mixing core's)
 	unsigned m_nShareNext;
@@ -313,11 +313,11 @@ private:
 	static constexpr float MaxFadeMs = 60000.0f;		// SetFade's longest
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	CEffects m_Effects;
-	float32_t m_fMasterVolumeSetting;	// nMasterVolume without a curve
+	float m_fMasterVolumeSetting;	// nMasterVolume without a curve
 	volatile bool m_bMute;
-	volatile float32_t m_fFadeTarget;
-	volatile float32_t m_fFadeStep;		// per sample
-	volatile float32_t m_fFade;		// the audio core's
+	volatile float m_fFadeTarget;
+	volatile float m_fFadeStep;		// per sample
+	volatile float m_fFade;		// the audio core's
 	CCurves m_Curves;
 };
 

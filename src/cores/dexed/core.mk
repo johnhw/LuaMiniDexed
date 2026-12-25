@@ -43,3 +43,5 @@ $(CORE_DIR)/fm_fast_loops.S: $(CORE_DIR)/fm_fast_loops.py
 	@python3 $< $@
 
 INCLUDE += -I $(SYNTH_DEXED_DIR)
+# (its arm_math.h: audio/dsp's loops by CMSIS-DSP's names)
+INCLUDE += -I audio/dsp/compat

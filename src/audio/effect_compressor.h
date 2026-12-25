@@ -30,7 +30,6 @@
 #ifndef _effect_compressor_h
 #define _effect_compressor_h
 
-#include <arm_math.h>
 #include "effect_param.h"
 
 class CCompressor
@@ -51,7 +50,7 @@ public:
 	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
-	CCompressor (float32_t fSampleRate);
+	CCompressor (float fSampleRate);
 
 	void SetParameter (TParameter Parameter, float fValue);
 	float GetParameter (TParameter Parameter) const;
@@ -62,13 +61,13 @@ public:
 	void Clear (void);
 
 	// Compresses pL and pR in place (nFrames in each)
-	void Process (float32_t *pL, float32_t *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames);
 
 private:
 	void Update (void);
 
 private:
-	float32_t m_fSampleRate;
+	float m_fSampleRate;
 	float m_fParameter[ParameterUnknown];
 
 	// derived (Update)

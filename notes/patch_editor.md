@@ -64,7 +64,7 @@ replaces is kept and listed.
 
 - **Shared, not copied:** `CSynthEngine` (`src/core/synthengine.cpp`) is the synth without
   the hardware: TGs, voices, waves, curves, effects, mixing. The Pi and the browser compile
-  the same file. `wasm/shim/` stands in for Circle and the few CMSIS functions used;
+  the same file. `wasm/shim/` stands in for Circle;
   `wasm/engine.cpp` is a small C API. `wasm/build.sh` applies our Synth_Dexed patches itself.
 - **It runs in an AudioWorklet** (`worklet.js`), which the page hands the wasm bytes, so no
   cross-origin isolation is needed. It sleeps when silent.

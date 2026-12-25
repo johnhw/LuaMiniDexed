@@ -33,7 +33,7 @@ There is one core in a kernel, and no virtual call to it: the host uses the clas
 |---|---|
 | `lua/core.lua` | what it is and what it can do: data only (below) |
 | `tonegenerator.h` | the class `CToneGenerator`, one object a TG |
-| `core.mk` | its objects, include paths and defines (`$(CORE_DIR)` is its folder; `CMSIS.mk`'s `arm_math.h` is there for all) |
+| `core.mk` | its objects, include paths and defines (`$(CORE_DIR)` is its folder; the host's loops over samples, `audio/dsp/dsp.h`, are there for all) |
 | `coreparams.h` | if it has any: `CORE_TG_PARAMETERS(X)`, its own TG parameters, rows as in `core/tgparam.h` |
 | `coreapi.h` | if it has any: `CORE_FUNCTIONS(X)`, `CORE_TEST_FUNCTIONS(X)`, its own natives for Lua, rows as in `lua_support/luaapi.h` |
 

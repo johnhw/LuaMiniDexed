@@ -6,6 +6,6 @@
 #
 . "$(dirname "$0")/../lib.sh"
 
-g++ -O2 -Wall -I"$HERE/../reverb" -I"$SRC/audio" -I"$SRC/support" -o "$OUT/stereo-test" \
+g++ -O2 -Wall -I"$SRC/audio" -I"$SRC/support" -o "$OUT/stereo-test" \
 	"$HERE/stereo-test.cpp" "$SRC/audio/effect_stereo.cpp"
 "$OUT/stereo-test"

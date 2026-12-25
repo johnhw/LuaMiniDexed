@@ -28,7 +28,6 @@
 #ifndef _effect_delay_h
 #define _effect_delay_h
 
-#include <arm_math.h>
 #include "effect_param.h"
 #include "delayline.h"
 
@@ -54,7 +53,7 @@ public:
 	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
-	CFeedbackDelay (float32_t fSampleRate);
+	CFeedbackDelay (float fSampleRate);
 	~CFeedbackDelay (void);
 
 	void SetParameter (TParameter Parameter, float fValue);
@@ -73,33 +72,33 @@ public:
 	void Clear (void);
 
 	// Writes the wet signal for the send's input (nFrames in each)
-	void Process (const float32_t *pInL, const float32_t *pInR,
-		      float32_t *pOutL, float32_t *pOutR, unsigned nFrames);
+	void Process (const float *pInL, const float *pInR,
+		      float *pOutL, float *pOutR, unsigned nFrames);
 
 private:
 	// One channel
 	struct TChannel
 	{
 		CDelayLine Line;
-		float32_t fDelay;	// samples, gliding towards fTarget
-		float32_t fTarget;
-		float32_t fLowPass;	// the low pass's state: the line's output
+		float fDelay;	// samples, gliding towards fTarget
+		float fTarget;
+		float fLowPass;	// the low pass's state: the line's output
 	};
 
 private:
-	float32_t m_fSampleRate;
+	float m_fSampleRate;
 	TChannel m_Channel[2];
 	unsigned m_nSince;		// samples written since Clear, at most a line's size
 
 	float m_fParameter[ParameterUnknown];
 
 	// The coefficients the audio uses (from the parameters)
-	float32_t m_fFeedback;
-	float32_t m_fTone;		// one-pole low pass: y += k * (x - y)
-	float32_t m_fCross;		// the ping-pong
-	float32_t m_fLevel;
-	float32_t m_fLevelApplied;	// ramps to m_fLevel over a block
-	float32_t m_fGlide;		// the time's glide per sample
+	float m_fFeedback;
+	float m_fTone;		// one-pole low pass: y += k * (x - y)
+	float m_fCross;		// the ping-pong
+	float m_fLevel;
+	float m_fLevelApplied;	// ramps to m_fLevel over a block
+	float m_fGlide;		// the time's glide per sample
 };
 
 #endif

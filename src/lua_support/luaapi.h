@@ -803,6 +803,9 @@ extern "C"
 	/* A slice of a recording's save, as the main loop runs it (a test */ \
 	/* waits for the save inside one Lua call): 1 while it runs */ \
 	X (int, md_test_record_slice, (void)) \
+	/* The loops over samples, both kinds (audio/dsp/selftest.h): 1, or 0 */ \
+	/* and what is wrong with one */ \
+	X (int, md_test_dsp, (char *pWhy, unsigned nSize)) \
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData)) \

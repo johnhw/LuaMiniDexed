@@ -32,7 +32,6 @@
 #ifndef _effect_chorus_h
 #define _effect_chorus_h
 
-#include <arm_math.h>
 #include "effect_param.h"
 #include "delayline.h"
 
@@ -54,7 +53,7 @@ public:
 	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
-	CChorus (float32_t fSampleRate);
+	CChorus (float fSampleRate);
 	~CChorus (void);
 
 	void SetParameter (TParameter Parameter, float fValue);
@@ -70,27 +69,27 @@ public:
 	void Clear (void);
 
 	// Adds the wet signal to pL and pR (nFrames in each)
-	void Process (float32_t *pL, float32_t *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames);
 
 private:
 	void ApplyDelay (void);
 
 private:
-	float32_t m_fSampleRate;
+	float m_fSampleRate;
 	CDelayLine m_Line[2];		// left, right
 
 	float m_fParameter[ParameterUnknown];
 
 	// The values the audio uses (from the parameters)
-	float32_t m_fDelay;		// samples
-	float32_t m_fExcursion;		// samples
-	float32_t m_fLFOStep;		// 2 sin (pi f / fs)
-	float32_t m_fLevel;
-	float32_t m_fLevelApplied;	// ramps to m_fLevel over a block
+	float m_fDelay;		// samples
+	float m_fExcursion;		// samples
+	float m_fLFOStep;		// 2 sin (pi f / fs)
+	float m_fLevel;
+	float m_fLevelApplied;	// ramps to m_fLevel over a block
 
 	// The LFO, in quadrature
-	float32_t m_fSin;
-	float32_t m_fCos;
+	float m_fSin;
+	float m_fCos;
 };
 
 #endif

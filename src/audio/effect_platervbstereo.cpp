@@ -34,6 +34,7 @@
 #include <stdio.h>
 #include <cstdlib>
 #include <assert.h>
+#include <string.h>
 #include "effect_platervbstereo.h"
 
 #define INP_ALLP_COEFF      (0.65f)                         // default input allpass coeff
@@ -83,7 +84,7 @@ const int16_t AudioWaveformSine[257] = {
  -4808, -4011, -3212, -2410, -1608,  -804,     0
 };
 
-AudioEffectPlateReverb::AudioEffectPlateReverb(float32_t samplerate)
+AudioEffectPlateReverb::AudioEffectPlateReverb(float samplerate)
 {
     input_attn = 0.5f;
     in_allp_k = INP_ALLP_COEFF;
@@ -158,11 +159,11 @@ AudioEffectPlateReverb::AudioEffectPlateReverb(float32_t samplerate)
 
 // #define sat16(n, rshift) signed_saturate_rshift((n), 16, (rshift))
 
-void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t* inblockR, float32_t* rvbblockL, float32_t* rvbblockR, uint16_t len)
+void AudioEffectPlateReverb::doReverb(const float* inblockL, const float* inblockR, float* rvbblockL, float* rvbblockR, uint16_t len)
 {
-    float32_t input, acc, temp1, temp2;
+    float input, acc, temp1, temp2;
     uint16_t temp16;
-    float32_t rv_time;
+    float rv_time;
 
     // for LFOs:
     int16_t lfo1_out_sin, lfo1_out_cos, lfo2_out_sin, lfo2_out_cos;
@@ -218,22 +219,22 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         acc = in_allp1_bufL[in_allp1_idxL]  + input * in_allp_k;  
         in_allp1_bufL[in_allp1_idxL] = input - in_allp_k * acc;
         input = acc;
-        if (++in_allp1_idxL >= sizeof(in_allp1_bufL)/sizeof(float32_t)) in_allp1_idxL = 0;
+        if (++in_allp1_idxL >= sizeof(in_allp1_bufL)/sizeof(float)) in_allp1_idxL = 0;
 
         acc = in_allp2_bufL[in_allp2_idxL]  + input * in_allp_k;  
         in_allp2_bufL[in_allp2_idxL] = input - in_allp_k * acc;
         input = acc;
-        if (++in_allp2_idxL >= sizeof(in_allp2_bufL)/sizeof(float32_t)) in_allp2_idxL = 0;
+        if (++in_allp2_idxL >= sizeof(in_allp2_bufL)/sizeof(float)) in_allp2_idxL = 0;
 
         acc = in_allp3_bufL[in_allp3_idxL]  + input * in_allp_k;  
         in_allp3_bufL[in_allp3_idxL] = input - in_allp_k * acc;
         input = acc;
-        if (++in_allp3_idxL >= sizeof(in_allp3_bufL)/sizeof(float32_t)) in_allp3_idxL = 0;
+        if (++in_allp3_idxL >= sizeof(in_allp3_bufL)/sizeof(float)) in_allp3_idxL = 0;
 
         acc = in_allp4_bufL[in_allp4_idxL]  + input * in_allp_k;  
         in_allp4_bufL[in_allp4_idxL] = input - in_allp_k * acc;
         in_allp_out_L = acc;
-        if (++in_allp4_idxL >= sizeof(in_allp4_bufL)/sizeof(float32_t)) in_allp4_idxL = 0;
+        if (++in_allp4_idxL >= sizeof(in_allp4_bufL)/sizeof(float)) in_allp4_idxL = 0;
 
         input = inblockR[i] * input_attn;
 
@@ -241,34 +242,34 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         acc = in_allp1_bufR[in_allp1_idxR]  + input * in_allp_k;  
         in_allp1_bufR[in_allp1_idxR] = input - in_allp_k * acc;
         input = acc;
-        if (++in_allp1_idxR >= sizeof(in_allp1_bufR)/sizeof(float32_t)) in_allp1_idxR = 0;
+        if (++in_allp1_idxR >= sizeof(in_allp1_bufR)/sizeof(float)) in_allp1_idxR = 0;
 
         acc = in_allp2_bufR[in_allp2_idxR]  + input * in_allp_k;  
         in_allp2_bufR[in_allp2_idxR] = input - in_allp_k * acc;
         input = acc;
-        if (++in_allp2_idxR >= sizeof(in_allp2_bufR)/sizeof(float32_t)) in_allp2_idxR = 0;
+        if (++in_allp2_idxR >= sizeof(in_allp2_bufR)/sizeof(float)) in_allp2_idxR = 0;
 
         acc = in_allp3_bufR[in_allp3_idxR]  + input * in_allp_k;  
         in_allp3_bufR[in_allp3_idxR] = input - in_allp_k * acc;
         input = acc;
-        if (++in_allp3_idxR >= sizeof(in_allp3_bufR)/sizeof(float32_t)) in_allp3_idxR = 0;
+        if (++in_allp3_idxR >= sizeof(in_allp3_bufR)/sizeof(float)) in_allp3_idxR = 0;
 
         acc = in_allp4_bufR[in_allp4_idxR]  + input * in_allp_k;  
         in_allp4_bufR[in_allp4_idxR] = input - in_allp_k * acc;
         in_allp_out_R = acc;
-        if (++in_allp4_idxR >= sizeof(in_allp4_bufR)/sizeof(float32_t)) in_allp4_idxR = 0;
+        if (++in_allp4_idxR >= sizeof(in_allp4_bufR)/sizeof(float)) in_allp4_idxR = 0;
 
         // input allpases done, start loop allpases
         input = lp_allp_out + in_allp_out_R; 
         acc = lp_allp1_buf[lp_allp1_idx] + input * loop_allp_k;                  // input is the lp allpass chain output
         lp_allp1_buf[lp_allp1_idx] = input - loop_allp_k * acc;
         input = acc;
-        if (++lp_allp1_idx >= sizeof(lp_allp1_buf)/sizeof(float32_t)) lp_allp1_idx = 0;
+        if (++lp_allp1_idx >= sizeof(lp_allp1_buf)/sizeof(float)) lp_allp1_idx = 0;
         
         acc = lp_dly1_buf[lp_dly1_idx];                                                   // read the end of the delay
         lp_dly1_buf[lp_dly1_idx] = input;                                                 // write new sample
         input = acc;
-        if (++lp_dly1_idx >= sizeof(lp_dly1_buf)/sizeof(float32_t)) lp_dly1_idx = 0;     // update index
+        if (++lp_dly1_idx >= sizeof(lp_dly1_buf)/sizeof(float)) lp_dly1_idx = 0;     // update index
 
         // hi/lo shelving filter
         temp1 = input - lpf1;
@@ -284,11 +285,11 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         acc = lp_allp2_buf[lp_allp2_idx] + input * loop_allp_k;                  
         lp_allp2_buf[lp_allp2_idx] = input - loop_allp_k * acc;
         input = acc;
-        if (++lp_allp2_idx >= sizeof(lp_allp2_buf)/sizeof(float32_t)) lp_allp2_idx = 0;
+        if (++lp_allp2_idx >= sizeof(lp_allp2_buf)/sizeof(float)) lp_allp2_idx = 0;
         acc = lp_dly2_buf[lp_dly2_idx];                                                   // read the end of the delay
         lp_dly2_buf[lp_dly2_idx] = input;                                                 // write new sample
         input = acc;
-        if (++lp_dly2_idx >= sizeof(lp_dly2_buf)/sizeof(float32_t)) lp_dly2_idx = 0;     // update index
+        if (++lp_dly2_idx >= sizeof(lp_dly2_buf)/sizeof(float)) lp_dly2_idx = 0;     // update index
         // hi/lo shelving filter
         temp1 = input - lpf2;
         lpf2 += temp1 * lp_lowpass_f;
@@ -303,11 +304,11 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         acc = lp_allp3_buf[lp_allp3_idx] + input * loop_allp_k;                  
         lp_allp3_buf[lp_allp3_idx] = input - loop_allp_k * acc;
         input = acc;
-        if (++lp_allp3_idx >= sizeof(lp_allp3_buf)/sizeof(float32_t)) lp_allp3_idx = 0;
+        if (++lp_allp3_idx >= sizeof(lp_allp3_buf)/sizeof(float)) lp_allp3_idx = 0;
         acc = lp_dly3_buf[lp_dly3_idx];                                                   // read the end of the delay
         lp_dly3_buf[lp_dly3_idx] = input;                                                 // write new sample
         input = acc;
-        if (++lp_dly3_idx >= sizeof(lp_dly3_buf)/sizeof(float32_t)) lp_dly3_idx = 0;     // update index
+        if (++lp_dly3_idx >= sizeof(lp_dly3_buf)/sizeof(float)) lp_dly3_idx = 0;     // update index
         // hi/lo shelving filter
         temp1 = input - lpf3;
         lpf3 += temp1 * lp_lowpass_f;
@@ -322,11 +323,11 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
         acc = lp_allp4_buf[lp_allp4_idx] + input * loop_allp_k;                  
         lp_allp4_buf[lp_allp4_idx] = input - loop_allp_k * acc;
         input = acc;
-        if (++lp_allp4_idx >= sizeof(lp_allp4_buf)/sizeof(float32_t)) lp_allp4_idx = 0;
+        if (++lp_allp4_idx >= sizeof(lp_allp4_buf)/sizeof(float)) lp_allp4_idx = 0;
         acc = lp_dly4_buf[lp_dly4_idx];                                                   // read the end of the delay
         lp_dly4_buf[lp_dly4_idx] = input;                                                 // write new sample
         input = acc;
-        if (++lp_dly4_idx >= sizeof(lp_dly4_buf)/sizeof(float32_t)) lp_dly4_idx= 0;     // update index
+        if (++lp_dly4_idx >= sizeof(lp_dly4_buf)/sizeof(float)) lp_dly4_idx= 0;     // update index
         // hi/lo shelving filter
         temp1 = input - lpf4;
         lpf4 += temp1 * lp_lowpass_f;
@@ -340,42 +341,42 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
 
         // channel L:
 #ifdef TAP1_MODULATED
-        temp16 = (lp_dly1_idx + lp_dly1_offset_L + (lfo1_out_cos>>LFO_FRAC_BITS)) %  (sizeof(lp_dly1_buf)/sizeof(float32_t));
+        temp16 = (lp_dly1_idx + lp_dly1_offset_L + (lfo1_out_cos>>LFO_FRAC_BITS)) %  (sizeof(lp_dly1_buf)/sizeof(float));
         temp1 = lp_dly1_buf[temp16++];    // sample now
-        if (temp16  >= sizeof(lp_dly1_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly1_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly1_buf[temp16];    // sample next
-        input = (float32_t)(lfo1_out_cos & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo1_out_cos & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc = (temp1*(1.0f-input) + temp2*input)* 0.8f;
 #else
-        temp16 = (lp_dly1_idx + lp_dly1_offset_L) %  (sizeof(lp_dly1_buf)/sizeof(float32_t));
+        temp16 = (lp_dly1_idx + lp_dly1_offset_L) %  (sizeof(lp_dly1_buf)/sizeof(float));
         acc = lp_dly1_buf[temp16]* 0.8f;
 #endif
 
 
 #ifdef TAP2_MODULATED
-        temp16 = (lp_dly2_idx + lp_dly2_offset_L + (lfo1_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly2_buf)/sizeof(float32_t));
+        temp16 = (lp_dly2_idx + lp_dly2_offset_L + (lfo1_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly2_buf)/sizeof(float));
         temp1 = lp_dly2_buf[temp16++];
-        if (temp16  >= sizeof(lp_dly2_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly2_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly2_buf[temp16]; 
-        input = (float32_t)(lfo1_out_sin & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo1_out_sin & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.7f;
 #else
-        temp16 = (lp_dly2_idx + lp_dly2_offset_L) % (sizeof(lp_dly2_buf)/sizeof(float32_t));
+        temp16 = (lp_dly2_idx + lp_dly2_offset_L) % (sizeof(lp_dly2_buf)/sizeof(float));
         acc += (temp1*(1.0f-input) + temp2*input)* 0.6f;
 #endif
 
-        temp16 = (lp_dly3_idx + lp_dly3_offset_L + (lfo2_out_cos>>LFO_FRAC_BITS)) % (sizeof(lp_dly3_buf)/sizeof(float32_t));
+        temp16 = (lp_dly3_idx + lp_dly3_offset_L + (lfo2_out_cos>>LFO_FRAC_BITS)) % (sizeof(lp_dly3_buf)/sizeof(float));
         temp1 = lp_dly3_buf[temp16++];
-        if (temp16  >= sizeof(lp_dly3_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly3_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly3_buf[temp16]; 
-        input = (float32_t)(lfo2_out_cos & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo2_out_cos & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.6f;
 
-        temp16 = (lp_dly4_idx + lp_dly4_offset_L + (lfo2_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly4_buf)/sizeof(float32_t));
+        temp16 = (lp_dly4_idx + lp_dly4_offset_L + (lfo2_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly4_buf)/sizeof(float));
         temp1 = lp_dly4_buf[temp16++];
-        if (temp16  >= sizeof(lp_dly4_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly4_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly4_buf[temp16]; 
-        input = (float32_t)(lfo2_out_sin & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo2_out_sin & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.5f;
 
         // Master lowpass filter
@@ -386,40 +387,40 @@ void AudioEffectPlateReverb::doReverb(const float32_t* inblockL, const float32_t
 
         // Channel R
         #ifdef TAP1_MODULATED
-        temp16 = (lp_dly1_idx + lp_dly1_offset_R + (lfo2_out_cos>>LFO_FRAC_BITS)) %  (sizeof(lp_dly1_buf)/sizeof(float32_t));
+        temp16 = (lp_dly1_idx + lp_dly1_offset_R + (lfo2_out_cos>>LFO_FRAC_BITS)) %  (sizeof(lp_dly1_buf)/sizeof(float));
         temp1 = lp_dly1_buf[temp16++];    // sample now
-        if (temp16  >= sizeof(lp_dly1_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly1_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly1_buf[temp16];    // sample next
-        input = (float32_t)(lfo2_out_cos & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo2_out_cos & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
 
         acc = (temp1*(1.0f-input) + temp2*input)* 0.8f;
         #else
-        temp16 = (lp_dly1_idx + lp_dly1_offset_R) %  (sizeof(lp_dly1_buf)/sizeof(float32_t));
+        temp16 = (lp_dly1_idx + lp_dly1_offset_R) %  (sizeof(lp_dly1_buf)/sizeof(float));
         acc = lp_dly1_buf[temp16] * 0.8f;
         #endif
 #ifdef TAP2_MODULATED
-        temp16 = (lp_dly2_idx + lp_dly2_offset_R + (lfo1_out_cos>>LFO_FRAC_BITS)) % (sizeof(lp_dly2_buf)/sizeof(float32_t));
+        temp16 = (lp_dly2_idx + lp_dly2_offset_R + (lfo1_out_cos>>LFO_FRAC_BITS)) % (sizeof(lp_dly2_buf)/sizeof(float));
         temp1 = lp_dly2_buf[temp16++];
-        if (temp16  >= sizeof(lp_dly2_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly2_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly2_buf[temp16]; 
-        input = (float32_t)(lfo1_out_cos & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo1_out_cos & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.7f;
 #else
-        temp16 = (lp_dly2_idx + lp_dly2_offset_R) % (sizeof(lp_dly2_buf)/sizeof(float32_t));
+        temp16 = (lp_dly2_idx + lp_dly2_offset_R) % (sizeof(lp_dly2_buf)/sizeof(float));
         acc += (temp1*(1.0f-input) + temp2*input)* 0.7f;
 #endif
-        temp16 = (lp_dly3_idx + lp_dly3_offset_R + (lfo2_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly3_buf)/sizeof(float32_t));
+        temp16 = (lp_dly3_idx + lp_dly3_offset_R + (lfo2_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly3_buf)/sizeof(float));
         temp1 = lp_dly3_buf[temp16++];
-        if (temp16  >= sizeof(lp_dly3_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly3_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly3_buf[temp16]; 
-        input = (float32_t)(lfo2_out_sin & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo2_out_sin & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.6f;
 
-        temp16 = (lp_dly4_idx + lp_dly4_offset_R + (lfo1_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly4_buf)/sizeof(float32_t));
+        temp16 = (lp_dly4_idx + lp_dly4_offset_R + (lfo1_out_sin>>LFO_FRAC_BITS)) % (sizeof(lp_dly4_buf)/sizeof(float));
         temp1 = lp_dly4_buf[temp16++];
-        if (temp16  >= sizeof(lp_dly4_buf)/sizeof(float32_t)) temp16 = 0;
+        if (temp16  >= sizeof(lp_dly4_buf)/sizeof(float)) temp16 = 0;
         temp2 = lp_dly4_buf[temp16]; 
-        input = (float32_t)(lfo1_out_sin & LFO_FRAC_MASK) / ((float32_t)LFO_FRAC_MASK); // interp. k
+        input = (float)(lfo1_out_sin & LFO_FRAC_MASK) / ((float)LFO_FRAC_MASK); // interp. k
         acc += (temp1*(1.0f-input) + temp2*input)* 0.5f;
 
         // Master lowpass filter

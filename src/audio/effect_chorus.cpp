@@ -34,7 +34,7 @@ const TEffectParameter CChorus::Parameters[CChorus::ParameterUnknown] =
 	{ "level", 0.0f, 2.0f, 0.0f, 0.01f, "", 0, 0 },	// off
 };
 
-CChorus::CChorus (float32_t fSampleRate)
+CChorus::CChorus (float fSampleRate)
 :	m_fSampleRate (fSampleRate),
 	m_fLevel (0.0f),
 	m_fLevelApplied (0.0f)
@@ -119,16 +119,16 @@ void CChorus::Clear (void)
 	m_fCos = 1.0f;
 }
 
-void CChorus::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
+void CChorus::Process (float *pL, float *pR, unsigned nFrames)
 {
 	// The LFO (a "magic circle" oscillator) drifts slowly in amplitude: set
 	// it back to 1 once a block
-	float32_t fNorm = 1.0f / sqrtf (m_fSin * m_fSin + m_fCos * m_fCos);
+	float fNorm = 1.0f / sqrtf (m_fSin * m_fSin + m_fCos * m_fCos);
 	m_fSin *= fNorm;
 	m_fCos *= fNorm;
 
-	float32_t fLevel = m_fLevelApplied * WetGain;
-	float32_t fLevelStep = (m_fLevel - m_fLevelApplied) * WetGain / nFrames;
+	float fLevel = m_fLevelApplied * WetGain;
+	float fLevelStep = (m_fLevel - m_fLevelApplied) * WetGain / nFrames;
 
 	for (unsigned i = 0; i < nFrames; i++)
 	{
@@ -139,12 +139,12 @@ void CChorus::Process (float32_t *pL, float32_t *pR, unsigned nFrames)
 		m_fCos -= m_fLFOStep * m_fSin;
 
 		// The three phases: 0, 120 and 240 degrees
-		float32_t fHalf = -0.5f * m_fSin;
-		float32_t fSkew = Sin120 * m_fCos;
-		float32_t fMiddleDelay = m_fDelay + m_fExcursion * (fHalf + fSkew);
-		float32_t fLeft = m_Line[0].TapLinear (m_fDelay + m_fExcursion * m_fSin)
+		float fHalf = -0.5f * m_fSin;
+		float fSkew = Sin120 * m_fCos;
+		float fMiddleDelay = m_fDelay + m_fExcursion * (fHalf + fSkew);
+		float fLeft = m_Line[0].TapLinear (m_fDelay + m_fExcursion * m_fSin)
 				+ Centre * m_Line[0].TapLinear (fMiddleDelay);
-		float32_t fRight = m_Line[1].TapLinear (m_fDelay + m_fExcursion * (fHalf - fSkew))
+		float fRight = m_Line[1].TapLinear (m_fDelay + m_fExcursion * (fHalf - fSkew))
 				 + Centre * m_Line[1].TapLinear (fMiddleDelay);
 		m_Line[0].Advance ();
 		m_Line[1].Advance ();

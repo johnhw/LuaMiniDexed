@@ -13,12 +13,12 @@
 FLAGS=()
 if [ -f "$DEXED/src/compressor.h" ]; then
 	need_dexed
-	FLAGS=(-DWITH_DEXED -D__circle__ -DRASPPI=4 -I"$DEXED/src")
+	FLAGS=(-DWITH_DEXED -D__circle__ -DRASPPI=4 -I"$SRC/audio/dsp/compat" -I"$DEXED/src")
 else
 	echo "(the Synth_Dexed submodule is not checked out: no comparison with the TGs' compressor)"
 fi
 
-# (the render tool's host headers stand in for Circle and CMSIS)
+# (the render tool's host headers stand in for Circle's)
 g++ -O2 -std=c++14 -Wall -Wno-unused-function -I"$REPO/tools/render/hostinc" -I"$SRC/audio" -I"$SRC/support" "${FLAGS[@]}" \
 	-o "$OUT/compressor-test" "$HERE/compressor-test.cpp" "$SRC/audio/effect_compressor.cpp"
 "$OUT/compressor-test"

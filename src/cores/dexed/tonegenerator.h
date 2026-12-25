@@ -250,7 +250,7 @@ public:
 	// FinishFour: the same samples), as it is on and the chunk
 	// rendered in one call. When events split the chunk it runs on
 	// each part here, as Dexed does.
-	bool Render (float32_t *pBuffer, unsigned nFrames)
+	bool Render (float *pBuffer, unsigned nFrames)
 	{
 		m_SpinLock.Acquire ();
 		Take ();
@@ -285,7 +285,7 @@ public:
 
 	// The compressor on a chunk Render left to it, under the lock
 	// (its settings change under it)
-	void FinishChunk (float32_t *pBuffer, unsigned nFrames)
+	void FinishChunk (float *pBuffer, unsigned nFrames)
 	{
 		m_SpinLock.Acquire ();
 		compressor->doCompression (pBuffer, (uint16_t) nFrames);
@@ -293,7 +293,7 @@ public:
 	}
 
 	// FinishChunk on four TGs' chunks, at once where it can be (aarch64)
-	static void FinishFour (CToneGenerator *const pTG[4], float32_t *const pBuffer[4],
+	static void FinishFour (CToneGenerator *const pTG[4], float *const pBuffer[4],
 				unsigned nFrames)
 	{
 #if defined(__aarch64__)

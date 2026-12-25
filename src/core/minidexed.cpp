@@ -32,7 +32,7 @@
 #include <stdio.h>
 #include <assert.h>
 #include <math.h>
-#include "arm_float_to_q23.h"
+#include "dsp/dsp.h"
 #include "bootmark.h"
 #include "gpio.h"
 
@@ -670,7 +670,7 @@ unsigned CMiniDexed::GetUnderruns (void)
 
 // Core 1 (a single core: the main loop's). The recorder first (pRecord:
 // the output, or the dry mix), so a recording has none of the fades.
-void CMiniDexed::RecordAndMute (const float32_t *pRecord, float32_t *pSamples, unsigned nChannels,
+void CMiniDexed::RecordAndMute (const float *pRecord, float *pSamples, unsigned nChannels,
 				unsigned nFrames, bool bSwapped)
 {
 	m_Recording.GetRecorder ()->Write (pRecord, nChannels, nFrames, bSwapped);
@@ -735,7 +735,7 @@ void CMiniDexed::RecordSlice (void)
 	}
 }
 
-void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, unsigned nFrames)
+void CMiniDexed::WriteOutput (const float *pSamples, unsigned nChannels, unsigned nFrames)
 {
 	if (!m_bWritten)			// (the device ran short before the first chunk)
 	{
@@ -760,7 +760,7 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 		if (fPeak > m_fOutPeak[nTo]) m_fOutPeak[nTo] = fPeak;
 	}
 
-	arm_float_to_q23 (pSamples, m_Out, nSamples);
+	dsp::ToQ23 (m_Out, pSamples, nSamples);
 
 	// Prevent PCM510x analog mute from kicking in
 	for (unsigned c = 0; c < nChannels; c++)
@@ -780,7 +780,7 @@ void CMiniDexed::WriteOutput (const float32_t *pSamples, unsigned nChannels, uns
 
 // The second output: the chunk resampled to HDMI's clock, written to its
 // own queue (core 1)
-void CMiniDexed::WriteHDMI (const float32_t *pStereo, unsigned nFrames)
+void CMiniDexed::WriteHDMI (const float *pStereo, unsigned nFrames)
 {
 	assert (nFrames <= CConfig::MaxChunkSize / 2);
 	const unsigned Channels = CDriftResampler::Channels;
@@ -816,7 +816,7 @@ void CMiniDexed::WriteHDMI (const float32_t *pStereo, unsigned nFrames)
 	// the HDMI driver swaps the channels: they go to it swapped, which
 	// FinishStereo has done already if sound.channels_swapped (that is
 	// for the device's wiring, not HDMI's)
-	arm_float_to_q23 (m_HDMIResampled, m_HDMIOut, nOut * Channels);
+	dsp::ToQ23 (m_HDMIOut, m_HDMIResampled, nOut * Channels);
 	if (!m_bChannelsSwapped)
 	{
 		for (unsigned i = 0; i < nOut; i++)

@@ -60,6 +60,7 @@ tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
 | Test | What it checks |
 |---|---|
 | `reverb` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost |
+| `dsp` | the loops over samples (`src/audio/dsp`): the plain ones against what they should give, at any length and place, and the mixer's pan. Those by hand for a 64-bit Pi: the in-kernel test `dsp` |
 | `delay`, `chorus`, `eq`, `stereo`, `compressor` | the effects' measured responses, stability, cost; the master compressor against a TG's |
 | `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the patched Synth_Dexed: the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase (on each engine), the pitch bend's steps and portamento's modes |
 | `arena` | the memory for large blocks (`src/support/arena.h`): a million blocks taken and given back against a map of the memory; its list written over: nothing is given then |

@@ -9,7 +9,7 @@
 #
 . "$(dirname "$0")/../lib.sh"
 
-g++ -O2 -Wall -I"$HERE" -I"$SRC/audio" -I"$SRC/support" -o "$OUT/reverb-test" \
+g++ -O2 -Wall -I"$SRC/audio" -I"$SRC/support" -o "$OUT/reverb-test" \
 	"$HERE/reverb-test.cpp" "$SRC/audio/effect_dattorro.cpp" "$SRC/audio/effect_platervbstereo.cpp"
 
 # The impulse response, 2 s at 29761 Hz, for a few settings

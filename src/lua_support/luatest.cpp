@@ -22,6 +22,7 @@
 // (The synth core has its own: coretest.cpp.)
 //
 #include "luaapi.h"
+#include "dsp/selftest.h"
 #include "mididevice.h"
 #include "minidexed.h"
 #include <circle/devicenameservice.h>
@@ -184,4 +185,9 @@ int md_test_usb_reader (void)
 	new CUSBReader (pDevice);
 
 	return 1;
+}
+
+int md_test_dsp (char *pWhy, unsigned nSize)
+{
+	return pWhy != 0 && nSize > 0 && dsp::SelfTest (pWhy, nSize) ? 1 : 0;
 }

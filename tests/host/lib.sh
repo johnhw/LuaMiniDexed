@@ -3,9 +3,8 @@
 #   HERE   the test's folder
 #   REPO, SRC (REPO/src), DEXED (the Synth_Dexed submodule), CIRCLE
 #   OUT    a work folder, removed at the end
-#   HostFlags   g++'s for code that needs Circle's or CMSIS's headers: the
-#               render tool's (tools/render/hostinc) stand in for them;
-#               and Synth_Dexed's
+#   HostFlags   g++'s for code that needs Circle's headers: the render tool's
+#               (tools/render/hostinc) stand in for them; and Synth_Dexed's
 # Then:
 #   need_dexed    Synth_Dexed, patched as the build does (src/cores/dexed/core.mk);
 #                 the test is skipped (77) if it is not checked out
@@ -20,7 +19,7 @@ DEXED=$REPO/Synth_Dexed
 CIRCLE=$REPO/circle-stdlib/libs/circle
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
-HostFlags=(-O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$DEXED/src")
+HostFlags=(-O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$SRC/audio/dsp/compat" -I"$DEXED/src")
 
 skip() { echo "skipped: $1"; exit 77; }
 

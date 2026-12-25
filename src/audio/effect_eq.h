@@ -27,7 +27,6 @@
 #ifndef _effect_eq_h
 #define _effect_eq_h
 
-#include <arm_math.h>
 #include "effect_param.h"
 
 class CEqualizer
@@ -55,7 +54,7 @@ public:
 	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
-	CEqualizer (float32_t fSampleRate);
+	CEqualizer (float fSampleRate);
 
 	void SetParameter (TParameter Parameter, float fValue);
 	float GetParameter (TParameter Parameter) const;
@@ -66,7 +65,7 @@ public:
 	void Clear (void);
 
 	// Filters pL and pR in place (nFrames in each)
-	void Process (float32_t *pL, float32_t *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames);
 
 private:
 	enum TBand { BandLow, BandMid1, BandMid2, BandMid3, BandHigh, BandUnknown };
@@ -74,14 +73,14 @@ private:
 	struct TBiquad
 	{
 		bool bOn;
-		float32_t b0, b1, b2, a1, a2;	// normalized: a0 is 1
-		float32_t z[2][2];		// the state, per channel
+		float b0, b1, b2, a1, a2;	// normalized: a0 is 1
+		float z[2][2];		// the state, per channel
 	};
 
 	void ApplyBand (TBand Band);
 
 private:
-	float32_t m_fSampleRate;
+	float m_fSampleRate;
 	float m_fParameter[ParameterUnknown];
 	TBiquad m_Band[BandUnknown];
 	unsigned m_nBandsOn;

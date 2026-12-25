@@ -35,7 +35,7 @@ const TEffectParameter CFeedbackDelay::Parameters[CFeedbackDelay::ParameterUnkno
 	{ "reverb_send", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },
 };
 
-CFeedbackDelay::CFeedbackDelay (float32_t fSampleRate)
+CFeedbackDelay::CFeedbackDelay (float fSampleRate)
 :	m_fSampleRate (fSampleRate),
 	m_fLevel (0.0f),
 	m_fLevelApplied (0.0f)
@@ -110,15 +110,15 @@ void CFeedbackDelay::Clear (void)
 	m_nSince = 0;
 }
 
-void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
-			      float32_t *pOutL, float32_t *pOutR, unsigned nFrames)
+void CFeedbackDelay::Process (const float *pInL, const float *pInR,
+			      float *pOutL, float *pOutR, unsigned nFrames)
 {
 	TChannel &rL = m_Channel[0];
 	TChannel &rR = m_Channel[1];
-	float32_t fStraight = 1.0f - m_fCross;
-	float32_t fHalfCross = 0.5f * m_fCross;
-	float32_t fLevel = m_fLevelApplied;
-	float32_t fLevelStep = (m_fLevel - m_fLevelApplied) / nFrames;
+	float fStraight = 1.0f - m_fCross;
+	float fHalfCross = 0.5f * m_fCross;
+	float fLevel = m_fLevelApplied;
+	float fLevelStep = (m_fLevel - m_fLevelApplied) / nFrames;
 	const unsigned nSize = rL.Line.Size ();		// (both lines')
 	unsigned nSince = m_nSince;
 	const bool bAll = nSince >= nSize;		// (all written since Clear)
@@ -129,15 +129,15 @@ void CFeedbackDelay::Process (const float32_t *pInL, const float32_t *pInR,
 		rR.fDelay += m_fGlide * (rR.fTarget - rR.fDelay);
 
 		// Each echo through the low pass: the output, and what feeds back
-		float32_t fTapL = bAll ? rL.Line.TapLinear (rL.fDelay) : rL.Line.TapLinearSince (rL.fDelay, nSince);
-		float32_t fTapR = bAll ? rR.Line.TapLinear (rR.fDelay) : rR.Line.TapLinearSince (rR.fDelay, nSince);
+		float fTapL = bAll ? rL.Line.TapLinear (rL.fDelay) : rL.Line.TapLinearSince (rL.fDelay, nSince);
+		float fTapR = bAll ? rR.Line.TapLinear (rR.fDelay) : rR.Line.TapLinearSince (rR.fDelay, nSince);
 		rL.fLowPass += m_fTone * (fTapL - rL.fLowPass);
 		rR.fLowPass += m_fTone * (fTapR - rR.fLowPass);
 
 		// Ping-pong crosses the feedback, and sends the input (as mono)
 		// into the left line only, so the first echo is on the left
-		float32_t fFeedL = m_fFeedback * (fStraight * rL.fLowPass + m_fCross * rR.fLowPass);
-		float32_t fFeedR = m_fFeedback * (fStraight * rR.fLowPass + m_fCross * rL.fLowPass);
+		float fFeedL = m_fFeedback * (fStraight * rL.fLowPass + m_fCross * rR.fLowPass);
+		float fFeedR = m_fFeedback * (fStraight * rR.fLowPass + m_fCross * rL.fLowPass);
 		rL.Line.Write (pInL[i] + fHalfCross * (pInR[i] - pInL[i]) + fFeedL);
 		rR.Line.Write (fStraight * pInR[i] + fFeedR);
 		rL.Line.Advance ();

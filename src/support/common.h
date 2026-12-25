@@ -9,9 +9,8 @@
 #ifndef _common_h
 #define _common_h
 
-#include <arm_math.h>
 
-inline float32_t mapfloat(float32_t val, float32_t in_min, float32_t in_max, float32_t out_min, float32_t out_max)
+inline float mapfloat(float val, float in_min, float in_max, float out_min, float out_max)
 {
   return (val - in_min) * (out_max - out_min) / (in_max - in_min) + out_min;
 }
@@ -25,7 +24,7 @@ inline T Clamp (T fValue, T fMin, T fMax)
 }
 
 // A value in millionths, rounded (the trace and dump lines)
-inline int Micro (float32_t fValue)
+inline int Micro (float fValue)
 {
 	return (int) (fValue * 1000000.0f + (fValue < 0 ? -0.5f : 0.5f));
 }
