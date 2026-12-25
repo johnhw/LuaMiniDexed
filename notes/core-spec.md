@@ -191,7 +191,30 @@ tried. So it costs nothing to leave out until then.
 
 **Program changes:** a bank has room for 128 voices whatever it holds (the DX7's: 32), so one more voice does not move the banks after it.
 
-**Over MIDI** (the editor, dumps): names, or numbers agreed at the start of a session. The editor asks which core it is talking to, and takes the description from the Pi.
+### Asked over MIDI
+
+With a link both ways, the editor (or any program) asks the synth what it has, in place of carrying a list of its own. As the parameters are data, **one set of messages works
+for every core**, and a core has nothing to write for it. They are MiniDexed's own SysEx (`F0 7D 4D 44`, `scripts.lua`), beside those there are:
+
+| Message | What it does |
+|---|---|
+| Identity Request (`F0 7E 7F 06 01 F7`, any MIDI device's) | the standard answer: maker 7D, family "MD", the version. How an editor finds the port. 7D is anyone's non-commercial ID, so what comes next is the proof |
+| **list:** `GET`, `what` = 1 | the core's name and its description as JSON, with the user's `synth.params` applied, read in pieces with `READ`, as the performance is now (`what` = 0). Its hash says whether a copy the editor has kept is still right. lua-1.6 answers this `what` with `bad_message`: so an old kernel is known, and the editor uses its own list |
+| **get:** a TG and a path | the value |
+| **set:** a TG, a path, a value | what the menu does: the same check, the same undo, and the answer is the value it has now |
+| **watch:** a TG and paths, or all | each change, as it is made at the Pi, by a CC or by a script |
+
+- **Names and plain values, as JSON text**, as in the files. No numbers for parameters, not even for a session: a message of 40 bytes takes 13 ms on a 5-pin cable, and a knob turned
+  fast has CCs. If that is found too slow, numbers tied to the list's hash can be added.
+- **Each request has a number of its own**, which its answer repeats: SysEx has nothing to pair them by. The one who asks waits, and asks again: every request can be sent twice with no harm.
+- **What is not known is answered** (no such path, no such choice, not from this port), never passed over in silence.
+- **A watch cannot flood or be left behind:** only the last value of each parameter, at a limited rate; it ends unless it is renewed, and at a reset. A change is not sent back to the one who
+  set it, and our own answers that come back are ignored, as now: two synths joined in a ring must not talk for ever.
+- **The value is the one that is saved**, not where the matrix has moved it at this moment.
+- Notes come first: the answers are made in the main loop, in pieces. The settings that allow scripts over MIDI (`lua.script_sysex`, `lua.script_sysex_network`) hold for these too; the Identity Request is always answered.
+
+The host's TG settings and effects are listed and asked for in the same way: they have rows of the same form. The DX7's own requests (a voice dump) stay as they are. **MIDI-CI Property Exchange** (part of MIDI 2.0) does the same job in a
+standard way, with JSON inside SysEx. Few devices have it yet; if that changes, it can be put over the same list, get, set and watch.
 
 ## 6. The record: what is refused, and what is only said
 
@@ -239,7 +262,7 @@ the settings, a CC's span fixed for ever, new choices only at the end, default C
 **What freezes, and when:** files and names, at the first release a core is in without `draft`. The form of `core.lua`, not before a core outside this repository uses it.
 
 **Left for later, as each can be added without breaking anything:** version numbers, roles ("this is the brightness", for a knob that works with any core), when a parameter is shown, menus in another order,
-the most TGs a core can serve and a core whose sound does not come through `Render` (real SID chips), modulation of one note's parameter (MPE).
+MIDI-CI, the most TGs a core can serve and a core whose sound does not come through `Render` (real SID chips), modulation of one note's parameter (MPE).
 **Left out for good:** renaming what is released, two cores in one kernel, C++ loaded from the card, a language for layouts, extensions by third parties.
 
 ## 8. The C++ side
@@ -308,7 +331,7 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 | core tables beside the host's settings could still clash | the key `core`, and `sid.chip` |
 | a voice on its own had no form; `data` could not reach the C++ with the values; `code` lacked parts the DX7 has now | a voice's form, `LoadVoice`, the table of parts |
 
-**Not tried:** groups in the menus, a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the editor, any of it on a Pi.
+**Not tried:** groups in the menus, a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor, any of it on a Pi.
 
 ## 10. The order of work
 
@@ -317,7 +340,8 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 3. **Groups in the host's menus**; the menus by place, not by the text shown.
 4. **A SID-like toy core**, written from the guide alone.
 5. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
-6. **The editor**: the description from the Pi.
+6. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.
+   The answer to the Identity Request needs none of this, and may go into `main` at any time.
 7. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
 
 The SID comes before the DX7, not last as in the first plan: what it shows is cheaper to change then.
