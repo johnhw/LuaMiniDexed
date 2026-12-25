@@ -231,15 +231,18 @@ def main():
 	server.bind(path)
 	server.listen(1)
 	log = Log()
+	# (QEMU may hang before the kernel runs. tests/run-qemu.sh ends it when its time is up,
+	# and tries again: the steps wait for a kernel, however long that takes)
 	while True:
-		k = Keyboard(server)
 		try:
+			k = Keyboard(server)
 			k.run(1)
 			k.plug()
-			k.run(120, lambda: k.configured)
+			while not k.configured:
+				k.run(60, lambda: k.configured)
 			break
-		except Gone:
-			pass		# (it hung before the kernel ran: tests/run-qemu.sh tries again)
+		except (Gone, ConnectionError):
+			print("again", flush=True)
 	while steps:
 		step = steps.pop(0)
 		arg = steps.pop(0) if step in ("wait", "midi", "error", "out", "until", "bridge") else None
