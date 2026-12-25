@@ -19,6 +19,7 @@ test('index.html preloads every module the page imports', async () => {
 	const listed = new Set([...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(m => m[1]));
 	const modules = ['engine.mjs',
 		...readdirSync(new URL('js/', site)).filter(f => f.endsWith('.js')).map(f => `js/${f}`),
+		...readdirSync(new URL('js/core/', site)).filter(f => f.endsWith('.js')).map(f => `js/core/${f}`),
 		...readdirSync(new URL('js/ui/', site)).filter(f => f.endsWith('.js')).map(f => `js/ui/${f}`)]
 		.filter(f => f !== 'js/worklet.js' && f !== 'js/timeline.js');		// (the worklet's, not the page's)
 	assert.deepEqual([...listed].sort(), modules.sort());

@@ -23,7 +23,7 @@
 //   rates, levels   the eight sliders' specs (label, min, max, default ...)
 //   range        a pitch envelope's range in octaves: { path, default }
 
-import { slider, endRun } from './slider.js';
+import { slider, endRun } from '../ui/slider.js';
 import { Amp, Pitch, segments, time } from './egmodel.js';
 import { clamp } from '../util.js';
 

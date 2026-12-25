@@ -11,18 +11,17 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
-import { dx7 } from '../site/js/dx7.js';
+import { createCore } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { createSound } from '../site/js/sound.js';
-import { Harmonics, Morphs, tableSlots } from '../site/js/waves.js';
+import { Harmonics, Morphs, tableSlots } from '../site/js/core/waves.js';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
 const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
-const scratch = M._malloc(16);
-const D = dx7(schema, { tx81zFreq: ext => { M.HEAPU8.set(ext, scratch); return M._ed_tx81z_freq(scratch); } });
-const F = perfFiles(schema, D, { tgs: 8 });
+const core = createCore(schema, M), D = core.voices;
+const F = perfFiles(schema, core, { tgs: 8 });
 const rom = JSON.parse(readFileSync(new URL('../site/demo/rom.json', import.meta.url), 'utf8'));
 const demo = () => F.read(readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8'), 'performance').value;
 
@@ -47,7 +46,7 @@ async function rig() {
 		}));
 		if (name === 'ed_wave_table' && !ret) refused.push(args[0]);
 	};
-	const sound = createSound({ schema, DX7: D, engine: M, call, tgs: 8 });
+	const sound = createSound({ schema, core, engine: M, call, tgs: 8 });
 	const render = chunks => {		// the loudest sample of so many chunks
 		let peak = 0;
 		for (let c = 0; c < chunks; c++) {

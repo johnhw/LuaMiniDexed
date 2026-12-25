@@ -7,7 +7,7 @@
 //   bankName(file)            a bank's name from its file's:
 //                             "000005_mybank.syx" is mybank
 //   download(blob, name, ext)
-//   const io = fileIO(files, DX7)    files: perffile.js's; DX7: dx7.js's
+//   const io = fileIO(files, voices)    files: perffile.js's; voices: core.voices
 //     io.fromJSON(file, kind)        a JSON file of kind, read: its value
 //                                    (the edit, or a TG of it), or null
 //     io.saveFile(kind, body, name)  a JSON file of kind

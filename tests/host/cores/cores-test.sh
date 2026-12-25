@@ -5,6 +5,7 @@
 #     and names no class of Synth_Dexed's;
 #   - the host's Lua requires no module of a core's but core;
 #   - each core has the files, and its core.lua the fields, that the host uses;
+#   - the patch editor's modules import only core.js of site/js/core/;
 #   - the core square's sound (cores-test.cpp): pitch, envelope, pedals, panic.
 # Needs g++ and a host LuaJIT.
 #
@@ -47,6 +48,10 @@ LUA
 done
 # shellcheck disable=SC2086
 grep -nE '\b(Dexed::|FmCore|FmOpKernel|Dx7Note|synth_dexed\.h|dexed\.h|fm_[a-z_]+\.h)' $HOST_CPP && bad "the host names Synth_Dexed's"
+
+# The patch editor: only core/core.js of its core's files
+grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patch_editor/site/js/ui/*.js | grep -v "core/core.js" &&
+	bad "the patch editor imports a core's own file"
 
 g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport \
 	-o "$OUT/cores-test" "$HERE/cores-test.cpp" cores/square/tonegenerator.cpp

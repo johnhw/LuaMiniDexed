@@ -1,10 +1,10 @@
-// The envelope as drawn (site/js/ui/egmodel.js: the engine's own Env run
+// The envelope as drawn (site/js/core/egmodel.js: the engine's own Env run
 // by ed_eg_segments) against the engine's sound: the times the graph shows
 // are the times a note takes.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { engine, peaks } from './engine-api.mjs';
-import { segments, Amp, Pitch, useEngine } from '../site/js/ui/egmodel.js';
+import { segments, Amp, Pitch, useEngine } from '../site/js/core/egmodel.js';
 
 const rate = 48000;
 useEngine((await engine(rate)).M);

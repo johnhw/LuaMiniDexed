@@ -4,7 +4,7 @@
 # engine.wasm; and the Help tab, help.html (tools/md2html.py). The Pi's own
 # code: Synth_Dexed with MiniDexed's patches (src/patches/synth-dexed-*.diff,
 # applied here as the Pi build applies them), src/cores/dexed, src/core/synthengine.cpp,
-# src/core/effects.cpp and src/audio; only engine.cpp (the C API) and shim/
+# src/core/effects.cpp and src/audio; only engine.cpp and core_dexed.cpp (the C API) and shim/
 # are the browser's. Needs Emscripten (emcc on PATH, or EMSDK, default
 # ~/build/emsdk) and git.
 #
@@ -54,7 +54,7 @@ DEXED=$DEXED_ROOT/src
 FLAGS="-O3 -D__circle__ -I$HERE/shim -include $HERE/shim/config_wasm.h
 	-I$DEXED -I$SRC/cores/dexed -I$SRC/audio -I$SRC/core -I$SRC/support
 	-Wno-unused-command-line-argument ${EXTRA_FLAGS}"
-SOURCES="$HERE/engine.cpp $SRC/core/synthengine.cpp $SRC/cores/dexed/tonegenerator.cpp $SRC/core/effects.cpp
+SOURCES="$HERE/engine.cpp $HERE/core_dexed.cpp $SRC/core/synthengine.cpp $SRC/cores/dexed/tonegenerator.cpp $SRC/core/effects.cpp
 	$SRC/audio/curves.cpp
 	$SRC/audio/effect_platervbstereo.cpp $SRC/audio/effect_dattorro.cpp
 	$SRC/audio/effect_delay.cpp $SRC/audio/effect_chorus.cpp $SRC/audio/effect_eq.cpp

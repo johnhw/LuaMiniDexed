@@ -2,8 +2,8 @@
 
 The aim: another synth core (a quad SID, say) dropped in where the DX7 engine is, with the
 hardware, MIDI, scripts, modulation, network, screen, menus and recording kept as they are.
-This is the analysis it started from (25 December 2026, from lua-1.6). How a core is written
-is in `src/cores/README.md`.
+Done on 25 December 2026, from lua-1.6. This is what was found, what was decided and what came of
+it. **How a core is written is in `src/cores/README.md`.**
 
 ## What was found
 
@@ -61,19 +61,53 @@ Decisions, and why:
 - **Not generalised:** two cores in one kernel, a core loaded from the card, another number of
   controllers, or a voice of another core converted.
 
-## What it must not cost
+## What came of it
 
-Bit for bit the same sound (`synthbench`'s hash 350aa0e4), about 1205 ns a note, the same notes
-in the same chunk, the boot no slower.
+- **The seam:** in C++ the class `CToneGenerator` and three headers (`coreparams.h`, `coreapi.h`,
+  `tonegenerator.h`); in Lua `require "core"`; in the patch editor `js/core/core.js`. Each is one
+  file to read to know what the host asks.
+- **The DX7 behind it** (`src/cores/dexed`) is the same synth. Every expected output of the QEMU
+  suite is unchanged, `synthbench`'s hash is the same (350aa0e4), at 1205-1215 ns a note a block
+  against lua-1.6's 1203-1214. The browser's engine gives the same samples, byte for byte.
+- **Another synth in its place** (`src/cores/square`): 640 lines of C++ and 190 of Lua, with nothing
+  of Synth_Dexed in the kernel. Notes, programs, pedals, tunings, the menus, performances, undo,
+  curves and a full reset work with it (`tests/run-core.sh`), with no change to the host.
+- **What the host had borrowed** from Synth_Dexed's headers, seen only once they were gone:
+  `arm_math.h`'s types in `support/common.h`, CMSIS's place in the build (`CMSIS.mk`), and the
+  default CCs 71 and 74.
 
-## The work
+**What keeps it so:** `tests/host/cores.sh` fails if the host names anything of a core's; the
+in-kernel test `core` runs in every suite; `tests/run-core.sh` builds and plays the other core
+before a release.
 
-1. C++: the event queue apart (`audio/tgevents.h`); `CDexedAdapter` becomes the core's
-   `CToneGenerator`; the engine speaks only to that; the DX7's natives, curve targets, TG
-   parameters and benches go to `src/cores/dexed/`.
-2. Lua: `require "core"` is the core; the six modules move to `src/cores/dexed/lua/`, and what the
-   eight others knew goes with them.
-3. A check that the host names nothing of a core (`tests/host/cores.sh`).
-4. `src/cores/square/`: an enveloped square wave with nothing of Synth_Dexed in it, built, played
-   and tested in its place.
-5. The guide to writing a core (`src/cores/README.md`).
+## The surgery, for a quad SID
+
+1. Copy `src/cores/square`. A TG becomes a SID (or four): `Render` runs the emulation, or writes
+   the registers of real chips and gives silence.
+2. **The voice** is a patch: three oscillators' waves, widths and envelopes, the filter, and its
+   routing. Its fields go in `core.lua`, with a bank of patches; the voice editor's menus follow
+   from them.
+3. **Polyphony:** a SID has three voices. `MaxVoices` must stay `CConfig::MaxNotes` (64), but
+   `SetVoices` may keep to fewer; the voice stealing is the core's.
+4. **Registers** are written at 50 to 1000 Hz on a C64. A block here is 64 frames (750 Hz), which is
+   where `RenderEvents` puts the notes.
+5. **Its own parameters** (cutoff, resonance, filter mode, ring modulation) are rows of
+   `coreparams.h` and `TGRows`: then MIDI learn, the matrix, curves, the menus and the files
+   have them with nothing more to write.
+6. **Real chips** are hardware the host does not know: a core may use Circle (GPIO, SPI) from
+   `tonegenerator.cpp`, but what waits must not be in `Render`.
+
+## The patch editor
+
+Its page is built from the schema, so most of it follows the core by itself. What is the DX7's is in
+`patch_editor/site/js/core/` (`core.js` says what the rest uses) and `wasm/core_dexed.cpp`. Not
+done, as there is no second core's editor to try it with:
+
+- `tools/export-editor-schema.lua` writes the DX7's voice fields, waves and extension.
+- `layout.json` names its tabs and groups, and `ui/patch.js` lists `.syx` banks.
+- `names.js` gives the Lua and OSC names of operators.
+
+## Left as it is
+
+The list is at the end of `src/cores/README.md`: three settings of the DX7's in the host's schema,
+the four controllers, the card's settings file. Each is small, and waits for a core that needs it.

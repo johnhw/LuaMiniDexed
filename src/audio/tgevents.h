@@ -293,8 +293,10 @@ private:
 
 protected:
 	// (GCC 13 takes m_Pending for the lock, whose address it has at hand)
+#ifndef __clang__
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-overflow"
+#endif
 	// The rendering core, under the lock: the queue's events to the pending list, each due
 	// its delay after the start of this chunk
 	void Take (void)
@@ -359,7 +361,9 @@ protected:
 		DataMemBarrier ();			// the events read before the slots are freed
 		m_nHead = nHead;
 	}
+#ifndef __clang__
 #pragma GCC diagnostic pop
+#endif
 
 private:
 	// The pending list is full: an event leaves it, so that the queue

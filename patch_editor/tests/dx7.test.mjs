@@ -1,11 +1,11 @@
-// DX7 files (site/js/dx7.js) against the golden vectors: what the Pi's own
+// DX7 files (site/js/core/dx7.js) against the golden vectors: what the Pi's own
 // patch.lua gives (vectors/dx7.json, from tests/make-vectors.sh).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
-import { dx7, nearestDX7 } from '../site/js/dx7.js';
+import { dx7, nearestDX7 } from '../site/js/core/dx7.js';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
 const M = await createEngine();

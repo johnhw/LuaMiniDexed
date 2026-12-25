@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import createEngine from '../site/engine.mjs';
-import { graph, place } from '../site/js/ui/algorithm.js';
+import { graph, place } from '../site/js/core/algorithm.js';
 import { setTree } from '../site/js/ui/patch.js';
 import { createList, labelFor, pasteInto, unison } from '../site/js/library.js';
 import { equal } from '../site/js/util.js';

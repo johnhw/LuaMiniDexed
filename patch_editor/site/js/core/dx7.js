@@ -53,7 +53,7 @@
 //
 //   nearestDX7(mode, x)  tx81z.lua's nearest_dx7: [coarse, fine]
 
-import { at, clamp, given, isTable, put, whole } from './util.js';
+import { at, clamp, given, isTable, put, whole } from '../util.js';
 
 export const OpSize = 21, Common = 126, NameOffset = 145, NameSize = 10, OpsOn = 155;
 export const VoiceSize = 156, PackedSize = 128, BankSize = 4096, PerBank = 32;

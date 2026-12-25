@@ -39,17 +39,15 @@ import createEngine from '../engine.mjs';
 import { completeSchema } from './schema.js';
 import { createState } from './state.js';
 import { renderTab } from './ui/render.js';
-import { algorithmWidget } from './ui/algorithm.js';
 import { patchSelector, pickVoice } from './ui/patch.js';
 import { createBanks, createList, pasteInto, setTree, unison } from './library.js';
-import { dx7 } from './dx7.js';
+import { createCore } from './core/core.js';
 import { perfFiles } from './perffile.js';
 import { pickFile, isJSON, bankName, fileIO } from './files.js';
 import { startAudio } from './audio.js';
 import { createSound } from './sound.js';
 import { pcKeyboard } from './keys.js';
 import { endRun, slider } from './ui/slider.js';
-import { useEngine } from './ui/egmodel.js';
 import { piProtocol } from './topi.js';
 import { midiHeader } from './ui/midiheader.js';
 import { piDialog } from './ui/topidialog.js';
@@ -85,13 +83,11 @@ const [engine, rawSchema, layout, rom, demoText] = await Promise.all([
 mark('loaded');
 if (!engine._ed_init(48000, TGs, 16, 0)) throw new Error('the engine did not start');
 const schema = completeSchema(rawSchema, engine);
-useEngine(engine);			// (the envelopes drawn: ui/egmodel.js)
-const scratch = engine._malloc(16);
+const core = createCore(schema, engine);	// the synth core's voices (core/core.js)
 const Pi = piProtocol(rawSchema.sysex);	// the Pi's upload protocol (scripts.lua)
-const DX7 = dx7(schema, { tx81zFreq: ext => { engine.HEAPU8.set(ext, scratch); return engine._ed_tx81z_freq(scratch); } });
 
 // the editor's files (perffile.js): read as the Pi reads them
-const files = perfFiles(schema, DX7, { tgs: TGs });
+const files = perfFiles(schema, core, { tgs: TGs });
 function stored() {
 	try {
 		const s = JSON.parse(localStorage.getItem(Store));
@@ -142,7 +138,7 @@ perfs.watch(save);
 mark('ready');
 const audio = startAudio({ tgs: TGs });
 mark('audio');
-const sound = createSound({ schema, DX7, engine, call: audio.call, tgs: TGs });
+const sound = createSound({ schema, core, engine, call: audio.call, tgs: TGs });
 sound.sync(state.root);
 {
 	state.watch('*', coalesce(() => sound.sync(state.root), queueMicrotask));
@@ -180,7 +176,7 @@ sound.sync(state.root);
 	document.getElementById('panic').addEventListener('click', () => panic());
 }
 
-const { fromJSON, saveFile, saveDX7 } = fileIO(files, DX7);
+const { fromJSON, saveFile, saveDX7 } = fileIO(files, core.voices);
 
 // ---- the performance: pick one, name it, import, export
 
@@ -246,7 +242,7 @@ async function importTG(t) {
 	const root = `tg.${t}`;
 	if (!isJSON(picked.bytes)) {
 		let got;
-		try { got = DX7.read(picked.bytes); } catch (e) { return alert(`${picked.name}: ${e.message}.`); }
+		try { got = core.voices.read(picked.bytes); } catch (e) { return alert(`${picked.name}: ${e.message}.`); }
 		if (got.voice) return pickVoice(banks, kept, state, `${root}.voice_data`, got.voice, `import: ${got.voice.name}`);
 		// a bank: listed, and shown in this TG's selector to pick from
 		const b = banks.add(bankName(picked.name), got.bank);
@@ -345,10 +341,10 @@ function tgBar(t) {
 
 // ---- the tabs
 
-// the layout's widgets: the patch selector, and the algorithm's diagram
+// the layout's widgets: the patch selector, and the synth core's
 const widgets = {
 	patch: (item, root) => patchSelector(banks, kept, state, root),
-	algorithm: (item, root, control) => algorithmWidget(engine, control, state, root),
+	...core.widgets(state),
 };
 
 const page = document.getElementById('page');

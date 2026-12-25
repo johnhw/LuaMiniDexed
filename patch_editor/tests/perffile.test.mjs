@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
-import { dx7 } from '../site/js/dx7.js';
+import { createCore } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { setTree } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
@@ -17,9 +17,8 @@ const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 
 const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
-const scratch = M._malloc(16);
-const D = dx7(schema, { tx81zFreq: ext => { M.HEAPU8.set(ext, scratch); return M._ed_tx81z_freq(scratch); } });
-const F = perfFiles(schema, D, { tgs: 8 });
+const core = createCore(schema, M), D = core.voices;
+const F = perfFiles(schema, core, { tgs: 8 });
 const demoText = readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8');
 
 test('voices as the Pi keeps them', () => {

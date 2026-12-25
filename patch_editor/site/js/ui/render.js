@@ -44,7 +44,7 @@
 // they go to its rest group, or to one made for them ("Other").
 
 import { slider } from './slider.js';
-import { envelope, sliderSpecs } from './envelope.js';
+import { envelope, sliderSpecs } from '../core/core.js';
 import { field } from './field.js';
 import { Depends } from './formats.js';
 import { luaName } from '../names.js';

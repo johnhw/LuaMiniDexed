@@ -1,7 +1,7 @@
 -- editor-vectors.lua: the patch editor's golden vectors for DX7 files
 -- (notes/patch_editor.md): what the Pi's own code
 -- (patch.lua, voices.lua, tx81z.lua) gives, for the editor's JavaScript
--- (patch_editor/site/js/dx7.js) to give the same. As JSON:
+-- (patch_editor/site/js/core/dx7.js) to give the same. As JSON:
 --
 --   maxes     the largest value of each byte (the engine's, given)
 --   rom       the ROM's voices: { bytes (156, hex), table (to_table),

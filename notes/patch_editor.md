@@ -41,7 +41,7 @@ on the Pi appears by itself, in "Other" at worst.
   wheel alone scrolls the page. Up to 8 short choices show as buttons, more as a menu.
   - By touch, a drag up or down scrolls, a tap types at once, an emptied field is the
     default, and a cancelled drag is put back.
-- **Widgets by hand** only where a slider will not do: the envelopes (`envelope.js`, with
+- **Widgets by hand** only where a slider will not do: the envelopes (`js/core/envelope.js`, with
   `egmodel.js`, a port of the engine's envelope code that the tests hold to its sound), the
   algorithm's diagram, the voice picker.
 - **Layouts and themes are CSS** (`site/css/`): Wide, Standard, and Phone (`phone.css`: one
