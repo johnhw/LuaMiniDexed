@@ -49,6 +49,11 @@ local Mistakes = {
   { "each: too few", "osc.level", function(s) s.voice[4][2].each = { 15, 0 } end },
   { "a path twice", "cutoff", function(s) s.voice[5] = { "cutoff", "bool", false } end },
   { "a value and a group", "filter", function(s) s.voice[5] = { "filter", "bool", false } end },
+  { "a group there twice", "osc", function(s) s.voice[5] = { group = "osc", { "x", "bool", false } } end },
+  { "a group with nothing in it", "env", function(s) s.voice[5] = { group = "env" } end },
+  { "a group in a group", "env", function(s) s.voice[5] = { group = "env", { group = "x", { "y", "bool", false } } } end },
+  { "each, with no count", "env.rate", function(s)
+    s.voice[5] = { group = "env", { "rate", "number", 1, min = 0, max = 9, each = { 1 } } } end },
   { "a row in a group's place", "osc2", function(s) s.voice[5] = { "osc2", "bool", false } end },
   { "a reserved name", "bank", function(s) s.voice[5] = { "bank", "bool", false } end },
   { "a path with capitals", "Tone", function(s) s.voice[3][1] = "Tone" end },
@@ -89,6 +94,18 @@ check(corespec.read_voice(spec, { core = "square", name = "X" }, {}) == nil, "an
 -- A new voice: init, where there is one
 v = corespec.new_voice(spec)
 check(v.values.tone == 0.7 and v.values["osc1.level"] == 15 and v.values["osc3.level"] == 0, "a new voice", v.values)
+
+-- A group with no count: its name has no number
+do
+  local s = sid()
+  s.voice[5] = { group = "env", label = "Env", { "rate", "number", 5, min = 0, max = 9 } }
+  check(#corespec.check(s) == 0, "a group with no count", corespec.check(s))
+  local list, by = corespec.params(s.voice)
+  check(#list == 13 and by["env.rate"] and by["env.rate"].n == nil and by["osc2.sync"].n == 2, "its path", #list)
+  local e = corespec.read_voice(s, { name = "E", env = { rate = 7 } }, {})
+  check(e.values["env.rate"] == 7 and corespec.write_voice(s, e).env.rate == 7, "read and written")
+  check(#corespec.configure(s, { ["env.rate"] = { max = 6 } }) == 0, "and the user's way with it")
+end
 
 -- The user's own ways: what is wrong is left out, and said
 local refused = corespec.configure(spec, {

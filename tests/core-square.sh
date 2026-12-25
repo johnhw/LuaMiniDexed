@@ -51,6 +51,40 @@ lua S = require "synth" print("EDITED", require("menu.layout").range_of(require(
 EOF2
 check "square: the card's description" "$OUT/edited.log" "EDITED	Duty	Thin	3"
 
+# Groups: a menu each, with a number or without; and fewer controls. (The kernel has no
+# such parameters, which it says: they are still a voice's)
+fresh <<< 'return { tg = { { channel = 1 }, { channel = 2 } } }'
+python3 - "$Own" "$D/core.lua" <<'EOF2'
+import sys
+s = open(sys.argv[1]).read()
+s = s.replace('"detune", ', '').replace('"pitch_bend", ', '')
+s = s.replace('move = "audio" },\n  },', '''move = "audio" },
+    { group = "osc", count = 3, label = "Osc", { "level", "number", 15, min = 0, max = 15, label = "Level", each = { 15, 0, 0 } },
+      { "wave", "choice", "saw", choices = { "saw", "pulse" }, label = "Wave" } },
+    { group = "filter", label = "Filter", { "cutoff", "number", 50, min = 0, max = 99, label = "Cutoff" } },
+  },''')
+open(sys.argv[2], "w").write(s)
+EOF2
+mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/core.lua
+LUA_ERRORS_OK=1 play groups <<'EOF2'
+lua M = require "menu" function show(...) print(..., M.path(), (table.concat({ M.shown_text() }, "|"):gsub(" +", " "))) end
+lua M.go("/TG1/Edit Voice/Osc 2/Level") M.event("up") show "GROUP1"
+lua M.event("press_up") show "GROUP2" M.event("press_up") show "GROUP3"
+lua M.go("/TG2/Edit Voice/Filter/Cutoff") M.event("up") M.event("press_down") show "GROUP4"
+lua print("GROUP5", M.go("/TG1/Detune"), M.go("/TG1/Pitch Bend"), M.go("/TG1/Portamento"), (M.go("/All TGs/Detune")))
+lua M.go("/TG1/Edit Voice/Osc 3/Wave") M.event("up") show "GROUP6" M.undo() show "GROUP7"
+lua print("GROUP8", require("performance").text():match("osc2 = %b{}"):gsub("%s+", " "):gsub(", }", " }"), require("targets").find("tg1.voice.osc2.level").part.label)
+EOF2
+L=$OUT/groups.log
+check "square: a group's parameter, by the menus" "$L" "GROUP1	/TG1/Edit Voice/Osc 2/Level	Osc 2|Level|1"
+check "square: press and turn: the next of them" "$L" "GROUP2	/TG1/Edit Voice/Osc 3/Level	Osc 3|Level|0"
+check "square: and no more after the last" "$L" "GROUP3	/TG1/Edit Voice/Osc 3/Level"
+check "square: a group of one: press and turn is the TG's" "$L" "GROUP4	/TG1/Edit Voice/Filter/Cutoff	TG1|Cutoff|50"
+check "square: no menu of a control that it does not obey" "$L" "GROUP5	nil.*nil.*true	nil"
+check "square: a choice in a group" "$L" "GROUP6	/TG1/Edit Voice/Osc 3/Wave	Osc 3|Wave|pulse"
+check "square: undone" "$L" "GROUP7	/TG1/Edit Voice/Osc 3/Wave	Osc 3|Wave|saw"
+check "square: saved" "$L" "GROUP8	osc2 = { level = 1 }	Osc 2"
+
 # A wrong one on the card: the kernel's own plays
 for bad in 's/label = "Width"/lable = "Width"/' 's/return {/return {{/' 's/"width", "number", 50/"width", "number", 500/'; do
 	fresh <<< 'return { tg = { { channel = 1 } } }'

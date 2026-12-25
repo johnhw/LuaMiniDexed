@@ -7,8 +7,8 @@ and C++ behind it, and a core or the host can be upgraded without the other.
 one they have, in `minidexed.lua`, and it must go on playing whatever they write there.
 
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
-comparison with the project's own goals (section 11). **Steps 1 and 2 of the order of work are built** (section 10): the
-description, its check and its files, with the core `square`. The rest is a plan. The review of the `divorce` branch that led here is at the end.
+comparison with the project's own goals (section 11). **Steps 1 to 3 of the order of work are built** (section 10): the
+description, its check and its files, its menus, with the core `square`. The rest is a plan. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
 
@@ -105,6 +105,9 @@ return {
 | `draft` | `true`: on trial. It works and is saved, but nothing is promised (section 7). A whole core may be one |
 | `size` | the longest `string`, the largest `data` |
 | `unit`, `step`, `log`, `label`, `doc` | how it is shown and stepped |
+
+**A group is a menu of its own** in the voice editor. With a `count` it is several alike: Osc 1 to Osc 3, each parameter shown once for all of them, press and turn going from one to the
+next. Without one it has no number: `{ group = "filter", ... }` holds `filter.cutoff`.
 
 **Once released, a path never changes, and never changes its meaning.** What people see is `label`, which may. Paths are small letters, with dots for groups. One is never both a
 value and a group (`compressor` was once a switch, then a group: `read_tg` still pays for it). `name`, `v`, `core`, `bank`,
@@ -354,7 +357,7 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 **A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
 to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
 
-**Not tried:** groups in the menus, a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor, any of it on a Pi.
+**Not tried:** a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor, any of it on a Pi.
 
 ## 10. The order of work
 
@@ -362,7 +365,8 @@ to choose, and the test plays what it has. The square is tested with 3 notes and
 2. **Done:** the loader, the checker and the file layer (`synthcore.lua`, `corespec.lua`, `tools/corecheck.lua`), with `square` as data, names only in its C++, the base class, and `synth.params`.
    What nothing uses yet is refused by the checker as planned, until its step: `tg`, `live`, `settings`, `code`, `controllers`, the kinds `string` and `data`, `log`. A core's
    record comes with the first core that is not a draft.
-3. **Groups in the host's menus**; the menus by place, not by the text shown, and only the controls that a core `uses`.
+3. **Done: groups in the host's menus**, by what an item edits, not by the text shown, and only the controls that a core `uses`. The host knows no operators now: they are a
+   part of the voice, as any group is (`targets.lua`: `part`, `key`). The mod wheel's, foot's, breath's and pressure's menus wait for `controllers`.
 4. **A SID core, with reSID** (`engines.md`), written from the guide alone. `chip`, 6581 or 8580, is the first TG setting of a core.
 5. **A sampler, with TinySoundFont** (`engines.md`, `memory.md`): `prepare`, and stereo TGs. Neither changes a file or a description there is.
 6. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
@@ -402,8 +406,8 @@ It is the best this study could find, not one that is proved. The DX7 has not be
 | 1 | no version of the interface, a core, or a saved voice | 4, 5 |
 | 2 | a performance does not say which core it is for | 5 |
 | 3 | a parameter is written down two to four times (`coreparams.h`, `TGRows`, menus, looks, enums) | 4, 8 |
-| 4 | a core edits the host's menus and rows by the text shown or the row before (`M.insert (Menus.tg, "Detune", ...)`): renamed, the items move to the end with no error | 10.4 |
-| 5 | the host still knows operators: `op%d` in `layout.lua`, `menu.lua`, `modmatrix.lua`. `cores-test.sh` looks for modules and classes, so it misses this | 10.4 |
+| 4 | a core edits the host's menus and rows by the text shown or the row before (`M.insert (Menus.tg, "Detune", ...)`): renamed, the items move to the end with no error | 10.3, done |
+| 5 | the host still knows operators: `op%d` in `layout.lua`, `menu.lua`, `modmatrix.lua`. `cores-test.sh` looks for modules and classes, so it misses this | 10.3, done |
 | 6 | a core may use any of the host's modules: the DX7's use 12 | 4, `code` |
 | 7 | every member of the class must be there: `square` has four that do nothing | 8 |
 | 8 | a core's files share the host's names: its `config.h` would be taken for the host's in `midi/`, its `util.lua` would clash | 10.2: `core.NAME`, and the folder last in the path |

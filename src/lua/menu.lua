@@ -265,27 +265,29 @@ local function open_path(path, params)
   return parent, menu, item
 end
 
--- In an operator's list
-local function in_operator()
-  return s.depth > 0 and at(s.stack[s.depth - 1].parent, s.stack[s.depth - 1].item).menu == menus.operator
+-- In a list of one of several parts alike (its menu's part: an operator, an
+-- oscillator): that menu, else nil
+local function part_menu()
+  return s.depth > 0 and s.parent and s.parent.part and s.parent or nil
 end
 
--- Press and turn: the same item of the next or previous operator in an
--- operator's list, else of the next or previous TG (the TG menus are
+-- Press and turn: the same item of the next or previous part in a part's
+-- list (an operator's), else of the next or previous TG (the TG menus are
 -- wherever menu/layout.lua puts them)
 local function is_shortcut(event)
   return event == PressAndStepDown or event == PressAndStepUp
 end
 local function shortcut(event)
   local by = event == PressAndStepDown and -1 or 1
-  if in_operator() then
+  local part = part_menu()
+  if part then
     local d = s.depth - 1
-    local op = s.stack[d].parameter + by
-    local i = index_of(s.stack[d].parent, menus.operator, op)
+    local n = s.stack[d].parameter + by
+    local i = index_of(s.stack[d].parent, part, n)
     if i then
       s.stack[d - 1].selection = i
       s.stack[d].item = i
-      s.stack[d].parameter = op
+      s.stack[d].parameter = n
       handle(Update)
     end
     return
@@ -495,8 +497,8 @@ end
 -- What an item edits, read by its handler and by a view (M.value_at,
 -- M.value) alike, so that the two cannot differ: a source,
 --   { get = fn(r, it, up, tg) -> r: fills record r (below) for item it,
---           in a list whose own parameter is up (an operator's list: the
---           operator), of TG tg; nil if it has no value there,
+--           in a list whose own parameter is up (a part's list: which
+--           operator, say), of TG tg; nil if it has no value there,
 --     set = fn(it, up, tg) -> fn(v): its setter (an edit's: undo calls it
 --           with the value before),
 --     undo = fn(it, up, tg) -> as p.undo (edit), or nil: a change of more than
@@ -524,7 +526,7 @@ local function shown_where()
 end
 
 -- An item's screen through its source V (above): the value edited; the
--- operator or TG (else its menu) and the item's name (or what its wave calls
+-- part (an operator) or TG (else its menu) and the item's name (or what its wave calls
 -- it: p.label), and its target for MIDI learn
 local now_record = {}
 local function show_value(event, V)
@@ -549,7 +551,8 @@ local function show_value(event, V)
     r = V.get(now_record, it, up, tg)   -- (as it was taken)
     label = r.p.label or it.name
   end
-  local header = in_operator() and "OP" .. up or tg and "TG" .. tg or parent_name()
+  local part = part_menu()
+  local header = part and part.part:format(up) or tg and "TG" .. tg or parent_name()
   if it.alone then header, label = it.name, "" end
   local v, p = r.value, r.p
   local number = type(v) == "number"
@@ -567,15 +570,15 @@ end
 -- The targets (targets.lua) the items edit (it.path), bound once each and
 -- kept by path, so that a redraw makes nothing:
 --   { t = the target, path, tg (all.: 1), p = its range (layout.range_of),
---     get = an operator's other parameters, set = fn(v), undo = a source's }
+--     get = its part's other parameters (an operator's), set = fn(v), undo = a source's }
 
--- An operator's parameters: get(name)
-local function op_getter(tg, op)
+-- A part's parameters (prefix: "op2."): get(name)
+local function part_getter(tg, prefix)
   local paths = {}
   return function(name)
     local path = paths[name]
     if not path then
-      path = ("op%d.%s"):format(op, name)
+      path = prefix .. name
       paths[name] = path
     end
     return S.voice_get(tg, path)
@@ -608,7 +611,7 @@ local function undo_part(tg, part)
     S.voice_paste(tg, was, part)
     flush()
   end
-  return function() return "operator", capture, apply end
+  return function() return "voice part", capture, apply end
 end
 
 local bound = {}                -- [path] = the target bound, or false
@@ -623,8 +626,7 @@ local function bind(path)
   end
   local all = t.tg == "all"
   local e = { t = t, path = path, tg = all and 1 or t.tg, p = p }
-  e.op = tonumber(t.name:match("^op(%d)%."))
-  if e.op then e.get = op_getter(e.tg, e.op) end
+  if t.part then e.get = part_getter(e.tg, t.part.prefix) end
   local part = t.kind == "voice" and S.voice_part((t.name:gsub("^voice%.", "")))
   if all then e.undo = undo_all(t)
   elseif part then e.undo = undo_part(e.tg, part) end
@@ -660,7 +662,7 @@ end
 local function read(r, e)
   local p, v = e.p, e.t.get(e.tg)
   if v == nil then return nil end
-  if p.range then p = p.range(p, e.tg, e.op, e.get) end
+  if p.range then p = p.range(p, e.tg, e.t.part and e.t.part.n, e.get) end
   v = D.to_number(p, v)
   r.p, r.value, r.get = p, v, e.get
   r.text = p.format and p.format(v, e.get) or tostring(v)
@@ -672,7 +674,7 @@ local function where_of(e)
   local t = e.t
   if t.kind == "effect" then return fx.label(t.effect) end
   if t.tg == "all" then return "All" end
-  return (e.tg and "TG" .. e.tg or "") .. (t.kind == "voice" and e.op and " OP" .. e.op or "")
+  return (e.tg and "TG" .. e.tg or "") .. (t.part and " " .. t.part.label or "")
 end
 
 Target = {
@@ -1914,7 +1916,7 @@ end
 --     default = its default's number (nil: none),
 --     picture = true if its text is a picture of it (Volume's bar),
 --     cursor = the cursor's place in a name typed (from 0),
---     get = an operator's other parameters (p.format's second argument) }
+--     get = its part's other parameters (p.format's second argument) }
 
 M.ChoicesMax = 2000             -- a value with more steps than this has no choices
 M.NamesMax = 64                 -- one with more steps than this is a number, not names

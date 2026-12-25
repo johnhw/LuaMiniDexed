@@ -7,7 +7,8 @@
 --
 --   corespec.check(spec)         its mistakes, a list of text (none: empty)
 --   corespec.params(rows)        its parameters, the groups spread out: a list, and by path:
---                                { path, row, n (which of its group), default, label }
+--                                { path, row, group (its row), n (which of a group that
+--                                has a count), default }
 --   corespec.fits(row, v)        true if v is a value of it; else nil, and the nearest
 --                                one if it is only past the range
 --   corespec.configure(spec, user)   the user's own ways with the parameters (the setting
@@ -66,15 +67,17 @@ end
 
 function M.params(rows)
   local list, by = {}, {}
-  local function add(row, path, n, group)
+  local function add(row, path, n, group)     -- (n: nil in a group with no count, "filter.cutoff")
     local p = { path = path, row = row, n = n, default = row[3], group = group }
     if n and row.each then p.default = row.each[n] end
     list[#list + 1], by[path] = p, p
   end
   for _, row in ipairs(rows) do
     if row.group then
-      for n = 1, row.count do
-        for _, r in ipairs(row) do add(r, row.group .. n .. "." .. r[1], n, row) end
+      for n = 1, row.count or 1 do
+        for _, r in ipairs(row) do
+          add(r, row.group .. (row.count and n or "") .. "." .. r[1], row.count and n, row)
+        end
       end
     else
       add(row, row[1])
@@ -83,7 +86,7 @@ function M.params(rows)
   return list, by
 end
 
--- A row's mistakes, said by bad(where, what); count: how many its group has
+-- A row's mistakes, said by bad(where, what); count: how many its group has, if it says
 local function check_row(row, count, bad)
   local path, kind, default = row[1], row[2], row[3]
   if type(path) ~= "string" or not path:match("^[a-z][a-z0-9_.]*$") or path:match("%.%.") or path:match("%.$") then
@@ -106,7 +109,7 @@ local function check_row(row, count, bad)
   if not M.fits(row, default) then bad(path, ("its default is not a value of it (%s)"):format(tostring(default))) end
   if row.init ~= nil and not M.fits(row, row.init) then bad(path, "its init is not a value of it") end
   if row.each then
-    if type(row.each) ~= "table" or #row.each ~= count then
+    if not count or type(row.each) ~= "table" or #row.each ~= count then
       bad(path, "each: one default for each of its group")
     else
       for _, v in ipairs(row.each) do if not M.fits(row, v) then bad(path, "each: not a value of it: " .. tostring(v)) end end
@@ -136,20 +139,30 @@ function M.check(spec)
     if not M.Uses[use] then bad("uses", "the host has no " .. tostring(use)) end
   end
 
+  local named = {}
   for _, row in ipairs(spec.voice) do
     if type(row) ~= "table" then
       bad("voice", "a row is a table")
     elseif row.group then
       local group = tostring(row.group)
+      if named[group] then bad(group, "a group there twice") end
+      named[group] = true
       for k in pairs(row) do
         if type(k) == "string" and not GroupFields[k] then bad(group, "no field " .. k) end
       end
       if not group:match("^[a-z][a-z_]*$") then bad(group, "a group's name is small letters and _") end
-      if not whole(row.count) or row.count < 1 or row.count > 128 then
-        bad(group, "count: 1 to 128")
+      if row.label ~= nil and type(row.label) ~= "string" then bad(group, "label: a text") end
+      if row.count ~= nil and (not whole(row.count) or row.count < 1 or row.count > 128) then
+        bad(group, "count: 1 to 128, or none")
+      elseif #row == 0 then
+        bad(group, "nothing in it")
       else
         for _, r in ipairs(row) do
-          check_row(r, row.count, function(where, what) bad(group .. "." .. where, what) end)
+          if type(r) ~= "table" or r.group then
+            bad(group, "a row of a group is a parameter")
+          else
+            check_row(r, row.count, function(where, what) bad(group .. "." .. where, what) end)
+          end
         end
       end
     else

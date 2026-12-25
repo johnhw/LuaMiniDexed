@@ -34,6 +34,9 @@ function M.voice(name)
     return patch.choice_byte(v, f.kind)
   end
   return { kind = "voice", per_tg = true, min = lo, max = hi, whole = true,
+     key = op > 0 and "op." .. path:sub(5) or nil,
+     part = op > 0 and { n = op, label = "OP" .. op, prefix = ("op%d."):format(op) } or nil,
+     fixed = f.ext and f[1] == "wave",          -- (each change would lose P1 and P2)
      from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
      get = function(tg) return S().voice_get(tg, path) + shift end,
      set = function(tg, v)
@@ -55,6 +58,7 @@ function M.engine(name, host)
   local c = host.curve_of(name, 1)
   local lo, hi = curves.TargetInfo[c.id].min, curves.TargetInfo[c.id].max     -- (C++'s)
   return { kind = "engine", per_tg = true, min = lo, max = hi, whole = true, curve = c,
+     key = "op." .. what,
      from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
      get = function(tg) return host.curve_value(c, tg, true) end,
      set = function(tg, v)

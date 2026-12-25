@@ -1,7 +1,7 @@
 # The synth beyond the DX7
 
 What the engine has that a DX7 has not, how each part is built, and the design of the one
-part still to build (the table modes, at the end). The user's side is in
+part still to build (longer morphs, at the end). The user's side is in
 `docs/configuring.md` and `docs/using_lua.md`; the operator waves have their own note,
 `waves.md`; what it all costs is in `performance.md`.
 

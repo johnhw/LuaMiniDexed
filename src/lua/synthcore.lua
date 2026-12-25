@@ -16,7 +16,10 @@
 -- is what this module returns. What each is: cores/README.md, "The old form".
 
 local core = require "core"
-if type(core) == "table" and type(core.voice) == "function" then return core end
+if type(core) == "table" and type(core.voice) == "function" then
+  function core.uses() return true end
+  return core
+end
 
 local util = require "util"
 local datafile = require "datafile"
@@ -54,6 +57,12 @@ M.Name, M.NameSize = spec.name, spec.name_size
 M.MaxBank, M.PerBank = #spec.banks, 0
 for _, bank in ipairs(spec.banks) do M.PerBank = math.max(M.PerBank, #bank.voices) end
 M.CC = spec.cc or {}
+
+-- Whether it obeys a control of the host's (corespec.Uses), or the four controllers (the
+-- mod wheel, foot, breath and pressure): the menus leave out the others
+local used = { controllers = spec.controllers ~= nil }
+for _, name in ipairs(spec.uses or {}) do used[name] = true end
+function M.uses(name) return used[name] == true end
 M.StateKeys = {}
 
 ---------------------------------------------------------------------------
@@ -192,10 +201,12 @@ local function text_of(row, v)
   return row.unit and v .. " " .. row.unit or tostring(v)
 end
 
--- What the menus call a parameter: "Width", "Osc 2 Width"
-local function label_of(p)
-  local label = spec_of.own(p.row, "label") or p.row[1]
-  return p.group and ("%s %d %s"):format(p.group.label or p.group.group, p.n, label) or label
+-- What the menus call a parameter, "Width"; and its group, "Osc 2" ("Filter": one that is
+-- not numbered)
+local function label_of(p) return spec_of.own(p.row, "label") or p.row[1] end
+local function group_label(group, n)
+  local label = group.label or group.group
+  return n and label .. " " .. n or label
 end
 
 ---------------------------------------------------------------------------
@@ -342,12 +353,28 @@ function M.sysex(midi)
   return { take = function() end, commands = {}, entries = {} }
 end
 
--- menu/layout.lua: the voice editor
+-- menu/layout.lua: the voice editor, a group's parameters in a menu of their own
+-- ("voice.osc", one menu for every osc)
 function M.menus(layout)
   local items = { prefix = "tg{tg}.voice." }
-  for _, p in ipairs(params) do
-    if not spec_of.own(p.row, "hide") then items[#items + 1] = p.path end
+  local function add(list, rows)
+    for _, row in ipairs(rows) do
+      if row.group then
+        local name, group = "voice." .. row.group, { prefix = items.prefix .. row.group .. (row.count and "{n}." or ".") }
+        if row.count then group.part = group_label(row):gsub("%%", "%%%%") .. " %d" end
+        add(group, row)
+        if #group > 0 then
+          layout.Menus[name] = group
+          for n = 1, row.count or 1 do
+            list[#list + 1] = { group_label(row, row.count and n), menu = name, param = n }
+          end
+        end
+      elseif not spec_of.own(row, "hide") then
+        list[#list + 1] = row[1]
+      end
+    end
   end
+  add(items, spec.voice)
   items[#items + 1] = { "Name", "@text", "voice_name" }
   items[#items + 1] = { "Init Voice", "@randomize", "init" }
   items[#items + 1] = { "Randomize", "@randomize", "voice" }
@@ -364,7 +391,11 @@ function M.voice_target(name)
   local row = p.row
   local lo, hi = spec_of.own(row, "min") or 0, spec_of.own(row, "max") or (row.choices and #row.choices - 1 or 1)
   local real = row[2] == "real"
+  local group = p.group and p.group.group
+  local prefix = group and group .. (p.n or "") .. "."
   return { kind = "voice", per_tg = true, min = lo, max = hi, whole = not real,
+     key = p.n and ("voice.%s.%s"):format(group, row[1]) or nil,
+     part = group and { n = p.n, label = group_label(p.group, p.n), prefix = prefix } or nil,
      fixed = row.move == "no" or not row.min,
      curve = row.move == "audio" and number[path]
        and { id = curves.TargetVoiceParam, param = number[path], scale = 1 } or nil,

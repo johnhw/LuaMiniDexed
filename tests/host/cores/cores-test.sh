@@ -3,7 +3,7 @@
 # The seam between the host and the synth cores (src/cores/README.md):
 #   - the host's C++ includes no core's header by name but the three a core may have,
 #     and names no class of Synth_Dexed's;
-#   - the host's Lua requires no module of a core's but core;
+#   - the host's Lua requires no module of a core's but core, and knows no operators;
 #   - each core has the files, and gives the functions, that the host uses; its
 #     description is right (tools/corecheck.lua), and has the square's C++'s names;
 #   - the patch editor's modules import only core.js of site/js/core/;
@@ -47,6 +47,8 @@ for c in cores/*/; do
 	os.exit(bad and 1 or 0)
 LUA
 done
+# (comments aside: they may take an operator as their example)
+grep -nE "op%d|in_operator|[\"']OP[%\"']|\{op\}" lua/*.lua lua/menu/*.lua | grep -vE "^[^:]*:[0-9]+: *--" && bad "the host knows operators"
 # shellcheck disable=SC2086
 grep -nE '\b(Dexed::|FmCore|FmOpKernel|Dx7Note|synth_dexed\.h|dexed\.h|fm_[a-z_]+\.h)' $HOST_CPP && bad "the host names Synth_Dexed's"
 

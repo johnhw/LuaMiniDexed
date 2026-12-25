@@ -624,4 +624,4 @@ NEON.
 
 ## 9. Still open, and later
 
-In `open.md`; the table modes that follow from §2.6 are designed in `synth.md`.
+In `open.md`; the longer morphs that follow from §2.6 are designed in `synth.md`.

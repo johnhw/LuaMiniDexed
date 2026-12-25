@@ -1125,7 +1125,8 @@ table.insert(layout.Menus.midi, 3, { "Thru2 In", "@thru", "2.from" })   -- a sec
 table.insert(layout.Menus.midi, 4, { "Thru2 Out", "@thru", "2.to" })
 ```
 
-The file says what an item may have. `layout.Looks` is how a value steps and shows, by its
+The file says what an item may have. `layout.insert(layout.Menus.tg, "detune", item, ...)` puts items
+after the one that edits a path, whatever it is called. `layout.Looks` is how a value steps and shows, by its
 target's name (`layout.Looks.cutoff = { step = 5 }`). A copy of the file as
 `SD:/lua/menu/layout.lua` replaces it altogether; a copy made before `Menus` was a table has
 to be made again.

@@ -95,10 +95,10 @@ return function(M)
   }
 
   local Menus = M.Menus
-  M.insert(Menus.tg, "Detune", { "Overdrive", "overdrive" }, { "Cutoff", "cutoff" },
+  M.insert(Menus.tg, "detune", { "Overdrive", "overdrive" }, { "Cutoff", "cutoff" },
            { "Resonance", "resonance" }, { "Filter", menu = "filter" })
-  M.insert(Menus.tg, "Polyphony", { "Phase", "phase" })
-  M.insert(Menus.tg, "Delay", { "Compressor", menu = "compressor" })
+  M.insert(Menus.tg, "polyphony", { "Phase", "phase" })
+  M.insert(Menus.tg, "delay_ms", { "Compressor", menu = "compressor" })
   M.insert(Menus.all_tgs, "detune", "cutoff", "resonance")
   M.insert(Menus.all_tgs, "delay_send", { "Compressor", "compressor.enabled" })
   M.insert(Menus.all_tgs, nil, "phase")
@@ -121,7 +121,7 @@ return function(M)
     "pitch_mod_sens", "transpose", "random_pitch", "pitch_eg_range", "pitch_eg_velocity",
     { "Name", "@text", "voice_name" }, { "Store", "@store" }, { "Randomize", "@randomize", "voice" },
   }
-  Menus.operator = { prefix = "tg{tg}.op{op}.",
+  Menus.operator = { part = "OP%d", prefix = "tg{tg}.op{op}.",
     "level", "wave", "p1", "p2", "amount_velocity", "coarse", "fine", "detune", "mode",
     "tx81z.mode", "tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "key_curve",
     "rate1", "rate2", "rate3", "rate4", "level1", "level2", "level3", "level4", "breakpoint",

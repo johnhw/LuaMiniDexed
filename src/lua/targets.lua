@@ -33,6 +33,10 @@
 --                         (per-TG kinds), min, max (numbers: their range;
 --                         whole: integers), curve (the audio-rate form),
 --                         fixed (true: a modulation route may not move it),
+--                         part (a parameter of one of several parts alike of the
+--                         voice: { n, label = "OP2", prefix = "op2." }) and key
+--                         (one name for that parameter of them all, "op.level",
+--                         layout.Looks'),
 --                         get = fn(tg) -> value, set = fn(tg, value) ->
 --                         true or nil, why; from_cc = fn(v 0-127) -> value }
 --                         (tg is ignored by the kinds that are not per

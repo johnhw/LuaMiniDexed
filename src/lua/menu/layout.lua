@@ -15,8 +15,8 @@
 --   layout.Looks              how a target's value steps and shows, by its name,
 --                             where the default will not do (below)
 --   layout.Format             the formats by name: fn(v [, get]) -> text.
---                             get(name), for an operator's, gives its other
---                             parameters (the frequency's formats)
+--                             get(name), for a part of the voice (an operator),
+--                             gives its other parameters (the frequency's formats)
 --   layout.Labels, .ShapeNames   names as shown
 --   layout.EmptyVoices        voice names the program steps pass over
 --   layout.range_of(t)        the { min, max, step, format, ... } a target
@@ -152,14 +152,15 @@ function F.ms_fine(ms)
   return (("%.2f"):format(h / 100):gsub("0$", "")) .. " ms"
 end
 
--- How a target's value steps and shows, by its name (targets.lua's, an
--- operator's as "op.level"), unless as a number by 1, a switch as Off and
+-- How a target's value steps and shows, by its name (targets.lua's; one key for
+-- all of several parts alike, an operator's "op.level"), unless as a number by 1, a switch as Off and
 -- On, a choice by its names, a voice parameter as its field says
 -- (voices.lua), an effect's as fx.lua does:
 --   format = fn(v [, get]) -> text
 --   step = n, or fn() -> n
 --   next = fn(v, up) -> v, for steps that are not even
---   range = fn(p, tg, op, get) -> p, the range now, if another value decides it
+--   range = fn(p, tg, n, get) -> p, the range now, if another value decides it
+--           (n: which part, an operator's number)
 --   to_number, from_number   (above)
 local function volume_step() return synth.VolumeStep end        -- (a constant a user may change)
 M.Looks = {
@@ -204,7 +205,7 @@ local Step = { __index = function(p, k) if k == "step" then return p.step_now() 
 local ranges = {}               -- [a name of Looks] = its p (or false)
 local function make_range(t, name)
   local p = { min = t.min, max = t.max, step = 1 }
-  local _, field = synth.voice_field(name:match("^voice%.(.+)$") or name:gsub("^op%.", "op1."))
+  local _, field = synth.voice_field(t.name:match("^voice%.(.+)$") or t.name)
   if t.row then
     if not row_range(p, t.row) then return false end
     -- (the default's value, not its number: to_number; a TG's channel has
@@ -232,11 +233,11 @@ local function make_range(t, name)
   return p
 end
 
--- The p of target t (one for all TGs and operators); its name = the
+-- The p of target t (one for all TGs, and for the parts alike: t.key); its name = the
 -- parameter's own, if it has one (a voice's, an effect's); label = what the
 -- operator's wave calls it, if it does
 function M.range_of(t)
-  local name = t.name:gsub("^op%d%.", "op.")
+  local name = t.key or t.name
   if ranges[name] == nil then ranges[name] = make_range(t, name) end
   return ranges[name] or nil
 end
@@ -293,8 +294,8 @@ end
 --   { "Cutoff", "cutoff" }      edits a target (targets.lua: a TG setting, a
 --                               voice or an effect's parameter, a setting):
 --                               the menu's prefix, then this. {tg} in it is
---                               the TG whose menu it is in; {op}, {ctl} (any
---                               other name) its list's param
+--                               the TG whose menu it is in; {op}, {ctl}, {n}
+--                               (any other name) its list's param
 --   "level"                     the same, with the target's own name
 --   { "Store", "@store", param }   a screen of its own: a handler of menu.lua's
 --                               (menu.handlers), which has the param
@@ -303,11 +304,17 @@ end
 -- and it may have
 --   path = "display.show_cc_edits"   a target whatever the prefix
 --   multi = true                only on a Pi that plays several TGs
+--   uses = "detune"             only if the synth core obeys that control (its
+--                               core.lua's uses)
 --   locked = true               only while the SD card is read-only (boot.mode)
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target with a handler of its own
--- wrap = true: Down from the first item goes to the last, and back.
+-- A menu may have
+--   wrap = true                 Down from the first item goes to the last, and back
+--   part = "OP%d"               it is one of several alike, its param their number:
+--                               line 1 has this, and press and turn goes from one
+--                               to the next
 M.Menus = {
   root = { { "MiniDexed", menu = "main" } },            -- (where the menus start)
   main = { wrap = true,
@@ -323,10 +330,11 @@ M.Menus = {
   tg = { prefix = "tg{tg}.",
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Volume", "volume" },
     { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
-    { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune" },
-    { "Pitch Bend", menu = "pitch_bend" }, { "Portamento", menu = "portamento" },
-    { "Poly/Mono", "mono" }, { "Polyphony", "polyphony" },
-    { "Modulation", menu = "modulation" }, { "Channel", "channel" }, { "Device", "@device" },
+    { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune", uses = "detune" },
+    { "Pitch Bend", menu = "pitch_bend", uses = "pitch_bend" },
+    { "Portamento", menu = "portamento", uses = "portamento" },
+    { "Poly/Mono", "mono", uses = "mono" }, { "Polyphony", "polyphony" },
+    { "Modulation", menu = "modulation", uses = "controllers" }, { "Channel", "channel" }, { "Device", "@device" },
     { "Edit Voice", menu = "edit_voice" }, { "Note Limits", menu = "note_limits" },
     { "Unison", menu = "unison", multi = true }, { "Delay", "delay_ms" },
     { "Response", menu = "response" },
@@ -351,12 +359,14 @@ M.Menus = {
     { "Split", "@split" }, { "Vel Low", "velocity_low" }, { "Vel High", "velocity_high" },
   },
   unison = {
-    { "Voices", "@unison", "voices" }, { "Detune", "@unison", "detune" }, { "Spread", "@unison", "spread" },
+    { "Voices", "@unison", "voices" }, { "Detune", "@unison", "detune", uses = "detune" }, { "Spread", "@unison", "spread" },
   },
   response = {
-    { "Velocity", "@response", "velocity" }, { "Mod. Wheel", "@response", "mod_wheel" },
-    { "Foot Control", "@response", "foot_control" }, { "Breath Control", "@response", "breath_control" },
-    { "Aftertouch", "@response", "aftertouch" },
+    { "Velocity", "@response", "velocity" },
+    { "Mod. Wheel", "@response", "mod_wheel", uses = "controllers" },
+    { "Foot Control", "@response", "foot_control", uses = "controllers" },
+    { "Breath Control", "@response", "breath_control", uses = "controllers" },
+    { "Aftertouch", "@response", "aftertouch", uses = "controllers" },
   },
 
   performance = {
@@ -372,8 +382,10 @@ M.Menus = {
   -- (set on every TG at once; named as in the TG's menu)
   all_tgs = { prefix = "all.",
     { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" }, "volume", "pan",
-    "reverb_send", "detune", "pitch_bend.range", { "Porta Time", "portamento.time" },
-    "mono", "channel", "delay_send", "polyphony",
+    "reverb_send", { false, "detune", uses = "detune" },
+    { false, "pitch_bend.range", uses = "pitch_bend" },
+    { "Porta Time", "portamento.time", uses = "portamento" },
+    { false, "mono", uses = "mono" }, "channel", "delay_send", "polyphony",
   },
   midi = {                      -- (a second thru route's: "2.from", "2.to")
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
@@ -382,13 +394,16 @@ M.Menus = {
   },
 }
 
--- Puts items in a list (M.Menus.tg, say) after the one named after, or the path
--- after (nil: at its end)
+-- Puts items in a list (M.Menus.tg, say) after the one that is after: what it
+-- edits, "detune", its screen, "@program", or the menu it opens, "response"; not its
+-- name, which may change (nil: at the list's end)
 function M.insert(menu, after, ...)
-  local at = #menu
+  local at
   for i, x in ipairs(menu) do
-    if after and (x == after or type(x) == "table" and x[1] == after) then at = i break end
+    if after and (type(x) ~= "table" and x or x.menu or x[2]) == after then at = i break end
   end
+  if after and not at then fault.warn("menu.layout", ("no item %s to put others after"):format(after)) end
+  at = at or #menu
   for i = 1, select("#", ...) do table.insert(menu, at + i, (select(i, ...))) end
 end
 
@@ -415,8 +430,8 @@ end
 -- The name of an item that has none: a voice parameter's label, an effect
 -- parameter's, or the TG menu's name for it (tg: the TG menu)
 local function own_name(path, tg)
-  local part = path:match("%.op{op}%.(.+)$")
-  local _, field = synth.voice_field(part and "op1." .. part or path:match("%.voice%.(.+)$") or "")
+  local name = path:gsub("^tg{tg}%.", ""):gsub("^voice%.", ""):gsub("{%w+}", "1")     -- (a part's: the first's)
+  local _, field = synth.voice_field(name)
   return field and field[3] or tg and M.labels(tg)[path:match("^all%.(.+)$")] or path
 end
 
@@ -446,10 +461,10 @@ function M.build(H)
   end
   local function fill(menu, list)
     if type(list) == "function" then list = list() end
-    menu.wrap = list.wrap
+    menu.wrap, menu.part = list.wrap, list.part
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}
-      if (multi or not o.multi) and (locked or not o.locked) then
+      if (multi or not o.multi) and (locked or not o.locked) and (not o.uses or core.uses(o.uses)) then
         menu[#menu + 1] = item(x, list.prefix or "")
       end
     end

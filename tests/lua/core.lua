@@ -45,6 +45,19 @@ function M.run(log)
     return false
   end
   local function sounding() return (S.voice_count(1)) end
+  -- the voice's parameters, as the voice editor's menus name them: "tg1.voice.osc2.width"
+  -- (the old form's operators are left out: some set others, and have tests of their own)
+  local paths = {}
+  local function walk(list, n)
+    for _, x in ipairs(list) do
+      local it = type(x) == "table" and x or { nil, x }
+      if it.menu and core.spec then walk(layout.Menus[it.menu], it.param)
+      elseif it[2] and not it[2]:match("^@") then
+        paths[#paths + 1] = (list.prefix .. it[2]):gsub("{(%w+)}", function(k) return k == "tg" and 1 or n end)
+      end
+    end
+  end
+  walk(layout.Menus.edit_voice)
   local function down() local _, d = S.voice_count(1) return d end
   local function voice(note)            -- the voice playing a note, or nil
     for k = 1, N.md_tg_voices(1) do
@@ -118,29 +131,23 @@ function M.run(log)
 
   -- the voice's parameters, as the menus and targets have them
   S.load_bank_voice(1, 1, 1)
-  local bad, count = nil, 0
-  for _, x in ipairs(layout.Menus.edit_voice) do
-    local path = type(x) == "string" and x or type(x[2]) == "string" and not x[2]:match("^@") and x[2]
-    if path then
-      count = count + 1
-      local t, why = targets.find("tg1.voice." .. path)
-      local p = t and layout.range_of(t)
-      local was = t and t.get(1)
-      if not p then bad = bad or path .. ": " .. tostring(why)
-      else
-        for _, v in ipairs { t.min, t.max, was } do
-          if not t.set(1, v) or t.get(1) ~= v then bad = bad or path .. " " .. v end
-        end
+  local bad
+  for _, path in ipairs(paths) do
+    local t, why = targets.find(path)
+    local p = t and layout.range_of(t)
+    local was = t and t.get(1)
+    if not p then bad = bad or path .. ": " .. tostring(why)
+    else
+      for _, v in ipairs { t.min, t.max, was } do
+        if not t.set(1, v) or t.get(1) ~= v then bad = bad or path .. " " .. v end
       end
     end
   end
-  check(count > 0 and not bad, "the voice's parameters", bad)
+  check(#paths > 0 and not bad, "the voice's parameters", bad)
 
   -- the voice, copied and kept
   local before, copy = S.voice_hash(1), S.voice_copy(1)
-  local first = type(layout.Menus.edit_voice[1]) == "string" and layout.Menus.edit_voice[1]
-  for _, x in ipairs(layout.Menus.edit_voice) do if not first and type(x) == "string" then first = x end end
-  local t = targets.find("tg1.voice." .. first)
+  local t = targets.find(paths[1])
   t.set(1, t.get(1) == t.max and t.min or t.max)
   local edited = S.voice_hash(1)
   check(edited ~= before, "a voice edited")
@@ -163,8 +170,8 @@ function M.run(log)
 
   -- its parameters that move at audio rate: a curve's value is heard, what is set stays
   bad = nil
-  for _, x in ipairs(layout.Menus.edit_voice) do
-    local t = type(x) == "string" and targets.find("tg1.voice." .. x)
+  for _, x in ipairs(paths) do
+    local t = targets.find(x)
     if t and t.curve then
       local was, id, tg, arg, scale = t.get(1), targets.curve(t, 1)
       local to = was == t.max and t.min or t.max
@@ -190,6 +197,13 @@ function M.run(log)
   check(not bad, "its curve targets", bad)
 
   check(menu.go("/TG1/Edit Voice"), "the voice editor's menu")
+  -- a control that it does not obey has no menu
+  bad = nil
+  for name, control in pairs { Detune = "detune", ["Pitch Bend"] = "pitch_bend", Portamento = "portamento",
+                               ["Poly/Mono"] = "mono", Modulation = "controllers" } do
+    if (menu.go("/TG1/" .. name) == true) ~= core.uses(control) then bad = name end
+  end
+  check(not bad, "the menus of the controls that it obeys, and no others", bad)
   menu.event("home")
   performance.reload()
   check(fault.problem_count == problems, "no problem reported",

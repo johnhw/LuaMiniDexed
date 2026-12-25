@@ -503,7 +503,7 @@ local function route_keys(r)
   if not t.curve and not (t.min and t.get and t.set) then
     return nil, r.target .. ": not a number a route can move"
   end
-  if t.fixed or t.name == "polyphony" or t.name:match("^op%d%.wave$") then
+  if t.fixed or t.name == "polyphony" then
     return nil, r.target .. ": a route cannot move it (each change would end notes, or lose the wave's parameters)"
   end
   if not t.per_tg then return { { t.path, t } } end

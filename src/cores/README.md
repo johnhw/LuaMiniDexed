@@ -50,11 +50,15 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `voice` | the parameters of a voice: rows, below |
 | `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank |
 | `cc` | what a CC does by default: `{ [74] = "voice.cutoff" }` |
-| `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`) |
+| `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`). The menus of the others are not shown |
 | `draft` | `true`: on trial. Files of it are promised nothing |
 
-A row is `{ path, kind, default, ... }`. A group is `{ group = "osc", count = 3, label = "Osc", row, ... }`:
-`osc1.width` to `osc3.width`.
+A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu of its own in the voice editor:
+
+| Group | Its parameters | In the menus |
+|---|---|---|
+| `{ group = "osc", count = 3, label = "Osc", row, ... }` | `osc1.width` to `osc3.width` | Osc 1 to Osc 3; press and turn goes from one to the next |
+| `{ group = "filter", label = "Filter", row, ... }` | `filter.cutoff` | Filter |
 
 | Field | What |
 |---|---|
@@ -129,8 +133,8 @@ cores. The host tools load it as well as the kernel, so it may not require `nati
 | `json_tg(out)` | may be nil: a TG for that JSON, as it is written |
 | `voice(synth, host)` | adds its voice functions to `synth` (below); returns `{ bindings, start(cfg), boot(tg, state) }` |
 | `sysex(midi, synth)` | sets `midi.send_voice`; returns `{ take(data, n, device, cable), commands, entries }` |
-| `menus(layout)` | sets `layout.Menus.edit_voice`, and adds its menus, looks and formats (`layout.insert`) |
-| `voice_target(name)` | the target of a voice parameter (`voice.width`, `op3.level`), or nil |
+| `menus(layout)` | sets `layout.Menus.edit_voice`, and adds its menus, looks and formats (`layout.insert`: after the item that edits a path, never by a name shown). A menu that is one of several alike has `part = "OP%d"` |
+| `voice_target(name)` | the target of a voice parameter (`voice.width`, `op3.level`), or nil. One of several parts alike has `part` and `key` (`targets.lua`) |
 | `engine_target(name, host)` | the target of one of its curve targets, or nil |
 
 The functions `voice` adds to `synth`. A TG that does not play gives nil and why
@@ -154,8 +158,9 @@ The functions `voice` adds to `synth`. A TG that does not play gives nil and why
   but still in `configschema.lua`. Another core ignores them. It has no settings of its own there
   but `synth.params`.
 - **A TG's own settings**, text and data in a voice, code for what is not data, and which of the
-  controllers it obeys: planned fields of `core.lua` (`notes/core-spec.md`). `uses` is checked, but the
-  menus still show every control.
+  controllers it obeys: planned fields of `core.lua` (`notes/core-spec.md`). Until then the menus of the mod
+  wheel, foot, breath and pressure are not shown for a core described by data; the modulation matrix has
+  them as sources for every core.
 - **Voices stored in a bank:** the banks are the description's; a performance saves a voice.
 - **The card:** `src/config/minidexed.lua` gives every default as the DX7's core has them (CCs 71
   and 74 too), and the performances have DX7 voices. With another core start from an empty
