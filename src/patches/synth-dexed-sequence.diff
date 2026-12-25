@@ -1,0 +1,355 @@
+diff --git a/src/dexed.cpp b/src/dexed.cpp
+index d7dd83f..32bec5e 100644
+--- a/src/dexed.cpp
++++ b/src/dexed.cpp
+@@ -101,7 +101,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
+       voices[i].dx7_note = new (at + NoteStride * i) Dx7Note;
+       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
+       voices[i].dx7_note->setOpGain(op_gain);
+-      voices[i].dx7_note->setOpTable2(op_table2);
++      voices[i].dx7_note->setOpTables(op_seq);
+       if (over > 1)
+         voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
+       voices[i].keydown = false;
+@@ -792,24 +792,39 @@ void Dexed::resetOpExt(void)
+   memset(op_amount_offset, 0, sizeof(op_amount_offset));
+   memset(op_gain, 0, sizeof(op_gain));
+   memset(op_table, -1, sizeof(op_table));
+-  memset(op_table2, -1, sizeof(op_table2));
++  memset(op_seq, 0, sizeof(op_seq));
+   opExtChanged();
+ }
+ 
+ void Dexed::setOpTable(uint8_t op, int slot)
+ {
+-  if (op < 6)
+-    op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
+-  opExtChanged();
++  const int8_t one = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
++  setOpTables(op, &one, 1);
+ }
+ 
+-void Dexed::setOpTable2(uint8_t op, int slot)
++void Dexed::setOpTables(uint8_t op, const int8_t *slots, int n)
+ {
+-  if (op < 6)
+-    op_table2[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
++  if (op < 6) {
++    FmTableSeq &seq = op_seq[op];
++    seq.n = 0;
++    while (seq.n < n && seq.n < FmTableSeq::Most && slots[seq.n] >= 0 && slots[seq.n] < FmOpKernel::TableSlots) {
++      seq.slots[seq.n] = slots[seq.n];
++      seq.n++;
++    }
++    op_table[op] = seq.n > 0 ? seq.slots[0] : -1;
++  }
+   opExtChanged();
+ }
+ 
++bool Dexed::playsTable(int slot)
++{
++  for (int op = 0; op < 6; op++)
++    for (int i = 0; i < op_seq[op].n; i++)
++      if (op_seq[op].slots[i] == slot)
++        return true;
++  return false;
++}
++
+ void Dexed::setOpGain(uint8_t op, int gain)
+ {
+   if (op < 6)
+diff --git a/src/dexed.h b/src/dexed.h
+index 9dbcc5c..521f7ce 100644
+--- a/src/dexed.h
++++ b/src/dexed.h
+@@ -257,10 +257,14 @@ class Dexed
+     // operator plays, if its wave is a table wave (op 0..5 is OP1..OP6)
+     void setOpTable(uint8_t op, int slot);
+     int8_t getOpTable(uint8_t op) { return op < 6 ? op_table[op] : -1; }
+-    // MiniDexed: an operator's second table (-1: none): with one, a table
+-    // wave morphs from its table to this one by its amount (FmOpTables)
+-    void setOpTable2(uint8_t op, int slot);
+-    int8_t getOpTable2(uint8_t op) { return op < 6 ? op_table2[op] : -1; }
++    // MiniDexed: an operator's tables, n of them (at most FmTableSeq::Most;
++    // up to the first slot there is not): with 2 or more, a table wave
++    // morphs from the first through them to the last by its amount
++    // (FmOpTables). setOpTable: one alone
++    void setOpTables(uint8_t op, const int8_t *slots, int n);
++    const FmTableSeq *getOpTables(uint8_t op) { return op < 6 ? &op_seq[op] : NULL; }
++    // whether an operator has this slot among its tables
++    bool playsTable(int slot);
+     // MiniDexed: added to every note's amount of an operator (op 0..5 is
+     // OP1..OP6; -99..99), at each block
+     void setOpAmountOffset(uint8_t op, int offset);
+@@ -506,7 +510,7 @@ class Dexed
+     Compressor* compressor;
+ #endif
+     PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
+-    int8_t op_table2[6];  // MiniDexed: setOpTable2 (after the rest, likewise)
++    FmTableSeq op_seq[6];  // MiniDexed: setOpTables (after the rest, likewise)
+     PluginFxDrive fx_drive;     // MiniDexed: the overdrive (likewise)
+     // MiniDexed: oversampled (over > 1): a block's notes are prepared as at
+     // 1x and played in over runs of _N_ samples
+diff --git a/src/dx7note.cpp b/src/dx7note.cpp
+index 9e67fc1..90930d1 100644
+--- a/src/dx7note.cpp
++++ b/src/dx7note.cpp
+@@ -282,7 +282,7 @@ Dx7Note::Dx7Note() {
+   amount_offset_ = NULL;
+   op_gain_ = no_gain_;
+   op_table_ = NULL;
+-  op_table2_ = NULL;
++  op_seq_ = NULL;
+   ext_serial_ = NULL;
+   ext_seen_ = 0;
+   for (int op = 0; op < 6; op++) {
+@@ -295,6 +295,7 @@ Dx7Note::Dx7Note() {
+     tables_[op].b = NULL;
+     tables_[op].mix = -1;
+     tables_[op].runs = 1;
++    tables_[op].seq = NULL;
+     params_[op].width = 0;
+     FmOpKernel::seed_noise(&noise_[op], 0);
+     note_amount_[op] = 0;
+@@ -507,7 +508,12 @@ void Dx7Note::refreshExt() {
+     // engine reads it only then: op_tables)
+     if (params_[op].wave >= FmOpKernel::FirstTableWave) {
+       tables_[op].a = FmOpKernel::table(op_table_[5 - op]);
+-      tables_[op].b = op_table2_ != NULL ? FmOpKernel::table(op_table2_[5 - op]) : NULL;
++      const FmTableSeq *seq = op_seq_ != NULL ? &op_seq_[5 - op] : NULL;
++      const int n = seq != NULL ? seq->n : 0;
++      tables_[op].b = n > 1 ? FmOpKernel::table(seq->slots[1]) : NULL;
++      tables_[op].seq = n > 2 ? seq : NULL;
++      if (n > 1 && tables_[op].mix > (n - 1) << 16)     // (from a longer list, under a held note)
++        tables_[op].mix = (n - 1) << 16;
+     }
+   }
+   if (noise && !noise_seeded_) {
+diff --git a/src/dx7note.h b/src/dx7note.h
+index a17a3d0..2295737 100644
+--- a/src/dx7note.h
++++ b/src/dx7note.h
+@@ -211,9 +211,9 @@ class Dx7Note {
+     // 8-aligned, 6 used, OP1 first, 0.75 dB steps), read at each block as
+     // one word; NULL: none
+     void setOpGain(const int8_t *gain) { op_gain_ = gain != NULL ? gain : no_gain_; }
+-    // MiniDexed: the TG's second table slots (Dexed::setOpTable2; -1:
+-    // none; OP1 first): an operator on a table wave with one morphs
+-    void setOpTable2(const int8_t *table2) { op_table2_ = table2; }
++    // MiniDexed: the TG's operators' tables (Dexed::setOpTables; OP1
++    // first): an operator on a table wave with 2 or more morphs
++    void setOpTables(const FmTableSeq *seq) { op_seq_ = seq; }
+     int32_t getPitchOffset(void) const { return pitch_offset_; }
+     void transferState(Dx7Note& src);
+     void transferSignal(Dx7Note &src);
+@@ -309,8 +309,8 @@ class Dx7Note {
+     int32_t pitch_offset_;  // MiniDexed: setPitchOffset
+     int32_t random_offset_;  // MiniDexed: this note's random pitch (OP_EXT_RANDOM_PITCH)
+     // MiniDexed: each operator's tables (FmOpTables), for a table wave, and
+-    // setOpTable2's
+-    const int8_t *op_table2_;
++    // setOpTables'
++    const FmTableSeq *op_seq_;
+     FmOpTables tables_[6];
+     // MiniDexed: an extended algorithm's loops past the first, their last
+     // two samples each (FmCore::fb_more_offset; the first's is fb_buf_):
+diff --git a/src/fm_op_kernel.cpp b/src/fm_op_kernel.cpp
+index cd49573..ac8d469 100644
+--- a/src/fm_op_kernel.cpp
++++ b/src/fm_op_kernel.cpp
+@@ -650,11 +650,15 @@ bool FmOpKernel::build_table(int slot, const float *amps, const float *phases, i
+   if (slot < 0 || slot >= TableSlots || n < 1 || n > MaxHarmonics || amps == NULL)
+     return false;
+   static double s[TableSize], c[TableSize], y[TableSize];
++  static bool made = false;             // (s and c: once; a long morph builds 8 tables)
+   for (int i = 0; i < TableSize; i++) {
+-    s[i] = sin(2 * M_PI * i / TableSize);
+-    c[i] = cos(2 * M_PI * i / TableSize);
++    if (!made) {
++      s[i] = sin(2 * M_PI * i / TableSize);
++      c[i] = cos(2 * M_PI * i / TableSize);
++    }
+     y[i] = 0;
+   }
++  made = true;
+   for (int k = 0; k < n; k++) {         // harmonic k + 1
+     if (amps[k] == 0.0f)
+       continue;
+@@ -693,20 +697,24 @@ struct Table {
+   }
+ };
+ 
++// MiniDexed: a morph's mix this block: from where the last block's ended (m)
++// to the amount's among last + 1 tables (Q16: 65536 a table), dm a sample
++static inline void morph_glide(FmOpTables *t, uint8_t amount, int32_t last, int32_t &m, int32_t &dm) {
++  int32_t to = ((int32_t) (amount > 99 ? 99 : amount) * 65536 * last + 49) / 99;
++  m = t->mix < 0 ? to : t->mix;
++  if (to - m < _N_ && to - m > -_N_)    // (the last of a glide: there exactly)
++    m = to;
++  dm = t->runs > 1 ? (to - m) / (_N_ * t->runs) : (to - m) / _N_;
++  t->mix = m + dm * _N_;
++}
++
+ // MiniDexed: two tables mixed (FmOpTables' a and b), the mix moving each
+-// sample from where the last block's ended to the amount's (Q16)
++// sample
+ struct Morph {
+   Table a, b;
+   mutable int32_t m;
+   int32_t dm;
+-  Morph(FmOpTables *t, uint8_t amount) : a(t->a), b(t->b) {
+-    int32_t to = ((int32_t) (amount > 99 ? 99 : amount) * 65536 + 49) / 99;
+-    m = t->mix < 0 ? to : t->mix;
+-    if (to - m < _N_ && to - m > -_N_)  // (the last of a glide: there exactly)
+-      m = to;
+-    dm = t->runs > 1 ? (to - m) / (_N_ * t->runs) : (to - m) / _N_;
+-    t->mix = m + dm * _N_;
+-  }
++  Morph(FmOpTables *t, uint8_t amount) : a(t->a), b(t->b) { morph_glide(t, amount, 1, m, dm); }
+   int32_t operator()(int32_t phase) const {
+     m += dm;
+     int32_t ya = a(phase);
+@@ -714,6 +722,45 @@ struct Morph {
+   }
+ };
+ 
++// MiniDexed: a list of tables (FmOpTables' seq), the two about the place
++// mixed: as Morph, going on to the next two where the glide passes a table
++// (at most one a sample: 7 tables in a block of 64)
++struct SeqState {
++  const int8_t *slots;
++  const int32_t *a, *b;
++  int32_t m, dm, at;                    // m: from table at (0) to the next (65536)
++  void pair() {
++    a = wave_tables[slots[at]];
++    b = wave_tables[slots[at + 1]];
++  }
++  void start(FmOpTables *t, uint8_t amount) {
++    const int32_t last = t->seq->n - 1;
++    slots = t->seq->slots;
++    morph_glide(t, amount, last, m, dm);
++    at = m >> 16;
++    if (at >= last)
++      at = last - 1;
++    m -= at << 16;
++    pair();
++  }
++  int32_t next(int32_t phase) {
++    m += dm;
++    if (__builtin_expect((uint32_t) m > 65536u, 0)) {
++      const int32_t way = m < 0 ? -1 : 1;
++      at += way;
++      m -= way * 65536;
++      pair();
++    }
++    int32_t ya = Table(a)(phase);
++    return ya + (int32_t) (((int64_t) (Table(b)(phase) - ya) * m) >> 16);
++  }
++};
++struct Sequence {
++  mutable SeqState s;
++  Sequence(FmOpTables *t, uint8_t amount) { s.start(t, amount); }
++  int32_t operator()(int32_t phase) const { return s.next(phase); }
++};
++
+ static inline bool is_table(uint8_t wave, const FmOpTables *tables) {
+   return wave >= FmOpKernel::FirstTableWave && tables != NULL && tables->a != NULL;
+ }
+@@ -1018,6 +1065,8 @@ void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables,
+   if (is_table(wave, tables)) {
+     if (tables->b == NULL)
+       kernel(Table(tables->a), in, busin, output, phase0, freq, gain1, gain2);
++    else if (tables->seq != NULL)
++      kernel(Sequence(tables, amount), in, busin, output, phase0, freq, gain1, gain2);
+     else
+       kernel(Morph(tables, amount), in, busin, output, phase0, freq, gain1, gain2);
+   }
+@@ -1051,6 +1100,8 @@ void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *table
+   if (is_table(wave, tables)) {
+     if (tables->b == NULL)
+       kernel_fb(Table(tables->a), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
++    else if (tables->seq != NULL)
++      kernel_fb(Sequence(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+     else
+       kernel_fb(Morph(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+   }
+@@ -1081,7 +1132,7 @@ bool FmOpKernel::is_sine_fb(uint8_t wave, uint8_t amount, const FmOpTables *tabl
+ // chooses it, a sample at a time (the C kernels' functors, in one switch)
+ namespace {
+ struct LoopState {
+-  enum Kind { Sine, Steps, Tab, Mor, BlendCos, BlendOdd, Noise } kind;
++  enum Kind { Sine, Steps, Tab, Mor, BlendCos, BlendOdd, Noise, Seq } kind;
+   int w;
+   const int32_t *a, *b;
+   int32_t m, dm;
+@@ -1089,6 +1140,7 @@ struct LoopState {
+   const int32_t *in;
+   int32_t phase, freq, gain, dgain;
+   int32_t sn[_N_], cs[_N_];
++  SeqState seq;
+ };
+ }
+ 
+@@ -1113,6 +1165,7 @@ static inline int32_t loop_at(LoopState &s, int32_t phase, int i) {
+     int32_t ya = Table(s.a)(phase);
+     return ya + (int32_t) (((int64_t) (Table(s.b)(phase) - ya) * s.m) >> 16);
+   }
++  case LoopState::Seq: return s.seq.next(phase);
+   case LoopState::BlendCos: return Blend<true>(s.k)(phase);
+   case LoopState::BlendOdd: return Blend<false>(s.k)(phase);
+   case LoopState::Noise: {
+@@ -1164,6 +1217,9 @@ void FmOpKernel::compute_loop(int n, const LoopOp *ops, int32_t *output, bool ad
+       s.b = o.tables->b;
+       if (s.b == NULL) {
+         s.kind = LoopState::Tab;
++      } else if (o.tables->seq != NULL) {
++        s.kind = LoopState::Seq;
++        s.seq.start(o.tables, o.amount);
+       } else {
+         const Morph morph(o.tables, o.amount);
+         s.kind = LoopState::Mor;
+diff --git a/src/fm_op_kernel.h b/src/fm_op_kernel.h
+index beb203d..e760004 100644
+--- a/src/fm_op_kernel.h
++++ b/src/fm_op_kernel.h
+@@ -29,18 +29,30 @@ struct FmNoise {
+   bool primed;
+ };
+ 
++// MiniDexed: an operator's tables, as Dexed::setOpTables has them: n of them
++// (0: none), their slots (FmOpKernel::build_table's) in order
++struct FmTableSeq {
++  static const int Most = 8;
++  int8_t slots[Most];
++  int8_t n;
++};
++
+ // MiniDexed: a note's operator's tables, for a table wave: a, its table
+ // (build_table's; NULL: none, the sine); b, a second table (NULL: none):
+ // with one, the wave morphs from a to b by the operator's amount (0: a, 99:
+ // b); mix, where the last block's mix ended (Q16 of 1; -1: none yet, this
+ // block's from its start). Each block moves the mix in a line to the
+-// amount's, so a changing amount does not step.
++// amount's, so a changing amount does not step. seq: with 3 tables or more
++// (NULL: not): the amount goes through them all, 0 the first, 99 the last, two
++// neighbours mixed at a time; mix is then the place among them (Q16: 65536 a
++// table).
+ struct FmOpTables {
+   const int32_t *a;
+   const int32_t *b;
+   int32_t mix;
+   int32_t runs;         // oversampled: the block's runs of _N_ left, this one too, that
+                         // the line is over (0, 1: this one alone)
++  const FmTableSeq *seq;
+ };
+ 
+ // MiniDexed: a feedback operator's last two samples, as its loop keeps them
+@@ -106,7 +118,7 @@ class FmOpKernel {
+     // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
+     // at amount 1..99 (0: the sine), and from FirstTableWave on, the
+     // harmonic tables (tables: FmOpTables; NULL, or its a NULL: the sine),
+-    // morphing to its b if it has one; any other a sine. As compute (input NULL: as compute_pure) and compute_fb.
++    // morphing to its b if it has one, or through its seq; any other a sine. As compute (input NULL: as compute_pure) and compute_fb.
+     // WaveNoise: a band of noise around the operator's frequency, mixed
+     // with the sine by the amount (0: the sine, 99: the band alone), as
+     // wide as width (0..99) says, from noise (NULL: the sine).

@@ -142,33 +142,33 @@ int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned
 	if (pAmps == 0 || nSlot < 1 || nSlot > (int) FmOpKernel::TableSlots) return 0;
 	nSlot--;
 	for (unsigned t = 0; t < s_nTGs; t++)
-		for (unsigned o = 0; o < 6; o++)
-			if (s_TG[t]->getOpTable ((uint8_t) o) == nSlot
-			    || s_TG[t]->getOpTable2 ((uint8_t) o) == nSlot) return 0;
+		if (s_TG[t]->playsTable (nSlot)) return 0;
 	return nCount <= (unsigned) FmOpKernel::MaxHarmonics
 	       && FmOpKernel::build_table (nSlot, pAmps, pPhases, (int) nCount) ? 1 : 0;
 }
 
 unsigned md_wave_table_slots (void) { return FmOpKernel::TableSlots; }
 
-void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot)
+void md_tg_op_tables_set (unsigned nTG, unsigned nOp, const int8_t *pSlots, unsigned nCount)
 {
-	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpTable ((uint8_t) (nOp - 1), nSlot > 0 ? nSlot - 1 : -1);
+	if (!Valid (nTG) || nOp < 1 || nOp > 6) return;
+	int8_t Slots[FmTableSeq::Most];
+	unsigned n = pSlots == 0 ? 0 : nCount < sizeof Slots ? nCount : sizeof Slots;
+	for (unsigned i = 0; i < n; i++) Slots[i] = pSlots[i] > 0 ? pSlots[i] - 1 : -1;
+	s_TG[nTG - 1]->setOpTables ((uint8_t) (nOp - 1), Slots, (int) n);
+}
+
+unsigned md_tg_op_tables_get (unsigned nTG, unsigned nOp, int8_t *pSlots)
+{
+	if (!Valid (nTG) || nOp < 1 || nOp > 6) return 0;
+	const FmTableSeq *pSeq = s_TG[nTG - 1]->getOpTables ((uint8_t) (nOp - 1));
+	for (int i = 0; pSlots != 0 && i < pSeq->n; i++) pSlots[i] = pSeq->slots[i] + 1;
+	return pSeq->n;
 }
 
 int md_tg_op_table_get (unsigned nTG, unsigned nOp)
 {
 	return Valid (nTG) && nOp >= 1 && nOp <= 6 ? s_TG[nTG - 1]->getOpTable ((uint8_t) (nOp - 1)) + 1 : 0;
-}
-
-void md_tg_op_table2_set (unsigned nTG, unsigned nOp, int nSlot)
-{
-	if (Valid (nTG) && nOp >= 1 && nOp <= 6) s_TG[nTG - 1]->setOpTable2 ((uint8_t) (nOp - 1), nSlot > 0 ? nSlot - 1 : -1);
-}
-
-int md_tg_op_table2_get (unsigned nTG, unsigned nOp)
-{
-	return Valid (nTG) && nOp >= 1 && nOp <= 6 ? s_TG[nTG - 1]->getOpTable2 ((uint8_t) (nOp - 1)) + 1 : 0;
 }
 
 void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)

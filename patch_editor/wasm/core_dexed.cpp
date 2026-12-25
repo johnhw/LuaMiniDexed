@@ -81,21 +81,17 @@ void ed_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
 	if (CToneGenerator *pTG = OpTG (nTG, nOp)) pTG->setOpExt ((uint8_t) nOp, pExt);
 }
 
-// Harmonic tables: the slot an operator plays (-1 none), and one built
-// (refused while any operator plays the slot)
+// Harmonic tables: the nCount slots an operator plays (from 0; none: the sine;
+// 2 to 8: a morph wave's, gone through by the operator's amount), and one
+// built (refused while any operator plays the slot)
 EMSCRIPTEN_KEEPALIVE
-void ed_op_table (unsigned nTG, unsigned nOp, int nSlot)
+void ed_op_tables (unsigned nTG, unsigned nOp, const uint8_t *pSlots, unsigned nCount)
 {
-	if (CToneGenerator *pTG = OpTG (nTG, nOp)) pTG->setOpTable ((uint8_t) nOp, nSlot);
+	CToneGenerator *pTG = OpTG (nTG, nOp);
+	if (pTG != 0) pTG->setOpTables ((uint8_t) nOp, (const int8_t *) pSlots, (int) nCount);
 }
 
-// A morph wave's second table (-1 none): the two played mixed by the
-// operator's amount
-EMSCRIPTEN_KEEPALIVE
-void ed_op_table2 (unsigned nTG, unsigned nOp, int nSlot)
-{
-	if (CToneGenerator *pTG = OpTG (nTG, nOp)) pTG->setOpTable2 ((uint8_t) nOp, nSlot);
-}
+EMSCRIPTEN_KEEPALIVE unsigned ed_op_tables_most (void) { return FmTableSeq::Most; }
 
 EMSCRIPTEN_KEEPALIVE unsigned ed_table_slots (void) { return FmOpKernel::TableSlots; }
 EMSCRIPTEN_KEEPALIVE unsigned ed_max_harmonics (void) { return FmOpKernel::MaxHarmonics; }

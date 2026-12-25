@@ -257,16 +257,21 @@ end
 
 -- the table waves' harmonics (waves.lua), as the editor builds their
 -- tables: { wave, p1, p2, amps } at a few values of each parameter; a
--- morph wave's two tables: { wave, p2, a, b } (p2 0 if it has none)
+-- morph wave's: { wave, p2, tables = { { amps, phases }, ... } } (p2 0 if it has none)
 out.harmonics, out.morphs = {}, {}
 do
   local waves = require "waves"
   local function values(q) return { q.min or 0, q.default, q.max, math.floor(((q.min or 0) + q.max) / 3) } end
   for _, w in ipairs(waves.List) do
-    if w.morph then
+    if w.tables then
       local b = waves.param(w, 2)
       for _, p2 in ipairs(b and values(b) or { 0 }) do
-        out.morphs[#out.morphs + 1] = { wave = w.name, p2 = p2, a = w.harmonics(p2), b = w.harmonics2(p2) }
+        local tables = {}
+        for i, t in ipairs(w.tables) do
+          local amps, phases = t(p2)
+          tables[i] = { amps, phases }
+        end
+        out.morphs[#out.morphs + 1] = { wave = w.name, p2 = p2, tables = tables }
       end
     elseif w.harmonics then
       local a, b = waves.param(w, 1), waves.param(w, 2)

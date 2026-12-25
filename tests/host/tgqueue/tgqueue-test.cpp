@@ -226,7 +226,7 @@ int main (void)
 		CSerial *p = new CSerial;
 		uint32_t nBefore = p->Get ();
 		std::thread Curve ([p] { for (unsigned i = 0; i < Times; i++) p->setOpAmountOffset (0, i % 99); });
-		for (unsigned i = 0; i < Times; i++) p->setOpTable2 (1, i % 64);
+		for (unsigned i = 0; i < Times; i++) { const int8_t s[] = { 0, (int8_t) (i % 64), 1 }; p->setOpTables (1, s, 3); }
 		Curve.join ();
 		uint32_t nCounted = p->Get () - nBefore;
 		printf ("(%u changes, %u counted)\n", 2 * Times, nCounted);

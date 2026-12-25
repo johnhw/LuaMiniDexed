@@ -340,6 +340,123 @@ static void TestMorph (void)
 	}
 }
 
+// The longer morphs (FmOpTables' seq): 3 to 8 tables gone through by the amount
+static void TestSequence (void)
+{
+	const int32_t Freq = 1 << 18;
+	FmTableSeq Seq = { { 0 }, 8 };
+	int32_t y[8][_N_], out[_N_], ref[_N_];
+	for (int i = 0; i < 8; i++)
+	{
+		float amps[8] = { 1 };		// (each its own: the sine and harmonic i + 1)
+		amps[i] += 0.9f;
+		FmOpKernel::build_table (40 + i, amps, NULL, 8);
+		Seq.slots[i] = 40 + i;
+		FmOpKernel::compute_wave (16, 0, T (FmOpKernel::table (40 + i)), y[i], NULL, 77, Freq,
+					  1 << 24, 1 << 24, false);
+	}
+	const int32_t *A = FmOpKernel::table (40), *B = FmOpKernel::table (41);
+	auto At = [&] (int i, int32_t place)	// sample i with the mix at place
+	{
+		int k = place >> 16;
+		if (k > Seq.n - 2) k = Seq.n - 2;
+		return y[k][i] + (int32_t) (((int64_t) (y[k + 1][i] - y[k][i]) * (place - (k << 16))) >> 16);
+	};
+
+	// a list of 2 is the morph, sample for sample, whatever the glide, and
+	// with feedback
+	{
+		FmTableSeq Two = { { 40, 41 }, 2 };
+		FmOpTables m = { A, B, -1 }, q = { A, B, -1, 0, &Two }, mf = m, qf = q;
+		int32_t f1[2] = { 1000, -2000 }, f2[2] = { 1000, -2000 };
+		bool bOK = true;
+		for (int b = 0; b < 400; b++)
+		{
+			int a = rand () % 100;
+			m.runs = q.runs = mf.runs = qf.runs = rand () % 5;
+			FmOpKernel::compute_wave (20, a, &m, ref, NULL, b * 999, Freq, 1 << 23, 1 << 24, false);
+			FmOpKernel::compute_wave (20, a, &q, out, NULL, b * 999, Freq, 1 << 23, 1 << 24, false);
+			bOK = bOK && !memcmp (out, ref, sizeof out) && m.mix == q.mix;
+			FmOpKernel::compute_fb_wave (20, a, &mf, ref, b * 999, Freq, 1 << 23, 1 << 24, f1, 3, false);
+			FmOpKernel::compute_fb_wave (20, a, &qf, out, b * 999, Freq, 1 << 23, 1 << 24, f2, 3, false);
+			bOK = bOK && !memcmp (out, ref, sizeof out) && !memcmp (f1, f2, sizeof f1);
+		}
+		Check (bOK, "sequence: of 2 tables, the morph bit for bit, with feedback too");
+	}
+
+	// a steady amount: the tables themselves at the ends, two neighbours mixed
+	// between; for every length
+	bool bEnds = true, bMix = true;
+	for (int n = 3; n <= 8; n++)
+	{
+		Seq.n = n;
+		for (int a = 0; a <= 99; a++)
+		{
+			FmOpTables q = { A, B, -1, 0, &Seq };
+			FmOpKernel::compute_wave (20, a, &q, out, NULL, 77, Freq, 1 << 24, 1 << 24, false);
+			int32_t place = (a * 65536 * (n - 1) + 49) / 99;
+			bMix = bMix && q.mix == place;
+			for (int i = 0; i < _N_; i++) bMix = bMix && out[i] == At (i, place);
+			if (a == 0) bEnds = bEnds && !memcmp (out, y[0], sizeof out);
+			if (a == 99) bEnds = bEnds && !memcmp (out, y[n - 1], sizeof out);
+			// (at a table's own place, that table)
+			if (a * (n - 1) % 99 == 0) bEnds = bEnds && !memcmp (out, y[a * (n - 1) / 99], sizeof out);
+		}
+	}
+	Check (bEnds, "sequence: at each table's place, that table alone (3 to 8 tables)");
+	Check (bMix, "sequence: between, its two neighbours mixed");
+
+	// glides over several tables in a block, either way, and in the runs of
+	// an oversampled block: each sample at its place on the line
+	Seq.n = 8;
+	bool bLine = true;
+	int nCrossed = 0;
+	for (int t = 0; t < 2000; t++)
+	{
+		int32_t from = rand () % (7 * 65536 + 1), a = rand () % 100, runs = t % 3 == 0 ? 0 : 1 + rand () % 32;
+		if (t < 20) from = t % 2 ? 7 * 65536 : 0, a = t % 2 ? 0 : 99, runs = 0;
+		FmOpTables q = { A, B, from, runs, &Seq };
+		int32_t to = (a * 65536 * 7 + 49) / 99;
+		FmOpKernel::compute_wave (20, a, &q, out, NULL, 77, Freq, 1 << 24, 1 << 24, false);
+		if (abs (to - from) < _N_) from = to;
+		int32_t step = (to - from) / (_N_ * (runs > 1 ? runs : 1));
+		for (int i = 0; i < _N_; i++) bLine = bLine && out[i] == At (i, from + (i + 1) * step);
+		bLine = bLine && q.mix == from + _N_ * step;
+		nCrossed += (from >> 16) != (q.mix >> 16);
+	}
+	Check (bLine && nCrossed > 500, "sequence: a glide over the tables, each sample at its place on the line");
+
+	// feedback: as the table's own at a table's place
+	{
+		bool bOK = true;
+		for (int k = 0; k < 8; k += 7)
+		{
+			FmOpTables q = { A, B, -1, 0, &Seq };
+			int32_t f1[2] = { 1000, -2000 }, f2[2] = { 1000, -2000 };
+			FmOpKernel::compute_fb_wave (16, 0, T (FmOpKernel::table (40 + k)), ref, 77, Freq, 1 << 23, 1 << 24, f1, 3, false);
+			FmOpKernel::compute_fb_wave (20, k ? 99 : 0, &q, out, 77, Freq, 1 << 23, 1 << 24, f2, 3, false);
+			bOK = bOK && !memcmp (out, ref, sizeof out) && !memcmp (f1, f2, sizeof f1);
+		}
+		Check (bOK, "sequence: with feedback, at each end that table");
+	}
+
+	// in a loop (compute_loop) as alone
+	{
+		FmOpTables q1 = { A, B, -1, 0, &Seq }, q2 = q1;
+		int32_t fb[2] = { 0, 0 };
+		bool bOK = true;
+		for (int b = 0; b < 300; b++)
+		{
+			uint8_t a = rand () % 100;
+			FmOpKernel::compute_wave (20, a, &q1, ref, NULL, b * 999, Freq, 1 << 23, 1 << 23, false);
+			FmOpKernel::LoopOp o = { 20, a, 0, &q2, NULL, NULL, b * 999, Freq, 1 << 23, 1 << 23 };
+			FmOpKernel::compute_loop (1, &o, out, false, fb, 16);
+			bOK = bOK && !memcmp (out, ref, sizeof out) && q1.mix == q2.mix;
+		}
+		Check (bOK, "sequence: in a feedback loop's kernel, as alone");
+	}
+}
+
 int main (void)
 {
 	Sin::init ();
@@ -522,5 +639,6 @@ int main (void)
 
 	TestNoise ();
 	TestMorph ();
+	TestSequence ();
 	return s_nFailed == 0 ? 0 : 1;
 }

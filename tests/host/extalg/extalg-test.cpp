@@ -255,8 +255,8 @@ int main (void)
 				D.seedPhase (1);
 				D.loadVoiceParameters (V);
 				D.setOpExt (0, Ext);
-				D.setOpTable (0, 60);
-				D.setOpTable2 (0, 61);
+				static const int8_t Slots[] = { 60, 61 };
+				D.setOpTables (0, Slots, 2);
 				D.keydown (57, 100);
 				for (int blk = 0; blk < n; blk++) D.getSamples (Out[edit], _N_);
 				Ext[OP_EXT_P1] = edit ? 99 : 0;
@@ -269,6 +269,36 @@ int main (void)
 		}
 		Check (Most > 0.01f && First < 0.1f * Most, "a voice edit moves a held note's morph in a glide "
 		       "(the first sample by %g, the block's by up to %g)", First, Most);
+	}
+
+	// A list of tables made shorter under a held note at its far end (another
+	// wave chosen): its place is held to the new list, so it plays the new
+	// last table at once, no louder than full scale
+	{
+		uint8_t V[156];
+		Voice (V, 31, 0);
+		for (int op = 0; op < 5; op++) V[op * 21 + 16] = 0;	// OP1 alone
+		V[5 * 21 + 5] = 99;
+		static const int8_t Slots[] = { 60, 61, 60, 61, 60, 61, 60, 61 };
+		float a[1] = { 1 }, b[3] = { 0, 1, 0.5f }, Out[2][_N_], Most = 0;
+		FmOpKernel::build_table (60, a, NULL, 1);
+		FmOpKernel::build_table (61, b, NULL, 3);
+		for (int t = 0; t < 2; t++)
+		{
+			CDexed D (1, Rate);
+			uint8_t Ext[OP_EXT_SIZE] = { FmOpKernel::FirstTableWave, 99 };
+			D.setEngineType (MSFA);
+			D.seedPhase (1);
+			D.loadVoiceParameters (V);
+			D.setOpExt (0, Ext);
+			D.setOpTables (0, Slots, t ? 8 : 2);
+			D.keydown (57, 100);
+			for (int blk = 0; blk < 50; blk++) D.getSamples (Out[t], _N_);
+			D.setOpTables (0, Slots, 2);
+			D.getSamples (Out[t], _N_);
+		}
+		for (int i = 0; i < _N_; i++) Most = fmaxf (Most, fabsf (Out[1][i] - Out[0][i]));
+		Check (Most == 0, "8 tables made 2 under a held note at the last: the second, at once (off by %g)", Most);
 	}
 
 	// compute_loop of three: a reference

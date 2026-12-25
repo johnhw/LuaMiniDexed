@@ -80,7 +80,10 @@ public:
 	// an operator's tables: once these return no block reads the old one
 	// (lua/waves.lua may then have it rebuilt)
 	void setOpTable (uint8_t op, int slot)	{ Locked ([&] { Dexed::setOpTable (op, slot); }); }
-	void setOpTable2 (uint8_t op, int slot)	{ Locked ([&] { Dexed::setOpTable2 (op, slot); }); }
+	void setOpTables (uint8_t op, const int8_t *slots, int n)
+	{
+		Locked ([&] { Dexed::setOpTables (op, slots, n); });
+	}
 	// an amount offset, from core 0 or a curve (core 1): two changes at
 	// once would else count as one (Dexed::opExtChanged), and one be missed
 	void setOpAmountOffset (uint8_t op, int offset)

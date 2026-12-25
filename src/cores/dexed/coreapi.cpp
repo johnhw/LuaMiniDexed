@@ -139,28 +139,41 @@ unsigned md_wave_table_slots (void)
 	return FmOpKernel::TableSlots;
 }
 
-void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot)
+void md_tg_op_tables_set (unsigned nTG, unsigned nOp, const int8_t *pSlots, unsigned nCount)
 {
 	CToneGenerator *pTG = TG (nTG);
-	if (pTG && Op (nOp)) pTG->setOpTable (nOp - 1, nSlot > 0 ? nSlot - 1 : -1);	// (-1 past the slots)
+	if (pTG == 0 || !Op (nOp))
+	{
+		return;
+	}
+	int8_t Slots[FmTableSeq::Most];
+	unsigned n = pSlots == 0 ? 0 : nCount < sizeof Slots ? nCount : sizeof Slots;
+	for (unsigned i = 0; i < n; i++)
+	{
+		Slots[i] = pSlots[i] > 0 ? pSlots[i] - 1 : -1;	// (-1: none, the list ends there)
+	}
+	pTG->setOpTables (nOp - 1, Slots, (int) n);
+}
+
+unsigned md_tg_op_tables_get (unsigned nTG, unsigned nOp, int8_t *pSlots)
+{
+	CToneGenerator *pTG = TG (nTG);
+	if (pTG == 0 || !Op (nOp))
+	{
+		return 0;
+	}
+	const FmTableSeq *pSeq = pTG->getOpTables (nOp - 1);
+	for (int i = 0; pSlots != 0 && i < pSeq->n; i++)
+	{
+		pSlots[i] = pSeq->slots[i] + 1;
+	}
+	return pSeq->n;
 }
 
 int md_tg_op_table_get (unsigned nTG, unsigned nOp)
 {
 	CToneGenerator *pTG = TG (nTG);
 	return pTG && Op (nOp) ? pTG->getOpTable (nOp - 1) + 1 : 0;
-}
-
-void md_tg_op_table2_set (unsigned nTG, unsigned nOp, int nSlot)
-{
-	CToneGenerator *pTG = TG (nTG);
-	if (pTG && Op (nOp)) pTG->setOpTable2 (nOp - 1, nSlot > 0 ? nSlot - 1 : -1);
-}
-
-int md_tg_op_table2_get (unsigned nTG, unsigned nOp)
-{
-	CToneGenerator *pTG = TG (nTG);
-	return pTG && Op (nOp) ? pTG->getOpTable2 (nOp - 1) + 1 : 0;
 }
 
 void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)

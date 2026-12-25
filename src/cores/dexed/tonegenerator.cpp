@@ -214,11 +214,7 @@ bool CToneGenerator::BuildWaveTable (CSynthEngine *pEngine, int nSlot, const flo
 	// (the active TGs: the others are never made, and never render)
 	for (unsigned nTG = 0; nTG < pEngine->GetToneGenerators (); nTG++)
 	{
-		CToneGenerator *pTG = pEngine->GetTG (nTG);
-		for (uint8_t nOp = 0; nOp < 6; nOp++)
-		{
-			if (pTG->getOpTable (nOp) == nSlot || pTG->getOpTable2 (nOp) == nSlot) return false;
-		}
+		if (pEngine->GetTG (nTG)->playsTable (nSlot)) return false;
 	}
 	return nCount <= (unsigned) FmOpKernel::MaxHarmonics
 	       && FmOpKernel::build_table (nSlot, pAmps, pPhases, (int) nCount);

@@ -262,7 +262,7 @@ int main() {
 					e[0] = rnd(3) ? rnd(12) : 16 + rnd(4);
 					e[1] = rnd(100); e[2] = rnd(100); e[3] = rnd(8); e[8] = rnd(4);
 					a.setOpExt(op, e);
-					a.setOpTable(op, rnd(2)); a.setOpTable2(op, rnd(3) - 1);
+					const int8_t slots[] = { (int8_t) rnd(2), (int8_t) (rnd(3) - 1), (int8_t) (rnd(3) - 1), (int8_t) rnd(2) }; a.setOpTables(op, slots, 4);
 				}
 			if (t % 7 == 1) a.setMonoMode(true);
 			if (t % 5 == 1) a.setPortamento(0, 0, 40);

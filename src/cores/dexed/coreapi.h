@@ -62,17 +62,17 @@
 	/* The harmonic tables (lua/waves.lua keeps the cache): md_wave_table */ \
 	/* builds slot nSlot (1..md_wave_table_slots ()) from nCount */ \
 	/* harmonics (pAmps, pPhases in radians; NULL: 0), peak 1; 0 if it */ \
-	/* cannot, or an operator plays that slot. md_tg_op_table_set sets which an */ \
-	/* operator plays when its wave is a table wave (16 and up); 0: none, */ \
-	/* the sine; md_tg_voice_load sets 0. md_tg_op_table2_set gives one a */ \
-	/* second table (0: none): it then morphs from the first to the second */ \
-	/* by its amount (0..99). */ \
+	/* cannot, or an operator plays that slot. md_tg_op_tables_set sets the */ \
+	/* nCount (at most 8; up to the first slot there is not) an operator plays when */ \
+	/* its wave is a table wave (16 and up); 0: none, the sine, as */ \
+	/* md_tg_voice_load leaves it. With 2 or more it morphs from the first */ \
+	/* through them to the last by its amount (0..99). md_tg_op_tables_get: */ \
+	/* how many, and their slots (pSlots: 8; may be NULL); md_tg_op_table_get: the first (0: none). */ \
 	X (int, md_wave_table, (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)) \
 	X (unsigned, md_wave_table_slots, (void)) \
-	X (void, md_tg_op_table_set, (unsigned nTG, unsigned nOp, int nSlot)) \
-	X (int, md_tg_op_table_get, (unsigned nTG, unsigned nOp)) \
-	X (void, md_tg_op_table2_set, (unsigned nTG, unsigned nOp, int nSlot)) \
-	X (int, md_tg_op_table2_get, (unsigned nTG, unsigned nOp))
+	X (void, md_tg_op_tables_set, (unsigned nTG, unsigned nOp, const int8_t *pSlots, unsigned nCount)) \
+	X (unsigned, md_tg_op_tables_get, (unsigned nTG, unsigned nOp, int8_t *pSlots)) \
+	X (int, md_tg_op_table_get, (unsigned nTG, unsigned nOp))
 
 // (Lua has these apart, as native.test)
 #define CORE_TEST_FUNCTIONS(X)							\

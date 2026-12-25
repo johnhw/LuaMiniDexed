@@ -48,7 +48,7 @@
     {"byte": 19, "default": 0, "format": "op_fine", "label": "Freq Fine", "path": "fine", "shift": 0, "type": "number"},
     {"byte": 20, "default": 0, "format": "detune", "label": "Osc Detune", "path": "detune", "shift": -7, "type": "number"},
     {"default": true, "format": "on_off", "label": "Enable", "path": "on", "type": "bool"},
-    {"choices": ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "even", "odd", "rich", "noise", "all", "odds", "evens", "res", "czsaw", "czsquare", "czpulse", "czdouble"], "default": "W1", "label": "Wave", "params": true, "path": "wave", "type": "choice"},
+    {"choices": ["W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "even", "odd", "rich", "noise", "all", "odds", "evens", "res", "czsaw", "czsquare", "czpulse", "czdouble", "pdsaw", "pdsquare", "pdpulse", "pddouble", "pdsawpulse", "wsodd", "wseven", "wstilt", "wtscan"], "default": "W1", "label": "Wave", "params": true, "path": "wave", "type": "choice"},
     {"default": 0, "label": "Amt Vel Sens", "max": 7, "min": 0, "path": "amount_velocity", "type": "number"},
     {"choices": ["dx7", "ratio", "fixed"], "default": "dx7", "label": "Freq System", "path": "tx81z.mode", "type": "choice"},
     {"default": 0, "label": "TX Coarse", "max": 63, "min": 0, "path": "tx81z.coarse", "type": "number"},
@@ -77,7 +77,16 @@
     {"id": 20, "label": "CZ Saw", "name": "czsaw", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
     {"id": 21, "label": "CZ Square", "name": "czsquare", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
     {"id": 22, "label": "CZ Pulse", "name": "czpulse", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
-    {"id": 23, "label": "CZ Dbl Sine", "name": "czdouble", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}]}
+    {"id": 23, "label": "CZ Dbl Sine", "name": "czdouble", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}]},
+    {"id": 24, "label": "PD Saw", "name": "pdsaw", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 25, "label": "PD Square", "name": "pdsquare", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 26, "label": "PD Pulse", "name": "pdpulse", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 27, "label": "PD Dbl Sine", "name": "pddouble", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 28, "label": "PD SawPulse", "name": "pdsawpulse", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 29, "label": "WS Odd", "name": "wsodd", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 30, "label": "WS Even", "name": "wseven", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 31, "label": "WS Tilt", "name": "wstilt", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}, {"default": 16, "label": "Count", "max": 16, "min": 1, "path": "count", "slot": 2, "type": "number"}]},
+    {"id": 32, "label": "WT Scan", "name": "wtscan", "params": [{"default": 0, "label": "Mix", "max": 99, "min": 0, "path": "amount", "slot": 1, "type": "number"}]}
   ],
   "responses": [
     {"interp": "cubic", "interp_id": 2, "name": "soft", "points": [[0, 0], [16, 36], [32, 55], [64, 83], [96, 107], [127, 127]]},

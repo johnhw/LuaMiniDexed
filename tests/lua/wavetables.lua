@@ -14,7 +14,11 @@
 -- - waves.define: a script's wave plays, is defined again (its operators
 --   take the new table), and goes with its script (they play a sine);
 -- - voice tables, synth.set_wave and synth.wave carry the parameters;
--- - a note plays on each table wave.
+-- - a note plays on each table wave;
+-- - morphs of up to 8 tables: the built-in ones' tables, their slots (the sine
+--   shared, the amount taking none, what is played when they run out),
+--   waves.pd and waves.shape against cycles worked out here, and
+--   waves.define_morph with a list and with two.
 -- Leaves the TGs' voices as they were.
 
 local ffi = require "ffi"
@@ -312,6 +316,134 @@ function M.run(log)
     N.md_tg_control(1, 3, 0)
     check(sounding, w .. ": a note plays")
   end
+  restore()
+
+  -- morphs of more than two tables
+  local list = ffi.new("int8_t[8]")
+  local function tables_of(t, op)
+    local slots_of = {}
+    for i = 1, N.md_tg_op_tables_get(t, op, list) do slots_of[i] = list[i - 1] end
+    return slots_of
+  end
+  local function same(x, y) return table.concat(x, ",") == table.concat(y, ",") end
+  for _, name in ipairs { "pdsaw", "pdsquare", "pdpulse", "pddouble", "pdsawpulse", "wsodd", "wseven", "wstilt", "wtscan" } do
+    local w = waves.find(name)
+    check(w and w.id < waves.FirstScript and #w.tables == waves.MostTables, name .. ": 8 tables")
+    -- each step brings in more of the upper half of the harmonics than the
+    -- one before (not pddouble and wtscan: one harmonic takes another's place)
+    if name ~= "pddouble" and name ~= "wtscan" then
+      local was, rising = -1, true
+      for i = 1, #w.tables do
+        local a, low, high = w.tables[i](0), 0, 0
+        for k = 1, #a do
+          low = low + a[k] ^ 2
+          if k > 3 then high = high + a[k] ^ 2 end
+        end
+        if high / low < was then rising = false end
+        was = high / low
+      end
+      check(rising, name .. ": each table brighter than the last")
+    end
+  end
+  synth.set_wave(1, 1, "pdsaw", { amount = 0 })
+  local one = tables_of(1, 1)
+  local distinct, n = {}, 0
+  for _, s in ipairs(one) do if not distinct[s] then distinct[s], n = true, n + 1 end end
+  check(#one == 8 and n == 8, "pdsaw: 8 slots, each its own")
+  synth.set_wave(1, 1, "pdsaw", { amount = 70 })
+  synth.set_wave(1, 2, "pdsaw", { amount = 33 })
+  check(same(tables_of(1, 1), one) and same(tables_of(1, 2), one), "its amount takes no slots; another operator shares them")
+  synth.set_wave(1, 3, "czsaw", {})
+  synth.set_wave(1, 4, "pdsaw", { count = 5 })
+  local cz, five = tables_of(1, 3), tables_of(1, 4)
+  check(#cz == 2 and cz[1] == one[1] and five[1] == one[1] and five[8] ~= one[8], "one sine for all; another count, other tables")
+  check(N.md_wave_table(one[5], amps_c, nil, 1) == 0, "a table in the middle of a list: played, so never rebuilt")
+  restore()
+  check(#tables_of(1, 1) == 0, "a voice load: no lists")
+  -- the slots running out: the tables there are
+  waves.MaxSlots = 11
+  synth.set_wave(1, 1, "pdsaw", { count = 3 })          -- (counts no operator had: no table of them cached)
+  synth.set_wave(1, 2, "pdsquare", { count = 3 })
+  local left = 11 - 7 - (tables_of(1, 1)[1] <= 11 and 1 or 0)   -- (the sine may be cached past the 11)
+  check(#tables_of(1, 1) == 8 and #tables_of(1, 2) == 1 + left, "slots for 11 tables: 8, then the sine and those left")
+  synth.set_wave(1, 2, "W1")
+  synth.set_wave(1, 1, "pdsquare", { count = 4 })
+  check(#tables_of(1, 1) == 8, "its own slots rewritten")
+  restore()
+  waves.MaxSlots = slots
+  -- the tables' cycles, against the function itself (its 16 harmonics leave
+  -- out little of a wave this smooth)
+  local function cycle_error(slot, y)
+    local p, err = 0, 0
+    for i = 0, 1023 do p = math.max(p, math.abs(y(i / 1024))) end
+    kernel(16, 0, 0, slot, nil, 0, One / Block, One, out)
+    for i = 0, Block - 1 do err = math.max(err, math.abs(out[i] / One - y(i / Block) / p)) end
+    return err
+  end
+  synth.set_wave(1, 1, "pdsaw", {})
+  synth.set_wave(1, 2, "wsodd", {})
+  local knee = 0.5 * 0.1 ^ (3 / 7)
+  check(cycle_error(tables_of(1, 1)[4], function(t)
+    local ph = (t + 0.25) % 1
+    return -math.cos(2 * math.pi * (ph < knee and ph / (2 * knee) or 0.5 + (ph - knee) / (2 * (1 - knee))))
+  end) < 0.02, "pdsaw: its 4th table, the cosine at the bent phase")
+  local drive = 0.5 * 24 ^ (4 / 7)
+  check(cycle_error(tables_of(1, 2)[5], function(t)
+    local x = drive * math.sin(2 * math.pi * t)
+    return (math.exp(x) - math.exp(-x)) / (math.exp(x) + math.exp(-x))
+  end) < 0.02, "wsodd: its 5th table, the sine through the curve")
+  local amps, phases = waves.pd(function(ph) return ph end, { 1 })[1](0)
+  check(near(amps[1], 1) and near(phases[1], 0) and amps[2] == 0 and amps[16] == 0, "waves.pd: an unbent phase is the sine")
+  amps = waves.shape(function(x, a) return 4 * x ^ 3 - 3 * x + a * x end, { 0.5 })[1](0)
+  check(near(amps[1], 0.5) and amps[2] == 0 and near(amps[3], 1) and amps[4] == 0, "waves.shape: a Chebyshev curve's harmonics")
+  amps = waves.shape(function(x) return math.exp(x) end, { 0 })[1](4)
+  check(#amps == 4, "their tables' count")
+  -- a script's: from a list, and of two as before
+  hooks.current = "test.wavetables"
+  local three = waves.define_morph("three", { { 1 }, function(p2) return { 1, p2 / 9 } end, { 1, 0, 1 } },
+                                   { name = "second", max = 9, default = 9 }, "Three")
+  local two = waves.define_morph("two", { 1 }, { 0, 1 }, nil, "Two")
+  local by_pd = waves.define_morph("bypd", waves.pd(function(ph, k) return ph ^ k end, { 1, 1.5, 2, 3 }))
+  hooks.current = nil
+  check(three and two and by_pd and waves.find("three").label == "Three" and waves.find("two").label == "Two",
+        "define_morph: a list, two, and a builder's")
+  synth.set_wave(1, 1, "three", { second = 3 })
+  synth.set_wave(1, 2, "two", {})
+  synth.set_wave(1, 3, "bypd", {})
+  check(#tables_of(1, 1) == 3 and #tables_of(1, 2) == 2 and #tables_of(1, 3) == 4, "each with its own number of tables")
+  local nine = {}
+  for i = 1, 9 do nine[i] = { 1 } end
+  check(waves.define_morph("bad", { { 1 } }) == nil and waves.define_morph("bad", nine) == nil
+        and waves.define_morph("bad", { { 1 }, 3 }) == nil and waves.define_morph("bad", { 1 }) == nil
+        and waves.define_morph("bad") == nil, "define_morph: 1 table, 9, and what is not one: refused")
+  hooks.release("test.wavetables")
+  check(#tables_of(1, 1) == 0, "released: the sine")
+  -- the native: a list ends at the first slot there is not
+  list[0], list[1], list[2] = 1, 0, 2
+  N.md_tg_op_tables_set(1, 1, list, 3)
+  local short = #tables_of(1, 1)
+  for i = 0, 7 do list[i] = 1 end
+  list[7] = 100
+  N.md_tg_op_tables_set(1, 1, list, 8)
+  local cut = #tables_of(1, 1)
+  N.md_tg_op_tables_set(1, 1, nil, 5)
+  check(short == 1 and cut == 7 and #tables_of(1, 1) == 0 and N.md_tg_op_tables_get(99, 1, list) == 0,
+        "md_tg_op_tables_set: held to the slots there are; none")
+  -- a note held on one while its amount goes over every table, and the list
+  -- becomes a shorter one under it
+  synth.set_wave(1, 1, "pdpulse", { amount = 0 })
+  N.md_tg_keydown(1, 60, 100)
+  for a = 0, 99, 11 do N.md_tg_op_amount_offset(1, 1, a) wait_ms(4) end
+  synth.set_wave(1, 1, "czsaw", { amount = 99 })
+  wait_ms(10)
+  local held = false
+  for i = 1, N.md_tg_voices(1) do
+    local vi = synth.voice_info(1, i)
+    if vi and vi.note == 60 and vi.sounding then held = true end
+  end
+  check(held, "a held note swept over its tables, and given a shorter list: it plays on")
+  N.md_tg_op_amount_offset(1, 1, 0)
+  N.md_tg_control(1, 3, 0)
   restore()
   waves.MaxSlots = nil
 

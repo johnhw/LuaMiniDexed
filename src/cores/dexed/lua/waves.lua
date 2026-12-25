@@ -15,15 +15,23 @@
 -- peak 1. Tables are kept in the engine's slots, shared by every operator
 -- with the same wave and parameters (M.assign).
 --
--- A morph wave (morph = true) has two such tables, harmonics(p2) and
--- harmonics2(p2), and plays them mixed by its amount (p1, 0-99: 0 the
--- first, 99 the second; it follows velocity and the "opN.amount"
+-- A morph wave has 2 to 8 such tables (M.MostTables), tables[i](p2), and goes
+-- through them by its amount (p1, 0-99: 0 the first, 99 the last, two
+-- neighbours mixed between; it follows velocity and the "opN.amount"
 -- modulation, as a blend's, moving smoothly across each block).
 --
 -- Scripts add table waves: waves.define(name, harmonics [, params [, label]]),
--- and morph waves: waves.define_morph(name, a, b [, param2 [, label]])
--- (ids 64-127); they go when the script does. An id the engine does not
--- know, or a table wave whose table cannot be made, plays a sine.
+-- and morph waves: waves.define_morph(name, tables [, param2 [, label]]), or
+-- (name, a, b [, param2 [, label]]) of two (ids 64-127); they go when the
+-- script does. An id the engine does not know, or a table wave whose table
+-- cannot be made, plays a sine. For their tables:
+--   waves.cycle(y)            the harmonics of the cycle y(t), t from 0 to 1:
+--                             amps, phases
+--   waves.pd(bend, knees)     phase distortion, as the CZ's: a table for each
+--                             of knees, a cosine read at bend(phase, knee)
+--                             (phase 0-1, bent to 0-1 or further)
+--   waves.shape(curve, drives)   waveshaping: a table for each of drives,
+--                             curve(x, drive) of the sine x (-1 to 1)
 
 local log = require("util").logger("waves")
 -- Hooks, native and voices are required where used: the host tools load
@@ -32,7 +40,8 @@ local log = require("util").logger("waves")
 local M = {}
 
 M.MaxHarmonics = 16             -- (more only alias: the 16th of C6 is 16.7 kHz)
-M.Fixed = { MaxHarmonics = true }       -- (it sizes buffers: modules may not set it)
+M.MostTables = 8                -- a morph's (the engine's)
+M.Fixed = { MaxHarmonics = true, MostTables = true }    -- (they size buffers: modules may not set them)
 M.FirstTable = 16               -- the first table wave's id (the engine's)
 M.FirstScript, M.LastScript = 64, 127
 
@@ -113,18 +122,127 @@ local function shape(f)                 -- harmonics k = 1..n: f(k)
   end
 end
 local function sine() return { 1 } end
-local function morph(id, name, label, b, fixed)  -- fixed: b is a list, and there is no p2
+-- (from the sine through tables; fixed: they do not depend on p2)
+local function morph(id, name, label, tables, fixed)
   local params = { { name = "amount", slot = 1, max = 99, default = 0, label = "Mix" } }
   if not fixed then
     params[2] = { name = "count", slot = 2, min = 1, max = M.MaxHarmonics, default = M.MaxHarmonics, label = "Count" }
   end
-  add { id = id, name = name, label = label, morph = true, harmonics = sine, params = params,
-        harmonics2 = fixed and function() return b end or shape(b) }
+  table.insert(tables, 1, sine)
+  add { id = id, name = name, label = label, harmonics = sine, params = params, tables = tables }
 end
-morph(20, "czsaw", "CZ Saw", function(k) return 1 / k end)
-morph(21, "czsquare", "CZ Square", function(k) return k % 2 == 1 and 1 / k or 0 end)
-morph(22, "czpulse", "CZ Pulse", function(k) return math.sin(math.pi * k / 4) / k end)  -- (a quarter's duty)
-morph(23, "czdouble", "CZ Dbl Sine", { 0.5, 1 }, true)
+morph(20, "czsaw", "CZ Saw", { shape(function(k) return 1 / k end) })
+morph(21, "czsquare", "CZ Square", { shape(function(k) return k % 2 == 1 and 1 / k or 0 end) })
+morph(22, "czpulse", "CZ Pulse", { shape(function(k) return math.sin(math.pi * k / 4) / k end) })  -- (a quarter's duty)
+morph(23, "czdouble", "CZ Dbl Sine", { function() return { 0.5, 1 } end }, true)
+
+---------------------------------------------------------------------------
+-- Tables from a cycle worked out: phase distortion and waveshaping. A
+-- crossfade to a shape brings all its harmonics in at once; these bring the
+-- higher ones in later, as the CZ's DCW does
+
+local Points = 512              -- a cycle's (its 16 harmonics to about -60 dB of what folds)
+local Silent = 1e-6             -- a harmonic below this, of the largest: none
+local sines = nil               -- a sine's points
+
+function M.cycle(y)
+  if not sines then
+    sines = {}
+    for i = 0, Points - 1 do sines[i] = math.sin(2 * math.pi * i / Points) end
+  end
+  local ys, amps, phases, most = {}, {}, {}, 0
+  for i = 0, Points - 1 do ys[i] = y(i / Points) end
+  for k = 1, M.MaxHarmonics do
+    local a, b, at = 0, 0, 0
+    for i = 0, Points - 1 do
+      a, b = a + ys[i] * sines[at], b + ys[i] * sines[(at + Points / 4) % Points]
+      at = (at + k) % Points
+    end
+    amps[k], phases[k] = 2 / Points * math.sqrt(a * a + b * b), math.atan2(b, a)
+    most = math.max(most, amps[k])
+  end
+  for k = 1, M.MaxHarmonics do
+    if amps[k] < Silent * most then amps[k], phases[k] = 0, 0 end
+  end
+  return amps, phases
+end
+
+-- A morph's table of the cycle y: its first count harmonics (0: all), worked
+-- out when it is first wanted
+local function of_cycle(y)
+  local amps, phases
+  return function(count)
+    if not amps then amps, phases = M.cycle(y) end
+    if not count or count < 1 or count >= #amps then return amps, phases end
+    local a, p = {}, {}
+    for k = 1, count do a[k], p[k] = amps[k], phases[k] end
+    return a, p
+  end
+end
+
+-- (Read a quarter of a cycle on, so that an unbent phase is the sine, in step
+-- with the other operators')
+function M.pd(bend, knees)
+  local tables = {}
+  for i, knee in ipairs(knees) do
+    tables[i] = of_cycle(function(t) return -math.cos(2 * math.pi * bend((t + 0.25) % 1, knee)) end)
+  end
+  return tables
+end
+
+function M.shape(curve, drives)
+  local tables = {}
+  for i, drive in ipairs(drives) do
+    tables[i] = of_cycle(function(t) return curve(math.sin(2 * math.pi * t), drive) end)
+  end
+  return tables
+end
+
+-- 7 settings after the sine (whose knee is from), from the first to to, each a like ratio
+-- more than the one before: evenly spaced to the ear, or nearly
+local function ratios(from, to)
+  local list = {}
+  for i = 1, 7 do list[i] = from * (to / from) ^ (i / 7) end
+  return list
+end
+-- The CZ's shapes (its exact functions were never published). The phase goes
+-- through half a cycle, or a whole one, by the knee d, and then rests or
+-- takes the rest slowly
+local function half(p, d) return p < d and p / (2 * d) or 0.5 end
+morph(24, "pdsaw", "PD Saw", M.pd(function(p, d)
+  return p < d and p / (2 * d) or 0.5 + (p - d) / (2 * (1 - d))
+end, ratios(0.5, 0.05)))
+morph(25, "pdsquare", "PD Square", M.pd(function(p, d)
+  return p < 0.5 and half(p, d) or 0.5 + half(p - 0.5, d)
+end, ratios(0.5, 0.05)))
+morph(26, "pdpulse", "PD Pulse", M.pd(function(p, d) return p < d and p / d or 1 end, ratios(1, 0.1)))
+morph(27, "pddouble", "PD Dbl Sine", M.pd(function(p, d)
+  return p < d and p / d or 1 + (p - d) / (1 - d)
+end, ratios(1, 0.5)))
+morph(28, "pdsawpulse", "PD SawPulse", M.pd(function(p, d)
+  return p < 0.5 and p or 0.5 + half(p - 0.5, d)
+end, ratios(0.5, 0.05)))
+-- A sine driven into a curve: odd harmonics (a soft clip), even ones beside the
+-- fundamental, and all of them, tilted less and less
+morph(29, "wsodd", "WS Odd", M.shape(function(x, a)
+  return (1 - math.exp(-2 * a * x)) / (1 + math.exp(-2 * a * x))        -- (tanh a x)
+end, ratios(0.5, 12)))
+morph(30, "wseven", "WS Even", M.shape(function(x, a)
+  local even = (math.exp(a * (x - 1)) + math.exp(-a * (x + 1)) - 2 * math.exp(-a))
+               / (1 + math.exp(-2 * a) - 2 * math.exp(-a))              -- (cosh a x - 1, 1 at the ends)
+  return x + math.sqrt(a / 12) * even
+end, ratios(0.5, 12)))
+morph(31, "wstilt", "WS Tilt", M.shape(function(x, a) return math.exp(a * (x - 1)) end, ratios(0.25, 20)))
+-- The fundamental and one harmonic that climbs from the 2nd to the 8th
+do
+  local tables = {}
+  for k = 2, 8 do
+    local amps = { 1 }
+    for j = 2, k do amps[j] = j == k and 0.8 or 0 end
+    tables[k - 1] = function() return amps end
+  end
+  morph(32, "wtscan", "WT Scan", tables, true)
+end
 
 M.Default = M.ById[0]
 
@@ -168,38 +286,40 @@ local keys, stamps, clock = {}, {}, 0   -- [slot] = its key, when last wanted
 local loaded = nil
 local function natives() loaded = loaded or require "native"; return loaded end
 
-local function key_of(w, p1, p2, second)
-  if w.morph then return ("%d:%d:%s:%d"):format(w.id, w.gen or 0, second and "b" or "a", p2) end
+-- (i: which of a morph's tables; the sine most begin with is one for all)
+local function key_of(w, p1, p2, i)
+  if w.tables then
+    if w.tables[i] == sine then return "sine" end
+    return ("%d:%d:t%d:%d"):format(w.id, w.gen or 0, i, p2)
+  end
   return ("%d:%d:%d:%d"):format(w.id, w.gen or 0, p1, p2)
 end
 
--- [slot] = true for each slot an operator plays (either table), but
--- (tg, op)'s own
+-- [slot] = true for each slot an operator plays but (tg, op), and those of its own
+local list_buf
 local function played(tg, op)
-  local native, out = natives(), {}
+  local native, out, own = natives(), {}, {}
+  list_buf = list_buf or require("ffi").new("int8_t[?]", M.MostTables)
   for t = 1, native.md_tg_count() do
     for o = 1, 6 do
-      if not (t == tg and o == op) then
-        local a, b = native.md_tg_op_table_get(t, o), native.md_tg_op_table2_get(t, o)
-        if a > 0 then out[a] = true end
-        if b > 0 then out[b] = true end
-      end
+      local into = t == tg and o == op and own or out
+      for i = 1, native.md_tg_op_tables_get(t, o, list_buf) do into[list_buf[i - 1]] = true end
     end
   end
-  return out
+  return out, own
 end
 
 local amps_buf, phases_buf
 local warned = {}
 
--- Wave w's harmonics at p1, p2 (a morph's: its first or second table's,
--- at p2) into amps_buf and phases_buf: their count, or nil and why
-local function harmonics(w, p1, p2, second)
+-- Wave w's harmonics at p1, p2 (a morph's: its table i's, at p2) into
+-- amps_buf and phases_buf: their count, or nil and why
+local function harmonics(w, p1, p2, i)
   local ffi = require "ffi"
   amps_buf = amps_buf or ffi.new("float[?]", M.MaxHarmonics)
   phases_buf = phases_buf or ffi.new("float[?]", M.MaxHarmonics)
   local ok, amps, phases
-  if w.morph then ok, amps, phases = pcall(second and w.harmonics2 or w.harmonics, p2)
+  if w.tables then ok, amps, phases = pcall(w.tables[i], p2)
   else ok, amps, phases = pcall(w.harmonics, p1, p2) end
   if not ok or type(amps) ~= "table" then
     return nil, ("%s: harmonics: %s"):format(w.name, ok and "not a table" or tostring(amps))
@@ -218,37 +338,40 @@ local function harmonics(w, p1, p2, second)
 end
 
 -- The slot with the table of wave w at p1, p2 (built if need be), for
--- (tg, op); a morph wave's first table, or with second, its second; or nil
--- and why. keep: a slot not to take (the morph's first table, for its
--- second). The harmonics are worked out before a slot is chosen, so a
--- wave that has none takes no slot's table away.
-function M.table_slot(w, p1, p2, tg, op, second, keep)
+-- (tg, op); of a morph wave its table i's; or nil and why. use: which slots are
+-- played (played's: { others', its own }), kept over the tables of one list;
+-- keep: [slot] = true for its list's so far, not to take. The harmonics are
+-- worked out before a slot is chosen, so a wave that has none takes no
+-- slot's table away.
+local function table_slot(w, p1, p2, tg, op, i, use, keep)
   -- (a parameter the wave does not have is 0: an operator's leftover value
   -- from another wave would otherwise take a slot of its own for the same
   -- table)
   if not M.param(w, 1) then p1 = 0 end
   if not M.param(w, 2) then p2 = 0 end
-  local key = key_of(w, p1, p2, second)
+  local key = key_of(w, p1, p2, i)
   clock = clock + 1
   for slot, k in pairs(keys) do
     if k == key then stamps[slot] = clock return slot end
   end
-  local n, err = harmonics(w, p1, p2, second)
+  local n, err = harmonics(w, p1, p2, i)
   if not n then return nil, err end
   local native = natives()
-  local busy = played(tg, op)
-  local own = tg and native.md_tg_op_table_get(tg, op) or 0
-  local own2 = tg and native.md_tg_op_table2_get(tg, op) or 0
+  if not use[1] then use[1], use[2] = played(tg, op) end
+  local busy, own = use[1], use[2]
   local candidates = {}
   for slot = 1, math.min(native.md_wave_table_slots(), M.MaxSlots or math.huge) do
-    if not busy[slot] and slot ~= keep then candidates[#candidates + 1] = slot end
+    if not busy[slot] and not keep[slot] then candidates[#candidates + 1] = slot end
   end
   -- never used first, then the longest unused
   table.sort(candidates, function(a, b) return (stamps[a] or -1) < (stamps[b] or -1) end)
   for _, slot in ipairs(candidates) do
-    -- (its own, to be rewritten)
-    if slot == own then native.md_tg_op_table_set(tg, op, 0) end
-    if slot == own2 then native.md_tg_op_table2_set(tg, op, 0) end
+    -- (its own, to be rewritten: it plays none until its new list is set)
+    if own[slot] then
+      native.md_tg_op_tables_set(tg, op, nil, 0)
+      use[2] = {}
+      own = use[2]
+    end
     -- (refused, its table untouched: an operator plays the slot, that
     -- Lua did not know of)
     if native.md_wave_table(slot, amps_buf, phases_buf, n) ~= 0 then
@@ -259,30 +382,34 @@ function M.table_slot(w, p1, p2, tg, op, second, keep)
   return nil, "every table slot is played"
 end
 
--- Sets the table an operator plays from its extension (ExtSize bytes at
+-- Sets the tables an operator plays from its extension (ExtSize bytes at
 -- ext): its wave's, if that is a table wave; else none. dx7store.lua calls
 -- this whenever it sets an extension.
+local assign_buf
 function M.assign(tg, op, ext)
   local native, voices = natives(), require "voices"
   local w = M.ById[ext[voices.ExtWave]]
   if not (w and w.harmonics) then
-    native.md_tg_op_table_set(tg, op, 0)
-    native.md_tg_op_table2_set(tg, op, 0)
+    native.md_tg_op_tables_set(tg, op, nil, 0)
     return
   end
+  assign_buf = assign_buf or require("ffi").new("int8_t[?]", M.MostTables)
   local p1, p2 = ext[voices.ExtP1], ext[voices.ExtP2]
-  local slot, err = M.table_slot(w, p1, p2, tg, op)
-  native.md_tg_op_table_set(tg, op, slot or 0)
-  local slot2 = 0
-  if w.morph and slot then
-    -- (a second table that cannot be made: the first alone)
-    local s2, err2 = M.table_slot(w, p1, p2, tg, op, true, slot)
-    slot2, err = s2 or 0, err2 and ("its first table alone: " .. err2)
+  local count, n, err = w.tables and #w.tables or 1, 0, nil
+  local use, keep = {}, {}
+  for i = 1, count do
+    local slot
+    slot, err = table_slot(w, p1, p2, tg, op, i, use, keep)
+    if not slot then break end          -- (a morph goes through those there are)
+    assign_buf[n], keep[slot] = slot, true
+    n = n + 1
   end
-  native.md_tg_op_table2_set(tg, op, slot2)
-  if err and not warned[err] then
+  native.md_tg_op_tables_set(tg, op, assign_buf, n)
+  if not err then return end
+  if n > 0 then err = ("its first %d of %d tables: %s"):format(n, count, err) end
+  if not warned[err] then
     warned[err] = true
-    log.warn(slot and "TG%d OP%d plays %s" or "TG%d OP%d plays a sine: %s", tg, op, err)
+    log.warn(n > 0 and "TG%d OP%d plays %s" or "TG%d OP%d plays a sine: %s", tg, op, err)
   end
 end
 
@@ -348,9 +475,9 @@ end
 -- wave's (default: none), label for the menus (default: the name). It
 -- belongs to the script loading (hooks.owner_now), and goes with it.
 -- Returns its id, or nil and an error.
-function M.define(name, harmonics, params, label, harmonics2)
+function M.define(name, harmonics, params, label, tables)
   params = params or {}
-  local old, err = definition(name, harmonics, params, harmonics2 ~= nil)
+  local old, err = definition(name, harmonics, params, tables ~= nil)
   if err then return nil, err end
   local given = params
   params = {}           -- (copies: the caller's tables are left as they are)
@@ -369,7 +496,7 @@ function M.define(name, harmonics, params, label, harmonics2)
   -- (gen: never one a wave of this id had before, even one released since,
   -- whose tables are still in the cache: key_of)
   local w = { id = id, name = name, label = label or name, params = params, harmonics = harmonics,
-        harmonics2 = harmonics2, morph = harmonics2 ~= nil or nil, gen = M.generation,
+        tables = tables, gen = M.generation,
         owner = require("hooks").owner_now() or (old and old.owner) }
   if old then
     for i, x in ipairs(M.List) do if x == old then M.List[i] = w end end
@@ -381,24 +508,32 @@ function M.define(name, harmonics, params, label, harmonics2)
   return id
 end
 
--- Defines (or defines again) a morph wave: from table a to table b as the
--- amount (p1, 0-99, "Mix") rises. a and b: each a list of harmonics'
--- amplitudes, or a function(p2) -> amps [, phases] (as define's, at most
--- M.MaxHarmonics); param2: p2's parameter ({ name = , max = , ... }, as
--- define's; default: none, p2 0); label: as define's. Returns its id, or
--- nil and an error.
-function M.define_morph(name, a, b, param2, label)
-  local function fn(x, which)
-    if type(x) == "function" then return x end
-    if type(x) ~= "table" then return nil, ("%s: %s: a list of amplitudes, or a function"):format(tostring(name), which) end
-    local copy = {}
-    for k, v in ipairs(x) do copy[k] = v end
-    return function() return copy end
+-- Defines (or defines again) a morph wave: from the first table through the
+-- others to the last as the amount (p1, 0-99, "Mix") rises. tables: 2 to
+-- M.MostTables, each a list of harmonics' amplitudes, or a function(p2) -> amps
+-- [, phases] (as define's, at most M.MaxHarmonics; M.pd and M.shape make such
+-- lists); param2: p2's parameter ({ name = , max = , ... }, as define's;
+-- default: none, p2 0); label: as define's. Of two tables a and b also
+-- define_morph(name, a, b, param2, label). Returns its id, or nil and an error.
+function M.define_morph(name, tables, param2, label, more)
+  local of_list = type(tables) == "table" and (type(tables[1]) == "table" or type(tables[1]) == "function")
+  local given = tables
+  if not of_list then given, param2, label = { tables, param2 }, label, more end
+  if #given < 2 or #given > M.MostTables then
+    return nil, ("%s: a morph has 2 to %d tables"):format(tostring(name), M.MostTables)
   end
-  local fa, ea = fn(a, "a")
-  if not fa then return nil, ea end
-  local fb, eb = fn(b, "b")
-  if not fb then return nil, eb end
+  local fns = {}
+  for i, x in ipairs(given) do
+    if type(x) == "table" then
+      local copy = {}
+      for k, v in ipairs(x) do copy[k] = v end
+      fns[i] = function() return copy end
+    elseif type(x) == "function" then
+      fns[i] = x
+    else
+      return nil, ("%s: table %d: a list of amplitudes, or a function"):format(tostring(name), i)
+    end
+  end
   local params = { { name = "amount", slot = 1, max = 99, default = 0, label = "Mix" } }
   if param2 ~= nil then
     if type(param2) ~= "table" then return nil, tostring(name) .. ": param2: a parameter's table" end
@@ -407,7 +542,7 @@ function M.define_morph(name, a, b, param2, label)
     p.slot = 2
     params[2] = p
   end
-  return M.define(name, fa, params, label, fb)
+  return M.define(name, fns[1], params, label, fns)
 end
 
 -- A script's waves go with it (scripts.unload: hooks.release); operators
