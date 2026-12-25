@@ -28,6 +28,7 @@ struct CLogger
 {
 	static CLogger *Get (void) { static CLogger Logger; return &Logger; }
 	void Write (const char *, int, const char *) {}
+	void WriteNoAlloc (const char *, int, const char *) {}
 };
 
 // (a boot's end: thrown to the test)
