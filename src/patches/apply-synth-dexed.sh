@@ -3,7 +3,7 @@
 # Apply MiniDexed's patches to the Synth_Dexed submodule, in order.
 # Usage: apply-synth-dexed.sh SYNTH_DEXED_ROOT [PATCH...]   (prints yes or no)
 #   with no PATCH, the build's list, in its order (SYNTH_DEXED_PATCHES in
-#   src/Synth_Dexed.mk): the host tests and tools use that
+#   src/cores/dexed/core.mk): the host tests and tools use that
 #
 # The patches stack (each is a diff against the tree with the ones before it
 # applied), so they are applied together: a stamp in the submodule's git
@@ -15,10 +15,10 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 cd "$1" || { echo no; exit; }
 shift
 if [ $# -eq 0 ]; then
-	for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$HERE/../Synth_Dexed.mk"); do
+	for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$HERE/../cores/dexed/core.mk"); do
 		set -- "$@" "$HERE/synth-dexed-$p.diff"
 	done
-	[ $# -gt 0 ] || { echo "apply-synth-dexed.sh: no SYNTH_DEXED_PATCHES in Synth_Dexed.mk" >&2; echo no; exit; }
+	[ $# -gt 0 ] || { echo "apply-synth-dexed.sh: no SYNTH_DEXED_PATCHES in cores/dexed/core.mk" >&2; echo no; exit; }
 fi
 STAMP=$(git rev-parse --git-path minidexed-patches) || { echo no; exit; }
 WANT=$(cat "$@" | git hash-object --stdin)

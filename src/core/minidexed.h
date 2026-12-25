@@ -20,7 +20,6 @@
 #ifndef _minidexed_h
 #define _minidexed_h
 
-#include "dexedadapter.h"
 #include "config.h"
 #include "curves.h"
 #include "tgparam.h"

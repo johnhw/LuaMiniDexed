@@ -33,7 +33,7 @@ static void Voice (CSynthEngine *pEngine, unsigned nTG, uint8_t uchTranspose = 2
 	}
 	const uint8_t Rest[19] = { 99, 99, 99, 99, 50, 50, 50, 50, 0, 0, 0, 35, 0, 0, 0, 1, 0, 3, uchTranspose };
 	memcpy (V + 126, Rest, 19);
-	pEngine->LoadVoice (V, nTG);
+	pEngine->GetTG (nTG)->LoadVoice (V);
 }
 
 static CSynthEngine *Make (unsigned nTGs, unsigned nRate, unsigned nOver = 1)
@@ -94,24 +94,24 @@ static void LowRates (void)
 
 static void Damaged (void)
 {
-	static const struct { const char *pName; void (*pSet) (CSynthEngine *); void (*pHurt) (CDexedAdapter *); } Cases[] =
+	static const struct { const char *pName; void (*pSet) (CSynthEngine *); void (*pHurt) (CToneGenerator *); } Cases[] =
 	{
 		{ "the DC filter", [] (CSynthEngine *) {},
-		  [] (CDexedAdapter *p) { p->fx.dc_od = NAN; } },
+		  [] (CToneGenerator *p) { p->fx.dc_od = NAN; } },
 		{ "the DC filter (inf)", [] (CSynthEngine *) {},
-		  [] (CDexedAdapter *p) { p->fx.dc_id = INFINITY; } },
+		  [] (CToneGenerator *p) { p->fx.dc_id = INFINITY; } },
 		{ "the classic filter", [] (CSynthEngine *p) { p->SetTGParam (TGParamCutoff, 80, 0); },
-		  [] (CDexedAdapter *p) { p->fx.s3 = NAN; } },
+		  [] (CToneGenerator *p) { p->fx.s3 = NAN; } },
 		{ "the ladder", [] (CSynthEngine *p) { p->SetTGParam (TGParamFilterMode, 2, 0); p->SetTGParam (TGParamCutoff, 80, 0); },
-		  [] (CDexedAdapter *p) { p->fx_nl.ns[2] = NAN; } },
+		  [] (CToneGenerator *p) { p->fx_nl.ns[2] = NAN; } },
 		{ "the overdrive", [] (CSynthEngine *p) { p->SetTGParam (TGParamOverdrive, 20, 0); },
-		  [] (CDexedAdapter *p) { p->fx_drive.level = NAN; } },
+		  [] (CToneGenerator *p) { p->fx_drive.level = NAN; } },
 		{ "the compressor's level", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
-		  [] (CDexedAdapter *p) { p->compressor->prev_level_lp_pow = NAN; } },
+		  [] (CToneGenerator *p) { p->compressor->prev_level_lp_pow = NAN; } },
 		{ "the compressor's gain", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
-		  [] (CDexedAdapter *p) { p->compressor->prev_gain_dB = NAN; } },
+		  [] (CToneGenerator *p) { p->compressor->prev_gain_dB = NAN; } },
 		{ "the compressor's high pass", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
-		  [] (CDexedAdapter *p) { p->compressor->hp_state[3] = NAN; } },
+		  [] (CToneGenerator *p) { p->compressor->hp_state[3] = NAN; } },
 	};
 	for (const auto &Case : Cases)
 	{
@@ -145,7 +145,7 @@ static void KeyCurve (void)
 		Voice (pEngine, 0, i == 0 ? 24 : 36);
 		uint8_t Ext[OP_EXT_SIZE] = { 0 };
 		Ext[OP_EXT_KEY_CURVE] = 1;
-		pEngine->SetOpExt (0, 0, Ext);
+		pEngine->GetTG (0)->setOpExt (0, Ext);
 		pEngine->KeyDown (120, 100, 0, 0);
 		fPeak[i] = Run (pEngine, 40).fTG[0];
 	}

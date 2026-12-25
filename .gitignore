@@ -18,3 +18,6 @@ __pycache__/
 *.swp
 *.swo
 *~
+
+# The synth core built last (src/Makefile)
+/src/.synth-core

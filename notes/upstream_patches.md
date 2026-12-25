@@ -90,7 +90,7 @@ applies and still does what it says.
   `qemu/build.sh` alike: a stamp records the set applied, and when a diff is added or
   changed, the tracked files are reset, all of them are applied again and Circle is
   rebuilt. **Local edits to Circle are lost then.**
-- **Synth_Dexed:** `src/Synth_Dexed.mk` runs `src/patches/apply-synth-dexed.sh` when make
+- **Synth_Dexed:** `src/cores/dexed/core.mk` runs `src/patches/apply-synth-dexed.sh` when make
   starts, before anything that includes `dexed.h` is compiled. `SYNTH_DEXED_PATCHES`,
   there, is the list, in the order they are applied.
   - The diffs stack: each is against the tree with the ones before it applied, so they

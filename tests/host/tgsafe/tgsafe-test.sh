@@ -14,10 +14,10 @@ need_dexed
 
 SHIM=$REPO/patch_editor/wasm/shim
 FLAGS=(-O1 -std=c++17 -w -D__circle__ -I"$SHIM" -include "$SHIM/config_wasm.h" -I"$DEXED/src"
-	-I"$SRC/audio" -I"$SRC/core" -I"$SRC/support")
+	-I"$SRC/cores/dexed" -I"$SRC/audio" -I"$SRC/core" -I"$SRC/support")
 PIDS=()
 # (-fno-access-control: the test puts a NaN in the filters' private state)
-for f in "$HERE/tgsafe-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$DEXED"/src/*.cpp \
+for f in "$HERE/tgsafe-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC/cores/dexed/tonegenerator.cpp" "$DEXED"/src/*.cpp \
 	 "$SRC"/audio/{curves,effect_platervbstereo,effect_dattorro,effect_delay,effect_chorus,effect_eq,effect_stereo,effect_compressor}.cpp; do
 	g++ "${FLAGS[@]}" -fno-access-control -c -o "$OUT/$(basename "$f" .cpp).o" "$f" & PIDS+=($!)
 done

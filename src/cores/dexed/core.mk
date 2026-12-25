@@ -1,13 +1,10 @@
 #
-# Synth_Dexed.mk
+# The core dexed: the DX7's engine, Synth_Dexed (included by ../../Makefile)
 #
 
-CMSIS_CORE_INCLUDE_DIR = $(CMSIS_DIR)/Core/Include
-CMSIS_DSP_INCLUDE_DIR = $(CMSIS_DIR)/DSP/Include
-CMSIS_DSP_PRIVATE_INCLUDE_DIR = $(CMSIS_DIR)/DSP/PrivateInclude
-CMSIS_DSP_COMPUTELIB_INCLUDE_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Include
-CMSIS_DSP_SOURCE_DIR = $(CMSIS_DIR)/DSP/Source
-CMSIS_DSP_COMPUTELIB_SRC_DIR = $(CMSIS_DIR)/DSP/ComputeLibrary/Source
+SYNTH_DEXED_DIR = ../Synth_Dexed/src
+
+OBJS += $(CORE_DIR)/tonegenerator.o $(CORE_DIR)/coreapi.o $(CORE_DIR)/coretest.o
 
 # MiniDexed's changes to Synth_Dexed (patches/synth-dexed-*.diff), applied in
 # this order when make starts, before anything that includes dexed.h is
@@ -35,30 +32,14 @@ OBJS += \
        $(SYNTH_DEXED_DIR)/sin.o \
        $(SYNTH_DEXED_DIR)/EngineMkI.o\
        $(SYNTH_DEXED_DIR)/EngineOpl.o\
-       $(SYNTH_DEXED_DIR)/EngineMsfa.o\
-       $(CMSIS_DSP_SOURCE_DIR)/SupportFunctions/SupportFunctions.o \
-       $(CMSIS_DSP_SOURCE_DIR)/BasicMathFunctions/BasicMathFunctions.o \
-       $(CMSIS_DSP_SOURCE_DIR)/FastMathFunctions/FastMathFunctions.o \
-       $(CMSIS_DSP_SOURCE_DIR)/FilteringFunctions/FilteringFunctions.o \
-       $(CMSIS_DSP_SOURCE_DIR)/CommonTables/CommonTables.o \
-       $(CMSIS_DSP_COMPUTELIB_SRC_DIR)/arm_cl_tables.o
+       $(SYNTH_DEXED_DIR)/EngineMsfa.o
 
-# The DX7's algorithms the quick way (audio/fm_fast.h; both files are empty
+# The DX7's algorithms the quick way (fm_fast.h; both files are empty
 # in a 32-bit build)
-OBJS += audio/fm_fast.o audio/fm_fast_loops.o
+OBJS += $(CORE_DIR)/fm_fast.o $(CORE_DIR)/fm_fast_loops.o
 
-audio/fm_fast_loops.S: audio/fm_fast_loops.py
+$(CORE_DIR)/fm_fast_loops.S: $(CORE_DIR)/fm_fast_loops.py
 	@echo "  GEN   $@"
 	@python3 $< $@
 
 INCLUDE += -I $(SYNTH_DEXED_DIR)
-INCLUDE += -I $(CMSIS_CORE_INCLUDE_DIR)
-INCLUDE += -I $(CMSIS_DSP_INCLUDE_DIR)
-INCLUDE += -I $(CMSIS_DSP_PRIVATE_INCLUDE_DIR)
-INCLUDE += -I $(CMSIS_DSP_COMPUTELIB_INCLUDE_DIR)
-
-ifeq ($(RPI), $(filter $(RPI), 3 4 5))
-DEFINE += -DARM_MATH_NEON
-DEFINE += -DARM_MATH_NEON_EXPERIMENTAL
-DEFINE += -DHAVE_NEON
-endif

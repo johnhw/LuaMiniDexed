@@ -3,11 +3,13 @@
 //
 // Small numeric helpers for the audio code (the plate reverb's mapfloat
 // and constrain, from upstream MiniDexed), the clamp and the trace's
-// fixed-point values. Include arm_math.h first (float32_t).
+// fixed-point values.
 //
 
 #ifndef _common_h
 #define _common_h
+
+#include <arm_math.h>
 
 inline float32_t mapfloat(float32_t val, float32_t in_min, float32_t in_max, float32_t out_min, float32_t out_max)
 {

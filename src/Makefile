@@ -3,8 +3,20 @@
 #
 
 CIRCLE_STDLIB_DIR = ../circle-stdlib
-SYNTH_DEXED_DIR = ../Synth_Dexed/src
 CMSIS_DIR = ../CMSIS_5/CMSIS
+
+# The synth core the TGs are (cores/README.md), by its folder's name in cores/:
+# make SYNTH_CORE=square, say, or in the environment. .synth-core holds the name of
+# the one built last; every object depends on it (below), as any may use its headers.
+SYNTH_CORE ?= dexed
+CORE_DIR = cores/$(SYNTH_CORE)
+ifeq ($(wildcard $(CORE_DIR)/core.mk),)
+$(error SYNTH_CORE=$(SYNTH_CORE): no such core in cores/)
+endif
+CORE_BUILT := $(shell cat .synth-core 2>/dev/null)
+ifneq ($(CORE_BUILT),$(SYNTH_CORE))
+$(shell echo $(SYNTH_CORE) > .synth-core)
+endif
 
 # The sources by folder: core/ (start-up, the synth, the UI devices),
 # audio/ (the audio path), lua_support/ (the Lua engine and its natives;
@@ -25,7 +37,7 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effect
        support/sha1.o support/bootmark.o support/bootguard.o support/bootmode.o support/gpio.o support/bulkfile.o \
        audio/recorder.o audio/eventlog.o audio/wavsave.o core/recording.o
 
-INCLUDE += -I core -I audio -I lua_support -I midi -I support -I .
+INCLUDE += -I $(CORE_DIR) -I core -I audio -I lua_support -I midi -I support -I .
 
 EXTRACLEAN = $(OBJS) $(OBJS:.o=.d)
 
@@ -40,9 +52,16 @@ DEFINE += -DMINIDEXED_NOLOG
 EXTRAINCLUDE += -include support/nolog.h
 endif
 
-include ./Synth_Dexed.mk
+include ./CMSIS.mk
+include $(CORE_DIR)/core.mk
 include ./LuaJIT.mk
 include ./Rules.mk
+
+$(OBJS) $(OBJS:.o=.d): .synth-core
+
+# (a header that has gone, which an older .d file names: no error, but what used
+# it is made again)
+%.h: ;
 
 # The kernel image and its static data (.bss) must fit in KERNEL_MAX_SIZE:
 # the stacks follow them, and a kernel that is too big hangs at boot without

@@ -32,7 +32,7 @@
 // target's own range (CSynthEngine::ApplyCurve):
 //   a TG parameter (core/tgparam.h): its row's (cutoff 0..99, pitch bend
 //   -8192..8191); master volume: 0..1; an effect parameter: its own
-//   (CEffects); an operator's amount offset: -99..99.
+//   (CEffects); one of the synth core's: its own (an operator's amount: -99..99).
 class CCurves
 {
 public:
@@ -45,20 +45,11 @@ public:
 		TargetTGParam,		// a TG parameter: nTG is parameter * 256 + TG
 		TargetMasterVolume,	// global
 		TargetFX,		// an effect parameter: nTG is effect * 256 + parameter
-		TargetOp1Amount,	// per TG: the modulation of OP1's amount (a
-		TargetOp2Amount,	// blend's), -99..99: CSynthEngine::SetOpAmountOffset
-		TargetOp3Amount,
-		TargetOp4Amount,
-		TargetOp5Amount,
-		TargetOp6Amount,
-		TargetOp1Gain,		// per TG: OP1's level, -99..99 steps of 0.75 dB
-		TargetOp2Gain,		// (CSynthEngine::SetOpGain)
-		TargetOp3Gain,
-		TargetOp4Gain,
-		TargetOp5Gain,
-		TargetOp6Gain,
-		TargetUnknown
+		TargetCore,		// per TG: the synth core's own (CToneGenerator::CurveTarget)
+		TargetUnknown = TargetCore + 32
 	};
+
+	static const unsigned MaxCoreTargets = TargetUnknown - TargetCore;
 
 	enum TInterp
 	{

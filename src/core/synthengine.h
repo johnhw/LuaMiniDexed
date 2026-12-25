@@ -21,7 +21,7 @@
 #define _synthengine_h
 
 #include "config.h"
-#include "dexedadapter.h"
+#include "tonegenerator.h"	// the synth core of the build (cores/README.md)
 #include "tgparam.h"
 #include "effects.h"		// (and effect_mixer.hpp, after common.h)
 #include "curves.h"
@@ -30,12 +30,12 @@
 #include <stdint.h>
 #include <atomic>
 
-// The synthesizer without the hardware: the TGs and their parameters,
-// voices, tunings, note limits and responses, the curves, the effects,
+// The synthesizer without the hardware: the TGs (each a CToneGenerator, the
+// synth core's) and their parameters, tunings, note limits and responses, the curves, the effects,
 // the TGs' delays, the mixing and the master gain. CMiniDexed runs it on
 // the Pi (its sound device, cores, MIDI devices and UI); the patch editor
 // compiles it for the browser (patch_editor/wasm). Nothing here may use
-// Circle but its spin lock and barriers (dexedadapter.h, curves.h).
+// Circle but its spin lock and barriers (tgevents.h, curves.h).
 //
 // A chunk, BeginChunk then either:
 // - on the Pi's cores, RenderShare (the TGs shared out; one core mixes
@@ -57,14 +57,14 @@ public:
 	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
 	unsigned GetPolyphony (void) const { return m_nPolyphony; }
 	unsigned GetSampleRate (void) const { return m_nSampleRate; }
-	unsigned GetOversampling (void) const { return m_pTG[0]->getOver (); }
+	unsigned GetOversampling (void) const { return m_pTG[0]->GetOversampling (); }
 
 	// A TG parameter (tgparam.h): clamped, traced, stored and applied;
 	// an inactive TG's is only traced
 	void SetTGParam (unsigned nParam, int nValue, unsigned nTG);
 	// The wheels, pedals and pressure to rest (RP-015)
 	void ResetControllers (unsigned nTG);
-	// Notes and controls are queued for the TG's core (CDexedAdapter):
+	// Notes and controls are queued for the TG's core (CTGEvents):
 	// nDelayUs after the start of the next chunk, to a 64-frame block
 	void KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs = 0);
 	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs = 0);
@@ -74,28 +74,28 @@ public:
 	// stay in step (a unison in phase: TGParamPhase). One TG's key alone
 	// is applied at once, as KeyDown's.
 	void KeysTogether (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs = 0);
-	// A note's own gain and pitch offset (Dexed::setNoteGain, setNotePitch)
+	// A note's own gain and pitch offset
 	void SetNoteGain (int16_t pitch, unsigned nTG, float fGain);
 	void SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones);
 	// A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): a
-	// table of 128 values 0..127, copied; NULL: none (Dexed::setControllerCurve)
+	// table of 128 values 0..127, copied; NULL: none
 	void SetResponse (unsigned nTG, unsigned nSource, const uint8_t *pTable);
 	// A TG's performance controls (luaapi.h md_tg_control). The switches
 	// take 0 or 1; Panic and NotesOff act on 0 only; Refresh applies the
 	// controller values to the voice.
 	enum TTGControl
 	{
-		TGControlSustain	= CDexedAdapter::ControlSustain,
-		TGControlSostenuto	= CDexedAdapter::ControlSostenuto,
-		TGControlHold		= CDexedAdapter::ControlHold,
-		TGControlPanic		= CDexedAdapter::ControlPanic,
-		TGControlNotesOff	= CDexedAdapter::ControlNotesOff,
-		TGControlModWheel	= CDexedAdapter::ControlModWheel,
-		TGControlBreath		= CDexedAdapter::ControlBreath,
-		TGControlFoot		= CDexedAdapter::ControlFoot,
-		TGControlAftertouch	= CDexedAdapter::ControlAftertouch,
-		TGControlRefresh	= CDexedAdapter::ControlRefresh,
-		TGControlUnknown	= CDexedAdapter::ControlUnknown
+		TGControlSustain	= CToneGenerator::ControlSustain,
+		TGControlSostenuto	= CToneGenerator::ControlSostenuto,
+		TGControlHold		= CToneGenerator::ControlHold,
+		TGControlPanic		= CToneGenerator::ControlPanic,
+		TGControlNotesOff	= CToneGenerator::ControlNotesOff,
+		TGControlModWheel	= CToneGenerator::ControlModWheel,
+		TGControlBreath		= CToneGenerator::ControlBreath,
+		TGControlFoot		= CToneGenerator::ControlFoot,
+		TGControlAftertouch	= CToneGenerator::ControlAftertouch,
+		TGControlRefresh	= CToneGenerator::ControlRefresh,
+		TGControlUnknown	= CToneGenerator::ControlUnknown
 	};
 	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue);
 
@@ -112,37 +112,18 @@ public:
 		m_pEventHook = pHook;
 	}
 	static const char *GetTGControlName (unsigned nControl);	// 0 past the last
-	void SetOPMask (uint8_t uchOPMask, uint8_t nTG);
 	// For lua/performance.lua, see synthapi.cpp
 	void SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG);
-	// The voice (156 bytes): the rest is lua/synth.lua's
-	void LoadVoice (const uint8_t *pVoice, unsigned nTG);	// all operators on
-	void GetVoice (unsigned nTG, uint8_t *pVoice);
-	void WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize, unsigned nTG);
-	// The largest value of each voice byte (0..155), which LoadVoice and
-	// WriteVoice hold to; Lua's voice limits are these (md_voice_byte_max)
-	static uint8_t VoiceByteMax (unsigned nOffset);
-	// Each operator's extension past the DX7 voice (Dexed::setOpExt: nOp
-	// 0..5 is OP1..OP6, OP_EXT_SIZE bytes). LoadVoice resets it: a DX7
-	// voice has none.
-	void SetOpExt (unsigned nTG, unsigned nOp, const uint8_t *pExt);
-	void GetOpExt (unsigned nTG, unsigned nOp, uint8_t *pExt);
-	void SetOpAmountOffset (unsigned nTG, unsigned nOp, int nOffset);
-	void SetOpGain (unsigned nTG, unsigned nOp, int nGain);	// (curves: opN.gain)
-	// The harmonic tables (FmOpKernel::build_table; notes/waves.md
-	// §4.4): which an operator plays (-1: none; LoadVoice resets it), and
-	// one built: true, or false if the kernel refuses, or an operator of
-	// any TG plays the slot (it would hear it rewritten)
-	void SetOpTable (unsigned nTG, unsigned nOp, int nSlot);
-	int GetOpTable (unsigned nTG, unsigned nOp);
-	void SetOpTable2 (unsigned nTG, unsigned nOp, int nSlot);
-	int GetOpTable2 (unsigned nTG, unsigned nOp);
-	bool BuildWaveTable (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount);
+	// TG nTG's synth, for what is the core's own (its voice); 0: not an active TG
+	CToneGenerator *GetTG (unsigned nTG)
+	{
+		return nTG < m_nToneGenerators ? m_pTG[nTG] : 0;
+	}
 	// The cap on every TG's voices (the CPU guard), 1 to CConfig::MaxNotes;
 	// 0: reads it. GetVoices: the voices a TG plays (its polyphony, capped)
 	unsigned SetVoices (unsigned nVoices);
 	unsigned GetVoices (unsigned nTG) const;
-	// A TG's voices (CDexedAdapter::GetVoiceCount, GetVoiceInfo); 0, false:
+	// A TG's voices (CToneGenerator::GetVoiceCount, GetVoiceInfo); 0, false:
 	// not an active TG
 	unsigned GetVoiceCount (unsigned nTG, unsigned &rDown, unsigned &rPedals)
 	{
@@ -167,7 +148,7 @@ public:
 		       && m_pTG[nTG]->GetVoiceInfo (nVoice, rNote, rDown, rSustained, rSounding,
 						    rLevel, rGain, rPitch);
 	}
-	// A TG's notes (CDexedAdapter::GetNotes): false, nothing merged, if it
+	// A TG's notes (CToneGenerator::GetNotes): false, nothing merged, if it
 	// is not an active TG
 	bool GetNotes (unsigned nTG, uint8_t *pState, uint8_t *pLevel)
 	{
@@ -192,7 +173,7 @@ public:
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
 	// For the tests: the modulation the TG's controllers give, and its last
-	// events applied (CDexedAdapter::GetModulation, GetApplied)
+	// events applied (CToneGenerator::GetModulation, GetApplied)
 	unsigned GetTGModulation (unsigned nTG) const
 	{
 		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetModulation () : 0;
@@ -265,13 +246,12 @@ private:
 	unsigned Voices (unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
-	unsigned TargetBits (unsigned nTG, unsigned nPitch) const;
 	// Each TG's output delay (TGParamDelay): a delay line on its samples,
 	// on the core that makes them
 	void DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames);
-	// RenderShare's TGs rendered: compressed (bCompress: four at once if
-	// there are four), delayed, then marked ready to mix
-	void FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bCompress);
+	// RenderShare's TGs rendered: finished (bFinish, CToneGenerator::Render's: four at
+	// once if there are four), delayed, then marked ready to mix
+	void FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bFinish);
 	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);
 
 private:
@@ -279,10 +259,10 @@ private:
 	unsigned m_nPolyphony;
 	unsigned m_nSampleRate;
 	unsigned m_nVoices;		// the cap (SetVoices), up to CConfig::MaxNotes
-	CDexedAdapter *m_pTG[CConfig::AllToneGenerators];
+	CToneGenerator *m_pTG[CConfig::AllToneGenerators];
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
 	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];	// by ApplyTGParam
-	// Tunings, as the engine's logfreq ((1 << 24) * log2 (Hz)): the TG's
+	// Tunings, as logfreq ((1 << 24) * log2 (Hz)): the TG's
 	// own (m_bTuned) and what it plays (with the offset)
 	int32_t m_TuningBase[CConfig::AllToneGenerators][128];
 	int32_t m_Tuning[CConfig::AllToneGenerators][128];

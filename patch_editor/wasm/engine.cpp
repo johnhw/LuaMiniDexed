@@ -148,7 +148,7 @@ void ed_response (unsigned nTG, unsigned nSource, const uint8_t *pTable)
 EMSCRIPTEN_KEEPALIVE
 void ed_load_voice (unsigned nTG, const uint8_t *pVoice)
 {
-	s_pEngine->LoadVoice (pVoice, nTG);
+	if (CToneGenerator *pTG = s_pEngine->GetTG (nTG)) pTG->LoadVoice (pVoice);
 }
 
 // One byte while notes may play (as a SysEx parameter change)
@@ -156,13 +156,13 @@ EMSCRIPTEN_KEEPALIVE
 void ed_write_voice (unsigned nTG, unsigned nOffset, unsigned nValue)
 {
 	uint8_t uchValue = (uint8_t) (nValue > 255 ? 255 : nValue);
-	s_pEngine->WriteVoice (nOffset, &uchValue, 1, nTG);
+	if (CToneGenerator *pTG = s_pEngine->GetTG (nTG)) pTG->WriteVoice (nOffset, &uchValue, 1);
 }
 
 EMSCRIPTEN_KEEPALIVE
 unsigned ed_voice_byte_max (unsigned nOffset)
 {
-	return CSynthEngine::VoiceByteMax (nOffset);
+	return CToneGenerator::VoiceByteMax (nOffset);
 }
 
 // The frequency an operator's extension (ed_ext_size bytes) gives on the
@@ -195,7 +195,13 @@ unsigned ed_algorithm_flags (unsigned nAlgorithm, unsigned nOp)
 EMSCRIPTEN_KEEPALIVE
 void ed_op_mask (unsigned nTG, unsigned nMask)
 {
-	s_pEngine->SetOPMask ((uint8_t) (nMask & 0x3F), (uint8_t) nTG);
+	if (CToneGenerator *pTG = s_pEngine->GetTG (nTG)) pTG->SetOPMask ((uint8_t) (nMask & 0x3F));
+}
+
+// TG nTG, if it is an active one and nOp an operator (0..5)
+static CToneGenerator *OpTG (unsigned nTG, unsigned nOp)
+{
+	return nOp < 6 ? s_pEngine->GetTG (nTG) : 0;
 }
 
 // An operator's extension (nOp 0..5 is OP1..OP6), ed_ext_size bytes
@@ -204,7 +210,7 @@ EMSCRIPTEN_KEEPALIVE unsigned ed_ext_size (void) { return OP_EXT_SIZE; }
 EMSCRIPTEN_KEEPALIVE
 void ed_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
 {
-	s_pEngine->SetOpExt (nTG, nOp, pExt);
+	if (CToneGenerator *pTG = OpTG (nTG, nOp)) pTG->setOpExt ((uint8_t) nOp, pExt);
 }
 
 // Harmonic tables: the slot an operator plays (-1 none), and one built
@@ -212,7 +218,7 @@ void ed_op_ext (unsigned nTG, unsigned nOp, const uint8_t *pExt)
 EMSCRIPTEN_KEEPALIVE
 void ed_op_table (unsigned nTG, unsigned nOp, int nSlot)
 {
-	s_pEngine->SetOpTable (nTG, nOp, nSlot);
+	if (CToneGenerator *pTG = OpTG (nTG, nOp)) pTG->setOpTable ((uint8_t) nOp, nSlot);
 }
 
 // A morph wave's second table (-1 none): the two played mixed by the
@@ -220,7 +226,7 @@ void ed_op_table (unsigned nTG, unsigned nOp, int nSlot)
 EMSCRIPTEN_KEEPALIVE
 void ed_op_table2 (unsigned nTG, unsigned nOp, int nSlot)
 {
-	s_pEngine->SetOpTable2 (nTG, nOp, nSlot);
+	if (CToneGenerator *pTG = OpTG (nTG, nOp)) pTG->setOpTable2 ((uint8_t) nOp, nSlot);
 }
 
 EMSCRIPTEN_KEEPALIVE unsigned ed_table_slots (void) { return FmOpKernel::TableSlots; }
@@ -229,7 +235,7 @@ EMSCRIPTEN_KEEPALIVE unsigned ed_max_harmonics (void) { return FmOpKernel::MaxHa
 EMSCRIPTEN_KEEPALIVE
 int ed_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
 {
-	return s_pEngine->BuildWaveTable (nSlot, pAmps, pPhases, nCount);
+	return CToneGenerator::BuildWaveTable (s_pEngine, nSlot, pAmps, pPhases, nCount);
 }
 
 // The master volume, 0..1 (squared for loudness, as on the Pi)

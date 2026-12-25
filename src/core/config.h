@@ -50,7 +50,7 @@ public:
 	// buffer and 64 KB delay line), not time
 	static const unsigned AllToneGenerators = 64;
 #endif
-	static const unsigned MaxNotes = 64;	// CDexedAdapter::MaxVoices
+	static const unsigned MaxNotes = 64;	// CToneGenerator::MaxVoices
 
 // The defaults used only if Lua cannot run (lua/config.lua decides; these
 // are its defaults: tests/host/config-defaults.sh)

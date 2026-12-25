@@ -3,7 +3,7 @@
 # Builds MiniDexed's sound for the browser, into ../site: engine.mjs and
 # engine.wasm; and the Help tab, help.html (tools/md2html.py). The Pi's own
 # code: Synth_Dexed with MiniDexed's patches (src/patches/synth-dexed-*.diff,
-# applied here as the Pi build applies them), src/core/synthengine.cpp,
+# applied here as the Pi build applies them), src/cores/dexed, src/core/synthengine.cpp,
 # src/core/effects.cpp and src/audio; only engine.cpp (the C API) and shim/
 # are the browser's. Needs Emscripten (emcc on PATH, or EMSDK, default
 # ~/build/emsdk) and git.
@@ -42,7 +42,7 @@ if [ -z "$DEXED_ROOT" ]; then
 	fi
 fi
 PATCHES=()
-for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/Synth_Dexed.mk"); do
+for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/cores/dexed/core.mk"); do
 	PATCHES+=("$SRC/patches/synth-dexed-$p.diff")
 done
 [ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED_ROOT" "${PATCHES[@]}")" = yes ] || {
@@ -52,9 +52,10 @@ done
 DEXED=$DEXED_ROOT/src
 
 FLAGS="-O3 -D__circle__ -I$HERE/shim -include $HERE/shim/config_wasm.h
-	-I$DEXED -I$SRC/audio -I$SRC/core -I$SRC/support
+	-I$DEXED -I$SRC/cores/dexed -I$SRC/audio -I$SRC/core -I$SRC/support
 	-Wno-unused-command-line-argument ${EXTRA_FLAGS}"
-SOURCES="$HERE/engine.cpp $SRC/core/synthengine.cpp $SRC/core/effects.cpp $SRC/audio/curves.cpp
+SOURCES="$HERE/engine.cpp $SRC/core/synthengine.cpp $SRC/cores/dexed/tonegenerator.cpp $SRC/core/effects.cpp
+	$SRC/audio/curves.cpp
 	$SRC/audio/effect_platervbstereo.cpp $SRC/audio/effect_dattorro.cpp
 	$SRC/audio/effect_delay.cpp $SRC/audio/effect_chorus.cpp $SRC/audio/effect_eq.cpp
 	$SRC/audio/effect_stereo.cpp $SRC/audio/effect_compressor.cpp"

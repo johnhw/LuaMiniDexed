@@ -7,7 +7,7 @@
 #               render tool's (tools/render/hostinc) stand in for them;
 #               and Synth_Dexed's
 # Then:
-#   need_dexed    Synth_Dexed, patched as the build does (src/Synth_Dexed.mk);
+#   need_dexed    Synth_Dexed, patched as the build does (src/cores/dexed/core.mk);
 #                 the test is skipped (77) if it is not checked out
 #   need_circle   the same for Circle, whose committed files a test reads
 #                 (its working tree is not touched)

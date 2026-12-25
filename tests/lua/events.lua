@@ -1,4 +1,4 @@
--- Test of the TGs' event queues (CDexedAdapter): notes and controls are
+-- Test of the TGs' event queues (CTGEvents): notes and controls are
 -- applied by the core rendering the TG, at the start of its next chunk, or
 -- later, to the nearest 64-frame block, with a delay (md_tg_keys).
 -- Run with the console command "test events".

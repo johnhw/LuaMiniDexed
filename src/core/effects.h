@@ -39,7 +39,7 @@
 #define _effects_h
 
 #include <math.h>
-#ifndef M_PI				// effect_mixer.hpp needs it (as Dexed's synth.h)
+#ifndef M_PI				// effect_mixer.hpp needs it
 #define M_PI 3.14159265358979323846
 #endif
 #include <arm_math.h>

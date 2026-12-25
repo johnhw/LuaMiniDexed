@@ -29,7 +29,7 @@ void TraceWrite (unsigned, const char *, ...) {}
 static const unsigned Chunk = 256;		// frames a block, as a Pi's chunk / 2
 
 static unsigned s_nTGs, s_nRate;
-// Dexed, with its float output (CDexedAdapter's, without the adapter's queue)
+// Dexed, with its float output (CToneGenerator's, without its queue)
 class CTG : public Dexed
 {
 public:

@@ -43,6 +43,8 @@ class CLuaEngine;
 class CUserInterface;
 class CScreenConsole;
 
+#include "coreapi.h"
+
 #define LUAAPI_STR_(...)	#__VA_ARGS__
 #define LUAAPI_STR(...)		LUAAPI_STR_(__VA_ARGS__)
 
@@ -252,7 +254,9 @@ extern "C"
 }
 
 // X (return type, name, (parameters))
+// (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS: the synth core's own, its coreapi.h)
 #define LUAAPI_FUNCTIONS(X)						\
+	CORE_FUNCTIONS (X)							\
 	/* Events (luaapi.cpp) */					\
 	X (int, md_ev_pop, (md_event *pEvent))				\
 	X (unsigned, md_ev_read_long, (uint8_t *pBuffer, unsigned nSize)) \
@@ -361,56 +365,8 @@ extern "C"
 	X (void, md_tg_param, (unsigned nTG, unsigned nParam, int nValue)) \
 	X (int, md_tg_param_info, (unsigned nParam, md_param_info *pInfo)) \
 	X (void, md_tg_midi_channel, (unsigned nTG, int nValue)) \
-	X (void, md_tg_op_mask, (unsigned nTG, unsigned nMask)) \
 	/* Notes outside nLow..nHigh are not played; nShift moves the rest */ \
 	X (void, md_tg_note_limits, (unsigned nTG, unsigned nLow, unsigned nHigh, int nShift)) \
-	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and the */ \
-	/* parameters): md_tg_voice_get reads it, md_tg_voice_load loads a whole one */ \
-	/* (all operators on), md_tg_voice_write changes nSize bytes from nOffset */ \
-	X (void, md_tg_voice_get, (unsigned nTG, uint8_t *pVoice)) \
-	X (void, md_tg_voice_load, (unsigned nTG, const uint8_t *pVoice)) \
-	X (void, md_tg_voice_write, (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)) \
-	/* The largest value of a voice byte (0..155; 0 past them): the engine */ \
-	/* holds every byte loaded or written to it (lua/voices.lua's Max) */ \
-	X (unsigned, md_voice_byte_max, (unsigned nOffset)) \
-	/* An operator's extension past the DX7 voice (nOp 1..6 is OP1..OP6; */ \
-	/* 13 bytes: wave, p1, p2, amount velocity, frequency system, TX81Z */ \
-	/* coarse, fine, range, EG shift, key curve; OP1's: random pitch, */ \
-	/* pitch EG range and velocity; notes/waves.md): each byte */ \
-	/* held to md_op_ext_max (0 past them). md_tg_voice_load sets it to 0s. */ \
-	X (void, md_tg_op_ext_set, (unsigned nTG, unsigned nOp, const uint8_t *pExt)) \
-	X (void, md_tg_op_ext_get, (unsigned nTG, unsigned nOp, uint8_t *pExt)) \
-	X (unsigned, md_op_ext_max, (unsigned nField)) \
-	/* Key curve nCurve (1-16; an operator's key_curve): an output level */ \
-	/* offset (-127..127) for each of the 128 notes, every TG's; 0: none */ \
-	X (void, md_key_curve_set, (unsigned nCurve, const int8_t *pCurve)) \
-	/* Algorithm n (33-128) of a script's, a program (lua/algorithms.lua, */ \
-	/* FmCore::set_extended): nBytes = 1 + 18 * steps: steps, then each */ \
-	/* step's n, loop, its loop's level (0-7; 8: the voice's feedback) and */ \
-	/* trim + 8, out, fresh, ops[6] (0: OP6), in[6]; NULL: as algorithm 1 */ \
-	/* again. 1, or 0 if n or the program is not valid (nothing changed). */ \
-	X (int, md_algorithm_set, (unsigned n, const uint8_t *pProgram, unsigned nBytes)) \
-	/* The frequency an extension's TX81Z system gives (the engine's tables): */ \
-	/* the ratio (system 1), Hz (2), 0 for the DX7's own (lua/tx81z.lua) */ \
-	X (double, md_tx81z_freq, (const uint8_t *pExt)) \
-	/* Added to an operator's amount (-99..99) in every note, as it plays */ \
-	X (void, md_tg_op_amount_offset, (unsigned nTG, unsigned nOp, int nOffset)) \
-	/* Added to an operator's level (-99..99, 0.75 dB steps) in every note */ \
-	X (void, md_tg_op_gain, (unsigned nTG, unsigned nOp, int nGain)) \
-	/* The harmonic tables (lua/waves.lua keeps the cache): md_wave_table */ \
-	/* builds slot nSlot (1..md_wave_table_slots ()) from nCount */ \
-	/* harmonics (pAmps, pPhases in radians; NULL: 0), peak 1; 0 if it */ \
-	/* cannot, or an operator plays that slot. md_tg_op_table_set sets which an */ \
-	/* operator plays when its wave is a table wave (16 and up); 0: none, */ \
-	/* the sine; md_tg_voice_load sets 0. md_tg_op_table2_set gives one a */ \
-	/* second table (0: none): it then morphs from the first to the second */ \
-	/* by its amount (0..99). */ \
-	X (int, md_wave_table, (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)) \
-	X (unsigned, md_wave_table_slots, (void)) \
-	X (void, md_tg_op_table_set, (unsigned nTG, unsigned nOp, int nSlot)) \
-	X (int, md_tg_op_table_get, (unsigned nTG, unsigned nOp)) \
-	X (void, md_tg_op_table2_set, (unsigned nTG, unsigned nOp, int nSlot)) \
-	X (int, md_tg_op_table2_get, (unsigned nTG, unsigned nOp)) \
 	/* Microtuning (lua/tuning.lua): a TG's 128 note frequencies (Hz, */ \
 	/* ascending; NULL: equal temperament); the offset of every TG (cents) */ \
 	X (void, md_tg_tuning, (unsigned nTG, const double *pHz)) \
@@ -801,6 +757,7 @@ extern "C"
 // The functions only tests and the console's debug commands use: Lua has
 // them apart, as native.test (lua/native.lua)
 #define LUAAPI_TEST_FUNCTIONS(X)					\
+	CORE_TEST_FUNCTIONS (X)							\
 	X (void, md_test_net_link, (int nState))	/* 0 down, 1 up, -1 real */ \
 	/* A Circle task that panics (0), or runs out of stack (1): a halt, */ \
 	/* its hook followed by 3 s of Yields (as the card's driver, waiting) */ \
@@ -818,7 +775,7 @@ extern "C"
 	/* A game controller's state as if pad nPad sent it (0: unplugged) */ \
 	X (void, md_test_pad_push, (unsigned nPad, const md_pad_state *pState)) \
 	X (void, md_test_engine, (int nTG, char *pDump, unsigned nSize))	/* TG 0: effects */ \
-	/* A TG's last notes and controls applied, two words each (CDexedAdapter:: */ \
+	/* A TG's last notes and controls applied, two words each (CTGEvents:: */ \
 	/* GetApplied): the event, and the frame it applied at. Returns how many */ \
 	/* were applied in all. */ \
 	X (unsigned, md_test_tg_applied, (unsigned nTG, uint32_t *pOut, unsigned nMax)) \
@@ -831,37 +788,6 @@ extern "C"
 	X (int, md_test_midi_gen, (const char *pDevice, unsigned nPeriodMs, unsigned nCount)) \
 	/* Clock and data levels to a controls encoder, as its pins would */ \
 	X (void, md_test_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData)) \
-	/* For the tests: one block (64 samples) of an operator's kernel (msfa: */ \
-	/* FmOpKernel), wave nWave (0: the sine) at nAmount and nWidth (the */ \
-	/* noise wave's), with table nSlot (0: none), from nPhase by nFreq */ \
-	/* (1 << 24 a cycle) at gain nGain (1 << 24: full), modulated by pIn */ \
-	/* (64 values; NULL: none), into pOut. The noise goes on from call to */ \
-	/* call (one state, seeded at boot). */ \
-	X (void, md_test_op_kernel, (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, const int32_t *pIn, int nPhase, int nFreq, int nGain, int32_t *pOut)) \
-	/* ... and of its feedback kernel, at a cycle a block and full gain, from */ \
-	/* feedback state pFb (2 samples) with shift nShift */ \
-	X (void, md_test_op_kernel_fb, (unsigned nWave, unsigned nAmount, unsigned nWidth, int nSlot, int nShift, int32_t *pFb, int32_t *pOut)) \
-	/* The synth's cost (tests/hw/synthbench.lua): an engine of its own */ \
-	/* (Dexed, nEngine: 0 msfa, 1 mki, 2 opl) playing voice pVoice (156 */ \
-	/* bytes) as nNotes notes from 36, nBlocks blocks of 64 frames after a */ \
-	/* warm-up. Returns the microseconds; *pHash: the output's hash. nRate */ \
-	/* must be the system's sample rate: Dexed sets the EGs' and LFOs' */ \
-	/* rates for every engine (0: none run). nOver: its oversampling (0: */ \
-	/* the system's) */ \
-	X (unsigned, md_test_synth_bench, (const uint8_t *pVoice, unsigned nNotes, unsigned nEngine, unsigned nBlocks, unsigned nRate, unsigned nOver, uint32_t *pHash)) \
-	/* The quick path for the DX7's algorithms (audio/fm_fast.h) against the */ \
-	/* engine's own render: a random voice, notes and changes made from nSeed */ \
-	/* (algorithm nSeed % 32 + 1), nCalls calls of 1-4 blocks, played both */ \
-	/* ways. Returns how many calls' samples differ (0: none; ~0: not run); */ \
-	/* *pHash: the output's hash */ \
-	X (unsigned, md_test_quick_notes, (unsigned nSeed, unsigned nCalls, unsigned nRate, unsigned nOver, uint32_t *pHash)) \
-	/* The TG filter's cost (tests/hw/filterbench.lua): a filter of its own */ \
-	/* (Synth_Dexed's PluginFx) in mode nMode (0 classic, 1 svf, 2 ladder; */ \
-	/* 3: the overdrive alone, at nDrive dB, 0-40) */ \
-	/* at cutoff and resonance 0-99 (cutoff 99: the classic's bypass), drive */ \
-	/* 0-99, output or poles nOut, over nBlocks blocks of 64 frames of noise. */ \
-	/* Returns the microseconds; *pHash: the output's hash */ \
-	X (unsigned, md_test_filter_bench, (unsigned nMode, unsigned nCutoff, unsigned nReso, unsigned nDrive, unsigned nOut, unsigned nBlocks, uint32_t *pHash)) \
 	/* The HDMI console in tests: bHold 1 keeps the log's lines off the */ \
 	/* panes (only md_test_screen_line's reach them), 0 lets them in */ \
 	/* again; md_test_screen_line: a log line (nSeverity 0 panic .. 4 */ \
@@ -915,7 +841,7 @@ public:
 	static void SetSynthesizer (CMiniDexed *pSynthesizer);
 	static CMiniDexed *GetSynthesizer (void);	// (0 before it is set)
 	static unsigned GetTGEventsDropped (void);	// (md_ev_dropped's)
-	static volatile bool &TGEndLost (void);		// (CDexedAdapter::EndLost)
+	static volatile bool &TGEndLost (void);		// (CTGEvents::EndLost)
 
 	// The display md_lcd_write() writes to; set before the synthesizer is,
 	// so that the boot screen can be drawn by Lua

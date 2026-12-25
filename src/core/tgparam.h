@@ -19,7 +19,8 @@
 //
 // The parameters of a tone generator (TG): one row each. CSynthEngine::
 // SetTGParam clamps a value to the row's range, traces it ("<name> tg=N
-// v=V"), stores it and applies it to the engine (CSynthEngine::ApplyTGParam).
+// v=V"), stores it and applies it (CSynthEngine::ApplyTGParam: the volume, pan, sends, delay
+// and polyphony itself, the rest to the TG's synth, CToneGenerator::ApplyParam).
 // A name is the setting's path in a performance file (lua/perffile.lua), so
 // Lua (md_tg_param_info) binds each setting to its row by name: a setting
 // with no row of its name is bound by hand in lua/synth.lua. The range is
@@ -38,6 +39,8 @@
 #ifndef _tgparam_h
 #define _tgparam_h
 
+#include "coreparams.h"
+
 #define TG_CONTROLLER(X, id, name, pitch)						\
 	X (id##Range,	name ".range",	   0, 99, 99,	 1)	\
 	X (id##Pitch,	name ".pitch",	   0, 1,  pitch, 1)	\
@@ -50,8 +53,6 @@
 	X (Pan,		"pan",		0,	127,	64,	1)	\
 	X (ReverbSend,	"reverb_send",	0,	99,	50,	1)	\
 	X (Detune,	"detune",	-99,	99,	0,	1)	\
-	X (Cutoff,	"cutoff",	0,	99,	99,	1)	\
-	X (Resonance,	"resonance",	0,	99,	0,	1)	\
 	X (PitchBend,	"pitch_bend",	-8192,	8191,	0,	0) \
 	X (Mono,	"mono",		0,	1,	0,	1)	\
 	X (PitchBendRange, "pitch_bend.range",	0,	12,	2,	1)	\
@@ -70,34 +71,13 @@
 	/* slapback); the setting delay_ms (lua/synth.lua) is in ms */	\
 	X (Delay,	"delay",	0,	20000,	0,	1)	\
 	X (DelaySend,	"delay_send",	0,	99,	50,	1)	\
-	X (Compressor,	"compressor.enabled", 0,	1,	1,	1)	\
 	/* the most notes the TG plays at once; 0: engine.polyphony */	\
 	X (Polyphony,	"polyphony",	0,	64,	0,	1)	\
-	/* the phase a note's oscillators start at: 0 random (zero if the */ \
-	/* voice has key sync on), 1 zero (Dexed::setPhaseMode) */		\
-	X (Phase,	"phase",	0,	1,	0,	1)	\
-	/* the compressor's settings (Synth_Dexed's Compressor; the master */ \
-	/* compressor, audio/effect_compressor.h, has the same in finer */	\
-	/* steps): dB before it, the threshold in dBFS, the ratio (1: none), */ \
-	/* the attack and release in ms */					\
-	X (CompressorPreGain,	"compressor.pre_gain",	-24,	24,	0,	1) \
-	X (CompressorThreshold,	"compressor.threshold",	-60,	0,	-20,	1) \
-	X (CompressorRatio,	"compressor.ratio",	1,	20,	5,	1)	\
-	X (CompressorAttack,	"compressor.attack",	1,	1000,	5,	1)	\
-	X (CompressorRelease,	"compressor.release",	10,	5000,	200,	1) \
 	/* the portamento switch (CC 65): off, no glide whatever the time; */ \
 	/* on again at Reset All Controllers */				\
 	X (PortaSwitch,	"portamento.switch",	0,	1,	1,	0)	\
-	/* the filter's mode: 0 classic, 1 the nonlinear SVF, 2 the ladder; */ \
-	/* its drive (0: linear); the SVF's output (lowpass, bandpass, */	\
-	/* highpass, notch); the ladder's poles (-6 dB an octave each) */	\
-	X (FilterMode,	"filter.mode",	0,	2,	0,	1)	\
-	X (FilterDrive,	"filter.drive",	0,	99,	0,	1)	\
-	X (FilterOutput, "filter.output", 0,	3,	0,	1)	\
-	X (FilterPoles,	"filter.poles",	1,	4,	4,	1)	\
-	/* the overdrive on the TG's notes, before the volume and the */	\
-	/* filter, in dB (0: off) */						\
-	X (Overdrive,	"overdrive",	0,	60,	0,	1)
+	/* the synth core's own (its coreparams.h) */			\
+	CORE_TG_PARAMETERS (X)
 
 enum TTGParam
 {

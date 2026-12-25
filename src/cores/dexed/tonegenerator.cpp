@@ -1,0 +1,225 @@
+//
+// tonegenerator.cpp (the core dexed)
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+
+#include "tonegenerator.h"
+#include "synthengine.h"		// (BuildWaveTable)
+#include "tgparam.h"
+#include "common.h"
+#include "trace.h"
+#include "fm_core.h"
+#include "fm_op_kernel.h"
+#include <stdio.h>
+#include <math.h>
+
+// A modulation source's target as the engine has it (bit 0 pitch, 1
+// amplitude, 2 EG bias), from its three switches (from nPitch on)
+unsigned CToneGenerator::TargetBits (const float *pApplied, unsigned nPitch) const
+{
+	return   (pApplied[nPitch] >= 0.5f ? 1 : 0)
+	       | (pApplied[nPitch + 1] >= 0.5f ? 2 : 0)
+	       | (pApplied[nPitch + 2] >= 0.5f ? 4 : 0);
+}
+
+void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
+{
+	const float fValue = pApplied[nParam];
+	int nValue = (int) lrintf (fValue);
+	switch (nParam)
+	{
+	case TGParamCompressor:	setCompressor (nValue != 0);				return;
+	case TGParamCompressorPreGain: case TGParamCompressorThreshold:
+	case TGParamCompressorRatio: case TGParamCompressorAttack: case TGParamCompressorRelease:
+		setCompressorParameters (pApplied[TGParamCompressorPreGain],
+					      pApplied[TGParamCompressorThreshold],
+					      pApplied[TGParamCompressorRatio],
+					      pApplied[TGParamCompressorAttack] / 1000.0f,
+					      pApplied[TGParamCompressorRelease] / 1000.0f);
+		return;
+	case TGParamDetune:	setMasterTune ((int8_t) nValue);		return;
+	case TGParamCutoff:	setFilterCutoff (fValue / 99.0f);		return;
+	case TGParamResonance:	setFilterResonance (fValue / 99.0f);	return;
+	case TGParamFilterMode:	setFilterMode ((uint8_t) nValue);		return;
+	case TGParamFilterDrive: setFilterDrive (fValue / 99.0f);		return;
+	case TGParamFilterOutput: setFilterOutput ((uint8_t) nValue);	return;
+	case TGParamFilterPoles: setFilterPoles ((uint8_t) nValue);	return;
+	case TGParamOverdrive:	setOverdrive (fValue);			return;
+	case TGParamPitchBend:	setPitchbend ((int16_t) nValue);		return;
+	case TGParamPhase:	setPhaseMode ((uint8_t) nValue);		return;
+	case TGParamMono:
+		setMonoMode (nValue);
+		doRefreshVoice ();
+		return;
+	case TGParamPitchBendRange:	setPitchbendRange (nValue);	break;
+	case TGParamPitchBendStep:	setPitchbendStep (nValue);		break;
+	case TGParamPortaMode:		setPortamentoMode (nValue);	break;
+	case TGParamPortaGliss:		setPortamentoGlissando (nValue);	break;
+	case TGParamPortaTime:		setPortamentoTime (nValue);	break;
+	case TGParamPortaSwitch:	setPortamentoSwitch (nValue != 0);	break;
+	case TGParamMWRange:	setMWController (nValue, getModWheelTarget (), 0);	 break;
+	case TGParamFCRange:	setFCController (nValue, getFootControllerTarget (), 0); break;
+	case TGParamBCRange:	setBCController (nValue, getBreathControllerTarget (), 0); break;
+	case TGParamATRange:	setATController (nValue, getAftertouchTarget (), 0);	 break;
+	// a target's switches (pitch, amplitude, EG bias) as the engine's bits
+	case TGParamMWPitch: case TGParamMWAmplitude: case TGParamMWEGBias:
+		setModWheelTarget (TargetBits (pApplied, TGParamMWPitch));		break;
+	case TGParamFCPitch: case TGParamFCAmplitude: case TGParamFCEGBias:
+		setFootControllerTarget (TargetBits (pApplied, TGParamFCPitch));	break;
+	case TGParamBCPitch: case TGParamBCAmplitude: case TGParamBCEGBias:
+		setBreathControllerTarget (TargetBits (pApplied, TGParamBCPitch));	break;
+	case TGParamATPitch: case TGParamATAmplitude: case TGParamATEGBias:
+		setAftertouchTarget (TargetBits (pApplied, TGParamATPitch));		break;
+	default:
+		return;
+	}
+	ControllersRefreshNow ();	// the controllers: after each change
+}
+
+// The operators' amounts (a wave's: added to the voice's) and levels (steps of 0.75 dB)
+const CToneGenerator::TCurveTarget CToneGenerator::CurveTarget[CurveTargets] =
+{
+	{"op1.amount", -99.0f, 99.0f}, {"op2.amount", -99.0f, 99.0f}, {"op3.amount", -99.0f, 99.0f},
+	{"op4.amount", -99.0f, 99.0f}, {"op5.amount", -99.0f, 99.0f}, {"op6.amount", -99.0f, 99.0f},
+	{"op1.gain", -99.0f, 99.0f}, {"op2.gain", -99.0f, 99.0f}, {"op3.gain", -99.0f, 99.0f},
+	{"op4.gain", -99.0f, 99.0f}, {"op5.gain", -99.0f, 99.0f}, {"op6.gain", -99.0f, 99.0f},
+};
+
+void CToneGenerator::ApplyCurveTarget (unsigned n, float fValue)
+{
+	int nValue = (int) lrintf (fValue);
+	if (n < 6) setOpAmountOffset ((uint8_t) n, nValue);
+	else setOpGain ((uint8_t) (n - 6), nValue);
+}
+
+float CToneGenerator::GetCurveTarget (unsigned n)
+{
+	return n < 6 ? getOpAmountOffset ((uint8_t) n) : getOpGain ((uint8_t) (n - 6));
+}
+
+unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
+{
+	return snprintf (pBuffer, nSize,
+		  "gain %d pb %u %u mw %u %u fc %u %u bc %u %u at %u %u tune %d porta %u %u %u"
+		  " mono %d filter %d %d comp %d transpose %u",
+		  Micro (getGain ()), getPitchbendRange (), getPitchbendStep (),
+		  getModWheelRange (), getModWheelTarget (),
+		  getFootControllerRange (), getFootControllerTarget (),
+		  getBreathControllerRange (), getBreathControllerTarget (),
+		  getAftertouchRange (), getAftertouchTarget (),
+		  getMasterTune (), getPortamentoMode (), getPortamentoGlissando (),
+		  getPortamentoTime (), getMonoMode (),
+		  Micro (getFilterCutoff ()), Micro (getFilterResonance ()),
+		  getCompressor (), getVoiceDataElement (144));
+}
+
+// The largest value of each byte of a voice (the DX7's VCED order: OP6
+// first, 21 bytes an operator; the algorithm up to 127: 33-128 are a
+// script's, md_algorithm_set). The engine checks none of them: an
+// algorithm above 127 indexes past its table of algorithms (and its signal
+// buffers), a feedback above 7 shifts by a negative count. Every voice
+// byte comes in through LoadVoice or WriteVoice, which hold to these, and
+// Lua reads them (md_voice_byte_max: lua/voices.lua's Max). 0 past the voice.
+uint8_t CToneGenerator::VoiceByteMax (unsigned nOffset)
+{
+	static const uint8_t OpMax[21] =
+	{
+		99, 99, 99, 99,	99, 99, 99, 99,	// EG rates, levels
+		99, 99, 99, 3, 3,		// breakpoint, depths, curves
+		7, 3, 7, 99, 1, 31, 99, 14	// rate scaling, AMS, KVS, level,
+						// mode, coarse, fine, detune
+	};
+	static const uint8_t VoiceMax[] =
+	{
+		99, 99, 99, 99, 99, 99, 99, 99,	// 126: pitch EG rates, levels
+		FmCore::Algorithms - 1, 7, 1,	// 134: algorithm, feedback, osc sync
+		99, 99, 99, 99, 1, 5, 7,	// 137: LFO speed .. wave, pitch mod sens
+		48				// 144: transpose
+	};
+
+	if (nOffset < 126)
+	{
+		return OpMax[nOffset % 21];
+	}
+	if (nOffset < 145)
+	{
+		return VoiceMax[nOffset - 126];
+	}
+	if (nOffset < NUM_VOICE_PARAMETERS)
+	{
+		return 127;		// the name; 155, the operators on (unused)
+	}
+	return 0;
+}
+
+static uint8_t VoiceByte (unsigned nOffset, uint8_t uchValue)
+{
+	uint8_t uchMax = CToneGenerator::VoiceByteMax (nOffset);
+	return uchValue < uchMax ? uchValue : uchMax;
+}
+
+void CToneGenerator::LoadVoice (const uint8_t *pVoice)
+{
+	uint8_t Voice[NUM_VOICE_PARAMETERS];
+	for (unsigned i = 0; i < NUM_VOICE_PARAMETERS; i++)
+	{
+		Voice[i] = VoiceByte (i, pVoice[i]);
+	}
+	loadVoiceParameters (Voice);
+	resetOpExt ();
+	SetOPMask (0b111111);
+}
+
+// For saving a performance. Dexed loads only the
+// first 155 and never sets the last, so it would be whatever the heap held.
+void CToneGenerator::GetVoice (uint8_t *pVoice)
+{
+	getVoiceData (pVoice);
+	pVoice[NUM_VOICE_PARAMETERS - 1] = 0;
+}
+
+void CToneGenerator::WriteVoice (unsigned nOffset, const uint8_t *pData, unsigned nSize)
+{
+	for (unsigned i = 0; i < nSize && nOffset + i < NUM_VOICE_PARAMETERS; i++)
+	{
+		setVoiceDataElement (nOffset + i, VoiceByte (nOffset + i, pData[i]));
+	}
+}
+
+void CToneGenerator::SetOPMask (uint8_t uchOPMask)
+{
+	TRACE (TraceSynth, "op_mask tg=%u mask=%u", m_nTG + 1, (unsigned) uchOPMask);
+
+	setOPAll (uchOPMask);
+}
+
+bool CToneGenerator::BuildWaveTable (CSynthEngine *pEngine, int nSlot, const float *pAmps,
+				     const float *pPhases, unsigned nCount)
+{
+	// (the active TGs: the others are never made, and never render)
+	for (unsigned nTG = 0; nTG < pEngine->GetToneGenerators (); nTG++)
+	{
+		CToneGenerator *pTG = pEngine->GetTG (nTG);
+		for (uint8_t nOp = 0; nOp < 6; nOp++)
+		{
+			if (pTG->getOpTable (nOp) == nSlot || pTG->getOpTable2 (nOp) == nSlot) return false;
+		}
+	}
+	return nCount <= (unsigned) FmOpKernel::MaxHarmonics
+	       && FmOpKernel::build_table (nSlot, pAmps, pPhases, (int) nCount);
+}

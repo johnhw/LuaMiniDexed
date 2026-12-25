@@ -23,8 +23,6 @@
 //
 #include "luaapi.h"
 #include "minidexed.h"
-#include "fm_op_kernel.h"
-#include "fm_core.h"
 #include "mididevice.h"
 #include "midiparser.h"
 #include "effect_param.h"
@@ -58,7 +56,7 @@ unsigned CLuaAPI::GetTGEventsDropped (void)
 
 volatile bool &CLuaAPI::TGEndLost (void)
 {
-	return CDexedAdapter::EndLost ();
+	return CToneGenerator::EndLost ();
 }
 
 // The number of active tone generators (0 before the synthesizer exists)
@@ -146,7 +144,7 @@ int md_midi_send (const char *pDevice, const uint8_t *pMessage,
 }
 
 // The keys need no guard against a panic from a MIDI IRQ (CMiniDexed::
-// Panic): the TG's event queue masks IRQs itself (CDexedAdapter::Event),
+// Panic): the TG's event queue masks IRQs itself (CTGEvents::Event),
 // and the keys' pitches (CSynthEngine::m_nKeyPitch) are the main loop's.
 void md_tg_keydown (unsigned nTG, int nNote, unsigned nVelocity)
 {
@@ -170,7 +168,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagLog", TEffectParameter::FlagLog},
 		{"CurveMaxPoints", CCurves::MaxPoints},
-		{"BlockFrames", _N_},		// (Synth_Dexed's: a TG renders whole blocks)
+		{"BlockFrames", CToneGenerator::BlockFrames},	// (a TG renders whole blocks)
 		{"MaxPads", CGamePad::MaxPads},
 		{"PaletteSize", CScreenConsole::Colours},
 		{"ScreenMaxText", CScreenConsole::MaxText},
@@ -337,12 +335,6 @@ void md_tg_midi_channel (unsigned nTG, int nValue)
 	}
 }
 
-void md_tg_op_mask (unsigned nTG, unsigned nMask)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG)) s_pEngine->SetOPMask ((uint8_t) nMask, nTG);
-}
-
 // nIndex: the slot, from 1 (0 becomes no slot)
 int md_control_encoder (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)
 {
@@ -379,134 +371,6 @@ int md_test_tg_note_logfreq (unsigned nTG, unsigned nNote)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
 	return s_pSynth != 0 ? s_pEngine->GetNoteLogFreq (nTG, nNote) : 0;
-}
-
-void md_tg_voice_get (unsigned nTG, uint8_t *pVoice)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG) && pVoice != 0) s_pEngine->GetVoice (nTG, pVoice);
-}
-
-void md_tg_voice_load (unsigned nTG, const uint8_t *pVoice)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG) && pVoice != 0) s_pEngine->LoadVoice (pVoice, nTG);
-}
-
-void md_tg_voice_write (unsigned nTG, unsigned nOffset, const uint8_t *pData, unsigned nSize)
-{
-	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (ValidTG (nTG) && pData != 0) s_pEngine->WriteVoice (nOffset, pData, nSize, nTG);
-}
-
-unsigned md_voice_byte_max (unsigned nOffset)
-{
-	return CSynthEngine::VoiceByteMax (nOffset);
-}
-
-// nOp counts from 1 as the TGs do (OP1..OP6)
-void md_tg_op_ext_set (unsigned nTG, unsigned nOp, const uint8_t *pExt)
-{
-	nTG--;
-	if (ValidTG (nTG) && pExt != 0) s_pEngine->SetOpExt (nTG, nOp - 1, pExt);
-}
-
-void md_tg_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt)
-{
-	nTG--;
-	if (pExt == 0) return;
-	if (ValidTG (nTG)) s_pEngine->GetOpExt (nTG, nOp - 1, pExt);
-	else memset (pExt, 0, OP_EXT_SIZE);
-}
-
-unsigned md_op_ext_max (unsigned nField)
-{
-	return Dexed::getOpExtMax ((uint8_t) (nField < 256 ? nField : 255));
-}
-
-int md_algorithm_set (unsigned n, const uint8_t *pProgram, unsigned nBytes)
-{
-	if (n < 33 || n > FmCore::Algorithms) return 0;
-	if (pProgram == 0) return FmCore::set_extended ((int) n - 1, 0) ? 1 : 0;
-	if (nBytes < 1) return 0;
-	FmCore::ExtAlgorithm a;
-	memset (&a, 0, sizeof a);
-	a.steps = pProgram[0];
-	if (a.steps < 1 || a.steps > 6 || nBytes != 1 + 18u * a.steps) return 0;
-	for (unsigned i = 0; i < a.steps; i++)
-	{
-		const uint8_t *p = pProgram + 1 + 18 * i;
-		FmCore::ExtStep &st = a.step[i];
-		st.n = p[0], st.loop = p[1], st.level = p[2];
-		st.trim = (int8_t) ((int) p[3] - 8);
-		st.out = p[4], st.fresh = p[5];
-		memcpy (st.ops, p + 6, 6);
-		memcpy (st.in, p + 12, 6);
-	}
-	return FmCore::set_extended ((int) n - 1, &a) ? 1 : 0;
-}
-
-void md_key_curve_set (unsigned nCurve, const int8_t *pCurve)
-{
-	// (read at note on, on the audio cores: a curve half set plays a
-	// note or two of both, as a voice edited while it plays)
-	dx7_key_curve_set ((int) (nCurve <= DX7_KEY_CURVES ? nCurve : 0), pCurve);
-}
-
-double md_tx81z_freq (const uint8_t *pExt)
-{
-	return pExt != 0 ? tx81z_freq_value (pExt) : 0.0;
-}
-
-// Table slots count from 1, as Lua counts; 0 is none (the engine's -1)
-int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount)
-{
-	if (s_pSynth == 0 || pAmps == 0 || nSlot < 1 || nSlot > (int) FmOpKernel::TableSlots)
-	{
-		return 0;
-	}
-	return s_pEngine->BuildWaveTable (nSlot - 1, pAmps, pPhases, nCount) ? 1 : 0;
-}
-
-unsigned md_wave_table_slots (void)
-{
-	return FmOpKernel::TableSlots;
-}
-
-void md_tg_op_table_set (unsigned nTG, unsigned nOp, int nSlot)
-{
-	nTG--;
-	if (ValidTG (nTG)) s_pEngine->SetOpTable (nTG, nOp - 1, nSlot > 0 ? nSlot - 1 : -1);
-}
-
-int md_tg_op_table_get (unsigned nTG, unsigned nOp)
-{
-	nTG--;
-	return ValidTG (nTG) ? s_pEngine->GetOpTable (nTG, nOp - 1) + 1 : 0;
-}
-
-void md_tg_op_table2_set (unsigned nTG, unsigned nOp, int nSlot)
-{
-	nTG--;
-	if (ValidTG (nTG)) s_pEngine->SetOpTable2 (nTG, nOp - 1, nSlot > 0 ? nSlot - 1 : -1);
-}
-
-int md_tg_op_table2_get (unsigned nTG, unsigned nOp)
-{
-	nTG--;
-	return ValidTG (nTG) ? s_pEngine->GetOpTable2 (nTG, nOp - 1) + 1 : 0;
-}
-
-void md_tg_op_amount_offset (unsigned nTG, unsigned nOp, int nOffset)
-{
-	nTG--;
-	if (ValidTG (nTG)) s_pEngine->SetOpAmountOffset (nTG, nOp - 1, nOffset);
-}
-
-void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain)
-{
-	nTG--;
-	if (ValidTG (nTG)) s_pEngine->SetOpGain (nTG, nOp - 1, nGain);
 }
 
 // Curves: slots count from 1, and TGs (0: none, a target that is not a

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Writes fm_fast_loops.S, the inner loops of fm_fast.h (FastUnit::play and the
-feedback chains), at build time (Synth_Dexed.mk). Usage: fm_fast_loops.py OUT
+feedback chains), at build time (core.mk). Usage: fm_fast_loops.py OUT
 
 What it writes, and why it is generated:
 
