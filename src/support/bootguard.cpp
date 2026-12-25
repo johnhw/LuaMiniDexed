@@ -110,8 +110,11 @@ static volatile bool s_bWatching = false;	// the boot's watchdog runs (till Run 
 
 static void Terminate (void)
 {
-	// (std::bad_alloc and the like: logged, then the halt reboots)
-	CLogger::Get ()->Write ("main", LogPanic, "C++ terminate (out of memory?)");
+	// (std::bad_alloc and the like: logged, then the halt reboots. Without
+	// allocating: a Write would fail again here, and the reason be lost)
+	static const char Reason[] = "C++ terminate (out of memory?)";
+	strcpy (g_LastPanic, Reason);
+	CLogger::Get ()->WriteNoAlloc ("main", LogPanic, Reason);
 	halt ();
 }
 

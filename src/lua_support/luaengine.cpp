@@ -113,6 +113,8 @@ static long long s_nLuaBytes = 0;	// (the new state's first blocks, not counted
 					//  in sizes, can take it a little below 0)
 static size_t s_nMemoryLimit = 0;
 static unsigned s_nRefused = 0;	// refused at the limit or the reserve
+static unsigned s_nCollectedAt = 0;	// CollectAll's last end, in us
+static unsigned s_nCollectWait = 0;	// and how long till the next, near the limit
 
 // The heap's block size for nSize, or 0 if it is too big
 static size_t BlockSize (size_t nSize)
@@ -247,6 +249,25 @@ void CLuaEngine::SetMemoryLimit (unsigned nMB)
 	LOGNOTE ("Lua may use %u MB", (unsigned) (s_nMemoryLimit / (1024 * 1024)));
 }
 
+// Everything Lua can do without is freed, which it does not try by itself when a
+// block is refused. True if that made room: a quarter of the limit
+bool CLuaEngine::CollectAll (void)
+{
+	if (m_nCollectRef == LUA_NOREF) return false;
+	const unsigned nStart = CTimer::GetClockTicks ();
+	lua_rawgeti (m_pState, LUA_REGISTRYINDEX, m_nCollectRef);
+	if (lua_pcall (m_pState, 0, 0, 0) != 0)		// (no Call: its message takes memory)
+	{
+		lua_pop (m_pState, 1);
+		return false;
+	}
+	// (20 times as long as it took: a script may keep that much for good)
+	s_nCollectedAt = CTimer::GetClockTicks ();
+	s_nCollectWait = (s_nCollectedAt - nStart) * 20;
+	if (s_nCollectWait < 200000) s_nCollectWait = 200000;
+	return s_nLuaBytes < (long long) (s_nMemoryLimit / 4 * 3);
+}
+
 // The collector's pause: Lua's memory after a cycle, in percent of what the
 // last one left, at which the next begins
 static const int StartPause = 1000;
@@ -280,6 +301,7 @@ CLuaEngine::CLuaEngine (void)
 	m_bLate (false),
 	m_nStops (0),
 	m_nStoppedTicks (0),
+	m_nCollectRef (LUA_NOREF),
 	m_ResetRequest (ResetNone),
 	m_bRebootRequest (false),
 	m_nWatchScale (1)
@@ -334,6 +356,7 @@ bool CLuaEngine::Initialize (void)
 	}
 	lua_setallocf (m_pState, LimitedAlloc, pParam);
 	s_nRefused = 0;
+	s_nCollectWait = 0;
 
 	lua_atpanic (m_pState, Panic);
 
@@ -342,6 +365,8 @@ bool CLuaEngine::Initialize (void)
 	lua_gc (m_pState, LUA_GCSETPAUSE, StartPause);
 
 	luaL_openlibs (m_pState);
+	lua_getglobal (m_pState, "collectgarbage");
+	m_nCollectRef = luaL_ref (m_pState, LUA_REGISTRYINDEX);
 
 	lua_getglobal (m_pState, "debug");
 	lua_getfield (m_pState, -1, "traceback");
@@ -541,9 +566,28 @@ void CLuaEngine::Tick (void)
 
 	lua_rawgeti (m_pState, LUA_REGISTRYINDEX, m_nTickRef);
 
+	const unsigned nRefused = s_nRefused;
 	BeginWatch (1);
 	bool bOK = Call (0);
 	EndWatch ();
+
+	// Refused memory in this pass (a script that took all it could): what is
+	// garbage by now is freed, and if that makes room it goes on, as after a
+	// stop. Three passes in a row that end so: Lua needs more than there is.
+	// Near the limit it is freed too, now and then, before anything is
+	// refused (the collector's own cycle would begin past it)
+	const bool bHungry = s_nRefused != nRefused;
+	const bool bNear =    s_nLuaBytes > (long long) (s_nMemoryLimit / 4 * 3)
+			   && CTimer::GetClockTicks () - s_nCollectedAt > s_nCollectWait;
+	if ((bHungry || bNear) && CollectAll () && !bOK && ++m_nHungryTicks < 3)
+	{
+		LOGWARN ("main.tick() ran out of memory; it goes on");
+		BeginWatch (1);
+		CallFunction ("main", "interrupted", 0, 0);
+		EndWatch ();
+
+		return;
+	}
 
 	if (!bOK)
 	{
@@ -571,7 +615,7 @@ void CLuaEngine::Tick (void)
 	}
 	else
 	{
-		m_nStoppedTicks = 0;
+		m_nStoppedTicks = m_nHungryTicks = 0;
 	}
 }
 
@@ -625,7 +669,8 @@ bool CLuaEngine::Restart (bool bSafe)
 	}
 	m_nTickRef = LUA_NOREF;
 	m_bTickFailed = false;
-	m_nStoppedTicks = 0;
+	m_nStoppedTicks = m_nHungryTicks = 0;
+	m_nCollectRef = LUA_NOREF;
 	m_bSafe = bSafe;
 	// The watchdog on again: the old state's "watchdog off" (the console's,
 	// for a long test) must not outlive it, nor the loop it let run

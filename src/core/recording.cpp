@@ -18,7 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "recording.h"
-#include <circle/memory.h>
+#include "arena.h"
 #include <circle/timer.h>
 #include <circle/logger.h>
 #include <circle/synchronize.h>
@@ -50,12 +50,6 @@ CRecording::CRecording (void)
 
 size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserveBytes)
 {
-	// (below it Lua is refused every new block: CLuaEngine's MemoryReserve)
-	static const size_t MinReserveBytes = 64 * 1024 * 1024;
-	if (nReserveBytes < MinReserveBytes)
-	{
-		nReserveBytes = MinReserveBytes;
-	}
 	if (   m_Recorder.GetState () == CRecorder::StateRecording || IsSaving ()
 	    || nChannels == 0)
 	{
@@ -69,39 +63,31 @@ size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserve
 		m_pStaging = new (std::nothrow) uint8_t[StagingBytes];
 	}
 
-	// The block there if it will do, else a new one, from the heap with the
-	// room (above 1 GB on a Pi 4 with more, else below), leaving the reserve
-	size_t nFrameBytes = nChannels * sizeof (float);
+	// The block there, if it is the size; else it goes back (the recorder is stopped, and
+	// the audio core has seen it), and one is taken, as large as there is room for
+	const size_t nFrameBytes = nChannels * sizeof (float);
 	size_t nWant = nFrames * nFrameBytes;
-	if (nWant > m_nBufferBytes)
+	if (nWant != m_nBufferBytes)
 	{
-		CMemorySystem *pMemory = CMemorySystem::Get ();
-		size_t nHigh = pMemory->GetHeapFreeSpace (HEAP_HIGH);
-		size_t nLow = pMemory->GetHeapFreeSpace (HEAP_LOW);
-		int nHeap = nHigh > nLow ? HEAP_HIGH : HEAP_LOW;
-		size_t nFree = nHigh > nLow ? nHigh : nLow;
-		size_t nRoom = nFree > nReserveBytes ? nFree - nReserveBytes : 0;
+		CArena &rArena = CArena::Large ();
+		m_Recorder.SetBuffer (0, 0, 0);
+		rArena.Free (m_pBuffer);
+		m_nBufferBytes = 0;
+		const size_t nLargest = rArena.GetLargest ();
+		const size_t nRoom = nLargest > nReserveBytes ? nLargest - nReserveBytes : 0;
 		if (nWant > nRoom)
 		{
 			nWant = nRoom / nFrameBytes * nFrameBytes;
 		}
-		float *pBuffer = nWant > m_nBufferBytes		// (else no better than the one there)
-			? (float *) CMemorySystem::HeapAllocate (nWant, nHeap) : 0;
-		if (pBuffer != 0)
+		m_pBuffer = (float *) rArena.Allocate (nWant);
+		if (m_pBuffer != 0)
 		{
-			if (m_pBuffer != 0)
-			{
-				LOGNOTE ("%u MB set aside before is lost (the heap keeps no blocks this large)",
-					 (unsigned) (m_nBufferBytes >> 20));
-			}
-			m_pBuffer = pBuffer;
 			m_nBufferBytes = nWant;
-			LOGNOTE ("%u MB for recording (%s 1 GB)", (unsigned) (nWant >> 20),
-				 nHeap == HEAP_HIGH ? "above" : "below");
+			LOGNOTE ("%u MB for recording", (unsigned) (nWant >> 20));
 		}
-		else if (nWant > m_nBufferBytes)
+		else if (nFrames != 0)
 		{
-			LOGWARN ("No memory for %u MB", (unsigned) (nWant >> 20));
+			LOGWARN ("No memory for %u MB", (unsigned) (nFrames * nFrameBytes >> 20));
 		}
 	}
 	m_Recorder.SetBuffer (m_pBuffer, m_nBufferBytes / nFrameBytes, nChannels);

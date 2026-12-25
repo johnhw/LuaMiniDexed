@@ -46,9 +46,8 @@ public:
 	~CRecorder (void);
 
 	// The main loop's (core 0). The buffer: pBuffer of nFrames frames of
-	// nChannels floats, the caller's, kept until SetBuffer again (the heap
-	// does not take blocks this large back: the caller keeps one for the
-	// kernel's life). Only while not recording; what was held is forgotten.
+	// nChannels floats, the caller's, kept until SetBuffer again. Only while
+	// not recording; what was held is forgotten.
 	void SetBuffer (float *pBuffer, size_t nFrames, unsigned nChannels);
 	size_t GetCapacity (void) const		{ return m_nCapacity; }
 	unsigned GetChannels (void) const	{ return m_nChannels; }

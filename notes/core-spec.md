@@ -142,7 +142,7 @@ same commit as they are, and the tests find what breaks. The DX7 needs all of th
 1. **`prepare`**, in the main loop and in steps, as a performance loads: the files read into memory, and what is made of them. No lock, nothing in the audio path, and the notes go on.
 2. **The voice** as any other, once it is ready: `LoadVoiceParams`, and a pointer to what was prepared.
 
-What the TG had stays until no note plays it, and is freed in the main loop; TGs with the same file share it. A file that is not there, or no memory for it: the name is kept, and said, as a script's wave
+What the TG had stays until no note plays it, and is freed in the main loop; TGs with the same file share it. Its memory is not the heap's (`memory.md`). A file that is not there, or no memory for it: the name is kept, and said, as a script's wave
 is now. The DX7's wave tables work so already (`BuildWaveTable` refuses a slot that is playing). Whole samples in memory come first; reading them as they play is another matter, not planned.
 
 **What a user configures**, in a section of `minidexed.lua` as everything else is, with no code:
@@ -363,10 +363,11 @@ to choose, and the test plays what it has. The square is tested with 3 notes and
    What nothing uses yet is refused by the checker as planned, until its step: `tg`, `live`, `settings`, `code`, `controllers`, the kinds `string` and `data`, `log`. A core's
    record comes with the first core that is not a draft.
 3. **Groups in the host's menus**; the menus by place, not by the text shown, and only the controls that a core `uses`.
-4. **A SID-like toy core**, written from the guide alone.
+4. **A SID core, with reSID** (`engines.md`), written from the guide alone. `chip`, 6581 or 8580, is the first TG setting of a core.
 5. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
 6. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.
    The answer to the Identity Request needs none of this, and may go into `main` at any time.
+   After the merge, or beside it: **a sampler, with TinySoundFont** (`engines.md`, `memory.md`): `prepare`, and stereo TGs. Neither changes a file or a description there is.
 7. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
 
 The SID comes before the DX7, not last as in the first plan: what it shows is cheaper to change then.

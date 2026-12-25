@@ -141,7 +141,7 @@
 	{"path": "record.patch", "kind": "bool", "default": true, "comment": "with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was)"},
 	{"path": "record.save_on_stop", "kind": "bool", "default": true, "comment": "once: a stop saves at once"},
 	{"path": "record.abort_on_panic", "kind": "bool", "default": true, "comment": "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept"},
-	{"path": "record.reserve_mb", "kind": "number", "default": 96, "comment": "MB of memory left for everything else when the recording's is set aside", "min": 64, "max": 4096},
+	{"path": "record.reserve_mb", "kind": "number", "default": 0, "comment": "MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside", "min": 0, "max": 4096},
 	{"path": "display.type", "kind": "choice", "default": "none", "comment": "none, hd44780, ssd1306 or st7789", "choices": ["none", "hd44780", "ssd1306", "st7789"]},
 	{"path": "display.columns", "kind": "number", "comment": "nil: the display's (config.DisplaySizes): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", "min": 1, "max": 40},
 	{"path": "display.rows", "kind": "number", "comment": "nil: 2 (an SSD1306: a row per 16 pixels)", "min": 1, "max": 8},

@@ -135,6 +135,7 @@ public:
 	lua_State *GetState (void)	{ return m_pState; }
 
 private:
+	bool CollectAll (void);
 	bool Call (int nArgs, int nResults = 0);	// pcall with traceback, logs errors
 
 	static int SDSearcher (lua_State *L);
@@ -201,6 +202,8 @@ private:
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick
 	unsigned m_nStoppedTicks;		// ticks in a row the watchdog stopped
+	unsigned m_nHungryTicks = 0;	// ... that ran out of memory
+	int m_nCollectRef;		// collectgarbage, to call when there is no memory
 	volatile TResetRequest m_ResetRequest;
 	volatile bool m_bRebootRequest;
 	static void (*s_pHardwareKick) (void);

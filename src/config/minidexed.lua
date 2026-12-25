@@ -208,7 +208,7 @@ record = {
   patch = true,           -- with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was)
   save_on_stop = true,    -- once: a stop saves at once
   abort_on_panic = true,  -- a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept
-  reserve_mb = 96,        -- 64 to 4096; MB of memory left for everything else when the recording's is set aside
+  reserve_mb = 0,         -- 0 to 4096; MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside
 }
 
 -- Display: which one, its size in characters, what it shows; its own settings are in the section of its type

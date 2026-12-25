@@ -115,8 +115,9 @@ what a file means) is Lua's.
   the network and the console carry over. The engine keeps its state through it, so
   `synth.boot` puts every TG setting back at its default before the start-up performance
   (which may not load).
-- Lua's memory is capped below C++'s heap (both are below 1 GB, whatever the Pi has);
-  running out restarts the Pi cleanly.
+- **Memory is in two parts** (`memory.md`): large blocks (recordings, samples) have one of their own, and cannot take
+  from the rest. Lua's is capped below C++'s heap; a script that runs out is refused, its garbage is freed, and the
+  synth goes on.
 - A file saved or uploaded takes the old one's place in one step (`f_replace`,
   `upstream_patches.md`): a power cut leaves the old one or the new. A reboot asked for waits
   for the FTP server's write in progress.

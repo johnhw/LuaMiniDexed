@@ -29,8 +29,8 @@ measured.
 
 - It copies the mix as floats, before the DAC's conversion, with left and right as they are
   meant. There is no lock: core 0 reads the position after a barrier.
-- **The buffer is allocated once and kept.** Circle's heap never reuses a block above 512 KB,
-  so turning recording off does not free it.
+- **The buffer is a block of the memory for large blocks** (`memory.md`): another length gives it back and
+  takes another, and turning recording off frees it.
 - `source = "dry"` takes the TGs' mix before the effects, at the master volume, in stereo only.
 - Stereo float is 23 MB a minute. WAV's 4 GB limit is about 2.9 hours.
 

@@ -94,6 +94,8 @@ private:
 	// md_loop_stats (luaapi.h): the main loop's times (core 0 only)
 	md_loop_info	m_LoopStats;
 
+	static void SplitMemory (unsigned nLuaMB);
+
 	static CKernel *s_pThis;
 };
 

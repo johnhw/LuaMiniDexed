@@ -253,7 +253,7 @@ M.schema = {
   { "record.patch",                     "bool",   true,         "with each WAV, the performance as it was when recording started, as a performance file beside it (0001.lua: load it to play as it was)" },
   { "record.save_on_stop",              "bool",   true,         "once: a stop saves at once" },
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
-  { "record.reserve_mb",                "number", 96,           "MB of memory left for everything else when the recording's is set aside", min = 64, max = 4096 },
+  { "record.reserve_mb",                "number", 0,            "MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside", min = 0, max = 4096 },
 
   { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
   { "display.columns",                  "number", nil,          "nil: the display's (config.DisplaySizes): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },

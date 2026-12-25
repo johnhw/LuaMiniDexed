@@ -225,7 +225,8 @@ function M.configure(cfg)
   memory_key = key
   if settings.mode == "off" then
     recmidi.stop()
-    native.md_record_clear()            -- (the memory stays set aside: Circle keeps it)
+    native.md_record_clear()
+    native.md_record_alloc(0, 0)        -- (its memory, for others)
     native.md_record_configure(0, 0)
     changed("off")
     return

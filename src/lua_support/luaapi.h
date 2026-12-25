@@ -775,6 +775,8 @@ extern "C"
 	/* A Circle task that panics (0), or runs out of stack (1): a halt, */ \
 	/* its hook followed by 3 s of Yields (as the card's driver, waiting) */ \
 	X (void, md_test_task_fail, (int bStack)) \
+	/* The heap below 1 GB used up for good, but for nLeaveKB. Returns the KB left */ \
+	X (unsigned, md_test_use_memory, (unsigned nLeaveKB)) \
 	/* A Circle task that reads the USB drive "umsd1" until that fails, */ \
 	/* as FTP's does a file there: 1 if there is one */ \
 	X (int, md_test_usb_reader, (void)) \

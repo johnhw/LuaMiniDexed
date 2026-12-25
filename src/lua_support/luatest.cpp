@@ -26,6 +26,7 @@
 #include "minidexed.h"
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
+#include <circle/memory.h>
 #ifdef ARM_ALLOW_MULTI_CORE
 #include <circle/multicore.h>
 #endif
@@ -127,6 +128,20 @@ public:
 private:
 	bool m_bStack;
 };
+
+unsigned md_test_use_memory (unsigned nLeaveKB)
+{
+	CMemorySystem *pMemory = CMemorySystem::Get ();
+	const size_t nLeave = (size_t) nLeaveKB << 10;
+	for (size_t nBlock = 16 << 20; nBlock >= 64; nBlock /= 4)
+	{
+		while (pMemory->GetHeapFreeSpace (HEAP_LOW) > nLeave + nBlock + 1024)
+		{
+			if (CMemorySystem::HeapAllocate (nBlock, HEAP_LOW) == 0) break;
+		}
+	}
+	return (unsigned) (pMemory->GetHeapFreeSpace (HEAP_LOW) >> 10);
+}
 
 void md_test_task_fail (int bStack)
 {

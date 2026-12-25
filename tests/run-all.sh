@@ -56,6 +56,7 @@ run gpio "$TESTS/run-gpio.sh"
 run debug "$TESTS/run-debug.sh"
 run bootguard "$TESTS/run-bootguard.sh"
 run readonly "$TESTS/run-readonly.sh"
+run memory "$TESTS/run-memory.sh"
 run usbdrive "$TESTS/run-usbdrive.sh"
 run usbmidi "$TESTS/run-usbmidi.sh"
 

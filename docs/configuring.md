@@ -1143,7 +1143,7 @@ record.midi = "both"          -- the MIDI file: in (what came in), out (what eac
 record.patch = true           -- the performance at the start, beside each WAV
 record.save_on_stop = true    -- once: a stop saves at once
 record.abort_on_panic = true  -- a MIDI panic stops a save
-record.reserve_mb = 96        -- memory left for everything else
+record.reserve_mb = 0         -- MB of the memory for large blocks left for others
 ```
 
 - **once** records from a start until a stop, then saves (or until the memory is full).
@@ -1302,7 +1302,7 @@ These settings set how the system recovers when something goes wrong:
 | `lua.watchdog_stop` | Stops Lua code that runs longer than this (ms), up to 10000. Whatever it is (0 too), one pass of the main loop's Lua that runs over 10 s is stopped (the hard stop). At least 100, or 0 |
 | `lua.watchdog_reboot` | Reboots if Lua is stuck this long (s); 0: never |
 | `lua.watchdog_hardware` | The chip's watchdog restarts the Pi if the main loop stops this long (s), for a hang outside Lua (in C++, a driver), or if no audio is written for 3 s; 0: off; else 5 to 15. Read at boot; off in QEMU |
-| `lua.memory_limit` | The most memory Lua may use (MB); 0: all but 64 MB of the heap. Past it a script gets "not enough memory" and, if Lua stops, it is reset; one block (a table's values, a string) may be up to 16 MB |
+| `lua.memory_limit` | The most memory Lua may use (MB); 0: about 190. More is taken from the memory for recordings (and a synth core's samples), which have all but 256 MB, or what is above 1 GB if that is more. Past it a script gets "not enough memory", its garbage is freed and Lua goes on; if it cannot, it is reset; one block (a table's values, a string) may be up to 16 MB |
 | `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped |
 | `lua.restore_modules` | `true`: at boot, write the built-in modules missing from `SD:/lua/` there, as copies to edit (files already there are kept) |
 | `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |

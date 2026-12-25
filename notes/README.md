@@ -13,6 +13,8 @@ to do?** `open.md`.
 | `divorce.md` | the synth core apart from the rest: what was found, the partition, decisions (how a core is written: `src/cores/README.md`) |
 | `core-spec.md` | a synth core described by one file of data (the DX7's is to come), so that cores and the host upgrade apart; what other plugin formats teach; what may never change |
 | `synth.md` | what the engine has beyond a DX7, and the design of what comes next |
+| `memory.md` | the memory in two parts, for large blocks and for the rest; what happens when one is full |
+| `engines.md` | the synth cores to come, a SID (reSID) and a sampler (TinySoundFont): the choice, what they cost, what a damaged file does |
 | `waves.md` | the operator waves and TX81Z features (the code cites its section numbers) |
 | `oversampling.md` | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | `hdmi.md` | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |

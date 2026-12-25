@@ -18,12 +18,14 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "kernel.h"
+#include "arena.h"
 #include "bootguard.h"
 #include "bootmode.h"
 #include "bootmark.h"
 #include "luaapi.h"
 #include "gpio.h"
 #include <circle/logger.h>
+#include <circle/memory.h>
 #include <circle/synchronize.h>
 #include <circle/gpiopin.h>
 #include <circle/timer.h>
@@ -78,6 +80,37 @@ CKernel::CKernel (void)
 CKernel::~CKernel(void)
 {
 	s_pThis = 0;
+}
+
+// The memory in two, once: the heap keeps 256 MB of what is free now for Lua, the network
+// and all else, and the rest is for large blocks (CArena::Large: recordings, samples). On
+// a Pi with more than 1 GB, those have what is above it, if that is more. The heap gives
+// memory from its start upwards, so one block taken from it is all that the split needs.
+// nLuaMB: lua.memory_limit; Lua then leaves 64 MB of the heap (CLuaEngine)
+void CKernel::SplitMemory (unsigned nLuaMB)
+{
+	const size_t MB = 1024 * 1024;
+	size_t nKeep = 256 * MB;
+	if (nLuaMB != 0 && (nLuaMB + 64) * MB > nKeep)
+	{
+		nKeep = (nLuaMB + 64) * MB;
+	}
+	CMemorySystem *pMemory = CMemorySystem::Get ();
+	const size_t nLow = pMemory->GetHeapFreeSpace (HEAP_LOW);
+	const size_t nHigh = pMemory->GetHeapFreeSpace (HEAP_HIGH);
+	if (nKeep > nLow / 3 * 2)			// (a Pi with little)
+	{
+		nKeep = nLow / 3 * 2;
+	}
+	const bool bHigh = nHigh > nLow - nKeep;
+	size_t nLarge = (bHigh ? nHigh - MB : nLow - nKeep) / MB * MB;
+	if (nLarge > 4095 * MB)				// (a heap block's size is 32 bits)
+	{
+		nLarge = 4095 * MB;
+	}
+	CArena::Large ().Setup (CMemorySystem::HeapAllocate (nLarge, bHigh ? HEAP_HIGH : HEAP_LOW), nLarge);
+	LOGNOTE ("%u MB for large blocks (%s 1 GB), %u MB for the rest", (unsigned) (CArena::Large ().GetSize () / MB),
+		 bHigh ? "above" : "below", (unsigned) (pMemory->GetHeapFreeSpace (HEAP_LOW) / MB));
 }
 
 bool CKernel::Initialize (void)
@@ -256,6 +289,7 @@ bool CKernel::Initialize (void)
 	CLuaAPI::SetSynthesizer (m_pDexed);
 	CFaultLED::Configure (m_Config.GetFaultLEDPin (), m_Config.GetFaultLEDHold (),
 			      m_Config.GetFaultLEDActiveLow ());
+	SplitMemory (m_Config.GetLuaMemoryLimit ());
 	CLuaEngine::SetMemoryLimit (m_Config.GetLuaMemoryLimit ());
 	BootMark ("synth");
 	m_nLuaStartTicks = CTimer::GetClockTicks ();

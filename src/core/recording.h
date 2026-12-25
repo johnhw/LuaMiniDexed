@@ -59,12 +59,10 @@ public:
 	CRecorder *GetRecorder (void)		{ return &m_Recorder; }
 	CEventLog *GetEventLog (void)		{ return &m_EventLog; }	// (what the TGs were given)
 
-	// The memory for nFrames frames of nChannels, leaving nReserveBytes of
-	// the heap free for everything else; less if there is not that much.
-	// The block is kept for the kernel's life (Circle's heap does not take
-	// blocks this large back): one large enough already is used again, a
-	// larger one is a new block (the old is lost). Only while not
-	// recording or saving. The frames given (0: none).
+	// The memory for nFrames frames of nChannels, out of that for large
+	// blocks (CArena::Large), leaving nReserveBytes of it for others; less
+	// if there is not that much. 0 frames: what it had is given back. Only
+	// while not recording or saving. The frames given (0: none).
 	size_t Allocate (unsigned nChannels, size_t nFrames, size_t nReserveBytes);
 
 	// Begins writing what the recorder holds (it is stopped first) to
