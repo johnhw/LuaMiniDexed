@@ -8,9 +8,10 @@
 -- It takes about a minute, and ends with "notelag done". The core sampler: soundfonts on the
 -- card whose names begin with notelag (large ones) are read as the notes play.
 -- It changes voices and plays: reset afterwards.
-local config, json = require "config", require "json"
+local ffi, config, json = require "ffi", require "config", require "json"
 local main, midi, native = require "main", require "midi", require "native"
 local performance, remote, sched = require "performance", require "remote", require "sched"
+local scripts = require "scripts"
 local core, synth = require "synthcore", require "synth"
 
 local Every = 10                        -- ms between the notes (a timer's tick)
@@ -20,6 +21,11 @@ local tgs = native.md_tg_count()
 local fonts = {}                        -- the banks of the soundfonts for this
 for b = 1, core.MaxBank do
   if synth.bank_valid(b) and synth.bank_name(b):match("^notelag%d$") then fonts[#fonts + 1] = b end
+end
+
+-- As a patch editor asks (scripts.lua's GET)
+local function get(what)
+  scripts.sysex("ttyS1", ffi.new("uint8_t[7]", { 0xF0, 0x7D, 0x4D, 0x44, scripts.Commands.get, what, 0xF7 }), 7, 0)
 end
 
 -- { what, seconds, how often (ms), fn(count) }
@@ -34,7 +40,8 @@ local Tests = {
   end },
   { "the performance loaded", 6, 1500, function() performance.reload() end },
   { "the performance written to the card", 6, 1500, function() performance.export(Scratch) end },
-  { "its description asked for", 5, 1000, function() json.encode(remote.description()) end },
+  { "its description asked for over MIDI", 5, 1000, function() get(1) end },
+  { "the performance asked for over MIDI", 5, 1500, function() get(0) end },
   { "every value watched over MIDI", 5, 2000, function()
     local all = {}
     for tg = 1, tgs do all[tg] = "tg" .. tg .. "." end

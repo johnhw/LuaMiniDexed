@@ -3,7 +3,8 @@
 The aim: another synth core (a quad SID, say) dropped in where the DX7 engine is, with the
 hardware, MIDI, scripts, modulation, network, screen, menus and recording kept as they are.
 Done on 25 December 2026, from lua-1.6. This is what was found, what was decided and what came of
-it. **How a core is written is in `src/cores/README.md`.**
+it, on that day: **what a core is now, and how one is written, is in `src/cores/README.md`**; why its description is
+as it is, in `core-spec.md`.
 
 ## What was found
 
@@ -80,28 +81,16 @@ Decisions, and why:
 in-kernel test `core` runs in every suite; `tests/run-core.sh` builds and plays the other core
 before a release.
 
-## The surgery, for a quad SID
+## Another core
 
-1. Copy `src/cores/square`. A TG becomes a SID (or four): `Render` runs the emulation, or writes
-   the registers of real chips and gives silence.
-2. **The voice** is a patch: three oscillators' waves, widths and envelopes, the filter, and its
-   routing. Its fields go in `core.lua`, with a bank of patches; the voice editor's menus follow
-   from them.
-3. **Polyphony:** a SID has three voices. `MaxVoices` must stay `CConfig::MaxNotes` (64), but
-   `SetVoices` may keep to fewer; the voice stealing is the core's.
-4. **Registers** are written at 50 to 1000 Hz on a C64. A block here is 64 frames (750 Hz), which is
-   where `RenderEvents` puts the notes.
-5. **Its own parameters** (cutoff, resonance, filter mode, ring modulation) are rows of
-   `coreparams.h` and `TGRows`: then MIDI learn, the matrix, curves, the menus and the files
-   have them with nothing more to write.
-6. **Real chips** are hardware the host does not know: a core may use Circle (GPIO, SPI) from
-   `tonegenerator.cpp`, but what waits must not be in `Render`.
+`src/cores/README.md` says how one is written. The steps that were here, for a quad SID, were from before a core was described by data
+(`core-spec.md`); the SID there is now is `src/cores/sid`.
 
 ## The patch editor
 
 Its page is built from the schema, so most of it follows the core by itself. What is the DX7's is in
-`patch_editor/site/js/core/` (`core.js` says what the rest uses) and `wasm/core_dexed.cpp`. Not
-done, as there is no second core's editor to try it with:
+`patch_editor/site/js/core/` (`core.js` says what the rest uses) and `wasm/core_dexed.cpp`. Other cores have the
+live page (`live.html`), made of what the synth says it has. Not done, so that this page is the DX7's:
 
 - `tools/export-editor-schema.lua` writes the DX7's voice fields, waves and extension.
 - `layout.json` names its tabs and groups, and `ui/patch.js` lists `.syx` banks.

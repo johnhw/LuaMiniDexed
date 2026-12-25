@@ -92,6 +92,23 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
   in 131 s with none lost. (`run cmd/latency.cmd` on the console.)
 - **Main-loop steps** of 10-25 ms remain: a sector written, a performance parsed, a bank
   listed, a voice bank's first read. Notes wait for them; not heard as a problem.
+- **How long a note waits while something else is done** (`tests/hw/notelag.lua`, 25 December 2026, a Pi 4 with 32 TGs, a
+  note on or off every 10 ms, µs; the audio was never late):
+
+  | | DX7: mean | 99% under | the most | sampler: mean | 99% under | the most |
+  |---|---|---|---|---|---|---|
+  | nothing else | 45 | 100 | 203 | 82 | 1,000 | 1,254 |
+  | a voice loaded every 20 ms | 45 | 100 | 93 | 74 | 1,000 | 1,101 |
+  | a voice on all 32 TGs, 4 times a second | 44 | 100 | 95 | 150 | 1,000 | 22,183 (one note) |
+  | a performance loaded | 99 | 2,000 | 5,924 | 236 | 5,000 | 25,351 |
+  | a performance written to the card | 433 | 10,000 | 13,651 | 438 | 10,000 | 15,380 |
+  | the description asked for over MIDI | 68 | 250 | 1,715 | 80 | 1,000 | 4,047 |
+  | the performance asked for over MIDI | 171 | 5,000 | 11,831 | 144 | 2,000 | 8,540 |
+  | every value of 32 TGs watched | 149 | 500 | 16,622 | 123 | 1,000 | 13,443 |
+  | 17 MB of soundfont read | | | | 739 | 5,000 | 5,588 |
+
+  The texts asked for over MIDI, and an exported performance, are made 2 ms a pass (`scripts.lua`, `make_on`). At once they took
+  10 ms (the description; a note waited up to 44) and 50 to 100 ms (the performance): at 100 ms a note on is skipped (`lua.late_note`).
 - **Boot:** below.
 - **Lua's memory** is steady at 2-4 MB over a night. Each of a full card's 376 performances
   loads in 120 ms or less.

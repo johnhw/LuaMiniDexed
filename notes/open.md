@@ -56,7 +56,7 @@ done; the commit says how. How things came to be is in `history.md`.
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
-- **Main-loop steps** of 10-25 ms remain, and notes wait for them (`performance.md`).
+- **Main-loop steps** of 10-25 ms remain, and notes wait for them (`performance.md` has what each costs): the card's writes, a performance parsed.
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.

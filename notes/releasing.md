@@ -56,7 +56,9 @@ BRANCH below: now `main`):
         DAC together, with no dropouts. (lua-1.5: what needs a PC keyboard, the
         menus, the console and the paging, and the monitor's sound were not checked,
         for want of a keyboard and speakers there.)
-   `tests/run-core.sh` too: the other synth core still builds and plays (`src/cores/README.md`).
+   **Every synth core**, in QEMU: `for c in dexed square sid sampler; do SYNTH_CORE=$c tests/run-core.sh; done`
+   (`src/cores/README.md`). None may say `FAILED`. A core that is a `draft` is promised nothing but this; one that is released
+   (no longer a draft) also needs, on the Pi, `chunkbench.lua`, `notelag.lua` and the notes under the CPU guard, and its voices heard.
 4. **Every Pi model builds:** `tools/build-hw-all.sh ~/build/MiniDexed` (after syncing the
    clone). The QEMU suite builds only the Pi 3's kernel and the hardware pass the Pi 4's;
    the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).

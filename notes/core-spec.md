@@ -1,4 +1,4 @@
-# A synth core described by data (proposed)
+# A synth core described by data
 
 The aim: a core is **one Lua file that says what it is and what it can do**, with its own private Lua
 and C++ behind it, and a core or the host can be upgraded without the other.
@@ -9,7 +9,10 @@ one they have, in `minidexed.lua`, and it must go on playing whatever they write
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
 comparison with the project's own goals (section 11). **Steps 1 to 7 of the order of work are built** (section 10): the
 description, its check and its files, its menus, four cores with it (`square`, `sid`, `sampler` and the DX7's, `dexed`), and the synth asked over MIDI, with a page of the
-patch editor made of what it answers. What each step showed is in section 10 too. The merge is a plan. The review of the `divorce` branch that led here is at the end.
+patch editor made of what it answers. What each step showed is in section 10 too. What is left is the merge.
+
+**This is why it is so. What a core has to do now is in `src/cores/README.md`:** where the two differ, that is right, and section 10 says what was built in
+another way than planned. The kind `data`, `pack` and `settings` in section 4 are not built. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
 
@@ -362,7 +365,7 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 **A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
 to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
 
-**Not tried:** `data` for the C++, the requests over MIDI, the editor.
+**Not tried:** `data` for the C++.
 
 ## 10. The order of work
 
@@ -441,10 +444,19 @@ cores have (`dx7menus.lua` takes it out, so that the menu is lua-1.6's).
 | settings in `minidexed.lua`, and what is only moved (the wheel, `opN.gain`) | refused: a script can do that. Voices as whole tables too: a performance is sent for that |
 
 **On a Pi 4, over a 5-pin MIDI cable** (25 December 2026): a value set and answered 49 ms; the description (22 KB) 10 s, once, as its hash says whether the copy kept is right; a TG's
-282 values 7 s, then what changes. To make the description holds the main loop up 12 ms (a performance's text: 23), and a watch takes 0.1 ms of each 10 ms. With QEMU's USB: 16 ms, 0.6 s, 1.4 s.
+282 values 7 s, then what changes. To make the description took 12 ms of the main loop at once (now 2 ms a pass: below), and a watch takes 0.1 ms of each 10 ms. With QEMU's USB: 16 ms, 0.6 s, 1.4 s.
 
 **On the editor.** The plan was the description from the Pi in place of the editor's list. The editor plays the DX7's engine in the browser and works with no Pi, so its
 list stays (`schema.json`). What asks is a page of its own, with no engine and no parameter of any core in it: a new core has an editor on the day it plays.
+
+**An outside review of the branch** (25 December 2026) agreed with the design, and with leaving it at that: no more is made general before a core needs it. What it changed:
+
+| It said | So |
+|---|---|
+| a card's `core.lua` can change what a value means: the names of a choice in another order gave the C++ another wave, with no word | tried, and true. Worse: a copy from before a parameter came gave the engine 0 for it (the SID's filter shut), and another core's stopped Lua's first start. Now what a value means is the kernel's alone (`corespec.unlike`) |
+| the record should see every core | it does (`tools/released.lua`): a core is refused until it is in it from the day it is no draft. A changed CC and a factory voice moved are said, not refused, as section 6 has it |
+| how long notes wait should be measured, as the audio is | `tests/hw/notelag.lua`. Loading a soundfont is right (6 ms at the most). The texts sent over MIDI were not: 50 to 100 ms with 32 TGs, now 2 ms a pass |
+| an editor that has never heard of a core | it is there (step 7), and is now tried with all four (`tests/run-core.sh`) |
 
 ## 11. Does it follow the project's goals?
 

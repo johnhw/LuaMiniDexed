@@ -10,6 +10,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **A wave whose script is not loaded** is in Problems, with the name of the wave: it plays as a sine until the script is there.
 - **MIDI learn** keeps a CC learnt for something that is not there now, until you learn that CC again or forget it.
 - **The synth asked over MIDI.** A program can ask MiniDexed what parameters it has, read and set them by name, and be told of each change as it is made ([Using Lua](using_lua.md#asking-the-synth-over-midi)). `tools/lua-sysex.py` does it from the command line.
+- **Notes no longer wait** while the patch editor gets a performance from the Pi, or one is exported: with 32 TGs they could wait a tenth of a second.
 - **MIDI:** MiniDexed answers the standard Identity Request, so that an editor or a DAW can find which port it is on, and its version ([configuring.md](configuring.md#identity-request)).
 
 ## lua-1.6 (since lua-1.5)

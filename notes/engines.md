@@ -1,8 +1,8 @@
 # Two engines: a SID and a sampler
 
 There are four synth cores (`core-spec.md`, section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
-a SID with **reSID** (`src/cores/sid`); a sampler with **TinySoundFont** (`src/cores/sampler`). Read and timed on 25 December 2026. The trial is on the branch
-`engines-trial`, which is not to be merged.
+a SID with **reSID** (`src/cores/sid`); a sampler with **TinySoundFont** (`src/cores/sampler`). Read and timed on 25 December 2026. (The first timings were of a
+trial with both engines in the DX7's kernel, the branch `engines-trial`: not the cores, and never to be merged.)
 
 ## The choice
 

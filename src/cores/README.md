@@ -151,13 +151,26 @@ compiler says what is missing; `square/tonegenerator.h` has all of it. What it c
 | `CurveTarget`, `CurveTargets` | what a curve or a modulation route may move at audio rate that is no parameter of the voice or the TG (the DX7's `op3.gain`) |
 | `ClearSound` | a sample that was no number came out: forget it (filters, delays) |
 
-**Real time:** `Render` runs on three cores with a chunk of 64 frames in under 1.3 ms for every
-TG. No memory, no log, no waiting. What a note-on needs may be worked out in `OnKeyDown`,
-which mostly runs on core 0.
+### Real time
+
+Two things can come late, and are measured apart: the **audio**, which has a chunk's time for every TG together
+(2.7 ms for 128 frames at 48 kHz, on three cores), and the **notes**, which wait for the main loop's pass on core 0.
+
+| Where | What a core keeps to |
+|---|---|
+| `Render`, and all that is called under the lock (`OnKeyDown`, `OnVoiceParam`, `StartNote` ...) | no memory taken or given back, no file, no log, no waiting. Work that has a bound, whatever the values: a voice from a file may have any. What costs more than a few µs is worked out once, not in each note or block |
+| the lock, `m_SpinLock` | held by `Render` for its own TG and by core 0 for one change. Core 0 waits while the TG renders, so nothing slow is done with it held, on either side |
+| the main loop (`code`, `coreapi.cpp`) | a step of 1 or 2 ms, then the next pass: notes wait for it. A file is read by `lists`' `open`, `step` and `close` (`src/lua/prepare.lua`), 16 KB a pass |
+| what a note sounds with (a file's memory, a table) | stays until neither a TG nor a note has it: `close` says false until then. It is never freed in `Render` |
+| no memory, no file, a value that is wrong | the TG goes on with what it had, or with what is in the kernel. It is said once, and the name is kept |
+| too many notes | `SetVoices` gives fewer, and takes them away without a click. The CPU guard asks for it |
+
+On a Pi: `tests/hw/chunkbench.lua` (what the notes cost) and `tests/hw/notelag.lua` (how long a note waits while voices,
+performances and files are loaded).
 
 ## What every core must do
 
-`tests/run-core.sh` checks it (`tests/lua/core.lua`): a note sounds, at its pitch, and ends;
+`tests/run-core.sh` checks it (`tests/lua/core.lua`, `remote.lua`; the patch editor's live page asks it too): a note sounds, at its pitch, and ends;
 the pedals hold it; a panic silences it; a program change, a voice parameter, a curve and the
 menus work; a performance saved and loaded gives the same voice; no fault is logged. It plays no
 more notes than the core has, and holds it only to the controls that its `uses` lists.
