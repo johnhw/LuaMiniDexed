@@ -38,6 +38,8 @@
 --                             only, the one named only); before anything
 --                             reads a setting to keep or step it, or sets it
 --                             (synth.settle)
+--   modmatrix.setting(t, tg)  the setting of a target (targets.find's) moved at control
+--                             rate now, which goes on moving; nil if it is not
 --
 -- A route: { source = "mod_wheel", target = "cutoff", depth = 0.4, tg = 1 }
 --   source   what moves it, 0 to 1 unless said:
@@ -615,6 +617,14 @@ function M.settle(tg, name)
   end
 end
 synth.settle = M.settle
+
+-- The setting of target t (of TG tg, or nil) while a route moves it in steps, with no settle:
+-- it goes on moving. nil if none moves it now: its value is the setting
+function M.setting(t, tg)
+  if stepped == 0 then return nil end
+  local x = targets[tg and t.name .. "@" .. tg or t.path]
+  if x and not x.slot and x.written ~= nil and x.t.get(tg) == x.written then return x.base end
+end
 
 ---------------------------------------------------------------------------
 -- Routes and LFOs

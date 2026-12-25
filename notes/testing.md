@@ -37,6 +37,7 @@ on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
 | `tools/deploy.py` | files over FTP: `kernel`, or `try` for a Pi nobody can power-cycle (.233 always); `lua`, `get`, `put`, `put-dir`, `ls`, `rm`, `reboot` |
 | `tools/hwconsole.py send -t SECS CMD...` | the Lua console, over telnet or a serial adapter on GPIO14/15 (`logdev=ttyS1` in `cmdline.txt`) |
 | `tools/serialmidi.py -p PORT` | MIDI to the serial input through a USB serial adapter |
+| `tests/hw/midibridge.py SERIAL` | that adapter both ways, as MIDI over UDP on this computer, for `tools/lua-sysex.py` and `patch_editor/tests/live-pi.mjs` |
 | `tests/hw/run-hw.sh [NAME...]` | smoke, queue and the in-kernel tests, compared with QEMU's outputs (below); all of them take an hour |
 | `tests/hw/load.sh [TGS [NOTES]]` | the longest audio chunk with every note and effect on, against the time it plays for; each engine, wave, and a soak with FTP traffic. It needs `fast=true` in `cmdline.txt` |
 | `tests/hw/synthbench.lua` | the engine alone: ns a note, and a hash of its output (`performance.md`) |

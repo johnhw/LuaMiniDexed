@@ -25,7 +25,7 @@ QEMU's scripts are in `qemu/`, and the tests' in `tests/`.
 | `deploy.py` | files to and from the card over FTP; a kernel, also on trial (`try`) |
 | `hwconsole.py` | the Lua console, over a serial adapter or telnet |
 | `live.py` | live coding: scripts sent as they are saved |
-| `lua-sysex.py` | scripts and performances over MIDI SysEx |
+| `lua-sysex.py` | scripts and performances over MIDI SysEx; the synth's parameters listed, read, set and watched |
 | `osc.py` | OSC messages, and their answers |
 | `serialmidi.py` | MIDI to the serial input, through a USB serial adapter |
 | `syslogserver.py` | receives the Pi's log (`network.syslog`) |

@@ -18,6 +18,10 @@
 #   out KIND           from now on, transfers to the device: ok, stall, ioerror, hang
 #   unplug / plug      out, and in again (plug waits until it is configured)
 #   replug             out and in again at once (a knock on the plug)
+#   bridge PORT        from now on, what comes to this UDP port of 127.0.0.1 goes to
+#                      the host, a SysEx message a datagram, and what the host sends
+#                      goes back to where the last came from: MIDI both ways for a
+#                      program (tools/lua-sysex.py --port udp:127.0.0.1:PORT:OTHER)
 #
 # The log goes to stdout; it ends when QEMU goes.
 
@@ -50,6 +54,20 @@ class Gone(Exception):
 	pass
 
 
+# A SysEx message as USB MIDI event packets, and the bytes of such packets
+def packets(message):
+	out = b""
+	for i in range(0, len(message), 3):
+		part = message[i:i + 3]
+		out += bytes([4 if i + 3 < len(message) else 4 + len(part)]) + part.ljust(3, b"\0")
+	return out
+
+
+def plain(data):
+	count = {4: 3, 5: 1, 6: 2, 7: 3, 15: 1}
+	return b"".join(data[i + 1:i + 1 + count.get(data[i] & 15, 3)] for i in range(0, len(data) - 3, 4) if data[i])
+
+
 class Keyboard:
 	def __init__(self, server):
 		self.s = server.accept()[0]
@@ -59,6 +77,7 @@ class Keyboard:
 		self.out = 0			# the status of OUT transfers; None: never answered
 		self.hung = {}			# OUT transfers never answered: their endpoints
 		self.configured = False
+		self.heard = None		# called with what the host sends (bridge)
 		self.send(HELLO, 0, b"tests/usbmididev.py".ljust(64, b"\0") + struct.pack("<I", 0))
 
 	def send(self, kind, ident, data):
@@ -133,7 +152,10 @@ class Keyboard:
 			if ep & 0x80:
 				self.waiting.append(ident)
 			else:
-				print("out", data[8:].hex(), flush=True)
+				if self.heard:
+					self.heard(data[8:])
+				else:
+					print("out", data[8:].hex(), flush=True)
 				if self.out is None:
 					self.hung[ident] = ep
 				else:
@@ -168,6 +190,26 @@ class Keyboard:
 				self.packet(kind, ident, data)
 
 
+def bridge(k, port):
+	s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+	s.bind(("127.0.0.1", port))
+	s.setblocking(False)
+	to = None
+
+	def heard(data):
+		if to:
+			s.sendto(plain(data), to)
+	k.heard = heard
+	while True:
+		k.run(0.002)
+		try:
+			message, to = s.recvfrom(65536)
+		except BlockingIOError:
+			continue
+		data = packets(message)
+		k.queue += [data[i:i + 64] for i in range(0, len(data), 64)]
+
+
 class Log:
 	def __init__(self):
 		self.at = 0			# after what was found last
@@ -200,7 +242,7 @@ def main():
 			pass		# (it hung before the kernel ran: tests/run-qemu.sh tries again)
 	while steps:
 		step = steps.pop(0)
-		arg = steps.pop(0) if step in ("wait", "midi", "error", "out", "until") else None
+		arg = steps.pop(0) if step in ("wait", "midi", "error", "out", "until", "bridge") else None
 		print("step", step, arg or "", flush=True)
 		if step == "wait":
 			k.run(int(arg) / 1000)
@@ -223,6 +265,8 @@ def main():
 				k.unplug()
 			k.plug()
 			k.run(60, lambda: k.configured)
+		elif step == "bridge":
+			bridge(k, int(arg))
 		else:
 			sys.exit("unknown step " + step)
 	k.run(100000)

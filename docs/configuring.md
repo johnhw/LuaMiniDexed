@@ -1321,7 +1321,7 @@ These settings set how the system recovers when something goes wrong:
 | `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |
 | `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`) |
 | `lua.scripts` | `false`: don't load user scripts at boot |
-| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, and the performance asked for (`tools/lua-sysex.py`, the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
+| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, the performance asked for, and [values asked for and set by name](using_lua.md#asking-the-synth-over-midi) (`tools/lua-sysex.py`, the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |
 | `lua.live_sync` | Beats a script sent over FTP waits for: it loads at the next bar line (4: a 4/4 bar on `tempo`'s beat); 0: at once |
 | `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; `tools/live.py`) |

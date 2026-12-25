@@ -83,6 +83,7 @@ edit).
 | `perffile` | Performance files and performance banks (the Pi's format) |
 | `kept` | What a file has that is not understood here, kept for a save to put back |
 | `tgpresets` | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
+| `remote` | The synth asked over MIDI: what it has, its values by name, set and watched |
 | `perfjson` | Performances and TGs as JSON (the patch editor's exchange format) |
 | `json` | JSON text from Lua values and back |
 | `record` **S** | Recording the output to memory, and saving it as a WAV |

@@ -31,6 +31,8 @@
 --   menu.undo(), menu.redo()  the last change made through the menus back,
 --                            or again: true, or nil and why
 --   menu.undo_count(), menu.undo_clear()
+--   menu.put(path, v)        a target set from outside the menus as if in them, one step
+--                            to undo (v: as its set takes it): true, or nil and why
 --   menu.show_problems()     the boot's problems for a moment (below)
 --   menu.UndoSteps, menu.UndoRun   the steps kept (200); changes of one
 --                            item less than UndoRun ms apart are one step
@@ -323,7 +325,8 @@ end
 --     job itself: before_load).
 -- Steps of one kind on one item less than M.UndoRun apart are one. A
 -- performance loaded otherwise (MIDI, the console) clears the history;
--- CCs, OSC and scripts are not recorded. Undo and redo wait while a
+-- What is set over MIDI by name (remote.lua) is recorded as the menus' (M.put), its path
+-- the target's; CCs, OSC and scripts are not. Undo and redo wait while a
 -- performance the menus asked for is loading.
 
 M.UndoSteps = 200
@@ -362,9 +365,9 @@ end
 
 -- Notes a change about to be made to the item shown's value: before its
 -- number now, set its setter. Returns the step to note the value after in
--- (noted).
-local function note_value(before, set)
-  local path, now = M.path(), sched.now()
+-- (noted). at: what it is a change of, if not of the item shown (M.put)
+local function note_value(before, set, at)
+  local path, now = at or M.path(), sched.now()
   local step = joins(path, nil, now)
   if step then return step end
   step = { path = path, t = now, before = before, after = before, apply = set, new = true }
@@ -383,10 +386,10 @@ end
 
 -- Notes a change of a whole state about to be made (kind: a name, the
 -- same for each change a run joins): capture() the state now, apply(state)
--- to put one back
-local function note_whole(kind, capture, apply)
+-- to put one back (at: as note_value's)
+local function note_whole(kind, capture, apply, at)
   clear_redo()
-  local path, now = M.path(), sched.now()
+  local path, now = at or M.path(), sched.now()
   if joins(path, kind, now) then return end
   push { path = path, t = now, kind = kind, before = capture(), capture = capture, apply = apply }
 end
@@ -457,7 +460,7 @@ local function move(from, to, what)
   end
   step.t = 0                    -- (no step joins it)
   to[#to + 1] = step
-  M.go(step.path)               -- (to see what changed)
+  if step.path:sub(1, 1) == "/" then M.go(step.path) end        -- (to see what changed)
   return true
 end
 
@@ -572,19 +575,6 @@ end
 --   { t = the target, path, tg (all.: 1), p = its range (layout.range_of),
 --     get = its part's other parameters (an operator's), set = fn(v), undo = a source's }
 
--- A part's parameters (prefix: "op2."): get(name)
-local function part_getter(tg, prefix)
-  local paths = {}
-  return function(name)
-    local path = paths[name]
-    if not path then
-      path = prefix .. name
-      paths[name] = path
-    end
-    return S.voice_number(tg, path)
-  end
-end
-
 -- "all.": every TG's, undone as a whole state (each TG's value before is
 -- its own)
 local function undo_all(t)
@@ -626,7 +616,7 @@ local function bind(path)
   end
   local all = t.tg == "all"
   local e = { t = t, path = path, tg = all and 1 or t.tg, p = p }
-  if t.part then e.get = part_getter(e.tg, t.part.prefix) end
+  if t.part then e.get = D.part_getter(e.tg, t.part.prefix) end
   local part = t.kind == "voice" and S.voice_part((t.name:gsub("^voice%.", "")))
   if all then e.undo = undo_all(t)
   elseif part then e.undo = undo_part(e.tg, part) end
@@ -660,12 +650,10 @@ end
 
 -- r: the value of target e, now
 local function read(r, e)
-  local p, v = e.p, e.t.get(e.tg)
+  local v = e.t.get(e.tg)
   if v == nil then return nil end
-  if p.range then p = p.range(p, e.tg, e.t.part and e.t.part.n, e.get) end
-  v = D.to_number(p, v)
-  r.p, r.value, r.get = p, v, e.get
-  r.text = p.format and p.format(v, e.get) or tostring(v)
+  r.get = e.get
+  r.p, r.value, r.text = D.shown(e.p, e.t, e.tg, v, e.get)
   return r
 end
 
@@ -2071,6 +2059,43 @@ function M.set_value(v)
   set(v)
   if u then noted(u, v) end
   redraw()
+  return true
+end
+
+---------------------------------------------------------------------------
+-- Set from outside the menus (remote.lua)
+
+function M.put(path, v)
+  local t, why = targets.find(path)
+  if not t then return nil, why end
+  local tg, name = t.tg, t.name
+  if tg == "all" then return nil, path .. ": one TG at a time" end
+  if tg and (name == "voice" or name == "bank") then
+    if name == "bank" and not S.bank_valid(v) then return nil, ("bank %s: not on the card"):format(tostring(v)) end
+    local kind, capture, apply = voices_undo(tg)
+    note_whole(kind, capture, apply, path)
+    if name == "bank" then set_bank(tg, v)
+    else
+      S.set(tg, "voice", v)
+      midi.send_program(tg)
+    end
+    flush()
+    return true
+  end
+  if not D.range_of(t) then return t.set(tg, v) end     -- (a text: the devices it hears)
+  local e, step = bind(path), nil
+  S.settle(tg, name)
+  if e.undo then
+    local kind, capture, apply = e.undo()
+    note_whole(kind, capture, apply, path)
+  else
+    step = note_value(D.to_number(e.p, t.get(tg)), e.set, path)
+  end
+  local ok
+  ok, why = t.set(tg, v)
+  if step then noted(step, D.to_number(e.p, t.get(tg))) end
+  flush()
+  if not ok then return nil, why end
   return true
 end
 

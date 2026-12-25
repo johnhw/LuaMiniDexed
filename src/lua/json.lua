@@ -7,6 +7,7 @@
 --   json.encode(value, "\t")    indented, a list of numbers or strings on
 --                               one line
 --   json.decode(text)           the value, or nil and an error
+--   json.ascii(text)            JSON with what is not ASCII as \uXXXX (for MIDI: 7 bits)
 --   json.object(t)              t, marked as an object: written {} when
 --                               empty
 --
@@ -73,6 +74,21 @@ end
 
 function M.encode(v, indent)
   return encode(v, indent, "")
+end
+
+-- (what is no UTF-8 is a "?" in a box, U+FFFD)
+function M.ascii(text)
+  if not text:find("[\128-\255]") then return text end
+  return (text:gsub("[\128-\255][\128-\191]*", function(c)
+    local lead, n = c:byte(1), nil
+    local size = lead >= 0xF0 and 4 or lead >= 0xE0 and 3 or lead >= 0xC2 and 2 or 0
+    if size == 0 or size ~= #c then return "\\ufffd" end
+    n = lead % 2 ^ (7 - size)
+    for i = 2, size do n = n * 64 + c:byte(i) % 64 end
+    if n < 0x10000 then return ("\\u%04x"):format(n) end
+    n = n - 0x10000
+    return ("\\u%04x\\u%04x"):format(0xD800 + math.floor(n / 1024), 0xDC00 + n % 1024)
+  end))
 end
 
 -- Reading: a value at position i of s; returns it and the position after

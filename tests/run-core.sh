@@ -29,6 +29,7 @@ cat > "$OUT/core.cmd" <<'EOF'
 wait until 9000 require("main").settled
 lua print("CORE", require("synthcore").Name, require("performance").name(1), require("fault").problem_count)
 test core
+test remote
 trace midi on
 midi c0 01
 midi 90 45 64
@@ -47,9 +48,9 @@ wait 200
 lua print("CORERESET", (require("synth").voice_count(1)))
 quit 0
 EOF
-"$TESTS/run-qemu.sh" -t 120 "$OUT/core.cmd" > "$OUT/core-run.log" 2>&1 || { STATUS=1; tail -5 "$OUT/core-run.log"; }
+"$TESTS/run-qemu.sh" -t 170 "$OUT/core.cmd" > "$OUT/core-run.log" 2>&1 || { STATUS=1; tail -5 "$OUT/core-run.log"; }
 LOG=$OUT/core.log
-grep -a "test core: FAILED" "$LOG"
+grep -a "test core: FAILED\|test remote: FAILED" "$LOG"
 check "$CORE: it starts" "$LOG" "CORE	$CORE	Default"
 if [ "$CORE" != dexed ]; then
 	n=$(grep -ciE "synth_dexed|cores/dexed|Dx7Note|FmCore|FmOpKernel" "$REPO/src/kernel8.map")
@@ -58,6 +59,7 @@ if [ "$CORE" != dexed ]; then
 	grep -a "is not a TG setting" "$LOG" && { echo "core: $CORE: the default CCs: FAILED"; STATUS=1; }
 fi
 check "$CORE: what every core must do" "$LOG" "test core: PASS"
+check "$CORE: asked over MIDI" "$LOG" "test remote: PASS"
 check "$CORE: MIDI notes and programs" "$LOG" "COREPLAYS	1	true	true"
 check "$CORE: a performance saved" "$LOG" "CORESAVE	true"
 check "$CORE: and loaded" "$LOG" "CORELOAD	true"

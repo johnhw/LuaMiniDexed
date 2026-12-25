@@ -9,7 +9,7 @@
 # Usage: tests/run-all.sh [NAME...]   (after qemu/build.sh)
 #   NAME  only these, in the order given: smoke, queue, an in-kernel test
 #         (tests/lua/NAME.lua) or a suite (midi or run-midi: tests/run-midi.sh;
-#         run-welcome, as welcome is also an in-kernel test)
+#         run-welcome and run-remote, as there are in-kernel tests of those names)
 #
 . "$(dirname "$0")/lib.sh"
 
@@ -59,6 +59,7 @@ run readonly "$TESTS/run-readonly.sh"
 run memory "$TESTS/run-memory.sh"
 run usbdrive "$TESTS/run-usbdrive.sh"
 run usbmidi "$TESTS/run-usbmidi.sh"
+run remote "$TESTS/run-remote.sh"
 
 if [ ${#FAILED[@]} -eq 0 ]; then
 	echo "ALL PASSED"

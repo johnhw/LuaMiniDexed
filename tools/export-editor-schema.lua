@@ -17,7 +17,7 @@
 --   ext           an operator's extension's bytes (voices.lua's ExtFields):
 --                 size, and at: each field's offset by its name
 --   sysex         the Pi's upload protocol (scripts.lua): the header, the
---                 command numbers, the answers' statuses by name, and the
+--                 command numbers, what GET may ask for (texts), the answers' statuses by name, and the
 --                 largest script, performance and names it takes
 --
 -- Each field: { path, label, type, default, min, max, choices, values,
@@ -216,7 +216,7 @@ do
   local require_ = require
   local scripts = require "scripts"
   _G.require = require_
-  sysex = { header = scripts.Header, commands = scripts.Commands,
+  sysex = { header = scripts.Header, commands = scripts.Commands, texts = scripts.Texts,
     status = scripts.Status, max_script = scripts.MaxSize, max_performance = scripts.MaxPerfSize,
     max_name = scripts.MaxNameLength, max_script_name = scripts.NameMax }
 end

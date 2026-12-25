@@ -15,6 +15,7 @@ every module. Load one with `local synth = require "synth"`.
 | `SD:/lua/scripts/NAME.lua` | A script, loaded at boot in name order. The usual place for your code. | [Using Lua](using_lua.md#a-first-script) |
 | FTP to `lua/scripts/` | The script, loaded at once, replacing its old version (`tools/live.py`) | [Live coding](live_coding.md) |
 | MIDI SysEx | A script, loaded at once, and stored with `--store` (`tools/lua-sysex.py load`) | [Using Lua](using_lua.md#a-first-script) |
+| MIDI SysEx, from a program | Any parameter by name: listed, read, set, watched (`tools/lua-sysex.py`) | [Using Lua](using_lua.md#asking-the-synth-over-midi) |
 | Console: `lua CODE` | One line, straight away, on the serial port or telnet | [The serial console](using_lua.md#the-serial-console) |
 | `SD:/test/boot.cmd` | Console commands, at every boot | [Commands at boot](using_lua.md#commands-at-boot-testbootcmd) |
 | `SD:/lua/startup.lua` | Once, before anything else: the boot steps, the main loop's tasks | [Using Lua](using_lua.md#three-ways-to-run-code) |

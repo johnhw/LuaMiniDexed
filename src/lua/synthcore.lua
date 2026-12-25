@@ -229,6 +229,7 @@ local function name_at(row, n)
   local names = names_of(row.list)
   return names[n] or (others[row.list] or {})[n - #names]
 end
+M.names = names_of                      -- (what a string of this list may be)
 local function last_place(row) return #names_of(row.list) + #(others[row.list] or {}) - 1 end
 
 local function to_number(row, v)
@@ -254,6 +255,20 @@ local function from_number(row, v)
   return v
 end
 
+-- A value as a file has it, as that number, kept to lo to hi; nil: it is not a value of the
+-- row, or a name that is not in its list
+local function from_file(row, v, lo, hi)
+  local kind = row[2]
+  if kind == "number" or kind == "real" then
+    if type(v) ~= "number" or v ~= v then return nil end
+    return util.clamp(kind == "number" and util.round(v) or v, lo, hi)
+  elseif kind == "string" then
+    for i, name in ipairs(names_of(row.list)) do if name == v then return i - 1 end end
+    return nil
+  end
+  return spec_of.fits(row, v) and to_number(row, v) or nil
+end
+
 local function text_of(row, v)
   v = from_number(row, v)
   if row[2] == "bool" then return v and "On" or "Off" end
@@ -266,6 +281,7 @@ end
 -- What the menus call a parameter, "Width"; and its group, "Osc 2" ("Filter": one that is
 -- not numbered)
 local function label_of(p) return spec_of.own(p.row, "label") or p.row[1] end
+M.label = label_of
 local function group_label(group, n)
   local label = group.label or group.group
   if n and label:find("%d", 1, true) then return (label:gsub("%%d", n)) end     -- ("Osc%d": "Osc2")
@@ -676,7 +692,9 @@ function M.voice_target(name)
        and { id = curves.TargetVoiceParam, param = number[path], scale = 1 } or nil,
      from_cc = function(v) return real and lo + v * (hi - lo) / 127 or spread(v, 0, 127, lo, hi) end,
      get = function(tg) return S.voice_number(tg, path) end,
-     set = function(tg, v) return S.voice_put(tg, path, v) end }
+     set = function(tg, v) return S.voice_put(tg, path, v) end,
+     to_file = function(v) return from_number(row, v) end,
+     from_file = function(v) return from_file(row, v, lo, hi) end }
 end
 
 -- targets.lua: what is only moved, never saved (live), the C++'s curve targets of these names;

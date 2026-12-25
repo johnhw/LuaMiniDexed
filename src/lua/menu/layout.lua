@@ -21,6 +21,8 @@
 --   layout.EmptyVoices        voice names the program steps pass over
 --   layout.range_of(t)        the { min, max, step, format, ... } a target
 --                             (targets.lua) is stepped by; nil if it cannot be
+--   layout.shown(p, t, tg, v, get)   a target's value as it shows: its range now,
+--                             its number, its text (get: layout.part_getter's, for a part)
 --   layout.to_number(p, v), layout.from_number(p, n)   a value as the
 --                             number a menu steps, and back
 --   layout.labels(menu)       [target's name] = its item's name in menu
@@ -240,6 +242,28 @@ function M.range_of(t)
   local name = t.key or t.name
   if ranges[name] == nil then ranges[name] = make_range(t, name) end
   return ranges[name] or nil
+end
+
+-- A target's value v (as its get gives it; of TG tg) as it shows: its range now (some depend
+-- on another value: get, below), the number it is stepped as, and its text
+function M.shown(p, t, tg, v, get)
+  if p.range then p = p.range(p, tg, t.part and t.part.n, get) end
+  v = M.to_number(p, v)
+  return p, v, p.format and p.format(v, get) or tostring(v)
+end
+
+-- The other parameters of a part of TG tg's voice (prefix: "op2."): get(name), for the
+-- formats and ranges that need them
+function M.part_getter(tg, prefix)
+  local paths = {}
+  return function(name)
+    local path = paths[name]
+    if not path then
+      path = prefix .. name
+      paths[name] = path
+    end
+    return synth.voice_number(tg, path)
+  end
 end
 
 ---------------------------------------------------------------------------

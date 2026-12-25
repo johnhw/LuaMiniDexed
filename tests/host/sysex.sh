@@ -27,6 +27,9 @@ for k, v in sx["commands"].items():
     got = getattr(py, k.upper(), None)
     if got != v:
         bad.append("lua-sysex.py: %s = %r, scripts.lua's %r" % (k.upper(), got, v))
+for k, v in sx["texts"].items():
+    if getattr(py, k.upper(), None) != v:
+        bad.append("lua-sysex.py: %s is not scripts.lua's %r" % (k.upper(), v))
 with open(os.path.join(repo, "patch_editor/site/js/topi.js")) as f:
     if re.search(r"^(?:export )?const (?:Begin|Busy|Status) = ", f.read(), re.M):
         bad.append("topi.js: its own copy of a SysEx number (take it from the schema)")

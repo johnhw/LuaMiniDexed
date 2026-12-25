@@ -43,6 +43,13 @@
 --                         TG). A name may be both a setting and a control
 --                         ("detune"): a CC moves the control, set:PATH the
 --                         setting.
+--   targets.value(t, tg [, v])   t's value as a file has it ("lowpass", true),
+--                         where get gives a voice's and an effect's as a
+--                         number (v: that number, if it is known)
+--   targets.from_file(t, v)   the other way: what t.set takes for v, as a file
+--                         has it, kept to its range; nil and why if v is not a
+--                         value of it. (A number is no choice's place here.)
+--                         A target of these kinds has to_file and from_file
 --   targets.curve(t, tg)  t's audio-rate form: the curve's id, the
 --                         engine's argument and the scale; nil if none
 --   targets.cc(t)         t moved by a CC's value (0-127): fn(tg, v,
@@ -195,7 +202,13 @@ function Kinds.setting(name)            -- a TG setting of the performance file
          -- (polyphony: the engine takes none from a curve, as each change ends notes)
          curve = numeric and name ~= "polyphony" and curve_of(name) or nil,
          get = function(tg) return S().get(tg, name) end,
-         set = function(tg, v) return S().set(tg, name, v) end }
+         set = function(tg, v) return S().set(tg, name, v) end,
+         to_file = function(v) return v end,
+         from_file = function(v)
+          if row[2] == "response" and v ~= "linear" and not require("response").Named[v] then return nil end
+          if type(v) == "number" and v == v and row[2] ~= "real" then v = util.round(v) end
+          return (perffile.check(row, v))
+         end }
     end
   end
 end
@@ -269,6 +282,11 @@ function Kinds.effect(name)             -- an effect's parameter
       if ok == nil then return nil, err end
       return true
      end,
+     to_file = function(v) return fx.to_file(param, v) end,
+     from_file = function(v)
+      if param.choices and type(v) == "number" then return nil end
+      return (fx.to_number(param, v))
+     end,
      cc = function(v) fx.set_unit(e, p, v / 127) end }  -- (its steps: log ones scale so)
 end
 
@@ -310,6 +328,22 @@ function M.find(path)
   found.path, found.name = path, name
   if found.per_tg then found.tg = tg end
   return found
+end
+
+function M.value(t, tg, v)
+  if v == nil then v = t.get(tg) end
+  if t.to_file then return t.to_file(v) end
+  return v
+end
+
+function M.from_file(t, v)
+  local x
+  if t.from_file then x = t.from_file(v)
+  elseif t.min and type(v) == "number" and v == v then
+    x = util.clamp(t.whole and util.round(v) or v, t.min, t.max)
+  end
+  if x == nil then return nil, ("%s: %s is not a value of it"):format(t.name, tostring(v)) end
+  return x
 end
 
 -- A target's curve (curves.lua) for TG tg (per-TG targets): the curve's

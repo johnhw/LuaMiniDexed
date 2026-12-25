@@ -275,7 +275,7 @@ function M.run(log)
   out = {}
   check(sysex(cat(Header, { 9 }, num(pieces, 2), { 0xF7 })) == St.no_transfer and #out == 1
         and out[1][5] == 0x7F and out[1][6] == 9 and out[1][7] == St.no_transfer, "READ past the end: refused")
-  check(sysex(cat(Header, { 8, 1, 0xF7 })) == St.bad_message, "GET of something else: refused")
+  check(sysex(cat(Header, { 8, 5, 0xF7 })) == St.bad_message, "GET of something else: refused")
   check(sysex(cat(Header, { 9, 0, 0xF7 })) == St.bad_message, "READ cut short: refused")
   out = {}
   check(sysex(cat(Header, { 0x7E, 9, 0, 0, 1, 2, 0xF7 })) == nil and #out == 0, "an answer echoed: ignored")

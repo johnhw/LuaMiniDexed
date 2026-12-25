@@ -74,7 +74,7 @@
 --   scripts.put_header(buf)       writes it into buf[0..3]
 --   scripts.is_ours(data, n)      true if data begins with it (and has a
 --                                 command and F7)
---   scripts.Commands, Status      the commands' and the answers' numbers
+--   scripts.Commands, Texts, Status   the commands', a GET's and the answers' numbers
 --                                 by name (the patch editor's schema and
 --                                 tools/lua-sysex.py take them from here)
 --   scripts.MaxSize, MaxPerfSize  the largest script, performance (bytes)
@@ -122,14 +122,24 @@
 --   08 GET     what(1)                    the current performance as the
 --                                         patch editor's JSON (what: 0),
 --                                         answered with
---                                         7E 08 size(3) hash(5)
+--                                         7E 08 size(3) hash(5); what 1: what
+--                                         the synth has, its parameters; what
+--                                         2, bank(3): that bank's voices
+--                                         (remote.lua; before them only 0, and
+--                                         bad_message for the others)
 --   09 READ    seq(2)                     its seq'th M.SendChunk bytes,
 --                                         answered with 7E 09 seq(2)
 --                                         data... (packed 7 in 8, as DATA)
+--   0B ASK     number(2) text...          values asked for, set or watched, by
+--                                         name (remote.lua): the text is JSON,
+--                                         in ASCII; answered with
+--                                         7E 0B number(2) text...: number is
+--                                         the asker's own, any
 --
 -- Each message is answered on the device it came from with
 -- F0 7D 4D 44 7F <command> <status> seq(2) F7 (status: M.Status), but a
--- GET or READ that is done with its 7E answer instead. The reader asks for
+-- GET, READ or ASK that is done with its 7E answer instead (ASK's seq: its
+-- number). The reader asks for
 -- each piece in turn, so a slow link is not overrun; GET keeps the text
 -- until the next GET. tools/lua-sysex.py makes the messages from a file.
 --
@@ -153,7 +163,7 @@ local config = require "config"
 local native = require "native"
 local util = require "util"
 -- Midi and performance are required where used, as they require this
--- module; perfjson too, as the boot does not load it.
+-- module; perfjson and remote too, as the boot does not load them.
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
 
@@ -606,10 +616,12 @@ local St = M.Status
 -- The commands (the byte after the header), by name; the patch editor's
 -- schema and tools/lua-sysex.py take them from here
 M.Commands = { begin = 1, data = 2, ["end"] = 3, unload = 4, reboot = 6, perf = 7, get = 8,
-  read = 9, send = 0x7E, reply = 0x7F }
+  read = 9, ask = 0x0B, send = 0x7E, reply = 0x7F }
+-- What a GET asks for (its what), by name
+M.Texts = { performance = 0, description = 1, bank = 2 }
 local C = M.Commands
-local Begin, Data, End, Unload, Reboot, Perf, Get, Read = C.begin, C.data, C["end"], C.unload,
-  C.reboot, C.perf, C.get, C.read
+local Begin, Data, End, Unload, Reboot, Perf, Get, Read, Ask = C.begin, C.data, C["end"], C.unload,
+  C.reboot, C.perf, C.get, C.read, C.ask
 local Send, Reply = C.send, C.reply
 
 M.sysex_enabled = true
@@ -744,7 +756,7 @@ local function unload(data, n)
   return was_loaded and St.ok or St.not_loaded
 end
 
--- Sending the performance (GET, then READ for each piece)
+-- Sending the performance, or another text (GET, then READ for each piece)
 local outgoing = nil            -- the text GET made
 local send_buf = ffi.new("uint8_t[?]", math.max(15, 12 + math.ceil(M.SendChunk * 8 / 7)))       -- (GET's answer: 15)
 
@@ -762,11 +774,32 @@ local function send_head(command)
   return 6
 end
 
-local function get(device, cable, data, n)
-  if n ~= 7 or data[5] ~= 0 then return St.bad_message end
+-- What GET may ask for, by its name: fn(data, how many bytes follow the what) gives a text,
+-- or nil and a status
+local make = {}
+function make.performance(_, more)
+  if more > 0 then return nil end
   local performance = require "performance"
-  if performance.busy() then return St.busy end
-  local text = performance.export_text()
+  if performance.busy() then return nil, St.busy end
+  return performance.export_text()
+end
+function make.description(_, more)
+  if more > 0 then return nil end
+  return require("json").encode(require("remote").description())
+end
+function make.bank(data, more)
+  if more ~= 3 then return nil end
+  local bank = require("remote").bank(number(data, 6, 3))
+  if not bank then return nil, St.not_loaded end
+  return require("json").encode(bank)
+end
+
+local function get(device, cable, data, n)
+  local what
+  for name, k in pairs(M.Texts) do if k == data[5] then what = name end end
+  if not what or n < 7 then return St.bad_message end
+  local text, why = make[what](data, n - 7)
+  if not text then return why or St.bad_message end
   outgoing = text
   local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
   if hash < 0 then hash = hash + 4294967296 end
@@ -775,7 +808,7 @@ local function get(device, cable, data, n)
   i = put_number(send_buf, i, hash, 5)
   send_buf[i] = 0xF7
   require("midi").send(device, send_buf, i + 1, cable)
-  log("performance sent (%d bytes)", #text)
+  log("%s sent (%d bytes)", what, #text)
   return St.ok
 end
 
@@ -802,6 +835,13 @@ local function read(device, cable, data, n)
   send_buf[i] = 0xF7
   require("midi").send(device, send_buf, i + 1, cable)
   return St.ok, seq
+end
+
+local function ask(device, cable, data, n)
+  if n < 9 then return St.bad_message end
+  local seq = number(data, 5, 2)
+  local why = require("remote").ask(device, cable, seq, text(data, 7, n - 2))
+  return St[why or "ok"], seq
 end
 
 -- A script SysEx message (midi.lua passes F0 7D 4D 44 ... here, before
@@ -837,8 +877,8 @@ function M.sysex(device, data, n, cable)
     status = finish(data, n)
   elseif command == Unload then
     status = unload(data, n)
-  elseif command == Get or command == Read then
-    status, seq = (command == Get and get or read)(device, cable, data, n)
+  elseif command == Get or command == Read or command == Ask then
+    status, seq = (command == Get and get or command == Read and read or ask)(device, cable, data, n)
     if status == St.ok then return status end   -- (answered with the data)
   else
     status = St.bad_message

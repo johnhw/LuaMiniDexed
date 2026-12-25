@@ -174,6 +174,7 @@ the files above.
   and saved again.
 - **The controllers** are the DX7's four, each with a range and three switches (pitch,
   amplitude, EG bias).
-- **The patch editor:** see `notes/divorce.md`, The patch editor.
+- **The patch editor** plays and edits the DX7's (`notes/divorce.md`, The patch editor). Its live page
+  (`patch_editor/site/live.html`) is made of what the kernel says it has, so it has every core's parameters.
 - **Example scripts** `dx7eg.lua` and `morph.lua`, `docs/` and the release's performances are for
   the DX7.

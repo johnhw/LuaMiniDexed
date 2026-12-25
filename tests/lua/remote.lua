@@ -1,0 +1,400 @@
+-- Test of the synth asked over MIDI (remote.lua; scripts.lua's GET 1 and 2, and ASK), with
+-- whichever synth core the kernel has: "test remote". Its hash is of what was checked, so it
+-- is the same for each core.
+--
+--   The description, read in pieces: every parameter in it can be asked for, and set to its
+--   least, its most and each of its choices, and the answer is the value it then has. What is
+--   refused, and how it is said. A set is a step to undo in the menus. A watch: the values
+--   now, then each change whatever makes it, but for the link's own; renewed, ended, over by
+--   itself, and at a reset; a value that a route moves is told as it was set. The answers
+--   are JSON in 7 bits, each within a message's size. Leaves the synthesizer as it found it.
+
+local ffi = require "ffi"
+local N = require "native"
+local checkpoint = require "checkpoint"
+local core = require "synthcore"
+local fault = require "fault"
+local fx = require "fx"
+local json = require "json"
+local menu = require "menu"
+local midi = require "midi"
+local modmatrix = require "modmatrix"
+local performance = require "performance"
+local remote = require "remote"
+local sched = require "sched"
+local scripts = require "scripts"
+local synth = require "synth"
+local targets = require "targets"
+local util = require "util"
+local hash = require "tests.hash"
+
+local M = {}
+
+local Header = { 0xF0, 0x7D, 0x4D, 0x44 }
+local St, C = scripts.Status, scripts.Commands
+
+local function settle()
+  local limit = N.md_clock_us() + 5000000
+  while performance.busy() and N.md_clock_us() < limit do
+    N.md_watchdog_kick()
+    performance.tick()
+  end
+end
+
+function M.run(log)
+  local h, failed = hash.new(), 0
+  local problems = fault.problem_count
+  local function check(ok, what, more)
+    h:add(what)
+    if not ok then
+      failed = failed + 1
+      log(("FAILED %s: %s"):format(what, tostring(more)))
+    end
+    return ok
+  end
+
+  -- what is sent, in place of a device's: each message as a text of bytes, with its link
+  local real_send, sent, gone = midi.send, {}, false
+  local longest = 0
+  midi.send = function(device, data, n, cable)
+    if gone then return nil, "no device" end
+    longest = math.max(longest, n)
+    sent[#sent + 1] = { device = device, cable = cable, bytes = ffi.string(data, n) }
+    return true
+  end
+  local function message(device, cable, ...)
+    local t = {}
+    for _, part in ipairs { ... } do
+      if type(part) == "string" then for i = 1, #part do t[#t + 1] = part:byte(i) end
+      else for _, b in ipairs(part) do t[#t + 1] = b end end
+    end
+    t[#t + 1] = 0xF7
+    return scripts.sysex(device, ffi.new("uint8_t[?]", #t, t), #t, cable)
+  end
+  -- one ASK: its answer's table, or the status it was refused with
+  local number = 200                    -- (past 7 bits)
+  local function answer_of(m)
+    if m.bytes:byte(5) ~= C.send or m.bytes:byte(6) ~= C.ask then return nil end
+    return json.decode(m.bytes:sub(9, -2)), m.bytes:byte(7) + 128 * m.bytes:byte(8), m
+  end
+  local function ask(request, device, cable)
+    sent, number = {}, number + 1
+    local text = type(request) == "string" and request or json.ascii(json.encode(request))
+    message(device or "test", cable or 0, Header, { C.ask, number % 128, math.floor(number / 128) }, text)
+    local m = sent[#sent]
+    if not m then return nil end
+    if m.bytes:byte(5) == C.reply then return m.bytes:byte(7) end
+    local a, n = answer_of(m)
+    if n ~= number then return nil end
+    return a
+  end
+  local function get(path)
+    local a = ask { get = { path } }
+    if type(a) ~= "table" then return nil, a end
+    return (a.values or {})[path], (a.errors or {})[path], a
+  end
+  local function set(path, v)
+    local a = ask { set = { path, v } }
+    if type(a) ~= "table" then return nil, a end
+    return (a.values or {})[path], (a.errors or {})[path], a
+  end
+  -- a GET's text, read in pieces
+  local function fetch(...)
+    sent = {}
+    message("test", 0, Header, { C.get }, { ... })
+    local head = sent[1] and sent[1].bytes
+    if not head or head:byte(5) ~= C.send then return nil, head and head:byte(7) end
+    local size = head:byte(7) + 128 * head:byte(8) + 16384 * head:byte(9)
+    local out, seq = {}, 0
+    local got = 0
+    while got < size do
+      sent = {}
+      message("test", 0, Header, { C.read, seq % 128, math.floor(seq / 128) })
+      local b = sent[1].bytes
+      for i = 9, #b - 1, 8 do
+        local high = b:byte(i)
+        for k = 1, 7 do
+          if i + k > #b - 1 then break end
+          out[#out + 1] = string.char(b:byte(i + k) + (math.floor(high / 2 ^ (k - 1)) % 2) * 128)
+          got = got + 1
+        end
+      end
+      seq = seq + 1
+      if #b < 10 then break end
+    end
+    return table.concat(out)
+  end
+
+  settle()
+  remote.reset()
+  local cp = checkpoint.take()
+  menu.undo_clear()
+
+  -- what there is
+  local t0 = N.md_clock_us()
+  local text = fetch(1)
+  local took = tonumber(N.md_clock_us() - t0)
+  local d = text and json.decode(text)
+  if not check(d and d.kind == "description" and d.format == "minidexed" and d.core.name == core.Name
+               and d.tgs == N.md_tg_count(), "the description", text and text:sub(1, 80)) then
+    midi.send = real_send
+    return false
+  end
+  log(("%d bytes, %d us"):format(#text, took))
+  check(fetch(1) == text, "the same again")
+
+  local rows, count = {}, 0             -- { path, row }: TG 1's, and each of a group's first and last
+  local bad
+  for _, g in ipairs(d.groups) do
+    for _, n in ipairs(g.count and { 1, g.count } or { 1 }) do
+      for _, r in ipairs(g.rows) do
+        local path = g.prefix:gsub("{tg}", 1):gsub("{n}", n) .. r.path
+        rows[#rows + 1] = { path = path, row = r, of = g.of }
+        if not (r.label and #r.label > 0) or r.default == nil then bad = path end
+        if r.list and not d.lists[r.list] then bad = path .. ": no list" end
+      end
+    end
+    count = count + #g.rows
+  end
+  check(not bad and count > 50, "each parameter has a label and a default", bad)
+
+  -- each asked for, and set: to its ends and its choices
+  local function is_value(r, v)
+    if r.kind == "bool" then return type(v) == "boolean"
+    elseif r.kind == "string" then return type(v) == "string"
+    elseif r.kind == "choice" then
+      for _, c in ipairs(r.choices) do if c == v then return true end end
+      return false
+    end
+    return type(v) == "number" and (r.kind == "real" or v % 1 == 0)
+  end
+  local wrong, unset, looked
+  local function near(a, b)
+    return a == b or type(a) == "number" and type(b) == "number" and math.abs(a - b) <= 1e-6 * math.max(1, math.abs(b))
+  end
+  for _, x in ipairs(rows) do
+    N.md_watchdog_kick()
+    local path, r = x.path, x.row
+    local was, why, a = get(path)
+    if not is_value(r, was) then wrong = wrong or ("%s: %s (%s)"):format(path, tostring(was), tostring(why)) end
+    if a and a.texts and a.texts[path] and a.texts[path]:find("[%c\128-\255]") then looked = path end
+    local try = r.choices or r.kind == "bool" and { true, false } or r.min and { r.min, r.max } or {}
+    if r.list then try = { d.lists[r.list][1], d.lists[r.list][#d.lists[r.list]] } end
+    -- (a voice or a bank picked: bank 1 is there; the channel "omni" and all)
+    if path == "tg1.bank" then try = { 1 } end
+    for _, v in ipairs(try) do
+      local now, err, all = set(path, v)
+      -- (one whose range another value sets may be kept to less, and says so)
+      local range = all and all.ranges and all.ranges[path]
+      if err or not (near(now, v) or range and (now == range.min or now == range.max)) then
+        unset = unset or ("%s = %s: %s (%s)"):format(path, tostring(v), tostring(now), tostring(err))
+      end
+    end
+    if was ~= nil and path ~= "tg1.bank" and path ~= "tg1.voice" then set(path, was) end
+  end
+  check(not wrong, "each one's value", wrong)
+  check(not unset, "each one set", unset)
+  check(not looked, "how they show", looked)
+  synth.load_bank_voice(1, 1, 1)
+  menu.undo_clear()
+
+  -- kept to the range, and refused
+  check(set("tg1.volume", 500) == 127 and set("tg1.volume", -1) == 0 and set("tg1.volume", 63.6) == 64, "kept to its range")
+  local function refused(path, v)
+    local before = v ~= nil and get(path)
+    local now, why = nil, nil
+    if v == nil then now, why = get(path) else now, why = set(path, v) end
+    return type(why) == "string" and #why > 5 and (v == nil and now == nil or now == before)
+  end
+  check(refused("tg1.volume", "loud") and refused("tg1.volume", true) and refused("tg1.channel", 17)
+        and refused("tg1.channel", "none") and refused("tg1.mono", 1), "not a value of it")
+  check(refused("reverb.enabled", 3) and refused("reverb.type", 1) and refused("reverb.type", "wet"), "an effect's")
+  check(refused("volume") and refused("tg99.volume") and refused("tg0.volume") and refused("tg1.volumes")
+        and refused("all.volume") and refused("tg1.reverb.size") and refused(""), "not a name")
+  check(refused("network.hostname") and refused("tg1.voice_data") and refused("tg1.sustain")
+        and refused("network.hostname", "x") and refused("tg1.voice_data", 3), "not asked for over MIDI")
+  check(refused("tg1.bank", core.MaxBank) or core.MaxBank == 1 or synth.bank_valid(core.MaxBank), "a bank that is not there")
+  check(ask("{") == St.bad_message and ask("7") == St.bad_message and ask("") == St.bad_message, "not JSON")
+  local a = ask { be = 1 }
+  check(type(a) == "table" and a.error, "not a request")
+  local many = {}
+  for i = 1, remote.MostPaths + 1 do many[i] = "tg1.volume" end
+  check(ask({ get = many }).error and ask({ get = {} }).error and ask({ get = 5 }).error
+        and ask({ set = { "tg1.volume" } }).error and ask({ set = {} }).error and ask({ get = { 5 } }).errors["5"],
+        "a request that is wrong")
+  a = ask { set = { "tg1.pan", 10, "tg1.nothing", 1, "tg1.pan", 20, "delay.level", 0.25 } }
+  check(a.values["tg1.pan"] == 20 and near(a.values["delay.level"], 0.25) and a.errors["tg1.nothing"]
+        and synth.get(1, "pan") == 20, "several, in order")
+  scripts.sysex_enabled = false
+  check(ask { get = { "tg1.pan" } } == St.disabled, "off")
+  scripts.sysex_enabled = true
+  local network = scripts.sysex_network
+  scripts.sysex_network = false
+  check(ask({ get = { "tg1.pan" } }, "udp") == St.disabled, "from the network")
+  scripts.sysex_network = network
+
+  -- the name; a voice picked
+  check(set("tg1.voice_name", "Remote") == "Remote" and synth.voice_name(1):match("^Remote *$"), "the voice's name")
+  local bank = json.decode(fetch(2, 1, 0, 0) or "")
+  check(bank and bank.bank == 1 and #bank.voices == core.PerBank and #bank.voices[2] > 0
+        and bank.banks[1][1] == 1 and bank.name == bank.banks[1][2], "a bank's voices")
+  check(select(2, fetch(2, 127, 127, 127)) == St.not_loaded and select(2, fetch(2)) == St.bad_message
+        and select(2, fetch(3)) == St.bad_message and select(2, fetch(1, 1)) == St.bad_message, "none such")
+  set("tg1.bank", 1)
+  set("tg1.voice", 1)
+  set("tg1.voice_name", "Remote")
+  menu.undo_clear()
+  check(set("tg1.voice", 2) == 2 and get("tg1.voice_name") == bank.voices[2], "a voice picked", get("tg1.voice_name"))
+  check(menu.undo_count() == 1 and menu.undo() and get("tg1.voice") ~= 2 and get("tg1.voice_name") == "Remote",
+        "undone", get("tg1.voice_name"))
+
+  -- a step to undo
+  menu.undo_clear()
+  local first
+  for _, x in ipairs(rows) do if x.of == "voice" and x.row.min and not first then first = x end end
+  local voice = synth.voice_hash(1)
+  set("tg1.volume", 100) menu.undo_clear()
+  local to = get(first.path) == first.row.max and first.row.min or first.row.max
+  local shown = menu.path()
+  set("tg1.volume", 20)
+  set(first.path, to)
+  check(menu.undo_count() == 2 and menu.path() == shown, "steps to undo", menu.undo_count())
+  check(menu.undo() and synth.voice_hash(1) == voice and menu.undo() and synth.get(1, "volume") == 100
+        and menu.path() == shown, "undone, in order")
+  check(menu.redo() and synth.get(1, "volume") == 20, "and again")
+  menu.undo_clear()
+
+  -- a watch. told(ms): what comes in that time, together
+  local function told(ms, device, cable)
+    local values, texts, n = {}, {}, 0
+    local limit = N.md_clock_us() + ms * 1000
+    sent = {}
+    while N.md_clock_us() < limit do
+      N.md_watchdog_kick()
+      sched.run()
+    end
+    for _, m in ipairs(sent) do
+      local x, request = answer_of(m)
+      if x and m.device == (device or "test") and m.cable == (cable or 0) then
+        for k, v in pairs(x.values or {}) do values[k], n = v, n + 1 end
+        for k, v in pairs(x.texts or {}) do texts[k] = v end
+        values.number = request
+      end
+    end
+    return values, n, texts
+  end
+  set("tg1.volume", 100)
+  local watch = { watch = { "tg1.", "delay.level", "master_volume" }, text = true, seconds = 60 }
+  a = ask(watch)
+  local asked, watching = number, a and a.watching
+  check(watching and watching > 40, "watching", watching)
+  local now, n = told(1500)
+  check(n == watching and now["tg1.volume"] == 100 and near(now["delay.level"], 0.25) and now["tg1.voice_name"]
+        and now[first.path] ~= nil and now.number == asked, "the values now", n)
+  now, n = told(300)
+  check(n == 0, "then nothing", n)
+  synth.set(1, "volume", 33)
+  targets.find(first.path).set(1, to)
+  fx.set("delay", "level", 0.5)
+  now, n = told(300)
+  check(now["tg1.volume"] == 33 and now[first.path] ~= nil and near(now["delay.level"], 0.5), "each change", n)
+  synth.set(2, "volume", 34)
+  now, n = told(200)
+  check(n == 0, "not another TG's", n)
+  set("tg1.volume", 44)
+  now, n = told(200)
+  check(n == 0, "nor the link's own", n)
+  ask({ set = { "tg1.volume", 45 } }, "other")
+  now = told(200)
+  check(now["tg1.volume"] == 45, "another link's", now["tg1.volume"])
+  for v = 46, 90 do synth.set(1, "volume", v) end
+  now, n = told(200)
+  check(n == 1 and now["tg1.volume"] == 90, "the last value only", n)
+  -- a route moves it in steps: told as it is set
+  modmatrix.route { source = "lfo1", target = "note_shift", tg = 1, depth = 12 }
+  modmatrix.lfo(1, { rate = 5 })
+  local moved, limit = false, N.md_clock_us() + 1500000
+  while not moved and N.md_clock_us() < limit do
+    N.md_watchdog_kick()
+    modmatrix.run()
+    moved = synth.get(1, "note_shift") ~= 0
+  end
+  now, n = told(200)
+  log(("a route: %s, %d told, %s asked, %s now"):format(tostring(moved), n, tostring(get("tg1.note_shift")),
+    tostring(synth.get(1, "note_shift"))))
+  check(moved and n == 0 and get("tg1.note_shift") == 0 and synth.get(1, "note_shift") ~= 0, "as it is set, not as a route moves it", n)
+  modmatrix.clear()
+  -- a performance loaded
+  checkpoint.restore(cp)
+  settle()
+  told(500)
+  check(get("tg1.volume") == synth.get(1, "volume"), "a performance loaded")
+  -- the same again: it goes on; another: from the start; of another link: its own
+  told(2000)
+  ask(watch)
+  now, n = told(200)
+  check(n == 0, "asked again, it goes on", n)
+  ask({ watch = { "tg2.volume" } }, "other", 3)
+  now, n = told(200, "other", 3)
+  check(n == 1 and now["tg2.volume"], "a second link's", n)
+  synth.set(2, "volume", 70)
+  now, n = told(200, "other", 3)
+  check(now["tg2.volume"] == 70 and now.number == number, "has its own")
+  ask { watch = {} }
+  synth.set(1, "volume", 71)
+  now, n = told(200)
+  check(n == 0, "ended", n)
+  ask { watch = { "tg1.volume" }, seconds = 1 }
+  told(1100)
+  synth.set(1, "volume", 72)
+  now, n = told(100)
+  check(n == 0, "over by itself", n)
+  ask { watch = { "tg1.volume" } }
+  told(100)
+  gone = true
+  synth.set(1, "volume", 73)
+  told(100)
+  gone = false
+  synth.set(1, "volume", 74)
+  now, n = told(100)
+  check(n == 0, "and when its device is gone", n)
+  ask { watch = { "tg1.volume" } }
+  told(100)
+  sched.reset()
+  remote.reset()
+  synth.set(1, "volume", 75)
+  now, n = told(100)
+  check(n == 0, "and at a reset", n)
+  ask { watch = { "tg1.volume" } }
+  now, n = told(100)
+  check(n == 1 and now["tg1.volume"] == 75, "then as before", n)
+  check(ask({ watch = { "tg1.nothing" } }).error and ask({ watch = 5 }).error, "no such name to watch")
+  -- its own answers, come back
+  sent = {}
+  scripts.sysex("test", ffi.new("uint8_t[12]", { 0xF0, 0x7D, 0x4D, 0x44, C.send, C.ask, 0, 0, 0x7B, 0x7D, 0xF7 }), 11, 0)
+  check(#sent == 0, "an answer is not answered")
+
+  -- everything, as fast as a USB link has it
+  remote.reset()
+  a = ask { watch = { "" }, seconds = 60 }
+  local all, first_at = a.watching, N.md_clock_us()
+  n = 0
+  while all and n < all and N.md_clock_us() - first_at < 40000000 do n = n + select(2, told(100)) end
+  log(("everything: %s values, %d ms"):format(tostring(all), tonumber(N.md_clock_us() - first_at) / 1000))
+  check(all and all > watching and n == all or a.error, "everything there is", n)
+  check(longest <= 4104, "within a message", longest)
+  remote.reset()
+
+  midi.send = real_send
+  checkpoint.restore(cp)
+  settle()
+  menu.undo_clear()
+  check(fault.problem_count == problems, "no problem reported",
+        fault.problems[#fault.problems] and fault.problems[#fault.problems].text)
+  check(util.same(checkpoint.take().performance, cp.performance), "as it was")
+  log(("%d failed checks"):format(failed))
+  log("hash " .. h:hex())
+  return failed == 0
+end
+
+return M

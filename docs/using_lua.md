@@ -47,6 +47,29 @@ fetches the current performance as the same JSON. Without `--port`, `-o quiet.sy
 writes a SysEx file to send with any MIDI tool. The patch editor's **Pi over MIDI…**
 sends performances and scripts, and gets the performance, the same way.
 
+### Asking the synth over MIDI
+
+A program on a computer (an editor, a DAW's script, a controller's) can ask MiniDexed what
+parameters it has, read them, set them, and be told of each change, whatever makes it: the
+menus, a CC, MIDI learn or a script. The names and values are those of performance files and
+[`targets`](#changing-the-sound), so `tg1.cutoff`, `tg1.op3.level` and `reverb.size` mean here what they
+mean in a script. MIDI must go both ways. From the command line:
+
+```
+python3 tools/lua-sysex.py list --port "MiniDexed"                   what there is
+python3 tools/lua-sysex.py value tg1.volume reverb.size --port "MiniDexed"
+python3 tools/lua-sysex.py set tg1.volume 90 tg1.voice.lfo.wave sine --port "MiniDexed"
+python3 tools/lua-sysex.py watch tg1. --port "MiniDexed"             each change, until Ctrl-C
+python3 tools/lua-sysex.py bank 1 --port "MiniDexed"                 a bank's voices
+```
+
+A set does what the menus do: the value is kept to its range, and `undo` on the Pi takes it
+back. The answer is the value it then has. It works the same with every synth core. To write a program of your
+own, the messages are at the top of `src/lua/remote.lua` (what is asked, in JSON) and
+`src/lua/scripts.lua` (the SysEx: `GET`, `READ` and `ASK`); `tools/lua-sysex.py` is an example. The
+settings that let scripts in over MIDI hold for this too (`lua.script_sysex`,
+`lua.script_sysex_network`).
+
 ### Live coding over the network
 
 With the network on (`network.ftp = true`, and `network.telnet = true` to see the
