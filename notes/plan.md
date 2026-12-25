@@ -21,14 +21,17 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 9. **The synth core chosen from a menu:** a restart into it, tried once before it is made the
    default. On the real Pi.
 
-10. **A pad core,** a fifth synth core on Paul Nasca's PADsynth: a voice is a list of harmonics, each spread
-    over a bandwidth, made once by an inverse FFT with random phases into a long wave that loops without a seam. Small and
-    powerful: few parameters, a great deal of sound.
+10. **A pad core,** a fifth synth core on Paul Nasca's PADsynth. A voice starts from a sampled wave, as a rule: an FFT
+    gives its harmonics; a table of harmonics, made by numbers, does as well. Each harmonic is spread over a
+    bandwidth, and an inverse FFT with random phases makes a long wave that loops without a seam. Small
+    and powerful: few parameters, a great deal of sound.
     - Mipmapped waves: one for each part of the keyboard, with only the harmonics that fit it, and
       oversampled playing, so that nothing aliases.
     - Envelopes of each note's own for amplitude, filter and pitch.
-    - To settle first: how long a wave takes to make on each Pi and where it is made (never in the
-      way of a note), its size against a Pi 1's memory, and what plays while a changed one is made.
+    - All else is the TGs' as with every core: layers, mono and poly, portamento, unison, the effects, the modulation.
+    - To settle first: finding a sample's pitch (its harmonics are at its multiples) and which part of it to take; how long
+      a wave takes to make on each Pi and where it is made (never in the way of a note), its size against a
+      Pi 1's memory, and what plays while a changed one is made.
 
 ## Small, in between
 
