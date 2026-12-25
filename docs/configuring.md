@@ -1582,6 +1582,9 @@ operator's page.
 | `all`, `odds`, `evens` | A series of harmonics, each `slope` less than the last, up to harmonic `count` | `slope` 0-99, `count` 1-16 |
 | `res` | Harmonics in a bell around `centre`, `width` tenths of a harmonic wide | `centre` 1-16, `width` 1-99 |
 | `czsaw`, `czsquare`, `czpulse`, `czdouble` | Morph waves, in the spirit of the CZ-101's: from the sine to a saw, a square, a quarter-duty pulse or a double sine (harmonics 1 and 2) as `amount` rises. Route an envelope, an LFO or the mod wheel to `opN.amount` for the CZ's sweeps | `amount` 0-99 (the mix: 0 the sine, 99 the shape), `count` 1-16 (the shape's harmonics; not `czdouble`) |
+| `pdsaw`, `pdsquare`, `pdpulse`, `pddouble`, `pdsawpulse` | Phase distortion, as the CZ-101 does it: from the sine through 7 steps to the shape as `amount` rises, the high harmonics coming in last, like a filter opening on that operator alone | `amount` 0-99, `count` 1-16 (the harmonics kept: fewer for high notes) |
+| `wsodd`, `wseven`, `wstilt` | The sine driven harder and harder into a curve: odd harmonics (hollow, then square), even ones beside the fundamental, or all of them | `amount` 0-99, `count` 1-16 |
+| `wtscan` | The sine with one overtone, which climbs from the 2nd harmonic to the 8th | `amount` 0-99 |
 
 The other fields of an operator:
 
@@ -1627,9 +1630,10 @@ flute. On a modulator it roughens what it modulates. With a TX81Z fixed frequenc
 band stays where it is whatever the key, for cymbals, hats and surf.
 
 Each table wave (`all`, `odds`, `evens`, `res`) at each setting of its parameters takes
-one of the engine's table slots, and a morph wave two (its `amount` takes none: moving
+one of the engine's 64 table slots, a `cz` wave two and a `pd`, `ws` or `wt` wave eight, the
+sine being one for all of them (a morph's `amount` takes none: moving
 it is free); operators with the same wave and settings share them. When every slot is
-playing, a new one plays the sine, and the log says so.
+playing, a new one plays the sine, or a morph those of its steps there are, and the log says so.
 
 A blend's, a morph's or the noise's amount can move while you play: the modulation
 targets `op1.amount` to `op6.amount` (below) move it up or down from the voice's own.
@@ -1640,7 +1644,7 @@ the TG's envelope 1 (an envelope moves the whole TG):
 
 ```lua
 -- in a voice table
-ops = { { level = 99, wave = "czsaw", amount = 0, count = 16 }, ... }
+ops = { { level = 99, wave = "pdsaw", amount = 0, count = 16 }, ... }
 -- in the performance
 mod = {
   egs = { { rates = { 80, 40, 30, 60 }, levels = { 99, 30, 30, 0 } } },
@@ -1837,7 +1841,7 @@ each operator, OP1 first (the DX7's own order is OP6 first):
 
 | Byte | Field | Values |
 |---|---|---|
-| 0 | wave | 0-7: W1-W8; 8-10: even, odd, rich; 11: noise; 16-19: all, odds, evens, res; 20-23: czsaw, czsquare, czpulse, czdouble; 64-127: a script's (only meaningful to a unit that has defined the same wave) |
+| 0 | wave | 0-7: W1-W8; 8-10: even, odd, rich; 11: noise; 16-19: all, odds, evens, res; 20-23: czsaw, czsquare, czpulse, czdouble; 24-28: pdsaw, pdsquare, pdpulse, pddouble, pdsawpulse; 29-31: wsodd, wseven, wstilt; 32: wtscan; 64-127: a script's (only meaningful to a unit that has defined the same wave) |
 | 1 | the wave's first parameter | 0-99 (amount, slope, centre) |
 | 2 | its second | 0-99 (count, width) |
 | 3 | amount velocity sensitivity | 0-7 |

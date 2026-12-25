@@ -74,7 +74,8 @@ playing keeps it awake.
 - **OP1 to OP6:** each operator's level, frequency, detune, keyboard
   scaling, rate scaling, sensitivities and envelope. **Extension** holds
   what a DX7 doesn't have: the operator's wave (and its parameters: a
-  morph wave's Mix moves it from the sine to its shape), the
+  morph wave's Mix moves it from the sine to its shape, a `pd` or `ws` wave's in
+  eight steps), the
   TX81Z's frequencies, EG shift, and the key curve (the editor plays every
   curve flat: the Pi's scripts define them). The **On** switch in an operator's
   title turns it off and on.

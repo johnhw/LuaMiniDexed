@@ -545,6 +545,27 @@ require("synth").set_wave(1, 1, "organ", { amount = 0 })
 modmatrix.route { source = "mod_wheel", target = "op1.amount", depth = 99, tg = 1 }
 ```
 
+**More than two tables.** `waves.define_morph(name, tables, param2, label)` takes a list of 2
+to 8 tables, each as `a` and `b` are, and the amount goes through them in order. Two functions make
+such lists, so that the high harmonics come in later than the low ones:
+
+- `waves.pd(bend, knees)`, phase distortion: a table for each of `knees`, a wave read at
+  `bend(phase, knee)`, with the phase from 0 to 1. A bend that returns the phase as it is gives the sine.
+- `waves.shape(curve, drives)`, waveshaping: a table for each of `drives`, the sine `x` (-1 to 1) turned
+  into `curve(x, drive)`.
+
+```lua
+-- a sine folded back on itself, more and more
+local waves = require "waves"
+waves.define_morph("fold", waves.shape(function(x, drive) return math.sin(drive * x) end,
+                                       { 0.5, 1.5, 2, 2.6, 3.4, 4.4, 5.6, 7 }), nil, "Fold")
+require("synth").set_wave(1, 1, "fold", { amount = 0 })
+```
+
+Each table takes a slot, so eight for this wave, however many operators play it. For another way to make
+them, `waves.cycle(y)` returns the harmonics' amplitudes and phases of any cycle `y(t)`, `t` from 0 to 1. The
+built-in `pdsaw` and its like, `wsodd`, `wseven` and `wstilt` are made with these.
+
 **Moving a blend's amount.** The modulation targets `op1.amount` to `op6.amount` move a
 blend's (or the noise's) amount up or down from the voice's own (-99 to 99), without editing the voice.
 The mod wheel, opening up OP2's odd harmonics:

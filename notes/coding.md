@@ -186,11 +186,11 @@ change to one follows the code around it.
 ### The natives (`lua_support/`)
 
 - `md_<area>_<what>`; anything taking a TG is `md_tg_...`. A pair that reads
-  and writes the same thing is `..._get` and `..._set` (`md_tg_op_table_get`).
+  and writes the same thing is `..._get` and `..._set` (`md_tg_op_tables_get`).
 - What a user counts, counts from 1, as Lua does: TGs, operators, voices,
   curve and table slots, thru routes, encoder slots. A native converts at its
   top and checks the range in one place (`ValidTG`); 0 is "none" where one is
-  needed (`md_tg_op_table_set (tg, op, 0)`: the sine). Ids Lua only gets from
+  needed (`md_tg_op_table_get (tg, op)`: the sine). Ids Lua only gets from
   an info native and hands back (effects, their parameters, buses, controls,
   curve targets, devices) are C++'s own numbers.
 - **A native checks everything that comes from Lua**: ranges, and pointers for

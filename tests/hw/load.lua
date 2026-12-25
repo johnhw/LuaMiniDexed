@@ -133,7 +133,7 @@ sched.after(Start, function()
     local waves = require "waves"
     local w = waves.find(wave) or waves.find("W" .. wave)
     assert(w, "LOAD_WAVE: no wave " .. tostring(wave))
-    local ext = require("ffi").new("uint8_t[9]")
+    local ext = require("ffi").new("uint8_t[?]", require("voices").ExtSize)
     ext[0] = w.id
     for _, p in ipairs(w.params) do ext[p.slot] = w.harmonics and p.default or 70 end
     for t = 1, tgs do

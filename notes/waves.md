@@ -24,9 +24,9 @@ code; keep them.
 | Shaped sines | W1–W8 | computed: the sine with a few cheap steps | no (no parameters) |
 | Harmonic blends | even, odd, rich | computed: from sin p and cos p | yes: the amount, per block, and velocity |
 | Harmonic tables | all, odd, even series, res, script-defined | a table built on the main core from up to 16 harmonic amplitudes | no: a new table per change |
-| Morph waves | czsaw, czsquare, czpulse, czdouble, script-defined | two tables, mixed (§2.6) | yes: the mix, and velocity |
 | Noise | noise | a band of noise in quadrature around the operator | the amount and width |
-| Morphs | CZ-styled saw, square, pulse, double sine; script-defined | two tables mixed by the amount (§2.6) | yes: the amount, as a blend's |
+| Morphs | czsaw, czsquare, czpulse, czdouble; script-defined | two tables mixed by the amount (§2.6) | yes: the amount, as a blend's |
+| Long morphs | pdsaw, pdsquare, pdpulse, pddouble, pdsawpulse, wsodd, wseven, wstilt, wtscan; script-defined | 3 to 8 tables gone through by the amount (§2.7) | yes: the amount, as a blend's |
 
 - Each operator has a wave id and two parameter bytes, `(wave, p1, p2)`, whatever the
   tier. One catalogue in Lua (`waves.lua`) lists each wave's id, name, parameters and
@@ -270,17 +270,16 @@ A morph wave has two harmonic tables and plays them mixed:
   each block moves it in a line to the block's amount, a step a sample. A new note starts
   at its own amount; a voice edit under a held one glides too.
 - **The tables depend on p2 only** (the built-in ones: the shape's harmonic count).
-  Each is an ordinary slot (§4.4), keyed `id:gen:a:p2` and `id:gen:b:p2`; Lua sets the
-  operator's second slot with `md_tg_op_table2_set`. An operator with no second table
-  plays its first alone, through the table kernel as before.
+  Each is an ordinary slot (§4.4), keyed by its number in the wave and p2 (the sine that the
+  built-in ones begin with is one slot for all); Lua gives the operator its list with
+  `md_tg_op_tables_set`. An operator with one table plays it through the table kernel.
 - **The built-in ones are CZ-styled:** the sine to a saw, a square, a quarter-duty pulse
   or a double sine (ids 20-23). They're not the CZ's phase distortion: a crossfade
   adds the shape's harmonics together, in proportion, where the CZ's DCW brings the
-  higher ones in later (`synth.md`, morphs of up to 8 tables, would).
+  higher ones in later, as the long morphs do (§2.7).
 - **Scripts:** `waves.define_morph(name, a, b, param2, label)`; a and b are lists of
   amplitudes or functions of p2.
-- **The engine** (`synth-dexed-morph.diff`): `Dexed::op_table2`, after everything else
-  in its class so nothing moves. A note's operator's tables are one `FmOpTables` (the
+- **The engine** (`synth-dexed-morph.diff`): a note's operator's tables are one `FmOpTables` (the
   table, the second, the mix), in `Dx7Note::tables_` at the end of the note (the bare
   table pointers were among its cold fields), and the kernels take a pointer to it in
   place of the table's: the calls keep their arguments. A first version passed the
@@ -291,6 +290,43 @@ A morph wave has two harmonic tables and plays them mixed:
   operator on a table wave has a second table. `tests/host/waves` pins it: without a
   second table the table's kernel exactly, at 0 the first table, at 99 the second, the
   line across a block, feedback.
+
+### 2.7 Long morphs: up to 8 tables (p1: the place among them, p2: the tables' parameter)
+
+A crossfade of two tables brings every harmonic in at once. With more tables on the way, each a
+setting of the same shape, the higher ones come in later: a smooth brightening on one operator,
+by a note's own velocity or modulation, that the TG's shared filter cannot do, and FM's harmonics,
+waxing and waning, do not.
+
+- **The place:** the amount (0-99) goes evenly over the list, 0 the first table and 99 the last, two
+  neighbours mixed between. Only two are read a sample, so the cost does not grow with the list.
+- **Phase distortion** (`waves.pd(bend, knees)`): a cosine read at a bent phase, one table a knee. `pdsaw`,
+  `pdsquare`, `pdpulse`, `pddouble`, `pdsawpulse` (ids 24-28) are the CZ's shapes; its exact functions were never
+  published, so the aim is its character. It is read a quarter of a cycle on: unbent it is the sine, in step with
+  the other operators.
+- **Waveshaping** (`waves.shape(curve, drives)`): the sine through a curve, one table a drive. `wsodd` (a soft
+  clip: odd harmonics), `wseven` (even ones beside the fundamental), `wstilt` (an exponential: all of them, falling
+  less and less) (29-31). A Chebyshev curve of order n has exactly harmonic n.
+- **`wtscan`** (32): the fundamental and one harmonic, from the 2nd to the 8th.
+- **How they are made:** `waves.cycle` samples a cycle at 512 points and takes its first 16 harmonics with their
+  phases, when a table is first wanted. The knees and drives are in like ratios, which stays 3 to 5 dB nearer a true
+  sweep than even steps. p2 is the number of harmonics kept.
+- **Why tables, and not a phase distortion kernel:** the phase after the FM input decides the sample, so each
+  setting is one waveform, under FM and feedback too. Between settings a kernel would mix displacements where this mixes
+  waveforms: 2 to 5 dB nearer a true sweep of the knee, at most. What is lost is harmonics past the 16th: with the knee at 0.05
+  the 17th is 25 dB down. Longer tables would help every wave.
+- **On high notes the top of a sweep aliases,** as any bright wave: take the amount down by key (the matrix source
+  `note`, the TG's last, to `opN.amount`), or lower p2.
+- **The engine** (`synth-dexed-sequence.diff`): the list is the operator's (`Dexed::setOpTables`), last in its class; a note
+  has a pointer to it. A list of two plays the morph of §2.6, which is as it was; a longer one a loop of its own
+  (`SeqState`), which goes on to the next pair as the glide passes a table. A list made shorter under a held note
+  holds its place to the new one.
+- **Cost** (`performance.md`): within a few percent of a morph of two, and nothing where it is not used.
+- **When the slots run out** an operator goes through the tables it got. The built-in ones take 7 each, and one
+  sine for all.
+- **`tests/host/waves` checks** that a list of 2 is the morph bit for bit, that each table is itself at its place, and
+  glides over several tables sample by sample; `extalg` a shortened list; `test wavetables` the tables, the slots
+  and the scripts' side.
 
 ## 3. Sound, levels and compatibility
 
@@ -388,7 +424,7 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
   | `md_op_ext_max (field)` | a byte's largest value (0 past them), for Lua's schema to check against |
   | `md_tg_op_amount_offset (tg, op, x)` | the modulation offset of §2.2 (−99 to 99) |
   | `md_wave_table (slot, amps, phases, n)` | builds table `slot` (from 1) from n harmonics; on the main core |
-  | `md_tg_op_table_set (tg, op, slot)`, `md_tg_op_table_get (tg, op)` | the table an operator plays (0: none, the sine) |
+  | `md_tg_op_tables_set (tg, op, slots, n)`, `md_tg_op_tables_get (tg, op, slots)` | the tables an operator plays, up to 8 (none: the sine; 2 or more: a morph) |
 
 - **A DX7 voice loaded into a TG resets its whole extension:** W1, the DX7
   frequency, no EG shift and a zero offset. That's `CMiniDexed::LoadVoice`,

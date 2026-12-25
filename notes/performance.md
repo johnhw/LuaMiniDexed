@@ -79,6 +79,10 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
   these play as they did): a script's algorithm
   28%, a loop through three operators 45%, two such loops 58%, morphs on every operator 83%
   at the peak against 61% for one table. Each wave: `waves.md` §8.
+- **Long morphs** (25 December 2026, 16 × 32 at 48 kHz, every operator on one, its amount moving all the time):
+  `pdsaw`'s eight tables 56% at the peak, `czsaw`'s two 53%. With none in use a note costs what it did: 1208-1211 ns
+  against 1207-1211, the hash unchanged. Choosing one holds up the main loop 3-4 ms the first time (its
+  harmonics are worked out), then about 1 ms.
 - **Filters** (ns a sample for a TG): off 9, `classic` 136, `svf` 56, `ladder` 85.
 - **The overdrive:** 46 ns a sample for a TG, whatever the drive; one test a chunk when off.
   Every TG at +30 dB, the worst chunk: 16 × 32, 27% (25% without); 64 × 24, 78% (74%). It is

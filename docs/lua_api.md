@@ -110,7 +110,9 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `patch.bank(data)`, `patch.to_bank(list)` | A 32-voice bank, as 32 tables |
 | `patch.text(voice)` | A voice as Lua text, as a performance saves it |
 | `waves.define(name, harmonics, params, label)` | An operator wave of your own, from harmonics |
-| `waves.define_morph(name, a, b, param2, label)` | A wave of your own morphing from table `a` to `b` by its amount |
+| `waves.define_morph(name, tables, param2, label)` | A wave of your own that goes through 2 to 8 tables by its amount; `(name, a, b, param2, label)` for two |
+| `waves.pd(bend, knees)`, `waves.shape(curve, drives)` | Tables for it, by phase distortion and by waveshaping |
+| `waves.cycle(y)` | The harmonics (amplitudes, phases) of the cycle `y(t)`, `t` from 0 to 1 |
 | `algorithms.define(n, def)` | Algorithm n (33-128) of your own: `{ name, mod, out, feedback, dx7 }` ([Algorithms of your own](using_lua.md#algorithms-of-your-own)) |
 | `algorithms.clear(n)`, `algorithms.name(n)` | Forgets one (it plays as algorithm 1); its name |
 | `algorithms.compile(def)` | A definition as the engine's program, or nil and why |

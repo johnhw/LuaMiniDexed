@@ -10,7 +10,8 @@ done; the commit says how. How things came to be is in `history.md`.
 - **The new filters:** the drive and resonance mappings (`NL_*` in `PluginFx.cpp`), and
   whether the ladder's drive should keep the loudness (it now raises it). Oversampling only
   if the aliasing is objectionable.
-- **The morph waves**, on the Pi.
+- **The morph waves**, on the Pi: the two-table ones, and the long ones (`waves.md` §2.7): whether 8 steps are enough, and how
+  the drives of `wsodd`, `wseven` and `wstilt` are spread.
 - **The overdrive**, on the Pi: chosen from samples made on the host, then in the editor.
 - **Oversampling:** 1x against 2x and 4x; and the feedback, kept a 48 kHz sample late so that
   voices keep their sound (one high-rate sample would lose the DX7's fizz near 16 kHz at
@@ -111,8 +112,6 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## Ideas
 
-- **Morphs of up to 8 tables** (`synth.md`), with phase distortion and waveshaping as ways to fill
-  the tables, in Lua. After the DX7 is a core described by data.
 - **The editor keeps only what it knows.** The Pi's saves keep what is not understood (`kept.lua`); the
   editor drops it from what it opens, with a warning: a newer version's settings, a script's waves.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.

@@ -1,7 +1,6 @@
 # The synth beyond the DX7
 
-What the engine has that a DX7 has not, how each part is built, and the design of the one
-part still to build (longer morphs, at the end). The user's side is in
+What the engine has that a DX7 has not, and how each part is built. The user's side is in
 `docs/configuring.md` and `docs/using_lua.md`; the operator waves have their own note,
 `waves.md`; what it all costs is in `performance.md`.
 
@@ -108,8 +107,10 @@ be at 1 kHz).
 
 ## Morph waves
 
-A table wave with a second table, mixed by the operator's amount, gliding across each
-block: `czsaw`, `czsquare`, `czpulse`, `czdouble`, and `waves.define_morph`. `waves.md` §2.6.
+A table wave of 2 to 8 tables, its place among them the operator's amount, gliding across
+each block. Of two: `czsaw`, `czsquare`, `czpulse`, `czdouble` (`waves.md` §2.6). Of eight, by phase distortion and
+waveshaping: `pdsaw` and its like, `wsodd`, `wseven`, `wstilt`, `wtscan` (§2.7). A script's:
+`waves.define_morph`, with `waves.pd` and `waves.shape`.
 
 ## Game controllers
 
@@ -119,89 +120,6 @@ that. The hook `gamepad` sees every change first; then the settings' or the perf
 bindings; then the default (the D-pad and buttons work the menus, Start is panic). The
 sticks and triggers are matrix sources (`pad1.left_x`). Wired pads only: Circle has no
 Bluetooth HID and no Xbox wireless. QEMU cannot plug one in, so the test injects states.
-
-## To build: morphs of up to 8 tables
-
-**Designed 23 December 2026, cut down on the 25th, not built.** An operator's wave as a sequence
-of up to 8 tables, swept by the operator's amount. A crossfade of two tables brings every
-harmonic in at once; the CZ's DCW brings the higher ones in later, and so would this. One
-operator would then do a smooth brightening on a note's own envelope, which the TG's shared
-filter cannot, and which FM's harmonics, waxing and waning, do not.
-
-It changes the DX7's engine, so it waits until the DX7 is a core described by data
-(`core-spec.md`, section 10).
-
-### One kernel; the rest is how the tables are filled
-
-| What | A table | Made by |
-|---|---|---|
-| **Wavetable** | any waveform | lists of harmonics |
-| **Phase distortion** (the CZ's) | `sin(2π (φ + S(φ)))` for one knee | Lua, from the bending function |
-| **Waveshaping** | `S(sin 2πφ)` for one drive | Lua: a Chebyshev curve of order n has exactly n harmonics. The drive is in the curve (`T(a x) / a`), as the operator's sine is always full scale |
-
-**Phase distortion had a kernel of its own in the first design; it is dropped** (the user asked
-what it was for). φ is the phase after the FM input, so each setting is one waveform of φ, under
-FM and feedback too: the same as a table of it. What was left:
-
-- **Between two settings** the kernel would have mixed two displacements, where a table mixes two
-  waveforms. Against a true sweep of the knee, in 8 steps, the first is only 2 to 5 dB nearer
-  (at worst -22 dB against -20, knee 0.5 to 0.05). Knees in a geometric row gain as much (3 to 5 dB):
-  the builder should space them so.
-- **Harmonics past 16.** With the knee at 0.05 the 17th is 25 dB down and the 32nd 48; at 0.02 the 17th
-  to the 32nd are all 26 to 29 down. Heard on low notes, if at all; on high ones they would alias.
-  If they are missed, longer tables help every wave.
-- **A bend before the FM input is added** is another sound, but the kernel did not do that either.
-  Two operators should: one with the displacement as its table, at the same ratio and in
-  sync, into a sine. Its envelope is then the DCW. Not tried.
-
-### The sequence
-
-- An operator has 1 to 8 slots. The amount (0-99) is the position, linear between two
-  neighbours: `S(x) = T_i + (T_{i+1} - T_i) f`. Only two tables are read at a time, so the
-  cost a sample does not grow with their number.
-- The amount is the blends' and morph's, so velocity, `opN.amount` routes and key scaling
-  move it already. Key scaling also holds aliasing down on high notes: the built-ins and
-  docs should show it, not leave it optional.
-- A glide that crosses from one pair to the next splits the block there.
-- Today's morphs are sequences of 2, bit for bit.
-
-### The engine
-
-1. **A list of slots a TG operator**, last in `Dexed`. A note holds one pointer to it: 8 a
-   note would be about 400 KB over 1024 notes.
-2. **Once a block**, on these operators only: the pair, the fraction and the split. The loop is
-   today's `Morph`.
-3. One native, taking an operator's slot list, replaces `md_tg_op_table2_set`. The voice format
-   does not change.
-4. **Slots:** 64 of 8 KB. Eight tables on six operators take 48. Measure how full it gets,
-   then 128 if needed.
-5. mki and opl play them with msfa's operators.
-
-### Lua and the editor
-
-- `waves.define_morph` takes 2 to 8 tables: lists of harmonics, or functions of p2.
-- **Builders** that return such a list: `waves.pd(f, knees)` from a bending function (the CZ's: `φ/(2d)`
-  below the knee d, `½ + (φ-d)/(2(1-d))` above), `waves.shape(curve, drives)` from a curve or a
-  Chebyshev sum. Both work a cycle out and take its harmonics, so a script can do the same.
-- **Built in:** `wtscan`; `pdsaw`, `pdsquare`, `pdpulse`, `pddouble`, `pdsawpulse`; `wsodd`,
-  `wseven`, `wstilt`. The CZ's resonance waves can be made this way too, up to 16 harmonics.
-- **The editor:** the same definitions in `waves.js`, checked against the Pi's; an engine
-  call for a slot list.
-
-### Tests, and the order of work
-
-- **Host:** at each table's position the output is that table; a glide is continuous across a
-  split; a sequence of 2 is the morph bit for bit; `pdsaw`'s tables match a cycle worked out in
-  double; a waveshaper at drive 0 is the sine.
-- **Pi:** nothing slower unused; the tight presets with every operator on a moving 8-table wave.
-
-1. The slot list and the split glide.
-2. The builders and the built-ins: Lua only.
-3. The slot pool, if needed.
-4. The editor and the docs.
-
-**To settle by ear:** whether 8 steps are enough. The CZ's exact functions were never published, so
-the aim is its character.
 
 ## Not wanted
 

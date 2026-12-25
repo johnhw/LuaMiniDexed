@@ -43,7 +43,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | `design.md` | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | `divorce.md` | the synth core apart from the rest: what was found, the partition, decisions (how a core is written: `src/cores/README.md`) |
 | `core-spec.md` | a synth core described by one file of data (all four are), so that cores and the host upgrade apart; what other plugin formats teach; what may never change. Long: section 4 is the interface, 6 the record, 9 what was tried |
-| `synth.md` | what the engine has beyond a DX7, and the design of what comes next |
+| `synth.md` | what the engine has beyond a DX7, and what is not wanted |
 | `memory.md` | the memory in two parts, for large blocks and for the rest; what happens when one is full |
 | `engines.md` | the synth cores `sid` (reSID) and `sampler` (TinySoundFont): why those two, what they cost, how a font loads, what a damaged file does |
 | `waves.md` | the operator waves and TX81Z features (the code cites its section numbers: do not renumber) |
