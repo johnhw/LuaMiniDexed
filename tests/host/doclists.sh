@@ -5,6 +5,7 @@
 #                with those other modules register
 #   modules      src/lua/README.md and src/lua/; the core dexed's README and its lua/
 #   patches      notes/upstream_patches.md's table and src/patches/*.diff
+#   notes        notes/README.md's tables and notes/*.md
 #   host tests   tests/README.md's table and tests/host/
 #   settings     docs/configuring.md's list of what applies at once
 #                (Changing settings while running) and the modules'
@@ -58,6 +59,10 @@ compare "core modules" src/cores/dexed/README.md
 (cd src/patches && ls ./*.diff) | sed 's|^\./||' > "$T/code"
 grep '^| `' notes/upstream_patches.md | cut -d'|' -f2 | names | grep '\.diff$' > "$T/doc"
 compare patches notes/upstream_patches.md
+
+(cd notes && ls ./*.md) | sed 's|^\./||' | grep -vx README.md > "$T/code"
+sed -n '/^## How it is built/,/^## Elsewhere/p' notes/README.md | grep '^| `' | cut -d'|' -f2 | names > "$T/doc"
+compare notes notes/README.md
 
 bash "$HOST/run.sh" --list > "$T/code"
 sed -n '/^### Host tests/,/^`tests\/run-all.sh`/p' tests/README.md | grep '^| `' | cut -d'|' -f2 | names > "$T/doc"
