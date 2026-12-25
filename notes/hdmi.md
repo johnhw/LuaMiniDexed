@@ -113,6 +113,9 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 - **The recorder's state has one colour whatever the theme** (red recording, yellow kept but not
   saved, cyan saving, green done): the bar at the foot of the Audio panel, and the file in the
   Configuration panel while it is written.
+- **The scroller** moves a picture by whole cells, in Lua: C++ scrolls log panes alone, and a step changes fewer
+  cells than a frame may draw. A row's cells are made as it first comes up, as a tall picture's all at once would
+  hold up the notes. 78 x 20 cells at a row a frame took 0.4 ms a frame in QEMU; not timed on a Pi.
 - Colours go by role, from the theme (`screen.theme`; `ember` is the default).
 - `hdmilayout.lua` follows the user's sketch, `hdmi-layout/pilayout-wide` (REXPaint `.xp`,
   text, screendump): a rough guide, not a drawing to copy.

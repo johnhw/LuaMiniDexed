@@ -37,6 +37,8 @@
 --      the panels are shown as when the background is drawn again, and it
 --      finds the new panels.
 --  13. A meter's attack and peak_release.
+--  14, 15. A bar with no label; squares with two colours.
+--  16. A scroller: round and round, with a gap, down, once, to and fro, its pause and speed.
 -- The hash covers the cells after each part, and the pixels once.
 
 local N = require "native"
@@ -662,6 +664,61 @@ function M.run(log)
     there = false
     panels.update(30)
     check(square(2) == 237, "gone: unlit")
+
+    -- 16. a picture scrolled: 5 rows (a, bb, c, d, e) through 3
+    local letters = {}
+    for i, t in ipairs { "a", "bb", "c", "d", "e" } do letters[i] = { t, ("\7"):rep(#t) } end
+    local frame = 1000 / 30                       -- (panels.update's: a row a frame at speed 30)
+    local function scroller(o)
+      o.rows, o.speed = 3, o.speed or 30
+      local w2 = panels.scroller({ rows = letters }, o)
+      ok, err = panels.show { cols = { { name = "scroll", widgets = { w2, panels.label("under") } },
+                                       { name = "rest" } } }
+      check(ok, "a scroller laid out: " .. tostring(err))
+      local pane = panels.get("scroll").text_pane
+      -- what each of n frames shows, its rows side by side ("." a blank one)
+      return w2, function(frames)
+        local out = {}
+        for i = 1, frames do
+          if i > 1 then panels.update(1) end
+          local t = ""
+          for y = 0, 2 do t = t .. (pane:read(1, y, 2):gsub("%s+$", ""):gsub("^$", ".")) end
+          out[i] = t
+        end
+        return table.concat(out, " ")
+      end, pane
+    end
+    local w2, seen, pane = scroller {}
+    same(seen(7), "abbc bbcd cde dea eabb abbc bbcd", "a scroller: round and round")
+    same(pane:read(1, 3, 5), "under", "the widget under it stays")
+    _, seen = scroller { gap = 2 }
+    same(seen(8), "abbc bbcd cde de. e.. ..a .abb abbc", "with a gap")
+    _, seen = scroller { speed = -30 }
+    same(seen(4), "abbc eabb dea cde", "down")
+    _, seen = scroller { loop = false }
+    same(seen(5), "abbc bbcd cde cde cde", "once")
+    _, seen = scroller { loop = false, speed = -30 }
+    same(seen(5), "cde bbcd abbc abbc abbc", "once, down")
+    _, seen = scroller { loop = "bounce" }
+    same(seen(7), "abbc bbcd cde bbcd abbc bbcd cde", "to its end and back")
+    _, seen = scroller { loop = "bounce", pause = frame }
+    same(seen(7), "abbc abbc bbcd cde cde bbcd abbc", "to and fro with a pause at each end")
+    w2, seen = scroller { gap = 1 }
+    w2.speed = 6000                               -- (200 rows a frame, of 6)
+    same(seen(3), "abbc cde e.a", "far past the end in a frame")
+    _, seen = scroller { pause = 2 * frame }
+    same(seen(10), "abbc abbc abbc bbcd cde dea eabb abbc abbc abbc", "a pause at the start and each round")
+    w2, seen = scroller { speed = 15 }
+    same(seen(5), "abbc abbc bbcd bbcd cde", "its speed: a row in two frames")
+    w2.speed = 60
+    same(seen(3), "cde eabb bbcd", "changed as it runs: two rows a frame")
+    check(panels.set_theme(panels.theme()), "the panels laid out again")
+    panels.set_theme(nil)
+    check(w2.pos > 0, "its place kept through a relayout")
+    check(not pcall(panels.scroller, { rows = letters }) and not pcall(panels.scroller,
+          { rows = letters }, { rows = 3, loop = "twice" }), "no rows, or a loop not known: refused")
+    pic, why = panels.scroller("SD:/no/such.lua", { rows = 3 })
+    check(pic == nil and tostring(why):find("such", 1, true), "a scroller's file not there: nil, why")
   end)
   log(("%d checks failed"):format(failed))
   log("hash " .. h:hex())

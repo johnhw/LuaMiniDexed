@@ -123,6 +123,16 @@
 --           places to others (fg and bg), e.g. { [15] = 208, [7] = 130 }
 --           to tint a white picture with a theme's colours. nil and why
 --           for a picture that cannot be read or is not one
+--   panels.scroller(art, { rows, speed, loop, gap, pause, align, recolour,
+--           every })
+--           a picture (as panels.picture's, of any height) scrolled up
+--           through rows rows of the panel, speed rows of it a second
+--           (default 4; below 0: down). loop true (default): round and
+--           round, gap blank rows (default 0; as many as rows: it comes in
+--           from nothing) after its last; "bounce": to its end and back;
+--           false: once. pause: ms it stands still at the start, and at
+--           each round or end. It scrolls by whole cells. w.speed may be
+--           changed as it runs. nil and why as panels.picture
 --   panels.value(label, fn, { width, label_width, fg, format, colours, fg_fn,
 --           every })
 --           "label value": fn() -> the value, shown by format (a string
@@ -353,6 +363,11 @@ local function Char(v, what, key)             -- one character, as its cell
   local c = screen.cells(Text(v, what, key))
   if #c ~= 1 then bad(what, key, v, "one character") end
   return screen.raw(c)
+end
+
+local function Loop(v, what, key)
+  if type(v) ~= "boolean" and v ~= "bounce" then bad(what, key, v, "true, false or bounce") end
+  return v
 end
 
 local function Tgs(v, what, key)              -- a list of TGs, or a function giving it
@@ -776,56 +791,147 @@ function M.gap(rows)
 end
 function Gap.draw() end
 
-local Picture = kind("picture", { align = Align, recolour = Recolour })
-function M.picture(art, o)
-  local w = widget("picture", o, {})
+-- A picture's (screen.picture's table or its path) cells as w's: true, or nil and why
+local function art_of(w, art)
   if type(art) == "string" then
     local t, err = screen.picture(art)
-    if not t then return nil, ("panels: picture %s: %s"):format(art, tostring(err)) end
+    if not t then return nil, ("panels: %s %s: %s"):format(w.kind, art, tostring(err)) end
     art = t
   elseif type(art) ~= "table" then
-    bad("picture", "art", art, "a picture or its path")
+    bad(w.kind, "art", art, "a picture or its path")
   end
-  if type(art.rows) ~= "table" or #art.rows == 0 then return nil, "panels: picture: no rows" end
+  if type(art.rows) ~= "table" or #art.rows == 0 then return nil, "panels: " .. w.kind .. ": no rows" end
   w.per = art.colours == 256 and 2 or 1         -- (attribute bytes a cell)
   local cols = 0
   for i, r in ipairs(art.rows) do
     local chars, attrs = type(r) == "table" and r[1], type(r) == "table" and r[2]
     if type(chars) ~= "string" or type(attrs) ~= "string" or #attrs < #chars * w.per then
-      return nil, ("panels: picture: row %d is not { chars, attrs }"):format(i)
+      return nil, ("panels: %s: row %d is not { chars, attrs }"):format(w.kind, i)
     end
     cols = max(cols, #chars)
   end
-  w.lines, w.rows, w.cols = art.rows, #art.rows, art.w or cols
+  w.lines, w.cols = art.rows, art.w or cols
+  return true
+end
+
+-- Row i of w's picture, n cells at most, as screen.blit takes it (colours = 256),
+-- recoloured
+local function art_row(w, i, n, bg)
+  local chars, attrs = w.lines[i][1], w.lines[i][2]
+  local map, a, char, cut = w.recolour or {}, {}, string.char, min(#chars, n)
+  for k = 1, cut do
+    local f, b
+    if w.per == 1 then
+      local x = attrs:byte(k)
+      f, b = x % 16, floor(x / 16)
+    else
+      f, b = attrs:byte(2 * k - 1), attrs:byte(2 * k)
+    end
+    a[2 * k - 1], a[2 * k] = char(map[f] or f), char(b ~= 0 and (map[b] or b) or bg)
+  end
+  return { chars:sub(1, cut), table.concat(a) }         -- (black: the panel's background)
+end
+
+local Picture = kind("picture", { align = Align, recolour = Recolour })
+function M.picture(art, o)
+  local w = widget("picture", o, {})
+  local ok, why = art_of(w, art)
+  if not ok then return nil, why end
+  w.rows = #w.lines
   return w
 end
--- (its cells as screen.blit takes them, recoloured, made again only when
--- the panel's background or the width changes, or at a layout: the
--- theme's colours)
+-- (its cells made again only when the panel's background or the width
+-- changes, or at a layout: the theme's colours)
 function Picture.prepare(w) w.art = nil end
 function Picture.draw(w, s, col, row, width)
   local at = indent(w.cols, width, w.align)
   local n = width - at
   if not w.art or w.art_bg ~= s.bg or w.art_n ~= n then
-    local out, map, char = {}, w.recolour or {}, string.char
-    for i, r in ipairs(w.lines) do
-      local chars, attrs = r[1], r[2]
-      local cut, a = min(#chars, n), {}
-      for k = 1, cut do
-        local f, b
-        if w.per == 1 then
-          local x = attrs:byte(k)
-          f, b = x % 16, floor(x / 16)
-        else
-          f, b = attrs:byte(2 * k - 1), attrs:byte(2 * k)
-        end
-        a[2 * k - 1], a[2 * k] = char(map[f] or f), char(b ~= 0 and (map[b] or b) or s.bg)
-      end
-      out[i] = { chars:sub(1, cut), table.concat(a) }        -- (black: the panel's background)
-    end
+    local out = {}
+    for i = 1, #w.lines do out[i] = art_row(w, i, n, s.bg) end
     w.art, w.art_bg, w.art_n = { colours = 256, rows = out }, s.bg, n
   end
   screen.blit(s.pane, s.ox + col + at, s.oy + row, w.art)
+end
+
+-- A picture scrolled through rows rows. Its rows' cells are made as each is first
+-- up (a tall picture's all at once would hold up the main loop) and kept; a
+-- step makes no garbage, and C++ draws the cells that changed
+local Scroller = kind("scroller", { rows = whole(1), speed = { number(-1000, 1000), 4 },
+                                    loop = { Loop, true }, gap = { whole(0), 0 },
+                                    pause = { Ms, 0 }, align = Align, recolour = Recolour,
+                                    every = { Ms, 0 } })
+function M.scroller(art, o)
+  local w = widget("scroller", o, {})
+  if not w.rows then fail("scroller: rows: how many it shows") end
+  local ok, why = art_of(w, art)
+  if not ok then return nil, why end
+  -- pos: the row of the picture at the top, from 0, in fractions of one
+  w.total = #w.lines + w.gap                    -- (round and round: the rows till the first again)
+  w.last = max(0, #w.lines - w.rows)            -- (from end to end: the last pos)
+  w.pos, w.way, w.wait = (w.loop ~= true and w.speed < 0) and w.last or 0, 1, w.pause
+  return w
+end
+function Scroller.prepare(w) w.made = nil end
+function Scroller.draw(w, s, col, row, width)
+  local at = indent(w.cols, width, w.align)
+  local n = min(width - at, w.cols)
+  if not w.made or w.made_bg ~= s.bg or w.made_n ~= n then
+    w.made, w.made_bg, w.made_n = {}, s.bg, n
+    w.blank = { (" "):rep(n), string.char(0, s.bg):rep(n) }
+    w.view = { colours = 256, rows = {} }
+  end
+  w.at, w.top = col + at, nil
+end
+-- Row i of the picture, as wide as the scroller: it covers the one before
+local function scroller_row(w, i)
+  local r = w.made[i]
+  if not r then
+    r = art_row(w, i, w.made_n, w.made_bg)
+    local short = w.made_n - #r[1]
+    if short > 0 then
+      r = { r[1] .. w.blank[1]:sub(1, short), r[2] .. w.blank[2]:sub(1, 2 * short) }
+    end
+    w.made[i] = r
+  end
+  return r
+end
+local Near = 1e-6               -- (frames' fractions of a ms do not add up exactly)
+-- pos after ms: the wait at an end first (pause)
+local function scroll(w, ms)
+  if w.wait > Near then
+    w.wait = w.wait - ms
+    if w.wait > Near then return end
+    ms = max(0, -w.wait)
+  end
+  w.wait = 0
+  local by = w.speed * w.way * ms / 1000
+  if by == 0 then return end
+  local was = w.pos
+  local pos = was + by
+  if w.loop == true then
+    -- round to the first row again: there it waits (from 0 back is a round begun)
+    local round = pos >= w.total - Near or by < 0 and was > Near and pos <= Near
+    pos = pos % w.total
+    if round and w.pause > 0 then pos, w.wait = 0, w.pause end
+  elseif by < 0 and pos <= Near or by > 0 and pos >= w.last - Near then
+    pos = by < 0 and 0 or w.last
+    if w.loop == "bounce" then w.way, w.wait = -w.way, w.pause end
+  end
+  w.pos = pos
+end
+function Scroller.update(w, s, ms)
+  scroll(w, ms)
+  local top = floor(w.pos + Near)
+  if top == w.top then return end
+  w.top = top
+  local rows, lines = w.view.rows, #w.lines
+  for r = 1, w.rows do
+    local i = top + r
+    if w.loop == true then i = (i - 1) % w.total + 1 end
+    rows[r] = i <= lines and scroller_row(w, i) or w.blank
+  end
+  screen.blit(s.pane, s.ox + w.at, s.oy + w.row, w.view)
 end
 
 local function format_value(o, v)

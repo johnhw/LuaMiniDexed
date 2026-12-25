@@ -628,12 +628,26 @@ a second and holds its peak for a second, all adjustable), `bar` (the value
 shown over it), `table` (a row for each of a count, in columns: below), `keys` (a
 keyboard), `picture` (one from `SD:/pictures/`, its colours
 mapped to others to tint it: `recolour`; `P.picture` gives nil and why for a file that
-is not a picture), `row` (widgets side by side), `menu`, `console`
+is not a picture), `scroller` (a picture scrolled in an area of its own: below), `row` (widgets side by side), `menu`, `console`
 and `log`. Each calls its function at its own rate (`every`, in ms), and draws only what
 changed. Times are in milliseconds (`every`, `hold`; the menu's `refresh`). A widget's
 options are checked as it is made: an option it does not know, or a value of the wrong
 kind, is refused with an error that names it; a number out of range is clamped. A widget
 goes in one place in a layout (the same one twice is refused).
+
+**A scroller** shows a picture taller than its place, ANSI art say, a row of cells at a
+time:
+
+```lua
+P.scroller("SD:/pictures/art.lua", { rows = 12, speed = 6, loop = true, gap = 12, pause = 1000 })
+```
+
+`rows` is how many it shows, whatever the picture's height, and `speed` the rows it moves a
+second (4 if not given; below 0 it scrolls down). `loop` is `true` for round and round
+(the default), `"bounce"` for to the end and back, or `false` for once through. `gap` is the
+blank rows between the last and the first again: as many as `rows`, and the picture comes in from
+nothing. `pause` is how long it stands still, in ms, at the start and each time it comes
+to an end. `align` and `recolour` are as `picture`'s.
 
 A source that fails shows `err` in the panel's error colour, and is reported in the
 menu's Problems. A widget whose drawing fails, or whose update is slow (over

@@ -13,6 +13,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Notes no longer wait** while the patch editor gets a performance from the Pi, or one is exported: with 32 TGs they could wait a tenth of a second.
 - **MIDI:** MiniDexed answers the standard Identity Request, so that an editor or a DAW can find which port it is on, and its version ([configuring.md](configuring.md#identity-request)).
 - **Encoders:** steps missed, or made the wrong way, when a contact bounced at the wrong moment. Cheap KY-040s without capacitors gain the most.
+- **ANSI art can scroll on the HDMI screen:** a panel's `scroller` moves a picture of any height through a fixed area, at a speed you choose, round and round, to and fro or once ([configuring.md](configuring.md)).
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
 
 ## lua-1.6 (since lua-1.5)
