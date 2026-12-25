@@ -1,0 +1,45 @@
+# The core `sid`
+
+The C64's sound chip, by reSID 0.16 (Dag Lem) with three patches of ours
+(`notes/upstream_patches.md`). **On trial (`draft`): its voices and files may change.**
+
+```
+SYNTH_CORE=sid qemu/build.sh      # or build.sh, tools/build-hw-all.sh
+```
+
+**Each note has a whole chip:** three oscillators, each with a wave and an envelope, and one filter.
+A TG plays up to 8 notes.
+
+## A voice
+
+| Menu | What |
+|---|---|
+| Osc 1 to 3 | the wave (triangle, saw, pulse, noise, and the chip's combined ones), the pulse's width, pitch, the envelope with the chip's 16 steps, and whether it goes through the filter |
+| | **Sync**: started again by each cycle of the oscillator before it. **Ring Mod**: a triangle turned over by it. Before Osc 1 is Osc 3 |
+| | **Wave Off** is silent, but still synchronizes and rings the next |
+| Filter | cutoff, resonance, and lowpass, bandpass and highpass, any together (low and high: a notch) |
+| | **Sweep**: added to the cutoff as a note starts, and dying away in Sweep Time |
+| LFO | a triangle for all the TG's notes: to the pitch, the pulses' width and the cutoff |
+| Velocity | how much softer a soft note is |
+
+The chip has no sweep, LFO or velocity: a C64's program did that. They are ours, and so are notes above 4 kHz.
+
+**Chip**, in the TG's menu, stays whatever the voice: `6581`, the first, with a filter that is dark, uneven and a
+little different in every C64, and a thump in each note; or `8580`, clean. The same cutoff is another
+frequency on each. A voice does not say which it was made for.
+
+The mod wheel gives vibrato. Any controller can be set to open the filter instead (Modulation, Cutoff).
+The width, the fine tuning, the filter and the LFO can be moved at audio rate by curves and the
+modulation matrix (`voice.osc1.width`, `voice.filter.cutoff`).
+
+## How it sounds, and what it costs
+
+The chip runs at 960 kHz (a C64's: 985), ten cycles to a sample at 96 kHz, and one filter a TG brings
+that down to 48 (`audio/halfband.h`). `engine.oversampling` and `engine.type` do nothing here.
+What is not modelled: the distortion of the 6581's filter. Times: `notes/engines.md`.
+
+## Its files
+
+`lua/core.lua` is the description, and the 16 factory voices. `tonegenerator.cpp` has the sound: the voice into the chip's
+registers once a block of 64 samples, and the sum. Notes, pedals and glides are the host's (`audio/tgnotes.h`).
+Tests: `tests/host/sid`, `SYNTH_CORE=sid tests/run-core.sh` (`tests/core-sid.sh`).

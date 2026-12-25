@@ -8,7 +8,8 @@
 -- is a mistake in it.
 --
 -- In a performance file each core has a table of its own, by its name:
---   { channel = 1, core = { square = { bank = 1, voice = 2, voice_data = { ... } } } }
+--   { channel = 1, core = { sid = { chip = "8580", bank = 1, voice = 2, voice_data = { ... } } } }
+-- The core's own settings of a TG (chip) are "sid.chip" everywhere else.
 -- Another core's is kept as it is, and saved again. The DX7's settings have no table:
 -- they are beside the host's, under the names lua-1.6 has (M.DX7Settings, a closed list).
 --
@@ -59,7 +60,7 @@ for _, bank in ipairs(spec.banks) do M.PerBank = math.max(M.PerBank, #bank.voice
 M.CC = spec.cc or {}
 
 -- Whether it obeys a control of the host's (corespec.Uses), or the four controllers (the
--- mod wheel, foot, breath and pressure): the menus leave out the others
+-- mod wheel, foot, breath and pressure) at all: the menus leave out the others
 local used = { controllers = spec.controllers ~= nil }
 for _, name in ipairs(spec.uses or {}) do used[name] = true end
 function M.uses(name) return used[name] == true end
@@ -71,6 +72,13 @@ M.StateKeys = {}
 M.TGRows = { {
   { "voice_data", "core_voice", {}, doc = "the voice itself, a table: its name, and what is not at its default; empty: the bank's voice" },
 } }
+local own_rows, own_of = {}, {}         -- the core's own settings of a TG: rows; [name] = row
+for _, row in ipairs(spec.tg or {}) do
+  local r = { M.Name .. "." .. row[1], row[2], row[3], min = row.min, max = row.max, choices = row.choices,
+              doc = row.doc, name = row[1], label = row.label or row[1] }
+  own_rows[#own_rows + 1], own_of[row[1]] = r, r
+  table.insert(M.TGRows[1], r)
+end
 M.check = { core_voice = function(v) if type(v) == "table" then return v end end }
 M.VoiceKeys = { voice_data = true }
 
@@ -97,6 +105,9 @@ function M.read_tg(file, where, warnings)
   for k, v in pairs(own or {}) do
     if k == "bank" or k == "voice" or k == "voice_data" then
       out[k] = v
+    elseif own_of[k] then
+      if type(out[M.Name]) ~= "table" then out[M.Name] = {} end
+      out[M.Name][k] = v
     else
       others[M.Name] = others[M.Name] or {}
       others[M.Name][k] = v
@@ -132,6 +143,8 @@ local function gather(t)
   end
   local own = util.copy(cores[M.Name] or {})
   for _, k in ipairs { "bank", "voice", "voice_data" } do own[k], t[k] = t[k], nil end
+  for k, v in pairs(type(t[M.Name]) == "table" and t[M.Name] or {}) do own[k] = v end
+  t[M.Name] = nil
   cores[M.Name] = next(own) and own or nil
   out.core = next(cores) and cores or type(t.core) ~= "table" and t.core or nil
   t.core = nil
@@ -143,7 +156,7 @@ function M.write_tg(list, indent)
   local t = {}
   for i = #list, 1, -1 do
     local name = list[i][1]
-    if name == "core" or name == "bank" or name == "voice" or name == "voice_data" then
+    if name == "core" or name == M.Name or name == "bank" or name == "voice" or name == "voice_data" then
       if list[i].group then
         t[name] = {}
         for _, x in ipairs(list[i][2]) do t[name][x[1]] = x[2] end
@@ -197,6 +210,7 @@ end
 local function text_of(row, v)
   v = from_number(row, v)
   if row[2] == "bool" then return v and "On" or "Off" end
+  if row[2] == "choice" then return require("fx").label(v) end          -- ("tri_saw": "Tri saw")
   if type(v) == "number" then v = util.number_text(math.floor(v * 1000 + 0.5) / 1000) end
   return row.unit and v .. " " .. row.unit or tostring(v)
 end
@@ -218,6 +232,11 @@ function M.voice(S, host)
   local ffi, native, fault = require "ffi", require "native", require "fault"
   local state, no_tg = host.state, host.no_tg
   local voices = {}                     -- [tg] = its voice (corespec.lua)
+  local own = {}                        -- [tg] = { [name] = }: the TG's own settings (own_rows)
+  for tg = 1, native.md_tg_max() do
+    own[tg] = {}
+    for _, row in ipairs(own_rows) do own[tg][row.name] = row[3] end
+  end
   local count = 0
   while true do
     local name = native.md_voice_param_name(count)
@@ -234,7 +253,8 @@ function M.voice(S, host)
     S.settle(tg)
     voices[tg] = voice
     for path, n in pairs(number) do
-      values[n] = by_path[path] and to_number(by_path[path].row, voice.values[path]) or 0
+      values[n] = by_path[path] and to_number(by_path[path].row, voice.values[path])
+        or own_of[path] and to_number(own_of[path], own[tg][path]) or 0
     end
     native.md_tg_voice_params(tg, values)
     state(tg).voice_kept = nil          -- (another's: synth.keep)
@@ -326,18 +346,31 @@ function M.voice(S, host)
     return h
   end
 
-  return {
-    bindings = { { "voice_data",
+  local bindings = { { "voice_data",
+    set = function(tg, v)
+      local voice = type(v) == "table" and next(v) and spec_of.read_voice(spec, v, {})
+      if voice then play(tg, voice) end
+    end,
+    get = function(tg) return state(tg) and voices[tg] and spec_of.write_voice(spec, voices[tg]) or {} end } }
+  for _, row in ipairs(own_rows) do
+    bindings[#bindings + 1] = { row[1],
       set = function(tg, v)
-        local voice = type(v) == "table" and next(v) and spec_of.read_voice(spec, v, {})
-        if voice then play(tg, voice) end
+        own[tg][row.name] = v
+        if number[row.name] and state(tg) then
+          native.md_tg_voice_param(tg, number[row.name], to_number(row, v))
+          host.changed()
+        end
       end,
-      get = function(tg) return state(tg) and voices[tg] and spec_of.write_voice(spec, voices[tg]) or {} end } },
+      get = function(tg) return own[tg][row.name] end }
+  end
+
+  return {
+    bindings = bindings,
     start = function()
       if refused then fault.warn("core.lua", refused .. ": the built-in one is used") end
       for _, why in ipairs(not_theirs) do fault.warn("synth.params", why) end
-      for _, p in ipairs(params) do
-        if not number[p.path] then fault.warn("core.lua", p.path .. ": the kernel has no such parameter") end
+      for _, path in ipairs(spec_of.names(spec)) do
+        if not number[path] then fault.warn("core.lua", path .. ": the kernel has no such parameter") end
       end
     end,
     boot = S.voice_init,
@@ -354,8 +387,21 @@ function M.sysex(midi)
 end
 
 -- menu/layout.lua: the voice editor, a group's parameters in a menu of their own
--- ("voice.osc", one menu for every osc)
+-- ("voice.osc", one menu for every osc); the TG's own settings; and what a controller moves
 function M.menus(layout)
+  local after = "@device"
+  for _, row in ipairs(own_rows) do
+    layout.insert(layout.Menus.tg, after, { row.label, row[1] })
+    layout.insert(layout.Menus.all_tgs, nil, { row.label, row[1] })
+    after = row[1]
+  end
+  if spec.controllers then
+    local moves = { prefix = layout.Menus.modulation_parameters.prefix, { "Range", "range" } }
+    for _, what in ipairs(spec_of.Moved) do
+      if spec.controllers[what] then moves[#moves + 1] = { spec.controllers[what], what } end
+    end
+    layout.Menus.modulation_parameters = moves
+  end
   local items = { prefix = "tg{tg}.voice." }
   local function add(list, rows)
     for _, row in ipairs(rows) do

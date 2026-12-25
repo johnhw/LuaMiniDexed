@@ -49,6 +49,11 @@ local Mistakes = {
   { "each: too few", "osc.level", function(s) s.voice[4][2].each = { 15, 0 } end },
   { "a path twice", "cutoff", function(s) s.voice[5] = { "cutoff", "bool", false } end },
   { "a value and a group", "filter", function(s) s.voice[5] = { "filter", "bool", false } end },
+  { "a TG's setting that is a voice's", "cutoff", function(s) s.tg = { { "cutoff", "bool", false } } end },
+  { "one in a group", "a.b", function(s) s.tg = { { "a.b", "bool", false } } end },
+  { "a TG's wrong default", "chip", function(s) s.tg = { { "chip", "choice", "6580", choices = { "6581", "8580" } } } end },
+  { "a TG's reserved name", "bank", function(s) s.tg = { { "bank", "bool", false } } end },
+  { "a controller's switch that is not one", "controllers", function(s) s.controllers = { cutoff = "Cutoff" } end },
   { "a group there twice", "osc", function(s) s.voice[5] = { group = "osc", { "x", "bool", false } } end },
   { "a group with nothing in it", "env", function(s) s.voice[5] = { group = "env" } end },
   { "a group in a group", "env", function(s) s.voice[5] = { group = "env", { group = "x", { "y", "bool", false } } } end },
@@ -94,6 +99,14 @@ check(corespec.read_voice(spec, { core = "square", name = "X" }, {}) == nil, "an
 -- A new voice: init, where there is one
 v = corespec.new_voice(spec)
 check(v.values.tone == 0.7 and v.values["osc1.level"] == 15 and v.values["osc3.level"] == 0, "a new voice", v.values)
+
+-- A TG's own settings, and what the controllers move
+do
+  local s = sid()
+  s.tg, s.controllers = { { "chip", "choice", "6581", choices = { "6581", "8580" } } }, { pitch = "Vibrato" }
+  local names = corespec.names(s)
+  check(#corespec.check(s) == 0 and #names == 13 and names[13] == "chip", "a TG's setting", corespec.check(s))
+end
 
 -- A group with no count: its name has no number
 do

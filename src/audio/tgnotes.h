@@ -1,0 +1,421 @@
+//
+// tgnotes.h
+//
+// MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
+// Copyright (C) 2022  The MiniDexed Team
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+//
+// You should have received a copy of the GNU General Public License
+// along with this program.  If not, see <http://www.gnu.org/licenses/>.
+//
+#ifndef _tgnotes_h
+#define _tgnotes_h
+
+#include "tgbase.h"
+#include "tgparam.h"
+#include <stdio.h>
+
+// What a synth core whose TG plays a number of notes, each by itself, may derive its
+// CToneGenerator from in place of CTGBase (cores/README.md): which note a key takes, the
+// pedals, mono and its held keys, glides, the bend, detune, tunings, each note's own
+// gain and pitch, what the wheel, foot, breath and pressure give, and all that is asked
+// about the notes. The core has the sound:
+//
+//	void StartNote (unsigned i, bool bIdle)		note i starts (bIdle: it was silent)
+//	void ReleaseNote (unsigned i)			its key and pedals let it go
+//	void StopNote (unsigned i)			silence, at once
+//	float GetLevel (unsigned i)			how loud it is now, 1 the most
+//
+// each called under the lock. As it renders the core reads m_Note[i], and says End (i)
+// once a note is silent. It says uses = { "pitch_bend", "portamento", "mono", "detune",
+// "tuning", "sustain", "sostenuto", "hold", "note_gain", "note_pitch" } in its core.lua.
+template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes>
+class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams>
+{
+	typedef CTGBase<TCore, nBlockFrames, nVoiceParams> CBase;
+	friend CTGEvents<TCore, nBlockFrames>;
+
+public:
+	static const unsigned MaxVoices = nMaxNotes;
+
+	void SetGain (float fGain)			{ m_fGain = fGain; }
+	void SetTuning (const int32_t *pLogFreq)	{ m_pTuning = pLogFreq; }
+	void SetResponse (unsigned nSource, const uint8_t *pTable)
+	{
+		if (nSource < Sources) m_pResponse[nSource] = pTable;
+	}
+
+	// The playing parameters (core/tgparam.h). A core with parameters of its own there
+	// has an ApplyParam too, and calls this one
+	void ApplyParam (unsigned nParam, const float *pApplied)
+	{
+		const float f = pApplied[nParam];
+		switch (nParam)
+		{
+		case TGParamDetune:		m_fDetune = f / 100.0f;		break;
+		case TGParamPitchBend:		m_fBend = f / 8192.0f;		break;
+		case TGParamPitchBendRange:	m_fBendRange = f;		break;
+		case TGParamPitchBendStep:	m_fBendStep = f;		break;
+		case TGParamPortaMode:		m_bGlideAlways = f >= 0.5f;	break;
+		case TGParamPortaGliss:		m_bGlissando = f >= 0.5f;	break;
+		case TGParamPortaTime:		m_fGlideTime = f;		break;
+		case TGParamPortaSwitch:	m_bGlideOn = f >= 0.5f;		break;
+		case TGParamMono:
+			if (m_bMono != (f >= 0.5f)) this->Locked ([&]
+			{
+				m_bMono = f >= 0.5f;		// (its notes end, as the DX7's do)
+				m_nHeld = 0;
+				for (unsigned i = 0; i < nMaxNotes; i++)
+				{
+					m_Note[i].bDown = false;
+					if (m_Note[i].State == NoteOn) Release (i);
+				}
+			});
+			break;
+		default:			// a source's range, then its three switches
+			if (nParam >= TGParamMWRange && nParam < TGParamMWRange + 4 * Sources)
+			{
+				const unsigned n = nParam - TGParamMWRange;
+				m_fSource[n / 4][n % 4] = f;
+			}
+			break;
+		}
+	}
+
+	// Fewer: those past them end
+	void SetVoices (uint8_t nVoices)
+	{
+		this->Locked ([&]
+		{
+			m_nVoices = nVoices < 1 ? 1 : nVoices > nMaxNotes ? nMaxNotes : nVoices;
+			for (unsigned i = m_nVoices; i < nMaxNotes; i++) Stop (i);
+		});
+	}
+	void SetNoteGain (uint8_t uchKey, float fGain)
+	{
+		this->Locked ([&] { for (TNote &rN : m_Note) if (rN.State != NoteOff && rN.uchKey == uchKey) rN.fGain = fGain; });
+	}
+	void SetNotePitch (uint8_t uchKey, float fSemitones)
+	{
+		this->Locked ([&] { for (TNote &rN : m_Note) if (rN.State != NoteOff && rN.uchKey == uchKey) rN.fOffset = fSemitones; });
+	}
+
+	unsigned GetVoiceCount (unsigned &rDown, unsigned &rPedals)
+	{
+		uint8_t Down[128] = { 0 };
+		unsigned nSounding = 0;
+		this->Locked ([&]
+		{
+			for (const TNote &rN : m_Note)
+			{
+				if (rN.State == NoteOff) continue;
+				nSounding++;
+				if (rN.bDown) Down[rN.uchKey]++;
+			}
+			for (unsigned i = 0; i < m_nHeld; i++) Down[m_uchHeld[i]] = 1;
+			rPedals = (m_bPedal[0] ? 1 : 0) | (m_bPedal[1] ? 2 : 0) | (m_bPedal[2] ? 4 : 0);
+			this->ReplayWaiting (Down, rPedals);
+		});
+		rDown = 0;
+		for (unsigned i = 0; i < 128; i++) rDown += Down[i];
+		return nSounding;
+	}
+	bool GetVoiceInfo (unsigned nVoice, int &rKey, bool &rDown, bool &rSustained,
+			   bool &rSounding, float &rLevel, float &rGain, float &rPitch)
+	{
+		if (nVoice >= m_nVoices) return false;
+		this->Locked ([&]
+		{
+			const TNote &rN = m_Note[nVoice];
+			rSounding = rN.State != NoteOff;
+			rKey = rSounding ? rN.uchKey : -1;
+			rDown = rSounding && rN.bDown;
+			rSustained = IsHeld (rN);
+			rLevel = LogLevel (nVoice);
+			rGain = rN.fGain;
+			rPitch = rN.fOffset;
+		});
+		return true;
+	}
+	void GetNotes (uint8_t *pState, uint8_t *pLevel)
+	{
+		this->Locked ([&]
+		{
+			for (unsigned i = 0; i < nMaxNotes; i++)
+			{
+				const TNote &rN = m_Note[i];
+				if (rN.State == NoteOff) continue;
+				const uint8_t uchState = rN.bDown ? 3 : IsHeld (rN) ? 2 : 1;
+				if (uchState > pState[rN.uchKey]) pState[rN.uchKey] = uchState;
+				const uint8_t uchLevel = (uint8_t) (LogLevel (i) * 16.0f);
+				if (pLevel != 0 && uchLevel > pLevel[rN.uchKey]) pLevel[rN.uchKey] = uchLevel;
+			}
+		});
+	}
+	// How much the sources move the pitch, in 1/127ths, as the DX7's
+	unsigned GetModulation (void) const	{ return (unsigned) (Sourced (SourcePitch) * 127.0f + 0.5f) << 16; }
+
+protected:
+	// The most notes and the sample rate, as the constructor has them
+	CTGNotes (unsigned nNotes, unsigned nSampleRate)
+	:	m_fSampleRate ((float) nSampleRate),
+		m_nVoices (nNotes < 1 ? 1 : nNotes < nMaxNotes ? nNotes : nMaxNotes)
+	{
+	}
+
+	enum TState : uint8_t { NoteOff, NoteOn, NoteReleased };
+	struct TNote
+	{
+		TState State = NoteOff;
+		uint8_t uchKey = 0, uchVelocity = 0;
+		bool bDown = false;		// its key is down
+		bool bSostenuto = false;	// held by that pedal
+		uint32_t nAge = 0;
+		float fGain = 1;		// its own (SetNoteGain): ramp it
+		float fPitch = 0, fOffset = 0;	// semitones: as it glides, and its own offset
+	};
+	TNote m_Note[nMaxNotes];
+
+	// Rendering, under the lock. Whether note i sounds; and that it has ended
+	bool IsOn (unsigned i) const	{ return m_Note[i].State != NoteOff; }
+	void End (unsigned i)		{ m_Note[i].State = NoteOff; m_Note[i].bDown = false; }
+
+	// Each block: what bend and detune add to every note, in semitones; and note i's
+	// pitch in semitones (69: A4), fShared added, nFrames on in its glide
+	float SharedPitch (void) const
+	{
+		float f = m_fBend * m_fBendRange;
+		if (m_fBendStep > 0) f = truncf (f / m_fBendStep) * m_fBendStep;
+		return f + m_fDetune;
+	}
+	float NotePitch (unsigned i, float fShared, unsigned nFrames)
+	{
+		TNote &rN = m_Note[i];
+		const float fTo = KeyPitch (rN.uchKey);
+		float f = fTo;
+		if (rN.fPitch != fTo)			// (a time constant of 2 ms to 2 s)
+		{
+			const float fTime = 0.002f * powf (1000.0f, m_fGlideTime / 99.0f);
+			rN.fPitch += (fTo - rN.fPitch) * (1.0f - expf (-(float) nFrames / (m_fSampleRate * fTime)));
+			if (fabsf (fTo - rN.fPitch) < 0.01f || m_fGlideTime == 0) rN.fPitch = fTo;
+			f = m_bGlissando ? fTo + roundf (rN.fPitch - fTo) : rN.fPitch;
+		}
+		return f + rN.fOffset + fShared;
+	}
+	static float Hz (float fPitch)	{ return 8.1757989f * exp2f (fPitch * (1.0f / 12.0f)); }
+
+	// What the wheel, foot, breath and pressure together give of one of the three things
+	// that they may move, 0 to 1 (core.lua's controllers: which the core has)
+	enum { SourcePitch = 1, SourceAmplitude, SourceEGBias };
+	float Sourced (unsigned nWhat) const
+	{
+		float f = 0;
+		for (unsigned i = 0; i < Sources; i++)
+		{
+			if (m_fSource[i][nWhat] < 0.5f) continue;
+			const uint8_t *p = m_pResponse[i];
+			const unsigned n = m_uchSource[i] & 127;
+			f += (p != 0 ? p[n] : n) * (1.0f / 127.0f) * m_fSource[i][0] * (1.0f / 99.0f);
+		}
+		return f > 1.0f ? 1.0f : f;
+	}
+
+	// A chunk whose sum is in pBuffer: the volume, ramped (a fader's steps do not click)
+	void ApplyGain (float *pBuffer, unsigned nFrames)
+	{
+		const float fTo = m_fGain, fStep = (fTo - m_fGainNow) / nFrames;
+		float f = m_fGainNow;
+		for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= f += fStep;
+		m_fGainNow = fTo;
+	}
+
+	const float m_fSampleRate;
+	unsigned m_nVoices;			// the most now
+
+	// CTGEvents'
+	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity)
+	{
+		if (uchKey > 127) return;
+		if (uchVelocity == 0) { OnKeyUp (uchKey); return; }
+		if (m_bMono)
+		{
+			Unhold (uchKey);
+			m_uchHeld[m_nHeld++] = uchKey;
+			m_uchKeyVelocity[uchKey] = uchVelocity;
+			Start (0, uchKey, uchVelocity, m_Note[0].bDown);
+			return;
+		}
+		// a note at rest; else the one let go longest ago; else the oldest
+		auto Rank = [] (const TNote &rN) { return rN.State == NoteOff ? 0 : rN.State == NoteReleased ? 1 : 2; };
+		unsigned nBest = 0;
+		for (unsigned i = 1; i < m_nVoices; i++)
+		{
+			const TNote &rN = m_Note[i], &rBest = m_Note[nBest];
+			if (Rank (rN) < Rank (rBest) || (Rank (rN) == Rank (rBest) && (int32_t) (rN.nAge - rBest.nAge) < 0))
+			{
+				nBest = i;
+			}
+		}
+		Start (nBest, uchKey, uchVelocity, false);
+	}
+
+	void OnKeyUp (uint8_t uchKey)
+	{
+		if (m_bMono)
+		{
+			Unhold (uchKey);
+			if (m_Note[0].bDown && m_Note[0].uchKey == uchKey)
+			{
+				if (m_nHeld > 0)		// back to the key held before it
+				{
+					const uint8_t uchLast = m_uchHeld[m_nHeld - 1];
+					Start (0, uchLast, m_uchKeyVelocity[uchLast], true);
+					return;
+				}
+				m_Note[0].bDown = false;
+			}
+		}
+		else
+		{
+			TNote *pOldest = 0;		// (one of them, if the key went down twice)
+			for (unsigned i = 0; i < m_nVoices; i++)
+			{
+				TNote &rN = m_Note[i];
+				if (   rN.State != NoteOff && rN.bDown && rN.uchKey == uchKey
+				    && (pOldest == 0 || (int32_t) (rN.nAge - pOldest->nAge) < 0))
+				{
+					pOldest = &rN;
+				}
+			}
+			if (pOldest != 0) pOldest->bDown = false;
+		}
+		LetGo ();
+	}
+
+	void OnControl (uint8_t uchControl, uint8_t uchValue)
+	{
+		switch (uchControl)
+		{
+		case CBase::ControlSustain: case CBase::ControlHold:
+			m_bPedal[uchControl] = uchValue != 0;
+			LetGo ();
+			break;
+		case CBase::ControlSostenuto:
+			if ((uchValue != 0) != m_bPedal[uchControl])
+			{
+				m_bPedal[uchControl] = uchValue != 0;
+				for (TNote &rN : m_Note) rN.bSostenuto = uchValue != 0 && rN.State != NoteOff && rN.bDown;
+				LetGo ();
+			}
+			break;
+		case CBase::ControlPanic: case CBase::ControlNotesOff:
+			if (uchValue != 0) break;
+			m_nHeld = 0;
+			for (unsigned i = 0; i < nMaxNotes; i++)
+			{
+				m_Note[i].bDown = false;
+				if (uchControl == CBase::ControlPanic) Stop (i);
+			}
+			if (uchControl == CBase::ControlPanic) m_bPedal[0] = m_bPedal[1] = m_bPedal[2] = false;
+			LetGo ();
+			break;
+		case CBase::ControlModWheel:	m_uchSource[0] = uchValue;	break;
+		case CBase::ControlFoot:	m_uchSource[1] = uchValue;	break;
+		case CBase::ControlBreath:	m_uchSource[2] = uchValue;	break;
+		case CBase::ControlAftertouch:	m_uchSource[3] = uchValue;	break;
+		case CBase::ControlRefresh:	break;		// (they are heard as they come)
+		}
+	}
+
+private:
+	TCore *Synth (void)	{ return static_cast<TCore *> (this); }
+
+	bool IsHeld (const TNote &rN) const	{ return rN.State == NoteOn && !rN.bDown; }
+
+	void Start (unsigned i, uint8_t uchKey, uint8_t uchVelocity, bool bLegato)
+	{
+		TNote &rN = m_Note[i];
+		const float fTo = KeyPitch (uchKey);
+		const bool bGlide =    m_bGlideOn && m_fGlideTime > 0 && m_fLastPitch >= 0
+				    && (bLegato || m_bGlideAlways || !m_bMono);
+		rN.uchKey = uchKey;
+		rN.bDown = true;
+		rN.nAge = ++m_nAge;
+		if (!bGlide)		rN.fPitch = fTo;
+		else if (!bLegato)	rN.fPitch = m_fLastPitch;
+		m_fLastPitch = fTo;
+		if (bLegato) return;
+		const bool bIdle = rN.State == NoteOff;
+		rN.State = NoteOn;
+		rN.uchVelocity = uchVelocity;
+		rN.fGain = 1.0f;
+		rN.fOffset = 0;
+		rN.bSostenuto = false;
+		Synth ()->StartNote (i, bIdle);
+	}
+	void Release (unsigned i)	{ m_Note[i].State = NoteReleased; Synth ()->ReleaseNote (i); }
+	void Stop (unsigned i)
+	{
+		if (m_Note[i].State != NoteOff) Synth ()->StopNote (i);
+		End (i);
+	}
+	void LetGo (void)			// the notes no key and no pedal holds
+	{
+		if (m_bPedal[CBase::ControlSustain] || m_bPedal[CBase::ControlHold]) return;
+		for (unsigned i = 0; i < nMaxNotes; i++) if (IsHeld (m_Note[i]) && !m_Note[i].bSostenuto) Release (i);
+	}
+	void Unhold (uint8_t uchKey)
+	{
+		unsigned n = 0;
+		for (unsigned i = 0; i < m_nHeld; i++) if (m_uchHeld[i] != uchKey) m_uchHeld[n++] = m_uchHeld[i];
+		m_nHeld = n;
+	}
+	// The tuning is log2 (Hz) * (1 << 24); note 0 is 8.1758 Hz
+	float KeyPitch (uint8_t uchKey) const
+	{
+		const int32_t *p = m_pTuning;
+		return p != 0 ? (p[uchKey] / 16777216.0f - 3.0313597f) * 12.0f : (float) uchKey;
+	}
+	float LogLevel (unsigned i)		// log2: 1 is 6 dB, 0 silent
+	{
+		const float f = m_Note[i].State != NoteOff ? Synth ()->GetLevel (i) : 0.0f;
+		return f > 6.2e-5f ? 14.0f + log2f (f) : 0.0f;
+	}
+
+	uint32_t m_nAge = 0;
+	volatile float m_fGain = 1.0f;
+	float m_fGainNow = 0;			// as last rendered
+	const int32_t *m_pTuning = 0;
+	float m_fDetune = 0, m_fBend = 0;	// semitones; the wheel -1..1
+	float m_fBendRange = 2, m_fBendStep = 0;
+	bool m_bMono = false, m_bGlideAlways = false, m_bGlideOn = true, m_bGlissando = false;
+	float m_fGlideTime = 0;			// 0..99
+	float m_fLastPitch = -1;		// the last note's, to glide from
+
+	bool m_bPedal[3] = { false, false, false };	// sustain, sostenuto, hold
+	uint8_t m_uchHeld[129];			// mono: the keys down, the last last
+	unsigned m_nHeld = 0;
+	uint8_t m_uchKeyVelocity[128];
+
+	// the wheel, foot, breath, pressure: 0..127; their responses; and the range (0..99)
+	// and three switches of each
+	static const unsigned Sources = 4;
+	uint8_t m_uchSource[Sources] = { 0, 0, 0, 0 };
+	const uint8_t *m_pResponse[Sources] = { 0, 0, 0, 0 };
+	float m_fSource[Sources][4] = { { 0 } };
+};
+
+static_assert (   TGParamMWPitch == TGParamMWRange + 1 && TGParamMWEGBias == TGParamMWRange + 3
+	       && TGParamFCRange == TGParamMWRange + 4 && TGParamBCRange == TGParamMWRange + 8
+	       && TGParamATRange == TGParamMWRange + 12, "tgparam.h: the sources are in another order");
+
+#endif

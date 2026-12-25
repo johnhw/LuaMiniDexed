@@ -1,0 +1,233 @@
+// The core sid (sid-test.sh): reSID's render() against the chip clocked every cycle, then
+// the TG: pitch, ends, thumps, wild values
+#include "tonegenerator.h"
+#include "tgparam.h"
+#include <math.h>
+#include <stdio.h>
+#include <complex>
+#include <vector>
+
+static int s_nFailed = 0;
+static void Check (bool bOK, const char *pWhat, double fGot = 0)
+{
+	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", pWhat, fGot);
+	if (!bOK) s_nFailed++;
+}
+
+typedef std::vector<float> Sound;
+static std::vector<double> Spectrum (const Sound &rX)	// (a power of 2 samples)
+{
+	const unsigned N = rX.size ();
+	std::vector<std::complex<double>> A (N);
+	for (unsigned i = 0; i < N; i++)
+	{
+		const double t = 2 * M_PI * i / N;
+		A[i] = rX[i] * (.35875 - .48829 * cos (t) + .14128 * cos (2 * t) - .01168 * cos (3 * t));
+	}
+	for (unsigned i = 1, j = 0; i < N; i++)
+	{
+		unsigned b = N >> 1;
+		for (; j & b; b >>= 1) j ^= b;
+		j ^= b;
+		if (i < j) std::swap (A[i], A[j]);
+	}
+	for (unsigned l = 2; l <= N; l <<= 1) for (unsigned i = 0; i < N; i += l) for (unsigned k = 0; k < l / 2; k++)
+	{
+		const std::complex<double> u = A[i + k], v = A[i + k + l / 2] * std::polar (1., -2 * M_PI * k / l);
+		A[i + k] = u + v;
+		A[i + k + l / 2] = u - v;
+	}
+	std::vector<double> P (N / 2);
+	for (unsigned i = 0; i < N / 2; i++) P[i] = norm (A[i]);
+	return P;
+}
+
+// The harmonics of fHz below 18 kHz, dB, and the sum of all else against them
+static double Harmonics (const Sound &rX, double fRate, double fHz, std::vector<double> &rH)
+{
+	const std::vector<double> P = Spectrum (rX);
+	const double fBin = fRate / rX.size ();
+	std::vector<bool> Is (P.size (), false);
+	double fIn = 0, fOut = 0;
+	rH.clear ();
+	for (unsigned k = 1; k * fHz < 18000; k++)
+	{
+		double f = 1e-20;
+		const int c = lround (k * fHz / fBin);
+		for (int j = c - 5; j <= c + 5; j++) if (j > 0) f += P[j], Is[j] = true;
+		rH.push_back (10 * log10 (f));
+		fIn += f;
+	}
+	for (unsigned j = 20; j * fBin < 18000; j++) if (!Is[j]) fOut += P[j];
+	return 10 * log10 (fOut / fIn);
+}
+
+// A sound of three oscillators at two rates: every cycle, and render()'s ten at a time
+static void Compare (const char *pWhat, chip_model Model, double fHz, const int (*pReg)[2], double fRatio, double fMostOff, double fMostOther)
+{
+	static const unsigned N = 1 << 14;
+	Sound X[2];
+	std::vector<double> H[2];
+	double fOther[2];
+	const unsigned nFreq = lround (fHz * 16777216 / 960000);
+	fHz = nFreq * 960000. / 16777216;
+	for (int m = 0; m < 2; m++)
+	{
+		SID S;
+		S.set_chip_model (Model);
+		S.reset ();
+		S.write (24, 0x1F);
+		for (const int (*p)[2] = pReg; (*p)[0] >= 0; p++) S.write ((*p)[0], (*p)[1]);
+		S.frequency (0, nFreq);
+		S.frequency (1, lround (nFreq * fRatio));
+		S.frequency (2, nFreq);
+		float f;
+		if (m == 0)
+		{
+			for (unsigned i = 0; i < 300000; i++) S.clock ();
+			X[0].resize (N * 8);			// (480 kHz: every other cycle)
+			for (float &r : X[0]) { S.clock (); S.clock (); r = S.output (); }
+		}
+		else
+		{
+			for (unsigned i = 0; i < 30000; i++) S.render (&f, 1, 10, 96000);
+			X[1].resize (N);
+			S.render (&X[1][0], N, 10, 96000);
+		}
+	}
+	fOther[0] = Harmonics (X[0], 480000, fHz, H[0]);
+	fOther[1] = Harmonics (X[1], 96000, fHz, H[1]);
+	double fOff = 0, fMost = -1e9;
+	for (double f : H[0]) fMost = fmax (fMost, f);
+	const double fScale = 20 * log10 (8. * 4095 * 255 / 128 * 15 / 11);	// (its length; output ()'s units)
+	for (unsigned k = 0; k < H[0].size (); k++) if (H[0][k] > fMost - 40) fOff = fmax (fOff, fabs (H[0][k] - H[1][k] - fScale));
+	char Text[200];
+	snprintf (Text, sizeof Text, "%s, %s, %.0f Hz: harmonics as cycle by cycle, dB off", Model == MOS6581 ? "6581" : "8580", pWhat, fHz);
+	Check (fOff < fMostOff, Text, fOff);
+	snprintf (Text, sizeof Text, "  and little else, dB (cycle by cycle: %.0f)", fOther[0]);
+	Check (fOther[1] < fMostOther, Text, fOther[1]);
+}
+
+static const unsigned Rate = 48000, Chunk = 128;
+static float s_fHz;
+static Sound s_Last;
+static float Play (CToneGenerator *p, float fMillis)	// its peak; and the cycles a second
+{
+	const unsigned nFrames = (unsigned) (fMillis * Rate / 1000);
+	float fPeak = 0, fLast = 0;
+	unsigned nFirst = 0, nLast = 0, nCycles = 0;
+	s_Last.clear ();
+	for (unsigned n = 0; n < nFrames; n += Chunk)
+	{
+		float B[Chunk];
+		p->Render (B, Chunk);
+		for (unsigned i = 0; i < Chunk; i++)
+		{
+			if (!(fabsf (B[i]) < 100)) { Check (false, "a finite sample", B[i]); return NAN; }
+			s_Last.push_back (B[i]);
+			fPeak = fmaxf (fPeak, fabsf (B[i]));
+			if (fLast < 0 && B[i] >= 0)
+			{
+				if (nCycles++ == 0) nFirst = n + i;
+				nLast = n + i;
+			}
+			fLast = B[i];
+		}
+	}
+	s_fHz = nCycles > 1 ? (float) Rate * (nCycles - 1) / (nLast - nFirst) : 0;
+	return fPeak;
+}
+static unsigned Sounding (CToneGenerator *p) { unsigned a, b; return p->GetVoiceCount (a, b); }
+
+int main (int nArgs, char **)
+{
+	typedef CToneGenerator G;
+	if (nArgs > 1)
+	{
+		for (const char *p : G::VoiceParamName) puts (p);
+		return 0;
+	}
+
+	// {register, value}: envelope 1 full; osc 1 through the filter, then what is tried
+#define BASE {5, 0}, {6, 0xF0}, {2, 0}, {3, 6}, {23, 0x01}, {21, 7}
+	static const int Saw[][2] = { BASE, {22, 0xE0}, {4, 0x21}, {-1, 0} };
+	static const int Pulse[][2] = { BASE, {22, 0xE0}, {4, 0x41}, {-1, 0} };
+	static const int Low[][2] = { BASE, {22, 0x60}, {23, 0xF1}, {4, 0x41}, {-1, 0} };
+	static const int SawPulse[][2] = { BASE, {22, 0xE0}, {4, 0x61}, {-1, 0} };
+	static const int All[][2] = { BASE, {22, 0xE0}, {4, 0x71}, {-1, 0} };
+	// (osc 2 heard: rung or synchronized by osc 1, 1.5 times its frequency: periodic in two cycles)
+	static const int Ring[][2] = { {12, 0}, {13, 0xF0}, {11, 0x15}, {23, 0x02}, {22, 0xE0}, {-1, 0} };
+	static const int Sync[][2] = { {12, 0}, {13, 0xF0}, {11, 0x23}, {23, 0x02}, {22, 0xE0}, {-1, 0} };
+	for (chip_model m : { MOS6581, MOS8580 })
+	{
+		Compare ("saw", m, 440, Saw, 1, 2.5, -45);
+		Compare ("saw", m, 1760, Saw, 1, 2.5, -40);
+		Compare ("pulse", m, 1760, Pulse, 1, 2.5, -42);
+		Compare ("resonant pulse", m, 220, Low, 1, 1, -45);
+		Compare ("saw and pulse", m, 1760, SawPulse, 1, 2.5, m == MOS6581 ? -25 : -40);
+		Compare ("all three", m, 1760, All, 1, 2.5, m == MOS6581 ? -15 : -40);	// (a 6581's: a few spikes)
+		Compare ("a synchronized saw", m, 440, Sync, 1.37, 2.5, -40);
+	}
+	Compare ("a rung triangle", MOS8580, 220, Ring, 3, 2.5, -45);
+
+	CToneGenerator *p = new CToneGenerator (8, Rate);
+	Check (Play (p, 20) == 0, "silent at rest");
+	p->keydown (69, 127);
+	float f = Play (p, 500);
+	Check (f > 0.05f && f < 0.5f, "a note's level", f);
+	Check (fabsf (s_fHz - 440) < 1, "A4 is 440 Hz", s_fHz);
+	Check (fabsf (s_Last[0]) < 0.02f, "it starts with no thump", s_Last[0]);
+	p->keyup (69);
+	Play (p, 1000);
+	Check (Sounding (p) == 0 && Play (p, 40) == 0, "it ends");
+	p->SetVoiceParam (ParamCutoff, 2047);
+	p->keydown (117, 127);
+	Play (p, 200);
+	Check (fabsf (s_fHz - 7040) < 10, "a note above the chip's 4 kHz", s_fHz);
+	p->Control (G::ControlPanic, 0);
+	Play (p, 20);
+	Check (Play (p, 20) == 0 && Sounding (p) == 0, "a panic is silence");
+
+	// struck again and again: each attack at once (the chip's may be 33 ms late)
+	p->SetVoiceParam (OscAttack, 0), p->SetVoiceParam (OscDecay, 5), p->SetVoiceParam (OscSustain, 0);
+	p->SetVoiceParam (OscRelease, 9);
+	float fLeast = 1;
+	for (unsigned i = 0; i < 40; i++)
+	{
+		p->keydown (60, 127);
+		fLeast = fminf (fLeast, Play (p, 12));
+		Play (p, 30 + i * 7);
+		p->keyup (60);
+		Play (p, 5 + i);
+	}
+	Check (fLeast > 0.05f, "every attack in time", fLeast);
+	p->Control (G::ControlPanic, 0);
+
+	// the chip changed under a held note, and its own: a TG of eight notes of each
+	for (float fChip : { 1.0f, 0.0f, 1.0f })
+	{
+		p->SetVoiceParam (ParamChip, fChip);
+		for (uint8_t k = 40; k < 60; k++) p->keydown (k, 100);
+		Check (Play (p, 200) < 4 && Sounding (p) == G::MaxVoices, "the other chip, all its notes", Sounding (p));
+	}
+
+	// values from a curve or a file that are anything
+	unsigned nSeed = 1;
+	auto Any = [&] { nSeed = nSeed * 1103515245 + 12345; return (nSeed >> 16) & 0x7FFF; };
+	static const float Wild[] = { -1e30f, 1e30f, -1, 0, 1, 15, 99, 2047, 4095, 65536, -4096, 0.5f, 1e-30f, 7 };
+	for (unsigned i = 0; i < 1500; i++)
+	{
+		const unsigned n = Any () % ParamCount;
+		const float v = Wild[Any () % 14];
+		if (Any () & 1) p->SetVoiceParam (n, v); else p->MoveVoiceParam (n, Any () % 4 ? v : NAN);
+		if (Any () % 4 == 0) p->keydown (Any () & 127, Any () & 127);
+		if (Any () % 4 == 0) p->keyup (Any () & 127);
+		if (Any () % 16 == 0) p->Control (Any () % G::ControlUnknown, Any () & 127);
+		if (!(Play (p, 3) < 50)) { Check (false, "wild values", i); break; }
+	}
+	p->Control (G::ControlPanic, 0);
+	Play (p, 20);
+	Check (Play (p, 20) == 0, "and silence after wild values");
+	delete p;
+	return s_nFailed != 0;
+}

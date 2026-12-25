@@ -1,7 +1,8 @@
 # Changes to upstream sources
 
-MiniDexed builds three projects it does not own: Circle (bare-metal Raspberry Pi
-support, through circle-stdlib), Synth_Dexed (the DX7 sound engine) and LuaJIT. Their
+MiniDexed builds four projects it does not own: Circle (bare-metal Raspberry Pi
+support, through circle-stdlib), Synth_Dexed (the DX7 sound engine), LuaJIT, and for the
+synth core `sid` reSID (the C64's sound chip). Their
 code is never edited in place. Each change is a diff in `src/patches/`, applied at build
 time to the submodule's checkout. The table below lists every diff
 (`tests/host/doclists.sh` checks it), and the sections after it say more of the larger
@@ -11,7 +12,8 @@ The submodules are pinned:
 
 - circle-stdlib: v17.2, with Circle at b42d060 (`submod.sh`);
 - Synth_Dexed: a02b5c0;
-- LuaJIT: b82d612 (2.1).
+- LuaJIT: b82d612 (2.1);
+- reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: `engines.md`.
 
 A diff is written against that tree. Moving a pin means checking that every diff still
 applies and still does what it says.
@@ -81,6 +83,9 @@ applies and still does what it says.
 | `synth-dexed-oversample.diff` | Synth_Dexed | the notes, the overdrive and the filter at 2 to 32 times the audio rate, and down to it again (`Dexed::getSamplesOver`, `PluginFxDown`); a feedback operator still hears itself a 1x sample late | less aliasing; at 1x one test a chunk, and the same samples: `oversampling.md` |
 | `synth-dexed-guards.diff` | Synth_Dexed | the classic filter's cutoff held below Nyquist; `Dexed::clearSound` (the filters, drive and compressor from silence); a voice's edit during a refresh not missed; a key curve above note 127; the compressor on a block over 2048 samples | below a 38 kHz sample rate the filter blew up, and its NaN silenced every TG for good. The same samples otherwise (`tests/host/tgsafe`) |
 | `synth-dexed-pedals.diff` | Synth_Dexed | a panic and all notes off end every voice, also a key held under a mono note; a pedal let go leaves a note its key or another pedal holds; a voice load keeps the pedals | after a panic in mono the next note let go fell back to the old key and hung; sostenuto up cut notes under the fingers; a program change with the pedal down lost it (`tests/host/tgqueue`) |
+| `resid-tables.diff` | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 256 |
+| `resid-render.diff` | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
+| `resid-notes.diff` | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
 
 ## How they are applied
 
@@ -102,6 +107,8 @@ applies and still does what it says.
     before it).
   - The patch editor's WebAssembly build (`patch_editor/wasm/build.sh`) applies the
     same diffs the same way, so the browser plays the same engine.
+- **reSID:** `src/cores/sid/core.mk`, in the same way (`src/patches/apply-patches.sh`, which
+  Synth_Dexed's script uses too), only when the core `sid` is built. Its patches stack too.
 - **LuaJIT:** `src/LuaJIT.mk` applies the diff before building the static library, and
   rebuilds when the diff changes.
 
@@ -680,6 +687,50 @@ checked against a TX816: the zones a real one gives each step are not known here
 **Checked by:** `test quicknotes` (random voices, notes and changes, played the quick way
 and the old way, sample for sample: in QEMU and on a Pi), `tests/hw/synthbench.lua`'s
 hashes, and 313 random cases against the engine before it (`~/build/opt/run.sh`).
+
+## reSID
+
+For the synth core `sid` (`src/cores/sid`), from 0.16. All three leave what reSID had as it was:
+its own clocking and output give the same as before.
+
+### `resid-tables.diff`: the cutoff tables shared
+
+**What:** the two tables from the cutoff register to a frequency (16 KB) are the class's, made
+by the first filter, not each filter's own.
+
+**Why:** the core has 256 chips. **Offer upstream:** as it is.
+
+### `resid-render.diff`: float output without the aliasing
+
+**What:** `SID::render (buffer, n, cycles, rate)`: a float sample for each few cycles. reSID's quick
+way (`SAMPLE_FAST`) looks at the waves at one cycle in twenty, and holds the cutoff at 4 kHz.
+
+- **The waves:** the mean of each over the cycles since the last sample, worked out from the
+  oscillator's counter, not cycle by cycle (`WaveformGenerator::clock_mean`). Exact for the saw,
+  the pulse, ring modulation's switching and the combined waves (their samples summed up once:
+  131 KB); the triangle at its middle, noise as it is.
+- **The filter:** the same circuit, its two integrators solved together (trapezoidal, prewarped):
+  one step a sample, right at any cutoff. The filter after the chip (16 kHz, 16 Hz) too.
+- **`settle ()`**: the filters at rest for the voltages there are, so that a chip that was not
+  clocked starts with no thump.
+
+**Measured** (`tests/host/sid`), at ten cycles a sample (96 kHz), against the chip clocked every
+cycle: each harmonic within 1.8 dB, mostly 1, where `SAMPLE_FAST` is up to 20 dB off (the 4 kHz).
+What is no harmonic, for a pulse at 2 kHz: -46 dB, against -21 at 48 kHz and -27 at 96.
+It costs the same as `SAMPLE_FAST` at 48 kHz on a PC (2.55 us a block of 64 against 2.59).
+
+**Not modelled, as in 0.16:** the 6581 filter's distortion.
+
+**Offer upstream:** perhaps; its author has gone on to 1.0, clocked every cycle.
+
+### `resid-notes.diff`: for a synth, not a C64
+
+**What:** `restart ()`: the envelopes' rate counters at 0, so that the next attack starts at once
+(on the chip it can be 33 ms late, the "ADSR delay bug"), and the oscillators' phases too if
+asked; `envelope ()`, each voice's (the chip shows only the third's); `frequency ()`, past the
+register's 16 bits (4 kHz).
+
+**Why:** notes in time, and as high as the keyboard. **Ours:** no emulator would want it.
 
 ## Reporting upstream
 

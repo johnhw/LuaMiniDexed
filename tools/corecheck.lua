@@ -14,7 +14,8 @@ local corespec = require "corespec"
 local mistakes = corespec.check(spec)
 if #mistakes == 0 then
   if spec.name ~= name then mistakes[1] = "name: its folder is " .. name end
-  local _, by = corespec.params(spec.voice)
+  local by = {}
+  for _, path in ipairs(corespec.names(spec)) do by[path] = true end
   local has = {}
   for i = 3, #arg do
     has[arg[i]] = true

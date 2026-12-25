@@ -11,3 +11,6 @@
 	path = LuaJIT
 	url = https://github.com/LuaJIT/LuaJIT.git
 	branch = v2.1
+[submodule "reSID"]
+	path = reSID
+	url = https://github.com/daglem/reSID.git

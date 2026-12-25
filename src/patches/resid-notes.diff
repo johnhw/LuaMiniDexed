@@ -1,0 +1,56 @@
+diff --git a/src/sid.cc b/src/sid.cc
+index 4c5632f..d9aa2a4 100644
+--- a/src/sid.cc
++++ b/src/sid.cc
+@@ -1163,3 +1163,29 @@ void SID::settle()
+   s2 = -Vi;
+   s_lp = s_hp = (Vnf + (filter.hp_bp_lp & 1 ? s2 : 0))*filter.vol/one_voice;
+ }
++
++
++// ----------------------------------------------------------------------------
++// For a synthesizer.
++// ----------------------------------------------------------------------------
++void SID::restart(bool phase)
++{
++  for (int i = 0; i < 3; i++) {
++    voice[i].envelope.rate_counter = 0;
++    voice[i].envelope.exponential_counter = 0;
++    if (phase) {
++      voice[i].wave.accumulator = 0;
++      voice[i].wave.shift_register = 0x7ffff8;
++    }
++  }
++}
++
++reg8 SID::envelope(int i)
++{
++  return voice[i].envelope.output();
++}
++
++void SID::frequency(int i, reg24 freq)
++{
++  voice[i].wave.freq = freq;
++}
+diff --git a/src/sid.h b/src/sid.h
+index 326bdc1..c6b7b30 100644
+--- a/src/sid.h
++++ b/src/sid.h
+@@ -52,6 +52,17 @@ public:
+   reg8 read(reg8 offset);
+   void write(reg8 offset, reg8 value);
+ 
++  // For a synthesizer, not a C64.
++  // The next gate on starts its attack at once: without this the envelope's
++  // rate counter may first have to wrap around (the ADSR delay bug), up to
++  // 33 ms. With phase, the oscillators and the noise start from the beginning.
++  void restart(bool phase);
++  // The envelope of a voice (0 to 2), [0, 255]; the chip has only voice 3's.
++  reg8 envelope(int i);
++  // The frequency of a voice, in the register's units but past its 16 bits too:
++  // the chip goes no higher than 4 kHz. Lasts until the register is written.
++  void frequency(int i, reg24 freq);
++
+   // Read/write state.
+   class State
+   {

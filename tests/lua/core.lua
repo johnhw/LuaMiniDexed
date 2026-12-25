@@ -178,9 +178,10 @@ function M.run(log)
       local slot, why = curves.play { target = t.path, points = { { 0, to } } }
       wait_ms(60)
       local moved = curves.value(id, tg, arg, scale, true)
-      if not slot or moved ~= to or t.get(1) ~= was then bad = ("%s: %s, %s"):format(x, tostring(moved), tostring(why)) end
+      local function off(v, x) return math.abs(v - x) > 1e-6 * math.abs(x) end        -- (the engine's are floats)
+      if not slot or off(moved, to) or t.get(1) ~= was then bad = ("%s: %s, %s"):format(x, tostring(moved), tostring(why)) end
       curves.stop(slot)
-      if curves.value(id, tg, arg, scale, true) ~= was then bad = x .. ": not back" end
+      if off(curves.value(id, tg, arg, scale, true), was) then bad = x .. ": not back" end
     end
   end
   check(not bad, "its parameters at audio rate", bad)

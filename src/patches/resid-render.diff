@@ -1,0 +1,445 @@
+diff --git a/src/sid.cc b/src/sid.cc
+index 73d5c2b..4c5632f 100644
+--- a/src/sid.cc
++++ b/src/sid.cc
+@@ -39,6 +39,7 @@ SID::SID()
+   bus_value_ttl = 0;
+ 
+   ext_in = 0;
++  s1 = s2 = s_lp = s_hp = 0;
+ }
+ 
+ 
+@@ -79,6 +80,7 @@ void SID::reset()
+ 
+   bus_value = 0;
+   bus_value_ttl = 0;
++  s1 = s2 = s_lp = s_hp = 0;
+ }
+ 
+ 
+@@ -1005,3 +1007,159 @@ int SID::clock_resample_fast(cycle_count& delta_t, short* buf, int n,
+   delta_t = 0;
+   return s;
+ }
++
++
++// ----------------------------------------------------------------------------
++// SID clocking - float audio output.
++//
++// The chip's filter is the circuit described in filter.h, linear as there, with
++// its two integrators solved together (trapezoidal integration, the cutoff
++// frequency prewarped): one step a sample is stable, and right, at any cutoff
++// frequency.
++// ----------------------------------------------------------------------------
++static const float one_voice = (4095*255/128.0f)*15;	// a voice's swing at full volume
++
++void SID::render(float* buf, int n, cycle_count delta_t, float sample_freq)
++{
++  const float pi = 3.14159265f;
++  int i, s;
++
++  float fc = filter.f0[filter.fc];
++  if (fc > 0.45f*sample_freq) {
++    fc = 0.45f*sample_freq;
++  }
++  const float g = tanf(pi*fc/sample_freq);
++  const float k = 1/(0.707f + filter.res/15.0f);
++  const float a = 1/(1 + g*(g + k));
++  const float hp = filter.hp_bp_lp & 4 ? 1 : 0;
++  const float bp = filter.hp_bp_lp & 2 ? 1 : 0;
++  const float lp = filter.hp_bp_lp & 1 ? 1 : 0;
++  const float volume = filter.vol/one_voice;
++
++  // External filter: 16kHz lowpass, 16Hz highpass.
++  float g_lp = tanf(100000/(2*(sample_freq > 80000 ? sample_freq : 80000)));
++  g_lp /= 1 + g_lp;
++  const float g_hp = 100/sample_freq;
++
++  const bool sync = voice[0].wave.sync || voice[1].wave.sync || voice[2].wave.sync;
++
++  while (n > 0) {
++    enum { block = 64 };
++    float out[3][block];
++    const int m = n < block ? n : block;
++
++    if (!sync) {
++      const reg24 source[3] = { voice[2].wave.accumulator, voice[0].wave.accumulator,
++				voice[1].wave.accumulator };
++      for (i = 0; i < 3; i++) {
++	voice[i].wave.clock_mean(out[i], m, delta_t, source[i]);
++      }
++    }
++    else {
++      for (s = 0; s < m; s++) {
++	clock_sync(delta_t, out[0][s], out[1][s], out[2][s]);
++      }
++    }
++
++    // The voices, into the filter and past it.
++    float Vi[block], Vnf[block];
++    for (s = 0; s < m; s++) {
++      Vi[s] = 0;
++      Vnf[s] = filter.mixer_DC;
++    }
++    for (i = 0; i < 3; i++) {
++      const float scale = 1/128.0f;
++      const float DC = voice[i].voice_DC*scale;
++      const float zero = voice[i].wave_zero;
++      EnvelopeGenerator& envelope = voice[i].envelope;
++      const bool on = filter.enabled && (filter.filt & (1 << i));
++      const bool off = !on && i == 2 && filter.voice3off;
++      float* to = on ? Vi : Vnf;
++      for (s = 0; s < m; s++) {
++	envelope.clock(delta_t);
++	if (!off) {
++	  to[s] += (out[i][s]*(1/16.0f) - zero)*static_cast<int>(envelope.output())*scale + DC;
++	}
++      }
++    }
++
++    for (s = 0; s < m; s++) {
++    // Vhp = Vbp/Q - Vlp - Vi, the bandpass output inverted as there.
++    const float v3 = -Vi[s] - s2;
++    const float v1 = a*(s1 + g*v3);
++    const float v2 = s2 + g*v1;
++    s1 = 2*v1 - s1;
++    s2 = 2*v2 - s2;
++    const float Vf = lp*v2 - bp*v1 + hp*(-Vi[s] - k*v1 - v2);
++
++    const float Vo = (Vnf[s] + Vf)*volume;
++    const float d = (Vo - s_lp)*g_lp;
++    const float Vlp = s_lp + d;
++    s_lp = Vlp + d;
++    buf[s] = Vlp - s_hp;
++    s_hp += (Vlp - s_hp)*g_hp;
++    }
++    buf += m;
++    n -= m;
++  }
++
++  // (A decay without end is slow arithmetic on some processors.)
++  if (fabsf(s1) < 1e-12f) {
++    s1 = 0;
++  }
++}
++
++// The oscillators' means over delta_t cycles as they synchronize each other: as
++// clock(delta_t), in steps up to each MSB toggle of a sync source.
++void SID::clock_sync(cycle_count delta_t, float& out1, float& out2, float& out3)
++{
++  float* out[3] = { &out1, &out2, &out3 };
++  int i;
++
++  out1 = out2 = out3 = 0;
++  cycle_count delta_t_osc = delta_t;
++  while (delta_t_osc) {
++    cycle_count delta_t_min = delta_t_osc;
++    for (i = 0; i < 3; i++) {
++      WaveformGenerator& wave = voice[i].wave;
++      if (!(wave.sync_dest->sync && wave.freq) || wave.test) {
++	continue;
++      }
++      reg24 delta_accumulator =
++	(wave.accumulator & 0x800000 ? 0x1000000 : 0x800000) - wave.accumulator;
++      cycle_count delta_t_next = (delta_accumulator + wave.freq - 1)/wave.freq;
++      if (delta_t_next < delta_t_min) {
++	delta_t_min = delta_t_next;
++      }
++    }
++    const reg24 before[3] = { voice[0].wave.accumulator, voice[1].wave.accumulator,
++			      voice[2].wave.accumulator };
++    for (i = 0; i < 3; i++) {
++      float mean;
++      voice[i].wave.clock_mean(&mean, 1, delta_t_min, before[(i + 2)%3]);
++      *out[i] += mean*delta_t_min/delta_t;
++      voice[i].wave.msb_rising = !(before[i] & 0x800000) && (voice[i].wave.accumulator & 0x800000);
++    }
++    for (i = 0; i < 3; i++) {
++      voice[i].wave.synchronize();
++    }
++    delta_t_osc -= delta_t_min;
++  }
++}
++
++void SID::settle()
++{
++  float Vi = 0, Vnf = filter.mixer_DC;
++  for (int i = 0; i < 3; i++) {
++    const float v = voice[i].voice_DC/128.0f;
++    if (filter.enabled && (filter.filt & (1 << i))) {
++      Vi += v;
++    }
++    else if (i < 2 || !filter.voice3off) {
++      Vnf += v;
++    }
++  }
++  s1 = 0;
++  s2 = -Vi;
++  s_lp = s_hp = (Vnf + (filter.hp_bp_lp & 1 ? s2 : 0))*filter.vol/one_voice;
++}
+diff --git a/src/sid.h b/src/sid.h
+index 3292cd8..326bdc1 100644
+--- a/src/sid.h
++++ b/src/sid.h
+@@ -77,6 +77,16 @@ public:
+   State read_state();
+   void write_state(const State& state);
+ 
++  // Float audio output: n samples, one for each delta_t cycles, at the sampling
++  // frequency given (delta_t times it is the clock frequency). Each is the mean
++  // over its cycles, and the filters have no upper limit on the cutoff
++  // frequency. One voice at full volume swings by 1.
++  // Its filters have a state of their own: use either this or clock().
++  void render(float* buf, int n, cycle_count delta_t, float sample_freq);
++  // The filters at rest, as if the voices had been silent for long: no thump
++  // when a chip that was not clocked is started.
++  void settle();
++
+   // 16-bit input (EXT IN).
+   void input(int sample);
+ 
+@@ -110,6 +120,12 @@ protected:
+   // External audio input.
+   int ext_in;
+ 
++  void clock_sync(cycle_count delta_t, float& out1, float& out2, float& out3);
++
++  // State of render()'s filters: the two integrators, and the external filter's
++  // lowpass and highpass.
++  float s1, s2, s_lp, s_hp;
++
+   // Resampling constants.
+   // The error in interpolated lookup is bounded by 1.234/L^2,
+   // while the error in non-interpolated lookup is bounded by
+diff --git a/src/wave.cc b/src/wave.cc
+index fbcb58c..ed66c50 100644
+--- a/src/wave.cc
++++ b/src/wave.cc
+@@ -27,12 +27,40 @@ WaveformGenerator::WaveformGenerator()
+ {
+   sync_source = this;
+ 
++  if (!sums_made) {
++    sums_made = true;
++    make_sums(sums[0][0], wave6581__ST, false);
++    make_sums(sums[0][1], wave6581_P_T, true);
++    make_sums(sums[0][2], wave6581_PS_, false);
++    make_sums(sums[0][3], wave6581_PST, false);
++    make_sums(sums[1][0], wave8580__ST, false);
++    make_sums(sums[1][1], wave8580_P_T, true);
++    make_sums(sums[1][2], wave8580_PS_, false);
++    make_sums(sums[1][3], wave8580_PST, false);
++  }
++
+   set_chip_model(MOS6581);
+ 
+   reset();
+ }
+ 
+ 
++// ----------------------------------------------------------------------------
++// The samples of a combined waveform, 16 bits, summed up over the accumulator;
++// folded: looked up by the triangle.
++// ----------------------------------------------------------------------------
++reg24 WaveformGenerator::sums[2][4][4097];
++bool WaveformGenerator::sums_made = false;
++
++void WaveformGenerator::make_sums(reg24* sum, const reg8* wave, bool folded)
++{
++  sum[0] = 0;
++  for (int i = 0; i < 4096; i++) {
++    sum[i + 1] = sum[i] + (wave[folded ? (i & 0x800 ? ~i : i) & 0x7ff : i] << 8);
++  }
++}
++
++
+ // ----------------------------------------------------------------------------
+ // Set sync source.
+ // ----------------------------------------------------------------------------
+@@ -48,6 +76,8 @@ void WaveformGenerator::set_sync_source(WaveformGenerator* source)
+ // ----------------------------------------------------------------------------
+ void WaveformGenerator::set_chip_model(chip_model model)
+ {
++  sum = sums[model == MOS6581 ? 0 : 1];
++
+   if (model == MOS6581) {
+     wave__ST = wave6581__ST;
+     wave_P_T = wave6581_P_T;
+diff --git a/src/wave.h b/src/wave.h
+index b86de99..dc307c7 100644
+--- a/src/wave.h
++++ b/src/wave.h
+@@ -53,7 +53,24 @@ public:
+   // 12-bit waveform output.
+   RESID_INLINE reg12 output();
+ 
++  // The waveform output's mean over each of the next n times delta_t cycles, 16
++  // bits; clocks the oscillator (not hard sync: see SID::render()). source is the
++  // accumulator of the ring modulation source as this starts.
++  RESID_INLINE void clock_mean(float* out, int n, cycle_count delta_t, reg24 source);
++
+ protected:
++  // How much of the way from one accumulator value on by delta is at or above
++  // edge, [0, 0x10000].
++  static RESID_INLINE unsigned int above(reg24 from, reg24 delta, reg24 edge);
++  // The mean on that way of a combined waveform (sum: its samples, summed up).
++  static RESID_INLINE unsigned int mean(const reg24* sum, reg24 from, reg24 delta, reg24 edge);
++  // The sums of the combined waveforms' samples, for each chip: made by the
++  // first oscillator.
++  static reg24 sums[2][4][4097];
++  static bool sums_made;
++  static void make_sums(reg24* sum, const reg8* wave, bool folded);
++  const reg24 (*sum)[4097];
++
+   const WaveformGenerator* sync_source;
+   WaveformGenerator* sync_dest;
+ 
+@@ -498,6 +515,147 @@ reg12 WaveformGenerator::output()
+   }
+ }
+ 
++// ----------------------------------------------------------------------------
++// Mean waveform output.
++// Picking the output at one cycle in many folds the edges' harmonics back into
++// the audible range. The mean over the cycles in between is a filter that
++// takes most of that away; it is worked out from the accumulator, not cycle by
++// cycle: exactly, but for the triangle (its middle) and noise (its value).
++// ----------------------------------------------------------------------------
++RESID_INLINE
++unsigned int WaveformGenerator::above(reg24 from, reg24 delta, reg24 edge)
++{
++  reg24 to = from + delta;
++  reg24 on;
++
++  if (to < 0x1000000) {
++    if (from >= edge) {
++      return 0x10000;
++    }
++    if (to <= edge) {
++      return 0;
++    }
++    on = to - edge;
++  }
++  else {
++    to -= 0x1000000;
++    on = 0x1000000 - (from > edge ? from : edge) + (to > edge ? to - edge : 0);
++    if (on >= delta) {
++      return 0x10000;
++    }
++  }
++
++  return static_cast<unsigned int>((static_cast<unsigned long long>(on) << 16)/delta);
++}
++
++RESID_INLINE
++unsigned int WaveformGenerator::mean(const reg24* sum, reg24 from, reg24 delta, reg24 edge)
++{
++  // The samples summed from edge (0 before it) to x, in 1/4096 samples.
++  struct Sum
++  {
++    const reg24* sum;
++    unsigned long long to(reg24 x) const
++    {
++      const reg24 i = x >> 12;
++      return (static_cast<unsigned long long>(sum[i]) << 12)
++	+ static_cast<unsigned long long>(sum[i + 1] - sum[i])*(x & 0xfff);
++    }
++  } s = { sum };
++
++  const reg24 to = from + delta;
++  if (!delta) {
++    return from >= edge ? sum[(from >> 12) + 1] - sum[from >> 12] : 0;
++  }
++  unsigned long long all = 0;
++  if (to < 0x1000000) {
++    if (to > edge) {
++      all = s.to(to) - s.to(from > edge ? from : edge);
++    }
++  }
++  else {
++    all = (static_cast<unsigned long long>(sum[4096]) << 12) - s.to(from > edge ? from : edge);
++    if (to - 0x1000000 > edge) {
++      all += s.to(to - 0x1000000) - s.to(edge);
++    }
++  }
++  return static_cast<unsigned int>(all/delta);
++}
++
++RESID_INLINE
++void WaveformGenerator::clock_mean(float* out, int n, cycle_count delta_t, reg24 source)
++{
++  const reg24 delta = test ? 0 : delta_t*freq;
++  const reg24 delta_source = sync_source->test ? 0 : delta_t*sync_source->freq;
++  const reg24 edge = test ? 0 : pw << 12;
++  reg24 x = accumulator;
++  int i;
++
++  switch (waveform) {
++  default:
++    // No waveform, and noise with another: zero.
++    for (i = 0; i < n; i++) {
++      out[i] = 0;
++    }
++    x += delta*n;
++    break;
++  case 0x1:
++    for (i = 0; i < n; i++, x = (x + delta) & 0xffffff) {
++      const reg24 middle = x + (delta >> 1);
++      out[i] = static_cast<int>(((middle & 0x800000 ? ~middle : middle) >> 7) & 0xffff);
++    }
++    if (ring_mod) {
++      for (i = 0; i < n; i++, source = (source + delta_source) & 0xffffff) {
++	out[i] += (0xffff - 2*out[i])*static_cast<int>(above(source, delta_source, 0x800000))*(1/65536.0f);
++      }
++    }
++    break;
++  case 0x2:
++    for (i = 0; i < n; i++) {
++      out[i] = static_cast<int>(x + (delta >> 1))*(1/256.0f);
++      x += delta;
++      if (x >= 0x1000000) {
++	// The part after the step is one whole step lower.
++	x -= 0x1000000;
++	out[i] -= 65536.0f*static_cast<int>(x)/static_cast<int>(delta);
++      }
++    }
++    break;
++  case 0x4:
++    for (i = 0; i < n; i++, x = (x + delta) & 0xffffff) {
++      out[i] = static_cast<int>(above(x, delta, edge))*(65535/65536.0f);
++    }
++    break;
++  case 0x5:
++    if (ring_mod) {
++      // The triangle turned over is the triangle half a cycle on.
++      for (i = 0; i < n; i++, x = (x + delta) & 0xffffff, source = (source + delta_source) & 0xffffff) {
++	const float ring = static_cast<int>(above(source, delta_source, 0x800000))*(1/65536.0f);
++	out[i] = ((1 - ring)*static_cast<int>(mean(sum[1], x, delta, 0))
++		  + ring*static_cast<int>(mean(sum[1], x ^ 0x800000, delta, 0)))
++	  *static_cast<int>(above(x, delta, edge))*(1/65536.0f);
++      }
++      break;
++    }
++    // fall through
++  case 0x3: case 0x6: case 0x7: {
++    const reg24* s = sum[waveform == 0x3 ? 0 : waveform - 4];
++    for (i = 0; i < n; i++, x = (x + delta) & 0xffffff) {
++      out[i] = static_cast<int>(mean(s, x, delta, waveform == 0x3 ? 0 : edge));
++    }
++    break;
++  }
++  case 0x8:
++    for (i = 0; i < n; i++) {
++      out[i] = static_cast<int>(outputN___() << 4);
++      clock(delta_t);
++    }
++    return;
++  }
++
++  accumulator = x & 0xffffff;
++}
++
+ #endif // RESID_INLINING || defined(__WAVE_CC__)
+ 
+ #endif // not __WAVE_H__

@@ -12,6 +12,7 @@ SYNTH_CORE=square qemu/build.sh      # or build.sh, make: the default is dexed
 |---|---|
 | `dexed` | the DX7's engine (Synth_Dexed), with all that was added to it |
 | `square` | a pulse wave with one envelope: the least that is a whole core. **Start from this one** |
+| `sid` | the C64's sound chip (reSID), a whole one for each note (`sid/README.md`) |
 
 There is one core in a kernel, and no virtual call to it: the host uses the class
 `CToneGenerator` and the module `core`, and the build finds the core's. Why it is so:
@@ -51,6 +52,8 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank |
 | `cc` | what a CC does by default: `{ [74] = "voice.cutoff" }` |
 | `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`). The menus of the others are not shown |
+| `controllers` | what the mod wheel, foot, breath and pressure may move: `{ pitch = "Vibrato", eg_bias = "Cutoff" }`, any of `pitch`, `amplitude` and `eg_bias` (the switches lua-1.6's files have) and what it is in this core. Left out: they move nothing by themselves (the modulation matrix has them for every core), and their menus are not shown |
+| `tg` | settings of a TG that stay whatever its voice: rows as a voice's, with a plain name (`chip`) and no group. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
 | `draft` | `true`: on trial. Files of it are promised nothing |
 
 A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu of its own in the voice editor:
@@ -78,7 +81,14 @@ the kernel's own is used and Problems says why.
 
 ### `CToneGenerator`
 
-It derives from `CTGBase<CToneGenerator, BlockFrames, VoiceParams>` (`audio/tgbase.h`), which queues the
+**A synth whose notes sound each by itself** derives from
+`CTGNotes<CToneGenerator, BlockFrames, VoiceParams, MaxVoices>` (`audio/tgnotes.h`), as `square` and `sid`
+do. It has which note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the
+controllers, and all that the host asks about notes. The core writes `Render`, `OnVoiceParam`, and
+`StartNote`, `ReleaseNote`, `StopNote` and `GetLevel`. One that makes its sound at twice the rate has
+`audio/halfband.h` to come down.
+
+**Any other** derives from what that has below it, `CTGBase<CToneGenerator, BlockFrames, VoiceParams>` (`audio/tgbase.h`), which queues the
 notes and controls, puts each at its place in the chunk, has the lock, `m_SpinLock`, and keeps the
 voice's parameters. It also has every member that a core may leave out, doing nothing. The
 compiler says what is missing; `square/tonegenerator.h` has all of it. What it cannot say:
@@ -157,10 +167,7 @@ The functions `voice` adds to `synth`. A TG that does not play gives nil and why
 - **Settings:** `engine.type`, `sound.compressor`, `midi.headerless_sysex_voices` are the DX7's
   but still in `configschema.lua`. Another core ignores them. It has no settings of its own there
   but `synth.params`.
-- **A TG's own settings**, text and data in a voice, code for what is not data, and which of the
-  controllers it obeys: planned fields of `core.lua` (`notes/core-spec.md`). Until then the menus of the mod
-  wheel, foot, breath and pressure are not shown for a core described by data; the modulation matrix has
-  them as sources for every core.
+- **Text and data in a voice, and code** for what is not data: planned fields of `core.lua` (`notes/core-spec.md`).
 - **Voices stored in a bank:** the banks are the description's; a performance saves a voice.
 - **The card:** `src/config/minidexed.lua` gives every default as the DX7's core has them (CCs 71
   and 74 too), and the performances have DX7 voices. With another core start from an empty

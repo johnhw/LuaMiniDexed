@@ -1,0 +1,50 @@
+diff --git a/src/filter.cc b/src/filter.cc
+index fc603fb..8eb2aa2 100644
+--- a/src/filter.cc
++++ b/src/filter.cc
+@@ -105,6 +105,10 @@ fc_point Filter::f0_points_8580[] =
+ };
+ 
+ 
++sound_sample Filter::f0_6581[2048];
++sound_sample Filter::f0_8580[2048];
++bool Filter::f0_made = false;
++
+ // ----------------------------------------------------------------------------
+ // Constructor.
+ // ----------------------------------------------------------------------------
+@@ -131,12 +135,15 @@ Filter::Filter()
+   enable_filter(true);
+ 
+   // Create mappings from FC to cutoff frequency.
++  if (!f0_made) {
++  f0_made = true;
+   interpolate(f0_points_6581, f0_points_6581
+ 	      + sizeof(f0_points_6581)/sizeof(*f0_points_6581) - 1,
+ 	      PointPlotter<sound_sample>(f0_6581), 1.0);
+   interpolate(f0_points_8580, f0_points_8580
+ 	      + sizeof(f0_points_8580)/sizeof(*f0_points_8580) - 1,
+ 	      PointPlotter<sound_sample>(f0_8580), 1.0);
++  }
+ 
+   set_chip_model(MOS6581);
+ }
+diff --git a/src/filter.h b/src/filter.h
+index 90f3c43..9593824 100644
+--- a/src/filter.h
++++ b/src/filter.h
+@@ -186,10 +186,11 @@ protected:
+   sound_sample w0, w0_ceil_1, w0_ceil_dt;
+   sound_sample _1024_div_Q;
+ 
+-  // Cutoff frequency tables.
++  // Cutoff frequency tables, shared by all filters: made by the first one.
+   // FC is an 11 bit register.
+-  sound_sample f0_6581[2048];
+-  sound_sample f0_8580[2048];
++  static sound_sample f0_6581[2048];
++  static sound_sample f0_8580[2048];
++  static bool f0_made;
+   sound_sample* f0;
+   static fc_point f0_points_6581[];
+   static fc_point f0_points_8580[];

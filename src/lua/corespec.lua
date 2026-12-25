@@ -9,6 +9,7 @@
 --   corespec.params(rows)        its parameters, the groups spread out: a list, and by path:
 --                                { path, row, group (its row), n (which of a group that
 --                                has a count), default }
+--   corespec.names(spec)         the names its C++ has: its voice's paths and its TG's
 --   corespec.fits(row, v)        true if v is a value of it; else nil, and the nearest
 --                                one if it is only past the range
 --   corespec.configure(spec, user)   the user's own ways with the parameters (the setting
@@ -39,8 +40,8 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 
 -- Its fields; and those that are planned, but that this host does nothing with yet
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
-  uses = "table", voice = "table", cc = "table", banks = "table" }
-local Planned = { controllers = 1, tg = 1, live = 1, settings = 1, code = 1 }
+  uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table" }
+local Planned = { live = 1, settings = 1, code = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1 }
 local GroupFields = { group = 1, count = 1, label = 1 }
@@ -49,6 +50,9 @@ local PlannedKinds = { string = 1, data = 1 }
 local Moves = { audio = 1, step = 1, no = 1 }
 M.Uses = { pitch_bend = 1, portamento = 1, mono = 1, detune = 1, tuning = 1, sustain = 1, sostenuto = 1,
   hold = 1, note_gain = 1, note_pitch = 1 }
+-- What a controller (the mod wheel, foot, breath, pressure) may move: each has a switch for
+-- it, by the name lua-1.6 has. A core says which it obeys, and what it is there
+M.Moved = { "pitch", "amplitude", "eg_bias" }
 -- (a voice's own, and names the file has beside its parameters)
 M.Reserved = { name = 1, v = 1, core = 1, bank = 1, voice = 1, voice_data = 1 }
 
@@ -84,6 +88,13 @@ function M.params(rows)
     end
   end
   return list, by
+end
+
+function M.names(spec)
+  local names = {}
+  for _, p in ipairs((M.params(spec.voice))) do names[#names + 1] = p.path end
+  for _, row in ipairs(spec.tg or {}) do names[#names + 1] = row[1] end
+  return names
 end
 
 -- A row's mistakes, said by bad(where, what); count: how many its group has, if it says
@@ -139,6 +150,13 @@ function M.check(spec)
     if not M.Uses[use] then bad("uses", "the host has no " .. tostring(use)) end
   end
 
+  for k, label in pairs(spec.controllers or {}) do
+    local known = false
+    for _, what in ipairs(M.Moved) do known = known or what == k end
+    if not known then bad("controllers", "pitch, amplitude or eg_bias, not " .. tostring(k)) end
+    if type(label) ~= "string" then bad("controllers", tostring(k) .. ": what it moves, a text") end
+  end
+
   local named = {}
   for _, row in ipairs(spec.voice) do
     if type(row) ~= "table" then
@@ -182,6 +200,24 @@ function M.check(spec)
   for _, p in ipairs(list) do
     if groups[p.path] then bad(p.path, "a value, and a group too: " .. groups[p.path]) end
     if M.Reserved[p.path:match("^[^.]+")] then bad(p.path, "a reserved name") end
+  end
+
+  -- a TG's own settings: beside the voice in a file, and one set of names in the C++
+  for _, row in ipairs(spec.tg or {}) do
+    local path = type(row) == "table" and tostring(row[1])
+    if not path then
+      bad("tg", "a row is a table")
+    elseif path:find(".", 1, true) or row.group then
+      bad(path, "a TG's setting has a plain name, and no group")
+    elseif seen[path] or groups[path] then
+      bad(path, "there twice")
+    elseif M.Reserved[path] then
+      bad(path, "a reserved name")
+    else
+      check_row(row, nil, bad)
+      if row.init ~= nil then bad(path, "a TG's setting has no init") end
+    end
+    if path then seen[path] = true end
   end
 
   for cc, target in pairs(spec.cc or {}) do
