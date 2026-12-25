@@ -622,8 +622,8 @@ P.get("midi"):print("NtOn  1  C#4  67", "green")
 ```
 
 The widgets are `label`, `gap`, `value` (a colour table, a rate), `indicators`
-(a label and a square, lit by a true value or, for a moment, by a count that
-changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
+(a label and a square, or the character `char` names, `"♥"` say, lit by a true
+value or, for a moment, by a count that changes), `channels` (16 of them), `vu` (a meter in dB: it rises at once, falls 20 dB
 a second and holds its peak for a second, all adjustable), `bar` (the value
 shown over it), `table` (a row for each of a count, in columns: below), `keys` (a
 keyboard), `picture` (one from `SD:/pictures/`, its colours
@@ -696,7 +696,7 @@ the performance's name, the tempo, the TGs in use (those with a MIDI channel) of
 (`TGs 13/64`), and a table of the TGs: each one's MIDI channel, voice, volume, pan and
 the notes it sounds. More TGs than fit are shown a page at a time, the rows up at the
 right of its headings (`21-30/64`); Ctrl+Page Up and Ctrl+Page Down page them. A TG
-sounding no notes is greyed. Its Stats panel's Heart square flashes on each beat: in time with the music
+sounding no notes is greyed. Its Stats panel's heart flashes on each beat: in time with the music
 while the transport runs, and at the tempo set while it is stopped, so it also shows
 that the screen is alive. The Stats panel shows the voices sounding, the TGs'
 [oversampling](#oversampling) (`Over`: `4x`), the temperature

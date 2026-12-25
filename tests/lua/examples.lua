@@ -591,6 +591,7 @@ function M.run(log)
       end)
     end
     check("hdmilayout: the heart beats", kinds, 2)
+    check("hdmilayout: it is a heart", at and (stats:read(at + 7, row, 1)), "\3")
     inject(0x90, 61, 67)
     inject(0xB0, 18, 29)
     inject(0x80, 61, 0)

@@ -404,7 +404,7 @@ local Stats = { weight = 38, name = "stats", title = "Stats", align = "left", ro
   P.row(stat("Over", setting("engine.oversampling"), 2000, { format = "%dx" }),     -- (oversampling)
         stat("SD", card_mode, 2000, { fg_fn = card_colour })),
   P.row(stat("Missed", synth.underruns, 500, { colours = Missed }),
-        P.indicators({ { "Heart", heart } }, { label_width = StatLabel })),
+        P.indicators({ { "Heart", heart } }, { label_width = StatLabel, char = "♥" })),
   P.gap(),
   -- the devices: orange when there (hardware.lua: an encoder once used; the
   -- display and DAC if they answer on I2C; USB MIDI, a keyboard, a game

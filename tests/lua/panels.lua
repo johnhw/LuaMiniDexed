@@ -297,6 +297,9 @@ function M.run(log)
     check(not pcall(panels.value, "x", yes, { colour = 3 }), "an option not known refused")
     check(not pcall(panels.value, "x", yes, { width = "3" }), "an option of the wrong kind refused")
     check(not pcall(panels.indicators, { { "a", yes } }, { width = 9 }), "indicators: width is column_width")
+    check(not pcall(panels.indicators, { { "a", yes } }, { char = "ab" })
+          and not pcall(panels.indicators, { { "a", yes } }, { char = "" })
+          and not pcall(panels.channels, yes, { char = 3 }), "a square's char: one character")
     check(not pcall(panels.picture, { rows = { { "a", "\7" } } }, { colours = {} }),
           "picture: colours is recolour")
     local c = panels.value("x", yes, { width = 0, label_width = -3, every = -1 })
@@ -324,10 +327,14 @@ function M.run(log)
       panels.bar("Gain \194\176", function() return 0.5 end),
       panels.value("R", function() reads = reads + 1; return reads end, { every = 100 }),
       panels.value("B", function() error("broken on purpose") end),
+      panels.indicators({ { "Heart", yes } }, { char = "\226\153\165" }),       -- (♥)
     } }, { name = "rest" } } }
     check(ok, "a layout of an unnamed panel: " .. tostring(err))
     local up = panels.get("rest") and screen.panes[1]
     if up then
+      local heart, ha = up:read(1, 5, 7)
+      same(heart, "Heart\3 ", "a heart for the square")
+      check(ha[6] == On, "lit as a square is")
       local function lit_n() local _, a2 = up:read(2, 0, 1); return a2[1] == On end
       n = 2
       panels.update(1)

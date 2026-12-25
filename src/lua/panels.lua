@@ -132,7 +132,7 @@
 --           too), or nil (fg). The label takes label_width columns (default: its
 --           length and a space); width: the widget's in a row. every
 --           default 160
---   panels.indicators(items, { columns, column_width, label_width, heading, on, off,
+--   panels.indicators(items, { columns, column_width, label_width, heading, char, on, off,
 --           active, hold, every, there_every })
 --           items { { label, fn [, busy] }, ... }: the label and a square, lit while
 --           fn() is true, or for hold ms (default 200) from when a number
@@ -142,11 +142,13 @@
 --           column_width cells, or in one row, the squares of a column
 --           lined up after its longest label (or label_width columns
 --           from its left, as a value's); heading after them, in the
---           labels' colour. there_every: ms between the calls of fn for the
+--           labels' colour. char: another character for the square ("♥"),
+--           one of code page 437's. there_every: ms between the calls of fn for the
 --           items with a busy (default: every), if it is the slower to ask
---   panels.channels(fn, { heading, on, off, hold, every })
+--   panels.channels(fn, { heading, char, on, off, hold, every })
 --           16 squares under 123456789ABCDEFG: fn(ch) for ch 1-16, as an
---           indicator's; heading (a string or a list, a line each) beside
+--           indicator's (char too); heading (a string or a list, a line
+--           each) beside
 --   panels.vu(label, fn, { range, colours, dim, attack, release, hold,
 --           peak_release, every })
 --           a meter: fn() -> a level, 0-1 (1 full scale), shown over range
@@ -345,6 +347,12 @@ local function Lines(v, what, key)            -- text, or a list of lines
     return v
   end
   return Text(v, what, key)
+end
+
+local function Char(v, what, key)             -- one character, as its cell
+  local c = screen.cells(Text(v, what, key))
+  if #c ~= 1 then bad(what, key, v, "one character") end
+  return screen.raw(c)
 end
 
 local function Tgs(v, what, key)              -- a list of TGs, or a function giving it
@@ -902,7 +910,7 @@ local function lit(w, st, v, ms)
   return st.left >= 1           -- (frames' fractions of a ms do not add up exactly)
 end
 
--- Square i at (col, row): lit by v, or in the error colour; busy: in the
+-- Square i (or the widget's char) at (col, row): lit by v, or in the error colour; busy: in the
 -- active one; drawn if changed
 local function light(w, s, i, col, row, ms, v, err, busy)
   local st = w.state[i]
@@ -911,7 +919,7 @@ local function light(w, s, i, col, row, ms, v, err, busy)
              or on and (w.on or s.on) or (w.off or s.off)
   if fg ~= st.shown then
     st.shown = fg
-    s:put(col, row, Square, fg)
+    s:put(col, row, w.char or Square, fg)
   end
 end
 
@@ -927,7 +935,7 @@ end
 
 local Indicators = kind("indicators", { columns = whole(1), column_width = whole(1),
                                         label_width = whole(1),
-                                        heading = Text, on = Colour, off = Colour,
+                                        heading = Text, char = Char, on = Colour, off = Colour,
                                         active = Colour, there_every = { Ms, 0 },
                                         hold = { Ms, 200 }, every = { Ms, 0 } })
 function M.indicators(items, o)
@@ -996,7 +1004,7 @@ end
 
 local Names = "123456789ABCDEFG"        -- the MIDI channels
 
-local Channels = kind("channels", { heading = Lines, on = Colour, off = Colour,
+local Channels = kind("channels", { heading = Lines, char = Char, on = Colour, off = Colour,
                                     hold = { Ms, 200 }, every = { Ms, 0 } })
 function M.channels(fn, o)
   return widget("channels", o, { fn = Fn(fn, "channels", "fn"), rows = 2,
