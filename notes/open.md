@@ -16,8 +16,6 @@ done; the commit says how. How things came to be is in `history.md`.
 - **Oversampling:** 1x against 2x and 4x; and the feedback, kept a 48 kHz sample late so that
   voices keep their sound (one high-rate sample would lose the DX7's fizz near 16 kHz at
   feedback 7, if that is ever wanted).
-- **The curve a soft layer fades on by default** (`layers.lua`: `equal_power`): its rows are `draft` until it is
-  chosen, as no default may change after a release.
 - **The waves' amount against velocity:** a straight line now, or a curve (one line to change).
 - **The SID core:** its 16 voices, on both chips (`RENDER=FILE.wav tests/host/sid/sid-test.sh` writes them); the 6581's filter without its distortion.
 - **The sampler core:** its 16 built-in voices, and soundfonts you know from elsewhere: their levels, the velocity's depth, the 0.4 of the attenuation (`tsf-level.diff`).

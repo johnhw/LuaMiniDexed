@@ -69,7 +69,7 @@ through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
 - **The gain goes with the key**, in `md_tg_keys` and the TG's queue of events, so the note has it from its first
   sample in every core. `md_tg_note_gain` (poly aftertouch, MPE) multiplies it.
 - The patch editor has the same sums in `js/layers.js`, checked against the Pi's (`tests/vectors/dx7.json`, `fades`).
-- The rows are `draft` until the default curve has been chosen by ear.
+- `equal_power` is the default: the user's choice.
 
 ## The TG filters
 
