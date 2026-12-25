@@ -18,6 +18,7 @@ inline FRESULT f_open (FIL *f, const char *, int)
 inline FRESULT f_close (FIL *f)			{ ff_open_files--; return FR_OK; }
 inline uint32_t f_size (const FIL *f)		{ return f->nSize; }
 inline FRESULT f_lseek (FIL *f, uint32_t n)	{ f->nPos = n > f->nSize ? f->nSize : n; return FR_OK; }
+inline uint32_t f_tell (const FIL *f)		{ return f->nPos; }
 inline FRESULT f_read (FIL *f, void *p, UINT n, UINT *pn)
 {
 	if (n > f->nSize - f->nPos) n = f->nSize - f->nPos;

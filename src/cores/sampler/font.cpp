@@ -111,8 +111,9 @@ int CFont::Read (void *pParam, void *pTo, unsigned nBytes)
 			UINT nRead = 0;
 			pThis->m_nBufferAt = pThis->m_nPos & ~(uint32_t) (sizeof s_Buffer - 1);
 			pThis->m_nBuffered = 0;
-			if (   f_lseek (&pThis->m_File, pThis->m_nBufferAt) != FR_OK
-			    || f_read (&pThis->m_File, s_Buffer, sizeof s_Buffer, &nRead) != FR_OK
+			FIL *pFile = pThis->m_nBufferAt >= pThis->m_nTailAt ? &pThis->m_Tail : &pThis->m_File;
+			if (   f_lseek (pFile, pThis->m_nBufferAt) != FR_OK
+			    || f_read (pFile, s_Buffer, sizeof s_Buffer, &nRead) != FR_OK
 			    || pThis->m_nPos - pThis->m_nBufferAt >= nRead)
 			{
 				s_pError = "it cannot be read";
@@ -210,32 +211,38 @@ unsigned CFont::Open (const char *pPath)
 	}
 	rFont.m_bOpen = true;
 	rFont.m_nSize = f_size (&rFont.m_File) < 0xFFFFF000 ? (uint32_t) f_size (&rFont.m_File) : 0;
-	rFont.m_nPos = rFont.m_nBufferAt = rFont.m_nBuffered = 0;
-	uint8_t Head[12];
-	const bool bRead = Read (&rFont, Head, sizeof Head) != 0;
-	rFont.m_nPos = 0;
-	// (as long as it says, or a table's length is anything)
-	uint32_t nSays = 0;
-	memcpy (&nSays, Head + 4, 4);
-	if (!bRead || memcmp (Head, "RIFF", 4) != 0 || memcmp (Head + 8, "sfbk", 4) != 0)
+	rFont.m_nTailAt = ~0u;
+	uint32_t Head[3];			// a chunk's name, its size and (a list's) what it is
+	auto Chunk = [&] (uint32_t nAt)
 	{
-		s_pError = "it is no soundfont (SF2)";
+		rFont.m_nPos = nAt < rFont.m_nSize ? nAt : rFont.m_nSize;
+		return Read (&rFont, Head, sizeof Head) != 0;
+	};
+	rFont.m_nBufferAt = rFont.m_nBuffered = 0;
+	if (!Chunk (0) || memcmp (&Head[0], "RIFF", 4) != 0 || memcmp (&Head[2], "sfbk", 4) != 0)
+	{
+		if (s_pError[0] == 0) s_pError = "it is no soundfont (SF2)";
 	}
-	else if (nSays > rFont.m_nSize - 8)
+	else if (Head[1] > rFont.m_nSize - 8)	// (or a table's length could be anything)
 	{
 		s_pError = "a part of it is missing";
 	}
-	else if (rFont.Load () && rFont.m_pSamples != 0)
+	else
 	{
+		// What comes after the samples (none: all is read from the front)
+		uint32_t nAt = 12;
+		for (unsigned i = 0; i < 16 && Chunk (nAt); i++)
+		{
+			const uint32_t nNext = Head[1] < rFont.m_nSize - nAt ? nAt + 8 + Head[1] : rFont.m_nSize;
+			if (memcmp (&Head[2], "sdta", 4) == 0)
+			{
+				rFont.m_nTailAt = nNext & ~(uint32_t) (sizeof s_Buffer - 1);
+				break;
+			}
+			nAt = nNext;
+		}
+		rFont.m_Tail = rFont.m_File;	// (read only: its place, and the cluster that it is in)
 		return n;
-	}
-	else if (s_bNoMemory)
-	{
-		s_pError = "there is no memory for it";
-	}
-	else if (s_pError[0] == 0)
-	{
-		s_pError = "it is damaged, or its samples are compressed (SF3)";
 	}
 	Close (n);
 	return 0;
@@ -246,6 +253,24 @@ float CFont::Step (unsigned n, unsigned nBytes)
 	if (!IsOpen (n)) return -1;
 	CFont &rFont = s_Font[n];
 	if (rFont.m_bReady) return 1;
+	s_pError = "";
+	s_bNoMemory = false;
+	if (rFont.m_pSynth == 0)
+	{
+		const uint32_t nPos = f_tell (&rFont.m_Tail);
+		if (rFont.m_nTailAt < rFont.m_nSize && nPos < rFont.m_nTailAt)
+		{
+			const uint32_t nLeft = rFont.m_nTailAt - nPos;
+			if (f_lseek (&rFont.m_Tail, nPos + (nLeft < WalkBytes ? nLeft : WalkBytes)) == FR_OK) return 0;
+			s_pError = "it cannot be read";
+			return -1;
+		}
+		rFont.m_nPos = rFont.m_nBuffered = 0;
+		if (rFont.Load () && rFont.m_pSamples != 0) return 0;
+		if (s_bNoMemory) s_pError = "there is no memory for it";
+		else if (s_pError[0] == 0) s_pError = "it is damaged, or its samples are compressed (SF3)";
+		return -1;
+	}
 	const uint32_t nAt = rFont.m_nSamplesAt + rFont.m_nSamplesRead;
 	uint32_t nNow = rFont.m_nSampleBytes - rFont.m_nSamplesRead;
 	nBytes = nBytes < 1024 ? 1024 : nBytes & ~511u;

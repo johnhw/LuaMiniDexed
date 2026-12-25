@@ -213,6 +213,7 @@ local p = prepare.new("File", {
   end,
   step = function(n)
     if steps[n].name == "bad" then error("x") end
+    if steps[n].name == "large" and steps[n].done == 0 then return nil, "no memory", true end
     if steps[n].name == "card" and steps[n].done >= 0.5 then return nil, "a card error" end
     steps[n].done = steps[n].done + 0.25
     return steps[n].done
@@ -247,6 +248,8 @@ p.want("a", 1, "bad")
 check(run(400) == "1" and p.want("a", 1, "bad") == 0 and room == 1, "an error in the core's code: said, and closed", room)
 p.want("a", 1, "card")
 check(run(400) == "1" and p.want("a", 1, "card") == 0 and room == 1, "half read: closed", room)
+p.want("a", 1, "large")                 -- (there is no room as its tables are read, and nobody to take it from)
+check(run(400) == "1" and p.want("a", 1, "large") == 0 and said_of[#said_of] == "large: no memory", "no memory half way", said_of)
 p.want("a", 1, "") p.want("b", 2, "")
 run(prepare.Keep + 1000)
 check(room == 2, "what nobody wants is given back after a while", room)

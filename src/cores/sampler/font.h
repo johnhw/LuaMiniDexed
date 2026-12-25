@@ -44,10 +44,12 @@ public:
 	// Every font made ready plays at this rate
 	static void SetSampleRate (unsigned nHz);
 
-	// A file's tables read, and room taken for its samples: its number, 1 to MaxFonts; 0
-	// if it cannot be, and why (GetError; bNoMemory: it is memory that is missing)
+	// A file opened: its number, 1 to MaxFonts; 0 if it cannot be, and why (GetError)
 	static unsigned Open (const char *pPath);
-	// About nBytes more of its samples: how much is there, 0 to 1 (1: ready); below 0: it failed
+	// One step on, of a few ms: to the tables, which are at the file's end (FatFs goes to a
+	// place cluster by cluster); then they are read, and room is taken for the samples; then
+	// about nBytes of those. How much is there, 0 to 1 (1: ready); below 0: it failed, and why
+	// (NoMemory: it is memory that is missing)
 	static float Step (unsigned n, unsigned nBytes);
 	// Given up, ready or not. The caller knows that no TG has it (CToneGenerator::IsFontUsed)
 	static void Close (unsigned n);
@@ -83,7 +85,9 @@ private:
 
 	tsf *m_pSynth = 0;
 	bool m_bOpen = false, m_bReady = false;
-	FIL m_File;
+	FIL m_File, m_Tail;			// the same file, at two places: its samples, its tables
+	uint32_t m_nTailAt = 0;			// the tables' place (a buffer's start)
+	static const uint32_t WalkBytes = 4 << 20;	// gone through in a step, on the way there
 	uint8_t *m_pPool = 0;			// the pool's last block (its first bytes: the one before)
 	size_t m_nPoolUsed = 0;
 

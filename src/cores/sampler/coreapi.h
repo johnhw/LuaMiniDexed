@@ -25,11 +25,12 @@
 #define _coreapi_h
 
 #define CORE_FUNCTIONS(X)							\
-	/* A soundfont's tables read, and room taken for its samples: its number */ \
-	/* (from 1); 0: it cannot be (md_font_error), -1: there is no memory */ \
+	/* A soundfont opened: its number (from 1); 0: it cannot be */ \
+	/* (md_font_error), -1: there are too many */ \
 	X (int, md_font_open, (const char *pPath)) \
-	/* About nBytes more of its samples: how much of them is there, 0 to 1 (1: */ \
-	/* ready to play); below 0: md_font_error */ \
+	/* A step on, of a few ms: its tables, then about nBytes of its samples: */ \
+	/* how much of them is there, 0 to 1 (1: ready to play); -1: it cannot */ \
+	/* be (md_font_error), -2: there is no memory */ \
 	X (float, md_font_step, (int nFont, unsigned nBytes)) \
 	/* Its memory given back: 1; 0: a TG has it, or a note still sounds with it */ \
 	X (int, md_font_close, (int nFont)) \

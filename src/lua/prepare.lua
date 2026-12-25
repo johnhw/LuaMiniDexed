@@ -8,7 +8,7 @@
 --     kind     the core's functions (its module code, lists.NAME):
 --                open(name)  -> n, a number for it (from 1); or nil, why, and true if it is
 --                               memory that is missing
---                step(n)     -> how much is done, 0 to 1 (1: ready); or nil, why
+--                step(n)     -> how much is done, 0 to 1 (1: ready); or nil, why, and the same
 --                close(n)    -> true: it is gone; false: a note still sounds with it
 --     ready    fn(tg): what that TG wants is ready, or there is no getting it
 --   p.want(key, tg, name)  -> n if it is ready, 0 if it cannot be had; nil: ready(tg) comes
@@ -104,9 +104,13 @@ function M.new(what, kind, ready)
       return
     end
     if it then
-      local done, why = ask(kind.step, it.n)
+      local done, why, memory = ask(kind.step, it.n)
       if not done then
         ask(kind.close, it.n)
+        if memory and drop(0) then              -- (again, with what that gave back)
+          it.state, loading = "waiting", nil
+          return
+        end
         return ended(it, "failed", why)
       end
       it.done = done
@@ -125,7 +129,7 @@ function M.new(what, kind, ready)
     end
     local n, why, memory = ask(kind.open, it.name)
     if not n then
-      if memory and drop(0) then return end     -- (and again, with what that gave back)
+      if memory and drop(0) then return end
       return ended(it, "failed", why)
     end
     it.n, it.state, it.shown, loading = n, "loading", now(), it

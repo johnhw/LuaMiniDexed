@@ -133,7 +133,7 @@ M.lists = {
     step = function(n)
       local done = require("native").md_font_step(n, M.StepBytes)
       if done >= 0 then return done end
-      return nil, require("ffi").string(require("native").md_font_error())
+      return nil, require("ffi").string(require("native").md_font_error()), done == -2
     end,
     close = function(n) return require("native").md_font_close(n) ~= 0 end,
   },

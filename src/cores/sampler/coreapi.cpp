@@ -31,7 +31,8 @@ int md_font_open (const char *pPath)
 
 float md_font_step (int nFont, unsigned nBytes)
 {
-	return CFont::Step ((unsigned) nFont, nBytes);
+	const float f = CFont::Step ((unsigned) nFont, nBytes);
+	return f >= 0 ? f : CFont::NoMemory () ? -2 : -1;
 }
 
 int md_font_close (int nFont)
