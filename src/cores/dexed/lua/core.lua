@@ -46,6 +46,9 @@ M.TGRows = {
   },
 }
 
+-- What a CC does by default (midi.cc) that is the core's
+M.CC = { [71] = "resonance", [74] = "cutoff" }
+
 -- The kinds of value of its own in them: [kind] = fn(v) -> v, or nil if it is not one
 M.check = {
   ops = function(v)             -- (the operators' extension, checked as the engine would take it)

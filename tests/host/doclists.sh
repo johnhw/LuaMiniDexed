@@ -52,7 +52,7 @@ grep '^| `' src/lua/README.md | cut -d'|' -f2 | names > "$T/doc"
 echo buildinfo >> "$T/code"	# (made by the build, so perhaps not here yet)
 compare modules src/lua/README.md
 (cd src/cores/dexed/lua && ls *.lua) | sed 's|\.lua$||' > "$T/code"
-grep '^| `' src/cores/dexed/README.md | cut -d'|' -f2 | names > "$T/doc"
+sed -n '/^## Its Lua modules/,$p' src/cores/dexed/README.md | grep '^| `' | cut -d'|' -f2 | names > "$T/doc"
 compare "core modules" src/cores/dexed/README.md
 
 (cd src/patches && ls ./*.diff) | sed 's|^\./||' > "$T/code"

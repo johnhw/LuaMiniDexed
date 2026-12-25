@@ -1,0 +1,119 @@
+# Synth cores
+
+A synth core is how a tone generator (TG) sounds. Everything else (MIDI, scripts, the
+matrix, the mixer and effects, menus, screens, files, network, recording) is the host, and is
+the same for every core. A core is a folder here, chosen when the kernel is built:
+
+```
+SYNTH_CORE=square qemu/build.sh      # or build.sh, make: the default is dexed
+```
+
+| Core | What |
+|---|---|
+| `dexed` | the DX7's engine (Synth_Dexed), with all that was added to it |
+| `square` | a pulse wave with one envelope: the least that is a whole core. **Start from this one** |
+
+There is one core in a kernel, and no virtual call to it: the host uses the class
+`CToneGenerator` and the module `core`, and the build finds the core's. Why it is so:
+`notes/divorce.md`.
+
+## To put in another
+
+1. Copy `square/` to `cores/NAME/`.
+2. Write its sound in `tonegenerator.cpp`, and its voice in `lua/core.lua`.
+3. `SYNTH_CORE=NAME tests/run-core.sh` builds it, starts it in QEMU and checks what every
+   core must do (below). Then try it on a Pi: `SYNTH_CORE=NAME tools/build-hw-all.sh ... 4`.
+4. Look at the last section for what is not a core's to change yet.
+
+## What a core has
+
+| File | What |
+|---|---|
+| `core.mk` | its objects, include paths and defines (`$(CORE_DIR)` is its folder; `CMSIS.mk`'s `arm_math.h` is there for all) |
+| `tonegenerator.h` | the class `CToneGenerator`, one object a TG |
+| `coreparams.h` | `CORE_TG_PARAMETERS(X)`: its own TG parameters, rows as in `core/tgparam.h`; may be none |
+| `coreapi.h` | `CORE_FUNCTIONS(X)`, `CORE_TEST_FUNCTIONS(X)`: its own natives for Lua, rows as in `lua_support/luaapi.h`; may be none |
+| `lua/core.lua` | the module `core`; other modules of its own beside it |
+
+### `CToneGenerator`
+
+It derives from `CTGEvents<CToneGenerator, BlockFrames>` (`audio/tgevents.h`), which queues the
+notes and controls, puts each at its place in the chunk, and has the lock, `m_SpinLock`. The
+compiler says what is missing; `square/tonegenerator.h` is the whole list. What it cannot say:
+
+| Member | What the host counts on |
+|---|---|
+| the constructor | (most notes, sample rate, oversampling, TG from 0, engine type). It must sound without any other call |
+| `OnKeyDown`, `OnKeyUp`, `OnControl` | called under the lock, on core 0 or a rendering core, and never from both at once. Panic (0) is silence at once, and the pedals up; notes off (0) lets every key go |
+| `Render (buffer, frames)` | on any audio core. Take the lock, call `Take ()`, then `RenderEvents ()`, whose parts are whole blocks. Mono, full scale 1.0. True: something is left for `FinishChunk`, or `FinishFour`, which takes four TGs at once (the DX7's compressors gain by it) |
+| `ApplyParam (n, values)` | parameter `n` of `core/tgparam.h` has changed; `values` has them all. From core 0, or from an audio core when a curve moves it. Leave out what the synth cannot do. The host keeps volume, pan, sends, delay and polyphony |
+| `SetGain` | volume and expression together. Ramp it, or a fader clicks |
+| `SetVoices` | fewer may come while notes play (the CPU guard) |
+| `SetTuning` | a table of `log2 (Hz) * (1 << 24)` for the 128 keys, or 0: equal temperament |
+| `GetVoiceCount` | the notes sounding; the keys down and pedals as the events still waiting will leave them (`ReplayWaiting`). A TG that changes channel lets its notes go by it |
+| `CurveTarget`, `CurveTargets` | what a curve or a modulation route may move at audio rate, beside the TG parameters. At least one |
+| `ClearSound` | a sample that was no number came out: forget it (filters, delays) |
+
+**Real time:** `Render` runs on three cores with a chunk of 64 frames in under 1.3 ms for every
+TG. No memory, no log, no waiting. What a note-on needs may be worked out in `OnKeyDown`,
+which mostly runs on core 0.
+
+### `core.lua`
+
+The host tools load it as well as the kernel, so it may not require `native` as it loads.
+
+| Field | What |
+|---|---|
+| `Name`, `NameSize` | the core's; the longest voice name |
+| `MaxBank`, `PerBank` | the highest voice bank, and a bank's voices (from 1) |
+| `TGRows` | its settings in a performance file, rows as in `perffile.lua`: `{ { after = "detune", row, ... }, { row, ... } }`. One with a TG parameter's name is bound to it; the others are bound by `voice`'s `bindings` |
+| `CC` | what a CC does by default that is the core's: `{ [74] = "cutoff" }` |
+| `check` | `{ [kind] = fn(v) -> v or nil }`: the kinds of value that are its own |
+| `StateKeys` | what `synth.tgs[tg]` keeps for it, and the setting each starts at |
+| `read_tg(file, where, warnings)` | a TG as a file has it, before it is checked |
+| `write_tg(list, indent)` | a TG's settings, before they are written |
+| `VoiceKeys`, `json_voice(tg)` | the settings that are the voice, and the voice in the patch editor's JSON |
+| `voice(synth, host)` | adds its voice functions to `synth` (below); returns `{ bindings, start(cfg), boot(tg, state) }` |
+| `sysex(midi, synth)` | sets `midi.send_voice`; returns `{ take(data, n, device, cable), commands, entries }` |
+| `menus(layout)` | sets `layout.Menus.edit_voice`, and adds its menus, looks and formats (`layout.insert`) |
+| `voice_target(name)` | the target of a voice parameter (`voice.width`, `op3.level`), or nil |
+| `engine_target(name, host)` | the target of one of its curve targets, or nil |
+
+The functions `voice` adds to `synth`. A TG that does not play gives nil and why
+(`host.no_tg`), and a change calls `host.changed`:
+
+| Function | What |
+|---|---|
+| `bank_valid(b)`, `bank_next(b, up)`, `bank_name(b)`, `bank_voice_name(b, n)` | the voice banks |
+| `load_bank_voice(tg, b, n)`, `store_voice(tg, b, n)` | a bank's voice into a TG; the TG's into a bank |
+| `voice_name(tg)`, `set_voice_name(tg, name)` | |
+| `voice_field(path)` | a voice parameter: its part (0: the whole voice's), and `{ name, ..., label, format = }`: the third is the menus' name for it |
+| `voice_get(tg, path)`, `voice_set(tg, path, v)` | |
+| `voice_copy(tg)`, `voice_paste(tg, v, part)` | the whole voice, for undo, unison and copies. The host never looks in it. With a part, only that is put back |
+| `voice_part(path)` | the part of the voice that setting `path` may change more of; nil: it alone |
+| `voice_path(n)` | the parameter that the hook `voice.edited`'s number is |
+| `voice_random(tg)`, `voice_hash(tg)` | Randomize; a number for `synth.dump` to compare |
+
+## What every core must do
+
+`tests/run-core.sh` checks it (`tests/lua/core.lua`): a note sounds, at its pitch, and ends;
+the pedals hold it; a panic silences it; a program change, a voice parameter, a curve and the
+menus work; a performance saved and loaded gives the same voice; no fault is logged.
+
+`tests/host/cores.sh` checks that the host names nothing of any core, and that each core has
+the files above.
+
+## What is not a core's yet
+
+- **Settings:** `engine.type`, `sound.compressor`, `midi.headerless_sysex_voices` are the DX7's
+  but still in `configschema.lua`. Another core ignores them. It has no settings of its own there.
+- **The card:** `src/config/minidexed.lua` gives every default as the DX7's core has them (CCs 71
+  and 74 too), and the performances have DX7 voices. With another core start from an empty
+  `minidexed.lua`: what a performance has that the core has not is ignored, with a warning.
+- **The controllers** are the DX7's four, each with a range and three switches (pitch,
+  amplitude, EG bias).
+- **Voice banks on the card** (`.syx` files, their numbers and names) are in the DX7's
+  `voices.lua`. A core with files of its own writes its own reader.
+- **The patch editor:** see `notes/divorce.md`, The patch editor.
+- **Example scripts** `dx7eg.lua` and `morph.lua`, `docs/` and the release's performances are for
+  the DX7.

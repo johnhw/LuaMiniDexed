@@ -19,6 +19,11 @@ of what it offers. This list is the map.
 - **The menus' items, their order and names:** a table, `Menus` in
   `menu/layout.lua`, to change from `SD:/lua/startup.lua`.
 
+What a TG sounds like, and everything that is the DX7's (its voices, waves, algorithms,
+SysEx and voice menus), is the synth core's: `src/cores/dexed/lua/`, listed in
+`src/cores/dexed/README.md`. The modules here reach it only through `require "core"`
+(`src/cores/README.md`).
+
 Marks: **S** means scripts use it directly; **G** means generated (do not
 edit).
 
@@ -72,12 +77,6 @@ edit).
 
 | Module | What it does |
 |---|---|
-| `patch` **S** | DX7 voices as Lua tables, and back to the DX7's bytes |
-| `voices` **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |
-| `voices_rom` | The built-in voice bank (ROM1A), unpacked |
-| `waves` **S** | The operators' waves and their harmonic tables |
-| `algorithms` **S** | FM algorithms of a script's own (33-128) |
-| `tx81z` | An operator's TX81Z frequency, and the DX7 frequency nearest it |
 | `perffile` | Performance files and performance banks (the Pi's format) |
 | `tgpresets` | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | `perfjson` | Performances and TGs as JSON (the patch editor's exchange format) |

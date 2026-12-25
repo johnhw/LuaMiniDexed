@@ -10,6 +10,7 @@ to do?** `open.md`.
 | Note | What |
 |---|---|
 | `design.md` | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
+| `divorce.md` | the synth core apart from the rest: what was found, the partition, decisions (how a core is written: `src/cores/README.md`) |
 | `synth.md` | what the engine has beyond a DX7, and the design of what comes next |
 | `waves.md` | the operator waves and TX81Z features (the code cites its section numbers) |
 | `oversampling.md` | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |

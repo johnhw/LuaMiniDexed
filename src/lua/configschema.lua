@@ -12,6 +12,7 @@
 -- tools/schema.json and src/config/minidexed.lua. An effect parameter is
 -- added in C++'s table; export-schema.sh regenerates fxparams.lua.
 
+local core = require "core"
 local fxparams = require "fxparams"
 local tgpresets = require "tgpresets"
 
@@ -121,9 +122,9 @@ local CC_MAP = {
   [49] = "action:select", [50] = "action:home", [51] = "action:program_up",
   [52] = "action:program_down", [53] = "action:bank_up", [54] = "action:bank_down",
   [55] = "action:tg_up", [56] = "action:tg_down", [64] = "sustain",
-  [65] = "portamento.switch", [66] = "sostenuto", [69] = "hold", [71] = "resonance",
-  [74] = "cutoff", [91] = "reverb_send", [94] = "detune",
+  [65] = "portamento.switch", [66] = "sostenuto", [69] = "hold", [91] = "reverb_send", [94] = "detune",
 }
+for cc, what in pairs(core.CC) do CC_MAP[cc] = what end         -- (the synth core's)
 local NONE = {}
 
 -- What the effects' rows say (their kinds, defaults and ranges come from

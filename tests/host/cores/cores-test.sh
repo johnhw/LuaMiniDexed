@@ -1,0 +1,54 @@
+#!/bin/bash
+#
+# The seam between the host and the synth cores (src/cores/README.md):
+#   - the host's C++ includes no core's header by name but the five every core has,
+#     and names no class of Synth_Dexed's;
+#   - the host's Lua requires no module of a core's but core;
+#   - each core has the files, and its core.lua the fields, that the host uses;
+#   - the core square's sound (cores-test.cpp): pitch, envelope, pedals, panic.
+# Needs g++ and a host LuaJIT.
+#
+# Usage: tests/host/cores/cores-test.sh
+#
+. "$(dirname "$0")/../lib.sh"
+. "$REPO/tests/host/luajit.sh"
+STATUS=0
+bad() { echo "FAILED: $1"; STATUS=1; }
+
+cd "$SRC"
+HOST_CPP=$(git ls-files core audio lua_support midi net support | grep -E '\.(h|hpp|cpp|c)$')
+Shared="tonegenerator.h coreparams.h coreapi.h"
+for c in cores/*/; do
+	c=${c%/}
+	for f in core.mk $Shared lua/core.lua; do [ -f "$c/$f" ] || bad "$c has no $f"; done
+	for f in $(cd "$c" && ls ./*.h | sed 's|^\./||'); do
+		case " $Shared " in *" $f "*) continue ;; esac
+		# shellcheck disable=SC2086
+		grep -nE "#include *[\"<]$f[\">]" $HOST_CPP && bad "the host includes $c/$f"
+	done
+	for m in $(cd "$c/lua" && ls ./*.lua | sed 's|^\./||; s|\.lua$||'); do
+		[ "$m" = core ] && continue
+		grep -nE "require *\(?[\"']$m[\"']" lua/*.lua lua/menu/*.lua && bad "the host requires $c's $m"
+	done
+	"$LUAJIT" - "$c" <<'LUA' || STATUS=1
+	package.path = "lua/?.lua;" .. arg[1] .. "/lua/?.lua;" .. package.path
+	local core, bad = require "core", false
+	for name, kind in pairs { Name = "string", NameSize = "number", MaxBank = "number", PerBank = "number",
+		TGRows = "table", check = "table", StateKeys = "table", CC = "table", VoiceKeys = "table", read_tg = "function",
+		write_tg = "function", json_voice = "function", voice = "function", sysex = "function",
+		menus = "function", voice_target = "function", engine_target = "function" } do
+		if type(core[name]) ~= kind then print(("FAILED: %s/lua/core.lua: %s is not a %s"):format(arg[1], name, kind)) bad = true end
+	end
+	if "cores/" .. core.Name ~= arg[1] then print("FAILED: " .. arg[1] .. ": its Name is " .. core.Name) bad = true end
+	package.preload.lfs = function() return {} end
+	require "perffile"			-- (its rows go in)
+	os.exit(bad and 1 or 0)
+LUA
+done
+# shellcheck disable=SC2086
+grep -nE '\b(Dexed::|FmCore|FmOpKernel|Dx7Note|synth_dexed\.h|dexed\.h|fm_[a-z_]+\.h)' $HOST_CPP && bad "the host names Synth_Dexed's"
+
+g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport \
+	-o "$OUT/cores-test" "$HERE/cores-test.cpp" cores/square/tonegenerator.cpp
+"$OUT/cores-test" || STATUS=1
+exit $STATUS

@@ -1,0 +1,179 @@
+-- Test of what every synth core must do (src/cores/README.md), whichever the kernel
+-- has: "test core". Its hash is of what was checked, so it is the same for each core.
+--
+--   notes that sound and end, the pedals, a panic, mono; every TG parameter over its
+--   range while a note plays; the voice: from a bank, its parameters as targets and in the
+--   menus, copied and put back, random, through a performance file and the JSON; its
+--   curve targets; no problem reported.
+
+local ffi = require "ffi"
+local N = require "native"
+local S = require "synth"
+local core = require "core"
+local curves = require "curves"
+local fault = require "fault"
+local layout = require "menu.layout"
+local menu = require "menu"
+local performance = require "performance"
+local perffile = require "perffile"
+local perfjson = require "perfjson"
+local targets = require "targets"
+local hash = require "tests.hash"
+
+local M = {}
+
+local function wait_ms(ms)
+  local t = N.md_clock_us()
+  while N.md_clock_us() - t < ms * 1000 do end
+end
+
+function M.run(log)
+  local h, failed = hash.new(), 0
+  local C = targets.Control
+  local problems, faults = fault.problem_count, N.md_fx_not_finite()
+  local function check(ok, what, more)
+    h:add(what)
+    if not ok then
+      failed = failed + 1
+      log(("FAILED %s: %s"):format(what, tostring(more)))
+    end
+  end
+  local function sounding() return (S.voice_count(1)) end
+  local function down() local _, d = S.voice_count(1) return d end
+  local function voice(note)            -- the voice playing a note, or nil
+    for k = 1, N.md_tg_voices(1) do
+      local v = S.voice_info(1, k)
+      if v and v.note == note then return v end
+    end
+  end
+  -- its note let go: it fades by itself, or has ended (a voice's release may take a minute)
+  local function let_go(note)
+    wait_ms(40)
+    local v = voice(note)
+    return down() == 0 and (not v or not v.down and not v.sustained)
+  end
+  local function quiet() S.silence(1) wait_ms(20) end
+
+  quiet()
+  check(type(core.Name) == "string" and core.PerBank >= 1 and core.MaxBank >= 1, "a name, a bank")
+  check(S.bank_valid(1) and #S.bank_name(1) > 0, "bank 1")
+  check(S.load_bank_voice(1, 1, 1), "a voice from it")
+  local trim = function(s) return (s:gsub("%s+$", "")) end
+  check(#S.voice_name(1) > 0 and trim(S.voice_name(1)) == trim(S.bank_voice_name(1, 1)), "its name", S.voice_name(1))
+  S.set(1, "volume", 100)
+
+  -- notes
+  S.note_on(1, 60, 100)
+  wait_ms(300)
+  check(sounding() == 1 and down() == 1, "a note", sounding())
+  check(N.md_tg_peak(1) > 0.001, "heard", N.md_tg_peak(1))
+  local i = voice(60)
+  check(i and i.note == 60 and i.down and i.sounding and i.level > 0, "its state", i and i.note)
+  S.note_off(1, 60)
+  check(let_go(60), "let go", sounding())
+  quiet()
+  N.md_tg_control(1, C.sustain, 1)
+  S.note_on(1, 64, 100) wait_ms(20) S.note_off(1, 64) wait_ms(60)
+  i = voice(64)
+  check(i and i.sustained and down() == 0, "held by the pedal", sounding())
+  N.md_tg_control(1, C.sustain, 0)
+  check(let_go(64), "and let go", sounding())
+  quiet()
+  for n = 40, 47 do S.note_on(1, n, 90) end
+  wait_ms(30)
+  check(sounding() == 8, "eight notes", sounding())
+  quiet()
+  check(sounding() == 0 and N.md_tg_peak(1) < 0.01, "a panic", sounding())
+  S.set(1, "mono", true)
+  S.note_on(1, 60, 100) S.note_on(1, 67, 100) wait_ms(30)
+  check(down() >= 1 and sounding() >= 1, "mono", sounding())
+  S.note_off(1, 67) S.note_off(1, 60)
+  S.set(1, "mono", false)
+  quiet()
+
+  -- every TG parameter, over its range
+  local names = {}
+  for name, p in pairs(S.params) do if p.setting then names[#names + 1] = name end end
+  table.sort(names)
+  S.note_on(1, 55, 100)
+  for _, name in ipairs(names) do
+    local p, was = S.params[name], S.get(1, name)
+    S.param(1, name, p.min) wait_ms(4)
+    S.param(1, name, p.max) wait_ms(4)
+    S.set(1, name, was)
+    N.md_watchdog_kick()
+  end
+  S.set(1, "volume", 100)
+  quiet()
+  S.note_on(1, 60, 100) wait_ms(100)
+  check(sounding() == 1 and N.md_fx_not_finite() == faults, "every TG parameter moved", N.md_fx_not_finite())
+  quiet()
+
+  -- the voice's parameters, as the menus and targets have them
+  S.load_bank_voice(1, 1, 1)
+  local bad, count = nil, 0
+  for _, x in ipairs(layout.Menus.edit_voice) do
+    local path = type(x) == "string" and x or type(x[2]) == "string" and not x[2]:match("^@") and x[2]
+    if path then
+      count = count + 1
+      local t, why = targets.find("tg1.voice." .. path)
+      local p = t and layout.range_of(t)
+      local was = t and t.get(1)
+      if not p then bad = bad or path .. ": " .. tostring(why)
+      else
+        for _, v in ipairs { t.min, t.max, was } do
+          if not t.set(1, v) or t.get(1) ~= v then bad = bad or path .. " " .. v end
+        end
+      end
+    end
+  end
+  check(count > 0 and not bad, "the voice's parameters", bad)
+
+  -- the voice, copied and kept
+  local before, copy = S.voice_hash(1), S.voice_copy(1)
+  local first = type(layout.Menus.edit_voice[1]) == "string" and layout.Menus.edit_voice[1]
+  for _, x in ipairs(layout.Menus.edit_voice) do if not first and type(x) == "string" then first = x end end
+  local t = targets.find("tg1.voice." .. first)
+  t.set(1, t.get(1) == t.max and t.min or t.max)
+  local edited = S.voice_hash(1)
+  check(edited ~= before, "a voice edited")
+  local text = performance.text()
+  check(S.voice_paste(1, copy) and S.voice_hash(1) == before, "put back")
+  local root, err = perffile.run(text, "test.lua")
+  local perf = root and perffile.parse(root, N.md_tg_count())
+  check(perf ~= nil, "a performance's text", err)
+  if perf then
+    for _, row in ipairs(perffile.tg_schema) do
+      if core.VoiceKeys[row[1]] then S.set(1, row[1], perffile.lookup(perf.tg[1], row[1])) end
+    end
+  end
+  check(S.voice_hash(1) == edited, "the voice through a performance file")
+  local json = perf and perfjson.text("tg", perfjson.tg(perf.tg[1]))
+  check(json and json:find('"voice_data"', 1, true) and perfjson.read(json, "tg"), "and its JSON")
+  check(S.voice_random(1) and #S.voice_name(1) > 0, "a random voice")
+  S.load_bank_voice(1, 1, 1)
+  check(S.voice_hash(1) == before, "the bank's voice again")
+
+  -- the core's curve targets
+  local host = { tg_param = true, master_volume = true, fx = true }
+  bad, count = nil, 0
+  for name in pairs(curves.Targets) do
+    if not host[name] then
+      count = count + 1
+      local c = targets.find("tg1." .. name)
+      if not c or not c.curve or c.min >= c.max or c.get(1) ~= 0 then bad = name end
+    end
+  end
+  check(count > 0 and not bad, "its curve targets", bad)
+
+  check(menu.go("/TG1/Edit Voice"), "the voice editor's menu")
+  menu.event("home")
+  performance.reload()
+  check(fault.problem_count == problems, "no problem reported",
+        fault.problems[#fault.problems] and fault.problems[#fault.problems].text)
+  log(("%s: %d failed checks"):format(core.Name, failed))
+  log("hash " .. h:hex())
+  return failed == 0
+end
+
+return M
