@@ -147,6 +147,7 @@ A voice that uses none of these sounds exactly as it does on the original engine
   - `even`, `odd`, `rich`: the sine with some 2nd or 3rd harmonic, by an amount you can play with velocity or the mod wheel.
   - `all`, `odds`, `evens`, `res`: saw-like, square-like, or with a resonant peak.
   - `czsaw`, `czsquare`, `czpulse`, `czdouble`: the sine turning into another shape, in the spirit of the CZ-101.
+  - `pdsaw`, `pdsquare`, `pdpulse`, `pddouble`, `pdsawpulse`, `wsodd`, `wseven`, `wstilt`, `wtscan`: the same in eight steps, by phase distortion and waveshaping, so that the high harmonics open last.
   - `noise`: from a breathy whistle to a hiss, for wind, hats and cymbals.
 - **From the TX81Z:** its frequency ratios, fixed frequencies and EG shift.
 - **From the DX7II and TX802:** key curves, the pitch envelope's range and velocity switch, random pitch.
