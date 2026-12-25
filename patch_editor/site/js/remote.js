@@ -6,10 +6,11 @@
 //   const synth = await connectSynth(Pi, sender, output)
 //                      Pi: topi.js's piProtocol; sender: its createSender's,
 //                      open. Throws if nobody there answers, or not a Pi
-//                      that can (LuaMiniDexed 1.6 and older). A fourth argument: { kept,
-//                      an object of the page's, where the description's text is
-//                      kept: 25 KB, 9 s over a MIDI cable, asked for again only if
-//                      its hash is another; progress(done, total) as it comes }
+//                      that can (LuaMiniDexed 1.6 and older). A fourth
+//                      argument, all optional: { kept, progress }. kept: an
+//                      object of the page's, which holds the description's
+//                      text (22 KB, 10 s over a MIDI cable): it is read again
+//                      only if its hash is another. progress(done, total)
 //   synth.description  what it has (remote.lua's description)
 //   await synth.bank(n)             { bank, name, voices, banks }
 //   await synth.get([name, ...])    { values, texts, ranges, errors }
