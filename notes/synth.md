@@ -120,41 +120,45 @@ bindings; then the default (the D-pad and buttons work the menus, Start is panic
 sticks and triggers are matrix sources (`pad1.left_x`). Wired pads only: Circle has no
 Bluetooth HID and no Xbox wireless. QEMU cannot plug one in, so the test injects states.
 
-## To build: the table modes
+## To build: morphs of up to 8 tables
 
-**Designed 2026-12-23, not built.** An operator's tables used in three ways, each a sequence
-of up to 8 tables swept by the operator's amount. A crossfade of two tables brings every
-harmonic in at once; the CZ's DCW brings the higher ones in later, and so would these. One
+**Designed 23 December 2026, cut down on the 25th, not built.** An operator's wave as a sequence
+of up to 8 tables, swept by the operator's amount. A crossfade of two tables brings every
+harmonic in at once; the CZ's DCW brings the higher ones in later, and so would this. One
 operator would then do a smooth brightening on a note's own envelope, which the TG's shared
 filter cannot, and which FM's harmonics, waxing and waning, do not.
 
-### The three modes
+It changes the DX7's engine, so it waits until the DX7 is a core described by data
+(`core-spec.md`, section 10).
 
-φ is the operator's phase after its FM input. `S(x)` is the table at sequence position x.
+### One kernel; the rest is how the tables are filled
 
-| Mode | Output | A table holds |
+| What | A table | Made by |
 |---|---|---|
-| **WT**, wavetable | `S(x)(φ)` | a waveform (as today's tables) |
-| **PD**, phase distortion | `sin(2π (φ + S(x)(φ)))` | a displacement of the phase |
-| **WS**, waveshaper | `S(x)(sin 2πφ)` | a curve over -1..1, built as WT tables |
+| **Wavetable** | any waveform | lists of harmonics |
+| **Phase distortion** (the CZ's) | `sin(2π (φ + S(φ)))` for one knee | Lua, from the bending function |
+| **Waveshaping** | `S(sin 2πφ)` for one drive | Lua: a Chebyshev curve of order n has exactly n harmonics. The drive is in the curve (`T(a x) / a`), as the operator's sine is always full scale |
 
-- **WT** is today's morph with more tables, and the base for the others.
-- **PD** bends the phase before the sine. A displacement is `f(φ) - φ` for the CZ's bending
-  function f (its knee at d: `φ/(2d)` below d, `½ + (φ-d)/(2(1-d))` above). It needs a kernel
-  of its own: mixing displacements moves the sharp edge from one place to the next, while
-  mixing waveforms fades one edge out as another fades in.
-- **WS needs no kernel.** Each `T_k(sin 2πφ)` is a fixed waveform of φ, so the tables are WT
-  tables that Lua builds from harmonic amounts. A Chebyshev curve of order n has exactly n
-  harmonics, so they are band-limited from the start. The drive must be in the curve
-  (`T(a x) / a`), since the operator's sine is always full scale.
+**Phase distortion had a kernel of its own in the first design; it is dropped** (the user asked
+what it was for). φ is the phase after the FM input, so each setting is one waveform of φ, under
+FM and feedback too: the same as a table of it. What was left:
+
+- **Between two settings** the kernel would have mixed two displacements, where a table mixes two
+  waveforms. Against a true sweep of the knee, in 8 steps, the first is only 2 to 5 dB nearer
+  (at worst -22 dB against -20, knee 0.5 to 0.05). Knees in a geometric row gain as much (3 to 5 dB):
+  the builder should space them so.
+- **Harmonics past 16.** With the knee at 0.05 the 17th is 25 dB down and the 32nd 48; at 0.02 the 17th
+  to the 32nd are all 26 to 29 down. Heard on low notes, if at all; on high ones they would alias.
+  If they are missed, longer tables help every wave.
+- **A bend before the FM input is added** is another sound, but the kernel did not do that either.
+  Two operators should: one with the displacement as its table, at the same ratio and in
+  sync, into a sine. Its envelope is then the DCW. Not tried.
 
 ### The sequence
 
 - An operator has 1 to 8 slots. The amount (0-99) is the position, linear between two
   neighbours: `S(x) = T_i + (T_{i+1} - T_i) f`. Only two tables are read at a time, so the
   cost a sample does not grow with their number.
-- Depth and drive are in the tables, not the kernel: PD's are the displacement at 8 knees,
-  WS's the curve at 8 drives, each from the sine.
 - The amount is the blends' and morph's, so velocity, `opN.amount` routes and key scaling
   move it already. Key scaling also holds aliasing down on high notes: the built-ins and
   docs should show it, not leave it optional.
@@ -165,43 +169,39 @@ filter cannot, and which FM's harmonics, waxing and waning, do not.
 
 1. **A list of slots a TG operator**, last in `Dexed`. A note holds one pointer to it: 8 a
    note would be about 400 KB over 1024 notes.
-2. **Once a block**, on these operators only: the pair, the fraction and the split.
-3. **Two kernels:** WT is today's `Morph` loop; PD is a variant that reads the displacement
-   from two tables, adds it and takes the sine.
-4. **Wave ids choose the mode**, so the voice format does not change. One native, taking an
-   operator's slot list, replaces `md_tg_op_table2_set`.
-5. **Slots:** 64 of 8 KB. Eight tables on six operators take 48. Measure how full it gets,
+2. **Once a block**, on these operators only: the pair, the fraction and the split. The loop is
+   today's `Morph`.
+3. One native, taking an operator's slot list, replaces `md_tg_op_table2_set`. The voice format
+   does not change.
+4. **Slots:** 64 of 8 KB. Eight tables on six operators take 48. Measure how full it gets,
    then 128 if needed.
-6. mki and opl play them with msfa's operators.
+5. mki and opl play them with msfa's operators.
 
 ### Lua and the editor
 
-- `waves.define_wt(name, tables, param2, label)`: 1-8 lists of harmonics, or functions of p2.
-- `waves.define_pd(name, def, ...)`: 1-8 displacements, or `{ curve = f(φ, x), steps = N }`.
-- `waves.define_ws(name, def, ...)`: `{ chebyshev = { h1, h2, ... }, drives = N }`, or a curve
-  with an order to cut it at.
+- `waves.define_morph` takes 2 to 8 tables: lists of harmonics, or functions of p2.
+- **Builders** that return such a list: `waves.pd(f, knees)` from a bending function (the CZ's: `φ/(2d)`
+  below the knee d, `½ + (φ-d)/(2(1-d))` above), `waves.shape(curve, drives)` from a curve or a
+  Chebyshev sum. Both work a cycle out and take its harmonics, so a script can do the same.
 - **Built in:** `wtscan`; `pdsaw`, `pdsquare`, `pdpulse`, `pddouble`, `pdsawpulse`; `wsodd`,
-  `wseven`, `wstilt` and a full Chebyshev set. The CZ's resonance waves are none of these.
+  `wseven`, `wstilt`. The CZ's resonance waves can be made this way too, up to 16 harmonics.
 - **The editor:** the same definitions in `waves.js`, checked against the Pi's; an engine
-  call for a slot list; the amount labelled Mix, Depth or Drive.
+  call for a slot list.
 
 ### Tests, and the order of work
 
-- **Host:** each mode at each table's position is that table; a glide is continuous across a
-  split; WT of 2 is the morph bit for bit; PD of a zero table is the sine, and its saw
-  matches one worked out in double; WS at drive 0 is the sine.
-- **Pi:** nothing slower unused; the tight presets with every operator on PD, then on a
-  moving 8-table WT.
+- **Host:** at each table's position the output is that table; a glide is continuous across a
+  split; a sequence of 2 is the morph bit for bit; `pdsaw`'s tables match a cycle worked out in
+  double; a waveshaper at drive 0 is the sine.
+- **Pi:** nothing slower unused; the tight presets with every operator on a moving 8-table wave.
 
-1. The slot list and the split glide, with WT.
-2. WS: Lua only.
-3. PD: the kernel, `define_pd`, the built-ins, the Pi's cost.
-4. The slot pool, if needed.
-5. The editor and the docs.
+1. The slot list and the split glide.
+2. The builders and the built-ins: Lua only.
+3. The slot pool, if needed.
+4. The editor and the docs.
 
-**To settle by ear:** whether 8 steps are enough; whether PD's knee aliases too much (key
-scaling first, then oversampling). The CZ's exact functions were never published, so the
-aim is its character.
+**To settle by ear:** whether 8 steps are enough. The CZ's exact functions were never published, so
+the aim is its character.
 
 ## Not wanted
 

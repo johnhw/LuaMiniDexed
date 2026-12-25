@@ -276,7 +276,7 @@ A morph wave has two harmonic tables and plays them mixed:
 - **The built-in ones are CZ-styled:** the sine to a saw, a square, a quarter-duty pulse
   or a double sine (ids 20-23). They're not the CZ's phase distortion: a crossfade
   adds the shape's harmonics together, in proportion, where the CZ's DCW brings the
-  higher ones in later (`synth.md`, the table modes, would).
+  higher ones in later (`synth.md`, morphs of up to 8 tables, would).
 - **Scripts:** `waves.define_morph(name, a, b, param2, label)`; a and b are lists of
   amplitudes or functions of p2.
 - **The engine** (`synth-dexed-morph.diff`): `Dexed::op_table2`, after everything else

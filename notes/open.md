@@ -105,8 +105,8 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## Ideas
 
-- **The table modes** (wavetable, phase distortion, waveshaper): designed in `synth.md`, the
-  next piece of synth work.
+- **Morphs of up to 8 tables** (`synth.md`), with phase distortion and waveshaping as ways to fill
+  the tables, in Lua. After the DX7 is a core described by data.
 - **The editor keeps only what it knows.** The Pi's saves keep what is not understood (`kept.lua`); the
   editor drops it from what it opens, with a warning: a newer version's settings, a script's waves.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
