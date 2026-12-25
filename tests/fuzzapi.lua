@@ -63,6 +63,7 @@ local Values = { 0, 1, -1, 0.5, 127, 128, -128, 1e9, -1e9, 1/0, -1/0, 0/0, 2^53,
 
 local Names = { "volume", "pan", "cutoff", "resonance", "detune", "channel", "voice", "bank",
   "transpose", "note_low", "note_high", "velocity_low", "velocity_high", "polyphony",
+  "note_fade.width", "note_fade.curve", "velocity_fade.width", "velocity_fade.curve",
   "mono", "portamento_time", "pitch_bend_range", "master_volume", "reverb.level",
   "reverb.size", "delay.time", "delay.feedback", "chorus.depth", "sustain", "algorithm",
   "feedback", "op1.level", "op6.ratio", "op3.wave", "op2.detune", "op7.level", "op0.level",
@@ -390,6 +391,7 @@ local Sources = { "local n = 0\n", "error('fuzz')\n", "local = 1\n", "return 1\n
 local FuzzNames = { "fzs1", "fzs2", "fzs3" }
 
 local sent = nil                -- what midi.out saw on "virtual", while capturing
+local getting = nil             -- the GET on its way: { hook, left = how many more times to look }
 local function capture(device, data, n)
   if sent and device == "virtual" then sent[#sent + 1] = ffi.string(data, n) end
 end
@@ -430,36 +432,48 @@ function Do.sysex()
   elseif x == 2 then            -- a performance, damaged or not (never stored)
     local text = r(1, 2) == 1 and perf_text or damage(perf_text)
     upload(7, 0, "fuzz", text)
-  elseif x == 3 then            -- GET, then every READ: the text must come back
+  elseif x == 3 and not getting then    -- GET: answered some passes later (made in steps)
     local hooks = require "hooks"
     sent = {}
-    local owner = hooks.on("midi.out", capture)
+    getting = { hook = hooks.on("midi.out", capture), left = 40 }
     sx("\x08\x00")
-    local head = sent[1]
-    local text = require("performance").export_text()
+  elseif x == 3 then            -- its answer, then every READ: the text must come back
+    local head                  -- (among the answers to what was sent since)
+    for _, m in ipairs(sent) do
+      if m:byte(6) == 8 and (m:byte(5) == 0x7F or #m == 15 and not head) then head = m end
+    end
+    if not head and getting.left > 0 then
+      getting.left = getting.left - 1
+      return
+    end
     if head and #head == 15 and head:byte(5) == 0x7E then
-      local size = 0
-      for k = 3, 1, -1 do size = size * 128 + head:byte(6 + k) end
-      local pieces = {}
+      local function number(from, n)
+        local v = 0
+        for k = n - 1, 0, -1 do v = v * 128 + head:byte(from + k) end
+        return v
+      end
+      local size, hash = number(7, 3), number(10, 5)
+      local pieces, length = {}, 0
       local seq = 0
-      while #table.concat(pieces) < size and seq < 4000 do
+      while length < size and seq < 4000 do
         sent = {}
         sx("\x09", num(seq, 2))
         local m = sent[1]
         if not m or m:byte(5) ~= 0x7E then break end
         pieces[#pieces + 1] = unpack7(m:sub(9, -2))
+        length = length + #pieces[#pieces]
         seq = seq + 1
       end
       local got = table.concat(pieces)
-      if got ~= text then error(("GET gave %d bytes, not the %d of the performance"):format(#got, #text)) end
+      if #got ~= size or fnv(got) ~= hash then error(("GET gave %d bytes, not the %d it said, or others"):format(#got, size)) end
       sent = {}
       sx("\x09", num(seq + r(0, 3), 2)) -- past the end: refused
       if sent[1] and sent[1]:byte(5) == 0x7E then error("READ past the end answered") end
-    elseif not require("performance").busy() then
+    elseif not head then
       error("GET not answered")
-    end
-    sent = nil
-    hooks.off("midi.out", owner)
+    end                         -- (else refused: a performance was loading)
+    require("hooks").off("midi.out", getting.hook)
+    sent, getting = nil, nil
   elseif x == 4 then            -- UNLOAD, maybe deleting
     sx(string.char(4, r(0, 1)), pick(FuzzNames))
   elseif x == 5 then            -- READ, at random
