@@ -64,7 +64,7 @@ static unsigned Load (const File &rFile)
 	if (n == 0) return 0;
 	for (float f = 0; f < 1;)
 	{
-		f = CFont::Step (n);
+		f = CFont::Step (n, 65536);
 		if (f < 0) { CFont::Close (n); return 0; }
 	}
 	return n;

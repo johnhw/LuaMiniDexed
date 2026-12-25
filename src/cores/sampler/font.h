@@ -38,7 +38,6 @@ class CFont
 {
 public:
 	static const unsigned MaxFonts = 64;		// from the card
-	static const unsigned StepBytes = 65536;	// read at a time
 
 	// Font n if it is ready, else the kernel's own (0)
 	static CFont *Get (unsigned n);
@@ -48,8 +47,8 @@ public:
 	// A file's tables read, and room taken for its samples: its number, 1 to MaxFonts; 0
 	// if it cannot be, and why (GetError; bNoMemory: it is memory that is missing)
 	static unsigned Open (const char *pPath);
-	// Some more of its samples: how much is there, 0 to 1 (1: ready); below 0: it failed
-	static float Step (unsigned n);
+	// About nBytes more of its samples: how much is there, 0 to 1 (1: ready); below 0: it failed
+	static float Step (unsigned n, unsigned nBytes);
 	// Given up, ready or not. The caller knows that no TG has it (CToneGenerator::IsFontUsed)
 	static void Close (unsigned n);
 	static bool IsOpen (unsigned n)	{ return n >= 1 && n <= MaxFonts && s_Font[n].m_bOpen; }

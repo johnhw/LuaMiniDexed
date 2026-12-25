@@ -15,6 +15,7 @@ local M = {}
 
 M.Dir = "SD:/soundfonts"
 M.MaxDepth = 3          -- folders in folders
+M.StepBytes = 16384     -- of a file, read in one pass of the main loop, which has the notes to see to
 M.files = {}
 
 local names = { "" }    -- the files, in order; first the kernel's own
@@ -130,7 +131,7 @@ M.lists = {
       return nil, ffi.string(native.md_font_error()), n < 0
     end,
     step = function(n)
-      local done = require("native").md_font_step(n)
+      local done = require("native").md_font_step(n, M.StepBytes)
       if done >= 0 then return done end
       return nil, require("ffi").string(require("native").md_font_error())
     end,

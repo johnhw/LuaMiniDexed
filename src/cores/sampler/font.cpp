@@ -241,14 +241,15 @@ unsigned CFont::Open (const char *pPath)
 	return 0;
 }
 
-float CFont::Step (unsigned n)
+float CFont::Step (unsigned n, unsigned nBytes)
 {
 	if (!IsOpen (n)) return -1;
 	CFont &rFont = s_Font[n];
 	if (rFont.m_bReady) return 1;
 	const uint32_t nAt = rFont.m_nSamplesAt + rFont.m_nSamplesRead;
 	uint32_t nNow = rFont.m_nSampleBytes - rFont.m_nSamplesRead;
-	if (nNow > StepBytes) nNow = StepBytes - nAt % 512;	// (then whole sectors)
+	nBytes = nBytes < 1024 ? 1024 : nBytes & ~511u;
+	if (nNow > nBytes) nNow = nBytes - nAt % 512;		// (then whole sectors)
 	UINT nRead = 0;
 	if (   nNow > 0
 	    && (   f_lseek (&rFont.m_File, nAt) != FR_OK
