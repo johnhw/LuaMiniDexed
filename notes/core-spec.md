@@ -239,16 +239,16 @@ standard way, with JSON inside SysEx. Few devices have it yet; if that changes, 
 
 ## 6. The record: what is refused, and what is only said
 
-Each core has a `released.lua`, which a tool writes at a release: every path there has been, with its kind, default, range and choices. `core.lua` is compared with it, for one purpose:
+**Built** (`tools/released.lua`). One record, `tests/host/released/record.lua`, which the tool writes at a release: of every core that is no draft, every path there has been, with its kind, default, range and choices. `core.lua` is compared with it, for one purpose:
 **no released file may lose something or sound different without a word.** All else is said, not refused.
 
 | Refused | Said, for the release notes | Not looked at |
 |---|---|---|
 | a path gone, or used again for something else | a new parameter | `label`, `doc`, `init`, `move`, the rows' order |
 | another kind or default | a wider range, another choice: a CC's steps move | the settings in `minidexed.lua`: that file is the user's own |
-| a narrower range, a choice gone | another default CC, fewer factory voices | what is a `draft`, and any core not yet released |
+| a narrower range, a choice gone | another default CC, fewer factory voices, or in other places; a choice in another place | what is a `draft`, and any core not yet released |
 
-**It is a speed bump, not a wall.** To do a refused thing on purpose, change its line in `released.lua` (`gone = true`, say): one line, seen in the commit. No one is asked, and nothing else is needed.
+**It is a speed bump, not a wall.** To do a refused thing on purpose, change its line in the record (`gone = true`, say): one line, seen in the commit. No one is asked, and nothing else is needed.
 
 **It cannot see** that a new parameter's default leaves the old sound as it was, or that the same values play the same. The tool keeps a performance of each release beside the record, and a test reads it to the same values; how it
 sounds is for ears.
@@ -309,7 +309,7 @@ There is no call to read a voice back: Lua keeps each TG's, whole, and tells the
 | What fails | What happens |
 |---|---|
 | a value in `synth.params` or the core's settings | that one is left out, and said |
-| a `core.lua` a developer put on the card is wrong | the kernel's own is used, and it is said |
+| a `core.lua` a developer put on the card is wrong, or means something else than the kernel's (it is from before a parameter came, say) | the kernel's own is used, and it is said |
 | `looks` | the menus' own fault handling: that screen fails, nothing else |
 | `affects` | undo puts the whole voice back |
 | `lists` | the names in the voices are kept, and saved. What a name stands for cannot be had: the class gets 0 for it, and plays what it always has (the sampler: the font in the kernel) |

@@ -87,8 +87,11 @@ A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu
 
 A user has their own way with the parameters in `minidexed.lua`, `synth.params`: `label`, `hide`,
 `init`, `step`, and how far the knobs go, `min` and `max`. A copy of `core.lua` in `SD:/lua/`
-is used in place of the kernel's, to try a change without a build; if there is a mistake in it,
-the kernel's own is used and Problems says why.
+is used in place of the kernel's, to try a change without a build. It may change what is shown, how far the
+knobs go, `init`, the banks, the CCs, `uses` and `controllers`. What a value means is the kernel's to say: the parameters
+there are, their kinds and defaults, and each choice's place in its list, which is what the C++ is given
+(`corespec.unlike`). If one of those is not the kernel's, as in a copy that is older than the kernel, or if there is a mistake in it, the
+kernel's own is used and Problems says why.
 
 ### `code`
 
@@ -161,6 +164,11 @@ more notes than the core has, and holds it only to the controls that its `uses` 
 
 `tests/host/cores.sh` checks that the host names nothing of any core, and that each core has
 the files above.
+
+**To release a core**, take `draft` away, and in the same commit put it in the record of what has been released
+(`luajit tools/released.lua . --write VERSION`; the host test `released` fails until then). From then on the test refuses what
+would lose something of a file or change its meaning, and says what else a user would notice: another default CC, a factory voice in
+another's place, choices whose places changed.
 
 ## What is not a core's yet
 

@@ -3,7 +3,7 @@
 -- taken out, and its name not to be used again
 return {
   version = "lua-1.6",
-  tg = {
+  ["tg"] = {
     ["aftertouch.amplitude"] = { "bool", false, },
     ["aftertouch.eg_bias"] = { "bool", false, },
     ["aftertouch.pitch"] = { "bool", false, },
@@ -67,13 +67,13 @@ return {
     ["voice_data"] = { "string", "", },
     ["volume"] = { "number", 100, max = 127, min = 0, },
   },
-  performance = {
+  ["performance"] = {
     ["load_scripts"] = { "string", "", },
     ["midi_thru.from"] = { "string", "", },
     ["midi_thru.to"] = { "string", "", },
     ["tempo"] = { "real", 0, max = 300, min = 0, },
   },
-  effects = {
+  ["effects"] = {
     ["chorus.delay"] = { "real", 12, max = 30, min = 5, },
     ["chorus.depth"] = { "real", 2, max = 10, min = 0, },
     ["chorus.enabled"] = { "choice", "on", choices = { "off", "on", }, },
@@ -128,7 +128,7 @@ return {
     ["stereo.position"] = { "real", 0, max = 1, min = -1, },
     ["stereo.width"] = { "real", 1, max = 2, min = 0, },
   },
-  voice = {
+  ["voice"] = {
     ["algorithm"] = { "number", 1, },
     ["feedback"] = { "number", 0, },
     ["lfo.amp_depth"] = { "number", 0, },
@@ -153,7 +153,7 @@ return {
     ["random_pitch"] = { "number", 0, max = 7, min = 0, },
     ["transpose"] = { "number", 0, },
   },
-  op = {
+  ["op"] = {
     ["amount_velocity"] = { "number", 0, max = 7, min = 0, },
     ["amp_mod_sens"] = { "number", 0, },
     ["breakpoint"] = { "number", 0, },
@@ -185,7 +185,7 @@ return {
     ["velocity_sens"] = { "number", 0, },
     ["wave"] = { "choice", "W1", choices = { "W1", "W2", "W3", "W4", "W5", "W6", "W7", "W8", "even", "odd", "rich", "noise", "all", "odds", "evens", "res", "czsaw", "czsquare", "czpulse", "czdouble", }, },
   },
-  waves = {
+  ["waves"] = {
     ["W1"] = { "wave", 0, },
     ["W2"] = { "wave", 1, },
     ["W3"] = { "wave", 2, },
@@ -226,5 +226,35 @@ return {
     ["res.width"] = { "number", 20, max = 99, min = 1, },
     ["rich"] = { "wave", 10, },
     ["rich.amount"] = { "number", 99, max = 99, min = 0, },
+  },
+  ["cc"] = {
+    ["0"] = { "cc", "bank_msb", },
+    ["1"] = { "cc", "mod_wheel", },
+    ["10"] = { "cc", "pan", },
+    ["11"] = { "cc", "expression", },
+    ["2"] = { "cc", "breath_control", },
+    ["32"] = { "cc", "bank_lsb", },
+    ["4"] = { "cc", "foot_control", },
+    ["46"] = { "cc", "action:down", },
+    ["47"] = { "cc", "action:up", },
+    ["48"] = { "cc", "action:back", },
+    ["49"] = { "cc", "action:select", },
+    ["5"] = { "cc", "portamento.time", },
+    ["50"] = { "cc", "action:home", },
+    ["51"] = { "cc", "action:program_up", },
+    ["52"] = { "cc", "action:program_down", },
+    ["53"] = { "cc", "action:bank_up", },
+    ["54"] = { "cc", "action:bank_down", },
+    ["55"] = { "cc", "action:tg_up", },
+    ["56"] = { "cc", "action:tg_down", },
+    ["64"] = { "cc", "sustain", },
+    ["65"] = { "cc", "portamento.switch", },
+    ["66"] = { "cc", "sostenuto", },
+    ["69"] = { "cc", "hold", },
+    ["7"] = { "cc", "volume", },
+    ["71"] = { "cc", "resonance", },
+    ["74"] = { "cc", "cutoff", },
+    ["91"] = { "cc", "reverb_send", },
+    ["94"] = { "cc", "detune", },
   },
 }

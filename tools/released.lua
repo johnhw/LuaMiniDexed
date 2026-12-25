@@ -10,7 +10,14 @@
 --   another default                                    a save leaves out what is at its default
 --
 -- What is new, a wider range and more choices are only said: they are for the
--- release notes (a CC spreads over a parameter's whole range, so its steps move).
+-- release notes (a CC spreads over a parameter's whole range, so its steps move). So are
+-- a default CC that does something else, a factory voice in another's place (a program
+-- change gives that one), and a choice in another place of its list: its CC's steps
+-- move, and the C++ has it by its place, so that must have been changed too.
+--
+-- Every synth core that is no draft is in it (src/cores/README.md): the DX7's as above,
+-- another's as "NAME voice", "NAME tg", "NAME cc" and "NAME banks". One whose mark
+-- draft is taken away is refused until the record has it: --write, in the same commit.
 -- The settings of minidexed.lua are not here: that file is the user's own.
 --
 -- To do a refused thing on purpose, change its line in the record: gone = true for a
@@ -27,8 +34,11 @@ local datafile = require "datafile"
 local json = require "json"
 local util = require "util"
 
+local corespec = require "corespec"
+
 local Record = repo .. "/tests/host/released/record.lua"
-local Sections = { "tg", "performance", "effects", "voice", "op", "waves" }
+local Sections = { "tg", "performance", "effects", "voice", "op", "waves", "cc" }      -- (and the other cores')
+local DX7 = "dexed"
 
 local function read(path)
   local f = assert(io.open(path, "rb"))
@@ -67,11 +77,65 @@ local function now()
         max = not choices and p.max or nil, choices = choices }
     end
   end
+  out.cc = {}
+  for _, r in ipairs(require("configschema").schema) do
+    if r[1] == "midi.cc" then
+      for cc, what in pairs(r[3]) do out.cc[tostring(cc)] = { "cc", what } end
+    end
+  end
   return out
 end
 
+-- Another core's description, added to out in sections of its own
+local function add_core(out, spec)
+  local function section(what)
+    out[spec.name .. " " .. what] = out[spec.name .. " " .. what] or {}
+    return out[spec.name .. " " .. what]
+  end
+  for _, what in ipairs { "voice", "tg" } do
+    for _, p in ipairs((corespec.params(spec[what] or {}))) do
+      local r = p.row
+      if not r.draft then section(what)[p.path] = { r[2], p.default, min = r.min, max = r.max, choices = r.choices } end
+    end
+  end
+  for cc, what in pairs(spec.cc or {}) do section("cc")[tostring(cc)] = { "cc", what } end
+  for b, bank in ipairs(spec.banks or {}) do
+    for n, voice in ipairs(bank.voices) do section("banks")[("%d:%d"):format(b, n)] = { "voice", voice.name } end
+  end
+end
+
+-- The other cores that are no drafts, by their folders' names
+local function cores()
+  local list = {}
+  local names = assert(io.popen(("ls '%s/src/cores'"):format(repo)))
+  for name in names:lines() do
+    local f = name ~= DX7 and io.open(("%s/src/cores/%s/lua/core.lua"):format(repo, name), "rb")
+    if f then
+      f:close()
+      local spec = dofile(("%s/src/cores/%s/lua/core.lua"):format(repo, name))
+      if not spec.draft then list[#list + 1] = spec end
+    end
+  end
+  names:close()
+  return list
+end
+
+local function sections(...)
+  local list, seen = util.copy(Sections), { version = true }
+  for _, name in ipairs(list) do seen[name] = true end
+  local more = {}
+  for i = 1, select("#", ...) do
+    for name in pairs((select(i, ...))) do
+      if not seen[name] then seen[name], more[#more + 1] = true, name end
+    end
+  end
+  table.sort(more)
+  for _, name in ipairs(more) do list[#list + 1] = name end
+  return list
+end
+
 local function has(list, x)
-  for _, y in ipairs(list) do if y == x then return true end end
+  for i, y in ipairs(list) do if y == x then return i end end
 end
 local function text(v) return (datafile.serialize(v):gsub("\n%s*", " ")) end
 
@@ -80,11 +144,14 @@ local function compare(record, code)
   local refused, said = {}, {}
   local function no(...) refused[#refused + 1] = string.format(...) end
   local function say(...) said[#said + 1] = string.format(...) end
-  for _, section in ipairs(Sections) do
+  for _, section in ipairs(sections(record, code)) do
+    local only_said = section:match("cc$") or section:match(" banks$")
     for path, was in pairs(record[section] or {}) do
-      local is = code[section][path]
+      local is = (code[section] or {})[path]
       local name = section .. " " .. path
-      if was.gone then
+      if only_said then
+        if not util.same(is, was) then say("%s: %s (%s before)", name, is and text(is[2]) or "none", text(was[2])) end
+      elseif was.gone then
         if is then no("%s: it was in a release, and gone: its name may not come back", name) end
       elseif not is then no("%s: it is in a release", name)
       else
@@ -95,15 +162,19 @@ local function compare(record, code)
         elseif was.min ~= is.min or was.max ~= is.max then
           say("%s: %s to %s (%s to %s before)", name, text(is.min), text(is.max), text(was.min), text(was.max))
         end
-        for _, c in ipairs(was.choices or {}) do
-          if not has(is.choices or {}, c) then no("%s: its choice %s", name, text(c)) end
+        local moved
+        for i, c in ipairs(was.choices or {}) do
+          local at = has(is.choices or {}, c)
+          if not at then no("%s: its choice %s", name, text(c))
+          elseif at ~= i then moved = moved or c end
         end
+        if moved then say("%s: choices in other places (%s): the C++'s too?", name, text(moved)) end
         for _, c in ipairs(is.choices or {}) do
           if not has(was.choices or {}, c) then say("%s: a new choice, %s", name, text(c)) end
         end
       end
     end
-    for path in pairs(code[section]) do
+    for path in pairs(code[section] or {}) do
       if not (record[section] or {})[path] then say("%s %s: new", section, path) end
     end
   end
@@ -116,8 +187,8 @@ local function record_text(record, name)
   local out = { "-- What a performance's file may have, as released (tools/released.lua, which says what",
     "-- this is for and writes it). Each: { kind, default, min =, max =, choices = }; gone = true:",
     "-- taken out, and its name not to be used again", "return {", ("  version = %q,"):format(name) }
-  for _, section in ipairs(Sections) do
-    out[#out + 1] = "  " .. section .. " = {"
+  for _, section in ipairs(sections(record)) do
+    out[#out + 1] = ("  [%q] = {"):format(section)
     local paths = {}
     for path in pairs(record[section]) do paths[#paths + 1] = path end
     table.sort(paths)
@@ -130,13 +201,18 @@ local function record_text(record, name)
   return table.concat(out, "\n")
 end
 
-local M = { compare = compare, now = now, read = function() return dofile(Record) end }
+local M = { compare = compare, now = now, add_core = add_core, read = function() return dofile(Record) end }
 if ... == "released" then return M end          -- (its test)
 
 local f = io.open(Record, "rb")
 local record = { version = "none" }
 if f then f:close() record = M.read() end
 local code = now()
+local missing = {}
+for _, spec in ipairs(cores()) do
+  add_core(code, spec)
+  if not record[spec.name .. " voice"] then missing[#missing + 1] = spec.name end
+end
 local refused, said = compare(record, code)
 for _, line in ipairs(said) do print("since " .. record.version .. ": " .. line) end
 for _, line in ipairs(refused) do print("REFUSED " .. line) end
@@ -144,11 +220,17 @@ if #refused > 0 then
   print("released.lua: files saved with " .. record.version .. " would lose this, or sound different (see its top)")
   os.exit(1)
 end
+if #missing > 0 and not write then
+  print("REFUSED " .. table.concat(missing, ", ") .. ": no draft now, and not in the record: "
+    .. "luajit tools/released.lua . --write VERSION (the release to be), in the same commit")
+  os.exit(1)
+end
 if write then
   assert(version, "--write VERSION")
-  for _, section in ipairs(Sections) do
+  for _, section in ipairs(sections(record, code)) do
     record[section] = record[section] or {}
-    for path, r in pairs(code[section]) do record[section][path] = r end
+    if section:match("cc$") or section:match(" banks$") then record[section] = {} end     -- (as they are now)
+    for path, r in pairs(code[section] or {}) do record[section][path] = r end
   end
   local out = assert(io.open(Record, "wb"))
   out:write(record_text(record, version))
