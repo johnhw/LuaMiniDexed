@@ -375,8 +375,8 @@ connected both ways.
   it back too.
 - It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it
   with **Get the Pi's** in the editor.
-- With a MIDI cable (not USB), what changes on the Pi may take a second or two to show, and
-  a tab about 10 s to fill.
+- Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has),
+  and a TG's tab about 6 s to fill.
 
 **To the Pi, as a file:** export the performance, and copy the `.json` file into a
 performance bank on the card, for example

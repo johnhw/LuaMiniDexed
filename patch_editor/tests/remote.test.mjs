@@ -88,6 +88,21 @@ test('what it has, a bank, values asked for and set', async () => {
 	assert.equal(pi.listeners.size, 0);
 });
 
+test('the description is read again only if it is another', async () => {
+	const pi = fakePi();
+	const kept = {};
+	let reads = 0;
+	pi.lose = m => { reads += m[4] === C.read; return false; };
+	await (await connected(pi, { kept })).close();
+	assert.ok(reads > 0);
+	reads = 0;
+	const synth = await connected(pi, { kept });
+	assert.deepEqual([reads, synth.description], [0, Description]);
+	kept.hash ^= 1;
+	await connected(pi, { kept });
+	assert.ok(reads > 0);
+});
+
 test('one lost is asked again; a Pi that is silent, or too old', async () => {
 	const pi = fakePi();
 	const synth = await connected(pi);

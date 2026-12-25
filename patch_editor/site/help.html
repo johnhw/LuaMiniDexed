@@ -159,7 +159,7 @@ There is a tab for each TG, with its voice, picked by bank and name, and its set
 </li><li>
 It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it with <strong>Get the Pi's</strong> in the editor.
 </li><li>
-With a MIDI cable (not USB), what changes on the Pi may take a second or two to show, and a tab about 10 s to fill.
+Over a MIDI cable (not USB), the first Connect takes about 10 s (the browser keeps what the Pi has), and a TG's tab about 6 s to fill.
 </li></ul>
 <p><strong>To the Pi, as a file:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
 <p><strong>From the Pi:</strong> on the Pi, Performance → Save → Export JSON writes the current performance to <code>export/BANK_NUMBER_NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>

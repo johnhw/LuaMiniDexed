@@ -59,8 +59,10 @@
 //   const link = await s.connect(output)     to talk as long as it takes:
 //     await link.ask(message, ms, match)     its answer (that match(answer) says
 //                         is); an error is thrown, with .silent if none came
-//     await link.text(what, more, progress)  a GET's text (what: p.What's; more:
-//                         the bytes that follow it), read and checked
+//     await link.text(what, more, progress, kept)  a GET's text (what: p.What's; more:
+//                         the bytes that follow it), read and checked. kept
+//                         (what it was the last time, { hash, size, text }): only
+//                         asked for if it is not the same; it is put in it
 //     await link.request(number, what, ms)   an ASK's answer, parsed
 //     link.onTold(number, answer)            an answer nobody waits for: what a
 //                         watch tells
@@ -220,7 +222,7 @@ export function piProtocol(sysex) {
 			};
 			link.request = async (number, what, ms) => parsed((await link.ask(askMessage(number, what), ms,
 				r => r.command === C.ask && numberOf(r) === number)).body);
-			link.text = (what, more, progress) => text(link.ask, what, more, progress);
+			link.text = (what, more, progress, kept) => text(link.ask, what, more, progress, kept);
 			return link;
 		};
 		// fn(ask) with a link to outputName, closed after
@@ -239,10 +241,11 @@ export function piProtocol(sysex) {
 			}
 		});
 		s.fetch = (outputName, progress) => talk(outputName, link => link.text(What.performance, [], progress));
-		async function text(ask, what, more = [], progress = () => {}) {
+		async function text(ask, what, more = [], progress = () => {}, kept = {}) {
 			const head = (await ask(new Uint8Array([...Header, C.get, what, ...more, 0xF7]), endTimeout)).body;
 			if (!head || head.length < 8) throw new Error('the Pi\'s answer was not understood');
 			const size = number(head, 3), hash = number(head.subarray(3), 5);
+			if (kept.hash === hash && kept.size === size) return kept.text;
 			const parts = [];
 			let got = 0;
 			for (let seq = 0; got < size; seq++) {
@@ -257,7 +260,7 @@ export function piProtocol(sysex) {
 			let at = 0;
 			for (const p of parts) { bytes.set(p, at); at += p.length; }
 			if (got !== size || fnv1a(bytes) !== hash) throw new Error('the performance arrived damaged (try again)');
-			return new TextDecoder().decode(bytes);
+			return Object.assign(kept, { hash, size, text: new TextDecoder().decode(bytes) }).text;
 		}
 		return s;
 	}

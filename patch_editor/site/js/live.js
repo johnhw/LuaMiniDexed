@@ -28,6 +28,7 @@ const out = by('out'), connect = by('connect'), page = by('page'), nav = by('tab
 const undo = by('undo'), redo = by('redo');
 const say = (text, bad = false) => { by('status').textContent = text; by('status').classList.toggle('bad', bad); };
 const kept = prefs('minidexed-editor-topi', { output: '' });	// (the editor's too)
+const described = prefs('minidexed-live', { hash: 0, size: 0, text: '' });	// (what the last Pi had: remote.js)
 
 const schema = await fetch('schema.json').then(r => r.json());
 const Pi = piProtocol(schema.sysex);
@@ -54,7 +55,9 @@ connect.addEventListener('click', async () => {
 		live?.close();
 		live = null;
 		say('Asking what it has…');
-		const synth = await connectSynth(Pi, sender, out.value);
+		const synth = await connectSynth(Pi, sender, out.value, { kept: described,
+			progress: (done, total) => say(`Asking what it has… ${Math.round(100 * done / total)}%`) });
+		described.save();
 		kept.output = out.value;
 		kept.save();
 		live = createLive(synth);

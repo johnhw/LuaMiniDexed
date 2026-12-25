@@ -440,6 +440,9 @@ cores have (`dx7menus.lua` takes it out, so that the menu is lua-1.6's).
 | a program that sets values is a hand at the controls | a set is a step of the menus' undo (`menu.put`); a CC is not |
 | settings in `minidexed.lua`, and what is only moved (the wheel, `opN.gain`) | refused: a script can do that. Voices as whole tables too: a performance is sent for that |
 
+**On a Pi 4, over a 5-pin MIDI cable** (25 December 2026): a value set and answered 49 ms; the description (22 KB) 10 s, once, as its hash says whether the copy kept is right; a TG's
+282 values about 6 s, then what changes. To make the description holds the main loop up 12 ms (a performance's text: 23), and a watch takes 0.1 ms of each 10 ms. With QEMU's USB: 16 ms, 0.6 s, 1.4 s.
+
 **On the editor.** The plan was the description from the Pi in place of the editor's list. The editor plays the DX7's engine in the browser and works with no Pi, so its
 list stays (`schema.json`). What asks is a page of its own, with no engine and no parameter of any core in it: a new core has an editor on the day it plays.
 

@@ -73,10 +73,10 @@ local M = {}
 M.MostPaths = 16                -- names in a get or a set
 M.MostWatched = 4000            -- values in a watch
 M.Rate = 12000                  -- bytes a second of what is watched, to a link
-M.Rates = { ttyS1 = 1500 }      -- and to a slow one (a 5-pin cable: 3125 in all)
+M.Rates = { ttyS1 = 2400 }      -- and to a slow one (a 5-pin cable: 3125 in all)
 M.MessageBytes = 400            -- about the most of it in a message
 M.StepMs = 10                   -- how often the values watched are looked at,
-M.PerStep = 64                  -- and how many of them
+M.PerStep = 32                  -- and how many of them (a Pi 4: 3 us each)
 
 ---------------------------------------------------------------------------
 -- What there is

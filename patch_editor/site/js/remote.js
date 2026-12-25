@@ -6,7 +6,10 @@
 //   const synth = await connectSynth(Pi, sender, output)
 //                      Pi: topi.js's piProtocol; sender: its createSender's,
 //                      open. Throws if nobody there answers, or not a Pi
-//                      that can (LuaMiniDexed 1.6 and older)
+//                      that can (LuaMiniDexed 1.6 and older). A fourth argument: { kept,
+//                      an object of the page's, where the description's text is
+//                      kept: 25 KB, 9 s over a MIDI cable, asked for again only if
+//                      its hash is another; progress(done, total) as it comes }
 //   synth.description  what it has (remote.lua's description)
 //   await synth.bank(n)             { bank, name, voices, banks }
 //   await synth.get([name, ...])    { values, texts, ranges, errors }
@@ -28,7 +31,7 @@
 export const MostNames = 16;		// in a get or a set (remote.lua's MostPaths)
 const Seconds = 10, Renew = 4000;	// a watch lasts, if it is not asked for again (ms)
 
-export async function connectSynth(Pi, sender, output, { renew = Renew, timeout = 2000 } = {}) {
+export async function connectSynth(Pi, sender, output, { renew = Renew, timeout = 2000, kept = {}, progress } = {}) {
 	const link = await sender.connect(output);
 	let number = Math.floor(Math.random() * 0x4000);
 	let watched = null;		// { names, fn, numbers, timer }
@@ -81,7 +84,7 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 		link.close();
 	};
 	try {
-		synth.description = JSON.parse(await link.text(Pi.What.description));
+		synth.description = JSON.parse(await link.text(Pi.What.description, [], progress, kept));
 	} catch (e) {
 		link.close();
 		if (e.status === Pi.Status.bad_message)
