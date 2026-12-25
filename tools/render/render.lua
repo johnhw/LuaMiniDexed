@@ -48,6 +48,7 @@ void md_tg_op_ext_get (unsigned nTG, unsigned nOp, uint8_t *pExt);
 double md_tx81z_freq (const uint8_t *pExt);
 int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned nCount);
 unsigned md_wave_table_slots (void);
+void md_log (int nLevel, const char *pMessage);
 void md_tg_op_tables_set (unsigned nTG, unsigned nOp, const int8_t *pSlots, unsigned nCount);
 unsigned md_tg_op_tables_get (unsigned nTG, unsigned nOp, int8_t *pSlots);
 int md_tg_op_table_get (unsigned nTG, unsigned nOp);

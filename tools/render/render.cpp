@@ -149,6 +149,9 @@ int md_wave_table (int nSlot, const float *pAmps, const float *pPhases, unsigned
 
 unsigned md_wave_table_slots (void) { return FmOpKernel::TableSlots; }
 
+// (the modules' warnings, a wave with no table left say: on the terminal)
+void md_log (int nLevel, const char *pMessage) { fprintf (stderr, "%s\n", pMessage); }
+
 void md_tg_op_tables_set (unsigned nTG, unsigned nOp, const int8_t *pSlots, unsigned nCount)
 {
 	if (!Valid (nTG) || nOp < 1 || nOp > 6) return;
