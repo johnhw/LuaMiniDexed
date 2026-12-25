@@ -45,7 +45,7 @@ a voice's form; the rest (audio, MIDI, keys, library, player, undo, layout) does
 
 Decisions, and why:
 
-- **A core is chosen when the kernel is built** (`CORE=dexed`, the default), not while it runs.
+- **A core is chosen when the kernel is built** (`SYNTH_CORE=dexed`, the default), not while it runs.
   There is one class name, `CToneGenerator`, that the build's core defines. So there are no
   virtual calls, the compiler still sees through every call, and a core not built costs nothing.
 - **A TG's own filter, overdrive and compressor go with the core.** They are Synth_Dexed's code,
