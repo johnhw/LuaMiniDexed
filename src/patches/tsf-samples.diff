@@ -1,0 +1,96 @@
+--- a/tsf.h
++++ b/tsf.h
+@@ -14,6 +14,8 @@
+    [OPTIONAL] #define TSF_MEMCPY, TSF_MEMSET to avoid string.h
+    [OPTIONAL] #define TSF_POW, TSF_POWF, TSF_EXPF, TSF_LOG, TSF_TAN, TSF_LOG10, TSF_SQRT to avoid math.h
+ 
++   [OPTIONAL] #define TSF_SHORT_SAMPLES to keep the samples as the file has them, 16 bits (half the memory; not with stb_vorbis)
++
+    NOT YET IMPLEMENTED
+      - Support for ChorusEffectsSend and ReverbEffectsSend generators
+      - Better low-pass filter without lowering performance too much
+@@ -84,6 +86,13 @@
+ 
+ 	// Function pointer will be called to skip ahead over 'count' bytes (returns 1 on success, 0 on error)
+ 	int (*skip)(void* data, unsigned int count);
++
++	#ifdef TSF_SHORT_SAMPLES
++	// Where the 'bytes' bytes of samples that come next are to be, or NULL to have them read (into
++	// memory from TSF_MALLOC). With a pointer they are skipped here, and read by the caller, before
++	// anything plays; tsf_close gives the pointer to TSF_FREE
++	short* (*samples)(void* data, unsigned int bytes);
++	#endif
+ };
+ 
+ // Generic SoundFont loading method using the stream structure above
+@@ -324,13 +333,23 @@
+ typedef signed short tsf_s16;
+ typedef unsigned int tsf_u32;
+ typedef char tsf_char20[20];
++#ifdef TSF_SHORT_SAMPLES
++#ifdef STB_VORBIS_INCLUDE_STB_VORBIS_H
++#error "TSF_SHORT_SAMPLES: not with stb_vorbis, which decodes to floats"
++#endif
++typedef short tsf_sample;
++#define TSF_SAMPLE_GAIN (1.0f / 32767.0f)
++#else
++typedef float tsf_sample;
++#define TSF_SAMPLE_GAIN 1.0f
++#endif
+ 
+ #define TSF_FourCCEquals(value1, value2) (value1[0] == value2[0] && value1[1] == value2[1] && value1[2] == value2[2] && value1[3] == value2[3])
+ 
+ struct tsf
+ {
+ 	struct tsf_preset* presets;
+-	float* fontSamples;
++	tsf_sample* fontSamples;
+ 	struct tsf_voice* voices;
+ 	struct tsf_channels* channels;
+ 
+@@ -1041,6 +1060,13 @@
+ 	if (!(*pFloatBuffer = (float*)TSF_REALLOC(*pFloatBuffer, resNum * sizeof(float)))) *pFloatBuffer = oldres;
+ 	*pSmplCount = resNum;
+ 	return (*pFloatBuffer ? 1 : 0);
++	#elif defined(TSF_SHORT_SAMPLES)
++	(void)pFloatBuffer;
++	*pSmplCount = chunkSmpl->size / (unsigned int)sizeof(short);
++	*pRawBuffer = (stream->samples ? (void*)stream->samples(stream->data, chunkSmpl->size) : TSF_NULL);
++	if (*pRawBuffer) return stream->skip(stream->data, chunkSmpl->size);
++	*pRawBuffer = (void*)TSF_MALLOC(*pSmplCount * sizeof(short));
++	return (*pRawBuffer && stream->read(stream->data, *pRawBuffer, chunkSmpl->size) ? 1 : 0);
+ 	#else
+ 	// Inline convert the samples from short to float
+ 	float *res, *out; const short *in;
+@@ -1272,7 +1298,7 @@
+ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, int numSamples)
+ {
+ 	struct tsf_region* region = v->region;
+-	float* input = f->fontSamples;
++	const tsf_sample* input = f->fontSamples;
+ 	float* outL = outputBuffer;
+ 	float* outR = (f->outputmode == TSF_STEREO_UNWEAVED ? outL + numSamples : TSF_NULL);
+ 
+@@ -1325,7 +1351,7 @@
+ 		if (dynamicGain)
+ 			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
+ 
+-		gainMono = noteGain * v->ampenv.level;
++		gainMono = noteGain * v->ampenv.level * TSF_SAMPLE_GAIN;
+ 
+ 		// Update EG.
+ 		tsf_voice_envelope_process(&v->ampenv, blockSamples, tmpSampleRate);
+@@ -1490,8 +1516,13 @@
+ 		if (res) TSF_MEMSET(res, 0, sizeof(tsf));
+ 		if (!res || !tsf_hydra_check(&hydra, smplCount) || !tsf_load_presets(res, &hydra, smplCount)) goto out_of_memory;
+ 		res->outSampleRate = 44100.0f;
++		#ifdef TSF_SHORT_SAMPLES
++		res->fontSamples = (short*)rawBuffer;
++		rawBuffer = TSF_NULL; // don't free below
++		#else
+ 		res->fontSamples = floatBuffer;
+ 		floatBuffer = TSF_NULL; // don't free below
++		#endif
+ 	}
+ 	if (0)
+ 	{

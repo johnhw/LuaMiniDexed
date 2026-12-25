@@ -229,12 +229,16 @@ protected:
 		return f > 1.0f ? 1.0f : f;
 	}
 
-	// A chunk whose sum is in pBuffer: the volume, ramped (a fader's steps do not click)
+	// A chunk whose sum is in pBuffer, both sides of a stereo one: the volume, ramped (a
+	// fader's steps do not click)
 	void ApplyGain (float *pBuffer, unsigned nFrames)
 	{
 		const float fTo = m_fGain, fStep = (fTo - m_fGainNow) / nFrames;
-		float f = m_fGainNow;
-		for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= f += fStep;
+		for (unsigned c = 0; c < TCore::Channels; c++, pBuffer += nFrames)
+		{
+			float f = m_fGainNow;
+			for (unsigned i = 0; i < nFrames; i++) pBuffer[i] *= f += fStep;
+		}
 		m_fGainNow = fTo;
 	}
 

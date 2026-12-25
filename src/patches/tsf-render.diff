@@ -1,0 +1,215 @@
+--- a/tsf.h
++++ b/tsf.h
+@@ -478,6 +478,8 @@
+ 	double pitchInputTimecents, pitchOutputFactor;
+ 	double sourceSamplePosition;
+ 	float  noteGainDB, panFactorLeft, panFactorRight;
++	float  gainRendered; // what the last block ended at; below 0 before the first
++	TSF_BOOL looped; // it has been round its loop
+ 	unsigned int playIndex, loopStart, loopEnd;
+ 	struct tsf_voice_envelope ampenv, modenv;
+ 	struct tsf_voice_lowpass lowpass;
+@@ -1300,10 +1302,62 @@
+ 	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0) * outSampleRate);
+ }
+ 
++// The next blockSamples samples of a voice at its pitch, in out: a cubic (Catmull-Rom) through the
++// four about the position, those past the loop's end being the loop's first. How many there were
++static int tsf_voice_read(const tsf_sample* input, struct tsf_voice* v, double pitchRatio, float* out, int blockSamples)
++{
++	const unsigned int loopStart = v->loopStart, loopEnd = v->loopEnd, end = v->region->end;
++	const TSF_BOOL isLooping = (loopStart < loopEnd);
++	const unsigned int last = (isLooping ? loopEnd : end), loopLength = loopEnd - loopStart + 1;
++	const double loopEndDbl = (double)loopEnd + 1.0, endDbl = (double)end;
++	double position = v->sourceSamplePosition;
++	// Where all four are one after another: first to first + plain
++	unsigned int first = (isLooping && v->looped ? loopStart + 1 : 1), plain = (last > first + 2 ? last - 2 - first : 0);
++	int i;
++	if (pitchRatio > 4096.0) pitchRatio = 4096.0;
++	for (i = 0; i != blockSamples && position < endDbl; i++)
++	{
++		const unsigned int pos = (unsigned int)position;
++		const float x = (float)(position - pos);
++		float a, b, c, d, slope;
++		if (pos - first < plain)
++		{
++			a = (float)input[pos - 1], b = (float)input[pos], c = (float)input[pos + 1], d = (float)input[pos + 2];
++		}
++		else
++		{
++			unsigned int prev = (pos ? pos - 1 : 0), next = pos + 1, next2 = pos + 2;
++			if (isLooping)
++			{
++				if (v->looped && pos <= loopStart) prev = loopEnd;
++				if (next > loopEnd) next = loopStart + (next - loopStart) % loopLength;
++				if (next2 > loopEnd) next2 = loopStart + (next2 - loopStart) % loopLength;
++			}
++			else
++			{
++				if (next > end) next = end;
++				if (next2 > end) next2 = end;
++			}
++			a = (float)input[prev], b = (float)input[pos], c = (float)input[next], d = (float)input[next2];
++		}
++		slope = 0.5f * (c - a);
++		out[i] = b + x * (slope + x * (a - 2.5f * b + 2.0f * c - 0.5f * d + x * (0.5f * (d - a) + 1.5f * (b - c))));
++
++		position += pitchRatio;
++		if (isLooping && position >= loopEndDbl)
++		{
++			position -= loopLength;
++			if (position >= loopEndDbl) position -= (double)loopLength * (unsigned int)((position - loopStart) / loopLength);
++			if (!v->looped) { v->looped = TSF_TRUE; first = loopStart + 1; plain = (last > first + 2 ? last - 2 - first : 0); }
++		}
++	}
++	v->sourceSamplePosition = position;
++	return i;
++}
++
+ static void tsf_voice_render(tsf* f, struct tsf_voice* v, float* outputBuffer, int numSamples)
+ {
+ 	struct tsf_region* region = v->region;
+-	const tsf_sample* input = f->fontSamples;
+ 	float* outL = outputBuffer;
+ 	float* outR = (f->outputmode == TSF_STEREO_UNWEAVED ? outL + numSamples : TSF_NULL);
+ 
+@@ -1311,10 +1365,6 @@
+ 	TSF_BOOL updateModEnv = (region->modEnvToPitch || region->modEnvToFilterFc);
+ 	TSF_BOOL updateModLFO = (v->modlfo.delta && (region->modLfoToPitch || region->modLfoToFilterFc || region->modLfoToVolume));
+ 	TSF_BOOL updateVibLFO = (v->viblfo.delta && (region->vibLfoToPitch));
+-	TSF_BOOL isLooping    = (v->loopStart < v->loopEnd);
+-	unsigned int tmpLoopStart = v->loopStart, tmpLoopEnd = v->loopEnd;
+-	double tmpSampleEndDbl = (double)region->end, tmpLoopEndDbl = (double)tmpLoopEnd + 1.0;
+-	double tmpSourceSamplePosition = v->sourceSamplePosition;
+ 	struct tsf_voice_lowpass tmpLowpass = v->lowpass;
+ 
+ 	TSF_BOOL dynamicLowpass = (region->modLfoToFilterFc || region->modEnvToFilterFc);
+@@ -1351,7 +1401,8 @@
+ 
+ 	while (numSamples)
+ 	{
+-		float gainMono, gainLeft, gainRight;
++		float block[TSF_RENDER_EFFECTSAMPLEBLOCK], gain, gainEnd, gainStep;
++		int i, samplesRead;
+ 		int blockSamples = (numSamples > TSF_RENDER_EFFECTSAMPLEBLOCK ? TSF_RENDER_EFFECTSAMPLEBLOCK : numSamples);
+ 		numSamples -= blockSamples;
+ 
+@@ -1369,7 +1420,9 @@
+ 		if (dynamicGain)
+ 			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
+ 
+-		gainMono = noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
++		// The gain goes in a line from where the last block left it to where this one ends
++		gain = v->gainRendered;
++		if (gain < 0.0f) gain = noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
+ 
+ 		// Update EG.
+ 		tsf_voice_envelope_process(&v->ampenv, blockSamples, tmpSampleRate);
+@@ -1379,78 +1432,48 @@
+ 		if (updateModLFO) tsf_voice_lfo_process(&v->modlfo, blockSamples);
+ 		if (updateVibLFO) tsf_voice_lfo_process(&v->viblfo, blockSamples);
+ 
++		gainEnd = noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
++		gainStep = (gainEnd - gain) / blockSamples;
++		v->gainRendered = gainEnd;
++
++		samplesRead = tsf_voice_read(f->fontSamples, v, pitchRatio, block, blockSamples);
++
++		// Low-pass filter.
++		if (tmpLowpass.active) for (i = 0; i != samplesRead; i++) block[i] = tsf_voice_lowpass_process(&tmpLowpass, block[i]);
++
+ 		switch (f->outputmode)
+ 		{
+ 			case TSF_STEREO_INTERLEAVED:
+-				gainLeft = gainMono * v->panFactorLeft, gainRight = gainMono * v->panFactorRight;
+-				while (blockSamples-- && tmpSourceSamplePosition < tmpSampleEndDbl)
++				for (i = 0; i != samplesRead; i++)
+ 				{
+-					unsigned int pos = (unsigned int)tmpSourceSamplePosition, nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1);
+-
+-					// Simple linear interpolation.
+-					float alpha = (float)(tmpSourceSamplePosition - pos), val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha);
+-
+-					// Low-pass filter.
+-					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
+-
+-					*outL++ += val * gainLeft;
+-					*outL++ += val * gainRight;
+-
+-					// Next sample.
+-					tmpSourceSamplePosition += pitchRatio;
+-					if (tmpSourceSamplePosition >= tmpLoopEndDbl && isLooping) tmpSourceSamplePosition -= (tmpLoopEnd - tmpLoopStart + 1.0);
++					float val = block[i] * (gain + gainStep * (i + 1));
++					*outL++ += val * v->panFactorLeft;
++					*outL++ += val * v->panFactorRight;
+ 				}
+ 				break;
+ 
+ 			case TSF_STEREO_UNWEAVED:
+-				gainLeft = gainMono * v->panFactorLeft, gainRight = gainMono * v->panFactorRight;
+-				while (blockSamples-- && tmpSourceSamplePosition < tmpSampleEndDbl)
++				for (i = 0; i != samplesRead; i++)
+ 				{
+-					unsigned int pos = (unsigned int)tmpSourceSamplePosition, nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1);
+-
+-					// Simple linear interpolation.
+-					float alpha = (float)(tmpSourceSamplePosition - pos), val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha);
+-
+-					// Low-pass filter.
+-					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
+-
+-					*outL++ += val * gainLeft;
+-					*outR++ += val * gainRight;
+-
+-					// Next sample.
+-					tmpSourceSamplePosition += pitchRatio;
+-					if (tmpSourceSamplePosition >= tmpLoopEndDbl && isLooping) tmpSourceSamplePosition -= (tmpLoopEnd - tmpLoopStart + 1.0);
++					float val = block[i] * (gain + gainStep * (i + 1));
++					outL[i] += val * v->panFactorLeft;
++					outR[i] += val * v->panFactorRight;
+ 				}
++				outL += samplesRead, outR += samplesRead;
+ 				break;
+ 
+ 			case TSF_MONO:
+-				while (blockSamples-- && tmpSourceSamplePosition < tmpSampleEndDbl)
+-				{
+-					unsigned int pos = (unsigned int)tmpSourceSamplePosition, nextPos = (pos >= tmpLoopEnd && isLooping ? tmpLoopStart : pos + 1);
+-
+-					// Simple linear interpolation.
+-					float alpha = (float)(tmpSourceSamplePosition - pos), val = (input[pos] * (1.0f - alpha) + input[nextPos] * alpha);
+-
+-					// Low-pass filter.
+-					if (tmpLowpass.active) val = tsf_voice_lowpass_process(&tmpLowpass, val);
+-
+-					*outL++ += val * gainMono;
+-
+-					// Next sample.
+-					tmpSourceSamplePosition += pitchRatio;
+-					if (tmpSourceSamplePosition >= tmpLoopEndDbl && isLooping) tmpSourceSamplePosition -= (tmpLoopEnd - tmpLoopStart + 1.0);
+-				}
++				for (i = 0; i != samplesRead; i++) *outL++ += block[i] * (gain + gainStep * (i + 1));
+ 				break;
+ 		}
+ 
+-		if (tmpSourceSamplePosition >= tmpSampleEndDbl || v->ampenv.segment == TSF_SEGMENT_DONE)
++		if (samplesRead != blockSamples || v->ampenv.segment == TSF_SEGMENT_DONE)
+ 		{
+ 			tsf_voice_kill(v);
+ 			return;
+ 		}
+ 	}
+ 
+-	v->sourceSamplePosition = tmpSourceSamplePosition;
+ 	if (tmpLowpass.active || dynamicLowpass) v->lowpass = tmpLowpass;
+ }
+ 
+@@ -1676,6 +1699,8 @@
+ 
+ 	// Offset/end.
+ 	voice->sourceSamplePosition = region->offset;
++	voice->gainRendered = -1.0f;
++	voice->looped = TSF_FALSE;
+ 
+ 	// Loop.
+ 	doLoop = (region->loop_mode != TSF_LOOPMODE_NONE && region->loop_start < region->loop_end);

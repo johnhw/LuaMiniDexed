@@ -1,0 +1,448 @@
+// The core sampler (sampler-test.sh): the loader (a file read in steps, its memory given back,
+// damaged files, no memory), and the sound: against upstream's TinySoundFont, and what is ours.
+//	sampler-test names			the parameters' names
+//	sampler-test play FONT < voices		renders voices (RENDER in sampler-test.sh)
+//	sampler-test FONT [N]			the test, with N damaged files
+#include "tsfsynth.h"		// (to look inside)
+#include "font.h"
+#include "tonegenerator.h"
+#include "tgparam.h"
+#include "arena.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <complex>
+#include <string>
+#include <vector>
+
+void *UpstreamLoad (const void *p, int n);
+int UpstreamPresets (void *f);
+void UpstreamNote (void *f, int nPreset, int nKey, float fV);
+void UpstreamOff (void *f);
+void UpstreamRender (void *f, float *p, int n);
+
+const uint8_t *ff_file = 0;
+uint32_t ff_size = 0, ff_fail_at = ~0u;
+int ff_open_files = 0;
+extern "C" const uint8_t BuiltinFont[], BuiltinFontEnd[];
+
+typedef std::vector<uint8_t> File;
+typedef std::vector<float> Sound;
+static int s_nFailed = 0;
+static void Check (bool bOK, const char *pWhat, double fGot = 0)
+{
+	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", pWhat, fGot);
+	if (!bOK) s_nFailed++;
+}
+
+static double RMS (const Sound &rX, size_t nFrom = 0, size_t nTo = ~(size_t) 0)
+{
+	double f = 0;
+	if (nTo > rX.size ()) nTo = rX.size ();
+	for (size_t i = nFrom; i < nTo; i++) f += rX[i] * rX[i];
+	return sqrt (f / (nTo - nFrom));
+}
+static double Decibels (double f)	{ return 20 * log10 (f + 1e-12); }
+
+struct TStereo { Sound L, R; };
+static void Play (CToneGenerator &rTG, TStereo &rTo, unsigned nFrames)
+{
+	float B[256];
+	for (unsigned n = 0; n < nFrames; n += 128)
+	{
+		rTG.Render (B, 128);
+		rTo.L.insert (rTo.L.end (), B, B + 128);
+		rTo.R.insert (rTo.R.end (), B + 128, B + 256);
+	}
+}
+
+// A file loaded as the kernel does: its number, or 0
+static unsigned Load (const File &rFile)
+{
+	ff_file = rFile.data (), ff_size = rFile.size ();
+	const unsigned n = CFont::Open ("x");
+	if (n == 0) return 0;
+	for (float f = 0; f < 1;)
+	{
+		f = CFont::Step (n);
+		if (f < 0) { CFont::Close (n); return 0; }
+	}
+	return n;
+}
+
+// How far a sound is from a sine of fHz, dB: the best sine taken out of it
+static double Residue (const Sound &rX, double fHz)
+{
+	double c = 0, s = 0, e = 0;
+	const size_t N = rX.size ();
+	std::vector<double> W (N);
+	double fW = 0;
+	for (size_t i = 0; i < N; i++) W[i] = .5 - .5 * cos (2 * M_PI * i / N), fW += W[i] * W[i];
+	for (size_t i = 0; i < N; i++) c += W[i] * W[i] * rX[i] * cos (2 * M_PI * fHz * i / 48000), s += W[i] * W[i] * rX[i] * sin (2 * M_PI * fHz * i / 48000);
+	c *= 2 / fW, s *= 2 / fW;
+	for (size_t i = 0; i < N; i++)
+	{
+		const double d = W[i] * (rX[i] - c * cos (2 * M_PI * fHz * i / 48000) - s * sin (2 * M_PI * fHz * i / 48000));
+		e += d * d;
+	}
+	return 10 * log10 (e / (0.5 * (c * c + s * s) * fW));
+}
+
+static uint32_t s_nRandom = 1;
+static unsigned Random (unsigned n)	{ s_nRandom = s_nRandom * 1664525 + 1013904223; return (s_nRandom >> 8) % n; }
+
+int main (int argc, char **argv)
+{
+	if (argc > 1 && !strcmp (argv[1], "names"))
+	{
+		for (const char *p : CToneGenerator::VoiceParamName) printf ("%s ", p);
+		return 0;
+	}
+	const size_t nArena = 64 << 20;
+	void *pMemory = aligned_alloc (4096, nArena);
+	CArena &rArena = CArena::Large ();
+	rArena.Setup (pMemory, nArena);
+
+	File Font;
+	const char *pFont = argc > 2 && !strcmp (argv[1], "play") ? argv[2] : argc > 1 ? argv[1] : "";
+	if (FILE *f = fopen (pFont, "rb"))
+	{
+		uint8_t B[65536];
+		for (size_t n; (n = fread (B, 1, sizeof B, f)) > 0;) Font.insert (Font.end (), B, B + n);
+		fclose (f);
+	}
+	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
+	float V[ParamCount] = { 0 };
+	V[ParamWidth] = 100, V[ParamVelocity] = 99, V[ParamLFORate] = 5;
+
+	if (argc > 2 && !strcmp (argv[1], "play"))	// each line: a name and the parameters
+	{
+		const unsigned nFont = Font.empty () ? 0 : Load (Font);
+		static const int Phrase[][3] = { { 0, 60, 70 }, { 1, 64, 90 }, { 2, 67, 110 }, { 3, 72, 120 }, { 4, 48, 100 }, { 4, 55, 90 }, { 4, 64, 90 }, { 4, 70, 90 }, { -1, 0, 0 } };
+		static const int Beat[][3] = { { 0, 36, 120 }, { 0, 42, 90 }, { 1, 42, 60 }, { 2, 38, 110 }, { 2, 46, 90 }, { 3, 42, 80 }, { 4, 36, 120 }, { 4, 49, 100 }, { 5, 39, 90 }, { 6, 45, 100 }, { 7, 41, 110 }, { -1, 0, 0 } };
+		char Name[64];
+		while (scanf ("%63s", Name) == 1)
+		{
+			for (float &r : V) if (scanf ("%f", &r) != 1) return 1;
+			V[ParamFont] = nFont;
+			rTG.ClearSound ();
+			rTG.LoadVoiceParams (V);
+			TStereo X;
+			const auto *pNote = V[ParamBank] == 128 ? Beat : Phrase;
+			for (int t = 0; t < 14; t++)
+			{
+				for (const int (*p)[3] = pNote; (*p)[0] >= 0; p++)
+				{
+					if ((*p)[0] == t) rTG.keydown ((*p)[1], (*p)[2], 0);
+					if ((*p)[0] == t - 1 && t <= 4) rTG.keyup ((*p)[1], 0);
+					if (t == 10) rTG.keyup ((*p)[1], 0);
+				}
+				Play (rTG, X, 48 * 180);
+			}
+			float fPeak = 0;
+			for (size_t i = 0; i < X.L.size (); i++)
+			{
+				fPeak = fmaxf (fPeak, fmaxf (fabsf (X.L[i]), fabsf (X.R[i])));
+				for (float f : { X.L[i], X.R[i] })
+				{
+					const short n = (short) lrintf (32767 * (f < -1 ? -1 : f > 1 ? 1 : f));
+					fwrite (&n, 2, 1, stdout);
+				}
+			}
+			fprintf (stderr, "%-22s peak %.2f, %.1f dB\n", Name, fPeak, Decibels (RMS (X.L)));
+		}
+		return 0;
+	}
+
+	// The kernel's own font, against upstream: as loud, preset by preset (none of them has its
+	// attenuation wrong there: it is taken out below), and the notes end
+	const File Builtin (BuiltinFont, BuiltinFontEnd);
+	for (const File *pFile : { &Builtin, (const File *) &Font })
+	{
+		if (pFile->empty ()) continue;
+		const bool bCard = pFile == &Font;
+		const size_t nFree = rArena.GetFree ();
+		const unsigned nFont = bCard ? Load (*pFile) : 0;
+		Check (!bCard || nFont == 1, bCard ? "a file is loaded" : "the kernel's font", nFont);
+		void *pUp = UpstreamLoad (pFile->data (), pFile->size ());
+		const tsf *pSynth = CFont::Get (nFont)->GetSynth ();
+		Check (pUp != 0 && UpstreamPresets (pUp) == pSynth->presetNum, "as many presets as upstream", pSynth->presetNum);
+		double fWorst = 0, fQuiet = 0;
+		std::string Worst;
+		for (int p = 0; p < pSynth->presetNum; p++)
+		{
+			V[ParamFont] = nFont, V[ParamBank] = pSynth->presets[p].bank, V[ParamProgram] = pSynth->presets[p].preset;
+			rTG.LoadVoiceParams (V);
+			for (int nKey : { 41, 60, 76 })
+			{
+				rTG.ClearSound ();
+				double fMore = 1000;	// what our attenuation takes that upstream's does not
+				unsigned nRegions = 0;
+				for (int r = 0; r < pSynth->presets[p].regionNum; r++)
+				{
+					const tsf_region &rRegion = pSynth->presets[p].regions[r];
+					if (nKey < rRegion.lokey || nKey > rRegion.hikey || rRegion.lovel > 127 || rRegion.hivel < 127) continue;
+					fMore = fmin (fMore, rRegion.attenuation * 0.75);
+					nRegions++;
+				}
+				rTG.keydown (nKey, 127, 0);
+				TStereo X, Y;
+				Play (rTG, X, 128 * 150);
+				UpstreamNote (pUp, p, nKey, 1.0f);
+				float B[256];
+				for (unsigned n = 0; n < 150; n++)
+				{
+					UpstreamRender (pUp, B, 128);
+					Y.L.insert (Y.L.end (), B, B + 128);
+					Y.R.insert (Y.R.end (), B + 128, B + 256);
+				}
+				const double fOurs = Decibels (hypot (RMS (X.L), RMS (X.R)) / (0.4 * sqrt (2)));
+				const double fTheirs = Decibels (hypot (RMS (Y.L), RMS (Y.R)));
+				const double d = nRegions > 0 && fTheirs > -90 ? fabs (fOurs - (fTheirs - fMore)) : 0;
+				if (nRegions == 1 && d > fWorst) fWorst = d, Worst = pSynth->presets[p].presetName;
+				if (nRegions > 0 && fOurs < -70 && fTheirs > -60) fQuiet++;
+				rTG.keyup (nKey, 0);
+			}
+		}
+		Check (fWorst < 1, ("as loud as upstream, its attenuation aside: " + Worst).c_str (), fWorst);
+		Check (fQuiet == 0, "none silent that is not there", fQuiet);
+		if (bCard)
+		{
+			Check (CToneGenerator::IsFontUsed (CFont::Get (nFont)), "a font in use is known");
+			CToneGenerator::ClearFonts ();
+			Check (!CToneGenerator::IsFontUsed (CFont::Get (nFont)), "and one that is not");
+			CFont::Close (nFont);
+			Check (rArena.GetFree () == nFree && ff_open_files == 0, "all its memory given back", (double) nFree - rArena.GetFree ());
+		}
+	}
+
+	// A sine's loop of 32 samples, played off its own pitch: what the interpolation adds,
+	// against a straight line between two samples (upstream's)
+	{
+		short Sine[64 + 3];
+		tsf_region Region;
+		memset (&Region, 0, sizeof Region);
+		for (int i = 0; i < 67; i++) Sine[i] = (short) lrint (30000 * sin (2 * M_PI * i / 32));
+		Region.end = 66;
+		for (double fRatio : { 0.71, 1.37 })
+		{
+			tsf_voice Voice;
+			memset (&Voice, 0, sizeof Voice);
+			Voice.region = &Region;
+			Voice.loopStart = 16, Voice.loopEnd = 47;
+			Sound X, Y;
+			double fAt = 0;
+			for (int n = 0; n < 500; n++)
+			{
+				float B[64];
+				tsf_voice_read (Sine, &Voice, fRatio, B, 64);
+				X.insert (X.end (), B, B + 64);
+			}
+			for (size_t n = 0; n < X.size (); n++, fAt = fmod (fAt + fRatio, 32))
+			{
+				const int k = (int) fAt;
+				Y.push_back (Sine[k] + (fAt - k) * (Sine[k + 1] - Sine[k]));
+			}
+			const double f = Residue (X, 48000 / 32. * fRatio), g = Residue (Y, 48000 / 32. * fRatio);
+			printf ("a sine at %.2f: %.1f dB beside it, a line's %.1f\n", fRatio, f, g);
+			Check (f < g - 12, "cleaner than a line, round its loop too", f - g);
+		}
+	}
+
+	// Pitch: bend, tuning, coarse, fine; the drums keep theirs
+	auto Hz = [&] (int nKey)			// by its zero crossings
+	{
+		rTG.ClearSound ();
+		rTG.keydown (nKey, 100, 0);
+		TStereo X, Y;
+		Play (rTG, X, 9600);
+		Play (rTG, Y, 48000);
+		double fFirst = 0, fLast = 0;
+		int n = 0;
+		for (size_t i = 1; i < Y.L.size (); i++) if (Y.L[i - 1] < 0 && Y.L[i] >= 0)
+		{
+			const double t = i - Y.L[i] / (Y.L[i] - Y.L[i - 1]);
+			if (n++ == 0) fFirst = t;
+			fLast = t;
+		}
+		return (n - 1) * 48000 / (fLast - fFirst);
+	};
+	V[ParamFont] = 0, V[ParamBank] = 0, V[ParamProgram] = 80, V[ParamVelocity] = 0;
+	rTG.LoadVoiceParams (V);
+	Check (fabs (Hz (69) - 440) < 0.1, "A4 is 440 Hz", Hz (69));
+	V[ParamCoarse] = 12, V[ParamFine] = 100;
+	rTG.LoadVoiceParams (V);
+	Check (fabs (Hz (57) / 466.164 - 1) < 3e-4, "coarse and fine", Hz (57));
+	V[ParamCoarse] = V[ParamFine] = 0;
+	rTG.LoadVoiceParams (V);
+	float P[TGParamCount] = { 0 };
+	P[TGParamPitchBend] = 8191, P[TGParamPitchBendRange] = 2;
+	rTG.ApplyParam (TGParamPitchBendRange, P), rTG.ApplyParam (TGParamPitchBend, P);
+	Check (fabs (Hz (69) / 493.883 - 1) < 3e-4, "bent up two semitones", Hz (69));
+	P[TGParamPitchBend] = 0;
+	rTG.ApplyParam (TGParamPitchBend, P);
+	int32_t Tuning[128];
+	for (int n = 0; n < 128; n++) Tuning[n] = (int32_t) (log2 (440 * pow (2, (n - 69) / 19.)) * (1 << 24));
+	rTG.SetTuning (Tuning);
+	Check (fabs (Hz (76) / (440 * pow (2, 7 / 19.)) - 1) < 3e-4, "a tuning of 19 steps", Hz (76));
+	rTG.SetTuning (0);
+
+	// Gains that ramp: no step in the sound larger than its own slope, over a change of level,
+	// the end of a note, and one stopped
+	V[ParamProgram] = 72, V[ParamBank] = 0;
+	rTG.LoadVoiceParams (V);
+	{
+		auto Step = [] (const Sound &rX) { double f = 0; for (size_t i = 2; i < rX.size (); i++) f = fmax (f, fabs (rX[i] - 2 * rX[i - 1] + rX[i - 2])); return f; };
+		rTG.ClearSound ();
+		rTG.keydown (69, 100, 0);
+		TStereo X, Y, Z;
+		Play (rTG, X, 24000);
+		const double fSteady = Step (Sound (X.L.begin () + 12000, X.L.end ()));
+		rTG.SetVoiceParam (ParamLevel, -20);
+		Play (rTG, Y, 9600);
+		rTG.SetVoiceParam (ParamLevel, 0);
+		Play (rTG, Y, 9600);
+		rTG.SetVoices (1);
+		rTG.keydown (71, 100, 0);
+		Play (rTG, Y, 9600);
+		rTG.keyup (71, 0);
+		Play (rTG, Y, 48000);
+		rTG.SetVoices (32);
+		Check (Step (Y.L) < 6 * fSteady, "no clicks: levels, a note taken over, an end", Step (Y.L) / fSteady);
+		unsigned nDown, nPedals;
+		Check (rTG.GetVoiceCount (nDown, nPedals) == 0 && nDown == 0, "and it ended");
+		Check (RMS (Y.L, Y.L.size () - 2000) == 0, "in silence");
+	}
+
+	// Stereo: the strings' sides differ, not at width 0
+	V[ParamProgram] = 48, V[ParamBank] = 0;
+	rTG.LoadVoiceParams (V);
+	{
+		rTG.ClearSound ();
+		rTG.keydown (60, 100, 0);
+		TStereo X, Y;
+		Play (rTG, X, 48000);
+		rTG.SetVoiceParam (ParamWidth, 0);
+		Play (rTG, Y, 256);
+		Y.L.clear (), Y.R.clear ();
+		Play (rTG, Y, 9600);
+		double fX = 0, fY = 0;
+		for (size_t i = 0; i < Y.L.size (); i++) fX += fabs (X.L[i + 20000] - X.R[i + 20000]), fY += fabs (Y.L[i] - Y.R[i]);
+		Check (fX > 10 && fY == 0, "stereo, and mono at width 0", fX);
+	}
+
+	// More notes than it has voices, layered: all are heard of, none is lost; a hi-hat's group
+	V[ParamWidth] = 100, V[ParamVelocity] = 99;
+	rTG.LoadVoiceParams (V);
+	for (int n = 0; n < 500; n++) rTG.keydown (20 + n * 7 % 88, 60 + n % 60, 0), rTG.keyup (20 + n * 5 % 88, 0);
+	{
+		TStereo X;
+		Play (rTG, X, 4800);
+		for (float f : X.L) if (!(fabsf (f) < 20)) { Check (false, "500 notes", f); break; }
+	}
+	V[ParamBank] = 128, V[ParamProgram] = 0;
+	rTG.LoadVoiceParams (V);
+	rTG.ClearSound ();
+	{
+		TStereo X, Y, Z;
+		rTG.keydown (46, 100, 0);
+		Play (rTG, X, 128 * 20);
+		rTG.keydown (44, 1, 0);			// (soft: what is heard is what is left of the open one)
+		Play (rTG, Y, 128 * 6);
+		Play (rTG, Z, 128 * 10);
+		Check (RMS (Z.L) < 0.05 * RMS (X.L), "a hi-hat closes the open one", RMS (Z.L) / RMS (X.L));
+		unsigned nDown, nPedals;
+		Play (rTG, Z, 96000);
+		Check (rTG.GetVoiceCount (nDown, nPedals) == 0, "drums end by themselves", rTG.GetVoiceCount (nDown, nPedals));
+	}
+
+	// Wild parameters: any value, and it stays a sound
+	{
+		const float Wild[] = { -1e30f, 1e30f, -1, 0, 1, 127, 1e6f, -300, 4000 };
+		bool bFinite = true;
+		for (int n = 0; n < 400; n++)
+		{
+			float W[ParamCount];
+			for (unsigned k = 0; k < ParamCount; k++) W[k] = Random (3) ? V[k] : Wild[Random (9)];
+			W[ParamFont] = Random (70);
+			rTG.LoadVoiceParams (W);
+			for (int k = 0; k < 4; k++) rTG.keydown (Random (128), 1 + Random (127), 0);
+			TStereo X;
+			Play (rTG, X, 512);
+			for (float f : X.L) if (!(fabsf (f) < 1e5f)) bFinite = false;
+			for (int k = 0; k < 128; k++) rTG.keyup (k, 0);
+		}
+		Check (bFinite, "any value of a parameter is safe");
+	}
+	rTG.ClearSound ();
+	rTG.LoadVoiceParams (V);
+
+	// The files that are refused, each with its reason and no memory lost
+	const File &rBase = Font.empty () ? Builtin : Font;
+	const size_t nFree = rArena.GetFree ();
+	auto Refused = [&] (const char *pWhat, const File &rFile, const char *pWhy, bool bMemory = false)
+	{
+		const unsigned n = Load (rFile);
+		Check (n == 0 && strstr (CFont::GetError (), pWhy) != 0 && CFont::NoMemory () == bMemory
+		       && rArena.GetFree () == nFree && ff_open_files == 0, pWhat);
+		if (n > 0) CFont::Close (n);
+	};
+	File F = rBase;
+	F.resize (F.size () / 2);
+	Refused ("half a file", F, "missing");
+	Refused ("no soundfont", File (5000, 'x'), "no soundfont");
+	Refused ("an empty file", File (1, 'x'), "no soundfont");
+	F = rBase;
+	for (size_t i = F.size () - 46 * 2; i >= 44; i--) if (!memcmp (&F[i], "shdr", 4)) { F[i + 8 + 44] |= 0x10; break; }
+	Refused ("compressed samples", F, "compressed");
+	ff_fail_at = rBase.size () / 3;
+	Refused ("a card error", rBase, "cannot be read");
+	ff_fail_at = ~0u;
+	void *pMost = rArena.Allocate (rArena.GetLargest () - 200 * 1024);
+	{
+		const unsigned n = Load (rBase);
+		Check (n == 0 && CFont::NoMemory () && ff_open_files == 0, "no memory");
+	}
+	rArena.Free (pMost);
+	Check (rArena.GetFree () == nFree, "and none lost", (double) nFree - rArena.GetFree ());
+
+	// Damaged files: whatever they hold, nothing is read or written outside (the sanitisers say)
+	const int nDamaged = argc > 2 ? atoi (argv[2]) : 300;
+	int nPlayed = 0;
+	size_t nTables = 0;
+	for (size_t i = 0; i + 4 < rBase.size (); i++) if (!memcmp (&rBase[i], "phdr", 4)) nTables = i;
+	for (int k = 0; k < nDamaged; k++)
+	{
+		File D = rBase;
+		if (Random (8) == 0) D.resize (12 + Random (D.size () - 12));
+		for (int n = 1 + Random (6); n > 0; n--)
+		{
+			const size_t nAt = Random (4) == 0 ? Random (300) : nTables + Random (rBase.size () - nTables);
+			if (nAt >= D.size ()) continue;
+			switch (Random (3))
+			{
+			case 0: D[nAt] = Random (256); break;
+			case 1: D[nAt] = 255; break;
+			case 2: D[nAt] ^= 1 << Random (8); break;
+			}
+		}
+		const unsigned n = Load (D);
+		if (n == 0) continue;
+		nPlayed++;
+		const tsf *pSynth = CFont::Get (n)->GetSynth ();
+		for (int p = 0; p < pSynth->presetNum && p < 20; p++)
+		{
+			V[ParamFont] = n, V[ParamBank] = pSynth->presets[p].bank, V[ParamProgram] = pSynth->presets[p].preset;
+			rTG.LoadVoiceParams (V);
+			for (int i = 0; i < 4; i++) rTG.keydown ((k * 7 + i * 19 + p) % 128, 90, 0);
+			TStereo X;
+			Play (rTG, X, 512);
+			for (int i = 0; i < 4; i++) rTG.keyup ((k * 7 + i * 19 + p) % 128, 0);
+		}
+		CToneGenerator::ClearFonts ();
+		CFont::Close (n);
+	}
+	Check (rArena.GetFree () == nFree && rArena.IsSound () && ff_open_files == 0, "damaged files: none did harm; played", nPlayed);
+	printf ("%d failed\n", s_nFailed);
+	return s_nFailed != 0;
+}

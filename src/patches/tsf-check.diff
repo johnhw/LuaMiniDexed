@@ -1,0 +1,142 @@
+--- a/tsf.h
++++ b/tsf.h
+@@ -371,7 +371,7 @@
+ 
+ struct tsf_stream_memory { const char* buffer; unsigned int total, pos; };
+ static int tsf_stream_memory_read(struct tsf_stream_memory* m, void* ptr, unsigned int size) { if (size > m->total - m->pos) size = m->total - m->pos; TSF_MEMCPY(ptr, m->buffer+m->pos, size); m->pos += size; return size; }
+-static int tsf_stream_memory_skip(struct tsf_stream_memory* m, unsigned int count) { if (m->pos + count > m->total) return 0; m->pos += count; return 1; }
++static int tsf_stream_memory_skip(struct tsf_stream_memory* m, unsigned int count) { if (count > m->total - m->pos) return 0; m->pos += count; return 1; }
+ TSFDEF tsf* tsf_load_memory(const void* buffer, int size)
+ {
+ 	struct tsf_stream stream = { TSF_NULL, (int(*)(void*,void*,unsigned int))&tsf_stream_memory_read, (int(*)(void*,unsigned int))&tsf_stream_memory_skip };
+@@ -491,6 +491,7 @@
+ 	IsRiff = TSF_FourCCEquals(chunk->id, "RIFF"), IsList = TSF_FourCCEquals(chunk->id, "LIST");
+ 	if (IsRiff && parent) return TSF_FALSE; //not allowed
+ 	if (!IsRiff && !IsList) return TSF_TRUE; //custom type without sub type
++	if (chunk->size < sizeof(tsf_fourcc)) return TSF_FALSE;
+ 	if (!stream->read(stream->data, &chunk->id, sizeof(tsf_fourcc)) || *chunk->id <= ' ' || *chunk->id >= 'z') return TSF_FALSE;
+ 	chunk->size -= sizeof(tsf_fourcc);
+ 	return TSF_TRUE;
+@@ -624,7 +625,7 @@
+ 			case GEN_FLOAT:      ((       float*)region)[offset]  = amount->shortAmount;     return;
+ 			case GEN_INT:        ((         int*)region)[offset]  = amount->shortAmount;     return;
+ 			case GEN_UINT_ADD:   ((unsigned int*)region)[offset] += amount->shortAmount;     return;
+-			case GEN_UINT_ADD15: ((unsigned int*)region)[offset] += amount->shortAmount<<15; return;
++			case GEN_UINT_ADD15: ((unsigned int*)region)[offset] += (unsigned int)amount->shortAmount<<15; return;
+ 			case GEN_KEYRANGE:   region->lokey = amount->range.lo; region->hikey = amount->range.hi; return;
+ 			case GEN_VELRANGE:   region->lovel = amount->range.lo; region->hivel = amount->range.hi; return;
+ 			case GEN_LOOPMODE:   region->loop_mode       = ((amount->wordAmount&3) == 3 ? TSF_LOOPMODE_SUSTAIN : ((amount->wordAmount&3) == 1 ? TSF_LOOPMODE_CONTINUOUS : TSF_LOOPMODE_NONE)); return;
+@@ -705,6 +706,46 @@
+ 	else p->sustain = 1.0f - (p->sustain / 1000.0f);
+ }
+ 
++// Whether the tables of a file keep to each other, before anything is found through them (a
++// damaged file would have us read and write outside our memory): each list of indexes rises and
++// ends inside its table, each sample is inside the samples and is not compressed (unless we can
++// decode it), and making the regions takes no more than TSF_MAX_LOAD_STEPS steps.
++#ifndef TSF_MAX_LOAD_STEPS
++#define TSF_MAX_LOAD_STEPS 4000000
++#endif
++static int tsf_hydra_check(const struct tsf_hydra* h, unsigned int fontSampleCount)
++{
++	enum { GenInstrument = 41, GenSampleID = 53 };
++	int i; double steps = 0;
++	#define TSF_CHECK_RISING(list, num, field, most) \
++		for (i = 0; i < num; i++) if (list[i].field > (most) || (i && list[i].field < list[i - 1].field)) return 0;
++	if (h->phdrNum < 2 || h->pbagNum < 1 || h->instNum < 1 || h->ibagNum < 1 || h->shdrNum < 1 || fontSampleCount < 2) return 0;
++	if ((double)h->phdrNum * h->phdrNum > TSF_MAX_LOAD_STEPS) return 0;
++	TSF_CHECK_RISING(h->phdrs, h->phdrNum, presetBagNdx, h->pbagNum - 1)
++	TSF_CHECK_RISING(h->pbags, h->pbagNum, genNdx, h->pgenNum)
++	TSF_CHECK_RISING(h->insts, h->instNum, instBagNdx, h->ibagNum - 1)
++	TSF_CHECK_RISING(h->ibags, h->ibagNum, instGenNdx, h->igenNum)
++	#undef TSF_CHECK_RISING
++	for (i = 0; i < h->shdrNum - 1; i++)
++	{
++		const struct tsf_hydra_shdr* s = &h->shdrs[i];
++		if (s->sampleType & 0x8000) continue; // in a ROM: nothing of it is in the file
++		if (s->start > s->end || s->end > fontSampleCount || s->startLoop > fontSampleCount || s->endLoop > fontSampleCount) return 0;
++		#ifndef STB_VORBIS_INCLUDE_STB_VORBIS_H
++		if (s->sampleType & 0x30) return 0;
++		#endif
++	}
++	for (i = 0; i < h->pgenNum; i++)
++	{
++		int k = h->pgens[i].genAmount.wordAmount;
++		if (h->pgens[i].genOper != GenInstrument || k >= h->instNum - 1) continue;
++		steps += 1 + h->insts[k + 1].instBagNdx - h->insts[k].instBagNdx;
++		steps += h->ibags[h->insts[k + 1].instBagNdx].instGenNdx - h->ibags[h->insts[k].instBagNdx].instGenNdx;
++		if (steps > TSF_MAX_LOAD_STEPS) return 0;
++	}
++	return 1;
++}
++
+ static int tsf_load_presets(tsf* res, struct tsf_hydra *hydra, unsigned int fontSampleCount)
+ {
+ 	enum { GenInstrument = 41, GenKeyRange = 43, GenVelRange = 44, GenSampleID = 53 };
+@@ -747,7 +788,7 @@
+ 				if (ppgen->genOper == GenKeyRange) { plokey = ppgen->genAmount.range.lo; phikey = ppgen->genAmount.range.hi; continue; }
+ 				if (ppgen->genOper == GenVelRange) { plovel = ppgen->genAmount.range.lo; phivel = ppgen->genAmount.range.hi; continue; }
+ 				if (ppgen->genOper != GenInstrument) continue;
+-				if (ppgen->genAmount.wordAmount >= hydra->instNum) continue;
++				if (ppgen->genAmount.wordAmount >= hydra->instNum - 1) continue; // (the last only ends the list)
+ 				pinst = hydra->insts + ppgen->genAmount.wordAmount;
+ 				for (pibag = hydra->ibags + pinst->instBagNdx, pibagEnd = hydra->ibags + pinst[1].instBagNdx; pibag != pibagEnd; pibag++)
+ 				{
+@@ -786,7 +827,7 @@
+ 				{
+ 					struct tsf_region instRegion;
+ 					tsf_u16 whichInst = ppgen->genAmount.wordAmount;
+-					if (whichInst >= hydra->instNum) continue;
++					if (whichInst >= hydra->instNum - 1) continue;
+ 
+ 					tsf_region_clear(&instRegion, TSF_FALSE);
+ 					pinst = &hydra->insts[whichInst];
+@@ -800,6 +841,7 @@
+ 							if (pigen->genOper == GenSampleID)
+ 							{
+ 								struct tsf_hydra_shdr* pshdr;
++								if (pigen->genAmount.wordAmount >= hydra->shdrNum - 1) continue;
+ 
+ 								//preset region key and vel ranges are a filter for the zone regions
+ 								if (zoneRegion.hikey < presetRegion.lokey || zoneRegion.lokey > presetRegion.hikey) continue;
+@@ -834,6 +876,14 @@
+ 								if (zoneRegion.end && zoneRegion.end < fontSampleCount) zoneRegion.end++;
+ 								else zoneRegion.end = fontSampleCount;
+ 
++								// Whatever the generators said, inside the samples: end is a sample that is there
++								if (zoneRegion.end > fontSampleCount - 1) zoneRegion.end = fontSampleCount - 1;
++								if (zoneRegion.offset > zoneRegion.end) zoneRegion.offset = zoneRegion.end;
++								if (zoneRegion.loop_end > zoneRegion.end) zoneRegion.loop_end = zoneRegion.end;
++								if (zoneRegion.loop_start >= zoneRegion.loop_end) zoneRegion.loop_start = zoneRegion.loop_end = 0;
++								if (zoneRegion.sample_rate < 100 || zoneRegion.sample_rate > 1000000) zoneRegion.sample_rate = 44100;
++								if ((pshdr->sampleType & 0x8000) || region_index == preset->regionNum) continue;
++
+ 								preset->regions[region_index] = zoneRegion;
+ 								region_index++;
+ 								hadSampleID = 1;
+@@ -860,6 +910,7 @@
+ 			if (ppbag == hydra->pbags + pphdr->presetBagNdx && !hadGenInstrument)
+ 				globalRegion = presetRegion;
+ 		}
++		preset->regionNum = region_index; // those there are (a zone's ranges may leave fewer than were counted)
+ 	}
+ 	return 1;
+ }
+@@ -1383,7 +1434,7 @@
+ 		{
+ 			while (tsf_riffchunk_read(&chunkList, &chunk, stream))
+ 			{
+-				#define HandleChunk(chunkName) (TSF_FourCCEquals(chunk.id, #chunkName) && !(chunk.size % chunkName##SizeInFile)) \
++				#define HandleChunk(chunkName) (TSF_FourCCEquals(chunk.id, #chunkName) && !(chunk.size % chunkName##SizeInFile) && !hydra.chunkName##s) \
+ 					{ \
+ 						int num = chunk.size / chunkName##SizeInFile, i; \
+ 						hydra.chunkName##Num = num; \
+@@ -1436,7 +1487,7 @@
+ 		#endif
+ 		res = (tsf*)TSF_MALLOC(sizeof(tsf));
+ 		if (res) TSF_MEMSET(res, 0, sizeof(tsf));
+-		if (!res || !tsf_load_presets(res, &hydra, smplCount)) goto out_of_memory;
++		if (!res || !tsf_hydra_check(&hydra, smplCount) || !tsf_load_presets(res, &hydra, smplCount)) goto out_of_memory;
+ 		res->outSampleRate = 44100.0f;
+ 		res->fontSamples = floatBuffer;
+ 		floatBuffer = TSF_NULL; // don't free below

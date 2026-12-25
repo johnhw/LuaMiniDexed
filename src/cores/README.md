@@ -13,6 +13,7 @@ SYNTH_CORE=square qemu/build.sh      # or build.sh, make: the default is dexed
 | `dexed` | the DX7's engine (Synth_Dexed), with all that was added to it |
 | `square` | a pulse wave with one envelope: the least that is a whole core. **Start from this one** |
 | `sid` | the C64's sound chip (reSID), a whole one for each note (`sid/README.md`) |
+| `sampler` | soundfonts from the card, in stereo (TinySoundFont) (`sampler/README.md`) |
 
 There is one core in a kernel, and no virtual call to it: the host uses the class
 `CToneGenerator` and the module `core`, and the build finds the core's. Why it is so:
@@ -54,6 +55,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`). The menus of the others are not shown |
 | `controllers` | what the mod wheel, foot, breath and pressure may move: `{ pitch = "Vibrato", eg_bias = "Cutoff" }`, any of `pitch`, `amplitude` and `eg_bias` (the switches lua-1.6's files have) and what it is in this core. Left out: they move nothing by themselves (the modulation matrix has them for every core), and their menus are not shown |
 | `tg` | settings of a TG that stay whatever its voice: rows as a voice's, with a plain name (`chip`) and no group. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
+| `code` | the name of a module in the core's `lua/`, for what is not data (below) |
 | `draft` | `true`: on trial. Files of it are promised nothing |
 
 A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu of its own in the voice editor:
@@ -65,12 +67,13 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 
 | Field | What |
 |---|---|
-| kind | `number` (whole), `real`, `bool`, `choice` |
+| kind | `number` (whole), `real`, `bool`, `choice`, and in a voice `string`: the name of something, a file say |
 | default | what a file that does not say means. **Once released it never changes**, nor does the path or the kind |
 | `each` | in a group: a default for each of it |
 | `init` | what a new voice has, if not the default; may change |
 | `min`, `max` | a number has both; may widen |
 | `choices` | the names, which files have; more may be added |
+| `list`, `size` | a string's: which of `code`'s lists has what it may be; its longest |
 | `move` | `"audio"`: a curve or a modulation route moves it at audio rate; `"step"` (a number's, if nothing is said): in steps; `"no"`: neither |
 | `label`, `unit`, `step`, `doc` | how it is shown and stepped |
 
@@ -78,6 +81,20 @@ A user has their own way with the parameters in `minidexed.lua`, `synth.params`:
 `init`, `step`, and how far the knobs go, `min` and `max`. A copy of `core.lua` in `SD:/lua/`
 is used in place of the kernel's, to try a change without a build; if there is a mistake in it,
 the kernel's own is used and Problems says why.
+
+### `code`
+
+A module of the core's own (`sampler/lua/fonts.lua`): a table of these, each optional. It may use the
+host's modules, but only inside its functions: the host's tools load it with no kernel. An error in one is
+reported, and the host goes on without it.
+
+| Part | What |
+|---|---|
+| `start()` | as Lua starts, a full reset too, before a voice is loaded |
+| `banks()` | voice banks after the description's, from the card: the same form, `{ name =, voices = { [n] = voice } }`, n from 1 to 128. Numbers may be left out: the menus step over them, and a program change to one plays the nearest below |
+| `lists` | `{ fonts = { names = fn, ... } }`: `names()` gives the texts that a string may be, the first the default's |
+| | with `label`, `open`, `step` and `close` too, what a string names is **got ready first** (`src/lua/prepare.lua` says what each does): read in steps in the main loop, while the TG plays on with the voice it had, and shared by the TGs. The class is given the voice when it is ready, and for the string `open`'s number, from 1; 0 if it cannot be had |
+| `looks` | `{ ["font.program"] = { format = fn (value, get) } }`: how a parameter shows and steps, as `menu/layout.lua`'s `Looks` has it. `get (name)`: another of its group |
 
 ### `CToneGenerator`
 
@@ -168,8 +185,8 @@ The functions `voice` adds to `synth`. A TG that does not play gives nil and why
 - **Settings:** `engine.type`, `sound.compressor`, `midi.headerless_sysex_voices` are the DX7's
   but still in `configschema.lua`. Another core ignores them. It has no settings of its own there
   but `synth.params`.
-- **Text and data in a voice, and code** for what is not data: planned fields of `core.lua` (`notes/core-spec.md`).
-- **Voices stored in a bank:** the banks are the description's; a performance saves a voice.
+- **Data in a voice** (`data`), and the parts of `code` that the DX7 needs: planned (`notes/core-spec.md`).
+- **Voices stored in a bank:** a performance saves a voice.
 - **The card:** `src/config/minidexed.lua` gives every default as the DX7's core has them (CCs 71
   and 74 too), and the performances have DX7 voices. With another core start from an empty
   `minidexed.lua`. A DX7's performance plays the core's first voice; the DX7's settings in it are kept,

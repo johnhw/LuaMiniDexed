@@ -1,0 +1,61 @@
+# The core `sampler`
+
+Soundfonts (`.sf2`), by TinySoundFont (Bernhard Schelling) with five patches of ours
+(`notes/upstream_patches.md`). In stereo. **On trial (`draft`): its voices and files may change.**
+
+```
+SYNTH_CORE=sampler qemu/build.sh      # or build.sh, tools/build-hw-all.sh
+```
+
+## Soundfonts
+
+Put them in `soundfonts/` on the card, in folders if you like, and reset. Each is a voice bank after
+the built-in one, in the order of their names: `Grand`, and if it has more banks of its own `Grand 8`
+(its variations of bank 8) and `Grand Drums` (128). The voice number is the program number, so
+a program change means what it does to any player of soundfonts. A performance has a font by its file's
+name, not by the bank's number.
+
+- **Loading:** a font is read when a voice asks for it, about 6 MB a second. The TG plays on with
+  the sound it had until then. TGs that play the same font share it.
+- **Memory:** 16 bits a sample, as in the file: a 100 MB font takes 100 MB. A Pi with 1 GB has room for about 650 MB,
+  shared with recordings. One that does not fit is refused, and Problems says so.
+  One that no TG has is kept for a minute, or until another needs the memory.
+- **A file that is not there, or is damaged:** Problems says so, the built-in font plays the preset nearest
+  to it, and the performance keeps the name.
+- **Not read:** SF3 (compressed), SFZ, 24-bit samples' last 8 bits, and the format's modulators; of
+  these the usual ones are there: velocity, the mod wheel's vibrato, the pitch bend.
+
+The built-in font, half a megabyte, is made by `builtin.py`: 13 presets and drums, all computed.
+
+## A voice
+
+A preset of a font, and what is added to it:
+
+| Menu | What |
+|---|---|
+| Soundfont | the file, its bank and the preset |
+| Level, Stereo Width | a font's presets differ in loudness; 0% is mono, 200% wider than it was |
+| Coarse, Fine | Coarse plays another key, so its samples may be others too |
+| Velocity | how much softer a soft note is: 99 as the format has it, 0 not at all |
+| Filter | cutoff in semitones and resonance in dB, added to the font's own |
+| Envelope | the font's own times, longer or shorter: 10 steps are twice as long |
+| LFO | a triangle for all the TG's notes: to the pitch, the level and the cutoff |
+
+The mod wheel gives vibrato; any controller can open the filter instead. Level, Width, Fine, the filter and the
+LFO can be moved at audio rate by curves and the modulation matrix.
+
+A note takes one voice of 64 for each layer of the preset that it is in: a stereo piano two. A TG plays up to
+32 notes. When the 64 are used up, the quietest that is let go makes room.
+
+## Its files
+
+| File | What |
+|---|---|
+| `lua/core.lua` | the description, and the factory voices |
+| `lua/fonts.lua` | the card's soundfonts: listed, and loaded by `src/lua/prepare.lua` |
+| `font.cpp` | a font in memory: read in steps, checked, given back |
+| `tonegenerator.cpp` | which regions a note plays, and what moves them. Notes, pedals and glides are the host's (`audio/tgnotes.h`) |
+| `coreapi.cpp` | the natives that `fonts.lua` uses |
+| `builtin.py` | makes the font that is in the kernel |
+
+Tests: `tests/host/sampler`, `SYNTH_CORE=sampler tests/run-core.sh` (`tests/core-sampler.sh`).

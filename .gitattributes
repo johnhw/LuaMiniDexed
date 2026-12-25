@@ -16,3 +16,6 @@
 *.png binary
 *.jpg binary
 *.xp binary
+
+# Diffs of a file whose lines end in CR LF (TinySoundFont): as they are
+src/patches/tsf-*.diff -text

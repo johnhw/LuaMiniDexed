@@ -1,8 +1,8 @@
 # Changes to upstream sources
 
-MiniDexed builds four projects it does not own: Circle (bare-metal Raspberry Pi
-support, through circle-stdlib), Synth_Dexed (the DX7 sound engine), LuaJIT, and for the
-synth core `sid` reSID (the C64's sound chip). Their
+MiniDexed builds five projects it does not own: Circle (bare-metal Raspberry Pi
+support, through circle-stdlib), Synth_Dexed (the DX7 sound engine), LuaJIT, for the
+synth core `sid` reSID (the C64's sound chip), and for `sampler` TinySoundFont. Their
 code is never edited in place. Each change is a diff in `src/patches/`, applied at build
 time to the submodule's checkout. The table below lists every diff
 (`tests/host/doclists.sh` checks it), and the sections after it say more of the larger
@@ -13,7 +13,8 @@ The submodules are pinned:
 - circle-stdlib: v17.2, with Circle at b42d060 (`submod.sh`);
 - Synth_Dexed: a02b5c0;
 - LuaJIT: b82d612 (2.1);
-- reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: `engines.md`.
+- reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: `engines.md`;
+- TinySoundFont: a3621a1 (16 November 2026).
 
 A diff is written against that tree. Moving a pin means checking that every diff still
 applies and still does what it says.
@@ -86,6 +87,11 @@ applies and still does what it says.
 | `resid-tables.diff` | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
 | `resid-render.diff` | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
 | `resid-notes.diff` | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
+| `tsf-check.diff` | TinySoundFont | **a fix:** a file's tables checked before they are used, regions held inside the samples, compressed samples refused where they cannot be decoded | with a few bytes changed a file made it read and write outside its memory |
+| `tsf-level.diff` | TinySoundFont | **a fix:** the attenuation of a region in decibels, and 0.4 of it as FluidSynth has it | it was a tenth of what the format says: quiet layers were as loud as the rest |
+| `tsf-samples.diff` | TinySoundFont | the samples as they are, 16 bits (`TSF_SHORT_SAMPLES`), in memory that the caller gives and fills | half the memory; a file read in steps while the notes go on |
+| `tsf-voices.diff` | TinySoundFont | a voice started for one region (`tsf_voice_start`), and moved as it plays: pitch, cutoff, resonance, gain (`tsf_voice_move`) | the notes, pedals, tunings and curves are ours |
+| `tsf-render.diff` | TinySoundFont | gains that go in a line over a block; a cubic through four samples, round the loop too, in place of a line through two | steps every 64 samples were heard in quick envelopes; what is not the sample's is 24 dB lower |
 
 ## How they are applied
 
@@ -109,6 +115,10 @@ applies and still does what it says.
     same diffs the same way, so the browser plays the same engine.
 - **reSID:** `src/cores/sid/core.mk`, in the same way (`src/patches/apply-patches.sh`, which
   Synth_Dexed's script uses too), only when the core `sid` is built. Its patches stack too.
+- **TinySoundFont:** `src/cores/sampler/core.mk`, the same way, only for the core `sampler`. Its one
+  file has CR LF line ends, and so have the diffs' lines: `.gitattributes` keeps them. To change one,
+  edit the submodule's `tsf.h`, and make the diff between it and the file with the diffs before it
+  (`diff -u --label a/tsf.h --label b/tsf.h`).
 - **LuaJIT:** `src/LuaJIT.mk` applies the diff before building the static library, and
   rebuilds when the diff changes.
 
@@ -732,10 +742,54 @@ register's 16 bits (4 kHz).
 
 **Why:** notes in time, and as high as the keyboard. **Ours:** no emulator would want it.
 
+## TinySoundFont
+
+For the synth core `sampler` (`src/cores/sampler`). Checked by `tests/host/sampler`, which plays each preset of two fonts on
+upstream's file too, with the address and undefined behaviour sanitisers.
+
+### `tsf-check.diff`: a damaged file
+
+**What:** before anything is found through a file's tables, `tsf_hydra_check` sees that each list of indexes rises and ends
+inside its table, that each sample is inside the samples, and that making the regions takes no more than 4 million steps
+(`TSF_MAX_LOAD_STEPS`). As they are made, each region is held inside the samples, and a preset has those that were made, not those that were counted. A chunk
+of less than 4 bytes, a table there twice, and an instrument or a sample that is only the end of its list are refused.
+So is a file whose samples are compressed (SF3), unless stb_vorbis is there: it played them as noise.
+
+**Why:** it believed its file. 6,000 damaged ones with the sanitisers: 25 errors when it was stopped, and none since.
+**Offer upstream:** yes, a fix for anyone.
+
+### `tsf-level.diff`: a region's attenuation
+
+**What:** a centibel is a tenth of a decibel. Upstream's 1cb012e (January 2025) took it for a hundredth, so a layer that is to be 20 dB down was
+2 dB down. It is 0.04 now: the tenth, times the 0.4 of the sound cards that the format came from, which its files were made by ear on. FluidSynth has that too.
+
+**Offer upstream:** yes; the 0.4 may be theirs to choose.
+
+### `tsf-samples.diff`: 16-bit samples, in the caller's memory
+
+**What:** with `TSF_SHORT_SAMPLES` the samples stay as the file has them. `tsf_stream` has one more function, optional, that says where they are to be: they
+are skipped then, and the caller reads them.
+
+**Why:** floats take twice the memory. And `tsf_load` reads all of a file at once: 5 s for 30 MB, in which no note would start.
+**Offer upstream:** as it is; without the define nothing changes, but `tsf_stream` has to be set to zero.
+
+### `tsf-voices.diff`: voices of the caller's
+
+**What:** the second half of `tsf_note_on` is `tsf_voice_start`. A voice has a `tsf_voice_move`: cents added to its pitch and its cutoff, tenths of
+a decibel to its resonance, and a gain, looked at once a block of 64 samples. **Offer upstream:** perhaps: its channels move only the pitch and the level of a voice, by other ways.
+
+### `tsf-render.diff`: a cleaner voice
+
+**What:** the gain goes in a straight line over a block, from where the last ended. The sample is read by a cubic (Catmull-Rom) through four points, of which
+those past a loop's end are the loop's first. The three ways out (interleaved, one side after the other, mono) share all but their last lines.
+
+**Measured:** a sine of 32 samples a cycle, played off its pitch: what is not the sine at -81 dB, against -57.
+**Offer upstream:** yes, if it may cost a little more.
+
 ## Reporting upstream
 
-None of these has been offered upstream. Two are plain bug fixes that would apply to
-anyone's Circle:
+None of these has been offered upstream. `tsf-check.diff` and `tsf-level.diff` are fixes for anyone who uses TinySoundFont. Two of Circle's are plain bug fixes that would apply to
+anyone's:
 
 - the TCP ACK;
 - the I2C time limit. Its one-second hold-off may be a policy that suits MiniDexed only.

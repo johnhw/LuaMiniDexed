@@ -1,0 +1,194 @@
+--- a/tsf.h
++++ b/tsf.h
+@@ -439,7 +439,7 @@
+ struct tsf_riffchunk { tsf_fourcc id; tsf_u32 size; };
+ struct tsf_envelope { float delay, attack, hold, decay, sustain, release, keynumToHold, keynumToDecay; };
+ struct tsf_voice_envelope { unsigned char segment, segmentIsExponential : 1, isAmpEnv : 1; short midiVelocity; float level, slope; int samplesUntilNextSegment; struct tsf_envelope parameters; };
+-struct tsf_voice_lowpass { double QInv, a0, a1, b1, b2, z1, z2; TSF_BOOL active; };
++struct tsf_voice_lowpass { double QInv, a0, a1, b1, b2, z1, z2; float Fc, Q; TSF_BOOL active; };
+ struct tsf_voice_lfo { int samplesUntil; float level, delta; };
+ 
+ struct tsf_region
+@@ -467,6 +467,10 @@
+ 	int regionNum;
+ };
+ 
++// What moves a voice as it plays, beside what its region says: added to its pitch and its filter's
++// cutoff (cents) and resonance (1/10 dB); and a factor of its gain
++struct tsf_voice_move { float pitch, filterFc, filterQ, gain; };
++
+ struct tsf_voice
+ {
+ 	int playingPreset, playingKey, playingChannel, heldSustain;
+@@ -478,6 +482,7 @@
+ 	struct tsf_voice_envelope ampenv, modenv;
+ 	struct tsf_voice_lowpass lowpass;
+ 	struct tsf_voice_lfo modlfo, viblfo;
++	struct tsf_voice_move move;
+ };
+ 
+ struct tsf_channel
+@@ -1313,6 +1318,8 @@
+ 	struct tsf_voice_lowpass tmpLowpass = v->lowpass;
+ 
+ 	TSF_BOOL dynamicLowpass = (region->modLfoToFilterFc || region->modEnvToFilterFc);
++	double pitchInputTimecents = v->pitchInputTimecents + v->move.pitch;
++	float filterFc = (float)region->initialFilterFc + v->move.filterFc, filterQ = (float)region->initialFilterQ + v->move.filterQ;
+ 	float tmpSampleRate = f->outSampleRate, tmpInitialFilterFc, tmpModLfoToFilterFc, tmpModEnvToFilterFc;
+ 
+ 	TSF_BOOL dynamicPitchRatio = (region->modLfoToPitch || region->modEnvToPitch || region->vibLfoToPitch);
+@@ -1322,11 +1329,22 @@
+ 	TSF_BOOL dynamicGain = (region->modLfoToVolume != 0);
+ 	float noteGain = 0, tmpModLfoToVolume;
+ 
+-	if (dynamicLowpass) tmpInitialFilterFc = (float)region->initialFilterFc, tmpModLfoToFilterFc = (float)region->modLfoToFilterFc, tmpModEnvToFilterFc = (float)region->modEnvToFilterFc;
++	if (filterQ < 0.0f) filterQ = 0.0f;
++	if (filterFc != v->lowpass.Fc || filterQ != v->lowpass.Q)
++	{
++		float lowpassFc = (filterFc <= 13500 ? tsf_cents2Hertz(filterFc < 0.0f ? 0.0f : filterFc) / f->outSampleRate : 1.0f);
++		tmpLowpass.Fc = filterFc; tmpLowpass.Q = filterQ;
++		tmpLowpass.QInv = 1.0 / TSF_POW(10.0, filterQ / 200.0);
++		tmpLowpass.active = (lowpassFc < 0.499f);
++		if (tmpLowpass.active) tsf_voice_lowpass_setup(&tmpLowpass, lowpassFc);
++		v->lowpass = tmpLowpass;
++	}
++
++	if (dynamicLowpass) tmpInitialFilterFc = filterFc, tmpModLfoToFilterFc = (float)region->modLfoToFilterFc, tmpModEnvToFilterFc = (float)region->modEnvToFilterFc;
+ 	else tmpInitialFilterFc = 0, tmpModLfoToFilterFc = 0, tmpModEnvToFilterFc = 0;
+ 
+ 	if (dynamicPitchRatio) pitchRatio = 0, tmpModLfoToPitch = (float)region->modLfoToPitch, tmpVibLfoToPitch = (float)region->vibLfoToPitch, tmpModEnvToPitch = (float)region->modEnvToPitch;
+-	else pitchRatio = tsf_timecents2Secsd(v->pitchInputTimecents) * v->pitchOutputFactor, tmpModLfoToPitch = 0, tmpVibLfoToPitch = 0, tmpModEnvToPitch = 0;
++	else pitchRatio = tsf_timecents2Secsd(pitchInputTimecents) * v->pitchOutputFactor, tmpModLfoToPitch = 0, tmpVibLfoToPitch = 0, tmpModEnvToPitch = 0;
+ 
+ 	if (dynamicGain) tmpModLfoToVolume = (float)region->modLfoToVolume * 0.1f;
+ 	else noteGain = tsf_decibelsToGain(v->noteGainDB), tmpModLfoToVolume = 0;
+@@ -1346,12 +1364,12 @@
+ 		}
+ 
+ 		if (dynamicPitchRatio)
+-			pitchRatio = tsf_timecents2Secsd(v->pitchInputTimecents + (v->modlfo.level * tmpModLfoToPitch + v->viblfo.level * tmpVibLfoToPitch + v->modenv.level * tmpModEnvToPitch)) * v->pitchOutputFactor;
++			pitchRatio = tsf_timecents2Secsd(pitchInputTimecents + (v->modlfo.level * tmpModLfoToPitch + v->viblfo.level * tmpVibLfoToPitch + v->modenv.level * tmpModEnvToPitch)) * v->pitchOutputFactor;
+ 
+ 		if (dynamicGain)
+ 			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
+ 
+-		gainMono = noteGain * v->ampenv.level * TSF_SAMPLE_GAIN;
++		gainMono = noteGain * v->ampenv.level * v->move.gain * TSF_SAMPLE_GAIN;
+ 
+ 		// Update EG.
+ 		tsf_voice_envelope_process(&v->ampenv, blockSamples, tmpSampleRate);
+@@ -1633,6 +1651,55 @@
+ 	return 1;
+ }
+ 
++// A voice made ready to play a region (whose it is, and when it started, is the caller's to set)
++static void tsf_voice_start(tsf* f, struct tsf_voice* voice, struct tsf_region* region, int key, float vel, short midiVelocity)
++{
++	TSF_BOOL doLoop; float lowpassFilterQDB, lowpassFc;
++	voice->region = region;
++	voice->playingKey = key;
++	voice->heldSustain = 0;
++	voice->noteGainDB = f->globalGainDB - region->attenuation - tsf_gainToDecibels(1.0f / vel);
++	voice->move.pitch = voice->move.filterFc = voice->move.filterQ = 0.0f;
++	voice->move.gain = 1.0f;
++
++	if (f->channels)
++	{
++		f->channels->setupVoice(f, voice);
++	}
++	else
++	{
++		tsf_voice_calcpitchratio(voice, 0, f->outSampleRate);
++		// The SFZ spec is silent about the pan curve, but a 3dB pan law seems common. This sqrt() curve matches what Dimension LE does; Alchemy Free seems closer to sin(adjustedPan * pi/2).
++		voice->panFactorLeft  = TSF_SQRTF(0.5f - region->pan);
++		voice->panFactorRight = TSF_SQRTF(0.5f + region->pan);
++	}
++
++	// Offset/end.
++	voice->sourceSamplePosition = region->offset;
++
++	// Loop.
++	doLoop = (region->loop_mode != TSF_LOOPMODE_NONE && region->loop_start < region->loop_end);
++	voice->loopStart = (doLoop ? region->loop_start : 0);
++	voice->loopEnd = (doLoop ? region->loop_end : 0);
++
++	// Setup envelopes.
++	tsf_voice_envelope_setup(&voice->ampenv, &region->ampenv, key, midiVelocity, TSF_TRUE, f->outSampleRate);
++	tsf_voice_envelope_setup(&voice->modenv, &region->modenv, key, midiVelocity, TSF_FALSE, f->outSampleRate);
++
++	// Setup lowpass filter.
++	lowpassFc = (region->initialFilterFc <= 13500 ? tsf_cents2Hertz((float)region->initialFilterFc) / f->outSampleRate : 1.0f);
++	lowpassFilterQDB = region->initialFilterQ / 10.0f;
++	voice->lowpass.QInv = 1.0 / TSF_POW(10.0, (lowpassFilterQDB / 20.0));
++	voice->lowpass.z1 = voice->lowpass.z2 = 0;
++	voice->lowpass.Fc = (float)region->initialFilterFc; voice->lowpass.Q = (float)region->initialFilterQ;
++	voice->lowpass.active = (lowpassFc < 0.499f);
++	if (voice->lowpass.active) tsf_voice_lowpass_setup(&voice->lowpass, lowpassFc);
++
++	// Setup LFO filters.
++	tsf_voice_lfo_setup(&voice->modlfo, region->delayModLFO, region->freqModLFO, f->outSampleRate);
++	tsf_voice_lfo_setup(&voice->viblfo, region->delayVibLFO, region->freqVibLFO, f->outSampleRate);
++}
++
+ TSFDEF int tsf_note_on(tsf* f, int preset_index, int key, float vel)
+ {
+ 	short midiVelocity = (short)(vel * 127);
+@@ -1646,7 +1713,7 @@
+ 	voicePlayIndex = f->voicePlayIndex++;
+ 	for (region = f->presets[preset_index].regions, regionEnd = region + f->presets[preset_index].regionNum; region != regionEnd; region++)
+ 	{
+-		struct tsf_voice *voice, *v, *vEnd; TSF_BOOL doLoop; float lowpassFilterQDB, lowpassFc;
++		struct tsf_voice *voice, *v, *vEnd;
+ 		if (key < region->lokey || key > region->hikey || midiVelocity < region->lovel || midiVelocity > region->hivel) continue;
+ 
+ 		voice = TSF_NULL, v = f->voices, vEnd = v + f->voiceNum;
+@@ -1694,48 +1761,9 @@
+ 			}
+ 		}
+ 
+-		voice->region = region;
+ 		voice->playingPreset = preset_index;
+-		voice->playingKey = key;
+ 		voice->playIndex = voicePlayIndex;
+-		voice->heldSustain = 0;
+-		voice->noteGainDB = f->globalGainDB - region->attenuation - tsf_gainToDecibels(1.0f / vel);
+-
+-		if (f->channels)
+-		{
+-			f->channels->setupVoice(f, voice);
+-		}
+-		else
+-		{
+-			tsf_voice_calcpitchratio(voice, 0, f->outSampleRate);
+-			// The SFZ spec is silent about the pan curve, but a 3dB pan law seems common. This sqrt() curve matches what Dimension LE does; Alchemy Free seems closer to sin(adjustedPan * pi/2).
+-			voice->panFactorLeft  = TSF_SQRTF(0.5f - region->pan);
+-			voice->panFactorRight = TSF_SQRTF(0.5f + region->pan);
+-		}
+-
+-		// Offset/end.
+-		voice->sourceSamplePosition = region->offset;
+-
+-		// Loop.
+-		doLoop = (region->loop_mode != TSF_LOOPMODE_NONE && region->loop_start < region->loop_end);
+-		voice->loopStart = (doLoop ? region->loop_start : 0);
+-		voice->loopEnd = (doLoop ? region->loop_end : 0);
+-
+-		// Setup envelopes.
+-		tsf_voice_envelope_setup(&voice->ampenv, &region->ampenv, key, midiVelocity, TSF_TRUE, f->outSampleRate);
+-		tsf_voice_envelope_setup(&voice->modenv, &region->modenv, key, midiVelocity, TSF_FALSE, f->outSampleRate);
+-
+-		// Setup lowpass filter.
+-		lowpassFc = (region->initialFilterFc <= 13500 ? tsf_cents2Hertz((float)region->initialFilterFc) / f->outSampleRate : 1.0f);
+-		lowpassFilterQDB = region->initialFilterQ / 10.0f;
+-		voice->lowpass.QInv = 1.0 / TSF_POW(10.0, (lowpassFilterQDB / 20.0));
+-		voice->lowpass.z1 = voice->lowpass.z2 = 0;
+-		voice->lowpass.active = (lowpassFc < 0.499f);
+-		if (voice->lowpass.active) tsf_voice_lowpass_setup(&voice->lowpass, lowpassFc);
+-
+-		// Setup LFO filters.
+-		tsf_voice_lfo_setup(&voice->modlfo, region->delayModLFO, region->freqModLFO, f->outSampleRate);
+-		tsf_voice_lfo_setup(&voice->viblfo, region->delayVibLFO, region->freqVibLFO, f->outSampleRate);
++		tsf_voice_start(f, voice, region, key, vel, midiVelocity);
+ 	}
+ 	return 1;
+ }
