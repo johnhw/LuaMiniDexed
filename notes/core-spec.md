@@ -9,7 +9,7 @@ one they have, in `minidexed.lua`, and it must go on playing whatever they write
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
 comparison with the project's own goals (section 11). **Steps 1 to 7 of the order of work are built** (section 10): the
 description, its check and its files, its menus, four cores with it (`square`, `sid`, `sampler` and the DX7's, `dexed`), and the synth asked over MIDI, with a page of the
-patch editor made of what it answers. What each step showed is in section 10 too. What is left is the merge.
+patch editor made of what it answers. What each step showed is in section 10 too. Step 8, the merge into `main`, was on 25 December 2026.
 
 **This is why it is so. What a core has to do now is in `src/cores/README.md`:** where the two differ, that is right, and section 10 says what was built in
 another way than planned. The kind `data`, `pack` and `settings` in section 4 are not built. The review of the `divorce` branch that led here is at the end.
@@ -379,7 +379,7 @@ to choose, and the test plays what it has. The square is tested with 3 notes and
 5. **Done: a sampler, with TinySoundFont** (`src/cores/sampler`, `engines.md`, `memory.md`): `code`, strings, voice banks from the card, what takes long got ready first, and stereo TGs.
 6. **Done: the DX7** as `core.lua` and `code` (`src/cores/dexed`). The old form is gone: there is one kind of core.
 7. **Done: asked over MIDI** (section 5: `remote.lua`, `tools/lua-sysex.py`), and **the editor's live page** (`patch_editor/site/live.html`), made of the description from the Pi.
-8. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
+8. **Done: the merge** into `main` (25 December 2026). `square`, `sid` and `sampler` came as drafts. Nothing of the new file form is in a release yet: until then all of it may change.
 
 The SID and the sampler come before the DX7 (the user, 25 December 2026): engines as unlike each other as these show what the form lacks, while it is cheap to change, and before any of it is in `main`.
 
