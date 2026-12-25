@@ -364,13 +364,13 @@ to choose, and the test plays what it has. The square is tested with 3 notes and
    record comes with the first core that is not a draft.
 3. **Groups in the host's menus**; the menus by place, not by the text shown, and only the controls that a core `uses`.
 4. **A SID core, with reSID** (`engines.md`), written from the guide alone. `chip`, 6581 or 8580, is the first TG setting of a core.
-5. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
-6. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.
+5. **A sampler, with TinySoundFont** (`engines.md`, `memory.md`): `prepare`, and stereo TGs. Neither changes a file or a description there is.
+6. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
+7. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.
    The answer to the Identity Request needs none of this, and may go into `main` at any time.
-   After the merge, or beside it: **a sampler, with TinySoundFont** (`engines.md`, `memory.md`): `prepare`, and stereo TGs. Neither changes a file or a description there is.
-7. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
+8. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
 
-The SID comes before the DX7, not last as in the first plan: what it shows is cheaper to change then.
+The SID and the sampler come before the DX7 (the user, 25 December 2026): engines as unlike each other as these show what the form lacks, while it is cheap to change, and before any of it is in `main`.
 
 ## 11. Does it follow the project's goals?
 

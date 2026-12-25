@@ -13,6 +13,14 @@ a SID with **reSID**; a sampler with **TinySoundFont**. Read and timed on 25 Dec
 
 SFZ files can come later: TinySoundFont descends from a player of them, by sfzq's author, and has much the same table of regions. Lua would read the SFZ, and fill it.
 
+## How their code is kept
+
+As Synth_Dexed's is (`upstream_patches.md`): each a submodule, pinned, never edited in place; each change of ours a diff in `src/patches/`, one a subject, applied by the
+core's build, with its row in the table there and its own section (what, why, checked by). So a newer upstream can be taken in, and a fix offered back: fixes are kept
+apart from what only suits us. To come, from the trial: the 16-bit samples, and the check of a damaged file (a fix for anyone).
+
+The trial's reSID is a copy on GitHub (Olzaq/reSID, 13152b6), not its author's own repository. Which to pin is to be settled as the SID core starts.
+
 ## What they cost
 
 On a Pi 4, one core, alone, at 48 kHz. A block of 64 frames lasts 1,333 µs.
