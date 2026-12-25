@@ -7,9 +7,9 @@ and C++ behind it, and a core or the host can be upgraded without the other.
 one they have, in `minidexed.lua`, and it must go on playing whatever they write there.
 
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
-comparison with the project's own goals (section 11). **Steps 1 to 6 of the order of work are built** (section 10): the
-description, its check and its files, its menus, and four cores with it: `square`, `sid`, `sampler` and the DX7's, `dexed`. What each core
-showed is in section 10 too. The requests over MIDI and the merge are a plan. The review of the `divorce` branch that led here is at the end.
+comparison with the project's own goals (section 11). **Steps 1 to 7 of the order of work are built** (section 10): the
+description, its check and its files, its menus, four cores with it (`square`, `sid`, `sampler` and the DX7's, `dexed`), and the synth asked over MIDI, with a page of the
+patch editor made of what it answers. What each step showed is in section 10 too. The merge is a plan. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
 
@@ -214,7 +214,7 @@ tried. So it costs nothing to leave out until then.
 
 ### Asked over MIDI
 
-With a link both ways, the editor (or any program) asks the synth what it has, in place of carrying a list of its own. As the parameters are data, **one set of messages works
+**Built** (`src/lua/remote.lua`; what the messages are is at its top, and their form is `scripts.lua`'s). With a link both ways, the editor (or any program) asks the synth what it has, in place of carrying a list of its own. As the parameters are data, **one set of messages works
 for every core**, and a core has nothing to write for it. They are MiniDexed's own SysEx (`F0 7D 4D 44`, `scripts.lua`), beside those there are:
 
 | Message | What it does |
@@ -375,8 +375,7 @@ to choose, and the test plays what it has. The square is tested with 3 notes and
 4. **Done: a SID core, with reSID** (`src/cores/sid`, `engines.md`). `chip`, 6581 or 8580, is the first TG setting of a core (`tg`), and `controllers` is there.
 5. **Done: a sampler, with TinySoundFont** (`src/cores/sampler`, `engines.md`, `memory.md`): `code`, strings, voice banks from the card, what takes long got ready first, and stereo TGs.
 6. **Done: the DX7** as `core.lua` and `code` (`src/cores/dexed`). The old form is gone: there is one kind of core.
-7. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.
-   The answer to the Identity Request needs none of this, and may go into `main` at any time.
+7. **Done: asked over MIDI** (section 5: `remote.lua`, `tools/lua-sysex.py`), and **the editor's live page** (`patch_editor/site/live.html`), made of the description from the Pi.
 8. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
 
 The SID and the sampler come before the DX7 (the user, 25 December 2026): engines as unlike each other as these show what the form lacks, while it is cheap to change, and before any of it is in `main`.
@@ -428,6 +427,21 @@ The engine's C++ was not touched. The test `dx7store` does 1500 random things to
 
 **Not done for the DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other
 cores have (`dx7menus.lua` takes it out, so that the menu is lua-1.6's).
+
+**What the requests over MIDI showed.** All four cores are listed, read, set and watched with no word about it in any of them (the test `remote`, the same for each).
+
+| It showed | So |
+|---|---|
+| get, set and watch are one message with JSON in it, not three | `ASK`: `{ "get": [...] }`; the answer to each has the same form, and so has what a watch tells |
+| a value alone does not say how it reads (`5` is "1.05", and is not when the operator is fixed) | the answers have the menus' own text where it is not the value: no format is written again in the editor. Another value of the same group may change it, so a group is looked at again when one of it moves |
+| a range may hang on another value too (a wave's P1) | `ranges`, in the same answer |
+| there is no one place that hears of every change (the menus, CCs, scripts, a performance, a bank's voice) | a watch looks at the values in turn, 64 each 10 ms, and tells what is not as last told: nothing can be forgotten, and a flood is one value |
+| to read what a route moves would have stopped it for a moment (`settle`) | `modmatrix.setting`: what it was set to, while it goes on moving |
+| a program that sets values is a hand at the controls | a set is a step of the menus' undo (`menu.put`); a CC is not |
+| settings in `minidexed.lua`, and what is only moved (the wheel, `opN.gain`) | refused: a script can do that. Voices as whole tables too: a performance is sent for that |
+
+**On the editor.** The plan was the description from the Pi in place of the editor's list. The editor plays the DX7's engine in the browser and works with no Pi, so its
+list stays (`schema.json`). What asks is a page of its own, with no engine and no parameter of any core in it: a new core has an editor on the day it plays.
 
 ## 11. Does it follow the project's goals?
 

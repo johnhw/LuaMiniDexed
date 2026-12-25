@@ -1,6 +1,6 @@
 // The Help tab (site/help.html) is docs/patch_editor.md as tools/md2html.py
-// makes it (run that after changing the doc), and index.html preloads
-// every module the page imports (add a new module's link there).
+// makes it (run that after changing the doc), and index.html and live.html
+// preload every module they import (add a new module's link there).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -12,15 +12,28 @@ test('help.html is up to date with docs/patch_editor.md', () => {
 	assert.equal(r.status, 0, r.stderr || r.error?.message);
 });
 
-test('index.html preloads every module the page imports', async () => {
+test('the pages preload every module they import', async () => {
 	const { readFileSync, readdirSync } = await import('node:fs');
 	const site = new URL('../site/', import.meta.url);
-	const html = readFileSync(new URL('index.html', site), 'utf8');
-	const listed = new Set([...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(m => m[1]));
-	const modules = ['engine.mjs',
-		...readdirSync(new URL('js/', site)).filter(f => f.endsWith('.js')).map(f => `js/${f}`),
-		...readdirSync(new URL('js/core/', site)).filter(f => f.endsWith('.js')).map(f => `js/core/${f}`),
-		...readdirSync(new URL('js/ui/', site)).filter(f => f.endsWith('.js')).map(f => `js/ui/${f}`)]
-		.filter(f => f !== 'js/worklet.js' && f !== 'js/timeline.js');		// (the worklet's, not the page's)
-	assert.deepEqual([...listed].sort(), modules.sort());
+	const text = file => readFileSync(new URL(file, site), 'utf8');
+	const reached = new Set();
+	const reach = file => {
+		if (reached.has(file)) return;
+		reached.add(file);
+		if (file === 'engine.mjs') return;
+		for (const [, from] of text(file).matchAll(/^(?:import|export) .*?from '(\.[^']+)';/gms))
+			reach(new URL(from, new URL(file, 'http://x/')).pathname.slice(1));
+	};
+	for (const page of ['index.html', 'live.html']) {
+		const html = text(page);
+		const listed = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(m => m[1]);
+		const before = new Set(reached);
+		reached.clear();
+		reach(/<script type="module" src="([^"]+)">/.exec(html)[1]);
+		assert.deepEqual(listed.sort(), [...reached].sort(), page);
+		for (const f of before) reached.add(f);
+	}
+	// none is left over (the worklet's are its own)
+	const all = ['', 'core/', 'ui/'].flatMap(d => readdirSync(new URL(`js/${d}`, site)).filter(f => f.endsWith('.js')).map(f => `js/${d}${f}`));
+	assert.deepEqual(all.filter(f => !reached.has(f)).sort(), ['js/timeline.js', 'js/worklet.js']);
 });

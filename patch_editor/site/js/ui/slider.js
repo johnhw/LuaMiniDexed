@@ -27,7 +27,8 @@
 //                    the state holds that is none of them (a table, a name
 //                    a script gave) shows as "custom", which is not offered
 //   format           how to show it: a name in formats.js ("pan": L 20,
-//                    C, R 20), or a function (value, get)
+//                    C, R 20), or a function (value, get); undefined from
+//                    it: as with none
 //   get              get(path) for the format: another value it reads
 //   depends          the state's paths of those, to show it again when
 //                    they change
@@ -111,7 +112,8 @@ export function slider(spec, state, path) {
 
 	function format(n) {
 		if (choices) return n < 0 ? Custom : pretty(choices[n]);
-		if (shownAs) return shownAs(n, spec.get);
+		const shown = shownAs?.(n, spec.get);
+		if (shown !== undefined) return shown;
 		let text, unit = spec.unit ?? '';
 		if (log) {
 			let x = n;

@@ -1,0 +1,72 @@
+// The live page's side (js/remote.js) with a real MiniDexed: Web MIDI faked over
+// the UDP that tests/usbmididev.py (or tests/hw/midibridge.py) hands to it. What it has,
+// each parameter made into a control, a TG watched, a value set and heard of, a voice picked.
+// Not one of run.sh's: tests/run-remote.sh runs it.
+//
+//   node patch_editor/tests/live-pi.mjs PORT LISTEN
+
+import assert from 'node:assert/strict';
+import dgram from 'node:dgram';
+import { readFileSync } from 'node:fs';
+import { piProtocol } from '../site/js/topi.js';
+import { connectSynth, parameters, sliderSpec } from '../site/js/remote.js';
+
+const [port, listen] = process.argv.slice(2).map(Number);
+const udp = dgram.createSocket('udp4');
+await new Promise(r => udp.bind(listen, '127.0.0.1', r));
+const listeners = new Set();
+let got = null;
+udp.on('message', data => {
+	for (const b of data) {
+		if (b === 0xF0) got = [];
+		if (!got) continue;
+		got.push(b);
+		if (b === 0xF7) {
+			for (const fn of listeners) fn({ data: Uint8Array.from(got) });
+			got = null;
+		}
+	}
+});
+const Pi = piProtocol(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')).sysex);
+const sender = Pi.createSender({ request: async () => ({
+	outputs: new Map([[1, { name: 'Pi', send: m => udp.send(Uint8Array.from(m), port, '127.0.0.1') }]]),
+	inputs: new Map([[1, { addEventListener: (_, fn) => listeners.add(fn), removeEventListener: (_, fn) => listeners.delete(fn) }]]),
+}) });
+await sender.open();
+
+const begun = Date.now();
+const synth = await connectSynth(Pi, sender, 'Pi');
+const d = synth.description;
+console.log(`live: ${d.core.label}, ${d.groups.length} groups, ${Date.now() - begun} ms`);
+const rows = parameters(d, 1).flatMap(g => g.rows);
+for (const r of rows) {
+	const spec = sliderSpec(r, d.lists);
+	assert.ok(spec ? spec.choices ? spec.choices.length > 1 : spec.min < spec.max && spec.step > 0 : r.kind === 'string', r.name);
+}
+const wait = async (done, what, ms = 20000) => {
+	const end = Date.now() + ms;
+	while (!done()) {
+		assert.ok(Date.now() < end, what);
+		await new Promise(r => setTimeout(r, 5));
+	}
+};
+const values = {}, texts = {};
+await synth.watch(['tg1.', 'reverb.'], a => { Object.assign(values, a.values); Object.assign(texts, a.texts); });
+const mine = rows.filter(r => /^(tg1|reverb)\./.test(r.name)).map(r => r.name);
+const from = Date.now();
+await wait(() => mine.every(name => name in values), 'every value watched');
+console.log(`live: ${mine.length} values, ${Date.now() - from} ms`);
+const pan = (await synth.set(['tg1.pan', values['tg1.pan'] === 30 ? 40 : 30])).values['tg1.pan'];
+assert.ok(pan === 30 || pan === 40);
+const { voices } = await synth.bank(values['tg1.bank']);
+const voice = values['tg1.voice'] === 2 ? 3 : 2;
+delete values['tg1.voice_name'];
+await synth.set(['tg1.voice', voice]);
+await wait(() => values['tg1.voice_name'] === voices[voice - 1], 'the voice picked, by name');
+const reply = Date.now();
+for (let i = 0; i < 20; i++) await synth.set(['tg1.volume', 80 + i]);
+console.log(`live: a set and its answer, ${(Date.now() - reply) / 20} ms`);
+await synth.set(['tg1.volume', 100]);
+await synth.close();
+udp.close();
+console.log('live: PASS');

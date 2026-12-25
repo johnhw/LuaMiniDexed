@@ -7,10 +7,13 @@
 //
 // A path is the keys from the root, joined by dots: "tg.0.voice_data.ops.3.level".
 //
-//   const s = createState(root)
+//   const s = createState(root)          { flat: true }: a path is one key
+//                          of root, dots and all ("tg1.voice", "tg1.voice.lfo.speed")
 //   s.get(path)            s.set(path, value)
+//   s.put(path, value)     set from elsewhere (the Pi): heard, but no step
 //   s.begin(label) ... s.end()
 //   s.undo()  s.redo()     s.canUndo()  s.canRedo()
+//   s.forget()             nothing to undo or redo any more
 //   s.watch(path, fn)      fn(value, path) after each change of path;
 //                          watch('*', fn) hears every change
 //                          (both return a function that stops the watching)
@@ -19,18 +22,18 @@ import { at, put as putAt } from './util.js';
 
 const Limit = 1000;			// undo steps kept
 
-export function createState(root, { limit = Limit } = {}) {
+export function createState(root, { limit = Limit, flat = false } = {}) {
 	const undos = [], redos = [];
 	const watchers = new Map();
 	let group = null, depth = 0;	// group: { label, changes, by: path -> its change }
 
-	const get = path => at(root, path);	// (making nothing on the way)
+	const get = path => (flat ? root[path] : at(root, path));	// (making nothing on the way)
 	function tell(path, value) {
 		for (const fn of watchers.get(path) ?? []) fn(value, path);
 		for (const fn of watchers.get('*') ?? []) fn(value, path);
 	}
 	function put(path, value) {
-		putAt(root, path, value);
+		if (flat) root[path] = value; else putAt(root, path, value);
 		tell(path, value);
 	}
 	function record(step) {
@@ -89,8 +92,13 @@ export function createState(root, { limit = Limit } = {}) {
 		return () => watchers.get(path).delete(fn);
 	}
 
+	function forget() {
+		undos.length = redos.length = 0;
+		tell('#history', null);
+	}
+
 	return {
-		root, get, set, begin, end, undo, redo, watch,
+		root, get, set, put, forget, begin, end, undo, redo, watch,
 		canUndo: () => undos.length > 0,
 		canRedo: () => redos.length > 0,
 		history: () => undos,		// the steps undo takes, oldest first

@@ -1,0 +1,58 @@
+/* The live page (live.html): its header and tabs, as the editor's, and the
+   groups in as many columns as the window has room for. */
+
+body { margin: 0; padding: 14px 24px 24px; }
+header { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 10px; }
+h1 { font-size: 14px; font-weight: 700; margin: 0; flex-basis: 100%; }
+.hrow { flex-basis: 100%; display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; }
+.hrow .grp { display: flex; gap: var(--gap); align-items: center; }
+.hrow .right { margin-left: auto; }
+.hrow a { color: inherit; }
+#out { width: 200px; }
+#volume { width: 130px; }
+#status { color: var(--ink-dim); }
+#status.bad { color: var(--bad); }
+.about { max-width: 640px; line-height: 1.5; }
+
+button {
+	height: var(--slider-height);
+	padding: 0 14px;
+	border: none;
+	border-radius: var(--radius);
+	background: var(--slider-ground);
+	color: var(--ink);
+	font: inherit;
+	cursor: pointer;
+}
+button:hover { background: var(--slider-hover); }
+button:disabled { color: var(--ink-dim); cursor: default; }
+
+nav { display: flex; gap: 3px; flex-wrap: wrap; align-items: flex-end; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+nav:empty { display: none; }
+.tablabel {
+	padding: 5px 8px 6px 10px;
+	min-width: 92px;
+	border-radius: var(--radius) var(--radius) 0 0;
+	background: var(--slider-ground);
+	color: var(--ink-dim);
+	cursor: pointer;
+	user-select: none;
+	margin-bottom: -1px;
+	border: 1px solid transparent;
+}
+.tablabel:hover { background: var(--slider-hover); }
+.tablabel.on { background: var(--panel); color: var(--ink); border-color: var(--line); border-bottom-color: var(--panel); }
+.tablabel:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
+.tablabel .voice { min-height: 1.4em; font-size: 10px; font-weight: 700; color: var(--ink); white-space: pre; max-width: 130px; overflow: hidden; text-overflow: ellipsis; }
+
+.tab { display: block; }
+.tab .area { --cols: auto-fill; margin-bottom: var(--pad); align-items: start; }
+.pickers { display: flex; flex-direction: column; gap: var(--gap); }
+main { overflow-x: clip; }
+main[inert] { opacity: 0.5; }
+
+@media (max-width: 600px) {
+	body { padding: 10px; }
+	:root { --group-width: 100%; }
+	.tab .area { --cols: 1; }
+}

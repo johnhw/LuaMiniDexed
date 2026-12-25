@@ -116,7 +116,9 @@ done; the commit says how. How things came to be is in `history.md`.
 - **The editor keeps only what it knows.** The Pi's saves keep what is not understood (`kept.lua`); the
   editor drops it from what it opens, with a warning: a newer version's settings, a script's waves.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor:** a live link to the Pi; playing key curves and scripts' algorithms.
+- **The editor:** playing key curves and scripts' algorithms.
+- **The live page** (`live.html`): the DX7's envelopes and algorithm drawn, as the editor has them; the matrix and the
+  performance's name; a voice stored in a bank from there.
 - **The screen:** designs from REXPaint (`tools/rex2lua.py`: a `.xp` is gzip, an int32
   version, the layer count, then each layer's width, height, and cells by column: uint32
   glyph, RGB, RGB); a font from the card; Tab completion in the console; a log line's file

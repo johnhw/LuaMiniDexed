@@ -54,6 +54,7 @@
 	#status { color: var(--ink-dim); }
 	#unsaved { color: var(--bad); font-weight: 700; }
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
+	#livepage { color: inherit; padding: 0 4px; }
 	#sound.on { background: var(--slider-fill); }
 	.hrow { flex-basis: 100%; display: flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; }
 	.hrow .grp { display: flex; gap: var(--gap); align-items: center; }
@@ -171,6 +172,7 @@
 		<button id="perfexport" title="This performance, as a performance file (JSON)">Export…</button>
 		<button id="bankexport" title="The TGs' voices, as a DX7 bank (.syx; INIT VOICE for the rest)">Export bank…</button>
 		<button id="topi" title="A Pi connected to this computer over MIDI: send it this performance (it plays there at once) or a script, or get its performance">Pi over MIDI…</button>
+		<a id="livepage" href="live.html" title="The synth on the Pi as it is now, changed as it plays (this edit stays here)">Live</a>
 		</span>
 		<span class="grp">
 		<button id="undo" title="Ctrl+Z">Undo</button>

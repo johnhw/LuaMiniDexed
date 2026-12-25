@@ -14,6 +14,14 @@
 //   F0 7D 4D 44 09 seq(2) F7                 READ a piece of it, answered
 //                                            7E 09 seq(2) data (as DATA)
 //
+//   F0 7D 4D 44 08 what ... F7               GET of another text: 1, what the
+//                                            synth has; 2 bank(3), its voices
+//   F0 7D 4D 44 0B number(2) text F7         ASK: values asked for, set or
+//                                            watched by name (remote.js; the
+//                                            Pi's remote.lua), as JSON in
+//                                            ASCII; answered 7E 0B number(2)
+//                                            text
+//
 // and the Pi answers each with F0 7D 4D 44 7F command status seq(2) F7
 // (but a GET or READ that is done, with its data). Each message waits for
 // its answer, so a slow link (a 31250 baud MIDI cable) is not overrun.
@@ -48,6 +56,15 @@
 //                         .status, the Pi's, if it answered so: Status.
 //                         store_failed, played but not saved)
 //   await s.fetch(output, progress)   the Pi's performance: the file's text
+//   const link = await s.connect(output)     to talk as long as it takes:
+//     await link.ask(message, ms, match)     its answer (that match(answer) says
+//                         is); an error is thrown, with .silent if none came
+//     await link.text(what, more, progress)  a GET's text (what: p.What's; more:
+//                         the bytes that follow it), read and checked
+//     await link.request(number, what, ms)   an ASK's answer, parsed
+//     link.onTold(number, answer)            an answer nobody waits for: what a
+//                         watch tells
+//     link.close()
 //   s.onChange            called when devices come and go
 
 const Chunk = 256;			// bytes a DATA message carries (the Pi takes any)
@@ -98,6 +115,7 @@ export function unpack(data) {
 export function piProtocol(sysex) {
 	const Header = sysex.header, C = sysex.commands, Status = sysex.status;
 	const MaxName = sysex.max_name, MaxScriptName = sysex.max_script_name;
+	const What = sysex.texts;		// (what a GET asks for, by name)
 	const statusName = new Map(Object.entries(Status).map(([k, v]) => [v, k]));
 	const message = status => Messages[statusName.get(status)] ?? `the Pi answered ${status}`;
 
@@ -144,6 +162,13 @@ export function piProtocol(sysex) {
 		return { command: data[5], body: data.subarray(6, data.length - 1) };
 	}
 
+	// A request by name, number its own (14 bits), and an answer's text; and the
+	// number an answer to one has
+	const askMessage = (number, what) => new Uint8Array([...Header, C.ask, ...num(number, 2),
+		...[...JSON.stringify(what).replace(/[\u0080-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)].map(c => c.charCodeAt(0)), 0xF7]);
+	const parsed = body => JSON.parse(String.fromCharCode(...body.subarray(2)));
+	const numberOf = r => (r.body ? r.body[0] | (r.body[1] << 7) : r.seq);
+
 	function createSender({ request, timeout = 3000, endTimeout = 10000 } = {}) {
 		request ??= globalThis.navigator?.requestMIDIAccess?.bind(globalThis.navigator);
 		let access = null;
@@ -163,49 +188,59 @@ export function piProtocol(sysex) {
 			}
 			list();
 		};
-		// Talks to the Pi on outputName: fn(ask), where ask(message, ms) is
-		// the Pi's answer, { status } or { body } (a GET's or READ's data),
-		// and throws if none comes or it is not ok
-		async function talk(outputName, fn) {
+		s.connect = async outputName => {
 			const output = access && [...access.outputs.values()].find(o => (o.name || 'MIDI output') === outputName);
 			if (!output) throw new Error(`no MIDI output ${outputName}`);
 			const inputs = [...access.inputs.values()];
-			let waiting = null;		// { command, resolve }
+			const waiting = new Set();	// { match, resolve }
+			const link = { onTold: () => {} };
 			const listen = e => {
-				if (!waiting) return;
 				const r = readReply(e.data) ?? readAnswer(e.data);
-				if (r && r.command === waiting.command) waiting.resolve(r);
+				if (!r) return;
+				for (const w of waiting) if (w.match(r)) return w.resolve(r);
+				if (r.command === C.ask && r.body) link.onTold(numberOf(r), parsed(r.body));
 			};
 			await Promise.all(inputs.map(i => i.open?.()));	// (a listener alone does not open a port)
 			for (const i of inputs) i.addEventListener('midimessage', listen);
-			const ask = async (m, ms) => {
+			link.close = () => { for (const i of inputs) i.removeEventListener('midimessage', listen); };
+			link.ask = async (m, ms = timeout, match = r => r.command === m[4]) => {
+				let w;
 				const r = await new Promise(resolve => {
 					const timer = setTimeout(() => resolve(null), ms);
-					waiting = { command: m[4], resolve: r => { clearTimeout(timer); resolve(r); } };
+					w = { match, resolve: r => { clearTimeout(timer); resolve(r); } };
+					waiting.add(w);
 					output.send(m);
-				});
-				waiting = null;
-				if (!r) throw new Error(inputs.length
+				}).finally(() => waiting.delete(w));
+				if (!r) throw Object.assign(new Error(inputs.length
 					? `no answer from the Pi on ${outputName} (it must be connected both ways: its answers come back on a MIDI input)`
-					: 'no MIDI inputs: the Pi\'s answers cannot be heard');
+					: 'no MIDI inputs: the Pi\'s answers cannot be heard'), { silent: true });
 				if (r.status)
 					throw Object.assign(new Error(message(r.status)), { status: r.status });
 				return r;
 			};
+			link.request = async (number, what, ms) => parsed((await link.ask(askMessage(number, what), ms,
+				r => r.command === C.ask && numberOf(r) === number)).body);
+			link.text = (what, more, progress) => text(link.ask, what, more, progress);
+			return link;
+		};
+		// fn(ask) with a link to outputName, closed after
+		async function talk(outputName, fn) {
+			const link = await s.connect(outputName);
 			try {
-				return await fn(ask);
+				return await fn(link);
 			} finally {
-				for (const i of inputs) i.removeEventListener('midimessage', listen);
+				link.close();
 			}
 		}
-		s.send = (outputName, messages, progress = () => {}) => talk(outputName, async ask => {
+		s.send = (outputName, messages, progress = () => {}) => talk(outputName, async ({ ask }) => {
 			for (let n = 0; n < messages.length; n++) {
 				await ask(messages[n], n === messages.length - 1 ? endTimeout : timeout);
 				progress(n + 1, messages.length);
 			}
 		});
-		s.fetch = (outputName, progress = () => {}) => talk(outputName, async ask => {
-			const head = (await ask(new Uint8Array([...Header, C.get, 0, 0xF7]), endTimeout)).body;
+		s.fetch = (outputName, progress) => talk(outputName, link => link.text(What.performance, [], progress));
+		async function text(ask, what, more = [], progress = () => {}) {
+			const head = (await ask(new Uint8Array([...Header, C.get, what, ...more, 0xF7]), endTimeout)).body;
 			if (!head || head.length < 8) throw new Error('the Pi\'s answer was not understood');
 			const size = number(head, 3), hash = number(head.subarray(3), 5);
 			const parts = [];
@@ -223,10 +258,10 @@ export function piProtocol(sysex) {
 			for (const p of parts) { bytes.set(p, at); at += p.length; }
 			if (got !== size || fnv1a(bytes) !== hash) throw new Error('the performance arrived damaged (try again)');
 			return new TextDecoder().decode(bytes);
-		});
+		}
 		return s;
 	}
 
-	return { Status, MaxName, MaxScriptName, MaxScript: sysex.max_script, MaxPerformance: sysex.max_performance,
-		piName, perfMessages, scriptName, scriptMessages, readReply, readAnswer, createSender };
+	return { Status, What, MaxName, MaxScriptName, MaxScript: sysex.max_script, MaxPerformance: sysex.max_performance,
+		piName, perfMessages, scriptName, scriptMessages, askMessage, readReply, readAnswer, createSender };
 }

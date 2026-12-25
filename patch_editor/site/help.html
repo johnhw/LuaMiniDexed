@@ -1,7 +1,7 @@
 <!-- Made by tools/md2html.py from patch_editor.md: do not edit. -->
 <h1 id="the-patch-editor">The patch editor</h1>
 <p>The patch editor edits a whole MiniDexed performance in a web browser: every TG's voice and settings, and the effects. It runs the Pi's own sound engine (compiled to WebAssembly), so what you hear while you edit is what the Pi plays. When you are done, you send the performance to the Pi over MIDI, or export it as a file and copy it there.</p>
-<p>The editor does not follow the Pi as you edit: a performance goes across when you send it (<strong>Send to Pi…</strong>), or as a file on the SD card or over FTP.</p>
+<p>The editor does not follow the Pi as you edit: a performance goes across when you send it (<strong>Pi over MIDI…</strong>), or as a file on the SD card or over FTP. To change the Pi's sound itself as it plays, open the <a href="#the-live-page">live page</a>.</p>
 <h2 id="starting">Starting</h2>
 <p>The editor is in each release's <code>MiniDexed-VERSION-editor.zip</code> (and in the files zip), as the folder <code>patch_editor</code>. A browser can't open it straight from the disk, so it comes with a small launcher. With Python 3 installed, run:</p>
 <pre><code>python3 patch_editor/serve.py</code></pre>
@@ -148,6 +148,19 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 </li></ul>
 <p>The Pi takes all of this as it takes scripts over SysEx: <code>lua.script_sysex = false</code> refuses it, and from network MIDI only <code>lua.script_sysex_network = true</code> accepts it. From a command line, <code>tools/lua-sysex.py</code> does the same: <code>perf FILE.json --port NAME [--store]</code>, <code>get --port NAME [-o FILE.json]</code> and <code>load FILE.lua --port NAME [--store | --library]</code>.</p>
 <p><strong>Scripts</strong> (the Performance tab) names the scripts the performance needs, apart by spaces: <code>arpeggio autochord</code>. The Pi loads them with the performance and unloads them when the next performance doesn't name them, so a sound that is "this voice with this arpeggio" is one performance. A release's card has the example scripts in <code>lua/library</code>. The editor itself doesn't run scripts: here the field is only kept with the performance.</p>
+<h3 id="the-live-page">The live page</h3>
+<p><strong>Live</strong> (the header, or <code>live.html</code>) shows the synth on the Pi as it is at this moment, and changes it: what you move is heard on the Pi at once, and what changes there (its knobs and menus, a CC, a script) moves here. Pick the Pi's MIDI output and press <strong>Connect</strong>; as above, it must be connected both ways.</p>
+<ul><li>
+The page asks the Pi what it has, so it shows the parameters of whatever synth is in its kernel, not only the DX7's, with your own labels and ranges (<code>synth.params</code> in <code>minidexed.lua</code>). It needs a LuaMiniDexed newer than 1.6.
+</li><li>
+There is a tab for each TG, with its voice, picked by bank and name, and its settings; and one for the effects. The controls work as the editor's do. Each value reads as on the Pi's menus.
+</li><li>
+<strong>Undo</strong> takes back what was changed here, until another voice is loaded. The Pi's own undo takes it back too.
+</li><li>
+It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it with <strong>Get the Pi's</strong> in the editor.
+</li><li>
+With a MIDI cable (not USB), what changes on the Pi may take a second or two to show, and a tab about 10 s to fill.
+</li></ul>
 <p><strong>To the Pi, as a file:</strong> export the performance, and copy the <code>.json</code> file into a performance bank on the card, for example <code>performance/001_Bank/000010_My Pad.json</code> (the number sets its place in the bank). It is listed and loads like any other performance. You can copy it with the card in a computer, or over FTP while the Pi runs (with <code>network.ftp = true</code>).</p>
 <p><strong>From the Pi:</strong> on the Pi, Performance → Save → Export JSON writes the current performance to <code>export/BANK_NUMBER_NAME.json</code> on the card. Import that file here. A Pi performance that names its voices by bank and number, rather than holding them, has nothing for the editor to play: export it from the Pi this way, which writes each voice into the file.</p>
 <p>The console (serial or telnet) can do the same: <code>perf export PATH</code> and <code>perf import PATH</code>, and with a TG number after the path, one TG.</p>

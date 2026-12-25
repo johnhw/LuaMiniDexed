@@ -76,6 +76,18 @@ replaces is kept and listed.
 - **Speed** (one thread of a 4 GHz i7-6700K, 16 voices a TG, every effect): 4 TGs at 17
   times real time on msfa and 8 on opl; 16 TGs at 4.9 and 2.8.
 
+## The live page
+
+`live.html` is the synth on a Pi as it is now, over MIDI: `js/live.js` makes it of what the Pi says it has
+(`js/remote.js`; the Pi's side is `src/lua/remote.lua`), so it is right for any synth core and knows no parameter.
+It has the editor's controls and themes, and none of its engine, schema or layout.
+
+- **A change goes at once,** the last value of each parameter, one request at a time: the link sets the pace.
+- **What the Pi answers is the state.** Its texts are shown for the values they were made for; until one
+  comes, the number.
+- **Only the tab shown is watched,** with the TGs' voice names. The Pi ends a watch that is not renewed.
+- **Undo is the page's own,** of what was changed here, and ends with another voice.
+
 ## Kept in step by tests
 
 | Risk | Guard |
@@ -83,6 +95,7 @@ replaces is kept and listed.
 | a setting added on the Pi | `tests/host/editor-schema.sh` fails until the schema is made again |
 | JavaScript drifting from the Lua | `tests/make-vectors.sh`, written by `tools/editor-vectors.lua` from the Pi's modules |
 | a file read differently | the same files through both readers; `tests/lua/perfjson.lua` on the Pi's side |
+| the live page and the Pi's answers | `tests/remote.test.mjs` with a small fake Pi; `tests/live-pi.mjs` with a real kernel in QEMU over USB MIDI (`tests/run-remote.sh`) |
 | the engine's code changing | the same sources, but **the built engine must be made again** (`releasing.md`) |
 | the help out of date | `help.html` is made from `docs/patch_editor.md`, and a test compares them |
 

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="icon" href="data:,">
+<title>LuaMiniDexed Live</title>
+<!-- the theme is the editor's (index.html) -->
+<script>{ let theme = 'dos'; try { theme = JSON.parse(localStorage.getItem('minidexed-editor-page'))?.theme ?? theme; } catch (e) { /* none kept */ } document.documentElement.dataset.theme = theme; }</script>
+<link rel="modulepreload" href="js/live.js">
+<link rel="modulepreload" href="js/names.js">
+<link rel="modulepreload" href="js/remote.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/topi.js">
+<link rel="modulepreload" href="js/ui/expr.js">
+<link rel="modulepreload" href="js/ui/field.js">
+<link rel="modulepreload" href="js/ui/formats.js">
+<link rel="modulepreload" href="js/ui/slider.js">
+<link rel="modulepreload" href="js/ui/tip.js">
+<link rel="modulepreload" href="js/util.js">
+<link rel="stylesheet" href="css/theme.css">
+<link rel="stylesheet" href="css/controls.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/widgets.css">
+<link rel="stylesheet" href="css/themes.css">
+<link rel="stylesheet" href="css/live.css">
+</head>
+<body>
+<header>
+	<h1>LuaMiniDexed Live</h1>
+	<div class="hrow">
+		<span class="grp">
+		<select id="out" class="pick" aria-label="MIDI out" title="The Pi's MIDI output on this computer. It must be connected both ways"></select>
+		<button id="connect" title="Ask the synth on it what it has. The browser asks for MIDI with SysEx first">Connect</button>
+		</span>
+		<span class="grp">
+		<button id="undo" title="Ctrl+Z: a change made here" disabled>Undo</button>
+		<button id="redo" title="Ctrl+Shift+Z or Ctrl+Y" disabled>Redo</button>
+		</span>
+		<div id="volume"></div>
+		<span id="status" role="status"></span>
+		<a class="right" href="index.html">Patch editor</a>
+	</div>
+</header>
+<nav id="tabs" role="tablist"></nav>
+<main id="page">
+	<p class="about">The synth on a Pi running LuaMiniDexed, as it is now: whatever synth it has, its own parameters.
+	What you change here is heard there at once, and what changes there shows here. Nothing is kept
+	by this page: save the performance on the Pi, or get it with the patch editor.</p>
+</main>
+<script type="module" src="js/live.js"></script>
+</body>
+</html>

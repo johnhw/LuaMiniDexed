@@ -138,7 +138,7 @@ step "patch editor"
 python3 "$CLONE/tools/md2html.py" --check \
 	"$CLONE/docs/patch_editor.md" "$CLONE/patch_editor/site/help.html" ||
 	{ echo "package-release.sh: run tools/md2html.py and commit help.html" >&2; exit 1; }
-for f in index.html engine.mjs engine.wasm schema.json layout.json help.html; do
+for f in index.html live.html engine.mjs engine.wasm schema.json layout.json help.html; do
 	[ -s "$CLONE/patch_editor/site/$f" ] || { echo "package-release.sh: patch_editor/site/$f missing" >&2; exit 1; }
 done
 mkdir -p "$STAGE/patch_editor"

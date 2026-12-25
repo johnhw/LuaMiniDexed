@@ -7,7 +7,8 @@ plays. When you are done, you send the performance to the Pi over MIDI, or
 export it as a file and copy it there.
 
 The editor does not follow the Pi as you edit: a performance goes across
-when you send it (**Send to Pi…**), or as a file on the SD card or over FTP.
+when you send it (**Pi over MIDI…**), or as a file on the SD card or over FTP.
+To change the Pi's sound itself as it plays, open the [live page](#the-live-page).
 
 ## Starting
 
@@ -357,6 +358,25 @@ and unloads them when the next performance doesn't name them, so a sound
 that is "this voice with this arpeggio" is one performance. A release's card
 has the example scripts in `lua/library`. The editor itself doesn't run
 scripts: here the field is only kept with the performance.
+
+### The live page
+
+**Live** (the header, or `live.html`) shows the synth on the Pi as it is at this moment, and changes it: what you
+move is heard on the Pi at once, and what changes there (its knobs and menus, a CC,
+a script) moves here. Pick the Pi's MIDI output and press **Connect**; as above, it must be
+connected both ways.
+
+- The page asks the Pi what it has, so it shows the parameters of whatever synth is in its
+  kernel, not only the DX7's, with your own labels and ranges (`synth.params` in
+  `minidexed.lua`). It needs a LuaMiniDexed newer than 1.6.
+- There is a tab for each TG, with its voice, picked by bank and name, and its settings; and one for the
+  effects. The controls work as the editor's do. Each value reads as on the Pi's menus.
+- **Undo** takes back what was changed here, until another voice is loaded. The Pi's own undo takes
+  it back too.
+- It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it
+  with **Get the Pi's** in the editor.
+- With a MIDI cable (not USB), what changes on the Pi may take a second or two to show, and
+  a tab about 10 s to fill.
 
 **To the Pi, as a file:** export the performance, and copy the `.json` file into a
 performance bank on the card, for example
