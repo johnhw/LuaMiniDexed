@@ -6,7 +6,8 @@
 -- Additions to the lfs API: lfs.entries(path) iterates over names and their
 -- attributes in one pass, and attribute tables have the FAT attribute bits
 -- (attrib) and the 8.3 name (altname, "" if the same as the name);
--- lfs.each(path, fn) calls fn(name, attributes) for each entry, and says if the card failed;
+-- lfs.each(path, fn [, pause]) calls fn(name, attributes) for each entry, and says if the card failed
+-- (pause: called between the parts of a large folder);
 -- lfs.mkdirs(path) makes a directory and those above it that are missing;
 -- lfs.replace(tmp, path) puts the file tmp in place of path, or of none
 -- (datafile.replace), so that a power cut leaves one or the other;
@@ -119,6 +120,8 @@ end
 
 local M = {}
 
+M.Some = 64                     -- a folder's entries read at once, if a pause is asked for (M.each)
+
 local info = ffi.new("md_fileinfo")
 
 -- FatFs error codes (FRESULT), for error messages
@@ -178,7 +181,8 @@ end
 -- (C++ has only a few). If the card fails part way, the loop has the entries
 -- read until then, and an error at its end: that they are all there is would
 -- not be true.
-local function iterate(path, what)
+-- pause: called after every M.Some of them (a coroutine may yield in it)
+local function iterate(path, what, pause)
   local handle = native.md_fs_dir_open(path)
   if handle < 0 then
     error(("cannot open directory %s"):format(path), 2)
@@ -190,6 +194,7 @@ local function iterate(path, what)
     r = native.md_fs_dir_next(handle, entry)
     while r == 1 do
       list[#list + 1] = { what(entry) }
+      if pause and #list % M.Some == 0 then pause() end
       r = native.md_fs_dir_next(handle, entry)
     end
   end)
@@ -210,15 +215,16 @@ function M.dir(path)
 end
 
 -- lfs.entries(path): iterator over name, attributes for each entry
-function M.entries(path)
-  return iterate(path, function(e) return ffi.string(e.name), attributes_of(e) end)
+function M.entries(path, pause)
+  return iterate(path, function(e) return ffi.string(e.name), attributes_of(e) end, pause)
 end
 
 -- lfs.each(path, fn): fn(name, attributes) for each entry; true, or nil and
--- why: a card error, before or after some of them (or fn's own)
-function M.each(path, fn)
+-- why: a card error, before or after some of them (or fn's own). pause: a large folder's
+-- (thousands of files) entries read a part at a time: called between the parts
+function M.each(path, fn, pause)
   local ok, err = pcall(function()
-    for name, attrs in M.entries(path) do fn(name, attrs) end
+    for name, attrs in M.entries(path, pause) do fn(name, attrs) end
   end)
   if not ok then return nil, err end
   return true

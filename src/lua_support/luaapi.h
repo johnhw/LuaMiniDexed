@@ -295,6 +295,9 @@ extern "C"
 	X (int, md_fs_dir_next, (int nHandle, md_fileinfo *pInfo))	\
 	X (void, md_fs_dir_close, (int nHandle))			\
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
+	/* What was deflated (a file in a zip: lua/zipfile.lua) into pOut: */ \
+	/* the bytes written, or -1: damaged, or over nOutSize */	\
+	X (int, md_inflate, (void *pOut, unsigned nOutSize, const void *pIn, unsigned nInSize)) \
 	/* A USB drive's volume ("USB:", "USB2:", "USB3:": umsd1-3) mounted */ \
 	/* (bMount; 1 if it is already) or let go (after it is taken out): */ \
 	/* 1, or -FRESULT (-16, FR_LOCKED: a task is using it: try again) */ \

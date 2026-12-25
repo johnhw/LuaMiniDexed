@@ -92,6 +92,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `synth.note_on(tg, note, vel)`, `synth.note_off(tg, note)`, `synth.silence(tg)` | Plays one TG, whatever its channel |
 | `synth.voice_update(tg, voice, ext)` | Changes the voice's bytes that differ, the notes playing on |
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
+| `synth.keep_voice(tg)` | The TG's voice into the first free place of the favourites: its bank and number |
+| `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` (`library.lua` has the rest) |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |
 | `expression.note_gain(tg, note, gain)`, `expression.note_pitch(tg, note, semitones)` | One playing note's level and pitch |

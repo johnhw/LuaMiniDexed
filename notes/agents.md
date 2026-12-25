@@ -167,6 +167,9 @@ If the repository is on a Windows drive or in Dropbox (`build.md`, Where to buil
 
 - Edit and commit in a Linux clone, and fetch from it. There is no kernel, submodule or `luajit` in
   the Windows tree.
+- **The Windows tree's `.git` is synced too.** A merge into it seconds before the user committed on another
+  computer put the merge's files under their message. Bring work in once a stage, say when, and look at `git status -sb` and
+  the last commits first.
 - "Permission denied" on a rename, an index or a pack is the sync's lock: try again. Leave another
   program's `index.lock` alone until you know that nothing is running.
 - Don't pipe a script into bash (`tr -d '\r' < x.sh | bash`): most find the repository from `$0`.
@@ -179,6 +182,7 @@ If the repository is on a Windows drive or in Dropbox (`build.md`, Where to buil
   kills it, the second waits for ever (six such loops once ran for hours). Use the PID, or wait for
   a line in a log.
 - **Every wait has an end.** QEMU runs go under `-t` or `timeout -k 5`.
+- **A command that reads its input waits for ever:** `cat > FILE` with nothing piped in held up a build for ten minutes.
 - **Edit scripts must assert.** A Python or `sed` replacement that matches nothing says nothing.
   Check that the text occurs exactly once, write only if all did, and read the file before opening
   it for writing: `open(p, "w").write(f(open(p).read()))` empties it.

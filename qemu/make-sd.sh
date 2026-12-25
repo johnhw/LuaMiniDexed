@@ -116,6 +116,9 @@ copy_ordered "$OUT/voicetests"
 if [ "${SD_VOICES:-test}" = test ]; then
 	copy_ordered "$OUT/voicetests" test/
 fi
+# A library of voices, zips and all, for "test library" (not where the menus' is)
+rm -rf "$OUT/library" && python3 "$REPO/tests/host/library/make-files.py" "$OUT/library"
+mcopy -s -i "$MT" "$OUT/library/sysex/library" ::/test/
 mmd -i "$MT" ::/test/cmd
 mcopy -i "$MT" "$REPO"/tests/cmd/*.cmd ::/test/cmd/	# for "run cmd/NAME.cmd"
 python3 "$REPO/tests/gen-midi-tests.py" "$OUT/midi-body.cmd"

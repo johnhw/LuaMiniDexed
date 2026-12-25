@@ -9,6 +9,7 @@
 -- card whose names begin with notelag (large ones) are read as the notes play.
 -- It changes voices and plays: reset afterwards.
 local ffi, config, json = require "ffi", require "config", require "json"
+local hooks = require "hooks"
 local main, midi, native = require "main", require "midi", require "native"
 local performance, remote, sched = require "performance", require "remote", require "sched"
 local scripts = require "scripts"
@@ -48,6 +49,17 @@ local Tests = {
     remote.ask("ttyS1", 0, 1, json.encode { watch = all, text = true, seconds = 3 })
   end },
 }
+if synth.library then                   -- (what is in SD:/sysex/library: again each time)
+  Tests[#Tests + 1] = { "the library of voices read", 8, 500, function()
+    local L = synth.library()
+    if L.ready() then hooks.run("file.changed", "SD:/sysex/library/x.syx", "write") end
+    L.open()
+  end }
+  Tests[#Tests + 1] = { "voices of the library played in turn", 5, 100, function(n)
+    local L = synth.library()
+    if L.count() > 0 then L.play(1, (n * 1999) % L.count() + 1) end
+  end }
+end
 for i = 1, math.min(2, #fonts) do       -- (in turn, with others between: read again each time)
   Tests[#Tests + 1] = { "a large soundfont read: " .. synth.bank_name(fonts[i]), 9, 20000, function()
     synth.load_bank_voice(tgs, fonts[i], 1)

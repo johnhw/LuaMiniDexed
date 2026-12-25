@@ -23,6 +23,7 @@
 #include "luaapi.h"
 #include "trace.h"
 #include "luaengine.h"
+#include "inflate.h"
 #include "net/ftpworker.h"
 #include "net/telnet.h"
 #include <circle/device.h>
@@ -757,6 +758,13 @@ void md_fs_dir_close (int nHandle)
 		f_closedir (&s_Dirs[nHandle]);
 		s_bDirOpen[nHandle] = false;
 	}
+}
+
+int md_inflate (void *pOut, unsigned nOutSize, const void *pIn, unsigned nInSize)
+{
+	if (pOut == 0 || pIn == 0) return -1;
+	long nResult = Inflate (pOut, nOutSize, pIn, nInSize);
+	return nResult < 0 ? -1 : (int) nResult;
 }
 
 // Returns 1 and the file's information, or 0 if it does not exist

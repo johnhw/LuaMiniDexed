@@ -199,7 +199,7 @@ Use it [online](https://johnhw.github.io/patch_editor/index.html), or run your o
 
 ## Coming from MiniDexed
 
-Your `.syx` banks work as they are. What differs:
+Your `.syx` banks work as they are, and whole collections, zips too, go in `sysex/library`, to browse and search. What differs:
 
 - **The settings and performances are Lua files.** [`tools/ini2lua.py`](tools/ini2lua.py) converts your card's `.ini` files, including performances converted from the DX1, DX5, TX816, DX7II and TX802 ([MDX_Vault](https://github.com/BobanSpasic/MDX_Vault)).
 - **Pan is the right way round:** 0 is left. The original has the sides swapped, so a performance balanced by ear comes out mirrored.

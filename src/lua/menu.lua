@@ -20,6 +20,7 @@
 --   menu.go(path)            goes to an item by name: true, or nil and why
 --   menu.current()           the item shown and true, or the one highlighted
 --                            and false
+--   menu.tg()                the TG whose menus are open, else 1
 --   menu.path()              where the menus are ("/TG1/Cutoff")
 --   menu.message(l1, l2, l3 [, ms])   a short message over the menus, which go
 --                            on underneath (display.over)
@@ -697,6 +698,7 @@ function H.menu(event)
     -- nothing
   elseif event == Select then           -- push the submenu
     local chosen = at(s.current, s.selection)
+    if chosen and chosen.menu and chosen.menu.fill then chosen.menu.fill(chosen.menu) end
     if chosen and chosen.handler == H.menu and not at(chosen.menu or {}, 1) then
       return                    -- (a script's submenu with no items)
     end
@@ -1317,7 +1319,8 @@ local function show_cc_edit()
   show_edit(type(tg) == "number" and ("tg%d.%s"):format(tg, t.name) or t.path)
 end
 
--- Text entry, note limits, unison: modules of their own (lua/menu/)
+local items_to_choose           -- (below)
+-- The library, text entry, note limits, unison: modules of their own (lua/menu/)
 do
   local E = {
     s = s, screen = screen, item_name = item_name, tg = this_tg, shortcut = shortcut,
@@ -1326,10 +1329,12 @@ do
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
     note_value = note_value, noted = noted, note_whole = note_whole,
+    voices_undo = voices_undo, item = function() return (shown_where()) end,
+    items_to_choose = function() return items_to_choose() end,
     show_done = show_done, voice_state = voice_state, set_voice_state = set_voice_state,
     menu = M,
   }
-  for _, name in ipairs { "menu.text", "menu.notes", "menu.unison" } do
+  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison" } do
     require(name).install(H, E)
   end
 end
@@ -1664,6 +1669,8 @@ local function list_tg()
   if s.current == menus.tg then return s.parameter end
   return this_tg()
 end
+
+function M.tg() return list_tg() or 1 end
 
 local function perf_select_channel_on()
   return perfs.select_channel() ~= Disabled
@@ -2107,16 +2114,25 @@ end
 --     choose = fn(k): sets it (as the item's own setter would: undone as one
 --     step) or, in a list, highlights it }
 
+-- (a list may have its own: choices = fn(menu). A record may have moved = fn(k), called as
+-- the highlight goes to one, and find = fn(text): the record to choose from while that is
+-- typed, instead of those of names that hold it)
+
+function items_to_choose()
+  local l = M.list()
+  local names, ids = {}, {}
+  for _, i in ipairs(l.shown) do
+    names[#names + 1] = l.items[i].name
+    ids[#ids + 1] = i
+  end
+  return { title = l.path[#l.path] or "", names = names, current = place(ids, l.highlight),
+           choose = function(k) highlight(ids[k]) end }
+end
+
 function M.choices()
   if s.current then                     -- a list: its items
-    local l = M.list()
-    local names, ids = {}, {}
-    for _, i in ipairs(l.shown) do
-      names[#names + 1] = l.items[i].name
-      ids[#ids + 1] = i
-    end
-    return { title = l.path[#l.path] or "", names = names, current = place(ids, l.highlight),
-             choose = function(k) highlight(ids[k]) end }
+    if s.current.choices then return s.current.choices(s.current) end
+    return items_to_choose()
   end
   local it, up, tg = shown_where()
   if not it then return nil end

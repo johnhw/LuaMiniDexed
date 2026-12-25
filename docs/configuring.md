@@ -820,6 +820,7 @@ The actions:
 | Menu | `select` `back` `home` `up` `down` `press_up` `press_down` `program_up` `program_down` `bank_up` `bank_down` `tg_up` `tg_down` `menu` `menu_press` `undo` `redo` (the last change made through the menus, back or again) |
 | Menu screens | `goto:PATH`: show a menu item by its names, from Home if PATH starts with `/` (`goto:/TG1/Voice`, `goto:/TG1/Note Limits/Low`, `goto:/Effects`) |
 | Sound | `mute` `mute_on` `mute_off` `volume_up` `volume_down` `volume` `tune_up` `tune_down` `tune` `tune_reset` `panic` |
+| Voices | `voice_keep`: the voice of the TG whose menus are open (else TG 1) into the [favourites](#the-library); `voice_keep:N`: TG N's |
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
 | System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `reboot_normal` `reboot_readonly` `reboot_iron` (restart in that [mode](#read-only-and-iron), for that boot only) |
@@ -1765,7 +1766,8 @@ For a slow drift, an LFO of shape `smooth` at a low rate: `{ shape = "smooth", r
 
 Voice banks are 32-voice DX7 `.syx` files in `SD:/sysex/voice/`, in sub-folders if you
 like. A number at the start of the name sets the bank number (`000003_brass.syx` is
-bank 3).
+bank 3). Files with no number are left out, and Problems says so: they are for the
+[library](#the-library).
 
 At boot only the folder is listed. Each bank is read the first time one of its voices is
 used, so a big library does not slow the boot. A file too small to be a bank is logged at
@@ -1774,10 +1776,39 @@ skipped from then on.
 
 Ways to get voices in:
 
-- **Edit Voice → Store** saves the current voice into a bank slot.
+- **The library** (below), for collections as they come: any names, folders and zips.
+- **Edit Voice → Store** saves the current voice into a bank slot, and **Edit Voice → Keep** into
+  the first free one of your favourites.
 - **A bank dump** sent over MIDI is saved as a new bank (after the highest; never bank 1,
   the built-in one). A bank already on the card is not saved again: that bank is used.
 - **TX802 files** load as normal banks.
+
+### The library
+
+Put collections of DX7 voices in `SD:/sysex/library/`, just as you got them: `.syx` files with any
+names, in any folders, or whole `.zip` archives, which need not be unpacked. A file may hold banks,
+single voices or several of either. They have no bank numbers, so a program change does not reach
+them: you find a voice, hear it, and keep the ones you like.
+
+- **TG menu → Library** has the folders and files (a zip is a folder too). Open a file and turn: each
+  voice plays on the TG as you come to it. Empty places are passed over. Opening a file changes nothing until you turn.
+- **Library → Find:** type part of a name in Text and press Select, then turn through Found. Words are
+  looked for in the voices' names and in those of their files and folders, in any order and any case: `yamaha brass 1`. A
+  sound that is there many times, under whatever names, is found once.
+- **On the HDMI screen, Ctrl+F** anywhere in Library searches all of it as you type. The arrows play what
+  they go to, and Enter or Esc closes the list.
+- **To keep a voice,** press Select on it, or use Library → Keep. It goes into the first free place of a bank called
+  Favourites, which is made when it is first needed (and another when it is full), and the TG has it from
+  there. From then on it is a voice like any other, with a bank and a number. Edit Voice → Keep and
+  the action `voice_keep` do the same with any voice, edits and all. One kept already is not kept twice.
+
+Undo puts back the voice you had. A performance saves the voice itself, so it needs neither the library
+nor the favourites to play it.
+
+The library is read when you first open it, in the background: the notes play on, and the menu says how far it is.
+A Pi 4 takes about 2 seconds for 1,300 banks. Files that come or go over FTP are
+seen the next time you open it. Nothing is written to the card but the favourites, so it works on a
+[read-only card](#read-only-and-iron) too, except for Keep.
 
 ### Operator waves in a bank
 

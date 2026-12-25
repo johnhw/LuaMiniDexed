@@ -1,5 +1,5 @@
 -- menu/text.lua: the menus' text entry (H.text): a new performance's name,
--- or a TG's voice name. Each detent steps the character at the cursor;
+-- a TG's voice name, or what to look for in the library. Each detent steps the character at the cursor;
 -- with the button pressed, it moves the cursor. A keyboard types it
 -- (menukeys.lua) through the engine's:
 --   menu.text()   the text being entered: { text, position, size } (the
@@ -43,7 +43,17 @@ function M.install(H, E)
       title = function(tg) return "Name", "TG" .. tg end,
       initial = function(tg) return voice_name(tg) end,
     },
+    library_find = {            -- what to look for in the library (menu/library.lua)
+      invalid = {}, size = require("menu.library").TextSize,
+      title = function() return "Find", "Library" end,
+      initial = function() return E.find_text.initial() end,
+      done = function(text) return E.find_text.done(text) end,
+    },
   }
+  -- (an encoder steps through letters, figures and the marks in voices' names; any may be typed)
+  for c = 33, 126 do
+    if not string.char(c):find("[%u%d%.%-]") then TextKinds.library_find.invalid[c] = true end
+  end
 
   -- The next printable character up or down that the text may have; one
   -- outside them (a voice name may have any byte) goes to the nearest end
@@ -87,7 +97,7 @@ function M.install(H, E)
     local char = char_at(position)
 
     local typing = s.input_active == s.parameter
-    if event == "update" and typing and s.parameter == "performance_name" then
+    if event == "update" and typing and s.parameter ~= "voice_name" then
       -- a redraw while a name is typed (a performance loaded): the
       -- text kept (menu.lua clears input_active on Back and Home)
     elseif event == "update" and typing and s.parameter == "voice_name"
@@ -109,6 +119,7 @@ function M.install(H, E)
                     function(done) return perfs.save_new(name, done) end)
         return
       end
+      if kind.done then return kind.done(s.input_text) end
       -- the voice name: shown again
     elseif event == SetText then
       position = s.input_position
@@ -176,7 +187,7 @@ function M.install(H, E)
     local out = {}
     for i = 1, kind.size do
       local c = text:byte(i) or 32
-      if (c < 32 or c > 126 or kind.invalid[c]) and c ~= s.input_text:byte(i) then c = 32 end
+      if (c < 32 or c > 126 or kind.invalid[c] and not kind.done) and c ~= s.input_text:byte(i) then c = 32 end
       out[i] = string.char(c)
     end
     menu.dismiss()

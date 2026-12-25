@@ -41,6 +41,18 @@ local voice_buf, ext_buf = ffi.new("uint8_t[?]", VoiceSize), ffi.new("uint8_t[?]
 
 local function in_range(bank) return bank >= 1 and bank <= voices.MaxBank end
 
+-- A voice's extension as a sidecar has it, or nil
+local function ops_of(v, kept)
+  local ops = dx7.has_ext(v) and require("patch").ops_from_ext(v.ext) or nil
+  for _, e in ipairs(kept and kept.voice or {}) do
+    if e.fields then                    -- (a wave no script has defined, for when one has)
+      ops = ops or {}
+      keep.merge({ e }, { ops = ops })
+    end
+  end
+  return ops
+end
+
 D.banks = {
   valid = function(bank) return voices.is_valid(banks, bank) end,
   numbers = function() return voices.numbers(banks) end,
@@ -64,17 +76,14 @@ D.banks = {
 
   -- A TG's voice as voice n, in the bank's file, and its extension in the bank's sidecar
   store = function(bank, n, v, kept, tg)
-    local ops = dx7.has_ext(v) and require("patch").ops_from_ext(v.ext) or nil
-    for _, e in ipairs(kept and kept.voice or {}) do
-      if e.fields then                  -- (a wave no script has defined, for when one has)
-        ops = ops or {}
-        keep.merge({ e }, { ops = ops })
-      end
-    end
+    local ops = ops_of(v, kept)
     local ok, err = voices.store(banks, bank, n, v.bytes, ops)
     trace.write("synth", "store_voice tg=%d bank=%d voice=%d ok=%d", tg, bank, n, ok and 1 or 0)
     return ok, err
   end,
+
+  -- The same in the first free place of the favourites (voices.keep)
+  keep = function(v, kept) return voices.keep(banks, v.bytes, ops_of(v, kept)) end,
 }
 
 -- opN.amount and opN.gain, as a value set (a curve moves them in the engine)

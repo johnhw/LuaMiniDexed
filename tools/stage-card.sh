@@ -21,7 +21,8 @@
 #     tools         tools/ (ini2lua.py and schema.json), getsysex.sh
 #     boards        boards/ (the board presets, hwconfig/*.lua)
 #     library       lua/library/ (the example scripts; no Lua modules in
-#                   lua/: they are built into the kernel), pictures/
+#                   lua/: they are built into the kernel), pictures/, and
+#                   sysex/voice/ and sysex/library/, the user's
 #     performances  performance/ (Soundplantage's, from $SOUNDPLANTAGE,
 #                   default ~/build/Soundplantage, cloned there if missing;
 #                   converted to Lua) and its PDFs
@@ -142,6 +143,8 @@ if part library; then
 	mkdir -p "$DEST/lua/library" "$DEST/pictures"
 	cp "$CLONE"/examples/scripts/*.lua "$DEST/lua/library/"
 	cp "$CLONE"/examples/pictures/*.lua "$DEST/pictures/"
+	mkdir -p "$DEST/sysex/voice" "$DEST/sysex/library"
+	echo "Collections of voices, as they come: .syx files, folders, zips. TG menu, Library." > "$DEST/sysex/library/README.txt"
 fi
 if part performances; then
 	[ -d "$SOUNDPLANTAGE/performance" ] ||

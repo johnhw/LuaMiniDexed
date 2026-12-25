@@ -116,6 +116,9 @@ log on the screen, Shift+Page Up and Down change program, as Page Up and Down do
   (`.syx`, 32 voices each) into `sysex/voice/` on the card, named
   `000001_mybank.syx`, `000002_other.syx`... (the number is the bank's).
   Yamaha's banks can't be included, but many free DX7 banks are online.
+- **A whole collection of voices:** put it in `sysex/library/` as it is, zips and all. A TG's
+  menu → Library browses it by folder, finds voices by name, plays them as you turn, and Select
+  keeps one in your favourites ([The library](configuring.md#the-library)).
 - **Your own performances:** set up the TGs and effects in the menus, then
   Performance → Save: Overwrite, or New for a file of its own. When the bank is
   full, New goes to the next bank with room, and the display says which.
@@ -270,6 +273,7 @@ example scripts (`examples/`) and the source of every built-in Lua module
 | `getsysex.sh` | Fetches voice banks, on a computer |
 | `firmware/`, `wpa_supplicant.conf` | Wi-Fi: the firmware, and your network (to fill in) |
 | `sysex/voice/` | Yours: voice banks (`.syx`); none ship (`getsysex.sh` fetches some) |
+| `sysex/library/` | Yours: collections of voices, with any names, in folders or zips |
 
 ### Upgrading from an older MiniDexed
 

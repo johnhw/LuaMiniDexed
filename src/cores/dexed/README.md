@@ -27,6 +27,7 @@ can be done to a voice.
 | `dx7store` | what a voice is: its bytes, a parameter's place in them, and the engine told of a change |
 | `dx7voice` | the voice banks, and what scripts have in `synth`: a voice as bytes, waves, key curves, SysEx as bytes |
 | `dx7sysex` | Yamaha's voice, bank and parameter SysEx, the TX816's, the operators' extension's (in `midi`) |
+| `dx7library` | which voices are in a library's file, and one of them (`library`) |
 | `dx7menus` | how the voice's values show, and the filter's, overdrive's and compressor's menus (in `menu/layout`) |
 | `patch` **S** | DX7 voices as Lua tables, and back to the DX7's bytes |
 | `voices` **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |

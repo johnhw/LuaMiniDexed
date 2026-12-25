@@ -6,10 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-2. **The SysEx library.** `SD:/sysex/library/` takes `.syx` files of any name, folders and zips, apart from
-   the numbered banks. Browsed by folder, searched by name, heard on a TG as one goes, from the menus and the
-   HDMI screen. **Keep** copies a voice into a numbered favourites bank, which program changes reach.
-   To test with: the collection of upstream's discussion 456 (1,304 banks, 41,664 voices, 35,634 sounds).
 3. **Soft layers.** The edges of a TG's key range and velocity range may fade: a width and a curve for each, in the
    menus, the performance files and the patch editor. Width 0 is as before, to the sample. The gain
    goes with the note to the engine; poly aftertouch multiplies it; a note faded to nothing takes no voice.

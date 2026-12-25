@@ -14,6 +14,7 @@ STATUS=0
 card 'display.welcome="LuaMiniDexed"'
 # (no performance banks: the test card's bad ones are problems, whose
 # message at boot ends the welcome: menu.show_problems)
+mdeltree -i "$OUT/sd.img" ::/sysex/voice	# (and its files with no number)
 mdeltree -i "$OUT/sd.img" ::/performance && mmd -i "$OUT/sd.img" ::/performance
 "$TESTS/run-qemu.sh" -t 60 "$TESTS/cmd/welcome.cmd" >/dev/null || STATUS=1
 got=$(sed -n 's/^.*lua: welcome-check //p' "$OUT/welcome.log" | tr -d '\r')

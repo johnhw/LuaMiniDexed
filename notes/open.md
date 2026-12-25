@@ -32,6 +32,8 @@ done; the commit says how. How things came to be is in `history.md`.
   2026, and since has run on simulated ones only. To see: an I2C LCD at power on, after a
   `reboot`, and with its power pulled and put back (it shows again within about 2 s of the
   next change); one changed while running; the quicker drivers.
+- **The library** (the TG menu's) with an LCD and an encoder: how it reads on two lines, and what a real
+  collection is like to go through by hand.
 - **Encoders and the reset button,** and holding it, also at power on, to open a locked card.
 - **A crash, by ear** (`circle-sound-unstuck.diff`; QEMU has no sound DMA): it should go silent at
   once, on I2S, PWM and HDMI.

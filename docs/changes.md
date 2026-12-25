@@ -6,6 +6,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 ## After lua-1.6 (not released yet)
 
+- **A library for collections of voices.** Put `.syx` files of any name, folders and whole zips in `sysex/library` on the card. The TG menu's new Library browses them, finds voices by name among tens of thousands at once, and plays each as you turn to it; Select keeps the ones you like in a Favourites bank ([configuring.md](configuring.md#the-library)). Edit Voice → Keep and the action `voice_keep` keep any voice there.
+- **Large collections of voice banks:** choosing a bank from the list on the screen, or opening the live page, could hold up the notes for seconds with a thousand banks.
 - **A save keeps what this version does not understand.** Load a performance made by a newer version, or without the script or the voice bank it needs, and it plays as well as it can. Saving it used to lose the rest. Now a save puts back what the file had: settings, choices and effects it does not know, values past their range, a script's waves, voices it cannot use, and the number of a bank that is not on the card. Anything you change yourself is saved as you set it. Undo, checkpoints and JSON exports keep it too, and so does storing a voice in a bank.
 - **A wave whose script is not loaded** is in Problems, with the name of the wave: it plays as a sine until the script is there.
 - **MIDI learn** keeps a CC learnt for something that is not there now, until you learn that CC again or forget it.

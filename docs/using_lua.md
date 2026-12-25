@@ -1139,7 +1139,8 @@ target's own; MIDI learn and undo work on it as on the menus' own items.
 `menu.command_item { name = "Store", run = fn, format = fn }` makes an item that runs
 `run()` on Select; `format()` gives the line it shows.
 
-`menu.submenu_item("Echo", { item, ... })` makes a submenu of items.
+`menu.submenu_item("Echo", { item, ... })` makes a submenu of items. A list with a function `fill` is given
+its items each time it is opened: `{ fill = function(items) ... end }`.
 
 `menu.message("Echo", "Repeats", "4")` shows a short message over the menus, which go on
 underneath: a key ends it (`menu.dismiss()` from code), else its time (`menu.MessageTime`

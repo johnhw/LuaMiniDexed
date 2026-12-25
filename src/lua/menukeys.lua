@@ -38,7 +38,8 @@
 -- key: typing narrows it to the names that hold the text (any case), as a
 -- line is edited (lineedit.lua: ← → Backspace Delete, Ctrl+U W ...); ↑ ↓
 -- Page Up/Down Home End move (M.PickerSteps), Enter takes the one chosen
--- (a list's item is highlighted, a value set), Esc closes it.
+-- (a list's item is highlighted, a value set), Esc closes it. In the library
+-- (menu/library.lua) typing searches all of it, and what ↑ ↓ go to is heard.
 -- A name (a performance's, a voice's: Enter or → opens it) takes typed
 -- characters over the one at the cursor; ← → Home End move it, Backspace
 -- deletes the one before it, Delete the one at it; ↑ ↓ step it (as the
@@ -249,8 +250,21 @@ end
 
 -- The names that hold the picker's text (any case); the one at kept if it
 -- still matches, else the first (or the one now, with no text)
+local Own = { "title", "names", "current", "choose", "moved" }  -- (what a find's record has in place)
 local function filter(pk)
   local want = pk.ed.text:lower()
+  if pk.find then
+    pk.own = pk.own or {}
+    if pk.own.names == nil then for _, k in ipairs(Own) do pk.own[k] = pk[k] end end
+    local c = pk.find(pk.ed.text)
+    for _, k in ipairs(Own) do pk[k] = (c or pk.own)[k] end
+    pk.matches = c and {} or nil
+    if c then                           -- (every one of them: found already)
+      for k = 1, #pk.names do pk.matches[k] = k end
+      pk.at, pk.heard = 1, false
+      return
+    end
+  end
   local was = pk.matches and pk.matches[pk.at]
   local m, at = {}, nil
   for k, name in ipairs(pk.names) do
@@ -285,7 +299,16 @@ local function picker_key(code, mods)
   local n = #pk.matches
   local step = M.PickerSteps[code]
   if step or code == Home or code == End then
-    pk.at = util.clamp(code == Home and 1 or code == End and n or pk.at + step, 1, math.max(n, 1))
+    if pk.heard == nil then pk.heard = pk.current > 0 end
+    local was = pk.at
+    if not pk.moved or pk.heard or code == Home or code == End then
+      pk.at = util.clamp(code == Home and 1 or code == End and n or pk.at + step, 1, math.max(n, 1))
+    end
+    -- (each is heard as it is come to; the first key hears the one it is on)
+    if pk.moved and pk.matches[pk.at] and (pk.at ~= was or not pk.heard) then
+      pk.heard = true
+      pk.moved(pk.matches[pk.at])
+    end
   elseif code == Esc then
     view.picker = nil
   elseif code == Enter or code == KeypadEnter then

@@ -49,6 +49,7 @@ edit).
 | `demo` | The demo mode: a scale until the first note arrives |
 | `native` | The C functions (`src/lua_support/luaapi.h`) through FFI |
 | `lfs` | LuaFileSystem's API on the SD card |
+| `zipfile` | A zip archive's files, listed and read where they are |
 | `buildinfo` **G** | The build: its tag, commit and date (`tools/buildinfo.py`) |
 | `util` | Small shared helpers: deep copy and equality, ... |
 
@@ -61,6 +62,7 @@ edit).
 | `channels` | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
 | `synthcore` | The synth core, for the rest: its description (`core.lua`) made into what the host asks of any core |
 | `corespec` | What a core's description may say, and what a voice is by it |
+| `library` | The library of voices: files of any name, folders and zips, found by name and played |
 | `prepare` | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |
 | `targets` | Every parameter a CC, MIDI learn, an action or a script can move, by name |
 | `performance` **S** | The performances and their banks: select, load, save, delete |
@@ -103,6 +105,7 @@ edit).
 | `menu/layout` | The menus' data: items, order, names, how values show (replace it on the card) |
 | `menu/notes` | The menus' note limits, shift and filter |
 | `menu/text` | The menus' text entry |
+| `menu/library` | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
 | `menu/unison` | The menus' unison: a TG and the next ones play its voice, detuned and spread |
 | `display` **S** | Which display there is, and what it shows |
 | `pckeyboard` | Notes from a USB PC keyboard |

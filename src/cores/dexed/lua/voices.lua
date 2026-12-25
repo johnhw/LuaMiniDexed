@@ -37,7 +37,9 @@ local ffi = require "ffi"
 local bit = require "bit"
 local lfs = require "lfs"
 local datafile = require "datafile"
-local log = require("util").logger("voices")
+local util = require "util"
+local log = util.logger("voices")
+-- Fault is required where used: the host's tools load this module.
 -- Patch, voices_rom and waves are required where used: the boot does not
 -- load patch or voices_rom, and waves requires this module where used.
 -- (Native too, for the host tools, which load this module with a stub.)
@@ -72,6 +74,8 @@ M.SidecarSuffix = ".ops.lua"
 M.DefaultName = "NO NAME"
 M.BuiltInName = "ROM"           -- bank 1 when it has no file (voices_rom.lua)
 M.DefaultVoiceName = "INIT VOICE"
+M.EmptyName = "EMPTY     "     -- a place of a bank with no voice in it (the menus pass over it)
+M.Favourites = "Favourites"     -- the banks M.keep puts voices in: their name, or its beginning
 
 -- The voice used for banks and voices that do not exist (unpacked)
 M.InitVoice = string.char(
@@ -368,6 +372,37 @@ function M.find_bank(data)
   return nil
 end
 
+-- Every voice dump in data (a string), in order: { { at = where its voice data begins (from
+-- 0), packed = true: a bank's 32 (else one voice's, not packed) }, ... }. headerless: data of a
+-- bank's size with no header is one. Anything else between them is passed over.
+local VoiceHeader = { M.voice_header(0) }
+function M.dumps(data, headerless)
+  local list = {}
+  if headerless and #data == M.BankSize and data:byte(1) ~= 0xF0 then return { { at = 0, packed = true } } end
+  local function is(header, at)
+    for i, b in ipairs(header) do
+      local x = data:byte(at + i - 1)
+      if i == 3 then                    -- (the channel)
+        if not x or x > 0x0F then return false end
+      elseif x ~= b then return false end
+    end
+    return true
+  end
+  local at = data:find("\240", 1, true)
+  while at do
+    local size = is(BankHeader, at) and M.FileSize or is(VoiceHeader, at) and M.VoiceDumpSize or nil
+    -- (its F7 where it should be; at the data's end it may be missing, or its checksum too)
+    local rest = #data - at + 1
+    if size and (data:byte(at + size - 1) == 0xF7 or rest < size and rest >= size - 2) then
+      list[#list + 1] = { at = at + 5, packed = size == M.FileSize }
+      at = data:find("\240", at + size, true)
+    else
+      at = data:find("\240", at + 1, true)
+    end
+  end
+  return list
+end
+
 -- Loads one bank file; returns its voice data (4096 bytes), or nil, and why
 -- if the file could not be read (else it is not a bank). warn: for a wrong
 -- checksum.
@@ -421,6 +456,7 @@ function M.load(dir, headerless)
   end
 
   local sidecars = {}           -- { path, name, bank }
+  local unnumbered, first_unnumbered = 0, nil
   local function load_entry(path, name, attrs, depth)
     if band(attrs.attrib, 6) ~= 0 then return end       -- hidden, system
     -- a bank or sidecar a reset left as its .md-old only (a store cut short
@@ -450,6 +486,9 @@ function M.load(dir, headerless)
           load_entry(path .. "/" .. name, entry, a, depth + 1)
         end)            -- (a card error: the banks read before it)
         if not ok then warn("%s", err) end
+      elseif name:sub(-4):lower() == ".syx" then        -- (perhaps a thousand: said together)
+        unnumbered = unnumbered + 1
+        first_unnumbered = first_unnumbered or name
       else
         warn("%s: not a bank's file name (NNN_name.syx)", name)
       end
@@ -512,6 +551,10 @@ function M.load(dir, headerless)
   end
   local ok, err = lfs.each(dir, function(name, attrs) load_entry(dir, name, attrs, 0) end)
   if not ok then warn("%s", err) end
+  if unnumbered > 0 then
+    require("fault").warn("voices", ("%d file%s in %s with no bank number (NNN_name.syx), %s the first: SD:/sysex/library takes any name")
+      :format(unnumbered, unnumbered == 1 and "" or "s", dir, first_unnumbered))
+  end
   -- each sidecar beside its bank, by the same name
   banks.sidecar, banks.ops = {}, {}
   for _, s in ipairs(sidecars) do
@@ -533,6 +576,35 @@ local function sidecar_path(dir, file)
   return dir .. "/" .. file:sub(1, -5) .. M.SidecarSuffix
 end
 
+-- A sidecar file's table; or nil and why, and true if it cannot be read now
+local function run_sidecar(path)
+  local f, why = io.open(path, "rb")
+  local source
+  if f then
+    source, why = f:read(M.MaxFileSize)
+    f:close()
+  end
+  if not source and why then return nil, ("%s: cannot be read: %s"):format(path, why), true end
+  local t, err = datafile.run(source or "", path, {})
+  if not t then return nil, ("%s: %s"):format(path, err) end
+  return t
+end
+
+-- The sidecar of a bank's file anywhere (the library's: library.lua): { [voice] = ops }, those
+-- that are valid; {} if there is none
+function M.read_sidecar(path)
+  local side = path:sub(1, -5) .. M.SidecarSuffix
+  if lfs.attributes(side, "mode") ~= "file" then return {} end
+  local t, why = run_sidecar(side)
+  if not t then
+    log.warn("%s", why)
+    return {}
+  end
+  local ops = {}
+  for v, o in pairs(t) do if require("patch").ops_to_ext(o) then ops[v] = o end end
+  return ops
+end
+
 -- A bank's sidecar, read when first asked for: { [voice] = ops }, {} if
 -- it has none; {} and why if it cannot be read (it is read again when next
 -- asked for) or is not valid. A voice's entry that is not valid is logged and left out.
@@ -548,22 +620,11 @@ local function bank_ops(banks, bank)
   if not name then return ops end
   local path = banks.dir[bank] .. "/" .. name
   local warn = banks.warn
-  local f, why = io.open(path, "rb")
-  local source
-  if f then
-    source, why = f:read(M.MaxFileSize)
-    f:close()
-  end
-  if not source and why then
-    warn("%s: cannot be read", path)
-    banks.ops[bank] = nil
-    return ops, ("%s: cannot be read: %s"):format(path, why)
-  end
-  source = source or ""
-  local t, err = datafile.run(source, path, {})
+  local t, why, unread = run_sidecar(path)
   if not t then
-    warn("%s: %s", path, err)
-    return ops, ("%s: %s"):format(path, err)
+    warn("%s", why)
+    if unread then banks.ops[bank] = nil end
+    return ops, why
   end
   local patch = require "patch"
   for v, o in pairs(t) do
@@ -838,6 +899,37 @@ function M.add(banks, data, name)
   banks.count = banks.count + 1
   if bank > banks.highest then banks.highest = bank end
   return bank
+end
+
+-- Keeps a voice (ops: as M.store's) in the first free place of the favourites: the banks whose
+-- name begins with M.Favourites; a new one if they are full. One of the same sound and name
+-- there already stays the only one. Returns its bank and number, and true if it was there; or nil
+-- and why.
+function M.keep(banks, voice, ops)
+  if ops and next(ops) == nil then ops = nil end
+  local packed = M.pack(voice)
+  local want, free = M.Favourites:lower(), nil
+  for _, bank in ipairs(M.numbers(banks)) do
+    local data = M.bank_name(banks, bank):lower():sub(1, #want) == want and banks.data[bank]
+    if data then
+      for n = 1, M.PerBank do
+        local one = data:sub((n - 1) * M.PackedSize + 1, n * M.PackedSize)
+        if one == packed and util.same(M.get_ops(banks, bank, n), ops) then return bank, n, true end
+        if not free and one:sub(-M.NameSize) == M.EmptyName then free = { bank, n } end
+      end
+    end
+  end
+  if not free then
+    local empty = ffi.new("uint8_t[?]", M.VoiceSize)
+    ffi.copy(empty, M.InitVoice, M.VoiceSize)
+    ffi.copy(empty + M.NameOffset, M.EmptyName, M.NameSize)
+    local bank, why = M.add(banks, M.pack(empty):rep(M.PerBank), M.Favourites)
+    if not bank then return nil, why end
+    free = { bank, 1 }
+  end
+  local ok, why = M.store(banks, free[1], free[2], voice, ops)
+  if not ok then return nil, why end
+  return free[1], free[2]
 end
 
 -- Whether a bank can be selected: one with a file that holds a bank, or

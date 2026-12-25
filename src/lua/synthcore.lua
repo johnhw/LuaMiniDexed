@@ -426,6 +426,7 @@ function M.voice(S, host)
     voices[tg] = voices[tg] or store.fresh()
     return voices[tg]
   end
+  local library
   -- Another voice for a TG; kept: what its file had that is not understood (synth.keep)
   local function play(tg, voice, kept)
     if not state(tg) then return no_tg(tg) end
@@ -433,8 +434,16 @@ function M.voice(S, host)
     voices[tg] = voice
     store.send(tg, voice)
     state(tg).voice_kept = kept
+    if library then library.forget(tg) end
     host.changed()
     return true
+  end
+  -- The library (library.lua), made when it is first asked for: the boot does not wait for it
+  if code.library then
+    function S.library()
+      library = library or require("library").new(code.library(), play)
+      return library
+    end
   end
 
   -- The banks: the description's, then the card's
@@ -468,6 +477,20 @@ function M.voice(S, host)
     s.bank, s.voice = b, n
     host.changed()
     return true
+  end
+
+  -- A TG's voice as it is now kept in the favourites, in their first free place, which the TG
+  -- then has: its bank and number (and true: it was there already); or nil and why
+  function S.keep_voice(tg)
+    if not banks.keep then return nil, "this synth's banks are built in: save the performance" end
+    local s = state(tg)
+    if not s then return no_tg(tg) end
+    S.settle(tg)
+    local b, n, there = banks.keep(voice_of(tg), s.voice_kept)
+    if not b then return nil, n end
+    s.bank, s.voice = b, n
+    host.changed()
+    return b, n, there
   end
 
   function S.voice_name(tg) return state(tg) and store.name(voice_of(tg)) or "" end
@@ -523,10 +546,15 @@ function M.voice(S, host)
   -- notes may end), or a part of it, the notes playing on
   function S.voice_copy(tg)
     S.settle(tg)
-    return { voice = store.copy(voice_of(tg)), kept = state(tg) and state(tg).voice_kept }
+    return { voice = store.copy(voice_of(tg)), kept = state(tg) and state(tg).voice_kept,
+             from = library and library.current(tg), generation = library and library.generation }
   end
   function S.voice_paste(tg, copy, part)
-    if not part then return play(tg, store.copy(copy.voice), copy.kept) end
+    if not part then
+      local ok, why = play(tg, store.copy(copy.voice), copy.kept)
+      if ok and copy.from then library.has(tg, copy.from, copy.generation) end
+      return ok, why
+    end
     if not state(tg) then return no_tg(tg) end
     S.settle(tg)
     local was, voice = voice_of(tg), store.copy(voice_of(tg))
@@ -640,6 +668,7 @@ function M.menus(layout)
     end
     layout.Menus.modulation_parameters = moves
   end
+  if code.library then layout.insert(layout.Menus.tg, "@voice_bank", { "Library", menu = "library" }) end
   if code.banks then layout.EmptyVoices[""] = true end          -- (a bank's numbers with no voice)
   for path, look in pairs(code.looks or {}) do layout.Looks["voice." .. path] = look end
   for _, p in ipairs(params) do
@@ -676,6 +705,7 @@ function M.menus(layout)
   add(items, spec.voice)
   items[#items + 1] = { "Name", "@text", "voice_name" }
   if banks.store then items[#items + 1] = { "Store", "@store" } end
+  if banks.keep then items[#items + 1] = { "Keep", "@keep" } end
   items[#items + 1] = { "Init Voice", "@randomize", "init" }
   items[#items + 1] = { "Randomize", "@randomize", "voice" }
   layout.Menus.edit_voice = items

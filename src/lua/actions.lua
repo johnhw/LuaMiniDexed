@@ -38,6 +38,9 @@
 --   tune (1)                     encoder: steps x amount cents
 --   tune_reset                   back to the tuning.offset setting
 --   panic                        every TG silent (as System Reset), the demo stopped
+--   voice_keep                   the voice of the TG whose menus are open (else TG 1;
+--                                voice_keep:N: TG N) kept in the favourites, in their first
+--                                free place (synth.keep_voice)
 --   select, back, home, up, down, press_up, press_down, program_up,
 --   program_down, bank_up, bank_down, tg_up, tg_down
 --                                the menu events (menu.lua)
@@ -294,6 +297,13 @@ builtin = {
   tune = function(a, steps) tune((steps or 1) * (a or 1)) end,
   tune_reset = function()
     tuning.set_offset(tuning.base_offset())
+  end,
+  voice_keep = function(n)
+    local menu = require "menu"
+    local tg = n or menu.tg()
+    local bank, voice, there = synth.keep_voice(tg)
+    menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Error",
+                 bank and ("%03d:%03d %s"):format(bank, voice, synth.voice_name(tg)) or tostring(voice))
   end,
   panic = function() local midi = require "midi"; midi.panic(); midi.stop_demo() end,
   menu = menu_steps("up", "down"),

@@ -510,6 +510,31 @@ commands.gen = { function(args)
   end
 end, "DEVICE MS COUNT", "send COUNT notes on/off from a timer IRQ, one every MS" }
 
+commands.library = { function(args)
+  local L = synth.library and synth.library()
+  if not L then return nil, "this synth has no library" end
+  local what, n = args[1], tonumber(args[2])
+  if what == "read" then
+    L.open()
+  elseif what == "find" and args[2] then
+    local text = table.concat(args, " ", 2)
+    local ids, total = L.find(text, 20)
+    for _, id in ipairs(ids) do log("%6d %s  %s:%d", id, L.name(id), L.where(id)) end
+    log("%d with %s", total, text)
+  elseif what == "play" and n and tonumber(args[3]) then
+    return L.play(n, tonumber(args[3]))
+  elseif what == "keep" and n then
+    local bank, voice = synth.keep_voice(n)
+    if not bank then return nil, voice end
+    log("TG%d: kept, %d:%d %s", n, bank, voice, synth.voice_name(n))
+  elseif what then
+    return nil, Usage
+  else
+    log("%s", L.ready() and ("%d voices"):format(L.count()) or ("%d%% read"):format(L.progress() * 100))
+  end
+end, "[read|find TEXT|play TG N|keep TG]",
+   "the library of voices (SD:/sysex/library): read it, look for voices by name, play one on a TG, keep a TG's voice in the favourites" }
+
 commands.perf = { function(args)
   local what, n = args[1], tonumber(args[2])
   if what == "load" and n then

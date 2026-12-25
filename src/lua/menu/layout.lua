@@ -335,6 +335,8 @@ end
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target with a handler of its own
 -- A menu may have
+--   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu),
+--                               each time it is opened
 --   wrap = true                 Down from the first item goes to the last, and back
 --   part = "OP%d"               it is one of several alike, its param their number:
 --                               line 1 has this, and press and turn goes from one
@@ -350,6 +352,7 @@ M.Menus = {
   },
   tone = tone,
   effects = effects,
+  library = { fill = "library_fill" },  -- (in a TG's menu if the synth core has one: synthcore.menus)
 
   tg = { prefix = "tg{tg}.",
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Volume", "volume" },
@@ -486,6 +489,7 @@ function M.build(H)
   local function fill(menu, list)
     if type(list) == "function" then list = list() end
     menu.wrap, menu.part = list.wrap, list.part
+    menu.fill = list.fill and H[list.fill]
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}
       if (multi or not o.multi) and (locked or not o.locked) and (not o.uses or core.uses(o.uses)) then

@@ -5,6 +5,7 @@
 --   dx7store    a voice, kept as the DX7's bytes
 --   dx7voice    the voice banks (.syx), and what scripts have: synth.voice_load, set_wave, ...
 --   dx7sysex    Yamaha's SysEx
+--   dx7library  what library.lua asks of the DX7's files
 --   dx7menus    how its values show, and the TG menu's filter and compressor
 --
 -- And here a TG's voice as a performance has it: a voice table or hex (voice_data), with
@@ -20,6 +21,7 @@ function M.api(synth, host) return require("dx7voice").api(synth, host) end
 function M.live(tg, path, v) return require("dx7voice").live(tg, path, v) end
 function M.sysex(midi, synth) return require "dx7sysex"(midi, synth) end
 function M.menus(layout) return require "dx7menus"(layout) end
+function M.library() return require "dx7library" end
 
 -- The waves by name; scripts may add some
 do
