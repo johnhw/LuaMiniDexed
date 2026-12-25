@@ -77,6 +77,9 @@ function M.run(log)
       wait_ms(40)
       got = since(from)
       if got == expected then break end
+      -- (every key up too: one still down is let go again as it is struck, and
+      -- no other try would be as expected)
+      for note = 60, 72 do N.md_tg_keyup(1, note) end
       N.md_tg_control(1, C.panic, 0)
       wait_ms(10)
     end

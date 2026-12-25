@@ -69,7 +69,7 @@ Decisions, and why:
 - **The DX7 behind it** (`src/cores/dexed`) is the same synth. Every expected output of the QEMU
   suite is unchanged, `synthbench`'s hash is the same (350aa0e4), at 1205-1215 ns a note a block
   against lua-1.6's 1203-1214. The browser's engine gives the same samples, byte for byte.
-- **Another synth in its place** (`src/cores/square`): 640 lines of C++ and 190 of Lua, with nothing
+- **Another synth in its place** (`src/cores/square`): 650 lines of C++ and 180 of Lua, with nothing
   of Synth_Dexed in the kernel. Notes, programs, pedals, tunings, the menus, performances, undo,
   curves and a full reset work with it (`tests/run-core.sh`), with no change to the host.
 - **What the host had borrowed** from Synth_Dexed's headers, seen only once they were gone:

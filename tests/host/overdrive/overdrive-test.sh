@@ -16,4 +16,4 @@ g++ -O2 -std=c++14 -Wall -I"$DEXED/src" -o "$OUT/overdrive-test" "$HERE/overdriv
 	"$DEXED/src/PluginFx.cpp"
 "$OUT/overdrive-test"
 g++ "${HostFlags[@]}" -o "$OUT/overdrive-voices" "$HERE/overdrive-voices.cpp" "$DEXED"/src/*.cpp
-"$OUT/overdrive-voices" "$SRC/lua/voices_rom.lua"
+"$OUT/overdrive-voices" "$SRC/cores/dexed/lua/voices_rom.lua"
