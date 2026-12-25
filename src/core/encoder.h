@@ -54,7 +54,9 @@ private:
 	~CControlEncoder (void);
 
 	void Step (unsigned nLevels);	// bit 1: clock, bit 0: data
-	static void InterruptHandler (void *pParam);
+	static void ClockHandler (void *pParam);
+	static void DataHandler (void *pParam);
+	void ReadPins (void);
 
 	unsigned m_nIndex;
 	unsigned m_nClockPin;

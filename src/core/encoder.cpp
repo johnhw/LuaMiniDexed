@@ -110,8 +110,8 @@ CControlEncoder::CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nDa
 	m_nState ((m_Clock.Read () ? 2 : 0) | (m_Data.Read () ? 1 : 0)),
 	m_nCount (0)
 {
-	m_Clock.ConnectInterrupt (InterruptHandler, this);
-	m_Data.ConnectInterrupt (InterruptHandler, this);
+	m_Clock.ConnectInterrupt (ClockHandler, this, FALSE);	// (acknowledged there)
+	m_Data.ConnectInterrupt (DataHandler, this, FALSE);
 	m_Clock.EnableInterrupt (GPIOInterruptOnFallingEdge);
 	m_Clock.EnableInterrupt2 (GPIOInterruptOnRisingEdge);
 	m_Data.EnableInterrupt (GPIOInterruptOnFallingEdge);
@@ -128,11 +128,28 @@ CControlEncoder::~CControlEncoder (void)
 	m_Data.DisconnectInterrupt ();
 }
 
-void CControlEncoder::InterruptHandler (void *pParam)
+// The interrupts are acknowledged before the pins are read. Circle does it after
+// the handler: a contact that bounced once more in between lost that edge, and
+// the level read stayed wrong until the next one (steps missed, or back)
+void CControlEncoder::ClockHandler (void *pParam)
 {
 	CControlEncoder *pThis = static_cast<CControlEncoder *> (pParam);
 	assert (pThis != 0);
-	pThis->Step ((pThis->m_Clock.Read () ? 2 : 0) | (pThis->m_Data.Read () ? 1 : 0));
+	pThis->m_Clock.AcknowledgeInterrupt ();
+	pThis->ReadPins ();
+}
+
+void CControlEncoder::DataHandler (void *pParam)
+{
+	CControlEncoder *pThis = static_cast<CControlEncoder *> (pParam);
+	assert (pThis != 0);
+	pThis->m_Data.AcknowledgeInterrupt ();
+	pThis->ReadPins ();
+}
+
+void CControlEncoder::ReadPins (void)
+{
+	Step ((m_Clock.Read () ? 2 : 0) | (m_Data.Read () ? 1 : 0));
 }
 
 // Quadrature: the change from the last levels to these is a step forward
