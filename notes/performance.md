@@ -117,6 +117,9 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
 - **Lua's memory** is steady at 2-4 MB over a night. Each of a full card's 376 performances
   loads in 120 ms or less.
 
+- **Soft layers** (`layers.lua`): on a Pi 4 a note on that 32 TGs play takes Lua about 20 us with both fades or
+  none, and 256 notes at a gain of 0.5 make the longest chunk 435 us, not 418 (4%). A TG's fade set: 27 us.
+
 ## The boot
 
 On a Pi 4 (24 December 2026), from the reset to the start-up performance playing: **5.04 s**.
