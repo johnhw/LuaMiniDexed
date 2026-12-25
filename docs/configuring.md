@@ -1767,6 +1767,25 @@ it. The file is removed when no voice has one. Selecting a voice applies its ent
 A file with no bank of that name, or an entry that is not valid, is logged and
 ignored.
 
+### Identity Request
+
+An editor finds which port a synth is on by the standard Identity Request. MiniDexed
+answers it on the port it came from, from any input, the network too:
+
+| Message | Bytes |
+|---|---|
+| The request | `F0 7E dd 06 01 F7` |
+| The answer | `F0 7E dd 06 02 7D 4D 44 00 00 v1 v2 v3 xx F7` |
+
+- `dd` is the device ID. MiniDexed has none of its own, so it answers any (as it takes
+  tuning messages for any), with the one that was asked for. `7F`, every device, is the
+  usual one.
+- `7D 4D 44` is the non-commercial manufacturer ID, then "MD", as in MiniDexed's own SysEx.
+- `v1 v2 v3` is the version: `01 06 00` for lua-1.6. `xx` is `00` for a release, and `01`
+  for a build made after it.
+- `lua.script_sysex = false` does not turn it off. A script can: a `midi.in` hook that
+  returns `true` for the request.
+
 ### Operator waves over SysEx
 
 The waves travel in MiniDexed's own SysEx messages, which other gear ignores. They follow

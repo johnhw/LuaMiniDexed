@@ -28,7 +28,8 @@ for i in "${!CONFIGS[@]}"; do
 	card ${CONFIGS[$i]}
 	"$TESTS/run-qemu.sh" -t 120 "$TESTS/cmd/midi.cmd" || STATUS=1
 	T=$OUT/midi.trace
-	grep -v "^menu " "$T" > "$OUT/midi-$n-other"
+	# (the Identity Reply's last four bytes: the build's version)
+	grep -v "^menu " "$T" | sed -E 's/( F0 7E 7F 06 02 7D 4D 44 00 00)( ..){4} F7/\1 VERSION F7/' > "$OUT/midi-$n-other"
 	grep "^menu " "$T" | grep -v "^menu event back$" > "$OUT/midi-$n-menu"
 	grep -c "^menu event back$" "$T" > "$OUT/midi-$n-redraws"	# how many
 	for part in other menu redraws; do

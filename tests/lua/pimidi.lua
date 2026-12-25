@@ -1,9 +1,12 @@
 -- Test of the Pi over MIDI, beyond sending a performance (perfsysex.lua):
--- the performance read back (GET, then READ for each piece), scripts kept
+-- what it says it is (the Identity Request), the performance read back (GET, then READ for each piece), scripts kept
 -- in the library (BEGIN's flag 2), and the scripts a performance needs
 -- (its load_scripts: scripts.need).
 -- Run with the console command "test pimidi".
 --
+-- Identity Request: answered once, to where it came from, for any device ID,
+-- with lua.script_sysex off and from the network too; a reply, or a message
+-- that is not quite a request, is not answered; a midi.in hook may take it.
 -- GET and READ: the pieces, put together, are performance.export_text();
 -- what is asked out of turn, or while a performance loads, or with the
 -- upload off, is refused; the Pi's own answers echoed back are ignored.
@@ -17,10 +20,12 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local N = require "native"
+local events = require "events"
 local hooks = require "hooks"
 local datafile = require "datafile"
 local lfs = require "lfs"
 local scripts = require "scripts"
+local midi = require "midi"
 local performance = require "performance"
 local checkpoint = require "checkpoint"
 local hash = require "tests.hash"
@@ -128,6 +133,76 @@ local function send_script(name, text, flags)
   return sysex(cat(Header, { 3 }, num(fnv(text), 5), { 0xF7 }))
 end
 
+-- The Identity Request, as it comes in: through the MIDI input's queue
+local function identity(check)
+  local answers, device, cable = {}, nil, nil
+  local function keep(dev, data, n, cab)
+    device, cable = dev, cab
+    answers[#answers + 1] = ffi.string(data, n)
+    return true
+  end
+  hooks.on("midi.out", keep)
+  local function ask(dev, bytes, cab)
+    answers, device, cable = {}, nil, nil
+    N.md_midi_inject(dev, ffi.new("uint8_t[?]", #bytes, bytes), #bytes, cab or 0)
+    events.drain()
+    return #answers == 1 and answers[1] or nil
+  end
+  local function request(id) return { 0xF0, 0x7E, id, 0x06, 0x01, 0xF7 } end
+  local function reply(id)
+    local v = midi.version_bytes(require "buildinfo")
+    return string.char(0xF0, 0x7E, id, 0x06, 0x02, 0x7D, 0x4D, 0x44, 0, 0, v[1], v[2], v[3], v[4], 0xF7)
+  end
+
+  check(ask("umidi1", request(0x7F), 2) == reply(0x7F), "identity: the reply, once")
+  check(device == "umidi1" and cable == 2, "identity: to the port and cable it came from")
+  check(ask("umidi1", request(0)) == reply(0) and ask("umidi1", request(0x10)) == reply(0x10),
+        "identity: any device ID, given back")
+  local data = answers[1] or "\255\255"
+  check(not data:sub(2, -2):find("[\128-\255]"), "identity: 7 bits a byte")
+  answers = {}
+  midi.input("udp", string.char(unpack(request(0x7F))))         -- (no such device here to inject it on)
+  check(#answers == 1 and answers[1] == reply(0x7F) and device == "udp", "identity: from the network")
+  local enabled = scripts.sysex_enabled
+  scripts.sysex_enabled = false
+  check(ask("umidi1", request(0x7F)) == reply(0x7F), "identity: with script SysEx off")
+  scripts.sysex_enabled = enabled
+
+  local quiet = true
+  for _, bytes in ipairs {
+    { reply(0x7F):byte(1, -1) },                -- (another synth's answer, or our own echoed)
+    { 0xF0, 0x7E, 0x7F, 0x06, 0xF7 },           -- short
+    { 0xF0, 0x7E, 0x7F, 0x06, 0x01 },           -- no end
+    { 0xF0, 0x7E, 0x7F, 0x06, 0x01, 0, 0xF7 },  -- long
+    { 0xF0, 0x7F, 0x7F, 0x06, 0x01, 0xF7 },     -- real time: MMC's stop
+    { 0xF0, 0x7E, 0x7F, 0x06, 0x03, 0xF7 },
+  } do
+    ask("umidi1", bytes)
+    quiet = quiet and #answers == 0
+  end
+  check(quiet, "identity: a reply, or not quite a request: no answer")
+
+  local seen
+  local function take(_, bytes, n)
+    seen = n == 6 and bytes[3] == 6
+    return true
+  end
+  hooks.on("midi.in", take)
+  check(ask("umidi1", request(0x7F)) == nil and #answers == 0 and seen, "identity: a midi.in hook may take it")
+  hooks.off("midi.in", take)
+
+  local function version(tag, describe)
+    return table.concat(midi.version_bytes(tag and { tag = tag, describe = describe }), ".")
+  end
+  check(version("lua-1.6", "lua-1.6") == "1.6.0.0" and version("lua-1.4.1", "lua-1.4.1") == "1.4.1.0",
+        "identity: a release's version")
+  check(version("lua-1.6", "lua-1.6-8-g9f480619-dirty") == "1.6.0.1" and version("lua-1.6", "lua-1.6-dirty") == "1.6.0.1",
+        "identity: a build after it")
+  check(version("", "9f48061") == "0.0.0.1" and version() == "0.0.0.1" and version("v2026.1.2.3", "") == "127.1.2.1",
+        "identity: no tag, no build information, a number too large")
+  hooks.off("midi.out", keep)
+end
+
 -- A test script: counts its loads and unloads, and keeps the x of its
 -- data in the performance, as the performance.load hook gives it
 local function source(name)
@@ -174,6 +249,7 @@ function M.run(log)
   local cp = checkpoint.take()
   rawset(_G, "TNEED", {})
   local T = rawget(_G, "TNEED")
+  identity(check)
   hooks.on("midi.out", catch)
 
   -- GET, then READ each piece

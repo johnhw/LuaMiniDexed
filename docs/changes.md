@@ -4,6 +4,10 @@ The newest first. What LuaMiniDexed does as a whole is in the
 [README](../README.md); where it differs from the original MiniDexed is
 [there too](../README.md#coming-from-minidexed).
 
+## After lua-1.6 (not released yet)
+
+- **MIDI:** MiniDexed answers the standard Identity Request, so that an editor or a DAW can find which port it is on, and its version ([configuring.md](configuring.md#identity-request)).
+
 ## lua-1.6 (since lua-1.5)
 
 **If you are upgrading:**
