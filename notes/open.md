@@ -39,13 +39,15 @@ done; the commit says how. How things came to be is in `history.md`.
   once, on I2S, PWM and HDMI.
 - **MIDI in** over USB; RTP on a network that reorders packets; a DIN lead pulled with keys held
   (from a keyboard that sends active sensing the notes end within half a second).
+- **The MIDI clock from a real sequencer or DAW,** over USB and RTP: its jitter there. By the serial input a Pi 4
+  follows a made-up one (97 bpm: Start, the beat, Stop, and back to the internal tempo).
 - **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
   in a save or an FTP upload, an empty card reader, a write to one while the SD card is locked.
 - **USB errors on a Pi 4 or 5** (`circle-usb-xerrors.diff`). A port's power cut and back works on a
   Pi 4. A halted endpoint (a keyboard with a bad lead) and a transfer or command that hangs have
   met only a made-up controller (host test `xhci`), and a Pi 1 to 3's parts only QEMU.
 - **Errors hard to make:** the SD card's retries (`circle-emmc-retry.diff`), the Pi 5's I2C
-  limit, the low voltage warning, Wi-Fi's error paths.
+  limit, Wi-Fi's error paths.
 - **USB gadget mode** (`usb.gadget`: the Pi as a USB MIDI device) was never tried in this fork.
 - **`sdfast=1`** on .233: a card that failed at 50 MHz there could not be recovered with
   nobody at the Pi.
