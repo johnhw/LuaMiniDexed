@@ -1,9 +1,13 @@
 # A synth core described by data (proposed)
 
 The aim: a core is **one Lua file that says what it is and what it can do**, with its own private Lua
-and C++ behind it, and a core or the host can be upgraded without the other. This is the fourth version
-of the plan: after a study of other plugin formats, more trials, a review by a fresh reader, and a cut of what would only be in the way (section 7). **Nothing is built in the
-kernel yet.** The review of the `divorce` branch that led here is at the end.
+and C++ behind it, and a core or the host can be upgraded without the other.
+
+**Who does what:** a developer writes a core, and chooses the one a kernel has when it is built. A user does not make or load cores. They configure the
+one they have, in `minidexed.lua`, and it must go on playing whatever they write there.
+
+This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
+comparison with the project's own goals (section 11). **It is a plan: only trials of it have run**, in QEMU (section 9). The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
 
@@ -108,11 +112,11 @@ value and a group (`compressor` was once a switch, then a group: `read_tg` still
 **Everywhere outside the core** a voice's parameter is `voice.PATH` and the TG's and live ones are `sid.PATH`, so nothing the host gains later can clash.
 The DX7's names of lua-1.6 stay bare (`cutoff`, `op3.level`): that list is closed.
 
-**A field that is not in the interface stops the build**, with its name. A misspelling cannot pass for an
+**A field that is not in the interface fails the build's check**, with its name. A misspelling cannot pass for an
 optional field, and a core that needs a newer host finds out at once: no list of needs, no version test.
 
-**Numbers are matched by name as the kernel starts** (as `md_tg_param_info` is now), not taken from the order of the rows. So a `core.lua` on the card, for a quick try of labels, ranges or voices without
-a build, cannot move a parameter onto another.
+**No code is generated.** The C++ has only the parameters' names, and keeps each value to what is safe for it. Their ranges, defaults and all the rest are in `core.lua` alone, and the two are matched by
+name as the kernel starts (as `md_tg_param_info` is now). A test finds a name that only one of them has.
 
 **`uses` lists what works.** A control the host gains later is not in an old core's list, so its menu
 is not shown for that core, in place of a menu that does nothing.
@@ -129,6 +133,32 @@ same commit as they are, and the tests find what breaks. The DX7 needs all of th
 | `banks`, `sysex` | files on the card, and dumps, in its own format |
 | `start`, `changed`, `release` | the start, a setting changed (`sound.compressor`), a script gone (its waves and curves) |
 | `api` | functions for scripts (`synth.set_wave`). The names lua-1.6 has, modules too (`require "voices"`), stay |
+
+**What a user configures**, in a section of `minidexed.lua` as everything else is, with no code:
+
+```lua
+synth = {
+  clock = "ntsc",                               -- the core's own settings
+  params = {                                    -- its parameters, their way
+    ["osc.width"] = { label = "Duty", max = 3000 },
+    cutoff = { init = 1500, step = 50 },
+    resonance = { hide = true },
+  },
+}
+```
+
+| Field | What it changes |
+|---|---|
+| `label`, `step`, `hide` | what the menus show, and how they step |
+| `init` | what a new voice starts with |
+| `min`, `max` | how far knobs, menus and CCs reach. **Not what a voice may hold:** one past it plays and is saved as it is |
+
+They cannot change `default` or `kind`, so nothing here can harm a file. Each value is checked by itself: one that is wrong is left out and shown in Problems, and the rest apply.
+They are read as the kernel starts, before the menus are made.
+What is there already goes on as it is, for every core: `midi.cc` for the CCs, the matrix, response curves, menus in `startup.lua`, and scripts, which reach every
+parameter by its name.
+
+**Scripts with parameters of their own** (`my.bright`, saved with the voice, in the menus, learnt as the others) were tried and work, as a file keeps what it does not know. They are left for later: nothing in the format has to change for them.
 
 ## 5. Files
 
@@ -201,7 +231,7 @@ the settings, a CC's span fixed for ever, new choices only at the end, default C
 | ship one before being sure of it | `draft = true`; take the mark away when it is good. Its name does not change |
 | change a menu, a label, a factory voice, a new voice's start | edit it |
 | change what a released default means | a new parameter, or one line in the record |
-| change the interface itself | the same commit changes the cores. The build says which |
+| change the interface itself | the same commit changes the cores. The host tests say which |
 | make a release | the tool runs in the checklist, and writes the list of what is new |
 
 **When each check runs:** mistakes in a description, at every build (it takes milliseconds, and finds a misspelling before the Pi does). The record, only in the host tests and at a release: an experiment on a branch builds and runs whatever it breaks.
@@ -214,21 +244,39 @@ the most TGs a core can serve and a core whose sound does not come through `Rend
 
 ## 8. The C++ side
 
-The build makes from `core.lua` the parameters' numbers, ranges and defaults, and the names of what moves. The class has a base with a default for
-every optional member, so a new call of the host's does not stop an old core from building.
+The class has a base with a default for every optional member, so a new call of the host's does not stop an old core from building.
 
 | Member | Why |
 |---|---|
+| `ParamName[]` | the parameters' names, in the C++'s own order. The only thing written in both languages |
 | `LoadVoice (const TVoice &)` | **a whole voice at once**, under the lock: its values, and its packed data. The first trial set one after another: a note could be rendered with half of each voice |
-| `SetVoiceParam (n, float)`, `GetVoiceParam (n)` | one, as it is edited. `float`, not `int`: a real has to fit. A choice is its place in the list of this moment |
+| `SetVoiceParam (n, float)` | one, as it is edited. `float`, not `int`: a real has to fit. A choice is its place in the list of this moment |
 | `MoveParam (n, float)` | the offset, from the audio loop. The value is kept apart: what is saved is never the moved one |
 
-Each member says which core calls it, and whether the lock is held (as CLAP does for its threads).
+There is no call to read a voice back: Lua keeps each TG's, whole, and tells the engine. Each member says which core calls it, and whether the lock is held (as CLAP does for its threads).
+
+**When something fails, it plays on.** The rule of the whole project, for a core:
+
+| What fails | What happens |
+|---|---|
+| a value in `synth.params` or the core's settings | that one is left out, and said |
+| a `core.lua` a developer put on the card is wrong | the kernel's own is used, and it is said |
+| `look`, `range` | the plain number, and the whole range |
+| `affects` | undo puts the whole voice back |
+| `choices` | the names in the voices are kept; the first choice plays |
+| `read` | the voice is kept as the file has it, and saved so; the TG plays the bank's first |
+| `write` | the voice is saved in the plain form (its values by path), which every core can read |
+| `pack` | the data before it stays |
+| `banks`, `sysex` | the built-in bank; the message is passed over. Notes go on |
+| a value that is no number, or far out of range, in the C++ | kept to what is safe: a core never uses one as an index as it came. The `core` test sends them |
+| the sound is no number, or takes too long | as now: that TG from silence (`ClearSound`); fewer notes (`cpuguard`) |
+
+All of it runs through `fault.call`, as the host's own does.
 
 ## 9. What was tried
 
 In `~/build/core-proto`. **First trial:** the square core as 25 lines of data with a loader, in QEMU: the 8 checks of `run-core.sh`
-pass with no change to the host. **Since** (`spec4/`, on the PC): the rules above as a checker, a record and a file layer (310 lines),
+pass with no change to the host. **On the PC** (`spec4/`): the rules above as a checker, a record and a file layer (310 lines),
 with 48 checks:
 
 - Five unlike cores as data: the square, a quad SID (32 voice parameters), a sampler (files, seconds and hertz), a drum machine (a key is
@@ -236,6 +284,16 @@ with 48 checks:
 - **The DX7, from its own field tables with INIT VOICE's defaults: 214 voice parameters, 14 of the TG, 12 live.** Not in its own form in a file: that is `read` and `write`.
 - Mistakes refused; what the record refuses, says and lets by; files newer, older and another core's, read, edited and written.
 - The seven releases, replayed (section 7).
+
+**In a kernel** (`src/cores/proto`, `tests/run-coredata.sh`, in QEMU): the square's sound with its description read as it starts, and only names in the C++. All 8 checks of `run-core.sh`, and 23 of its own:
+
+- `synth.params`: a label, a limit, a hidden one; three wrong values, each said, the rest applied; a voice past the user's limit played and saved as it was.
+- A changed description on the card, without a build; three broken ones, each time the kernel's own played.
+- `look` that fails; a voice of a newer core played, and saved whole.
+- A script's own parameter: saved, copied, kept when the script goes, there again when it comes back.
+- A test of mine was wrong in a useful way: it lowered a range below what a factory voice has, and was refused. From that comes the rule that a user's `max` is not the voice's.
+
+To check a description as large as the DX7's (214 parameters) and spread it out takes 0.4 ms on the PC, with LuaJIT's compiler off; not measured on a Pi.
 
 **A review by a fresh reader** of the second version found 15 things. The serious ones were reproduced, and changed the plan:
 
@@ -250,20 +308,42 @@ with 48 checks:
 | core tables beside the host's settings could still clash | the key `core`, and `sid.chip` |
 | a voice on its own had no form; `data` could not reach the C++ with the values; `code` lacked parts the DX7 has now | a voice's form, `LoadVoice`, the table of parts |
 
-**Not tried:** any of this in a kernel, the C++ made by the build, groups in the menus, the DX7 through `code`, the editor.
+**Not tried:** groups in the menus, a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the editor, any of it on a Pi.
 
 ## 10. The order of work
 
 1. **For `main`, whatever becomes of the rest:** nothing lost at a save (section 3), and the record for the performance's settings, the effects and the DX7's voice.
-2. **The loader, the checker and the file layer**, with `square` as data.
-3. **The C++ made by the build**, and the base class.
-4. **Groups in the host's menus**; the menus by place, not by the text shown.
-5. **A SID-like toy core**, written from the guide alone.
-6. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
-7. **The editor**: the description from the Pi.
-8. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
+2. **The loader, the checker and the file layer**, with `square` as data, names only in its C++, the base class, and `synth` in the settings.
+3. **Groups in the host's menus**; the menus by place, not by the text shown.
+4. **A SID-like toy core**, written from the guide alone.
+5. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
+6. **The editor**: the description from the Pi.
+7. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
 
 The SID comes before the DX7, not last as in the first plan: what it shows is cheaper to change then.
+
+## 11. Does it follow the project's goals?
+
+| Goal (`design.md`) | The fourth version | Now |
+|---|---|---|
+| **Data-driven** | yes, but the build copied the data into C++ | `core.lua` is the one place |
+| **Lua first** | the ranges and defaults were C++'s as it ran | C++ has the sound, the names, and what is safe |
+| **Configurable**, "no fixed parameters where a setting will do" | **no:** all of it was fixed by the build | `synth` in `minidexed.lua` |
+| **Extensible by users** | nothing said | what they have now works with every core: scripts, the matrix, CCs, menus. Parameters of their own can come later |
+| **"A Lua failure never crashes, hangs or silences it for long"** | **nothing said** | the table in section 8 |
+| **Nothing lost** | yes | yes: the same rule as `design.md` has for TGs past the Pi's count and scripts not loaded |
+| **Small, simple** | a generator, and checks in the build | no generator |
+
+**Is it the best there could be?** The other ways that were weighed:
+
+| Way | Why not |
+|---|---|
+| the C++ describes itself, and Lua asks (CLAP, LADSPA) | labels, choices and menus in C++, a build for each change |
+| the build makes C++ from the Lua | the fourth version: one more tool, and nothing can be changed after |
+| a Lua object with methods (the branch now) | nothing can read it without running it: no check, no record, no editor |
+| a form of its own (LV2's Turtle, JSON) | one more language, where the settings and performances are Lua already |
+
+It is the best this study could find, not one that is proved. The DX7 has not been through it, and that is the hard case. That is why nothing of it is in a release before the DX7 works with it, and why what can be added later is left out.
 
 ## Appendix: the review of the branch
 
