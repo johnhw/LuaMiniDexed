@@ -35,7 +35,10 @@ class CToneGenerator : public CTGBase<CToneGenerator, 64, ParamCount>
 {
 public:
 	static const char *const VoiceParamName[ParamCount];
-	static const unsigned MaxVoices = 64;	// (CConfig::MaxNotes)
+#ifndef SQUARE_VOICES
+#define SQUARE_VOICES	64			// (the tests build it with 3, and 1)
+#endif
+	static const unsigned MaxVoices = SQUARE_VOICES;
 
 	// (no oversampling: the edges are smoothed; and only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,

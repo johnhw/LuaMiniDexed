@@ -1,5 +1,5 @@
 # core-square.sh: a core that is described by data (src/lua/synthcore.lua), in a kernel:
-# the card's description and the user's settings, and files of other versions and cores.
+# the card's description and the user's settings, files of other versions and cores, and few notes.
 # Run by tests/run-core.sh, with the core square's kernel.
 #
 D=$OUT/core-square
@@ -92,3 +92,21 @@ check "square: another voice has none of it" "$L" "OTHER	nil"
 check "square: a copy has" "$L" "PASTED	sub = 7"
 check "square: whose they are is said" "$L" "SAID	.*another synth, dexed, sid"
 check "square: and it plays" "$L" "STILL	1"
+
+# A core with three notes a TG, and with one (a native SID, a mono synth): the same test
+for n in 3 1; do
+	touch "$REPO/src/.synth-core"		# (every object again)
+	if SQUARE_VOICES=$n build square; then
+		fresh <<< 'return { tg = { { channel = 1 } } }'
+		play voices <<'EOF2'
+test core
+lua print("VOICES", require("native").md_tg_voices(1), require("synth").set(1, "polyphony", 64), require("native").md_tg_voices(1))
+EOF2
+		check "square: with $n notes: what every core must do" "$OUT/voices.log" "test core: PASS"
+		check "square: with $n notes: and no more" "$OUT/voices.log" "VOICES	$n	true	$n"
+	else
+		echo "core: square: with $n notes: FAILED (it does not build)"
+		STATUS=1
+	fi
+done
+touch "$REPO/src/.synth-core"

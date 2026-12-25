@@ -70,7 +70,7 @@ loses the whole voice. A learnt CC whose target is not known is dropped at the n
 return {
   name = "sid",                 -- for ever: files have it
   label = "Quad SID",
-  voices = 12, name_size = 16,
+  name_size = 16,               -- (the most notes are in the C++: MaxVoices)
   uses = { "pitch_bend", "mono", "portamento", "tuning", "sustain" },   -- the host's controls it obeys
   controllers = { "vibrato", "cutoff" },        -- what the wheel, foot, breath and pressure may move
 
@@ -128,12 +128,22 @@ same commit as they are, and the tests find what breaks. The DX7 needs all of th
 | Part | For |
 |---|---|
 | `choices`, `pack` | a list made as it runs (waves, samples); a `data` value as bytes for the C++ |
+| `prepare` | what a voice needs that takes long: samples read from the card, a table built (below) |
 | `look`, `range` | how a value shows, and its range and label, when they depend on another (fine frequency; a wave's P1 and P2) |
 | `affects` | what else a parameter sets, for undo (`op1.wave` sets P1 and P2; the TX81Z's frequencies set the DX7's) |
 | `read`, `write` | a voice in a form of its own (the DX7's `rates = { ... }`): `read` gives back what it did not understand, `write` takes it |
 | `banks`, `sysex` | files on the card, and dumps, in its own format |
 | `start`, `changed`, `release` | the start, a setting changed (`sound.compressor`), a script gone (its waves and curves) |
 | `api` | functions for scripts (`synth.set_wave`). The names lua-1.6 has, modules too (`require "voices"`), stay |
+
+**What takes long is prepared first.** A voice loads in one step under the lock, which is right for numbers and wrong for a sampler's files. So a voice only names what it needs
+(`sample = "grand.sfz"`), and it comes to a TG in two parts:
+
+1. **`prepare`**, in the main loop and in steps, as a performance loads: the files read into memory, and what is made of them. No lock, nothing in the audio path, and the notes go on.
+2. **The voice** as any other, once it is ready: `LoadVoiceParams`, and a pointer to what was prepared.
+
+What the TG had stays until no note plays it, and is freed in the main loop; TGs with the same file share it. A file that is not there, or no memory for it: the name is kept, and said, as a script's wave
+is now. The DX7's wave tables work so already (`BuildWaveTable` refuses a slot that is playing). Whole samples in memory come first; reading them as they play is another matter, not planned.
 
 **What a user configures**, in a section of `minidexed.lua` as everything else is, with no code:
 
@@ -263,7 +273,10 @@ the settings, a CC's span fixed for ever, new choices only at the end, default C
 **What freezes, and when:** files and names, at the first release a core is in without `draft`. The form of `core.lua`, not before a core outside this repository uses it.
 
 **Left for later, as each can be added without breaking anything:** version numbers, roles ("this is the brightness", for a knob that works with any core), when a parameter is shown, menus in another order,
-MIDI-CI, the most TGs a core can serve and a core whose sound does not come through `Render` (real SID chips), modulation of one note's parameter (MPE).
+MIDI-CI, stereo TGs (below), the most TGs a core can serve and a core whose sound does not come through `Render` (real SID chips), modulation of one note's parameter (MPE).
+**Stereo TGs**, for a sampler's piano: `static const unsigned Channels = 2` in a core's class (1, if it says nothing), so a mono core pays nothing. No file and no description changes, so it can wait
+for the core that needs it. `Render` is the small part. What is mono after it: `m_OutputLevel`, the TG's delay line, the pan (a balance, then), the sends to the effects, the
+meters, the check for a bad sample, the outputs of a multichannel sound card.
 **Left out for good:** renaming what is released, two cores in one kernel, C++ loaded from the card, a language for layouts, extensions by third parties.
 
 ## 8. The C++ side
@@ -337,6 +350,9 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 | a voice on its own had no form; `data` could not reach the C++ with the values; `code` lacked parts the DX7 has now | a voice's form, `LoadVoice`, the table of parts |
 
 **Built since** (`tests/host/corespec`, 59 checks; `tests/core-square.sh`, in a kernel): all of the above but a script's own parameters, and the DX7's files on another core.
+
+**A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
+to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
 
 **Not tried:** groups in the menus, a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor, any of it on a Pi.
 

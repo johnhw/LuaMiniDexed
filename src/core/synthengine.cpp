@@ -50,10 +50,11 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		m_nToneGenerators = CConfig::AllToneGenerators;
 	}
 
-	// Each TG has voices for the most notes (CConfig::MaxNotes; a voice
+	// Each TG has voices for the most notes (the synth core's MaxVoices; a voice
 	// that does not play costs no time) and plays engine.polyphony of them,
-	// or its own polyphony setting (TGParamPolyphony)
-	static_assert (CConfig::MaxNotes == CToneGenerator::MaxVoices, "a TG's voices");
+	// or its own polyphony setting (TGParamPolyphony), if it has as many
+	static_assert (   CToneGenerator::MaxVoices >= 1
+		       && CToneGenerator::MaxVoices <= CConfig::MaxNotes, "a TG's voices");
 	static_assert (CConfig::MaxNotes == 64, "tgparam.h's polyphony range");
 	if (m_nPolyphony < 1 || m_nPolyphony > CConfig::MaxNotes)
 	{
@@ -76,10 +77,10 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		m_pTG[i] = 0;
 		if (i < m_nToneGenerators)
 		{
-			m_pTG[i] = new CToneGenerator (CConfig::MaxNotes, nSampleRate, nOversampling,
+			m_pTG[i] = new CToneGenerator (CToneGenerator::MaxVoices, nSampleRate, nOversampling,
 						       i, nEngineType);
 			assert (m_pTG[i]);
-			m_pTG[i]->SetVoices ((uint8_t) m_nPolyphony);
+			m_pTG[i]->SetVoices ((uint8_t) Voices (0));
 		}
 	}
 
@@ -946,7 +947,8 @@ unsigned CSynthEngine::TGVoices (unsigned nTG) const
 	return Voices (m_nTGParam[nTG][TGParamPolyphony]);
 }
 
-// A polyphony's voices (engine.polyphony if 0), no more than the cap
+// A polyphony's voices (engine.polyphony if 0), no more than the cap, nor than the
+// synth core has
 unsigned CSynthEngine::Voices (unsigned nVoices) const
 {
 	if (nVoices == 0)
@@ -954,7 +956,9 @@ unsigned CSynthEngine::Voices (unsigned nVoices) const
 		nVoices = m_nPolyphony;
 	}
 
-	return nVoices < m_nVoices ? nVoices : m_nVoices;
+	if (nVoices > m_nVoices) nVoices = m_nVoices;
+	const unsigned nMost = CToneGenerator::MaxVoices;
+	return nVoices < nMost ? nVoices : nMost;
 }
 
 // The cap on every TG's voices (lua/cpuguard.lua lowers it while the CPU

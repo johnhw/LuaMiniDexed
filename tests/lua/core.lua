@@ -38,6 +38,12 @@ function M.run(log)
       log(("FAILED %s: %s"):format(what, tostring(more)))
     end
   end
+  -- whether the core says that it obeys a control (core.lua's uses; the old form: all)
+  local function uses(control)
+    if not core.spec then return true end
+    for _, x in ipairs(core.spec.uses or {}) do if x == control then return true end end
+    return false
+  end
   local function sounding() return (S.voice_count(1)) end
   local function down() local _, d = S.voice_count(1) return d end
   local function voice(note)            -- the voice playing a note, or nil
@@ -75,18 +81,19 @@ function M.run(log)
   N.md_tg_control(1, C.sustain, 1)
   S.note_on(1, 64, 100) wait_ms(20) S.note_off(1, 64) wait_ms(60)
   i = voice(64)
-  check(i and i.sustained and down() == 0, "held by the pedal", sounding())
+  check(not uses "sustain" or i and i.sustained and down() == 0, "held by the pedal", sounding())
   N.md_tg_control(1, C.sustain, 0)
   check(let_go(64), "and let go", sounding())
   quiet()
+  local most = N.md_tg_voices(1)        -- (a core may have three, or one)
   for n = 40, 47 do S.note_on(1, n, 90) end
   wait_ms(30)
-  check(sounding() == 8, "eight notes", sounding())
+  check(sounding() == math.min(8, most), "eight notes, or as many as it has", sounding())
   quiet()
   check(sounding() == 0 and N.md_tg_peak(1) < 0.01, "a panic", sounding())
   S.set(1, "mono", true)
   S.note_on(1, 60, 100) S.note_on(1, 67, 100) wait_ms(30)
-  check(down() >= 1 and sounding() >= 1, "mono", sounding())
+  check(down() >= 1 and sounding() >= 1 and (not uses "mono" or sounding() == 1), "mono", sounding())
   S.note_off(1, 67) S.note_off(1, 60)
   S.set(1, "mono", false)
   quiet()

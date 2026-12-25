@@ -82,6 +82,7 @@ compiler says what is missing; `square/tonegenerator.h` has all of it. What it c
 | Member | What the host counts on |
 |---|---|
 | the constructor | (most notes, sample rate, oversampling, TG from 0, engine type). It must sound without any other call |
+| `MaxVoices` | the most notes a TG plays, 1 to 64: said here only. The host asks for no more, whatever the polyphony is set to |
 | `VoiceParamName[]` | the names of the voice's parameters, as `core.lua` has them, in the class's own order. `OnVoiceParam` gives that place. Nothing else of `core.lua` is written in C++ |
 | `OnVoiceParam (n, value)` | parameter `n` sounds at this value from now: a voice loaded, an edit, or a curve on its way. Under the lock. A choice is its place in the list from 0, a switch 0 or 1. The value is a number, but **keep it to what is safe**: a file's or a curve's may be past any range |
 | `OnKeyDown`, `OnKeyUp`, `OnControl` | called under the lock, on core 0 or a rendering core, and never from both at once. Panic (0) is silence at once, and the pedals up; notes off (0) lets every key go |
@@ -102,7 +103,8 @@ which mostly runs on core 0.
 
 `tests/run-core.sh` checks it (`tests/lua/core.lua`): a note sounds, at its pitch, and ends;
 the pedals hold it; a panic silences it; a program change, a voice parameter, a curve and the
-menus work; a performance saved and loaded gives the same voice; no fault is logged.
+menus work; a performance saved and loaded gives the same voice; no fault is logged. It plays no
+more notes than the core has, and holds it only to the controls that its `uses` lists.
 
 `tests/host/cores.sh` checks that the host names nothing of any core, and that each core has
 the files above.
