@@ -62,14 +62,6 @@ template <class TOp> static inline void Map (float *pOut, const float *pA, const
 
 typedef float32x4_t V;
 
-// A product, rounded here: without it the compiler fuses it with the sum it goes into, which rounds
-// once where the plain loops' two steps round twice (dsp.h, Mix)
-static inline V Rounded (V v)
-{
-	asm ("" : "+w" (v));
-	return v;
-}
-
 static inline void Fill (float *pOut, float fValue, unsigned n)
 {
 	const V Value = vdupq_n_f32 (fValue);
@@ -111,7 +103,7 @@ static inline void Offset (float *pOut, const float *pIn, float fValue, unsigned
 
 static inline void Mix (float *pSum, const float *pIn, float fGain, unsigned n)
 {
-	Map (pSum, pSum, pIn, n, [=] (V Sum, V In, V) { return vaddq_f32 (Sum, Rounded (vmulq_n_f32 (In, fGain))); });
+	Map (pSum, pSum, pIn, n, [=] (V Sum, V In, V) { return vfmaq_n_f32 (Sum, In, fGain); });
 }
 
 static inline void MixRamp (float *pSum, const float *pIn, float fFrom, float fTo, unsigned n)
@@ -120,18 +112,15 @@ static inline void MixRamp (float *pSum, const float *pIn, float fFrom, float fT
 	const float fStep = (fTo - fFrom) / n;
 	Map (pSum, pSum, pIn, n, [=] (V Sum, V In, V i)
 	{
-		return vaddq_f32 (Sum, Rounded (vmulq_f32 (In, vfmaq_n_f32 (From, i, fStep))));
+		return vfmaq_f32 (Sum, In, vfmaq_n_f32 (From, i, fStep));
 	});
 }
 
 static inline void ScaleRamp (float *pBuffer, float fFrom, float fTo, unsigned n)
 {
-	const V From = vdupq_n_f32 (fFrom), Length = vdupq_n_f32 ((float) n);
-	const float fRange = fTo - fFrom;
-	Map (pBuffer, pBuffer, pBuffer, n, [=] (V a, V, V i)
-	{
-		return vmulq_f32 (a, vaddq_f32 (From, vdivq_f32 (vmulq_n_f32 (i, fRange), Length)));
-	});
+	const V From = vdupq_n_f32 (fFrom);
+	const float fStep = (fTo - fFrom) / n;
+	Map (pBuffer, pBuffer, pBuffer, n, [=] (V a, V, V i) { return vmulq_f32 (a, vfmaq_n_f32 (From, i, fStep)); });
 }
 
 static inline void Interleave (float *pOut, const float *pLeft, const float *pRight, float fGain, unsigned nFrames)

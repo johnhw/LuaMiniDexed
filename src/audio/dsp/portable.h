@@ -67,7 +67,8 @@ static inline void MixRamp (float *pSum, const float *pIn, float fFrom, float fT
 
 static inline void ScaleRamp (float *pBuffer, float fFrom, float fTo, unsigned n)
 {
-	for (unsigned i = 0; i < n; i++) pBuffer[i] *= fFrom + (fTo - fFrom) * (i + 1) / n;
+	const float fStep = (fTo - fFrom) / n;
+	for (unsigned i = 0; i < n; i++) pBuffer[i] *= fFrom + fStep * (i + 1);
 }
 
 static inline void Interleave (float *pOut, const float *pLeft, const float *pRight, float fGain, unsigned nFrames)

@@ -36,9 +36,9 @@
 //
 // Each is there twice, and gives the same: portable.h's, plain C++, for the 32-bit Pis, the tests and tools
 // on a computer and the browser; and neon.h's, by hand for a 64-bit Pi. Which one is used is chosen as
-// it is built: make DSP_BACKEND=portable has the plain ones on any Pi. (Where a sum has a product in
-// it, the compiler may round the plain one once, not twice: the last bit may differ.) A test may
-// call either by its own name, dsp::neon::Mix. tests/host/dsp compares them.
+// it is built: make DSP_BACKEND=portable has the plain ones on any Pi. In Mix and the ramps a product goes
+// into a sum with one rounding on a 64-bit Pi (a fused multiply-add), and two elsewhere: the last bit may
+// differ. A test may call either by its own name, dsp::neon::Mix. selftest.h checks both.
 //
 #ifndef _dsp_h
 #define _dsp_h
@@ -64,7 +64,7 @@ static inline float RoundedProduct (float fA, float fB)
 {
 	float f = fA * fB;
 #ifdef __aarch64__
-	asm ("" : "+w" (f));		// (not fused with the sum: neon.h's Rounded)
+	asm ("" : "+w" (f));		// (else the compiler fuses it with the sum)
 #endif
 	return f;
 }
