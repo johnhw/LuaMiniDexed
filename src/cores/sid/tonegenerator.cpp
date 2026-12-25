@@ -23,7 +23,7 @@
 #include <string.h>
 
 static const float ClockHz = 985248;		// a PAL C64's, about
-static const float NoteLevel = 0.24f;		// one oscillator's swing (0 dBFS is 1 up and 1 down)
+static const float NoteLevel = 0.15f;		// one oscillator's swing (0 dBFS is 1 up and 1 down)
 static const float WheelSemitones = 0.5f;	// the controllers' vibrato, at the most
 static const float WheelCutoff = 1024;		// and what they add to the cutoff
 static const float Silent = 5e-4f;

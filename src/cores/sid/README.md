@@ -8,7 +8,7 @@ SYNTH_CORE=sid qemu/build.sh      # or build.sh, tools/build-hw-all.sh
 ```
 
 **Each note has a whole chip:** three oscillators, each with a wave and an envelope, and one filter.
-A TG plays up to 8 notes.
+A TG plays up to 16 notes.
 
 ## A voice
 

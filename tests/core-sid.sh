@@ -29,7 +29,7 @@ lua local J = require "perfjson" local r = J.read(require("performance").export_
 lua local n = {} for _, it in ipairs(M.menus.modulation_parameters) do n[#n + 1] = it.name end print("WHEEL1", table.concat(n, ","), M.go("/TG1/Modulation/Mod. Wheel/Cutoff"))
 lua print("WHEEL2", M.go("/TG1/Response/Mod. Wheel"), M.go("/All TGs/Chip"))
 lua M.go("/TG1/Edit Voice/Osc 2/Wave") for _ = 1, 9 do M.event("up") end print("WAVES", (table.concat({ M.shown_text() }, "|"):gsub(" +", " ")))
-lua for tg = 1, N.md_tg_count() do S.load_bank_voice(tg, 1, tg) for n = 1, 9 do S.note_on(tg, 40 + n * 4, 100) end end
+lua for tg = 1, N.md_tg_count() do S.load_bank_voice(tg, 1, tg) for n = 1, 20 do S.note_on(tg, 40 + n * 2, 100) end end
 wait 1000
 lua print("NOTES", N.md_tg_count(), S.voice_count(1), S.voice_count(8), N.md_tg_voices(1), N.md_fx_not_finite())
 quit 0
@@ -49,4 +49,4 @@ check "sid: in the patch editor's JSON" "$L" "OWN9	8580"
 check "sid: what the controllers move" "$L" "WHEEL1	Range,Vibrato,Cutoff	true"
 check "sid: their responses, and every TG's chip" "$L" "WHEEL2	true	true"
 check "sid: every wave" "$L" "WAVES	Osc 2[|]Wave[|]Noise"
-check "sid: every TG, all its notes" "$L" "NOTES	[0-9]*	8	8	8	0"
+check "sid: every TG, all its notes" "$L" "NOTES	[0-9]*	16	16	16	0"

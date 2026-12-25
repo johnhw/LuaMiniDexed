@@ -139,9 +139,48 @@ static float Play (CToneGenerator *p, float fMillis)	// its peak; and the cycles
 }
 static unsigned Sounding (CToneGenerator *p) { unsigned a, b; return p->GetVoiceCount (a, b); }
 
-int main (int nArgs, char **)
+// The voices on stdin (a name, and each parameter): 16 bits a sample to stdout
+static void Listen (void)
+{
+	static const uint8_t Phrase[] = { 48, 60, 63, 67, 72, 70, 67, 63 };
+	char Name[64];
+	while (scanf ("%63s", Name) == 1)
+	{
+		float V[ParamCount];
+		for (float &r : V) if (scanf ("%f", &r) != 1) return;
+		for (unsigned nChip = 0; nChip < 2; nChip++)
+		{
+			CToneGenerator *p = new CToneGenerator (16, Rate);
+			V[ParamChip] = nChip;
+			p->LoadVoiceParams (V);
+			Sound All;
+			auto Go = [&] (float fMillis) { Play (p, fMillis); All.insert (All.end (), s_Last.begin (), s_Last.end ()); };
+			for (uint8_t k : Phrase) { p->keydown (k, 100); Go (160); p->keyup (k); Go (30); }
+			for (uint8_t k : { 48, 60, 63, 67 }) p->keydown (k, 100);
+			Go (1000);
+			for (uint8_t k : { 48, 60, 63, 67 }) p->keyup (k);
+			Go (500);
+			double fSum = 0, fPeak = 0;
+			for (float f : All) fSum += f * f, fPeak = fmax (fPeak, fabs (f));
+			fprintf (stderr, "%-16s %s peak %.2f, loudness %.1f dB\n", Name, nChip ? "8580" : "6581", fPeak, 10 * log10 (fSum / All.size ()));
+			for (float f : All)
+			{
+				const int16_t s = (int16_t) lround (fmaxf (-1, fminf (1, f)) * 32767);
+				fwrite (&s, 2, 1, stdout);
+			}
+			delete p;
+		}
+	}
+}
+
+int main (int nArgs, char **ppArgs)
 {
 	typedef CToneGenerator G;
+	if (nArgs > 1 && ppArgs[1][0] == 'r')
+	{
+		Listen ();
+		return 0;
+	}
 	if (nArgs > 1)
 	{
 		for (const char *p : G::VoiceParamName) puts (p);
@@ -170,7 +209,7 @@ int main (int nArgs, char **)
 	}
 	Compare ("a rung triangle", MOS8580, 220, Ring, 3, 2.5, -45);
 
-	CToneGenerator *p = new CToneGenerator (8, Rate);
+	CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
 	Check (Play (p, 20) == 0, "silent at rest");
 	p->keydown (69, 127);
 	float f = Play (p, 500);
@@ -203,7 +242,7 @@ int main (int nArgs, char **)
 	Check (fLeast > 0.05f, "every attack in time", fLeast);
 	p->Control (G::ControlPanic, 0);
 
-	// the chip changed under a held note, and its own: a TG of eight notes of each
+	// the chip changed under a held note, and its own: a TG with all its notes
 	for (float fChip : { 1.0f, 0.0f, 1.0f })
 	{
 		p->SetVoiceParam (ParamChip, fChip);

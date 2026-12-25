@@ -45,7 +45,7 @@ enum TSIDParam
 	ParamCount
 };
 
-class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 8>
+class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16>
 {
 public:
 	static const char *const VoiceParamName[ParamCount];
@@ -60,7 +60,7 @@ public:
 
 private:
 	friend CTGBase<CToneGenerator, 64, ParamCount>;
-	friend CTGNotes<CToneGenerator, 64, ParamCount, 8>;
+	friend CTGNotes<CToneGenerator, 64, ParamCount, 16>;
 	void OnVoiceParam (unsigned n, float fValue);
 	void StartNote (unsigned i, bool bIdle);
 	void ReleaseNote (unsigned i)	{}		// (its gate goes off as it is rendered)

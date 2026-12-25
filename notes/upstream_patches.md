@@ -83,7 +83,7 @@ applies and still does what it says.
 | `synth-dexed-oversample.diff` | Synth_Dexed | the notes, the overdrive and the filter at 2 to 32 times the audio rate, and down to it again (`Dexed::getSamplesOver`, `PluginFxDown`); a feedback operator still hears itself a 1x sample late | less aliasing; at 1x one test a chunk, and the same samples: `oversampling.md` |
 | `synth-dexed-guards.diff` | Synth_Dexed | the classic filter's cutoff held below Nyquist; `Dexed::clearSound` (the filters, drive and compressor from silence); a voice's edit during a refresh not missed; a key curve above note 127; the compressor on a block over 2048 samples | below a 38 kHz sample rate the filter blew up, and its NaN silenced every TG for good. The same samples otherwise (`tests/host/tgsafe`) |
 | `synth-dexed-pedals.diff` | Synth_Dexed | a panic and all notes off end every voice, also a key held under a mono note; a pedal let go leaves a note its key or another pedal holds; a voice load keeps the pedals | after a panic in mono the next note let go fell back to the old key and hung; sostenuto up cut notes under the fingers; a program change with the pedal down lost it (`tests/host/tgqueue`) |
-| `resid-tables.diff` | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 256 |
+| `resid-tables.diff` | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
 | `resid-render.diff` | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
 | `resid-notes.diff` | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
 
@@ -698,7 +698,7 @@ its own clocking and output give the same as before.
 **What:** the two tables from the cutoff register to a frequency (16 KB) are the class's, made
 by the first filter, not each filter's own.
 
-**Why:** the core has 256 chips. **Offer upstream:** as it is.
+**Why:** the core has 512 chips. **Offer upstream:** as it is.
 
 ### `resid-render.diff`: float output without the aliasing
 
