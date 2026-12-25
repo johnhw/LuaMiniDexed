@@ -284,4 +284,24 @@ do
   end
 end
 
+-- soft layers (layers.lua, as synth.lua asks it): { low, high, width, curve, first, gains }
+-- of 0 to 127; gains nil: none
+out.fades = {}
+do
+  local layers = require "layers"
+  for _, curve in ipairs(layers.Names) do
+    for _, r in ipairs { { 0, 59, 12, 0 }, { 60, 127, 13, 0 }, { 40, 50, 64, 0 }, { 60, 60, 1, 0 }, { 0, 127, 20, 0 },
+                         { 64, 127, 40, 1 }, { 1, 127, 9, 1 }, { 100, 30, 25, 1 }, { 1, 127, 0, 1 } } do
+      local low, high, width, first = unpack(r)
+      local t = width > 0 and layers.gains(function(v) return layers.range(v, low, high, width, curve, first) end) or nil
+      local gains
+      if t then
+        gains = {}
+        for v = 0, 127 do gains[v + 1] = t[v] end
+      end
+      out.fades[#out.fades + 1] = { low = low, high = high, width = width, curve = curve, first = first, gains = gains }
+    end
+  end
+end
+
 io.write(json(out), "\n")

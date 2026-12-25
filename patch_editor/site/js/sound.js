@@ -11,7 +11,8 @@
 //   - the voice: the synth core's (core/voice.js);
 //   - the effects: fx.lua's apply (schema.js's fxNumber);
 //   - notes: midi.lua's routing by MIDI channel ("omni": every channel),
-//     the note filter, the velocity range and the velocity response.
+//     the note filter, the velocity range, the soft layers (layers.js) and
+//     the velocity response.
 //
 //   const s = createSound({ schema, core, engine, call, tgs })     core: core/core.js's
 //     engine     the editor's own instance of the engine (its tables, and
@@ -53,6 +54,7 @@
 // source (a sustain let go after another TG was picked, or after a TG's
 // channel changed).
 
+import { gains, Least } from './layers.js';
 import { fxNumber } from './schema.js';
 import { at, clamp, isObject, whole } from './util.js';
 
@@ -118,7 +120,8 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 	const voices = core.voiceSync(call, tgs);	// (their voices)
 	const fxSent = new Map();
 	// how notes go to each TG (midi.lua's, in JavaScript)
-	const routes = Array.from({ length: tgs }, () => ({ channel: 'off', every: 1, offset: 0, low: 1, high: 127, velocity: null }));
+	const routes = Array.from({ length: tgs }, () => ({ channel: 'off', every: 1, offset: 0, low: 1, high: 127, velocity: null,
+		noteGains: null, velocityGains: null }));
 	let silent = new Set();
 
 	function syncTG(t, tg) {
@@ -131,7 +134,15 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 		};
 		for (const f of bound) param(f.path, number(f, value(f.path)));
 		param('delay', Math.round((Number(value('delay_ms')) || 0) * 100));
-		const limits = [whole(value('note_low')), whole(value('note_high')), whole(value('note_shift'))];
+		const lim = path => clamp(whole(value(path)), S.tg.get(path).min, S.tg.get(path).max);
+		const r = routes[t];
+		let low = whole(value('note_low')), high = whole(value('note_high'));
+		r.noteGains = gains(low, high, lim('note_fade.width'), value('note_fade.curve'));
+		if (r.noteGains) {			// (the engine's limits: as wide as the fade)
+			low = Math.max(0, r.noteGains.findIndex(g => g > 0));
+			high = r.noteGains.findLastIndex(g => g > 0);
+		}
+		const limits = [low, Math.max(0, high), whole(value('note_shift'))];
 		if (limits.join() !== s.limits) { call('ed_note_limits', t, ...limits); s.limits = limits.join(); }
 		sources.forEach((path, i) => {
 			const name = value(path);
@@ -143,13 +154,13 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 				s.responses.set(path, name);
 			}
 		});
-		const r = routes[t];
-		const lim = path => clamp(whole(value(path)), S.tg.get(path).min, S.tg.get(path).max);
 		r.channel = value('channel');		// (1-16, 'omni' or 'off': which no note's channel is)
 		r.every = lim('note_filter.every');
 		r.offset = Math.min(lim('note_filter.offset'), r.every - 1);
 		r.low = lim('velocity_low');
 		r.high = lim('velocity_high');
+		r.velocityGains = gains(r.low, r.high, lim('velocity_fade.width'), value('velocity_fade.curve'),
+			S.tg.get('velocity_low').min);
 		if (isObject(tg.voice_data)) voices.sync(t, tg.voice_data);
 	}
 
@@ -192,8 +203,12 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 			const r = routes[t];
 			if (p.follow) controlsTo(t, p);
 			if (r.every > 1 && note % r.every !== r.offset) continue;
-			if (velocity < r.low || velocity > r.high) continue;
-			call('ed_keydown', t, note, r.velocity ? r.velocity[velocity] : velocity);
+			if (!r.velocityGains && (velocity < r.low || velocity > r.high)) continue;
+			const gain = (r.velocityGains?.[velocity] ?? 1) * (r.noteGains?.[note] ?? 1);
+			if (gain < Least) continue;
+			const v = r.velocity ? r.velocity[velocity] : velocity;
+			if (gain === 1) call('ed_keydown', t, note, v);
+			else call('ed_keydown_soft', t, note, v, gain);
 			went.push(t);
 		}
 		held.set(key(p, note), went);

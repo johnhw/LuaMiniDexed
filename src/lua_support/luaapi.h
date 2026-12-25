@@ -356,7 +356,7 @@ extern "C"
 	/* Keys nDelayUs later (after the start of the TG's next chunk, to the */ \
 	/* nearest 64-frame block: 1.3 ms at 48 kHz; a panic or notes off drops */ \
 	/* the note ons still waiting): nCount of { TG (from 1), note, velocity */ \
-	/* (0: a key up) }. Several start in the same chunk, so the TGs' */ \
+	/* (0: a key up), gain (32767: 1; a soft layer's, lua/layers.lua) }. Several start in the same chunk, so the TGs' */ \
 	/* oscillators stay in step (lua/midi.lua: a note that several TGs */ \
 	/* play; the TG setting phase, "sync"). */ \
 	X (void, md_tg_keys, (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs)) \

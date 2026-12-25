@@ -25,7 +25,7 @@ local Names = { [0] = "down", "up", "ctl" }
 
 -- A key of TG 1's, delay_us later (velocity 0: up)
 local function key_at(note, velocity, delay_us)
-  N.md_tg_keys(ffi.new("int16_t[3]", 1, note, velocity), 1, delay_us)
+  N.md_tg_keys(ffi.new("int16_t[4]", 1, note, velocity, 32767), 1, delay_us)
 end
 
 local applied = ffi.new("uint32_t[64]")

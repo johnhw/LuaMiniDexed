@@ -42,7 +42,7 @@
 //
 // TCore, the tone generator, derives from CTGEvents<TCore, its block's frames> and has
 // (each called under the lock, m_SpinLock):
-//   void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity)
+//   void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity, float fGain)	the note's gain, 0..1
 //   void OnKeyUp (uint8_t uchKey)
 //   void OnControl (uint8_t uchControl, uint8_t uchValue)	a TControl
 template <class TCore, unsigned nBlockFrames>
@@ -77,9 +77,10 @@ public:
 		Event (EventKeyUp, (uint8_t) pitch, 0, nDelay);
 	}
 
-	void keydown (int16_t pitch, uint8_t velo, unsigned nDelay = 0)
+	// fGain: the note's from its start, as a soft layer has it (lua/layers.lua)
+	void keydown (int16_t pitch, uint8_t velo, unsigned nDelay = 0, float fGain = 1.0f)
 	{
-		Event (EventKeyDown, (uint8_t) pitch, velo, nDelay);
+		Event (EventKeyDown, (uint8_t) pitch, velo, nDelay, false, fGain);
 	}
 
 	// At frame nFrame (as the frames rendered count them; past: the next
@@ -90,9 +91,9 @@ public:
 		Event (EventKeyUp, (uint8_t) pitch, 0, nFrame, true);
 	}
 
-	void keydownAt (int16_t pitch, uint8_t velo, uint32_t nFrame)
+	void keydownAt (int16_t pitch, uint8_t velo, uint32_t nFrame, float fGain = 1.0f)
 	{
-		Event (EventKeyDown, (uint8_t) pitch, velo, nFrame, true);
+		Event (EventKeyDown, (uint8_t) pitch, velo, nFrame, true, fGain);
 	}
 
 	void Control (unsigned nControl, uint8_t uchValue, unsigned nDelay = 0)
@@ -202,10 +203,11 @@ private:
 		uint8_t	 Type;
 		uint8_t	 A;		// the note, or the TControl
 		uint8_t	 B;		// the velocity, or the value
+		bool	 bAt;		// queued with the frame it is due (keydownAt)
 		uint32_t nTime;		// in the queue: the delay (frames), or the frame if bAt;
 					// pending: the frame it is due
 		uint32_t nSeq;		// pending: the order it came in
-		bool	 bAt;		// queued with the frame it is due (keydownAt)
+		float	 fGain;		// a key down's
 	};
 
 	static const unsigned QueueSize = 256;		// a power of 2
@@ -245,19 +247,20 @@ private:
 
 	// Core 0 (thread or IRQ): at once, or queued (bAt: nTime is the frame
 	// it is due, always queued)
-	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt = false)
+	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt = false,
+		    float fGain = 1.0f)
 	{
 		EnterCritical ();
 		if (!bAt && nTime == 0 && m_nTail == m_nDone)	// none waiting
 		{
-			TEvent Now = { uchType, uchA, uchB, 0, 0, false };
+			TEvent Now = { uchType, uchA, uchB, false, 0, 0, fGain };
 			m_SpinLock.Acquire ();
 			Apply (Now, m_nFrame);		// the next chunk's start
 			m_SpinLock.Release ();
 		}
 		else
 		{
-			Push (uchType, uchA, uchB, nTime, bAt);
+			Push (uchType, uchA, uchB, nTime, bAt, fGain);
 		}
 		LeaveCritical ();
 	}
@@ -267,7 +270,7 @@ private:
 	// A burst of note ons, or of controls (a mod wheel's CCs behind a
 	// queued note: all wait for the next chunk), that fills the queue must
 	// not leave a note hanging.
-	void Push (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt)
+	void Push (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt, float fGain)
 	{
 		unsigned nTail = m_nTail;
 		bool bEnds =    uchType == EventKeyUp
@@ -281,6 +284,7 @@ private:
 			rEvent.B = uchB;
 			rEvent.nTime = nTime;
 			rEvent.bAt = bAt;
+			rEvent.fGain = fGain;
 			DataMemBarrier ();		// the event before the index
 			m_nTail = nTail + 1;
 		}
@@ -478,7 +482,7 @@ private:
 
 		switch (rEvent.Type)
 		{
-		case EventKeyDown:	Core ()->OnKeyDown (rEvent.A, rEvent.B);	break;
+		case EventKeyDown:	Core ()->OnKeyDown (rEvent.A, rEvent.B, rEvent.fGain);	break;
 		case EventKeyUp:	Core ()->OnKeyUp (rEvent.A);			break;
 		case EventControl:	Core ()->OnControl (rEvent.A, rEvent.B);	break;
 		}

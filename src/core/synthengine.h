@@ -65,14 +65,19 @@ public:
 	// The wheels, pedals and pressure to rest (RP-015)
 	void ResetControllers (unsigned nTG);
 	// Notes and controls are queued for the TG's core (CTGEvents):
-	// nDelayUs after the start of the next chunk, to a 64-frame block
+	// nDelayUs after the start of the next chunk, to a 64-frame block.
+	// fGain: the note's from its start, 0..1, which its own (SetNoteGain)
+	// multiplies: how loud a soft layer has it (lua/layers.lua)
 	void KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs = 0);
-	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs = 0);
+	void KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs = 0,
+		      float fGain = 1.0f);
 	// Keys for several TGs that start together: nCount of { TG (from 1),
-	// note, velocity (0: a key up) }, all at the start of the same chunk
+	// note, velocity (0: a key up), gain (FullGain: 1) }, all at the start of the same chunk
 	// (the next to begin; nDelayUs after it), so that TGs playing one note
 	// stay in step (a unison in phase: TGParamPhase). One TG's key alone
 	// is applied at once, as KeyDown's.
+	static const unsigned KeyFields = 4;
+	static const int FullGain = 32767;
 	void KeysTogether (const int16_t *pKeys, unsigned nCount, unsigned nDelayUs = 0);
 	// A note's own gain and pitch offset
 	void SetNoteGain (int16_t pitch, unsigned nTG, float fGain);
@@ -240,7 +245,7 @@ private:
 	int16_t HeldPitch (int16_t pitch, unsigned nTG);	// a held key's note, else ApplyNoteLimits'
 	unsigned DelayFrames (unsigned nDelayUs) const;
 	void TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs);
-	void TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs);
+	void TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs, float fGain);
 	float32_t OutputGain (unsigned nFrames);	// for this buffer
 	unsigned TGVoices (unsigned nTG) const;
 	unsigned Voices (unsigned nPolyphony) const;

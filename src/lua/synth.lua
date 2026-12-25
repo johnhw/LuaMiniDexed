@@ -18,12 +18,17 @@
 -- For scripts that play a TG or change its voice themselves (a voice
 -- allocator, a morph):
 --   synth.note_on(tg, note, velocity)   a key down on this TG alone, whatever
---                                its channel (off too). Its note limits and
---                                shift apply; its note filter, velocity range
+--                                its channel (off too). Its note limits, their
+--                                fade and its shift apply; its note filter, velocity range
 --                                and velocity response, which are of notes
 --                                that come in, do not. Velocity 0: note_off
 --   synth.note_off(tg, note)     the key up
 --   synth.silence(tg)            every note of the TG cut at once
+--   synth.layer_gain(tg, what, fn)   how loud the TG has each note (what "note") or each
+--                                velocity as played ("velocity"): fn(0-127) -> 0 to 1,
+--                                asked once for all; 0: not played. It multiplies what the
+--                                TG's range and fade give (layers.lua has their curves).
+--                                nil: none. The script's: it goes with it
 --   each true, or nil and why
 --
 -- What a voice is, how it is read and changed, and the banks, are synthcore.lua's: it adds
@@ -43,6 +48,8 @@ local trace = require "trace"
 local core = require "synthcore"
 local curves = require "curves"
 local fault = require "fault"
+local hooks = require "hooks"
+local layers = require "layers"
 local response = require "response"
 local util = require "util"
 local channels = require "channels"
@@ -69,7 +76,8 @@ local Omni, Disabled = channels.Omni, channels.Disabled
 
 -- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
 -- (1-32), channel, prev_channel, note_low, note_high, note_shift,
--- note_every, note_offset, velocity_low, velocity_high, delay
+-- note_every, note_offset, velocity_low, velocity_high, the widths and curves of
+-- their fades (note_fade, note_curve, velocity_fade, velocity_curve), delay
 -- (ms), and each engine parameter
 -- that is a setting by its name ("pitch_bend.range"), in the engine's
 -- numbers }, for every TG (1 .. md_tg_max())
@@ -102,6 +110,8 @@ local StateKeys = {
   note_low = "note_low", note_high = "note_high", note_shift = "note_shift",
   note_every = "note_filter.every", note_offset = "note_filter.offset",
   velocity_low = "velocity_low", velocity_high = "velocity_high",
+  note_fade = "note_fade.width", note_curve = "note_fade.curve",
+  velocity_fade = "velocity_fade.width", velocity_curve = "velocity_fade.curve",
   delay = "delay_ms",
 }
 
@@ -286,7 +296,8 @@ end
 ---------------------------------------------------------------------------
 -- Notes for one TG
 
-local md_tg_keydown, md_tg_keyup = native.md_tg_keydown, native.md_tg_keyup
+local md_tg_keys, md_tg_keyup = native.md_tg_keys, native.md_tg_keyup
+local one_key = ffi.new("int16_t[4]")
 local function no_note(note) return nil, ("note %s: not 0-127"):format(tostring(note)) end
 local function is_note(note) return type(note) == "number" and note >= 0 and note <= 127 end
 
@@ -302,7 +313,11 @@ function M.note_on(tg, note, velocity)
   if not is_note(note) then return no_note(note) end
   velocity = clamp(whole(velocity), 0, 127)
   if velocity == 0 then return M.note_off(tg, note) end
-  md_tg_keydown(tg, note, velocity)
+  local gains = M.note_gains[tg]
+  if gains and gains[note] == 0 then return true end    -- (as outside its limits)
+  one_key[0], one_key[1], one_key[2] = tg, note, velocity
+  one_key[3] = gains and gains[note] * 32767 + 0.5 or 32767
+  md_tg_keys(one_key, 1, 0)
   return true
 end
 
@@ -439,12 +454,90 @@ local function held(v, path) return clamp(whole(v), Row[path].min, Row[path].max
 -- a TG past md_tg_max)
 local function no_such_tg(tg) return nil, ("TG%s: not a TG"):format(tostring(tg)) end
 
+-- How loud a TG has each note and each velocity: M.note_gains[tg] and
+-- M.velocity_gains[tg], 128 gains from 0 to 1, for midi.lua; nil while neither a fade nor
+-- a script's own (M.layer_gain) is there: the limits and the range alone say
+M.note_gains, M.velocity_gains = {}, {}
+local own_gains = { note = {}, velocity = {} }  -- [tg] = { gains, owner, replaced }
+
+local function layer_gains(own, low, high, width, curve, row)
+  own = own and own.gains
+  if width == 0 and not own then return nil end
+  return (layers.gains(function(v)
+    return layers.range(v, low, high, width, curve, row.min, row.max) * (own and own[v] or 1)
+  end))
+end
+
+-- (the engine has the limits, for the keys scripts play: as wide as the fade)
+local function layer_notes(tg, s)
+  local gains = layer_gains(own_gains.note[tg], s.note_low, s.note_high, s.note_fade, s.note_curve,
+                            Row.note_low)
+  local low, high = s.note_low, s.note_high
+  if gains then
+    low, high = 0, 127
+    while low < 127 and gains[low] == 0 do low = low + 1 end
+    while high > 0 and gains[high] == 0 do high = high - 1 end
+  end
+  M.note_gains[tg] = gains
+  native.md_tg_note_limits(tg, low, high, s.note_shift)         -- (stored for inactive TGs too)
+end
+
+local function layer_velocities(tg, s)
+  M.velocity_gains[tg] = layer_gains(own_gains.velocity[tg], s.velocity_low, s.velocity_high,
+                                     s.velocity_fade, s.velocity_curve, Row.velocity_low)
+end
+
+local LayerOf = { note = layer_notes, velocity = layer_velocities }
+
+function M.layer_gain(tg, what, fn)
+  local s, own = tgs[tg], own_gains[what]
+  if not s then return no_such_tg(tg) end
+  if not own then return nil, ("%s: not note or velocity"):format(tostring(what)) end
+  local owner = hooks.owner_now()
+  local entry = util.unstack(own[tg], owner)
+  if fn then
+    local gains, why = layers.gains(fn)
+    if why then return nil, ("synth.layer_gain: TG%d: %s"):format(tg, why) end
+    entry = { gains = gains, owner = owner, replaced = entry }
+  end
+  own[tg] = entry
+  LayerOf[what](tg, s)
+  return true
+end
+
+hooks.on_release("synth layers", function(owner)
+  for what, own in pairs(own_gains) do
+    for tg, entry in pairs(own) do
+      own[tg] = util.unstack(entry, owner)
+      if own[tg] ~= entry then LayerOf[what](tg, tgs[tg]) end
+    end
+  end
+end)
+
 function M.note_limits(tg, low, high, shift)
   local s = tgs[tg]
   if not s then return no_such_tg(tg) end
-  low, high, shift = held(low, "note_low"), held(high, "note_high"), held(shift, "note_shift")
-  native.md_tg_note_limits(tg, low, high, shift)        -- (stored for inactive TGs too)
-  s.note_low, s.note_high, s.note_shift = low, high, shift
+  s.note_low, s.note_high = held(low, "note_low"), held(high, "note_high")
+  s.note_shift = held(shift, "note_shift")
+  layer_notes(tg, s)
+  return true
+end
+
+-- The widths and curves of the fades of the note limits and of the velocity range
+-- (layers.lua). Kept for inactive TGs too.
+function M.note_fade(tg, width, curve)
+  local s = tgs[tg]
+  if not s then return no_such_tg(tg) end
+  s.note_fade, s.note_curve = held(width, "note_fade.width"), curve
+  layer_notes(tg, s)
+  return true
+end
+
+function M.velocity_fade(tg, width, curve)
+  local s = tgs[tg]
+  if not s then return no_such_tg(tg) end
+  s.velocity_fade, s.velocity_curve = held(width, "velocity_fade.width"), curve
+  layer_velocities(tg, s)
   return true
 end
 
@@ -471,6 +564,7 @@ function M.velocity_range(tg, low, high)
   local s = tgs[tg]
   if not s then return no_such_tg(tg) end
   s.velocity_low, s.velocity_high = held(low, "velocity_low"), held(high, "velocity_high")
+  layer_velocities(tg, s)
   return true
 end
 
@@ -526,6 +620,9 @@ local Special = {
     get = kept("note_every", "note_offset") },
   { "velocity_low", "velocity_high", set = call "velocity_range",
     get = kept("velocity_low", "velocity_high") },
+  { "note_fade.width", "note_fade.curve", set = call "note_fade", get = kept("note_fade", "note_curve") },
+  { "velocity_fade.width", "velocity_fade.curve", set = call "velocity_fade",
+    get = kept("velocity_fade", "velocity_curve") },
   { "delay_ms", set = set_delay, get = kept "delay" },
   { "device", set = function(tg, v) midi().tg_device(tg, v) end,
     get = function(tg) return midi().tg_device_text(tg) end },

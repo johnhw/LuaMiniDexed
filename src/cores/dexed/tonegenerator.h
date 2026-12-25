@@ -353,7 +353,10 @@ public:
 private:
 	// The events, as they fall due (CTGEvents)
 	friend CEvents;
-	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity)	{ Dexed::keydown (uchKey, uchVelocity); }
+	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity, float fGain)
+	{
+		Dexed::keydown (uchKey, uchVelocity, fGain);
+	}
 	void OnKeyUp (uint8_t uchKey)				{ Dexed::keyup (uchKey); }
 	void OnControl (uint8_t uchControl, uint8_t uchValue)
 	{

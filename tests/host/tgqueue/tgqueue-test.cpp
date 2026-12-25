@@ -176,9 +176,63 @@ static void Pedals (void)
 	}
 }
 
+// The gain a key goes down with (a soft layer's): from the first sample, at once and
+// queued; in mono a key that takes the note over ramps to its own, and back
+static float s_fStep;			// the largest step from a sample to the next
+static float Peak (CToneGenerator *p, unsigned nChunks)
+{
+	float fPeak = 0;
+	static float s_fLast;
+	s_fStep = 0;
+	for (unsigned n = 0; n < nChunks; n++)
+	{
+		p->Render (s_Buffer, 256);
+		for (unsigned i = 0; i < 256; i++)
+		{
+			fPeak = fmaxf (fPeak, fabsf (s_Buffer[i]));
+			if (n + i > 0) s_fStep = fmaxf (s_fStep, fabsf (s_Buffer[i] - s_fLast));
+			s_fLast = s_Buffer[i];
+		}
+	}
+	return fPeak;
+}
+
+static void Gains (void)
+{
+	float fFirst[3], fLater[3];
+	for (int i = 0; i < 3; i++)		// 1; 0.5 at once; 0.5 queued
+	{
+		CPlay P;
+		if (i < 2) P.keydown (60, 100, 0, i == 0 ? 1.0f : 0.5f); else P.keydownAt (60, 100, 0, 0.5f);
+		fFirst[i] = Peak (&P, 1);
+		fLater[i] = Peak (&P, 40);
+	}
+	for (int i = 1; i < 3; i++)
+	{
+		Check (   fabsf (fFirst[i] - fFirst[0] / 2) < 1e-4f && fabsf (fLater[i] - fLater[0] / 2) < 1e-4f,
+		       "a key's gain, from the first sample");
+	}
+
+	// (the same gain for both keys: the steps the sound has itself)
+	CPlay P (true), Q (true);
+	P.keydown (40, 100, 0, 1.0f); Q.keydown (40, 100, 0, 1.0f);
+	const float fBefore = Peak (&P, 100); Peak (&Q, 100);
+	P.keydown (41, 100, 0, 0.1f); Q.keydown (41, 100, 0, 1.0f);
+	Peak (&P, 4); const float fDown = s_fStep;
+	Peak (&Q, 4); const float fSame = s_fStep;
+	const float fSoft = Peak (&P, 40); Peak (&Q, 40);
+	P.keyup (41); Q.keyup (41);
+	Peak (&P, 4); const float fUp = s_fStep;
+	Peak (&Q, 4); const float fSameUp = s_fStep;
+	Check (fSoft < 0.2f * fBefore, "mono: the key that takes over is at its own gain");
+	Check (fDown < 1.5f * fSame && fUp < 1.5f * fSameUp, "mono: and it gets there with no click");
+	Check (Peak (&P, 40) > 0.5f * fBefore, "mono: back at the first key's");
+}
+
 int main (void)
 {
 	Pedals ();
+	Gains ();
 	Check (Flood (10, [] (CToneGenerator *p) { p->keyup (72); p->keyup (74); }) == 0,
 	       "key ups after a few controls");
 	Check (Flood (2000, [] (CToneGenerator *p) { p->keyup (72); p->keyup (74); }) == 0,

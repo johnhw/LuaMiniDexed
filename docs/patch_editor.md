@@ -90,7 +90,9 @@ playing keeps it awake.
 - **Compressor:** the TG's compressor: its threshold, ratio, attack,
   release and pre-gain, with an **On** switch in its title.
 - **Keys:** the MIDI channel and input, the key range, note shift, every
-  Nth note, and the velocity range (for velocity layers).
+  Nth note, the velocity range (for velocity layers), and how far the edges
+  of both fade, and on what curve
+  ([soft layers](configuring.md#soft-layers)).
 - **Playing:** mono or poly, the polyphony, the oscillators' phase
   (random, or in sync: see [Unison](#unison)), the pitch bend range, and
   portamento.

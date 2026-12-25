@@ -438,15 +438,16 @@ void CSynthEngine::TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs)
 	}
 }
 
-void CSynthEngine::TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs)
+void CSynthEngine::TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs,
+			      float fGain)
 {
 	if (m_bKeysTogether)
 	{
-		m_pTG[nTG]->keydownAt (pitch, velocity, m_nKeysFrame);
+		m_pTG[nTG]->keydownAt (pitch, velocity, m_nKeysFrame, fGain);
 	}
 	else
 	{
-		m_pTG[nTG]->keydown (pitch, velocity, DelayFrames (nDelayUs));
+		m_pTG[nTG]->keydown (pitch, velocity, DelayFrames (nDelayUs), fGain);
 	}
 }
 
@@ -458,7 +459,7 @@ void CSynthEngine::KeysTogether (const int16_t *pKeys, unsigned nCount, unsigned
 		m_nKeysFrame = m_nNextChunkFrame + DelayFrames (nDelayUs);
 		m_bKeysTogether = true;
 	}
-	for (unsigned i = 0; i < nCount; i++, pKeys += 3)
+	for (unsigned i = 0; i < nCount; i++, pKeys += KeyFields)
 	{
 		if (pKeys[0] < 1 || pKeys[0] > (int) m_nToneGenerators)	// (TGs from 1)
 		{
@@ -467,7 +468,9 @@ void CSynthEngine::KeysTogether (const int16_t *pKeys, unsigned nCount, unsigned
 		unsigned nTG = (unsigned) pKeys[0] - 1;
 		if (pKeys[2] > 0)
 		{
-			KeyDown (pKeys[1], (uint8_t) (pKeys[2] > 127 ? 127 : pKeys[2]), nTG, nDelayUs);
+			const int nGain = pKeys[3];
+			KeyDown (pKeys[1], (uint8_t) (pKeys[2] > 127 ? 127 : pKeys[2]), nTG, nDelayUs,
+				 nGain >= FullGain ? 1.0f : nGain > 0 ? nGain * (1.0f / FullGain) : 0.0f);
 		}
 		else
 		{
@@ -513,13 +516,16 @@ void CSynthEngine::KeyUp (int16_t pitch, unsigned nTG, unsigned nDelayUs)
 	}
 }
 
-void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs)
+void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsigned nDelayUs,
+			    float fGain)
 {
 	if (nDelayUs != 0)
 		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u at=%u", nTG + 1, (int) pitch,
 		       (unsigned) velocity, nDelayUs);
 	else
 		TRACE (TraceSynth, "keydown tg=%u note=%d vel=%u", nTG + 1, (int) pitch, (unsigned) velocity);
+	if (fGain != 1.0f)
+		TRACE (TraceSynth, "keygain tg=%u note=%d gain=%.3f", nTG + 1, (int) pitch, (double) fGain);
 
 	assert (nTG < CConfig::AllToneGenerators);
 	if (nTG >= m_nToneGenerators) return;  // Not an active TG
@@ -547,7 +553,7 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 	}
 	if (pitch >= 0)
 	{
-		TGKeyDown (nTG, pitch, velocity, nDelayUs);
+		TGKeyDown (nTG, pitch, velocity, nDelayUs, fGain);
 	}
 }
 

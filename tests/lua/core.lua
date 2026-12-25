@@ -1,7 +1,7 @@
 -- Test of what every synth core must do (src/cores/README.md), whichever the kernel
 -- has: "test core". Its hash is of what was checked, so it is the same for each core.
 --
---   notes that sound and end, the pedals, a panic, mono; every TG parameter over its
+--   notes that sound and end, the pedals, a panic, mono, a soft layer; every TG parameter over its
 --   range while a note plays; the voice: from a bank, its parameters as targets and in the
 --   menus, copied and put back, random, through a performance file and the JSON; its
 --   parameters at audio rate and its curve targets; no problem reported.
@@ -108,6 +108,27 @@ function M.run(log)
   S.note_off(1, 67) S.note_off(1, 60)
   S.set(1, "mono", false)
   quiet()
+
+  -- a soft layer (layers.lua): the note's gain from its start, and none past the fade
+  if uses "note_gain" then
+    S.set(1, "note_high", 59)
+    S.set(1, "note_fade.width", 12)
+    S.note_on(1, 48, 100) wait_ms(200)
+    local full = N.md_tg_peak(1)
+    quiet()
+    S.layer_gain(1, "note", function() return 0.25 end)
+    S.note_on(1, 48, 100) wait_ms(200)
+    local soft = N.md_tg_peak(1)
+    i = voice(48)
+    check(i and math.abs(i.gain - 0.25) < 1e-3 and soft > 0 and soft < 0.5 * full, "a soft layer's gain",
+          ("%.4f of %.4f"):format(soft, full))
+    quiet()
+    S.layer_gain(1, "note", nil)
+    S.note_on(1, 70, 100) wait_ms(20)
+    check(sounding() == 0, "faded to nothing: no voice", sounding())
+    S.set(1, "note_high", 127)
+    S.set(1, "note_fade.width", 0)
+  end
 
   -- every TG parameter, over its range
   local names = {}

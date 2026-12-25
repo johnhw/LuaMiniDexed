@@ -103,7 +103,11 @@
           { "row": [ { "path": "note_low", "label": "Low", "format": "note" }, { "path": "note_high", "label": "High", "format": "note" } ] },
           { "path": "note_shift", "label": "Note shift" },
           { "row": [ { "path": "note_filter.every", "label": "Every", "format": "every" }, { "path": "note_filter.offset", "label": "Offset" } ] },
-          { "row": [ { "path": "velocity_low", "label": "Vel. lo" }, { "path": "velocity_high", "label": "Vel. hi" } ] }
+          { "path": "note_fade.width", "label": "Key fade" },
+          { "path": "note_fade.curve", "label": "Key curve", "names": [ "power", "lin", "S", "exp" ] },
+          { "row": [ { "path": "velocity_low", "label": "Vel. lo" }, { "path": "velocity_high", "label": "Vel. hi" } ] },
+          { "path": "velocity_fade.width", "label": "Vel. fade" },
+          { "path": "velocity_fade.curve", "label": "Vel. curve", "names": [ "power", "lin", "S", "exp" ] }
         ]
       },
       {

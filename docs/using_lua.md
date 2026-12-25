@@ -226,6 +226,32 @@ The settings `note_low`, `note_high`, `note_shift`, `note_filter`, `velocity_low
 script. In the TG menu's Note Limits,
 Select on Low, High or Split and then play a key to set it. Split makes the TG play
 from that key up, and the other TGs on its channel play up to the key below it.
+`note_fade` and `velocity_fade` make the edges soft ([Soft layers](configuring.md#soft-layers)).
+
+### Layers of your own
+
+`synth.layer_gain(tg, what, fn)` says how loud a TG has each note (`"note"`) or each velocity
+(`"velocity"`). `fn` is asked once for each of 0 to 127 and answers 0 (not played) to 1, so it costs the
+notes nothing. It multiplies the TG's own range and fades, `nil` takes it away, and it goes with
+its script:
+
+```lua
+local synth = require "synth"
+local layers = require "layers"
+
+-- TG 3 only round middle C, softer the further from it
+synth.layer_gain(3, "note", function(note)
+  return layers.fade(1 - math.abs(note - 60) / 18, "s-curve")
+end)
+
+-- TG 4 in the middle velocities, fading over 30 below and 60 above
+synth.layer_gain(4, "velocity", function(v)
+  return layers.range(v, 50, 127, 30) * layers.range(v, 0, 90, 60)
+end)
+```
+
+`layers.fade(x, curve)` and `layers.range(v, low, high, width, curve)` are what the settings use. The curve is
+a name of `layers.Curves` or a function of your own.
 
 ### Two keyboards
 

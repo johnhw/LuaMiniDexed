@@ -80,6 +80,7 @@ local targets = require "targets"
 local fault = require "fault"
 local scripts = require "scripts"
 local tempo = require "tempo"
+local layers = require "layers"
 local modmatrix = require "modmatrix"
 local log = util.logger("midi")
 
@@ -379,15 +380,15 @@ end
 -- A note's keys, gathered over the TGs that play it and sent together
 -- (md_tg_keys): they start in the same chunk, so the oscillators of TGs
 -- playing one note stay in step (a unison, the TG setting phase "sync").
--- { TG, note, velocity (0: key up) } each.
+-- { TG, note, velocity (0: key up), gain (32767: 1) } each.
 local md_tg_keys = native.md_tg_keys
 local MaxKeys = native.md_tg_max()
-local keys = ffi.new("int16_t[?]", 3 * MaxKeys)
+local keys = ffi.new("int16_t[?]", 4 * MaxKeys)
 local nkeys = 0
-local function add_key(tg, note, velocity)
+local function add_key(tg, note, velocity, gain)
   if nkeys < MaxKeys then
-    local i = 3 * nkeys
-    keys[i], keys[i + 1], keys[i + 2] = tg, note, velocity
+    local i = 4 * nkeys
+    keys[i], keys[i + 1], keys[i + 2], keys[i + 3] = tg, note, velocity, gain * 32767 + 0.5
     nkeys = nkeys + 1
   end
 end
@@ -402,20 +403,29 @@ end
 -- A channel message for one TG (a note's key: add_key). Returns "system"
 -- for a CC that is not a TG's: it may be one for any channel (M.cc_any).
 local tgs = S.tgs
+local note_gains, velocity_gains = S.note_gains, S.velocity_gains       -- (soft layers: synth.lua)
 local function tg_message(tg, tgch, kind, ch, data, n)
   local d1, d2 = data[1], data[2]
   if kind == NoteOn or kind == NoteOff then
     if n < 3 then return end
     local s = tgs[tg]
     if kind == NoteOff or d2 == 0 then  -- (every key up: the engine knows
-      add_key(tg, d1, 0)                -- if it is down)
+      add_key(tg, d1, 0, 1)             -- if it is down)
     elseif d2 <= 127 then
       -- the note filter: every Nth note number only (synth.note_filter)
       if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
-      if d2 < s.velocity_low or d2 > s.velocity_high then return end    -- (synth.velocity_range)
+      local gain = 1
+      local by_velocity, by_note = velocity_gains[tg], note_gains[tg]
+      if by_velocity then
+        gain = by_velocity[d2]
+      elseif d2 < s.velocity_low or d2 > s.velocity_high then           -- (synth.velocity_range)
+        return
+      end
+      if by_note then gain = gain * by_note[d1] end
+      if gain < layers.Least then return end   -- (faded to nothing: no voice taken)
       local curve = velocity_curves[tg]
       if curve then d2 = curve[d2] end
-      add_key(tg, d1, d2)               -- (a curve's 0: a key up, as the engine takes it)
+      add_key(tg, d1, d2, gain)         -- (a curve's 0: a key up, as the engine takes it)
     end
   elseif kind == ControlChange then
     if n < 3 then return end

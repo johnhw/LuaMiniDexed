@@ -59,7 +59,7 @@ int r_tg (unsigned nTG, const char *pName, float fValue);
 int r_control (unsigned nTG, const char *pName, unsigned nValue);
 int r_fx (const char *pEffect, const char *pParam, float fValue);
 void r_master (float fVolume);
-void r_key (unsigned nTG, unsigned nNote, unsigned nVelocity);
+void r_key (unsigned nTG, unsigned nNote, unsigned nVelocity, float fGain);
 void r_settle (void);
 void r_run (unsigned nFrames);
 void r_stats (float *pTGRMS, float *pTGPeak, float *pMix, unsigned long *pClipped);
@@ -99,6 +99,7 @@ assert(E.r_init(tgs, notes, Rate, engine, over) == 1, "the engine cannot start")
 
 -- The performance
 local perffile = require "perffile"
+local layers = require "layers"
 local perf, why, warnings = perffile.load(perf_path, tgs)
 if not perf then error(perf_path .. ": " .. tostring(why)) end
 for _, w in ipairs(warnings or {}) do warn("%s: %s", perf_path, w) end
@@ -334,9 +335,16 @@ local function key(ch, note, vel)
     local s = perf.tg[t]
     local f = s.note_filter
     local n = note + s.note_shift
-    if note >= s.note_low and note <= s.note_high and n >= 0 and n <= 127
-       and (f.every <= 1 or note % f.every == f.offset) then
-      E.r_key(t, n, vel)
+    if vel == 0 then
+      if n >= 0 and n <= 127 then E.r_key(t, n, 0, 1) end
+    else
+      local by_note, by_velocity = s.note_fade, s.velocity_fade
+      local gain = layers.range(note, s.note_low, s.note_high, by_note.width, by_note.curve)
+                   * layers.range(vel, s.velocity_low, s.velocity_high, by_velocity.width, by_velocity.curve, 1)
+      if gain >= layers.Least and n >= 0 and n <= 127
+         and (f.every <= 1 or note % f.every == f.offset) then
+        E.r_key(t, n, vel, gain)
+      end
     end
   end
 end

@@ -66,6 +66,13 @@ void ed_keydown (unsigned nTG, unsigned nNote, unsigned nVelocity)
 	s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG);
 }
 
+// At a gain of its own from the start, 0..1 (a soft layer's)
+EMSCRIPTEN_KEEPALIVE
+void ed_keydown_soft (unsigned nTG, unsigned nNote, unsigned nVelocity, float fGain)
+{
+	s_pEngine->KeyDown ((int16_t) nNote, (uint8_t) nVelocity, nTG, 0, fGain);
+}
+
 EMSCRIPTEN_KEEPALIVE
 void ed_keyup (unsigned nTG, unsigned nNote)
 {

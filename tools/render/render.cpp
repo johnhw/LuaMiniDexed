@@ -283,11 +283,11 @@ void r_master (float fVolume)
 	s_fMaster = fVolume * fVolume;
 }
 
-// A note on (velocity 1-127) or off (0)
-void r_key (unsigned nTG, unsigned nNote, unsigned nVelocity)
+// A note on (velocity 1-127, its gain 0 to 1) or off (0)
+void r_key (unsigned nTG, unsigned nNote, unsigned nVelocity, float fGain)
 {
 	if (!Valid (nTG) || nNote > 127) return;
-	if (nVelocity > 0) s_TG[nTG - 1]->keydown ((uint8_t) nNote, (uint8_t) (nVelocity > 127 ? 127 : nVelocity));
+	if (nVelocity > 0) s_TG[nTG - 1]->keydown ((uint8_t) nNote, (uint8_t) (nVelocity > 127 ? 127 : nVelocity), fGain);
 	else s_TG[nTG - 1]->keyup ((uint8_t) nNote);
 }
 

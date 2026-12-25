@@ -27,7 +27,7 @@ export function createTimeline(run) {
 			for (const b of q.splice(0, n)) run(b.calls);
 		},
 		cancel() {
-			const rest = q.splice(0).flatMap(b => b.calls).filter(c => c[0] !== 'ed_keydown');
+			const rest = q.splice(0).flatMap(b => b.calls).filter(c => !c[0].startsWith('ed_keydown'));
 			if (rest.length) run(rest);
 		},
 		get length() { return q.length; },

@@ -6,10 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-3. **Soft layers.** The edges of a TG's key range and velocity range may fade: a width and a curve for each, in the
-   menus, the performance files and the patch editor. Width 0 is as before, to the sample. The gain
-   goes with the note to the engine; poly aftertouch multiplies it; a note faded to nothing takes no voice.
-   Every core. The same functions for scripts.
 4. **Modulation.** A route's depth moved by a second source; eight named macros; a TG's level as a
    source; and a matrix editor on the live page, as only Lua files and the console have one.
 5. **The delay in time with the tempo.** Straight, dotted and triplet, left and right apart. A MIDI clock's

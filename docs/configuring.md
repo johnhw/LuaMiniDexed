@@ -1487,6 +1487,7 @@ with its range. The useful ones:
 | `note_low`, `note_high`, `note_shift` | Keyboard split and transpose |
 | `note_filter = { every = 2, offset = 1 }` | Play only every Nth note (here the odd ones) |
 | `velocity_low`, `velocity_high` | 1-127: the TG plays only notes struck within this range (the velocity as played, before the response curve). Velocity layers: two TGs on one channel, one `velocity_high = 99` and the other `velocity_low = 100`. TG menu: Note Limits → Vel Low, Vel High. |
+| `note_fade = { width = 12 }`, `velocity_fade = { width = 30 }` | The key range and the velocity range fade at their edges, so that layers cross over ([Soft layers](#soft-layers)) |
 | `delay_ms` | 0-200: the TG sounds this many ms late, to layer it behind another or as a slapback. Decimals are allowed (`0.5`), to the nearest sample. TG menu: Delay, in steps of 0.1 ms below 1 ms, 1 ms up to 20, then 5 ms. A change while the TG plays crossfades over about 10 ms. |
 | `polyphony` | 1-64: the most notes the TG plays at once (a pad 32, a bass 4); 0 (the default): `engine.polyphony` |
 | `phase` | Where each note's oscillators start. `"random"` (the default): at a random phase, so that every note sounds alike however many came before; a voice with oscillator key sync on starts at zero, as its own setting says. `"sync"`: at zero, as with key sync, whatever the voice has. Give `"sync"` to the TGs of a unison (several TGs playing one voice, detuned) to have them start each note in phase: a fat attack, then the detune's beating. TG menu: Phase. |
@@ -1652,6 +1653,37 @@ mod = {
   routes = { { source = "eg1", target = "op1.amount", depth = 99, tg = 1 } },
 },
 ```
+
+### Soft layers
+
+Two TGs on one channel that split the keyboard change over from one key to the next. With a
+fade they go over into each other. The same goes for velocity layers.
+
+```lua
+{ voice = 11, channel = 1, note_high = 59, note_fade = { width = 12 } },
+{ voice = 1, channel = 1, note_low = 60, note_fade = { width = 12 } },
+```
+
+- **`width`** is how many keys (0-64) or velocities (0-127) the fade covers. 0, the default,
+  is no fade. **The limit is the middle of the fade:** here each TG is a little softer at the
+  split, the first is gone 6 keys above it, and the second 6 keys below. So a split stays where
+  it is, and the width alone makes it soft.
+- **`curve`** is the shape:
+
+  | `curve` | |
+  |---|---|
+  | `"equal_power"` (the default) | two different sounds are together as loud as either alone |
+  | `"linear"`, `"s-curve"` | the same for two that are alike (one voice, in phase); a little quieter in the middle for different ones. The s-curve starts and ends more gently |
+  | `"exponential"` | even steps in dB: the TG comes in late, for a layer added on top rather than a crossfade |
+
+- A limit at the end of the keyboard (`note_low = 0`, `note_high = 127`) does not fade, nor does
+  a velocity limit of 1 or 127.
+- The velocity is the one played, before the response curve. A note faded to nothing takes no
+  voice. Each note keeps the level it started with; poly aftertouch moves it from there.
+- In the fade both TGs play the note, so it takes two voices.
+
+TG menu: Note Limits → Fade, Fade Curve, Vel Fade, Vel Curve. The patch editor has them under Keys. Scripts
+can give a TG any shape they like ([Using Lua](using_lua.md#layers-of-your-own)).
 
 ### Response curves
 

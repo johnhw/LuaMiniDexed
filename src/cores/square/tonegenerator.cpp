@@ -62,11 +62,10 @@ void CToneGenerator::UpdateEnvelope (void)
 void CToneGenerator::StartNote (unsigned i, bool bIdle)
 {
 	TPulse &rPulse = m_Pulse[i];
-	if (bIdle) rPulse.fEnv = 0, rPulse.nPhase = 0;
+	if (bIdle) rPulse.fEnv = 0, rPulse.nPhase = 0, rPulse.fGainNow = m_Note[i].fGain;
 	rPulse.bAttack = true;
 	const float f = m_Note[i].uchVelocity / 127.0f;
 	rPulse.fVelocity = f * f;
-	rPulse.fGainNow = 1.0f;
 }
 
 // The correction of a step at phase 0 (dt: the phase's step a frame): a ramp of two

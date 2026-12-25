@@ -14,6 +14,7 @@ import { completeSchema } from '../site/js/schema.js';
 import { createCore } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { createSound } from '../site/js/sound.js';
+import { gains } from '../site/js/layers.js';
 import { Harmonics, Morphs, MostTables, tableSlots } from '../site/js/core/waves.js';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
@@ -68,6 +69,63 @@ test('the table waves\' harmonics are waves.lua\'s', () => {
 		assert.equal(got.length, h.amps.length, `${h.wave} ${h.p1} ${h.p2}`);
 		got.forEach((a, i) => assert.ok(Math.abs(a - h.amps[i]) < 1e-12, `${h.wave} ${h.p1} ${h.p2} harmonic ${i + 1}`));
 	}
+});
+
+test('soft layers: the gains are layers.lua\'s', () => {
+	assert.ok(V.fades.length > 30);
+	for (const f of V.fades) {
+		const got = gains(f.low, f.high, f.width, f.curve, f.first), what = `${f.low}-${f.high} ${f.width} ${f.curve}`;
+		assert.equal(got === null, !f.gains, what);
+		got?.forEach((g, i) => assert.ok(Math.abs(g - f.gains[i]) < 1e-6, `${what} at ${i}: ${g}, ${f.gains[i]}`));
+	}
+});
+
+test('soft layers: two TGs cross over at a split; a layer by velocity', async () => {
+	const r = await rig();
+	const root = demo();
+	for (let t = 0; t < 8; t++) root.tg[t].channel = t < 2 ? 1 : 'off';
+	Object.assign(root.tg[0], { note_low: 0, note_high: 59, velocity_low: 1, velocity_high: 127, note_fade: { width: 12 } });
+	Object.assign(root.tg[1], { note_low: 60, note_high: 127, velocity_low: 1, velocity_high: 127, note_fade: { width: 12 } });
+	r.sound.sync(root);
+	const strike = (note, velocity) => {
+		const n = r.log.length;
+		r.sound.noteOn({ channel: 1 }, note, velocity);
+		r.sound.noteOff({ channel: 1 }, note);
+		const out = [0, 0];
+		for (const c of r.log.slice(n)) {
+			if (c[0] === 'ed_keydown') out[c[1]] = 1;
+			else if (c[0] === 'ed_keydown_soft') out[c[1]] = c[4];
+		}
+		return out;
+	};
+	const [a, b] = strike(60, 100);
+	assert.ok(a > 0.6 && a < 0.7 && b > 0.7 && b < 0.8 && Math.abs(a * a + b * b - 1) < 1e-9, `${a} ${b}`);
+	assert.deepEqual(strike(40, 100), [1, 0]);
+	assert.deepEqual(strike(70, 100), [0, 1]);
+	assert.deepEqual(r.calls('ed_note_limits').filter(c => c[1] < 2).map(c => c.slice(1, 4)).slice(-2), [[0, 0, 65], [1, 54, 127]],
+		'the engine takes the keys of the fade');
+	Object.assign(root.tg[0], { note_high: 127, note_fade: { width: 0 }, velocity_high: 63,
+		velocity_fade: { width: 40, curve: 'linear' } });
+	r.sound.sync(root);
+	assert.equal(strike(40, 40)[0], 1);
+	assert.ok(Math.abs(strike(40, 64)[0] - 0.4875) < 1e-9);
+	assert.equal(strike(40, 100)[0], 0);
+
+	// the engine plays it at that gain
+	const loud = v => {
+		r.sound.panic();
+		r.render(200);
+		r.sound.noteOn({ tg: 0 }, 40, v);
+		return r.render(40);
+	};
+	root.tg[0].response = { ...root.tg[0].response, velocity: 'linear' };
+	Object.assign(root.tg[0], { velocity_fade: { width: 0 }, velocity_high: 127 });
+	r.sound.sync(root);
+	const full = loud(64);
+	Object.assign(root.tg[0], { velocity_fade: { width: 40, curve: 'linear' }, velocity_high: 63 });
+	r.sound.sync(root);
+	const soft = loud(64);
+	assert.ok(full > 0.001 && Math.abs(soft / full - 0.4875) < 0.1, `${soft} of ${full}`);
 });
 
 test('the morph waves\' tables are waves.lua\'s', () => {

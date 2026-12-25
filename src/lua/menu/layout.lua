@@ -383,7 +383,9 @@ M.Menus = {
     { "Low", "note_low", handler = "note_key", param = "low" },
     { "High", "note_high", handler = "note_key", param = "high" }, { "Shift", "note_shift" },
     { "Filter", "note_filter.every" }, { "Filter Pos", "note_filter.offset" },
-    { "Split", "@split" }, { "Vel Low", "velocity_low" }, { "Vel High", "velocity_high" },
+    { "Split", "@split" }, { "Fade", "note_fade.width" }, { "Fade Curve", "note_fade.curve" },
+    { "Vel Low", "velocity_low" }, { "Vel High", "velocity_high" },
+    { "Vel Fade", "velocity_fade.width" }, { "Vel Curve", "velocity_fade.curve" },
   },
   unison = {
     { "Voices", "@unison", "voices" }, { "Detune", "@unison", "detune", uses = "detune" }, { "Spread", "@unison", "spread" },

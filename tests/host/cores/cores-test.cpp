@@ -126,6 +126,19 @@ int main (int nArgs, char **)
 	p->Control (G::ControlPanic, 0);
 	Play (p, 10);
 
+	// a gain from the note's start (a soft layer's), and its own on top
+	p->SetVoiceParam (ParamSustain, 99);		// (one level from the attack on)
+	p->keydown (69, 100);
+	const float fFull = Play (p, 500);
+	p->Control (G::ControlPanic, 0); Play (p, 10);
+	p->keydown (69, 100, 0, 0.25f);
+	f = Play (p, 500);
+	Check (fabsf (f / fFull - 0.25f) < 0.01f, "a soft layer's gain, from the first sample", f / fFull);
+	p->SetNoteGain (69, 2); Play (p, 10);
+	f = Play (p, 500);
+	Check (fabsf (f / fFull - 0.5f) < 0.01f, "its own gain multiplies it", f / fFull);
+	p->Control (G::ControlPanic, 0); Play (p, 10);
+
 	float Params[TGParamCount] = { 0 };
 	Params[TGParamMono] = 1;
 	p->ApplyParam (TGParamMono, Params);
@@ -136,5 +149,10 @@ int main (int nArgs, char **)
 	Check (fabsf (s_fHz - 440) < 10, "and back to the one held", s_fHz);
 	p->keyup (69); Play (p, 1500);
 	Check (Sounding (p) == 0, "and none", Sounding (p));
+	p->keydown (60, 100, 0, 0.5f); const float fHalf = Play (p, 300);
+	p->keydown (62, 100); Play (p, 20); f = Play (p, 300);
+	Check (fabsf (f / fHalf - 2) < 0.05f, "mono: each key at its own gain", f / fHalf);
+	p->keyup (62); Play (p, 20); f = Play (p, 300);
+	Check (fabsf (f / fHalf - 1) < 0.05f, "and back", f / fHalf);
 	return s_nFailed != 0;
 }

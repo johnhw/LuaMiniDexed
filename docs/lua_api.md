@@ -90,6 +90,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `synth.op_gain(tg, op, x)`, `synth.amount_offset(tg, op, x)` | An operator's level, moved from the voice's (-99 to 99, steps of 0.75 dB); its wave's amount, moved from the voice's (-99 to 99): as the `opN.gain` and `opN.amount` targets |
 | `synth.key_curve(n, spec)` | Key curve n (1-16), for every TG: a function of the note, `{ note, offset }` points or 128 offsets; `nil`: flat |
 | `synth.note_on(tg, note, vel)`, `synth.note_off(tg, note)`, `synth.silence(tg)` | Plays one TG, whatever its channel |
+| `synth.layer_gain(tg, what, fn)` | How loud the TG has each `"note"` or `"velocity"`: `fn(0-127)` gives 0 to 1; `nil`: none ([Layers of your own](using_lua.md#layers-of-your-own)) |
+| `require("layers")`: `fade(x, curve)`, `range(v, low, high, width, curve)` | The gains of a fade and of a range with soft edges |
 | `synth.voice_update(tg, voice, ext)` | Changes the voice's bytes that differ, the notes playing on |
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
 | `synth.keep_voice(tg)` | The TG's voice into the first free place of the favourites: its bank and number |

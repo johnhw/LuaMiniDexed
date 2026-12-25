@@ -135,7 +135,7 @@ An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, o
 - **Filters:** the classic lowpass, a state-variable filter (lowpass, bandpass, highpass or notch) and a ladder (1 to 4 poles). The two new ones have a drive, and self-oscillate at the top of the resonance.
 - **Overdrive:** up to 60 dB of gain into a warm saturation for each TG, before its volume and filter, with the level made up again.
 - **Effects:** a plate and a Dattorro reverb (long tails, freeze), a feedback delay, chorus, a five-band EQ, stereo width and position, and a compressor on the whole mix. Parameters are in ms, Hz and dB. Each performance can have its own, and they can be reordered.
-- **Expression:** velocity layers, response curves for velocity and each controller, poly aftertouch for each note, a delay for each TG, and [MPE](examples/scripts/mpe.lua) from a script.
+- **Expression:** velocity layers and splits, hard or [cross-faded](docs/configuring.md#soft-layers), response curves for velocity and each controller, poly aftertouch for each note, a delay for each TG, and [MPE](examples/scripts/mpe.lua) from a script.
 - **Microtuning** from Scala files (`.scl`, `.kbm`), and unison from one menu item.
 
 ### Beyond the DX7

@@ -56,6 +56,21 @@ through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
   first block. A note-on takes 0.7-0.9 ms on a Pi 4.
 - `examples/scripts/lfos.lua` uses five LFOs at once.
 
+## Soft layers
+
+`note_fade` and `velocity_fade`, a width and a curve each (`lua/layers.lua`).
+
+- **The limit is the middle of the fade.** Two TGs split at a key then cross over with nothing but
+  the width set, and the powers (or gains) add up to 1 at every key. With the fade inside or outside the limits a
+  split would have needed its limits moved for every width.
+- `synth.lua` makes a table of 128 gains for the notes and one for the velocities, or none (`synth.note_gains`,
+  `velocity_gains`) when nothing fades: then the notes go the way they did. `midi.lua`
+  multiplies the two and drops a note below -60 dB. The engine's note limits are as wide as the fade.
+- **The gain goes with the key**, in `md_tg_keys` and the TG's queue of events, so the note has it from its first
+  sample in every core. `md_tg_note_gain` (poly aftertouch, MPE) multiplies it.
+- The patch editor has the same sums in `js/layers.js`, checked against the Pi's (`tests/vectors/dx7.json`, `fades`).
+- The rows are `draft` until the default curve has been chosen by ear.
+
 ## The TG filters
 
 `filter.mode`: `classic`, `svf` (two poles: low, band, high, notch) or `ladder` (four, with
