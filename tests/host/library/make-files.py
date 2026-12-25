@@ -96,6 +96,24 @@ with open(lib + "/Cut.zip", "wb") as f:
 	f.write(open(p, "rb").read()[:900])
 put("NoZip.zip", b"this is no zip" * 100)
 
+# a library of its own: banks alike but for what their sidecars have
+def at_waves(path, data):
+	path = card + "/waves/sysex/library/" + path
+	os.makedirs(os.path.dirname(path), exist_ok=True)
+	with open(path, "wb") as f:
+		f.write(data)
+init = bytes(Init) + b"INIT VOICE"
+alike = lambda name: dump([voice(900 + i, "T%s %d" % (name, i)) for i in range(30)] + [init, init[:118] + b"INIT 2    "])
+at_waves("a.syx", alike("A"))
+at_waves("b.syx", alike("B"))
+at_waves("b.OPS.lua", b"""return { [3] = { [1] = { wave = "W5" } }, [4] = { [2] = { wave = "W5" } }, [5] = {}, [6] = { [1] = { wave = "nobody's" } },
+  [31] = { [1] = { wave = "W3" } }, voices = { [7] = { ops_on = 62 }, [8] = { algorithm = 40 }, [9] = { ops_on = 63 } } }""")
+at_waves("c.syx", alike("C"))
+at_waves("c.ops.lua", b'return { [3] = { [1] = { wave = "W5" } } }')
+with zipfile.ZipFile(card + "/waves/sysex/library/Z.zip", "w", zipfile.ZIP_DEFLATED) as z:
+	z.writestr("in/d.syx", alike("D"))
+	z.writestr("in/d.ops.lua", 'return { [2] = { [1] = { wave = "W7" } } }')
+
 # a real collection, as Python counts it
 if len(sys.argv) > 2:
 	where = card + "/real/sysex/library"

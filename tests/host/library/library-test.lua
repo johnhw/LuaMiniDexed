@@ -185,10 +185,24 @@ os.execute("rm " .. quoted "SD:/sysex/library/Bank 2.syx" .. "; cp " .. quoted "
 changed("SD:/sysex/voice/000001_x.syx", "write")
 check(L.ready(), "another folder's change is none")
 changed("SD:/sysex/library/Bank 2.syx", "delete")
-check(not L.ready() and L.count() == 450, "stale, and still there")
+check(L.ready() and L.count() == 450, "still there until it is opened again")
 local g = L.generation
 read()
 check(L.generation == g + 1 and names(L.folder(1).files, L.file) == "Bank 10,Bank 11,odd,short,singles,two", "read again")
+read()
+check(L.generation == g + 1, "and not again with nothing changed")
+-- a change while it is read: what was read is there, and it is read again when it is next opened
+changed("SD:/sysex/library/x.syx", "write")
+L.open()
+for _ = 1, 20 do task() end
+check(not L.ready(), "being read")
+changed("SD:/sysex/library/y.syx", "write")
+while task do if task() == false then task = nil end end
+check(L.ready() and L.generation == g + 2, "a change while it is read does not stop it")
+read()
+check(L.ready() and L.generation == g + 3, "the change is seen the next time")
+read()
+check(L.generation == g + 3, "once")
 -- a file gone with no word of it
 played "ODD 0"
 os.execute("rm " .. quoted "SD:/sysex/library/two.syx")
@@ -214,6 +228,45 @@ check(b == 3 and n == 2, "the same with a wave: another voice", b, n)
 banks = voices.load("SD:/sysex/voice")
 check(voices.voice_name(banks, 2, 5) == "SOUND 1004" and voices.voice_name(banks, 3, 3) == voices.EmptyName
       and voices.get_ops(banks, 3, 2)[1].wave == "W5" and voices.bank_name(banks, 3) == "Favourites", "on the card")
+
+-- what a bank's file cannot hold: an operator off, a script's algorithm (its sidecar's)
+L.play(1, id_of "ODD 0")
+local whole = ffi.new("uint8_t[156]")
+ffi.copy(whole, tg_voice[1][1].bytes, 156)
+package.loaded.algorithms = { fallback = function() return 5 end, defined = { [40] = {} } }
+whole[155], whole[voices.Algorithm] = 21, 39
+b, n = voices.keep(banks, whole)
+check(b == 3 and n == 3, "with an operator off: another voice", b, n)
+check(select(3, voices.keep(banks, whole)) and select(2, voices.keep(banks, whole)) == 3, "kept once")
+banks = voices.load("SD:/sysex/voice")
+local back = voices.get_voice(banks, 3, 3, ffi.new("uint8_t[156]"))
+check(back[155] == 21 and back[voices.Algorithm] == 39, "both come back", back[155], back[voices.Algorithm])
+check(banks.data[3]:byte(2 * 128 + 111) == 4, "the .syx has the DX7 algorithm nearest", banks.data[3]:byte(2 * 128 + 111))
+package.loaded.algorithms.defined = {}
+back = voices.get_voice(banks, 3, 3, ffi.new("uint8_t[156]"))
+check(back[155] == 21 and back[voices.Algorithm] == 4, "no script has it now: the DX7's", back[voices.Algorithm])
+package.loaded.algorithms.defined = { [40] = {} }
+back = voices.get_voice(banks, 3, 1, ffi.new("uint8_t[156]"))
+check(back[155] == 63 and voices.get_ops(banks, 3, 2)[1].wave == "W5", "the others as they were")
+voices.store(banks, 3, 3, tg_voice[1][1].bytes)
+back = voices.get_voice(voices.load("SD:/sysex/voice"), 3, 3, ffi.new("uint8_t[156]"))
+check(back[155] == 63 and back[voices.Algorithm] == tg_voice[1][1].bytes[voices.Algorithm], "a plain one in its place: neither")
+
+-- sounds that are alike but for their sidecars
+source.dir = "SD:/waves/sysex/library"
+L = library.new(source, play)
+read()
+local all, n = found "t"
+check(n == 37 and all:match("^TD 0,TD 1,.*,TD 29,TA 1,TB 2,TB 3,TB 5,TB 6,TB 7,INIT VOICE$"),
+      "each once: another wave, one no script has, an operator off, another algorithm, INIT VOICE with a wave", all, n)
+check(found "tc 2" == "TC 2,TC 12,TC 20,TC 21,TC 22,TC 23,TC 24,TC 25,TC 26,TC 27,TC 28,TC 29", "a repeat by its own name", found "tc 2")
+check(select(2, found "init") == 1, "INIT VOICE alone is none", (found "init"))
+v = played "TD 1"
+check(v and v.ext[voices.ExtWave] ~= 0, "and played with it")
+v = played "TB 6"
+check(v and v.bytes[155] == 62, "played with its operator off", v and v.bytes[155])
+v = played "TB 7"
+check(v and v.bytes[voices.Algorithm] == 39, "and with its algorithm", v and v.bytes[voices.Algorithm])
 
 -- a library that is not there
 source.dir = "SD:/nowhere"

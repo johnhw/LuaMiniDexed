@@ -68,6 +68,7 @@ D.banks = {
   load = function(bank, n)
     local ext = voices.get_ext(banks, bank, n, ext_buf)
     local v = dx7.of_bytes(voices.get_voice(banks, bank, n, voice_buf), ext)
+    if voice_buf[OpsOn] ~= 0 then v.bytes[OpsOn] = voice_buf[OpsOn] end     -- (of_bytes: all on)
     local ops = voices.get_ops(banks, bank, n)
     if not ops then return v end
     local _, in_voice = require("patch").unknown_fields({ ops = ops })
@@ -561,12 +562,14 @@ function D.api(M, host)
   -- The performance's settings that are the voice's (synth.Bindings)
 
   local text_buf = ffi.new("uint8_t[?]", VoiceSize)
+  local of_bank = {}            -- [tg]: a performance gives it its bank's voice (voice_data "")
   local bindings = {
     { "compressor.enabled", set = set_compressor,
       get = function(_, s) return s["compressor.enabled"] ~= 0 end },
     -- its bytes as hex, "AB 01 ..." (the last not used: ops_on is the operators on)
     { "voice_data",
       set = function(tg, text)
+        of_bank[tg] = text == "" or nil
         if text == "" or not state(tg) then return end
         local v = voices.from_hex(text, text_buf)
         if v then
@@ -590,10 +593,13 @@ function D.api(M, host)
         for op = 1, 6 do set_ext(tg, voice_of(tg), op, ext + (op - 1) * ExtSize) end
       end,
       get = function(tg) return state(tg) and require("patch").ops_from_ext((M.voice_ext(tg))) or {} end },
-    -- (after voice_data and ops: a voice load turns them all on)
+    -- (after voice_data and ops: a voice load turns them all on). A performance that has its
+    -- bank's voice and says nothing of them: the voice's own (its bank's sidecar's, if any)
     { "ops_on",
       set = function(tg, mask)
-        if state(tg) and voice_of(tg).bytes[OpsOn] ~= mask then M.op_mask(tg, mask) end
+        local own = of_bank[tg] and mask == voices.AllOps
+        of_bank[tg] = nil
+        if not own and state(tg) and voice_of(tg).bytes[OpsOn] ~= mask then M.op_mask(tg, mask) end
       end,
       get = function(tg) return voice_of(tg).bytes[OpsOn] end },
   }

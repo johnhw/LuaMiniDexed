@@ -1837,6 +1837,10 @@ them: you find a voice, hear it, and keep the ones you like.
 Undo puts back the voice you had. A performance saves the voice itself, so it needs neither the library
 nor the favourites to play it.
 
+A bank in the library may have its waves beside it, as
+[a numbered bank](#operator-waves-in-a-bank) may, in a zip too. Voices alike but for their waves are
+two sounds.
+
 The library is read when you first open it, in the background: the notes play on, and the menu says how far it is.
 A Pi 4 takes about 2 seconds for 1,300 banks. Files that come or go over FTP are
 seen the next time you open it. Nothing is written to the card but the favourites, so it works on a
@@ -1856,10 +1860,15 @@ return {
     [2] = { wave = "odd", amount = 40 },
   },
   [7] = { [6] = { tx81z = { mode = "fixed", coarse = 8, fine = 2, range = 3 } } },
+  voices = { [3] = { ops_on = 62, algorithm = 40 } },   -- voice 3: OP6 off, a script's algorithm
 }
 ```
 
-Edit Voice → Store writes it: a voice with waves gets an entry, and one without loses
+`voices` has what else a DX7 bank cannot hold: the operators that are on, if any are off (`ops_on`,
+as in a performance), and an algorithm of a script's (33-128). While no script has defined it, the DX7 algorithm in
+the `.syx`, the nearest, plays.
+
+Edit Voice → Store and Keep write it: a voice with any of these gets an entry, and one without loses
 it. The file is removed when no voice has one. Selecting a voice applies its entry. The
 `.syx` stays an ordinary DX7 bank, which other gear reads as before (without the waves).
 A file with no bank of that name, or an entry that is not valid, is logged and

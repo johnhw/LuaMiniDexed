@@ -699,8 +699,9 @@ another wave, or modulated from outside, is computed note by note and costs more
 Definitions are not saved with voices: keep them in a script in `SD:/lua/scripts/`, so
 they are there at boot. They go when the script is unloaded, and a definition one had
 replaced is back. An algorithm no script has defined plays as algorithm 1. A
-single voice dump and a performance keep 33-128; a 32-voice bank holds 1-32, so saving a
-voice to a bank keeps its `dx7` algorithm instead. `algorithms.clear(n)`,
+single voice dump and a performance keep 33-128. A `.syx` bank holds 1-32, so it gets the
+`dx7` algorithm, and the number is kept in the file beside it
+([configuring.md](configuring.md#operator-waves-in-a-bank)). `algorithms.clear(n)`,
 `algorithms.name(n)` and `algorithms.compile(def)` (the engine's program) are there too.
 
 ### Response curves

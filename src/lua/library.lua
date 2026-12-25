@@ -4,16 +4,19 @@
 --
 --   library.new(source, play)   (synthcore.lua makes the one there is)
 --     source   { dir = "SD:/sysex/library", suffix = ".syx", name_size = 10,
---                read = fn(data, add): add(name, blank, h1, h2) for each voice in a file's
+--                beside = ".ops.lua" (nil: none), the ending, in place of suffix, of a file that
+--                       says more of the one of its name beside it: side below, its text, or nil,
+--                read = fn(data, add, side): add(name, blank, h1, h2) for each voice in a file's
 --                       data. h1, h2: two whole numbers, the same for the same sound, whatever its
 --                       name. blank: an empty place, passed over,
---                voice = fn(data, k, path) -> voice k of them (from 1), and what of it is not
---                       understood; or nil and why. path: the file's, nil in a zip }
+--                voice = fn(data, k, side) -> voice k of them (from 1), and what of it is not
+--                       understood; or nil and why }
 --     play     fn(tg, voice, kept): true, or nil and why
 --
 --   L.open()            reads what is there, in steps in the main loop, unless that is done and
 --                       nothing has changed since (over FTP)
---   L.ready()           whether it is read; L.progress()   how much is, 0 to 1
+--   L.ready()           whether it is read (what has changed since is seen when it is next
+--                       opened); L.progress()   how much is, 0 to 1
 --   L.generation        another number each time it is read: folders, files and voices are
 --                       numbers, good for that one
 --   L.folder(i)         { name, folders = { i, ... }, files = { i, ... }, parent }, by name;
@@ -47,7 +50,7 @@ local log = util.logger("library")
 local M = {}
 
 M.MaxFile = 1024 * 1024         -- the largest file read
-M.MaxVoices = 500000
+M.MaxVoices = 250000            -- (a search of so many takes a Pi 4 up to 80 ms: notes wait)
 M.MaxDepth = 8                  -- folders in folders
 M.StepUs = 2000                 -- of each pass of the main loop, while it is read
 M.Piece = 32768                 -- bytes of a file read at once
@@ -78,6 +81,12 @@ local function read_file(path, pause)
   return table.concat(parts)
 end
 
+-- A file of the library: { path = } or { zip =, entry = }
+local function read_one(f, pause)
+  if f.zip then return zipfile.read(f.zip, f.entry) end
+  return read_file(f.path, pause)
+end
+
 function M.new(source, play)
   local L = { generation = 0, MostFound = M.MostFound }
   local Stride = source.name_size + 1           -- (a name, and a line's end after it)
@@ -100,14 +109,22 @@ function M.new(source, play)
       if parent then table.insert(folders[parent].folders, i) end
       return i
     end
-    local function add_file(folder, name, file)
+    -- (beside: the files listed with it that say more of another, { [name, lower case] = file })
+    local function add_file(folder, name, file, beside)
+      file.side = beside[name:sub(1, -#suffix - 1):lower()]
       file.name, file.folder = name:sub(1, -#suffix - 1), folder
       files[#files + 1] = file
       file.index = #files
       table.insert(folders[folder].files, #files)
     end
-    local function is_ours(name)        -- ("._NAME": what a Mac leaves beside a file)
+    local function ends(name, suffix)   -- ("._NAME": what a Mac leaves beside a file)
       return name:sub(-#suffix):lower() == suffix and name:sub(1, 2) ~= "._" and #name > #suffix
+    end
+    local function is_ours(name) return ends(name, suffix) end
+    local function add_beside(beside, name, file)
+      if source.beside and ends(name, source.beside) then
+        beside[name:sub(1, -#source.beside - 1):lower()] = file
+      end
     end
 
     local function add_zip(path, name, parent)
@@ -121,25 +138,39 @@ function M.new(source, play)
         within[dir] = add_folder(last_name or dir, folder_of(above or ""))
         return within[dir]
       end
-      for i, e in ipairs(list) do
+      local beside = {}                 -- [folder in the zip] = add_file's
+      local function parts(e)
         local dir, base = e.name:match("^(.*)/([^/]*)$")
-        base = base or e.name
+        dir = dir or ""
+        beside[dir] = beside[dir] or {}
+        return dir, base or e.name
+      end
+      for i, e in ipairs(list) do
+        local dir, base = parts(e)
+        add_beside(beside[dir], base, { zip = path, entry = e })
+        if i % zipfile.Some == 0 then pause() end
+      end
+      for i, e in ipairs(list) do
+        local dir, base = parts(e)
         if is_ours(base) and not e.name:find("__MACOSX", 1, true) then
-          add_file(folder_of(dir or ""), base, { zip = path, entry = e })
+          add_file(folder_of(dir), base, { zip = path, entry = e }, beside[dir])
         end
         if i % zipfile.Some == 0 then pause() end
       end
     end
 
     local function add_dir(path, i, depth)
+      local ours, beside = {}, {}
       local ok, why = lfs.each(path, function(name, a)
         if band(a.attrib or 0, 6) ~= 0 then return end          -- (hidden, system)
         local full = path .. "/" .. name
         if a.mode == "directory" then
           if depth < M.MaxDepth then add_dir(full, add_folder(name, i), depth + 1) end
         elseif name:sub(-4):lower() == ".zip" then add_zip(full, name, i)
-        elseif is_ours(name) then add_file(i, name, { path = full }) end
+        elseif is_ours(name) then ours[#ours + 1] = name
+        else add_beside(beside, name, { path = full }) end
       end, pause)
+      for _, name in ipairs(ours) do add_file(i, name, { path = path .. "/" .. name }, beside) end
       if not ok then fault.warn("library", tostring(why)) end
       pause()
     end
@@ -226,11 +257,9 @@ function M.new(source, play)
     local damaged, first_of = 0, nil
     for n, i in ipairs(order) do
       local f = files[i]
-      local data, why
-      if f.zip then data, why = zipfile.read(f.zip, f.entry)
-      else data, why = read_file(f.path, pause) end
+      local data, why = read_one(f, pause)
       f.first = count + 1
-      if data then source.read(data, add) end
+      if data then source.read(data, add, f.side and read_one(f.side, pause)) end
       f.count = count - f.first + 1
       if f.count == 0 then              -- (nothing here to play)
         damaged = damaged + 1
@@ -322,7 +351,7 @@ function M.new(source, play)
   -------------------------------------------------------------------------
   -- What is in it
 
-  function L.ready() return lib ~= nil and job == nil and not stale end
+  function L.ready() return lib ~= nil and job == nil end
   function L.progress()
     if L.ready() then return 1 end
     return job and job.all and job.all > 0 and job.done / job.all or 0
@@ -399,12 +428,11 @@ function M.new(source, play)
     local i = L.file_of(id)
     local f = lib.files[i]
     if not last or last.file ~= f then
-      local data, why
-      if f.zip then data, why = zipfile.read(f.zip, f.entry) else data, why = read_file(f.path) end
+      local data, why = read_one(f)
       if not data then return nil, ("%s: %s"):format(f.text, why) end
-      last = { file = f, data = data }
+      last = { file = f, data = data, side = f.side and read_one(f.side) or nil }
     end
-    local voice, kept = source.voice(last.data, id - f.first + 1, f.path)
+    local voice, kept = source.voice(last.data, id - f.first + 1, last.side)
     if not voice then
       last, stale = nil, true           -- (another file than was read)
       return nil, ("%s: %s"):format(f.text, kept or "changed since it was read")

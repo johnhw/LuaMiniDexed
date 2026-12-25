@@ -26,7 +26,13 @@
 --   return { [3] = { [1] = { wave = "W5" }, [2] = { wave = "odd", amount = 40 } } }
 --
 -- by voice, then operator, each as a voice table's operator has them
--- (patch.lua). M.get_ext gives a voice's; M.store writes it. A bank
+-- (patch.lua). M.get_ext gives a voice's; M.store writes it. What else a bank has no room
+-- for is by voice too, in voices: the operators that are on, if not all are (as a performance's
+-- ops_on), and an algorithm of a script's (33-128; the .syx has the DX7's nearest):
+--
+--   return { voices = { [3] = { ops_on = 62, algorithm = 40 } } }
+--
+-- M.get_voice gives a voice with them. A bank
 -- copied without its sidecar plays as a DX7 bank; a sidecar without its
 -- bank is logged and ignored.
 --
@@ -590,19 +596,63 @@ local function run_sidecar(path)
   return t
 end
 
--- The sidecar of a bank's file anywhere (the library's: library.lua): { [voice] = ops }, those
--- that are valid; {} if there is none
-function M.read_sidecar(path)
-  local side = path:sub(1, -5) .. M.SidecarSuffix
-  if lfs.attributes(side, "mode") ~= "file" then return {} end
-  local t, why = run_sidecar(side)
-  if not t then
-    log.warn("%s", why)
-    return {}
+local function is_voice(v) return type(v) == "number" and v >= 1 and v <= M.PerBank and v == math.floor(v) end
+
+-- What a sidecar's table has: { [voice] = ops }, { [voice] = { ops_on =, algorithm = } }, and
+-- what is not valid, as it is, each said by warn
+local function parse_sidecar(t, path, warn)
+  local ops, own, refused = {}, {}, {}
+  local patch = require "patch"
+  for v, o in pairs(t) do
+    if v == "voices" and type(o) == "table" then
+      for n, x in pairs(o) do
+        if is_voice(n) and type(x) == "table" then own[n] = x
+        else warn("%s: voices[%s]: not a voice (1-%d) and a table", path, tostring(n), M.PerBank) end
+      end
+    elseif not is_voice(v) then
+      warn("%s: [%s]: not a voice (1-%d)", path, tostring(v), M.PerBank)
+      refused[v] = o
+    else
+      local ext, why = patch.ops_to_ext(o)
+      if ext then ops[v] = o
+      else
+        warn("%s: voice %d: %s", path, v, why)
+        refused[v] = o
+      end
+    end
   end
-  local ops = {}
-  for v, o in pairs(t) do if require("patch").ops_to_ext(o) then ops[v] = o end end
-  return ops
+  return ops, own, refused
+end
+
+-- The voice's bytes with what the sidecar has of its own (own's: nil: nothing). An algorithm
+-- that no script has defined is left out: the .syx has the DX7's nearest
+function M.put_own(bytes, x)
+  if not x then return bytes end
+  local on, algorithm = x.ops_on, x.algorithm
+  if type(on) == "number" and on >= 1 and on <= M.AllOps then bytes[M.OpsOn] = on end
+  if type(algorithm) == "number" and algorithm > 32 and algorithm <= 128 and require("algorithms").defined[algorithm] then
+    bytes[M.Algorithm] = algorithm - 1
+  end
+  return bytes
+end
+
+-- What the sidecar is to have of a voice's bytes, or nil (ops_on 0 is a dump's, which does not say)
+local function own_of(bytes)
+  local on, algorithm = bytes[M.OpsOn], bytes[M.Algorithm]
+  if on == 0 or on == M.AllOps then on = nil end
+  algorithm = algorithm > 31 and algorithm + 1 or nil
+  return (on or algorithm) and { ops_on = on, algorithm = algorithm } or nil
+end
+
+-- The sidecar of a bank's file anywhere (the library's: library.lua), its text: { [voice] = ops }
+-- and { [voice] = { ops_on =, algorithm = } }, those that are valid
+function M.read_sidecar(text, name)
+  local t, why = datafile.run(text, name, {})
+  if not t then
+    log.warn("%s: %s", name, why)
+    return {}, {}
+  end
+  return parse_sidecar(t, name, log.warn)
 end
 
 -- A bank's sidecar, read when first asked for: { [voice] = ops }, {} if
@@ -616,6 +666,8 @@ local function bank_ops(banks, bank)
   banks.ops[bank] = ops
   banks.refused = banks.refused or {}   -- { [bank] = { [voice] = what the sidecar has, not valid } }
   banks.refused[bank] = {}
+  banks.own = banks.own or {}           -- { [bank] = { [voice] = { ops_on =, algorithm = } } }
+  banks.own[bank] = {}
   local name = banks.sidecar and banks.sidecar[bank]
   if not name then return ops end
   local path = banks.dir[bank] .. "/" .. name
@@ -626,21 +678,8 @@ local function bank_ops(banks, bank)
     if unread then banks.ops[bank] = nil end
     return ops, why
   end
-  local patch = require "patch"
-  for v, o in pairs(t) do
-    if type(v) ~= "number" or v < 1 or v > M.PerBank or v ~= math.floor(v) then
-      warn("%s: [%s]: not a voice (1-%d)", path, tostring(v), M.PerBank)
-      banks.refused[bank][v] = o
-    else
-      local ext, why = patch.ops_to_ext(o)
-      if ext then ops[v] = o
-      else
-        warn("%s: voice %d: %s", path, v, why)
-        banks.refused[bank][v] = o
-      end
-    end
-  end
-  return ops
+  banks.ops[bank], banks.own[bank], banks.refused[bank] = parse_sidecar(t, path, warn)
+  return banks.ops[bank]
 end
 
 -- A voice's operators' extension from its bank's sidecar (6 * M.ExtSize
@@ -660,8 +699,8 @@ function M.get_ops(banks, bank, voice)
 end
 
 -- A sidecar's text: { [voice] = ops }, in order, then what was not valid in the one
--- it replaces (refused: a newer version's, say), as it was
-local function sidecar_text(ops, refused)
+-- it replaces (refused: a newer version's, say), as it was, and the voices' own
+local function sidecar_text(ops, refused, own)
   local voices = {}
   for v in pairs(ops) do voices[#voices + 1] = v end
   table.sort(voices)
@@ -679,6 +718,13 @@ local function sidecar_text(ops, refused)
   for v, o in pairs(refused or {}) do
     local ok, text = pcall(datafile.serialize, o, "  ")
     if ok and ops[v] == nil then out[#out + 1] = ("  %s = %s,"):format(datafile.key_text(v), text) end
+  end
+  if next(own) ~= nil then              -- (the operators on, an algorithm of a script's)
+    out[#out + 1] = "  voices = {"
+    for v = 1, M.PerBank do
+      if own[v] then out[#out + 1] = ("    [%d] = %s,"):format(v, datafile.serialize(own[v], "    ")) end
+    end
+    out[#out + 1] = "  },"
   end
   out[#out + 1] = "}\n"
   return table.concat(out, "\n")
@@ -746,7 +792,12 @@ function M.get_voice(banks, bank, voice, out)
   if bank >= 1 and bank <= M.MaxBank and voice >= 1 and voice <= M.PerBank then
     local data = banks.data[bank]
     if data then
-      return M.unpack(data, (voice - 1) * M.PackedSize, out)
+      M.unpack(data, (voice - 1) * M.PackedSize, out)
+      if banks.file[bank] then
+        bank_ops(banks, bank)
+        M.put_own(out, banks.own[bank] and banks.own[bank][voice])
+      end
+      return out
     elseif bank == 1 then
       return rom_voice(voice, out)
     end
@@ -783,11 +834,11 @@ end
 -- ops is empty (and nothing is refused: sidecar_text). true, or nil and an error ("(path): why"). What the bank
 -- keeps (banks.ops, banks.sidecar) changes only when the card does, so
 -- it is never ahead of the file.
-local function write_sidecar(banks, bank, ops, refused)
+local function write_sidecar(banks, bank, ops, refused, own)
   local path = sidecar_path(banks.dir[bank], banks.file[bank])
   local name
-  if next(ops) ~= nil or refused and next(refused) ~= nil then
-    local ok, err = datafile.write(path, sidecar_text(ops, refused))
+  if next(ops) ~= nil or next(own) ~= nil or refused and next(refused) ~= nil then
+    local ok, err = datafile.write(path, sidecar_text(ops, refused, own))
     if not ok then return nil, ("(%s): %s"):format(path, tostring(err)) end
     name = path:match("[^/]*$")
   else
@@ -796,14 +847,16 @@ local function write_sidecar(banks, bank, ops, refused)
   end
   banks.ops = banks.ops or {}
   banks.sidecar = banks.sidecar or {}
-  banks.ops[bank], banks.sidecar[bank] = ops, name
+  banks.own = banks.own or {}
+  banks.ops[bank], banks.own[bank], banks.sidecar[bank] = ops, own, name
   return true
 end
 
 -- Stores an unpacked voice (M.VoiceSize bytes) as voice n (1-32) of a bank,
 -- and writes the bank's file (a bank without a file gets a new one in
 -- M.Dir, "NNNNNN_user.syx"), and its sidecar with the voice's operators'
--- extension, ops (as patch.ops_from_ext: nil or {} if none). Returns
+-- extension, ops (as patch.ops_from_ext: nil or {} if none), and what else the
+-- .syx has no room for: operators that are off, an algorithm of a script's. Returns
 -- true, or nil and an error (the .syx may be written even so: the error
 -- says).
 function M.store(banks, bank, n, voice, ops)
@@ -840,11 +893,14 @@ function M.store(banks, bank, n, voice, ops)
   local refused = {}
   for v, o in pairs(banks.refused and banks.refused[bank] or {}) do if v ~= n then refused[v] = o end end
   local none = banks.refused == nil or banks.refused[bank] == nil or banks.refused[bank][n] == nil
-  if old[n] == nil and ops == nil and none then return true end
+  local own, own_old = {}, banks.own and banks.own[bank] or {}
+  for v, x in pairs(own_old) do own[v] = x end
+  own[n] = own_of(voice)
+  if old[n] == nil and ops == nil and none and own_old[n] == nil and own[n] == nil then return true end
   local new = {}                                -- (old as it was, if the write fails)
   for v, o in pairs(old) do new[v] = o end
   new[n] = ops
-  ok, err = write_sidecar(banks, bank, new, refused)
+  ok, err = write_sidecar(banks, bank, new, refused, own)
   if not ok then return nil, "the voice is stored, but not its operators' extension " .. err end
   return true
 end
@@ -854,7 +910,8 @@ end
 -- written, or removed if ops is empty. true, or nil and an error.
 function M.set_ops(banks, bank, ops)
   if not banks.file[bank] then return nil, "no such bank" end
-  return write_sidecar(banks, bank, ops)
+  bank_ops(banks, bank)
+  return write_sidecar(banks, bank, ops, nil, banks.own and banks.own[bank] or {})
 end
 
 -- Adds a bank (4096 bytes of voice data) as a new file in M.Dir, at the
@@ -907,14 +964,15 @@ end
 -- and why.
 function M.keep(banks, voice, ops)
   if ops and next(ops) == nil then ops = nil end
-  local packed = M.pack(voice)
+  local packed, own = M.pack(voice), own_of(voice)
   local want, free = M.Favourites:lower(), nil
   for _, bank in ipairs(M.numbers(banks)) do
     local data = M.bank_name(banks, bank):lower():sub(1, #want) == want and banks.data[bank]
     if data then
       for n = 1, M.PerBank do
         local one = data:sub((n - 1) * M.PackedSize + 1, n * M.PackedSize)
-        if one == packed and util.same(M.get_ops(banks, bank, n), ops) then return bank, n, true end
+        if one == packed and util.same(M.get_ops(banks, bank, n), ops)
+           and util.same(banks.own and banks.own[bank] and banks.own[bank][n], own) then return bank, n, true end
         if not free and one:sub(-M.NameSize) == M.EmptyName then free = { bank, n } end
       end
     end
