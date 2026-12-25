@@ -587,13 +587,13 @@ void CEffects::BeginSends (unsigned nFrames)
 	}
 }
 
-void CEffects::AddSends (unsigned nTG, float32_t *pSamples)
+void CEffects::AddSends (unsigned nTG, float32_t *pLeft, float32_t *pRight)
 {
 	for (unsigned b = BusReverb; b < BusUnknown; b++)
 	{
 		if (m_bNeedNow[b])
 		{
-			m_pSend[b]->doAddMix (nTG, pSamples);
+			m_pSend[b]->doAddMix (nTG, pLeft, pRight);
 		}
 	}
 }

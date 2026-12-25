@@ -8,9 +8,10 @@
 #include <assert.h>
 #include "arm_math.h"
 
-// A stereo mixer of NN mono inputs: each with a gain and a pan, summed
-// into a left and a right buffer of the chunk's frames (the TGs' mix, and
-// the effect sends). A changed gain or pan ramps over the next buffer.
+// A stereo mixer of NN inputs, mono or stereo: each with a gain and a pan (of a
+// stereo one, the balance), summed into a left and a right buffer of the chunk's
+// frames (the TGs' mix, and the effect sends). A changed gain or pan ramps over the
+// next buffer.
 template <int NN> class AudioStereoMixer
 {
 public:
@@ -63,15 +64,17 @@ public:
 		panorama[channel][1]=arm_sin_f32(pan * (float32_t) (M_PI/2.0));
 	}
 
-	void doAddMix(uint8_t channel, float32_t* in)
+	void doAddMix(uint8_t channel, float32_t* in) { doAddMix(channel, in, in); }
+	void doAddMix(uint8_t channel, float32_t* left, float32_t* right)
 	{
-		assert(in);
+		assert(left && right);
 
 		// left, then right. A changed gain (pan or level) ramps over
 		// the buffer from the one applied last, so that it does not click.
 		float32_t *sum[2] = { sumbufL, sumbufR };
 		for (unsigned side = 0; side < 2; side++)
 		{
+			float32_t* in = side == 0 ? left : right;
 			float32_t target = panorama[channel][side] * multiplier[channel];
 			float32_t from = applied[channel][side];
 			if (target == from)

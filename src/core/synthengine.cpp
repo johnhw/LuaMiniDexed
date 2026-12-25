@@ -91,7 +91,7 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 					       * (float) nSampleRate / 100000.0f);
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
-		m_TGDelay[nTG].Allocate (nMaxDelay);
+		for (CDelayLine &rLine : m_TGDelay[nTG]) rLine.Allocate (nMaxDelay);
 		m_nTGDelay[nTG] = 0;
 		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG] = 0;
 		m_nTGDelayFade[nTG] = 0;
@@ -191,9 +191,14 @@ void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFr
 		// (its drive, its compressor) has it in its state, and keeps it. It
 		// would silence every TG, through the effects, for good. The TG
 		// alone from silence instead.
-		if (!(fabsf (m_OutputLevel[pTG[k]][nFrames - 1]) < MaxSample))
+		bool bSound = true;
+		for (unsigned c = 1; c <= Channels; c++)
 		{
-			memset (m_OutputLevel[pTG[k]], 0, nFrames * sizeof (float32_t));
+			if (!(fabsf (m_OutputLevel[pTG[k]][c * nFrames - 1]) < MaxSample)) bSound = false;
+		}
+		if (!bSound)
+		{
+			memset (m_OutputLevel[pTG[k]], 0, Channels * nFrames * sizeof (float32_t));
 			m_pTG[pTG[k]]->ClearSound ();
 			__atomic_fetch_add (&m_nNotFinite, 1, __ATOMIC_RELAXED);
 		}
@@ -224,8 +229,9 @@ bool CSynthEngine::MixReady (bool bWait)
 			}
 			continue;
 		}
-		tg_mixer->doAddMix (nTG, m_OutputLevel[nTG]);
-		m_Effects.AddSends (nTG, m_OutputLevel[nTG]);
+		float32_t *pLeft = m_OutputLevel[nTG], *pRight = pLeft + (Channels - 1) * m_nFramesToProcess;
+		tg_mixer->doAddMix (nTG, pLeft, pRight);
+		m_Effects.AddSends (nTG, pLeft, pRight);
 		m_nMixNext++;
 	}
 	return true;
@@ -305,15 +311,16 @@ void CSynthEngine::Mix8 (float32_t *pOut, unsigned nFrames)
 	float32_t fMasterVolume = OutputGain (nFrames);
 
 	// No mixing: one TG per audio channel; output=mono; no processing.
-	const int Channels = 8;  // One TG per channel
+	const int Outputs = 8;  // One TG per channel
+	for (unsigned tg = 0; tg < Outputs; tg++) ToMono (tg, nFrames);
 	for(uint16_t i=0; i<nFrames;i++)
 	{
 		// TGs will alternate on L/R channels for each output
 		// reading directly from the TG OutputLevel buffer with
 		// no additional processing.
-		for (uint8_t tg = 0; tg < Channels; tg++)
+		for (uint8_t tg = 0; tg < Outputs; tg++)
 		{
-			pOut[(i*Channels)+tg]=m_OutputLevel[tg][i]
+			pOut[(i*Outputs)+tg]=m_OutputLevel[tg][i]
 				* RampGain (m_fMasterVolumeApplied, fMasterVolume, i, nFrames);
 		}
 	}
@@ -321,9 +328,17 @@ void CSynthEngine::Mix8 (float32_t *pOut, unsigned nFrames)
 	m_fMasterVolumeApplied = fMasterVolume;
 }
 
+// The two sides of a TG as one, in the place of the left (an output that is one TG's)
+void CSynthEngine::ToMono (unsigned nTG, unsigned nFrames)
+{
+	float32_t *p = m_OutputLevel[nTG];
+	for (unsigned i = 0; Channels == 2 && i < nFrames; i++) p[i] = 0.5f * (p[i] + p[nFrames + i]);
+}
+
 void CSynthEngine::MixMono (float32_t *pOut, unsigned nFrames)
 {
 	RenderTG (0, nFrames);
+	ToMono (0, nFrames);
 	memcpy (pOut, m_OutputLevel[0], nFrames * sizeof *pOut);
 
 	float32_t fMasterVolume = OutputGain (nFrames);
@@ -544,7 +559,7 @@ float CSynthEngine::GetTGPeak (unsigned nTG) const
 	unsigned nFrames = m_nFramesToProcess;
 	if (nFrames > CConfig::MaxChunkSize) nFrames = CConfig::MaxChunkSize;
 	float fPeak = 0.0f;
-	for (unsigned i = 0; i < nFrames; i++)
+	for (unsigned i = 0; i < Channels * nFrames; i++)
 	{
 		float f = fabsf (m_OutputLevel[nTG][i]);
 		if (f > fPeak) fPeak = f;
@@ -674,20 +689,19 @@ void CSynthEngine::ClearEffects (void)
 	// cores is silent
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
-		m_TGDelay[nTG].Clear ();
+		for (CDelayLine &rLine : m_TGDelay[nTG]) rLine.Clear ();
 		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG] = m_nTGDelay[nTG];
 		m_nTGDelayFade[nTG] = 0;
 	}
 }
 
-// A TG's samples, nFrames, m_nTGDelay[nTG] samples late. The line is written
+// A TG's samples, nFrames of each channel, m_nTGDelay[nTG] samples late. The line is written
 // even at 0, so that a delay set later starts from the TG's recent sound. A
 // change of delay crossfades from the old tap to the new over TGDelayFade
 // samples (about 10 ms), so moving it while the TG sounds does not click; a
 // change during a crossfade waits for it to end. Steady, it is one tap.
 void CSynthEngine::DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames)
 {
-	CDelayLine &Line = m_TGDelay[nTG];
 	unsigned nTarget = m_nTGDelay[nTG];
 	// (a copy, written back once: ClearEffects on core 0 sets it to 0 at
 	// any time, and a decrement across that wrapped it to 0xFFFFFFFF: E9)
@@ -702,27 +716,32 @@ void CSynthEngine::DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames)
 		m_nTGDelayTo[nTG] = nTarget;
 		nFade = TGDelayFade;
 	}
-	unsigned nTo = m_nTGDelayTo[nTG];
-	unsigned i = 0;
-	if (nFade > 0)
+	const unsigned nTo = m_nTGDelayTo[nTG], nFrom = m_nTGDelayFrom[nTG];
+	unsigned nLeft = nFade;
+	for (CDelayLine &Line : m_TGDelay[nTG])
 	{
-		unsigned nFrom = m_nTGDelayFrom[nTG];
-		const float32_t fStep = 1.0f / TGDelayFade;
-		for (; i < nFrames && nFade > 0; i++, nFade--)
+		nLeft = nFade;
+		unsigned i = 0;
+		if (nLeft > 0)
+		{
+			const float32_t fStep = 1.0f / TGDelayFade;
+			for (; i < nFrames && nLeft > 0; i++, nLeft--)
+			{
+				Line.Write (pSamples[i]);
+				float32_t fOld = Line.Tap (nFrom);
+				pSamples[i] = fOld + (1.0f - nLeft * fStep) * (Line.Tap (nTo) - fOld);
+				Line.Advance ();
+			}
+		}
+		for (; i < nFrames; i++)
 		{
 			Line.Write (pSamples[i]);
-			float32_t fOld = Line.Tap (nFrom);
-			pSamples[i] = fOld + (1.0f - nFade * fStep) * (Line.Tap (nTo) - fOld);
+			pSamples[i] = Line.Tap (nTo);
 			Line.Advance ();
 		}
+		pSamples += nFrames;
 	}
-	m_nTGDelayFade[nTG] = nFade;
-	for (; i < nFrames; i++)
-	{
-		Line.Write (pSamples[i]);
-		pSamples[i] = Line.Tap (nTo);
-		Line.Advance ();
-	}
+	m_nTGDelayFade[nTG] = nLeft;
 }
 
 void CSynthEngine::SetFade (float fTarget, float fMillis)

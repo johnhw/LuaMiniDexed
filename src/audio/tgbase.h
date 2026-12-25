@@ -41,6 +41,9 @@ class CTGBase : public CTGEvents<TCore, nBlockFrames>
 {
 public:
 	static const unsigned VoiceParams = nVoiceParams;
+	// What Render makes: 1, or 2, left and right, each nFrames, the right after the
+	// left. A core that is stereo says so with a Channels of its own
+	static const unsigned Channels = 1;
 	static constexpr const char *const *VoiceParamName = nullptr;
 
 	// Core 0: a whole voice, VoiceParams values, at once: no note is rendered with

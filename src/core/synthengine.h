@@ -246,6 +246,7 @@ private:
 	unsigned Voices (unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
+	void ToMono (unsigned nTG, unsigned nFrames);
 	// Each TG's output delay (TGParamDelay): a delay line on its samples,
 	// on the core that makes them
 	void DelayTG (unsigned nTG, float32_t *pSamples, unsigned nFrames);
@@ -288,7 +289,8 @@ private:
 	uint32_t m_nNextChunkFrame = 0;
 	bool m_bKeysTogether = false;
 	uint32_t m_nKeysFrame = 0;
-	float32_t m_OutputLevel[CConfig::AllToneGenerators][CConfig::MaxChunkSize];
+	static const unsigned Channels = CToneGenerator::Channels;	// (2: left, then right)
+	float32_t m_OutputLevel[CConfig::AllToneGenerators][Channels * CConfig::MaxChunkSize];
 	// RenderShare's: the next TG to take, each TG's ready flag (set when
 	// its samples are final), the next to mix (the mixing core's)
 	unsigned m_nShareNext;
@@ -296,7 +298,7 @@ private:
 	uint8_t m_bTGReady[CConfig::AllToneGenerators];
 	unsigned m_nMixNext;
 	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse
-	CDelayLine m_TGDelay[CConfig::AllToneGenerators];
+	CDelayLine m_TGDelay[CConfig::AllToneGenerators][Channels];
 	unsigned m_nTGDelay[CConfig::AllToneGenerators];	// samples
 	// What the audio plays: a change crossfades from the old tap to the new
 	// over TGDelayFade samples (m_nTGDelayFade left; 0: steady at To)

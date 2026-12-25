@@ -152,7 +152,7 @@ public:
 	// TG's sends in TG order, then the effects by their route on the mix
 	// (pMainL, pMainR, in place)
 	void BeginSends (unsigned nFrames);
-	void AddSends (unsigned nTG, float32_t *pSamples);
+	void AddSends (unsigned nTG, float32_t *pLeft, float32_t *pRight);	// (a mono TG: the same)
 	void ProcessSteps (float32_t *pMainL, float32_t *pMainR, unsigned nFrames);
 
 	// Silences every tail (from the next buffer)

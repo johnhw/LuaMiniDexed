@@ -97,6 +97,7 @@ compiler says what is missing; `square/tonegenerator.h` has all of it. What it c
 |---|---|
 | the constructor | (most notes, sample rate, oversampling, TG from 0, engine type). It must sound without any other call |
 | `MaxVoices` | the most notes a TG plays, 1 to 64: said here only. The host asks for no more, whatever the polyphony is set to |
+| `Channels` | 1 if it is not there; 2: the TG is stereo, and `Render`'s buffer has `frames` of the left, then `frames` of the right. The TG's pan is then the balance of the two; an output that is one TG's alone (8 channels, the Pi 1) has their mean |
 | `VoiceParamName[]` | the names of the voice's parameters, as `core.lua` has them, in the class's own order. `OnVoiceParam` gives that place. Nothing else of `core.lua` is written in C++ |
 | `OnVoiceParam (n, value)` | parameter `n` sounds at this value from now: a voice loaded, an edit, or a curve on its way. Under the lock. A choice is its place in the list from 0, a switch 0 or 1. The value is a number, but **keep it to what is safe**: a file's or a curve's may be past any range |
 | `OnKeyDown`, `OnKeyUp`, `OnControl` | called under the lock, on core 0 or a rendering core, and never from both at once. Panic (0) is silence at once, and the pedals up; notes off (0) lets every key go |
