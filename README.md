@@ -156,7 +156,7 @@ A voice that uses none of these sounds exactly as it does on the original engine
 
 ### Playing and controlling
 
-- **Modulation matrix:** LFOs (in Hz or in beats), envelopes and controllers to any TG setting, operator level, wave amount or effect parameter, in every performance.
+- **Modulation matrix:** LFOs (in Hz or in beats), envelopes, controllers, eight named macros and other TGs' loudness to any TG setting, operator level, wave amount or effect parameter, in every performance.
 - **MIDI:** [one map](docs/configuring.md#midi) says what each CC does. MIDI learn works on any value in the menus, with endless encoders and pick-up. Up to 32 thru routes.
 - **Tempo:** its own or an incoming MIDI clock's, with swing. LFOs and scripts follow it, and it can be sent out.
 - **Controls:** several encoders, GPIO buttons, MIDI buttons and a PC keyboard, each mapped to any action. [Game controllers](docs/configuring.md#game-controllers) (wired Xbox, PS3, PS4, Switch Pro and generic pads) work the menus, play notes and modulate.

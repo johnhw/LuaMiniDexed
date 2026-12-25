@@ -50,6 +50,11 @@ through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
   second LFO the DX7 lacks, or an operator's own tremolo or envelope.
 - `key_sync` restarts a matrix LFO at a note-on. All a TG's notes share a curve, as a DX7
   voice's share its LFO.
+- **Macros** are kept in `modmatrix.lua` and are targets of a kind of their own, moved in steps like a voice
+  parameter: a route to a macro that moves others works, one update (5 ms) later. A save has the value set, not the moved one.
+- **A TG's level** is `md_tg_peak`, before the TG's volume, so a route from a TG's own level to its volume does not feed back.
+  Each read is one chunk's peak; the release bridges the chunks between two updates. Times 4: a loud
+  DX7 note peaks near 0.13 of full scale, four together near 0.6 (measured).
 - **`examples/scripts/dx7eg.lua`** plays the DX7's envelopes from Lua through those gains. Its
   arithmetic is the engine's exactly (`tests/host/dx7eg`). As heard it is within 0.2 dB on
   average and 0.55 dB at worst after the first 30 ms, but up to 2.8 dB off inside an attack's

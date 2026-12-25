@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import dgram from 'node:dgram';
 import { readFileSync } from 'node:fs';
 import { piProtocol } from '../site/js/topi.js';
+import { freeRoute, matrixNames, routeTargets } from '../site/js/matrix.js';
 import { connectSynth, parameters, sliderSpec } from '../site/js/remote.js';
 
 const [port, listen] = process.argv.slice(2).map(Number);
@@ -38,8 +39,9 @@ const begun = Date.now();
 const synth = await connectSynth(Pi, sender, 'Pi');
 const d = synth.description;
 console.log(`live: ${d.core.label}, ${d.groups.length} groups, ${Date.now() - begun} ms`);
-const rows = parameters(d, 1).flatMap(g => g.rows);
+const rows = parameters(d, 1).filter(g => g.of !== 'moved').flatMap(g => g.rows);	// (moved: only a route's)
 for (const r of rows) {
+	if (['lfo', 'eg', 'route'].includes(r.kind)) continue;	// (a table: matrix.js's)
 	const spec = sliderSpec(r, d.lists);
 	// (a card may have no file of a list, and a synth one bank)
 	assert.ok(spec ? spec.choices ? spec.choices.length > (r.list ? 0 : 1) : (spec.min < spec.max || r.path === 'bank') && spec.step > 0 : r.kind === 'string', r.name);
@@ -64,6 +66,17 @@ const voice = values['tg1.voice'] === 2 ? 3 : 2;
 delete values['tg1.voice_name'];
 await synth.set(['tg1.voice', voice]);
 await wait(() => values['tg1.voice_name'] === voices[voice - 1], 'the voice picked, by name');
+// the matrix: every number of it told, a route put in and taken out, a wrong one said
+const targets = routeTargets(d), mod = {};
+await synth.watch(matrixNames(d), a => Object.assign(mod, a.values));
+const state = { get: name => mod[name] };
+await wait(() => rows.filter(r => /^(mod\.|macro)/.test(r.name)).every(r => r.name in mod), 'the matrix watched');
+const at = freeRoute(state, 64);
+assert.ok(at > 0 && targets.has('pitch_bend') && targets.has('macro1') && !targets.has('mono'));
+const route = { source: 'macro1', by: 'lfo1', target: 'pan', tg: [1, 2], depth: 0 };
+assert.deepEqual((await synth.set([`mod.route${at}`, route])).values[`mod.route${at}`], route);
+assert.match((await synth.set([`mod.route${at}`, { ...route, target: 'none' }])).errors[`mod.route${at}`], /none/);
+assert.equal((await synth.set([`mod.route${at}`, false])).values[`mod.route${at}`], false);
 const reply = Date.now();
 for (let i = 0; i < 20; i++) await synth.set(['tg1.volume', 80 + i]);
 console.log(`live: a set and its answer, ${(Date.now() - reply) / 20} ms`);

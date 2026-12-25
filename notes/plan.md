@@ -6,8 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-4. **Modulation.** A route's depth moved by a second source; eight named macros; a TG's level as a
-   source; and a matrix editor on the live page, as only Lua files and the console have one.
 5. **CMSIS replaced** by a small library of our own (`src/audio/dsp/`), and its submodule gone: of all of it we
    use about a dozen loops, and it is 1.0 MB of the kernel's 4.9 (0.9 of it tables). Before the stages that add
    audio code (the delay, the pad core). From the third review.
@@ -19,6 +17,9 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
    - **The sound first the same to the bit** (the hashes, the released renders), as each loop is replaced;
      then the mixer's scaling and adding in one pass, without its scratch buffer. Whether a fused multiply-add,
      which rounds once and so changes the last bit, is worth it: measured, then decided.
+   - Where a loop cannot be both fast and the same to the bit, a difference is allowed if it is small and a
+     measured speed-up pays for it (the user's decision, 25 December 2026): each case written down, with how large the
+     difference is and what it saves.
    - A NaN is silence and an infinity full scale where samples become whole numbers.
    - Timed on the Pi 4 against CMSIS, loop by loop and as a whole (32 TGs, moving pans and volumes); no loop slower.
      The Pi 3 and 5 are built, not timed: there is none here.

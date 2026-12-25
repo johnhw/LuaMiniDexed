@@ -130,7 +130,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `fx.route { ... }`, `fx.route()` | The effects' order and buses |
 | `curves.play { target, points, interp, loop }` | A parameter follows a curve at audio rate; returns a slot |
 | `curves.stop(slot)` | Stops it; the setting comes back |
-| `modmatrix.route { source, target, depth, tg }` | A modulation route of your own |
+| `modmatrix.route { source, target, depth, tg, by }` | A modulation route of your own (`by`: a second source that scales the depth) |
+| `modmatrix.macro(n)`, `modmatrix.set_macro(n, v)` | A macro's value (0-127) and its name; sets the value |
 | `modmatrix.lfo(n, { shape, rate })` | Sets an LFO |
 | `modmatrix.source(name, fn)` | A source of your own: `fn(now_us)` returns its value |
 | `modmatrix.set(m)`, `modmatrix.get()` | The performance's whole matrix |

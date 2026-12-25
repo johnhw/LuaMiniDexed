@@ -69,7 +69,7 @@ edit).
 | `fx` **S** | The effects by name: their parameters, the route |
 | `response` | Velocity and controller responses (128-value curves) |
 | `curves` **S** | A parameter following a curve in the audio loop |
-| `modmatrix` **S** | The modulation matrix: LFOs, controllers and notes moving parameters |
+| `modmatrix` **S** | The modulation matrix: LFOs, macros, controllers, notes and TGs' levels moving parameters |
 | `layers` | Soft layers: the gains of a range of notes or velocities whose edges fade |
 | `expression` **S** | Per-note gain and pitch |
 | `tuning` | Microtuning: Scala files, the MIDI Tuning Standard, master tune |

@@ -8,14 +8,21 @@
 --     "groups": [ { "of": "voice", "name": "osc", "label": "Osc {n}", "count": 3,
 --                   "prefix": "tg{tg}.voice.osc{n}.", "rows": [ ... ] }, ... ],
 --     "lists": { "fonts": [ "", "grand.sf2" ] } }
--- A group is of the "voice", the "tg", the "effects" or the "host" (the whole synth). A row:
+-- A group is of the "voice", the "tg", the "effects", the "host" (the whole synth), the "mod"
+-- (the performance's modulation matrix), or "moved": what only a route can move (tg1.op1.gain),
+-- not asked for. A row:
 --   { "path": "width", "label": "Width", "kind": "number" (whole), "real", "bool", "choice"
 --     or "string", "default", "min", "max", "step", "unit", "log", "choices", "list" (what a
---     string may be: one of lists), "size", "init" (what a new voice has), "doc" }
+--     string may be: one of lists), "size", "init" (what a new voice has), "doc",
+--     "fixed" (true: no route can move it) }
 -- each but path and kind only if there is something to say; default is a list, one for each
 -- of the group, if they differ. The user's synth.params are in it. A parameter's name is the
 -- group's prefix, with the TG for {tg} and which of the group for {n}, then the row's path:
--- "tg1.voice.osc2.width". They are targets.lua's names, so a script's and OSC's too.
+-- "tg1.voice.osc2.width". A row of the matrix is of a kind of its own: "lfo", "eg" or "route"
+-- (mod.route1: as modmatrix.lua has one, a table; false for none, and to take it out), and
+--   "mod": { "sources": [ "mod_wheel", ... ], "shapes": [ "sine", ... ] }
+-- has what else they may name. The others' names are
+-- targets.lua's, so a script's and OSC's too.
 --
 -- The voices of a bank (GET, what 2, and the bank's number): { "bank": 3, "name": "Leads",
 -- "voices": [ "Saw", ... ], "banks": [ [1, "Factory"], ... ] } (banks: every one there is)
@@ -111,6 +118,48 @@ local function voice_groups(add)
   end
 end
 
+-- What only a route moves: the wheel, and the core's (a level moved from the voice's)
+local function moved_groups(add)
+  local rows = add({ of = "moved", name = "", label = "TG", prefix = "tg{tg}." }).rows
+  rows[1] = { path = "pitch_bend", kind = "real", min = -1, max = 1, label = "Pitch Bend" }
+  for _, x in ipairs(core.Live) do
+    local into = x.group and add({ of = "moved", name = x.group, label = fx.label(x.group) .. (x.count and " {n}" or ""),
+      count = x.count, prefix = "tg{tg}." .. x.group .. (x.count and "{n}." or ".") }).rows or rows
+    for _, row in ipairs(x.group and x or { x }) do
+      into[#into + 1] = { path = row[1], kind = row[2], min = row.min, max = row.max,
+                          label = row.label or fx.label(row[1]), doc = row.doc }
+    end
+  end
+end
+
+-- The performance's matrix: what of it is not a target
+local Matrix = { lfo = { "LFO {n}", modmatrix.LFOs }, eg = { "Envelope {n}", modmatrix.EGs },
+                 route = { "Route {n}", modmatrix.Routes } }
+local LevelTimes = { "level_attack", "level_release" }
+local function matrix_groups(add)
+  add { of = "mod", name = "macro", label = "Macro {n}", count = modmatrix.Macros, prefix = "macro{n}",
+    rows = { { path = "", kind = "number", default = 0, min = 0, max = 127, label = "Value" },
+             { path = ".name", kind = "string", default = "", size = modmatrix.MacroNameSize, label = "Name" } } }
+  for _, kind in ipairs { "lfo", "eg", "route" } do
+    add { of = "mod", name = kind, label = Matrix[kind][1], count = Matrix[kind][2], prefix = "mod." .. kind .. "{n}",
+      rows = { { path = "", kind = kind, default = false, label = fx.label(kind) } } }
+  end
+  local rows = add({ of = "mod", name = "level", label = "TG Levels", prefix = "mod." }).rows
+  for i, k in ipairs(LevelTimes) do
+    rows[i] = { path = k, kind = "number", default = modmatrix.level_time(k), min = 0, max = 5000, unit = "ms",
+                label = fx.label(k) }
+  end
+end
+
+-- Each row no route can move, marked so
+local function mark_fixed(g)
+  if g.of == "moved" or g.of == "mod" then return end
+  for _, row in ipairs(g.rows) do
+    local t = targets.find((g.prefix .. row.path):gsub("{tg}", "1"):gsub("{n}", "1"))
+    if row.kind ~= "string" and not (t and modmatrix.movable(t)) then row.fixed = true end
+  end
+end
+
 local function tg_groups(add)
   -- (a label is the TG menu's own for it; an item of a menu within has one that needs its menu's
   -- name, "Low", and a switch's may name both its ends, "Poly/Mono": then its name in words)
@@ -174,7 +223,7 @@ end
 local function groups()
   local list = {}
   local function add(g)
-    g.rows = {}
+    g.rows = g.rows or {}
     list[#list + 1] = g
     return g
   end
@@ -184,6 +233,9 @@ local function groups()
   local row = config.row("sound.master_volume")
   add({ of = "host", name = "", label = "Master", prefix = "" }).rows[1] = { path = "master_volume",
     label = "Volume", kind = "number", default = row[3], min = row.min, max = row.max }
+  matrix_groups(add)
+  moved_groups(add)
+  for _, g in ipairs(list) do mark_fixed(g) end
   return list
 end
 
@@ -197,7 +249,8 @@ function M.description()
   local built, build = pcall(require, "buildinfo")      -- (made at build time)
   return { format = "minidexed", kind = "description", version = 1,
     core = { name = spec.name, label = spec.label, draft = spec.draft, per_bank = core.PerBank },
-    build = built and build.describe or nil, tgs = synth.tg_count(), groups = groups(), lists = json.object(lists) }
+    build = built and build.describe or nil, tgs = synth.tg_count(),
+    mod = { sources = modmatrix.source_names(), shapes = modmatrix.Shapes }, groups = groups(), lists = json.object(lists) }
 end
 
 local function trimmed(name) return (name:gsub("%s+$", "")) end
@@ -227,10 +280,43 @@ places.voice_name = { name = "voice_name", group = "", t = { name = "voice_name"
     return ok, why
   end }
 
-local Asked = { setting = true, voice = true, effect = true }
+-- The matrix's: a part of it as a table or false, its times, a macro's name (its value is a target)
+local function matrix_place(name)
+  local kind, n = name:match("^mod%.(%l+)(%d+)$")
+  n = tonumber(n)
+  if kind and Matrix[kind] and n >= 1 and n <= Matrix[kind][2] then
+    return { get = function() return modmatrix.part(kind, n) end,
+             from_file = function(v) if type(v) == "table" or v == false then return v end end },
+           function(_, v) return modmatrix.set_part(kind, n, v) end
+  end
+  local k = name:match("^mod%.(level_%l+)$")
+  if k == LevelTimes[1] or k == LevelTimes[2] then
+    return { get = function() return modmatrix.level_time(k) end,
+             from_file = function(v) return type(v) == "number" and v or nil end },
+           function(_, v) return modmatrix.set_level_time(k, v) end
+  end
+  n = tonumber(name:match("^macro(%d+)%.name$"))
+  if n and modmatrix.macro(n) then
+    return { get = function() return (select(2, modmatrix.macro(n))) end,
+             from_file = function(v) return type(v) == "string" and v or nil end },
+           function(_, v)
+             synth.display_changed()
+             return modmatrix.set_macro_name(n, v)
+           end
+  end
+end
+
+local Asked = { setting = true, voice = true, effect = true, macro = true }
 local function place(name)
   local at = places[name]
   if at then return at end
+  local own, set = matrix_place(name)
+  if own then
+    own.name = name
+    at = { name = name, t = own, set = set, group = name }
+    places[name] = at
+    return at
+  end
   local t, why = targets.find(name)
   if not t then return { why = why } end                -- (not kept: a script's wave may come)
   if not (Asked[t.kind] or name == "master_volume") or core.VoiceKeys[name] then
@@ -336,7 +422,7 @@ local function tell(w)
     if changed then
       w.last[i] = v
       put(answer, "values", path, v)
-      size = size + #path + #tostring(v) + 8
+      size = size + #path + (type(v) == "table" and #json.encode(v) or #tostring(v)) + 8
       -- (how others of its group show may hang on it: looked at for a round more)
       w.dirty[w.groups[i]] = w.round + 1
     end
@@ -402,7 +488,7 @@ local function expand(w, asked)
   if wide[1] == nil then return seen end
   for _, g in ipairs(groups()) do
     for tg = 1, g.prefix:find("{tg}", 1, true) and synth.tg_count() or 1 do
-      for n = 1, g.count or 1 do
+      for n = 1, g.of == "moved" and 0 or g.count or 1 do
         local prefix = g.prefix:gsub("{tg}", tg):gsub("{n}", n)
         for _, pattern in ipairs(wide) do
           -- (one within the other: all of the group's, or some)

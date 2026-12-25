@@ -14,6 +14,7 @@
 --   "master_volume"                (-1 to 1), the core's (a wave's amount moved
 --                                  from the voice's, -99 to 99), the master
 --                                  volume (0-127)
+--   "macro1" ... "macro8"          a macro (0-127: modmatrix.lua's; its name is not one)
 --   "tg3.cutoff", "all.cutoff"     TG 3's, every TG's (any of the above)
 --   "reverb.size", "eq.low_gain"   an effect parameter (fx.lua); the master
 --                                  compressor's: "master.compressor.ratio"
@@ -29,7 +30,7 @@
 --
 --   targets.find(path)    a target, or nil and why: { path, name, kind =
 --                         "setting", "control", "engine", "voice",
---                         "effect" or "config", tg = n | "all" | nil
+--                         "effect", "macro" or "config", tg = n | "all" | nil
 --                         (per-TG kinds), min, max (numbers: their range;
 --                         whole: integers), curve (the audio-rate form),
 --                         fixed (true: a modulation route may not move it),
@@ -82,7 +83,7 @@ local hooks = require "hooks"
 local perffile = require "perffile"
 local util = require "util"
 local core = require "synthcore"
--- Fx and synth are required where used, as they require this module.
+-- Fx, synth and modmatrix are required where used, as they require this module.
 
 local floor = math.floor
 local M = {}
@@ -290,6 +291,16 @@ function Kinds.effect(name)             -- an effect's parameter
      cc = function(v) fx.set_unit(e, p, v / 127) end }  -- (its steps: log ones scale so)
 end
 
+function Kinds.macro(name)              -- a macro of the performance's (modmatrix.lua)
+  local n = tonumber(name:match("^macro(%d+)$"))
+  local matrix = n and require "modmatrix"
+  if not n or not matrix.macro(n) then return nil end
+  return { kind = "macro", macro = n, min = 0, max = 127,
+     from_cc = function(v) return v end,
+     get = function() return (matrix.macro(n)) end,
+     set = function(_, v) return matrix.set_macro(n, v) end }
+end
+
 function Kinds.config(name)             -- a setting (configschema.lua)
   local row = config.row(name)
   if not row then return nil end
@@ -300,7 +311,7 @@ end
 
 -- In this order: a name that is both a setting and a control is the setting
 -- (find), the control for a CC (M.cc)
-local Order = { "setting", "control", "engine", "voice", "effect", "config" }
+local Order = { "setting", "control", "engine", "voice", "effect", "macro", "config" }
 
 function M.find(path)
   if type(path) ~= "string" then return nil, "not a name" end

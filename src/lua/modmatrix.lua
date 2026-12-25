@@ -3,9 +3,23 @@
 --
 --   modmatrix.set(m)          the performance's matrix: m = { lfos = { lfo,
 --                             ... }, egs = { eg, ... }, routes = { route,
---                             ... } } or nil (none);
+--                             ... }, macros = { macro, ... } } or nil (none);
 --                             the scripts' routes stay. Returns the warnings.
 --   modmatrix.get()           the performance's matrix (a copy), or nil
+--   modmatrix.part(kind, n)   one part of the performance's matrix (itself: not to be
+--                             changed): kind "lfo", "eg" or "route"; false: none there
+--   modmatrix.set_part(kind, n, x)   sets it (false: none), the others going on
+--                             as they are: true, or nil and why. (A route taken
+--                             out leaves its number free until the matrix is set)
+--   modmatrix.macro(n)        macro n's value (1-modmatrix.Macros): 0-127, and its
+--                             name ("": none)
+--   modmatrix.set_macro(n, v), modmatrix.set_macro_name(n, name)   true, or nil and why
+--   modmatrix.level_time(k), modmatrix.set_level_time(k, ms)   the performance's
+--                             level_attack or level_release (below)
+--   modmatrix.source_names()  the sources there are, a script's too, but for the CCs
+--                             by number and the game controllers'
+--   modmatrix.movable(t)      whether a route can move a target (targets.find's): true,
+--                             or nil and why
 --   modmatrix.route(r)        a route of a script's own; returns it, or nil
 --                             and the error
 --   modmatrix.remove(r)       takes a route out: true, or nil and why
@@ -53,6 +67,8 @@
 --              a game controller's: "pad1_left_x" (a stick, -1 to 1),
 --              "pad1_rt" (a trigger, 0 to 1), "pad1_a" (a button, 0 or
 --              1), "pad1_axis3" (0 to 1); 0 with no pad (gamepad.lua),
+--              "macro1" ... (0 to 1), "tg1_level" ... (how loud a TG is, before
+--              its volume: a loud note about 0.5, a chord 1),
 --              a script's source by its name (modmatrix.source), or (from
 --              a script) a function: fn(now) -> value
 --   target   what it moves: any numeric target of targets.lua, named as
@@ -63,10 +79,13 @@
 --   depth    how far the source at 1 moves the target, in the target's
 --            own units, as a performance file has them (cutoff 0-99:
 --            depth 40 opens it by 40); negative: the other way; default 1
+--   by       a second source (any of the above), which scales the depth: with it
+--            at 0 the route does nothing, at 1 all it can (an LFO by the mod wheel)
 --   tg       the TG, a list { 1, 2 }, or nil: every TG (per-TG
 --            targets, unless the target's name says). TGs past the TG
 --            count are left out (a performance for 16 TGs on a Pi 3)
---   channel  the channel (1-16) the controller or note comes from; nil: any
+--   channel  the channel (1-16) the controllers or notes (source and by) come
+--            from; nil: any
 --
 -- An LFO: { shape = "sine", rate = 2 } (Hz), or { shape = "triangle",
 -- beats = 4 } (one cycle every 4 beats, in time with tempo.lua); shape:
@@ -89,6 +108,14 @@
 -- channel only (else any). Its value is the level / 99. It is one value
 -- for every TG it moves: all of a TG's notes together, not one a note.
 --
+-- A macro: { name = "Brightness", value = 40 } (0-127): one control for all that
+-- is routed from it. "macro1" is a target too (targets.lua), so a CC, MIDI learn, a menu,
+-- or another route moves it.
+--
+-- A TG's level follows its peaks: up within level_attack ms, down within
+-- level_release (the matrix's own fields, 0-5000; nil: M.LevelAttack, M.LevelRelease).
+-- One TG ducks another: { source = "tg1_level", target = "tg2.volume", depth = -100 }.
+--
 -- A script's source is called at every update (every M.Interval ms): it
 -- should take microseconds, not milliseconds (the console's mod command
 -- shows each one's longest call). One that fails, gives something other
@@ -110,7 +137,7 @@
 -- its setting applies again.
 --
 -- A performance keeps its matrix as mod = { lfos = { ... }, egs = { ... },
--- routes = { ... } }. What a script made (routes, LFOs, envelopes, sources) goes
+-- routes = { ... }, macros = { ... } }, the macros as they are when it is saved. What a script made (routes, LFOs, envelopes, sources) goes
 -- when the script is unloaded.
 
 local hooks = require "hooks"
@@ -128,9 +155,16 @@ local M = {}
 M.Interval = 5                  -- ms between two updates
 M.LFOs = 8
 M.EGs = 4
+M.Routes = 64                   -- a performance's that part and set_part reach (a file may have more)
+M.Macros = 8
+M.MacroNameSize = 16
+M.LevelAttack = 5               -- ms: a TG's level (tgN_level) follows a rise,
+M.LevelRelease = 150            -- and a fall;
+M.LevelGain = 4                 -- 1 is at a quarter of full scale: a chord (a loud note: about 0.5)
 M.Owner = "modmatrix"           -- the curves' and hooks' owner
 
-local floor, sin, pi, abs, huge = math.floor, math.sin, math.pi, math.abs, math.huge
+local floor, sin, pi, abs, huge, exp = math.floor, math.sin, math.pi, math.abs, math.huge, math.exp
+local md_tg_peak = native.md_tg_peak
 
 local util = require "util"
 local targets_mod = require "targets"
@@ -139,15 +173,18 @@ local log, copy = util.logger("modmatrix"), util.copy
 -- The sources named for their CC (as MIDI 1.0 numbers them): any other CC
 -- is "ccN"
 M.NamedCCs = { mod_wheel = 1, breath_control = 2, foot_control = 4, expression = 11 }
-local Shapes = { sine = true, triangle = true, saw = true, square = true, random = true,
-     smooth = true }
+M.Shapes = { "sine", "triangle", "saw", "square", "random", "smooth" }  -- an LFO's
+local Shapes = {}
+for _, name in ipairs(M.Shapes) do Shapes[name] = true end
 
-local perf = nil                -- the performance's matrix, as set (a copy)
+local perf = nil                -- the performance's matrix, as set (a copy; a route taken out: false)
+local macros = {}               -- [n] = { value (0-127), name }
 local lfos = {}                 -- [n] = { shape, rate or beats, phase, cycle, value }: the one
         -- playing (of those made: make_slots)
 local egs = {}                  -- [n] = { rates, levels, trigger, channel, stage, from, t0,
         -- keys = { [ch * 128 + note] = true }, held }: the same
-local routes = {}               -- every route: { spec, source fn, keys, owner }
+local routes = {}               -- every route: { spec, source fn, by (fn or nil), keys, depth, owner,
+        -- slot (its number in the performance's) }
 local targets = {}              -- key -> { t (targets.find's), tg, name, lo, hi, sum; at audio
         -- rate: id, arg, scale, slot, last, times, values; else
         -- base, written }
@@ -158,6 +195,8 @@ local last_ch = {}              -- [ch] = { aftertouch, poly_aftertouch, pitch_b
 local pressed = {}              -- [ch][note] = the key's poly aftertouch 0..1, until its note off
 local next_due = 0
 local sources = {}              -- [name] = a script's source: { name, fn, owner, max_us, off }
+
+for n = 1, M.Macros do macros[n] = { value = 0, name = "" } end
 
 for ch = 1, 16 do
   cc_ch[ch] = {}
@@ -266,6 +305,26 @@ local function eg_value(e, now)
   return eg_level(e, now)
 end
 
+-- How loud TG tg is now: its peaks followed (once at each time it is asked for)
+local followed = {}             -- [tg] = { v, t }
+local function tg_level(tg, now)
+  local f = followed[tg]
+  if not f then
+    f = { v = 0, t = now - 1e6 }
+    followed[tg] = f
+  end
+  local ms = (now - f.t) / 1000
+  if ms ~= 0 then
+    local peak = md_tg_peak(tg) * M.LevelGain
+    if peak > 1 then peak = 1 end
+    local over = M.level_time(peak > f.v and "level_attack" or "level_release")
+    -- (a time since the last that is negative, or a time of 0: there at once)
+    f.v = ms > 0 and over > 0 and peak + (f.v - peak) * exp(-ms / over) or peak
+    f.t = now
+  end
+  return f.v
+end
+
 -- A script's source's value: 0 once it has failed
 local function call_source(src, now)
   if src.off then return 0 end
@@ -314,6 +373,18 @@ local function source_fn(name, ch, owner)
       return e and eg_value(e, now) or 0
     end
   end
+  local k = tonumber(name:match("^macro(%d+)$"))
+  if k then
+    local macro = macros[k]
+    if not macro then return nil, ("not a macro 1-%d: %s"):format(M.Macros, name) end
+    return function() return macro.value / 127 end
+  end
+  local tg = tonumber(name:match("^tg(%d+)_level$"))
+  if tg then                            -- (a TG past the TG count: silent)
+    if tg < 1 then return nil, "no such TG: " .. name end
+    if tg > native.md_tg_max() then return function() return 0 end end
+    return function(now) return tg_level(tg, now) end
+  end
   local l = tonumber(name:match("^lfo(%d+)$"))
   if l then
     if l < 1 or l > M.LFOs then return nil, ("not an LFO 1-%d: %s"):format(M.LFOs, name) end
@@ -338,7 +409,8 @@ end
 -- A built-in source's name: these cannot be a script's
 local function builtin(name)
   return M.NamedCCs[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
-    or name:match("^eg%d+$") or name:match("^pad%d+_")
+    or name:match("^eg%d+$") or name:match("^pad%d+_") or name:match("^macro%d+$")
+    or name:match("^tg%d+_level$")
 end
 
 function M.source(name, fn)
@@ -351,6 +423,21 @@ function M.source(name, fn)
   sources[name] = { name = name, where = "modmatrix source " .. name, fn = fn,
         owner = hooks.owner_now() or "script", max_us = 0, slow_stops = true }
   return true
+end
+
+local Played = { "aftertouch", "poly_aftertouch", "pitch_bend", "velocity", "note" }
+function M.source_names()
+  local list = {}
+  for name in pairs(M.NamedCCs) do list[#list + 1] = name end
+  table.sort(list, function(a, b) return M.NamedCCs[a] < M.NamedCCs[b] end)
+  for _, name in ipairs(Played) do list[#list + 1] = name end
+  local function add(form, count) for n = 1, count do list[#list + 1] = form:format(n) end end
+  add("lfo%d", M.LFOs)
+  add("eg%d", M.EGs)
+  add("macro%d", M.Macros)
+  add("tg%d_level", native.md_tg_count())
+  for _, src in ipairs(M.sources()) do list[#list + 1] = src.name end
+  return list
 end
 
 function M.sources()
@@ -497,17 +584,21 @@ end
 -- is the setting, not the modulated value.
 
 
+function M.movable(t)
+  if not t.curve and not (t.min and t.get and t.set) then return nil, "not a number a route can move" end
+  if t.fixed or t.name == "polyphony" then
+    return nil, "a route cannot move it (each change would end notes, or lose the wave's parameters)"
+  end
+  return true
+end
+
 -- A route's targets: { { key, t (targets.find's), tg (1- or nil) }, ... },
 -- or nil and the error
 local function route_keys(r)
   local t, err = targets_mod.find(r.target)
   if not t then return nil, err end
-  if not t.curve and not (t.min and t.get and t.set) then
-    return nil, r.target .. ": not a number a route can move"
-  end
-  if t.fixed or t.name == "polyphony" then
-    return nil, r.target .. ": a route cannot move it (each change would end notes, or lose the wave's parameters)"
-  end
+  local movable, why = M.movable(t)
+  if not movable then return nil, r.target .. ": " .. why end
   if not t.per_tg then return { { t.path, t } } end
   local tgs = t.tg
   if tgs ~= nil and r.tg ~= nil then return nil, r.target .. ": the TG given twice" end
@@ -739,11 +830,16 @@ local function make_route(spec, owner)
   if not is_channel(spec.channel) then return nil, "channel: 1-16 or nil" end
   local fn, err = source_fn(spec.source, spec.channel, owner)
   if not fn then return nil, err end
+  local by
+  if spec.by ~= nil then
+    by, err = source_fn(spec.by, spec.channel, owner)
+    if not by then return nil, "by: " .. err end
+  end
   if spec.depth ~= nil and not finite(spec.depth) then return nil, "depth: a number" end
   local keys
   keys, err = route_keys(spec)
   if not keys then return nil, err end
-  return { spec = spec, fn = fn, keys = keys, owner = owner, depth = spec.depth or 1 }
+  return { spec = spec, fn = fn, by = by, keys = keys, owner = owner, depth = spec.depth or 1 }
 end
 
 function M.route(spec)
@@ -776,6 +872,76 @@ function M.release(owner)
   rebuild()
 end
 
+---------------------------------------------------------------------------
+-- Macros
+
+local function is_macro(n)
+  if is_index(n, M.Macros) then return true end
+  return nil, ("macro 1-%d"):format(M.Macros)
+end
+
+function M.macro(n)
+  local macro = macros[n]
+  if not macro then return nil, select(2, is_macro(n)) end
+  return macro.value, macro.name
+end
+
+function M.set_macro(n, v)
+  local ok, why = is_macro(n)
+  if not ok then return nil, why end
+  if not finite(v) then return nil, "a macro: 0-127" end
+  macros[n].value = util.clamp(v, 0, 127)
+  return true
+end
+
+function M.set_macro_name(n, name)
+  local ok, why = is_macro(n)
+  if not ok then return nil, why end
+  if type(name) ~= "string" then return nil, "a macro's name: a text" end
+  macros[n].name = name:gsub("[%c\128-\255]", ""):gsub("^%s+", ""):sub(1, M.MacroNameSize):gsub("%s+$", "")
+  return true
+end
+
+-- Its value as it was set, if a route moves it now
+local function macro_setting(n)
+  local x, macro = targets["macro" .. n], macros[n]
+  if x and x.written ~= nil and x.written == macro.value then return x.base end
+  return macro.value
+end
+
+local function set_macros(list, warnings)
+  for n = 1, M.Macros do macros[n].value, macros[n].name = 0, "" end
+  if list == nil then return end
+  if type(list) ~= "table" then warnings[#warnings + 1] = "macros: not a table" return end
+  for n, x in pairs(list) do
+    local ok, why = is_macro(n)
+    if ok and type(x) ~= "table" then ok, why = nil, "not a table" end
+    if ok and x.value ~= nil then ok, why = M.set_macro(n, x.value) end
+    if ok and x.name ~= nil then ok, why = M.set_macro_name(n, x.name) end
+    if not ok then warnings[#warnings + 1] = ("macros[%s]: %s"):format(tostring(n), why) end
+  end
+end
+
+---------------------------------------------------------------------------
+-- The performance's
+
+local LevelTimes = { level_attack = "LevelAttack", level_release = "LevelRelease" }     -- (ms)
+local function level_time(v)
+  if finite(v) and v >= 0 and v <= 5000 then return v end
+  return nil, "ms, 0 to 5000"
+end
+
+function M.level_time(k) return perf and perf[k] or M[LevelTimes[k]] end
+
+function M.set_level_time(k, ms)
+  local v, why = level_time(ms)
+  if not v then return nil, k .. ": " .. why end
+  if v == M.level_time(k) then return true end
+  perf = perf or {}
+  perf[k] = v ~= M[LevelTimes[k]] and v or nil
+  return true
+end
+
 function M.set(m)
   local warnings = {}
   for i = #routes, 1, -1 do
@@ -784,8 +950,14 @@ function M.set(m)
   lfo_slots.release(false)
   eg_slots.release(false)
   perf = nil
+  set_macros(type(m) == "table" and m.macros or nil, warnings)
   if type(m) == "table" then
     perf = copy(m)
+    for k in pairs(LevelTimes) do
+      local v, why = level_time(perf[k])
+      if perf[k] ~= nil and not v then warnings[#warnings + 1] = k .. ": " .. why end
+      perf[k] = v
+    end
     for n, l in pairs(type(m.lfos) == "table" and m.lfos or {}) do
       local ok, err = set_lfo(n, l, false)
       if not ok then warnings[#warnings + 1] = ("lfos[%s]: %s"):format(tostring(n), err) end
@@ -797,6 +969,7 @@ function M.set(m)
     for i, spec in ipairs(type(m.routes) == "table" and m.routes or {}) do
       local r, err = make_route(copy(spec), false)
       if r then
+        r.slot = i
         routes[#routes + 1] = r
       else
         warnings[#warnings + 1] = ("routes[%d]: %s"):format(i, err)
@@ -809,11 +982,83 @@ function M.set(m)
 end
 
 function M.get()
-  return copy(perf)
+  local m, list = copy(perf), {}
+  if m and type(m.routes) == "table" then       -- (without the free numbers)
+    local kept = {}
+    for _, r in ipairs(m.routes) do if r then kept[#kept + 1] = r end end
+    m.routes = kept
+  end
+  local last_one = 0
+  for n = 1, M.Macros do
+    local v, name = macro_setting(n), macros[n].name
+    list[n] = { value = v ~= 0 and v or nil, name = name ~= "" and name or nil }
+    if next(list[n]) ~= nil then last_one = n end
+  end
+  for n = last_one + 1, M.Macros do list[n] = nil end
+  if last_one > 0 then
+    m = m or {}
+    m.macros = list
+  elseif m then
+    m.macros = nil
+  end
+  return m
+end
+
+-- One part at a time. [kind] = { the matrix's list, how many, its setter, its checker }
+local Parts = { lfo = { "lfos", M.LFOs, set_lfo }, eg = { "egs", M.EGs, set_eg }, route = { "routes" } }
+local function part_of(kind, n)
+  local p = Parts[kind]
+  if not p then return nil, tostring(kind) .. ": lfo, eg or route" end
+  if not is_index(n, p[2] or M.Routes) then return nil, ("%s 1-%d"):format(kind, p[2] or M.Routes) end
+  local list = perf and perf[p[1]]
+  return p, type(list) == "table" and list or nil
+end
+
+function M.part(kind, n)
+  local p, list = part_of(kind, n)
+  if not p then return nil, list end
+  return list and list[n] or false
+end
+
+function M.set_part(kind, n, x)
+  local p, list = part_of(kind, n)
+  if not p then return nil, list end
+  x = x and copy(x) or false
+  if p[3] then
+    local ok, why = p[3](n, x or nil, false)
+    if not ok then return nil, why end
+  else
+    local r, why
+    if x then
+      r, why = make_route(x, false)
+      if not r then return nil, why end
+      r.slot = n
+    end
+    for i = #routes, 1, -1 do
+      if routes[i].owner == false and routes[i].slot == n then table.remove(routes, i) end
+    end
+    routes[#routes + 1] = r
+    rebuild()
+  end
+  perf = perf or {}
+  if not list then
+    list = {}
+    perf[p[1]] = list
+  end
+  if p[3] then list[n] = x or nil
+  else                                  -- (a list with no gaps: false for a number that is free)
+    for i = #list + 1, n - 1 do list[i] = false end
+    list[n] = x
+    while #list > 0 and not list[#list] do list[#list] = nil end
+  end
+  if next(list) == nil then perf[p[1]] = nil end
+  if next(perf) == nil then perf = nil end
+  return true
 end
 
 function M.clear()
   routes, perf, sources = {}, nil, {}
+  set_macros()
   lfo_slots.clear()
   eg_slots.clear()
   rebuild()
@@ -862,6 +1107,7 @@ function M.run(now)
   for _, x in pairs(targets) do x.sum = 0 end
   for _, r in ipairs(routes) do
     local v = r.fn(now) * r.depth
+    if r.by then v = v * r.by(now) end
     if v ~= v or v == 1/0 or v == -1/0 then v = 0 end   -- (a source gone wrong: no NaN reaches a target)
     for _, k in ipairs(r.keys) do
       local x = targets[k[1]]
@@ -914,7 +1160,7 @@ end
 -- matrix as it was set, and nothing else (the curves' own reset is before
 -- this one: this module requires curves)
 hooks.on_release("modmatrix", M.release, function()
-  local p = perf
+  local p = M.get()                     -- (its macros as they are now)
   M.clear()
   M.set(p)
 end)

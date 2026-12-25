@@ -372,8 +372,12 @@ connected both ways.
 - The page asks the Pi what it has, so it shows the parameters of whatever synth is in its
   kernel, not only the DX7's, with your own labels and ranges (`synth.params` in
   `minidexed.lua`). It needs a LuaMiniDexed newer than 1.6.
-- There is a tab for each TG, with its voice, picked by bank and name, and its settings; and one for the
-  effects. The controls work as the editor's do. Each value reads as on the Pi's menus.
+- There is a tab for each TG, with its voice, picked by bank and name, and its settings; one for the
+  effects, and one for the modulation. The controls work as the editor's do. Each value reads as on the Pi's menus.
+- **Matrix** has the performance's [modulation](configuring.md#modulation): its macros, with their names, its routes, LFOs
+  and envelopes. For a route, type a source and a target, or pick them from the list; the depth shows the
+  target's range. A new route has a depth of 0, so nothing moves until you turn it up. Routes that scripts made
+  are not shown.
 - **Undo** takes back what was changed here, until another voice is loaded. The Pi's own undo takes
   it back too.
 - It plays nothing in the browser, and keeps nothing: save the performance on the Pi, or get it

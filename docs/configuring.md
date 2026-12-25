@@ -1502,7 +1502,7 @@ with its range. The useful ones:
 | `tempo = 96` | This performance's tempo (see [Tempo](#midi)) |
 | `load_scripts = "arpeggio autochord"` | The scripts this performance needs, by name, apart by spaces. Each is loaded with the performance, from `SD:/lua/library/` (else `SD:/lua/scripts/`), and unloaded when the next performance doesn't name it; a script that was loaded already (at boot, say) is left alone. A script that is missing or fails is reported, and the performance plays without it. The console's `perf scripts NAME...` sets it for the current performance (`perf scripts -` clears it), and a save keeps it. See [Using Lua](using_lua.md#scripts-a-performance-needs). |
 | `gamepad = { a = "note:48" }` | This performance's game controller bindings, over the settings' (see [Game controllers](#game-controllers)) |
-| `mod = { lfos = { ... }, egs = { ... }, routes = { ... } }` | This performance's modulation: LFOs, envelopes and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
+| `mod = { lfos = { ... }, egs = { ... }, macros = { ... }, routes = { ... } }` | This performance's modulation: LFOs, envelopes, macros and controllers moving the cutoff, the volume, an effect... (see [Modulation](#modulation)) |
 
 When a performance loads, the sound fades out for 20 ms (`performance.fade_ms`) and back
 in, so there is no click.
@@ -1711,8 +1711,9 @@ The TG menu's Response steps through the named curves; a table shows as Custom.
 
 ### Modulation
 
-A performance's `mod` table holds its LFOs, envelopes and routes. A route moves a
-target by what a source gives: an LFO, an envelope, a controller, the velocity. Each target's value is its
+A performance's `mod` table holds its LFOs, envelopes, macros and routes. A route moves a
+target by what a source gives: an LFO, an envelope, a macro, a controller, the velocity, how
+loud a TG is. The patch editor's [live page](patch_editor.md#the-live-page) edits it as it plays. Each target's value is its
 setting plus what every route to it adds, worked out every 5 ms; most glide there at
 audio rate, so they do not step.
 
@@ -1730,19 +1731,36 @@ mod = {
     { source = "cc74", target = "delay.level", depth = 0.5, channel = 2 },
     { source = "cc85", target = "dattorro.freeze", depth = 1 },     -- a pedal holds the reverb's tail
     { source = "lfo2", target = "tg1.op2.level", depth = 10 },      -- a voice parameter
+    { source = "lfo2", by = "mod_wheel", target = "pitch_bend", depth = 0.1 },  -- vibrato, by the wheel
+    { source = "macro1", target = "cutoff", depth = 50 },
+    { source = "macro1", target = "reverb.level", depth = 0.3 },
+    { source = "tg1_level", target = "tg2.volume", depth = -60 },   -- TG 1 ducks TG 2
   },
+  macros = { { name = "Open", value = 20 } },
 },
 ```
 
 | Field | Meaning |
 |---|---|
-| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note`, `eg1`-`eg4` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); a script's source by name |
+| `source` | `mod_wheel`, `breath_control`, `foot_control`, `expression`, `cc0`-`cc119`, `aftertouch`, `poly_aftertouch`, `velocity`, `note`, `eg1`-`eg4` (0 to 1); `pitch_bend`, `lfo1`-`lfo8` (-1 to 1); `macro1`-`macro8`, `tg1_level`, `tg2_level`, ... (0 to 1); a script's source by name |
+| `by` | a second source (any of the above), which scales the depth: at 0 the route does nothing, at 1 all of it |
 | `target` | what moves (below); `"tg2.cutoff"` names the TG |
 | `depth` | how far the source at 1 moves the target, in the target's own units (negative: the other way) |
 | `tg` | a TG, a list of TGs, or left out: every TG (unless the target's name gives one) |
-| `channel` | only the controller or notes on this channel (1-16) |
+| `channel` | only the controllers or notes on this channel (1-16), for `source` and `by` |
 | LFO | `shape`: `sine`, `triangle`, `saw`, `square`, `random` (a new value each cycle) or `smooth` (a new value each cycle, glided to: a slow drift); `rate` in Hz, or `beats` a cycle; `phase` 0-1; `key_sync = true`: every note on starts it again (a `channel`, 1-16: that channel's notes only) |
 | Envelope | `rates` and `levels`: four each, 0-99, as a voice's EGs have them; `trigger`: `"single"` (the default) or `"multi"`; `channel`: only that channel's notes |
+
+**Macros** (`macros`, the sources `macro1`-`macro8`) are eight controls of the performance's own, 0-127.
+One macro can move any number of things, each by its own depth. They are in Performance → Macros,
+by the names the performance gives them (16 characters), and saved with it as they are. `macro1` is a target
+too: put a knob on it with `midi.cc[20] = "macro1"` or MIDI learn, and the same knob is the right one
+in every performance.
+
+**A TG's level** (`tg1_level` and so on) is how loud the TG is before its volume: about 0.5 for a loud note,
+1 for a loud chord or more. It follows the sound up within `level_attack` ms (5) and down within
+`level_release` ms (150), which are fields of `mod` beside `routes`, 0 to 5000. A route from one TG's
+level to another's volume, with a negative depth, makes room for the first as it plays.
 
 **Envelopes** (`egs`, the sources `eg1`-`eg4`) are four-stage envelopes started by the
 notes, like a DX7II's pan EG. An envelope rests at its level 4. A note starts it

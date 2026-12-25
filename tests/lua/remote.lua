@@ -147,7 +147,9 @@ function M.run(log)
 
   local rows, count = {}, 0             -- { path, row }: TG 1's, and each of a group's first and last
   local bad
+  local moved_only = 0
   for _, g in ipairs(d.groups) do
+    if g.of == "moved" then moved_only = moved_only + 1 goto next end
     for _, n in ipairs(g.count and { 1, g.count } or { 1 }) do
       for _, r in ipairs(g.rows) do
         local path = g.prefix:gsub("{tg}", 1):gsub("{n}", n) .. r.path
@@ -157,13 +159,16 @@ function M.run(log)
       end
     end
     count = count + #g.rows
+    ::next::
   end
+  check(moved_only > 0 and #d.mod.sources > 20 and #d.mod.shapes == 6, "what a route can name")
   check(not bad and count > 50, "each parameter has a label and a default", bad)
 
   -- each asked for, and set: to its ends and its choices
   local function is_value(r, v)
     if r.kind == "bool" then return type(v) == "boolean"
     elseif r.kind == "string" then return type(v) == "string"
+    elseif r.kind == "lfo" or r.kind == "eg" or r.kind == "route" then return v == false or type(v) == "table"
     elseif r.kind == "choice" then
       for _, c in ipairs(r.choices) do if c == v then return true end end
       return false
@@ -206,7 +211,7 @@ function M.run(log)
     local before = v ~= nil and get(path)
     local now, why = nil, nil
     if v == nil then now, why = get(path) else now, why = set(path, v) end
-    return type(why) == "string" and #why > 5 and (v == nil and now == nil or now == before)
+    return type(why) == "string" and #why > 5 and (v == nil and now == nil or util.same(now, before))
   end
   check(refused("tg1.volume", "loud") and refused("tg1.volume", true) and refused("tg1.channel", 17)
         and refused("tg1.channel", "none") and refused("tg1.mono", 1), "not a value of it")
@@ -255,6 +260,20 @@ function M.run(log)
   check(set("tg1.voice", 2) == 2 and get("tg1.voice_name") == bank.voices[2], "a voice picked", get("tg1.voice_name"))
   check(menu.undo_count() == 1 and menu.undo() and get("tg1.voice") ~= 2 and get("tg1.voice_name") == "Remote",
         "undone", get("tg1.voice_name"))
+
+  -- the matrix, a part at a time
+  local route = { source = "macro1", target = "tg1.pan", depth = -20, by = "lfo1" }
+  a = ask { set = { "mod.lfo1", { rate = 2 }, "mod.route1", route, "mod.eg2", { rates = { 1, 2 } }, "macro1", 90,
+                    "macro1.name", "Swell", "mod.level_release", 80, "mod.route99", false } }
+  check(a.values["mod.lfo1"].rate == 2 and util.same(a.values["mod.route1"], route) and a.values["mod.eg2"] == false
+        and a.errors["mod.eg2"] and a.errors["mod.route99"] and a.values["macro1"] == 90
+        and a.values["macro1.name"] == "Swell" and a.values["mod.level_release"] == 80, "the matrix set")
+  check(#modmatrix.routes() == 1 and modmatrix.get().macros[1].name == "Swell", "as it is")
+  check(refused("mod.route1", 5) and refused("mod.route1", { source = "lfo1", target = "tg1.mono" })
+        and refused("macro1", "x") and refused("macro1.name", 3) and refused("tg1.pitch_bend"), "none of it")
+  set("mod.route1", false)
+  check(#modmatrix.routes() == 0 and get("mod.route1") == false, "a route taken out")
+  modmatrix.set(nil)
 
   -- a step to undo
   menu.undo_clear()

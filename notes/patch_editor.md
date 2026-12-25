@@ -86,6 +86,9 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 - **What the Pi answers is the state.** Its texts are shown for the values they were made for; until one
   comes, the number.
 - **Only the tab shown is watched,** with the TGs' voice names. The Pi ends a watch that is not renewed.
+- **The modulation** (`js/matrix.js`): a route, an LFO or an envelope is one value, a table (`mod.route3`), so a
+  change of one is one message, one step to undo, and checked by the Pi, which has the only checker. A route
+  taken out leaves its number free (false), so the others keep theirs.
 - **Undo is the page's own,** of what was changed here, and ends with another voice.
 
 ## Kept in step by tests
@@ -95,7 +98,7 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 | a setting added on the Pi | `tests/host/editor-schema.sh` fails until the schema is made again |
 | JavaScript drifting from the Lua | `tests/make-vectors.sh`, written by `tools/editor-vectors.lua` from the Pi's modules |
 | a file read differently | the same files through both readers; `tests/lua/perfjson.lua` on the Pi's side |
-| the live page and the Pi's answers | `tests/remote.test.mjs` with a small fake Pi; `tests/live-pi.mjs` with a real kernel in QEMU over USB MIDI (`tests/run-remote.sh`) |
+| the live page and the Pi's answers | `tests/matrix.test.mjs`, `tests/remote.test.mjs` with a small fake Pi; `tests/live-pi.mjs` with a real kernel in QEMU over USB MIDI (`tests/run-remote.sh`) |
 | the engine's code changing | the same sources, but **the built engine must be made again** (`releasing.md`) |
 | the help out of date | `help.html` is made from `docs/patch_editor.md`, and a test compares them |
 

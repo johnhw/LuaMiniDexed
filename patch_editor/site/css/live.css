@@ -51,6 +51,42 @@ nav:empty { display: none; }
 main { overflow-x: clip; }
 main[inert] { opacity: 0.5; }
 
+/* The Matrix tab: a route a line, a field each */
+.group.wide { width: max-content; max-width: 100%; box-sizing: border-box; }
+.matrix .area:has(> .wide) { display: block; }
+.routes { display: flex; flex-direction: column; gap: var(--gap); margin-bottom: 8px; }
+.route { display: grid; gap: 3px; grid-template-columns: 130px 130px 170px 70px 190px 88px var(--slider-height); }
+.route[hidden] { display: none; }
+.route.head { color: var(--ink-dim); font-size: 10px; }
+.cellinput {
+	height: var(--slider-height);
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 0 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--slider-edit);
+	color: var(--ink);
+	font: inherit;
+	font-size: var(--slider-font-size);
+	outline: none;
+}
+.cellinput:focus { border-color: var(--focus); }
+.cellnote { align-self: center; padding: 0 8px; color: var(--ink-dim); white-space: nowrap; }
+.route .out { padding: 0; }
+.macros { display: grid; gap: var(--gap) var(--pad); grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.matrix .area:has(.macros) .group { width: auto; max-width: 720px; }
+.macro { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; }
+.switch { padding: 0 10px; }
+.switch[aria-pressed="true"] { font-weight: 700; }
+.group .title .switch { height: 18px; font-size: 10px; }
+
+@media (max-width: 860px) {
+	.route { grid-template-columns: 1fr 1fr 1fr; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+	.route.head { display: none; }
+	.macros { grid-template-columns: 1fr; }
+}
+
 @media (max-width: 600px) {
 	body { padding: 10px; }
 	:root { --group-width: 100%; }

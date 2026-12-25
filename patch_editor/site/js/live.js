@@ -1,7 +1,8 @@
 // The live page (live.html): the synth on a Pi as it is now, over MIDI. It
 // is made of what the Pi says it has (remote.js), so it is right for whichever
 // synth core is in the kernel, and for the user's own ways (synth.params): no
-// parameter is known here. A tab for each TG, one for the effects.
+// parameter is known here. A tab for each TG, one for the effects, and one for
+// the modulation (matrix.js).
 //
 // What is changed here is sent as it changes: the last value of each, one
 // request at a time, so a slow cable is not overrun; the Pi's answer has the
@@ -13,6 +14,7 @@
 import { createState } from './state.js';
 import { piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
+import { matrixNames, matrixTab } from './matrix.js';
 import { endRun, slider } from './ui/slider.js';
 import { field } from './ui/field.js';
 import { coalesce, prefs } from './util.js';
@@ -61,16 +63,18 @@ connect.addEventListener('click', async () => {
 		kept.output = out.value;
 		kept.save();
 		live = createLive(synth);
-		const { core, build } = synth.description;
-		say(`${core.label ?? core.name}${build ? `, ${build}` : ''}`);
+		say(titleOf(synth.description));
 	} catch (e) {
 		say(`Not connected: ${e.message}.`, true);
 	}
 	connect.disabled = false;
 });
 
+const titleOf = ({ core, build }) => `${core.label ?? core.name}${build ? `, ${build}` : ''}`;
+
 function createLive(synth) {
 	const { description } = synth;
+	const title = titleOf(description);
 	const lists = description.lists ?? {};
 	const state = createState({}, { flat: true });
 	const texts = new Map();	// name -> { v, text }: as the Pi shows value v
@@ -115,6 +119,7 @@ function createLive(synth) {
 				took(answer, name => !pending.has(name));	// (changed again: the next answer's)
 				const wrong = Object.values(answer.errors ?? {});
 				if (wrong.length) say(`${wrong[0]}.`, true);
+				else if (by('status').classList.contains('bad')) say(title);
 			} catch (e) {
 				if (e.status === Pi.Status.busy) {	// (loading a performance: soon done)
 					for (const [name, v] of some) if (!pending.has(name)) pending.set(name, v);
@@ -240,6 +245,8 @@ function createLive(synth) {
 	const effects = parameters(description, 1).filter(g => g.of === 'effects');
 	addTab('effects', el('div', 'tablabel', el('div', 'top', 'Effects'), el('div', 'voice')), () => made(1, ['effects']),
 		effects.map(g => g.rows[0].name.replace(/[^.]+$/, '')));
+	if (description.mod) addTab('matrix', el('div', 'tablabel', el('div', 'top', 'Matrix'), el('div', 'voice')),
+		() => matrixTab(description, state, say), matrixNames(description));
 	const volume = parameters(description, 1).flatMap(g => g.rows).find(r => r.name === 'master_volume');
 	by('volume').replaceChildren(...(volume ? [control(volume)] : []));
 

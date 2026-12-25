@@ -8,6 +8,7 @@
 <!-- the theme is the editor's (index.html) -->
 <script>{ let theme = 'dos'; try { theme = JSON.parse(localStorage.getItem('minidexed-editor-page'))?.theme ?? theme; } catch (e) { /* none kept */ } document.documentElement.dataset.theme = theme; }</script>
 <link rel="modulepreload" href="js/live.js">
+<link rel="modulepreload" href="js/matrix.js">
 <link rel="modulepreload" href="js/names.js">
 <link rel="modulepreload" href="js/remote.js">
 <link rel="modulepreload" href="js/state.js">

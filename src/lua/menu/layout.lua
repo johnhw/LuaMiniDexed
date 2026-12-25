@@ -35,6 +35,7 @@ local card = require "card"
 local core = require "synthcore"
 local channels = require "channels"
 local fault = require "fault"
+local modmatrix = require "modmatrix"
 local perfs = require "performance"
 local perf = require "perffile"
 local config = require "config"
@@ -179,6 +180,15 @@ M.Looks = {
   end },
   ["tempo.source"] = { format = names(config.row("tempo.source").choices) },    -- (as the file has them)
 }
+
+-- A macro by its own name, if the performance gives it one
+for n = 1, modmatrix.Macros do
+  M.Looks["macro" .. n] = { name = "Macro " .. n, range = function(p)
+    local _, name = modmatrix.macro(n)
+    p.label = name ~= "" and name or nil
+    return p
+  end }
+end
 
 -- A setting's (row: perffile.lua's, configschema.lua's), into p: false if
 -- it is not one to step
@@ -398,10 +408,12 @@ M.Menus = {
     { "Aftertouch", "@response", "aftertouch", uses = "controllers" },
   },
 
+  macros = { fill = "macros_fill" },    -- (named as the performance has them)
+
   performance = {
     { "Load", "@performance", "load" }, { "Save", menu = "save" }, { "Delete", "@performance", "delete" },
     { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel" },
-    { "Randomize", "@randomize", "every_tg" },
+    { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
   },
   save = {
     { "Overwrite", "@save", "overwrite", detail = function() return perfs.name(perfs.current()) end },
@@ -422,6 +434,8 @@ M.Menus = {
     { "Learnt CCs", "@learn", "list" }, { "Forget CCs", "@learn", "forget" },
   },
 }
+
+for n = 1, modmatrix.Macros do M.Menus.macros[n] = { "Macro " .. n, "macro" .. n } end
 
 -- Puts items in a list (M.Menus.tg, say) after the one that is after: what it
 -- edits, "detune", its screen, "@program", or the menu it opens, "response"; not its

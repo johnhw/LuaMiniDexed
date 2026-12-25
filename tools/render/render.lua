@@ -226,7 +226,7 @@ E.r_master(cfg.sound.master_volume / 127)
 
 -- The modulation matrix (modmatrix.lua's sources and the targets above)
 local tempo = perf.tempo ~= 0 and perf.tempo or (cfg.tempo and cfg.tempo.bpm) or 120
-local lfos, routes = {}, {}
+local lfos, routes, macros = {}, {}, {}
 local function lfo_value(l, time)
   local hz = l.rate or (tempo / 60 / (l.beats or 1))
   local ph = (time * hz + (l.phase or 0)) % 1
@@ -249,7 +249,11 @@ local function lfo_value(l, time)
 end
 if perf.mod then
   lfos = perf.mod.lfos or {}
-  for _, r in ipairs(perf.mod.routes or {}) do routes[#routes + 1] = r end
+  macros = perf.mod.macros or {}
+  for _, r in ipairs(perf.mod.routes or {}) do
+    routes[#routes + 1] = r
+    if (r.source .. " " .. (r.by or "")):find("tg%d+_level") then warn("a TG's level is no source here") end
+  end
 end
 local Ranges = { volume = { 0, 127 }, pan = { 0, 127 }, detune = { -99, 99 }, cutoff = { 0, 99 },
      resonance = { 0, 99 }, reverb_send = { 0, 99 }, delay_send = { 0, 99 } }
@@ -262,6 +266,8 @@ local state = { cc = {}, mod_wheel = 0, aftertouch = 0, pitch_bend = 0, velocity
 local function source(name, time)
   local l = name:match("^lfo(%d+)$")
   if l then return lfos[tonumber(l)] and lfo_value(lfos[tonumber(l)], time) or 0 end
+  local m = name:match("^macro(%d+)$")
+  if m then return ((macros[tonumber(m)] or {}).value or 0) / 127 end
   local c = name:match("^cc(%d+)$")
   if c then return (state.cc[tonumber(c)] or 0) / 127 end
   local named = { mod_wheel = 1, breath_control = 2, foot_control = 4, expression = 11 }
@@ -276,7 +282,7 @@ local function apply_routes(time)
   if #routes == 0 then return end
   local sums = {}       -- [key] = { kind, tg, name, sum }
   for _, r in ipairs(routes) do
-    local v = source(r.source, time) * (r.depth or 1)
+    local v = source(r.source, time) * (r.depth or 1) * (r.by and source(r.by, time) or 1)
     local target = r.target
     local tgn, rest = target:match("^tg(%d+)%.(.+)$")
     if tgn then target = rest end

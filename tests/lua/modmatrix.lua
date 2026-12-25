@@ -13,7 +13,9 @@
 -- without jumps. Envelopes: started by the notes (single, multi), held,
 -- released, on a channel; bad ones refused. The controllers at rest after
 -- Reset All Controllers, System Reset and a performance; a script's LFO and
--- envelope over the performance's, and gone with it.
+-- envelope over the performance's, and gone with it. A second source that scales the depth;
+-- macros: kept with the performance, moved by a CC, a route, the menus; a TG's level, up and
+-- down in its times; the performance's matrix set a part at a time.
 
 local modmatrix = require "modmatrix"
 local curves = require "curves"
@@ -431,6 +433,128 @@ function M.run(log)
   modmatrix.lfo(1, nil)
   check(lfo1() == 0, "LFOs: removed from the console, whoever's")
   check(not modmatrix.lfo(1.5, up_) and not modmatrix.remove({}), "LFO 1.5, a route not here: refused")
+
+  -- a second source scales the depth
+  modmatrix.clear()
+  local by_value = 0
+  modmatrix.set { routes = { { source = "macro1", by = "macro2", target = "cutoff", tg = 2, depth = -60 } },
+                  macros = { { name = "One", value = 127 }, { name = "Two" } } }
+  cut2 = curves.setting("cutoff", 2)
+  run()
+  check(near(value("cutoff", 2), cut2), "by: at 0, nothing")
+  modmatrix.set_macro(2, 127)
+  run()
+  check(near(value("cutoff", 2), math.max(0, cut2 - 60)), "by: at 1, all of it")
+  modmatrix.set_macro(2, 63.5)
+  run()
+  check(near(value("cutoff", 2), math.max(0, cut2 - 30)), "by: half")
+  local rb = modmatrix.route { source = function() return 1 end, by = function() return by_value end,
+                               target = "resonance", tg = 2, depth = 20 }
+  by_value = 0/0
+  run()
+  check(near(value("resonance", 2), curves.setting("resonance", 2)), "by: no number, nothing")
+  modmatrix.remove(rb)
+  check(not modmatrix.route { source = "lfo1", by = "no such", target = "cutoff" }
+        and not modmatrix.route { source = "macro9", target = "cutoff" }, "by: a source there is none of")
+
+  -- the macros
+  check(modmatrix.macro(1) == 127 and select(2, modmatrix.macro(1)) == "One", "macros: as set")
+  check(not modmatrix.macro(0) and not modmatrix.set_macro(9, 1) and not modmatrix.set_macro(1, 0/0)
+        and not modmatrix.set_macro_name(1, 5) and not modmatrix.set_macro(1), "macros: refused")
+  modmatrix.set_macro(1, 500)
+  check(modmatrix.macro(1) == 127, "macros: kept to the range")
+  modmatrix.set_macro_name(1, "  A name that is far too long ")
+  check(select(2, modmatrix.macro(1)) == "A name that is f", "macros: a name's size")
+  local targets = require "targets"
+  local menu = require "menu"
+  targets.cc(targets.find("macro3"))(99)
+  check(modmatrix.macro(3) == 99, "macros: a CC's value as it is")
+  check(menu.go("/Performance/Macros") and menu.list().items[1].name == "A name that is f"
+        and menu.list().items[2].name == "Two" and menu.list().items[3].name == "Macro 3", "macros: in the menu by name")
+  menu.event("home")
+  check(menu.go("/Performance/Macros/Two"), "macros: one shown")
+  menu.set_value(20)
+  check(modmatrix.macro(2) == 20 and table.concat({ menu.shown_text() }, "|"):find("Two") ~= nil, "macros: set there")
+  menu.undo()
+  check(modmatrix.macro(2) == 63.5, "macros: undone")
+  menu.event("home")
+  -- (a route moves one: what is saved is as it was set)
+  local rm = modmatrix.route { source = function() return 1 end, target = "macro3", depth = -9 }
+  run()
+  check(modmatrix.macro(3) == 90 and modmatrix.get().macros[3].value == 99, "macros: a route moves one")
+  modmatrix.remove(rm)
+  check(modmatrix.macro(3) == 99, "macros: and back")
+  local mt = { tg = {}, midi_thru = { from = "", to = "" }, mod = modmatrix.get() }
+  text = perf.serialize(mt, 1)
+  h:add(text)
+  modmatrix.set(perf.parse(perf.run(text), 1).mod)
+  check(modmatrix.macro(3) == 99 and select(2, modmatrix.macro(2)) == "Two", "macros: through a file")
+  modmatrix.set(nil)
+  check(modmatrix.macro(3) == 0 and select(2, modmatrix.macro(2)) == "" and modmatrix.get() == nil,
+        "macros: another performance has its own")
+  modmatrix.set_macro(4, 50)
+  check(modmatrix.get().macros[4].value == 50 and #modmatrix.get().macros == 4, "macros: moved, so saved")
+  warns = modmatrix.set { macros = { { value = "x" }, 5, [9] = { value = 1 }, [4] = { value = 3 } } }
+  check(#warns == 3 and modmatrix.macro(4) == 3, "macros: bad ones ignored: " .. #warns)
+
+  -- a TG's level: up at once as it starts, down in its time
+  local sched = require "sched"
+  local native = require "native"
+  local function wait(ms)
+    local limit = sched.now() + ms * 1000
+    while sched.now() < limit do native.md_watchdog_kick() end
+  end
+  synth.voice_set(1, "algorithm", 32)           -- (six sines)
+  for op = 1, 6 do
+    synth.voice_set(1, ("op%d.level"):format(op), 99)
+    synth.voice_set(1, ("op%d.mode"):format(op), 0)
+    synth.voice_set(1, ("op%d.coarse"):format(op), 1)
+    for i = 1, 4 do
+      synth.voice_set(1, ("op%d.rate%d"):format(op, i), 99)
+      synth.voice_set(1, ("op%d.level%d"):format(op, i), i < 4 and 99 or 0)
+    end
+  end
+  modmatrix.set { level_release = 100, level_attack = 0,
+                  routes = { { source = "tg1_level", target = "pan", tg = 2, depth = 1 } } }
+  check(modmatrix.value("tg1_level") < 0.01, "level: silent")
+  midi.input("virtual", 0x90, 60, 120)
+  local most = 0
+  for _ = 1, 40 do wait(5) most = math.max(most, modmatrix.value("tg1_level")) end
+  log(("level: %.3f at most"):format(most))
+  check(most > 0.1 and most <= 1, "level: a note")
+  modmatrix.set_level_time("level_release", 5000)
+  midi.input("virtual", 0x80, 60, 0)
+  midi.input("virtual", 0xB0, 120, 0)   -- (All Sound Off)
+  wait(400)
+  check(modmatrix.value("tg1_level") > most / 4, "level: slow to fall")
+  modmatrix.set_level_time("level_release", 0)
+  wait(1000)
+  check(modmatrix.value("tg1_level") < most / 10, "level: at once")
+  check(modmatrix.value("tg99_level") == 0 and not modmatrix.route { source = "tg0_level", target = "cutoff" },
+        "level: a TG there is none of")
+  check(modmatrix.get().level_attack == 0 and not modmatrix.set_level_time("level_attack", -1)
+        and #modmatrix.set { level_attack = "x", level_release = 9000 } == 2, "level: its times")
+
+  -- a part at a time
+  modmatrix.set { lfos = { up_ }, routes = { { source = "lfo1", target = "cutoff", tg = 2 },
+                                             { source = "lfo1", target = "pan", tg = 2 } } }
+  check(modmatrix.set_part("route", 1, { source = "lfo2", target = "resonance", tg = 2, depth = 5 }), "part: a route")
+  check(modmatrix.part("route", 1).target == "resonance" and #modmatrix.routes() == 2, "part: in its place")
+  check(not modmatrix.set_part("route", 1, { source = "lfo2", target = "nothing" })
+        and modmatrix.part("route", 1).target == "resonance", "part: a wrong one leaves it")
+  check(modmatrix.set_part("route", 1, false) and modmatrix.part("route", 1) == false
+        and modmatrix.part("route", 2).target == "pan" and #modmatrix.get().routes == 1, "part: taken out, the others stay")
+  check(modmatrix.set_part("route", 4, { source = "lfo1", target = "volume", tg = 2 })
+        and #modmatrix.get().routes == 2 and modmatrix.part("route", 3) == false, "part: a later number")
+  check(modmatrix.set_part("lfo", 3, { rate = 2 }) and modmatrix.set_part("lfo", 1, false)
+        and modmatrix.get().lfos[1] == nil and modmatrix.get().lfos[3].rate == 2, "part: LFOs")
+  check(not modmatrix.set_part("lfo", 9, false) and not modmatrix.set_part("route", 0, false)
+        and not modmatrix.set_part("moon", 1, false) and not modmatrix.set_part("eg", 1, { rates = {} }), "part: refused")
+  run()
+  modmatrix.set_part("route", 2, false)
+  modmatrix.set_part("route", 4, false)
+  modmatrix.set_part("lfo", 3, false)
+  check(modmatrix.get() == nil and #modmatrix.routes() == 0, "part: none left")
 
   -- System Reset: the performance's matrix again, the scripts' gone
   modmatrix.set { routes = { { source = "mod_wheel", target = "cutoff", tg = 2 } } }

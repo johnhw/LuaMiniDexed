@@ -101,6 +101,7 @@ local channels = require "channels"
 local util = require "util"
 local config = require "config"
 local fault = require "fault"
+local modmatrix = require "modmatrix"
 local events = require "events"
 local response = require "response"
 -- The menus' data (menu/layout.lua: a card's SD:/lua/menu/layout.lua replaces it)
@@ -754,6 +755,14 @@ function H.menu(event)
   end
 end
 
+-- The macros by their names now
+function H.macros_fill(m)
+  for n, it in ipairs(m) do
+    local _, name = modmatrix.macro(n)
+    it.name = name ~= "" and name or "Macro " .. n
+  end
+end
+
 -- An item that edits a target (its path)
 function H.target(event) show_value(event, Target) end
 
@@ -1297,7 +1306,7 @@ local function show_edit(path)
   local e = bind(path)
   local r = e and read(shown_edit, e)
   if not r then return end
-  local where, label = where_of(e), labels[e.t.name] or e.p.name or e.t.name
+  local where, label = where_of(e), r.p.label or labels[e.t.name] or e.p.name or e.t.name
   if where == "" then where, label = label, "" end
   edit_message(where, label, r.text)
 end

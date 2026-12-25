@@ -740,7 +740,8 @@ end
 
 -- targets.lua: what is only moved, never saved (live), the C++'s curve targets of these names;
 -- a value set goes through code.live
-local live = select(2, spec_of.params(spec.live or {}))
+M.Live = spec.live or {}                -- (its rows and groups, as the description has them)
+local live = select(2, spec_of.params(M.Live))
 function M.engine_target(name, host)
   local p = live[name]
   if not p then return nil end
