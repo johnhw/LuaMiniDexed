@@ -19,7 +19,8 @@ BRANCH below: now `main`):
 2. **The host tests:** `tests/host/run.sh`, run in the QEMU build clone. It must end
    with none failed and none skipped (a skipped test did not run: the Synth_Dexed
    submodule is not checked out). Among them, the schema must be current
-   (`tools/schema.json`, which `ini2lua.py` reads).
+   (`tools/schema.json`, which `ini2lua.py` reads), and nothing that performances may have
+   is lost (`released`).
 3. **The real hardware** (`notes/testing.md` for the tools and the rules):
    1. Put the kernel on the Pi with `tools/deploy.py try` (`kernel` if someone can
       power-cycle the Pi).
@@ -79,6 +80,10 @@ git merge --ff-only BRANCH        # main has nothing of its own; else a merge co
 git tag -a VERSION -m "MiniDexed VERSION"
 git checkout BRANCH
 ```
+
+**The record of what performances may have:** before the last commit, `luajit tools/released.lua . --write
+VERSION` prints what is new since the last release (for the release notes) and adds it to
+`tests/host/released/record.lua`. Commit that. From then on none of it may go or change its meaning.
 
 **Version names:** `lua-MAJOR.MINOR`, e.g. `lua-1.0`; a release of fixes only adds
 `.PATCH`, e.g. `lua-1.4.1`. The prefix keeps them apart from the

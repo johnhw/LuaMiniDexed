@@ -29,6 +29,7 @@
 local json = require "json"
 local util = require "util"
 local perf = require "perffile"
+local keep = require "kept"
 local voices = require "voices"
 -- Patch is required where used: the host tools load this module, and the
 -- boot does not load patch.
@@ -75,6 +76,25 @@ function M.text(kind, t)
   return head .. ",\n" .. body:sub(3) .. "\n"
 end
 
+-- What is kept of the file the values came from (kept.lua: a list) into out, a file's
+-- table: a setting at its default is not in out, but in values
+local function put_kept(out, values, list)
+  if not list then return end
+  local all = util.copy(values)
+  keep.merge(list, all)
+  for _, e in ipairs(list) do
+    local v = all[e.path[1]]
+    if #e.path > 1 and type(v) == "table" then v = v[e.path[2]] end
+    if util.same(v, e.raw) then
+      if #e.path == 1 then out[e.path[1]] = e.raw
+      else
+        if type(out[e.path[1]]) ~= "table" then out[e.path[1]] = {} end
+        out[e.path[1]][e.path[2]] = e.raw
+      end
+    end
+  end
+end
+
 -- A TG's voice (voice_data, its ops and ops_on) as a voice table; nil if
 -- it has none (the bank's voice)
 local function voice_table(tg)
@@ -87,7 +107,9 @@ local function voice_table(tg)
 end
 
 function M.tg(tg)
+  tg = perf.whole_voice(tg)
   local out = json.object({})
+  local kept = tg.voice_kept or {}
   local voice = voice_table(tg)
   for _, s in ipairs(perf.tg_schema) do
     local v = perf.lookup(tg, s[1])
@@ -95,7 +117,10 @@ function M.tg(tg)
       perf.put(out, s[1], v)
     end
   end
-  out.voice_data = voice
+  if voice then keep.merge(kept.voice, voice) end
+  out.voice_data = voice or (type(tg.voice_data) ~= "string" and tg.voice_data) or out.voice_data
+  put_kept(out, tg, tg.kept)
+  if not voice then put_kept(out, tg, kept.tg) end
   return out
 end
 
@@ -112,6 +137,7 @@ function M.performance(p, extra, tg_count, name, step)
     local v = perf.lookup(p, s[1])
     if v ~= nil and not util.same(v, s[3]) then perf.put(out, s[1], v) end
   end
+  put_kept(out, p, p.kept)
   if extra and next(extra) ~= nil then out.scripts = extra end
   return out
 end

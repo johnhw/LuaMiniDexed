@@ -55,6 +55,7 @@ local perf = require "perffile"
 local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
+local keep = require "kept"
 
 local fault = require "fault"
 local S = require "synth"
@@ -392,6 +393,10 @@ local function quiet()
   require("modmatrix").rest()
 end
 
+-- What the performance loaded has of its own that is not understood (perf.parse's
+-- kept), and its game controller bindings if they are not valid: for a save
+local root_kept, refused_pads
+
 -- The performance's own sections, past its TGs, in the order they are
 -- applied: { name, apply = fn(value in perf.parse's form), gather = fn()
 -- -> that value for saving }. A module or a script may add one (its file
@@ -404,7 +409,7 @@ M.Sections = {
       fault.warn("performance", ("effects.%s: not an effect parameter, or not a value of it: ignored"):format(name))
     end
     end,
-    gather = function() return fx.overrides() end },
+    gather = function() return fx.saved() end },
   { "midi_thru",                -- MIDI thru route 1: the performance's, else the settings'
     apply = function(thru)
     local midi = require "midi"
@@ -431,9 +436,13 @@ M.Sections = {
   { "gamepad",          -- its game controller bindings, over the settings'
     apply = function(v)
     local ok, why = require("gamepad").set_bindings(v, "performance")
-    if not ok then fault.warn("performance", "gamepad: " .. tostring(why)) end
+    if not ok then
+      require("gamepad").set_bindings(nil, "performance")       -- (not the ones before)
+      fault.warn("performance", "gamepad: " .. tostring(why))
+    end
+    refused_pads = not ok and v or nil
     end,
-    gather = function() return require("gamepad").bindings("performance") end },
+    gather = function() return require("gamepad").bindings("performance") or refused_pads end },
   { "load_scripts",     -- the scripts it needs: loaded before it is
     apply = function() end,     -- applied (need_scripts), so they see it
     gather = function() return M.load_scripts end },
@@ -607,11 +616,44 @@ function M.scripts_again()
   apply_settings()
 end
 
+-- What a save of TG t is to put back (synth.keep): what perf.parse kept of its file,
+-- and each setting the synthesizer took as another value (a bank that is not on the
+-- card, a response no script has defined). The voice's own three are compared only if
+-- its file's could not be used, or it is the voice of a bank that is not there: then
+-- all three are as that file has them, while the voice in its place is not touched
+--   others: those settings, { path, the file's value, the one taken } each, or nil
+local OfVoice = { voice_data = true, ops = true, ops_on = true }
+local function keep_tg(t, tg, others)
+  if not others and not tg.kept and not tg.voice_kept then return S.keep(t) end
+  local lists = { settings = util.copy(tg.kept), voice = util.copy(tg.voice_kept) or {} }
+  for _, other in ipairs(others or {}) do
+    local path, want, got = other[1], other[2], other[3]
+    local of_voice = perf.VoicePaths[path]
+    local list = of_voice and lists.voice.tg or not of_voice and lists.settings or {}
+    local entry
+    for _, e in ipairs(list) do if table.concat(e.path, ".") == path then entry = e end end
+    if not entry then
+      keep.add(list, perf.keys_of(path), want)
+      entry = list[#list]
+    end
+    if entry then entry.used = got end
+    if of_voice then lists.voice.tg = list else lists.settings = list end
+    if path == "bank" and tg.voice_data == "" and not lists.voice.whole then
+      lists.voice.whole = { ops = next(tg.ops) and tg.ops or nil, ops_on = tg.ops_on }
+    end
+  end
+  if lists.voice.whole then
+    lists.voice.whole.was = { voice_data = S.get(t, "voice_data"), ops = S.get(t, "ops"), ops_on = S.get(t, "ops_on") }
+  end
+  S.keep(t, lists.settings, next(lists.voice) and lists.voice or nil)
+end
+
 -- A TG's settings (perf.parse's form) into the synthesizer. One that cannot
 -- be set is said; a bank not on the card is bank 1 (not the bank of the
 -- performance before, so that a file always sounds the same)
 local function apply_tg(t, tg)
   local playing = t <= native.md_tg_count()
+  local s, others = S.tg_state(t), nil
   for _, b in ipairs(S.Bindings) do
     local values = {}
     for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
@@ -624,7 +666,17 @@ local function apply_tg(t, tg)
       end
       fault.warn("performance", ("TG%d: %s"):format(t, why))
     end
+    if playing and not OfVoice[b[1]] then       -- (what the synthesizer has now)
+      local got = { b.get(t, s) }
+      for i, path in ipairs(b) do
+        if got[i] ~= values[i] and not util.same(got[i], values[i]) then
+          others = others or {}
+          others[#others + 1] = { path, values[i], got[i] }
+        end
+      end
+    end
   end
+  if playing then keep_tg(t, tg, others) end
 end
 
 -- A TG's settings from the synthesizer, in perf.parse's form
@@ -635,6 +687,7 @@ local function gather_tg(t)
     local values = { b.get(t, s) }
     for i, path in ipairs(b) do perf.put(tg, path, values[i]) end
   end
+  tg.kept, tg.voice_kept = S.kept(t)
   return tg
 end
 
@@ -647,6 +700,7 @@ local function apply(p)
     yield("apply TG")
   end
 
+  root_kept = p.kept
   for _, section in ipairs(M.Sections) do
     fault.call("performance: " .. section[1], section.apply, p[section[1]])
   end
@@ -693,15 +747,21 @@ end
 -- A performance file's table parsed (in steps), what was not as given
 -- said (where: the file's name), its scripts loaded (first: its voices may
 -- name a wave they define) and the performance.load hook run: perf.parse's
--- form, ready to apply
-local function prepare(root, where)
+-- form, ready to apply. back: a table put back (an undo, a checkpoint), which has what
+-- its file had: not said again if it was the last thing said
+local last_said = nil
+local function prepare(root, where, back)
   script_data = type(root.scripts) == "table" and root.scripts or {}
   need_scripts(perf.check("load_scripts", root.load_scripts) or "")
   yield("scripts")
   local p, _, warnings = perf.parse(root, native.md_tg_max(), function() yield("parse TG") end)
   if #warnings > 0 then             -- (perffile: one named alone was not valid: its default)
-    fault.warn(where, ("not as given: %s (one named alone: not valid, its default used)")
-      :format(table.concat(warnings, ", ")))
+    local text = table.concat(warnings, ", ")
+    if not back or text ~= last_said then
+      fault.warn(where, ("not as given: %s (one named alone: not valid, its default used; a save keeps what the file had)")
+        :format(text))
+    end
+    last_said = text
   end
   last_load = { p, root }
   hooks.run("performance.load", p, root)
@@ -797,6 +857,7 @@ local function gather(step)
     if t <= count then p.tg[t] = last_load[1].tg[t] end
   end
   for _, section in ipairs(M.Sections) do p[section[1]] = section.gather() end
+  p.kept = root_kept
   return p, gather_scripts(p), count
 end
 
@@ -1109,7 +1170,7 @@ end
 local function do_apply(arg)
   local root, where = arg[1], arg[2]
   if type(root) == "function" then root = root() end    -- (M.load_tg)
-  apply(prepare(root, "performance"))
+  apply(prepare(root, "performance", true))
   ensure_playable()
   if where then
     if where.bank ~= st.bank then set_bank(where.bank) end

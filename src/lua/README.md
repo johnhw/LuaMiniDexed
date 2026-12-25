@@ -79,6 +79,7 @@ edit).
 | `algorithms` **S** | FM algorithms of a script's own (33-128) |
 | `tx81z` | An operator's TX81Z frequency, and the DX7 frequency nearest it |
 | `perffile` | Performance files and performance banks (the Pi's format) |
+| `kept` | What a file has that is not understood here, kept for a save to put back |
 | `tgpresets` | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | `perfjson` | Performances and TGs as JSON (the patch editor's exchange format) |
 | `json` | JSON text from Lua values and back |

@@ -32,6 +32,13 @@
 --                                0, as voice_bytes gives it: left as they are);
 --                                ext: 6 * voices.ExtSize bytes (nil: none)
 --   each true, or nil and why
+--
+-- What a TG's file has that is not understood (kept.lua; perffile.parse's lists), for
+-- a save to put back:
+--   synth.keep(tg, kept, voice_kept)   its settings', and its voice's, once they are
+--                                set: a voice loaded after it (voice_load) ends the
+--                                voice's
+--   synth.kept(tg)               both
 
 local ffi = require "ffi"
 local bit = require "bit"
@@ -43,6 +50,7 @@ local fault = require "fault"
 local waves = require "waves"
 local response = require "response"
 local util = require "util"
+local keep = require "kept"
 local channels = require "channels"
 local perf = require "perffile"
 local config = require "config"
@@ -362,7 +370,19 @@ function M.voice_load(tg, voice, ext)
     for op = 1, 6 do op_ext_set(tg, op, ext + (op - 1) * ExtSize) end
   end
   s.op_mask = voices.AllOps
+  s.voice_kept = nil                            -- (another's)
   return true
+end
+
+function M.keep(tg, in_settings, in_voice)
+  local s = state(tg)
+  if not s then return no_tg(tg) end
+  s.kept, s.voice_kept = in_settings, in_voice
+  return true
+end
+function M.kept(tg)
+  local s = state(tg)
+  if s then return s.kept, s.voice_kept end
 end
 
 -- A TG's operators' extension into out (6 * voices.ExtSize bytes, OP1
@@ -934,6 +954,11 @@ local function voice_select(tg, voice, offset)
   local bank = s.bank + (offset or 0)
   M.voice_load(tg, voices.get_voice(banks, bank, voice, voice_buf),
          voices.get_ext(banks, bank, voice, ext_buf))   -- (its sidecar's)
+  local ops = voices.get_ops(banks, bank, voice)
+  if ops then                           -- (its waves that no script has defined)
+    local _, in_voice = require("patch").unknown_fields({ ops = ops })
+    s.voice_kept = in_voice and { voice = in_voice }
+  end
   -- the voice back out (midi.voice_dump_device), if the TG has a channel
   if auto_dump and type(s.channel) == "number" then
     local _, why = midi().send_voice(tg, dump_device, 0)
@@ -984,10 +1009,17 @@ function M.store_voice(tg, bank, n)
   local v = voice_of(tg)
   if not v then return no_tg(tg) end
   local ext, any = M.voice_ext(tg)
-  local ok, err = voices.store(banks, bank, n, v, any and require("patch").ops_from_ext(ext) or nil)
+  local s = state(tg)
+  local ops = any and require("patch").ops_from_ext(ext) or nil
+  for _, e in ipairs(s.voice_kept and s.voice_kept.voice or {}) do
+    if e.fields then                    -- (a wave no script has defined, for when one has)
+      ops = ops or {}
+      keep.merge({ e }, { ops = ops })
+    end
+  end
+  local ok, err = voices.store(banks, bank, n, v, ops)
   trace.write("synth", "store_voice tg=%d bank=%d voice=%d ok=%d", tg, bank, n, ok and 1 or 0)
   if not ok then return nil, err end
-  local s = state(tg)
   s.bank, s.voice = bank, n
   changed()
   return true
@@ -1235,6 +1267,7 @@ function reset_tgs()
       for i, path in ipairs(b) do values[i] = perf.by_path[path][3] end
       b.set(tg, unpack(values, 1, #b))
     end
+    tgs[tg].kept = nil
     if tg <= active then native.md_tg_reset_controllers(tg) end
   end
 end

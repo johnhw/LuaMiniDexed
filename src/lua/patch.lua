@@ -12,7 +12,9 @@
 --                                 value is not valid
 --   patch.unknown_fields(t)       the names in a table that are not a
 --                                 voice's, which from_table passes over:
---                                 { "algoritm", "ops[2].levl" }
+--                                 { "algoritm", "ops[2].levl" }; and all it
+--                                 passes over, for a save to keep (kept.lua:
+--                                 those, and the waves no wave has)
 --   patch.ops_from_ext(ext)       an extension as a performance's ops:
 --                                 { [op] = { wave = "W5", ... } }, only
 --                                 the operators that have one
@@ -29,14 +31,16 @@
 --                                 the rest)
 --   patch.get(tg), patch.set(tg, t)   a TG's voice as a table; load one
 --                                 (a table, or 156 bytes)
---   patch.text(voice, ext, indent)  a voice (as to_table takes it; or 156
+--   patch.text(voice, ext, indent, kept)  a voice (as to_table takes it; or 156
 --                                 hex bytes, "5F 1D 14 ...") as the Lua
 --                                 source of a voice table: only what
 --                                 differs from INIT VOICE (the name
 --                                 always), an operator a line, the lines
 --                                 after the first at indent. nil if it
 --                                 would not read back the same (what a
---                                 saved performance writes: hex then)
+--                                 saved performance writes: hex then).
+--                                 kept: what its file had that is not
+--                                 understood (unknown_fields'), put back
 --
 -- A voice as a table. Operators are ops[1] (OP1) to ops[6]; every field is
 -- optional for from_table:
@@ -86,6 +90,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local voices = require "voices"
 local util = require "util"
+local keep = require "kept"
 local log = util.logger("patch")
 local datafile = require "datafile"
 -- Native, synth and waves are required where used, as the host tools load
@@ -487,23 +492,34 @@ for _, f in ipairs(OpFields) do KnownOp[f[1]] = true end
 for k in pairs(ExtKeys) do KnownOp[k] = true end
 function M.unknown_fields(t)
   local waves = require "waves"
-  local list = {}
-  local function look(fields, known, where, also)
+  local list, kept = {}, nil
+  -- (group, op: where the fields are, { "lfo" } or { "ops", 3 }; nil at the top)
+  local function look(fields, known, group, op, also)
     if type(fields) ~= "table" then return end
     for k, v in pairs(fields) do
-      if type(known[k]) == "table" then look(v, known[k], where .. k .. ".")
-      elseif not known[k] and not (also and also[k]) then list[#list + 1] = where .. tostring(k) end
+      if type(known[k]) == "table" then look(v, known[k], k)
+      elseif not known[k] and not (also and also[k]) then
+        list[#list + 1] = (op and ("ops[%d]."):format(op) or group and group .. "." or "") .. tostring(k)
+        kept = keep.add(kept, op and { group, op, k } or group and { group, k } or { k }, v)
+      end
     end
   end
-  look(t, Known, "")
+  look(t, Known)
   local params = waves.param_names()
   for op, o in pairs(type(t.ops) == "table" and t.ops or {}) do
-    if type(o) == "table" and (o.wave == nil or waves.find(o.wave)) then
-      look(o, KnownOp, ("ops[%s]."):format(tostring(op)), params)
+    if type(op) ~= "number" or op < 1 or op > 6 or op % 1 ~= 0 then
+      list[#list + 1] = ("ops[%s]"):format(tostring(op))
+      kept = keep.add(kept, { "ops", op }, o)
+    elseif type(o) == "table" and (o.wave == nil or waves.find(o.wave)) then
+      look(o, KnownOp, "ops", op, params)
+    elseif type(o) == "table" then      -- (its wave, and what may be that wave's)
+      local fields = { wave = o.wave }
+      for k, v in pairs(o) do if not KnownOp[k] then fields[k] = v end end
+      kept = keep.add(kept, { "ops", op }, nil, fields)
     end
   end
   table.sort(list)
-  return list
+  return list, kept
 end
 
 local checksum = voices.checksum
@@ -614,7 +630,9 @@ end })
 local function inline(v, order)
   if type(v) ~= "table" then return datafile.value_text(v) end
   local parts = {}
-  if #v > 0 then
+  if #v > 0 and not util.is_list(v) then        -- (none of a voice's: a kept one, whatever it is)
+    return (datafile.serialize(v):gsub("\n%s*", " "))
+  elseif #v > 0 then
     for i = 1, #v do parts[i] = inline(v[i]) end
   else
     for _, k in ipairs(ordered_keys(v, order)) do
@@ -646,7 +664,7 @@ M.TextCache = 64
 local cache, cached = {}, 0
 
 local text_of
-function M.text(voice, ext, indent)
+function M.text(voice, ext, indent, kept)
   indent = indent or ""
   if type(voice) == "string" and #voice ~= voices.VoiceSize then
     voice = from_hex(voice)
@@ -654,6 +672,7 @@ function M.text(voice, ext, indent)
   end
   local v = bytes_of(voice)
   if not v then return nil end
+  if kept then return text_of(v, ext, indent, kept) end
   local key = ffi.string(v, voices.VoiceSize) .. (ext and ffi.string(ext, 6 * ExtSize) or "")
         .. indent .. require("waves").generation                -- (a wave's name may change)
   local text = cache[key]
@@ -665,9 +684,10 @@ function M.text(voice, ext, indent)
   return text or nil
 end
 
-function text_of(v, ext, indent)
+function text_of(v, ext, indent, kept)
   Init = Init or M.to_table((M.from_table {}))
   local t = M.to_table(v, ext)
+  keep.merge(kept, t)
 
   local top = changed(t, Init)
   top.name = t.name
@@ -676,7 +696,7 @@ function text_of(v, ext, indent)
   end
   local ops = top.ops and {}
   if ops then
-    for op = 1, 6 do
+    for op = 1, #t.ops do
       local o = changed(t.ops[op], Init.ops[op])
       if o.tx81z then o.mode, o.coarse, o.fine = nil, nil, nil end      -- (from tx81z)
       ops[op] = o
@@ -694,8 +714,13 @@ function text_of(v, ext, indent)
   end
   if ops then
     lines[#lines + 1] = indent .. "  ops = {"
-    for op = 1, 6 do
+    for op = 1, #ops do
       lines[#lines + 1] = ("%s    %s,  -- OP%d"):format(indent, inline(ops[op], Order.op), op)
+    end
+    for _, k in ipairs(ordered_keys(t.ops)) do  -- (kept ones, that are no operator)
+      if type(k) ~= "number" or k < 1 or k > #ops or k % 1 ~= 0 then
+        lines[#lines + 1] = ("%s    %s = %s,"):format(indent, key_text[k], inline(t.ops[k]))
+      end
     end
     lines[#lines + 1] = indent .. "  },"
   end

@@ -1439,7 +1439,8 @@ has it (see [Effects](#effects)). Saving writes only the effect settings that di
 A TG's `compressor = true` or `false`, as earlier versions wrote it,
 loads as `compressor = { enabled = ... }`. A name that isn't a setting, a
 performance's section or a voice's field is ignored, and said (in the Problems menu), so
-that a slip of the keyboard shows. `src/lua/perffile.lua` (`tg_schema`) lists every field
+that a slip of the keyboard shows. A save keeps it as it was, for the version or the script
+that knows it, and a value past its range too, until you set it. `src/lua/perffile.lua` (`tg_schema`) lists every field
 with its range. The useful ones:
 
 | Field | Meaning |
@@ -1485,7 +1486,7 @@ example.
 
 A TG's `voice_data` can be the voice itself, as a table. Anything left out is INIT
 VOICE's. A value out of range is a problem (see [Safety](#safety)), and the TG plays its
-bank's voice instead. Saving a
+bank's voice instead (a save then keeps the voice as the file has it, unless you change it or choose another). Saving a
 performance writes each voice this way: only what differs from INIT VOICE, one line per
 operator.
 

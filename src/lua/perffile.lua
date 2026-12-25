@@ -30,6 +30,7 @@ local lfs = require "lfs"
 local bit = require "bit"
 local channels = require "channels"
 local util = require "util"
+local keep = require "kept"
 -- Patch and perfjson are required where used: the host tools load this
 -- module, the boot does not load them, and perfjson requires this module.
 
@@ -53,8 +54,11 @@ M.Extension = ".lua"
 --            choices), "voice" (1-32), "response" (a name or a table, as
 --            lua/response.lua takes it), "ops" (the operators' extension:
 --            lua/patch.lua's ops_to_ext)
---   default  as the file has it
+--   default  as the file has it. A save leaves out what is at its default, so what a
+--            release has may not be changed: files would sound different
 --   doc      what it is, for the documentation
+--   draft    true: on trial, and not yet promised to files (nil: it is, from
+--            the release it is in: tools/released.lua, which checks it)
 --
 -- A setting that is one of the engine's TG parameters has its name there
 -- (core/tgparam.h): lua/synth.lua binds it so, and binds the others by
@@ -226,28 +230,60 @@ local function get(t, s, warnings, where)
   return value
 end
 
+-- A path as a list of its keys: { "pitch_bend", "range" }
+function M.keys_of(path)
+  local keys = {}
+  for k in path:gmatch("[^.]+") do keys[#keys + 1] = k end
+  return keys
+end
+
 -- The settings a table has that are not settings (known: those that are, by
--- path)
+-- path); kept: the list they are kept in (kept.lua), or nil. Returns that list
 local function is_group(known, k)
   for path in pairs(known) do
     if path:find(tostring(k) .. ".", 1, true) == 1 then return true end
   end
   return false
 end
-local function unknown(file, known, warnings, where)
+local function unknown(file, known, warnings, where, kept)
   for k, v in pairs(file) do
     if known[k] then
       -- a setting, whatever its value (voice_data, ops: tables)
     elseif type(v) == "table" and (next(v) ~= nil or is_group(known, k)) then
-      for k2 in pairs(v) do
+      local group = is_group(known, k)
+      if not group then kept = keep.add(kept, { k }, v) end
+      for k2, v2 in pairs(v) do
         if not known[tostring(k) .. "." .. tostring(k2)] then
           warnings[#warnings + 1] = ("%s%s.%s (not a setting)"):format(where, tostring(k), tostring(k2))
+          if group then kept = keep.add(kept, { k, k2 }, v2) end
         end
       end
     else
       warnings[#warnings + 1] = ("%s%s (not a setting)"):format(where, tostring(k))
+      kept = keep.add(kept, { k }, v)
     end
   end
+  return kept
+end
+
+-- The settings that are the TG's voice: what is kept of them is the voice's, and goes
+-- when another voice is loaded (synth.keep)
+M.VoicePaths = { bank = true, voice = true, voice_data = true, ops = true, ops_on = true }
+
+-- What the file had of a setting that is not used as given, kept
+local function keep_given(kept, file, s)
+  return keep.add(kept, M.keys_of(s[1]), lookup(file, s[1]))
+end
+
+-- Whether data is a voice as text (voices.from_hex; one as a save writes it is seen at
+-- once: it is read again as it is loaded)
+local function is_voice_text(data)
+  if type(data) ~= "string" then return false end
+  local voices = require "voices"
+  if #data == voices.VoiceSize * 3 - 1 and not data:find("[^%x ]") and not data:find("%x%x%x")
+     and not data:find("  ", 1, true) and data:find("^%x") and data:find("%x$")
+     and not data:find(" %x ") then return true end
+  return voices.from_hex(data) ~= nil
 end
 
 -- Reads the settings from a performance file's table. Returns perf,
@@ -256,6 +292,10 @@ end
 -- pitch_bend = { range = 2, step = 0 }, ... }, ... }, effects = the
 -- effects table or nil, mod = the modulation (modmatrix.lua) or nil,
 -- midi_thru = { from, to }, scripts = the file's scripts table or nil }.
+-- What was not understood is kept beside it (kept.lua): perf.kept, the performance's
+-- own; each TG's kept; and its voice_kept: { tg = its voice's settings, voice = what is
+-- in its voice table, whole = { voice_data =, ops =, ops_on = } if no voice could be
+-- made of them }. M.serialize puts them back.
 -- TGs 1..tg_count are read. has_channels is true if any TG has a MIDI
 -- channel. step, if given, is called after each TG (to yield).
 function M.parse(root, tg_count, step)
@@ -272,7 +312,14 @@ function M.parse(root, tg_count, step)
     local tg = {}
     local where = ("tg[%d]."):format(t)
     local file = type(tgs[t]) == "table" and tgs[t] or {}
-    if type(file.voice_data) == "table" then    -- a voice table: as hex,
+    local voice_kept = {}
+    local data = file.voice_data
+    if data ~= nil and data ~= "" and type(data) ~= "table" and not is_voice_text(data) then
+      voice_kept.whole = { voice_data = data, ops = file.ops, ops_on = file.ops_on }
+      warnings[#warnings + 1] = where .. "voice_data"
+      file = util.copy(file)
+      file.voice_data, file.ops, file.ops_on = nil, nil, nil
+    elseif type(file.voice_data) == "table" then    -- a voice table: as hex,
       -- its extension as ops, its operators on as ops_on
       local patch, voices = require "patch", require "voices"
       local v, ext = patch.from_table(file.voice_data)
@@ -280,9 +327,11 @@ function M.parse(root, tg_count, step)
       for k, x in pairs(file) do copy[k] = x end
       copy.voice_data = nil
       if v then
-        for _, name in ipairs(patch.unknown_fields(file.voice_data)) do
+        local names, kept = patch.unknown_fields(file.voice_data)
+        for _, name in ipairs(names) do
           warnings[#warnings + 1] = ("%svoice_data.%s (not a voice's)"):format(where, name)
         end
+        voice_kept.voice = kept
         copy.voice_data = util.hex(v, voices.VoiceSize)
         if v[voices.OpsOn] ~= voices.AllOps and file.ops_on == nil then copy.ops_on = v[voices.OpsOn] end
         if ext then
@@ -294,8 +343,20 @@ function M.parse(root, tg_count, step)
         end
       else
         warnings[#warnings + 1] = ("%svoice_data: %s"):format(where, ext)
+        voice_kept.whole = { voice_data = file.voice_data, ops = file.ops, ops_on = file.ops_on }
+        copy.ops, copy.ops_on = nil, nil
       end
       file = copy
+    end
+    if type(file.ops) == "table" and not voice_kept.voice then  -- (beside a hex voice, or the bank's)
+      local _, kept = require("patch").unknown_fields({ ops = file.ops })
+      voice_kept.voice = kept
+    end
+    for _, e in ipairs(voice_kept.voice or {}) do
+      if e.fields then
+        warnings[#warnings + 1] = ("%svoice_data.ops[%d].wave (no wave %s: is its script loaded? A save keeps it)")
+          :format(where, e.path[2], tostring(e.fields.wave))
+      end
     end
     if type(file.compressor) == "boolean" then  -- an older file's: on or off
       local copy = { compressor = { enabled = file.compressor } }
@@ -303,9 +364,17 @@ function M.parse(root, tg_count, step)
       file = copy
     end
     for _, s in ipairs(M.tg_schema) do
+      local count = #warnings
       put(tg, s[1], get(file, s, warnings, where))
+      if #warnings == count then
+        -- as given, or not there
+      elseif M.VoicePaths[s[1]] then voice_kept.tg = keep_given(voice_kept.tg, file, s)
+      else tg.kept = keep_given(tg.kept, file, s) end
     end
-    unknown(file, tg_path, warnings, where)
+    tg.kept = unknown(file, tg_path, warnings, where, tg.kept)
+    keep.settle(tg.kept, tg)
+    keep.settle(voice_kept.tg, tg)
+    if next(voice_kept) then tg.voice_kept = voice_kept end
     if tg.channel ~= "off" then
       has_channels = true
     end
@@ -318,13 +387,16 @@ function M.parse(root, tg_count, step)
     perf[name] = type(root[name]) == "table" and root[name] or nil
   end
   for _, s in ipairs(M.extra_schema) do
+    local count = #warnings
     put(perf, s[1], get(root, s, warnings, ""))
+    if #warnings > count then perf.kept = keep_given(perf.kept, root, s) end
   end
   if type(root.scripts) == "table" then perf.scripts = root.scripts end
   local top = { tg = true, scripts = true, name = true }        -- (name: the editor's)
   for _, s in ipairs(M.extra_schema) do top[s[1]] = true end
   for _, name in ipairs(M.Tables) do top[name] = true end
-  unknown(root, top, warnings, "")
+  perf.kept = unknown(root, top, warnings, "", perf.kept)
+  keep.settle(perf.kept, perf)
   return perf, has_channels, warnings
 end
 
@@ -353,17 +425,54 @@ function M.load(path, tg_count)
   return M.parse(root, tg_count)
 end
 
+-- values with what is kept of their file put back (kept.lua: lists), and the rows of
+-- schema with one for each name it does not have
+local function with_kept(schema, values, ...)
+  local rows, all = schema, values
+  local known = {}
+  for _, s in ipairs(schema) do known[s[1]] = true end
+  for i = 1, select("#", ...) do
+    for _, e in ipairs(select(i, ...) or {}) do
+      if rows == schema then
+        rows, all = {}, util.copy(values)
+        for j, s in ipairs(schema) do rows[j] = s end
+      end
+      local path = e.path
+      local name = tostring(path[1]) .. (path[2] ~= nil and "." .. tostring(path[2]) or "")
+      if not known[name] then rows[#rows + 1] = { name, "kept", keys = path, raw = e.raw } end
+    end
+    if all ~= values then keep.merge((select(i, ...)), all) end
+  end
+  return rows, all
+end
+
 -- [(key, value or { (key, value) })] in schema order, a group's settings
 -- joined (pitch_bend = { range = 4 }); settings at their default left out
-local function items(schema, values)
+local function items(schema, values, ...)
   local out, groups = {}, {}
+  if select("#", ...) > 0 then schema, values = with_kept(schema, values, ...) end
   for _, s in ipairs(schema) do
     local group, key = s[1]:match("^([%w_]+)%.([%w_]+)$")
-    local v = lookup(values, s[1])
+    local v
+    if s.keys then                      -- (a kept one: any keys)
+      group, key = nil, nil
+      if s.keys[2] ~= nil then group, key = s.keys[1], s.keys[2] end
+      v = values[s.keys[1]]
+      if key ~= nil and type(v) == "table" then v = v[key] end
+      if v ~= s.raw then v = nil end    -- (not put back: another value is there)
+    elseif group and type(values[group]) ~= "table" then        -- (a kept one, in place of the group)
+      if values[group] ~= nil and not groups[group] then
+        groups[group] = {}
+        out[#out + 1] = { group, values[group] }
+      end
+    else
+      v = lookup(values, s[1])
+    end
     if v == nil or same(v, s[3]) then
       -- the default: left out
     elseif not group then
-      out[#out + 1] = { s[1], v }
+      if s.keys and groups[s.keys[1]] then v = nil end  -- (written above)
+      if v ~= nil then out[#out + 1] = { s.keys and s.keys[1] or s[1], v } end
     else
       if not groups[group] then
         groups[group] = {}
@@ -377,26 +486,26 @@ local function items(schema, values)
 end
 
 local function value_text(v)
-  if type(v) == "table" then return datafile.serialize(v):gsub("%s+", " ") end
+  if type(v) == "table" then return (datafile.serialize(v):gsub("\n%s*", " ")) end
   return datafile.value_text(v)
 end
 
 local function item_text(item)
-  local v = item[2]
-  if item.source then return item[1] .. " = " .. item.source .. "," end
+  local v, key = item[2], datafile.key_text(item[1])
+  if item.source then return key .. " = " .. item.source .. "," end
   if item.group then
     local fields = {}
-    for i, f in ipairs(v) do fields[i] = f[1] .. " = " .. value_text(f[2]) end
-    return item[1] .. " = { " .. table.concat(fields, ", ") .. " },"
+    for i, f in ipairs(v) do fields[i] = datafile.key_text(f[1]) .. " = " .. value_text(f[2]) end
+    return key .. " = { " .. table.concat(fields, ", ") .. " },"
   end
-  return item[1] .. " = " .. value_text(v) .. ","
+  return key .. " = " .. value_text(v) .. ","
 end
 
 -- A TG's voice_data (156 hex bytes) as a voice table, its ops and ops_on
 -- folded in (patch.text: only what differs from INIT VOICE), so a saved
 -- voice can be read and edited by hand; as hex if it would not read back
--- the same
-local function voice_table(list, indent)
+-- the same. kept: what its file had in it that is not understood
+local function voice_table(list, indent, kept)
   local voice, ops, on
   for _, item in ipairs(list) do
     if item[1] == "voice_data" then voice = item
@@ -412,7 +521,7 @@ local function voice_table(list, indent)
   end
   -- (byte 155, the operators on: ops_on's, not the hex's)
   local hex = voice[2]:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on and on[2] or voices.AllOps)
-  local source = patch.text(hex, ext, indent)
+  local source = patch.text(hex, ext, indent, kept)
   if not source then return end
   voice.source = source
   for i = #list, 1, -1 do
@@ -420,16 +529,35 @@ local function voice_table(list, indent)
   end
 end
 
+-- A TG whose file had a voice that could not be used, as that file had it, while what
+-- plays in its place (whole.was: synth.keep) is as it was; else the TG as it is
+function M.whole_voice(tg)
+  local whole = tg.voice_kept and tg.voice_kept.whole
+  if not whole then return tg end
+  local was = whole.was or { voice_data = "", ops = {}, ops_on = 63 }  -- (as M.parse leaves it)
+  for name, v in pairs(was) do
+    if not same(tg[name], v) then return tg end
+  end
+  local out = util.copy(tg)
+  out.voice_data, out.ops, out.ops_on = whole.voice_data or "", whole.ops or {}, whole.ops_on or 63
+  out.voice_kept = { tg = tg.voice_kept.tg }
+  return out
+end
+
 -- The text of a performance file for TGs 1..tg_count (tools/ini2lua.py
 -- writes the same, its voices as hex), with scripts = extra if extra has
 -- anything in it. step, if given, is called after each TG (to yield).
 -- hex: the voices as hex, not voice tables (quicker: a voice table takes
--- a few ms on a Pi)
+-- a few ms on a Pi), but for one that has something kept in it
 function M.serialize(perf, tg_count, extra, step, hex)
   local out = { "-- MiniDexed performance", "return {", "  tg = {" }
   for t = 1, tg_count do
-    local list = items(M.tg_schema, perf.tg[t])
-    if not hex then voice_table(list, "      ") end
+    local tg = M.whole_voice(perf.tg[t] or {})
+    local voice_kept = tg.voice_kept or {}
+    local list
+    if tg.kept or voice_kept.tg then list = items(M.tg_schema, tg, tg.kept, voice_kept.tg)
+    else list = items(M.tg_schema, tg) end
+    if not hex or voice_kept.voice then voice_table(list, "      ", voice_kept.voice) end
     if #list == 0 then
       out[#out + 1] = ("    {},  -- TG %d"):format(t)
     else
@@ -448,7 +576,7 @@ function M.serialize(perf, tg_count, extra, step, hex)
       out[#out + 1] = "  " .. name .. " = " .. datafile.serialize(t, "  ") .. ","
     end
   end
-  for _, item in ipairs(items(M.extra_schema, perf)) do
+  for _, item in ipairs(perf.kept and items(M.extra_schema, perf, perf.kept) or items(M.extra_schema, perf)) do
     out[#out + 1] = "  " .. item_text(item)
   end
   if extra and next(extra) ~= nil then

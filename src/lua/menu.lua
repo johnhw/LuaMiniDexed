@@ -395,7 +395,8 @@ end
 local function voice_state(tg)
   local ext, any = S.voice_ext(tg)
   return { tg = tg, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"),
-           bytes = S.voice_bytes(tg), ext = any and ext or nil, mask = S.tg_state(tg).op_mask }
+           bytes = S.voice_bytes(tg), ext = any and ext or nil, mask = S.tg_state(tg).op_mask,
+           kept = { S.kept(tg) } }
 end
 local function set_voice_state(v)
   local tg = v.tg
@@ -403,6 +404,7 @@ local function set_voice_state(v)
   S.set(tg, "voice", v.voice)
   S.voice_load(tg, v.bytes, v.ext)
   S.op_mask(tg, v.mask)
+  S.keep(tg, (S.kept(tg)), v.kept[2])           -- (the voice's: kept.lua)
   midi.send_program(tg)
 end
 local function set_voice_states(list)

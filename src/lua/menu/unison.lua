@@ -48,6 +48,7 @@ function M.install(H, E)
     S.voice_bytes(tg, unison_voice)
     S.voice_ext(tg, unison_ext)
     S.voice_load(t, unison_voice, unison_ext)
+    S.keep(t, S.kept(tg))
     for _, row in ipairs(perffile.tg_schema) do
       if not M.Skip[row[1]] then S.set(t, row[1], S.get(tg, row[1])) end
     end
