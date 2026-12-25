@@ -87,7 +87,9 @@ Object.assign(Morphs, {
 	pdsaw: pd((p, d) => (p < d ? p / (2 * d) : 0.5 + (p - d) / (2 * (1 - d))), 0.5, 0.05),
 	pdsquare: pd((p, d) => (p < 0.5 ? half(p, d) : 0.5 + half(p - 0.5, d)), 0.5, 0.05),
 	pdpulse: pd((p, d) => (p < d ? p / d : 1), 1, 0.1),
-	pddouble: pd((p, d) => (p < d ? p / d : 1 + (p - d) / (1 - d)), 1, 0.5),
+	// (a second cycle after the first, growing in height as well as in width)
+	pddouble: pd((p, d) => (p < d ? p / d
+		: 1 + Math.acos(1 - (2 * (1 - d)) ** 2 * (1 - Math.cos(2 * Math.PI * (p - d) / (1 - d)))) / (2 * Math.PI)), 1, 0.5),
 	pdsawpulse: pd((p, d) => (p < 0.5 ? p : 0.5 + half(p - 0.5, d)), 0.5, 0.05),
 	wsodd: ws((x, a) => (1 - Math.exp(-2 * a * x)) / (1 + Math.exp(-2 * a * x)), 0.5, 12),	// (tanh a x)
 	wseven: ws((x, a) => x + Math.sqrt(a / 12) * (Math.exp(a * (x - 1)) + Math.exp(-a * (x + 1)) - 2 * Math.exp(-a))

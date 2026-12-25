@@ -216,8 +216,13 @@ morph(25, "pdsquare", "PD Square", M.pd(function(p, d)
   return p < 0.5 and half(p, d) or 0.5 + half(p - 0.5, d)
 end, ratios(0.5, 0.05)))
 morph(26, "pdpulse", "PD Pulse", M.pd(function(p, d) return p < d and p / d or 1 end, ratios(1, 0.1)))
+-- (a second cycle after the first, which grows in height as well as in width: at its
+-- full height at once, 28 dB of harmonics came in over the first seventh of the
+-- amount, where the other waves have 2 to 5. Its phase turns back before its half)
 morph(27, "pddouble", "PD Dbl Sine", M.pd(function(p, d)
-  return p < d and p / d or 1 + (p - d) / (1 - d)
+  if p < d then return p / d end
+  local height = (2 * (1 - d)) ^ 2
+  return 1 + math.acos(1 - height * (1 - math.cos(2 * math.pi * (p - d) / (1 - d)))) / (2 * math.pi)
 end, ratios(1, 0.5)))
 morph(28, "pdsawpulse", "PD SawPulse", M.pd(function(p, d)
   return p < 0.5 and p or 0.5 + half(p - 0.5, d)

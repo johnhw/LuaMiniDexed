@@ -303,7 +303,8 @@ waxing and waning, do not.
 - **Phase distortion** (`waves.pd(bend, knees)`): a cosine read at a bent phase, one table a knee. `pdsaw`,
   `pdsquare`, `pdpulse`, `pddouble`, `pdsawpulse` (ids 24-28) are the CZ's shapes; its exact functions were never
   published, so the aim is its character. It is read a quarter of a cycle on: unbent it is the sine, in step with
-  the other operators.
+  the other operators. `pddouble`'s second cycle grows in height as well as in width (ours): at full height from
+  the start it was heard at once.
 - **Waveshaping** (`waves.shape(curve, drives)`): the sine through a curve, one table a drive. `wsodd` (a soft
   clip: odd harmonics), `wseven` (even ones beside the fundamental), `wstilt` (an exponential: all of them, falling
   less and less) (29-31). A Chebyshev curve of order n has exactly harmonic n.
