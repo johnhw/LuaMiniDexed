@@ -41,7 +41,8 @@ console.log(`live: ${d.core.label}, ${d.groups.length} groups, ${Date.now() - be
 const rows = parameters(d, 1).flatMap(g => g.rows);
 for (const r of rows) {
 	const spec = sliderSpec(r, d.lists);
-	assert.ok(spec ? spec.choices ? spec.choices.length > 1 : spec.min < spec.max && spec.step > 0 : r.kind === 'string', r.name);
+	// (a card may have no file of a list, and a synth one bank)
+	assert.ok(spec ? spec.choices ? spec.choices.length > (r.list ? 0 : 1) : (spec.min < spec.max || r.path === 'bank') && spec.step > 0 : r.kind === 'string', r.name);
 }
 const wait = async (done, what, ms = 20000) => {
 	const end = Date.now() + ms;

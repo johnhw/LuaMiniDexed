@@ -7,12 +7,21 @@
 # in the answers is the in-kernel test remote's to check), the performance got
 # and sent back, and a script loaded and unloaded.
 #
+# With another core's kernel (tests/run-core.sh runs it) the same, but for what is the DX7's.
+#
 # Usage: tests/run-remote.sh   (after qemu/build.sh)
 #
 . "$(dirname "$0")/lib.sh"
 
 STATUS=0
+CORE=$(cat "$REPO/src/.synth-core")
 card
+if [ "$CORE" != dexed ]; then		# (its first voice on TG1, and nothing of the DX7's)
+	echo 'return { tg = { { channel = 1 }, { channel = 2 } } }' > "$OUT/remote-performance.lua"
+	mcopy -o -i "$OUT/sd.img" "$OUT/remote-performance.lua" ::/performance.lua
+	{ cat "$OUT/minidexed.lua"; echo 'midi.cc[71], midi.cc[74] = nil, nil'; } > "$OUT/remote-minidexed.lua"
+	mcopy -o -i "$OUT/sd.img" "$OUT/remote-minidexed.lua" ::/minidexed.lua
+fi
 SOCK=$(mktemp -u "${TMPDIR:-/tmp}/remote.XXXXXX")
 RUN= DEV=
 trap 'kill $RUN $DEV 2>/dev/null; rm -f "$SOCK"' EXIT
@@ -41,20 +50,27 @@ for _ in $(seq 40); do			# (until it is plugged in)
 done
 check "a value" "$OUT/remote-first.txt" "^tg1.pan = [0-9]+"
 pi list list
-check "what there is: a voice's" "$OUT/remote-list.txt" "^  tg1.op1-6.level +Output Level +0 to 99$"
+[ "$CORE" = dexed ] && check "what there is: a voice's" "$OUT/remote-list.txt" "^  tg1.op1-6.level +Output Level +0 to 99$"
+[ "$CORE" = dexed ] || check "what there is: a voice's" "$OUT/remote-list.txt" "^  tg1.voice."
 check "what there is: an effect's" "$OUT/remote-list.txt" "^  reverb.type +Type +plate, dattorro$"
 pi bank bank 1
-check "a bank" "$OUT/remote-bank.txt" "^ 32  "
+check "a bank" "$OUT/remote-bank.txt" "^ *2  "
 check "the banks" "$OUT/remote-bank.txt" "^Banks: \*1 "
 timeout 60 python3 "$REPO/tools/lua-sysex.py" watch tg1. reverb.size --seconds 5 --port "$PORT" > "$OUT/remote-watch.txt" 2>&1 &
 WATCH=$!
 sleep 3
 kill -0 $WATCH 2>/dev/null || { echo "remote: the watch ended: FAILED"; STATUS=1; }
 wait $WATCH
-check "watched: the values" "$OUT/remote-watch.txt" "^tg1.op6.on = true"
-check "watched: how they show" "$OUT/remote-watch.txt" "^tg1.op1.coarse = [0-9]+  \([0-9.]+\)$"
-pi set set tg1.pan 21 tg1.voice.lfo.wave sine reverb.size 0.25 tg1.mono true
-check "set" "$OUT/remote-set.txt" "^tg1.voice.lfo.wave = sine  \(Sine\)$"
+check "watched: the values" "$OUT/remote-watch.txt" "^reverb.size = [0-9.]+"
+LFO=
+if [ "$CORE" = dexed ]; then
+	check "watched: every operator's" "$OUT/remote-watch.txt" "^tg1.op6.on = true"
+	check "watched: how they show" "$OUT/remote-watch.txt" "^tg1.op1.coarse = [0-9]+  \([0-9.]+\)$"
+	LFO="tg1.voice.lfo.wave sine"
+fi
+# shellcheck disable=SC2086
+pi set set tg1.pan 21 $LFO reverb.size 0.25 tg1.mono true
+[ -z "$LFO" ] || check "set" "$OUT/remote-set.txt" "^tg1.voice.lfo.wave = sine  \(Sine\)$"
 check "each of them" "$OUT/remote-set.txt" "^tg1.mono = true  \(Mono\)$"
 pi bad set tg1.pan left && { echo "remote: a value that is none: FAILED (taken)"; STATUS=1; }
 check "a value that is none" "$OUT/remote-bad.txt" "^tg1.pan: pan: left is not a value of it$"

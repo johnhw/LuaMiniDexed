@@ -65,6 +65,8 @@ check "$CORE: a performance saved" "$LOG" "CORESAVE	true"
 check "$CORE: and loaded" "$LOG" "CORELOAD	true"
 check "$CORE: synth.dump" "$LOG" "COREDUMP	true"
 check "$CORE: after a full reset" "$LOG" "CORERESET	1"
+# (asked by programs on this computer, the patch editor's live page among them)
+"$TESTS/run-remote.sh" || STATUS=1
 # shellcheck disable=SC1090
 [ -f "$TESTS/core-$CORE.sh" ] && . "$TESTS/core-$CORE.sh"
 card
