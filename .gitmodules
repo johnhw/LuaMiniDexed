@@ -14,3 +14,6 @@
 [submodule "reSID"]
 	path = reSID
 	url = https://github.com/daglem/reSID.git
+[submodule "TinySoundFont"]
+	path = TinySoundFont
+	url = https://github.com/schellingb/TinySoundFont.git

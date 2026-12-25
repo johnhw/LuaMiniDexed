@@ -61,6 +61,7 @@ edit).
 | `channels` | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
 | `synthcore` | The synth core, for the rest: its description (`core.lua`) made into what the host asks of any core |
 | `corespec` | What a core's description may say, and what a voice is by it |
+| `prepare` | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |
 | `targets` | Every parameter a CC, MIDI learn, an action or a script can move, by name |
 | `performance` **S** | The performances and their banks: select, load, save, delete |
 | `fx` **S** | The effects by name: their parameters, the route |

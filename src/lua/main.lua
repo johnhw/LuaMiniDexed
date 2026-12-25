@@ -39,6 +39,7 @@ local learn = require "learn"
 local display = require "display"
 local performance = require "performance"
 local synth = require "synth"
+local core = require "synthcore"
 local config = require "config"
 local net = require "net"
 local hooks = require "hooks"
@@ -436,6 +437,7 @@ M.tasks = {
   { "tempo", function() tempo.run() end },      -- tasks timed in beats, MIDI clock out (tempo.lua)
   { "modmatrix", function() modmatrix.run() end },      -- modulation (modmatrix.lua)
   { "performance", function() performance.tick() end },
+  { "core", function() if core.tick then core.tick() end end },         -- what a voice needs, got ready
   { "ui", function() ui.tick() end },
   { "tick", function()          -- the scripts' tick hooks
     if hooks.lists.tick then hooks.run("tick", tick_start) end

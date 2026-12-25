@@ -38,7 +38,14 @@ check(#errors == 0, "a right one", errors)
 local Mistakes = {
   { "a misspelt field", "lable", function(s) s.voice[1].lable = "Cut" end },
   { "a field of its own", "colour", function(s) s.colour = "red" end },
-  { "one the host has not yet", "code", function(s) s.code = "x" end },
+  { "one the host has not yet", "live", function(s) s.live = {} end },
+  { "code that is no module's name", "code", function(s) s.code = "a.b" end },
+  { "a string with no size", "file", function(s) s.code = "x" s.voice[5] = { "file", "string", "", list = "files" } end },
+  { "a string with no list", "file", function(s) s.code = "x" s.voice[5] = { "file", "string", "", size = 9 } end },
+  { "a string too long", "file", function(s) s.code = "x" s.voice[5] = { "file", "string", "abc", size = 2, list = "files" } end },
+  { "a list, and no code", "file", function(s) s.voice[5] = { "file", "string", "", size = 9, list = "files" } end },
+  { "a list of a number", "cutoff", function(s) s.voice[1].list = "files" end },
+  { "a TG's string", "file", function(s) s.code = "x" s.tg = { { "file", "string", "", size = 9, list = "files" } } end },
   { "no name", "name", function(s) s.name = nil end },
   { "no banks", "banks", function(s) s.banks = {} end },
   { "no such kind", "cutoff", function(s) s.voice[1][2] = "integer" end },
@@ -184,6 +191,68 @@ out, warnings, tg = through(not_mine)
 check(util.same(out, not_mine) and next(tg.voice_data) == nil, "a voice of another core in its place", out)
 out = through({ core = 5 })
 check(out.core == 5, "core is no table", out)
+
+-- What a voice names, got ready in steps (prepare.lua)
+local clock, said_of, closed, ready = 0, {}, {}, {}
+package.loaded.fault = { clock = function() return clock * 1000 end,
+  warn = function(_, text) said_of[#said_of + 1] = text end,
+  call = function(_, fn, ...) return pcall(fn, ...) end }
+package.loaded.menu = { message = function() end }
+package.loaded.prepare = nil
+local prepare = require "prepare"
+local room, busy = 2, {}
+local steps = {}
+local p = prepare.new("File", {
+  open = function(name)
+    if name == "gone" then return nil, "not there" end
+    if room == 0 then return nil, "no memory", true end
+    room = room - 1
+    local n = #steps + 1
+    steps[n] = { name = name, done = 0 }
+    return n
+  end,
+  step = function(n)
+    if steps[n].name == "bad" then error("x") end
+    if steps[n].name == "card" and steps[n].done >= 0.5 then return nil, "a card error" end
+    steps[n].done = steps[n].done + 0.25
+    return steps[n].done
+  end,
+  close = function(n)
+    if busy[n] then return false end
+    room, closed[#closed + 1] = room + 1, steps[n].name
+    return true
+  end,
+}, function(tg) ready[#ready + 1] = tg end)
+local function run(ms)
+  ready = {}
+  for _ = 1, ms / 10 do clock = clock + 10 p.tick() end
+  return table.concat(ready, ",")
+end
+check(p.want("a", 1, "") == 0, "no name: at once")
+check(p.want("a", 1, "one") == nil and p.want("b", 2, "one") == nil, "a name: later")
+check(run(200) == "" and #steps == 0, "not at once: a knob may go on")
+local told = run(200)
+check((told == "1,2" or told == "2,1") and p.want("a", 1, "one") == 1 and #steps == 1, "read once, for both", told)
+p.want("a", 1, "two") p.want("a", 1, "three")
+check(run(400) == "1" and #steps == 2 and p.want("a", 1, "three") == 2, "one passed over is not read", #steps)
+p.want("a", 1, "gone")
+check(run(400) == "1" and p.want("a", 1, "gone") == 0 and #said_of == 1, "one not there: said once, and 0", said_of)
+p.want("a", 1, "four")                  -- (there is no room: "three", which nobody wants, goes)
+check(run(400) == "1" and closed[1] == "three" and p.want("a", 1, "four") == 3, "memory taken from what nobody has", closed)
+p.want("a", 1, "five")
+busy[3] = true                          -- (a note still sounds with it)
+check(run(400) == "1" and p.want("a", 1, "five") == 0 and said_of[2] == "five: no memory", "none to be had: said", said_of)
+busy[3] = nil
+p.want("a", 1, "bad")
+check(run(400) == "1" and p.want("a", 1, "bad") == 0 and room == 1, "an error in the core's code: said, and closed", room)
+p.want("a", 1, "card")
+check(run(400) == "1" and p.want("a", 1, "card") == 0 and room == 1, "half read: closed", room)
+p.want("a", 1, "") p.want("b", 2, "")
+run(prepare.Keep + 1000)
+check(room == 2, "what nobody wants is given back after a while", room)
+p.want("a", 1, "one") run(270) p.want("a", 1, "")
+run(50)
+check(room == 2, "a load nobody wants any more is stopped", room)
 
 print(("corespec: %d checks, %d failed"):format(count, failed))
 os.exit(failed == 0 and 0 or 1)

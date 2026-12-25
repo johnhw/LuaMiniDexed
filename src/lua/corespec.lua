@@ -40,13 +40,14 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 
 -- Its fields; and those that are planned, but that this host does nothing with yet
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
-  uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table" }
-local Planned = { live = 1, settings = 1, code = 1 }
+  uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table",
+  code = "string" }
+local Planned = { live = 1, settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1 }
+  init = 1, move = 1, draft = 1, list = 1, size = 1 }
 local GroupFields = { group = 1, count = 1, label = 1 }
-local Kinds = { number = 1, real = 1, bool = 1, choice = 1 }
-local PlannedKinds = { string = 1, data = 1 }
+local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
+local PlannedKinds = { data = 1 }
 local Moves = { audio = 1, step = 1, no = 1 }
 M.Uses = { pitch_bend = 1, portamento = 1, mono = 1, detune = 1, tuning = 1, sustain = 1, sostenuto = 1,
   hold = 1, note_gain = 1, note_pitch = 1 }
@@ -64,6 +65,8 @@ function M.fits(row, v)
     return true
   elseif kind == "bool" then
     return type(v) == "boolean" or nil
+  elseif kind == "string" then
+    return type(v) == "string" and #v <= row.size or nil
   end
   for _, c in ipairs(row.choices) do if c == v then return true end end
   return nil
@@ -117,6 +120,12 @@ local function check_row(row, count, bad)
   if kind == "choice" and (type(row.choices) ~= "table" or #row.choices < 2) then
     return bad(path, "a choice has choices")
   end
+  if kind == "string" then
+    if not (whole(row.size) and row.size > 0) then return bad(path, "a string has a size, its longest") end
+    if type(row.list) ~= "string" then return bad(path, "a string has a list, what it may be (code.lists)") end
+  elseif row.list ~= nil or row.size ~= nil then
+    bad(path, "list and size are a string's")
+  end
   if not M.fits(row, default) then bad(path, ("its default is not a value of it (%s)"):format(tostring(default))) end
   if row.init ~= nil and not M.fits(row, row.init) then bad(path, "its init is not a value of it") end
   if row.each then
@@ -145,6 +154,7 @@ function M.check(spec)
   end
   if #errors > 0 then return errors end
   if not spec.name:match("^[a-z][a-z0-9_]*$") then bad("name", "small letters, digits and _") end
+  if spec.code and not spec.code:match("^[a-z][a-z0-9_]*$") then bad("code", "a module's name") end
   if not whole(spec.name_size) or spec.name_size < 1 then bad("name_size", "a whole number above 0") end
   for _, use in ipairs(spec.uses or {}) do
     if not M.Uses[use] then bad("uses", "the host has no " .. tostring(use)) end
@@ -198,6 +208,7 @@ function M.check(spec)
     seen[p.path] = true
   end
   for _, p in ipairs(list) do
+    if p.row.list and not spec.code then bad(p.path, "its list is in code, and there is none") end
     if groups[p.path] then bad(p.path, "a value, and a group too: " .. groups[p.path]) end
     if M.Reserved[p.path:match("^[^.]+")] then bad(p.path, "a reserved name") end
   end
@@ -216,6 +227,7 @@ function M.check(spec)
     else
       check_row(row, nil, bad)
       if row.init ~= nil then bad(path, "a TG's setting has no init") end
+      if row[2] == "string" then bad(path, "a TG's setting is no string yet") end
     end
     if path then seen[path] = true end
   end

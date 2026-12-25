@@ -847,11 +847,14 @@ local function pick_banks(names_of, valid, last)
   end
   return names, ids
 end
--- The voices of a bank, as pick_banks' names
+-- The voices of a bank, as pick_banks' (a number that has none is left out)
 local function voices_of(bank)
-  local names = {}
-  for v = 1, VoicesPerBank do names[v] = pad3(v) .. " " .. S.bank_voice_name(bank, v) end
-  return names
+  local names, ids = {}, {}
+  for v = 1, VoicesPerBank do
+    local name = S.bank_voice_name(bank, v)
+    if name ~= "" then names[#names + 1], ids[#ids + 1] = pad3(v) .. " " .. name, v end
+  end
+  return names, ids
 end
 
 -- A TG's voice bank: stepped through the banks loaded; one not loaded is
@@ -935,10 +938,11 @@ Values[H.program] = {
     return r
   end,
   choices = function(_, _, tg)
-    return { names = voices_of(S.get(tg, "bank")), current = S.get(tg, "voice"),
+    local names, ids = voices_of(S.get(tg, "bank"))
+    return { names = names, ids = ids, current = place(ids, S.get(tg, "voice")),
       choose = function(k)
         note_whole(voices_undo(tg))
-        tg_set(tg, "voice", k)
+        tg_set(tg, "voice", ids[k])
         midi.send_program(tg)
         redraw()
       end }
@@ -1460,11 +1464,10 @@ function H.all_voice(event)
   screen(parent_name(), pad3(bank) .. ":" .. pad3(voice), text, true, true)
 end
 Values[H.all_voice] = { choices = function(it)
-  local voice = it.param == "voice"
-  local c = (voice and Values[H.program] or Bank).choices(nil, nil, 1)
+  local c = (it.param == "voice" and Values[H.program] or Bank).choices(nil, nil, 1)
   c.choose = function(k)
     note_whole(voices_undo(1, s.tgs))
-    tg_set(1, it.param, voice and k or c.ids[k])
+    tg_set(1, it.param, c.ids[k])
     all_as_tg1()
     redraw(Update)
   end

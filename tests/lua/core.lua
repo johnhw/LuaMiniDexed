@@ -147,7 +147,11 @@ function M.run(log)
 
   -- the voice, copied and kept
   local before, copy = S.voice_hash(1), S.voice_copy(1)
-  local t = targets.find(paths[1])
+  local t
+  for _, path in ipairs(paths) do       -- (a list of files may have one)
+    t = targets.find(path)
+    if t.min < t.max then break end
+  end
   t.set(1, t.get(1) == t.max and t.min or t.max)
   local edited = S.voice_hash(1)
   check(edited ~= before, "a voice edited")
