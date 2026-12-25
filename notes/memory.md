@@ -58,11 +58,13 @@ recording, with all of the heap, 96 MB and 64 MB of it left; 20 MB; none.
 
 ## For a synth core with samples
 
-- **One font, one block.** The loader reads the file's tables first, works out what it needs, and takes one block. Then "no memory" is
-  one answer in one place, and giving it back is one call. Nothing of a font is in the heap, the small tables neither: a damaged file may ask for
-  any size.
+As `src/cores/sampler/font.cpp` does it:
+
+- **Nothing of a font is in the heap,** the small tables neither: a damaged file may ask for any size. Its samples are one block, its larger tables one each, and
+  the small ones are handed out of blocks of 256 KB, given back together. (The plan was one block for all; the size is not known before the tables are read.)
 - **The file is not trusted.** `engines.md` says what a damaged soundfont did, and what stops it.
-- **Loading is `prepare`'s** (`core-spec.md`, section 4): in steps, in the main loop, the old sound playing until the new one is ready. If there is
-  not room for both, the old one is given up only if the user says so.
+- **Loading is in steps** (`lua/prepare.lua`), in the main loop, the old sound playing until the new one is ready. If there is
+  not room for both, the new one is refused: choose a built-in voice first, and the old one's memory is there.
+- **One that no TG has** is kept for a minute, for who comes back to it, or until another font needs the memory. A recording that starts in that minute may be shorter for it.
 - **What does not load is said** in Problems, and its name is kept in the performance.
-- Read from the card at about 6 MB a second (measured, a Pi 4): 5 s for a 30 MB font.
+- Read from the card at about 5 MB a second (measured, a Pi 4): 6 s for a 30 MB font.

@@ -7,8 +7,9 @@ and C++ behind it, and a core or the host can be upgraded without the other.
 one they have, in `minidexed.lua`, and it must go on playing whatever they write there.
 
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
-comparison with the project's own goals (section 11). **Steps 1 to 4 of the order of work are built** (section 10): the
-description, its check and its files, its menus, with the core `square`. The rest is a plan. The review of the `divorce` branch that led here is at the end.
+comparison with the project's own goals (section 11). **Steps 1 to 5 of the order of work are built** (section 10): the
+description, its check and its files, its menus, and three cores with it: `square`, `sid` and `sampler`. What each core showed is in
+section 10 too. The DX7, the requests over MIDI and the merge are a plan. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
 
@@ -87,7 +88,7 @@ return {
   settings = { { "clock", "choice", "pal", choices = { "pal", "ntsc" } } },     -- in minidexed.lua: sid.clock
   cc = { [74] = "voice.cutoff" },
   banks = { { name = "Factory", voices = { { name = "Lead", osc1 = { width = 1000 } } } } },
-  code = "steps",               -- a private module, for what is not data
+  code = "steps",               -- a private module, for what is not data (built: strings, not yet data)
 }
 ```
 
@@ -95,12 +96,12 @@ return {
 
 | Field | What |
 |---|---|
-| kind | `number` (whole), `real`, `bool`, `choice`, `string`, `data` (plain values the host keeps and does not read) |
+| kind | `number` (whole), `real`, `bool`, `choice`, `string` (the name of something: `list` says what it may be), `data` (plain values the host keeps and does not read; to come) |
 | `default` | what a file that does not say means. **Never changes** |
 | `each` | in a group: a default for each of it. The DX7 needs it (a new voice has OP1 at 99 and the others at 0), and so does a group that grows |
 | `init` | what a new voice starts with, if not the default. May change |
 | `min`, `max` | may widen, not narrow |
-| `choices` | saved by name: more may be added, anywhere; none taken out. A name in place of a list: made as it runs, by `code` |
+| `choices` | saved by name: more may be added, anywhere; none taken out. A list made as it runs is a string's `list`, by `code` |
 | `move` | `"audio"`: moved at audio rate, by a curve or a route; `"step"` (the default for a number); `"no"`: only a person or a file sets it. In place of the exceptions the host has by name now (`mono`, `polyphony`, `op1.wave`) |
 | `draft` | `true`: on trial. It works and is saved, but nothing is promised (section 7). A whole core may be one |
 | `size` | the longest `string`, the largest `data` |
@@ -133,11 +134,13 @@ is not shown for that core, in place of a menu that does nothing.
 **`code`** names a private module: a table of the parts that are not data, each optional. It may `require` the host's modules, as any script may: it is in the
 same commit as they are, and the tests find what breaks. The DX7 needs all of these, the square none:
 
+**Built** are `start`, `banks` (to read), `lists` and `looks`; the rest waits for the DX7. (`src/cores/README.md` has them as they are.)
+
 | Part | For |
 |---|---|
-| `choices`, `pack` | a list made as it runs (waves, samples); a `data` value as bytes for the C++ |
-| `prepare` | what a voice needs that takes long: samples read from the card, a table built (below) |
-| `look`, `range` | how a value shows, and its range and label, when they depend on another (fine frequency; a wave's P1 and P2) |
+| `lists` | what a string may be (soundfonts, waves), made as it runs; and how what it names is got ready, if that takes long (below) |
+| `pack` | a `data` value as bytes for the C++ |
+| `looks` | how a value shows, and its range and label, when they depend on another (fine frequency; a wave's P1 and P2): in the form the host's own menus have |
 | `affects` | what else a parameter sets, for undo (`op1.wave` sets P1 and P2; the TX81Z's frequencies set the DX7's) |
 | `read`, `write` | a voice in a form of its own (the DX7's `rates = { ... }`): `read` gives back what it did not understand, `write` takes it |
 | `banks`, `sysex` | files on the card, and dumps, in its own format |
@@ -147,8 +150,8 @@ same commit as they are, and the tests find what breaks. The DX7 needs all of th
 **What takes long is prepared first.** A voice loads in one step under the lock, which is right for numbers and wrong for a sampler's files. So a voice only names what it needs
 (`sample = "grand.sfz"`), and it comes to a TG in two parts:
 
-1. **`prepare`**, in the main loop and in steps, as a performance loads: the files read into memory, and what is made of them. No lock, nothing in the audio path, and the notes go on.
-2. **The voice** as any other, once it is ready: `LoadVoiceParams`, and a pointer to what was prepared.
+1. **What it names is got ready** (`lua/prepare.lua`), in the main loop and in steps, as a performance loads: the files read into memory, and what is made of them. No lock, nothing in the audio path, and the notes go on.
+2. **The voice** as any other, once it is ready: `LoadVoiceParams`. In place of the text it has a number that the core gave the file, so the engine gets the file and the numbers together.
 
 What the TG had stays until no note plays it, and is freed in the main loop; TGs with the same file share it. Its memory is not the heap's (`memory.md`). A file that is not there, or no memory for it: the name is kept, and said, as a script's wave
 is now. The DX7's wave tables work so already (`BuildWaveTable` refuses a slot that is playing). Whole samples in memory come first; reading them as they play is another matter, not planned.
@@ -281,10 +284,8 @@ the settings, a CC's span fixed for ever, new choices only at the end, default C
 **What freezes, and when:** files and names, at the first release a core is in without `draft`. The form of `core.lua`, not before a core outside this repository uses it.
 
 **Left for later, as each can be added without breaking anything:** version numbers, roles ("this is the brightness", for a knob that works with any core), when a parameter is shown, menus in another order,
-MIDI-CI, stereo TGs (below), the most TGs a core can serve and a core whose sound does not come through `Render` (real SID chips), modulation of one note's parameter (MPE).
-**Stereo TGs**, for a sampler's piano: `static const unsigned Channels = 2` in a core's class (1, if it says nothing), so a mono core pays nothing. No file and no description changes, so it can wait
-for the core that needs it. `Render` is the small part. What is mono after it: `m_OutputLevel`, the TG's delay line, the pan (a balance, then), the sends to the effects, the
-meters, the check for a bad sample, the outputs of a multichannel sound card.
+MIDI-CI, the most TGs a core can serve and a core whose sound does not come through `Render` (real SID chips), modulation of one note's parameter (MPE).
+**Stereo TGs are built**: `static const unsigned Channels = 2` in a core's class (1, if it says nothing), so a mono core pays nothing, and no file or description knows of it. The TG's pan is a balance then.
 **Left out for good:** renaming what is released, two cores in one kernel, C++ loaded from the card, a language for layouts, extensions by third parties.
 
 ## 8. The C++ side
@@ -310,9 +311,9 @@ There is no call to read a voice back: Lua keeps each TG's, whole, and tells the
 |---|---|
 | a value in `synth.params` or the core's settings | that one is left out, and said |
 | a `core.lua` a developer put on the card is wrong | the kernel's own is used, and it is said |
-| `look`, `range` | the plain number, and the whole range |
+| `looks` | the menus' own fault handling: that screen fails, nothing else |
 | `affects` | undo puts the whole voice back |
-| `choices` | the names in the voices are kept; the first choice plays |
+| `lists` | the names in the voices are kept, and saved. What a name stands for cannot be had: the class gets 0 for it, and plays what it always has (the sampler: the font in the kernel) |
 | `read` | the voice is kept as the file has it, and saved so; the TG plays the bank's first |
 | `write` | the voice is saved in the plain form (its values by path), which every core can read |
 | `pack` | the data before it stays |
@@ -362,25 +363,44 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 **A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
 to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
 
-**Not tried:** `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor.
+**Not tried:** `data` for the C++, the DX7 through `code`, the requests over MIDI, the editor.
 
 ## 10. The order of work
 
 1. **Done, in `main`:** nothing lost at a save (section 3; the editor still loses it), and the record for the performance's settings, the effects and the DX7's voice (`tools/released.lua`).
 2. **Done:** the loader, the checker and the file layer (`synthcore.lua`, `corespec.lua`, `tools/corecheck.lua`), with `square` as data, names only in its C++, the base class, and `synth.params`.
-   What nothing uses yet is refused by the checker as planned, until its step: `tg`, `live`, `settings`, `code`, `controllers`, the kinds `string` and `data`, `log`. A core's
+   What nothing uses yet is refused by the checker as planned, until its step: now `live`, `settings`, the kind `data`, `log`. A core's
    record comes with the first core that is not a draft.
 3. **Done: groups in the host's menus**, by what an item edits, not by the text shown, and only the controls that a core `uses`. The host knows no operators now: they are a
    part of the voice, as any group is (`targets.lua`: `part`, `key`). The mod wheel's, foot's, breath's and pressure's menus wait for `controllers`.
 4. **Done: a SID core, with reSID** (`src/cores/sid`, `engines.md`). `chip`, 6581 or 8580, is the first TG setting of a core (`tg`), and `controllers` is there.
-   It showed: a second core would have copied 200 lines of the square's (which note a key takes, pedals, mono, glides), now `audio/tgnotes.h`; a `real` is a float in the C++, so it is not read back to the last digit.
-5. **A sampler, with TinySoundFont** (`engines.md`, `memory.md`): `prepare`, and stereo TGs. Neither changes a file or a description there is.
+5. **Done: a sampler, with TinySoundFont** (`src/cores/sampler`, `engines.md`, `memory.md`): `code`, strings, voice banks from the card, what takes long got ready first, and stereo TGs.
 6. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
 7. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.
    The answer to the Identity Request needs none of this, and may go into `main` at any time.
 8. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
 
 The SID and the sampler come before the DX7 (the user, 25 December 2026): engines as unlike each other as these show what the form lacks, while it is cheap to change, and before any of it is in `main`.
+
+**What each core showed**, for the next, and for the DX7:
+
+| Core | It showed | So |
+|---|---|---|
+| `square` | the least is small, but its notes, pedals and glides were 200 lines of its own | |
+| `sid` | a second core would have copied them | `audio/tgnotes.h`, which the DX7 does not need |
+| | a TG has settings that are not its voice's (the chip) | `tg` |
+| | the four controllers are the host's, what they move is not | `controllers` |
+| | a `real` is a float in the C++ | it is not read back from there: the voice is Lua's |
+| `sampler` | a file's name is three things: the text (files), its place in a list (menus, CCs), a number for the engine | a `string` has a `list`, and only the core gives the number |
+| | what takes long belongs to **what is named**, not to the voice or the TG: ten TGs may name one font, and a knob goes past twenty | `prepare.lua`: one for each name, shared, the last one wanted read, given back when neither a TG nor a note has it |
+| | while it is read a TG has two voices: the one it is to have, which is shown, edited and saved, and the one it plays | the host sends the whole voice when it is ready; edits until then need nothing |
+| | a bank's numbers can mean something (General MIDI) | a bank may have gaps, and a program that is not there is the nearest below |
+| | a voice group with a file in it is one thing | Randomize takes it whole |
+| | notes of several sounding voices, and one that ends another's (a hi-hat) | nothing: `tgnotes.h` did not have to know |
+| | the time of one step is the main loop's, so the notes' | small steps (16 KB), and the way to a place in a large file is a walk too |
+
+**For the DX7, from these:** its waves are a `list`, but scripts add to it as it runs: the names, now asked for once, will have to be asked for again. Its banks are stored to as well as read. Its slots for harmonic tables could be
+got ready as a font is. Its voice's own form (`read`, `write`) and `affects` are not needed by any core yet, so they are still unproved.
 
 ## 11. Does it follow the project's goals?
 

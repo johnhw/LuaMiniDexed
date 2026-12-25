@@ -1,7 +1,7 @@
-# Other engines: a SID and a sampler
+# Two engines: a SID and a sampler
 
-Four synth cores are planned (`core-spec.md`, section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
-a SID with **reSID**, built (`src/cores/sid`); a sampler with **TinySoundFont**, not yet. Read and timed on 25 December 2026. The trial is on the branch
+There are four synth cores (`core-spec.md`, section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
+a SID with **reSID** (`src/cores/sid`); a sampler with **TinySoundFont** (`src/cores/sampler`). Read and timed on 25 December 2026. The trial is on the branch
 `engines-trial`, which is not to be merged.
 
 ## The choice
@@ -17,7 +17,7 @@ SFZ files can come later: TinySoundFont descends from a player of them, by sfzq'
 
 As Synth_Dexed's is (`upstream_patches.md`): each a submodule, pinned, never edited in place; each change of ours a diff in `src/patches/`, one a subject, applied by the
 core's build, with its row in the table there and its own section (what, why, checked by). So a newer upstream can be taken in, and a fix offered back: fixes are kept
-apart from what only suits us. To come, from the trial: the 16-bit samples, and the check of a damaged file (a fix for anyone).
+apart from what only suits us.
 
 **reSID is pinned at 0.16, in its author's repository** (daglem/reSID, 03e31bc; its history has every version). Not 1.0, which has a model of the 6581's filter much
 nearer the chip: on a PC a 6581 takes 4 times as long (10.1 us a block against 2.6), from 17 MB of tables that no Pi's cache holds. An 8580 takes a quarter longer.
@@ -52,12 +52,41 @@ On a Pi 4 (`tests/hw/chunkbench.lua`), all it does counted. A chunk is 128 frame
 So about 380 notes fit, at 6 times a DX7 note. That is a quarter less than the trial's 9-10 us a chip, with the aliasing 25 dB lower and the cutoff right
 (`upstream_patches.md`). Not done: a voice whose envelope does not move in a block still counts it sample by sample, and an oscillator that is off is still worked out.
 
+## The sampler as built
+
+On a Pi 4, with `tests/hw/chunkbench.lua`. A chunk is 128 frames, 2,666 us.
+
+| | |
+|---|---|
+| a voice (one layer of a note), a block | 1.9-2.1 us, 0.15% of a core |
+| a note of two layers: a stereo pair, a piano and its tines | 4.3-4.7 us |
+| 32 TGs of 16 notes, of two real fonts | 1,036 us |
+| 32 TGs of 32 notes, of one and two layers | 2,440 us, none late |
+
+So a TG has 32 notes and 64 voices, and about 1,400 voices fit in all. A voice costs a fifth more than in the trial, for the cubic interpolation and the gains that ramp
+(`upstream_patches.md`).
+
+**Loading:** 17 MB in 3.5 s (5 MB a second), the notes going on, no chunk late. It takes a step in each pass of the main loop, which the notes wait for. So the steps are small:
+
+| Bytes a pass | The whole | The longest pass |
+|---|---|---|
+| 65,536 | 3.48 s | 15 ms |
+| 32,768 | 3.50 s | 9 ms |
+| **16,384** | 3.54 s | 9 ms |
+| 8,192 | 3.60 s | 9 ms |
+
+The 9 ms are the file's opening, once. The first version took 31: the tables are at a file's end, and FatFs goes there cluster by cluster. That is done in steps too now, of 4 MB.
+
+**The built-in font** (520 KB of the kernel, made by `builtin.py`) is what plays when there is no file, so there is always a sound.
+
+**Not done:** SF3 and SFZ; the format's modulators but the usual three; a new font listed without a reset; a file read as it plays, for more than the memory holds.
+
 ## A damaged soundfont
 
 As it is, TinySoundFont believes its file: with a few bytes changed it read and wrote outside its memory (25 times, when the run was stopped). On a Pi nothing
 stops that from spoiling anything at all. With every allocation made to fail in turn it did no harm.
 
-One check before the tables are used (`tsf_hydra_check`, in the trial's `tsf16.h`) stops it: each list of indexes rises and ends inside its table, each sample is
+One check before the tables are used (`tsf_hydra_check`, `tsf-check.diff`) stops it: each list of indexes rises and ends inside its table, each sample is
 inside the samples, no more steps than 4 million; then each region is held inside the samples, and a preset has the regions that were made, not those
 that were counted. **6,000 damaged files then: no error** with the address sanitiser, 3,833 of them played. A sound font plays as before.
-The test (`fuzz.c`, there too) goes with the core.
+The core's test does it again (`DAMAGED=6000 tests/host/sampler/sampler-test.sh`).

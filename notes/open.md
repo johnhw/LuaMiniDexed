@@ -17,6 +17,8 @@ done; the commit says how. How things came to be is in `history.md`.
   feedback 7, if that is ever wanted).
 - **The waves' amount against velocity:** a straight line now, or a curve (one line to change).
 - **The SID core:** its 16 voices, on both chips (`RENDER=FILE.wav tests/host/sid/sid-test.sh` writes them); the 6581's filter without its distortion.
+- **The sampler core:** its 16 built-in voices, and soundfonts you know from elsewhere: their levels, the velocity's depth, the 0.4 of the attenuation (`tsf-level.diff`).
+  `RENDER=FILE.wav [FONT=FILE.sf2] tests/host/sampler/sampler-test.sh` writes a phrase of each voice.
 - **HDMI sound** through a monitor's speakers.
 
 ## Not tried on real hardware
@@ -51,6 +53,9 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## Known problems
 
+- **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
+  With many files of hundreds of MB a list kept on the card would be quicker.
+- **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
 - **Main-loop steps** of 10-25 ms remain, and notes wait for them (`performance.md`).
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a

@@ -15,7 +15,7 @@ the built-in one, in the order of their names: `Grand`, and if it has more banks
 a program change means what it does to any player of soundfonts. A performance has a font by its file's
 name, not by the bank's number.
 
-- **Loading:** a font is read when a voice asks for it, about 6 MB a second. The TG plays on with
+- **Loading:** a font is read when a voice asks for it, about 5 MB a second. The TG plays on with
   the sound it had until then. TGs that play the same font share it.
 - **Memory:** 16 bits a sample, as in the file: a 100 MB font takes 100 MB. A Pi with 1 GB has room for about 650 MB,
   shared with recordings. One that does not fit is refused, and Problems says so.

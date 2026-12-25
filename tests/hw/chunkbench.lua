@@ -1,7 +1,7 @@
 -- What the audio takes on the Pi, whatever the synth core: each factory voice (up to 16)
--- held by as many notes as TG 1 has, then every TG with all its notes. The longest chunk
--- of each quarter second, less the same with no note (the three cores' parts together: any
--- of them may take TG 1).
+-- held by eight TGs (fewer on a small Pi), all the notes they have, then every TG with all its
+-- notes. The longest chunk of each quarter second, less the same with no note (the three cores'
+-- parts together).
 --
 -- Usage: tools/deploy.py put tests/hw/chunkbench.lua lua/chunkbench.lua, then on the
 -- console: lua package.loaded.chunkbench = nil; require "chunkbench"
@@ -30,18 +30,22 @@ all(S.silence)
 local idle, one = longest(300)
 say("%s, %d TGs, a chunk of %d frames at %d Hz: %d us to do it; silent %d us, the TGs' part %d", core.Name,
     N.md_tg_count(), chunk, rate, chunk * 1e6 / rate, idle, one)
-local notes = N.md_tg_voices(1)
+local notes, some = N.md_tg_voices(1), math.min(8, N.md_tg_count())
+-- Keys from 30 up, a few steps apart, as many as there are notes
+local function chord(tg)
+  local step = math.max(1, math.floor(80 / notes))
+  for k = 0, notes - 1 do S.note_on(tg, 30 + k * step, 100) end
+end
 for n = 1, math.min(16, core.PerBank) do
-  S.load_bank_voice(1, 1, n)
-  for k = 0, notes - 1 do S.note_on(1, 48 + k * 3, 100) end
+  for tg = 1, some do S.load_bank_voice(tg, 1, n) chord(tg) end
   local _, us = longest(250)
-  say("%-16s %6.2f us a note a block of 64", S.voice_name(1), (us - one) / notes / (chunk / 64))
-  S.silence(1)
+  say("%-16s %6.2f us a note a block of 64", S.voice_name(1), (us - one) / notes / some / (chunk / 64))
+  all(S.silence)
 end
 local before = N.md_audio_underruns()
 all(function(tg)
   S.load_bank_voice(tg, 1, (tg - 1) % math.min(16, core.PerBank) + 1)
-  for k = 0, N.md_tg_voices(tg) - 1 do S.note_on(tg, 40 + k * 4, 100) end
+  chord(tg)
 end)
 local us, _, d, a, b, c = longest(1000)
 say("every TG, %d notes each: %d us (cores 1-3: %d, %d, %d; mix and effects %d); late: %d", N.md_tg_voices(1), us,
