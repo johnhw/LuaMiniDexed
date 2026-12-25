@@ -9,6 +9,9 @@
 --   corespec.params(rows)        its parameters, the groups spread out: a list, and by path:
 --                                { path, row, group (its row), n (which of a group that
 --                                has a count), default }
+--   corespec.unlike(spec, own)   where spec, a description on the card, does not say what the
+--                                kernel's own does of what its C++ and the files go by: a
+--                                list of text (none: empty)
 --   corespec.names(spec)         the names its C++ has: its voice's paths and its TG's
 --   corespec.fits(row, v)        true if v is a value of it; else nil, and the nearest
 --                                one if it is only past the range
@@ -283,6 +286,34 @@ function M.check(spec)
     end
   end
   return errors
+end
+
+-- What a value means is not a card's to change: its name, kind and default, for the files,
+-- and a choice's place in its list, for the C++. What is shown, how far a knob goes, the
+-- banks, the CCs and what a new voice has are
+function M.unlike(spec, own)
+  local out = {}
+  local function no(...) out[#out + 1] = string.format(...) end
+  if spec.name ~= own.name then return { ("it is the synth %s's"):format(spec.name) } end
+  for _, field in ipairs { "code", "bare" } do
+    if spec[field] ~= own[field] then no("%s: another", field) end
+  end
+  for _, field in ipairs { "voice", "tg", "live" } do
+    local list, by = M.params(spec[field] or {})
+    local own_list, own_by = M.params(own[field] or {})
+    for _, p in ipairs(own_list) do
+      local q = by[p.path]
+      if not q then no("%s: missing", p.path)
+      elseif q.row[2] ~= p.row[2] then no("%s: another kind", p.path)
+      elseif not same(q.default, p.default) then no("%s: another default", p.path)
+      elseif not same(q.row.choices, p.row.choices) then no("%s: other choices, or in another order", p.path)
+      elseif q.row.list ~= p.row.list then no("%s: another list", p.path) end
+    end
+    for _, p in ipairs(list) do
+      if not own_by[p.path] then no("%s: the kernel has no such parameter", p.path) end
+    end
+  end
+  return out
 end
 
 ---------------------------------------------------------------------------

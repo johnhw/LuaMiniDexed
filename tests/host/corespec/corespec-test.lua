@@ -148,6 +148,36 @@ check(corespec.own(row, "label") == "Brightness" and corespec.own(row, "max") ==
 check(corespec.read_voice(spec, { name = "Loud", cutoff = 2000 }, {}).values.cutoff == 2000, "a voice past the user's max is as it is")
 
 ---------------------------------------------------------------------------
+-- A card's description against the kernel's own: what a value means is the kernel's to say
+do
+  local function chip(s) s.tg = { { "chip", "choice", "6581", choices = { "6581", "8580" } } } return s end
+  local function unlike(change)
+    local s = chip(sid())
+    change(s)
+    return corespec.unlike(s, chip(sid()))
+  end
+  local free = unlike(function(s)
+    s.voice[1].label, s.voice[1].max, s.voice[1].init, s.voice[4].label = "Cut", 1000, 5, "Voice"
+    s.cc, s.uses, s.banks[1].name = { [71] = "voice.cutoff" }, {}, "Mine"
+    s.voice[1], s.voice[2] = s.voice[2], s.voice[1]
+  end)
+  check(#free == 0, "a card's labels, ranges, order, CCs and banks", free)
+  for _, t in ipairs {
+    { "choices in another order", "filter.mode: other choices", function(s) s.voice[2].choices = { "bandpass", "lowpass", "highpass" } end },
+    { "a choice more", "filter.mode: other choices", function(s) s.voice[2].choices[4] = "comb" end },
+    { "a parameter missing", "tone: missing", function(s) table.remove(s.voice, 3) end },
+    { "one that the kernel has not", "drive: the kernel has no", function(s) s.voice[5] = { "drive", "bool", false } end },
+    { "another default", "cutoff: another default", function(s) s.voice[1][3] = 200 end },
+    { "one of a group's", "osc2.level: another default", function(s) s.voice[4][2].each[2] = 3 end },
+    { "another kind", "tone: another kind", function(s) s.voice[3][2], s.voice[3][3] = "number", 0 end },
+    { "a TG's setting", "chip: other choices", function(s) s.tg[1].choices = { "8580", "6581" } end },
+    { "another synth's", "it is the synth square's", function(s) s.name = "square" end },
+  } do
+    local found = unlike(t[3])
+    check(#found == 1 and found[1]:find(t[2], 1, true), "a card's: " .. t[1], found)
+  end
+end
+
 -- The core square's files
 
 local perf = require "perffile"

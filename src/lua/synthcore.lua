@@ -5,7 +5,7 @@
 -- file, its voices and banks, its targets, its menu. The engine has only the
 -- parameters' names (audio/tgbase.h); each TG's voice is kept here, whole, and the
 -- engine is told. A copy of core.lua in SD:/lua/ takes the kernel's place, unless there
--- is a mistake in it.
+-- is a mistake in it, or it means something else by a parameter.
 --
 -- In a performance file each core has a table of its own, by its name:
 --   { channel = 1, core = { sid = { chip = "8580", bank = 1, voice = 2, voice_data = { ... } } } }
@@ -35,20 +35,25 @@ M.DX7Settings = { bank = true, voice = true, voice_data = true, ops = true, ops_
   cutoff = true, resonance = true, filter = true, compressor = true, phase = true }
 local DX7 = "."                 -- (the place of those among the cores' tables, until they are written)
 
--- The description: the card's if there is one and it is right; else the kernel's own
+-- The description: the card's if there is one, it is right, and it says of every parameter
+-- what the kernel's own does (corespec.unlike); else the kernel's own
 local spec, refused = core, nil
 do
+  local search = package.loaders        -- (the last: the kernel's modules)
+  local on_card = false
+  for i = 1, #search - 1 do
+    local found = search[i]("core")
+    on_card = on_card or type(found) == "function"
+  end
+  local found = on_card and search[#search]("core")
+  local own = type(found) == "function" and found("core")       -- (the host's tools have none)
   local mistakes = spec_of.check(spec)
+  if own and #mistakes == 0 then mistakes = spec_of.unlike(spec, own) end
   if #mistakes > 0 then
-    refused = table.concat(mistakes, "; ")
-    local builtin
-    for _, search in ipairs(package.loaders) do         -- (the last: the kernel's modules)
-      local found = search("core")
-      if type(found) == "function" then builtin = found end
-    end
-    spec = builtin and builtin("core") or spec
-    local own = spec_of.check(spec)
-    if #own > 0 then error("core.lua: " .. table.concat(own, "; "), 0) end
+    local more = #mistakes - 3
+    refused = table.concat(mistakes, "; ", 1, math.min(3, #mistakes)) .. (more > 0 and ("; and %d more"):format(more) or "")
+    if not own then error("core.lua: " .. refused, 0) end
+    spec = own
   end
 end
 M.spec = spec
