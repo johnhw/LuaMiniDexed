@@ -16,6 +16,7 @@ done; the commit says how. How things came to be is in `history.md`.
   voices keep their sound (one high-rate sample would lose the DX7's fizz near 16 kHz at
   feedback 7, if that is ever wanted).
 - **The waves' amount against velocity:** a straight line now, or a curve (one line to change).
+- **The SID core:** its 16 voices, on both chips (`RENDER=FILE.wav tests/host/sid/sid-test.sh` writes them); the 6581's filter without its distortion.
 - **HDMI sound** through a monitor's speakers.
 
 ## Not tried on real hardware

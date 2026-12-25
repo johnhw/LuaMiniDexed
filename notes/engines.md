@@ -1,7 +1,7 @@
 # Other engines: a SID and a sampler
 
 Four synth cores are planned (`core-spec.md`, section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
-a SID with **reSID**; a sampler with **TinySoundFont**. Read and timed on 25 December 2026. Neither is in the source yet: the trial is on the branch
+a SID with **reSID**, built (`src/cores/sid`); a sampler with **TinySoundFont**, not yet. Read and timed on 25 December 2026. The trial is on the branch
 `engines-trial`, which is not to be merged.
 
 ## The choice
@@ -19,7 +19,8 @@ As Synth_Dexed's is (`upstream_patches.md`): each a submodule, pinned, never edi
 core's build, with its row in the table there and its own section (what, why, checked by). So a newer upstream can be taken in, and a fix offered back: fixes are kept
 apart from what only suits us. To come, from the trial: the 16-bit samples, and the check of a damaged file (a fix for anyone).
 
-The trial's reSID is a copy on GitHub (Olzaq/reSID, 13152b6), not its author's own repository. Which to pin is to be settled as the SID core starts.
+**reSID is pinned at 0.16, in its author's repository** (daglem/reSID, 03e31bc; its history has every version). Not 1.0, which has a model of the 6581's filter much
+nearer the chip: on a PC a 6581 takes 4 times as long (10.1 us a block against 2.6), from 17 MB of tables that no Pi's cache holds. An 8580 takes a quarter longer.
 
 ## What they cost
 
@@ -33,9 +34,23 @@ On a Pi 4, one core, alone, at 48 kHz. A block of 64 frames lasts 1,333 µs.
 | the same, 16-bit samples | 1.6-1.7 µs | 0.13% |
 | (a note of the DX7) | 1.2 µs | 0.09% |
 
-- **32 SIDs fit easily** in the fast mode: 8% of the three cores that render. In the other they would take 61%, effects not counted: tight. How the two sound was not compared.
+- **32 SIDs fit easily** in the fast mode: 8% of the three cores that render. In the other they would take 61%, effects not counted: tight. Neither is used: see below.
 - **The samples stay 16-bit.** TinySoundFont makes floats of them, twice the memory; as they are, a voice costs 9% more. The sound differs by its rounding only (0.0001).
 - With each voice at a place of its own in 128 MB, where no cache helps, it is 4% more. A stereo piano takes two voices a note.
+
+## The SID as built
+
+On a Pi 4 (`tests/hw/chunkbench.lua`), all it does counted. A chunk is 128 frames, 2,666 us.
+
+| | |
+|---|---|
+| a note (a whole chip: three oscillators, filter), a block | 7.0-9.0 us, 0.55% of a core |
+| with sync | 16.6 us |
+| 32 TGs of 8 notes | 1,767 us |
+| 32 TGs of 16 notes | 3,500 us: too many. The CPU guard brings it to 12 a TG after 6 late chunks |
+
+So about 380 notes fit, at 6 times a DX7 note. That is a quarter less than the trial's 9-10 us a chip, with the aliasing 25 dB lower and the cutoff right
+(`upstream_patches.md`). Not done: a voice whose envelope does not move in a block still counts it sample by sample, and an oscillator that is off is still worked out.
 
 ## A damaged soundfont
 

@@ -7,7 +7,7 @@ and C++ behind it, and a core or the host can be upgraded without the other.
 one they have, in `minidexed.lua`, and it must go on playing whatever they write there.
 
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
-comparison with the project's own goals (section 11). **Steps 1 to 3 of the order of work are built** (section 10): the
+comparison with the project's own goals (section 11). **Steps 1 to 4 of the order of work are built** (section 10): the
 description, its check and its files, its menus, with the core `square`. The rest is a plan. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
@@ -72,7 +72,7 @@ return {
   label = "Quad SID",
   name_size = 16,               -- (the most notes are in the C++: MaxVoices)
   uses = { "pitch_bend", "mono", "portamento", "tuning", "sustain" },   -- the host's controls it obeys
-  controllers = { "vibrato", "cutoff" },        -- what the wheel, foot, breath and pressure may move
+  controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },      -- what the wheel, foot, breath and pressure may move
 
   voice = {                     -- what a voice is
     { "cutoff", "number", 1024, min = 0, max = 2047, move = "audio" },
@@ -121,6 +121,11 @@ optional field, and a core that needs a newer host finds out at once: no list of
 
 **No code is generated.** The C++ has only the parameters' names, and keeps each value to what is safe for it. Their ranges, defaults and all the rest are in `core.lua` alone, and the two are matched by
 name as the kernel starts (as `md_tg_param_info` is now). A test finds a name that only one of them has.
+
+**`controllers`** names which of the three switches that lua-1.6's files have for each controller the core obeys (`pitch`, `amplitude`, `eg_bias`), and what the menus call it.
+(The first plan had a list of the core's own names: the files' would have had to change.)
+
+**`tg`** settings have plain names, with no dots: they are `sid.chip` outside the core. The C++ has them among the voice's names.
 
 **`uses` lists what works.** A control the host gains later is not in an old core's list, so its menu
 is not shown for that core, in place of a menu that does nothing.
@@ -357,7 +362,7 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 **A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
 to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
 
-**Not tried:** a core's TG settings with their ranges from Lua alone, `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor, any of it on a Pi.
+**Not tried:** `data` packed for the C++, the DX7 through `code`, the requests over MIDI, the editor.
 
 ## 10. The order of work
 
@@ -367,7 +372,8 @@ to choose, and the test plays what it has. The square is tested with 3 notes and
    record comes with the first core that is not a draft.
 3. **Done: groups in the host's menus**, by what an item edits, not by the text shown, and only the controls that a core `uses`. The host knows no operators now: they are a
    part of the voice, as any group is (`targets.lua`: `part`, `key`). The mod wheel's, foot's, breath's and pressure's menus wait for `controllers`.
-4. **A SID core, with reSID** (`engines.md`), written from the guide alone. `chip`, 6581 or 8580, is the first TG setting of a core.
+4. **Done: a SID core, with reSID** (`src/cores/sid`, `engines.md`). `chip`, 6581 or 8580, is the first TG setting of a core (`tg`), and `controllers` is there.
+   It showed: a second core would have copied 200 lines of the square's (which note a key takes, pedals, mono, glides), now `audio/tgnotes.h`; a `real` is a float in the C++, so it is not read back to the last digit.
 5. **A sampler, with TinySoundFont** (`engines.md`, `memory.md`): `prepare`, and stereo TGs. Neither changes a file or a description there is.
 6. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
 7. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.

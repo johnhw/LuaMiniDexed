@@ -10,7 +10,7 @@ local ffi, N, S = require "ffi", require "native", require "synth"
 local core = require "synthcore"
 local parts = ffi.new("unsigned[4]")
 local cfg = require("config").current
-local chunk, rate = cfg.sound.chunk_size, cfg.sound.sample_rate
+local chunk, rate = cfg.sound.chunk_size / 2, cfg.sound.sample_rate      -- (frames: it counts both channels)
 require("cpuguard").stop()
 
 local function longest(ms)              -- the longest chunk in ms, and its parts (us)
