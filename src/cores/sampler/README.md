@@ -4,7 +4,7 @@ Soundfonts (`.sf2`), by TinySoundFont (Bernhard Schelling) with five patches of 
 (`notes/upstream_patches.md`). In stereo. **On trial (`draft`): its voices and files may change.**
 
 ```
-SYNTH_CORE=sampler qemu/build.sh      # or build.sh, tools/build-hw-all.sh
+SYNTH_CORE=sampler qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
 ```
 
 ## Soundfonts

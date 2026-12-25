@@ -1,5 +1,11 @@
 #!/bin/bash
+#
+# Fetch the submodules at the commits MiniDexed is built with.
+#
+# Usage: tools/submod.sh
+#
 set -ex
+cd "$(dirname "$0")/.."
 
 # Update top-level modules as a baseline
 git submodule update --init --recursive -f
@@ -15,5 +21,5 @@ git checkout -f --recurse-submodules b42d060
 cd -
 
 # (the checkouts took MiniDexed's patches off: the next build applies them)
-. ./circle-build.sh
+. tools/circle-build.sh
 circle_forget

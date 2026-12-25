@@ -83,7 +83,7 @@ fi
 # need Synth_Dexed and LuaJIT too
 if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ] || [ ! -d Synth_Dexed/src ]; then
 	echo "*** Fetching the submodules"
-	bash ./submod.sh >/dev/null 2>&1 || die "./submod.sh failed (run it by hand to see why)"
+	bash tools/submod.sh >/dev/null 2>&1 || die "tools/submod.sh failed (run it by hand to see why)"
 fi
 
 FAILED=()

@@ -72,13 +72,13 @@ use another.
 ```
 mkdir -p ~/build && cd ~/build
 git clone <this repository> MiniDexed
-(cd MiniDexed && bash ./submod.sh)             # fetches submodules at pinned commits
+(cd MiniDexed && bash tools/submod.sh)         # fetches submodules at pinned commits
 cp -a MiniDexed MiniDexed-qemu                 # second clone, submodules included
 ```
 
 ### LuaJIT submodule
 
-`./submod.sh` fetches LuaJIT with the other submodules. To follow a new LuaJIT
+`tools/submod.sh` fetches LuaJIT with the other submodules. To follow a new LuaJIT
 pin in an existing clone, check it out directly:
 
 ```
@@ -129,7 +129,7 @@ ones, with a warning in the log. `deploy.py kernel`, `try` and `lua-sync` replac
 ~/build/MiniDexed/tools/build-hw-all.sh ~/build/MiniDexed 4   # Pi 4 only
 ```
 
-This calls `build.sh` once per model, as CI does. `build.sh` rebuilds
+This calls `tools/build.sh` once per model, as CI does. `tools/build.sh` rebuilds
 circle-stdlib from scratch each time. The kernels end up in
 `~/build/MiniDexed/sdcard/`:
 
@@ -156,8 +156,8 @@ qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/confi
 qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 
-* `qemu/build.sh` uses the same options as `build.sh` with `RPI=3` (both take
-  them, and the patches, from `circle-build.sh`), minus `USE_SDHOST` (QEMU
+* `qemu/build.sh` uses the same options as `tools/build.sh` with `RPI=3` (both take
+  them, and the patches, from `tools/circle-build.sh`), minus `USE_SDHOST` (QEMU
   doesn't emulate that SD controller), plus `configure --qemu`.
   circle-stdlib is rebuilt when an option, a patch of ours or the submodule
   changed since (a stamp in its git directory), or with `--full`. Otherwise
@@ -248,7 +248,7 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   LuaJIT's own Makefile into `LuaJIT/src/libluajit.a` (`TARGET_SYS=Other`,
   static). Its host tools need the target's pointer size, hence
   `gcc -m32` (`gcc-multilib`) for Pi 1/2. `make clean` cleans LuaJIT too,
-  since `build.sh` switches architecture between models.
+  since `tools/build.sh` switches architecture between models.
 * **Bare-metal settings:** `LUAJIT_USE_SYSMALLOC` (no `mmap`),
   `LUAJIT_NO_UNWIND` (no DWARF unwinder), `LUAJIT_SECURITY_PRNG=0`,
   `LUAJIT_MCODE_EXTERNAL` + `LUAJIT_SECURITY_MCODE=0` (see below).
@@ -281,7 +281,7 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   lua: LuaJIT 2.1.... initialized, JIT compiler on
   ```
 
-* **Kernel size:** `circle-build.sh` sets `KERNEL_MAX_SIZE`
+* **Kernel size:** `tools/circle-build.sh` sets `KERNEL_MAX_SIZE`
   (0x600000, 6 MB), which covers code, data and
   bss. The build checks it and prints what is left (`kernelcheck`). A change to it
   rebuilds Circle.

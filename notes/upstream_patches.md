@@ -10,7 +10,7 @@ ones: what each changes, why it was needed, and what it was checked with.
 
 The submodules are pinned:
 
-- circle-stdlib: v17.2, with Circle at b42d060 (`submod.sh`);
+- circle-stdlib: v17.2, with Circle at b42d060 (`tools/submod.sh`);
 - Synth_Dexed: a02b5c0;
 - LuaJIT: b82d612 (2.1);
 - reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: `engines.md`;
@@ -97,8 +97,8 @@ applies and still does what it says.
 
 - **Circle:** every `src/patches/circle-*.diff` is applied to `circle-stdlib/libs/circle`,
   every `hostap-*.diff` to its hostap and every `stdlib-*.diff` to `circle-stdlib` itself
-  (its `configure`), before circle-stdlib is built. One script does it for `build.sh` and
-  `qemu/build.sh` alike: a stamp records the set applied, and when a diff is added or
+  (its `configure`), before circle-stdlib is built. One script (`tools/circle-build.sh`)
+  does it for `tools/build.sh` and `qemu/build.sh` alike: a stamp records the set applied, and when a diff is added or
   changed, the tracked files are reset, all of them are applied again and Circle is
   rebuilt. **Local edits to Circle are lost then.**
 - **Synth_Dexed:** `src/cores/dexed/core.mk` runs `src/patches/apply-synth-dexed.sh` when make
@@ -163,8 +163,8 @@ trace; `test jit`; `test recursion` (the floor); `tests/run-watchdog.sh`.
 
 ## Circle
 
-Two build options also change how Circle behaves, without a diff (`build.sh`; they must
-match `qemu/build.sh`):
+Two build options also change how Circle behaves, without a diff (`tools/circle-build.sh`, for every
+build):
 
 - **`NO_CALIBRATE_DELAY`:** Circle's delay-loop calibration took 0.27 s at every boot. It
   only logs a "SpeedFactor", and its loop is used only by `nsDelay`, which nothing here

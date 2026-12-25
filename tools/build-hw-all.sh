@@ -21,7 +21,7 @@ mkdir -p sdcard
 for RPI in $MODELS; do
 	if [ "$RPI" -gt 2 ]; then T=aarch64-none-elf; else T=arm-none-eabi; fi
 	(use_toolchain $T || { echo "no $T toolchain (notes/build.md)" >&2; exit 1; }
-	 RPI=$RPI bash -ex build.sh)
+	 RPI=$RPI bash -ex tools/build.sh)
 	cp src/kernel*.img sdcard/
 done
 ls -la sdcard

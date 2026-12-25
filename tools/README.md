@@ -8,6 +8,9 @@ Each script's header says how to use it.
 |---|---|
 | `toolchain.sh` | where the Arm toolchains are, and their version; sourced by the others |
 | `sync-to-build-clone.sh` | this working tree into a build clone on a Linux filesystem |
+| `submod.sh` | the submodules, at the commits MiniDexed is built with |
+| `build.sh` | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |
+| `circle-build.sh` | circle-stdlib's options and patches; sourced by `build.sh`, `qemu/build.sh` and `submod.sh` |
 | `build-hw-all.sh` | the kernels for every Pi model, or one |
 | `buildinfo.py` | the version, commit and date built into the kernel; every build runs it |
 | `stage-card.sh` | a card's files, all but the kernels: the release's, CI's and `make-hw-sd.sh`'s |

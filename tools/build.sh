@@ -1,7 +1,14 @@
 #!/bin/bash
-
+#
+# Build the kernel for one Raspberry Pi model (src/kernel*.img), circle-stdlib
+# first, from scratch. In a clone on a Linux filesystem, with the model's
+# toolchain on PATH (tools/build-hw-all.sh sees to both).
+#
+# Usage: RPI=N tools/build.sh      N: 1 to 5
+#
 set -e
 set -x
+cd "$(dirname "$0")/.."
 
 if [ -z "${RPI}" ] ; then
   echo "\$RPI missing, exiting"
@@ -15,7 +22,7 @@ else
 fi
 
 # circle-stdlib: the options for every model, and MiniDexed's patches
-. ./circle-build.sh
+. tools/circle-build.sh
 
 # This model's own
 OPTIONS=()
@@ -35,4 +42,3 @@ cd src
 make clean
 make -j
 ls *.img
-cd ..

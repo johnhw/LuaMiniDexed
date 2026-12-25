@@ -22,7 +22,7 @@ jobs:
           submodules: recursive
 
       - name: Get specific commits of git submodules
-        run: sh -ex ./submod.sh
+        run: bash -ex tools/submod.sh
 
       - name: Run the host tests
         run: tests/test.sh --host
@@ -43,7 +43,7 @@ jobs:
         run: echo "git_info=$(date +%Y-%m-%d)-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
 
       - name: Get specific commits of git submodules
-        run: sh -ex ./submod.sh
+        run: bash -ex tools/submod.sh
 
       - name: Create sdcard directory
         run: mkdir -p ./sdcard/
@@ -59,21 +59,21 @@ jobs:
         run: |
           set -ex
           export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=5 bash -ex build.sh
+          RPI=5 bash -ex tools/build.sh
           cp ./src/kernel*.img ./sdcard/
 
       - name: Build for Raspberry Pi 4 (64-bit)
         run: |
           set -ex
           export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=4 bash -ex build.sh
+          RPI=4 bash -ex tools/build.sh
           cp ./src/kernel*.img ./sdcard/
 
       - name: Build for Raspberry Pi 3 (64-bit)
         run: |
           set -ex
           export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=3 bash -ex build.sh
+          RPI=3 bash -ex tools/build.sh
           cp ./src/kernel*.img ./sdcard/
 
       - name: Prepare SD card content for 64-bit
@@ -105,7 +105,7 @@ jobs:
         run: echo "GIT_INFO=$(date +%Y-%m-%d)-$(git rev-parse --short HEAD)" >> $GITHUB_ENV
 
       - name: Get specific commits of git submodules
-        run: sh -ex ./submod.sh
+        run: bash -ex tools/submod.sh
 
       - name: Create sdcard directory
         run: mkdir -p ./sdcard/
@@ -124,14 +124,14 @@ jobs:
         run: |
           set -ex
           export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=2 bash -ex build.sh
+          RPI=2 bash -ex tools/build.sh
           cp ./src/kernel*.img ./sdcard/
 
       - name: Build for Raspberry Pi 1 (32-bit)
         run: |
           set -ex
           export PATH=$(readlink -f ./arm-*/bin/):$PATH
-          RPI=1 bash -ex build.sh
+          RPI=1 bash -ex tools/build.sh
           cp ./src/kernel*.img ./sdcard/
 
       - name: Upload 32-bit artifacts

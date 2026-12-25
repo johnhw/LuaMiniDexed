@@ -103,7 +103,7 @@ CLuaEngine *CLuaEngine::s_pThis = 0;
 // heap); LimitedAlloc counts the bytes, as the heap's block sizes round
 // them up, and refuses to grow past the limit. A block bigger than the
 // heap's largest size is refused too: freed, it would be lost for good
-// (Circle's heap; build.sh sets the sizes).
+// (Circle's heap; tools/circle-build.sh sets the sizes).
 static const size_t MemoryReserve = 64 * 1024 * 1024;	// the heap kept for C++
 static const size_t MinMemoryLimit = 32 * 1024 * 1024;
 static const size_t s_BlockSizes[] = { HEAP_BLOCK_BUCKET_SIZES };

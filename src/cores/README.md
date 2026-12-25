@@ -5,7 +5,7 @@ matrix, the mixer and effects, menus, screens, files, network, recording) is the
 the same for every core. A core is a folder here, chosen when the kernel is built:
 
 ```
-SYNTH_CORE=square qemu/build.sh      # or build.sh, make: the default is dexed
+SYNTH_CORE=square qemu/build.sh      # or tools/build.sh, make: the default is dexed
 ```
 
 | Core | What |

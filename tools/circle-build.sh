@@ -1,6 +1,6 @@
-# circle-build.sh: sourced by build.sh and qemu/build.sh (at the top of the
-# repository, with set -e and the toolchain on PATH): circle-stdlib with
-# MiniDexed's changes and options. Sets CIRCLE_OPTIONS (every model's); then:
+# tools/circle-build.sh: sourced by tools/build.sh, qemu/build.sh and
+# tools/submod.sh (bash, at the top of the repository, with set -e and the
+# toolchain on PATH): circle-stdlib with MiniDexed's changes and options. Sets CIRCLE_OPTIONS (every model's); then:
 #
 #   build_circle ARGS...      applies the patches, configures circle-stdlib
 #                             with ARGS and CIRCLE_OPTIONS, builds it and

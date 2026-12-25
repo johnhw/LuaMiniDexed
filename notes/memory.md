@@ -6,7 +6,7 @@ may be shorter than asked, and a soundfont may not load. Notes, the menus, a sav
 ## The split
 
 Circle's heap (`lib/heapallocator.cpp`) hands out memory from its start upwards. A block given back
-waits in a list for its own size, and one over the largest size (16 MB, `build.sh`) is lost.
+waits in a list for its own size, and one over the largest size (16 MB, `tools/circle-build.sh`) is lost.
 So large blocks do not belong in it. As the kernel starts, once the synth is made, `CKernel::SplitMemory` takes
 all but 256 MB of it in one block, and never gives it back. Nothing in Circle had to change.
 
