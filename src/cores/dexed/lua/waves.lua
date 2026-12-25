@@ -260,7 +260,7 @@ function M.table_slot(w, p1, p2, tg, op, second, keep)
 end
 
 -- Sets the table an operator plays from its extension (ExtSize bytes at
--- ext): its wave's, if that is a table wave; else none. synth.lua calls
+-- ext): its wave's, if that is a table wave; else none. dx7store.lua calls
 -- this whenever it sets an extension.
 function M.assign(tg, op, ext)
   local native, voices = natives(), require "voices"

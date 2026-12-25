@@ -163,10 +163,10 @@ function M.run(log)
   -- a voice with every operator on each wave plays
   local saved = ffi.new("uint8_t[156]")
   N.md_tg_voice_get(1, saved)
-  local ext = ffi.new("uint8_t[9]")
+  local ext = ffi.new("uint8_t[13]")
   for w = 0, 11 do
     ext[0], ext[1], ext[2] = w, w >= 8 and 70 or 0, w == 11 and 50 or 0
-    for op = 1, 6 do N.md_tg_op_ext_set(1, op, ext) end
+    for op = 1, 6 do synth.op_ext(1, op, ext) end
     N.md_tg_control(1, 3, 0)    -- panic
     N.md_tg_keydown(1, 60, 100)
     wait_ms(30)
@@ -186,7 +186,7 @@ function M.run(log)
   -- amount unchanged
   local curves = require "curves"
   ext[0], ext[1], ext[2] = 8, 40, 0
-  N.md_tg_op_ext_set(1, 3, ext)
+  synth.op_ext(1, 3, ext)
   local id = curves.Targets["op3.amount"]
   check(id ~= nil and curves.TargetInfo[id].per_tg and curves.TargetInfo[id].min == -99
         and curves.TargetInfo[id].max == 99, "op3.amount: a curve target, -99 to 99")

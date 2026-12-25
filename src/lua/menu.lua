@@ -581,7 +581,7 @@ local function part_getter(tg, prefix)
       path = prefix .. name
       paths[name] = path
     end
-    return S.voice_get(tg, path)
+    return S.voice_number(tg, path)
   end
 end
 

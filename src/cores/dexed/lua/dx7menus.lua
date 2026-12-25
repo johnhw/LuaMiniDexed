@@ -1,5 +1,6 @@
--- dx7menus.lua (the core dexed): the menus of the DX7's voice, and of the TG's
--- filter, overdrive and compressor, in menu/layout.lua.
+-- dx7menus.lua (the core dexed): how the DX7's values show, and the menus of the TG's
+-- filter, overdrive and compressor, in menu/layout.lua. (The voice editor's menus are made
+-- from core.lua, by synthcore.lua.)
 
 local voices = require "voices"
 local waves = require "waves"
@@ -11,7 +12,8 @@ return function(M)
   local names, choice = M.names, M.choice
   local to_note = util.note_name
 
-  -- the voice parameters' formats (voices.lua's fields name them)
+  -- the voice parameters' formats (voices.lua's fields name them): of a parameter's number,
+  -- as core.lua has it
   F.algorithm = function(v)               -- (33-128: a script's, with its name)
     local name = v > 32 and package.loaded.algorithms and package.loaded.algorithms.name(v)
     return name and ("%d %s"):format(v, name) or tostring(v)
@@ -20,9 +22,9 @@ return function(M)
   F.breakpoint = function(v) return to_note(v + 21) end        -- (0: A-1)
   F.curve = choice(voices.Curves, 1)
   F.osc_mode = names { "Ratio", "Fixed" }
-  F.op_wave = function(i)                 -- (by its place in the list)
-    local w = waves.List[i]
-    return w and (w.label or tostring(w.id)) or tostring(i)
+  F.op_wave = function(i)                 -- (by its place in the list, from 0)
+    local w = waves.List[i + 1]
+    return w and w.label or "?"
   end
   F.freq_system = names { "DX7", "TX81Z Ratio", "TX81Z Fixed" }
   F.eg_shift = names { "Off", "48dB", "24dB", "12dB" }
@@ -59,7 +61,7 @@ return function(M)
   local wave_params = setmetatable({}, { __mode = "k" })  -- [a wave's parameter] = its p
   local function wave_param(slot)
     return function(p, _, _, get)
-      local prm = waves.param(waves.find(get "wave"), slot)
+      local prm = waves.param(waves.List[get "wave" + 1], slot)
       if not prm then return p end
       local wp = wave_params[prm]
       if not wp then
@@ -77,16 +79,15 @@ return function(M)
   Looks["compressor.ratio"] = { format = F.ratio }
   Looks["compressor.attack"] = { format = F.ms }
   Looks["compressor.release"] = { step = 10, format = F.ms }
-  Looks["op.wave"] = {                       -- (stepped through waves.List: scripts may add some)
-    range = function(p)
-      p.min, p.max = 1, #waves.List
-      return p
-    end,
-    to_number = function(id) return waves.index_of(id) or 1 end,
-    from_number = function(i) return waves.List[i] and waves.List[i].name end,
-  }
-  Looks["op.p1"] = { range = wave_param(1) }
-  Looks["op.p2"] = { range = wave_param(2) }
+  -- (a voice's parameters: as voices.lua's rows say)
+  local function format(name, f)
+    local look = Looks[name] or {}
+    Looks[name], look.format = look, F[f.format]
+  end
+  for name, f in pairs(voices.VoiceField) do format("voice." .. name, f) end
+  for name, f in pairs(voices.OpField) do format("op." .. name, f) end
+  Looks["op.p1"].range = wave_param(1)
+  Looks["op.p2"].range = wave_param(2)
 
   -- Voice names that mean an empty slot (the program steps pass over them)
   M.EmptyVoices = {
@@ -110,22 +111,8 @@ return function(M)
     { "On", "enabled" }, { "Pre-gain", "pre_gain" }, { "Threshold", "threshold" },
     { "Ratio", "ratio" }, { "Attack", "attack" }, { "Release", "release" },
   }
-  -- (the voice editor's names are voices.lua's fields')
-  Menus.edit_voice = { prefix = "tg{tg}.voice.",
-    { "OP1", menu = "operator", param = 1 }, { "OP2", menu = "operator", param = 2 },
-    { "OP3", menu = "operator", param = 3 }, { "OP4", menu = "operator", param = 4 },
-    { "OP5", menu = "operator", param = 5 }, { "OP6", menu = "operator", param = 6 },
-    "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2", "pitch_eg.rate3", "pitch_eg.rate4",
-    "pitch_eg.level1", "pitch_eg.level2", "pitch_eg.level3", "pitch_eg.level4", "osc_sync",
-    "lfo.speed", "lfo.delay", "lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave",
-    "pitch_mod_sens", "transpose", "random_pitch", "pitch_eg_range", "pitch_eg_velocity",
-    { "Name", "@text", "voice_name" }, { "Store", "@store" }, { "Randomize", "@randomize", "voice" },
-  }
-  Menus.operator = { part = "OP%d", prefix = "tg{tg}.op{op}.",
-    "level", "wave", "p1", "p2", "amount_velocity", "coarse", "fine", "detune", "mode",
-    "tx81z.mode", "tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "key_curve",
-    "rate1", "rate2", "rate3", "rate4", "level1", "level2", "level3", "level4", "breakpoint",
-    "left_depth", "right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",
-    "velocity_sens", "on",
-  }
+  -- (its voice editor is lua-1.6's: a new voice is INIT VOICE, in no bank's place)
+  for i, item in ipairs(Menus.edit_voice) do
+    if item[3] == "init" then table.remove(Menus.edit_voice, i) break end
+  end
 end

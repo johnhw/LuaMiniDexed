@@ -41,14 +41,17 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 -- Its fields; and those that are planned, but that this host does nothing with yet
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
   uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table",
-  code = "string" }
-local Planned = { live = 1, settings = 1 }
+  live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number" }
+local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1, list = 1, size = 1 }
-local GroupFields = { group = 1, count = 1, label = 1 }
+  init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1 }
+local GroupFields = { group = 1, count = 1, label = 1, menu = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }
 local Moves = { audio = 1, step = 1, no = 1 }
+-- The one core whose names lua-1.6 had, with no "voice." or "NAME." before them, and no
+-- table of its own in a file (bare). A closed list: files have them
+local Bare = { dexed = true }
 M.Uses = { pitch_bend = 1, portamento = 1, mono = 1, detune = 1, tuning = 1, sustain = 1, sostenuto = 1,
   hold = 1, note_gain = 1, note_pitch = 1 }
 -- What a controller (the mod wheel, foot, breath, pressure) may move: each has a switch for
@@ -96,11 +99,11 @@ end
 function M.names(spec)
   local names = {}
   for _, p in ipairs((M.params(spec.voice))) do names[#names + 1] = p.path end
-  for _, row in ipairs(spec.tg or {}) do names[#names + 1] = row[1] end
+  for _, row in ipairs(not spec.bare and spec.tg or {}) do names[#names + 1] = row[1] end
   return names
 end
 
--- A row's mistakes, said by bad(where, what); count: how many its group has, if it says
+-- A row's mistakes, said by bad(where, what); count: how many its group has, if it has one
 local function check_row(row, count, bad)
   local path, kind, default = row[1], row[2], row[3]
   if type(path) ~= "string" or not path:match("^[a-z][a-z0-9_.]*$") or path:match("%.%.") or path:match("%.$") then
@@ -137,40 +140,18 @@ local function check_row(row, count, bad)
   end
   if row.move ~= nil and not Moves[row.move] then bad(path, "move: audio, step or no") end
   if row.move == "audio" and not number then bad(path, "only a number moves at audio rate") end
+  if row.affects ~= nil and not (row.affects == true and count) then
+    bad(path, "affects: true, in a group with a count")
+  end
   if row.step ~= nil and not (number and finite(row.step) and row.step > 0) then bad(path, "step: a number above 0") end
 end
 
-function M.check(spec)
-  local errors = {}
-  local function bad(where, what) errors[#errors + 1] = where .. ": " .. what end
-  if type(spec) ~= "table" then return { "not a table" } end
-  for k, v in pairs(spec) do
-    if Planned[k] then bad(k, "the host does nothing with it yet")
-    elseif not Fields[k] then bad(tostring(k), "not a field of a description")
-    elseif type(v) ~= Fields[k] then bad(k, "a " .. Fields[k]) end
-  end
-  for _, k in ipairs { "name", "name_size", "voice", "banks" } do
-    if spec[k] == nil then bad(k, "missing") end
-  end
-  if #errors > 0 then return errors end
-  if not spec.name:match("^[a-z][a-z0-9_]*$") then bad("name", "small letters, digits and _") end
-  if spec.code and not spec.code:match("^[a-z][a-z0-9_]*$") then bad("code", "a module's name") end
-  if not whole(spec.name_size) or spec.name_size < 1 then bad("name_size", "a whole number above 0") end
-  for _, use in ipairs(spec.uses or {}) do
-    if not M.Uses[use] then bad("uses", "the host has no " .. tostring(use)) end
-  end
-
-  for k, label in pairs(spec.controllers or {}) do
-    local known = false
-    for _, what in ipairs(M.Moved) do known = known or what == k end
-    if not known then bad("controllers", "pitch, amplitude or eg_bias, not " .. tostring(k)) end
-    if type(label) ~= "string" then bad("controllers", tostring(k) .. ": what it moves, a text") end
-  end
-
+-- The mistakes of a list of rows and groups; whose: "voice" or "live"
+local function check_rows(rows, whose, bad)
   local named = {}
-  for _, row in ipairs(spec.voice) do
+  for _, row in ipairs(rows) do
     if type(row) ~= "table" then
-      bad("voice", "a row is a table")
+      bad(whose, "a row is a table")
     elseif row.group then
       local group = tostring(row.group)
       if named[group] then bad(group, "a group there twice") end
@@ -179,7 +160,9 @@ function M.check(spec)
         if type(k) == "string" and not GroupFields[k] then bad(group, "no field " .. k) end
       end
       if not group:match("^[a-z][a-z_]*$") then bad(group, "a group's name is small letters and _") end
-      if row.label ~= nil and type(row.label) ~= "string" then bad(group, "label: a text") end
+      for _, k in ipairs { "label", "menu" } do
+        if row[k] ~= nil and type(row[k]) ~= "string" then bad(group, k .. ": a text") end
+      end
       if row.count ~= nil and (not whole(row.count) or row.count < 1 or row.count > 128) then
         bad(group, "count: 1 to 128, or none")
       elseif #row == 0 then
@@ -197,6 +180,44 @@ function M.check(spec)
       check_row(row, nil, bad)
     end
   end
+end
+
+function M.check(spec)
+  local errors = {}
+  local function bad(where, what) errors[#errors + 1] = where .. ": " .. what end
+  if type(spec) ~= "table" then return { "not a table" } end
+  for k, v in pairs(spec) do
+    if Planned[k] then bad(k, "the host does nothing with it yet")
+    elseif not Fields[k] then bad(tostring(k), "not a field of a description")
+    elseif type(v) ~= Fields[k] then bad(k, "a " .. Fields[k]) end
+  end
+  for _, k in ipairs { "name", "name_size", "voice" } do
+    if spec[k] == nil then bad(k, "missing") end
+  end
+  if #errors > 0 then return errors end
+  if not spec.name:match("^[a-z][a-z0-9_]*$") then bad("name", "small letters, digits and _") end
+  if spec.code and not spec.code:match("^[a-z][a-z0-9_]*$") then bad("code", "a module's name") end
+  for _, k in ipairs { "name_size", "per_bank", "max_bank" } do
+    if spec[k] and (not whole(spec[k]) or spec[k] < 1) then bad(k, "a whole number above 0") end
+  end
+  if spec.per_bank and spec.per_bank > M.MostVoices then bad("per_bank", ("%d at most"):format(M.MostVoices)) end
+  if spec.bare and not Bare[spec.name] then bad("bare", "only a core that lua-1.6 had") end
+  if (spec.per_bank or spec.max_bank or spec.live or not spec.banks) and not spec.code then
+    bad("code", "missing: banks that are not here, and live, are code's")
+  end
+  for _, use in ipairs(spec.uses or {}) do
+    if not M.Uses[use] then bad("uses", "the host has no " .. tostring(use)) end
+  end
+
+  for k, label in pairs(spec.controllers or {}) do
+    local known = false
+    for _, what in ipairs(M.Moved) do known = known or what == k end
+    if not known then bad("controllers", "pitch, amplitude or eg_bias, not " .. tostring(k)) end
+    if type(label) ~= "string" then bad("controllers", tostring(k) .. ": what it moves, a text") end
+  end
+
+  check_rows(spec.voice, "voice", bad)
+  check_rows(spec.live or {}, "live", bad)
   if #errors > 0 then return errors end
 
   -- each path is there once, and is not a group's name too
@@ -209,16 +230,24 @@ function M.check(spec)
   end
   for _, p in ipairs(list) do
     if p.row.list and not spec.code then bad(p.path, "its list is in code, and there is none") end
+    if p.row.after then bad(p.path, "after: only a TG's setting has it") end
     if groups[p.path] then bad(p.path, "a value, and a group too: " .. groups[p.path]) end
     if M.Reserved[p.path:match("^[^.]+")] then bad(p.path, "a reserved name") end
   end
 
+  for _, p in ipairs((M.params(spec.live or {}))) do
+    if seen[p.path] or groups[p.path] then bad(p.path, "there twice") end
+    if p.row[2] ~= "number" and p.row[2] ~= "real" then bad(p.path, "live: a number") end
+    seen[p.path] = true
+  end
+
   -- a TG's own settings: beside the voice in a file, and one set of names in the C++
+  -- (bare: among the host's, and TG parameters of the C++'s: coreparams.h)
   for _, row in ipairs(spec.tg or {}) do
     local path = type(row) == "table" and tostring(row[1])
     if not path then
       bad("tg", "a row is a table")
-    elseif path:find(".", 1, true) or row.group then
+    elseif row.group or path:find(".", 1, true) and not spec.bare then
       bad(path, "a TG's setting has a plain name, and no group")
     elseif seen[path] or groups[path] then
       bad(path, "there twice")
@@ -227,6 +256,7 @@ function M.check(spec)
     else
       check_row(row, nil, bad)
       if row.init ~= nil then bad(path, "a TG's setting has no init") end
+      if row.after ~= nil and not (spec.bare and type(row.after) == "string") then bad(path, "after: a host's setting, of bare ones") end
       if row[2] == "string" then bad(path, "a TG's setting is no string yet") end
     end
     if path then seen[path] = true end
@@ -235,10 +265,10 @@ function M.check(spec)
   for cc, target in pairs(spec.cc or {}) do
     local path = type(target) == "string" and target:match("^voice%.(.+)$")
     if not whole(cc) or cc < 0 or cc > 119 then bad("cc " .. tostring(cc), "a CC is 0 to 119") end
-    if not (path and by[path]) then bad("cc " .. tostring(cc), "no parameter " .. tostring(target)) end
+    if not (path and by[path] or spec.bare and seen[target]) then bad("cc " .. tostring(cc), "no parameter " .. tostring(target)) end
   end
-  if #spec.banks == 0 then bad("banks", "one at least") end
-  for b, bank in ipairs(spec.banks) do
+  if spec.banks and #spec.banks == 0 then bad("banks", "one at least") end
+  for b, bank in ipairs(spec.banks or {}) do
     local where = "bank " .. b
     if type(bank.name) ~= "string" or type(bank.voices) ~= "table" or #bank.voices == 0 then
       bad(where, "a name, and voices")

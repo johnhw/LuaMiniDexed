@@ -216,7 +216,7 @@ M.schema = {
                                                                 end), min = 0 },
   { "engine.oversampling",              "number", nil,          "the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32 },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
-  { "synth.params",                     "core_params", NONE,    "the parameters your way: { width = { label = \"Duty\", init = 20, min = 5, max = 60, step = 5, hide = true } } (not the DX7's yet)" },
+  { "synth.params",                     "core_params", NONE,    "the parameters your way: { width = { label = \"Duty\", init = 20, min = 5, max = 60, step = 5, hide = true } }" },
 
   -- (the effects' rows: below, from fxparams.lua)
 

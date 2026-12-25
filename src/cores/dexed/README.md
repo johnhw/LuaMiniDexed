@@ -11,16 +11,23 @@ and what was added to it (`notes/synth.md`, `notes/waves.md`).
 
 ## Its Lua modules
 
-`core` is what the host uses (`../README.md`). The others are the DX7's own, and scripts may use
-those marked **S**.
+`core` is the description, as every core has one (`../README.md`), and `dx7` the parts that are not data. Their
+form is lua-1.6's in all that leaves the Pi: names, files, banks, SysEx, and what scripts call. Scripts may use the
+modules marked **S**.
+
+A TG's voice is Lua's (`dx7store`): the DX7's 156 bytes and the operators' extension. The engine is told of each
+change and not asked, so whatever changes a voice goes through `synth`: a script that calls the natives
+(`md_tg_voice_write`, `md_tg_op_ext_set`) is heard, but not saved. The test `dx7store` compares the two after anything that
+can be done to a voice.
 
 | Module | What it does |
 |---|---|
-| `core` | the core, for the rest of the Lua: its settings, and its parts in the host's modules |
-| `dx7voice` | the voice of each TG: loading, changing, parameters by path, banks, key curves (in `synth`) |
+| `core` | the description: the voice's 214 parameters, the TG's 14, what a curve moves |
+| `dx7` | what is not data: a voice in a performance file, the list of the waves, and which module has each other part |
+| `dx7store` | what a voice is: its bytes, a parameter's place in them, and the engine told of a change |
+| `dx7voice` | the voice banks, and what scripts have in `synth`: a voice as bytes, waves, key curves, SysEx as bytes |
 | `dx7sysex` | Yamaha's voice, bank and parameter SysEx, the TX816's, the operators' extension's (in `midi`) |
-| `dx7menus` | the voice editor's menus, and the filter's, overdrive's and compressor's (in `menu/layout`) |
-| `dx7targets` | the voice's parameters, and operators' amounts and levels, as targets (in `targets`) |
+| `dx7menus` | how the voice's values show, and the filter's, overdrive's and compressor's menus (in `menu/layout`) |
 | `patch` **S** | DX7 voices as Lua tables, and back to the DX7's bytes |
 | `voices` **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |
 | `voices_rom` | The built-in voice bank (ROM1A), unpacked |

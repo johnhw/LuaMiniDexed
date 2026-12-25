@@ -5,7 +5,7 @@
 #     and names no class of Synth_Dexed's;
 #   - the host's Lua requires no module of a core's but core, and knows no operators;
 #   - each core has the files, and gives the functions, that the host uses; its
-#     description is right (tools/corecheck.lua), and has the square's C++'s names;
+#     description is right (tools/corecheck.lua), and the square's has the square's C++'s names;
 #   - the patch editor's modules import only core.js of site/js/core/;
 #   - the core square's sound (cores-test.cpp): pitch, envelope, pedals, panic.
 # Needs g++ and a host LuaJIT.
@@ -36,7 +36,7 @@ for c in cores/*/; do
 	package.path = "lua/?.lua;" .. arg[1] .. "/lua/?.lua;" .. package.path
 	local core, bad = require "synthcore", false
 	for name, kind in pairs { Name = "string", NameSize = "number", MaxBank = "number", PerBank = "number",
-		TGRows = "table", check = "table", StateKeys = "table", CC = "table", VoiceKeys = "table", read_tg = "function",
+		TGRows = "table", check = "table", CC = "table", VoiceKeys = "table", read_tg = "function",
 		write_tg = "function", json_voice = "function", voice = "function", sysex = "function",
 		menus = "function", voice_target = "function", engine_target = "function" } do
 		if type(core[name]) ~= kind then print(("FAILED: %s: %s is not a %s"):format(arg[1], name, kind)) bad = true end
@@ -46,6 +46,7 @@ for c in cores/*/; do
 	require "perffile"			-- (its rows go in)
 	os.exit(bad and 1 or 0)
 LUA
+	"$LUAJIT" "$REPO/tools/corecheck.lua" . "${c#cores/}" || bad "$c: its description"
 done
 # (comments aside: they may take an operator as their example)
 grep -nE "op%d|in_operator|[\"']OP[%\"']|\{op\}" lua/*.lua lua/menu/*.lua | grep -vE "^[^:]*:[0-9]+: *--" && bad "the host knows operators"

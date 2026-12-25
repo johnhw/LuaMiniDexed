@@ -100,7 +100,7 @@ function M.run(log)
   check(got.name == "TEST BELL" and got.algorithm == 5 and got.ops[2].detune == -3
         and got.ops[2].left_curve == "+exp" and got.lfo.wave == "sine" and got.transpose == 12,
         "get: as set")
-  check(synth.tg_state(1).op_mask == 0x3F - 16, "set: OP2 off in the TG")
+  check(synth.get(1, "ops_on") == 0x3F - 16, "set: OP2 off in the TG")
 
   for _, case in ipairs {
     { { algorithm = 129 }, "algorithm" }, { { ops = { { level = 100 } } }, "ops[1].level" },

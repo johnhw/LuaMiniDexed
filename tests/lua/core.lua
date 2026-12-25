@@ -38,20 +38,18 @@ function M.run(log)
       log(("FAILED %s: %s"):format(what, tostring(more)))
     end
   end
-  -- whether the core says that it obeys a control (core.lua's uses; the old form: all)
+  -- whether the core says that it obeys a control (core.lua's uses)
   local function uses(control)
-    if not core.spec then return true end
     for _, x in ipairs(core.spec.uses or {}) do if x == control then return true end end
     return false
   end
   local function sounding() return (S.voice_count(1)) end
   -- the voice's parameters, as the voice editor's menus name them: "tg1.voice.osc2.width"
-  -- (the old form's operators are left out: some set others, and have tests of their own)
   local paths = {}
   local function walk(list, n)
     for _, x in ipairs(list) do
       local it = type(x) == "table" and x or { nil, x }
-      if it.menu and core.spec then walk(layout.Menus[it.menu], it.param)
+      if it.menu then walk(layout.Menus[it.menu], it.param)
       elseif it[2] and not it[2]:match("^@") then
         paths[#paths + 1] = (list.prefix .. it[2]):gsub("{(%w+)}", function(k) return k == "tg" and 1 or n end)
       end
@@ -146,6 +144,7 @@ function M.run(log)
   check(#paths > 0 and not bad, "the voice's parameters", bad)
 
   -- the voice, copied and kept
+  S.load_bank_voice(1, 1, 1)            -- (some parameters set others too)
   local before, copy = S.voice_hash(1), S.voice_copy(1)
   local t
   for _, path in ipairs(paths) do       -- (a list of files may have one)
@@ -196,7 +195,8 @@ function M.run(log)
   for name in pairs(curves.Targets) do
     if not host[name] then
       local c = targets.find("tg1." .. name)
-      if not c or not c.curve or c.min >= c.max or c.get(1) ~= 0 then bad = name end
+      local info = curves.TargetInfo[curves.Targets[name]]
+      if not c or not c.curve or c.min ~= info.min or c.max ~= info.max or c.get(1) ~= 0 then bad = name end
     end
   end
   check(not bad, "its curve targets", bad)

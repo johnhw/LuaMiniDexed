@@ -195,8 +195,21 @@ warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
 long and logs the temperature and clock each minute.
 
 
-`synth.params` is for a synth core other than the DX7's (`src/cores/README.md`): the names, limits and
-starting values of its voice's parameters, your way. The DX7's do not take it yet. It is read at boot.
+`synth.params` has the voice's parameters your way: what the menus call them, how far knobs, menus and CCs
+reach, how they step, and what `synth.voice_init(tg)` starts a new voice with. It is read at boot.
+
+```lua
+synth.params = {
+  ["op.level"] = { label = "Volume", init = 90 },   -- each operator's
+  ["op.key_curve"] = { hide = true },               -- not in the menus
+  ["op.coarse"] = { max = 8 },                      -- a voice with more keeps it
+  algorithm = { init = 5 },
+  ["lfo.speed"] = { step = 5 },
+}
+```
+
+The names are those of the menus' targets, an operator's as `op.NAME`. Nothing here changes a voice that is loaded,
+or what a file means. A value that is wrong is left out and shown in Problems.
 
 ### Oversampling
 

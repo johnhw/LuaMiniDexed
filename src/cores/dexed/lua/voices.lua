@@ -96,12 +96,11 @@ do
 end
 M.Max = maxes                   -- [i] = the largest value of unpacked byte i
 
--- The voice's parameters, one row each, for patch.lua's tables, the menus,
--- the targets ("tg1.voice.algorithm", "tg1.op3.level": targets.lua) and
--- MIDI learn: { name, offset, label, kind = , format = , random = }
+-- The voice's parameters as bytes, one row each, for patch.lua's tables, dx7store.lua and
+-- the menus' formats: { name, offset, kind = , format = , random = }. (Their ranges, defaults
+-- and labels: core.lua)
 --   offset  the byte: an operator's within its OpSize bytes (M.OpEnable:
 --           its bit of the operators on), the voice's own in the voice
---   label   the menus' name
 --   kind    how patch.lua's tables have it: nil a number (0 to M.Max);
 --           "bool"; "wave", "curve", "mode": a name; "detune": -7..7
 --           (kept 0..14); "plus1": from 1; "transpose": -24..24 (kept
@@ -111,51 +110,51 @@ M.Max = maxes                   -- [i] = the largest value of unpacked byte i
 --   random  the menus' Randomize: { lo, hi }, a value, or fn(random)
 M.OpEnable = M.OpSize           -- (past an operator's bytes)
 M.OpFields = {
-  { "rate1", 0, "EG Rate 1", kind = "eg", random = { 20, 99 } },
-  { "rate2", 1, "EG Rate 2", kind = "eg", random = { 20, 99 } },
-  { "rate3", 2, "EG Rate 3", kind = "eg", random = { 20, 99 } },
-  { "rate4", 3, "EG Rate 4", kind = "eg", random = { 20, 99 } },
-  { "level1", 4, "EG Level 1", kind = "eg", random = { 40, 99 } },
-  { "level2", 5, "EG Level 2", kind = "eg", random = { 40, 99 } },
-  { "level3", 6, "EG Level 3", kind = "eg", random = { 40, 99 } },
-  { "level4", 7, "EG Level 4", kind = "eg", random = 0 },
-  { "breakpoint", 8, "Break Point", format = "breakpoint", random = { 0, 99 } },
-  { "left_depth", 9, "L Key Depth", random = { 0, 40 } },
-  { "right_depth", 10, "R Key Depth", random = { 0, 40 } },
-  { "left_curve", 11, "L Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
-  { "right_curve", 12, "R Key Scale", kind = "curve", format = "curve", random = { 0, 3 } },
-  { "rate_scaling", 13, "Rate Scaling", random = { 0, 4 } },
-  { "amp_mod_sens", 14, "A Mod Sens.", random = { 0, 1 } },
-  { "velocity_sens", 15, "K Vel. Sens.", random = { 0, 5 } },
-  { "level", 16, "Output Level", random = { 60, 99 } },
-  { "mode", 17, "Osc Mode", kind = "mode", format = "osc_mode",
+  { "rate1", 0, kind = "eg", random = { 20, 99 } },
+  { "rate2", 1, kind = "eg", random = { 20, 99 } },
+  { "rate3", 2, kind = "eg", random = { 20, 99 } },
+  { "rate4", 3, kind = "eg", random = { 20, 99 } },
+  { "level1", 4, kind = "eg", random = { 40, 99 } },
+  { "level2", 5, kind = "eg", random = { 40, 99 } },
+  { "level3", 6, kind = "eg", random = { 40, 99 } },
+  { "level4", 7, kind = "eg", random = 0 },
+  { "breakpoint", 8, format = "breakpoint", random = { 0, 99 } },
+  { "left_depth", 9, random = { 0, 40 } },
+  { "right_depth", 10, random = { 0, 40 } },
+  { "left_curve", 11, kind = "curve", format = "curve", random = { 0, 3 } },
+  { "right_curve", 12, kind = "curve", format = "curve", random = { 0, 3 } },
+  { "rate_scaling", 13, random = { 0, 4 } },
+  { "amp_mod_sens", 14, random = { 0, 1 } },
+  { "velocity_sens", 15, random = { 0, 5 } },
+  { "level", 16, random = { 60, 99 } },
+  { "mode", 17, kind = "mode", format = "osc_mode",
     random = function(r) return r(1, 10) == 1 and 1 or 0 end },         -- mostly ratio
-  { "coarse", 18, "Freq Coarse", format = "op_coarse", random = { 0, 8 } },
-  { "fine", 19, "Freq Fine", format = "op_fine",
+  { "coarse", 18, format = "op_coarse", random = { 0, 8 } },
+  { "fine", 19, format = "op_fine",
     random = function(r) return r(1, 4) == 1 and r(0, 99) or 0 end },
-  { "detune", 20, "Osc Detune", kind = "detune", format = "detune", random = { 4, 10 } },
-  { "on", M.OpEnable, "Enable", kind = "on", format = "on_off", random = 1 },
+  { "detune", 20, kind = "detune", format = "detune", random = { 4, 10 } },
+  { "on", M.OpEnable, kind = "on", format = "on_off", random = 1 },
 }
 M.VoiceFields = {
-  { "pitch_eg.rate1", 126, "P EG Rate 1", kind = "eg", random = 99 },   -- (the pitch EG flat)
-  { "pitch_eg.rate2", 127, "P EG Rate 2", kind = "eg", random = 99 },
-  { "pitch_eg.rate3", 128, "P EG Rate 3", kind = "eg", random = 99 },
-  { "pitch_eg.rate4", 129, "P EG Rate 4", kind = "eg", random = 99 },
-  { "pitch_eg.level1", 130, "P EG Level 1", kind = "eg", random = 50 },
-  { "pitch_eg.level2", 131, "P EG Level 2", kind = "eg", random = 50 },
-  { "pitch_eg.level3", 132, "P EG Level 3", kind = "eg", random = 50 },
-  { "pitch_eg.level4", 133, "P EG Level 4", kind = "eg", random = 50 },
-  { "algorithm", M.Algorithm, "Algorithm", kind = "plus1", format = "algorithm" },
-  { "feedback", M.Feedback, "Feedback" },
-  { "osc_sync", 136, "Osc Key Sync", kind = "bool", format = "on_off", random = 1 },
-  { "lfo.speed", 137, "LFO Speed", random = { 10, 50 } },
-  { "lfo.delay", 138, "LFO Delay", random = { 0, 40 } },
-  { "lfo.pitch_depth", 139, "LFO PMD", random = { 0, 10 } },
-  { "lfo.amp_depth", 140, "LFO AMD", random = { 0, 10 } },
-  { "lfo.sync", 141, "LFO Sync", kind = "bool", format = "on_off", random = 0 },
-  { "lfo.wave", 142, "LFO Wave", kind = "wave", format = "lfo_wave", random = { 0, 5 } },
-  { "pitch_mod_sens", 143, "P Mod Sens.", random = { 0, 3 } },
-  { "transpose", 144, "Transpose", kind = "transpose", format = "transpose", random = 24 },
+  { "pitch_eg.rate1", 126, kind = "eg", random = 99 },   -- (the pitch EG flat)
+  { "pitch_eg.rate2", 127, kind = "eg", random = 99 },
+  { "pitch_eg.rate3", 128, kind = "eg", random = 99 },
+  { "pitch_eg.rate4", 129, kind = "eg", random = 99 },
+  { "pitch_eg.level1", 130, kind = "eg", random = 50 },
+  { "pitch_eg.level2", 131, kind = "eg", random = 50 },
+  { "pitch_eg.level3", 132, kind = "eg", random = 50 },
+  { "pitch_eg.level4", 133, kind = "eg", random = 50 },
+  { "algorithm", M.Algorithm, kind = "plus1", format = "algorithm" },
+  { "feedback", M.Feedback },
+  { "osc_sync", 136, kind = "bool", format = "on_off", random = 1 },
+  { "lfo.speed", 137, random = { 10, 50 } },
+  { "lfo.delay", 138, random = { 0, 40 } },
+  { "lfo.pitch_depth", 139, random = { 0, 10 } },
+  { "lfo.amp_depth", 140, random = { 0, 10 } },
+  { "lfo.sync", 141, kind = "bool", format = "on_off", random = 0 },
+  { "lfo.wave", 142, kind = "wave", format = "lfo_wave", random = { 0, 5 } },
+  { "pitch_mod_sens", 143, random = { 0, 3 } },
+  { "transpose", 144, kind = "transpose", format = "transpose", random = 24 },
 }
 -- An operator's extension (notes/waves.md §5): ExtSize bytes per
 -- operator past the DX7's voice, kept by the engine (md_tg_op_ext_set), OP1
@@ -169,16 +168,16 @@ M.ExtVersion = 2                -- the format (SysEx and files say which): 1 had
                                 -- bytes 0-8 (read with the rest 0)
 M.ExtSizeV1 = 9
 M.ExtFields = {
-  { "wave", 0, "Wave", max = 127, format = "op_wave" },
-  { "p1", 1, "Wave P1", max = 99 },                       -- the wave's parameters (waves.lua: they
-  { "p2", 2, "Wave P2", max = 99 },                       -- have names, as voice tables give them)
-  { "amount_velocity", 3, "Amt Vel Sens", max = 7 },
-  { "tx81z.mode", 4, "Freq System", max = 2, format = "freq_system" },
-  { "tx81z.coarse", 5, "TX Coarse", max = 63, format = "tx81z_freq" },
-  { "tx81z.fine", 6, "TX Fine", max = 15, format = "tx81z_freq" },
-  { "tx81z.range", 7, "TX Range", max = 7, format = "tx81z_range" },
-  { "eg_shift", 8, "EG Shift", max = 3, format = "eg_shift" },
-  { "key_curve", 9, "Key Curve", max = 16, format = "key_curve" },     -- (version 2)
+  { "wave", 0, max = 127, format = "op_wave" },
+  { "p1", 1, max = 99 },                       -- the wave's parameters (waves.lua: they
+  { "p2", 2, max = 99 },                       -- have names, as voice tables give them)
+  { "amount_velocity", 3, max = 7 },
+  { "tx81z.mode", 4, max = 2, format = "freq_system" },
+  { "tx81z.coarse", 5, max = 63, format = "tx81z_freq" },
+  { "tx81z.fine", 6, max = 15, format = "tx81z_freq" },
+  { "tx81z.range", 7, max = 7, format = "tx81z_range" },
+  { "eg_shift", 8, max = 3, format = "eg_shift" },
+  { "key_curve", 9, max = 16, format = "key_curve" },     -- (version 2)
 }
 -- The voice's own fields in the extension (version 2): in OP1's block (the
 -- other operators' bytes there stay 0, unused). Rows as VoiceFields', the
@@ -186,9 +185,9 @@ M.ExtFields = {
 -- table has them at its top (patch.lua), an extension's ops table in its
 -- [1]
 M.VoiceExtFields = {
-  { "random_pitch", 10, "Random Pitch", max = 7 },                     -- (TX802: 0-7)
-  { "pitch_eg_range", 11, "PEG Range", max = 3, format = "peg_range" },  -- (DX7II)
-  { "pitch_eg_velocity", 12, "PEG Vel Sw", max = 1, format = "on_off" },
+  { "random_pitch", 10, max = 7 },                     -- (TX802: 0-7)
+  { "pitch_eg_range", 11, max = 3, format = "peg_range" },  -- (DX7II)
+  { "pitch_eg_velocity", 12, max = 1, format = "on_off" },
 }
 -- The extension's fields by offset; M.ExtParam[slot]: a wave's parameter
 -- slot's (waves.lua: 1 or 2)

@@ -11,7 +11,7 @@ to do?** `open.md`.
 |---|---|
 | `design.md` | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | `divorce.md` | the synth core apart from the rest: what was found, the partition, decisions (how a core is written: `src/cores/README.md`) |
-| `core-spec.md` | a synth core described by one file of data (the DX7's is to come), so that cores and the host upgrade apart; what other plugin formats teach; what may never change |
+| `core-spec.md` | a synth core described by one file of data (all four are), so that cores and the host upgrade apart; what other plugin formats teach; what may never change |
 | `synth.md` | what the engine has beyond a DX7, and the design of what comes next |
 | `memory.md` | the memory in two parts, for large blocks and for the rest; what happens when one is full |
 | `engines.md` | the synth cores `sid` (reSID) and `sampler` (TinySoundFont): why those two, what they cost, how a font loads, what a damaged file does |

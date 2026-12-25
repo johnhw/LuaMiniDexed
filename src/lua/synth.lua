@@ -26,9 +26,9 @@
 --   synth.silence(tg)            every note of the TG cut at once
 --   each true, or nil and why
 --
--- What a voice is, how it is read and changed, and the banks, are the synth
--- core's: core.lua lists the functions it adds to this module (voice_get,
--- voice_set, voice_name, bank_valid, ...) and its own (the DX7's: dx7voice.lua).
+-- What a voice is, how it is read and changed, and the banks, are synthcore.lua's: it adds
+-- its functions to this module (voice_get, voice_set, voice_name, bank_valid, ...), and the
+-- synth core its own (the DX7's: dx7voice.lua).
 --
 -- What a TG's file has that is not understood (kept.lua; perffile.parse's lists), for
 -- a save to put back:
@@ -70,7 +70,7 @@ local Omni, Disabled = channels.Omni, channels.Disabled
 -- [tg] = { bank (1-16384), bank_msb (as MIDI bank select sets it), voice
 -- (1-32), channel, prev_channel, note_low, note_high, note_shift,
 -- note_every, note_offset, velocity_low, velocity_high, delay
--- (ms), the core's (core.StateKeys), and each engine parameter
+-- (ms), and each engine parameter
 -- that is a setting by its name ("pitch_bend.range"), in the engine's
 -- numbers }, for every TG (1 .. md_tg_max())
 local tgs = {}
@@ -104,7 +104,6 @@ local StateKeys = {
   velocity_low = "velocity_low", velocity_high = "velocity_high",
   delay = "delay_ms",
 }
-for key, path in pairs(core.StateKeys) do StateKeys[key] = path end
 
 local init_state                -- (below: M.params first)
 

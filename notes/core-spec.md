@@ -7,9 +7,9 @@ and C++ behind it, and a core or the host can be upgraded without the other.
 one they have, in `minidexed.lua`, and it must go on playing whatever they write there.
 
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
-comparison with the project's own goals (section 11). **Steps 1 to 5 of the order of work are built** (section 10): the
-description, its check and its files, its menus, and three cores with it: `square`, `sid` and `sampler`. What each core showed is in
-section 10 too. The DX7, the requests over MIDI and the merge are a plan. The review of the `divorce` branch that led here is at the end.
+comparison with the project's own goals (section 11). **Steps 1 to 6 of the order of work are built** (section 10): the
+description, its check and its files, its menus, and four cores with it: `square`, `sid`, `sampler` and the DX7's, `dexed`. What each core
+showed is in section 10 too. The requests over MIDI and the merge are a plan. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
 
@@ -132,9 +132,8 @@ name as the kernel starts (as `md_tg_param_info` is now). A test finds a name th
 is not shown for that core, in place of a menu that does nothing.
 
 **`code`** names a private module: a table of the parts that are not data, each optional. It may `require` the host's modules, as any script may: it is in the
-same commit as they are, and the tests find what breaks. The DX7 needs all of these, the square none:
-
-**Built** are `start`, `banks` (to read), `lists` and `looks`; the rest waits for the DX7. (`src/cores/README.md` has them as they are.)
+same commit as they are, and the tests find what breaks. This is what the plan had. **What was built** is in `src/cores/README.md`,
+and what became of each part here is in section 10, "What the DX7 showed".
 
 | Part | For |
 |---|---|
@@ -363,19 +362,19 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 **A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
 to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
 
-**Not tried:** `data` for the C++, the DX7 through `code`, the requests over MIDI, the editor.
+**Not tried:** `data` for the C++, the requests over MIDI, the editor.
 
 ## 10. The order of work
 
 1. **Done, in `main`:** nothing lost at a save (section 3; the editor still loses it), and the record for the performance's settings, the effects and the DX7's voice (`tools/released.lua`).
 2. **Done:** the loader, the checker and the file layer (`synthcore.lua`, `corespec.lua`, `tools/corecheck.lua`), with `square` as data, names only in its C++, the base class, and `synth.params`.
-   What nothing uses yet is refused by the checker as planned, until its step: now `live`, `settings`, the kind `data`, `log`. A core's
+   What nothing uses yet is refused by the checker as planned, until its step: now `settings`, the kind `data`, `log`. A core's
    record comes with the first core that is not a draft.
 3. **Done: groups in the host's menus**, by what an item edits, not by the text shown, and only the controls that a core `uses`. The host knows no operators now: they are a
    part of the voice, as any group is (`targets.lua`: `part`, `key`). The mod wheel's, foot's, breath's and pressure's menus wait for `controllers`.
 4. **Done: a SID core, with reSID** (`src/cores/sid`, `engines.md`). `chip`, 6581 or 8580, is the first TG setting of a core (`tg`), and `controllers` is there.
 5. **Done: a sampler, with TinySoundFont** (`src/cores/sampler`, `engines.md`, `memory.md`): `code`, strings, voice banks from the card, what takes long got ready first, and stereo TGs.
-6. **The DX7** as `core.lua` and `code`. The largest step, and the one that shows what the format lacks.
+6. **Done: the DX7** as `core.lua` and `code` (`src/cores/dexed`). The old form is gone: there is one kind of core.
 7. **Asked over MIDI** (section 5), then **the editor**: the description from the Pi. `tools/lua-sysex.py` is the first to ask, so that the messages are tested without the editor.
    The answer to the Identity Request needs none of this, and may go into `main` at any time.
 8. **The merge.** Nothing of the new file form is in a release before this: until then all of it may change. A new core may come with it as a `draft`.
@@ -399,8 +398,32 @@ The SID and the sampler come before the DX7 (the user, 25 December 2026): engine
 | | notes of several sounding voices, and one that ends another's (a hi-hat) | nothing: `tgnotes.h` did not have to know |
 | | the time of one step is the main loop's, so the notes' | small steps (16 KB), and the way to a place in a large file is a walk too |
 
-**For the DX7, from these:** its waves are a `list`, but scripts add to it as it runs: the names, now asked for once, will have to be asked for again. Its banks are stored to as well as read. Its slots for harmonic tables could be
-got ready as a font is. Its voice's own form (`read`, `write`) and `affects` are not needed by any core yet, so they are still unproved.
+**What the DX7 showed.** Its 214 parameters went into the form as they are, and the menus made of it are lua-1.6's to the letter: the suites that
+compare every screen, menu and engine call (`menu`, `midi`, `parse`, `ui`) are unchanged, and so are both schemas. What the form lacked was not in the parameters:
+
+| It showed | So |
+|---|---|
+| its voice is bytes, in files, SysEx, banks and in what scripts call; 214 values in a table beside them would be a second truth | `store`: what a voice is, the core may say. The host copies it, asks and sets by path, and never looks inside |
+| the engine kept the voice, and Lua asked for it | Lua's is the voice here too. No lock to read one, and a copy is a copy |
+| the plan's `read` and `write` were not enough: the voice is three settings of a TG, beside the host's | `file`, with those rows |
+| `affects` is one word: the group | a row's field, not code. Three settings that the old code took for such are not |
+| `pack` and `data`: nothing needed them, as `store` sends the bytes | not built |
+| `release` and `changed`: hooks and `config.on_change` do it | not built |
+| its settings (`engine.type` ...) are in every card's `minidexed.lua` | left with the host: taken out, another core's kernel would call them wrong. `settings` waits for a core with new ones |
+| waves come and go with scripts | the list's names are asked for each time, not kept |
+| its names have no `voice.` before them, its TG settings no table of their own | `bare`, for it alone |
+| the amount and gain of an operator are moved, and nobody's setting | `live` |
+| a choice may be a number (`eg_shift = 48`), or moved in steps by a route | both work |
+| its banks are 16384 numbers with files read as they are asked for | `banks` may be functions |
+| the TG menu's Filter and Compressor, and formats that need two values | `menus`, code: a language for layouts is still left out |
+
+`store`, `file` and banks as functions are for a core that has a past. The other three do without, and a new one should.
+
+**One thing changed for a user:** a CC learnt for an operator's wave now goes evenly through the waves there are. It went through their numbers, of which some are
+no wave. (`set:op1.wave=17` means the 18th in the list now, not wave 17: a name, `set:op1.wave=odds`, means what it did.) And the DX7 has `synth.params`.
+
+**Not done for the DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other
+cores have (`dx7menus.lua` takes it out, so that the menu is lua-1.6's).
 
 ## 11. Does it follow the project's goals?
 
@@ -423,7 +446,7 @@ got ready as a font is. Its voice's own form (`read`, `write`) and `affects` are
 | a Lua object with methods (the branch now) | nothing can read it without running it: no check, no record, no editor |
 | a form of its own (LV2's Turtle, JSON) | one more language, where the settings and performances are Lua already |
 
-It is the best this study could find, not one that is proved. The DX7 has not been through it, and that is the hard case. That is why nothing of it is in a release before the DX7 works with it, and why what can be added later is left out.
+It is the best this study could find. The DX7 was the hard case: it went through with three parts more, all of them code (section 10). Nothing of it is in a release yet, and what can be added later is left out.
 
 ## Appendix: the review of the branch
 

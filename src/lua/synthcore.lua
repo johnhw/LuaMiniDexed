@@ -11,28 +11,18 @@
 --   { channel = 1, core = { sid = { chip = "8580", bank = 1, voice = 2, voice_data = { ... } } } }
 -- The core's own settings of a TG (chip) are "sid.chip" everywhere else.
 -- Another core's is kept as it is, and saved again. The DX7's settings have no table:
--- they are beside the host's, under the names lua-1.6 has (M.DX7Settings, a closed list).
+-- they are beside the host's, under the names lua-1.6 has (M.DX7Settings, a closed list;
+-- its description says bare).
 --
 -- What is not data is in a module of the core's own, that its field code names: a table of
--- parts, each optional. An error in one is reported, and the host does without it:
---   banks()    more voice banks, after the description's (files on the card): a list of
---              { name =, voices = { [n] = a voice, as a file has it } }, n 1 to 128, some
---              of them not there
---   lists      { [list] = { names = fn() -> the texts a string may be, open, step, close } }:
---              the last three, if what the text names has to be got ready (prepare.lua). The
---              engine is given its number then, 0 if it cannot be had
---   looks      { [path] = how a parameter shows and steps, as layout.Looks has it }
---   start()    as Lua starts, before any voice is loaded
+-- parts, each optional. An error in one is reported, and the host does without it. What each
+-- is, is in cores/README.md; the DX7 has most of them (cores/dexed/lua/dx7.lua):
+--   start, banks, lists, looks, menus, live, sysex, file, store, api
 --
--- The core dexed is still of the old form: its core.lua has these functions itself, and
--- is what this module returns. What each is: cores/README.md, "The old form".
+-- What a voice is, only its store knows (below; the DX7's: bytes): here it is a thing to
+-- copy, to ask and set a parameter of, and to give the engine.
 
 local core = require "core"
-if type(core) == "table" and type(core.voice) == "function" then
-  function core.uses() return true end
-  return core
-end
-
 local util = require "util"
 local datafile = require "datafile"
 local spec_of = require "corespec"
@@ -67,9 +57,13 @@ local code = spec.code and require(spec.code) or {}
 local params, by_path = spec_of.params(spec.voice)
 
 M.Name, M.NameSize = spec.name, spec.name_size
-M.MaxBank, M.PerBank = #spec.banks, 0
-for _, bank in ipairs(spec.banks) do M.PerBank = math.max(M.PerBank, #bank.voices) end
-if code.banks then M.MaxBank, M.PerBank = 1024, spec_of.MostVoices end          -- (how many there are, the card says)
+do
+  local own, most = spec.banks or {}, 0
+  for _, bank in ipairs(own) do most = math.max(most, #bank.voices) end
+  -- (with banks on the card, how many there are the card says)
+  M.MaxBank = spec.max_bank or code.banks and 1024 or #own
+  M.PerBank = spec.per_bank or code.banks and spec_of.MostVoices or most
+end
 M.CC = spec.cc or {}
 
 -- Whether it obeys a control of the host's (corespec.Uses), or the four controllers (the
@@ -77,7 +71,9 @@ M.CC = spec.cc or {}
 local used = { controllers = spec.controllers ~= nil }
 for _, name in ipairs(spec.uses or {}) do used[name] = true end
 function M.uses(name) return used[name] == true end
-M.StateKeys = {}
+
+-- A parameter's name outside the core: "voice.osc2.width"; the DX7's operators' are bare
+local function outside(p) return (spec.bare and p.n and "" or "voice.") .. p.path end
 
 ---------------------------------------------------------------------------
 -- The performance file
@@ -86,7 +82,7 @@ M.TGRows = { {
   { "voice_data", "core_voice", {}, doc = "the voice itself, a table: its name, and what is not at its default; empty: the bank's voice" },
 } }
 local own_rows, own_of = {}, {}         -- the core's own settings of a TG: rows; [name] = row
-for _, row in ipairs(spec.tg or {}) do
+for _, row in ipairs(not spec.bare and spec.tg or {}) do
   local r = { M.Name .. "." .. row[1], row[2], row[3], min = row.min, max = row.max, choices = row.choices,
               doc = row.doc, name = row[1], label = row.label or row[1] }
   own_rows[#own_rows + 1], own_of[row[1]] = r, r
@@ -196,27 +192,44 @@ function M.json_tg(out)
   for k, v in pairs(gather(out)) do out[k] = v end
 end
 
+-- A core with a form of its own for its voice there (code.file, the DX7's): its rows after the
+-- TG's, which are among the host's (bare), each group of them after the row it names
+if code.file then
+  local form = code.file
+  M.TGRows, M.VoiceKeys, M.check = {}, {}, form.check or {}
+  for _, row in ipairs(spec.tg or {}) do
+    if row.after or #M.TGRows == 0 then M.TGRows[#M.TGRows + 1] = { after = row.after } end
+    table.insert(M.TGRows[#M.TGRows], row)
+  end
+  M.TGRows[#M.TGRows + 1] = form.rows
+  for _, row in ipairs(form.rows) do M.VoiceKeys[row[1]] = true end
+  M.read_tg, M.write_tg, M.json_voice, M.json_tg = form.read, form.write, form.json, nil
+end
+
 ---------------------------------------------------------------------------
 -- A value as the menus, CCs and scripts have it: a number; a switch 0 or 1, a choice its
 -- place from 0. And as the voice has it: true, "lowpass"
 
 -- The texts a string may be; and the place of one among them, from 0. One that is not there
--- (a file of another card) is put at the end, so that it shows, and can be gone back to
-local list_names = {}
+-- (a file of another card) has a place after the last, so that it shows, and can be gone back to
+local others = {}                       -- [list] = those
 local function names_of(list)
-  if not list_names[list] then
-    local entry = (code.lists or {})[list] or {}
-    local ok, names = require("fault").call("core.lua", entry.names or function() return {} end)
-    list_names[list] = ok and names or {}
-  end
-  return list_names[list]
+  local entry = (code.lists or {})[list]
+  local ok, names = require("fault").call("core.lua", entry and entry.names or function() return {} end)
+  return ok and names or {}
 end
 local function place(row, v)
-  local names = names_of(row.list)
+  local names, more = names_of(row.list), others[row.list] or {}
   for i, name in ipairs(names) do if name == v then return i - 1 end end
-  names[#names + 1] = v
-  return #names - 1
+  for i, name in ipairs(more) do if name == v then return #names + i - 1 end end
+  others[row.list], more[#more + 1] = more, v
+  return #names + #more - 1
 end
+local function name_at(row, n)
+  local names = names_of(row.list)
+  return names[n] or (others[row.list] or {})[n - #names]
+end
+local function last_place(row) return #names_of(row.list) + #(others[row.list] or {}) - 1 end
 
 local function to_number(row, v)
   if row[2] == "bool" then return v and 1 or 0 end
@@ -232,7 +245,7 @@ local function from_number(row, v)
   if row[2] == "bool" then
     if type(v) == "number" then return v >= 0.5 end
   elseif row[2] == "string" then
-    if type(v) == "number" then return names_of(row.list)[math.floor(v + 0.5) + 1] end
+    if type(v) == "number" then return name_at(row, math.floor(v + 0.5) + 1) end
   elseif row[2] == "choice" then
     if type(v) == "number" then return row.choices[math.floor(v + 0.5) + 1] end
   elseif row[2] == "number" and type(v) == "number" then
@@ -244,7 +257,7 @@ end
 local function text_of(row, v)
   v = from_number(row, v)
   if row[2] == "bool" then return v and "On" or "Off" end
-  if row[2] == "choice" then return require("fx").label(v) end          -- ("tri_saw": "Tri saw")
+  if row[2] == "choice" and type(v) == "string" then return require("fx").label(v) end   -- ("tri_saw": "Tri saw")
   if row[2] == "string" then return v == "" and "-" or tostring(v) end
   if type(v) == "number" then v = util.number_text(math.floor(v * 1000 + 0.5) / 1000) end
   return row.unit and v .. " " .. row.unit or tostring(v)
@@ -255,23 +268,20 @@ end
 local function label_of(p) return spec_of.own(p.row, "label") or p.row[1] end
 local function group_label(group, n)
   local label = group.label or group.group
+  if n and label:find("%d", 1, true) then return (label:gsub("%%d", n)) end     -- ("Osc%d": "Osc2")
   return n and label .. " " .. n or label
 end
 
 ---------------------------------------------------------------------------
--- The voices, put in synth.lua's table
+-- What a voice is. Here corespec.lua's: a name, its values, and what of its file is not
+-- understood. A core may have a store of its own (code.store): the same functions
 
 local number = {}                       -- [path] = the engine's number for it
+local own = {}                          -- [tg] = { [name] = }: the TG's own settings (own_rows)
 
-function M.voice(S, host)
-  local ffi, native, fault = require "ffi", require "native", require "fault"
-  local state, no_tg = host.state, host.no_tg
-  local voices = {}                     -- [tg] = its voice (corespec.lua)
-  local own = {}                        -- [tg] = { [name] = }: the TG's own settings (own_rows)
-  for tg = 1, native.md_tg_max() do
-    own[tg] = {}
-    for _, row in ipairs(own_rows) do own[tg][row.name] = row[3] end
-  end
+-- ready(tg): what the TG's voice names is ready now, and it may be sent
+local function plain_store(ready)
+  local ffi, native = require "ffi", require "native"
   local count = 0
   while true do
     local name = native.md_voice_param_name(count)
@@ -279,18 +289,28 @@ function M.voice(S, host)
     number[ffi.string(name)], count = count, count + 1
   end
   local values = ffi.new("float[?]", math.max(count, 1))
-  -- (now, not at the start: the menus are made before it)
-  local cfg = require("config").current
-  local not_theirs = cfg and spec_of.configure(spec, cfg.synth.params) or {}
-
   -- What the voices' strings name, got ready (prepare.lua): [list]; and the TGs whose voice
   -- waits for it: the engine has the one before
   local prepared, waiting = {}, {}
+  for name, kind in pairs(code.lists or {}) do
+    if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, ready) end
+  end
 
-  -- The whole voice to the engine, if what it names is ready; else that comes later
-  local function send(tg)
-    local voice = voices[tg]
-    if not voice or not state(tg) then return end
+  local store = {}
+  function store.fresh() return spec_of.new_voice(spec) end
+  store.copy = util.copy
+  function store.get(voice, path) return voice.values[path] end
+  function store.set(voice, path, v) spec_of.set(voice, path, v) return true end
+  function store.part(to, from, part)
+    for path, p in pairs(by_path) do
+      if p.group and p.group.group .. (p.n or "") == part then spec_of.set(to, path, from.values[path]) end
+    end
+  end
+  function store.name(voice) return voice.name end
+  function store.rename(_, voice, name) voice.name = name end
+
+  -- The whole voice, if what it names is ready; else that comes later
+  function store.send(tg, voice)
     waiting[tg] = nil
     for path, n in pairs(number) do
       local p = by_path[path]
@@ -304,54 +324,131 @@ function M.voice(S, host)
     end
     if not waiting[tg] then native.md_tg_voice_params(tg, values) end
   end
-  for name, kind in pairs(code.lists or {}) do
-    if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, send) end
+  function store.send_one(tg, voice, path)
+    local row = by_path[path].row
+    if waiting[tg] or prepared[row.list] then store.send(tg, voice)
+    elseif number[path] then native.md_tg_voice_param(tg, number[path], to_number(row, voice.values[path])) end
   end
+  function store.update(tg, _, voice) store.send(tg, voice) end         -- (the notes play on)
+
+  -- The TG's own setting, beside the voice's in the engine
+  function store.send_own(tg, name)
+    if number[name] and not waiting[tg] then
+      native.md_tg_voice_param(tg, number[name], to_number(own_of[name], own[tg][name]))
+    end
+  end
+  function store.waits(tg) return waiting[tg] == true end
   if next(prepared) then
     function M.tick() for _, p in pairs(prepared) do p.tick() end end
   end
-  function S.voice_waits(tg) return waiting[tg] == true end     -- (tests)
+  return store
+end
 
-  local function play(tg, voice)
+-- The voice banks: a list of them, { name =, voices = }, some of whose voices are not there. A
+-- core may have its own (code.banks gives these functions)
+local function plain_banks(banks)
+  -- (one that is not there: the nearest before it, a like one in a General MIDI bank)
+  local function voice_at(b, n)
+    local voices = (banks[b] or banks[1]).voices
+    for i = math.min(n, M.PerBank), 1, -1 do if voices[i] then return voices[i] end end
+    for i = n, M.PerBank do if voices[i] then return voices[i] end end
+    return banks[1].voices[1]
+  end
+  return {
+    valid = function(b) return banks[b] ~= nil end,
+    next = function(b, up) return (b - 1 + (up and 1 or -1)) % #banks + 1 end,
+    name = function(b) return banks[b] and banks[b].name or "" end,
+    voice_name = function(b, n)
+      local bank = banks[b]
+      return bank and bank.voices[n] and bank.voices[n].name or ""
+    end,
+    load = function(b, n) return spec_of.read_voice(spec, voice_at(b, n), {}) end,
+    any = function()
+      local b = math.random(#banks)
+      return spec_of.read_voice(spec, voice_at(b, math.random(M.PerBank)), {})
+    end,
+  }
+end
+
+---------------------------------------------------------------------------
+-- The voices, put in synth.lua's table
+
+local banks                             -- (M.menus asks whether they are stored to)
+
+function M.voice(S, host)
+  local native, fault, trace = require "native", require "fault", require "trace"
+  local state, no_tg = host.state, host.no_tg
+  local voices = {}                     -- [tg] = its voice
+  for tg = 1, native.md_tg_max() do
+    own[tg] = {}
+    for _, row in ipairs(own_rows) do own[tg][row.name] = row[3] end
+  end
+  -- (now, not at the start: the menus are made before it)
+  local cfg = require("config").current
+  local not_theirs = cfg and spec_of.configure(spec, cfg.synth.params) or {}
+
+  local store
+  if code.store then store = code.store(by_path)
+  else
+    store = plain_store(function(tg) if state(tg) and voices[tg] then store.send(tg, voices[tg]) end end)
+  end
+  function S.voice_waits(tg) return store.waits ~= nil and store.waits(tg) end  -- (tests)
+
+  -- A TG's voice; a new one for a TG that has none yet, or does not play
+  local function voice_of(tg)
+    if not state(tg) then return store.fresh() end
+    voices[tg] = voices[tg] or store.fresh()
+    return voices[tg]
+  end
+  -- Another voice for a TG; kept: what its file had that is not understood (synth.keep)
+  local function play(tg, voice, kept)
     if not state(tg) then return no_tg(tg) end
     S.settle(tg)
     voices[tg] = voice
-    send(tg)
-    state(tg).voice_kept = nil          -- (another's: synth.keep)
+    store.send(tg, voice)
+    state(tg).voice_kept = kept
     host.changed()
     return true
   end
 
   -- The banks: the description's, then the card's
   if code.start then fault.call("core.lua", code.start) end
-  local banks = util.copy(spec.banks)
-  if code.banks then
-    local ok, more = fault.call("core.lua", code.banks)
-    for _, bank in ipairs(ok and more or {}) do
-      if #banks < M.MaxBank then banks[#banks + 1] = bank end
+  do
+    local list = util.copy(spec.banks or {})
+    local ok, more
+    if code.banks then ok, more = fault.call("core.lua", code.banks) end
+    if ok and more.load then banks = more
+    else
+      for _, bank in ipairs(ok and more or {}) do
+        if #list < M.MaxBank then list[#list + 1] = bank end
+      end
+      banks = plain_banks(list)
     end
   end
-  -- (one that is not there: the nearest before it, a like one in a General MIDI bank)
-  local function bank_voice(b, n)
-    local voices_of = (banks[b] or banks[1]).voices
-    for i = math.min(n, M.PerBank), 1, -1 do if voices_of[i] then return voices_of[i] end end
-    for i = n, M.PerBank do if voices_of[i] then return voices_of[i] end end
-    return spec.banks[1].voices[1]
+  S.bank_valid, S.bank_next, S.bank_name, S.bank_voice_name = banks.valid, banks.next, banks.name, banks.voice_name
+  function S.load_bank_voice(tg, b, n)
+    if not state(tg) then return no_tg(tg) end
+    return play(tg, banks.load(b, n))
   end
-  function S.bank_valid(b) return banks[b] ~= nil end
-  function S.bank_next(b, up) return (b - 1 + (up and 1 or -1)) % #banks + 1 end
-  function S.bank_name(b) return banks[b] and banks[b].name or "" end
-  function S.bank_voice_name(b, n)
-    local bank = banks[b]
-    return bank and bank.voices[n] and bank.voices[n].name or ""
+  -- A TG's voice as it is now (edits and all) stored as voice n of bank b, which the TG then has
+  function S.store_voice(tg, b, n)
+    if not banks.store then return nil, "this synth's banks are built in: save the performance" end
+    local s = state(tg)
+    if not s then return no_tg(tg) end
+    S.settle(tg)
+    local ok, err = banks.store(b, n, voice_of(tg), s.voice_kept, tg)
+    if not ok then return nil, err end
+    s.bank, s.voice = b, n
+    host.changed()
+    return true
   end
-  function S.load_bank_voice(tg, b, n) return play(tg, spec_of.read_voice(spec, bank_voice(b, n), {})) end
-  function S.store_voice() return nil, "this synth's banks are built in: save the performance" end
 
-  function S.voice_name(tg) return state(tg) and voices[tg] and voices[tg].name or "" end
+  function S.voice_name(tg) return state(tg) and store.name(voice_of(tg)) or "" end
   function S.set_voice_name(tg, name)
     if not state(tg) then return no_tg(tg) end
-    voices[tg].name = tostring(name):sub(1, M.NameSize)
+    name = tostring(name)
+    trace.write("synth", "voice_name tg=%d name=%s", tg, name)
+    store.rename(tg, voice_of(tg), name:sub(1, M.NameSize))
     return true
   end
 
@@ -366,43 +463,66 @@ function M.voice(S, host)
     end
     return p.n or 0, fields[path]
   end
-  function S.voice_get(tg, path)
+  -- Its value as the menus have it, a number; and set as one, or by its name (true, "saw").
+  -- (synth.voice_get and voice_set, for scripts: the same, but for the DX7's: dx7voice.lua)
+  function S.voice_number(tg, path)
     local p = by_path[path]
-    return p and state(tg) and voices[tg] and to_number(p.row, voices[tg].values[path]) or 0
+    return p and state(tg) and to_number(p.row, store.get(voice_of(tg), path)) or 0
   end
-  function S.voice_set(tg, path, v)
+  function S.voice_put(tg, path, v)
     local p = by_path[path]
     if not p then return nil, tostring(path) .. " is not a voice parameter" end
     if not state(tg) then return no_tg(tg) end
     S.settle(tg, path)
-    v = from_number(p.row, v)
-    local ok, near = spec_of.fits(p.row, v)
-    if not ok then v = near end
-    if v == nil then return nil, path .. ": not a value of it" end
-    spec_of.set(voices[tg], path, v)
-    if waiting[tg] or prepared[p.row.list] then
-      send(tg)
-    elseif number[path] then native.md_tg_voice_param(tg, number[path], to_number(p.row, v)) end
+    local x = from_number(p.row, v)
+    local ok, near = spec_of.fits(p.row, x)
+    if not ok then x = near end
+    if x == nil or not store.set(voice_of(tg), path, x) then
+      return nil, ("%s: %s is not a value of it"):format(outside(p), tostring(v))
+    end
+    store.send_one(tg, voice_of(tg), path)
     return true
   end
-  function S.voice_part() end           -- (each sets itself alone)
+  S.voice_get, S.voice_set = S.voice_number, S.voice_put
+
+  -- The group ("op3") that setting a parameter changes more of (its row says affects), for undo
+  function S.voice_part(path)
+    local p = by_path[path]
+    return p and p.row.affects and p.group.group .. p.n or nil
+  end
   function S.voice_path() end           -- (no SysEx changes it)
 
+  -- The whole voice, with what its file had that is not understood: put back whole (its
+  -- notes may end), or a part of it, the notes playing on
   function S.voice_copy(tg)
     S.settle(tg)
-    return util.copy(voices[tg])
+    return { voice = store.copy(voice_of(tg)), kept = state(tg) and state(tg).voice_kept }
   end
-  function S.voice_paste(tg, voice) return play(tg, util.copy(voice)) end
+  function S.voice_paste(tg, copy, part)
+    if not part then return play(tg, store.copy(copy.voice), copy.kept) end
+    if not state(tg) then return no_tg(tg) end
+    S.settle(tg)
+    local was, voice = voice_of(tg), store.copy(voice_of(tg))
+    store.part(voice, copy.voice, part)
+    voices[tg] = voice
+    store.update(tg, was, voice)
+    S.display_changed()
+    return true
+  end
 
-  function S.voice_init(tg) return play(tg, spec_of.new_voice(spec)) end
+  -- A new voice, with the user's init for each parameter that has one (synth.params)
+  function S.voice_init(tg)
+    local voice = store.fresh()
+    for _, p in ipairs(params) do
+      local init = spec_of.own(p.row, "init")
+      if init ~= nil then store.set(voice, p.path, init) end
+    end
+    return play(tg, voice)
+  end
 
   -- Between two of its voices, each value at a place of its own: one that sounds, as they do
-  function S.voice_random(tg)
-    local function any()
-      local b = math.random(#banks)
-      return spec_of.read_voice(spec, bank_voice(b, math.random(M.PerBank)), {})
-    end
-    local voice, other = any(), any()
+  local function between()
+    local voice, other = banks.any(), banks.any()
     local whole = {}                    -- (a group with a string is one thing: a file and a place in it)
     for _, p in ipairs(params) do if p.row.list then whole[p.group or p] = true end end
     for _, p in ipairs(params) do
@@ -412,8 +532,9 @@ function M.voice(S, host)
       elseif x < 0.5 then voice.values[p.path] = b end
     end
     voice.name = "Random"
-    return play(tg, voice)
+    return voice
   end
+  function S.voice_random(tg) return play(tg, (store.random or between)()) end
 
   function S.voice_hash(tg)
     if not voices[tg] then return 0 end
@@ -422,48 +543,62 @@ function M.voice(S, host)
     return h
   end
 
-  local bindings = { { "voice_data",
-    set = function(tg, v)
-      local voice = type(v) == "table" and next(v) and spec_of.read_voice(spec, v, {})
-      if voice then play(tg, voice) end
-    end,
-    get = function(tg) return state(tg) and voices[tg] and spec_of.write_voice(spec, voices[tg]) or {} end } }
+  local bindings = {}
+  if not code.file then
+    bindings[1] = { "voice_data",
+      set = function(tg, v)
+        local voice = type(v) == "table" and next(v) and spec_of.read_voice(spec, v, {})
+        if voice then play(tg, voice) end
+      end,
+      get = function(tg) return state(tg) and voices[tg] and spec_of.write_voice(spec, voices[tg]) or {} end }
+  end
   for _, row in ipairs(own_rows) do
     bindings[#bindings + 1] = { row[1],
       set = function(tg, v)
         own[tg][row.name] = v
-        if number[row.name] and state(tg) and not waiting[tg] then
-          native.md_tg_voice_param(tg, number[row.name], to_number(row, v))
+        if state(tg) then
+          store.send_own(tg, row.name)
           host.changed()
         end
       end,
       get = function(tg) return own[tg][row.name] end }
   end
 
+  -- The core's own functions, some in place of these
+  local more = {}
+  if code.api then
+    more = code.api(S, { state = state, no_tg = no_tg, changed = host.changed, whole = host.whole,
+      voice = voice_of, play = play, put = function(tg, voice) voices[tg] = voice end }) or more
+    for _, b in ipairs(more.bindings or {}) do bindings[#bindings + 1] = b end
+  end
+
   return {
     bindings = bindings,
-    start = function()
+    start = function(settings)
       if refused then fault.warn("core.lua", refused .. ": the built-in one is used") end
       for _, why in ipairs(not_theirs) do fault.warn("synth.params", why) end
-      for _, path in ipairs(spec_of.names(spec)) do
+      for _, path in ipairs(code.store and {} or spec_of.names(spec)) do
         if not number[path] then fault.warn("core.lua", path .. ": the kernel has no such parameter") end
       end
+      if more.start then more.start(settings) end
     end,
-    boot = S.voice_init,
+    boot = more.boot or function() end,
   }
 end
 
 ---------------------------------------------------------------------------
 -- What the other modules ask
 
--- midi.lua: no SysEx of its own
-function M.sysex(midi)
+-- midi.lua: SysEx for the TGs
+function M.sysex(midi, S)
+  if code.sysex then return code.sysex(midi, S) end
   function midi.send_voice() return nil, "this synth has no voice SysEx" end
   return { take = function() end, commands = {}, entries = {} }
 end
 
 -- menu/layout.lua: the voice editor, a group's parameters in a menu of their own
--- ("voice.osc", one menu for every osc); the TG's own settings; and what a controller moves
+-- ("voice.osc", one menu for every osc); the TG's own settings; what a controller moves; and
+-- what else the core does there (code.menus)
 function M.menus(layout)
   local after = "@device"
   for _, row in ipairs(own_rows) do
@@ -485,15 +620,20 @@ function M.menus(layout)
       local name, row = "voice." .. p.path, p.row
       local look = layout.Looks[name] or {}
       layout.Looks[name] = look
-      look.range = look.range or function(r) r.max = #names_of(row.list) - 1 return r end
+      look.range = look.range or function(r) r.max = last_place(row) return r end
     end
   end
   local items = { prefix = "tg{tg}.voice." }
   local function add(list, rows)
     for _, row in ipairs(rows) do
       if row.group then
-        local name, group = "voice." .. row.group, { prefix = items.prefix .. row.group .. (row.count and "{n}." or ".") }
-        if row.count then group.part = group_label(row):gsub("%%", "%%%%") .. " %d" end
+        local name = row.menu or "voice." .. row.group
+        local before = spec.bare and row.count and "tg{tg}." or items.prefix
+        local group = { prefix = before .. row.group .. (row.count and "{" .. row.group .. "}." or ".") }
+        if row.count then
+          local label = group_label(row)
+          group.part = label:find("%d", 1, true) and label or label:gsub("%%", "%%%%") .. " %d"
+        end
         add(group, row)
         if #group > 0 then
           layout.Menus[name] = group
@@ -508,34 +648,57 @@ function M.menus(layout)
   end
   add(items, spec.voice)
   items[#items + 1] = { "Name", "@text", "voice_name" }
+  if banks.store then items[#items + 1] = { "Store", "@store" } end
   items[#items + 1] = { "Init Voice", "@randomize", "init" }
   items[#items + 1] = { "Randomize", "@randomize", "voice" }
   layout.Menus.edit_voice = items
+  if code.menus then code.menus(layout) end
 end
 
--- targets.lua: "voice.PATH". One that moves at audio rate has a curve, in its own units
+-- targets.lua: "voice.PATH" (a bare core's "op3.level" too). One that moves at audio rate has
+-- a curve, in its own units
 function M.voice_target(name)
-  local path = name:match("^voice%.(.+)$")
-  local p = path and by_path[path]
+  local p = by_path[name:match("^voice%.(.+)$")]
+  if not p and spec.bare and by_path[name] and by_path[name].n then p = by_path[name] end
   if not p then return nil end
   local S, curves = require "synth", require "curves"
   local spread = require("targets").spread
-  local row = p.row
+  local path, row = p.path, p.row
   local lo, hi = spec_of.own(row, "min") or 0, spec_of.own(row, "max") or (row.choices and #row.choices - 1 or 1)
-  if row[2] == "string" then hi = #names_of(row.list) - 1 end
+  if row[2] == "string" then hi = last_place(row) end
   local real = row[2] == "real"
   local group = p.group and p.group.group
-  local prefix = group and group .. (p.n or "") .. "."
   return { kind = "voice", per_tg = true, min = lo, max = hi, whole = not real,
-     key = p.n and ("voice.%s.%s"):format(group, row[1]) or nil,
-     part = group and { n = p.n, label = group_label(p.group, p.n), prefix = prefix } or nil,
-     fixed = row.move == "no" or not row.min,
+     key = p.n and ("%s%s.%s"):format(spec.bare and "" or "voice.", group, row[1]) or nil,
+     part = group and { n = p.n, label = group_label(p.group, p.n), prefix = group .. (p.n or "") .. "." } or nil,
+     fixed = row.move == "no" or not row.min and row.move ~= "step",
      curve = row.move == "audio" and number[path]
        and { id = curves.TargetVoiceParam, param = number[path], scale = 1 } or nil,
      from_cc = function(v) return real and lo + v * (hi - lo) / 127 or spread(v, 0, 127, lo, hi) end,
-     get = function(tg) return S.voice_get(tg, path) end,
-     set = function(tg, v) return S.voice_set(tg, path, v) end }
+     get = function(tg) return S.voice_number(tg, path) end,
+     set = function(tg, v) return S.voice_put(tg, path, v) end }
 end
-function M.engine_target() end
+
+-- targets.lua: what is only moved, never saved (live), the C++'s curve targets of these names;
+-- a value set goes through code.live
+local live = select(2, spec_of.params(spec.live or {}))
+function M.engine_target(name, host)
+  local p = live[name]
+  if not p then return nil end
+  local row, c = p.row, host.curve_of(name, 1)
+  local whole = row[2] == "number"
+  return { kind = "engine", per_tg = true, min = row.min, max = row.max, whole = whole, curve = c,
+     key = p.n and p.group.group .. "." .. row[1] or nil,
+     from_cc = function(v)
+      return whole and require("targets").spread(v, 0, 127, row.min, row.max) or row.min + v * (row.max - row.min) / 127
+     end,
+     get = function(tg) return host.curve_value(c, tg, true) end,
+     set = function(tg, v)
+      if type(v) ~= "number" then return nil, name .. ": a number" end
+      v = util.clamp(whole and math.floor(v + 0.5) or v, row.min, row.max)
+      if tg <= require("native").md_tg_count() then code.live(tg, name, v) end
+      return true
+     end }
+end
 
 return M

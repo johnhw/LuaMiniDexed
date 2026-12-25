@@ -50,7 +50,7 @@ engine = {
 
 -- The synth core's own (src/cores/README.md)
 synth = {
-  params = {},  -- the parameters your way: { width = { label = "Duty", init = 20, min = 5, max = 60, step = 5, hide = true } } (not the DX7's yet)
+  params = {},  -- the parameters your way: { width = { label = "Duty", init = 20, min = 5, max = 60, step = 5, hide = true } }
 }
 
 -- Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting

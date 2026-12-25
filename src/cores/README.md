@@ -10,7 +10,7 @@ SYNTH_CORE=square qemu/build.sh      # or build.sh, make: the default is dexed
 
 | Core | What |
 |---|---|
-| `dexed` | the DX7's engine (Synth_Dexed), with all that was added to it |
+| `dexed` | the DX7's engine (Synth_Dexed), with all that was added to it (`dexed/README.md`). Not one to start from: it has a past to keep |
 | `square` | a pulse wave with one envelope: the least that is a whole core. **Start from this one** |
 | `sid` | the C64's sound chip (reSID), a whole one for each note (`sid/README.md`) |
 | `sampler` | soundfonts from the card, in stereo (TinySoundFont) (`sampler/README.md`) |
@@ -50,13 +50,16 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `name`, `label` | its folder's name, which files have, so it can never change; and what people read |
 | `name_size` | the longest name of a voice |
 | `voice` | the parameters of a voice: rows, below |
-| `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank |
+| `banks` | its voices: `{ { name = "Factory", voices = { { name = "Lead", width = 20 }, ... } } }`: what is not at its default; up to 128 in a bank. Left out if `code` has them all |
+| `per_bank`, `max_bank` | with banks from `code`: a bank's voices (128) and the highest bank (1024), if not these |
 | `cc` | what a CC does by default: `{ [74] = "voice.cutoff" }` |
 | `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`). The menus of the others are not shown |
 | `controllers` | what the mod wheel, foot, breath and pressure may move: `{ pitch = "Vibrato", eg_bias = "Cutoff" }`, any of `pitch`, `amplitude` and `eg_bias` (the switches lua-1.6's files have) and what it is in this core. Left out: they move nothing by themselves (the modulation matrix has them for every core), and their menus are not shown |
 | `tg` | settings of a TG that stay whatever its voice: rows as a voice's, with a plain name (`chip`) and no group. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
+| `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
 | `code` | the name of a module in the core's `lua/`, for what is not data (below) |
 | `draft` | `true`: on trial. Files of it are promised nothing |
+| `bare` | `true`: its names have no `voice.` or `NAME.` before them, and its TG settings are among the host's, each a TG parameter of the C++'s (`coreparams.h`). Only the DX7's, as lua-1.6's files have them: the check refuses another |
 
 A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu of its own in the voice editor:
 
@@ -64,6 +67,9 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 |---|---|---|
 | `{ group = "osc", count = 3, label = "Osc", row, ... }` | `osc1.width` to `osc3.width` | Osc 1 to Osc 3; press and turn goes from one to the next |
 | `{ group = "filter", label = "Filter", row, ... }` | `filter.cutoff` | Filter |
+
+A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu another name in
+`layout.Menus` than `voice.GROUP`. A row outside a group may have dots (`lfo.speed`): it is in the voice's own menu.
 
 | Field | What |
 |---|---|
@@ -74,7 +80,9 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 | `min`, `max` | a number has both; may widen |
 | `choices` | the names, which files have; more may be added |
 | `list`, `size` | a string's: which of `code`'s lists has what it may be; its longest |
-| `move` | `"audio"`: a curve or a modulation route moves it at audio rate; `"step"` (a number's, if nothing is said): in steps; `"no"`: neither |
+| `move` | `"audio"`: a curve or a modulation route moves it at audio rate; `"step"` (a number's, if nothing is said): in steps; `"no"`: neither. A choice and a switch are not moved, unless this is `"step"` |
+| `affects` | `true`, in a group with a count: setting it changes others of its group (the DX7's wave sets P1 and P2), so undo puts the group back |
+| `after` | a TG's setting of a `bare` core: the host's row that it and those next to it come after, in a file |
 | `label`, `unit`, `step`, `doc` | how it is shown and stepped |
 
 A user has their own way with the parameters in `minidexed.lua`, `synth.params`: `label`, `hide`,
@@ -95,6 +103,19 @@ reported, and the host goes on without it.
 | `lists` | `{ fonts = { names = fn, ... } }`: `names()` gives the texts that a string may be, the first the default's |
 | | with `label`, `open`, `step` and `close` too, what a string names is **got ready first** (`src/lua/prepare.lua` says what each does): read in steps in the main loop, while the TG plays on with the voice it had, and shared by the TGs. The class is given the voice when it is ready, and for the string `open`'s number, from 1; 0 if it cannot be had |
 | `looks` | `{ ["font.program"] = { format = fn (value, get) } }`: how a parameter shows and steps, as `menu/layout.lua`'s `Looks` has it. `get (name)`: another of its group |
+| `menus(layout)` | what the description cannot say of the menus, after they are made of it (`menu/layout.lua`; `layout.insert` puts an item after the one that edits a path, never by a name shown) |
+| `live(tg, path, v)` | sets one of `live` |
+| `sysex(midi, synth)` | SysEx of its own: sets `midi.send_voice`, and returns `{ take(data, n, device, cable), commands, entries }` (`dexed/lua/dx7sysex.lua`) |
+| `api(synth, host)` | functions for scripts, put in `synth`, some perhaps in place of the host's. `host`: `voice(tg)`, `play(tg, voice)`, `put(tg, voice)`, `state(tg)`, `changed()`, ... Returns nil, or `{ bindings, start(settings), boot(tg, state) }` |
+
+Three more are for a core with a past, whose voices, files or banks have a form already. A new core needs none of
+them; the DX7 has all (`dexed/lua/dx7.lua`):
+
+| Part | What |
+|---|---|
+| `store(params)` | what a voice is, if not the host's name and values (the DX7's: 156 bytes and 78 more). A table: `fresh()` a new one, `copy(v)`, `get(v, path)` and `set(v, path, x)` in the description's values (`set`: false if it is none), `part(to, from, "op3")` a group copied, `name(v)`, `rename(tg, v, text)`; to the engine: `send(tg, v)` whole, `send_one(tg, v, path)` what was set, `update(tg, was, v)` what differs, the notes playing on; perhaps `random()`. **Lua's is the voice**, and the engine is only told: it is never read back |
+| `file` | the voice in a performance's TG, if not `voice_data = { name =, PATH = }`: `{ rows, check, read(file, where, warnings), write(list, indent, kept, hex), json(tg) }`. `rows`: the settings that are the voice, as `perffile.lua` has rows; `read` gives the TG as those have it, and what it did not understand, which `write` is given again |
+| `banks()` | may give functions in place of a list: `valid(b)`, `next(b, up)`, `name(b)`, `voice_name(b, n)`, `load(b, n)`, and `store(b, n, voice, kept, tg)` if voices can be stored in them (the menu has Store then) |
 
 ### `CToneGenerator`
 
@@ -141,60 +162,18 @@ more notes than the core has, and holds it only to the controls that its `uses` 
 `tests/host/cores.sh` checks that the host names nothing of any core, and that each core has
 the files above.
 
-## The old form
-
-The core `dexed` is not described by data yet (`notes/core-spec.md`, section 10): its `core.lua` has
-functions, and a `voice` that is one tells the host so. What they are, which `synthcore.lua` has too for the other
-cores. The host tools load it as well as the kernel, so it may not require `native` as it loads.
-
-| Field | What |
-|---|---|
-| `Name`, `NameSize` | the core's; the longest voice name |
-| `MaxBank`, `PerBank` | the highest voice bank, and a bank's voices (from 1) |
-| `TGRows` | its settings in a performance file, rows as in `perffile.lua`: `{ { after = "detune", row, ... }, { row, ... } }`. One with a TG parameter's name is bound to it; the others are bound by `voice`'s `bindings` |
-| `CC` | what a CC does by default that is the core's: `{ [74] = "cutoff" }` |
-| `check` | `{ [kind] = fn(v) -> v or nil }`: the kinds of value that are its own |
-| `StateKeys` | what `synth.tgs[tg]` keeps for it, and the setting each starts at |
-| `read_tg(file, where, warnings)` | a TG as a file has it, before it is checked; and what of its voice it does not understand (`voice_kept`, `perffile.lua`'s `parse`), or nil |
-| `write_tg(list, indent, kept, hex)` | a TG's settings, before they are written, with what `read_tg` kept in the voice; hex: quickly, as bytes if it can |
-| `VoiceKeys`, `json_voice(tg)` | the settings that are the voice, and the voice in the patch editor's JSON |
-| `json_tg(out)` | may be nil: a TG for that JSON, as it is written |
-| `voice(synth, host)` | adds its voice functions to `synth` (below); returns `{ bindings, start(cfg), boot(tg, state) }` |
-| `sysex(midi, synth)` | sets `midi.send_voice`; returns `{ take(data, n, device, cable), commands, entries }` |
-| `menus(layout)` | sets `layout.Menus.edit_voice`, and adds its menus, looks and formats (`layout.insert`: after the item that edits a path, never by a name shown). A menu that is one of several alike has `part = "OP%d"` |
-| `voice_target(name)` | the target of a voice parameter (`voice.width`, `op3.level`), or nil. One of several parts alike has `part` and `key` (`targets.lua`) |
-| `engine_target(name, host)` | the target of one of its curve targets, or nil |
-
-The functions `voice` adds to `synth`. A TG that does not play gives nil and why
-(`host.no_tg`), and a change calls `host.changed`:
-
-| Function | What |
-|---|---|
-| `bank_valid(b)`, `bank_next(b, up)`, `bank_name(b)`, `bank_voice_name(b, n)` | the voice banks |
-| `load_bank_voice(tg, b, n)`, `store_voice(tg, b, n)` | a bank's voice into a TG; the TG's into a bank |
-| `voice_name(tg)`, `set_voice_name(tg, name)` | |
-| `voice_field(path)` | a voice parameter: its part (0: the whole voice's), and `{ name, ..., label, format = }`: the third is the menus' name for it |
-| `voice_get(tg, path)`, `voice_set(tg, path, v)` | |
-| `voice_copy(tg)`, `voice_paste(tg, v, part)` | the whole voice, for undo, unison and copies. The host never looks in it. What its file had that is not understood goes with it (`synth.tgs[tg].voice_kept`); a voice loaded ends it. With a part, only that is put back |
-| `voice_part(path)` | the part of the voice that setting `path` may change more of; nil: it alone |
-| `voice_path(n)` | the parameter that the hook `voice.edited`'s number is |
-| `voice_random(tg)`, `voice_hash(tg)` | Randomize; a number for `synth.dump` to compare |
-
 ## What is not a core's yet
 
 - **Settings:** `engine.type`, `sound.compressor`, `midi.headerless_sysex_voices` are the DX7's
-  but still in `configschema.lua`. Another core ignores them. It has no settings of its own there
-  but `synth.params`.
-- **Data in a voice** (`data`), and the parts of `code` that the DX7 needs: planned (`notes/core-spec.md`).
-- **Voices stored in a bank:** a performance saves a voice.
+  but in the host's `configschema.lua`, so that a card's `minidexed.lua` is right for every kernel: another core
+  ignores them. It has no settings of its own there but `synth.params`.
+- **Data in a voice** (`data`): planned (`notes/core-spec.md`).
 - **The card:** `src/config/minidexed.lua` gives every default as the DX7's core has them (CCs 71
   and 74 too), and the performances have DX7 voices. With another core start from an empty
   `minidexed.lua`. A DX7's performance plays the core's first voice; the DX7's settings in it are kept,
   and saved again.
 - **The controllers** are the DX7's four, each with a range and three switches (pitch,
   amplitude, EG bias).
-- **Voice banks on the card** (`.syx` files, their numbers and names) are in the DX7's
-  `voices.lua`. A core with files of its own writes its own reader.
 - **The patch editor:** see `notes/divorce.md`, The patch editor.
 - **Example scripts** `dx7eg.lua` and `morph.lua`, `docs/` and the release's performances are for
   the DX7.

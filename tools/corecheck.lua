@@ -1,6 +1,6 @@
 -- corecheck.lua: a synth core's description (src/cores/NAME/lua/core.lua), checked as
 -- the kernel would (src/lua/corespec.lua). The build runs it: exit status 1, and what
--- is wrong, stop it. A core of the old form (cores/README.md) is passed over.
+-- is wrong, stop it.
 --
 -- Usage: luajit tools/corecheck.lua SRC NAME [PARAMETER...]   (SRC: the src folder)
 --   PARAMETER...   the names the core's C++ has: one that only one side has is a mistake
@@ -8,7 +8,6 @@ local src, name = arg[1], arg[2]
 package.path = src .. "/cores/" .. name .. "/lua/?.lua;" .. src .. "/lua/?.lua"
 local ok, spec = pcall(require, "core")
 if not ok then io.stderr:write(tostring(spec), "\n") os.exit(1) end
-if type(spec) == "table" and type(spec.voice) == "function" then os.exit(0) end
 
 local corespec = require "corespec"
 local mistakes = corespec.check(spec)
