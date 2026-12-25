@@ -89,7 +89,8 @@ $(LUAJIT_HOST): $(LUAJIT_SRC)/lj_bcdump.h $(LUAJIT_SRC)/luajit_rolling.h
 	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -C $(LUAJIT_HOST_DIR)/src luajit \
 		CC=gcc BUILDMODE=static E=@:
 
-# Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua),
+# Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua), and the synth
+# core's (cores/NAME/lua),
 # compressed (raw deflate, in luaz/) and inflated when required
 # (support/inflate.c), with each one's bytecode (above), which the kernel
 # loads instead of parsing the source.
@@ -99,7 +100,7 @@ $(LUAJIT_HOST): $(LUAJIT_SRC)/lj_bcdump.h $(LUAJIT_SRC)/luajit_rolling.h
 # lua/buildinfo.lua (the version, the commit and its date: tools/buildinfo.py)
 # is made first, at every make, so the wildcard finds it
 BUILDINFO := $(shell python3 ../tools/buildinfo.py lua/buildinfo.lua)
-LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua))
+LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(sort $(wildcard $(CORE_DIR)/lua/*.lua))
 
 # LUA_BYTECODE=0: the sources only (each parsed when required)
 LUA_BYTECODE ?= 1

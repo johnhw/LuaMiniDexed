@@ -9,7 +9,7 @@ import { luaName, oscAddress } from '../site/js/names.js';
 
 const here = new URL('.', import.meta.url);
 const schema = JSON.parse(readFileSync(new URL('../site/schema.json', here)));
-const voicesLua = readFileSync(new URL('../../src/lua/voices.lua', here), 'utf8');
+const voicesLua = readFileSync(new URL('../../src/cores/dexed/lua/voices.lua', here), 'utf8');
 // voices.lua's rows: { "name", offset, "Label", ... }
 const fieldsOf = table => {
 	const body = voicesLua.split(`M.${table} = {`)[1].split('\n}')[0];

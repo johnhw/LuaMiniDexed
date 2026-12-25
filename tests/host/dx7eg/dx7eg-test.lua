@@ -7,7 +7,7 @@
 --   * Model.curve's points (exact, no tolerance) on the block-by-block
 --     gains.
 -- Usage: luajit dx7eg-test.lua SCRIPT ENV_BINARY LUA_FOLDER
-package.path = arg[3] .. "/?.lua;" .. package.path
+package.path = arg[3] .. "/?.lua;" .. arg[4] .. "/?.lua;" .. package.path
 package.preload.lfs = function() return {} end
 package.preload.native = function()     -- (voices.lua asks it for the bytes' ranges: not used here)
   return { md_voice_byte_max = function() return 127 end, md_op_ext_max = function() return 0 end }

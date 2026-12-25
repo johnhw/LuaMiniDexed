@@ -33,7 +33,7 @@
 
 local repo, maxes_arg = arg[1], arg[2]
 assert(repo and maxes_arg, "usage: editor-vectors.lua REPO MAXES [FILE ...]")
-package.path = repo .. "/src/lua/?.lua;" .. repo .. "/tools/?.lua"
+package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua;" .. repo .. "/tools/?.lua"
 local maxes = {}
 for n in maxes_arg:gmatch("%d+") do maxes[#maxes + 1] = tonumber(n) end
 assert(#maxes == 156, "MAXES: 156 numbers")

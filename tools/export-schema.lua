@@ -7,7 +7,7 @@
 -- (tools/export-schema.sh runs it and remakes src/config/minidexed.lua)
 
 local repo = arg[1] or "."
-package.path = repo .. "/src/lua/?.lua"
+package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 package.preload.lfs = function() return {} end          -- (perffile.lua's, unused here)
 local settings = require "configschema"
 local perf = require "perffile"

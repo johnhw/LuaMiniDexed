@@ -30,7 +30,7 @@
 
 local native = require "native"
 local card = require "card"
-local voices = require "voices"
+local core = require "core"
 local channels = require "channels"
 local fault = require "fault"
 local perfs = require "performance"
@@ -38,13 +38,12 @@ local perf = require "perffile"
 local config = require "config"
 local display = require "display"
 local fx = require "fx"
-local waves = require "waves"
 local synth = require "synth"
 local util = require "util"
 
 local M = {}
 
-M.MaxVoiceBank, M.VoicesPerBank = voices.MaxBank, voices.PerBank
+M.MaxVoiceBank, M.VoicesPerBank = core.MaxBank, core.PerBank
 
 ---------------------------------------------------------------------------
 -- Value formatting
@@ -103,59 +102,19 @@ M.Format = {
   pan = to_pan,
   midi_channel = to_midi_channel,
   on_off = to_on_off,
-  algorithm = function(v)               -- (33-128: a script's, with its name)
-    local name = v > 32 and package.loaded.algorithms and package.loaded.algorithms.name(v)
-    return name and ("%d %s"):format(v, name) or tostring(v)
-  end,
-  lfo_wave = choice(voices.Waves, 1),     -- (Waves[0]: triangle)
   transpose = function(v) return to_note(v + 60) end,         -- (0: C3)
-  breakpoint = function(v) return to_note(v + 21) end,        -- (0: A-1)
-  curve = choice(voices.Curves, 1),
-  osc_mode = names { "Ratio", "Fixed" },
   detune = to_signed,
   poly_mono = names { "Poly", "Mono" },
   polyphony = function(v) return v == 0 and "Default" or tostring(v) end,  -- (0: engine.polyphony)
   note = to_note,
   signed = to_signed,
   every = function(v) return v == 1 and "All" or "1 in " .. v end,
-  op_wave = function(i)                 -- (by its place in the list)
-    local w = waves.List[i]
-    return w and (w.label or tostring(w.id)) or tostring(i)
-  end,
-  freq_system = names { "DX7", "TX81Z Ratio", "TX81Z Fixed" },
-  eg_shift = names { "Off", "48dB", "24dB", "12dB" },
-  peg_range = names { "8 Oct", "2 Oct", "1 Oct", "1/2 Oct" },
-  key_curve = function(v) return v == 0 and "DX7" or "Curve " .. v end,   -- (synth.key_curve)
   db = function(v) return to_signed(v) .. " dB" end,
   ms = function(v) return v .. " ms" end,
   ratio = function(v) return v .. ":1" end,
 }
 local F = M.Format
-
--- An operator's frequency (a format of coarse and fine: get(name) gives
--- the operator's other parameters): its ratio, or its fixed frequency
-local FixedMultiplier = { [0] = 1, 10, 100, 1000 }
-function F.op_coarse(v, get)
-  if get("mode") == 0 then return v == 0 and "0.50" or v .. ".00" end
-  return tostring(FixedMultiplier[v % 4])
-end
-function F.op_fine(v, get)                      -- (a half rounds up: 0.605 is 0.61)
-  local coarse = get("coarse")
-  if get("mode") == 0 then
-    return ("%.2f"):format((coarse == 0 and 0.5 or coarse) * (1 + v / 100) + 1e-9)
-  end
-  return ("%.3fHz"):format(FixedMultiplier[coarse % 4] * 1.023293 ^ v + 1e-9)
-end
--- The TX81Z's (tx81z.lua), as its system is set: a ratio unless fixed
-local function tx81z_text(get)
-  local tx81z = require "tx81z"
-  local fixed = get("tx81z.mode") == tx81z.System.fixed
-  local x = tx81z.frequency(fixed and tx81z.System.fixed or tx81z.System.ratio,
-          get("tx81z.coarse"), get("tx81z.fine"), get("tx81z.range"))
-  return fixed and ("%dHz"):format(x) or ("%.2f"):format(x)
-end
-function F.tx81z_freq(_, get) return tx81z_text(get) end
-function F.tx81z_range(v, get) return v .. " " .. tx81z_text(get) end
+M.names, M.choice = names, choice       -- (for core.menus)
 
 -- { min, max, step, format, to_number, from_number }: an editable value.
 -- The menus step a number from min to max; a value that is not a number
@@ -193,22 +152,6 @@ function F.ms_fine(ms)
   return (("%.2f"):format(h / 100):gsub("0$", "")) .. " ms"
 end
 
--- An operator's wave parameter (slot 1 or 2): the range and the name its
--- wave gives it
-local wave_params = setmetatable({}, { __mode = "k" })  -- [a wave's parameter] = its p
-local function wave_param(slot)
-  return function(p, _, _, get)
-    local prm = waves.param(waves.find(get "wave"), slot)
-    if not prm then return p end
-    local wp = wave_params[prm]
-    if not wp then
-      wp = { min = prm.min or 0, max = prm.max, step = 1, label = prm.label }
-      wave_params[prm] = wp
-    end
-    return wp
-  end
-end
-
 -- How a target's value steps and shows, by its name (targets.lua's, an
 -- operator's as "op.level"), unless as a number by 1, a switch as Off and
 -- On, a choice by its names, a voice parameter as its field says
@@ -231,20 +174,7 @@ M.Looks = {
     p.max = synth.get(tg, "note_filter.every") - 1
     return p
   end },
-  overdrive = { format = F.db },
-  ["compressor.pre_gain"] = { format = F.db }, ["compressor.threshold"] = { format = F.db },
-  ["compressor.ratio"] = { format = F.ratio }, ["compressor.attack"] = { format = F.ms },
-  ["compressor.release"] = { step = 10, format = F.ms },
   ["tempo.source"] = { format = names(config.row("tempo.source").choices) },    -- (as the file has them)
-  ["op.wave"] = {                       -- (stepped through waves.List: scripts may add some)
-    range = function(p)
-      p.min, p.max = 1, #waves.List
-      return p
-    end,
-    to_number = function(id) return waves.index_of(id) or 1 end,
-    from_number = function(i) return waves.List[i] and waves.List[i].name end,
-  },
-  ["op.p1"] = { range = wave_param(1) }, ["op.p2"] = { range = wave_param(2) },
 }
 
 -- A setting's (row: perffile.lua's, configschema.lua's), into p: false if
@@ -274,8 +204,7 @@ local Step = { __index = function(p, k) if k == "step" then return p.step_now() 
 local ranges = {}               -- [a name of Looks] = its p (or false)
 local function make_range(t, name)
   local p = { min = t.min, max = t.max, step = 1 }
-  local field = voices.OpField[name:match("^op%.(.+)$") or ""]
-                or voices.VoiceField[name:match("^voice%.(.+)$") or ""]
+  local _, field = synth.voice_field(name:match("^voice%.(.+)$") or name:gsub("^op%.", "op1."))
   if t.row then
     if not row_range(p, t.row) then return false end
     -- (the default's value, not its number: to_number; a TG's channel has
@@ -317,11 +246,9 @@ end
 -- The response shapes (response.Shapes; another shows its own name)
 M.ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = "S-Curve" }
 
--- Voice names that mean an empty slot (the program steps pass over them)
-M.EmptyVoices = {
-  ["EMPTY     "] = true, ["          "] = true,
-  ["----------"] = true, ["~~~~~~~~~~"] = true,
-}
+-- Voice names that mean an empty slot (the program steps pass over them): the
+-- core's (core.menus)
+M.EmptyVoices = {}
 
 ---------------------------------------------------------------------------
 -- The menus
@@ -396,18 +323,12 @@ M.Menus = {
     { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Volume", "volume" },
     { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
     { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune" },
-    { "Overdrive", "overdrive" },
-    { "Cutoff", "cutoff" }, { "Resonance", "resonance" }, { "Filter", menu = "filter" },
     { "Pitch Bend", menu = "pitch_bend" }, { "Portamento", menu = "portamento" },
-    { "Poly/Mono", "mono" }, { "Polyphony", "polyphony" }, { "Phase", "phase" },
+    { "Poly/Mono", "mono" }, { "Polyphony", "polyphony" },
     { "Modulation", menu = "modulation" }, { "Channel", "channel" }, { "Device", "@device" },
     { "Edit Voice", menu = "edit_voice" }, { "Note Limits", menu = "note_limits" },
     { "Unison", menu = "unison", multi = true }, { "Delay", "delay_ms" },
-    { "Compressor", menu = "compressor" }, { "Response", menu = "response" },
-  },
-  filter = { prefix = "tg{tg}.",
-    { "Mode", "filter.mode" }, { "Cutoff", "cutoff" }, { "Resonance", "resonance" },
-    { "Drive", "filter.drive" }, { "Output", "filter.output" }, { "Poles", "filter.poles" },
+    { "Response", menu = "response" },
   },
   pitch_bend = { prefix = "tg{tg}.pitch_bend.", { "Bend Range", "range" }, { "Bend Step", "step" } },
   portamento = { prefix = "tg{tg}.portamento.",
@@ -431,33 +352,10 @@ M.Menus = {
   unison = {
     { "Voices", "@unison", "voices" }, { "Detune", "@unison", "detune" }, { "Spread", "@unison", "spread" },
   },
-  compressor = { prefix = "tg{tg}.compressor.",
-    { "On", "enabled" }, { "Pre-gain", "pre_gain" }, { "Threshold", "threshold" },
-    { "Ratio", "ratio" }, { "Attack", "attack" }, { "Release", "release" },
-  },
   response = {
     { "Velocity", "@response", "velocity" }, { "Mod. Wheel", "@response", "mod_wheel" },
     { "Foot Control", "@response", "foot_control" }, { "Breath Control", "@response", "breath_control" },
     { "Aftertouch", "@response", "aftertouch" },
-  },
-
-  -- (the voice editor's names are voices.lua's fields')
-  edit_voice = { prefix = "tg{tg}.voice.",
-    { "OP1", menu = "operator", param = 1 }, { "OP2", menu = "operator", param = 2 },
-    { "OP3", menu = "operator", param = 3 }, { "OP4", menu = "operator", param = 4 },
-    { "OP5", menu = "operator", param = 5 }, { "OP6", menu = "operator", param = 6 },
-    "algorithm", "feedback", "pitch_eg.rate1", "pitch_eg.rate2", "pitch_eg.rate3", "pitch_eg.rate4",
-    "pitch_eg.level1", "pitch_eg.level2", "pitch_eg.level3", "pitch_eg.level4", "osc_sync",
-    "lfo.speed", "lfo.delay", "lfo.pitch_depth", "lfo.amp_depth", "lfo.sync", "lfo.wave",
-    "pitch_mod_sens", "transpose", "random_pitch", "pitch_eg_range", "pitch_eg_velocity",
-    { "Name", "@text", "voice_name" }, { "Store", "@store" }, { "Randomize", "@randomize", "voice" },
-  },
-  operator = { prefix = "tg{tg}.op{op}.",
-    "level", "wave", "p1", "p2", "amount_velocity", "coarse", "fine", "detune", "mode",
-    "tx81z.mode", "tx81z.coarse", "tx81z.fine", "tx81z.range", "eg_shift", "key_curve",
-    "rate1", "rate2", "rate3", "rate4", "level1", "level2", "level3", "level4", "breakpoint",
-    "left_depth", "right_depth", "left_curve", "right_curve", "rate_scaling", "amp_mod_sens",
-    "velocity_sens", "on",
   },
 
   performance = {
@@ -473,8 +371,8 @@ M.Menus = {
   -- (set on every TG at once; named as in the TG's menu)
   all_tgs = { prefix = "all.",
     { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" }, "volume", "pan",
-    "reverb_send", "detune", "cutoff", "resonance", "pitch_bend.range", { "Porta Time", "portamento.time" },
-    "mono", "channel", "delay_send", { "Compressor", "compressor.enabled" }, "polyphony", "phase",
+    "reverb_send", "detune", "pitch_bend.range", { "Porta Time", "portamento.time" },
+    "mono", "channel", "delay_send", "polyphony",
   },
   midi = {                      -- (a second thru route's: "2.from", "2.to")
     { "Thru In", "@thru", "1.from" }, { "Thru Out", "@thru", "1.to" },
@@ -482,6 +380,19 @@ M.Menus = {
     { "Learnt CCs", "@learn", "list" }, { "Forget CCs", "@learn", "forget" },
   },
 }
+
+-- Puts items in a list (M.Menus.tg, say) after the one named after, or the path
+-- after (nil: at its end)
+function M.insert(menu, after, ...)
+  local at = #menu
+  for i, x in ipairs(menu) do
+    if after and (x == after or type(x) == "table" and x[1] == after) then at = i break end
+  end
+  for i = 1, select("#", ...) do table.insert(menu, at + i, (select(i, ...))) end
+end
+
+-- The synth core's: its voice editor, its TG settings, how they look
+core.menus(M)
 
 -- The names of the items in menu, at any depth, that edit a target: [its
 -- name, without the TG] = the first's name
@@ -503,8 +414,8 @@ end
 -- The name of an item that has none: a voice parameter's label, an effect
 -- parameter's, or the TG menu's name for it (tg: the TG menu)
 local function own_name(path, tg)
-  local field = voices.OpField[path:match("%.op{op}%.(.+)$") or ""]
-                or voices.VoiceField[path:match("%.voice%.(.+)$") or ""]
+  local part = path:match("%.op{op}%.(.+)$")
+  local _, field = synth.voice_field(part and "op1." .. part or path:match("%.voice%.(.+)$") or "")
   return field and field[3] or tg and M.labels(tg)[path:match("^all%.(.+)$")] or path
 end
 

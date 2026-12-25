@@ -28,7 +28,8 @@
 # usage: embed.py OUT.S OUTDIR [--bytecode LUAJIT MODE] lua/config.lua ...
 #        embed.py --sd DIR [lua/config.lua ...]
 #   --sd: the modules for the SD card instead, where require() finds them
-#   (no files: every module, lua/*.lua and lua/*/*.lua, as src/LuaJIT.mk
+#   (no files: every module, lua/*.lua, lua/*/*.lua and the synth core's,
+#   cores/$SYNTH_CORE/lua (dexed), as src/LuaJIT.mk
 #   builds in; run in src/)
 #   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), DIR/BUILD, the build
 #   stamp: the kernel warns when it is not its own (other modules), and
@@ -45,6 +46,8 @@ import zlib
 
 def module_name(path):
     name = path
+    if name.startswith("cores/"):       # (a synth core's: cores/NAME/lua/voices.lua is "voices")
+        name = name.split("/", 2)[2]
     for prefix in ("lua/3rdparty/", "lua/"):
         if name.startswith(prefix):
             name = name[len(prefix):]
@@ -126,7 +129,9 @@ def bytecode(luajit, mode, out_dir, name, path, data):
 
 def main():
     if sys.argv[1] == "--sd":
-        write_sd(sys.argv[2], sys.argv[3:] or sorted(glob.glob("lua/*.lua") + glob.glob("lua/*/*.lua")))
+        write_sd(sys.argv[2], sys.argv[3:] or sorted(
+            glob.glob("lua/*.lua") + glob.glob("lua/*/*.lua")
+            + glob.glob(f"cores/{os.environ.get('SYNTH_CORE') or 'dexed'}/lua/*.lua")))
         return
     out_s, out_dir, files = sys.argv[1], sys.argv[2], sys.argv[3:]
     luajit = mode = None

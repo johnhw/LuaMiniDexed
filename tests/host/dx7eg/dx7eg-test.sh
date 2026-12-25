@@ -11,4 +11,4 @@
 need_dexed
 
 g++ "${HostFlags[@]}" -o "$OUT/dx7eg-env" "$HERE/dx7eg-env.cpp" "$DEXED/src/env.cpp"
-"$LUAJIT" "$HERE/dx7eg-test.lua" "$REPO/examples/scripts/dx7eg.lua" "$OUT/dx7eg-env" "$SRC/lua"
+"$LUAJIT" "$HERE/dx7eg-test.lua" "$REPO/examples/scripts/dx7eg.lua" "$OUT/dx7eg-env" "$SRC/lua" "$SRC/cores/dexed/lua"

@@ -30,8 +30,9 @@ local lfs = require "lfs"
 local bit = require "bit"
 local channels = require "channels"
 local util = require "util"
--- Patch and perfjson are required where used: the host tools load this
--- module, the boot does not load them, and perfjson requires this module.
+local core = require "core"
+-- Perfjson is required where used: the boot does not load it, and it requires this
+-- module.
 
 local M = {}
 
@@ -51,8 +52,7 @@ M.Extension = ".lua"
 --   kind     "number" (whole, min to max), "real" (min to max), "bool",
 --            "string", "channel" (1-16, "omni" or "off"), "choice" (one of
 --            choices), "voice" (1-32), "response" (a name or a table, as
---            lua/response.lua takes it), "ops" (the operators' extension:
---            lua/patch.lua's ops_to_ext)
+--            lua/response.lua takes it), or one of the core's (core.check)
 --   default  as the file has it
 --   doc      what it is, for the documentation
 --
@@ -69,20 +69,13 @@ local Controllers = { "mod_wheel", "foot_control", "breath_control", "aftertouch
 M.Controllers = Controllers
 
 M.tg_schema = {
-  { "bank", "number", 1, min = 1, max = 16384, doc = "voice bank (the number its file name starts with)" },
-  { "voice", "voice", 1, min = 1, max = 32 },
+  { "bank", "number", 1, min = 1, max = core.MaxBank, doc = "voice bank (the number its file name starts with)" },
+  { "voice", "voice", 1, min = 1, max = core.PerBank },
   { "channel", "channel", "off", doc = "1-16, \"omni\" or \"off\"" },
   { "device", "string", "", doc = "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any" },
   { "volume", "number", 100, min = 0, max = 127 },
   { "pan", "number", 64, min = 0, max = 127, doc = "0 left, 64 centre, 127 right" },
   { "detune", "number", 0, min = -99, max = 99, doc = "cents" },
-  { "overdrive", "number", 0, min = 0, max = 60, doc = "dB of gain into a warm saturation, on the TG's notes together, before its volume and filter; the level is made up again; 0: off" },
-  { "cutoff", "number", 99, min = 0, max = 99 },
-  { "resonance", "number", 0, min = 0, max = 99 },
-  { "filter.mode", "choice", "classic", choices = { "classic", "svf", "ladder" }, doc = "the filter: \"classic\" (the OB-Xd's 4-pole lowpass, as before), \"svf\" (a state-variable filter whose resonance is held by the level) or \"ladder\" (four poles with a saturator in the resonance loop); cutoff and resonance work alike in each" },
-  { "filter.drive", "number", 0, min = 0, max = 99, doc = "svf and ladder: how hard the resonance (svf) or the input (ladder) saturates; 0: linear, but for the top steps of resonance" },
-  { "filter.output", "choice", "lowpass", choices = { "lowpass", "bandpass", "highpass", "notch" }, doc = "svf: its output" },
-  { "filter.poles", "number", 4, min = 1, max = 4, doc = "ladder: its slope, 6 dB an octave a pole" },
   { "note_low", "number", 0, min = 0, max = 127, doc = "the lowest note played (0: C-2)" },
   { "note_high", "number", 127, min = 0, max = 127, doc = "the highest (127: G8)" },
   { "note_shift", "number", 0, min = -24, max = 24, doc = "semitones" },
@@ -93,28 +86,19 @@ M.tg_schema = {
   { "reverb_send", "number", 50, min = 0, max = 99 },
   { "delay_send", "number", 50, min = 0, max = 99, doc = "the TG's level into the delay" },
   { "delay_ms", "real", 0, min = 0, max = 200, doc = "the TG sounds this many ms late (to layer it behind another, or as a slapback)" },
-  { "compressor.enabled", "bool", true, doc = "the TG's compressor (Synth_Dexed's): on or off (an older file's compressor = true or false is read as this)" },
-  { "compressor.pre_gain", "number", 0, min = -24, max = 24, doc = "dB before it" },
-  { "compressor.threshold", "number", -20, min = -60, max = 0, doc = "dBFS: compression starts above it" },
-  { "compressor.ratio", "number", 5, min = 1, max = 20, doc = "dB in for each dB out above the threshold (1: none)" },
-  { "compressor.attack", "number", 5, min = 1, max = 1000, doc = "ms, its time constant down" },
-  { "compressor.release", "number", 200, min = 10, max = 5000, doc = "ms, and up" },
   { "mono", "bool", false },
   { "polyphony", "number", 0, min = 0, max = 64, doc = "the most notes the TG plays at once; 0: engine.polyphony" },
-  { "phase", "choice", "random", choices = { "random", "sync" }, doc = "where each note's oscillators start: \"random\", a random phase (at zero if the voice has oscillator key sync on); \"sync\", at zero, as with key sync, so TGs playing one note together (a unison) start in phase" },
   { "pitch_bend.range", "number", 2, min = 0, max = 12, doc = "semitones" },
   { "pitch_bend.step", "number", 0, min = 0, max = 12, doc = "0: smooth; else in steps of this many semitones, up to the range" },
   { "portamento.mode", "choice", "fingered", choices = { "fingered", "full_time" },
     doc = "in mono, fingered glides only from a key still held (legato); full_time always (poly: always)" },
   { "portamento.glissando", "bool", false },
   { "portamento.time", "number", 0, min = 0, max = 99 },
-  { "voice_data", "string", "", doc = "the voice itself: a voice table (docs/configuring.md; a save writes one) or 156 hex bytes (\"5F 1D 14 ...\"); empty: the bank's voice" },
-  { "ops", "ops", {}, doc = "the operators' extension, those that have one: { [3] = { wave = \"W5\", eg_shift = 24 } } (docs/configuring.md, Operator waves: wave, tx81z, eg_shift, ...); empty: the voice's own (its bank's sidecar's)" },
-  { "ops_on", "number", 63, min = 0, max = 63, doc = "the operators that play, a bit each as the DX7 has them: 32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6 (63: all); a voice table's on fields set it (a save writes them there)" },
 }
 
--- Each controller's rows, before voice_data: its range and what it moves
--- (the mod wheel moves the pitch, the others nothing), then the responses
+-- Then each controller's rows: its range and what it moves
+-- (the mod wheel moves the pitch, the others nothing), and the responses; and the
+-- synth core's, each group after the row it names, or last (core.TGRows)
 do
   local rows = {}
   for _, c in ipairs(Controllers) do
@@ -129,10 +113,12 @@ do
   for _, c in ipairs(Controllers) do
     rows[#rows + 1] = { "response." .. c, "response", "linear" }
   end
-  local last = {}                               -- voice_data, ops and ops_on, last
-  for i = 3, 1, -1 do last[i] = table.remove(M.tg_schema) end
   for _, row in ipairs(rows) do M.tg_schema[#M.tg_schema + 1] = row end
-  for _, row in ipairs(last) do M.tg_schema[#M.tg_schema + 1] = row end
+  for _, group in ipairs(core.TGRows) do
+    local at = #M.tg_schema
+    for i, row in ipairs(M.tg_schema) do if row[1] == group.after then at = i end end
+    for i, row in ipairs(group) do table.insert(M.tg_schema, at + i, row) end
+  end
 end
 
 -- The performance's sections that are tables kept as the file has them,
@@ -159,12 +145,9 @@ for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 -- kinds.lua's.
 local check = setmetatable({
   response = function(v) if type(v) == "string" or type(v) == "table" then return v end end,
-  ops = function(v)             -- (checked as the engine would take it)
-    if type(v) ~= "table" or not require("patch").ops_to_ext(v) then return nil end
-    return v
-  end,
 }, { __index = require("kinds").check })
 check.voice = check.number
+for kind, fn in pairs(core.check) do check[kind] = fn end
 
 -- A file value of a setting (its row or path), checked: the value (kept to
 -- the range) and whether it was changed; nil if it is not one
@@ -272,36 +255,7 @@ function M.parse(root, tg_count, step)
     local tg = {}
     local where = ("tg[%d]."):format(t)
     local file = type(tgs[t]) == "table" and tgs[t] or {}
-    if type(file.voice_data) == "table" then    -- a voice table: as hex,
-      -- its extension as ops, its operators on as ops_on
-      local patch, voices = require "patch", require "voices"
-      local v, ext = patch.from_table(file.voice_data)
-      local copy = {}
-      for k, x in pairs(file) do copy[k] = x end
-      copy.voice_data = nil
-      if v then
-        for _, name in ipairs(patch.unknown_fields(file.voice_data)) do
-          warnings[#warnings + 1] = ("%svoice_data.%s (not a voice's)"):format(where, name)
-        end
-        copy.voice_data = util.hex(v, voices.VoiceSize)
-        if v[voices.OpsOn] ~= voices.AllOps and file.ops_on == nil then copy.ops_on = v[voices.OpsOn] end
-        if ext then
-          if type(file.ops) == "table" and next(file.ops) ~= nil then
-            warnings[#warnings + 1] = ("%svoice_data: its operators' extension is ignored (ops has one)"):format(where)
-          else
-            copy.ops = patch.ops_from_ext(ext)
-          end
-        end
-      else
-        warnings[#warnings + 1] = ("%svoice_data: %s"):format(where, ext)
-      end
-      file = copy
-    end
-    if type(file.compressor) == "boolean" then  -- an older file's: on or off
-      local copy = { compressor = { enabled = file.compressor } }
-      for k, x in pairs(file) do if k ~= "compressor" then copy[k] = x end end
-      file = copy
-    end
+    file = core.read_tg(file, where, warnings)
     for _, s in ipairs(M.tg_schema) do
       put(tg, s[1], get(file, s, warnings, where))
     end
@@ -392,34 +346,6 @@ local function item_text(item)
   return item[1] .. " = " .. value_text(v) .. ","
 end
 
--- A TG's voice_data (156 hex bytes) as a voice table, its ops and ops_on
--- folded in (patch.text: only what differs from INIT VOICE), so a saved
--- voice can be read and edited by hand; as hex if it would not read back
--- the same
-local function voice_table(list, indent)
-  local voice, ops, on
-  for _, item in ipairs(list) do
-    if item[1] == "voice_data" then voice = item
-    elseif item[1] == "ops" then ops = item
-    elseif item[1] == "ops_on" then on = item end
-  end
-  if not voice or type(voice[2]) ~= "string" then return end
-  local patch, voices = require "patch", require "voices"
-  local ext = nil
-  if ops then
-    ext = patch.ops_to_ext(ops[2])
-    if not ext then return end
-  end
-  -- (byte 155, the operators on: ops_on's, not the hex's)
-  local hex = voice[2]:gsub("%s*%x%x%s*$", "") .. (" %02X"):format(on and on[2] or voices.AllOps)
-  local source = patch.text(hex, ext, indent)
-  if not source then return end
-  voice.source = source
-  for i = #list, 1, -1 do
-    if list[i] == ops or list[i] == on then table.remove(list, i) end
-  end
-end
-
 -- The text of a performance file for TGs 1..tg_count (tools/ini2lua.py
 -- writes the same, its voices as hex), with scripts = extra if extra has
 -- anything in it. step, if given, is called after each TG (to yield).
@@ -429,7 +355,7 @@ function M.serialize(perf, tg_count, extra, step, hex)
   local out = { "-- MiniDexed performance", "return {", "  tg = {" }
   for t = 1, tg_count do
     local list = items(M.tg_schema, perf.tg[t])
-    if not hex then voice_table(list, "      ") end
+    if not hex then core.write_tg(list, "      ") end
     if #list == 0 then
       out[#out + 1] = ("    {},  -- TG %d"):format(t)
     else

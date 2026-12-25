@@ -1,7 +1,7 @@
 -- See config-defaults.sh. Arguments: the repository, C++'s defaults (a Lua
 -- file: { { path, value }, ... })
 local repo, cpp_file = arg[1], arg[2]
-package.path = repo .. "/src/lua/?.lua"
+package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 local config = require "config"
 
 -- A Pi 4 (config.h: the platform C++ gives config.load)

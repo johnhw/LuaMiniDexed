@@ -1,6 +1,6 @@
 -- See tgpresets.sh. Argument: the repository
 local repo = arg[1]
-package.path = repo .. "/src/lua/?.lua"
+package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 local config = require "config"
 local tgpresets = require "tgpresets"
 

@@ -38,7 +38,7 @@
 --        tables: { name, voices }, a voice a line)
 
 local repo = arg[1] or "."
-package.path = repo .. "/src/lua/?.lua;" .. repo .. "/tools/?.lua"
+package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua;" .. repo .. "/tools/?.lua"
 package.preload.lfs = function() return {} end          -- (unused here)
 -- The engine's functions the modules call as they load: the ranges they
 -- ask for are the editor's to ask the engine (above)

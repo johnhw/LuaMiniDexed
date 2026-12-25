@@ -292,7 +292,7 @@ private:
 	}
 
 protected:
-	// (GCC 14 takes m_Pending for the lock, whose address it has at hand)
+	// (GCC 13 takes m_Pending for the lock, whose address it has at hand)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstringop-overflow"
 	// The rendering core, under the lock: the queue's events to the pending list, each due

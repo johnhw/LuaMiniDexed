@@ -3,7 +3,7 @@
 # Checks the lists the docs keep by hand against the code:
 #   actions      docs/configuring.md's table (Controls) and actions.lua's,
 #                with those other modules register
-#   modules      src/lua/README.md and src/lua/
+#   modules      src/lua/README.md and src/lua/; the core dexed's README and its lua/
 #   patches      notes/upstream_patches.md's table and src/patches/*.diff
 #   host tests   tests/README.md's table and tests/host/
 #   settings     docs/configuring.md's list of what applies at once
@@ -51,6 +51,9 @@ compare actions docs/configuring.md
 grep '^| `' src/lua/README.md | cut -d'|' -f2 | names > "$T/doc"
 echo buildinfo >> "$T/code"	# (made by the build, so perhaps not here yet)
 compare modules src/lua/README.md
+(cd src/cores/dexed/lua && ls *.lua) | sed 's|\.lua$||' > "$T/code"
+grep '^| `' src/cores/dexed/README.md | cut -d'|' -f2 | names > "$T/doc"
+compare "core modules" src/cores/dexed/README.md
 
 (cd src/patches && ls ./*.diff) | sed 's|^\./||' > "$T/code"
 grep '^| `' notes/upstream_patches.md | cut -d'|' -f2 | names | grep '\.diff$' > "$T/doc"
@@ -64,9 +67,9 @@ compare "host tests" tests/README.md
 # module's config.on_change has it or its section. The docs' list: what each
 # item names, less what it names after "but not"
 cat > "$T/live.lua" <<'LUA'
-	package.path = "src/lua/?.lua;" .. package.path
+	package.path = "src/lua/?.lua;src/cores/dexed/lua/?.lua;" .. package.path
 	local code, doc = {}, {}
-	local all = io.popen("cat src/lua/*.lua"):read("*a")
+	local all = io.popen("cat src/lua/*.lua src/cores/dexed/lua/*.lua"):read("*a")
 	for args in all:gmatch("on_change(%b())") do
 		-- (up to the function: its own strings are not settings)
 		for path in args:gsub("function.*", ""):gmatch("\"([%w_.]+)\"") do code[path] = true end

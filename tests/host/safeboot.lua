@@ -1,6 +1,6 @@
 -- See safeboot.sh. Argument: the repository; a scratch folder
 local repo, dir = arg[1], arg[2]
-package.path = repo .. "/src/lua/?.lua"
+package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 local warned = {}
 package.preload.fault = function()     -- (the device's: native; here the warnings kept)
   return { warn = function(file, text) warned[#warned + 1] = file .. ": " .. text end }

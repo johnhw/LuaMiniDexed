@@ -13,7 +13,7 @@
 gcc -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all -Wall -Wextra \
 	-o "$OUT/inflate-test" -I"$REPO/src/support" "$HERE/inflate-test.c" "$REPO/src/support/inflate.c"
 
-python3 - "$OUT" "$REPO"/src/lua/*.lua "$REPO"/src/lua/*/*.lua > "$OUT/list" <<'PY'
+python3 - "$OUT" "$REPO"/src/lua/*.lua "$REPO"/src/lua/*/*.lua "$REPO"/src/cores/*/lua/*.lua > "$OUT/list" <<'PY'
 import os, random, sys, zlib
 work, files = sys.argv[1], sys.argv[2:]
 rnd = random.Random(1951)

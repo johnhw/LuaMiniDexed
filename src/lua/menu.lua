@@ -95,7 +95,6 @@ local ui = require "ui"
 local actions = require "actions"
 local display = require "display"
 local channels = require "channels"
-local voices = require "voices"
 local util = require "util"
 local config = require "config"
 local fault = require "fault"
@@ -391,18 +390,15 @@ local function note_whole(kind, capture, apply)
 end
 
 -- A TG's voice, as the menus set it: its bank and program, then the
--- voice's bytes (edits and all), its operators' extension and mask
+-- voice itself (edits and all)
 local function voice_state(tg)
-  local ext, any = S.voice_ext(tg)
-  return { tg = tg, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"),
-           bytes = S.voice_bytes(tg), ext = any and ext or nil, mask = S.tg_state(tg).op_mask }
+  return { tg = tg, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"), copy = S.voice_copy(tg) }
 end
 local function set_voice_state(v)
   local tg = v.tg
   S.set(tg, "bank", v.bank)
   S.set(tg, "voice", v.voice)
-  S.voice_load(tg, v.bytes, v.ext)
-  S.op_mask(tg, v.mask)
+  S.voice_paste(tg, v.copy)
   midi.send_program(tg)
 end
 local function set_voice_states(list)
@@ -604,20 +600,12 @@ local function undo_all(t)
   return function() return t.path, capture, apply end
 end
 
--- An operator's extension: its wave sets P1 and P2, and the TX81Z's
--- frequencies the DX7's mode, coarse and fine, so all of the operator is put
--- back (the rest of the voice as it is; the notes play on)
-local function undo_op(tg, op)
-  local first, ext_first = (6 - op) * voices.OpSize, (op - 1) * voices.ExtSize
-  local function capture()
-    return { S.voice_bytes(tg), (S.voice_ext(tg)) }
-  end
+-- A voice parameter that sets others too (synth.voice_part): the part of the voice
+-- they are in is put back (the rest of the voice as it is; the notes play on)
+local function undo_part(tg, part)
+  local function capture() return S.voice_copy(tg) end
   local function apply(was)
-    local voice, ext = S.voice_bytes(tg), (S.voice_ext(tg))
-    ffi.copy(voice + first, was[1] + first, voices.OpSize)
-    ffi.copy(ext + ext_first, was[2] + ext_first, voices.ExtSize)
-    voice[voices.OpsOn] = 0             -- (the operators on: as they are)
-    S.voice_update(tg, voice, ext)
+    S.voice_paste(tg, was, part)
     flush()
   end
   return function() return "operator", capture, apply end
@@ -637,9 +625,9 @@ local function bind(path)
   local e = { t = t, path = path, tg = all and 1 or t.tg, p = p }
   e.op = tonumber(t.name:match("^op(%d)%."))
   if e.op then e.get = op_getter(e.tg, e.op) end
-  local _, field = S.voice_field(t.name:gsub("^voice%.", ""))
+  local part = t.kind == "voice" and S.voice_part((t.name:gsub("^voice%.", "")))
   if all then e.undo = undo_all(t)
-  elseif t.kind == "voice" and field.ext then e.undo = undo_op(e.tg, e.op or 1) end
+  elseif part then e.undo = undo_part(e.tg, part) end
   function e.set(v)
     local x, ok, err = D.from_number(e.p, v), nil, nil
     for tg = e.tg or 1, all and s.tgs or e.tg or 1 do ok, err = t.set(tg, x) end
@@ -1319,9 +1307,8 @@ end
 
 -- A voice parameter that SysEx (an editor) changed (display.show_midi_edits)
 local function show_voice_edit(tg, offset)
-  local op, f = voices.field_at(offset)
-  if not f then return end              -- the name, the operators on
-  show_edit(op == 0 and ("tg%d.voice.%s"):format(tg, f[1]) or ("tg%d.op%d.%s"):format(tg, op, f[1]))
+  local path = S.voice_path(offset)
+  if path then show_edit(("tg%d.%s"):format(tg, path)) end      -- (else the name, say)
 end
 
 -- A value a CC moved (targets.moved: the CC map, MIDI learn;
@@ -1510,8 +1497,7 @@ function H.store(event)
 end
 
 -- Randomize: Select makes it (a random voice for the TG, "voice"; for
--- every TG, "every_tg": voices.random)
-local random_voice = ffi.new("uint8_t[?]", voices.VoiceSize)
+-- every TG, "every_tg": synth.voice_random)
 function H.randomize(event)
   local all = s.parameter == "every_tg"
   local label = all and "Every TG" or "TG" .. this_tg()
@@ -1519,7 +1505,7 @@ function H.randomize(event)
     local first, last = 1, s.tgs
     if not all then first, last = this_tg(), this_tg() end
     note_whole(voices_undo(first, last))
-    for t = first, last do S.voice_load(t, voices.random(random_voice)) end
+    for t = first, last do S.voice_random(t) end
     local name = item_name()
     handle(Back)
     M.message(label, name, all and "Done" or S.voice_name(first))

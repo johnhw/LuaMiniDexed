@@ -29,7 +29,7 @@
 local json = require "json"
 local util = require "util"
 local perf = require "perffile"
-local voices = require "voices"
+local core = require "core"
 -- Patch is required where used: the host tools load this module, and the
 -- boot does not load patch.
 
@@ -37,9 +37,6 @@ local M = {}
 
 M.Format, M.Version = "minidexed", 1
 M.Kinds = { performance = "a performance", tg = "a TG" }
-
--- A TG's settings that a file's voice_data replaces
-local VoiceKeys = { bank = true, voice = true, voice_data = true, ops = true, ops_on = true }
 
 -- A file's table as the Lua file would have it: JSON's keys are strings,
 -- so a whole-number key ("3") is a number again, at any depth (ops by
@@ -75,23 +72,17 @@ function M.text(kind, t)
   return head .. ",\n" .. body:sub(3) .. "\n"
 end
 
--- A TG's voice (voice_data, its ops and ops_on) as a voice table; nil if
--- it has none (the bank's voice)
-local function voice_table(tg)
-  local patch = require "patch"
-  local v = type(tg.voice_data) == "string" and voices.from_hex(tg.voice_data)
-  if not v then return nil end
-  v[voices.OpsOn] = tg.ops_on or voices.AllOps
-  local ext = type(tg.ops) == "table" and next(tg.ops) ~= nil and patch.ops_to_ext(tg.ops) or nil
-  return patch.to_table(v, ext)
+-- Whether a file's voice_data replaces the TG setting name
+local function replaced(name)
+  return name == "bank" or name == "voice" or core.VoiceKeys[name]
 end
 
 function M.tg(tg)
   local out = json.object({})
-  local voice = voice_table(tg)
+  local voice = core.json_voice(tg)
   for _, s in ipairs(perf.tg_schema) do
     local v = perf.lookup(tg, s[1])
-    if v ~= nil and not util.same(v, s[3]) and not (voice and VoiceKeys[s[1]]) then
+    if v ~= nil and not util.same(v, s[3]) and not (voice and replaced(s[1])) then
       perf.put(out, s[1], v)
     end
   end

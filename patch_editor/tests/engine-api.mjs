@@ -3,7 +3,7 @@
 import createEngine from '../site/engine.mjs';
 import { readFileSync } from 'node:fs';
 
-export const ROM = [...readFileSync(new URL('../../src/lua/voices_rom.lua', import.meta.url), 'utf8')
+export const ROM = [...readFileSync(new URL('../../src/cores/dexed/lua/voices_rom.lua', import.meta.url), 'utf8')
 	.matchAll(/"([0-9A-F]{312})"/g)].map(m => Uint8Array.from(m[1].match(/../g), h => parseInt(h, 16)));
 
 export async function engine(rate = 48000, tgs = 8, polyphony = 16, type = 0) {

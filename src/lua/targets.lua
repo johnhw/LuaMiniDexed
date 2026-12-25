@@ -4,16 +4,16 @@
 --   "cutoff", "pitch_bend.range"   a TG setting of the performance file
 --                                  (perf.tg_schema), on the TGs in question
 --   "sustain", "mod_wheel", ...    a performance control (M.Controls), 0-127
---   "voice.algorithm", "op3.level" a parameter of the TG's voice
---                                  (voices.lua's fields), in a voice
---                                  table's numbers (patch.lua: algorithm
+--   "voice.algorithm", "op3.level" a parameter of the TG's voice, as the
+--                                  synth core names them (dx7voice.lua: in a
+--                                  voice table's numbers, algorithm
 --                                  1-32, op1.detune -7..7); a switch 0 or
 --                                  1, a choice its place from 0, or by
 --                                  name with set ("op1.mode=fixed")
 --   "pitch_bend", "op2.amount",    the engine's own (no setting): the wheel
---   "master_volume"                (-1 to 1), a wave's amount moved from the
---                                  voice's (-99 to 99), the master volume
---                                  (0-127)
+--   "master_volume"                (-1 to 1), the core's (a wave's amount moved
+--                                  from the voice's, -99 to 99), the master
+--                                  volume (0-127)
 --   "tg3.cutoff", "all.cutoff"     TG 3's, every TG's (any of the above)
 --   "reverb.size", "eq.low_gain"   an effect parameter (fx.lua); the master
 --                                  compressor's: "master.compressor.ratio"
@@ -69,10 +69,8 @@ local fault = require "fault"
 local hooks = require "hooks"
 local perffile = require "perffile"
 local util = require "util"
-local voices = require "voices"
-local waves = require "waves"
--- Fx and synth are required where used, as they require this module; patch
--- too, as the boot does not load it.
+local core = require "core"
+-- Fx and synth are required where used, as they require this module.
 
 local floor = math.floor
 local M = {}
@@ -197,10 +195,9 @@ function Kinds.setting(name)            -- a TG setting of the performance file
 end
 
 -- The targets that are the engine's only (no setting): pitch_bend (the
--- wheel, -1 to 1, as the modulation source), opN.amount (a wave's amount
--- moved from the voice's own, -99 to 99: synth.amount_offset), opN.gain
--- (an operator's level, -99 to 99 steps of 0.75 dB: synth.op_gain) and
--- master_volume (0-127, as synth.master_volume)
+-- wheel, -1 to 1, as the modulation source), master_volume (0-127, as
+-- synth.master_volume) and the synth core's (core.engine_target: a level moved
+-- from the voice's own, say)
 local function curve_value(c, tg, applied)
   return curves.value(c.id, tg, c.param or 0, c.scale, applied)
 end
@@ -221,22 +218,6 @@ function Kinds.engine(name)
         return true
        end }
   end
-  local op, what = name:match("^op([1-6])%.(%a+)$")
-  if what ~= "amount" and what ~= "gain" then op = nil end
-  if op then
-    local apply = what == "amount" and S().amount_offset or S().op_gain
-    op = tonumber(op)
-    local c = curve_of(name, 1)
-    local lo, hi = curves.TargetInfo[c.id].min, curves.TargetInfo[c.id].max     -- (C++'s)
-    return { kind = "engine", per_tg = true, min = lo, max = hi, whole = true, curve = c,
-       from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
-       get = function(tg) return curve_value(c, tg, true) end,
-       set = function(tg, v)
-        if type(v) ~= "number" then return nil, name .. ": a number" end
-        apply(tg, op, clamp(floor(v + 0.5), lo, hi))
-        return true
-       end }
-  end
   if name == "master_volume" then               -- (sound.master_volume's range)
     local row = config.row("sound.master_volume")
     return { kind = "engine", min = row.min, max = row.max, whole = true,
@@ -249,6 +230,7 @@ function Kinds.engine(name)
         return true
        end }
   end
+  return core.engine_target(name, { curve_of = curve_of, curve_value = curve_value })
 end
 
 function Kinds.control(name)            -- a performance control (0-127)
@@ -263,33 +245,8 @@ function Kinds.control(name)            -- a performance control (0-127)
      end }
 end
 
-function Kinds.voice(name)              -- a parameter of the TG's voice
-  local path = name:match("^voice%.(.+)$") or (name:match("^op[1-6]%.") and name)
-  if not path then return nil end
-  local op, f = S().voice_field(path)
-  if not op then return nil end
-  -- in a voice table's numbers (patch.lua: patch.Shift); a switch or a
-  -- choice may be set by its name too ("op1.mode=fixed", "op2.wave=W5")
-  local patch = require "patch"
-  local shift = patch.Shift[f.kind] or 0
-  local lo, hi = shift, voices.field_max(f) + shift
-  local function byte_of(v)
-    if type(v) == "number" then return util.clamp(floor(v + 0.5), lo, hi) - shift end
-    if f.ext and f[1] == "wave" then
-      local w = waves.find(v)
-      return w and w.id
-    end
-    return patch.choice_byte(v, f.kind)
-  end
-  return { kind = "voice", per_tg = true, min = lo, max = hi, whole = true,
-     from_cc = function(v) return spread(v, 0, 127, lo, hi) end,
-     get = function(tg) return S().voice_get(tg, path) + shift end,
-     set = function(tg, v)
-      local b = byte_of(v)
-      if not b then return nil, ("%s: %s is not a value of it"):format(name, tostring(v)) end
-      return S().voice_set(tg, path, b)
-     end }
-end
+-- A parameter of the TG's voice: a path the core knows (core.voice_target)
+function Kinds.voice(name) return core.voice_target(name) end
 
 function Kinds.effect(name)             -- an effect's parameter
   -- ("compressor.threshold" is the TGs': the master's by a name of its own)

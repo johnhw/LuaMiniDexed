@@ -7,16 +7,16 @@
 --                       detune and pan are the unison's)
 --   unison.install(H, E)   adds H.unison (E: the menu engine, menu.lua)
 
-local ffi = require "ffi"
 local hooks = require "hooks"
 local perffile = require "perffile"
-local voices = require "voices"
+local core = require "core"
 local S = require "synth"
 local util = require "util"
 
 local M = {}
 M.Voices = 8
-M.Skip = { bank = true, voice = true, detune = true, pan = true, voice_data = true, ops = true }
+M.Skip = { bank = true, voice = true, detune = true, pan = true }
+for name in pairs(core.VoiceKeys) do M.Skip[name] = true end
 
 function M.install(H, E)
   local TGRows = perffile.by_path
@@ -27,8 +27,6 @@ function M.install(H, E)
   local UnisonItems = {
     voices = { 1 }, detune = { 0, TGRows.detune.max }, spread = { 0, TGRows.pan.max },
   }
-  local unison_voice = ffi.new("uint8_t[?]", voices.VoiceSize)
-  local unison_ext = ffi.new("uint8_t[?]", 6 * voices.ExtSize)
   local Detune0, Centre = TGRows.detune[3], TGRows.pan[3]
 
   -- a performance loaded: its TGs are not a unison any more
@@ -45,9 +43,7 @@ function M.install(H, E)
   local function copy(tg, t)
     S.set(t, "bank", S.get(tg, "bank"))
     S.set(t, "voice", S.get(tg, "voice"))
-    S.voice_bytes(tg, unison_voice)
-    S.voice_ext(tg, unison_ext)
-    S.voice_load(t, unison_voice, unison_ext)
+    S.voice_paste(t, S.voice_copy(tg))
     for _, row in ipairs(perffile.tg_schema) do
       if not M.Skip[row[1]] then S.set(t, row[1], S.get(tg, row[1])) end
     end

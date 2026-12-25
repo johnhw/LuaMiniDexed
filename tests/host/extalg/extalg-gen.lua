@@ -3,7 +3,7 @@
 -- line each: a name, then the bytes (md_algorithm_set's).
 -- Usage: luajit extalg-gen.lua SRC TESTS_LUA
 local src, tests = arg[1], arg[2]
-package.path = src .. "/lua/?.lua;" .. package.path
+package.path = src .. "/lua/?.lua;" .. src .. "/cores/dexed/lua/?.lua;" .. package.path
 package.preload.native = function() return { md_algorithm_set = function() return 1 end } end
 local alg = require "algorithms"
 

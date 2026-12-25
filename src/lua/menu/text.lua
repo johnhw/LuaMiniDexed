@@ -14,7 +14,7 @@
 local perfs = require "performance"
 local S = require "synth"
 local util = require "util"
-local voices = require "voices"
+local core = require "core"
 
 local M = {}
 
@@ -39,7 +39,7 @@ function M.install(H, E)
       initial = function() return perfs.new_name() end,
     },
     voice_name = {              -- the voice name of the TG two menus up
-      invalid = VoiceNameInvalid, size = voices.NameSize,
+      invalid = VoiceNameInvalid, size = core.NameSize,
       title = function(tg) return "Name", "TG" .. tg end,
       initial = function(tg) return voice_name(tg) end,
     },

@@ -67,7 +67,7 @@ int r_write (const char *pPath);
 ]]
 local E = ffi.load(lib_path)
 
-package.path = "lua/?.lua;lua/?/init.lua;" .. package.path
+package.path = "lua/?.lua;lua/?/init.lua;cores/dexed/lua/?.lua;" .. package.path
 package.preload.lfs = function() return {} end
 package.preload.native = function()
   return setmetatable({ constants = { ChannelOmni = 16, ChannelDisabled = 17 } },

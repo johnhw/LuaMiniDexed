@@ -15,9 +15,9 @@ REPO=$(cd "$HOST/../.." && pwd)
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 (cd "$REPO/src" && "$LUAJIT" -e '
-  package.path = "lua/?.lua;" .. package.path
+  package.path = "lua/?.lua;cores/dexed/lua/?.lua;" .. package.path
   for p in pairs(require("hooks").Points) do print(p) end') > "$T/code" || exit 1
-grep -rhoE 'hooks\.(point|run)\("[a-z_]+(\.[a-z_]+)+"' "$REPO/src/lua" | sed 's/.*("//; s/"$//' >> "$T/code"
+grep -rhoE 'hooks\.(point|run)\("[a-z_]+(\.[a-z_]+)+"' "$REPO/src/lua" "$REPO/src/cores" | sed 's/.*("//; s/"$//' >> "$T/code"
 sort -u -o "$T/code" "$T/code"
 # The table: from "## Hook points" to the next heading, each row's first
 # cell's `names`
@@ -33,7 +33,7 @@ for p in $(comm -13 "$T/code" "$T/doc"); do
 done
 # The last column: what true means, at the "used" points only
 (cd "$REPO/src" && "$LUAJIT" -e '
-  package.path = "lua/?.lua;" .. package.path
+  package.path = "lua/?.lua;cores/dexed/lua/?.lua;" .. package.path
   for p, kind in pairs(require("hooks").Points) do if kind == "used" then print(p) end end') | sort > "$T/used"
 sed -n '/^## Hook points/,/^## /p' "$REPO/docs/using_lua.md" | grep '^| `' | awk -F'|' '$4 !~ /^ *$/ { print $2 }' |
 	grep -o '`[^`]*`' | tr -d '`' | sort > "$T/doc-used"
