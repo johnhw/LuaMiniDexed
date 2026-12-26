@@ -23,6 +23,7 @@
 --     led(pin, high)         the pin driven; led_back(setting): it is the LED's again
 --     play(on)               the scale
 --     advice(id)             pinsafe's steps for "knob 1", "dac", ...: a list of lines
+--     brief(id)              the same for a small display: a few words, or nil
 --     proven(kind, name, x)  it works, so it can answer: "knob" (x: its slot),
 --                            "switch" (x: its pin), "button" (x: its pin), "midi"
 --     changes()              what is to be kept: { [path] = value }; lines(): as lines for the
@@ -51,6 +52,29 @@ M.WarnMs = 15000                -- nothing seen for so long: the wiring's advice
 
 local name, names = header.name, header.names
 
+-- What a small display says, at most small.Width letters a line, and still: docs/lcd_guide.md
+-- has each of these words, and what to do (the host test pinsafe looks for them there).
+-- text and help are the same in full
+M.Briefs = {
+  turn = "Turn right >>", good = "Good! Go on >>", found = "Found! Turn >>", fixed = "Fixed! Turn >>",
+  left = "Left? Again >>", other = "The other one!", swap = { "The other one?", "Or go on >>" }, this = "This one! >>",
+  press = "Now press it", press_again = "Press it again",
+  button = "Press it",
+  usb = "Play some notes", plug = { "Plug in a", "USB keyboard,", "and play it" },
+  serial = "Play some notes", damaged = "Damaged bytes",
+  led = { "Is it lit?", "(flashes: No)" }, led_again = { "Lit this way?", "(flashes: No)" },
+  display = "Is this clear?", display_again = "Is this better?",
+  sound = "Hear a scale?", sound_again = "Hear it now?", dac = "Use the DAC?",
+  keep = "Keep all this?", broken = "Not working:", keep_rest = "Keep the rest?",
+}
+M.Finished = {                  -- the words, and what each does; how it ended, in two lines
+  well = { words = { "Keep", "Redo", "No" }, means = { "Keep, all done", "All once more", "Keep nothing" } },
+  rest = { words = { "Keep", "Redo", "End" }, means = { "Keep, ask again", "All once more", "Keep, all done" } },
+  kept = { "Kept", "All done: play!" }, again = { "Kept so far", "Fix the others" },
+  none = { "Nothing kept", "Asks next time" }, failed = { "Could not save", "See the report" },
+}
+M.Changed = "Works, changed"    -- (the settings were made to fit the wires)
+
 local function copy_list(list)
   local out = {}
   for i, e in ipairs(list or {}) do
@@ -75,6 +99,15 @@ local function strays(env)
   end
 end
 
+-- A small display's further lines, once nothing has come for a while: the pins as the
+-- settings have them, and what is found of the wiring
+local function hints(env, step, now, pins, id)
+  if not (step.shown or now - step.since >= M.WarnMs) then return nil end
+  local out = { "GPIO " .. table.concat(pins, " ") }
+  out[2] = env.brief(id)
+  return out
+end
+
 ---------------------------------------------------------------------------
 -- A knob: to the right, then pressed
 
@@ -87,6 +120,8 @@ local function knob_step(env, slot, first, tried)
     if not list[slot] then return end
     env.set("controls.encoders", watch.take(list, slot, fields))
   end
+
+  local function say(brief, text) s.briefly, s.said = M.Briefs[brief], text end
 
   local function mark(now)      -- (counted from here)
     local k = e()
@@ -104,7 +139,8 @@ local function knob_step(env, slot, first, tried)
     end
   end
   function s:start(now)
-    self.phase, self.said, self.left, self.mistaken, self.pause = "turn", nil, false, {}, nil
+    self.phase, self.left, self.mistaken, self.pause = "turn", false, {}, nil
+    say()
     mark(now)
   end
 
@@ -124,16 +160,21 @@ local function knob_step(env, slot, first, tried)
           env.set("controls.encoders", list)
           s.mistaken[o] = 0
           mark(now)
-          s.said = #wires == 1 and "Their switches are changed round, then. Press it once more."
-            or ("This one is the %s, then. Go on turning it to the right."):format(s.title:lower())
+          if #wires == 1 then say("press_again", "Their switches are changed round, then. Press it once more.")
+          else say("this", ("This one is the %s, then. Go on turning it to the right."):format(s.title:lower())) end
+          s.adapted = true
           return true
         end
         mark(now)
         s.pause = now
-        s.said = tried[o] and ("That was the %s, which works. Now the other one; or D, if there is no other."):format(its:lower())
-          or #wires == 1 and ("That pressed the %s. Press the one that you have just turned."):format(its:lower())
-          or ("The settings have that one as the %s. Turn the other one; or go on with it, and it is the %s."):format(its:lower(),
-            s.title:lower())
+        if tried[o] then
+          say("other", ("That was the %s, which works. Now the other one; or D, if there is no other."):format(its:lower()))
+        elseif #wires == 1 then
+          say("other", ("That pressed the %s. Press the one that you have just turned."):format(its:lower()))
+        else
+          say("swap", ("The settings have that one as the %s. Turn the other one; or go on with it, and it is the %s."):format(
+            its:lower(), s.title:lower()))
+        end
         return true
       end
     end
@@ -163,6 +204,7 @@ local function knob_step(env, slot, first, tried)
     local is = all >= 4 and (r[1] + r[2] >= 2 and "quarter" or r[0] >= 2 and "half") or nil
     if is and (k.resolution or "full"):lower() == "full" then
       change { resolution = is }
+      s.adapted = true
       return (" (%s clicks for each step of most knobs: set so)"):format(is == "half" and "two" or "four")
     end
     return ""
@@ -186,8 +228,8 @@ local function knob_step(env, slot, first, tried)
     local k = e()
     if self.phase == "turn" then
       if k.clock ~= self.pins[1] or k.data ~= self.pins[2] then        -- (found elsewhere: pinsafe.lua)
-        self.said = ("Found it, on %s. Go on turning it to the right."):format(names { k.clock, k.data })
-        self.elsewhere = true
+        say("found", ("Found it, on %s. Go on turning it to the right."):format(names { k.clock, k.data }))
+        self.elsewhere, self.adapted = true, true
         mark(now)
         return "active"
       end
@@ -195,20 +237,24 @@ local function knob_step(env, slot, first, tried)
       local net = env.net(slot) - self.net
       if net >= M.Clicks or (net <= -M.Clicks and self.left) then
         self.swapped = net < 0
-        if self.swapped then change { clock = k.data, data = k.clock } end
+        if self.swapped then
+          change { clock = k.data, data = k.clock }
+          self.adapted = true
+        end
         self.found = (self.swapped and ("it turned the wrong way: %s changed round"):format("clock and data")
           or self.elsewhere and ("it works, on %s"):format(names { k.clock, k.data }) or "it turns") .. resolution(k)
         env.proven("knob", self.title, slot)
         tried[slot] = true
-        if not k.switch then return "works", self.found end
-        self.phase, self.said, self.mistaken = "press", nil, {}
+        if not k.switch then return "works", self.found, self.adapted and M.Changed end
+        self.phase, self.mistaken = "press", {}
+        say()
         mark(now)
         return "active"
       elseif net <= -M.Clicks then
         -- (turned to the left, or its two wires swapped: the second time tells)
         self.left = true
         self.pause = now
-        self.said = "That counted to the left. Once more, to be sure: to the right, clockwise as you look at the knob."
+        say("left", "That counted to the left. Once more, to be sure: to the right, clockwise as you look at the knob.")
         mark(now)
         return "active"
       end
@@ -223,15 +269,15 @@ local function knob_step(env, slot, first, tried)
       local fields, what = watch.misfit(k, self.since_mark, holes)
       if fields then
         change(fields)
-        self.elsewhere = self.elsewhere or what == "elsewhere"
-        self.said = what == "swapped" and "Two of its wires are swapped, and are taken as they are. Go on turning it to the right."
-          or ("One of its wires is on %s: it is used there. Go on turning it to the right."):format(name(fields.data or fields.clock))
+        self.elsewhere, self.adapted = self.elsewhere or what == "elsewhere", true
+        say("fixed", what == "swapped" and "Two of its wires are swapped, and are taken as they are. Go on turning it to the right."
+          or ("One of its wires is on %s: it is used there. Go on turning it to the right."):format(name(fields.data or fields.clock)))
         mark(now)
         return "active"
       end
       if net == 0 and other_knob(now, { "clock", "data", "switch" }, other_turned) then return "active" end
       if env.net(slot) ~= self.seen_net then
-        if net > 0 then self.said = "Good. Go on, to the right." end
+        if net > 0 then say("good", "Good. Go on, to the right.") end
         self.seen_net = env.net(slot)
         return "active"
       end
@@ -239,7 +285,7 @@ local function knob_step(env, slot, first, tried)
       if k.switch and (k.switch ~= self.pins[3] and self.pins[3] ~= nil
                        or env.moved(k.switch) - self.switch >= 2 and env.level(k.switch) == 1) then
         env.proven("switch", self.title, k.switch)
-        return "works", self.found .. ", and its switch works"
+        return "works", self.found .. ", and its switch works", self.adapted and M.Changed
       end
       if other_knob(now, { "switch" }, other_pressed) then return "active" end
       -- (pressed, on a pin nothing uses: down and up again, and not turned)
@@ -249,7 +295,7 @@ local function knob_step(env, slot, first, tried)
       if g and env.level(g) == 1 then
         change { switch = g }
         env.proven("switch", self.title, g)
-        return "works", ("%s, and its switch works, on %s"):format(self.found, name(g))
+        return "works", ("%s, and its switch works, on %s"):format(self.found, name(g)), M.Changed
       end
     end
   end
@@ -257,6 +303,11 @@ local function knob_step(env, slot, first, tried)
   function s:text()
     if self.phase == "press" then return self.said or "It turns. Now press it, and let go." end
     return self.said or "Turn it to the right (clockwise), a click at a time, five clicks or so."
+  end
+  function s:brief() return self.briefly or self.phase == "press" and M.Briefs.press or M.Briefs.turn end
+  function s:hints(now)
+    local k = e()
+    return hints(env, self, now, self.phase == "press" and { k.switch } or { k.clock, k.data, k.switch }, "knob " .. slot)
   end
   function s:help(now)
     local k = e()
@@ -280,12 +331,12 @@ local function knob_step(env, slot, first, tried)
     if self.phase == "press" then
       -- (the switch alone: a list with this encoder's pins and what its turning does)
       env.leave_switch(slot)
-      return self.found .. "; its switch is off until the next start"
+      return self.found .. "; its switch is off until the next start", "Turns, no press"
     end
     env.leave_out { k.clock, k.data, k.switch }
   end
   function s:silent()
-    return self.phase == "press" and self.found .. "; its switch was not pressed" or nil
+    if self.phase == "press" then return self.found .. "; its switch was not pressed", "Turns, no press" end
   end
   return s
 end
@@ -294,7 +345,7 @@ end
 -- A button
 
 local function button_step(env, i, b)
-  local s = { title = "Button " .. i }
+  local s = { title = "Button " .. i, pin = b.pin, brief = M.Briefs.button }
   function s:start(now) self.base, self.since, self.stray = env.moved(b.pin), now, strays(env) end
   function s:check()
     if env.moved(b.pin) - self.base >= 2 and env.level(b.pin) == 1 then
@@ -307,11 +358,12 @@ local function button_step(env, i, b)
       list[i].pin = g
       env.set("controls.buttons", list)
       env.proven("button", self.title, g)
-      b = list[i]
-      return "works", "it works, on " .. name(g)
+      b, s.pin = list[i], g
+      return "works", "it works, on " .. name(g), M.Changed
     end
   end
   function s:text() return "Press it, and let go." end
+  function s:hints(now) return hints(env, self, now, { b.pin }, "button " .. b.pin) end
   function s:help(now)
     local lines = { ("One side of it to %s, the other to ground."):format(name(b.pin)) }
     if self.shown or now - self.since >= M.WarnMs then
@@ -341,13 +393,14 @@ local function usb_step(env)
     return env.usb_midi() > 0 and "A USB MIDI device is there. Play some notes on it."
       or "Plug your MIDI keyboard into one of the Pi's USB sockets, and play some notes."
   end
+  function s:brief() return env.usb_midi() > 0 and M.Briefs.usb or M.Briefs.plug end
   s.help = { "Any of the Pi's large USB sockets. Some leads only charge: if nothing comes, try another." }
   function s:off() env.block("usb") return "ignored until the next start" end
   return s
 end
 
 local function serial_step(env)
-  local s = { title = "MIDI IN socket" }
+  local s = { title = "MIDI IN socket", small = "MIDI IN" }
   function s:skip() if env.errors() == nil then return "the serial console has its pins" end end
   function s:start(now) self.base, self.bad, self.since = env.midi("serial"), env.errors() or 0, now end
   function s:optional() return env.state(15) == "open" and env.state(14) ~= "high" end
@@ -372,6 +425,8 @@ local function serial_step(env)
     end
     return lines
   end
+  function s:brief() return self.damaged and M.Briefs.damaged or M.Briefs.serial end
+  function s:hints(now) return hints(env, self, now, { 15 }, "midi in") end
   function s:again(now) self:start(now) self.shown = true end
   function s:off() env.block("serial") return "ignored until the next start" end
   return s
@@ -385,7 +440,7 @@ local function led_step(env, setting, title)
   local pin = env.get(setting .. ".pin")
   local was = env.get(setting .. ".active_low") == true
   function s:skip() if not env.get(setting .. ".pin") then return "its pin is shorted: see the report" end end
-  function s:start() self.low = was end
+  function s:start() self.low, self.tried = was, false end
   function s:tick(now)
     local lit = now % 1000 < 850
     if lit ~= self.lit then
@@ -398,13 +453,17 @@ local function led_step(env, setting, title)
     return self.low ~= was and "Taken the other way round. Is it lit now, going out for a moment each second?"
       or "Is it lit, going out for a moment each second? (Dark, with short flashes, is a no.)"
   end
+  function s:brief()
+    if not self.tried then return { title .. ":", unpack(M.Briefs.led) } end
+    return { M.Briefs.led_again[1], M.Briefs.led_again[2], "GPIO " .. pin }
+  end
   s.help = { ("%s, a resistor (330 Ohm), the LED's long leg; its short leg to ground."):format(name(pin)),
              "Dark whatever you try: turn the LED round, then look at the resistor." }
-  function s:again() self.low, self.lit = not self.low, nil end
+  function s:again() self.low, self.lit, self.tried = not self.low, nil, true end
   function s:yes()
     if self.low ~= was then
       env.set(setting .. ".active_low", self.low)
-      return "it works, the other way round"
+      return "it works, the other way round", M.Changed
     end
     return "it works"
   end
@@ -424,12 +483,13 @@ M.Tries = {
 local Said = { hd44780 = "LCD", ssd1306 = "OLED", st7789 = "screen" }
 
 local function display_step(env)
-  local s = { title = "Display", asks = true }
+  local s = { title = "Display", asks = true, early = true }
   local kind = env.get("display.type")
   local tries = M.Tries[kind] or {}
   function s:skip() return kind == "none" and "none is set up, and none was found" or nil end
   function s:start()
-    self.tried = 0
+    self.tried, self.read, self.was = 0, false, {}
+    for path in pairs(tries[1] or {}) do self.was[path] = env.get(path) end
     for i, t in ipairs(tries) do                -- (from the one it has)
       local same = true
       for path, v in pairs(t) do same = same and env.get(path) == v end
@@ -437,6 +497,16 @@ local function display_step(env)
     end
     self.at = self.at or #tries
   end
+  function s:yes()
+    self.read = true
+    if self.tried > 0 and #tries > 0 then return "it can be read, driven another way", M.Changed end
+  end
+  -- (not one of them could be read, or no one said: the settings have what they had)
+  function s:finish()
+    if self.read or self.tried == 0 then return end
+    for path in pairs(tries[1] or {}) do env.set(path, self.was[path]) end
+  end
+  function s:brief() return self.tried > 0 and M.Briefs.display_again or M.Briefs.display end
   function s:text()
     return ("Can you read this on the small %s, clearly and the right way up?%s"):format(Said[kind] or "display",
       self.tried > 0 and #tries > 0 and " (Another way of driving it: " .. self.tried .. ")" or "")
@@ -472,11 +542,22 @@ local function sound_step(env)
   function s:skip() if not Outputs[device] then return "sound.device is " .. tostring(device) end end
   function s:start()
     self.volume = env.get("sound.master_volume")
+    self.first_volume, self.heard = self.volume, false
     self.use_dac = device ~= "i2s" and env.unused_dac()
     if not self.use_dac then env.play(true) end
   end
-  function s:finish() env.play(false) end
+  -- (turned up and not heard, as its wire is off: once that is mended it must not be so loud)
+  function s:finish()
+    env.play(false)
+    if not self.heard and self.volume ~= self.first_volume then env.set("sound.master_volume", self.first_volume) end
+  end
+  function s:brief()
+    if self.use_dac then return M.Briefs.dac end
+    if not self.again_said then return M.Briefs.sound end
+    return device == "i2s" and { M.Briefs.sound_again, "GPIO 18 19 21" } or M.Briefs.sound_again
+  end
   function s:yes()
+    self.heard = true
     if not self.use_dac then return end
     env.set("sound.device", "i2s")
     return "to the DAC, from the next start"
@@ -501,12 +582,15 @@ local function sound_step(env)
     if self.use_dac then                -- (then what it has is tried)
       self.use_dac = false
       env.play(true)
-    elseif self.volume < M.LoudestVolume then
+      return
+    end
+    self.again_said = true
+    if self.volume < M.LoudestVolume then
       self.volume, self.louder = math.min(self.volume + M.VolumeStep, M.LoudestVolume), true
       env.set("sound.master_volume", self.volume)
     end
   end
-  function s:off() return "no sound heard: see the report for its wires" end
+  function s:off() return "no sound heard: see the report for its wires", "No sound yet" end
   return s
 end
 
@@ -523,6 +607,14 @@ local function keep_step(env)
   function s:start()
     self.rest = env.unsolved()
     self.labels = #self.rest > 0 and Not or Well
+    local small = #self.rest > 0 and M.Finished.rest or M.Finished.well
+    self.words, self.means = small.words, small.means
+  end
+  function s:brief()
+    if #self.rest == 0 then return M.Briefs.keep end
+    local lines = { M.Briefs.broken, unpack(self.rest) }
+    lines[#lines + 1] = M.Briefs.keep_rest
+    return lines
   end
   function s:text()
     local found = next(env.changes())
@@ -541,16 +633,17 @@ local function keep_step(env)
   end
   local function keep(again)
     local ok, why = env.keep(again)
-    if not ok then return "could not be kept: " .. tostring(why) .. ". The report has the lines to copy" end
-    return again and "kept; this runs again at the next start" or "kept: from now on it starts normally"
+    if not ok then return "could not be kept: " .. tostring(why) .. ". The report has the lines to copy", M.Finished.failed end
+    if again then return "kept; this runs again at the next start", M.Finished.again end
+    return "kept: from now on it starts normally", M.Finished.kept
   end
   function s:yes() return keep(#self.rest > 0) end
   function s:again() env.again() end
   function s:off()
     if #self.rest > 0 then return keep(false) end
-    return "not kept: it all runs again at the next start"
+    return "not kept: it all runs again at the next start", M.Finished.none
   end
-  function s:silent() return "nothing was kept: it runs again at the next start" end
+  function s:silent() return "nothing was kept: it runs again at the next start", M.Finished.none end
   return s
 end
 
@@ -560,11 +653,13 @@ function M.build(env)
   local tried = {}
   for slot, e in ipairs(env.get("controls.encoders") or {}) do add(knob_step(env, slot, e, tried)) end
   for i, b in ipairs(env.get("controls.buttons") or {}) do add(button_step(env, i, b)) end
+  local has_controls = #list > 0
+  if has_controls then add(display_step(env)) end       -- (early: it may be all that the rest is read on)
   add(usb_step(env))
   add(serial_step(env))
   if env.get("midi_led.pin") then add(led_step(env, "midi_led", "MIDI LED")) end
   if env.get("fault_led.pin") then add(led_step(env, "fault_led", "Fault LED")) end
-  add(display_step(env))
+  if not has_controls then add(display_step(env)) end
   add(sound_step(env))
   add(keep_step(env))
   return list

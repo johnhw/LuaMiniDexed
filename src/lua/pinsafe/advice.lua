@@ -26,6 +26,7 @@
 --   text    what was found
 --   fix     what to do, a list of steps (nil: nothing)
 --   short   the text for a small display, if text is long
+--   ask     true: short only asks to try it, which the walkthrough does already
 --   told    true: something else has made a problem of it already (pinguard.lua,
 --           config.lua): not one again
 --   use     { [setting] = value }: what would fit this wiring (pinsafe.lua uses a
@@ -343,7 +344,8 @@ local function encoder(facts, add, e, slot)
     :gsub("data on", "data (DT, or B) on"):gsub("switch on", "switch (SW) on"), Supply, Ground)
   local pressed = e.switch and facts.pressed[e.switch]
   local function say(level, text, short, fix, use)
-    add { id = id, level = level, area = area, text = text, short = short, fix = fix, use = use }
+    add { id = id, level = level, area = area, text = text, short = short, fix = fix, use = use,
+          ask = short ~= nil and short:find("turn it") ~= nil }
   end
 
   -- what it did since says more than what it looks like at rest
@@ -360,11 +362,11 @@ local function encoder(facts, add, e, slot)
   end
   if facts.turned[slot] then
     if e.switch and not pressed then
-      say("ok", "it turns. Press it, to test its switch", "turns. Now press it", {
+      say("ok", "it turns. Press it, to test its switch", "now press it", {
         "If a press does nothing, look at the wire on " .. name(e.switch) .. " (SW).",
         "If it turns the wrong way round, swap the clock and data wires." })
     else
-      say("ok", e.switch and "it turns, and its switch works" or "it turns", nil,
+      say("ok", e.switch and "it turns, and its switch works" or "it turns", "it works",
         { "If it turns the wrong way round, swap the clock and data wires." })
     end
     return
@@ -484,7 +486,7 @@ local function button(facts, add, b, i)
   else
     local fix = { "Press it: this changes at once if it works.", to_ground, "No button there? Then this is as it should be." }
     add_misplaced(facts, fix, { pin })
-    add { id = id, level = "check", area = area, text = "it was not pressed yet", short = "not seen yet: press it", fix = fix }
+    add { id = id, level = "check", area = area, text = "it was not pressed yet", short = "not seen yet: press it", ask = true, fix = fix }
   end
 end
 
@@ -591,7 +593,7 @@ local function serial_midi(facts, add)
   elseif rx.state == "high" then
     add { id = "midi in", level = "check", area = "MIDI IN",
       text = "an input circuit seems to be on " .. name(15) .. ", and nothing came in yet: play something",
-      short = "nothing yet: play",
+      short = "nothing yet: play", ask = true,
       fix = { "The keyboard's MIDI OUT goes to this IN.",
               "Nothing comes: swap the two wires from the MIDI socket (its pins 4 and 5)." } }
   elseif tx and tx.state == "high" then

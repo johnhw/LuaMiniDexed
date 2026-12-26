@@ -109,8 +109,8 @@ function M.walk(v, picture)
   if v.note then
     local n = v.note
     add(now, "")
-    add(now, ("%s: %s"):format(n.title, n.state == "works" and "it works" or n.state == "off" and "switched off for now"
-      or "not tried"), StateColours[n.state])
+    add(now, ("%s: %s"):format(n.title, n.quiet and n.text or n.state == "works" and "it works"
+      or n.state == "off" and "switched off for now" or "not tried"), StateColours[n.state])
   else
     add(now, "")
     add(now, v.text, "bright_white")

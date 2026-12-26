@@ -211,7 +211,8 @@ every setting, including the pins for a knob, buttons and displays.
 - **A knob, a display, the sound, Wi-Fi or a monitor does not work,** or you
   have just built the hardware: let MiniDexed try each part with you. Add
   `debug.walkthrough = true` at the end of `minidexed.lua`, start the Pi, and
-  follow what the monitor or the display says ([Wiring](wiring.md)). With
+  follow what the monitor or the display says ([Wiring](wiring.md); with only
+  a small display, the [guide](lcd_guide.md) to have beside you). With
   nothing to read it on, wait ten seconds or so, switch off, and read
   `WIRING-REPORT.txt` on the card: it says what is wrong and what to do.
 - **The Pi stops responding a few seconds after it starts:** open

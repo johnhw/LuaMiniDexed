@@ -37,6 +37,7 @@ local ui = require "ui"
 local util = require "util"
 local display = require "display"
 local answers = require "pinsafe.answers"
+local small = require "pinsafe.small"
 local steps = require "pinsafe.steps"
 local walk = require "pinsafe.walk"
 -- Console, demo and pinsafe.page are required where used.
@@ -44,7 +45,7 @@ local walk = require "pinsafe.walk"
 local M = {}
 
 M.TickMs = 20
-M.PageMs = 1800                 -- a page on the small display
+M.EndMs = 8000                  -- how it ended, on the small display
 M.ChoiceMs = 6000               -- the choice is shown there so long after the knob moved it
 M.TelnetSeconds = 90            -- with nothing but the network to read it on: waited for
 M.RebootMs = 4000
@@ -52,12 +53,14 @@ M.RebootMs = 4000
 local w, a, shared              -- the walk, the answers, pinsafe's part
 local task, focus_before
 local counts, blocked           -- MIDI messages by kind; those ignored
-local later, reboot, restart    -- done as it ends; a kept setting needs a restart; once more
+local later, reboot, restart    -- done as it ends; a kept setting needs a restart ("now": it comes); once more
 local knob_slot, knob_net       -- the proven knob, and where it was
 local switch_pin
 local told, view_text           -- the step and text last logged and shown
-local pages, page_at, page_till = {}, 0, 0
+local frame_at, frame_till = 0, 0       -- the small display's frame (small.frames), and until when
+local below = {}                -- its rows 3 on
 local choice_till = 0
+local ending                    -- two lines for it: how the last question ended
 local report_lines = {}
 local began                     -- ms: when it was asked to begin
 local works_till = 0
@@ -159,6 +162,11 @@ function env.advice(id)
   end
   return {}
 end
+function env.brief(id)
+  for _, f in ipairs(shared.findings()) do
+    if f.id == id and (f.level == "bad" or f.level == "check") and not f.ask then return f.short or f.text end
+  end
+end
 function env.unused_dac()
   for _, f in ipairs(shared.findings()) do
     if f.id == "dac" and f.use and f.use["sound.device"] then return true end
@@ -170,6 +178,9 @@ function env.proven(kind, name, x)
   if kind == "knob" and not a.knob then
     a.knob, knob_slot, knob_net = name, x, ui.encoder_net(x)
   elseif kind == "switch" then
+    if a.knob ~= name and not a.knob_switch then        -- (rather one that can be pressed)
+      a.knob, knob_slot, knob_net = name, M.slot(), ui.encoder_net(M.slot())
+    end
     if a.knob == name then a.knob_switch, switch_pin = true, x end
   elseif kind == "button" and not a.knob then
     a.button, switch_pin = name, x
@@ -204,6 +215,7 @@ function env.keep(again)
   log("kept in %s; the file as it was: %s", config.File, config.Before)
   if reboot then
     log("restarting, to use it")
+    reboot = "now"
     sched.after(M.RebootMs, function() net.goodbye() native.md_reboot() end).keep = true
   end
   return true
@@ -212,8 +224,18 @@ end
 ---------------------------------------------------------------------------
 -- What comes in
 
+-- The small display's frames from the first again, at once
+local function small_again() frame_at, frame_till = 0, 0 end
+
 local function answer(what)
-  if w and what then w:answer(what, now_ms()) end
+  if not (w and what) then return end
+  w:answer(what, now_ms())
+  -- (asked again: from the first choice, for someone who cannot read a display that shows nonsense)
+  if what == "again" then
+    a:begin()
+    choice_till = 0
+    small_again()
+  end
 end
 
 -- (true: the control does nothing else)
@@ -251,34 +273,30 @@ end
 ---------------------------------------------------------------------------
 -- What is shown
 
-local Short = { "Yes", "Try again", "Switch it off" }
-
-local function show_small(v, now)
-  if config.current.display.type == "none" then return end
-  local width = display.columns()
-  if v.note then
-    local n = v.note
-    menu.message(n.title, "", n.state == "works" and "Works" or n.state == "off" and "Off for now" or "Not tried", walk.NoteMs, true)
-    page_till = 0
-    return
-  end
-  if v.asks and a.knob and now < choice_till then
-    menu.message(v.title, ("%d/3"):format(a.at), "> " .. Short[a.at], 1000, true)
-    page_till = 0
-    return
-  end
-  if now < page_till then return end
-  page_at = page_at % math.max(#pages, 1) + 1
-  page_till = now + M.PageMs
-  menu.message(v.title, ("%d/%d"):format(v.n, v.count), pages[page_at] or "", M.PageMs + 300, true)
+-- What a step is passed over with: the proven switch, unless it is what the step tries. Once
+-- nothing came for a while, or if it may not be there: that is when it is offered, too
+local function hold_with(v)
+  local step = w:step()
+  if not v.hints and not v.optional then return nil end
+  if not switch_pin or not step or step.asks or step.pin == switch_pin or step.slot and step.slot == knob_slot then return nil end
+  return a.knob_switch and "knob" or "button"
 end
 
-local function make_pages(v)
-  pages = util.wrap(v.text, math.max(display.columns(), 1))
-  if v.asks then
-    pages[#pages + 1] = a.knob and "Turn to choose" or a.button and "1x yes 2x again" or "Y, N or D?"
-  end
-  page_at, page_till = 0, 0
+local function draw_below(rows)
+  for r = 3, #rows do rows[r] = below[r - 2] or "" end
+end
+
+-- (sent again with each frame: a value that a CC moves, or the network's address, may have come over it)
+local function show_small(v, now)
+  if config.current.display.type == "none" or now < frame_till then return end
+  local say = { knob = a.knob ~= nil, switch = a.knob_switch, button = a.button ~= nil, midi = a.midi,
+                keyboard = (hardware.usb("keyboard")) == true, at = a.at, moved = now < choice_till, hold = hold_with(v) }
+  local frames = small.frames(v, say, display.columns(), display.rows())
+  frame_at = frame_at % #frames + 1
+  local f = frames[frame_at]
+  below = f.extra
+  frame_till = now + (f.ms or walk.NoteMs)
+  menu.message(f[1], f[2], f[3], frame_till - now + 300, true)
 end
 
 local function show(now)
@@ -287,6 +305,8 @@ local function show(now)
   if v.note then
     if told ~= v.note then
       told = v.note
+      ending = v.note.quiet and v.note.brief or nil
+      small_again()
       if v.note.state == "works" then works_till = now + walk.NoteMs end
       log("%s: %s%s", v.note.title, v.note.state, v.note.text and ": " .. v.note.text or "")
       shared.changed()          -- (the report has it, should the power go)
@@ -295,7 +315,7 @@ local function show(now)
     local text = v.n .. v.text
     if text ~= view_text then
       view_text = text
-      make_pages(v)
+      small_again()
       log("%d of %d, %s: %s", v.n, v.count, v.title, v.text)
       for _, l in ipairs(v.help or {}) do log("   %s", l) end
       if v.asks then
@@ -306,7 +326,7 @@ local function show(now)
           for _, l in ipairs(a:how()) do log("   %s", l) end
         end
       else
-        log("   (n: try again; d: switch it off for now)")
+        log("   (n: try again; d: switch it off for now%s)", switch_pin and "; or, if nothing comes, hold what works" or "")
       end
     end
   end
@@ -356,12 +376,17 @@ local function pass()
       if w:step() and w:step().asks and not w.note then
         a:turn(n - knob_net, now)
         choice_till = now + M.ChoiceMs
+        small_again()
         w:active(now)
       end
       knob_net = n
     end
   end
-  if switch_pin and w:step() and w:step().asks and not w.note then answer(a:switch(env.level(switch_pin), now)) end
+  if switch_pin and w:step() and not w.note then
+    local level = env.level(switch_pin)
+    if w:step().asks then answer(a:switch(level, now))
+    elseif a:hold(level, now) and hold_with(w:view(now)) then answer("off") end
+  end
   answer(a:tick(now))
   if not w then return end
   -- (someone joins by telnet: what is asked now, and how to answer, said again)
@@ -380,6 +405,8 @@ local function tick()
 end
 
 local Ends = { done = "all tried", nobody = "nothing came in for a while, so it stops here. The report has what to look at" }
+-- (on the small display, where the last question did not say it)
+local SmallEnds = { done = { "All tried", "" }, nobody = { "Stopped:", "no one there" } }
 local States = { works = "works", off = "SWITCHED OFF", unsure = "not known", skipped = "not tried" }
 
 -- How each step went, and what was found and is not in the settings file
@@ -404,9 +431,15 @@ function M.stop(why)
   w = nil
   if task then task:cancel() task = nil end
   hooks.off("ui.input", "walkthrough", false)
+  hooks.off("display.draw", "walkthrough", false)
+  if not next(blocked) then hooks.off("midi.in", "walkthrough", false) end      -- (nothing to do for it now)
   if pckeyboard.focus == Focus then pckeyboard.focus = focus_before end
   if screen.size() > 0 then require("pinsafe.page").close() end
   menu.dismiss()
+  if config.current.display.type ~= "none" then
+    local e = why == "done" and ending or SmallEnds[why]
+    if e then menu.message("", e[1], reboot == "now" and "Restarting..." or e[2], M.EndMs, true) end
+  end
   for _, l in ipairs(later) do
     fault.call("walkthrough", l[1])
     undo[#undo + 1] = l[2]
@@ -440,9 +473,11 @@ function M.start(with)
   a = answers.new()
   a:begin()
   counts, blocked, later, reboot = { usb = 0, serial = 0 }, {}, {}, false
-  knob_slot, switch_pin, last_step = nil, nil, nil
+  knob_slot, switch_pin, last_step, ending, below = nil, nil, nil, nil, {}
   shared.rewired()
   hooks.on("ui.input", on_control, { name = "walkthrough", owner = false, order = -3000 })
+  hooks.on("display.draw", draw_below, { name = "walkthrough", owner = false })
+  menu.welcome(nil)             -- (it lies over all else until a control is used, and those are the walkthrough's now)
   hooks.on("midi.in", midi_in, { name = "walkthrough", owner = false, order = -3000 })
   shared.opening()              -- (pinsafe's own page goes, and gives the keyboard back)
   focus_before = pckeyboard.focus

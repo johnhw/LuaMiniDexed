@@ -151,6 +151,7 @@ edit).
 | [`pinsafe/steps`](pinsafe/steps.lua) | What it tries, and how it adapts: a knob, a button, MIDI, an LED, the display, the sound |
 | [`pinsafe/walk`](pinsafe/walk.lua) | Its course: one step after another, the times, the results |
 | [`pinsafe/answers`](pinsafe/answers.lua) | Yes, try again, or off: from a key, a word, a note, a button or a knob |
+| [`pinsafe/small`](pinsafe/small.lua) | What a small display says of each step, in a few words |
 | [`pinsafe/blink`](pinsafe/blink.lua) | What the Pi's green LED says |
 | [`pinsafe/wifi`](pinsafe/wifi.lua) | Mistakes in `wpa_supplicant.conf`, and how far the network came up |
 | [`pinsafe/pi`](pinsafe/pi.lua) | Which Pi it is, its power, the monitor (its EDID) |

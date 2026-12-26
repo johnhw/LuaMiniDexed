@@ -12,6 +12,8 @@
 --   a:turn(steps, now)       a proven knob turned: moves the choice (a.at)
 --   a:switch(level, now)     the proven switch's level, each pass (0: pressed)
 --   a:tick(now)              a knob with no switch: its choice, left alone
+--   a:hold(level, now)       the proven switch, while no question is asked: true once it was held
+--                            for M.HoldMs: that part is passed over (there may be nothing else to say so with)
 --   a:how()                  lines that say how to answer, for what works now
 --   a:can()                  true if any of the last three works
 -- An answer is "yes", "again" or "off".
@@ -29,6 +31,7 @@ M.Order = { "yes", "again", "off" }
 M.DwellMs = 4000                -- a knob with no switch: its choice left alone so long is taken
 M.Times, M.NoteMs = 3, 1500     -- a key so often, with no other between and no longer pause
 M.Double, M.Long = 400, 1000    -- ms: the button's double click and long press
+M.HoldMs = 1500
 
 -- (these keys only: a hand that lands on others says nothing)
 local Keys = { y = "yes", ["\n"] = "yes", n = "again", d = "off" }
@@ -42,6 +45,7 @@ end
 
 function M:begin()
   self.at, self.changed, self.last_note = 1, nil, nil
+  self.hold_from, self.hold_ready = nil, false          -- (it has to be up once)
   self.machine = buttons.new { double = M.Double, long = M.Long, click = "yes", double_click = "again", long_press = "off" }
   buttons.held(self.machine)    -- (the press that ended the last step is not an answer to this)
 end
@@ -73,6 +77,19 @@ function M:switch(level, now)
   end
 end
 
+function M:hold(level, now)
+  if level ~= 0 then
+    self.hold_from, self.hold_ready = nil, true
+  elseif self.hold_ready then
+    self.hold_from = self.hold_from or now
+    if now - self.hold_from >= M.HoldMs then
+      self.hold_ready = false
+      return true
+    end
+  end
+  return false
+end
+
 function M:tick(now)
   if self.knob and not self.knob_switch and self.changed and now - self.changed >= M.DwellMs then
     self.changed = nil
@@ -85,7 +102,7 @@ function M:can() return self.knob ~= nil or self.button ~= nil or self.midi == t
 function M:how()
   local out = {}
   if self.knob then
-    out[1] = self.knob_switch and ("%s: turn to choose, press to answer"):format(self.knob)
+    out[1] = self.knob_switch and ("%s: turn to choose, press to answer; hold it to pass over a part that you do not have"):format(self.knob)
       or ("%s: turn to choose, then leave it for %d seconds"):format(self.knob, M.DwellMs / 1000)
   elseif self.button then
     out[1] = ("%s: press once for yes, twice to try again, hold to switch off"):format(self.button)

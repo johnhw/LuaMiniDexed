@@ -74,6 +74,9 @@ simulated 'circuit:device(2, 3, 0x3F):ky040(5, 6, 13, "3.3V", "ground"):ky040(12
 boot walk 120 "$TESTS/cmd/pinsafe-walk.cmd"
 L=$OUT/pinsafe-walk.log
 mtype -i "$IMG" ::/minidexed.lua > "$OUT/pinsafe-after.lua"
+check "walk: the small display, with no welcome over it" "$L" "walk-check lcd true"
+check "walk: the display, answered by the knob" "$L" "walkthrough: Display: works"
+check "walk: how it ended, on the small display" "$L" "walk-check end true"
 check "walk: the knob" "$L" "walkthrough: Menu knob: works: it turns, and its switch works"
 check "walk: the swapped knob" "$L" "walkthrough: Volume knob: works: it turned the wrong way"
 check "walk: USB MIDI" "$L" "walkthrough: USB MIDI: works"

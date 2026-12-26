@@ -99,6 +99,9 @@ four are chaotic ones who did the same in ways the count does not see. No carefu
   rule that no two wires may ever share a pin.
 - **Don't edit the code while a run reads it:** run on a copy. And see that the run ran at all: a list of failures may be the last one's.
 - **All green, soon?** Put a fault back, or make the users worse. If nothing fails, they are not trying.
+- **A display that the simulator replaced** was not seen to be covered: the welcome lay over the whole walkthrough on a real one, and the
+  user of the rig read the words behind it. Whatever stands between the code and the eye belongs in the world, or in a test of its own.
+- **Two runs at once share their files,** and report faults that are not there.
 - **It does not see or hear.** Whether the words are clear, the screen is legible and the tone is kind takes a person. It finds where to
   ask one.
 

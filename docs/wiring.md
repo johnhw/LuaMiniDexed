@@ -5,7 +5,10 @@ itself, and say what to do in plain words.
 
 ## Let it try each part with you
 
-**For every new build.** You need something to read: a monitor, a small display that already works, or a serial or telnet console.
+**For every new build.** You need something to read: a monitor, a small display, or a serial or telnet console.
+
+**Only a small display?** That is enough. It says each thing in a few words (`Turn right >>`), and the
+**[guide for a small display](lcd_guide.md)** has the rest of each: open it on a phone, or print it.
 
 1. Put the SD card in your computer, and open `minidexed.lua` in a plain editor (Notepad will do).
 2. Add this line at the end, and save:
@@ -19,7 +22,7 @@ itself, and say what to do in plain words.
    - **buttons:** press;
    - **MIDI:** play some notes, over USB and then through the MIDI IN socket;
    - **LEDs:** is it lit?
-   - **the display:** can you read this?
+   - **the display:** can you read this? (Asked after the knobs and buttons, as soon as one can answer.)
    - **the sound:** do you hear the scale?
 
 What it can see by itself is ticked off at once. For the rest there are three answers:
@@ -30,7 +33,8 @@ What it can see by itself is ticked off at once. For the rest there are three an
 | **No, try again** | `N` | any D, three times | press twice |
 | **No, switch it off for now,** and go on | `D` | any E, three times | hold |
 
-A knob that works answers too: turn it to choose, press it. A MIDI keyboard, a button and a knob can answer once they have been seen to work.
+A knob that works answers too: turn it to choose, press it. If nothing comes from a part for 15 seconds, holding a knob
+that works for two seconds passes over it: you may not have it. A MIDI keyboard, a button and a knob can answer once they have been seen to work.
 
 **It adapts to your wiring where it can.** A knob that counts backwards is turned round. A knob, or a single wire of it, on
 the wrong free pin is used where it is, and so is a button. An LED that lights the wrong way round, an OLED of another size,
@@ -40,7 +44,7 @@ a DAC that the settings do not use and a volume that is too low are set right. "
 If not, it can run again next time: switch off, look at the wires that `WIRING-REPORT.txt` names, and start again. The settings
 as they were are kept in `minidexed.before.lua`.
 
-- **Nothing is rushed, and nothing is lost.** Each step waits a minute, and longer while you do something. A part that may not be there is
+- **Nothing is rushed, and nothing is lost.** The first step waits two minutes, each other one a minute, and longer while you do something. A part that may not be there is
   passed over sooner. If nothing at all comes from you for three steps, it stops, and the Pi plays as it is.
 - **To leave it:** Esc on a PC keyboard, `pinsafe off` on a console, or just switch the Pi off: that is always safe. The report is written as it goes. The
   whole log is in `minidexed.log` afterwards, for whoever helps you.

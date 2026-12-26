@@ -106,6 +106,7 @@ No DAC? Set `sound.device = "pwm"` (the headphone jack) or `"hdmi"` in `minidexe
 4. At the end, let it keep what it found. The next start is then a normal one.
 
 - **Nothing to read it on?** The Pi's green LED shows that it is alive: a slow blink means that it waits for you, two quick blinks that all is well, and counted long blinks that so many things are wrong. Then switch off, and read `WIRING-REPORT.txt` on the card.
+- **Only an LCD?** That is enough. Have the [guide for a small display](docs/lcd_guide.md) beside you, on a phone or printed: it explains each of the few words that the LCD has room for.
 - You can switch off at any time: nothing breaks. [Wiring](docs/wiring.md) has the rest.
 
 The **[Quick start](docs/quickstart.md)** has all this step by step, with the menus, other hardware, adding voices, and what to do if there is no sound.

@@ -220,6 +220,11 @@ How it goes:
   - **Nothing is changed on one sign.** A knob that counts backwards may only have been turned to the left: it is asked for again first.
   - **Nothing takes effect half way.** What is switched off goes as it ends (an encoder taken out of the list would renumber the others); what is found
     is written only at a yes, whole, after it was run and checked, with the old file kept beside it.
+  - **A small display may be all there is.** It says one thing that stands still, in at most 15 letters, and never a sentence in
+    pieces: a person who has a knob in one hand cannot read one. The rest is in a guide beside them ([`docs/lcd_guide.md`](../docs/lcd_guide.md)),
+    under the same words; the host test compares the two. A question has its answers under it all the time. The welcome lies over messages
+    until a control is used, and the walkthrough takes the controls: so it ends the welcome itself.
+  - **What did not help is put back:** a volume turned up and still not heard would be far too loud once the wire is mended.
   - **No way out loses anything:** a power cut, Esc and silence leave the settings file as it was, and the report says how far it came.
 - **A network's name** goes into the report and onto the displays, not into the log, which may go to a syslog server or a bug report.
   The password is in none of them.

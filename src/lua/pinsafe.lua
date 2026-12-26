@@ -56,6 +56,7 @@ M.SlowMs = 5000                 -- and what takes longer to ask (the power)
 M.WatchMs = 600000              -- it stops when nothing has changed for so long
 M.WriteMs = 5000                -- between two writes of the report, at least
 M.PageMs = 2500                 -- a page on the small display
+M.EndMs = 8000                  -- after the walkthrough, which says how it ended
 M.PauseMs = 15000               -- after a control was used, before its pages go on
 M.Rounds = 10                   -- times it shows them all
 M.ScreenMs = 120000             -- the HDMI page goes when nothing changed for so long,
@@ -289,7 +290,10 @@ local function tell(findings)
       elseif f.level ~= "info" or not was then
         log("%s%s", f.level == "check" and "to try: " or f.level == "ok" and "works: " or "", line)
       end
-      if was and f.level == "ok" and not (guide and guide.running()) then menu.message(f.area, "", f.short or f.text, M.PageMs, true) end
+      if was and f.level == "ok" and not (guide and guide.running()) then
+        local text = f.short or f.text
+        menu.message(f.area, "", #text < display.columns() and text or "it works", M.PageMs, true)      -- (never half a sentence)
+      end
     end
   end
   for id in pairs(shown_as) do
@@ -304,6 +308,7 @@ local function next_page(now)
   page_at = page_at + 1
   if page_at > #pages then page_at, rounds = 1, rounds + 1 end
   local p = pages[page_at]
+  if display.welcome_lines() then menu.welcome(nil) end         -- (it would lie over them)
   menu.message(p[1], p[2], p[3], M.PageMs + 200, true)
   page_next = now + M.PageMs * 1000
 end
@@ -320,7 +325,8 @@ local function spares()
 end
 
 -- A knob on pins nothing uses, and one in the settings that nothing came from: that
--- one is there, until the next start
+-- one is there, until the next start. (By encoder_seen, not its count: the walkthrough may have
+-- given a slot other pins, and what came from the ones before says nothing of these)
 local function take_knob()
   local k
   for _, one in ipairs(watching.knobs) do
@@ -334,7 +340,7 @@ local function take_knob()
     local first = taken[own]
     if first and first ~= k and not (guide and guide.tried(own)) and (e.clock == k[1] and e.data == k[2] or e.clock == k[2] and e.data == k[1]) then
       for i, x in ipairs(list) do
-        if i ~= own and not taken[i] and ui.encoder_count(i) == 0 then
+        if i ~= own and not taken[i] and not ui.encoder_seen(i) then
           list[i] = watch.rewired(x, { clock = list[own].clock, data = list[own].data, switch = first[3] })
           list[own] = watch.rewired(list[own], { clock = e.clock, data = e.data, switch = e.switch })
           if config.set("controls.encoders", list) then
@@ -347,9 +353,9 @@ local function take_knob()
     end
   end
   local slot, asked = k.slot, guide and guide.slot()
-  if not slot and asked and not taken[asked] and ui.encoder_count(asked) == 0 then slot = asked end
+  if not slot and asked and not taken[asked] and not ui.encoder_seen(asked) then slot = asked end
   for i, e in ipairs(list) do
-    if not slot and not taken[i] and ui.encoder_count(i) == 0 and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then slot = i end
+    if not slot and not taken[i] and not ui.encoder_seen(i) and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then slot = i end
   end
   if not slot then return end
   -- (its two once: the walkthrough may have changed them round since)
@@ -376,7 +382,10 @@ local Shared = {
   changed = function() unwritten = true end,
   rewired = function() watching:use(spares()) end,
   opening = function() if page then page.close() end end,
-  ended = function() unwritten, last_change, page_wanted = true, sched.now(), false end,
+  ended = function()
+    unwritten, last_change, page_wanted = true, sched.now(), false
+    page_next = last_change + M.EndMs * 1000
+  end,
 }
 
 -- The walkthrough, once the start-up is over and USB is up (and, with nothing but the
@@ -463,7 +472,7 @@ local function look()
   local findings = M.findings()
   if tell(findings) then
     last_change, unwritten = now, true
-    pages, rounds = report.pages(findings, display.columns()), 0
+    pages, rounds = report.pages(findings, display.columns() - 1), 0      -- (the line begins with a space)
     if page_at > #pages then page_at = 0 end
     if page_wanted and not (guide and guide.running()) then
       local ok, why = page.show(findings, (report.summary(findings)), picture())

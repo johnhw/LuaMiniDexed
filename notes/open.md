@@ -45,7 +45,8 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
   collection is like to go through by hand.
 - **The walkthrough** (`debug.walkthrough`) with real hands. Played over telnet on the Pi 4 it found a made-up knob on free pins (the Pi's own pulls
   flipped them) and kept it, raised the volume and saved the settings. Not tried there: a real knob, button, LED or display, MIDI through the
-  socket, the green LED by eye. To judge: are the words clear on an LCD of two lines, and is it neither too quick nor too slow?
+  socket, the green LED by eye. To judge, with only a real LCD and [`docs/lcd_guide.md`](../docs/lcd_guide.md) on a phone: are its few words clear, does the
+  guide answer what they leave open, and is it neither too quick nor too slow? (In QEMU and by made-up users it can be done so.)
 - **`pinsafe` and `pinguard` on real faults.** On the Pi 4 what is right was found so (the DAC, the monitor, the Wi-Fi, pins that a board holds), a supply that
   dipped was told of, and an encoder's pin flooded with changes was switched off at once. Each wiring fault was tried on a made-up circuit only
   ([`tests/host/pinsafe`](../tests/host/pinsafe/)), and nothing on a Pi 5, whose pins are another chip's. To do with a breadboard:

@@ -42,6 +42,7 @@ return function(check)
     function env.led_back(setting) p.back = setting end
     function env.play(on) p.playing = on end
     function env.advice(id) return { "advice on " .. id } end
+    function env.brief(id) return "about " .. id end
     function env.proven(kind, name) p.log[#p.log + 1] = kind end
     function env.changes()
       local out = {}
@@ -110,6 +111,9 @@ return function(check)
   press(p, 13)
   check("the knob works", (result(p, "Menu knob")), "works")
   next_step(p)
+  check("then the display, which the rest may be read on", step(p), "Display")
+  answer(p, "yes")
+  next_step(p)
   check("then USB MIDI", step(p), "USB MIDI")
   p.midi.usb = 1
   run(p, 40)
@@ -128,9 +132,6 @@ return function(check)
   check("the LED is mostly lit", lit > 3 * dark and dark > 5, true)
   answer(p, "yes")
   check("the LED is the MIDI LED again", p.back, "midi_led")
-  next_step(p)
-  check("then the display", step(p), "Display")
-  answer(p, "yes")
   next_step(p)
   check("then the sound", step(p), "Sound")
   check("it plays", p.playing, true)
@@ -340,6 +341,38 @@ return function(check)
   check("kept: the LED, the OLED, the volume", p.saved["midi_led.active_low"] and p.saved["ssd1306.height"] == 64
     and p.saved["sound.master_volume"] == 100, true)
 
+  -- Turned up, tried otherwise, and neither heard nor read: nothing of that is kept
+  p = pi { ["controls.encoders"] = {}, ["display.type"] = "ssd1306", ["ssd1306.height"] = 32, ["ssd1306.controller"] = "ssd1306" }
+  p.usb = 0
+  run(p, 40) run(p, walk.OptionalMs + 100) next_step(p) run(p, walk.OptionalMs + 100) next_step(p)
+  check("not read: the display", step(p), "Display")
+  answer(p, "again") answer(p, "off")
+  check("not read: its settings are as they were", p.set["ssd1306.height"] .. p.set["ssd1306.controller"], "32ssd1306")
+  next_step(p)
+  for _ = 1, 4 do answer(p, "again") end
+  check("not heard: loud", p.set["sound.master_volume"], 99)
+  answer(p, "off")
+  check("not heard: as it was", p.set["sound.master_volume"], 27)
+  next_step(p)
+  has("the end names them", table.concat(p.w:view(p.now).brief, " "), "Not working: Display Sound Keep the rest?")
+  answer(p, "off")
+  check("the end: what a small display says", type(p.w.note.brief) == "table" and p.w.note.brief[1], "Kept")
+
+  -- With a knob the display is asked of next; with nothing that can answer, later
+  p = pi { ["display.type"] = "hd44780" }
+  p.can = false
+  run(p, walk.WaitMs + 1000)
+  check("the first step waits longer: the guide has to be found", step(p), "Menu knob")
+  run(p, walk.FirstMs - walk.WaitMs) next_step(p)
+  check("nothing can answer yet: not the display", step(p), "USB MIDI")
+  p.can = true
+  p.midi.usb = 1
+  run(p, 40) next_step(p)
+  p.midi.serial = 1
+  run(p, 40) next_step(p)
+  check("but then, before the other questions", step(p), "Display")
+  check("and all are there still", p.w:view(p.now).count, 6)
+
   -- An answer that comes as the next step begins was meant for the last
   p = pi { ["controls.encoders"] = {} }
   run(p, 40)
@@ -380,7 +413,7 @@ return function(check)
   -- No one there; and no way to answer
   p = pi { ["controls.encoders"] = { { clock = 5, data = 6, turn = "menu" }, { clock = 12, data = 16, turn = "volume:4" } },
            ["controls.buttons"] = { { pin = 27, click = "panic" } } }
-  run(p, 4 * walk.WaitMs)
+  run(p, walk.FirstMs + 3 * walk.WaitMs)
   check("no one there: it ends", p.w.ended, "nobody")
   check("no one there: nothing is switched off", next(p.later), nil)
   p = pi { ["controls.encoders"] = {}, ["midi_led.pin"] = 24 }
@@ -451,6 +484,16 @@ return function(check)
   check("a knob with no switch: once", a:tick(20000), nil)
   a:begin()
   check("nothing is taken that was not chosen", a:tick(90000), nil)
+
+  -- Held, where there is no question: passed over
+  a = answers.new()
+  a:begin()
+  check("held since before: nothing", a:hold(0, 0) or a:hold(0, 5000), false)
+  a:hold(1, 5100)
+  check("pressed for a moment: nothing", a:hold(0, 5200) or a:hold(0, 6000) or a:hold(1, 6100), false)
+  a:hold(0, 7000)
+  check("held", a:hold(0, 7000 + answers.HoldMs), true)
+  check("once", a:hold(0, 20000), false)
 
   -- The green LED: n blinks and a pause
   local function blinks(sign, n, ms)
