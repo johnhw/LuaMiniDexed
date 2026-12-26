@@ -25,8 +25,14 @@
 #include "trace.h"
 #include "fm_core.h"
 #include "fm_op_kernel.h"
+#if defined (__circle__) && defined (__aarch64__) && !defined (FM_FAST_H)
+#error "fm_core.h has not found fm_fast.h: a note would cost half as much again (core.mk)"
+#endif
 #include <stdio.h>
 #include <math.h>
+
+namespace dexed
+{
 
 // A modulation source's target as the engine has it (bit 0 pitch, 1
 // amplitude, 2 EG bias), from its three switches (from nPitch on)
@@ -92,7 +98,7 @@ void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied)
 }
 
 // The operators' amounts (a wave's: added to the voice's) and levels (steps of 0.75 dB)
-const CToneGenerator::TCurveTarget CToneGenerator::CurveTarget[CurveTargets] =
+const TCurveTarget CToneGenerator::CurveTarget[CurveTargets] =
 {
 	{"op1.amount", -99.0f, 99.0f}, {"op2.amount", -99.0f, 99.0f}, {"op3.amount", -99.0f, 99.0f},
 	{"op4.amount", -99.0f, 99.0f}, {"op5.amount", -99.0f, 99.0f}, {"op6.amount", -99.0f, 99.0f},
@@ -211,11 +217,16 @@ void CToneGenerator::SetOPMask (uint8_t uchOPMask)
 bool CToneGenerator::BuildWaveTable (CSynthEngine *pEngine, int nSlot, const float *pAmps,
 				     const float *pPhases, unsigned nCount)
 {
-	// (the active TGs: the others are never made, and never render)
+	// (those of this core: one set aside is given a voice before it plays again)
 	for (unsigned nTG = 0; nTG < pEngine->GetToneGenerators (); nTG++)
 	{
-		if (pEngine->GetTG (nTG)->playsTable (nSlot)) return false;
+		CTG *pTG = pEngine->GetTG (nTG, Info);
+		if (pTG != 0 && static_cast<CToneGenerator *> (pTG)->playsTable (nSlot)) return false;
 	}
 	return nCount <= (unsigned) FmOpKernel::MaxHarmonics
 	       && FmOpKernel::build_table (nSlot, pAmps, pPhases, (int) nCount);
+}
+
+SYNTH_CORE (dexed)
+
 }

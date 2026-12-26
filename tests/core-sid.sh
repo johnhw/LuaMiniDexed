@@ -82,13 +82,13 @@ check "sid: saved" "$L" "GROUP7	osc2 = { sustain = 13 }	Osc 2"
 python3 - "$REPO/src/cores" "$D" <<'EOF2'
 import re, sys
 cores, out = sys.argv[1:]
-own = open(cores + "/sid/lua/core.lua").read()
+own = open(cores + "/sid/lua/sid.lua").read()
 def write(name, text):
     assert text != own
     open(f"{out}/{name}.lua", "w").write(text)
 write("order", own.replace('"off", "triangle", "saw"', '"off", "saw", "triangle"'))
 write("default", own.replace('"cutoff", "number", 1024', '"cutoff", "number", 200'))
-write("another", open(cores + "/dexed/lua/core.lua").read())
+write("another", open(cores + "/dexed/lua/dexed.lua").read())
 # (one from before the filter's cutoff was a parameter)
 older = re.sub(r'\n +\{ "cutoff", "number", 1024.*', '', re.sub(r'\n  cc = .*', '', own))
 older = re.sub(r'\bcutoff = \d+(, )?(?=[^\n]*\})(?<!lfo)', '', older)
@@ -98,9 +98,9 @@ write("label", own.replace('label = "Cutoff", step = 16, move = "audio" },\n    
 EOF2
 mmd -i "$OUT/sd.img" ::/lua 2> /dev/null
 while IFS=: read -r name said; do
-	mcopy -o -i "$OUT/sd.img" "$D/$name.lua" ::/lua/core.lua
+	mcopy -o -i "$OUT/sd.img" "$D/$name.lua" ::/lua/sid.lua
 	LUA_ERRORS_OK=1 play "$name" <<'EOF2'
-lua local S = require "synth" for _, l in ipairs(S.dump()) do if l:match("^engine tg1 ") then print("PLAYS", require("synthcore").Name, S.voice_name(1), l:match("waves (%d+)"), l:match("cutoff (%d+)"), require("menu.layout").range_of(require("targets").find("tg1.voice.filter.cutoff")).name) end end
+lua local S = require "synth" for _, l in ipairs(S.dump()) do if l:match("^engine tg1 ") then print("PLAYS", require("cores").first.Name, S.voice_name(1), l:match("waves (%d+)"), l:match("cutoff (%d+)"), require("menu.layout").range_of(require("targets").find("tg1.voice.filter.cutoff")).name) end end
 lua for _, p in ipairs(require("fault").problems) do print("SAID", p.text) end
 EOF2
 	if [ "$name" = label ]; then

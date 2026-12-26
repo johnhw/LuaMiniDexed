@@ -39,7 +39,7 @@ try("another default CC", function(c) c.cc["74"][2] = "resonance" end, 0, 1)
 try("one gone", function(c) c.cc["74"] = nil end, 0, 1)
 
 -- Another core, its mark draft taken away: the SID as released, and then changed
-local function sid() return dofile(arg[1] .. "/src/cores/sid/lua/core.lua") end
+local function sid() return dofile(arg[1] .. "/src/cores/sid/lua/sid.lua") end
 local function try_sid(what, change, want_refused, want_said)
   try(what, function(c)
     local spec = sid()

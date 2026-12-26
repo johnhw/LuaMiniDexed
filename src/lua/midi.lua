@@ -72,7 +72,7 @@ local learn = require "learn"
 local display = require "display"
 local tuning = require "tuning"
 local S = require "synth"
-local core = require "synthcore"
+local cores = require "cores"
 local config = require "config"
 local util = require "util"
 local channels = require "channels"
@@ -251,8 +251,29 @@ function M.set_cc(map)
   pedal_cc = {}
   local cc, any = {}, {}
   for n, f in pairs(M.ChannelMode) do cc[n] = f end
+  -- Several synths: a CC that they have a use for, each its own, and the user none (it is as it
+  -- comes; or not there, and the DX7 has none for it, as in the cards of a kernel with it alone)
+  local theirs, as_it_comes = {}, config.default("midi.cc")
+  local dx7 = cores.by.dexed and cores.by.dexed.CC or {}
+  for n in pairs(cores.several and cores.CC or {}) do
+    if map[n] == as_it_comes[n] or map[n] == nil and not dx7[n] then
+      theirs[n] = true
+      local own = {}
+      for _, core in ipairs(cores.list) do
+        local t = core.CC[n] and targets.find(core.CC[n])
+        t = t and t.variants and t.variants[core] or t
+        own[core] = t and { t = t, set = targets.cc(t) }
+      end
+      cc[n] = function(tg, v, tgch, ch)
+        local x = own[cores.of(tg)]
+        if not x then return end
+        x.set(tg, v, tgch, ch)
+        targets.moved(x.t, tg)
+      end
+    end
+  end
   for n, name in pairs(map) do
-    if type(name) == "string" and not name:match("^action:") then
+    if not theirs[n] and type(name) == "string" and not name:match("^action:") then
       local t = targets.find(name)
       local set = t and targets.cc(t)
       for _, p in ipairs(targets.Pedals) do
@@ -328,7 +349,7 @@ end
 -- The synth core's SysEx: M.send_voice(tg, device, cable) sends a TG's voice out (as
 -- M.send returns), and tg_sysex(data, n, device, cable) takes a message for the TGs
 -- (on the channel in it, as the core's gear has it).
-local core_sysex = core.sysex(M, S)
+local core_sysex = cores.sysex(M, S)
 local tg_sysex = core_sysex.take
 
 -- Script upload over SysEx (scripts.lua): F0 7D 4D 44 cmd ..., all but the

@@ -20,7 +20,7 @@
 // The parameters of a tone generator (TG): one row each. CSynthEngine::
 // SetTGParam clamps a value to the row's range, traces it ("<name> tg=N
 // v=V"), stores it and applies it (CSynthEngine::ApplyTGParam: the volume, pan, sends, delay
-// and polyphony itself, the rest to the TG's synth, CToneGenerator::ApplyParam).
+// and polyphony itself, the rest to the TG's synth, CTG::ApplyParam).
 // A name is the setting's path in a performance file (lua/perffile.lua), so
 // Lua (md_tg_param_info) binds each setting to its row by name: a setting
 // with no row of its name is bound by hand in lua/synth.lua. The range is
@@ -39,11 +39,7 @@
 #ifndef _tgparam_h
 #define _tgparam_h
 
-#if __has_include("coreparams.h")
-#include "coreparams.h"
-#else
-#define CORE_TG_PARAMETERS(X)
-#endif
+#include "cores/cores.h"	// (CORE_TG_PARAMETERS)
 
 #define TG_CONTROLLER(X, id, name, pitch)						\
 	X (id##Range,	name ".range",	   0, 99, 99,	 1)	\
@@ -80,7 +76,7 @@
 	/* the portamento switch (CC 65): off, no glide whatever the time; */ \
 	/* on again at Reset All Controllers */				\
 	X (PortaSwitch,	"portamento.switch",	0,	1,	1,	0)	\
-	/* the synth core's own (its coreparams.h) */			\
+	/* a synth core's own (its coreparams.h) */			\
 	CORE_TG_PARAMETERS (X)
 
 enum TTGParam

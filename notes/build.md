@@ -105,8 +105,8 @@ automatically. The checkout then shows as modified; that's expected.
    Commit first: builds are told apart by `git describe`.
    A card that is read-only (`boot.mode`) refuses the copy: `tools/deploy.py reboot normal`
    first, which opens it for one boot (`try` keeps it open through its trial).
-   Another synth core's kernel: `SYNTH_CORE=sid tools/build-hw-all.sh CLONE 4` makes `kernel8-rpi4-sid.img`;
-   `put` it on the card's root, and the menus' Synth offers it ([`src/lua/cores.lua`](../src/lua/cores.lua)).
+   With other synths beside the DX7: `SYNTH_CORE="dexed pad sid" tools/build-hw-all.sh CLONE 4`, and the same `SYNTH_CORE` for `deploy.py`, which compares
+   the Lua modules. The kernel has the usual name ([`src/cores/README.md`](../src/cores/README.md)).
 3. After a change to the Lua modules only, `tools/deploy.py lua FILE...` puts them on the card
    and resets Lua, with no kernel build.
 

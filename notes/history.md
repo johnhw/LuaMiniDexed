@@ -21,8 +21,8 @@ Upstream is not followed: the changes are too wide to merge either way. Releases
 | 24 | **`boot.mode`:** the SD card locked for a whole boot (`readonly`), and `iron` for the stage ([`design.md`](design.md)) |
 | 24 | **C++ read against the Lua-first rule** ([`design.md`](design.md#the-split), The split): mDNS, the display's set-up and two smaller things to Lua |
 | 24 | **A bug hunt of everything,** in a day: 13 reports (190 findings: by reading, on hosts' harnesses, in QEMU, on the Pi 4), then nine fixers in clones of their own, merged and tested as one. The worst: a client that hung up halted the Pi, as did a USB MIDI keyboard's first key; no display had been started since the morning. The Pi 4 then found what no other test could: a Wi-Fi lock that kept it off the network |
-| 25 | **The synth core apart from the rest** ([`divorce.md`](divorce.md)), then described by data ([`core-design.md`](core-design.md)): the plan in five versions, after a study of other formats, tried in a clone and by a fresh reader; the SID, the sampler and the DX7 as such cores; the synth asked over MIDI ([`remote.md`](remote.md)) and the editor's live page |
-| 26 | **A review of the cores** and a trial by someone who had only the notes: the faults found, mended. A synth for each TG and modulation of each note agreed ([`open.md`](open.md#synth-cores)). A README in every folder, links, [`architecture.md`](architecture.md) |
+| 25 | **The synth core apart from the rest** ([`core-design.md`](core-design.md#what-is-whose)), then described by data ([`core-design.md`](core-design.md)): the plan in five versions, after a study of other formats, tried in a clone and by a fresh reader; the SID, the sampler and the DX7 as such cores; the synth asked over MIDI ([`remote.md`](remote.md)) and the editor's live page |
+| 26 | **A review of the cores** and a trial by someone who had only the notes: the faults found, mended. **A synth for each TG** ([`core-design.md`](core-design.md#a-synth-for-each-tg)); modulation of each note agreed ([`open.md`](open.md#synth-cores)). The Pi kept to its own network ([`design.md`](design.md)). A README in every folder, links, [`architecture.md`](architecture.md) |
 
 ## The code review of 23 December 2026
 
@@ -78,4 +78,5 @@ The plans, logs and progress notes were folded into these files, and are whole i
 | the move to Lua | `git show db474ca:notes/devplan.md` (`lua-plan.md`, `refinements.md`, `debug_plan.md`, `hw-test-pass.md`, `waveforms-plan.md`) |
 | the shelved plan for algorithms | `git show e7510f4:notes/algorithms-plan.md` |
 | the plan of 25 December | `git show acd9d88e:notes/plan.md` |
+| how the DX7 was taken apart from the rest | `git show 203f7057:notes/divorce.md` |
 | the synth core's plan, step by step, its trials and reviews | `git show 203f7057:notes/core-spec.md` |

@@ -13,7 +13,7 @@ local hooks = require "hooks"
 local main, midi, native = require "main", require "midi", require "native"
 local performance, remote, sched = require "performance", require "remote", require "sched"
 local scripts = require "scripts"
-local core, synth = require "synthcore", require "synth"
+local core, synth = require("cores").first, require "synth"
 
 local Every = 10                        -- ms between the notes (a timer's tick)
 local Scratch = "SD:/notelag.json"

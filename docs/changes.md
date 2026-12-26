@@ -17,7 +17,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
   - Match levels makes the TGs as loud as each other, by measuring them;
   - Compare plays a voice as it was before your edits, at the same loudness ([The patch editor](patch_editor.md#the-library)).
-- **Another synth from the menus:** with the kernel of another synth core on the card, the main menu's Synth restarts the Pi into it. It is tried first: if it does not run, the Pi comes back with the one it had ([configuring.md](configuring.md#another-synth)).
+- **A synth for each TG** (a kernel to build, as the others are drafts): one performance may have a DX7, a SID, a SoundFont and a pad side by side, each chosen in its TG's menu ([configuring.md](configuring.md#other-synths)).
 - **A venue EQ:** an equalizer for the room, after everything else, which belongs to the unit: no performance changes or saves it, and recordings are without it ([configuring.md](configuring.md#the-venue-eq)).
 - **An example script for controllers with LED rings or motor faders** ([`examples/scripts/feedback.lua`](../examples/scripts/feedback.lua)): values that change elsewhere are sent back to the knobs that have them.
 - **SH1106 displays:** the 1.3 inch OLEDs that look like an SSD1306 and show it shifted, with `ssd1306.controller = "sh1106"` (tried on a simulated one only).

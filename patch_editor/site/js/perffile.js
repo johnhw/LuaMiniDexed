@@ -75,9 +75,20 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		}
 	}
 
+	// A TG that plays another synth than the editor's: kept as it is, but for this one's settings,
+	// which the edit gives every TG
+	const others = tg => typeof tg?.synth === 'string' && tg.synth !== core.Name;
+	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !core.OwnKeys.has(k)));
+
 	function checkTG(file, where = '') {
 		const warnings = [];
 		file = isObject(file) ? file : {};
+		if (others(file)) {
+			const { synth, core: own, ...rest } = without(file);
+			const { tg, warnings: said } = checkTG(rest, where);
+			if (own !== undefined) tg.core = structuredClone(own);
+			return { tg: { ...tg, synth }, warnings: [...said, `${where}synth: ${synth} is played by the Pi alone: kept as it is`] };
+		}
 		file = core.readTG(file);
 		const voice = core.voiceOf(file, warnings, where);
 		const tg = {};
@@ -147,6 +158,7 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	// table replaces, and no empty tables
 	function fileTG(tg) {
 		const out = {};
+		if (others(tg)) return without(plain(tg));
 		for (const [k, v] of Object.entries(plain(tg ?? {}))) {
 			if (core.VoiceKeys.has(k) && isObject(tg.voice_data)) continue;
 			if (isObject(v) && !Object.keys(v).length) continue;
@@ -205,7 +217,7 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 			const c = checkTG(list[t], `tg[${t + 1}].`);
 			warnings.push(...c.warnings);
 			if (!c.tg.voice_data) {		// (the Pi would play the bank's)
-				if (isObject(list[t])) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
+				if (isObject(list[t]) && !others(c.tg)) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
 				c.tg.voice_data = core.initVoice();
 			}
 			tg.push(c.tg);

@@ -22,6 +22,9 @@
 #include <stdio.h>
 #include <string.h>
 
+namespace sid
+{
+
 static const float ClockHz = 985248;		// a PAL C64's, about
 static const float NoteLevel = 0.15f;		// one oscillator's swing (0 dBFS is 1 up and 1 down)
 static const float WheelSemitones = 0.5f;	// the controllers' vibrato, at the most
@@ -217,4 +220,8 @@ unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
 	return snprintf (pBuffer, nSize, "sid %u waves %g %g %g cutoff %g", m_nModel == 0 ? 6581 : 8580,
 			 m_Param[OscWave], m_Param[OscParams + OscWave], m_Param[2 * OscParams + OscWave], m_Param[ParamCutoff]);
+}
+
+SYNTH_CORE (sid)
+
 }

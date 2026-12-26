@@ -23,6 +23,8 @@
 #include "font.h"
 #include "arena.h"
 
+using namespace sampler;
+
 int md_font_open (const char *pPath)
 {
 	const unsigned n = pPath != 0 ? CFont::Open (pPath) : 0;

@@ -14,7 +14,8 @@
 cd "$SRC" || exit 1
 [ "$(sh patches/apply-patches.sh ../reSID "$PWD"/patches/resid-{tables,render,notes}.diff)" = yes ] ||
 	{ echo "FAILED: patches/resid-*.diff do not apply"; exit 1; }
-INC="-I$HERE/../tgqueue/inc -Icores/sid -I../reSID/src -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport"
+need_cores sid
+INC="-I$HERE/../tgqueue/inc -Icores/sid -I../reSID/src -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
 RESID=$(ls ../reSID/src/*.cc | grep -v version)
 # shellcheck disable=SC2086
 g++ -O2 -std=c++14 -Wall -Wno-parentheses -fsanitize=undefined,address -fno-sanitize-recover=all $INC \
@@ -22,7 +23,7 @@ g++ -O2 -std=c++14 -Wall -Wno-parentheses -fsanitize=undefined,address -fno-sani
 if [ -n "$RENDER" ]; then
 	"$LUAJIT" - "$("$OUT/sid-test" names)" <<'LUA' | "$OUT/sid-test" render | {
 	package.path = "lua/?.lua;cores/sid/lua/?.lua;" .. package.path
-	local spec, S = require "core", require "corespec"
+	local spec, S = require "sid", require "corespec"
 	local _, by = S.params(spec.voice)
 	for _, v in ipairs(spec.banks[1].voices) do
 		local voice, t = S.read_voice(spec, v, {}), {}

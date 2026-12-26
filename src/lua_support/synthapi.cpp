@@ -56,7 +56,7 @@ unsigned CLuaAPI::GetTGEventsDropped (void)
 
 volatile bool &CLuaAPI::TGEndLost (void)
 {
-	return CToneGenerator::EndLost ();
+	return CTG::EndLost ();
 }
 
 // The number of active tone generators (0 before the synthesizer exists)
@@ -168,7 +168,7 @@ void CLuaAPI::SetConstants (lua_State *L)
 		{"CurveCubic", CCurves::InterpCubic},
 		{"FXFlagLog", TEffectParameter::FlagLog},
 		{"CurveMaxPoints", CCurves::MaxPoints},
-		{"BlockFrames", CToneGenerator::BlockFrames},	// (a TG renders whole blocks)
+		{"BlockFrames", CTG::BlockFrames},	// (a TG renders whole blocks)
 		{"MaxPads", CGamePad::MaxPads},
 		{"PaletteSize", CScreenConsole::Colours},
 		{"ScreenMaxText", CScreenConsole::MaxText},
@@ -465,20 +465,33 @@ float md_curve_target (unsigned nTarget, unsigned nTG, unsigned nArg, int bAppli
 	return s_pEngine->GetCurveTarget (nTarget, nEngineArg, bApplied != 0);
 }
 
-const char *md_voice_param_name (unsigned nParam)
+// Cores count from 1, as Lua counts
+const char *md_core_name (unsigned nCore)
 {
-	return nParam < CToneGenerator::VoiceParams ? CToneGenerator::VoiceParamName[nParam] : 0;
+	const TCoreInfo *pCore = CSynthEngine::GetCoreInfo (nCore - 1);
+	return pCore != 0 ? pCore->pName : 0;
+}
+
+int md_tg_core_set (unsigned nTG, unsigned nCore)
+{
+	return s_pSynth != 0 && s_pEngine->SetCore (nTG - 1, nCore - 1);
+}
+
+const char *md_voice_param_name (unsigned nCore, unsigned nParam)
+{
+	const TCoreInfo *pCore = CSynthEngine::GetCoreInfo (nCore - 1);
+	return pCore != 0 && nParam < pCore->nVoiceParams ? pCore->pVoiceParamName[nParam] : 0;
 }
 
 void md_tg_voice_param (unsigned nTG, unsigned nParam, float fValue)
 {
-	CToneGenerator *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
+	CTG *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
 	if (pTG) pTG->SetVoiceParam (nParam, fValue);
 }
 
 void md_tg_voice_params (unsigned nTG, const float *pValues)
 {
-	CToneGenerator *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
+	CTG *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
 	if (pTG) pTG->LoadVoiceParams (pValues);
 }
 

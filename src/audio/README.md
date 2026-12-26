@@ -9,6 +9,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | File | What |
 |---|---|
 | [`curves`](curves.h) | parameters that follow a table of points, moved once a chunk; the modulation matrix uses them too |
+| [`tg.h`](tg.h) | a TG's synth as the engine sees it, whichever core's it is |
 | [`tgevents`](tgevents.h) | a TG's queue of notes and controls, from core 0 to the core that renders it |
 | [`tgbase`](tgbase.h) | what a core's `CToneGenerator` derives from: the queue, and the voice's parameters by number |
 | [`tgnotes`](tgnotes.h) | the same with notes: which voice a key takes, pedals, mono, glides, tunings. Not the DX7's, whose engine has its own |

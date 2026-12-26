@@ -109,10 +109,10 @@ local function cores()
   local list = {}
   local names = assert(io.popen(("ls '%s/src/cores'"):format(repo)))
   for name in names:lines() do
-    local f = name ~= DX7 and io.open(("%s/src/cores/%s/lua/core.lua"):format(repo, name), "rb")
+    local f = name ~= DX7 and io.open(("%s/src/cores/%s/lua/%s.lua"):format(repo, name, name), "rb")
     if f then
       f:close()
-      local spec = dofile(("%s/src/cores/%s/lua/core.lua"):format(repo, name))
+      local spec = dofile(("%s/src/cores/%s/lua/%s.lua"):format(repo, name, name))
       if not spec.draft then list[#list + 1] = spec end
     end
   end

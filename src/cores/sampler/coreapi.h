@@ -21,10 +21,10 @@
 // The soundfonts' natives, for Lua (lua_support/luaapi.h: X (return type, name,
 // (parameters)), and its rules): coreapi.cpp. lua/fonts.lua uses them.
 //
-#ifndef _coreapi_h
-#define _coreapi_h
+#ifndef _sampler_coreapi_h
+#define _sampler_coreapi_h
 
-#define CORE_FUNCTIONS(X)							\
+#define SAMPLER_FUNCTIONS(X)							\
 	/* A soundfont opened: its number (from 1); 0: it cannot be */ \
 	/* (md_font_error), -1: there are too many */ \
 	X (int, md_font_open, (const char *pPath)) \
@@ -38,7 +38,7 @@
 	/* Every TG silent and with the kernel's own, and every other closed */ \
 	X (void, md_font_clear, (void))
 
-#define CORE_TEST_FUNCTIONS(X)							\
+#define SAMPLER_TEST_FUNCTIONS(X)							\
 	/* For the tests: the memory for soundfonts and recordings that is free */ \
 	X (double, md_test_font_memory, (void))
 

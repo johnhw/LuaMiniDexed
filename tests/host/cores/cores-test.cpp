@@ -1,6 +1,7 @@
 // The core square's sound (cores-test.sh): a note's pitch and envelope, tunings,
 // pedals, mono, fewer voices and a panic
 #include "tonegenerator.h"
+using namespace square;
 #include "tgparam.h"
 #include "everycore.h"
 #include <stdio.h>

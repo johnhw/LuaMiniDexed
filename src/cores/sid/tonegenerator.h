@@ -28,6 +28,9 @@
 #include "halfband.h"
 #include "sid.h"
 
+namespace sid
+{
+
 // The voice, in the order of VoiceParamName: an oscillator's, for each of three, then the
 // rest; and what is the TG's own (core.lua's tg)
 enum TOscParam
@@ -91,5 +94,7 @@ private:
 	float m_fLFO = 0;			// its phase, 0 to 1
 	CHalfBand m_Down;
 };
+
+}
 
 #endif

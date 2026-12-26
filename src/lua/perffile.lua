@@ -31,7 +31,7 @@ local bit = require "bit"
 local channels = require "channels"
 local util = require "util"
 local keep = require "kept"
-local core = require "synthcore"
+local cores = require "cores"
 local layers = require "layers"
 -- Perfjson is required where used: the boot does not load it, and it requires this
 -- module.
@@ -54,7 +54,7 @@ M.Extension = ".lua"
 --   kind     "number" (whole, min to max), "real" (min to max), "bool",
 --            "string", "channel" (1-16, "omni" or "off"), "choice" (one of
 --            choices), "voice" (1-32), "response" (a name or a table, as
---            lua/response.lua takes it), or one of the core's (core.check)
+--            lua/response.lua takes it), or one of a core's (its check)
 --   default  as the file has it. A save leaves out what is at its default, so what a
 --            release has may not be changed: files would sound different
 --   doc      what it is, for the documentation
@@ -73,9 +73,7 @@ M.Extension = ".lua"
 local Controllers = { "mod_wheel", "foot_control", "breath_control", "aftertouch" }
 M.Controllers = Controllers
 
-M.tg_schema = {
-  { "bank", "number", 1, min = 1, max = core.MaxBank, doc = "voice bank (the number its file name starts with)" },
-  { "voice", "voice", 1, min = 1, max = core.PerBank },
+local HostRows = {
   { "channel", "channel", "off", doc = "1-16, \"omni\" or \"off\"" },
   { "device", "string", "", doc = "the MIDI inputs the TG plays from, e.g. \"umidi1\" or \"umidi1,ttyS1\"; empty: any" },
   { "volume", "number", 100, min = 0, max = 127 },
@@ -110,7 +108,8 @@ M.tg_schema = {
 
 -- Then each controller's rows: its range and what it moves
 -- (the mod wheel moves the pitch, the others nothing), and the responses; and the
--- synth core's, each group after the row it names, or last (core.TGRows)
+-- synth core's, each group after the row it names, or last (its TGRows): M.schemas[core], a
+-- TG's that plays it. Its fields: by_path; mine[path], a row that is the core's own
 do
   local rows = {}
   for _, c in ipairs(Controllers) do
@@ -125,11 +124,52 @@ do
   for _, c in ipairs(Controllers) do
     rows[#rows + 1] = { "response." .. c, "response", "linear" }
   end
-  for _, row in ipairs(rows) do M.tg_schema[#M.tg_schema + 1] = row end
+  for _, row in ipairs(rows) do HostRows[#HostRows + 1] = row end
+end
+
+-- (which synth the TG plays, where there is one to choose. The default is the one that no file of
+-- lua-1.6's names)
+if cores.several then
+  local names = {}
+  for i, c in ipairs(cores.list) do names[i] = c.Name end
+  table.insert(HostRows, 1, { "synth", "choice", "dexed", choices = names, doc = "which synth the TG plays" })
+end
+
+M.schemas = {}
+for _, core in ipairs(cores.list) do
+  local rows = {
+    { "bank", "number", 1, min = 1, max = core.MaxBank, doc = "voice bank (the number its file name starts with)" },
+    { "voice", "voice", 1, min = 1, max = core.PerBank },
+  }
+  for _, row in ipairs(HostRows) do table.insert(rows, row[1] == "synth" and 1 or #rows + 1, row) end
+  local by_path, mine = {}, { bank = true, voice = true }
   for _, group in ipairs(core.TGRows) do
-    local at = #M.tg_schema
-    for i, row in ipairs(M.tg_schema) do if row[1] == group.after then at = i end end
-    for i, row in ipairs(group) do table.insert(M.tg_schema, at + i, row) end
+    local at = #rows
+    for i, row in ipairs(rows) do if row[1] == group.after then at = i end end
+    for i, row in ipairs(group) do
+      table.insert(rows, at + i, row)
+      mine[row[1]] = true
+    end
+  end
+  for _, row in ipairs(rows) do by_path[row[1]] = row end
+  rows.by_path, rows.mine = by_path, mine
+  M.schemas[core] = rows
+end
+-- That of a TG as a performance has it (perf.tg[n]); and of the one that plays
+function M.schema_of(tg) return M.schemas[cores.of_file(tg)] end
+function M.row(tg, path) return M.schemas[cores.of(tg)].by_path[path] or M.by_path[path] end
+
+-- All there are, whichever synth has them: the first core's, then what the others have besides
+M.tg_schema = {}
+do
+  local seen = {}
+  for _, core in ipairs(cores.list) do
+    for _, row in ipairs(M.schemas[core]) do
+      if not seen[row[1]] then
+        seen[row[1]] = true
+        M.tg_schema[#M.tg_schema + 1] = row
+      end
+    end
   end
 end
 
@@ -146,10 +186,9 @@ M.extra_schema = {
   { "load_scripts", "string", "", doc = "the scripts this performance needs, by name, apart by spaces (\"arpeggio autochord\"): each is loaded with it, from SD:/lua/library/ (else SD:/lua/scripts/), and unloaded when the next performance does not need it" },
 }
 
--- The settings by path, a TG's (tg_path: which are) and the performance's
+-- The settings by path, a TG's and the performance's
 M.by_path = {}
-local tg_path = {}
-for _, s in ipairs(M.tg_schema) do M.by_path[s[1]], tg_path[s[1]] = s, true end
+for _, s in ipairs(M.tg_schema) do M.by_path[s[1]] = s end
 for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 
 -- A file value, checked: the value (kept to the range), and whether it was
@@ -159,7 +198,7 @@ local check = setmetatable({
   response = function(v) if type(v) == "string" or type(v) == "table" then return v end end,
 }, { __index = require("kinds").check })
 check.voice = check.number
-for kind, fn in pairs(core.check) do check[kind] = fn end
+for _, core in ipairs(cores.list) do for kind, fn in pairs(core.check) do check[kind] = fn end end
 
 -- A file value of a setting (its row or path), checked: the value (kept to
 -- the range) and whether it was changed; nil if it is not one
@@ -262,7 +301,7 @@ end
 -- The settings that are the TG's voice: what is kept of them is the voice's, and goes
 -- when another voice is loaded (synth.keep)
 M.VoicePaths = { bank = true, voice = true }
-for name in pairs(core.VoiceKeys) do M.VoicePaths[name] = true end
+for _, core in ipairs(cores.list) do for name in pairs(core.VoiceKeys) do M.VoicePaths[name] = true end end
 
 -- What the file had of a setting that is not used as given, kept
 local function keep_given(kept, file, s)
@@ -299,12 +338,21 @@ function M.parse(root, tg_count, step)
     local where = ("tg[%d]."):format(t)
     local file = type(tgs[t]) == "table" and tgs[t] or {}
     local voice_kept
+    local core = cores.of_saved(file)
+    local schema, named = M.schemas[core], file.synth
+    if named ~= (cores.several and core.Name or nil) and (named == nil or named == core.Name or not cores.several) then
+      -- (said, or not there: as this kernel has it. One that this kernel has not is the check's to say)
+      local copy = {}
+      for k, v in pairs(file) do copy[k] = v end
+      copy.synth = cores.several and core.Name or nil
+      file = copy
+    end
     file, voice_kept = core.read_tg(file, where, warnings)
     voice_kept = voice_kept or {}
     for name in pairs(type(file.core) == "table" and file.core or {}) do
       if name ~= core.Name then others[name == "." and "dexed" or tostring(name)] = true end
     end
-    for _, s in ipairs(M.tg_schema) do
+    for _, s in ipairs(schema) do
       local count = #warnings
       put(tg, s[1], get(file, s, warnings, where))
       if #warnings == count then
@@ -312,7 +360,12 @@ function M.parse(root, tg_count, step)
       elseif M.VoicePaths[s[1]] then voice_kept.tg = keep_given(voice_kept.tg, file, s)
       else tg.kept = keep_given(tg.kept, file, s) end
     end
-    tg.kept = unknown(file, tg_path, warnings, where, tg.kept)
+    if cores.several then tg.synth = core.Name  -- (one that is not in this kernel: the first's, and the name is kept)
+    elseif named ~= nil then
+      tg.kept = keep.add(tg.kept, { "synth" }, named)
+      if named ~= core.Name then others[tostring(named)] = true end
+    end
+    tg.kept = unknown(file, schema.by_path, warnings, where, tg.kept)
     keep.settle(tg.kept, tg)
     keep.settle(voice_kept.tg, tg)
     if next(voice_kept) then tg.voice_kept = voice_kept end
@@ -454,8 +507,9 @@ function M.whole_voice(tg)
   local whole = tg.voice_kept and tg.voice_kept.whole
   if not whole then return tg end
   local out
+  local core = cores.of_file(tg)
   for name in pairs(core.VoiceKeys) do
-    local default = M.by_path[name][3]
+    local default = M.schemas[core].by_path[name][3]
     local was = whole.was and whole.was[name]
     if was == nil then was = default end        -- (as M.parse leaves it)
     if not same(tg[name], was) then return tg end
@@ -477,8 +531,9 @@ function M.serialize(perf, tg_count, extra, step, hex)
     local tg = M.whole_voice(perf.tg[t] or {})
     local voice_kept = tg.voice_kept or {}
     local list
-    if tg.kept or voice_kept.tg then list = items(M.tg_schema, tg, tg.kept, voice_kept.tg)
-    else list = items(M.tg_schema, tg) end
+    local core, schema = cores.of_file(tg), M.schema_of(tg)
+    if tg.kept or voice_kept.tg then list = items(schema, tg, tg.kept, voice_kept.tg)
+    else list = items(schema, tg) end
     core.write_tg(list, "      ", voice_kept.voice, hex)
     if #list == 0 then
       out[#out + 1] = ("    {},  -- TG %d"):format(t)

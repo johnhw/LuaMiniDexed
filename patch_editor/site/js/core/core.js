@@ -1,11 +1,13 @@
 // The synth core dexed (src/cores/dexed), for the editor: the DX7's voices. The rest of
 // the editor knows a voice as a table the schema describes (its fields: schema.json), and
 // uses only what this module has; the other files of this folder are its own. What
-// another core's would have: notes/divorce.md, The patch editor.
+// another core's would have: notes/patch_editor.md, For another synth.
 //
 //   const core = createCore(schema, engine)      engine: the wasm module, started
 //   core.initVoice()          a voice to start from, a table
 //   core.VoiceKeys            a TG's settings that a voice in voice_data replaces
+//   core.Name, core.OwnKeys   the Pi's name for this synth, and a TG's settings that are this
+//                             synth's alone: a TG with another in synth has none of them
 //   core.check(f, v)          a value of a kind of its own (schema field f): [value,
 //                             whether it was changed], or null
 //   core.readTG(file)         a file's TG, before it is checked (an older form)
@@ -25,6 +27,7 @@ import { isObject, isTable, given, plain } from '../util.js';
 export { envelope, sliderSpecs } from './envelope.js';
 
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
+const OwnKeys = new Set([...VoiceKeys, 'overdrive', 'cutoff', 'resonance', 'filter', 'compressor', 'phase']);
 
 export function createCore(schema, engine) {
 	const S = schema.sections;
@@ -110,7 +113,7 @@ export function createCore(schema, engine) {
 
 	return {
 		initVoice: () => DX7.toTable(DX7.initVoice),
-		VoiceKeys, check, readTG, voiceOf, fileVoice,
+		Name: 'dexed', OwnKeys, VoiceKeys, check, readTG, voiceOf, fileVoice,
 		voiceSync: (call, tgs) => voiceSync({ schema, DX7, engine, call, tgs }),
 		voices: DX7,
 		widgets: state => ({ algorithm: (item, root, control) => algorithmWidget(engine, control, state, root) }),

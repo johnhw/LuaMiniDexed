@@ -29,6 +29,9 @@
 #include "tgnotes.h"
 #include "halfband.h"
 
+namespace pad
+{
+
 class CWave;
 
 // The voice, in the order of VoiceParamName. Of a wave's own only its number comes here: the
@@ -119,5 +122,7 @@ private:
 	float m_fMidNow = 1, m_fSideNow = 1;	// as last rendered
 	CHalfBand m_Down[2];
 };
+
+}
 
 #endif

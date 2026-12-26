@@ -29,10 +29,13 @@
 --   layout.build(H)           the menus, made of M.Menus: { root = , main = ,
 --                             tg = , ... }, each a list of items as menu.lua
 --                             has them: { name, handler, menu, path, param }
+--   layout.of(core)           the layout for the TGs that play that synth core (cores.lua): this
+--                             one, for the first; for another one like it, with Menus, Looks and
+--                             EmptyVoices of its own, made of these as this file has them (a
+--                             script changes it as this one: layout.of(cores.by.pad).Menus)
 
 local native = require "native"
 local card = require "card"
-local core = require "synthcore"
 local cores = require "cores"
 local channels = require "channels"
 local fault = require "fault"
@@ -46,8 +49,6 @@ local synth = require "synth"
 local util = require "util"
 
 local M = {}
-
-M.MaxVoiceBank, M.VoicesPerBank = core.MaxBank, core.PerBank
 
 ---------------------------------------------------------------------------
 -- Value formatting
@@ -118,7 +119,7 @@ M.Format = {
   ratio = function(v) return v .. ":1" end,
 }
 local F = M.Format
-M.names, M.choice = names, choice       -- (for core.menus)
+M.names, M.choice = names, choice       -- (for a core's menus)
 
 -- { min, max, step, format, to_number, from_number }: an editable value.
 -- The menus step a number from min to max; a value that is not a number
@@ -179,6 +180,10 @@ M.Looks = {
     p.max = synth.get(tg, "note_filter.every") - 1
     return p
   end },
+  synth = { format = function(i)
+    local c = cores.list[i + 1]
+    return c and c.Label or tostring(i)
+  end },
   ["tempo.source"] = { format = names(config.row("tempo.source").choices) },    -- (as the file has them)
 }
 
@@ -215,10 +220,9 @@ local function row_range(p, row)
 end
 
 local Step = { __index = function(p, k) if k == "step" then return p.step_now() end end }
-local ranges = {}               -- [a name of Looks] = its p (or false)
-local function make_range(t, name)
+local function make_range(L, t, name)
   local p = { min = t.min, max = t.max, step = 1 }
-  local _, field = synth.voice_field(t.name:match("^voice%.(.+)$") or t.name)
+  local _, field = L.core.functions.voice_field(t.name:match("^voice%.(.+)$") or t.name)
   if t.row then
     if not row_range(p, t.row) then return false end
     -- (the default's value, not its number: to_number; a TG's channel has
@@ -236,7 +240,7 @@ local function make_range(t, name)
     p.step = field.step or p.step
   end
   if not p.min or not p.max then return false end
-  local look = M.Looks[name] or {}
+  local look = L.Looks[name] or {}
   if look.next then p.step = nil end
   for k, v in pairs(look) do p[k] = v end
   if type(p.step) == "function" then
@@ -249,10 +253,11 @@ end
 -- The p of target t (one for all TGs, and for the parts alike: t.key); its name = the
 -- parameter's own, if it has one (a voice's, an effect's); label = what the
 -- operator's wave calls it, if it does
+M.ranges = {}                   -- [a name of Looks] = its p (or false)
 function M.range_of(t)
-  local name = t.key or t.name
-  if ranges[name] == nil then ranges[name] = make_range(t, name) end
-  return ranges[name] or nil
+  local name, L = t.key or t.name, t.core and M.of(t.core) or M
+  if L.ranges[name] == nil then L.ranges[name] = make_range(L, t, name) end
+  return L.ranges[name] or nil
 end
 
 -- A target's value v (as its get gives it; of TG tg) as it shows: its range now (some depend
@@ -284,7 +289,7 @@ end
 M.ShapeNames = { linear = "Linear", soft = "Soft", hard = "Hard", ["s-curve"] = "S-Curve" }
 
 -- Voice names that mean an empty slot (the program steps pass over them): the
--- core's (core.menus)
+-- core's (its menus)
 M.EmptyVoices = {}
 
 ---------------------------------------------------------------------------
@@ -339,9 +344,9 @@ end
 -- and it may have
 --   path = "display.show_cc_edits"   a target whatever the prefix
 --   multi = true                only on a Pi that plays several TGs
---   uses = "detune"             only if the synth core obeys that control (its
---                               core.lua's uses)
---   cores = true                only if the card has more than one synth core (cores.lua)
+--   uses = "detune"             only if the TG's synth core obeys that control (its
+--                               description's uses)
+--   several = true              only if there is more than one synth core (cores.lua)
 --   locked = true               only while the SD card is read-only (boot.mode)
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
@@ -360,15 +365,15 @@ M.Menus = {
     { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
     { "Venue EQ", menu = "venue_eq" },
-    { "Synth", "@synth", cores = true }, { "Problems", "@problems" },
+    { "Problems", "@problems" },
     { "SD Card", "@card", locked = true },
   },
   tone = tone,
   effects = effects,
-  library = { fill = "library_fill" },  -- (in a TG's menu if the synth core has one: synthcore.menus)
+  library = { fill = "library_fill" },  -- (in a TG's menu if its synth core has one: synthcore.lua)
 
   tg = { prefix = "tg{tg}.",
-    { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Volume", "volume" },
+    { "Voice", "@program" }, { "Bank", "@voice_bank" }, { "Synth", "synth", several = true }, { "Volume", "volume" },
     { "Pan", "pan", multi = true }, { "Reverb-Send", "reverb_send", multi = true },
     { "Delay-Send", "delay_send", multi = true }, { "Detune", "detune", uses = "detune" },
     { "Pitch Bend", menu = "pitch_bend", uses = "pitch_bend" },
@@ -430,7 +435,8 @@ M.Menus = {
   },
   -- (set on every TG at once; named as in the TG's menu)
   all_tgs = { prefix = "all.",
-    { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" }, "volume", "pan",
+    { "Voice", "@all_voice", "voice" }, { "Bank", "@all_voice", "bank" },
+    { "Synth", "synth", several = true }, "volume", "pan",
     "reverb_send", { false, "detune", uses = "detune" },
     { false, "pitch_bend.range", uses = "pitch_bend" },
     { "Porta Time", "portamento.time", uses = "portamento" },
@@ -459,8 +465,21 @@ function M.insert(menu, after, ...)
   for i = 1, select("#", ...) do table.insert(menu, at + i, (select(i, ...))) end
 end
 
--- The synth core's: its voice editor, its TG settings, how they look
-core.menus(M)
+-- Each synth core's: its voice editor, its TG settings, how they look
+M.core = cores.first
+do
+  local layouts, base = { [cores.first] = M }, nil
+  if cores.several then base = { Menus = util.copy(M.Menus), Looks = util.copy(M.Looks) } end
+  function M.of(core)
+    if layouts[core] then return layouts[core] end
+    local L = setmetatable({ core = core, Menus = util.copy(base.Menus), Looks = util.copy(base.Looks),
+                             EmptyVoices = {}, ranges = {} }, { __index = M })
+    layouts[core] = L
+    core.menus(L)
+    return L
+  end
+  cores.first.menus(M)
+end
 
 -- The names of the items in menu, at any depth, that edit a target: [its
 -- name, without the TG] = the first's name
@@ -481,16 +500,17 @@ end
 
 -- The name of an item that has none: a voice parameter's label, an effect
 -- parameter's, or the TG menu's name for it (tg: the TG menu)
-local function own_name(path, tg)
+local function own_name(L, path, tg)
   local name = path:gsub("^tg{tg}%.", ""):gsub("^voice%.", ""):gsub("{%w+}", "1")     -- (a part's: the first's)
-  local _, field = synth.voice_field(name)
+  local _, field = L.core.functions.voice_field(name)
   return field and field[3] or tg and M.labels(tg)[path:match("^all%.(.+)$")] or path
 end
 
-function M.build(H)
+-- (L: a layout, M.of's; nil: this one)
+function M.build(H, L)
+  L = L or M
   local menus = {}
   local multi, locked = native.md_tg_max() > 1, card.locked()
-  local several = #cores.list() > 1
   local menu_of
   local function item(x, prefix)
     if type(x) == "string" then x = { false, x } end
@@ -509,7 +529,7 @@ function M.build(H)
       fault.warn("menu.layout", ("%s: no %s"):format(tostring(x[1]), handler))
       return nil
     end
-    it.name = it.name or own_name(it.path, menus.tg)
+    it.name = it.name or own_name(L, it.path, menus.tg)
     return it
   end
   local function fill(menu, list)
@@ -518,7 +538,7 @@ function M.build(H)
     menu.fill = list.fill and H[list.fill]
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}
-      if (multi or not o.multi) and (locked or not o.locked) and (several or not o.cores) and (not o.uses or core.uses(o.uses)) then
+      if (multi or not o.multi) and (locked or not o.locked) and (cores.several or not o.several) and (not o.uses or L.core.uses(o.uses)) then
         menu[#menu + 1] = item(x, list.prefix or "")
       end
     end
@@ -526,14 +546,15 @@ function M.build(H)
   end
   function menu_of(m)           -- by its name (made once), or a list
     if type(m) == "table" then return fill({}, m) end
-    if not menus[m] and M.Menus[m] then
+    if not menus[m] and L.Menus[m] then
       menus[m] = {}
-      fill(menus[m], M.Menus[m])
+      fill(menus[m], L.Menus[m])
     end
     return menus[m]
   end
   menu_of "tg"                  -- (first: the names of all_tgs')
-  for name in pairs(M.Menus) do menu_of(name) end
+  for name in pairs(L.Menus) do menu_of(name) end
+  menus.tg.of_tg = true                 -- (a TG's: whichever of them it is)
   return menus
 end
 

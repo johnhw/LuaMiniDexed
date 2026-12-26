@@ -23,7 +23,8 @@ git -C "$TSF" show HEAD:tsf.h > "$OUT/tsf-upstream.h"
 python3 cores/sampler/builtin.py "$OUT/builtin.sf2"
 python3 cores/sampler/builtin.py "$OUT/again.sf2"
 cmp "$OUT/builtin.sf2" "$OUT/again.sf2" || { echo "FAILED: builtin.py: not the same twice"; exit 1; }
-INC="-I$HERE/inc -I$REPO/tests/host/tgqueue/inc -Icores/sampler -I$TSF -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT"
+need_cores sampler
+INC="-I$HERE/inc -I$REPO/tests/host/tgqueue/inc -Icores/sampler -I$TSF -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
 SAN="-fsanitize=undefined,address -fno-sanitize-recover=all"
 [ -z "$RENDER" ] || SAN=
 # (upstream's is not held to the sanitisers: it is what we compare with)
@@ -36,7 +37,7 @@ NAMES=$("$OUT/sampler-test" names)
 if [ -n "$RENDER" ]; then
 	"$LUAJIT" - "$NAMES" "$FONT" <<'LUA' | "$OUT/sampler-test" play "${FONT:-none}" | {
 	package.path = "lua/?.lua;cores/sampler/lua/?.lua;" .. package.path
-	local spec, S = require "core", require "corespec"
+	local spec, S = require "sampler", require "corespec"
 	local voices = spec.banks[1].voices
 	if arg[2] ~= "" then
 		voices = {}
@@ -67,7 +68,7 @@ export ASAN_OPTIONS=detect_leaks=0           # (upstream's, which nobody frees: 
 "$LUAJIT" "$REPO/tools/corecheck.lua" . sampler $NAMES || { echo "FAILED: its names"; exit 1; }
 "$LUAJIT" - "$OUT/builtin.sf2" "$EXAMPLE" <<'LUA' || { echo "FAILED: fonts.lua"; exit 1; }
 package.path = "lua/?.lua;cores/sampler/lua/?.lua;" .. package.path
-local fonts, spec = require "fonts", require "core"
+local fonts, spec = require "fonts", require "sampler"
 local b = assert(fonts.presets(arg[1]))
 for _, v in ipairs(spec.banks[1].voices) do             -- the factory voices' presets are there, by their names
 	local f = v.font or {}

@@ -1,13 +1,13 @@
--- corecheck.lua: a synth core's description (src/cores/NAME/lua/core.lua), checked as
+-- corecheck.lua: a synth core's description (src/cores/NAME/lua/NAME.lua), checked as
 -- the kernel would (src/lua/corespec.lua). The build runs it: exit status 1, and what
 -- is wrong, stop it.
 --
 -- Usage: luajit tools/corecheck.lua SRC NAME [PARAMETER...]   (SRC: the src folder)
 --   PARAMETER...   the names the core's C++ has: one that only one side has is a mistake (but
---                  those that core.lua says are only made of: made)
+--                  those that it says are only made of: made)
 local src, name = arg[1], arg[2]
 package.path = src .. "/cores/" .. name .. "/lua/?.lua;" .. src .. "/lua/?.lua"
-local ok, spec = pcall(require, "core")
+local ok, spec = pcall(require, name)
 if not ok then io.stderr:write(tostring(spec), "\n") os.exit(1) end
 
 local corespec = require "corespec"
@@ -22,13 +22,13 @@ if #mistakes == 0 then
   local has = {}
   for i = 3, #arg do
     has[arg[i]] = true
-    if not by[arg[i]] then mistakes[#mistakes + 1] = arg[i] .. ": the C++ has it, core.lua has not" end
+    if not by[arg[i]] then mistakes[#mistakes + 1] = arg[i] .. ": the C++ has it, the description has not" end
   end
   for path in pairs(#arg >= 3 and by or {}) do
-    if not has[path] then mistakes[#mistakes + 1] = path .. ": core.lua has it, the C++ has not" end
+    if not has[path] then mistakes[#mistakes + 1] = path .. ": the description has it, the C++ has not" end
   end
 end
 for _, m in ipairs(mistakes) do
-  io.stderr:write(("src/cores/%s/lua/core.lua:1: error: %s\n"):format(name, m))
+  io.stderr:write(("src/cores/%s/lua/%s.lua:1: error: %s\n"):format(name, name, m))
 end
 os.exit(#mistakes == 0 and 0 or 1)

@@ -771,15 +771,15 @@ commands.ins = { function(args)
   return require("inslist").write(path, function(ok) log("%s %s", path, ok and "written" or "not written") end)
 end, "[PATH]", "write the banks, voices and performances as an instrument list for a DAW (.ins)" }
 
-commands.core = { function(args)
-  local cores = require "cores"
-  if args[1] then
-    local ok, why = cores.choose(args[1])
-    if not ok then return nil, why end
-    return
+commands.synths = { function(args)
+  local synth = require "synth"
+  if args[2] then return synth.play_synth(tonumber(args[1]), args[2]) end
+  for _, x in ipairs(synth.synths()) do
+    local tgs = {}
+    for tg = 1, synth.tg_count() do if synth.synth(tg) == x.name then tgs[#tgs + 1] = "TG" .. tg end end
+    log("%-10s %-12s %s", x.name, x.label, table.concat(tgs, " "))
   end
-  for _, x in ipairs(cores.list()) do log("%s %-10s %-12s %s", x.now and "*" or " ", x.name, x.label, x.file) end
-end, "[NAME]", "the synths (cores) on the card; restart into one: it is what the Pi starts with once it has run a while" }
+end, "[TG NAME]", "the synths in this kernel and the TGs that play each; or: the TG plays that one" }
 
 commands.reboot = { function(args)
   local ok, why = card.reboot(args[1])

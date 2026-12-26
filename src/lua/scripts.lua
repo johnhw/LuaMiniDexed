@@ -790,8 +790,8 @@ function make.description(_, more, step)
   return require("json").encode(require("remote").description(), nil, step)
 end
 function make.bank(data, more)
-  if more ~= 3 then return nil end
-  local bank = require("remote").bank(number(data, 6, 3))
+  if more ~= 3 and more ~= 4 then return nil end        -- (and which synth's: remote.lua)
+  local bank = require("remote").bank(number(data, 6, 3), more == 4 and number(data, 9, 1) or nil)
   if not bank then return nil, St.not_loaded end
   return require("json").encode(bank)
 end

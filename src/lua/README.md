@@ -21,7 +21,7 @@ of what it offers. This list is the map.
 
 What a TG sounds like, and everything that is the DX7's (its voices, waves, algorithms,
 SysEx and voice menus), is the synth core's: [`src/cores/dexed/lua/`](../cores/dexed/lua/), listed in
-[`src/cores/dexed/README.md`](../cores/dexed/README.md). The modules here reach it only through `require "synthcore"`
+[`src/cores/dexed/README.md`](../cores/dexed/README.md). The modules here reach it only through `require "cores"`
 ([`src/cores/README.md`](../cores/README.md)).
 
 Marks: **S** means scripts use it directly; **G** means generated (do not
@@ -61,8 +61,8 @@ edit).
 | [`synth`](synth.lua) **S** | The TGs' state and settings, voice banks, bank select, program change |
 | [`midi`](midi.lua) **S** | MIDI in and out: channels, the CC map, SysEx, routing notes to TGs |
 | [`channels`](channels.lua) | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
-| [`synthcore`](synthcore.lua) | The synth core, for the rest: its description (`core.lua`) made into what the host asks of any core |
-| [`cores`](cores.lua) | The synth cores on the card, and a restart into another, on trial first |
+| [`synthcore`](synthcore.lua) | One synth core, for the rest: its description made into what the host asks of any core |
+| [`cores`](cores.lua) | The synth cores in the kernel, which of them each TG plays, and their functions put together |
 | [`corespec`](corespec.lua) | What a core's description may say, and what a voice is by it |
 | [`library`](library.lua) | The library of voices: files of any name, folders and zips, found by name and played |
 | [`prepare`](prepare.lua) | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |

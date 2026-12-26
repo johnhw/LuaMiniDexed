@@ -25,7 +25,7 @@ encoder 1 ccw
 lua show("list, move ccw")
 echo -- the value knob on Filter (a submenu): nothing
 lua menu.go("/TG1")
-lua for _ = 1, 10 do menu.event("up") end
+lua for _ = 1, 11 do menu.event("up") end
 lua show("Filter highlighted")
 encoder 2 cw
 lua show("value cw")

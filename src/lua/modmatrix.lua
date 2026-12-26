@@ -598,6 +598,7 @@ local function route_keys(r)
   local t, err = targets_mod.find(r.target)
   if not t then return nil, err end
   local movable, why = M.movable(t)
+  for _, own in pairs(t.variants or {}) do movable = movable or M.movable(own) end
   if not movable then return nil, r.target .. ": " .. why end
   if not t.per_tg then return { { t.path, t } } end
   local tgs = t.tg
@@ -618,7 +619,8 @@ local function route_keys(r)
     if type(n) ~= "number" or n < 1 or n ~= math.floor(n) then
       return nil, "no TG " .. tostring(n)
     end
-    if n <= native.md_tg_count() then list[#list + 1] = { t.name .. "@" .. n, t, n } end
+    local own = targets_mod.at(t, n)     -- (a TG whose synth has none is left out too, while it plays that)
+    if n <= native.md_tg_count() and own and M.movable(own) then list[#list + 1] = { t.name .. "@" .. n, own, n } end
   end
   return list
 end
@@ -694,6 +696,19 @@ local function rebuild()
   hook(#routes > 0)
   next_due = 0
 end
+
+-- A TG plays another synth (cores.lua): its routes to what the one before had end, and to what this one
+-- has begin
+require("cores").on_change(function(tg)
+  for k, x in pairs(targets) do
+    if x.tg == tg and x.t.core then
+      if x.slot then curves.stop(x.slot) end
+      targets[k] = nil
+    end
+  end
+  for _, r in ipairs(routes) do r.keys = route_keys(r.spec) or {} end
+  rebuild()
+end)
 
 -- Every control-rate target back at its setting (performance.lua calls
 -- this before it gathers the settings), or those of a TG, or one; the next

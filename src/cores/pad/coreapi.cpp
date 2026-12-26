@@ -23,6 +23,8 @@
 #include "wave.h"
 #include "arena.h"
 
+using namespace pad;
+
 static const unsigned SpecFields = 9;		// (TWaveSpec's)
 
 int md_wave_open (const char *pPath, const float *pSpec, unsigned nSpec)

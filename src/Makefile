@@ -4,18 +4,18 @@
 
 CIRCLE_STDLIB_DIR = ../circle-stdlib
 
-# The synth core the TGs are (cores/README.md), by its folder's name in cores/:
-# make SYNTH_CORE=square, say, or in the environment. .synth-core holds the name of
-# the one built last; every object depends on it (below), as any may use its headers.
+# The synth cores the TGs may play (cores/README.md), by their folders' names in cores/:
+# make SYNTH_CORE=square, say, or SYNTH_CORE="dexed pad", or in the environment. The first is
+# what a TG plays that names none: the DX7's, if it is there, wherever it is named. cores/cores.h
+# says them to the C++, and is written only when they are others, so that only what asks for them
+# is compiled again.
 SYNTH_CORE ?= dexed
-CORE_DIR = cores/$(SYNTH_CORE)
-ifeq ($(wildcard $(CORE_DIR)/core.mk),)
+CORES := $(filter dexed,$(SYNTH_CORE)) $(filter-out dexed,$(SYNTH_CORE))
+ifneq ($(filter-out $(notdir $(patsubst %/core.mk,%,$(wildcard cores/*/core.mk))),$(CORES)),)
 $(error SYNTH_CORE=$(SYNTH_CORE): no such core in cores/)
 endif
-CORE_BUILT := $(shell cat .synth-core 2>/dev/null)
-ifneq ($(CORE_BUILT),$(SYNTH_CORE))
-$(shell echo $(SYNTH_CORE) > .synth-core)
-endif
+$(shell sh cores/cores.sh cores $(CORES) > cores/cores.h.new; \
+	cmp -s cores/cores.h.new cores/cores.h && rm cores/cores.h.new || mv cores/cores.h.new cores/cores.h)
 
 # The sources by folder: core/ (start-up, the synth, the UI devices),
 # audio/ (the audio path), lua_support/ (the Lua engine and its natives;
@@ -36,7 +36,7 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effect
        support/sha1.o support/bootmark.o support/bootguard.o support/bootmode.o support/gpio.o support/arena.o support/bulkfile.o \
        audio/recorder.o audio/eventlog.o audio/wavsave.o core/recording.o
 
-INCLUDE += -I $(CORE_DIR) -I core -I audio -I lua_support -I midi -I support -I .
+INCLUDE += -I core -I audio -I lua_support -I midi -I support -I .
 
 EXTRACLEAN = $(OBJS) $(OBJS:.o=.d)
 
@@ -53,7 +53,7 @@ endif
 
 # make DSP_BACKEND=portable: the loops over samples in plain C++ on any Pi (audio/dsp/dsp.h), to
 # compare or to find a fault; else those by hand where there are some (a 64-bit Pi)
-# (.dsp-backend holds the last build's, as .synth-core does)
+# (.dsp-backend holds the last build's: every object depends on it, below)
 ifeq ($(DSP_BACKEND),portable)
 DEFINE += -DDSP_PORTABLE
 endif
@@ -61,11 +61,13 @@ ifneq ($(shell cat .dsp-backend 2>/dev/null),$(DSP_BACKEND)$(if $(DSP_BACKEND),,
 $(shell echo $(or $(DSP_BACKEND),by-hand) > .dsp-backend)
 endif
 
-include $(CORE_DIR)/core.mk
+include $(patsubst %,cores/%/core.mk,$(CORES))
 include ./LuaJIT.mk
 include ./Rules.mk
 
-$(OBJS) $(OBJS:.o=.d): .synth-core .dsp-backend
+# (the include paths and the defines are here and in the cores' core.mk: what is found by __has_include, and with it
+# how a class is laid out, may change with them, which no .d file says)
+$(OBJS) $(OBJS:.o=.d): .dsp-backend Makefile $(patsubst %,cores/%/core.mk,$(CORES))
 
 # (a header that has gone, which an older .d file names: no error, but what used
 # it is made again)

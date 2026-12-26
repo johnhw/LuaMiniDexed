@@ -28,9 +28,13 @@
 
 #include "tgnotes.h"
 
-class CFont;
 struct tsf_region;
 struct tsf_preset;
+
+namespace sampler
+{
+
+class CFont;
 
 // The voice, in the order of VoiceParamName
 enum TSamplerParam
@@ -96,5 +100,7 @@ private:
 	bool m_bSounds = false;			// a voice is on
 	uint32_t m_nVoiceAge = 0;
 };
+
+}
 
 #endif

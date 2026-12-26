@@ -21,12 +21,13 @@
 #ifndef _tgevents_h
 #define _tgevents_h
 
+#include "tg.h"
 #include <circle/spinlock.h>
 #include <circle/synchronize.h>
 #include <stdint.h>
 #include <string.h>
 
-// The notes and performance controls of a TG, for any synth core (cores/README.md):
+// The notes and performance controls of a TG, for any synth core (cores/api.md):
 // they may be given a delay, and are then queued, and applied by the core that
 // renders the TG, at the block (BlockFrames) of the chunk they are due in.
 //
@@ -46,29 +47,10 @@
 //   void OnKeyUp (uint8_t uchKey)
 //   void OnControl (uint8_t uchControl, uint8_t uchValue)	a TControl
 template <class TCore, unsigned nBlockFrames>
-class CTGEvents
+class CTGEvents : public CTG
 {
 public:
 	static const unsigned BlockFrames = nBlockFrames;
-
-	// The performance controls (CSynthEngine::TTGControl has the same values).
-	// The switches (sustain, sostenuto, hold) are 0 or not; panic (silence, and
-	// the pedals up) and notes off (the keys up) act on 0; refresh: the wheels,
-	// pedals and pressure given are to be heard
-	enum TControl
-	{
-		ControlSustain,
-		ControlSostenuto,
-		ControlHold,
-		ControlPanic,
-		ControlNotesOff,
-		ControlModWheel,
-		ControlBreath,
-		ControlFoot,
-		ControlAftertouch,
-		ControlRefresh,
-		ControlUnknown
-	};
 
 	// nDelay frames after the start of the next chunk (to the nearest
 	// 64-frame block); 0: at once
@@ -107,14 +89,8 @@ public:
 	// The events dropped as the queue was full (a burst of over QueueSize
 	// in one chunk)
 	unsigned GetDropped (void) const { return m_nDropped; }
-	// One of them, of any TG, would have ended sound (over QueueSize of
-	// those in one chunk): set on core 0, cleared by who then lets every
-	// note go (md_ev_pop's MD_EV_LOST)
-	static volatile bool &EndLost (void)
-	{
-		static volatile bool bLost = false;
-		return bLost;
-	}
+	// Another synth's place is taken (CSynthEngine::SetCore): the frame the next chunk begins at
+	void SetFrame (uint32_t nFrame)		{ Locked ([&] { m_nFrame = nFrame; }); }
 
 	// For the tests: the last events applied, each as two words: type << 16
 	// | A << 8 | B (type: 0 key down, 1 key up, 2 control), and the frame it

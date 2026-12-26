@@ -23,7 +23,7 @@ local Fields = { { "shape" }, { "place", 0.01 }, { "root" }, { "bandwidth" }, { 
 local names = { "" }    -- the files, in order; first none
 
 local function shape_number(name)
-  for _, group in ipairs(require("synthcore").spec.voice) do
+  for _, group in ipairs(require("cores").by.pad.spec.voice) do
     for _, row in ipairs(group.group == "wave" and group or {}) do
       if row[1] == "shape" then for i, c in ipairs(row.choices) do if c == name then return i - 1 end end end
     end

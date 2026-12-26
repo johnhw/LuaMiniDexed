@@ -160,6 +160,7 @@ return function(M, S)
 
   -- SysEx for the TGs on the channel of byte 2 (or omni; byte 5 in our
   -- own: ext_sysex). One that no TG takes is logged once, not once a TG.
+  local plays = require("cores").by.dexed.plays
   local function tg_sysex(data, n, device, cable)
     local ext = is_ext_sysex(data, n)
     local channel = band(data[ext and 5 or 2], 15) + 1
@@ -169,7 +170,7 @@ return function(M, S)
             and data[3] == 0x04 and data[6] == SysExEnd
     for tg = 1, md_tg_count() do
       local tgch = tg_channel(tg)
-      if tgch == channel or tgch == Omni then
+      if (tgch == channel or tgch == Omni) and plays(tg) then
         if ext then
           local r, err = ext_sysex(tg, data, n, device, cable)
           if err then

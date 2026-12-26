@@ -30,14 +30,13 @@
 #include <math.h>
 
 // A font's memory (font.cpp)
-void *FontAllocate (size_t nBytes);
-void FontFree (void *p);
+namespace sampler { void *FontAllocate (size_t nBytes); void FontFree (void *p); }
 
 #define TSF_STATIC
 #define TSF_NO_STDIO
 #define TSF_SHORT_SAMPLES
-#define TSF_MALLOC(n)		FontAllocate (n)
-#define TSF_FREE(p)		FontFree (p)
+#define TSF_MALLOC(n)		sampler::FontAllocate (n)
+#define TSF_FREE(p)		sampler::FontFree (p)
 #define TSF_REALLOC(p, n)	((void *) 0)		// (its own voices: not used here)
 #define TSF_MEMCPY		memcpy
 #define TSF_MEMSET		memset

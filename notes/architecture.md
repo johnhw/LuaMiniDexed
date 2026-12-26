@@ -21,8 +21,8 @@ flowchart TB
             matrix["Modulation<br/>src/lua/modmatrix.lua<br/>src/lua/curves.lua"]
             menus["Menus and controls<br/>src/lua/menu.lua<br/>src/lua/ui.lua"]
             screens["Displays and dashboards<br/>src/lua/display.lua<br/>src/lua/screen.lua<br/>src/lua/panels.lua"]
-            synthcore["The synth core, for Lua<br/>src/lua/synthcore.lua"]
-            description["What the core is: its core.lua<br/>src/cores"]
+            synthcore["The synth cores, and which a TG plays<br/>src/lua/cores.lua<br/>src/lua/synthcore.lua"]
+            description["What each core is: its description<br/>src/cores"]
         end
         natives["The natives, the Lua engine and the event queue<br/>src/lua_support"]
         subgraph DEVICES["C++: start-up and devices"]
@@ -35,7 +35,7 @@ flowchart TB
     end
     subgraph AUDIO["Cores 1 to 3, C++: the sound"]
         engine["The engine: shares out the TGs, runs the curves<br/>src/core/synthengine.cpp"]
-        tgs["The TGs: the synth core built in<br/>src/cores"]
+        tgs["The TGs, each a synth of one of the cores built in<br/>src/audio/tg.h<br/>src/cores"]
         effects["The mixer and the effects, on core 1<br/>src/audio/effect_mixer.hpp<br/>src/core/effects.cpp"]
         output["The output and the recorder, on core 1<br/>src/core/minidexed.cpp<br/>src/audio/recorder.cpp"]
     end
@@ -79,8 +79,8 @@ What to read in it:
   C++ calls Lua to start it, once a pass, and at a few moments such as a reset ([`design.md`](design.md#the-split), The split).
 - **Two worlds that run at once.** All of Lua, the devices and the network's tasks are on core 0. The audio is on cores 1 to 3 and
   waits for nobody. They meet in the engine, at short locks.
-- **The TGs are any synth core's.** One is built into a kernel, its C++ and its `core.lua` together; both sides
-  reach it only at the seam ([`src/cores/README.md`](../src/cores/README.md)).
+- **A TG plays any synth core.** A kernel has one or several, each one's C++ and its description together, and each TG says which it
+  plays. Both sides reach them only at the seam ([`src/cores/README.md`](../src/cores/README.md)).
 - **What a Pi 1 or Zero has not:** cores 1 to 3 and the network. Its one TG is rendered in the main loop.
 - **Left out:** the arrows are the main ways, not all. The boot guard and the memory are in
   [`src/support/`](../src/support/), the other Lua modules in [`src/lua/README.md`](../src/lua/README.md), and what the SD card holds in

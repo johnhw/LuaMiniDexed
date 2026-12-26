@@ -5,7 +5,7 @@
 local ffi = require "ffi"
 local N = require "native"
 local S = require "synth"
-local core = require "synthcore"
+local core = require("cores").first
 local corespec = require "corespec"
 local dx7 = require "dx7store"
 local patch = require "patch"

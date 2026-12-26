@@ -182,9 +182,10 @@ end
 
 -- The core square's files
 
+SYNTH_CORE = "square"                   -- (cores.lua)
 local perf = require "perffile"
 local perfjson = require "perfjson"
-local core = require "synthcore"
+local core = require("cores").first
 check(core.Name == "square", "the core square")
 
 -- text saved, and read back as a table; what was said

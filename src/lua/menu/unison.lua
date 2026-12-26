@@ -9,14 +9,14 @@
 
 local hooks = require "hooks"
 local perffile = require "perffile"
-local core = require "synthcore"
+local cores = require "cores"
 local S = require "synth"
 local util = require "util"
 
 local M = {}
 M.Voices = 8
-M.Skip = { bank = true, voice = true, detune = true, pan = true }
-for name in pairs(core.VoiceKeys) do M.Skip[name] = true end
+M.Skip = { synth = true, bank = true, voice = true, detune = true, pan = true }
+for _, core in ipairs(cores.list) do for name in pairs(core.VoiceKeys) do M.Skip[name] = true end end
 
 function M.install(H, E)
   local TGRows = perffile.by_path
@@ -41,11 +41,12 @@ function M.install(H, E)
 
   -- TG t made as TG tg: its voice and settings (every one but M.Skip's)
   local function copy(tg, t)
+    S.play_synth(t, S.synth(tg))
     S.set(t, "bank", S.get(tg, "bank"))
     S.set(t, "voice", S.get(tg, "voice"))
     S.voice_paste(t, S.voice_copy(tg))
     S.keep(t, S.kept(tg))
-    for _, row in ipairs(perffile.tg_schema) do
+    for _, row in ipairs(perffile.schemas[cores.of(tg)]) do
       if not M.Skip[row[1]] then S.set(t, row[1], S.get(tg, row[1])) end
     end
   end
@@ -81,7 +82,7 @@ function M.install(H, E)
     for t = tg, math.min(tg + M.Voices - 1, s.tgs) do
       local copied = whole and t > tg
       local list = { voice = copied and E.voice_state(t) or nil }
-      for _, row in ipairs(perffile.tg_schema) do
+      for _, row in ipairs(perffile.schemas[cores.of(t)]) do
         local path = row[1]
         if path == "detune" or path == "pan" or copied and not M.Skip[path] then
           list[#list + 1] = { path, S.get(t, path) }

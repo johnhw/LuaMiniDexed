@@ -18,7 +18,7 @@
 | [`screeninfo.h`](screeninfo.h) | the screen's types that Lua shares |
 | [`consolefont`](consolefont.h), [`cp437.h`](cp437.h) | the screen's font and its characters, made by [`tools/psf2c.py`](../../tools/psf2c.py) and [`tools/cp437.py`](../../tools/cp437.py); the font's licence is [`consolefont-OFL.txt`](consolefont-OFL.txt) |
 
-`CKernel` owns `CMiniDexed`, which owns `CSynthEngine`, which owns the TGs (each a `CToneGenerator` of the synth core:
+`CKernel` owns `CMiniDexed`, which owns `CSynthEngine`, which owns the TGs (each a [`CTG`](../audio/tg.h) of one of the synth cores:
 [`cores/`](../cores/README.md)) and `CEffects`. Lua reaches each through [`lua_support/`](../lua_support/).
 
 ## Before a change

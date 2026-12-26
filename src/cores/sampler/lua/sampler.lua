@@ -1,5 +1,5 @@
--- core.lua (the core sampler): soundfonts, played in stereo by TinySoundFont. Data only: what
--- each field is for is in src/cores/README.md; the sounds, in this core's README.md. The
+-- sampler.lua (the core sampler): soundfonts, played in stereo by TinySoundFont. Data only: what
+-- each field is for is in src/cores/api.md; the sounds, in this core's README.md. The
 -- card's soundfonts are fonts.lua's: each is a voice bank after these.
 
 return {

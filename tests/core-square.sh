@@ -42,10 +42,10 @@ check "square: a wrong field said" "$OUT/mine.log" "SAID	attack.colour: not one 
 check "square: no such parameter said" "$OUT/mine.log" "SAID	wdith: this synth has no such parameter"
 
 # The description changed on the card, with no build
-Own="$REPO/src/cores/square/lua/core.lua"
+Own="$REPO/src/cores/square/lua/square.lua"
 fresh <<< 'return { tg = { { channel = 1, core = { square = { voice = 2 } } } } }'
 sed -e 's/label = "Width"/label = "Duty"/; s/{ name = "Pulse", width = 20 }/{ name = "Thin", width = 3 }/' "$Own" > "$D/core.lua"
-mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/core.lua
+mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/square.lua
 play edited <<'EOF2'
 lua S = require "synth" print("EDITED", require("menu.layout").range_of(require("targets").find("tg1.voice.width")).name, S.voice_name(1), S.voice_get(1, "width"))
 EOF2
@@ -54,7 +54,7 @@ check "square: the card's description" "$OUT/edited.log" "EDITED	Duty	Thin	3"
 # Fewer controls
 fresh <<< 'return { tg = { { channel = 1 }, { channel = 2 } } }'
 sed -e 's/"detune", //; s/"pitch_bend", //' "$Own" > "$D/core.lua"
-mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/core.lua
+mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/square.lua
 play fewer <<'EOF2'
 lua M = require "menu" print("FEWER", M.go("/TG1/Detune"), M.go("/TG1/Pitch Bend"), M.go("/TG1/Portamento"), (M.go("/All TGs/Detune")))
 EOF2
@@ -64,7 +64,7 @@ check "square: no menu of a control that it does not obey" "$OUT/fewer.log" "FEW
 for bad in 's/label = "Width"/lable = "Width"/' 's/return {/return {{/' 's/"width", "number", 50/"width", "number", 500/'; do
 	fresh <<< 'return { tg = { { channel = 1 } } }'
 	sed -e "$bad" "$Own" > "$D/core.lua"
-	mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/core.lua
+	mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/square.lua
 	LUA_ERRORS_OK=1 play wrong <<EOF2
 midi 90 45 64
 wait 200
@@ -104,7 +104,7 @@ check "square: and it plays" "$L" "STILL	1"
 
 # A core with three notes a TG, and with one (a native SID, a mono synth): the same test
 for n in 3 1; do
-	touch "$REPO/src/.synth-core"		# (every object again)
+	rm -f "$REPO/src/cores/square/tonegenerator.o"
 	if SQUARE_VOICES=$n build square; then
 		fresh <<< 'return { tg = { { channel = 1 } } }'
 		play voices <<'EOF2'
@@ -118,4 +118,4 @@ EOF2
 		STATUS=1
 	fi
 done
-touch "$REPO/src/.synth-core"
+rm -f "$REPO/src/cores/square/tonegenerator.o"

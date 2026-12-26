@@ -1,5 +1,5 @@
--- core.lua (the core pad): long, soft waves, made from a sound's harmonics as PADsynth makes them.
--- Data only: what each field is for is in src/cores/README.md; the sounds, in this core's
+-- pad.lua (the core pad): long, soft waves, made from a sound's harmonics as PADsynth makes them.
+-- Data only: what each field is for is in src/cores/api.md; the sounds, in this core's
 -- README.md. The card's WAV files are samples.lua's: each is a voice in a bank after these.
 
 local function times(attack, decay, sustain, release)

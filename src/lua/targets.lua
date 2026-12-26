@@ -45,6 +45,11 @@
 --                         TG). A name may be both a setting and a control
 --                         ("detune"): a CC moves the control, set:PATH the
 --                         setting.
+--   targets.at(t, tg)     t as it is on that TG: a parameter of the synth it plays, with its
+--                         own range (two synths may have one of the same name); t itself, if it is
+--                         the same on all. nil and why, if that synth has none. find gives
+--                         that of the TG its path names, else that of the first synth that has it: ask at
+--                         before t.min, t.max, t.whole, t.curve, from_file or from_cc are used for a TG
 --   targets.value(t, tg [, v])   t's value as a file has it ("lowpass", true),
 --                         where get gives a voice's and an effect's as a
 --                         number (v: that number, if it is known)
@@ -83,7 +88,7 @@ local fault = require "fault"
 local hooks = require "hooks"
 local perffile = require "perffile"
 local util = require "util"
-local core = require "synthcore"
+local cores = require "cores"
 -- Fx, synth, venue and modmatrix are required where used, as they require this module.
 
 local floor = math.floor
@@ -193,28 +198,26 @@ end
 -- a target's fields, or nil
 local Kinds = {}
 
-function Kinds.setting(name)            -- a TG setting of the performance file
-  local row = perffile.by_path[name]
-  for _, r in ipairs(perffile.tg_schema) do
-    if r == row then
-      local numeric = row[2] == "number" or row[2] == "real"
-      local own, fixed = core.setting_moves(name)
-      return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
-         min = numeric and row.min or nil, max = numeric and row.max or nil,
-         whole = row[2] == "number",
-         -- (polyphony: the engine takes none from a curve, as each change ends notes)
-         curve = numeric and name ~= "polyphony" and (own or curve_of(name)) or nil,
-         fixed = fixed or nil,
-         get = function(tg) return S().get(tg, name) end,
-         set = function(tg, v) return S().set(tg, name, v) end,
-         to_file = function(v) return v end,
-         from_file = function(v)
-          if row[2] == "response" and v ~= "linear" and not require("response").Named[v] then return nil end
-          if type(v) == "number" and v == v and row[2] ~= "real" then v = util.round(v) end
-          return (perffile.check(row, v))
-         end }
-    end
-  end
+function Kinds.setting(name, core)      -- a TG setting of the performance file
+  local schema = perffile.schemas[core]
+  local row = schema.by_path[name]
+  if not row then return nil end
+  local numeric = row[2] == "number" or row[2] == "real"
+  local own, fixed = core.setting_moves(name)
+  return { kind = "setting", row = row, core = schema.mine[name] and core or nil, per_tg = true, from_cc = from_cc(row),
+     min = numeric and row.min or nil, max = numeric and row.max or nil,
+     whole = row[2] == "number",
+     -- (polyphony: the engine takes none from a curve, as each change ends notes)
+     curve = numeric and name ~= "polyphony" and (own or curve_of(name)) or nil,
+     fixed = fixed or nil,
+     get = function(tg) return S().get(tg, name) end,
+     set = function(tg, v) return S().set(tg, name, v) end,
+     to_file = function(v) return v end,
+     from_file = function(v)
+      if row[2] == "response" and v ~= "linear" and not require("response").Named[v] then return nil end
+      if type(v) == "number" and v == v and row[2] ~= "real" then v = util.round(v) end
+      return (perffile.check(row, v))
+     end }
 end
 
 -- The targets that are the engine's only (no setting): pitch_bend (the
@@ -224,7 +227,7 @@ end
 local function curve_value(c, tg, applied)
   return curves.value(c.id, tg, c.param or 0, c.scale, applied)
 end
-function Kinds.engine(name)
+function Kinds.engine(name, core)
   local clamp = util.clamp
   if name == "pitch_bend" then
     local c = curve_of(name, 1 / 8191)          -- (the engine's -8192..8191)
@@ -253,7 +256,9 @@ function Kinds.engine(name)
         return true
        end }
   end
-  return core.engine_target(name, { curve_of = curve_of, curve_value = curve_value })
+  local t = core.engine_target(name, { curve_of = curve_of, curve_value = curve_value })
+  if t then t.core = core end
+  return t
 end
 
 function Kinds.control(name)            -- a performance control (0-127)
@@ -269,7 +274,11 @@ function Kinds.control(name)            -- a performance control (0-127)
 end
 
 -- A parameter of the TG's voice: a path the core knows (core.voice_target)
-function Kinds.voice(name) return core.voice_target(name) end
+function Kinds.voice(name, core)
+  local t = core.voice_target(name)
+  if t then t.core = core end
+  return t
+end
 
 function Kinds.effect(name)             -- an effect's parameter
   -- ("compressor.threshold" is the TGs': the master's by a name of its own)
@@ -344,23 +353,47 @@ function M.find(path)
     name = path:match("^all%.(.+)$")
     if name then tg = "all" else name = path end
   end
-  local found
-  for _, k in ipairs(Order) do
-    local t = Kinds[k](name)
-    if t and (t.per_tg or tg == nil) then
-      if found then
-        found.control = found.control or t.control      -- ("detune": both)
-      else
-        found = t
+  local found, variants, other
+  for _, core in ipairs(cores.list) do
+    local here
+    for _, k in ipairs(Order) do
+      local t = Kinds[k](name, core)
+      if t and (t.per_tg or tg == nil) then
+        if here then
+          here.control = here.control or t.control      -- ("detune": both)
+        else
+          here = t
+        end
       end
     end
+    if here then
+      here.path, here.name = path, name
+      if here.per_tg then here.tg = tg end
+      if here.core then
+        found, variants = found or here, variants or {}
+        variants[core] = here
+      else
+        other = here
+        if here.per_tg then break end   -- (the same for them all)
+      end
+    end
+  end
+  found = found or other                -- ("compressor.ratio": a synth's before the master's)
+  if cores.several and variants then
+    if type(tg) == "number" then found = variants[cores.of(tg)] or found end
+    found.variants = variants
   end
   if not found then
     return nil, path .. " is not a TG setting, a control, a voice parameter, an effect's parameter or a setting"
   end
-  found.path, found.name = path, name
-  if found.per_tg then found.tg = tg end
   return found
+end
+
+function M.at(t, tg)
+  if not t.variants or not tg then return t end
+  local own = t.variants[cores.of(tg)]
+  if own then return own end
+  return nil, ("TG%s plays %s, which has no %s"):format(tostring(tg), cores.of(tg).Label, t.name)
 end
 
 function M.value(t, tg, v)
@@ -412,6 +445,8 @@ end
 
 function M.position(t)
   if not t.get then return nil end
+  t = M.at(t, t.tg == "all" and 1 or t.tg or 1)
+  if not t then return nil end
   if t.kind == "effect" then
     local u = require("fx").get_unit(t.effect, t.param)
     return u and floor(u * 127 + 0.5)
@@ -445,10 +480,21 @@ function M.cc(t)
     if not from then return nil end
     return function(v) set(nil, from(v)) end
   end
-  local set = t.control or (t.kind == "setting" and setting_cc(t))
-  if not set and t.from_cc then
-    local from, tset = t.from_cc, t.set
-    set = function(tg, v) tset(tg, from(v)) end
+  local function setter(x)
+    local set = x.control or (x.kind == "setting" and setting_cc(x))
+    if set or not x.from_cc then return set end
+    return function(tg, v) x.set(tg, x.from_cc(v)) end
+  end
+  local set
+  if t.variants then                    -- (as it is on the TG, and none where its synth has none)
+    local own = {}
+    for core, x in pairs(t.variants) do own[core] = setter(x) end
+    set = next(own) and function(tg, ...)
+      local f = own[cores.of(tg)]
+      if f then f(tg, ...) end
+    end
+  else
+    set = setter(t)
   end
   if not set then return nil end
   if t.tg == nil then return set end

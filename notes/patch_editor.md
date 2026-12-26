@@ -112,6 +112,18 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 Run them with [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) (Node 20 or later; the host LuaJIT for the
 vectors). Looks are checked by eye, in headless Chromium at 1440 and 393 px.
 
+## For another synth
+
+The page is built from the schema, so most of it follows the core by itself. What is the DX7's is in
+[`patch_editor/site/js/core/`](../patch_editor/site/js/core/) ([`core.js`](../patch_editor/site/js/core/core.js) says what the rest uses) and [`wasm/core_dexed.cpp`](../patch_editor/wasm/core_dexed.cpp). Other cores have the
+live page ([`live.html`](../patch_editor/site/live.html)), made of what the synth says it has. Not done, so that this page is the DX7's:
+
+- [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) writes the DX7's voice fields, waves and extension.
+- [`layout.json`](../patch_editor/site/layout.json) names its tabs and groups, and [`ui/patch.js`](../patch_editor/site/js/ui/patch.js) lists `.syx` banks.
+- [`names.js`](../patch_editor/site/js/names.js) gives the Lua and OSC names of operators.
+
+It keeps a TG that plays another synth as the file has it, silent ([`perffile.js`](../patch_editor/site/js/perffile.js)).
+
 ## The Pi's side
 
 [`json.lua`](../src/lua/json.lua) reads and writes JSON; [`perfjson.lua`](../src/lua/perfjson.lua) turns a TG or a performance into the file

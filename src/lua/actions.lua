@@ -235,7 +235,7 @@ function M.set(path, value, step)
     tgs = {}
     for tg = 1, native.md_tg_count() do tgs[#tgs + 1] = tg end
   end
-  for _, tg in ipairs(tgs) do
+  local function set_one(tg)
     local v, ok, err = value, nil, nil
     if step then
       if tg then synth.settle(tg, t.name) end      -- (from the setting, not as a route moves it)
@@ -243,8 +243,14 @@ function M.set(path, value, step)
       v = type(now) == "number" and now + step or nil
     end
     if v ~= nil then ok, err = t.set(tg or nil, v) end
-    if not ok then
-      return nil, err or t.name .. ": a number, set with ="
+    if ok then return true end
+    return nil, err or t.name .. ": a number, set with ="
+  end
+  for _, tg in ipairs(tgs) do
+    -- (every TG's: those whose synth has none are left alone)
+    if not tg or t.tg == tg or targets.at(t, tg) then
+      local ok, err = set_one(tg)
+      if not ok then return nil, err end
     end
   end
   synth.parameter_changed()

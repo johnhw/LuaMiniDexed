@@ -21,10 +21,10 @@
 // The waves' natives, for Lua (lua_support/luaapi.h: X (return type, name,
 // (parameters)), and its rules): coreapi.cpp. lua/samples.lua uses them.
 //
-#ifndef _coreapi_h
-#define _coreapi_h
+#ifndef _pad_coreapi_h
+#define _pad_coreapi_h
 
-#define CORE_FUNCTIONS(X)							\
+#define PAD_FUNCTIONS(X)							\
 	/* A wave to be made of a WAV file (0 or "": of a shape), and pSpec's */ \
 	/* nSpec numbers, as samples.lua's Fields: its number (from 1); 0: it */ \
 	/* cannot be (md_wave_error), -1: there is no memory, or too many */ \
@@ -40,7 +40,7 @@
 	/* Every TG silent and with the kernel's own, and every other closed */ \
 	X (void, md_wave_clear, (void))
 
-#define CORE_TEST_FUNCTIONS(X)							\
+#define PAD_TEST_FUNCTIONS(X)							\
 	/* For the tests: the memory for waves and recordings that is free */ \
 	X (double, md_test_wave_memory, (void))
 

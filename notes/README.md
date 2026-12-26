@@ -23,7 +23,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | a setting | [`coding.md`](coding.md#settings) (Settings); [`docs/configuring.md`](../docs/configuring.md) | [`tools/export-schema.sh`](../tools/export-schema.sh); `config`, `configlua`; host `schema`, `config-defaults`, `doclists` |
 | what a performance file holds | [`coding.md`](coding.md#settings) (Settings: what never changes); [`compatibility.md`](compatibility.md) | `perffile`, `perflua`, `perfjson`; host `kept`, `released`, `editor-schema` |
 | hooks, scripts, actions: what scripts use | [`design.md`](design.md) ([Scripts and hooks](design.md#scripts-and-hooks), [Conventions](design.md#conventions-scripts-side)); [`docs/lua_api.md`](../docs/lua_api.md) | `hooks`, `examples`, `scripts`, `actions`; host `hooks`, `doclists` |
-| a synth core, or the seam | [`src/cores/README.md`](../src/cores/README.md); [`core-design.md`](core-design.md) for the reasons; [`engines.md`](engines.md) (SID, sampler, pad) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
+| a synth core, or the seam | [`src/cores/guide.md`](../src/cores/guide.md), [`api.md`](../src/cores/api.md); [`core-design.md`](core-design.md) for the reasons; [`engines.md`](engines.md) (SID, sampler, pad) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
 | the DX7's engine | [`performance.md`](performance.md#the-rule-the-users-22-december-2026) (the rule); [`synth.md`](synth.md); [`waves.md`](waves.md), [`oversampling.md`](oversampling.md); [`upstream_patches.md`](upstream_patches.md#synth_dexed) (Synth_Dexed) | the engine's host tests; [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) on the Pi, before and after |
 | effects, the mixer | [`design.md`](design.md#the-split) (The split); [`coding.md`](coding.md#concurrency) (Concurrency) | `fx` and the effect's own test; its host test |
 | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)) | its header; [`performance.md`](performance.md#the-loops-over-samples-25-december-2026) (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
@@ -44,8 +44,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`philosophy.md`](philosophy.md) | what the project values, and why: for deciding what no rule covers |
 | [`architecture.md`](architecture.md) | diagrams: the parts and what goes between them, and the way of a note |
 | [`design.md`](design.md) | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
-| [`divorce.md`](divorce.md) | the synth core apart from the rest: what was found, the partition, decisions (how a core is written: [`src/cores/README.md`](../src/cores/README.md)) |
-| [`core-design.md`](core-design.md) | why a synth core is described by one file of data, and why its form is as it is: the decisions, what each core showed, what is left out |
+| [`core-design.md`](core-design.md) | the synth cores: what is theirs and what the host's, how each TG has one of its own, why a core is described by one file of data; what each core showed, what is left out |
 | [`compatibility.md`](compatibility.md) | what may never change once it is released: files, names, defaults; what a file holds of a synth; the record of the releases; what other plugin formats teach |
 | [`remote.md`](remote.md) | the synth asked over MIDI for its parameters and values: why it is so, what it takes |
 | [`synth.md`](synth.md) | what the engine has beyond a DX7, and what is not wanted |
@@ -84,7 +83,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 |---|---|
 | [`src/README.md`](../src/README.md) | the map of the source; each folder there, and nearly every other, has a README of its own |
 | [`src/lua/README.md`](../src/lua/README.md) | the Lua modules, a line each; each module's header is its reference |
-| [`src/cores/README.md`](../src/cores/README.md) | how a synth core is written; each core has a README of its own |
+| [`src/cores/README.md`](../src/cores/README.md) | the synth cores, and how to write one: [`quickstart.md`](../src/cores/quickstart.md), [`guide.md`](../src/cores/guide.md), [`faq.md`](../src/cores/faq.md), [`api.md`](../src/cores/api.md); each core has a README of its own |
 | [`tests/README.md`](../tests/README.md) | running and adding tests, and what each checks |
 | [`tools/README.md`](../tools/README.md) | the scripts; each one's header says how to use it |
 | [`patch_editor/README.md`](../patch_editor/README.md) | the patch editor's files |

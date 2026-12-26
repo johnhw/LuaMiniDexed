@@ -38,6 +38,19 @@ few ns from day to day.
 | the bug hunt's fixes (no release) | 1197-1199 | 350aa0e4 | 2026-12-24; the boot as before, 1.04 s |
 | lua-1.6 | 1203-1214 | 350aa0e4 | 2026-12-24, with the Pi 4's newer firmware; `load.sh 16 32`: 24% at worst |
 | 54601a5 (no release) | 1213-1216 | 350aa0e4 | 2026-12-26, a TG's level taken in each chunk; 558fcda in turn: 1201-1209. The pad core's note as before, 4.8 us a block |
+| a synth for each TG, a kernel with the DX7 alone (no release) | 1201-1209 | 350aa0e4 | 2026-12-26; `load.sh 16 32`: 23% at worst |
+
+**Several synth cores in a kernel** (Pi 4, 26 December 2026, all five in it: 4.8 MB, 5.97 with its static data of the 6.29 there may be):
+
+| | |
+|---|---|
+| 32 TGs of 8 notes, the DX7, the pad, the SID and the sampler in turn | the longest chunk 1,124 µs of 2,666, none late |
+| a TG given another synth, the first time | 0.3 to 1.3 ms of the main loop; the pad's first of all 11 ms, as it makes the kernel's own wave |
+| and back to one that it has played | 0.04 to 0.5 ms, its voice loaded again |
+| the memory of each synth that a TG has played | the pad 176 KB, the SID 196, the sampler 128, the square 36 |
+
+**A trap:** `synthbench`'s hash was right and a note cost 1,833 ns, as [`fm_core.h`](upstream_patches.md#synth_dexed) takes the quick path only if it finds `fm_fast.h`, and a folder had gone
+from the include path. The core refuses to build so now. A hash says nothing of the time.
 
 ## How much fits
 

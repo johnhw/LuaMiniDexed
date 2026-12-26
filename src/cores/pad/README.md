@@ -55,7 +55,8 @@ same wave share it. A wave takes 5 MB, and is given back 10 seconds after nobody
 
 | File | What |
 |---|---|
-| [`lua/core.lua`](lua/core.lua) | the description, and the factory voices |
+| [`core.mk`](core.mk) | what to compile |
+| [`lua/pad.lua`](lua/pad.lua) | the description, and the factory voices |
 | [`lua/samples.lua`](lua/samples.lua) | the card's files; and what a wave is made with, given to [`wave.cpp`](wave.cpp) step by step by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
 | [`wave.cpp`](wave.cpp) | a wave: the file read, its pitch and harmonics, the tables |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | a note: the table read, the filter, the envelopes. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |

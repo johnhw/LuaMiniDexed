@@ -24,7 +24,10 @@
 #include "minidexed.h"
 #include "fm_op_kernel.h"
 #include "fm_core.h"
+#include "tonegenerator.h"
 #include <string.h>
+
+using namespace dexed;
 
 static CSynthEngine *Engine (void)
 {
@@ -32,10 +35,10 @@ static CSynthEngine *Engine (void)
 	return pSynth != 0 ? pSynth->GetEngine () : 0;
 }
 
-// Lua's TG nTG (from 1), or 0: not an active one
+// Lua's TG nTG (from 1), or 0: not an active one, or it plays another core
 static CToneGenerator *TG (unsigned nTG)
 {
-	return Engine () != 0 ? Engine ()->GetTG (nTG - 1) : 0;
+	return Engine () != 0 ? static_cast<CToneGenerator *> (Engine ()->GetTG (nTG - 1, Info)) : 0;
 }
 
 // (1 to 6: OP1 to OP6)

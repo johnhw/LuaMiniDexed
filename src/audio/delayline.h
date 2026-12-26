@@ -67,6 +67,8 @@ public:
 		Clear ();
 	}
 
+	bool IsAllocated (void) const	{ return m_pBuffer != 0; }
+
 	void Clear (void)
 	{
 		memset (m_pBuffer, 0, (m_nMask + 1) * sizeof *m_pBuffer);

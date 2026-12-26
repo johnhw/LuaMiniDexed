@@ -14,7 +14,8 @@
 . "$(dirname "$0")/lib.sh"
 
 STATUS=0
-CORE=$(cat "$REPO/src/.synth-core")
+CORE=$(sed -n '1s|^// ||p' "$REPO/src/cores/cores.h")
+CORE=${CORE%% *}
 card
 if [ "$CORE" != dexed ]; then		# (its first voice on TG1, and nothing of the DX7's)
 	echo 'return { tg = { { channel = 1 }, { channel = 2 } } }' > "$OUT/remote-performance.lua"

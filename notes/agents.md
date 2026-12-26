@@ -8,7 +8,7 @@ more than once, in December 2026. It adds to the other notes and does not repeat
 
 1. Read `CLAUDE.md` if there is one, [`coding.md`](coding.md), and the index's row for your change.
 2. Find where the code runs. **Lua** ([`src/lua/`](../src/lua/)) decides; **C++** makes sound and drives hardware;
-   a **synth core** (a folder in [`src/cores/`](../src/cores/)) is reached only through `require "synthcore"` and
+   a **synth core** (a folder in [`src/cores/`](../src/cores/)) is reached only through `require "cores"` and
    `CToneGenerator`. If a user might want to change it, it belongs in Lua.
 3. Read the module's header, then its callers. The header is its documentation, and is kept true.
 4. Look in [`open.md`](open.md) and [`design.md`](design.md#decisions-taken) (Decisions taken): it may be known, or decided.
@@ -72,7 +72,7 @@ git diff, then git add PATHS, git commit
   folder of its own, or use `try`. Scripts that change folder need absolute paths.
 - **`try` tells builds apart by `git describe`:** commit before building, or it refuses.
 - **The wrong synth core.** `make` builds `dexed` unless `SYNTH_CORE` says otherwise;
-  `src/.synth-core` names the last built. The DX7's tests fail on another core.
+  the first line of `src/cores/cores.h` names those of the last build. The DX7's tests fail on another core.
 - **A build of old objects:** after a header is moved or deleted, `make` stops at a stale `.d` file
   naming it. Delete the `.d` and `.o` files that do, not the tree.
 

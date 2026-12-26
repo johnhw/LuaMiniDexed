@@ -1,19 +1,58 @@
 # Why a synth core is as it is
 
-A synth core is **one Lua file that says what it is and what it can do** (`core.lua`, data only), with its own private Lua
-and C++ behind it. This note has the reasons: for whoever changes that form, or the host's side of it.
+A synth core is **one Lua file that says what it is and what it can do** (`pad.lua`, data only), with its own private Lua
+and C++ behind it. A kernel has one or several, and each TG says which it plays. This note has the reasons: for whoever changes
+that form, or the host's side of it.
 
 | To know | Read |
 |---|---|
-| what a core has to have and do, field by field | [`src/cores/README.md`](../src/cores/README.md): where this note differs, that is right |
+| how one is written, and what it has to have and do, field by field | [`src/cores/`](../src/cores/README.md): a quickstart, a guide, a FAQ and [`api.md`](../src/cores/api.md). Where this note differs, that is right |
 | what may never change once it is released, and what a file holds | [`compatibility.md`](compatibility.md) |
 | how the synth is asked over MIDI what it has | [`remote.md`](remote.md) |
-| what is the host's and what is a core's, and how they came apart | [`divorce.md`](divorce.md) |
 | the SID, the sampler and the pad: their sound, their cost | [`engines.md`](engines.md) |
 | what is not built | [`open.md`](open.md#synth-cores) |
 
 **Who does what:** a developer writes a core. A user does not make or load one: they configure the one
 they have, in `minidexed.lua`, and it must go on playing whatever they write there.
+
+## What is whose
+
+| Side | What |
+|---|---|
+| **The host** | the TGs and their count, the mixer, pan, sends, the TGs' delay, effects, volume and fades, curves, note limits, the notes' queue, the files, menus, MIDI, scripts, the network, the screens |
+| **A core** | how a TG sounds: its voices, its parameters and their ranges, its own filter and compressor, a voice's form, its banks, its SysEx, its voice menus |
+
+- **What every keyboard synth is told is the host's:** notes, pedals, wheels, pressure, pitch bend, portamento, mono, detune, polyphony, tuning, each
+  note's own gain and pitch. A core may leave out what it cannot do.
+- **A TG's own filter, overdrive and compressor go with the core:** a SID has a filter of its own, and Synth_Dexed's run inside its render.
+- **A voice is the core's own business.** The host can name it, copy it, put it back, step through banks, and read and set its parameters by path and
+  range. It never looks inside.
+- **The names users know do not move:** `synth.voice_get`, `synth.set_wave`, `require "voices"`, a performance file's settings.
+
+The DX7 and the rest came apart on 25 December 2026, with the same sound to the bit and every expected output unchanged. [`cores-test.sh`](../tests/host/cores/cores-test.sh)
+keeps it so: it fails if the host names anything of a core's.
+
+## A synth for each TG
+
+One kernel had one core at first, chosen as it was built, so that no call was virtual and no other core cost anything. Since 26 December 2026 it may have
+several. **The rule: whoever has one core notices nothing,** in the menus, in the files, in a script or in a core's code.
+
+- **The calls from the engine are virtual** ([`audio/tg.h`](../src/audio/tg.h)): a few for a TG in each chunk, one for a note. Inside a core there is none, as before, and the loops are the same machine
+  code. What it costs is in [`performance.md`](performance.md).
+- **All of a core is in a namespace of its name,** so two can each have a `CToneGenerator` and a `CWave`. A build with other cores compiles only what asks which there are
+  ([`cores.sh`](../src/cores/cores.sh) writes that list).
+- **A TG keeps each synth that it has played.** The object is made the first time and never freed: the audio is never without one, and going back is at once. That is
+  memory, at most 0.2 MB for each TG and core.
+- **A change of synth** is seen by the audio as a chunk begins: the old one's notes, which core 0 has told to stop, get one chunk more to fade, then the new one is rendered. Core 0 gives the new one
+  everything the TG has (parameters, tuning, responses, pedals and wheels) before that.
+- **In a file** `synth = "pad"` names it, and the DX7's is not named, as no file of lua-1.6 does. A kernel with one core writes no name at all: a TG that has only another core's table is read as that core's.
+- **A name can be several cores' parameter** (`voice.filter.cutoff`, 135 at the most on the pad and 2047 on the SID). So what the menus, routes and CCs have of it, a target, is asked for by TG
+  (`targets.at`), and a TG whose synth has none is passed over.
+- **`synth`'s functions are those of the TG's synth.** With one core they are that core's own, with nothing between. With several, [`cores.lua`](../src/lua/cores.lua) puts one in front that looks at the TG. A function that takes no TG
+  (`bank_name(n)`) takes it last, and may be called without, so scripts of lua-1.6 work.
+- **Not done:** a voice of one core turned into another's, and a core loaded from the card.
+
+The restart into another core's kernel, chosen in the menus, had lasted a day, and went with this.
 
 ## Data, in Lua
 
@@ -34,7 +73,7 @@ record of what was released; the answers over MIDI, and so an editor for a new c
 - **A field that is not in the interface fails the build's check,** with its name. A misspelling cannot pass for an optional
   field, and a core that needs a newer host finds out at once. So there is no list of needs and no version test. What the loader does nothing with yet is refused too.
 - **No code is generated.** The C++ has only the parameters' names, and keeps each value to what is safe for it. Ranges, defaults and all the
-  rest are in `core.lua` alone. The two are matched by name as the kernel starts.
+  rest are in the description alone. The two are matched by name as the kernel starts.
 - **The voice is Lua's.** The engine is told, and never asked back: no lock to read a voice, a copy is a copy, and what is saved is never what a
   route has moved for a moment.
 - **A whole voice goes to the engine at once,** under the lock (`LoadVoiceParams`). Set one parameter after another, a note could be rendered with half of
@@ -46,12 +85,12 @@ record of what was released; the answers over MIDI, and so an editor for a new c
 - **`move` is a field of each row.** Before, the host had the exceptions by name (`mono`, `polyphony`, `op1.wave`).
 - **A user's `max` is how far the knobs go, not what a voice may hold:** one past it plays and is saved as it is. `synth.params` cannot change a default or a kind, so nothing there can harm
   a file.
-- **What a value means is the kernel's alone** (`corespec.unlike`). A `core.lua` on the card with a choice's names in another order gave the C++ another wave, with no word; one from before a
+- **What a value means is the kernel's alone** (`corespec.unlike`). A description on the card with a choice's names in another order gave the C++ another wave, with no word; one from before a
   parameter came gave the engine 0 for it (the SID's filter shut).
 - **`code` may use the host's modules.** It is in the same commit as they are, and the tests find what breaks.
 - **What takes long is prepared first** (next section).
 - **When something fails, it plays on:** the rule of the whole project ([`design.md`](design.md#robustness), Robustness). The table for a core is in
-  [`src/cores/README.md`](../src/cores/README.md#when-something-fails).
+  [`src/cores/api.md`](../src/cores/api.md#when-something-fails).
 
 ### What takes long is prepared first
 
@@ -111,4 +150,5 @@ no wave. (`set:op1.wave=17` means the 18th in the list now, not wave 17; a name,
 
 A language for menu layouts (it is code: `menus`), C++ loaded from the card, extensions by third parties, and renaming what is released.
 
-(Two cores in one kernel were on this list, and a modulation of each note shared by the cores was left for later. Both were taken up again on 26 December 2026: [`open.md`](open.md#synth-cores).)
+(Two cores in one kernel were on this list, and a modulation of each note shared by the cores was left for later. Both were taken up again on 26 December 2026: the first is
+[above](#a-synth-for-each-tg), the second in [`open.md`](open.md#synth-cores).)

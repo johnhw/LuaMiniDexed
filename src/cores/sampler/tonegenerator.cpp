@@ -25,6 +25,9 @@
 #include <stdio.h>
 #include <string.h>
 
+namespace sampler
+{
+
 // A full sample at full velocity, in the middle, on each side: most fonts' chords are below
 // full scale. (TinySoundFont's pan gives each side 0.71 there)
 static const float NoteLevel = 0.4f * 1.41421356f;
@@ -339,4 +342,8 @@ unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 	});
 	for (char &rc : Name) if (rc != 0 && (rc <= ' ' || rc > '~')) rc = '_';
 	return snprintf (pBuffer, nSize, "sampler font %u preset %u %s", nFont, nPreset, Name);
+}
+
+SYNTH_CORE (sampler)
+
 }

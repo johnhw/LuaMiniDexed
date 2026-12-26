@@ -23,7 +23,7 @@ can be done to a voice.
 
 | Module | What it does |
 |---|---|
-| [`core`](lua/core.lua) | the description: the voice's 214 parameters, the TG's 14, what a curve moves |
+| [`dexed`](lua/dexed.lua) | the description: the voice's 214 parameters, the TG's 14, what a curve moves |
 | [`dx7`](lua/dx7.lua) | what is not data: a voice in a performance file, the list of the waves, and which module has each other part |
 | [`dx7store`](lua/dx7store.lua) | what a voice is: its bytes, a parameter's place in them, and the engine told of a change |
 | [`dx7voice`](lua/dx7voice.lua) | the voice banks, and what scripts have in `synth`: a voice as bytes, waves, key curves, SysEx as bytes |

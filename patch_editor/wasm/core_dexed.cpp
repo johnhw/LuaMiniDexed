@@ -3,6 +3,7 @@
 // envelopes. TGs and operators count from 0.
 
 #include "engine.h"
+#include "cores/dexed/tonegenerator.h"
 #include "fm_op_kernel.h"
 #include "fm_core.h"
 #include "dx7note.h"
@@ -10,13 +11,16 @@
 #include "pitchenv.h"
 #include <emscripten/emscripten.h>
 
+using dexed::CToneGenerator;
+static CToneGenerator *TG (unsigned nTG)	{ return static_cast<CToneGenerator *> (s_pEngine->GetTG (nTG)); }
+
 extern "C" {
 
 // 156 bytes, the DX7's unpacked order; every operator on, no extension
 EMSCRIPTEN_KEEPALIVE
 void ed_load_voice (unsigned nTG, const uint8_t *pVoice)
 {
-	if (CToneGenerator *pTG = s_pEngine->GetTG (nTG)) pTG->LoadVoice (pVoice);
+	if (CToneGenerator *pTG = TG (nTG)) pTG->LoadVoice (pVoice);
 }
 
 // One byte while notes may play (as a SysEx parameter change)
@@ -24,7 +28,7 @@ EMSCRIPTEN_KEEPALIVE
 void ed_write_voice (unsigned nTG, unsigned nOffset, unsigned nValue)
 {
 	uint8_t uchValue = (uint8_t) (nValue > 255 ? 255 : nValue);
-	if (CToneGenerator *pTG = s_pEngine->GetTG (nTG)) pTG->WriteVoice (nOffset, &uchValue, 1);
+	if (CToneGenerator *pTG = TG (nTG)) pTG->WriteVoice (nOffset, &uchValue, 1);
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -63,13 +67,13 @@ unsigned ed_algorithm_flags (unsigned nAlgorithm, unsigned nOp)
 EMSCRIPTEN_KEEPALIVE
 void ed_op_mask (unsigned nTG, unsigned nMask)
 {
-	if (CToneGenerator *pTG = s_pEngine->GetTG (nTG)) pTG->SetOPMask ((uint8_t) (nMask & 0x3F));
+	if (CToneGenerator *pTG = TG (nTG)) pTG->SetOPMask ((uint8_t) (nMask & 0x3F));
 }
 
 // TG nTG, if it is an active one and nOp an operator (0..5)
 static CToneGenerator *OpTG (unsigned nTG, unsigned nOp)
 {
-	return nOp < 6 ? s_pEngine->GetTG (nTG) : 0;
+	return nOp < 6 ? TG (nTG) : 0;
 }
 
 // An operator's extension (nOp 0..5 is OP1..OP6), ed_ext_size bytes

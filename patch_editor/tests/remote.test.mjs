@@ -149,6 +149,16 @@ test('the parameters by name', () => {
 		['Osc 3', 3, 'tg2.voice.osc3.level', 0], ['Reverb', 0, 'reverb.size', 0.7]]);
 });
 
+test('several synths: a TG has the groups of the one it plays', () => {
+	const row = [{ path: 'x', kind: 'bool' }];
+	const several = { core: { name: 'dexed' }, synths: [{ name: 'dexed' }, { name: 'pad' }], tgs: 2, groups: [
+		{ of: 'voice', name: 'a', label: 'A', prefix: 'tg{tg}.voice.', rows: row, synth: 'dexed' },
+		{ of: 'voice', name: 'b', label: 'B', prefix: 'tg{tg}.voice.', rows: row, synth: 'pad' },
+		{ of: 'tg', name: '', label: 'TG', prefix: 'tg{tg}.', rows: row }] };
+	assert.deepEqual(parameters(several, 1).map(g => g.label), ['A', 'TG']);
+	assert.deepEqual(parameters(several, 2, 'pad').map(g => g.label), ['B', 'TG']);
+});
+
 test('what a slider is made of', () => {
 	const spec = (row, lists = {}) => sliderSpec({ name: 'x', label: 'X', ...row }, lists);
 	assert.equal(spec({ kind: 'number', min: 0, max: 9 }).step, 1);

@@ -99,10 +99,6 @@ The last whole run was on 24 December 2026, before lua-1.6: only these.
 
 Its speed, latency and boot time are in [`performance.md`](performance.md); what has not been tried is in [`open.md`](open.md).
 
-- **Another synth core from the menus** ([`cores.lua`](../src/lua/cores.lua), 26 December): the firmware's tryboot boots the kernel that the last `kernel=` line of
-  `tryboot.txt` names, once. SID on trial: up, with its network, and after a reset the DX7 was back and said so. Kept: `config.txt`
-  names it after 20 s, and it starts at the next resets; and back to the DX7 in the same way. Whether an older Pi's firmware
-  knows the flag is not known (Raspberry Pi's documents do not say): where it does not, the old core starts again.
 - **By ear** (I2S DAC and the headphone jack): the plate (before it was modulated) and Dattorro
   reverbs, the delay and the chorus, alone and together, play cleanly. Settings liked: Dattorro
   with the performance's reverb size 90, high damp 30, low pass 75, level 65, and

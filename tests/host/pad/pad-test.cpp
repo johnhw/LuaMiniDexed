@@ -7,6 +7,7 @@
 //	pad-test [N]			the test, with N damaged files
 #include "wave.h"
 #include "tonegenerator.h"
+using namespace pad;
 #include "../cores/everycore.h"
 #include "tgparam.h"
 #include "arena.h"

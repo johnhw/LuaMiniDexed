@@ -23,6 +23,9 @@
 #include "arena.h"
 #include <stdlib.h>
 
+namespace sampler
+{
+
 extern "C" const uint8_t BuiltinFont[], BuiltinFontEnd[];	// (builtin.S)
 
 CFont CFont::s_Font[MaxFonts + 1];
@@ -313,4 +316,6 @@ void CFont::Close (unsigned n)
 		rFont.m_pPool = pBefore;
 	}
 	rFont.m_bOpen = false;
+}
+
 }

@@ -1,4 +1,4 @@
-# core-dexed.sh: the DX7's core, described by data as every other (src/cores/dexed/lua/core.lua), in
+# core-dexed.sh: the DX7's core, described by data as every other (src/cores/dexed/lua/dexed.lua), in
 # a kernel: what it did not have before that: the user's ways with its parameters, and its
 # description changed on the card. Its sound, files and SysEx have tests of their own (dx7store,
 # patch, opstore, extsysex, sidecar, kept, ...). Run by tests/run-core.sh, with SYNTH_CORE=dexed.
@@ -42,12 +42,12 @@ check "dexed: a value that is none, said" "$L" "SAID	lfo.wave.init: round is not
 check "dexed: no such parameter, said" "$L" "SAID	level: this synth has no such parameter"
 
 # The description on the card, changed; and a wrong one: the kernel's own
-Own="$REPO/src/cores/dexed/lua/core.lua"
+Own="$REPO/src/cores/dexed/lua/dexed.lua"
 for change in 's/label = "Algorithm"/label = "Routing"/' 's/label = "Algorithm"/lable = "Routing"/'; do
 	card
 	mmd -i "$OUT/sd.img" ::/lua 2> /dev/null
 	sed -e "$change" "$Own" > "$D/core.lua"
-	mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/core.lua
+	mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/dexed.lua
 	LUA_ERRORS_OK=1 play dxedited <<'EOF2'
 lua print("DXCARD", require("menu.layout").range_of(require("targets").find("tg1.voice.algorithm")).name)
 lua for _, p in ipairs(require("fault").problems) do print("SAID", p.text) end

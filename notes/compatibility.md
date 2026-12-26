@@ -14,12 +14,12 @@ The rules in short are in [`coding.md`](coding.md#settings) (Settings).
 | what a value and a missing value mean | all of those | never |
 | CC, program and bank numbers | keyboards, DAWs' songs | never |
 | cores outside this repository | their authors (there are none yet) | by asking |
-| the form of a core's `core.lua` | this repository | yes |
+| the form of a core's description | this repository | yes |
 
 A core and its host are compiled into one kernel, so they are never strangers at run time as a VST and its host are. The interface between them can change, in
 the commit that changes the cores too.
 
-**The rule that follows: be strict with descriptions, and lose nothing in files.** A mistake in a `core.lua` stops the build. What a file has that is not understood is said, and kept.
+**The rule that follows: be strict with descriptions, and lose nothing in files.** A mistake in a description stops the build. What a file has that is not understood is said, and kept.
 
 ## The rules
 
@@ -36,7 +36,7 @@ the commit that changes the cores too.
 
 ```lua
 return { tg = {
-  { channel = 1, volume = 90,                   -- the host's
+  { channel = 1, volume = 90, synth = "sid",    -- the host's; which synth it plays (not there: the DX7)
     core = { sid = { bank = 1, voice = 3, chip = "8580",         -- the core's
       voice_data = { name = "Bass", cutoff = 900, osc2 = { width = 300 } } } } },
 } }
@@ -49,12 +49,12 @@ beside the host's settings, so lua-1.6 reads a new file that uses nothing newer.
 - **A voice is one thing:** a name and its values. The host copies, undoes, checkpoints and saves it whole.
 - **What is not understood is part of the voice** (a newer parameter, a newer choice, a value past the range). It is said once, goes where the voice goes, and is
   written back until that very value is set. It ends when another voice takes its place. The host's settings do the same ([`design.md`](design.md#settings-and-performances)).
-- **A file with only another core's sounds** plays this core's first voice, and Problems says whose they are. A save adds to it, and takes nothing away.
+- **A TG whose synth is not in the kernel** plays the first there is, and Problems says whose its sounds are. A save adds to it, and takes nothing away.
+- **`synth` is written only where there is a choice.** A TG that names none is the DX7's, unless it has only another core's table: a kernel with that core alone wrote it.
 - **No version numbers.** An old form is known by its shape (`compressor = true`). If a number is ever needed, a file without one is the first, and today's program keeps and writes back
   the `v` it does not know.
 
-**Program changes:** the banks that a core's `code` gives have room for 128 voices each whatever they hold (the DX7's: 32), so one more voice does not move the banks
-after it. A bank written in `core.lua` has no such room yet ([`open.md`](open.md#synth-cores)).
+**Program changes:** a bank has room for 128 voices whatever it holds (the DX7's: 32), so one more voice does not move the banks after it.
 
 ## The record: what is refused, and what is only said
 
@@ -90,7 +90,7 @@ that was cut (the settings recorded too, a CC's span fixed for ever, new choices
 
 **When each check runs:** mistakes in a description, at every build (milliseconds). The record, only in the host tests and at a release: an experiment on a branch builds and runs whatever it breaks.
 
-**What freezes, and when:** files and names, at the first release they are in without `draft`. The form of `core.lua`, not before a core outside this repository uses it.
+**What freezes, and when:** files and names, at the first release they are in without `draft`. The form of a description, not before a core outside this repository uses it.
 
 ## What other formats teach
 

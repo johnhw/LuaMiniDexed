@@ -94,6 +94,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `require("layers")`: `fade(x, curve)`, `range(v, low, high, width, curve)` | The gains of a fade and of a range with soft edges |
 | `synth.voice_update(tg, voice, ext)` | Changes the voice's bytes that differ, the notes playing on |
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
+| `synth.synths()`, `synth.synth(tg)`, `synth.play_synth(tg, name)` | The synths in this kernel (`{ { name = "pad", label = "Pad" }, ... }`); the one a TG plays, by name; another for it ([Other synths](configuring.md#other-synths)). The functions here for voices are then of the synth that the TG plays |
 | `synth.keep_voice(tg)` | The TG's voice into the first free place of the favourites: its bank and number |
 | `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` ([`library.lua`](../src/lua/library.lua) has the rest) |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |

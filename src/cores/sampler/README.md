@@ -51,7 +51,8 @@ A note takes one voice of 64 for each layer of the preset that it is in: a stere
 
 | File | What |
 |---|---|
-| [`lua/core.lua`](lua/core.lua) | the description, and the factory voices |
+| [`core.mk`](core.mk) | what to compile |
+| [`lua/sampler.lua`](lua/sampler.lua) | the description, and the factory voices |
 | [`lua/fonts.lua`](lua/fonts.lua) | the card's soundfonts: listed, and loaded by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
 | [`font.cpp`](font.cpp) | a font in memory: read in steps, checked, given back |
 | [`tsfsynth.h`](tsfsynth.h) | TinySoundFont, as `font.cpp` and `tonegenerator.cpp` include it |

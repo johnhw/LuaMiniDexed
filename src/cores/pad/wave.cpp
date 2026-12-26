@@ -25,6 +25,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+namespace pad
+{
+
 // Four numbers at once: NEON's on every Pi but the first, which does them one by one
 typedef float V4 __attribute__ ((vector_size (16)));
 
@@ -892,4 +895,6 @@ unsigned CWave::ChooseTable (float fHz, int nNow) const
 	if (nNow >= 0 && nNow < (int) Tables && fabsf (f - nNow) < 0.58f) return nNow;
 	const int n = (int) floorf (f + 0.5f);
 	return n < 0 ? 0 : n >= (int) Tables ? Tables - 1 : n;
+}
+
 }

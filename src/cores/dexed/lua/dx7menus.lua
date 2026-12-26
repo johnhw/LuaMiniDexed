@@ -1,6 +1,6 @@
 -- dx7menus.lua (the core dexed): how the DX7's values show, and the menus of the TG's
 -- filter, overdrive and compressor, in menu/layout.lua. (The voice editor's menus are made
--- from core.lua, by synthcore.lua.)
+-- from dexed.lua, by synthcore.lua.)
 
 local voices = require "voices"
 local waves = require "waves"
@@ -13,7 +13,7 @@ return function(M)
   local to_note = util.note_name
 
   -- the voice parameters' formats (voices.lua's fields name them): of a parameter's number,
-  -- as core.lua has it
+  -- as dexed.lua has it
   F.algorithm = function(v)               -- (33-128: a script's, with its name)
     local name = v > 32 and package.loaded.algorithms and package.loaded.algorithms.name(v)
     return name and ("%d %s"):format(v, name) or tostring(v)

@@ -37,6 +37,9 @@
 
 #include <stdint.h>
 
+namespace pad
+{
+
 static const double Pi = 3.14159265358979;	// (newlib has no M_PI)
 static const float HalfPi = 1.57079633f;
 
@@ -116,5 +119,7 @@ private:
 	float m_fPitch = 0;
 	bool m_bOpen = false, m_bReady = false;
 };
+
+}
 
 #endif

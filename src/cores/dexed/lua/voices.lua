@@ -108,7 +108,7 @@ M.Max = maxes                   -- [i] = the largest value of unpacked byte i
 
 -- The voice's parameters as bytes, one row each, for patch.lua's tables, dx7store.lua and
 -- the menus' formats: { name, offset, kind = , format = , random = }. (Their ranges, defaults
--- and labels: core.lua)
+-- and labels: dexed.lua)
 --   offset  the byte: an operator's within its OpSize bytes (M.OpEnable:
 --           its bit of the operators on), the voice's own in the voice
 --   kind    how patch.lua's tables have it: nil a number (0 to M.Max);

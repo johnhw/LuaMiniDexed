@@ -43,12 +43,7 @@ class CLuaEngine;
 class CUserInterface;
 class CScreenConsole;
 
-#if __has_include("coreapi.h")
-#include "coreapi.h"
-#else
-#define CORE_FUNCTIONS(X)
-#define CORE_TEST_FUNCTIONS(X)
-#endif
+#include "cores/cores.h"	// (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS)
 
 #define LUAAPI_STR_(...)	#__VA_ARGS__
 #define LUAAPI_STR(...)		LUAAPI_STR_(__VA_ARGS__)
@@ -260,7 +255,7 @@ extern "C"
 }
 
 // X (return type, name, (parameters))
-// (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS: the synth core's own, its coreapi.h, if any)
+// (CORE_FUNCTIONS, CORE_TEST_FUNCTIONS: the synth cores' own, each one's coreapi.h)
 #define LUAAPI_FUNCTIONS(X)						\
 	CORE_FUNCTIONS (X)							\
 	/* Events (luaapi.cpp) */					\
@@ -433,11 +428,16 @@ extern "C"
 	/* Target n (from 1): 1, or 0 past the last (lua/curves.lua) */ \
 	X (int, md_curve_target_info, (unsigned nTarget, md_target_info *pInfo)) \
 									\
-	/* The parameters of a voice, numbered from 0 in the synth core's */ \
-	/* own order (audio/tgbase.h, synthapi.cpp): the name of one (NULL: */ \
+	/* The synth cores (cores/README.md), from 1: a name (NULL: no more); */ \
+	/* and the one a TG plays from now on (CSynthEngine::SetCore), its */ \
+	/* voice then to be given: 1, or 0: there is no memory for it */ \
+	X (const char *, md_core_name, (unsigned nCore))		\
+	X (int, md_tg_core_set, (unsigned nTG, unsigned nCore))		\
+	/* The parameters of a voice, numbered from 0 in its core's own */ \
+	/* order (audio/tgbase.h, synthapi.cpp): the name of one (NULL: */ \
 	/* no more); one of a TG's voice set; all of them, as many as there */ \
 	/* are names, at once */					\
-	X (const char *, md_voice_param_name, (unsigned nParam))	\
+	X (const char *, md_voice_param_name, (unsigned nCore, unsigned nParam)) \
 	X (void, md_tg_voice_param, (unsigned nTG, unsigned nParam, float fValue)) \
 	X (void, md_tg_voice_params, (unsigned nTG, const float *pValues)) \
 	/* The longest audio chunk so far (us); nMode 1: start again; 2: */ \

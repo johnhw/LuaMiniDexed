@@ -28,7 +28,7 @@
 #include "screenconsole.h"
 #include "bootguard.h"
 #include "bootmode.h"
-#include "tonegenerator.h"	// (BlockFrames)
+#include "tg.h"			// (BlockFrames)
 #include <circle/logger.h>
 #include <assert.h>
 #include <string.h>
@@ -210,7 +210,7 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 		lua_setfield (L, -2, "BootMode");
 	}
 	lua_pushboolean (L, CBootMode::CanLock ());	lua_setfield (L, -2, "CanLock");
-	lua_pushnumber (L, CToneGenerator::BlockFrames);			lua_setfield (L, -2, "BlockFrames");
+	lua_pushnumber (L, CTG::BlockFrames);			lua_setfield (L, -2, "BlockFrames");
 
 	if (!pLua->CallFunction ("config", "load", 2, 2))
 	{

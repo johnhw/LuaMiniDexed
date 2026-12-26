@@ -4,7 +4,7 @@
 
 SYNTH_DEXED_DIR = ../Synth_Dexed/src
 
-OBJS += $(CORE_DIR)/tonegenerator.o $(CORE_DIR)/coreapi.o $(CORE_DIR)/coretest.o
+OBJS += cores/dexed/tonegenerator.o cores/dexed/coreapi.o cores/dexed/coretest.o
 
 # MiniDexed's changes to Synth_Dexed (patches/synth-dexed-*.diff), applied in
 # this order when make starts, before anything that includes dexed.h is
@@ -36,12 +36,14 @@ OBJS += \
 
 # The DX7's algorithms the quick way (fm_fast.h; both files are empty
 # in a 32-bit build)
-OBJS += $(CORE_DIR)/fm_fast.o $(CORE_DIR)/fm_fast_loops.o
+OBJS += cores/dexed/fm_fast.o cores/dexed/fm_fast_loops.o
 
-$(CORE_DIR)/fm_fast_loops.S: $(CORE_DIR)/fm_fast_loops.py
+cores/dexed/fm_fast_loops.S: cores/dexed/fm_fast_loops.py
 	@echo "  GEN   $@"
 	@python3 $< $@
 
 INCLUDE += -I $(SYNTH_DEXED_DIR)
+# (Synth_Dexed's fm_core.h: fm_fast.h, if it is found)
+INCLUDE += -I cores/dexed
 # (its arm_math.h: audio/dsp's loops by CMSIS-DSP's names)
 INCLUDE += -I audio/dsp/compat

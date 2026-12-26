@@ -3,7 +3,7 @@
 -- voices.ExtSize, the operators' extension, OP1 first }. Each byte is within the engine's
 -- range (voices.Max, md_op_ext_max), so what is here is what the engine plays.
 --
---   store.new(params) -> the functions synthcore.lua asks for (cores/README.md, store), with
+--   store.new(params) -> the functions synthcore.lua asks for (cores/api.md, store), with
 --   raw(v, path), set_raw(v, path, byte)   a parameter as the voice keeps it (synth.voice_get)
 --   of_bytes(bytes, ext, as_is)  a voice of these (copied); ext nil: a DX7's own. as_is: with
 --                                the DX7's frequencies it has, though on the TX81Z's
@@ -156,7 +156,7 @@ function M.new(params)
   for path, p in pairs(params) do
     local op = p.n or 0
     local f = op > 0 and voices.OpField[p.row[1]] or op == 0 and voices.VoiceField[path] or nil
-    assert(f, "core.lua: " .. path .. ": voices.lua has no such field")
+    assert(f, "dexed.lua: " .. path .. ": voices.lua has no such field")
     local e = { op = op, field = f, row = p.row, offset = f[2] }
     if f.ext then e.ext, e.byte = true, (op == 0 and 0 or op - 1) * ExtSize + f[2]   -- (the voice's own: OP1's)
     elseif f[2] == OpEnable and op > 0 then e.bit = lshift(1, 6 - op)

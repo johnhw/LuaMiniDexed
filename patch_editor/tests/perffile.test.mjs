@@ -46,6 +46,16 @@ test('a file\'s TGs, read as the Pi reads them', () => {
 	}
 });
 
+test('a TG that plays another synth is kept as it is', () => {
+	const pad = { synth: 'pad', channel: 3, volume: 80, core: { pad: { bank: 2, voice_data: { name: 'Mine', filter: { cutoff: 50 } } } } };
+	const { value, warnings } = F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1, tg: [{ channel: 1 }, pad] }), 'performance');
+	assert.deepEqual(warnings.filter(w => w.startsWith('tg[2]')), ['tg[2].synth: pad is played by the Pi alone: kept as it is']);
+	assert.equal(value.tg[1].cutoff, 99, 'the edit gives it every setting');
+	const back = JSON.parse(F.text('performance', value)).tg[1];
+	assert.deepEqual([back.synth, back.core, back.volume, back.channel], ['pad', pad.core, 80, 3]);
+	assert.equal('cutoff' in back || 'voice' in back || 'filter' in back, false, 'none of the DX7\'s');
+});
+
 test('the Pi\'s export of the demo reads as the demo does', () => {
 	const pi = F.read(V.demo, 'performance');
 	const ours = F.read(demoText, 'performance');

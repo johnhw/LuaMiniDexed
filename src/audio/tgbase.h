@@ -25,13 +25,13 @@
 #include <math.h>
 #include <stdint.h>
 
-// What a synth core's CToneGenerator derives from (cores/README.md): the event queue,
-// the voice's parameters, and what a core may leave out, doing nothing. No call here is
-// virtual: a core's member of the same name takes its place.
+// What a synth core's CToneGenerator derives from (cores/api.md): the event queue,
+// the voice's parameters, and what a core may leave out, doing nothing. The host calls it as
+// a CTG (tg.h); here a core's member of the same name takes the place of the one below.
 //
 // The parameters are numbered in the core's own order, nVoiceParams of them, and the
 // core has only their names (VoiceParamName): what they are is said by its
-// lua/core.lua, and Lua matches the two by name as it starts (lua/synthcore.lua). For
+// lua/NAME.lua, and Lua matches the two by name as it starts (lua/synthcore.lua). For
 // each the core is told, under the lock, the value it sounds at:
 //	void OnVoiceParam (unsigned n, float fValue);
 // The value is finite, but the core keeps it to what is safe for it: one from a file
@@ -83,7 +83,6 @@ public:
 	// What a core may leave out: curve targets that are no parameter of a voice (0 is
 	// the voice's own), responses, a note's own gain and pitch, tunings, a second
 	// part of a chunk, what a bad sample could stay in
-	struct TCurveTarget { const char *pName; float fMin, fMax; };
 	static const unsigned CurveTargets = 0;
 	static constexpr const TCurveTarget *CurveTarget = nullptr;
 	void ApplyCurveTarget (unsigned n, float fValue) {}

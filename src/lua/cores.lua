@@ -1,178 +1,190 @@
--- cores.lua: the synth cores on the card, and a restart into another (the menus' Synth, the console's core).
+-- cores.lua: the synth cores of this kernel, and which of them each TG plays (src/cores/README.md).
 --
--- A synth core is a kernel. The one of this Pi's usual name (kernel8-rpi4.img on a Pi 4) is the DX7's;
--- another's has its core's name after it (kernel8-rpi4-sid.img), and is there to be chosen.
+--   cores.list         those there are, in the build's order: synthcore.lua's, each with its Name, Label, ...
+--   cores.by[name]     one of them
+--   cores.first        what a TG plays that says nothing else
+--   cores.several      true: there is a choice. Where there is none nothing here is in the way: the one
+--                      core's functions are synth.lua's own, and there is no setting synth
+--   cores.of(tg)       a TG's
+--   cores.of_file(t)   that of a TG as a performance has it (its setting synth); cores.of_saved(t),
+--                      as a file does
+--   cores.put(tg, c)   the TG plays core c from now on, with no voice of its own yet (synth.play_synth
+--                      is what scripts have): true, or nil and why
+--   cores.on_change(fn)   fn(tg) after that
+--   cores.params(c, user)   what the setting synth.params has for core c
 --
---   cores.list()        those there are for this Pi, the DX7's first: { { name = "sid", label = "SID",
---                       file = "kernel8-rpi4-sid.img", now = true (the one playing) }, ... }
---   cores.choose(name)  restarts into it: nil and why, if it cannot
---   cores.start(level)  at the boot (level: a safe boot's): what became of the one chosen
---
--- A core chosen is tried first: the firmware boots it once (its tryboot flag), from tryboot.txt, a
--- copy of config.txt that names it. Once it has run M.TrialSeconds it is written into config.txt, and
--- is what the Pi starts with from then on. If it hangs, stops or is turned off before
--- that, the Pi starts with the one from before, and says so. A Pi whose firmware knows
--- no such flag does the same.
---
--- config.txt gets a block at its end, with the line that names the kernel and a comment to fill it up to
--- a fixed length, within one sector of the card: a change of it is one sector written, so a
--- power cut leaves the old line or the new. A second safe boot (bootguard.h) puts the DX7's back.
+--   cores.voice(S, host), cores.sysex(midi, S)   each core's functions, put in synth.lua's and midi.lua's
+--                      tables. One that several have is that of the TG it is called for (its first argument, or
+--                      At's); a core's own is as it is, and refuses a TG that plays another
 
-local card = require "card"
-local config = require "config"
-local core = require "synthcore"
-local datafile = require "datafile"
-local fault = require "fault"
-local lfs = require "lfs"
-local sched = require "sched"
-local log = require("util").logger("cores")
+local spec_of = require "corespec"
+local synthcore = require "synthcore"
+-- Native and fault are required where used: the host's tools load this module, and the
+-- settings' schema does, before there are settings.
 
-local M = {}
+local M = { list = {}, by = {}, DX7Settings = synthcore.DX7Settings }
 
-M.Root = "SD:/"
-M.TrialSeconds = 20
-M.SafeLevel = 2                 -- the safe boot that puts the DX7's back
--- The kernels' names by the Pi's model, and its sections in config.txt
-M.Kernels = { "kernel", "kernel7", "kernel8", "kernel8-rpi4", "kernel_2712" }
-M.Sections = { { "pi1", "pi0" }, { "pi2" }, { "pi3", "pi02" }, { "pi4" }, { "pi5" } }
-M.Labels = { dexed = "DX7", square = "Pulse wave", sid = "SID", sampler = "Sampler", pad = "Pad" }
-M.Default = "dexed"
-
-local Sector = 512
-local Head = "# LuaMiniDexed: the synth core chosen in its menus. Leave these lines as they are\n"
-local Trial = "# LuaMiniDexed: trial of "
-local BlockSize = 260           -- (the longest: two sections, and names of 24)
-
-local function base() return M.Kernels[config.platform.Model] end
-local function file_of(name)
-  return base() .. (name == M.Default and "" or "-" .. name) .. ".img"
-end
-local function label_of(name)
-  return name == core.Name and core.spec.label or M.Labels[name] or name
-end
-
-function M.list()
-  local first = base()
-  if not first then return {} end
-  local found = {}
-  lfs.each(M.Root, function(entry)
-    local name = entry:lower()
-    if name == first .. ".img" then found[M.Default] = true
-    elseif name:sub(1, #first + 1) == first .. "-" then
-      local own = name:sub(#first + 2):match("^([%w_]+)%.img$")
-      -- (kernel8's: not the Pi 4's kernel8-rpi4.img, nor a kernel on trial from a computer)
-      if own and own ~= "try" and own ~= "rpi4" then found[own] = true end
-    end
-  end)
-  found[core.Name] = true
+-- (the host's tools say which: SYNTH_CORE, a global)
+local function names()
+  if rawget(_G, "SYNTH_CORE") then return { SYNTH_CORE } end
   local list = {}
-  for name in pairs(found) do
-    list[#list + 1] = { name = name, label = label_of(name), file = file_of(name), now = name == core.Name or nil }
+  while true do
+    local ok, name = pcall(function() return require("native").md_core_name(#list + 1) end)
+    if not ok or type(name) ~= "cdata" or name == nil then break end    -- (a stub's: a number)
+    list[#list + 1] = require("ffi").string(name)
   end
-  table.sort(list, function(a, b)
-    if (a.name == M.Default) ~= (b.name == M.Default) then return a.name == M.Default end
-    return a.label < b.label
-  end)
-  return list
+  return #list > 0 and list or { "dexed" }
+end
+for i, name in ipairs(names()) do
+  local c = synthcore.new(name, i)
+  M.list[i], M.by[name] = c, c
+end
+M.first, M.several = M.list[1], #M.list > 1
+
+local playing = {}                      -- [tg] = its core, if it is not the first
+function M.of(tg) return playing[tg] or M.first end
+function M.of_file(t) return M.by[t.synth] or M.first end
+-- The core of a TG as a file has it. One that names none is the DX7's, as lua-1.6's are, unless
+-- all that it has of a synth is another's (a kernel with one core writes no synth)
+function M.of_saved(file)
+  if file.synth ~= nil then return M.by[file.synth] or M.first end
+  local dx7, only = M.by.dexed or M.first, nil
+  for name in pairs(M.DX7Settings) do if file[name] ~= nil then return dx7 end end
+  for name in pairs(type(file.core) == "table" and file.core or {}) do
+    if only or not M.by[name] then return dx7 end
+    only = M.by[name]
+  end
+  return only or dx7
 end
 
----------------------------------------------------------------------------
--- config.txt
+local listeners = {}
+function M.on_change(fn) listeners[#listeners + 1] = fn end
 
--- The block that names the kernel, always BlockSize long
-local function block(name)
-  local t = { Head }
-  for _, section in ipairs(M.Sections[config.platform.Model]) do
-    t[#t + 1] = ("[%s]\nkernel=%s\n"):format(section, file_of(name))
+function M.put(tg, c)
+  if M.of(tg) == c then return true end
+  if require("native").md_tg_core_set(tg, c.number) == 0 then
+    return nil, ("TG%d: there is no memory for %s"):format(tg, c.Label)
   end
-  t[#t + 1] = "[all]\n"
-  local text = table.concat(t)
-  return text .. "#" .. ("."):rep(BlockSize - #text - 2) .. "\n"
-end
-
--- config.txt's text with name's kernel in it, and where the block is (from 0). A text without one gets it at
--- its end, after a comment that puts it within a sector
-local function with(text, name)
-  local at = text:find(Head, 1, true)
-  if at and #text >= at - 1 + BlockSize and text:byte(at - 1 + BlockSize) == 10 then
-    return text:sub(1, at - 1) .. block(name) .. text:sub(at + BlockSize), at - 1
-  end
-  if at then text = text:sub(1, at - 1) end     -- (cut short by an editor: made again)
-  if #text > 0 and text:sub(-1) ~= "\n" then text = text .. "\n" end
-  local left = Sector - #text % Sector
-  if left < BlockSize then text = text .. "#" .. ("."):rep(left - 2) .. "\n" end
-  return text .. block(name), #text
-end
-M.with = with                   -- (for its test)
-
-local function write_config(name)
-  local path = M.Root .. "config.txt"
-  local text, why = datafile.read(path)
-  if not text then return nil, why end
-  local new, at = with(text, name)
-  if new == text then return true end
-  if #new ~= #text or math.floor(at / Sector) ~= math.floor((at + BlockSize - 1) / Sector) then
-    return datafile.write(path, new)            -- (the first time: the block is new)
-  end
-  local f
-  f, why = io.open(path, "r+b")
-  if not f then return nil, why end
-  local ok
-  ok, why = f:seek("set", at)
-  if ok then ok, why = f:write(new:sub(at + 1, at + BlockSize)) end
-  local closed, close_why = f:close()
-  if not ok or not closed then return nil, why or close_why end
+  playing[tg] = c
+  for _, fn in ipairs(listeners) do fn(tg) end
   return true
 end
 
+-- Lua starts (again: the TGs may play others of before)
+function M.start()
+  if not M.several then return end
+  local native = require "native"
+  for tg = 1, native.md_tg_count() do native.md_tg_core_set(tg, 1) end
+  playing = {}
+end
+
 ---------------------------------------------------------------------------
+-- The cores' functions together
 
-function M.choose(name)
-  if name == core.Name then return nil, label_of(name) .. " is playing" end
-  local there
-  for _, x in ipairs(M.list()) do if x.name == name then there = x end end
-  if not there then return nil, ("no synth %s on the card"):format(tostring(name)) end
-  if card.locked() then return nil, "the SD card is read-only (boot.mode)" end
-  local text, why = datafile.read(M.Root .. "config.txt")
-  if not text then return nil, why end
-  local ok
-  ok, why = datafile.write(M.Root .. "tryboot.txt", Trial .. name .. "\n" .. with(text, name))
-  if not ok then return nil, why end
-  log("restarting into %s (%s)", name, there.file)
-  if not card.reboot_trial() then
-    os.remove(M.Root .. "tryboot.txt")
-    return nil, "this Pi's firmware cannot try a kernel"
+-- Where the TG is among the arguments of a function, if it is not the first: it may be left
+-- out (a script of lua-1.6's), and is then TG 1
+local At = { bank_numbers = 1, bank_valid = 2, bank_name = 2, bank_next = 3, bank_voice_name = 3,
+  voice_field = 2, voice_part = 2, voice_path = 2, library = 1 }
+
+-- Into, a table of functions: what parts, { [core] = its table }, have
+local function join(into, parts)
+  local names = {}
+  for _, c in ipairs(M.list) do
+    for name, f in pairs(parts[c]) do
+      names[name] = names[name] or {}
+      names[name][c] = f
+      if type(f) ~= "function" then into[name] = f end
+    end
   end
-  return true
+  for name, of_core in pairs(names) do
+    local count, one = 0, nil
+    for _, f in pairs(of_core) do count, one = count + 1, f end
+    if type(one) ~= "function" then
+      -- (there already)
+    elseif count == 1 then
+      into[name] = one
+    else
+      local at = At[name] or 1
+      into[name] = function(a, b, c, d, e)
+        local tg = a
+        if at == 2 then tg = b elseif at == 3 then tg = c end
+        local core = M.of(tg)
+        local f = of_core[core]
+        if not f then return nil, ("TG%s plays %s, which has no %s"):format(tostring(tg), core.Label, name) end
+        return f(a, b, c, d, e)
+      end
+    end
+  end
 end
 
-function M.start(level)
-  local path = M.Root .. "tryboot.txt"
-  local f = io.open(path, "rb")
-  local first = f and f:read("*l")
-  if f then f:close() end
-  local name = first and first:sub(1, #Trial) == Trial and first:sub(#Trial + 1):match("^[%w_]+")
-  if (level or 0) >= M.SafeLevel and core.Name ~= M.Default and not card.locked() then
-    local ok, why = write_config(M.Default)
-    fault.warn("cores", ok and ("%s stopped time after time: the next start is with the DX7"):format(label_of(core.Name)) or why)
-    if name then os.remove(path) end
-    return
+function M.voice(S, host)
+  local parts, tables = {}, {}
+  for _, c in ipairs(M.list) do
+    local into, own = S, host
+    if M.several then
+      into = setmetatable({}, { __index = S })
+      own = setmetatable({
+        state = function(tg) return M.of(tg) == c and host.state(tg) or nil end,
+        no_tg = function(tg)
+          if not host.state(tg) then return host.no_tg(tg) end
+          return nil, ("TG%d plays %s, not %s"):format(tg, M.of(tg).Label, c.Label)
+        end,
+      }, { __index = host })
+    end
+    parts[c], tables[c], c.functions = c.voice(into, own), into, into
   end
-  if not name or card.locked() then return end
-  if name ~= core.Name then
-    os.remove(path)
-    fault.warn("cores", ("%s did not start, or was turned off within %d s: %s again"):format(label_of(name), M.TrialSeconds,
-      label_of(core.Name)))
-    return
+  if M.several then join(S, tables) end
+  local bindings = {}
+  for _, c in ipairs(M.list) do
+    for _, b in ipairs(parts[c].bindings) do
+      b.core = c
+      bindings[#bindings + 1] = b
+    end
   end
-  log("%s on trial: kept if it runs %d s", name, M.TrialSeconds)
-  local task = sched.after(M.TrialSeconds * 1000, function()
-    local ok, why = write_config(name)
-    if not ok then return fault.warn("cores", "not kept: config.txt: " .. tostring(why)) end
-    os.remove(path)
-    log("%s is what this Pi starts with now", name)
-  end)
-  task.keep = true
+  return {
+    bindings = bindings,                -- (each with its core)
+    start = function(settings) for _, c in ipairs(M.list) do parts[c].start(settings) end end,
+    boot = function(tg, s) parts[M.of(tg)].boot(tg, s) end,
+  }
 end
+
+function M.sysex(midi, S)
+  if not M.several then return M.first.sysex(midi, S) end
+  local parts, tables = {}, {}
+  for _, c in ipairs(M.list) do
+    tables[c] = setmetatable({}, { __index = midi })
+    parts[c] = c.sysex(tables[c], c.functions)
+  end
+  join(midi, tables)
+  local out = { commands = {}, entries = {} }
+  for _, c in ipairs(M.list) do
+    for k, v in pairs(parts[c].commands) do out.commands[k] = v end
+    for _, e in ipairs(parts[c].entries) do out.entries[#out.entries + 1] = e end
+  end
+  function out.take(...)
+    for _, c in ipairs(M.list) do parts[c].take(...) end
+  end
+  return out
+end
+
+-- What the setting synth.params has for core c: what it says of a parameter is for each synth
+-- that has one of the name; in a table by a synth's name, for that one. A name that none has goes
+-- to the first, which says so
+function M.params(c, user)
+  local out = {}
+  for name, t in pairs(user) do
+    if not M.by[name] then
+      local any = false
+      for _, x in ipairs(M.list) do any = any or spec_of.configurable(x.spec)[name] ~= nil end
+      if spec_of.configurable(c.spec)[name] or not any and c == M.first then out[name] = t end
+    end
+  end
+  for name, t in pairs(type(user[c.Name]) == "table" and user[c.Name] or {}) do out[name] = t end
+  return out
+end
+
+-- What a CC that is as it comes (midi.cc) moves on a TG whose core has a meaning of its own for it
+M.CC = {}
+for i = #M.list, 1, -1 do for cc, what in pairs(M.list[i].CC) do M.CC[cc] = what end end
 
 return M

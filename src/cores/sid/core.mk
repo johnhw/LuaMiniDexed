@@ -4,7 +4,7 @@
 
 RESID_DIR = ../reSID/src
 
-OBJS += $(CORE_DIR)/tonegenerator.o
+OBJS += cores/sid/tonegenerator.o
 
 # MiniDexed's changes to reSID (patches/resid-*.diff), applied in this order when make
 # starts (notes/upstream_patches.md)

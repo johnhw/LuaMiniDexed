@@ -20,7 +20,8 @@ EMSDK=${EMSDK:-$HOME/build/emsdk}
 command -v emcc >/dev/null || source "$EMSDK/emsdk_env.sh" >/dev/null 2>&1
 OUT=$HERE/out			# objects (not committed)
 SITE=$HERE/../site		# what is served (committed)
-mkdir -p "$OUT/obj" "$SITE"
+mkdir -p "$OUT/obj" "$OUT/cores" "$SITE"
+sh "$SRC/cores/cores.sh" "$SRC/cores" dexed > "$OUT/cores/cores.h"	# (the one synth core that is here)
 
 # Synth_Dexed at the submodule's commit, with the patches
 DEXED_ROOT=${SYNTH_DEXED:-}
@@ -52,7 +53,7 @@ done
 DEXED=$DEXED_ROOT/src
 
 FLAGS="-O3 -D__circle__ -I$HERE/shim -include $HERE/shim/config_wasm.h
-	-I$DEXED -I$SRC/cores/dexed -I$SRC/audio -I$SRC/audio/dsp/compat -I$SRC/core -I$SRC/support
+	-I$DEXED -I$OUT -I$SRC -I$SRC/audio -I$SRC/audio/dsp/compat -I$SRC/core -I$SRC/support
 	-Wno-unused-command-line-argument ${EXTRA_FLAGS}"
 SOURCES="$HERE/engine.cpp $HERE/core_dexed.cpp $SRC/core/synthengine.cpp $SRC/cores/dexed/tonegenerator.cpp $SRC/core/effects.cpp
 	$SRC/audio/curves.cpp

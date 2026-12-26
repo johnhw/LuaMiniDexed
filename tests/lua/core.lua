@@ -9,7 +9,7 @@
 local ffi = require "ffi"
 local N = require "native"
 local S = require "synth"
-local core = require "synthcore"
+local core = require("cores").first
 local curves = require "curves"
 local fault = require "fault"
 local layout = require "menu.layout"

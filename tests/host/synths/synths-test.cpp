@@ -1,0 +1,163 @@
+// synths-test.cpp: several synth cores in one engine (synths-test.sh)
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <vector>
+#include "synthengine.h"
+#include "synth_dexed.h"
+#include "freqlut.h"
+
+// (the pad's files: none is opened here)
+#include <fatfs/ff.h>
+const uint8_t *ff_file = 0;
+uint32_t ff_size = 0, ff_fail_at = 0;
+int ff_open_files = 0;
+volatile unsigned g_nTraceMask = 0;
+void TraceWrite (unsigned, const char *, ...) {}
+
+static int s_nFailed = 0;
+static void Check (bool bOK, const char *pWhat)
+{
+	printf ("%s: %s\n", bOK ? "ok" : "FAILED", pWhat);
+	if (!bOK) s_nFailed++;
+}
+
+static uint32_t s_nSeed = 1;
+static unsigned Random (unsigned n) { s_nSeed = s_nSeed * 1103515245 + 12345; return (s_nSeed >> 8) % n; }
+
+static const unsigned Frames = 256, Rate = 48000;
+enum { Dexed_, Square, Pad };		// (as synths-test.sh has them)
+
+// Every parameter of TG nTG's voice at something that sounds
+static void Voice (CSynthEngine &rE, unsigned nTG)
+{
+	CTG *pTG = rE.GetTG (nTG);
+	const TCoreInfo *pInfo = pTG->GetInfo ();
+	for (unsigned n = 0; n < pInfo->nVoiceParams; n++)
+	{
+		const char *p = pInfo->pVoiceParamName[n];
+		pTG->SetVoiceParam (n, strstr (p, "attack") ? 0 : strstr (p, "release") ? 40 : strstr (p, "cutoff") ? 100
+			: strstr (p, "sustain") || strstr (p, "width") ? 60 : 0);
+	}
+}
+
+static std::vector<float> Run (CSynthEngine &rE, unsigned nChunks, unsigned nTG, float *pPeak = 0)
+{
+	static float Out[2 * Frames];
+	std::vector<float> Sound;
+	for (unsigned c = 0; c < nChunks; c++)
+	{
+		rE.BeginChunk (Frames);
+		rE.BeginMix (Frames);
+		rE.RenderShare (Frames, true);
+		rE.MixReady (true);
+		rE.FinishStereo (Out, Frames, false);
+		const unsigned n = rE.GetTG (nTG)->GetInfo ()->nChannels * Frames;
+		Sound.insert (Sound.end (), rE.m_OutputLevel[nTG], rE.m_OutputLevel[nTG] + n);
+		for (float f : Out) if (!isfinite (f)) { Check (false, "a sample that is no number"); exit (1); }
+		if (pPeak) for (unsigned t = 0; t < rE.GetToneGenerators (); t++) pPeak[t] = rE.GetTGPeak (t);
+	}
+	return Sound;
+}
+
+// TG 1's sound, held notes and a few new ones, while bOthers: every other TG's synth, notes and settings change
+static std::vector<float> Watched (bool bOthers, unsigned nCore)
+{
+	Freqlut::initDone = false;
+	CSynthEngine &rE = *new CSynthEngine (8, 16, Rate, Frames, 0);
+	rE.SetMasterVolume (1.0f);
+	s_nSeed = 1;
+	rE.SetCore (1, nCore);
+	Voice (rE, 1);
+	std::vector<float> Sound;
+	unsigned nChanges = 0;
+	for (unsigned i = 0; i < 400; i++)
+	{
+		if (i % 40 == 0) rE.KeyDown (40 + i / 10, 100, 1, i % 80 ? 1000 : 0);
+		if (i % 40 == 30) rE.KeyUp (40 + i / 40 * 4, 1);
+		for (unsigned k = 0; bOthers && k < 4; k++)
+		{
+			unsigned nTG = Random (7);
+			nTG += nTG >= 1;
+			switch (Random (6))
+			{
+			case 0: {
+				CTG *pWas = rE.GetTG (nTG);
+				if (!rE.SetCore (nTG, Random (3))) Check (false, "SetCore");
+				nChanges += pWas != rE.GetTG (nTG);
+				Voice (rE, nTG);
+				} break;
+			case 1:	rE.KeyUp (30 + Random (60), nTG);	break;
+			case 2:	rE.SetTGParam (Random (TGParamCount), (int) Random (128), nTG);	break;
+			case 3:	rE.SetTGControl (nTG, Random (CSynthEngine::TGControlUnknown), Random (2) * Random (128));	break;
+			case 4: {	// (keys of several TGs together: each waits for its frame)
+				int16_t Keys[2 * CSynthEngine::KeyFields];
+				for (unsigned n = 0; n < 2; n++)
+				{
+					int16_t *p = Keys + n * CSynthEngine::KeyFields;
+					p[0] = nTG + 1, p[1] = 40 + Random (40), p[2] = Random (128), p[3] = CSynthEngine::FullGain;
+				}
+				rE.KeysTogether (Keys, 2, Random (3) * 3000);
+				} break;
+			default: rE.KeyDown (30 + Random (60), 1 + Random (127), nTG, Random (3) * 4000);	break;
+			}
+		}
+		std::vector<float> Chunk = Run (rE, 1, 1);
+		Sound.insert (Sound.end (), Chunk.begin (), Chunk.end ());
+	}
+	if (bOthers) Check (nChanges > 50, "the others changed their synths, time after time");
+	return Sound;
+}
+
+int main (void)
+{
+	Check (!strcmp (CSynthEngine::GetCoreInfo (0)->pName, "dexed") && !strcmp (CSynthEngine::GetCoreInfo (2)->pName, "pad")
+	       && CSynthEngine::GetCoreInfo (3) == 0, "the cores there are");
+
+	for (unsigned nCore : { (unsigned) Square, (unsigned) Pad })
+	{
+		std::vector<float> A = Watched (false, nCore), B = Watched (true, nCore);
+		float fPeak = 0;
+		for (float f : A) fPeak = std::max (fPeak, fabsf (f));
+		char What[100];
+		snprintf (What, sizeof What, "%s: to the bit the same, whatever the other TGs do", CSynthEngine::GetCoreInfo (nCore)->pName);
+		Check (fPeak > 0.001f && A.size () == B.size () && !memcmp (A.data (), B.data (), A.size () * sizeof A[0]), What);
+	}
+
+	// A change of synth: the last chunk of the one before ends its notes, and then it is not heard
+	CSynthEngine &rE = *new CSynthEngine (4, 16, Rate, Frames, 0);
+	rE.SetMasterVolume (1.0f);
+	float Peaks[8];
+	for (unsigned n : { Square, Pad, Square })
+	{
+		rE.SetTGParam (TGParamVolume, 100, 0);
+		rE.SetTGParam (TGParamPolyphony, 5, 0);
+		Check (rE.SetCore (0, n) && rE.GetCore (0) == n, "another synth");
+		Voice (rE, 0);
+		for (unsigned k = 0; k < 9; k++) rE.KeyDown (50 + 2 * k, 100, 0);
+		std::vector<float> S = Run (rE, 60, 0, Peaks);
+		unsigned nDown, nPedals;
+		Check (Peaks[0] > 0.001f && rE.GetVoiceCount (0, nDown, nPedals) == 5, "it plays, with the TG's settings");
+		const unsigned nOther = n == Square ? Pad : Square;
+		rE.SetCore (0, nOther);
+		S = Run (rE, 1, 0, Peaks);
+		// (no step longer than the sound's own as it ends)
+		Check (fabsf (S[Frames - 1]) < 1e-3f, "its notes end within a chunk");
+		Run (rE, 2, 0, Peaks);
+		Check (Peaks[0] == 0, "then silence");
+	}
+
+	// Far on in time: keys that wait for a frame, on a synth that is made only now
+	Run (rE, 2000, 0);
+	rE.SetCore (1, Pad);
+	Voice (rE, 1);
+	int16_t Keys[2 * CSynthEngine::KeyFields] = { 1, 60, 100, CSynthEngine::FullGain, 2, 60, 100, CSynthEngine::FullGain };
+	Voice (rE, 0);
+	rE.KeysTogether (Keys, 2);
+	Run (rE, 40, 0, Peaks);
+	Check (Peaks[0] > 0.001f && Peaks[1] > 0.001f, "keys together, on a synth new to the TG");
+
+	printf ("%d failed\n", s_nFailed);
+	return s_nFailed != 0;
+}

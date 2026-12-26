@@ -31,9 +31,16 @@
 --                                nil: none. The script's: it goes with it
 --   each true, or nil and why
 --
+--   synth.synths()               the synths there are (cores.lua): { { name = "pad", label = "Pad" }, ... }
+--   synth.synth(tg)              the one a TG plays, by name
+--   synth.play_synth(tg, name)   the TG plays another from now on: with the voice it had there, if this
+--                                performance has had one, else its first. Its notes end. The setting synth
+--                                ("tg2.synth") does this too, where there is more than one
+--
 -- What a voice is, how it is read and changed, and the banks, are synthcore.lua's: it adds
--- its functions to this module (voice_get, voice_set, voice_name, bank_valid, ...), and the
--- synth core its own (the DX7's: dx7voice.lua).
+-- its functions to this module (voice_get, voice_set, voice_name, bank_valid, ...), and each
+-- synth core its own (the DX7's: dx7voice.lua). With more than one they are those of the synth
+-- the TG plays (cores.lua); one that does not take a TG takes it last: bank_name(bank, tg).
 --
 -- What a TG's file has that is not understood (kept.lua; perffile.parse's lists), for
 -- a save to put back:
@@ -45,7 +52,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local trace = require "trace"
-local core = require "synthcore"
+local cores = require "cores"
 local curves = require "curves"
 local fault = require "fault"
 local hooks = require "hooks"
@@ -90,7 +97,7 @@ local dump_device = "ttyS1"             -- midi.voice_dump_device
 local engine_buf = ffi.new("char[512]")
 
 local clamp = util.clamp
-local core_voice                -- (below: core.voice)
+local core_voice                -- (below: cores.voice)
 
 local function whole(v)                 -- the nearest whole number (0 if not a number, or NaN)
   v = tonumber(v)
@@ -126,6 +133,7 @@ end
 
 function M.start(cfg)
   M.configure(cfg)
+  cores.start()
   init_state()
   core_voice.start(cfg)
 end
@@ -277,9 +285,61 @@ local function set_channel(tg, ch)
 end
 
 ---------------------------------------------------------------------------
--- The voices: the core's functions, put in M (core.lua)
+-- The voices: the cores' functions, put in M (cores.lua)
 
-core_voice = core.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole })
+core_voice = cores.voice(M, { state = state, changed = changed, no_tg = no_tg, whole = whole })
+
+function M.synths()
+  local list = {}
+  for i, c in ipairs(cores.list) do list[i] = { name = c.Name, label = c.Label } end
+  return list
+end
+function M.synth(tg) return cores.of(tg).Name end
+
+-- A TG's bank and voice on the synths it does not play now, for one it goes back to
+local places = {}               -- [core] = { [tg] = { bank, voice, voice_kept } }
+for _, c in ipairs(cores.list) do places[c] = {} end
+
+function M.play_synth(tg, name)
+  local c, s = cores.by[name], state(tg)
+  if not c then return nil, ("no synth %s in this kernel"):format(tostring(name)) end
+  if not s then return no_tg(tg) end
+  local was = cores.of(tg)
+  if c == was then return true end
+  M.settle(tg)
+  local place = { s.bank, s.voice, s.voice_kept }
+  local ok, why = cores.put(tg, c)
+  if not ok then return nil, why end
+  places[was][tg] = place
+  -- (what the file had for this one while another played is no more what plays)
+  for _, e in ipairs(s.kept or {}) do
+    if e.path[1] == "core" and type(e.raw) == "table" then
+      e.raw = util.copy(e.raw)
+      e.raw[name == "dexed" and "." or name], e.raw[name] = nil, nil
+    end
+  end
+  local back = places[c][tg]
+  if back and c.resume(tg) then s.bank, s.voice, s.voice_kept = back[1], back[2], back[3]
+  else
+    s.bank, s.voice_kept = 1, nil
+    M.voice_drop(tg)
+    M.voice_select(tg, 1)
+  end
+  M.display_changed()
+  return true
+end
+
+-- As a performance is loaded: what was on the others is of the one before, and the voice comes next
+function M.load_synth(tg, name)
+  M.voice_drop(tg)
+  for _, c in ipairs(cores.list) do
+    places[c][tg] = nil
+    if c ~= cores.of(tg) then c.forget(tg) end
+  end
+  local ok, why = cores.put(tg, cores.by[name] or cores.first)
+  M.voice_drop(tg)                      -- (nor is what that one had)
+  return ok, why
+end
 
 -- (see the top; the state's voice_kept is the core's to end, as it loads a voice)
 function M.keep(tg, in_settings, in_voice)
@@ -337,10 +397,10 @@ end
 -- A TG's voice bank: only a bank that is loaded. True, or nil and why
 local function bank_select(tg, bank)
   trace.write("synth", "bank tg=%d bank=%d", tg, whole(bank))
-  bank = clamp(whole(bank), 1, core.MaxBank)
+  bank = clamp(whole(bank), 1, cores.of(tg).MaxBank)
   local s = state(tg)
   if not s then return no_tg(tg) end
-  if not M.bank_valid(bank) then return nil, ("bank %d: not on the card"):format(bank) end
+  if not M.bank_valid(bank, tg) then return nil, ("bank %d: not on the card"):format(bank) end
   s.bank = bank
   changed()
   return true
@@ -387,10 +447,10 @@ local function program_change(tg, program)
   local offset = 0
   if expand_pc then
     program = clamp(program, 0, 127)
-    offset = math.floor(program / core.PerBank)
-    program = program % core.PerBank
+    offset = math.floor(program / cores.of(tg).PerBank)
+    program = program % cores.of(tg).PerBank
   else
-    program = clamp(program, 0, core.PerBank - 1)
+    program = clamp(program, 0, cores.of(tg).PerBank - 1)
   end
   voice_select(tg, program + 1, offset)
 end
@@ -402,7 +462,7 @@ M.program_change = program_change
 function M.voice_select(tg, n)
   if not tgs[tg] then return end
   trace.write("synth", "voice tg=%d voice=%d", tg, whole(n))
-  voice_select(tg, clamp(whole(n), 1, core.PerBank))
+  voice_select(tg, clamp(whole(n), 1, cores.of(tg).PerBank))
 end
 
 -- The master volume, 0-127 as the settings have it (sound.master_volume;
@@ -572,7 +632,7 @@ end
 -- The TG settings by their path in a performance file (perf.tg_schema), in
 -- the file's form: M.set, M.get, and performance.lua's load and save.
 --
--- M.Bindings, in perf.tg_schema's order: { path, ..., set = fn(tg, value,
+-- M.bindings(tg), in the order of the schema of its synth: { path, ..., set = fn(tg, value,
 -- ...) (nil and why if it was not set), get = fn(tg, state) -> value, ... }. A setting with an engine
 -- parameter of its name (core/tgparam.h) is bound to it; the others are
 -- bound here (Special), and a binding of several settings sets them
@@ -611,6 +671,7 @@ local function engine(name)
 end
 
 local Special = {
+  { "synth", set = call "play_synth", get = function(tg) return cores.of(tg).Name end },
   { "bank", set = call "bank_select", get = kept "bank" },
   { "voice", set = call "voice_select", get = kept "voice" },
   { "channel", set = set_channel, get = kept "channel" },
@@ -649,31 +710,37 @@ do
   Special[#Special + 1] = b
 end
 
-M.Bindings = {}
-local binding_of = {}           -- [path] = { binding, index }
+local bindings = {}             -- [core] = its list
+local binding_of = {}           -- [core] = { [path] = { binding, index } }
 do
-  local special = {}
-  for _, b in ipairs(Special) do special[b[1]] = b end
-  for _, b in ipairs(core_voice.bindings) do special[b[1]] = b end
-  for _, row in ipairs(perf.tg_schema) do
-    local path = row[1]
-    local b = special[path]
-    if not b and not binding_of[path] then
-      assert(M.params[path], "performance setting with no binding: " .. path)
-      b = engine(path)
+  local host = {}
+  for _, b in ipairs(Special) do host[b[1]] = b end
+  for _, core in ipairs(cores.list) do
+    local special, list, of = setmetatable({}, { __index = host }), {}, {}
+    for _, b in ipairs(core_voice.bindings) do if b.core == core then special[b[1]] = b end end
+    for _, row in ipairs(perf.schemas[core]) do
+      local path = row[1]
+      local b = special[path]
+      if not b and not of[path] then
+        assert(M.params[path], "performance setting with no binding: " .. path)
+        b = engine(path)
+        host[path] = b
+      end
+      if b then
+        list[#list + 1] = b
+        for i, p in ipairs(b) do of[p] = { b, i } end
+      end
     end
-    if b then
-      M.Bindings[#M.Bindings + 1] = b
-      for i, p in ipairs(b) do binding_of[p] = { b, i } end
-    end
+    bindings[core], binding_of[core] = list, of
   end
 end
+function M.bindings(tg) return bindings[cores.of(tg)] end
 
 function reset_tgs()
   for tg = 1, native.md_tg_max() do
-    for _, b in ipairs(M.Bindings) do
+    for _, b in ipairs(M.bindings(tg)) do
       local values = {}
-      for i, path in ipairs(b) do values[i] = perf.by_path[path][3] end
+      for i, path in ipairs(b) do values[i] = perf.row(tg, path)[3] end
       b.set(tg, unpack(values, 1, #b))
     end
     tgs[tg].kept = nil
@@ -687,9 +754,13 @@ end
 -- (not a setting, not a value of it, a bank that is not on the card, or the TG
 -- is not playing).
 function M.set(tg, path, v)
-  local e = binding_of[path]
-  if not e then return nil, tostring(path) .. " is not a TG setting" end
-  local value = perf.check(path, v)
+  local core = cores.of(tg)
+  local e = binding_of[core][path]
+  if not e then
+    if not perf.by_path[path] then return nil, tostring(path) .. " is not a TG setting" end
+    return nil, ("TG%s plays %s, which has no %s"):format(tostring(tg), core.Label, path)
+  end
+  local value = perf.check(perf.row(tg, path), v)
   if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
   local s = state(tg)
   if not s then return nil, ("TG%s is not playing"):format(tostring(tg)) end
@@ -712,7 +783,7 @@ end
 -- A TG setting by its path, as a performance file has it; nil for a path
 -- that is not one
 function M.get(tg, path)
-  local e, s = binding_of[path], tgs[tg]
+  local e, s = binding_of[cores.of(tg)][path], tgs[tg]
   if not e or not s then return nil end
   return (select(e[2], e[1].get(tg, s)))
 end

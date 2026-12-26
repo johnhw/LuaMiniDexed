@@ -29,7 +29,7 @@
 local json = require "json"
 local util = require "util"
 local perf = require "perffile"
-local core = require "synthcore"
+local cores = require "cores"
 local keep = require "kept"
 -- Patch is required where used: the host tools load this module, and the
 -- boot does not load patch.
@@ -96,8 +96,9 @@ function M.tg(tg)
   tg = perf.whole_voice(tg)
   local out = json.object({})
   local kept = tg.voice_kept or {}
+  local core = cores.of_file(tg)
   local voice = core.json_voice(tg)
-  for _, s in ipairs(perf.tg_schema) do
+  for _, s in ipairs(perf.schema_of(tg)) do
     local v = perf.lookup(tg, s[1])
     if v ~= nil and not util.same(v, s[3]) and not (voice and perf.VoicePaths[s[1]]) then
       perf.put(out, s[1], v)

@@ -56,7 +56,7 @@ BRANCH below: now `main`):
         DAC together, with no dropouts. (lua-1.5: what needs a PC keyboard, the
         menus, the console and the paging, and the monitor's sound were not checked,
         for want of a keyboard and speakers there.)
-   **Every synth core**, in QEMU: `for c in dexed square sid sampler pad; do SYNTH_CORE=$c tests/run-core.sh; done`
+   **Every synth core**, in QEMU: `for c in dexed square sid sampler pad "dexed pad sid sampler square"; do SYNTH_CORE=$c tests/run-core.sh; done`
    ([`src/cores/README.md`](../src/cores/README.md)). None may say `FAILED`. A core that is a `draft` is promised nothing but this; one that is released
    (no longer a draft) also needs, on the Pi, [`chunkbench.lua`](../tests/hw/chunkbench.lua), [`notelag.lua`](../tests/hw/notelag.lua) and the notes under the CPU guard, and its voices heard.
 4. **Every Pi model builds:** `tools/build-hw-all.sh ~/build/MiniDexed` (after syncing the

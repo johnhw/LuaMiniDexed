@@ -109,7 +109,7 @@ local Kinds = {
 }
 
 -- A parameter's label (core.lua)
-local _, described = require("corespec").params(require("synthcore").spec.voice)
+local _, described = require("corespec").params(require("cores").first.spec.voice)
 local function label(name) return (described[name] or described["op1." .. name]).row.label end
 
 local function voice_field(row, default_of)

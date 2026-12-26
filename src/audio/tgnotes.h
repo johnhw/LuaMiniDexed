@@ -25,7 +25,7 @@
 #include <stdio.h>
 
 // What a synth core whose TG plays a number of notes, each by itself, may derive its
-// CToneGenerator from in place of CTGBase (cores/README.md): which note a key takes, the
+// CToneGenerator from in place of CTGBase (cores/api.md): which note a key takes, the
 // pedals, mono and its held keys, glides, the bend, detune, tunings, each note's own
 // gain and pitch, what the wheel, foot, breath and pressure give, and all that is asked
 // about the notes. The core has the sound:
@@ -46,7 +46,7 @@
 // (a panic, fewer voices) has a gain of 0 and one block more, NoteEnding, and is then ended here.
 //
 // It says uses = { "pitch_bend", "portamento", "mono", "detune",
-// "tuning", "sustain", "sostenuto", "hold", "note_gain", "note_pitch" } in its core.lua.
+// "tuning", "sustain", "sostenuto", "hold", "note_gain", "note_pitch" } in its description.
 template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes>
 class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams>
 {
@@ -274,7 +274,7 @@ protected:
 	static float Hz (float fPitch)	{ return 8.1757989f * exp2f (fPitch * (1.0f / 12.0f)); }
 
 	// What the wheel, foot, breath and pressure together give of one of the three things
-	// that they may move, 0 to 1 (core.lua's controllers: which the core has)
+	// that they may move, 0 to 1 (the description's controllers: which the core has)
 	enum { SourcePitch = 1, SourceAmplitude, SourceEGBias };
 	float Sourced (unsigned nWhat) const
 	{

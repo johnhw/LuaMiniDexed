@@ -21,11 +21,14 @@
 -- "tg1.voice.osc2.width". A row of the matrix is of a kind of its own: "lfo", "eg" or "route"
 -- (mod.route1: as modmatrix.lua has one, a table; false for none, and to take it out), and
 --   "mod": { "sources": [ "mod_wheel", ... ], "shapes": [ "sine", ... ] }
--- has what else they may name. The others' names are
+-- has what else they may name. With more than one synth core, "synths" has each as "core" has the
+-- first, and a group with a "synth" is of the TGs that play that one: what they have now is
+-- the choice "tg1.synth". The others' names are
 -- targets.lua's, so a script's and OSC's too.
 --
 -- The voices of a bank (GET, what 2, and the bank's number): { "bank": 3, "name": "Leads",
--- "voices": [ "Saw", ... ], "banks": [ [1, "Factory"], ... ] } (banks: every one there is)
+-- "voices": [ "Saw", ... ], "banks": [ [1, "Factory"], ... ] } (banks: every one there is). A synth's
+-- place in synths, from 1, as one byte more: that one's
 --
 -- A request (ASK) is one of these, and its answer:
 --   { "get": [ "tg1.volume", ... ] }           up to M.MostPaths
@@ -49,14 +52,14 @@
 --   { "error": "why" }        for what is not a request
 --
 --   remote.description()      the description, as a table
---   remote.bank(n)            the voices of bank n, as a table; nil: no such bank
+--   remote.bank(n [, i])      the voices of bank n (of the i-th synth), as a table; nil: no such bank
 --   remote.ask(device, cable, number, text)   a request (scripts.lua): nil, or a status
 --                             of scripts.Status by its name if it is not taken
 --   remote.reset()            every watch ended
 
 local ffi = require "ffi"
 local config = require "config"
-local core = require "synthcore"
+local cores = require "cores"
 local fx = require "fx"
 local hooks = require "hooks"
 local json = require "json"
@@ -88,7 +91,7 @@ M.PerStep = 32                  -- and how many of them (a Pi 4: 3 us each)
 ---------------------------------------------------------------------------
 -- What there is
 
--- What a core must obey (its core.lua's uses) for a TG's setting to do something
+-- What a core must obey (its description's uses) for a TG's setting to do something
 local Needs = { detune = "detune", pitch_bend = "pitch_bend", portamento = "portamento", mono = "mono" }
 for _, name in ipairs(perf.Controllers) do
   Needs[name], Needs["response." .. name] = "controllers", "controllers"
@@ -96,13 +99,13 @@ end
 
 local function voice_row(row)
   if spec_of.own(row, "hide") then return nil end
-  return { path = row[1], label = core.label { row = row }, kind = row[2], default = row.each or row[3],
+  return { path = row[1], label = cores.first.label { row = row }, kind = row[2], default = row.each or row[3],
            min = spec_of.own(row, "min"), max = spec_of.own(row, "max"), step = spec_of.own(row, "step"),
            init = spec_of.own(row, "init"), unit = row.unit, choices = row.choices, list = row.list,
            size = row.size, doc = row.doc }
 end
 
-local function voice_groups(add)
+local function voice_groups(add, core)
   local spec = core.spec
   local plain = add { of = "voice", name = "", label = "Voice", prefix = "tg{tg}.voice." }
   for _, row in ipairs(spec.voice) do
@@ -119,10 +122,14 @@ local function voice_groups(add)
 end
 
 -- What only a route moves: the wheel, and the core's (a level moved from the voice's)
-local function moved_groups(add)
-  local rows = add({ of = "moved", name = "", label = "TG", prefix = "tg{tg}." }).rows
-  rows[1] = { path = "pitch_bend", kind = "real", min = -1, max = 1, label = "Pitch Bend" }
+local function wheel_group(add)
+  add({ of = "moved", name = "", label = "TG", prefix = "tg{tg}." }).rows[1] = {
+    path = "pitch_bend", kind = "real", min = -1, max = 1, label = "Pitch Bend" }
+end
+local function moved_groups(add, core)
+  local rows
   for _, x in ipairs(core.Live) do
+    if not x.group and not rows then rows = add({ of = "moved", name = "", label = "TG", prefix = "tg{tg}." }).rows end
     local into = x.group and add({ of = "moved", name = x.group, label = fx.label(x.group) .. (x.count and " {n}" or ""),
       count = x.count, prefix = "tg{tg}." .. x.group .. (x.count and "{n}." or ".") }).rows or rows
     for _, row in ipairs(x.group and x or { x }) do
@@ -155,12 +162,14 @@ end
 local function mark_fixed(g)
   if g.of == "moved" or g.of == "mod" then return end
   for _, row in ipairs(g.rows) do
-    local t = targets.find((g.prefix .. row.path):gsub("{tg}", "1"):gsub("{n}", "1"))
+    local t = targets.find((g.prefix .. row.path):gsub("^tg{tg}%.", ""):gsub("{n}", "1"))
+    t = t and t.variants and t.variants[g.synth and cores.by[g.synth] or cores.first] or t
     if row.kind ~= "string" and not (t and modmatrix.movable(t)) then row.fixed = true end
   end
 end
 
-local function tg_groups(add)
+-- own: what is the core's alone; or not: what every TG has
+local function tg_groups(add, core, own)
   -- (a label is the TG menu's own for it; an item of a menu within has one that needs its menu's
   -- name, "Low", and a switch's may name both its ends, "Poly/Mono": then its name in words)
   local labels, groups = {}, {}
@@ -170,14 +179,17 @@ local function tg_groups(add)
   local function into(name)
     if not groups[name] then
       groups[name] = add { of = "tg", name = name, prefix = "tg{tg}." .. (name == "" and "" or name .. "."),
-                           label = name == "" and "TG" or name == core.Name and core.spec.label or fx.label(name) }
+                           label = name == "" and "TG" or name == core.Name and core.Label or fx.label(name) }
     end
     return groups[name].rows
   end
-  local rows = into ""
-  rows[1] = { path = "voice_name", kind = "string", default = "", size = core.NameSize, label = "Voice Name" }
-  for _, row in ipairs(perf.tg_schema) do
+  local schema, rows = perf.schemas[core], into ""
+  if own ~= false then
+    rows[1] = { path = "voice_name", kind = "string", default = "", size = core.NameSize, label = "Voice Name" }
+  end
+  for _, row in ipairs(schema) do
     local name, kind = row[1], row[2]
+    if own ~= nil and own ~= (schema.mine[name] == true) then goto continue end
     local group, last = name:match("^(.-)%.([^.]+)$")
     group, last = group or "", last or name
     local need = Needs[name] or Needs[group]
@@ -200,6 +212,7 @@ local function tg_groups(add)
       rows[#rows + 1] = { path = last, label = label or fx.label(last), kind = kind, default = row[3],
         min = row.min, max = row.max, choices = choices, doc = row.doc }
     end
+    ::continue::
   end
 end
 
@@ -227,39 +240,56 @@ local function groups()
     list[#list + 1] = g
     return g
   end
-  voice_groups(add)
-  tg_groups(add)
+  -- (one synth: what is its own is among the rest. More: apart, each group with whose it is)
+  local function each(fn, ...)
+    for _, core in ipairs(cores.list) do
+      fn(function(g)
+        g.synth = cores.several and core.Name or nil
+        return add(g)
+      end, core, ...)
+    end
+  end
+  each(voice_groups)
+  if cores.several then
+    tg_groups(add, cores.first, false)
+    each(tg_groups, true)
+  else tg_groups(add, cores.first) end
   effect_groups(add)
   local row = config.row("sound.master_volume")
   add({ of = "host", name = "", label = "Master", prefix = "" }).rows[1] = { path = "master_volume",
     label = "Volume", kind = "number", default = row[3], min = row.min, max = row.max }
   matrix_groups(add)
-  moved_groups(add)
+  wheel_group(add)
+  each(moved_groups)
   for _, g in ipairs(list) do mark_fixed(g) end
   return list
 end
 
 function M.description()
-  local spec = core.spec
-  local lists = {}
-  for _, p in ipairs((spec_of.params(spec.voice))) do
-    local list = p.row.list
-    if list and not lists[list] then lists[list] = core.names(list) end
+  local lists, synths = {}, {}
+  for i, core in ipairs(cores.list) do
+    for _, p in ipairs((spec_of.params(core.spec.voice))) do
+      local list = p.row.list
+      if list and not lists[list] then lists[list] = core.names(list) end
+    end
+    synths[i] = { name = core.Name, label = core.Label, draft = core.spec.draft, per_bank = core.PerBank }
   end
   local built, build = pcall(require, "buildinfo")      -- (made at build time)
   return { format = "minidexed", kind = "description", version = 1,
-    core = { name = spec.name, label = spec.label, draft = spec.draft, per_bank = core.PerBank },
+    core = synths[1], synths = cores.several and synths or nil,
     build = built and build.describe or nil, tgs = synth.tg_count(),
     mod = { sources = modmatrix.source_names(), shapes = modmatrix.Shapes }, groups = groups(), lists = json.object(lists) }
 end
 
 local function trimmed(name) return (name:gsub("%s+$", "")) end
 
-function M.bank(n)
-  if not synth.bank_valid(n) then return nil end
-  local out = { bank = n, name = synth.bank_name(n), voices = {}, banks = {} }
-  for i = 1, core.PerBank do out.voices[i] = trimmed(synth.bank_voice_name(n, i)) end
-  for i, b in ipairs(synth.bank_numbers()) do out.banks[i] = { b, synth.bank_name(b) } end
+function M.bank(n, number)
+  local core = cores.list[number or 1]
+  local of = core and core.functions
+  if not of or not of.bank_valid(n) then return nil end
+  local out = { bank = n, name = of.bank_name(n), voices = {}, banks = {} }
+  for i = 1, core.PerBank do out.voices[i] = trimmed(of.bank_voice_name(n, i)) end
+  for i, b in ipairs(of.bank_numbers()) do out.banks[i] = { b, of.bank_name(b) } end
   return out
 end
 
@@ -319,7 +349,7 @@ local function place(name)
   end
   local t, why = targets.find(name)
   if not t then return { why = why } end                -- (not kept: a script's wave may come)
-  if not (Asked[t.kind] or name == "master_volume") or core.VoiceKeys[name] then
+  if not (Asked[t.kind] or name == "master_volume") or perf.VoicePaths[name] and name ~= "bank" and name ~= "voice" then
     return { why = name .. ": not one that is asked for over MIDI" }
   end
   at = { name = name, t = t, group = name:match("^(.-)[^.]*$") }
@@ -337,22 +367,26 @@ local function find(path)
   if tg and not at.t.per_tg then return nil, ("no TG has it: %s"):format(name) end
   tg = tonumber(tg)
   if tg and (tg < 1 or tg > synth.tg_count()) then return nil, ("TG%d is not playing"):format(tg) end
+  local there, why = targets.at(at.t, tg)
+  if not there then return nil, why end
   return at, tg
 end
 
 -- Its value as a file has it, and as its target's get gives it
 local function value(at, tg)
-  local n = modmatrix.setting(at.t, tg)
-  if n == nil then n = at.t.get(tg) end
-  return targets.value(at.t, tg, n), n
+  local t = targets.at(at.t, tg)
+  if not t then return nil end          -- (the TG plays another synth by now)
+  local n = modmatrix.setting(t, tg)
+  if n == nil then n = t.get(tg) end
+  return targets.value(t, tg, n), n
 end
 
 -- How value v (n: as get gives it) shows: its text, if that is not v's own, and its range, if
 -- it is not the description's
 local getters = {}                      -- [tg][a part's prefix] = layout.part_getter's
 local function look(at, tg, v, n)
-  local t = at.t
-  local p = t.kind and layout.range_of(t)
+  local t = targets.at(at.t, tg)
+  local p = t and t.kind and layout.range_of(t)
   if not p then return nil end
   local get
   if t.part then
@@ -401,6 +435,7 @@ end
 -- What is watched: values looked at in turn, and told if they are not as last told
 
 local watches = {}                      -- [link's key] = a watch
+local begin, others                     -- (below)
 local task                              -- sched's, while there is one
 
 -- What a value last told looked like (its text, its range), as one text
@@ -451,6 +486,10 @@ local function step()
     return false                        -- (sched: no more)
   end
   if performance.busy() then return end -- (told as it is, once it is loaded)
+  if others then
+    others = false
+    for key, w in pairs(watches) do if not begin(w) then watches[key] = nil end end
+  end
   local now = sched.now()
   for key, w in pairs(watches) do
     if now >= w.ends then watches[key] = nil
@@ -488,7 +527,8 @@ local function expand(w, asked)
   if wide[1] == nil then return seen end
   for _, g in ipairs(groups()) do
     for tg = 1, g.prefix:find("{tg}", 1, true) and synth.tg_count() or 1 do
-      for n = 1, g.of == "moved" and 0 or g.count or 1 do
+      local theirs = not g.synth or g.synth == synth.synth(tg)
+      for n = 1, (g.of == "moved" or not theirs) and 0 or g.count or 1 do
         local prefix = g.prefix:gsub("{tg}", tg):gsub("{n}", n)
         for _, pattern in ipairs(wide) do
           -- (one within the other: all of the group's, or some)
@@ -508,6 +548,18 @@ local function expand(w, asked)
   return seen
 end
 
+-- A watch's values, all to be told; nil and why
+function begin(w)
+  w.paths, w.places, w.tgs, w.groups = {}, {}, {}, {}   -- the values, each at its number
+  w.last, w.looks = {}, {}                              -- and as last told
+  w.dirty, w.round, w.at = {}, 0, 0
+  local why
+  w.index, why = expand(w, w.asked)
+  return w.index, why
+end
+-- (a TG plays another synth: what all that begins with "tg2." is, is another)
+cores.on_change(function() others = next(watches) ~= nil end)
+
 local Requests = {}
 
 function Requests.watch(link, number, request, text)
@@ -515,13 +567,9 @@ function Requests.watch(link, number, request, text)
   local seconds = util.clamp(tonumber(request.seconds) or 10, 1, 60)
   local w = watches[link.key]
   if not (w and w.request == text) then
-    w = { link = link, request = text, text = request.text == true, next = 0,
-          paths = {}, places = {}, tgs = {}, groups = {},       -- the values, each at its number
-          last = {}, looks = {},                                -- and as last told
-          dirty = {}, round = 0, at = 0 }
-    local why
-    w.index, why = expand(w, request.watch)
-    if not w.index then return { error = why } end
+    w = { link = link, request = text, asked = request.watch, text = request.text == true, next = 0 }
+    local ok, why = begin(w)
+    if not ok then return { error = why } end
   end
   w.number, w.ends = number, sched.now() + seconds * 1e6
   watches[link.key] = #w.paths > 0 and w or nil
@@ -584,7 +632,7 @@ function Requests.set(link, _, request)
     local at, tg = find(path)
     local ok, why, x = nil, tg, nil
     if at then
-      x, why = targets.from_file(at.t, v)
+      x, why = targets.from_file(targets.at(at.t, tg), v)
       if x ~= nil then
         if at.set then ok, why = at.set(tg, x) else ok, why = menu.put(path, x) end
       end

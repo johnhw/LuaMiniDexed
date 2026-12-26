@@ -14,7 +14,8 @@
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
 cd "$SRC" || exit 1
-INC="-I$REPO/tests/host/sampler/inc -I$REPO/tests/host/tgqueue/inc -Icores/pad -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport"
+need_cores pad
+INC="-I$REPO/tests/host/sampler/inc -I$REPO/tests/host/tgqueue/inc -Icores/pad -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
 SAN="-fsanitize=undefined,address -fno-sanitize-recover=all"
 [ -z "$RENDER$FIND" ] || SAN=
 # shellcheck disable=SC2086
@@ -26,7 +27,7 @@ NAMES=$("$OUT/pad-test" names)
 if [ -n "$RENDER" ]; then
 	"$LUAJIT" - "$NAMES" <<'LUA' | "$OUT/pad-test" play | {
 	package.path = "lua/?.lua;cores/pad/lua/?.lua;" .. package.path
-	local spec, S = require "core", require "corespec"
+	local spec, S = require "pad", require "corespec"
 	local _, by = S.params(spec.voice)
 	local function number(path, voice)
 		local x = voice.values[path]

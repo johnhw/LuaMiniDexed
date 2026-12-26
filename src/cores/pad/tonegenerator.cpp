@@ -27,6 +27,9 @@
 #include <arm_neon.h>
 #endif
 
+namespace pad
+{
+
 static const float NoteLevel = 0.36f;		// a table's full scale: a note's mean is then about -24 dB
 static const float WheelSemitones = 0.5f;	// the controllers' vibrato, at the most
 static const float WheelCutoff = 48;		// and what they add to the cutoff, semitones
@@ -424,4 +427,8 @@ unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 	const CWave *pWave = m_pWave;		// (core 0's own to change)
 	return snprintf (pBuffer, nSize, "pad wave %u of %.2f Hz, cutoff %g", (unsigned) Param (ParamWave, 0, CWave::MaxWaves),
 			 (double) pWave->GetPitch (), (double) m_Param[ParamCutoff]);
+}
+
+SYNTH_CORE (pad)
+
 }

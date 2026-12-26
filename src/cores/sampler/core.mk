@@ -4,7 +4,7 @@
 
 TSF_DIR = ../TinySoundFont
 
-OBJS += $(addprefix $(CORE_DIR)/,tonegenerator.o font.o builtin.o coreapi.o)
+OBJS += $(addprefix cores/sampler/,tonegenerator.o font.o builtin.o coreapi.o)
 
 # MiniDexed's changes to TinySoundFont (patches/tsf-*.diff), applied in this order when
 # make starts (notes/upstream_patches.md)
@@ -14,12 +14,12 @@ ifneq ($(TSF_PATCHED),yes)
 $(error TinySoundFont: patches/tsf-*.diff do not apply (is the submodule there? git submodule update --init TinySoundFont))
 endif
 INCLUDE += -I $(TSF_DIR)
-$(CORE_DIR)/tonegenerator.o $(CORE_DIR)/font.o: $(TSF_DIR)/tsf.h
+cores/sampler/tonegenerator.o cores/sampler/font.o: $(TSF_DIR)/tsf.h
 
 # The soundfont in the kernel
-DEFINE += -DBUILTIN_FONT='"$(CORE_DIR)/builtin.sf2"'
-$(CORE_DIR)/builtin.sf2: $(CORE_DIR)/builtin.py
+DEFINE += -DBUILTIN_FONT='"cores/sampler/builtin.sf2"'
+cores/sampler/builtin.sf2: cores/sampler/builtin.py
 	@echo "  MAKE  $@"
 	@python3 $< $@
-$(CORE_DIR)/builtin.o $(CORE_DIR)/builtin.d: $(CORE_DIR)/builtin.sf2
-EXTRACLEAN += $(CORE_DIR)/builtin.sf2
+cores/sampler/builtin.o cores/sampler/builtin.d: cores/sampler/builtin.sf2
+EXTRACLEAN += cores/sampler/builtin.sf2

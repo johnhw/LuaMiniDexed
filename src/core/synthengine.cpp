@@ -33,6 +33,8 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	m_nPolyphony (nPolyphony),
 	m_nSampleRate (nSampleRate),
 	m_nVoices (CConfig::MaxNotes),
+	m_nEngineType (nEngineType),
+	m_nOversampling (nOversampling),
 	m_nTuneOffset (0),
 	nMasterVolume (1.0f),
 	m_fMasterVolumeApplied (1.0f),
@@ -50,11 +52,9 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		m_nToneGenerators = CConfig::AllToneGenerators;
 	}
 
-	// Each TG has voices for the most notes (the synth core's MaxVoices; a voice
+	// Each TG has voices for the most notes (its core's nMaxVoices; a voice
 	// that does not play costs no time) and plays engine.polyphony of them,
 	// or its own polyphony setting (TGParamPolyphony), if it has as many
-	static_assert (   CToneGenerator::MaxVoices >= 1
-		       && CToneGenerator::MaxVoices <= CConfig::MaxNotes, "a TG's voices");
 	static_assert (CConfig::MaxNotes == 64, "tgparam.h's polyphony range");
 	if (m_nPolyphony < 1 || m_nPolyphony > CConfig::MaxNotes)
 	{
@@ -75,26 +75,28 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 		memset (m_nKeyPitch[i], -1, sizeof m_nKeyPitch[i]);
 
 		m_pTG[i] = 0;
-		if (i < m_nToneGenerators)
-		{
-			m_pTG[i] = new CToneGenerator (CToneGenerator::MaxVoices, nSampleRate, nOversampling,
-						       i, nEngineType);
-			assert (m_pTG[i]);
-			m_pTG[i]->SetVoices ((uint8_t) Voices (0));
-		}
+		m_Played[i] = { 0, false };
 	}
 
 	tg_mixer = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
 
 	// The TGs' output delays, for the longest delay a TG may have
-	unsigned nMaxDelay = (unsigned) ceilf (TGParamInfo[TGParamDelay].nMax
-					       * (float) nSampleRate / 100000.0f);
+	m_nMaxTGDelay = (unsigned) ceilf (TGParamInfo[TGParamDelay].nMax * (float) nSampleRate / 100000.0f);
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
-		for (CDelayLine &rLine : m_TGDelay[nTG]) rLine.Allocate (nMaxDelay);
+		m_TGDelay[nTG][0].Allocate (m_nMaxTGDelay);
 		m_nTGDelay[nTG] = 0;
 		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG] = 0;
 		m_nTGDelayFade[nTG] = 0;
+	}
+
+	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
+	{
+		m_pTG[nTG] = GetSynth (nTG, 0);
+		assert (m_pTG[nTG]);
+		m_pTG[nTG]->SetVoices ((uint8_t) TGVoices (nTG));
+		m_pNext[nTG] = m_pTG[nTG];
+		m_Played[nTG] = { m_pTG[nTG], false };
 	}
 
 	// Every TG parameter's default (tgparam.h) applied, so that the engine
@@ -106,6 +108,54 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 			ApplyTGParam (p, nTG, (float) TGParamInfo[p].nDefault);
 		}
 	}
+}
+
+const TCoreInfo *CSynthEngine::GetCoreInfo (unsigned nCore)
+{
+#define CORE_INFO(name)	&name::Info,
+	static const TCoreInfo *const Cores[] = { SYNTH_CORES (CORE_INFO) };
+#undef CORE_INFO
+	static_assert (sizeof Cores / sizeof *Cores <= MaxCores, "MaxCores");
+	return nCore < sizeof Cores / sizeof *Cores ? Cores[nCore] : 0;
+}
+
+// A TG's synth of a core, made if it has not had one; 0: there is no memory
+CTG *CSynthEngine::GetSynth (unsigned nTG, unsigned nCore)
+{
+	const TCoreInfo &rCore = *GetCoreInfo (nCore);
+	assert (rCore.nMaxVoices >= 1 && rCore.nMaxVoices <= CConfig::MaxNotes);
+	if (m_pSynth[nTG][nCore] == 0)
+	{
+		if (rCore.nChannels == 2 && !m_TGDelay[nTG][1].IsAllocated ()) m_TGDelay[nTG][1].Allocate (m_nMaxTGDelay);
+		m_pSynth[nTG][nCore] = (*rCore.pCreate) (m_nSampleRate, m_nOversampling, nTG, m_nEngineType);
+		if (m_pSynth[nTG][nCore] != 0) m_pSynth[nTG][nCore]->SetInfo (&rCore);
+	}
+	return m_pSynth[nTG][nCore];
+}
+
+bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
+{
+	if (nTG >= m_nToneGenerators || GetCoreInfo (nCore) == 0) return false;
+	if (nCore == m_nCore[nTG]) return true;
+	CTG *pNew = GetSynth (nTG, nCore);
+	if (pNew == 0) return false;
+	TRACE (TraceSynth, "core tg=%u %s", nTG + 1, GetCoreInfo (nCore)->pName);
+
+	m_pTG[nTG]->Control (CTG::ControlPanic, 0);
+	memset (m_nKeyPitch[nTG], -1, sizeof m_nKeyPitch[nTG]);
+	m_Curves.StopCores (nTG);
+	for (unsigned n = 0; n < pNew->GetInfo ()->nVoiceParams; n++) pNew->MoveVoiceParam (n, NAN);
+	for (unsigned n = 0; n < pNew->GetInfo ()->nCurveTargets; n++) pNew->ApplyCurveTarget (n, 0.0f);
+	m_nCore[nTG] = nCore;
+	m_pTG[nTG] = pNew;
+	for (unsigned p = 0; p < TGParamCount; p++) ApplyTGParam (p, nTG, (float) m_nTGParam[nTG][p]);
+	for (unsigned i = 0; i < 4; i++) pNew->SetResponse (i, m_bResponse[nTG][i] ? m_Response[nTG][i] : 0);
+	ApplyTuning (nTG);
+	static const unsigned Kept[] = { TGControlSustain, TGControlHold, TGControlModWheel, TGControlBreath,
+					 TGControlFoot, TGControlAftertouch, TGControlRefresh };
+	for (unsigned nControl : Kept) pNew->Control (nControl, m_uchControl[nTG][nControl]);
+	__atomic_store_n (&m_pNext[nTG], pNew, __ATOMIC_RELEASE);	// (it is ready for BeginChunk)
+	return true;
 }
 
 // A change of a TG's output delay crossfades over this many samples
@@ -126,12 +176,20 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
 	{
 		m_bTGReady[nTG] = 0;
+
+		TPlayed &rPlayed = m_Played[nTG];
+		CTG *pTG = __atomic_load_n (&m_pNext[nTG], __ATOMIC_ACQUIRE);
+		rPlayed.bLast = pTG != rPlayed.pTG && !rPlayed.bLast;
+		if (pTG == rPlayed.pTG || rPlayed.bLast) continue;
+		if (pTG->GetInfo ()->nChannels > rPlayed.pTG->GetInfo ()->nChannels) m_TGDelay[nTG][1].Clear ();
+		pTG->SetFrame (m_nNextChunkFrame - nFrames);
+		rPlayed.pTG = pTG;
 	}
 }
 
 void CSynthEngine::RenderShare (unsigned nFrames, bool bMix)
 {
-	unsigned Due[4];		// rendered, to be finished (CToneGenerator::Render)
+	unsigned Due[4];		// rendered, to be finished (CTG::Render)
 	unsigned nDue = 0;
 	while (true)
 	{
@@ -144,9 +202,15 @@ void CSynthEngine::RenderShare (unsigned nFrames, bool bMix)
 		{
 			break;
 		}
-		assert (m_pTG[nTG]);
-		if (m_pTG[nTG]->Render (m_OutputLevel[nTG], nFrames))
+		CTG *pTG = m_Played[nTG].pTG;
+		if (pTG->Render (m_OutputLevel[nTG], nFrames))
 		{
+			// (four together are of one core)
+			if (nDue > 0 && m_Played[Due[0]].pTG->GetInfo () != pTG->GetInfo ())
+			{
+				FinishTGs (Due, nDue, nFrames, true);
+				nDue = 0;
+			}
 			Due[nDue++] = nTG;
 			if (nDue == 4)
 			{
@@ -185,43 +249,45 @@ void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFr
 {
 	if (bFinish && nCount == 4)
 	{
-		CToneGenerator *pFour[4];
+		CTG *pFour[4];
 		float *pBuffer[4];
 		for (unsigned k = 0; k < 4; k++)
 		{
-			pFour[k] = m_pTG[pTG[k]];
+			pFour[k] = m_Played[pTG[k]].pTG;
 			pBuffer[k] = m_OutputLevel[pTG[k]];
 		}
-		CToneGenerator::FinishFour (pFour, pBuffer, nFrames);
+		(*pFour[0]->GetInfo ()->pFinishFour) (pFour, pBuffer, nFrames);
 	}
 	else if (bFinish)
 	{
 		for (unsigned k = 0; k < nCount; k++)
 		{
-			m_pTG[pTG[k]]->FinishChunk (m_OutputLevel[pTG[k]], nFrames);
+			m_Played[pTG[k]].pTG->FinishChunk (m_OutputLevel[pTG[k]], nFrames);
 		}
 	}
 
 	for (unsigned k = 0; k < nCount; k++)
 	{
+		CTG *pSynth = m_Played[pTG[k]].pTG;
+		const unsigned nChannels = pSynth->GetInfo ()->nChannels;
 		// A sample that is no number, or beyond any sound: the TG's filter
 		// (its drive, its compressor) has it in its state, and keeps it. It
 		// would silence every TG, through the effects, for good. The TG
 		// alone from silence instead.
 		bool bSound = true;
-		for (unsigned c = 1; c <= Channels; c++)
+		for (unsigned c = 1; c <= nChannels; c++)
 		{
 			if (!(fabsf (m_OutputLevel[pTG[k]][c * nFrames - 1]) < MaxSample)) bSound = false;
 		}
 		if (!bSound)
 		{
-			memset (m_OutputLevel[pTG[k]], 0, Channels * nFrames * sizeof (float));
-			m_pTG[pTG[k]]->ClearSound ();
+			memset (m_OutputLevel[pTG[k]], 0, nChannels * nFrames * sizeof (float));
+			pSynth->ClearSound ();
 			__atomic_fetch_add (&m_nNotFinite, 1, __ATOMIC_RELAXED);
 		}
 
 		DelayTG (pTG[k], m_OutputLevel[pTG[k]], nFrames);
-		m_fTGPeak[pTG[k]] = Peak (m_OutputLevel[pTG[k]], Channels * nFrames);
+		m_fTGPeak[pTG[k]] = Peak (m_OutputLevel[pTG[k]], nChannels * nFrames);
 		// (its samples written before the flag is seen)
 		__atomic_store_n (&m_bTGReady[pTG[k]], 1, __ATOMIC_RELEASE);
 	}
@@ -247,7 +313,7 @@ bool CSynthEngine::MixReady (bool bWait)
 			}
 			continue;
 		}
-		float *pLeft = m_OutputLevel[nTG], *pRight = pLeft + (Channels - 1) * m_nFramesToProcess;
+		float *pLeft = m_OutputLevel[nTG], *pRight = pLeft + (GetChannels (nTG) - 1) * m_nFramesToProcess;
 		tg_mixer->doAddMix (nTG, pLeft, pRight);
 		m_Effects.AddSends (nTG, pLeft, pRight);
 		m_nMixNext++;
@@ -259,8 +325,7 @@ bool CSynthEngine::MixReady (bool bWait)
 void CSynthEngine::RenderTG (unsigned nTG, unsigned nFrames)
 {
 	assert (nTG < m_nToneGenerators);
-	assert (m_pTG[nTG]);
-	bool bDue = m_pTG[nTG]->Render (m_OutputLevel[nTG], nFrames);
+	bool bDue = m_Played[nTG].pTG->Render (m_OutputLevel[nTG], nFrames);
 	FinishTGs (&nTG, 1, nFrames, bDue);
 }
 
@@ -350,7 +415,7 @@ void CSynthEngine::Mix8 (float *pOut, unsigned nFrames)
 void CSynthEngine::ToMono (unsigned nTG, unsigned nFrames)
 {
 	float *p = m_OutputLevel[nTG];
-	for (unsigned i = 0; Channels == 2 && i < nFrames; i++) p[i] = 0.5f * (p[i] + p[nFrames + i]);
+	for (unsigned i = 0; GetChannels (nTG) == 2 && i < nFrames; i++) p[i] = 0.5f * (p[i] + p[nFrames + i]);
 }
 
 void CSynthEngine::MixMono (float *pOut, unsigned nFrames)
@@ -394,7 +459,7 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 // its steps)
 void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 {
-	CToneGenerator *pTG = m_pTG[nTG];
+	CTG *pTG = m_pTG[nTG];
 	assert (pTG);
 	m_fTGApplied[nTG][nParam] = fValue;
 	switch (nParam)
@@ -409,7 +474,7 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 		break;
 	case TGParamReverbSend:	m_Effects.SetSend (CEffects::BusReverb, nTG, fValue / 99.0f);	break;
 	case TGParamDelaySend:	m_Effects.SetSend (CEffects::BusDelay, nTG, fValue / 99.0f);	break;
-	case TGParamPolyphony:	pTG->SetVoices ((uint8_t) Voices ((unsigned) lrintf (fValue)));	break;
+	case TGParamPolyphony:	pTG->SetVoices ((uint8_t) Voices (nTG, (unsigned) lrintf (fValue)));	break;
 	case TGParamDelay:		// hundredths of a ms, to the nearest sample
 		m_nTGDelay[nTG] = (unsigned) lrintf (lrintf (fValue) * (float) m_nSampleRate
 						     / 100000.0f);
@@ -591,6 +656,7 @@ void CSynthEngine::SetResponse (unsigned nTG, unsigned nSource, const uint8_t *p
 			m_Response[nTG][nSource][i] = pTable[i] > 127 ? 127 : pTable[i];
 		}
 	}
+	m_bResponse[nTG][nSource] = pTable != 0;
 	m_pTG[nTG]->SetResponse (nSource, pTable != 0 ? m_Response[nTG][nSource] : 0);
 }
 
@@ -690,6 +756,9 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	{
 		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, 0);
 	}
+	if (nControl == TGControlPanic && nValue == 0)
+		for (unsigned i = TGControlSustain; i <= TGControlHold; i++) m_uchControl[nTG][i] = 0;
+	m_uchControl[nTG][nControl] = nValue > 255 ? 255 : (uint8_t) nValue;
 	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue);
 }
 
@@ -703,7 +772,7 @@ void CSynthEngine::ClearEffects (void)
 	// cores is silent
 	for (unsigned nTG = 0; nTG < CConfig::AllToneGenerators; nTG++)
 	{
-		for (CDelayLine &rLine : m_TGDelay[nTG]) rLine.Clear ();
+		for (CDelayLine &rLine : m_TGDelay[nTG]) if (rLine.IsAllocated ()) rLine.Clear ();
 		m_nTGDelayFrom[nTG] = m_nTGDelayTo[nTG] = m_nTGDelay[nTG];
 		m_nTGDelayFade[nTG] = 0;
 	}
@@ -732,8 +801,9 @@ void CSynthEngine::DelayTG (unsigned nTG, float *pSamples, unsigned nFrames)
 	}
 	const unsigned nTo = m_nTGDelayTo[nTG], nFrom = m_nTGDelayFrom[nTG];
 	unsigned nLeft = nFade;
-	for (CDelayLine &Line : m_TGDelay[nTG])
+	for (unsigned c = 0; c < GetChannels (nTG); c++)
 	{
+		CDelayLine &Line = m_TGDelay[nTG][c];
 		nLeft = nFade;
 		unsigned i = 0;
 		if (nLeft > 0)
@@ -977,12 +1047,12 @@ void CSynthEngine::SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, uns
 // than the cap (SetVoices)
 unsigned CSynthEngine::TGVoices (unsigned nTG) const
 {
-	return Voices (m_nTGParam[nTG][TGParamPolyphony]);
+	return Voices (nTG, m_nTGParam[nTG][TGParamPolyphony]);
 }
 
 // A polyphony's voices (engine.polyphony if 0), no more than the cap, nor than the
-// synth core has
-unsigned CSynthEngine::Voices (unsigned nVoices) const
+// TG's synth core has
+unsigned CSynthEngine::Voices (unsigned nTG, unsigned nVoices) const
 {
 	if (nVoices == 0)
 	{
@@ -990,7 +1060,7 @@ unsigned CSynthEngine::Voices (unsigned nVoices) const
 	}
 
 	if (nVoices > m_nVoices) nVoices = m_nVoices;
-	const unsigned nMost = CToneGenerator::MaxVoices;
+	const unsigned nMost = m_pTG[nTG]->GetInfo ()->nMaxVoices;
 	return nVoices < nMost ? nVoices : nMost;
 }
 
@@ -1024,12 +1094,23 @@ void CSynthEngine::ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue,
 	static_cast<CSynthEngine *> (pParam)->ApplyCurve (nTarget, nTG, fValue);
 }
 
-// The curve targets' names (lua/curves.lua), as CCurves::TTarget; the synth's own follow
+// The curve targets' names (lua/curves.lua), as CCurves::TTarget; the synth cores' own
+// follow, one core's after another's
 static const char *CurveTargetNames[CCurves::TargetCore] =
 {
 	"", "tg_param", "master_volume", "fx", "voice_param",
 };
-static_assert (CToneGenerator::CurveTargets <= CCurves::MaxCoreTargets, "CCurves::MaxCoreTargets");
+
+// A core's own: which it is, and whose; false: there is none
+static bool CoreTarget (unsigned nTarget, unsigned &rIndex, const TCoreInfo *&rpCore)
+{
+	rIndex = nTarget - CCurves::TargetCore;
+	for (unsigned c = 0; (rpCore = CSynthEngine::GetCoreInfo (c)) != 0; rIndex -= rpCore->nCurveTargets, c++)
+	{
+		if (rIndex < rpCore->nCurveTargets) return true;
+	}
+	return false;
+}
 
 // A TG parameter target's argument, and a voice parameter's: the parameter and the TG
 static unsigned ArgParam (unsigned nArg)	{ return nArg >> 8; }
@@ -1038,13 +1119,16 @@ static unsigned ArgTG (unsigned nArg)		{ return nArg & 0xFF; }
 bool CSynthEngine::GetCurveTargetInfo (unsigned nTarget, const char **ppName,
 				     float *pMin, float *pMax, bool *pPerTG)
 {
-	if (nTarget == CCurves::TargetNone || nTarget >= CCurves::TargetCore + CToneGenerator::CurveTargets)
+	if (nTarget == CCurves::TargetNone || nTarget >= CCurves::TargetUnknown)
 	{
 		return false;
 	}
 	if (nTarget >= CCurves::TargetCore)
 	{
-		const CToneGenerator::TCurveTarget &Target = CToneGenerator::CurveTarget[nTarget - CCurves::TargetCore];
+		unsigned n;
+		const TCoreInfo *pCore;
+		if (!CoreTarget (nTarget, n, pCore)) return false;
+		const TCurveTarget &Target = pCore->pCurveTarget[n];
 		*ppName = Target.pName;
 		*pMin = Target.fMin;
 		*pMax = Target.fMax;
@@ -1087,10 +1171,11 @@ void CSynthEngine::ApplyCurve (unsigned nTarget, unsigned nTG, float fValue)
 		if (ArgTG (nTG) < m_nToneGenerators) m_pTG[ArgTG (nTG)]->MoveVoiceParam (ArgParam (nTG), fValue);
 		return;
 	}
-	unsigned n = nTarget - CCurves::TargetCore;
-	if (n < CToneGenerator::CurveTargets && nTG < m_nToneGenerators)
+	unsigned n;
+	const TCoreInfo *pCore;
+	if (CoreTarget (nTarget, n, pCore) && GetTG (nTG, *pCore) != 0)
 	{
-		const CToneGenerator::TCurveTarget &Target = CToneGenerator::CurveTarget[n];
+		const TCurveTarget &Target = pCore->pCurveTarget[n];
 		m_pTG[nTG]->ApplyCurveTarget (n, Clamp (fValue, Target.fMin, Target.fMax));
 	}
 }
@@ -1117,8 +1202,9 @@ void CSynthEngine::RestoreCurveTarget (unsigned nTarget, unsigned nTG)
 		if (ArgTG (nTG) < m_nToneGenerators) m_pTG[ArgTG (nTG)]->MoveVoiceParam (ArgParam (nTG), NAN);
 		return;
 	}
-	unsigned n = nTarget - CCurves::TargetCore;	// (no setting: 0)
-	if (n < CToneGenerator::CurveTargets && nTG < m_nToneGenerators)
+	unsigned n;					// (no setting: 0)
+	const TCoreInfo *pCore;
+	if (CoreTarget (nTarget, n, pCore) && GetTG (nTG, *pCore) != 0)
 	{
 		m_pTG[nTG]->ApplyCurveTarget (n, 0.0f);
 	}
@@ -1144,11 +1230,12 @@ float CSynthEngine::GetCurveTarget (unsigned nTarget, unsigned nTG, bool bApplie
 		return bApplied ? m_Effects.GetApplied (nTG >> 8, nTG & 0xFF)
 				: m_Effects.GetParameter (nTG >> 8, nTG & 0xFF);
 	case CCurves::TargetVoiceParam:
-		if (ArgTG (nTG) >= m_nToneGenerators || ArgParam (nTG) >= CToneGenerator::VoiceParams) return NAN;
+		if (ArgTG (nTG) >= m_nToneGenerators || ArgParam (nTG) >= m_pTG[ArgTG (nTG)]->GetInfo ()->nVoiceParams) return NAN;
 		return m_pTG[ArgTG (nTG)]->GetVoiceParam (ArgParam (nTG), bApplied);
 	}
-	unsigned n = nTarget - CCurves::TargetCore;	// (the setting: none, 0)
-	if (n >= CToneGenerator::CurveTargets || nTG >= m_nToneGenerators)
+	unsigned n;					// (the setting: none, 0)
+	const TCoreInfo *pCore;
+	if (!CoreTarget (nTarget, n, pCore) || GetTG (nTG, *pCore) == 0)
 	{
 		return NAN;
 	}

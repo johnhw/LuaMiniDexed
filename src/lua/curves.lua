@@ -109,12 +109,15 @@ end
 -- scale); or nil and why
 local found = {}                        -- [name] = targets.find's (they do not change)
 local function resolve(target, tg)
+  local targets = require "targets"
   local t, err = found[target], nil
   if not t then
-    t, err = require("targets").find(target)
+    t, err = targets.find(target)
     if not t then return nil, err end
     found[target] = t
   end
+  t, err = targets.at(t, t.tg or tg)
+  if not t then return nil, err end
   if not t.curve then
     return nil, tostring(target) .. ": not moved at audio rate (a modulation route can move it)"
   end

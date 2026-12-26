@@ -8,6 +8,8 @@
 # Then:
 #   need_dexed    Synth_Dexed, patched as the build does (src/cores/dexed/core.mk);
 #                 the test is skipped (77) if it is not checked out
+#   need_cores NAME...   cores/cores.h for a build with these synth cores, in OUT, which goes
+#                 before SRC among g++'s -I
 #   need_circle   the same for Circle, whose committed files a test reads
 #                 (its working tree is not touched)
 
@@ -29,6 +31,11 @@ need_dexed() {
 		echo "FAILED: the Synth_Dexed patches do not apply"
 		exit 1
 	}
+}
+
+need_cores() {
+	mkdir -p "$OUT/cores"
+	sh "$SRC/cores/cores.sh" "$SRC/cores" "$@" > "$OUT/cores/cores.h"
 }
 
 need_circle() {

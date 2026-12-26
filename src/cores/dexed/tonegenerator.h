@@ -28,9 +28,12 @@
 
 class CSynthEngine;
 
+namespace dexed
+{
+
 // A TG's synth: a Dexed whose notes and controls come through the TG's event
 // queue (audio/tgevents.h). What CSynthEngine asks of it is what it asks of any
-// core (cores/README.md); the voice (bytes, operators, tables) is the core's own
+// core (cores/api.md); the voice (bytes, operators, tables) is the core's own
 // natives' (coreapi.cpp).
 class CToneGenerator : public Dexed, public CTGBase<CToneGenerator, _N_>
 {
@@ -496,5 +499,7 @@ private:
 	uint8_t m_nVoicesTo = 0;	// SetVoices: fewer from the next render; 0: none
 	uint8_t m_nShrinkFrom = 0;
 };
+
+}
 
 #endif

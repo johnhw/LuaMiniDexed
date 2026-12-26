@@ -19,24 +19,25 @@ bad() { echo "FAILED: $1"; STATUS=1; }
 
 cd "$SRC"
 HOST_CPP=$(git ls-files core audio lua_support midi net support | grep -E '\.(h|hpp|cpp|c)$')
-Shared="tonegenerator.h coreparams.h coreapi.h"
+Shared="coreparams.h coreapi.h"
 for c in cores/*/; do
 	c=${c%/}
-	for f in core.mk tonegenerator.h lua/core.lua; do [ -f "$c/$f" ] || bad "$c has no $f"; done
+	for f in core.mk tonegenerator.h "lua/${c#cores/}.lua"; do [ -f "$c/$f" ] || bad "$c has no $f"; done
 	for f in $(cd "$c" && ls ./*.h | sed 's|^\./||'); do
 		case " $Shared " in *" $f "*) continue ;; esac
 		# shellcheck disable=SC2086
 		grep -nE "#include *[\"<]$f[\">]" $HOST_CPP && bad "the host includes $c/$f"
 	done
 	for m in $(cd "$c/lua" && ls ./*.lua | sed 's|^\./||; s|\.lua$||'); do
-		[ "$m" = core ] && continue
+		[ "$m" = "${c#cores/}" ] && continue
 		grep -nE "require *\(?[\"']$m[\"']" lua/*.lua lua/menu/*.lua && bad "the host requires $c's $m"
 	done
 	"$LUAJIT" - "$c" <<'LUA' || STATUS=1
 	package.path = "lua/?.lua;" .. arg[1] .. "/lua/?.lua;" .. package.path
-	local core, bad = require "synthcore", false
+	SYNTH_CORE = arg[1]:match("[^/]*$")
+	local core, bad = require("cores").first, false
 	for name, kind in pairs { Name = "string", NameSize = "number", MaxBank = "number", PerBank = "number",
-		TGRows = "table", check = "table", CC = "table", VoiceKeys = "table", read_tg = "function",
+		TGRows = "table", check = "table", CC = "table", VoiceKeys = "table", plays = "nil", read_tg = "function",
 		write_tg = "function", json_voice = "function", voice = "function", sysex = "function",
 		menus = "function", voice_target = "function", engine_target = "function" } do
 		if type(core[name]) ~= kind then print(("FAILED: %s: %s is not a %s"):format(arg[1], name, kind)) bad = true end
@@ -48,6 +49,8 @@ for c in cores/*/; do
 LUA
 	"$LUAJIT" "$REPO/tools/corecheck.lua" . "${c#cores/}" || bad "$c: its description"
 done
+# (each module of a kernel's by its name alone, whoever's it is)
+for m in $({ ls lua/*.lua lua/3rdparty/*.lua cores/*/lua/*.lua; } | sed 's|.*/||' | sort | uniq -d); do bad "two Lua modules are $m"; done
 # (comments aside: they may take an operator as their example)
 grep -nE "op%d|in_operator|[\"']OP[%\"']|\{op\}" lua/*.lua lua/menu/*.lua | grep -vE "^[^:]*:[0-9]+: *--" && bad "the host knows operators"
 # shellcheck disable=SC2086
@@ -57,7 +60,8 @@ grep -nE '\b(Dexed::|FmCore|FmOpKernel|Dx7Note|synth_dexed\.h|dexed\.h|fm_[a-z_]
 grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patch_editor/site/js/ui/*.js | grep -v "core/core.js" &&
 	bad "the patch editor imports a core's own file"
 
-g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport \
+need_cores square
+g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport -I"$OUT" -I. \
 	-o "$OUT/cores-test" "$HERE/cores-test.cpp" cores/square/tonegenerator.cpp
 "$OUT/cores-test" || STATUS=1
 # shellcheck disable=SC2046

@@ -21,7 +21,7 @@
 #define _synthengine_h
 
 #include "config.h"
-#include "tonegenerator.h"	// the synth core of the build (cores/README.md)
+#include "tg.h"			// what a TG plays, one of the build's synth cores (cores/README.md)
 #include "tgparam.h"
 #include "effects.h"		// (and effect_mixer.hpp, after common.h)
 #include "curves.h"
@@ -30,8 +30,12 @@
 #include <stdint.h>
 #include <atomic>
 
-// The synthesizer without the hardware: the TGs (each a CToneGenerator, the
-// synth core's) and their parameters, tunings, note limits and responses, the curves, the effects,
+#define DECLARE_CORE(name)	namespace name { extern const TCoreInfo Info; }
+SYNTH_CORES (DECLARE_CORE)
+#undef DECLARE_CORE
+
+// The synthesizer without the hardware: the TGs (each a CTG, one
+// of the synth cores') and their parameters, tunings, note limits and responses, the curves, the effects,
 // the TGs' delays, the mixing and the master gain. CMiniDexed runs it on
 // the Pi (its sound device, cores, MIDI devices and UI); the patch editor
 // compiles it for the browser (patch_editor/wasm). Nothing here may use
@@ -58,6 +62,14 @@ public:
 	unsigned GetPolyphony (void) const { return m_nPolyphony; }
 	unsigned GetSampleRate (void) const { return m_nSampleRate; }
 	unsigned GetOversampling (void) const { return m_pTG[0]->GetOversampling (); }
+
+	// The synth cores there are, in the build's order; 0: past the last
+	static const TCoreInfo *GetCoreInfo (unsigned nCore);
+	// Which of them a TG plays: at first, the first. Another is given what the TG has, its
+	// parameters, tuning, responses and controllers; its voice is the caller's to give. The
+	// notes of the one before end. False: no such TG or core, or no memory
+	bool SetCore (unsigned nTG, unsigned nCore);
+	unsigned GetCore (unsigned nTG) const { return nTG < m_nToneGenerators ? m_nCore[nTG] : 0; }
 
 	// A TG parameter (tgparam.h): clamped, traced, stored and applied;
 	// an inactive TG's is only traced
@@ -90,17 +102,17 @@ public:
 	// controller values to the voice.
 	enum TTGControl
 	{
-		TGControlSustain	= CToneGenerator::ControlSustain,
-		TGControlSostenuto	= CToneGenerator::ControlSostenuto,
-		TGControlHold		= CToneGenerator::ControlHold,
-		TGControlPanic		= CToneGenerator::ControlPanic,
-		TGControlNotesOff	= CToneGenerator::ControlNotesOff,
-		TGControlModWheel	= CToneGenerator::ControlModWheel,
-		TGControlBreath		= CToneGenerator::ControlBreath,
-		TGControlFoot		= CToneGenerator::ControlFoot,
-		TGControlAftertouch	= CToneGenerator::ControlAftertouch,
-		TGControlRefresh	= CToneGenerator::ControlRefresh,
-		TGControlUnknown	= CToneGenerator::ControlUnknown
+		TGControlSustain	= CTG::ControlSustain,
+		TGControlSostenuto	= CTG::ControlSostenuto,
+		TGControlHold		= CTG::ControlHold,
+		TGControlPanic		= CTG::ControlPanic,
+		TGControlNotesOff	= CTG::ControlNotesOff,
+		TGControlModWheel	= CTG::ControlModWheel,
+		TGControlBreath		= CTG::ControlBreath,
+		TGControlFoot		= CTG::ControlFoot,
+		TGControlAftertouch	= CTG::ControlAftertouch,
+		TGControlRefresh	= CTG::ControlRefresh,
+		TGControlUnknown	= CTG::ControlUnknown
 	};
 	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue);
 
@@ -119,16 +131,21 @@ public:
 	static const char *GetTGControlName (unsigned nControl);	// 0 past the last
 	// For lua/performance.lua, see synthapi.cpp
 	void SetNoteLimits (unsigned nLow, unsigned nHigh, int nShift, unsigned nTG);
-	// TG nTG's synth, for what is the core's own (its voice); 0: not an active TG
-	CToneGenerator *GetTG (unsigned nTG)
+	// TG nTG's synth; 0: not an active TG. And if it is that core's (its natives, which then
+	// know its class)
+	CTG *GetTG (unsigned nTG)
 	{
 		return nTG < m_nToneGenerators ? m_pTG[nTG] : 0;
+	}
+	CTG *GetTG (unsigned nTG, const TCoreInfo &rCore)
+	{
+		return nTG < m_nToneGenerators && m_pTG[nTG]->GetInfo () == &rCore ? m_pTG[nTG] : 0;
 	}
 	// The cap on every TG's voices (the CPU guard), 1 to CConfig::MaxNotes;
 	// 0: reads it. GetVoices: the voices a TG plays (its polyphony, capped)
 	unsigned SetVoices (unsigned nVoices);
 	unsigned GetVoices (unsigned nTG) const;
-	// A TG's voices (CToneGenerator::GetVoiceCount, GetVoiceInfo); 0, false:
+	// A TG's voices (CTG::GetVoiceCount, GetVoiceInfo); 0, false:
 	// not an active TG
 	unsigned GetVoiceCount (unsigned nTG, unsigned &rDown, unsigned &rPedals)
 	{
@@ -141,7 +158,7 @@ public:
 		unsigned n = 0;
 		for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
 		{
-			n += m_pTG[nTG]->GetDropped ();
+			for (const CTG *pTG : m_pSynth[nTG]) n += pTG != 0 ? pTG->GetDropped () : 0;
 		}
 		return n;
 	}
@@ -153,7 +170,7 @@ public:
 		       && m_pTG[nTG]->GetVoiceInfo (nVoice, rNote, rDown, rSustained, rSounding,
 						    rLevel, rGain, rPitch);
 	}
-	// A TG's notes (CToneGenerator::GetNotes): false, nothing merged, if it
+	// A TG's notes (CTG::GetNotes): false, nothing merged, if it
 	// is not an active TG
 	bool GetNotes (unsigned nTG, uint8_t *pState, uint8_t *pLevel)
 	{
@@ -178,7 +195,7 @@ public:
 	// and the master volume, as text
 	void DumpEngine (int nTG, char *pBuffer, unsigned nSize);
 	// For the tests: the modulation the TG's controllers give, and its last
-	// events applied (CToneGenerator::GetModulation, GetApplied)
+	// events applied (CTG::GetModulation, GetApplied)
 	unsigned GetTGModulation (unsigned nTG) const
 	{
 		return nTG < m_nToneGenerators ? m_pTG[nTG]->GetModulation () : 0;
@@ -248,14 +265,16 @@ private:
 	void TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs, float fGain);
 	float OutputGain (unsigned nFrames);	// for this buffer
 	unsigned TGVoices (unsigned nTG) const;
-	unsigned Voices (unsigned nPolyphony) const;
+	unsigned Voices (unsigned nTG, unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
 	void ToMono (unsigned nTG, unsigned nFrames);
+	CTG *GetSynth (unsigned nTG, unsigned nCore);
+	unsigned GetChannels (unsigned nTG) const { return m_Played[nTG].pTG->GetInfo ()->nChannels; }
 	// Each TG's output delay (TGParamDelay): a delay line on its samples,
 	// on the core that makes them
 	void DelayTG (unsigned nTG, float *pSamples, unsigned nFrames);
-	// RenderShare's TGs rendered: finished (bFinish, CToneGenerator::Render's: four at
+	// RenderShare's TGs rendered: finished (bFinish, CTG::Render's: four at
 	// once if there are four), delayed, then marked ready to mix
 	void FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bFinish);
 	static void ApplyCurveStub (unsigned nTarget, unsigned nTG, float fValue, void *pParam);
@@ -265,7 +284,18 @@ private:
 	unsigned m_nPolyphony;
 	unsigned m_nSampleRate;
 	unsigned m_nVoices;		// the cap (SetVoices), up to CConfig::MaxNotes
-	CToneGenerator *m_pTG[CConfig::AllToneGenerators];
+	unsigned m_nEngineType, m_nOversampling;
+	// Each TG's synths, one of a core once the TG has played it (kept then: the audio is
+	// never without one); the one it has now, as core 0 gives it notes; and the one the audio
+	// renders, which follows (BeginChunk): the other's notes have their last chunk first
+	static const unsigned MaxCores = 16;
+	CTG *m_pSynth[CConfig::AllToneGenerators][MaxCores] = { { 0 } };
+	CTG *m_pTG[CConfig::AllToneGenerators];
+	unsigned m_nCore[CConfig::AllToneGenerators] = { 0 };
+	CTG *m_pNext[CConfig::AllToneGenerators] = { 0 };	// (m_pTG, once it is ready)
+	struct TPlayed { CTG *pTG; bool bLast; };	// (bLast: this chunk is its last)
+	TPlayed m_Played[CConfig::AllToneGenerators];
+	uint8_t m_uchControl[CConfig::AllToneGenerators][TGControlUnknown] = { { 0 } };	// SetTGControl
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
 	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];	// by ApplyTGParam
 	// Tunings, as logfreq ((1 << 24) * log2 (Hz)): the TG's
@@ -294,8 +324,8 @@ private:
 	uint32_t m_nNextChunkFrame = 0;
 	bool m_bKeysTogether = false;
 	uint32_t m_nKeysFrame = 0;
-	static const unsigned Channels = CToneGenerator::Channels;	// (2: left, then right)
-	float m_OutputLevel[CConfig::AllToneGenerators][Channels * CConfig::MaxChunkSize];
+	// (its core's nChannels: 2, left then right)
+	float m_OutputLevel[CConfig::AllToneGenerators][2 * CConfig::MaxChunkSize];
 	volatile float m_fTGPeak[CConfig::AllToneGenerators] = { 0 };	// of the last chunk (GetTGPeak)
 	// RenderShare's: the next TG to take, each TG's ready flag (set when
 	// its samples are final), the next to mix (the mixing core's)
@@ -304,7 +334,9 @@ private:
 	uint8_t m_bTGReady[CConfig::AllToneGenerators];
 	unsigned m_nMixNext;
 	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse
-	CDelayLine m_TGDelay[CConfig::AllToneGenerators][Channels];
+	bool m_bResponse[CConfig::AllToneGenerators][4] = { { false } };
+	CDelayLine m_TGDelay[CConfig::AllToneGenerators][2];	// (the second for a stereo core's)
+	unsigned m_nMaxTGDelay;
 	unsigned m_nTGDelay[CConfig::AllToneGenerators];	// samples
 	// What the audio plays: a change crossfades from the old tap to the new
 	// over TGDelayFade samples (m_nTGDelayFade left; 0: steady at To)

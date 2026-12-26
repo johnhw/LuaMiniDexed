@@ -84,7 +84,6 @@ local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local card = require "card"
-local core = require "synthcore"
 local cores = require "cores"
 local trace = require "trace"
 local perfs = require "performance"
@@ -133,7 +132,6 @@ M.Events = { [Update] = Update, [UpdateParameter] = UpdateParameter }
 for _, e in ipairs(actions.MenuEvents) do M.Events[e] = e end
 
 local F = D.Format
-local MaxVoiceBank, VoicesPerBank = D.MaxVoiceBank, D.VoicesPerBank
 M.Format = D.Format
 
 local write = display.write
@@ -202,16 +200,20 @@ local function redraw(event)
 end
 
 ---------------------------------------------------------------------------
--- The menus (menu/layout.lua's, built by M.reset): menus.main, menus.tg, ...
+-- The menus (menu/layout.lua's, built by M.reset): menus.main, menus.tg, ... The TG's are those
+-- for the first synth core; for a TG that plays another there are as many again (menus_of:
+-- built when one first does), of which its own menu and those below it are shown
 local menus = {}
 M.menus = menus
+local menus_of
+local function tg_menu(tg) return menus_of(cores.of(tg)).tg end
 
 -- The TG whose menu the item is in (at any depth below it): the frame of
 -- the stack in the TG menu; its depth too
 local function tg_frame()
   for d = s.depth - 1, 0, -1 do
     local f = s.stack[d]
-    if f.menu == menus.tg then return f.parameter, d end
+    if f.menu and f.menu.of_tg then return f.parameter, d end
   end
 end
 local function this_tg() return (tg_frame()) end
@@ -248,7 +250,7 @@ local function tg_path(tg)
     local i = index_of(menu, menus.tg, tg)
     if i then path[#path + 1] = i return path end
     for j, it in ipairs(menu) do
-      if type(it.menu) == "table" and it.menu ~= menus.tg then
+      if type(it.menu) == "table" and not it.menu.of_tg then
         path[#path + 1] = j
         if find(it.menu, path) then return path end
         path[#path] = nil
@@ -266,7 +268,8 @@ local function open_path(path, params)
   for d = 0, #path - 1 do
     s.stack[d] = { parent = parent, menu = menu, item = item, selection = path[d + 1],
                    parameter = params and params[d] or 0 }
-    parent, menu, item = menu, at(menu, path[d + 1]).menu, path[d + 1]
+    local it = at(menu, path[d + 1])
+    parent, menu, item = menu, it.menu.of_tg and tg_menu(it.param) or it.menu, path[d + 1]
   end
   return parent, menu, item
 end
@@ -401,10 +404,11 @@ end
 -- A TG's voice, as the menus set it: its bank and program, then the
 -- voice itself (edits and all)
 local function voice_state(tg)
-  return { tg = tg, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"), copy = S.voice_copy(tg) }
+  return { tg = tg, synth = S.synth(tg), bank = S.get(tg, "bank"), voice = S.get(tg, "voice"), copy = S.voice_copy(tg) }
 end
 local function set_voice_state(v)
   local tg = v.tg
+  S.play_synth(tg, v.synth)
   S.set(tg, "bank", v.bank)
   S.set(tg, "voice", v.voice)
   S.voice_paste(tg, v.copy)
@@ -591,7 +595,7 @@ local function undo_all(t)
     return values
   end
   local function apply(values)
-    for tg, v in ipairs(values) do t.set(tg, v) end
+    for tg = 1, s.tgs do if values[tg] ~= nil then t.set(tg, values[tg]) end end
     flush()
   end
   return function() return t.path, capture, apply end
@@ -621,12 +625,14 @@ local function bind(path)
   local all = t.tg == "all"
   local e = { t = t, path = path, tg = all and 1 or t.tg, p = p }
   if t.part then e.get = D.part_getter(e.tg, t.part.prefix) end
-  local part = t.kind == "voice" and S.voice_part((t.name:gsub("^voice%.", "")))
+  local part = t.kind == "voice" and t.core.functions.voice_part((t.name:gsub("^voice%.", "")))
   if all then e.undo = undo_all(t)
   elseif part then e.undo = undo_part(e.tg, part) end
   function e.set(v)
     local x, ok, err = D.from_number(e.p, v), nil, nil
-    for tg = e.tg or 1, all and s.tgs or e.tg or 1 do ok, err = t.set(tg, x) end
+    for tg = e.tg or 1, all and s.tgs or e.tg or 1 do
+      if not all or targets.at(t, tg) then ok, err = t.set(tg, x) end       -- (or its synth has none)
+    end
     if not ok then log.warn("%s", err) end
     flush()
   end
@@ -693,7 +699,7 @@ M.handlers = H
 -- them (Tone's: first, its first TG)
 local function unused(menu, i)
   local it = at(menu, i)
-  return it ~= nil and (it.menu == menus.tg and it.param > s.tgs
+  return it ~= nil and (type(it.menu) == "table" and it.menu.of_tg and it.param > s.tgs
                         or it.first ~= nil and it.first > s.tgs)
 end
 
@@ -713,7 +719,7 @@ function H.menu(event)
     s.parent = s.current
     local it = at(s.current, s.selection)
     s.parameter = it.param or 0
-    s.current = it.menu
+    s.current = it.menu and it.menu.of_tg and tg_menu(it.param) or it.menu
     s.item = s.selection
     s.selection = 1
   elseif event == StepDown then
@@ -851,10 +857,10 @@ local function valid_to(last, valid)
   return ids
 end
 -- The voices of a bank, as pick_banks' (a number that has none is left out)
-local function voices_of(bank)
+local function voices_of(tg, bank)
   local names, ids = {}, {}
-  for v = 1, VoicesPerBank do
-    local name = S.bank_voice_name(bank, v)
+  for v = 1, cores.of(tg).PerBank do
+    local name = S.bank_voice_name(bank, v, tg)
     if name ~= "" then names[#names + 1], ids[#ids + 1] = pad3(v) .. " " .. name, v end
   end
   return names, ids
@@ -868,18 +874,23 @@ local function set_bank(tg, bank)
   tg_set(tg, "voice", S.get(tg, "voice"))
   midi.send_program(tg)
 end
-local BankP = { min = 1, max = MaxVoiceBank, step = 1, next = S.bank_next,
-                undo = function() return voices_undo(this_tg()) end, valid = S.bank_valid }
+local bank_ps = {}              -- [a synth core] = its p
+local function bank_p(tg)
+  local c = cores.of(tg)
+  bank_ps[c] = bank_ps[c] or { min = 1, max = c.MaxBank, step = 1, next = c.functions.bank_next,
+    undo = function() return voices_undo(this_tg()) end, valid = c.functions.bank_valid }
+  return bank_ps[c]
+end
 local Bank = {
   tg = true,
   get = function(r, _, _, tg)
     local v = S.get(tg, "bank")
-    r.p, r.value, r.text = BankP, v, v .. "=" .. S.bank_name(v)
+    r.p, r.value, r.text = bank_p(tg), v, v .. "=" .. S.bank_name(v, tg)
     return r
   end,
   set = function(_, _, tg) return function(v) set_bank(tg, v) end end,
   choices = function(_, _, tg)
-    local names, ids = pick_banks(S.bank_name, S.bank_numbers())
+    local names, ids = pick_banks(cores.of(tg).functions.bank_name, S.bank_numbers(tg))
     return { names = names, ids = ids, current = place(ids, S.get(tg, "bank")),
              choose = function(k) M.set_value(ids[k]) end }
   end,
@@ -892,17 +903,18 @@ H.voice_bank = value_handler(Bank)
 -- the banks at most: if all are empty, it stops where it started.
 local function step_program(tg, up)
   local bank0, value0 = S.get(tg, "bank"), S.get(tg, "voice")
+  local core = cores.of(tg)
   local bank, value, tries = bank0, value0, 0
   repeat
     value = value + (up and 1 or -1)
-    if value < 1 or value > VoicesPerBank then
-      value = up and 1 or VoicesPerBank
-      bank = S.bank_next(bank, up)
+    if value < 1 or value > core.PerBank then
+      value = up and 1 or core.PerBank
+      bank = S.bank_next(bank, up, tg)
     end
     tries = tries + 1
-  until not D.EmptyVoices[S.bank_voice_name(bank, value)]
+  until not D.of(core).EmptyVoices[S.bank_voice_name(bank, value, tg)]
         or (value == value0 and bank == bank0)
-        or tries > (MaxVoiceBank + 1) * VoicesPerBank
+        or tries > (core.MaxBank + 1) * core.PerBank
   if bank ~= bank0 then tg_set(tg, "bank", bank) end
   tg_set(tg, "voice", value)
   return value
@@ -914,8 +926,8 @@ local program_ps = {}           -- [tg] = its p (made once: a redraw makes nothi
 function H.program(event)
   local tg = this_tg()
   local p = program_ps[tg]
-  if not p then
-    p = { min = 1, max = VoicesPerBank, undo = function() return voices_undo(tg) end,
+  if not p or p.max ~= cores.of(tg).PerBank then
+    p = { min = 1, max = cores.of(tg).PerBank, undo = function() return voices_undo(tg) end,
           next = function(_, up) return step_program(tg, up) end,
           send = function() midi.send_program(tg) end }       -- (the setter: next set it)
     program_ps[tg] = p
@@ -941,7 +953,7 @@ Values[H.program] = {
     return r
   end,
   choices = function(_, _, tg)
-    local names, ids = voices_of(S.get(tg, "bank"))
+    local names, ids = voices_of(tg, S.get(tg, "bank"))
     return { names = names, ids = ids, current = place(ids, S.get(tg, "voice")),
       choose = function(k)
         note_whole(voices_undo(tg))
@@ -1301,22 +1313,22 @@ end
 
 -- A value an edit from outside moved, shown for a moment (edit_message)
 -- unless it is on the screen (redrawn there)
-local labels = {}               -- [a target's name] = its item's (build)
 local shown_edit = {}
+local labels_of                 -- (below)
 local function show_edit(path)
   local on = learn.shown()
   if on and on.path == path then return end
   local e = bind(path)
   local r = e and read(shown_edit, e)
   if not r then return end
-  local where, label = where_of(e), r.p.label or labels[e.t.name] or e.p.name or e.t.name
+  local where, label = where_of(e), r.p.label or labels_of(e.t.core)[e.t.name] or e.p.name or e.t.name
   if where == "" then where, label = label, "" end
   edit_message(where, label, r.text)
 end
 
 -- A voice parameter that SysEx (an editor) changed (display.show_midi_edits)
 local function show_voice_edit(tg, offset)
-  local path = S.voice_path(offset)
+  local path = S.voice_path(offset, tg)
   if path then show_edit(("tg%d.%s"):format(tg, path)) end      -- (else the name, say)
 end
 
@@ -1450,6 +1462,7 @@ H.response = value_handler(names_source(function() return response.Shapes end,
 -- The voice ("voice") or bank ("bank") of all TGs: TG1's, stepped, copied
 local function all_as_tg1()
   for t = 2, s.tgs do
+    if cores.several then S.play_synth(t, S.synth(1)) end
     S.set(t, "bank", S.get(1, "bank"))
     S.set(t, "voice", S.get(1, "voice"))
   end
@@ -1459,15 +1472,15 @@ end
 function H.all_voice(event)
   local function next_value(_, up)
     if s.parameter == "voice" then return step_program(1, up) end
-    tg_set(1, "bank", S.bank_next(S.get(1, "bank"), up))
+    tg_set(1, "bank", S.bank_next(S.get(1, "bank"), up, 1))
     tg_set(1, "voice", S.get(1, "voice"))
     return 1
   end
-  local p = { min = 1, max = VoicesPerBank, next = next_value,
+  local p = { min = 1, max = cores.of(1).PerBank, next = next_value,
               undo = function() return voices_undo(1, s.tgs) end }
   if not edit(event, p, 1, all_as_tg1) then return end
   local bank, voice = S.get(1, "bank"), S.get(1, "voice")
-  local text = s.parameter == "voice" and S.voice_name(1) or S.bank_name(bank)
+  local text = s.parameter == "voice" and S.voice_name(1) or S.bank_name(bank, 1)
   screen(parent_name(), pad3(bank) .. ":" .. pad3(voice), text, true, true)
 end
 Values[H.all_voice] = { choices = function(it)
@@ -1485,13 +1498,14 @@ end }
 -- Select stores it there (overwriting the voice shown)
 function H.store(event)
   local tg = this_tg()
+  local most = cores.of(tg).PerBank
   if event == Update then
     s.store_bank = S.get(tg, "bank")
     s.store_voice = S.get(tg, "voice")
   elseif event == StepDown or event == StepUp then
-    s.store_voice = step(s.store_voice, { min = 1, max = VoicesPerBank, step = 1 }, event)
+    s.store_voice = step(s.store_voice, { min = 1, max = most, step = 1 }, event)
   elseif is_shortcut(event) then
-    s.store_bank = S.bank_next(s.store_bank, event == PressAndStepUp)
+    s.store_bank = S.bank_next(s.store_bank, event == PressAndStepUp, tg)
   elseif event == Select then
     local ok, err = S.store_voice(tg, s.store_bank, s.store_voice)
     if not ok then log.warn("store: %s", tostring(err)) end
@@ -1504,8 +1518,8 @@ function H.store(event)
   end
   screen("TG" .. tg, item_name(),
     pad3(s.store_bank) .. ":" .. pad3(s.store_voice) .. " "
-      .. S.bank_voice_name(s.store_bank, s.store_voice),
-    s.store_voice > 1, s.store_voice < VoicesPerBank)
+      .. S.bank_voice_name(s.store_bank, s.store_voice, tg),
+    s.store_voice > 1, s.store_voice < most)
 end
 
 -- Randomize: Select makes it (a random voice for the TG, "voice"; for
@@ -1674,41 +1688,12 @@ function H.card(event)
          "Unlock? " .. (unlock and "Yes" or "No"), unlock, not unlock)
 end
 
--- The synth core (the item is there if the card has more than one: cores.lua): turn to another,
--- and Select restarts the Pi into it
-local synth_at = nil
-function H.synth(event)
-  local list = cores.list()
-  if synth_at == nil or event == Update or not list[synth_at] then
-    for i, x in ipairs(list) do if x.now then synth_at = i end end
-  end
-  local x = list[synth_at]
-  if event == StepUp or event == StepDown then
-    synth_at = util.clamp(synth_at + (event == StepUp and 1 or -1), 1, #list)
-    x = list[synth_at]
-  elseif event == Select and not x.now then
-    screen("Synth", "Restarting", x.label, false, false)
-    local ok, why = cores.choose(x.name)
-    if not ok then M.message("Synth", "Error", why) end
-    return
-  elseif not Redraw[event] then
-    return
-  end
-  screen("Synth", x.now and "Playing" or "Select: restart", x.label, synth_at > 1, synth_at < #list)
-end
-Values[H.synth] = {
-  get = function(r)
-    r.text = core.spec.label or core.Name
-    return r
-  end,
-}
-
 ---------------------------------------------------------------------------
 -- Program, bank and TG up/down (buttons)
 
 -- The TG whose menus are open (at any depth: a TG's list shown too), or nil
 local function list_tg()
-  if s.current == menus.tg then return s.parameter end
+  if s.current and s.current.of_tg then return s.parameter end
   return this_tg()
 end
 
@@ -1743,7 +1728,7 @@ local function bank_up_down(event)
     local tg = list_tg() or 1
     if tg <= s.tgs then
       note_whole(voices_undo(tg))
-      set_bank(tg, S.bank_next(S.get(tg, "bank"), event == BankUp))
+      set_bank(tg, S.bank_next(S.get(tg, "bank"), event == BankUp, tg))
     end
   end
 end
@@ -1753,7 +1738,7 @@ local function open_tg_menu(tg)
   local path = tg_path(tg)
   if not path then return false end
   local parent, _, item = open_path(path)
-  s.parent, s.current = parent, menus.tg
+  s.parent, s.current = parent, tg_menu(tg)
   s.item, s.selection, s.parameter, s.depth = item, 1, tg, #path
   return true
 end
@@ -1784,15 +1769,51 @@ end
 
 ---------------------------------------------------------------------------
 
+local built, labels = {}, {}            -- [a synth core] = its menus; and the names of their items (D.labels)
 local function build()
+  built, labels = { [cores.first] = menus }, {}
   local m = D.build(H)
   for k in pairs(menus) do menus[k] = nil end
   for k, v in pairs(m) do menus[k] = v end
 
   -- Scripts add or change items here: hooks.on("menu.build", fn(menus))
   hooks.run("menu.build", menus)
-  labels = D.labels(menus.main)
 end
+function menus_of(core)
+  if not built[core] then
+    built[core] = D.build(H, D.of(core))
+    hooks.run("menu.build", built[core])
+  end
+  return built[core]
+end
+function labels_of(core)
+  core = core or cores.first
+  labels[core] = labels[core] or D.labels(menus_of(core).main)
+  return labels[core]
+end
+
+-- A TG plays another synth: its settings are others, and so is its menu. If that is open, the same item
+-- of the new one (the one that chose the synth is in both), else its start
+cores.on_change(function(tg)
+  bound, places = {}, {}
+  local open, d = tg_frame()
+  if s.current and s.current.of_tg then open, d = s.parameter, nil end
+  if open ~= tg or not built[cores.first] then return end
+  local menu = tg_menu(tg)
+  local was = d and at(s.stack[d].menu, s.stack[d].selection) or at(s.current, s.selection)
+  local i = 1
+  for k, it in ipairs(menu) do if it.name == was.name and it.path == was.path then i = k end end
+  if not d then s.current, s.selection = menu, i
+  elseif d == s.depth - 1 and was.path and menu[i].path == was.path then
+    s.stack[d].menu, s.stack[d].selection = menu, i
+    s.parent, s.item, s.selection = menu, i, 1
+  else
+    s.depth = d
+    local f = s.stack[d]
+    s.parent, s.item, s.parameter = f.parent, f.item, f.parameter
+    s.current, s.selection = menu, i
+  end
+end)
 
 -- Handles a menu event
 function handle(event)
@@ -1932,7 +1953,7 @@ local function stack_names(last, from_tg)
   for d = 0, last do
     local f = s.stack[d]
     local it = f and at(f.menu, f.selection)
-    if from_tg and it and it.menu == menus.tg then names = {} end
+    if from_tg and it and it.menu and it.menu.of_tg then names = {} end
     names[#names + 1] = it and it.name or "?"
   end
   return names
@@ -2121,7 +2142,7 @@ function M.put(path, v)
   local tg, name = t.tg, t.name
   if tg == "all" then return nil, path .. ": one TG at a time" end
   if tg and (name == "voice" or name == "bank") then
-    if name == "bank" and not S.bank_valid(v) then return nil, ("bank %s: not on the card"):format(tostring(v)) end
+    if name == "bank" and not S.bank_valid(v, tg) then return nil, ("bank %s: not on the card"):format(tostring(v)) end
     local kind, capture, apply = voices_undo(tg)
     note_whole(kind, capture, apply, path)
     if name == "bank" then set_bank(tg, v)

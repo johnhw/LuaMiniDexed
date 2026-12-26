@@ -80,7 +80,9 @@ function createLive(synth) {
 	const texts = new Map();	// name -> { v, text }: as the Pi shows value v
 	const ranges = new Map();	// name -> its range now, where it is not the description's
 	const remake = new Map();	// name -> makes its control again (another range)
-	const banks = new Map();	// number -> synth.bank's
+	const banks = new Map();	// a synth's and a number -> synth.bank's
+	const synths = description.synths ?? [];	// (more than one: each TG says which it plays)
+	const played = t => state.get(`tg${t}.synth`) ?? description.core.name;
 	const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 	// ---- what the Pi says, in the state
@@ -163,10 +165,11 @@ function createLive(synth) {
 		const show = async () => {
 			const b = state.get(bankName), v = state.get(voiceName);
 			if (b === undefined || v === undefined) return;
-			if (!banks.has(b)) {
-				try { banks.set(b, await synth.bank(b)); } catch (e) { return say(`Bank ${b}: ${e.message}.`, true); }
+			const i = synths.findIndex(x => x.name === played(t)) + 1, key = `${i} ${b}`;
+			if (!banks.has(key)) {
+				try { banks.set(key, await synth.bank(b, i)); } catch (e) { return say(`Bank ${b}: ${e.message}.`, true); }
 			}
-			const { banks: all, voices } = banks.get(b);
+			const { banks: all, voices } = banks.get(key);
 			bank.replaceChildren(...all.map(([n, name]) => new Option(`${n}  ${name}`, n)));
 			voice.replaceChildren(...voices.flatMap((name, i) => (name || i + 1 === v ? [new Option(`${i + 1}  ${name}`, i + 1)] : [])));
 			bank.value = b;
@@ -195,7 +198,8 @@ function createLive(synth) {
 
 	const tabs = new Map();		// id -> { label, element, make, watch }
 	let shown = null;
-	const always = ['master_volume', ...Array.from({ length: description.tgs }, (_, i) => `tg${i + 1}.voice_name`)];
+	const always = ['master_volume', ...Array.from({ length: description.tgs }, (_, i) => `tg${i + 1}.voice_name`),
+		...synths.length ? Array.from({ length: description.tgs }, (_, i) => `tg${i + 1}.synth`) : []];
 	function addTab(id, label, make, watch) {
 		label.tabIndex = 0;
 		label.setAttribute('role', 'tab');
@@ -205,7 +209,7 @@ function createLive(synth) {
 		nav.append(label);
 	}
 	const made = (t, kinds) => {
-		const groups = parameters(description, t).filter(g => g.rows.length);
+		const groups = parameters(description, t, played(t)).filter(g => g.rows.length);
 		return el('div', 'tab', ...kinds.map(kind => el('div', `area area-${kind}`,
 			...groups.filter(g => g.of === kind).map(g => group(g, t, groups)))));
 	};
@@ -241,6 +245,19 @@ function createLive(synth) {
 		const name = el('div', 'voice');
 		state.watch(`tg${t}.voice_name`, v => { name.textContent = v; });
 		addTab(`tg${t}`, el('div', 'tablabel', el('div', 'top', `TG ${t}`), name), () => made(t, ['voice', 'tg']), [`tg${t}.`]);
+	}
+	// (a TG plays another synth: its tab is another, made when it is next shown)
+	for (let t = 1; synths.length && t <= description.tgs; t++) {
+		let was = description.core.name;
+		state.watch(`tg${t}.synth`, v => {
+			if (v === undefined || v === was) return;
+			was = v;
+			const tab = tabs.get(`tg${t}`);
+			state.forget();
+			tab.element?.remove();
+			tab.element = null;
+			if (shown === `tg${t}`) show(shown);
+		});
 	}
 	const effects = parameters(description, 1).filter(g => g.of === 'effects');
 	addTab('effects', el('div', 'tablabel', el('div', 'top', 'Effects'), el('div', 'voice')), () => made(1, ['effects']),

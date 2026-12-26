@@ -34,6 +34,9 @@
 
 struct tsf;
 
+namespace sampler
+{
+
 class CFont
 {
 public:
@@ -99,5 +102,7 @@ private:
 	uint8_t *m_pSamples = 0;		// where they go
 	uint32_t m_nSamplesAt = 0, m_nSampleBytes = 0, m_nSamplesRead = 0;
 };
+
+}
 
 #endif

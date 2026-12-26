@@ -12,7 +12,7 @@
 local ffi = require "ffi"
 local N = require "native"
 local checkpoint = require "checkpoint"
-local core = require "synthcore"
+local core = require("cores").first
 local fault = require "fault"
 local fx = require "fx"
 local json = require "json"
@@ -153,7 +153,7 @@ function M.run(log)
     for _, n in ipairs(g.count and { 1, g.count } or { 1 }) do
       for _, r in ipairs(g.rows) do
         local path = g.prefix:gsub("{tg}", 1):gsub("{n}", n) .. r.path
-        rows[#rows + 1] = { path = path, row = r, of = g.of }
+        rows[#rows + 1] = { path = path, row = r, of = g.of, synth = g.synth }
         if not (r.label and #r.label > 0) or r.default == nil then bad = path end
         if r.list and not d.lists[r.list] then bad = path .. ": no list" end
       end
@@ -182,6 +182,8 @@ function M.run(log)
   for _, x in ipairs(rows) do
     N.md_watchdog_kick()
     local path, r = x.path, x.row
+    -- (several synths: what is one's own is asked of a TG that plays it)
+    if x.synth and x.synth ~= synth.synth(1) then set("tg1.synth", x.synth) end
     local was, why, a = get(path)
     if not is_value(r, was) then wrong = wrong or ("%s: %s (%s)"):format(path, tostring(was), tostring(why)) end
     if a and a.texts and a.texts[path] and a.texts[path]:find("[%c\128-\255]") then looked = path end
@@ -199,6 +201,7 @@ function M.run(log)
     end
     if was ~= nil and path ~= "tg1.bank" and path ~= "tg1.voice" then set(path, was) end
   end
+  if d.synths then set("tg1.synth", core.Name) end
   check(not wrong, "each one's value", wrong)
   check(not unset, "each one set", unset)
   check(not looked, "how they show", looked)

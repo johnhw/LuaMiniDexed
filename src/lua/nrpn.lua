@@ -63,21 +63,26 @@ local function parameter(t, own)
   if not mover then return nil end
   local e = { t = t, any = t.tg ~= nil or not t.per_tg }
   local number = t.min and t.set and t.kind ~= "effect" and t.kind ~= "control"
-  local function put(tg, v)             -- (v in its units)
-    t.set(tg, clamp(t.whole and util.round(v) or v, t.min, t.max))
+  -- (on is t as it is on the TG; the synth of one may have none)
+  local function put(tg, on, v)         -- (v in its units)
+    on.set(tg, clamp(on.whole and util.round(v) or v, on.min, on.max))
   end
   local function move(tg, v)
-    if own then put(tg, v)
-    elseif number then put(tg, t.min + v * (t.max - t.min) / 127)
+    local on = targets.at(t, tg)
+    if not on then return end
+    if own then put(tg, on, v)
+    elseif number and on.min then put(tg, on, on.min + v * (on.max - on.min) / 127)
     elseif not e.any then mover(tg, t.kind == "control" and util.round(v) or v)
     else mover(t.kind == "control" and util.round(v) or v) end
   end
   -- a step: 1 of a whole number, a CC's of another; anything else goes to its first or its last
   local function step(tg, up)
-    local v = number and t.get and t.get(tg)
+    local on = targets.at(t, tg)
+    if not on then return end
+    local v = number and on.min and on.get and on.get(tg)
     if type(v) == "number" then
-      local d = t.whole and 1 or (t.max - t.min) / 127
-      put(tg, v + (up and d or -d))
+      local d = on.whole and 1 or (on.max - on.min) / 127
+      put(tg, on, v + (up and d or -d))
     else
       local at = targets.position(t)
       move(tg, t.kind == "effect" and at and clamp(at + (up and 1 or -1), 0, 127) or up and 127 or 0)

@@ -308,13 +308,14 @@ function M.run(log)
     local checkpoint = require "checkpoint"
     performance.program(1)
     local tg = 1
-    local set = S.Bindings[1].set
-    S.Bindings[1].set = function(...)           -- (asked for part way: at TG 2)
+    local first = S.bindings(1)[1]              -- (a synth core's, for each TG that plays it)
+    local set = first.set
+    first.set = function(...)           -- (asked for part way: at TG 2)
       if tg and (...) == 2 then tg = nil checkpoint.save("hunt5") end
       return set(...)
     end
     settle()
-    S.Bindings[1].set = set
+    first.set = set
     passes(100)
     require("sched").run()
     settle()

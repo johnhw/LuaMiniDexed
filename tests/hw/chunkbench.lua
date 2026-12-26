@@ -7,7 +7,7 @@
 -- console: lua package.loaded.chunkbench = nil; require "chunkbench"
 -- (the CPU guard is stopped: restart afterwards. The notes sound.)
 local ffi, N, S = require "ffi", require "native", require "synth"
-local core = require "synthcore"
+local core = require("cores").first
 local parts = ffi.new("unsigned[4]")
 local cfg = require("config").current
 local chunk, rate = cfg.sound.chunk_size / 2, cfg.sound.sample_rate      -- (frames: it counts both channels)

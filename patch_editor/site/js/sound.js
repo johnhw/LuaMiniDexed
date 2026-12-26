@@ -156,7 +156,9 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 				s.responses.set(path, name);
 			}
 		});
-		r.channel = value('channel');		// (1-16, 'omni' or 'off': which no note's channel is)
+		// (1-16, 'omni' or 'off': which no note's channel is. A TG that plays another synth is
+		// heard on the Pi alone)
+		r.channel = tg.synth && tg.synth !== core.Name ? 'off' : value('channel');
 		r.every = lim('note_filter.every');
 		r.offset = Math.min(lim('note_filter.offset'), r.every - 1);
 		r.low = lim('velocity_low');

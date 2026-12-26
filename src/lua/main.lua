@@ -39,7 +39,6 @@ local learn = require "learn"
 local display = require "display"
 local performance = require "performance"
 local synth = require "synth"
-local core = require "synthcore"
 local config = require "config"
 local net = require "net"
 local hooks = require "hooks"
@@ -291,9 +290,6 @@ M.boot = {
     fx.watch()
   end },
   { "venue", function() venue.start() end },    -- the EQ for the room (venue.lua)
-  { "cores", function()         -- a synth core on trial: kept, or what became of it (cores.lua)
-    once_playing(function() cores.start(config.platform.SafeLevel) end, M.Latest)
-  end },
   { "problems", function()      -- what went wrong, without a serial console
     -- (fault.problems: a setting, a performance or a script not
     -- valid): M.ProblemWait ms after the start-up performance plays (or
@@ -443,7 +439,7 @@ M.tasks = {
   { "tempo", function() tempo.run() end },      -- tasks timed in beats, MIDI clock out (tempo.lua)
   { "modmatrix", function() modmatrix.run() end },      -- modulation (modmatrix.lua)
   { "performance", function() performance.tick() end },
-  { "core", function() if core.tick then core.tick() end end },         -- what a voice needs, got ready
+  { "cores", function() for _, c in ipairs(cores.list) do if c.tick then c.tick() end end end }, -- what a voice needs, got ready
   { "ui", function() ui.tick() end },
   { "tick", function()          -- the scripts' tick hooks
     if hooks.lists.tick then hooks.run("tick", tick_start) end

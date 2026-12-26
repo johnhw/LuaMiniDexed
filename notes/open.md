@@ -87,26 +87,24 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 
 ## Synth cores
 
-**Agreed on 26 December 2026, not begun.** Whoever does not use it must not notice it, in the menus, in the files or in a core's code:
+A synth for each TG is built ([`core-design.md`](core-design.md#a-synth-for-each-tg)). **Agreed on 26 December 2026, not begun:**
 
-- **A synth for each TG:** several cores in one kernel, and in one performance. A setting of the TG says which, written only if it is not the DX7's. First on a branch, with the DX7 and the
-  pad. To go on: the DX7's sound bit for bit the same and no slower on the Pi 4, the boot, the memory and the kernel's size (6 MB at most) all right, and the menus unchanged with one synth.
-- **Modulation of each note, by the host:** envelopes, LFOs, velocity, key and aftertouch on any parameter that allows it, in place of each core's own. First on the pad, measured on the Pi,
-  before the pad, the SID and the sampler lose their `draft`.
+- **Modulation of each note, by the host:** envelopes, LFOs, velocity, key and aftertouch on any parameter that allows it, in place of each core's own. Whoever does not use it must not notice it.
+  First on the pad, measured on the Pi, before the pad, the SID and the sampler lose their `draft`.
+- **Which synths the releases have:** the DX7 alone, until the others are no drafts. All five fit into one kernel (5.9 of the 6.3 MB there may be, on a Pi 3 and 4).
 
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 
 - the beat: a core cannot follow the tempo;
 - aftertouch of one key (`OnControl` is the whole TG's);
 - lists in a voice (steps, drawbars), the planned kind `data`;
-- a parameter's name is written three times: in `core.lua`, in `VoiceParamName` and as the C++'s own constant.
+- a parameter's name is written three times: in the description, in `VoiceParamName` and as the C++'s own constant.
 
 **Smaller:**
 
-- **A file does not say which synth a TG played,** if it holds several cores' sounds. This comes with a synth for each TG.
-- **A bank written in `core.lua` counts only the voices it has** ([`synthcore.lua`](../src/lua/synthcore.lua), `PerBank`): with `midi.expand_pc_across_banks`, one more voice there moves what the programs past it
-  play. To settle before such a core is released.
-- **An error in a core's `api`, `sysex` or `menus`** as Lua starts is not caught ([`src/cores/README.md`](../src/cores/README.md#when-something-fails)).
+- **The pad's first use** takes 11 ms of the main loop, once ([`performance.md`](performance.md#the-cost-of-a-note-release-by-release)): the kernel's own wave could be made in steps, or at the start.
+- **Several synths by ear,** and on another Pi than the 4: not tried.
+- **The patch editor** says that a TG plays another synth only as the file is opened: its tab looks as the others do.
 - **A matrix target past the curves' 64 slots** is not moved at all, and logged as missed.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.

@@ -209,7 +209,8 @@ synth.params = {
 ```
 
 The names are those of the menus' targets, an operator's as `op.NAME`. Nothing here changes a voice that is loaded,
-or what a file means. A value that is wrong is left out and shown in Problems.
+or what a file means. A value that is wrong is left out and shown in Problems. With [other synths](#other-synths) too, a name is that parameter of
+every synth that has it; for one synth alone put it in a table by the synth's name: `pad = { ["filter.cutoff"] = { max = 100 } }`.
 
 ### Oversampling
 
@@ -249,18 +250,24 @@ Cut rather than boost: the output is already near full scale, and a boost may cl
 `midi.cc[20] = "venue_eq.low_gain"`; a performance's modulation cannot. Scripts have `venue.get`, `venue.set` and `venue.flat`
 (`require "venue"`).
 
-### Another synth
+### Other synths
 
-A TG is a DX7, but MiniDexed can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`), soft pads made
-from WAV files of your own (`pad`) or a plain pulse wave (`square`). They are drafts, not in the releases yet: each is a kernel of its own, to build
-([src/cores/README.md](../src/cores/README.md)). Copy one to the card's root with its name after the usual
-kernel's: `kernel8-rpi4-sid.img` beside `kernel8-rpi4.img` on a Pi 4.
+A TG is a DX7, but it can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`), soft pads made
+from WAV files of your own (`pad`) or a plain pulse wave (`square`). They are drafts, and not in the releases yet: a kernel that has them
+is one to build, with those you name ([src/cores/README.md](../src/cores/README.md)).
 
-The main menu then has **Synth**: turn to one, and Select restarts the Pi into it. The first start is a trial. Once it has
-run for 20 seconds, the Pi starts with it from then on. If it stops before that, or you switch off, the Pi is back
-with the synth it had, and Problems says so. The console's `core` lists them, and `core sid` chooses one. Everything else
-is the same with each: MIDI, performances, effects, recording. A performance keeps each synth's sounds
-apart, so one made with the DX7 has its voices again when you go back.
+With such a kernel **each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:
+
+- **In the menus** a TG has **Synth**, after Bank. The items after it are that synth's: its settings, its library, and its voices under Edit Voice.
+  Turn back, and the voice you left is there with its edits, until you load another performance.
+- **In a performance file** it is the TG's `synth`: `{ channel = 2, synth = "pad", core = { pad = { voice = 3 } } }`. A TG without it is a DX7.
+  What is the synth's own is in `core`, under its name. A kernel without that synth plays a DX7 there, says so in Problems, and a save keeps
+  what the file had.
+- **Everything else is the same for each:** MIDI, channels, layers, pan, sends, effects, modulation, recording. Bank select and program changes reach the banks of the TG's own
+  synth. The CCs 71 to 74 are each synth's own (filter and envelope), unless you map them in `midi.cc`.
+- **The console** has `synths`, which lists them and the TGs that play each, and `synths 2 pad`; a script has `synth.play_synth(2, "pad")`.
+- **The patch editor** edits and plays the DX7 alone. It keeps a TG of another synth as it is, and its [live page](patch_editor.md#the-live-page) has all of
+  them, as the Pi plays them.
 
 ### Effects
 

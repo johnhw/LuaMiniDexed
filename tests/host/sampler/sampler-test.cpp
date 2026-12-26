@@ -6,6 +6,7 @@
 #include "tsfsynth.h"		// (to look inside)
 #include "font.h"
 #include "tonegenerator.h"
+using namespace sampler;
 #include "../cores/everycore.h"
 #include "tgparam.h"
 #include "arena.h"

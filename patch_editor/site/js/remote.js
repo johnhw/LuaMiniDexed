@@ -12,7 +12,8 @@
 //                      text (22 KB, 10 s over a MIDI cable): it is read again
 //                      only if its hash is another. progress(done, total)
 //   synth.description  what it has (remote.lua's description)
-//   await synth.bank(n)             { bank, name, voices, banks }
+//   await synth.bank(n, i)          { bank, name, voices, banks }; i: which of the
+//                      description's synths, from 1, if there are several
 //   await synth.get([name, ...])    { values, texts, ranges, errors }
 //   await synth.set([name, value, ...])   the same: the values they now have
 //   await synth.watch(names, fn)    fn({ values, texts, ranges }): the values
@@ -22,10 +23,11 @@
 //   synth.onLost       called with an Error if the Pi no longer answers
 //   await synth.close()
 //
-//   parameters(description, tg)     the groups with each row's name for that
+//   parameters(description, tg, synth)   the groups with each row's name for that
 //                      TG (from 1): [{ of, name, n, label, rows: [{ ...row,
 //                      name, group }] }], one for each of a group that has a
-//                      count
+//                      count. synth: the one the TG plays (its value tgN.synth), if there
+//                      are several: the groups of the others are left out
 //   sliderSpec(row, lists, format)  a row as slider.js's spec (a string that is
 //                      one of a list, as choices); null: a text (field.js)
 
@@ -79,7 +81,7 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 	};
 	synth.get = names => request({ get: names });
 	synth.set = list => request({ set: list });
-	synth.bank = async n => JSON.parse(await link.text(Pi.What.bank, [n & 0x7F, (n >> 7) & 0x7F, n >> 14]));
+	synth.bank = async (n, i) => JSON.parse(await link.text(Pi.What.bank, [n & 0x7F, (n >> 7) & 0x7F, n >> 14, ...(i ? [i] : [])]));
 	synth.close = async () => {
 		if (watched) await synth.watch([], () => {}).catch(() => {});
 		link.close();
@@ -95,9 +97,10 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 	return synth;
 }
 
-export function parameters(description, tg) {
+export function parameters(description, tg, synth = description.core?.name) {
 	const out = [];
 	for (const g of description.groups) {
+		if (g.synth && g.synth !== synth) continue;
 		for (let n = 1; n <= (g.count ?? 1); n++) {
 			const fill = s => s.replace('{tg}', tg).replace('{n}', n);
 			out.push({ of: g.of, name: g.name, n: g.count ? n : 0, label: fill(g.label),

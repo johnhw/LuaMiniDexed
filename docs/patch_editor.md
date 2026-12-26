@@ -399,6 +399,7 @@ connected both ways.
 - The page asks the Pi what it has, so it shows the parameters of whatever synth is in its
   kernel, not only the DX7's, with your own labels and ranges (`synth.params` in
   `minidexed.lua`). It needs a LuaMiniDexed newer than 1.6.
+- Where the kernel has [several synths](configuring.md#other-synths), a TG's tab is made for the one it plays, which you can change there.
 - There is a tab for each TG, with its voice, picked by bank and name, and its settings; one for the
   effects, and one for the modulation. The controls work as the editor's do. Each value reads as on the Pi's menus.
 - **Matrix** has the performance's [modulation](configuring.md#modulation): its macros, with their names, its routes, LFOs

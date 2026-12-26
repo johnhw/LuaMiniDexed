@@ -24,7 +24,7 @@ Lua, and why. [`architecture.md`](architecture.md) has it drawn. The user's side
 | Folder | What |
 |---|---|
 | [`core/`](../src/core/) | start-up (`main`, `kernel`), the synth (`minidexed`, `synthengine`: the TGs, the TG parameter table [`tgparam.h`](../src/core/tgparam.h), the effects chain), the settings C++ needs at boot (`config`), the displays' drivers (`userinterface`: opened by [`lua/display.lua`](../src/lua/display.lua)), control encoders |
-| [`cores/`](../src/cores/) | the synth cores: how a TG sounds. `dexed`, the DX7's engine (its voices, natives and Lua modules, and the quick path `fm_fast.*`: [`performance.md`](performance.md)), or another in its place ([`src/cores/README.md`](../src/cores/README.md)) |
+| [`cores/`](../src/cores/) | the synth cores: how a TG sounds. `dexed`, the DX7's engine (its voices, natives and Lua modules, and the quick path `fm_fast.*`: [`performance.md`](performance.md)), and others, beside it or in its place ([`src/cores/README.md`](../src/cores/README.md)) |
 | [`audio/`](../src/audio/) | a TG's queue of notes and controls ([`tgevents.h`](../src/audio/tgevents.h)), the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device, the recorder and its WAV files, the event log |
 | [`lua_support/`](../src/lua_support/) | the Lua engine (`luaengine`: modules, searchers, watchdog), executable memory for the JIT (`execmem`), the natives (`luaapi`, and by area `synthapi`, `sysapi`, `netapi`, `screenapi`, `recordapi`), in-kernel test natives (`luatest`) |
 | [`midi/`](../src/midi/) | USB, serial and UDP MIDI devices, the MIDI 1.0 byte parser, the PC keyboard's key reports, MIDI thru, the panics |

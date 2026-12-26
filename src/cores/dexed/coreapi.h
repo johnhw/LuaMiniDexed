@@ -21,10 +21,10 @@
 // The DX7 engine's natives, for Lua (lua_support/luaapi.h: X (return type, name,
 // (parameters)), and its rules): coreapi.cpp, coretest.cpp. TGs count from 1.
 //
-#ifndef _coreapi_h
-#define _coreapi_h
+#ifndef _dexed_coreapi_h
+#define _dexed_coreapi_h
 
-#define CORE_FUNCTIONS(X)							\
+#define DEXED_FUNCTIONS(X)							\
 	X (void, md_tg_op_mask, (unsigned nTG, unsigned nMask)) \
 	/* The voice (156 bytes; lua/synth.lua does the voice SysEx and the */ \
 	/* parameters): md_tg_voice_get reads it, md_tg_voice_load loads a whole one */ \
@@ -75,7 +75,7 @@
 	X (int, md_tg_op_table_get, (unsigned nTG, unsigned nOp))
 
 // (Lua has these apart, as native.test)
-#define CORE_TEST_FUNCTIONS(X)							\
+#define DEXED_TEST_FUNCTIONS(X)							\
 	/* For the tests: one block (64 samples) of an operator's kernel (msfa: */ \
 	/* FmOpKernel), wave nWave (0: the sine) at nAmount and nWidth (the */ \
 	/* noise wave's), with table nSlot (0: none), from nPhase by nFreq */ \

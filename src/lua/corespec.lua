@@ -1,5 +1,5 @@
--- corespec.lua: what a synth core's description (its core.lua) may say, and what a
--- voice is by it (cores/README.md; why it is so: notes/core-design.md).
+-- corespec.lua: what a synth core's description (the module of its name, pad.lua) may say, and what a
+-- voice is by it (cores/api.md; why it is so: notes/core-design.md).
 --
 -- The description is data only: no functions. A mistake in it is refused, here, by the
 -- build (tools/corecheck.lua) and as the kernel starts. What a file has that the
@@ -17,6 +17,7 @@
 --                                one if it is only past the range
 --   corespec.configure(spec, user)   the user's own ways with the parameters (the setting
 --                                synth.params), put in the rows; what was refused, a list
+--   corespec.configurable(spec)  the rows by the names they have there
 --   corespec.own(row, field)     a field of a row: the user's, else the description's
 --
 -- A voice here is { name, values = { [path] = v }, rest = what was not understood }: it
@@ -434,9 +435,8 @@ function M.own(row, field)
   return row[field]
 end
 
-function M.configure(spec, user)
-  local refused = {}
-  local function no(...) refused[#refused + 1] = string.format(...) end
+-- [the name it goes by there] = its row: "width", "osc.width" (of each osc)
+function M.configurable(spec)
   local rows = {}
   for _, row in ipairs(spec.voice) do
     if row.group then
@@ -445,6 +445,12 @@ function M.configure(spec, user)
       rows[row[1]] = row
     end
   end
+  return rows
+end
+
+function M.configure(spec, user)
+  local refused, rows = {}, M.configurable(spec)
+  local function no(...) refused[#refused + 1] = string.format(...) end
   for path, t in pairs(user) do
     local row = rows[path]
     if not row then

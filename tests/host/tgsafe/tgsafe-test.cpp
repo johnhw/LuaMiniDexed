@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <functional>
 #include "synthengine.h"
+#include "tonegenerator.h"
 #include "freqlut.h"
 
 volatile unsigned g_nTraceMask = 0;
@@ -21,6 +22,11 @@ static void Check (bool bOK, const char *pWhat)
 
 static const unsigned Frames = 128;
 
+static dexed::CToneGenerator *Synth (CSynthEngine *pEngine, unsigned nTG)
+{
+	return static_cast<dexed::CToneGenerator *> (pEngine->GetTG (nTG));
+}
+
 // One operator, a sine held; or six in a row, bright
 static void Voice (CSynthEngine *pEngine, unsigned nTG, uint8_t uchTranspose = 24)
 {
@@ -33,7 +39,7 @@ static void Voice (CSynthEngine *pEngine, unsigned nTG, uint8_t uchTranspose = 2
 	}
 	const uint8_t Rest[19] = { 99, 99, 99, 99, 50, 50, 50, 50, 0, 0, 0, 35, 0, 0, 0, 1, 0, 3, uchTranspose };
 	memcpy (V + 126, Rest, 19);
-	pEngine->GetTG (nTG)->LoadVoice (V);
+	Synth (pEngine, nTG)->LoadVoice (V);
 }
 
 static CSynthEngine *Make (unsigned nTGs, unsigned nRate, unsigned nOver = 1)
@@ -94,24 +100,24 @@ static void LowRates (void)
 
 static void Damaged (void)
 {
-	static const struct { const char *pName; void (*pSet) (CSynthEngine *); void (*pHurt) (CToneGenerator *); } Cases[] =
+	static const struct { const char *pName; void (*pSet) (CSynthEngine *); void (*pHurt) (dexed::CToneGenerator *); } Cases[] =
 	{
 		{ "the DC filter", [] (CSynthEngine *) {},
-		  [] (CToneGenerator *p) { p->fx.dc_od = NAN; } },
+		  [] (dexed::CToneGenerator *p) { p->fx.dc_od = NAN; } },
 		{ "the DC filter (inf)", [] (CSynthEngine *) {},
-		  [] (CToneGenerator *p) { p->fx.dc_id = INFINITY; } },
+		  [] (dexed::CToneGenerator *p) { p->fx.dc_id = INFINITY; } },
 		{ "the classic filter", [] (CSynthEngine *p) { p->SetTGParam (TGParamCutoff, 80, 0); },
-		  [] (CToneGenerator *p) { p->fx.s3 = NAN; } },
+		  [] (dexed::CToneGenerator *p) { p->fx.s3 = NAN; } },
 		{ "the ladder", [] (CSynthEngine *p) { p->SetTGParam (TGParamFilterMode, 2, 0); p->SetTGParam (TGParamCutoff, 80, 0); },
-		  [] (CToneGenerator *p) { p->fx_nl.ns[2] = NAN; } },
+		  [] (dexed::CToneGenerator *p) { p->fx_nl.ns[2] = NAN; } },
 		{ "the overdrive", [] (CSynthEngine *p) { p->SetTGParam (TGParamOverdrive, 20, 0); },
-		  [] (CToneGenerator *p) { p->fx_drive.level = NAN; } },
+		  [] (dexed::CToneGenerator *p) { p->fx_drive.level = NAN; } },
 		{ "the compressor's level", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
-		  [] (CToneGenerator *p) { p->compressor->prev_level_lp_pow = NAN; } },
+		  [] (dexed::CToneGenerator *p) { p->compressor->prev_level_lp_pow = NAN; } },
 		{ "the compressor's gain", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
-		  [] (CToneGenerator *p) { p->compressor->prev_gain_dB = NAN; } },
+		  [] (dexed::CToneGenerator *p) { p->compressor->prev_gain_dB = NAN; } },
 		{ "the compressor's high pass", [] (CSynthEngine *p) { p->SetTGParam (TGParamCompressor, 1, 0); },
-		  [] (CToneGenerator *p) { p->compressor->hp_state[3] = NAN; } },
+		  [] (dexed::CToneGenerator *p) { p->compressor->hp_state[3] = NAN; } },
 	};
 	for (const auto &Case : Cases)
 	{
@@ -120,7 +126,7 @@ static void Damaged (void)
 		pEngine->KeyDown (60, 100, 0, 0);
 		pEngine->KeyDown (64, 100, 1, 0);
 		TPeaks Before = Run (pEngine, 100);
-		Case.pHurt (pEngine->m_pTG[0]);
+		Case.pHurt (Synth (pEngine, 0));
 		TPeaks Hurt = Run (pEngine, 1);
 		TPeaks After = Run (pEngine, 400);
 		char What[120];
@@ -145,7 +151,7 @@ static void KeyCurve (void)
 		Voice (pEngine, 0, i == 0 ? 24 : 36);
 		uint8_t Ext[OP_EXT_SIZE] = { 0 };
 		Ext[OP_EXT_KEY_CURVE] = 1;
-		pEngine->GetTG (0)->setOpExt (0, Ext);
+		Synth (pEngine, 0)->setOpExt (0, Ext);
 		pEngine->KeyDown (120, 100, 0, 0);
 		fPeak[i] = Run (pEngine, 40).fTG[0];
 	}

@@ -1,20 +1,25 @@
 #!/bin/bash
 #
-# A synth core (src/cores/README.md) in place of the DX7's: builds the QEMU kernel
+# A synth core (src/cores/README.md) in place of the DX7's, or several in one kernel: builds the QEMU kernel
 # with it, starts it with a performance that is its own (every default) and runs what
-# every core must do (tests/lua/core.lua), then notes over MIDI, a program change, a
+# every core must do (tests/lua/CORE.lua), then notes over MIDI, a program change, a
 # save and a full reset; then what is the core's own (tests/core-NAME.sh, if there is
-# one). Then the kernel is built again as it was.
+# one). With several, the first has all that; then tests/lua/synths.lua has them together, a synth
+# for each TG. Then the kernel is built again as it was.
 #
 # Usage: SYNTH_CORE=NAME tests/run-core.sh   (default: square)
+#        SYNTH_CORE="dexed pad sid" tests/run-core.sh
 #
 . "$(dirname "$0")/lib.sh"
-CORE=${SYNTH_CORE:-square}
-WAS=$(cat "$REPO/src/.synth-core" 2>/dev/null || echo dexed)
+ALL=${SYNTH_CORE:-square}
+CORE=${ALL%% *}			# (the first: the DX7's, if it is among them)
+case " $ALL " in *" dexed "*) CORE=dexed ;; esac
+WAS=$(sed -n '1s|^// ||p' "$REPO/src/cores/cores.h" 2>/dev/null)
+WAS=${WAS:-dexed}
 build() { SYNTH_CORE=$1 "$REPO/qemu/build.sh" > "$OUT/core-build.log" 2>&1; }
 trap 'build "$WAS" || echo "core: the $WAS kernel was not built again (qemu/build.sh)"' EXIT
 
-build "$CORE" || { echo "core: $CORE does not build:"; grep -m 10 "error" "$OUT/core-build.log"; exit 1; }
+build "$ALL" || { echo "core: $ALL does not build:"; grep -m 10 "error" "$OUT/core-build.log"; exit 1; }
 STATUS=0
 card
 TWO="voice = 2"			# (the DX7's settings are beside the host's, another core's in its own table)
@@ -27,7 +32,7 @@ if [ "$CORE" != dexed ]; then	# (the card's settings are every default of the DX
 fi
 cat > "$OUT/core.cmd" <<'EOF'
 wait until 9000 require("main").settled
-lua print("CORE", require("synthcore").Name, require("performance").name(1), require("fault").problem_count)
+lua print("CORE", require("cores").first.Name, require("performance").name(1), require("fault").problem_count)
 test core
 test remote
 trace midi on
@@ -52,7 +57,7 @@ EOF
 LOG=$OUT/core.log
 grep -a "test core: FAILED\|test remote: FAILED" "$LOG"
 check "$CORE: it starts" "$LOG" "CORE	$CORE	Default"
-if [ "$CORE" != dexed ]; then
+if [ "$CORE" != dexed ] && [ "$CORE" = "$ALL" ]; then
 	n=$(grep -ciE "synth_dexed|cores/dexed|Dx7Note|FmCore|FmOpKernel" "$REPO/src/kernel8.map")
 	[ "$n" = 0 ] && echo "core: $CORE: nothing of Synth_Dexed in the kernel: as expected" ||
 		{ echo "core: $CORE: nothing of Synth_Dexed in the kernel: FAILED ($n lines of kernel8.map)"; STATUS=1; }
@@ -65,6 +70,38 @@ check "$CORE: a performance saved" "$LOG" "CORESAVE	true"
 check "$CORE: and loaded" "$LOG" "CORELOAD	true"
 check "$CORE: synth.dump" "$LOG" "COREDUMP	true"
 check "$CORE: after a full reset" "$LOG" "CORERESET	1"
+if [ "$CORE" != "$ALL" ]; then	# (its own, without a card of the DX7's CCs)
+	card
+	[ "$CORE" = dexed ] || mcopy -o -i "$OUT/sd.img" "$OUT/core-minidexed.lua" ::/minidexed.lua
+	for OTHER in $ALL; do [ "$OTHER" = "$CORE" ] || break; done
+	cat > "$OUT/synths.cmd" <<EOF
+wait until 9000 require("main").settled
+test synths
+synths 2 $OTHER
+lua print("PLAYED", require("synth").synth(2))
+reset
+wait 300
+wait until 9000 require("main").settled
+lua S, N = require "synth", require "native" print("FIRST", S.synth(2)) S.note_on(2, 60, 100)
+wait 200
+lua print("SOUNDS", (S.voice_count(2)), N.md_tg_peak(2) > 0, #S.dump() > 4)
+synths 2 $OTHER
+wait 3000
+lua S.note_on(2, 60, 100)
+wait 300
+lua print("AGAIN", S.synth(2), (S.voice_count(2)))
+quit 0
+EOF
+	"$TESTS/run-qemu.sh" -t 170 "$OUT/synths.cmd" > "$OUT/synths-run.log" 2>&1 || { STATUS=1; tail -5 "$OUT/synths-run.log"; }
+	grep -a "test synths: FAILED" "$OUT/synths.log"
+	check "$ALL: a synth for each TG" "$OUT/synths.log" "test synths: PASS"
+	check "$ALL: another synth" "$OUT/synths.log" "PLAYED	$OTHER"
+	check "$ALL: after a full reset the first" "$OUT/synths.log" "FIRST	$CORE"
+	check "$ALL: which plays" "$OUT/synths.log" "SOUNDS	1	true	true"
+	check "$ALL: and the other again" "$OUT/synths.log" "AGAIN	$OTHER	1"
+	card
+	exit $STATUS
+fi
 # (asked by programs on this computer, the patch editor's live page among them)
 "$TESTS/run-remote.sh" || STATUS=1
 # shellcheck disable=SC1090

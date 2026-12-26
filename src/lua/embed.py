@@ -28,8 +28,8 @@
 # usage: embed.py OUT.S OUTDIR [--bytecode LUAJIT MODE] lua/config.lua ...
 #        embed.py --sd DIR [lua/config.lua ...]
 #   --sd: the modules for the SD card instead, where require() finds them
-#   (no files: every module, lua/*.lua, lua/*/*.lua and the synth core's,
-#   cores/$SYNTH_CORE/lua (dexed), as src/LuaJIT.mk
+#   (no files: every module, lua/*.lua, lua/*/*.lua and the synth cores',
+#   cores/NAME/lua for each in $SYNTH_CORE (dexed), as src/LuaJIT.mk
 #   builds in; run in src/)
 #   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), DIR/BUILD, the build
 #   stamp: the kernel warns when it is not its own (other modules), and
@@ -131,7 +131,8 @@ def main():
     if sys.argv[1] == "--sd":
         write_sd(sys.argv[2], sys.argv[3:] or sorted(
             glob.glob("lua/*.lua") + glob.glob("lua/*/*.lua")
-            + glob.glob(f"cores/{os.environ.get('SYNTH_CORE') or 'dexed'}/lua/*.lua")))
+            + [f for c in (os.environ.get("SYNTH_CORE") or "dexed").split()
+               for f in glob.glob(f"cores/{c}/lua/*.lua")]))
         return
     out_s, out_dir, files = sys.argv[1], sys.argv[2], sys.argv[3:]
     luajit = mode = None

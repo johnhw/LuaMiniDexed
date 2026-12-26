@@ -14,7 +14,7 @@
 local perfs = require "performance"
 local S = require "synth"
 local util = require "util"
-local core = require "synthcore"
+local cores = require "cores"
 
 local M = {}
 
@@ -39,7 +39,7 @@ function M.install(H, E)
       initial = function() return perfs.new_name() end,
     },
     voice_name = {              -- the voice name of the TG two menus up
-      invalid = VoiceNameInvalid, size = core.NameSize,
+      invalid = VoiceNameInvalid, size = function(tg) return cores.of(tg).NameSize end,
       title = function(tg) return "Name", "TG" .. tg end,
       initial = function(tg) return voice_name(tg) end,
     },
@@ -83,8 +83,13 @@ function M.install(H, E)
   local SetText = "text"        -- (the event menu.set_text sends: a redraw)
 
   -- The text a kind starts from, padded to its size
+  local function size_of(kind)
+    if type(kind.size) == "function" then return kind.size(this_tg()) end
+    return kind.size
+  end
   local function initial(kind, tg)
-    return (kind.initial(tg) .. (" "):rep(kind.size)):sub(1, kind.size)
+    local size = size_of(kind)
+    return (kind.initial(tg) .. (" "):rep(size)):sub(1, size)
   end
 
   function H.text(event)
@@ -128,7 +133,7 @@ function M.install(H, E)
       if event == "press_down" then
         position = math.max(position - 1, 0)
       else
-        position = math.min(position + 1, kind.size - 1)
+        position = math.min(position + 1, size_of(kind) - 1)
       end
       s.input_position = position
       char = char_at(position)
@@ -178,21 +183,21 @@ function M.install(H, E)
   function menu.text()
     local kind = entering()
     if not kind then return nil end
-    return { text = s.input_text, position = s.input_position, size = kind.size }
+    return { text = s.input_text, position = s.input_position, size = size_of(kind) }
   end
 
   function menu.set_text(text, position)
     local kind = entering()
     if not kind then return nil, "menu: no name is being typed" end
     local out = {}
-    for i = 1, kind.size do
+    for i = 1, size_of(kind) do
       local c = text:byte(i) or 32
       if (c < 32 or c > 126 or kind.invalid[c] and not kind.done) and c ~= s.input_text:byte(i) then c = 32 end
       out[i] = string.char(c)
     end
     menu.dismiss()
     s.input_text = table.concat(out)
-    s.input_position = util.clamp(math.floor(position or s.input_position), 0, kind.size - 1)
+    s.input_position = util.clamp(math.floor(position or s.input_position), 0, size_of(kind) - 1)
     handle(SetText)
     E.flush()
     return true

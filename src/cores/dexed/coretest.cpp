@@ -23,6 +23,7 @@
 //
 #include "luaapi.h"
 #include "minidexed.h"
+#include "tonegenerator.h"
 #include "fm_op_kernel.h"
 #include "fm_core.h"
 #include <circle/timer.h>

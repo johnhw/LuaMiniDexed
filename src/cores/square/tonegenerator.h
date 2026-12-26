@@ -19,7 +19,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // A TG that plays a pulse wave with one envelope a note: the least that is a whole
-// synth core (cores/README.md), and nothing of the DX7's. It is there to show that
+// synth core (cores/api.md), and nothing of the DX7's. It is there to show that
 // the seam holds, and to start another core from.
 //
 #ifndef _tonegenerator_h
@@ -27,12 +27,15 @@
 
 #include "tgnotes.h"
 
-// The voice: one set of numbers for all the TG's notes, in the order of VoiceParamName
-enum TSquareParam { ParamAttack, ParamDecay, ParamSustain, ParamRelease, ParamWidth, ParamCount };
-
 #ifndef SQUARE_VOICES
 #define SQUARE_VOICES	64			// (the tests build it with 3, and 1)
 #endif
+
+namespace square
+{
+
+// The voice: one set of numbers for all the TG's notes, in the order of VoiceParamName
+enum TSquareParam { ParamAttack, ParamDecay, ParamSustain, ParamRelease, ParamWidth, ParamCount };
 
 class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, SQUARE_VOICES>
 {
@@ -68,5 +71,7 @@ private:
 	float m_fAttack, m_fDecay, m_fSustain, m_fRelease;	// (steps and factors a frame)
 	uint32_t m_nLFO = 0;
 };
+
+}
 
 #endif

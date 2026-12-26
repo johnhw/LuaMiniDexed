@@ -32,7 +32,7 @@
 // target's own range (CSynthEngine::ApplyCurve):
 //   a TG parameter (core/tgparam.h): its row's (cutoff 0..99, pitch bend
 //   -8192..8191); master volume: 0..1; an effect parameter: its own
-//   (CEffects); a voice's parameter: its own (the core's core.lua); one of the
+//   (CEffects); a voice's parameter: its own (its description's); one of the
 //   synth core's: its own (an operator's amount: -99..99).
 class CCurves
 {
@@ -47,11 +47,9 @@ public:
 		TargetMasterVolume,	// global
 		TargetFX,		// an effect parameter: nTG is effect * 256 + parameter
 		TargetVoiceParam,	// a parameter of a TG's voice (audio/tgbase.h): nTG is parameter * 256 + TG
-		TargetCore,		// per TG: the synth core's own (CToneGenerator::CurveTarget)
+		TargetCore,		// per TG: the synth cores' own (TCoreInfo::pCurveTarget)
 		TargetUnknown = TargetCore + 32
 	};
-
-	static const unsigned MaxCoreTargets = TargetUnknown - TargetCore;
 
 	enum TInterp
 	{
@@ -83,6 +81,9 @@ public:
 	// Stops curve nSlot; its target keeps the last value. Returns its
 	// target and TG (to restore them) if it was running or ended.
 	bool Stop (unsigned nSlot, unsigned *pTarget, unsigned *pTG);
+	// Stops those that move what is a synth core's own on TG nTG (its voice's parameters, its
+	// targets): the TG plays another
+	void StopCores (unsigned nTG);
 
 	TState GetState (unsigned nSlot, float *pValue, float *pTime);
 

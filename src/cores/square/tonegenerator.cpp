@@ -23,6 +23,9 @@
 #include <stdio.h>
 #include <string.h>
 
+namespace square
+{
+
 static const float NoteLevel = 0.12f;		// one note at full velocity (0 dBFS is 1)
 static const float VibratoHz = 5.5f;
 static const float VibratoSemitones = 0.5f;	// at the most
@@ -128,4 +131,8 @@ unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
 	return snprintf (pBuffer, nSize, "square %g %g %g %g %g",
 			 m_Voice[0], m_Voice[1], m_Voice[2], m_Voice[3], m_Voice[4]);
+}
+
+SYNTH_CORE (square)
+
 }

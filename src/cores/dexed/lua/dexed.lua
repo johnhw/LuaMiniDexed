@@ -1,5 +1,5 @@
--- core.lua (the core dexed): the DX7's engine, Synth_Dexed, described. Data only: what each
--- field is for is in src/cores/README.md. What is not data is in dx7.lua, and the modules it
+-- dexed.lua (the core dexed): the DX7's engine, Synth_Dexed, described. Data only: what each
+-- field is for is in src/cores/api.md. What is not data is in dx7.lua, and the modules it
 -- names. The names are lua-1.6's (bare): a voice's "op3.level", a TG's "cutoff".
 --
 -- The voice's parameters are in the order of the menus. Their defaults are INIT VOICE's. The

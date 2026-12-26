@@ -1,6 +1,6 @@
 -- library.lua: a library of voices: files of any name, in folders and zip archives, on the card,
 -- found by name and played, apart from the numbered banks (which a program change reaches).
--- A synth core says what is in its files (cores/README.md, library); synth.library () gives this one.
+-- A synth core says what is in its files (cores/api.md, library); synth.library () gives this one.
 --
 --   library.new(source, play)   (synthcore.lua makes the one there is)
 --     source   { dir = "SD:/sysex/library", suffix = ".syx", name_size = 10,

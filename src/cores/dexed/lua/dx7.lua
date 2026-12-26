@@ -1,4 +1,4 @@
--- dx7.lua (the core dexed): what of the DX7 is not data (core.lua), for synthcore.lua: its
+-- dx7.lua (the core dexed): what of the DX7 is not data (dexed.lua), for synthcore.lua: its
 -- parts, each in a module of its own, required as it is asked for: the boot does not need
 -- them all, and the host tools load this one with no kernel.
 --

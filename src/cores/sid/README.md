@@ -40,6 +40,6 @@ What is not modelled: the distortion of the 6581's filter. Times: [`notes/engine
 
 ## Its files
 
-[`lua/core.lua`](lua/core.lua) is the description, and the 16 factory voices. [`tonegenerator.cpp`](tonegenerator.cpp) has the sound: the voice into the chip's
+[`lua/sid.lua`](lua/sid.lua) is the description, and the 16 factory voices; [`core.mk`](core.mk) what to compile, with our changes to reSID. [`tonegenerator.cpp`](tonegenerator.cpp) has the sound: the voice into the chip's
 registers once a block of 64 samples, and the sum. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)).
 Tests: [`tests/host/sid`](../../../tests/host/sid/), `SYNTH_CORE=sid tests/run-core.sh` ([`tests/core-sid.sh`](../../../tests/core-sid.sh)).

@@ -1,5 +1,5 @@
--- core.lua (the core sid): the C64's sound chip, a whole one for each note: three
--- oscillators and a filter. Data only: what each field is for is in src/cores/README.md;
+-- sid.lua (the core sid): the C64's sound chip, a whole one for each note: three
+-- oscillators and a filter. Data only: what each field is for is in src/cores/api.md;
 -- what the sounds are made of, in this core's README.md.
 
 -- (the waves in the order of the chip's own bits: the last but one are two or three at once)

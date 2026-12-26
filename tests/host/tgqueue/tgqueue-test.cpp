@@ -18,6 +18,16 @@
 // or note is left held by them, and none is cut while something holds it.
 
 #include "tonegenerator.h"
+
+// (what is in tonegenerator.cpp, with the engine: not used here)
+namespace dexed
+{
+void CToneGenerator::ApplyParam (unsigned nParam, const float *pApplied) {}
+void CToneGenerator::ApplyCurveTarget (unsigned n, float fValue) {}
+float CToneGenerator::GetCurveTarget (unsigned n) { return 0; }
+unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize) { return 0; }
+}
+using namespace dexed;
 #include <stdio.h>
 #include <thread>
 

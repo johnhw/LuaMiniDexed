@@ -11,12 +11,11 @@
 -- has no numbers, so it is not in it.
 
 local config = require "config"
-local core = require "synthcore"
+local cores = require "cores"
 local fx = require "fx"
 local lfs = require "lfs"
 local perffile = require "perffile"
 local performance = require "performance"
-local synth = require "synth"
 
 local M = {}
 
@@ -29,17 +28,24 @@ function M.text(step)
   step = step or function() end
   local out = { "; MiniDexed's banks, voices and performances (inslist.lua)", ".Patch Names" }
   local function add(...) out[#out + 1] = (...):format(select(2, ...)) end
-  local banks, perfs = {}, {}           -- { the bank select's number, its list's name }
-  for _, b in ipairs(synth.bank_numbers()) do
-    local title = clean(("%03d %s"):format(b, synth.bank_name(b)))
-    banks[#banks + 1] = { b - 1, title }
-    add("[%s]", title)
-    for v = 1, core.PerBank do
-      local name = clean(synth.bank_voice_name(b, v))
-      if name ~= "" then add("%d=%s", v - 1, name) end
+  -- [an instrument] = { the bank select's number, its list's name }; one for each synth there is
+  local instruments, perfs = {}, {}
+  for i, core in ipairs(cores.list) do
+    local fns, banks = core.functions, {}
+    local own = i > 1 and core.Label .. " " or ""       -- (the names of the lists: each its own)
+    instruments[i] = { i > 1 and "MiniDexed " .. core.Label or "MiniDexed", banks }
+    for _, b in ipairs(fns.bank_numbers()) do
+      local title = clean(("%s%03d %s"):format(own, b, fns.bank_name(b)))
+      banks[#banks + 1] = { b - 1, title }
+      add("[%s]", title)
+      for v = 1, core.PerBank do
+        local name = clean(fns.bank_voice_name(b, v))
+        if name ~= "" then add("%d=%s", v - 1, name) end
+      end
+      step()
     end
-    step()
   end
+  instruments[#instruments + 1] = { "MiniDexed performances", perfs }
   local all = performance.state.banks
   for b = 1, all and all.last or 0 do
     if all.names[b] then
@@ -72,7 +78,7 @@ function M.text(step)
   add("2=Coarse tuning")
   add(".NRPN Names")
   add(".Instrument Definitions")
-  for _, x in ipairs { { "MiniDexed", banks }, { "MiniDexed performances", perfs } } do
+  for _, x in ipairs(instruments) do
     if #x[2] > 0 then
       add("[%s]", x[1])
       add("Control=MiniDexed")

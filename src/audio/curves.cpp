@@ -98,6 +98,20 @@ bool CCurves::Stop (unsigned nSlot, unsigned *pTarget, unsigned *pTG)
 	return bWas;
 }
 
+void CCurves::StopCores (unsigned nTG)
+{
+	m_SpinLock.Acquire ();
+	for (TCurve &rCurve : m_Curves)
+	{
+		if (   (rCurve.nTarget == TargetVoiceParam && (rCurve.nTG & 0xFF) == nTG)
+		    || (rCurve.nTarget >= TargetCore && rCurve.nTG == nTG))
+		{
+			rCurve.State = StateNone;
+		}
+	}
+	m_SpinLock.Release ();
+}
+
 CCurves::TState CCurves::GetState (unsigned nSlot, float *pValue, float *pTime)
 {
 	if (nSlot >= MaxCurves)

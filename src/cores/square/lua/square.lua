@@ -1,5 +1,5 @@
--- core.lua (the core square): a pulse wave with one envelope. Data only: what each
--- field is for is in src/cores/README.md.
+-- square.lua (the core square): a pulse wave with one envelope. Data only: what each
+-- field is for is in src/cores/api.md.
 return {
   name = "square", label = "Pulse wave", draft = true, name_size = 10,
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",

@@ -19,7 +19,8 @@ __pycache__/
 *.swo
 *~
 
-# The synth core built last (src/Makefile)
-/src/.synth-core
+# What the last build had (src/Makefile)
+/src/cores/cores.h
+/src/cores/cores.h.new
 /src/.dsp-backend
 /src/cores/sampler/builtin.sf2

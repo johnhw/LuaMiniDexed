@@ -1,6 +1,7 @@
 // The core sid (sid-test.sh): reSID's render() against the chip clocked every cycle, then
 // the TG: pitch, ends, thumps, wild values
 #include "tonegenerator.h"
+using namespace sid;
 #include "../cores/everycore.h"
 #include "tgparam.h"
 #include <math.h>

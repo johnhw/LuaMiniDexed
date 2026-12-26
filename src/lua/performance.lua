@@ -66,7 +66,7 @@ local lfs = require "lfs"
 local hooks = require "hooks"
 local datafile = require "datafile"
 local keep = require "kept"
-local core = require "synthcore"
+local cores = require "cores"
 
 local fault = require "fault"
 local S = require "synth"
@@ -648,14 +648,14 @@ local function keep_tg(t, tg, others)
     end
     if entry then entry.used = got end
     if of_voice then lists.voice.tg = list else lists.settings = list end
-    if path == "bank" and util.same(tg.voice_data, perf.by_path.voice_data[3]) and not lists.voice.whole then
+    if path == "bank" and util.same(tg.voice_data, perf.row(t, "voice_data")[3]) and not lists.voice.whole then
       lists.voice.whole = {}
-      for name in pairs(core.VoiceKeys) do lists.voice.whole[name] = tg[name] end
+      for name in pairs(cores.of(t).VoiceKeys) do lists.voice.whole[name] = tg[name] end
     end
   end
   if lists.voice.whole then
     local was = {}
-    for name in pairs(core.VoiceKeys) do was[name] = S.get(t, name) end
+    for name in pairs(cores.of(t).VoiceKeys) do was[name] = S.get(t, name) end
     lists.voice.whole.was = was
   end
   S.keep(t, lists.settings, next(lists.voice) and lists.voice or nil)
@@ -667,8 +667,18 @@ end
 local function apply_tg(t, tg)
   local playing = t <= native.md_tg_count()
   local s, others = S.tg_state(t), nil
-  S.voice_drop(t)
-  for _, b in ipairs(S.Bindings) do
+  -- (the synth first: what the rest are is its)
+  if playing then
+    local ok, why = S.load_synth(t, tg.synth)
+    if not ok then                      -- (no memory: the one it had, every setting of it at its default)
+      fault.warn("performance", why)
+      tg = setmetatable({}, { __index = tg })
+      for _, row in ipairs(perf.schemas[cores.of(t)]) do
+        if perf.lookup(tg, row[1]) == nil then perf.put(tg, row[1], row[3]) end
+      end
+    end
+  end
+  for _, b in ipairs(S.bindings(t)) do
     local values = {}
     for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
     -- (one that fails is said, and does not stop the rest: half a performance)
@@ -680,7 +690,7 @@ local function apply_tg(t, tg)
       end
       fault.warn("performance", ("TG%d: %s"):format(t, why))
     end
-    if playing and not core.VoiceKeys[b[1]] then       -- (what the synthesizer has now)
+    if playing and not cores.of(t).VoiceKeys[b[1]] then       -- (what the synthesizer has now)
       local got = { b.get(t, s) }
       for i, path in ipairs(b) do
         if got[i] ~= values[i] and not util.same(got[i], values[i]) then
@@ -697,7 +707,7 @@ end
 local function gather_tg(t)
   local s = S.tg_state(t)
   local tg = {}
-  for _, b in ipairs(S.Bindings) do
+  for _, b in ipairs(S.bindings(t)) do
     local values = { b.get(t, s) }
     for i, path in ipairs(b) do perf.put(tg, path, values[i]) end
   end
@@ -1027,8 +1037,9 @@ end
 
 -- A parsed TG's voice's name (a bank's that is not on the card: none)
 local function voice_name(tg)
+  local core = cores.of_file(tg)
   local voice = core.json_voice(perf.whole_voice(tg))
-  local name = voice and voice.name or S.bank_voice_name(tg.bank, tg.voice) or ""
+  local name = voice and voice.name or core.functions.bank_voice_name(tg.bank, tg.voice) or ""
   return (tostring(name):gsub("%s+$", ""))
 end
 
