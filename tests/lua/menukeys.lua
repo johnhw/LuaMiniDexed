@@ -237,7 +237,7 @@ function M.run(log)
     for name, text in pairs { Up = "↑", Down = "↓", Right = "→", Left = "←", PageUp = "Page Up",
         PageDown = "Down", KeypadEnter = "Enter", Escape = "Esc", KeypadPlus = "+", KeypadMinus = "-",
         KeypadStar = "*", KeypadSlash = "/" } do names[K[name]] = text end
-    for _, name in ipairs { "Enter", "Backspace", "Tab", "Delete", "Home", "End", "F1", "F12" } do
+    for _, name in ipairs { "Enter", "Backspace", "Tab", "Delete", "Home", "End", "F1", "F11", "F12" } do
       names[K[name]] = name
     end
     for c in ("ABCDEFGHIJKLMNOPQRSTUVWXYZ"):gmatch "." do names[K.letter(c)] = c end

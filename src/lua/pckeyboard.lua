@@ -30,8 +30,9 @@
 -- Home, Page Up/Down (program), Tab (TG), keypad +/- (volume) and */
 -- (octave) do what they say; Alt+↑ ↓ (or Shift+↑ ↓) are as turned with the switch held, as
 -- with the menus on the screen; F1 runs "help" (the screen's help page,
--- help.lua), F12 "console" (the screen's Lua console registers it while
--- one is shown). While the menus are on the
+-- help.lua), F11 "console_view" (a Lua console over the whole screen, and
+-- back: consoleview.lua), F12 "console" (the dashboard's Lua console).
+-- While the menus are on the
 -- HDMI screen (panels.menu), menukeys.lua (M.menus: it puts itself there;
 -- this module needs nothing of the screen's) has each key first: the
 -- arrows move as the screen shows the menus, and a value can be typed.
@@ -120,7 +121,7 @@ M.Bindings = {
     [K.Tab] = "tg_up",
     [K.KeypadPlus] = "volume_up", [K.KeypadMinus] = "volume_down",
     [K.KeypadStar] = "octave_up", [K.KeypadSlash] = "octave_down",
-    [K.F1] = "help", [K.F12] = "console",
+    [K.F1] = "help", [K.F11] = "console_view", [K.F12] = "console",
   },
   -- up and down as turned with the switch held (shortcuts: Alt is the
   -- menus' on the screen too, menukeys.lua)

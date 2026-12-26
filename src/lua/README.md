@@ -61,6 +61,7 @@ edit).
 |---|---|
 | [`synth`](synth.lua) **S** | The TGs' state and settings, voice banks, bank select, program change |
 | [`midi`](midi.lua) **S** | MIDI in and out: channels, the CC map, SysEx, routing notes to TGs |
+| [`send`](send.lua) **S** | A MIDI or OSC message to the synth, in one line |
 | [`channels`](channels.lua) | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
 | [`synthcore`](synthcore.lua) | One synth core, for the rest: its description made into what the host asks of any core |
 | [`cores`](cores.lua) | The synth cores in the kernel, which of them each TG plays, and their functions put together |
@@ -130,7 +131,9 @@ edit).
 | [`themes`](themes.lua) | The panels' colour themes |
 | [`menuview`](menuview.lua), [`menukeys`](menukeys.lua) | The menus as an outline on the screen, and the PC keyboard's keys on them |
 | [`screenui`](screenui.lua) | Which dashboard is shown, blanking, paging the log |
-| [`screenconsole`](screenconsole.lua), [`lineedit`](lineedit.lua) | The Lua console on the screen, and its line editor |
+| [`screenconsole`](screenconsole.lua), [`lineedit`](lineedit.lua) | The Lua consoles on the screen, and their line editor |
+| [`consoleview`](consoleview.lua) | The Lua console over the whole screen (F11) |
+| [`complete`](complete.lua) | What Tab completes in the consoles |
 | [`cp437`](cp437.lua) **G** | The characters of code page 437 |
 
 ## Hardware and network

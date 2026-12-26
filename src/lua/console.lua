@@ -15,7 +15,8 @@
 --                             (console.Usage: "usage: NAME USAGE"). A
 --                             script's goes with it (or when it fails), and
 --                             the command it replaced is back
---   console.eval(text, name, env)   runs Lua code, interpreted (the
+--   console.names()           the commands' names, sorted
+--   console.eval(text, name, env, brief)   runs Lua code, interpreted (the
 --                             watchdog can stop it): an expression's
 --                             values, or a statement. Shaped as pcall's
 --                             result: true and the values as text
@@ -23,7 +24,9 @@
 --                             false, the error and "incomplete" if the code
 --                             only ended too soon (more lines may finish
 --                             it). name: the chunk's (default "console");
---                             env: its globals (default the real ones)
+--                             env: its globals (default the real ones);
+--                             brief: an object (a task, a pane: a table with
+--                             methods) as "table: 0x..." only, not all it holds
 --   console.start()           queues SD:/test/boot.cmd (main.lua's boot)
 --   console.poll()            reads the serial console, runs what is due
 --                             (main.tick)
@@ -178,11 +181,15 @@ local function words(s)
   return t
 end
 
-commands.help = { function()
+function M.names()
   local names = {}
   for name in pairs(commands) do names[#names + 1] = name end
   table.sort(names)
-  for _, name in ipairs(names) do
+  return names
+end
+
+commands.help = { function()
+  for _, name in ipairs(M.names()) do
     log("  %-28s %s", name .. " " .. commands[name][2], commands[name][3])
   end
 end, "", "list the commands" }
@@ -657,7 +664,7 @@ commands.set = { function(args, rest)
 end, "[PATH [VALUE|default]]", "show or change a setting while running (no PATH: those changed)" }
 
 -- Lua code run (the API block above)
-function M.eval(text, name, env)
+function M.eval(text, name, env, brief)
   name = "=" .. (name or "console")
   local chunk, err = loadstring("return " .. text, name)
   if not chunk then
@@ -668,10 +675,14 @@ function M.eval(text, name, env)
   if env then setfenv(chunk, env) end
   local results = { pcall(chunk) }
   if not results[1] then return false, tostring(results[2]) end
-  if #results < 2 then return true, nil end
+  if table.maxn(results) < 2 then return true, nil end  -- (not #: nil and why has a hole)
   local inspect = require "inspect"
   local out = {}
-  for i = 2, table.maxn(results) do out[#out + 1] = inspect(results[i]) end
+  for i = 2, table.maxn(results) do
+    local v = results[i]
+    local meta = brief and type(v) == "table" and getmetatable(v)
+    out[#out + 1] = type(meta) == "table" and meta.__index and tostring(v) or inspect(v)
+  end
   return true, table.concat(out, "\t")
 end
 

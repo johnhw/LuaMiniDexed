@@ -52,6 +52,8 @@
 --   { "error": "why" }        for what is not a request
 --
 --   remote.description()      the description, as a table
+--   remote.groups()           its groups alone, without what is fixed marked (that
+--                             takes most of the time): for the names (complete.lua)
 --   remote.bank(n [, i])      the voices of bank n (of the i-th synth), as a table; nil: no such bank
 --   remote.ask(device, cable, number, text)   a request (scripts.lua): nil, or a status
 --                             of scripts.Status by its name if it is not taken
@@ -233,7 +235,7 @@ local function effect_groups(add)
   end
 end
 
-local function groups()
+function M.groups()
   local list = {}
   local function add(g)
     g.rows = g.rows or {}
@@ -261,12 +263,12 @@ local function groups()
   matrix_groups(add)
   wheel_group(add)
   each(moved_groups)
-  for _, g in ipairs(list) do mark_fixed(g) end
   return list
 end
 
 function M.description()
-  local lists, synths = {}, {}
+  local lists, synths, groups = {}, {}, M.groups()
+  for _, g in ipairs(groups) do mark_fixed(g) end
   for i, core in ipairs(cores.list) do
     for _, p in ipairs((spec_of.params(core.spec.voice))) do
       local list = p.row.list
@@ -278,7 +280,7 @@ function M.description()
   return { format = "minidexed", kind = "description", version = 1,
     core = synths[1], synths = cores.several and synths or nil,
     build = built and build.describe or nil, tgs = synth.tg_count(),
-    mod = { sources = modmatrix.source_names(), shapes = modmatrix.Shapes }, groups = groups(), lists = json.object(lists) }
+    mod = { sources = modmatrix.source_names(), shapes = modmatrix.Shapes }, groups = groups, lists = json.object(lists) }
 end
 
 local function trimmed(name) return (name:gsub("%s+$", "")) end
@@ -525,7 +527,7 @@ local function expand(w, asked)
     end
   end
   if wide[1] == nil then return seen end
-  for _, g in ipairs(groups()) do
+  for _, g in ipairs(M.groups()) do
     for tg = 1, g.prefix:find("{tg}", 1, true) and synth.tg_count() or 1 do
       local theirs = not g.synth or g.synth == synth.synth(tg)
       for n = 1, (g.of == "moved" or not theirs) and 0 or g.count or 1 do

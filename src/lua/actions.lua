@@ -60,6 +60,8 @@
 --   console                      the screen's Lua console takes the keys,
 --                                or gives them back (screenconsole.lua,
 --                                while one is shown)
+--   console_view                 a Lua console over the whole screen, or the
+--                                dashboard again (consoleview.lua)
 --   learn                        MIDI learn: the next control moved moves
 --                                the parameter last shown (learn.lua)
 --   learn_mode                   learn mode on or off: each parameter the

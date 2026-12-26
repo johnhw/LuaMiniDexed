@@ -44,7 +44,7 @@ local Themes = { "default", "plain", "midnight", "neon", "ember", "no_such" }
 
 -- Keys by weight: the ones that move about many times
 local Nav = { K.Up, K.Down, K.Left, K.Right, K.Enter, K.Escape, K.Backspace, K.Delete,
-              K.Home, K.End, K.PageUp, K.PageDown, K.Tab, K.F12 }
+              K.Home, K.End, K.PageUp, K.PageDown, K.Tab, K.F12, K.F11 }
 local Typing = {}               -- letters, digits, space, . + - * / ,
 for c in ("abcdefghijklmnopqrstuvwxyz0123456789"):gmatch(".") do
   Typing[#Typing + 1] = c:match("%d") and K.digit(c) or K.letter(c:upper())
@@ -316,6 +316,7 @@ function M.report(log)
   send(0)
   if not scripts.is_loaded("hdmilayout") then load_example("hdmilayout") end
   for _ = 1, 8 do press(K.Escape) end
+  if screenconsole.viewing() then press(K.F11) end
   if screenconsole.focused() then press(K.F12) end
   log(("fuzzui: console focused after Esc, F12: %s; pckeyboard.focus %s")
     :format(tostring(screenconsole.focused()), tostring(pckeyboard.focus)))

@@ -217,7 +217,8 @@
 --           beside its label, not under it. The panel's last widget
 --   panels.console(o)                        a log (as panels.log's o) with
 --           an input row under it: the screen's Lua console
---           (screenconsole.lua), focused with F12. The panel's last widget
+--           (screenconsole.lua), focused with F12. The panel's last widget.
+--           view = true: the one over the whole screen (consoleview.lua)
 --   panels.log({ heading, level, source, wrap, source_width })   the rows
 --           left: a log pane (level "none" by default: only what is
 --           printed to it, panel:print(text, fg, key): key as pane:print's);
@@ -1572,7 +1573,8 @@ function Row.update(w, s, ms)
   end
 end
 
-kind("log", { heading = Text, level = Any, source = Any, wrap = Any, source_width = Any })
+kind("log", { heading = Text, level = Any, source = Any, wrap = Any, source_width = Any,
+              view = Bool })
 function M.log(o)
   local w = widget("log", o, { rows = 0 })
   w.level = w.level or "none"
@@ -1752,6 +1754,7 @@ local function make(p, i)
                        level = logw.level, source = logw.source, wrap = logw.wrap,
                        source_width = logw.source_width })
     if logw.input then
+      panel.console_view = logw.view
       pane("input_pane", "input", { kind = "text", x = lx, y = iy + ih - 1, w = lw, h = 1 })
     end
   end

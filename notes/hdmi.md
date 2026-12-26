@@ -29,7 +29,8 @@ The core must never depend on the screen: [`pckeyboard.lua`](../src/lua/pckeyboa
 | [`lua/panels.lua`](../src/lua/panels.lua), [`lua/themes.lua`](../src/lua/themes.lua) | framed panels of widgets, laid out from a tree; their colours |
 | [`lua/screenui.lua`](../src/lua/screenui.lua) | the dashboard chosen, blanking, paging the log |
 | [`lua/menuview.lua`](../src/lua/menuview.lua), [`lua/menukeys.lua`](../src/lua/menukeys.lua) | the menus on the screen, and the PC keyboard's keys on them |
-| [`lua/lineedit.lua`](../src/lua/lineedit.lua), [`lua/screenconsole.lua`](../src/lua/screenconsole.lua) | the line editor; the Lua console |
+| [`lua/lineedit.lua`](../src/lua/lineedit.lua), [`lua/screenconsole.lua`](../src/lua/screenconsole.lua) | the line editor; the Lua consoles |
+| [`lua/consoleview.lua`](../src/lua/consoleview.lua), [`lua/complete.lua`](../src/lua/complete.lua) | the console over the whole screen (F11); Tab |
 | [`lua/help.lua`](../src/lua/help.lua) | the help page (F1) |
 | [`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua) | the default dashboard, a script to copy and rearrange |
 
@@ -162,6 +163,24 @@ F12 gives it the keys, and Esc on an empty line gives them back; meanwhile the k
 plays nothing. A line runs as the serial console's `lua` command does (`console.eval`),
 under the watchdog. A line starting with `:` is a console command. The history lasts the
 session and is not kept on the card (the user's decision).
+
+**There are two.** The dashboard's (F12), and one over the whole screen (F11, a cover as the
+help page is), apart from each other: their own lines, history and output (the user's
+decision). [`screenconsole.lua`](../src/lua/screenconsole.lua) has both; one is attached at a time.
+
+- The whole screen's shows nothing of the log (the user's decision). `print` in its lines is one
+  of its own, so a task made there still shows what it prints; what a module logs shows only
+  while a line runs.
+- C++ keeps the lines printed to a pane for its place only, so Lua keeps this one's last 200
+  and prints them again as it is shown.
+- It has the keys while it is shown: Esc and F12 would leave a screen that looks like a console
+  and types nothing.
+- A value with methods (`sched.after`'s task) is shown as `table: 0x...`: written out in full
+  it was thousands of lines, as it leads to every module.
+
+**Tab** ([`complete.lua`](../src/lua/complete.lua)) reads the tables as they are, and the parameters'
+names from the functions, so nothing has to be listed. The names in strings are those a program is
+told over MIDI ([`remote.md`](remote.md)). The first Tab in a string gathers them: 53 ms in QEMU, not timed on a Pi.
 
 ## The splash
 

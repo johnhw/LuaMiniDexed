@@ -14,6 +14,8 @@
 --           the cursor's column in it (scrolled sideways to keep it in view)
 --   ed:set(text)         the line, the cursor at its end (a step through
 --           the history starts again from the newest)
+--   ed:replace(from, text)   the characters from from (counted from 0) to
+--           the cursor replaced by text, the cursor after it (completion)
 --   ed.text, ed.pos      the line, and the cursor (the characters before it)
 --
 -- Keys: characters (a US layout: keycodes.Chars); ← → Home End; Ctrl+← →
@@ -43,6 +45,11 @@ end
 -- (at: the history's line shown, nil: the one being typed, kept in typed)
 function Editor:set(text)
   self.text, self.pos, self.at, self.typed = text, #text, nil, nil
+end
+
+function Editor:replace(from, text)
+  self.text = self.text:sub(1, from) .. text .. self.text:sub(self.pos + 1)
+  self.pos = from + #text
 end
 
 function Editor:submit()

@@ -155,7 +155,7 @@ knob that works with any core), a parameter shown only if another has some value
   performance's name; a voice stored in a bank from there.
 - **The screen:** designs from REXPaint (`tools/rex2lua.py`: a `.xp` is gzip, an int32
   version, the layer count, then each layer's width, height, and cells by column: uint32
-  glyph, RGB, RGB); a font from the card; Tab completion in the console; a log line's file
+  glyph, RGB, RGB); a font from the card; a log line's file
   and line.
 - **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
   its ACED.

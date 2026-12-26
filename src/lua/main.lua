@@ -59,6 +59,7 @@ local screen = require "screen"
 local screenui = require "screenui"
 if screen.size() > 0 then       -- (without one the screen's UI is not loaded: 180 KB of Lua)
   require "help"                -- (the action help: F1; it loads the panels, the menus' view and keys)
+  require "consoleview"         -- (the action console_view: F11)
 end
 local tuning = require "tuning"
 local venue = require "venue"

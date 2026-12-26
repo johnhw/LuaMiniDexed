@@ -765,6 +765,28 @@ and right, Home and End, Ctrl+left and right by word, Backspace and Delete, Ctrl
 K, U and W as in a shell, up and down for earlier lines, Page Up and Down for the
 output.
 
+**Tab** completes the name before the cursor: a module, its functions and fields
+(`synth.note_o`), and in a string the names the function takes: a TG's settings in
+`synth.set(1, "`, addresses in `send_osc("/tg1/`, settings in `config.set("`, and the
+choices of one that has them. Where there are several, Tab again lists them; after a
+function's bracket it shows its parameters (`synth.set(tg, path, v)`). Upper and lower
+case are the same to it.
+
+**F11** goes to a Lua console over the whole screen, inside one frame, and F11 again back
+to the dashboard (the frame's title says so). It is a console of its own, with its own
+lines, history and output, which it keeps while the dashboard is shown. No log lines are
+shown in it: only what you type, its results, and what your lines print. It has the keys
+as long as it is shown, so the keyboard plays no notes; MIDI, knobs and buttons work as
+always. It needs no console in the layout.
+
+Both consoles know two functions for playing the synth by hand
+([Using Lua](using_lua.md#midi-and-osc-to-the-synth-in-a-line)):
+
+```lua
+send_midi{note_on=64, length=500}
+send_osc("/tg1/cutoff", 70)
+```
+
 [`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua), the default dashboard, fills the whole screen this
 way: the audio, the OSC and MIDI messages, the synth, the menu, stats, network and
 configuration panels, the Lua console, a keyboard and the log. Its Synth panel shows
@@ -888,7 +910,7 @@ The actions:
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
 | System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `reboot_normal` `reboot_readonly` `reboot_iron` `reboot_lockdown` `reboot_headless_lockdown` (restart in that [mode](#read-only-iron-and-lockdown), for that boot only) |
-| HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
+| HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `console_view` (a Lua console over the whole screen, or the dashboard again), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
@@ -1201,7 +1223,7 @@ addresses follow the names used everywhere else:
 | `/midi/bend` | `ch value` | pitch bend: a float -1 to 1, or an int -8192 to 8191 |
 | `/midi/aftertouch`, `/midi/poly_aftertouch` | `ch [note] value` | pressure |
 | `/midi/raw` | bytes, or an OSC MIDI argument | any MIDI message |
-| `/tg/1/cutoff` | `value` | a TG's setting or voice parameter, in its own units (`/tg/2/op3/level`, `/tg/all/...`) |
+| `/tg/1/cutoff` | `value` | a TG's setting or voice parameter, in its own units (`/tg/2/op3/level`, `/tg/all/...`); `/tg1/cutoff` is the same |
 | `/param/reverb/size` | `value` | any other parameter (effects, `master_volume`) |
 | `.../norm` | `0-1` | either, as 0-1 over the parameter's range (`/tg/1/cutoff/norm`) |
 | `/action/panic`, `/action/perf/3` | `[press]` | an action, as a button runs it (a 0 does nothing) |

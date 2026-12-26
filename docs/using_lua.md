@@ -1351,7 +1351,7 @@ tables (`table_page_up`, `table_page_down`). It waits while the menus' list to c
 from, number field or a name being typed has the keys (`menukeys.modal()`), and an
 action there with nothing to do (no log or table shown: it returns false) leaves the key
 to the menus and `Bindings`. Enter and the keypad's Enter select; F12 runs `console`, the screen's Lua console (it does nothing
-while none is shown). `pckeyboard.Keys[code] = semitones` remaps the notes (from the C
+while none is shown), and F11 `console_view`, one over the whole screen. `pckeyboard.Keys[code] = semitones` remaps the notes (from the C
 of the octave `pckeyboard.octave`, which the keypad's * and / move: `octave_up`,
 `octave_down`; `pckeyboard.Octave`, 2, is C2 at the start). A report holds
 the whole state: a key is pressed when its code first appears. With the menus on the
@@ -1475,6 +1475,26 @@ hooks.on("ui.event", function(name)
   end
 end)
 ```
+
+### MIDI and OSC to the synth, in a line
+
+`send` handles a message as if it had come in from outside, so the hooks, the CC map and
+MIDI learn see it:
+
+```lua
+local send = require "send"
+send.midi{ note_on = 64 }                                   -- channel 1, velocity 100
+send.midi{ note_on = 64, velocity = 80, channel = 2, length = 500 }  -- let go after 500 ms
+send.midi{ cc = 74, value = 90 }
+send.midi{ program = 5 }                                    -- 0-127; bend, aftertouch, note_off too
+send.midi{ 0x90, 64, 100 }                                  -- or a message's bytes
+send.osc("/tg1/cutoff", 70)                                 -- any address of the OSC table
+send.osc("/tg1/op1/wave", "czsaw")
+```
+
+Each returns `true`, or nil and why. In the screen's Lua consoles they are there as
+`send_midi` and `send_osc`. To play from a script without the hooks, use `midi.note_on`;
+to change a setting, `synth.set(1, "cutoff", 70)`.
 
 ### A console command
 

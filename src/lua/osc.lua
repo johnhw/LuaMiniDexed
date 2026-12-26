@@ -33,6 +33,7 @@
 --                                 control, as targets.lua names them
 --                                 ("/tg/1/cutoff 70", "/tg/2/op3/level",
 --                                 "/tg/1/op3.level"); N: 1-, all or *
+--                                 ("/tg1/cutoff" is "/tg/1/cutoff")
 --   /param/PATH value             any target ("/param/reverb/size",
 --                                 "/param/master_volume"; "/param/cutoff":
 --                                 every TG)
@@ -76,6 +77,10 @@
 --                                 boolean T or F
 --   osc.send(ip, port, address, ...)   sends one (ip as md_net_ip): true,
 --                                 or nil and why
+--   osc.run(address, ...)         what a message from outside with these
+--                                 arguments (as osc.message's) would do,
+--                                 done now: true, or nil and why (send.lua's
+--                                 send.osc)
 --   osc.handle(packet, ip, port)  what poll does with a datagram
 --   osc.poll()                    the main loop
 
@@ -114,8 +119,11 @@ local floor, byte, char, sub = math.floor, string.byte, string.char, string.sub
 
 -- The sender's errors: at most M.LogRate lines a second (a flood of bad
 -- packets must not flood the log), bytes that are not text shown as "?"
+-- While osc.run runs one, its complaint is kept for it instead (asked)
 local second, in_second, dropped = -1, 0, 0
+local asked, refused = false, nil
 local function complain(fmt, ...)
+  if asked then refused = refused or fmt:format(...) return end
   local now = floor(sched.now() / 1e6)
   if now ~= second then
     if dropped > 0 then log("(%d more not shown)", dropped) end
@@ -598,16 +606,34 @@ function M.dispatch(msg)
     if control(spec, msg) ~= false then return true end
   else
     local segs = {}
-    for seg in address:gmatch("[^/]+") do segs[#segs + 1] = seg end
+    -- ("/tg1/cutoff" as "/tg/1/cutoff")
+    local path = address:gsub("^/tg(%d+)/", "/tg/%1/"):gsub("^/get/tg(%d+)/", "/get/tg/%1/")
+    for seg in path:gmatch("[^/]+") do segs[#segs + 1] = seg end
     local space = Spaces[segs[1] or ""]
     if space and space(msg, segs, address) ~= false then return true end
   end
   M.counts.unknown = M.counts.unknown + 1
-  if not unknown[address] and unknown_n < M.MaxUnknown then
-    unknown[address], unknown_n = true, unknown_n + 1
+  if asked or not unknown[address] and unknown_n < M.MaxUnknown then
+    if not asked then unknown[address], unknown_n = true, unknown_n + 1 end
     complain("%s (%s): no such address, or not those arguments", address, msg.types)
   end
   return false
+end
+
+function M.run(address, ...)
+  if type(address) ~= "string" or address:sub(1, 1) ~= "/" then
+    return nil, ("osc: %s: an address begins with /"):format(tostring(address))
+  end
+  local msgs, why = M.parse(M.message(address, ...))
+  if not msgs then return nil, "osc: " .. why end
+  local before = asked                  -- (a handler of osc.map may run another)
+  asked, refused = true, nil
+  local ok, err = pcall(M.dispatch, msgs[1])
+  asked, why = before, refused
+  refused = nil
+  if not ok then return nil, tostring(err) end
+  if why then return nil, "osc: " .. why end
+  return true
 end
 
 function M.handle(packet, ip, port)
