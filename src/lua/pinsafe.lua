@@ -585,6 +585,7 @@ function M.start(cfg)
       return ok or nil, why
     end
     if what then return nil, "usage: pinsafe [walk|page|off]" end
+    if guide and guide.running() then guide.say_again() end
     for _, l in ipairs(report.lines(M.findings())) do log("%s%s", l[1] == "info" and "" or l[1]:upper() .. " ", l[2]) end
   end, "[walk|page|off]", "the wiring's faults and what to do; walk: each part tried with you; page: on the HDMI screen; "
      .. "off: no more watched")

@@ -11,6 +11,7 @@
 --                            on other pins meanwhile is that one
 --   guide.tried(slot)        true: that encoder has been seen to work
 --   guide.waiting()          true until there is something to read it on (telnet comes late)
+--   guide.say_again()        what is asked now is logged again
 --   guide.stop(why)          ends it: what was switched off is off from here on
 --   guide.report()           lines for the report: how each step went, and what to copy
 --   guide.sign()             for the green LED: "ask", "works", or nil
@@ -62,6 +63,7 @@ local began                     -- ms: when it was asked to begin
 local works_till = 0
 local screen_told               -- why the page could not be shown, logged once
 local how_told
+local listeners = 0             -- on telnet
 local undo = {}                 -- what the last walkthrough switched off, on again
 local tried = {}                -- [encoder slot] = true
 
@@ -362,6 +364,10 @@ local function pass()
   if switch_pin and w:step() and w:step().asks and not w.note then answer(a:switch(env.level(switch_pin), now)) end
   answer(a:tick(now))
   if not w then return end
+  -- (someone joins by telnet: what is asked now, and how to answer, said again)
+  local n = net.clients("telnet") or 0
+  if n > listeners then view_text, how_told = nil, nil end
+  listeners = n
   local going = w:tick(now)
   if restart then begin() return end
   if not going then M.stop(w.ended) return end
@@ -411,6 +417,9 @@ function M.stop(why)
   if not card.locked() then require("logging").save() end      -- (the whole of it, for whoever helps)
   shared.ended()
 end
+
+-- What is asked now, in the log again (the console's pinsafe)
+function M.say_again() view_text, how_told = nil, nil end
 
 function M.waiting() return began ~= nil and w == nil end
 

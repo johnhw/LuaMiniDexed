@@ -127,6 +127,8 @@ function M:answer(what, now)
   elseif what == "again" then
     self.tries = (self.tries or 0) + 1
     if step.again then step:again(now) elseif step.start then step:start(now) end
+  elseif what == "off" and of(step, "optional", now) then
+    self:finish("skipped", "not there", now)
   elseif what == "off" then
     self:finish("off", step.off and step:off(now) or "switched off until the next start", now)
   end

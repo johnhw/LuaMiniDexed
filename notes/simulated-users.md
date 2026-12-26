@@ -1,15 +1,15 @@
 # Simulated users
 
 How to try something that people work with, a menu, a set-up, a question and its answers, on thousands of made-up people
-before a real one meets it. It was done for the walkthrough of new hardware ([`docs/wiring.md`](../docs/wiring.md#let-it-try-each-part-with-you), December 2026), and found in an
-afternoon what reading, unit tests and QEMU had not. The rig itself is not kept: it is quick to make, and fits one thing. This is how.
+before a real one meets it. It was done for the walkthrough of new hardware ([`docs/wiring.md`](../docs/wiring.md#let-it-try-each-part-with-you), December 2026), and found in a
+day what reading, unit tests and QEMU had not. The rig itself is not kept: it is quick to make, and fits one thing. This is how.
 
 ## What it is
 
 - **The real code,** all of it that decides anything, with only the hardware's natives and the drawing replaced.
 - **A world:** what is wired where, what is plugged in, what is broken. It keeps its own truth, which the code must find out.
 - **A user,** who sees only what a person sees (the text on the screen), and acts on the world: turns, presses, plugs, waits.
-- **A clock of its own,** so that ten minutes take a second. No threads, no sleeping.
+- **A clock of its own,** so that ten minutes take a few seconds. No threads, no sleeping.
 - **A seed** for each trial, from which all else is drawn. Any failure can be played again, with the log on.
 
 A few hundred trials at a time, on every core, then the failures grouped by their text with the numbers taken out.
@@ -44,17 +44,41 @@ a little less confused. Up to six starts. Many "failures" of the first start are
 Then sort the misses into *ours* and *theirs* (they said that they heard it; they moved the wire after it was tested). Count theirs, don't
 hide them: a mistake that many make is ours after all.
 
+## Making it, in order
+
+1. **The careful user in a right world.** Until that one gets through every time, nothing else means anything.
+2. **The careful user in every wrong world.** All the ways the hardware, the files or the network can be wrong, one at a time, then two at once.
+   Two at once is where the rules meet: a knob on another's pins *and* with a wire loose.
+3. **Absent, leaves, cut off.** Cheap, and they find what never ends and what is left half done.
+4. **Slips,** few, then many. Then several starts, with repairs.
+5. **Hostile** last: it finds real faults, but in odd places, and hides the ordinary ones while there are any.
+
+After each fix: the seeds that failed, then as many *new* ones. When a kind is at 100%, make its world harder, not the kind easier.
+
 ## What it found here
 
-- A function used before it was defined; the keyboard not given back; an error in every pass, for ever. An hour's run each, in code that
-  had a thousand passing checks.
-- **The asked thing done slowly was not seen.** "A click at a time" was the instruction, and the detector gave up after 0.3 s.
-- **An innocent act was an answer.** Asked "do you hear it?", a player plays, and C meant yes. An answer has to be deliberate.
-- **Silence where one word was due:** the *other* knob was turned, seen by the code, and nothing said.
-- **One wire of three in the wrong hole,** the commonest mistake there is, was explained very well, over and over, and could simply be used.
-- **An answer to the last question** counted for the next one, which had just come up.
+Some 5,000 users, in a day's work:
 
-Confused users who got a working system went from 58% to 97%, and careful ones from 96% to all of them. Most of that came from three of these.
+- **Plain faults,** in code that had a thousand passing checks: a function used before it was defined, the keyboard not given back, an error in
+  every pass for ever, a list that lost a knob when two of its pins were the same.
+- **The asked thing done slowly was not seen.** "A click at a time" was the instruction, and the detector gave up after 0.3 s.
+- **An innocent act was an answer.** Asked "do you hear it?", a player plays, and a C meant yes. An answer has to be deliberate.
+- **One wire of three in the wrong hole,** the commonest mistake there is, was explained very well, over and over. It could simply be used.
+- **Silence where a word was due:** the *other* knob was turned, the code saw it, and nothing was said.
+- **One long movement was two tries.** Eight clicks to the left were "that counted left" and then "yes, really left". A second try starts
+  once the hand has been still.
+- **An answer to the last question** counted for the next, which had just come up.
+- **The second time in one session** was not as the first: what had been switched off stayed off.
+
+All but the first are about people, and none was in a test beforehand: whoever writes the test knows what is meant.
+
+| Everything works at the next start | The first batch over several starts | Later, in a harder world |
+|---|---|---|
+| confused | 11 of 19 | 78 of 85 |
+| chaotic | 15 of 24 | 68 of 78 |
+| careful | 53 of 55 | 158 of 164; the other 6 had a locked card |
+
+Of the 17 confused and chaotic ones left in the later batch, 5 had a locked card, and 10 had moved a wire after it was tested or said yes to what did not work.
 
 ## Traps
 
@@ -64,15 +88,30 @@ Confused users who got a working system went from 58% to 97%, and careful ones f
   the ways to answer that the text has told them of.
 - **A user who is too good at one thing:** exact timing, one pin at a time, never overshooting. Real hands turn too far, rest half way,
   and go on after they are told to stop.
+- **A world that cannot be.** Two wires in one hole, a knob that rests between its clicks. Before looking for the cause, check that the state could exist.
 - **The world must not be told by the code.** Compare with the world's own truth, never with what the code believes.
-- **Rates move by chance.** 60 users of a kind give a rate to within some 6%. Use new seeds to judge a fix, and the old ones only to see the
+- **Rates move by chance.** 60 users of a kind give a rate of 90% to within some 8% either way. Use new seeds to judge a fix, and the old ones only to see the
   failure gone.
+- **Figures that don't compare.** The first batch here did not yet tell the users' own doing apart, and the later world was harder. Say so beside the
+  numbers, or keep the old rules for one more run.
 - **Fixing one seed.** Ask what the seed is an example of. The knob that lost its place was not fixed by its seed's case, but by the
   rule that no two wires may ever share a pin.
-- **Don't edit the code while a run reads it.** And look at whether the run ran: a list of failures may be the last one's.
+- **Don't edit the code while a run reads it:** run on a copy. And see that the run ran at all: a list of failures may be the last one's.
 - **All green, soon?** Put a fault back, or make the users worse. If nothing fails, they are not trying.
 - **It does not see or hear.** Whether the words are clear, the screen is legible and the tone is kind takes a person. It finds where to
   ask one.
+
+## Tips
+
+- **Wrap, don't copy:** replace a module before it is loaded (`package.preload`), and take the real one's object by wrapping its `new`. The code under
+  test stays the file that ships.
+- **Load it all anew for each start,** or one trial leaks into the next. Keep the world outside.
+- **Give the hands a queue** of things to do at given times, so that a slip can overlap with what is going on: that is where the faults are.
+- **Log what the user did** beside what the code said. A trace that shows both is read in a minute.
+- **Group failures with the numbers taken out** (`sort | uniq -c`), and look at one of each kind, the calmest user first.
+- **Ask of each message: what will they do next?** Then have the user do that, and also the second most likely thing.
+- **An adversary on purpose** is another matter from a hostile user at random. Ask what someone would *want* (to be let in, to lose another's work), and write
+  that one by hand. For files, packets and MIDI, that is a fuzzer's or a bug hunt's work ([`bug-hunt.md`](bug-hunt.md)).
 
 ## Elsewhere
 

@@ -398,6 +398,11 @@ return function(check)
   run(p, 40)
   answer(p, "off")
   check("USB MIDI off", p.blocked, "usb")
+  local none = pi { ["controls.encoders"] = {} }
+  none.usb = 0
+  run(none, 40)
+  answer(none, "off")
+  check("USB MIDI off, and none is there: that is all", (result(none, "USB MIDI")) .. " " .. tostring(none.blocked), "skipped nil")
   next_step(p)
   p.errors = 9
   run(p, 40)
