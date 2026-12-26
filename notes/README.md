@@ -3,7 +3,7 @@
 For people, and agents, working on this MiniDexed. Users want `docs/` and the top-level
 `README.md`.
 
-- **New here?** `design.md`, then `coding.md`, then `build.md`.
+- **New here?** `philosophy.md`, then `design.md`, `coding.md` and `build.md`.
 - **An agent?** `agents.md` first: how work is done here, and the traps others fell into.
 - **About to change something?** The table below: what to read, and what to run after.
 - **Looking for something to do?** `open.md`.
@@ -41,6 +41,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 
 | Note | What |
 |---|---|
+| `philosophy.md` | what the project values, and why: for deciding what no rule covers |
 | `design.md` | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | `divorce.md` | the synth core apart from the rest: what was found, the partition, decisions (how a core is written: `src/cores/README.md`) |
 | `core-spec.md` | a synth core described by one file of data (all four are), so that cores and the host upgrade apart; what other plugin formats teach; what may never change. Long: section 4 is the interface, 6 the record, 9 what was tried |
