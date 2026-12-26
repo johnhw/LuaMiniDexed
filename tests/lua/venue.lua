@@ -42,13 +42,9 @@ function M.run(log)
   check(venue.set("low_gain", -99) == -24 and not venue.set("low_gain", "x") and not venue.set("bass", 1)
         and not venue.set("low_gain", 0/0) and venue.get("low_gain") == -24, "kept to the range, and refused")
 
-  -- heard: six sines at a low note, the output's peak
+  -- heard: one sine at a low note, the output's peak (nothing above the shelf, and no beating)
   local voice = synth.voice_copy(1)
-  synth.voice_set(1, "algorithm", 32)
-  for op = 1, 6 do
-    for k, v in pairs { level = 85, mode = 0, coarse = 1, fine = 0, rate1 = 99, rate2 = 99, rate3 = 99, rate4 = 99,
-      level1 = 99, level2 = 99, level3 = 99, level4 = 0 } do synth.voice_set(1, ("op%d.%s"):format(op, k), v) end
-  end
+  synth.voice_init(1)                   -- (whatever the card's voice was)
   local function peak()
     wait(250)
     N.md_audio_peak(1, 1)
