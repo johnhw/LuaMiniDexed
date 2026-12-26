@@ -155,6 +155,75 @@ int main (int argc, char **argv)
 		Check (fChange < 3 * fSteady, "a change of time glides (no click)");
 	}
 
+	// In time with the tempo: each note at its time, at 120 and at 90 beats a minute; one longer
+	// than the line halved; 0 the time in ms again
+	{
+		D d (Rate);
+		Set (d, 100, 150, 0, 20000, 0);
+		static const struct { unsigned nNote; float fBeats; } Notes[] =
+			{ { 1, 0.125f }, { 2, 1 / 6.0f }, { 4, 1 / 3.0f }, { 6, 0.5f }, { 8, 0.75f }, { 9, 1 }, { 14, 4 } };
+		bool bOK = true;
+		static float l[96000 * 2 + Block], r[96000 * 2 + Block];
+		for (float fBPM : { 120.0f, 90.0f }) for (auto &n : Notes)
+		{
+			d.SetTempo (fBPM);
+			d.SetParameter (D::ParameterSyncLeft, n.nNote);
+			d.SetParameter (D::ParameterSyncRight, n.nNote == 9 ? 0 : 9);
+			d.Clear ();
+			float fTime = n.fBeats * 60 / fBPM;
+			if (fTime > 2) fTime /= 2;
+			Impulse (d, 1, 1, l, r, (unsigned) (Rate * 2.01f) / Block * Block);
+			unsigned at[2] = { 0, 0 };
+			for (unsigned i = 1; i < (unsigned) (Rate * 2.005f); i++)
+			{
+				if (fabsf (l[i]) > fabsf (l[at[0]])) at[0] = i;
+				if (fabsf (r[i]) > fabsf (r[at[1]])) at[1] = i;
+			}
+			const float fRight = n.nNote == 9 ? 0.15f : 60 / fBPM;
+			if (fabsf (at[0] - fTime * Rate) > 1 || fabsf (at[1] - fRight * Rate) > 1) bOK = false;
+		}
+		Check (bOK, "in time with the tempo: notes, dotted and triplets, each side its own");
+	}
+
+	// A change of tempo bends the echoes little: a sine's echo at the frequency it had, nearly; and it gets there.
+	// The time in ms stays where it is
+	{
+		D d (Rate);
+		Set (d, 300, 300, 0, 20000, 0);
+		d.SetParameter (D::ParameterSyncLeft, 9);
+		d.Clear ();
+		float inL[Block], inR[Block], outL[Block], outR[Block];
+		static float s[48000 * 8 + Block], sr[48000 * 8 + Block];
+		unsigned n = 0;
+		for (; n < Rate * 8; n += Block)
+		{
+			if (n == Block * 375) d.SetTempo (122.4f);		// (at 2 s: 2%)
+			for (unsigned i = 0; i < Block; i++) inL[i] = inR[i] = sinf (2 * 3.14159265f * 500 * ((n + i) % 48000) / Rate);
+			d.Process (inL, inR, outL, outR, Block);
+			memcpy (s + n, outL, sizeof outL);
+			memcpy (sr + n, outR, sizeof outR);
+		}
+		// (the time between rising zero crossings: 96 samples)
+		float fLast = 0, fMost = 0, fLeast = 1000, fRight = 0;
+		for (unsigned i = (unsigned) Rate + 1; i < Rate * 8; i++)
+		{
+			if (s[i - 1] < 0 && s[i] >= 0)
+			{
+				const float t = i - s[i] / (s[i] - s[i - 1]);
+				if (fLast > 0) { fMost = fmaxf (fMost, t - fLast); fLeast = fminf (fLeast, t - fLast); }
+				fLast = t;
+			}
+			fRight = fmaxf (fRight, fabsf (sr[i] - sr[i - 96]));
+		}
+		const float fCents = 1200 * log2f (96 / fLeast);
+		printf ("tempo 120 -> 122.4: the echo at most %.1f cents sharp, %.1f flat\n", fCents, 1200 * log2f (fMost / 96));
+		// (490.2 ms now: 23529.4 samples)
+		float d2 = 0;
+		for (unsigned i = (unsigned) (Rate * 7.5f); i < Rate * 8; i++)
+			d2 = fmaxf (d2, fabsf (s[i] - sinf (2 * 3.14159265f * 500 * fmodf (i - 23529.41f, 96) / Rate)));
+		Check (fCents > 5 && fCents < 40 && fMost < 96.1f && d2 < 0.02f && fRight < 1e-3f, "a change of tempo: a slight bend, then in time");
+	}
+
 	// Off: level 0 stops it; on again, it starts silent
 	{
 		D d (Rate);

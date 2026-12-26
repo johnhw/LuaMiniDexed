@@ -21,6 +21,8 @@
 --   tempo.after(beats, fn, ...)  fn(beat, ...) once, beats from now
 --   tempo.cancel(task)           or task:cancel(); true if it was pending
 --   tempo.ms(beats)              how long beats last at the tempo now, in ms
+--   tempo.steady()               the tempo for what must not waver with a MIDI clock's jitter
+--                                (the delay's time: each move bends the echoes)
 --   tempo.release(name), tempo.cancel_all(), tempo.list()
 --
 -- The settings (minidexed.lua, section tempo; a performance may set its own
@@ -35,6 +37,11 @@
 -- tempo is measured over the last tempo.ClockAverage clocks, from the times
 -- the messages came in (not when Lua saw them), and the beat moves on
 -- smoothly between clocks.
+--
+-- The steady tempo is the internal one's, or the MIDI clock's as it settled: it stays where it is while
+-- the clock is within half a percent of it (tempo.Drift, over 4 s), and goes at once with a real change (over 2%,
+-- tempo.Change, in the last 0.75 s). A clock that stops leaves it, so that the echoes still
+-- sounding do not bend; tempo.set_bpm, or a performance, sets it again.
 --
 -- Swing (tempo.swing, 50-75%): in a task every 1/2, 1/4 or 1/8 beat, each
 -- second step comes later, so the first of each pair takes swing% of the
@@ -74,6 +81,7 @@ local M = {}
 M.PPQ = 24                      -- MIDI clocks a beat
 M.ClockTimeout = 500            -- ms without a MIDI clock before "auto" goes internal
 M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured over
+M.Change, M.Drift = 0.02, 0.005 -- (the steady tempo's: parts of it)
 
 -- The tempo's range and the sources are the settings' (tempo.bpm,
 -- tempo.source); a performance's tempo has the same range
@@ -116,6 +124,10 @@ function M.new(clock, send)
     running_ = false,
     tasks = {}, seq = 0, ran = 0, errors = 0,
     out_next = nil,                     -- the beat of the next clock out
+    steady_ = config.default("tempo.bpm"),
+    times = {}, clocks = 0,             -- MIDI: when the last Ring clocks came ([n % Ring]: the nth)
+    held = nil, since = 0,              -- the steady tempo's period (us), and the clock it is from
+    settled = 0,                        -- (and how well it is measured: Settle)
   }, Tempo)
 end
 
@@ -174,6 +186,7 @@ function Tempo:set_bpm(bpm)
   local now = self.clock()
   if self.driving == "internal" then self:anchor(now) end
   self.set = clamp_bpm(bpm)
+  if self.driving == "internal" then self.steady_ = self.set end
   return self.set
 end
 
@@ -315,6 +328,7 @@ function Tempo:take_midi(now)
   self.base, self.count = self:beat(now), -1
   self.last, self.halted = nil, false
   self.gaps, self.gap_i, self.gap_sum, self.gap_n = {}, 0, 0, 0
+  self.clocks, self.held = 0, nil
   self.driving = "midi"
 end
 
@@ -337,6 +351,36 @@ function Tempo:add_gap(d)
   self.gap_sum = self.gap_sum + d
 end
 
+function Tempo:steady() return self.steady_ end
+
+-- A MIDI clock at t (us) for the steady tempo: the time it took for the last so many. A jitter of a few ms is
+-- under 1% of the short time, and a thousandth of the long one
+local Ring = 512
+local Short = 0.75e6                                    -- us
+local Settle = { 1.5e6, 3.8e6 }                         -- (at 300 bpm 4 s is 480 clocks)
+function Tempo:steady_clock(t)
+  local n, times = self.clocks, self.times
+  times[n % Ring] = t
+  local p = self:period()
+  if not p then return end
+  local k = math.min(ceil(Short / p), Ring - 1)
+  if n <= k then return end
+  local now, held = (t - times[(n - k) % Ring]) / k, self.held
+  if not held or math.abs(now / held - 1) > M.Change then
+    self.held, self.since, self.settled = now, n, 0
+  else
+    -- to a better measure as soon as there is one, twice; then only if it is off
+    local w = math.min(n - self.since, floor(4e6 / held), Ring - 1)
+    if w * held < (Settle[self.settled + 1] or Settle[#Settle]) then return end
+    now = (t - times[(n - w) % Ring]) / w
+    if self.settled < #Settle then self.settled = self.settled + 1
+    elseif math.abs(now / held - 1) > M.Drift then self.since, self.settled = n, 1
+    else return end
+    self.held = now
+  end
+  self.steady_ = clamp_bpm(60e6 / (self.held * M.PPQ))
+end
+
 -- A MIDI real-time or song position message that came in at time t (us,
 -- this clock's time). d1, d2: Song Position's data.
 local Timing = { [Clock] = true, [Start] = true, [Continue] = true, [Stop] = true,
@@ -355,9 +399,13 @@ function Tempo:midi(status, t, d1, d2, device)
       local d = t - self.last
       if d > 0 and d < M.ClockTimeout * 1000 then
         self:add_gap(d)
+      elseif d > 0 then                 -- (it had stopped: the times before are no measure)
+        self.clocks, self.since = 0, 1
       end
     end
     self.last = t
+    self.clocks = self.clocks + 1
+    self:steady_clock(t)
     if not self.halted then
       self.count, self.from = self.count + 1, t
     end
@@ -446,9 +494,18 @@ local default = M.new(sched.now, send_out)
 M.default = default
 
 for _, name in ipairs { "bpm", "set_bpm", "source", "beat", "running", "ms",
-      "every", "at", "after", "cancel", "release",
-      "cancel_all", "list", "run" } do
+      "steady", "every", "at", "after", "cancel", "release",
+      "cancel_all", "list" } do
   M[name] = function(...) return default[name](default, ...) end
+end
+local told = nil                -- (what the effects have)
+function M.run()
+  default:run()
+  local bpm = default.steady_
+  if bpm ~= told then
+    told = bpm
+    native.md_fx_tempo(bpm)
+  end
 end
 function M.start() return default:control("start") end
 function M.stop() return default:control("stop") end

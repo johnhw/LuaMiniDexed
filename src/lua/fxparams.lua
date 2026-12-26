@@ -29,6 +29,8 @@ return {
   { name = "delay", section = "delay", params = {
     { name = "time_left", min = 1, max = 2000, default = 375 },
     { name = "time_right", min = 1, max = 2000, default = 500 },
+    { name = "sync_left", min = 0, max = 14, default = 0, choices = "off,1/32,1/16t,1/16,1/8t,1/16d,1/8,1/4t,1/8d,1/4,1/2t,1/4d,1/2,1/2d,1/1" },
+    { name = "sync_right", min = 0, max = 14, default = 0, choices = "off,1/32,1/16t,1/16,1/8t,1/16d,1/8,1/4t,1/8d,1/4,1/2t,1/4d,1/2,1/2d,1/1" },
     { name = "feedback", min = 0, max = 0.95, default = 0.5 },
     { name = "tone", min = 100, max = 20000, default = 10000 },
     { name = "ping_pong", min = 0, max = 1, default = 0 },

@@ -266,6 +266,14 @@ test('a change sends what it changes, and no more', async () => {
 	assert.ok(Math.abs(r.P._ed_fx_get(set[0][1], set[0][2]) - 0.25) < 1e-6);
 
 	r.log.length = 0;
+	edit.tempo = 90;
+	(edit.effects.delay ??= {}).sync_left = '1/8d';
+	r.sound.sync(edit);
+	assert.deepEqual(r.calls('ed_fx_tempo'), [['ed_fx_tempo', 90]]);
+	const sync = r.calls('ed_fx_set');
+	assert.deepEqual([sync.length, r.P._ed_fx_get(sync[0][1], sync[0][2])], [1, 8]);
+
+	r.log.length = 0;
 	edit.tg[1].note_low = 40;
 	r.sound.sync(edit);
 	assert.deepEqual(r.log, [['ed_note_limits', 1, 40, 127, 0]]);

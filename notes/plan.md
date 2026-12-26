@@ -6,8 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-6. **The delay in time with the tempo.** Straight, dotted and triplet, left and right apart. A MIDI clock's
-   jitter must not move the time (a move bends the pitch of the echoes).
 7. **TGs from another performance,** chosen ones, into chosen TGs.
 8. **RPN and NRPN.** The standard ones (pitch bend range, tuning), and a map of one's own.
 9. **The patch editor:** levels matched (loudness measured, volumes suggested), a voice compared with

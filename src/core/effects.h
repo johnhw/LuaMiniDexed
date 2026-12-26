@@ -125,6 +125,9 @@ public:
 	// The setting: clamped (and whole, for choices), kept, and applied from
 	// the next buffer
 	void SetParameter (unsigned nEffect, unsigned nParam, float fValue);
+	// The tempo that what is in time with it follows (the delay). It comes from Lua, steady
+	// (tempo.lua): each change bends the echoes
+	void SetTempo (float fBPM);
 	float GetParameter (unsigned nEffect, unsigned nParam) const;
 	// A value applied, not kept (curves, on the audio core); RestoreParameter
 	// applies the setting again; GetApplied: the value in use, or the one
@@ -201,6 +204,7 @@ private:
 	float m_fPending[EffectUnknown][MaxParameters];
 	bool m_bPending[EffectUnknown][MaxParameters];
 	bool m_bParamsPending;
+	float m_fTempoPending;		// 0: none
 	TStep m_PendingRoute[MaxSteps];
 	unsigned m_nPendingSteps;
 	bool m_bRoutePending;

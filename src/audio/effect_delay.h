@@ -9,6 +9,9 @@
 // and a write. A change of time glides the read position (a short pitch
 // bend, as a tape delay's), so it never clicks.
 //
+// Each side's time is in ms, or a note's at the tempo (sync_left, sync_right: "1/8d", a
+// dotted eighth). A change of tempo glides ten times as slowly: the echoes' pitch bends less.
+//
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
 // Copyright (C) 2022  The MiniDexed Team
 //
@@ -39,6 +42,8 @@ public:
 	{
 		ParameterTimeLeft,	// ms, 1..2000
 		ParameterTimeRight,	// ms, 1..2000
+		ParameterSyncLeft,	// 0: the time above; else a note's (Notes)
+		ParameterSyncRight,
 		ParameterFeedback,	// 0..0.95, each echo's gain from the last
 		ParameterTone,		// Hz, the loop's low pass, 100..20000
 					// (20000: none)
@@ -57,6 +62,8 @@ public:
 	~CFeedbackDelay (void);
 
 	void SetParameter (TParameter Parameter, float fValue);
+	// The tempo the synced times are at (120 at first)
+	void SetTempo (float fBPM);
 	float GetParameter (TParameter Parameter) const;
 
 	// Off: the level is 0 and has ramped there; Process need not be called.
@@ -80,13 +87,20 @@ private:
 	struct TChannel
 	{
 		CDelayLine Line;
-		float fDelay;	// samples, gliding towards fTarget
+		double fDelay;	// samples, gliding towards fTarget (in floats the last
+				// steps were too small to count, and it stopped short)
 		float fTarget;
+		float fGlide;	// how far it goes there in a sample
 		float fLowPass;	// the low pass's state: the line's output
 	};
 
 private:
+	// Side i's time from its parameters and the tempo, to be glided to in about fGlideTime s
+	void SetTime (unsigned i, float fGlideTime);
+
+private:
 	float m_fSampleRate;
+	float m_fTempo;
 	TChannel m_Channel[2];
 	unsigned m_nSince;		// samples written since Clear, at most a line's size
 
@@ -98,7 +112,6 @@ private:
 	float m_fCross;		// the ping-pong
 	float m_fLevel;
 	float m_fLevelApplied;	// ramps to m_fLevel over a block
-	float m_fGlide;		// the time's glide per sample
 };
 
 #endif

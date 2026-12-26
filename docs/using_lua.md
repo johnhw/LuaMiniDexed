@@ -749,6 +749,7 @@ local fx = require "fx"
 
 fx.set("chorus", "level", 0.5)
 fx.set("delay", "time_left", 300)  -- ms
+fx.set("delay", "sync_right", "1/8d")  -- in time with the tempo ("off": the ms)
 fx.set("eq", "high_gain", -3)      -- dB; 0 turns the band off
 fx.set("reverb", "type", "dattorro")
 fx.set("reverb", "size", 0.8)      -- 0..1

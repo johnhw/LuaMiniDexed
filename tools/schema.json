@@ -75,6 +75,8 @@
 	{"path": "reverb.dattorro.freeze", "kind": "bool", "default": false, "comment": "holds the tail (what comes in is not added) until it is false again"},
 	{"path": "delay.time_left", "kind": "real", "default": 375, "comment": "ms", "min": 1, "max": 2000},
 	{"path": "delay.time_right", "kind": "real", "default": 500, "comment": "ms", "min": 1, "max": 2000},
+	{"path": "delay.sync_left", "kind": "choice", "default": "off", "comment": "in time with the tempo, in place of time_left: \"1/8\", \"1/8d\" (dotted), \"1/8t\" (triplet), ...", "choices": ["off", "1/32", "1/16t", "1/16", "1/8t", "1/16d", "1/8", "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2", "1/2d", "1/1"]},
+	{"path": "delay.sync_right", "kind": "choice", "default": "off", "comment": "the same for the right", "choices": ["off", "1/32", "1/16t", "1/16", "1/8t", "1/16d", "1/8", "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2", "1/2d", "1/1"]},
 	{"path": "delay.feedback", "kind": "real", "default": 0.5, "comment": "each echo's gain from the last", "min": 0, "max": 0.95},
 	{"path": "delay.tone", "kind": "real", "default": 10000, "comment": "Hz, the low pass on each echo (20000: none)", "min": 100, "max": 20000},
 	{"path": "delay.ping_pong", "kind": "real", "default": 0, "comment": "1 bounces the echoes between left and right", "min": 0, "max": 1},

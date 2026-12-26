@@ -55,6 +55,10 @@ through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
 - **A TG's level** is `md_tg_peak`, before the TG's volume, so a route from a TG's own level to its volume does not feed back.
   Each read is one chunk's peak; the release bridges the chunks between two updates. Times 4: a loud
   DX7 note peaks near 0.13 of full scale, four together near 0.6 (measured).
+- **The delay's tempo** (`tempo.steady`) is not `tempo.bpm`, which is measured over a beat and wavers by up to 1% with a clock
+  whose messages are 5 ms early or late (a USB adapter's steps): 1% of 500 ms, heard as the echoes' pitch going up and down. It is
+  measured over 0.75, 1.5 and then 4 s, and then stays put unless the clock is over half a percent off (or 2% at once). In the test,
+  with +-5 ms, it settles in 5 s to within 0.3% and does not move again. The delay glides to a new tempo over half a second: 2% is a bend of 33 cents, dying away.
 - **`examples/scripts/dx7eg.lua`** plays the DX7's envelopes from Lua through those gains. Its
   arithmetic is the engine's exactly (`tests/host/dx7eg`). As heard it is within 0.2 dB on
   average and 0.55 dB at worst after the first 30 ms, but up to 2.8 dB off inside an attack's

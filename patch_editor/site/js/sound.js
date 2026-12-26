@@ -62,6 +62,7 @@ import { at, clamp, isObject, whole } from './util.js';
 const Rest = { sustain: 0, sostenuto: 0, hold: 0, mod_wheel: 0, breath_control: 0, foot_control: 0,
 	aftertouch: 0, expression: 127, pitch_bend: 0 };
 export const Switches = new Set(['sustain', 'sostenuto', 'hold']);	// (on or off: midi.js's too)
+const Tempo = 120, TempoRange = [20, 300];		// (tempo.bpm's default and range: configschema.lua)
 const Params = new Set(['pitch_bend', 'expression']);		// (engine parameters, not controls)
 
 export function createSound({ schema, core, engine: M, call, tgs }) {
@@ -119,6 +120,7 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 	}));
 	const voices = core.voiceSync(call, tgs);	// (their voices)
 	const fxSent = new Map();
+	let tempo = 0;
 	// how notes go to each TG (midi.lua's, in JavaScript)
 	const routes = Array.from({ length: tgs }, () => ({ channel: 'off', every: 1, offset: 0, low: 1, high: 127, velocity: null,
 		noteGains: null, velocityGains: null }));
@@ -165,6 +167,9 @@ export function createSound({ schema, core, engine: M, call, tgs }) {
 	}
 
 	function sync(root) {
+		// (0: the settings', which are not here: 120, their default)
+		const bpm = clamp(Number(root.tempo) || Tempo, ...TempoRange);
+		if (bpm !== tempo) { call('ed_fx_tempo', bpm); tempo = bpm; }
 		for (let t = 0; t < tgs; t++) if (root.tg?.[t]) syncTG(t, root.tg[t]);
 		for (const f of fx) {
 			const v = fxOf(f, at(root.effects ?? {}, f.path));

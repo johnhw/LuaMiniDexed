@@ -5,7 +5,9 @@
 -- a task that stops itself, one that fails, owners; the MIDI clock: the
 -- tempo measured, the beat between clocks, Start, Stop, Continue and Song
 -- Position, "auto" going back to the internal clock when the clock stops,
--- "internal" ignoring it; clock out (24 a beat, Start). Each step is
+-- "internal" ignoring it; clock out (24 a beat, Start). The steady tempo: clocks 5 ms early or
+-- late, or in steps of 5 ms, at many tempos: near the true one, and hardly ever moved; a real
+-- change followed; kept when the clock stops. Each step is
 -- checked, and the hash covers what ran when.
 
 local tempo = require "tempo"
@@ -175,6 +177,51 @@ function M.run(log)
   check(clocks == 25, ("a beat and its end: 25 clocks (%d)"):format(clocks))
   t:control("stop")
   check(sent[#sent] == 0xFC and not t:running(), "Stop sent")
+
+  -- the steady tempo, with clocks that are early and late
+  local seed = 1
+  local function random() seed = (seed * 16807) % 2147483647 return seed / 2147483647 end
+  local kinds = {
+    { "+-2.5 ms", function(us) return us + (random() - 0.5) * 5000 end },
+    { "+-5 ms", function(us) return us + (random() - 0.5) * 10000 end },
+    { "in steps of 5 ms", function(us) return math.floor(us / 5000) * 5000 end },
+  }
+  -- clocks for secs at bpm (a number, or a function of the time), from us on: when each was, the moves
+  -- of the steady tempo after 6 s and how far it was from the true one then
+  local function clocks_for(tt, us, secs, bpm, jitter)
+    local to, last, moves, worst = us + secs * 1e6, nil, 0, 0
+    local from = us + 6e6
+    while us < to do
+      us = us + 60e6 / (bpm * 24)
+      now = jitter(us)
+      tt:midi(0xF8, now)
+      if us > from then
+        if last and tt:steady() ~= last then moves = moves + 1 end
+        last = tt:steady()
+        worst = math.max(worst, math.abs(last / bpm - 1))
+      end
+    end
+    return us, moves, worst
+  end
+  for _, k in ipairs(kinds) do
+    for _, bpm in ipairs { 40, 97, 120, 174, 240 } do
+      now = 0
+      local tt = tempo.new(function() return now end, function() end)
+      tt.source_set = "auto"
+      local us, moves, worst = clocks_for(tt, 1e6, 40, bpm, k[2])
+      check(moves == 0 and worst < 0.003, ("steady: %s at %d"):format(k[1], bpm))
+      us, moves, worst = clocks_for(tt, us, 12, bpm * 1.05, k[2])
+      check(worst < 0.003, ("steady: %s from %d, 5%% up"):format(k[1], bpm))
+      us, moves, worst = clocks_for(tt, us, 14, bpm * 1.05 * 1.008, k[2])
+      check(worst < 0.0055, ("steady: %s, less than 1%% up"):format(k[1]))
+      local held = tt:steady()
+      now = us + 2e6
+      tt:run()
+      check(tt:source() == "internal" and tt:steady() == held, "steady: kept as the clock stops")
+      tt:set_bpm(100)
+      check(tt:steady() == 100, "steady: the internal tempo set")
+    end
+  end
 
   -- another setting changed: the performance's tempo stays
   local config = require "config"

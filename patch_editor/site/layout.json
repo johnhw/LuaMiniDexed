@@ -193,6 +193,7 @@
         "header": "delay.enabled",
         "items": [
           { "row": [ { "path": "delay.time_left", "label": "Left" }, { "path": "delay.time_right", "label": "Right" } ] },
+          { "row": [ { "path": "delay.sync_left", "label": "Sync L" }, { "path": "delay.sync_right", "label": "Sync R" } ] },
           { "path": "delay.feedback", "label": "Feedback" },
           { "path": "delay.tone", "label": "Tone" },
           { "path": "delay.ping_pong", "label": "Ping-pong" },

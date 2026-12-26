@@ -390,6 +390,8 @@ extern "C"
 	X (const char *, md_fx_section, (unsigned nEffect)) \
 	X (int, md_fx_param_info, (unsigned nEffect, unsigned nParam, md_fx_param *pInfo)) \
 	X (void, md_fx_set, (unsigned nEffect, unsigned nParam, float fValue)) \
+	/* The tempo the delay's synced times are at (beats a minute) */ \
+	X (void, md_fx_tempo, (float fBPM)) \
 	X (const char *, md_fx_bus_name, (unsigned nBus)) \
 	X (int, md_fx_route_set, (const uint8_t *pSteps, unsigned nSteps)) \
 	X (unsigned, md_fx_route_get, (uint8_t *pSteps, unsigned nMax)) \

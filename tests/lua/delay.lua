@@ -60,6 +60,14 @@ function M.run(log)
   check("tone low", f3(delay_param("tone", 10)), "100.000")
   check("level high", f3(delay_param("level", 5)), "4.000")
 
+  -- In time with the tempo: names, as the menus and a file have them
+  check("sync", delay_param("sync_left", "1/8d"), 8)
+  check("sync: a file's", fx.value("delay", "sync_left"), "1/8d")
+  check("sync: shown", fx.text(fx.by_name.delay.by.sync_left, 8), "1/8 dotted")
+  check("sync: triplet", fx.text(fx.by_name.delay.by.sync_left, 7), "1/4 triplet")
+  check("sync: no such", delay_param("sync_right", "1/7"), nil)
+  check("sync: off", delay_param("sync_left", "off"), 0)
+
   -- The settings
   local c, w = config.resolve({ delay = { level = 0.5, time_left = 250, ping_pong = 1 } })
   check("settings warnings", #w, 0)

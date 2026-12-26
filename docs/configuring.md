@@ -253,6 +253,8 @@ reverb.dattorro.predelay = 20   -- ms
 delay.level = 0.3               -- 0 turns it off
 delay.time_left = 375           -- ms
 delay.time_right = 500
+delay.sync_left = "1/8d"        -- in time with the tempo, in place of time_left; "off": the ms
+delay.sync_right = "1/4"
 delay.feedback = 0.5
 delay.tone = 10000              -- Hz: lower makes each echo darker
 
@@ -260,6 +262,12 @@ chorus.level = 0.5              -- 0 turns it off
 chorus.rate = 0.6               -- Hz
 chorus.depth = 2                -- ms
 ```
+
+**The delay in time:** each side takes a note in place of its ms: `"1/32"`, `"1/16"`, `"1/8"`, `"1/4"`, `"1/2"`,
+`"1/1"`, with `t` for a triplet's (`"1/8t"`) or `d` for a dotted one (`"1/8d"`, `"1/2d"`). In the menus it is Sync left and Sync
+right. The tempo is the performance's, or `tempo.bpm`, or an incoming [MIDI clock](#midi)'s. The clock's
+small wobbles do not move the echoes, and a new tempo is followed within a few seconds, with a slight bend of the echoes' pitch.
+A note longer than 2 s, at a slow tempo, is halved until it fits.
 
 For long, ambient tails, Dattorro's reverb has three settings of its own, each off by
 default:

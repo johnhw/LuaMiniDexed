@@ -71,6 +71,7 @@ static bool IsInsert (unsigned nEffect)
 CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 :	m_nSetSteps (0),
 	m_bParamsPending (false),
+	m_fTempoPending (0.0f),
 	m_nPendingSteps (0),
 	m_bRoutePending (false),
 	m_bClearPending (false),
@@ -191,6 +192,14 @@ void CEffects::SetParameter (unsigned nEffect, unsigned nParam, float fValue)
 
 	m_fSetting[nEffect][nParam] = fValue;
 	Post (nEffect, nParam, fValue);
+}
+
+void CEffects::SetTempo (float fBPM)
+{
+	if (!(fBPM > 0.0f)) return;
+	m_SpinLock.Acquire ();
+	m_fTempoPending = fBPM;
+	m_SpinLock.Release ();
 }
 
 // Into the mailbox (a later value of the same parameter replaces it)
@@ -451,9 +460,15 @@ void CEffects::TakeChanges (void)
 		nSteps = m_nPendingSteps;
 		memcpy (Route, m_PendingRoute, nSteps * sizeof *Route);
 	}
+	const float fTempo = m_fTempoPending;
+	m_fTempoPending = 0.0f;
 	m_bParamsPending = m_bRoutePending = m_bClearPending = false;
 	m_SpinLock.Release ();
 
+	if (fTempo > 0.0f)
+	{
+		m_pDelay->SetTempo (fTempo);
+	}
 	if (bParams)
 	{
 		for (unsigned e = 0; e < EffectUnknown; e++)

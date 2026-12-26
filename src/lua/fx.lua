@@ -444,6 +444,9 @@ M.Labels = {
   modulation_rate = "Mod rate", modulation = "Mod depth",
   tank_modulation = "Tank mod",
 }
+for _, n in ipairs { "1/16", "1/8", "1/4", "1/2" } do   -- (the delay's notes)
+  M.Labels[n .. "t"], M.Labels[n .. "d"] = n .. " triplet", n .. " dotted"
+end
 
 -- "high_damp" as a menu shows it: "High damp"; "eq" and "q" in capitals
 function M.label(name)

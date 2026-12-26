@@ -201,6 +201,9 @@ void ed_fx_set (unsigned nEffect, unsigned nParam, float fValue)
 }
 
 EMSCRIPTEN_KEEPALIVE
+void ed_fx_tempo (float fBPM) { s_pEngine->GetEffects ()->SetTempo (fBPM); }
+
+EMSCRIPTEN_KEEPALIVE
 float ed_fx_get (unsigned nEffect, unsigned nParam)
 {
 	return s_pEngine->GetEffects ()->GetParameter (nEffect, nParam);

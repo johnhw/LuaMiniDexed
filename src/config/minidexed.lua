@@ -78,14 +78,16 @@ reverb = {
 
 -- Feedback delay: fed from each TG's delay send, each echo darker than the last; level 0 is off
 delay = {
-  time_left = 375,   -- 1 to 2000; ms
-  time_right = 500,  -- 1 to 2000; ms
-  feedback = 0.5,    -- 0 to 0.95; each echo's gain from the last
-  tone = 10000,      -- 100 to 20000; Hz, the low pass on each echo (20000: none)
-  ping_pong = 0,     -- 0 to 1; 1 bounces the echoes between left and right
-  level = 0,         -- 0 to 4; the echoes' level (0: off)
-  reverb_send = 0,   -- 0 to 1; how much of the echoes go on into the reverb
-  enabled = true,    -- false: out of the route
+  time_left = 375,     -- 1 to 2000; ms
+  time_right = 500,    -- 1 to 2000; ms
+  sync_left = "off",   -- in time with the tempo, in place of time_left: "1/8", "1/8d" (dotted), "1/8t" (triplet), ...
+  sync_right = "off",  -- the same for the right
+  feedback = 0.5,      -- 0 to 0.95; each echo's gain from the last
+  tone = 10000,        -- 100 to 20000; Hz, the low pass on each echo (20000: none)
+  ping_pong = 0,       -- 0 to 1; 1 bounces the echoes between left and right
+  level = 0,           -- 0 to 4; the echoes' level (0: off)
+  reverb_send = 0,     -- 0 to 1; how much of the echoes go on into the reverb
+  enabled = true,      -- false: out of the route
 }
 
 -- Chorus: three swept voices, left, centre and right, added to the TGs' mix; level 0 is off
