@@ -58,6 +58,7 @@ Indirect = [
 	r"^Dexed::getSamples\(", r"^Dx7Note::renderPart\(",	# the engines'
 	r"^Engine\w+::render\(", r"^FmOpKernel::compute\w*_wave\(",	# the waves'
 	r"^void FinishFourTGs<",
+	r"^sampler::CToneGenerator::StartVoice\(",	# TinySoundFont's channels, which are not used
 ]
 
 

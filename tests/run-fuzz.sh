@@ -13,10 +13,13 @@
 #           at random, MIDI notes, the layout, theme, frame rate and
 #           margins changed under it
 #
-# Usage: tests/run-fuzz.sh [api|ui] [SECONDS [SEED [PER_TICK]]]   (after
+#   notes   tests/fuzznotes.lua: notes with everything changed under them, all let go in the
+#           end without a panic: none may hang (one that does is made short, and printed)
+#
+# Usage: tests/run-fuzz.sh [api|ui|notes] [SECONDS [SEED [PER_TICK]]]   (after
 #        qemu/build.sh and qemu/make-sd.sh; default 60 s, seed 1, the
-#        fuzz's own number a tick)
-#   The log: qemu/out/NAME.log (fuzz, fuzzapi, fuzzui). Exit status 0 if
+#        fuzz's own number a tick; notes: the most steps an episode)
+#   The log: qemu/out/NAME.log (fuzz, fuzzapi, fuzzui, fuzznotes). Exit status 0 if
 #   the fuzz's report says "verdict PASS" (its own checks: the task ended,
 #   nothing thrown, no error caught, no note left down, ...), no Lua error
 #   was logged that the fuzz does not make on purpose, and no Lua watchdog
@@ -24,7 +27,7 @@
 #
 . "$(dirname "$0")/lib.sh"
 case $1 in
-	api|ui) NAME=fuzz$1; shift ;;
+	api|ui|notes) NAME=fuzz$1; shift ;;
 	*) NAME=fuzz ;;
 esac
 SECONDS_=${1:-60}

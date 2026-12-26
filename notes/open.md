@@ -26,6 +26,11 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 
 ## Not tried on real hardware
 
+- **An endurance run.** [`tests/hw/endurance.py`](../tests/hw/endurance.py) was tried for minutes only. A night of it (`-f 8`) is to come: what is late in "busy",
+  and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
+- **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
+  page is small (some 100 events, 1 KB of the log); it is known to compile only.
+- **The static checks in GitHub's CI:** the step is there, and has not run yet.
 - **Any Pi but the Pi 4.** The Pi 3 runs in QEMU only. The Pi 5's kernel, with its own I2C,
   has never booted. The Pi 1, 2 and Zero builds, which have no JIT, have never run. The wave
   table slots were sized on a Pi 4 only.

@@ -49,6 +49,7 @@ on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
 | [`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua) | what any synth core costs: each factory voice, then every TG with all its notes (the script says how) |
 | [`tests/hw/notelag.lua`](../tests/hw/notelag.lua) | how long a note waits while voices, performances and soundfonts are loaded, and whether the audio came late: for any synth core (the script says how) |
 | [`tests/hw/record.sh`](../tests/hw/record.sh) | recording: saved, fetched and checked; an abort, loop mode, underruns |
+| [`tests/hw/endurance.py`](../tests/hw/endurance.py) `HOURS` | the Pi played for hours with nobody there: ordinary, busy, every note at once, notes with everything changed under them, quiet. Restarts (with what came before each), late sound, notes that hang, errors, a leak. `-m 5 0.05` is a trial of three minutes |
 | [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) | badly behaved FTP, telnet, OSC and UDP clients: the Pi must not restart |
 | [`tests/hw/usbport.py`](../tests/hw/usbport.py) | a USB port's power off and on, as if the plug were pulled |
 | [`tests/hw/boottime.py`](../tests/hw/boottime.py) | the boot from the reset itself, timed by the PC on the Pi's serial line; with `-t`, other firmware on trial |

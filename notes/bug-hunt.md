@@ -227,8 +227,9 @@ What worked, with what each found on 24 December 2026.
 
 ## The tools
 
-- **QEMU:** [`tests/run-fuzz.sh`](../tests/run-fuzz.sh) fuzzes three ways:
+- **QEMU:** [`tests/run-fuzz.sh`](../tests/run-fuzz.sh) fuzzes four ways:
   - with no argument: menu keys, MIDI and actions;
+  - `notes`: notes while all under them changes, against a model of what is held; what hangs is made short;
   - `api`: console commands, settings, OSC, damaged files, SysEx;
   - `ui`: the HDMI screen's UI.
 

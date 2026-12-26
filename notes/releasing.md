@@ -40,6 +40,7 @@ BRANCH below: now `main`):
       - a script loaded over SysEx;
       - panic and reset;
       - every performance loaded;
+      - a night of [`tests/hw/endurance.py`](../tests/hw/endurance.py) (`-f 8`): its report must say passed;
       - the CPU load test ([`tests/hw/load.sh`](../tests/hw/load.sh));
       - **the per-voice cost:** [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) on the Pi 4 (the
         command is at its top) gives ns a note a block for the release's kernel. Run it
