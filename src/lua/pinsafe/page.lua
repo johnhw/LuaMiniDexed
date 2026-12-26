@@ -8,6 +8,7 @@
 --   page.shown()        true while it is shown
 --   page.close()
 
+local config = require "config"
 local fault = require "fault"
 local keycodes = require "keycodes"
 local panels = require "panels"
@@ -21,7 +22,7 @@ local M = {}
 M.Keys = { [keycodes.Escape] = true, [keycodes.Enter] = true, [keycodes.KeypadEnter] = true }
 M.Colours = { bad = "bright_red", check = "bright_yellow", ok = "bright_green", info = "white" }
 M.Marks = { bad = "WRONG ", check = "TRY   ", ok = "WORKS ", info = "      " }
-M.RightColumns = 88             -- the header's picture
+M.RightColumns = 94             -- the header's picture, its frame included
 
 local shown = false
 local focus_before
@@ -61,11 +62,13 @@ function M.shown() return shown and panels.covered() end
 function M.show(findings, summary, picture)
   local columns, rows = screen.size()
   if columns == 0 then return nil, "no screen" end
+  columns = columns - 2 * config.current.screen.margin_x
+  rows = rows - 2 * config.current.screen.margin_y
   local right = {}
   for i, line in ipairs(picture or {}) do right[i] = panels.label(line) end
   local wide = columns >= M.RightColumns * 2 and #right > 0
   local cols = { { name = "wiring.findings", title = "What was found", align = "left", role = "help",
-                   widgets = lines_of(findings, (wide and columns - M.RightColumns or columns) - 8, rows - 10) } }
+                   widgets = lines_of(findings, (wide and columns - M.RightColumns or columns) - 4, rows - 5) } }
   if wide then
     cols[2] = { size = M.RightColumns, name = "wiring.header", title = "The header, as it was found", align = "left",
                 role = "help", widgets = right }

@@ -86,6 +86,8 @@ git diff, then git add PATHS, git commit
   freeze behind fuzz runs that "did not reach quit". Run it ten times, alone, on both versions.
 - **One clone, one job.** The suite, ad-hoc QEMU, [`make-sd.sh`](../qemu/make-sd.sh), builds and syncs share `qemu/out`
   and the objects. Edit nothing in a clone while its suite runs. Use another clone.
+- **A copied clone still builds in the old one.** `circle-stdlib/Config.mk` has absolute paths, so the first build in a `cp -a`
+  of a built clone deletes the original's C library (`make mrproper`). Delete `Config.mk` in the copy first; then `--full`.
 - **An old log looks like a new result.** `ALL PASSED` at the end of a log may be yesterday's. A
   suite is over when its process has ended with status 0.
 - **A frozen hash is evidence.** Before `FREEZE=1`, explain every difference. To show that a hash

@@ -63,8 +63,8 @@ function M.picture(what)
   for pin = 1, 39, 2 do
     local left, left_what = at(pin)
     local right, right_what = at(pin + 1)
-    lines[#lines + 1] = (("%30s  %7s %2d | %-2d %-7s  %s"):format(left_what:sub(1, 30), left, pin,
-      pin + 1, right, right_what:sub(1, 30)):gsub("%s+$", ""))
+    lines[#lines + 1] = (("%32s  %7s %2d | %-2d %-7s  %s"):format(left_what:sub(1, 32), left, pin,
+      pin + 1, right, right_what:sub(1, 32)):gsub("%s+$", ""))
   end
   return lines
 end
