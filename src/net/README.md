@@ -20,6 +20,12 @@ Circle's.
   holds up the notes.
 - **Anyone may be at the other end.** Lengths are checked before they are used, waits end, and a client that vanishes gives
   everything back. Scripts from network MIDI are refused unless a setting allows them.
+- **The local network is trusted, the Internet is not reached.** With `network.local_only` (on) a packet to or from an
+  address beyond our subnet is dropped in Circle's IP layer
+  ([`circle-tcpip-subnet.diff`](../../notes/upstream_patches.md#circle-tcpip-subnetdiff-only-our-own-network)), so no service or script checks it again.
+  What a service offers to the local network is its setting's to say, and FTP and telnet stay unencrypted.
+- **Nothing here makes a connection** but FTP in active mode, and that one only back to its client.
+  Scripts have UDP and no TCP. The Pi forwards nothing between hosts, and has no IPv6.
 - An upload takes the old file's place only when it is whole.
 - FTP and the MIDI protocols came from mt32-pi and keep its style.
 - **QEMU carries little of it.** The host tests `tcpip`, `applemidi` and `rtpjournal` run this code against bad clients, and

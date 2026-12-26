@@ -229,6 +229,7 @@ static void Start (bool bDHCP = false)
 	s_pDev = new CTestDevice;
 	s_pNet = bDHCP ? new CNetSubSystem (0, 0, 0, 0, "md", NetDeviceTypeEthernet)
 		       : new CNetSubSystem (OwnIP, Mask, Router, Router, "md", NetDeviceTypeEthernet);
+	s_pNet->GetConfig ()->SetLocalOnly (TRUE);	// (network.local_only, as the kernel has it)
 	s_pNet->Initialize (FALSE);
 	Run (50);
 }
@@ -592,12 +593,82 @@ static void Unread ()
 	Check (Socket.Receive (Buffer, sizeof Buffer, MSG_DONTWAIT) == 1, "then read again");
 }
 
-// A DHCP server at 192.168.NET.1; answers what the unit sent, returns how much
-static unsigned DHCPServer (u8 nNet, bool bRouter)
+// network.local_only: hosts beyond the router, whose packets come from its MAC address
+static void LocalOnly ()
+{
+	Start ();
+	CNetConfig *pConfig = s_pNet->GetConfig ();
+	Serve (21, [] (CSocket *p) { delete p; });
+	CSocket Socket (s_pNet, IPPROTO_UDP);
+	Socket.Bind (7000);
+	Socket.SetOptionBroadcast (TRUE);
+	THost r = Host (1);
+	s_pDev->Rx.push_back (ARP (r, 1, OwnIP));
+	Run (20);
+	auto Far = [&] (u8 a, u8 b, u8 c, u8 d) { THost h = r; const u8 IP[4] = {a, b, c, d}; memcpy (h.IP, IP, 4); return h; };
+	auto Answers = [&] (const Bytes &f) {			// frames sent for f
+		s_pDev->Tx.clear ();
+		s_pDev->Rx.push_back (f);
+		Run (100);
+		return s_pDev->Tx.size ();
+	};
+	auto Takes = [&] (const THost &h, const u8 *pTo) {	// is a datagram from h given to its socket?
+		u8 Buffer[FRAME_BUFFER_SIZE];
+		s_pDev->Rx.push_back (UDP (h, pTo, 9, 7000, "x"));
+		Run (20);
+		return Socket.Receive (Buffer, sizeof Buffer, MSG_DONTWAIT) == 1;
+	};
+	auto Sends = [&] (const u8 *pTo) {			// the MAC address it goes to, "" if to none
+		s_pDev->Tx.clear ();
+		int nResult = Socket.SendTo ("x", 1, MSG_DONTWAIT, CIPAddress (pTo), 9);
+		Run (20);
+		Check ((nResult == 1) == !s_pDev->Tx.empty (), "SendTo says if it was sent", nResult);
+		return s_pDev->Tx.empty () ? Bytes () : s_pDev->Tx[0].substr (0, 6);
+	};
+	const u8 All[4] = {255, 255, 255, 255}, Subnet[4] = {192, 168, 1, 255}, Group[4] = {224, 0, 0, 251};
+	const THost Beyond[] = {Far (8, 8, 8, 8), Far (192, 168, 0, 255), Far (192, 168, 2, 0), Far (10, 0, 0, 1)};
+
+	for (const THost &h : Beyond)
+	{
+		long n = &h - Beyond;
+		Check (Answers (Ping (h)) == 0, "a ping from beyond is not answered", n);
+		Check (Answers (Segment (h, 9, 21, 1, 0, SYN, 1000, "")) == 0, "nor a connection", n);
+		Check (Answers (Segment (h, 9, 99, 1, 0, SYN, 1000, "")) == 0, "nor one refused", n);
+		Check (!Takes (h, OwnIP) && !Takes (h, Subnet), "nor a datagram taken", n);
+		Check (Sends (h.IP) == "", "nothing is sent there, nor asked of the router", n);
+	}
+	// (a router that says another one is the way there)
+	Bytes Redirect =   Bytes ("\5\1\0\0\xC0\xA8\1\2", 8) + IPHeader (Host (233), Beyond[0].IP, 17, 28)
+			 + Bytes (8, '\0');
+	Redirect.replace (2, 2, B16 (Sum (Redirect)));
+	Check (Answers (IP (r, OwnIP, 1, Redirect)) == 0 && Sends (Beyond[0].IP) == "", "nor after a redirect");
+	int nResult = 1;
+	new CFunctionTask ([&] { nResult = CSocket (s_pNet, IPPROTO_TCP).Connect (CIPAddress (Beyond[0].IP), 80); });
+	s_pDev->Tx.clear ();
+	Run (15000);
+	Check (nResult < 0 && s_pDev->Tx.empty (), "no connection to beyond is made", s_pDev->Tx.size ());
+
+	Check (Alive (r) && Alive (Host (254)), "the router and the last host here are answered");
+	Check (Answers (Segment (r, 9, 21, 1, 0, SYN, 1000, "")) > 0, "and connect");
+	Check (Takes (r, OwnIP) && Takes (r, Subnet) && Takes (r, All), "and are heard");
+	Check (Takes (Beyond[3], All), "as is what is sent to all on this link, whoever sent it");
+	Check (Sends (r.IP) == Raw (r.MAC, 6) && Sends (Subnet) == Bytes (6, '\xFF') && Sends (All) == Bytes (6, '\xFF')
+	       && Sends (Group) == Bytes ("\1\0\x5E\0\0\xFB", 6), "and sent to");
+
+	pConfig->SetLocalOnly (FALSE);
+	Check (Answers (Ping (Beyond[3])) == 1 && Takes (Beyond[3], OwnIP) && Sends (Beyond[3].IP) == Raw (r.MAC, 6),
+	       "with local_only off, through the router");
+}
+
+// A DHCP server at 192.168.NET.1, or elsewhere (pServer: behind a relay);
+// answers what the unit sent, returns how much
+static unsigned DHCPServer (u8 nNet, bool bRouter, const u8 *pServer = nullptr, unsigned nLease = 86400)
 {
 	unsigned n = 0;
 	const u8 All[4] = {255, 255, 255, 255};
 	THost h = {{192, 168, nNet, 1}, {2, 0, 0, 0, nNet, 1}};
+	Bytes Net = Raw (h.IP, 3);
+	if (pServer) memcpy (h.IP, pServer, 4);
 	for (Bytes &f : s_pDev->Tx)
 	{
 		if (f.size () < 300 || f[23] != 17 || W16 (f, 36) != 67) continue;
@@ -605,9 +676,9 @@ static unsigned DHCPServer (u8 nNet, bool bRouter)
 		if (bDiscover) Check (W32 (f, 26) == 0, "a DISCOVER comes from 0.0.0.0", W32 (f, 26));
 		Bytes m = f.substr (42, 240);
 		m[0] = 2;
-		m.replace (16, 4, Raw (h.IP, 3) + "\x64");
+		m.replace (16, 4, Net + "\x64");
 		m +=   Bytes ("\x35\1", 2) + (bDiscover ? "\2" : "\5") + "\x36\4" + Raw (h.IP, 4) + "\1\4" + Raw (Mask, 4)
-		     + "\x33\4" + B32 (86400) + (bRouter ? "\3\4" + Raw (h.IP, 4) + "\6\4" + Raw (h.IP, 4) : "") + "\xFF";
+		     + "\x33\4" + B32 (nLease) + (bRouter ? "\3\4" + Raw (h.IP, 4) + "\6\4" + Raw (h.IP, 4) : "") + "\xFF";
 		s_pDev->Rx.push_back (UDP (h, All, 67, 68, m));
 		n++;
 	}
@@ -641,6 +712,22 @@ static void DHCP ()
 	bool bAnswered = false;
 	for (Bytes &f : s_pDev->Tx) bAnswered |= f[23] == 6 && f[47] == (SYN | ACK);
 	Check (bAnswered, "a listener from before the new address answers");
+}
+
+// A server on another network, behind a relay: the address is kept, though the
+// server itself is not spoken to (its lease is renewed by a broadcast)
+static void DHCPRelay ()
+{
+	Start (true);
+	const u8 Server[4] = {10, 0, 0, 1};
+	unsigned nAsked = 0, nLost = 0;
+	for (unsigned i = 0; i < 25000; i++)
+	{
+		Run (100);
+		nAsked += DHCPServer (7, false, Server, 800);
+		if (i > 200 && s_pNet->GetConfig ()->GetIPAddress ()->IsNull ()) nLost++;
+	}
+	Check (nAsked >= 4 && nLost == 0, "the lease renewed, the address never lost", nAsked * 10000 + nLost);
 }
 
 // ---- Our services
@@ -852,7 +939,7 @@ static const struct { const char *pName; void (*pCase) (); } Cases[] =
 	{"packets", Packets}, {"damaged", Damaged}, {"closed-listener", ClosedListener}, {"vanish", Vanish},
 	{"lost-synack", LostSYNACK}, {"stale-handle", StaleHandle}, {"reset-in-send", ResetInSend}, {"lost-fin", LostFIN},
 	{"losses", Losses}, {"shut-window", ShutWindow}, {"connect", Connect}, {"arp", AddressResolution},
-	{"unread", Unread}, {"dhcp", DHCP}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"telnet", Telnet}, {"rtp", RTP},
+	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"telnet", Telnet}, {"rtp", RTP},
 };
 
 static bool Case (const char *pName, std::function<void ()> f)

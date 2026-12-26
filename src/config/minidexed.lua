@@ -308,6 +308,7 @@ network = {
   subnet_mask = nil,
   default_gateway = nil,
   dns_server = nil,
+  local_only = true,       -- only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too
   ftp = false,             -- the FTP server (port 21): the SD card's files, for anyone on the network
   ftp_user = "admin",      -- its user name
   ftp_password = "admin",  -- and password (sent in plain text: FTP has no encryption)

@@ -1105,8 +1105,9 @@ network.dhcp = false
 network.ip_address = "192.168.1.50"
 network.subnet_mask = "255.255.255.0"
 network.default_gateway = "192.168.1.1"
-network.dns_server = "192.168.1.1"
 ```
+
+(`network.default_gateway` is needed only with `network.local_only = false`, below.)
 
 MIDI over UDP is sent to `network.udp_midi_address` (not set: broadcast to the
 network; `"0.0.0.0"`: nothing sent).
@@ -1124,6 +1125,17 @@ its own switch, so you can run only what you need:
 | `network.osc` | off | Open Sound Control, UDP port `network.osc_port` (8000) |
 | `network.syslog` | off | sends the log to `network.syslog_server`, UDP port `network.syslog_port` (8514); `python3 tools/syslogserver.py` on that computer shows it |
 | `network.mdns` | on | announces the services as `HOSTNAME.local` |
+
+**The Pi has no access to the Internet, and the Internet none to it.** It speaks only to
+its own network: the addresses that `network.subnet_mask`, or the router's DHCP, says are on it.
+Nothing is sent to the router to pass on, and what came through the router is dropped
+unanswered, even if the router lets it in. This holds for every service, and for scripts.
+Nothing in MiniDexed needs the Internet: it fetches no updates and asks no time server.
+- **It does not guard against your own network:** whoever is on it, by cable or on your Wi-Fi, can use
+  each service you have turned on. Turn on what you need, and give FTP a password of your own.
+- **If your computer is on another subnet than the Pi,** as in some studios and offices, it cannot
+  reach the Pi. Put them on the same one, or set `network.local_only = false` and restart: the Pi then
+  uses the router like any computer, and only the router keeps the Internet out.
 
 With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of
 [`docs/using_lua.md`](using_lua.md) over the network: the log, and every command, `lua` included. There is

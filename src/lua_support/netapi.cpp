@@ -34,12 +34,17 @@
 static CMiniDexed *Synth (void)	{ return CLuaAPI::GetSynthesizer (); }
 
 int md_net_start (const char *pType, const char *pHostname, uint32_t nIP, uint32_t nMask,
-		  uint32_t nGateway, uint32_t nDNS, const char *pFirmwarePath,
+		  uint32_t nGateway, uint32_t nDNS, int bLocalOnly, const char *pFirmwarePath,
 		  const char *pWPAConfig)
 {
 	if (pType == 0 || pHostname == 0 || pFirmwarePath == 0 || pWPAConfig == 0) return 0;
 	return Synth () != 0 && Synth ()->GetNetwork ()->Start (pType, pHostname, nIP, nMask, nGateway, nDNS,
-						    pFirmwarePath, pWPAConfig) ? 1 : 0;
+						    bLocalOnly != 0, pFirmwarePath, pWPAConfig) ? 1 : 0;
+}
+
+int md_net_reachable (uint32_t nIP)
+{
+	return Synth () != 0 && Synth ()->GetNetwork ()->Reachable (nIP) ? 1 : 0;
 }
 
 int md_net_running (void)
@@ -241,7 +246,8 @@ void CLuaAPI::CloseUDPSockets (void)
 #else
 
 int md_net_start (const char *, const char *, uint32_t, uint32_t, uint32_t, uint32_t,
-		  const char *, const char *)		{ return -1; }
+		  int, const char *, const char *)	{ return -1; }
+int md_net_reachable (uint32_t)				{ return 0; }
 int md_net_running (void)				{ return 0; }
 uint32_t md_net_ip (void)				{ return 0; }
 int md_net_ssid (char *, unsigned)			{ return -1; }

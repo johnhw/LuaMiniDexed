@@ -1,0 +1,92 @@
+diff --git a/include/circle/net/netconfig.h b/include/circle/net/netconfig.h
+index 90f5450..21474c2 100644
+--- a/include/circle/net/netconfig.h
++++ b/include/circle/net/netconfig.h
+@@ -45,6 +45,10 @@ public:
+ 
+ 	boolean IsDHCPUsed (void) const;
+ 
++	// MiniDexed: only hosts on our own network are spoken to: no router is used
++	void SetLocalOnly (boolean bLocalOnly);		// off as it comes
++	boolean IsReachable (const CIPAddress &rAddress) const;
++
+ 	const CIPAddress *GetIPAddress (void) const;
+ 	const u8 *GetNetMask (void) const;
+ 	const CIPAddress *GetDefaultGateway (void) const;
+@@ -56,6 +60,7 @@ private:
+ 
+ private:
+ 	boolean m_bUseDHCP;
++	boolean m_bLocalOnly;
+ 
+ 	CIPAddress m_IPAddress;
+ 	CIPAddress m_NetMask;
+diff --git a/lib/net/netconfig.cpp b/lib/net/netconfig.cpp
+index 2aaa714..58b9c65 100644
+--- a/lib/net/netconfig.cpp
++++ b/lib/net/netconfig.cpp
+@@ -20,7 +20,8 @@
+ #include <circle/net/netconfig.h>
+ 
+ CNetConfig::CNetConfig (void)
+-:	m_bUseDHCP (TRUE)
++:	m_bUseDHCP (TRUE),
++	m_bLocalOnly (FALSE)
+ {
+ 	Reset ();
+ }
+@@ -94,6 +95,18 @@ void CNetConfig::SetDNSServer (const u8 *pAddress)
+ 	m_DNSServer.Set (pAddress);
+ }
+ 
++void CNetConfig::SetLocalOnly (boolean bLocalOnly)
++{
++	m_bLocalOnly = bLocalOnly;
++}
++
++boolean CNetConfig::IsReachable (const CIPAddress &rAddress) const
++{
++	return    !m_bLocalOnly
++	       || rAddress.IsMulticast ()
++	       || m_IPAddress.OnSameNetwork (rAddress, GetNetMask ());	// (or a broadcast)
++}
++
+ const CIPAddress *CNetConfig::GetIPAddress (void) const
+ {
+ 	return &m_IPAddress;
+diff --git a/lib/net/networklayer.cpp b/lib/net/networklayer.cpp
+index 9ee1b53..c1458ff 100644
+--- a/lib/net/networklayer.cpp
++++ b/lib/net/networklayer.cpp
+@@ -107,6 +107,17 @@ void CNetworkLayer::Process (void)
+ 			{
+ 				continue;
+ 			}
++
++			// MiniDexed: from beyond our own network. (What is sent to all
++			// on this link was sent on it, whatever its sender's address: a
++			// DHCP server's behind a relay, or another network's after the
++			// cable was moved; a switch's IGMP query, from 0.0.0.0)
++			if (   !IPAddressDestination.IsBroadcast ()
++			    && !IPAddressDestination.IsMulticast ()
++			    && !m_pNetConfig->IsReachable (pHeader->SourceAddress))
++			{
++				continue;
++			}
+ 		}
+ 		else
+ 		{
+@@ -227,6 +238,13 @@ boolean CNetworkLayer::Send (const CIPAddress &rReceiver, const void *pPacket, u
+ 		return FALSE;
+ 	}
+ 
++	// MiniDexed: to beyond our own network. (No SendFailed: it logs each packet,
++	// and with a syslog server out there each line logged would be one more)
++	if (!m_pNetConfig->IsReachable (rReceiver))
++	{
++		return FALSE;
++	}
++
+ 	CIPAddress GatewayIP;
+ 	const CIPAddress *pNextHop = &rReceiver;
+ 	if (   !rReceiver.IsMulticast ()

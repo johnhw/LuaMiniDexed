@@ -177,6 +177,21 @@ check("a probe that fails", { "fault mdns", "telnet 23", "publish MiniDexed _tel
 mdns.probe = real
 settings.network.ftp, settings.network.rtp_midi = true, true
 
+-- Addresses beyond the network: the log is not sent, MIDI is only received
+native.md_net_reachable = function(ip) return ip == 4 * 2^24 + 3 * 2^16 + 2 * 256 + 1 and 0 or 1 end
+native.md_net_udpmidi = function(port) note("udp %d", port) return 1 end
+native.md_net_syslog = function() note("syslog") end
+local Far, Near = { 1, 2, 3, 4 }, { 1, 2, 3, 5 }
+up { ftp = false, rtp_midi = false, telnet = false, mdns = false, udp_midi = true, syslog = true,
+     udp_midi_address = Far, syslog_server = Far }
+local Why = " is not on this network (network.local_only)"
+check("addresses beyond the network", {
+  "warn UDP MIDI is not sent: network.udp_midi_address" .. Why, "udp 1999",
+  "warn syslog not started: network.syslog_server" .. Why, "net.up MiniDexed" })
+up { ftp = false, rtp_midi = false, telnet = false, mdns = false, udp_midi = true, syslog = true,
+     udp_midi_address = Near, syslog_server = Near }
+check("addresses on it", { "udp 1999", "syslog", "net.up MiniDexed" })
+
 -- The name another host's: the animal
 net = up({ ftp = false, telnet = false }, function() probe = "taken" end)
 net.tick()

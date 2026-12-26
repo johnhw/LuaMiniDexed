@@ -206,6 +206,7 @@
 	{"path": "network.subnet_mask", "kind": "ip"},
 	{"path": "network.default_gateway", "kind": "ip"},
 	{"path": "network.dns_server", "kind": "ip"},
+	{"path": "network.local_only", "kind": "bool", "default": true, "comment": "only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too"},
 	{"path": "network.ftp", "kind": "bool", "default": false, "comment": "the FTP server (port 21): the SD card's files, for anyone on the network"},
 	{"path": "network.ftp_user", "kind": "string", "default": "admin", "comment": "its user name"},
 	{"path": "network.ftp_password", "kind": "string", "default": "admin", "comment": "and password (sent in plain text: FTP has no encryption)"},

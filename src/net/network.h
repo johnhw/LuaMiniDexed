@@ -42,8 +42,9 @@ public:
 	CNetwork (CMiniDexed *pSynth);
 
 	bool Start (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
-		    u32 nGateway, u32 nDNS, const char *pFirmwarePath,
+		    u32 nGateway, u32 nDNS, bool bLocalOnly, const char *pFirmwarePath,
 		    const char *pWPAConfig);	// nIP 0: DHCP
+	bool Reachable (u32 nIP) const;		// false: beyond our network, with bLocalOnly
 	bool Running (void);			// running, link up or WLAN connected
 	unsigned State (void) const		// see md_net_state
 	{

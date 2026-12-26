@@ -59,7 +59,7 @@ static CString FormatIP (u32 nIP)
 }
 
 bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMask,
-		      u32 nGateway, u32 nDNS, const char *pFirmwarePath,
+		      u32 nGateway, u32 nDNS, bool bLocalOnly, const char *pFirmwarePath,
 		      const char *pWPAConfig)
 {
 	assert (pType && pHostname && pFirmwarePath && pWPAConfig);
@@ -142,6 +142,10 @@ bool CNetwork::Start (const char *pType, const char *pHostname, u32 nIP, u32 nMa
 					    pHostname, NetDeviceType);
 	}
 
+	if (m_pNet)
+	{
+		m_pNet->GetConfig ()->SetLocalOnly (bLocalOnly);
+	}
 	if (!m_pNet || !m_pNet->Initialize(false))
 	{
 		LOGERR ("Failed to initialize network subsystem");
@@ -186,6 +190,11 @@ bool CNetwork::Running (void)
 		bRunning &= (m_WPASupplicant && m_WPASupplicant->IsConnected());
 
 	return bRunning;
+}
+
+bool CNetwork::Reachable (u32 nIP) const
+{
+	return m_pNet && m_pNet->GetConfig ()->IsReachable (CIPAddress (nIP));
 }
 
 int CNetwork::SSID (char *pBuffer, unsigned nSize)

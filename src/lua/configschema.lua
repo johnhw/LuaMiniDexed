@@ -326,6 +326,7 @@ M.schema = {
   { "network.subnet_mask",              "ip",     nil },
   { "network.default_gateway",          "ip",     nil },
   { "network.dns_server",                       "ip",     nil },
+  { "network.local_only",               "bool",   true,         "only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too" },
   { "network.ftp",                      "bool",   false,        "the FTP server (port 21): the SD card's files, for anyone on the network" },
   { "network.ftp_user",                 "string", "admin",      "its user name" },
   { "network.ftp_password",             "string", "admin",      "and password (sent in plain text: FTP has no encryption)" },

@@ -244,6 +244,8 @@ what a file means) is Lua's.
     a second worker's memory.
 12. **The menu knob held for two minutes restarts the Pi** (the release's settings), though a
     miswired one could do it by itself: kept.
+13. **The local network is trusted, and the Internet not reached** (`network.local_only`): one check, in the IP
+    layer, and none in the services ([`src/net/README.md`](../src/net/README.md)).
 
 ## Open problems
 

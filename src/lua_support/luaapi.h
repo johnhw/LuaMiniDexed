@@ -671,8 +671,11 @@ extern "C"
 	\
 	/* Network (netapi.cpp, lua/net.lua). IP addresses are uint32_t, the */ \
 	/* first byte lowest; 0 is none (DHCP for nIP). md_net_start returns -1 */ \
-	/* if this build has no network. */ \
-	X (int, md_net_start, (const char *pType, const char *pHostname, uint32_t nIP, uint32_t nMask, uint32_t nGateway, uint32_t nDNS, const char *pFirmwarePath, const char *pWPAConfig)) \
+	/* if this build has no network. bLocalOnly: nothing is sent beyond our */ \
+	/* own network, nor taken from there (md_net_reachable: 0 for an */ \
+	/* address there) */ \
+	X (int, md_net_start, (const char *pType, const char *pHostname, uint32_t nIP, uint32_t nMask, uint32_t nGateway, uint32_t nDNS, int bLocalOnly, const char *pFirmwarePath, const char *pWPAConfig)) \
+	X (int, md_net_reachable, (uint32_t nIP)) \
 	X (int, md_net_running, (void)) \
 	/* bit 0: started, 1: services started, 2: ready (it outlives a Lua restart) */ \
 	X (unsigned, md_net_state, (void)) \

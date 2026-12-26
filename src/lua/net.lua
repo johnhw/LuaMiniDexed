@@ -2,6 +2,9 @@
 -- the network device, and tick() (every main-loop pass) starts the
 -- services once the network is up, and publishes or withdraws them as it
 -- goes down and comes back. If Lua does not run, neither does the network.
+-- With network.local_only the synth speaks to its own network alone: C++
+-- drops what goes to a router or comes through one, whichever service's or
+-- script's it is.
 -- The protocols (UDP MIDI, RTP-MIDI, FTP, syslog, the telnet console's bytes)
 -- stay in C++: each step is a native, traced as "net" by C++ whoever calls
 -- it. The names and services others see are mdns.lua's.
@@ -51,6 +54,13 @@ local function ip_u32(ip)
   return ip[1] + ip[2] * 0x100 + ip[3] * 0x10000 + ip[4] * 0x1000000
 end
 
+-- Why a setting's address cannot be sent to; nil if it can
+local function beyond(name, ip)
+  if ip ~= 0 and native.md_net_reachable(ip) == 0 then
+    return ("network.%s is not on this network (network.local_only)"):format(name)
+  end
+end
+
 -- The services, started in order once the network is up. Each:
 --   name      for the log
 --   setting   network.<setting> switches it on (none: always on)
@@ -81,6 +91,8 @@ M.Services = {
     start = function(n)
     -- sent to network.udp_midi_address: none set, broadcast; 0.0.0.0, not sent
     local to = n.udp_midi_address and ip_u32(n.udp_midi_address) or 0xFFFFFFFF
+    local why = beyond("udp_midi_address", to)          -- (what comes in still plays)
+    if why then fault.warn("net", "UDP MIDI is not sent: " .. why) end
     if native.md_net_udpmidi(n.udp_midi_port, to) == 0 then
       return nil, ("UDP port %d not free (network.udp_midi_port)"):format(n.udp_midi_port)
     end
@@ -115,6 +127,8 @@ M.Services = {
   { name = "syslog", setting = "syslog", start = function(n)
     local server = ip_u32(n.syslog_server)
     if server == 0 then return nil, "network.syslog_server not set" end
+    local why = beyond("syslog_server", server)
+    if why then return nil, why end
     native.md_net_syslog(server, n.syslog_port)
   end },
 }
@@ -361,7 +375,7 @@ function M.start(settings)
   -- Wi-Fi takes a second or so to start: the watchdog waits
   local was = native.md_watchdog_enable(0)
   local result = native.md_net_start(cfg.network.type, cfg.network.hostname,
-              ip, mask, gw, dns, M.FirmwarePath, M.WPAConfig)
+              ip, mask, gw, dns, cfg.network.local_only and 1 or 0, M.FirmwarePath, M.WPAConfig)
   native.md_watchdog_enable(was)
   started = result == 1
   if started then

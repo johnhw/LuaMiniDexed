@@ -53,6 +53,7 @@ applies and still does what it says.
 | [`circle-tcp-fin.diff`](../src/patches/circle-tcp-fin.diff) | Circle | a connection the peer closed (FIN) told apart from one reset | a transfer the peer ended was taken as failed, and one reset as done |
 | [`circle-tcp-window.diff`](../src/patches/circle-tcp-window.diff) | Circle | the receive window: 60000 bytes less what is queued, and a window update when it opens | the window was always full: a slow reader (an upload to the card) let the queue grow without limit (NET-3) |
 | [`circle-tcpip-robust.diff`](../src/patches/circle-tcpip-robust.diff) | Circle | the TCP/IP stack's faults: what a packet, a peer or the link can do is refused, not asserted; connections that end; `CSocket::AcceptWithTimeout` (below) | a client that connected and went, or one odd packet, halted the Pi; five halts in a few minutes end in a safe boot without a network |
+| [`circle-tcpip-subnet.diff`](../src/patches/circle-tcpip-subnet.diff) | Circle | `CNetConfig::SetLocalOnly`: packets to and from addresses beyond our subnet are dropped (below) | `network.local_only`: the Pi is kept off the Internet |
 | [`circle-wlan-robust.diff`](../src/patches/circle-wlan-robust.diff) | Circle | the Wi-Fi driver: a limit on each wait for the chip, errors that no one caught, an error stack for each task (below) | a chip that did not answer held up the main loop, or halted the Pi while it played |
 | [`circle-readonly.diff`](../src/patches/circle-readonly.diff) | Circle | `CEMMCDevice::SetReadOnly` (every write to the card fails; `GetWrites` counts the blocks written) and `disk_protect` (FatFs's `STA_PROTECT` for a volume) | `boot.mode` ([`support/bootmode.h`](../src/support/bootmode.h)): FatFs refuses before it changes anything, and the driver refuses whoever goes round it (the boot record's and a recording's own sector writes) |
 | [`circle-sector-ahead.diff`](../src/patches/circle-sector-ahead.diff) | Circle | a card read in order (a folder, a file) reads eight sectors at once into the cache | boot time: eight take three times as long as one. It must sort after [`circle-readonly.diff`](../src/patches/circle-readonly.diff): before it, that patch's write check still applied, with its lines moved, but inside `disk_read`, and no card mounted |
@@ -271,6 +272,28 @@ asserts on much that comes from outside, and an assert is a halt.
 - **Syslog** does not take the panic handler: ours halts the other cores and shows why.
 
 **Checked by:** [`tests/host/tcpip`](../tests/host/tcpip/) (each of these fails without the patch).
+
+### `circle-tcpip-subnet.diff`: only our own network
+
+What `network.local_only` turns on (26 December 2026). `CNetConfig::IsReachable` decides, and `CNetworkLayer`
+asks it in two places, which every packet of every service passes:
+
+- **Sending:** to an address that is not on our subnet, a broadcast or a multicast group, `Send` fails, and
+  nothing is asked of the router. It is silent: `SendFailed` logs each packet, and with a syslog
+  server out there each line logged would be one more to send.
+- **Receiving:** what came to our own address, or to the subnet's broadcast address, from beyond the
+  subnet is dropped: no answer, no reset, no ping. What came to 255.255.255.255 or a multicast group is
+  taken from anyone, since routers do not pass it on as they do the rest. DHCP needs that (a server
+  behind a relay; another network's, when the cable has moved), and so do switches that ask for groups
+  from 0.0.0.0. A lease from a server beyond the subnet is renewed by broadcast, at 7/8 of its time.
+
+**Not done:** a ban on making connections. FTP's active mode is the only thing that makes one, to its own client,
+and what is on the local network is trusted.
+
+**Looked at for it:** nothing in MiniDexed uses the Internet. Circle's DNS, NTP, HTTP, MQTT and TFTP code
+is never called (`network.dns_server` is read, and used by nothing), and Circle has no IPv6.
+
+**Checked by:** [`tests/host/tcpip`](../tests/host/tcpip/) (`local-only`, `dhcp`, `dhcp-relay`).
 
 ### `circle-wlan-robust.diff`: the Wi-Fi driver's waits and errors
 
