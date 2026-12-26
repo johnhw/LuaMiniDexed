@@ -7,6 +7,7 @@
 --       cfg       the settings (config.current)
 --       used      { [gpio] = whose }: config.pins_used
 --       bad       { [gpio] = why }: config.pins_bad
+--       led_pins  { [gpio] = "midi_led.pin" or "fault_led.pin" }
 --       survey    survey.run's result
 --       moved     { [gpio] = changes seen since }: by hand, mostly
 --       turned    { [slot] = true }: encoders that gave a detent
@@ -508,6 +509,22 @@ local function leds(facts, add)
         short = ("GPIO %d is shorted"):format(pin),
         fix = { ("An LED needs a resistor (330 Ohm) in line: %s, the resistor, the LED's long leg, its short leg to %s.")
                 :format(name(pin), Ground) } }
+    end
+  end
+  -- (an LED to ground, through its resistor, may hold its pin low, and one to the supply
+  -- high: the other way round it is something else)
+  for pin, whose in pairs(facts.led_pins or {}) do
+    local p, led = facts.survey.pins[pin], facts.cfg[whose:match("^[%w_]+")]
+    if p and not facts.bad[pin] and p.state == (led.active_low and "low" or "high") then
+      local free
+      for _, g in ipairs { 24, 23, 25, 22, 27, 17, 4 } do
+        if not free and not facts.used[g] and facts.survey.pins[g].state == "open" then free = g end
+      end
+      add { id = whose, level = "check", area = "LED",
+        text = ("%s, %s, is held %s by something else: a board on the header may use it"):format(name(pin), whose, p.state),
+        short = ("GPIO %d is in use"):format(pin),
+        fix = { free and ("Put the LED on a pin that nothing is on, %s say: %s = %d in minidexed.lua."):format(name(free), whose, free)
+                or "Put the LED on a pin that nothing is on." } }
     end
   end
 end

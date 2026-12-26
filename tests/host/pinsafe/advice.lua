@@ -184,6 +184,11 @@ return function(check, circuit, survey)
   is("a parallel LCD, D4 shorted", found(new(), parallel, { bad = { [22] = "shorted to ground" } }), "display", "bad", "shorted to ground")
   is("a shorted LED", found(new(), nil, { bad = { [24] = "shorted to ground" }, led_pins = { [24] = "midi_led.pin" } }),
     "midi_led.pin", "bad", "resistor")
+  local function on_24(c) c.midi_led = { pin = 24 } end
+  local led = { led_pins = { [24] = "midi_led.pin" } }
+  is("an LED on a pin a board uses", found(new():wire(24, "3.3V", 10e3), on_24, led), "midi_led.pin", "check", "midi_led.pin = 23")
+  check("an LED to ground", found(new():wire(24, "ground", 5e3), on_24, led)["midi_led.pin"], nil)
+  check("no LED there", found(new(), on_24, led)["midi_led.pin"], nil)
 
   -- serial MIDI
   is("MIDI in: a circuit", found(new():wire(15, "3.3V", 1000)), "midi in", "check", "play something")
