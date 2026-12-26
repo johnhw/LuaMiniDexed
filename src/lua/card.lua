@@ -7,6 +7,8 @@
 --   card.reboot(mode)        reboots into mode, for that boot only ("normal"
 --                            opens a locked card); nil and why if there is
 --                            no such mode. nil: as boot.mode has it
+--   card.reboot_trial()      the next boot only from tryboot.txt, in this boot's mode; false if
+--                            the firmware has no such flag (cores.lua)
 --   card.on_card(path)       true if path is on the SD card
 --   card.refusal(path, show) nil if path may be written; else why not, a
 --                            sentence, which the display shows too if show
@@ -52,6 +54,11 @@ function M.reboot(mode)
     if name == mode then goodbye() native.md_reboot_as(i - 1) return true end
   end
   return nil, ("%s is not %s"):format(tostring(mode), table.concat(M.Modes, ", "))
+end
+
+function M.reboot_trial()
+  goodbye()
+  return native.md_tryboot() ~= 0
 end
 
 -- (a path with no volume is the card's: FatFs's first)

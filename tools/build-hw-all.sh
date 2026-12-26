@@ -7,6 +7,8 @@
 # Usage: tools/build-hw-all.sh [CLONE] [MODELS]
 #   CLONE   default ~/build/MiniDexed
 #   MODELS  default "5 4 3 2 1"; e.g. "4" to build only the Pi 4 kernel
+# With SYNTH_CORE=NAME, another synth core than the DX7's (src/cores/): its kernels
+# are <clone>/sdcard/kernel*-NAME.img, which the menus' Synth offers beside the DX7's.
 #
 set -ex
 CLONE=${1:-$HOME/build/MiniDexed}
@@ -22,6 +24,9 @@ for RPI in $MODELS; do
 	if [ "$RPI" -gt 2 ]; then T=aarch64-none-elf; else T=arm-none-eabi; fi
 	(use_toolchain $T || { echo "no $T toolchain (notes/build.md)" >&2; exit 1; }
 	 RPI=$RPI bash -ex tools/build.sh)
-	cp src/kernel*.img sdcard/
+	for k in src/kernel*.img; do
+		k=${k#src/}
+		[ "${SYNTH_CORE:-dexed}" = dexed ] && cp "src/$k" sdcard/ || cp "src/$k" "sdcard/${k%.img}-$SYNTH_CORE.img"
+	done
 done
 ls -la sdcard

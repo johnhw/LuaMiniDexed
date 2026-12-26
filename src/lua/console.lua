@@ -766,6 +766,16 @@ commands.quit = { function(args)
   native.md_exit(tonumber(args[1]) or 0)
 end, "[CODE]", "exit QEMU (reboots real hardware)" }
 
+commands.core = { function(args)
+  local cores = require "cores"
+  if args[1] then
+    local ok, why = cores.choose(args[1])
+    if not ok then return nil, why end
+    return
+  end
+  for _, x in ipairs(cores.list()) do log("%s %-10s %-12s %s", x.now and "*" or " ", x.name, x.label, x.file) end
+end, "[NAME]", "the synths (cores) on the card; restart into one: it is what the Pi starts with once it has run a while" }
+
 commands.reboot = { function(args)
   local ok, why = card.reboot(args[1])
   if not ok then return nil, why end

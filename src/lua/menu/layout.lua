@@ -33,6 +33,7 @@
 local native = require "native"
 local card = require "card"
 local core = require "synthcore"
+local cores = require "cores"
 local channels = require "channels"
 local fault = require "fault"
 local modmatrix = require "modmatrix"
@@ -340,6 +341,7 @@ end
 --   multi = true                only on a Pi that plays several TGs
 --   uses = "detune"             only if the synth core obeys that control (its
 --                               core.lua's uses)
+--   cores = true                only if the card has more than one synth core (cores.lua)
 --   locked = true               only while the SD card is read-only (boot.mode)
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
@@ -357,7 +359,7 @@ M.Menus = {
     { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
     { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
-    { "Problems", "@problems" },
+    { "Synth", "@synth", cores = true }, { "Problems", "@problems" },
     { "SD Card", "@card", locked = true },
   },
   tone = tone,
@@ -485,6 +487,7 @@ end
 function M.build(H)
   local menus = {}
   local multi, locked = native.md_tg_max() > 1, card.locked()
+  local several = #cores.list() > 1
   local menu_of
   local function item(x, prefix)
     if type(x) == "string" then x = { false, x } end
@@ -512,7 +515,7 @@ function M.build(H)
     menu.fill = list.fill and H[list.fill]
     for _, x in ipairs(list) do
       local o = type(x) == "table" and x or {}
-      if (multi or not o.multi) and (locked or not o.locked) and (not o.uses or core.uses(o.uses)) then
+      if (multi or not o.multi) and (locked or not o.locked) and (several or not o.cores) and (not o.uses or core.uses(o.uses)) then
         menu[#menu + 1] = item(x, list.prefix or "")
       end
     end

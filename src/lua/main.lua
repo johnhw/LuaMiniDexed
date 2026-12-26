@@ -50,6 +50,7 @@ local tempo = require "tempo"
 local modmatrix = require "modmatrix"
 local live = require "live"
 local osc = require "osc"
+local cores = require "cores"
 local cpuguard = require "cpuguard"
 local fx = require "fx"
 local datafile = require "datafile"
@@ -287,6 +288,9 @@ M.boot = {
       fault.warn("sound", ("%s (sound.device) did not start: no sound"):format(config.current.sound.device))
     end
     fx.watch()
+  end },
+  { "cores", function()         -- a synth core on trial: kept, or what became of it (cores.lua)
+    once_playing(function() cores.start(config.platform.SafeLevel) end, M.Latest)
   end },
   { "problems", function()      -- what went wrong, without a serial console
     -- (fault.problems: a setting, a performance or a script not

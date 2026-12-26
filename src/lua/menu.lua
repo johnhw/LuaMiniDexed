@@ -84,6 +84,8 @@ local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local card = require "card"
+local core = require "synthcore"
+local cores = require "cores"
 local trace = require "trace"
 local perfs = require "performance"
 local hooks = require "hooks"
@@ -1670,6 +1672,35 @@ function H.card(event)
   screen("SD Card", card.mode() == "iron" and "Locked: iron" or "Read-only",
          "Unlock? " .. (unlock and "Yes" or "No"), unlock, not unlock)
 end
+
+-- The synth core (the item is there if the card has more than one: cores.lua): turn to another,
+-- and Select restarts the Pi into it
+local synth_at = nil
+function H.synth(event)
+  local list = cores.list()
+  if synth_at == nil or event == Update or not list[synth_at] then
+    for i, x in ipairs(list) do if x.now then synth_at = i end end
+  end
+  local x = list[synth_at]
+  if event == StepUp or event == StepDown then
+    synth_at = util.clamp(synth_at + (event == StepUp and 1 or -1), 1, #list)
+    x = list[synth_at]
+  elseif event == Select and not x.now then
+    screen("Synth", "Restarting", x.label, false, false)
+    local ok, why = cores.choose(x.name)
+    if not ok then M.message("Synth", "Error", why) end
+    return
+  elseif not Redraw[event] then
+    return
+  end
+  screen("Synth", x.now and "Playing" or "Select: restart", x.label, synth_at > 1, synth_at < #list)
+end
+Values[H.synth] = {
+  get = function(r)
+    r.text = core.spec.label or core.Name
+    return r
+  end,
+}
 
 ---------------------------------------------------------------------------
 -- Program, bank and TG up/down (buttons)
