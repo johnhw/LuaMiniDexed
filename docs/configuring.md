@@ -1456,6 +1456,13 @@ performance to `SD:/export/BANK_NUMBER_NAME.json` for the editor; on the console
 `perf export PATH [TG]` writes it (or one TG), and `perf import PATH [TG]` applies
 a file (into one TG, for a TG file) without changing the current performance's file.
 
+**TGs of another performance:** Performance → Take TGs builds a performance from the parts of others. *From* is the
+performance (press and turn for another bank); it is only looked into, not loaded. *TG* is which of its TGs, shown
+by the voice's name, or All, each to the same number here. *To* is the TG here, and *Take* does it. The TG
+plays the other's voice, with its volume, pan, filter, key range and all its other settings, on the MIDI channel and device it had here
+(the other's, if it was off). The other TGs play on, and the effects, the modulation and the tempo stay
+as they are. Undo takes it back. On the console, `perf take 5 2>1 3` takes TG 2 of performance 5 into TG 1, and TG 3 into TG 3.
+
 ### The format
 
 ```lua

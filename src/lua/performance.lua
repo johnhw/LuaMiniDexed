@@ -29,6 +29,16 @@
 --                                and its file too, for an undone load; nil:
 --                                they stay as they are
 --   performance.load_tg(tg, path [, done])   a TG file into a TG
+--   performance.peek(id [, done])   looks into performance id of the bank listed, which
+--                                is not loaded: done(peek): { id, bank, name, path, tgs = { [n] =
+--                                { name (its voice's), channel }, ... } }, for performance.take
+--   performance.take(peek, list [, done])   some of its TGs into TGs here: list = { { tg = 2, to
+--                                = 1 }, ... }. Those play its sound, with all its settings but the MIDI
+--                                channel and device, which are its only if the TG here was off;
+--                                the others play on. Its effects and modulation are not
+--                                taken; the scripts it needs are loaded as well, and saved with the
+--                                performance. done(ok, why, was): was, for performance.put_tgs
+--   performance.tg_states(tgs)   what TGs { 1, 5 } are now, for performance.put_tgs(states [, done])
 --   performance.export(path [, tg [, done]])  the performance, or a TG, as the
 --                                patch editor's JSON
 --   performance.export_current([done])   the same into M.ExportDir; returns the path
@@ -114,11 +124,11 @@ local job = nil                 -- the coroutine of the request being done
 local doing = nil               -- and the request
 
 -- Tells whoever asked (its done, once, as its owner's)
-local function finish(req, ok, why)
+local function finish(req, ok, why, more)
   local done = req.done
   if not done then return end
   req.done = nil
-  hooks.call({ owner = req.owner, timed = false }, "performance: a request's done", done, ok, why)
+  hooks.call({ owner = req.owner, timed = false }, "performance: a request's done", done, ok, why, more)
 end
 
 local function request(kind, arg, done)
@@ -226,7 +236,7 @@ end
 
 -- A performance is being loaded, or waits to be: the settings are part the
 -- old one's, part the new one's (so not to be kept: M.capture)
-local Loads = { apply = true, reload = true, first = true, select = true, delete = true }      -- (delete: the first one)
+local Loads = { apply = true, reload = true, first = true, select = true, delete = true, take = true, put_tgs = true }      -- (delete: the first one)
 function M.loading()
   if startup or doing and Loads[doing.kind] then return true end
   for kind in pairs(Loads) do
@@ -965,6 +975,44 @@ function M.load_tg(t, path, done)
   return true
 end
 
+-- Looks into a performance without loading it
+function M.peek(id, done)
+  if not valid(id) then return nil, ("no performance %s in this bank"):format(tostring(id)) end
+  request("peek", { id = id, bank = st.bank, name = M.name(id),
+                    path = perf.performance_path(st.banks, st.perfs, st.bank, id) }, done)
+  return true
+end
+
+-- Some of its TGs into TGs here
+function M.take(peek, list, done)
+  if type(peek) ~= "table" or not peek.p then return nil, "not a performance looked into" end
+  local taken = {}
+  for _, x in ipairs(list) do
+    local why
+    if not peek.tgs[x.tg] then why = ("%s has no TG%s"):format(peek.name, tostring(x.tg))
+    elseif type(x.to) ~= "number" or x.to < 1 or x.to > native.md_tg_count() or x.to % 1 ~= 0 then
+      why = ("no TG %s"):format(tostring(x.to))
+    elseif taken[x.to] then why = ("TG%d twice"):format(x.to) end
+    if why then return nil, why end
+    taken[x.to] = true
+  end
+  if #list == 0 then return nil, "no TG named" end
+  request("take", { peek, util.copy(list) }, done)
+  return true
+end
+
+function M.tg_states(tgs)
+  require("modmatrix").settle()
+  local states = {}
+  for _, t in ipairs(tgs) do states[t] = gather_tg(t) end
+  return states
+end
+
+function M.put_tgs(states, done)
+  request("put_tgs", states, done)
+  return true
+end
+
 -- Applies a performance file's table (M.capture's, or one a script made),
 -- as loading a file does (the next main-loop passes). The current
 -- performance and its file stay as they are, or are put back as they were at
@@ -973,6 +1021,67 @@ end
 function M.apply_table(root, where, done)
   if type(root) ~= "table" then return nil, "not a performance table" end
   request("apply", { root, where }, done)
+  return true
+end
+
+-- A parsed TG's voice's name (a bank's that is not on the card: none)
+local function voice_name(tg)
+  local voice = core.json_voice(perf.whole_voice(tg))
+  local name = voice and voice.name or S.bank_voice_name(tg.bank, tg.voice) or ""
+  return (tostring(name):gsub("%s+$", ""))
+end
+
+local function do_peek(peek)
+  local text, why = read_file(peek.path)
+  if not text then return nil, peek.name .. ": " .. why, true end
+  local root, err = perf.run(text, peek.path)
+  yield("run")
+  if not root then return nil, err, true end
+  peek.p = perf.parse(root, native.md_tg_max(), function() yield("parse TG") end)
+  peek.scripts = perf.check("load_scripts", root.load_scripts) or ""
+  peek.tgs = {}
+  local has = type(root.tg) == "table" and root.tg or {}
+  for t, tg in ipairs(peek.p.tg) do
+    if type(has[t]) == "table" and next(has[t]) ~= nil then
+      local ok, name = fault.call("performance: " .. peek.name, voice_name, tg)
+      peek.tgs[t] = { name = ok and name or "?", channel = tg.channel }
+      yield("peek TG")
+    end
+  end
+  return peek
+end
+
+-- Another's settings into TG t, whose notes end
+local function put_tg(t, tg)
+  S.silence(t)
+  apply_tg(t, tg)
+  yield("apply TG")
+end
+
+local function do_take(arg)
+  local peek, list = arg[1], arg[2]
+  local tgs, more = {}, M.load_scripts
+  for i, x in ipairs(list) do tgs[i] = x.to end
+  for name in peek.scripts:gmatch("%S+") do     -- (its voices may name a wave they define)
+    if not (" " .. more .. " "):find(" " .. name .. " ", 1, true) then more = more .. " " .. name end
+  end
+  if more ~= M.load_scripts then need_scripts((more:gsub("^ ", ""))) end
+  yield("scripts")
+  local was = M.tg_states(tgs)
+  for _, x in ipairs(list) do
+    local tg = util.copy(peek.p.tg[x.tg])
+    if was[x.to].channel ~= Disabled then
+      tg.channel, tg.device = was[x.to].channel, was[x.to].device
+    end
+    put_tg(x.to, tg)
+  end
+  S.display_changed()
+  return true, nil, was
+end
+
+local function do_put_tgs(states)
+  for t, tg in pairs(states) do put_tg(t, tg) end
+  S.display_changed()
   return true
 end
 
@@ -1206,6 +1315,9 @@ M.Requests = {
   { "list", do_list },
   { "write", do_write },
   { "apply", do_apply },
+  { "peek", do_peek },
+  { "take", do_take },
+  { "put_tgs", do_put_tgs },
   { "reload", reload },
   { "save", do_save },          -- (true: as the default performance)
   { "save_new", do_save_new },
@@ -1255,14 +1367,16 @@ function M.tick()
     finish(req, nil, tostring(step))
     error(step, 0)
   end
-  local ended = type(step) ~= "string"  -- the job's result: true; or nil, why, and whether
-  local us = tonumber(native.md_clock_us() - t0)        -- it was said already
+  -- the job's result: true (or what was asked for), a word on it and what more it gives; or nil,
+  -- why, and whether it was said already
+  local ended = type(step) ~= "string"
+  local us = tonumber(native.md_clock_us() - t0)
   local name = ended and "last" or step
   if us > (M.step_us[name] or 0) then M.step_us[name] = us end
   if ended then
     job, doing = nil, nil
     if not step and not said then fault.warn(req.where or "performance", tostring(why)) end
-    finish(req, step, why)
+    finish(req, step, why, step and said)
   end
 end
 

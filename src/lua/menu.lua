@@ -8,7 +8,7 @@
 -- shown as menu/layout.lua says (range_of). This is the engine: the
 -- handlers, navigation, display.
 -- The text entry, note limits and unison handlers are modules of their
--- own (lua/menu/text.lua, notes.lua, unison.lua: menu.text, ...).
+-- own (lua/menu/text.lua, notes.lua, unison.lua, take.lua: menu.text, ...).
 -- Scripts add items with the menu.build hook (hooks.lua): a handler gets
 -- the menu events (M.Events) and writes the display; M.value_item makes
 -- an item that edits a value.
@@ -1329,7 +1329,7 @@ local function show_cc_edit()
 end
 
 local items_to_choose           -- (below)
--- The library, text entry, note limits, unison: modules of their own (lua/menu/)
+-- The library, text entry, note limits, unison, another performance's TGs: modules of their own (lua/menu/)
 do
   local E = {
     s = s, screen = screen, item_name = item_name, tg = this_tg, shortcut = shortcut,
@@ -1340,10 +1340,11 @@ do
     note_value = note_value, noted = noted, note_whole = note_whole,
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
-    show_done = show_done, voice_state = voice_state, set_voice_state = set_voice_state,
+    show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
+    next_valid = next_valid, redraw = redraw, is_redraw = function(event) return Redraw[event] end, voice_state = voice_state, set_voice_state = set_voice_state,
     menu = M,
   }
-  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison" } do
+  for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take" } do
     require(name).install(H, E)
   end
 end

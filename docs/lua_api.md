@@ -145,6 +145,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves, saves as new, deletes. These and the loads take a last argument `done(ok, why)`, called when it has ended |
 | `performance.current()`, `performance.wanted()`, `performance.name(n)` | Which one; the one asked for last; a name |
 | `performance.capture()`, `performance.apply_table(t [, where])` | The current performance as a table; apply one (`where`, from `performance.where()`: go back to its file too) |
+| `performance.peek(n, done)`, `performance.take(peek, { { tg = 2, to = 1 } } [, done])` | Looks into a performance without loading it: `done(peek)`; takes some of its TGs into TGs here |
 | `performance.script_settings(name, spec, apply)` | A script's settings, saved with the performance |
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |

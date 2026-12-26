@@ -560,6 +560,18 @@ commands.perf = { function(args)
     if text then root, err = perffile.run(text, args[2]) end
     if not root then return nil, err end
     return performance.apply_table(root)
+  elseif what == "take" and n and args[3] then  -- some of another's TGs
+    local list = {}
+    for i = 3, #args do
+      local tg, to = args[i]:match("^(%d+)>?(%d*)$")
+      if not tg then return nil, Usage end
+      list[#list + 1] = { tg = tonumber(tg), to = tonumber(to) or tonumber(tg) }
+    end
+    return performance.peek(n, function(peek, why)
+      local ok
+      if peek then ok, why = performance.take(peek, list) end
+      if not ok then log("perf take: %s", tostring(why)) end
+    end)
   elseif what == "scripts" then -- the scripts it needs (load_scripts)
     if args[2] then
       local line = table.concat(args, " ", 2)
@@ -585,8 +597,8 @@ commands.perf = { function(args)
     log("performances: bank %d, performance %d%s", performance.bank(),
         performance.current(), performance.busy() and " (busy)" or "")
   end
-end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|scripts [NAME...|-]|stats [reset]]",
-   "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one; the scripts it needs" }
+end, "[load N|bank N|save|export PATH [TG]|import PATH [TG]|take N TG[>TG]...|scripts [NAME...|-]|stats [reset]]",
+   "the current performance; load or save one; export it (or a TG) as the editor's JSON, or import one; take TGs of another (take 5 2>1: its TG 2 into TG 1); the scripts it needs" }
 
 commands.synth = { function(args)
   if args[1] ~= "dump" then return nil, Usage end

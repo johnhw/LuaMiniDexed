@@ -72,6 +72,8 @@ function M.run(log)
     while menu.undo_count() > 0 and menu.undo() do end
     menu.go(where)
     local last = menu.value()
+    -- (Take TGs' items only choose what Take will do: nothing is changed, so nothing undone)
+    if where:find("^/Performance/Take TGs/") then return end
     check("undone", last and last.value == value and last.text == text, where, last and last.text)
   end
 

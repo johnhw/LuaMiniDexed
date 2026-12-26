@@ -414,6 +414,10 @@ M.Menus = {
     { "Load", "@performance", "load" }, { "Save", menu = "save" }, { "Delete", "@performance", "delete" },
     { "Bank", "@perf_bank" }, { "PCCH", "performance.select_channel" },
     { "Randomize", "@randomize", "every_tg" }, { "Macros", menu = "macros" },
+    { "Take TGs", menu = "take", multi = true },
+  },
+  take = {                      -- (some of another performance's TGs: menu/take.lua)
+    { "From", "@take", "from" }, { "TG", "@take", "tg" }, { "To", "@take", "to" }, { "Take", "@take", "take" },
   },
   save = {
     { "Overwrite", "@save", "overwrite", detail = function() return perfs.name(perfs.current()) end },

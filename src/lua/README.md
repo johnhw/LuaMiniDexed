@@ -107,6 +107,7 @@ edit).
 | `menu/notes` | The menus' note limits, shift and filter |
 | `menu/text` | The menus' text entry |
 | `menu/library` | The library in a TG's menus: its folders, its voices heard as they are stepped to, Find, Keep |
+| `menu/take` | The menus' Take TGs: TGs of another performance into TGs here |
 | `menu/unison` | The menus' unison: a TG and the next ones play its voice, detuned and spread |
 | `display` **S** | Which display there is, and what it shows |
 | `pckeyboard` | Notes from a USB PC keyboard |
