@@ -1,6 +1,6 @@
 # Three engines: a SID, a sampler and pads
 
-There are five synth cores ([`core-spec.md`](core-spec.md#10-the-order-of-work), section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
+There are five synth cores ([`core-design.md`](core-design.md#what-each-core-showed) has what each showed): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
 a SID with **reSID** ([`src/cores/sid`](../src/cores/sid/)); a sampler with **TinySoundFont** ([`src/cores/sampler`](../src/cores/sampler/)); and pads after **PADsynth** ([`src/cores/pad`](../src/cores/pad/)), our own code: the last section. The first two were read and timed on 25 December 2026. (The first timings were of a
 trial with both engines in the DX7's kernel, the branch `engines-trial`: not the cores, and never to be merged.)
 

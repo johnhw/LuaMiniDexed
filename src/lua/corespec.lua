@@ -1,5 +1,5 @@
 -- corespec.lua: what a synth core's description (its core.lua) may say, and what a
--- voice is by it (cores/README.md; why it is so: notes/core-spec.md).
+-- voice is by it (cores/README.md; why it is so: notes/core-design.md).
 --
 -- The description is data only: no functions. A mistake in it is refused, here, by the
 -- build (tools/corecheck.lua) and as the kernel starts. What a file has that the

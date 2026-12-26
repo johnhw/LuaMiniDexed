@@ -15,8 +15,8 @@
 -- its description says bare).
 --
 -- What is not data is in a module of the core's own, that its field code names: a table of
--- parts, each optional. An error in one is reported, and the host does without it. What each
--- is, is in cores/README.md; the DX7 has most of them (cores/dexed/lua/dx7.lua):
+-- parts, each optional. What each is, and what an error in it does, is in cores/README.md; the
+-- DX7 has most of them (cores/dexed/lua/dx7.lua):
 --   start, banks, lists, looks, menus, live, sysex, file, store, api
 --
 -- What a voice is, only its store knows (below; the DX7's: bytes): here it is a thing to

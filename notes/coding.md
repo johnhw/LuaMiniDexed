@@ -110,7 +110,8 @@ repeated here.
   field's name, kind and default, and all of its range and choices. A save leaves out what is at its
   default, so another default changes what people saved. New things are free, and so is a
   wider range. Not sure yet? `draft = true` in its row. [`tools/released.lua`](../tools/released.lua) compares with the
-  record of the releases (host test `released`), and says how to break the rule on purpose.
+  record of the releases (host test `released`), and says how to break the rule on purpose. Why, and what a
+  file holds: [`compatibility.md`](compatibility.md).
 
 ### Things scripts add
 

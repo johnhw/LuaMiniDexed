@@ -1,0 +1,114 @@
+# Why a synth core is as it is
+
+A synth core is **one Lua file that says what it is and what it can do** (`core.lua`, data only), with its own private Lua
+and C++ behind it. This note has the reasons: for whoever changes that form, or the host's side of it.
+
+| To know | Read |
+|---|---|
+| what a core has to have and do, field by field | [`src/cores/README.md`](../src/cores/README.md): where this note differs, that is right |
+| what may never change once it is released, and what a file holds | [`compatibility.md`](compatibility.md) |
+| how the synth is asked over MIDI what it has | [`remote.md`](remote.md) |
+| what is the host's and what is a core's, and how they came apart | [`divorce.md`](divorce.md) |
+| the SID, the sampler and the pad: their sound, their cost | [`engines.md`](engines.md) |
+| what is not built | [`open.md`](open.md#synth-cores) |
+
+**Who does what:** a developer writes a core. A user does not make or load one: they configure the one
+they have, in `minidexed.lua`, and it must go on playing whatever they write there.
+
+## Data, in Lua
+
+The other ways that were weighed:
+
+| Way | Why not |
+|---|---|
+| the C++ describes itself, and Lua asks (CLAP, LADSPA) | labels, choices and menus in C++, a build for each change |
+| the build makes C++ from the Lua | one more tool, and nothing can be changed after the build |
+| a Lua object with methods | nothing can read it without running it: no check, no record, no editor |
+| a form of its own (LV2's Turtle, JSON) | one more language, where the settings and performances are Lua already |
+
+What the data gives, with no code in any core: the voice's files, targets, menus, undo and CCs; the check at each build; the
+record of what was released; the answers over MIDI, and so an editor for a new core on the day it plays.
+
+## Decisions, and why
+
+- **A field that is not in the interface fails the build's check,** with its name. A misspelling cannot pass for an optional
+  field, and a core that needs a newer host finds out at once. So there is no list of needs and no version test. What the loader does nothing with yet is refused too.
+- **No code is generated.** The C++ has only the parameters' names, and keeps each value to what is safe for it. Ranges, defaults and all the
+  rest are in `core.lua` alone. The two are matched by name as the kernel starts.
+- **The voice is Lua's.** The engine is told, and never asked back: no lock to read a voice, a copy is a copy, and what is saved is never what a
+  route has moved for a moment.
+- **A whole voice goes to the engine at once,** under the lock (`LoadVoiceParams`). Set one parameter after another, a note could be rendered with half of
+  each voice.
+- **A curve or route sends the value a parameter sounds at,** in its own units, not an offset (CLAP's way). The host's matrix does so for the TG's settings and
+  the effects; an offset would have given `voice.width` two ranges, or two names.
+- **`uses` lists what works,** so a control the host gains later is not in an old core's list: its menu is not shown, in place of a menu that does nothing.
+- **`controllers` has three fixed names** (`pitch`, `amplitude`, `eg_bias`), and a core says what each is in it. A list of the core's own names would have changed the files.
+- **`move` is a field of each row.** Before, the host had the exceptions by name (`mono`, `polyphony`, `op1.wave`).
+- **A user's `max` is how far the knobs go, not what a voice may hold:** one past it plays and is saved as it is. `synth.params` cannot change a default or a kind, so nothing there can harm
+  a file.
+- **What a value means is the kernel's alone** (`corespec.unlike`). A `core.lua` on the card with a choice's names in another order gave the C++ another wave, with no word; one from before a
+  parameter came gave the engine 0 for it (the SID's filter shut).
+- **`code` may use the host's modules.** It is in the same commit as they are, and the tests find what breaks.
+- **What takes long is prepared first** (next section).
+- **When something fails, it plays on:** the rule of the whole project ([`design.md`](design.md#robustness), Robustness). The table for a core is in
+  [`src/cores/README.md`](../src/cores/README.md#when-something-fails).
+
+### What takes long is prepared first
+
+A voice loads in one step under the lock, which is right for numbers and wrong for a sampler's files. So a voice only names what it needs
+(`sample = "grand.sfz"`), and comes to a TG in two parts:
+
+1. **What it names is got ready** ([`prepare.lua`](../src/lua/prepare.lua)), in the main loop and in steps, as a performance loads: the files read into memory, and what is made
+   of them. No lock, nothing in the audio path, and the notes go on.
+2. **The voice,** as any other, once that is ready. In place of the text it has a number that the core gave the file, so the engine gets the file and the numbers together.
+
+What the TG had stays until no note plays it, and is freed in the main loop. TGs with the same file share it. Its memory is not the heap's ([`memory.md`](memory.md)).
+
+- It belongs to **what is named**, not to the voice or the TG: ten TGs may name one font, and a knob goes past twenty.
+- While it is read a TG has two voices: the one it is to have, which is shown, edited and saved, and the one it plays. The host sends the whole voice when it is ready, so
+  edits until then need nothing.
+- The time of one step is the main loop's, so the notes'. So the steps are small (16 KB), and the way to a place in a large file is a walk in steps too.
+
+## What each core showed
+
+They came in this order on purpose: engines as unlike each other as these showed what the form lacked, while it was cheap to change. A part of the interface is there because one of them
+needed it, and nothing is made general before that.
+
+| Core | It showed | So |
+|---|---|---|
+| `square` | the least is small, but its notes, pedals and glides were 200 lines of its own | |
+| `sid` | a second core would have copied them | [`audio/tgnotes.h`](../src/audio/tgnotes.h), which the DX7 does not need |
+| | a TG has settings that are not its voice's (the chip) | `tg` |
+| | the four controllers are the host's, what they move is not | `controllers` |
+| | a `real` is a float in the C++ | it is not read back from there |
+| `sampler` | a file's name is three things: the text (files), its place in a list (menus, CCs), a number for the engine | a `string` has a `list`, and only the core gives the number |
+| | a bank's numbers can mean something (General MIDI) | a bank may have gaps, and a program that is not there is the nearest below |
+| | a voice group with a file in it is one thing | Randomize takes it whole |
+| | stereo | `Channels` in the class. A mono core pays nothing, and no file or description knows of it |
+| `pad` | what takes long is made of several parameters, not read from one file | a string's `key`, and `made` rows |
+
+**The DX7 was the hard case.** Its 214 parameters went into the form as they are, and the menus made of it are lua-1.6's to the letter (`menu`, `midi`, `parse` and `ui`
+compare them). What the form lacked was not in the parameters:
+
+| It showed | So |
+|---|---|
+| its voice is bytes, in files, SysEx, banks and in what scripts call; 214 values in a table beside them would be a second truth | `store`: what a voice is, the core may say. The host copies it, asks and sets by path, and never looks inside |
+| in a file the voice is three settings of a TG, beside the host's | `file`, with those rows |
+| setting one parameter changes others of its group | `affects`: a row's field, not code |
+| its settings (`engine.type` ...) are in every card's `minidexed.lua` | left with the host: taken out, another core's kernel would call them wrong |
+| waves come and go with scripts | the list's names are asked for each time, not kept |
+| its names have no `voice.` before them, its TG settings no table of their own | `bare`, for it alone: a closed list |
+| an operator's amount and gain are moved, and are nobody's setting | `live` |
+| its banks are 16384 numbers with files read as they are asked for | `banks` may be functions |
+| the TG menu's Filter and Compressor, and formats that need two values | `menus`, code |
+
+`store`, `file` and banks as functions are for a core that has a past. The others do without, and a new one should.
+
+**One thing changed for a user:** a CC learnt for an operator's wave goes evenly through the waves there are. It went through their numbers, of which some are
+no wave. (`set:op1.wave=17` means the 18th in the list now, not wave 17; a name, `set:op1.wave=odds`, means what it did.)
+
+## Left out for good
+
+A language for menu layouts (it is code: `menus`), C++ loaded from the card, extensions by third parties, and renaming what is released.
+
+(Two cores in one kernel were on this list, and a modulation of each note shared by the cores was left for later. Both were taken up again on 26 December 2026: [`open.md`](open.md#synth-cores).)

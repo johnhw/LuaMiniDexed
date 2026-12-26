@@ -114,6 +114,10 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
 
   The texts asked for over MIDI, and an exported performance, are made 2 ms a pass ([`scripts.lua`](../src/lua/scripts.lua), `make_on`). At once they took
   10 ms (the description; a note waited up to 44) and 50 to 100 ms (the performance): at 100 ms a note on is skipped (`lua.late_note`).
+- **The DX7's voice as data, kept by Lua** ([`core-design.md`](core-design.md#what-each-core-showed); 25 December 2026, a Pi 4, the build before in brackets), a call: a parameter set 2 us (1.4), read 0.7 (0.5), a voice of a bank
+  7.5 (3.4), `voice_update` with 4 bytes changed 5 (1.5), a performance's text 23 ms (23). From power to the start-up performance ready 0.89 s (0.86); Lua's memory 3.5 MB (3.2). (The last two are of all
+  that the branch had.) To check a description of 214 parameters takes 0.4 ms on a PC, with LuaJIT's compiler off.
+- **The synth asked over MIDI:** [`remote.md`](remote.md#what-it-takes).
 - **Boot:** below.
 - **Lua's memory** is steady at 2-4 MB over a night. Each of a full card's 376 performances
   loads in 120 ms or less.

@@ -4,7 +4,7 @@ The aim: another synth core (a quad SID, say) dropped in where the DX7 engine is
 hardware, MIDI, scripts, modulation, network, screen, menus and recording kept as they are.
 Done on 25 December 2026, from lua-1.6. This is what was found, what was decided and what came of
 it, on that day: **what a core is now, and how one is written, is in [`src/cores/README.md`](../src/cores/README.md)**; why its description is
-as it is, in [`core-spec.md`](core-spec.md).
+as it is, in [`core-design.md`](core-design.md).
 
 ## What was found
 
@@ -84,7 +84,7 @@ before a release.
 ## Another core
 
 [`src/cores/README.md`](../src/cores/README.md) says how one is written. The steps that were here, for a quad SID, were from before a core was described by data
-([`core-spec.md`](core-spec.md)); the SID there is now is [`src/cores/sid`](../src/cores/sid/).
+([`core-design.md`](core-design.md)); the SID there is now is [`src/cores/sid`](../src/cores/sid/).
 
 ## The patch editor
 

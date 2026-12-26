@@ -43,8 +43,9 @@ There is one core in a kernel, and no virtual call to it: the host uses the clas
 One table, with no functions in it ([`square/lua/core.lua`](square/lua/core.lua)). The host reads it as the kernel
 starts, and makes of it the voice's files, targets, menus, undo and CCs
 ([`src/lua/synthcore.lua`](../lua/synthcore.lua)). The build checks it, and stops at a mistake with its name
-([`tools/corecheck.lua`](../../tools/corecheck.lua); the rules are in [`src/lua/corespec.lua`](../lua/corespec.lua)). Why it is so, and what is planned:
-[`notes/core-spec.md`](../../notes/core-spec.md).
+([`tools/corecheck.lua`](../../tools/corecheck.lua); the rules are in [`src/lua/corespec.lua`](../lua/corespec.lua)). Why it is so:
+[`notes/core-design.md`](../../notes/core-design.md). What may not change once it is released, and what a file holds:
+[`notes/compatibility.md`](../../notes/compatibility.md).
 
 | Field | What |
 |---|---|
@@ -72,6 +73,9 @@ A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu
 A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu another name in
 `layout.Menus` than `voice.GROUP`. A row outside a group may have dots (`lfo.speed`): it is in the voice's own menu.
 
+A path is small letters, with dots for groups. `name`, `v`, `core`, `bank`, `voice` and `voice_data` are reserved. Outside the core a voice's parameter is
+`voice.PATH`, and a setting of `tg` is `NAME.PATH` (`sid.chip`), so nothing the host gains later can clash.
+
 | Field | What |
 |---|---|
 | kind | `number` (whole), `real`, `bool`, `choice`, and in a voice `string`: the name of something, a file say |
@@ -98,8 +102,8 @@ kernel's own is used and Problems says why.
 ### `code`
 
 A module of the core's own ([`sampler/lua/fonts.lua`](sampler/lua/fonts.lua)): a table of these, each optional. It may use the
-host's modules, but only inside its functions: the host's tools load it with no kernel. An error in one is
-reported, and the host goes on without it.
+host's modules, but only inside its functions: the host's tools load it with no kernel. What an error in one does is
+[below](#when-something-fails).
 
 | Part | What |
 |---|---|
@@ -167,6 +171,22 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 | `CurveTarget`, `CurveTargets` | what a curve or a modulation route may move at audio rate that is no parameter of the voice or the TG (the DX7's `op3.gain`) |
 | `ClearSound` | a sample that was no number came out: forget it (filters, delays) |
 
+### When something fails
+
+It plays on: the rule of the whole project, for a core.
+
+| What fails | What happens |
+|---|---|
+| a value in `synth.params` | that one is left out, and Problems says so |
+| a `core.lua` on the card that is wrong, or means something else than the kernel's | the kernel's own is used, and Problems says why |
+| `start`, `banks` | reported; the banks of `core.lua` alone |
+| `lists`, or a file that one names | the name in the voice is kept, and saved. The class gets 0 for it, and plays what it always has (the sampler: the font in the kernel) |
+| `looks` | the menu shows the plain number; reported once |
+| `file`'s `read` | the performance is not loaded, and the one there was plays on |
+| `api`, `sysex`, `menus` as Lua starts | **nothing catches it:** Lua's start fails. They are the kernel's own code, so [`tests/run-core.sh`](../../tests/run-core.sh) finds it |
+| a value that is no number, or far out of range, in the C++ | the base class drops the first; `OnVoiceParam` keeps the second to what is safe, and never uses one as an index as it came. The core's host test sends such values |
+| the sound is no number, or takes too long | that TG from silence (`ClearSound`); fewer notes (the CPU guard) |
+
 ### Real time
 
 Two things can come late, and are measured apart: the **audio**, which has a chunk's time for every TG together
@@ -208,7 +228,7 @@ another's place, choices whose places changed.
 - **Settings:** `engine.type`, `sound.compressor`, `midi.headerless_sysex_voices` are the DX7's
   but in the host's [`configschema.lua`](../lua/configschema.lua), so that a card's `minidexed.lua` is right for every kernel: another core
   ignores them. It has no settings of its own there but `synth.params`.
-- **Data in a voice** (`data`): planned ([`notes/core-spec.md`](../../notes/core-spec.md)).
+- **Data in a voice** (a list of steps, say): a voice holds single values. This, and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
 - **The card:** [`src/config/minidexed.lua`](../config/minidexed.lua) gives every default as the DX7's core has them (CCs 71
   and 74 too), and the performances have DX7 voices. With another core start from an empty
   `minidexed.lua`. A DX7's performance plays the core's first voice; the DX7's settings in it are kept,

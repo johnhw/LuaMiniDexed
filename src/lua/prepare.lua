@@ -1,7 +1,7 @@
 -- prepare.lua: what a synth core's voices only name, and that takes long to have ready (a
 -- soundfont). It is got ready in steps, one a pass of the main loop, while the TG plays on
 -- with the sound it had; TGs that name the same share it (synthcore.lua; why it is so:
--- notes/core-spec.md, "What takes long is prepared first").
+-- notes/core-design.md, "What takes long is prepared first").
 --
 --   local p = prepare.new(what, kind, ready)
 --     what     a name for messages ("Soundfont")
