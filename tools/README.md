@@ -39,10 +39,12 @@ QEMU's scripts are in [`qemu/`](../qemu/), and the tests' in [`tests/`](../tests
 |---|---|
 | [`ini2lua.py`](ini2lua.py) | an older MiniDexed's `.ini` files as Lua; it ships on the card, with [`schema.json`](schema.json) |
 | [`export-schema.sh`](export-schema.sh), [`export-schema.lua`](export-schema.lua) | [`schema.json`](schema.json) and [`src/config/minidexed.lua`](../src/config/minidexed.lua), from the settings' schema |
+| [`corecheck.lua`](corecheck.lua) | a synth core's description, checked; the build runs it |
+| [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
 | [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua) | the patch editor's schema, and its tests' vectors |
 | [`gen-fxparams.py`](gen-fxparams.py) | [`src/lua/fxparams.lua`](../src/lua/fxparams.lua), from the effects' C++ tables |
 | [`blend-scale.py`](blend-scale.py) | the blend waves' scale table |
 | [`md2html.py`](md2html.py) | the patch editor's Help tab, from [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`gpio-pinmap.py`](gpio-pinmap.py) | the README's pin map |
 | [`ansi2lua.py`](ansi2lua.py), [`ans2png.py`](ans2png.py), [`cp437.py`](cp437.py), [`psf2c.py`](psf2c.py), [`pngfile.py`](pngfile.py) | the HDMI screen's pictures and font |
-| [`render/`](render/) | a performance and a score played on the host, into a WAV file |
+| [`render/`](render/README.md) | a performance and a score played on the host, into a WAV file |

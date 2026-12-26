@@ -1,0 +1,46 @@
+# The patch editor
+
+A web page that edits a whole performance and plays it with the Pi's own sound engine, and a second page that shows and changes
+a synth as it plays. The user's guide is [`docs/patch_editor.md`](../docs/patch_editor.md); how it is built, and why, is
+[`notes/patch_editor.md`](../notes/patch_editor.md).
+
+| Part | What |
+|---|---|
+| [`site/`](site/) | the pages, complete: any web server can serve the folder. It is what a release ships and what is online, so nothing for developers goes in it |
+| [`wasm/`](wasm/README.md) | makes the sound engine for the browser, from `src/` |
+| [`tests/`](tests/README.md) | the tests, which need no browser |
+| [`serve.py`](serve.py) | serves `site/` on this computer and opens it |
+
+There is no framework and no build step for the pages: edit a file and reload.
+
+## In `site/`
+
+| Files | What |
+|---|---|
+| [`index.html`](site/index.html), [`editor.js`](site/js/editor.js) | the editor's page |
+| [`live.html`](site/live.html), [`live.js`](site/js/live.js), [`matrix.js`](site/js/matrix.js) | the live page, made of what the synth says it has; its modulation |
+| [`js/core/`](site/js/core/) | what is the DX7's, reached only through [`core.js`](site/js/core/core.js): [`dx7.js`](site/js/core/dx7.js) (files), [`voice.js`](site/js/core/voice.js), [`waves.js`](site/js/core/waves.js), [`algorithm.js`](site/js/core/algorithm.js), [`envelope.js`](site/js/core/envelope.js), [`egmodel.js`](site/js/core/egmodel.js) |
+| [`state.js`](site/js/state.js), [`schema.js`](site/js/schema.js), [`util.js`](site/js/util.js) | the edit and its undo; what each value is; helpers |
+| [`js/ui/`](site/js/ui/) | the page from the layout ([`render.js`](site/js/ui/render.js)), the one control ([`slider.js`](site/js/ui/slider.js), [`expr.js`](site/js/ui/expr.js), [`formats.js`](site/js/ui/formats.js), [`field.js`](site/js/ui/field.js), [`tip.js`](site/js/ui/tip.js)), the voice picker ([`patch.js`](site/js/ui/patch.js)), the dialogs ([`librarydialog.js`](site/js/ui/librarydialog.js), [`topidialog.js`](site/js/ui/topidialog.js), [`midiheader.js`](site/js/ui/midiheader.js)) |
+| [`sound.js`](site/js/sound.js), [`audio.js`](site/js/audio.js), [`worklet.js`](site/js/worklet.js), [`timeline.js`](site/js/timeline.js) | the edit sent to the engine, and the engine run by the browser |
+| [`midi.js`](site/js/midi.js), [`midiin.js`](site/js/midiin.js), [`player.js`](site/js/player.js), [`keys.js`](site/js/keys.js), [`layers.js`](site/js/layers.js) | notes: MIDI in, MIDI files, the PC keyboard, soft layers |
+| [`topi.js`](site/js/topi.js), [`remote.js`](site/js/remote.js), [`names.js`](site/js/names.js) | the Pi over MIDI: performances sent and fetched, values asked and set, their names there |
+| [`files.js`](site/js/files.js), [`perffile.js`](site/js/perffile.js), [`library.js`](site/js/library.js), [`voicelibrary.js`](site/js/voicelibrary.js), [`loudness.js`](site/js/loudness.js) | files in and out, what a pick replaced, a library of voices, loudness matched |
+| [`css/`](site/css/) | the look: [`theme.css`](site/css/theme.css) and [`themes.css`](site/css/themes.css) (colours, sizes), [`layout.css`](site/css/layout.css) and [`phone.css`](site/css/phone.css) (what goes where), [`controls.css`](site/css/controls.css), [`envelope.css`](site/css/envelope.css), [`widgets.css`](site/css/widgets.css), [`live.css`](site/css/live.css) |
+| [`fonts/`](site/fonts/) | [`Inter.woff2`](site/fonts/Inter.woff2) and [`Comfortaa.ttf`](site/fonts/Comfortaa.ttf), with their licences ([`Inter-OFL.txt`](site/fonts/Inter-OFL.txt), [`OFL.txt`](site/fonts/OFL.txt)) |
+| [`layout.json`](site/layout.json) | which tab and group each value is in, written by hand |
+| [`demo/performance.json`](site/demo/performance.json) | what a new visitor sees and hears |
+
+**Made, not written:**
+
+| File | By | From |
+|---|---|---|
+| [`schema.json`](site/schema.json), [`demo/rom.json`](site/demo/rom.json) | [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) | the Pi's Lua |
+| [`help.html`](site/help.html) | [`tools/md2html.py`](../tools/md2html.py) | [`docs/patch_editor.md`](../docs/patch_editor.md) |
+| [`engine.wasm`](site/engine.wasm), [`engine.mjs`](site/engine.mjs) | [`wasm/build.sh`](wasm/build.sh) | the sound code in `src/` |
+
+They are committed, and tests fail when the first two are older than what they come from. **Nothing fails for the engine:** make it
+again after a change to the sound ([`notes/releasing.md`](../notes/releasing.md)).
+
+A new module gets its preload link in `index.html` or `live.html` (a test checks). What the Pi does in Lua is written again here in
+JavaScript, and held to the Pi's by golden vectors: change both.

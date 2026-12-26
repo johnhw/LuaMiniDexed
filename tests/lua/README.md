@@ -1,0 +1,29 @@
+# The in-kernel tests
+
+Lua modules that run inside MiniDexed, in QEMU or on a Pi, and test it from there: `test NAME` on the console. Each has a function
+`run (log)` that logs what is wrong and returns whether all was right. What it checked goes into a hash, which the suite compares
+with [`tests/expected/`](../expected/README.md). How to run and add one is in [`tests/README.md`](../README.md#adding-a-test).
+
+| About | Tests |
+|---|---|
+| settings and the card | [`config`](config.lua), [`configlua`](configlua.lua), [`settings`](settings.lua), [`kept`](kept.lua), [`hardware`](hardware.lua), [`fscache`](fscache.lua), [`logread`](logread.lua) |
+| performances | [`perffile`](perffile.lua), [`perflua`](perflua.lua), [`perfreq`](perfreq.lua), [`perfjson`](perfjson.lua), [`perfsysex`](perfsysex.lua), [`checkpoint`](checkpoint.lua), [`taketgs`](taketgs.lua) |
+| MIDI, OSC, the synth asked | [`routing`](routing.lua), [`nrpn`](nrpn.lua), [`learn`](learn.lua), [`smfplay`](smfplay.lua), [`osc`](osc.lua), [`pimidi`](pimidi.lua), [`remote`](remote.lua), [`inslist`](inslist.lua) |
+| scripts and the Lua runtime | [`hooks`](hooks.lua), [`live`](live.lua), [`sched`](sched.lua), [`tempo`](tempo.lua), [`actions`](actions.lua), [`uiapi`](uiapi.lua), [`examples`](examples.lua), [`jit`](jit.lua), [`recursion`](recursion.lua) |
+| the TGs and their notes, any core | [`core`](core.lua), [`cores`](cores.lua), [`events`](events.lua), [`synthset`](synthset.lua), [`expression`](expression.lua), [`layers`](layers.lua), [`tuning`](tuning.lua), [`response`](response.lua), [`curves`](curves.lua), [`modmatrix`](modmatrix.lua), [`cpuguard`](cpuguard.lua), [`voiceguard`](voiceguard.lua) |
+| the DX7's voices and engine | [`patch`](patch.lua), [`voices`](voices.lua), [`dx7store`](dx7store.lua), [`voicerange`](voicerange.lua), [`voiceload`](voiceload.lua), [`voicestate`](voicestate.lua), [`library`](library.lua), [`sidecar`](sidecar.lua), [`opext`](opext.lua), [`opstore`](opstore.lua), [`extsysex`](extsysex.lua), [`waves`](waves.lua), [`wavetables`](wavetables.lua), [`algorithms`](algorithms.lua), [`phase`](phase.lua), [`quicknotes`](quicknotes.lua), [`overdrive`](overdrive.lua) |
+| effects, the output, recording | [`fx`](fx.lua), [`reverb`](reverb.lua), [`delay`](delay.lua), [`chorus`](chorus.lua), [`eq`](eq.lua), [`venue`](venue.lua), [`dsp`](dsp.lua), [`meters`](meters.lua), [`record`](record.lua) |
+| controls and menus | [`buttons`](buttons.lua), [`gamepad`](gamepad.lua), [`menuwalk`](menuwalk.lua), [`menukeys`](menukeys.lua), [`menupick`](menupick.lua), [`menuundo`](menuundo.lua), [`menuvalue`](menuvalue.lua), [`menuview`](menuview.lua) |
+| displays and the HDMI screen | [`display`](display.lua), [`displays`](displays.lua), [`welcome`](welcome.lua), [`screen`](screen.lua), [`screenlua`](screenlua.lua), [`screenblank`](screenblank.lua), [`screencon`](screencon.lua), [`screenrobust`](screenrobust.lua), [`splash`](splash.lua), [`panels`](panels.lua), [`panelsoff`](panelsoff.lua), [`keys`](keys.lua), [`dashboard`](dashboard.lua), [`themes`](themes.lua) |
+| faults found once, each as it showed | [`hunt`](hunt.lua), [`hunt2`](hunt2.lua), [`hunt3`](hunt3.lua), [`hunt4`](hunt4.lua), [`hunt5-boot`](hunt5-boot.lua), [`hunt5-files`](hunt5-files.lua), [`hunt5-midi`](hunt5-midi.lua), [`hunt5-net`](hunt5-net.lua), [`hunt5-runtime`](hunt5-runtime.lua), [`hunt5-screenui`](hunt5-screenui.lua), [`hunt5-synthlua`](hunt5-synthlua.lua) |
+| what somebody relies on who has only the card and the menus; what the original project's users asked for | [`robust`](robust.lua); [`issues`](issues.lua) |
+
+**Not tests, but shared by them:** [`hash`](hash.lua), [`screentest`](screentest.lua) (a guard for no screen, and the screen put back), [`smf`](smf.lua) (reads a MIDI file),
+[`dx7algs`](dx7algs.lua) (the DX7's 32 algorithms as definitions). [`tests/lib.sh`](../lib.sh) knows them by name.
+
+## Writing one
+
+- **Hash only what is the same every time,** in QEMU and on a Pi: no times, addresses, random names or counts from the audio core.
+- **Put everything back.** The next test runs in a new kernel, but on a Pi the card and the settings are somebody's.
+- **Wait for a state, with a limit,** not for a number of milliseconds: voices and effects are taken at the next chunk.
+- They are on the card, not in the kernel: `qemu/make-sd.sh` alone brings a change to one.

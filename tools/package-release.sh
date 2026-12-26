@@ -131,6 +131,7 @@ cp -r "$CLONE/examples/scripts" "$STAGE/examples/"
 cp -r "$CLONE/examples/pictures" "$STAGE/examples/"
 mkdir -p "$STAGE/docs"			# the user documentation, to read offline
 cp "$CLONE"/docs/*.md "$STAGE/docs/"
+rm -f "$STAGE/docs/README.md"		# (the folder's own, for who works on it)
 
 # 5b. The patch editor: the committed site (its engine built by
 # patch_editor/wasm/build.sh), with its help up to date, and its launcher
