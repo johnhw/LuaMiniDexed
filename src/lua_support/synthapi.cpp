@@ -31,6 +31,7 @@
 #include <string.h>
 #include <math.h>
 #include "screenconsole.h"
+#include <circle/memory.h>
 #include <assert.h>
 
 extern "C"
@@ -485,7 +486,13 @@ const char *md_core_name (unsigned nCore)
 
 int md_tg_core_set (unsigned nTG, unsigned nCore)
 {
-	return s_pSynth != 0 && s_pEngine->SetCore (nTG - 1, nCore - 1);
+	if (s_pSynth == 0) return 0;
+	// (a TG's first of a core is made: some 200 KB, in several parts. One that fails ends in a
+	// restart, there being no exceptions here: so not tried without room for any)
+	static const size_t Room = 4 << 20;
+	if (   !s_pEngine->HasSynth (nTG - 1, nCore - 1)
+	    && CMemorySystem::Get ()->GetHeapFreeSpace (HEAP_LOW) < Room) return 0;
+	return s_pEngine->SetCore (nTG - 1, nCore - 1);
 }
 
 const char *md_voice_param_name (unsigned nCore, unsigned nParam)

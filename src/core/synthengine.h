@@ -69,6 +69,11 @@ public:
 	// parameters, tuning, responses and controllers; its voice is the caller's to give. The
 	// notes of the one before end. False: no such TG or core, or no memory
 	bool SetCore (unsigned nTG, unsigned nCore);
+	// It has been made already: a change to it takes no memory
+	bool HasSynth (unsigned nTG, unsigned nCore) const
+	{
+		return nTG < m_nToneGenerators && nCore < MaxCores && m_pSynth[nTG][nCore] != 0;
+	}
 	unsigned GetCore (unsigned nTG) const { return nTG < m_nToneGenerators ? m_nCore[nTG] : 0; }
 
 	// A TG parameter (tgparam.h): clamped, traced, stored and applied;
@@ -286,9 +291,15 @@ private:
 	unsigned m_nSampleRate;
 	unsigned m_nVoices;		// the cap (SetVoices), up to CConfig::MaxNotes
 	unsigned m_nEngineType, m_nOversampling;
-	// Each TG's synths, one of a core once the TG has played it (kept then: the audio is
+	// Each TG's synths, one of a core once the TG has played it (kept then, for ever: the audio is
 	// never without one); the one it has now, as core 0 gives it notes; and the one the audio
-	// renders, which follows (BeginChunk): the other's notes have their last chunk first
+	// renders, which follows (BeginChunk): the other's notes have their last chunk first.
+	//
+	// Who has which: core 0 alone writes m_pSynth, m_pTG and m_pNext (SetCore). The audio's core
+	// renders m_Played only, its own, taken from m_pNext as a chunk begins. It reads m_pTG in one
+	// place, the curves (Process, before that): a TG's setting goes on moving through a change of
+	// synth, on either of the two, which are both whole and stay; what is a core's own (a voice's
+	// parameter) was stopped first (StopCores, under the curves' lock)
 	static const unsigned MaxCores = 16;
 	CTG *m_pSynth[CConfig::AllToneGenerators][MaxCores] = { { 0 } };
 	CTG *m_pTG[CConfig::AllToneGenerators];

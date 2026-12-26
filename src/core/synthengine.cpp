@@ -119,7 +119,8 @@ const TCoreInfo *CSynthEngine::GetCoreInfo (unsigned nCore)
 	return nCore < sizeof Cores / sizeof *Cores ? Cores[nCore] : 0;
 }
 
-// A TG's synth of a core, made if it has not had one; 0: there is no memory
+// A TG's synth of a core, made if it has not had one (md_tg_core_set sees that there is memory: a
+// new that fails ends in a restart)
 CTG *CSynthEngine::GetSynth (unsigned nTG, unsigned nCore)
 {
 	const TCoreInfo &rCore = *GetCoreInfo (nCore);
@@ -147,7 +148,9 @@ bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 	for (unsigned n = 0; n < pNew->GetInfo ()->nVoiceParams; n++) pNew->MoveVoiceParam (n, NAN);
 	for (unsigned n = 0; n < pNew->GetInfo ()->nCurveTargets; n++) pNew->ApplyCurveTarget (n, 0.0f);
 	m_nCore[nTG] = nCore;
-	m_pTG[nTG] = pNew;
+	// (from here the TG's curves, on the audio's core, move the new one's settings; it
+	// is rendered once m_pNext has it, all set)
+	__atomic_store_n (&m_pTG[nTG], pNew, __ATOMIC_RELEASE);
 	for (unsigned p = 0; p < TGParamCount; p++) ApplyTGParam (p, nTG, (float) m_nTGParam[nTG][p]);
 	for (unsigned i = 0; i < 4; i++) pNew->SetResponse (i, m_bResponse[nTG][i] ? m_Response[nTG][i] : 0);
 	ApplyTuning (nTG);
@@ -460,7 +463,7 @@ void CSynthEngine::SetTGParam (unsigned nParam, int nValue, unsigned nTG)
 // its steps)
 void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 {
-	CTG *pTG = m_pTG[nTG];
+	CTG *pTG = __atomic_load_n (&m_pTG[nTG], __ATOMIC_ACQUIRE);	// (from the audio's core too: a curve)
 	assert (pTG);
 	m_fTGApplied[nTG][nParam] = fValue;
 	switch (nParam)

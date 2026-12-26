@@ -74,6 +74,22 @@ if [ "$CORE" != "$ALL" ]; then	# (its own, without a card of the DX7's CCs)
 	card
 	[ "$CORE" = dexed ] || mcopy -o -i "$OUT/sd.img" "$OUT/core-minidexed.lua" ::/minidexed.lua
 	for OTHER in $ALL; do [ "$OTHER" = "$CORE" ] || break; done
+	# With next to no memory left: a synth that the TG has not had is refused (a new that fails is a restart),
+	# and all is as it was. (The native is asked: Lua stops 64 MB sooner by itself)
+	cat > "$OUT/core-full.cmd" <<EOF
+wait until 9000 require("main").settled
+lua N, S = require("native"), require("synth") W, C = S.voice_hash(2), require("cores").by["$OTHER"].number
+lua N.test.md_test_use_memory(2048) R = N.md_tg_core_set(2, C)
+wait 500
+lua S.note_on(2, 60, 100)
+wait 200
+lua print("COREREFUSED", R)
+lua print("COREASBEFORE", require("cores").of(2).Name, S.voice_hash(2) == W, (S.voice_count(2)))
+quit 0
+EOF
+	"$TESTS/run-qemu.sh" -t 60 "$OUT/core-full.cmd" > "$OUT/core-run.log" 2>&1 || { STATUS=1; tail -5 "$OUT/core-run.log"; }
+	check "$ALL: no memory for another synth: refused" "$OUT/core-full.log" "COREREFUSED	0"
+	check "$ALL: and the TG plays on as it did" "$OUT/core-full.log" "COREASBEFORE	$CORE	true	1"
 	cat > "$OUT/synths.cmd" <<EOF
 wait until 9000 require("main").settled
 test synths
