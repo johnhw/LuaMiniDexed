@@ -89,7 +89,7 @@ M.TGRows = { {
 local own_rows, own_of = {}, {}         -- the core's own settings of a TG: rows; [name] = row
 for _, row in ipairs(not spec.bare and spec.tg or {}) do
   local r = { M.Name .. "." .. row[1], row[2], row[3], min = row.min, max = row.max, choices = row.choices,
-              doc = row.doc, name = row[1], label = row.label or row[1] }
+              doc = row.doc, name = row[1], label = row.label or row[1], move = row.move, step = row.step, unit = row.unit }
   own_rows[#own_rows + 1], own_of[row[1]] = r, r
   table.insert(M.TGRows[1], r)
 end
@@ -311,8 +311,10 @@ local function plain_store(ready)
   end
   local values = ffi.new("float[?]", math.max(count, 1))
   -- What the voices' strings name, got ready (prepare.lua): [list]; and the TGs whose voice
-  -- waits for it: the engine has the one before
-  local prepared, waiting = {}, {}
+  -- waits for it: the engine has the one before, or, if that is not to be heard any more
+  -- (dropped), the new one with what the kernel has in place of what is not ready
+  local prepared, waiting, dropped = {}, {}, {}
+  local function held(tg) return waiting[tg] and not dropped[tg] end
   -- What a string's group says of it beside its text: what is made of both (cores/README.md, key)
   local function key_of(p, voice)
     local key, group = code.lists[p.row.list].key, p.path:match("^(.*%.)") or ""
@@ -343,14 +345,17 @@ local function plain_store(ready)
       local p = by_path[path]
       if p and prepared[p.row.list] then
         local got = prepared[p.row.list].want(path .. " " .. tg, tg, key_of(p, voice))
-        if got then values[n] = got else waiting[tg] = true end
+        if not got then waiting[tg] = true end
+        values[n] = got or 0
       else
         values[n] = p and to_number(p.row, voice.values[path])
           or own_of[path] and to_number(own_of[path], own[tg][path]) or 0
       end
     end
-    if not waiting[tg] then native.md_tg_voice_params(tg, values) end
+    if not held(tg) then native.md_tg_voice_params(tg, values) end
+    if not waiting[tg] then dropped[tg] = nil end
   end
+  function store.drop(tg) dropped[tg] = true end
   function store.send_one(tg, voice, path)
     local row = by_path[path].row
     if waiting[tg] or prepared[row.list] or row.made then store.send(tg, voice)
@@ -360,7 +365,7 @@ local function plain_store(ready)
 
   -- The TG's own setting, beside the voice's in the engine
   function store.send_own(tg, name)
-    if number[name] and not waiting[tg] then
+    if number[name] and not held(tg) then
       native.md_tg_voice_param(tg, number[name], to_number(own_of[name], own[tg][name]))
     end
   end
@@ -395,9 +400,12 @@ local function plain_banks(banks)
       return bank and bank.voices[n] and bank.voices[n].name or ""
     end,
     load = function(b, n) return spec_of.read_voice(spec, voice_at(b, n), {}) end,
-    any = function()
-      local b = math.random(#banks)
-      return spec_of.read_voice(spec, voice_at(b, math.random(M.PerBank)), {})
+    any = function()                    -- (one of those there are, as likely each)
+      local there = {}
+      for _, bank in ipairs(banks) do
+        for n = 1, M.PerBank do there[#there + 1] = bank.voices[n] end
+      end
+      return spec_of.read_voice(spec, there[math.random(#there)], {})
     end,
   }
 end
@@ -424,6 +432,9 @@ function M.voice(S, host)
   else
     store = plain_store(function(tg) if state(tg) and voices[tg] then store.send(tg, voices[tg]) end end)
   end
+  -- Another performance: what the TG plays belongs to the one before, and is not heard once it has a voice
+  -- of this one
+  function S.voice_drop(tg) if store.drop then store.drop(tg) end end
   function S.voice_waits(tg) return store.waits ~= nil and store.waits(tg) end  -- (tests)
 
   -- A TG's voice; a new one for a TG that has none yet, or does not play
@@ -609,7 +620,9 @@ function M.voice(S, host)
     bindings[1] = { "voice_data",
       set = function(tg, v)
         local voice = type(v) == "table" and next(v) and spec_of.read_voice(spec, v, {})
-        if voice then play(tg, voice) end
+        if not voice then return end
+        S.voice_drop(tg)                -- (what is there may be a bank's, which the file is not)
+        play(tg, voice)
       end,
       get = function(tg) return state(tg) and voices[tg] and spec_of.write_voice(spec, voices[tg]) or {} end }
   end
@@ -666,6 +679,9 @@ function M.menus(layout)
     layout.insert(layout.Menus.tg, after, { row.label, row[1] })
     layout.insert(layout.Menus.all_tgs, nil, { row.label, row[1] })
     after = row[1]
+    if row.min and (row.step or row.unit) then
+      layout.Looks[row[1]] = { step = row.step, format = function(v) return text_of(row, v) end }
+    end
   end
   if spec.controllers then
     local moves = { prefix = layout.Menus.modulation_parameters.prefix, { "Range", "range" } }
@@ -742,6 +758,15 @@ function M.voice_target(name)
      set = function(tg, v) return S.voice_put(tg, path, v) end,
      to_file = function(v) return from_number(row, v) end,
      from_file = function(v) return from_file(row, v, lo, hi) end }
+end
+
+-- targets.lua: how a core's own TG setting may be moved: its curve (nil: none, it is in steps), and true
+-- if it may not be. The engine has it beside the voice's parameters
+function M.setting_moves(name)
+  local row = own_of[name:match("^" .. M.Name .. "%.(.+)$")]
+  if not row then return nil end
+  return row.move == "audio" and number[row.name]
+    and { id = require("curves").TargetVoiceParam, param = number[row.name], scale = 1 } or nil, row.move == "no"
 end
 
 -- targets.lua: what is only moved, never saved (live), the C++'s curve targets of these names;

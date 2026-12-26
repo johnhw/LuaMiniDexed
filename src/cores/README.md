@@ -35,7 +35,7 @@ There is one core in a kernel, and no virtual call to it: the host uses the clas
 | `lua/core.lua` | what it is and what it can do: data only (below) |
 | `tonegenerator.h` | the class `CToneGenerator`, one object a TG |
 | `core.mk` | its objects, include paths and defines (`$(CORE_DIR)` is its folder; the host's loops over samples, `audio/dsp/dsp.h`, are there for all) |
-| `coreparams.h` | if it has any: `CORE_TG_PARAMETERS(X)`, its own TG parameters, rows as in `core/tgparam.h` |
+| `coreparams.h` | the DX7's only (`bare`, below), whose TG settings are among the host's: rows as in `core/tgparam.h`. Another core has its in `tg`, and the check refuses this file |
 | `coreapi.h` | if it has any: `CORE_FUNCTIONS(X)`, `CORE_TEST_FUNCTIONS(X)`, its own natives for Lua, rows as in `lua_support/luaapi.h` |
 
 ### `core.lua`
@@ -56,7 +56,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `cc` | what a CC does by default: `{ [74] = "voice.cutoff" }` |
 | `uses` | the host's controls that it obeys (`pitch_bend`, `portamento`, `mono`, `detune`, `tuning`, `sustain`, `sostenuto`, `hold`, `note_gain`, `note_pitch`). The menus of the others are not shown |
 | `controllers` | what the mod wheel, foot, breath and pressure may move: `{ pitch = "Vibrato", eg_bias = "Cutoff" }`, any of `pitch`, `amplitude` and `eg_bias` (the switches lua-1.6's files have) and what it is in this core. Left out: they move nothing by themselves (the modulation matrix has them for every core), and their menus are not shown |
-| `tg` | settings of a TG that stay whatever its voice: rows as a voice's, with a plain name (`chip`) and no group. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
+| `tg` | settings of a TG that stay whatever its voice: rows as a voice's, `move` too, with a plain name (`chip`), no group and no `init`; no strings yet. `core = { sid = { chip = "8580" } }` in a file, `sid.chip` everywhere else, in the TG's menu. The C++ has it among `VoiceParamName` |
 | `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
 | `code` | the name of a module in the core's `lua/`, for what is not data (below) |
 | `draft` | `true`: on trial. Files of it are promised nothing |
@@ -103,7 +103,7 @@ reported, and the host goes on without it.
 
 | Part | What |
 |---|---|
-| `start()` | as Lua starts, a full reset too, before a voice is loaded |
+| `start()` | as Lua starts, a full reset too, before a voice is loaded, and before `synth` is there: what needs that goes in `api` |
 | `banks()` | voice banks after the description's, from the card: the same form, `{ name =, voices = { [n] = voice } }`, n from 1 to 128. Numbers may be left out: the menus step over them, and a program change to one plays the nearest below |
 | `lists` | `{ fonts = { names = fn, ... } }`: `names()` gives the texts that a string may be, the first the default's |
 | | with `label`, `open`, `step` and `close` too, what a string names is **got ready first** (`src/lua/prepare.lua` says what each does): read in steps in the main loop, while the TG plays on with the voice it had, and shared by the TGs. The class is given the voice when it is ready, and for the string `open`'s number, from 1; 0 if it cannot be had |
@@ -113,7 +113,7 @@ reported, and the host goes on without it.
 | `live(tg, path, v)` | sets one of `live` |
 | `sysex(midi, synth)` | SysEx of its own: sets `midi.send_voice`, and returns `{ take(data, n, device, cable), commands, entries }` (`dexed/lua/dx7sysex.lua`) |
 | `library()` | what `src/lua/library.lua` asks of the core's files: where they are, their suffix, which voices are in one, one of them. The TG menu has Library then |
-| `api(synth, host)` | functions for scripts, put in `synth`, some perhaps in place of the host's. `host`: `voice(tg)`, `play(tg, voice)`, `put(tg, voice)`, `state(tg)`, `changed()`, ... Returns nil, or `{ bindings, start(settings), boot(tg, state) }` |
+| `api(synth, host)` | what needs `synth`: functions for scripts, put in it, some perhaps in place of the host's; and hooks (one on `tick` runs in each pass). `host`: `voice(tg)`, `play(tg, voice)`, `put(tg, voice)`, `state(tg)`, `changed()`, ... Returns nil, or `{ bindings, start(settings), boot(tg, state) }` |
 
 Three more are for a core with a past, whose voices, files or banks have a form already. A new core needs none of
 them; the DX7 has all (`dexed/lua/dx7.lua`):
@@ -186,10 +186,14 @@ performances and files are loaded).
 
 ## What every core must do
 
-`tests/run-core.sh` checks it (`tests/lua/core.lua`, `remote.lua`; the patch editor's live page asks it too): a note sounds, at its pitch, and ends;
+`tests/run-core.sh` checks it in a kernel (`tests/lua/core.lua`, `remote.lua`; the patch editor's live page asks it too): it starts with no error; a note sounds and ends;
 the pedals hold it; a panic silences it; a program change, a voice parameter, a curve and the
 menus work; a performance saved and loaded gives the same voice; no fault is logged. It plays no
-more notes than the core has, and holds it only to the controls that its `uses` lists.
+more notes than the core has, and holds it only to the controls that its `uses` lists. What is a core's own to check
+there goes in `tests/core-NAME.sh`.
+
+**What is heard** a core's host test checks (`tests/host/NAME`, by `tests/host/cores/everycore.h`: a dozen lines to say what a plain note of it is): its
+pitch, tunings, the bend, detune, a note's own pitch and glides; that nothing clicks when notes are given up; and which are.
 
 `tests/host/cores.sh` checks that the host names nothing of any core, and that each core has
 the files above.

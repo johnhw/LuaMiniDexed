@@ -69,8 +69,15 @@ function M.run(log)
     local v = voice(note)
     return down() == 0 and (not v or not v.down and not v.sustained)
   end
+  -- how loud it is: the most of some chunks (one has a part of a low note's cycle)
+  local function peak()
+    local most, t = 0, N.md_clock_us()
+    while N.md_clock_us() - t < 30000 do most = math.max(most, N.md_tg_peak(1)) end
+    return most
+  end
   local function quiet() S.silence(1) wait_ms(20) end
 
+  check(next(fault.counts) == nil, "no error as it started", table.concat(fault.summary(), "; "))
   quiet()
   check(type(core.Name) == "string" and core.PerBank >= 1 and core.MaxBank >= 1, "a name, a bank")
   check(S.bank_valid(1) and #S.bank_name(1) > 0, "bank 1")
@@ -96,6 +103,19 @@ function M.run(log)
   N.md_tg_control(1, C.sustain, 0)
   check(let_go(64), "and let go", sounding())
   quiet()
+  local others = nil                    -- the other two pedals
+  for _, pedal in ipairs { "sostenuto", "hold" } do
+    S.note_on(1, 64, 100) wait_ms(20)
+    N.md_tg_control(1, C[pedal], 1)
+    S.note_off(1, 64) wait_ms(60)
+    i = voice(64)
+    if uses(pedal) and not (i and i.sustained and down() == 0) then others = pedal end
+    N.md_tg_control(1, C[pedal], 0)
+    if not let_go(64) then others = pedal .. ", let go" end
+    quiet()
+  end
+  check(not others, "the other pedals", others)
+  quiet()
   local most = N.md_tg_voices(1)        -- (a core may have three, or one)
   for n = 40, 47 do S.note_on(1, n, 90) end
   wait_ms(30)
@@ -114,11 +134,11 @@ function M.run(log)
     S.set(1, "note_high", 59)
     S.set(1, "note_fade.width", 12)
     S.note_on(1, 48, 100) wait_ms(200)
-    local full = N.md_tg_peak(1)
+    local full = peak()
     quiet()
     S.layer_gain(1, "note", function() return 0.25 end)
     S.note_on(1, 48, 100) wait_ms(200)
-    local soft = N.md_tg_peak(1)
+    local soft = peak()
     i = voice(48)
     check(i and math.abs(i.gain - 0.25) < 1e-3 and soft > 0 and soft < 0.5 * full, "a soft layer's gain",
           ("%.4f of %.4f"):format(soft, full))
@@ -189,6 +209,14 @@ function M.run(log)
   local json = perf and perfjson.text("tg", perfjson.tg(perf.tg[1]))
   check(json and json:find('"voice_data"', 1, true) and perfjson.read(json, "tg"), "and its JSON")
   check(S.voice_random(1) and #S.voice_name(1) > 0, "a random voice")
+  local seen, most_seen = {}, 0
+  for _ = 1, 40 do
+    S.voice_random(1)
+    local x = S.voice_hash(1)
+    seen[x] = (seen[x] or 0) + 1
+    most_seen = math.max(most_seen, seen[x])
+  end
+  check(most_seen <= 25, "and another, each time or nearly", most_seen)
   S.load_bank_voice(1, 1, 1)
   check(S.voice_hash(1) == before, "the bank's voice again")
   local late = N.md_clock_us() + 20000000               -- (what the voice names is got ready first: prepare.lua)
@@ -211,6 +239,14 @@ function M.run(log)
     end
   end
   check(not bad, "its parameters at audio rate", bad)
+
+  -- its own settings of a TG, as its description has them move
+  bad = nil
+  for _, row in ipairs(core.spec.bare and {} or core.spec.tg or {}) do
+    local t = targets.find("tg1." .. core.Name .. "." .. row[1])
+    if not t or (t.curve ~= nil) ~= (row.move == "audio") or (t.fixed == true) ~= (row.move == "no") then bad = row[1] end
+  end
+  check(not bad, "its TG's settings move as it says", bad)
 
   -- the core's curve targets
   local host = { tg_param = true, master_volume = true, fx = true }

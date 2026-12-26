@@ -667,6 +667,7 @@ end
 local function apply_tg(t, tg)
   local playing = t <= native.md_tg_count()
   local s, others = S.tg_state(t), nil
+  S.voice_drop(t)
   for _, b in ipairs(S.Bindings) do
     local values = {}
     for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end

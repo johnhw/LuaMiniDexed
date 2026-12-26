@@ -15,6 +15,9 @@ local mistakes = corespec.check(spec)
 if #mistakes == 0 then
   if spec.name ~= name then mistakes[1] = "name: its folder is " .. name end
   local by = {}
+  -- (such parameters are among the host's TG settings, which only lua-1.6's core has: tg)
+  local own = not spec.bare and io.open(src .. "/cores/" .. name .. "/coreparams.h")
+  if own then own:close() mistakes[#mistakes + 1] = "coreparams.h: not a core's to have now: its TG's settings are its tg" end
   for _, path in ipairs(corespec.names(spec)) do by[path] = true end
   local has = {}
   for i = 3, #arg do

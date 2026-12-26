@@ -70,5 +70,12 @@ function M.playing()
   print("NOTES", all, given)
   for tg = 1, N.md_tg_count() do S.silence(tg) end
 end
+function M.other()                      -- a performance: the wave of the one before is not heard under its name
+  local was = engine(1)
+  require("performance").reload(function()
+    print("OTHER", was > 0, S.voice_name(1), S.voice_waits(1), engine(1) == 0, S.voice_number(1, "level"))
+  end)
+end
+function M.its() print("ITS", engine(1) > 0, S.voice_waits(1)) end
 function M.again() print("AGAIN", engine(1) > 0, S.voice_name(1)) end
 return M

@@ -2,7 +2,7 @@
 // pedals, mono, fewer voices and a panic
 #include "tonegenerator.h"
 #include "tgparam.h"
-#include "givenup.h"
+#include "everycore.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -157,12 +157,14 @@ int main (int nArgs, char **)
 	p->keyup (62); Play (p, 20); f = Play (p, 300);
 	Check (fabsf (f / fHalf - 1) < 0.05f, "and back", f / fHalf);
 
-	GivenUp ([]
+	auto MakeTG = []
 	{
 		CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
 		const float Voice[ParamCount] = { 5, 60, 99, 5, 50 };
 		p->LoadVoiceParams (Voice);
 		return p;
-	}, false, Check);
+	};
+	GivenUp (MakeTG, false, Check);
+	Obeys (MakeTG, Check);
 	return s_nFailed != 0;
 }

@@ -70,6 +70,8 @@ $(OBJS) $(OBJS:.o=.d): .synth-core .dsp-backend
 # (a header that has gone, which an older .d file names: no error, but what used
 # it is made again)
 %.h: ;
+# (the .d file is made first, and names it no more)
+$(OBJS): %.o: %.d
 
 # The kernel image and its static data (.bss) must fit in KERNEL_MAX_SIZE:
 # the stacks follow them, and a kernel that is too big hangs at boot without

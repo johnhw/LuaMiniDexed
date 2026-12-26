@@ -68,6 +68,8 @@ local Mistakes = {
   { "a TG's setting that is a voice's", "cutoff", function(s) s.tg = { { "cutoff", "bool", false } } end },
   { "one in a group", "a.b", function(s) s.tg = { { "a.b", "bool", false } } end },
   { "a TG's wrong default", "chip", function(s) s.tg = { { "chip", "choice", "6580", choices = { "6581", "8580" } } } end },
+  { "a TG's that is only made", "chip", function(s) s.tg = { { "chip", "bool", false, move = "no", made = true } } end },
+  { "a label that is no text", "width", function(s) s.voice[#s.voice + 1] = { "width", "bool", false, label = {} } end },
   { "a TG's reserved name", "bank", function(s) s.tg = { { "bank", "bool", false } } end },
   { "a controller's switch that is not one", "controllers", function(s) s.controllers = { cutoff = "Cutoff" } end },
   { "a group there twice", "osc", function(s) s.voice[5] = { group = "osc", { "x", "bool", false } } end },

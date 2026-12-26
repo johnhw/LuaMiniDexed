@@ -149,6 +149,9 @@ local function check_row(row, count, bad)
   if row.affects ~= nil and not (row.affects == true and count) then
     bad(path, "affects: true, in a group with a count")
   end
+  for _, k in ipairs { "label", "unit", "doc" } do
+    if row[k] ~= nil and type(row[k]) ~= "string" then bad(path, k .. ": a text") end
+  end
   if row.step ~= nil and not (number and finite(row.step) and row.step > 0) then bad(path, "step: a number above 0") end
 end
 
@@ -261,7 +264,9 @@ function M.check(spec)
       bad(path, "a reserved name")
     else
       check_row(row, nil, bad)
-      if row.init ~= nil then bad(path, "a TG's setting has no init") end
+      for _, k in ipairs { "init", "made", "affects" } do
+        if row[k] ~= nil then bad(path, "a TG's setting has no " .. k) end
+      end
       if row.after ~= nil and not (spec.bare and type(row.after) == "string") then bad(path, "after: a host's setting, of bare ones") end
       if row[2] == "string" then bad(path, "a TG's setting is no string yet") end
     end

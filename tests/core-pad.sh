@@ -51,6 +51,10 @@ wait until 30000 T.ready()
 lua T.notes()
 wait 500
 lua T.playing()
+lua T.other()
+wait 1500
+wait until 20000 T.ready()
+lua T.its()
 reset
 wait 300
 lua T = require "padtest"
@@ -73,4 +77,6 @@ check "pad: its root" "$L" "ROOT	TG1|Root|Found"
 check "pad: the shape" "$L" "SHAPE	TG1|Shape|Saw"
 check "pad: saved by name, the one gone too" "$L" "SAVED	low_string.wav	60	true	not there.wav"
 check "pad: every TG with a wave" "$L" "NOTES	true	true"
+check "pad: another performance: the kernel's wave until its own is there" "$L" "OTHER	true	Mine	true	true	-3"
+check "pad: and then that" "$L" "ITS	true	false"
 check "pad: after a full reset" "$L" "AGAIN	true	Mine"

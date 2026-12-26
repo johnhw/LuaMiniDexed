@@ -198,11 +198,13 @@ function Kinds.setting(name)            -- a TG setting of the performance file
   for _, r in ipairs(perffile.tg_schema) do
     if r == row then
       local numeric = row[2] == "number" or row[2] == "real"
+      local own, fixed = core.setting_moves(name)
       return { kind = "setting", row = row, per_tg = true, from_cc = from_cc(row),
          min = numeric and row.min or nil, max = numeric and row.max or nil,
          whole = row[2] == "number",
          -- (polyphony: the engine takes none from a curve, as each change ends notes)
-         curve = numeric and name ~= "polyphony" and curve_of(name) or nil,
+         curve = numeric and name ~= "polyphony" and (own or curve_of(name)) or nil,
+         fixed = fixed or nil,
          get = function(tg) return S().get(tg, name) end,
          set = function(tg, v) return S().set(tg, name, v) end,
          to_file = function(v) return v end,
