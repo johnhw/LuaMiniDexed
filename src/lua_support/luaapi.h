@@ -223,6 +223,7 @@ class CScreenConsole;
 		uint8_t enable, register_select;			\
 		uint8_t read_write;	/* 0: not connected */		\
 		uint8_t rotate, mirror;	/* an SSD1306's: 0 or 1 */	\
+		uint8_t sh1106;		/* 1: that is an SH1106 */	\
 		uint8_t dc, reset, backlight; /* an ST7789's pins (0: none) */ \
 		uint8_t select;		/* its chip select, 0 or 1 */	\
 		uint8_t small_font;	/* 8x16, else twice that */	\

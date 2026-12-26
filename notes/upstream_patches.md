@@ -68,6 +68,7 @@ applies and still does what it says.
 | `circle-i2c-timeout3.diff` | Circle | the same limits in the Pi 5's I2C driver (`i2cmaster-rp1.cpp`) | a stuck bus held the main loop half a second a transfer |
 | `circle-hd44780-fast.diff` | Circle | an HD44780's characters about 4 times quicker: no address before a character the display's counter already points at; a byte over I2C as one 4-byte transfer and one 50 µs wait | about 0.8 ms a character on I2C, all of it a busy wait in the main loop (the MIDI waits) |
 | `circle-ssd1306-changes.diff` | Circle | an SSD1306 sent only what a write changed: each run of changed pages as one window of its changed columns, against a copy of what the display shows | every write sent the whole frame, changed or not: 512 or 1024 bytes, 12-23 ms of busy wait in the main loop; an SSD1305's 132x64 frame overran its buffer |
+| `circle-ssd1306-sh1106.diff` | Circle | the SSD1306 driver drives an SH1106 as well (after `circle-ssd1306-changes.diff`) | many 1.3 inch displays have one; an SSD1306's windows mean nothing to it |
 | `circle-task-canary.diff` | Circle | a canary in the last bytes of each task's stack, checked at each task switch | a task that ran its stack out wrote over what is below it and failed somewhere else later; now a panic names it |
 | `hostap-wpa-ssid.diff` | hostap | the SSID of the network connected to | the status shows the Wi-Fi network |
 | `synth-dexed-fixes.diff` | Synth_Dexed | small fixes: mono mode set at the start; mono with more keys down than voices; a key transposed below 0 silent; operator frequencies whose shift was out of range; the LFO's state set at the start | mono at random; a new key that took no voice; a thump or a high note where a low note was asked; a sound that differed from boot to boot |
@@ -454,6 +455,15 @@ horizontal addressing from the I2C bytes (`tests/host/ssd1306`). 3000 random wri
 with about 125 bytes a write against 547 to 1089 (a one-character change: 22). A
 copy that takes only the first page's columns for a window fails it. **Not yet checked on
 a real SSD1306.**
+
+### `circle-ssd1306-sh1106.diff`: an SH1106 as well
+
+An SH1106 has 132 columns of memory, of which the display shows the middle 128, and no windows: each page is given its number and
+first column, then its bytes. So what `WriteChanges` finds goes a page at a time, 2 columns on; its supply has a
+command of its own. 128x64 only, as they are made. `ssd1306.controller = "sh1106"`.
+
+Checked on the host (`tests/host/ssd1306`): a simulated SH1106, which stops at a command that it does not have, shows the same as a
+simulated SSD1306 after each of 3000 random writes, some lost on the way. **Not on a real one.**
 
 ## Synth_Dexed
 

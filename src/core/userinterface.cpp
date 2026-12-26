@@ -126,12 +126,13 @@ int CUserInterface::OpenDisplay (const md_display_spec *pSpec)
 
 	case MD_DISPLAY_SSD1306:
 		if ((S.width != 128 && S.width != 132) || (S.height != 32 && S.height != 64)
-		    || S.i2c_address == 0 || S.i2c_address > 0x7F)
+		    || S.i2c_address == 0 || S.i2c_address > 0x7F
+		    || (S.sh1106 != 0 && (S.width != 128 || S.height != 64)))
 		{
 			return DisplayWrong;
 		}
 		bStarted = StartDevice (new CSSD1306Device (S.width, S.height, m_pI2CMaster, S.i2c_address,
-							    S.rotate != 0, S.mirror != 0));
+							    S.rotate != 0, S.mirror != 0, S.sh1106 != 0));
 		break;
 
 	case MD_DISPLAY_ST7789: {

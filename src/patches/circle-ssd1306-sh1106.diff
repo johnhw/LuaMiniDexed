@@ -1,0 +1,162 @@
+--- a/addon/display/ssd1306device.cpp
++++ b/addon/display/ssd1306device.cpp
+@@ -39,6 +39,7 @@
+ 	EntireDisplayOnResume      = 0xA4,
+ 	SetNormalDisplay           = 0xA6,
+ 	SetMultiplexRatio          = 0xA8,
++	SetSH1106Supply            = 0xAD,
+ 	SetDisplayOff              = 0xAE,
+ 	SetDisplayOn               = 0xAF,
+ 	SetDisplayOffset           = 0xD3,
+@@ -112,7 +113,7 @@
+ 
+ CSSD1306Device::CSSD1306Device (unsigned nWidth, unsigned nHeight,
+ 				CI2CMaster *pI2CMaster, u8 nAddress,
+-			    bool rotated, bool mirrored)
++			    bool rotated, bool mirrored, bool bSH1106)
+ :	CCharDevice (SSD1306_COLUMNS, nHeight / 16),
+ 	m_nWidth (nWidth),
+ 	m_nHeight (nHeight),
+@@ -120,6 +121,7 @@
+ 	m_nAddress (nAddress),
+ 	m_bRotated (rotated),
+ 	m_bMirrored (mirrored),
++	m_bSH1106 (bSH1106),
+ 	m_FrameBuffers{{0x40, {0}}, {0x40, {0}}},
+ 	m_nCurrentFrameBuffer(0),
+ 	m_bShownValid(false)
+@@ -138,6 +140,9 @@
+ 	if (!(m_nHeight == 32 || m_nHeight == 64) || !(m_nWidth == 128 || m_nWidth == 132))
+ 		return false;
+ 
++	if (m_bSH1106 && (m_nWidth != 128 || m_nHeight != 64))
++		return false;
++
+ 	const bool bIsSSD1305 = m_nWidth == 132;
+ 	const u8 nMultiplexRatio  = m_nHeight - 1;
+ 	const u8 nCOMPins         = (m_nHeight == 32 && !bIsSSD1305) ? 0x02 : 0x12;
+@@ -172,8 +177,36 @@
+ 		SetPageAddress,			0x00,	nPageAddrRange,
+ 	};
+ 
+-	for (u8 nCommand : InitSequence)
+-		WriteCommand(nCommand);
++	// An SH1106: the same but for its supply, and it has no windows (WritePages)
++	const u8 SH1106InitSequence[] =
++	{
++		SetDisplayOff,
++		SetDisplayClockDivideRatio,	0x80,
++		SetMultiplexRatio,		nMultiplexRatio,
++		SetDisplayOffset,		0x00,
++		SetStartLine | 0x00,
++		SetSH1106Supply,		0x8B,				// DC-DC converter on
++		nSegRemap,
++		nCOMScanDir,
++		SetCOMPins,			nCOMPins,
++		SetContrast,			0x7F,
++		SetPrechargePeriod,		0x22,
++		SetVCOMHDeselectLevel,		0x35,				// Default value
++		EntireDisplayOnResume,
++		SetNormalDisplay,
++		SetDisplayOn,
++	};
++
++	if (m_bSH1106)
++	{
++		for (u8 nCommand : SH1106InitSequence)
++			WriteCommand(nCommand);
++	}
++	else
++	{
++		for (u8 nCommand : InitSequence)
++			WriteCommand(nCommand);
++	}
+ 
+ 	return CCharDevice::Initialize();
+ }
+@@ -256,10 +289,45 @@
+ 	}
+ }
+ 
++// Those pages and columns to an SH1106, which takes a page at a time, by its number and the first
++// column. Its memory has 132 columns, and the display shows the middle 128
++bool CSSD1306Device::WritePages(unsigned nPage0, unsigned nPage1, unsigned nColumn0, unsigned nColumn1)
++{
++	const u8 *pFrame = m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer;
++	const unsigned nColumn = nColumn0 + 2, n = nColumn1 - nColumn0 + 1;
++	bool bOK = true;
++	for (unsigned nPage = nPage0; nPage <= nPage1; nPage++)
++	{
++		const u8 Place[] = { (u8) (0xB0 | nPage), (u8) (nColumn & 0x0F), (u8) (0x10 | nColumn >> 4) };
++		u8 Packet[1 + 132];
++		Packet[0] = 0x40;
++		memcpy (Packet + 1, pFrame + nPage * m_nWidth + nColumn0, n);
++		if (!WriteCommands(Place, sizeof Place) || m_pI2CMaster->Write(m_nAddress, Packet, n + 1) != (int) n + 1)
++			bOK = false;
++	}
++	return bOK;
++}
++
+ // Pages nPage0 to nPage1, columns nColumn0 to nColumn1, sent and noted as shown (if
+ // the display took them)
+ void CSSD1306Device::WriteWindow(unsigned nPage0, unsigned nPage1, unsigned nColumn0, unsigned nColumn1)
+ {
++	if (m_bSH1106)
++	{
++		for (unsigned nPage = nPage0; nPage <= nPage1; nPage++)
++		{
++			const unsigned nRow = nPage * m_nWidth;
++			memcpy (m_Shown + nRow + nColumn0, m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer + nRow + nColumn0,
++				nColumn1 - nColumn0 + 1);
++		}
++		if (!WritePages(nPage0, nPage1, nColumn0, nColumn1))
++		{
++			m_bShownValid = false;
++			SetFailed ();
++		}
++		return;
++	}
++
+ 	const u8 Window[] = { SetColumnAddress, (u8) nColumn0, (u8) nColumn1,
+ 			      SetPageAddress, (u8) nPage0, (u8) nPage1 };
+ 	const bool bWindow = WriteCommands(Window, sizeof Window);
+@@ -318,7 +386,8 @@
+ 		const u8 Window[] = { SetColumnAddress, 0, (u8) (m_nWidth - 1),
+ 				      SetPageAddress, 0, (u8) (m_nHeight / 8 - 1) };
+ 		const int nPacket = sizeof(TFrameBufferUpdatePacket::DataControlByte) + nFrameBufferSize;
+-		m_bShownValid = WriteCommands(Window, sizeof Window)
++		m_bShownValid = m_bSH1106 ? WritePages(0, m_nHeight / 8 - 1, 0, m_nWidth - 1)
++				: WriteCommands(Window, sizeof Window)
+ 				&& m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], nPacket) == nPacket;
+ 		memcpy(m_Shown, m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer, nFrameBufferSize);
+ 		if (!m_bShownValid)
+--- a/addon/display/ssd1306device.h
++++ b/addon/display/ssd1306device.h
+@@ -39,9 +39,10 @@
+ 	/// \param nAddress I2C slave address of the display controller
+ 	/// \param rotated Display rotated?
+ 	/// \param mirrored Display mirrored?
++	/// \param bSH1106 the controller is an SH1106 (128x64 only)
+ 	CSSD1306Device (unsigned nWidth, unsigned nHeight,
+ 			CI2CMaster *pI2CMaster, u8 nAddress,
+-			bool rotated=false, bool mirrored=false);
++			bool rotated=false, bool mirrored=false, bool bSH1106=false);
+ 	~CSSD1306Device (void);
+ 
+ 	/// \return Operation successful?
+@@ -72,6 +73,7 @@
+ 	bool m_bBacklightEnabled;
+     bool m_bRotated;
+     bool m_bMirrored;
++	bool m_bSH1106;
+ 
+ 	struct TFrameBufferUpdatePacket
+ 	{
+@@ -84,6 +86,7 @@
+ 	bool WriteCommands(const u8 *pCommands, unsigned nCount);
+ 	void WriteFrameBuffer(bool bForceFullUpdate = false);
+ 	void WriteChanges();
++	bool WritePages(unsigned nPage0, unsigned nPage1, unsigned nColumn0, unsigned nColumn1);
+ 	void WriteWindow(unsigned nPage0, unsigned nPage1, unsigned nColumn0, unsigned nColumn1);
+ 	void SwapFrameBuffers();
+ 

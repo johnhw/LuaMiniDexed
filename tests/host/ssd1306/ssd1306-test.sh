@@ -1,13 +1,14 @@
 #!/bin/bash
 #
-# Host test of circle-ssd1306-changes.diff (notes/upstream_patches.md):
+# Host test of circle-ssd1306-changes.diff and circle-ssd1306-sh1106.diff (notes/upstream_patches.md):
 # Circle's SSD1306 driver as released and as patched, each driven with the
 # same random screen writes at each size (ssd1306-test.cpp). The patched one
 # must leave the simulated display showing the same after every step, with at
 # least 4 times fewer bytes on the bus. At 132x64 (an SSD1305), which
 # overran the released driver's frame, the patched one is compared with
 # itself made to send the whole frame at each write. The patched one runs
-# under the address and undefined behaviour sanitizers. Needs g++ and
+# under the address and undefined behaviour sanitizers. An SH1106, simulated, must show what an
+# SSD1306 does. Needs g++ and
 # Circle's git history.
 #
 # Usage: tests/host/ssd1306/ssd1306-test.sh
@@ -21,7 +22,7 @@ for f in ssd1306device.h ssd1306device.cpp chardevice.h chardevice.cpp font6x8.h
 	git -C "$CIRCLE" show "HEAD:addon/display/$f" > "$OUT/old/addon/display/$f"
 	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
 done
-for p in display-failed ssd1306-changes; do
+for p in display-failed ssd1306-changes ssd1306-sh1106; do
 	patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-$p.diff"
 done
 # (Circle's has 2 rows whatever the height: as many as the patched one's here)
@@ -80,5 +81,11 @@ for size in "128 32" "128 64" "132 64"; do
 		failed=1
 	fi
 done
+if "$OUT/new-test" 128 64 3000 1 sh1106 > "$OUT/new.txt"; then
+	echo "ok an SH1106: as an SSD1306 shows it ($(cut -d' ' -f2 "$OUT/new.txt") bytes a write)"
+else
+	echo "FAILED an SH1106: $(cat "$OUT/new.txt")"
+	failed=1
+fi
 [ $failed = 0 ] && echo "ssd1306: all passed"
 exit $failed

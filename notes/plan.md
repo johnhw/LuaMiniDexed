@@ -21,7 +21,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 ## Small, in between
 
 - **An instrument list for DAWs** (`.ins`: Cakewalk, REAPER) of the numbered banks and the performances.
-- **SH1106 displays.** None here to try: a simulated one, then a line in `open.md`.
 
 ## Decided
 

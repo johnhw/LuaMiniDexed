@@ -408,6 +408,7 @@ M.Specs = {
     spec.kind = ffi.C.MD_DISPLAY_SSD1306
     spec.i2c_address, spec.width, spec.height = d.i2c_address, d.width, d.height
     spec.rotate, spec.mirror = d.rotate and 1 or 0, d.mirror and 1 or 0
+    spec.sh1106 = d.controller == "sh1106" and 1 or 0
   end,
   st7789 = function(spec, cfg)
     local d = cfg.st7789

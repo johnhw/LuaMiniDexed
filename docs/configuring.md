@@ -408,6 +408,7 @@ hd44780.i2c_address = 0x27
 -- SSD1306 OLED (I2C address 0x3C unless ssd1306.i2c_address says another)
 display.type = "ssd1306"
 ssd1306.height = 64
+ssd1306.controller = "sh1106"   -- if it has that one (many 1.3 inch ones do); else leave this out
 
 -- ST7789 colour screen (on SPI bus 0 unless spi.bus says another)
 display.type = "st7789"

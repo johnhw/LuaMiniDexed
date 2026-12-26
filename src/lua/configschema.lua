@@ -292,6 +292,7 @@ M.schema = {
   { "hd44780.pin_data7",                        "pin",    25 },
 
   { "ssd1306.i2c_address",              "i2c",    0x3C },
+  { "ssd1306.controller",               "choice", "ssd1306",    "sh1106: the display has that one (many of 1.3 inches; 128 x 64 only: set the height too)", choices = { "ssd1306", "sh1106" } },
   { "ssd1306.width",                    "number", 128,          "128, or 132 (SSD1305)", min = 128, max = 132, values = { 128, 132 } },
   { "ssd1306.height",                   "number", 32,           "32 or 64", min = 32, max = 64, values = { 32, 64 } },
   { "ssd1306.rotate",                   "bool",   false },

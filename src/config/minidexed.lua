@@ -259,8 +259,9 @@ hd44780 = {
 -- SSD1306 OLED on I2C (display.type = "ssd1306")
 ssd1306 = {
   i2c_address = 0x3C,
-  width = 128,         -- 128 to 132; 128, or 132 (SSD1305)
-  height = 32,         -- 32 to 64; 32 or 64
+  controller = "ssd1306",  -- sh1106: the display has that one (many of 1.3 inches; 128 x 64 only: set the height too)
+  width = 128,             -- 128 to 132; 128, or 132 (SSD1305)
+  height = 32,             -- 32 to 64; 32 or 64
   rotate = false,
   mirror = false,
 }

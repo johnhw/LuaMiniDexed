@@ -72,6 +72,45 @@ struct Sim : CI2CMaster {
 	}
 };
 
+#ifdef PATCHED
+// An SH1106: no windows; a page and a first column, then data to the page's end. 132 columns, of which the
+// display shows 2 to 129. A command that it does not have is an error here (an SSD1306's arguments would
+// be taken as commands)
+struct Sim1106 : CI2CMaster {
+	int fail = 0;
+	bool off = true, supply = false;
+	u8 ram[8][132];
+	unsigned page = 0, col = 0;
+	u8 waits = 0;			// the command whose argument comes next
+	unsigned long bytes = 0;
+	Sim1106 () { memset (ram, 0xA5, sizeof ram); }
+	void command (u8 b) {
+		if (waits) { if (waits == 0xAD) supply = b == 0x8B; waits = 0; return; }
+		if (b <= 0x0F) col = (col & 0xF0) | b;
+		else if (b <= 0x1F) col = (col & 0x0F) | (b & 0x0F) << 4;
+		else if (b >= 0xB0 && b <= 0xB7) page = b & 7;
+		else if (b == 0xAE || b == 0xAF) off = b == 0xAE;
+		else if (b == 0x81 || b == 0xAD || b == 0xA8 || b == 0xD3 || b == 0xD5 || b == 0xD9 || b == 0xDA || b == 0xDB) waits = b;
+		else if (!((b >= 0x40 && b <= 0x7F) || b == 0xA0 || b == 0xA1 || b == 0xA4 || b == 0xA6 || b == 0xC0 || b == 0xC8)) {
+			fprintf (stderr, "%02X: no command of an SH1106\n", b);
+			exit (2);
+		}
+	}
+	int Write (u8, const void *p, unsigned n) override {
+		if (fail != 0 && --fail == 0) return -1;
+		bytes += 1 + n;
+		const u8 *b = (const u8 *) p;
+		for (unsigned i = 0; i < n;) {
+			u8 control = b[i++];
+			if (control == 0x80) command (b[i++]);
+			else if (control == 0x00) while (i < n) command (b[i++]);
+			else while (i < n) { if (col >= 132) { fprintf (stderr, "past the page's end\n"); exit (2); } ram[page][col++] = b[i++]; }
+		}
+		return n;
+	}
+};
+#endif
+
 static std::string text (std::mt19937 &rng, unsigned rows) {
 	char esc[32]; snprintf (esc, sizeof esc, "\x1b[%u;%uH", 1 + rng () % rows, 1 + rng () % 14);
 	std::string s = esc;
@@ -130,6 +169,31 @@ static int restart (unsigned width, unsigned height, unsigned steps, std::mt1993
 }
 #endif
 
+#ifdef PATCHED
+// The same writes to an SH1106 and to an SSD1306 (some of the first's lost on the way, then written
+// again): they show the same
+static int sh1106 (unsigned steps, std::mt19937 &rng) {
+	Sim1106 sim;
+	Sim good;
+	CSSD1306Device wrong (128, 32, &sim, 0x3C, false, false, true);
+	if (wrong.Initialize ()) { printf ("128x32 is not one\n"); return 1; }
+	CSSD1306Device a (128, 64, &sim, 0x3C, false, false, true), b (128, 64, &good, 0x3C, false, false);
+	if (!a.Initialize () || !b.Initialize ()) return 2;
+	a.Write ("\x1b[H\x1b[J\x1b[?25l\x1b" "d+", 15); b.Write ("\x1b[H\x1b[J\x1b[?25l\x1b" "d+", 15);
+	if (sim.off || !sim.supply) { printf ("not on\n"); return 1; }
+	for (unsigned k = 0; k < steps; k++) {
+		std::string s = text (rng, 4);
+		if (k % 4 == 0) { sim.fail = 1 + rng () % 4; a.Write (s.data (), s.size ()); sim.fail = 0; }
+		a.Write (s.data (), s.size ());
+		b.Write (s.data (), s.size ());
+		for (unsigned p = 0; p < 8; p++)
+			if (memcmp (sim.ram[p] + 2, good.ram[p], 128) != 0) { printf ("step %u: page %u differs\n", k, p); return 1; }
+	}
+	printf ("bytes %lu\n", sim.bytes / steps);
+	return 0;
+}
+#endif
+
 int main (int argc, char **argv) {
 	unsigned width = atoi (argv[1]), height = atoi (argv[2]), steps = atoi (argv[3]);
 	// (a frame past its buffer stays inside the object: no sanitizer sees it)
@@ -139,6 +203,7 @@ int main (int argc, char **argv) {
 	}
 	std::mt19937 rng (atoi (argv[4]));
 #ifdef PATCHED
+	if (argc > 5 && strcmp (argv[5], "sh1106") == 0) return sh1106 (steps, rng);
 	if (argc > 5 && strcmp (argv[5], "restart") == 0) return restart (width, height, steps, rng);
 #endif
 	if (argc > 5) return lossy (width, height, steps, rng);
