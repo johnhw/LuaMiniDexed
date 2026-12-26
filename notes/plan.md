@@ -20,8 +20,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## Small, in between
 
-- **Controller feedback,** an example script: values sent back to a controller's LED rings and faders. No such controller here
-  to try it on.
 - **An instrument list for DAWs** (`.ins`: Cakewalk, REAPER) of the numbered banks and the performances.
 - **SH1106 displays.** None here to try: a simulated one, then a line in `open.md`.
 

@@ -246,6 +246,39 @@ function M.run(log)
     synth.set(2, "channel", "off")
   end)
 
+  do
+    -- what goes out: each CC, by its channel and number
+    local out = {}
+    hooks.on("midi.out", function(device, data, n)
+      if device == "umidi1" and n == 3 and data[0] >= 0xB0 and data[0] < 0xC0 then
+        out[("%d:%d"):format(data[0] - 0xB0 + 1, data[1])] = data[2]
+      end
+      return true
+    end, { name = "test.feedback", owner = "test.feedback" })
+    local channel, volume, pan = synth.get(1, "channel"), synth.get(1, "volume"), synth.get(1, "pan")
+    synth.set(1, "channel", 1)
+    synth.set(1, "volume", 40)
+    each("feedback", function()
+      pump(700)
+      check("feedback: the values at first", out["1:7"], 40)
+      out = {}
+      pump(200)
+      check("feedback: then nothing", next(out), nil)
+      synth.set(1, "volume", 90)
+      pump(200)
+      check("feedback: one that changed", out["1:7"], 90)
+      check("feedback: and only that", out["1:10"], nil)
+      out = {}
+      inject(0xB0, 10, 100)
+      pump(200)
+      check("feedback: not the knob's own", tostring(synth.get(1, "pan")) .. tostring(out["1:10"]), "100nil")
+    end)
+    hooks.off("midi.out", "test.feedback", "test.feedback")
+    synth.set(1, "channel", channel)
+    synth.set(1, "volume", volume)
+    synth.set(1, "pan", pan)
+  end
+
   each("twoknobs", function()
     local names = {}
     for _, a in ipairs(actions.list()) do

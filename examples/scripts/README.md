@@ -72,6 +72,7 @@ The other examples:
 | `scenes.lua` | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
 | `setlist.lua` | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev` (menu: Set List) |
 | `looper.lua` | A phrase looper in time with the tempo: record, play, overdub, stop, clear, from one button (menu: Looper) |
+| `feedback.lua` | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
 | `twoknobs.lua` | Two encoders: one moves through the menu items, the other changes the value shown |
 | `dx7eg.lua` | The DX7's envelopes worked out in Lua: each operator's EG opened up, and its gain (`opN.gain`) moved along the curve the voice's EG would give, with the engine's own arithmetic; each note on a TG of its own, for polyphony (menu: DX7 EG) |
 | `lfos.lua` | Several LFOs at once on one TG: two operators' gains swelling against each other, a random drift of detune and pan, a key-synced vibrato as deep as the mod wheel (a source of the script's own), a filter LFO in time with the tempo (menu: LFOs) |
