@@ -41,6 +41,7 @@ edit).
 | `hooks` **S** | Named hook points, each with an ordered list of handlers |
 | `events` | Takes the input events from C++ and passes them on (MIDI, keys) |
 | `fault` | Errors in the built-in code, logged, never fatal |
+| `filelist` | The files of a kind in a folder of the card, for a synth core |
 | `cpuguard` | Gives up voices before the audio would break up |
 | `checkpoint` | The whole configuration as data, to keep and restore |
 | `console` | A command console on the debug UART |

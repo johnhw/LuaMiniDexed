@@ -51,6 +51,18 @@ agents in branches of their own (b06a773, 57a51c8). The reports are in
 - The editor keeps eight TGs and carries the others unedited.
 - The host tests run in CI. The ini converter's output is frozen.
 
+## The plan of 25 December 2026
+
+Eleven stages, from three outside reviews, built on 25 and 26 December: the library, soft layers, modulation (macros), CMSIS replaced, the
+delay in time, TGs from another performance, RPN and NRPN, the editor's library, a synth core from the menus, the pad core; and
+in between a venue EQ, an example for motor faders, SH1106 displays, an instrument list for DAWs. **Decided then:**
+
+- The search of the library stays at once, not in steps: 13 ms at most for 41,664 voices. It takes 250,000 at most (80 ms).
+- The library is apart from the numbered banks: numbers given by the synth would move as files come and go, and a
+  program change would then play another sound.
+- No more effects for now (a phaser, a flanger).
+- Not now: a controller's own integration (Arturia), more than eight TGs in the patch editor, patches grouped by sound.
+
 ## The old notes
 
 The plans, logs and progress notes were folded into these files, and are whole in git:
@@ -63,3 +75,4 @@ The plans, logs and progress notes were folded into these files, and are whole i
 | the synth wishlist, and the plan of the 22nd | `git show 0e9bb7c:notes/synth-wishlist.md` (`plan-2026-12.md`) |
 | the move to Lua | `git show db474ca:notes/devplan.md` (`lua-plan.md`, `refinements.md`, `debug_plan.md`, `hw-test-pass.md`, `waveforms-plan.md`) |
 | the shelved plan for algorithms | `git show e7510f4:notes/algorithms-plan.md` |
+| the plan of 25 December | `git show acd9d88e:notes/plan.md` |

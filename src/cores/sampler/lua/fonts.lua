@@ -14,7 +14,6 @@
 local M = {}
 
 M.Dir = "SD:/soundfonts"
-M.MaxDepth = 3          -- folders in folders
 M.StepBytes = 16384     -- of a file, read in one pass of the main loop, which has the notes to see to
 M.files = {}
 
@@ -64,40 +63,22 @@ function M.presets(path)
   return banks, err
 end
 
-local function scan(dir, prefix, depth)
-  local lfs, fault = require "lfs", require "fault"
-  if lfs.attributes(dir, "mode") ~= "directory" then return end
-  local ok, why = lfs.each(dir, function(name, attrs)
-    local path = prefix .. name
-    if name:sub(1, 1) == "." then return
-    elseif attrs.mode == "directory" then
-      if depth < M.MaxDepth then scan(dir .. "/" .. name, path .. "/", depth + 1) end
-    elseif name:lower():match("%.sf2$") then
-      if #path > 100 then fault.warn("Soundfonts", path .. ": its name is too long") return end
-      local banks, err = M.presets(dir .. "/" .. name)
-      if banks and next(banks) then
-        M.files[path] = banks
-        names[#names + 1] = path
-      else
-        fault.warn("Soundfonts", ("%s: %s"):format(path, err or "it has no presets"))
-      end
-    end
-  end)
-  if not ok then fault.warn("Soundfonts", why) end
-end
-
 function M.start()
   require("native").md_font_clear()             -- (Lua starts again: what was loaded is not known)
   M.files = {}
   for i = #names, 1, -1 do names[i] = nil end
-  scan(M.Dir, "", 0)
-  table.sort(names, function(a, b) return a:lower() < b:lower() end)
-  table.insert(names, 1, "")
+  names[1] = ""
+  for _, path in ipairs(require("filelist").read(M.Dir, ".sf2", "Soundfonts")) do
+    local banks, err = M.presets(M.Dir .. "/" .. path)
+    if banks and next(banks) then
+      M.files[path], names[#names + 1] = banks, path
+    else
+      require("fault").warn("Soundfonts", ("%s: %s"):format(path, err or "it has no presets"))
+    end
+  end
 end
 
-local function title(path)              -- "pianos/grand_1.sf2": "grand 1"
-  return (path:match("([^/]*)%.%w+$"):gsub("_", " "))
-end
+local function title(path) return require("filelist").title(path) end
 
 function M.banks()
   local out = {}

@@ -8,7 +8,7 @@ one they have, in `minidexed.lua`, and it must go on playing whatever they write
 
 This is the fifth version of the plan: after a study of other plugin formats, a review by a fresh reader, a cut of what would only be in the way (section 7), and a
 comparison with the project's own goals (section 11). **Steps 1 to 7 of the order of work are built** (section 10): the
-description, its check and its files, its menus, four cores with it (`square`, `sid`, `sampler` and the DX7's, `dexed`), and the synth asked over MIDI, with a page of the
+description, its check and its files, its menus, five cores with it (`square`, `sid`, `sampler`, `pad` and the DX7's, `dexed`), and the synth asked over MIDI, with a page of the
 patch editor made of what it answers. What each step showed is in section 10 too. Step 8, the merge into `main`, was on 25 December 2026.
 
 **This is why it is so. What a core has to do now is in `src/cores/README.md`:** where the two differ, that is right, and section 10 says what was built in
@@ -399,6 +399,7 @@ The SID and the sampler come before the DX7 (the user, 25 December 2026): engine
 | | a voice group with a file in it is one thing | Randomize takes it whole |
 | | notes of several sounding voices, and one that ends another's (a hi-hat) | nothing: `tgnotes.h` did not have to know |
 | | the time of one step is the main loop's, so the notes' | small steps (16 KB), and the way to a place in a large file is a walk too |
+| `pad` | what takes long is made of several parameters, not read from one file | a string's `key`, and `made` rows, which only it has |
 
 **What the DX7 showed.** Its 214 parameters went into the form as they are, and the menus made of it are lua-1.6's to the letter: the suites that
 compare every screen, menu and engine call (`menu`, `midi`, `parse`, `ui`) are unchanged, and so are both schemas. What the form lacked was not in the parameters:

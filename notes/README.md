@@ -23,7 +23,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | a setting | `coding.md` (Settings); `docs/configuring.md` | `tools/export-schema.sh`; `config`, `configlua`; host `schema`, `config-defaults`, `doclists` |
 | what a performance file holds | `coding.md` (Settings: what never changes); `core-spec.md` (The record) | `perffile`, `perflua`, `perfjson`; host `kept`, `released`, `editor-schema` |
 | hooks, scripts, actions: what scripts use | `design.md` (Scripts and hooks, Conventions); `docs/lua_api.md` | `hooks`, `examples`, `scripts`, `actions`; host `hooks`, `doclists` |
-| a synth core, or the seam | `src/cores/README.md`; `core-spec.md` for the reasons; `engines.md` (SID, sampler) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
+| a synth core, or the seam | `src/cores/README.md`; `core-spec.md` for the reasons; `engines.md` (SID, sampler, pad) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
 | the DX7's engine | `performance.md` (the rule); `synth.md`; `waves.md`, `oversampling.md`; `upstream_patches.md` (Synth_Dexed) | the engine's host tests; `tests/hw/synthbench.lua` on the Pi, before and after |
 | effects, the mixer | `design.md` (The split); `coding.md` (Concurrency) | `fx` and the effect's own test; its host test |
 | the loops over samples (`src/audio/dsp`) | its header; `performance.md` (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
@@ -46,7 +46,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | `core-spec.md` | a synth core described by one file of data (all four are), so that cores and the host upgrade apart; what other plugin formats teach; what may never change. Long: section 4 is the interface, 6 the record, 9 what was tried |
 | `synth.md` | what the engine has beyond a DX7, and what is not wanted |
 | `memory.md` | the memory in two parts, for large blocks and for the rest; what happens when one is full |
-| `engines.md` | the synth cores `sid` (reSID) and `sampler` (TinySoundFont): why those two, what they cost, how a font loads, what a damaged file does |
+| `engines.md` | the synth cores `sid` (reSID), `sampler` (TinySoundFont) and `pad` (PADsynth): why those, what they cost, how a font loads and a wave is made, what a damaged file does |
 | `waves.md` | the operator waves and TX81Z features (the code cites its section numbers: do not renumber) |
 | `oversampling.md` | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | `hdmi.md` | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
@@ -71,7 +71,6 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 
 | Note | What |
 |---|---|
-| `plan.md` | what is being built now, in order, and what was decided against |
 | `open.md` | everything unfinished, untried or undecided |
 | `history.md` | what was done when, the last review, where the old plans are |
 

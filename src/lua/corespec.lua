@@ -47,7 +47,7 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
   live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1 }
+  init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1 }
 local GroupFields = { group = 1, count = 1, label = 1, menu = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }
@@ -101,7 +101,7 @@ end
 
 function M.names(spec)
   local names = {}
-  for _, p in ipairs((M.params(spec.voice))) do names[#names + 1] = p.path end
+  for _, p in ipairs((M.params(spec.voice))) do if not p.row.made then names[#names + 1] = p.path end end
   for _, row in ipairs(not spec.bare and spec.tg or {}) do names[#names + 1] = row[1] end
   return names
 end
@@ -140,6 +140,9 @@ local function check_row(row, count, bad)
     else
       for _, v in ipairs(row.each) do if not M.fits(row, v) then bad(path, "each: not a value of it: " .. tostring(v)) end end
     end
+  end
+  if row.made ~= nil and not (row.made == true and row.move == "no" and kind ~= "string") then
+    bad(path, 'made: true, of one that is no string and has move = "no"')
   end
   if row.move ~= nil and not Moves[row.move] then bad(path, "move: audio, step or no") end
   if row.move == "audio" and not number then bad(path, "only a number moves at audio rate") end

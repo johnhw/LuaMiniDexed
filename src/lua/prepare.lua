@@ -10,12 +10,14 @@
 --                               memory that is missing
 --                step(n)     -> how much is done, 0 to 1 (1: ready); or nil, why, and the same
 --                close(n)    -> true: it is gone; false: a note still sounds with it
+--                keep        ms one that nobody wants is kept, if not M.Keep
 --     ready    fn(tg): what that TG wants is ready, or there is no getting it
 --   p.want(key, tg, name)  -> n if it is ready, 0 if it cannot be had; nil: ready(tg) comes
 --                     later. key: who wants it, one name at a time. "" is no name: 0
 --   p.tick()          one step
 --   p.state(name)     "waiting", "loading", "ready" or "failed", how much is done, and why not
 --
+-- A name may have more after a line's end, which is not shown (what is made of a file, and how).
 -- A file that fails is said once, in Problems, and tried again when it is next asked for.
 
 local fault = require "fault"
@@ -27,6 +29,7 @@ M.Keep = 60000          -- ms one that nobody wants is kept, for who comes back 
                         -- another needs the memory
 M.ShowAfter = 400       -- ms after which a load shows how far it is, and how often
 
+local function shown_name(it) return it.name:match("^[^\n]*") end
 local function now() return fault.clock() / 1000 end
 
 function M.new(what, kind, ready)
@@ -52,7 +55,7 @@ function M.new(what, kind, ready)
   local function ended(it, state, why)
     it.state, it.since, it.why = state, now(), why
     if loading == it then loading = nil end
-    if why then fault.warn(what, ("%s: %s"):format(it.name, why)) end
+    if why then fault.warn(what, ("%s: %s"):format(shown_name(it), why)) end
     tell(it.name)
   end
   -- One that nobody wants given up: true if there was one that could be
@@ -94,7 +97,7 @@ function M.new(what, kind, ready)
   local function show(it)
     if now() - it.shown < M.ShowAfter then return end
     it.shown = now()
-    require("menu").message(what, it.name, ("%d%%"):format(it.done * 100), 2 * M.ShowAfter)
+    require("menu").message(what, shown_name(it), ("%d%%"):format(it.done * 100), 2 * M.ShowAfter)
   end
 
   function P.tick()
@@ -124,7 +127,7 @@ function M.new(what, kind, ready)
       end
     end
     if not it then
-      drop(M.Keep)
+      drop(kind.keep or M.Keep)
       return
     end
     local n, why, memory = ask(kind.open, it.name)

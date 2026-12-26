@@ -313,6 +313,12 @@ local function plain_store(ready)
   -- What the voices' strings name, got ready (prepare.lua): [list]; and the TGs whose voice
   -- waits for it: the engine has the one before
   local prepared, waiting = {}, {}
+  -- What a string's group says of it beside its text: what is made of both (cores/README.md, key)
+  local function key_of(p, voice)
+    local key, group = code.lists[p.row.list].key, p.path:match("^(.*%.)") or ""
+    local v = voice.values[p.path]
+    return key and key(v, function(name) return voice.values[group .. name] end) or v
+  end
   for name, kind in pairs(code.lists or {}) do
     if kind.open then prepared[name] = require("prepare").new(kind.label or name, kind, ready) end
   end
@@ -336,7 +342,7 @@ local function plain_store(ready)
     for path, n in pairs(number) do
       local p = by_path[path]
       if p and prepared[p.row.list] then
-        local got = prepared[p.row.list].want(path .. " " .. tg, tg, voice.values[path])
+        local got = prepared[p.row.list].want(path .. " " .. tg, tg, key_of(p, voice))
         if got then values[n] = got else waiting[tg] = true end
       else
         values[n] = p and to_number(p.row, voice.values[path])
@@ -347,7 +353,7 @@ local function plain_store(ready)
   end
   function store.send_one(tg, voice, path)
     local row = by_path[path].row
-    if waiting[tg] or prepared[row.list] then store.send(tg, voice)
+    if waiting[tg] or prepared[row.list] or row.made then store.send(tg, voice)
     elseif number[path] then native.md_tg_voice_param(tg, number[path], to_number(row, voice.values[path])) end
   end
   function store.update(tg, _, voice) store.send(tg, voice) end         -- (the notes play on)

@@ -251,8 +251,8 @@ Cut rather than boost: the output is already near full scale, and a boost may cl
 
 ### Another synth
 
-A TG is a DX7, but MiniDexed can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`) or a plain pulse wave
-(`square`). They are drafts, not in the releases yet: each is a kernel of its own, to build
+A TG is a DX7, but MiniDexed can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`), soft pads made
+from WAV files of your own (`pad`) or a plain pulse wave (`square`). They are drafts, not in the releases yet: each is a kernel of its own, to build
 ([src/cores/README.md](../src/cores/README.md)). Copy one to the card's root with its name after the usual
 kernel's: `kernel8-rpi4-sid.img` beside `kernel8-rpi4.img` on a Pi 4.
 

@@ -191,6 +191,8 @@ function M.run(log)
   check(S.voice_random(1) and #S.voice_name(1) > 0, "a random voice")
   S.load_bank_voice(1, 1, 1)
   check(S.voice_hash(1) == before, "the bank's voice again")
+  local late = N.md_clock_us() + 20000000               -- (what the voice names is got ready first: prepare.lua)
+  while S.voice_waits(1) and N.md_clock_us() < late do N.md_watchdog_kick() core.tick() end
 
   -- its parameters that move at audio rate: a curve's value is heard, what is set stays
   bad = nil

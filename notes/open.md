@@ -20,6 +20,8 @@ done; the commit says how. How things came to be is in `history.md`.
 - **The SID core:** its 16 voices, on both chips (`RENDER=FILE.wav tests/host/sid/sid-test.sh` writes them); the 6581's filter without its distortion.
 - **The sampler core:** its 16 built-in voices, and soundfonts you know from elsewhere: their levels, the velocity's depth, the 0.4 of the attenuation (`tsf-level.diff`).
   `RENDER=FILE.wav [FONT=FILE.sf2] tests/host/sampler/sampler-test.sh` writes a phrase of each voice.
+- **The pad core:** its 16 voices (`RENDER=FILE.wav tests/host/pad/pad-test.sh`): their levels, the formants of its choirs, how wide 40 cents
+  sounds; and pads from samples of your own, with the pitch it finds in them.
 - **HDMI sound** through a monitor's speakers.
 
 ## Not tried on real hardware

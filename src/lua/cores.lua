@@ -35,7 +35,7 @@ M.SafeLevel = 2                 -- the safe boot that puts the DX7's back
 -- The kernels' names by the Pi's model, and its sections in config.txt
 M.Kernels = { "kernel", "kernel7", "kernel8", "kernel8-rpi4", "kernel_2712" }
 M.Sections = { { "pi1", "pi0" }, { "pi2" }, { "pi3", "pi02" }, { "pi4" }, { "pi5" } }
-M.Labels = { dexed = "DX7", square = "Pulse wave", sid = "SID", sampler = "Sampler" }
+M.Labels = { dexed = "DX7", square = "Pulse wave", sid = "SID", sampler = "Sampler", pad = "Pad" }
 M.Default = "dexed"
 
 local Sector = 512

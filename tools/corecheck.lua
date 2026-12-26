@@ -3,7 +3,8 @@
 -- is wrong, stop it.
 --
 -- Usage: luajit tools/corecheck.lua SRC NAME [PARAMETER...]   (SRC: the src folder)
---   PARAMETER...   the names the core's C++ has: one that only one side has is a mistake
+--   PARAMETER...   the names the core's C++ has: one that only one side has is a mistake (but
+--                  those that core.lua says are only made of: made)
 local src, name = arg[1], arg[2]
 package.path = src .. "/cores/" .. name .. "/lua/?.lua;" .. src .. "/lua/?.lua"
 local ok, spec = pcall(require, "core")

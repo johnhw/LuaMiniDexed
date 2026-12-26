@@ -296,5 +296,26 @@ p.want("a", 1, "one") run(270) p.want("a", 1, "")
 run(50)
 check(room == 2, "a load nobody wants any more is stopped", room)
 
+-- A name with more after a line's end, which is not shown; and kept for as long as its kind says
+said_of = {}
+p.want("a", 1, "gone")
+local made = prepare.new("Wave", { keep = 100, open = function(name) return name:match("^x") and 1 or nil, "not there" end,
+  step = function() return 1 end, close = function() closed[#closed + 1] = "made" return true end }, function() end)
+made.want("a", 1, "gone\n1 2 3") for _ = 1, 40 do clock = clock + 10 made.tick() end
+check(said_of[#said_of] == "gone: not there", "what follows a line's end is not shown", said_of)
+made.want("a", 1, "x\n1") for _ = 1, 40 do clock = clock + 10 made.tick() end
+made.want("a", 1, "") for _ = 1, 20 do clock = clock + 10 made.tick() end
+check(closed[#closed] == "made" and made.state("x\n1") == nil, "kept as long as its kind says", closed)
+
+-- What a string's group is made with is not the engine's
+do
+  local rows = { { group = "wave", { "file", "string", "", list = "files", size = 20 },
+    { "band", "number", 1, min = 0, max = 9, made = true, move = "no" } } }
+  local spec = { name = "x", label = "X", name_size = 10, code = "x", voice = rows, banks = { { name = "B", voices = { { name = "V" } } } } }
+  check(#corespec.check(spec) == 0 and util.same(corespec.names(spec), { "wave.file" }), "made: no name of the C++'s", corespec.check(spec))
+  rows[1][2].move = "audio"
+  check(#corespec.check(spec) == 1, "and it cannot be moved", corespec.check(spec))
+end
+
 print(("corespec: %d checks, %d failed"):format(count, failed))
 os.exit(failed == 0 and 0 or 1)

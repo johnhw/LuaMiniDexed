@@ -14,6 +14,7 @@ SYNTH_CORE=square qemu/build.sh      # or tools/build.sh, make: the default is d
 | `square` | a pulse wave with one envelope: the least that is a whole core. **Start from this one** |
 | `sid` | the C64's sound chip (reSID), a whole one for each note (`sid/README.md`) |
 | `sampler` | soundfonts from the card, in stereo (TinySoundFont) (`sampler/README.md`) |
+| `pad` | long, soft waves made from a sampled sound's harmonics, as PADsynth makes them (`pad/README.md`) |
 
 There is one core in a kernel, and no virtual call to it: the host uses the class
 `CToneGenerator` and the module `core`, and the build finds the core's. Why it is so:
@@ -82,6 +83,7 @@ A label may say where the number goes (`"OP%d"`: OP1), and `menu` gives the menu
 | `list`, `size` | a string's: which of `code`'s lists has what it may be; its longest |
 | `move` | `"audio"`: a curve or a modulation route moves it at audio rate; `"step"` (a number's, if nothing is said): in steps; `"no"`: neither. A choice and a switch are not moved, unless this is `"step"` |
 | `affects` | `true`, in a group with a count: setting it changes others of its group (the DX7's wave sets P1 and P2), so undo puts the group back |
+| `made` | `true`, of one that is no string and has `move = "no"`: the engine does not have it. What a string of its group names is made with it (the pad's wave: `key`, below), again when it is set |
 | `after` | a TG's setting of a `bare` core: the host's row that it and those next to it come after, in a file |
 | `label`, `unit`, `step`, `doc` | how it is shown and stepped |
 
@@ -105,6 +107,7 @@ reported, and the host goes on without it.
 | `banks()` | voice banks after the description's, from the card: the same form, `{ name =, voices = { [n] = voice } }`, n from 1 to 128. Numbers may be left out: the menus step over them, and a program change to one plays the nearest below |
 | `lists` | `{ fonts = { names = fn, ... } }`: `names()` gives the texts that a string may be, the first the default's |
 | | with `label`, `open`, `step` and `close` too, what a string names is **got ready first** (`src/lua/prepare.lua` says what each does): read in steps in the main loop, while the TG plays on with the voice it had, and shared by the TGs. The class is given the voice when it is ready, and for the string `open`'s number, from 1; 0 if it cannot be had |
+| | `key(v, get)`, if what is got ready is not the text `v` alone: the name that `open` gets, made of others of the string's group too (`get("bandwidth")`). The same name is the same thing. What follows a line's end in it is not shown. `keep`: ms that one nobody wants is kept, if not a minute |
 | `looks` | `{ ["font.program"] = { format = fn (value, get) } }`: how a parameter shows and steps, as `menu/layout.lua`'s `Looks` has it. `get (name)`: another of its group |
 | `menus(layout)` | what the description cannot say of the menus, after they are made of it (`menu/layout.lua`; `layout.insert` puts an item after the one that edits a path, never by a name shown) |
 | `live(tg, path, v)` | sets one of `live` |
