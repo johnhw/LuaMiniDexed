@@ -1,7 +1,6 @@
 # The core `pad`
 
 Long, soft waves made from the harmonics of a sound, after Paul Nasca's PADsynth, in stereo.
-**On trial (`draft`): its voices and files may change.**
 
 ```
 SYNTH_CORE=pad qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh

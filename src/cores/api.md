@@ -259,7 +259,7 @@ pitch, tunings, the bend, detune, a note's own pitch and glides; that nothing cl
 the files above.
 
 **To release a core**, take `draft` away, and in the same commit put it in the record of what has been released
-(`luajit tools/released.lua . --write VERSION`; the host test `released` fails until then). From then on the test refuses what
+(`luajit tools/released.lua . --cores`; the host test `released` fails until then). From then on the test refuses what
 would lose something of a file or change its meaning, and says what else a user would notice: another default CC, a factory voice in
 another's place, choices whose places changed.
 

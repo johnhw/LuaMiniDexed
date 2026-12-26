@@ -253,7 +253,7 @@ Cut rather than boost: the output is already near full scale, and a boost may cl
 ### Other synths
 
 A TG is a DX7, but it can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`), soft pads made
-from WAV files of your own (`pad`) or a plain pulse wave (`square`). They are drafts, and not in the releases yet: a kernel that has them
+from WAV files of your own (`pad`) or a plain pulse wave (`square`). They are not in the releases yet: a kernel that has them
 is one to build, with those you name ([src/cores/README.md](../src/cores/README.md)).
 
 With such a kernel **each TG plays the synth you choose for it,** so one performance may have a DX7 bass, SID arpeggios and a pad over them:

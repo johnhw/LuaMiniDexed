@@ -17,7 +17,7 @@
 --
 -- Every synth core that is no draft is in it (src/cores/README.md): the DX7's as above,
 -- another's as "NAME voice", "NAME tg", "NAME cc" and "NAME banks". One whose mark
--- draft is taken away is refused until the record has it: --write, in the same commit.
+-- draft is taken away is refused until the record has it: --cores, in the same commit.
 -- The settings of minidexed.lua are not here: that file is the user's own.
 --
 -- To do a refused thing on purpose, change its line in the record: gone = true for a
@@ -27,6 +27,8 @@
 -- Usage: luajit tools/released.lua REPO                   compare; exit status 1 if refused
 --        luajit tools/released.lua REPO --write VERSION   at a release: the record with
 --                                                         what is new (nothing refused)
+--        luajit tools/released.lua REPO --cores           the cores whose mark draft has just been
+--                                                         taken away put in it, and nothing else
 
 local repo, write, version = arg[1] or ".", arg[2] == "--write", arg[3]
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua;" .. package.path
@@ -221,22 +223,32 @@ if #refused > 0 then
   print("released.lua: files saved with " .. record.version .. " would lose this, or sound different (see its top)")
   os.exit(1)
 end
-if #missing > 0 and not write then
+if #missing > 0 and not write and arg[2] ~= "--cores" then
   print("REFUSED " .. table.concat(missing, ", ") .. ": no draft now, and not in the record: "
-    .. "luajit tools/released.lua . --write VERSION (the release to be), in the same commit")
+    .. "luajit tools/released.lua . --cores, in the same commit")
   os.exit(1)
 end
-if write then
+local function save(as)
+  local out = assert(io.open(Record, "wb"))
+  out:write(record_text(record, as))
+  out:close()
+  print(Record .. ": " .. as)
+end
+if arg[2] == "--cores" then
+  for _, name in ipairs(missing) do
+    for section, rows in pairs(code) do
+      if section:sub(1, #name + 1) == name .. " " then record[section] = rows end
+    end
+  end
+  save(record.version)
+elseif write then
   assert(version, "--write VERSION")
   for _, section in ipairs(sections(record, code)) do
     record[section] = record[section] or {}
     if section:match("cc$") or section:match(" banks$") then record[section] = {} end     -- (as they are now)
     for path, r in pairs(code[section] or {}) do record[section][path] = r end
   end
-  local out = assert(io.open(Record, "wb"))
-  out:write(record_text(record, version))
-  out:close()
-  print(Record .. ": " .. version)
+  save(version)
 else
   print(("released: nothing of %s is lost (%d new or wider)"):format(record.version, #said))
 end

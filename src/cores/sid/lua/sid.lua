@@ -6,7 +6,7 @@
 local Waves = { "off", "triangle", "saw", "tri_saw", "pulse", "tri_pulse", "saw_pulse", "tri_saw_pulse", "noise" }
 
 return {
-  name = "sid", label = "SID", draft = true, name_size = 16,
+  name = "sid", label = "SID", name_size = 16,
   uses = { "pitch_bend", "portamento", "mono", "detune", "tuning", "sustain", "sostenuto", "hold",
     "note_gain", "note_pitch" },
   controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },

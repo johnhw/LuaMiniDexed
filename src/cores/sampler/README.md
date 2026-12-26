@@ -1,7 +1,7 @@
 # The core `sampler`
 
 Soundfonts (`.sf2`), by TinySoundFont (Bernhard Schelling) with five patches of ours
-([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). In stereo. **On trial (`draft`): its voices and files may change.**
+([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). In stereo.
 
 ```
 SYNTH_CORE=sampler qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh

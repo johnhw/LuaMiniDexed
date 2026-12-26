@@ -1,7 +1,7 @@
 # The core `sid`
 
 The C64's sound chip, by reSID 0.16 (Dag Lem) with three patches of ours
-([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). **On trial (`draft`): its voices and files may change.**
+([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)).
 
 ```
 SYNTH_CORE=sid qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh

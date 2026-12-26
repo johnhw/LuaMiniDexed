@@ -89,9 +89,8 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 
 A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
-- **By ear, before the pad, the SID and the sampler lose their `draft`:** the voices whose own LFOs and sweeps became routes on 26 December 2026. They are as loud as before, but the LFO is another in each note now, where the SID's and the sampler's was one for the TG;
-  and tremolo goes up as well as down.
-- **Which synths the releases have:** the DX7 alone, until the others are no drafts. All five fit into one kernel (5.9 of the 6.3 MB there may be, on a Pi 3 and 4).
+- **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
+  All five fit into one kernel (5.9 of the 6.3 MB there may be, on a Pi 3 and 4). To do before a release has them: build it for every Pi, and measure on one that is no 4.
 
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 
