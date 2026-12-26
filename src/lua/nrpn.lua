@@ -1,5 +1,6 @@
 -- nrpn.lua: registered and non-registered parameters (RPN, NRPN): a parameter chosen by number with two
--- CCs, then its value with others, on a channel.
+-- CCs, then its value with others, on a channel. Each input (a device, and a cable of it) has its own: two
+-- controllers on one channel do not choose for each other.
 --
 --   CC 101, 100   an RPN: its number's high and low 7 bits; 99, 98   an NRPN
 --   CC 6, 38      its value: the high 7 bits, and the low 7 of a controller that has them
@@ -16,13 +17,15 @@
 -- A CC that is learnt (learn.lua) or in midi.cc is that and nothing else; the value's four are taken only while
 -- a parameter that is known here is chosen.
 --
---   nrpn.cc(ch, cc, v)     from midi.lua (ch 1-16): nil if it is not one of these; true, if it is and there
+--   nrpn.from(device, cable)   what an input has chosen, for the three below; left out, a script's
+--   nrpn.cc(ch, cc, v, from)   from midi.lua (ch 1-16): nil if it is not one of these; true, if it is and there
 --                          is nothing to set; else a parameter { any, set } and its value:
 --                          set(value), if any (once, for a channel a TG listens to), else set(tg, value)
 --                          for each TG of the channel
---   nrpn.takes(ch, cc)     whether it would take that CC now
---   nrpn.chosen(ch)        the parameter chosen on ch, as a text to show ("NRPN 1:20"), or nil
---   nrpn.reset([ch])       none is chosen (Reset All Controllers, System Reset)
+--   nrpn.takes(ch, cc, from)   whether it would take that CC now
+--   nrpn.chosen(ch, from)  the parameter chosen on ch, as a text to show ("NRPN 1:20"), or nil
+--   nrpn.reset([ch [, device]])   none is chosen: on ch, or all; by the device (Reset All Controllers), or by any
+--                          (System Reset)
 --   nrpn.number(key)       "1:20" or 148 as a number, 0-16383; nil if it is neither
 --   nrpn.configure(cfg)    midi.nrpn
 
@@ -50,7 +53,7 @@ M.Registered = {
 
 local map = {}                          -- [an NRPN's number] = a parameter, below
 local bound = {}                        -- [an RPN's row] = the same
-local chosen = {}                       -- [ch] = { rpn (true: an RPN), high = { [false], [true] }, low = {...},
+local inputs = {}                       -- [device][cable][ch] = { rpn (true: an RPN), high = { [false], [true] }, low = {...},
         -- msb, lsb (the value's, nil until they come) }
 
 -- What to do with target t: { t, any, value = fn(high, low), set = fn(tg, v) or fn(v), step = fn(tg, up) or
@@ -111,12 +114,35 @@ function M.number(key)
   if type(key) == "number" and key % 1 == 0 and key >= 0 and key < None then return key end
 end
 
-function M.reset(ch)
+local function rest(from, ch)
   for c = ch or 1, ch or 16 do
-    chosen[c] = { rpn = true, high = { [true] = 127, [false] = 127 }, low = { [true] = 127, [false] = 127 } }
+    from[c] = { rpn = true, high = { [true] = 127, [false] = 127 }, low = { [true] = 127, [false] = 127 } }
   end
 end
-M.reset()
+
+function M.from(device, cable)
+  device, cable = device or "script", cable or 0
+  local cables = inputs[device]
+  if not cables then
+    cables = {}
+    inputs[device] = cables
+  end
+  local from = cables[cable]
+  if not from then
+    from = {}
+    rest(from)
+    cables[cable] = from
+  end
+  return from
+end
+
+function M.reset(ch, device)
+  for name, cables in pairs(inputs) do
+    if device == nil or name == device then
+      for _, from in pairs(cables) do rest(from, ch) end
+    end
+  end
+end
 
 local function current(c)
   local n = c.high[c.rpn] * 128 + c.low[c.rpn]
@@ -130,12 +156,12 @@ local function current(c)
   return row and bound[row] or nil
 end
 
-function M.takes(ch, cc)
-  return Selects[cc] or Values[cc] and current(chosen[ch]) ~= nil or false
+function M.takes(ch, cc, from)
+  return Selects[cc] or Values[cc] and current((from or M.from())[ch]) ~= nil or false
 end
 
-function M.chosen(ch)
-  local c = chosen[ch]
+function M.chosen(ch, from)
+  local c = (from or M.from())[ch]
   local high, low = c.high[c.rpn], c.low[c.rpn]
   if high == 127 and low == 127 then return nil end
   return ("%s %d:%d"):format(c.rpn and "RPN" or "NRPN", high, low)
@@ -146,8 +172,8 @@ local stepped                           -- the parameter it is of
 steps[true].set = function(up) stepped.step(up) end
 steps[false].set = function(tg, up) stepped.step(tg, up) end
 
-function M.cc(ch, cc, v)
-  local c = chosen[ch]
+function M.cc(ch, cc, v, from)
+  local c = (from or M.from())[ch]
   if Selects[cc] then
     c.rpn = cc >= RLow
     local part = (cc == RHigh or cc == NHigh) and c.high or c.low

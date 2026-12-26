@@ -352,14 +352,14 @@ M.SelectChannelCCs = {
 }
 
 -- Synth-wide handling, before the TGs. Returns true if the message was
--- used up (no TG gets it).
-local function global(kind, ch, data, n)
+-- used up (no TG gets it). from: what its input has chosen (nrpn.from), a CC's
+local function global(kind, ch, data, n, from)
   local d1, d2 = data[1], data[2]
   local perf = performance.select_channel()
   if kind == ControlChange then
     if n < 3 then return false end
     -- a CC learnt (learn.lua) moves its parameter, and no TG gets it
-    if learn.cc(ch, d1, d2) then return true end
+    if learn.cc(ch, d1, d2, from) then return true end
     local fn = M.SelectChannelCCs[d1]
     if fn and matches(perf, ch) then
       fn(d2)
@@ -590,7 +590,8 @@ local function base(device, data, n, cable)
     end
   end
 
-  if global(kind, ch, data, n) then return end
+  local from = kind == ControlChange and nrpn.from(device, cable) or nil
+  if global(kind, ch, data, n, from) then return end
 
   if status == SysEx then
     return tg_sysex(data, n, device, cable)
@@ -599,7 +600,7 @@ local function base(device, data, n, cable)
   local any_device = device == "script"
   local param, value
   if kind == ControlChange and n >= 3 and not M.cc[data[1]] and not M.cc_any[data[1]] then
-    param, value = nrpn.cc(ch, data[1], data[2])        -- (an RPN's or an NRPN's: nrpn.lua)
+    param, value = nrpn.cc(ch, data[1], data[2], from)  -- (an RPN's or an NRPN's: nrpn.lua)
     if param == true then return end
   end
   local checked = false
@@ -743,7 +744,7 @@ local function panic(device, data, n)
   if status == SystemReset or data[1] == 121 then
     local ch = status ~= SystemReset and band(status, 15) + 1 or nil
     modmatrix.rest(ch)
-    nrpn.reset(ch)
+    nrpn.reset(ch, ch and device)
   end
   if status == SystemReset then
     local now = tonumber(md_clock_us())

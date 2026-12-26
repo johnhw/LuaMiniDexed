@@ -4,7 +4,8 @@
 -- the channel only; no parameter chosen (127:127, Reset All Controllers); the numbers in
 -- either order; the high bits alone, or with the low; steps up and down; the map
 -- (midi.nrpn): a TG setting, a TG's own, every TG's, a voice parameter, an effect's, a switch; wrong
--- entries; a CC that midi.cc has, or that is learnt, stays that; not learnt while they are a parameter's.
+-- entries; a CC that midi.cc has, or that is learnt, stays that; not learnt while they are a parameter's;
+-- two inputs on one channel.
 -- All put back.
 
 local config = require "config"
@@ -61,9 +62,9 @@ function M.run(log)
   check(synth.get(2, "detune") == -25, "and down")
   cc(7, 100, 2, 6, 67)
   check(synth.get(2, "note_shift") == 3 and synth.get(2, "detune") == -25, "coarse tuning")
-  check(nrpn.chosen(7) == "RPN 0:2" and nrpn.chosen(9) == nil, "which is chosen")
+  check(nrpn.chosen(7, nrpn.from("virtual")) == "RPN 0:2" and nrpn.chosen(9) == nil, "which is chosen")
   cc(7, 101, 127, 100, 127, 6, 10)
-  check(synth.get(2, "note_shift") == 3 and nrpn.chosen(7) == nil, "none chosen: nothing")
+  check(synth.get(2, "note_shift") == 3 and nrpn.chosen(7, nrpn.from("virtual")) == nil, "none chosen: nothing")
   cc(7, 101, 0, 100, 2, 121, 0, 6, 70)
   check(synth.get(2, "note_shift") == 3, "Reset All Controllers: none chosen")
   cc(7, 101, 5, 100, 5, 6, 1)
@@ -101,6 +102,37 @@ function M.run(log)
         and not nrpn.number(16383) and not nrpn.number(1.5), "the keys")
   check(not config.set("midi.nrpn", { ["1:200"] = "cutoff" }) and not config.set("midi.nrpn", { ["1:2"] = "action:down" }), "refused")
   check(require("fault").problem_count == before, "no problems")
+
+  -- two inputs on one channel, and two cables of one: each its own choice, and its own low bits
+  local function from(device, ...)
+    local t = { ... }
+    for i = 1, #t, 2 do midi.input(device, 0xB0 + 6, t[i], t[i + 1]) end
+  end
+  synth.set(1, "note_shift", 0)
+  from("virtual", 101, 0, 100, 0)
+  from("other", 101, 0, 100, 2)
+  from("virtual", 6, 7)
+  check(synth.get(1, "pitch_bend.range") == 7 and synth.get(1, "note_shift") == 0, "another input chooses for itself",
+        synth.get(1, "note_shift"))
+  from("other", 6, 67)
+  check(synth.get(1, "pitch_bend.range") == 7 and synth.get(1, "note_shift") == 3, "and moves what it chose")
+  from("other", 101, 127, 100, 127)
+  from("virtual", 6, 4)
+  from("other", 6, 9)
+  check(synth.get(1, "pitch_bend.range") == 4, "one has chosen none: the other goes on", synth.get(1, "pitch_bend.range"))
+  from("virtual", 101, 0, 100, 1, 6, 64, 38, 0)
+  from("other", 101, 0, 100, 1, 38, 127)
+  from("virtual", 6, 80)
+  check(synth.get(1, "detune") == 25, "the low bits are each input's", synth.get(1, "detune"))
+  local a, b = nrpn.from("virtual", 0), nrpn.from("virtual", 1)
+  nrpn.cc(7, 100, 2, a) nrpn.cc(7, 101, 0, a)
+  check(a ~= b and nrpn.chosen(7, a) == "RPN 0:2" and nrpn.chosen(7, b) == nil, "a cable its own")
+  nrpn.reset(7, "other")
+  check(nrpn.chosen(7, a) == "RPN 0:2" and nrpn.chosen(7, nrpn.from("other")) == nil, "Reset All Controllers: its sender's")
+  nrpn.reset()
+  check(nrpn.chosen(7, a) == nil, "a System Reset: all")
+  synth.set(1, "pitch_bend.range", 11)
+  cc(7, 101, 0, 100, 0)
 
   -- midi.cc and MIDI learn go first
   local own = {}

@@ -15,7 +15,7 @@
 --                          learn mode: every parameter the menus show is
 --                          armed in turn, until it is turned off
 --   learn.listening()      a control moved now would be learnt
---   learn.cc(ch, cc, v)    from midi.lua (ch 1-16), before the TGs: true if
+--   learn.cc(ch, cc, v, from)   from midi.lua (ch 1-16; from: nrpn.lua's), before the TGs: true if
 --                          the CC was learnt (it moves its parameter, and
 --                          no TG gets it) or is being learnt
 --   learn.tick()           from the main loop: ends a learning that is due
@@ -290,13 +290,13 @@ local function move(e, v)
   synth.parameter_changed()   -- (synth requires this module)
 end
 
-function M.cc(ch, cc, value)
+function M.cc(ch, cc, value, from)
   if cc >= 120 then return false end    -- (the channel mode messages)
   local key = ch * 128 + cc
   if capture and now() >= capture.due then M.settle() end
-  if M.listening() and nrpn.takes(ch, cc) then
+  if M.listening() and nrpn.takes(ch, cc, from) then
     -- (a CC of an RPN's or NRPN's is many controls: learnt, each would move it)
-    if capture == nil and cc == 6 then log("%s on channel %d is not learnt: midi.nrpn has what NRPNs move", nrpn.chosen(ch), ch) end
+    if capture == nil and cc == 6 then log("%s on channel %d is not learnt: midi.nrpn has what NRPNs move", nrpn.chosen(ch, from), ch) end
     return false
   end
   if M.listening() and (armed or not menu_control(cc)) then
