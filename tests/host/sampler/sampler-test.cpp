@@ -6,6 +6,7 @@
 #include "tsfsynth.h"		// (to look inside)
 #include "font.h"
 #include "tonegenerator.h"
+#include "../cores/givenup.h"
 #include "tgparam.h"
 #include "arena.h"
 #include <math.h>
@@ -444,5 +445,14 @@ int main (int argc, char **argv)
 	}
 	Check (rArena.GetFree () == nFree && rArena.IsSound () && ff_open_files == 0, "damaged files: none did harm; played", nPlayed);
 	printf ("%d failed\n", s_nFailed);
+
+	GivenUp ([]
+	{
+		CToneGenerator *p = new CToneGenerator (32, 48000);
+		p->SetVoiceParam (ParamProgram, 48);
+		p->SetVoiceParam (ParamRelease, -99);
+		p->SetVoiceParam (ParamCutoff, -40);
+		return p;
+	}, true, Check);
 	return s_nFailed != 0;
 }

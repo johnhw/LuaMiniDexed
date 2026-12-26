@@ -2,7 +2,7 @@ diff --git a/src/sid.cc b/src/sid.cc
 index 4c5632f..d9aa2a4 100644
 --- a/src/sid.cc
 +++ b/src/sid.cc
-@@ -1163,3 +1163,29 @@ void SID::settle()
+@@ -1163,3 +1163,32 @@ void SID::settle()
    s2 = -Vi;
    s_lp = s_hp = (Vnf + (filter.hp_bp_lp & 1 ? s2 : 0))*filter.vol/one_voice;
  }
@@ -16,6 +16,9 @@ index 4c5632f..d9aa2a4 100644
 +  for (int i = 0; i < 3; i++) {
 +    voice[i].envelope.rate_counter = 0;
 +    voice[i].envelope.exponential_counter = 0;
++    // (an attack from the top would wrap round to 0: a click)
++    if (voice[i].envelope.envelope_counter == 0xff)
++      voice[i].envelope.envelope_counter = 0xfe;
 +    if (phase) {
 +      voice[i].wave.accumulator = 0;
 +      voice[i].wave.shift_register = 0x7ffff8;

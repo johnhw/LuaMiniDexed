@@ -54,9 +54,7 @@ public:
 	// (always made at twice the rate; and only one engine type)
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
-	~CToneGenerator (void);
 
-	bool Render (float *pBuffer, unsigned nFrames);
 	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
@@ -65,15 +63,14 @@ public:
 	static bool IsWaveUsed (const CWave *pWave);
 	static void ClearWaves (void);
 
-private:
-	friend CTGBase<CToneGenerator, 64, ParamCount>;
-	friend CTGNotes<CToneGenerator, 64, ParamCount, 32>;
+	// What the base calls, under the lock
 	void OnVoiceParam (unsigned n, float fValue);
+	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
-	void ReleaseNote (unsigned i);
-	void StopNote (unsigned i);
-	float GetLevel (unsigned i);
+	void ReleaseNote (unsigned i)	{ m_Pad[i].bReleased = true; }
+	float GetLevel (unsigned i) const;
 
+private:
 	enum { EnvLevel, EnvFilter, EnvPitch, Envs };
 	struct TEnv { float f = 0; bool bAttack = false; };
 	// What an envelope's four parameters come to, a block
@@ -101,7 +98,6 @@ private:
 		bool bFilter;			// they are of the filter that is there
 	};
 
-	bool Sounds (unsigned i) const	{ return (m_nSounds >> i & 1) != 0; }
 	void UpdateTimes (unsigned nEnv);
 	float MoveEnv (TEnv &rEnv, const TTimes &rTimes, bool bReleased);
 	void SetPhases (TSource &rSource);
@@ -118,15 +114,10 @@ private:
 	const CWave *m_pWave;
 	TTimes m_Times[Envs];
 	TPad m_Pad[MaxVoices];
-	uint32_t m_nSounds = 0;			// which of them sound, their note's own or fading
 	float m_fLFO = 0;			// its phase, 0 to 1
 	uint32_t m_nRandom;
 	float m_fMidNow = 1, m_fSideNow = 1;	// as last rendered
-	unsigned m_nQuiet = 0;			// blocks with no note
 	CHalfBand m_Down[2];
-
-	static const unsigned MaxTGs = 32;
-	static CToneGenerator *s_pTG[MaxTGs];
 };
 
 #endif

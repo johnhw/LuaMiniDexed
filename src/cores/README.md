@@ -126,17 +126,29 @@ them; the DX7 has all (`dexed/lua/dx7.lua`):
 
 ### `CToneGenerator`
 
-**A synth whose notes sound each by itself** derives from
-`CTGNotes<CToneGenerator, BlockFrames, VoiceParams, MaxVoices>` (`audio/tgnotes.h`), as `square` and `sid`
-do. It has which note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the
-controllers, and all that the host asks about notes. The core writes `Render`, `OnVoiceParam`, and
-`StartNote`, `ReleaseNote`, `StopNote` and `GetLevel`. One that makes its sound at twice the rate has
-`audio/halfband.h` to come down.
+**Derive from `CTGNotes<CToneGenerator, BlockFrames, VoiceParams, MaxVoices>`** (`audio/tgnotes.h`), as all here but the
+DX7's do, also if the notes share one sound (an organ's wheels: they are then what `RenderBlock` adds up). It has which
+note a key takes, the pedals, mono, glides, bend, tunings, each note's gain and pitch, the controllers, the frame
+of `Render`, and all that the host asks about notes. The core has these, public, called under the lock:
 
-**Any other** derives from what that has below it, `CTGBase<CToneGenerator, BlockFrames, VoiceParams>` (`audio/tgbase.h`), which queues the
+| Member | What it does |
+|---|---|
+| `OnVoiceParam (n, value)` | below |
+| `RenderBlock (out, stride, frames)` | adds a block, `BlockFrames` long at the most, to `out`, which is silent; the right side of a stereo core at `out + stride`. It goes through the notes, i from 0 to `MaxVoices`, with `IsOn (i)`, and says `End (i)` once one is silent |
+| `StartNote (i, idle)` | note i starts; `idle` false: it still sounds, and goes on from there |
+| `GetLevel (i)` | how loud it is now, 1 the most |
+| `ReleaseNote (i)`, `StopNote (i)` | if it is to know that a note is let go, or given up |
+
+As it renders it reads what a note is, `m_Note[i]`: `uchKey`, `uchVelocity`, `State` (`NoteReleased`: let go), and `fGain`, **to which it ramps the note over
+the block**: then nothing clicks, as a note given up (a panic, fewer voices) has a gain of 0 for one block more, and is ended. `NotePitch (i, SharedPitch (),
+frames)` is its pitch in semitones with all that moves it, `Hz ()` that in Hz, `Sourced (SourcePitch)` what the wheel, foot, breath and pressure ask of `controllers`, 0 to 1,
+`IsQuiet (blocks)` true once nothing has sounded for so long. `ForEach (fn)` goes through every TG there is, for a native: which has this file?
+One that makes its sound at twice the rate has `audio/halfband.h` to come down.
+
+**Only a synth that has all of this already** (the DX7's) derives from what is below it, `CTGBase<CToneGenerator, BlockFrames, VoiceParams>` (`audio/tgbase.h`), which queues the
 notes and controls, puts each at its place in the chunk, has the lock, `m_SpinLock`, and keeps the
 voice's parameters. It also has every member that a core may leave out, doing nothing. The
-compiler says what is missing; `square/tonegenerator.h` has all of it. What it cannot say:
+compiler says what is missing. What it cannot say (`CTGNotes` has done those from `OnKeyDown` to `GetVoiceCount`):
 
 | Member | What the host counts on |
 |---|---|
@@ -145,7 +157,7 @@ compiler says what is missing; `square/tonegenerator.h` has all of it. What it c
 | `Channels` | 1 if it is not there; 2: the TG is stereo, and `Render`'s buffer has `frames` of the left, then `frames` of the right. The TG's pan is then the balance of the two; an output that is one TG's alone (8 channels, the Pi 1) has their mean |
 | `VoiceParamName[]` | the names of the voice's parameters, as `core.lua` has them, in the class's own order. `OnVoiceParam` gives that place. Nothing else of `core.lua` is written in C++ |
 | `OnVoiceParam (n, value)` | parameter `n` sounds at this value from now: a voice loaded, an edit, or a curve on its way. Under the lock. A choice is its place in the list from 0, a switch 0 or 1. The value is a number, but **keep it to what is safe**: a file's or a curve's may be past any range |
-| `OnKeyDown (key, velocity, gain)`, `OnKeyUp`, `OnControl` | called under the lock, on core 0 or a rendering core, and never from both at once. The gain, 0 to 1, is the note's from its first sample (a soft layer's), and `SetNoteGain` multiplies it: a core that cannot leaves it out, and `note_gain` out of its `uses`. Panic (0) is silence at once, and the pedals up; notes off (0) lets every key go |
+| `OnKeyDown (key, velocity, gain)`, `OnKeyUp`, `OnControl` | called under the lock, on core 0 or a rendering core, and never from both at once. The gain, 0 to 1, is the note's from its first sample (a soft layer's), and `SetNoteGain` multiplies it: a core that cannot leaves it out, and `note_gain` out of its `uses`. Panic (0) is silence, within a block, and the pedals up; notes off (0) lets every key go |
 | `Render (buffer, frames)` | on any audio core. Take the lock, call `Take ()`, then `RenderEvents ()`, whose parts are whole blocks. Mono, full scale 1.0. True: something is left for `FinishChunk`, or `FinishFour`, which takes four TGs at once (the DX7's compressors gain by it) |
 | `ApplyParam (n, values)` | parameter `n` of `core/tgparam.h` has changed; `values` has them all. From core 0, or from an audio core when a curve moves it. Leave out what the synth cannot do. The host keeps volume, pan, sends, delay and polyphony |
 | `SetGain` | volume and expression together. Ramp it, or a fader clicks |

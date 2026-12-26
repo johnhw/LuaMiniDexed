@@ -68,8 +68,6 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 	"lfo.rate", "lfo.pitch", "lfo.level", "lfo.cutoff",
 };
 
-CToneGenerator *CToneGenerator::s_pTG[MaxTGs];
-
 CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling,
 				unsigned nTG, unsigned nType)
 :	CTGNotes (nMaxNotes, nSampleRate),
@@ -77,7 +75,6 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 {
 	CWave::SetRate (2.0f * nSampleRate);
 	m_pWave = CWave::Get (0);
-	if (nTG < MaxTGs) s_pTG[nTG] = this;
 	float Any[ParamCount] = { 0 };			// (until Lua gives it a voice)
 	Any[ParamWidth] = 100, Any[ParamVelocity] = 50, Any[ParamAttack] = 40, Any[ParamSustain] = 99, Any[ParamRelease] = 55;
 	Any[ParamCutoff] = 135, Any[ParamLFORate] = 5;
@@ -85,36 +82,30 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	LoadVoiceParams (Any);
 }
 
-CToneGenerator::~CToneGenerator (void)
-{
-	for (CToneGenerator *&rpTG : s_pTG) if (rpTG == this) rpTG = 0;
-}
-
 bool CToneGenerator::IsWaveUsed (const CWave *pWave)
 {
 	bool bUsed = false;
-	for (CToneGenerator *pTG : s_pTG)
+	ForEach ([&] (CToneGenerator &rTG)
 	{
-		if (pTG != 0) pTG->Locked ([&]
+		rTG.Locked ([&]
 		{
-			if (pTG->m_pWave == pWave) bUsed = true;
+			if (rTG.m_pWave == pWave) bUsed = true;
 			for (unsigned i = 0; i < MaxVoices; i++)
 			{
-				if (pTG->Sounds (i) && (pTG->m_Pad[i].Source[0].pWave == pWave || pTG->m_Pad[i].Source[1].pWave == pWave)) bUsed = true;
+				if (rTG.IsOn (i) && (rTG.m_Pad[i].Source[0].pWave == pWave || rTG.m_Pad[i].Source[1].pWave == pWave)) bUsed = true;
 			}
 		});
-	}
+	});
 	return bUsed;
 }
 
 void CToneGenerator::ClearWaves (void)
 {
-	for (CToneGenerator *pTG : s_pTG)
+	ForEach ([] (CToneGenerator &rTG)
 	{
-		if (pTG == 0) continue;
-		pTG->ClearSound ();
-		pTG->SetVoiceParam (ParamWave, 0);
-	}
+		rTG.ClearSound ();
+		rTG.SetVoiceParam (ParamWave, 0);
+	});
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
@@ -170,13 +161,11 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	const float f = m_Note[i].uchVelocity * (1.0f / 127.0f);
 	rPad.fVelocity = f;
 	rPad.bReleased = false;
-	if (!Sounds (i))
+	if (bIdle)
 	{
-		m_nSounds |= 1u << i;
 		rPad.Source[0].pWave = rPad.Source[1].pWave = 0;
 		rPad.fFade = 1;
 		rPad.fGainNow = 0;
-		rPad.fPitch = 60;		// (it may be stopped before it is rendered)
 		rPad.bFilter = false;
 		SetPhases (rPad.Source[0]);
 		rPad.fLFO = rPad.Source[0].nPhase[0] * (1.0f / 4294967296.0f);
@@ -185,28 +174,18 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	for (TEnv &rEnv : rPad.Env) rEnv.bAttack = true;	// (from where they are)
 }
 
-void CToneGenerator::ReleaseNote (unsigned i)	{ m_Pad[i].bReleased = true; }
-
-// (it fades over a block, not a click: RenderNote)
-void CToneGenerator::StopNote (unsigned i)
-{
-	for (TEnv &rEnv : m_Pad[i].Env) rEnv.f = 0;
-	m_Pad[i].bReleased = true;
-}
-
 void CToneGenerator::ClearSound (void)
 {
 	Locked ([&]
 	{
-		m_nSounds = 0;
 		for (unsigned i = 0; i < MaxVoices; i++) End (i);
 		for (CHalfBand &rDown : m_Down) rDown.Clear ();
 	});
 }
 
-float CToneGenerator::GetLevel (unsigned i)
+float CToneGenerator::GetLevel (unsigned i) const
 {
-	return Sounds (i) ? m_Pad[i].fGainNow * (1.0f / NoteLevel) : 0;
+	return m_Pad[i].fGainNow * (1.0f / NoteLevel);
 }
 
 // nFrames of a table at a pitch, both sides; between its samples a cubic B-spline of the four nearest.
@@ -336,18 +315,14 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 {
 	TPad &rPad = m_Pad[i];
 	const TNote &rNote = m_Note[i];
-	const bool bOn = IsOn (i);			// (else it was stopped, and fades over this block)
 	float Env[Envs];
 	for (unsigned n = 0; n < Envs; n++) Env[n] = MoveEnv (rPad.Env[n], m_Times[n], rPad.bReleased);
 	float fPhase = m_fLFO + rPad.fLFO;
 	fPhase -= floorf (fPhase);
 	const float fLFO = 4 * fabsf (fPhase - 0.5f) - 1;
-	if (bOn)
-	{
-		rPad.fPitch =   NotePitch (i, fShared, nFrames / 2)
-			      + fLFO * (Param (ParamLFOPitch, 0, 1200) * 0.01f + Sourced (SourcePitch) * WheelSemitones)
-			      + Env[EnvPitch] * Param (ParamPitchDepth, -48, 48);
-	}
+	rPad.fPitch =   NotePitch (i, fShared, nFrames / 2)
+		      + fLFO * (Param (ParamLFOPitch, 0, 1200) * 0.01f + Sourced (SourcePitch) * WheelSemitones)
+		      + Env[EnvPitch] * Param (ParamPitchDepth, -48, 48);
 	const float fHz = Hz (rPad.fPitch < -40 ? -40 : rPad.fPitch > 150 ? 150 : rPad.fPitch);
 
 	// Another wave, or its table for another pitch: from the one to the other
@@ -394,13 +369,9 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 		+ (rPad.fVelocity - 1) * Param (ParamFilterVelocity, 0, 99) * (72.0f / 99.0f)
 		+ fLFO * Param (ParamLFOCutoff, 0, 120) + Sourced (SourceEGBias) * WheelCutoff);
 
-	float fGain = 0;
-	if (bOn)
-	{
-		const float fVelocity = powf (rPad.fVelocity, Param (ParamVelocity, 0, 99) * (2.0f / 99.0f));
-		const float fTremolo = 1.0f - 0.5f * (1.0f - fLFO) * Param (ParamLFOLevel, 0, 99) * (1.0f / 99.0f);
-		fGain = NoteLevel * Env[EnvLevel] * fVelocity * fTremolo * rNote.fGain;
-	}
+	const float fVelocity = powf (rPad.fVelocity, Param (ParamVelocity, 0, 99) * (2.0f / 99.0f));
+	const float fTremolo = 1.0f - 0.5f * (1.0f - fLFO) * Param (ParamLFOLevel, 0, 99) * (1.0f / 99.0f);
+	const float fGain = NoteLevel * Env[EnvLevel] * fVelocity * fTremolo * rNote.fGain;
 	const float fStep = (fGain - rPad.fGainNow) * (1.0f / 32768.0f) / nFrames;
 	float f = rPad.fGainNow * (1.0f / 32768.0f);
 	for (unsigned k = 0; k < nFrames; k++)
@@ -409,63 +380,39 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 		pWork[k] += Sound[k] * f;
 	}
 	rPad.fGainNow = fGain;
-	if (!bOn) m_nSounds &= ~(1u << i);
-	else if (!rPad.Env[EnvLevel].bAttack && Env[EnvLevel] < Silent)	// (let go, or it has died away)
-	{
-		m_nSounds &= ~(1u << i);
-		End (i);
-	}
+	if (!rPad.Env[EnvLevel].bAttack && Env[EnvLevel] < Silent) End (i);	// (let go, or it has died away)
 }
 
-bool CToneGenerator::Render (float *pBuffer, unsigned nFrames)
+void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 {
-	m_SpinLock.Acquire ();
-	Take ();
-	RenderEvents (nFrames, [&] (unsigned nPos, unsigned nCount)
+	m_fLFO += Param (ParamLFORate, 0, 100) * n / m_fSampleRate;
+	m_fLFO -= floorf (m_fLFO);
+
+	if (IsQuiet (16)) return;		// (what the filters down still had is out)
+
+	const float fShared = SharedPitch () + Param (ParamCoarse, -48, 48) + Param (ParamFine, -100, 100) * 0.01f;
+	V2 Work[2 * BlockFrames];
+	memset (Work, 0, sizeof Work);
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, Work, 2 * n, fShared);
+
+	// The width. The sides have nothing in common: as loud, whatever it is
+	const float fGain = powf (10.0f, Param (ParamLevel, -96, 24) * 0.05f);
+	const float fWidth = Param (ParamWidth, 0, 100) * 0.01f;
+	const float fSide = 0.5f * fWidth * fGain, fMid = 0.5f * sqrtf (2 - fWidth * fWidth) * fGain;
+	const float fSideStep = (fSide - m_fSideNow) / (2 * n), fMidStep = (fMid - m_fMidNow) / (2 * n);
+	float Left[2 * BlockFrames], Right[2 * BlockFrames];
+	for (unsigned k = 0; k < 2 * n; k++)
 	{
-		for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += BlockFrames)
-		{
-			const unsigned n = nEnd - nPos < BlockFrames ? nEnd - nPos : BlockFrames;
-			float *pLeft = pBuffer + nPos, *pRight = pLeft + nFrames;
-			m_fLFO += Param (ParamLFORate, 0, 100) * n / m_fSampleRate;
-			m_fLFO -= floorf (m_fLFO);
-
-			if (m_nSounds == 0 && ++m_nQuiet > 16)	// (what the filters down still had is out)
-			{
-				memset (pLeft, 0, n * sizeof *pLeft);
-				memset (pRight, 0, n * sizeof *pRight);
-				continue;
-			}
-			if (m_nSounds != 0) m_nQuiet = 0;
-
-			const float fShared = SharedPitch () + Param (ParamCoarse, -48, 48) + Param (ParamFine, -100, 100) * 0.01f;
-			V2 Work[2 * BlockFrames];
-			memset (Work, 0, sizeof Work);
-			for (unsigned i = 0; i < MaxVoices; i++) if (Sounds (i)) RenderNote (i, Work, 2 * n, fShared);
-
-			// The width. The sides have nothing in common: as loud, whatever it is
-			const float fGain = powf (10.0f, Param (ParamLevel, -96, 24) * 0.05f);
-			const float fWidth = Param (ParamWidth, 0, 100) * 0.01f;
-			const float fSide = 0.5f * fWidth * fGain, fMid = 0.5f * sqrtf (2 - fWidth * fWidth) * fGain;
-			const float fSideStep = (fSide - m_fSideNow) / (2 * n), fMidStep = (fMid - m_fMidNow) / (2 * n);
-			float Left[2 * BlockFrames], Right[2 * BlockFrames];
-			for (unsigned k = 0; k < 2 * n; k++)
-			{
-				m_fSideNow += fSideStep;
-				m_fMidNow += fMidStep;
-				const float m = (Work[k][0] + Work[k][1]) * m_fMidNow, s = (Work[k][0] - Work[k][1]) * m_fSideNow;
-				Left[k] = m + s;
-				Right[k] = m - s;
-			}
-			m_fSideNow = fSide;
-			m_fMidNow = fMid;
-			m_Down[0].Process (Left, pLeft, n);
-			m_Down[1].Process (Right, pRight, n);
-		}
-	});
-	m_SpinLock.Release ();
-	ApplyGain (pBuffer, nFrames);
-	return false;
+		m_fSideNow += fSideStep;
+		m_fMidNow += fMidStep;
+		const float m = (Work[k][0] + Work[k][1]) * m_fMidNow, s = (Work[k][0] - Work[k][1]) * m_fSideNow;
+		Left[k] = m + s;
+		Right[k] = m - s;
+	}
+	m_fSideNow = fSide;
+	m_fMidNow = fMid;
+	m_Down[0].Process (Left, pOut, n);
+	m_Down[1].Process (Right, pOut + nStride, n);
 }
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)

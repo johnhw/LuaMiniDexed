@@ -69,6 +69,12 @@ public:
 			Apply (n);
 		});
 	}
+	// Core 0: every TG there is, whatever their number: which of them has a file, say
+	template <typename F> static void ForEach (F Do)
+	{
+		for (CTGBase *p = s_pFirst; p != 0; p = p->m_pNext) Do (*static_cast<TCore *> (p));
+	}
+
 	float GetVoiceParam (unsigned n, bool bMoved = false) const
 	{
 		return n < nVoiceParams ? bMoved ? m_Param[n].Now () : m_Param[n].fSet : 0.0f;
@@ -98,7 +104,20 @@ public:
 		return 0;
 	}
 
+protected:
+	CTGBase (void) : m_pNext (s_pFirst)	{ s_pFirst = this; }
+	~CTGBase (void)
+	{
+		CTGBase **pp = &s_pFirst;
+		while (*pp != this) pp = &(*pp)->m_pNext;
+		*pp = m_pNext;
+	}
+	CTGBase (const CTGBase &) = delete;
+
 private:
+	static CTGBase *s_pFirst;
+	CTGBase *m_pNext;
+
 	void Set (unsigned n, float fValue)
 	{
 		if (!isfinite (fValue)) return;
@@ -114,5 +133,8 @@ private:
 	};
 	TParam m_Param[nVoiceParams > 0 ? nVoiceParams : 1];
 };
+
+template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams>
+CTGBase<TCore, nBlockFrames, nVoiceParams> *CTGBase<TCore, nBlockFrames, nVoiceParams>::s_pFirst = 0;
 
 #endif

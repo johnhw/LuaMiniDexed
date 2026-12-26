@@ -55,7 +55,6 @@ public:
 			unsigned nTG = 0, unsigned nType = 0);
 	~CToneGenerator (void);
 
-	bool Render (float *pBuffer, unsigned nFrames);
 	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
@@ -64,15 +63,15 @@ public:
 	static bool IsFontUsed (const CFont *pFont);
 	static void ClearFonts (void);
 
-private:
-	friend CTGBase<CToneGenerator, 64, ParamCount>;
-	friend CTGNotes<CToneGenerator, 64, ParamCount, 32>;
+	// What the base calls, under the lock
 	void OnVoiceParam (unsigned n, float fValue);
+	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void ReleaseNote (unsigned i);
 	void StopNote (unsigned i);
 	float GetLevel (unsigned i);
 
+private:
 	struct TVoice;
 	const tsf_preset *Preset (void);
 	void StartVoice (TVoice &rVoice, unsigned i, tsf_region *pRegion, int nKey);
@@ -96,9 +95,6 @@ private:
 	float m_fWidthNow = 1;			// as last rendered
 	bool m_bSounds = false;			// a voice is on
 	uint32_t m_nVoiceAge = 0;
-
-	static const unsigned MaxTGs = 32;
-	static CToneGenerator *s_pTG[MaxTGs];
 };
 
 #endif

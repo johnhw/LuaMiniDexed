@@ -2,6 +2,7 @@
 // pedals, mono, fewer voices and a panic
 #include "tonegenerator.h"
 #include "tgparam.h"
+#include "givenup.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -97,7 +98,8 @@ int main (int nArgs, char **)
 	Check (fabsf (s_fHz - 100) < 0.2f, "a tuning: 100 Hz", s_fHz);
 	p->SetTuning (0);
 	p->Control (G::ControlPanic, 0);
-	Check (Play (p, 20) == 0 && Sounding (p) == 0, "a panic is silence at once");
+	Play (p, 2.6f);
+	Check (Play (p, 20) == 0 && Sounding (p) == 0, "a panic is silence, a block on");
 
 	p->Control (G::ControlSustain, 1);
 	p->keydown (60, 100); p->keyup (60);
@@ -154,5 +156,13 @@ int main (int nArgs, char **)
 	Check (fabsf (f / fHalf - 2) < 0.05f, "mono: each key at its own gain", f / fHalf);
 	p->keyup (62); Play (p, 20); f = Play (p, 300);
 	Check (fabsf (f / fHalf - 1) < 0.05f, "and back", f / fHalf);
+
+	GivenUp ([]
+	{
+		CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
+		const float Voice[ParamCount] = { 5, 60, 99, 5, 50 };
+		p->LoadVoiceParams (Voice);
+		return p;
+	}, false, Check);
 	return s_nFailed != 0;
 }

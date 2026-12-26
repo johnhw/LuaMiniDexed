@@ -84,9 +84,17 @@ void CToneGenerator::Write (TChip &rChip, unsigned nRegister, unsigned nValue)
 	rChip.Chip.write (nRegister, nValue);
 }
 
+void CToneGenerator::Reset (TChip &rChip)
+{
+	rChip.Chip.reset ();
+	memset (rChip.Register, 0, sizeof rChip.Register);
+}
+
 void CToneGenerator::StartNote (unsigned i, bool bIdle)
 {
 	TChip &rChip = m_Chip[i];
+	if (bIdle && rChip.bReset) Reset (rChip);
+	rChip.bReset = false;
 	// the gates off, to go on as it is rendered: from where the envelopes are
 	for (unsigned n = 4; n < 21; n += 7) Write (rChip, n, rChip.Register[n] & ~1u);
 	rChip.Chip.restart (bIdle);
@@ -98,17 +106,15 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	}
 }
 
-void CToneGenerator::StopNote (unsigned i)
-{
-	m_Chip[i].Chip.reset ();
-	memset (m_Chip[i].Register, 0, sizeof m_Chip[i].Register);
-}
-
 void CToneGenerator::ClearSound (void)
 {
 	Locked ([&]
 	{
-		for (unsigned i = 0; i < MaxVoices; i++) StopNote (i), End (i);
+		for (unsigned i = 0; i < MaxVoices; i++)
+		{
+			Reset (m_Chip[i]);
+			End (i);
+		}
 		m_Down.Clear ();
 	});
 }
@@ -187,43 +193,24 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 	    && (rChip.Chip.envelope (0) | rChip.Chip.envelope (1) | rChip.Chip.envelope (2)) == 0) End (i);
 }
 
-bool CToneGenerator::Render (float *pBuffer, unsigned nFrames)
+void CToneGenerator::RenderBlock (float *pOut, unsigned, unsigned n)
 {
-	m_SpinLock.Acquire ();
-	Take ();
-	RenderEvents (nFrames, [&] (unsigned nPos, unsigned nCount)
-	{
-		for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += BlockFrames)
-		{
-			const unsigned n = nEnd - nPos < BlockFrames ? nEnd - nPos : BlockFrames;
-			float fRate = m_Param[ParamLFORate];
-			fRate = fRate < 0 ? 0 : fRate > 100 ? 100 : fRate;
-			m_fLFO += fRate * n / m_fSampleRate;
-			m_fLFO -= floorf (m_fLFO);
+	float fRate = m_Param[ParamLFORate];
+	fRate = fRate < 0 ? 0 : fRate > 100 ? 100 : fRate;
+	m_fLFO += fRate * n / m_fSampleRate;
+	m_fLFO -= floorf (m_fLFO);
 
-			unsigned nOn = 0;
-			for (unsigned i = 0; i < MaxVoices; i++) nOn += IsOn (i);
-			if (nOn == 0 && ++m_nQuiet > 16)	// (what the filter down still had is out)
-			{
-				memset (pBuffer + nPos, 0, n * sizeof *pBuffer);
-				continue;
-			}
-			if (nOn > 0) m_nQuiet = 0;
+	if (IsQuiet (16)) return;		// (what the filter down still had is out)
 
-			const float fLFO = 4 * fabsf (m_fLFO - 0.5f) - 1;
-			const float fShared =   SharedPitch ()
-					      + fLFO * (m_Param[ParamLFOPitch] * 0.01f + Sourced (SourcePitch) * WheelSemitones);
-			float fTime = m_Param[ParamSweepTime];		// 5 ms to 5 s
-			fTime = 0.005f * powf (1000.0f, (fTime < 0 ? 0 : fTime > 99 ? 99 : fTime) * (1.0f / 99.0f));
-			const float fSweep = expf (-(float) n / (m_fSampleRate * fTime));
-			float Work[2 * BlockFrames] = { 0 };
-			for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, Work, 2 * n, fShared, fLFO, fSweep);
-			m_Down.Process (Work, pBuffer + nPos, n);
-		}
-	});
-	m_SpinLock.Release ();
-	ApplyGain (pBuffer, nFrames);
-	return false;
+	const float fLFO = 4 * fabsf (m_fLFO - 0.5f) - 1;
+	const float fShared =   SharedPitch ()
+			      + fLFO * (m_Param[ParamLFOPitch] * 0.01f + Sourced (SourcePitch) * WheelSemitones);
+	float fTime = m_Param[ParamSweepTime];		// 5 ms to 5 s
+	fTime = 0.005f * powf (1000.0f, (fTime < 0 ? 0 : fTime > 99 ? 99 : fTime) * (1.0f / 99.0f));
+	const float fSweep = expf (-(float) n / (m_fSampleRate * fTime));
+	float Work[2 * BlockFrames] = { 0 };
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, Work, 2 * n, fShared, fLFO, fSweep);
+	m_Down.Process (Work, pOut, n);
 }
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)

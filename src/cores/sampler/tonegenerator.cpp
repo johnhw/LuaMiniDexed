@@ -41,8 +41,6 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 	"lfo.rate", "lfo.pitch", "lfo.level", "lfo.cutoff",
 };
 
-CToneGenerator *CToneGenerator::s_pTG[MaxTGs];
-
 struct CToneGenerator::TVoice
 {
 	struct tsf_voice V;		// (its playingPreset: -1 for one that is free)
@@ -61,7 +59,6 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	for (unsigned n = 0; n < SampleVoices; n++) m_pVoice[n].V.playingPreset = -1;
 	CFont::SetSampleRate (nSampleRate);
 	m_pFont = CFont::Get (0);
-	if (nTG < MaxTGs) s_pTG[nTG] = this;
 	float Any[ParamCount] = { 0 };			// (until Lua gives it a voice)
 	Any[ParamWidth] = 100, Any[ParamVelocity] = 99, Any[ParamLFORate] = 5;
 	for (unsigned n = 0; n < ParamCount; n++) m_Param[n] = 0;
@@ -70,35 +67,33 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 
 CToneGenerator::~CToneGenerator (void)
 {
-	for (CToneGenerator *&rpTG : s_pTG) if (rpTG == this) rpTG = 0;
 	delete [] m_pVoice;
 }
 
 bool CToneGenerator::IsFontUsed (const CFont *pFont)
 {
 	bool bUsed = false;
-	for (CToneGenerator *pTG : s_pTG)
+	ForEach ([&] (CToneGenerator &rTG)
 	{
-		if (pTG != 0) pTG->Locked ([&]
+		rTG.Locked ([&]
 		{
-			if (pTG->m_pFont == pFont) bUsed = true;
+			if (rTG.m_pFont == pFont) bUsed = true;
 			for (unsigned n = 0; n < SampleVoices; n++)
 			{
-				if (IsOn (pTG->m_pVoice[n]) && pTG->m_pVoice[n].pFont == pFont) bUsed = true;
+				if (IsOn (rTG.m_pVoice[n]) && rTG.m_pVoice[n].pFont == pFont) bUsed = true;
 			}
 		});
-	}
+	});
 	return bUsed;
 }
 
 void CToneGenerator::ClearFonts (void)
 {
-	for (CToneGenerator *pTG : s_pTG)
+	ForEach ([] (CToneGenerator &rTG)
 	{
-		if (pTG == 0) continue;
-		pTG->ClearSound ();
-		pTG->SetVoiceParam (ParamFont, 0);
-	}
+		rTG.ClearSound ();
+		rTG.SetVoiceParam (ParamFont, 0);
+	});
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
@@ -290,61 +285,46 @@ void CToneGenerator::MoveVoice (TVoice &rVoice, const float *pKeyPitch, float fS
 	rMove.gain = NoteLevel * rNote.fGain * fVelocity * fTremolo * powf (10.0f, Param (ParamLevel, -96, 24) * 0.05f);
 }
 
-bool CToneGenerator::Render (float *pBuffer, unsigned nFrames)
+void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 {
-	m_SpinLock.Acquire ();
-	Take ();
-	RenderEvents (nFrames, [&] (unsigned nPos, unsigned nCount)
+	m_fLFO += Param (ParamLFORate, 0, 100) * n / m_fSampleRate;
+	m_fLFO -= floorf (m_fLFO);
+	if (!m_bSounds)
 	{
-		for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += BlockFrames)
-		{
-			const unsigned n = nEnd - nPos < BlockFrames ? nEnd - nPos : BlockFrames;
-			float *pLeft = pBuffer + nPos, *pRight = pLeft + nFrames;
-			m_fLFO += Param (ParamLFORate, 0, 100) * n / m_fSampleRate;
-			m_fLFO -= floorf (m_fLFO);
-			if (!m_bSounds)
-			{
-				for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) End (i);	// (no region had its key)
-				memset (pLeft, 0, n * sizeof *pLeft);
-				memset (pRight, 0, n * sizeof *pRight);
-				continue;
-			}
-			const float fLFO = 4 * fabsf (m_fLFO - 0.5f) - 1;
-			const float fShared =   SharedPitch () + Param (ParamFine, -100, 100) * 0.01f
-					      + fLFO * 0.01f * (Param (ParamLFOPitch, 0, 2400) + Sourced (SourcePitch) * WheelCents);
-			float KeyPitch[MaxVoices];
-			bool Has[MaxVoices] = { false };
-			for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) KeyPitch[i] = NotePitch (i, -m_Note[i].fOffset, n);
+		for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) End (i);	// (no region had its key)
+		return;
+	}
+	const float fLFO = 4 * fabsf (m_fLFO - 0.5f) - 1;
+	const float fShared =   SharedPitch () + Param (ParamFine, -100, 100) * 0.01f
+			      + fLFO * 0.01f * (Param (ParamLFOPitch, 0, 2400) + Sourced (SourcePitch) * WheelCents);
+	float KeyPitch[MaxVoices];
+	bool Has[MaxVoices] = { false };
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) KeyPitch[i] = NotePitch (i, -m_Note[i].fOffset, n);
 
-			float Work[2 * BlockFrames] = { 0 };
-			m_bSounds = false;
-			for (unsigned k = 0; k < SampleVoices; k++)
-			{
-				TVoice &rVoice = m_pVoice[k];
-				if (!IsOn (rVoice)) continue;
-				MoveVoice (rVoice, KeyPitch, fShared, fLFO);
-				tsf_voice_render (const_cast<tsf *> (rVoice.pFont->GetSynth ()), &rVoice.V, Work, n);
-				if (!IsOn (rVoice)) continue;
-				m_bSounds = true;
-				if (rVoice.nNote >= 0) Has[rVoice.nNote] = true;
-			}
-			for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i) && !Has[i]) End (i);
+	float Work[2 * BlockFrames] = { 0 };
+	m_bSounds = false;
+	for (unsigned k = 0; k < SampleVoices; k++)
+	{
+		TVoice &rVoice = m_pVoice[k];
+		if (!IsOn (rVoice)) continue;
+		MoveVoice (rVoice, KeyPitch, fShared, fLFO);
+		tsf_voice_render (const_cast<tsf *> (rVoice.pFont->GetSynth ()), &rVoice.V, Work, n);
+		if (!IsOn (rVoice)) continue;
+		m_bSounds = true;
+		if (rVoice.nNote >= 0) Has[rVoice.nNote] = true;
+	}
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i) && !Has[i]) End (i);
 
-			// The width: the sides' difference
-			const float fTo = Param (ParamWidth, 0, 200) * 0.01f, fStep = (fTo - m_fWidthNow) / n;
-			for (unsigned k = 0; k < n; k++)
-			{
-				const float fMid = 0.5f * (Work[k] + Work[n + k]);
-				const float fSide = 0.5f * (Work[k] - Work[n + k]) * (m_fWidthNow += fStep);
-				pLeft[k] = fMid + fSide;
-				pRight[k] = fMid - fSide;
-			}
-			m_fWidthNow = fTo;
-		}
-	});
-	m_SpinLock.Release ();
-	ApplyGain (pBuffer, nFrames);
-	return false;
+	// The width: the sides' difference
+	const float fTo = Param (ParamWidth, 0, 200) * 0.01f, fStep = (fTo - m_fWidthNow) / n;
+	for (unsigned k = 0; k < n; k++)
+	{
+		const float fMid = 0.5f * (Work[k] + Work[n + k]);
+		const float fSide = 0.5f * (Work[k] - Work[n + k]) * (m_fWidthNow += fStep);
+		pOut[k] = fMid + fSide;
+		pOut[nStride + k] = fMid - fSide;
+	}
+	m_fWidthNow = fTo;
 }
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)

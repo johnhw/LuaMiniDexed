@@ -43,19 +43,16 @@ public:
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
-	// A chunk: whole, so nothing is left to finish
-	bool Render (float *pBuffer, unsigned nFrames);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
-private:
-	friend CTGBase<CToneGenerator, 64, ParamCount>;
-	friend CTGNotes<CToneGenerator, 64, ParamCount, SQUARE_VOICES>;
+	// What the base calls, under the lock
 	void OnVoiceParam (unsigned n, float fValue);
+	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void ReleaseNote (unsigned i)		{ m_Pulse[i].bAttack = false; }
-	void StopNote (unsigned i)		{ m_Pulse[i].fEnv = 0; }
-	float GetLevel (unsigned i) const	{ return m_Pulse[i].fEnv * m_Pulse[i].fVelocity; }
+	float GetLevel (unsigned i) const	{ return m_Pulse[i].fEnv * m_Pulse[i].fGainNow; }
 
+private:
 	void RenderNote (unsigned i, float *pBuffer, unsigned nFrames, float fShared);
 	void UpdateEnvelope (void);
 
@@ -64,7 +61,7 @@ private:
 		bool bAttack;
 		uint32_t nPhase;
 		float fEnv, fVelocity;
-		float fGainNow;			// the note's own, as last rendered
+		float fGainNow;			// the note's own and its velocity's, as last rendered
 	};
 	TPulse m_Pulse[MaxVoices];
 	float m_Voice[ParamCount];

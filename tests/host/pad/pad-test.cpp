@@ -6,6 +6,7 @@
 //	pad-test [N]			the test, with N damaged files
 #include "wave.h"
 #include "tonegenerator.h"
+#include "../cores/givenup.h"
 #include "tgparam.h"
 #include "arena.h"
 #include <math.h>
@@ -542,5 +543,16 @@ int main (int argc, char **argv)
 	Play (rTG, X, 128 * 30);
 	Check (RMS (X.L, 128 * 20) == 0, "silent again", RMS (X.L, 128 * 20));
 	printf (s_nFailed ? "pad: %d FAILED\n" : "pad: all passed\n", s_nFailed);
+
+	GivenUp ([&]
+	{
+		CToneGenerator *p = new CToneGenerator (32, 48000);
+		for (unsigned i = 0; i < CToneGenerator::VoiceParams; i++) p->SetVoiceParam (i, V[i]);
+		p->SetVoiceParam (ParamWave, nSaw);
+		p->SetVoiceParam (ParamRelease, 5);
+		p->SetVoiceParam (ParamFilterType, 1);
+		p->SetVoiceParam (ParamCutoff, 60);
+		return p;
+	}, true, Check);
 	return s_nFailed != 0;
 }

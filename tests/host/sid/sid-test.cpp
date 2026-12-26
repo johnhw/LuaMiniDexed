@@ -1,6 +1,7 @@
 // The core sid (sid-test.sh): reSID's render() against the chip clocked every cycle, then
 // the TG: pitch, ends, thumps, wild values
 #include "tonegenerator.h"
+#include "../cores/givenup.h"
 #include "tgparam.h"
 #include <math.h>
 #include <stdio.h>
@@ -268,5 +269,17 @@ int main (int nArgs, char **ppArgs)
 	Play (p, 20);
 	Check (Play (p, 20) == 0, "and silence after wild values");
 	delete p;
+
+	GivenUp ([]
+	{
+		CToneGenerator *p = new CToneGenerator (G::MaxVoices, Rate);
+		p->SetVoiceParam (OscWave, 1);		// (a triangle, past the filter)
+		p->SetVoiceParam (OscSustain, 15);
+		p->SetVoiceParam (OscRelease, 2);
+		p->SetVoiceParam (OscFilter, 0);
+		p->SetVoiceParam (ParamVelocity, 50);
+		p->SetVoiceParam (ParamChip, 1);
+		return p;
+	}, true, Check);
 	return s_nFailed != 0;
 }

@@ -747,7 +747,8 @@ It costs the same as `SAMPLE_FAST` at 48 kHz on a PC (2.55 us a block of 64 agai
 
 **What:** `restart ()`: the envelopes' rate counters at 0, so that the next attack starts at once
 (on the chip it can be 33 ms late, the "ADSR delay bug"), and the oscillators' phases too if
-asked; `envelope ()`, each voice's (the chip shows only the third's); `frequency ()`, past the
+asked; an envelope at its top goes one down, as an attack from there wraps round to 0, which is a click in a
+note struck again; `envelope ()`, each voice's (the chip shows only the third's); `frequency ()`, past the
 register's 16 bits (4 kHz).
 
 **Why:** notes in time, and as high as the keyboard. **Ours:** no emulator would want it.

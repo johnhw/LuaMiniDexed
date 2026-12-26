@@ -54,28 +54,28 @@ public:
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
-	bool Render (float *pBuffer, unsigned nFrames);
 	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
-private:
-	friend CTGBase<CToneGenerator, 64, ParamCount>;
-	friend CTGNotes<CToneGenerator, 64, ParamCount, 16>;
+	// What the base calls, under the lock (a note's gate goes off as it is rendered)
 	void OnVoiceParam (unsigned n, float fValue);
+	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
-	void ReleaseNote (unsigned i)	{}		// (its gate goes off as it is rendered)
-	void StopNote (unsigned i);
+	void StopNote (unsigned i)	{ m_Chip[i].bReset = true; }
 	float GetLevel (unsigned i);
 
+private:
 	static const unsigned Registers = 25;
 	struct TChip
 	{
 		SID Chip;
 		uint8_t Register[Registers];	// as last written
+		bool bReset = false;		// a note was given up: its envelopes are where they were
 		bool bSettle;			// started from silence: its filters to rest first
 		float fSweep;			// the cutoff's sweep: 1 at the start, to 0
 		float fGainNow;			// as last rendered
 	};
+	static void Reset (TChip &rChip);
 	void Write (TChip &rChip, unsigned nRegister, unsigned nValue);
 	void RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared, float fLFO, float fSweep);
 	unsigned Value (unsigned nParam, unsigned nMost) const
@@ -89,7 +89,6 @@ private:
 	unsigned m_nModel = 0;
 	unsigned m_nCycles;			// the chip's a sample
 	float m_fLFO = 0;			// its phase, 0 to 1
-	unsigned m_nQuiet = 0;			// blocks with no note
 	CHalfBand m_Down;
 };
 

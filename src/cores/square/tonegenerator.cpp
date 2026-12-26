@@ -62,10 +62,10 @@ void CToneGenerator::UpdateEnvelope (void)
 void CToneGenerator::StartNote (unsigned i, bool bIdle)
 {
 	TPulse &rPulse = m_Pulse[i];
-	if (bIdle) rPulse.fEnv = 0, rPulse.nPhase = 0, rPulse.fGainNow = m_Note[i].fGain;
-	rPulse.bAttack = true;
 	const float f = m_Note[i].uchVelocity / 127.0f;
 	rPulse.fVelocity = f * f;
+	rPulse.bAttack = true;
+	if (bIdle) rPulse.fEnv = 0, rPulse.nPhase = 0, rPulse.fGainNow = m_Note[i].fGain * rPulse.fVelocity;
 }
 
 // The correction of a step at phase 0 (dt: the phase's step a frame): a ramp of two
@@ -86,8 +86,8 @@ void CToneGenerator::RenderNote (unsigned n, float *pBuffer, unsigned nFrames, f
 	float fWidth = m_Voice[ParamWidth] / 100.0f;
 	fWidth = fWidth < 0.01f ? 0.01f : fWidth > 0.99f ? 0.99f : fWidth;
 	const float fMean = 2.0f * fWidth - 1.0f;	// (taken off: no offset)
-	const float fScale = NoteLevel * rPulse.fVelocity;
-	const float fRamp = (m_Note[n].fGain - rPulse.fGainNow) / nFrames;
+	const float fGain = m_Note[n].fGain * rPulse.fVelocity;
+	const float fRamp = (fGain - rPulse.fGainNow) / nFrames;
 	const bool bReleased = m_Note[n].State == NoteReleased;
 
 	float fEnv = rPulse.fEnv;
@@ -106,35 +106,22 @@ void CToneGenerator::RenderNote (unsigned n, float *pBuffer, unsigned nFrames, f
 		if (t2 < 0) t2 += 1.0f;
 		const float x = (t < fWidth ? 1.0f : -1.0f) + Edge (t, dt) - Edge (t2, dt) - fMean;
 		rPulse.fGainNow += fRamp;
-		pBuffer[i] += x * fEnv * fScale * rPulse.fGainNow;
+		pBuffer[i] += x * fEnv * NoteLevel * rPulse.fGainNow;
 		nPhase += nStep;
 	}
 	rPulse.nPhase = nPhase;
 	rPulse.fEnv = fEnv;
-	rPulse.fGainNow = m_Note[n].fGain;
+	rPulse.fGainNow = fGain;
 	if (!rPulse.bAttack && fEnv < Silent) End (n);
 }
 
-bool CToneGenerator::Render (float *pBuffer, unsigned nFrames)
+void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned nFrames)
 {
-	memset (pBuffer, 0, nFrames * sizeof *pBuffer);
-	m_SpinLock.Acquire ();
-	Take ();
-	RenderEvents (nFrames, [&] (unsigned nPos, unsigned nCount)
-	{
-		for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += BlockFrames)
-		{
-			const unsigned n = nEnd - nPos < BlockFrames ? nEnd - nPos : BlockFrames;
-			// the pitch all the notes share, once a block
-			m_nLFO += (uint32_t) (VibratoHz / m_fSampleRate * n * 4294967296.0f);
-			const float fShared = SharedPitch () + Sourced (SourcePitch) * VibratoSemitones
-							     * sinf (m_nLFO * (6.2831853f / 4294967296.0f));
-			for (unsigned i = 0; i < m_nVoices; i++) if (IsOn (i)) RenderNote (i, pBuffer + nPos, n, fShared);
-		}
-	});
-	m_SpinLock.Release ();
-	ApplyGain (pBuffer, nFrames);
-	return false;
+	// the pitch all the notes share
+	m_nLFO += (uint32_t) (VibratoHz / m_fSampleRate * nFrames * 4294967296.0f);
+	const float fShared = SharedPitch () + Sourced (SourcePitch) * VibratoSemitones
+					     * sinf (m_nLFO * (6.2831853f / 4294967296.0f));
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, pOut, nFrames, fShared);
 }
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
