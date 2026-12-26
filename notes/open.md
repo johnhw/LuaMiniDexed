@@ -29,6 +29,7 @@ done; the commit says how. How things came to be is in `history.md`.
 - **Any Pi but the Pi 4.** The Pi 3 runs in QEMU only. The Pi 5's kernel, with its own I2C,
   has never booted. The Pi 1, 2 and Zero builds, which have no JIT, have never run. The wave
   table slots were sized on a Pi 4 only.
+- **The pad core on any Pi but the 4:** how long a wave takes on a Pi 1 (perhaps some seconds: it has no NEON, and one core), and how many notes fit.
 - **The screen with a PC keyboard:** the menus, the console and paging.
 - **Any display on this version:** every display's start sequence was left out until 24 December
   2026, and since has run on simulated ones only. To see: an I2C LCD at power on, after a

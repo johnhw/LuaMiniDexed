@@ -44,7 +44,7 @@ one, and each file in it a voice: that file, with all else at its default.
 | Filter Env, Pitch Env | the same four, and a depth in semitones, up or down |
 | LFO | to the pitch, the level and the cutoff |
 
-**Changing the wave takes about half a second** on a Pi 4, once the knob rests. Until then the old one plays, and held notes go
+**Changing the wave takes about half a second** on a Pi 4, most of it to see that the knob rests. Until then the old one plays, and held notes go
 over to the new one without a gap. So nothing in the Wave menu can be moved by a curve or the matrix. All else but
 Velocity and the envelopes' times moves at audio rate.
 

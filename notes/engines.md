@@ -1,7 +1,7 @@
-# Two engines: a SID and a sampler
+# Three engines: a SID, a sampler and pads
 
-There are four synth cores (`core-spec.md`, section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
-a SID with **reSID** (`src/cores/sid`); a sampler with **TinySoundFont** (`src/cores/sampler`). Read and timed on 25 December 2026. (The first timings were of a
+There are five synth cores (`core-spec.md`, section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
+a SID with **reSID** (`src/cores/sid`); a sampler with **TinySoundFont** (`src/cores/sampler`); and pads after **PADsynth** (`src/cores/pad`), our own code: the last section. The first two were read and timed on 25 December 2026. (The first timings were of a
 trial with both engines in the DX7's kernel, the branch `engines-trial`: not the cores, and never to be merged.)
 
 ## The choice
@@ -90,3 +90,36 @@ One check before the tables are used (`tsf_hydra_check`, `tsf-check.diff`) stops
 inside the samples, no more steps than 4 million; then each region is held inside the samples, and a preset has the regions that were made, not those
 that were counted. **6,000 damaged files then: no error** with the address sanitiser, 3,833 of them played. A sound font plays as before.
 The core's test does it again (`DAMAGED=6000 tests/host/sampler/sampler-test.sh`).
+
+## Pads: `src/cores/pad`
+
+Paul Nasca's PADsynth is a page of arithmetic, in the public domain, so there is no code of others in it. What is ours, and why:
+
+| | |
+|---|---|
+| **Ten tables, an octave apart,** of 2^18 samples, for twice the audio rate | a table has harmonics up to 0.26 of its rate: played half an octave up they stay under the filter that brings the rate down, half an octave down they still reach 17 kHz. 5.2 MB a wave, 16 bits |
+| **Two tables from one FFT,** the one's sound in the real part, the other's in the imaginary | half the work. The FFT is done as a square, 512 by 512: its columns, then its rows, four at a time (`FFTStep`). So each step is small, stays in the cache, and needs no copy of the whole |
+| **A band's power is the harmonic's,** whatever its width | in the first PADsynth its height is divided by the width, so what is wider is darker. Here the bandwidth changes only the bandwidth |
+| **A wide band is laid on a coarser row of frequencies,** and the rows are added up at the end | at C0 there are 1,700 harmonics, and a wide one covers thousands of frequencies: each now costs 70 sums at most |
+| **A table's pitch is a whole number of cycles** | with a bandwidth of 0 every harmonic is in tune, and the wave is one cycle over and over |
+| **Between samples: a cubic B-spline,** what it takes from the top put into the table beforehand | the same four samples as Hermite's curve, with images 20 dB softer: a raw saw has nothing within 58 dB of it at the highest keys, 70 to 90 below |
+| **From one table to the next, or one wave to the next:** 60 ms, as loud all the way | the two have nothing in common, so sine and cosine. A held chord follows an edit |
+
+**A file's pitch** is the first high peak of its autocorrelation (an FFT there and back, 0.7 s of it), then moved to where the first 40 harmonics are. Of 23 samples in
+TinySoundFont's example font it finds 19 as the font has them (piano, guitar, brass, bass, 33 to 103), and an octave below two single waves; a drum and an orchestra hit
+have none. For such *Root* says it. The harmonics are then the power within a fifth of the pitch around each multiple.
+
+On a Pi 4 (`tests/hw/chunkbench.lua`; the waves with a script):
+
+| | |
+|---|---|
+| a wave made, every step at once | 0.12 s; 1.5 ms of each pass of the main loop, 2.8 ms at the most (a file's opening 3.9 ms) |
+| a note, a block of 64 frames | 4.8 us, 0.36% of a core. As first written, a sample at a time, 8.2 |
+| 32 TGs of 8, 16, 20 notes | 1,089, 2,006, 2,460 us of the 2,666 there are, none late |
+| 32 TGs of 32 notes | 3,855 us: too many, the CPU guard takes some |
+| 32 waves made while 256 notes sound | the longest chunk 1,500 us, none late |
+
+So about 640 notes fit. The compiler turned four 16-bit samples into floats one at a time, which was a quarter of a note's time: that one step is in
+NEON's own words (`Four`). On ARM a note is as on a PC within 3 millionths.
+
+**Not done:** the noise between a sound's harmonics; how a sound changes along the file (one place of it is taken); an oscillator beside the wave.
