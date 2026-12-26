@@ -170,6 +170,11 @@ check_run() {
 			FAILED+=("test $name")
 			return
 		fi
+		# (nor is the result of a test that failed to be frozen: it was, twice)
+		if [ -n "$FREEZE" ] && grep -q "test $name: FAIL" "$QOUT/test-$name.log"; then
+			echo "test $name: failed, so not frozen" >&2
+			return
+		fi
 		run "test $name" expect "test-$name" "$QOUT/test-$name.hash" "test $name"
 		;;
 	esac

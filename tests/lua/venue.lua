@@ -35,7 +35,7 @@ function M.run(log)
   end
   local file, saved, problems = venue.File, {}, fault.problem_count
   for _, p in ipairs(venue.params) do saved[p.name] = venue.get(p.name) end
-  venue.File = "SD:/test-venue.lua"
+  venue.File = "SD:/test-venue.txt"         -- (a Lua error in a .lua is a failure to run-qemu.sh)
   os.remove(venue.File)
   venue.start()
   check(#venue.params == 14 and venue.get("low_gain") == 0 and venue.get("enabled") == 1, "flat with no file")
@@ -107,7 +107,7 @@ function M.run(log)
   datafile.write(venue.File, "return { low_gain = 'x', mid1_gain = 3 }")
   venue.start()
   check(venue.get("low_gain") == 0 and venue.get("mid1_gain") == 3 and fault.problem_count == problems + 1, "a wrong value: said")
-  datafile.write(venue.File, "return 5")
+  datafile.write(venue.File, "return {")
   venue.start()
   check(venue.get("mid1_gain") == 0 and fault.problem_count == problems + 2, "a wrong file: flat, and said")
 
