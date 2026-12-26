@@ -32,27 +32,26 @@ def slug(text):
 
 
 def inline(text):
-	"""Inline Markdown: code spans first, so nothing inside them is touched"""
-	out = []
-	for i, part in enumerate(re.split(r"(`[^`]*`)", text)):
-		if i % 2:
-			out.append("<code>" + html.escape(part[1:-1], quote=False) + "</code>")
-			continue
-		s = html.escape(part, quote=False)
-		s = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", s)
-		s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
-		s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", s)
+	"""Inline Markdown: code spans are set aside first, so nothing inside them is touched"""
+	code = []
 
-		def link(m):
-			label, url = m.group(1), html.unescape(m.group(2))
-			if re.match(r"https?://", url):
-				return f'<a href="{html.escape(url)}" target="_blank" rel="noopener">{label}</a>'
-			if url.startswith("#"):
-				return f'<a href="{html.escape(url)}">{label}</a>'
-			return label
-		s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, s)
-		out.append(s)
-	return "".join(out)
+	def aside(m):
+		code.append("<code>" + html.escape(m.group(1), quote=False) + "</code>")
+		return f"\0{len(code) - 1}\0"
+	s = html.escape(re.sub(r"`([^`]*)`", aside, text), quote=False)
+	s = re.sub(r"!\[[^\]]*\]\([^)]*\)", "", s)
+	s = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", s)
+	s = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", s)
+
+	def link(m):
+		label, url = m.group(1), html.unescape(m.group(2))
+		if re.match(r"https?://", url):
+			return f'<a href="{html.escape(url)}" target="_blank" rel="noopener">{label}</a>'
+		if url.startswith("#"):
+			return f'<a href="{html.escape(url)}">{label}</a>'
+		return label
+	s = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", link, s)
+	return re.sub(r"\0(\d+)\0", lambda m: code[int(m.group(1))], s)
 
 
 def cells(line):

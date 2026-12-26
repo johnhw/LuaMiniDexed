@@ -49,23 +49,23 @@ compare actions docs/configuring.md
 
 # The modules (3rdparty/ has its own README)
 (cd src/lua && find . -name '*.lua' ! -path './3rdparty/*') | sed 's|^\./||; s|\.lua$||' > "$T/code"
-grep '^| `' src/lua/README.md | cut -d'|' -f2 | names > "$T/doc"
+grep '^| \[\?`' src/lua/README.md | cut -d'|' -f2 | names > "$T/doc"
 echo buildinfo >> "$T/code"	# (made by the build, so perhaps not here yet)
 compare modules src/lua/README.md
 (cd src/cores/dexed/lua && ls *.lua) | sed 's|\.lua$||' > "$T/code"
-sed -n '/^## Its Lua modules/,$p' src/cores/dexed/README.md | grep '^| `' | cut -d'|' -f2 | names > "$T/doc"
+sed -n '/^## Its Lua modules/,$p' src/cores/dexed/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"
 compare "core modules" src/cores/dexed/README.md
 
 (cd src/patches && ls ./*.diff) | sed 's|^\./||' > "$T/code"
-grep '^| `' notes/upstream_patches.md | cut -d'|' -f2 | names | grep '\.diff$' > "$T/doc"
+grep '^| \[\?`' notes/upstream_patches.md | cut -d'|' -f2 | names | grep '\.diff$' > "$T/doc"
 compare patches notes/upstream_patches.md
 
 (cd notes && ls ./*.md) | sed 's|^\./||' | grep -vx README.md > "$T/code"
-sed -n '/^## How it is built/,/^## Elsewhere/p' notes/README.md | grep '^| `' | cut -d'|' -f2 | names > "$T/doc"
+sed -n '/^## How it is built/,/^## Elsewhere/p' notes/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"
 compare notes notes/README.md
 
 bash "$HOST/run.sh" --list > "$T/code"
-sed -n '/^### Host tests/,/^`tests\/run-all.sh`/p' tests/README.md | grep '^| `' | cut -d'|' -f2 | names > "$T/doc"
+sed -n '/^### Host tests/,/^\[\?`tests\/run-all.sh`/p' tests/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"
 compare "host tests" tests/README.md
 
 # The settings that apply at once: a schema row is live if it says so or a

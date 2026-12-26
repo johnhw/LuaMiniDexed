@@ -52,6 +52,8 @@ git diff, then git add PATHS, git commit
   first.
 - **A bug fixed** gets a test that failed before; a decision gets a line in the subject's note, in
   the same commit.
+- **In a note, a file of ours is a link** ([`README.md`](README.md#keeping-them-neat), Keeping them neat):
+  `tests/host/run.sh doclinks` finds broken ones.
 - **When the schema or settings change:** `tools/export-schema.sh`, and the frozen hashes of
   `config` and `configlua` change with it, which is expected. Check that nothing else in them did.
 

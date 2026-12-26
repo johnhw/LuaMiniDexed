@@ -35,7 +35,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | Circle, LuaJIT or another submodule | `upstream_patches.md`: always as a diff | the diff's host test; every model's build; `deploy.py try` |
 | the patch editor, the live page | `patch_editor.md`; `docs/editor_format.md` | `patch_editor/tests/run.sh`; host `editor-schema` |
 | the build, tools, CI | `build.md`; `tools/README.md` | a build in a fresh clone |
-| only notes or docs | Keeping them neat, below | host `doclists` |
+| only notes or docs | Keeping them neat, below | host `doclists`, `doclinks` |
 
 ## How it is built
 
@@ -103,3 +103,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
   README, and a file that comes or goes changes it in the same commit.
 - What a user needs goes in `docs/`, and what a function takes in its module's header.
 - A new note gets its row here: the host test `doclists` checks it.
+- **A file or folder of ours is named by a link,** relative, its name in backticks as the text:
+  [`design.md`](design.md), or [`design.md`](design.md#robustness) (Robustness) for a section. Not in a
+  heading, a command to type or a code block, nor for a file on the SD card. The host test
+  `doclinks` finds the broken ones.
