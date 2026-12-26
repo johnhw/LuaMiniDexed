@@ -42,6 +42,29 @@ fact is in one place, and the rest is made from it: a setting's row gives its de
 its menu item and its documentation. Often a new feature should be a new row. If it needs changes in
 five places, look at the design first.
 
+## Solve the general problem, once
+
+Better one general thing than a row of special cases. There is a modulation matrix, where any source
+can move nearly any setting, and not an LFO for the filter, another for the pan and a third for the
+next request. A special case answers one wish; the general answer also covers those nobody has
+thought of yet, and is one thing to learn, test and mend. When asked for a feature, look first for
+the general one it is a case of, and whether it is already there.
+
+## No abstraction for its own sake, and no bureaucracy
+
+General means that it does more for the user, not that it has more layers. Cut these fiercely:
+
+- **Abstraction that nothing uses yet:** interfaces with one thing behind them, wrappers that only
+  pass a call on, frameworks for a future that may not come. Generalise from real cases.
+- **Ceremony:** anything to register, declare, configure or fill in before something simple works. A
+  useful script is a few lines in one file.
+- **Whatever slows trying things out.** Change a line, hear it, change it again: that loop is how
+  this gets good, for the people who build it and those who play it. Guard it.
+- **Whatever stands between users and what they want to do.** A check is there to keep the sound and
+  the way back, or to say what is wrong; never to insist on the proper way.
+
+The same goes for how the work is done: a rule, a test or a note that no longer pays for itself goes.
+
 ## Small and simple
 
 Simple means few ideas, used everywhere: one name and one unit for each settable thing, one system
@@ -73,6 +96,8 @@ Plain English, for someone who was not there.
 
 - **Robust against simple.** Recovery is the largest source of complexity. It is worth it where a
   player would lose the sound or the way back, and seldom elsewhere.
+- **General against simple.** The general answer wins if it is about as easy to use as the special
+  one, and to read. If the simple case gets harder, it is the wrong abstraction.
 - **Open against safe.** Scripts have full access, and can do harm. The answer is not to lock them
   out: **let users change anything, and make sure they can always get back.**
 - **Fast against readable.** Speed wins in the audio loops and on the path of a note, and only where
