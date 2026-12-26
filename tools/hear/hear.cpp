@@ -20,7 +20,7 @@ int main (int argc, char **argv)
 	const TCoreInfo &rCore = Info;
 	if (argc > 1 && !strcmp (argv[1], "names"))
 	{
-		for (unsigned i = 0; i < rCore.nVoiceParams; i++) puts (rCore.pVoiceParamName[i]);
+		for (unsigned i = 0; i < rCore.nVoiceParams; i++) puts (rCore.GetParamName (i));
 		return 0;
 	}
 	// The phrase, seconds and keys: soft, loud and high single notes, then a chord

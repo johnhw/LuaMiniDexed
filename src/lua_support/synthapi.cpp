@@ -215,6 +215,12 @@ void md_tg_note_pitch (unsigned nTG, int nNote, float fSemitones)
 	if (ValidTG (nTG)) s_pEngine->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
 }
 
+void md_tg_note_pressure (unsigned nTG, int nNote, unsigned nValue)
+{
+	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
+	if (ValidTG (nTG)) s_pEngine->SetNotePressure ((int16_t) nNote, nTG, nValue < 127 ? nValue : 127);
+}
+
 void md_master_volume (float fVolume)
 {
 	if (s_pSynth != 0) s_pEngine->SetMasterVolume (fVolume);
@@ -480,7 +486,7 @@ int md_tg_core_set (unsigned nTG, unsigned nCore)
 const char *md_voice_param_name (unsigned nCore, unsigned nParam)
 {
 	const TCoreInfo *pCore = CSynthEngine::GetCoreInfo (nCore - 1);
-	return pCore != 0 && nParam < pCore->nVoiceParams ? pCore->pVoiceParamName[nParam] : 0;
+	return pCore != 0 ? pCore->GetParamName (nParam) : 0;
 }
 
 void md_tg_voice_param (unsigned nTG, unsigned nParam, float fValue)

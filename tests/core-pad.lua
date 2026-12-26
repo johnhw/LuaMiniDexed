@@ -52,6 +52,25 @@ function M.menus()
   menu.go("/TG1/Edit Voice/Wave/Shape")
   print("SHAPE", shown())
 end
+-- What moves each note by itself (src/lua/notemod.lua): its menus, and a key's own pressure over MIDI
+function M.routes()
+  S.load_bank_voice(1, 1, 2)            -- (Slow Sweep: the first is from an envelope to the filter)
+  for _, name in ipairs { "Source", "By", "Target", "Depth" } do
+    menu.go("/TG1/Edit Voice/Route 1/" .. name)
+    print("ROUTE", shown())
+  end
+  S.voice_put(1, "route2.target", "fine")
+  S.voice_put(1, "route2.source", "aftertouch")
+  S.voice_put(1, "route2.depth", 7.5)
+  menu.go("/TG1/Edit Voice/Route 2/Depth")
+  print("ROUTE2", shown())
+  local r = S.get(1, "voice_data").route2
+  print("ROUTEFILE", r.source, r.by, r.target, r.depth)
+  S.voice_put(1, "route2.target", "level")
+  S.voice_put(1, "route2.depth", -72)
+end
+function M.unpressed() M.was = N.md_tg_peak(1) end
+function M.pressed() print("PRESSED", M.was > 0.001, N.md_tg_peak(1) < 0.1 * M.was) S.load_bank_voice(1, 1, 1) end
 function M.saved()
   local d = S.get(1, "voice_data").wave
   print("SAVED", d.file, d.bandwidth, d.shape == nil, S.get(3, "voice_data").wave.file)

@@ -693,6 +693,13 @@ void CSynthEngine::SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones)
 	m_pTG[nTG]->SetNotePitch ((uint8_t) pitch, fSemitones);
 }
 
+void CSynthEngine::SetNotePressure (int16_t pitch, unsigned nTG, uint8_t uchValue)
+{
+	if (nTG >= m_nToneGenerators) return;
+	pitch = HeldPitch (pitch, nTG);
+	if (pitch >= 0) m_pTG[nTG]->SetNotePressure ((uint8_t) pitch, uchValue);
+}
+
 int16_t CSynthEngine::ApplyNoteLimits (int16_t pitch, unsigned nTG)
 {
 	assert (nTG < CConfig::AllToneGenerators);

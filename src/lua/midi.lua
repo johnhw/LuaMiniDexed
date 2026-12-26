@@ -97,7 +97,7 @@ local M = {}
 
 -- Message types (status >> 4)
 local NoteOff, NoteOn, ControlChange, ProgramChange = 0x8, 0x9, 0xB, 0xC
-local ChannelAftertouch, PitchBend = 0xD, 0xE
+local KeyAftertouch, ChannelAftertouch, PitchBend = 0xA, 0xD, 0xE
 local SysEx, SysExEnd = 0xF0, 0xF7
 local SongPosition = 0xF2
 local TimingClock, ActiveSensing, SystemReset = 0xF8, 0xFE, 0xFF  -- (0xF8 up: real time)
@@ -458,6 +458,8 @@ local function tg_message(tg, tgch, kind, ch, data, n)
   elseif kind == ChannelAftertouch then
     md_tg_control(tg, C.aftertouch, d1)
     md_tg_control(tg, C.refresh, 0)
+  elseif kind == KeyAftertouch then
+    if n >= 3 then native.md_tg_note_pressure(tg, d1, d2) end
   elseif kind == ProgramChange then
     if settings.rx_program_change then S.program_change(tg, d1) end
   elseif kind == PitchBend then
@@ -655,7 +657,7 @@ end
 -- The per-type hook points, by status >> 4 (SysEx and system: by status)
 local TypePoints = {
   [NoteOff] = "midi.note_off", [NoteOn] = "midi.note_on",
-  [0xA] = "midi.poly_aftertouch", [ControlChange] = "midi.cc",
+  [KeyAftertouch] = "midi.poly_aftertouch", [ControlChange] = "midi.cc",
   [ProgramChange] = "midi.program", [ChannelAftertouch] = "midi.aftertouch",
   [PitchBend] = "midi.pitch_bend",
 }

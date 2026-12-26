@@ -8,6 +8,7 @@
 #include "wave.h"
 #include "tonegenerator.h"
 using namespace pad;
+namespace pad { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
 #include "tgparam.h"
 #include "arena.h"
@@ -187,7 +188,7 @@ int main (int argc, char **argv)
 {
 	if (argc > 1 && !strcmp (argv[1], "names"))
 	{
-		for (const char *p : CToneGenerator::VoiceParamName) printf ("%s ", p);
+		for (unsigned n = 0; n < Info.nVoiceParams; n++) printf ("%s ", Info.GetParamName (n));
 		return 0;
 	}
 	const size_t nArena = 64 << 20;
@@ -238,7 +239,7 @@ int main (int argc, char **argv)
 	}
 
 	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
-	float V[ParamCount] = { 0 };
+	float V[CToneGenerator::VoiceParams] = { 0 };
 
 	if (argc > 1 && !strcmp (argv[1], "play"))
 	{
@@ -280,7 +281,13 @@ int main (int argc, char **argv)
 		return 0;
 	}
 
-	V[ParamAttack] = 0, V[ParamSustain] = 99, V[ParamRelease] = 20, V[ParamWidth] = 100, V[ParamCutoff] = 135, V[ParamLFORate] = 5;
+	V[ParamAttack] = 0, V[ParamSustain] = 99, V[ParamRelease] = 20, V[ParamWidth] = 100, V[ParamCutoff] = 135;
+	// (the host's, for each note: notemod.h. [n * 4 + field]: envelopes, LFOs, routes)
+	float *const pEG = V + ParamCount, *const pLFO = pEG + 4 * CNoteMod::EGs, *const pRoute = pLFO + 4 * CNoteMod::LFOs;
+	auto Route = [&] (unsigned nSource, unsigned nBy, unsigned nTarget, float fDepth)
+	{
+		pRoute[0] = nSource, pRoute[1] = nBy, pRoute[2] = nTarget + 1, pRoute[3] = fDepth;
+	};
 	std::vector<double> H;
 	const size_t nFree = rArena.GetFree ();
 	char Text[200];
@@ -478,8 +485,8 @@ int main (int argc, char **argv)
 		for (size_t i = 48000; i + 2400 <= X.L.size (); i += 1200) fLeast = fmin (fLeast, RMS (X.L, i, i + 2400));
 		Check (fMost < 2.2 * fJump, "no click as the wave changes: the largest step against before", fMost / fJump);
 		Check (Decibels (fLeast / fWas) > -14, "nor a gap, dB", Decibels (fLeast / fWas));
-		// Two octaves up in half a second, by the pitch envelope
-		V[ParamPitchDepth] = 24, V[ParamPitchAttack] = 60, V[ParamPitchSustain] = 99;
+		// Two octaves up in half a second, by an envelope
+		Route (CNoteMod::SourceEG, 0, ParamCoarse, 24), pEG[0] = 60, pEG[2] = 99;
 		rTG.ClearSound ();
 		rTG.LoadVoiceParams (V);
 		rTG.keydown (50, 127, 0);
@@ -488,9 +495,58 @@ int main (int argc, char **argv)
 		fMost = 0;
 		for (size_t i = 1; i < Y.L.size (); i++) fMost = fmax (fMost, fabs (Y.L[i] - Y.L[i - 1]));
 		Check (fMost < 6 * fJump, "nor as the pitch goes through the tables", fMost / fJump);
-		V[ParamPitchDepth] = 0, V[ParamPitchAttack] = 0, V[ParamCutoff] = 135, V[ParamFilterType] = 0;
+		pRoute[0] = 0, V[ParamCutoff] = 135, V[ParamFilterType] = 0;
 		rTG.ClearSound (), rTG.SetVoiceParam (ParamWave, 0);
 		CWave::Close (n);
+	}
+
+	// What moves each note by itself: a note's level by its velocity, by its own key's pressure, by a
+	// second source; and its pitch
+	{
+		auto Level = [&] (int nVelocity, int nPressure, int nWheel)
+		{
+			V[ParamWave] = nSaw, V[ParamVelocity] = 0;
+			rTG.ClearSound ();
+			rTG.LoadVoiceParams (V);
+			rTG.Control (CToneGenerator::ControlModWheel, nWheel);
+			rTG.keydown (60, nVelocity, 0);
+			TStereo X;
+			Play (rTG, X, 1280);
+			rTG.SetNotePressure (60, nPressure);
+			Play (rTG, X, 24000);
+			return Decibels (RMS (X.L, 12000));
+		};
+		pRoute[0] = 0;
+		const double f = Level (127, 0, 0);
+		Route (CNoteMod::SourceVelocity, 0, ParamLevel, -20);
+		Check (fabs (Level (127, 0, 0) - f + 20) < 1.5, "a route from the velocity: 20 dB less", Level (127, 0, 0) - f);
+		Check (fabs (Level (32, 0, 0) - f + 5) < 1.5, "of a softer note, 5 dB", Level (32, 0, 0) - f);
+		Route (CNoteMod::SourceControllers + 3, 0, ParamLevel, -20);
+		Check (fabs (Level (100, 0, 0) - f) < 1.5, "from the pressure: none yet", Level (100, 0, 0) - f);
+		Check (fabs (Level (100, 127, 0) - f + 20) < 1.5, "its key pressed", Level (100, 127, 0) - f);
+		Route (CNoteMod::SourceVelocity, CNoteMod::SourceControllers, ParamLevel, -20);
+		Check (fabs (Level (127, 0, 0) - f) < 1.5, "by the wheel, at rest", Level (127, 0, 0) - f);
+		Check (fabs (Level (127, 0, 127) - f + 20) < 1.5, "and up", Level (127, 0, 127) - f);
+		rTG.Control (CToneGenerator::ControlModWheel, 0);
+		rTG.ClearSound ();
+		Route (CNoteMod::SourceKey, 0, ParamCoarse, 60);	// (E5, 16 up, goes another 16 up)
+		rTG.LoadVoiceParams (V);
+		rTG.keydown (76, 127, 0);
+		TStereo X;
+		Play (rTG, X, 9600 + 16384);
+		const std::vector<double> P = Spectrum (&X.L[9600], 16384);
+		const double fUp = Band (P, Hertz (92) - 10, Hertz (92) + 10) / Band (P, 10, Hertz (92) + 200);
+		Check (fUp > 0.95, "a pitch by its key", fUp);
+		// Whatever a file or a curve gives
+		for (float w : { -1e30f, 1e30f, 1e9f, -1.0f })
+		{
+			for (unsigned n = 0; n < CNoteMod::Params; n++) rTG.SetVoiceParam (ParamCount + n, w);
+			for (unsigned n = 0; n < CNoteMod::Routes; n++) rTG.SetVoiceParam (ParamCount + 16 + 4 * n, 1 + n), rTG.SetVoiceParam (ParamCount + 18 + 4 * n, 1 + n);
+			Play (rTG, X, 1280);			// (it stops at what is no number)
+		}
+		pRoute[0] = 0;
+		rTG.ClearSound ();
+		V[ParamVelocity] = 0;
 	}
 
 	// A pitch that jumps up, further than a table goes: what is not of the new note, 5 ms on
@@ -539,7 +595,7 @@ int main (int argc, char **argv)
 		void *p = aligned_alloc (64, (nBytes + 63) & ~(size_t) 63);
 		memset (p, 0xFF, nBytes);			// (every float in it is no number)
 		CToneGenerator &rNew = *new (p) CToneGenerator (32, 48000, 1, 1);
-		float U[ParamCount];
+		float U[CToneGenerator::VoiceParams];
 		memcpy (U, V, sizeof U);
 		U[ParamWave] = nSaw, U[ParamFilterType] = 2, U[ParamCutoff] = 80, U[ParamSustain] = 0, U[ParamDecay] = 30;
 		rNew.LoadVoiceParams (U);

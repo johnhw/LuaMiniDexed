@@ -29,21 +29,17 @@ g++ -O2 -std=c++14 -Wall -DCORE="$NAME" -I"$REPO/tests/host/tgqueue/inc" -Icores
 "$LUAJIT" - "$NAME" "$("$OUT/hear" names)" <<'LUA' | "$OUT/hear" "$WAV"
 package.path = ("lua/?.lua;cores/%s/lua/?.lua;"):format(arg[1]) .. package.path
 local spec, corespec = require(arg[1]), require "corespec"
-local _, by = corespec.params(spec.voice)
+local _, by = corespec.params(corespec.complete(spec).voice)
 local own = {}
 for _, row in ipairs(spec.tg or {}) do own[row[1]] = row end
--- (as src/lua/synthcore.lua gives the engine a value)
-local function number(row, v)
-	if row[2] == "choice" then for i, c in ipairs(row.choices) do if c == v then return i - 1 end end return 0 end
-	if row[2] == "bool" then return v and 1 or 0 end
-	return tonumber(v) or 0
-end
+local places, count = {}, 0
+for path in arg[2]:gmatch "%S+" do places[path], count = count, count + 1 end
 for _, bank in ipairs(spec.banks or {}) do
 	for _, t in ipairs(bank.voices) do
 		local voice, line = corespec.read_voice(spec, t, {}), { (t.name:gsub("%s", "_")) }
 		for path in arg[2]:gmatch "%S+" do
 			local row = own[path] or by[path].row
-			line[#line + 1] = ("%.9g"):format(number(row, own[path] and row[3] or voice.values[path]))
+			line[#line + 1] = ("%.9g"):format(corespec.to_engine(row, own[path] and row[3] or voice.values[path], places))
 		end
 		print(table.concat(line, " "))
 	end

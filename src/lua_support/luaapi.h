@@ -361,6 +361,8 @@ extern "C"
 	/* sounding), until they take a new note: poly aftertouch, per-note bends */ \
 	X (void, md_tg_note_gain, (unsigned nTG, int nNote, float fGain)) \
 	X (void, md_tg_note_pitch, (unsigned nTG, int nNote, float fSemitones)) \
+	/* How hard its key is pressed, 0..127: for a voice's routes (audio/notemod.h) */ \
+	X (void, md_tg_note_pressure, (unsigned nTG, int nNote, unsigned nValue)) \
 	/* A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): 128 */ \
 	/* values 0..127 for its values (copied); NULL: none (lua/response.lua) */ \
 	X (void, md_tg_response, (unsigned nTG, unsigned nSource, const uint8_t *pTable)) \

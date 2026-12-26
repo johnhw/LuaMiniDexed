@@ -46,6 +46,16 @@ lua T.passed()
 wait until 9000 T.ready()
 lua T.menus()
 lua T.saved()
+lua T.routes()
+midi 90 3c 64
+wait 1500
+lua T.unpressed()
+midi a0 3c 7f
+wait 400
+lua N = require("native") N.md_tg_peak(1)
+wait 300
+lua T.pressed()
+midi 80 3c 00
 lua T.all()
 wait until 30000 T.ready()
 lua T.notes()
@@ -75,6 +85,12 @@ check "pad: a knob that goes on" "$L" "PASSED	true"
 check "pad: the file in the menu" "$L" "MENU	true	TG1|File|low string"
 check "pad: its root" "$L" "ROOT	TG1|Root|Found"
 check "pad: the shape" "$L" "SHAPE	TG1|Shape|Saw"
+for LINE in "Source.EG 1" "By.Off" "Target.Filter Cutoff" "Depth.54 st"; do
+	check "pad: a route in the menus: ${LINE%%.*}" "$L" "ROUTE	Route 1.$LINE"
+done
+check "pad: its depth in its target's unit" "$L" "ROUTE2	Route 2.Depth.7\\.5 ct"
+check "pad: a route in a file" "$L" "ROUTEFILE	aftertouch	nil	fine	7.5"
+check "pad: one key pressed, over MIDI" "$L" "PRESSED	true	true"
 check "pad: saved by name, the one gone too" "$L" "SAVED	low_string.wav	60	true	not there.wav"
 check "pad: every TG with a wave" "$L" "NOTES	true	true"
 check "pad: another performance: the kernel's wave until its own is there" "$L" "OTHER	true	Mine	true	true	-3"

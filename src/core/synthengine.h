@@ -94,6 +94,7 @@ public:
 	// A note's own gain and pitch offset
 	void SetNoteGain (int16_t pitch, unsigned nTG, float fGain);
 	void SetNotePitch (int16_t pitch, unsigned nTG, float fSemitones);
+	void SetNotePressure (int16_t pitch, unsigned nTG, uint8_t uchValue);
 	// A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): a
 	// table of 128 values 0..127, copied; NULL: none
 	void SetResponse (unsigned nTG, unsigned nSource, const uint8_t *pTable);

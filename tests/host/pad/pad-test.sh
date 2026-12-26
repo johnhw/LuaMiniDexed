@@ -28,14 +28,11 @@ if [ -n "$RENDER" ]; then
 	"$LUAJIT" - "$NAMES" <<'LUA' | "$OUT/pad-test" play | {
 	package.path = "lua/?.lua;cores/pad/lua/?.lua;" .. package.path
 	local spec, S = require "pad", require "corespec"
-	local _, by = S.params(spec.voice)
+	local _, by = S.params(S.complete(spec).voice)
+	local places, count = {}, 0
+	for name in arg[1]:gmatch "%S+" do places[name], count = count, count + 1 end
 	local function number(path, voice)
-		local x = voice.values[path]
-		if type(x) == "string" then
-			for i, c in ipairs(by[path].row.choices or {}) do if c == x then return i - 1 end end
-			return 0
-		end
-		return x == nil and 0 or type(x) == "boolean" and (x and 1 or 0) or x
+		return S.to_engine(by[path].row, voice.values[path], places)
 	end
 	for _, v in ipairs(spec.banks[1].voices) do
 		local voice, t = S.read_voice(spec, v, {}), {}

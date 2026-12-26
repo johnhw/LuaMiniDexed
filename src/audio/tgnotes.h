@@ -47,14 +47,18 @@
 //
 // It says uses = { "pitch_bend", "portamento", "mono", "detune",
 // "tuning", "sustain", "sostenuto", "hold", "note_gain", "note_pitch" } in its description.
-template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes>
-class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams>
+//
+// With bNoteMod the voice has envelopes, LFOs and routes for each note too (notemod.h), and
+// RenderBlock reads a note's parameters from NoteParams (i).
+template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams, unsigned nMaxNotes, bool bNoteMod = false>
+class CTGNotes : public CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CNoteMod::Params : 0)>
 {
-	typedef CTGBase<TCore, nBlockFrames, nVoiceParams> CBase;
+	typedef CTGBase<TCore, nBlockFrames, nVoiceParams + (bNoteMod ? CNoteMod::Params : 0)> CBase;
 	friend CTGEvents<TCore, nBlockFrames>;
 
 public:
 	static const unsigned MaxVoices = nMaxNotes;
+	static const unsigned OwnParams = nVoiceParams;
 
 	bool Render (float *pBuffer, unsigned nFrames)
 	{
@@ -66,6 +70,7 @@ public:
 			for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += nBlockFrames)
 			{
 				Synth ()->RenderBlock (pBuffer + nPos, nFrames, nEnd - nPos < nBlockFrames ? nEnd - nPos : nBlockFrames);
+				if (bNoteMod) m_Mod.Step ();
 				if (!m_bEnding) continue;
 				m_bEnding = false;
 				for (unsigned i = 0; i < nMaxNotes; i++) if (m_Note[i].State == NoteEnding) End (i);
@@ -151,6 +156,10 @@ public:
 	{
 		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.fOffset = fSemitones; });
 	}
+	void SetNotePressure (uint8_t uchKey, uint8_t uchValue)
+	{
+		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.uchPressure = uchValue & 127; });
+	}
 
 	unsigned GetVoiceCount (unsigned &rDown, unsigned &rPedals)
 	{
@@ -206,26 +215,30 @@ public:
 			}
 		});
 	}
-	// How much the sources move the pitch, in 1/127ths, as the DX7's
 	// What a core may leave out
 	void ReleaseNote (unsigned i) {}
 	void StopNote (unsigned i) {}
 
+	// How much the sources move the pitch, in 1/127ths, as the DX7's
 	unsigned GetModulation (void) const	{ return (unsigned) (Sourced (SourcePitch) * 127.0f + 0.5f) << 16; }
 
 protected:
 	// The most notes and the sample rate, as the constructor has them
 	CTGNotes (unsigned nNotes, unsigned nSampleRate)
 	:	m_fSampleRate ((float) nSampleRate),
-		m_nVoices (nNotes < 1 ? 1 : nNotes < nMaxNotes ? nNotes : nMaxNotes)
+		m_nVoices (nNotes < 1 ? 1 : nNotes < nMaxNotes ? nNotes : nMaxNotes),
+		m_Mod (nVoiceParams, (float) nSampleRate / nBlockFrames)
 	{
 	}
+	void OnNoteMod (unsigned n, float fValue)	{ m_Mod.Set (n, fValue); }
+	friend CBase;
 
 	enum TState : uint8_t { NoteOff, NoteOn, NoteReleased, NoteEnding };	// (Ending: its last block)
 	struct TNote
 	{
 		TState State = NoteOff;
 		uint8_t uchKey = 0, uchVelocity = 0;
+		uint8_t uchPressure = 0;	// its key's own
 		bool bDown = false;		// its key is down
 		bool bSostenuto = false;	// held by that pedal
 		uint32_t nAge = 0;
@@ -271,6 +284,22 @@ protected:
 		}
 		return f + rN.fOffset + fShared;
 	}
+	// The core's parameters as note i has them for this block, by number: m_fParam's, and what the
+	// voice's routes add. Once a block for each note, after NotePitch; good until the next call.
+	// They may be past any range, as m_fParam's may
+	const float *NoteParams (unsigned i)
+	{
+		if (!bNoteMod || !m_Mod.IsUsed ()) return this->m_fParam;
+		const TNote &rN = m_Note[i];
+		CNoteMod::TPlayed Played = { rN.State != NoteOn, rN.uchVelocity * (1.0f / 127.0f), rN.fPitch, { 0 } };
+		for (unsigned n = 0; n < Sources; n++) Played.fController[n] = Controller (n, n == 3 ? rN.uchPressure : 0);
+		memcpy (m_fNoteParam, this->m_fParam, sizeof m_fNoteParam);
+		m_Mod.Add (m_NoteMod[i], Played, m_fNoteParam);
+		return m_fNoteParam;
+	}
+	// Where the voice's LFO n (from 0) is in note i, -1 to 1
+	float NoteLFO (unsigned i, unsigned n) const	{ return m_Mod.GetLFO (m_NoteMod[bNoteMod ? i : 0], n); }
+
 	static float Hz (float fPitch)	{ return 8.1757989f * exp2f (fPitch * (1.0f / 12.0f)); }
 
 	// What the wheel, foot, breath and pressure together give of one of the three things
@@ -282,9 +311,7 @@ protected:
 		for (unsigned i = 0; i < Sources; i++)
 		{
 			if (m_fSource[i][nWhat] < 0.5f) continue;
-			const uint8_t *p = m_pResponse[i];
-			const unsigned n = m_uchSource[i] & 127;
-			f += (p != 0 ? p[n] : n) * (1.0f / 127.0f) * m_fSource[i][0] * (1.0f / 99.0f);
+			f += Controller (i) * m_fSource[i][0] * (1.0f / 99.0f);
 		}
 		return f > 1.0f ? 1.0f : f;
 	}
@@ -409,6 +436,14 @@ protected:
 private:
 	TCore *Synth (void)	{ return static_cast<TCore *> (this); }
 
+	// A controller, 0 to 1, by its response; or uchOwn, if that is more
+	float Controller (unsigned i, uint8_t uchOwn = 0) const
+	{
+		const uint8_t *p = m_pResponse[i];
+		const unsigned n = (m_uchSource[i] > uchOwn ? m_uchSource[i] : uchOwn) & 127;
+		return (p != 0 ? p[n] : n) * (1.0f / 127.0f);
+	}
+
 	static bool IsHeld (const TNote &rN)	{ return rN.State == NoteOn && !rN.bDown; }
 	static bool Sounds (const TNote &rN)	{ return rN.State == NoteOn || rN.State == NoteReleased; }
 	unsigned Sounding (void) const
@@ -438,6 +473,8 @@ private:
 		rN.State = NoteOn;
 		rN.uchVelocity = uchVelocity;
 		rN.fOffset = 0;
+		rN.uchPressure = 0;
+		if (bNoteMod) m_Mod.Start (m_NoteMod[i], bIdle);
 		rN.bSostenuto = false;
 		Synth ()->StartNote (i, bIdle);
 	}
@@ -499,6 +536,10 @@ private:
 	uint8_t m_uchSource[Sources] = { 0, 0, 0, 0 };
 	const uint8_t *m_pResponse[Sources] = { 0, 0, 0, 0 };
 	float m_fSource[Sources][4] = { { 0 } };
+
+	CNoteMod m_Mod;
+	CNoteMod::TNote m_NoteMod[bNoteMod ? nMaxNotes : 1];
+	float m_fNoteParam[nVoiceParams > 0 ? nVoiceParams : 1];
 };
 
 static_assert (   TGParamMWPitch == TGParamMWRange + 1 && TGParamMWEGBias == TGParamMWRange + 3

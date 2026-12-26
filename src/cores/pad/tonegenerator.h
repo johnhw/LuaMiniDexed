@@ -19,9 +19,8 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // A TG that plays a wave made as PADsynth makes them (wave.h), in stereo: a note reads it at two places,
-// far apart, one for each side. Each note has a filter and three envelopes of its own (level,
-// filter, pitch), and its LFO at a place of its own. All of it is made at twice the audio
-// rate. src/cores/pad/README.md.
+// far apart, one for each side. Each note has a filter and an envelope of its own; what else moves
+// it is the host's (notemod.h). All of it is made at twice the audio rate. src/cores/pad/README.md.
 //
 #ifndef _tonegenerator_h
 #define _tonegenerator_h
@@ -42,13 +41,10 @@ enum TPadParam
 	ParamLevel, ParamWidth, ParamCoarse, ParamFine, ParamVelocity,
 	ParamAttack, ParamDecay, ParamSustain, ParamRelease,
 	ParamFilterType, ParamCutoff, ParamResonance, ParamTrack, ParamFilterVelocity,
-	ParamFilterDepth, ParamFilterAttack, ParamFilterDecay, ParamFilterSustain, ParamFilterRelease,
-	ParamPitchDepth, ParamPitchAttack, ParamPitchDecay, ParamPitchSustain, ParamPitchRelease,
-	ParamLFORate, ParamLFOPitch, ParamLFOLevel, ParamLFOCutoff,
 	ParamCount
 };
 
-class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32>
+class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true>
 {
 public:
 	static const char *const VoiceParamName[ParamCount];
@@ -74,10 +70,6 @@ public:
 	float GetLevel (unsigned i) const;
 
 private:
-	enum { EnvLevel, EnvFilter, EnvPitch, Envs };
-	struct TEnv { float f = 0; bool bAttack = false; };
-	// What an envelope's four parameters come to, a block
-	struct TTimes { float fAttack, fDecay, fSustain, fRelease; };
 	struct TSource			// a table that a note plays, or goes on from
 	{
 		const CWave *pWave;	// 0: none
@@ -91,9 +83,8 @@ private:
 		bool bReleased = false;
 		TSource Source[2];		// what it plays; what it came from
 		float fFade;			// from the one to the other: 1, it is there
-		TEnv Env[Envs];
+		TEnvelope Env;
 		float fVelocity;
-		float fLFO;			// where it is against the TG's
 		float fPitch;			// as last rendered, semitones
 		float fGainNow;
 		V4 z[3];			// the filter's two stages, left and right of each; and what they gave
@@ -101,23 +92,16 @@ private:
 		bool bFilter;			// they are of the filter that is there
 	};
 
-	void UpdateTimes (unsigned nEnv);
-	float MoveEnv (TEnv &rEnv, const TTimes &rTimes, bool bReleased);
 	void SetPhases (TSource &rSource);
 	void ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned nFrames);
-	void Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCutoff);
+	void Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCutoff, float fResonance);
 	void RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float fShared);
-	float Param (unsigned n, float fMin, float fMax) const
-	{
-		const float f = m_Param[n];
-		return f < fMin ? fMin : f > fMax ? fMax : f;
-	}
+	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
+	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (m_fParam[n], fMin, fMax); }
 
-	float m_Param[ParamCount];		// (as they came: each is limited as it is used)
 	const CWave *m_pWave;
-	TTimes m_Times[Envs];
+	TEnvelopeTimes m_Times;
 	TPad m_Pad[MaxVoices];
-	float m_fLFO = 0;			// its phase, 0 to 1
 	uint32_t m_nRandom;
 	float m_fMidNow = 1, m_fSideNow = 1;	// as last rendered
 	CHalfBand m_Down[2];

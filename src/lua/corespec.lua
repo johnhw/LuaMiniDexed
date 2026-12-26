@@ -9,6 +9,10 @@
 --   corespec.params(rows)        its parameters, the groups spread out: a list, and by path:
 --                                { path, row, group (its row), n (which of a group that
 --                                has a count), default }
+--   corespec.complete(spec)      the host's own rows put after the voice's, if there are any that move
+--                                for each note (notemod.lua): spec. (check does it)
+--   corespec.to_engine(row, v, number)   a value as the C++ has it; number: [path] = its number
+--                                there, from 0, for a route's target
 --   corespec.unlike(spec, own)   where spec, a description on the card, does not say what the
 --                                kernel's own does of what its C++ and the files go by: a
 --                                list of text (none: empty)
@@ -29,6 +33,7 @@
 --   corespec.new_voice(spec)     a new one: each parameter's init, else its default
 
 local util = require "util"
+local notemod = require "notemod"
 
 local M = {}
 
@@ -48,11 +53,11 @@ local Fields = { name = "string", label = "string", draft = "boolean", name_size
   live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
-  init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1 }
+  init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
 local GroupFields = { group = 1, count = 1, label = 1, menu = 1 }
 local Kinds = { number = 1, real = 1, bool = 1, choice = 1, string = 1 }
 local PlannedKinds = { data = 1 }
-local Moves = { audio = 1, step = 1, no = 1 }
+local Moves = { note = 1, audio = 1, step = 1, no = 1 }
 -- The one core whose names lua-1.6 had, with no "voice." or "NAME." before them, and no
 -- table of its own in a file (bare). A closed list: files have them
 local Bare = { dexed = true }
@@ -100,6 +105,29 @@ function M.params(rows)
   return list, by
 end
 
+local completed = setmetatable({}, { __mode = "k" })
+function M.complete(spec)
+  if completed[spec] then return spec end
+  completed[spec] = true
+  local moved = {}
+  for _, p in ipairs((M.params(spec.voice))) do if p.row.move == "note" then moved[#moved + 1] = p end end
+  if #moved > 0 then
+    for _, group in ipairs(notemod.rows(moved)) do spec.voice[#spec.voice + 1] = group end
+  end
+  return spec
+end
+
+function M.to_engine(row, v, number)
+  local kind = row[2]
+  if kind == "bool" then return v and 1 or 0
+  elseif row.target then return (number[v] or -1) + 1           -- (0: none)
+  elseif kind == "choice" then
+    for i, c in ipairs(row.choices) do if c == v then return i - 1 end end
+    return 0
+  end
+  return tonumber(v) or 0                 -- (a string's is not here: prepare.lua)
+end
+
 function M.names(spec)
   local names = {}
   for _, p in ipairs((M.params(spec.voice))) do if not p.row.made then names[#names + 1] = p.path end end
@@ -145,8 +173,9 @@ local function check_row(row, count, bad)
   if row.made ~= nil and not (row.made == true and row.move == "no" and kind ~= "string") then
     bad(path, 'made: true, of one that is no string and has move = "no"')
   end
-  if row.move ~= nil and not Moves[row.move] then bad(path, "move: audio, step or no") end
-  if row.move == "audio" and not number then bad(path, "only a number moves at audio rate") end
+  if row.move ~= nil and not Moves[row.move] then bad(path, "move: note, audio, step or no") end
+  if (row.move == "audio" or row.move == "note") and not number then bad(path, "only a number moves at audio rate") end
+  if row.target ~= nil then bad(path, "target: the host's routes' alone") end
   if row.affects ~= nil and not (row.affects == true and count) then
     bad(path, "affects: true, in a group with a count")
   end
@@ -228,7 +257,18 @@ function M.check(spec)
 
   check_rows(spec.voice, "voice", bad)
   check_rows(spec.live or {}, "live", bad)
+  local moved
+  for _, p in ipairs((M.params(#errors == 0 and spec.voice or {}))) do moved = moved or p.row.move == "note" end
+  for _, row in ipairs(moved and not completed[spec] and spec.voice or {}) do
+    if notemod.Groups[row.group] then bad(row.group, "the host's name for what moves each note (notemod.lua)") end
+  end
+  for _, field in ipairs { "live", "tg" } do
+    for _, p in ipairs((M.params(#errors == 0 and spec[field] or {}))) do
+      if p.row.move == "note" then bad(tostring(p.path), "only a voice's parameter moves for each note") end
+    end
+  end
   if #errors > 0 then return errors end
+  M.complete(spec)
 
   -- each path is there once, and is not a group's name too
   local list, by = M.params(spec.voice)

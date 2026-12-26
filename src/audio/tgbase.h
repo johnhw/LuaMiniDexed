@@ -41,6 +41,8 @@ class CTGBase : public CTGEvents<TCore, nBlockFrames>
 {
 public:
 	static const unsigned VoiceParams = nVoiceParams;
+	// Those that VoiceParamName has: fewer, if the host adds its own after them (notemod.h)
+	static const unsigned OwnParams = nVoiceParams;
 	// What Render makes: 1, or 2, left and right, each nFrames, the right after the
 	// left. A core that is stereo says so with a Channels of its own
 	static const unsigned Channels = 1;
@@ -65,7 +67,7 @@ public:
 		if (n >= nVoiceParams) return;
 		this->Locked ([&]
 		{
-			m_Param[n].fMoved = isfinite (fValue) ? fValue : NAN;
+			m_fMoved[n] = isfinite (fValue) ? fValue : NAN;
 			Apply (n);
 		});
 	}
@@ -77,7 +79,7 @@ public:
 
 	float GetVoiceParam (unsigned n, bool bMoved = false) const
 	{
-		return n < nVoiceParams ? bMoved ? m_Param[n].Now () : m_Param[n].fSet : 0.0f;
+		return n < nVoiceParams ? bMoved ? m_fParam[n] : m_fSet[n] : 0.0f;
 	}
 
 	// What a core may leave out: curve targets that are no parameter of a voice (0 is
@@ -91,11 +93,13 @@ public:
 	void SetResponse (unsigned nSource, const uint8_t *pTable) {}
 	void SetNoteGain (uint8_t uchKey, float fGain) {}
 	void SetNotePitch (uint8_t uchKey, float fSemitones) {}
+	void SetNotePressure (uint8_t uchKey, uint8_t uchValue) {}
 	void SetTuning (const int32_t *pLogFreq) {}
 	void FinishChunk (float *pBuffer, unsigned nFrames) {}
 	static void FinishFour (TCore *const pTG[4], float *const pBuffer[4], unsigned nFrames) {}
 	void ClearSound (void) {}
 	void OnVoiceParam (unsigned n, float fValue) {}
+	void OnNoteMod (unsigned n, float fValue) {}
 	unsigned GetModulation (void) const		{ return 0; }
 	unsigned Dump (char *pBuffer, unsigned nSize)
 	{
@@ -104,7 +108,11 @@ public:
 	}
 
 protected:
-	CTGBase (void) : m_pNext (s_pFirst)	{ s_pFirst = this; }
+	CTGBase (void) : m_pNext (s_pFirst)
+	{
+		s_pFirst = this;
+		for (float &f : m_fMoved) f = NAN;
+	}
 	~CTGBase (void)
 	{
 		CTGBase **pp = &s_pFirst;
@@ -113,6 +121,10 @@ protected:
 	}
 	CTGBase (const CTGBase &) = delete;
 
+	// What each parameter sounds at, as OnVoiceParam was told: as it came, so it is limited as it is used
+	static const unsigned Room = nVoiceParams > 0 ? nVoiceParams : 1;
+	float m_fParam[Room] = { 0 };
+
 private:
 	static CTGBase *s_pFirst;
 	CTGBase *m_pNext;
@@ -120,17 +132,18 @@ private:
 	void Set (unsigned n, float fValue)
 	{
 		if (!isfinite (fValue)) return;
-		m_Param[n].fSet = fValue;
+		m_fSet[n] = fValue;
 		Apply (n);
 	}
-	void Apply (unsigned n)		{ static_cast<TCore *> (this)->OnVoiceParam (n, m_Param[n].Now ()); }
-
-	struct TParam
+	void Apply (unsigned n)
 	{
-		float fSet = 0.0f, fMoved = NAN;
-		float Now (void) const	{ return isnan (fMoved) ? fSet : fMoved; }
-	};
-	TParam m_Param[nVoiceParams > 0 ? nVoiceParams : 1];
+		TCore *pCore = static_cast<TCore *> (this);
+		m_fParam[n] = isnan (m_fMoved[n]) ? m_fSet[n] : m_fMoved[n];
+		if (n < TCore::OwnParams) pCore->OnVoiceParam (n, m_fParam[n]);
+		else pCore->OnNoteMod (n - TCore::OwnParams, m_fParam[n]);
+	}
+
+	float m_fSet[Room] = { 0 }, m_fMoved[Room];
 };
 
 template <class TCore, unsigned nBlockFrames, unsigned nVoiceParams>

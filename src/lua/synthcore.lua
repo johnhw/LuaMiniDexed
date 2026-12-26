@@ -27,6 +27,7 @@
 local util = require "util"
 local datafile = require "datafile"
 local spec_of = require "corespec"
+local notemod = require "notemod"
 -- Fault, native, config and synth are required where used: the host's tools load this
 -- module, and so does the settings' schema, before there are settings.
 
@@ -62,6 +63,7 @@ function Core.new(name, number_of)
       spec = own
     end
   end
+  spec_of.complete(spec)
   M.spec = spec
   local code, broken = {}, nil
   if spec.code then
@@ -285,6 +287,11 @@ function Core.new(name, number_of)
 
   local function text_of(row, v)
     v = from_number(row, v)
+    if row.target and by_path[v] then     -- ("Filter Cutoff")
+      local p = by_path[v]
+      return (p.group and (p.group.label or p.group.group) .. (p.n and " " .. p.n or "") .. " " or "") .. (p.row.label or p.row[1])
+    end
+    if row.choices == notemod.Sources then return notemod.source_label(v) end
     if row[2] == "bool" then return v and "On" or "Off" end
     if row[2] == "choice" and type(v) == "string" then return require("fx").label(v) end   -- ("tri_saw": "Tri saw")
     if row[2] == "string" then return v == "" and "-" or tostring(v) end
@@ -357,8 +364,8 @@ function Core.new(name, number_of)
           if not got then waiting[tg] = true end
           values[n] = got or 0
         else
-          values[n] = p and to_number(p.row, voice.values[path])
-            or own_of[path] and to_number(own_of[path], own[tg][path]) or 0
+          values[n] = p and spec_of.to_engine(p.row, voice.values[path], number)
+            or own_of[path] and spec_of.to_engine(own_of[path], own[tg][path], number) or 0
         end
       end
       if not held(tg) then native.md_tg_voice_params(tg, values) end
@@ -368,14 +375,14 @@ function Core.new(name, number_of)
     function store.send_one(tg, voice, path)
       local row = by_path[path].row
       if waiting[tg] or prepared[row.list] or row.made then store.send(tg, voice)
-      elseif number[path] then native.md_tg_voice_param(tg, number[path], to_number(row, voice.values[path])) end
+      elseif number[path] then native.md_tg_voice_param(tg, number[path], spec_of.to_engine(row, voice.values[path], number)) end
     end
     function store.update(tg, _, voice) store.send(tg, voice) end         -- (the notes play on)
 
     -- The TG's own setting, beside the voice's in the engine
     function store.send_own(tg, name)
       if number[name] and not held(tg) then
-        native.md_tg_voice_param(tg, number[name], to_number(own_of[name], own[tg][name]))
+        native.md_tg_voice_param(tg, number[name], spec_of.to_engine(own_of[name], own[tg][name], number))
       end
     end
     function store.waits(tg) return waiting[tg] == true end
@@ -615,8 +622,8 @@ function Core.new(name, number_of)
     -- Between two of its voices, each value at a place of its own: one that sounds, as they do
     local function between()
       local voice, other = banks.any(), banks.any()
-      local whole = {}                    -- (a group with a string is one thing: a file and a place in it)
-      for _, p in ipairs(params) do if p.row.list then whole[p.group or p] = true end end
+      local whole = {}                    -- (a group with a string is one thing: a file and a place in it; so are the routes)
+      for _, p in ipairs(params) do if p.row.list or p.row.target then whole[p.group or p] = true end end
       for _, p in ipairs(params) do
         local a, b, x = voice.values[p.path], other.values[p.path], math.random()
         if whole[p.group or p] then b = a end
@@ -726,6 +733,17 @@ function Core.new(name, number_of)
         look.range = look.range or function(r) r.max = last_place(row) return r end
       end
     end
+    -- (a route's depth is in its target's units, and goes as far as that does)
+    if by_path["route1.target"] then
+      layout.Looks["voice.route.depth"] = { range = function(p, _, _, get)
+        local at = by_path[from_number(by_path["route1.target"].row, get and get("target") or 0)]
+        local row = at and at.row or { min = -1, max = 1 }
+        local span = row.max - row.min
+        p.min, p.max, p.step = -span, span, span > 20 and 1 or span / 100
+        p.format = function(v) return text_of({ nil, "real", unit = row.unit }, v) end
+        return p
+      end }
+    end
     local items = { prefix = "tg{tg}.voice." }
     local function add(list, rows)
       for _, row in ipairs(rows) do
@@ -776,7 +794,7 @@ function Core.new(name, number_of)
        key = p.n and ("%s%s.%s"):format(spec.bare and "" or "voice.", group, row[1]) or nil,
        part = group and { n = p.n, label = group_label(p.group, p.n), prefix = group .. (p.n or "") .. "." } or nil,
        fixed = row.move == "no" or not row.min and row.move ~= "step",
-       curve = row.move == "audio" and number[path]
+       curve = (row.move == "audio" or row.move == "note") and number[path]
          and { id = curves.TargetVoiceParam, param = number[path], scale = 1 } or nil,
        from_cc = function(v) return real and lo + v * (hi - lo) / 127 or spread(v, 0, 127, lo, hi) end,
        get = function(tg) return S.voice_number(tg, path) end,

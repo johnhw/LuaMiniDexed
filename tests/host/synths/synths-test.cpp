@@ -36,7 +36,7 @@ static void Voice (CSynthEngine &rE, unsigned nTG)
 	const TCoreInfo *pInfo = pTG->GetInfo ();
 	for (unsigned n = 0; n < pInfo->nVoiceParams; n++)
 	{
-		const char *p = pInfo->pVoiceParamName[n];
+		const char *p = pInfo->GetParamName (n);
 		pTG->SetVoiceParam (n, strstr (p, "attack") ? 0 : strstr (p, "release") ? 40 : strstr (p, "cutoff") ? 100
 			: strstr (p, "sustain") || strstr (p, "width") ? 60 : 0);
 	}

@@ -244,7 +244,7 @@ function M.run(log)
   bad = nil
   for _, row in ipairs(core.spec.bare and {} or core.spec.tg or {}) do
     local t = targets.find("tg1." .. core.Name .. "." .. row[1])
-    if not t or (t.curve ~= nil) ~= (row.move == "audio") or (t.fixed == true) ~= (row.move == "no") then bad = row[1] end
+    if not t or (t.curve ~= nil) ~= (row.move == "audio" or row.move == "note") or (t.fixed == true) ~= (row.move == "no") then bad = row[1] end
   end
   check(not bad, "its TG's settings move as it says", bad)
 
