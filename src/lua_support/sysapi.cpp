@@ -80,9 +80,13 @@ int md_gpio_try (unsigned nPin, int bHigh, unsigned nMicros, uint32_t *pLevels)
 
 unsigned md_gpio_watch (unsigned nMicros, uint32_t *pChanges)
 {
+	if (pChanges == 0)
+	{
+		return 0;
+	}
 	u32 Changes[CGPIO::WatchPins] = {};
 	const unsigned nReads = CGPIO::Watch (nMicros, Changes);
-	for (unsigned i = 0; pChanges != 0 && i < CGPIO::WatchPins; i++)
+	for (unsigned i = 0; i < CGPIO::WatchPins; i++)
 	{
 		pChanges[i] += Changes[i];
 	}
