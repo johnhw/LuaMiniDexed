@@ -26,6 +26,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | a synth core, or the seam | `src/cores/README.md`; `core-spec.md` for the reasons; `engines.md` (SID, sampler) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
 | the DX7's engine | `performance.md` (the rule); `synth.md`; `waves.md`, `oversampling.md`; `upstream_patches.md` (Synth_Dexed) | the engine's host tests; `tests/hw/synthbench.lua` on the Pi, before and after |
 | effects, the mixer | `design.md` (The split); `coding.md` (Concurrency) | `fx` and the effect's own test; its host test |
+| the loops over samples (`src/audio/dsp`) | its header; `performance.md` (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
 | the HDMI screen, panels, themes | `hdmi.md` | `screen`, `panels`, `dashboard`, `themes`, `screenfault`; a picture: `qemu/screenshot.sh` |
 | the menus, displays, encoders, buttons | `hdmi.md` (The menus) for the screen's; `src/lua/menu/layout.lua` | `menu`, `ui`, `gpio`, `menuwalk`, `display` |
 | recording, USB drives | `recording.md`; `memory.md` | `record`, `usbdrive`; host `recorder`, `bulkfile`; `tests/hw/record.sh` |

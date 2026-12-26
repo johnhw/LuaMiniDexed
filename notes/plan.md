@@ -6,23 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-5. **CMSIS replaced** by a small library of our own (`src/audio/dsp/`), and its submodule gone: of all of it we
-   use about a dozen loops, and it is 1.0 MB of the kernel's 4.9 (0.9 of it tables). Before the stages that add
-   audio code (the delay, the pad core). From the third review.
-   - The operations twice: plain C++ (the Pis with no NEON, the host's tests, the browser) and NEON by
-     hand (Pi 3 to 5), chosen when it is built (`DSP_BACKEND=portable` has the plain one on any Pi). Each checked
-     against the other, at every length from 0 up, and aliased where the code does so.
-   - The stand-ins for `arm_math.h` (the browser's, the renderer's, a test's) go: one source. `Synth_Dexed` keeps its
-     names by a thin header, for its compressor.
-   - **The sound first the same to the bit** (the hashes, the released renders), as each loop is replaced;
-     then the mixer's scaling and adding in one pass, without its scratch buffer. Whether a fused multiply-add,
-     which rounds once and so changes the last bit, is worth it: measured, then decided.
-   - Where a loop cannot be both fast and the same to the bit, a difference is allowed if it is small and a
-     measured speed-up pays for it (the user's decision, 25 December 2026): each case written down, with how large the
-     difference is and what it saves.
-   - A NaN is silence and an infinity full scale where samples become whole numbers.
-   - Timed on the Pi 4 against CMSIS, loop by loop and as a whole (32 TGs, moving pans and volumes); no loop slower.
-     The Pi 3 and 5 are built, not timed: there is none here.
 6. **The delay in time with the tempo.** Straight, dotted and triplet, left and right apart. A MIDI clock's
    jitter must not move the time (a move bends the pitch of the echoes).
 7. **TGs from another performance,** chosen ones, into chosen TGs.

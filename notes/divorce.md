@@ -74,7 +74,7 @@ Decisions, and why:
   of Synth_Dexed in the kernel. Notes, programs, pedals, tunings, the menus, performances, undo,
   curves and a full reset work with it (`tests/run-core.sh`), with no change to the host.
 - **What the host had borrowed** from Synth_Dexed's headers, seen only once they were gone:
-  `arm_math.h`'s types in `support/common.h`, CMSIS's place in the build (`CMSIS.mk`), and the
+  `arm_math.h`'s types in `support/common.h`, CMSIS's place in the build (it has gone since: `performance.md`, The loops over samples), and the
   default CCs 71 and 74.
 
 **What keeps it so:** `tests/host/cores.sh` fails if the host names anything of a core's; the

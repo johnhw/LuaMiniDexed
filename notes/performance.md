@@ -170,6 +170,42 @@ the others with the release's settings and performance.
 - **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
 - **The start-up performance** takes 0.05 s (the release's), read, checked and applied.
 
+## The loops over samples (25 December 2026)
+
+`src/audio/dsp` has the loops that the mixer, the effects, the output and the TGs' compressors share: plain C++
+(`portable.h`), and by hand for a 64-bit Pi (`neon.h`). They took the place of ARM's CMSIS-DSP, of which a dozen
+functions were used and 1.0 MB was in the kernel (0.9 MB of it tables). The kernel for a Pi 4 went from 4.90 to 3.87 MB.
+
+Cycles on a Pi 4 (1.5 GHz) for 128 samples, the best of 12; "32 TGs": a buffer of another TG's each time, from the
+second cache:
+
+| Loop | CMSIS (or ours before) | 32 TGs | By hand | 32 TGs | Plain |
+|---|---|---|---|---|---|
+| mixing in, a steady gain | 205 | 238 | **109** | **151** | 134 |
+| mixing in, a moving gain | 361 | 395 | **183** | **230** | 355 |
+| the volume's ramp | 451 | | **170** | | |
+| left and right interleaved | 287 | 364 | **205** | **312** | 541 |
+| to 24 bits | 162 | 254 | 157 | **196** | 505 |
+| add; scale | 107; 97 | 155; 123 | 109; 100 | 144; 125 | 130; 122 |
+| fill | 80 | | 75 | | |
+| the compressor's filter | 1881 | | 1736 | | |
+| a pan's two gains (once a move) | 65 | | 51 | | |
+
+- **Memory is the limit:** a vector is a load or two and a store, a cycle each. So one pass in place of two is the gain, not
+  more arithmetic at once, and `add` and `scale` were as fast as they can be.
+- **The whole chunk** with 32 TGs, 4 notes each, all sending to the reverb and the delay: 238.6 us, then 233.5 with every bit the
+  same, then 231 fused; with every pan moving 248.6, 239.1, 235.5. (The mean of the longest chunk of each 20 ms.)
+
+**The sound is the same** but for two things, each looked at by itself (the mixer, effects, compressors and output on ARM, 400
+chunks, everything moving; the loops with neither gave the same bits):
+
+- **One rounding, not two,** where a product goes into the mix (a fused multiply-add): at most 6e-8 of full scale, 144 dB below
+  the sound. It saves a fifth of the loop. The compressor and the EQ, whose own arithmetic
+  rounds much more coarsely, then differ by up to 70 and 90 dB below it, as they do for any change of a last bit.
+- **The pan's sine** is the C library's. CMSIS's was a line between 512 points a turn, up to 0.00002 off, and slower.
+
+A Pi 3 and 5 build it, and have not been timed: there is none here.
+
 ## What made it fast
 
 synthbench went from 2717 ns to about 1865 (at 57a51c8), then to 1197 with the quick path,

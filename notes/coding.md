@@ -167,7 +167,7 @@ repeated here.
 
 C++ keeps Circle's style, since it sits beside Circle and Synth_Dexed and shares
 patches with them. Files taken whole from elsewhere (the plate reverb,
-`arm_*`, `circle_stdlib_app.h`, mt32-pi's network code) keep their own style; a
+`circle_stdlib_app.h`, mt32-pi's network code) keep their own style; a
 change to one follows the code around it.
 
 ### Layout and names
