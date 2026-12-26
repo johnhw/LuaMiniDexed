@@ -1493,6 +1493,10 @@ performance to `SD:/export/BANK_NUMBER_NAME.json` for the editor; on the console
 `perf export PATH [TG]` writes it (or one TG), and `perf import PATH [TG]` applies
 a file (into one TG, for a TG file) without changing the current performance's file.
 
+**Names in a DAW:** the console's `ins` writes `SD:/export/MiniDexed.ins`, a list of the numbered voice banks, their voices and the
+performances, as Cakewalk, REAPER and others read. Fetch it over FTP and load it for the track: the DAW then shows names
+for banks and programs, and sends the right numbers. Write it again when the banks change.
+
 **TGs of another performance:** Performance → Take TGs builds a performance from the parts of others. *From* is the
 performance (press and turn for another bank); it is only looked into, not loaded. *TG* is which of its TGs, shown
 by the voice's name, or All, each to the same number here. *To* is the TG here, and *Take* does it. The TG

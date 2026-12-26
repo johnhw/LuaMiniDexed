@@ -18,9 +18,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
       a wave takes to make on each Pi and where it is made (never in the way of a note), its size against a
       Pi 1's memory, and what plays while a changed one is made.
 
-## Small, in between
-
-- **An instrument list for DAWs** (`.ins`: Cakewalk, REAPER) of the numbered banks and the performances.
 
 ## Decided
 

@@ -766,6 +766,11 @@ commands.quit = { function(args)
   native.md_exit(tonumber(args[1]) or 0)
 end, "[CODE]", "exit QEMU (reboots real hardware)" }
 
+commands.ins = { function(args)
+  local path = args[1] or require("inslist").File
+  return require("inslist").write(path, function(ok) log("%s %s", path, ok and "written" or "not written") end)
+end, "[PATH]", "write the banks, voices and performances as an instrument list for a DAW (.ins)" }
+
 commands.core = { function(args)
   local cores = require "cores"
   if args[1] then

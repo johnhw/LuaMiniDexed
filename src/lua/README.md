@@ -115,6 +115,7 @@ edit).
 | `display` **S** | Which display there is, and what it shows |
 | `pckeyboard` | Notes from a USB PC keyboard |
 | `keycodes` | A PC keyboard's key codes, by name |
+| `inslist` | An instrument list (.ins) of the banks and performances, for a DAW |
 | `help` | The PC keyboard's keys, shown over the HDMI screen |
 
 ## The HDMI screen
