@@ -51,6 +51,8 @@
 -- absolute CC moves its parameter only once it has reached the parameter's
 -- value (or passed it), so it does not jump.
 --
+-- The CCs of RPNs and NRPNs (nrpn.lua) are not learnt while they are that.
+--
 -- What is learnt is kept in M.File, read at the start: { channel, cc, path,
 -- name, mode }. An entry that moves nothing here (a parameter of a newer version, or
 -- of a script that is not loaded) stays in the file, until its CC is learnt again or
@@ -60,6 +62,7 @@ local datafile = require "datafile"
 local targets = require "targets"
 local fault = require "fault"
 local native = require "native"
+local nrpn = require "nrpn"
 local card = require "card"
 local config = require "config"
 local synth = require "synth"
@@ -291,6 +294,11 @@ function M.cc(ch, cc, value)
   if cc >= 120 then return false end    -- (the channel mode messages)
   local key = ch * 128 + cc
   if capture and now() >= capture.due then M.settle() end
+  if M.listening() and nrpn.takes(ch, cc) then
+    -- (a CC of an RPN's or NRPN's is many controls: learnt, each would move it)
+    if capture == nil and cc == 6 then log("%s on channel %d is not learnt: midi.nrpn has what NRPNs move", nrpn.chosen(ch), ch) end
+    return false
+  end
   if M.listening() and (armed or not menu_control(cc)) then
     if not capture then
       capture = { due = now() + M.WindowMs * 1000, target = target, seen = {}, order = {} }

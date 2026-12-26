@@ -76,6 +76,7 @@ edit).
 | `sched` **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | `tempo` **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
 | `learn` | MIDI learn: a CC moves the parameter the menus show |
+| `nrpn` | RPNs and NRPNs: the standard ones, and `midi.nrpn`'s map |
 | `gamepad` **S** | USB game controllers: buttons to actions, notes and CCs; the sticks as modulation |
 | `actions` **S** | Named actions that controls and scripts run, and scripts add |
 

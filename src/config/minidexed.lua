@@ -178,6 +178,7 @@ midi = {
     [91] = "reverb_send",
     [94] = "detune",
   },
+  nrpn = {},                           -- what each NRPN moves, ["MSB:LSB"] = what (or by its number, MSB * 128 + LSB): a setting named as in midi.cc, e.g. { ["1:20"] = "cutoff", ["1:21"] = "tg2.volume" }. (The RPNs for the bend range and the tuning need nothing here)
   learn_pickup = false,                -- a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump
 }
 

@@ -90,7 +90,7 @@ M.sections = {
 --            "pin" (a GPIO pin of the header, 1-27); "i2c" (an I2C address, 0x03-0x77);
 --            "channel" (a MIDI channel: 1-16, "omni" or "off"; the
 --              channels choices those it may be); "ip" (a string
---              "a.b.c.d" or { a, b, c, d }); "cc_map" (midi.cc);
+--              "a.b.c.d" or { a, b, c, d }); "cc_map" (midi.cc); "nrpn_map" (midi.nrpn);
 --            "thru", "route", "buttons", "encoders", "panes" (the lists
 --              below); "pad_bindings" (gamepad.bindings);
 --            "modules" (module constants); "core_params" (synth.params)
@@ -234,6 +234,7 @@ M.schema = {
   { "midi.headerless_sysex_voices",     "bool",   false },
   { "midi.program_out",                 "string", nil,          "a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
   { "midi.cc",                          "cc_map", CC_MAP,       "what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; docs/configuring.md, MIDI) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel" },
+  { "midi.nrpn",                        "nrpn_map", NONE,       "what each NRPN moves, [\"MSB:LSB\"] = what (or by its number, MSB * 128 + LSB): a setting named as in midi.cc, e.g. { [\"1:20\"] = \"cutoff\", [\"1:21\"] = \"tg2.volume\" }. (The RPNs for the bend range and the tuning need nothing here)" },
   { "midi.learn_pickup",                        "bool",   false,        "a knob learnt (MIDI learn) moves its parameter only once it reaches the parameter's value, so the value does not jump" },
   { "tempo.bpm",                                "real",   120,          "beats a minute of the internal clock", min = 20, max = 300 },
   { "tempo.source",                     "choice", "auto",       "what drives the beat: internal (the bpm), midi (the MIDI clock that comes in) or auto (the MIDI clock while one comes in, else internal)", choices = { "auto", "internal", "midi" } },

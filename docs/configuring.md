@@ -924,6 +924,18 @@ CC can do:
 | `"action:program_up"` | an action (see Controls), when the CC goes to 64 or more, on `controls.midi_channel` |
 | `{ click = "select", long_press = "back" }` | a MIDI button with several triggers, on `controls.midi_channel` |
 
+**RPN and NRPN.** The registered parameters that DAWs and keyboards send work as they are, on the TGs of
+their channel: the pitch bend's range (0:0), fine tuning (0:1, the TG's detune) and coarse tuning (0:2, its note shift). For
+a controller that sends NRPNs, say what each one moves, named as for a CC:
+
+```lua
+midi.nrpn = { ["1:20"] = "cutoff", ["1:21"] = "tg2.volume", ["2:0"] = "reverb.size" }
+```
+
+The key is the number's two halves (CC 99 : CC 98), or the whole of it (`[148]`). The value goes over the
+parameter's whole range, finely if the controller sends the low bits too (CC 38 after CC 6). CC 96 and 97 step it up
+and down. CC 6, 38, 96 and 97 stay free for `midi.cc` and MIDI learn: a CC that has something to do there does that.
+
 ```lua
 -- one volume fader per TG on CCs 16-19 and 80-83
 for tg, cc in ipairs { 16, 17, 18, 19, 80, 81, 82, 83 } do midi.cc[cc] = "tg" .. tg .. ".volume" end

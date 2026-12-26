@@ -410,6 +410,24 @@ local check = setmetatable({
     end
     return out
   end,
+  nrpn_map = function (v)       -- lua/nrpn.lua checks the names
+    if type(v) ~= "table" then return nil end
+    local out, bad = {}, {}
+    for key, name in pairs(v) do
+      local high, low = tostring(key):match("^(%d+):(%d+)$")
+      local n = high and tonumber(high) <= 127 and tonumber(low) <= 127 and tonumber(high) * 128 + tonumber(low)
+        or whole(key) and key or -1
+      if n >= 0 and n < 16383 and type(name) == "string" and name ~= "" and not name:match("^action:") then
+        out[key] = name
+      else
+        bad[#bad + 1] = ("[%s]"):format(type(key) == "string" and ("%q"):format(key) or tostring(key))
+      end
+    end
+    if #bad == 0 then return out end
+    if next(out) == nil then return nil end
+    table.sort(bad)
+    return out, table.concat(bad, ", ") -- (the rest kept)
+  end,
   cc_map = function (v)         -- lua/midi.lua checks the names
     if type(v) ~= "table" then return nil end
     local out, bad = {}, {}
@@ -498,6 +516,7 @@ local function expect(s)
     ip = "an IP address (\"a.b.c.d\")",
     thru = ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")),
     cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
+    nrpn_map = "{ [\"MSB:LSB\"] = \"setting\" or \"tgN.setting\", ... } (0:0 to 127:126)",
     route = ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(limit("MaxRouteSteps")),
     panes = ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }")
             :format(limit("MaxPanes")),

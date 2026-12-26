@@ -82,6 +82,7 @@ local scripts = require "scripts"
 local tempo = require "tempo"
 local layers = require "layers"
 local modmatrix = require "modmatrix"
+local nrpn = require "nrpn"
 local log = util.logger("midi")
 
 local band, bor, rshift, lshift = bit.band, bit.bor, bit.rshift, bit.lshift
@@ -161,6 +162,7 @@ function M.configure(cfg)
   configure_thru_ignore(cfg)
   configure_thru(cfg)
   configure_rest(cfg)
+  nrpn.configure(cfg)
 end
 
 ---------------------------------------------------------------------------
@@ -595,12 +597,22 @@ local function base(device, data, n, cable)
   end
 
   local any_device = device == "script"
+  local param, value
+  if kind == ControlChange and n >= 3 and not M.cc[data[1]] and not M.cc_any[data[1]] then
+    param, value = nrpn.cc(ch, data[1], data[2])        -- (an RPN's or an NRPN's: nrpn.lua)
+    if param == true then return end
+  end
   local checked = false
   nkeys = 0                             -- (none left by an error)
   for tg = 1, md_tg_count() do
     local tgch = tg_channel(tg)
     local only = tg_devices[tg]
     if (tgch == ch or tgch == Omni)
+       and (only == nil or any_device or only[device])
+       and param then
+      if param.any then return param.set(value) end
+      param.set(tg, value)
+    elseif (tgch == ch or tgch == Omni)
        and (only == nil or any_device or only[device])
        and tg_message(tg, tgch, kind, ch, data, n) == "system"
        and not checked then
@@ -728,8 +740,11 @@ local function panic(device, data, n)
   native.md_midi_panic(data, n)
   if status == SystemReset or data[1] ~= 121 then stop_demo() end   -- (not Reset All Controllers)
   -- (the modulation's own copies of the controllers C++ put to rest)
-  if status == SystemReset then modmatrix.rest()
-  elseif data[1] == 121 then modmatrix.rest(band(status, 15) + 1) end
+  if status == SystemReset or data[1] == 121 then
+    local ch = status ~= SystemReset and band(status, 15) + 1 or nil
+    modmatrix.rest(ch)
+    nrpn.reset(ch)
+  end
   if status == SystemReset then
     local now = tonumber(md_clock_us())
     if last_reset and now - last_reset < M.ResetGapMs * 1000 then
