@@ -16,7 +16,7 @@ more than once, in December 2026. It adds to the other notes and does not repeat
 ## The rules
 
 - **Never push, and never publish a release.** The user does. Commit locally, often, each commit
-  working.
+  working. For a pull request, [`CONTRIBUTING.md`](../CONTRIBUTING.md) says what differs, and its form must be followed.
 - **The real Pi must stay reachable.** Often nobody is there to power-cycle it. [`testing.md`](testing.md#rules-so-that-the-pi-stays-reachable) (Rules)
   is binding: a new kernel goes on only by `tools/deploy.py try`, after it has booted in QEMU; never
   touch `wpa_supplicant.conf`, `firmware/`, `cmdline.txt` or the network settings.

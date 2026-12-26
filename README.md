@@ -230,3 +230,15 @@ This project stands on the shoulders of giants: [MiniDexed](https://github.com/p
 - [dwhinham/mt32-pi](https://github.com/dwhinham/mt32-pi) for creating networking support for Circle
 - [omersiar](https://github.com/omersiar) for porting networking support to MiniDexed
 - [soyersoyer](https://github.com/soyersoyer) for sound and other improvements, and for debugging
+
+## Contributing
+
+Pull requests are welcome, under an AI policy that is the reverse of most:
+
+- **Every pull request must use AI,** and declare the model used, such as `Opus 5.6 High`.
+- **No automated pull requests.** A person must have had a part in each, and say what it was.
+- **The agent must follow the [agent notes](notes/agents.md) strictly,** and fill in the [pull request form](.github/pull_request_template.md).
+- **Patches written by a person** are accepted only once an agent that follows those notes has reviewed them and filled in the form.
+- **This project's own AI [reviews every pull request](notes/pr-review.md)** before it is considered for merging.
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you start, and point your agent at it.

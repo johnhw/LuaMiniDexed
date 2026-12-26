@@ -21,6 +21,7 @@
     - `testing.md`: the test approach, when to run what, the hardware tests, what the Pi has shown. `tests/README.md`: running and adding tests.
     - `releasing.md`: the release checklist (the full QEMU and hardware suites run here).
     - `code-review.md`: what a code review is for and looks for, and how one is run ("a code review, you know the drill").
+    - `pr-review.md`: how a pull request is reviewed; `CONTRIBUTING.md` (top level) has the AI policy and the form.
     - `bug-hunt.md`: how to run a bug hunt: find first, then a triaged fix list, then fixes; the Pi's hazards.
     - `upstream_patches.md`: our patches to Circle, Synth_Dexed and LuaJIT.
     - `performance.md`: the speed rule, the tools, every measurement.

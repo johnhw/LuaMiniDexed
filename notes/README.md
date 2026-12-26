@@ -5,6 +5,7 @@ For people, and agents, working on this MiniDexed. Users want [`docs/`](../docs/
 
 - **New here?** [`philosophy.md`](philosophy.md), then [`architecture.md`](architecture.md) (the whole, drawn), [`design.md`](design.md), [`coding.md`](coding.md) and [`build.md`](build.md).
 - **An agent?** [`agents.md`](agents.md) first: how work is done here, and the traps others fell into.
+- **Sending a pull request?** [`CONTRIBUTING.md`](../CONTRIBUTING.md): the AI policy, and the form. **Reviewing one?** [`pr-review.md`](pr-review.md).
 - **About to change something?** The table below: what to read, and what to run after.
 - **Looking for something to do?** [`open.md`](open.md).
 
@@ -67,6 +68,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`testing.md`](testing.md) | what to test when, and the rules for the real Pi |
 | [`performance.md`](performance.md) | the speed rule, the tools, every measurement |
 | [`code-review.md`](code-review.md) | what a review looks for and how one is run |
+| [`pr-review.md`](pr-review.md) | how a pull request is reviewed: the form, spam, whether it belongs, every note, robustness, the tests |
 | [`bug-hunt.md`](bug-hunt.md) | how a bug hunt is run, what finds bugs and what misleads |
 | [`releasing.md`](releasing.md) | the release checklist |
 
