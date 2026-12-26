@@ -21,6 +21,12 @@ Each script's header says how to use it.
 
 QEMU's scripts are in [`qemu/`](../qemu/), and the tests' in [`tests/`](../tests/).
 
+## Pull requests
+
+| Script | What it does |
+|---|---|
+| [`pr-form.py`](pr-form.py) | a pull request's form, checked: before it is sent, and by CI ([`CONTRIBUTING.md`](../CONTRIBUTING.md)) |
+
 ## Working with a Pi
 
 | Script | What it does |

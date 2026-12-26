@@ -68,13 +68,17 @@ for you, with these differences, since you work for a contributor and not for th
 there for a person; `gh pr create --body` does not, so start from the file:
 
 ```
-cp .github/pull_request_template.md /tmp/pr.md        # fill it in, and show it to your person
+cp .github/pull_request_template.md /tmp/pr.md        # fill it in
+tools/pr-form.py /tmp/pr.md                           # is it complete? then show it to your person
 gh pr create -R johnhw/MiniDexed --base main --title "..." --body-file /tmp/pr.md
 ```
 
+[`tools/pr-form.py`](tools/pr-form.py) is what GitHub runs on each pull request too: one whose form is not complete
+fails the check "The form is filled in", and is not reviewed until it passes. Editing the text runs it again.
+
 Give `-R`: in a fork, `gh` may offer the original MiniDexed instead.
 
-- **Keep every heading and field,** with its name and in its order. The review looks for them. Write
+- **Keep every heading and field,** with its name and in its order. Write
   `none`, and why, rather than leave one empty. Take out the comments (`<!-- -->`).
 - **The title** says what is so once it is merged, in one sentence, as the log's messages do.
 - **Claim only what you did.** A test you did not run is under "Not tested". Give the commands as you typed

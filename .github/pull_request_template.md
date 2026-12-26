@@ -1,7 +1,7 @@
 <!-- The form for every pull request. An agent fills it in and a person reads it before it is sent:
 https://github.com/johnhw/MiniDexed/blob/main/CONTRIBUTING.md
 Keep every heading and field, in this order. Write "none", and why, rather than leave one empty.
-Take out these comments. A pull request without the form is sent back or closed. -->
+Take out these comments. A check fails until the form is complete: tools/pr-form.py FILE runs it before you send it. -->
 
 ## What and why
 

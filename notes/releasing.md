@@ -94,7 +94,8 @@ original project's tags. The name is shown on the display at boot, so it must fi
 characters.
 
 **CI:** a push to `main` (or a pull request) runs the host tests and builds
-the kernels, as the run's artifacts (`.github/workflows/build.yml`); it makes no GitHub release.
+the kernels, as the run's artifacts (`.github/workflows/build.yml`); it makes no GitHub release. A pull request's form is checked too
+([`pr-form.yml`](../.github/workflows/pr-form.yml)).
 
 **Pushing:** push `main` and the tag (`git push origin main VERSION`) only when the release
 is to be published.

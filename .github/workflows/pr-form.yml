@@ -1,0 +1,45 @@
+name: Pull request form
+
+# Fails a pull request whose text is not the form, filled in (CONTRIBUTING.md;
+# tools/pr-form.py says what is looked at). Runs again when the text is edited.
+#
+# pull_request_target: the check and the template are main's, whatever the pull
+# request changes, and it runs for newcomers without being let. For that to be
+# safe, nothing of the pull request's is checked out or run here, and its text is
+# only read from the event's file, never put into a command.
+
+on:
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-form-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  form:
+    name: The form is filled in
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4       # (the base's, not the pull request's)
+        with:
+          persist-credentials: false
+
+      - name: Check the form
+        run: |
+          status=0
+          python3 -I tools/pr-form.py --event "$GITHUB_EVENT_PATH" > form.txt || status=$?
+          cat form.txt
+          {
+            echo '```'
+            cat form.txt
+            echo '```'
+            [ $status = 0 ] || echo "What to do: [CONTRIBUTING.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/HEAD/CONTRIBUTING.md#the-form)." \
+              "Edit the pull request's text, and this runs again."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ $status = 0 ] || echo "::error title=The form is not filled in::What is wrong is in this run's summary. See CONTRIBUTING.md."
+          exit $status

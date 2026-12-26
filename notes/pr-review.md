@@ -35,8 +35,10 @@ git diff --stat FETCH_HEAD...pr-N; git diff FETCH_HEAD...pr-N
 
 Minutes, from the page alone.
 
-**The form.** Every heading and field is there and answered. The model has its version and effort. A person is
-named, and says what they did. A patch by a person has an agent's review with something in it. The form fits
+**The form.** CI has checked that it is complete ([`pr-form.yml`](../.github/workflows/pr-form.yml), which runs
+[`tools/pr-form.py`](../tools/pr-form.py)): every heading and field answered, the model with its version and effort, the person who
+opened it named. If that check failed, stop here. It cannot tell whether the answers are true, or say
+anything. Read them: the person says what they did, and it is about this change. A patch by a person has an agent's review with something in it. The form fits
 the diff: what it says was touched is what was touched.
 
 **Spam, or nobody behind it.** One sign proves nothing; several together do:
