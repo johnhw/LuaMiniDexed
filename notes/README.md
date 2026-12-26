@@ -96,5 +96,10 @@ Read the row's notes before the first edit. The tests are the least to run, by t
   longer has it.
 - A plan or a progress log lives while the work does. Then its reasons go into the subject's
   note and it is deleted: git keeps it, and `history.md` says where.
+- **Every folder has a `README.md`:** what the folder is for, what is in it (a line for each file or group of files), how the
+  parts fit together, and which note has the reasons. Whoever opens a folder can start there. It says what is in no
+  other place: a file's own header has its details, and a README points to it. A folder that is only
+  part of a path (`tests/host/*/inc/circle`), or one test's, is described in the README above it. A new folder comes with its
+  README, and a file that comes or goes changes it in the same commit.
 - What a user needs goes in `docs/`, and what a function takes in its module's header.
 - A new note gets its row here: the host test `doclists` checks it.

@@ -92,6 +92,21 @@ Decisions are recorded with their reasons, and so is what was looked at and left
 nobody argues it again without something new. A note says what is so now; git remembers the rest.
 Plain English, for someone who was not there.
 
+## The engineering records are public
+
+What was learnt here cost days, and much of it is of use to anyone who writes sound, or bare metal, or for this Pi. So the
+records are in the repository, for all to read, and nobody needs to invent the wheel again: neither we, nor
+those who come after, nor those who take one idea and go elsewhere with it.
+
+- **What was measured, and how:** the figure, the Pi, the settings, and the tool that gives it again (`performance.md`).
+- **What did not work, and why.** It is the part that is seldom written down, and saves the most.
+- **What others' code and chips really do** where their documents are wrong or silent (`upstream_patches.md`), and
+  where an idea came from.
+- **What is known to be wrong, or untried** (`open.md`). A record that shows only what went well is not one.
+
+They are part of the work, and written with it: a measurement in nobody's notes will be made again.
+What is private stays out: people's names, addresses, networks and keys.
+
 ## Where these pull against each other
 
 - **Robust against simple.** Recovery is the largest source of complexity. It is worth it where a

@@ -94,6 +94,13 @@ done; the commit says how. How things came to be is in `history.md`.
 - FTP downloads are read in pieces that do not line up with sectors (net-12).
 - `display.Chunk`, for the quicker HD44780.
 
+## To write
+
+- **A `README.md` in every folder** (`README.md` here, Keeping them neat). There are none yet in `src/` and its `audio`, `audio/dsp`, `config`,
+  `core`, `cores/square`, `lua/menu`, `lua_support`, `midi`, `net`, `patches`, `support`; `docs/`, `examples/`, `hwconfig/`, `patch_editor/`
+  (and its `site`, `tests`, `wasm`), `qemu/`, `tests/host/`, `tests/hw/`, `tests/lua/`, `tests/expected/`, `tools/render/`. `src/` first: the map of the whole. Then a line in the host test
+  `doclists` that finds a folder with none.
+
 ## Undecided
 
 - **An FTP upload whose client closes both connections without waiting for the reply** counts as
