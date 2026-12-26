@@ -54,6 +54,7 @@ A note takes one voice of 64 for each layer of the preset that it is in: a stere
 | [`lua/core.lua`](lua/core.lua) | the description, and the factory voices |
 | [`lua/fonts.lua`](lua/fonts.lua) | the card's soundfonts: listed, and loaded by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
 | [`font.cpp`](font.cpp) | a font in memory: read in steps, checked, given back |
+| [`tsfsynth.h`](tsfsynth.h) | TinySoundFont, as `font.cpp` and `tonegenerator.cpp` include it |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | which regions a note plays, and what moves them. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
 | [`coreapi.cpp`](coreapi.cpp) | the natives that [`fonts.lua`](lua/fonts.lua) uses |
 | [`builtin.py`](builtin.py) | makes the font that is in the kernel |

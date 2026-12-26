@@ -1,0 +1,14 @@
+# The menus' parts
+
+[`menu.lua`](../menu.lua) is the engine: where one is, what the encoder does, undo. These are what it works on.
+[`src/lua/README.md`](../README.md#the-interface) has a line for each.
+
+- **[`layout.lua`](layout.lua) is data only:** the menus, their items and order, how a value steps and is written. To add an item for something that
+  has a name in [`targets.lua`](../targets.lua), a row in `Menus` is all. A user may replace the file or change its tables, so its names are
+  promises ([`docs/using_lua.md`](../../../docs/using_lua.md)).
+- **The others are items that need code** ([`notes.lua`](notes.lua), [`text.lua`](text.lua), [`library.lua`](library.lua), [`take.lua`](take.lua), [`unison.lua`](unison.lua)). Each has one
+  function, `install (H, E)`, which adds its handlers to `H`, by the names that `layout.lua` uses. `E` is the engine, as far
+  as they may use it. The list of them is in `menu.lua`.
+
+The synth core's own items come from the core ([`src/cores/README.md`](../../cores/README.md)). The menus on the HDMI screen are a second view of the
+same engine ([`notes/hdmi.md`](../../../notes/hdmi.md#the-menus-on-the-screen)). Tests: `menu`, `ui`, and `menuwalk`, which goes through every item there is.

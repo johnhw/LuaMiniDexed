@@ -1,0 +1,21 @@
+# Helpers
+
+Small parts that need little of the rest. Several are tested on the host as they are.
+
+| File | What |
+|---|---|
+| [`arena`](arena.h) | the memory for large blocks, such as a recording or a soundfont ([`notes/memory.md`](../../notes/memory.md)) |
+| [`bootguard`](bootguard.h) | counts boots that failed and makes the next one safer; restarts the Pi after a halt |
+| [`bootmode`](bootmode.h) | whether the card may be written (`boot.mode`), and the request that survives a reset |
+| [`bootmark`](bootmark.h) | the time of each step of the boot |
+| [`runwriter`](runwriter.h), [`bulkfile`](bulkfile.h) | a large file written fast, straight to the card ([`notes/recording.md`](../../notes/recording.md)) |
+| [`gpio`](gpio.h) | pins for Lua, the MIDI LED and the fault LED |
+| [`trace.h`](trace.h) | the trace lines that the tests compare |
+| [`inflate`](inflate.c) | unpacks the built-in Lua modules |
+| [`sha1`](sha1.h) | whether a module on the card was edited |
+| [`common.h`](common.h) | small functions for numbers |
+| [`nolog.h`](nolog.h) | takes the log out of a build (`make NOLOG=1`) |
+
+**`bootguard` and `bootmode` are the way back** for somebody whose Pi does not start. They run before anything else does, and a
+fault in them can lock a user out. Their headers have the rules, [`notes/design.md`](../../notes/design.md#robustness) (Robustness) the reasons. Test a change with
+the host test `bootguard` and the QEMU suites `bootguard` and `readonly`.

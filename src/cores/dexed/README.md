@@ -7,6 +7,7 @@ and what was added to it ([`notes/synth.md`](../../../notes/synth.md), [`notes/w
 |---|---|
 | `tonegenerator.*` | a TG: a `Dexed` behind the TG's event queue, its voice's bytes, its compressor four at once |
 | `coreapi.*`, [`coretest.cpp`](coretest.cpp) | the natives: voices, operators, wave tables, algorithms, key curves; the benches |
+| [`coreparams.h`](coreparams.h) | its settings of a TG that are among the host's, a row each |
 | `fm_fast.*`, [`fm_fast_loops.py`](fm_fast_loops.py) | the quick path for the DX7's algorithms ([`notes/performance.md`](../../../notes/performance.md)) |
 
 ## Its Lua modules
