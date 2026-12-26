@@ -1,7 +1,7 @@
 # The architecture, drawn
 
 The parts of MiniDexed and what goes between them, on one screen, then the way of a note. The reasons are in
-[`design.md`](design.md).
+[`design.md`](design.md), and what each file is in the READMEs of the folders, from [`src/README.md`](../src/README.md) on.
 
 **How it is kept:** the diagrams are text ([Mermaid](https://mermaid.js.org/), which GitHub draws). A change that adds, removes or
 moves a part named here changes the diagram in the same commit. Each box names its folder or files, as a path from the top of

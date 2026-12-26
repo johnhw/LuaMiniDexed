@@ -101,7 +101,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `tgpresets` | each TG preset and alias as [`config.lua`](../src/lua/config.lua) resolves it, the file's own settings replacing a preset's |
 | `hooks` | [`docs/using_lua.md`](../docs/using_lua.md)'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
 | `sysex` | the script and performance SysEx's command numbers and statuses in [`tools/lua-sysex.py`](../tools/lua-sysex.py) are [`scripts.lua`](../src/lua/scripts.lua)'s (by the patch editor's schema, which `editor-schema` checks) |
-| `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), these host tests |
+| `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), these host tests; and that each folder has a `README.md` which names the files it answers for |
 | `doclinks` | each relative link in the Markdown files leads to a file or folder in the repository, and to a heading that is there; so do the paths in the notes' diagrams |
 | `deploy` | [`tools/deploy.py`](../tools/deploy.py) against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then |
 | `bootguard` | the boot-loop guard and the boot's modes ([`support/bootguard.cpp`](../src/support/bootguard.cpp), [`bootmode.cpp`](../src/support/bootmode.cpp)), each boot a process: the levels after halts, power cuts, halts after the first minute and quick reboots on purpose; a count left on a card that is then locked; the reset button's pin |
@@ -116,6 +116,10 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 passes its time limit. A fuzz's report ends with `NAME: verdict PASS` or `FAIL (why)`;
 [`run-fuzz.sh`](run-fuzz.sh) also fails on a Lua error in the log the fuzz did not make on purpose, or
 the watchdog stopping Lua.
+
+The folders: [`host/`](host/README.md), [`lua/`](lua/README.md) (the in-kernel tests), [`hw/`](hw/README.md) (a real Pi),
+[`expected/`](expected/README.md), [`cmd/`](cmd/) (the console commands that the suites send) and [`data/`](data/) (the tests' start-up
+performance, and the last ini files of the C++ version). The `gen-*-tests.py` make test cases for the card.
 
 ## Results
 

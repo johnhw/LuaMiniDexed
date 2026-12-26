@@ -7,6 +7,8 @@
 #   patches      notes/upstream_patches.md's table and src/patches/*.diff
 #   notes        notes/README.md's tables and notes/*.md
 #   host tests   tests/README.md's table and tests/host/
+#   READMEs      each folder has a README.md, and each names the files it answers
+#                for: those of its folder, and of the folders in it that need none
 #   settings     docs/configuring.md's list of what applies at once
 #                (Changing settings while running) and the modules'
 #                config.on_change
@@ -67,6 +69,37 @@ compare notes notes/README.md
 bash "$HOST/run.sh" --list > "$T/code"
 sed -n '/^### Host tests/,/^\[\?`tests\/run-all.sh`/p' tests/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"
 compare "host tests" tests/README.md
+
+# The folders' READMEs. A file is named by its name without the ending, in
+# backticks (`arena` for arena.h and .cpp); that what they link to is there,
+# doclinks checks
+python3 -I - <<'PY' || STATUS=1
+import re
+import subprocess
+from pathlib import PurePosixPath as Path
+
+# Folders that need none: only part of a path, one test's, or described in the README above
+NoReadme = re.compile(r"(.*/)?(inc|hostinc|shim|compat)(/.*)?|src/cores/\w+/lua|tests/host/.+|tests/(cmd|data)|"
+	r"docs/images|notes/hdmi-layout|patch_editor/site(/.*)?|patch_editor/tests/vectors|\.github(/.*)?")
+# READMEs that do not name every file: another list has them, or a pattern does
+NotAll = {".", "notes", "src/patches", "tests", "tests/host", "tests/expected"}
+
+entries = subprocess.check_output(["git", "ls-files", "-s"], text=True).splitlines()
+files = [Path(e.split("\t")[1]) for e in entries if not e.startswith("160000")]	# (not the submodules)
+folders = {d for f in files for d in f.parents}
+readmes = {f.parent for f in files if f.name == "README.md"}
+bad = [f"{d}/ has no README.md" for d in folders - readmes if not NoReadme.fullmatch(str(d))]
+named = {d: {w for code in re.findall(r"`([^`\n]+)`", open(d / "README.md").read())
+	     for w in re.split(r"[^\w-]+", code)} for d in readmes}
+for f in files:
+	d = next(d for d in f.parents if d in readmes)
+	if f.name[0] != "." and f.name != "README.md" and str(d) not in NotAll and f.name.split(".")[0] not in named[d]:
+		bad.append(f"{d}/README.md does not name {f}")
+for b in sorted(bad):
+	print("FAILED: READMEs:", b)
+print(f"READMEs: {len(readmes)}, for {len(folders)} folders")
+raise SystemExit(bool(bad))
+PY
 
 # The settings that apply at once: a schema row is live if it says so or a
 # module's config.on_change has it or its section. The docs' list: what each

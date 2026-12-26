@@ -80,10 +80,12 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 
 | Where | What |
 |---|---|
+| [`src/README.md`](../src/README.md) | the map of the source; each folder there, and nearly every other, has a README of its own |
 | [`src/lua/README.md`](../src/lua/README.md) | the Lua modules, a line each; each module's header is its reference |
 | [`src/cores/README.md`](../src/cores/README.md) | how a synth core is written; each core has a README of its own |
 | [`tests/README.md`](../tests/README.md) | running and adding tests, and what each checks |
 | [`tools/README.md`](../tools/README.md) | the scripts; each one's header says how to use it |
+| [`patch_editor/README.md`](../patch_editor/README.md) | the patch editor's files |
 | [`docs/`](../docs/) | the user's side: [`configuring.md`](../docs/configuring.md) (settings), [`using_lua.md`](../docs/using_lua.md) and [`lua_api.md`](../docs/lua_api.md) (scripts), [`live_coding.md`](../docs/live_coding.md), [`patch_editor.md`](patch_editor.md), [`editor_format.md`](../docs/editor_format.md), [`quickstart.md`](../docs/quickstart.md), [`changes.md`](../docs/changes.md) (what each release brought) |
 | [`hdmi-layout/`](hdmi-layout/) | the user's sketch of the dashboard |
 
@@ -101,7 +103,9 @@ Read the row's notes before the first edit. The tests are the least to run, by t
   parts fit together, and which note has the reasons. Whoever opens a folder can start there. It says what is in no
   other place: a file's own header has its details, and a README points to it. A folder that is only
   part of a path (`tests/host/*/inc/circle`), or one test's, is described in the README above it. A new folder comes with its
-  README, and a file that comes or goes changes it in the same commit.
+  README, and a file that comes or goes changes it in the same commit: `doclists` checks that each folder has one, and that it
+  names its files. [`src/README.md`](../src/README.md) is where to start. Not in `patch_editor/site/`, which is published, nor in
+  `.github/`, whose README GitHub would show as the project's.
 - What a user needs goes in [`docs/`](../docs/), and what a function takes in its module's header.
 - A new note gets its row here: the host test `doclists` checks it.
 - **A file or folder of ours is named by a link,** relative, its name in backticks as the text:
