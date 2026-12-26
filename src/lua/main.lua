@@ -65,7 +65,7 @@ local record = require "record"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
 -- "Safe mode" and "restored")
 local log = require("util").logger()
--- Demo is required where used: the boot does not load it.
+-- Demo and pinsafe are required where used: the boot does not load them.
 
 local M = {}
 
@@ -214,6 +214,9 @@ M.boot = {
   { "midi", function(cfg)               -- all MIDI, from every device
     midi.start(cfg)
   end },
+  { "pinguard", function(cfg)   -- bad wiring kept from doing harm (controls.guard)
+    require("pinguard").start(cfg)
+  end },
   { "controls", function(cfg)   -- the buttons and encoders (controls)
     ui.start(cfg)
   end },
@@ -269,6 +272,12 @@ M.boot = {
   { "demo", function(cfg)               -- debug.demo: a scale until a note on
     if cfg.debug.demo then
       require("demo").start()
+    end
+  end },
+  { "pinsafe", function(cfg)    -- debug.pinsafe: wiring faults found, and what to do
+    -- (not in a safe boot: its own fault may be the cause)
+    if config.pinsafe_on(cfg) and native.md_boot_level() == 0 then
+      require("pinsafe").start(cfg)
     end
   end },
   { "storage", function()       -- USB drives mounted as they come (storage.lua)

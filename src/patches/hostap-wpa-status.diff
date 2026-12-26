@@ -1,0 +1,171 @@
+diff --git a/wpa_supplicant/main_circle.cpp b/wpa_supplicant/main_circle.cpp
+index 0ba8a2d..58f285f 100644
+--- a/wpa_supplicant/main_circle.cpp
++++ b/wpa_supplicant/main_circle.cpp
+@@ -20,9 +20,15 @@ extern "C" {
+ 
+ #include "common.h"
+ #include "wpa_supplicant_i.h"
++#include "config.h"
++#include "bss.h"
++#include "common/ieee802_11_defs.h"
++#include "common/wpa_common.h"
+ 
+ }
+ 
++#include "wpasupplicant.h"
++
+ static struct wpa_global *global = NULL;
+ 
+ int wpa_supplicant_is_connected (void)
+@@ -51,6 +57,70 @@ int wpa_supplicant_ssid (char *pBuffer, size_t nSize)
+ 	return (int) n;
+ }
+ 
++// What it does now, and why it is not connected (false: it does not run: its
++// file could not be read, or it has not started yet)
++bool wpa_supplicant_status (TWPAStatus *pStatus)
++{
++	if (global == NULL || global->ifaces == NULL || global->ifaces->conf == NULL)
++		return false;
++
++	struct wpa_supplicant *wpa_s = global->ifaces;
++	memset (pStatus, 0, sizeof *pStatus);
++	pStatus->nState = wpa_s->wpa_state;
++	pStatus->nHeard = wpa_s->num_bss;
++	pStatus->Country[0] = wpa_s->conf->country[0];
++	pStatus->Country[1] = wpa_s->conf->country[0] ? wpa_s->conf->country[1] : '\0';
++	for (struct wpa_ssid *ssid = wpa_s->conf->ssid; ssid != NULL; ssid = ssid->next) {
++		pStatus->nNetworks++;
++		if (ssid->auth_failures > pStatus->nRefused)
++			pStatus->nRefused = ssid->auth_failures;
++	}
++	return true;
++}
++
++static u8 wpa_supplicant_security (const struct wpa_bss *bss)
++{
++	const u8 *ie = wpa_bss_get_ie (bss, WLAN_EID_RSN);
++	struct wpa_ie_data data;
++	if (ie != NULL && wpa_parse_wpa_ie_rsn (ie, 2 + ie[1], &data) == 0) {
++		if (data.key_mgmt & (WPA_KEY_MGMT_PSK | WPA_KEY_MGMT_PSK_SHA256 | WPA_KEY_MGMT_FT_PSK))
++			return WPASecurityWPA2;
++		if (data.key_mgmt & (WPA_KEY_MGMT_IEEE8021X | WPA_KEY_MGMT_IEEE8021X_SHA256))
++			return WPASecurityEnterprise;
++		return WPASecurityWPA3;
++	}
++	if (wpa_bss_get_vendor_ie (bss, WPA_IE_VENDOR_TYPE) != NULL)
++		return WPASecurityWPA;
++	return bss->caps & IEEE80211_CAP_PRIVACY ? WPASecurityWEP : WPASecurityOpen;
++}
++
++// The nIndex'th network heard in the scans; false after the last
++bool wpa_supplicant_heard (unsigned nIndex, TWPAHeard *pHeard)
++{
++	if (global == NULL || global->ifaces == NULL || global->ifaces->conf == NULL)
++		return false;
++
++	struct wpa_supplicant *wpa_s = global->ifaces;
++	struct wpa_bss *bss;
++	dl_list_for_each (bss, &wpa_s->bss, struct wpa_bss, list) {
++		if (nIndex-- != 0)
++			continue;
++		memset (pHeard, 0, sizeof *pHeard);
++		size_t n = bss->ssid_len < sizeof pHeard->SSID - 1 ? bss->ssid_len : sizeof pHeard->SSID - 1;
++		memcpy (pHeard->SSID, bss->ssid, n);
++		pHeard->nLevel = bss->level;
++		pHeard->nFrequency = bss->freq;
++		pHeard->nSecurity = wpa_supplicant_security (bss);
++		for (struct wpa_ssid *ssid = wpa_s->conf->ssid; ssid != NULL; ssid = ssid->next) {
++			if (ssid->ssid != NULL && ssid->ssid_len == bss->ssid_len
++			    && memcmp (ssid->ssid, bss->ssid, bss->ssid_len) == 0)
++				pHeard->bWanted = true;
++		}
++		return true;
++	}
++	return false;
++}
++
+ int wpa_supplicant_main (const char *confname)
+ {
+ 	struct wpa_interface iface;
+diff --git a/wpa_supplicant/wpasupplicant.cpp b/wpa_supplicant/wpasupplicant.cpp
+index 3c77c6d..b6542fb 100644
+--- a/wpa_supplicant/wpasupplicant.cpp
++++ b/wpa_supplicant/wpasupplicant.cpp
+@@ -26,6 +26,8 @@ extern "C"
+ int wpa_supplicant_main (const char *confname);
+ int wpa_supplicant_is_connected (void);
+ int wpa_supplicant_ssid (char *pBuffer, size_t nSize);
++bool wpa_supplicant_status (TWPAStatus *pStatus);
++bool wpa_supplicant_heard (unsigned nIndex, TWPAHeard *pHeard);
+ 
+ CWPASupplicant::CWPASupplicant (const char *pConfigFile)
+ :	m_ConfigFile (pConfigFile)
+@@ -62,6 +64,16 @@ int CWPASupplicant::GetSSID (char *pBuffer, size_t nSize)
+ 	return wpa_supplicant_ssid (pBuffer, nSize);
+ }
+ 
++boolean CWPASupplicant::GetStatus (TWPAStatus *pStatus)
++{
++	return wpa_supplicant_status (pStatus);
++}
++
++boolean CWPASupplicant::GetHeard (unsigned nIndex, TWPAHeard *pHeard)
++{
++	return wpa_supplicant_heard (nIndex, pHeard);
++}
++
+ void CWPASupplicant::ProcEntry (void *pParam)
+ {
+ 	CWPASupplicant *pThis = (CWPASupplicant *) pParam;
+diff --git a/wpa_supplicant/wpasupplicant.h b/wpa_supplicant/wpasupplicant.h
+index a8befeb..7d7f5b7 100644
+--- a/wpa_supplicant/wpasupplicant.h
++++ b/wpa_supplicant/wpasupplicant.h
+@@ -18,6 +18,32 @@
+ #include <circle/string.h>
+ #include <circle/types.h>
+ 
++/// \brief What the supplicant does now (MiniDexed)
++struct TWPAStatus
++{
++	int nState;		///< enum wpa_states: 3 scanning, 4 to 8 joining, 9 connected
++	unsigned nNetworks;	///< networks in its file
++	unsigned nRefused;	///< times in a row one refused it (the most of any)
++	unsigned nHeard;	///< networks heard
++	char Country[4];	///< its file's country, "" if none
++};
++
++/// \brief A network heard (MiniDexed)
++struct TWPAHeard
++{
++	char SSID[33];
++	boolean bWanted;	///< it is in the file
++	u8 nSecurity;
++#define WPASecurityOpen		0
++#define WPASecurityWEP		1
++#define WPASecurityWPA		2
++#define WPASecurityWPA2		3
++#define WPASecurityWPA3		4	///< and not WPA2
++#define WPASecurityEnterprise	5
++	int nLevel;		///< dBm
++	int nFrequency;		///< MHz
++};
++
+ class CWPASupplicant
+ {
+ public:
+@@ -32,6 +58,12 @@ public:
+ 	/// \return its length, or -1 if not connected
+ 	static int GetSSID (char *pBuffer, size_t nSize);
+ 
++	/// \return FALSE if it does not run (its file could not be read, say)
++	static boolean GetStatus (TWPAStatus *pStatus);
++	/// \param nIndex From 0
++	/// \return FALSE after the last
++	static boolean GetHeard (unsigned nIndex, TWPAHeard *pHeard);
++
+ private:
+ 	static void ProcEntry (void *pParam);
+ 

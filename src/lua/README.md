@@ -137,6 +137,15 @@ edit).
 | Module | What it does |
 |---|---|
 | [`card`](card.lua) **S** | The SD card's lock (`boot.mode`): whether it is read-only, and the reboot that opens it |
+| [`pinguard`](pinguard.lua) | Bad wiring kept from doing harm, always: shorted pins, a stuck I2C bus, the supply's voltage |
+| [`pinsafe`](pinsafe.lua) | Wiring faults found for the Pi's owner, with what to do (with the demo): when each part runs, and where it is said |
+| [`pinsafe/survey`](pinsafe/survey.lua) | What is on each GPIO, found by pulling it up and down |
+| [`pinsafe/watch`](pinsafe/watch.lua) | What moves on the header as the knobs are tried |
+| [`pinsafe/advice`](pinsafe/advice.lua) | What that says of the wiring the settings expect, and what to do |
+| [`pinsafe/wifi`](pinsafe/wifi.lua) | Mistakes in `wpa_supplicant.conf`, and how far the network came up |
+| [`pinsafe/pi`](pinsafe/pi.lua) | Which Pi it is, its power, the monitor (its EDID) |
+| [`pinsafe/report`](pinsafe/report.lua), [`pinsafe/page`](pinsafe/page.lua) | The report as text, and as a page on the HDMI screen |
+| [`pinsafe/header`](pinsafe/header.lua) | The 40-pin header: which GPIO is on which pin |
 | [`gpio`](gpio.lua) **S** | GPIO pins for scripts: LEDs, relays, buttons of your own |
 | [`i2c`](i2c.lua) **S** | I2C devices for scripts: ADCs, port expanders, LED drivers |
 | [`spi`](spi.lua) **S** | SPI devices for scripts: ADCs, shift registers, DACs |

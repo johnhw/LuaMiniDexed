@@ -33,6 +33,7 @@
 #include "net/ftpdaemon.h"
 #include "net/telnet.h"
 #include "udpmididevice.h"
+#include "luaapi.h"
 
 class CMiniDexed;
 
@@ -53,6 +54,10 @@ public:
 	u32 IPAddress (void);
 	// The WLAN's SSID, connected (cut to nSize): its length; -1 if none
 	int SSID (char *pBuffer, unsigned nSize);
+	// How it came up so far, or why not (md_net_info), and the Wi-Fi networks
+	// heard (md_net_heard); false: not started, or no more of them
+	bool Info (md_net_status *pInfo);
+	bool Heard (unsigned nIndex, md_wifi_network *pNetwork);
 	// RTP-MIDI and UDP MIDI (the devices "rtp" and "udp": udpmididevice.h)
 	bool StartRTPMIDI (const char *pName, u16 nPort);
 	bool StartUDPMIDI (u16 nPort, u32 nSendIP);

@@ -28,6 +28,8 @@
 #include "userinterface.h"
 #include "luaengine.h"
 #include "gpio.h"
+#include "encoder.h"
+#include "serialmididevice.h"
 #include "gamepad.h"
 #include <circle/bcmpropertytags.h>
 #include <circle/bcmrandom.h>
@@ -53,6 +55,95 @@ int md_gpio_write (unsigned nPin, int bHigh)
 void md_gpio_input (unsigned nPin)
 {
 	CGPIO::Release (nPin);
+}
+
+uint32_t md_gpio_levels (void)
+{
+	return CGPIO::Levels ();
+}
+
+int md_gpio_pull (unsigned nPin, int nPull)
+{
+	return CGPIO::Pull (nPin, nPull) ? 1 : 0;
+}
+
+int md_gpio_try (unsigned nPin, int bHigh, unsigned nMicros, uint32_t *pLevels)
+{
+	return CGPIO::Try (nPin, !!bHigh, nMicros, pLevels) ? 1 : 0;
+}
+
+unsigned md_gpio_watch (unsigned nMicros, uint32_t *pChanges)
+{
+	return CGPIO::Watch (nMicros, pChanges);
+}
+
+int md_i2c_probe (unsigned nSDA, unsigned nSCL, unsigned nAddress)
+{
+	return CGPIO::ProbeI2C (nSDA, nSCL, nAddress);
+}
+
+unsigned md_i2c_recover (void)
+{
+	return CGPIO::RecoverI2C ();
+}
+
+int md_serial_received (uint32_t *pBytes, uint32_t *pErrors)
+{
+	unsigned nBytes, nErrors;
+	if (pBytes == 0 || pErrors == 0 || !CSerialMIDIDevice::GetReceived (&nBytes, &nErrors))
+	{
+		return 0;
+	}
+	*pBytes = nBytes;
+	*pErrors = nErrors;
+	return 1;
+}
+
+void md_control_storm (unsigned nEdges, unsigned nMs)
+{
+	CControlEncoder::SetStorm (nEdges, nMs);
+}
+
+// Only tags that ask and change nothing (others set clocks, allocate memory
+// or run code on the GPU)
+int md_firmware_get (unsigned nTag, uint32_t *pWords, unsigned nRequest, unsigned nWords)
+{
+	static const u32 Known[] =
+	{
+		0x00000001,	// the firmware's date
+		0x00010002,	// the board's revision (its model and memory)
+		0x00030020,	// a block of the display's EDID: block -> block, status, 128 bytes
+		0x00030023,	// the same of a display by number: display, block -> and status, 128 bytes
+		0x00030046,	// the power: under-voltage, the clock held down
+		0x00040013,	// how many displays are plugged in
+		0x00040016,	// a display's id by its number (2: HDMI 0, 7: HDMI 1)
+	};
+	static const unsigned MaxWords = 40;
+	bool bKnown = false;
+	for (u32 nKnown : Known)
+	{
+		bKnown = bKnown || nKnown == nTag;
+	}
+	if (!bKnown || pWords == 0 || nWords == 0 || nWords > MaxWords || nRequest > nWords)
+	{
+		return 0;
+	}
+
+	struct
+	{
+		TPropertyTag Tag;
+		u32 Words[MaxWords];
+	}
+	PACKED Message;
+	memset (&Message, 0, sizeof Message);
+	memcpy (Message.Words, pWords, nRequest * sizeof (u32));
+	CBcmPropertyTags Tags;
+	if (!Tags.GetTag (nTag, &Message, sizeof (TPropertyTag) + nWords * sizeof (u32), nRequest * sizeof (u32)))
+	{
+		return 0;
+	}
+	memcpy (pWords, Message.Words, nWords * sizeof (u32));
+	return 1;
 }
 
 void md_fault_led (void)

@@ -346,6 +346,10 @@ local function controls_pins(c, warnings)
       take(pin, setting .. ".pin")
     end
   end
+  -- (one that is shorted: not driven, pinguard.lua's word on it given already)
+  for _, setting in ipairs { "midi_led", "fault_led" } do
+    if M.pins_bad[c[setting].pin or 0] then c[setting].pin = nil end
+  end
   local led = c.fault_led
   if led.pin then
     if used[led.pin] then
@@ -387,6 +391,7 @@ local function controls_pins(c, warnings)
   M.pins_used = used            -- (gpio.lua refuses them: E11)
 end
 M.pins_used = {}                -- pin -> what takes it, as the settings have it
+M.pins_bad = {}                 -- pin -> why it is not to be driven, until the next start (pinguard.lua)
 
 -- Each kind: function(value, row) -> resolved value (and true if it was
 -- kept to the range), or nil if it is not one
@@ -971,6 +976,12 @@ local function resolve(root, platform, warnings)
   return c
 end
 
+-- Whether the wiring is looked at for its owner (pinsafe.lua), by settings c
+function M.pinsafe_on(c)
+  if c.debug.pinsafe ~= nil then return c.debug.pinsafe end
+  return c.debug.demo
+end
+
 -- Keeps a copy of a settings file that ran (its text), for when a later
 -- one does not
 local function keep(text, backup)
@@ -1142,6 +1153,19 @@ function M.load(path, platform)
   end
   local warnings = {}
   local c = resolve(root, platform, warnings)
+  -- At power on, before any device has its pins: the wiring looked at, by those
+  -- that need the hardware (not the host's tools). An error there costs nothing
+  if system and rawget(_G, "_NATIVE") and rawget(_G, "MINIDEXED_START") == 1 then
+    M.current = c
+    local ok, again = pcall(function() return require("pinguard").boot(c) end)
+    if not ok then warn("wiring", "pinguard: " .. tostring(again)) end
+    if ok and again then c = resolve(root, platform, {}) end
+    M.current = c
+    if level == 0 and M.pinsafe_on(c) then
+      local ran, why = pcall(function() require("pinsafe").survey(c) end)
+      if not ran then warn("wiring", "pinsafe: " .. tostring(why)) end
+    end
+  end
   for _, w in ipairs(gone or {}) do warnings[#warnings + 1] = w end
   for _, w in ipairs(warnings) do warn(used, w) end
   M.warnings, M.error = warnings, err
@@ -1177,6 +1201,7 @@ end
 --                             console, a CC) stays.
 --   config.get(path)          the value in config.current
 --   config.default(path)      the default the schema gives (a copy)
+--   config.given(path)        what the settings file gives (a copy)
 --   config.changes()          { [path] = value } of the settings set since
 --                             the file was read (checkpoint.lua keeps
 --                             them), without what the scripts set
@@ -1252,6 +1277,12 @@ end
 
 function M.get(path)
   return lookup(M.current or {}, path)
+end
+
+-- A setting as the settings file has it (a copy), whatever took its place since: a
+-- pin that something else has, one a script set
+function M.given(path)
+  return copy(given(M.loaded, path))
 end
 
 -- A setting's default (a copy), as the schema has it

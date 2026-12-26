@@ -1,0 +1,78 @@
+#!/bin/bash
+#
+# pinsafe (src/lua/pinsafe.lua) through whole boots with the demo on, as its owner
+# meets it. QEMU has no pins, so the card's copy of pinguard.lua has a made-up
+# circuit in their place (tests/host/pinsafe/circuit.lua), wired wrongly: a display
+# at another address, one knob on other pins, the other's + and ground swapped, the
+# MIDI LED's pin to ground. Checked: what the log, the display and
+# SD:/WIRING-REPORT.txt say; that the display is used where it is; that the knob is
+# found as it is turned, and then works; that the shorted pin is left alone.
+#
+# Then QEMU as it is, with no pins: nothing is said of the wiring, and nothing
+# fails. And with the demo off: no report, and pinsafe is not loaded.
+#
+# Usage: tests/run-pinsafe.sh   (after qemu/build.sh)
+#
+. "$(dirname "$0")/lib.sh"
+STATUS=0
+IMG=$OUT/sd.img
+
+report() { mtype -i "$IMG" ::/WIRING-REPORT.txt 2>/dev/null | tr -d '\r' > "$OUT/pinsafe-report.txt"; }
+boot() {	# NAME SECONDS CMDFILE
+	"$TESTS/run-qemu.sh" -t "$2" "$3" >/dev/null || { echo "pinsafe: $1: the run failed" >&2; STATUS=1; }
+	report
+}
+no() {	# LABEL FILE PATTERN: as check, but no line may match
+	if grep -Eq "$3" "$2"; then
+		echo "pinsafe: $1: FAILED (a line matches: $3)"; STATUS=1
+	else
+		echo "pinsafe: $1: as expected"
+	fi
+}
+
+Knobs='controls.encoders={ { clock = 5, data = 6, switch = 13, turn = "menu" }, { clock = 12, data = 16, switch = 26, turn = "volume:4" } }'
+
+card debug.demo=true 'display.type="hd44780"' 'hd44780.i2c_address=0x27' midi_led.pin=7 'sound.also_hdmi=false' \
+	lua.watchdog_stop=0 "$Knobs"	# (the made-up circuit is slow)
+{
+	sed '/^return M$/d' "$REPO/src/lua/pinguard.lua"
+	cat <<'LUA'
+local circuit = require("tests.circuit").new { threshold = 1.3 }
+circuit:device(2, 3, 0x3F):ky040(12, 16, 26, "ground", "3.3V"):wire(7, "ground", 0)
+circuit:solve(100)
+M.circuit, M.io = circuit, circuit.io
+return M
+LUA
+} > "$OUT/pinguard-sim.lua"
+mcopy -o -i "$IMG" "$OUT/pinguard-sim.lua" ::/lua/pinguard.lua
+mcopy -o -i "$IMG" "$TESTS/host/pinsafe/circuit.lua" ::/lua/tests/circuit.lua
+boot miswired 90 "$TESTS/cmd/pinsafe.cmd"
+L=$OUT/pinsafe.log R=$OUT/pinsafe-report.txt
+check "the shorted LED" "$L" "wiring: GPIO 7 \(pin 26\), midi_led.pin, is shorted to ground"
+check "the display at another address" "$L" "Display: the settings say an LCD at 0x27, but .* answers at 0x3F"
+check "it is used there" "$L" "pinsafe-check display 63"
+check "the swapped knob" "$L" "Volume knob: its \+ and GND wires are swapped"
+check "the small display says it" "$L" "pinsafe-check lcd (Display|Volume knob|LED|Menu knob|Sound|MIDI IN)"
+check "the knob found where it is" "$L" "Menu knob: it is wired to GPIO 22 \(pin 15\) and GPIO 23 \(pin 16\)"
+check "it works there" "$L" "pinsafe-check knob 22 23 turned true"
+check "the report: a line to copy" "$R" "^ +hd44780.i2c_address = 0x3F"
+check "the report: the knob" "$R" "clock = 22, data = 23"
+check "the report: the header" "$R" "GPIO 5 29 \| 30 ground"
+check "it ends when told" "$L" "pinsafe-check running false"
+no "no error" "$L" "lua: fault:|panic|assert"
+
+card debug.demo=true
+boot plain 90 "$TESTS/cmd/pinsafe-plain.cmd"
+L=$OUT/pinsafe-plain.log
+check "no pins: said so" "$L" "Wiring: not looked at"
+check "no pins: a report all the same" "$R" "^WRONG|^ALSO"
+no "no pins: nothing on a knob" "$R" "[kK]nob"
+no "no pins: no error" "$L" "lua: fault:|panic|assert"
+
+card
+boot off 60 "$TESTS/cmd/pinsafe-off.cmd"
+check "the demo off: not loaded" "$OUT/pinsafe-off.log" "pinsafe-check loaded nil"
+no "the demo off: no report" "$R" "."
+
+card	# back to the default settings
+exit $STATUS

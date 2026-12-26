@@ -167,6 +167,36 @@ what a file means) is Lua's.
   - `iron` turns off the settings in `config.ModeOff` and ignores USB devices not seen soon
     after the boot (a known one may come back: a loose cable must not cost the keyboard).
 
+## Bad wiring
+
+A new user's hardware is wired by hand, and some of it wrongly. Two modules, apart on purpose:
+
+- **[`pinguard`](../src/lua/pinguard.lua) protects, always, for everyone** (`controls.guard`). It does as little as it can: each check is for
+  something that harms the Pi or the sound, and costs nothing while all is well. A shorted output is not driven; an I2C
+  device cut off in a transfer is clocked free; a button that is down as it is set up, or chatters, does nothing
+  ([`ui.lua`](../src/lua/ui.lua)); an encoder's pin with a signal on it is switched off in its interrupt handler
+  ([`core/encoder.cpp`](../src/core/encoder.cpp)). That last one must be C++'s: GPIO interrupts come back as soon as they are served, so a few MHz
+  on a pin leave core 0 no time for Lua, and the hardware watchdog would restart the Pi at every boot.
+- **[`pinsafe`](../src/lua/pinsafe.lua) explains, with the demo** (`debug.pinsafe`). It may take a fifth of a second and use every pin nothing else has.
+
+How it goes:
+
+- **When.** The survey needs the pins before their devices do, so it runs from `config.load`, at power on only: the settings
+  are known, and the display, the sound and serial MIDI are not started. The rest is a boot step, and a task that
+  makes the findings again twice a second while its owner tries things.
+- **Weak first.** Each pin is read pulled up, then pulled down, by 50 kOhm: that harms nothing, and tells open, held high and
+  held low apart. A pin is driven only if the settings name it or nothing holds it, for 8 us, with interrupts off so that it stays so short:
+  that tells a short from a resistor, and finds wires that touch.
+- **Data in, data out.** The survey takes its pins as a table of functions, and the advice takes the survey: so
+  every fault is tried on the host, on a made-up circuit of resistors ([`tests/host/pinsafe`](../tests/host/pinsafe/)), at any input threshold a Pi
+  may have.
+- **It says only what it knows.** A pin that nothing holds may have nothing on it, a knob at rest, or a DAC, which only listens.
+  Those are "to try", never "wrong", and moving the knob settles it.
+- **What it changes** (a display's address, a knob's pins) lasts until the next start, and never goes into the settings file: the
+  report has the lines to copy. Someone who fixes the wire instead must not have to undo anything.
+- **A network's name** goes into the report and onto the displays, not into the log, which may go to a syslog server or a bug report.
+  The password is in none of them.
+
 ## Scripts and hooks
 
 - Hook points cover every MIDI message by type, panics, UI events, menus, performance

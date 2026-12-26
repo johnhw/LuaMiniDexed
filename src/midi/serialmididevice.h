@@ -44,6 +44,11 @@ public:
 
 	void Process (void);
 
+	// Since the start: the bytes that came, and how often the line had an
+	// error (a byte with no stop bit: noise, a wrong baud rate, an input
+	// wired upside down). False without serial MIDI (the log has the UART)
+	static bool GetReceived (unsigned *pBytes, unsigned *pErrors);
+
 protected:
 	void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) override;
 
@@ -74,6 +79,11 @@ private:
 	volatile unsigned m_nSendOut;
 	volatile unsigned m_nSendDropped;	// (under m_SendLock)
 	CSpinLock m_SendLock;
+
+	// (the main loop only)
+	static CSerialMIDIDevice *s_pThis;
+	unsigned m_nBytes;
+	unsigned m_nErrors;
 };
 
 #endif

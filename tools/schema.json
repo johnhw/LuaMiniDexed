@@ -196,6 +196,7 @@
 	{"path": "controls.long_press", "kind": "number", "default": 400, "comment": "ms", "min": 10, "max": 5000},
 	{"path": "controls.midi_channel", "kind": "channel", "default": "omni", "comment": "the channel of midi.cc's actions and buttons"},
 	{"path": "controls.midi_notes", "kind": "bool", "default": false, "comment": "midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs"},
+	{"path": "controls.guard", "kind": "bool", "default": true, "comment": "bad wiring kept from doing harm: a shorted LED's or display's pin is not driven, a button that chatters or an encoder pin with a signal on it is switched off (each is a problem: the menu's Problems); false: nothing is looked at"},
 	{"path": "controls.encoders", "kind": "encoders", "default": [{"click": "select", "clock": 10, "data": 9, "double_click": "home", "hold": "reboot", "hold_time": 120000, "long_press": "back", "press_turn": "menu_press", "switch": 11, "turn": "menu"}], "comment": "rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter"},
 	{"path": "controls.buttons", "kind": "buttons", "default": [], "comment": "GPIO buttons, e.g. { pin = 5, click = \"mute\", long_press = \"tune_reset\" }; hold (with hold_time, ms) fires once when held that long"},
 	{"path": "network.enabled", "kind": "bool", "default": false, "comment": "the master switch: false, no network at all (the device is not started, nor any service below)"},
@@ -260,6 +261,7 @@
 	{"path": "debug.midi_dump", "kind": "bool", "default": false},
 	{"path": "debug.profile", "kind": "bool", "default": false},
 	{"path": "debug.demo", "kind": "bool", "default": false, "comment": "at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)"},
+	{"path": "debug.pinsafe", "kind": "bool", "comment": "at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on"},
 	{"path": "modules", "kind": "modules", "default": [], "comment": "e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }"}
 ],
 "tg": [

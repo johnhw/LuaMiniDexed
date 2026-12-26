@@ -18,6 +18,8 @@
 --   util.is_list(t)           true if t's keys are just 1..#t
 --   util.number_text(v)       a finite number as the shortest text that
 --                             reads back the same ("%d" if whole)
+--   util.wrap(text, width)    text in lines of at most width characters (one at
+--                             least), broken at spaces where it can
 --   util.error_text(err)      an error as text (an error object's __tostring
 --                             may fail too, or give no string)
 --   util.heap_kb()            the C heap's free KB (nil on the host: no native)
@@ -83,6 +85,22 @@ function M.is_list(t)
     if type(k) ~= "number" or k < 1 or k > n or k % 1 ~= 0 then return false end
   end
   return true
+end
+
+function M.wrap(text, width)
+  local out, line = {}, ""
+  for word in text:gmatch("%S+") do
+    while #word > width do                      -- (a word wider than the line)
+      if #line > 0 then out[#out + 1] = line; line = "" end
+      out[#out + 1] = word:sub(1, width)
+      word = word:sub(width + 1)
+    end
+    if #line == 0 then line = word
+    elseif #line + 1 + #word <= width then line = line .. " " .. word
+    else out[#out + 1] = line; line = word end
+  end
+  if #line > 0 or #out == 0 then out[#out + 1] = line end
+  return out
 end
 
 function M.error_text(err)

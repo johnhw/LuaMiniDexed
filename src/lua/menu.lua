@@ -22,7 +22,7 @@
 --                            and false
 --   menu.tg()                the TG whose menus are open, else 1
 --   menu.path()              where the menus are ("/TG1/Cutoff")
---   menu.message(l1, l2, l3 [, ms])   a short message over the menus, which go
+--   menu.message(l1, l2, l3 [, ms [, passive]])   a short message over the menus, which go
 --                            on underneath (display.over)
 --   menu.dismiss()           it ends now: true if one showed
 --   menu.message_text()      its three lines while it shows, or nil
@@ -1197,8 +1197,8 @@ Values[H.perf_bank] = {
 
 -- A short message over the menus for ms (default M.MessageTime): they go on
 -- underneath, and show as they are then
-function M.message(menu, param, value, ms)
-  message = { menu, param, value, time = sched.now() + (ms or M.MessageTime) * 1000 }
+function M.message(menu, param, value, ms, passive)
+  message = { menu, param, value, time = sched.now() + (ms or M.MessageTime) * 1000, passive = passive }
   display.over(menu, param, value)
   shown_again()
 end
@@ -1223,9 +1223,7 @@ end
 local keys_until = 0
 local function edit_message(menu, param, value)
   if sched.now() < keys_until then return end
-  local passive = not message or message.passive
-  M.message(menu, param, value)
-  message.passive = passive
+  M.message(menu, param, value, nil, not message or message.passive)
 end
 
 -- The welcome (M.welcome). The input hook stays until an input comes
@@ -1625,23 +1623,6 @@ Values[H.learn] = LearnMode
 -- through them, a problem's text a screen at a time; Select writes the
 -- whole log to the card (logging.File)
 
--- text in pieces of at most width characters, broken at spaces where it can
-local function pages(text, width)
-  local out, line = {}, ""
-  for word in text:gmatch("%S+") do
-    while #word > width do                      -- (a word wider than the screen)
-      if #line > 0 then out[#out + 1] = line; line = "" end
-      out[#out + 1] = word:sub(1, width)
-      word = word:sub(width + 1)
-    end
-    if #line == 0 then line = word
-    elseif #line + 1 + #word <= width then line = line .. " " .. word
-    else out[#out + 1] = line; line = word end
-  end
-  if #line > 0 or #out == 0 then out[#out + 1] = line end
-  return out
-end
-
 local problem_page = 1          -- of every problem's pages, in order
 function H.problems(event)
   local list = fault.problems
@@ -1662,7 +1643,7 @@ function H.problems(event)
   local width = math.max(display.columns() - 2, 1)       -- (the arrows)
   local all = {}
   for i, p in ipairs(list) do
-    for _, text in ipairs(pages(p.text, width)) do all[#all + 1] = { i, p.where, text } end
+    for _, text in ipairs(util.wrap(p.text, width)) do all[#all + 1] = { i, p.where, text } end
   end
   problem_page = util.clamp(problem_page, 1, #all)
   local page = all[problem_page]

@@ -100,6 +100,225 @@ void CGPIO::Release (unsigned nPin)
 	s_bInput[nPin] = false;
 }
 
+// ---------------------------------------------------------------------------
+// The wiring tested (the main loop only)
+
+static const u32 HeaderPins = 0x0FFFFFFF;	// GPIO 0 to 27
+static const unsigned HeaderPinCount = 28;
+
+// The pin's object, whatever its mode; 0 if it is not the header's, or an output
+static CGPIOPin *TestPin (unsigned nPin)
+{
+	if (nPin >= HeaderPinCount || s_bOutput[nPin])
+	{
+		return 0;
+	}
+	if (s_pPins[nPin] == 0)
+	{
+		s_pPins[nPin] = new CGPIOPin (nPin, GPIOModeInput);
+	}
+	s_bInput[nPin] = false;		// (Read sets it up again)
+	return s_pPins[nPin];
+}
+
+u32 CGPIO::Levels (void)
+{
+	return CGPIOPin::ReadAll () & HeaderPins;
+}
+
+bool CGPIO::Pull (unsigned nPin, int nPull)
+{
+	CGPIOPin *pPin = TestPin (nPin);
+	if (pPin == 0)
+	{
+		return false;
+	}
+	pPin->SetMode (nPull > 0 ? GPIOModeInputPullUp : nPull < 0 ? GPIOModeInputPullDown : GPIOModeInput);
+	return true;
+}
+
+bool CGPIO::Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels)
+{
+	CGPIOPin *pPin = TestPin (nPin);
+	if (pPin == 0 || pLevels == 0)
+	{
+		return false;
+	}
+	if (nMicros > MaxTryMicros)
+	{
+		nMicros = MaxTryMicros;
+	}
+
+	pPin->SetMode (GPIOModeInput);
+	EnterCritical ();
+	pPin->Write (bHigh ? HIGH : LOW);	// (the level it starts at)
+	pPin->SetMode (GPIOModeOutput, FALSE);
+	CTimer::SimpleusDelay (nMicros);
+	*pLevels = Levels ();
+	pPin->SetMode (GPIOModeInput, FALSE);
+	LeaveCritical ();
+	return true;
+}
+
+unsigned CGPIO::Watch (unsigned nMicros, u32 *pChanges)
+{
+	if (pChanges == 0)
+	{
+		return 0;
+	}
+	if (nMicros > MaxWatchMicros)
+	{
+		nMicros = MaxWatchMicros;
+	}
+
+	unsigned nReads = 0;
+	u32 nLast = Levels ();
+	unsigned nStart = CTimer::GetClockTicks ();
+	do
+	{
+		u32 nNow = Levels ();
+		for (u32 nChanged = nNow ^ nLast; nChanged != 0; nChanged &= nChanged - 1)
+		{
+			pChanges[__builtin_ctz (nChanged)]++;
+		}
+		nLast = nNow;
+		nReads++;
+	}
+	while (CTimer::GetClockTicks () - nStart < nMicros * (CLOCKHZ / 1000000));
+	return nReads;
+}
+
+// I2C made by hand, open drain: a line is pulled low, or let go to be pulled
+// up; never driven high, as a device may hold it low
+static const unsigned I2CHalfMicros = 10;	// (50 kHz: slow enough for long wires)
+static const unsigned I2CStretchMicros = 500;	// a device may hold SCL low so long
+
+static void Line (CGPIOPin *pPin, bool bHigh)
+{
+	if (bHigh)
+	{
+		pPin->SetMode (GPIOModeInput, FALSE);
+	}
+	else
+	{
+		pPin->Write (LOW);		// (before it is an output)
+		pPin->SetMode (GPIOModeOutput, FALSE);
+	}
+	CTimer::SimpleusDelay (I2CHalfMicros);
+}
+
+static bool ClockHigh (CGPIOPin *pSCL)
+{
+	Line (pSCL, true);
+	unsigned nStart = CTimer::GetClockTicks ();
+	while (pSCL->Read () == LOW)
+	{
+		if (CTimer::GetClockTicks () - nStart > I2CStretchMicros * (CLOCKHZ / 1000000))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+int CGPIO::ProbeI2C (unsigned nSDA, unsigned nSCL, unsigned nAddress)
+{
+	if (nSDA == nSCL || nAddress > 0x7F)
+	{
+		return -1;
+	}
+	CGPIOPin *pSDA = TestPin (nSDA);
+	CGPIOPin *pSCL = TestPin (nSCL);
+	if (pSDA == 0 || pSCL == 0)
+	{
+		return -1;
+	}
+	pSDA->SetMode (GPIOModeInputPullUp);
+	pSCL->SetMode (GPIOModeInputPullUp);
+	CTimer::SimpleusDelay (I2CHalfMicros);
+	if (pSDA->Read () == LOW || pSCL->Read () == LOW)
+	{
+		return -1;
+	}
+
+	// a start, the address with "read", a device's answer (SDA low), a stop. A
+	// device that answers a read has put its first bit on SDA: the ninth
+	// clock's end and a stop at once would find it low, so one byte is read
+	// and not acknowledged
+	int nResult = -1;
+	Line (pSDA, false);
+	Line (pSCL, false);
+	const unsigned nByte = nAddress << 1 | 1;
+	bool bOK = true;
+	for (int nBit = 7; bOK && nBit >= 0; nBit--)
+	{
+		Line (pSDA, (nByte >> nBit & 1) != 0);
+		bOK = ClockHigh (pSCL);
+		Line (pSCL, false);
+	}
+	if (bOK)
+	{
+		Line (pSDA, true);
+		bOK = ClockHigh (pSCL);
+		bool bAnswer = pSDA->Read () == LOW;
+		Line (pSCL, false);
+		for (unsigned nBit = 0; bOK && bAnswer && nBit < 9; nBit++)
+		{
+			bOK = ClockHigh (pSCL);
+			Line (pSCL, false);
+		}
+		if (bOK)
+		{
+			nResult = bAnswer ? 1 : 0;
+		}
+	}
+	Line (pSDA, false);
+	Line (pSCL, true);
+	Line (pSDA, true);
+	return nResult;
+}
+
+unsigned CGPIO::RecoverI2C (void)
+{
+	static const unsigned SDA = 2, SCL = 3;
+#if RASPPI >= 5
+	static const TGPIOMode I2CMode = GPIOModeAlternateFunction3;
+#else
+	static const TGPIOMode I2CMode = GPIOModeAlternateFunction0;
+#endif
+	CGPIOPin *pSDA = TestPin (SDA);
+	CGPIOPin *pSCL = TestPin (SCL);
+	if (pSDA == 0 || pSCL == 0)
+	{
+		return 0;
+	}
+	pSDA->SetMode (GPIOModeInputPullUp);
+	pSCL->SetMode (GPIOModeInputPullUp);
+	CTimer::SimpleusDelay (I2CHalfMicros);
+
+	unsigned nResult = (pSDA->Read () == LOW ? 1 : 0) | (pSCL->Read () == LOW ? 2 : 0);
+	if (nResult == 1)
+	{
+		// (nine clocks end any byte: the rest of it and its answer)
+		for (unsigned i = 0; i < 9 && pSDA->Read () == LOW; i++)
+		{
+			Line (pSCL, false);
+			ClockHigh (pSCL);
+		}
+		Line (pSCL, false);		// a stop
+		Line (pSDA, false);
+		ClockHigh (pSCL);
+		Line (pSDA, true);
+	}
+	nResult |= (pSDA->Read () == LOW ? 4 : 0) | (pSCL->Read () == LOW ? 8 : 0);
+
+	pSDA->SetMode (I2CMode);
+	pSDA->SetPullMode (GPIOPullModeUp);
+	pSCL->SetMode (I2CMode);
+	pSCL->SetPullMode (GPIOPullModeUp);
+	return nResult;
+}
+
 // The MIDI LED: its pin is used from the MIDI interrupt handlers, so it is
 // written directly (not through CGPIO::Write, which may make the pin)
 static CGPIOPin *volatile s_pLED = 0;

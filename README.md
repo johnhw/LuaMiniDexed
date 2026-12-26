@@ -124,7 +124,7 @@ midi_led.pin = 24
 controls.buttons = { { pin = 27, click = "panic" } }
 ```
 
-An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, or remove its pull-ups, so the Pi's pins only ever see 3.3 V. [Configuring](docs/configuring.md) has every pin setting, the actions, and the board presets for ready-made boards. The original MiniDexed [wiki](https://github.com/probonopd/MiniDexed/wiki) has more wiring details.
+An I2C backpack made for 5 V pulls SDA and SCL up to 5 V. Power it from 3.3 V, or remove its pull-ups, so the Pi's pins only ever see 3.3 V. If something does not work, MiniDexed can find the wiring fault itself: [Wiring](docs/wiring.md). [Configuring](docs/configuring.md) has every pin setting, the actions, and the board presets for ready-made boards. The original MiniDexed [wiki](https://github.com/probonopd/MiniDexed/wiki) has more wiring details.
 
 ## Features in detail
 

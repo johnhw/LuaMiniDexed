@@ -44,6 +44,39 @@ public:
 	// the next read sets it up (another driver, a display's, may have made
 	// it an output meanwhile)
 	static void Release (unsigned nPin);
+
+	// To test the wiring (lua/pinguard.lua, lua/pinsafe.lua). None of
+	// them touches a pin that is an output here (an LED).
+
+	// The levels of GPIO 0 to 27 now, a bit each, whatever has the pins
+	static u32 Levels (void);
+
+	// An input with a pull-up (nPull > 0), a pull-down (< 0) or none, until
+	// the next Read sets it up; false for a pin it cannot be
+	static bool Pull (unsigned nPin, int nPull);
+
+	// The pin driven for nMicros (MaxTryMicros at most), then an input again
+	// without a pull: the levels just before its end into *pLevels. A pin
+	// that is not at the level it was given is shorted. So short that no
+	// harm comes of it, and with interrupts off so that it stays short.
+	static const unsigned MaxTryMicros = 20;
+	static bool Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels);
+
+	// How often GPIO 0 to 27 change in nMicros (MaxWatchMicros at most), as
+	// fast as they can be read: added to pChanges[28]. The times read
+	static const unsigned MaxWatchMicros = 5000;
+	static unsigned Watch (unsigned nMicros, u32 *pChanges);
+
+	// Whether an I2C device answers at nAddress, asked slowly (50 kHz) on any
+	// two pins, never driven high: 1, 0, or -1 if the lines are not both high
+	// at rest or are no such pins. They are inputs with a pull-up after.
+	static int ProbeI2C (unsigned nSDA, unsigned nSCL, unsigned nAddress);
+
+	// The I2C bus (GPIO 2 and 3): a device that was cut off in a transfer (a
+	// restart) and holds SDA low is clocked until it lets go; the pins are
+	// the I2C controller's again after. Bits: 1 SDA was low, 2 SCL was; 4 SDA
+	// still is, 8 SCL still is
+	static unsigned RecoverI2C (void);
 };
 
 class CMIDILED

@@ -433,25 +433,29 @@ local Refusals = {
 M.ReopenMs = 500
 M.RetryMs = 2000
 
--- An output on the I2S DAC's pins ends its sound until a restart: the pin of
--- cfg's display that is one of them, or nil
-local function sound_pin(cfg)
-  local of = cfg.sound.device == "i2s" and config.DisplayPins[cfg.display.type]
+-- An output on the I2S DAC's pins ends its sound until a restart, and one that is
+-- shorted (pinguard.lua) harms the Pi: the pin of cfg's display that is one of
+-- them, and why it cannot be used, or nil
+local function bad_pin(cfg)
+  local of = config.DisplayPins[cfg.display.type]
   local i2s = {}
-  for _, pin in ipairs(config.HardwarePins.i2s) do i2s[pin] = true end
+  if cfg.sound.device == "i2s" then
+    for _, pin in ipairs(config.HardwarePins.i2s) do i2s[pin] = "the I2S DAC's" end
+  end
   for _, p in ipairs(of and of(cfg) or {}) do
     for _, pin in pairs(p[2]) do
-      if i2s[pin] then return pin end
+      local why = i2s[pin] or config.pins_bad[pin]
+      if why then return pin, why end
     end
   end
 end
 
 function M.open(cfg)
   local kind, spec = cfg.display.type, nil
-  local fill, taken = M.Specs[kind], sound_pin(cfg)
-  if taken then
+  local fill, pin, why = M.Specs[kind], bad_pin(cfg)
+  if pin then
     native.md_display_open(nil)
-    return nil, ("%s: pin %d is the I2S DAC's"):format(kind, taken)
+    return nil, ("%s: pin %d is %s"):format(kind, pin, why)
   end
   if fill then
     spec = ffi.new("md_display_spec")

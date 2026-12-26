@@ -6,7 +6,7 @@ with [`tests/expected/`](../expected/README.md). How to run and add one is in [`
 
 | About | Tests |
 |---|---|
-| settings and the card | [`config`](config.lua), [`configlua`](configlua.lua), [`settings`](settings.lua), [`kept`](kept.lua), [`hardware`](hardware.lua), [`fscache`](fscache.lua), [`logread`](logread.lua) |
+| settings and the card | [`config`](config.lua), [`configlua`](configlua.lua), [`settings`](settings.lua), [`kept`](kept.lua), [`hardware`](hardware.lua), [`pinguard`](pinguard.lua), [`fscache`](fscache.lua), [`logread`](logread.lua) |
 | performances | [`perffile`](perffile.lua), [`perflua`](perflua.lua), [`perfreq`](perfreq.lua), [`perfjson`](perfjson.lua), [`perfsysex`](perfsysex.lua), [`checkpoint`](checkpoint.lua), [`taketgs`](taketgs.lua) |
 | MIDI, OSC, the synth asked | [`routing`](routing.lua), [`nrpn`](nrpn.lua), [`learn`](learn.lua), [`smfplay`](smfplay.lua), [`osc`](osc.lua), [`pimidi`](pimidi.lua), [`remote`](remote.lua), [`inslist`](inslist.lua) |
 | scripts and the Lua runtime | [`hooks`](hooks.lua), [`live`](live.lua), [`sched`](sched.lua), [`tempo`](tempo.lua), [`actions`](actions.lua), [`uiapi`](uiapi.lua), [`examples`](examples.lua), [`jit`](jit.lua), [`recursion`](recursion.lua) |

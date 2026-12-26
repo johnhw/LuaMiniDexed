@@ -840,6 +840,8 @@ by weight, so it fits any screen size and margins.
 
 ### Controls
 
+(A knob or button that does nothing: [Wiring](wiring.md) finds out why.)
+
 Buttons and encoders run **actions**. Each control has triggers: `click`,
 `double_click`, `long_press`, `hold`, `press`, `release` and, for encoders, `turn`
 and `press_turn`. Each trigger names an action. `press` and `release` fire at once
@@ -1420,7 +1422,9 @@ These settings set how the system recovers when something goes wrong:
 | `lua.late_note` | The most a note on may wait (ms) while Lua is busy; later, it is dropped rather than played late; 0: never dropped |
 | `lua.restore_modules` | `true`: at boot, write the built-in modules missing from `SD:/lua/` there, as copies to edit (files already there are kept) |
 | `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |
-| `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`) |
+| `controls.guard` | Bad wiring kept from doing harm ([Wiring](wiring.md#the-protection-that-is-always-on)); `false`: no pin is looked at, and nothing switched off |
+| `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`), and look for wiring faults (`debug.pinsafe`) |
+| `debug.pinsafe` | `true`: at boot, look for faults in the wiring, the network, HDMI and the power, and say what to do ([Wiring](wiring.md)); `false`: don't, even with the demo; not set: with the demo |
 | `lua.scripts` | `false`: don't load user scripts at boot |
 | `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, the performance asked for, and [values asked for and set by name](using_lua.md#asking-the-synth-over-midi) ([`tools/lua-sysex.py`](../tools/lua-sysex.py), the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |

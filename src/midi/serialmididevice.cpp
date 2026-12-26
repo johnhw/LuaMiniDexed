@@ -34,6 +34,8 @@ LOGMODULE("serialmididevice");
 // 0 corresponds to GP14/GP15 on all RPi versions.
 #define SERIAL_MIDI_DEVICE 0
 
+CSerialMIDIDevice *CSerialMIDIDevice::s_pThis = 0;
+
 CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem *pInterrupt,
 				      CConfig *pConfig)
 :	CMIDIDevice (pSynthesizer, TrackHeld),
@@ -45,8 +47,11 @@ CSerialMIDIDevice::CSerialMIDIDevice (CMiniDexed *pSynthesizer, CInterruptSystem
 	m_nSendIn (0),
 	m_nSendOut (0),
 	m_nSendDropped (0),
-	m_SendLock (IRQ_LEVEL)
+	m_SendLock (IRQ_LEVEL),
+	m_nBytes (0),
+	m_nErrors (0)
 {
+	s_pThis = this;
 	// If the UART has already been claimed (serial debug logging via
 	// "logdev=ttyS1" in cmdline.txt), serial MIDI is not available.
 	if (CDeviceNameService::Get ()->GetDevice ("ttyS1", FALSE) == 0)
@@ -129,6 +134,17 @@ void CSerialMIDIDevice::Process (void)
 	ProcessSensing ();
 }
 
+bool CSerialMIDIDevice::GetReceived (unsigned *pBytes, unsigned *pErrors)
+{
+	if (s_pThis == 0 || s_pThis->m_pSerial == 0)
+	{
+		return false;
+	}
+	*pBytes = s_pThis->m_nBytes;
+	*pErrors = s_pThis->m_nErrors;
+	return true;
+}
+
 void CSerialMIDIDevice::Receive (void)
 {
 	u8 Buffer[100];
@@ -141,9 +157,11 @@ void CSerialMIDIDevice::Receive (void)
 			// (a framing or overrun error: the line's, not ours)
 			LOGDBG ("Serial.Read() error: %d", nResult);
 			bError = true;
+			m_nErrors++;
 			continue;	// the error is cleared; read on
 		}
 
+		m_nBytes += nResult;
 		HandleRaw (MD_EV_BYTES, Buffer, nResult);
 	}
 

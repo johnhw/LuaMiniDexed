@@ -26,6 +26,7 @@
 #include <circle/logger.h>
 #include <circle/net/syslogdaemon.h>
 #include <circle/net/ipaddress.h>
+#include <circle/net/dhcpclient.h>
 #include <string.h>
 #include <stdio.h>
 #include <assert.h>
@@ -200,6 +201,63 @@ bool CNetwork::Reachable (u32 nIP) const
 int CNetwork::SSID (char *pBuffer, unsigned nSize)
 {
 	return m_WPASupplicant ? CWPASupplicant::GetSSID (pBuffer, nSize) : -1;
+}
+
+bool CNetwork::Info (md_net_status *pInfo)
+{
+	memset (pInfo, 0, sizeof *pInfo);
+	pInfo->wifi = -1;
+	if (!m_pNet)
+	{
+		return false;
+	}
+	pInfo->link = m_pNet->GetNetDeviceLayer ()->IsRunning () ? 1 : 0;
+
+	TWPAStatus WPA;
+	if (m_WPASupplicant && CWPASupplicant::GetStatus (&WPA))
+	{
+		pInfo->wifi = WPA.nState;
+		pInfo->networks = WPA.nNetworks;
+		pInfo->refused = WPA.nRefused;
+		pInfo->heard = WPA.nHeard;
+		memcpy (pInfo->country, WPA.Country, sizeof WPA.Country);
+	}
+
+	TDHCPInfo DHCP;
+	if (!m_pNet->GetDHCPInfo (&DHCP))
+	{
+		pInfo->dhcp = m_pNet->GetConfig ()->IsDHCPUsed () ? 0 : -1;
+	}
+	else
+	{
+		pInfo->dhcp = DHCP.bBound ? 2 : 1;
+		pInfo->asked = DHCP.nAsked;
+		pInfo->offers = DHCP.nOffers;
+		pInfo->refusals = DHCP.nRefusals;
+		pInfo->server = DHCP.nServer;
+	}
+	if (pInfo->dhcp == 2 || pInfo->dhcp == -1)
+	{
+		memcpy (&pInfo->mask, m_pNet->GetConfig ()->GetNetMask (), sizeof pInfo->mask);
+		pInfo->gateway = *m_pNet->GetConfig ()->GetDefaultGateway ();
+	}
+	return true;
+}
+
+bool CNetwork::Heard (unsigned nIndex, md_wifi_network *pNetwork)
+{
+	TWPAHeard Heard;
+	if (!m_WPASupplicant || !CWPASupplicant::GetHeard (nIndex, &Heard))
+	{
+		return false;
+	}
+	memset (pNetwork, 0, sizeof *pNetwork);
+	memcpy (pNetwork->ssid, Heard.SSID, sizeof pNetwork->ssid);
+	pNetwork->wanted = Heard.bWanted ? 1 : 0;
+	pNetwork->security = Heard.nSecurity;
+	pNetwork->level = Heard.nLevel;
+	pNetwork->freq = Heard.nFrequency;
+	return true;
 }
 
 u32 CNetwork::IPAddress (void)

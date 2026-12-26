@@ -28,6 +28,9 @@
 --                         network.hostname
 --   net.wifi_unset        true if Wi-Fi is on but no network was put in
 --                         wpa_supplicant.conf yet (it is not started)
+--   net.started_at        when the device was started (sched.now), or tried; nil:
+--                         not yet
+--   net.failed            true if it did not start
 --   net.goodbye()         before a reboot: the services withdrawn (card.reboot;
 --                         and the kernel's main loop, for FTP, SysEx and the button)
 
@@ -378,6 +381,7 @@ function M.start(settings)
               ip, mask, gw, dns, cfg.network.local_only and 1 or 0, M.FirmwarePath, M.WPAConfig)
   native.md_watchdog_enable(was)
   started = result == 1
+  M.started_at, M.failed = sched.now(), not started
   if started then
     sched.after(M.UpWait * 1000, function()
       if not init then fault.warn("net", not_up()) end

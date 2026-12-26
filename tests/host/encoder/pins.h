@@ -6,6 +6,7 @@
 // that encoder-test.cpp keeps.
 //
 #pragma once
+#include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -60,17 +61,20 @@ public:
 	unsigned Read (void);
 	void ConnectInterrupt (TGPIOInterruptHandler *pHandler, void *pParam, boolean bAutoAck = TRUE);
 	void DisconnectInterrupt (void);
-	void EnableInterrupt (int) {}
-	void EnableInterrupt2 (int) {}
-	void DisableInterrupt (void) {}
-	void DisableInterrupt2 (void) {}
+	// (Circle asserts that one is off as it is switched on, and the other way round)
+	void EnableInterrupt (int) { assert (!m_bOn[0]); SetOn (0, true); }
+	void EnableInterrupt2 (int) { assert (!m_bOn[1]); SetOn (1, true); }
+	void DisableInterrupt (void) { assert (m_bOn[0]); SetOn (0, false); }
+	void DisableInterrupt2 (void) { assert (m_bOn[1]); SetOn (1, false); }
 	void AcknowledgeInterrupt (void);
 	static void DisableAllInterrupts (unsigned) {}
 
 private:
 	friend class CGPIOManager;
 	void InterruptHandler (void) { (*m_pHandler) (m_pParam); }
+	void SetOn (unsigned n, bool bOn);
 
+	bool m_bOn[2] = { false, false };
 	unsigned m_nPin;
 	u32 m_nRegOffset;
 	u32 m_nRegMask;
@@ -80,7 +84,14 @@ private:
 	void *m_pParam;
 };
 
-enum { MD_EV_UI = 1, MD_UI_CONTROL = 2 };
+enum { MD_EV_UI = 1, MD_UI_CONTROL = 2, MD_UI_STORM = 3 };
+
+#define CLOCKHZ 1000000
+class CTimer
+{
+public:
+	static unsigned GetClockTicks (void);	// us
+};
 
 class CLuaAPI
 {

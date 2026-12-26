@@ -291,6 +291,7 @@ controls = {
   long_press = 400,       -- 10 to 5000; ms
   midi_channel = "omni",  -- the channel of midi.cc's actions and buttons
   midi_notes = false,     -- midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs
+  guard = true,           -- bad wiring kept from doing harm: a shorted LED's or display's pin is not driven, a button that chatters or an encoder pin with a signal on it is switched off (each is a problem: the menu's Problems); false: nothing is looked at
   -- rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
   encoders = {
     { clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
@@ -394,6 +395,7 @@ debug = {
   midi_dump = false,
   profile = false,
   demo = false,       -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)
+  pinsafe = nil,      -- at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on
 }
 
 -- Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start

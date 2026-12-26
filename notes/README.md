@@ -30,6 +30,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)) | its header; [`performance.md`](performance.md#the-loops-over-samples-25-december-2026) (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
 | the HDMI screen, panels, themes | [`hdmi.md`](hdmi.md) | `screen`, `panels`, `dashboard`, `themes`, `screenfault`; a picture: [`qemu/screenshot.sh`](../qemu/screenshot.sh) |
 | the menus, displays, encoders, buttons | [`hdmi.md`](hdmi.md#the-menus-on-the-screen) (The menus) for the screen's; [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua) | `menu`, `ui`, `gpio`, `menuwalk`, `display` |
+| the wiring's protection and its faults found ([`pinguard`](../src/lua/pinguard.lua), [`pinsafe`](../src/lua/pinsafe.lua)) | [`design.md`](design.md#bad-wiring) (Bad wiring); [`docs/wiring.md`](../docs/wiring.md) | `pinguard`, `run-pinsafe`; host `pinsafe`, `encoder` |
 | recording, USB drives | [`recording.md`](recording.md); [`memory.md`](memory.md) | `record`, `usbdrive`; host `recorder`, `bulkfile`; [`tests/hw/record.sh`](../tests/hw/record.sh) |
 | memory, large blocks | [`memory.md`](memory.md) | `memory`; host `arena` |
 | the network, FTP, telnet, OSC, mDNS | [`upstream_patches.md`](upstream_patches.md#circle) (Circle); [`testing.md`](testing.md#what-differs-from-qemu) (what differs from QEMU) | `net`, `osc`; host `tcpip`, `net`, `mdns`; [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) |

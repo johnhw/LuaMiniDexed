@@ -12,7 +12,7 @@ need_circle
 # Stand-ins for the headers: encoder-test.cpp has what they would give
 mkdir -p "$OUT/inc/circle"
 for h in luaapi trace circle/gpiopin circle/interrupt circle/types circle/memio circle/bcm2835 \
-	 circle/bcm2835int circle/synchronize; do
+	 circle/bcm2835int circle/synchronize circle/timer; do
 	echo "#include \"$HERE/pins.h\"" > "$OUT/inc/$h.h"
 done
 git -C "$CIRCLE" show HEAD:include/circle/gpiomanager.h > "$OUT/inc/circle/gpiomanager.h"

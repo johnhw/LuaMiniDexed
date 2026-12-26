@@ -1,0 +1,147 @@
+diff --git a/include/circle/net/dhcpclient.h b/include/circle/net/dhcpclient.h
+index 0490716..c69e74d 100644
+--- a/include/circle/net/dhcpclient.h
++++ b/include/circle/net/dhcpclient.h
+@@ -36,6 +36,16 @@ enum TDHCPStatus
+ 	DHCPStatusConfigChanged
+ };
+ 
++/// \brief How the asking for an address goes (MiniDexed)
++struct TDHCPInfo
++{
++	boolean  bBound;
++	unsigned nAsked;		///< DISCOVERs and REQUESTs sent
++	unsigned nOffers;		///< OFFERs taken
++	unsigned nRefusals;		///< NAKs
++	u32	 nServer;		///< who gave the address, or offered one; 0: no one yet
++};
++
+ class CDHCPClient : public CTask
+ {
+ public:
+@@ -45,6 +55,8 @@ public:
+ 	void Run (void);
+ 
+ 	boolean IsBound (void) const;
++
++	void GetInfo (TDHCPInfo *pInfo) const;
+ 	
+ private:
+ 	// process the states
+@@ -80,6 +92,10 @@ private:
+ 	boolean m_bLinkWasUp;		// (MiniDexed)
+ 	unsigned m_nBoundSince;		// starting uptime for timers
+ 
++	unsigned m_nAsked;		// (MiniDexed: GetInfo)
++	unsigned m_nOffers;
++	unsigned m_nRefusals;
++
+ 	u32 m_nOwnIPAddress;		// own IP address to be used
+ 	u32 m_nServerIdentifier;	// IP address of the DHCP server to be used
+ 	u32 m_nIPAddressLeaseTime;	// times to be used
+diff --git a/include/circle/net/netsubsystem.h b/include/circle/net/netsubsystem.h
+index b04a6f0..c3e0af4 100644
+--- a/include/circle/net/netsubsystem.h
++++ b/include/circle/net/netsubsystem.h
+@@ -31,6 +31,7 @@
+ #define DEFAULT_HOSTNAME	"raspberrypi"
+ 
+ class CDHCPClient;
++struct TDHCPInfo;
+ 
+ class CNetSubSystem
+ {
+@@ -57,6 +58,9 @@ public:
+ 
+ 	const char *GetHostname (void) const;
+ 
++	/// \return FALSE if DHCP is not used, or has not begun (no link yet)
++	boolean GetDHCPInfo (TDHCPInfo *pInfo) const;
++
+ 	static CNetSubSystem *Get (void);
+ 
+ private:
+diff --git a/lib/net/dhcpclient.cpp b/lib/net/dhcpclient.cpp
+index 310b5d8..494caef 100644
+--- a/lib/net/dhcpclient.cpp
++++ b/lib/net/dhcpclient.cpp
+@@ -110,7 +110,11 @@ CDHCPClient::CDHCPClient (CNetSubSystem *pNetSubSystem, const char *pHostname)
+ 	m_pNetConfig (pNetSubSystem->GetConfig ()),
+ 	m_Hostname (pHostname != 0 ? pHostname : ""),
+ 	m_Socket (pNetSubSystem, IPPROTO_UDP),
+-	m_bIsBound (FALSE)
++	m_bIsBound (FALSE),
++	m_nServerIdentifier (0),
++	m_nAsked (0),
++	m_nOffers (0),
++	m_nRefusals (0)
+ {
+ 	assert (m_pNetSubSystem != 0);
+ 	assert (m_pNetConfig != 0);
+@@ -234,6 +238,16 @@ void CDHCPClient::Run (void)
+ 	}
+ }
+ 
++void CDHCPClient::GetInfo (TDHCPInfo *pInfo) const
++{
++	assert (pInfo != 0);
++	pInfo->bBound = m_bIsBound;
++	pInfo->nAsked = m_nAsked;
++	pInfo->nOffers = m_nOffers;
++	pInfo->nRefusals = m_nRefusals;
++	pInfo->nServer = m_nServerIdentifier;
++}
++
+ boolean CDHCPClient::IsBound (void) const
+ {
+ 	return m_bIsBound;
+@@ -464,6 +478,7 @@ boolean CDHCPClient::SendAndReceive (boolean bRequest, u32 nCIAddr)
+ 
+ 			return FALSE;
+ 		}
++		m_nAsked++;
+ 
+ 		unsigned nStartTicks = CTimer::Get ()->GetTicks ();	// use ticks here for precision
+ 		while (CTimer::Get ()->GetTicks () - nStartTicks < s_TimeoutHZ[nTry-1])
+@@ -475,6 +490,10 @@ boolean CDHCPClient::SendAndReceive (boolean bRequest, u32 nCIAddr)
+ 					if (   m_nRxMessageType == DHCP_OPTION_MSGTYPE_ACK
+ 					    || m_nRxMessageType == DHCP_OPTION_MSGTYPE_NAK)
+ 					{
++						if (m_nRxMessageType == DHCP_OPTION_MSGTYPE_NAK)
++						{
++							m_nRefusals++;
++						}
+ 						return TRUE;
+ 					}
+ 				}
+@@ -485,6 +504,7 @@ boolean CDHCPClient::SendAndReceive (boolean bRequest, u32 nCIAddr)
+ 					    && CheckConfig ()
+ 					    && m_nRxServerIdentifier != 0)
+ 					{
++						m_nOffers++;
+ 						return TRUE;
+ 					}
+ 				}
+diff --git a/lib/net/netsubsystem.cpp b/lib/net/netsubsystem.cpp
+index 7950481..e79a91e 100644
+--- a/lib/net/netsubsystem.cpp
++++ b/lib/net/netsubsystem.cpp
+@@ -173,6 +173,18 @@ boolean CNetSubSystem::IsRunning (void) const
+ 	return m_pDHCPClient->IsBound ();
+ }
+ 
++boolean CNetSubSystem::GetDHCPInfo (TDHCPInfo *pInfo) const
++{
++	if (m_pDHCPClient == 0)
++	{
++		return FALSE;
++	}
++
++	m_pDHCPClient->GetInfo (pInfo);
++
++	return TRUE;
++}
++
+ const char *CNetSubSystem::GetHostname (void) const
+ {
+ 	return m_Hostname;

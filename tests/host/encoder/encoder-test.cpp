@@ -26,13 +26,15 @@ static double s_Now;
 static u32 s_nLevels = 1u << ClockPin | 1u << DataPin;
 static u32 s_nEvents;				// ARM_GPIO_GPEDS0
 static int s_nForward, s_nBack;			// the steps made
+static int s_nStorms;				// times it said that it is off
+static u32 s_nEnabled;				// the pins whose edges are looked for
 
 static void RunTo (double Time)
 {
 	for (; s_nNext < s_Edges.size () && s_Edges[s_nNext].Time <= Time; s_nNext++)
 	{
 		s_nLevels ^= 1u << s_Edges[s_nNext].nPin;
-		s_nEvents |= 1u << s_Edges[s_nNext].nPin;
+		s_nEvents |= 1u << s_Edges[s_nNext].nPin & s_nEnabled;
 	}
 	s_Now = Time;
 }
@@ -50,6 +52,17 @@ void write32 (u32 nAddress, u32 nValue)
 	{
 		s_nEvents &= ~nValue;
 	}
+}
+
+unsigned CTimer::GetClockTicks (void)
+{
+	return (unsigned) s_Now;
+}
+
+void CGPIOPin::SetOn (unsigned n, bool bOn)
+{
+	m_bOn[n] = bOn;
+	s_nEnabled = (s_nEnabled & ~m_nRegMask) | (m_bOn[0] || m_bOn[1] ? m_nRegMask : 0);
 }
 
 unsigned CGPIOPin::Read (void)
@@ -77,8 +90,14 @@ void CGPIOPin::AcknowledgeInterrupt (void)
 	write32 (ARM_GPIO_GPEDS0, m_nRegMask);
 }
 
-bool CLuaAPI::PushRaw (unsigned, unsigned, const uint8_t *pData, size_t)
+bool CLuaAPI::PushRaw (unsigned, unsigned, const uint8_t *pData, size_t nLength)
 {
+	if (pData[0] == MD_UI_STORM)
+	{
+		assert (nLength == 2 && pData[1] == 1);
+		s_nStorms++;
+		return true;
+	}
 	((s8) pData[2] > 0 ? s_nForward : s_nBack)++;
 	return true;
 }
@@ -145,6 +164,39 @@ static int Turn (CInterruptSystem *pInterrupt, unsigned nTransitions, double Tur
 	return nWrong;
 }
 
+// A signal on the clock pin, PeriodUs from edge to edge, for Ms: how many
+// interrupts come of it
+static unsigned Signal (CInterruptSystem *pInterrupt, double PeriodUs, double Ms)
+{
+	s_Edges.clear ();
+	s_nNext = 0;
+	for (double Time = s_Now + PeriodUs; Time < s_Now + Ms * 1000; Time += PeriodUs)
+	{
+		s_Edges.push_back ({ Time, ClockPin });
+	}
+	unsigned nInterrupts = 0;
+	while (s_nEvents != 0 || s_nNext < s_Edges.size ())
+	{
+		if (s_nEvents != 0)
+		{
+			RunTo (s_Now + 1);
+			pInterrupt->Fire ();
+			nInterrupts++;
+		}
+		else
+		{
+			RunTo (s_Edges[s_nNext].Time);
+		}
+	}
+	return nInterrupts;
+}
+
+static int Check (const char *pWhat, bool bOK)
+{
+	printf ("%s%s\n", bOK ? "" : "FAILED: ", pWhat);
+	return bOK ? 0 : 1;
+}
+
 int main (void)
 {
 	int nFailed = 0;
@@ -174,6 +226,24 @@ int main (void)
 				CControlEncoder::Set (0, 0, 0, 4);
 			}
 		}
+
+		// A signal on a pin: switched off, or core 0 has time for nothing else
+		// (no knob above was: its storms would be counted)
+		nFailed += Check ("a knob is never switched off", s_nStorms == 0);
+		CControlEncoder::Set (0, ClockPin, DataPin, 4);
+		unsigned nCount = Signal (&Interrupt, 0.17, 50);	// (a DAC's bit clock, 3 MHz)
+		nFailed += Check ("a clock on a pin: off", s_nStorms == 1 && nCount < 450);
+		nFailed += Check ("it stays off", Signal (&Interrupt, 0.17, 50) == 0 && s_nStorms == 1);
+		CControlEncoder::Set (0, ClockPin, DataPin, 4);
+		s_nLevels |= 1u << ClockPin;
+		int nWrong = Turn (&Interrupt, 4, 60, 1000, 2, 100);
+		nFailed += Check ("set again, it turns", nWrong <= 1);	(void) nWrong;
+		CControlEncoder::Set (0, 0, 0, 4);
+		nFailed += Check ("nothing is left on", s_nEnabled == 0);
+		CControlEncoder::SetStorm (0, 10);
+		CControlEncoder::Set (0, ClockPin, DataPin, 4);
+		nFailed += Check ("with no limit: never off", Signal (&Interrupt, 10, 50) > 4000 && s_nStorms == 1);
+		CControlEncoder::Set (0, 0, 0, 4);
 	}	// (the manager's own check: no pin left connected)
 	return nFailed != 0;
 }

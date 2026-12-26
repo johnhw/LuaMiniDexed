@@ -207,6 +207,11 @@ every setting, including the pins for a knob, buttons and displays.
 
 ## If something goes wrong
 
+- **A knob, a display, the sound, Wi-Fi or a monitor does not work:** let
+  MiniDexed look for the fault. Add `debug.demo = true` at the end of
+  `minidexed.lua`, start the Pi, and after ten seconds or so read
+  `WIRING-REPORT.txt` on the card: it says what is wrong and what to do
+  ([Wiring](wiring.md)). An HDMI monitor shows it at once.
 - **The Pi stops responding a few seconds after it starts:** open
   `cmdline.txt` on the card, delete `usbspeed=full` from it, and save.
 - **USB devices come and go on a Pi 4:** its bootloader may be old. Raspberry Pi

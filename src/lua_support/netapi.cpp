@@ -68,6 +68,16 @@ int md_net_ssid (char *pBuffer, unsigned nSize)
 	       ? Synth ()->GetNetwork ()->SSID (pBuffer, nSize) : -1;
 }
 
+int md_net_info (md_net_status *pInfo)
+{
+	return Synth () != 0 && pInfo != 0 && Synth ()->GetNetwork ()->Info (pInfo) ? 1 : 0;
+}
+
+int md_net_heard (unsigned nIndex, md_wifi_network *pNetwork)
+{
+	return Synth () != 0 && pNetwork != 0 && Synth ()->GetNetwork ()->Heard (nIndex, pNetwork) ? 1 : 0;
+}
+
 int md_net_rtpmidi (const char *pName, unsigned nPort)
 {
 	if (pName == 0 || nPort == 0 || nPort > 65534) return 0;	// (and nPort + 1)
@@ -252,6 +262,8 @@ int md_net_running (void)				{ return 0; }
 uint32_t md_net_ip (void)				{ return 0; }
 int md_net_ssid (char *, unsigned)			{ return -1; }
 unsigned md_net_state (void)				{ return 0; }
+int md_net_info (md_net_status *)			{ return 0; }
+int md_net_heard (unsigned, md_wifi_network *)		{ return 0; }
 int md_net_rtpmidi (const char *, unsigned)		{ return 0; }
 int md_net_udpmidi (unsigned, uint32_t)			{ return 0; }
 int md_net_ftp (const char *, const char *, unsigned, unsigned, unsigned) { return 0; }

@@ -49,6 +49,12 @@ public:
 	// Levels of the clock and data pins (the interrupt handler; tests)
 	static void Feed (unsigned nIndex, unsigned nClock, unsigned nData);
 
+	// An encoder whose pins change more than nEdges times in nMs is switched
+	// off, and Lua told (MD_UI_STORM); Set starts it again. No hand does that:
+	// a wire that touches a clock, say, would take all of core 0's time.
+	// nEdges 0: never
+	static void SetStorm (unsigned nEdges, unsigned nMs);
+
 private:
 	CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions);
 	~CControlEncoder (void);
@@ -57,6 +63,8 @@ private:
 	static void ClockHandler (void *pParam);
 	static void DataHandler (void *pParam);
 	void ReadPins (void);
+	void CountEdge (void);
+	void SwitchOff (void);
 
 	unsigned m_nIndex;
 	unsigned m_nClockPin;
@@ -66,6 +74,9 @@ private:
 	CGPIOPin m_Data;
 	unsigned m_nState;		// the last two levels, 2 bits each
 	int m_nCount;			// transitions since the last event
+	unsigned m_nStormStart;		// us: the interrupts counted from here
+	unsigned m_nStormEdges;
+	volatile bool m_bOff;		// switched off (its interrupts disabled)
 };
 
 #endif

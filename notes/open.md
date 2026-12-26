@@ -38,6 +38,9 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
   picture in the middle, and are all 128 columns there?
 - **The library** (the TG menu's) with an LCD and an encoder: how it reads on two lines, and what a real
   collection is like to go through by hand.
+- **`pinsafe` and `pinguard` on real faults.** Each fault was tried on a made-up circuit only ([`tests/host/pinsafe`](../tests/host/pinsafe/)). To do with a breadboard:
+  a KY-040 with + and GND swapped, one on other pins, a bare knob; an LCD at 0x3F, one with SDA and SCL swapped, one on GPIO pins;
+  a wire from a DAC's bit clock to a knob's pin; an LED's pin to ground. Then: does the page on the screen read well, and the LCD's words?
 - **Encoders and the reset button,** and holding it, also at power on, to open a locked card.
 - **A crash, by ear** ([`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff); QEMU has no sound DMA): it should go silent at
   once, on I2S, PWM and HDMI.

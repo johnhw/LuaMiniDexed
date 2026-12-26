@@ -13,6 +13,17 @@
 -- action (buttons.lua has the timing). The menus are driven by actions
 -- too (up, down, select, ...: actions.lua), through M.menu_event.
 -- Button timeouts are in real time.
+--
+-- Bad wiring (the setting controls.guard; pinguard.lua has the rest):
+--   M.ChatterPresses, M.ChatterMs   a GPIO button pressed as often as that in that
+--                     time is no hand's: a loose wire. It is off until it has
+--                     been still, and up, for M.QuietMs
+--   M.StuckMs         a button down since it was set up does nothing (it has to
+--                     be let go first); after so long it is a problem
+--   M.StormRetryMs    an encoder that C++ switched off, as its pins changed too
+--                     often (MD_UI_STORM), is tried again after this, then after
+--                     twice as long, M.StormTries times
+-- Each is told of once (fault.warn), and logged as it comes and goes.
 
 local ffi = require "ffi"
 local native = require "native"
@@ -26,12 +37,22 @@ local channels = require "channels"
 local sched = require "sched"
 local fault = require "fault"
 local util = require "util"
+local header = require "pinsafe.header"
+local pinguard = require "pinguard"
+
+local log = util.logger("controls")
 
 local M = {}
 
+M.ChatterPresses, M.ChatterMs = 20, 1000
+M.QuietMs = 3000
+M.StuckMs = 10000
+M.StormRetryMs, M.StormTries = 10000, 5
+
 local SettingsFile = config.File:match("[^/]*$")      -- (where the problems are: minidexed.lua)
 
-local EvUI, UIControl = ffi.C.MD_EV_UI, ffi.C.MD_UI_CONTROL     -- (luaapi.h's, declared by native.lua)
+-- (luaapi.h's, declared by native.lua)
+local EvUI, UIControl, UIStorm = ffi.C.MD_EV_UI, ffi.C.MD_UI_CONTROL, ffi.C.MD_UI_STORM
 local Triggers = buttons.Triggers
 local Disabled = channels.Disabled
 local NoteOff, NoteOn, ControlChange = 0x8, 0x9, 0xB
@@ -44,11 +65,13 @@ local by_cc = {}                -- MIDI button (midi.cc) -> button; its level: b
 local forced = {}               -- GPIO pin -> level set by M.force (tests)
 local encoders = {}             -- encoder slot -> { turn, press_turn, switch, pins }
 local moves = {}                -- encoder slot -> its detents and presses so far (M.encoder_count)
+local turns = {}                -- encoder slot -> its detents (M.encoder_turns)
 local seen = {}                 -- encoder slot -> its pins ("clock,data") once a detent or its
                                 -- switch came from it (M.encoder_seen)
 local midi_channel = Disabled
 local midi_notes = false        -- MIDI buttons are notes, not CCs
 local last_step = 0                     -- us (sched.now: it does not wrap)
+local guard = false             -- controls.guard, on a Pi (or a pin forced: a test's)
 
 local menus = nil                       -- menu.lua (M.set_menus)
 
@@ -96,11 +119,45 @@ local function level_of(b)
   return forced[b.pin] or native.md_gpio_read(b.pin)
 end
 
+-- What a pin is, for a message: "GPIO 13 (pin 33), controls.encoders[1].switch"
+local function pin_text(pin)
+  local whose = config.pins_used[pin]
+  return header.name(pin) .. (whose and ", " .. whose or "")
+end
+local function guarded(b) return b.pin and (guard or forced[b.pin] ~= nil) end
+
+-- A button's first presses in the M.ChatterMs from one: too many, and it is off
+local function count_press(b, now_ms)
+  if now_ms - (b.first_press or -math.huge) >= M.ChatterMs then
+    b.first_press, b.presses = now_ms, 0
+  end
+  b.presses = b.presses + 1
+  if b.presses < M.ChatterPresses then return end
+  b.off, b.off_level, b.off_since = true, 0, now_ms
+  if b.pressed then fire(b, "release") end
+  buttons.cancel(b)             -- (nothing more of this press: neither a hold nor a turn while held)
+  buttons.held(b)
+  local text = ("%s: %d presses in a second: a loose wire? Off until it is quiet"):format(pin_text(b.pin), b.presses)
+  if b.told then log.warn("%s", text) else fault.warn("controls", text) end
+  b.told = true
+end
+
+-- A button that is off: on again once it has been up, and still, for a while
+local function wait_quiet(b, level, now_ms)
+  if level ~= b.off_level then
+    b.off_level, b.off_since = level, now_ms
+  elseif level == 1 and now_ms - b.off_since >= M.QuietMs then
+    b.off, b.first_press = false, nil   -- (its next step takes that it is up, and fires nothing)
+    log("%s: quiet: on again", pin_text(b.pin))
+  end
+end
+
 -- Builds the controls from a configuration (config.lua) table. A button that
 -- was there before goes on as it was, held or not; the release of one that
 -- goes while its press is held is run.
 function M.configure(cfg)
   local controls = cfg.controls
+  guard = pinguard.on()
   local old_pins, old_ccs = by_pin, by_cc
   if controls.midi_channel ~= midi_channel or controls.midi_notes ~= midi_notes then
     old_ccs = {}                -- (their key ups may not come: as new)
@@ -128,11 +185,19 @@ function M.configure(cfg)
       if was then
         buttons.carry(b, was)
         b.level, b.pressed = was.level, was.pressed
+        b.off, b.off_level, b.off_since = was.off, was.off_level, was.off_since
+        b.told, b.down_from = was.told, was.down_from
       elseif b.cc then
         b.level = 1             -- released
       else
         native.md_gpio_input(b.pin)     -- (a display or an LED may have had it)
-        if level_of(b) == 0 then buttons.held(b) end    -- (at boot, or as the settings change)
+        if level_of(b) == 0 then        -- (at boot, or as the settings change)
+          buttons.held(b)
+          if guarded(b) then
+            b.down_from = sched.now() / 1000
+            log("%s: down already: ignored until it is let go", pin_text(b.pin))
+          end
+        end
       end
     end
     for _, t in ipairs(Triggers) do b[t] = c[t] or b[t] end
@@ -148,6 +213,7 @@ function M.configure(cfg)
       if native.md_control_encoder(i, e.clock, e.data, t) ~= 0 then
         encoders[i] = {
           turn = e.turn, press_turn = e.press_turn, pins = e.clock .. "," .. e.data,
+          clock = e.clock, data = e.data, transitions = t, storms = 0,
           switch = e.switch and add { pin = e.switch, click = e.click,
             double_click = e.double_click, long_press = e.long_press,
             hold = e.hold, hold_time = e.hold_time,
@@ -205,9 +271,24 @@ function M.tick()
   local these = list             -- (an action may make a new list: UI-7)
   for i = 1, #these do
     local b = these[i]
-    local t1, t2 = buttons.trigger(b, level_of(b), now_ms)
-    if t1 then fire(b, t1) end
-    if t2 then fire(b, t2) end
+    local level = level_of(b)
+    if b.off then
+      wait_quiet(b, level, now_ms)
+    else
+      local t1, t2 = buttons.trigger(b, level, now_ms)
+      if b.down_from then
+        if not b.stale then
+          b.down_from = nil
+        elseif now_ms - b.down_from >= M.StuckMs then
+          b.down_from = nil
+          fault.warn("controls", pin_text(b.pin)
+            .. ": held down since the start: ignored until it is let go (a wire to ground?)")
+        end
+      end
+      if t1 then fire(b, t1) end
+      if t2 then fire(b, t2) end
+      if t1 == "press" and guarded(b) then count_press(b, now_ms) end
+    end
     if list ~= these then break end     -- (the rest are gone: the new list's next tick)
   end
   for slot, e in pairs(encoders) do
@@ -234,6 +315,9 @@ end
 -- How often encoder slot was turned or its switch pressed (a count that only
 -- goes up)
 function M.encoder_count(slot) return moves[slot] or 0 end
+
+-- How often it was turned, its presses left out
+function M.encoder_turns(slot) return turns[slot] or 0 end
 
 -- A note or CC that may be a MIDI button (from midi.lua). Returns true if
 -- it is one (it then plays nothing).
@@ -268,6 +352,7 @@ local function turned(slot, steps)
   if not e then return end
   seen[slot] = e.pins
   moves[slot] = (moves[slot] or 0) + 1
+  turns[slot] = (turns[slot] or 0) + 1
   local switch = e.switch
   if e.press_turn and switch and buttons.pressed(switch) then
     buttons.cancel(switch)      -- the press fires nothing more
@@ -277,9 +362,29 @@ local function turned(slot, steps)
   end
 end
 
+-- C++ switched encoder slot off: its pins changed thousands of times a second
+local function storm(slot)
+  local e = encoders[slot]
+  if not e then return end
+  e.storms = e.storms + 1
+  local again = e.storms <= M.StormTries and M.StormRetryMs * 2 ^ (e.storms - 1)
+  local text = ("knob %d (%s) is off: a signal is on it, thousands of changes a second (a loose wire, or one that "
+    .. "touches another); %s"):format(slot, header.names { e.clock, e.data },
+    again and ("tried again in %d s"):format(again / 1000) or "not tried again")
+  if e.storms == 1 then fault.warn("controls", text) else log.warn("%s", text) end
+  if again then
+    sched.after(again, function()
+      if encoders[slot] == e then native.md_control_encoder(slot, e.clock, e.data, e.transitions) end
+    end).keep = true
+  end
+end
+
 local function raw(event, data, n)
-  if event.kind == EvUI and data[0] == UIControl and n >= 3 then
+  if event.kind ~= EvUI then return end
+  if data[0] == UIControl and n >= 3 then
     turned(data[1], data[2] >= 128 and data[2] - 256 or data[2])
+  elseif data[0] == UIStorm and n >= 2 then
+    storm(data[1])
   end
 end
 

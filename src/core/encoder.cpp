@@ -22,11 +22,15 @@
 #include "luaapi.h"
 #include "trace.h"
 #include <circle/synchronize.h>
+#include <circle/timer.h>
 #include <assert.h>
 
 static CGPIOManager *s_pManager = 0;
 static unsigned s_nEventDevice = 0;
 static CControlEncoder *s_pEncoders[CControlEncoder::MaxEncoders];
+// (a knob spun by hand makes some 50 in 10 ms, its contacts' bounces included)
+static volatile unsigned s_nStormEdges = 400;
+static volatile unsigned s_nStormMicros = 10000;
 
 void CControlEncoder::Initialize (CGPIOManager *pManager)
 {
@@ -43,7 +47,7 @@ bool CControlEncoder::Set (unsigned nIndex, unsigned nClock, unsigned nData, uns
 
 	CControlEncoder *pOld = s_pEncoders[nIndex];
 	if (   pOld != 0 && pOld->m_nClockPin == nClock && pOld->m_nDataPin == nData
-	    && pOld->m_nTransitions == nTransitions)
+	    && pOld->m_nTransitions == nTransitions && !pOld->m_bOff)
 	{
 		return true;		// as it is
 	}
@@ -95,8 +99,20 @@ void CControlEncoder::Feed (unsigned nIndex, unsigned nClock, unsigned nData)
 {
 	if (nIndex < MaxEncoders && s_pEncoders[nIndex] != 0)
 	{
-		s_pEncoders[nIndex]->Step ((nClock ? 2 : 0) | (nData ? 1 : 0));
+		if (!s_pEncoders[nIndex]->m_bOff)
+		{
+			s_pEncoders[nIndex]->Step ((nClock ? 2 : 0) | (nData ? 1 : 0));
+			EnterCritical ();	// (as its interrupt handler)
+			s_pEncoders[nIndex]->CountEdge ();
+			LeaveCritical ();
+		}
 	}
+}
+
+void CControlEncoder::SetStorm (unsigned nEdges, unsigned nMs)
+{
+	s_nStormEdges = nEdges;
+	s_nStormMicros = (nMs == 0 ? 1 : nMs > 1000 ? 1000 : nMs) * 1000;
 }
 
 CControlEncoder::CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nData,
@@ -108,7 +124,10 @@ CControlEncoder::CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nDa
 	m_Clock (nClock, GPIOModeInputPullUp, s_pManager),
 	m_Data (nData, GPIOModeInputPullUp, s_pManager),
 	m_nState ((m_Clock.Read () ? 2 : 0) | (m_Data.Read () ? 1 : 0)),
-	m_nCount (0)
+	m_nCount (0),
+	m_nStormStart (CTimer::GetClockTicks ()),
+	m_nStormEdges (0),
+	m_bOff (false)
 {
 	m_Clock.ConnectInterrupt (ClockHandler, this, FALSE);	// (acknowledged there)
 	m_Data.ConnectInterrupt (DataHandler, this, FALSE);
@@ -120,12 +139,42 @@ CControlEncoder::CControlEncoder (unsigned nIndex, unsigned nClock, unsigned nDa
 
 CControlEncoder::~CControlEncoder (void)
 {
+	EnterCritical ();		// (its interrupt handler may switch it off)
+	if (!m_bOff)
+	{
+		SwitchOff ();
+	}
+	LeaveCritical ();
+	m_Clock.DisconnectInterrupt ();
+	m_Data.DisconnectInterrupt ();
+}
+
+void CControlEncoder::SwitchOff (void)
+{
+	m_bOff = true;
 	m_Clock.DisableInterrupt2 ();
 	m_Clock.DisableInterrupt ();
-	m_Clock.DisconnectInterrupt ();
 	m_Data.DisableInterrupt2 ();
 	m_Data.DisableInterrupt ();
-	m_Data.DisconnectInterrupt ();
+}
+
+// Each interrupt (the handler): too many in a while, and it is switched off
+void CControlEncoder::CountEdge (void)
+{
+	unsigned nNow = CTimer::GetClockTicks ();
+	if (nNow - m_nStormStart >= s_nStormMicros * (CLOCKHZ / 1000000))
+	{
+		m_nStormStart = nNow;
+		m_nStormEdges = 0;
+	}
+	if (++m_nStormEdges > s_nStormEdges && s_nStormEdges != 0 && !m_bOff)
+	{
+		SwitchOff ();
+		m_Clock.AcknowledgeInterrupt ();	// (what came meanwhile)
+		m_Data.AcknowledgeInterrupt ();
+		u8 Data[] = { MD_UI_STORM, (u8) (m_nIndex + 1) };
+		CLuaAPI::PushRaw (s_nEventDevice, MD_EV_UI, Data, sizeof Data);
+	}
 }
 
 // The interrupts are acknowledged before the pins are read. Circle does it after
@@ -137,6 +186,7 @@ void CControlEncoder::ClockHandler (void *pParam)
 	assert (pThis != 0);
 	pThis->m_Clock.AcknowledgeInterrupt ();
 	pThis->ReadPins ();
+	pThis->CountEdge ();
 }
 
 void CControlEncoder::DataHandler (void *pParam)
@@ -145,6 +195,7 @@ void CControlEncoder::DataHandler (void *pParam)
 	assert (pThis != 0);
 	pThis->m_Data.AcknowledgeInterrupt ();
 	pThis->ReadPins ();
+	pThis->CountEdge ();
 }
 
 void CControlEncoder::ReadPins (void)

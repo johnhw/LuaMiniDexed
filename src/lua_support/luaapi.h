@@ -77,8 +77,10 @@ class CScreenConsole;
 					/* (a queue was full): every note is */ \
 					/* to be let go (lua/midi.lua) */	\
 		MD_EV_UI = 3,		/* UI input (device "ui"): */		\
-		MD_UI_CONTROL = 2	/*   2, controls encoder slot (from 1), steps */ \
+		MD_UI_CONTROL = 2,	/*   2, controls encoder slot (from 1), steps */ \
 					/*   (signed: +1 or -1) */		\
+		MD_UI_STORM = 3		/*   3, slot: its pins changed too often */ \
+					/*   and it is off (md_control_storm) */ \
 	};								\
 									\
 	/* A file or directory (see md_fs_*) */				\
@@ -247,7 +249,40 @@ class CScreenConsole;
 		int32_t ppm;		/* the rate's correction */	\
 		uint32_t dry;		/* times it ran dry (filled with silence) */ \
 		uint32_t refused;	/* writes it had no room for */	\
-	} md_hdmi_info;
+	} md_hdmi_info;							\
+									\
+	/* How the network came up so far (md_net_info) */		\
+	typedef struct md_net_status					\
+	{								\
+		int32_t wifi;		/* the supplicant's state: -1 it does not run */ \
+					/* (not Wi-Fi, or its file could not be read), */ \
+					/* 0-2 not looking, 3 scanning, 4-6 joining, */ \
+					/* 7-8 the password's exchange, 9 connected */ \
+		uint32_t networks;	/* those in its file */		\
+		uint32_t refused;	/* times in a row that one refused it, the */ \
+					/* most of any (the password, mostly) */ \
+		uint32_t heard;		/* networks heard (md_net_heard) */ \
+		char country[4];	/* its file's; "" none */	\
+		int32_t link;		/* 1: the cable's or the Wi-Fi's link is up */ \
+		int32_t dhcp;		/* -1 not used, 0 not begun, 1 asking, 2 has an */ \
+					/* address */			\
+		uint32_t asked;		/* DHCP requests sent */	\
+		uint32_t offers;	/* offers taken */		\
+		uint32_t refusals;	/* requests refused (NAK) */	\
+		uint32_t server;	/* who gave the address (as md_net_ip) */ \
+		uint32_t mask, gateway;	/* what it said */		\
+	} md_net_status;						\
+									\
+	/* A Wi-Fi network heard (md_net_heard) */			\
+	typedef struct md_wifi_network					\
+	{								\
+		char ssid[33];		/* "" hidden */			\
+		uint8_t wanted;		/* 1: it is in the file */	\
+		uint8_t security;	/* 0 open, 1 WEP, 2 WPA, 3 WPA2, 4 WPA3 only, */ \
+					/* 5 a user name too (802.1X) */ \
+		int32_t level;		/* dBm */			\
+		int32_t freq;		/* MHz */			\
+	} md_wifi_network;
 
 extern "C"
 {
@@ -516,6 +551,31 @@ extern "C"
 	/* No longer an output: the next read sets it up as an input again, */ \
 	/* whatever had it meanwhile (a display's driver) */ \
 	X (void, md_gpio_input, (unsigned nPin)) \
+	/* To test the wiring (lua/pinguard.lua, lua/pinsafe.lua; */ \
+	/* support/gpio.h). levels: GPIO 0 to 27, a bit each, whatever has */ \
+	/* them. pull: an input pulled up (1), down (-1) or not (0). try: */ \
+	/* driven for nMicros (20 at most), the levels then into *pLevels. */ \
+	/* watch: adds to pChanges[28] how often each changes in nMicros (5000 */ \
+	/* at most); the times read. pull and try: 1, or 0 for a pin that is */ \
+	/* an output, or not 0 to 27. Not for the pins of a device that runs */ \
+	X (uint32_t, md_gpio_levels, (void)) \
+	X (int, md_gpio_pull, (unsigned nPin, int nPull)) \
+	X (int, md_gpio_try, (unsigned nPin, int bHigh, unsigned nMicros, uint32_t *pLevels)) \
+	X (unsigned, md_gpio_watch, (unsigned nMicros, uint32_t *pChanges)) \
+	/* I2C by hand on any two pins, slowly: 1 a device answers at nAddress, */ \
+	/* 0 none does, -1 the lines are not both high at rest. md_i2c_recover: */ \
+	/* the bus's own pins (GPIO 2, 3), a device that holds SDA clocked until */ \
+	/* it lets go: bits 1 SDA was low, 2 SCL was; 4 SDA still is, 8 SCL is */ \
+	X (int, md_i2c_probe, (unsigned nSDA, unsigned nSCL, unsigned nAddress)) \
+	X (unsigned, md_i2c_recover, (void)) \
+	/* The serial MIDI input since the start: its bytes, and its line errors */ \
+	/* (noise, a wrong baud rate, wired upside down); 0: there is none */ \
+	X (int, md_serial_received, (uint32_t *pBytes, uint32_t *pErrors)) \
+	/* What the firmware says of a property (its mailbox: only those that */ \
+	/* ask, a list in sysapi.cpp: the power, the displays, the board): the */ \
+	/* first nRequest of pWords[nWords] sent, all of them filled. 1, or 0 if */ \
+	/* it does not know it */ \
+	X (int, md_firmware_get, (unsigned nTag, uint32_t *pWords, unsigned nRequest, unsigned nWords)) \
 	/* The LED that the MIDI handler flashes (nPin 0: none) */ \
 	X (void, md_midi_led, (unsigned nPin, unsigned nFlashMs, int bActiveLow)) \
 	/* Lua caught an error: the fault LED (fault_led) is lit a while */ \
@@ -524,6 +584,9 @@ extern "C"
 	/* none. nTransitions: 4 full step, 2 half, 1 quarter. Its detents are */ \
 	/* MD_UI_CONTROL events. 1, or 0 if it cannot be. */ \
 	X (int, md_control_encoder, (unsigned nIndex, unsigned nClock, unsigned nData, unsigned nTransitions)) \
+	/* An encoder whose pins change more than nEdges times in nMs is off */ \
+	/* until it is set again (an MD_UI_STORM event says so); 0: never */ \
+	X (void, md_control_storm, (unsigned nEdges, unsigned nMs)) \
 	/* Starts this display in place of the one open (NULL: none; the */ \
 	/* same is started again). 1, or none is open: -1 it was not */ \
 	/* found, -2 there is no SPI bus (spi.bus is read at boot), -3 a */ \
@@ -688,6 +751,10 @@ extern "C"
 	/* the WLAN's SSID while connected, into pBuffer (cut to nSize): */ \
 	/* its length; -1 if not connected (or not WLAN) */ \
 	X (int, md_net_ssid, (char *pBuffer, unsigned nSize)) \
+	/* How it came up, or why not yet (lua/pinsafe.lua), 1, or 0 with no */ \
+	/* network started; and the Wi-Fi networks heard, from 0: 0 after the last */ \
+	X (int, md_net_info, (md_net_status *pInfo)) \
+	X (int, md_net_heard, (unsigned nIndex, md_wifi_network *pNetwork)) \
 	/* RTP-MIDI (AppleMIDI, UDP nPort and nPort + 1) under session name */ \
 	/* pName, the device "rtp"; MIDI over UDP received on nPort, sent to */ \
 	/* nSendIP at nPort (0xFFFFFFFF: broadcast, 0: not sent), the device */ \
