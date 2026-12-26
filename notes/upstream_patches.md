@@ -294,6 +294,8 @@ and what is on the local network is trusted.
 is never called (`network.dns_server` is read, and used by nothing), and Circle has no IPv6.
 
 **Checked by:** [`tests/host/tcpip`](../tests/host/tcpip/) (`local-only`, `dhcp`, `dhcp-relay`).
+On the Pi 4, over Wi-Fi: a datagram to 1.1.1.1 left before and fails now; FTP, telnet, OSC, RTP-MIDI, mDNS and
+ping from the local network work, and `netstorm.py` ran for 40 s.
 
 ### `circle-wlan-robust.diff`: the Wi-Fi driver's waits and errors
 
