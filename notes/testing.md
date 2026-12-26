@@ -109,7 +109,8 @@ Its speed, latency and boot time are in [`performance.md`](performance.md); what
 - **On a real monitor:** the splash (then on by default), the dashboard and its indicators.
 - **`boot.mode`:** `readonly` and `iron` last through reboots and a crash with no block written to
   the card; telnet, FTP and serial MIDI each opened it for one boot. In `iron` a keyboard and a pad
-  taken away came back.
+  taken away came back. In `lockdown` and `headless-lockdown` notes, CCs, program changes, bend and RPNs on serial MIDI went through
+  (by thru) and no SysEx did, with the network gone; one boot ended by itself after its 2 minutes, one by the reboot SysEx.
 - **mDNS:** another host's claim answered with the animal's name in a second; the name back after a
   full reset; the services withdrawn before a reboot.
 - **A display changed while running:** only ones that are not there; each said so, the sound

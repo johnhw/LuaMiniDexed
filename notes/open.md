@@ -46,7 +46,9 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
   ([`tests/host/pinsafe`](../tests/host/pinsafe/)), and nothing on a Pi 5, whose pins are another chip's. To do with a breadboard:
   a KY-040 with + and GND swapped, one on other pins, a bare knob; an LCD at 0x3F, one with SDA and SCL swapped, one on GPIO pins;
   a wire from a DAC's bit clock to a knob's pin; an LED's pin to ground. Then: does the page on the screen read well, and the LCD's words?
-- **Encoders and the reset button,** and holding it, also at power on, to open a locked card.
+- **Encoders and the reset button,** and holding it, also at power on, to open a locked card: in `headless-lockdown` that and the SysEx are the only
+  ways out without taking the card out.
+- **The lockdowns with real parts:** a USB MIDI keyboard, a PC keyboard and a drive (QEMU's only), and an LCD and a knob in `lockdown`.
 - **A crash, by ear** ([`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff); QEMU has no sound DMA): it should go silent at
   once, on I2S, PWM and HDMI.
 - **MIDI in** over USB; RTP on a network that reorders packets; a DIN lead pulled with keys held
