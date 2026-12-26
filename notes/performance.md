@@ -49,6 +49,16 @@ few ns from day to day.
 | and back to one that it has played | 0.04 to 0.5 ms, its voice loaded again |
 | the memory of each synth that a TG has played | the pad 176 KB, the SID 196, the sampler 128, the square 36 |
 
+**What moves each note** ([`notemod.h`](../src/audio/notemod.h); Pi 4, 26 December 2026), 256 notes of the pad, ns a note a block of 64 frames:
+
+| | |
+|---|---|
+| before, with the pad's own three envelopes and LFO | 5,000-5,030 |
+| the host's, no route | 5,110-5,120 |
+| 1, 2, 4, 8 routes (the eight with every kind of source) | 5,200, 5,220-5,250, 5,250, 5,270-5,290 |
+
+So eight routes cost 3% of a pad's note. The SID's and the sampler's notes cost what they did, within what one run differs from the next (7%): 8,200-8,500 and 2,400-2,700, and four routes 100 to 250 more. The DX7 has none of it.
+
 **A trap:** `synthbench`'s hash was right and a note cost 1,833 ns, as [`fm_core.h`](upstream_patches.md#synth_dexed) takes the quick path only if it finds `fm_fast.h`, and a folder had gone
 from the include path. The core refuses to build so now. A hash says nothing of the time.
 

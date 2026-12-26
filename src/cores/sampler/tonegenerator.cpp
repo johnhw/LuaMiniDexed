@@ -267,9 +267,9 @@ float CToneGenerator::GetLevel (unsigned i)
 	return fMost;
 }
 
-// What note i, the TG and the voice's parameters add to each of its voices, for a block. fShared: the
+// What note i, the TG and the voice's parameters add to its voices, for a block. fShared: the
 // semitones that all notes have
-void CToneGenerator::MoveNote (unsigned i, float fShared, unsigned nFrames)
+CToneGenerator::TMove CToneGenerator::MoveNote (unsigned i, float fShared, unsigned nFrames)
 {
 	const TNote &rNote = m_Note[i];
 	const float fPlayed = NotePitch (i, -rNote.fOffset, nFrames);		// (its glide and its tuning)
@@ -281,17 +281,7 @@ void CToneGenerator::MoveNote (unsigned i, float fShared, unsigned nFrames)
 	const float fQ = 10.0f * Limit (p[ParamResonance], 0, 48);
 	const float fVelocity = powf (rNote.uchVelocity * (1.0f / 127.0f), Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f));
 	const float fGain = NoteLevel * rNote.fGain * fVelocity * powf (10.0f, Limit (p[ParamLevel], -96, 24) * 0.05f);
-	for (unsigned n = 0; n < SampleVoices; n++)
-	{
-		TVoice &rVoice = m_pVoice[n];
-		if (!IsOn (rVoice) || rVoice.nNote != (int) i) continue;
-		struct tsf_voice_move &rMove = rVoice.V.move;
-		// (a glide or a tuning as the region's keys are tuned: a drum, not at all)
-		rMove.pitch = (fPlayed - rVoice.uchKey) * rVoice.V.region->pitch_keytrack + fPitch;
-		rMove.filterFc = fCutoff;
-		rMove.filterQ = fQ;
-		rMove.gain = fGain;
-	}
+	return { fPlayed, fPitch, fCutoff, fQ, fGain };
 }
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
@@ -303,7 +293,8 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 	}
 	const float fShared = SharedPitch ();
 	bool Has[MaxVoices] = { false };
-	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) MoveNote (i, fShared, n);
+	TMove Move[MaxVoices];
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) Move[i] = MoveNote (i, fShared, n);
 
 	float Work[2 * BlockFrames] = { 0 };
 	m_bSounds = false;
@@ -311,6 +302,15 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 	{
 		TVoice &rVoice = m_pVoice[k];
 		if (!IsOn (rVoice)) continue;
+		if (rVoice.nNote >= 0)			// (else as it was)
+		{
+			// (a glide or a tuning as the region's keys are tuned: a drum, not at all)
+			const TMove &r = Move[rVoice.nNote];
+			rVoice.V.move.pitch = (r.fPlayed - rVoice.uchKey) * rVoice.V.region->pitch_keytrack + r.fPitch;
+			rVoice.V.move.filterFc = r.fCutoff;
+			rVoice.V.move.filterQ = r.fQ;
+			rVoice.V.move.gain = r.fGain;
+		}
 		tsf_voice_render (const_cast<tsf *> (rVoice.pFont->GetSynth ()), &rVoice.V, Work, n);
 		if (!IsOn (rVoice)) continue;
 		m_bSounds = true;
