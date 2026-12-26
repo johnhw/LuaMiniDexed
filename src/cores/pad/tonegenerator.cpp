@@ -176,6 +176,7 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 		rPad.Source[0].pWave = rPad.Source[1].pWave = 0;
 		rPad.fFade = 1;
 		rPad.fGainNow = 0;
+		rPad.fPitch = 60;		// (it may be stopped before it is rendered)
 		rPad.bFilter = false;
 		SetPhases (rPad.Source[0]);
 		rPad.fLFO = rPad.Source[0].nPhase[0] * (1.0f / 4294967296.0f);
@@ -409,7 +410,7 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 	}
 	rPad.fGainNow = fGain;
 	if (!bOn) m_nSounds &= ~(1u << i);
-	else if (rPad.bReleased && Env[EnvLevel] < Silent)
+	else if (!rPad.Env[EnvLevel].bAttack && Env[EnvLevel] < Silent)	// (let go, or it has died away)
 	{
 		m_nSounds &= ~(1u << i);
 		End (i);

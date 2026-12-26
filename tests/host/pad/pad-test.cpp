@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <complex>
+#include <new>
 #include <string>
 #include <vector>
 
@@ -477,6 +478,30 @@ int main (int argc, char **argv)
 		for (int k = 0; k < 40; k++) rTG.keyup (30 + 2 * k, 0);
 		Play (rTG, X, 48000);
 		Check (rTG.GetVoiceCount (a, b) == 0 && RMS (X.L, X.L.size () - 4800) < 1e-6, "all end", rTG.GetVoiceCount (a, b));
+	}
+
+	// A note stopped before any of it is played: nothing left of it, whatever its memory had. And one held
+	// that has died away is over
+	{
+		const size_t nBytes = sizeof (CToneGenerator);
+		void *p = aligned_alloc (64, (nBytes + 63) & ~(size_t) 63);
+		memset (p, 0xFF, nBytes);			// (every float in it is no number)
+		CToneGenerator &rNew = *new (p) CToneGenerator (32, 48000, 1, 1);
+		float U[ParamCount];
+		memcpy (U, V, sizeof U);
+		U[ParamWave] = nSaw, U[ParamFilterType] = 2, U[ParamCutoff] = 80, U[ParamSustain] = 0, U[ParamDecay] = 30;
+		rNew.LoadVoiceParams (U);
+		rNew.keydown (60, 100, 0);
+		rNew.Control (CToneGenerator::ControlPanic, 0);
+		TStereo X;
+		Play (rNew, X, 4800);				// (Play stops at what is no number)
+		Check (RMS (X.L) == 0, "a note stopped at once", RMS (X.L));
+		rNew.keydown (60, 100, 0);
+		Play (rNew, X, 48000);
+		unsigned a, b;
+		Check (RMS (X.L, 4800) > 1e-4 && rNew.GetVoiceCount (a, b) == 0, "a held note that has died away is over", rNew.GetVoiceCount (a, b));
+		rNew.~CToneGenerator ();
+		free (p);
 	}
 
 	// The filter: a low one takes the top away, a resonance does not make it much louder
