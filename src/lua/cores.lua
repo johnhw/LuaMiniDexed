@@ -3,7 +3,7 @@
 -- A synth core is a kernel. The one of this Pi's usual name (kernel8-rpi4.img on a Pi 4) is the DX7's;
 -- another's has its core's name after it (kernel8-rpi4-sid.img), and is there to be chosen.
 --
---   cores.list()        those there are for this Pi, the DX7's first: { { name = "sid", label = "Quad SID",
+--   cores.list()        those there are for this Pi, the DX7's first: { { name = "sid", label = "SID",
 --                       file = "kernel8-rpi4-sid.img", now = true (the one playing) }, ... }
 --   cores.choose(name)  restarts into it: nil and why, if it cannot
 --   cores.start(level)  at the boot (level: a safe boot's): what became of the one chosen
@@ -35,7 +35,7 @@ M.SafeLevel = 2                 -- the safe boot that puts the DX7's back
 -- The kernels' names by the Pi's model, and its sections in config.txt
 M.Kernels = { "kernel", "kernel7", "kernel8", "kernel8-rpi4", "kernel_2712" }
 M.Sections = { { "pi1", "pi0" }, { "pi2" }, { "pi3", "pi02" }, { "pi4" }, { "pi5" } }
-M.Labels = { dexed = "DX7", square = "Pulse wave", sid = "Quad SID", sampler = "Sampler" }
+M.Labels = { dexed = "DX7", square = "Pulse wave", sid = "SID", sampler = "Sampler" }
 M.Default = "dexed"
 
 local Sector = 512

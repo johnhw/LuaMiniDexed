@@ -17,6 +17,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
   - Match levels makes the TGs as loud as each other, by measuring them;
   - Compare plays a voice as it was before your edits, at the same loudness ([The patch editor](patch_editor.md#the-library)).
+- **Another synth from the menus:** with the kernel of another synth core on the card, the main menu's Synth restarts the Pi into it. It is tried first: if it does not run, the Pi comes back with the one it had ([configuring.md](configuring.md#another-synth)).
 - **A smaller kernel,** by a fifth (1 MB): ARM's signal processing library, of which little was used, gave way to a few loops of our own. Mixing 32 TGs takes a little less time.
 - **Large collections of voice banks:** choosing a bank from the list on the screen, or opening the live page, could hold up the notes for seconds with a thousand banks.
 - **A save keeps what this version does not understand.** Load a performance made by a newer version, or without the script or the voice bank it needs, and it plays as well as it can. Saving it used to lose the rest. Now a save puts back what the file had: settings, choices and effects it does not know, values past their range, a script's waves, voices it cannot use, and the number of a bank that is not on the card. Anything you change yourself is saved as you set it. Undo, checkpoints and JSON exports keep it too, and so does storing a voice in a bank.

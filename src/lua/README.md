@@ -61,6 +61,7 @@ edit).
 | `midi` **S** | MIDI in and out: channels, the CC map, SysEx, routing notes to TGs |
 | `channels` | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
 | `synthcore` | The synth core, for the rest: its description (`core.lua`) made into what the host asks of any core |
+| `cores` | The synth cores on the card, and a restart into another, on trial first |
 | `corespec` | What a core's description may say, and what a voice is by it |
 | `library` | The library of voices: files of any name, folders and zips, found by name and played |
 | `prepare` | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |

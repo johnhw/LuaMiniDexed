@@ -61,7 +61,7 @@ function M.run(log)
   end
 
   core.Name = "dexed"
-  check(names() == "*dexed=" .. core.spec.label .. " sid=Quad SID sampler=Sampler", "the cores there are", names())
+  check(names() == "*dexed=" .. core.spec.label .. " sampler=Sampler sid=SID", "the cores there are", names())
   check(not cores.choose("dexed") and not cores.choose("moog") and rebooted == 0, "refused")
   card.locked = function() return true end
   check(not cores.choose("sid") and rebooted == 0, "refused: a read-only card")

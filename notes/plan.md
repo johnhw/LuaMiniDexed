@@ -6,9 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-10. **The synth core chosen from a menu:** a restart into it, tried once before it is made the
-   default. On the real Pi.
-
 11. **A pad core,** a fifth synth core on Paul Nasca's PADsynth. A voice starts from a sampled wave, as a rule: an FFT
     gives its harmonics; a table of harmonics, made by numbers, does as well. Each harmonic is spread over a
     bandwidth, and an inverse FFT with random phases makes a long wave that loops without a seam. Small

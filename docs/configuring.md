@@ -238,6 +238,19 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   and the DAC too. Oversampling leaves the output at 48 kHz, and prepares each note once for
   every 64 frames however high N is.
 
+### Another synth
+
+A TG is a DX7, but MiniDexed can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`) or a plain pulse wave
+(`square`). They are drafts, not in the releases yet: each is a kernel of its own, to build
+([src/cores/README.md](../src/cores/README.md)). Copy one to the card's root with its name after the usual
+kernel's: `kernel8-rpi4-sid.img` beside `kernel8-rpi4.img` on a Pi 4.
+
+The main menu then has **Synth**: turn to one, and Select restarts the Pi into it. The first start is a trial. Once it has
+run for 20 seconds, the Pi starts with it from then on. If it stops before that, or you switch off, the Pi is back
+with the synth it had, and Problems says so. The console's `core` lists them, and `core sid` chooses one. Everything else
+is the same with each: MIDI, performances, effects, recording. A performance keeps each synth's sounds
+apart, so one made with the DX7 has its voices again when you go back.
+
 ### Effects
 
 There are six effects: the reverb, a feedback delay, a chorus, an EQ, the stereo field and
