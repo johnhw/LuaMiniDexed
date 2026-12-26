@@ -82,6 +82,7 @@ M.PPQ = 24                      -- MIDI clocks a beat
 M.ClockTimeout = 500            -- ms without a MIDI clock before "auto" goes internal
 M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured over
 M.Change, M.Drift = 0.02, 0.005 -- (the steady tempo's: parts of it)
+M.Pause = 3                     -- (a clock this many times late is one that had stopped)
 
 -- The tempo's range and the sources are the settings' (tempo.bpm,
 -- tempo.source); a performance's tempo has the same range
@@ -399,7 +400,8 @@ function Tempo:midi(status, t, d1, d2, device)
       local d = t - self.last
       if d > 0 and d < M.ClockTimeout * 1000 then
         self:add_gap(d)
-      elseif d > 0 then                 -- (it had stopped: the times before are no measure)
+      end
+      if d > M.Pause * (self.held or d) then    -- (it had stopped: the times before are no measure)
         self.clocks, self.since = 0, 1
       end
     end

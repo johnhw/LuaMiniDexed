@@ -215,6 +215,16 @@ function M.run(log)
       us, moves, worst = clocks_for(tt, us, 14, bpm * 1.05 * 1.008, k[2])
       check(worst < 0.0055, ("steady: %s, less than 1%% up"):format(k[1]))
       local held = tt:steady()
+      us = us + 0.4e6                   -- (a pause: no slower tempo)
+      local moved = false
+      for _ = 1, 24 do
+        us = us + 60e6 / (held * 24)
+        now = us
+        tt:midi(0xF8, us)
+        if math.abs(tt:steady() / held - 1) > 0.01 then moved = true end
+      end
+      check(not moved, "steady: a pause of the clock is no tempo")
+      held = tt:steady()
       now = us + 2e6
       tt:run()
       check(tt:source() == "internal" and tt:steady() == held, "steady: kept as the clock stops")
