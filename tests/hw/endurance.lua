@@ -218,13 +218,21 @@ function M.stop()
   native.md_fade_set(1, 500)
 end
 
+-- The phase that is not over yet, as far as it came
+local function so_far()
+  if not state.since then return nil end
+  local now, r = counts(), { seconds = math.floor((sched.now() - state.since) / 1e6) }
+  for _, k in ipairs { "late", "refused", "lost", "bad", "faults" } do r[k] = now[k] - state.now[k] end
+  return r
+end
+
 function M.status()
   local cpu = cpuguard.state()
   local text = json.encode({
     up = math.floor(sched.now() / 1e6), on = state.on, seed = state.seed, round = state.round, phase = state.phase,
     stuck = state.on and sched.now() - (state.turned or 0) > 5e6 or nil,
     episodes = state.episodes, hung = state.hung, capped = state.capped, memory = state.memory,
-    temperature = cpu.temperature, clock = cpu.clock, voices = cpu.voices, results = results,
+    temperature = cpu.temperature, clock = cpu.clock, voices = cpu.voices, results = results, partial = so_far(),
     problem = fault.problems[#fault.problems] and fault.problems[#fault.problems].text })
   for i = 1, #text, 400 do print("ENDURANCE< " .. text:sub(i, i + 399) .. "|") end
   print("ENDURANCE.")

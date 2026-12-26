@@ -18,7 +18,11 @@
 # Ctrl-C ends it early, with the report. To leave it overnight: nohup ... &
 #
 # In DIR: report.md; counts.jsonl, a line a minute; crash-N.log, what the Pi wrote after each restart
-# (docs/configuring.md, After a crash). Exit status 0 if all the gates below are met.
+# (docs/configuring.md, After a crash); report.json, the verdict for a program. The verdict, and the exit status:
+#   passed (0)      it played as long as was asked, every phase came to its end, all was counted, and the gates
+#                   below are met. Shorter than a night (NightHours, -m 60), it says that it was a trial
+#   failed (1)      a gate was not met
+#   incomplete (2)  none was seen to fail, but something was not seen at all: that is no pass
 
 import argparse
 import hashlib
@@ -38,13 +42,18 @@ CONSOLE = [sys.executable, os.path.join(REPO, "tools", "hwconsole.py")]
 
 # What a run must meet, by phase ("*": every one): the most there may be of each
 Gates = {
-	"*": {"hung": 0, "bad": 0, "faults": 0, "refused": 0},
+	"*": {"bad": 0, "faults": 0, "refused": 0},
 	"normal": {"late": 0, "over": 0, "lost": 0, "worst_p999": 90},
 	"busy": {"late": 0, "lost": 0},
 	"recover": {"late": 0},
 	"notes": {"late": 0},
 	"quiet": {"late": 0},
 }
+PhaseNames = ("normal", "busy", "full", "recover", "notes", "quiet")	# (endurance.lua's M.Phases)
+NightHours = 6
+# What there must be to say anything: the most of the questions that may go without an answer, and of the files not
+# carried (the Pi takes one FTP client); the least of the time that was played and counted; the rounds to tell a leak
+Unanswered, Uncarried, Played, MemoryRounds = 0.05, 0.1, 0.8, 8
 LuaGrowth = 2048		# KB: Lua's memory, the last quarter of the rounds against the second
 HeapLoss = 4096			# KB: C++'s, the same way
 
@@ -113,26 +122,71 @@ def quarters(values):
 	return tuple(sorted(part)[len(part) // 2] for part in (values[n:2 * n], values[-n:]))
 
 
-def judge(runs, restarts, unanswered, files):
+def judge(runs, restarts, files):
 	"""What is wrong, in words. runs: the last status of each time the Pi ran"""
 	wrong = ["the Pi restarted %d times (crash-N.log)" % restarts] if restarts else []
 	for run in runs:
-		if run["hung"]:
-			wrong.append("seed %d: %d of %d episodes left a note hanging (the Pi's Problems name them)"
-				     % (run["seed"], run["hung"], run["episodes"]))
+		seed = run.get("seed")
+		if run.get("hung"):
+			wrong.append("seed %s: %d of %s episodes left a note hanging (the Pi's Problems name them)"
+				     % (seed, run["hung"], run.get("episodes")))
 		if run.get("stuck"):
-			wrong.append("seed %d: the player stopped (an error in it?): %s" % (run["seed"], run.get("problem")))
-		for phase, r in (run["results"] or {}).items():
-			for what, most in {**Gates["*"], **Gates.get(phase, {})}.items():
-				if what in r and r[what] > most:
-					wrong.append("seed %d, %s: %s %d (at most %d)" % (run["seed"], phase, what, r[what], most))
+			wrong.append("seed %s: the player stopped (an error in it?): %s" % (seed, run.get("problem")))
+		for phase, r in phases(run):
+			for what, most in gates(phase).items():
+				if r.get(what, 0) > most:
+					wrong.append("seed %s, %s: %s %d (at most %d)" % (seed, phase, what, r[what], most))
 		if run.get("capped"):
-			wrong.append("seed %d: the CPU guard still held the notes down a minute after the full load" % run["seed"])
+			wrong.append("seed %s: the CPU guard still held the notes down a minute after the full load" % seed)
 	if files and files.wrong:
 		wrong.append("%d files of %d came back changed" % (files.wrong, files.done))
-	if unanswered > 3:
-		wrong.append("the console did not answer %d times" % unanswered)
 	return wrong
+
+
+def gates(phase):
+	return {**Gates["*"], **Gates.get(phase, {})}
+
+
+def phases(run):
+	"""(name, counts) of each phase of a run, and of the one that its last status came in the middle of"""
+	partial = run.get("partial") or {}
+	return sorted((run.get("results") or {}).items()) + ([(run.get("phase"), partial)] if partial else [])
+
+
+def lacking(a, hours, runs, history, unanswered, files, rounds, ended):
+	"""What there is no evidence of: with any of it nothing was shown to be well. In words"""
+	out = []
+	if ended:
+		out.append("it ended early: " + ended)
+	if hours < 0.98 * a.hours:
+		out.append("%.2f hours of %g" % (hours, a.hours))
+	if not history:
+		return out + ["the Pi never said how it went"]
+	asked = len(history) + unanswered
+	if unanswered > 3 and unanswered > Unanswered * asked:
+		out.append("no answer %d times of %d" % (unanswered, asked))
+	played = sum(r.get("seconds", 0) for run in runs for _, r in phases(run))
+	if played < Played * hours * 3600:
+		out.append("only %.2f hours of it played and counted" % (played / 3600))
+	done = {name for run in runs for name in run.get("results") or {}}
+	for name in PhaseNames:
+		if name not in done:
+			out.append("the phase \"%s\" never came to its end" % name)
+	for run in runs:
+		gone = {what for phase, r in (run.get("results") or {}).items() for what in gates(phase) if what not in r}
+		gone |= {what for what in ("seed", "round", "episodes", "hung") if what not in run}
+		if gone:
+			out.append("seed %s: not counted: %s" % (run.get("seed"), ", ".join(sorted(gone))))
+	if files and (files.done == 0 or files.failed > Uncarried * (files.done + files.failed)):
+		out.append("of %d files %d were not carried" % (files.done + files.failed, files.failed))
+	if night(a) and rounds < MemoryRounds:
+		out.append("the memory after %d rounds only (%d tell a leak)" % (rounds, MemoryRounds))
+	return out
+
+
+def night(a):
+	"""Asked for as the run before a release is; anything less is a trial"""
+	return a.hours >= NightHours and a.minute >= 60
 
 
 def memory(history):
@@ -152,26 +206,33 @@ def memory(history):
 	return lua, heap, len(rounds), wrong
 
 
-def report(path, a, build, hours, runs, history, restarts, unanswered, files):
-	lua, heap, rounds, wrong = memory(history)
-	wrong = judge(runs, restarts, unanswered, files) + wrong
+def report(path, a, build, hours, runs, history, restarts, unanswered, files, ended=None):
+	"""The report written and shown; passed, failed or incomplete"""
+	lua, heap, rounds, leaks = memory(history)
+	wrong = judge(runs, restarts, files) + leaks
+	missing = lacking(a, hours, runs, history, unanswered, files, rounds, ended)
+	verdict = "failed" if wrong else "incomplete" if missing else "passed"
 	hot = [s["temperature"] for s in history if s.get("temperature")]
-	out = ["# Endurance: %s" % ("FAILED" if wrong else "passed"), "",
+	out = ["# Endurance: %s%s" % (verdict.upper() if verdict != "passed" else verdict,
+				      "" if night(a) else " (a trial: a night is %d hours or more, -m 60)" % NightHours), "",
 	       "%s, %.2f hours of %g asked, seeds %s, a minute of %g s%s%s%s." % (
-		       build, hours, a.hours, ", ".join(str(r["seed"]) for r in runs) or "none", a.minute,
+		       build, hours, a.hours, ", ".join(str(r.get("seed")) for r in runs) or "none", a.minute,
 		       ", audible" if a.audible else "", ", files" if a.files else "", ", resets" if a.resets else ""), ""]
-	out += ["- " + w for w in wrong] + ([""] if wrong else [])
+	for title, lines in ("Wrong:", wrong), ("Not shown, so not known to be well:", missing):
+		if lines:
+			out += [title, ""] + ["- " + line for line in lines] + [""]
 	for run in runs:
-		out += ["## Seed %d: %d rounds, %d episodes of notes" % (run["seed"], run["round"], run["episodes"]), "",
+		out += ["## Seed %s: %s rounds, %s episodes of notes" % (run.get("seed"), run.get("round"), run.get("episodes")), "",
 			"| Phase | Minutes | Chunks | Over their time | Late | Lost input | Errors | 99.9% under | Longest pass |",
 			"|---|---|---|---|---|---|---|---|---|"]
-		for phase, r in sorted((run["results"] or {}).items()):
+		for phase, r in sorted((run.get("results") or {}).items()):
+			n = lambda what: r.get(what, 0)
 			out.append("| %s | %.1f | %d | %d | %d | %d | %d | %d%% | %.0f ms |" % (
-				phase, r["seconds"] / 60, r["chunks"], r["over"], r["late"], r["lost"], r["faults"],
-				r["worst_p999"], r["longest_pass"] / 1000))
+				phase, n("seconds") / 60, n("chunks"), n("over"), n("late"), n("lost"), n("faults"),
+				n("worst_p999"), n("longest_pass") / 1000))
 		out.append("")
 	out.append("Memory, %d rounds: %s." % (rounds, "Lua %d KB, then %d; free heap %d KB, then %d" % (*lua, *heap)
-					       if lua and heap else "too few to tell a leak (8 are enough)"))
+					       if lua and heap else "too few to tell a leak (%d are enough)" % MemoryRounds))
 	if hot:
 		out.append("Temperature: %d to %d C." % (min(hot), max(hot)))
 	if files:
@@ -179,8 +240,11 @@ def report(path, a, build, hours, runs, history, restarts, unanswered, files):
 	out.append("Asked %d times, no answer %d times." % (len(history) + unanswered, unanswered))
 	with open(path, "w") as f:
 		f.write("\n".join(out) + "\n")
+	with open(os.path.splitext(path)[0] + ".json", "w") as f:
+		json.dump({"verdict": verdict, "night": night(a), "wrong": wrong, "missing": missing, "build": build, "hours": hours,
+			   "asked": vars(a), "seeds": [r.get("seed") for r in runs], "restarts": restarts, "unanswered": unanswered}, f, indent=1)
 	print("\n".join(out))
-	return not wrong
+	return verdict
 
 
 def main():
@@ -193,18 +257,22 @@ def main():
 	p.add_argument("-r", dest="resets", action="store_true")
 	p.add_argument("-o", dest="out", default=os.path.join(REPO, "qemu", "out", "hw", time.strftime("endurance-%Y%m%d-%H%M")))
 	a = p.parse_args()
-	ip = os.environ.get("MINIDEXED_IP") or sys.exit("endurance.py: set MINIDEXED_IP")
+	ip = os.environ.get("MINIDEXED_IP") or p.error("set MINIDEXED_IP")
 	os.makedirs(a.out, exist_ok=True)
 	pi = Pi(ip)
 
-	build = pi.lua('print("BUILD " .. require("buildinfo").describe)', "BUILD ")
+	def give_up(why):
+		print("endurance.py: " + why, file=sys.stderr)
+		sys.exit(2)
+
+	build = pi.lua('print("BUILD " .. require("buildinfo").describe .. " on a Pi " .. require("config").platform.Model)', "BUILD ")
 	if not build:
-		sys.exit("endurance.py: the console does not answer (network.telnet? another client?)")
+		give_up("the console does not answer (network.telnet? another client?)")
 	build = build[len("BUILD "):]
 	for local, name in ((os.path.join(HERE, "endurance.lua"), "lua/tests/endurance.lua"),
 			    (os.path.join(REPO, "tests", "fuzznotes.lua"), "lua/tests/fuzznotes.lua")):
 		if pi.deploy("put", local, name):
-			sys.exit("endurance.py: cannot copy to the card (network.ftp?)")
+			give_up("cannot copy to the card (network.ftp?)")
 
 	def start(seed):
 		# (the modules on the card are indexed as Lua starts: a full reset, which also puts all back)
@@ -216,16 +284,15 @@ def main():
 
 	signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
 	began, seed = time.time(), a.seed
-	runs, history, restarts, unanswered = [], [], 0, 0
+	runs, history, restarts, unanswered, last, ended = [], [], 0, 0, None, None
 	files = Files(pi, a.out) if a.files else None
 	print("endurance: %s for %g hours, to %s" % (build, a.hours, a.out), flush=True)
 	log = open(os.path.join(a.out, "counts.jsonl"), "w")
 	try:
 		if not start(seed):
-			sys.exit("endurance.py: it did not start: look at the Pi's log")
+			give_up("it did not start: look at the Pi's log")
 		if files:
 			files.start()
-		last = None
 		while time.time() - began < a.hours * 3600:
 			time.sleep(max(5, min(60, a.minute)))
 			s = pi.status()
@@ -244,6 +311,7 @@ def main():
 					runs.append(last)
 				last, seed = None, seed + 1
 				if restarts >= 5 or not start(seed):	# (more: safe boots, with no network)
+					ended = "the Pi could not be started again"
 					break
 				continue
 			last = s
@@ -253,9 +321,13 @@ def main():
 			print("endurance: %6.0f s  seed %d round %d %-8s %d hung, %s C" % (
 				time.time() - began, s["seed"], s["round"], s.get("phase"), s["hung"], s.get("temperature")), flush=True)
 			if s.get("stuck"):
+				ended = "the player stopped"
 				break
+		last = last and pi.status() or last		# (what came since)
 	except KeyboardInterrupt:
-		print("endurance: ended early")
+		ended = "stopped by hand"
+	except Exception as e:					# (of ours: what was seen is still told)
+		ended = "%s: %s" % (type(e).__name__, e)
 	if last:
 		runs.append(last)
 	hours = (time.time() - began) / 3600
@@ -266,7 +338,9 @@ def main():
 	for name in "lua/tests/endurance.lua", "lua/tests/fuzznotes.lua":
 		pi.deploy("rm", name)
 	pi.lua('print("RESETTING") require("native").md_system_reset(0)', "RESETTING", 5)
-	return 0 if report(os.path.join(a.out, "report.md"), a, build, hours, runs, history, restarts, unanswered, files) else 1
+	verdict = report(os.path.join(a.out, "report.md"), a, build, hours, runs, history, restarts, unanswered, files, ended)
+	return {"passed": 0, "failed": 1, "incomplete": 2}[verdict]
 
 
-sys.exit(main())
+if __name__ == "__main__":
+	sys.exit(main())

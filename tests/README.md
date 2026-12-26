@@ -81,6 +81,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `tgsafe` | the whole engine: the classic filter at 22050 to 32000 Hz at every cutoff; a NaN put in a TG's filter, drive or compressor: that TG from silence after one chunk, the other plays on; a key curve above note 127; the compressor on 4096 samples |
 | `helddevice` | what a MIDI input holds ([`src/midi/mididevice.cpp`](../src/midi/mididevice.cpp)): notes, pedals and controllers let go when it is unplugged, or its active sensing stops; one that sends none is left alone |
 | `pinsafe` | wiring faults: a made-up circuit ([`circuit.lua`](host/pinsafe/circuit.lua): resistors, capacitors, wires, I2C devices) wired rightly and in the ways that go wrong, and what [`pinsafe`](../src/lua/pinsafe.lua) finds and says of each; that no pin is driven against a short for more than a few us; `wpa_supplicant.conf` files with people's slips; monitors' EDIDs; the report; the walkthrough, with users who do as they are told, turn the wrong way, answer with what they have, or are not there |
+| `endurance` | the verdict of [`tests/hw/endurance.py`](hw/endurance.py), with no Pi: only a whole run with everything counted passes; what was not seen makes it "incomplete" |
 | `encoder` | the rotary encoders ([`src/core/encoder.cpp`](../src/core/encoder.cpp)) with Circle's own GPIO interrupt code, on pins whose contacts bounce: each detent of 3000, either way, slow and fast, is one step the right way, at each resolution; it fails with the interrupts acknowledged as Circle does it, after the pins are read |
 | `xhci` | [`circle-usb-xerrors.diff`](../src/patches/circle-usb-xerrors.diff)'s part for a Pi 4 and 5, whose USB controller QEMU does not have: Circle's endpoint, ring and command code against a controller made up from the xHCI specification (rings, an endpoint's states, data toggles), under the sanitizers: after an error, a transfer or a command that hangs, the next ones work, nothing is lost by the toggle, no request is left behind |
 | `tgqueue` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls; its lock on Dexed's setters, from two threads |
@@ -126,6 +127,7 @@ passes its time limit. A fuzz's report ends with `NAME: verdict PASS` or `FAIL (
 the watchdog stopping Lua.
 
 The folders: [`host/`](host/README.md), [`lua/`](lua/README.md) (the in-kernel tests), [`hw/`](hw/README.md) (a real Pi),
+[`simusers/`](simusers/) (made-up users for the walkthrough, a help and no test: [`notes/simulated-users.md`](../notes/simulated-users.md)),
 [`expected/`](expected/README.md), [`cmd/`](cmd/) (the console commands that the suites send) and [`data/`](data/) (the tests' start-up
 performance, and the last ini files of the C++ version). The `gen-*-tests.py` make test cases for the card.
 

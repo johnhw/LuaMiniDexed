@@ -2,7 +2,12 @@
 
 How to try something that people work with, a menu, a set-up, a question and its answers, on thousands of made-up people
 before a real one meets it. It was done for the walkthrough of new hardware ([`docs/wiring.md`](../docs/wiring.md#let-it-try-each-part-with-you), December 2026), and found in a
-day what reading, unit tests and QEMU had not. The rig itself is not kept: it is quick to make, and fits one thing. This is how.
+day what reading, unit tests and QEMU had not. This is how, for the next such thing.
+
+The rig for the walkthrough is kept, in [`tests/simusers/`](../tests/simusers/): `tests/simusers/run.sh 40` plays 40 users in
+half a minute, `-k lcd` those of one kind, `-v SEED` one of them again with its log. It is a help for whoever works on the walkthrough, not
+part of any suite, and a start for another rig: its world, clock, hands and sums can be taken as they are. It replaces natives and modules by
+hand, so a new native that the code calls has to be added there (`no native md_...`).
 
 ## What it is
 
@@ -101,7 +106,7 @@ four are chaotic ones who did the same in ways the count does not see. No carefu
 - **All green, soon?** Put a fault back, or make the users worse. If nothing fails, they are not trying.
 - **A display that the simulator replaced** was not seen to be covered: the welcome lay over the whole walkthrough on a real one, and the
   user of the rig read the words behind it. Whatever stands between the code and the eye belongs in the world, or in a test of its own.
-- **Two runs at once share their files,** and report faults that are not there.
+- **Two runs at once in one folder** share their files, and report faults that are not there. (`run.sh` gives each its own, and a copy of the code.)
 - **It does not see or hear.** Whether the words are clear, the screen is legible and the tone is kind takes a person. It finds where to
   ask one.
 

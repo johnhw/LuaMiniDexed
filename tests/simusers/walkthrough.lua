@@ -1,5 +1,5 @@
--- walkthrough.lua: made-up users at a made-up Pi, who go through the walkthrough of new hardware
 -- lualint: globals print _NATIVE MINIDEXED_START (as the kernel has them; what the modules print is kept)
+-- walkthrough.lua: made-up users at a made-up Pi, who go through the walkthrough of new hardware
 -- (src/lua/pinsafe/guide.lua). The code that decides is the real one: pinsafe, guide, steps, walk,
 -- answers, small, ui, config, sched, hooks, fault. Only the natives, the drawing and what has no part in
 -- it are replaced (P, below). run.sh starts it, many at a time; notes/simulated-users.md says how such a
