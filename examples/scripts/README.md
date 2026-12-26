@@ -9,7 +9,7 @@ events, or run code on every main-loop pass.
 - **From the SD card:** put `NAME.lua` in `SD:/lua/scripts/`. Every script there loads at
   boot, in name order (use `10-first.lua`, `20-second.lua` to set the order). Set
   `lua.scripts = false` in `minidexed.lua` to stop this.
-- **Over MIDI, at run time:** `tools/lua-sysex.py` turns a file into SysEx messages.
+- **Over MIDI, at run time:** [`tools/lua-sysex.py`](../../tools/lua-sysex.py) turns a file into SysEx messages.
   - `--port NAME` sends them through python-mido and checks the answer to each one.
   - `-o FILE.syx` writes a file for any SysEx tool, e.g. `amidi -p hw:1 -s FILE.syx -i 20`.
 
@@ -57,27 +57,27 @@ Some tips:
 The rest of MiniDexed is open to scripts too, through its modules: `synth`, `performance`,
 `menu`, `midi`, `config.current`, and others.
 
-`transpose.lua` here is a complete example: it transposes the notes, keeps note offs
+[`transpose.lua`](transpose.lua) here is a complete example: it transposes the notes, keeps note offs
 matched to their note ons, adds a menu item and releases its notes when it is unloaded.
 
 The other examples:
 
 | Script | Does |
 |---|---|
-| `transpose.lua` | Transposes every note (menu: Transpose) |
-| `spread.lua` | Copies a reference TG to the TGs after it, detuned and panned either side (menu: Spread) |
-| `autochord.lua` | Each key plays a chord: major, minor, 7th...; Chord Hold keeps it after the key is let go (menu: Chord, Chord Hold) |
-| `arpeggio.lua` | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate, hold (menu: Arpeggio) |
-| `morph.lua` | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
-| `scenes.lua` | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
-| `setlist.lua` | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev` (menu: Set List) |
-| `looper.lua` | A phrase looper in time with the tempo: record, play, overdub, stop, clear, from one button (menu: Looper) |
-| `feedback.lua` | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
-| `twoknobs.lua` | Two encoders: one moves through the menu items, the other changes the value shown |
-| `dx7eg.lua` | The DX7's envelopes worked out in Lua: each operator's EG opened up, and its gain (`opN.gain`) moved along the curve the voice's EG would give, with the engine's own arithmetic; each note on a TG of its own, for polyphony (menu: DX7 EG) |
-| `lfos.lua` | Several LFOs at once on one TG: two operators' gains swelling against each other, a random drift of detune and pan, a key-synced vibrato as deep as the mod wheel (a source of the script's own), a filter LFO in time with the tempo (menu: LFOs) |
-| `mpe.lua` | MPE-style expression: each channel's pitch bend and pressure bend and swell only its own notes (TGs on Omni) |
-| `hdmistatus.lua` | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes; laid out again when the margins change (on a screen too small for it, it says why and stops) |
-| `hdmilayout.lua` | The default dashboard (`screen.dashboard`): the HDMI screen as panels (`panels.lua`): audio (MIDI channels, inputs, meters, volume, outputs, effects), the OSC and MIDI messages, the synth (the performance, the tempo, the TGs in use of all, a table of the TGs paged with Ctrl+Page Up/Down), the menu, stats (with a heart that beats with the tempo), network, configuration, the Lua console (F12), the 88 keys (every TG's notes) and the log, coloured by each panel's role in a theme (`lua/themes.lua`); sized by weights, so it fits any screen; copy and rearrange it to make your own |
+| [`transpose.lua`](transpose.lua) | Transposes every note (menu: Transpose) |
+| [`spread.lua`](spread.lua) | Copies a reference TG to the TGs after it, detuned and panned either side (menu: Spread) |
+| [`autochord.lua`](autochord.lua) | Each key plays a chord: major, minor, 7th...; Chord Hold keeps it after the key is let go (menu: Chord, Chord Hold) |
+| [`arpeggio.lua`](arpeggio.lua) | A basic arpeggiator: up, down, up/down, random, played; tempo, steps, octaves, gate, hold (menu: Arpeggio) |
+| [`morph.lua`](morph.lua) | Blends a TG's voice from voice A to voice B while it plays, by menu, CC or encoder; Vary makes repeatable variations (menu: Morph) |
+| [`scenes.lua`](scenes.lua) | Four scenes of the mix (TG levels, pans, filters, sends, the effects); going to one glides there; a CC crossfades scenes 1 and 2 (menu: Scenes) |
+| [`setlist.lua`](setlist.lua) | A gig's performances in order (`SD:/setlist.lua`), stepped with a footswitch: `song_next`, `song_prev` (menu: Set List) |
+| [`looper.lua`](looper.lua) | A phrase looper in time with the tempo: record, play, overdub, stop, clear, from one button (menu: Looper) |
+| [`feedback.lua`](feedback.lua) | Values sent back to a controller's LED rings and motor faders: when the menus, a performance or a script move what one of its knobs has |
+| [`twoknobs.lua`](twoknobs.lua) | Two encoders: one moves through the menu items, the other changes the value shown |
+| [`dx7eg.lua`](dx7eg.lua) | The DX7's envelopes worked out in Lua: each operator's EG opened up, and its gain (`opN.gain`) moved along the curve the voice's EG would give, with the engine's own arithmetic; each note on a TG of its own, for polyphony (menu: DX7 EG) |
+| [`lfos.lua`](lfos.lua) | Several LFOs at once on one TG: two operators' gains swelling against each other, a random drift of detune and pan, a key-synced vibrato as deep as the mod wheel (a source of the script's own), a filter LFO in time with the tempo (menu: LFOs) |
+| [`mpe.lua`](mpe.lua) | MPE-style expression: each channel's pitch bend and pressure bend and swell only its own notes (TGs on Omni) |
+| [`hdmistatus.lua`](hdmistatus.lua) | The HDMI screen in framed panes: the log, Lua's lines, and a status pane of the performance, the volume and each TG's voice and notes; laid out again when the margins change (on a screen too small for it, it says why and stops) |
+| [`hdmilayout.lua`](hdmilayout.lua) | The default dashboard (`screen.dashboard`): the HDMI screen as panels ([`panels.lua`](../../src/lua/panels.lua)): audio (MIDI channels, inputs, meters, volume, outputs, effects), the OSC and MIDI messages, the synth (the performance, the tempo, the TGs in use of all, a table of the TGs paged with Ctrl+Page Up/Down), the menu, stats (with a heart that beats with the tempo), network, configuration, the Lua console (F12), the 88 keys (every TG's notes) and the log, coloured by each panel's role in a theme ([`lua/themes.lua`](../../src/lua/themes.lua)); sized by weights, so it fits any screen; copy and rearrange it to make your own |
 
 Most save their settings with the performance (the looper's loop and the set list's place are not saved).

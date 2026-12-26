@@ -1,7 +1,7 @@
 # The core `sampler`
 
 Soundfonts (`.sf2`), by TinySoundFont (Bernhard Schelling) with five patches of ours
-(`notes/upstream_patches.md`). In stereo. **On trial (`draft`): its voices and files may change.**
+([`notes/upstream_patches.md`](../../../notes/upstream_patches.md)). In stereo. **On trial (`draft`): its voices and files may change.**
 
 ```
 SYNTH_CORE=sampler qemu/build.sh      # or tools/build.sh, tools/build-hw-all.sh
@@ -25,7 +25,7 @@ name, not by the bank's number.
 - **Not read:** SF3 (compressed), SFZ, 24-bit samples' last 8 bits, and the format's modulators; of
   these the usual ones are there: velocity, the mod wheel's vibrato, the pitch bend.
 
-The built-in font, half a megabyte, is made by `builtin.py`: 13 presets and drums, all computed.
+The built-in font, half a megabyte, is made by [`builtin.py`](builtin.py): 13 presets and drums, all computed.
 
 ## A voice
 
@@ -51,11 +51,11 @@ A note takes one voice of 64 for each layer of the preset that it is in: a stere
 
 | File | What |
 |---|---|
-| `lua/core.lua` | the description, and the factory voices |
-| `lua/fonts.lua` | the card's soundfonts: listed, and loaded by `src/lua/prepare.lua` |
-| `font.cpp` | a font in memory: read in steps, checked, given back |
-| `tonegenerator.cpp` | which regions a note plays, and what moves them. Notes, pedals and glides are the host's (`audio/tgnotes.h`) |
-| `coreapi.cpp` | the natives that `fonts.lua` uses |
-| `builtin.py` | makes the font that is in the kernel |
+| [`lua/core.lua`](lua/core.lua) | the description, and the factory voices |
+| [`lua/fonts.lua`](lua/fonts.lua) | the card's soundfonts: listed, and loaded by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
+| [`font.cpp`](font.cpp) | a font in memory: read in steps, checked, given back |
+| [`tonegenerator.cpp`](tonegenerator.cpp) | which regions a note plays, and what moves them. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
+| [`coreapi.cpp`](coreapi.cpp) | the natives that [`fonts.lua`](lua/fonts.lua) uses |
+| [`builtin.py`](builtin.py) | makes the font that is in the kernel |
 
-Tests: `tests/host/sampler`, `SYNTH_CORE=sampler tests/run-core.sh` (`tests/core-sampler.sh`).
+Tests: [`tests/host/sampler`](../../../tests/host/sampler/), `SYNTH_CORE=sampler tests/run-core.sh` ([`tests/core-sampler.sh`](../../../tests/core-sampler.sh)).

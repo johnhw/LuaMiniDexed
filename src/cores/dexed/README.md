@@ -1,17 +1,17 @@
 # The core `dexed`
 
 The DX7's engine: Synth_Dexed (a submodule, with the patches in `src/patches/synth-dexed-*.diff`),
-and what was added to it (`notes/synth.md`, `notes/waves.md`).
+and what was added to it ([`notes/synth.md`](../../../notes/synth.md), [`notes/waves.md`](../../../notes/waves.md)).
 
 | File | What |
 |---|---|
 | `tonegenerator.*` | a TG: a `Dexed` behind the TG's event queue, its voice's bytes, its compressor four at once |
-| `coreapi.*`, `coretest.cpp` | the natives: voices, operators, wave tables, algorithms, key curves; the benches |
-| `fm_fast.*`, `fm_fast_loops.py` | the quick path for the DX7's algorithms (`notes/performance.md`) |
+| `coreapi.*`, [`coretest.cpp`](coretest.cpp) | the natives: voices, operators, wave tables, algorithms, key curves; the benches |
+| `fm_fast.*`, [`fm_fast_loops.py`](fm_fast_loops.py) | the quick path for the DX7's algorithms ([`notes/performance.md`](../../../notes/performance.md)) |
 
 ## Its Lua modules
 
-`core` is the description, as every core has one (`../README.md`), and `dx7` the parts that are not data. Their
+`core` is the description, as every core has one ([`../README.md`](../README.md)), and `dx7` the parts that are not data. Their
 form is lua-1.6's in all that leaves the Pi: names, files, banks, SysEx, and what scripts call. Scripts may use the
 modules marked **S**.
 
@@ -22,16 +22,16 @@ can be done to a voice.
 
 | Module | What it does |
 |---|---|
-| `core` | the description: the voice's 214 parameters, the TG's 14, what a curve moves |
-| `dx7` | what is not data: a voice in a performance file, the list of the waves, and which module has each other part |
-| `dx7store` | what a voice is: its bytes, a parameter's place in them, and the engine told of a change |
-| `dx7voice` | the voice banks, and what scripts have in `synth`: a voice as bytes, waves, key curves, SysEx as bytes |
-| `dx7sysex` | Yamaha's voice, bank and parameter SysEx, the TX816's, the operators' extension's (in `midi`) |
-| `dx7library` | which voices are in a library's file, and one of them (`library`) |
-| `dx7menus` | how the voice's values show, and the filter's, overdrive's and compressor's menus (in `menu/layout`) |
-| `patch` **S** | DX7 voices as Lua tables, and back to the DX7's bytes |
-| `voices` **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |
-| `voices_rom` | The built-in voice bank (ROM1A), unpacked |
-| `waves` **S** | The operators' waves and their harmonic tables |
-| `algorithms` **S** | FM algorithms of a script's own (33-128) |
-| `tx81z` | An operator's TX81Z frequency, and the DX7 frequency nearest it |
+| [`core`](lua/core.lua) | the description: the voice's 214 parameters, the TG's 14, what a curve moves |
+| [`dx7`](lua/dx7.lua) | what is not data: a voice in a performance file, the list of the waves, and which module has each other part |
+| [`dx7store`](lua/dx7store.lua) | what a voice is: its bytes, a parameter's place in them, and the engine told of a change |
+| [`dx7voice`](lua/dx7voice.lua) | the voice banks, and what scripts have in `synth`: a voice as bytes, waves, key curves, SysEx as bytes |
+| [`dx7sysex`](lua/dx7sysex.lua) | Yamaha's voice, bank and parameter SysEx, the TX816's, the operators' extension's (in `midi`) |
+| [`dx7library`](lua/dx7library.lua) | which voices are in a library's file, and one of them (`library`) |
+| [`dx7menus`](lua/dx7menus.lua) | how the voice's values show, and the filter's, overdrive's and compressor's menus (in `menu/layout`) |
+| [`patch`](lua/patch.lua) **S** | DX7 voices as Lua tables, and back to the DX7's bytes |
+| [`voices`](lua/voices.lua) **S** | DX7 voice banks (`.syx`) on the card, and the voice layout |
+| [`voices_rom`](lua/voices_rom.lua) | The built-in voice bank (ROM1A), unpacked |
+| [`waves`](lua/waves.lua) **S** | The operators' waves and their harmonic tables |
+| [`algorithms`](lua/algorithms.lua) **S** | FM algorithms of a script's own (33-128) |
+| [`tx81z`](lua/tx81z.lua) | An operator's TX81Z frequency, and the DX7 frequency nearest it |

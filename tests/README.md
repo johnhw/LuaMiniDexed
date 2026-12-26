@@ -17,7 +17,7 @@ cd MiniDexed
 tests/test.sh --fetch-toolchain
 ```
 
-`tests/test.sh` checks what it needs, downloads the Arm toolchain if asked
+[`tests/test.sh`](test.sh) checks what it needs, downloads the Arm toolchain if asked
 (into `~/toolchains`), fetches the submodules, builds the QEMU kernel, then
 runs everything. It ends with `ALL PASSED` or a list of what failed.
 
@@ -39,92 +39,92 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 
 | Part | Script | Checks |
 |---|---|---|
-| Host tests | `tests/host/run.sh` | the effects, the engine's patches, the tools and the schemas on the host: the table below |
+| Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the engine's patches, the tools and the schemas on the host: the table below |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each prints a hash of its results |
-| A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do (`tests/lua/core.lua`) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then `run-remote.sh` (`src/cores/README.md`) |
-| Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, the boot's modes (`run-readonly.sh`: a card nothing writes to, byte for byte, and each way back), network bring-up, the welcome, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, debug, the boot-loop guard, USB drives, a USB MIDI keyboard (`run-usbmidi.sh`: `usbmididev.py` is the keyboard, over QEMU's usb-redir; transfer errors, plugged in and out, MIDI to one that hangs), a program at the other end of the MIDI (`run-remote.sh`: `tools/lua-sysex.py` asks, sets and watches, over the same USB device) |
-| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions (`tests/fuzz.lua`), then: no errors, no note left down, the console still answers. After a change to the menus, MIDI or actions |
-| API fuzz (not in the suite) | `tests/run-fuzz.sh api [SECONDS [SEED [PER_TICK]]]` | hostile input where text and values come from outside (`tests/fuzzapi.lua`): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls (`screen.lua` and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. After a change to the console, settings, OSC, file formats or the screen |
-| UI fuzz (not in the suite) | `tests/run-fuzz.sh ui [SECONDS [SEED [PER_TICK]]]` | the HDMI screen's UI (`tests/fuzzui.lua`): a PC keyboard's reports at random (keys held and let go, modifiers, F12 to the console and back, typing), MIDI notes, and the layout turned over under it (the examples' layouts, panels off and on, themes, the frame rate, the margins, splashes, a panel of hostile widgets); then: nothing threw, no error caught but the hostile panel's, one widget's faults stopped only it, the keys not trapped (they play notes, the menus are at Home), no note left down. After a change to the screen, panels, menus or keyboard |
+| A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do ([`tests/lua/core.lua`](lua/core.lua)) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then [`run-remote.sh`](run-remote.sh) ([`src/cores/README.md`](../src/cores/README.md)) |
+| Suites | `tests/run-*.sh` | MIDI, parsing, UI, menus, boot, the boot's modes ([`run-readonly.sh`](run-readonly.sh): a card nothing writes to, byte for byte, and each way back), network bring-up, the welcome, scripts, faults, watchdog, the HDMI screen after resets and floods, SD Lua files, GPIO, debug, the boot-loop guard, USB drives, a USB MIDI keyboard ([`run-usbmidi.sh`](run-usbmidi.sh): [`usbmididev.py`](usbmididev.py) is the keyboard, over QEMU's usb-redir; transfer errors, plugged in and out, MIDI to one that hangs), a program at the other end of the MIDI ([`run-remote.sh`](run-remote.sh): [`tools/lua-sysex.py`](../tools/lua-sysex.py) asks, sets and watches, over the same USB device) |
+| Fuzz (not in the suite) | `tests/run-fuzz.sh [SECONDS [SEED [PER_TICK]]]` | random menu keys, MIDI and actions ([`tests/fuzz.lua`](fuzz.lua)), then: no errors, no note left down, the console still answers. After a change to the menus, MIDI or actions |
+| API fuzz (not in the suite) | `tests/run-fuzz.sh api [SECONDS [SEED [PER_TICK]]]` | hostile input where text and values come from outside ([`tests/fuzzapi.lua`](fuzzapi.lua)): console commands with odd arguments, every setting given every kind of value, target names, OSC packets random and damaged, damaged voices, SysEx and JSON files, the HDMI screen's calls ([`screen.lua`](../src/lua/screen.lua) and the natives) with odd places, sizes and text; then: nothing threw, no error caught or logged, no note left down, every screen cell drawn right. After a change to the console, settings, OSC, file formats or the screen |
+| UI fuzz (not in the suite) | `tests/run-fuzz.sh ui [SECONDS [SEED [PER_TICK]]]` | the HDMI screen's UI ([`tests/fuzzui.lua`](fuzzui.lua)): a PC keyboard's reports at random (keys held and let go, modifiers, F12 to the console and back, typing), MIDI notes, and the layout turned over under it (the examples' layouts, panels off and on, themes, the frame rate, the margins, splashes, a panel of hostile widgets); then: nothing threw, no error caught but the hostile panel's, one widget's faults stopped only it, the keys not trapped (they play notes, the menus are at Home), no note left down. After a change to the screen, panels, menus or keyboard |
 
-A fuzz is random and slow, and may change the card: run `qemu/make-sd.sh` after it.
+A fuzz is random and slow, and may change the card: run [`qemu/make-sd.sh`](../qemu/make-sd.sh) after it.
 
 ### Host tests
 
-`tests/host/run.sh` runs each of them (NAME: its folder or file), with a
+[`tests/host/run.sh`](host/run.sh) runs each of them (NAME: its folder or file), with a
 line per test and a summary. A test that cannot run here (the Synth_Dexed
 submodule not checked out) exits with 77 and is counted as skipped. The
-tests that run Lua find the host LuaJIT through `tests/host/luajit.sh`
+tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/luajit.sh)
 (`$LUAJIT`, else the one the build makes in `src/luajit-host/`).
 
 | Test | What it checks |
 |---|---|
 | `reverb` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost |
-| `dsp` | the loops over samples (`src/audio/dsp`): the plain ones against what they should give, at any length and place, and the mixer's pan. Those by hand for a 64-bit Pi: the in-kernel test `dsp` |
+| `dsp` | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)): the plain ones against what they should give, at any length and place, and the mixer's pan. Those by hand for a 64-bit Pi: the in-kernel test `dsp` |
 | `delay`, `chorus`, `eq`, `stereo`, `compressor` | the effects' measured responses, stability, cost; the master compressor against a TG's |
 | `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the patched Synth_Dexed: the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase (on each engine), the pitch bend's steps and portamento's modes |
-| `arena` | the memory for large blocks (`src/support/arena.h`): a million blocks taken and given back against a map of the memory; its list written over: nothing is given then |
-| `cores` | the seam between the host and the synth cores (`src/cores/README.md`): the host names nothing of a core's, each core has the files and gives the functions the host uses, and its description's names are its C++'s; the core `square`'s pitch, envelope, pedals, mono; and, with the other cores' own tests (`everycore.h`), which notes are given up when there may be fewer, that nothing clicks, and that tunings, the bend, detune, a note's own pitch and glides are right to 5 cents |
-| `sampler` | the core `sampler` (`src/cores/sampler`) and our changes to TinySoundFont: each preset of two fonts as loud as upstream plays it, pitch, tunings, no clicks, stereo, a hi-hat that closes the other, a file read in steps and its memory given back, those refused and why, damaged ones (`DAMAGED=N`: how many; 6000 when the loader changes), under the sanitizers. `RENDER=FILE.wav` writes the factory voices, or `FONT=FILE.sf2`'s, to listen to |
-| `pad` | the core `pad` (`src/cores/pad`): the harmonics of its waves at every pitch, and what is between them; a file's pitch and harmonics in each form a WAV has; damaged files; no memory; no click or gap as a wave, a table or a voice changes; any value of its parameters |
-| `sid` | the core `sid` (`src/cores/sid`) and our changes to reSID: each wave, sync, ring modulation and the filter against the chip clocked every cycle (each harmonic within 2.5 dB, mostly 1; what is not a harmonic below -40 dB); pitch, attacks in time, no thump at a start, both chips, wild values, under the sanitizers |
-| `library` | the library of voices (`src/lua/library.lua`, `zipfile.lua`, the DX7's part): folders and zips made for it, damaged ones among them; which voices there are, each found, played and kept; a change; with `library-test.sh COLLECTION.zip`, a real collection counted as Python counts it |
+| `arena` | the memory for large blocks ([`src/support/arena.h`](../src/support/arena.h)): a million blocks taken and given back against a map of the memory; its list written over: nothing is given then |
+| `cores` | the seam between the host and the synth cores ([`src/cores/README.md`](../src/cores/README.md)): the host names nothing of a core's, each core has the files and gives the functions the host uses, and its description's names are its C++'s; the core `square`'s pitch, envelope, pedals, mono; and, with the other cores' own tests (`everycore.h`), which notes are given up when there may be fewer, that nothing clicks, and that tunings, the bend, detune, a note's own pitch and glides are right to 5 cents |
+| `sampler` | the core `sampler` ([`src/cores/sampler`](../src/cores/sampler/)) and our changes to TinySoundFont: each preset of two fonts as loud as upstream plays it, pitch, tunings, no clicks, stereo, a hi-hat that closes the other, a file read in steps and its memory given back, those refused and why, damaged ones (`DAMAGED=N`: how many; 6000 when the loader changes), under the sanitizers. `RENDER=FILE.wav` writes the factory voices, or `FONT=FILE.sf2`'s, to listen to |
+| `pad` | the core `pad` ([`src/cores/pad`](../src/cores/pad/)): the harmonics of its waves at every pitch, and what is between them; a file's pitch and harmonics in each form a WAV has; damaged files; no memory; no click or gap as a wave, a table or a voice changes; any value of its parameters |
+| `sid` | the core `sid` ([`src/cores/sid`](../src/cores/sid/)) and our changes to reSID: each wave, sync, ring modulation and the filter against the chip clocked every cycle (each harmonic within 2.5 dB, mostly 1; what is not a harmonic below -40 dB); pitch, attacks in time, no thump at a start, both chips, wild values, under the sanitizers |
+| `library` | the library of voices ([`src/lua/library.lua`](../src/lua/library.lua), [`zipfile.lua`](../src/lua/zipfile.lua), the DX7's part): folders and zips made for it, damaged ones among them; which voices there are, each found, played and kept; a change; with `library-test.sh COLLECTION.zip`, a real collection counted as Python counts it |
 | `corespec` | a synth core's description: a right one, and each mistake found and named; voices of a newer version, and the user's own ways (`synth.params`); the performance files of the core `square`: its own, the DX7's and another core's, there after a save |
-| `dx7eg` | `examples/scripts/dx7eg.lua`'s DX7 EG in Lua against the engine's (`env.cpp`): the same level at every block for random EGs, sample rates and key ups; its jumps over straight runs as block by block; its gain curves exact on the levels |
-| `extalg` | A script's algorithms (`FmCore::set_extended`, `src/cores/dexed/lua/algorithms.lua`): the DX7's 32 (`tests/lua/dx7algs.lua`) defined as a script's, sample for sample as the classic engine; a slot not defined, or taken back, as algorithm 1 on each engine; a loop of one operator as the classic feedback kernel, of three against a reference; a loop with its feedback off as algorithm 4 at feedback 0; shapes the DX7 has not (pairs, upward) sound; `compute_loop_many` as `compute_loop` one by one; the loops done ahead (four notes at once) as note by note, sample for sample; several loops (each alone with the other at 0 as that loop by itself; both at 0 as algorithm 4 at 0; operators on themselves; all six); the refusals; the carriers (`get_carrier_operators`), and which voice a new note then takes |
+| `dx7eg` | [`examples/scripts/dx7eg.lua`](../examples/scripts/dx7eg.lua)'s DX7 EG in Lua against the engine's (`env.cpp`): the same level at every block for random EGs, sample rates and key ups; its jumps over straight runs as block by block; its gain curves exact on the levels |
+| `extalg` | A script's algorithms (`FmCore::set_extended`, [`src/cores/dexed/lua/algorithms.lua`](../src/cores/dexed/lua/algorithms.lua)): the DX7's 32 ([`tests/lua/dx7algs.lua`](lua/dx7algs.lua)) defined as a script's, sample for sample as the classic engine; a slot not defined, or taken back, as algorithm 1 on each engine; a loop of one operator as the classic feedback kernel, of three against a reference; a loop with its feedback off as algorithm 4 at feedback 0; shapes the DX7 has not (pairs, upward) sound; `compute_loop_many` as `compute_loop` one by one; the loops done ahead (four notes at once) as note by note, sample for sample; several loops (each alone with the other at 0 as that loop by itself; both at 0 as algorithm 4 at 0; operators on themselves; all six); the refusals; the carriers (`get_carrier_operators`), and which voice a new note then takes |
 | `filters` | the TG filter's modes (`PluginFx`, `PluginFxNL`): the classic mode at its defaults as Dexed's own filter; back to the classic from another mode, the classic's state cleared; each mode's response against its analogue (level and phase at each frequency); at full resonance it rings on at a level and never runs away; random settings stay bounded; the cost of each mode |
 | `overdrive` | the TG's overdrive (`PluginFxDrive`): off, no sample changed; its harmonics and aliasing on sines from 110 Hz to 4 kHz; the level made up on the built-in voices (K-weighted); no click as it comes, moves and goes; silence after silence; chunks of any size alike; random settings at each rate stay bounded |
 | `oversample` | the TGs oversampled (`engine.oversampling`) 2 to 32 times: the way down passes 0-20 kHz and what folds onto it is 95 dB down or more; pitch, level and envelopes as at 1x; the aliasing of a bright high note at each factor; the feedback's harmonics as at 1x; random voices, engines, waves, algorithms and changes (with the address sanitizer) play and fall silent |
 | `tgsafe` | the whole engine: the classic filter at 22050 to 32000 Hz at every cutoff; a NaN put in a TG's filter, drive or compressor: that TG from silence after one chunk, the other plays on; a key curve above note 127; the compressor on 4096 samples |
-| `helddevice` | what a MIDI input holds (`src/midi/mididevice.cpp`): notes, pedals and controllers let go when it is unplugged, or its active sensing stops; one that sends none is left alone |
-| `encoder` | the rotary encoders (`src/core/encoder.cpp`) with Circle's own GPIO interrupt code, on pins whose contacts bounce: each detent of 3000, either way, slow and fast, is one step the right way, at each resolution; it fails with the interrupts acknowledged as Circle does it, after the pins are read |
-| `xhci` | `circle-usb-xerrors.diff`'s part for a Pi 4 and 5, whose USB controller QEMU does not have: Circle's endpoint, ring and command code against a controller made up from the xHCI specification (rings, an endpoint's states, data toggles), under the sanitizers: after an error, a transfer or a command that hangs, the next ones work, nothing is lost by the toggle, no request is left behind |
+| `helddevice` | what a MIDI input holds ([`src/midi/mididevice.cpp`](../src/midi/mididevice.cpp)): notes, pedals and controllers let go when it is unplugged, or its active sensing stops; one that sends none is left alone |
+| `encoder` | the rotary encoders ([`src/core/encoder.cpp`](../src/core/encoder.cpp)) with Circle's own GPIO interrupt code, on pins whose contacts bounce: each detent of 3000, either way, slow and fast, is one step the right way, at each resolution; it fails with the interrupts acknowledged as Circle does it, after the pins are read |
+| `xhci` | [`circle-usb-xerrors.diff`](../src/patches/circle-usb-xerrors.diff)'s part for a Pi 4 and 5, whose USB controller QEMU does not have: Circle's endpoint, ring and command code against a controller made up from the xHCI specification (rings, an endpoint's states, data toggles), under the sanitizers: after an error, a transfer or a command that hangs, the next ones work, nothing is lost by the toggle, no request is left behind |
 | `tgqueue` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls; its lock on Dexed's setters, from two threads |
-| `hd44780` | `circle-hd44780-fast.diff`: Circle's HD44780 driver as released and as patched, driven through `CCharDevice` with the same random writes (runs, clears, line clears, newlines, font definitions) at eight sizes, into a simulated PCF8574 and HD44780 decoding the I2C bytes: the display the same after every step, at least 3 times quicker, the HD44780's times between instructions kept; a transfer lost puts no character in another's place, and is told; a display left in any state (a restart that leaves it its power, a transfer cut) shows what a driver new to it writes |
-| `ssd1306` | `circle-ssd1306-changes.diff`: Circle's SSD1306 driver as released and as patched, driven through `CCharDevice` with the same random writes at 128x32, 128x64 and 132x32, into a simulated SSD1306 decoding commands, window and data from the I2C bytes: the display the same after every step, at least 4 times fewer bytes; at 132x64 the patched one against itself sending the whole frame, under the sanitizers; a transfer lost is put right by the next write, and is told; every row and character code; on and right again after its power went |
-| `recorder` | recording (`audio/recorder.cpp`, `audio/wavsave.cpp`, `support/runwriter.h`): once and loop modes, a counter recorded so the order is checked across the wrap, the stereo swap undone, 1, 2 and 8 channels, clips; the float and 16-bit WAV headers by a strict parser (and Python's wave), the dither unbiased, white and at TPDF's level; whole-sector writes spread over runs of every size; a looped recording saved through scattered runs and read back |
+| `hd44780` | [`circle-hd44780-fast.diff`](../src/patches/circle-hd44780-fast.diff): Circle's HD44780 driver as released and as patched, driven through `CCharDevice` with the same random writes (runs, clears, line clears, newlines, font definitions) at eight sizes, into a simulated PCF8574 and HD44780 decoding the I2C bytes: the display the same after every step, at least 3 times quicker, the HD44780's times between instructions kept; a transfer lost puts no character in another's place, and is told; a display left in any state (a restart that leaves it its power, a transfer cut) shows what a driver new to it writes |
+| `ssd1306` | [`circle-ssd1306-changes.diff`](../src/patches/circle-ssd1306-changes.diff): Circle's SSD1306 driver as released and as patched, driven through `CCharDevice` with the same random writes at 128x32, 128x64 and 132x32, into a simulated SSD1306 decoding commands, window and data from the I2C bytes: the display the same after every step, at least 4 times fewer bytes; at 132x64 the patched one against itself sending the whole frame, under the sanitizers; a transfer lost is put right by the next write, and is told; every row and character code; on and right again after its power went |
+| `recorder` | recording ([`audio/recorder.cpp`](../src/audio/recorder.cpp), [`audio/wavsave.cpp`](../src/audio/wavsave.cpp), [`support/runwriter.h`](../src/support/runwriter.h)): once and loop modes, a counter recorded so the order is checked across the wrap, the stereo swap undone, 1, 2 and 8 channels, clips; the float and 16-bit WAV headers by a strict parser (and Python's wave), the dither unbiased, white and at TPDF's level; whole-sector writes spread over runs of every size; a looped recording saved through scattered runs and read back |
 | `fatfs` | our changes to Circle's FatFs, on a disk in memory: a power cut after every sector of a save (`f_replace`), in folders of many lengths, leaves the old file or the new, and no two names on one file's clusters; what a cut rename left is removed without its file; a card error leaves no file locked; a large file's removal lets go of the volume's lock |
-| `bulkfile` | a recording's file (`support/bulkfile.cpp`) on Circle's FatFs, a disk in memory (FAT32 of 512-byte and 32 KB clusters, exFAT): finding a contiguous run allocates nothing, no step of reserving makes more than 1 MB of chain, one run on an empty volume and several on a fragmented one, read back as written; an abort part way and a volume that fills up give every cluster back |
-| `sound` | HDMI's second output: the drift resampler (`core/driftresampler.h`) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
-| `dmasound` | `circle-sound-unstuck.diff`: Circle's sound DMA code against a simulated DMA, as PWM, I2S and HDMI use it: in step with the control block read late or not; in step again after 1 to 4 missed chunk ends, and counted; both buffers silent at a halt (PWM's half way, HDMI's status bits kept) and at a hang of core 0, after which it plays on; a sample rate HDMI has no code for |
-| `ansi` | `tools/ansi2lua.py`: colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; `examples/pictures/make.sh` makes the committed pictures |
-| `config-defaults` | C++'s fallback defaults (`core/config.h`) are `lua/config.lua`'s on a Pi 4 |
+| `bulkfile` | a recording's file ([`support/bulkfile.cpp`](../src/support/bulkfile.cpp)) on Circle's FatFs, a disk in memory (FAT32 of 512-byte and 32 KB clusters, exFAT): finding a contiguous run allocates nothing, no step of reserving makes more than 1 MB of chain, one run on an empty volume and several on a fragmented one, read back as written; an abort part way and a volume that fills up give every cluster back |
+| `sound` | HDMI's second output: the drift resampler ([`core/driftresampler.h`](../src/core/driftresampler.h)) against simulated clocks, ±150 ppm, and a main device up to 768 ppm slower or faster than HDMI; chunks of 64-2048 frames: never dry once settled, the correction on the rate, a sine's purity, a stall recovered |
+| `dmasound` | [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff): Circle's sound DMA code against a simulated DMA, as PWM, I2S and HDMI use it: in step with the control block read late or not; in step again after 1 to 4 missed chunk ends, and counted; both buffers silent at a halt (PWM's half way, HDMI's status bits kept) and at a hang of core 0, after which it plays on; a sample rate HDMI has no code for |
+| `ansi` | [`tools/ansi2lua.py`](../tools/ansi2lua.py): colours, cursor moves, the wrap, SAUCE and iCE, erasing, UTF-8 and 256 colours, cell by cell, and each picture read back by LuaJIT; [`examples/pictures/make.sh`](../examples/pictures/make.sh) makes the committed pictures |
+| `config-defaults` | C++'s fallback defaults ([`core/config.h`](../src/core/config.h)) are [`lua/config.lua`](lua/config.lua)'s on a Pi 4 |
 | `ini2lua` | the ini converter's output for every settings and performance test case and the last shipped ini files, against `tests/expected/ini2lua-*.gz` (`FREEZE=1` accepts it); each converted performance as MiniDexed writes it; each board preset loads with no warning |
 | `pysyntax` | every Python file parses as Python 3.10, the CI's: no f-string that only 3.12 takes |
 | `luasyntax` | every Lua file in the repository parses as LuaJIT's Lua 5.1 (no `//` or bitwise operators): the tests, examples and card files the build does not compile |
 | `kept` | what a performance's file has that this version does not understand (settings, choices, values past their range, waves, whole voices) is there after a save, as Lua and as JSON, unless it was set since |
-| `released` | nothing the releases' performances may have is gone, or has another kind, default or narrower range, for every synth core that is no draft (`tools/released.lua`, the record in `tests/host/released/record.lua`) |
-| `schema`, `editor-schema` | `tools/schema.json`, `src/config/minidexed.lua` and the patch editor's schema are current (`tools/export-schema.sh` remakes them) |
-| `i2c` | `lua/i2c.lua` and `lua/spi.lua`: what they send from a string and a table, the buffer long enough |
-| `net` | `lua/net.lua`: each service's ports (moved, a script's own), one refused or failed not published, a link that drops while a new mDNS name is chosen |
+| `released` | nothing the releases' performances may have is gone, or has another kind, default or narrower range, for every synth core that is no draft ([`tools/released.lua`](../tools/released.lua), the record in [`tests/host/released/record.lua`](host/released/record.lua)) |
+| `schema`, `editor-schema` | [`tools/schema.json`](../tools/schema.json), [`src/config/minidexed.lua`](../src/config/minidexed.lua) and the patch editor's schema are current ([`tools/export-schema.sh`](../tools/export-schema.sh) remakes them) |
+| `i2c` | [`lua/i2c.lua`](../src/lua/i2c.lua) and [`lua/spi.lua`](../src/lua/spi.lua): what they send from a string and a table, the buffer long enough |
+| `net` | [`lua/net.lua`](../src/lua/net.lua): each service's ports (moved, a script's own), one refused or failed not published, a link that drops while a new mDNS name is chosen |
 | `applemidi` | the RTP-MIDI packet parser: packets late, repeated, lost or from a new count, a SysEx in segments, mutated packets under the sanitizers |
-| `tgpresets` | each TG preset and alias as `config.lua` resolves it, the file's own settings replacing a preset's |
-| `hooks` | `docs/using_lua.md`'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
-| `sysex` | the script and performance SysEx's command numbers and statuses in `tools/lua-sysex.py` are `scripts.lua`'s (by the patch editor's schema, which `editor-schema` checks) |
-| `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once (`docs/configuring.md`), the modules (`src/lua/README.md`), the patches (`notes/upstream_patches.md`), the notes (`notes/README.md`), these host tests |
+| `tgpresets` | each TG preset and alias as [`config.lua`](../src/lua/config.lua) resolves it, the file's own settings replacing a preset's |
+| `hooks` | [`docs/using_lua.md`](../docs/using_lua.md)'s table of hook points is the code's: `hooks.Points` and the points the modules declare or run |
+| `sysex` | the script and performance SysEx's command numbers and statuses in [`tools/lua-sysex.py`](../tools/lua-sysex.py) are [`scripts.lua`](../src/lua/scripts.lua)'s (by the patch editor's schema, which `editor-schema` checks) |
+| `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), these host tests |
 | `doclinks` | each relative link in the Markdown files leads to a file or folder in the repository, and to a heading that is there; so do the paths in the notes' diagrams |
-| `deploy` | `tools/deploy.py` against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then |
-| `bootguard` | the boot-loop guard and the boot's modes (`support/bootguard.cpp`, `bootmode.cpp`), each boot a process: the levels after halts, power cuts, halts after the first minute and quick reboots on purpose; a count left on a card that is then locked; the reset button's pin |
-| `safeboot` | the settings of each safe-boot level (`config.lua`): the file's, the last good ones, those without the network and the screen, the defaults; and `boot.mode` through each, asked for and refused; the reset button's pin; values that stopped a boot held to what is safe |
-| `inflate` | the decoder of the built-in Lua modules (`support/inflate.c`): every module and generated data at every zlib level and strategy; damaged and cut-short streams under the sanitizers |
-| `mdns` | `lua/mdns.lua`: the messages sent (as the C++ publisher it replaced sent them, byte for byte), what a message says about a name, 60000 damaged messages, when it probes, announces, answers and says goodbye |
+| `deploy` | [`tools/deploy.py`](../tools/deploy.py) against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then |
+| `bootguard` | the boot-loop guard and the boot's modes ([`support/bootguard.cpp`](../src/support/bootguard.cpp), [`bootmode.cpp`](../src/support/bootmode.cpp)), each boot a process: the levels after halts, power cuts, halts after the first minute and quick reboots on purpose; a count left on a card that is then locked; the reset button's pin |
+| `safeboot` | the settings of each safe-boot level ([`config.lua`](../src/lua/config.lua)): the file's, the last good ones, those without the network and the screen, the defaults; and `boot.mode` through each, asked for and refused; the reset button's pin; values that stopped a boot held to what is safe |
+| `inflate` | the decoder of the built-in Lua modules ([`support/inflate.c`](../src/support/inflate.c)): every module and generated data at every zlib level and strategy; damaged and cut-short streams under the sanitizers |
+| `mdns` | [`lua/mdns.lua`](../src/lua/mdns.lua): the messages sent (as the C++ publisher it replaced sent them, byte for byte), what a message says about a name, 60000 damaged messages, when it probes, announces, answers and says goodbye |
 | `tcpip` | the network: Circle's TCP/IP stack as patched (`circle-tcp*.diff`), the FTP server, the telnet console and RTP-MIDI, against simulated hosts on a clock of its own, under the address sanitizer: damaged packets, clients that vanish, reset or are killed at any moment, lost packets, absent hosts, a new address; 4 rounds of random clients (`tcpip-test.sh fuzz SEED...` for more) |
-| `rtpjournal` | the notes off an RTP-MIDI recovery journal gives (`net/rtpjournal.cpp`), and 200000 damaged ones under the sanitizers |
+| `rtpjournal` | the notes off an RTP-MIDI recovery journal gives ([`net/rtpjournal.cpp`](../src/net/rtpjournal.cpp)), and 200000 damaged ones under the sanitizers |
 
-`tests/run-all.sh` runs the QEMU part: it makes the test SD card
-(`qemu/make-sd.sh`), then each test in turn. Each QEMU run is killed if it
+[`tests/run-all.sh`](run-all.sh) runs the QEMU part: it makes the test SD card
+([`qemu/make-sd.sh`](../qemu/make-sd.sh)), then each test in turn. Each QEMU run is killed if it
 passes its time limit. A fuzz's report ends with `NAME: verdict PASS` or `FAIL (why)`;
-`run-fuzz.sh` also fails on a Lua error in the log the fuzz did not make on purpose, or
+[`run-fuzz.sh`](run-fuzz.sh) also fails on a Lua error in the log the fuzz did not make on purpose, or
 the watchdog stopping Lua.
 
 ## Results
 
-Output is compared with the expected output in `tests/expected/` (gzipped).
+Output is compared with the expected output in [`tests/expected/`](expected/) (gzipped).
 A difference prints the first lines of the diff and marks the test FAILED.
 
 - Logs: `qemu/out/NAME.log` (the serial log) and `qemu/out/NAME.trace`
   (the trace lines compared).
-- The suite's own log: `qemu/out/run-all.log` when run by `tests/test.sh`.
+- The suite's own log: `qemu/out/run-all.log` when run by [`tests/test.sh`](test.sh).
 
 When a change is meant to alter the output, check each difference, then
 accept the new output:
@@ -141,7 +141,7 @@ gzip -9n < qemu/out/test-NAME.hash > tests/expected/test-NAME.gz
 
 ## Running one thing
 
-After a build (`qemu/build.sh`) and an SD card (`qemu/make-sd.sh`):
+After a build ([`qemu/build.sh`](../qemu/build.sh)) and an SD card ([`qemu/make-sd.sh`](../qemu/make-sd.sh)):
 
 ```
 tests/run-all.sh eq menu smoke          # some tests or suites, compared as the suite does
@@ -151,20 +151,20 @@ qemu/run.sh -t 30                       # boot for 30 s, log on the terminal
 qemu/run.sh                             # interactive console: Ctrl-A X quits
 ```
 
-The console takes the commands in `src/lua/console.lua` (`help` lists them):
+The console takes the commands in [`src/lua/console.lua`](../src/lua/console.lua) (`help` lists them):
 `lua CODE`, `test NAME`, `menu up`, `midi ...` and more.
 
 ## Adding a test
 
 - **In-kernel:** add `tests/lua/NAME.lua` with `M.run(log)` returning true on success (copy
-  `tests/lua/eq.lua`). The suite finds it. Run it once, check it passes, and freeze its hash.
-  If it makes Lua errors on purpose, or needs a longer time limit, say so in `tests/lib.sh`
-  (`inkernel_errors_ok`, `inkernel_limit`): `tests/run-all.sh` and `tests/hw/run-hw.sh` both
-  read it. A test of the HDMI screen uses `tests/lua/screentest.lua` (the no-screen guard,
+  [`tests/lua/eq.lua`](lua/eq.lua)). The suite finds it. Run it once, check it passes, and freeze its hash.
+  If it makes Lua errors on purpose, or needs a longer time limit, say so in [`tests/lib.sh`](lib.sh)
+  (`inkernel_errors_ok`, `inkernel_limit`): [`tests/run-all.sh`](run-all.sh) and [`tests/hw/run-hw.sh`](hw/run-hw.sh) both
+  read it. A test of the HDMI screen uses [`tests/lua/screentest.lua`](lua/screentest.lua) (the no-screen guard,
   `settled`, `held`: the screen put back after it even if it fails, the key that types a
-  character). `tests/lua/smf.lua` reads a MIDI file back.
+  character). [`tests/lua/smf.lua`](lua/smf.lua) reads a MIDI file back.
 - **Host:** a `tests/host/NAME/NAME-test.sh` (or `tests/host/NAME.sh`);
-  `tests/host/run.sh` finds it. `tests/host/lib.sh`, sourced first, gives a work
+  [`tests/host/run.sh`](host/run.sh) finds it. [`tests/host/lib.sh`](host/lib.sh), sourced first, gives a work
   folder and the paths, and skips the test without the submodule it needs
   (`need_dexed`, `need_circle`). Exit 0 if it passes, 77 if it cannot run
   here (say why on the last line), anything else if it fails. Add it to the
@@ -174,7 +174,7 @@ The console takes the commands in `src/lua/console.lua` (`help` lists them):
 
 - QEMU emulates a Pi 3 only, with no audio output: the sound is tested on
   the host, and Pi 4/5 specifics only on hardware.
-- QEMU 8.2 carries little of the network (`notes/build.md`): the QEMU tests check its bring-up,
+- QEMU 8.2 carries little of the network ([`notes/build.md`](../notes/build.md)): the QEMU tests check its bring-up,
   and the host test `tcpip` the protocols.
 
-More detail: `notes/build.md` (building, QEMU options, debugging).
+More detail: [`notes/build.md`](../notes/build.md) (building, QEMU options, debugging).

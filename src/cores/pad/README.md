@@ -55,11 +55,11 @@ same wave share it. A wave takes 5 MB, and is given back 10 seconds after nobody
 
 | File | What |
 |---|---|
-| `lua/core.lua` | the description, and the factory voices |
-| `lua/samples.lua` | the card's files; and what a wave is made with, given to `wave.cpp` step by step by `src/lua/prepare.lua` |
-| `wave.cpp` | a wave: the file read, its pitch and harmonics, the tables |
-| `tonegenerator.cpp` | a note: the table read, the filter, the envelopes. Notes, pedals and glides are the host's (`audio/tgnotes.h`) |
-| `coreapi.cpp` | the natives that `samples.lua` uses |
+| [`lua/core.lua`](lua/core.lua) | the description, and the factory voices |
+| [`lua/samples.lua`](lua/samples.lua) | the card's files; and what a wave is made with, given to [`wave.cpp`](wave.cpp) step by step by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
+| [`wave.cpp`](wave.cpp) | a wave: the file read, its pitch and harmonics, the tables |
+| [`tonegenerator.cpp`](tonegenerator.cpp) | a note: the table read, the filter, the envelopes. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
+| [`coreapi.cpp`](coreapi.cpp) | the natives that [`samples.lua`](lua/samples.lua) uses |
 
-Why it is so, and what it costs: `notes/engines.md`. Tests: `tests/host/pad` (with `RENDER=FILE.wav` the factory voices, to
-listen to; with `FIND="*.wav"` what pitch it hears in them), `SYNTH_CORE=pad tests/run-core.sh` (`tests/core-pad.sh`).
+Why it is so, and what it costs: [`notes/engines.md`](../../../notes/engines.md). Tests: [`tests/host/pad`](../../../tests/host/pad/) (with `RENDER=FILE.wav` the factory voices, to
+listen to; with `FIND="*.wav"` what pitch it hears in them), `SYNTH_CORE=pad tests/run-core.sh` ([`tests/core-pad.sh`](../../../tests/core-pad.sh)).

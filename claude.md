@@ -1,4 +1,4 @@
-- Read `notes/agents.md` first (the rules, the working loop, the traps), then the row for your change in `notes/README.md`, the index of the notes.
+- Read [`notes/agents.md`](notes/agents.md) first (the rules, the working loop, the traps), then the row for your change in [`notes/README.md`](notes/README.md), the index of the notes.
 
 - We are working on MiniDexed.
 - We are going to convert the code for the MiniDexed portion only (what is in src/) to use LuaJIT for all non-audio operations. 
@@ -12,16 +12,16 @@
 - Stop and report on progress after each stage. Identify any further problems that need to be addressed before proceeding to the next stage.
 - After each well-defined change, test and commit. Commit regularly, with the code in a working state at all times. You do not need to ask permission to commit.
 - The real Pi 4 at 192.168.1.233 (FTP admin/admin, telnet port 23): Claude may always overwrite anything on its SD card (kernels, settings, performances, voice banks, scripts, any other file) without asking. Back up what will be needed again first, and keep it reachable on the network.
-- Before writing code, read the coding standard, `notes/coding.md`, and follow it.
+- Before writing code, read the coding standard, [`notes/coding.md`](notes/coding.md), and follow it.
 - Testing (standing instruction, 2026-12-23): each commit needs the relevant parts of the code tested (the host tests, the QEMU tests and the hardware tests for what changed). Run the full QEMU suite and the full hardware suite only as part of the pre-release process, or where the changes are likely to have widespread effects: the test time is too long to run them on every commit.
-- Development docs (in `notes/` unless stated; `notes/README.md` indexes them all):
-    - `design.md`: how it is built (the C++/Lua split, main loop, robustness, scripts, settings) and decisions. The larger parts have notes of their own: `synth.md`, `waves.md`, `hdmi.md`, `recording.md`, `patch_editor.md`.
-    - `coding.md`: the coding standard (Lua and C++).
-    - `build.md`: building for QEMU and every Pi, refreshing a Pi (`tools/deploy.py try` for a Pi nobody can power-cycle), debugging.
-    - `testing.md`: the test approach, when to run what, the hardware tests, what the Pi has shown. `tests/README.md`: running and adding tests.
-    - `releasing.md`: the release checklist (the full QEMU and hardware suites run here).
-    - `code-review.md`: what a code review is for and looks for, and how one is run ("a code review, you know the drill").
-    - `bug-hunt.md`: how to run a bug hunt: find first, then a triaged fix list, then fixes; the Pi's hazards.
-    - `upstream_patches.md`: our patches to Circle, Synth_Dexed and LuaJIT.
-    - `performance.md`: the speed rule, the tools, every measurement.
-    - `open.md`: everything unfinished, untried or undecided. `history.md`: what was done when, and where the old plans are.
+- Development docs (in [`notes/`](notes/) unless stated; [`notes/README.md`](notes/README.md) indexes them all):
+    - [`design.md`](notes/design.md): how it is built (the C++/Lua split, main loop, robustness, scripts, settings) and decisions. The larger parts have notes of their own: [`synth.md`](notes/synth.md), [`waves.md`](notes/waves.md), [`hdmi.md`](notes/hdmi.md), [`recording.md`](notes/recording.md), [`patch_editor.md`](notes/patch_editor.md).
+    - [`coding.md`](notes/coding.md): the coding standard (Lua and C++).
+    - [`build.md`](notes/build.md): building for QEMU and every Pi, refreshing a Pi (`tools/deploy.py try` for a Pi nobody can power-cycle), debugging.
+    - [`testing.md`](notes/testing.md): the test approach, when to run what, the hardware tests, what the Pi has shown. [`tests/README.md`](tests/README.md): running and adding tests.
+    - [`releasing.md`](notes/releasing.md): the release checklist (the full QEMU and hardware suites run here).
+    - [`code-review.md`](notes/code-review.md): what a code review is for and looks for, and how one is run ("a code review, you know the drill").
+    - [`bug-hunt.md`](notes/bug-hunt.md): how to run a bug hunt: find first, then a triaged fix list, then fixes; the Pi's hazards.
+    - [`upstream_patches.md`](notes/upstream_patches.md): our patches to Circle, Synth_Dexed and LuaJIT.
+    - [`performance.md`](notes/performance.md): the speed rule, the tools, every measurement.
+    - [`open.md`](notes/open.md): everything unfinished, untried or undecided. [`history.md`](notes/history.md): what was done when, and where the old plans are.

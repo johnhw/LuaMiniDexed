@@ -205,7 +205,7 @@ Your `.syx` banks work as they are, and whole collections, zips too, go in `syse
 - **Pan is the right way round:** 0 is left. The original has the sides swapped, so a performance balanced by ear comes out mirrored.
 - **Effects are louder:** turn a performance's sends down if it is too wet.
 - **The reverb's tail moves:** its modulation never worked before.
-- **Not carried over:** the original's `updater.py`; use `tools/deploy.py`, or copy files to the card.
+- **Not carried over:** the original's `updater.py`; use [`tools/deploy.py`](tools/deploy.py), or copy files to the card.
 
 [What changed](docs/changes.md) has each release's changes. The original's [wiki](https://github.com/probonopd/MiniDexed/wiki) is still useful for hardware, and [MiniDexedLibrarian](https://github.com/BobanSpasic/MiniDexedLibrarian) for managing voices.
 
