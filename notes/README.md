@@ -17,7 +17,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 
 | Changing | Read | Run |
 |---|---|---|
-| any Lua | [`coding.md`](coding.md#lua-srclua-examplesscripts-the-data-files) (Lua); the module's own header; [`src/lua/README.md`](../src/lua/README.md), the map | host `luasyntax`; the in-kernel tests named after the module |
+| any Lua | [`coding.md`](coding.md#lua-srclua-examplesscripts-the-data-files) (Lua); the module's own header; [`src/lua/README.md`](../src/lua/README.md), the map | host `luasyntax`, `lualint`; the in-kernel tests named after the module |
 | the main loop, resets, faults, the watchdogs | [`design.md`](design.md) ([The main loop](design.md#the-main-loop-and-latency), [Robustness](design.md#robustness)) | `fault`, `watchdog`, `scripts`, `robust`, `recursion` |
 | the boot, safe boots, `boot.mode` | [`design.md`](design.md#robustness) (Robustness); [`performance.md`](performance.md#the-boot) (The boot); [`src/lua/bootmodes.lua`](../src/lua/bootmodes.lua) | `boot`, `bootguard`, `readonly`; host `bootguard`, `bootmodes`, `safeboot`, `blackbox` |
 | MIDI in and out, SysEx, asking the synth | [`design.md`](design.md); [`remote.md`](remote.md) (asking the synth); [`docs/using_lua.md`](../docs/using_lua.md) | `midi`, `parse`, `run-remote`, `extsysex`, `perfsysex`; host `sysex` |

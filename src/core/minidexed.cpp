@@ -408,9 +408,9 @@ void CMiniDexed::Run (unsigned nCore)
 		m_CoreStatus[nCore] = CoreStatusIdle;			// core 1 ready
 
 		// wait for cores 2 and 3 to be ready
-		for (unsigned nCore = 2; nCore < CORES; nCore++)
+		for (unsigned nOther = 2; nOther < CORES; nOther++)
 		{
-			while (m_CoreStatus[nCore] != CoreStatusIdle)
+			while (m_CoreStatus[nOther] != CoreStatusIdle)
 			{
 				// just wait
 			}

@@ -175,9 +175,10 @@ end
 
 -- What the last boot left, to the card: { why = , file = } (or why the file could not be written)
 function M.save_last(why, done)
-  local head = ("What came before MiniDexed stopped and started again.\nWhy: %s\n"
+  local found, build = pcall(require, "buildinfo")      -- (made at build time; that boot's too, most likely)
+  local head = ("What came before MiniDexed stopped and started again.\nWhy: %s\nThis build: %s\n"
                 .. "(times: hours, minutes and seconds since that start)\n\n")
-               :format(why ~= "" and why or "not known: a hang, or a reset by hand")
+               :format(why ~= "" and why or "not known: a hang, or a reset by hand", found and build.describe or "?")
   if lfs.attributes(M.File) then lfs.replace(M.File, M.OldFile) end
   performance.write_file(M.File, head .. M.text(true), done)
 end

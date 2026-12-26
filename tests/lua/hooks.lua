@@ -4,6 +4,7 @@
 --
 -- Each check logs a line only if it fails; the hash covers every check's
 -- name and result, so it changes if any check does.
+-- lualint: globals test_spin test_runs test_log (its scripts set them)
 
 local ffi = require "ffi"
 local bit = require "bit"

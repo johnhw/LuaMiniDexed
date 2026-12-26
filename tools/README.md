@@ -21,6 +21,15 @@ Each script's header says how to use it.
 
 QEMU's scripts are in [`qemu/`](../qemu/), and the tests' in [`tests/`](../tests/).
 
+## Static checks
+
+| Script | What it does |
+|---|---|
+| [`lint.sh`](lint.sh) | the C++ looked through by clang-tidy ([`lint.py`](lint.py)) in under a minute, or one file in seconds; then [`audiopath.py`](audiopath.py). What was looked at and is no fault: [`lint-known.txt`](lint-known.txt) |
+| [`audiopath.py`](audiopath.py) | the calls followed in the built kernel from where the sound is made: none may allocate, log, wait for a task or touch a file |
+
+The Lua's are the host tests `luasyntax` and `lualint`.
+
 ## Pull requests
 
 | Script | What it does |

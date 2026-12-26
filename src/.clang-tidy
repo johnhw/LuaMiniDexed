@@ -1,0 +1,40 @@
+# What tools/lint.sh looks for in the C++. Left out: checks of style, and those that found
+# nothing here but what is meant (each was tried on all of it, December 2026)
+Checks: >
+  -*,
+  clang-diagnostic-*,
+  clang-analyzer-*,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.insecureAPI.*,
+  -clang-analyzer-deadcode.DeadStores,
+  bugprone-*,
+  -bugprone-assignment-in-if-condition,
+  -bugprone-crtp-constructor-accessibility,
+  -bugprone-derived-method-shadowing-base-method,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-incorrect-roundings,
+  -bugprone-macro-parentheses,
+  -bugprone-narrowing-conversions,
+  -bugprone-reserved-identifier,
+  -bugprone-signed-bitwise,
+  -bugprone-suspicious-memory-comparison,
+  -bugprone-switch-missing-default-case,
+  -bugprone-throwing-static-initialization,
+  -bugprone-unchecked-string-to-number-conversion,
+  -bugprone-unhandled-code-paths,
+  misc-redundant-expression
+ExtraArgs:
+  - -Wall
+  - -Wextra
+  - -Wconditional-uninitialized
+  - -Wfloat-conversion
+  - -Wformat=2
+  - -Wloop-analysis
+  - -Wnon-virtual-dtor
+  - -Wshadow
+  - -Wunreachable-code-aggressive
+  - -Wno-c++98-compat-extra-semi
+  - -Wno-missing-field-initializers
+  - -Wno-sign-compare
+  - -Wno-unused-parameter

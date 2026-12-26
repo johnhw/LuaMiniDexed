@@ -35,7 +35,7 @@ LOGMODULE ("telnet");
 CDevice *LogInsertDevice (CDevice *pDevice);
 
 // Telnet's bytes
-static const u8 IAC = 255, DONT = 254, DO = 253, WONT = 252, WILL = 251, SB = 250, SE = 240;
+static const u8 IAC = 255, DONT = 254, WILL = 251, SB = 250, SE = 240;
 static const u8 OptEcho = 1, OptSuppressGoAhead = 3;
 
 static const unsigned PollMs = 5;		// between two looks at the socket

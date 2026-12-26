@@ -92,3 +92,9 @@ kernelcheck: $(TARGET).img
 	fi
 
 .PHONY: kernelcheck
+
+# How the C++ is compiled, and what, for tools/lint.sh
+.PHONY: compile-command
+compile-command:
+	@echo '$(CPP) $(CPPFLAGS)'
+	@echo '$(OBJS)'

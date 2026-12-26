@@ -21,6 +21,11 @@ the approach, the hardware tests, and what has and has not been tested.
   (listed in [`tests/README.md`](../tests/README.md)) run in a Linux build clone: [`tests/host/run.sh`](../tests/host/run.sh), which ends with
   a summary and fails if any failed. A test it reports as skipped did not run (the Synth_Dexed
   submodule is not checked out there).
+- **Look before you run.** The static checks cost the kernel nothing and find what no test happens to run: [`tools/lint.sh`](../tools/lint.sh)
+  for the C++ (all of it in under a minute, a file in seconds; `--fetch` first), the host tests `luasyntax` and `lualint` for the Lua. Both start from
+  nothing found, so whatever they say is new. A false alarm goes into [`tools/lint-known.txt`](../tools/lint-known.txt) with its reason, not into a habit of
+  reading past it. Tried and left out: cppcheck (201 findings, no fault), and clang's `nonblocking` attribute, which would have to be put on some 50 functions,
+  Circle's among them, to say what [`audiopath.py`](../tools/audiopath.py) reads from the kernel.
 - **QEMU runs must end.** Each run stops at its `quit`, or is killed at its time limit
   (`qemu/run.sh -t`). Never `pkill -f` a pattern that matches your own shell, nor wait with
   `pgrep -f`, which finds itself; never run another QEMU, [`make-sd.sh`](../qemu/make-sd.sh) or build in a clone

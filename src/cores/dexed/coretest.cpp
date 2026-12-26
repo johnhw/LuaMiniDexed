@@ -203,7 +203,7 @@ unsigned md_test_quick_notes (unsigned nSeed, unsigned nCalls, unsigned nRate, u
 		if (c == nCalls * 3 / 4) for (unsigned i = 0; i < 128; i++) BOTH (keyup (i));
 		const unsigned nFrames = 64 * (1 + (r >> 16) % 4);
 		for (unsigned k = 0; k < 2; k++) pDexed[k]->getSamples (Buffer[k], nFrames);
-		if (memcmp (Buffer[0], Buffer[1], nFrames * sizeof (float))) nDiffer++;
+		if (memcmp (Buffer[0], Buffer[1], nFrames * sizeof (float)) != 0) nDiffer++;
 		for (unsigned j = 0; j < nFrames; j++)
 		{
 			uint32_t nBits;

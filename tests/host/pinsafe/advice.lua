@@ -162,6 +162,7 @@ return function(check, circuit, survey)
 
   -- a knob on pins that nothing uses
   local w
+  local _
   f, _, w = found(new(), nil, nil, function(c, w) press(c, w, 24, turn(c, w, 22, 23, 5)) end)
   check("a knob elsewhere: its pins", w.knobs[1] and table.concat(w.knobs[1], " "), "22 23 24")
   is("a knob elsewhere", f, "new knob", "check", "clock = 22, data = 23, switch = 24")

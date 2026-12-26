@@ -1,4 +1,5 @@
 -- See bootmodes.sh. Arguments: the repository; a scratch folder
+-- lualint: globals print (what the modules print is kept; or left out)
 local repo, dir = arg[1], arg[2]
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 package.preload.fault = function() return { warn = function() end } end

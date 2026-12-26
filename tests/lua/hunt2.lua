@@ -22,6 +22,7 @@
 --   PC keyboard    a key's note off where its note on went
 --
 -- Leaves TG 1 as the performance had it, silent.
+-- lualint: globals t_h2unloads (its scripts set them)
 
 local N = require "native"
 local S = require "synth"

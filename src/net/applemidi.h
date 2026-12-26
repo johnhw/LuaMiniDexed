@@ -38,6 +38,9 @@ public:
 	virtual void OnAppleMIDISessionEnd() = 0;
 	// Each turn of the task: the time to send (SendMIDIToHost)
 	virtual void OnAppleMIDIPoll() = 0;
+
+protected:
+	~CAppleMIDIHandler() = default;		// (nobody deletes one as such)
 };
 
 class CAppleMIDIParticipant : protected CTask

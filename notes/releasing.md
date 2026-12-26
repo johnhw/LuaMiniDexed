@@ -20,7 +20,7 @@ BRANCH below: now `main`):
    with none failed and none skipped (a skipped test did not run: the Synth_Dexed
    submodule is not checked out). Among them, the schema must be current
    ([`tools/schema.json`](../tools/schema.json), which [`ini2lua.py`](../tools/ini2lua.py) reads), and nothing that performances may have
-   is lost (`released`).
+   is lost (`released`). And [`tools/lint.sh`](../tools/lint.sh), with nothing new.
 3. **The real hardware** ([`notes/testing.md`](testing.md) for the tools and the rules):
    1. Put the kernel on the Pi with `tools/deploy.py try` (`kernel` if someone can
       power-cycle the Pi).

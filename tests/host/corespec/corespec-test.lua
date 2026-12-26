@@ -1,6 +1,7 @@
 -- corespec-test.lua (corespec-test.sh): descriptions, right and wrong; voices of a newer
 -- version; the user's own ways; and the files of the core square: its own, the DX7's,
 -- another core's, as they come back from a save.
+-- lualint: globals SYNTH_CORE (as the kernel sets it)
 local src = arg[1]
 package.path = src .. "/lua/?.lua;" .. src .. "/cores/square/lua/?.lua;" .. package.path
 package.preload.lfs = function() return {} end

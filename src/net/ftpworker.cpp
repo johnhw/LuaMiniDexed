@@ -1010,7 +1010,7 @@ void CFTPWorker::ListFolder(const char* pArgs, bool bNamesOnly)
 	char Time[8];
 	bool bSuccess = true;
 
-	auto SendEntry = [&](const char* pName, bool bFolder, u32 nSize, u16 nDate, u16 nTime) -> bool
+	auto SendEntry = [&](const char* pName, bool bFolder, u64 nSize, u16 nDate, u16 nTime) -> bool
 	{
 		int nLength;
 		if (bNamesOnly)
@@ -1026,7 +1026,7 @@ void CFTPWorker::ListFolder(const char* pArgs, bool bNamesOnly)
 			if (bFolder)
 				nLength = snprintf(Buffer, sizeof(Buffer), "%-9s %-13s %-14s %s\r\n", Date, Time, "<DIR>", pName);
 			else
-				nLength = snprintf(Buffer, sizeof(Buffer), "%-9s %-13s %14u %s\r\n", Date, Time, (unsigned) nSize, pName);
+				nLength = snprintf(Buffer, sizeof(Buffer), "%-9s %-13s %14llu %s\r\n", Date, Time, (unsigned long long) nSize, pName);
 		}
 
 		CScheduler::Get()->Yield();

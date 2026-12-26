@@ -7,6 +7,7 @@
 -- tasks made while tasks run (next pass), owners (a script's tasks
 -- cancelled with it), cancel_all; then 2,000 random tasks against a
 -- sorted list. Each step is checked, and the hash covers what ran when.
+-- lualint: globals print (what the modules print is kept; or left out)
 
 local sched = require "sched"
 local hooks = require "hooks"

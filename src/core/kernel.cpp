@@ -485,7 +485,7 @@ void CKernel::Run (void)
 	m_nStableStart = CTimer::GetClockTicks ();
 	unsigned nPassStart = m_nStableStart;
 	unsigned nLuaTime = 0;			// Lua's part of the last pass
-	while (42 == 42)
+	while (true)
 	{
 		unsigned nNow = CTimer::GetClockTicks ();
 		unsigned nPass = nNow - nPassStart;

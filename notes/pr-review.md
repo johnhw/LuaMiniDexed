@@ -130,7 +130,7 @@ Then try to break it. It is an instrument, and someone may be on stage with it:
 The form's results are claims. After steps 1 to 4, in the clone made for it:
 
 1. **Merge it into today's `main`** there, and test the result, not the branch.
-2. **Run what the index's rows name** for every file touched, and the commands in the form. Host `luasyntax`,
+2. **Run what the index's rows name** for every file touched, and the commands in the form. [`tools/lint.sh`](../tools/lint.sh) for C++. Host `luasyntax`, `lualint`,
    `doclists` and `doclinks` always. A result that differs from the form's is a finding.
 3. **Prove its tests:** take the change out, keep the test, and see it fail. A bug fixed with no test, or a
    feature with none, is sent back unless the form says why it cannot have one.

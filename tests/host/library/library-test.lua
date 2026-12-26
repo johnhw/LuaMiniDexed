@@ -1,4 +1,5 @@
 -- library-test.lua REPO OUT: library-test.sh runs it, on the files make-files.py made in OUT/card
+-- lualint: globals print (what the modules print is kept; or left out)
 local repo, out = arg[1], arg[2]
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 local ffi = require "ffi"

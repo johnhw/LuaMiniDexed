@@ -26,7 +26,7 @@ void md_tg_op_gain (unsigned nTG, unsigned nOp, int nGain);
 unsigned r_tg_last (unsigned nTG, float *pOut);
 ]]
 local Rate, Chunk = 48000, 256
-LEAD = tonumber(arg[3] or 2.667)
+local LEAD = tonumber(arg[3] or 2.667)
 assert(E.r_init(2, 8, Rate, 0, 1) == 1)
 local buf = ffi.new("float[256]")
 
@@ -90,7 +90,7 @@ local function case(name, r, l, opts)
   E.r_key(1, note, vel) E.r_key(2, note, vel)
   local frame, released, rel_pts, rel_at = 0, false, nil, 0
   local worst, sum, n, worst_t, gains = 0, 0, 0, 0, {}
-  worst30 = 0
+  local worst30 = 0
   while frame < total * Rate do
     local ms = frame / Rate * 1000
     if not released and frame >= hold * Rate then

@@ -396,7 +396,7 @@ local function look(at, tg, v, n)
     get = getters[tg][t.part.prefix] or layout.part_getter(tg, t.part.prefix)
     getters[tg][t.part.prefix] = get
   end
-  local text
+  local text, _
   p, _, text = layout.shown(p, t, tg, n, get)
   -- (a bar, drawn for the LCD in a character of its own, is no text)
   if text == tostring(v) or text:find("\255", 1, true) then text = nil end

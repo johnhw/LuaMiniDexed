@@ -19,7 +19,7 @@ public:
 	AudioStereoMixer(uint16_t len)
 	{
 		buffer_length=len;
-		for (uint8_t i=0; i<NN; i++)
+		for (unsigned i=0; i<NN; i++)
 		{
 			multiplier[i] = 1.0f;
 			panorama[i][0] = 1.0f;

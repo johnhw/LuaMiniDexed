@@ -4,6 +4,7 @@
 --   performances LIST   each file named in LIST is what perffile.serialize
 --                       writes for it
 --   boards              each board preset loads with no warning
+-- lualint: globals print (what the modules print is kept; or left out)
 local repo, what, file = arg[1], arg[2], arg[3]
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 package.preload.lfs = function() return {} end

@@ -77,6 +77,11 @@ jobs:
           RPI=3 bash -ex tools/build.sh
           cp ./src/kernel*.img ./sdcard/
 
+      - name: Static checks of the C++
+        run: |
+          export PATH=$(readlink -f ./arm-*/bin/):$PATH
+          tools/lint.sh --fetch && tools/lint.sh
+
       - name: Prepare SD card content for 64-bit
         run: |
           set -ex

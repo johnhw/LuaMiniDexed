@@ -8,6 +8,7 @@
 -- config.changes; a checkpoint restoring the settings; scripts' handlers
 -- (config.on_change: run, removed when one fails, gone with the script).
 -- Leaves the settings as the file has them.
+-- lualint: globals test_seen (its scripts set them)
 
 local N = require "native"
 local config = require "config"

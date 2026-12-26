@@ -211,7 +211,7 @@ change to one follows the code around it.
   (`CEffects`). What the audio core owns, only it changes.
 - Status flags between cores go with `DataMemBarrier ()` on both sides.
 - No `new`, no logging and no `std::string` work in an IRQ or on the audio
-  path; no variable-length arrays on the audio path (fixed `MaxChunkSize`
+  path ([`tools/audiopath.py`](../tools/audiopath.py) follows the audio's calls in the built kernel and says if there is one); no variable-length arrays on the audio path (fixed `MaxChunkSize`
   buffers).
 
 ### Errors and logging

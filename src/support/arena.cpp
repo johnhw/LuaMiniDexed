@@ -30,7 +30,7 @@ void CArena::Setup (void *pBase, size_t nBytes)
 {
 	const size_t nSkip = (Page - (uintptr_t) pBase % Page) % Page;
 	m_nBytes = pBase != 0 && nBytes > nSkip ? (nBytes - nSkip) / Page * Page : 0;
-	m_pBase = (uint8_t *) pBase + nSkip;
+	m_pBase = pBase != 0 ? (uint8_t *) pBase + nSkip : 0;
 	m_nBlocks = m_nBytes > 0 ? 1 : 0;
 	m_Block[0] = { 0, m_nBytes, 0 };
 }

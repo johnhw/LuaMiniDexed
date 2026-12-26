@@ -104,6 +104,23 @@ index 47100a8..c4be1d3 100644
  }
  
  void Dexed::setOPAll(uint8_t ops)
+@@ -1391,14 +1406,14 @@ void Dexed::getVoiceData(uint8_t* data_copy)
+ 
+ void Dexed::setVoiceDataElement(uint8_t address, uint8_t value)
+ {
+-  address = constrain(address, 0, NUM_VOICE_PARAMETERS);
++  address = constrain(address, 0, NUM_VOICE_PARAMETERS - 1);
+   data[address] = value;
+   doRefreshVoice();
+ }
+ 
+ uint8_t Dexed::getVoiceDataElement(uint8_t address)
+ {
+-  address = constrain(address, 0, NUM_VOICE_PARAMETERS);
++  address = constrain(address, 0, NUM_VOICE_PARAMETERS - 1);
+   return (data[address]);
+ }
+ 
 diff --git a/src/dexed.h b/src/dexed.h
 index d435ac0..a2808ce 100644
 --- a/src/dexed.h

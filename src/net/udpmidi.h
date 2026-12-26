@@ -34,6 +34,9 @@ public:
 	virtual void OnUDPMIDIDataReceived(const u8* pData, size_t nSize) = 0;
 	// Each turn of the task: the time to send
 	virtual void OnUDPMIDIPoll() = 0;
+
+protected:
+	~CUDPMIDIHandler() = default;		// (nobody deletes one as such)
 };
 
 class CUDPMIDIReceiver : protected CTask

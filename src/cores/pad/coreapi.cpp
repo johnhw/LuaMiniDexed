@@ -48,10 +48,10 @@ int md_wave_open (const char *pPath, const float *pSpec, unsigned nSpec)
 
 float md_wave_step (int nWave, unsigned nMicros)
 {
-	const unsigned long long nStart = md_clock_us ();
+	const double fStart = md_clock_us ();
 	float f;
 	do f = CWave::Step ((unsigned) nWave);
-	while (f >= 0 && f < 1 && md_clock_us () - nStart < nMicros);
+	while (f >= 0 && f < 1 && md_clock_us () - fStart < nMicros);
 	return f >= 0 ? f : CWave::NoMemory () ? -2 : -1;
 }
 

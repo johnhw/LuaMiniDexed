@@ -265,7 +265,7 @@ bool CLuaEngine::CollectAll (void)
 	s_nCollectedAt = CTimer::GetClockTicks ();
 	s_nCollectWait = (s_nCollectedAt - nStart) * 20;
 	if (s_nCollectWait < 200000) s_nCollectWait = 200000;
-	return s_nLuaBytes < (long long) (s_nMemoryLimit / 4 * 3);
+	return s_nLuaBytes < (long long) s_nMemoryLimit / 4 * 3;
 }
 
 // The collector's pause: Lua's memory after a cycle, in percent of what the
@@ -591,7 +591,7 @@ void CLuaEngine::Tick (void)
 	// Near the limit it is freed too, now and then, before anything is
 	// refused (the collector's own cycle would begin past it)
 	const bool bHungry = s_nRefused != nRefused;
-	const bool bNear =    s_nLuaBytes > (long long) (s_nMemoryLimit / 4 * 3)
+	const bool bNear =    s_nLuaBytes > (long long) s_nMemoryLimit / 4 * 3
 			   && CTimer::GetClockTicks () - s_nCollectedAt > s_nCollectWait;
 	if ((bHungry || bNear) && CollectAll () && !bOK && ++m_nHungryTicks < 3)
 	{

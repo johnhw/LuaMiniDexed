@@ -397,7 +397,7 @@ void CSynthEngine::Mix8 (float *pOut, unsigned nFrames)
 	// No mixing: one TG per audio channel; output=mono; no processing.
 	const int Outputs = 8;  // One TG per channel
 	for (unsigned tg = 0; tg < Outputs; tg++) ToMono (tg, nFrames);
-	for(uint16_t i=0; i<nFrames;i++)
+	for (unsigned i = 0; i < nFrames; i++)
 	{
 		// TGs will alternate on L/R channels for each output
 		// reading directly from the TG OutputLevel buffer with
