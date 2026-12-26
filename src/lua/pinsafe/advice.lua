@@ -12,8 +12,9 @@
 --       moved     { [gpio] = changes seen since }: by hand, mostly
 --       turned    { [slot] = true }: encoders that gave a detent
 --       pressed   { [gpio] = true }: buttons and switches pressed
---       knob      { clock, data [, switch] }: pins nothing uses that turned as a
---                 knob's do; taken = the slot that was given them for now
+--       taken     { [slot] = { clock, data [, switch] } }: knobs that turned on pins
+--                 nothing used, given to that slot for now
+--       knob      one more such, with no slot left for it
 --       serial    { bytes =, errors = }: the serial MIDI input's, or nil
 --       dac       true: a DAC answered on I2C as the sound started
 --
@@ -54,16 +55,24 @@ function M.i2c_kind(address)
   return { address, address, "a device" }
 end
 
--- The addresses to look for on other pins, if the display does not answer
-function M.display_addresses(cfg)
-  local list, seen = {}, {}
+-- The addresses to look for on other pins: a display's if none is on the bus, whether
+-- the settings have one or not, and a DAC's if none is there. found: what is on the bus
+function M.missing(cfg, found)
+  local list, seen, display, dac = {}, {}, false, false
   local function add(a)
     if a and not seen[a] then seen[a] = true list[#list + 1] = a end
   end
-  if cfg.display.type == "hd44780" then add(cfg.hd44780.i2c_address) end
-  if cfg.display.type == "ssd1306" then add(cfg.ssd1306.i2c_address) end
-  if #list > 0 then
+  for _, a in ipairs(found) do
+    local k = M.i2c_kind(a)
+    display, dac = display or k.display ~= nil, dac or k.dac == true
+  end
+  if not display then
+    if cfg.display.type == "hd44780" then add(cfg.hd44780.i2c_address) end
+    if cfg.display.type == "ssd1306" then add(cfg.ssd1306.i2c_address) end
     for _, a in ipairs { 0x27, 0x3F, 0x3C, 0x3D, 0x20, 0x26, 0x38 } do add(a) end
+  end
+  if not dac then
+    for _, a in ipairs { 0x4C, 0x4D, 0x4E, 0x4F } do add(a) end
   end
   return list
 end
@@ -109,18 +118,35 @@ local function i2c(facts, add)
               .. "does this." } }
     return
   end
+  if bus.faulty then
+    add { id = "i2c", level = "bad", area = "I2C",
+      text = ("the bus (%s) does not work: every address seems to answer, or the clock is held. It was left alone")
+        :format(names { 2, 3 }), short = "the bus does not work",
+      fix = { "Take the wires off " .. names { 2, 3 } .. ", and put the devices back one at a time.",
+              "Long wires do it too: 20 cm at most." } }
+    return
+  end
   if bus.freed then
     add { id = "i2c", level = "info", area = "I2C",
       text = "a device still held the bus from before the restart: it was freed" }
   end
 
+  local away, dac_away
+  for _, e in ipairs(bus.elsewhere) do
+    if M.i2c_kind(e.address).dac then dac_away = dac_away or e else away = away or e end
+  end
+  if dac_away then
+    add { id = "dac wires", level = "check", area = "Sound",
+      text = ("a DAC's I2C is on the wrong pins: its SDA is on %s and its SCL on %s"):format(
+        name(dac_away.sda), name(dac_away.scl)), short = "the DAC's SDA and SCL",
+      fix = { ("Move its SDA to %s and its SCL to %s."):format(name(2), name(3)) } }
+  end
   if wanted then
     local what = DisplayNames[cfg.display.type]
     local there = false
     for _, a in ipairs(bus.found) do there = there or a == wanted end
     local other, kind = find_display(bus.found)
     local swapped = find_display(bus.swapped)
-    local away = bus.elsewhere[1]
     if there then
       add { id = "display", level = "ok", area = "Display",
         text = ("the %s answers at %s"):format(what, hex(wanted)),
@@ -170,6 +196,15 @@ local function i2c(facts, add)
         short = ("one is at %s, not in the settings"):format(hex(other)),
         use = display_settings(kind.display, other),
         fix = { "Put these lines at the end of minidexed.lua on the SD card." } }
+    elseif cfg.display.type == "none" and find_display(bus.swapped) then
+      add { id = "display", level = "bad", area = "Display",
+        text = "a display is there, with SDA and SCL the wrong way round", short = "SDA and SCL are swapped",
+        fix = { ("Swap the two wires: its SDA goes to %s, its SCL to %s."):format(name(2), name(3)) } }
+    elseif cfg.display.type == "none" and away then
+      add { id = "display", level = "bad", area = "Display",
+        text = ("a display is on the wrong pins: its SDA is on %s and its SCL on %s"):format(name(away.sda), name(away.scl)),
+        short = ("on GPIO %d and %d, not 2 and 3"):format(away.sda, away.scl),
+        fix = { ("Move its SDA to %s and its SCL to %s."):format(name(2), name(3)) } }
     end
   end
 
@@ -288,7 +323,7 @@ local function add_misplaced(facts, fix, gpios)
   end
 end
 
-local function knob_name(e, slot)
+function M.knob_name(e, slot)
   local turn = type(e.turn) == "table" and e.turn[1] or e.turn
   turn = tostring(turn or "")
   if turn == "menu" then return "Menu knob" end
@@ -298,7 +333,7 @@ end
 
 local function encoder(facts, add, e, slot)
   local pins, moved = facts.survey.pins, facts.moved
-  local area, id = knob_name(e, slot), "knob " .. slot
+  local area, id = M.knob_name(e, slot), "knob " .. slot
   local c, d, s = pins[e.clock], pins[e.data], e.switch and pins[e.switch]
   if not c or not d or c.state == "skipped" or d.state == "skipped" then return end
   local both = names { e.clock, e.data }
@@ -312,8 +347,10 @@ local function encoder(facts, add, e, slot)
   end
 
   -- what it did since says more than what it looks like at rest
-  if facts.knob and facts.knob.taken == slot then
-    local k = facts.knob
+  -- (not once the settings file has it)
+  local k = facts.taken and facts.taken[slot]
+  local same = k and (k[1] == e.clock and k[2] == e.data or k[1] == e.data and k[2] == e.clock)
+  if k and not same then
     say("bad", ("it is wired to %s, not to %s as the settings have it"):format(names { k[1], k[2] }, both),
       ("on GPIO %d and %d, not %d and %d"):format(k[1], k[2], e.clock, e.data),
       { "It works for now. To keep it so, change its pins in controls.encoders in minidexed.lua: "
@@ -340,9 +377,15 @@ local function encoder(facts, add, e, slot)
         ("swap GPIO %d and %d"):format(quiet, e.switch),
         { ("Swap the wires on %s."):format(names { quiet, e.switch }) })
     else
-      say("bad", ("as it turns only %s moves, and %s does not"):format(name(live), name(quiet)),
-        ("GPIO %d does not move"):format(quiet),
-        { ("The wire on %s is loose, broken or in the wrong hole."):format(name(quiet)), wires })
+      local on                  -- (a pin nothing uses that moves with it: there it is)
+      for g = 4, 27 do
+        if not facts.used[g] and g ~= live and g ~= e.switch and (moved[g] or 0) >= 4 and (not on or moved[g] > moved[on]) then on = g end
+      end
+      say("bad", ("as it turns only %s moves, and %s does not%s"):format(name(live), name(quiet),
+        on and (", but %s does"):format(name(on)) or ""),
+        on and ("a wire is on GPIO %d not %d"):format(on, quiet) or ("GPIO %d does not move"):format(quiet),
+        { on and ("Move the wire on %s to %s."):format(name(on), name(quiet))
+          or ("The wire on %s is loose, broken or in the wrong hole."):format(name(quiet)), wires })
     end
     return
   end
@@ -449,7 +492,7 @@ local function controls(facts, add)
   for slot, e in ipairs(facts.cfg.controls.encoders or {}) do encoder(facts, add, e, slot) end
   for i, b in ipairs(facts.cfg.controls.buttons or {}) do button(facts, add, b, i) end
   local k = facts.knob
-  if k and not k.taken then
+  if k then
     add { id = "new knob", level = "check", area = "Knob",
       text = ("a knob turns on %s, and nothing uses it"):format(names { k[1], k[2] }),
       short = ("one is on GPIO %d and %d"):format(k[1], k[2]),
@@ -567,10 +610,12 @@ end
 
 local function strays(facts, add)
   local held, moving = {}, {}
-  local k = facts.knob or {}
+  local knobs = {}
+  for _, k in pairs(facts.taken or {}) do for _, g in ipairs(k) do knobs[g] = true end end
+  for _, g in ipairs(facts.knob or {}) do knobs[g] = true end
   for g = 4, 27 do
     local p = facts.survey.pins[g]
-    if p and p.state ~= "skipped" and not facts.used[g] and g ~= k[1] and g ~= k[2] and g ~= k[3] then
+    if p and p.state ~= "skipped" and not facts.used[g] and not knobs[g] then
       if (facts.moved[g] or 0) >= 2 then moving[#moving + 1] = g
       elseif p.state ~= "open" then held[#held + 1] = g end
     end

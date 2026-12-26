@@ -30,22 +30,26 @@ no() {	# LABEL FILE PATTERN: as check, but no line may match
 	fi
 }
 
-Knobs='controls.encoders={ { clock = 5, data = 6, switch = 13, turn = "menu" }, { clock = 12, data = 16, switch = 26, turn = "volume:4" } }'
-
-card debug.demo=true 'display.type="hd44780"' 'hd44780.i2c_address=0x27' midi_led.pin=7 'sound.also_hdmi=false' \
-	lua.watchdog_stop=0 "$Knobs"	# (the made-up circuit is slow)
-{
-	sed '/^return M$/d' "$REPO/src/lua/pinguard.lua"
-	cat <<'LUA'
+simulated() {	# LUA: the card's pinguard.lua reads a made-up header, wired by LUA
+	{
+		sed '/^return M$/d' "$REPO/src/lua/pinguard.lua"
+		cat <<LUA
 local circuit = require("tests.circuit").new { threshold = 1.3 }
-circuit:device(2, 3, 0x3F):ky040(12, 16, 26, "ground", "3.3V"):wire(7, "ground", 0)
+$1
 circuit:solve(100)
 M.circuit, M.io = circuit, circuit.io
 return M
 LUA
-} > "$OUT/pinguard-sim.lua"
-mcopy -o -i "$IMG" "$OUT/pinguard-sim.lua" ::/lua/pinguard.lua
-mcopy -o -i "$IMG" "$TESTS/host/pinsafe/circuit.lua" ::/lua/tests/circuit.lua
+	} > "$OUT/pinguard-sim.lua"
+	mcopy -o -i "$IMG" "$OUT/pinguard-sim.lua" ::/lua/pinguard.lua
+	mcopy -o -i "$IMG" "$TESTS/host/pinsafe/circuit.lua" ::/lua/tests/circuit.lua
+}
+
+Knobs='controls.encoders={ { clock = 5, data = 6, switch = 13, turn = "menu" }, { clock = 12, data = 16, switch = 26, turn = "volume:4" } }'
+
+card debug.demo=true 'display.type="hd44780"' 'hd44780.i2c_address=0x27' midi_led.pin=7 'sound.also_hdmi=false' \
+	lua.watchdog_stop=0 "$Knobs"	# (the made-up circuit is slow)
+simulated 'circuit:device(2, 3, 0x3F):ky040(12, 16, 26, "ground", "3.3V"):wire(7, "ground", 0)'
 boot miswired 90 "$TESTS/cmd/pinsafe.cmd"
 L=$OUT/pinsafe.log R=$OUT/pinsafe-report.txt
 check "the shorted LED" "$L" "wiring: GPIO 7 \(pin 26\), midi_led.pin, is shorted to ground"
@@ -60,6 +64,32 @@ check "the report: the knob" "$R" "clock = 22, data = 23"
 check "the report: the header" "$R" "GPIO 5 29 \| 30 ground"
 check "it ends when told" "$L" "pinsafe-check running false"
 no "no error" "$L" "lua: fault:|panic|assert"
+
+# The walkthrough: keeps what it found in minidexed.lua, and turns itself off; the next
+# start is a normal one
+card debug.walkthrough=true 'display.type="hd44780"' 'hd44780.i2c_address=0x27' midi_led.pin=7 'sound.also_hdmi=false' \
+	lua.watchdog_stop=0 "$Knobs"	# (sound.device null: a real one hangs QEMU, so the sound is not asked of)
+mtype -i "$IMG" ::/minidexed.lua > "$OUT/pinsafe-before.lua"
+simulated 'circuit:device(2, 3, 0x3F):ky040(5, 6, 13, "3.3V", "ground"):ky040(12, 16, 26, "3.3V", "ground")'
+boot walk 120 "$TESTS/cmd/pinsafe-walk.cmd"
+L=$OUT/pinsafe-walk.log
+mtype -i "$IMG" ::/minidexed.lua > "$OUT/pinsafe-after.lua"
+check "walk: the knob" "$L" "walkthrough: Menu knob: works: it turns, and its switch works"
+check "walk: the swapped knob" "$L" "walkthrough: Volume knob: works: it turned the wrong way"
+check "walk: USB MIDI" "$L" "walkthrough: USB MIDI: works"
+check "walk: the LED, answered by a note" "$L" "walkthrough: MIDI LED: works: it works, the other way round"
+check "walk: the end" "$L" "walkthrough: ended: all tried"
+check "walk: used at once" "$L" "walk-check now 16 true"
+check "walk: the report" "$R" "^TRIED WITH YOU"
+check "walk: kept: the display" "$OUT/pinsafe-after.lua" "^hd44780.i2c_address = 63"
+check "walk: kept: the LED" "$OUT/pinsafe-after.lua" "^midi_led.active_low = true"
+check "walk: kept: not again" "$OUT/pinsafe-after.lua" "^debug.walkthrough = false"
+no "walk: no error" "$L" "lua: fault:|panic|assert"
+mtype -i "$IMG" ::/minidexed.before.lua | cmp -s - "$OUT/pinsafe-before.lua" && echo "pinsafe: walk: the file as it was: as expected" ||
+	{ echo "pinsafe: walk: the file as it was: FAILED"; STATUS=1; }
+boot off 60 "$TESTS/cmd/pinsafe-off.cmd"
+check "after the walk: a normal start" "$OUT/pinsafe-off.log" "pinsafe-check loaded nil"
+no "after the walk: no problem with the settings" "$OUT/pinsafe-off.log" "minidexed.lua: .*(not|cannot)"
 
 card debug.demo=true
 boot plain 90 "$TESTS/cmd/pinsafe-plain.cmd"

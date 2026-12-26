@@ -70,6 +70,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`performance.md`](performance.md) | the speed rule, the tools, every measurement |
 | [`code-review.md`](code-review.md) | what a review looks for and how one is run |
 | [`pr-review.md`](pr-review.md) | how a pull request is reviewed: the form, spam, whether it belongs, every note, robustness, the tests |
+| [`simulated-users.md`](simulated-users.md) | thousands of made-up users, careful to hostile, played on the host: how, what to count, the traps |
 | [`bug-hunt.md`](bug-hunt.md) | how a bug hunt is run, what finds bugs and what misleads |
 | [`releasing.md`](releasing.md) | the release checklist |
 

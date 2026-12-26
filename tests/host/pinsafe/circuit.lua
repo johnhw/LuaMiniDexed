@@ -13,6 +13,8 @@
 --   c:device(sda, scl, address)   an I2C device, with its pull-ups to the supply
 --                              (pulls = false: none); stuck = true: it holds SDA
 --                              until it is clocked
+--   c.everything = true        every I2C address answers (noise); c.held_after = n: the
+--                              clock stays low after n of them; c.probes: how many were asked
 --   c.driven_against           the longest (us) a pin was driven against a wire to
 --                              ground or the supply: what a test holds short
 --   c.io                       for survey.run
@@ -149,6 +151,9 @@ function M:make_io()
   end
   function io.probe(sda, scl, address)
     c.clock = c.clock + 500
+    c.probes = (c.probes or 0) + 1
+    if c.held_after and c.probes > c.held_after then return -1 end
+    if c.everything then return 1 end
     c.pulls[sda], c.pulls[scl] = 1, 1
     local v = c:solve(100)
     if v[sda] <= c.threshold or v[scl] <= c.threshold then return -1 end

@@ -3,18 +3,67 @@
 Most trouble with a new MiniDexed is a wire: in the wrong hole, loose, or two that touch. MiniDexed can look for that
 itself, and say what to do in plain words.
 
-## Let it look
+## Let it try each part with you
+
+**For every new build.** You need something to read: a monitor, a small display that already works, or a serial or telnet console.
 
 1. Put the SD card in your computer, and open `minidexed.lua` in a plain editor (Notepad will do).
 2. Add this line at the end, and save:
 
    ```lua
-   debug.demo = true
+   debug.walkthrough = true
    ```
-3. Put the card back, and switch the Pi on.
+3. Put the card back, and switch the Pi on. It looks at the wiring first, then asks you to try one thing after another, and says
+   for each which GPIO and which pin of the header its wires belong on:
+   - **knobs:** turn to the right, then press;
+   - **buttons:** press;
+   - **MIDI:** play some notes, over USB and then through the MIDI IN socket;
+   - **LEDs:** is it lit?
+   - **the display:** can you read this?
+   - **the sound:** do you hear the scale?
 
-It plays a slow scale (the demo, so that you can check the sound) and looks at everything that is plugged in. What it
-finds is in five places, so that one of them works whatever is wrong:
+What it can see by itself is ticked off at once. For the rest there are three answers:
+
+| | On a PC keyboard or console | A MIDI keyboard | A button |
+|---|---|---|---|
+| **Yes, it works** | `Y` | any C, three times | press once |
+| **No, try again** | `N` | any D, three times | press twice |
+| **No, switch it off for now,** and go on | `D` | any E, three times | hold |
+
+A knob that works answers too: turn it to choose, press it. A MIDI keyboard, a button and a knob can answer once they have been seen to work.
+
+**It adapts to your wiring where it can.** A knob that counts backwards is turned round. A knob, or a single wire of it, on
+the wrong free pin is used where it is, and so is a button. An LED that lights the wrong way round, an OLED of another size,
+a DAC that the settings do not use and a volume that is too low are set right. "Try again" tries the next way, or shows more help.
+
+**At the end** it names what does not work yet, and asks whether to keep what it found. If all works, the next start is a normal one.
+If not, it can run again next time: switch off, look at the wires that `WIRING-REPORT.txt` names, and start again. The settings
+as they were are kept in `minidexed.before.lua`.
+
+- **Nothing is rushed, and nothing is lost.** Each step waits a minute, and longer while you do something. A part that may not be there is
+  passed over sooner. If nothing at all comes from you for three steps, it stops, and the Pi plays as it is.
+- **To leave it:** Esc on a PC keyboard, `pinsafe off` on a console, or just switch the Pi off: that is always safe. The report is written as it goes. The
+  whole log is in `minidexed.log` afterwards, for whoever helps you.
+- **To begin again** while the Pi runs: `pinsafe walk` on a console.
+- **To stop it for good:** take the line out again, or set it to `false`.
+
+## The green LED
+
+The Pi's own LED says that it is alive, even if nothing else works yet:
+
+| The LED | Means |
+|---|---|
+| A quick flicker | it looks at the wiring, or something was just seen to work |
+| On and off, half a second each | it waits for you |
+| Two short blinks every two seconds | all is well |
+| 1 to 9 long blinks, then a pause | so many things are wrong: see the report |
+
+(This is while the walkthrough, `debug.pinsafe` or the demo runs. It blinks when the SD card is used, too.)
+
+## Let it only look
+
+`debug.pinsafe = true` in place of the line above only looks, and asks nothing. So does the demo (`debug.demo = true`), which plays a slow
+scale as well. What it finds is in five places, so that one of them works whatever is wrong:
 
 - **On the SD card,** in `WIRING-REPORT.txt`. Switch the Pi off after ten seconds or so, and open the file on your computer. It has
   the whole story: what is wrong, what to try, what works, and a picture of the header with what is on each pin.
@@ -28,15 +77,14 @@ that half works is told apart ("as it turns only GPIO 5 moves").
 
 Fix what is at the top first. **Switch off before you touch a wire.** When all is well, take the line out again.
 
-To look without the scale, use `debug.pinsafe = true` instead.
-
 ## What it can tell
 
 | Of | It finds |
 |---|---|
-| A display on I2C | another address than the settings', an OLED where an LCD is set up or the other way round, SDA and SCL swapped, the display on other pins, a line held to ground |
+| A display on I2C | one that the settings do not have, or have at another address; an OLED where an LCD is set up or the other way round; SDA and SCL swapped; the display on other pins; a line held to ground |
+| The I2C bus | a bus that cannot work: it is then left alone at once, so that nothing waits for it |
 | An LCD on GPIO pins | a data wire that is loose, a pin that is shorted, no power |
-| Knobs | + and GND swapped, two wires swapped, one that does not move, a switch held down, the header's pins counted in place of the GPIO numbers, a knob on pins that no setting uses |
+| Knobs | + and GND swapped, two wires swapped, one that does not move and where its wire is instead, a switch held down, the header's pins counted in place of the GPIO numbers, a knob on pins that no setting uses |
 | Buttons | wired across the wrong legs (always pressed), wired to the supply |
 | A DAC | its pins shorted, or touching each other; a DAC there that the settings do not use |
 | LEDs | a pin shorted to ground |

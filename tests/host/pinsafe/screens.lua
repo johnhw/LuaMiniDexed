@@ -82,7 +82,7 @@ return function(check, circuit, survey)
                    [13] = "knob 1", [12] = "knob 2", [16] = "knob 2", [26] = "knob 2", [14] = "serial MIDI", [15] = "serial MIDI" }
     local cfg = { display = { type = "hd44780" }, hd44780 = { i2c_address = 0x27 }, ssd1306 = {}, sound = { device = "i2s" },
       controls = { encoders = { { clock = 5, data = 6, switch = 13, turn = "menu" }, { clock = 12, data = 16, switch = 26, turn = "volume:4" } } } }
-    local r = survey.run(c.io, { used = used, elsewhere = advice.display_addresses(cfg) })
+    local r = survey.run(c.io, { used = used, elsewhere = function(found) return advice.missing(cfg, found) end })
     local moved = {}
     local list = advice.wiring { cfg = cfg, used = used, bad = {}, survey = r, moved = moved, turned = {}, pressed = {} }
     print((report.text(list, { "A report", header = header.picture(function(g)

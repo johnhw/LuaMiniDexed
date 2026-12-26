@@ -11,8 +11,9 @@
 --                                        name: they may be driven to tell a
 --                                        short from a resistor
 --                             i2c        false: GPIO 2 and 3 are not a bus
---                             elsewhere  I2C addresses to look for on other
---                                        pins, if none of them is on the bus
+--                             elsewhere  fn(found) -> I2C addresses to look for on
+--                                        other pins (what is missing), found: those
+--                                        on the bus
 --                           Returns { pins = { [gpio] = pin }, i2c = bus }
 --   survey.leave(io, result, opts)   the pins as they are to be left: those
 --                           nothing uses pulled up, so that a knob or a button
@@ -31,7 +32,11 @@
 --   linked   the other open pins that move as it is driven: a wire that
 --            touches another, or a knob whose middle pin goes nowhere
 --
--- The bus: { sda_low, scl_low: held so, for good; freed: a device held SDA
+-- A bus that cannot be right is left at once, so that no scan takes long: a line that is
+-- low, a clock held for over 0.5 ms, or more than M.MostDevices that answer.
+--
+-- The bus: { sda_low, scl_low: held so, for good; faulty: it was left (these, or
+-- too many answers); freed: a device held SDA
 -- and let go; found = { address, ... }; swapped = { address, ... }: what
 -- answers with SDA and SCL the other way round; elsewhere = { { sda =, scl =,
 -- address = }, ... } }
@@ -48,39 +53,25 @@ M.WatchUs = 3000                -- looked at for signals
 M.DriveUs = 8                   -- a pin driven (what another wire picks up by itself is gone by then)
 M.BusyChanges = 3               -- as many changes while nothing is done: busy
 M.MostElsewhere = 6             -- pins tried as another I2C bus, two by two
+M.MostDevices = 12              -- that answer on one bus: more are no devices, but a fault
 
 local First, Last = 2, 27       -- (0 and 1 are a HAT's own memory: left alone)
 
 local function has(levels, pin) return bit.band(levels, bit.lshift(1, pin)) ~= 0 end
 
--- The addresses that answer on two pins, of list (default: all a device can have)
+-- The addresses that answer on two pins, of list (default: all a device can have);
+-- and true if the bus was left as faulty (then none)
 local function scan(io, sda, scl, list)
   local found = {}
-  local function ask(address)
+  local first, last = 1, list and #list or 0x77 - 0x03 + 1
+  for i = first, last do
+    local address = list and list[i] or 0x03 + i - 1
     local answer = io.probe(sda, scl, address)
-    if answer == 1 then found[#found + 1] = address end
     io.kick()
-    return answer >= 0
+    if answer == 1 then found[#found + 1] = address end
+    if answer < 0 or #found > M.MostDevices then return {}, true end
   end
-  if list then
-    for _, address in ipairs(list) do
-      if not ask(address) then break end
-    end
-  else
-    for address = 0x03, 0x77 do
-      if not ask(address) then break end
-    end
-  end
-  return found
-end
-
-local function holds(found, wanted)
-  for _, a in ipairs(found) do
-    for _, w in ipairs(wanted) do
-      if a == w then return true end
-    end
-  end
-  return false
+  return found, false
 end
 
 -- The I2C bus on GPIO 2 and 3, which the Pi pulls up by resistors of its own
@@ -90,12 +81,13 @@ local function look_at_i2c(io, opts, pins)
   local was = io.recover()
   bus.sda_low, bus.scl_low = bit.band(was, 4) ~= 0, bit.band(was, 8) ~= 0
   bus.freed = bit.band(was, 1) ~= 0 and not bus.sda_low and not bus.scl_low
-  if not bus.sda_low and not bus.scl_low then
-    bus.found = scan(io, 2, 3)
-    if #bus.found == 0 then bus.swapped = scan(io, 3, 2) end
+  bus.faulty = bus.sda_low or bus.scl_low
+  if not bus.faulty then
+    bus.found, bus.faulty = scan(io, 2, 3)
+    if #bus.found == 0 and not bus.faulty then bus.swapped = scan(io, 3, 2) end
   end
-  if opts.elsewhere and #opts.elsewhere > 0 and not holds(bus.found, opts.elsewhere)
-     and #bus.swapped == 0 then
+  local missing = opts.elsewhere and #bus.swapped == 0 and opts.elsewhere(bus.found) or {}
+  if #missing > 0 then
     -- a display's or a DAC's lines are pulled up by its own resistors. (Tried
     -- low first: one tied to the supply must not be pulled down over and over)
     local lines = {}
@@ -110,7 +102,7 @@ local function look_at_i2c(io, opts, pins)
     for _, sda in ipairs(lines) do
       for _, scl in ipairs(lines) do
         if sda ~= scl then
-          for _, address in ipairs(scan(io, sda, scl, opts.elsewhere)) do
+          for _, address in ipairs((scan(io, sda, scl, missing))) do
             bus.elsewhere[#bus.elsewhere + 1] = { sda = sda, scl = scl, address = address }
           end
         end

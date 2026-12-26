@@ -373,6 +373,9 @@ local function controls_pins(c, warnings)
             :format(setting, i, f[1], pin, used[pin])
           free = false
           break
+        elseif pin and M.pins_bad[pin] then     -- (M.leave_out: its word on it was given)
+          free = false
+          break
         end
       end
       if free then
@@ -613,9 +616,9 @@ end
 
 -- Runs a settings file. Returns its table, or nil and an error message
 -- (nil, nil if there is no such file), the file's text, and what it wrote
--- that is lost (warnings).
-local function run(path, platform)
-  local text = datafile.read(path)
+-- that is lost (warnings). text: in place of the file's
+local function run(path, platform, text)
+  text = text or datafile.read(path)
   if not text then return nil, nil end
   local pf = {}
   for k, v in pairs(platform or {}) do pf[k] = v end
@@ -978,6 +981,7 @@ end
 
 -- Whether the wiring is looked at for its owner (pinsafe.lua), by settings c
 function M.pinsafe_on(c)
+  if c.debug.walkthrough then return true end           -- (it begins with that)
   if c.debug.pinsafe ~= nil then return c.debug.pinsafe end
   return c.debug.demo
 end
@@ -1202,6 +1206,11 @@ end
 --   config.get(path)          the value in config.current
 --   config.default(path)      the default the schema gives (a copy)
 --   config.given(path)        what the settings file gives (a copy)
+--   config.asked(path)        what is asked for now (a copy), whatever has its place
+--   config.leave_out(pins, why)   what is on these pins left out until the next start, or
+--                             (why nil) there again
+--   config.append(changes, comment)   { [path] = value } written at the end of the
+--                             settings file, checked first: true, or nil and why
 --   config.changes()          { [path] = value } of the settings set since
 --                             the file was read (checkpoint.lua keeps
 --                             them), without what the scripts set
@@ -1285,6 +1294,54 @@ function M.given(path)
   return copy(given(M.loaded, path))
 end
 
+-- A setting as it is asked for now (a copy), whatever has taken its place
+function M.asked(path)
+  return copy(given(M.current, path))
+end
+
+-- changes, { [path] = value }, written at the end of the settings file, each on a line
+-- (the last one of a setting stands); the file as it was is kept beside it (M.Before).
+-- The new text is run and checked first, and not written if it brings a warning that the
+-- old one had not: true, or nil and why not
+M.Before = "SD:/minidexed.before.lua"
+function M.append(changes, comment)
+  local text, why = datafile.read(M.File)
+  if not text then return nil, why or M.File .. " is not there" end
+  local paths, lines = {}, { "", "-- " .. comment }
+  for path in pairs(changes) do paths[#paths + 1] = path end
+  table.sort(paths)
+  for _, path in ipairs(paths) do
+    local v = changes[path]
+    lines[#lines + 1] = ("%s = %s"):format(path, type(v) == "table" and datafile.serialize(v) or datafile.value_text(v))
+  end
+  local new = text:gsub("%s*$", "\n") .. table.concat(lines, "\n") .. "\n"
+  local root, err = run(M.File, platform_now, new)
+  if not root then return nil, "the settings file cannot be added to: " .. tostring(err) end
+  local warnings, before, known = {}, {}, {}
+  local bad = M.pins_bad
+  M.pins_bad = {}                       -- (what is left out now is there at the next start)
+  local c = resolve(root, platform_now, warnings)
+  resolve(run(M.File, platform_now, text) or {}, platform_now, before)
+  M.pins_bad = bad
+  for _, w in ipairs(before) do known[w] = true end
+  local wrong
+  for _, w in ipairs(warnings) do wrong = wrong or not known[w] and w end       -- (two on one pin, say)
+  for _, path in ipairs(paths) do
+    if not wrong and not same(given(c, path), changes[path]) then wrong = path .. ": cannot be set at the end of the settings file" end
+  end
+  controls_pins(M.current, {})          -- (pins_used is the last resolved settings': these)
+  if wrong then return nil, wrong end
+  local ok
+  ok, why = datafile.write(M.Before, text)
+  if ok then ok, why = datafile.write(M.File, new) end
+  if not ok then return nil, why end
+  for _, path in ipairs(paths) do       -- (the file has them now)
+    if yielding[path] then asked[M.loaded][path] = copy(changes[path]) end
+    set(M.loaded, path, copy(changes[path]))
+  end
+  return true
+end
+
 -- A setting's default (a copy), as the schema has it
 function M.default(path)
   local s = schema_row(path)
@@ -1340,6 +1397,13 @@ local function put(path, v)
     if other ~= path then changed(other) end
   end
   return applied
+end
+
+-- What uses these pins (a control, an LED) is left out until the next start: why says so;
+-- nil: not any more
+function M.leave_out(pins, why)
+  for _, pin in ipairs(pins) do M.pins_bad[pin] = why end
+  for _, path in ipairs(yield_again()) do changed(path) end
 end
 
 local function before_scripts(node)

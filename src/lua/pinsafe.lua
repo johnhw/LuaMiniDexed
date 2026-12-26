@@ -13,6 +13,8 @@
 --   pinsafe.findings()      the findings now (pinsafe/advice.lua says what one is)
 --   pinsafe.report()        the report as text
 --   pinsafe.show()          the page on the HDMI screen, or away again
+--   pinsafe.walk()          the walkthrough, now (pinsafe/guide.lua): with the setting
+--                           debug.walkthrough it begins by itself once the Pi is up
 --
 -- Where it says so:
 --   * SD:/WIRING-REPORT.txt (M.File), written again when something changes;
@@ -22,7 +24,8 @@
 --   * the LCD or OLED: a few words on each, in turn, until a control is used, and
 --     again when none is for a while;
 --   * the HDMI screen: a page over the dashboard (pinsafe/page.lua);
---   * the console command pinsafe, and the action wiring (the page).
+--   * the console command pinsafe, and the action wiring (the page);
+--   * the Pi's own green LED, for someone with nothing else that works (pinsafe/blink.lua).
 --
 -- What it does by itself, until the next start, never in the settings file: a
 -- display that answers at another address, or is of the other kind, is used (its
@@ -42,6 +45,7 @@ local pinguard = require "pinguard"
 local header = require "pinsafe.header"
 local survey = require "pinsafe.survey"
 local advice = require "pinsafe.advice"
+local blink = require "pinsafe.blink"
 -- The rest is required by M.start: config.load runs M.survey before it is there.
 
 local M = {}
@@ -57,6 +61,8 @@ M.Rounds = 10                   -- times it shows them all
 M.ScreenMs = 120000             -- the HDMI page goes when nothing changed for so long,
 M.WellMs = 20000                -- or for this, if nothing is wrong
 M.UsbSeconds = 8                -- a USB keyboard is there by then
+M.BlinkMs = 40                  -- the green LED looked after so often
+M.WalkSeconds = 4               -- the walkthrough begins so long after the start, at the earliest
 
 local result                    -- survey.run's
 local opts                      -- what it was run with
@@ -68,14 +74,20 @@ local serial_console            -- the log has GPIO 14 and 15
 function M.survey(cfg)
   if not pinguard.on() then return end
   serial_console = native.md_device_present("ttyS1") ~= 0       -- (only the log has it yet)
-  opts = { used = {}, skip = {}, elsewhere = advice.display_addresses(cfg) }
+  opts = { used = {}, skip = {}, elsewhere = function(found) return advice.missing(cfg, found) end }
   for pin, whose in pairs(config.pins_used) do opts.used[pin] = whose end
   if serial_console then opts.skip[14], opts.skip[15] = "the serial console", "the serial console" end
   for pin, why in pairs(config.pins_bad) do opts.skip[pin] = why end
   -- (GPIO 2 and 3 are a bus unless a button or a knob is on them)
   opts.i2c = (opts.used[2] or "I2C") == "I2C" and (opts.used[3] or "I2C") == "I2C"
-  result = survey.run(pinguard.io, opts)
-  survey.leave(pinguard.io, result, opts)
+  -- (the green LED flickers meanwhile: the Pi is alive)
+  local io = setmetatable({}, { __index = pinguard.io })
+  function io.kick()
+    native.md_act_led(blink.lit("look", tonumber(native.md_clock_us()) / 1000) and 1 or 0)
+    pinguard.io.kick()
+  end
+  result = survey.run(io, opts)
+  survey.leave(io, result, opts)
 end
 
 ---------------------------------------------------------------------------
@@ -86,7 +98,10 @@ local net, ui, menu, sched, hooks, fault, hardware, screen, card, performance, d
 local log
 
 local watching                  -- watch.new's
-local taken                     -- the encoder slot given to a knob found
+local taken = {}                -- [slot] = the knob found elsewhere that it was given
+local guide                     -- pinsafe/guide.lua, once the walkthrough is wanted
+local walk_wanted = false       -- it is to begin
+M.kept = {}                     -- [path] = true: the settings changed here, that a user may want to keep
 local led_pins = {}             -- the LEDs' pins as the settings file has them
 local wifi_file, board, monitor -- read once
 local power_low, power_at = false, 0
@@ -154,14 +169,14 @@ local function wiring_facts()
     if ui.encoder_turns(slot) > 0 then turned[slot] = true end
   end
   for pin in pairs(watching.pressed) do pressed[pin] = true end
-  local knob = watching.knob
-  if knob then knob.taken = taken end
+  local knob
+  for _, k in ipairs(watching.knobs) do if not k.slot then knob = knob or k end end
   local serial
   if native.md_serial_received(words, words + 1) ~= 0 then serial = { bytes = words[0], errors = words[1] } end
   -- (as the settings file has it: what is used in its place until the next start
   -- is still to be put right)
   return { cfg = config.loaded, used = config.pins_used, bad = config.pins_bad, survey = result, moved = watching.moved,
-           turned = turned, pressed = pressed, knob = knob, serial = serial, dac = hardware.dac() == true, led_pins = led_pins }
+           turned = turned, pressed = pressed, knob = knob, taken = taken, serial = serial, dac = hardware.dac() == true, led_pins = led_pins }
 end
 
 local function add_all(list, more)
@@ -232,7 +247,7 @@ local function about()
     ("%s, MiniDexed %s."):format(board and board.name or "A Pi", ok and b.describe or "?"),
     summary .. ".",
     "Start at the top. Switch the Pi off before you touch a wire, then start it again: this is written anew.",
-    header = picture(),
+    header = picture(), tried = guide and guide.report(),
     foot = { "", "It is written while the demo is on (debug.demo in minidexed.lua), or debug.pinsafe = true. When all is well,",
       "take that out: the start is a little quicker. This file can be deleted at any time. How to wire what:",
       "docs/wiring.md in the release." } }
@@ -243,7 +258,7 @@ function M.report() return report.text(M.findings(), about()) end
 ---------------------------------------------------------------------------
 -- Shown
 
-local task, slow_task
+local task, sign_task
 local shown_as = {}             -- [id] = level .. text: what was said of each
 local last_change = 0
 local written_at, unwritten, writing = -math.huge, false, false
@@ -274,7 +289,7 @@ local function tell(findings)
       elseif f.level ~= "info" or not was then
         log("%s%s", f.level == "check" and "to try: " or f.level == "ok" and "works: " or "", line)
       end
-      if was and f.level == "ok" then menu.message(f.area, "", f.short or f.text, M.PageMs, true) end
+      if was and f.level == "ok" and not (guide and guide.running()) then menu.message(f.area, "", f.short or f.text, M.PageMs, true) end
     end
   end
   for id in pairs(shown_as) do
@@ -307,38 +322,159 @@ end
 -- A knob on pins nothing uses, and one in the settings that nothing came from: that
 -- one is there, until the next start
 local function take_knob()
-  local k = watching.knob
-  if not k or (taken and (not k[3] or k.given)) then return end
-  local list = require("util").copy(config.current.controls.encoders or {})
-  local slot = taken
+  local k
+  for _, one in ipairs(watching.knobs) do
+    if not one.slot or (one[3] and not one.given) then k = k or one end
+  end
+  if not k then return end
+  local list = config.asked("controls.encoders")
+  -- (on a slot's own pins, by the settings file: this is that one, and the knob that was
+  -- found first, and taken for it, is another)
+  for own, e in ipairs(config.given("controls.encoders") or {}) do
+    local first = taken[own]
+    if first and first ~= k and not (guide and guide.tried(own)) and (e.clock == k[1] and e.data == k[2] or e.clock == k[2] and e.data == k[1]) then
+      for i, x in ipairs(list) do
+        if i ~= own and not taken[i] and ui.encoder_count(i) == 0 then
+          list[i] = watch.rewired(x, { clock = list[own].clock, data = list[own].data, switch = first[3] })
+          list[own] = watch.rewired(list[own], { clock = e.clock, data = e.data, switch = e.switch })
+          if config.set("controls.encoders", list) then
+            first.slot, taken[i], taken[own], k.slot = i, first, nil, own
+            watching:use(spares())
+          end
+          return
+        end
+      end
+    end
+  end
+  local slot, asked = k.slot, guide and guide.slot()
+  if not slot and asked and not taken[asked] and ui.encoder_count(asked) == 0 then slot = asked end
   for i, e in ipairs(list) do
-    if not slot and ui.encoder_count(i) == 0 and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then slot = i end
+    if not slot and not taken[i] and ui.encoder_count(i) == 0 and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then slot = i end
   end
   if not slot then return end
-  list[slot].clock, list[slot].data = k[1], k[2]
-  if k[3] then list[slot].switch, k.given = k[3], true end
+  -- (its two once: the walkthrough may have changed them round since)
+  list[slot] = watch.rewired(list[slot], { clock = not k.slot and k[1] or nil, data = not k.slot and k[2] or nil, switch = k[3] })
+  k.given = k[3] ~= nil
   local ok, why = config.set("controls.encoders", list)
   if not ok then log.warn("%s", tostring(why)) return end
-  taken = slot
+  k.slot, taken[slot], M.kept["controls.encoders"] = slot, k, true
   watching:use(spares())
+end
+
+-- What the walkthrough works with here
+local Shared = {
+  kept = M.kept,
+  result = function() return result end,
+  watching = function() return watching end,
+  findings = function() return M.findings() end,
+  picture = function() return picture() end,
+  report_lines = function(changes) return report.settings(changes) end,
+  serial_console = function() return serial_console or native.md_serial_received(words, words + 1) == 0 end,
+  serial_errors = function()
+    return native.md_serial_received(words, words + 1) ~= 0 and tonumber(words[1]) or nil
+  end,
+  changed = function() unwritten = true end,
+  rewired = function() watching:use(spares()) end,
+  opening = function() if page then page.close() end end,
+  ended = function() unwritten, last_change, page_wanted = true, sched.now(), false end,
+}
+
+-- The walkthrough, once the start-up is over and USB is up (and, with nothing but the
+-- network to read it on, once someone is there)
+local function begin_walk(now)
+  if now - started_at < M.WalkSeconds * 1e6 or not require("main").settled then return end
+  if native.md_usb_started() == 0 or performance.busy() then return end
+  guide = guide or require "pinsafe.guide"
+  local ok, why = guide.start(Shared)
+  if ok == nil then return end          -- (not yet)
+  walk_wanted = false
+  if not ok then log.warn("no walkthrough: %s", why) end
+end
+
+function M.walk()
+  if not result then
+    return nil, "the wiring was not looked at as the Pi started: put debug.walkthrough = true in minidexed.lua, and restart it"
+  end
+  if not task then M.start(config.current) end
+  if not (guide and guide.running()) then walk_wanted = true end
+  return true
+end
+
+-- The green LED: what goes on, for someone who sees nothing else
+local lit
+local function sign()
+  local now = sched.now() / 1000
+  local s = guide and guide.sign()
+  local n = 0
+  if not s then
+    for _, as in pairs(shown_as) do if as:find("^bad") then n = n + 1 end end
+    s = n > 0 and "wrong" or "well"
+  end
+  local on = blink.lit(s, now, n)
+  if on or on ~= lit then               -- (the SD card's driver puts it out)
+    lit = on
+    native.md_act_led(on and 1 or 0)
+  end
+end
+
+-- One wire of a knob in another hole: used there as well (while the walkthrough runs, it
+-- does so itself, and says so as it goes)
+local wire_base = {}            -- [slot] = the pins' changes as its wires were last taken
+local function take_wire()
+  if guide and guide.running() then wire_base = {} return end
+  local list = config.asked("controls.encoders") or {}
+  for slot, e in ipairs(list) do
+    local base = wire_base[slot]
+    if not base then
+      base = {}
+      for g = 0, 27 do base[g] = watching.moved[g] end
+      wire_base[slot] = base
+    end
+    if ui.encoder_turns(slot) == 0 then
+      local spare = {}
+      for g in pairs(watching.spare) do spare[#spare + 1] = g end
+      for o, x in ipairs(list) do
+        if o ~= slot and ui.encoder_turns(o) == 0 then
+          for _, g in ipairs { x.clock, x.data, x.switch } do spare[#spare + 1] = g end
+        end
+      end
+      local fields = watch.misfit(e, function(g) return watching.moved[g] - base[g] end, spare)
+      if fields then
+        local new = watch.take(list, slot, fields)
+        if config.set("controls.encoders", new) then
+          M.kept["controls.encoders"] = true
+          for o, x in ipairs(new) do
+            if x.clock ~= list[o].clock or x.data ~= list[o].data or x.switch ~= list[o].switch then
+              taken[o] = { x.clock, x.data, x.switch }
+            end
+          end
+          watching:use(spares())
+        end
+        wire_base = {}
+        return
+      end
+    end
+  end
 end
 
 local function look()
   local now = sched.now()
-  if result then take_knob() end
+  if result then take_knob() take_wire() end
   local findings = M.findings()
   if tell(findings) then
     last_change, unwritten = now, true
     pages, rounds = report.pages(findings, display.columns()), 0
     if page_at > #pages then page_at = 0 end
-    if page_wanted and screen.size() > 0 then
+    if page_wanted and not (guide and guide.running()) then
       local ok, why = page.show(findings, (report.summary(findings)), picture())
       if not ok then page_wanted = false log("the HDMI page: %s", tostring(why)) end
     end
   end
   write_report(now)
-  next_page(now)
-  if page_wanted then
+  if walk_wanted then begin_walk(now) end
+  local walking = guide and guide.running()
+  if not walking then next_page(now) end
+  if page_wanted and not walking then
     local by = report.sorted(findings)
     if not page.shown() then page_wanted = false        -- (closed at the keyboard)
     elseif now - last_change >= (#by.bad + #by.check > 0 and M.ScreenMs or M.WellMs) * 1000 then
@@ -346,7 +482,8 @@ local function look()
       page.close()
     end
   end
-  if now - last_change >= M.WatchMs * 1000 and not unwritten and not writing then
+  if walking then last_change = now end
+  if now - last_change >= M.WatchMs * 1000 and not walk_wanted and not unwritten and not writing then
     log("nothing has changed for a while: no longer watched")
     M.stop()
   end
@@ -372,8 +509,12 @@ end
 
 function M.stop()
   if not task then return end
+  if guide and guide.running() then guide.stop("ended") end
+  walk_wanted = false
   task:cancel()
-  task = nil
+  sign_task:cancel()
+  task, sign_task = nil, nil
+  native.md_act_led(0)
   hooks.off("tick", "pinsafe", false)
   hooks.off("ui.input", "pinsafe", false)
   if page_wanted then page_wanted = false page.close() end
@@ -410,9 +551,10 @@ function M.start(cfg)
   if result then
     watching = watch.new({}, {}, pinguard.io.levels())
     watching:use(spares())
+    for g in pairs(watching.spare) do pinguard.io.pull(g, 1) end        -- (so that a knob or a button there is seen)
     hooks.on("tick", watch_pins, { name = "pinsafe", owner = false })
   else
-    watching = { moved = {}, pressed = {}, spare = {} }
+    watching = { moved = {}, pressed = {}, spare = {}, knobs = {} }
   end
   hooks.on("ui.input", used_control, { name = "pinsafe", owner = false, order = -1500 })
   if screen.size() > 0 then
@@ -425,7 +567,7 @@ function M.start(cfg)
   for _, f in ipairs(result and advice.wiring(wiring_facts()) or {}) do
     if f.id == "display" and f.use then
       for _, path in ipairs { "display.type", "hd44780.i2c_address", "ssd1306.i2c_address" } do
-        if f.use[path] then config.set(path, f.use[path]) end
+        if f.use[path] then config.set(path, f.use[path]) M.kept[path] = true end
       end
       log("%s: used so until the next start", f.text)
     end
@@ -434,16 +576,24 @@ function M.start(cfg)
   require("console").add("pinsafe", function(args)
     local what = args[1]
     if what == "off" then M.stop() log("off") return end
+    if what == "walk" then
+      local ok, why = M.walk()
+      return ok or nil, why
+    end
     if what == "page" then
       local ok, why = M.show()
       return ok or nil, why
     end
-    if what then return nil, "usage: pinsafe [page|off]" end
+    if what then return nil, "usage: pinsafe [walk|page|off]" end
     for _, l in ipairs(report.lines(M.findings())) do log("%s%s", l[1] == "info" and "" or l[1]:upper() .. " ", l[2]) end
-  end, "[page|off]", "the wiring's faults and what to do; page: on the HDMI screen; off: no more watched")
+  end, "[walk|page|off]", "the wiring's faults and what to do; walk: each part tried with you; page: on the HDMI screen; "
+     .. "off: no more watched")
 
+  walk_wanted = cfg.debug.walkthrough and result ~= nil
   task = sched.every(M.LookMs, look)
   task.keep = true
+  sign_task = sched.every(M.BlinkMs, sign)
+  sign_task.keep = true
 end
 
 return M

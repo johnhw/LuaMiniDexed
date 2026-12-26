@@ -91,6 +91,23 @@ Save it in `lua/scripts/` on the card and it runs from the next start, or send i
 
 No DAC? Set `sound.device = "pwm"` (the headphone jack) or `"hdmi"` in `minidexed.lua` on the card.
 
+### Built your own hardware? Let it check itself
+
+**Recommended for every new build** with a display, knobs, buttons, LEDs, a DAC or a MIDI socket. It finds wrong wires, says which ones, and corrects what it can.
+
+1. Put the card in your computer and open `minidexed.lua` in a plain text editor, such as Notepad.
+2. Add **one** of these lines at the very end, and save:
+
+   ```lua
+   debug.walkthrough = true   -- tries each part with you, step by step (start with this one)
+   debug.pinsafe = true       -- only looks at the wiring, and writes a report
+   ```
+3. Put the card back and switch the Pi on. Follow what the monitor or the small display says: turn this, press that, is this LED lit? Three answers are all you need: **Y** yes, **N** try again, **D** switch it off for now.
+4. At the end, let it keep what it found. The next start is then a normal one.
+
+- **Nothing to read it on?** The Pi's green LED shows that it is alive: a slow blink means that it waits for you, two quick blinks that all is well, and counted long blinks that so many things are wrong. Then switch off, and read `WIRING-REPORT.txt` on the card.
+- You can switch off at any time: nothing breaks. [Wiring](docs/wiring.md) has the rest.
+
 The **[Quick start](docs/quickstart.md)** has all this step by step, with the menus, other hardware, adding voices, and what to do if there is no sound.
 
 ## Documentation

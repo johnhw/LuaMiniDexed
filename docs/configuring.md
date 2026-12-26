@@ -1425,6 +1425,7 @@ These settings set how the system recovers when something goes wrong:
 | `controls.guard` | Bad wiring kept from doing harm ([Wiring](wiring.md#the-protection-that-is-always-on)); `false`: no pin is looked at, and nothing switched off |
 | `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`), and look for wiring faults (`debug.pinsafe`) |
 | `debug.pinsafe` | `true`: at boot, look for faults in the wiring, the network, HDMI and the power, and say what to do ([Wiring](wiring.md)); `false`: don't, even with the demo; not set: with the demo |
+| `debug.walkthrough` | `true`: for new hardware: that, and then each part tried with you, step by step ([Wiring](wiring.md#let-it-try-each-part-with-you)). It can turn itself off at the end |
 | `lua.scripts` | `false`: don't load user scripts at boot |
 | `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, the performance asked for, and [values asked for and set by name](using_lua.md#asking-the-synth-over-midi) ([`tools/lua-sysex.py`](../tools/lua-sysex.py), the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |

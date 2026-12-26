@@ -19,7 +19,7 @@ end
 -- The pins the release's wiring uses
 local Used = { [5] = "clock", [6] = "data", [13] = "switch", [12] = "clock 2", [16] = "data 2", [26] = "switch 2",
                [18] = "BCK", [19] = "LCK", [21] = "DIN", [14] = "MIDI out", [15] = "MIDI in", [20] = "I2S" }
-local LCDs = { 0x27, 0x3C, 0x3F }
+local function LCDs(found) return #found == 0 and { 0x27, 0x3C, 0x3F } or {} end
 
 local function run(c, opts)
   opts = opts or {}
@@ -36,6 +36,7 @@ for _, threshold in ipairs { 0.9, 1.3, 1.6, 1.9 } do            -- (a Pi's is an
   local at = (" (threshold %.1f V)"):format(threshold)
   local function new() return circuit.new { threshold = threshold } end
 
+  local c
   local r = run(new())
   for pin = 4, 27 do
     check("nothing wired: GPIO " .. pin .. at, r.pins[pin].state, "open")
@@ -100,6 +101,16 @@ for _, threshold in ipairs { 0.9, 1.3, 1.6, 1.9 } do            -- (a Pi's is an
   check("I2C: SDA shorted" .. at, r.i2c.sda_low and not r.i2c.scl_low and not r.i2c.freed, true)
   r = run(new():wire(3, "ground", 0))
   check("I2C: SCL shorted" .. at, r.i2c.scl_low, true)
+  c = new()
+  c.everything = true
+  r = run(c)
+  check("I2C: every address answers: left as faulty" .. at, r.i2c.faulty and #r.i2c.found == 0, true)
+  check("I2C: every address answers: at once" .. at, c.probes <= 20, true)
+  c = new()
+  c.held_after = 5
+  r = run(c)
+  check("I2C: the clock held: left as faulty" .. at, r.i2c.faulty, true)
+  check("I2C: the clock held: at once" .. at, c.probes <= 20, true)
   r = run(new(), { skip = { [14] = "the console", [15] = "the console" } })
   check("skipped" .. at, r.pins[14].state .. ": " .. r.pins[14].why, "skipped: the console")
 end
@@ -111,9 +122,8 @@ do
   check("a supply's wires are no bus", c.driven_against > 0, true)
 end
 
-for _, part in ipairs { "advice", "wifi", "screens" } do
-  local f = io.open(repo .. "/tests/host/pinsafe/" .. part .. ".lua")
-  if f then f:close() require(part)(check, circuit, survey, run) end
+for _, part in ipairs { "advice", "wifi", "screens", "walkthrough" } do
+  require(part)(check, circuit, survey, run)
 end
 
 print(("%d checks, %d failed"):format(count, failed))

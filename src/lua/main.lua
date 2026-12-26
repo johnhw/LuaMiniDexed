@@ -270,7 +270,8 @@ M.boot = {
     console.start()
   end },
   { "demo", function(cfg)               -- debug.demo: a scale until a note on
-    if cfg.debug.demo then
+    -- (the walkthrough plays it itself, when it asks if it is heard)
+    if cfg.debug.demo and not cfg.debug.walkthrough then
       require("demo").start()
     end
   end },

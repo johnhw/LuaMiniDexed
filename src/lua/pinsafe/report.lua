@@ -3,7 +3,8 @@
 --
 --   report.sorted(findings)     { bad = { ... }, check = , ok = , info = }
 --   report.text(findings, about)   the whole report. about: { title lines ... ,
---                               header = the header's picture, a list of lines }
+--                               header = the header's picture, tried = how the walkthrough
+--                               went, foot: each a list of lines }
 --   report.lines(findings)      the log's: { { level, text }, ... }; what is
 --                               private is left out of it
 --   report.settings(use)        a finding's settings as lines for minidexed.lua
@@ -12,6 +13,7 @@
 --   report.pages(findings, width)   a small display's: { { area, count, text }, ... },
 --                               each text at most width characters
 
+local datafile = require "datafile"
 local util = require "util"
 
 local M = {}
@@ -31,6 +33,7 @@ function M.settings(use)
   for _, path in ipairs(paths) do
     local v = use[path]
     if type(v) == "string" then v = ("%q"):format(v)
+    elseif type(v) == "table" then v = datafile.serialize(v):gsub("%s*\n%s*", " ")
     elseif path:find("address$") then v = ("0x%02X"):format(v) end
     lines[#lines + 1] = ("%s = %s"):format(path, tostring(v))
   end
@@ -82,6 +85,15 @@ function M.text(findings, about)
       if numbered then out[#out + 1] = "" end
     end
     if numbered then out[#out] = nil end
+  end
+  if about.tried and #about.tried > 0 then
+    out[#out + 1] = ""
+    out[#out + 1] = "TRIED WITH YOU (the walkthrough)"
+    out[#out + 1] = "--------------------------------"
+    for _, line in ipairs(about.tried) do
+      local indent = line:match("^ *")
+      if indent ~= "" then out[#out + 1] = "      " .. line else paragraph(out, "  - ", "    ", line) end
+    end
   end
   part("WRONG", by.bad, true)
   part("TO TRY, OR TO LOOK AT", by.check, true)

@@ -32,7 +32,7 @@ return function(check, circuit, survey)
   -- The findings on circuit c, after hands(c, w) moved something
   local function found(c, change, more, hands)
     local cfg, used = settings(change)
-    local opts = { used = used, elsewhere = advice.display_addresses(cfg) }
+    local opts = { used = used, elsewhere = function(found) return advice.missing(cfg, found) end }
     local r = survey.run(c.io, opts)
     survey.leave(c.io, r, opts)
     for p, whose in pairs(used) do if whose:find("^controls") then c.io.pull(p, 1) end end
@@ -43,7 +43,7 @@ return function(check, circuit, survey)
     end
     local w = watch.new(spare, controls, c.io.levels())
     if hands then hands(c, w) end
-    local facts = { cfg = cfg, used = used, bad = {}, survey = r, moved = w.moved, turned = {}, pressed = w.pressed, knob = w.knob }
+    local facts = { cfg = cfg, used = used, bad = {}, survey = r, moved = w.moved, turned = {}, pressed = w.pressed, knob = w.knobs[1] }
     for k, v in pairs(more or {}) do facts[k] = v end
     local by_id = {}
     for _, f in ipairs(advice.wiring(facts)) do
@@ -122,6 +122,13 @@ return function(check, circuit, survey)
   f = found(new():wire(2, "ground", 0):device(2, 3, 0x27))
   is("SDA to ground", f, "i2c", "bad", "SDA is held low")
   check("SDA to ground: nothing more of the display", f.display, nil)
+  local function none(c) c.display.type = "none" end
+  is("no display set, one on other pins", found(new():device(17, 27, 0x27), none), "display", "bad", "its SDA is on GPIO 17")
+  is("no display set, one swapped", found(new():device(3, 2, 0x3C), none), "display", "bad", "the wrong way round")
+  is("a DAC's I2C on other pins", found(new():device(2, 3, 0x27):device(17, 27, 0x4C)), "dac wires", "check", "GPIO 17")
+  local noisy = new()
+  noisy.everything = true
+  is("a bus that cannot be right", found(noisy), "i2c", "bad", "does not work")
   is("a DAC and other devices", found(right(new()):device(2, 3, 0x4C, { pulls = false })), "dac", "ok", "PCM512x")
   f = found(new():device(2, 3, 0x4D), function(c) c.sound.device = "pwm" end)
   is("a DAC not used", f, "dac", "check", "the sound goes to pwm")
@@ -143,6 +150,8 @@ return function(check, circuit, survey)
   is("turned and pressed", found(right(new()), nil, { turned = { true }, pressed = { [13] = true } }), "knob 1", "ok", "its switch works")
   is("only one wire moves", found(new(), nil, nil, function(c, w) turn(c, w, 5, nil, 6) end), "knob 1", "bad",
     "only GPIO 5 (pin 29) moves")
+  is("only one wire in its hole", found(new(), nil, nil, function(c, w) turn(c, w, 5, 9, 6) end), "knob 1", "bad",
+    "Move the wire on GPIO 9 (pin 21) to GPIO 6 (pin 31)")
   is("data and switch swapped, turned", found(new(), nil, nil, function(c, w) turn(c, w, 5, 13, 6) end), "knob 1", "bad",
     "two of its wires are swapped")
 
@@ -154,15 +163,16 @@ return function(check, circuit, survey)
   -- a knob on pins that nothing uses
   local w
   f, _, w = found(new(), nil, nil, function(c, w) press(c, w, 24, turn(c, w, 22, 23, 5)) end)
-  check("a knob elsewhere: its pins", w.knob and table.concat(w.knob, " "), "22 23 24")
+  check("a knob elsewhere: its pins", w.knobs[1] and table.concat(w.knobs[1], " "), "22 23 24")
   is("a knob elsewhere", f, "new knob", "check", "clock = 22, data = 23, switch = 24")
-  w.knob.taken = 1
-  f = found(new(), nil, { knob = w.knob })
+  f = found(new(), nil, { taken = { w.knobs[1] } })
   is("a knob elsewhere, taken for knob 1", f, "knob 1", "bad", "clock = 22, data = 23, switch = 24")
   _, _, w = found(new(), nil, nil, function(c, w) press(c, w, 22, 1e6) press(c, w, 23, 3e6) press(c, w, 22, 6e6) end)
-  check("two buttons are no knob", w.knob, nil)
+  check("two buttons are no knob", #w.knobs, 0)
+  _, _, w = found(new(), nil, nil, function(c, w) press(c, w, 24, turn(c, w, 22, 23, 5)) turn(c, w, 9, 10, 5) end)
+  check("two knobs elsewhere", #w.knobs == 2 and table.concat(w.knobs[1], " ") .. ", " .. table.concat(w.knobs[2], " "), "22 23 24, 9 10")
   _, _, w = found(new(), nil, nil, function(c, w) turn(c, w, 5, 6, 10) end)
-  check("a knob where it should be is no other", w.knob, nil)
+  check("a knob where it should be is no other", #w.knobs, 0)
   check("and both wires moved", w.moved[5] > 6 and w.moved[6] > 6, true)
 
   -- buttons

@@ -20,6 +20,8 @@
 --                     been still, and up, for M.QuietMs
 --   M.StuckMs         a button down since it was set up does nothing (it has to
 --                     be let go first); after so long it is a problem
+--   M.HeldMs          one held for so long later on is logged: a pedal, or a wire that
+--                     came to touch ground (and why the menu knob's hold restarts the Pi)
 --   M.StormRetryMs    an encoder that C++ switched off, as its pins changed too
 --                     often (MD_UI_STORM), is tried again after this, then after
 --                     twice as long, M.StormTries times
@@ -47,6 +49,7 @@ local M = {}
 M.ChatterPresses, M.ChatterMs = 20, 1000
 M.QuietMs = 3000
 M.StuckMs = 10000
+M.HeldMs = 60000
 M.StormRetryMs, M.StormTries = 10000, 5
 
 local SettingsFile = config.File:match("[^/]*$")      -- (where the problems are: minidexed.lua)
@@ -66,6 +69,7 @@ local forced = {}               -- GPIO pin -> level set by M.force (tests)
 local encoders = {}             -- encoder slot -> { turn, press_turn, switch, pins }
 local moves = {}                -- encoder slot -> its detents and presses so far (M.encoder_count)
 local turns = {}                -- encoder slot -> its detents (M.encoder_turns)
+local net = {}                  -- encoder slot -> those to the right less those to the left
 local seen = {}                 -- encoder slot -> its pins ("clock,data") once a detent or its
                                 -- switch came from it (M.encoder_seen)
 local midi_channel = Disabled
@@ -285,6 +289,12 @@ function M.tick()
             .. ": held down since the start: ignored until it is let go (a wire to ground?)")
         end
       end
+      if b.last ~= 0 then
+        b.held_told = false
+      elseif not b.held_told and not b.stale and now_ms - b.down >= M.HeldMs and guarded(b) then
+        b.held_told = true
+        log.warn("%s: held down for a minute (or a wire that touches ground)", pin_text(b.pin))
+      end
       if t1 then fire(b, t1) end
       if t2 then fire(b, t2) end
       if t1 == "press" and guarded(b) then count_press(b, now_ms) end
@@ -318,6 +328,9 @@ function M.encoder_count(slot) return moves[slot] or 0 end
 
 -- How often it was turned, its presses left out
 function M.encoder_turns(slot) return turns[slot] or 0 end
+
+-- Its detents to the right less those to the left
+function M.encoder_net(slot) return net[slot] or 0 end
 
 -- A note or CC that may be a MIDI button (from midi.lua). Returns true if
 -- it is one (it then plays nothing).
@@ -353,6 +366,7 @@ local function turned(slot, steps)
   seen[slot] = e.pins
   moves[slot] = (moves[slot] or 0) + 1
   turns[slot] = (turns[slot] or 0) + 1
+  net[slot] = (net[slot] or 0) + steps
   local switch = e.switch
   if e.press_turn and switch and buttons.pressed(switch) then
     buttons.cancel(switch)      -- the press fires nothing more

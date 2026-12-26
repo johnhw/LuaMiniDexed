@@ -568,6 +568,9 @@ extern "C"
 	/* it lets go: bits 1 SDA was low, 2 SCL was; 4 SDA still is, 8 SCL is */ \
 	X (int, md_i2c_probe, (unsigned nSDA, unsigned nSCL, unsigned nAddress)) \
 	X (unsigned, md_i2c_recover, (void)) \
+	/* The Pi's own green LED (activity): 1 lit, 0 dark. The SD card's driver */ \
+	/* lights it too, while it works */ \
+	X (void, md_act_led, (int bOn)) \
 	/* The serial MIDI input since the start: its bytes, and its line errors */ \
 	/* (noise, a wrong baud rate, wired upside down); 0: there is none */ \
 	X (int, md_serial_received, (uint32_t *pBytes, uint32_t *pErrors)) \

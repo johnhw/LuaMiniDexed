@@ -391,11 +391,12 @@ tuning = {
 
 -- Debugging
 debug = {
-  log = "notice",     -- the log lines written: off (none, C++'s neither), error, warning, notice or debug
+  log = "notice",       -- the log lines written: off (none, C++'s neither), error, warning, notice or debug
   midi_dump = false,
   profile = false,
-  demo = false,       -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)
-  pinsafe = nil,      -- at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on
+  demo = false,         -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)
+  pinsafe = nil,        -- at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on
+  walkthrough = false,  -- for new hardware: at boot, after pinsafe's look at the wiring, each knob, button, MIDI input, LED, display and the sound tried with you, step by step (docs/wiring.md); it can keep what it finds in this file, and turn itself off
 }
 
 -- Module constants (the M.Name fields at the top of each module: lua-modules/ in the release), set before the start

@@ -194,6 +194,14 @@ How it goes:
   Those are "to try", never "wrong", and moving the knob settles it.
 - **What it changes** (a display's address, a knob's pins) lasts until the next start, and never goes into the settings file: the
   report has the lines to copy. Someone who fixes the wire instead must not have to undo anything.
+- **The walkthrough** (`debug.walkthrough`) comes after the survey and builds on it; `pinsafe` alone is as it was. Its rules, found by playing
+  thousands of made-up users on the host, most of them confused (26 December 2026: what they broke is in the host test `pinsafe`):
+  - **What can be seen is not asked.** An answer is needed only for what the Pi cannot sense: light, a readable display, sound.
+  - **Any part that works can answer,** as the parts that would answer are the ones being tried.
+  - **Nothing is changed on one sign.** A knob that counts backwards may only have been turned to the left: it is asked for again first.
+  - **Nothing takes effect half way.** What is switched off goes as it ends (an encoder taken out of the list would renumber the others); what is found
+    is written only at a yes, whole, after it was run and checked, with the old file kept beside it.
+  - **No way out loses anything:** a power cut, Esc and silence leave the settings file as it was, and the report says how far it came.
 - **A network's name** goes into the report and onto the displays, not into the log, which may go to a syslog server or a bug report.
   The password is in none of them.
 

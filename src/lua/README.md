@@ -142,6 +142,11 @@ edit).
 | [`pinsafe/survey`](pinsafe/survey.lua) | What is on each GPIO, found by pulling it up and down |
 | [`pinsafe/watch`](pinsafe/watch.lua) | What moves on the header as the knobs are tried |
 | [`pinsafe/advice`](pinsafe/advice.lua) | What that says of the wiring the settings expect, and what to do |
+| [`pinsafe/guide`](pinsafe/guide.lua) | The walkthrough (`debug.walkthrough`): what comes in, what is shown, what is kept |
+| [`pinsafe/steps`](pinsafe/steps.lua) | What it tries, and how it adapts: a knob, a button, MIDI, an LED, the display, the sound |
+| [`pinsafe/walk`](pinsafe/walk.lua) | Its course: one step after another, the times, the results |
+| [`pinsafe/answers`](pinsafe/answers.lua) | Yes, try again, or off: from a key, a word, a note, a button or a knob |
+| [`pinsafe/blink`](pinsafe/blink.lua) | What the Pi's green LED says |
 | [`pinsafe/wifi`](pinsafe/wifi.lua) | Mistakes in `wpa_supplicant.conf`, and how far the network came up |
 | [`pinsafe/pi`](pinsafe/pi.lua) | Which Pi it is, its power, the monitor (its EDID) |
 | [`pinsafe/report`](pinsafe/report.lua), [`pinsafe/page`](pinsafe/page.lua) | The report as text, and as a page on the HDMI screen |
