@@ -63,6 +63,7 @@ edit).
 | [`channels`](channels.lua) | MIDI channel values (1-16, omni, off), as Lua and C++ have them |
 | [`synthcore`](synthcore.lua) | One synth core, for the rest: its description made into what the host asks of any core |
 | [`cores`](cores.lua) | The synth cores in the kernel, which of them each TG plays, and their functions put together |
+| [`notemod`](notemod.lua) | The rows of a voice that move each note by itself: envelopes, LFOs, routes |
 | [`corespec`](corespec.lua) | What a core's description may say, and what a voice is by it |
 | [`library`](library.lua) | The library of voices: files of any name, folders and zips, found by name and played |
 | [`prepare`](prepare.lua) | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |

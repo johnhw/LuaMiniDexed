@@ -24,13 +24,13 @@ if [ -n "$RENDER" ]; then
 	"$LUAJIT" - "$("$OUT/sid-test" names)" <<'LUA' | "$OUT/sid-test" render | {
 	package.path = "lua/?.lua;cores/sid/lua/?.lua;" .. package.path
 	local spec, S = require "sid", require "corespec"
-	local _, by = S.params(spec.voice)
+	local _, by = S.params(S.complete(spec).voice)
+	local places, count = {}, 0
+	for name in arg[1]:gmatch "%S+" do places[name], count = count, count + 1 end
 	for _, v in ipairs(spec.banks[1].voices) do
 		local voice, t = S.read_voice(spec, v, {}), {}
 		for name in arg[1]:gmatch "%S+" do
-			local x = voice.values[name]
-			if type(x) == "string" then for i, c in ipairs(by[name].row.choices) do if c == x then x = i - 1 break end end end
-			t[#t + 1] = x == nil and 0 or type(x) == "boolean" and (x and 1 or 0) or x
+			t[#t + 1] = by[name] and S.to_engine(by[name].row, voice.values[name], places) or 0	-- (the chip)
 		end
 		print((v.name:gsub(" ", "_")) .. " " .. table.concat(t, " "))
 	end

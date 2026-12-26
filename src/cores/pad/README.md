@@ -19,7 +19,7 @@ This is done ten times, for ten octaves: each table has only the harmonics that 
 twice the audio rate and brought down with a filter, so that nothing folds.
 
 A note reads its table at two places far apart, one for each side, which is the stereo. What plays then goes through a filter; the
-amplitude, the filter and the pitch each have an envelope of the note's own, and the LFO starts somewhere else for each note.
+amplitude has an envelope, and the voice's routes move the pitch, the level and the filter of each note by itself.
 
 ## Sounds from the card
 
@@ -41,8 +41,7 @@ one, and each file in it a voice: that file, with all else at its default.
 | Level, Stereo Width, Coarse, Fine, Velocity | Velocity: how much softer a soft note is |
 | Envelope | the amplitude's attack, decay, sustain and release, 1 ms to 30 s |
 | Filter | off, low (12 or 24 dB an octave), band or high; the cutoff as a key's number (60 is middle C's frequency); resonance; how far it follows the key and the velocity |
-| Filter Env, Pitch Env | the same four, and a depth in semitones, up or down |
-| LFO | to the pitch, the level and the cutoff |
+| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself: the level, coarse and fine tuning, cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
 **Changing the wave takes about half a second** on a Pi 4, most of it to see that the knob rests. Until then the old one plays, and held notes go
 over to the new one without a gap. So nothing in the Wave menu can be moved by a curve or the matrix. All else but

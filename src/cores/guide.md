@@ -84,6 +84,7 @@ Randomize see as a unit, too.
 
 | `move` | The class is given | Choose it if |
 |---|---|---|
+| `"note"` | the same, and for each note a value of its own (below) | it is what a note is: its pitch, its cutoff, its level |
 | `"audio"` | a value in each chunk, on the audio core, between the steps too | a change in every chunk is cheap and does not click |
 | `"step"` (if nothing is said) | whole steps, from the main loop, up to 200 a second | each change costs something, or steps are part of it |
 | `"no"` | only what a person sets | a change restarts something: a file, a table |
@@ -151,7 +152,33 @@ controllers = { pitch = "Vibrato", eg_bias = "Cutoff" },
 const float fVibrato = Sourced (SourcePitch), fBright = Sourced (SourceEGBias);
 ```
 
-**The modulation matrix, the macros, LFOs and curves are the host's** and move any row with `move`. Your synth needs an LFO of its own only if it is part of the voice's sound for each note.
+**The modulation matrix, the macros, LFOs and curves are the host's** and move any row with `move`, for the whole TG.
+
+## What moves each note
+
+**Write no LFO, and no envelope but the amplitude's.** The host has two of each, and eight routes, for each note of a voice. Say `move = "note"` of the rows that they may move, and take a note's values from `NoteParams`:
+
+```cpp
+class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true>	// true: each note is moved
+```
+```cpp
+const float fKey = NotePitch (i, fShared, nFrames);
+const float *p = NoteParams (i);		// this note's: p[ParamCutoff], not m_fParam[ParamCutoff]
+const float fPitch = fKey + p[ParamCoarse] + p[ParamFine] * 0.01f;
+```
+
+The voice gets menus for them, and a factory voice has a filter envelope and a vibrato by the wheel like this:
+
+```lua
+eg1 = { attack = 20, decay = 70 }, lfo1 = { rate = 5.5 },
+route1 = { source = "eg1", target = "filter.cutoff", depth = 48 },
+route2 = { source = "lfo1", by = "mod_wheel", target = "fine", depth = 40 },
+```
+
+- **Choose few targets:** pitch, cutoff, level, a width. A choice of thirty is no help. A pitch needs both a coarse one in semitones (for an envelope) and a fine one in cents (for a vibrato).
+- **What is worked out from a parameter** (a filter's coefficients) is worked out for each note then, in each block. That is right for a cutoff, and too dear for a table.
+- **It costs nothing until a voice has a route,** or nearly: [the numbers](../../notes/performance.md#the-cost-of-a-note-release-by-release). A core that does not ask for it has nothing of it, in its class, menus or files.
+- `square` does without, `pad` is the one to look at. The reference: [`api.md`](api.md#what-moves-each-note).
 
 ## What it may cost
 

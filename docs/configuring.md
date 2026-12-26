@@ -269,6 +269,28 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
 - **The patch editor** edits and plays the DX7 alone. It keeps a TG of another synth as it is, and its [live page](patch_editor.md#the-live-page) has all of
   them, as the Pi plays them.
 
+#### What moves each note
+
+The [modulation matrix](#modulation) moves a sound of a TG: every note of it alike. In a voice of the pad, the SID and the sampler **each note has envelopes and LFOs of its own** too, in the voice editor and in the voice's file. The words
+are the matrix's:
+
+```lua
+eg1 = { attack = 30, decay = 70, sustain = 20 },
+lfo1 = { rate = 5.5, fade = 40 },
+route1 = { source = "eg1", target = "filter.cutoff", depth = 48 },              -- a filter envelope, 4 octaves
+route2 = { source = "lfo1", by = "mod_wheel", target = "fine", depth = 40 },    -- vibrato by the wheel, 40 cents
+route3 = { source = "aftertouch", target = "level", depth = 6 },                -- press one key: that note is louder
+```
+
+| | |
+|---|---|
+| **EG 1, EG 2** | attack, decay, sustain and release, 0 to 99 |
+| **LFO 1, LFO 2** | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` in, and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together` |
+| **Route 1 to 8** | a source, a second one that scales it (`by`), a target, and how far, in the target's own units |
+| Sources | `eg1`, `eg2`, `lfo1`, `lfo2`, `velocity`, `key` (0 at middle C: a depth of 60 semitones follows the keys), `random` (another for each note), `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's, or that key's own) |
+
+A voice with no route is as if there were none of this. The LFOs' rates and the depths can themselves be moved by the matrix, a macro or a CC (`voice.route1.depth`).
+
 ### Effects
 
 There are six effects: the reverb, a feedback delay, a chorus, an EQ, the stereo field and

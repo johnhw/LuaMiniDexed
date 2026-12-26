@@ -87,16 +87,15 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 
 ## Synth cores
 
-A synth for each TG is built ([`core-design.md`](core-design.md#a-synth-for-each-tg)). **Agreed on 26 December 2026, not begun:**
+A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
-- **Modulation of each note, by the host:** envelopes, LFOs, velocity, key and aftertouch on any parameter that allows it, in place of each core's own. Whoever does not use it must not notice it.
-  First on the pad, measured on the Pi, before the pad, the SID and the sampler lose their `draft`.
+- **By ear, before the pad, the SID and the sampler lose their `draft`:** the voices whose own LFOs and sweeps became routes on 26 December 2026. They are as loud as before, but the LFO is another in each note now, where the SID's and the sampler's was one for the TG;
+  and tremolo goes up as well as down.
 - **Which synths the releases have:** the DX7 alone, until the others are no drafts. All five fit into one kernel (5.9 of the 6.3 MB there may be, on a Pi 3 and 4).
 
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 
-- the beat: a core cannot follow the tempo;
-- aftertouch of one key (`OnControl` is the whole TG's);
+- the beat: a core cannot follow the tempo, nor can the LFOs of each note;
 - lists in a voice (steps, drawbars), the planned kind `data`;
 - a parameter's name is written three times: in the description, in `VoiceParamName` and as the C++'s own constant.
 

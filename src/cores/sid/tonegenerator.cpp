@@ -40,9 +40,7 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 {
 	OSC ("1"), OSC ("2"), OSC ("3"),
 	"filter.cutoff", "filter.resonance", "filter.low", "filter.band", "filter.high",
-	"filter.sweep", "filter.time",
-	"lfo.rate", "lfo.pitch", "lfo.width", "lfo.cutoff",
-	"velocity",
+	"coarse", "fine", "velocity",
 	"chip",
 };
 
@@ -56,22 +54,20 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	for (TChip &rChip : m_Chip)
 	{
 		rChip.bSettle = true;
-		rChip.fSweep = rChip.fGainNow = 0;
+		rChip.fGainNow = 0;
 	}
 	ClearSound ();
-	float Any[ParamCount] = { 0 };			// (until Lua gives it a voice)
+	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
 	Any[OscWave] = 4, Any[OscWidth] = 2048, Any[OscSustain] = 15, Any[OscRelease] = 5;
 	Any[ParamCutoff] = 1024, Any[ParamLow] = 1;
-	for (unsigned n = 0; n < ParamCount; n++) m_Param[n] = 0;
 	LoadVoiceParams (Any);
 }
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	m_Param[n] = fValue;
-	if (n == ParamChip && m_nModel != Value (ParamChip, 1))
+	if (n == ParamChip && m_nModel != Whole (fValue, 1))
 	{
-		m_nModel = Value (ParamChip, 1);
+		m_nModel = Whole (fValue, 1);
 		for (TChip &rChip : m_Chip)
 		{
 			rChip.Chip.set_chip_model (m_nModel == 0 ? MOS6581 : MOS8580);
@@ -101,7 +97,6 @@ void CToneGenerator::StartNote (unsigned i, bool bIdle)
 	// the gates off, to go on as it is rendered: from where the envelopes are
 	for (unsigned n = 4; n < 21; n += 7) Write (rChip, n, rChip.Register[n] & ~1u);
 	rChip.Chip.restart (bIdle);
-	rChip.fSweep = 1;
 	if (bIdle)
 	{
 		rChip.bSettle = true;
@@ -134,9 +129,8 @@ float CToneGenerator::GetLevel (unsigned i)
 	return nMost / 255.0f * (fGain > 0 ? fGain : 0) / NoteLevel;
 }
 
-// Adds note i to pWork, nFrames of twice the rate. fShared: the semitones that all the
-// notes have; fLFO: -1 to 1; fSweep: the factor of a block's sweep
-void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared, float fLFO, float fSweep)
+// Adds note i to pWork, nFrames of twice the rate. fShared: the semitones that all the notes have
+void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared)
 {
 	TChip &rChip = m_Chip[i];
 	TNote &rNote = m_Note[i];
@@ -144,34 +138,35 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 	const float fUnits = 16777216.0f / (m_nCycles * fRate);		// the frequency's, a Hz
 	const float fMost = 0.45f * 16777216.0f / m_nCycles;
 
-	const float fPitch = NotePitch (i, fShared, nFrames / 2);
-	float fWidth = fLFO * m_Param[ParamLFOWidth];
+	const float fKey = NotePitch (i, fShared, nFrames / 2);
+	const float *p = NoteParams (i);		// (what moves this note alone is in these)
+	const float fWheel = Sourced (SourcePitch);
+	const float fPitch =   fKey + p[ParamCoarse] + p[ParamFine] * 0.01f
+			     + (fWheel > 0 ? NoteLFO (i, 0) * fWheel * WheelSemitones : 0);
 	for (unsigned n = 0; n < 3; n++)
 	{
 		const unsigned o = n * OscParams, r = n * 7;
-		const unsigned nWave = Value (o + OscWave, 8);
-		float f = m_Param[o + OscWidth] + fWidth;
+		const unsigned nWave = Whole (p[o + OscWave], 8);
+		float f = p[o + OscWidth];
 		f = f < 0 ? 0 : f > 4095 ? 4095 : f;
 		Write (rChip, r + 2, (unsigned) f & 0xFF);
 		Write (rChip, r + 3, (unsigned) f >> 8);
-		Write (rChip, r + 5, Value (o + OscAttack, 15) << 4 | Value (o + OscDecay, 15));
-		Write (rChip, r + 6, Value (o + OscSustain, 15) << 4 | Value (o + OscRelease, 15));
+		Write (rChip, r + 5, Whole (p[o + OscAttack], 15) << 4 | Whole (p[o + OscDecay], 15));
+		Write (rChip, r + 6, Whole (p[o + OscSustain], 15) << 4 | Whole (p[o + OscRelease], 15));
 		// (no wave: it only synchronizes or rings the next, and its gate stays off)
-		Write (rChip, r + 4, nWave << 4 | (Value (o + OscRing, 1) << 2) | (Value (o + OscSync, 1) << 1)
+		Write (rChip, r + 4, nWave << 4 | (Whole (p[o + OscRing], 1) << 2) | (Whole (p[o + OscSync], 1) << 1)
 				     | (nWave != 0 && rNote.State == NoteOn ? 1 : 0));
-		f = fPitch + m_Param[o + OscCoarse] + m_Param[o + OscFine] * 0.01f;
-		f = Hz (f > 200 ? 200 : f) * fUnits;
+		f = fPitch + p[o + OscCoarse] + p[o + OscFine] * 0.01f;
+		f = Hz (f > 200 ? 200 : f > -200 ? f : -200) * fUnits;
 		rChip.Chip.frequency (n, (unsigned) (f > fMost ? fMost : f));
 	}
-	float fCutoff =   m_Param[ParamCutoff] + rChip.fSweep * m_Param[ParamSweep]
-			+ fLFO * m_Param[ParamLFOCutoff] + Sourced (SourceEGBias) * WheelCutoff;
-	rChip.fSweep *= fSweep;
+	const float fCutoff = p[ParamCutoff] + Sourced (SourceEGBias) * WheelCutoff;
 	const unsigned nCutoff = fCutoff <= 0 ? 0 : fCutoff >= 2047 ? 2047 : (unsigned) fCutoff;
 	Write (rChip, 21, nCutoff & 7);
 	Write (rChip, 22, nCutoff >> 3);
-	Write (rChip, 23, Value (ParamResonance, 15) << 4 | Value (OscFilter, 1)
-			  | Value (OscParams + OscFilter, 1) << 1 | Value (2 * OscParams + OscFilter, 1) << 2);
-	Write (rChip, 24, 15 | Value (ParamLow, 1) << 4 | Value (ParamBand, 1) << 5 | Value (ParamHigh, 1) << 6);
+	Write (rChip, 23, Whole (p[ParamResonance], 15) << 4 | Whole (p[OscFilter], 1)
+			  | Whole (p[OscParams + OscFilter], 1) << 1 | Whole (p[2 * OscParams + OscFilter], 1) << 2);
+	Write (rChip, 24, 15 | Whole (p[ParamLow], 1) << 4 | Whole (p[ParamBand], 1) << 5 | Whole (p[ParamHigh], 1) << 6);
 	if (rChip.bSettle) rChip.Chip.settle ();
 	rChip.bSettle = false;
 
@@ -179,7 +174,7 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 	rChip.Chip.render (Sound, nFrames, m_nCycles, fRate);
 
 	const float fVelocity = rNote.uchVelocity * (1.0f / 127.0f);
-	const float fDepth = Value (ParamVelocity, 99) * (1.0f / 99.0f);
+	const float fDepth = Whole (p[ParamVelocity], 99) * (1.0f / 99.0f);
 	const float fGain = NoteLevel * rNote.fGain * (1 - fDepth * (1 - fVelocity * fVelocity));
 	if (rChip.fGainNow < 0) rChip.fGainNow = fGain;
 	const float fStep = (fGain - rChip.fGainNow) / nFrames;
@@ -198,28 +193,18 @@ void CToneGenerator::RenderNote (unsigned i, float *pWork, unsigned nFrames, flo
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned, unsigned n)
 {
-	float fRate = m_Param[ParamLFORate];
-	fRate = fRate < 0 ? 0 : fRate > 100 ? 100 : fRate;
-	m_fLFO += fRate * n / m_fSampleRate;
-	m_fLFO -= floorf (m_fLFO);
-
 	if (IsQuiet (16)) return;		// (what the filter down still had is out)
 
-	const float fLFO = 4 * fabsf (m_fLFO - 0.5f) - 1;
-	const float fShared =   SharedPitch ()
-			      + fLFO * (m_Param[ParamLFOPitch] * 0.01f + Sourced (SourcePitch) * WheelSemitones);
-	float fTime = m_Param[ParamSweepTime];		// 5 ms to 5 s
-	fTime = 0.005f * powf (1000.0f, (fTime < 0 ? 0 : fTime > 99 ? 99 : fTime) * (1.0f / 99.0f));
-	const float fSweep = expf (-(float) n / (m_fSampleRate * fTime));
+	const float fShared = SharedPitch ();
 	float Work[2 * BlockFrames] = { 0 };
-	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, Work, 2 * n, fShared, fLFO, fSweep);
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) RenderNote (i, Work, 2 * n, fShared);
 	m_Down.Process (Work, pOut, n);
 }
 
 unsigned CToneGenerator::Dump (char *pBuffer, unsigned nSize)
 {
 	return snprintf (pBuffer, nSize, "sid %u waves %g %g %g cutoff %g", m_nModel == 0 ? 6581 : 8580,
-			 m_Param[OscWave], m_Param[OscParams + OscWave], m_Param[2 * OscParams + OscWave], m_Param[ParamCutoff]);
+			 m_fParam[OscWave], m_fParam[OscParams + OscWave], m_fParam[2 * OscParams + OscWave], m_fParam[ParamCutoff]);
 }
 
 SYNTH_CORE (sid)

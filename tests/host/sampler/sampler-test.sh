@@ -39,6 +39,9 @@ if [ -n "$RENDER" ]; then
 	package.path = "lua/?.lua;cores/sampler/lua/?.lua;" .. package.path
 	local spec, S = require "sampler", require "corespec"
 	local voices = spec.banks[1].voices
+	local _, by = S.params(S.complete(spec).voice)
+	local places, count = {}, 0
+	for name in arg[1]:gmatch "%S+" do places[name], count = count, count + 1 end
 	if arg[2] ~= "" then
 		voices = {}
 		local fonts = require "fonts"
@@ -50,8 +53,7 @@ if [ -n "$RENDER" ]; then
 	for i = 1, math.min(#voices, 24) do
 		local voice, t = S.read_voice(spec, voices[i], {}), {}
 		for name in arg[1]:gmatch "%S+" do
-			local x = voice.values[name]
-			t[#t + 1] = type(x) == "number" and x or 0
+			t[#t + 1] = S.to_engine(by[name].row, voice.values[name], places)
 		end
 		print((voice.name:gsub(" ", "_")) .. " " .. table.concat(t, " "))
 	end

@@ -2,6 +2,7 @@
 // the TG: pitch, ends, thumps, wild values
 #include "tonegenerator.h"
 using namespace sid;
+namespace sid { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
 #include "tgparam.h"
 #include <math.h>
@@ -148,7 +149,7 @@ static void Listen (void)
 	char Name[64];
 	while (scanf ("%63s", Name) == 1)
 	{
-		float V[ParamCount];
+		float V[CToneGenerator::VoiceParams];
 		for (float &r : V) if (scanf ("%f", &r) != 1) return;
 		for (unsigned nChip = 0; nChip < 2; nChip++)
 		{
@@ -185,7 +186,7 @@ int main (int nArgs, char **ppArgs)
 	}
 	if (nArgs > 1)
 	{
-		for (const char *p : G::VoiceParamName) puts (p);
+		for (unsigned n = 0; n < Info.nVoiceParams; n++) puts (Info.GetParamName (n));
 		return 0;
 	}
 

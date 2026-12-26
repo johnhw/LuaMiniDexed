@@ -7,6 +7,7 @@
 #include "font.h"
 #include "tonegenerator.h"
 using namespace sampler;
+namespace sampler { extern const TCoreInfo Info; }
 #include "../cores/everycore.h"
 #include "tgparam.h"
 #include "arena.h"
@@ -97,7 +98,7 @@ int main (int argc, char **argv)
 {
 	if (argc > 1 && !strcmp (argv[1], "names"))
 	{
-		for (const char *p : CToneGenerator::VoiceParamName) printf ("%s ", p);
+		for (unsigned n = 0; n < Info.nVoiceParams; n++) printf ("%s ", Info.GetParamName (n));
 		return 0;
 	}
 	const size_t nArena = 64 << 20;
@@ -114,8 +115,8 @@ int main (int argc, char **argv)
 		fclose (f);
 	}
 	CToneGenerator &rTG = *new CToneGenerator (32, 48000);
-	float V[ParamCount] = { 0 };
-	V[ParamWidth] = 100, V[ParamVelocity] = 99, V[ParamLFORate] = 5;
+	float V[CToneGenerator::VoiceParams] = { 0 };
+	V[ParamWidth] = 100, V[ParamVelocity] = 99;
 
 	if (argc > 2 && !strcmp (argv[1], "play"))	// each line: a name and the parameters
 	{
@@ -364,7 +365,7 @@ int main (int argc, char **argv)
 		bool bFinite = true;
 		for (int n = 0; n < 400; n++)
 		{
-			float W[ParamCount];
+			float W[CToneGenerator::VoiceParams];
 			for (unsigned k = 0; k < ParamCount; k++) W[k] = Random (3) ? V[k] : Wild[Random (9)];
 			W[ParamFont] = Random (70);
 			rTG.LoadVoiceParams (W);

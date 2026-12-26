@@ -65,7 +65,7 @@ A path is small letters, with dots for groups. `name`, `v`, `core`, `bank`, `voi
 | `min`, `max` | a number has both; may widen |
 | `choices` | the names, which files have; more may be added |
 | `list`, `size` | a string's: which of `code`'s lists has what it may be; its longest |
-| `move` | `"audio"`: a curve or a modulation route moves it at audio rate; `"step"` (a number's, if nothing is said): in steps; `"no"`: neither. A choice and a switch are not moved, unless this is `"step"` |
+| `move` | `"note"`, of a voice's number: as `"audio"`, and the voice's own [envelopes, LFOs and routes](#what-moves-each-note) move it for each note by itself; `"audio"`: a curve or a modulation route moves it at audio rate; `"step"` (a number's, if nothing is said): in steps; `"no"`: neither. A choice and a switch are not moved, unless this is `"step"` |
 | `affects` | `true`, in a group with a count: setting it changes others of its group (the DX7's wave sets P1 and P2), so undo puts the group back |
 | `made` | `true`, of one that is no string and has `move = "no"`: the engine does not have it. What a string of its group names is made with it (the pad's wave: `key`, below), again when it is set |
 | `after` | a TG's setting of a `bare` core: the host's row that it and those next to it come after, in a file |
@@ -137,6 +137,36 @@ the block**: then nothing clicks, as a note given up (a panic, fewer voices) has
 frames)` is its pitch in semitones with all that moves it, `Hz ()` that in Hz, `Sourced (SourcePitch)` what the wheel, foot, breath and pressure ask of `controllers`, 0 to 1,
 `IsQuiet (blocks)` true once nothing has sounded for so long. `ForEach (fn)` goes through every TG there is, for a native: which has this file?
 One that makes its sound at twice the rate has [`audio/halfband.h`](../audio/halfband.h) to come down.
+
+### What moves each note
+
+The host has two envelopes, two LFOs and eight routes for each note of a voice, so that a core needs none of its own. A core has them if
+
+- a row of its `voice` says `move = "note"`: those rows are what a route's `target` may be; and
+- its class derives from `CTGNotes<CToneGenerator, BlockFrames, VoiceParams, MaxVoices, true>`, and `RenderBlock` takes a note's parameters from `NoteParams (i)`.
+
+One without the other stops the core's host test, by the names (`corecheck`).
+
+| In the class | What |
+|---|---|
+| `NoteParams (i)` | a `const float *`: the core's own parameters by number, as note i has them for this block. Once a block for each note that sounds, after `NotePitch`; good until the next call. With no route it is `m_fParam` itself |
+| `m_fParam[n]` | what parameter n sounds at for the whole TG, as `OnVoiceParam` was told: for what is not a note's. (Every core has this) |
+| `NoteLFO (i, n)` | where LFO n (from 0) is in note i, -1 to 1: for the vibrato of `controllers` |
+| `VoiceParams`, `OwnParams` | all the parameters, the host's 48 among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
+| `TEnvelope`, `TEnvelopeTimes` | the envelope itself ([`audio/notemod.h`](../audio/notemod.h)), for a core's own amplitude |
+
+**The values in `NoteParams` may be past any range,** as a route adds to what is set: limit each where it is used, and ramp what is heard as a step. A route adds
+source × by × depth, in the target's own units, once a block (1.3 ms).
+
+The voice then has these after the core's rows, in its files, menus, undo and CCs as any other ([`src/lua/notemod.lua`](../lua/notemod.lua)). Such a core cannot have groups `eg`, `lfo` or `route` of its own.
+
+| Group | Its parameters |
+|---|---|
+| `eg1`, `eg2` | `attack`, `decay`, `sustain`, `release`, 0 to 99: 1 ms to 30 s. A new note begins it again; a note that takes the place of one still sounding, from where it is |
+| `lfo1`, `lfo2` | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` (0 to 99: how long it takes to come in), `start` (`free`: each note at a place of its own; `key`: from its beginning; `together`: all as one) |
+| `route1` to `route8` | `source`, `by` (a second source that scales the depth), `target`, `depth` |
+
+Sources: `eg1`, `eg2`, `velocity`, `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's or that key's own, whichever is more), 0 to 1; `lfo1`, `lfo2`, `random` (another for each note), `key` (middle C 0, five octaves up 1: a depth of 60 follows the key), -1 to 1.
 
 **Only a synth that has all of this already** (the DX7's) derives from what is below it, `CTGBase<CToneGenerator, BlockFrames, VoiceParams>` ([`audio/tgbase.h`](../audio/tgbase.h)), which queues the
 notes and controls, puts each at its place in the chunk, has the lock, `m_SpinLock`, and keeps the
@@ -237,7 +267,7 @@ another's place, choices whose places changed.
 
 - **Settings of its own in `minidexed.lua`:** there are none but `synth.params`. `engine.type`, `sound.compressor` and `midi.headerless_sysex_voices` are the DX7's, in the host's
   [`configschema.lua`](../lua/configschema.lua), so that a card's `minidexed.lua` is right for every kernel: another core ignores them.
-- **Data in a voice** (a list of steps, say): a voice holds single values. This, the beat, one key's aftertouch and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
+- **Data in a voice** (a list of steps, say): a voice holds single values. This, the beat and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
 - **The controllers** are the DX7's four, each with a range and three switches (pitch, amplitude, EG bias).
 - **The patch editor** plays and edits the DX7 ([`notes/patch_editor.md`](../../notes/patch_editor.md#for-another-synth), For another synth). Its live page
   ([`patch_editor/site/live.html`](../../patch_editor/site/live.html)) is made of what the kernel says it has, so it has every core's parameters.

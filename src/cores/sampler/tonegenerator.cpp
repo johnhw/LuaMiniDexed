@@ -41,7 +41,6 @@ const char *const CToneGenerator::VoiceParamName[ParamCount] =
 	"level", "width", "coarse", "fine", "velocity",
 	"filter.cutoff", "filter.resonance",
 	"env.attack", "env.decay", "env.release",
-	"lfo.rate", "lfo.pitch", "lfo.level", "lfo.cutoff",
 };
 
 struct CToneGenerator::TVoice
@@ -62,9 +61,8 @@ CToneGenerator::CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsign
 	for (unsigned n = 0; n < SampleVoices; n++) m_pVoice[n].V.playingPreset = -1;
 	CFont::SetSampleRate (nSampleRate);
 	m_pFont = CFont::Get (0);
-	float Any[ParamCount] = { 0 };			// (until Lua gives it a voice)
-	Any[ParamWidth] = 100, Any[ParamVelocity] = 99, Any[ParamLFORate] = 5;
-	for (unsigned n = 0; n < ParamCount; n++) m_Param[n] = 0;
+	float Any[VoiceParams] = { 0 };			// (until Lua gives it a voice)
+	Any[ParamWidth] = 100, Any[ParamVelocity] = 99;
 	LoadVoiceParams (Any);
 }
 
@@ -101,7 +99,6 @@ void CToneGenerator::ClearFonts (void)
 
 void CToneGenerator::OnVoiceParam (unsigned n, float fValue)
 {
-	m_Param[n] = fValue;
 	if (n > ParamProgram) return;
 	if (n == ParamFont) m_pFont = CFont::Get ((unsigned) Param (ParamFont, 0, CFont::MaxFonts));
 	m_pPreset = 0;				// (the font's last may be given up from now)
@@ -270,39 +267,43 @@ float CToneGenerator::GetLevel (unsigned i)
 	return fMost;
 }
 
-// What the note, the TG and the voice's parameters add to a voice, for a block. pKeyPitch:
-// each note's, with its glide and tuning; fShared: the semitones that all have; fLFO: -1 to 1
-void CToneGenerator::MoveVoice (TVoice &rVoice, const float *pKeyPitch, float fShared, float fLFO)
+// What note i, the TG and the voice's parameters add to each of its voices, for a block. fShared: the
+// semitones that all notes have
+void CToneGenerator::MoveNote (unsigned i, float fShared, unsigned nFrames)
 {
-	if (rVoice.nNote < 0) return;			// (as it was)
-	const TNote &rNote = m_Note[rVoice.nNote];
-	struct tsf_voice_move &rMove = rVoice.V.move;
-	// (a glide or a tuning as the region's keys are tuned: a drum, not at all)
-	const float fKey = (pKeyPitch[rVoice.nNote] - rVoice.uchKey) * rVoice.V.region->pitch_keytrack;
-	rMove.pitch = fKey + 100.0f * (rNote.fOffset + fShared);
-	rMove.filterFc = 100.0f * (Param (ParamCutoff, -120, 120) + fLFO * Param (ParamLFOCutoff, 0, 120))
-			 + Sourced (SourceEGBias) * WheelCutoff;
-	rMove.filterQ = 10.0f * Param (ParamResonance, 0, 48);
-	const float fVelocity = powf (rNote.uchVelocity * (1.0f / 127.0f), Param (ParamVelocity, 0, 99) * (2.0f / 99.0f));
-	const float fTremolo = 1.0f - 0.5f * (1.0f - fLFO) * Param (ParamLFOLevel, 0, 99) * (1.0f / 99.0f);
-	rMove.gain = NoteLevel * rNote.fGain * fVelocity * fTremolo * powf (10.0f, Param (ParamLevel, -96, 24) * 0.05f);
+	const TNote &rNote = m_Note[i];
+	const float fPlayed = NotePitch (i, -rNote.fOffset, nFrames);		// (its glide and its tuning)
+	const float *p = NoteParams (i);		// (what moves this note alone is in these)
+	const float fWheel = Sourced (SourcePitch);
+	const float fPitch =   100.0f * (rNote.fOffset + fShared) + Limit (p[ParamFine], -2400, 2400)
+			     + (fWheel > 0 ? NoteLFO (i, 0) * fWheel * WheelCents : 0);
+	const float fCutoff = 100.0f * Limit (p[ParamCutoff], -240, 240) + Sourced (SourceEGBias) * WheelCutoff;
+	const float fQ = 10.0f * Limit (p[ParamResonance], 0, 48);
+	const float fVelocity = powf (rNote.uchVelocity * (1.0f / 127.0f), Limit (p[ParamVelocity], 0, 99) * (2.0f / 99.0f));
+	const float fGain = NoteLevel * rNote.fGain * fVelocity * powf (10.0f, Limit (p[ParamLevel], -96, 24) * 0.05f);
+	for (unsigned n = 0; n < SampleVoices; n++)
+	{
+		TVoice &rVoice = m_pVoice[n];
+		if (!IsOn (rVoice) || rVoice.nNote != (int) i) continue;
+		struct tsf_voice_move &rMove = rVoice.V.move;
+		// (a glide or a tuning as the region's keys are tuned: a drum, not at all)
+		rMove.pitch = (fPlayed - rVoice.uchKey) * rVoice.V.region->pitch_keytrack + fPitch;
+		rMove.filterFc = fCutoff;
+		rMove.filterQ = fQ;
+		rMove.gain = fGain;
+	}
 }
 
 void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 {
-	m_fLFO += Param (ParamLFORate, 0, 100) * n / m_fSampleRate;
-	m_fLFO -= floorf (m_fLFO);
 	if (!m_bSounds)
 	{
 		for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) End (i);	// (no region had its key)
 		return;
 	}
-	const float fLFO = 4 * fabsf (m_fLFO - 0.5f) - 1;
-	const float fShared =   SharedPitch () + Param (ParamFine, -100, 100) * 0.01f
-			      + fLFO * 0.01f * (Param (ParamLFOPitch, 0, 2400) + Sourced (SourcePitch) * WheelCents);
-	float KeyPitch[MaxVoices];
+	const float fShared = SharedPitch ();
 	bool Has[MaxVoices] = { false };
-	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) KeyPitch[i] = NotePitch (i, -m_Note[i].fOffset, n);
+	for (unsigned i = 0; i < MaxVoices; i++) if (IsOn (i)) MoveNote (i, fShared, n);
 
 	float Work[2 * BlockFrames] = { 0 };
 	m_bSounds = false;
@@ -310,7 +311,6 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 	{
 		TVoice &rVoice = m_pVoice[k];
 		if (!IsOn (rVoice)) continue;
-		MoveVoice (rVoice, KeyPitch, fShared, fLFO);
 		tsf_voice_render (const_cast<tsf *> (rVoice.pFont->GetSynth ()), &rVoice.V, Work, n);
 		if (!IsOn (rVoice)) continue;
 		m_bSounds = true;

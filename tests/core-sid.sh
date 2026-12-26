@@ -91,10 +91,10 @@ write("default", own.replace('"cutoff", "number", 1024', '"cutoff", "number", 20
 write("another", open(cores + "/dexed/lua/dexed.lua").read())
 # (one from before the filter's cutoff was a parameter)
 older = re.sub(r'\n +\{ "cutoff", "number", 1024.*', '', re.sub(r'\n  cc = .*', '', own))
-older = re.sub(r'\bcutoff = \d+(, )?(?=[^\n]*\})(?<!lfo)', '', older)
-older = re.sub(r'(,\s*)?filter = \{ *\}', '', older)
+older = re.sub(r'\bcutoff = \d+(, )?(?=[^\n]*\})', '', older)
+older = re.sub(r'(,\s*)?filter = \{ *\}', '', older).replace('target = "filter.cutoff"', 'target = "fine"')
 write("older", older)
-write("label", own.replace('label = "Cutoff", step = 16, move = "audio" },\n      { "resonance"', 'label = "Brightness", step = 16, move = "audio" },\n      { "resonance"'))
+write("label", own.replace('label = "Cutoff", step = 16, move = "note" },\n      { "resonance"', 'label = "Brightness", step = 16, move = "note" },\n      { "resonance"'))
 EOF2
 mmd -i "$OUT/sd.img" ::/lua 2> /dev/null
 while IFS=: read -r name said; do

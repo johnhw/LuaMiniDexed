@@ -39,10 +39,10 @@ A preset of a font, and what is added to it:
 | Velocity | how much softer a soft note is: 99 as the format has it, 0 not at all |
 | Filter | cutoff in semitones and resonance in dB, added to the font's own |
 | Envelope | the font's own times, longer or shorter: 10 steps are twice as long |
-| LFO | a triangle for all the TG's notes: to the pitch, the level and the cutoff |
+| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself: the level, the fine tuning, cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
-The mod wheel gives vibrato; any controller can open the filter instead. Level, Width, Fine, the filter and the
-LFO can be moved at audio rate by curves and the modulation matrix.
+The mod wheel gives vibrato; any controller can open the filter instead. Level, Width, Fine, the filter and an
+LFO's rate can be moved at audio rate by curves and the modulation matrix.
 
 A note takes one voice of 64 for each layer of the preset that it is in: a stereo piano two. A TG plays up to
 32 notes. When the 64 are used up, the quietest that is let go makes room.

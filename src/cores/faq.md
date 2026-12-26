@@ -44,9 +44,13 @@ set its envelope and phase to 0.
 **It is silent.** In this order: `tools/hear/hear.sh` (is the core silent, or something around it?); are all values 0, as from names that do not match?; does `End ()` come at once, because the envelope starts at 0 and is tested before it rises?; is `GetLevel` 0? The CPU guard gives up the quietest notes
 first.
 
+**A route does nothing.** Is `NoteParams (i)` read for that parameter, or still `m_fParam`? Is it asked for once a block? A second call moves the note's envelopes on twice.
+
+**The sanitiser stops in `LoadVoiceParams`.** With the host's envelopes and routes there are more values than your own: `float Any[VoiceParams]`, not `[ParamCount]`.
+
 **It is much louder than the others.** One note at full velocity should peak at about -18 dB. The level of a voice is a parameter, the level of a synth is a constant.
 
-**How do I get to know the tempo?** You cannot yet, nor the pressure of one key. The host's LFOs can follow the tempo and move your parameters ([`notes/open.md`](../../notes/open.md#synth-cores)).
+**How do I get to know the tempo?** You cannot yet, and the LFOs of each note do not follow it. The matrix's LFOs do, and move your parameters for the whole TG ([`notes/open.md`](../../notes/open.md#synth-cores)).
 
 ## Voices, files, menus
 

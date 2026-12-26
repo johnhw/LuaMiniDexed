@@ -88,6 +88,7 @@ end
 
 -- Another core's description, added to out in sections of its own
 local function add_core(out, spec)
+  corespec.complete(spec)                 -- (the host's rows are in its files too)
   local function section(what)
     out[spec.name .. " " .. what] = out[spec.name .. " " .. what] or {}
     return out[spec.name .. " " .. what]

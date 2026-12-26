@@ -18,18 +18,17 @@ A TG plays up to 16 notes.
 | | **Sync**: started again by each cycle of the oscillator before it. **Ring Mod**: a triangle turned over by it. Before Osc 1 is Osc 3 |
 | | **Wave Off** is silent, but still synchronizes and rings the next |
 | Filter | cutoff, resonance, and lowpass, bandpass and highpass, any together (low and high: a notch) |
-| | **Sweep**: added to the cutoff as a note starts, and dying away in Sweep Time |
-| LFO | a triangle for all the TG's notes: to the pitch, the pulses' width and the cutoff |
-| Velocity | how much softer a soft note is |
+| Coarse, Fine, Velocity | the pitch of all three; how much softer a soft note is |
+| EG 1 and 2, LFO 1 and 2, Route 1 to 8 | what moves each note by itself: the pitch, all of it or an oscillator's, the pulses' width, the cutoff and resonance ([configuring.md](../../../docs/configuring.md#what-moves-each-note)) |
 
-The chip has no sweep, LFO or velocity: a C64's program did that. They are ours, and so are notes above 4 kHz.
+The chip has no such envelopes, LFOs or velocity: a C64's program did that. They are ours, and so are notes above 4 kHz.
 
 **Chip**, in the TG's menu, stays whatever the voice: `6581`, the first, with a filter that is dark, uneven and a
 little different in every C64, and a thump in each note; or `8580`, clean. The same cutoff is another
 frequency on each. A voice does not say which it was made for.
 
 The mod wheel gives vibrato. Any controller can be set to open the filter instead (Modulation, Cutoff).
-The width, the fine tuning, the filter and the LFO can be moved at audio rate by curves and the
+The width, the tuning, the filter and an LFO's rate can be moved at audio rate by curves and the
 modulation matrix (`voice.osc1.width`, `voice.filter.cutoff`).
 
 ## How it sounds, and what it costs

@@ -344,6 +344,8 @@ function M.unlike(spec, own)
   local out = {}
   local function no(...) out[#out + 1] = string.format(...) end
   if spec.name ~= own.name then return { ("it is the synth %s's"):format(spec.name) } end
+  M.complete(spec)
+  M.complete(own)
   for _, field in ipairs { "code", "bare" } do
     if spec[field] ~= own[field] then no("%s: another", field) end
   end

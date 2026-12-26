@@ -95,11 +95,11 @@ import array, re, sys, wave
 w = wave.open(sys.argv[1])
 x = array.array("h", w.readframes(w.getnframes()))
 n, out = w.getframerate() // 20, ""
-for i in range(0, len(x) - 2 * n, 2 * n):              # (each 50 ms: B both, L, R, - neither)
+for i in range(0, len(x) - 2 * n, 2 * n):              # (each 50 ms: B both, L, R, - neither. A pan is a ramp: at most two have both)
     l, r = max(map(abs, x[i:i + 2 * n:2])), max(map(abs, x[i + 1:i + 2 * n:2]))
     same = x[i:i + 2 * n:2] == x[i + 1:i + 2 * n:2]
     out += "=" if same and l else "B" if l > 20 and r > 20 else "L" if l > 20 else "R" if r > 20 else "-"
-print(out, bool(re.match("^[B-]*B.?L+.?R+", out)))
+print(out, bool(re.match("^[B-]*B.?L+.{0,2}R+", out)))
 EOF2
 check "sampler: recorded" "$L" "RECORDED	true"
 check "sampler: both sides, not the same; the left's alone; the right's alone" "$D/pans.txt" "True"

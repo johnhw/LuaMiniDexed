@@ -18,8 +18,8 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 // A TG that plays the C64's sound chip, the SID (reSID, by Dag Lem): each note has a
-// whole one, three oscillators and a filter. What is not the chip's is the vibrato, the
-// sweeps of the width and the cutoff, and the velocity. src/cores/sid/README.md.
+// whole one, three oscillators and a filter. What is not the chip's is the velocity, and what moves
+// its registers for each note, which is the host's (notemod.h). src/cores/sid/README.md.
 //
 #ifndef _tonegenerator_h
 #define _tonegenerator_h
@@ -41,14 +41,12 @@ enum TOscParam
 enum TSIDParam
 {
 	ParamCutoff = 3 * OscParams, ParamResonance, ParamLow, ParamBand, ParamHigh,
-	ParamSweep, ParamSweepTime,
-	ParamLFORate, ParamLFOPitch, ParamLFOWidth, ParamLFOCutoff,
-	ParamVelocity,
+	ParamCoarse, ParamFine, ParamVelocity,
 	ParamChip,
 	ParamCount
 };
 
-class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16>
+class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 16, true>
 {
 public:
 	static const char *const VoiceParamName[ParamCount];
@@ -75,23 +73,19 @@ private:
 		uint8_t Register[Registers];	// as last written
 		bool bReset = false;		// a note was given up: its envelopes are where they were
 		bool bSettle;			// started from silence: its filters to rest first
-		float fSweep;			// the cutoff's sweep: 1 at the start, to 0
 		float fGainNow;			// as last rendered
 	};
 	static void Reset (TChip &rChip);
 	void Write (TChip &rChip, unsigned nRegister, unsigned nValue);
-	void RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared, float fLFO, float fSweep);
-	unsigned Value (unsigned nParam, unsigned nMost) const
+	void RenderNote (unsigned i, float *pWork, unsigned nFrames, float fShared);
+	static unsigned Whole (float f, unsigned nMost)
 	{
-		const float f = m_Param[nParam];
 		return f <= 0 ? 0 : f >= nMost ? nMost : (unsigned) (f + 0.5f);
 	}
 
 	TChip m_Chip[MaxVoices];
-	float m_Param[ParamCount];		// (as they came: each is limited as it is used)
 	unsigned m_nModel = 0;
 	unsigned m_nCycles;			// the chip's a sample
-	float m_fLFO = 0;			// its phase, 0 to 1
 	CHalfBand m_Down;
 };
 

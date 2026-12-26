@@ -43,11 +43,10 @@ enum TSamplerParam
 	ParamLevel, ParamWidth, ParamCoarse, ParamFine, ParamVelocity,
 	ParamCutoff, ParamResonance,
 	ParamAttack, ParamDecay, ParamRelease,
-	ParamLFORate, ParamLFOPitch, ParamLFOLevel, ParamLFOCutoff,
 	ParamCount
 };
 
-class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32>
+class CToneGenerator : public CTGNotes<CToneGenerator, 64, ParamCount, 32, true>
 {
 public:
 	static const char *const VoiceParamName[ParamCount];
@@ -82,20 +81,15 @@ private:
 	TVoice *FreeVoice (unsigned i);
 	static bool IsOn (const TVoice &rVoice);
 	using CTGNotes::IsOn;
-	void MoveVoice (TVoice &rVoice, const float *pKeyPitch, float fShared, float fLFO);
+	void MoveNote (unsigned i, float fShared, unsigned nFrames);
 	void FadeVoice (TVoice &rVoice);
-	float Param (unsigned n, float fMin, float fMax) const
-	{
-		const float f = m_Param[n];
-		return f < fMin ? fMin : f > fMax ? fMax : f;
-	}
+	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
+	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (m_fParam[n], fMin, fMax); }
 
 	TVoice *m_pVoice;			// SampleVoices of them
-	float m_Param[ParamCount];		// (as they came: each is limited as it is used)
 	CFont *m_pFont;
 	const tsf_preset *m_pPreset = 0;	// of m_pFont: as bank and program say
 	bool m_bFind = true;			// they have changed
-	float m_fLFO = 0;			// its phase, 0 to 1
 	float m_fWidthNow = 1;			// as last rendered
 	bool m_bSounds = false;			// a voice is on
 	uint32_t m_nVoiceAge = 0;

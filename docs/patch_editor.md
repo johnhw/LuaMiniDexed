@@ -241,7 +241,7 @@ What plays:
 
 Left out: program changes, bank select, and the CCs that on the Pi change a
 TG's settings (volume, pan, cutoff, ...): here they would change your edit.
-Also SysEx, and poly aftertouch (which the Pi leaves to scripts).
+Also SysEx, and poly aftertouch (which on the Pi is for scripts, and for the synths that are no DX7).
 
 A MIDI file's tempo changes are followed. It plays as it is timed, to within
 3 ms, even when the page is briefly busy.

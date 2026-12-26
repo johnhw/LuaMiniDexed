@@ -54,6 +54,22 @@ several. **The rule: whoever has one core notices nothing,** in the menus, in th
 
 The restart into another core's kernel, chosen in the menus, had lasted a day, and went with this.
 
+## What moves each note
+
+Three of the first four new cores had written an LFO, two of them envelopes beside the amplitude's, each with other shapes and other limits; and the matrix moves a TG, not a note. So the host has them for each note now, since
+26 December 2026 ([`audio/notemod.h`](../src/audio/notemod.h), [`lua/notemod.lua`](../src/lua/notemod.lua)), and the three lost theirs: 14 parameters of the pad, 6 of the SID, 4 of the sampler, and the code for them.
+
+- **They are parameters of the voice,** rows like the core's, put after them. So the files, menus, undo, CCs, the answers over MIDI and the live page have them with no code for it.
+- **The words are the matrix's** (`source`, `by`, `target`, `depth`, `eg1`, `lfo1`): one thing to learn, at two places. The matrix is for the TG and the performance, this for the note and the voice.
+- **A depth is in the target's units.** So a vibrato goes to `fine`, a pitch envelope to `coarse`, and there is no scale to look up.
+- **A core asks for it with one word in a row and one in its class,** and gets a note's parameters as an array, whatever moved them. It does not know what a route is. A core that does not ask has none of it: no parameter, no menu, no time.
+- **The amplitude's envelope stays the core's:** it says when a note is over, and in the SID and the sampler it is the chip's and the font's.
+- **The DX7 has none.** Its envelopes and its LFO are its sound.
+- **The wheel's vibrato** (`controllers`) stays too, by LFO 1: it works with nothing set, as on the DX7.
+- **Not taken:** fixed places for a filter's envelope and a vibrato, each with a knob beside what it moves. They would be more menus for a voice that has none, and the first thing that somebody wants is another target.
+
+What it costs is in [`performance.md`](performance.md#the-cost-of-a-note-release-by-release).
+
 ## Data, in Lua
 
 The other ways that were weighed:
@@ -150,5 +166,5 @@ no wave. (`set:op1.wave=17` means the 18th in the list now, not wave 17; a name,
 
 A language for menu layouts (it is code: `menus`), C++ loaded from the card, extensions by third parties, and renaming what is released.
 
-(Two cores in one kernel were on this list, and a modulation of each note shared by the cores was left for later. Both were taken up again on 26 December 2026: the first is
-[above](#a-synth-for-each-tg), the second in [`open.md`](open.md#synth-cores).)
+(Two cores in one kernel were on this list, and a modulation of each note shared by the cores was left for later. Both were taken up again on 26 December 2026, and are above:
+[a synth for each TG](#a-synth-for-each-tg), [what moves each note](#what-moves-each-note).)
