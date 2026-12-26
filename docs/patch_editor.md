@@ -22,8 +22,8 @@ python3 patch_editor/serve.py
 ```
 
 It opens the editor in your browser (Chrome, Edge or Firefox); Ctrl-C stops
-it. On Windows, double-clicking `serve.py` works too. Any other web server
-will do: serve the folder `patch_editor/site`. The same works in
+it. On Windows, double-clicking [`serve.py`](../patch_editor/serve.py) works too. Any other web server
+will do: serve the folder [`patch_editor/site`](../patch_editor/site/). The same works in
 MiniDexed's source.
 
 The first time, it opens a demo performance: E.PIANO 1 on all eight TGs,
@@ -378,7 +378,7 @@ browser asks first for MIDI with SysEx (Chrome, Edge and Firefox have it).
 
 The Pi takes all of this as it takes scripts over SysEx: `lua.script_sysex =
 false` refuses it, and from network MIDI only `lua.script_sysex_network =
-true` accepts it. From a command line, `tools/lua-sysex.py` does the same:
+true` accepts it. From a command line, [`tools/lua-sysex.py`](../tools/lua-sysex.py) does the same:
 `perf FILE.json --port NAME [--store]`, `get --port NAME [-o FILE.json]` and
 `load FILE.lua --port NAME [--store | --library]`.
 
@@ -391,7 +391,7 @@ scripts: here the field is only kept with the performance.
 
 ### The live page
 
-**Live** (the header, or `live.html`) shows the synth on the Pi as it is at this moment, and changes it: what you
+**Live** (the header, or [`live.html`](../patch_editor/site/live.html)) shows the synth on the Pi as it is at this moment, and changes it: what you
 move is heard on the Pi at once, and what changes there (its knobs and menus, a CC,
 a script) moves here. Pick the Pi's MIDI output and press **Connect**; as above, it must be
 connected both ways.
@@ -428,4 +428,4 @@ Pi this way, which writes each voice into the file.
 The console (serial or telnet) can do the same: `perf export PATH` and
 `perf import PATH`, and with a TG number after the path, one TG.
 
-The file format is described in `docs/editor_format.md`.
+The file format is described in [`docs/editor_format.md`](editor_format.md).

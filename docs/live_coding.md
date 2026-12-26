@@ -27,7 +27,7 @@ the name `MiniDexed.local` works too.
 FTP and telnet have no encryption, and telnet no password: use them on a
 network you trust.
 
-On the computer you need Python 3 and the `tools/` folder from the
+On the computer you need Python 3 and the [`tools/`](../tools/) folder from the
 release's files zip or the source.
 
 ## Send a script
@@ -57,11 +57,11 @@ python3 tools/live.py --ip 192.168.1.50 --watch pattern.lua
 ```
 
 It plays on MIDI channel 1. Now change something (the notes, `1/4` to
-`1/8`, the velocity) and save: `live.py` sends it again, and the new
+`1/8`, the velocity) and save: [`live.py`](../tools/live.py) sends it again, and the new
 version takes over. Ctrl-C stops watching; the script goes on playing.
 Without `--watch`, `live.py` sends the file once.
 
-With telnet on, `live.py` shows how each reload went:
+With telnet on, [`live.py`](../tools/live.py) shows how each reload went:
 
 ```
 lua/scripts/pattern.lua (412 bytes)
@@ -101,7 +101,7 @@ A mistake never silences what was playing:
 - **It fails while loading,** or **a handler or task of it fails in its
   first 5 seconds:** the old version is loaded again, from its start.
 
-The error appears in `live.py`'s output (with telnet on), in the log, and
+The error appears in [`live.py`](../tools/live.py)'s output (with telnet on), in the log, and
 on the display (`ERROR: kept`), and the fault LED lights. The last version
 that worked is kept on the card as `NAME.lua.bak`, and is loaded at boot if
 `NAME.lua` is broken.
@@ -109,7 +109,7 @@ that worked is kept on the card as `NAME.lua.bak`, and is loaded at boot if
 If things get out of hand, All Notes Off silences the notes that are
 sounding. MIDI System Reset goes further: it also stops the scripts' tasks and
 loads the scripts on the card (and the performance's) again from their start. A script sent with
-`live.py` is on the card, so it starts again too. To stop one, delete it
+[`live.py`](../tools/live.py) is on the card, so it starts again too. To stop one, delete it
 from `lua/scripts/` over FTP, or type `script unload pattern` on the
 console.
 

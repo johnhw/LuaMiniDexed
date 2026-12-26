@@ -252,9 +252,9 @@ when you want it:
   system), and copy the files in `sdcard/` onto it;
 - set up a card your own way.
 
-It also holds the patch editor (`patch_editor/`, as does the
+It also holds the patch editor ([`patch_editor/`](../patch_editor/), as does the
 `-editor.zip`). It and the image zip both hold the documentation (`docs/`),
-example scripts (`examples/`) and the source of every built-in Lua module
+example scripts ([`examples/`](../examples/)) and the source of every built-in Lua module
 (`lua-modules/`).
 
 ### What's on the card

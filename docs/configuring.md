@@ -48,7 +48,7 @@ Restart after editing.
 
 ### Board presets
 
-`board = "NAME"` applies `SD:/boards/NAME.lua` (from `hwconfig/` in the source): a
+`board = "NAME"` applies `SD:/boards/NAME.lua` (from [`hwconfig/`](../hwconfig/) in the source): a
 file of settings like this one, with only what the board fixes (sound device,
 display, buttons and encoders). A setting in `minidexed.lua` replaces the board's,
 so a board's file can be updated without losing your own changes, **unless it is
@@ -69,7 +69,7 @@ To undo a board's setting with the default value, copy its file to
 `SD:/boards/mine.lua`, change it there, and set `board = "mine"`.
 
 To add a board, put a file of its settings in `boards/` (and send it to
-`hwconfig/` upstream).
+[`hwconfig/`](../hwconfig/) upstream).
 
 ### TG presets
 
@@ -108,7 +108,7 @@ every note struck at once, they and 64 TGs of 32 notes (`"risky"`) take about 80
 4's time with plain DX7 voices, and more with other waves; the CPU guard sheds notes
 before the sound can break up. With
 `sound.device = "hdmi"` or `quad_dac_8chan`, the device's own chunk size is kept. The
-presets are a Lua table in `lua/tgpresets.lua`: add a row there for one of your own.
+presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add a row there for one of your own.
 
 ### Sound
 
@@ -158,14 +158,14 @@ at 48 kHz.
 | `engine.cpu_guard` | `true` | Fewer notes per TG before the sound can break up: as the Pi nears its heat limit, when the audio is near its time, and half while the CPU is slowed (see Heat) |
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
-`config.ModelDefaults` in `lua/config.lua`). With no `engine.polyphony`, many TGs
+`config.ModelDefaults` in [`lua/config.lua`](../src/lua/config.lua)). With no `engine.polyphony`, many TGs
 share a budget of notes: a Pi 4 or 5 gives each of up to 48 TGs 32 notes, and more
 TGs 1536 / TGs (56 TGs: 27, 64 TGs: 24); a Pi 2 or 3 gives up to 8 TGs 16 notes, and
 more TGs 128 / TGs. They are not limits: what the CPU can
 do depends on the notes actually sounding, so a Pi 3 can have 16 TGs of 8 notes, or a
 Pi 4 two TGs of 64. The CPU cost is the notes that play, not the TGs or the polyphony
 set, so too many shows only when that many play (`stats` on the console shows
-the longest audio chunk; `tests/hw/load.sh` measures a Pi).
+the longest audio chunk; [`tests/hw/load.sh`](../tests/hw/load.sh) measures a Pi).
 
 **Heat and the CPU clock.** Many TGs playing many notes keep three of the Pi's
 cores busy. Above `socmaxtemp` in `cmdline.txt` the Pi drops to its lowest clock,
@@ -187,7 +187,7 @@ after 30 s of easy chunks. If the Pi slows all the same (its supply too low slow
 too), it halves the notes per TG until the CPU has been back at full
 speed for 5 s. Each change is logged, with its reason: dropped notes rather than broken-up
 sound. The thresholds are the module's (`cpuguard.Warm`, `cpuguard.Busy` and the
-others in `lua/cpuguard.lua`), set in `modules`. If the
+others in [`lua/cpuguard.lua`](../src/lua/cpuguard.lua)), set in `modules`. If the
 supply's voltage has been too low, the guard says so once, among the Problems: a weak
 supply or a thin cable is behind many a slow Pi and many a USB or SD card fault. A heatsink is still worth fitting for a
 warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
@@ -507,7 +507,7 @@ script in `SD:/lua/scripts/` has already laid the screen out itself (an older ca
 layout is kept: the log says so). A dashboard in `SD:/lua/scripts/` is loaded at boot
 anyway (as every script there), and `""` does not unload it.
 
-A picture is made from ANSI art by `tools/ansi2lua.py` (see `examples/pictures/`). A
+A picture is made from ANSI art by [`tools/ansi2lua.py`](../tools/ansi2lua.py) (see [`examples/pictures/`](../examples/pictures/)). A
 script can show one later with `screen.splash(picture, ms, row)`: it is held for `ms`
 without a fade, and everything carries on behind it.
 
@@ -539,7 +539,7 @@ log back and forward, a screen at a time (Page Up and Down alone still change pr
 and Shift+End goes back to the newest lines; so does a page left alone for 30 s
 (`screenui.HoldMs`). The rows paged back show above the log, at the right of its
 frame's top line. The log paged is the first log pane that shows every source's lines:
-the plain screen's, or a panels layout's log with a level (`hdmilayout.lua`'s System
+the plain screen's, or a panels layout's log with a level ([`hdmilayout.lua`](../examples/scripts/hdmilayout.lua)'s System
 log); `screenui.LogPane` names another (`modules = { screenui = { LogPane = "syslog.log"
 } }`: a panel's log pane is named after the panel, then `.log`). With no log shown the
 keys do what they do without Shift (Page Up and Down change program); Ctrl+Page Up and
@@ -590,7 +590,7 @@ gives its place back; the built-in names cannot be redefined). Panes' contents
 may not overlap. A layout that cannot be used is logged and the old one stays.
 Without `screen.panes` the screen is one log pane.
 
-Scripts write to the screen through `screen.lua` (its header lists the calls):
+Scripts write to the screen through [`screen.lua`](../src/lua/screen.lua) (its header lists the calls):
 
 ```lua
 local screen = require "screen"
@@ -606,7 +606,7 @@ Text is UTF-8: every character of the PC's code page 437 (`┌─┐`, `═║`,
 `♪`) shows as itself, and any other as `?`. Writing what a cell already shows costs
 nothing, so a status pane can be written in full several times a second. A script draws
 what it keeps on the background in the hook `screen.layout`, which runs after each
-layout. `examples/scripts/hdmistatus.lua` is a status pane of the performance and the TGs.
+layout. [`examples/scripts/hdmistatus.lua`](../examples/scripts/hdmistatus.lua) is a status pane of the performance and the TGs.
 
 A full reset (the reset button, the reset SysEx, or Lua stopping) puts the screen back
 as the settings have it, before the scripts start again: the layout of `screen.panes`,
@@ -614,7 +614,7 @@ the usual colours (`screen.reset()` does the same). If Lua cannot start at all, 
 log fills the screen within the default margins, so its errors show.
 
 **Pictures.** ANSI art (`.ans` files, as drawn for DOS) is converted on a PC by
-`tools/ansi2lua.py`, into a Lua file of cells for the card (`SD:/pictures/` holds three:
+[`tools/ansi2lua.py`](../tools/ansi2lua.py), into a Lua file of cells for the card (`SD:/pictures/` holds three:
 a banner, the boot's logo and the layout's title); a script draws it with
 `screen.blit(pane, x, y, screen.picture(path))`, cut at the pane's edges. The converter reads the colours, cursor moves and the SAUCE record
 (the width, iCE colours); `--utf8` reads art saved from a modern terminal.
@@ -623,7 +623,7 @@ a banner, the boot's logo and the layout's title); a script draws it with
 tools/ansi2lua.py art.ans          # writes art.lua: copy it to SD:/pictures/
 ```
 
-**Panels.** `lua/panels.lua` lays the screen out as framed panels of widgets, from a
+**Panels.** [`lua/panels.lua`](../src/lua/panels.lua) lays the screen out as framed panels of widgets, from a
 tree that fills the screen whatever its size: `{ cols = { ... } }` and
 `{ rows = { ... } }` split it, each part of a fixed `size` (cells) or a `weight` of what
 is left. Each panel has its own whole frame: neighbours sit side by side, sharing no
@@ -722,7 +722,7 @@ square lit when on. A name in yellow has a value that is not its default. It is 
 same menu as the LCD's: whatever moves one (the encoder, the keys, MIDI, a script's
 `menu.go`) moves the other, at the next frame. Frames, titles and fixed labels go on the
 background, so a panel takes a pane only for widgets that change and for its log (16
-panes at most). The comments at the top of `lua/panels.lua` list every option.
+panes at most). The comments at the top of [`lua/panels.lua`](../src/lua/panels.lua) list every option.
 
 `P.console()` (the last widget of its panel) is a Lua console on the screen: a log with
 an input line under it. F12 on a PC keyboard gives it the keys (they then play no
@@ -736,7 +736,7 @@ and right, Home and End, Ctrl+left and right by word, Backspace and Delete, Ctrl
 K, U and W as in a shell, up and down for earlier lines, Page Up and Down for the
 output.
 
-`examples/scripts/hdmilayout.lua`, the default dashboard, fills the whole screen this
+[`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua), the default dashboard, fills the whole screen this
 way: the audio, the OSC and MIDI messages, the synth, the menu, stats, network and
 configuration panels, the Lua console, a keyboard and the log. Its Synth panel shows
 the performance's name, the tempo, the TGs in use (those with a MIDI channel) of all
@@ -780,12 +780,12 @@ later layouts too, until switched back on or the script that switched it off goe
 several did, once all have).
 `P.enabled(name)` tells whether a panel is on. From the console: `lua
 require("panels").set_enabled("osc", false)`. A layout's own hooks can check `P.enabled`
-too: `hdmilayout.lua`'s MIDI and OSC hooks do no work for a panel that is off.
+too: [`hdmilayout.lua`](../examples/scripts/hdmilayout.lua)'s MIDI and OSC hooks do no work for a panel that is off.
 
 The panels belong to the script that shows them: when it is unloaded, they go with it,
 and the layout of `screen.panes` comes back. The script need not clean up.
 
-**Colour themes.** The colours are kept apart from the layout, in `lua/themes.lua`:
+**Colour themes.** The colours are kept apart from the layout, in [`lua/themes.lua`](../src/lua/themes.lua):
 `plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
 amber and teal, the default: `themes.Default`). The setting `screen.theme` names the one
 the dashboard and every other layout of panels use (`""`: the default; a name that is no
@@ -869,7 +869,7 @@ Scripts can add more actions (see [using_lua.md](using_lua.md)).
 **Pin clashes:** if a control uses a pin that the LCD, I2S, I2C, SPI or serial MIDI
 already uses, a warning is logged and the control is left out. An HD44780 on GPIO
 pins (`display.type = "hd44780"`) uses pins 4, 17 and 22-25. The README's pin map
-(`docs/images/gpio-pinmap.svg`) shows a setup where everything fits.
+([`docs/images/gpio-pinmap.svg`](images/gpio-pinmap.svg)) shows a setup where everything fits.
 
 ### Game controllers
 
@@ -1126,7 +1126,7 @@ its own switch, so you can run only what you need:
 | `network.mdns` | on | announces the services as `HOSTNAME.local` |
 
 With `network.telnet` on, `telnet HOST` (or PuTTY, in telnet mode) gives the console of
-`docs/using_lua.md` over the network: the log, and every command, `lua` included. There is
+[`docs/using_lua.md`](using_lua.md) over the network: the log, and every command, `lua` included. There is
 no password, so turn it on only on a network you trust. One client at a time; Ctrl-D
 closes. `network.telnet_port` changes the port (23).
 
@@ -1187,7 +1187,7 @@ osc.map["/1/push2"] = { action = "perf:2" }
 anything, so like the console it is for a network you trust.
 
 Network MIDI (RTP-MIDI, UDP) plays and sets anything a MIDI cable can, but scripts sent
-over SysEx (`tools/lua-sysex.py`) and its reboot command are refused from it: a script is
+over SysEx ([`tools/lua-sysex.py`](../tools/lua-sysex.py)) and its reboot command are refused from it: a script is
 code, and may be stored on the card. `lua.script_sysex_network = true` accepts them.
 
 ### Microtuning
@@ -1381,10 +1381,10 @@ These settings set how the system recovers when something goes wrong:
 | `fault_led.active_low`, `midi_led.active_low` | `true`: the LED lights when its pin is low (wired to 3.3 V) |
 | `debug.demo` | `true`: at boot, play a C major scale until the first note comes in, to check the sound with nothing plugged in (its scale, channel and step: `modules.demo`) |
 | `lua.scripts` | `false`: don't load user scripts at boot |
-| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, the performance asked for, and [values asked for and set by name](using_lua.md#asking-the-synth-over-midi) (`tools/lua-sysex.py`, the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
+| `lua.script_sysex` | `false`: refuse scripts and performances sent over MIDI, the performance asked for, and [values asked for and set by name](using_lua.md#asking-the-synth-over-midi) ([`tools/lua-sysex.py`](../tools/lua-sysex.py), the patch editor's Pi over MIDI). The full reset and reboot messages still work (from USB and serial; from the network only with `lua.script_sysex_network`): they are the way back from a stuck system |
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |
 | `lua.live_sync` | Beats a script sent over FTP waits for: it loads at the next bar line (4: a 4/4 bar on `tempo`'s beat); 0: at once |
-| `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; `tools/live.py`) |
+| `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; [`tools/live.py`](../tools/live.py)) |
 
 ### Read-only and iron
 
@@ -1527,7 +1527,7 @@ A TG's `compressor = true` or `false`, as earlier versions wrote it,
 loads as `compressor = { enabled = ... }`. A name that isn't a setting, a
 performance's section or a voice's field is ignored, and said (in the Problems menu), so
 that a slip of the keyboard shows. A save keeps it as it was, for the version or the script
-that knows it, and a value past its range too, until you set it. `src/lua/perffile.lua` (`tg_schema`) lists every field
+that knows it, and a value past its range too, until you set it. [`src/lua/perffile.lua`](../src/lua/perffile.lua) (`tg_schema`) lists every field
 with its range. The useful ones:
 
 | Field | Meaning |
@@ -1551,7 +1551,7 @@ with its range. The useful ones:
 | `pitch_bend = { range = 12, step = 1 }` | The bend's range in semitones (0-12). `step` 0 bends smoothly; 1-12 bends in steps of that many semitones, up to the range (range 12, step 1: a chromatic run to the octave). The wheel's travel is shared out evenly between the steps, so a wheel that sends only 7 bits reaches the top one too. |
 | `portamento = { time = 40, mode = "fingered", glissando = false }` | A glide from the last note, when `time` (0-99) is above 0. In mono, `"fingered"` glides only when a key is still held (legato) and `"full_time"` always; not in mono, it always glides. `glissando`: in semitone steps. CC 65 (`portamento.switch`) turns it off and on while playing; Reset All Controllers turns it on again. |
 | `response = { velocity = "soft", aftertouch = { { 0, 0 }, { 100, 127 } } }` | How the TG responds to velocity, `mod_wheel`, `foot_control`, `breath_control` and `aftertouch` (see [Response curves](#response-curves)). TG menu: Response. |
-| `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and `ini2lua.py` write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
+| `voice_data` | A full voice: a voice table (see [Voices as tables](#voices-as-tables)), or 156 bytes in hex (as older versions and [`ini2lua.py`](../tools/ini2lua.py) write). It overrides `bank`/`voice`, so edits are kept. A save writes each TG's voice as a voice table, with only what differs from INIT VOICE and one line per operator, so it can be read and changed in a text editor. |
 | `ops = { [2] = { wave = "odd", amount = 40 }, [4] = { eg_shift = 24 } }` | The operators' waves and TX81Z features, for the operators that have them, by operator (1-6). Applied after the voice, whether from `bank`/`voice` or `voice_data`. Left out (or empty), the voice keeps its own: a bank voice its sidecar's, a `voice_data` voice none. The fields are as a voice table's operator (see [Operator waves](#operator-waves)). |
 | `ops_on` | The operators that play: 63 (the default) all, else a bit each as the DX7 has them (32 OP1, 16 OP2, 8 OP3, 4 OP4, 2 OP5, 1 OP6). Applied after the voice. A voice table's `on = false` fields set it, and a save writes it there: an operator turned off in the menu stays off. |
 | `midi_thru = { from = "umidi1", to = "ttyS1" }` | This performance's thru route (`{ from = "off" }`: none, where the settings have one) |
@@ -2015,7 +2015,7 @@ each operator, OP1 first (the DX7's own order is OP6 first):
   bytes) is still read, with bytes 9-12 as 0.
 - `lua.script_sysex = false` does not turn these messages off: they change voices, not
   code. A `midi.in` hook sees them as it sees a DX7 dump.
-- `synth.ExtSysEx` (in `lua/synth.lua`) has the command bytes, for a tool to use.
+- `synth.ExtSysEx` (in [`lua/synth.lua`](../src/lua/synth.lua)) has the command bytes, for a tool to use.
 
 ## Converting old `.ini` files
 

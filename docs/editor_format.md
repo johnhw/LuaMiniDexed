@@ -1,6 +1,6 @@
 # The patch editor's files (JSON)
 
-The patch editor (`patch_editor/`) and MiniDexed exchange performances and
+The patch editor ([`patch_editor/`](../patch_editor/)) and MiniDexed exchange performances and
 single TGs as JSON files. A file is a performance file's table
 ([configuring.md, Performances](configuring.md#performances)), written as
 JSON, with three fields first. The fields, their names, units and nesting

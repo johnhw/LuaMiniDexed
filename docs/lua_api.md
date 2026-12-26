@@ -4,8 +4,8 @@ A map of what Lua code can reach in MiniDexed: the ways code gets in, and the
 functions of the modules scripts use most. [Using Lua](using_lua.md) explains
 them with examples; this page is for finding things.
 
-Each module is a file in `src/lua/` (in a release, `lua-modules/`), and each
-file begins with a full summary of what it offers. `src/lua/README.md` lists
+Each module is a file in [`src/lua/`](../src/lua/) (in a release, `lua-modules/`), and each
+file begins with a full summary of what it offers. [`src/lua/README.md`](../src/lua/README.md) lists
 every module. Load one with `local synth = require "synth"`.
 
 ## Ways in
@@ -13,9 +13,9 @@ every module. Load one with `local synth = require "synth"`.
 | Where | What runs | See |
 |---|---|---|
 | `SD:/lua/scripts/NAME.lua` | A script, loaded at boot in name order. The usual place for your code. | [Using Lua](using_lua.md#a-first-script) |
-| FTP to `lua/scripts/` | The script, loaded at once, replacing its old version (`tools/live.py`) | [Live coding](live_coding.md) |
+| FTP to `lua/scripts/` | The script, loaded at once, replacing its old version ([`tools/live.py`](../tools/live.py)) | [Live coding](live_coding.md) |
 | MIDI SysEx | A script, loaded at once, and stored with `--store` (`tools/lua-sysex.py load`) | [Using Lua](using_lua.md#a-first-script) |
-| MIDI SysEx, from a program | Any parameter by name: listed, read, set, watched (`tools/lua-sysex.py`) | [Using Lua](using_lua.md#asking-the-synth-over-midi) |
+| MIDI SysEx, from a program | Any parameter by name: listed, read, set, watched ([`tools/lua-sysex.py`](../tools/lua-sysex.py)) | [Using Lua](using_lua.md#asking-the-synth-over-midi) |
 | Console: `lua CODE` | One line, straight away, on the serial port or telnet | [The serial console](using_lua.md#the-serial-console) |
 | `SD:/test/boot.cmd` | Console commands, at every boot | [Commands at boot](using_lua.md#commands-at-boot-testbootcmd) |
 | `SD:/lua/startup.lua` | Once, before anything else: the boot steps, the main loop's tasks | [Using Lua](using_lua.md#three-ways-to-run-code) |
@@ -95,7 +95,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `synth.voice_update(tg, voice, ext)` | Changes the voice's bytes that differ, the notes playing on |
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
 | `synth.keep_voice(tg)` | The TG's voice into the first free place of the favourites: its bank and number |
-| `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` (`library.lua` has the rest) |
+| `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` ([`library.lua`](../src/lua/library.lua) has the rest) |
 | `synth.voice_count(tg)`, `synth.voice_info(tg, n)` | Voices sounding and keys down; one voice's note and level |
 | `synth.set_master_volume(v)`, `synth.master_volume()`, `synth.mute(on)` | The output |
 | `expression.note_gain(tg, note, gain)`, `expression.note_pitch(tg, note, semitones)` | One playing note's level and pitch |
@@ -205,4 +205,4 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `card.locked()`, `card.mode()` | Whether the SD card is read-only ([`boot.mode`](configuring.md#read-only-and-iron)), and this boot's mode. A script that saves by itself should look first; `io.open` to write returns nil and why, and tells the user |
 | `osc.map[address] = { target, norm }`, `osc.send(ip, port, address, ...)` | OSC in and out |
 | `mdns.publish(net.name(), "_http._tcp", 80, "path=/")`, `mdns.unpublish(name)` | Tells the local network of a service your script has (withdrawn when it is unloaded). Before the network is up, it waits for it |
-| `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time by `tools/buildinfo.py`, and logged at boot |
+| `require("buildinfo")` | The build: `tag` (the nearest git tag), `describe` (`git describe --tags --dirty`), `sha` (the commit's full hash), `date` (the commit's date, ISO 8601) and `dirty` (true if built with uncommitted changes). Made at build time by [`tools/buildinfo.py`](../tools/buildinfo.py), and logged at boot |

@@ -65,8 +65,8 @@ python3 tools/lua-sysex.py bank 1 --port "MiniDexed"                 a bank's vo
 
 A set does what the menus do: the value is kept to its range, and `undo` on the Pi takes it
 back. The answer is the value it then has. It works the same with every synth core. To write a program of your
-own, the messages are at the top of `src/lua/remote.lua` (what is asked, in JSON) and
-`src/lua/scripts.lua` (the SysEx: `GET`, `READ` and `ASK`); `tools/lua-sysex.py` is an example. The
+own, the messages are at the top of [`src/lua/remote.lua`](../src/lua/remote.lua) (what is asked, in JSON) and
+[`src/lua/scripts.lua`](../src/lua/scripts.lua) (the SysEx: `GET`, `READ` and `ASK`); [`tools/lua-sysex.py`](../tools/lua-sysex.py) is an example. The
 settings that let scripts in over MIDI hold for this too (`lua.script_sysex`,
 `lua.script_sysex_network`).
 
@@ -140,8 +140,8 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `target.moved` | `target, tg`: a CC (the CC map, MIDI learn) moved a target, on TG `tg` (nil: not a TG's) | |
 
 This table is the list of hook points: the other docs link here, and
-`tests/host/hooks.sh` checks it against the code (`hooks.Points` in
-`src/lua/hooks.lua`, which says of each whether it can be used up, and the points the
+[`tests/host/hooks.sh`](../tests/host/hooks.sh) checks it against the code (`hooks.Points` in
+[`src/lua/hooks.lua`](../src/lua/hooks.lua), which says of each whether it can be used up, and the points the
 modules declare or run).
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
@@ -187,7 +187,7 @@ end)
 
 If the amount can change while notes are held, remember which note each note on played.
 Otherwise the note off goes to the wrong note and the first one hangs.
-`examples/scripts/transpose.lua` shows how.
+[`examples/scripts/transpose.lua`](../examples/scripts/transpose.lua) shows how.
 
 ### Velocity split
 
@@ -363,7 +363,7 @@ The hooks `tempo.start`, `tempo.stop` and `tempo.continue` run on the transport,
 or from the functions. `tempo.swing` (50-75) delays every second step of a task that
 runs on eighths, sixteenths or thirty-seconds. A performance can keep its own tempo.
 Tasks run from the main loop, like `sched`'s; unloading the script, or a MIDI System
-Reset, cancels them. `examples/scripts/arpeggio.lua` steps on the beat.
+Reset, cancels them. [`examples/scripts/arpeggio.lua`](../examples/scripts/arpeggio.lua) steps on the beat.
 
 ## Changing the sound
 
@@ -396,7 +396,7 @@ Everything that can be moved has one name, as `targets.find` resolves it, for a 
 one TG or all (`"tg3.cutoff"`, `"all.cutoff"`), an effect parameter (`"reverb.size"`),
 or a setting (`"performance.select_channel"`). `t.get(tg)` and `t.set(tg, v)` read and
 change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with. A voice field
-has the numbers of a voice table (`patch.lua`): `"voice.algorithm"` is 1-32 and
+has the numbers of a voice table ([`patch.lua`](../src/cores/dexed/lua/patch.lua)): `"voice.algorithm"` is 1-32 and
 `"op1.detune"` -7 to 7. A switch is 0 or 1 and a choice its place in the list from 0;
 `set:` also takes their names (`"set:op1.mode=fixed"`). `synth.voice_get` and
 `voice_set` are the layer below: the bytes as the voice keeps them (algorithm 0-31).
@@ -482,7 +482,7 @@ patch.set(2, {
 The same table can be a performance's `voice_data`, and saving a performance writes
 each TG's voice that way: only what differs from INIT VOICE, the operators' waves
 included, one line per operator. `patch.text(voice, ext)` gives that text. The comments
-at the top of `lua/patch.lua` list every field.
+at the top of [`lua/patch.lua`](../src/cores/dexed/lua/patch.lua) list every field.
 
 ### Operator waves
 
@@ -735,7 +735,7 @@ response.set(1, "breath_control", { { 0, 0 }, { 40, 90 }, { 127, 127 }, interp =
 
 A table is kept as a table (a copy: `response.get` gives one), and a performance saves it
 as one, `{ { 0, 0 }, { 40, 90 }, { 127, 127 }, interp = "cubic" }`.
-A name a script defines is saved as the name, so that script must be loaded too. `examples/scripts/mpe.lua`
+A name a script defines is saved as the name, so that script must be loaded too. [`examples/scripts/mpe.lua`](../examples/scripts/mpe.lua)
 uses them for MPE controllers: each channel's pitch bend and pressure act on its own
 notes.
 
@@ -890,14 +890,14 @@ console's `mod` command shows each script source and its longest call.
 For drift without a script, an LFO of shape `smooth` at a low rate does much the same:
 `{ shape = "smooth", rate = 0.2 }`.
 
-`examples/scripts/lfos.lua` uses five LFOs on one TG at once. Two operators' gains move
+[`examples/scripts/lfos.lua`](../examples/scripts/lfos.lua) uses five LFOs on one TG at once. Two operators' gains move
 against each other. A random drift moves the detune and pan. A key-synced vibrato is
 scaled by the mod wheel (a source of the script's own), and a filter LFO runs in time with
 the tempo.
 
 ### Envelopes in Lua
 
-A curve of `opN.gain` can be an envelope. `examples/scripts/dx7eg.lua` works out the
+A curve of `opN.gain` can be an envelope. [`examples/scripts/dx7eg.lua`](../examples/scripts/dx7eg.lua) works out the
 DX7's EG in Lua with the engine's own arithmetic. It gives the same levels as the
 engine's, block for block, at every rate, level, rate scaling and sample rate. Each
 envelope is a few straight lines: a decay is one line, and an attack is one line for each
@@ -975,7 +975,7 @@ end)
 `perf` has the file's own form, with every setting present and valid. Each `perf.tg[tg]`
 has the fields of a TG in the file (`volume`, `channel` as 1-16, `"omni"` or `"off"`,
 `pitch_bend = { range, step }`...), and `perf.effects` and `perf.midi_thru` are as in
-the file. The full list is `M.tg_schema` in `src/lua/perffile.lua`, also shown in
+the file. The full list is `M.tg_schema` in [`src/lua/perffile.lua`](../src/lua/perffile.lua), also shown in
 [configuring.md](configuring.md).
 
 `performance.applied` runs once the performance is in place. Use it to adjust the live
@@ -1180,7 +1180,7 @@ knob, presses a button or a PC key. That input only ends it (as do those that fo
 until there has been none for `menu.WelcomeQuiet` ms); `menu.welcome("")` ends it from
 code.
 
-The menus themselves are a table, `Menus` in `src/lua/menu/layout.lua`: each menu by its
+The menus themselves are a table, `Menus` in [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua): each menu by its
 name, a list of items. To reorder, rename or drop items, change it in `SD:/lua/startup.lua`,
 which runs before the menus are built:
 
@@ -1249,7 +1249,7 @@ local item, editing = menu.current()
 -- editing false: a list is shown and item is highlighted; item.menu if it opens one
 ```
 
-`examples/scripts/twoknobs.lua` uses these for two encoders: one moves through the
+[`examples/scripts/twoknobs.lua`](../examples/scripts/twoknobs.lua) uses these for two encoders: one moves through the
 items, the other changes the value of the item shown.
 
 `menu.path()` gives the screen shown as a path (`"/TG1/Cutoff"`), so
@@ -1291,7 +1291,7 @@ view that reads every item each frame; read it at once):
 screen's menu), which needs no screen: a view of its own requires it for them.
 `menukeys` opens a value's list of names with Enter on any value that has named steps.
 Its keys are tables a script may change (`menukeys.Keys`, `TextKeys`, `PickerSteps`,
-`SearchKey`: the header of `lua/menukeys.lua` lists them).
+`SearchKey`: the header of [`lua/menukeys.lua`](../src/lua/menukeys.lua) lists them).
 
 The hook `menu.shown (line1, line2, value)` runs after each write of the display.
 
@@ -1300,7 +1300,7 @@ them (the encoder, the keys, `menu.set_value`). Steps on one item less than
 `menu.UndoRun` ms (700) apart are one (a sweep of the encoder). A program, a bank,
 Randomize, or All TGs' value is one step: each TG's voice (or value) is kept and put
 back at once. A performance loaded from the menus is one step too: a checkpoint
-(`lua/checkpoint.lua`) whose performance the load itself takes, so the key does not wait
+([`lua/checkpoint.lua`](../src/lua/checkpoint.lua)) whose performance the load itself takes, so the key does not wait
 for it. CCs, OSC and scripts are not recorded, and a performance loaded otherwise (by
 MIDI, from the console) clears it all.
 
@@ -1361,7 +1361,7 @@ at most `pckeyboard.RepeatMax` ms (30000: in case a release is lost).
 
 ### A game controller your own way
 
-Each button of a USB game controller (`upad1` to `upad4`, `lua/gamepad.lua`) goes to
+Each button of a USB game controller (`upad1` to `upad4`, [`lua/gamepad.lua`](../src/lua/gamepad.lua)) goes to
 the `gamepad` hook first, pressed and let go:
 
 ```lua
@@ -1397,11 +1397,11 @@ true if the pad has them. Each control is also a mod matrix source: `pad1_left_x
 
 The screen, its panes, panels, themes and Lua console are set up in
 [configuring.md](configuring.md#hdmi-screen). For scripts, the headers of the modules
-list every call: `lua/screen.lua` (panes, text in colours, boxes, pictures,
+list every call: [`lua/screen.lua`](../src/lua/screen.lua) (panes, text in colours, boxes, pictures,
 `screen.layout(panes)` for a layout of the script's own, `screen.layout()` for the
-setting's again), `lua/panels.lua` (framed panels of widgets, the way
-`examples/scripts/hdmilayout.lua`, the default dashboard, fills the screen), `lua/themes.lua` (the colours by
-role) and `lua/keycodes.lua` (a PC keyboard's key codes by name). Whatever a script lays
+setting's again), [`lua/panels.lua`](../src/lua/panels.lua) (framed panels of widgets, the way
+[`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua), the default dashboard, fills the screen), [`lua/themes.lua`](../src/lua/themes.lua) (the colours by
+role) and [`lua/keycodes.lua`](../src/lua/keycodes.lua) (a PC keyboard's key codes by name). Whatever a script lays
 out or colours goes when it is unloaded.
 
 ### Hardware of your own: GPIO, I2C and SPI
@@ -1449,7 +1449,7 @@ It also identifies the board, read once at start-up and logged:
 - `hardware.serial`: the Pi's serial number, 16 hex digits, set at the factory
   (`"10000000cc1c64ca"`); nil if unknown.
 - `hardware.serial8`: its last 8 digits, the part that differs between boards.
-- `hardware.animal`: the board's animal (`"Rabbit"`), from `animals.lua`'s 256. The
+- `hardware.animal`: the board's animal (`"Rabbit"`), from [`animals.lua`](../src/lua/animals.lua)'s 256. The
   network uses it when another unit has the hostname.
 
 `net.name()` gives the name the unit has on the network (without `.local`).
@@ -1690,7 +1690,7 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
 ## Going further
 
 - **Built-in modules:** [Lua API at a glance](lua_api.md) lists their main functions.
-  Every module is a file in `src/lua/`, and each file begins with a summary of what it
+  Every module is a file in [`src/lua/`](../src/lua/), and each file begins with a summary of what it
   offers. The useful ones for scripts are:
   - `hooks`, `sched`, `curves` and `actions`;
   - `synth`, `midi`, `menu`, `performance` and `display`;
@@ -1706,8 +1706,8 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
 - **Replacing a module:** the modules are built into the kernel (as source, and as
   LuaJIT bytecode, which loads faster: build with `LUA_BYTECODE=0` for the source only),
   and the card has no
-  copies of them. To change one without rebuilding, copy its source file from `src/lua/`
-  into `SD:/lua/`, keeping its folder (`src/lua/menu.lua` goes to `SD:/lua/menu.lua`),
+  copies of them. To change one without rebuilding, copy its source file from [`src/lua/`](../src/lua/)
+  into `SD:/lua/`, keeping its folder ([`src/lua/menu.lua`](../src/lua/menu.lua) goes to `SD:/lua/menu.lua`),
   then edit it. A file there replaces the built-in module of the same name. The card's
   `SD:/lua/` folder is listed when Lua starts, so a module copied there while running
   is used after the next reset. Files on the card (modules, scripts, `startup.lua`) must
@@ -1721,6 +1721,6 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   - **Kernel updates:** modules written for an older release and never edited are
     skipped, and the new kernel's own are used. Modules you edited are still used, with
     a warning in the log.
-- **Examples:** `examples/scripts/` has complete scripts: transpose, spread, autochord
+- **Examples:** [`examples/scripts/`](../examples/scripts/) has complete scripts: transpose, spread, autochord
   and arpeggio (each with a hold), MPE, two encoders, a voice morph, mix scenes, a set
   list, a phrase looper, the DX7's envelopes in Lua, and several LFOs at once.
