@@ -164,6 +164,23 @@ void CSynthEngine::RenderShare (unsigned nFrames, bool bMix)
 
 static const float MaxSample = 1e6f;		// (full scale is 1)
 
+// The largest of n samples, all numbers. (As whole numbers: a float's size goes as its bits' does,
+// and the compiler does four at a time)
+static float Peak (const float *pSamples, unsigned n)
+{
+	int32_t nMost = 0;
+	for (unsigned i = 0; i < n; i++)
+	{
+		int32_t nBits;
+		memcpy (&nBits, pSamples + i, sizeof nBits);
+		nBits &= 0x7FFFFFFF;
+		nMost = nBits > nMost ? nBits : nMost;
+	}
+	float f;
+	memcpy (&f, &nMost, sizeof f);
+	return f;
+}
+
 void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bFinish)
 {
 	if (bFinish && nCount == 4)
@@ -204,6 +221,7 @@ void CSynthEngine::FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFr
 		}
 
 		DelayTG (pTG[k], m_OutputLevel[pTG[k]], nFrames);
+		m_fTGPeak[pTG[k]] = Peak (m_OutputLevel[pTG[k]], Channels * nFrames);
 		// (its samples written before the flag is seen)
 		__atomic_store_n (&m_bTGReady[pTG[k]], 1, __ATOMIC_RELEASE);
 	}
@@ -557,20 +575,10 @@ void CSynthEngine::KeyDown (int16_t pitch, uint8_t velocity, unsigned nTG, unsig
 	}
 }
 
-// The peak of the TG's last chunk, as rendered (read while the next may
-// be: a meter)
+// The peak of the TG's last chunk (a meter, a modulation source)
 float CSynthEngine::GetTGPeak (unsigned nTG) const
 {
-	if (nTG >= m_nToneGenerators) return 0.0f;
-	unsigned nFrames = m_nFramesToProcess;
-	if (nFrames > CConfig::MaxChunkSize) nFrames = CConfig::MaxChunkSize;
-	float fPeak = 0.0f;
-	for (unsigned i = 0; i < Channels * nFrames; i++)
-	{
-		float f = fabsf (m_OutputLevel[nTG][i]);
-		if (f > fPeak) fPeak = f;
-	}
-	return fPeak;
+	return nTG < m_nToneGenerators ? m_fTGPeak[nTG] : 0.0f;
 }
 
 void CSynthEngine::SetResponse (unsigned nTG, unsigned nSource, const uint8_t *pTable)

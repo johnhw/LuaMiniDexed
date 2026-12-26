@@ -283,7 +283,7 @@ private:
 	std::atomic<float> nMasterVolume;
 	float m_fMasterVolumeApplied;	// the gain of the last audio buffer: a
 						// change ramps over the next one
-	volatile unsigned m_nFramesToProcess;	// the last chunk's (GetTGPeak)
+	volatile unsigned m_nFramesToProcess;	// the last chunk's
 	// KeysTogether against BeginChunk: the frame the next chunk to begin
 	// starts at (the TGs' frames rendered then), and while KeysTogether
 	// runs, the frame its keys are due
@@ -296,6 +296,7 @@ private:
 	uint32_t m_nKeysFrame = 0;
 	static const unsigned Channels = CToneGenerator::Channels;	// (2: left, then right)
 	float m_OutputLevel[CConfig::AllToneGenerators][Channels * CConfig::MaxChunkSize];
+	volatile float m_fTGPeak[CConfig::AllToneGenerators] = { 0 };	// of the last chunk (GetTGPeak)
 	// RenderShare's: the next TG to take, each TG's ready flag (set when
 	// its samples are final), the next to mix (the mixing core's)
 	unsigned m_nShareNext;
