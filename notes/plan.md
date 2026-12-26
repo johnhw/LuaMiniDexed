@@ -20,8 +20,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## Small, in between
 
-- **The venue EQ:** an EQ of its own after everything else, for the room: a setting of the unit, not of a performance
-  (none changes or saves it), and not in the patch editor. Out of the path when flat.
 - **Controller feedback,** an example script: values sent back to a controller's LED rings and faders. No such controller here
   to try it on.
 - **An instrument list for DAWs** (`.ins`: Cakewalk, REAPER) of the numbered banks and the performances.

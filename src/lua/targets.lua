@@ -19,6 +19,7 @@
 --   "reverb.size", "eq.low_gain"   an effect parameter (fx.lua); the master
 --                                  compressor's: "master.compressor.ratio"
 --                                  ("compressor.ratio" is a TG's)
+--   "venue_eq.low_gain"            the venue EQ's (venue.lua)
 --   "performance.select_channel"   a setting (configschema.lua), as
 --                                  config.set changes it
 --
@@ -30,7 +31,7 @@
 --
 --   targets.find(path)    a target, or nil and why: { path, name, kind =
 --                         "setting", "control", "engine", "voice",
---                         "effect", "macro" or "config", tg = n | "all" | nil
+--                         "effect", "venue", "macro" or "config", tg = n | "all" | nil
 --                         (per-TG kinds), min, max (numbers: their range;
 --                         whole: integers), curve (the audio-rate form),
 --                         fixed (true: a modulation route may not move it),
@@ -83,7 +84,7 @@ local hooks = require "hooks"
 local perffile = require "perffile"
 local util = require "util"
 local core = require "synthcore"
--- Fx, synth and modmatrix are required where used, as they require this module.
+-- Fx, synth, venue and modmatrix are required where used, as they require this module.
 
 local floor = math.floor
 local M = {}
@@ -291,6 +292,25 @@ function Kinds.effect(name)             -- an effect's parameter
      cc = function(v) fx.set_unit(e, p, v / 127) end }  -- (its steps: log ones scale so)
 end
 
+function Kinds.venue(name)              -- the venue EQ's (venue.lua): the unit's, so no performance's route moves it
+  local p = name:match("^venue_eq%.([%w_]+)$")
+  local venue = p and require "venue"
+  local param = venue and venue.by[p]
+  if not param then return nil end
+  return { kind = "venue", param = p, min = param.min, max = param.max, fixed = true,
+     get = function() return venue.get(p) end,
+     set = function(_, v)
+      local ok, err = venue.set(p, v)
+      if ok == nil then return nil, err end
+      return true
+     end,
+     from_cc = function(v)              -- (as an effect's: a log one's steps are ratios)
+      local x = v / 127
+      if param.log then return param.min * (param.max / param.min) ^ x end
+      return param.min + x * (param.max - param.min)
+     end }
+end
+
 function Kinds.macro(name)              -- a macro of the performance's (modmatrix.lua)
   local n = tonumber(name:match("^macro(%d+)$"))
   local matrix = n and require "modmatrix"
@@ -311,7 +331,7 @@ end
 
 -- In this order: a name that is both a setting and a control is the setting
 -- (find), the control for a CC (M.cc)
-local Order = { "setting", "control", "engine", "voice", "effect", "macro", "config" }
+local Order = { "setting", "control", "engine", "voice", "effect", "venue", "macro", "config" }
 
 function M.find(path)
   if type(path) ~= "string" then return nil, "not a name" end

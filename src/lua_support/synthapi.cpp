@@ -251,6 +251,11 @@ void md_fx_set (unsigned nEffect, unsigned nParam, float fValue)
 	if (s_pSynth != 0) s_pEngine->GetEffects ()->SetParameter (nEffect, nParam, fValue);
 }
 
+void md_venue_eq_set (unsigned nParam, float fValue)
+{
+	if (s_pSynth != 0) s_pSynth->GetVenueEQ ()->SetParameter (nParam, fValue);
+}
+
 void md_fx_tempo (float fBPM)
 {
 	if (s_pSynth != 0) s_pEngine->GetEffects ()->SetTempo (fBPM);

@@ -61,6 +61,7 @@ if screen.size() > 0 then       -- (without one the screen's UI is not loaded: 1
   require "help"                -- (the action help: F1; it loads the panels, the menus' view and keys)
 end
 local tuning = require "tuning"
+local venue = require "venue"
 local record = require "record"
 -- (no prefix: tools/deploy.py and the tests look for "Lua main started",
 -- "Safe mode" and "restored")
@@ -289,6 +290,7 @@ M.boot = {
     end
     fx.watch()
   end },
+  { "venue", function() venue.start() end },    -- the EQ for the room (venue.lua)
   { "cores", function()         -- a synth core on trial: kept, or what became of it (cores.lua)
     once_playing(function() cores.start(config.platform.SafeLevel) end, M.Latest)
   end },

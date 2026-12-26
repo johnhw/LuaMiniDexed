@@ -225,8 +225,8 @@ local function make_range(t, name)
     -- none here: "off" would silence it)
     if t.kind == "config" then p.default = config.default(t.path)
     elseif t.name ~= "channel" then p.default = t.row[3] end
-  elseif t.kind == "effect" then
-    local param = fx.by_name[t.effect].by[t.param]
+  elseif t.kind == "effect" or t.kind == "venue" then
+    local param = fx.by_name[t.effect or "eq"].by[t.param]
     -- (a log step is a ratio, not a step of the grid)
     p.step, p.default, p.name = not param.log and param.step or nil, param.default, fx.label(t.param)
     p.next = function(v, up) return fx.step(param, v, up) end
@@ -359,6 +359,7 @@ M.Menus = {
     { "Tone", menu = "tone" }, { "Effects", menu = "effects", multi = true },
     { "Master Volume", "master_volume", alone = true }, { "Performance", menu = "performance" },
     { "All TGs", menu = "all_tgs", multi = true }, { "MIDI", menu = "midi" },
+    { "Venue EQ", menu = "venue_eq" },
     { "Synth", "@synth", cores = true }, { "Problems", "@problems" },
     { "SD Card", "@card", locked = true },
   },
@@ -410,6 +411,7 @@ M.Menus = {
     { "Aftertouch", "@response", "aftertouch", uses = "controllers" },
   },
 
+  venue_eq = { prefix = "venue_eq." },  -- (the output's, for the room: venue.lua)
   macros = { fill = "macros_fill" },    -- (named as the performance has them)
 
   performance = {
@@ -441,6 +443,7 @@ M.Menus = {
   },
 }
 
+for i, param in ipairs(fx.by_name.eq.params) do M.Menus.venue_eq[i] = { fx.label(param.name), param.name } end
 for n = 1, modmatrix.Macros do M.Menus.macros[n] = { "Macro " .. n, "macro" .. n } end
 
 -- Puts items in a list (M.Menus.tg, say) after the one that is after: what it

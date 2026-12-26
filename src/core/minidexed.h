@@ -29,6 +29,7 @@
 #include "gamepad.h"
 #include "serialmididevice.h"
 #include "driftresampler.h"
+#include "venue_eq.h"
 #include "recording.h"
 #include <circle/timer.h>
 #include <fatfs/ff.h>
@@ -83,6 +84,7 @@ public:
 	// The synthesizer itself (synthengine.h): the TGs, voices, effects,
 	// curves and mixing
 	CSynthEngine *GetEngine (void) { return &m_Engine; }
+	CVenueEQ *GetVenueEQ (void) { return &m_VenueEQ; }
 
 	void SetMIDIChannel (uint8_t uchChannel, unsigned nTG);
 
@@ -268,6 +270,7 @@ private:
 	volatile bool m_bMuteOutput;		// core 0 sets it (a save, a reboot), core 1 reads it
 	float m_fMuteGain;			// core 1's: the gain at the last chunk's end
 	volatile bool m_bRecordAbortOnPanic;	// core 0 sets it, Panic reads it (any context)
+	CVenueEQ m_VenueEQ;			// (after the recorder: audio/venue_eq.h)
 	volatile bool m_bRecordDry;		// core 0 sets it, core 1 reads it
 	float m_Dry[CConfig::MaxChunkSize];	// the dry mix, when recorded
 };

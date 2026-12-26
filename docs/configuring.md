@@ -238,6 +238,17 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   and the DAC too. Oversampling leaves the output at 48 kHz, and prepares each note once for
   every 64 frames however high N is.
 
+### The venue EQ
+
+The main menu's **Venue EQ** is an equalizer for the room you play in: a low shelf, three peaks and a high shelf, as the
+effect `eq` has them. It belongs to the unit, not to a performance: none changes it, and none saves it. It comes after everything else, the
+recorder too, so a recording is without it. The Pi keeps it (`SD:/venue-eq.lua`) and starts with it. *Enabled* switches it
+off and on to compare. With every gain at 0 dB it is out of the way and costs nothing.
+
+Cut rather than boost: the output is already near full scale, and a boost may clip. A knob can move it, through MIDI learn or
+`midi.cc[20] = "venue_eq.low_gain"`; a performance's modulation cannot. Scripts have `venue.get`, `venue.set` and `venue.flat`
+(`require "venue"`).
+
 ### Another synth
 
 A TG is a DX7, but MiniDexed can be another synth: the SID chip's (`sid`), a player of SoundFonts (`sampler`) or a plain pulse wave

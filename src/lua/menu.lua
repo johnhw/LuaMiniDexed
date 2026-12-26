@@ -665,6 +665,7 @@ end
 local function where_of(e)
   local t = e.t
   if t.kind == "effect" then return fx.label(t.effect) end
+  if t.kind == "venue" then return "Venue EQ" end
   if t.tg == "all" then return "All" end
   return (e.tg and "TG" .. e.tg or "") .. (t.part and " " .. t.part.label or "")
 end

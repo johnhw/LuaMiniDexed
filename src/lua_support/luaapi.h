@@ -395,6 +395,9 @@ extern "C"
 	X (const char *, md_fx_bus_name, (unsigned nBus)) \
 	X (int, md_fx_route_set, (const uint8_t *pSteps, unsigned nSteps)) \
 	X (unsigned, md_fx_route_get, (uint8_t *pSteps, unsigned nMax)) \
+	/* The venue EQ (audio/venue_eq.h): a parameter of the eq's, by its */ \
+	/* number there */ \
+	X (void, md_venue_eq_set, (unsigned nParam, float fValue)) \
 	/* Silence every effect's tail (reverbs, delay, chorus, EQ) */ \
 	X (void, md_fx_clear, (void)) \
 	/* The chunks in which an effect, or a TG's filter, was cleared, given */ \

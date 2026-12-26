@@ -74,6 +74,7 @@ edit).
 | `layers` | Soft layers: the gains of a range of notes or velocities whose edges fade |
 | `expression` **S** | Per-note gain and pitch |
 | `tuning` | Microtuning: Scala files, the MIDI Tuning Standard, master tune |
+| `venue` | The venue EQ: the output's, for the room, kept by the unit |
 | `sched` **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | `tempo` **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
 | `learn` | MIDI learn: a CC moves the parameter the menus show |

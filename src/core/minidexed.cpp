@@ -131,6 +131,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_bMuteOutput (false),
 	m_fMuteGain (1.0f),
 	m_bRecordAbortOnPanic (false),
+	m_VenueEQ (pConfig->GetSampleRate ()),
 	m_bRecordDry (false)
 {
 	assert (m_pConfig);
@@ -548,6 +549,7 @@ void CMiniDexed::ProcessSound (void)
 		m_Engine.MixMono (m_Mix, nFrames);
 		RecordAndMute (m_Mix, m_Mix, 1, nFrames, false);	// (no effects: dry is the mix)
 
+		m_VenueEQ.Process (m_Mix, 1, nFrames);
 		WriteOutput (m_Mix, 1, nFrames);	// mono
 
 		ChunkDone (nStartTicks);
@@ -623,6 +625,7 @@ void CMiniDexed::ProcessSound (void)
 			bool bDry = m_bRecordDry && m_Recording.GetRecorder ()->GetState () == CRecorder::StateRecording;
 			m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped, bDry ? m_Dry : 0);
 			RecordAndMute (bDry ? m_Dry : m_Mix, m_Mix, 2, nFrames, m_bChannelsSwapped);
+			m_VenueEQ.Process (m_Mix, 2, nFrames);
 			WriteOutput (m_Mix, 2, nFrames);
 			if (m_pHDMISound != 0)
 			{
