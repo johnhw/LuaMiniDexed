@@ -40,9 +40,10 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 DEPLOY = [sys.executable, os.path.join(REPO, "tools", "deploy.py")]
 CONSOLE = [sys.executable, os.path.join(REPO, "tools", "hwconsole.py")]
 
-# What a run must meet, by phase ("*": every one): the most there may be of each
+# What a run must meet, by phase ("*": every one): the most there may be of each. (longest_pass, us: notes wait for
+# a pass of the main loop. A System Reset, -r, takes 350 ms; an FTP upload once took 2.9 s: notes/open.md)
 Gates = {
-	"*": {"bad": 0, "faults": 0, "refused": 0},
+	"*": {"bad": 0, "faults": 0, "refused": 0, "longest_pass": 500000},
 	"normal": {"late": 0, "over": 0, "lost": 0, "worst_p999": 90},
 	"busy": {"late": 0, "lost": 0},
 	"recover": {"late": 0},

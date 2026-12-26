@@ -29,8 +29,8 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 - **An endurance run.** [`tests/hw/endurance.py`](../tests/hw/endurance.py) was tried for minutes only. A night of it (`-f 8`) is to come: what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
   In a trial of 3 minutes with `-f` (26 December 2026, Pi 4) one pass of the main loop took 2.9 s, 21 us of it Lua's, as files went to the card over
-  FTP: the sound was never late, but notes wait for that long. The card's own pause in a write, perhaps: not looked into. No gate has it; the report's
-  "Longest pass" does.
+  FTP: the sound was never late, but notes wait for that long. The card's own pause in a write, perhaps: not looked into. A run fails
+  on a pass of over 0.5 s now, so a night with `-f` may well fail on this until it is understood.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
   page is small (some 100 events, 1 KB of the log); it is known to compile only.
 - **The static checks in GitHub's CI:** the step is there, and has not run yet.

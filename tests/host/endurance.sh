@@ -52,6 +52,7 @@ check("a night: no trial", "a trial" in when("a night", "passed", lambda n: None
 check("short: a trial", "a trial" in when("ten minutes, as asked", "passed", lambda n: n.update(asked=0.16, hours=0.16, minute=5.0)), True)
 when("late", "failed", put("normal", "late", 1))
 when("late in the phase that was not over", "failed", put("run", "partial", {"seconds": 30, "late": 2}))
+when("notes waited", "failed", put("busy", "longest_pass", 2923676))
 when("a note hangs", "failed", put("run", "hung", 1))
 when("a restart", "failed", put(None, "restarts", 1))
 when("a file changed", "failed", put(None, "files", Files(wrong=1)))
