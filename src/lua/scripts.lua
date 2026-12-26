@@ -336,6 +336,9 @@ end
 -- still loaded, or loaded again: see the top).
 function M.load(name, source, from)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+  if not config.has("scripts") then
+    return nil, ("%s: not loaded (boot.mode %s)"):format(name, config.get("boot.mode"))
+  end
 
   local chunk, err = compile(name, source)
   if not chunk then

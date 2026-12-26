@@ -63,7 +63,10 @@
 -- the one asked for this boot, over the file's; platform.CanLock false says
 -- that this Pi cannot lock its card (then it is normal, with a problem). A
 -- safe boot takes the mode (and the reset button's pin) from the file itself,
--- not from the settings it uses: a card is not opened by a crash. M.ModeOff's settings are then off.
+-- not from the settings it uses: a card is not opened by a crash. What each mode
+-- is without is bootmodes.lua's table: the settings it holds are held (whatever the file,
+-- the board or engine.preset say), and config.has(capability) says whether this
+-- boot has the rest (the settings' boot.has, which C++ reads too).
 --
 -- The settings themselves are data, in lua/configschema.lua (which says
 -- how to add one). tools/ini2lua.py converts the minidexed.ini of older
@@ -76,6 +79,7 @@ local util = require "util"
 -- descriptions; the settings' own kinds are added below
 local kinds = require "kinds"
 local buttons = require "buttons"
+local bootmodes = require "bootmodes"
 local hooks = require "hooks"
 -- Fault is required where used: the host tools load this module.
 
@@ -84,11 +88,6 @@ local M = {}
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
 M.SafeOff = { "network.enabled", "screen.enabled" }     -- a safe boot's (level 2) off
--- What boot.mode turns off, by the mode (the settings set to false)
-M.ModeOff = {
-  readonly = { "lua.restore_modules" },
-  iron = { "lua.restore_modules", "network.ftp", "lua.live_reload", "lua.script_sysex" },
-}
 M.current = nil                 -- set when M.File is loaded
 
 -- The sections and settings (lua/configschema.lua)
@@ -892,11 +891,12 @@ M.Derived = {
   { "spi.bus", function(c)
     if c.display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
   end },
-  -- boot.mode as C++ takes it: its place in the schema's choices, from 0
+  -- boot.mode as C++ takes it: its place in the schema's choices, from 0; and what the mode has
   { "boot.mode_id", function(c)
     for i, name in ipairs(M.row("boot.mode").choices) do
       if name == c.boot.mode then c.boot.mode_id = i - 1 end
     end
+    c.boot.has = bootmodes.has(c.boot.mode)
   end },
   -- and engine.type
   { "engine.type_id", function(c)
@@ -918,7 +918,8 @@ local function preset_settings(name, warnings)
   return settings, found
 end
 
-local function resolve(root, platform, warnings)
+-- held: { [path] = value } that no file, board or preset changes (bootmodes.None: nil)
+local function resolve(root, platform, warnings, held)
   root = root or {}
   platform = platform or Pi1
   platform_now = platform
@@ -965,6 +966,8 @@ local function resolve(root, platform, warnings)
       end
     end
     if value == nil then value = copy(default) end
+    local hold = held and held[path]
+    if hold == bootmodes.None then value = nil elseif hold ~= nil then value = copy(hold) end
     set(c, path, value)
   end
 
@@ -1034,36 +1037,25 @@ end
 -- was set over }, the last of them without an owner: what it was before
 local scripted = {}
 
--- root, each setting of list (paths) false in it
-local function turn_off(root, list)
-  for _, p in ipairs(list) do
-    local section, name = p:match("^([%w_]+)%.([%w_]+)$")
-    root[section] = type(root[section]) == "table" and root[section] or {}
-    root[section][name] = false
-  end
-end
-
--- root (a copy) with this boot's mode as its boot.mode, and what that turns
--- off. own: the settings file's own table, in a safe boot (which may use
--- others)
+-- This boot's mode: the one asked for, else the settings file's own (own: in a safe
+-- boot, which may use other settings), else that of root; nil: none is set, or it is
+-- not valid (resolve says so)
 local function boot_mode(root, own, platform, warn)
   local function mode_of(t)
     local boot = type(t) == "table" and t.boot
     local mode = type(boot) == "table" and boot.mode
     mode = type(mode) == "string" and mode:lower()
-    return (M.ModeOff[mode] or mode == "normal") and mode or nil
+    for _, name in ipairs(bootmodes.names()) do
+      if name == mode then return mode end
+    end
   end
   local mode = platform.BootMode or mode_of(own) or mode_of(root)
-  if mode == nil then return root end   -- (not set, or not valid: resolve's)
-  if mode ~= "normal" and platform.CanLock == false then
+  if mode and mode ~= "normal" and platform.CanLock == false then
     warn("boot", ("boot.mode %s: not used: the card stays writable. A request to unlock it is kept in "
       .. "RAM through a reboot, and this Pi's was not: reboot to try again"):format(mode))
     mode = "normal"
   end
-  root.boot = type(root.boot) == "table" and root.boot or {}
-  root.boot.mode = mode
-  if M.ModeOff[mode] then turn_off(root, M.ModeOff[mode]) end
-  return root
+  return mode
 end
 
 -- Loads a settings file. Returns the resolved settings, and an error
@@ -1140,13 +1132,16 @@ function M.load(path, platform)
     end
   end
 
-  if level >= 2 and root then  -- (before resolve: what derives from them follows)
-    root = copy(root)
-    turn_off(root, M.SafeOff)
-  end
+  local held = {}               -- (what derives from them follows: resolve)
   if system then
     local own = level >= 1 and run(M.File, platform) or nil
-    root = boot_mode(root and copy(root) or {}, own, platform, warn)
+    root = root and copy(root) or {}
+    local mode = boot_mode(root, own, platform, warn)
+    if mode then
+      root.boot = type(root.boot) == "table" and root.boot or {}
+      root.boot.mode = mode
+      held = bootmodes.held(mode)
+    end
     if own then
       -- the reset button's pin is the file's: C++ keeps this boot's for the
       -- next power-on (the last good one's, a pin low for good, made every
@@ -1155,15 +1150,18 @@ function M.load(path, platform)
       root.reset_button.pin = lookup(own, "reset_button.pin")
     end
   end
+  if level >= 2 then
+    for _, path in ipairs(M.SafeOff) do held[path] = false end
+  end
   local warnings = {}
-  local c = resolve(root, platform, warnings)
+  local c = resolve(root, platform, warnings, held)
   -- At power on, before any device has its pins: the wiring looked at, by those
   -- that need the hardware (not the host's tools). An error there costs nothing
   if system and rawget(_G, "_NATIVE") and rawget(_G, "MINIDEXED_START") == 1 then
     M.current = c
     local ok, again = pcall(function() return require("pinguard").boot(c) end)
     if not ok then warn("wiring", "pinguard: " .. tostring(again)) end
-    if ok and again then c = resolve(root, platform, {}) end
+    if ok and again then c = resolve(root, platform, {}, held) end
     M.current = c
     if level == 0 and M.pinsafe_on(c) then
       local ran, why = pcall(function() require("pinsafe").survey(c) end)
@@ -1204,6 +1202,7 @@ end
 --                             set since by anyone else (the menus, the
 --                             console, a CC) stays.
 --   config.get(path)          the value in config.current
+--   config.has(capability)    whether boot.mode leaves it on ("scripts": bootmodes.lua)
 --   config.default(path)      the default the schema gives (a copy)
 --   config.given(path)        what the settings file gives (a copy)
 --   config.asked(path)        what is asked for now (a copy), whatever has its place
@@ -1286,6 +1285,13 @@ end
 
 function M.get(path)
   return lookup(M.current or {}, path)
+end
+
+-- Whether this boot has a part of MiniDexed that boot.mode may leave out (bootmodes.lua's
+-- names; without settings, or with none of that name, it has)
+function M.has(capability)
+  local has = lookup(M.current or {}, "boot.has")
+  return not has or has[capability] ~= false
 end
 
 -- A setting as the settings file has it (a copy), whatever took its place since: a

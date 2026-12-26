@@ -34,6 +34,7 @@ edit).
 | [`main`](main.lua) | The main program: the boot steps, and what each main-loop pass runs |
 | [`config`](config.lua) | Reads and checks the settings (`SD:/minidexed.lua`) |
 | [`configschema`](configschema.lua) | The settings as data: sections, kinds, defaults, ranges, comments |
+| [`bootmodes`](bootmodes.lua) | The boot's modes (`boot.mode`) as data: what each has, and the settings it holds |
 | [`kinds`](kinds.lua) | The kinds of value the settings and the performance files share, checked once |
 | [`datafile`](datafile.lua) | Runs a Lua data file (settings, performances) in a sandbox |
 | [`scripts`](scripts.lua) | User scripts: loaded from the card at boot and over SysEx while running |

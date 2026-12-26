@@ -117,6 +117,16 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
 	}
 
+	// A reboot into a mode for the next boot only, F0 7D 4D 44 0A mode F7
+	// (its number: bootmode.h). 0 is the way out of a locked card
+	const bool bReboot =    nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
+			     && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x0A
+			     && pMessage[5] < CBootMode::Unknown && pMessage[6] == 0xF7;
+	if (!s_bSysEx && nLength != 0 && pMessage[0] == 0xF0 && !bReboot)
+	{
+		return;
+	}
+
 	if (m_pHeld)
 	{
 		NoteHeld (pMessage, nLength, nCable);
@@ -164,12 +174,8 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		return;
 	}
 
-	// A reboot into a mode for the next boot only, F0 7D 4D 44 0A mode F7
-	// (mode: 0 normal, 1 readonly, 2 iron: bootmode.h). 0 is the way out of
-	// a locked card, so it is taken as the reset is
-	if (   nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
-	    && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x0A
-	    && pMessage[5] <= CBootMode::Iron && pMessage[6] == 0xF7)
+	// The reboot is taken as the reset is
+	if (bReboot)
 	{
 		if (m_bNetwork && !s_bNetworkReset)
 		{
@@ -269,6 +275,7 @@ bool CMIDIDevice::InjectPacket (const char *pDeviceName, const u8 *pData, size_t
 }
 
 volatile bool CMIDIDevice::s_bNetworkReset = false;
+bool CMIDIDevice::s_bSysEx = true;
 
 bool CMIDIDevice::SendTo (const char *pDeviceName, const u8 *pMessage,
 			  size_t nLength, unsigned nCable)

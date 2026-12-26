@@ -57,6 +57,10 @@ public:
 	bool Restart (bool bSafe);
 	bool IsSafe (void) const	{ return m_bSafe; }
 	void SetSafe (bool bSafe)	{ m_bSafe = bSafe; }	// (before Initialize: a safe boot)
+	// From now on, and in every later state, modules come from the kernel only,
+	// not from the SD card (boot.mode without scripts). True if one that is
+	// loaded came from the card
+	bool BuiltInOnly (void);
 	bool ResetButtonDown (void) const	{ return m_nResetHeldMs != 0; }
 
 	// The most memory Lua may use, in MB (0: all but 64 MB of the C heap);
@@ -168,6 +172,8 @@ private:
 	int m_nTracebackRef;
 	bool m_bTickFailed;
 	bool m_bSafe;
+	bool m_bBuiltIn;		// BuiltInOnly
+	static bool s_bCardUsed;	// a module of the card's was run
 
 	// the watchdog (see StartWatchdog)
 	bool m_bWatchdogStarted;

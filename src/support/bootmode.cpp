@@ -38,7 +38,8 @@ static const BYTE CardDrive = 0;		// FatFs's "SD:"
 struct TKept
 {
 	u32 nMagic;
-	u32 nNext;				// the next boot's mode, + 1; 0: no request
+	u32 nNext;				// the next boot's mode, + 1; 0: no request.
+						// From bit 8: its minutes (none: 0)
 	u8 Record[RecordSize];
 	u32 nCheck;
 };
@@ -52,6 +53,7 @@ static TKept s_Kept;				// (as in the page, or to be)
 volatile bool CBootMode::s_bLocked = false;
 CBootMode::TMode CBootMode::s_Mode = CBootMode::Unknown;
 CBootMode::TMode CBootMode::s_Request = CBootMode::Unknown;
+unsigned CBootMode::s_nMinutes = 0;
 bool CBootMode::s_bKept = false;
 
 static u32 Check (const TKept &K)
@@ -93,9 +95,11 @@ void CBootMode::Install (void)
 		memset (&s_Kept, 0, sizeof s_Kept);
 		return;
 	}
-	if (s_Kept.nNext >= 1 && s_Kept.nNext <= Iron + 1)
+	const unsigned nMode = s_Kept.nNext & 0xFF, nMinutes = s_Kept.nNext >> 8;
+	if (nMode >= 1 && nMode <= Unknown && nMinutes <= MostMinutes)
 	{
-		s_Request = (TMode) (s_Kept.nNext - 1);
+		s_Request = (TMode) (nMode - 1);
+		s_nMinutes = nMinutes;
 	}
 	s_Kept.nNext = 0;			// (this boot's only, however it ends)
 	Store ();
@@ -103,15 +107,16 @@ void CBootMode::Install (void)
 
 const char *CBootMode::GetName (TMode Mode)
 {
-	static const char *const Names[] = { "normal", "readonly", "iron", "unknown" };
+	static const char *const Names[] = { "normal", "readonly", "iron", "lockdown",
+					     "headless-lockdown", "unknown" };
 	return Names[Mode <= Unknown ? Mode : Unknown];
 }
 
 // (Request may come from an IRQ while the main loop keeps the record)
-void CBootMode::Request (TMode Mode)
+void CBootMode::Request (TMode Mode, unsigned nMinutes)
 {
 	EnterCritical (IRQ_LEVEL);
-	s_Kept.nNext = Mode < Unknown ? Mode + 1 : 0;
+	s_Kept.nNext = Mode < Unknown ? (Mode + 1) | nMinutes << 8 : 0;
 	Store ();
 	LeaveCritical ();
 }
@@ -138,7 +143,7 @@ bool CBootMode::CanLock (void)
 	return s_bKept || CBootGuard::GetRAMState () != CBootGuard::RAMTried;
 }
 
-void CBootMode::Settle (TMode Configured)
+void CBootMode::Settle (TMode Configured, unsigned nResetPin)
 {
 	if (s_Mode != Unknown)
 	{
@@ -170,9 +175,12 @@ void CBootMode::Settle (TMode Configured)
 	// (nor may the count the last unlocked boot left stay there: nothing
 	// would take it off a locked card, and every power-on would be a safe
 	// boot. This boot's is in RAM)
+	// (and a reset button the card's record does not know yet would not be
+	// looked at at power on, which may be the way back)
 	const bool bLock = Configured != Normal;
+	const bool bPin = bLock && CBootGuard::KeepResetPin (nResetPin);
 	s_Mode = Configured;
-	Lock (bLock && !bNew && !CBootGuard::CardCounts ());
+	Lock (bLock && !bNew && !bPin && !CBootGuard::CardCounts ());
 	CBootGuard::Commit (bLock);
 	Lock (bLock);
 

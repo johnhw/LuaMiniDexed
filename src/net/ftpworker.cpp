@@ -1124,14 +1124,14 @@ void CFTPWorker::Site(const char* pArgs)
 	if (!CheckLoggedIn())
 		return;
 
-	// SITE REBOOT, or SITE REBOOT NORMAL (or READONLY, IRON: the next
+	// SITE REBOOT, or SITE REBOOT NORMAL (or another mode's name: the next
 	// boot's mode, that boot only: bootmode.h)
 	// (not 502: that is a server without SITE, to tools/deploy.py)
 	CBootMode::TMode Mode = CBootMode::Unknown;
 	bool bValid = strncasecmp(pArgs, "REBOOT", 6) == 0;
 	if (bValid && pArgs[6] != '\0')
 	{
-		for (unsigned i = CBootMode::Normal; i <= CBootMode::Iron; i++)
+		for (unsigned i = CBootMode::Normal; i < CBootMode::Unknown; i++)
 		{
 			if (pArgs[6] == ' ' && strcasecmp(pArgs + 7, CBootMode::GetName((CBootMode::TMode) i)) == 0)
 				Mode = (CBootMode::TMode) i;
@@ -1140,7 +1140,7 @@ void CFTPWorker::Site(const char* pArgs)
 	}
 	if (!bValid)
 	{
-		SendStatus(TFTPStatus::SyntaxError, "SITE REBOOT, or SITE REBOOT NORMAL, READONLY or IRON.");
+		SendStatus(TFTPStatus::SyntaxError, "SITE REBOOT, or SITE REBOOT NORMAL, READONLY, IRON, LOCKDOWN or HEADLESS-LOCKDOWN.");
 		return;
 	}
 

@@ -1647,7 +1647,7 @@ network: `telnet MiniDexed.local` (the hostname, or the IP address the screen sh
 | `midi umidi1 90 3C 64` | Sends a MIDI message in, as if from a device |
 | `tempo [BPM\|start\|stop]` | The tempo and the beat; sets the bpm, starts or stops |
 | `mod` | The modulation routes and what they move; `mod add lfo1 cutoff 0.3 1`, `mod lfo 1 sine 2`, `mod clear` |
-| `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`: in that [mode](configuring.md#read-only-and-iron), for that boot only |
+| `reset`, `reboot` | Resets or restarts. `reboot normal`, `reboot readonly`, `reboot iron`, `reboot lockdown`, `reboot headless-lockdown`: in that [mode](configuring.md#read-only-iron-and-lockdown), for that boot only; with a number after it (`reboot lockdown 5`), only for so many minutes |
 | `wait MS` | Waits before the next command, while everything else goes on |
 | `echo TEXT` | Writes a line to the log |
 | `perf load N`, `perf bank N`, `perf save` | Selects a performance of the bank, or a bank; saves over the current one |

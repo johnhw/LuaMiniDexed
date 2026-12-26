@@ -147,7 +147,7 @@ what a file means) is Lua's.
     is cleared as it is locked.
 - A WLAN device that did not start is left as it is, and not started again until a reboot:
   Circle's driver halts if it is deleted then, or started twice.
-- The boot's mode (`boot.mode`, [`support/bootmode.h`](../src/support/bootmode.h)): in `readonly` and `iron` nothing
+- The boot's mode (`boot.mode`, [`support/bootmode.h`](../src/support/bootmode.h)): in every mode but `normal` nothing
   writes to the card. It is locked in Circle's card driver from the first line of `main()`,
   and opened once the settings say `normal`, so what must write early (the boot record)
   waits for that. [`card.lua`](../src/lua/card.lua) says why in words, for every file opened,
@@ -164,8 +164,20 @@ what a file means) is Lua's.
     nothing came through. The Pi 4 keeps it; QEMU does too.
   - A safe boot takes the mode from the settings file itself, not from the last good
     settings or the defaults it uses: a crash must not open the card.
-  - `iron` turns off the settings in `config.ModeOff` and ignores USB devices not seen soon
-    after the boot (a known one may come back: a loose cable must not cost the keyboard).
+  - **What a mode is without is data:** [`bootmodes.lua`](../src/lua/bootmodes.lua) lists the capabilities, most with the settings that turn them
+    off, and each mode's. No code asks which mode it is, only for a capability (`config.has("scripts")`, C++'s
+    `GetBootScripts`). The lockdowns name what they have, so that a capability added later is off there until someone decides otherwise.
+  - **Held, not set:** a mode's settings are put in after the file, the board and `engine.preset`, so none of those gets round it. The safe boots'
+    (`config.SafeOff`) go the same way.
+  - **C++ keeps out what Lua would only ignore:** SysEx is dropped before the queue and thru, and of a USB device only MIDI and hubs get a driver. A known
+    device may come back after `boot.usb_settle` (a loose cable must not cost the keyboard).
+  - **Without scripts the card's Lua modules are not used either.** The settings are read by Lua, so a module of the card's may have run by then:
+    then the settings are read again with the built-in ones.
+  - **One SysEx message is taken in every mode,** the reboot into a mode (7 bytes, exact). With MIDI on the serial port there is no console on it, and the
+    lockdowns have no network: without this message, a Pi in a rack could be opened only by hand. The other way out of all of them is the reset button at power
+    on. That pin is read before the settings, from the boot record, so it is written there as the card is locked.
+  - **A mode can be asked for with minutes** (`reboot lockdown 5`): C++ reboots when they are over, from the main loop, with no help from Lua, the network or a
+    person. If the loop hangs, the hardware watchdog does, and the request is gone by then. It is how a lockdown is tried on a Pi nobody can power-cycle.
 
 ## Bad wiring
 

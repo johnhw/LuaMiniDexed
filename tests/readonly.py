@@ -47,11 +47,11 @@ def settings(text):
 
 class Pi:
 	"""A QEMU, from power on to power off"""
-	def __init__(self, *extra):
+	def __init__(self, *extra, options=()):
 		self.lines = []
 		self.at = 0
 		self.p = subprocess.Popen(["timeout", "-k", "5", "400", os.path.join(REPO, "qemu", "run.sh"), "-L", "4",
-					   "-m", MONITOR, "--", *extra],
+					   "-m", MONITOR, *options, "--", *extra],
 					  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
 					  stderr=subprocess.STDOUT, start_new_session=True)
 		threading.Thread(target=self.read, daemon=True).start()
@@ -309,6 +309,216 @@ def iron():
 	pi.off()
 
 
+class Keyboard:
+	"""A USB MIDI keyboard (usbmididev.py) that a Pi is given: what is sent to it goes in"""
+	def __init__(self):
+		self.path = "/tmp/md-readonly-%d-midi.sock" % os.getpid()
+		self.s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+		self.s.bind(("127.0.0.1", 0))
+		self.s.settimeout(1)
+		free = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+		free.bind(("127.0.0.1", 0))
+		self.to = free.getsockname()
+		free.close()
+		self.p = subprocess.Popen([sys.executable, "-u", os.path.join(HERE, "usbmididev.py"), self.path, "bridge",
+					   str(self.to[1])], stdout=logfile, stderr=logfile)
+		end = time.time() + 10
+		while not os.path.exists(self.path) and time.time() < end:
+			time.sleep(0.05)
+		self.qemu = ["-chardev", "socket,id=midi,path=" + self.path]
+
+	def send(self, text):
+		self.s.sendto(bytes.fromhex(text), self.to)
+
+	def reboot(self, pi, what):
+		"""The SysEx that opens the card, and that boot as far as its log goes: QEMU itself stops when
+		the kernel sets its USB up again with a usb-redir device in a transfer"""
+		self.send("F0 7D 4D 44 0A 00 F7")
+		check(f"{what}, the reboot SysEx: open", pi.wait("The SD card can be written: asked for", 60) is not None)
+		check(f"{what}, the reboot SysEx: the card's script runs again", pi.wait("scripts: loaded mine", 30) is not None)
+		check(f"{what}, the reboot SysEx: booted", pi.wait(READY, 30) is not None)
+
+	def heard(self):
+		"""All that came back in a second or so"""
+		got = b""
+		try:
+			while True:
+				got += self.s.recv(4096)
+		except socket.timeout:
+			return got.hex().upper()
+
+	def off(self):
+		self.p.kill()
+		self.p.wait()
+		if os.path.exists(self.path):
+			os.remove(self.path)
+
+
+# Of the user's on the card, all of it run in a normal boot: a script, startup.lua, a module of
+# MiniDexed's edited (one that the settings need), and a boot.cmd
+MINE = ["/lua/scripts/mine.lua", "/lua/startup.lua", "/lua/util.lua", "/test/boot.cmd"]
+RAN = ('print("=> " .. tostring(_G.MINE_SCRIPT) .. " " .. tostring(_G.MINE_STARTUP) .. " " '
+       '.. tostring(require("util").Mine))')
+
+
+def mine(there):
+	if not there:
+		for name in MINE:
+			subprocess.run(["mdel", "-i", CARD, "::" + name], stderr=subprocess.DEVNULL)
+		return
+	for folder in "/lua/scripts", "/test":
+		subprocess.run(["mmd", "-D", "s", "-i", CARD, "::" + folder], stderr=subprocess.DEVNULL)
+	put(MINE[0], "_G.MINE_SCRIPT = true\n")
+	put(MINE[1], "_G.MINE_STARTUP = true\n")
+	with open(os.path.join(REPO, "src", "lua", "util.lua")) as f:
+		text, last = f.read().rstrip().rsplit("\n", 1)
+	assert last == "return M"
+	put(MINE[2], text + "\nM.Mine = true\nreturn M\n")
+	put(MINE[3], "echo MY-BOOT-CMD\n")
+
+
+ALL_ON = """network.enabled, network.ftp, network.telnet, network.osc = true, true, true, true
+network.type = "ethernet"
+screen.enabled, record.mode = true, "once"
+display.type = "ssd1306"
+controls.buttons = { { pin = 5, click = "home" } }
+midi.thru = { { from = "umidi1", to = "umidi1" } }
+"""
+
+
+def lockdown():
+	mine(True)
+	settings(ALL_ON)
+	pi = Pi()				# (clears what the parts before left in the boot's record)
+	check("before a lockdown: booted", pi.booted())
+	check("before a lockdown: what is on the card runs", pi.lua(RAN) == "true true true")
+	pi.off()
+	settings('boot = { mode = "lockdown", usb_settle = 5 }\n' + ALL_ON)
+	pi = Pi()
+	pi.wait("one reboot first", 20)
+	pi.booted()
+	pi.off()
+	before = card()
+	usb = os.path.join(OUT, "readonly-usb.img")
+	if not os.path.exists(usb):
+		subprocess.run(["mkfs.vfat", "-F", "32", "-C", usb, "65536"], check=True, stdout=subprocess.DEVNULL)
+	keys = Keyboard()
+	pi = Pi("-drive", f"file={usb},if=none,id=stick,format=raw", "-device", "usb-hub,id=hub,port=1",
+		"-device", "usb-storage,drive=stick,id=st,port=1.1", "-device", "usb-kbd,id=kbd,port=1.2",
+		*keys.qemu, "-device", "usb-redir,chardev=midi,port=1.3")
+	check("lockdown: booted", pi.booted())
+	check("lockdown: locked, nothing written", pi.state() == "lockdown 1 0", pi.state())
+	off = pi.lua('local c = require("config").current print("=> " .. table.concat({ tostring(c.network.enabled), '
+		     'tostring(c.screen.enabled), tostring(c.sound.also_hdmi), c.record.mode, c.display.type, #c.controls.buttons, '
+		     '(require("screen").size()) }, " "))')
+	check("lockdown: no network, screen or recording; the display and the buttons",
+	      off == "false false false off ssd1306 1 0", off)
+	check("lockdown: nothing of the card's runs", pi.lua(RAN) == "nil nil nil")
+	load = pi.lua('print("=> " .. tostring(select(2, require("scripts").load("x", "_G.X = 1"))))')
+	check("lockdown: nor is a script loaded", load == "x: not loaded (boot.mode lockdown)", load)
+	time.sleep(8)
+	devices = pi.lua('local p = require("native").md_device_present '
+			 'print("=> " .. p("umidi1") .. p("ukbd1") .. p("umsd1") .. p("USB:"))')
+	check("lockdown: of a USB MIDI keyboard, a PC keyboard and a drive, the first", devices == "1000", devices)
+	down = 'print("=> " .. select(2, require("synth").voice_count(1)))'
+	for name, send in ("USB", keys.send), ("serial", lambda text: pi.type("raw ttyS1 " + text)):
+		send("90 3C 64")
+		time.sleep(0.5)
+		check(f"lockdown: a note on, {name}", pi.lua(down) == "1")
+		send("80 3C 00")
+		time.sleep(0.5)
+		check(f"lockdown: a note off, {name}", pi.lua(down) == "0")
+		pi.type('lua _G.MARK, _G.WAS = 1, require("synth").master_volume()')
+		send("F0 7F 7F 04 01 00 11 F7")		# (the master volume)
+		send("F0 7D 4D 44 05 00 F7")		# (a full reset)
+		send("F0 7D 4D 44 01 01 78 00 00 F7")	# (a script's upload)
+		time.sleep(1.5)
+		same = pi.lua('print("=> " .. tostring(_G.MARK == 1 and _G.WAS == require("synth").master_volume()))')
+		check(f"lockdown: no SysEx, {name}", same == "true", same)
+	keys.heard()
+	keys.send("B0 4A 40")
+	keys.send("F0 7E 7F 06 01 F7")
+	heard = keys.heard()
+	check("lockdown: MIDI thru, without the SysEx; nothing answers", heard == "B04A40", heard)
+	pi.type('lua _G.N = 0 require("hooks").on("ui.event", function() _G.N = _G.N + 1 end)')
+	press = lambda: (pi.type("raw ttyS1 B0 2F 7F"), time.sleep(0.5), pi.type("raw ttyS1 B0 2F 00"), time.sleep(1))
+	press()						# (CC 47: the menus' up)
+	check("lockdown: a CC works the menus", pi.lua('print("=> " .. _G.N)') == "1")
+	pi.type('lua require("config").current.boot.has.menus = false')
+	press()
+	check("without menus: it does not", pi.lua('print("=> " .. _G.N)') == "1")
+	pi.type("reset")
+	check("lockdown, a full reset: booted", pi.booted())
+	check("lockdown, a full reset: as it was", pi.state() == "lockdown 1 0" and pi.lua(RAN) == "nil nil nil")
+	check("lockdown: the card as it was, every byte", card() == before)
+	keys.reboot(pi, "lockdown")
+	pi.off()
+	keys.off()
+
+
+def headless():
+	"""Its console does not answer: what it does is seen in its log and its trace of the synth"""
+	mine(True)
+	settings('boot = { mode = "headless-lockdown", usb_settle = 5 }\n' + ALL_ON)
+	pi = Pi()
+	pi.wait("one reboot first", 20)
+	pi.booted()
+	pi.off()
+	before = card()
+	keys = Keyboard()
+	pi = Pi(*keys.qemu, "-device", "usb-redir,chardev=midi", options=("-a", "trace=1"))
+	check("headless: booted", pi.booted())
+	check("headless: the USB MIDI keyboard", pi.wait("umidi1", 30) is not None)
+	time.sleep(3)
+	start = pi.at
+	check("headless: the console says nothing", pi.lua('print("=> here")', 4) is None)
+	pi.type("reboot normal")
+	time.sleep(3)
+	check("headless: nor does it do anything", not any("Compile time" in x for x in pi.lines[start:]))
+	keys.send("90 3C 64")
+	check("headless: a note on", pi.wait(r"synth keydown tg=1 note=60", 10) is not None)
+	keys.send("80 3C 00")
+	check("headless: a note off", pi.wait(r"synth keyup tg=1 note=60", 10) is not None)
+	keys.heard()
+	keys.send("F0 7E 7F 06 01 F7")
+	keys.send("F0 7D 4D 44 05 00 F7")
+	keys.send("B0 4A 40")
+	heard = keys.heard()
+	check("headless: MIDI thru, without SysEx", heard == "B04A40", heard)
+	said = "\n".join(pi.lines)
+	check("headless: without anything", re.search("boot.mode headless-lockdown: without card, .*, console", said) is not None)
+	check("headless: nothing of the card's runs", "MY-BOOT-CMD" not in said and "scripts loaded" not in said)
+	check("headless: no reset", len(re.findall(READY, said)) == 1)
+	check("headless: no Lua errors", not re.search("(?i)lua error|attempt to|traceback", said))
+	check("headless: the card as it was, every byte", card() == before)
+	keys.reboot(pi, "headless")
+	pi.off()
+	keys.off()
+
+
+def trial():
+	"""A mode asked for for a minute: the way back that needs nobody"""
+	mine(False)
+	settings("")
+	pi = Pi()
+	pi.booted()
+	pi.type("reboot headless-lockdown 1441")
+	check("too many minutes: refused", pi.wait("is not 1 to 1440 minutes", 10) is not None)
+	pi.type("reboot headless-lockdown 1")
+	check("headless for a minute: booted", pi.wait(READY, 90) is not None)
+	begun = time.time()
+	check("headless for a minute: the console says nothing", pi.lua('print("=> here")', 4) is None)
+	check("headless for a minute: over", pi.wait("headless-lockdown was asked for 1 min: a reboot", 100) is not None)
+	print("readonly: (after %d s)" % (time.time() - begun))
+	check("after it: booted", pi.booted())
+	check("after it: normal", (pi.state() or "").startswith("normal 0 "), pi.state())
+	time.sleep(2)
+	pi.type("reboot")
+	pi.booted()
+	check("and the next one: normal, and stays", (pi.state() or "").startswith("normal 0 "))
+	pi.off()
+
+
 def no_ram():
 	"""A Pi whose RAM does not live through a reset is never locked"""
 	settings('boot = { mode = "readonly" }')
@@ -332,10 +542,11 @@ def fresh():
 
 put("/lua/tests/readonlyways.lua", ATTEMPTS)
 try:
-	for test in one_boot, fresh, configured, button, iron, fresh, no_ram:
+	for test in one_boot, fresh, configured, button, iron, lockdown, headless, trial, fresh, no_ram:
 		if len(sys.argv) < 3 or test.__name__ in sys.argv[2:]:
 			test()
 finally:
+	mine(False)
 	subprocess.run(["mcopy", "-o", "-i", CARD, SETTINGS, "::/minidexed.lua"])
 	if os.path.exists(MONITOR):
 		os.remove(MONITOR)

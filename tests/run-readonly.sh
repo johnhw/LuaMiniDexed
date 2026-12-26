@@ -10,6 +10,11 @@
 #     console, the SysEx, the menu, the reset button held on);
 #   - iron: FTP and the rest off, a USB drive written, a USB device
 #     unplugged;
+#   - lockdown: MIDI in (USB, with usbmididev.py, and serial) without SysEx, the
+#     display and the buttons; no network, screen, scripts, card modules, other
+#     USB devices; out by the console and by the SysEx;
+#   - headless-lockdown: notes played, and nothing else answers; out by the SysEx;
+#   - a mode asked for for a minute: it ends by itself;
 #   - a Pi whose RAM is lost in a reset: never locked, and a problem says so.
 #
 # Usage: tests/run-readonly.sh [PART...]   (after qemu/build.sh; the parts:

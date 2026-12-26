@@ -80,8 +80,10 @@ local guard = false             -- controls.guard, on a Pi (or a pin forced: a t
 local menus = nil                       -- menu.lua (M.set_menus)
 
 -- A menu event (menu.lua's M.Events), unless a ui.event hook uses it up
--- (hooks.lua)
+-- (hooks.lua). None where boot.mode has no menus: a CC of a controller's that
+-- midi.cc gives to them would work them unseen
 function M.menu_event(name)
+  if not config.has("menus") then return end
   if hooks.lists["ui.event"] and hooks.run("ui.event", name) then return end
   if menus and menus.Events[name] then menus.event(name) end
 end

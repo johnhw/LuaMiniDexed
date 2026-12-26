@@ -91,7 +91,13 @@ public:
 	N  (Polyphony,                    "engine.polyphony",                 DefaultNotes) \
 	N  (Oversampling,                 "engine.oversampling",              1) \
 	N  (BootModeId,                   "boot.mode_id",                     0)	/* boot.mode: CBootMode::TMode */ \
-	N  (BootUSBSettle,                "boot.usb_settle",                  60)	/* s: boot.mode iron */ \
+	N  (BootUSBSettle,                "boot.usb_settle",                  60)	/* s: without boot.has.usb_new */ \
+	B  (BootUSBNew,                   "boot.has.usb_new",                 true)	/* what boot.mode has: lua/bootmodes.lua */ \
+	B  (BootUSBOther,                 "boot.has.usb_other",               true) \
+	B  (BootSysEx,                    "boot.has.sysex",                   true) \
+	B  (BootScripts,                  "boot.has.scripts",                 true) \
+	B  (BootControls,                 "boot.has.controls",                true) \
+	B  (BootConsole,                  "boot.has.console",                 true) \
 	B  (USBGadget,                    "usb.gadget",                       false) \
 	N  (USBGadgetPin,                 "usb.gadget_pin",                   0) \
 	N  (USBGadgetVendor,              "usb.gadget_vendor",                0x1209) \
@@ -131,6 +137,8 @@ public:
 	// SD:/lua/config.lua, say), tries the built-in config.lua; if that
 	// fails too, every setting has its default. Returns false then.
 	bool Load (CLuaEngine *pLua);
+	// The same with the built-in Lua modules only (not those on the SD card)
+	bool LoadBuiltIn (CLuaEngine *pLua);
 
 	// Runs config.load in a new Lua state (after a restart) so that Lua has
 	// the settings, but keeps the values read at boot here
@@ -151,7 +159,6 @@ public:
 private:
 	bool CallLoad (CLuaEngine *pLua);	// leaves config.load's table
 	bool ReadLuaTable (lua_State *L);
-	bool LoadBuiltIn (CLuaEngine *pLua);
 
 private:
 	std::string m_FileName;

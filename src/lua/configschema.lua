@@ -15,6 +15,7 @@
 local cores = require "cores"
 local fxparams = require "fxparams"
 local tgpresets = require "tgpresets"
+local bootmodes = require "bootmodes"
 
 local M = {}
 
@@ -48,7 +49,7 @@ end
 M.sections = {
   { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default" },
   { "unit", "This Pi: its name" },
-  { "boot", "The boot's mode: whether anything may write to the SD card (docs/configuring.md, Read-only and iron, says how to get back)" },
+  { "boot", "The boot's mode: whether anything may write to the SD card, and what is left out so that it cannot disturb a performance (docs/configuring.md, Read-only, iron and lockdown, says how to get back)" },
   { "sound", "Sound output" },
   { "engine", "Synthesizer" },
   { "synth", "The synth core's own (src/cores/README.md)" },
@@ -192,8 +193,8 @@ M.schema = {
   { "board",                            "string", nil,          "e.g. \"pirate_audio\"; nil: none" },
 
   { "unit.name",                        "string", "",           "this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname", max_length = 30 },
-  { "boot.mode",                        "choice", "normal",     "normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored. To write to the card again: the console's reboot normal, for one boot", choices = { "normal", "readonly", "iron" } },
-  { "boot.usb_settle",                  "number", 60,           "iron: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored", min = 5, max = 3600 },
+  { "boot.mode",                        "choice", "normal",     "normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored; lockdown: only MIDI without SysEx (serial and USB), the buttons, encoders and LCD or OLED: no network, HDMI, scripts or other USB devices; headless-lockdown: MIDI in and sound out, and nothing else. To write to the card again: the console's reboot normal, for one boot; from the lockdowns also MIDI, and the reset button held at power on. Try it first: reboot lockdown 5 on the console is that mode for 5 minutes", choices = bootmodes.names() },
+  { "boot.usb_settle",                  "number", 60,           "iron and the lockdowns: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored", min = 5, max = 3600 },
 
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
   { "sound.device",                     "choice", "pwm",        "pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },

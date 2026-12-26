@@ -227,13 +227,13 @@ unsigned md_boot_mode (void)
 	return CBootMode::Get ();
 }
 
-int md_reboot_as (unsigned nMode)
+int md_reboot_as (unsigned nMode, unsigned nMinutes)
 {
-	if (nMode > CBootMode::Iron)
+	if (nMode >= CBootMode::Unknown || nMinutes > CBootMode::MostMinutes)
 	{
 		return 0;
 	}
-	CBootMode::Request ((CBootMode::TMode) nMode);
+	CBootMode::Request ((CBootMode::TMode) nMode, nMinutes);
 	md_reboot ();
 	return 1;
 }

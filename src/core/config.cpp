@@ -244,23 +244,17 @@ bool CConfig::Load (CLuaEngine *pLua)
 	lua_settop (L, nTop);
 	if (!bOK)
 	{
-		*this = CConfig (m_FileName.c_str ());
-
-		if (!LoadBuiltIn (pLua))
-		{
-			LOGERR ("%s: cannot be loaded, using the defaults", m_FileName.c_str ());
-
-			*this = CConfig (m_FileName.c_str ());
-		}
+		LOGERR ("lua/config.lua failed, trying the built-in one");
+		LoadBuiltIn (pLua);
 	}
 
 	return bOK;
 }
 
-// config.load with the built-in modules only (not those on the SD card)
+// config.load again with the built-in modules only (not those on the SD card)
 bool CConfig::LoadBuiltIn (CLuaEngine *pLua)
 {
-	LOGERR ("lua/config.lua failed, trying the built-in one");
+	*this = CConfig (m_FileName.c_str ());
 
 	lua_State *L = pLua->GetState ();
 	int nTop = lua_gettop (L);
@@ -288,6 +282,12 @@ bool CConfig::LoadBuiltIn (CLuaEngine *pLua)
 	lua_settop (L, nSaved);
 	lua_setfield (L, -2, "path");			// restored
 	lua_settop (L, nTop);
+	if (!bOK)
+	{
+		LOGERR ("%s: cannot be loaded, using the defaults", m_FileName.c_str ());
+
+		*this = CConfig (m_FileName.c_str ());
+	}
 
 	return bOK;
 }

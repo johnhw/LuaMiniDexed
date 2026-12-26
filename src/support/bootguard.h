@@ -81,6 +81,12 @@ public:
 	// The card's record has a count or a reason, which only Commit takes off it
 	static bool CardCounts (void)		{ return s_bCardCounts; }
 	static void Stable (unsigned nResetPin);	// ran StableSeconds: the count cleared
+	// The reset button's pin as the settings have it, into the record now: a
+	// card about to be locked would not learn it from Stable. Not one that is
+	// low (held, or shorted: each power-on would be a safe boot). True if the
+	// card's record has another: Commit writes it
+	static bool KeepResetPin (unsigned nPin);
+	static unsigned GetResetPin (void);		// (the record's; 0: none)
 	static void Settled (void);		// ran SettledSeconds
 	static void Clean (void);		// before a reboot on purpose
 	// Reboots, 0.3 s on (the log written): on purpose (pReason 0: not
@@ -112,6 +118,7 @@ private:
 	static unsigned s_nUnfinished;
 	static bool s_bButton;
 	static bool s_bCardCounts;
+	static unsigned s_nCardPin;
 };
 
 #endif

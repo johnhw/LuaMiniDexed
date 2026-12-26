@@ -24,7 +24,7 @@ static void LeaveCritical (void) {}
 #define LOGNOTE(...) do {} while (0)
 #define LOGWARN(...) do {} while (0)
 struct CMIDILED { static void Trigger (void) {} };
-struct CBootMode { enum TMode { Normal, ReadOnly, Iron }; };
+struct CBootMode { enum TMode { Normal, ReadOnly, Unknown }; };
 struct CLuaEngine
 {
 	static CLuaEngine *Get (void) { return 0; }

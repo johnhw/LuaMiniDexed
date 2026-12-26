@@ -63,7 +63,8 @@ on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
 - One telnet client at a time.
 - **A read-only card** (`boot.mode`) refuses every copy: `tools/deploy.py reboot normal` opens it
   for one boot. To try a mode, ask for it for one boot (`reboot iron` on the console): any
-  reboot undoes it.
+  reboot undoes it. **The lockdowns have no network: only ever `reboot lockdown 3`, with minutes,** never in the card's
+  settings. The Pi is back by itself.
 - **When the network is dead but the Pi is not,** serial MIDI still answers: the reboot SysEx is
   `F0 7D 4D 44 0A 00 F7`, and Lua code can be sent as SysEx ([`docs/using_lua.md`](../docs/using_lua.md)), its answer
   coming back the same way.

@@ -288,6 +288,7 @@ CLuaEngine::CLuaEngine (void)
 	m_nTracebackRef (LUA_NOREF),
 	m_bTickFailed (false),
 	m_bSafe (false),
+	m_bBuiltIn (false),
 	m_bWatchdogStarted (false),
 	m_bWatchdogEnabled (true),
 	m_nLateUs (0), m_nStopUs (0), m_nRebootUs (0), m_nResetHoldMs (0), m_nUnlockHoldMs (0),
@@ -394,7 +395,7 @@ bool CLuaEngine::Initialize (void)
 	// Module search: SD card first (instead of Lua's own file searcher),
 	// then the built-in modules
 	lua_getglobal (m_pState, "package");
-	lua_pushstring (m_pState, m_bSafe ? "" : LuaPath);
+	lua_pushstring (m_pState, m_bSafe || m_bBuiltIn ? "" : LuaPath);
 	lua_setfield (m_pState, -2, "path");
 	lua_pushstring (m_pState, "");
 	lua_setfield (m_pState, -2, "cpath");
@@ -405,7 +406,7 @@ bool CLuaEngine::Initialize (void)
 	lua_rawseti (m_pState, -2, (int) lua_objlen (m_pState, -2) + 1);
 	lua_pop (m_pState, 2);
 
-	if (!m_bSafe)
+	if (!m_bSafe && !m_bBuiltIn)
 	{
 		CheckBuild ();
 		IndexCard ();
@@ -434,6 +435,19 @@ bool CLuaEngine::Initialize (void)
 	lua_pop (m_pState, 2);
 
 	return true;
+}
+
+bool CLuaEngine::s_bCardUsed = false;
+
+bool CLuaEngine::BuiltInOnly (void)
+{
+	assert (m_pState != 0);
+	m_bBuiltIn = true;
+	lua_getglobal (m_pState, "package");
+	lua_pushstring (m_pState, "");
+	lua_setfield (m_pState, -2, "path");
+	lua_pop (m_pState, 1);
+	return s_bCardUsed;
 }
 
 bool CLuaEngine::RunString (const char *pSource, const char *pChunkName)
@@ -1139,6 +1153,7 @@ int CLuaEngine::SDSearcher (lua_State *L)
 // a card's midi.lua of 0 bytes left MIDI dead, with no error at boot
 int CLuaEngine::CardModule (lua_State *L)
 {
+	s_bCardUsed = true;
 	lua_settop (L, 1);			// the name
 	lua_pushvalue (L, lua_upvalueindex (1));
 	lua_pushvalue (L, 1);

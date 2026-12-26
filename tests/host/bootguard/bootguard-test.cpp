@@ -31,6 +31,8 @@ struct TShared
 	unsigned nLevel;
 	bool bButton, bLocked;
 	char Reason[160];
+	CBootMode::TMode Asked;		// the mode asked for this boot, and its minutes
+	unsigned nMinutes;
 };
 static TShared *s = 0;
 static bool s_bProtected = false;
@@ -92,10 +94,12 @@ enum TEnd
 	LateHalt,	// a panic after the minute
 	LongRun,	// it ran over 10 minutes, then a panic
 	Quick,		// a reboot on purpose, 3 s after the boot
-	Reboot		// the same, 20 s after it
+	Reboot,		// the same, 20 s after it
+	Try		// the same, into headless-lockdown for 5 minutes
 };
 
 // One boot. bPower: from power on, else after a reset
+// (nPin: the settings' reset button)
 static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPin = 0)
 {
 	if (bPower)
@@ -115,10 +119,13 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			s->bButton = CBootGuard::ButtonHeld ();
 			strcpy (s->Reason, CBootGuard::GetLastReason ());
 			CBootMode::TMode Asked = CBootMode::GetRequest ();
-			CBootMode::Settle (Asked != CBootMode::Unknown ? Asked : Mode);
+			CBootMode::Settle (Asked != CBootMode::Unknown ? Asked : Mode, nPin);
+			s->nMinutes = CBootMode::GetMinutes ();
+			s->Asked = Asked;
 			s->bLocked = CBootMode::IsLocked ();
 			g_nClock = (End == Quick ? 3 : 20) * 1000000;
-			if (End == Quick || End == Reboot) CBootGuard::Reboot ();
+			if (End == Try) CBootMode::Request (CBootMode::HeadlessLockdown, 5);
+			if (End == Quick || End == Reboot || End == Try) CBootGuard::Reboot ();
 			if (End == Ran || End == LateHalt || End == LongRun) CBootGuard::Stable (nPin);
 			if (End == LongRun) CBootGuard::Settled ();
 			if (End == Halt || End == LateHalt || End == LongRun)
@@ -250,6 +257,43 @@ int main (void)
 	Boot (true, Normal, Ran, 0);		// (0: what CKernel gives for a pin still low)
 	Check ("a pin low for good is let go", Boot (true, Normal, Ran, 0) == 0 && !s->bButton);
 	g_nLowPin = 0;
+
+	// The button set together with a mode that locks the card (and that may have no
+	// other use for it): known from the first such boot, though none ran a minute unlocked
+	const CBootMode::TMode Headless = CBootMode::HeadlessLockdown;
+	NewCard ();
+	Boot (true, Normal, Ran);
+	Boot (false, Normal, Reboot);		// (this Pi keeps its RAM)
+	nWrites = s->nWrites;
+	Boot (true, Headless, Ran, 5);
+	Check ("a new button and a locked card: the pin written, once", s->bLocked && s->nWrites == nWrites + 1);
+	LEVELS ("... and no more", "000", 3, true, Headless, Ran);
+	NewCard ();
+	Boot (true, Normal, Ran);
+	Boot (false, Normal, Reboot);
+	Boot (true, Headless, Ran, 5);
+	nWrites = s->nWrites;
+	Boot (true, Headless, Ran, 5);
+	Check ("... nor written again", s->bLocked && s->nWrites == nWrites);
+	g_nLowPin = 5;
+	Check ("... held at power-on: the card open", Boot (true, Headless, Ran, 0) == 2 && s->bButton && !s->bLocked);
+	Boot (true, Headless, Ran, 5);
+	Check ("... low for good: locked again, not a safe boot each time", s->bLocked && s->nLevel == 0);
+	Check ("... nor the next", Boot (true, Headless, Ran, 5) == 0 && s->bLocked);
+	g_nLowPin = 0;
+
+	// A mode asked for, for so many minutes
+	NewCard ();
+	Boot (true, Normal, Ran);
+	Boot (false, Normal, Try);
+	Check ("none asked for yet", s->Asked == CBootMode::Unknown && s->nMinutes == 0 && !s->bLocked);
+	Boot (false, Normal, Reboot);
+	Check ("asked for, with its minutes", s->Asked == Headless && s->nMinutes == 5 && s->bLocked);
+	Boot (false, Normal, Reboot);
+	Check ("that boot only", s->Asked == CBootMode::Unknown && s->nMinutes == 0 && !s->bLocked);
+	Boot (false, Normal, Try);
+	Boot (true, Normal, Reboot);
+	Check ("nor after a power cut", s->Asked == CBootMode::Unknown && s->nMinutes == 0 && !s->bLocked);
 
 	// No record can be made: the card is not locked (BOOT-14: main.lua says so)
 	NewCard ();

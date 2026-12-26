@@ -19,7 +19,7 @@
 #   unplug / plug      out, and in again (plug waits until it is configured)
 #   replug             out and in again at once (a knock on the plug)
 #   bridge PORT        from now on, what comes to this UDP port of 127.0.0.1 goes to
-#                      the host, a SysEx message a datagram, and what the host sends
+#                      the host, a message a datagram, and what the host sends
 #                      goes back to where the last came from: MIDI both ways for a
 #                      program (tools/lua-sysex.py --port udp:127.0.0.1:PORT:OTHER)
 #
@@ -54,8 +54,10 @@ class Gone(Exception):
 	pass
 
 
-# A SysEx message as USB MIDI event packets, and the bytes of such packets
+# A message (SysEx, or a channel message) as USB MIDI event packets, and the bytes of such packets
 def packets(message):
+	if message[0] < 0xF0:
+		return bytes([message[0] >> 4]) + message.ljust(3, b"\0")
 	out = b""
 	for i in range(0, len(message), 3):
 		part = message[i:i + 3]

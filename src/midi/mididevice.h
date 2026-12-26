@@ -92,6 +92,11 @@ public:
 	// lua.script_sysex_network allows (scripts.lua)
 	static volatile bool s_bNetworkReset;
 
+	// Whether SysEx is taken at all (boot.mode; set before a device starts).
+	// If not, it goes nowhere, by a thru route neither: but for the reboot
+	// into a mode, the way back
+	static void SetSysEx (bool bOn)		{ s_bSysEx = bOn; }
+
 protected:
 	void MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable = 0);
 	void AddDevice (const char *pDeviceName);
@@ -170,6 +175,8 @@ private:
 
 	typedef std::unordered_map<std::string, CMIDIDevice *> TDeviceMap;
 	static TDeviceMap s_DeviceMap;
+
+	static bool s_bSysEx;
 
 	static const unsigned ThruNameSize = 20;
 	static char s_ThruFrom[ThruRoutes][ThruNameSize];

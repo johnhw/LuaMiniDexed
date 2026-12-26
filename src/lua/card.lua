@@ -1,12 +1,14 @@
 -- card.lua: the SD card's lock, and the boot's mode (the setting boot.mode;
--- docs/configuring.md, Read-only and iron).
+-- docs/configuring.md, Read-only, iron and lockdown).
 --
 --   card.locked()            true if nothing can write to the SD card (USB
 --                            drives can be written as ever)
---   card.mode()              this boot's: "normal", "readonly" or "iron"
---   card.reboot(mode)        reboots into mode, for that boot only ("normal"
+--   card.mode()              this boot's: "normal", "readonly", "iron", ... (bootmodes.lua)
+--   card.reboot(mode, minutes)   reboots into mode, for that boot only ("normal"
 --                            opens a locked card); nil and why if there is
---                            no such mode. nil: as boot.mode has it
+--                            no such mode. nil: as boot.mode has it. minutes (1 to
+--                            M.MostMinutes): so long after it has started, that boot
+--                            reboots again by itself, as boot.mode has it
 --   card.on_card(path)       true if path is on the SD card
 --   card.refusal(path, show) nil if path may be written; else why not, a
 --                            sentence, which the display shows too if show
@@ -21,7 +23,8 @@ local native = require "native"
 
 local M = {}
 
-M.Modes = { "normal", "readonly", "iron" }      -- (CBootMode::TMode, from 0)
+M.Modes = require("bootmodes").names()          -- (CBootMode::TMode, from 0)
+M.MostMinutes = 1440
 M.ShowTime = 4000                               -- ms the display says a write was refused
 
 -- (kept: the card is locked, or not, for the whole boot. Only its first
@@ -46,10 +49,14 @@ local function goodbye()
   if type(net) == "table" then require("fault").call("net", net.goodbye) end
 end
 
-function M.reboot(mode)
+function M.reboot(mode, minutes)
+  minutes = minutes or 0
+  if minutes ~= math.floor(minutes) or minutes < 0 or minutes > M.MostMinutes then
+    return nil, ("%s is not 1 to %d minutes"):format(tostring(minutes), M.MostMinutes)
+  end
   if mode == nil then goodbye() native.md_reboot() return true end
   for i, name in ipairs(M.Modes) do
-    if name == mode then goodbye() native.md_reboot_as(i - 1) return true end
+    if name == mode then goodbye() native.md_reboot_as(i - 1, minutes) return true end
   end
   return nil, ("%s is not %s"):format(tostring(mode), table.concat(M.Modes, ", "))
 end

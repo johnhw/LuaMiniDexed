@@ -18,10 +18,10 @@ unit = {
   name = "",  -- this Pi's name (letters, digits and -): recordings' folders, and the network's name always MiniDexed-NAME; empty: its animal (from its serial number), on the network only if another unit has the hostname
 }
 
--- The boot's mode: whether anything may write to the SD card (docs/configuring.md, Read-only and iron, says how to get back)
+-- The boot's mode: whether anything may write to the SD card, and what is left out so that it cannot disturb a performance (docs/configuring.md, Read-only, iron and lockdown, says how to get back)
 boot = {
-  mode = "normal",  -- normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored. To write to the card again: the console's reboot normal, for one boot
-  usb_settle = 60,  -- 5 to 3600; iron: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored
+  mode = "normal",  -- normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored; lockdown: only MIDI without SysEx (serial and USB), the buttons, encoders and LCD or OLED: no network, HDMI, scripts or other USB devices; headless-lockdown: MIDI in and sound out, and nothing else. To write to the card again: the console's reboot normal, for one boot; from the lockdowns also MIDI, and the reset button held at power on. Try it first: reboot lockdown 5 on the console is that mode for 5 minutes
+  usb_settle = 60,  -- 5 to 3600; iron and the lockdowns: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored
 }
 
 -- Sound output

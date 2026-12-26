@@ -385,7 +385,7 @@ local function disk() return storage.mounted("USB:") == true end
 
 -- The SD card: whether anything may write to it (boot.mode)
 local CardModes = { normal = "open", readonly = "read-only", iron = "iron" }
-local function card_mode() return CardModes[card.mode()] end
+local function card_mode() return CardModes[card.mode()] or card.mode() end
 local function card_colour() return card.locked() and P.named("connected", 214) or nil end
 
 local function heap_mb() return util.heap_kb() / 1024 end

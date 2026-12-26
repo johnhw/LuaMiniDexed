@@ -41,7 +41,8 @@
 #   ls [REMOTE]        list a folder
 #   reboot [MODE]      reboot (FTP's SITE REBOOT; BYE to an older kernel,
 #                      which has no SITE and reboots on BYE). MODE: normal,
-#                      readonly or iron, the boot.mode of that boot only:
+#                      readonly, iron, lockdown or headless-lockdown (no way
+#                      back by the network from those two), the boot.mode of that boot only:
 #                      "reboot normal" before copying to a card that is
 #                      read-only. By the console if there is no FTP (iron)
 #
@@ -424,7 +425,7 @@ def main():
 	s = sub.add_parser("ls")
 	s.add_argument("remote", nargs="?", default="")
 	s = sub.add_parser("reboot")
-	s.add_argument("mode", nargs="?", choices=["normal", "readonly", "iron"])
+	s.add_argument("mode", nargs="?", choices=["normal", "readonly", "iron", "lockdown", "headless-lockdown"])
 	a = p.parse_args()
 	if not a.ip:
 		sys.exit("deploy: no address: --ip or $MINIDEXED_IP")

@@ -34,6 +34,7 @@
 #include <string.h>
 #include <circle/usb/usbhcidevice.h>
 #include <circle/usb/usbdevice.h>
+#include <circle/usb/usbdevicefactory.h>
 #include "usbminidexedmidigadget.h"
 
 LOGMODULE ("kernel");
@@ -183,7 +184,19 @@ bool CKernel::Initialize (void)
 
 	// The card open to write, unless boot.mode or a request says not
 	// (nothing has written to it before this)
-	CBootMode::Settle ((CBootMode::TMode) m_Config.GetBootModeId ());
+	CBootMode::Settle ((CBootMode::TMode) m_Config.GetBootModeId (), m_Config.GetResetButtonPin ());
+
+	// What the mode is without that is C++'s (lua/bootmodes.lua)
+	CMIDIDevice::SetSysEx (m_Config.GetBootSysEx ());
+	if (!m_Config.GetBootConsole ())
+	{
+		CLuaAPI::SetConsole (0);	// (the log still goes out there)
+	}
+	if (!m_Config.GetBootScripts () && m_Lua.BuiltInOnly ())
+	{
+		LOGNOTE ("The Lua modules on the card are not used (boot.mode)");
+		m_Config.LoadBuiltIn (&m_Lua);
+	}
 	BootMark ("settings");
 
 	// The HDMI console (notes/hdmi.md): only if screen.enabled, so that a
@@ -305,7 +318,8 @@ bool CKernel::Initialize (void)
 void CKernel::StartWatchdog (void)
 {
 	m_Lua.StartWatchdog (m_Config.GetLuaLateNote (), m_Config.GetLuaWatchdogStop (),
-			     m_Config.GetLuaWatchdogReboot (), m_Config.GetResetButtonPin (),
+			     m_Config.GetLuaWatchdogReboot (),
+			     m_Config.GetBootControls () ? m_Config.GetResetButtonPin () : 0,
 			     m_Config.GetResetButtonHold (), m_Config.GetResetButtonUnlockHold ());
 }
 
@@ -460,6 +474,11 @@ void CKernel::Run (void)
 		CLuaAPI::SetUSBStarted (false);
 	}
 
+	// (a boot asked for with minutes: it ends after them, whatever goes on)
+	const u64 nTrialTicks = (u64) CBootMode::GetMinutes () * 60 * CLOCKHZ;
+	const u64 nRunStart = CTimer::GetClockTicks64 ();
+	bool bTrial = nTrialTicks != 0;
+
 	m_nStableStart = CTimer::GetClockTicks ();
 	unsigned nPassStart = m_nStableStart;
 	while (42 == 42)
@@ -507,6 +526,14 @@ void CKernel::Run (void)
 			LuaStopped ();
 		}
 
+		if (bTrial && CTimer::GetClockTicks64 () - nRunStart >= nTrialTicks)
+		{
+			bTrial = false;
+			LOGNOTE ("boot.mode %s was asked for %u min: a reboot",
+				 CBootMode::GetName (CBootMode::Get ()), CBootMode::GetMinutes ());
+			m_Lua.RequestReboot ();
+		}
+
 		CLuaEngine::TResetRequest Request = m_Lua.TakeResetRequest ();
 		if (Request != CLuaEngine::ResetNone)
 		{
@@ -538,7 +565,9 @@ void CKernel::Run (void)
 			// (the pin is looked at at the next power-on. Low now, it may be
 			// so for good, its wire shorted or the pin another's: every
 			// boot would be a safe one)
-			unsigned nPin = m_Config.GetResetButtonPin ();
+			// (not looked at in this mode: as the boot found it)
+			unsigned nPin = m_Config.GetBootControls () ? m_Config.GetResetButtonPin ()
+								    : CBootGuard::GetResetPin ();
 			if (m_Lua.ResetButtonDown ())
 			{
 				LOGWARN ("The reset button (GPIO %u) is down: "
@@ -593,7 +622,11 @@ void CKernel::CheckAudio (unsigned nNow)
 bool CKernel::StartUSB (void)
 {
 	mScreen.Flush ();		// (the USB's start holds the main loop up to 2 s)
-	if (CBootMode::Get () == CBootMode::Iron)
+	if (!m_Config.GetBootUSBOther ())
+	{
+		CUSBDeviceFactory::SetWanted (USBOnlyMIDI);
+	}
+	if (!m_Config.GetBootUSBNew ())
 	{
 		m_nUSBStart = CTimer::GetClockTicks64 ();
 		CUSBDevice::SetWanted (USBWanted);
@@ -611,7 +644,22 @@ bool CKernel::StartUSB (void)
 	return m_pUSB->UpdatePlugAndPlay ();
 }
 
-// boot.mode iron: a USB device (or a hub) that comes in the first
+// boot.mode without usb_other: of all that a USB device offers, no driver but a hub's or
+// MIDI's is made (the factory's names for them, usbdevicefactory.cpp)
+boolean CKernel::USBOnlyMIDI (const char *pName)
+{
+	static const char *const Names[] = { "int9-0-0", "int9-0-2", "int1-3-0", "ven582-12a", "ven582-28c" };
+	for (const char *p : Names)
+	{
+		if (strcmp (p, pName) == 0)
+		{
+			return TRUE;
+		}
+	}
+	return FALSE;
+}
+
+// boot.mode without usb_new: a USB device (or a hub) that comes in the first
 // boot.usb_settle seconds is known from then on, and may be taken out and
 // come back (a cable knocked loose). One of another make or model is ignored:
 // what it says of itself is not even read (circle-usb-wanted.diff)
@@ -632,8 +680,8 @@ boolean CKernel::USBWanted (u16 usVendor, u16 usProduct)
 	const u64 nSettle = (u64) s_pThis->m_Config.GetBootUSBSettle () * 1000000;
 	if (CTimer::GetClockTicks64 () - s_pThis->m_nUSBStart >= nSettle)
 	{
-		LOGWARN ("USB: %04x:%04x is new since the boot: ignored (boot.mode iron)",
-			 (unsigned) usVendor, (unsigned) usProduct);
+		LOGWARN ("USB: %04x:%04x is new since the boot: ignored (boot.mode %s)",
+			 (unsigned) usVendor, (unsigned) usProduct, CBootMode::GetName (CBootMode::Get ()));
 		return FALSE;
 	}
 	if (s_nKnown < MaxKnown)

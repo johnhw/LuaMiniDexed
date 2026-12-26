@@ -52,7 +52,7 @@
 --   undo, redo                   the last change made through the menus,
 --                                back or again (menu.undo, menu.redo)
 --   reboot                       restart the Pi
---   reboot_normal, reboot_readonly, reboot_iron
+--   reboot_normal, reboot_readonly, reboot_iron, reboot_lockdown, reboot_headless_lockdown
 --                                restart it in that mode, for that boot only,
 --                                whatever boot.mode says (card.lua):
 --                                reboot_normal opens a read-only SD card. Give
@@ -320,6 +320,8 @@ builtin = {
   reboot_normal = function() card.reboot("normal") end,
   reboot_readonly = function() card.reboot("readonly") end,
   reboot_iron = function() card.reboot("iron") end,
+  reboot_lockdown = function() card.reboot("lockdown") end,
+  reboot_headless_lockdown = function() card.reboot("headless-lockdown") end,
   set = set_value,
   ["goto"] = function(_, _, path)
     local ok, err = require("menu").go(path or "")

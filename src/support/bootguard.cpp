@@ -79,6 +79,7 @@ unsigned CBootGuard::s_nLevel = 0;
 unsigned CBootGuard::s_nUnfinished = 0;
 bool CBootGuard::s_bButton = false;
 bool CBootGuard::s_bCardCounts = false;
+unsigned CBootGuard::s_nCardPin = 0;
 
 static u32 Check (const TBootRecord &R)
 {
@@ -295,6 +296,18 @@ static void FindSector (const FIL &rFile)
 	}
 }
 
+// (0: no pin)
+static bool PinIsLow (unsigned nPin)
+{
+	if (nPin == 0 || nPin >= GPIO_PINS)
+	{
+		return false;
+	}
+	CGPIOPin Pin (nPin, GPIOModeInputPullUp);
+	CTimer::SimpleMsDelay (10);
+	return Pin.Read () == LOW;
+}
+
 unsigned CBootGuard::Begin (bool bLevels)
 {
 	memset (&s_Record, 0, sizeof s_Record);
@@ -313,6 +326,7 @@ unsigned CBootGuard::Begin (bool bLevels)
 			s_Record = Read;
 			FindSector (File);
 			// (a count of 1 makes no safe boot, however often it is found)
+			s_nCardPin = Read.nResetPin;
 			s_bCardCounts = Read.nUnfinished > 1 || Read.nLate != 0
 					|| Read.Reason[0] != '\0';
 		}
@@ -357,13 +371,7 @@ unsigned CBootGuard::Begin (bool bLevels)
 
 	// The reset button held at power-on (its pin as the last stable boot
 	// had it: the settings are not read yet)
-	unsigned nPin = s_Record.nResetPin;
-	if (nPin != 0 && nPin < GPIO_PINS)
-	{
-		CGPIOPin Pin (nPin, GPIOModeInputPullUp);
-		CTimer::SimpleMsDelay (10);
-		s_bButton = Pin.Read () == LOW;
-	}
+	s_bButton = PinIsLow (s_Record.nResetPin);
 	if (s_bButton)
 	{
 		CBootMode::Override (CBootMode::Normal);	// (to put something right: the card open)
@@ -489,6 +497,21 @@ void CBootGuard::Stable (unsigned nResetPin)
 	s_Record.nResetPin = nResetPin;
 	s_Record.Reason[0] = '\0';
 	Write ();
+}
+
+bool CBootGuard::KeepResetPin (unsigned nPin)
+{
+	if (!s_bRecord || PinIsLow (nPin))
+	{
+		return false;
+	}
+	s_Record.nResetPin = nPin;
+	return nPin != s_nCardPin;
+}
+
+unsigned CBootGuard::GetResetPin (void)
+{
+	return s_Record.nResetPin;
 }
 
 void CBootGuard::Settled (void)

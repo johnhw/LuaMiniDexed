@@ -782,9 +782,11 @@ commands.synths = { function(args)
 end, "[TG NAME]", "the synths in this kernel and the TGs that play each; or: the TG plays that one" }
 
 commands.reboot = { function(args)
-  local ok, why = card.reboot(args[1])
+  local minutes = tonumber(args[2])
+  if args[2] and not minutes then return nil, Usage end
+  local ok, why = card.reboot(args[1], minutes)
   if not ok then return nil, why end
-end, "[normal|readonly|iron]", "reboot (the kernel starts again); with a mode: into it for that boot only, whatever boot.mode says (normal: the SD card can be written again)" }
+end, "[" .. table.concat(card.Modes, "|") .. " [MINUTES]]", "reboot (the kernel starts again); with a mode: into it for that boot only, whatever boot.mode says (normal: the SD card can be written again); with minutes, that boot ends by itself after so long, to try a mode there may be no way out of" }
 
 -- (a command runs once, when asked: its time is its own)
 for _, c in pairs(commands) do c.timed = false end

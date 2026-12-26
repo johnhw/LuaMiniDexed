@@ -33,7 +33,7 @@
 #                                     (tg1.); none: everything
 #   lua-sysex.py unload NAME [--delete] [-o OUT.syx | --hex]
 #   lua-sysex.py reset [--safe] [-o OUT.syx | --hex]   a full reset
-#   lua-sysex.py reboot [normal | readonly | iron] [-o OUT.syx | --hex]
+#   lua-sysex.py reboot [normal | readonly | iron | lockdown | headless-lockdown] [-o OUT.syx | --hex]
 #                                     restart the Pi (in that boot.mode, for
 #                                     that boot only: normal opens an SD card
 #                                     that is read-only)
@@ -59,7 +59,7 @@ import time
 
 HEADER = [0xF0, 0x7D, 0x4D, 0x44]
 BEGIN, DATA, END, UNLOAD, RESET, REBOOT, PERF, GET, READ, REBOOT_AS, ASK = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
-MODES = ["normal", "readonly", "iron"]	# (CBootMode::TMode)
+MODES = ["normal", "readonly", "iron", "lockdown", "headless-lockdown"]	# (CBootMode::TMode)
 SEND, REPLY = 0x7E, 0x7F
 CHUNK = 256		# source bytes per DATA message
 PERFORMANCE, DESCRIPTION, BANK = 0, 1, 2	# what a GET asks for

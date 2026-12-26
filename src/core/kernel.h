@@ -53,6 +53,7 @@ private:
 	static void KickHardwareWatchdogFromLua (void);	// (at most once a second)
 	void CheckAudio (unsigned nNow);
 	static boolean USBWanted (u16 usVendor, u16 usProduct);
+	static boolean USBOnlyMIDI (const char *pName);
 
 private:
 	// do not change this order

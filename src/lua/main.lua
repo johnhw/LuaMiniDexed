@@ -30,6 +30,7 @@ local ffi = require "ffi"
 local native = require "native"
 local lfs = require "lfs"               -- (first: it makes io and os kick the watchdog)
 local card = require "card"
+local bootmodes = require "bootmodes"
 local events = require "events"
 local console = require "console"
 local midi = require "midi"
@@ -180,6 +181,8 @@ M.boot = {
     end
     local hw = require "hardware"
     log("board %s (%s)", hw.serial or "serial unknown", hw.animal or "no animal")
+    local without = bootmodes.missing(cfg.boot.mode)
+    if without[1] then log("boot.mode %s: without %s", cfg.boot.mode, table.concat(without, ", ")) end
   end },
   { "uploads", function() once_playing(function()       -- FTP uploads (or files written here) a power cut stopped
     -- between their two renames, put back before the network's or the next
@@ -267,7 +270,7 @@ M.boot = {
     once_playing(start, M.NetworkDelay)
   end },
   { "console", function()
-    console.start()
+    if config.has("console") then console.start() end
   end },
   { "demo", function(cfg)               -- debug.demo: a scale until a note on
     -- (the walkthrough plays it itself, when it asks if it is heard)
@@ -282,7 +285,7 @@ M.boot = {
     end
   end },
   { "storage", function()       -- USB drives mounted as they come (storage.lua)
-    require("storage").boot()
+    if config.has("usb_other") then require("storage").boot() end
   end },
   { "record", function(cfg)    -- recording the output (record.lua)
     -- (it sets its memory aside: that waits, but at a reset a save may still
@@ -394,6 +397,7 @@ local function run_startup()
     log.warn("Safe mode: %s not run", M.StartupFile)
     return
   end
+  if not config.has("scripts") then return end
   -- (one look on the card: one that is not there takes ms to look for)
   local f = io.open(M.StartupFile, "rb")
   if not f then return end

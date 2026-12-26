@@ -1665,7 +1665,7 @@ function H.card(event)
   elseif event == Update then
     unlock = false
   end
-  screen("SD Card", card.mode() == "iron" and "Locked: iron" or "Read-only",
+  screen("SD Card", card.mode() == "readonly" and "Read-only" or "Locked: " .. card.mode(),
          "Unlock? " .. (unlock and "Yes" or "No"), unlock, not unlock)
 end
 

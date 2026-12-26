@@ -197,7 +197,7 @@ static inline FRESULT f_findnext (DIR *, FILINFO *p) { p->fname[0] = 0; return F
 extern "C++" void md_fs_note (char, const char *);
 struct CBootMode
 {
-	enum TMode { Unknown, Normal, ReadOnly, Iron };
+	enum TMode { Normal, ReadOnly, Unknown };
 	static bool IsLocked () { return false; }
 	static TMode Get () { return Normal; }
 	static const char *GetName (TMode) { return "normal"; }
