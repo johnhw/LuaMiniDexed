@@ -1,4 +1,4 @@
-/* The envelope (js/ui/envelope.js): its graph, and its sliders under it. */
+/* The envelope (js/core/envelope.js): its graph, and its sliders under it. */
 
 :root {
 	--eg-height: 120px;

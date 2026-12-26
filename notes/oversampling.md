@@ -4,7 +4,7 @@
 brought back down to it, one TG at a time, before the compressors, the mix and the effects.
 FM makes harmonics without end, and at 48 kHz those above 24 kHz fold back as tones that are
 not in the chord. In `Dexed` ([`synth-dexed-oversample.diff`](../src/patches/synth-dexed-oversample.diff): `getSamplesOver`, `notesOver`)
-and the quick path (`src/audio/fm_fast.h`). Tests: [`tests/host/oversample`](../tests/host/oversample/), `test
+and the quick path ([`fm_fast.h`](../src/cores/dexed/fm_fast.h)). Tests: [`tests/host/oversample`](../tests/host/oversample/), `test
 quicknotes`. (24 December 2026.)
 
 ## What runs at which rate

@@ -77,7 +77,7 @@ Decisions, and why:
   [`arm_math.h`](../src/audio/dsp/compat/arm_math.h)'s types in [`support/common.h`](../src/support/common.h), CMSIS's place in the build (it has gone since: [`performance.md`](performance.md#the-loops-over-samples-25-december-2026), The loops over samples), and the
   default CCs 71 and 74.
 
-**What keeps it so:** `tests/host/cores.sh` fails if the host names anything of a core's; the
+**What keeps it so:** [`cores-test.sh`](../tests/host/cores/cores-test.sh) fails if the host names anything of a core's; the
 in-kernel test `core` runs in every suite; [`tests/run-core.sh`](../tests/run-core.sh) builds and plays the other core
 before a release.
 

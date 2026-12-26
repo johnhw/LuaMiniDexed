@@ -1,6 +1,6 @@
 -- gamepad.lua: USB game controllers (devices "upad1" to "upad4": Circle's
 -- drivers, for generic HID pads, wired Xbox 360 and Xbox One pads, PS3, PS4
--- and Switch Pro pads). C++ keeps each pad's state (core/gamepad.cpp); this
+-- and Switch Pro pads). C++ keeps each pad's state (midi/gamepad.cpp); this
 -- module reads it every M.Interval ms and does the rest.
 --
 --   gamepad.state(n)        pad n's state as last read: { buttons = { a =

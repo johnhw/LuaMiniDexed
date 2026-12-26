@@ -227,7 +227,7 @@ with every hash the same.
 ## The quick path (24 December 2026)
 
 The DX7's 32 algorithms on the msfa engine with every operator on the sine, which is nearly
-every note, have a renderer of their own: `src/audio/fm_fast.h`, with its loops written as
+every note, have a renderer of their own: [`fm_fast.h`](../src/cores/dexed/fm_fast.h), with its loops written as
 assembly at build time by [`fm_fast_loops.py`](../src/cores/dexed/fm_fast_loops.py). Any other note (a wave, a script's algorithm,
 mki, opl) plays as before (mki 1-4% quicker, the same output). A cycle is 0.67 ns at 1.5 GHz.
 

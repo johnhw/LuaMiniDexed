@@ -1,4 +1,4 @@
--- Test of the voice bytes' ranges (CMiniDexed::LoadVoice, WriteVoice).
+-- Test of the voice bytes' ranges (the DX7 core's LoadVoice, WriteVoice).
 -- Run with the console command "test voicerange".
 --
 -- The engine checks no voice byte: an algorithm above 127 read past its

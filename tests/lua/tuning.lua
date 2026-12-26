@@ -1,4 +1,4 @@
--- Test of microtuning (lua/tuning.lua, CMiniDexed::SetTuning). Run with
+-- Test of microtuning (lua/tuning.lua, CSynthEngine::SetTuning). Run with
 -- the console command "test tuning". Each check logs a line only if it
 -- fails; the hash covers every check's name and result. Leaves every TG in
 -- equal temperament, with no offset.

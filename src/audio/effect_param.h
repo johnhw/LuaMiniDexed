@@ -2,7 +2,7 @@
 // effect_param.h
 //
 // How an effect describes its parameters, for the generic controls built
-// on them (src/core/effects.cpp, lua/synth.lua: the settings, performances,
+// on them (src/core/effects.cpp, lua/fx.lua: the settings, performances,
 // menus, MIDI learn and curves). Each effect class has a table of these,
 // one per parameter, in its TParameter order, and clamps to it.
 //

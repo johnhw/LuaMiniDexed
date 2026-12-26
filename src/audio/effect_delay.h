@@ -51,7 +51,7 @@ public:
 					// echoes alternate left and right
 		ParameterLevel,		// 0..4, the wet output (0: off)
 		ParameterReverbSend,	// 0..1, how much of the output goes on into
-					// the reverb (CMiniDexed mixes it in)
+					// the reverb (CEffects mixes it in)
 		ParameterUnknown
 	};
 

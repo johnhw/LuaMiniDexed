@@ -1,4 +1,4 @@
--- Test of the quick path for the DX7's algorithms (src/audio/fm_fast.h):
+-- Test of the quick path for the DX7's algorithms (src/cores/dexed/fm_fast.h):
 -- random voices, notes and changes, each played by it and by the engine's
 -- own render (md_test_quick_notes), are the same samples. Run with the
 -- console command "test quicknotes".

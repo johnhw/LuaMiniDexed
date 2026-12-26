@@ -337,7 +337,7 @@ with 48 checks:
 - Mistakes refused; what the record refuses, says and lets by; files newer, older and another core's, read, edited and written.
 - The seven releases, replayed (section 7).
 
-**In a kernel** (`src/cores/proto`, `tests/run-coredata.sh`, in QEMU): the square's sound with its description read as it starts, and only names in the C++. All 8 checks of [`run-core.sh`](../tests/run-core.sh), and 23 of its own:
+**In a kernel** (in QEMU; the trial's files are not kept): the square's sound with its description read as it starts, and only names in the C++. All 8 checks of [`run-core.sh`](../tests/run-core.sh), and 23 of its own:
 
 - `synth.params`: a label, a limit, a hidden one; three wrong values, each said, the rest applied; a voice past the user's limit played and saved as it was.
 - A changed description on the card, without a build; three broken ones, each time the kernel's own played.

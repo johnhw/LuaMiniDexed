@@ -1,6 +1,6 @@
 -- json.lua: JSON text from a Lua value and back, for the files the patch
 -- editor exchanges with the Pi (perfjson.lua) and the tools that export
--- the Pi's tables (tools/jsonout.lua).
+-- the Pi's tables.
 --
 --   local json = require "json"
 --   json.encode(value)          JSON on one line

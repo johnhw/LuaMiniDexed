@@ -4,7 +4,7 @@
 // The effects and their route. Each effect describes its parameters
 // (effect_param.h); here they are set by number, in one table per effect
 // that leaves out those another sets (FlagHidden) and adds "enabled" to
-// each effect in the route. lua/synth.lua names them, and builds the
+// each effect in the route. lua/fx.lua names them, and builds the
 // settings, performances, menus, MIDI learn and curves on that.
 //
 // The route is a list of steps, each an effect from one bus to another:

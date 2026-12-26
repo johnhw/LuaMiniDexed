@@ -19,7 +19,7 @@
 //
 
 // The DX7 engine's own TG parameters, rows of core/tgparam.h's table: applied
-// by CToneGenerator::ApplyParam. Their settings: lua/core.lua's TGRows.
+// by CToneGenerator::ApplyParam. Their settings: lua/core.lua's tg.
 //
 #ifndef _coreparams_h
 #define _coreparams_h

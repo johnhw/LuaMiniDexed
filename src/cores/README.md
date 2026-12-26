@@ -192,10 +192,10 @@ menus work; a performance saved and loaded gives the same voice; no fault is log
 more notes than the core has, and holds it only to the controls that its `uses` lists. What is a core's own to check
 there goes in `tests/core-NAME.sh`.
 
-**What is heard** a core's host test checks (`tests/host/NAME`, by `tests/host/cores/everycore.h`: a dozen lines to say what a plain note of it is): its
+**What is heard** a core's host test checks (`tests/host/NAME`, by [`everycore.h`](../../tests/host/cores/everycore.h): a dozen lines to say what a plain note of it is): its
 pitch, tunings, the bend, detune, a note's own pitch and glides; that nothing clicks when notes are given up; and which are.
 
-`tests/host/cores.sh` checks that the host names nothing of any core, and that each core has
+[`cores-test.sh`](../../tests/host/cores/cores-test.sh) checks that the host names nothing of any core, and that each core has
 the files above.
 
 **To release a core**, take `draft` away, and in the same commit put it in the record of what has been released
