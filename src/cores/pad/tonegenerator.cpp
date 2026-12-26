@@ -23,6 +23,9 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#ifdef __ARM_NEON
+#include <arm_neon.h>
+#endif
 
 static const float NoteLevel = 0.36f;		// a table's full scale: a note's mean is then about -24 dB
 static const float WheelSemitones = 0.5f;	// the controllers' vibrato, at the most
@@ -32,7 +35,25 @@ static const float Silent = 5e-5f;
 // Numbers done at once: NEON's on every Pi but the first
 typedef float V4 __attribute__ ((vector_size (16)));
 typedef int32_t I4 __attribute__ ((vector_size (16)));
-typedef int16_t S4 __attribute__ ((vector_size (8)));
+typedef uint32_t U4 __attribute__ ((vector_size (16)));
+
+// Four samples of each of four places: the first of each, the second, the third, the fourth
+static inline void Four (const int16_t *p0, const int16_t *p1, const int16_t *p2, const int16_t *p3, V4 &a, V4 &b, V4 &c, V4 &d)
+{
+#ifdef __ARM_NEON				// (the compiler does this one sample at a time)
+	const int16x4x2_t p = vzip_s16 (vld1_s16 (p0), vld1_s16 (p2)), q = vzip_s16 (vld1_s16 (p1), vld1_s16 (p3));
+	const int16x4x2_t r = vzip_s16 (p.val[0], q.val[0]), s = vzip_s16 (p.val[1], q.val[1]);
+	a = vcvtq_f32_s32 (vmovl_s16 (r.val[0]));
+	b = vcvtq_f32_s32 (vmovl_s16 (r.val[1]));
+	c = vcvtq_f32_s32 (vmovl_s16 (s.val[0]));
+	d = vcvtq_f32_s32 (vmovl_s16 (s.val[1]));
+#else
+	a = (V4) { (float) p0[0], (float) p1[0], (float) p2[0], (float) p3[0] };
+	b = (V4) { (float) p0[1], (float) p1[1], (float) p2[1], (float) p3[1] };
+	c = (V4) { (float) p0[2], (float) p1[2], (float) p2[2], (float) p3[2] };
+	d = (V4) { (float) p0[3], (float) p1[3], (float) p2[3], (float) p3[3] };
+#endif
+}
 
 enum { FilterOff, FilterLow12, FilterLow24, FilterBand, FilterHigh, FilterTypes };
 
@@ -199,31 +220,27 @@ void CToneGenerator::ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned 
 	if (!(fStep < 0.1f)) fStep = 0.1f;
 	const uint32_t nStep = (uint32_t) (fStep * 4294967296.0f), nMask = (1u << nShift) - 1;
 	const float fPart = 1.0f / (1u << nShift);
-	for (unsigned c = 0; c < 2; c++)
+	uint32_t nPhase[2] = { rSource.nPhase[0], rSource.nPhase[1] };
+	for (unsigned c = 0; c < 2; c++) rSource.nPhase[c] += nFrames * nStep;
+	const U4 Steps = { 0, nStep, 2 * nStep, 3 * nStep };
+	for (unsigned k = 0; k < nFrames; k += 4)	// (pOut has room for a few more)
 	{
-		uint32_t nPhase = rSource.nPhase[c];
-		rSource.nPhase[c] = nPhase + nFrames * nStep;
-		for (unsigned k = 0; k < nFrames; k += 4)	// (pOut has room for a few more)
+		V4 y[2];
+		for (unsigned c = 0; c < 2; c++)
 		{
-			V4 x[4], t;
-			for (unsigned l = 0; l < 4; l++, nPhase += nStep)
-			{
-				S4 n;
-				memcpy (&n, pTable + (nPhase >> nShift) - 1, sizeof n);
-				x[l] = __builtin_convertvector (n, V4);
-				t[l] = (nPhase & nMask) * fPart;
-			}
-			// four samples of each of four places: the first of each, the second, ...
-			const V4 p = __builtin_shuffle (x[0], x[1], (I4) { 0, 4, 1, 5 }), q = __builtin_shuffle (x[2], x[3], (I4) { 0, 4, 1, 5 });
-			const V4 r = __builtin_shuffle (x[0], x[1], (I4) { 2, 6, 3, 7 }), u = __builtin_shuffle (x[2], x[3], (I4) { 2, 6, 3, 7 });
-			const V4 a = __builtin_shuffle (p, q, (I4) { 0, 1, 4, 5 }), b = __builtin_shuffle (p, q, (I4) { 2, 3, 6, 7 });
-			const V4 d = __builtin_shuffle (r, u, (I4) { 0, 1, 4, 5 }), e = __builtin_shuffle (r, u, (I4) { 2, 3, 6, 7 });
+			const uint32_t n = nPhase[c];
+			nPhase[c] = n + 4 * nStep;
+			const V4 t = __builtin_convertvector ((I4) ((n + Steps) & nMask), V4) * fPart;
+			V4 a, b, d, e;
+			Four (pTable + (n >> nShift) - 1, pTable + ((n + nStep) >> nShift) - 1, pTable + ((n + 2 * nStep) >> nShift) - 1,
+			      pTable + ((n + 3 * nStep) >> nShift) - 1, a, b, d, e);
 			const V4 fSum = a + d;
 			const V4 c0 = (1.0f / 6) * fSum + (2.0f / 3) * b, c1 = 0.5f * (d - a), c2 = 0.5f * fSum - b,
 				 c3 = (1.0f / 6) * (e - a) + 0.5f * (b - d);
-			const V4 y = ((c3 * t + c2) * t + c1) * t + c0;
-			for (unsigned l = 0; l < 4; l++) pOut[k + l][c] = y[l];
+			y[c] = ((c3 * t + c2) * t + c1) * t + c0;
 		}
+		const V4 z[2] = { __builtin_shuffle (y[0], y[1], (I4) { 0, 4, 1, 5 }), __builtin_shuffle (y[0], y[1], (I4) { 2, 6, 3, 7 }) };
+		memcpy (pOut + k, z, sizeof z);
 	}
 }
 
@@ -281,12 +298,16 @@ void CToneGenerator::Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCu
 		for (unsigned k = 0; k < nFrames; k++)
 		{
 			for (unsigned n = 0; n < 3; n++) a[n] += d[n];
-			const V4 x = { pSound[k][0] * fScale, pSound[k][1] * fScale, fLow[0], fLow[1] }, v3 = x - z2;
+			V4 x;
+			memcpy (&x, pSound + k, sizeof x);		// (the next one, too)
+			x = __builtin_shuffle (x * fScale, fLow, (I4) { 0, 1, 4, 5 });
+			const V4 v3 = x - z2;
 			const V4 v1 = a[0] * z1 + a[1] * v3;
 			fLow = z2 + a[1] * z1 + a[2] * v3;
 			z1 = v1 + v1 - z1;
 			z2 = fLow + fLow - z2;
-			pSound[k][0] = fLow[2], pSound[k][1] = fLow[3];
+			const V4 y = __builtin_shuffle (fLow, fLow, (I4) { 2, 3, 2, 3 });
+			memcpy (pSound + k, &y, sizeof pSound[k]);
 		}
 	}
 	else
