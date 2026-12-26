@@ -37,6 +37,7 @@ few ns from day to day.
 | the quick path (no release) | 1196-1198 | 350aa0e4 | 2026-12-24 |
 | the bug hunt's fixes (no release) | 1197-1199 | 350aa0e4 | 2026-12-24; the boot as before, 1.04 s |
 | lua-1.6 | 1203-1214 | 350aa0e4 | 2026-12-24, with the Pi 4's newer firmware; `load.sh 16 32`: 24% at worst |
+| 54601a5 (no release) | 1213-1216 | 350aa0e4 | 2026-12-26, a TG's level taken in each chunk; 558fcda in turn: 1201-1209. The pad core's note as before, 4.8 us a block |
 
 ## How much fits
 
