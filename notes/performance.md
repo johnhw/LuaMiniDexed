@@ -165,6 +165,8 @@ Medians of 6 or 8 warm reboots, each within 60 ms of the others ([`tests/hw/boot
 the first row's, a sum. The second and third rows are with the development card's settings,
 the others with the release's settings and performance.
 
+- **The wiring looked at** ([`design.md`](design.md#bad-wiring), Bad wiring), measured on the Pi 4, 26 December 2026: `pinguard`, at every boot, nothing that can
+  be seen (the same within the 10 ms that boots differ by, on or off); `pinsafe`, with the demo only, 0.20 s (0.14 s of it the survey, before the first sound).
 - **The Pi cannot see its first 4 s:** its clock starts after the boot ROM and the EEPROM's
   bootloader. The console's `boot` counts from there; [`boottime.py`](../tests/hw/boottime.py) times the rest from a PC.
 - **Every boot time given up to lua-1.5** (0.80 s for lua-1.5, 4.4 s to 0.79 s in December 2026)

@@ -63,7 +63,8 @@ public:
 	static bool Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels);
 
 	// How often GPIO 0 to 27 change in nMicros (MaxWatchMicros at most), as
-	// fast as they can be read: added to pChanges[28]. The times read
+	// fast as they can be read: added to pChanges[WatchPins]. The times read
+	static const unsigned WatchPins = 28;
 	static const unsigned MaxWatchMicros = 5000;
 	static unsigned Watch (unsigned nMicros, u32 *pChanges);
 

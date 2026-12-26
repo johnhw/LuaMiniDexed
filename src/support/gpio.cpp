@@ -103,8 +103,8 @@ void CGPIO::Release (unsigned nPin)
 // ---------------------------------------------------------------------------
 // The wiring tested (the main loop only)
 
-static const u32 HeaderPins = 0x0FFFFFFF;	// GPIO 0 to 27
-static const unsigned HeaderPinCount = 28;
+static const u32 HeaderPins = 0x0FFFFFFF;		// GPIO 0 to 27
+static const unsigned HeaderPinCount = CGPIO::WatchPins;
 
 // The pin's object, whatever its mode; 0 if it is not the header's, or an output
 static CGPIOPin *TestPin (unsigned nPin)

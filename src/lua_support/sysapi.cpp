@@ -69,12 +69,24 @@ int md_gpio_pull (unsigned nPin, int nPull)
 
 int md_gpio_try (unsigned nPin, int bHigh, unsigned nMicros, uint32_t *pLevels)
 {
-	return CGPIO::Try (nPin, !!bHigh, nMicros, pLevels) ? 1 : 0;
+	u32 nLevels;			// (uint32_t is another type on a 32-bit Pi)
+	if (pLevels == 0 || !CGPIO::Try (nPin, !!bHigh, nMicros, &nLevels))
+	{
+		return 0;
+	}
+	*pLevels = nLevels;
+	return 1;
 }
 
 unsigned md_gpio_watch (unsigned nMicros, uint32_t *pChanges)
 {
-	return CGPIO::Watch (nMicros, pChanges);
+	u32 Changes[CGPIO::WatchPins] = {};
+	const unsigned nReads = CGPIO::Watch (nMicros, Changes);
+	for (unsigned i = 0; pChanges != 0 && i < CGPIO::WatchPins; i++)
+	{
+		pChanges[i] += Changes[i];
+	}
+	return nReads;
 }
 
 int md_i2c_probe (unsigned nSDA, unsigned nSCL, unsigned nAddress)
