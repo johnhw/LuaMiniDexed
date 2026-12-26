@@ -44,6 +44,7 @@
 //   d.toSysex(bytes, ch)   a single voice dump (163 bytes), channel 1-16
 //   d.fromSysex(data)   the 156 bytes of a single voice dump; throws if it
 //                       is not one, or a byte is past its range
+//   d.unpacked(p)       a bank's voice (128 bytes) as 156
 //   d.bank(data)        the 32 voices of a bank (a 32-voice dump anywhere
 //                       in data, or 4096 bare bytes) as tables; throws
 //   d.toBank(list, ch)  a 32-voice dump (4104 bytes) of up to 32 tables or
@@ -390,5 +391,6 @@ export function dx7(schema, { tx81zFreq } = {}) {
 		return n;
 	}
 
-	return { initVoice: InitVoice, maxes, toTable, fromTable, lost, extBytes, normalize, toSysex, fromSysex, bank, toBank, read };
+	const unpacked = p => unpack(p, 0, maxes);
+	return { initVoice: InitVoice, maxes, unpacked, toTable, fromTable, lost, extBytes, normalize, toSysex, fromSysex, bank, toBank, read };
 }

@@ -9,7 +9,6 @@ import { deflateRawSync } from 'node:zlib';
 import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
 import { createCore } from '../site/js/core/core.js';
-import { unpack } from '../site/js/core/dx7.js';
 import { createVoiceLibrary, unzip, voicesIn } from '../site/js/voicelibrary.js';
 import { createMeter, loudest } from '../site/js/loudness.js';
 
@@ -18,7 +17,7 @@ M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
 const core = createCore(schema, M), D = core.voices;
 const rom = JSON.parse(readFileSync(new URL('../site/demo/rom.json', import.meta.url), 'utf8')).voices;
-const library = () => createVoiceLibrary({ unpack: p => unpack(p, 0, D.maxes) });
+const library = () => createVoiceLibrary({ unpack: D.unpacked });
 const single = v => D.toSysex(D.fromTable(v).bytes, 1);
 const named = (v, name) => ({ ...v, name });
 

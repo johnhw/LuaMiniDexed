@@ -10,7 +10,6 @@
 
 import { setTree } from '../library.js';
 import { createStore, createVoiceLibrary } from '../voicelibrary.js';
-import { unpack } from '../core/dx7.js';
 import { coalesce, plain, prefs } from '../util.js';
 
 const Note = 60, Velocity = 100, Held = 700;		// (what is heard of each: ms)
@@ -19,7 +18,7 @@ export function libraryDialog({ state, sound, voices, keep }) {
 	const by = id => document.getElementById(id);
 	const dialog = by('librarydialog'), find = by('libraryfind'), list = by('librarylist'), found = by('libraryfound');
 	const files = by('libraryfiles'), forget = by('libraryforget'), status = by('librarystatus'), hear = by('libraryhear');
-	const L = createVoiceLibrary({ unpack: p => unpack(p, 0, voices.maxes) });
+	const L = createVoiceLibrary({ unpack: voices.unpacked });
 	const store = createStore();
 	const kept = prefs('minidexed-editor-library', { hear: true });
 	let ready = null;		// (what the browser kept, read once: a promise)
