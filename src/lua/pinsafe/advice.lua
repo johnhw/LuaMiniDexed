@@ -174,7 +174,8 @@ local function i2c(facts, add)
 
   local rest = {}
   for _, a in ipairs(bus.found) do
-    if a ~= wanted and not (M.i2c_kind(a).display and #rest == 0 and a == find_display(bus.found)) then rest[#rest + 1] = ("%s (%s)"):format(hex(a), M.i2c_kind(a)[3]) end
+    -- (not one that has a finding of its own)
+    if a ~= wanted and a ~= find_display(bus.found) and not M.i2c_kind(a).dac then rest[#rest + 1] = ("%s (%s)"):format(hex(a), M.i2c_kind(a)[3]) end
   end
   if #rest > 0 then
     add { id = "i2c others", level = "info", area = "I2C", text = "also there: " .. table.concat(rest, ", ") }

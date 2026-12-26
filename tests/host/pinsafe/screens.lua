@@ -50,8 +50,8 @@ return function(check, circuit, survey)
   check("hdmi: the second socket", hdmi { screen = true, monitor = m, socket = 1 }, "hdmi ok, hdmi socket check")
   check("sound: a Pi 5 has no headphone socket", pi.sound({ sound = { device = "pwm" } }, pi.board(0xC04170)).level, "bad")
   check("sound: a Pi 4 has", pi.sound({ sound = { device = "pwm" } }, b), nil)
-  check("power: low", pi.power("low").level, "bad")
-  check("power: not known", pi.power(nil), nil)
+  check("power: low", pi.power(true).level, "bad")
+  check("power: good", pi.power(false).level, "ok")
 
   -- The report
   local findings = {

@@ -89,7 +89,7 @@ local watching                  -- watch.new's
 local taken                     -- the encoder slot given to a knob found
 local led_pins = {}             -- the LEDs' pins as the settings file has them
 local wifi_file, board, monitor -- read once
-local power_state, power_at = nil, 0
+local power_low, power_at = false, 0
 local net_info = ffi.new("md_net_status")
 local one_network = ffi.new("md_wifi_network")
 local words = ffi.new("uint32_t[36]")
@@ -172,8 +172,10 @@ local started_at = 0
 function M.findings()
   local list, cfg = {}, config.current
   local now = sched.now()
-  if now - power_at >= M.SlowMs * 1000 or power_at == 0 then power_state, power_at = pinguard.power(), now end
-  list[#list + 1] = pi.power(power_state)
+  if now - power_at >= M.SlowMs * 1000 or power_at == 0 then
+    power_low, power_at = pinguard.on() and native.md_power_low() ~= 0, now
+  end
+  if pinguard.on() then list[#list + 1] = pi.power(power_low) end
   if result then
     add_all(list, advice.wiring(wiring_facts()))
   else

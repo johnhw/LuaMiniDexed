@@ -11,14 +11,11 @@
 --                          device that a restart cut off in a transfer, which
 --                          holds the bus, is freed. True if a pin is bad (the
 --                          settings are then resolved again, without it)
---   pinguard.start(cfg)    main.lua's boot step: from here on, the supply
---                          voltage and the serial MIDI input looked at every
---                          M.PowerMs and M.SerialMs, and how often an
+--   pinguard.start(cfg)    main.lua's boot step: from here on, the serial MIDI
+--                          input looked at every M.SerialMs, and how often an
 --                          encoder's pins may change set (M.StormEdges)
 --   pinguard.on()          the setting, and that there are pins (QEMU has none:
 --                          they all read as pressed)
---   pinguard.power()       "low" if the supply's voltage is too low now, "was"
---                          if it was since power on, "ok"; nil if not known
 --   pinguard.shorted(io, pin)   "ground" or "the supply" if the pin, driven for a
 --                          few us, stays there; nil if not
 --   pinguard.io            how the pins are reached: the natives, or what a test
@@ -33,6 +30,7 @@
 --   * an encoder whose pins change thousands of times a second is switched off
 --     by C++ in its interrupt, which would leave no time for anything else,
 --     and tried again later (ui.StormRetryMs).
+-- (A supply's voltage that is too low is cpuguard.lua's to say.)
 
 local bit = require "bit"
 local ffi = require "ffi"
@@ -44,8 +42,7 @@ local header = require "pinsafe.header"
 
 local M = {}
 
-M.PowerMs = 10000               -- the supply looked at so often
-M.SerialMs = 1000               -- and the serial MIDI input
+M.SerialMs = 1000               -- the serial MIDI input looked at so often
 M.LineErrors = 20               -- in M.LineSeconds: its wiring is a problem
 M.LineSeconds = 10
 M.StormEdges = 400              -- changes of an encoder's pins in M.StormMs, at most (0: any)
@@ -145,30 +142,10 @@ function M.boot(cfg)
   return bad
 end
 
--- The firmware's word on the power (Linux's vcgencmd get_throttled)
-local ThrottledTag, LowNow, LowBefore = 0x30046, 0x1, 0x10000
-function M.power()
-  words[0] = 0
-  if native.md_firmware_get(ThrottledTag, words, 1, 1) == 0 then return nil end
-  local state = words[0]
-  return bit.band(state, LowNow) ~= 0 and "low" or bit.band(state, LowBefore) ~= 0 and "was" or "ok"
-end
-
 function M.start(cfg)
   local fault, sched = require "fault", require "sched"
   native.md_control_storm(cfg.controls.guard ~= false and M.StormEdges or 0, M.StormMs)
   if not M.on() then return end
-
-  local told = false
-  local function look_at_power()
-    if not told and M.power() ~= "ok" and M.power() ~= nil then
-      told = true
-      fault.warn("power", "the Pi's supply voltage is too low: a stronger supply, or a shorter, thicker USB lead "
-        .. "(crashes, crackles and lost USB devices come of it)")
-    end
-  end
-  sched.after(1000, look_at_power).keep = true
-  sched.every(M.PowerMs, look_at_power).keep = true
 
   local window, errors_then, warned = 0, 0, false
   sched.every(M.SerialMs, function()

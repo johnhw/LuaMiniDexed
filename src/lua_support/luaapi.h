@@ -572,7 +572,7 @@ extern "C"
 	/* (noise, a wrong baud rate, wired upside down); 0: there is none */ \
 	X (int, md_serial_received, (uint32_t *pBytes, uint32_t *pErrors)) \
 	/* What the firmware says of a property (its mailbox: only those that */ \
-	/* ask, a list in sysapi.cpp: the power, the displays, the board): the */ \
+	/* ask, a list in sysapi.cpp: the displays, the board): the */ \
 	/* first nRequest of pWords[nWords] sent, all of them filled. 1, or 0 if */ \
 	/* it does not know it */ \
 	X (int, md_firmware_get, (unsigned nTag, uint32_t *pWords, unsigned nRequest, unsigned nWords)) \

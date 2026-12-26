@@ -29,6 +29,7 @@ local M = {}
 
 M.File = "wpa_supplicant.conf"
 M.AskedTimes = 3                -- DHCP requests with no answer: something is wrong
+M.ReadSeconds = 5               -- its file is read by then
 M.JoinSeconds = 20              -- a Wi-Fi network is mostly joined by then
 M.WeakLevel = -78               -- dBm: weaker than this is a problem
 
@@ -274,9 +275,12 @@ local function wireless(facts, add)
     add { id = "network", level = level, area = "Wi-Fi", text = text, short = short, fix = fix,
           shown = shown, private = shown ~= nil }
   end
-  if info.wifi < 0 then
-    say("bad", M.File .. " could not be read", "its file is not valid", { "Its mistakes are above; or start again from the "
-      .. "release's." })
+  if info.wifi < 0 and facts.seconds < M.ReadSeconds then
+    say("check", "starting", "starting...")
+    return
+  elseif info.wifi < 0 then
+    say("bad", M.File .. " could not be read", "its file is not valid", { file and #file.problems > 0
+      and "Put right what is said of it here." or "Start again from the release's " .. M.File .. "." })
     return
   elseif info.wifi == 9 then
     dhcp(info, add, "the Wi-Fi is connected")

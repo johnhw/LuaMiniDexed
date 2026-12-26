@@ -7,7 +7,8 @@
 --   pi.edid(blocks)          a monitor's own description (its EDID: the 128-byte
 --                            blocks, joined): { name, maker, width, height, audio };
 --                            nil if it is not one
---   pi.power(state)          pinguard.power's word: a finding, or nil
+--   pi.power(low)            the finding on the supply: low = true if its voltage was
+--                            too low since the start (md_power_low)
 --   pi.display(facts)        the findings on the HDMI screen. facts: cfg; screen =
 --                            true if there is a framebuffer; monitor = pi.edid's
 --                            (nil: none answered); asked = false if it could not
@@ -60,17 +61,16 @@ function M.edid(data)
   return m
 end
 
-function M.power(state)
-  if state == "low" or state == "was" then
+function M.power(low)
+  if low then
     return { id = "power", level = "bad", area = "Power", told = true,
-      text = state == "low" and "the supply's voltage is too low" or "the supply's voltage was too low since the start",
+      text = "the supply's voltage was too low since the start: the Pi slows down, and USB and the SD card may fail",
       short = "the supply is too weak",
       fix = { "Use the Pi's own supply (a Pi 4: 5.1 V, 3 A; a Pi 5: 5 A), not a phone's charger or a computer's socket.",
               "A long or thin USB lead does it too.",
               "Take the displays' and lights' power from a supply of their own, if there are many." } }
-  elseif state == "ok" then
-    return { id = "power", level = "ok", area = "Power", text = "the supply's voltage is good" }
   end
+  return { id = "power", level = "ok", area = "Power", text = "the supply's voltage is good" }
 end
 
 function M.display(facts)

@@ -114,7 +114,6 @@ int md_firmware_get (unsigned nTag, uint32_t *pWords, unsigned nRequest, unsigne
 		0x00010002,	// the board's revision (its model and memory)
 		0x00030020,	// a block of the display's EDID: block -> block, status, 128 bytes
 		0x00030023,	// the same of a display by number: display, block -> and status, 128 bytes
-		0x00030046,	// the power: under-voltage, the clock held down
 		0x00040013,	// how many displays are plugged in
 		0x00040016,	// a display's id by its number (2: HDMI 0, 7: HDMI 1)
 	};
