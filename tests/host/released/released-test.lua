@@ -57,5 +57,5 @@ try_sid("a wave taken out", function(s) s.voice[1][1].choices = { "off", "triang
 try_sid("two waves changed about", function(s) s.voice[1][1].choices[2], s.voice[1][1].choices[3] = "saw", "triangle" end, 0, 3)
 try_sid("a TG's choice taken out", function(s) table.remove(s.tg[1].choices) end, 1, 0)
 try_sid("two factory voices changed about", function(s) local v = s.banks[1].voices v[1], v[2] = v[2], v[1] end, 0, 2)
-try("a core gone", function() end, 42 + 48, 18, function(r) released.add_core(r, sid()) end)
+try("a core gone", function() end, 42 + 50, 18, function(r) released.add_core(r, sid()) end)
 os.exit(failed == 0 and 0 or 1)

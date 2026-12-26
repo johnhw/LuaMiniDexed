@@ -530,7 +530,7 @@ function show(id) {
 // the Phone layout's bar: what is shown, undo and redo, and the menu
 const phoneTitle = () => {
 	phone.title.textContent = !shown?.startsWith('tg') ? layout.performance.title
-		: `TG ${played + 1}  ${state.get(`tg.${played}.voice_data.name`) ?? ''}`;
+		: `TG ${played + 1}  ${tabs.get(`tg${played}`).label.querySelector('.voice').textContent}`;
 };
 function phoneMenu(open) {
 	document.documentElement.toggleAttribute('data-menu', open);
@@ -585,15 +585,31 @@ for (let t = 0; t < TGs; t++) {
 	top.append(title, ms);
 	const name = document.createElement('div');
 	name.className = 'voice';
-	const showName = () => { name.textContent = state.get(`tg.${t}.voice_data.name`) ?? ''; phoneTitle(); };
-	state.watch(`tg.${t}.voice_data.name`, showName);
-	showName();
+	// (a TG that plays another synth: the Pi's alone; its own settings can be changed here, no voice)
+	const synth = () => { const s = state.get(`tg.${t}.synth`); return s && s !== core.Name ? s : null; };
+	const showName = () => {
+		const s = synth(), label = tabs.get(`tg${t}`)?.label;
+		name.textContent = s ? `synth ${s}` : state.get(`tg.${t}.voice_data.name`) ?? '';
+		label?.classList.toggle('foreign', !!s);
+		if (label) label.title = s ? `This TG plays the synth ${s}, which only the Pi plays: it is kept as it is` : '';
+		phoneTitle();
+	};
+	for (const path of ['voice_data.name', 'synth']) state.watch(`tg.${t}.${path}`, showName);
 	addTab(`tg${t}`, () => {
-		const wrap = document.createElement('section');
+		const wrap = document.createElement('section'), note = document.createElement('p');
 		wrap.className = 'tabwrap';
-		wrap.append(tgBar(t), renderTab(layout.tg, schema, state, { tg: t, tgn: t + 1 }, widgets));
+		note.className = 'foreignnote';
+		const showNote = () => {
+			note.hidden = !synth();
+			wrap.classList.toggle('foreign', !!synth());
+			note.textContent = `This TG plays the synth ${synth()}, which only the Pi plays. Its volume, channel, sends and the other settings of a TG can be changed here. Its voice stays as it is: the live page has it.`;
+		};
+		state.watch(`tg.${t}.synth`, showNote);
+		showNote();
+		wrap.append(tgBar(t), note, renderTab(layout.tg, schema, state, { tg: t, tgn: t + 1 }, widgets));
 		return wrap;
 	}, '', top, name);
+	showName();
 }
 addTab('perf', () => {
 	const wrap = document.createElement('section'), bar = document.createElement('div');

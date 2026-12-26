@@ -72,6 +72,7 @@ bool CCurves::Start (unsigned nSlot, unsigned nTarget, unsigned nTG, unsigned nI
 	pCurve->fTime = 0.0;
 	pCurve->fValue = pValues[0];
 	pCurve->State = StateRunning;
+	if (nSlot >= m_nEnd) m_nEnd = nSlot + 1;
 
 	m_SpinLock.Release ();
 
@@ -137,7 +138,8 @@ void CCurves::Process (unsigned nFrames, unsigned nSampleRate)
 
 	m_SpinLock.Acquire ();
 
-	for (unsigned i = 0; i < MaxCurves; i++)
+	while (m_nEnd > 0 && m_Curves[m_nEnd - 1].State != StateRunning) m_nEnd--;
+	for (unsigned i = 0; i < m_nEnd; i++)
 	{
 		TCurve *pCurve = &m_Curves[i];
 		if (pCurve->State != StateRunning)

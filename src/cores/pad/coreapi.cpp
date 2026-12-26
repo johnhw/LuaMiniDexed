@@ -19,6 +19,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "luaapi.h"
+#include "minidexed.h"
 #include "tonegenerator.h"
 #include "wave.h"
 #include "arena.h"
@@ -74,6 +75,9 @@ float md_wave_pitch (int nWave)
 
 void md_wave_clear (void)
 {
+	// The kernel's own made now, as Lua starts: 11 ms, which notes would wait for if a TG's first pad did it
+	CWave::SetRate (2.0f * CLuaAPI::GetSynthesizer ()->GetEngine ()->GetSampleRate ());
+	CWave::Get (0);
 	CToneGenerator::ClearWaves ();
 	for (unsigned n = 1; n <= CWave::MaxWaves; n++) CWave::Close (n);
 }

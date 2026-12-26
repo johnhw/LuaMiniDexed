@@ -15,11 +15,26 @@ M.EGs, M.LFOs, M.Routes = 2, 2, 8
 -- (as notemod.h's TSource)
 M.Sources = { "off", "eg1", "eg2", "lfo1", "lfo2", "velocity", "key", "random",
               "mod_wheel", "foot_control", "breath_control", "aftertouch" }
+-- (as CNoteMod::Set's Beats; those that the delay has, and longer ones)
+M.Syncs = { "off", "1/32", "1/16t", "1/16", "1/8t", "1/16d", "1/8", "1/4t", "1/8d", "1/4", "1/2t", "1/4d", "1/2", "1/2d", "1/1",
+            "2/1", "4/1", "8/1" }
 M.Groups = { eg = true, lfo = true, route = true }
 
 local Names = { off = "Off", eg1 = "EG 1", eg2 = "EG 2", lfo1 = "LFO 1", lfo2 = "LFO 2", velocity = "Velocity", key = "Key",
   random = "Random", mod_wheel = "Mod Wheel", foot_control = "Foot", breath_control = "Breath", aftertouch = "Pressure" }
 function M.source_label(name) return Names[name] or name end
+
+-- The engine told where the beat is (tempo.lua), if a synth here has such LFOs: from its tick. While a song is stopped the
+-- beat runs on, so that the LFOs do not stand still
+M.BeatMs = 10
+local next_at = 0
+function M.tick()
+  local now = require("sched").now()
+  if now < next_at then return end
+  next_at = now + M.BeatMs * 1000
+  local tempo = require "tempo"
+  require("native").md_beat(tempo.bpm(), tempo.beat(), (tempo.source() == "internal" or tempo.running()) and 1 or 0)
+end
 
 -- The rows, for a core that lets these be moved: { path, its row } each, in its order
 function M.rows(moved)
@@ -39,7 +54,9 @@ function M.rows(moved)
       { "rate", "real", 5, min = 0.05, max = 30, label = "Rate", unit = "Hz", step = 0.05, move = "audio" },
       { "fade", "number", 0, min = 0, max = 99, label = "Fade In", doc = "1 ms to 30 s from the note's start; 0: none" },
       { "start", "choice", "free", label = "Start", choices = { "free", "key", "together" },
-        doc = "free: each note at a place of its own; key: from its beginning; together: all as one" } },
+        doc = "free: each note at a place of its own; key: from its beginning; together: all as one, and on the beat if it has a sync" },
+      { "sync", "choice", "off", label = "Sync", choices = M.Syncs,
+        doc = "a cycle in time with the tempo, in place of the rate: 1/8, 1/8d dotted, 1/8t a triplet's; 1/1 is four beats" } },
     { group = "route", count = M.Routes, label = "Route",
       { "source", "choice", "off", label = "Source", choices = M.Sources,
         doc = "0 to 1; the LFOs, random and the key (middle C 0, C9 1) -1 to 1" },

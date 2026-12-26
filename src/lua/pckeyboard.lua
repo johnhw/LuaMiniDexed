@@ -284,6 +284,7 @@ function M.new(emit)
     for i = 2, Slots do
       if keys[i] ~= 0 and seen_before(keys, i) then keys[i] = 0 end
     end
+    held_mods = report[0]       -- (Shift let go while an arrow is held: its next step is a plain one)
     for i = 1, Slots do         -- released keys
       local code = last[i]
       if code ~= 0 and not find(keys, code) then

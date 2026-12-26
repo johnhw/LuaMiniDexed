@@ -56,6 +56,38 @@ test('a TG that plays another synth is kept as it is', () => {
 	assert.equal('cutoff' in back || 'voice' in back || 'filter' in back, false, 'none of the DX7\'s');
 });
 
+test('what is not understood is written again, unless it was changed', () => {
+	const file = { format: 'minidexed', kind: 'performance', version: 1, name: 'Newer', sparkle: { a: 1 },
+		effects: { reverb: { size: 0.5, glitter: 3 }, phaser: { depth: [1, 2] } },
+		tg: [{ channel: 1, volume: 200, glow: 5, pan: 'left', filter: { mode: 'comb', shine: 2 },
+			voice_data: { name: 'X', aura: { x: 1 }, ops: [{ wave: 'mywave', myparam: 4, level: 50 }, { level: 60, halo: [1, 2] }, {}, {}, {}, {}] } }] };
+	const read = () => F.read(JSON.stringify(file), 'performance');
+	const text = value => JSON.parse(F.text('performance', value));
+	const { value, warnings } = read();
+	assert.ok(warnings.some(w => w.includes('glow')) && warnings.some(w => w.includes('no wave mywave')));
+	const out = text(value), tg = out.tg[0], voice = tg.voice_data;
+	assert.deepEqual([out.sparkle, out.effects.reverb.glitter, out.effects.phaser], [{ a: 1 }, 3, { depth: [1, 2] }]);
+	assert.deepEqual([tg.volume, tg.glow, tg.pan, tg.filter.mode, tg.filter.shine], [200, 5, 'left', 'comb', 2]);
+	assert.deepEqual([voice.aura, voice.ops[0].wave, voice.ops[0].myparam, voice.ops[0].level, voice.ops[1].halo], [{ x: 1 }, 'mywave', 4, 50, [1, 2]]);
+	assert.equal(JSON.stringify(out).includes('"kept"'), false);
+	assert.deepEqual(text(F.read(JSON.stringify(out), 'performance').value), out, 'and again');
+	// what was changed since is the user's
+	Object.assign(value.tg[0], { volume: 90, pan: 10 });
+	value.tg[0].voice_data.ops[0].wave = 'W5';
+	const later = text(value).tg[0];
+	assert.deepEqual([later.volume, later.pan, later.voice_data.ops[0].wave, 'myparam' in later.voice_data.ops[0], later.glow], [90, 10, 'W5', false, 5]);
+	// another voice: nothing of the one before
+	const other = read().value;
+	other.tg[0].voice_data = core.initVoice();
+	assert.equal(JSON.stringify(text(other)).includes('mywave'), false);
+	// a voice that cannot be read at all, and another synth's TG
+	const bad = { format: 'minidexed', kind: 'tg', version: 1, voice_data: { ops: 'none' }, glow: 1 };
+	assert.deepEqual(JSON.parse(F.text('tg', F.read(JSON.stringify(bad), 'tg').value)).voice_data, bad.voice_data);
+	const pad = { ...bad, synth: 'pad', voice_data: undefined, core: { pad: { voice: 2 } } };
+	assert.equal(JSON.parse(F.text('tg', F.read(JSON.stringify(pad), 'tg').value)).glow, 1);
+	assert.equal(JSON.stringify(F.read(demoText, 'performance').value).includes('"kept"'), false, 'the demo: all understood');
+});
+
 test('the Pi\'s export of the demo reads as the demo does', () => {
 	const pi = F.read(V.demo, 'performance');
 	const ours = F.read(demoText, 'performance');

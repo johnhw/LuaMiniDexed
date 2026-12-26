@@ -285,7 +285,7 @@ route3 = { source = "aftertouch", target = "level", depth = 6 },                
 | | |
 |---|---|
 | **EG 1, EG 2** | attack, decay, sustain and release, 0 to 99 |
-| **LFO 1, LFO 2** | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` in, and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together` |
+| **LFO 1, LFO 2** | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` in, and `start`: `free` (each note at a place of its own), `key` (from its beginning) or `together`. With `sync` a cycle keeps to the [tempo](#midi) in place of the rate: `1/8`, `1/8d` dotted, `1/4t` a triplet's, up to `8/1`, eight bars of 4/4; `start = "together"` is then on the beat |
 | **Route 1 to 8** | a source, a second one that scales it (`by`), a target, and how far, in the target's own units |
 | Sources | `eg1`, `eg2`, `lfo1`, `lfo2`, `velocity`, `key` (0 at middle C: a depth of 60 semitones follows the keys), `random` (another for each note), `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's, or that key's own) |
 

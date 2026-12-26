@@ -171,6 +171,7 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 	m_nNextChunkFrame += nFrames;
 	m_KeysLock.Release ();
 	m_Curves.Process (nFrames, m_nSampleRate);
+	CBeat::Advance (nFrames, m_nSampleRate);
 
 	m_nShareNext = 0;
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)

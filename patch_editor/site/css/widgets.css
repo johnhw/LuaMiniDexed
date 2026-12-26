@@ -62,3 +62,8 @@
 #librarylist li:hover { background: var(--slider-hover); }
 #librarylist li[aria-selected="true"] { background: var(--slider-fill); }
 .tgbar button.lit { background: var(--slider-fill); font-weight: 700; }
+
+/* a TG that plays another synth than the editor's: its voice is not here to edit */
+.tablabel.foreign .voice { font-style: italic; opacity: 0.75; }
+.foreignnote { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); }
+.tabwrap.foreign :is(.area-voice, .area-ops) { opacity: 0.35; pointer-events: none; }

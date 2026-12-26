@@ -66,6 +66,7 @@ Three of the first four new cores had written an LFO, two of them envelopes besi
 - **The amplitude's envelope stays the core's:** it says when a note is over, and in the SID and the sampler it is the chip's and the font's.
 - **The DX7 has none.** Its envelopes and its LFO are its sound.
 - **The wheel's vibrato** (`controllers`) stays too, by LFO 1: it works with nothing set, as on the DX7.
+- **The LFOs keep to one beat** (`CBeat`): the engine takes it on with the sound, and Lua says every 10 ms where the tempo has it. The two are drawn together slowly, so a MIDI clock's jitter does not reach the sound: 0.2% of a cycle, with Lua up to 1 ms wrong.
 - **Not taken:** fixed places for a filter's envelope and a vibrato, each with a knob beside what it moves. They would be more menus for a voice that has none, and the first thing that somebody wants is another target.
 
 What it costs is in [`performance.md`](performance.md#the-cost-of-a-note-release-by-release).

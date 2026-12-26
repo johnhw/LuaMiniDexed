@@ -37,7 +37,7 @@
 class CCurves
 {
 public:
-	static const unsigned MaxCurves = 64;	// (an idle one costs a test a buffer)
+	static const unsigned MaxCurves = 256;	// (32 TGs with eight of their parameters moved)
 	static const unsigned MaxPoints = 64;
 
 	enum TTarget
@@ -115,6 +115,7 @@ private:
 	void *m_pParam;
 
 	TCurve m_Curves[MaxCurves];
+	unsigned m_nEnd = 0;		// past the last that plays: Process looks no further
 
 	CSpinLock m_SpinLock;		// the audio core against Lua
 };

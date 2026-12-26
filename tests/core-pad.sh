@@ -90,6 +90,7 @@ for LINE in "Source.EG 1" "By.Off" "Target.Filter Cutoff" "Depth.54 st"; do
 done
 check "pad: its depth in its target's unit" "$L" "ROUTE2	Route 2.Depth.7\\.5 ct"
 check "pad: a route in a file" "$L" "ROUTEFILE	aftertouch	nil	fine	7.5"
+check "pad: an LFO in time with the tempo" "$L" "SYNC	LFO 1.Sync.1/8 dotted	1/8d"
 check "pad: one key pressed, over MIDI" "$L" "PRESSED	true	true"
 check "pad: saved by name, the one gone too" "$L" "SAVED	low_string.wav	60	true	not there.wav"
 check "pad: every TG with a wave" "$L" "NOTES	true	true"

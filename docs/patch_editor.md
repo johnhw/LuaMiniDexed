@@ -347,7 +347,13 @@ place). An export that would leave any out says what and
 asks first. A performance or TG file keeps everything.
 
 A file is read as the Pi reads it: a value that isn't valid is reported and
-replaced by its default, and a number out of range is kept to its range.
+replaced by its default, and a number out of range is kept to its range. What the file had goes
+back into it when you export, unless you have changed that value: a newer version's settings and a
+script's waves pass through the editor unharmed.
+
+A TG that plays another synth than the DX7 has the synth's name on its tab. Only the Pi plays it:
+its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The
+[live page](#the-live-page) has its voice's parameters.
 
 The editor has eight TGs. A performance with more opens with its first
 eight; if any of the others plays, the editor says which. It doesn't show or

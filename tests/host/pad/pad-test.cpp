@@ -549,6 +549,52 @@ int main (int argc, char **argv)
 		V[ParamVelocity] = 0;
 	}
 
+	// An LFO that keeps to the beat (notemod.h): a saw of 1/8 (half a beat), all together, at 120 and then 90
+	{
+		CNoteMod Mod (1, 64, 48000);
+		CNoteMod::TNote Note, Key;
+		const unsigned nSync = 4 * (CNoteMod::EGs + CNoteMod::LFOs + CNoteMod::Routes);
+		Check (!strcmp (CNoteMod::Name (nSync), "lfo1.sync") && !strcmp (CNoteMod::Name (nSync + 1), "lfo2.sync"), "the syncs' names");
+		Mod.Set (8, 2), Mod.Set (11, 2), Mod.Set (nSync, 6);		// (saw, together, 1/8)
+		Mod.Set (12, 2), Mod.Set (15, 1), Mod.Set (nSync + 1, 9);	// (saw, from the key, 1/4)
+		double fMost = 0, fBack = 0, fBeat = 7.3, fBPM = 120, fKeyed = 0;
+		Mod.Start (Note, true);
+		float fWas = 0;
+		for (unsigned c = 0; c < 4000; c++)
+		{
+			if (c == 2000) fBPM = 90;
+			// (Lua says it every 4 chunks, up to 1 ms wrong)
+			if (c % 4 == 0) CBeat::Set (fBPM, fBeat + (Random (2000) / 1e6 - 0.001) * fBPM / 60, true);
+			CBeat::Advance (128, 48000);
+			Mod.BeginChunk ();
+			if (c == 1000) Mod.Start (Key, true), fKeyed = fBeat;
+			for (unsigned b = 0; b < 2; b++, Mod.Step ())
+			{
+				const float f = Mod.GetLFO (Note, 0);
+				const double fNow = fBeat + b * 64 / 48000. * fBPM / 60;
+				double fOff = (f + 1) / 2 - (2 * fNow - floor (2 * fNow));
+				fOff -= rint (fOff);
+				if (c > 20) fMost = fmax (fMost, fabs (fOff));
+				if (c > 20 && f < fWas && fWas < 0.98) fBack = fmax (fBack, fWas - f);
+				fWas = f;
+				if (c == 1400)
+				{
+					const double fPlace = fNow - fKeyed - floor (fNow - fKeyed);
+					Check (fabs ((Mod.GetLFO (Key, 1) + 1) / 2 - fPlace) < 0.01, "from its key, on at the tempo", Mod.GetLFO (Key, 1));
+				}
+			}
+			fBeat += 128 / 48000. * fBPM / 60;
+		}
+		Check (fMost < 0.01, "an LFO on the beat, a hundredth of a cycle", fMost);
+		Check (fBack == 0, "never back, whatever Lua's clock does", fBack);
+		CBeat::Set (120, 1000.25, true);
+		CBeat::Advance (128, 48000);
+		Check (fabs (CBeat::Now () - 1000.25) < 1e-6, "a song moved: there at once", CBeat::Now ());
+		CBeat::Set (120, 0, false);
+		for (unsigned c = 0; c < 375; c++) CBeat::Advance (128, 48000);
+		Check (fabs (CBeat::Now () - 1002.25) < 0.02, "stopped: it runs on", CBeat::Now ());
+	}
+
 	// A pitch that jumps up, further than a table goes: what is not of the new note, 5 ms on
 	for (int nUp : { 12, 24, 36, 48 })
 	{

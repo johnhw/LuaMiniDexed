@@ -60,6 +60,9 @@ visits.
 **Nothing picked over is lost** ([`js/library.js`](../patch_editor/site/js/library.js)): a voice or performance that another
 replaces is kept and listed.
 
+**Nothing not understood is lost** ([`js/kept.js`](../patch_editor/site/js/kept.js)), as on the Pi ([`kept.lua`](../src/lua/kept.lua)): beside what plays the edit has what the file had, and an
+export has that again where the value was not changed since. A wave that is not there goes with its parameters, all or none.
+
 ## The engine in the browser
 
 - **Shared, not copied:** `CSynthEngine` ([`src/core/synthengine.cpp`](../src/core/synthengine.cpp)) is the synth without
@@ -122,7 +125,7 @@ live page ([`live.html`](../patch_editor/site/live.html)), made of what the synt
 - [`layout.json`](../patch_editor/site/layout.json) names its tabs and groups, and [`ui/patch.js`](../patch_editor/site/js/ui/patch.js) lists `.syx` banks.
 - [`names.js`](../patch_editor/site/js/names.js) gives the Lua and OSC names of operators.
 
-It keeps a TG that plays another synth as the file has it, silent ([`perffile.js`](../patch_editor/site/js/perffile.js)).
+It keeps a TG that plays another synth as the file has it, silent ([`perffile.js`](../patch_editor/site/js/perffile.js)), and its tab says so.
 
 ## The Pi's side
 

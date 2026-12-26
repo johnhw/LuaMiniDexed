@@ -215,6 +215,11 @@ void md_tg_note_pitch (unsigned nTG, int nNote, float fSemitones)
 	if (ValidTG (nTG)) s_pEngine->SetNotePitch ((int16_t) nNote, nTG, fSemitones);
 }
 
+void md_beat (float fBPM, double fBeats, int nFollow)
+{
+	if (fBPM >= 1 && fBPM <= 1000 && fBeats > -1e9 && fBeats < 1e9) CBeat::Set (fBPM, fBeats, nFollow != 0);
+}
+
 void md_tg_note_pressure (unsigned nTG, int nNote, unsigned nValue)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)

@@ -50,7 +50,7 @@ first.
 
 **It is much louder than the others.** One note at full velocity should peak at about -18 dB. The level of a voice is a parameter, the level of a synth is a constant.
 
-**How do I get to know the tempo?** You cannot yet, and the LFOs of each note do not follow it. The matrix's LFOs do, and move your parameters for the whole TG ([`notes/open.md`](../../notes/open.md#synth-cores)).
+**How do I get to know the tempo?** The LFOs of each note follow it (`sync`), and so do the matrix's. In the class, `CBeat::Now ()` is the beat at the start of the chunk ([`audio/notemod.h`](../audio/notemod.h)). Steps in a voice are not built ([`notes/open.md`](../../notes/open.md#synth-cores)).
 
 ## Voices, files, menus
 

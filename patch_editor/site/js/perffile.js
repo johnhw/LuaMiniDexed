@@ -22,9 +22,11 @@
 //                           the TGs past the editor's that play
 //   f.checkTG(tg, where)    { tg: a file's TG, checked, as the Pi exports
 //                           it (perfjson.tg: what is not the default, the
-//                           voice a table), warnings }
+//                           voice a table), warnings, kept, voiceKept: what
+//                           is not understood of the TG and its voice (kept.js) }
 
 import { fxNumber, fxValue } from './schema.js';
+import { putBack, withKept } from './kept.js';
 import { at, equal, given, isObject, isTable, leaves, plain, put } from './util.js';
 
 export const Format = 'minidexed', FormatVersion = 1;
@@ -54,11 +56,12 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		return null;
 	}
 	// One setting of a file: its value, checked, or undefined (the default);
-	// warnings as perffile.lua's get
-	function setting(file, f, warnings, where) {
+	// warnings as perffile.lua's get; kept: a list for what it is not
+	function setting(file, f, warnings, where, kept) {
 		const v = at(file, f.path);
 		if (!given(v)) return undefined;
 		const c = check(f, v);
+		if (!c || c[1]) kept.push([[f.path, v, c ? c[0] : f.default ?? null]]);
 		if (!c) { warnings.push(where + f.path); return undefined; }
 		if (c[1]) warnings.push(`${where}${f.path} (kept to its range)`);
 		return c[0];
@@ -66,12 +69,16 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 
 	// perffile.lua's unknown: the settings a TG's table has that are not
 	// settings
-	function unknown(file, warnings, where) {
+	function unknown(file, warnings, where, kept) {
+		const no = (path, v) => {
+			warnings.push(`${where}${path} (not a setting)`);
+			if (given(v)) kept.push([[path, v, null]]);
+		};
 		for (const [k, v] of Object.entries(file)) {
 			if (isObject(v) && !core.VoiceKeys.has(k)) {
-				for (const k2 of Object.keys(v))
-					if (!known.has(`${k}.${k2}`)) warnings.push(`${where}${k}.${k2} (not a setting)`);
-			} else if (!known.has(k)) warnings.push(`${where}${k} (not a setting)`);
+				for (const [k2, v2] of Object.entries(v))
+					if (!known.has(`${k}.${k2}`)) no(`${k}.${k2}`, v2);
+			} else if (!known.has(k)) no(k, v);
 		}
 	}
 
@@ -81,31 +88,39 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !core.OwnKeys.has(k)));
 
 	function checkTG(file, where = '') {
-		const warnings = [];
+		const warnings = [], kept = [], voiceKept = [];
 		file = isObject(file) ? file : {};
 		if (others(file)) {
 			const { synth, core: own, ...rest } = without(file);
-			const { tg, warnings: said } = checkTG(rest, where);
+			const { tg, warnings: said, kept } = checkTG(rest, where);
 			if (own !== undefined) tg.core = structuredClone(own);
-			return { tg: { ...tg, synth }, warnings: [...said, `${where}synth: ${synth} is played by the Pi alone: kept as it is`] };
+			return { tg: { ...tg, synth }, warnings: [...said, `${where}synth: ${synth} is played by the Pi alone: kept as it is`], kept, voiceKept };
 		}
 		file = core.readTG(file);
-		const voice = core.voiceOf(file, warnings, where);
+		const voice = core.voiceOf(file, warnings, where, voiceKept);
 		const tg = {};
 		for (const f of S.tg.values()) {
 			if (f.path === 'voice_data') continue;
-			const v = setting(file, f, warnings, where);
+			const v = setting(file, f, warnings, where, kept);
 			if (v !== undefined && !equal(v, f.default) && !(voice && core.VoiceKeys.has(f.path))) put(tg, f.path, v);
 		}
-		unknown(file, warnings, where);
+		unknown(file, warnings, where, kept);
 		if (voice) tg.voice_data = voice;
-		return { tg, warnings };
+		else if (given(file.voice_data) && file.voice_data !== '') kept.push([['voice_data', file.voice_data, core.initVoice()]]);
+		return { tg, warnings, kept, voiceKept };
+	}
+
+	// A TG so read, for the edit: it plays INIT VOICE if it has none
+	function tgOf({ tg, kept, voiceKept }) {
+		tg = withKept(tg, kept);
+		if (tg.voice_data) tg.voice_data = withKept(tg.voice_data, voiceKept);
+		return tg;
 	}
 
 	// the effects: each a parameter of the engine's, read as fx.lua's apply
 	// reads it (a number past its range kept to it, unsaid), as a file has
 	// it; warned of as performance.lua's Sections warn
-	function checkEffects(effects, warnings) {
+	function checkEffects(effects, warnings, kept) {
 		const out = {};
 		if (!isObject(effects)) return out;
 		for (const [path, v] of leaves(effects, '', { lists: false })) {
@@ -113,6 +128,8 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 			const n = f ? fxNumber(f, v) : null;
 			if (n === null) warnings.push(`effects.${path}: not an effect parameter, or not a value of it: ignored`);
 			else put(out, path, fxValue(f, n));
+			const plays = f ? at(out, path) ?? f.default : null;
+			if (plays !== v) kept.push([[`effects.${path}`, v, plays]]);
 		}
 		return out;
 	}
@@ -158,14 +175,17 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	// table replaces, and no empty tables
 	function fileTG(tg) {
 		const out = {};
-		if (others(tg)) return without(plain(tg));
+		if (others(tg)) return putBack(without(plain(tg)), tg.kept);
 		for (const [k, v] of Object.entries(plain(tg ?? {}))) {
 			if (core.VoiceKeys.has(k) && isObject(tg.voice_data)) continue;
 			if (isObject(v) && !Object.keys(v).length) continue;
 			out[k] = v;
 		}
-		if (isObject(tg?.voice_data)) out.voice_data = core.fileVoice(tg.voice_data);
-		return out;
+		const v = tg?.voice_data;
+		if (isObject(v)) out.voice_data = putBack(core.fileVoice(v), v.kept, path => at(v, path));
+		// (the voice as it plays, without its own list; none: INIT VOICE)
+		const voice = () => (isObject(v) ? { ...v, kept: undefined } : core.initVoice());
+		return putBack(out, tg?.kept, path => (path === 'voice_data' ? voice() : at(tg, path)));
 	}
 	// drops the empty tables (what the edit makes as it is edited)
 	function tidy(o) {
@@ -181,10 +201,12 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	// settings' value for it)
 	function text(kind, body) {
 		body = plain(body ?? {});
+		const { kept } = body;
 		if (kind === 'performance') {
 			const effects = body.effects ?? {};
 			for (const f of S.effects.values()) put(effects, f.path, at(effects, f.path) ?? f.default);
 			body.effects = effects;
+			putBack(body, kept);
 		}
 		const out = kind === 'tg' ? fileTG(body) : {
 			...tidy({ ...body, tg: undefined, more_tgs: undefined }),
@@ -207,10 +229,10 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 			throw new Error(`of version ${data.version}, newer than this editor reads`);
 		const { format, kind: k, version, ...body } = data;
 		if (kind === 'tg') {
-			const { tg, warnings } = checkTG(body);
-			return { value: fullTG(tg), warnings, note: '' };
+			const c = checkTG(body);
+			return { value: fullTG(tgOf(c)), warnings: c.warnings, note: '' };
 		}
-		const warnings = [];
+		const warnings = [], kept = [];
 		const list = Array.isArray(body.tg) ? body.tg : [];
 		const tg = [];
 		for (let t = 0; t < tgs; t++) {
@@ -220,20 +242,25 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 				if (isObject(list[t]) && !others(c.tg)) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
 				c.tg.voice_data = core.initVoice();
 			}
-			tg.push(c.tg);
+			tg.push(tgOf(c));
 		}
 		const more = list.slice(tgs), ch = S.tg.get('channel');
 		const heard = more.flatMap((t, i) => ((check(ch, t?.channel)?.[0] ?? ch.default) !== 'off' ? [tgs + 1 + i] : []));
 		const note = heard.length ? `The editor has ${tgs} TGs: TG ${heard.join(', ')} ${heard.length > 1 ? 'are' : 'is'} not shown or played here, but kept as in the file, and exported and sent with the rest.` : '';
 		const own = {};
 		for (const f of S.performance.values()) {
-			const v = setting(body, f, warnings, '');
+			const v = setting(body, f, warnings, '', kept);
 			if (v !== undefined) put(own, f.path, v);
 		}
-		for (const f of S.performance.values()) delete body[f.path.split('.')[0]];
+		for (const f of S.performance.values()) {
+			const [k] = f.path.split('.');
+			for (const [path, v] of isObject(body[k]) ? leaves(body[k], k, { lists: false }) : [])
+				if (!known.has(path)) kept.push([[path, v, null]]);
+			delete body[k];
+		}
 		Object.assign(body, own);
-		body.effects = checkEffects(body.effects, warnings);
-		return { value: editOf({ ...body, tg: [...tg, ...more] }), warnings, note };
+		body.effects = checkEffects(body.effects, warnings, kept);
+		return { value: editOf({ ...withKept(body, kept), tg: [...tg, ...more] }), warnings, note };
 	}
 
 	return { fullTG, editOf, text, read, checkTG };

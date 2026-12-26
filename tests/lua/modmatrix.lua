@@ -565,6 +565,17 @@ function M.run(log)
   check(#modmatrix.routes() == 1 and #modmatrix.get().routes == 1, "System Reset: the performance's only")
   check(at("mod_wheel") == 0, "System Reset: the wheel at rest")
   modmatrix.clear()
+  do                                    -- twelve parameters of eight TGs or more: a curve for each
+    local many = {}
+    for op = 1, 6 do
+      many[2 * op - 1] = { source = "mod_wheel", target = ("op%d.gain"):format(op), depth = 1 }
+      many[2 * op] = { source = "mod_wheel", target = ("op%d.amount"):format(op), depth = 1 }
+    end
+    modmatrix.set { routes = many }
+    run()
+    check(curves.Slots - free_curves() == math.min(curves.Slots, 12 * native.md_tg_count()), "more targets than 64")
+  end
+  modmatrix.clear()
   check(#modmatrix.routes() == 0 and modmatrix.get() == nil, "clear: none")
   check(free_curves() == curves.Slots, "every curve stopped")
 

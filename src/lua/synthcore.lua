@@ -386,8 +386,12 @@ function Core.new(name, number_of)
       end
     end
     function store.waits(tg) return waiting[tg] == true end
-    if next(prepared) then
-      function M.tick() for _, p in pairs(prepared) do p.tick() end end
+    local beat = number["lfo1.sync"] and by_path["lfo1.sync"] ~= nil
+    if next(prepared) or beat then
+      function M.tick()
+        for _, p in pairs(prepared) do p.tick() end
+        if beat then notemod.tick() end
+      end
     end
     return store
   end

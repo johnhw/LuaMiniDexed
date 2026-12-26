@@ -152,7 +152,7 @@ One without the other stops the core's host test, by the names (`corecheck`).
 | `NoteParams (i)` | a `const float *`: the core's own parameters by number, as note i has them for this block. Once a block for each note that sounds, after `NotePitch`; good until the next call. With no route it is `m_fParam` itself |
 | `m_fParam[n]` | what parameter n sounds at for the whole TG, as `OnVoiceParam` was told: for what is not a note's. (Every core has this) |
 | `NoteLFO (i, n)` | where LFO n (from 0) is in note i, -1 to 1: for the vibrato of `controllers` |
-| `VoiceParams`, `OwnParams` | all the parameters, the host's 48 among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
+| `VoiceParams`, `OwnParams` | all the parameters, the host's 50 among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
 | `TEnvelope`, `TEnvelopeTimes` | the envelope itself ([`audio/notemod.h`](../audio/notemod.h)), for a core's own amplitude |
 
 **The values in `NoteParams` may be past any range,** as a route adds to what is set: limit each where it is used, and ramp what is heard as a step. A route adds
@@ -163,7 +163,7 @@ The voice then has these after the core's rows, in its files, menus, undo and CC
 | Group | Its parameters |
 |---|---|
 | `eg1`, `eg2` | `attack`, `decay`, `sustain`, `release`, 0 to 99: 1 ms to 30 s. A new note begins it again; a note that takes the place of one still sounding, from where it is |
-| `lfo1`, `lfo2` | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` (0 to 99: how long it takes to come in), `start` (`free`: each note at a place of its own; `key`: from its beginning; `together`: all as one) |
+| `lfo1`, `lfo2` | `shape` (`sine`, `triangle`, `saw`, `square`, `random`, `smooth`), `rate` in Hz, `fade` (0 to 99: how long it takes to come in), `start` (`free`: each note at a place of its own; `key`: from its beginning; `together`: all as one), `sync` (`off`, or a cycle in time with the tempo, in place of the rate: `1/32` to `8/1`, `d` dotted, `t` a triplet's; with `together` it is on the beat) |
 | `route1` to `route8` | `source`, `by` (a second source that scales the depth), `target`, `depth` |
 
 Sources: `eg1`, `eg2`, `velocity`, `mod_wheel`, `foot_control`, `breath_control`, `aftertouch` (the channel's or that key's own, whichever is more), 0 to 1; `lfo1`, `lfo2`, `random` (another for each note), `key` (middle C 0, five octaves up 1: a depth of 60 follows the key), -1 to 1.

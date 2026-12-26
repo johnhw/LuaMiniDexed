@@ -45,7 +45,7 @@ few ns from day to day.
 | | |
 |---|---|
 | 32 TGs of 8 notes, the DX7, the pad, the SID and the sampler in turn | the longest chunk 1,124 µs of 2,666, none late |
-| a TG given another synth, the first time | 0.3 to 1.3 ms of the main loop; the pad's first of all 11 ms, as it makes the kernel's own wave |
+| a TG given another synth, the first time | 0.3 to 1.3 ms of the main loop; the pad's first of all took 11 ms more for the kernel's own wave, which is made as Lua starts now |
 | a voice loaded, on average and at most (16 voices, three times) | the pad 0.4 ms and 0.6, the SID 0.5 and 0.7, the sampler 1.1 and 3.9; the DX7 0.02 and 0.06 |
 | every note of 32 TGs of the pad, the SID and the sampler at once: far too many | the CPU guard brings it to 9 a TG, and no chunk is late after that |
 | and back to one that it has played | 0.04 to 0.5 ms, its voice loaded again |

@@ -129,7 +129,7 @@
 -- values are worked out every modmatrix.Interval ms. A target with an
 -- audio-rate form (curves.lua: the numeric TG settings the engine takes,
 -- pitch_bend, the amounts, the effects' parameters) glides there in the
--- audio loop, on a curve, so it does not step; at most curves.Slots (64)
+-- audio loop, on a curve, so it does not step; at most curves.Slots (256)
 -- of those at a time, shared with scripts' curves. Any other (a voice
 -- parameter, delay_ms) is set at each update, in its own steps. Saving a
 -- performance saves the settings, not the modulated

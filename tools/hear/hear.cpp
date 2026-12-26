@@ -52,6 +52,7 @@ int main (int argc, char **argv)
 				if (nOff >= n && nOff < n + Chunk) pTG->keyup (rN.nKey);
 			}
 			float B[2 * Chunk];
+			CBeat::Advance (Chunk, Rate);		// (120 beats a minute)
 			if (pTG->Render (B, Chunk)) pTG->FinishChunk (B, Chunk);
 			for (unsigned i = 0; i < Chunk; i++)
 				for (unsigned c = 0; c < 2; c++)

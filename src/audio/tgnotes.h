@@ -65,6 +65,7 @@ public:
 		memset (pBuffer, 0, TCore::Channels * nFrames * sizeof *pBuffer);
 		this->m_SpinLock.Acquire ();
 		this->Take ();
+		if (bNoteMod) m_Mod.BeginChunk ();
 		this->RenderEvents (nFrames, [&] (unsigned nPos, unsigned nCount)
 		{
 			for (unsigned nEnd = nPos + nCount; nPos < nEnd; nPos += nBlockFrames)
@@ -227,7 +228,7 @@ protected:
 	CTGNotes (unsigned nNotes, unsigned nSampleRate)
 	:	m_fSampleRate ((float) nSampleRate),
 		m_nVoices (nNotes < 1 ? 1 : nNotes < nMaxNotes ? nNotes : nMaxNotes),
-		m_Mod (nVoiceParams, (float) nSampleRate / nBlockFrames)
+		m_Mod (nVoiceParams, nBlockFrames, nSampleRate)
 	{
 	}
 	void OnNoteMod (unsigned n, float fValue)	{ m_Mod.Set (n, fValue); }

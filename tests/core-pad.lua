@@ -66,6 +66,9 @@ function M.routes()
   print("ROUTE2", shown())
   local r = S.get(1, "voice_data").route2
   print("ROUTEFILE", r.source, r.by, r.target, r.depth)
+  S.voice_put(1, "lfo1.sync", "1/8d")
+  menu.go("/TG1/Edit Voice/LFO 1/Sync")
+  print("SYNC", shown(), S.get(1, "voice_data").lfo1.sync)
   S.voice_put(1, "route2.target", "level")
   S.voice_put(1, "route2.depth", -72)
 end

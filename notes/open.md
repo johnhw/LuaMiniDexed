@@ -74,8 +74,6 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
   core would avoid it.
 - **A response or wave no script here defines** is saved as linear or sine.
 - **After the help page falls back** to a plain layout, the dashboard has to be loaded again.
-- **Small things on the screen:** `+5` typed on a value shown with an exponent fails; End on
-  Voice Bank does nothing; a key's repeat keeps its first modifiers.
 - **Raspberry Pi firmware:** only the Pi 4's is new on the release's card (1.4 s off the
   boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
   most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
@@ -94,16 +92,12 @@ A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and
 
 **What the form of a core lacks** (someone who had only the notes wrote one, 26 December 2026):
 
-- the beat: a core cannot follow the tempo, nor can the LFOs of each note;
 - lists in a voice (steps, drawbars), the planned kind `data`;
 - a parameter's name is written three times: in the description, in `VoiceParamName` and as the C++'s own constant.
 
 **Smaller:**
 
-- **The pad's first use** takes 11 ms of the main loop, once ([`performance.md`](performance.md#the-cost-of-a-note-release-by-release)): the kernel's own wave could be made in steps, or at the start.
 - **Several synths by ear,** and on another Pi than the 4: not tried.
-- **The patch editor** says that a TG plays another synth only as the file is opened: its tab looks as the others do.
-- **A matrix target past the curves' 64 slots** is not moved at all, and logged as missed.
 - **Settings of a core's own** in `minidexed.lua`, but `synth.params`: `settings` is refused until a core needs it.
 - **The DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other cores have.
 
@@ -145,8 +139,6 @@ knob that works with any core), a parameter shown only if another has some value
 
 ## Ideas
 
-- **The editor keeps only what it knows.** The Pi's saves keep what is not understood ([`kept.lua`](../src/lua/kept.lua)); the
-  editor drops it from what it opens, with a warning: a newer version's settings, a script's waves.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the

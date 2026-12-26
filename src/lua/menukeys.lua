@@ -472,7 +472,10 @@ local function ends(which)
   if not open() then return true end
   r = menu.value(shown)
   if not (r and r.value ~= nil) then return said(nil, "menukeys: not set by number") end
-  return said(menu.set_value(which == "least" and r.p.min or r.p.max))
+  local v, step = r.p.min, 1
+  if which == "most" then v, step = r.p.max, -1 end
+  while r.p.valid and v ~= r.value and v >= r.p.min and v <= r.p.max and not r.p.valid(v) do v = v + step end    -- (banks with gaps)
+  return said(menu.set_value(v))
 end
 
 -- What M.Keys' names do (mods: the modifier bits)

@@ -11,7 +11,8 @@
 //   core.check(f, v)          a value of a kind of its own (schema field f): [value,
 //                             whether it was changed], or null
 //   core.readTG(file)         a file's TG, before it is checked (an older form)
-//   core.voiceOf(file, warnings, where)   its voice as the Pi keeps it, or null
+//   core.voiceOf(file, warnings, where, kept)   its voice as the Pi keeps it, or null; what of it
+//                             is not understood put in the list kept (kept.js)
 //   core.fileVoice(v)         a voice of the edit, as a file has it
 //   core.voiceSync(call, tgs) .sync(t, voice): the engine that plays kept in step (voice.js)
 //   core.voices               voice files, as synths of its kind have them (.syx: dx7.js):
@@ -56,7 +57,7 @@ export function createCore(schema, engine) {
 		? { ...file, compressor: { enabled: file.compressor } } : file);
 
 	// A file's voice_data as the Pi keeps it (a voice table), or null
-	function voiceOf(file, warnings, where) {
+	function voiceOf(file, warnings, where, kept = []) {
 		const v = file.voice_data;
 		const warn = text => warnings.push(`${where}voice_data: ${text}`);
 		const ops = isTable(file.ops) && Object.keys(file.ops).length ? file.ops : null;
@@ -88,11 +89,40 @@ export function createCore(schema, engine) {
 		if (on !== null && Array.isArray(t.ops))
 			t.ops.forEach((o, i) => { if (isObject(o)) o.on = (on & (1 << (5 - i))) !== 0; });
 		try {
-			return DX7.normalize(t, warn);
+			const voice = DX7.normalize(t, warn);
+			keep(t, voice, kept);
+			return voice;
 		} catch (e) {
 			warn(e.message);
 			return null;
 		}
+	}
+
+	// What of a file's voice t is not in voice, which plays: names that are none of its fields; and a wave that is
+	// not here, with all its operator has that no other wave would, as one thing
+	function keep(t, voice, kept) {
+		const names = (o, fields, prefix) => {
+			const list = [], all = [...fields.keys(), ...waveNames, ...Object.keys(schema.ext.at)], known = new Set(all);
+			const walk = (table, at) => {
+				for (const [k, v] of Object.entries(table)) {
+					const path = at + k;
+					if (known.has(path) || !given(v)) continue;
+					if (isTable(v) && all.some(f => f.startsWith(path + '.'))) walk(v, path + '.');
+					else list.push([prefix + path, v, null]);
+				}
+			};
+			walk(o, '');
+			return list;
+		};
+		const { ops, ...rest } = t;
+		kept.push(...names(rest, S.voice, '').map(x => [x]));
+		(Array.isArray(ops) ? ops : []).slice(0, 6).forEach((o, i) => {
+			if (!isObject(o)) return;
+			const at = `ops.${i}.`, unknown = names(o, S.op, at);
+			if (typeof o.wave !== 'string' || schema.waves.has(o.wave)) kept.push(...unknown.map(x => [x]));
+			else kept.push([[`${at}wave`, o.wave, voice.ops[i].wave ?? null], ...unknown,
+				...[...waveNames].filter(k => given(o[k])).map(k => [at + k, o[k], voice.ops[i][k] ?? null])]);
+		});
 	}
 
 	// A voice of the edit as a file has it: no tx81z of the DX7's (patch.lua

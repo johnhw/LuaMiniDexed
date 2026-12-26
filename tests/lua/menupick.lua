@@ -240,6 +240,21 @@ function M.run(log)
       kbd(report, 8)
       check("released: stopped", every and every.cancelled, true)
     end
+    -- Ctrl let go while → is held: the steps after it are plain ones
+    S.set(1, "cutoff", 50)
+    menu.go("/TG1/Cutoff")
+    report[0], report[1] = K.Ctrl, Right
+    kbd(report, 8)
+    check("ctrl and right: 10 steps", S.get(1, "cutoff"), 60)
+    wait = newest()
+    report[0] = 0
+    kbd(report, 8)
+    wait.fn()
+    check("ctrl let go: repeated by 1", S.get(1, "cutoff"), 61)
+    report[1] = 0
+    kbd(report, 8)
+    menu.go("/TG1/Filter")
+    menu.event("back")
     local last = newest()
     report[1] = Right                             -- (opens Filter: no repeat)
     kbd(report, 8)

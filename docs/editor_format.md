@@ -104,6 +104,10 @@ its number from 0; a number past its range is kept to it without a
 warning. One that is none of these is warned of as `effects.reverb.type:
 not an effect parameter, or not a value of it: ignored`.
 
+Nothing of such a file is lost: what isn't understood (a newer version's setting, a
+script's wave) is written again as it was, unless that value was changed
+since. Both the editor and the Pi do so.
+
 ## On the Pi
 
 - A `.json` file in a performance bank (`SD:/performance/001_Bank/000003_Pad.json`)

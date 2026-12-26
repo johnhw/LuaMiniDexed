@@ -44,7 +44,7 @@
 -- next buffer, or for good once the curve has ended. A cubic curve passes
 -- through the points and may overshoot between them: values are clamped.
 --
--- Up to curves.Slots curves (64) run at a time; play uses a free slot
+-- Up to curves.Slots curves (256) run at a time; play uses a free slot
 -- unless spec.slot is given (that one is replaced: one's own, or a free
 -- one). A slot stays its curve's until curves.stop, an ended one too (its
 -- target holds the last value until then). A curve belongs to the
