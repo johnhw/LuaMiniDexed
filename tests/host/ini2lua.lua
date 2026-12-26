@@ -63,7 +63,7 @@ elseif what == "boards" then
   config.BoardDir = repo .. "/hwconfig/"
   local say, count, failed = print, 0, 0
   print = function() end        -- (the loader's log lines)
-  for name in io.popen("ls '" .. repo .. "/hwconfig'"):lines() do
+  for name in io.popen("cd '" .. repo .. "/hwconfig' && ls *.lua"):lines() do
     local path = os.tmpname()
     local f = io.open(path, "w")
     f:write(("board = %q\n"):format((name:gsub("%.lua$", ""))))
