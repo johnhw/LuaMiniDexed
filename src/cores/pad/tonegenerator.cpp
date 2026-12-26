@@ -31,6 +31,7 @@ static const float NoteLevel = 0.36f;		// a table's full scale: a note's mean is
 static const float WheelSemitones = 0.5f;	// the controllers' vibrato, at the most
 static const float WheelCutoff = 48;		// and what they add to the cutoff, semitones
 static const float FadeSeconds = 0.06f;		// from one wave, or table, to the next
+static const float QuickSeconds = 0.004f;	// from a table that the pitch has left behind
 static const float Silent = 5e-5f;
 // Numbers done at once: NEON's on every Pi but the first
 typedef float V4 __attribute__ ((vector_size (16)));
@@ -343,13 +344,16 @@ void CToneGenerator::RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float 
 			rNow.nTable = nTable;
 		}
 	}
+	// (A pitch that jumps up leaves a table behind: it goes no higher than it can, and is soon gone)
+	auto Within = [fHz] (const TSource &rSource) { return fminf (fHz, CWave::GetMostHz (rSource.nTable)); };
 	V2 Sound[2 * BlockFrames + 4];
-	ReadTable (rNow, fHz, Sound, nFrames);
+	ReadTable (rNow, Within (rNow), Sound, nFrames);
 	if (rPad.fFade < 1)
 	{
 		V2 Before[2 * BlockFrames + 4];
-		ReadTable (rWas, fHz, Before, nFrames);
-		const float fTo = rPad.fFade + nFrames / (2 * m_fSampleRate * FadeSeconds), f1 = fTo < 1 ? fTo : 1;
+		ReadTable (rWas, Within (rWas), Before, nFrames);
+		const float fSeconds = Within (rNow) < fHz || Within (rWas) < fHz ? QuickSeconds : FadeSeconds;
+		const float fTo = rPad.fFade + nFrames / (2 * m_fSampleRate * fSeconds), f1 = fTo < 1 ? fTo : 1;
 		// (nothing in the one is like the other: as loud all the way)
 		const float a0 = sinf (rPad.fFade * HalfPi), a1 = sinf (f1 * HalfPi),
 			    b0 = cosf (rPad.fFade * HalfPi), b1 = cosf (f1 * HalfPi);

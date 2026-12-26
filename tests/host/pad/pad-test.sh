@@ -18,7 +18,7 @@ INC="-I$REPO/tests/host/sampler/inc -I$REPO/tests/host/tgqueue/inc -Icores/pad -
 SAN="-fsanitize=undefined,address -fno-sanitize-recover=all"
 [ -z "$RENDER$FIND" ] || SAN=
 # shellcheck disable=SC2086
-g++ -O2 -std=c++14 -Wall -Wno-psabi -Wno-comment $SAN $INC -o "$OUT/pad-test" \
+g++ -O2 -std=c++14 -Wall -Wno-psabi -Wno-comment $SAN $INC -include "$HERE/nomemory.h" -o "$OUT/pad-test" \
 	"$HERE/pad-test.cpp" cores/pad/tonegenerator.cpp cores/pad/wave.cpp support/arena.cpp || exit 1
 NAMES=$("$OUT/pad-test" names)
 # shellcheck disable=SC2086
@@ -50,5 +50,6 @@ w.writeframes(sys.stdin.buffer.read()); w.close()' "$RENDER"; }
 	exit
 fi
 "$OUT/pad-test" "${DAMAGED:-200}" || exit 1
+"$OUT/pad-test" nomemory || exit 1
 # shellcheck disable=SC2086
 "$LUAJIT" "$REPO/tools/corecheck.lua" . pad $NAMES || { echo "FAILED: its names"; exit 1; }

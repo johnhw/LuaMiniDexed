@@ -91,6 +91,9 @@ public:
 	// The table for a pitch, in Hz. nNow: the one that plays now (-1: none), which stays for
 	// a little past its half octave: a vibrato there does not go to and fro
 	unsigned ChooseTable (float fHz, int nNow) const;
+	// The highest pitch a table is played at: an octave above its own, past which its harmonics
+	// fold down into what is heard. (The last table has all there is)
+	static float GetMostHz (unsigned nTable)	{ return nTable + 1 < Tables ? s_MostHz[nTable] : 1e9f; }
 	// What the file's pitch is, Hz (0: no file)
 	float GetPitch (void) const			{ return m_fPitch; }
 
@@ -102,6 +105,7 @@ private:
 	bool Make (unsigned nBits, const char *pPath, const TWaveSpec &rSpec, bool bHeap);
 
 	static CWave s_Wave[MaxWaves + 1];
+	static const float s_MostHz[Tables];
 	static float s_fRate;
 	static const char *s_pError;
 	static bool s_bNoMemory;

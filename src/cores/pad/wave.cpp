@@ -36,6 +36,12 @@ static const unsigned MostHarmonics = 2048;
 
 CWave CWave::s_Wave[MaxWaves + 1];
 float CWave::s_fRate = 96000;
+#define OCTAVE(n)	2 * LowestHz * (1 << n)
+const float CWave::s_MostHz[Tables] =
+{
+	OCTAVE (0), OCTAVE (1), OCTAVE (2), OCTAVE (3), OCTAVE (4),
+	OCTAVE (5), OCTAVE (6), OCTAVE (7), OCTAVE (8), OCTAVE (9),
+};
 const char *CWave::s_pError = "";
 bool CWave::s_bNoMemory = false;
 
@@ -800,8 +806,17 @@ const CWave *CWave::Get (unsigned n)
 		rBuiltin.m_bOpen = true;
 		static const TWaveSpec Spec = { ShapeSaw, 0, 0, 40, 1, 0, -3, 0, 0 };
 		float fDone;
-		if (rBuiltin.Make (BuiltinBits, 0, Spec, true)) while (s_Maker.Step (fDone) == 0) {}
+		int nResult = -1;
+		if (rBuiltin.Make (BuiltinBits, 0, Spec, true)) while ((nResult = s_Maker.Step (fDone)) == 0) {}
 		s_Maker.Stop ();
+		if (nResult < 0)		// (no memory as the kernel starts: silence, and not no table)
+		{
+			free (rBuiltin.m_pTables);
+			static int16_t Silence[Tables * ((1u << 4) + Guard)];
+			rBuiltin.m_nBits = 4;
+			rBuiltin.m_pTables = Silence;
+			for (unsigned &r : rBuiltin.m_nCycles) r = 1;
+		}
 		rBuiltin.m_bReady = true;
 	}
 	return IsReady (n) ? &s_Wave[n] : &rBuiltin;

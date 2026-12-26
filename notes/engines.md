@@ -104,6 +104,7 @@ Paul Nasca's PADsynth is a page of arithmetic, in the public domain, so there is
 | **A table's pitch is a whole number of cycles** | with a bandwidth of 0 every harmonic is in tune, and the wave is one cycle over and over |
 | **Between samples: a cubic B-spline,** what it takes from the top put into the table beforehand | the same four samples as Hermite's curve, with images 20 dB softer: a raw saw has nothing within 58 dB of it at the highest keys, 70 to 90 below |
 | **From one table to the next, or one wave to the next:** 60 ms, as loud all the way | the two have nothing in common, so sine and cosine. A held chord follows an edit |
+| **A table goes an octave above its pitch, and no higher;** one that a jump leaves behind is gone in 4 ms | two octaves up at once, the old table folded down for 60 ms: 27 dB below the note. Now 87, as a steady note |
 
 **A file's pitch** is the first high peak of its autocorrelation (an FFT there and back, 0.7 s of it), then moved to where the first 40 harmonics are. Of 23 samples in
 TinySoundFont's example font it finds 19 as the font has them (piano, guitar, brass, bass, 33 to 103), and an octave below two single waves; a drum and an orchestra hit

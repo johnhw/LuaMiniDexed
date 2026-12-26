@@ -3,6 +3,7 @@
 //	pad-test names			the parameters' names
 //	pad-test play < voices		renders voices (RENDER in pad-test.sh): a name, the wave's nine numbers and the rest
 //	pad-test find FILE.wav...	what pitch is found in each
+//	pad-test nomemory		the kernel's own wave with no memory for it
 //	pad-test [N]			the test, with N damaged files
 #include "wave.h"
 #include "tonegenerator.h"
@@ -12,6 +13,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/wait.h>
+#include <unistd.h>
 #include <string.h>
 #include <complex>
 #include <new>
@@ -21,6 +24,7 @@
 const uint8_t *ff_file = 0;
 uint32_t ff_size = 0, ff_fail_at = ~0u;
 int ff_open_files = 0;
+int malloc_left = 1 << 30;
 
 typedef std::vector<uint8_t> File;
 typedef std::vector<float> Sound;
@@ -206,6 +210,28 @@ int main (int argc, char **argv)
 			if (n == 0) printf ("%s: %s\n", argv[i], CWave::GetError ());
 			else printf ("%s: %.2f Hz, key %.2f\n", argv[i], CWave::Get (n)->GetPitch (), 69 + 12 * log2 (CWave::Get (n)->GetPitch () / 440));
 			CWave::Close (n);
+		}
+		return 0;
+	}
+
+	if (argc > 1 && !strcmp (argv[1], "nomemory"))
+	{
+		for (int nLeft : { 0, 1 })		// (the tables'; what they are made in)
+		{
+			if (fork () == 0)
+			{
+				malloc_left = nLeft;
+				CToneGenerator *p = new CToneGenerator (32, 48000);
+				p->keydown (60, 127);
+				TStereo X;
+				Play (*p, X, 4800);
+				Check (RMS (X.L) == 0, "no memory for the kernel's own wave: silence", RMS (X.L));
+				fflush (stdout);
+				_exit (s_nFailed != 0);
+			}
+			int nStatus = 1;
+			wait (&nStatus);
+			if (nStatus != 0) return 1;
 		}
 		return 0;
 	}
@@ -464,6 +490,30 @@ int main (int argc, char **argv)
 		V[ParamPitchDepth] = 0, V[ParamPitchAttack] = 0, V[ParamCutoff] = 135, V[ParamFilterType] = 0;
 		rTG.ClearSound (), rTG.SetVoiceParam (ParamWave, 0);
 		CWave::Close (n);
+	}
+
+	// A pitch that jumps up, further than a table goes: what is not of the new note, 5 ms on
+	for (int nUp : { 12, 24, 36, 48 })
+	{
+		V[ParamWave] = nSaw, V[ParamFilterType] = 0;
+		rTG.ClearSound ();
+		rTG.LoadVoiceParams (V);
+		rTG.keydown (60, 127, 0);
+		TStereo X;
+		Play (rTG, X, 24000);
+		rTG.SetNotePitch (60, nUp);
+		TStereo Y;
+		Play (rTG, Y, 9600);
+		const double f0 = 440 * pow (2, (60 + nUp - 69) / 12.);
+		const std::vector<double> P = Spectrum (&Y.L[240], 2048);
+		double fIn = 0, fOut = 0;
+		for (unsigned k = 6; k < 2048 * 5 / 12; k++)		// (to 20 kHz)
+		{
+			const double f = k * 48000. / 2048;
+			(fabs (f / f0 - round (f / f0)) * f0 < 130 ? fIn : fOut) += P[k];
+		}
+		snprintf (Text, sizeof Text, "%d semitones up at once: all that is not of the note, dB", nUp);
+		Check (10 * log10 (fOut / (fIn + fOut)) < -75, Text, 10 * log10 (fOut / (fIn + fOut)));
 	}
 
 	// Notes end, and a panic is silence without a click
