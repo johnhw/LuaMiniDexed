@@ -1,7 +1,7 @@
 # Three engines: a SID, a sampler and pads
 
-There are five synth cores (`core-spec.md`, section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
-a SID with **reSID** (`src/cores/sid`); a sampler with **TinySoundFont** (`src/cores/sampler`); and pads after **PADsynth** (`src/cores/pad`), our own code: the last section. The first two were read and timed on 25 December 2026. (The first timings were of a
+There are five synth cores ([`core-spec.md`](core-spec.md#10-the-order-of-work), section 10): `dexed`; `square`, kept as the least that is a whole core and the test of the seam;
+a SID with **reSID** ([`src/cores/sid`](../src/cores/sid/)); a sampler with **TinySoundFont** ([`src/cores/sampler`](../src/cores/sampler/)); and pads after **PADsynth** ([`src/cores/pad`](../src/cores/pad/)), our own code: the last section. The first two were read and timed on 25 December 2026. (The first timings were of a
 trial with both engines in the DX7's kernel, the branch `engines-trial`: not the cores, and never to be merged.)
 
 ## The choice
@@ -15,7 +15,7 @@ SFZ files can come later: TinySoundFont descends from a player of them, by sfzq'
 
 ## How their code is kept
 
-As Synth_Dexed's is (`upstream_patches.md`): each a submodule, pinned, never edited in place; each change of ours a diff in `src/patches/`, one a subject, applied by the
+As Synth_Dexed's is ([`upstream_patches.md`](upstream_patches.md)): each a submodule, pinned, never edited in place; each change of ours a diff in [`src/patches/`](../src/patches/), one a subject, applied by the
 core's build, with its row in the table there and its own section (what, why, checked by). So a newer upstream can be taken in, and a fix offered back: fixes are kept
 apart from what only suits us.
 
@@ -40,7 +40,7 @@ On a Pi 4, one core, alone, at 48 kHz. A block of 64 frames lasts 1,333 µs.
 
 ## The SID as built
 
-On a Pi 4 (`tests/hw/chunkbench.lua`), all it does counted. A chunk is 128 frames, 2,666 us.
+On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua)), all it does counted. A chunk is 128 frames, 2,666 us.
 
 | | |
 |---|---|
@@ -50,11 +50,11 @@ On a Pi 4 (`tests/hw/chunkbench.lua`), all it does counted. A chunk is 128 frame
 | 32 TGs of 16 notes | 3,500 us: too many. The CPU guard brings it to 12 a TG after 6 late chunks |
 
 So about 380 notes fit, at 6 times a DX7 note. That is a quarter less than the trial's 9-10 us a chip, with the aliasing 25 dB lower and the cutoff right
-(`upstream_patches.md`). Not done: a voice whose envelope does not move in a block still counts it sample by sample, and an oscillator that is off is still worked out.
+([`upstream_patches.md`](upstream_patches.md)). Not done: a voice whose envelope does not move in a block still counts it sample by sample, and an oscillator that is off is still worked out.
 
 ## The sampler as built
 
-On a Pi 4, with `tests/hw/chunkbench.lua`. A chunk is 128 frames, 2,666 us.
+On a Pi 4, with [`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua). A chunk is 128 frames, 2,666 us.
 
 | | |
 |---|---|
@@ -64,7 +64,7 @@ On a Pi 4, with `tests/hw/chunkbench.lua`. A chunk is 128 frames, 2,666 us.
 | 32 TGs of 32 notes, of one and two layers | 2,440 us, none late |
 
 So a TG has 32 notes and 64 voices, and about 1,400 voices fit in all. A voice costs a fifth more than in the trial, for the cubic interpolation and the gains that ramp
-(`upstream_patches.md`).
+([`upstream_patches.md`](upstream_patches.md)).
 
 **Loading:** 17 MB in 3.5 s (5 MB a second), the notes going on, no chunk late. It takes a step in each pass of the main loop, which the notes wait for. So the steps are small:
 
@@ -77,7 +77,7 @@ So a TG has 32 notes and 64 voices, and about 1,400 voices fit in all. A voice c
 
 The 9 ms are the file's opening, once. The first version took 31: the tables are at a file's end, and FatFs goes there cluster by cluster. That is done in steps too now, of 4 MB.
 
-**The built-in font** (520 KB of the kernel, made by `builtin.py`) is what plays when there is no file, so there is always a sound.
+**The built-in font** (520 KB of the kernel, made by [`builtin.py`](../src/cores/sampler/builtin.py)) is what plays when there is no file, so there is always a sound.
 
 **Not done:** SF3 and SFZ; the format's modulators but the usual three; a new font listed without a reset; a file read as it plays, for more than the memory holds.
 
@@ -86,7 +86,7 @@ The 9 ms are the file's opening, once. The first version took 31: the tables are
 As it is, TinySoundFont believes its file: with a few bytes changed it read and wrote outside its memory (25 times, when the run was stopped). On a Pi nothing
 stops that from spoiling anything at all. With every allocation made to fail in turn it did no harm.
 
-One check before the tables are used (`tsf_hydra_check`, `tsf-check.diff`) stops it: each list of indexes rises and ends inside its table, each sample is
+One check before the tables are used (`tsf_hydra_check`, [`tsf-check.diff`](../src/patches/tsf-check.diff)) stops it: each list of indexes rises and ends inside its table, each sample is
 inside the samples, no more steps than 4 million; then each region is held inside the samples, and a preset has the regions that were made, not those
 that were counted. **6,000 damaged files then: no error** with the address sanitiser, 3,833 of them played. A sound font plays as before.
 The core's test does it again (`DAMAGED=6000 tests/host/sampler/sampler-test.sh`).
@@ -110,7 +110,7 @@ Paul Nasca's PADsynth is a page of arithmetic, in the public domain, so there is
 TinySoundFont's example font it finds 19 as the font has them (piano, guitar, brass, bass, 33 to 103), and an octave below two single waves; a drum and an orchestra hit
 have none. For such *Root* says it. The harmonics are then the power within a fifth of the pitch around each multiple.
 
-On a Pi 4 (`tests/hw/chunkbench.lua`; the waves with a script):
+On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua); the waves with a script):
 
 | | |
 |---|---|

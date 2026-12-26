@@ -1,23 +1,23 @@
 # The synth beyond the DX7
 
 What the engine has that a DX7 has not, and how each part is built. The user's side is in
-`docs/configuring.md` and `docs/using_lua.md`; the operator waves have their own note,
-`waves.md`; what it all costs is in `performance.md`.
+[`docs/configuring.md`](../docs/configuring.md) and [`docs/using_lua.md`](../docs/using_lua.md); the operator waves have their own note,
+[`waves.md`](waves.md); what it all costs is in [`performance.md`](performance.md).
 
 ## The rules
 
 - **With a feature unused, the output is the DX7's, bit for bit**, and no slower:
-  `performance.md` has the rule and how it is checked.
+  [`performance.md`](performance.md) has the rule and how it is checked.
 - It keeps to FM and the DX7's heritage. The filters and the CZ-styled waves are the
   exceptions.
-- A new voice field goes in the operator extension (`waves.md` §5), never in the DX7's 156
+- A new voice field goes in the operator extension ([`waves.md`](waves.md#5-the-operator-extension-one-format-everywhere) §5), never in the DX7's 156
   bytes, and travels with the voice everywhere: performances, SysEx, menus, the editor.
 - What a mode costs is chosen once a block, not tested once a sample.
 
 ## From the DX7II and TX802
 
 Format 2 of the extension: 13 bytes an operator, with the voice's own in OP1's block.
-`tests/host/dx7ii` checks each against the DX7.
+[`tests/host/dx7ii`](../tests/host/dx7ii/) checks each against the DX7.
 
 - **`random_pitch`** (0-7): each note detuned at random, up to 1.2 cents a step. The note's
   pitch offset carries it, so it costs nothing a sample.
@@ -31,7 +31,7 @@ Format 2 of the extension: 13 bytes an operator, with the voice's own in OP1's b
 
 `algorithms.define` takes a graph; `algorithms.compile` makes a program of it: steps in any
 order, up to six sums held, an operator heard and modulating at once, and feedback loops
-through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
+through 1-6 operators. ([`synth-dexed-extalg.diff`](../src/patches/synth-dexed-extalg.diff); [`docs/using_lua.md`](../docs/using_lua.md).)
 
 - **One way to play them:** every script's algorithm is such a program. The DX7's 32 stay
   the engine's own table; the test is the algorithm's number.
@@ -42,7 +42,7 @@ through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
   others are done note by note.
 - **Redefined while it plays:** there is one copy and a version count. A reader copies the
   program whole or tries again, and each note keeps its copy for the block.
-- `tests/host/extalg` holds the DX7's 32, compiled this way, to the engine's samples.
+- [`tests/host/extalg`](../tests/host/extalg/) holds the DX7's 32, compiled this way, to the engine's samples.
 
 ## Modulation
 
@@ -50,7 +50,7 @@ through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
   second LFO the DX7 lacks, or an operator's own tremolo or envelope.
 - `key_sync` restarts a matrix LFO at a note-on. All a TG's notes share a curve, as a DX7
   voice's share its LFO.
-- **Macros** are kept in `modmatrix.lua` and are targets of a kind of their own, moved in steps like a voice
+- **Macros** are kept in [`modmatrix.lua`](../src/lua/modmatrix.lua) and are targets of a kind of their own, moved in steps like a voice
   parameter: a route to a macro that moves others works, one update (5 ms) later. A save has the value set, not the moved one.
 - **A TG's level** is `md_tg_peak`, before the TG's volume, so a route from a TG's own level to its volume does not feed back.
   Each read is one chunk's peak; the release bridges the chunks between two updates. Times 4: a loud
@@ -59,32 +59,32 @@ through 1-6 operators. (`synth-dexed-extalg.diff`; `docs/using_lua.md`.)
   whose messages are 5 ms early or late (a USB adapter's steps): 1% of 500 ms, heard as the echoes' pitch going up and down. It is
   measured over 0.75, 1.5 and then 4 s, and then stays put unless the clock is over half a percent off (or 2% at once). In the test,
   with +-5 ms, it settles in 5 s to within 0.3% and does not move again. The delay glides to a new tempo over half a second: 2% is a bend of 33 cents, dying away.
-- **`examples/scripts/dx7eg.lua`** plays the DX7's envelopes from Lua through those gains. Its
-  arithmetic is the engine's exactly (`tests/host/dx7eg`). As heard it is within 0.2 dB on
+- **[`examples/scripts/dx7eg.lua`](../examples/scripts/dx7eg.lua)** plays the DX7's envelopes from Lua through those gains. Its
+  arithmetic is the engine's exactly ([`tests/host/dx7eg`](../tests/host/dx7eg/)). As heard it is within 0.2 dB on
   average and 0.55 dB at worst after the first 30 ms, but up to 2.8 dB off inside an attack's
   first block. A note-on takes 0.7-0.9 ms on a Pi 4.
-- `examples/scripts/lfos.lua` uses five LFOs at once.
+- [`examples/scripts/lfos.lua`](../examples/scripts/lfos.lua) uses five LFOs at once.
 
 ## Soft layers
 
-`note_fade` and `velocity_fade`, a width and a curve each (`lua/layers.lua`).
+`note_fade` and `velocity_fade`, a width and a curve each ([`lua/layers.lua`](../src/lua/layers.lua)).
 
 - **The limit is the middle of the fade.** Two TGs split at a key then cross over with nothing but
   the width set, and the powers (or gains) add up to 1 at every key. With the fade inside or outside the limits a
   split would have needed its limits moved for every width.
-- `synth.lua` makes a table of 128 gains for the notes and one for the velocities, or none (`synth.note_gains`,
-  `velocity_gains`) when nothing fades: then the notes go the way they did. `midi.lua`
+- [`synth.lua`](../src/lua/synth.lua) makes a table of 128 gains for the notes and one for the velocities, or none (`synth.note_gains`,
+  `velocity_gains`) when nothing fades: then the notes go the way they did. [`midi.lua`](../src/lua/midi.lua)
   multiplies the two and drops a note below -60 dB. The engine's note limits are as wide as the fade.
 - **The gain goes with the key**, in `md_tg_keys` and the TG's queue of events, so the note has it from its first
   sample in every core. `md_tg_note_gain` (poly aftertouch, MPE) multiplies it.
-- The patch editor has the same sums in `js/layers.js`, checked against the Pi's (`tests/vectors/dx7.json`, `fades`).
+- The patch editor has the same sums in [`js/layers.js`](../patch_editor/site/js/layers.js), checked against the Pi's ([`tests/vectors/dx7.json`](../patch_editor/tests/vectors/dx7.json), `fades`).
 - `equal_power` is the default: the user's choice.
 
 ## The TG filters
 
 `filter.mode`: `classic`, `svf` (two poles: low, band, high, notch) or `ladder` (four, with
 the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
-(`synth-dexed-filters.diff`; `tests/host/filters`.)
+([`synth-dexed-filters.diff`](../src/patches/synth-dexed-filters.diff); [`tests/host/filters`](../tests/host/filters/).)
 
 - Both are trapezoidal filters solved in closed form, one square root a sample. They cost
   less than the classic one.
@@ -96,8 +96,8 @@ the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
 
 ## The TG overdrive
 
-`overdrive`, 0-60 dB: `PluginFxDrive` (`synth-dexed-overdrive.diff`), on the TG's notes
-together, before the volume and the filter. Tests: `tests/host/overdrive`, `test overdrive`.
+`overdrive`, 0-60 dB: `PluginFxDrive` ([`synth-dexed-overdrive.diff`](../src/patches/synth-dexed-overdrive.diff)), on the TG's notes
+together, before the volume and the filter. Tests: [`tests/host/overdrive`](../tests/host/overdrive/), `test overdrive`.
 The user chose the sound by ear from three (24 December 2026; the prototype and the samples
 are in `~/build/overdrive`): the warm one, voiced; and then, playing it, 60 dB for 40.
 
@@ -132,14 +132,14 @@ be at 1 kHz).
 ## Morph waves
 
 A table wave of 2 to 8 tables, its place among them the operator's amount, gliding across
-each block. Of two: `czsaw`, `czsquare`, `czpulse`, `czdouble` (`waves.md` §2.6). Of eight, by phase distortion and
+each block. Of two: `czsaw`, `czsquare`, `czpulse`, `czdouble` ([`waves.md`](waves.md#26-morph-waves-p1-the-mix-p2-the-tables-parameter) §2.6). Of eight, by phase distortion and
 waveshaping: `pdsaw` and its like, `wsodd`, `wseven`, `wstilt`, `wtscan` (§2.7). A script's:
 `waves.define_morph`, with `waves.pd` and `waves.shape`.
 
 ## Game controllers
 
 Not the synth, but a controller for it. `upad1`-`upad4` are Circle's devices. The status
-callback, in the USB interrupt, copies each state into a snapshot, and `gamepad.lua` polls
+callback, in the USB interrupt, copies each state into a snapshot, and [`gamepad.lua`](../src/lua/gamepad.lua) polls
 that. The hook `gamepad` sees every change first; then the settings' or the performance's
 bindings; then the default (the D-pad and buttons work the menus, Start is panic). The
 sticks and triggers are matrix sources (`pad1.left_x`). Wired pads only: Circle has no

@@ -11,7 +11,7 @@ comparison with the project's own goals (section 11). **Steps 1 to 7 of the orde
 description, its check and its files, its menus, five cores with it (`square`, `sid`, `sampler`, `pad` and the DX7's, `dexed`), and the synth asked over MIDI, with a page of the
 patch editor made of what it answers. What each step showed is in section 10 too. Step 8, the merge into `main`, was on 25 December 2026.
 
-**This is why it is so. What a core has to do now is in `src/cores/README.md`:** where the two differ, that is right, and section 10 says what was built in
+**This is why it is so. What a core has to do now is in [`src/cores/README.md`](../src/cores/README.md):** where the two differ, that is right, and section 10 says what was built in
 another way than planned. The kind `data`, `pack` and `settings` in section 4 are not built. The review of the `divorce` branch that led here is at the end.
 
 ## 1. What is really hard to change
@@ -56,7 +56,7 @@ of this plan had it the wrong way round: it ignored fields it did not know, and 
 
 ## 3. Our own files have three of these faults now
 
-Tried on `perffile.lua`; lua-1.6 has the first three as well:
+Tried on [`perffile.lua`](../src/lua/perffile.lua); lua-1.6 has the first three as well:
 
 1. **A changed default changes old performances.** A save leaves out what is at its default. `volume = 100`
    saved, then the default changed to 90: it is read as 90. Every default is part of the file format.
@@ -135,7 +135,7 @@ name as the kernel starts (as `md_tg_param_info` is now). A test finds a name th
 is not shown for that core, in place of a menu that does nothing.
 
 **`code`** names a private module: a table of the parts that are not data, each optional. It may `require` the host's modules, as any script may: it is in the
-same commit as they are, and the tests find what breaks. This is what the plan had. **What was built** is in `src/cores/README.md`,
+same commit as they are, and the tests find what breaks. This is what the plan had. **What was built** is in [`src/cores/README.md`](../src/cores/README.md),
 and what became of each part here is in section 10, "What the DX7 showed".
 
 | Part | For |
@@ -152,10 +152,10 @@ and what became of each part here is in section 10, "What the DX7 showed".
 **What takes long is prepared first.** A voice loads in one step under the lock, which is right for numbers and wrong for a sampler's files. So a voice only names what it needs
 (`sample = "grand.sfz"`), and it comes to a TG in two parts:
 
-1. **What it names is got ready** (`lua/prepare.lua`), in the main loop and in steps, as a performance loads: the files read into memory, and what is made of them. No lock, nothing in the audio path, and the notes go on.
+1. **What it names is got ready** ([`lua/prepare.lua`](../src/lua/prepare.lua)), in the main loop and in steps, as a performance loads: the files read into memory, and what is made of them. No lock, nothing in the audio path, and the notes go on.
 2. **The voice** as any other, once it is ready: `LoadVoiceParams`. In place of the text it has a number that the core gave the file, so the engine gets the file and the numbers together.
 
-What the TG had stays until no note plays it, and is freed in the main loop; TGs with the same file share it. Its memory is not the heap's (`memory.md`). A file that is not there, or no memory for it: the name is kept, and said, as a script's wave
+What the TG had stays until no note plays it, and is freed in the main loop; TGs with the same file share it. Its memory is not the heap's ([`memory.md`](memory.md)). A file that is not there, or no memory for it: the name is kept, and said, as a script's wave
 is now. The DX7's wave tables work so already (`BuildWaveTable` refuses a slot that is playing). Whole samples in memory come first; reading them as they play is another matter, not planned.
 
 **What a user configures**, in a section of `minidexed.lua` as everything else is, with no code:
@@ -217,7 +217,7 @@ tried. So it costs nothing to leave out until then.
 
 ### Asked over MIDI
 
-**Built** (`src/lua/remote.lua`; what the messages are is at its top, and their form is `scripts.lua`'s). With a link both ways, the editor (or any program) asks the synth what it has, in place of carrying a list of its own. As the parameters are data, **one set of messages works
+**Built** ([`src/lua/remote.lua`](../src/lua/remote.lua); what the messages are is at its top, and their form is [`scripts.lua`](../src/lua/scripts.lua)'s). With a link both ways, the editor (or any program) asks the synth what it has, in place of carrying a list of its own. As the parameters are data, **one set of messages works
 for every core**, and a core has nothing to write for it. They are MiniDexed's own SysEx (`F0 7D 4D 44`, `scripts.lua`), beside those there are:
 
 | Message | What it does |
@@ -242,7 +242,7 @@ standard way, with JSON inside SysEx. Few devices have it yet; if that changes, 
 
 ## 6. The record: what is refused, and what is only said
 
-**Built** (`tools/released.lua`). One record, `tests/host/released/record.lua`, which the tool writes at a release: of every core that is no draft, every path there has been, with its kind, default, range and choices. `core.lua` is compared with it, for one purpose:
+**Built** ([`tools/released.lua`](../tools/released.lua)). One record, [`tests/host/released/record.lua`](../tests/host/released/record.lua), which the tool writes at a release: of every core that is no draft, every path there has been, with its kind, default, range and choices. `core.lua` is compared with it, for one purpose:
 **no released file may lose something or sound different without a word.** All else is said, not refused.
 
 | Refused | Said, for the release notes | Not looked at |
@@ -256,7 +256,7 @@ standard way, with JSON inside SysEx. Few devices have it yet; if that changes, 
 **It cannot see** that a new parameter's default leaves the old sound as it was, or that the same values play the same. The tool keeps a performance of each release beside the record, and a test reads it to the same values; how it
 sounds is for ears.
 
-**The host's own performance settings and effects need the same record** (`perffile.tg_schema`, `fxparams.lua`): they have the same problem today, and it is worth doing on `main` whatever becomes of this.
+**The host's own performance settings and effects need the same record** (`perffile.tg_schema`, [`fxparams.lua`](../src/lua/fxparams.lua)): they have the same problem today, and it is worth doing on `main` whatever becomes of this.
 
 ## 7. That it does not slow the work
 
@@ -300,7 +300,7 @@ The class has a base with a default for every optional member, so a new call of 
 | `LoadVoiceParams (const float *)` | **a whole voice at once**, under the lock. The first trial set one after another: a note could be rendered with half of each voice. (Its packed data: to come) |
 | `SetVoiceParam (n, float)` | one, as it is edited. `float`, not `int`: a real has to fit. A choice is its place in the list of this moment |
 | `MoveVoiceParam (n, float)` | from the audio loop: **the value it sounds at for now**, in its own units; no number: back at what is set. The two are kept apart: what is saved is never the moved one |
-| `OnVoiceParam (n, float)` | the one of these that a core writes: the value it sounds at now. The others are the base class's (`audio/tgbase.h`) |
+| `OnVoiceParam (n, float)` | the one of these that a core writes: the value it sounds at now. The others are the base class's ([`audio/tgbase.h`](../src/audio/tgbase.h)) |
 
 (The plan had the move as an offset, as CLAP has it. The host's matrix and curves send a value, in the target's own range, for the TG's settings and the effects: an
 offset would have given `voice.width` two ranges, or two names.)
@@ -327,7 +327,7 @@ All of it runs through `fault.call`, as the host's own does.
 
 ## 9. What was tried
 
-In `~/build/core-proto`. **First trial:** the square core as 25 lines of data with a loader, in QEMU: the 8 checks of `run-core.sh`
+In `~/build/core-proto`. **First trial:** the square core as 25 lines of data with a loader, in QEMU: the 8 checks of [`run-core.sh`](../tests/run-core.sh)
 pass with no change to the host. **On the PC** (`spec4/`): the rules above as a checker, a record and a file layer (310 lines),
 with 48 checks:
 
@@ -337,7 +337,7 @@ with 48 checks:
 - Mistakes refused; what the record refuses, says and lets by; files newer, older and another core's, read, edited and written.
 - The seven releases, replayed (section 7).
 
-**In a kernel** (`src/cores/proto`, `tests/run-coredata.sh`, in QEMU): the square's sound with its description read as it starts, and only names in the C++. All 8 checks of `run-core.sh`, and 23 of its own:
+**In a kernel** (`src/cores/proto`, `tests/run-coredata.sh`, in QEMU): the square's sound with its description read as it starts, and only names in the C++. All 8 checks of [`run-core.sh`](../tests/run-core.sh), and 23 of its own:
 
 - `synth.params`: a label, a limit, a hidden one; three wrong values, each said, the rest applied; a voice past the user's limit played and saved as it was.
 - A changed description on the card, without a build; three broken ones, each time the kernel's own played.
@@ -360,7 +360,7 @@ To check a description as large as the DX7's (214 parameters) and spread it out 
 | core tables beside the host's settings could still clash | the key `core`, and `sid.chip` |
 | a voice on its own had no form; `data` could not reach the C++ with the values; `code` lacked parts the DX7 has now | a voice's form, `LoadVoice`, the table of parts |
 
-**Built since** (`tests/host/corespec`; `tests/core-square.sh`, in a kernel): all of the above but a script's own parameters, and the DX7's files on another core.
+**Built since** ([`tests/host/corespec`](../tests/host/corespec/); [`tests/core-square.sh`](../tests/core-square.sh), in a kernel): all of the above but a script's own parameters, and the DX7's files on another core.
 
 **A second review, of the branch** (25 December 2026) found that a core had to have exactly 64 notes a TG to build, and that the test of every core played eight: `MaxVoices` is now the core's
 to choose, and the test plays what it has. The square is tested with 3 notes and with 1. From it too: `prepare`, and what stereo would take.
@@ -369,16 +369,16 @@ to choose, and the test plays what it has. The square is tested with 3 notes and
 
 ## 10. The order of work
 
-1. **Done, in `main`:** nothing lost at a save (section 3; the editor still loses it), and the record for the performance's settings, the effects and the DX7's voice (`tools/released.lua`).
-2. **Done:** the loader, the checker and the file layer (`synthcore.lua`, `corespec.lua`, `tools/corecheck.lua`), with `square` as data, names only in its C++, the base class, and `synth.params`.
+1. **Done, in `main`:** nothing lost at a save (section 3; the editor still loses it), and the record for the performance's settings, the effects and the DX7's voice ([`tools/released.lua`](../tools/released.lua)).
+2. **Done:** the loader, the checker and the file layer ([`synthcore.lua`](../src/lua/synthcore.lua), [`corespec.lua`](../src/lua/corespec.lua), [`tools/corecheck.lua`](../tools/corecheck.lua)), with `square` as data, names only in its C++, the base class, and `synth.params`.
    What nothing uses yet is refused by the checker as planned, until its step: now `settings`, the kind `data`, `log`. A core's
    record comes with the first core that is not a draft.
 3. **Done: groups in the host's menus**, by what an item edits, not by the text shown, and only the controls that a core `uses`. The host knows no operators now: they are a
-   part of the voice, as any group is (`targets.lua`: `part`, `key`). The mod wheel's, foot's, breath's and pressure's menus wait for `controllers`.
-4. **Done: a SID core, with reSID** (`src/cores/sid`, `engines.md`). `chip`, 6581 or 8580, is the first TG setting of a core (`tg`), and `controllers` is there.
-5. **Done: a sampler, with TinySoundFont** (`src/cores/sampler`, `engines.md`, `memory.md`): `code`, strings, voice banks from the card, what takes long got ready first, and stereo TGs.
-6. **Done: the DX7** as `core.lua` and `code` (`src/cores/dexed`). The old form is gone: there is one kind of core.
-7. **Done: asked over MIDI** (section 5: `remote.lua`, `tools/lua-sysex.py`), and **the editor's live page** (`patch_editor/site/live.html`), made of the description from the Pi.
+   part of the voice, as any group is ([`targets.lua`](../src/lua/targets.lua): `part`, `key`). The mod wheel's, foot's, breath's and pressure's menus wait for `controllers`.
+4. **Done: a SID core, with reSID** ([`src/cores/sid`](../src/cores/sid/), [`engines.md`](engines.md)). `chip`, 6581 or 8580, is the first TG setting of a core (`tg`), and `controllers` is there.
+5. **Done: a sampler, with TinySoundFont** ([`src/cores/sampler`](../src/cores/sampler/), [`engines.md`](engines.md), [`memory.md`](memory.md)): `code`, strings, voice banks from the card, what takes long got ready first, and stereo TGs.
+6. **Done: the DX7** as `core.lua` and `code` ([`src/cores/dexed`](../src/cores/dexed/)). The old form is gone: there is one kind of core.
+7. **Done: asked over MIDI** (section 5: [`remote.lua`](../src/lua/remote.lua), [`tools/lua-sysex.py`](../tools/lua-sysex.py)), and **the editor's live page** ([`patch_editor/site/live.html`](../patch_editor/site/live.html)), made of the description from the Pi.
 8. **Done: the merge** into `main` (25 December 2026). `square`, `sid` and `sampler` came as drafts. Nothing of the new file form is in a release yet: until then all of it may change.
 
 The SID and the sampler come before the DX7 (the user, 25 December 2026): engines as unlike each other as these show what the form lacks, while it is cheap to change, and before any of it is in `main`.
@@ -388,16 +388,16 @@ The SID and the sampler come before the DX7 (the user, 25 December 2026): engine
 | Core | It showed | So |
 |---|---|---|
 | `square` | the least is small, but its notes, pedals and glides were 200 lines of its own | |
-| `sid` | a second core would have copied them | `audio/tgnotes.h`, which the DX7 does not need |
+| `sid` | a second core would have copied them | [`audio/tgnotes.h`](../src/audio/tgnotes.h), which the DX7 does not need |
 | | a TG has settings that are not its voice's (the chip) | `tg` |
 | | the four controllers are the host's, what they move is not | `controllers` |
 | | a `real` is a float in the C++ | it is not read back from there: the voice is Lua's |
 | `sampler` | a file's name is three things: the text (files), its place in a list (menus, CCs), a number for the engine | a `string` has a `list`, and only the core gives the number |
-| | what takes long belongs to **what is named**, not to the voice or the TG: ten TGs may name one font, and a knob goes past twenty | `prepare.lua`: one for each name, shared, the last one wanted read, given back when neither a TG nor a note has it |
+| | what takes long belongs to **what is named**, not to the voice or the TG: ten TGs may name one font, and a knob goes past twenty | [`prepare.lua`](../src/lua/prepare.lua): one for each name, shared, the last one wanted read, given back when neither a TG nor a note has it |
 | | while it is read a TG has two voices: the one it is to have, which is shown, edited and saved, and the one it plays | the host sends the whole voice when it is ready; edits until then need nothing |
 | | a bank's numbers can mean something (General MIDI) | a bank may have gaps, and a program that is not there is the nearest below |
 | | a voice group with a file in it is one thing | Randomize takes it whole |
-| | notes of several sounding voices, and one that ends another's (a hi-hat) | nothing: `tgnotes.h` did not have to know |
+| | notes of several sounding voices, and one that ends another's (a hi-hat) | nothing: [`tgnotes.h`](../src/audio/tgnotes.h) did not have to know |
 | | the time of one step is the main loop's, so the notes' | small steps (16 KB), and the way to a place in a large file is a walk too |
 | `pad` | what takes long is made of several parameters, not read from one file | a string's `key`, and `made` rows, which only it has |
 
@@ -430,7 +430,7 @@ changed 5 (1.5), a performance's text 23 ms (23). Lua's memory (its JIT code asi
 The engine's C++ was not touched. The test `dx7store` does 1500 random things to a voice and compares Lua's with the engine's after each.
 
 **Not done for the DX7:** its harmonic tables got ready as a font is; INIT VOICE in its voice menu, as the other
-cores have (`dx7menus.lua` takes it out, so that the menu is lua-1.6's).
+cores have ([`dx7menus.lua`](../src/cores/dexed/lua/dx7menus.lua) takes it out, so that the menu is lua-1.6's).
 
 **What the requests over MIDI showed.** All four cores are listed, read, set and watched with no word about it in any of them (the test `remote`, the same for each).
 
@@ -448,27 +448,27 @@ cores have (`dx7menus.lua` takes it out, so that the menu is lua-1.6's).
 282 values 7 s, then what changes. To make the description took 12 ms of the main loop at once (now 2 ms a pass: below), and a watch takes 0.1 ms of each 10 ms. With QEMU's USB: 16 ms, 0.6 s, 1.4 s.
 
 **On the editor.** The plan was the description from the Pi in place of the editor's list. The editor plays the DX7's engine in the browser and works with no Pi, so its
-list stays (`schema.json`). What asks is a page of its own, with no engine and no parameter of any core in it: a new core has an editor on the day it plays.
+list stays ([`schema.json`](../patch_editor/site/schema.json)). What asks is a page of its own, with no engine and no parameter of any core in it: a new core has an editor on the day it plays.
 
 **An outside review of the branch** (25 December 2026) agreed with the design, and with leaving it at that: no more is made general before a core needs it. What it changed:
 
 | It said | So |
 |---|---|
 | a card's `core.lua` can change what a value means: the names of a choice in another order gave the C++ another wave, with no word | tried, and true. Worse: a copy from before a parameter came gave the engine 0 for it (the SID's filter shut), and another core's stopped Lua's first start. Now what a value means is the kernel's alone (`corespec.unlike`) |
-| the record should see every core | it does (`tools/released.lua`): a core is refused until it is in it from the day it is no draft. A changed CC and a factory voice moved are said, not refused, as section 6 has it |
-| how long notes wait should be measured, as the audio is | `tests/hw/notelag.lua`. Loading a soundfont is right (6 ms at the most). The texts sent over MIDI were not: 50 to 100 ms with 32 TGs, now 2 ms a pass |
-| an editor that has never heard of a core | it is there (step 7), and is now tried with all four (`tests/run-core.sh`) |
+| the record should see every core | it does ([`tools/released.lua`](../tools/released.lua)): a core is refused until it is in it from the day it is no draft. A changed CC and a factory voice moved are said, not refused, as section 6 has it |
+| how long notes wait should be measured, as the audio is | [`tests/hw/notelag.lua`](../tests/hw/notelag.lua). Loading a soundfont is right (6 ms at the most). The texts sent over MIDI were not: 50 to 100 ms with 32 TGs, now 2 ms a pass |
+| an editor that has never heard of a core | it is there (step 7), and is now tried with all four ([`tests/run-core.sh`](../tests/run-core.sh)) |
 
 ## 11. Does it follow the project's goals?
 
-| Goal (`design.md`) | The fourth version | Now |
+| Goal ([`design.md`](design.md)) | The fourth version | Now |
 |---|---|---|
 | **Data-driven** | yes, but the build copied the data into C++ | `core.lua` is the one place |
 | **Lua first** | the ranges and defaults were C++'s as it ran | C++ has the sound, the names, and what is safe |
 | **Configurable**, "no fixed parameters where a setting will do" | **no:** all of it was fixed by the build | `synth` in `minidexed.lua` |
 | **Extensible by users** | nothing said | what they have now works with every core: scripts, the matrix, CCs, menus. Parameters of their own can come later |
 | **"A Lua failure never crashes, hangs or silences it for long"** | **nothing said** | the table in section 8 |
-| **Nothing lost** | yes | yes: the same rule as `design.md` has for TGs past the Pi's count and scripts not loaded |
+| **Nothing lost** | yes | yes: the same rule as [`design.md`](design.md) has for TGs past the Pi's count and scripts not loaded |
 | **Small, simple** | a generator, and checks in the build | no generator |
 
 **Is it the best there could be?** The other ways that were weighed:
@@ -488,12 +488,12 @@ It is the best this study could find. The DX7 was the hard case: it went through
 |---|---|---|
 | 1 | no version of the interface, a core, or a saved voice | 4, 5 |
 | 2 | a performance does not say which core it is for | 5 |
-| 3 | a parameter is written down two to four times (`coreparams.h`, `TGRows`, menus, looks, enums) | 4, 8 |
+| 3 | a parameter is written down two to four times ([`coreparams.h`](../src/cores/dexed/coreparams.h), `TGRows`, menus, looks, enums) | 4, 8 |
 | 4 | a core edits the host's menus and rows by the text shown or the row before (`M.insert (Menus.tg, "Detune", ...)`): renamed, the items move to the end with no error | 10.3, done |
-| 5 | the host still knows operators: `op%d` in `layout.lua`, `menu.lua`, `modmatrix.lua`. `cores-test.sh` looks for modules and classes, so it misses this | 10.3, done |
+| 5 | the host still knows operators: `op%d` in [`layout.lua`](../src/lua/menu/layout.lua), [`menu.lua`](../src/lua/menu.lua), [`modmatrix.lua`](../src/lua/modmatrix.lua). [`cores-test.sh`](../tests/host/cores/cores-test.sh) looks for modules and classes, so it misses this | 10.3, done |
 | 6 | a core may use any of the host's modules: the DX7's use 12 | 4, `code` |
 | 7 | every member of the class must be there: `square` has four that do nothing | 8 |
-| 8 | a core's files share the host's names: its `config.h` would be taken for the host's in `midi/`, its `util.lua` would clash | 10.2: `core.NAME`, and the folder last in the path |
+| 8 | a core's files share the host's names: its `config.h` would be taken for the host's in [`midi/`](../src/midi/), its `util.lua` would clash | 10.2: `core.NAME`, and the folder last in the path |
 | 9 | three settings of the DX7's, and the controllers' switches, are in the host | 4: `settings`, `controllers` |
 
 ## Sources

@@ -1,7 +1,7 @@
 # Performance
 
 What the synth costs on a Pi 4, the rule new features keep to, and what was learnt making it
-fast. The HDMI screen's costs are in `hdmi.md`, recording's in `recording.md`.
+fast. The HDMI screen's costs are in [`hdmi.md`](hdmi.md), recording's in [`recording.md`](recording.md).
 
 ## The rule (the user's, 22 December 2026)
 
@@ -16,17 +16,17 @@ few ns from day to day.
 
 ## The tools
 
-- **`tests/hw/synthbench.lua`:** the engine alone, 24 voices of 16 notes. It gives ns a note
+- **[`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua):** the engine alone, 24 voices of 16 notes. It gives ns a note
   for each block of 64 frames, and a hash of the output. A change meant to leave the sound
   alone keeps every hash (the total is `350aa0e4`).
 - **`tests/hw/load.sh TGS NOTES`:** everything on, against the time a chunk plays for (2666 µs
   at the default). The longest chunk varies by about 100 µs from run to run.
-- `tests/hw/filterbench.lua`: the TG filters. `~/build/tgperf/`: scripts to build, load and
+- [`tests/hw/filterbench.lua`](../tests/hw/filterbench.lua): the TG filters. `~/build/tgperf/`: scripts to build, load and
   compare kernels, and the profiling sources.
 
 ## The cost of a note, release by release
 
-`synthbench`, the mean of three runs or more. Add a row at each release (`releasing.md`).
+`synthbench`, the mean of three runs or more. Add a row at each release ([`releasing.md`](releasing.md)).
 
 | Kernel | ns a note a block | Hash | Measured |
 |---|---|---|---|
@@ -55,7 +55,7 @@ The longest chunk as a share of its time, every effect on, all notes sounding:
 | 32 × 32 at 96 kHz | 79% | 104% |
 | 64 × 32 at 48 kHz, chunk 256 | 81% | 94-100% |
 
-| Oversampled presets (`oversampling.md`), 48 kHz out | Worst chunk |
+| Oversampled presets ([`oversampling.md`](oversampling.md)), 48 kHz out | Worst chunk |
 |---|---|
 | 32 × 32 at 2x | 67% |
 | 16 × 32 at 4x | 57% |
@@ -78,7 +78,7 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
 - **Used features** (16 × 32 at 48 kHz, every voice; a plain voice was 28% then, 21% now;
   these play as they did): a script's algorithm
   28%, a loop through three operators 45%, two such loops 58%, morphs on every operator 83%
-  at the peak against 61% for one table. Each wave: `waves.md` §8.
+  at the peak against 61% for one table. Each wave: [`waves.md`](waves.md#8-performance-budgets-and-measurements) §8.
 - **Long morphs** (25 December 2026, 16 × 32 at 48 kHz, every operator on one, its amount moving all the time):
   `pdsaw`'s eight tables 56% at the peak, `czsaw`'s two 53%. With none in use a note costs what it did: 1208-1211 ns
   against 1207-1211, the hash unchanged. Choosing one holds up the main loop 3-4 ms the first time (its
@@ -96,7 +96,7 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
   in 131 s with none lost. (`run cmd/latency.cmd` on the console.)
 - **Main-loop steps** of 10-25 ms remain: a sector written, a performance parsed, a bank
   listed, a voice bank's first read. Notes wait for them; not heard as a problem.
-- **How long a note waits while something else is done** (`tests/hw/notelag.lua`, 25 December 2026, a Pi 4 with 32 TGs, a
+- **How long a note waits while something else is done** ([`tests/hw/notelag.lua`](../tests/hw/notelag.lua), 25 December 2026, a Pi 4 with 32 TGs, a
   note on or off every 10 ms, µs; the audio was never late):
 
   | | DX7: mean | 99% under | the most | sampler: mean | 99% under | the most |
@@ -111,13 +111,13 @@ the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67
   | every value of 32 TGs watched | 149 | 500 | 16,622 | 123 | 1,000 | 13,443 |
   | 17 MB of soundfont read | | | | 739 | 5,000 | 5,588 |
 
-  The texts asked for over MIDI, and an exported performance, are made 2 ms a pass (`scripts.lua`, `make_on`). At once they took
+  The texts asked for over MIDI, and an exported performance, are made 2 ms a pass ([`scripts.lua`](../src/lua/scripts.lua), `make_on`). At once they took
   10 ms (the description; a note waited up to 44) and 50 to 100 ms (the performance): at 100 ms a note on is skipped (`lua.late_note`).
 - **Boot:** below.
 - **Lua's memory** is steady at 2-4 MB over a night. Each of a full card's 376 performances
   loads in 120 ms or less.
 
-- **Soft layers** (`layers.lua`): on a Pi 4 a note on that 32 TGs play takes Lua about 20 us with both fades or
+- **Soft layers** ([`layers.lua`](../src/lua/layers.lua)): on a Pi 4 a note on that 32 TGs play takes Lua about 20 us with both fades or
   none, and 256 notes at a gain of 0.5 make the longest chunk 435 us, not 418 (4%). A TG's fade set: 27 us.
 
 ## The boot
@@ -131,18 +131,18 @@ On a Pi 4 (24 December 2026), from the reset to the start-up performance playing
 | the firmware of 11 December 2026, that kernel | 4.24 s | 0.87 s | 5.11 s |
 | and the last steps (the collector, the card's start) | 4.19 s | 0.85 s | **5.04 s** |
 
-Medians of 6 or 8 warm reboots, each within 60 ms of the others (`tests/hw/boottime.py`), but
+Medians of 6 or 8 warm reboots, each within 60 ms of the others ([`tests/hw/boottime.py`](../tests/hw/boottime.py)), but
 the first row's, a sum. The second and third rows are with the development card's settings,
 the others with the release's settings and performance.
 
 - **The Pi cannot see its first 4 s:** its clock starts after the boot ROM and the EEPROM's
-  bootloader. The console's `boot` counts from there; `boottime.py` times the rest from a PC.
+  bootloader. The console's `boot` counts from there; [`boottime.py`](../tests/hw/boottime.py) times the rest from a PC.
 - **Every boot time given up to lua-1.5** (0.80 s for lua-1.5, 4.4 s to 0.79 s in December 2026)
   **is the Pi's clock only,** not the true boot: with that firmware, add about 5.7 s.
 - **The firmware:** `start4cd.elf` (what `gpu_mem=16` loads) of 11 December 2026 saves 1.43 s,
   measured in normal boots and in trial ones. Raspberry Pi's log names a 100 ms wait at each
   start of the card taken out, quicker card reads, and the cameras and the Wi-Fi reset done in
-  the background. `tools/stage-card.sh` puts it on the card for the Pi 4 family only; the other
+  the background. [`tools/stage-card.sh`](../tools/stage-card.sh) puts it on the card for the Pi 4 family only; the other
   models keep Circle's.
 - **The EEPROM's bootloader** is most of what is left. .233's is of 11 January 2023; a newer one
   has not been tried. Nothing in `config.txt` shortens the boot (tried: `boot_delay`,
@@ -156,24 +156,24 @@ the others with the release's settings and performance.
 - **A splash** (`screen.splash`, off by default since lua-1.6) adds 1.5 s with a monitor.
 - **Lua's collector** hardly runs until the start is over (`StartPause`): 5 ms of the modules' load.
 - **The card is slow to read,** 0.23 ms a 512-byte sector, and every name is looked for from the
-  root. `circle-fatfs-cache.diff` keeps 1024 sectors (90 ms less), and
-  `circle-sector-ahead.diff` reads eight at a time where they are read in order; Lua lists `SD:/lua/` once and
+  root. [`circle-fatfs-cache.diff`](../src/patches/circle-fatfs-cache.diff) keeps 1024 sectors (90 ms less), and
+  [`circle-sector-ahead.diff`](../src/patches/circle-sector-ahead.diff) reads eight at a time where they are read in order; Lua lists `SD:/lua/` once and
   does not look for modules that are not there (0.1 s less).
 - **Circle waited:** 0.27 s for a delay loop's calibration (`NO_CALIBRATE_DELAY`), and 0.5 s
-  at a time for the card to start (`circle-emmc-poll.diff`: every 1 ms).
+  at a time for the card to start ([`circle-emmc-poll.diff`](../src/patches/circle-emmc-poll.diff): every 1 ms).
 - **Lua's modules** are bytecode: parsing them took 73-98 ms more.
 - **Voice banks** are listed at boot and read at their first use (8 ms each at first, 1.3 in a run of them).
   1,304 of them, in 117 folders: listed in 0.15 s.
-- **The library** (`library.lua`) is no part of the boot. 1,304 banks in a zip (41,664 voices): read in 2.0 s when
-  first opened, notes meanwhile 1.5 ms late on average and 13 ms at most (`notelag.lua`); a search of three words
+- **The library** ([`library.lua`](../src/lua/library.lua)) is no part of the boot. 1,304 banks in a zip (41,664 voices): read in 2.0 s when
+  first opened, notes meanwhile 1.5 ms late on average and 13 ms at most ([`notelag.lua`](../tests/hw/notelag.lua)); a search of three words
   6 ms, of the letters most names have up to 13; a voice from it 1.4 ms; about 5 MB of Lua's memory.
 - **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
 - **The start-up performance** takes 0.05 s (the release's), read, checked and applied.
 
 ## The loops over samples (25 December 2026)
 
-`src/audio/dsp` has the loops that the mixer, the effects, the output and the TGs' compressors share: plain C++
-(`portable.h`), and by hand for a 64-bit Pi (`neon.h`). They took the place of ARM's CMSIS-DSP, of which a dozen
+[`src/audio/dsp`](../src/audio/dsp/) has the loops that the mixer, the effects, the output and the TGs' compressors share: plain C++
+([`portable.h`](../src/audio/dsp/portable.h)), and by hand for a 64-bit Pi ([`neon.h`](../src/audio/dsp/neon.h)). They took the place of ARM's CMSIS-DSP, of which a dozen
 functions were used and 1.0 MB was in the kernel (0.9 MB of it tables). The kernel for a Pi 4 went from 4.90 to 3.87 MB.
 
 Cycles on a Pi 4 (1.5 GHz) for 128 samples, the best of 12; "32 TGs": a buffer of another TG's each time, from the
@@ -211,7 +211,7 @@ A Pi 3 and 5 build it, and have not been timed: there is none here.
 synthbench went from 2717 ns to about 1865 (at 57a51c8), then to 1197 with the quick path,
 with every hash the same.
 
-- **Newlib at `-O2`** (`stdlib-newlib-O2.diff`): an `expf` was about 100 ns at `-O0`.
+- **Newlib at `-O2`** ([`stdlib-newlib-O2.diff`](../src/patches/stdlib-newlib-O2.diff)): an `expf` was about 100 ns at `-O0`.
 - **The cache matters more than instructions.** With many TGs a note's state leaves the
   cache between blocks, and its first touch took 800 ns of its 2000. So the state read each
   block sits together, on whole lines, with the cold fields apart; a note renders a chunk's
@@ -228,7 +228,7 @@ with every hash the same.
 
 The DX7's 32 algorithms on the msfa engine with every operator on the sine, which is nearly
 every note, have a renderer of their own: `src/audio/fm_fast.h`, with its loops written as
-assembly at build time by `fm_fast_loops.py`. Any other note (a wave, a script's algorithm,
+assembly at build time by [`fm_fast_loops.py`](../src/cores/dexed/fm_fast_loops.py). Any other note (a wave, a script's algorithm,
 mki, opl) plays as before (mki 1-4% quicker, the same output). A cycle is 0.67 ns at 1.5 GHz.
 
 **What a Cortex-A72 does with a vector** (measured, cycles each when independent):

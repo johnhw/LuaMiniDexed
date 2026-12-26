@@ -1,9 +1,9 @@
 # The HDMI screen, and sound over HDMI
 
 A 1920×1080 text screen of 192×60 cells: the log, a dashboard of panels, the menus, a Lua
-console and a keyboard strip. The user's side is in `docs/configuring.md` (HDMI screen);
+console and a keyboard strip. The user's side is in [`docs/configuring.md`](../docs/configuring.md#hdmi-screen) (HDMI screen);
 each module's header has its API. This note is the design, the reasons, and what was
-measured. What is unfinished is in `open.md`.
+measured. What is unfinished is in [`open.md`](open.md).
 
 ## Three rules over everything else
 
@@ -15,23 +15,23 @@ measured. What is unfinished is in `open.md`.
   read at boot only.
 - **As simple as it can be.** Where two designs meet the first two rules, the simpler wins.
 
-The core must never depend on the screen: `pckeyboard.lua` does not require
-`menukeys.lua`, which puts itself in `pckeyboard.menus` when a menu panel is shown.
+The core must never depend on the screen: [`pckeyboard.lua`](../src/lua/pckeyboard.lua) does not require
+[`menukeys.lua`](../src/lua/menukeys.lua), which puts itself in `pckeyboard.menus` when a menu panel is shown.
 
 ## The parts
 
 | Where | What |
 |---|---|
 | `core/screenconsole.{h,cpp}` | the cells, panes, scrolling, frame clock, drawing and DMA; the panic screen, the boot fade |
-| `core/screeninfo.h` | the structs shared with Lua |
-| `core/consolefont.cpp`, `core/cp437.h`, `lua/cp437.lua` | the font and the code page: made by `tools/psf2c.py` and `tools/cp437.py` |
-| `lua/screen.lua` | layouts, panes, text, colours, boxes, pictures, the splash |
-| `lua/panels.lua`, `lua/themes.lua` | framed panels of widgets, laid out from a tree; their colours |
-| `lua/screenui.lua` | the dashboard chosen, blanking, paging the log |
-| `lua/menuview.lua`, `lua/menukeys.lua` | the menus on the screen, and the PC keyboard's keys on them |
-| `lua/lineedit.lua`, `lua/screenconsole.lua` | the line editor; the Lua console |
-| `lua/help.lua` | the help page (F1) |
-| `examples/scripts/hdmilayout.lua` | the default dashboard, a script to copy and rearrange |
+| [`core/screeninfo.h`](../src/core/screeninfo.h) | the structs shared with Lua |
+| [`core/consolefont.cpp`](../src/core/consolefont.cpp), [`core/cp437.h`](../src/core/cp437.h), [`lua/cp437.lua`](../src/lua/cp437.lua) | the font and the code page: made by [`tools/psf2c.py`](../tools/psf2c.py) and [`tools/cp437.py`](../tools/cp437.py) |
+| [`lua/screen.lua`](../src/lua/screen.lua) | layouts, panes, text, colours, boxes, pictures, the splash |
+| [`lua/panels.lua`](../src/lua/panels.lua), [`lua/themes.lua`](../src/lua/themes.lua) | framed panels of widgets, laid out from a tree; their colours |
+| [`lua/screenui.lua`](../src/lua/screenui.lua) | the dashboard chosen, blanking, paging the log |
+| [`lua/menuview.lua`](../src/lua/menuview.lua), [`lua/menukeys.lua`](../src/lua/menukeys.lua) | the menus on the screen, and the PC keyboard's keys on them |
+| [`lua/lineedit.lua`](../src/lua/lineedit.lua), [`lua/screenconsole.lua`](../src/lua/screenconsole.lua) | the line editor; the Lua console |
+| [`lua/help.lua`](../src/lua/help.lua) | the help page (F1) |
+| [`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua) | the default dashboard, a script to copy and rearrange |
 
 C++ keeps what moves pixels and what must work without Lua; Lua decides what is shown. Lua
 never draws pixels and never scrolls, so the log keeps scrolling when Lua has stopped.
@@ -74,7 +74,7 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 ### The log, panics and resets
 
 - The log never draws. Circle's logger hands each line to a handler
-  (`circle-log-lines.diff`), which puts it in a ring from any core; only core 0 reads it.
+  ([`circle-log-lines.diff`](../src/patches/circle-log-lines.diff)), which puts it in a ring from any core; only core 0 reads it.
 - A panic draws straight over the whole screen. A fault in that drawing draws no more.
 - A full reset puts back the default layout and colours (`CScreenConsole::Reset`) before
   Lua starts again. If Lua cannot start, the log fills the screen.
@@ -84,7 +84,7 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 - **Terminus 10×18** (OFL), all 256 characters of code page 437 in their DOS places, so
   ANSI art's bytes are drawn as they are. It divides 1080p exactly. Circle's fonts have no
   line characters, and the Linux VGA font's licence (GPL-2 only) does not suit.
-- `psf2c.py` takes FullGreek-Terminus18x10 first: Uni2 and Uni3 map the double lines onto
+- [`psf2c.py`](../tools/psf2c.py) takes FullGreek-Terminus18x10 first: Uni2 and Uni3 map the double lines onto
   the single ones.
 - The palette starts as the 16 VGA colours, then xterm's cube and greys. `screen.define`
   gives an RGB colour a place, from 255 down.
@@ -95,10 +95,10 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
   the log's lines the same way.
 - **Lines join.** A line drawn onto another reads the cell, adds the arms and writes the
   character that has them. For the 40 mixes the code page lacks, the nearest is taken.
-- **Pictures** are converted off the Pi (`tools/ansi2lua.py`) to Lua data files; there is
-  no ANSI interpreter on the Pi. `tools/ans2png.py` draws one in the screen's font.
+- **Pictures** are converted off the Pi ([`tools/ansi2lua.py`](../tools/ansi2lua.py)) to Lua data files; there is
+  no ANSI interpreter on the Pi. [`tools/ans2png.py`](../tools/ans2png.py) draws one in the screen's font.
 - **Far places are held off every pane**: the FFI takes a number of 2^32 or more modulo
-  2^32, so `screen.lua` checks before C++ sees it.
+  2^32, so [`screen.lua`](../src/lua/screen.lua) checks before C++ sees it.
 
 ### Panels
 
@@ -117,12 +117,12 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
   cells than a frame may draw. A row's cells are made as it first comes up, as a tall picture's all at once would
   hold up the notes. 78 x 20 cells at a row a frame took 0.4 ms a frame in QEMU; not timed on a Pi.
 - Colours go by role, from the theme (`screen.theme`; `ember` is the default).
-- `hdmilayout.lua` follows the user's sketch, `hdmi-layout/pilayout-wide` (REXPaint `.xp`,
+- [`hdmilayout.lua`](../examples/scripts/hdmilayout.lua) follows the user's sketch, `hdmi-layout/pilayout-wide` (REXPaint `.xp`,
   text, screendump): a rough guide, not a drawing to copy.
 
 ## The menus on the screen
 
-**One engine, two views.** `menu.lua` is the only truth. The screen is a second view of its
+**One engine, two views.** [`menu.lua`](../src/lua/menu.lua) is the only truth. The screen is a second view of its
 state, redrawn on the hook `menu.shown`, never a menu with state of its own. So an encoder
 turn redraws the screen and a key redraws the LCD, in the same pass.
 
@@ -141,8 +141,8 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 - Ctrl never plays a note. Every other key stays a note, except while text is typed.
 - The keys are tables that a script or the `modules` setting can change.
 
-**Keep the help page true.** Any change to a key (`pckeyboard.lua`, `menukeys.lua`,
-`lineedit.lua`, `screenconsole.lua`), or to how the menus or console are used, needs the
+**Keep the help page true.** Any change to a key ([`pckeyboard.lua`](../src/lua/pckeyboard.lua), [`menukeys.lua`](../src/lua/menukeys.lua),
+[`lineedit.lua`](../src/lua/lineedit.lua), [`screenconsole.lua`](../src/lua/screenconsole.lua)), or to how the menus or console are used, needs the
 same change in `help.Pages`. It says only how to use the screen, nothing of the menus'
 structure or the Lua API, which change.
 
@@ -180,7 +180,7 @@ synth, and its samples are the same.
 - After each chunk, `CMiniDexed::WriteHDMI` (core 1) passes it through `CDriftResampler`
   into a device of its own: a 4-point cubic whose step is 1 plus a small correction.
 - **The correction** comes from a PI loop on the frames still to play, critically damped,
-  settled in about a minute. The derivation is in `driftresampler.h`.
+  settled in about a minute. The derivation is in [`driftresampler.h`](../src/core/driftresampler.h).
 - **The smooth fill.** The queue drops 192 frames at a time, and beside the write times that
   makes a beat of about a minute which no short average removes. So the loop also counts
   what is left of the chunk playing, from when the DMA took it (`SmoothFill`).
@@ -219,13 +219,13 @@ synth, and its samples are the same.
 - **Show the user the screen after each update**: a QEMU screendump,
   `qemu/screenshot.sh [-t SECS] [-i CMDFILE] OUT.png` in the QEMU clone.
 - **Tests:** `tests/lua/screen*.lua`, `panels*.lua`, `menu*.lua` and the rest listed in
-  `tests/README.md`; `run-screenfault.sh`; `run-fuzz.sh ui`. The QEMU card turns the
+  [`tests/README.md`](../tests/README.md); [`run-screenfault.sh`](../tests/run-screenfault.sh); `run-fuzz.sh ui`. The QEMU card turns the
   dashboard and the welcome off, so tests that want them turn them on.
 - **In QEMU** each frame's DMA copy is emulated on the CPU, so the screen slows the main
   loop there as it does not on the Pi, and box joins are slow (48 ms of a redraw, 2 ms on
   the Pi). Watchdog notes in the menu and fuzz runs come from that.
 - **On a Pi with no monitor**, `config.txt` needs `hdmi_force_hotplug=1`, `hdmi_group=1`,
   `hdmi_mode=16` and `disable_overscan=1`. Back up the card's own first, and put it back.
-- **Costs:** `tests/hw/screenbench.lua` (the main loop) and `tests/hw/load.sh` with `-F` (log
+- **Costs:** [`tests/hw/screenbench.lua`](../tests/hw/screenbench.lua) (the main loop) and [`tests/hw/load.sh`](../tests/hw/load.sh) with `-F` (log
   flooded), `-L` (log off) and `-x SETTING` (the audio).
 - `screen.text` reads UTF-8: raw code page bytes need `screen.raw`.

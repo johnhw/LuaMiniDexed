@@ -2,7 +2,7 @@
 
 The output is recorded to RAM as it is played, and written to the card or a USB drive when
 the recording stops, with the sound muted meanwhile. The user's side is in
-`docs/configuring.md` and `docs/using_lua.md` (Recording). This is the design and what was
+[`docs/configuring.md`](../docs/configuring.md#recording) and [`docs/using_lua.md`](../docs/using_lua.md#recording) (Recording). This is the design and what was
 measured.
 
 ## Rules
@@ -19,17 +19,17 @@ measured.
 | Where | What |
 |---|---|
 | `audio/recorder.{h,cpp}` | core 1's tap; the once or loop buffer |
-| `audio/eventlog.h` | what each TG was given, in a ring |
+| [`audio/eventlog.h`](../src/audio/eventlog.h) | what each TG was given, in a ring |
 | `audio/wavsave.{h,cpp}` | the WAV's header and samples, a step at a time |
-| `support/bulkfile.{h,cpp}`, `runwriter.h` | large files written a run of clusters at a time |
+| `support/bulkfile.{h,cpp}`, [`runwriter.h`](../src/support/runwriter.h) | large files written a run of clusters at a time |
 | `core/recording.{h,cpp}` | owns them; `CMiniDexed::RecordSlice` runs a save |
-| `lua/record.lua`, `recmidi.lua`, `smfplay.lua`, `storage.lua` | the API and names; the MIDI file; playing one; USB drives |
+| [`lua/record.lua`](../src/lua/record.lua), [`recmidi.lua`](../src/lua/recmidi.lua), [`smfplay.lua`](../src/lua/smfplay.lua), [`storage.lua`](../src/lua/storage.lua) | the API and names; the MIDI file; playing one; USB drives |
 
 ## The recorder
 
 - It copies the mix as floats, before the DAC's conversion, with left and right as they are
   meant. There is no lock: core 0 reads the position after a barrier.
-- **The buffer is a block of the memory for large blocks** (`memory.md`): another length gives it back and
+- **The buffer is a block of the memory for large blocks** ([`memory.md`](memory.md)): another length gives it back and
   takes another, and turning recording off frees it.
 - `source = "dry"` takes the TGs' mix before the effects, at the master volume, in stereo only.
 - Stereo float is 23 MB a minute. WAV's 4 GB limit is about 2.9 hours.
@@ -52,7 +52,7 @@ measured.
 4. `f_sync` writes the directory entry.
 
 The header is padded to a whole sector, so every piece starts on one. This needs
-`circle-fatfs-bulk.diff`; `circle-fatfs-cache.diff` keeps the sector cache true.
+[`circle-fatfs-bulk.diff`](../src/patches/circle-fatfs-bulk.diff); [`circle-fatfs-cache.diff`](../src/patches/circle-fatfs-cache.diff) keeps the sector cache true.
 
 ### Card speed
 
@@ -73,12 +73,12 @@ The header is padded to a whole sector, so every piece starts on one. This needs
 - **The patch** (`record.patch`): the performance as it was at the start, as `.lua`.
 - **Names:** `recordings/NAME/SESSION/0001.wav`, never overwritten. The session is
   a random number each boot, shown as two words; it survives a Lua reset.
-- `smfplay.lua` can play a take back through its patch, or a new sound, and record that.
+- [`smfplay.lua`](../src/lua/smfplay.lua) can play a take back through its patch, or a new sound, and record that.
 
 ## USB drives
 
-`circle-usb-storage.diff` puts Circle's driver in the build, and stops an empty card reader
-holding the main loop for 10 s. `storage.lua` mounts drives as they come and go (the hook
+[`circle-usb-storage.diff`](../src/patches/circle-usb-storage.diff) puts Circle's driver in the build, and stops an empty card reader
+holding the main loop for 10 s. [`storage.lua`](../src/lua/storage.lua) mounts drives as they come and go (the hook
 `storage.changed`). exFAT is on; GPT partitions will not mount.
 
 ## What was measured (Pi 4, 512-byte clusters, 25 MHz)
@@ -93,4 +93,4 @@ holding the main loop for 10 s. `storage.lua` mounts drives as they come and go 
 | underruns, recording or saving | none |
 
 **Tests:** host `recorder` and `bulkfile`; `test record` (the same hash in QEMU and on the
-Pi); `tests/run-usbdrive.sh`; `tests/hw/record.sh`.
+Pi); [`tests/run-usbdrive.sh`](../tests/run-usbdrive.sh); [`tests/hw/record.sh`](../tests/hw/record.sh).

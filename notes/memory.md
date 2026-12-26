@@ -6,14 +6,14 @@ may be shorter than asked, and a soundfont may not load. Notes, the menus, a sav
 ## The split
 
 Circle's heap (`lib/heapallocator.cpp`) hands out memory from its start upwards. A block given back
-waits in a list for its own size, and one over the largest size (16 MB, `tools/circle-build.sh`) is lost.
+waits in a list for its own size, and one over the largest size (16 MB, [`tools/circle-build.sh`](../tools/circle-build.sh)) is lost.
 So large blocks do not belong in it. As the kernel starts, once the synth is made, `CKernel::SplitMemory` takes
 all but 256 MB of it in one block, and never gives it back. Nothing in Circle had to change.
 
 | Part | Who | How much |
 |---|---|---|
 | the heap | Lua, the synth, the network, USB, the screen: all that is not said below | 256 MB free after the start; more if `lua.memory_limit` asks for it; two thirds, on a Pi with little |
-| large blocks, `CArena::Large ()` (`support/arena.h`) | recordings; a synth core's samples | the rest: 654 MB on a Pi with 1 GB. On one with more, what is above 1 GB, if that is more |
+| large blocks, `CArena::Large ()` ([`support/arena.h`](../src/support/arena.h)) | recordings; a synth core's samples | the rest: 654 MB on a Pi with 1 GB. On one with more, what is above 1 GB, if that is more |
 
 Neither can take from the other, in whatever order things happen. It is what makes the rule true.
 
@@ -29,7 +29,7 @@ About 80 lines, for few and large blocks:
 - **It can only refuse.** Before every change the list is looked through (`IsSound`): if it is not whole,
   nothing is given or taken back from then on, and what there is stays.
 
-`tests/host/arena`: a million blocks taken and given back, against a map of the memory; a list with a bit changed, 20,000 times;
+[`tests/host/arena`](../tests/host/arena/): a million blocks taken and given back, against a map of the memory; a list with a bit changed, 20,000 times;
 with the address sanitiser. On a Pi 4: 475 MB written and read back, at 2.8 GB/s.
 
 **Whoever uses it** asks for one block, looks at the answer, and says it if there is none. It gives the block back only when
@@ -50,20 +50,20 @@ Until December 2026 it was always 3: one greedy script restarted the Pi, though 
 ## When C++ has none
 
 `new` cannot fail quietly: the host has no exceptions. The kernel stops, silences the sound first, and the chip's watchdog starts the
-Pi again after 2 s (`support/bootguard.h`). Nothing of ours should reach it: Lua keeps 64 MB away, large blocks are elsewhere, and what
+Pi again after 2 s ([`support/bootguard.h`](../src/support/bootguard.h)). Nothing of ours should reach it: Lua keeps 64 MB away, large blocks are elsewhere, and what
 is left (sockets, files) is small. A `new` whose size a file or a user can choose must not be written: that is what the arena is for.
 
-`tests/run-memory.sh` holds all of this: a recording longer than the memory, 200 times over; a script that takes everything, beside a
+[`tests/run-memory.sh`](../tests/run-memory.sh) holds all of this: a recording longer than the memory, 200 times over; a script that takes everything, beside a
 recording, with all of the heap, 96 MB and 64 MB of it left; 20 MB; none.
 
 ## For a synth core with samples
 
-As `src/cores/sampler/font.cpp` does it:
+As [`src/cores/sampler/font.cpp`](../src/cores/sampler/font.cpp) does it:
 
 - **Nothing of a font is in the heap,** the small tables neither: a damaged file may ask for any size. Its samples are one block, its larger tables one each, and
   the small ones are handed out of blocks of 256 KB, given back together. (The plan was one block for all; the size is not known before the tables are read.)
-- **The file is not trusted.** `engines.md` says what a damaged soundfont did, and what stops it.
-- **Loading is in steps** (`lua/prepare.lua`), in the main loop, the old sound playing until the new one is ready. If there is
+- **The file is not trusted.** [`engines.md`](engines.md) says what a damaged soundfont did, and what stops it.
+- **Loading is in steps** ([`lua/prepare.lua`](../src/lua/prepare.lua)), in the main loop, the old sound playing until the new one is ready. If there is
   not room for both, the new one is refused: choose a built-in voice first, and the old one's memory is there.
 - **One that no TG has** is kept for a minute, for who comes back to it, or until another font needs the memory. A recording that starts in that minute may be shorter for it.
 - **What does not load is said** in Problems, and its name is kept in the performance.

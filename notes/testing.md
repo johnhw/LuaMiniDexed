@@ -1,13 +1,13 @@
 # Testing
 
-`tests/README.md` says how to run the QEMU suite and the host tests. This file covers
+[`tests/README.md`](../tests/README.md) says how to run the QEMU suite and the host tests. This file covers
 the approach, the hardware tests, and what has and has not been tested.
 
 ## The approach
 
 - **Equivalence first.** Every piece moved from C++ to Lua was checked against the C++
   it replaced, with generated test cases (`tests/gen-*-tests.py`), edge cases included.
-  The outputs recorded then are the frozen expected outputs in `tests/expected/`: the
+  The outputs recorded then are the frozen expected outputs in [`tests/expected/`](../tests/expected/): the
   `trace:` lines of a run, or an in-kernel test's hash.
 - **A frozen output changes only on purpose.** When a change is meant to alter one,
   check that the difference is that change and nothing else (for a hash, by running the
@@ -18,12 +18,12 @@ the approach, the hardware tests, and what has and has not been tested.
   qemu/make-sd.sh && tests/run-all.sh`, ends with `ALL PASSED`) and the whole hardware
   suite only before a release, or for a change likely to have wide effects (a bug hunt's
   fixes, a merge of a big branch): they take too long for every commit. The host tests
-  (listed in `tests/README.md`) run in a Linux build clone: `tests/host/run.sh`, which ends with
+  (listed in [`tests/README.md`](../tests/README.md)) run in a Linux build clone: [`tests/host/run.sh`](../tests/host/run.sh), which ends with
   a summary and fails if any failed. A test it reports as skipped did not run (the Synth_Dexed
   submodule is not checked out there).
 - **QEMU runs must end.** Each run stops at its `quit`, or is killed at its time limit
   (`qemu/run.sh -t`). Never `pkill -f` a pattern that matches your own shell, nor wait with
-  `pgrep -f`, which finds itself; never run another QEMU, `make-sd.sh` or build in a clone
+  `pgrep -f`, which finds itself; never run another QEMU, [`make-sd.sh`](../qemu/make-sd.sh) or build in a clone
   while its suite runs. Run the suite on an idle host: QEMU under load can trip the real-time
   Lua watchdog.
 
@@ -34,22 +34,22 @@ on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
 
 | Tool | What |
 |---|---|
-| `tools/deploy.py` | files over FTP: `kernel`, or `try` for a Pi nobody can power-cycle (.233 always); `lua`, `get`, `put`, `put-dir`, `ls`, `rm`, `reboot` |
+| [`tools/deploy.py`](../tools/deploy.py) | files over FTP: `kernel`, or `try` for a Pi nobody can power-cycle (.233 always); `lua`, `get`, `put`, `put-dir`, `ls`, `rm`, `reboot` |
 | `tools/hwconsole.py send -t SECS CMD...` | the Lua console, over telnet or a serial adapter on GPIO14/15 (`logdev=ttyS1` in `cmdline.txt`) |
 | `tools/serialmidi.py -p PORT` | MIDI to the serial input through a USB serial adapter |
-| `tests/hw/midibridge.py SERIAL` | that adapter both ways, as MIDI over UDP on this computer, for `tools/lua-sysex.py` and `patch_editor/tests/live-pi.mjs` |
+| `tests/hw/midibridge.py SERIAL` | that adapter both ways, as MIDI over UDP on this computer, for [`tools/lua-sysex.py`](../tools/lua-sysex.py) and [`patch_editor/tests/live-pi.mjs`](../patch_editor/tests/live-pi.mjs) |
 | `tests/hw/run-hw.sh [NAME...]` | smoke, queue and the in-kernel tests, compared with QEMU's outputs (below); all of them take an hour |
 | `tests/hw/load.sh [TGS [NOTES]]` | the longest audio chunk with every note and effect on, against the time it plays for; each engine, wave, and a soak with FTP traffic. It needs `fast=true` in `cmdline.txt` |
-| `tests/hw/synthbench.lua` | the engine alone: ns a note, and a hash of its output (`performance.md`) |
-| `tests/hw/chunkbench.lua` | what any synth core costs: each factory voice, then every TG with all its notes (the script says how) |
-| `tests/hw/notelag.lua` | how long a note waits while voices, performances and soundfonts are loaded, and whether the audio came late: for any synth core (the script says how) |
-| `tests/hw/record.sh` | recording: saved, fetched and checked; an abort, loop mode, underruns |
-| `tests/hw/netstorm.py` | badly behaved FTP, telnet, OSC and UDP clients: the Pi must not restart |
-| `tests/hw/usbport.py` | a USB port's power off and on, as if the plug were pulled |
-| `tests/hw/boottime.py` | the boot from the reset itself, timed by the PC on the Pi's serial line; with `-t`, other firmware on trial |
-| `tests/hw/midifuzz.py` | random and malformed MIDI through the serial parser |
-| `tests/hw/wavedemo.sh` | the operator waves, by ear |
-| `tests/hw/filterbench.lua`, `screenbench.lua` | the cost of the TG filters and of the screen |
+| [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) | the engine alone: ns a note, and a hash of its output ([`performance.md`](performance.md)) |
+| [`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua) | what any synth core costs: each factory voice, then every TG with all its notes (the script says how) |
+| [`tests/hw/notelag.lua`](../tests/hw/notelag.lua) | how long a note waits while voices, performances and soundfonts are loaded, and whether the audio came late: for any synth core (the script says how) |
+| [`tests/hw/record.sh`](../tests/hw/record.sh) | recording: saved, fetched and checked; an abort, loop mode, underruns |
+| [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) | badly behaved FTP, telnet, OSC and UDP clients: the Pi must not restart |
+| [`tests/hw/usbport.py`](../tests/hw/usbport.py) | a USB port's power off and on, as if the plug were pulled |
+| [`tests/hw/boottime.py`](../tests/hw/boottime.py) | the boot from the reset itself, timed by the PC on the Pi's serial line; with `-t`, other firmware on trial |
+| [`tests/hw/midifuzz.py`](../tests/hw/midifuzz.py) | random and malformed MIDI through the serial parser |
+| [`tests/hw/wavedemo.sh`](../tests/hw/wavedemo.sh) | the operator waves, by ear |
+| [`tests/hw/filterbench.lua`](../tests/hw/filterbench.lua), [`screenbench.lua`](../tests/hw/screenbench.lua) | the cost of the TG filters and of the screen |
 
 ### Rules, so that the Pi stays reachable
 
@@ -65,12 +65,12 @@ on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
   for one boot. To try a mode, ask for it for one boot (`reboot iron` on the console): any
   reboot undoes it.
 - **When the network is dead but the Pi is not,** serial MIDI still answers: the reboot SysEx is
-  `F0 7D 4D 44 0A 00 F7`, and Lua code can be sent as SysEx (`docs/using_lua.md`), its answer
+  `F0 7D 4D 44 0A 00 F7`, and Lua code can be sent as SysEx ([`docs/using_lua.md`](../docs/using_lua.md)), its answer
   coming back the same way.
 
 ### What differs from QEMU
 
-`run-hw.sh` gives the Pi 8 TGs, as QEMU has, and puts the current tests, the example scripts and the
+[`run-hw.sh`](../tests/hw/run-hw.sh) gives the Pi 8 TGs, as QEMU has, and puts the current tests, the example scripts and the
 tests' start-up performance on the card first (`--no-upload`: not); the card's settings and
 performance go back after. On a card refreshed from `tools/make-hw-sd.sh -t`'s image these tests
 differ all the same, and pass their own checks but where said. Each value they hash was compared
@@ -81,7 +81,7 @@ with QEMU's (`HASH_TRACE=1`).
 | a DAC on I2S answers | `hardware` |
 | a Pi 4's defaults are 32 TGs of 32 notes | `config`, `configlua`, `cpuguard` |
 | the card's own `minidexed.lua` (network, sound device, display, log) | `config` |
-| FTP cannot hide the files `qemu/make-sd.sh` hides | `voices`, `perffile` |
+| FTP cannot hide the files [`qemu/make-sd.sh`](../qemu/make-sd.sh) hides | `voices`, `perffile` |
 | FTP writes the files in another order, and of two banks with one number the first found wins | `patch`, `voices`, `perffile`; and by TG 1's voice `menuview`, `menuundo`, `menuvalue` |
 | FTP leaves out empty folders | `perffile` |
 | the network is up: five checks fail | `hunt5-net` |
@@ -97,9 +97,9 @@ The last whole run was on 24 December 2026, before lua-1.6: only these.
 
 ## What the Pi 4 has shown (December 2026)
 
-Its speed, latency and boot time are in `performance.md`; what has not been tried is in `open.md`.
+Its speed, latency and boot time are in [`performance.md`](performance.md); what has not been tried is in [`open.md`](open.md).
 
-- **Another synth core from the menus** (`cores.lua`, 26 December): the firmware's tryboot boots the kernel that the last `kernel=` line of
+- **Another synth core from the menus** ([`cores.lua`](../src/lua/cores.lua), 26 December): the firmware's tryboot boots the kernel that the last `kernel=` line of
   `tryboot.txt` names, once. SID on trial: up, with its network, and after a reset the DX7 was back and said so. Kept: `config.txt`
   names it after 20 s, and it starts at the next resets; and back to the DX7 in the same way. Whether an older Pi's firmware
   knows the flag is not known (Raspberry Pi's documents do not say): where it does not, the old core starts again.
@@ -117,7 +117,7 @@ Its speed, latency and boot time are in `performance.md`; what has not been trie
   full reset; the services withdrawn before a reboot.
 - **A display changed while running:** only ones that are not there; each said so, the sound
   went on.
-- **A hostile network:** three minutes of `netstorm.py`'s clients, and over a million MIDI messages
+- **A hostile network:** three minutes of [`netstorm.py`](../tests/hw/netstorm.py)'s clients, and over a million MIDI messages
   over RTP and UDP, some damaged: no restart, no sound lost, no note left on. An RTP client that
   vanishes is let go after its minute, with its notes.
 - **USB errors:** a port's power cut under a keyboard and a gamepad, up to twice in a second,

@@ -2,7 +2,7 @@
 
 How to run a bug hunt on this project, drawn from the six hunts of December 2026 (tests
 `hunt` to `hunt4`, `hunt5-AREA`; the notes of the last two are in `~/build/hunt-2026-12-21/`
-and `~/build/hunt-2026-12-24/`). A bug hunt is not a code review (`code-review.md`): it looks
+and `~/build/hunt-2026-12-24/`). A bug hunt is not a code review ([`code-review.md`](code-review.md)): it looks
 for behaviour that goes wrong, not for code that could be simpler.
 
 ## The goal
@@ -116,7 +116,7 @@ LEFT line of what remains.
   compare the tree with the kernel.
 - **A regression test.** Write `tests/lua/huntN.lua`, run on the device as `test huntN`,
   which checks each fault as it would have shown. Its header lists what each section
-  checks. Freeze its hash in `tests/expected/` and add it to the suite. Where it can, run
+  checks. Freeze its hash in [`tests/expected/`](../tests/expected/) and add it to the suite. Where it can, run
   each check against the unfixed code first and see it fail: a regression test that never
   failed proves nothing.
 - **Full testing.** Fixes touch the whole system, so a hunt is one of the times the full
@@ -134,8 +134,8 @@ At the end, report:
 - the design questions for the user;
 - the performance results, measured before and after.
 
-Record the lasting parts: what is left and the design questions in `open.md`, the
-measurements in `performance.md`, the hunt itself in a line or two of `history.md`.
+Record the lasting parts: what is left and the design questions in [`open.md`](open.md), the
+measurements in [`performance.md`](performance.md), the hunt itself in a line or two of [`history.md`](history.md).
 
 ## What finds bugs
 
@@ -179,16 +179,16 @@ What worked, with what each found on 24 December 2026.
   pedal, a device), as the bugs are in what changes while a key is held.
 - **Clients that behave badly in ordinary ways:** connect and leave at once, stop reading,
   die half way, come back late. Several kinds at once halted the Pi five times in a couple
-  of minutes, one of them through our own patch. `tests/hw/netstorm.py` is those clients.
+  of minutes, one of them through our own patch. [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) is those clients.
 - **Be a person.** A new user editing a setting on a PC, 20 seconds a try; a card with no LCD; a
   first bank that fills up; a value typed with curly quotes. No fuzz finds a message that is
   missing, or work that is lost by doing the obvious thing.
 - **Be a week.** Clocks that wrap (71.6 minutes in microseconds), sockets nobody reads, tables that
   grow at each reload. To tell a leak from a high-water mark, run the same load several times:
   a leak goes on falling, the other stops.
-- **Break the hardware from software.** On the Pi, `tests/hw/usbport.py` switches a USB
+- **Break the hardware from software.** On the Pi, [`tests/hw/usbport.py`](../tests/hw/usbport.py) switches a USB
   port's power off and on; send serial MIDI at the wrong baud rate; kill a client with notes
-  held. In QEMU, `tests/usbmididev.py` is a USB keyboard that fails on request.
+  held. In QEMU, [`tests/usbmididev.py`](../tests/usbmididev.py) is a USB keyboard that fails on request.
 - **Try what the documents say.** Each promise is a test: "Undo brings them back" did not.
 
 **What misleads**
@@ -203,7 +203,7 @@ What worked, with what each found on 24 December 2026.
 - **A difference that is expected.** After a merge, look at each changed hash's cause before
   it is frozen. Six tests failed in the merged suite, each for a change made on purpose; but
   one of those, scripts no longer sharing globals, is something users will meet, and had to
-  be in `docs/changes.md`.
+  be in [`docs/changes.md`](../docs/changes.md).
 
 ## Classes of failure to try
 
@@ -227,30 +227,30 @@ What worked, with what each found on 24 December 2026.
 
 ## The tools
 
-- **QEMU:** `tests/run-fuzz.sh` fuzzes three ways:
+- **QEMU:** [`tests/run-fuzz.sh`](../tests/run-fuzz.sh) fuzzes three ways:
   - with no argument: menu keys, MIDI and actions;
   - `api`: console commands, settings, OSC, damaged files, SysEx;
   - `ui`: the HDMI screen's UI.
 
   `tests/run-all.sh NAME` runs single tests. `qemu/run.sh -t` gives a time limit.
 - **The Pi:**
-  - `tests/hw/midifuzz.py` sends MIDI fuzz through the telnet console's `raw` command.
-  - `tests/hw/netstorm.py`: badly behaved network clients. `tests/hw/usbport.py`: a USB port off
+  - [`tests/hw/midifuzz.py`](../tests/hw/midifuzz.py) sends MIDI fuzz through the telnet console's `raw` command.
+  - [`tests/hw/netstorm.py`](../tests/hw/netstorm.py): badly behaved network clients. [`tests/hw/usbport.py`](../tests/hw/usbport.py): a USB port off
     and on.
-  - `tools/hwconsole.py` and the console's `lua <code>` run code on the device.
-  - `tools/lua-sysex.py` sends scripts by SysEx.
+  - [`tools/hwconsole.py`](../tools/hwconsole.py) and the console's `lua <code>` run code on the device.
+  - [`tools/lua-sysex.py`](../tools/lua-sysex.py) sends scripts by SysEx.
   - `tests/hw/run-hw.sh NAME` runs a test on the device.
-  - `tests/hw/load.sh` and the benches measure performance.
-  - FTP for the card, within `testing.md`'s rules.
+  - [`tests/hw/load.sh`](../tests/hw/load.sh) and the benches measure performance.
+  - FTP for the card, within [`testing.md`](testing.md)'s rules.
   - Telnet takes one client at a time: close one session before opening another.
   - **When its network is dead,** serial MIDI still answers: the reboot SysEx, and Lua sent as
-    SysEx (`testing.md`). Check that this works before the first risky test, not after.
+    SysEx ([`testing.md`](testing.md)). Check that this works before the first risky test, not after.
 - **The console's watchdog stops any command that runs for more than a second.** Split long
   probes into lines with `wait`.
 - **QEMU must end.** Run every QEMU test under a time limit and kill a hung one by its
   PID, never with a `pkill -f` pattern that can match your own shell. The same goes for
   waiting: `until ! pgrep -f NAME` finds itself and never ends. Wait for a line in a log,
-  or a PID. Never run QEMU, `make-sd.sh` or a build in a clone while a suite runs there.
+  or a PID. Never run QEMU, [`make-sd.sh`](../qemu/make-sd.sh) or a build in a clone while a suite runs there.
 - **After a hang or reboot on the Pi,** check that it came back: the console answers, the
   build is the one you installed, and the settings are the ones it had. The run-hw tests
   put the settings back; ad-hoc probes must do it themselves.

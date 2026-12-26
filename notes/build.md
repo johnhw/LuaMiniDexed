@@ -1,7 +1,7 @@
 # Building MiniDexed and running it in QEMU
 
 The commands assume Linux (or WSL2) on x86_64, Debian or Ubuntu. To just run the tests,
-`tests/test.sh` does all of this (`tests/README.md`). `tools/README.md` lists the scripts.
+[`tests/test.sh`](../tests/test.sh) does all of this ([`tests/README.md`](../tests/README.md)). [`tools/README.md`](../tools/README.md) lists the scripts.
 
 ## Where to build
 
@@ -63,7 +63,7 @@ done
 * `arm-none-eabi` builds the Pi 1 and 2 kernels (32-bit).
 
 The scripts look in `~/toolchains` by default, each toolchain in the folder its
-archive unpacks to (`tools/toolchain.sh`, which also holds the version); set
+archive unpacks to ([`tools/toolchain.sh`](../tools/toolchain.sh), which also holds the version); set
 `TOOLCHAIN_DIR` to the folder that holds them, or put a toolchain on `PATH`, to
 use another.
 
@@ -78,20 +78,20 @@ cp -a MiniDexed MiniDexed-qemu                 # second clone, submodules includ
 
 ### LuaJIT submodule
 
-`tools/submod.sh` fetches LuaJIT with the other submodules. To follow a new LuaJIT
+[`tools/submod.sh`](../tools/submod.sh) fetches LuaJIT with the other submodules. To follow a new LuaJIT
 pin in an existing clone, check it out directly:
 
 ```
 git -C LuaJIT checkout <pinned commit>   # git ls-tree HEAD LuaJIT shows it
 ```
 
-`make` applies `src/patches/luajit-baremetal.diff` to the checkout
+`make` applies [`src/patches/luajit-baremetal.diff`](../src/patches/luajit-baremetal.diff) to the checkout
 automatically. The checkout then shows as modified; that's expected.
 
 ## Refreshing a Pi during development
 
 1. Build from a clone that matches the repository exactly. The sync script removes files
-   deleted from the repository; a stray file in `src/lua/` is built into the kernel.
+   deleted from the repository; a stray file in [`src/lua/`](../src/lua/) is built into the kernel.
    ```
    tools/sync-to-build-clone.sh ~/build/MiniDexed
    ~/build/MiniDexed/tools/build-hw-all.sh ~/build/MiniDexed 4
@@ -106,12 +106,12 @@ automatically. The checkout then shows as modified; that's expected.
    A card that is read-only (`boot.mode`) refuses the copy: `tools/deploy.py reboot normal`
    first, which opens it for one boot (`try` keeps it open through its trial).
    Another synth core's kernel: `SYNTH_CORE=sid tools/build-hw-all.sh CLONE 4` makes `kernel8-rpi4-sid.img`;
-   `put` it on the card's root, and the menus' Synth offers it (`src/lua/cores.lua`).
+   `put` it on the card's root, and the menus' Synth offers it ([`src/lua/cores.lua`](../src/lua/cores.lua)).
 3. After a change to the Lua modules only, `tools/deploy.py lua FILE...` puts them on the card
    and resets Lua, with no kernel build.
 
 **Copies of the Lua modules on the card take the built-in ones' place.** A release's card
-has none; nor have those `tools/make-hw-sd.sh` and `qemu/make-sd.sh` make. They come from:
+has none; nor have those [`tools/make-hw-sd.sh`](../tools/make-hw-sd.sh) and [`qemu/make-sd.sh`](../qemu/make-sd.sh) make. They come from:
 
 - `tools/deploy.py lua`: your own edits;
 - `lua.restore_modules = true`: at each boot, those not on the card, to be edited there;
@@ -131,7 +131,7 @@ ones, with a warning in the log. `deploy.py kernel`, `try` and `lua-sync` replac
 ~/build/MiniDexed/tools/build-hw-all.sh ~/build/MiniDexed 4   # Pi 4 only
 ```
 
-This calls `tools/build.sh` once per model, as CI does. `tools/build.sh` rebuilds
+This calls [`tools/build.sh`](../tools/build.sh) once per model, as CI does. `tools/build.sh` rebuilds
 circle-stdlib from scratch each time. The kernels end up in
 `~/build/MiniDexed/sdcard/`:
 
@@ -145,11 +145,11 @@ circle-stdlib from scratch each time. The kernels end up in
 
 A full SD card also needs the Circle boot files, `config.txt`, `minidexed.lua`,
 `performance.lua`, the performances and the WLAN firmware.
-`tools/make-hw-sd.sh` makes a Pi 4 card image with all of them (see its usage).
+[`tools/make-hw-sd.sh`](../tools/make-hw-sd.sh) makes a Pi 4 card image with all of them (see its usage).
 
 ## QEMU (headless boot, startup and debug testing)
 
-Scripts are in `qemu/`. Run them from inside the QEMU clone:
+Scripts are in [`qemu/`](../qemu/). Run them from inside the QEMU clone:
 
 ```
 cd ~/build/MiniDexed-qemu
@@ -158,17 +158,17 @@ qemu/make-sd.sh          # creates qemu/out/sd.img (FAT32, 64 MB) from src/confi
 qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 
-* `qemu/build.sh` uses the same options as `tools/build.sh` with `RPI=3` (both take
-  them, and the patches, from `tools/circle-build.sh`), minus `USE_SDHOST` (QEMU
+* [`qemu/build.sh`](../qemu/build.sh) uses the same options as [`tools/build.sh`](../tools/build.sh) with `RPI=3` (both take
+  them, and the patches, from [`tools/circle-build.sh`](../tools/circle-build.sh)), minus `USE_SDHOST` (QEMU
   doesn't emulate that SD controller), plus `configure --qemu`.
   circle-stdlib is rebuilt when an option, a patch of ours or the submodule
   changed since (a stamp in its git directory), or with `--full`. Otherwise
   only `src` is rebuilt (about a minute).
-* `qemu/make-sd.sh` sets `sound.device = "null"`. Arguments change settings,
+* [`qemu/make-sd.sh`](../qemu/make-sd.sh) sets `sound.device = "null"`. Arguments change settings,
   named as in the old `minidexed.ini` (`tools/ini2lua.py config --set`):
   `qemu/make-sd.sh ProfileEnabled=1 MIDIDumpEnabled=1`. Files in
   `qemu/extra/` are copied to the image root, e.g. `qemu/extra/sysex/voice/*.syx`.
-* `qemu/run.sh` options:
+* [`qemu/run.sh`](../qemu/run.sh) options:
 
 | Option | Effect |
 |---|---|
@@ -226,10 +226,10 @@ performance.
   emulates a Pi 5. Problems specific to the Pi 4 or 5 won't show up.
 * No PWM, I2S or HDMI audio emulation, so audio must use `sound.device = "null"`.
 * USB is the Pi 3's controller. Keyboards and drives are QEMU's own (`-device usb-kbd`); a USB
-  MIDI keyboard is `tests/usbmididev.py`, over usb-redir.
+  MIDI keyboard is [`tests/usbmididev.py`](../tests/usbmididev.py), over usb-redir.
 * The network half works with QEMU 8.2 and a static address (`qemu/run.sh -n hostfwd=...`):
   connections are made and short exchanges pass, but after a burst nothing is received for
-  up to half a minute, so transfers fail. `tests/host/tcpip` runs the same code on the host.
+  up to half a minute, so transfers fail. [`tests/host/tcpip`](../tests/host/tcpip/) runs the same code on the host.
 * No Wi-Fi.
 
 ## What QEMU needs of the source
@@ -239,25 +239,25 @@ performance.
   the pacing signal, and Circle's sound buffers are a loop of transfers, which then never ends,
   inside one register write and with QEMU's global lock held (only `kill -9` stops it).
 - **`logdev=ttyS1`** on the command line: the UART is the log and the Lua console, at 115200 baud
-  (`src/core/circle_stdlib_app.h`). Serial MIDI uses the same UART, so it is off then.
+  ([`src/core/circle_stdlib_app.h`](../src/core/circle_stdlib_app.h)). Serial MIDI uses the same UART, so it is off then.
 
 Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) and GPIO15
 (RX), 8N1, through a 3.3 V adapter.
 
 ## LuaJIT
 
-* **Build:** `src/LuaJIT.mk` cross-builds the `LuaJIT/` submodule (v2.1) with
+* **Build:** [`src/LuaJIT.mk`](../src/LuaJIT.mk) cross-builds the [`LuaJIT/`](../LuaJIT/) submodule (v2.1) with
   LuaJIT's own Makefile into `LuaJIT/src/libluajit.a` (`TARGET_SYS=Other`,
   static). Its host tools need the target's pointer size, hence
   `gcc -m32` (`gcc-multilib`) for Pi 1/2. `make clean` cleans LuaJIT too,
-  since `tools/build.sh` switches architecture between models.
+  since [`tools/build.sh`](../tools/build.sh) switches architecture between models.
 * **Bare-metal settings:** `LUAJIT_USE_SYSMALLOC` (no `mmap`),
   `LUAJIT_NO_UNWIND` (no DWARF unwinder), `LUAJIT_SECURITY_PRNG=0`,
   `LUAJIT_MCODE_EXTERNAL` + `LUAJIT_SECURITY_MCODE=0` (see below).
 * **JIT and executable memory (64-bit only):** Circle maps everything above
-  `_etext` as non-executable. `src/lua_support/execmem.cpp` allocates a 2 MB pool early
+  `_etext` as non-executable. [`src/lua_support/execmem.cpp`](../src/lua_support/execmem.cpp) allocates a 2 MB pool early
   (so it's within the ±128 MB branch range of LuaJIT's interpreter) and
-  clears PXN in its page-table entries. `src/patches/luajit-baremetal.diff`
+  clears PXN in its page-table entries. [`src/patches/luajit-baremetal.diff`](../src/patches/luajit-baremetal.diff)
   adds `lj_mcode_ext_alloc`/`lj_mcode_ext_free` hooks to LuaJIT for this,
   used by the JIT and by FFI callbacks.
 * **32-bit (Pi 1/2):** interpreter only (`LUAJIT_DISABLE_JIT`), no FFI
@@ -266,7 +266,7 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   bare-metal `arm-none-eabi`.
 * **FFI:** `ffi.C.name` can't find symbols (no `dlopen`). C++ hands
   function pointers to Lua instead (the natives: `CLuaAPI::Register`,
-  `lua/native.lua`).
+  [`lua/native.lua`](../src/lua/native.lua)).
 * **Engine:** `CLuaEngine` (`src/lua_support/luaengine.{h,cpp}`) is a member of
   `CKernel` and is set up right after logging and the SD card, before
   config loading. Lua's `print` goes to the Circle log (module `lua`).
@@ -275,7 +275,7 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   console command `test jit` checks that a hot loop is compiled, times it, and checks an FFI
   callback. `SD:/lua/startup.lua`, if it exists, runs at the start of `main.start` and may
   change the boot steps. To try scripts in QEMU, put them in `qemu/extra/lua/` and rerun
-  `qemu/make-sd.sh`. `io.open("SD:/...")` works from Lua.
+  [`qemu/make-sd.sh`](../qemu/make-sd.sh). `io.open("SD:/...")` works from Lua.
 * **Expected log in QEMU:**
 
   ```
@@ -283,7 +283,7 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   lua: LuaJIT 2.1.... initialized, JIT compiler on
   ```
 
-* **Kernel size:** `tools/circle-build.sh` sets `KERNEL_MAX_SIZE`
+* **Kernel size:** [`tools/circle-build.sh`](../tools/circle-build.sh) sets `KERNEL_MAX_SIZE`
   (0x600000, 6 MB), which covers code, data and
   bss. The build checks it and prints what is left (`kernelcheck`). A change to it
   rebuilds Circle.
@@ -291,14 +291,14 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
 ### Lua modules
 
 * **Source:** `src/lua/*.lua` (and `src/lua/*/*.lua`). They are built into the
-  kernel compressed: `src/lua/embed.py` writes each module as raw deflate
+  kernel compressed: [`src/lua/embed.py`](../src/lua/embed.py) writes each module as raw deflate
   (zlib level 9) to `src/luaz/NAME.z` and generates `src/luamodules.S`
-  (`.incbin`, rules in `src/LuaJIT.mk`, run on every build, both ignored by
+  (`.incbin`, rules in [`src/LuaJIT.mk`](../src/LuaJIT.mk), run on every build, both ignored by
   git). The build needs `python3`.
   * `CLuaEngine::EmbeddedSearcher` inflates a module when it is required
-    (`src/support/inflate.c`, a small decoder written for this) and checks its size
+    ([`src/support/inflate.c`](../src/support/inflate.c), a small decoder written for this) and checks its size
     and FNV-1a hash.
-  * `tests/host/inflate` tests the decoder on the host. It round-trips
+  * [`tests/host/inflate`](../tests/host/inflate/) tests the decoder on the host. It round-trips
     the Lua modules and generated data at every zlib level and strategy
     and feeds it truncated and corrupted streams under the address and
     undefined behaviour sanitizers.
@@ -306,20 +306,20 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   (`CLuaEngine::SDSearcher`; which copies are used: Refreshing a Pi, above), then the built-in
   module (`CLuaEngine::EmbeddedSearcher`). A copy that does not load is logged and the built-in one
   used. Safe mode uses only the built-in ones. Tracebacks name them `lua/name.lua`, the card's
-  `SD:/lua/name.lua`. `tests/run-sdlua.sh` tests this.
+  `SD:/lua/name.lua`. [`tests/run-sdlua.sh`](../tests/run-sdlua.sh) tests this.
 * **Calling Lua from C++:** push the arguments, then
   `m_Lua.CallFunction ("module", "function", nArgs, nResults)`.
 * **Host testing:** the build makes a host LuaJIT, with `ffi`, of the same
   LuaJIT commit in `src/luajit-host/` (for the modules' bytecode;
   `make -C src luajit-host/src/luajit` makes only it). The host tests and
-  tools find it through `tests/host/luajit.sh` (or `$LUAJIT`). Run modules
+  tools find it through [`tests/host/luajit.sh`](../tests/host/luajit.sh) (or `$LUAJIT`). Run modules
   with
   `cd src && luajit-host/src/luajit -e 'package.path="lua/?.lua;"..package.path' test.lua`.
 * **Rendering on the host:** `tools/render/render.sh PERFORMANCE.lua SCORE.lua
   OUT.wav` plays a score through MiniDexed's own engine, effects and Lua
   modules into a WAV file, to design or check a sound without a Pi
-  (`tools/render/render.lua` says what it leaves out;
-  `tools/render/demo-score.lua` is an example score). Its `hostinc/`
+  ([`tools/render/render.lua`](../tools/render/render.lua) says what it leaves out;
+  [`tools/render/demo-score.lua`](../tools/render/demo-score.lua) is an example score). Its [`hostinc/`](../tools/render/hostinc/)
   headers, which stand in for Circle's, also build the host tests.
 
 ## Debugging
@@ -352,5 +352,5 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   * Never `pkill -f` a name that is in your own command line (it kills its own shell), nor wait
     with `pgrep -f` (it finds itself): use the PID.
   * A wedged QEMU only dies with `-9`.
-* **Boot time:** `BootMark(name)` (`src/support/bootmark.h`; `md_boot_mark` in Lua) marks a step on
-  the system timer, and the console's `boot` lists them. The figures: `performance.md`.
+* **Boot time:** `BootMark(name)` ([`src/support/bootmark.h`](../src/support/bootmark.h); `md_boot_mark` in Lua) marks a step on
+  the system timer, and the console's `boot` lists them. The figures: [`performance.md`](performance.md).

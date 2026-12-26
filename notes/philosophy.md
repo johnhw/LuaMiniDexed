@@ -1,7 +1,7 @@
 # What this project values
 
-The reasons behind the rules. `design.md` says how it is built, `coding.md` how the code is written
-and `agents.md` how the work is done; when none of them covers a case, decide it from here.
+The reasons behind the rules. [`design.md`](design.md) says how it is built, [`coding.md`](coding.md) how the code is written
+and [`agents.md`](agents.md) how the work is done; when none of them covers a case, decide it from here.
 
 ## An instrument first, a computer second
 
@@ -98,11 +98,11 @@ What was learnt here cost days, and much of it is of use to anyone who writes so
 records are in the repository, for all to read, and nobody needs to invent the wheel again: neither we, nor
 those who come after, nor those who take one idea and go elsewhere with it.
 
-- **What was measured, and how:** the figure, the Pi, the settings, and the tool that gives it again (`performance.md`).
+- **What was measured, and how:** the figure, the Pi, the settings, and the tool that gives it again ([`performance.md`](performance.md)).
 - **What did not work, and why.** It is the part that is seldom written down, and saves the most.
-- **What others' code and chips really do** where their documents are wrong or silent (`upstream_patches.md`), and
+- **What others' code and chips really do** where their documents are wrong or silent ([`upstream_patches.md`](upstream_patches.md)), and
   where an idea came from.
-- **What is known to be wrong, or untried** (`open.md`). A record that shows only what went well is not one.
+- **What is known to be wrong, or untried** ([`open.md`](open.md)). A record that shows only what went well is not one.
 
 They are part of the work, and written with it: a measurement in nobody's notes will be made again.
 What is private stays out: people's names, addresses, networks and keys.

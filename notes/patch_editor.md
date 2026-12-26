@@ -2,7 +2,7 @@
 
 A static web page that edits a whole performance (voices, TG settings, effects), plays it
 with the Pi's own engine compiled to WebAssembly, and imports, exports and sends it to a
-Pi. The user's side is `docs/patch_editor.md`, and the file format `docs/editor_format.md`.
+Pi. The user's side is [`docs/patch_editor.md`](../docs/patch_editor.md), and the file format [`docs/editor_format.md`](../docs/editor_format.md).
 This is the design.
 
 ## What was decided
@@ -16,7 +16,7 @@ This is the design.
 - **No Lua in the editor**, so what scripts define (algorithms 33-128, key curves, their
   own waves) is kept in the files, but not played as the Pi plays it.
 - **No framework, no npm, no build step** for the site. Emscripten is the only build tool.
-  The built `engine.wasm` and `engine.mjs` are committed, so the site runs from a checkout,
+  The built [`engine.wasm`](../patch_editor/site/engine.wasm) and [`engine.mjs`](../patch_editor/site/engine.mjs) are committed, so the site runs from a checkout,
   a release or any static host.
 - **Eight TGs** are edited; a file's others are carried through unedited.
 
@@ -27,27 +27,27 @@ the editor:
 
 | What | From | How it arrives |
 |---|---|---|
-| voice fields, operator extension, TG and performance settings, response curves | `patch.lua`, `voices.lua`, `waves.lua`, `perffile.lua`, `response.lua` | `site/schema.json`, written by `tools/export-editor-schema.lua` |
+| voice fields, operator extension, TG and performance settings, response curves | [`patch.lua`](../src/cores/dexed/lua/patch.lua), [`voices.lua`](../src/cores/dexed/lua/voices.lua), [`waves.lua`](../src/cores/dexed/lua/waves.lua), [`perffile.lua`](../src/lua/perffile.lua), [`response.lua`](../src/lua/response.lua) | [`site/schema.json`](../patch_editor/site/schema.json), written by [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) |
 | effects, buses, algorithms, TG parameter ids | C++ | asked of the engine at start-up |
 
-`site/layout.json`, written by hand, says which tab and group each goes in. A setting added
+[`site/layout.json`](../patch_editor/site/layout.json), written by hand, says which tab and group each goes in. A setting added
 on the Pi appears by itself, in "Other" at worst.
 
 ## The page
 
-- **`js/ui/render.js`** builds the page from the schema and the layout.
-- **One control for every value** (`js/ui/slider.js`), after Blender's: drag, type a number
+- **[`js/ui/render.js`](../patch_editor/site/js/ui/render.js)** builds the page from the schema and the layout.
+- **One control for every value** ([`js/ui/slider.js`](../patch_editor/site/js/ui/slider.js)), after Blender's: drag, type a number
   or simple arithmetic, step with Ctrl and the wheel, double-click for the default. The
   wheel alone scrolls the page. Up to 8 short choices show as buttons, more as a menu.
   - By touch, a drag up or down scrolls, a tap types at once, an emptied field is the
     default, and a cancelled drag is put back.
-- **Widgets by hand** only where a slider will not do: the envelopes (`js/core/envelope.js`, with
-  `egmodel.js`, a port of the engine's envelope code that the tests hold to its sound), the
+- **Widgets by hand** only where a slider will not do: the envelopes ([`js/core/envelope.js`](../patch_editor/site/js/core/envelope.js), with
+  [`egmodel.js`](../patch_editor/site/js/core/egmodel.js), a port of the engine's envelope code that the tests hold to its sound), the
   algorithm's diagram, the voice picker.
-- **Layouts and themes are CSS** (`site/css/`): Wide, Standard, and Phone (`phone.css`: one
+- **Layouts and themes are CSS** ([`site/css/`](../patch_editor/site/css/)): Wide, Standard, and Phone ([`phone.css`](../patch_editor/site/css/phone.css): one
   part of a TG at a time, picked in a foot bar, with the header as a Menu page; swiping strips
   were tried and dropped). Until one is picked, the window's size picks it as the page opens
-  (`LayoutFor`, `editor.js`), not as it is resized: a tablet's keyboard would. The
+  (`LayoutFor`, [`editor.js`](../patch_editor/site/js/editor.js)), not as it is resized: a tablet's keyboard would. The
   `Grand Tourer` theme is on the branch `theme-grand-tourer`, not in `main`.
 
 ## State and undo
@@ -57,42 +57,42 @@ which clamps it, writes it, records it and tells the engine and the controls. So
 everything, imports included. A gesture is one step, and the browser keeps the edit between
 visits.
 
-**Nothing picked over is lost** (`js/library.js`): a voice or performance that another
+**Nothing picked over is lost** ([`js/library.js`](../patch_editor/site/js/library.js)): a voice or performance that another
 replaces is kept and listed.
 
 ## The engine in the browser
 
-- **Shared, not copied:** `CSynthEngine` (`src/core/synthengine.cpp`) is the synth without
+- **Shared, not copied:** `CSynthEngine` ([`src/core/synthengine.cpp`](../src/core/synthengine.cpp)) is the synth without
   the hardware: TGs, voices, waves, curves, effects, mixing. The Pi and the browser compile
-  the same file. `wasm/shim/` stands in for Circle;
-  `wasm/engine.cpp` is a small C API. `wasm/build.sh` applies our Synth_Dexed patches itself.
-- **It runs in an AudioWorklet** (`worklet.js`), which the page hands the wasm bytes, so no
+  the same file. [`wasm/shim/`](../patch_editor/wasm/shim/) stands in for Circle;
+  [`wasm/engine.cpp`](../patch_editor/wasm/engine.cpp) is a small C API. [`wasm/build.sh`](../patch_editor/wasm/build.sh) applies our Synth_Dexed patches itself.
+- **It runs in an AudioWorklet** ([`worklet.js`](../patch_editor/site/js/worklet.js)), which the page hands the wasm bytes, so no
   cross-origin isolation is needed. It sleeps when silent.
-- **`js/sound.js` keeps it in step:** after a change it works out what each part should be,
+- **[`js/sound.js`](../patch_editor/site/js/sound.js) keeps it in step:** after a change it works out what each part should be,
   as the Pi's Lua does, and sends only what differs.
-- **Written again in JavaScript**, because the Pi does it in Lua: DX7 packing (`dx7.js`), the
-  file's checks (`perffile.js`), routing and controllers (`midi.js`, `sound.js`), the waves'
-  harmonics and slots (`waves.js`). Golden vectors from the Pi's own Lua test each.
-- **Loudness** (`js/loudness.js`) is measured by a third instance of the engine, on the page's own thread, in no time that is
+- **Written again in JavaScript**, because the Pi does it in Lua: DX7 packing ([`dx7.js`](../patch_editor/site/js/core/dx7.js)), the
+  file's checks ([`perffile.js`](../patch_editor/site/js/perffile.js)), routing and controllers ([`midi.js`](../patch_editor/site/js/midi.js), [`sound.js`](../patch_editor/site/js/sound.js)), the waves'
+  harmonics and slots ([`waves.js`](../patch_editor/site/js/core/waves.js)). Golden vectors from the Pi's own Lua test each.
+- **Loudness** ([`js/loudness.js`](../patch_editor/site/js/loudness.js)) is measured by a third instance of the engine, on the page's own thread, in no time that is
   heard: four notes of 1 s in the TG's range, BS.1770's filters, the loudest 0.4 s of each: 40 ms a measure. A TG's volume goes to a
   new one by steps at its zero crossings, so a high note is played first; without it a measure was up to 6 dB out. A match
   tries each volume again, up to six times, as the TG's compressor comes after it.
-- **The library** (`js/voicelibrary.js`) has every voice unpacked in memory and its files in IndexedDB, as local storage
-  holds 5 MB at most. Its rules are the Pi's (`src/lua/library.lua`), written again; sidecars are not read.
+- **The library** ([`js/voicelibrary.js`](../patch_editor/site/js/voicelibrary.js)) has every voice unpacked in memory and its files in IndexedDB, as local storage
+  holds 5 MB at most. Its rules are the Pi's ([`src/lua/library.lua`](../src/lua/library.lua)), written again; sidecars are not read.
 - **Speed** (one thread of a 4 GHz i7-6700K, 16 voices a TG, every effect): 4 TGs at 17
   times real time on msfa and 8 on opl; 16 TGs at 4.9 and 2.8.
 
 ## The live page
 
-`live.html` is the synth on a Pi as it is now, over MIDI: `js/live.js` makes it of what the Pi says it has
-(`js/remote.js`; the Pi's side is `src/lua/remote.lua`), so it is right for any synth core and knows no parameter.
+[`live.html`](../patch_editor/site/live.html) is the synth on a Pi as it is now, over MIDI: [`js/live.js`](../patch_editor/site/js/live.js) makes it of what the Pi says it has
+([`js/remote.js`](../patch_editor/site/js/remote.js); the Pi's side is [`src/lua/remote.lua`](../src/lua/remote.lua)), so it is right for any synth core and knows no parameter.
 It has the editor's controls and themes, and none of its engine, schema or layout.
 
 - **A change goes at once,** the last value of each parameter, one request at a time: the link sets the pace.
 - **What the Pi answers is the state.** Its texts are shown for the values they were made for; until one
   comes, the number.
 - **Only the tab shown is watched,** with the TGs' voice names. The Pi ends a watch that is not renewed.
-- **The modulation** (`js/matrix.js`): a route, an LFO or an envelope is one value, a table (`mod.route3`), so a
+- **The modulation** ([`js/matrix.js`](../patch_editor/site/js/matrix.js)): a route, an LFO or an envelope is one value, a table (`mod.route3`), so a
   change of one is one message, one step to undo, and checked by the Pi, which has the only checker. A route
   taken out leaves its number free (false), so the others keep theirs.
 - **Undo is the page's own,** of what was changed here, and ends with another voice.
@@ -101,20 +101,20 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 
 | Risk | Guard |
 |---|---|
-| a setting added on the Pi | `tests/host/editor-schema.sh` fails until the schema is made again |
-| JavaScript drifting from the Lua | `tests/make-vectors.sh`, written by `tools/editor-vectors.lua` from the Pi's modules |
-| a file read differently | the same files through both readers; `tests/lua/perfjson.lua` on the Pi's side |
-| the library and the measure of loudness | `tests/voicelibrary.test.mjs`: files and zips made there, a sine of known loudness, volumes that match |
-| the live page and the Pi's answers | `tests/matrix.test.mjs`, `tests/remote.test.mjs` with a small fake Pi; `tests/live-pi.mjs` with a real kernel in QEMU over USB MIDI (`tests/run-remote.sh`) |
-| the engine's code changing | the same sources, but **the built engine must be made again** (`releasing.md`) |
-| the help out of date | `help.html` is made from `docs/patch_editor.md`, and a test compares them |
+| a setting added on the Pi | [`tests/host/editor-schema.sh`](../tests/host/editor-schema.sh) fails until the schema is made again |
+| JavaScript drifting from the Lua | [`tests/make-vectors.sh`](../patch_editor/tests/make-vectors.sh), written by [`tools/editor-vectors.lua`](../tools/editor-vectors.lua) from the Pi's modules |
+| a file read differently | the same files through both readers; [`tests/lua/perfjson.lua`](../tests/lua/perfjson.lua) on the Pi's side |
+| the library and the measure of loudness | [`tests/voicelibrary.test.mjs`](../patch_editor/tests/voicelibrary.test.mjs): files and zips made there, a sine of known loudness, volumes that match |
+| the live page and the Pi's answers | [`tests/matrix.test.mjs`](../patch_editor/tests/matrix.test.mjs), [`tests/remote.test.mjs`](../patch_editor/tests/remote.test.mjs) with a small fake Pi; [`tests/live-pi.mjs`](../patch_editor/tests/live-pi.mjs) with a real kernel in QEMU over USB MIDI ([`tests/run-remote.sh`](../tests/run-remote.sh)) |
+| the engine's code changing | the same sources, but **the built engine must be made again** ([`releasing.md`](releasing.md)) |
+| the help out of date | [`help.html`](../patch_editor/site/help.html) is made from [`docs/patch_editor.md`](../docs/patch_editor.md), and a test compares them |
 
-Run them with `patch_editor/tests/run.sh` (Node 20 or later; the host LuaJIT for the
+Run them with [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) (Node 20 or later; the host LuaJIT for the
 vectors). Looks are checked by eye, in headless Chromium at 1440 and 393 px.
 
 ## The Pi's side
 
-`json.lua` reads and writes JSON; `perfjson.lua` turns a TG or a performance into the file
+[`json.lua`](../src/lua/json.lua) reads and writes JSON; [`perfjson.lua`](../src/lua/perfjson.lua) turns a TG or a performance into the file
 and back. Loading goes through `perffile.parse`, as a `performance.lua` does, so the checks,
 warnings and defaults are the same. The voice is always carried whole, never as a bank and
 number, which an editor could not resolve.

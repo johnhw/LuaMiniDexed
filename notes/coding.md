@@ -4,7 +4,7 @@ Written down from what most of the code already does (the review of 18 December
 2026 counted the patterns), so that new code, and old code when it is touched, is
 consistent. These are defaults, not laws: break one when the reason is better
 than the rule, and say why in a comment. The conventions scripts see (numbering,
-units, names of settable things) are in `design.md`, Conventions; they are not
+units, names of settable things) are in [`design.md`](design.md#conventions-scripts-side), Conventions; they are not
 repeated here.
 
 ## Lua (`src/lua/`, `examples/scripts/`, the data files)
@@ -103,13 +103,13 @@ repeated here.
   `config.on_change({ "section.a", "section.b" }, M.configure)`. `M.start(cfg)`
   is its boot step if it needs one. Applying a setting must also undo it: a
   setting taken away goes back to the default in the engine too.
-- A default lives only in `configschema.lua` (settings) or `perffile.lua` (TG
+- A default lives only in [`configschema.lua`](../src/lua/configschema.lua) (settings) or [`perffile.lua`](../src/lua/perffile.lua) (TG
   fields). Code does not repeat it: read `config.default(path)` or the schema
   row's range when it needs one.
 - **What a release's performances may have stays:** a TG setting's, effect parameter's or voice
   field's name, kind and default, and all of its range and choices. A save leaves out what is at its
   default, so another default changes what people saved. New things are free, and so is a
-  wider range. Not sure yet? `draft = true` in its row. `tools/released.lua` compares with the
+  wider range. Not sure yet? `draft = true` in its row. [`tools/released.lua`](../tools/released.lua) compares with the
   record of the releases (host test `released`), and says how to break the rule on purpose.
 
 ### Things scripts add
@@ -161,13 +161,13 @@ repeated here.
   offsets (voice fields by name: `patch`, `synth`), settings lines that are
   valid as written. Each returns `{ unload = fn }` if it leaves anything behind,
   and keeps its saved data in one table under its own name in the performance.
-- `tests/lua/examples.lua` loads them all.
+- [`tests/lua/examples.lua`](../tests/lua/examples.lua) loads them all.
 
 ## C++ (`src/`)
 
 C++ keeps Circle's style, since it sits beside Circle and Synth_Dexed and shares
 patches with them. Files taken whole from elsewhere (the plate reverb,
-`circle_stdlib_app.h`, mt32-pi's network code) keep their own style; a
+[`circle_stdlib_app.h`](../src/core/circle_stdlib_app.h), mt32-pi's network code) keep their own style; a
 change to one follows the code around it.
 
 ### Layout and names

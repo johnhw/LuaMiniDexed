@@ -1,8 +1,8 @@
 # Making a release
 
 A release is a tag on `main` and three zip files made from it by
-`tools/package-release.sh`. The script runs in WSL or Linux with the toolchains
-`notes/build.md` sets up. The kernels are built in a separate clone on the Linux
+[`tools/package-release.sh`](../tools/package-release.sh). The script runs in WSL or Linux with the toolchains
+[`notes/build.md`](build.md) sets up. The kernels are built in a separate clone on the Linux
 filesystem (default `~/build/MiniDexed`), as for hardware testing.
 
 ## 1. Before tagging
@@ -16,34 +16,34 @@ BRANCH below: now `main`):
    cd ~/build/MiniDexed-qemu && qemu/build.sh && qemu/make-sd.sh && tests/run-all.sh
    ```
    It must end with `ALL PASSED`.
-2. **The host tests:** `tests/host/run.sh`, run in the QEMU build clone. It must end
+2. **The host tests:** [`tests/host/run.sh`](../tests/host/run.sh), run in the QEMU build clone. It must end
    with none failed and none skipped (a skipped test did not run: the Synth_Dexed
    submodule is not checked out). Among them, the schema must be current
-   (`tools/schema.json`, which `ini2lua.py` reads), and nothing that performances may have
+   ([`tools/schema.json`](../tools/schema.json), which [`ini2lua.py`](../tools/ini2lua.py) reads), and nothing that performances may have
    is lost (`released`).
-3. **The real hardware** (`notes/testing.md` for the tools and the rules):
+3. **The real hardware** ([`notes/testing.md`](testing.md) for the tools and the rules):
    1. Put the kernel on the Pi with `tools/deploy.py try` (`kernel` if someone can
       power-cycle the Pi).
-   2. Run `tests/hw/run-hw.sh`. It puts the current in-kernel tests, the example scripts
+   2. Run [`tests/hw/run-hw.sh`](../tests/hw/run-hw.sh). It puts the current in-kernel tests, the example scripts
       and (for the run only) the tests' start-up performance on the card first, and puts
       the card's own settings and performance back after. Every test must match QEMU's,
-      except the ones the card's own files explain (listed in `testing.md`).
+      except the ones the card's own files explain (listed in [`testing.md`](testing.md)).
    3. **Boot time:** with the release's card, after a cold boot (power off and on, not a
       reset), the console's `boot` command gives the boot's marks; the time is that of the
       start-up performance applied (Pi 4, with the release's card files). Aim for about
       800-850 ms (0.80 s on 18 December 2026, 0.85 s on the 24th). **Over 1 s: stop the release** and find out
       what is slower (compare the marks with the last release's) before going on.
       `boot` does not see what comes before the Pi's clock starts (4.2 s of it):
-      `tests/hw/boottime.py` times it all, from the reset (5.0 s on 24 December 2026).
+      [`tests/hw/boottime.py`](../tests/hw/boottime.py) times it all, from the reset (5.0 s on 24 December 2026).
    4. Spot checks:
       - serial MIDI in;
       - a script loaded over SysEx;
       - panic and reset;
       - every performance loaded;
-      - the CPU load test (`tests/hw/load.sh`);
-      - **the per-voice cost:** `tests/hw/synthbench.lua` on the Pi 4 (the
+      - the CPU load test ([`tests/hw/load.sh`](../tests/hw/load.sh));
+      - **the per-voice cost:** [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) on the Pi 4 (the
         command is at its top) gives ns a note a block for the release's kernel. Run it
-        three times, and record the mean and the total hash in `performance.md`'s
+        three times, and record the mean and the total hash in [`performance.md`](performance.md)'s
         table, against the last release's kernel in the same session. It is the
         reference that the next release's synth must not get slower than (its rule).
 
@@ -57,22 +57,22 @@ BRANCH below: now `main`):
         menus, the console and the paging, and the monitor's sound were not checked,
         for want of a keyboard and speakers there.)
    **Every synth core**, in QEMU: `for c in dexed square sid sampler pad; do SYNTH_CORE=$c tests/run-core.sh; done`
-   (`src/cores/README.md`). None may say `FAILED`. A core that is a `draft` is promised nothing but this; one that is released
-   (no longer a draft) also needs, on the Pi, `chunkbench.lua`, `notelag.lua` and the notes under the CPU guard, and its voices heard.
+   ([`src/cores/README.md`](../src/cores/README.md)). None may say `FAILED`. A core that is a `draft` is promised nothing but this; one that is released
+   (no longer a draft) also needs, on the Pi, [`chunkbench.lua`](../tests/hw/chunkbench.lua), [`notelag.lua`](../tests/hw/notelag.lua) and the notes under the CPU guard, and its voices heard.
 4. **Every Pi model builds:** `tools/build-hw-all.sh ~/build/MiniDexed` (after syncing the
    clone). The QEMU suite builds only the Pi 3's kernel and the hardware pass the Pi 4's;
    the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).
-5. **The patch editor:** `patch_editor/tests/run.sh` must pass. The release ships the
-   committed `patch_editor/site`, so if the sound code (`src/audio`, `src/core`, the
+5. **The patch editor:** [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) must pass. The release ships the
+   committed [`patch_editor/site`](../patch_editor/site/), so if the sound code ([`src/audio`](../src/audio/), [`src/core`](../src/core/), the
    Synth_Dexed patches) or the settings' schema changed since its engine was built,
-   rebuild it first (`patch_editor/wasm/build.sh`; `tests/host/editor-schema.sh` checks
-   the schema) and commit the result. The tests also fail if `help.html` is older than
-   `docs/patch_editor.md`.
-6. **The docs:** `README.md` and `docs/` must describe what the release does. What is new
-   goes in `docs/changes.md`, with what to know when upgrading first; the README says what
+   rebuild it first ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh); [`tests/host/editor-schema.sh`](../tests/host/editor-schema.sh) checks
+   the schema) and commit the result. The tests also fail if [`help.html`](../patch_editor/site/help.html) is older than
+   [`docs/patch_editor.md`](../docs/patch_editor.md).
+6. **The docs:** [`README.md`](../README.md) and [`docs/`](../docs/) must describe what the release does. What is new
+   goes in [`docs/changes.md`](../docs/changes.md), with what to know when upgrading first; the README says what
    the whole thing does, for a newcomer.
 7. **The summary:** with the checks' results, a few sentences describing the changes
-   since the last release, in plain words (from `docs/changes.md`), ready for the
+   since the last release, in plain words (from [`docs/changes.md`](../docs/changes.md)), ready for the
    release's notes.
 
 ## 2. Merge and tag
@@ -86,7 +86,7 @@ git checkout BRANCH
 
 **The record of what performances may have:** before the last commit, `luajit tools/released.lua . --write
 VERSION` prints what is new since the last release (for the release notes) and adds it to
-`tests/host/released/record.lua`. Commit that. From then on none of it may go or change its meaning.
+[`tests/host/released/record.lua`](../tests/host/released/record.lua). Commit that. From then on none of it may go or change its meaning.
 
 **Version names:** `lua-MAJOR.MINOR`, e.g. `lua-1.0`; a release of fixes only adds
 `.PATCH`, e.g. `lua-1.4.1`. The prefix keeps them apart from the
@@ -109,9 +109,9 @@ The script must be run from the repository, with `main` checked out at the tag a
 clean working tree. With `-f` it packages whatever is checked out instead; the version
 name then gets the commit's hash, for test builds. It works in this order:
 
-1. **Sync:** copies the working tree into the build clone (`sync-to-build-clone.sh`).
+1. **Sync:** copies the working tree into the build clone ([`sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh)).
 2. **Version stamp:** nothing to do: the boot text shows `LuaMiniDexed` and, under it,
-   buildinfo's `stamp` (`tools/buildinfo.py`, run by every build): the tag, as the tree is
+   buildinfo's `stamp` ([`tools/buildinfo.py`](../tools/buildinfo.py), run by every build): the tag, as the tree is
    clean and at it. After the build the script checks that the stamp is the version.
 3. **Kernels:** builds them for every Pi model (`RPI=5 4 3 2 1`) in the clone, as
    `.github/workflows/build.yml` does. This takes about 20 minutes. With `-k` the
@@ -125,25 +125,25 @@ name then gets the commit's hash, for test builds. It works in this order:
    - `performance.lua` (First Light, as bank 1, performance 1), and `minidexed.lua`, also as
      `minidexed.last-good.lua`: the defaults with the release's settings in their places (the
      user, 21 and 24 December 2026):
-     - its hardware, from the board preset `hwconfig/luaminidexed.lua`: a DAC on I2S, a 16x2 LCD
+     - its hardware, from the board preset [`hwconfig/luaminidexed.lua`](../hwconfig/luaminidexed.lua): a DAC on I2S, a 16x2 LCD
        on an I2C backpack at 0x27, two encoders as in the README's pinout, and a Pi 4's TG
        preset, `16x32x2x48`. One image serves every model, so that is the preset's last line,
        `if platform.Model == 4 then ... end`;
-     - a new user's, from `stage-card.sh`: the network on (FTP and telnet off), always recording
+     - a new user's, from [`stage-card.sh`](../tools/stage-card.sh): the network on (FTP and telnet off), always recording
        the last 15 minutes, the LCD's MIDI activity mark;
      - the screen on, and with it the sound to HDMI (`sound.also_hdmi`). `config.txt` has
        `disable_overscan=1` (a whole 1080p screen), and no `hdmi_force_hotplug` (no framebuffer
        without a monitor);
    - the board presets in `boards/`;
-   - `tools/ini2lua.py` and `schema.json`, and `getsysex.sh`;
+   - [`tools/ini2lua.py`](../tools/ini2lua.py) and [`schema.json`](../tools/schema.json), and [`getsysex.sh`](../tools/getsysex.sh);
    - the Soundplantage performances, converted to Lua, and their PDFs;
    - the Wi-Fi firmware;
-   - our **template** `wpa_supplicant.conf` (`src/config/`; Wi-Fi waits until its `my-ssid` is
+   - our **template** `wpa_supplicant.conf` ([`src/config/`](../src/config/); Wi-Fi waits until its `my-ssid` is
      changed). Never use the one in `~/build/hw-cache`, which holds a real network's password;
    - `lua/library/` with the example scripts (the dashboard `hdmilayout` among them,
      for `screen.dashboard`), and `pictures/` (the logo, for `screen.splash`).
 
-   Voice banks are left out, as in CI: `getsysex.sh` fetches them. This is decided, for
+   Voice banks are left out, as in CI: [`getsysex.sh`](../tools/getsysex.sh) fetches them. This is decided, for
    licensing: they are Yamaha's factory cartridges, not licensed for redistribution. It
    costs nothing technically: banks load when first selected, the built-in ROM1A bank is
    bank 1 without them, and the bundled performances carry their own voices.
@@ -152,20 +152,20 @@ name then gets the commit's hash, for test builds. It works in this order:
    tree, so `BUILD` matches the kernels. After a kernel update, unedited copies give way
    to the new built-in modules.
 6. **SD card image:** makes a 7 GiB image (it fits any card sold as 8 GB) with one bootable
-   FAT32 partition at 1 MiB, 32 KB clusters (recordings are saved fast: `notes/recording.md`),
+   FAT32 partition at 1 MiB, 32 KB clusters (recordings are saved fast: [`notes/recording.md`](recording.md)),
    labelled `MINIDEXED` (`tools/make-image.sh -p`), holding the card files. It boots every Pi
    model.
-7. **Readme:** fills in `tools/release-readme.txt` with the version.
+7. **Readme:** fills in [`tools/release-readme.txt`](../tools/release-readme.txt) with the version.
 8. **Zips:** writes these to `OUT` (default `~/build/release/VERSION/`):
-   - `MiniDexed-VERSION-image.zip`: the image, `README.txt`, `docs/` (the user
-     documentation, `docs/*.md`), `lua-modules/` and `examples/`.
+   - `MiniDexed-VERSION-image.zip`: the image, `README.txt`, [`docs/`](../docs/) (the user
+     documentation, `docs/*.md`), `lua-modules/` and [`examples/`](../examples/).
    - `MiniDexed-VERSION-files.zip`: the card files under `sdcard/`, `README.txt`,
-     `docs/`, `lua-modules/`, `examples/` and `patch_editor/`. These are for updating a
+     [`docs/`](../docs/), `lua-modules/`, [`examples/`](../examples/) and [`patch_editor/`](../patch_editor/). These are for updating a
      card, or for formatting one yourself.
-   - `MiniDexed-VERSION-editor.zip`: the patch editor alone, `patch_editor/`: the
-     committed `patch_editor/site` (as `site/`), `serve.py` (opens it in the browser) and a
-     `README.txt` (`tools/editor-readme.txt`). Before the zips, the script checks that
-     `help.html` is up to date and the site's files are all there.
+   - `MiniDexed-VERSION-editor.zip`: the patch editor alone, [`patch_editor/`](../patch_editor/): the
+     committed [`patch_editor/site`](../patch_editor/site/) (as `site/`), [`serve.py`](../patch_editor/serve.py) (opens it in the browser) and a
+     `README.txt` ([`tools/editor-readme.txt`](../tools/editor-readme.txt)). Before the zips, the script checks that
+     [`help.html`](../patch_editor/site/help.html) is up to date and the site's files are all there.
    - `SHA256SUMS.txt`.
 
 ## 4. Check the package
@@ -182,4 +182,4 @@ name then gets the commit's hash, for test builds. It works in this order:
 
 1. Run `git push origin main VERSION`.
 2. Make a GitHub release from the tag, with the three zips and `SHA256SUMS.txt` attached and
-   the first section of `docs/changes.md` as its text.
+   the first section of [`docs/changes.md`](../docs/changes.md) as its text.

@@ -2,29 +2,29 @@
 
 How work is done here, and what has gone wrong before. Everything in the traps happened, most of it
 more than once, in December 2026. It adds to the other notes and does not repeat them: the index
-(`README.md`) says which to read for what you are changing.
+([`README.md`](README.md)) says which to read for what you are changing.
 
 ## Before the first edit
 
-1. Read `CLAUDE.md` if there is one, `coding.md`, and the index's row for your change.
-2. Find where the code runs. **Lua** (`src/lua/`) decides; **C++** makes sound and drives hardware;
-   a **synth core** (a folder in `src/cores/`) is reached only through `require "synthcore"` and
+1. Read `CLAUDE.md` if there is one, [`coding.md`](coding.md), and the index's row for your change.
+2. Find where the code runs. **Lua** ([`src/lua/`](../src/lua/)) decides; **C++** makes sound and drives hardware;
+   a **synth core** (a folder in [`src/cores/`](../src/cores/)) is reached only through `require "synthcore"` and
    `CToneGenerator`. If a user might want to change it, it belongs in Lua.
 3. Read the module's header, then its callers. The header is its documentation, and is kept true.
-4. Look in `open.md` and `design.md` (Decisions taken): it may be known, or decided.
+4. Look in [`open.md`](open.md) and [`design.md`](design.md#decisions-taken) (Decisions taken): it may be known, or decided.
 
 ## The rules
 
 - **Never push, and never publish a release.** The user does. Commit locally, often, each commit
   working.
-- **The real Pi must stay reachable.** Often nobody is there to power-cycle it. `testing.md` (Rules)
+- **The real Pi must stay reachable.** Often nobody is there to power-cycle it. [`testing.md`](testing.md#rules-so-that-the-pi-stays-reachable) (Rules)
   is binding: a new kernel goes on only by `tools/deploy.py try`, after it has booted in QEMU; never
   touch `wpa_supplicant.conf`, `firmware/`, `cmdline.txt` or the network settings.
 - **It is an instrument.** A fault may cost a feature, never the sound, a held note or the way back.
   Ask of each change what a player hears if it fails.
 - **A sound people have saved does not change.** Defaults, names and kinds in performance files are
-  promises once released (`coding.md`, Settings). A new behaviour is a new setting.
-- **Submodules change only by a diff** in `src/patches/`, with its reason in `upstream_patches.md`.
+  promises once released ([`coding.md`](coding.md#settings), Settings). A new behaviour is a new setting.
+- **Submodules change only by a diff** in [`src/patches/`](../src/patches/), with its reason in [`upstream_patches.md`](upstream_patches.md).
 - **Test what you touched, not everything.** The whole QEMU suite takes half an hour or more: for a
   release, or a change with wide effects. For a move, a comment or a note, say why no test is
   needed.
@@ -43,9 +43,9 @@ git diff, then git add PATHS, git commit
 ```
 
 - **To see it work,** not only pass: `qemu/run.sh -t 30`, the console's `lua CODE`,
-  `qemu/screenshot.sh` for the screen (show the user the picture after a change to it),
-  `tools/render/` for a sound without a Pi.
-- **On the Pi,** a Lua change needs no kernel: `tools/deploy.py lua FILE`, or `tools/live.py` for a
+  [`qemu/screenshot.sh`](../qemu/screenshot.sh) for the screen (show the user the picture after a change to it),
+  [`tools/render/`](../tools/render/) for a sound without a Pi.
+- **On the Pi,** a Lua change needs no kernel: `tools/deploy.py lua FILE`, or [`tools/live.py`](../tools/live.py) for a
   script. Remove the copy afterwards: it hides the built-in module of every later kernel that finds
   it edited.
 - **Prove a new test.** Put the fault back and see it fail. Many here passed on the broken code at
@@ -54,18 +54,18 @@ git diff, then git add PATHS, git commit
   the same commit.
 - **In a note, a file of ours is a link** ([`README.md`](README.md#keeping-them-neat), Keeping them neat):
   `tests/host/run.sh doclinks` finds broken ones.
-- **When the schema or settings change:** `tools/export-schema.sh`, and the frozen hashes of
+- **When the schema or settings change:** [`tools/export-schema.sh`](../tools/export-schema.sh), and the frozen hashes of
   `config` and `configlua` change with it, which is expected. Check that nothing else in them did.
 
 ## Traps
 
 ### "My change does nothing"
 
-- **The Lua is inside the kernel.** After an edit in `src/lua/` run `qemu/build.sh`;
-  `qemu/make-sd.sh` alone tests the old code. This is the commonest mistake of all. (`tests/lua/` is
-  on the card: there `make-sd.sh`, which `run-all.sh` does itself, is enough.)
+- **The Lua is inside the kernel.** After an edit in [`src/lua/`](../src/lua/) run [`qemu/build.sh`](../qemu/build.sh);
+  [`qemu/make-sd.sh`](../qemu/make-sd.sh) alone tests the old code. This is the commonest mistake of all. ([`tests/lua/`](../tests/lua/) is
+  on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.)
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
-- **The wrong tree was built.** `tools/build-hw-all.sh` syncs from the tree it is run from into the
+- **The wrong tree was built.** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) syncs from the tree it is run from into the
   clone it is given. Run from inside the clone it syncs nothing. Check the version in the boot log.
 - **The wrong image was sent.** `deploy.py kernel FILE` keeps FILE's own name on the card, so
   `new.img` arrives as a stray file and the old kernel boots. Name it `kernel8-rpi4.img`, in a
@@ -80,11 +80,11 @@ git diff, then git add PATHS, git commit
 
 - **A busy computer fails tests that watch the clock.** Don't build, fuzz or render while a suite
   runs. A failure in `debug`, `boot`, `watchdog`, `record`, `screen` or `screenfault`: run it alone
-  before looking for a cause (`open.md` has the list). One that also fails alone, or on the code
+  before looking for a cause ([`open.md`](open.md) has the list). One that also fails alone, or on the code
   from before, is real.
 - **"Flaky" is a guess until shown.** Twice it was a real bug: a panic applied out of order, and a
   freeze behind fuzz runs that "did not reach quit". Run it ten times, alone, on both versions.
-- **One clone, one job.** The suite, ad-hoc QEMU, `make-sd.sh`, builds and syncs share `qemu/out`
+- **One clone, one job.** The suite, ad-hoc QEMU, [`make-sd.sh`](../qemu/make-sd.sh), builds and syncs share `qemu/out`
   and the objects. Edit nothing in a clone while its suite runs. Use another clone.
 - **An old log looks like a new result.** `ALL PASSED` at the end of a log may be yesterday's. A
   suite is over when its process has ended with status 0.
@@ -117,21 +117,21 @@ git diff, then git add PATHS, git commit
   as a key.
 - **`sched.now()` is in microseconds.** `sched.after` takes milliseconds.
 - **Natives count from 1**, as users do. TG 0 is none: a test with it passes by doing nothing.
-- **No garbage per note** (`coding.md`, The hot paths), and no file work of more than a few ms in
-  one pass: notes wait for the main loop. `tests/hw/notelag.lua` measures it.
+- **No garbage per note** ([`coding.md`](coding.md#the-hot-paths), The hot paths), and no file work of more than a few ms in
+  one pass: notes wait for the main loop. [`tests/hw/notelag.lua`](../tests/hw/notelag.lua) measures it.
 - **`luajit -bl` needs `LUA_PATH`** to reach `LuaJIT/src/jit/`; `loadfile` is enough to check that a
   file parses.
 
 ### C++ and Circle
 
 - **A failed `assert`, a data abort or a panic stops the synth.** Everything from Lua, MIDI, a file
-  or a packet is checked before it is used (`coding.md`, The natives).
-- **A new native** is one row in `lua_support/luaapi.h`, which both sides read. A type and a
+  or a packet is checked before it is used ([`coding.md`](coding.md#the-natives-lua_support), The natives).
+- **A new native** is one row in [`lua_support/luaapi.h`](../src/lua_support/luaapi.h), which both sides read. A type and a
   function there cannot share a name; nor can a row lack its trailing backslash.
 - **Circle is not a C library:** its `CString::Format` lacks `%.*s` and more, `strdup` is not there,
   and Circle's own code has no `snprintf`.
 - **Large static arrays** count against `KERNEL_MAX_SIZE` (the build says what is left). Use the
-  heap, or the arena (`memory.md`).
+  heap, or the arena ([`memory.md`](memory.md)).
 - **`sound.chunk_size` counts both channels:** 256 is 128 frames, 2.7 ms at 48 kHz. Timings came out
   at half their cost because of it.
 - **Compile for the others.** A Pi 5 lacks some I2C calls and a Pi 1 and 2 are 32-bit
@@ -147,7 +147,7 @@ git diff, then git add PATHS, git commit
   the submodule and not yet in a diff is lost; a host test can do it as well. Regenerate the diff
   first.
 - **Order matters.** Circle's diffs go on in the order of their names, Synth_Dexed's in the order of
-  `SYNTH_DEXED_PATCHES` (`src/cores/dexed/core.mk`). A new one that touches the same file must come
+  `SYNTH_DEXED_PATCHES` ([`src/cores/dexed/core.mk`](../src/cores/dexed/core.mk)). A new one that touches the same file must come
   after. Check where its hunks landed: one meant for `disk_write` was once applied, with no
   complaint, inside `disk_read`.
 - **Diff in the right repository:** hostap is a submodule inside Circle, which is one inside
@@ -165,7 +165,7 @@ git diff, then git add PATHS, git commit
 
 ### WSL and a synced folder
 
-If the repository is on a Windows drive or in Dropbox (`build.md`, Where to build):
+If the repository is on a Windows drive or in Dropbox ([`build.md`](build.md#where-to-build), Where to build):
 
 - Edit and commit in a Linux clone, and fetch from it. There is no kernel, submodule or `luajit` in
   the Windows tree.
@@ -204,14 +204,14 @@ If the repository is on a Windows drive or in Dropbox (`build.md`, Where to buil
 - **The console echoes your command,** so a search for its output finds the command. Print the
   marker in two halves.
 - **Put back what you changed,** and compare it byte for byte. A test cut short leaves its settings
-  on the card, and `run-hw.sh` then refuses to start.
+  on the card, and [`run-hw.sh`](../tests/hw/run-hw.sh) then refuses to start.
 - Old files on the card (a test, an example, a module) explain most of the failures seen only there.
 
 ## Working with other agents
 
 - **Give each its own clone, branch and scratch folder.** Shared folders lost work.
 - Pass on the rules above that matter to it: read-only or not, no `pgrep -f`, no Pi, no push. The
-  briefs in `bug-hunt.md` and `code-review.md` have them.
+  briefs in [`bug-hunt.md`](bug-hunt.md) and [`code-review.md`](code-review.md) have them.
 - **A report is a claim.** Check the important findings against the code before acting on them, and
   run the merged result: clean merges have left a stray `end` behind.
 - Two fixing the same thing is common: compare the branches' files before merging.
@@ -223,6 +223,6 @@ If the repository is on a Windows drive or in Dropbox (`build.md`, Where to buil
 - **Say what was not tested,** and what could not be: QEMU has no Wi-Fi and no ears.
 - Correct your own earlier claims in plain words as soon as you know. Say whether a figure was
   measured or reckoned.
-- What only the user can judge (how it sounds, how it looks) goes in `open.md` for them.
+- What only the user can judge (how it sounds, how it looks) goes in [`open.md`](open.md) for them.
 - Plain English in the notes, the docs and to the user: short sentences, British spelling, no jargon
   the reader has not been given.

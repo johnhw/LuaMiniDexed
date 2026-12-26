@@ -1,7 +1,7 @@
 # What is open
 
 Everything unfinished, untried or undecided, in one place. Take an item out when it is
-done; the commit says how. How things came to be is in `history.md`.
+done; the commit says how. How things came to be is in [`history.md`](history.md).
 
 ## To judge by ear
 
@@ -10,7 +10,7 @@ done; the commit says how. How things came to be is in `history.md`.
 - **The new filters:** the drive and resonance mappings (`NL_*` in `PluginFx.cpp`), and
   whether the ladder's drive should keep the loudness (it now raises it). Oversampling only
   if the aliasing is objectionable.
-- **The morph waves**, on the Pi: the two-table ones, and the long ones (`waves.md` §2.7): whether 8 steps are enough, and how
+- **The morph waves**, on the Pi: the two-table ones, and the long ones ([`waves.md`](waves.md#27-long-morphs-up-to-8-tables-p1-the-place-among-them-p2-the-tables-parameter) §2.7): whether 8 steps are enough, and how
   the drives of `wsodd`, `wseven` and `wstilt` are spread.
 - **The overdrive**, on the Pi: chosen from samples made on the host, then in the editor.
 - **Oversampling:** 1x against 2x and 4x; and the feedback, kept a 48 kHz sample late so that
@@ -18,7 +18,7 @@ done; the commit says how. How things came to be is in `history.md`.
   feedback 7, if that is ever wanted).
 - **The waves' amount against velocity:** a straight line now, or a curve (one line to change).
 - **The SID core:** its 16 voices, on both chips (`RENDER=FILE.wav tests/host/sid/sid-test.sh` writes them); the 6581's filter without its distortion.
-- **The sampler core:** its 16 built-in voices, and soundfonts you know from elsewhere: their levels, the velocity's depth, the 0.4 of the attenuation (`tsf-level.diff`).
+- **The sampler core:** its 16 built-in voices, and soundfonts you know from elsewhere: their levels, the velocity's depth, the 0.4 of the attenuation ([`tsf-level.diff`](../src/patches/tsf-level.diff)).
   `RENDER=FILE.wav [FONT=FILE.sf2] tests/host/sampler/sampler-test.sh` writes a phrase of each voice.
 - **The pad core:** its 16 voices (`RENDER=FILE.wav tests/host/pad/pad-test.sh`): their levels, the formants of its choirs, how wide 40 cents
   sounds; and pads from samples of your own, with the pitch it finds in them.
@@ -39,7 +39,7 @@ done; the commit says how. How things came to be is in `history.md`.
 - **The library** (the TG menu's) with an LCD and an encoder: how it reads on two lines, and what a real
   collection is like to go through by hand.
 - **Encoders and the reset button,** and holding it, also at power on, to open a locked card.
-- **A crash, by ear** (`circle-sound-unstuck.diff`; QEMU has no sound DMA): it should go silent at
+- **A crash, by ear** ([`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff); QEMU has no sound DMA): it should go silent at
   once, on I2S, PWM and HDMI.
 - **MIDI in** over USB; RTP on a network that reorders packets; a DIN lead pulled with keys held
   (from a keyboard that sends active sensing the notes end within half a second).
@@ -47,15 +47,15 @@ done; the commit says how. How things came to be is in `history.md`.
   follows a made-up one (97 bpm: Start, the beat, Stop, and back to the internal tempo).
 - **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
   in a save or an FTP upload, an empty card reader, a write to one while the SD card is locked.
-- **USB errors on a Pi 4 or 5** (`circle-usb-xerrors.diff`). A port's power cut and back works on a
+- **USB errors on a Pi 4 or 5** ([`circle-usb-xerrors.diff`](../src/patches/circle-usb-xerrors.diff)). A port's power cut and back works on a
   Pi 4. A halted endpoint (a keyboard with a bad lead) and a transfer or command that hangs have
   met only a made-up controller (host test `xhci`), and a Pi 1 to 3's parts only QEMU.
-- **Errors hard to make:** the SD card's retries (`circle-emmc-retry.diff`), the Pi 5's I2C
+- **Errors hard to make:** the SD card's retries ([`circle-emmc-retry.diff`](../src/patches/circle-emmc-retry.diff)), the Pi 5's I2C
   limit, Wi-Fi's error paths.
 - **USB gadget mode** (`usb.gadget`: the Pi as a USB MIDI device) was never tried in this fork.
 - **`sdfast=1`** on .233: a card that failed at 50 MHz there could not be recovered with
   nobody at the Pi.
-- **The CPU guard on a hot or overloaded Pi.** Still to do with `load.sh`: a load past 90% of
+- **The CPU guard on a hot or overloaded Pi.** Still to do with [`load.sh`](../tests/hw/load.sh): a load past 90% of
   a chunk (notes taken away, none late, and back after 30 s, without flapping), and a Pi
   taken past 72 °C (it cools before 78 °C and the clock never drops).
 - **The patch editor's Phone layout** on a phone, and in Safari.
@@ -65,7 +65,7 @@ done; the commit says how. How things came to be is in `history.md`.
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
-- **Main-loop steps** of 10-25 ms remain, and notes wait for them (`performance.md` has what each costs): the card's writes, a performance parsed.
+- **Main-loop steps** of 10-25 ms remain, and notes wait for them ([`performance.md`](performance.md) has what each costs): the card's writes, a performance parsed.
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
@@ -87,7 +87,7 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## To measure on the Pi before changing
 
-- **The quick path takes a whole note or none** (`performance.md`): one operator on a wave
+- **The quick path takes a whole note or none** ([`performance.md`](performance.md)): one operator on a wave
   sends the note down the old path. The sines of such a note could go the quick way, the
   wave called in between.
 - Finished notes are retired only when Lua asks (ENGINE-10).
@@ -96,15 +96,15 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## To write
 
-- **A `README.md` in every folder** (`README.md` here, Keeping them neat). There are none yet in `src/` and its `audio`, `audio/dsp`, `config`,
-  `core`, `cores/square`, `lua/menu`, `lua_support`, `midi`, `net`, `patches`, `support`; `docs/`, `examples/`, `hwconfig/`, `patch_editor/`
-  (and its `site`, `tests`, `wasm`), `qemu/`, `tests/host/`, `tests/hw/`, `tests/lua/`, `tests/expected/`, `tools/render/`. `src/` first: the map of the whole. Then a line in the host test
+- **A `README.md` in every folder** ([`README.md`](README.md#keeping-them-neat) here, Keeping them neat). There are none yet in [`src/`](../src/) and its `audio`, `audio/dsp`, `config`,
+  `core`, `cores/square`, `lua/menu`, `lua_support`, `midi`, `net`, `patches`, `support`; [`docs/`](../docs/), [`examples/`](../examples/), [`hwconfig/`](../hwconfig/), [`patch_editor/`](../patch_editor/)
+  (and its `site`, `tests`, `wasm`), [`qemu/`](../qemu/), [`tests/host/`](../tests/host/), [`tests/hw/`](../tests/hw/), [`tests/lua/`](../tests/lua/), [`tests/expected/`](../tests/expected/), [`tools/render/`](../tools/render/). `src/` first: the map of the whole. Then a line in the host test
   `doclists` that finds a folder with none.
 
 ## Undecided
 
 - **An FTP upload whose client closes both connections without waiting for the reply** counts as
-  killed and is dropped (`docs/configuring.md`). FTP programs wait; a home-made script may not.
+  killed and is dropped ([`docs/configuring.md`](../docs/configuring.md)). FTP programs wait; a home-made script may not.
 - **A UDP sender that vanishes** with the network up, and never sent active sensing, leaves its
   notes on until a panic: nothing says that it has gone.
 - **A script's MIDI handler that fails** takes the script's other MIDI handlers, not the script.
@@ -127,11 +127,11 @@ done; the commit says how. How things came to be is in `history.md`.
 
 ## Ideas
 
-- **The editor keeps only what it knows.** The Pi's saves keep what is not understood (`kept.lua`); the
+- **The editor keeps only what it knows.** The Pi's saves keep what is not understood ([`kept.lua`](../src/lua/kept.lua)); the
   editor drops it from what it opens, with a warning: a newer version's settings, a script's waves.
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
 - **The editor:** playing key curves and scripts' algorithms.
-- **The live page** (`live.html`): the DX7's envelopes and algorithm drawn, as the editor has them; the
+- **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.
 - **The screen:** designs from REXPaint (`tools/rex2lua.py`: a `.xp` is gzip, an int32
   version, the layer count, then each layer's width, height, and cells by column: uint32
@@ -146,5 +146,5 @@ done; the commit says how. How things came to be is in `history.md`.
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W
   plugged in at power on (its issue 1042), a Komplete Kontrol A49 (discussion 1032), Arturia keyboards' chords on a Pi 1 to 3
   (Circle's issue 676: notes lost).
-- **Tidying that saves nothing by itself:** `menu.lua` split into modules (MENUS-21); the
+- **Tidying that saves nothing by itself:** [`menu.lua`](../src/lua/menu.lua) split into modules (MENUS-21); the
   stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).

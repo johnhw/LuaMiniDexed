@@ -2,7 +2,7 @@
 
 What a code review on this project is for, what it looks for, and how one is run. It is
 drawn from the reviews asked for in December 2026, so that "a code review, you know the
-drill" means the same thing to every agent. Read `coding.md` first: a review applies it.
+drill" means the same thing to every agent. Read [`coding.md`](coding.md) first: a review applies it.
 
 ## The purpose
 
@@ -48,7 +48,7 @@ it.
    forces a workaround on its callers should be fixed. Naming can still be changed freely
    while there are no outside users: break compatibility to get it right, and add a porting
    path only where users already have files.
-7. **The coding standard** (`coding.md`): layout, names, `nil, why` results,
+7. **The coding standard** ([`coding.md`](coding.md)): layout, names, `nil, why` results,
    `fault.call`, logging, settings, ownership, no garbage on hot paths. A review may
    propose additions to the standard where the same inconsistency keeps coming back, but
    should not be dogmatic.
@@ -88,7 +88,7 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    network and MIDI devices; the Lua runtime core; synth, MIDI and performance Lua; menus,
    keys and the PC keyboard; the HDMI screen Lua; the patch editor; tools, tests and docs.
    Give each area to a reviewer agent working in parallel.
-2. **Brief each reviewer** with this guide, `coding.md`, its files, and the findings of the
+2. **Brief each reviewer** with this guide, [`coding.md`](coding.md), its files, and the findings of the
    last round still open. Reviewers are read-only: they edit no repo file and run no QEMU
    suite. They may run host checks and host harnesses to confirm a bug.
 3. **The report.** Each reviewer writes a file (in the scratchpad) of findings ranked most
@@ -122,6 +122,6 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    behaviour: a frozen output that changes must be explained by the fix. Lua is LuaJIT
    (Lua 5.1): no `//` or bitwise operators; check each edited file with the host LuaJIT's
    `loadfile`.
-6. **Record it.** The worst findings and the user's decisions go in `history.md`, what is
-   left in `open.md`, and what the fixes changed in the subject's note and the docs. Expect
+6. **Record it.** The worst findings and the user's decisions go in [`history.md`](history.md), what is
+   left in [`open.md`](open.md), and what the fixes changed in the subject's note and the docs. Expect
    another round: reviews have usually been repeated until one turns up only small things.

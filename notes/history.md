@@ -16,10 +16,10 @@ Upstream is not followed: the changes are too wide to merge either way. Releases
 | 21-22 | **A bug hunt** overnight, then a run without the user: its fixes, kernels tried before they are installed (`deploy.py try`), game controllers, the DX7II's features, algorithms from Lua |
 | 22-23 | **Filters, morph waves, feedback loops; recording,** with MIDI, patches and USB drives |
 | 23 | **A code review of everything** (below); the editor's Phone layout |
-| 23-24 | **The quick path** for the DX7's algorithms: a third less time a note, the output the same (`performance.md`) |
-| 24 | **The overdrive; oversampling** of the TGs, 2 to 32 times (`oversampling.md`) |
-| 24 | **`boot.mode`:** the SD card locked for a whole boot (`readonly`), and `iron` for the stage (`design.md`) |
-| 24 | **C++ read against the Lua-first rule** (`design.md`, The split): mDNS, the display's set-up and two smaller things to Lua |
+| 23-24 | **The quick path** for the DX7's algorithms: a third less time a note, the output the same ([`performance.md`](performance.md)) |
+| 24 | **The overdrive; oversampling** of the TGs, 2 to 32 times ([`oversampling.md`](oversampling.md)) |
+| 24 | **`boot.mode`:** the SD card locked for a whole boot (`readonly`), and `iron` for the stage ([`design.md`](design.md)) |
+| 24 | **C++ read against the Lua-first rule** ([`design.md`](design.md#the-split), The split): mDNS, the display's set-up and two smaller things to Lua |
 | 24 | **A bug hunt of everything,** in a day: 13 reports (190 findings: by reading, on hosts' harnesses, in QEMU, on the Pi 4), then nine fixers in clones of their own, merged and tested as one. The worst: a client that hung up halted the Pi, as did a USB MIDI keyboard's first key; no display had been started since the morning. The Pi 4 then found what no other test could: a Wi-Fi lock that kept it off the network |
 
 ## The code review of 23 December 2026
@@ -37,7 +37,7 @@ agents in branches of their own (b06a773, 57a51c8). The reports are in
   modulation of the volume. The CPU guard's cap outlived a full reset. mki and opl clicked
   where a voice was struck again.
 - **Tests that hid things.** `test robust` had been compared with an empty file since the
-  15th. `qemu/build.sh` kept an old Circle when a patch changed.
+  15th. [`qemu/build.sh`](../qemu/build.sh) kept an old Circle when a patch changed.
 
 **The user's decisions:**
 - A System Reset puts the tuning back to the settings'. What a script sets with `config.set`
@@ -46,7 +46,7 @@ agents in branches of their own (b06a773, 57a51c8). The reports are in
 - FTP's `QUIT` closes and `SITE REBOOT` reboots. The guard on `wpa_supplicant.conf` is a plain
   check of the name, against reading it and renaming it.
 - A recording is saved in small steps always. A loop whose save failed waits with the take.
-- The menus' tree is a table (`layout.Menus`): a card's own copy of `menu/layout.lua` has to
+- The menus' tree is a table (`layout.Menus`): a card's own copy of [`menu/layout.lua`](../src/lua/menu/layout.lua) has to
   be made again.
 - The editor keeps eight TGs and carries the others unedited.
 - The host tests run in CI. The ini converter's output is frozen.

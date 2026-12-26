@@ -1,9 +1,9 @@
 # How this MiniDexed is built
 
 This is the design as it stands: what runs in C++, what runs in
-Lua, and why. The user's side is in `docs/`; how to build, test and release is in
-`build.md`, `testing.md` and `releasing.md`. The larger parts have notes of their own:
-`synth.md`, `waves.md`, `hdmi.md`, `recording.md`, `patch_editor.md`.
+Lua, and why. The user's side is in [`docs/`](../docs/); how to build, test and release is in
+[`build.md`](build.md), [`testing.md`](testing.md) and [`releasing.md`](releasing.md). The larger parts have notes of their own:
+[`synth.md`](synth.md), [`waves.md`](waves.md), [`hdmi.md`](hdmi.md), [`recording.md`](recording.md), [`patch_editor.md`](patch_editor.md).
 
 ## Goals
 
@@ -23,16 +23,16 @@ Lua, and why. The user's side is in `docs/`; how to build, test and release is i
 
 | Folder | What |
 |---|---|
-| `core/` | start-up (`main`, `kernel`), the synth (`minidexed`, `synthengine`: the TGs, the TG parameter table `tgparam.h`, the effects chain), the settings C++ needs at boot (`config`), the displays' drivers (`userinterface`: opened by `lua/display.lua`), control encoders |
-| `cores/` | the synth cores: how a TG sounds. `dexed`, the DX7's engine (its voices, natives and Lua modules, and the quick path `fm_fast.*`: `performance.md`), or another in its place (`src/cores/README.md`) |
-| `audio/` | a TG's queue of notes and controls (`tgevents.h`), the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device, the recorder and its WAV files, the event log |
-| `lua_support/` | the Lua engine (`luaengine`: modules, searchers, watchdog), executable memory for the JIT (`execmem`), the natives (`luaapi`, and by area `synthapi`, `sysapi`, `netapi`, `screenapi`, `recordapi`), in-kernel test natives (`luatest`) |
-| `midi/` | USB, serial and UDP MIDI devices, the MIDI 1.0 byte parser, the PC keyboard's key reports, MIDI thru, the panics |
-| `net/` | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, telnet console, syslog (mDNS is `lua/mdns.lua`) |
-| `support/` | `common.h`, tracing, GPIO and LEDs, the inflate decoder, SHA-1, boot marks, the boot-loop guard, whole-cluster file writes |
+| [`core/`](../src/core/) | start-up (`main`, `kernel`), the synth (`minidexed`, `synthengine`: the TGs, the TG parameter table [`tgparam.h`](../src/core/tgparam.h), the effects chain), the settings C++ needs at boot (`config`), the displays' drivers (`userinterface`: opened by [`lua/display.lua`](../src/lua/display.lua)), control encoders |
+| [`cores/`](../src/cores/) | the synth cores: how a TG sounds. `dexed`, the DX7's engine (its voices, natives and Lua modules, and the quick path `fm_fast.*`: [`performance.md`](performance.md)), or another in its place ([`src/cores/README.md`](../src/cores/README.md)) |
+| [`audio/`](../src/audio/) | a TG's queue of notes and controls ([`tgevents.h`](../src/audio/tgevents.h)), the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device, the recorder and its WAV files, the event log |
+| [`lua_support/`](../src/lua_support/) | the Lua engine (`luaengine`: modules, searchers, watchdog), executable memory for the JIT (`execmem`), the natives (`luaapi`, and by area `synthapi`, `sysapi`, `netapi`, `screenapi`, `recordapi`), in-kernel test natives (`luatest`) |
+| [`midi/`](../src/midi/) | USB, serial and UDP MIDI devices, the MIDI 1.0 byte parser, the PC keyboard's key reports, MIDI thru, the panics |
+| [`net/`](../src/net/) | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, telnet console, syslog (mDNS is [`lua/mdns.lua`](../src/lua/mdns.lua)) |
+| [`support/`](../src/support/) | [`common.h`](../src/support/common.h), tracing, GPIO and LEDs, the inflate decoder, SHA-1, boot marks, the boot-loop guard, whole-cluster file writes |
 
-`src/patches/` holds the changes applied to the submodules (LuaJIT, Synth_Dexed, Circle,
-circle-stdlib) at build time: `upstream_patches.md` lists them.
+[`src/patches/`](../src/patches/) holds the changes applied to the submodules (LuaJIT, Synth_Dexed, Circle,
+circle-stdlib) at build time: [`upstream_patches.md`](upstream_patches.md) lists them.
 
 What stays in C++ and why (Step 9's rule: only what is better in an interrupt handler,
 or for speed or concurrency, **and** has nothing a user would configure):
@@ -66,13 +66,13 @@ Built into the kernel (compressed, with each module's bytecode, loaded on `requi
 The card has no copies of them; one put in `SD:/lua/` is found first, so a user edits a
 module without a rebuild, and a card module that fails to load falls back to the built-in
 one. Copies of another build (`SD:/lua/BUILD`) are skipped if `SD:/lua/MANIFEST` shows
-them unedited, and used with a warning if edited (`notes/build.md`, Refreshing a Pi).
+them unedited, and used with a warning if edited ([`notes/build.md`](build.md#refreshing-a-pi-during-development), Refreshing a Pi).
 
-`src/lua/README.md` lists every module and what it does.
+[`src/lua/README.md`](../src/lua/README.md) lists every module and what it does.
 
 ### The natives
 
-C++ hands Lua function pointers (`CLuaAPI::Register`, `lua/native.lua`), called through
+C++ hands Lua function pointers (`CLuaAPI::Register`, [`lua/native.lua`](../src/lua/native.lua)), called through
 the FFI; there is no `dlopen`. They are small and generic: a TG parameter by number
 (`md_tg_param`, with its range table `md_tg_param_info`), a voice's bytes, an effect
 parameter, a curve slot, a GPIO pin, a file. Policy (what a CC does, what a menu shows,
@@ -83,7 +83,7 @@ what a file means) is Lua's.
 - One main loop on core 0. MIDI interrupts queue events; `main.tick()` drains the queue
   and runs its parts in turn (events, scheduled tasks, performance jobs, UI, menus,
   display, network, console). There is no C++ note fast path (decision below): note
-  latency is how long a pass takes (measured: `performance.md`).
+  latency is how long a pass takes (measured: [`performance.md`](performance.md)).
 - Slow work runs in steps that let the queue drain: performance load and save, listing
   banks, display writes (only changed characters, a few bytes a pass), SD writes in
   32 KB blocks, I2C transfers with a time limit.
@@ -115,22 +115,22 @@ what a file means) is Lua's.
   the network and the console carry over. The engine keeps its state through it, so
   `synth.boot` puts every TG setting back at its default before the start-up performance
   (which may not load).
-- **Memory is in two parts** (`memory.md`): large blocks (recordings, samples) have one of their own, and cannot take
+- **Memory is in two parts** ([`memory.md`](memory.md)): large blocks (recordings, samples) have one of their own, and cannot take
   from the rest. Lua's is capped below C++'s heap; a script that runs out is refused, its garbage is freed, and the
   synth goes on.
 - A file saved or uploaded takes the old one's place in one step (`f_replace`,
-  `upstream_patches.md`): a power cut leaves the old one or the new. A reboot asked for waits
+  [`upstream_patches.md`](upstream_patches.md)): a power cut leaves the old one or the new. A reboot asked for waits
   for the FTP server's write in progress.
 - The settings file that last ran is kept (`minidexed.last-good.lua`) and used if a new
   one cannot run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
 - What fails is quiet. A panic or a halt silences every sound output before anything else,
   and so does core 1 when core 0 hangs with its interrupts off (the DMA would play the last
-  5 ms round and round: `circle-sound-unstuck.diff`). A reboot on purpose fades the output
+  5 ms round and round: [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff)). A reboot on purpose fades the output
   out. A TG whose sound is no longer a number starts from silence alone
   (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees.
-- The boot-loop guard (`support/bootguard.h`): a halt restarts the Pi after 2 s, its message
+- The boot-loop guard ([`support/bootguard.h`](../src/support/bootguard.h)): a halt restarts the Pi after 2 s, its message
   kept in the boot record on the card. Boots that do not last 60 s are counted, and the next
-  is a safe one (`config.lua`): after 2 of them level 1, the last good settings; after 3
+  is a safe one ([`config.lua`](../src/lua/config.lua)): after 2 of them level 1, the last good settings; after 3
   level 2, those with the network and the HDMI screen off; after 4 level 3, every setting's
   default.
   - **Half a count:** a boot that ended with no reason written (a power cut), and a reboot on
@@ -147,10 +147,10 @@ what a file means) is Lua's.
     is cleared as it is locked.
 - A WLAN device that did not start is left as it is, and not started again until a reboot:
   Circle's driver halts if it is deleted then, or started twice.
-- The boot's mode (`boot.mode`, `support/bootmode.h`): in `readonly` and `iron` nothing
+- The boot's mode (`boot.mode`, [`support/bootmode.h`](../src/support/bootmode.h)): in `readonly` and `iron` nothing
   writes to the card. It is locked in Circle's card driver from the first line of `main()`,
   and opened once the settings say `normal`, so what must write early (the boot record)
-  waits for that. `card.lua` says why in words, for every file opened,
+  waits for that. [`card.lua`](../src/lua/card.lua) says why in words, for every file opened,
   made or removed through Lua.
   - **The way back is a request kept in RAM:** one page below Circle's coherent region, which
     nothing else uses, written out of the caches. A reset leaves RAM as it is; a power cut
@@ -180,37 +180,37 @@ what a file means) is Lua's.
 - Scripts are loaded from `SD:/lua/scripts/` at boot and over SysEx at runtime (off for the
   network by default). They run with full access to the Lua state, as the card already
   gives (decision 7).
-- `examples/scripts/` are tested by `tests/lua/examples.lua`.
+- [`examples/scripts/`](../examples/scripts/) are tested by [`tests/lua/examples.lua`](../tests/lua/examples.lua).
 
 ## Settings and performances
 
 - `SD:/minidexed.lua` holds the settings in sections; anything left out has its default.
-  The schema (`configschema.lua`: path, kind, default, comment) is the one source: the
-  defaults file `src/config/minidexed.lua`, validation, the menus and `tools/ini2lua.py`
-  (via JSON) all come from it. C++'s defaults in `config.h` are the fallback when Lua
-  fails, and `tests/host/config-defaults.sh` checks they agree.
+  The schema ([`configschema.lua`](../src/lua/configschema.lua): path, kind, default, comment) is the one source: the
+  defaults file [`src/config/minidexed.lua`](../src/config/minidexed.lua), validation, the menus and [`tools/ini2lua.py`](../tools/ini2lua.py)
+  (via JSON) all come from it. C++'s defaults in [`config.h`](../src/core/config.h) are the fallback when Lua
+  fails, and [`tests/host/config-defaults.sh`](../tests/host/config-defaults.sh) checks they agree.
 - Performances are Lua tables: `SD:/performance.lua` (the start-up one) and
   `SD:/performance/NNN_Bank/NNNNNN_Name.lua`. A TG or setting left out has its default.
   Scripts save their own data in a performance's `scripts` table
   (`performance.script_settings`, or the hooks). A save keeps what this Pi has no use for
   as the file had it: the TGs past its count, the data of scripts that aren't loaded, and
-  what is not understood (`kept.lua`): a newer version's setting, choice or effect, a value
+  what is not understood ([`kept.lua`](../src/lua/kept.lua)): a newer version's setting, choice or effect, a value
   past its range, a wave no script has defined, a voice or bank that cannot be used. It
   goes with its TG, or with its voice (undo, unison, checkpoints), and is written back
   until that very thing is set, or another voice loaded.
 - The data files run sandboxed, with an instruction limit.
-- The old ini files are not read; `tools/ini2lua.py` converts a card, carrying the old
+- The old ini files are not read; [`tools/ini2lua.py`](../tools/ini2lua.py) converts a card, carrying the old
   loader's rules (its output is frozen, from when it was checked against that loader setting
-  for setting: `tests/host/ini2lua.sh`). Only files Circle or the firmware read stay:
+  for setting: [`tests/host/ini2lua.sh`](../tests/host/ini2lua.sh)). Only files Circle or the firmware read stay:
   `config.txt`, `cmdline.txt`, `wpa_supplicant.conf`.
 
 ## Conventions (scripts' side)
 
-(How the code itself is written: `coding.md`.)
+(How the code itself is written: [`coding.md`](coding.md).)
 
 - Numbers count from 1 in Lua: TGs, channels (1–16), voices, banks, performances,
   operators. The natives convert to the engine's indexes.
-- One name and one unit for every settable thing: `targets.lua`'s names
+- One name and one unit for every settable thing: [`targets.lua`](../src/lua/targets.lua)'s names
   (`"tg3.cutoff"`, `"tg1.op2.level"`, `"sound.master_volume"`) in the units of the setting,
   used alike by CC maps, MIDI learn, actions, curves and modulation routes.
 - Setters return `true`, or `nil` and why. Values out of range are held to the range.
@@ -226,7 +226,7 @@ what a file means) is Lua's.
    bytecode, which is loaded instead of parsing the source (`LUA_BYTECODE=0` builds the
    sources only). The kernel limit is 6 MB (`KERNEL_MAX_SIZE`); the build prints what is left.
 3. **Testing:** QEMU (a Pi 3) for the suite; real hardware is a Pi 4.
-4. **Libraries:** an `lfs` shim and `inspect.lua` only.
+4. **Libraries:** an `lfs` shim and [`inspect.lua`](../src/lua/3rdparty/inspect.lua) only.
 5. **Main loop:** pure Lua, no C++ note fast path; slow work in steps.
 6. **No C++ note fallback:** it played notes untransformed (wrong, with a filter or tuning
    loaded); Lua is made robust instead.
@@ -234,7 +234,7 @@ what a file means) is Lua's.
 8. **Not planned:** a general audio graph, sample-accurate events (64-frame blocks, 1.3 ms,
    are below audible jitter), performance SysEx (PCED: no checkable source for the
    layout). (The display on HDMI and algorithms made in Lua were once here; both are
-   built: `hdmi.md`, `synth.md`.)
+   built: [`hdmi.md`](hdmi.md), [`synth.md`](synth.md).)
 
 9. **No Compute Module:** GPIO pins are 1 to 27 (0 and 1 are the HAT's own EEPROM bus; 0 is
    "none"). More pins only make a wrong number look right.
@@ -247,4 +247,4 @@ what a file means) is Lua's.
 
 ## Open problems
 
-In `open.md`, with everything else unfinished.
+In [`open.md`](open.md), with everything else unfinished.

@@ -3,8 +3,8 @@
 `engine.oversampling`: the TGs' sound made at 2, 4, 8, 16 or 32 times the audio rate and
 brought back down to it, one TG at a time, before the compressors, the mix and the effects.
 FM makes harmonics without end, and at 48 kHz those above 24 kHz fold back as tones that are
-not in the chord. In `Dexed` (`synth-dexed-oversample.diff`: `getSamplesOver`, `notesOver`)
-and the quick path (`src/audio/fm_fast.h`). Tests: `tests/host/oversample`, `test
+not in the chord. In `Dexed` ([`synth-dexed-oversample.diff`](../src/patches/synth-dexed-oversample.diff): `getSamplesOver`, `notesOver`)
+and the quick path (`src/audio/fm_fast.h`). Tests: [`tests/host/oversample`](../tests/host/oversample/), `test
 quicknotes`. (24 December 2026.)
 
 ## What runs at which rate
@@ -55,7 +55,7 @@ the design and, to the bit, the output of Laurent de Soras's HIIR).
 
 ## The quick path
 
-`fm_fast_loops.py` writes the loops for each N (the feedback's distance is in them); those
+[`fm_fast_loops.py`](../src/cores/dexed/fm_fast_loops.py) writes the loops for each N (the feedback's distance is in them); those
 without the feedback chains are shared. The runs are 128 samples long where 1x's are 64:
 
 | A step of (samples), at 8x on a Pi 4 | Cycles a note for each 64 samples |
@@ -71,11 +71,11 @@ fit a float exactly, and rounds apart). The kernels add 0.2 MB.
 
 ## What it does
 
-The harness is `tests/host/oversample` and `~/build/oversample` (not in the repository).
+The harness is [`tests/host/oversample`](../tests/host/oversample/) and `~/build/oversample` (not in the repository).
 
 - A bright high note (G6, a 3:1 modulator at 88): what is not a harmonic is 22 dB below them
   at 1x, 82 at 2x, 85 at 4x and 87 at 8x.
 - Against 32x, the 24 test voices' error to 18 kHz falls by 5-10 dB with each doubling.
 - Pitch within 0.0001 cents of 1x, envelopes within 0.1 dB, the feedback's harmonics to
   11 kHz within 0.2 dB. (Levels are 0.011 dB up: at 48 kHz the DC filter takes that off.)
-- The cost: `performance.md`.
+- The cost: [`performance.md`](performance.md).
