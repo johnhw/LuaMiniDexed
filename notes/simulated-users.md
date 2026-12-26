@@ -72,13 +72,14 @@ Some 5,000 users, in a day's work:
 
 All but the first are about people, and none was in a test beforehand: whoever writes the test knows what is meant.
 
-| Everything works at the next start | The first batch over several starts | Later, in a harder world |
+| Everything works at the next start | The first batch over several starts | The last, in a harder world |
 |---|---|---|
-| confused | 11 of 19 | 78 of 85 |
-| chaotic | 15 of 24 | 68 of 78 |
-| careful | 53 of 55 | 158 of 164; the other 6 had a locked card |
+| confused | 11 of 19 | 72 of 78 |
+| chaotic | 15 of 24 | 66 of 75 |
+| careful | 53 of 55 | 161 of 166 |
 
-Of the 17 confused and chaotic ones left in the later batch, 5 had a locked card, and 10 had moved a wire after it was tested or said yes to what did not work.
+Of the 20 left in the last batch, 7 had a locked card, and 9 had moved a wire after it was tested, or said yes to what did not work. The other
+four are chaotic ones who did the same in ways the count does not see. No careful, mild, leaving or confused user is among those four.
 
 ## Traps
 

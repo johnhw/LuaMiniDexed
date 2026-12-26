@@ -490,7 +490,9 @@ local function look()
 end
 
 local function watch_pins()
+  local found = #watching.knobs
   watching:step(pinguard.io.levels(), sched.now())
+  if #watching.knobs > found then take_knob() end       -- (at once: its next clicks count)
 end
 
 local function used_control() page_next = sched.now() + M.PauseMs * 1000 end

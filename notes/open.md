@@ -38,6 +38,9 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
   picture in the middle, and are all 128 columns there?
 - **The library** (the TG menu's) with an LCD and an encoder: how it reads on two lines, and what a real
   collection is like to go through by hand.
+- **The walkthrough** (`debug.walkthrough`) with real hands. Played over telnet on the Pi 4 it found a made-up knob on free pins (the Pi's own pulls
+  flipped them) and kept it, raised the volume and saved the settings. Not tried there: a real knob, button, LED or display, MIDI through the
+  socket, the green LED by eye. To judge: are the words clear on an LCD of two lines, and is it neither too quick nor too slow?
 - **`pinsafe` and `pinguard` on real faults.** On the Pi 4 what is right was found so (the DAC, the monitor, the Wi-Fi, pins that a board holds), a supply that
   dipped was told of, and an encoder's pin flooded with changes was switched off at once. Each wiring fault was tried on a made-up circuit only
   ([`tests/host/pinsafe`](../tests/host/pinsafe/)), and nothing on a Pi 5, whose pins are another chip's. To do with a breadboard:
