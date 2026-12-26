@@ -13,6 +13,10 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The delay in time with the tempo:** each side a note, straight, dotted or a triplet's (`delay.sync_left = "1/8d"`), at the performance's tempo or a MIDI clock's, whose jitter does not reach the echoes ([configuring.md](configuring.md#effects)).
 - **TGs of another performance:** Performance → Take TGs brings a TG's sound, or all of them, from another performance of the bank into TGs here, while the others play on ([configuring.md](configuring.md#performances)).
 - **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them, and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
+- **The patch editor:**
+  - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
+  - Match levels makes the TGs as loud as each other, by measuring them;
+  - Compare plays a voice as it was before your edits, at the same loudness ([The patch editor](patch_editor.md#the-library)).
 - **A smaller kernel,** by a fifth (1 MB): ARM's signal processing library, of which little was used, gave way to a few loops of our own. Mixing 32 TGs takes a little less time.
 - **Large collections of voice banks:** choosing a bank from the list on the screen, or opening the live page, could hold up the notes for seconds with a thousand banks.
 - **A save keeps what this version does not understand.** Load a performance made by a newer version, or without the script or the voice bank it needs, and it plays as well as it can. Saving it used to lose the rest. Now a save puts back what the file had: settings, choices and effects it does not know, values past their range, a script's waves, voices it cannot use, and the number of a bank that is not on the card. Anything you change yourself is saved as you set it. Undo, checkpoints and JSON exports keep it too, and so does storing a voice in a bank.

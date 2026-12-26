@@ -24,6 +24,8 @@
 </li></ul>
 <h3 id="a-tgs-tab">A TG's tab</h3>
 <ul><li>
+<strong>Library…</strong> finds a voice among your DX7 files (<a href="#the-library">The library</a>); <strong>Compare</strong> and <strong>Mark</strong> play the voice as it was (<a href="#levels-and-comparing">Levels</a>).
+</li><li>
 <strong>Import…</strong>, <strong>Export TG…</strong>, <strong>Export voice…</strong>, <strong>Unison</strong>, <strong>Copy</strong> and <strong>Paste</strong> (see <a href="#files">Files</a>, <a href="#unison">Unison</a> and <a href="#copy-and-paste">Copy and paste</a>).
 </li><li>
 <strong>Voice:</strong> the bank and voice picker, the name, the algorithm (with its diagram), feedback, transpose, oscillator sync and pitch modulation sensitivity. Algorithms 33-128 are the Pi's scripts' own: the editor keeps the number, but plays and draws them as algorithm 1.
@@ -49,6 +51,7 @@
 <p><strong>Layout</strong> in the header picks how a TG's tab is laid out. <strong>Standard</strong> puts the voice's groups over the operators (three by two), with the TG's groups (also three by two) beside them, or under them in a narrow window. <strong>Wide</strong>, for a wide screen, has two rows: the voice's groups with the TG's six beside them, all as tall as each other, then the six operators in one row. <strong>Phone</strong>, for a small touch screen, has one column and larger controls, and shows a TG a part at a time: the bar at the foot picks its voice, an operator (OP1 to OP6) or the TG's own settings. The tabs are 1 to 8, FX (the Performance tab) and ? (this help). <strong>Menu</strong>, at the top, has the rest: the sound and MIDI, the performance, the layout and theme, mute and solo, and the TG's Import, Export, Unison, Copy and Paste.</p>
 <p>Until you pick one, the editor picks it from the window each time it opens: Phone for a phone or a window as narrow, Wide where all of it fits (about 2400 pixels across), otherwise Standard. The browser keeps one you pick.</p>
 <h3 id="the-performance-tab">The Performance tab</h3>
+<p><strong>Match levels</strong> sets the TGs' volumes so that they are as loud as each other (<a href="#levels-and-comparing">Levels</a>).</p>
 <p>The performance's tempo, and the effects: <strong>Reverb</strong> (plate or Dattorro; Dattorro's own settings appear when it is chosen), <strong>Delay</strong>, <strong>Chorus</strong>, <strong>EQ</strong>, <strong>Stereo</strong> (the whole mix's width and position) and <strong>Compressor</strong> (on the whole mix, last; off until switched on; the same settings as each TG's), each with an <strong>On</strong> switch in its title.</p>
 <p>Each value means exactly what it means in a performance file on the Pi: the names, ranges and units are the same. Hover over a control to see what it does and its range. In bold at the top is its name on the Pi: the name a script, a CC, MIDI learn or a curve moves it by (<code>tg1.op3.level</code>, <code>reverb.size</code>; see Using Lua); at the foot, its OSC address (<code>/tg/1/op3/level</code>, <code>/param/reverb/size</code>). A few have none, such as a voice's name and the performance's own settings.</p>
 <h2 id="changing-values">Changing values</h2>
@@ -114,6 +117,20 @@ Z X C V B N M , . /            its white keys, from C</code></pre>
 <p>The picker at the top of a TG's Voice group chooses a bank, then a voice in it. The banks are the DX7's ROM and any you load (import a bank <code>.syx</code> on a TG's tab: it joins the list).</p>
 <p>Nothing is lost when you pick over it. The voice you replace is kept, listed after the bank's voices with the other kept voices, so you can pick it back. A kept voice that has the name of another shows as <code>NAME (edited)</code>. <strong>×</strong> next to the picker forgets the kept voice shown. A loaded bank has <strong>Remove</strong> at the end of the bank list.</p>
 <p>Performances work the same way. Picking another performance in the header, or importing one, keeps the one you had in the list. <strong>×</strong> forgets the one shown.</p>
+<h3 id="the-library">The library</h3>
+<p><strong>Library…</strong> on a TG's tab looks through any number of DX7 voices by name.</p>
+<ul><li>
+<strong>Add files…</strong> takes <code>.syx</code> files of any name (banks, single voices) and <code>.zip</code> files of them, folders and all. You can also drop them on the window. This browser keeps them for the next time; <strong>Remove</strong> takes one out.
+</li><li>
+Type part of a voice's name, or of its file's or folder's, in any order: <code>yamaha brass</code>. A sound that is there many times is listed once.
+</li><li>
+The up and down arrows, or a click, put each voice in the TG as you come to it, and play a note of it (<strong>Hear each</strong> off: only what you play yourself).
+</li><li>
+<strong>Use it</strong> (Enter) keeps the voice, and what it replaced is kept as above. <strong>Back</strong> (Esc) puts the TG's own voice back.
+</li></ul>
+<h2 id="levels-and-comparing">Levels and comparing</h2>
+<p><strong>Match levels</strong> on the Performance tab makes the TGs that play as loud as each other. Each is measured by itself, playing a few notes in its range, by the standard that broadcasters use (LUFS), which weighs how the ear hears highs and lows and takes a slow pad and a pluck as they seem. Then their volumes are set, as one step to undo. They come out as loud as they were on average, or as loud as the softest can go. A layer meant to be quieter needs its volume turned down again.</p>
+<p><strong>Compare</strong> on a TG's tab plays the voice as it was when it came to the TG (picked, imported or pasted), at a volume that makes it as loud as it is now, as the louder of two always seems the better. Press it again to go back, or just go on editing. <strong>Mark</strong> makes the voice as it is now the one to compare with.</p>
 <h2 id="unison">Unison</h2>
 <p><strong>Unison</strong> on a TG's tab makes every TG a copy of that one, detuned evenly between -7 and +7 cents in a random order: a thick, chorused layer from one voice. Undo puts the other TGs back, and the performance as it was is kept in the list.</p>
 <p>Each note's oscillators start at a random phase (the TG setting Phase, Random), so the copies chorus from the first note on. With Phase set to Sync on every TG, they start each note together, in phase: a harder attack, then the beating of the detune.</p>

@@ -40,6 +40,9 @@
 <link rel="modulepreload" href="js/ui/slider.js">
 <link rel="modulepreload" href="js/ui/tip.js">
 <link rel="modulepreload" href="js/ui/topidialog.js">
+<link rel="modulepreload" href="js/ui/librarydialog.js">
+<link rel="modulepreload" href="js/voicelibrary.js">
+<link rel="modulepreload" href="js/loudness.js">
 <link rel="modulepreload" href="js/util.js">
 <link rel="stylesheet" href="css/theme.css">
 <link rel="stylesheet" href="css/controls.css">
@@ -255,6 +258,15 @@
 	<div class="row"><button id="topiscript" title="A Lua script (.lua), loaded on the Pi at once">Send a script…</button></div>
 	<p id="topistatus" role="status"></p>
 	<div class="row buttons"><button id="topiclose">Close</button></div>
+</dialog>
+<dialog id="librarydialog" aria-labelledby="librarytitle">
+	<h2 id="librarytitle">Library</h2>
+	<div class="row"><input id="libraryfind" class="cellinput" type="search" placeholder="Part of a voice's name, or of its file's" aria-label="Find" spellcheck="false" autocomplete="off"><span id="libraryfound"></span></div>
+	<ul id="librarylist" role="listbox" tabindex="0" aria-label="Voices"></ul>
+	<div class="row"><label title="Each voice plays a note as you come to it"><input type="checkbox" id="libraryhear"> Hear each</label>
+		<span class="files"><select id="libraryfiles" class="pick" aria-label="Files"></select><button id="libraryforget" title="This file, with its voices, out of the library">Remove</button><button id="libraryadd" title="DX7 files (.syx: banks, single voices) and zips of them, into the library. This browser keeps them">Add files…</button></span></div>
+	<p id="librarystatus" role="status"></p>
+	<div class="row buttons"><button id="libraryback" title="The TG's own voice again (Esc)">Back</button><button id="libraryuse" title="This voice, in the TG (Enter)">Use it</button></div>
 </dialog>
 <script type="module" src="js/editor.js"></script>
 </body>

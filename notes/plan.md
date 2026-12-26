@@ -6,8 +6,6 @@ is deleted with the last. Each stage is usable by itself, with its own tests, do
 
 ## In order
 
-9. **The patch editor:** levels matched (loudness measured, volumes suggested), a voice compared with
-   what it was at the same level, the library's search, and zips.
 10. **The synth core chosen from a menu:** a restart into it, tried once before it is made the
    default. On the real Pi.
 

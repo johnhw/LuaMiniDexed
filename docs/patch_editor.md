@@ -62,6 +62,8 @@ playing keeps it awake.
 
 ### A TG's tab
 
+- **Library…** finds a voice among your DX7 files ([The library](#the-library)); **Compare** and
+  **Mark** play the voice as it was ([Levels](#levels-and-comparing)).
 - **Import…**, **Export TG…**, **Export voice…**, **Unison**, **Copy**
   and **Paste** (see [Files](#files), [Unison](#unison) and
   [Copy and paste](#copy-and-paste)).
@@ -116,6 +118,8 @@ Phone for a phone or a window as narrow, Wide where all of it fits (about
 2400 pixels across), otherwise Standard. The browser keeps one you pick.
 
 ### The Performance tab
+
+**Match levels** sets the TGs' volumes so that they are as loud as each other ([Levels](#levels-and-comparing)).
 
 The performance's tempo, and the effects: **Reverb** (plate or
 Dattorro; Dattorro's own settings appear when it is chosen), **Delay**,
@@ -257,6 +261,29 @@ loaded bank has **Remove** at the end of the bank list.
 Performances work the same way. Picking another performance in the header,
 or importing one, keeps the one you had in the list. **×** forgets the one
 shown.
+
+### The library
+
+**Library…** on a TG's tab looks through any number of DX7 voices by name.
+
+- **Add files…** takes `.syx` files of any name (banks, single voices) and `.zip` files of them, folders and
+  all. You can also drop them on the window. This browser keeps them for the next time; **Remove** takes one out.
+- Type part of a voice's name, or of its file's or folder's, in any order: `yamaha brass`. A
+  sound that is there many times is listed once.
+- The up and down arrows, or a click, put each voice in the TG as you come to it, and play a note of it (**Hear
+  each** off: only what you play yourself).
+- **Use it** (Enter) keeps the voice, and what it replaced is kept as above. **Back** (Esc) puts the TG's own voice back.
+
+## Levels and comparing
+
+**Match levels** on the Performance tab makes the TGs that play as loud as each other. Each is measured by itself,
+playing a few notes in its range, by the standard that broadcasters use (LUFS), which weighs how the ear hears highs and lows
+and takes a slow pad and a pluck as they seem. Then their volumes are set, as one step to undo. They come out
+as loud as they were on average, or as loud as the softest can go. A layer meant to be quieter needs its volume turned down again.
+
+**Compare** on a TG's tab plays the voice as it was when it came to the TG (picked, imported or pasted), at a volume that makes it
+as loud as it is now, as the louder of two always seems the better. Press it again to go back, or just go on editing. **Mark**
+makes the voice as it is now the one to compare with.
 
 ## Unison
 

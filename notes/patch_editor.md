@@ -73,6 +73,12 @@ replaces is kept and listed.
 - **Written again in JavaScript**, because the Pi does it in Lua: DX7 packing (`dx7.js`), the
   file's checks (`perffile.js`), routing and controllers (`midi.js`, `sound.js`), the waves'
   harmonics and slots (`waves.js`). Golden vectors from the Pi's own Lua test each.
+- **Loudness** (`js/loudness.js`) is measured by a third instance of the engine, on the page's own thread, in no time that is
+  heard: four notes of 1 s in the TG's range, BS.1770's filters, the loudest 0.4 s of each: 40 ms a measure. A TG's volume goes to a
+  new one by steps at its zero crossings, so a high note is played first; without it a measure was up to 6 dB out. A match
+  tries each volume again, up to six times, as the TG's compressor comes after it.
+- **The library** (`js/voicelibrary.js`) has every voice unpacked in memory and its files in IndexedDB, as local storage
+  holds 5 MB at most. Its rules are the Pi's (`src/lua/library.lua`), written again; sidecars are not read.
 - **Speed** (one thread of a 4 GHz i7-6700K, 16 voices a TG, every effect): 4 TGs at 17
   times real time on msfa and 8 on opl; 16 TGs at 4.9 and 2.8.
 
@@ -98,6 +104,7 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 | a setting added on the Pi | `tests/host/editor-schema.sh` fails until the schema is made again |
 | JavaScript drifting from the Lua | `tests/make-vectors.sh`, written by `tools/editor-vectors.lua` from the Pi's modules |
 | a file read differently | the same files through both readers; `tests/lua/perfjson.lua` on the Pi's side |
+| the library and the measure of loudness | `tests/voicelibrary.test.mjs`: files and zips made there, a sine of known loudness, volumes that match |
 | the live page and the Pi's answers | `tests/matrix.test.mjs`, `tests/remote.test.mjs` with a small fake Pi; `tests/live-pi.mjs` with a real kernel in QEMU over USB MIDI (`tests/run-remote.sh`) |
 | the engine's code changing | the same sources, but **the built engine must be made again** (`releasing.md`) |
 | the help out of date | `help.html` is made from `docs/patch_editor.md`, and a test compares them |

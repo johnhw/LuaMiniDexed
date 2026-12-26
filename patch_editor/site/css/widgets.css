@@ -41,3 +41,24 @@
 }
 .patch .forget:hover:not(:disabled), button.forget:hover:not(:disabled) { background: var(--slider-hover); }
 .patch .forget:disabled, button.forget:disabled { color: var(--ink-dim); opacity: 0.5; cursor: default; }
+
+/* The library of voices (js/ui/librarydialog.js) */
+#librarydialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 20px; width: min(560px, 94vw); box-sizing: border-box; }
+#librarydialog::backdrop { background: rgba(0, 0, 0, 0.35); }
+#librarydialog h2 { margin: 0 0 10px; font-size: 1.15em; }
+#librarydialog .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+#librarydialog .files { display: flex; gap: var(--gap); min-width: 0; }
+#librarydialog .buttons { justify-content: flex-end; margin: 0; }
+#libraryfind { flex: 1 1 200px; height: var(--slider-height); padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--slider-edit); color: var(--ink); font: inherit; }
+#libraryfound, #librarystatus { color: var(--ink-dim); }
+#librarystatus { min-height: 1.4em; margin: 0 0 6px; }
+#librarystatus.bad { color: var(--bad); }
+#libraryfiles { max-width: 190px; }
+#librarylist { list-style: none; margin: 0 0 10px; padding: 0; height: min(340px, 45vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+#librarylist:focus-visible { outline: 1.5px solid var(--focus); }
+#librarylist li { display: flex; gap: 12px; padding: 3px 8px; cursor: pointer; }
+#librarylist li b { flex: 0 0 12ch; white-space: pre; overflow: hidden; }
+#librarylist li span { color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#librarylist li:hover { background: var(--slider-hover); }
+#librarylist li[aria-selected="true"] { background: var(--slider-fill); }
+.tgbar button.lit { background: var(--slider-fill); font-weight: 700; }

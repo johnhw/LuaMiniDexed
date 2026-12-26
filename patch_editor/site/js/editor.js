@@ -51,7 +51,9 @@ import { endRun, slider } from './ui/slider.js';
 import { piProtocol } from './topi.js';
 import { midiHeader } from './ui/midiheader.js';
 import { piDialog } from './ui/topidialog.js';
-import { clamp, coalesce, plain, prefs } from './util.js';
+import { libraryDialog } from './ui/librarydialog.js';
+import { createMeter } from './loudness.js';
+import { clamp, coalesce, equal, plain, prefs } from './util.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
 const StoreVersion = 1;
@@ -139,9 +141,12 @@ mark('ready');
 const audio = startAudio({ tgs: TGs });
 mark('audio');
 const sound = createSound({ schema, core, engine, call: audio.call, tgs: TGs });
+// What plays: the edit, but for a TG compared with its voice as it was (compare, below)
+const compared = new Map();		// TG -> { voice_data, volume }
+const playing = () => (compared.size ? { ...state.root, tg: state.root.tg.map((tg, t) => ({ ...tg, ...compared.get(t) })) } : state.root);
 sound.sync(state.root);
 {
-	state.watch('*', coalesce(() => sound.sync(state.root), queueMicrotask));
+	state.watch('*', coalesce(() => sound.sync(playing()), queueMicrotask));
 	const button = document.getElementById('sound');
 	let failed = false;		// (no sound at all: the button says why, and stays so)
 	const shown = () => {
@@ -237,8 +242,9 @@ function pickPerf(value, label) {
 // ---- a TG: import, export (on its tab)
 
 async function importTG(t) {
-	const picked = await pickFile('.json,.syx,application/json');
+	const picked = await pickFile('.json,.syx,.zip,application/json');
 	if (!picked) return;
+	if (/\.zip$/i.test(picked.name)) return library.add([picked], t);	// (its voices: into the library)
 	const root = `tg.${t}`;
 	if (!isJSON(picked.bytes)) {
 		let got;
@@ -258,6 +264,69 @@ async function importTG(t) {
 	setTree(state, root, tg);
 	state.end();
 }
+// the library of voices (ui/librarydialog.js)
+const library = libraryDialog({ state, sound, voices: core.voices,
+	keep: voice => kept.keep(voice, voice?.name, banks.voices()) });
+
+// ---- how loud: the TGs' volumes matched, a voice compared with what it was
+
+let meter = null;			// (loudness.js's: an engine of its own, started when it is first wanted)
+const measured = () => (meter ??= createMeter({ createEngine, schema, core, engine }));
+
+// The volumes that make the TGs that play alike, set as one step
+async function matchLevels(button) {
+	const on = state.root.tg.map((tg, t) => t).filter(t => state.get(`tg.${t}.channel`) !== 'off');
+	if (on.length < 2) return say('Match levels: two TGs that play, at least');
+	button.disabled = true;
+	try {
+		const m = await measured();
+		const got = await m.match(on.map(t => plain(state.get(`tg.${t}`))), (done, of) => say(`Measuring… ${Math.round(100 * done / of)}%`));
+		const moved = on.flatMap((t, i) => (got[i] && got[i].volume !== got[i].was ? [[t, got[i]]] : []));
+		state.begin('match levels');
+		for (const [t, { volume }] of moved) state.set(`tg.${t}.volume`, volume);
+		state.end();
+		say(moved.length ? `Volumes: ${moved.map(([t, g]) => `TG ${t + 1} ${g.was} → ${g.volume}`).join(', ')}` : 'The TGs are as loud as each other');
+	} catch (e) { say(`Not measured: ${e.message}`); }
+	button.disabled = false;
+}
+
+// A TG's voice as it was when it came (picked, imported, pasted, with a performance), or was marked
+const asItWas = state.root.tg.map(tg => plain(tg.voice_data));
+let lastStep = state.history().at(-1);
+state.watch('#history', () => {
+	const step = state.history().at(-1);
+	if (step === lastStep) return;
+	lastStep = step;
+	if (!/^(voice|import|paste|performance|unison): /.test(step?.label ?? '')) return;
+	const came = new Set(step.changes.flatMap(c => /^tg\.(\d+)\.voice_data(\.|$)/.exec(c.path)?.[1] ?? []));
+	for (const t of came) asItWas[t] = plain(state.get(`tg.${t}.voice_data`));
+});
+const compareButtons = new Map();
+function stopComparing(t) {
+	if (!compared.delete(t)) return;
+	compareButtons.get(t)?.classList.remove('lit');
+	sound.sync(playing());
+}
+// The TG plays its voice as it was, at a volume that makes it as loud as it is now; and back
+async function compare(t) {
+	if (compared.has(t)) { stopComparing(t); return say(`TG ${t + 1}: its voice as it is now`); }
+	const tg = plain(state.get(`tg.${t}`)), voice = asItWas[t];
+	if (!voice || equal(voice, tg.voice_data)) return say(`TG ${t + 1}: its voice is as it was`);
+	say('Measuring…');
+	const m = await measured();
+	const lufs = m.tg(tg);
+	const volume = Number.isFinite(lufs) ? m.volume({ ...tg, voice_data: voice }, lufs).volume : tg.volume;
+	compared.set(t, { voice_data: voice, volume });
+	compareButtons.get(t)?.classList.add('lit');
+	sound.sync(playing());
+	say(`TG ${t + 1}: its voice as it was, as loud as it is now. Press Compare again, or change it, to go back`);
+}
+state.watch('*', (v, path) => {
+	const t = /^tg\.(\d+)\./.exec(path)?.[1];
+	if (path === '' || path === 'tg') for (const k of [...compared.keys()]) stopComparing(k);
+	else if (t !== undefined) stopComparing(+t);
+});
+
 // unison: every TG a copy of this one, detuned evenly across the range in
 // a random order (the performance before is kept, and it is one undo step:
 // nothing is lost, so it does not ask)
@@ -324,7 +393,16 @@ function tgBar(t) {
 		return b;
 	};
 	const name = () => state.get(`tg.${t}.voice_data.name`) ?? 'voice';
+	const comparing = button('Compare', 'Hear the voice as it was when it came to this TG (or was marked), as loud as it is now, and back', () => compare(t));
+	compareButtons.set(t, comparing);
 	bar.append(title,
+		button('Library…', 'Find a voice by name among your DX7 files and zips of them, and hear each as you come to it', () => library.open(t)),
+		comparing,
+		button('Mark', 'Compare with the voice as it is now, from here on', () => {
+			stopComparing(t);
+			asItWas[t] = plain(state.get(`tg.${t}.voice_data`));
+			say(`TG ${t + 1}: Compare has the voice as it is now`);
+		}),
 		button('Import…', 'A TG file (JSON): its settings and voice, in place of this TG\'s; or a DX7 file (.syx): a voice, into this TG, or a bank, into the bank list', () => importTG(t)),
 		button('Export TG…', 'This TG\'s settings and voice, as a TG file (JSON)', () =>
 			saveFile('tg', state.get(`tg.${t}`), `${name()} (TG ${t + 1})`)),
@@ -517,7 +595,17 @@ for (let t = 0; t < TGs; t++) {
 		return wrap;
 	}, '', top, name);
 }
-addTab('perf', () => renderTab(layout.performance, schema, state, {}), 'perf', layout.performance.title);
+addTab('perf', () => {
+	const wrap = document.createElement('section'), bar = document.createElement('div');
+	wrap.className = 'tabwrap';
+	bar.className = 'tgbar';
+	const match = Object.assign(document.createElement('button'), { textContent: 'Match levels',
+		title: 'The TGs\' volumes set so that each is as loud as the others: each is measured, playing a few notes in its range (Undo puts them back)' });
+	match.addEventListener('click', () => matchLevels(match));
+	bar.append(match);
+	wrap.append(bar, renderTab(layout.performance, schema, state, {}));
+	return wrap;
+}, 'perf', layout.performance.title);
 // Help: help.html, made from docs/patch_editor.md (tools/md2html.py)
 addTab('help', () => {
 	const article = document.createElement('article');
@@ -647,4 +735,4 @@ for (const [key, first] of [['theme', pagePrefs.theme], ['layout', pagePrefs.lay
 	});
 }
 refresh();
-window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn };
+window.editor = { state, schema, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn, library, compared, measured };
