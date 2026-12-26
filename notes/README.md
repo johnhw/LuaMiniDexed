@@ -3,7 +3,7 @@
 For people, and agents, working on this MiniDexed. Users want [`docs/`](../docs/) and the top-level
 [`README.md`](../README.md).
 
-- **New here?** [`philosophy.md`](philosophy.md), then [`design.md`](design.md), [`coding.md`](coding.md) and [`build.md`](build.md).
+- **New here?** [`philosophy.md`](philosophy.md), then [`architecture.md`](architecture.md) (the whole, drawn), [`design.md`](design.md), [`coding.md`](coding.md) and [`build.md`](build.md).
 - **An agent?** [`agents.md`](agents.md) first: how work is done here, and the traps others fell into.
 - **About to change something?** The table below: what to read, and what to run after.
 - **Looking for something to do?** [`open.md`](open.md).
@@ -42,6 +42,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | Note | What |
 |---|---|
 | [`philosophy.md`](philosophy.md) | what the project values, and why: for deciding what no rule covers |
+| [`architecture.md`](architecture.md) | diagrams: the parts and what goes between them, and the way of a note |
 | [`design.md`](design.md) | the whole: the C++/Lua split, the main loop, robustness, scripts, settings, decisions |
 | [`divorce.md`](divorce.md) | the synth core apart from the rest: what was found, the partition, decisions (how a core is written: [`src/cores/README.md`](../src/cores/README.md)) |
 | [`core-spec.md`](core-spec.md) | a synth core described by one file of data (all four are), so that cores and the host upgrade apart; what other plugin formats teach; what may never change. Long: section 4 is the interface, 6 the record, 9 what was tried |
@@ -107,3 +108,4 @@ Read the row's notes before the first edit. The tests are the least to run, by t
   [`design.md`](design.md), or [`design.md`](design.md#robustness) (Robustness) for a section. Not in a
   heading, a command to type or a code block, nor for a file on the SD card. The host test
   `doclinks` finds the broken ones.
+- **The diagrams in [`architecture.md`](architecture.md)** change in the same commit as the parts they name.

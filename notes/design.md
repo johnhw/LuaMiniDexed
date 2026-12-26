@@ -1,7 +1,7 @@
 # How this MiniDexed is built
 
 This is the design as it stands: what runs in C++, what runs in
-Lua, and why. The user's side is in [`docs/`](../docs/); how to build, test and release is in
+Lua, and why. [`architecture.md`](architecture.md) has it drawn. The user's side is in [`docs/`](../docs/); how to build, test and release is in
 [`build.md`](build.md), [`testing.md`](testing.md) and [`releasing.md`](releasing.md). The larger parts have notes of their own:
 [`synth.md`](synth.md), [`waves.md`](waves.md), [`hdmi.md`](hdmi.md), [`recording.md`](recording.md), [`patch_editor.md`](patch_editor.md).
 

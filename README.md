@@ -211,7 +211,7 @@ Your `.syx` banks work as they are, and whole collections, zips too, go in `syse
 
 ## Building and testing
 
-See [notes/build.md](notes/build.md) to build it, and [tests/README.md](tests/README.md) and [notes/testing.md](notes/testing.md) for the tests, in an emulator and on a real Pi.
+See [notes/build.md](notes/build.md) to build it, and [tests/README.md](tests/README.md) and [notes/testing.md](notes/testing.md) for the tests, in an emulator and on a real Pi. [notes/architecture.md](notes/architecture.md) has diagrams of how it fits together.
 
 ## Acknowledgements
 
