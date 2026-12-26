@@ -154,6 +154,7 @@ local function apply(why)
   local want = least(heatcap, loadcap, slowcap)
   if want == cap then return end
   local s = last
+  native.md_box_add("guard", want or full, s.temperature or 0)
   if want then
     native.md_voices_set(want)
     log.warn("%s (%d C, %d MHz): at most %d notes per TG, not %d",

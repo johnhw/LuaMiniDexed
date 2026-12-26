@@ -16,6 +16,8 @@ typedef uint8_t u8;
 typedef uint32_t u32;
 typedef uint64_t u64;
 typedef uintptr_t uintptr;
+typedef int32_t s32;
+typedef uint16_t u16;
 
 #define PACKED		__attribute__ ((packed))
 #define ALIGN(n)	__attribute__ ((aligned (n)))
@@ -54,12 +56,15 @@ struct CGPIOPin
 };
 
 #define HZ	100
+#define CLOCKHZ	1000000
+extern void (*g_pLogWriteHook) (const char *pText, unsigned nLength);
 extern unsigned g_nClock;		// us
 struct CTimer
 {
 	static CTimer *Get (void) { return 0; }
 	unsigned GetTicks (void) { return 0; }
 	static unsigned GetClockTicks (void) { return g_nClock; }
+	static u64 GetClockTicks64 (void) { return g_nClock; }
 	static void SimpleMsDelay (unsigned) {}
 };
 struct CScheduler
@@ -84,7 +89,9 @@ inline void DataSyncBarrier (void) {}
 inline void CleanAndInvalidateDataCacheRange (uintptr, size_t) {}
 
 // The page of RAM a reset leaves
+#ifndef PAGE_SIZE			// (a 64-bit Pi's is 64 KB)
 #define PAGE_SIZE	4096
+#endif
 extern u8 g_Page[PAGE_SIZE];
 #define MEM_COHERENT_REGION	((uintptr) g_Page + PAGE_SIZE)
 

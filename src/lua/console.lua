@@ -44,6 +44,7 @@ local scripts = require "scripts"
 local synth = require "synth"
 local config = require "config"
 local cpuguard = require "cpuguard"
+local blackbox = require "blackbox"
 local datafile = require "datafile"
 local fault = require "fault"
 local logging = require "logging"
@@ -315,6 +316,11 @@ commands.stats = { function()
       collectgarbage("count"), native.md_heap_free(), native.md_audio_chunk_max(0))
   log("audio: %d chunks filled with silence (late), %d dropped (early)",
       native.md_audio_underruns(), native.md_audio_dropped())
+  local t = blackbox.chunk_times()
+  if t.count > 0 then
+    log("audio: half the chunks took under %d%% of their time, 99%% under %d%%, 99.9%% under %d%%; %d more than all of it",
+        t.p50, t.p99, t.p999, t.late)
+  end
   local g = cpuguard.state()
   local why = {}
   if g.hot then why[#why + 1] = "warm" end
@@ -361,6 +367,17 @@ commands.faults = { function()
   log("faults: events failed %d", events.failed)
   for _, line in ipairs(fault.summary()) do log("faults: %s", line) end
 end, "", "errors caught in the built-in code, by place (fault.lua)" }
+
+commands.blackbox = { function(args)
+  local last = args[1] == "last"
+  if args[1] and not last then return nil, "blackbox [last]" end
+  if last and not blackbox.last_end() then
+    return nil, "nothing is left of the last boot (a power cut)"
+  end
+  -- (this boot's log is in the log already)
+  local text = last and blackbox.text(true) or blackbox.text():match("^(.-)\n\n")
+  for line in text:gmatch("[^\n]+") do log("%s", line) end
+end, "[last]", "what went wrong lately; last: before the last boot ended, with the end of its log (blackbox.lua)" }
 
 commands.sched = { function()
   local now = sched.now()

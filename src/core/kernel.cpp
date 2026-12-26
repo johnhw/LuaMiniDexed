@@ -20,6 +20,7 @@
 #include "kernel.h"
 #include "arena.h"
 #include "bootguard.h"
+#include "blackbox.h"
 #include "bootmode.h"
 #include "bootmark.h"
 #include "luaapi.h"
@@ -45,6 +46,7 @@ static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua a
 static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2), whatever Lua asks
 static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
 static const unsigned MinHardwareWatchdogS = 5;		// (USB's start alone holds the main loop up to 2 s)
+static const unsigned SlowPassMicros = 50000;		// a pass of the main loop the black box keeps (notes wait for it)
 static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
 static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
 
@@ -330,6 +332,7 @@ void CKernel::StartWatchdog (void)
 void CKernel::Reset (bool bSafe)
 {
 	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");
+	CBlackBox::Add (CBlackBox::KindReset, bSafe);
 	KickHardwareWatchdog ();	// the Lua start may take the boot's 10 s
 
 #ifndef LEAVE_QEMU_ON_HALT
@@ -481,6 +484,7 @@ void CKernel::Run (void)
 
 	m_nStableStart = CTimer::GetClockTicks ();
 	unsigned nPassStart = m_nStableStart;
+	unsigned nLuaTime = 0;			// Lua's part of the last pass
 	while (42 == 42)
 	{
 		unsigned nNow = CTimer::GetClockTicks ();
@@ -488,6 +492,10 @@ void CKernel::Run (void)
 		nPassStart = nNow;
 		m_LoopStats.passes++;
 		if (nPass > m_LoopStats.pass_worst) m_LoopStats.pass_worst = nPass;
+		if (nPass >= SlowPassMicros)
+		{
+			CBlackBox::Add (CBlackBox::KindSlowPass, (s32) nPass, (s32) nLuaTime);
+		}
 
 		CheckAudio (nNow);
 		if (   m_nHardwareWatchdogS != 0
@@ -520,6 +528,7 @@ void CKernel::Run (void)
 		m_Lua.Tick ();
 		nTime = CTimer::GetClockTicks () - nStart;
 		if (nTime > m_LoopStats.lua_worst) m_LoopStats.lua_worst = nTime;
+		nLuaTime = nTime;
 		if (m_Lua.HasStopped () && !m_bLuaFailed)
 		{
 			CFaultLED::SetState (CFaultLED::StateFailed);	// until the reset
@@ -608,6 +617,7 @@ void CKernel::CheckAudio (unsigned nNow)
 	if (!m_bAudioStopped && nNow - m_nAudioTicks >= AudioStallMicros)
 	{
 		m_bAudioStopped = true;
+		CBlackBox::Add (CBlackBox::KindAudioStopped);
 		LOGERR ("The audio stopped (no chunk for %u s)%s", AudioStallMicros / 1000000,
 			m_nHardwareWatchdogS != 0 ? ": restarting" : "");
 		if (m_nHardwareWatchdogS != 0)

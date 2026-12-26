@@ -44,6 +44,7 @@ edit).
 | [`fault`](fault.lua) | Errors in the built-in code, logged, never fatal |
 | [`filelist`](filelist.lua) | The files of a kind in a folder of the card, for a synth core |
 | [`cpuguard`](cpuguard.lua) | Gives up voices before the audio would break up |
+| [`blackbox`](blackbox.lua) **S** | What went wrong lately, what came before a crash (to the card), and late sound said |
 | [`checkpoint`](checkpoint.lua) | The whole configuration as data, to keep and restore |
 | [`console`](console.lua) | A command console on the debug UART |
 | [`logging`](logging.lua) | The log level |

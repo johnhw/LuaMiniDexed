@@ -128,6 +128,13 @@ what a file means) is Lua's.
   5 ms round and round: [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff)). A reboot on purpose fades the output
   out. A TG whose sound is no longer a number starts from silence alone
   (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees.
+- **What came before a crash is kept** ([`support/blackbox.h`](../src/support/blackbox.h), [`blackbox.lua`](../src/lua/blackbox.lua)): events (a time, a kind,
+  two numbers) and the end of the log, in the RAM page of `boot.mode` (below), each written out of the caches as it comes, since nobody
+  says that a hang is coming. The next boot puts them on the card. A power cut loses them; a second card write for each event would cost more
+  than it is worth.
+  - **An audio core may add an event:** no text, no memory, no lock, as each of the two rings has one writer. So late sound has a time now, beside
+    what else happened then. It could only be counted before.
+  - **Repeats are counted, not kept,** or a fault in every chunk would push out what led to it. Notes are not events.
 - The boot-loop guard ([`support/bootguard.h`](../src/support/bootguard.h)): a halt restarts the Pi after 2 s, its message
   kept in the boot record on the card. Boots that do not last 60 s are counted, and the next
   is a safe one ([`config.lua`](../src/lua/config.lua)): after 2 of them level 1, the last good settings; after 3

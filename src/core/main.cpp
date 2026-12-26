@@ -18,12 +18,14 @@
 #include "kernel.h"
 #include "bootguard.h"
 #include "bootmode.h"
+#include "blackbox.h"
 #include <circle/startup.h>
 
 int main (void)
 {
 	CBootMode::Install ();		// the card locked, until the settings say
 	CBootGuard::Install ();		// the watchdog, and a halt restarts the Pi
+	CBlackBox::Install ();		// what the last boot left, and this one's from here
 	BootMark ("main");
 	// cannot return here because some destructors used in CKernel are not implemented
 

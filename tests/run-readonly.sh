@@ -15,6 +15,7 @@
 #     USB devices; out by the SysEx;
 #   - headless-lockdown: notes played, and nothing else answers; out by the SysEx;
 #   - a mode asked for for a minute: it ends by itself;
+#   - the black box (support/blackbox.h): what a reset leaves of the boot before, on the card after it;
 #   - a Pi whose RAM is lost in a reset: never locked, and a problem says so.
 #
 # Usage: tests/run-readonly.sh [PART...]   (after qemu/build.sh; the parts:

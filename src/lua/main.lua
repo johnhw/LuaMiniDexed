@@ -52,6 +52,7 @@ local live = require "live"
 local osc = require "osc"
 local cores = require "cores"
 local cpuguard = require "cpuguard"
+local blackbox = require "blackbox"
 local fx = require "fx"
 local datafile = require "datafile"
 local logging = require "logging"
@@ -332,6 +333,9 @@ M.boot = {
       fault.warn("boot", ("boot.mode %s: the card is not locked: SD:/data/boot.dat cannot be written (a full card?)")
                  :format(cfg.boot.mode))
     end
+  end },
+  { "blackbox", function()      -- what came before a crash, to the card; late sound said
+    blackbox.start(function(fn) once_playing(fn, M.PlayingDelay, M.ProblemWait) end)
   end },
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
     if cfg.debug.profile then

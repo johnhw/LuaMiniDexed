@@ -535,6 +535,15 @@ unsigned md_audio_underruns (void)
 	return s_pSynth != 0 ? s_pSynth->GetUnderruns () : 0;
 }
 
+unsigned md_audio_chunk_times (uint32_t *pBins, unsigned nMax)
+{
+	for (unsigned i = 0; pBins != 0 && i < nMax && i < CMiniDexed::ChunkBins; i++)
+	{
+		pBins[i] = s_pSynth != 0 ? s_pSynth->GetChunkTimes (i) : 0;
+	}
+	return CMiniDexed::ChunkBins;
+}
+
 unsigned md_audio_dropped (void)
 {
 	return s_pSynth != 0 ? s_pSynth->GetDropped () : 0;

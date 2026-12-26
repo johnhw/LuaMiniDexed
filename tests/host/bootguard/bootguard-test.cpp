@@ -14,6 +14,7 @@
 #include <unistd.h>
 
 void (*g_pHaltHook) (void) = 0;
+void (*g_pLogWriteHook) (const char *pText, unsigned nLength) = 0;
 char g_LastPanic[160] = "";
 unsigned g_nLowPin = 0;
 unsigned g_nClock = 0;

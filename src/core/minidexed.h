@@ -114,6 +114,11 @@ public:
 	unsigned GetChunksDone (void) const	{ return m_nChunksDone; }
 	// Chunks the sound device had no room for (lost: the audio was early)
 	unsigned GetDropped (void) const { return m_nDropped; }
+	// How the chunks' times are spread, since the start: how many took less than a tenth of
+	// the time there is for one, less than two tenths... less than all of it; less than
+	// one and a half of it; and more
+	static const unsigned ChunkBins = 12;
+	unsigned GetChunkTimes (unsigned nBin) const	{ return nBin < ChunkBins ? m_nChunkTimes[nBin] : 0; }
 	// The DAC, as the sound started: -1 the device is not I2S, 0 no DAC
 	// answered on I2C (none, or one with no I2C: a PCM5102A), 1 one did
 	// (a PCM512x or WM8960, set up by its controller)
@@ -250,6 +255,9 @@ private:
 	volatile unsigned m_nChunksDone;
 	unsigned m_ChunkMaxParts[ChunkParts];
 	volatile unsigned m_nChunkWindowMicros;
+	volatile unsigned m_nChunkTimes[ChunkBins];	// core 1 counts, core 0 reads
+	// core 1's: what the black box was told of
+	unsigned m_nLateTold, m_nRefusedTold, m_nNotFiniteTold;
 	// GetUnderruns: the device's count at the first chunk, set once by
 	// core 1 before m_bWritten (a barrier between), read by core 0
 	volatile unsigned m_nUnderrunBase;

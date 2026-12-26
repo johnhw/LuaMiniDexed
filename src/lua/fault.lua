@@ -25,8 +25,8 @@
 --                                first (often the cause of the rest) and
 --                                the latest, M.KeepProblems in all, oldest
 --                                first, each
---                                { where =, text = } (text: the first
---                                line); fault.problem_count: all since
+--                                { where =, text =, time = } (text: the
+--                                first line; time: s since the start); fault.problem_count: all since
 --                                Lua started
 --
 -- A performance instrument must not stop: main.tick() runs each part of
@@ -65,9 +65,10 @@ local clock = M.clock
 local function problem(where, text)
   local list = M.problems
   M.problem_count = M.problem_count + 1
+  native.md_box_add("problem", 0, M.problem_count)
   while #list > 0 and #list >= M.KeepProblems do table.remove(list, math.min(2, #list)) end
   if M.KeepProblems < 1 then return end
-  list[#list + 1] = { where = tostring(where), text = tostring(text):match("^[^\n]*") }
+  list[#list + 1] = { where = tostring(where), text = tostring(text):match("^[^\n]*"), time = M.clock() / 1e6 }
 end
 
 function M.signal(where, what)

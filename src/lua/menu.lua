@@ -1647,7 +1647,10 @@ function H.problems(event)
   end
   problem_page = util.clamp(problem_page, 1, #all)
   local page = all[problem_page]
-  screen(("%d/%d"):format(page[1], #list), page[2], page[3], problem_page > 1, problem_page < #all)
+  -- (when, for one that came after the start)
+  local time = list[page[1]].time or 0
+  local when = time >= 60 and ("  %d:%02d:%02d"):format(time / 3600, time / 60 % 60, time % 60) or ""
+  screen(("%d/%d%s"):format(page[1], #list, when), page[2], page[3], problem_page > 1, problem_page < #all)
 end
 
 -- The SD card, read-only (the item is there only then: boot.mode): turn to

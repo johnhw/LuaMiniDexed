@@ -24,6 +24,7 @@
 #include "trace.h"
 #include "luaengine.h"
 #include "inflate.h"
+#include "blackbox.h"
 #include "net/ftpworker.h"
 #include "net/telnet.h"
 #include <circle/device.h>
@@ -106,6 +107,10 @@ void CLuaAPI::Register (lua_State *L)
 		lua_setfield (L, -2, C.pName);
 	}
 	lua_setfield (L, -2, "trace");
+	lua_pushnumber (L, CBlackBox::Events + CBlackBox::AudioEvents);	// md_box_events' and md_box_log's most
+	lua_setfield (L, -2, "BoxEvents");
+	lua_pushnumber (L, CBlackBox::LogSize);
+	lua_setfield (L, -2, "BoxLogSize");
 	SetConstants (L);
 	lua_setfield (L, -2, "constants");
 

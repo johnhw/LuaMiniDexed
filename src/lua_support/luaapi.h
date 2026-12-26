@@ -230,6 +230,15 @@ class CScreenConsole;
 		uint32_t spi_khz;					\
 	} md_display_spec;						\
 									\
+	/* An event of the black box (md_box_events, support/blackbox.h) */ \
+	typedef struct md_box_event					\
+	{								\
+		uint32_t time;		/* ms since the start */	\
+		uint32_t count;		/* of these, together */	\
+		uint32_t kind;		/* md_box_kind's number */	\
+		int32_t a, b;						\
+	} md_box_event;							\
+									\
 	typedef struct md_loop_info					\
 	{								\
 		uint32_t passes;	/* main loop passes */		\
@@ -489,6 +498,10 @@ extern "C"
 	X (unsigned, md_audio_underruns, (void)) \
 	/* Chunks the sound device had no room for (lost: written early) */ \
 	X (unsigned, md_audio_dropped, (void)) \
+	/* How the chunks' times are spread (CMiniDexed::GetChunkTimes): how */ \
+	/* many took under 1/10, 2/10... 10/10 of a chunk's time, under 1.5 of */ \
+	/* it, and more; returns how many bins there are */ \
+	X (unsigned, md_audio_chunk_times, (uint32_t *pBins, unsigned nMax)) \
 	/* The DAC as the sound started: -1 not I2S, 0 none answered on */ \
 	/* I2C (or one with no I2C, a PCM5102A), 1 one did (PCM512x, WM8960) */ \
 	X (int, md_audio_dac, (void)) \
@@ -651,6 +664,16 @@ extern "C"
 	X (unsigned, md_boot_level, (void)) \
 	X (const char *, md_boot_reason, (void)) \
 	X (int, md_boot_button, (void)) \
+	/* The black box (support/blackbox.h; lua/blackbox.lua): an event of */ \
+	/* a kind, by its name (one it does not know: nothing); the kinds' */ \
+	/* names (NULL: no more); the events and the log's end, of the last */ \
+	/* boot (bLast) or this one: how many; and how the last boot ended: */ \
+	/* 0 not known (a power cut), 1 as it should, 2 not */	\
+	X (void, md_box_add, (const char *pKind, int nA, int nB)) \
+	X (const char *, md_box_kind, (unsigned nKind)) \
+	X (unsigned, md_box_events, (int bLast, md_box_event *pOut, unsigned nMax)) \
+	X (unsigned, md_box_log, (int bLast, char *pBuffer, unsigned nSize)) \
+	X (unsigned, md_box_last_end, (void)) \
 	/* The log. md_log: a line at nSeverity (1 error, 2 warning, 3 */ \
 	/* notice, 4 debug: Circle's TLogSeverity), written if the level */ \
 	/* allows it (Lua's print is a notice). md_log_level_set: 0 off (nothing */ \

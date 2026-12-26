@@ -204,6 +204,9 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `require("live").sync(beats, bpm)` | Live-coding reloads wait for the bar line |
 | `fault.warn(where, text)` | Reports a problem: logged, and listed in the Problems menu |
 | `logging.save()` | The recent log to `SD:/minidexed.log` |
+| `blackbox.add(a, b)` | Two whole numbers into the [black box](configuring.md#after-a-crash), with the time: what a script would want to know after a crash |
+| `blackbox.events()`, `blackbox.text()` | What is in it now |
+| `blackbox.chunk_times(since)` | How much of their time the audio's chunks took: `p50`, `p99`, `p999` (percent), `late`, `count`; since: an earlier result |
 | `card.locked()`, `card.mode()` | Whether the SD card is read-only ([`boot.mode`](configuring.md#read-only-iron-and-lockdown)), and this boot's mode. A script that saves by itself should look first; `io.open` to write returns nil and why, and tells the user |
 | `card.reboot(mode, minutes)` | Restarts into that mode, for that boot only (nil: as the settings have it); with minutes, that boot ends by itself after so long |
 | `config.has(name)` | Whether this boot's mode leaves a part of MiniDexed on: `"network"`, `"display"`, ... (the names in [`bootmodes.lua`](../src/lua/bootmodes.lua)) |

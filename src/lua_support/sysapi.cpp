@@ -24,6 +24,7 @@
 #include "bootmark.h"
 #include "bootguard.h"
 #include "bootmode.h"
+#include "blackbox.h"
 #include "minidexed.h"
 #include "userinterface.h"
 #include "luaengine.h"
@@ -207,6 +208,40 @@ const char *md_boot_reason (void)
 int md_boot_button (void)
 {
 	return CBootGuard::ButtonHeld () ? 1 : 0;
+}
+
+void md_box_add (const char *pKind, int nA, int nB)
+{
+	if (pKind != 0) CBlackBox::Add (CBlackBox::GetKind (pKind), nA, nB);
+}
+
+const char *md_box_kind (unsigned nKind)
+{
+	return CBlackBox::GetKindName (nKind);
+}
+
+unsigned md_box_events (int bLast, md_box_event *pOut, unsigned nMax)
+{
+	static CBlackBox::TEvent Events[CBlackBox::Events + CBlackBox::AudioEvents];	// (the main loop's only)
+	if (pOut == 0) return 0;
+	unsigned nCount = CBlackBox::GetEvents (bLast != 0, Events, sizeof Events / sizeof Events[0]);
+	if (nCount > nMax) nCount = nMax;
+	for (unsigned i = 0; i < nCount; i++)
+	{
+		const CBlackBox::TEvent &rFrom = Events[i];
+		pOut[i] = { rFrom.nTime, rFrom.nCount, rFrom.nKind, rFrom.a, rFrom.b };
+	}
+	return nCount;
+}
+
+unsigned md_box_log (int bLast, char *pBuffer, unsigned nSize)
+{
+	return CBlackBox::GetLog (bLast != 0, pBuffer, nSize);
+}
+
+unsigned md_box_last_end (void)
+{
+	return CBlackBox::GetLastEnd ();
 }
 
 // The other tasks run for a moment first, so the network sends what is

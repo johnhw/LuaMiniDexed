@@ -19,6 +19,7 @@
 //
 #include "bootguard.h"
 #include "bootmode.h"
+#include "blackbox.h"
 #include <circle/startup.h>
 #include <circle/bcm2835.h>
 #include <circle/bcmpropertytags.h>
@@ -531,6 +532,7 @@ void CBootGuard::Clean (void)
 	}
 	s_Record.Reason[0] = '\0';
 	Write ();
+	CBlackBox::Close ();
 }
 
 void CBootGuard::Reboot (const char *pReason)

@@ -1397,6 +1397,9 @@ not connected after 30 s). Each is logged. They are kept to be seen without a se
   oldest first: turn to go through them, Select writes the log to the card again (as the
   `save_log` action does).
 
+Sound that came late (a click or a gap) and input that was lost are problems too, the first time;
+after that they are lines in the log, at most one a minute.
+
 **MiniDexed never stays down.** The chip's watchdog runs from the first moment of the
 boot, and anything that stops the system (a crash in C++ or a driver, a hang) restarts
 the Pi 2 seconds later, the panic shown on the screen meanwhile. If a setting, a device
@@ -1453,6 +1456,15 @@ These settings set how the system recovers when something goes wrong:
 | `lua.script_sysex_network` | `true`: accept them from network MIDI and OSC's `/midi/raw` too (off: only USB and serial) |
 | `lua.live_sync` | Beats a script sent over FTP waits for: it loads at the next bar line (4: a 4/4 bar on `tempo`'s beat); 0: at once |
 | `lua.live_reload` | `false`: a script copied to `SD:/lua/scripts/` over FTP is not loaded until the next boot (on: at once; [`tools/live.py`](../tools/live.py)) |
+
+#### After a crash
+
+After a crash or a hang the next boot writes `minidexed-crash.log` to the card: what went
+wrong in the time before it (late sound, slow moments, errors, what was loaded), each with its time, and the end of the
+log. Send it with a report of the crash. The one before it is `minidexed-crash-old.log`. If the card is
+read-only, `blackbox last` on the console shows the same. It is kept in the Pi's memory, which a restart leaves and a
+power cut does not: let the Pi restart by itself, which takes 2 to 15 seconds, and do not pull the plug. (Restarting with a
+button on the Pi's RUN pins looks like a hang, and writes the file too.)
 
 ### Read-only, iron and lockdown
 

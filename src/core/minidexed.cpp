@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "minidexed.h"
+#include "blackbox.h"
 #include "trace.h"
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
@@ -122,6 +123,10 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nChunksDone (0),
 	m_ChunkMaxParts (),
 	m_nChunkWindowMicros (0),
+	m_nChunkTimes (),
+	m_nLateTold (0),
+	m_nRefusedTold (0),
+	m_nNotFiniteTold (0),
 	m_nUnderrunBase (0),
 	m_bWritten (false),
 	m_nFirstWriteTicks (0),
@@ -869,6 +874,28 @@ void CMiniDexed::ChunkDone (unsigned nStartTicks, const unsigned *pParts)
 	{
 		m_nChunkWindowMicros = nMicros;
 	}
+
+	const unsigned nTenth = m_nQueueSizeFrames / 2 * 100000 / m_pConfig->GetSampleRate ();	// us
+	const unsigned nTenths = nTenth == 0 ? 0 : nMicros / nTenth;
+	volatile unsigned &rnBin = m_nChunkTimes[nTenths < 10 ? nTenths : nTenths < 15 ? 10 : 11];
+	rnBin = rnBin + 1;
+
+	// What went wrong, to the black box as it happens (with no sound device every chunk is late)
+	auto Tell = [] (unsigned &rnTold, unsigned nNow, CBlackBox::TKind Kind, unsigned nMicros)
+	{
+		if (nNow != rnTold)
+		{
+			rnTold = nNow;
+			CBlackBox::AddAudio (Kind, (s32) nMicros, (s32) nNow);
+		}
+	};
+	if (m_Device != DeviceNull)
+	{
+		Tell (m_nLateTold, GetUnderruns (), CBlackBox::KindLate, nMicros);
+		Tell (m_nRefusedTold, m_nDropped, CBlackBox::KindRefused, nMicros);
+	}
+	Tell (m_nNotFiniteTold, m_Engine.GetNotFinite () + m_Engine.GetEffects ()->GetNotFinite (),
+	      CBlackBox::KindNotFinite, nMicros);
 }
 
 void CMiniDexed::GetChunkParts (unsigned *pMicros)

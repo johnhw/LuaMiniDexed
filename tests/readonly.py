@@ -535,6 +535,42 @@ def no_ram():
 	pi.off()
 
 
+def blackbox():
+	"""What a reset nobody asked for leaves of the boot before it (support/blackbox.h)"""
+	settings("")
+	log = "SD:/minidexed-crash.log"
+	there = 'local f = io.open("%s", "rb") local t = f and f:read("*a") if f then f:close() end ' % log
+	pi = Pi()
+	check("black box: booted", pi.booted())
+	check("nothing left by a power cut", pi.lua('print("=> " .. tostring(require("blackbox").last_end()))') == "nil")
+	pi.type('lua require("blackbox").add(41, 42) print("BLACKBOX-" .. "MARK")')
+	time.sleep(1)
+	pi.monitor("system_reset")		# (as a hang ends: nothing is told)
+	check("black box, a reset: booted", pi.booted())
+	check("a reset: ended badly", pi.lua('print("=> " .. tostring(require("blackbox").last_end()))') == "badly")
+	check("a reset: written", pi.wait("what came before the last boot's end: " + log, 10) is not None
+	      or any("what came before the last boot's end" in x for x in pi.lines))
+	check("a reset: the events, the log and the start-up performance in it", pi.lua(
+		there + 'print("=> " .. tostring(t and t:find("a script\'s: 41, 42", 1, true) and t:find("BLACKBOX-MARK", 1, true) '
+		'and t:find("performance: bank 1", 1, true) and t:find("not known: a hang", 1, true) and true))') == "true")
+	pi.type("reboot")
+	check("black box, a reboot: booted", pi.booted())
+	check("a reboot: ended well", pi.lua('print("=> " .. tostring(require("blackbox").last_end()))') == "well")
+	pi.type('lua require("blackbox").add(43, 44)')
+	pi.type("reboot readonly")
+	check("black box, readonly: booted", pi.booted())
+	pi.type('lua require("blackbox").add(45, 46)')
+	time.sleep(1)
+	pi.monitor("system_reset")
+	check("black box, reset again: booted", pi.booted())
+	pi.type("blackbox last")
+	check("the console shows it", pi.wait("a script's: 45, 46", 20) is not None)
+	pi.type("reboot")
+	pi.booted()
+	check("the one before kept", pi.lua('print("=> " .. tostring(io.open("SD:/minidexed-crash-old.log", "rb") ~= nil))') == "true")
+	pi.off()
+
+
 def fresh():
 	"""A card with no boot record: this Pi not seen yet"""
 	subprocess.run(["mdel", "-i", CARD, "::/data/boot.dat"], stderr=subprocess.DEVNULL)
@@ -542,7 +578,7 @@ def fresh():
 
 put("/lua/tests/readonlyways.lua", ATTEMPTS)
 try:
-	for test in one_boot, fresh, configured, button, iron, lockdown, headless, trial, fresh, no_ram:
+	for test in one_boot, fresh, configured, button, iron, lockdown, headless, trial, fresh, no_ram, blackbox:
 		if len(sys.argv) < 3 or test.__name__ in sys.argv[2:]:
 			test()
 finally:

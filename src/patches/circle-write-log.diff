@@ -1,0 +1,36 @@
+--- a/lib/logger.cpp
++++ b/lib/logger.cpp
+@@ -59,6 +59,9 @@
+ 	int		nTimeZone;			// minutes diff to UTC
+ };
+ 
++// MiniDexed (startup.h)
++void (*g_pLogWriteHook) (const char *pText, unsigned nLength) = 0;
++
+ CLogger *CLogger::s_pThis = 0;
+ 
+ CLogger::CLogger (unsigned nLogLevel, CTimer *pTimer, boolean bOverwriteOldest)
+@@ -330,6 +333,11 @@
+ 
+ 	m_SpinLock.Acquire ();
+ 
++	if (g_pLogWriteHook != 0)
++	{
++		(*g_pLogWriteHook) (pString, nLength);
++	}
++
+ 	while (nLength--)
+ 	{
+ 		char c = *pString++;
+--- a/include/circle/startup.h
++++ b/include/circle/startup.h
+@@ -46,6 +46,9 @@
+ // message, on its core, before anything is written (which takes long, with the
+ // IRQs off perhaps): an application silences its sound there. More than once.
+ extern void (*g_pPanicHook) (void);
++// MiniDexed: called with what the logger writes, under its spin lock (any core and context):
++// an application may keep it where a reset leaves it
++extern void (*g_pLogWriteHook) (const char *pText, unsigned nLength);
+ // MiniDexed: the last panic's "source: message" (CLogger; "" if none)
+ extern char g_LastPanic[160];
+ void error_halt (unsigned errnum) NORETURN;
