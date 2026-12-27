@@ -47,6 +47,8 @@ names() { grep -o '`[^`]*`' | tr -d '`'; }	# the `names` in a text
 grep -rhoE 'actions\.register\("[a-z_]+"' src/lua | sed 's/.*("//; s/"$//' | grep -v '^name$' >> "$T/code"
 sed -n '/^| Group | Actions |/,/^$/p' docs/configuring.md | tail -n +3 | cut -d'|' -f3 |
 	sed -E 's/\([^)]*\)//g' | names | sed 's/:.*//' | grep -x '[a-z_]*' > "$T/doc"
+# (a reboot into each mode: made from the list of them)
+sed -n 's/^  { "\([a-z-]*\)", \(only\|without\) = .*/reboot_\1/p' src/lua/bootmodes.lua | tr - _ >> "$T/code"
 compare actions docs/configuring.md
 
 # The modules (3rdparty/ has its own README)

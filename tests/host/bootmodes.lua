@@ -36,10 +36,6 @@ check("bootmode.h's enum: " .. enum, enum == " " .. names:gsub("-", "") .. " unk
 check("the schema's choices", table.concat(config.row("boot.mode").choices, " ") == names)
 check("deploy.py", quoted(read("tools/deploy.py"):match('"mode".-choices=(%b[])')) == names)
 check("lua-sysex.py", quoted(read("tools/lua-sysex.py"):match("MODES = (%b[])")) == names)
-local actions = read("src/lua/actions.lua")
-for _, name in ipairs(modes.names()) do
-  check("an action for " .. name, actions:find(('reboot_%s = function() card.reboot("%s") end'):format(name:gsub("-", "_"), name), 1, true))
-end
 
 -- The capabilities: settings that are there, and used
 local known, asked = {}, {}
@@ -128,6 +124,37 @@ for _, mode in ipairs(modes.names()) do
   end
 end
 check("none of that name: it has it", config.has("no such thing"))
+
+-- What a mode holds is refused while it runs, whoever asks; the rest is not
+for _, mode in ipairs(modes.names()) do
+  load(mode)
+  for path in pairs(modes.held("headless-lockdown")) do
+    local held = modes.held(mode)[path] ~= nil
+    local value = ({ ["display.type"] = "ssd1306", ["record.mode"] = "loop", ["midi_led.pin"] = 13, ["fault_led.pin"] = 12,
+      ["controls.encoders"] = { { clock = 5, data = 6, turn = "volume" } }, ["controls.buttons"] = { { pin = 5, click = "home" } } })[path]
+    if value == nil then value = true end
+    local ok, why = config.set(path, value)
+    check(("%s: %s set while it runs: %s"):format(mode, path, tostring(why)), (ok == nil) == held
+      and (not held or why == path .. ": held by boot.mode " .. mode))
+  end
+  local slot = config.restore { ["record.mode"] = "loop" }
+  check(mode .. ": a checkpoint's", (config.get("record.mode") == "loop") == modes.has(mode).record
+    and (#slot == 0) == modes.has(mode).record)
+end
+
+-- A board has no say in the mode: nor over a request, which is the way back
+put("mine.lua", 'boot.mode = "iron"')
+for file, want in pairs { ['board = "mine"\nnetwork.ftp = true'] = "normal",
+                          ['board = "mine"\nboot.mode = "readonly"\nnetwork.ftp = true'] = "readonly" } do
+  for _, asked in ipairs { "none", "normal", "lockdown" } do
+    put("minidexed.lua", file)
+    local mode = asked ~= "none" and asked or want
+    local c = assert(config.load(config.File, { Model = 4, AllToneGenerators = 64, MaxNotes = 64,
+      MultiCore = true, SafeLevel = 0, BootMode = asked ~= "none" and asked or nil }))
+    check(("a board with a mode, %s asked for: %s"):format(asked, c.boot.mode),
+      c.boot.mode == mode and c.network.ftp == modes.has(mode).ftp)
+  end
+end
 
 -- The two lockdowns, in words: a capability added later is off in both until it is named there
 check("lockdown has", table.concat((function()

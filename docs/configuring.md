@@ -1505,7 +1505,8 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 | Commands on the serial console (`logdev=ttyS1`; its log goes on) <!-- console --> | on | on | on | on | off |
 
 "On" is as your settings have it. "Off" is off whatever they say, or the board's: you can leave the rest of `minidexed.lua` as
-it is, and change only the mode. The table is a file of data, [`src/lua/bootmodes.lua`](../src/lua/bootmodes.lua): a build of
+it is, and change only the mode. It stays off while the mode runs: setting it from the console, a button or a checkpoint is refused.
+The mode is `minidexed.lua`'s alone; one in a board's file is left out, with a word in Problems. The table is a file of data, [`src/lua/bootmodes.lua`](../src/lua/bootmodes.lua): a build of
 your own can have other modes.
 
 What you will notice:

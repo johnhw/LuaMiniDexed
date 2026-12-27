@@ -188,7 +188,8 @@ what a file means) is Lua's.
     off, and each mode's. No code asks which mode it is, only for a capability (`config.has("scripts")`, C++'s
     `GetBootScripts`). The lockdowns name what they have, so that a capability added later is off there until someone decides otherwise.
   - **Held, not set:** a mode's settings are put in after the file, the board and `engine.preset`, so none of those gets round it. The safe boots'
-    (`config.SafeOff`) go the same way.
+    (`config.SafeOff`) go the same way. `config.set` refuses them while the mode runs, but for a safe boot's: its network may be wanted, to mend it.
+    A board's file has no say in `boot.mode`: it is read after the mode is worked out, and would stand over a request to open the card.
   - **C++ keeps out what Lua would only ignore:** SysEx is dropped before the queue and thru, and of a USB device only MIDI and hubs get a driver. A known
     device may come back after `boot.usb_settle` (a loose cable must not cost the keyboard).
   - **Without scripts the card's Lua modules are not used either.** The settings are read by Lua, so a module of the card's may have run by then:

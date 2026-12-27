@@ -319,11 +319,6 @@ builtin = {
   reset = function() native.md_system_reset(0) end,
   safe_reset = function() native.md_system_reset(1) end,
   reboot = function() card.reboot() end,
-  reboot_normal = function() card.reboot("normal") end,
-  reboot_readonly = function() card.reboot("readonly") end,
-  reboot_iron = function() card.reboot("iron") end,
-  reboot_lockdown = function() card.reboot("lockdown") end,
-  reboot_headless_lockdown = function() card.reboot("headless-lockdown") end,
   set = set_value,
   ["goto"] = function(_, _, path)
     local ok, err = require("menu").go(path or "")
@@ -378,6 +373,9 @@ builtin = {
     end)
   end,
 }
+for _, mode in ipairs(card.Modes) do    -- (reboot_normal, reboot_headless_lockdown, ...)
+  builtin["reboot_" .. mode:gsub("-", "_")] = function() card.reboot(mode) end
+end
 for _, event in ipairs(M.MenuEvents) do builtin[event] = menu(event) end
 for name, fn in pairs(builtin) do list[name] = { fn = fn, timed = false } end
 

@@ -92,6 +92,11 @@ c = mode(Iron, { CanLock = false })
 check("a Pi that loses its RAM: normal, said", c.boot.mode_id == 0 and c.network.ftp and said("not used"))
 c = mode("this is not Lua", nil, "return " .. Iron)
 check("a file that cannot run: the last good one's mode", c.boot.mode == "iron")
+for level = 0, 3 do
+  c = mode("{ network = { ftp = true } }", { SafeLevel = level }, "return " .. Iron)
+  check("level " .. level .. ": the file has no mode: normal, whatever the last good one had",
+    c.boot.mode == "normal" and c.boot.mode_id == 0)
+end
 
 -- The reset button's pin is the file's too (C++ keeps it for the next power-on)
 local Old = "return { reset_button = { pin = 5, hold = 500 } }"
