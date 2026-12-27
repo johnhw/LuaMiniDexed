@@ -21,10 +21,19 @@
 --                                  them (channel 1's note on is 0x90)
 --   midi.note_on(ch, note, velocity [, delay_ms]), midi.note_off(ch, note
 --                                  [, delay_ms]), midi.control(ch, cc,
---                                  value)   the same, the channel 1-16
---                                  A script's notes still on are let go when
---                                  it is unloaded or something of it fails
---   midi.panic()                   silence every TG and reset its controllers
+--                                  value)   the same, the channel 1-16, a velocity or value
+--                                  held to 0-127: true, or nil and why
+--                                  A script's notes still on, and pedals down, are let go when
+--                                  it is unloaded or something of it fails, those of
+--                                  midi.input and synth.note_on too
+--   midi.input(device, status, d1, d2), midi.input(device, bytes)   a message as if it came in
+--                                  from device, with the hooks (below)
+--   midi.release(device)           what came in by midi.input(device, ...), not from a script, and is
+--                                  still held, let go: for a bridge that has lost its other end (osc.lua)
+--   midi.panic()                   the panic: every TG silent, its controllers and the matrix's at
+--                                  rest, the effects' tails gone, and what makes notes told (the
+--                                  midi.panic hooks: an arpeggio, a file being played). A
+--                                  midi.panic handler may call it: they are not run again then
 --   midi.send_program(tg)          a TG's bank and program out (midi.program_out)
 --   midi.send_voice(tg, device [, cable])   a TG's voice out: its DX7
 --                                  dump, then its extension's if it has
@@ -33,7 +42,8 @@
 --   midi.length(status)            the bytes of a message with this status
 --                                  (3 if it has no fixed length)
 --   midi.set_thru(route, from, to) MIDI thru route 1 to config.platform.ThruRoutes
---                                  ("" or nil: off)
+--                                  ("" or nil: off). What the route sent to is let go
+--                                  first, on every channel: CC 64 at 0, All Notes Off
 --   midi.thru[route]               { from, to } as set now
 --   midi.thru_settings[route]      ... and as the settings have them
 --   midi.counts                    what came in, for status lights:
@@ -46,7 +56,8 @@
 -- Panic messages are handled before any script sees them, so that they
 -- always work: All Sound Off (CC 120), Reset All Controllers (CC 121) and
 -- All Notes Off (CC 123) on their channel, and System Reset (FF) for every
--- TG; System Reset also unmutes, puts the master volume back to its
+-- TG. All Sound Off (on a channel that a TG hears) and System Reset clear the
+-- effects' tails too; All Notes Off lets them ring. System Reset also unmutes, puts the master volume back to its
 -- setting (sound.master_volume), cancels every timed task (sched.lua, tempo.lua),
 -- stops every curve (curves.lua), puts the modulation back to the performance's
 -- (modmatrix.lua) and the tuning to the settings' (tuning.lua), and
@@ -78,6 +89,7 @@ local util = require "util"
 local channels = require "channels"
 local targets = require "targets"
 local fault = require "fault"
+local held = require "held"
 local scripts = require "scripts"
 local tempo = require "tempo"
 local layers = require "layers"
@@ -122,14 +134,28 @@ M.thru_ignore = 0
 M.thru, M.thru_settings = {}, {}
 for route = 1, config.platform.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
+-- A device whose route goes: the note offs and pedal ups of what is down there would no longer reach it, so
+-- its pedals are let go, and its notes, on every channel (those another route holds there too)
+local quiet_msg = ffi.new("uint8_t[3]")
+local function quiet(device)
+  for ch = 0, 15 do
+    quiet_msg[0], quiet_msg[1], quiet_msg[2] = 0xB0 + ch, 64, 0
+    native.md_midi_send(device, quiet_msg, 3, 0)
+    quiet_msg[1] = 123
+    native.md_midi_send(device, quiet_msg, 3, 0)
+  end
+end
+
 function M.set_thru(route, from, to)
   if not M.thru[route] then
     return nil, ("route %s: 1-%d"):format(tostring(route), config.platform.ThruRoutes)
   end
   from, to = from or "", to or ""
   if from == "" or to == "" then from, to = "", "" end
+  local was = M.thru[route]
   M.thru[route] = { from, to }
   native.md_midi_thru(route, from, to, M.thru_ignore)
+  if was[2] ~= "" and (was[1] ~= from or was[2] ~= to) then quiet(was[2]) end
   return true
 end
 
@@ -246,11 +272,20 @@ M.ChannelMode = {
 -- A pedal's CC that is no longer its: the pedals are let go, as the TGs would
 -- not see it come up.
 local pedal_cc = {}             -- [cc] = its target, for the pedals' CCs
+local any_pedals = {}           -- the pedals on any channel a TG listens to: their targets' TGs
 function M.set_cc(map)
   local was = pedal_cc
-  pedal_cc = {}
+  pedal_cc, any_pedals = {}, {}
   local cc, any = {}, {}
   for n, f in pairs(M.ChannelMode) do cc[n] = f end
+  local function per_tg(t, set)
+    return function(tg, v, tgch, ch)
+      local on = targets.at(t, tg)
+      if not on then return end         -- (its synth has none)
+      set(tg, v, tgch, ch)
+      targets.moved(on, tg)
+    end
+  end
   -- Several synths: a CC that they have a use for, each its own, and the user none (it is as it
   -- comes; or not there, and the DX7 has none for it, as in the cards of a kernel with it alone)
   local theirs, as_it_comes = {}, config.default("midi.cc")
@@ -258,18 +293,10 @@ function M.set_cc(map)
   for n in pairs(cores.several and cores.CC or {}) do
     if map[n] == as_it_comes[n] or map[n] == nil and not dx7[n] then
       theirs[n] = true
-      local own = {}
-      for _, core in ipairs(cores.list) do
-        local t = core.CC[n] and targets.find(core.CC[n])
-        t = t and t.variants and t.variants[core] or t
-        own[core] = t and { t = t, set = targets.cc(t) }
-      end
-      cc[n] = function(tg, v, tgch, ch)
-        local x = own[cores.of(tg)]
-        if not x then return end
-        x.set(tg, v, tgch, ch)
-        targets.moved(x.t, tg)
-      end
+      local names = {}
+      for _, core in ipairs(cores.list) do names[core] = core.CC[n] end
+      local t = targets.of_cores(names)
+      cc[n] = per_tg(t, targets.cc(t))
     end
   end
   for n, name in pairs(map) do
@@ -283,15 +310,13 @@ function M.set_cc(map)
         fault.warn("midi.cc", ("[%d] = %q is not a TG setting, an effect's or an action")
           :format(n, name))
       elseif t.tg or not t.per_tg then  -- (TG N's, every TG's, an effect's, a setting's)
+        if pedal_cc[n] then any_pedals[#any_pedals + 1] = t.tg end
         any[n] = function(v)
           set(v)
           targets.moved(t, t.tg)
         end
       else
-        cc[n] = function(tg, v, tgch, ch)
-          set(tg, v, tgch, ch)
-          targets.moved(t, tg)
-        end
+        cc[n] = per_tg(t, set)
       end
     end
   end
@@ -304,6 +329,16 @@ function M.set_cc(map)
   end
 end
 M.set_cc(config.default("midi.cc"))
+
+-- A TG that changes its channel or its inputs (synth.release_notes): the last there may have been, so
+-- those pedals would not be seen to come up
+function M.tg_moved()
+  for _, which in ipairs(any_pedals) do
+    for tg = 1, md_tg_count() do
+      if which == "all" or which == tg then S.release_pedals(tg) end
+    end
+  end
+end
 
 ---------------------------------------------------------------------------
 -- SysEx
@@ -541,6 +576,7 @@ hooks.removed = function(points)
   for point in pairs(points) do
     if point:sub(1, 5) == "midi." and point ~= "midi.panic" then
       for tg = 1, native.md_tg_count() do md_tg_control(tg, C.notes_off, 0) end
+      modmatrix.keys_up()               -- (its keys may be ones that the handler made)
       return
     end
   end
@@ -595,14 +631,27 @@ function M.tg_device_text(tg)
   return tg_device_text[tg] or ""
 end
 
+-- A panic message to the TGs (CMiniDexed::Panic, which has the same rule of which TG hears it), and the
+-- effects' tails with it, but for All Notes Off
+local function silence(data, n)
+  native.md_midi_panic(data, n)
+  local ch = band(data[0], 15) + 1
+  if n == 1 then held.forget() end
+  if n > 1 and data[1] ~= 120 then return end
+  for tg = 1, md_tg_count() do
+    local own = tg_channel(tg)
+    if n == 1 or own == ch or own == Omni or own == Disabled then return native.md_fx_clear() end
+  end
+end
+
 local function base(device, data, n, cable)
   local status = data[0]
-  if status == SystemReset then return native.md_midi_panic(data, 1) end
+  if status == SystemReset then return silence(data, 1) end
   if n < 2 then return end
 
   local kind, ch = rshift(status, 4), band(status, 15) + 1
   if kind == ControlChange and n >= 3 and PanicCC[data[1]] then -- (played: midi.play)
-    return native.md_midi_panic(data, 3)
+    return silence(data, 3)
   end
 
   if status == SysEx then
@@ -703,17 +752,29 @@ local function typed(device, data, n, cable)
   return r and true or point
 end
 
--- Every TG silent and its controllers at rest (System Reset)
-local reset_buf = ffi.new("uint8_t[1]", 0xFF)
-function M.panic() native.md_midi_panic(reset_buf, 1) end
-
--- The demo stopped (debug.demo): by a panic asked for (the panic action,
--- a MIDI panic), not by M.panic's other callers (a performance applied)
+-- The demo stopped (debug.demo), by any panic
 local function stop_demo()
   local demo = package.loaded.demo
   if demo and demo.running() then demo.stop() end
 end
-M.stop_demo = stop_demo
+
+-- The midi.panic hooks: one that panics in turn does not run them again
+local panicking = false
+local function tell_panic(...)
+  if panicking or not hook_lists["midi.panic"] then return end
+  panicking = true
+  run("midi.panic", ...)
+  panicking = false
+end
+
+local reset_buf = ffi.new("uint8_t[1]", 0xFF)
+function M.panic()
+  silence(reset_buf, 1)
+  stop_demo()
+  modmatrix.rest()
+  nrpn.reset()
+  tell_panic()
+end
 
 -- What System Reset puts back, in order, after the TGs: { name, fn }, and
 -- "modules": each module's reset (hooks.on_release). Each
@@ -761,7 +822,7 @@ local function panic(device, data, n)
   -- (a device's was applied as it arrived, before the messages ahead of
   -- it that Lua had not yet played: again here, in order, or a note on
   -- just before an All Notes Off, a DAW's stop, played after it and hung)
-  native.md_midi_panic(data, n)
+  silence(data, n)
   if status == SystemReset or data[1] ~= 121 then stop_demo() end   -- (not Reset All Controllers)
   -- (the modulation's own copies of the controllers C++ put to rest)
   if status == SystemReset or data[1] == 121 then
@@ -785,11 +846,10 @@ local function panic(device, data, n)
       reset_steps()
     end
   end
-  if not hook_lists["midi.panic"] then return end
   if status == SystemReset then
-    run("midi.panic", nil, nil, device)
+    tell_panic(nil, nil, device)
   elseif data[1] == 120 or (data[1] == 123 and not settings.ignore_all_notes_off) then
-    run("midi.panic", band(status, 15) + 1, data[1], device)    -- (only if it ended notes)
+    tell_panic(band(status, 15) + 1, data[1], device)           -- (only if it ended notes)
   end
 end
 
@@ -905,38 +965,29 @@ local function with_message(fn, device, status, d1, d2)
   if not ok then error(err, 0) end
 end
 
--- The notes on that each script played: owner -> [channel from 0 * 128 + note]:
--- 0 off, 1 on, 2 on and played with delay_ms (a key played twice is one note
--- to the engine: CSynthEngine::KeyDown).
--- They are let go when it is unloaded, or something of its fails: the note
--- offs were often tasks of the script's, and went with it (RT-4).
-local notes_on = {}
-local notes_due = {}            -- owner -> when the last of them played late (delay_ms) starts (us)
-local function keep_note(owner, data)
-  local kind = rshift(data[0], 4)
-  if kind ~= NoteOn and kind ~= NoteOff then return end
-  local on = notes_on[owner]
-  if not on then
-    on = ffi.new("uint8_t[2048]")
-    notes_on[owner] = on
-  end
-  local i = band(data[0], 15) * 128 + band(data[1], 127)
-  if kind == NoteOn and data[2] > 0 then
-    on[i] = play_delay > 0 and 2 or 1
-    if play_delay > 0 then
-      notes_due[owner] = math.max(notes_due[owner] or 0, tonumber(md_clock_us()) + play_delay)
-    end
-  else
-    on[i] = 0
-  end
+-- What a script holds (held.lua): let go when it is unloaded, or something of its
+-- fails, for the note offs were often tasks of the script's, and went with it.
+local function keep(who, way, place, data)
+  -- (an All Notes Off that the synthesizer ignores ends no notes)
+  if data[1] == 123 and rshift(data[0], 4) == ControlChange and settings.ignore_all_notes_off then return end
+  held.keep(who, way, place, data[0], data[1], data[2])
 end
+
+local notes_due = {}            -- owner -> when the last note it played late (delay_ms) starts (us)
+local late = 0                  -- us: let_go's delay
+local play_message
+local function let_go_played(_, status, d1) play_message(late, status, d1, 0) end
 
 local function play(device, data, n)
   base(device, data, n, 0)
   local owner = hooks.current
-  if owner then keep_note(owner, data) end
+  if not owner or n ~= 3 then return end
+  keep(owner, let_go_played, 0, data)
+  if play_delay > 0 and rshift(data[0], 4) == NoteOn then
+    notes_due[owner] = math.max(notes_due[owner] or 0, tonumber(md_clock_us()) + play_delay)
+  end
 end
-local function play_message(delay, status, d1, d2)
+function play_message(delay, status, d1, d2)
   local outer = play_delay
   play_delay = delay
   local ok, err = pcall(with_message, play, "script", status, d1, d2)
@@ -947,24 +998,19 @@ function M.play(status, d1, d2, delay_ms)
   play_message(delay_ms and delay_ms > 0 and floor(delay_ms * 1000 + 0.5) or 0, status, d1, d2)
 end
 
-local function let_go(owner)
-  local on = notes_on[owner]
-  if not on then return end
+local function let_go(who)
   -- (one played late not before it starts: it would then never end)
-  local late = notes_due[owner] and notes_due[owner] - tonumber(md_clock_us()) + 1000 or 0
-  notes_on[owner], notes_due[owner] = nil, nil
-  late = math.max(late, 0)
-  for i = 0, 2047 do
-    if on[i] > 0 then
-      play_message(on[i] == 2 and late or 0, 0x80 + rshift(i, 7), band(i, 127), 0)
-    end
-  end
+  local due = notes_due[who]
+  notes_due[who] = nil
+  late = due and math.max(due - tonumber(md_clock_us()) + 1000, 0) or 0
+  local ok, err = hooks.as(false, held.release, who)
+  if not ok then fault.report("midi: notes let go", err) end
 end
-hooks.on_release("midi notes", function(owner) hooks.as(false, let_go, owner) end)
+hooks.on_release("midi notes", let_go)
 do
   local failed = hooks.failed           -- (scripts.lua's)
   hooks.failed = function(owner, err)
-    hooks.as(false, let_go, owner)
+    let_go(owner)
     return failed(owner, err)
   end
 end
@@ -972,24 +1018,30 @@ end
 -- After the watchdog stopped a pass (main.interrupted): what play and the
 -- hooks put back as they end
 function M.recover()
-  play_delay, depth, msg_depth = 0, 0, 0
+  play_delay, depth, msg_depth, panicking = 0, 0, 0, false
 end
 
--- midi.play's messages by channel (1-16), as everywhere in Lua
-local function status(kind, ch, what)
-  if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= math.floor(ch) then
-    error(("midi.%s: channel %s is not 1-16"):format(what, tostring(ch)), 3)
+-- midi.play's messages by channel (1-16), as everywhere in Lua: n the note or the
+-- CC, v its value, held to 0-127 (a velocity past it was lost, or a soft one)
+local function by_channel(kind, what, ch, n, v, delay_ms)
+  if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= floor(ch) then
+    return nil, ("channel %s: not 1-16"):format(tostring(ch))
   end
-  return kind + ch - 1
+  if type(n) ~= "number" or not (n >= 0 and n <= 127) then
+    return nil, ("%s %s: not 0-127"):format(what, tostring(n))
+  end
+  if type(v) ~= "number" or v ~= v then return nil, ("value %s: not a number"):format(tostring(v)) end
+  M.play(kind + ch - 1, n, v < 0 and 0 or v > 127 and 127 or v, delay_ms)
+  return true
 end
 function M.note_on(ch, note, velocity, delay_ms)
-  M.play(status(0x90, ch, "note_on"), note, velocity, delay_ms)
+  return by_channel(0x90, "note", ch, note, velocity, delay_ms)
 end
 function M.note_off(ch, note, delay_ms)
-  M.play(status(0x80, ch, "note_off"), note, 0, delay_ms)
+  return by_channel(0x80, "note", ch, note, 0, delay_ms)
 end
 function M.control(ch, cc, value)
-  M.play(status(0xB0, ch, "control"), cc, value)
+  return by_channel(0xB0, "CC", ch, cc, value)
 end
 
 -- debug.midi_dump: each message in the log (not the clock or active
@@ -1074,9 +1126,23 @@ end
 -- as for a MIDI input (midi.play skips the hooks). bytes: a string, for
 -- SysEx. For bridges from other protocols, scripts whose notes other
 -- scripts should see, and tests.
+local inputs, input_names = {}, {}      -- [device] = { its place in input_names }: who holds what is no script's
+local function let_go_input(place, status, d1) M.input(input_names[place], status, d1, 0) end
+
 local function input(device, data, n)
   captured(device, native.md_clock_us() % 4294967296, data, n)
   message(device, data, n, 0)
+  if n ~= 3 then return end
+  local who = inputs[device]
+  if not who then
+    who = { #input_names + 1 }
+    input_names[who[1]], inputs[device] = device, who
+  end
+  keep(hooks.current or who, let_go_input, who[1], data)
+end
+
+function M.release(device)
+  if inputs[device] then let_go(inputs[device]) end
 end
 function M.input(device, status, d1, d2)
   device = device or "virtual"
@@ -1132,7 +1198,7 @@ local function lost()
     S.release_pedals(tg)
     md_tg_control(tg, C.notes_off, 0)
   end
-  if hook_lists["midi.panic"] then run("midi.panic") end
+  tell_panic()
 end
 
 local function raw(event, data, n)

@@ -69,6 +69,34 @@ function M.run(log)
   check("tune_reset", tuning.offset(), tuning.base_offset())
   tuning.set_offset(t0)
 
+  -- A panic: the action as System Reset for what makes notes (the hooks), the matrix's
+  -- controllers and the effects' tails; a handler that panics in turn is not run again
+  local midi, modmatrix = require "midi", require "modmatrix"
+  local cleared, told, clear = 0, 0, N.md_fx_clear
+  N.md_fx_clear = function() cleared = cleared + 1 clear() end
+  hooks.on("midi.panic", function() told = told + 1 midi.panic() end, { name = "test_actions" })
+  modmatrix.route { source = "mod_wheel", target = "tg1.cutoff", depth = 1 }
+  midi.input("test", 0xB0, 1, 127)
+  check("panic: the wheel is up", modmatrix.value("mod_wheel"), 1)
+  actions.run("panic")
+  check("panic: the hooks run once, the tails go", told .. " " .. tostring(cleared > 0), "1 true")
+  check("panic: the matrix's wheel at rest", modmatrix.value("mod_wheel"), 0)
+  -- (over MIDI: CC 120 and FF clear the tails, CC 123 and 121 do not)
+  local channel = S.get(1, "channel")
+  S.set(1, "channel", 1)
+  hooks.off("midi.panic", "test_actions")
+  for _, x in ipairs { { 0xB0, 123, 0 }, { 0xB0, 121, 0 }, { 0xB0, 120, 1 } } do
+    cleared = 0
+    midi.input("test", x[1], x[2], 0)
+    check(("CC %d: the tails"):format(x[2]), cleared, x[3])
+    cleared = 0
+    midi.play(x[1], x[2], 0)
+    check(("CC %d of a script: the tails"):format(x[2]), cleared, x[3])
+  end
+  S.set(1, "channel", channel)
+  N.md_fx_clear = clear
+  modmatrix.release("script")
+
   -- A script's own action, and a built-in one it replaces
   local ran = 0
   actions.register("test_action", function(a, steps) ran = ran + (a or 1) * (steps or 1) end, "test")

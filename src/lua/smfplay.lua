@@ -36,7 +36,10 @@
 --                                               record.save_on_stop. Not with
 --                                               loop: it would never end
 --                              While a recording is being saved (the sound
---                              is muted), the song waits for it: "loading"
+--                              is muted), the song waits for it: "loading".
+--                              A file of more than M.StepBytes is read in steps
+--                              between the main loop's other work, "loading" too:
+--                              what is wrong with it is then a problem (fault.warn)
 --   smfplay.stop()             stops: the notes it holds let go
 --   smfplay.status()           { state ("stopped", "loading", "playing"),
 --                              file, position and length (ms), loop }
@@ -67,6 +70,7 @@ local datafile = require "datafile"
 local record = require "record"
 local held = require "held"
 local fault = require "fault"
+local lfs = require "lfs"
 local perffile = require "perffile"
 local performance = require "performance"
 local tempo = require "tempo"
@@ -79,6 +83,8 @@ local M = {}
 
 M.Device = "player"             -- the device its messages come from, if the file names none
 M.MaxEvents = 300000            -- a bigger file is refused (memory); a recording's has up to 262144
+M.StepBytes = 32768             -- a bigger file is read in steps (some 8,000 notes)
+M.StepUs = 2000                 -- us a step, about
 M.Burst = 256                   -- events sent in one main-loop pass at most
 M.Tail = 2000                   -- ms recorded after the end (opts.record), for the release
 M.LeadIn = 100                  -- ms recorded before the start (opts.record): its first note
@@ -86,6 +92,15 @@ M.LeadIn = 100                  -- ms recorded before the start (opts.record): i
 
 ---------------------------------------------------------------------------
 -- Reading
+
+-- In a big file's reading (a coroutine: read_in_steps), a yield once a step has lasted M.StepUs; else nothing
+local stepping, step_from = false, 0
+local function breathe()
+  if not stepping or sched.now() - step_from < M.StepUs then return end
+  stepping = false
+  coroutine.yield()
+  stepping, step_from = true, sched.now()
+end
 
 -- The bytes of each channel message by its status's high nibble
 local DataBytes = { [0x8] = 2, [0x9] = 2, [0xA] = 2, [0xB] = 2, [0xC] = 1, [0xD] = 1, [0xE] = 2 }
@@ -173,6 +188,7 @@ local function read_track(r, stop, total)
       events[#events + 1] = { tick, n == 2 and string.char(running, d1, d2)
                                            or string.char(running, d1), port }
     end
+    if #events % 64 == 0 then breathe() end
     if #events + total > M.MaxEvents then
       error(("more than %d events (M.MaxEvents)"):format(M.MaxEvents), 0)
     end
@@ -229,7 +245,10 @@ local function read(s)
       while map[i + 1] and map[i + 1][1] <= tick do i = i + 1 end
       return map[i][3] + (tick - map[i][1]) * map[i][2] / division / 1000
     end
-    for _, e in ipairs(track.events) do e.ms = ms_at(e[1]) end
+    for k, e in ipairs(track.events) do
+      e.ms = ms_at(e[1])
+      if k % 64 == 0 then breathe() end
+    end
     length = math.max(length, ms_at(track.ends))
   end
   song.length = length
@@ -242,8 +261,25 @@ function M.read(bytes)
   return song, why
 end
 
+-- A file's bytes, for a big one a part a step
+local function read_bytes(path)
+  if not stepping then return datafile.read(path) end
+  local f, why = io.open(path, "rb")
+  if not f then return nil, why end
+  local parts = {}
+  while true do
+    local part, err = f:read(M.StepBytes)
+    if not part then why = err break end
+    parts[#parts + 1] = part
+    breathe()
+  end
+  f:close()
+  if why then return nil, ("%s: cannot be read: %s"):format(path, tostring(why)) end
+  return table.concat(parts)
+end
+
 function M.load(path)
-  local text, err = datafile.read(path)
+  local text, err = read_bytes(path)
   if not text then return nil, err end
   local song, why = M.read(text)
   if song then song.file = path end
@@ -299,6 +335,13 @@ local function position()
   return st.tick
 end
 
+-- What is to come. (Kept over a System Reset's reset of the scheduler, which may come half a second after
+-- it: midi.ResetGapMs. The panic itself has stopped what played then)
+local function wait_for(task)
+  task.keep = true
+  st.task = task
+end
+
 local finish
 
 local function step()
@@ -312,7 +355,7 @@ local function step()
                                                                 -- played another)
     sent = sent + 1
     if sent >= M.Burst then
-      st.task = sched.after(0, step)
+      wait_for(sched.after(0, step))
       return
     end
   end
@@ -331,10 +374,10 @@ local function step()
   end
   local e = list[st.i]
   if st.live then
-      local ms = (e[1] - at) / (tempo.bpm() * st.ppq) * 60000
-    st.task = sched.after(math.max(ms, 0), step)
+    local ms = (e[1] - at) / (tempo.bpm() * st.ppq) * 60000
+    wait_for(sched.after(math.max(ms, 0), step))
   else
-    st.task = sched.at(st.start_us + e.ms * 1000, step)
+    wait_for(sched.at(st.start_us + e.ms * 1000, step))
   end
 end
 
@@ -356,12 +399,12 @@ finish = function()
   if not st.recording then return halt() end
   st.state = "stopped"
   let_go()
-  st.task = sched.after(M.Tail, function()
+  wait_for(sched.after(M.Tail, function()
     st.recording = false
     halt()
     local ok, why = record.stop(true)
     if not ok then log.warn("not saved: %s", tostring(why)) end
-  end)
+  end))
 end
 
 local function begin()
@@ -380,7 +423,7 @@ local function begin()
   st.tick_us, st.tick = st.start_us, 0
   log("%s: playing (%.1f s%s)", tostring(st.song.file or "a song"), st.song.length / 1000,
       st.loop and ", round and round" or "")
-  if st.recording then st.task = sched.at(st.start_us, step) else step() end
+  if st.recording then wait_for(sched.at(st.start_us, step)) else step() end
   return true
 end
 
@@ -389,12 +432,12 @@ end
 -- played it would go with the script, its notes left held)
 local function begin_song()
   if record.status().state ~= "saving" then return begin() end
-  st.task = sched.every(10, function()
+  wait_for(sched.every(10, function()
     if record.status().state == "saving" then return end
     local ok, why = begin()
     if not ok then fault.warn("play", why) end
     return false
-  end)
+  end))
   return true
 end
 local function begin_after_save()
@@ -420,23 +463,27 @@ local function merge(song, tracks, device)
     for t = 1, #song.tracks do chosen[#chosen + 1] = t end
   end
   local list, names, places = {}, {}, {}
-  for order, t in ipairs(chosen) do
-    local track = song.tracks[t]
-    for k, e in ipairs(track.events) do
-      local name = device or track.devices[e[3]] or M.Device
-      if not places[name] then
-        places[name] = #names
-        names[#names + 1] = name
-      end
-      e.device, e.place = name, places[name]
-      e.key = order * 1e7 + k
-      list[#list + 1] = e
+  -- (each track is in order: the next of them all, over and over. A sort of a long recording took a second)
+  local tracks_left, at = {}, {}
+  for i, t in ipairs(chosen) do tracks_left[i], at[i] = song.tracks[t], 1 end
+  while true do
+    local first, track
+    for i, x in ipairs(tracks_left) do
+      local e = x.events[at[i]]
+      if e and (not first or e[1] < track.events[at[first]][1]) then first, track = i, x end
     end
+    if not first then break end
+    local e = track.events[at[first]]
+    at[first] = at[first] + 1
+    local name = device or track.devices[e[3]] or M.Device
+    if not places[name] then
+      places[name] = #names
+      names[#names + 1] = name
+    end
+    e.device, e.place = name, places[name]
+    list[#list + 1] = e
+    if #list % 64 == 0 then breathe() end
   end
-  table.sort(list, function(a, b)
-    if a[1] ~= b[1] then return a[1] < b[1] end
-    return a.key < b.key
-  end)
   return list, names
 end
 
@@ -447,19 +494,21 @@ local function read_patch(path)
   return perffile.run(text, path)
 end
 
-function M.play(what, opts)
-  opts = opts or {}
+local function listen()
+  st.state = "loading"
+  hooks.on("midi.panic", function() if not sending then halt() end end,
+           { name = "smfplay", owner = false })
+end
+
+local function play(what, opts)
   local song, why = what, nil
   if type(what) == "string" then
     song, why = M.load(what)
     if not song then return nil, why end
-  elseif type(what) ~= "table" or not what.tracks then
-    return nil, "not a song or a path"
   end
   if opts.tempo == "live" and not song.beats then
     return nil, "timed in SMPTE frames: no beats to follow the live tempo with"
   end
-  if opts.loop and opts.record then return nil, "loop and record: the recording would never end" end
   local patch = opts.patch
   if patch == true then
     if type(what) ~= "string" then return nil, "patch = true needs a path" end
@@ -479,9 +528,7 @@ function M.play(what, opts)
   st.ppq = song.beats and song.division or 1
   st.ticks = 0                                  -- (the loop's length in ticks: the latest end)
   for _, t in ipairs(song.tracks) do st.ticks = math.max(st.ticks, t.ends) end
-  st.state = "loading"
-  hooks.on("midi.panic", function() if not sending then halt() end end,
-           { name = "smfplay", owner = false })
+  listen()
   if not patch then return begin_after_save() end
   return performance.apply_table(patch, nil, function(ok, err)
     if st.state ~= "loading" or st.list ~= list then return end         -- (stopped meanwhile)
@@ -491,6 +538,35 @@ function M.play(what, opts)
       fault.warn("play", tostring(err))
     end
   end)
+end
+
+-- A big file: read and begun by a task, a step a pass
+local function read_in_steps(path, opts)
+  halt()
+  listen()
+  st.song, st.list, st.loop = { file = path }, nil, false
+  local job = coroutine.create(play)
+  local function go()
+    stepping, step_from = true, sched.now()
+    local ran, ok, why = coroutine.resume(job, path, opts)
+    stepping = false
+    if ran and coroutine.status(job) == "suspended" then return wait_for(sched.after(0, go)) end
+    if ran and ok then return end
+    halt()
+    fault.warn("play", ("%s: %s"):format(path, tostring(ran and why or ok)))
+  end
+  wait_for(sched.after(0, go))
+  return true
+end
+
+function M.play(what, opts)
+  opts = opts or {}
+  if type(what) ~= "string" and (type(what) ~= "table" or not what.tracks) then return nil, "not a song or a path" end
+  if opts.loop and opts.record then return nil, "loop and record: the recording would never end" end
+  if type(what) == "string" and (lfs.attributes(what, "size") or 0) > M.StepBytes then
+    return select(2, hooks.as(false, read_in_steps, what, opts))       -- (nobody's, as begin_song's)
+  end
+  return play(what, opts)
 end
 
 function M.stop()

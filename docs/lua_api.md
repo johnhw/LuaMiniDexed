@@ -74,9 +74,10 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `midi.control(ch, cc, value)` | A control change, the same way |
 | `midi.play(status, d1, d2 [, delay_ms])` | Any message, from its bytes |
 | `midi.input(device, status, d1, d2)`, `midi.input(device, bytes)` | A message through the hooks, as if from `device` |
+| `midi.release(device)` | What came in by `midi.input(device, ...)` and is still held, let go |
 | `send.midi{ note_on = 64, length = 500 }`, `send.osc("/tg1/cutoff", 70)` | A MIDI message by name, or an OSC one, as if it came in; `send_midi` and `send_osc` in the screen's Lua consoles ([in a line](using_lua.md#midi-and-osc-to-the-synth-in-a-line)) |
 | `midi.send(device, data, n)` | Sends a message out (`"umidi1"`, `"ttyS1"`, ...) |
-| `midi.panic()` | Every TG silent |
+| `midi.panic()` | Every TG silent, the effects' tails gone, and the `midi.panic` hooks run: what makes notes stops |
 | `midi.tg_device(tg, "umidi1,ttyS1")` | The inputs a TG listens to (`""`: any) |
 | `midi.add_sysex(entry)` | A SysEx handler of your own |
 | `require("events").devices()` | The input devices' names |
@@ -86,7 +87,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | Function | Does |
 |---|---|
 | `synth.set(tg, path, value)`, `synth.get(tg, path)` | Any TG setting, as a performance file has it: `"volume"`, `"pan"`, `"voice"`, `"channel"`, `"pitch_bend.range"`, ... (`synth.Names` lists them) |
-| `synth.voice_set(tg, field, v)`, `synth.voice_get(tg, field)` | A voice parameter, as the voice keeps it: `"algorithm"`, `"op3.level"`, `"lfo.speed"` |
+| `synth.voice_set(tg, field, v)`, `synth.voice_get(tg, field)` | A voice parameter, as the voice keeps it (the DX7's: its bytes, algorithm 0-31): `"algorithm"`, `"op3.level"`, `"lfo.speed"` |
 | `synth.set_wave(tg, op, name, params)`, `synth.wave(tg, op)` | An operator's wave |
 | `synth.op_gain(tg, op, x)`, `synth.amount_offset(tg, op, x)` | An operator's level, moved from the voice's (-99 to 99, steps of 0.75 dB); its wave's amount, moved from the voice's (-99 to 99): as the `opN.gain` and `opN.amount` targets |
 | `synth.key_curve(n, spec)` | Key curve n (1-16), for every TG: a function of the note, `{ note, offset }` points or 128 offsets; `nil`: flat |

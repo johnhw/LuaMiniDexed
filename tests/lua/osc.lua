@@ -183,6 +183,23 @@ function M.run(log)
   send("/tg/1/portamento/mode", 9)
   check("a choice, no such place", pmode.get(1), choices[1])
   send("/tg/1/portamento/mode", saved_pmode)
+  -- (a voice's and an effect's too: they reached the first two only)
+  for _, x in ipairs { { "tg1.voice.lfo.wave", "/tg/1/voice/lfo/wave" }, { "delay.sync_left", "/param/delay/sync_left" } } do
+    local t = targets.find(x[1])
+    local was = t.get(1)
+    for _, v in ipairs { 0, 0.5, 1 } do
+      send(x[2], osc.float(v))
+      check(("%s, a float: %g"):format(x[1], v), t.get(1), math.floor(v * t.max + 0.5))
+    end
+    send(x[2], osc.float(1))
+    send(x[2] .. "/norm", osc.float(0))
+    check(x[1] .. "/norm", t.get(1), 0)
+    send(x[2], 2)
+    check(x[1] .. ", its place", t.get(1), 2)
+    send(x[2], osc.float(3))
+    check(x[1] .. ", its place as a float", t.get(1), 3)
+    t.set(1, was)
+  end
 
   -- 4. Answers (osc.send caught)
   local answers = {}

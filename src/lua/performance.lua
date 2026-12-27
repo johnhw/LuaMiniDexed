@@ -666,6 +666,9 @@ end
 
 -- A TG's settings from the synthesizer, in perf.parse's form
 local function gather_tg(t)
+  -- (its settings, not the modulated values: again for each, as the matrix runs on between
+  -- the steps of an export)
+  require("modmatrix").settle(t)
   local s = S.tg_state(t)
   local tg = {}
   for _, b in ipairs(S.bindings(t)) do

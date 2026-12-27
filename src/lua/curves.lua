@@ -19,7 +19,8 @@
 --                                value applied now) by its curve form
 --                                (targets.curve's), in its own units; nil
 --                                if unknown
---   curves.release(name), curves.stop_all()
+--   curves.release(name), curves.stop_all()   those of a script; every one, but for the slots
+--                                claimed (the modulation matrix's, which would not know)
 --   curves.claim(owner)           a free slot, marked as the owner's until
 --                                 stopped (nil if none)
 --
@@ -92,6 +93,7 @@ M.Interp = { step = native.constants.CurveStep, linear = native.constants.CurveL
 
 local owners = {}               -- [slot] = owner, for the slots Lua started
 local scales = {}               -- [slot] = its target's scale (M.state's values)
+local claimed = {}              -- [slot] = true: a module's (M.claim)
 
 local function arrays(points, scale)
   local n = #points
@@ -146,7 +148,7 @@ end
 
 function M.claim(owner)
   local slot = free_slot()
-  if slot then owners[slot], scales[slot] = owner, nil end
+  if slot then owners[slot], scales[slot], claimed[slot] = owner, nil, true end
   return slot
 end
 
@@ -173,7 +175,7 @@ function M.play(spec)
 end
 
 function M.stop(slot, keep)
-  owners[slot] = nil
+  owners[slot], claimed[slot] = nil, nil
   return native.md_curve_stop(slot, keep and 0 or 1) ~= 0
 end
 
@@ -185,8 +187,7 @@ end
 
 function M.stop_all()
   for slot = 1, M.Slots do
-    owners[slot] = nil
-    native.md_curve_stop(slot, 1)
+    if not claimed[slot] then M.stop(slot) end
   end
 end
 
@@ -217,7 +218,9 @@ function M.eval(points, interp, loop, ms)
 end
 
 -- A script's curves go when it is unloaded; System Reset stops every one
--- (the settings apply again)
-hooks.on_release("curves", M.release, M.stop_all)
+-- (the settings apply again; the matrix is made again after: modmatrix.lua)
+hooks.on_release("curves", M.release, function()
+  for slot = 1, M.Slots do M.stop(slot) end
+end)
 
 return M

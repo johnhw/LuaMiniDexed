@@ -174,6 +174,15 @@ function M.run(log)
   config.set("midi.thru_ignore_clock", nil)
   config.set("midi.thru", { { from = "ttyS1", to = "umidi1" } })
   check(route() == "ttyS1>umidi1", "thru: its own setting applies")
+  -- ... and a route that goes lets go what it holds at the other end: nothing if it stays
+  local sent, send = {}, N.md_midi_send
+  N.md_midi_send = function(device, m, n) sent[#sent + 1] = ("%s %02X %d %d"):format(device, m[0], m[1], m[2]) return 1 end
+  midi.set_thru(1, "ttyS1", "umidi1")
+  local none = #sent
+  midi.set_thru(1, "umidi2", "umidi1")
+  N.md_midi_send = send
+  check(none == 0 and #sent == 32 and sent[1] == "umidi1 B0 64 0" and sent[2] == "umidi1 B0 123 0"
+        and sent[32] == "umidi1 BF 123 0", "thru: a route changed, what it sent to let go")
   -- ... turned off, over the setting's: saved so, and loaded so
   local performance = require "performance"
   local section

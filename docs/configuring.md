@@ -941,7 +941,7 @@ a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
 | Back (Select, Share) | home |
 | LB, RB | the TG before, after |
 | LT, RT | the program before, after |
-| Start | **panic**: every note off, every TG silent |
+| Start | **panic**: every note off, every TG and effect silent; an arpeggio or a MIDI file being played stops |
 | Y with up, down | as turned with the switch held |
 | Guide (Xbox, PS) | the help page on the HDMI screen |
 
@@ -1042,7 +1042,10 @@ the tempo and the beat, and sets the bpm or starts and stops the transport.
 
 With `"auto"`, a clock coming in from the `clock_out` device is ignored: it is our own
 clock echoed back (a DAW's MIDI thru, a merge box), which would otherwise take the beat
-and stop the clock going out.
+and stop the clock going out. Of several devices that send a clock (a DAW may send its own to
+every port), the first is followed until it has been silent for half a second. Start and Stop
+from a device that sends no clock, such as a keyboard's Play button, act on the internal
+tempo; they are not sent out of `clock_out`.
 
 A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
 connected is left out (`nil`), never 0. A number out of its range is kept to the
@@ -1068,7 +1071,8 @@ byte garbled on the serial line lets go too, as it may have been a note off. A
 keyboard that sends no active sensing is left alone: if its lead comes out with keys
 down, plug it in again and press them, or send a panic.
 
-The MIDI menu can also set the thru route, and so can each performance.
+The MIDI menu can also set the thru route, and so can each performance. When a route changes, the device it sent to
+gets pedal up and All Notes Off on every channel, as the note offs of keys still down would go elsewhere.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -1110,7 +1114,9 @@ midi.learn_pickup = true   -- a learnt knob moves its parameter only once it rea
 ```
 
 What is learnt is kept in `midi-learn.lua` on the card, one line a CC; it can be edited
-(`mode = "relative"` or `"offset"` for an encoder). The actions `learn` and `learn_mode`
+(`mode = "relative"` or `"offset"` for an encoder). A file with a mistake in it, such as a bracket
+left out, is said in Problems and not lost: the next CC learnt puts it aside as
+`midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). The actions `learn` and `learn_mode`
 do the same as the menu items, from a button.
 
 ### Network

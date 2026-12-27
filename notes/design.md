@@ -128,6 +128,10 @@ what a file means) is Lua's.
   5 ms round and round: [`circle-sound-unstuck.diff`](../src/patches/circle-sound-unstuck.diff)). A reboot on purpose fades the output
   out. A TG whose sound is no longer a number starts from silence alone
   (`CSynthEngine::FinishTGs`), as an effect does; it is a problem the user sees.
+- **A MIDI panic, however it is asked for, ends what makes notes too:** the `midi.panic` hooks run (an arpeggio, a
+  file being played), and the matrix's controllers rest. The panic action, All Sound Off and System Reset also clear
+  the effects' tails (a delay with much feedback rang for half a minute); All Notes Off lets them ring, as it lets
+  the notes' releases.
 - **What came before a crash is kept** ([`support/blackbox.h`](../src/support/blackbox.h), [`blackbox.lua`](../src/lua/blackbox.lua)): events (a time, a kind,
   two numbers) and the end of the log, in the RAM page of `boot.mode` (below), each written out of the caches as it comes, since nobody
   says that a hang is coming. The next boot puts them on the card. A power cut loses them; a second card write for each event would cost more

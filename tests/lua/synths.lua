@@ -4,6 +4,7 @@
 -- another's does not reach it. Its hash is of what was checked.
 
 local actions = require "actions"
+local config = require "config"
 local cores = require "cores"
 local curves = require "curves"
 local fault = require "fault"
@@ -230,6 +231,27 @@ function M.run(log)
   assert(menu.undo())
   check(S.synth(tg) == two.Name and S.voice_hash(tg) ~= 0, "undone", S.synth(tg))
   menu.event("home")
+
+  -- An NRPN for every TG, to a choice or a switch that one synth alone has
+  for _, c in ipairs(cores.list) do
+    for _, row in ipairs(perffile.schemas[c]) do
+      local name = row[1]
+      local t = targets.find("all." .. name)
+      if perffile.schemas[c].mine[name] and t and t.choice and t.variants then
+        S.play_synth(1, c.Name)
+        config.set("midi.nrpn", { ["1:1"] = "all." .. name })
+        for _, v in ipairs { 0, 127 } do
+          midi.play(0xB0, 99, 1) midi.play(0xB0, 98, 1) midi.play(0xB0, 6, v)
+          local list = t.row.choices
+          local x = targets.at(t, 1)
+          check(x and x.get(1) == (list and list[v == 0 and 1 or #list] or not list and v > 0), "an NRPN to all. " .. name, v)
+        end
+      end
+    end
+  end
+  S.play_synth(1, first.Name)
+  midi.play(0xB0, 99, 127) midi.play(0xB0, 98, 127)
+  config.set("midi.nrpn", nil)
 
   -- Asked over MIDI
   local d = remote.description()

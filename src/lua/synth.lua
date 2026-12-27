@@ -55,6 +55,7 @@ local trace = require "trace"
 local cores = require "cores"
 local curves = require "curves"
 local fault = require "fault"
+local held = require "held"
 local hooks = require "hooks"
 local layers = require "layers"
 local response = require "response"
@@ -270,6 +271,7 @@ function M.release_notes(tg)
   local held = holding(tg)              -- (a release tail is not: it is not cut)
   if held or held_pedals[0] ~= 0 then M.release_pedals(tg) end
   if held then native.md_tg_control(tg, targets.Control.notes_off, 0) end
+  midi().tg_moved()
 end
 
 local function set_channel(tg, ch)
@@ -315,7 +317,7 @@ function M.play_synth(tg, name)
   for _, e in ipairs(s.kept or {}) do
     if e.path[1] == "core" and type(e.raw) == "table" then
       e.raw = util.copy(e.raw)
-      e.raw[name == "dexed" and "." or name], e.raw[name] = nil, nil
+      c.drop_kept(e.raw)
     end
   end
   local back = places[c][tg]
@@ -376,10 +378,18 @@ local one_key = ffi.new("int16_t[4]")
 local function no_note(note) return nil, ("note %s: not 0-127"):format(tostring(note)) end
 local function is_note(note) return type(note) == "number" and note >= 0 and note <= 127 end
 
+-- (a script's keys are let go when it goes or fails: held.lua, midi.lua)
+local function let_go(tg, _, note) M.note_off(tg, note) end
+local function keep(tg, status, note, velocity)
+  local owner = hooks.current
+  if owner then held.keep(owner, let_go, tg, status, note, velocity) end
+end
+
 function M.note_off(tg, note)
   if not state(tg) then return no_tg(tg) end
   if not is_note(note) then return no_note(note) end
   md_tg_keyup(tg, note)
+  keep(tg, 0x80, note, 0)
   return true
 end
 
@@ -393,6 +403,7 @@ function M.note_on(tg, note, velocity)
   one_key[0], one_key[1], one_key[2] = tg, note, velocity
   one_key[3] = gains and gains[note] * 32767 + 0.5 or 32767
   md_tg_keys(one_key, 1, 0)
+  keep(tg, 0x90, note, velocity)
   return true
 end
 

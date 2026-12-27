@@ -179,6 +179,19 @@ function M.run(log)
         "md_curve_target: no TG is NaN")
   check(curves.state(1) == nil, "none started")
 
+  -- stop_all leaves the matrix's: its route, from a source that stands still, goes on
+  local modmatrix, sched = require "modmatrix", require "sched"
+  local mine, matrix = modmatrix.Owner, modmatrix.get()
+  modmatrix.set { macros = { { value = 127 } }, routes = { { source = "macro1", target = "pan", tg = 1, depth = -20 } } }
+  modmatrix.run(sched.now() + 1e9)
+  local slot, theirs = curves.play { target = "cutoff", tg = 1, points = { { 0, 0 }, { 60000, 99 } } }, nil
+  curves.stop_all()
+  for n = 1, curves.Slots do if curves.state(n) then theirs = n end end
+  local taken = curves.claim("test")
+  check(slot and curves.state(slot) == nil and theirs and taken ~= theirs, "stop_all: a script's, not the " .. mine .. "'s")
+  curves.stop(taken)
+  modmatrix.set(matrix)
+
   -- System Reset (FF) stops every curve and applies the settings again
   local loop = curves.play { target = "cutoff", tg = 1, loop = true,
            points = { { 0, 0 }, { 100, 99 }, { 200, 0 } } }

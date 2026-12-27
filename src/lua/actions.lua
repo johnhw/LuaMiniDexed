@@ -240,7 +240,7 @@ function M.set(path, value, step)
   local function set_one(tg)
     local v, ok, err = value, nil, nil
     if step then
-      if tg then synth.settle(tg, t.name) end      -- (from the setting, not as a route moves it)
+      synth.settle(tg or nil, t.name)   -- (from the setting, not as a route moves it)
       local now = t.get and t.get(tg)
       v = type(now) == "number" and now + step or nil
     end
@@ -313,7 +313,7 @@ builtin = {
     menu.message("TG" .. tg, bank and (there and "Kept already" or "Kept") or "Error",
                  bank and ("%03d:%03d %s"):format(bank, voice, synth.voice_name(tg)) or tostring(voice))
   end,
-  panic = function() local midi = require "midi"; midi.panic(); midi.stop_demo() end,
+  panic = function() require("midi").panic() end,
   menu = menu_steps("up", "down"),
   menu_press = menu_steps("press_up", "press_down"),
   reset = function() native.md_system_reset(0) end,

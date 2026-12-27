@@ -112,7 +112,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.sysex`, `midi.system` | `msg` | Used up |
 | `midi.after` | `device, data, n, cable`, after the built-in handling | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
-| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
+| `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
 | `menu.build` | `menus`: add items to the menus | |
@@ -285,7 +285,8 @@ message as if it had come in, but without the hooks, so a script's own notes don
 back into it (`midi.play(status, d1, d2)` does the same from the message's bytes). `midi.input(device, status,
 d1, d2)` (or `midi.input(device, bytes)` for SysEx) is the other way: the message goes
 through the hooks and the device routing as if it had come in from `device`
-(`"virtual"` if nil), for bridges from other protocols and for tests.
+(`"virtual"` if nil), for bridges from other protocols and for tests. `midi.note_on` and the others return true, or nil
+and why; a velocity past 127 plays as 127.
 
 ```lua
 local hooks = require "hooks"
@@ -359,6 +360,7 @@ end)
 | `tempo.ms(beats)` | how long that is now, in ms (for gates) |
 | `tempo.source()` | `"internal"` or `"midi"`: what drives the beat now |
 | `tempo.start()`, `stop()`, `continue()`, `running()` | the transport (sent out of `tempo.clock_out`) |
+| `tempo.moving()` | whether the beat moves on by itself: not while a MIDI Stop holds it, nor when `"midi"` is the source and no clock comes |
 
 The hooks `tempo.start`, `tempo.stop` and `tempo.continue` run on the transport, from MIDI
 or from the functions. `tempo.swing` (50-75) delays every second step of a task that
@@ -400,7 +402,9 @@ change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with. A voic
 has the numbers of a voice table ([`patch.lua`](../src/cores/dexed/lua/patch.lua)): `"voice.algorithm"` is 1-32 and
 `"op1.detune"` -7 to 7. A switch is 0 or 1 and a choice its place in the list from 0;
 `set:` also takes their names (`"set:op1.mode=fixed"`). `synth.voice_get` and
-`voice_set` are the layer below: the bytes as the voice keeps them (algorithm 0-31).
+`voice_set` are the layer below: on a TG that plays the DX7, the bytes as its voice keeps them
+(algorithm 0-31, detune 0-14); on one that plays another synth, the same numbers as everywhere else. A
+script for any synth uses the names above (`targets.find("tg1.voice.algorithm")`, `get` and `set`).
 
 A script can also see what each TG's voices are doing:
 
@@ -1590,7 +1594,8 @@ by such a list without changing the performance.
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
 performance settings and SysEx handlers (`midi.add_sysex`) go with it, the notes it played
-(`midi.note_on`, `midi.play`) and had not ended are let go, and the settings it
+(`midi.note_on`, `midi.play`, `midi.input`, `synth.note_on`) and had not ended are let go, and the pedals it had
+down, and the settings it
 changed (`config.set`) go back to what they were. A module that keeps things for scripts
 registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
@@ -1598,8 +1603,8 @@ everything of its kind on a MIDI System Reset). What a thing belongs to is decid
 is made: the script running then. A module that makes something of MiniDexed's own,
 whichever script happens to call it, says so: `hooks.on(point, fn, { owner = false })`,
 `actions.register(name, fn, false)`, or `hooks.as(false, fn, ...)` around the code
-(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes played
-through `midi.input` or sent to other gear (`midi.send`), return a table with an `unload`
+(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes
+sent to other gear (`midi.send`), return a table with an `unload`
 function:
 
 ```lua

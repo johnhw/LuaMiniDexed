@@ -94,6 +94,7 @@ edit).
 | Module | What it does |
 |---|---|
 | [`perffile`](perffile.lua) | Performance files and performance banks (the Pi's format) |
+| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's): one with a mistake is put aside, not written over |
 | [`kept`](kept.lua) | What a file has that is not understood here, kept for a save to put back |
 | [`tgpresets`](tgpresets.lua) | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | [`remote`](remote.lua) | The synth asked over MIDI: what it has, its values by name, set and watched |
