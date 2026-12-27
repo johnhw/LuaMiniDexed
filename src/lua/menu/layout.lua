@@ -349,7 +349,7 @@ end
 --   uses = "detune"             only if the TG's synth core obeys that control (its
 --                               description's uses)
 --   several = true              only if there is more than one synth core (cores.lua)
---   locked = true               only while the SD card is read-only (boot.mode)
+--   locked = true               only if the SD card is read-only (boot.mode) or goes to RAM (boot.sdram)
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
 --   handler = "note_key"        for a target that does more than step
@@ -522,7 +522,7 @@ end
 function M.build(H, L)
   L = L or M
   local menus = {}
-  local multi, locked = native.md_tg_max() > 1, card.locked()
+  local multi, locked = native.md_tg_max() > 1, card.mode() ~= "normal" or config.get("boot.sdram")
   local menu_of
   local function item(x, prefix)
     if type(x) == "string" then x = { false, x } end

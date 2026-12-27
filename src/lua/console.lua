@@ -809,6 +809,19 @@ commands.synths = { function(args)
   end
 end, "[TG NAME]", "the synths in this kernel and the TGs that play each; or: the TG plays that one" }
 
+commands.sync = { function(args)
+  local sdram = require "sdram"
+  if args[1] == "state" then
+    local s = sdram.status()
+    log("the SD card: %s; %d KB held, room for %d KB", sdram.text(), s.held, s.room)
+    return
+  elseif args[1] then
+    return nil, Usage
+  end
+  if sdram.status().state ~= "on" and card.mode() == "normal" then log("the SD card is in use: all is on it") return end
+  return sdram.sync(function(ok) if ok then log("synced: all is on the SD card") end end)
+end, "[state]", "the card in RAM (boot.sdram): what has changed written to the SD card; state: how much that is" }
+
 commands.reboot = { function(args)
   local minutes = tonumber(args[2])
   if args[2] and not minutes then return nil, Usage end

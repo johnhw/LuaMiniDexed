@@ -213,6 +213,35 @@ what a file means) is Lua's.
   - **A mode can be asked for with minutes** (`reboot lockdown 5`): C++ reboots when they are over, from the main loop, with no help from Lua, the network or a
     person. If the loop hangs, the hardware watchdog does, and the request is gone by then. It is how a lockdown is tried on a Pi nobody can power-cycle.
 
+## The card in RAM
+
+`boot.sdram` ([`support/ramcard.h`](../src/support/ramcard.h), [`sdram.lua`](../src/lua/sdram.lua)): the card's files are read into RAM, and then no command goes to the card.
+`iron` and the lockdowns always have it.
+
+- **Sectors, not files.** All that touches the card goes through [`diskio.cpp`](../src/support/diskio.cpp): FatFs, C's stdio, Lua, FTP, the recorder's own writer. A map of its sectors there
+  changes nothing above it. A file system in RAM would have been a second volume, with every path, the copying and what FatFs is asked for done twice.
+- **Lua chooses, C++ reads.** Lua walks the folders and names the files, by a table of what to leave out. C++ follows each one's clusters in the FAT, which it has by then. So a build or a
+  setting can leave out other things, and the steps are main-loop steps like any other.
+- **While it plays, after the start.** The boot is as quick as before. Until all is read the card is used as if there were no such setting, and what is written to it is
+  kept here too. So giving up (it does not fit, the card fails) is only to forget what was read. It begins after the start's own writes (a crash's log, uploads put right), so these are on the card.
+- **What is not here is an error, never something else:** a sector of a cluster that was in use on the card and was not read cannot be read. One of a cluster that was free reads as zeros (it
+  would have been anything). `lfs.lua` and FTP say it in words.
+- **It does not fit: the card stays in use, in every mode.** For iron the largest files could have been left out instead. But a font missing on stage is a TG that is silent, and a card in
+  use is only what iron was until now.
+- **The capability is `sdcard`, not `sdram`:** the table in [`bootmodes.lua`](../src/lua/bootmodes.lua) says what a mode is *without*, and what iron is without is the card. So it
+  holds the setting at true by the same rule that holds others at false.
+- **A sync is one step.** The user's words allow lost data, but not a damaged card. FAT has no order of writing that is right for any set of changes (a cluster
+  freed and used again, a file renamed over another, a name across two sectors). So: what goes to clusters that are free on the card is written where it belongs, as no one sees it before the FAT
+  names it; the rest (the FAT, folders, files changed in place) goes to a free place first, and one sector, `SD:/data/sync.dat`, says where. Then it is written where it belongs. The next
+  start finishes it if that was cut, before any file is read, in every mode: the card is not left half written because `iron` was asked for.
+  The host test cuts it, and the start after it, after every sector.
+- **The same card.** Before a byte is written the FAT and the folders as loaded (or as last synced) are compared with the card's, by hashes. If anything else wrote to it, the sync is refused.
+- **The boot guard** cannot tell a card that is let go that a boot went well. So with `boot.sdram` it does as on a locked card: the card's record is cleared as the boot begins, and RAM's counts
+  ([`bootmode.cpp`](../src/support/bootmode.cpp), `Settle`). A Pi whose RAM does not live through a reset would then not count its crashes; none is known. In a safe boot the card is
+  used, in every mode: loading it may be what failed.
+- **The driver goes on as it is,** only unasked: the card's clock and power stay on. A sync starts with a read, twice if need be, as a card that was out fails once.
+- **What it costs without the setting:** a test of the state for each transfer, and at power on one look for `sync.dat`, in the folder where the boot guard looks next.
+
 ## Bad wiring
 
 A new user's hardware is wired by hand, and some of it wrongly. Two modules, apart on purpose:

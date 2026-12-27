@@ -203,6 +203,15 @@ the others with the release's settings and performance.
 - **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
 - **The start-up performance** takes 0.05 s (the release's), read, checked and applied.
 
+## The card in RAM
+
+`boot.sdram` on a Pi 4 with 32 TGs, 27 December 2026, a card with 12 MB to load (860 files, a library of 41,664 voices among them):
+
+- **It was loaded before Wi-Fi was up,** 10.7 s after the start. Whether notes are late while it loads was not measured: it was over before a note could be sent.
+- **Notes with it on** ([`notelag.lua`](../tests/hw/notelag.lua), a note every 10 ms): 17 ms late at most as performances are written or sent over MIDI, 14 ms as the library is read; no chunk of audio late.
+- **A sync:** 1 MB in 0.43 s over FTP, 3 KB in 0.3 s from the console.
+- **The same files:** all 850 read over FTP from RAM were the card's, byte for byte. What was synced was there after a restart, on the card and in RAM; what was not was gone.
+
 ## The loops over samples (25 December 2026)
 
 [`src/audio/dsp`](../src/audio/dsp/) has the loops that the mixer, the effects, the output and the TGs' compressors share: plain C++
