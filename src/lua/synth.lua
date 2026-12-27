@@ -271,6 +271,7 @@ function M.release_notes(tg)
   local held = holding(tg)              -- (a release tail is not: it is not cut)
   if held or held_pedals[0] ~= 0 then M.release_pedals(tg) end
   if held then native.md_tg_control(tg, targets.Control.notes_off, 0) end
+  midi().tg_moved()
 end
 
 local function set_channel(tg, ch)
@@ -316,7 +317,7 @@ function M.play_synth(tg, name)
   for _, e in ipairs(s.kept or {}) do
     if e.path[1] == "core" and type(e.raw) == "table" then
       e.raw = util.copy(e.raw)
-      e.raw[name == "dexed" and "." or name], e.raw[name] = nil, nil
+      c.drop_kept(e.raw)
     end
   end
   local back = places[c][tg]

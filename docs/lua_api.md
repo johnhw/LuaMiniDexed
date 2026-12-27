@@ -87,7 +87,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | Function | Does |
 |---|---|
 | `synth.set(tg, path, value)`, `synth.get(tg, path)` | Any TG setting, as a performance file has it: `"volume"`, `"pan"`, `"voice"`, `"channel"`, `"pitch_bend.range"`, ... (`synth.Names` lists them) |
-| `synth.voice_set(tg, field, v)`, `synth.voice_get(tg, field)` | A voice parameter, as the voice keeps it: `"algorithm"`, `"op3.level"`, `"lfo.speed"` |
+| `synth.voice_set(tg, field, v)`, `synth.voice_get(tg, field)` | A voice parameter, as the voice keeps it (the DX7's: its bytes, algorithm 0-31): `"algorithm"`, `"op3.level"`, `"lfo.speed"` |
 | `synth.set_wave(tg, op, name, params)`, `synth.wave(tg, op)` | An operator's wave |
 | `synth.op_gain(tg, op, x)`, `synth.amount_offset(tg, op, x)` | An operator's level, moved from the voice's (-99 to 99, steps of 0.75 dB); its wave's amount, moved from the voice's (-99 to 99): as the `opN.gain` and `opN.amount` targets |
 | `synth.key_curve(n, spec)` | Key curve n (1-16), for every TG: a function of the note, `{ note, offset }` points or 128 offsets; `nil`: flat |

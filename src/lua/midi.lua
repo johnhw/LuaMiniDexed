@@ -272,11 +272,20 @@ M.ChannelMode = {
 -- A pedal's CC that is no longer its: the pedals are let go, as the TGs would
 -- not see it come up.
 local pedal_cc = {}             -- [cc] = its target, for the pedals' CCs
+local any_pedals = {}           -- the pedals on any channel a TG listens to: their targets' TGs
 function M.set_cc(map)
   local was = pedal_cc
-  pedal_cc = {}
+  pedal_cc, any_pedals = {}, {}
   local cc, any = {}, {}
   for n, f in pairs(M.ChannelMode) do cc[n] = f end
+  local function per_tg(t, set)
+    return function(tg, v, tgch, ch)
+      local on = targets.at(t, tg)
+      if not on then return end         -- (its synth has none)
+      set(tg, v, tgch, ch)
+      targets.moved(on, tg)
+    end
+  end
   -- Several synths: a CC that they have a use for, each its own, and the user none (it is as it
   -- comes; or not there, and the DX7 has none for it, as in the cards of a kernel with it alone)
   local theirs, as_it_comes = {}, config.default("midi.cc")
@@ -284,18 +293,10 @@ function M.set_cc(map)
   for n in pairs(cores.several and cores.CC or {}) do
     if map[n] == as_it_comes[n] or map[n] == nil and not dx7[n] then
       theirs[n] = true
-      local own = {}
-      for _, core in ipairs(cores.list) do
-        local t = core.CC[n] and targets.find(core.CC[n])
-        t = t and t.variants and t.variants[core] or t
-        own[core] = t and { t = t, set = targets.cc(t) }
-      end
-      cc[n] = function(tg, v, tgch, ch)
-        local x = own[cores.of(tg)]
-        if not x then return end
-        x.set(tg, v, tgch, ch)
-        targets.moved(x.t, tg)
-      end
+      local names = {}
+      for _, core in ipairs(cores.list) do names[core] = core.CC[n] end
+      local t = targets.of_cores(names)
+      cc[n] = per_tg(t, targets.cc(t))
     end
   end
   for n, name in pairs(map) do
@@ -309,15 +310,13 @@ function M.set_cc(map)
         fault.warn("midi.cc", ("[%d] = %q is not a TG setting, an effect's or an action")
           :format(n, name))
       elseif t.tg or not t.per_tg then  -- (TG N's, every TG's, an effect's, a setting's)
+        if pedal_cc[n] then any_pedals[#any_pedals + 1] = t.tg end
         any[n] = function(v)
           set(v)
           targets.moved(t, t.tg)
         end
       else
-        cc[n] = function(tg, v, tgch, ch)
-          set(tg, v, tgch, ch)
-          targets.moved(t, tg)
-        end
+        cc[n] = per_tg(t, set)
       end
     end
   end
@@ -330,6 +329,16 @@ function M.set_cc(map)
   end
 end
 M.set_cc(config.default("midi.cc"))
+
+-- A TG that changes its channel or its inputs (synth.release_notes): the last there may have been, so
+-- those pedals would not be seen to come up
+function M.tg_moved()
+  for _, which in ipairs(any_pedals) do
+    for tg = 1, md_tg_count() do
+      if which == "all" or which == tg then S.release_pedals(tg) end
+    end
+  end
+end
 
 ---------------------------------------------------------------------------
 -- SysEx
@@ -567,6 +576,7 @@ hooks.removed = function(points)
   for point in pairs(points) do
     if point:sub(1, 5) == "midi." and point ~= "midi.panic" then
       for tg = 1, native.md_tg_count() do md_tg_control(tg, C.notes_off, 0) end
+      modmatrix.keys_up()               -- (its keys may be ones that the handler made)
       return
     end
   end

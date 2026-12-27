@@ -401,7 +401,9 @@ change it; `targets.cc(t)` gives the function a CC's 0-127 moves it with. A voic
 has the numbers of a voice table ([`patch.lua`](../src/cores/dexed/lua/patch.lua)): `"voice.algorithm"` is 1-32 and
 `"op1.detune"` -7 to 7. A switch is 0 or 1 and a choice its place in the list from 0;
 `set:` also takes their names (`"set:op1.mode=fixed"`). `synth.voice_get` and
-`voice_set` are the layer below: the bytes as the voice keeps them (algorithm 0-31).
+`voice_set` are the layer below: on a TG that plays the DX7, the bytes as its voice keeps them
+(algorithm 0-31, detune 0-14); on one that plays another synth, the same numbers as everywhere else. A
+script for any synth uses the names above (`targets.find("tg1.voice.algorithm")`, `get` and `set`).
 
 A script can also see what each TG's voices are doing:
 

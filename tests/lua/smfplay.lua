@@ -234,6 +234,13 @@ function M.run(log)
   run_until(20, function() return false end)
   require("midi").input("virtual", 0xBF, 123, 0)
   check("panic: stopped", smfplay.status().state, "stopped")
+  -- the steps of a System Reset before it, which may come half a second late: it goes on
+  play(smfplay.read(quick), { loop = true })
+  sched.reset()
+  local before = #seen
+  run_until(1000, function() return #seen > before + 4 end)
+  check("the scheduler reset: it plays on", #seen > before + 4, true)
+  smfplay.stop()
 
   -- the live tempo: 96 ticks a beat, events 24 ticks apart at 240 bpm: 62.5 ms
   local tempo = require "tempo"
@@ -256,6 +263,23 @@ function M.run(log)
   require("lfs").mkdir(dir)
   local mid = dir .. "/take.mid"
   local f = io.open(mid, "wb") f:write(quick) f:close()
+  -- (a file read in steps, as a big one is: the same; a bad one is a problem)
+  local fault = require "fault"
+  local step_bytes = smfplay.StepBytes
+  smfplay.StepBytes = 8
+  check("steps: begun", tostring(play(mid)) .. " " .. smfplay.status().state, "true loading")
+  run_until(2000, stopped)
+  check("steps: what came in", list(), "player:9F 3C 64 player:8F 3C 00 player:9F 3E 64 player:8F 3E 00")
+  local bad, problems = dir .. "/bad.mid", fault.problem_count
+  f = io.open(bad, "wb") f:write(quick:sub(1, -5)) f:close()
+  play(bad)
+  run_until(2000, stopped)
+  check("steps: cut short, said", fault.problem_count - problems, 1)
+  play(mid)
+  smfplay.stop()
+  run_until(50, function() return false end)
+  check("steps: stopped as it is read", #seen .. " " .. smfplay.status().state, "0 stopped")
+  smfplay.StepBytes = step_bytes
   f = io.open(dir .. "/take.lua", "wb") f:write(require("performance").text()) f:close()
   record.configure(config.resolve({ record = { mode = "once", seconds = 4, target = "SD:",
                                 naming = "custom", path = "test-smfplay/out", save_on_stop = false,
