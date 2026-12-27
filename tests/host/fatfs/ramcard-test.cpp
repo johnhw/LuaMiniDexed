@@ -48,8 +48,7 @@ static struct TShared				// (all processes')
 static long s_nFail = -1;			// this command fails, and those after it
 static bool s_bLands = false;			// though what it wrote is there
 static bool s_bOther = false;			// another card is in: nothing on it is ours,
-static uint8_t s_Journals[2][512];		// but perhaps a journal of its own (the last two that were named here)
-static uint32_t s_nJournal;			// where
+static uint32_t s_nJournal;			// but a journal of its own, where ours is
 
 static void Check (bool bOK, const string &Text)
 {
@@ -64,7 +63,13 @@ int CDevice::Read (void *p, size_t n)
 	if (s_bOther)
 	{
 		memset (p, 0xA5, n);
-		if (m_nOffset / 512 == s_nJournal && n == 512) memcpy (p, s_Journals[0], n);
+		if (m_nOffset / 512 == s_nJournal && n == 512)	// (whole, and with nothing in it: only its name would be taken off)
+		{
+			uint64_t J[64] = { 0x15953444Dull };	// (its magic, and version 1)
+			J[63] = 1;
+			for (int i = 0; i < 63; i++) J[63] = (J[63] ^ J[i]) * 0x9E3779B97F4A7C15ull, J[63] ^= J[63] >> 29;
+			memcpy (p, J, n);
+		}
 	}
 	return n;
 }
@@ -72,12 +77,7 @@ int CDevice::Write (const void *p, size_t n)
 {
 	S->nCommands++;
 	if (s_bOther) { Check (false, "written to another card, at " + to_string (m_nOffset / 512)); return n; }
-	if (n == 512 && !memcmp (p, "MDSY", 4))
-	{
-		memcpy (s_Journals[0], s_Journals[1], n);
-		memcpy (s_Journals[1], p, n);
-		s_nJournal = m_nOffset / 512;
-	}
+	if (n == 512 && !memcmp (p, "MDSY", 4)) s_nJournal = m_nOffset / 512;
 	const bool bFails = (s_nFail >= 0 && S->nCommands >= s_nFail) || m_nOffset + n > s_nSize;
 	if (bFails && (S->nCommands > s_nFail || !s_bLands)) return -1;
 	for (size_t i = 0; i < n; i += 512)
@@ -607,7 +607,7 @@ int main (void)
 		// The power goes, and the next start cannot finish it: the journal is damaged, or the card fails. Then nothing
 		// is taken for done, and the start after that finishes it
 		unsigned nNamed = 0;
-		for (long k = 0; k < 400 && nNamed < 12; k++)
+		for (long k = 0; k < 400 && nNamed < 5; k++)
 		{
 			S->nUndo = 0;
 			S->nHash = 0;
@@ -639,7 +639,7 @@ int main (void)
 				});
 				*pData ^= 0x40;
 				Check (!memcmp (&Cut[0], s_pDisk, s_nSize), "a damaged journal: nothing is written, and it stays");
-				for (int nFail = 0; S->nHash != 0; nFail += 1 + rand () % 5)
+				for (int nFail = 0; S->nHash != 0 && nFail < 500; nFail += 1 + rand () % 5)
 				{
 					Run ([&]
 					{

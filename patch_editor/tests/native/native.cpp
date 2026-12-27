@@ -14,6 +14,7 @@
 #include <string>
 #include <type_traits>
 #include <vector>
+#include <utility>
 
 extern "C" {
 int ed_init (unsigned nRate, unsigned nTGs, unsigned nPolyphony, unsigned nEngine);
