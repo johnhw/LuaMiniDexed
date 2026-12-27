@@ -1029,7 +1029,7 @@ end
 local function do_save(default)
   local path = default and perf.DefaultFile or st.now.path
   if not path then return nil, "no file to save it to" end
-  if unread[path] and beside(lfs.attributes, path) then
+  if unread[path] and not beside(lfs.absent, path) then
     local file = path:match("[^/]*$")
     if not default then
       return nil, file .. " did not load: it is not written over. Save as new, or mend it and load it again"
@@ -1115,8 +1115,10 @@ local function do_save_new(name)
   if name == "" or name == proposed then name = "Perf" .. index end
   local file = index .. "_" .. name .. perf.Extension
   local path = perf.bank_dir(st.banks, st.bank) .. "/" .. file
-  if beside(lfs.attributes, path) then return nil, path .. ": there already" end
-  local ok, why = save_to(path)
+  local free, why = beside(lfs.absent, path)
+  if not free then return nil, why or path .. ": there already" end
+  local ok
+  ok, why = save_to(path)
   if not ok then return nil, why end
   st.perfs.names[id], st.perfs.files[id] = name, file   -- as listing the bank would give it
   st.perfs.last = math.max(st.perfs.last, id)
@@ -1166,7 +1168,7 @@ end
 
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
--- STEPS: 1 the file, 2 its .md-old, 3 the lists, 4 another loaded; cut after 1: it is gone; retry: "not there"
+-- STEPS: 1 its .md-old, 2 the file, 3 the lists, 4 another loaded; cut after 1: it is there, whole; retry: from 1
 local function do_delete(arg)
   if not st.banks then return nil, NoBanks end
   if arg.bank ~= st.bank then
@@ -1178,10 +1180,14 @@ local function do_delete(arg)
     return nil, "the default performance cannot be deleted"
   end
   local path = perf.performance_path(st.banks, st.perfs, st.bank, id)
-  if not beside(lfs.attributes, path) then return nil, path .. ": not there" end
-  local removed, why = beside(os.remove, path)
-  if not removed then return nil, why end
-  beside(os.remove, path .. datafile.Old)               -- (never put back: datafile.recover)
+  if beside(lfs.absent, path) then return nil, path .. ": not there" end
+  -- (first what a kernel up to December 2026 may have left of it: datafile.recover would put that back)
+  for _, p in ipairs { path .. datafile.Old, path } do
+    if not beside(lfs.absent, p) then
+      local removed, why = beside(os.remove, p)
+      if not removed then return nil, why end
+    end
+  end
   yield("remove file")
 
   unread[path] = nil

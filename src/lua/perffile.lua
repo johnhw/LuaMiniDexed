@@ -583,10 +583,12 @@ end
 -- directory could not be read to its end, if so: there may be more.)
 function M.list_banks(log)
   log = log or warn
-  if not lfs.attributes(M.Dir) then
+  local none, why = lfs.absent(M.Dir)
+  if none then
     return nil
   end
-  local banks = { names = {}, dirs = {}, last = 0, count = 0 }
+  local banks = { names = {}, dirs = {}, last = 0, count = 0, unread = why }
+  if why then return banks end
   local ok, err = lfs.each(M.Dir, function(name, attrs)
     -- hidden and system directories are skipped, as performance files are
     local number, title = name:match("^(%d+)_(.+)$")
@@ -655,7 +657,9 @@ function M.list_performances(banks, bank, log)
     return perfs
   end
   local dir = M.bank_dir(banks, bank)
-  if not lfs.attributes(dir) then
+  local none, why = lfs.absent(dir)
+  if none or why then
+    perfs.unread = why
     return perfs
   end
   local ini, unnumbered, first = 0, 0, nil

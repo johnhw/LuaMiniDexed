@@ -106,7 +106,7 @@ end
 -- note may be there still after a mend that failed)
 local function look(volume)
   if card.on_card(volume) and (card.mode() ~= "normal" or native.md_sdram_state() ~= 0) then return false end
-  if not lfs.attributes(volume .. "/" .. M.Unfinished) then return false end
+  if lfs.absent(volume .. "/" .. M.Unfinished) then return false end
   if native.md_record_mend(volume) ~= 0 then return false end
   mending = volume
   return true

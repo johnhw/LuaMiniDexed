@@ -534,10 +534,11 @@ local function first_extension(settings)
   if settings.patch then return ".lua" end
 end
 
--- Whether any of a recording's files is there (path without its extension)
+-- Whether any of a recording's files is there (path without its extension); and why that is not known
 local function taken(base)
   for ext in pairs(Extensions) do
-    if lfs.attributes(base .. "." .. ext) then return true end
+    local free, why = lfs.absent(base .. "." .. ext)
+    if not free then return true, why end
   end
   return false
 end
@@ -560,9 +561,12 @@ local function new_file(settings, name)
   local ext = first_extension(settings)
   if not ext then return nil, "nothing to save (record.audio, record.midi and record.patch are off)" end
   local base = ("%s/%s"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
-  if name and taken(base) then return nil, base .. " is there already" end
   -- (a numbered name is never one there: files put in since it was asked)
-  while not name and taken(base) do
+  while true do
+    local is, unread = taken(base)
+    if not is then break end
+    if unread then return nil, unread end
+    if name then return nil, base .. " is there already" end
     next_cache[dir] = (next_cache[dir] or 0) + 1
     base = ("%s/%s"):format(dir, next_name(dir))
   end

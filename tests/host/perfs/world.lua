@@ -2,10 +2,12 @@
 -- scripts together: natives that do nothing but keep what is set, a folder as the card, and a
 -- clock that moves as the test says.
 --
---   local world = dofile(HERE .. "/world.lua")(repo, out, files [, cores])
+--   local world = dofile(HERE .. "/world.lua")(repo, out, files [, cores [, task]])
 --                                out: a folder for the card, with api.lua (api.cpp's); files: {
 --                                ["SD:/performance.lua"] = text }, on the card before the boot; cores:
 --                                { "dexed", "pad" }, the synths (without: the first)
+--                                task: what the jobs want of the card is done a step at a time, as by
+--                                the kernel's task (md_file_ask); without: at once
 --   world.pass([ms])             a pass of the main loop
 --   world.settle()               until nothing waits to be done
 --   world.wait(ms)               passes for so long
@@ -15,8 +17,9 @@
 --   world.fail(path)             what cannot be opened to write: a function(path), or nil
 --   world.op(what, path)         asked before each thing that writes to the card ("open", "write", "close",
 --                                "remove", "rename", "replace", "mkdir"): false, and it fails; or nil
+--   world.look(what, path)       the same of what only reads it ("open", "stat", "list")
 
-return function(repo, out, files, cores)
+return function(repo, out, files, cores, task)
   cores = cores or { "dexed" }
   local ffi = require "ffi"
   local open, remove, rename, load_file = io.open, os.remove, os.rename, loadfile
@@ -51,6 +54,9 @@ return function(repo, out, files, cores)
     if world.op and world.op(what, path) == false then return false end
     return true
   end
+  local function look(what, path)
+    return not (world.look and world.look(what, path) == false)
+  end
   -- A file open to write: each write, and the close, may fail
   local function writer(f, path)
     local w = {}
@@ -80,6 +86,7 @@ return function(repo, out, files, cores)
       if not f then return f, why, code end
       return writer(f, path)
     end
+    if not look("open", path) then return nil, path .. ": failed", 5 end
     return open(real(path), mode)
   end
   os.remove = function(path)
@@ -209,8 +216,9 @@ return function(repo, out, files, cores)
     f:close()
     return 1
   end
-  N.md_fs_stat = function(path, info) return stat(real(path), info) end
+  N.md_fs_stat = function(path, info) return not look("stat", ffi.string(path)) and -1 or stat(real(path), info) end
   N.md_fs_dir_open = function(path)
+    if not look("list", ffi.string(path)) then return -1 end
     local d = C.opendir(real(path))
     if d == nil then return -1 end
     dirs[#dirs + 1] = { d, real(path) }
@@ -233,6 +241,72 @@ return function(repo, out, files, cores)
   N.md_fs_mkdir = function(path) return not op("mkdir", ffi.string(path)) and -1 or C.mkdir(real(path), 493) == 0 and 1 or -8 end
   N.md_fs_unlink = function(path) return not op("remove", ffi.string(path)) and -1 or (C.unlink(real(path)) == 0 or C.rmdir(real(path)) == 0) and 1 or -4 end
   N.md_fs_replace = function(from, to) return not op("replace", ffi.string(to)) and -1 or C.rename(real(from), real(to)) == 0 and 1 or -4 end
+
+  -- the same for the jobs (support/filework.cpp), a step each time its result is asked for
+  if task then
+    local works = { "write", "read", "list", "stat", "mkdir", "remove", "replace" }
+    constants.files = { Full = 100, Large = 101 }
+    for i, name in ipairs(works) do constants.files[name] = i - 1 end
+    local now                           -- { step = coroutine, result = , data = }
+    local steps = {}
+    local function part() coroutine.yield() end
+    function steps.write(path, other, data)
+      local f = io.open(other, "wb")
+      if not f then return -1 end
+      part()
+      local ok = f:write(data)
+      part()
+      ok = f:close() and ok
+      part()
+      local r = ok and N.md_fs_replace(other, path) or -1
+      if r ~= 1 then N.md_fs_unlink(other) end
+      return r
+    end
+    function steps.read(path, _, _, most)
+      if not look("open", path) then return -1 end
+      local text = world.read(path)
+      if not text then return -4 end
+      if #text > most then return -101 end
+      return 1, text
+    end
+    function steps.stat(path)
+      local info = ffi.new("md_fileinfo")
+      local r = N.md_fs_stat(path, info)
+      if r == 1 then return 1, ffi.string(info, ffi.sizeof(info)) end
+      return r == 0 and -4 or r
+    end
+    function steps.list(path)
+      local h, list = N.md_fs_dir_open(path), {}
+      if h < 0 then return -1 end
+      local info = ffi.new("md_fileinfo")
+      while N.md_fs_dir_next(h, info) == 1 do list[#list + 1] = ffi.string(info, ffi.sizeof(info)) part() end
+      N.md_fs_dir_close(h)
+      return 1, table.concat(list)
+    end
+    function steps.mkdir(path) return N.md_fs_mkdir(path) end
+    function steps.remove(path) return N.md_fs_unlink(path) end
+    function steps.replace(path, other) return N.md_fs_replace(other, path) end
+    function N.md_file_ask(work, path, other, data, size)
+      if now and not now.result then return 0 end
+      world.asked = (world.asked or 0) + 1
+      now = { step = coroutine.create(steps[works[work + 1]]), args = { path, other, data, size } }
+      return 1
+    end
+    function N.md_file_result()
+      if now and not now.result then
+        local ok, r, data = coroutine.resume(now.step, unpack(now.args, 1, 4))
+        if not ok then now = nil error(r, 0) end
+        if r then now.result, now.data = r, data or "" end
+        return 0                        -- (seen at the next look)
+      end
+      return now and now.result or 0
+    end
+    function N.md_file_finish() while now and not now.result do N.md_file_result() end end
+    function N.md_file_data() return ffi.cast("const char *", now.data) end
+    function N.md_file_size() return now and now.data and #now.data or 0 end
+    function N.md_file_drop() if now and now.result then now = nil end end
+    N.md_loop_pass = function() return world.passes or 0 end
+  end
 
   -- the rest of the Pi
   N.md_log = function(level, line) if world.log then world.log(level, ffi.string(line)) end end
@@ -269,6 +343,7 @@ return function(repo, out, files, cores)
     { "ui", ui.tick }, { "learn", learn.tick }, { "menu", menu.tick, true }, { "scripts", scripts.poll, true },
     { "display", display.flush } }
   function world.pass(ms)
+    world.passes = (world.passes or 0) + 1
     clock = clock + (ms or 1) * 1000
     local busy = performance.busy()
     for _, t in ipairs(tasks) do

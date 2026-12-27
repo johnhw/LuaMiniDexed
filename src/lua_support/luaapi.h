@@ -364,6 +364,7 @@ extern "C"
 	/* be read to its end) */					\
 	X (int, md_fs_dir_next, (int nHandle, md_fileinfo *pInfo))	\
 	X (void, md_fs_dir_close, (int nHandle))			\
+	/* md_fs_stat: 1, 0 there is none, or -FRESULT: it is not known */ \
 	X (int, md_fs_stat, (const char *pPath, md_fileinfo *pInfo))	\
 	/* What was deflated (a file in a zip: lua/zipfile.lua) into pOut: */ \
 	/* the bytes written, or -1: damaged, or over nOutSize */	\

@@ -121,6 +121,8 @@ end
 function M.recover(path, missing)
   local old = path .. M.Old
   if (not missing and exists(path)) or not exists(old) then return false end
+  local lfs = package.loaded.lfs                -- (not in the host's tools)
+  if lfs and lfs.absent and not lfs.absent(path) then return false end          -- (there, and not to be read)
   return os.rename(old, path) and true or false
 end
 
@@ -185,13 +187,15 @@ function M.read(path, most)
   if lfs then
     local text, why, code = lfs.read(path, most)
     if not text and M.recover(path) then text, why, code = lfs.read(path, most) end
-    if not text then text = lfs.read(path .. M.Old, most) end   -- (as below)
+    if not text and lfs.absent(path) then text = lfs.read(path .. M.Old, most) end      -- (as below)
     if text then return text end
     return nil, why, code
   end
   local f, err = io.open(path, "rb")
   if not f and M.recover(path, true) then f, err = io.open(path, "rb") end
-  if not f then f = io.open(path .. M.Old, "rb") end    -- (a read-only card: not put back)
+  -- (a read-only card: not put back. One that cannot be read now is not what it was before)
+  local lfs = package.loaded.lfs
+  if not f and not (lfs and lfs.absent and not lfs.absent(path)) then f = io.open(path .. M.Old, "rb") end
   if not f then return nil, err end
   local text
   text, err = f:read("*a")

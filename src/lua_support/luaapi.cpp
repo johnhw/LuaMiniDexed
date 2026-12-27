@@ -798,13 +798,22 @@ int md_inflate (void *pOut, unsigned nOutSize, const void *pIn, unsigned nInSize
 	return nResult < 0 ? -1 : (int) nResult;
 }
 
-// Returns 1 and the file's information, or 0 if it does not exist
+// Returns 1 and the file's information, 0 if there is none, or FatFs's error negated: it is not known
 int md_fs_stat (const char *pPath, md_fileinfo *pInfo)
 {
 	FILINFO FileInfo;
-	if (pPath == 0 || pInfo == 0 || f_stat (pPath, &FileInfo) != FR_OK)
+	if (pPath == 0 || pInfo == 0)
 	{
 		return 0;
+	}
+	switch (const FRESULT Result = f_stat (pPath, &FileInfo))
+	{
+	case FR_OK:
+		break;
+	case FR_NO_FILE: case FR_NO_PATH: case FR_INVALID_NAME: case FR_INVALID_DRIVE: case FR_NOT_ENABLED:
+		return 0;
+	default:
+		return -(int) Result;
 	}
 
 	CopyFileInfo (&FileInfo, pInfo);

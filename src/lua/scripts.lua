@@ -513,7 +513,7 @@ function M.load_file(name, source)
     ok, err = M.load(name, source, path)
   else
     source, err = datafile.read(path)
-    if not source and not lfs.attributes(path) then return nil, err end    -- not there
+    if not source and lfs.absent(path) then return nil, err end    -- not there
     if source and source ~= "" then
       ok, err = M.load(name, source, path)
     else
@@ -543,7 +543,7 @@ end
 -- .md-old only (a store cut short: datafile.recover) is put back.
 function M.files()
   local names = {}
-  if not lfs.attributes(M.Dir) then return names end
+  if lfs.absent(M.Dir) then return names end
   local ok, err = lfs.each(M.Dir, function(file)
     local base = datafile.recover_old(M.Dir, file)
     if base then
@@ -588,7 +588,7 @@ function M.delete(name)
   for _, path in ipairs { path_of(name), M.LibraryDir .. "/" .. name .. ".lua", bak_of(name) } do
     os.remove(path .. datafile.Old)             -- (first: it would be put back, datafile.recover)
     local ok, why = os.remove(path)
-    if not ok and lfs.attributes(path) then return nil, ("%s: not removed: %s"):format(path, tostring(why)) end
+    if not ok and not lfs.absent(path) then return nil, ("%s: not removed: %s"):format(path, tostring(why)) end
     there = there or ok
   end
   if there then return true end

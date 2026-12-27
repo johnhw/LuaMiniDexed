@@ -15,7 +15,7 @@ local world = dofile(repo .. "/tests/host/perfs/world.lua")(repo, out, {
   ["SD:/performance.lua"] = "return { tg = { { channel = 1, volume = 77 } } }",
   ["SD:/performance/001_Main/000002_Two.lua"] = "return { tg = { { channel = 1, volume = 20 } } }",
   ["SD:/minidexed.lua"] = "sound = { sample_rate = 48000 }\n",
-})
+}, nil, true)
 
 local ffi = require "ffi"
 local lfs = require "lfs"
@@ -223,5 +223,98 @@ try { name = "the settings added to", dir = "SD:", start = function() end,
     if files["SD:/minidexed.before.lua"] and files["SD:/minidexed.before.lua"] ~= was then return "the one kept is not whole" end
   end }
 
+---------------------------------------------------------------------------
+-- A card that cannot be read for a while: "it cannot be read" is never taken for "it is not there". Each look at the
+-- card fails in turn, once, three times running, or from there on until the save has been asked for; what was on the
+-- card is there still, by its name or put aside, or the save says no
+
+local function blind(save)
+  world.write(save.path, save.text)
+  local first = list(save.dir)
+  local function run(k, most)
+    for path in pairs(list(save.dir)) do if first[path] == nil then os.remove(path) end end
+    for path, text in pairs(first) do world.write(path, text) end
+    local at, said = 0, nil
+    world.look = function(what, path)
+      at = at + 1
+      if at == k then said = what .. " " .. path end
+      if at >= k and at < k + most then return false end
+    end
+    save.before()
+    if save.mended then world.look = nil end
+    local ran, ok, why = pcall(save.run)
+    world.look = nil
+    world.settle()
+    local where = ("%s, %s looks failed from %s (%d)"):format(save.name, tostring(most), tostring(said), k)
+    check(where .. ": no error", ran, ok)
+    local kept = false
+    local files = list(save.dir)
+    for _, text in pairs(files) do kept = kept or text == save.text end
+    if save.done and ran and ok then kept = save.done(files) end
+    check(where .. ": what was there is lost", kept, why)
+    return at
+  end
+  local all = run(1e9, 0)
+  check(save.name .. ": it looks at the card", all > 0)
+  for _, most in ipairs { 1, 3, 1e9 } do
+    for k = 1, all do run(k, most) end
+  end
+end
+
+local learn, venue = require "learn", require "venue"
+lfs.mkdirs("SD:/own")
+learn.File, venue.File = "SD:/own/midi-learn.lua", "SD:/own/venue.lua"
+for _, mended in ipairs { true, false } do
+  blind { name = "MIDI learn's file", dir = "SD:/own", path = learn.File, mended = mended,
+    text = 'return { { channel = 3, cc = 20, path = "tg1.volume", name = "none.such" } }',
+    before = function() learn.start() end,
+    run = function() learn.forget(9, 9) world.settle() return true end,
+    done = function(files)
+      for _, text in pairs(files) do if text:find("tg1.volume", 1, true) then return true end end
+    end }
+end
+lfs.mkdirs("SD:/performance/001_Main")
+for _, mended in ipairs { true, false } do
+  blind { name = "a performance", dir = Bank, path = Bank .. "/000002_Two.lua", mended = mended,
+    text = "return { tg = { { channel = 1, volume = 20 } } }",
+    before = function() select(1) perf.select(2) world.settle() end,
+    run = function()
+      S.set(1, "pan", 5)
+      return job(function(done) return perf.save_as(false, done) end)
+    end,
+    done = function(files)              -- (its own volume, and the new pan)
+      local t = files[Bank .. "/000002_Two.lua"]
+      return t and t:find("volume = 20", 1, true) or files[Bank .. "/000002_Two.lua"] == nil
+    end }
+end
+do
+  local banks
+  local path = Dir .. "/000005_user.ops.lua"
+  for p in pairs(list(Dir)) do if p:find("ops", 1, true) then path = p end end
+  blind { name = "a voice's extension", dir = Dir, path = path, text = world.read(path), mended = false,
+    before = function() banks = voices.load(Dir) end,
+    run = function() return voices.store(banks, 5, 3, voice "New", Res) end,
+    done = function() return text(voices.get_ops(voices.load(Dir), 5, 7)) == text(Odd) end }
+end
+
+-- A performance that is deleted does not come back from what an older kernel's save left of it
+do
+  local path = Bank .. "/000002_Two.lua"
+  world.write(path, "return {}")
+  local function lists() require("hooks").run("file.changed", path, "write") world.wait(perf.ListWaitMs + 10) end
+  lists()
+  select(2)
+  world.write(path .. ".md-old", "return { tg = { { channel = 1, volume = 3 } } }")    -- (listing would have removed it)
+  world.op = function(what, p) if what == "remove" and p:find("%.md%-old$") then return false end end
+  local ok, why = job(function(done) return perf.delete(2, nil, done) end)
+  check("deleted, though its .md-old cannot be removed", not ok and why, why)
+  check("its file is there still", world.read(path) ~= nil)
+  world.op = nil
+  ok, why = job(function(done) return perf.delete(2, nil, done) end)
+  lists()
+  check("deleted, and it stays so", ok and not world.read(path) and not world.read(path .. ".md-old"), why)
+end
+
+check("nothing was written by the task", world.native.md_file_size and world.asked and world.asked > 50, world.asked)
 print(("%d checks, %d failed"):format(count, failed))
 exit(failed == 0 and 0 or 1)

@@ -28,8 +28,8 @@ function M.load(path)
   aside[path] = nil
   local text, why = datafile.read(path)
   if not text then
-    if not lfs.attributes(path) then return nil end
-    text, why = datafile.read(path)     -- (it is there: once more)
+    if lfs.absent(path) then return nil end
+    text, why = datafile.read(path)     -- (it is there, or the card does not say: once more)
   end
   local t
   if text then t, why = datafile.run(text, path, {}) end
@@ -41,9 +41,15 @@ end
 local waiting = {}              -- [path] = the text to be written, once its job begins
 
 local function put_aside(path)
-  if aside[path] and lfs.attributes(path) then
+  if aside[path] and not lfs.absent(path) then
     local to, n = path .. ".bad", 1
-    while lfs.attributes(to) do n = n + 1 to = path .. ".bad" .. n end
+    while true do
+      local free, unread = lfs.absent(to)
+      if free then break end
+      if unread then return nil, "not written, as it could not be put aside: " .. unread end
+      n = n + 1
+      to = path .. ".bad" .. n
+    end
     local ok, why = lfs.replace(path, to)
     if not ok then return nil, "not written, as it could not be put aside: " .. tostring(why) end
     fault.warn(path:match("[^/]*$"), "it had a mistake: kept as " .. to:match("[^/]*$") .. ", and a new one begun")

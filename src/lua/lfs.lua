@@ -8,6 +8,7 @@
 -- (attrib) and the 8.3 name (altname, "" if the same as the name);
 -- lfs.each(path, fn [, pause]) calls fn(name, attributes) for each entry, and says if the card failed
 -- (pause: called between the parts of a large folder);
+-- lfs.absent(path) whether there is nothing there for sure;
 -- lfs.mkdirs(path) makes a directory and those above it that are missing;
 -- lfs.replace(tmp, path) puts the file tmp in place of path, or of none
 -- (datafile.replace), so that a power cut leaves one or the other;
@@ -270,25 +271,42 @@ function M.each(path, fn, pause)
   return true
 end
 
--- lfs.attributes(path [, name]): a table, or one field of it, or nil, error
+-- What FatFs says of a path where there is nothing (no file, no path, a name no file has, no drive)
+local None = { [4] = true, [5] = true, [6] = true, [11] = true, [12] = true }
+
+-- lfs.attributes(path [, name]): a table, or one field of it, or nil, error and its code. Nil is also what a card
+-- that cannot be read has: whoever writes where nothing is asks lfs.absent
 function M.attributes(path, name)
   local attrs
+  local code = 4
   if path:match("^%w+:/?$") or path == "/" then
     attrs = { mode = "directory", size = 0, modification = 0, access = 0, change = 0 }
   elseif files.is_beside() then
-    local ok, got = beside("stat", path)
+    local ok, got, bad = beside("stat", path)
     if ok then
       ffi.copy(info, got, ffi.sizeof(info))
       attrs = attributes_of(info)
+    else
+      code = bad
     end
-  elseif native.md_fs_stat(path, info) ~= 0 then
-    attrs = attributes_of(info)
+  else
+    local r = native.md_fs_stat(path, info)
+    if r == 1 then attrs = attributes_of(info) elseif r < 0 then code = -r end
   end
   if attrs == nil then
-    return nil, ("cannot obtain information from file '%s'"):format(path)
+    if None[code] then return nil, ("cannot obtain information from file '%s'"):format(path), 4 end
+    return nil, ("%s: %s"):format(path, M.error_text(code)), code
   end
   if name then return attrs[name] end
   return attrs
+end
+
+-- lfs.absent(path): true if there is surely nothing of that name; false if there is, or if it is not known: then why
+function M.absent(path)
+  local attrs, why, code = M.attributes(path)
+  if attrs then return false end
+  if code == 4 then return true end
+  return false, why
 end
 
 function M.mkdir(path)
@@ -335,7 +353,7 @@ function M.mkdirs(path)
   local dir = path:match("^%w+:/?") or ""       -- (the drive is there)
   for part in path:sub(#dir + 1):gmatch("[^/]+") do
     dir = (dir == "" or dir:sub(-1) == "/") and dir .. part or dir .. "/" .. part
-    if not M.attributes(dir) then
+    if M.absent(dir) then
       local ok, err = M.mkdir(dir)
       if not ok then return nil, err end
     end
