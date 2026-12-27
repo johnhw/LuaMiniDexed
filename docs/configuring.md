@@ -947,7 +947,8 @@ a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
 
 The buttons are named the same on every known pad (Cross is `a` on a PS4 pad). With
 the menus on the HDMI screen, the D-pad, A, B and Back move through them as the PC
-keyboard's arrows, Enter, Esc and Home do.
+keyboard's arrows, Enter, Esc and Home do. On a number, though, A opens no field to type in: ← and → change it, and A
+on a note limit waits for a key to be played.
 
 Bindings change any button: an action (as for [Controls](#controls)), a note while it
 is held, a CC (127 held, 0 let go), or `false` for nothing. `"held+button"` is a
@@ -2019,12 +2020,12 @@ single voices or several of either. They have no bank numbers, so a program chan
 them: you find a voice, hear it, and keep the ones you like.
 
 - **TG menu → Library** has the folders and files (a zip is a folder too). Open a file and turn: each
-  voice plays on the TG as you come to it. Empty places are passed over. Opening a file changes nothing until you turn.
+  voice plays on the TG as you come to it. Of two with one name in a folder, the second is "NAME (2)". Empty places are passed over. Opening a file changes nothing until you turn.
 - **Library → Find:** type part of a name in Text and press Select, then turn through Found. Words are
   looked for in the voices' names and in those of their files and folders, in any order and any case: `yamaha brass 1`. A
   sound that is there many times, under whatever names, is found once.
 - **On the HDMI screen, Ctrl+F** anywhere in Library searches all of it as you type. The arrows play what
-  they go to, and Enter or Esc closes the list.
+  they go to, and Enter or Esc closes the list. Found keeps what Text looked for.
 - **To keep a voice,** press Select on it, or use Library → Keep. It goes into the first free place of a bank called
   Favourites, which is made when it is first needed (and another when it is full), and the TG has it from
   there. From then on it is a voice like any other, with a bank and a number. Edit Voice → Keep and

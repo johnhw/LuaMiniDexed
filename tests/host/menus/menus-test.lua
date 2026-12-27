@@ -1,0 +1,467 @@
+-- menus-test.lua REPO OUT [TGS]: the menus and what works them, each part something that once went wrong. With 1 for
+-- TGS, a Pi with one TG: the paths alone.
+
+local ffi = require "ffi"
+local repo, out, tgs = arg[1], arg[2], tonumber(arg[3] or 8)
+local here = arg[0]:match("^(.*)/[^/]*$")
+local card = out .. "/card" .. tgs
+local world = dofile(here .. "/world.lua")(repo, out, card, { cores = { "dexed", "pad", "sampler", "sid" }, tgs = tgs })
+
+local failed = 0
+local function check(what, got, want)
+  if got == want then return end
+  failed = failed + 1
+  print(("FAILED: %s: %s, want %s"):format(what, tostring(got), tostring(want)))
+end
+
+local config = require "config"
+local clicks = 0
+world.cfg.midi.cc[20] = { click = "test_click" }
+world.cfg.controls.midi_channel = 1
+require("actions").register("test_click", function() clicks = clicks + 1 return true end, false)
+world.start()
+
+local fault = require "fault"
+local hooks = require "hooks"
+local keycodes = require "keycodes"
+local menu = require "menu"
+local menukeys = require "menukeys"
+local midi = require "midi"
+local performance = require "performance"
+local pckeyboard = require "pckeyboard"
+local synth = require "synth"
+local view = require "menuview"
+
+local function go(path)
+  local ok, why = menu.go(path)
+  check("go to " .. path, ok, true)
+  return ok, why
+end
+local function counts() return ("%d/%d"):format(menu.undo_count()) end
+local function line(n) return (select(n, menu.shown_text())) end
+
+if tgs == 1 then
+  go "/Effects/Reverb/Size"
+  check("one TG: a path of the main menu's", menu.path(), "/Effects/Reverb/Size")
+  menu.go(menu.path())
+  check("one TG: come back to", menu.path(), "/Effects/Reverb/Size")
+  go "/TG1/Cutoff"
+  check("one TG: the TG's", menu.path(), "/TG1/Cutoff")
+  go "/Cutoff"
+  check("one TG: without its name", menu.path(), "/TG1/Cutoff")
+  menu.event "home"
+  check("one TG: Home", menu.path(), "/TG1")
+  go "/Effects/Reverb/Size"
+  menu.event "up"
+  menu.event "home"
+  menu.undo()
+  check("one TG: undo shows its item", menu.path(), "/Effects/Reverb/Size")
+  os.exit(failed == 0 and 0 or 1)
+end
+
+for id = 2, 4 do
+  world.put(("SD:/performance/001_One/%06d_P%d.lua"):format(id, id),
+            ("return { tg = { { channel = 1, volume = %d } } }"):format(id * 10))
+end
+performance.choose_bank(1)
+performance.select(2)
+world.settle()
+view.set_views(1)
+
+-- What the HDMI screen shows of the item n of the list
+local function shown(name)
+  local l = menu.list()
+  for _, i in ipairs(l.shown) do
+    if l.items[i].name == name then return (menu.value_at(i) or {}).text end
+  end
+end
+local style, state = view.style {}, {}
+local function on_screen(text)
+  for _, row in ipairs(view.rows(44, 14, style, state)) do if row.key:find(text, 1, true) then return true end end
+  return false
+end
+local function key(name, mods, pad) return menukeys.key(keycodes[name], mods or 0, pad) end
+
+---------------------------------------------------------------------------
+-- What is asked is on the screen, by name; and what acts at once takes an Enter
+
+go "/Performance/Delete"
+key "Enter"
+check("Delete asks, by name", shown "Delete", "Delete P2? No")
+check("Delete asks on the screen", on_screen "Delete P2? No", true)
+key "Right"
+check("Delete: Yes is seen", shown "Delete", "Delete P2? Yes")
+key "Left"
+key "Enter"
+check("Delete: no more asked", shown "Delete", "001:002 P2")
+key "Escape"
+check("nothing deleted", performance.valid(2), true)
+
+go "/Performance/Save"
+synth.set(1, "volume", 99)
+local saved = 0
+local save_as = performance.save_as
+performance.save_as = function(...) saved = saved + 1 return save_as(...) end
+key "Right"
+world.settle()
+check("right does not save", saved, 0)
+menu.dismiss()
+key "Enter"
+world.settle()
+check("Enter does", saved, 1)
+performance.save_as = save_as
+menu.dismiss()
+
+go "/TG1/Note Limits"
+key("Enter", 0, true)
+check("a pad's A on a note limit waits for a key", shown "Low", "Play a key")
+check("and opens no field", view.field, nil)
+hooks.run("midi.note_on", 1, 40, 100, 0)
+check("the limit played", synth.get(1, "note_low"), 40)
+menu.undo()
+menu.go "/TG1/Note Limits"
+key "Enter"
+check("a keyboard's Enter: a field", view.field ~= nil, true)
+key "Escape"
+key("Enter", 0, true)
+check("a pad's A on any number: no field", view.field, nil)
+
+---------------------------------------------------------------------------
+-- A script that turns the menus goes with the load that it asked for
+
+menu.undo_clear()
+world.wait(1000)
+go "/Performance/Load"
+hooks.as("turner", menu.event, "up")
+hooks.release "turner"
+world.settle()
+check("loaded", performance.current(), 3)
+check("undo is not held up", menu.undo(), true)
+world.settle()
+check("undone", performance.current(), 2)
+
+---------------------------------------------------------------------------
+-- A script that adds items leaves the menus where they are
+
+local function add(menus) table.insert(menus.main, 1, menu.command_item { name = "Added", run = function() end }) end
+local function script_comes() hooks.on("menu.build", add, { owner = "adder", name = "adder" }) end
+local function script_goes() hooks.release "adder" end
+go "/Performance/Load"
+script_comes()
+check("the same screen", menu.path(), "/Performance/Load")
+menu.event "up"
+world.settle()
+check("and the knob goes on", performance.current(), 3)
+script_goes()
+check("the same as it goes", menu.path(), "/Performance/Load")
+go "/TG3/Edit Voice"
+menu.event "down"
+local at = menu.current().name
+script_comes()
+check("the same list", menu.path(), "/TG3/Edit Voice")
+check("the same item", menu.current().name, at)
+go "/Added"
+script_goes()
+check("its own item gone: Home", menu.path(), "/")
+go "/Performance/Save/New"
+menu.set_text("HALF TYPED", 4)
+script_comes()
+check("a name being typed goes on", menu.text() and menu.text().text:sub(1, 10), "HALF TYPED")
+check("at its place", menu.text() and menu.text().position, 4)
+script_goes()
+menu.event "home"
+
+---------------------------------------------------------------------------
+-- Undo: the setting, not where a route has it
+
+local modmatrix = require "modmatrix"
+modmatrix.source("one", function() return 1 end)
+modmatrix.route { source = "one", target = "tg1.note_shift", depth = 5 }
+world.tick(20)
+menu.undo_clear()
+check("a route moves it", synth.get(1, "note_shift"), 5)
+local function setting()
+  synth.settle(1)
+  return synth.get(1, "note_shift")
+end
+go "/TG1/Note Limits/Shift"
+menu.set_value(3)
+check("set", setting(), 3)
+menu.undo()
+check("undone to the setting", setting(), 0)
+world.tick(20)
+go "/TG1/Note Limits/Shift"
+menukeys.nudge(1, true)
+check("a step is from the setting", setting(), 1)
+world.tick(20)
+key "Enter"
+for _, c in ipairs { { keycodes.Equal, keycodes.Shift }, { keycodes.digit "2", 0 }, { keycodes.Enter, 0 } } do
+  menukeys.key(c[1], c[2])
+end
+check("+2 typed is from the setting", setting(), 3)
+modmatrix.clear()
+world.tick(5)
+synth.set(1, "note_shift", 0)
+
+---------------------------------------------------------------------------
+-- Undo: everything that a step changed
+
+world.wait(1000)
+menu.undo_clear()
+for tg = 1, 4 do
+  synth.set(tg, "channel", tg)
+  synth.set(tg, "voice", 3 * tg)
+  synth.set(tg, "volume", 50 + tg)
+end
+synth.keep(2, { { path = { "future" }, raw = 5 } }, nil)
+local function tg_text(tg) return ("%s %s %s"):format(synth.voice_name(tg), synth.get(tg, "channel"), synth.get(tg, "volume")) end
+local was = { tg_text(1), tg_text(2), tg_text(3) }
+go "/TG1/Unison/Voices"
+for _, e in ipairs { "up", "up", "down" } do menu.event(e) end
+check("unison: a step", counts(), "1/0")
+menu.undo()
+for tg = 1, 3 do check(("unison one too far, and undone: TG%d"):format(tg), tg_text(tg), was[tg]) end
+check("unison undone: what its file had besides", synth.kept(2) and #synth.kept(2), 1)
+menu.event "up"
+world.wait(1000)
+go "/Performance/Load"
+menu.event "up"
+world.settle()
+menu.undo()
+world.settle()
+menu.undo()
+world.settle()
+check("unison, a load, both undone", tg_text(2), was[2])
+
+synth.set(1, "note_filter.every", 3)
+synth.set(1, "note_filter.offset", 2)
+go "/TG1/Note Limits/Filter"
+menu.event "down"
+check("the filter's place is held to it", synth.get(1, "note_filter.offset"), 1)
+menu.undo()
+check("the filter undone", synth.get(1, "note_filter.every") .. " " .. synth.get(1, "note_filter.offset"), "3 2")
+synth.set(1, "note_filter.every", 1)
+
+synth.play_synth(1, "sid")
+synth.play_synth(3, "sid")
+synth.set(3, "sid.chip", "8580")
+synth.voice_set(3, "filter.cutoff", 777)
+synth.set_voice_name(3, "Mine")
+world.wait(1000)
+menu.undo_clear()
+go "/TG3/Synth"
+menu.set_value(1)
+check("another synth", synth.synth(3), "pad")
+world.wait(1000)
+go "/All TGs/Voice"
+menu.event "up"
+check("every TG as TG1", synth.synth(3), "sid")
+menu.undo()
+menu.undo()
+check("the synth, and its voice, back", ("%s %s %s"):format(synth.synth(3), synth.voice_name(3):match "%S+",
+      synth.voice_get(3, "filter.cutoff")), "sid Mine 777")
+go "/TG3/Synth"
+menu.set_value(1)
+world.wait(1000)
+go "/Performance/Load"
+menu.event "up"
+world.settle()
+for _ = 1, 2 do
+  menu.undo()
+  world.settle()
+end
+check("after a load too, with the synth's own setting", ("%s %s %s"):format(synth.synth(3),
+      synth.voice_name(3):match "%S+", synth.get(3, "sid.chip")), "sid Mine 8580")
+
+-- a step that changes nothing is none, and leaves what can be redone
+for tg = 1, tgs do synth.set(tg, "volume", 127) end
+menu.undo_clear()
+go "/TG2/Cutoff"
+menu.set_value(20)
+menu.undo()
+check("one to redo", counts(), "0/1")
+go "/All TGs/Volume"
+menu.event "up"
+check("nothing changed: no step", counts(), "0/1")
+world.wait(1000)
+go "/TG2/Voice"
+synth.set(2, "voice", 1)
+menu.choices().choose(1)
+check("the voice it has: no step", counts(), "0/1")
+
+-- no memory for a synth
+for tg = 1, 3 do synth.play_synth(tg, "dexed") end
+synth.set(2, "voice", 7)
+synth.play_synth(1, "pad")
+world.no_core[2] = true
+local name, problems = synth.voice_name(2), #fault.problems
+go "/TG2/Synth"
+menu.event "up"
+check("refused, and said", line(2), "Not possible")
+check("in the Problems", #fault.problems > problems, true)
+menu.dismiss()
+go "/TG1/Unison/Voices"
+menu.set_value(3)
+check("unison leaves that TG alone", synth.voice_name(2), name)
+check("and says how many it has", (menu.value() or {}).value, 1)
+menu.dismiss()
+go "/All TGs/Synth"
+world.no_core[2] = nil
+for tg = 1, 2 do synth.play_synth(tg, "dexed") end
+
+-- a script loaded again: its variables are others
+local function item(value)
+  return hooks.as("mover", function()
+    local v = value
+    hooks.on("menu.build", function(menus)
+      table.insert(menus.main, menu.value_item { name = "Move", min = 0, max = 9, get = function() return v end,
+                                                 set = function(x) v = x end })
+    end, { name = "mover" })
+  end)
+end
+item(0)
+go "/Move"
+menu.undo_clear()
+menu.event "up"
+check("a script's value: a step", counts(), "1/0")
+hooks.release "mover"
+item(0)
+check("its steps go with it", counts(), "0/0")
+hooks.release "mover"
+
+---------------------------------------------------------------------------
+-- MIDI learn, once it has learnt
+
+go "/TG1/Cutoff"
+go "/MIDI/Learn CC"
+menu.event "select"
+check("it waits", line(2), "Move a control")
+for v = 1, 9 do
+  midi.input("ttyS1", "\176\21" .. string.char(v * 5))
+  world.wait(30)
+end
+world.wait(3000)
+menu.dismiss()
+check("it has learnt, and waits no more", line(2), "Select:")
+
+---------------------------------------------------------------------------
+-- The library: a folder and a file of one name; and what was found stays
+
+local function bank(first)
+  local data, sum = {}, 0
+  for v = 0, 31 do
+    local voice = ("\50"):rep(118) .. ("%s %-6d"):format("NEW", first + v)
+    voice = string.char((first + v) % 50) .. voice:sub(2)
+    data[#data + 1] = voice
+    for i = 1, 128 do sum = sum + voice:byte(i) end
+  end
+  return "\240\67\0\9\32\0" .. table.concat(data) .. string.char(bit.band(-sum, 127)) .. "\247"
+end
+os.execute(("mkdir -p '%s/sysex/library/Same' '%s/sysex/voice'"):format(card, card))
+world.put("SD:/sysex/library/Same/inner.syx", bank(100))
+world.put("SD:/sysex/library/Same.syx", bank(200))
+go "/TG1/Library"
+for _ = 1, 200 do world.wait(10) end
+go "/TG1/Library/Same"
+check("the folder", menu.path() .. " " .. menu.current().name, "/TG1/Library/Same inner")
+go "/TG1/Library/Same (2)"
+menu.event "up"
+check("the file beside it", synth.voice_name(1):match "^%S+ %S+", "NEW 200")
+menu.event "home"
+menu.undo()
+check("undone, and shown", menu.path(), "/TG1/Library/Same (2)")
+go "/TG1/Library/Find/Text"
+menu.set_text("new 10", 0)
+menu.event "select"
+menu.dismiss()
+go "/TG1/Library/Find/Found"
+menu.event "up"
+local place = line(2)
+menukeys.key(menukeys.SearchKey, keycodes.Ctrl)
+for _ = 1, 2 do menukeys.key(keycodes.letter "V", 0) end
+key "Escape"
+menu.event "update"
+check("Ctrl+F leaves what was found", line(2), place)
+
+---------------------------------------------------------------------------
+-- Controls
+
+local function cc(value) midi.input("umidi1", "\176\20" .. string.char(value)) end
+for _ = 1, 5 do
+  cc(127)
+  cc(0)
+  world.tick(250)
+end
+check("a MIDI button pressed and let go in one pass clicks", clicks, 5)
+cc(127)
+world.tick(20)
+cc(0)
+world.tick(250)
+check("and one held a while, once", clicks, 6)
+
+local sounding = {}
+world.native.md_midi_inject = function(_, m)
+  local on = bit.band(m[0], 0xF0) == 0x90
+  sounding[m[1]] = on or nil
+end
+local report = ffi.new("uint8_t[8]")
+local function press(code)
+  report[1] = code
+  midi.keys(report, 7, "ukbd1")
+end
+view.set_views(0)
+press(keycodes.letter "Q")
+check("a key plays", next(sounding) ~= nil, true)
+pckeyboard.Enabled = false
+press(0)
+check("the keyboard off: a key held still ends", next(sounding), nil)
+press(keycodes.letter "Q")
+check("and none begins", next(sounding), nil)
+press(0)
+pckeyboard.Enabled = true
+
+-- a pad's button held asks at each repeat whether it still does so
+view.set_views(1)
+local gamepad = require "gamepad"
+gamepad.start(world.cfg)
+local pad = { buttons = 0, changes = 0 }
+function world.native.md_pad_read(n, c)
+  if n ~= 0 then return 0 end
+  ffi.fill(c, ffi.sizeof(c))
+  c.properties, c.buttons, c.changes = 1, pad.buttons, pad.changes
+  return 1
+end
+local function hold(name)
+  pad.buttons, pad.changes = name and gamepad.Buttons[name] or 0, pad.changes + 1
+end
+world.wait(20)
+synth.set(1, "cutoff", 10)
+go "/TG1/Cutoff"
+menu.event "back"
+hold "right"
+for _ = 1, 100 do world.wait(10) end
+check("a value held repeats", synth.get(1, "cutoff") > 12, true)
+menu.go "/TG1"
+while menu.current().name ~= "Edit Voice" do menu.event "up" end
+local path = menu.path()
+for _ = 1, 100 do world.wait(10) end
+check("a menu come to under it is not opened", menu.path(), path)
+hold(nil)
+world.wait(20)
+
+---------------------------------------------------------------------------
+-- Randomize: an algorithm of the DX7's
+
+synth.play_synth(1, "dexed")
+local strange = 0
+for _ = 1, 300 do
+  synth.voice_random(1)
+  if synth.voice_get(1, "algorithm") > 31 then strange = strange + 1 end
+end
+check("random algorithms that are none", strange, 0)
+
+if failed > 0 then
+  for _, text in ipairs(world.said) do print("  said: " .. text) end
+  os.exit(1)
+end
+print "ok: the menus"

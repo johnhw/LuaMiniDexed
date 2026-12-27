@@ -61,7 +61,10 @@
 -- its keys, menukeys.lua):
 --   menu.list()              the list shown (below)
 --   menu.value_at(i [, r])   the value of item i of that list: a record
---                            (below), or nil (a submenu, a command)
+--                            (below), or nil (a submenu, a command); what its
+--                            screen asks, while it asks ("Delete Main? No")
+--   menu.Acts                the handlers of items that act as they are opened
+--                            (Save), with no question and no undo
 --   menu.value([r])          the value whose screen is shown: its record,
 --                            with .item; nil in a list, or a screen that
 --                            edits no value (Store, the performances)
@@ -339,7 +342,7 @@ end
 --     performance loaded (a checkpoint, its performance taken by the load
 --     job itself: before_load).
 -- Steps of one kind on one item less than M.UndoRun apart are one. A
--- performance loaded otherwise (MIDI, the console) clears the history;
+-- performance loaded otherwise (MIDI, the console) clears the history.
 -- What is set over MIDI by name (remote.lua) is recorded as the menus' (M.put), its path
 -- the target's; CCs, OSC and scripts are not. Undo and redo wait while a
 -- performance the menus asked for is loading.
@@ -583,6 +586,9 @@ end
 -- (value_item's), Target if it names one (it.path), else
 -- Values[it.handler]; one with none shows no value.
 local Values = setmetatable({}, { __mode = "k" })     -- (weak: menu.build makes some at each rebuild)
+-- What an item's own screen asks, as the display does, in place of the value a view shows:
+-- [handler] = fn(it, tg) -> the question ("Delete Main? No"), or nil while there is none
+local Asks = {}
 local Target                    -- (below)
 local function source_of(it)
   return it.source or it.path and Target or Values[it.handler]
@@ -1064,6 +1070,8 @@ function H.save(event)
             function(done) return perfs.save_as(default, done) end)
 end
 
+M.Acts = { [H.save] = true }
+
 local function select_to_load()
   return config.get("performance.select_to_load")
 end
@@ -1228,6 +1236,11 @@ end
 -- or bank chosen while its screen is shown, else the one loaded), and
 -- the lists to choose from
 local function own_screen(it) return not s.current and at(s.parent, s.item) == it end
+Asks[H.performance] = function()
+  if s.delete_mode then
+    return ("Delete %s? %s"):format(perfs.name(s.selected_perf), s.confirm_delete and "Yes" or "No")
+  end
+end
 Values[H.performance] = {
   get = function(r, it)
     local id = own_screen(it) and s.selected_perf or perfs.current()
@@ -1415,7 +1428,7 @@ local items_to_choose           -- (below)
 do
   local E = {
     s = s, screen = screen, item_name = item_name, tg = this_tg, shortcut = shortcut,
-    Values = Values, show_value = show_value,
+    Values = Values, Asks = Asks,
     value_handler = value_handler,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
@@ -1612,14 +1625,28 @@ function H.randomize(event)
   screen(label, item_name(), s.parameter == "init" and "Select: start again" or "Select: random", false, false)
 end
 
--- MIDI learn (learn.lua), by s.parameter:
---   "learn"   Select waits for a control to move, for the parameter last
---             shown in the menus
---   "mode"    learn mode, On or Off: then each parameter shown learns the
---             control moved
---   "list"    each CC learnt in turn; Select forgets the one shown
---   "forget"  Select forgets every CC learnt
-local learn_index = 1
+-- MIDI learn (learn.lua): the item's param says which of these it is
+local Learn = {}
+function H.learn(event) return Learn[s.parameter](event) end
+
+-- "learn": Select waits for a control to move, for the parameter last shown in the menus
+function Learn.learn(event)
+  local t = learn.current()
+  if event == Select then
+    if t then learn.arm() end
+  elseif not Redraw[event] then
+    return
+  end
+  if not t then
+    screen(parent_name(), item_name(), "Edit one first", false, false)
+  elseif learn.armed() then
+    screen("", "Move a control", t.name, false, false)
+  else
+    screen(item_name(), "Select:", t.name, false, false)
+  end
+end
+
+-- "mode": learn mode, On or Off (Select flips it): then each parameter shown learns the control moved
 local LearnModeP = { min = 0, max = 1, step = 1, format = F.on_off }
 local LearnMode = {             -- (the "mode" item's value; the others have none)
   get = function(r, it)
@@ -1630,62 +1657,49 @@ local LearnMode = {             -- (the "mode" item's value; the others have non
   end,
   set = function() return function(v) learn.set_mode(v == 1) end end,
 }
-function H.learn(event)
-  local what = s.parameter
-  if what == "mode" then
-    if event == Select then             -- (flips it)
-      learn.set_mode(not learn.mode())
-      event = Update
-    end
-    return show_value(event, LearnMode)
-  end
-  if what == "list" then
-    local list = learn.list()
-    if event == StepUp then
-      learn_index = learn_index + 1
-    elseif event == StepDown then
-      learn_index = learn_index - 1
-    elseif event == Select and list[learn_index] then
-      local e = list[learn_index]
-      learn.forget(e.channel, e.cc)
-      M.message("CC" .. e.cc, "Forgotten", e.name)
-      list = learn.list()
-    elseif not Redraw[event] then
-      return
-    end
-    if #list == 0 then
-      screen(parent_name(), item_name(), "None", false, false)
-      return
-    end
-    learn_index = util.clamp(learn_index, 1, #list)
-    local e = list[learn_index]
-    local cc = ("CC%d ch%d"):format(e.cc, e.channel)
-    screen(cc, e.mode and "rel" or "", e.name, learn_index > 1, learn_index < #list)
-    return
-  end
+function Learn.mode(event)
   if event == Select then
-    if what == "forget" then
-      learn.forget()
-      local menu, name = parent_name(), item_name()
-      handle(Back)
-      M.message(menu, name, "Done")
-      return
-    end
-    if learn.current() then learn.arm() end
+    learn.set_mode(not learn.mode())
+    event = Update
+  end
+  show_value(event, LearnMode)
+end
+
+-- "list": each CC learnt in turn; Select forgets the one shown
+local learn_index = 1
+function Learn.list(event)
+  local list = learn.list()
+  if event == StepUp then
+    learn_index = learn_index + 1
+  elseif event == StepDown then
+    learn_index = learn_index - 1
+  elseif event == Select and list[learn_index] then
+    local e = list[learn_index]
+    learn.forget(e.channel, e.cc)
+    M.message("CC" .. e.cc, "Forgotten", e.name)
+    list = learn.list()
   elseif not Redraw[event] then
     return
   end
-  if what == "forget" then
-    screen(parent_name(), item_name(), learn.count() .. " learnt", false, false)
+  if #list == 0 then
+    screen(parent_name(), item_name(), "None", false, false)
     return
   end
-  local t = learn.current()
-  if not t then
-    screen(parent_name(), item_name(), "Edit one first", false, false)
-  elseif learn.armed() then
-    screen("", "Move a control", t.name, false, false)
-  else
-    screen(item_name(), "Select:", t.name, false, false)
+  learn_index = util.clamp(learn_index, 1, #list)
+  local e = list[learn_index]
+  local cc = ("CC%d ch%d"):format(e.cc, e.channel)
+  screen(cc, e.mode and "rel" or "", e.name, learn_index > 1, learn_index < #list)
+end
+
+-- "forget": Select forgets every CC learnt
+function Learn.forget(event)
+  local menu, name = parent_name(), item_name()
+  if event == Select then
+    learn.forget()
+    handle(Back)
+    M.message(menu, name, "Done")
+  elseif Redraw[event] then
+    screen(menu, name, learn.count() .. " learnt", false, false)
   end
 end
 Values[H.learn] = LearnMode
@@ -1815,14 +1829,13 @@ local function tg_up_down(event)
   handle(Update)
 end
 
+local function open_main()
+  s.parent, s.current = menus.root, menus.main
+  s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
+end
 local function home()
-  if s.tgs == 1 then
-    -- Home is the TG1 menu if there is only one TG
-    open_tg_menu(1)
-  else
-    s.parent, s.current = menus.root, menus.main
-    s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
-  end
+  -- Home is the TG1 menu if there is only one TG
+  if s.tgs > 1 or not open_tg_menu(1) then open_main() end
 end
 
 ---------------------------------------------------------------------------
@@ -1941,10 +1954,23 @@ local function highlight(i)
   return s.selection == i
 end
 
+-- The item of menu that rest, names with "/" between, begins with: its place, and its name's length
+local function item_for(menu, rest)
+  local target, length = nil, 0
+  for i, it in ipairs(menu) do
+    local name = it.name
+    if #name > length and (rest == name or rest:sub(1, #name + 1) == name .. "/") then
+      target, length = i, #name
+    end
+  end
+  return target, length
+end
+
 -- Goes to an item by name, with the events a user would send: for each
 -- name of path, Up or Down to it in the menu shown, then Select. A path
 -- starting with "/" starts at Home ("/TG1/Note Limits/Low"; with one TG,
--- Home is TG1's menu, and "TG1" is passed over). "TGn" where the menu
+-- Home is TG1's menu: "TG1" is passed over, and a path of the main menu's
+-- starts there). "TGn" where the menu
 -- shown has no such item goes the way to TG n's menu (in Tone and its
 -- group: "/TG9" is "/Tone/TG9-16/TG9"). A name may hold a "/"
 -- ("Poly/Mono"): the longest item name that the path goes on with is
@@ -1955,18 +1981,15 @@ function M.go(path)
   if rest:sub(1, 1) == "/" then
     M.event(Home)
     rest = rest:sub(2)
-    if s.tgs == 1 and (rest == "TG1" or rest:sub(1, 4) == "TG1/") then rest = rest:sub(5) end
+    if s.tgs == 1 then
+      if rest == "TG1" or rest:sub(1, 4) == "TG1/" then rest = rest:sub(5)
+      elseif item_for(menus.main, rest) then open_main() end
+    end
   end
   while rest ~= "" do
     local menu = s.current
     if not menu then return nil, rest .. ": not in a menu" end
-    local target, length = nil, 0
-    for i, it in ipairs(menu) do
-      local name = it.name
-      if #name > length and (rest == name or rest:sub(1, #name + 1) == name .. "/") then
-        target, length = i, #name
-      end
-    end
+    local target, length = item_for(menu, rest)
     local word = not target and menu == menus.main and rest:match("^(TG%d+)/?")
     local tg = word and (rest == word or rest:sub(#word + 1, #word + 1) == "/")
                and tonumber(word:sub(3))
@@ -1999,11 +2022,6 @@ function M.current()
   return at(s.current, s.selection), false
 end
 
--- Where the menus are: the names of the items opened to get to the screen
--- shown, from Home ("/TG1/Cutoff" while Cutoff is edited, "/TG1" in TG1's
--- list, "/" at Home; a TG's menu as "TGn", not the way to it through Tone
--- and its group). M.go(M.path()) comes back to the same screen (the
--- highlight in a list aside: menu.current() has it).
 -- The names of the items opened, frames 0 to last of the stack (from_tg:
 -- those from a TG's menu on, if one was opened)
 local function stack_names(last, from_tg)
@@ -2017,6 +2035,11 @@ local function stack_names(last, from_tg)
   return names
 end
 
+-- Where the menus are: the names of the items opened to get to the screen
+-- shown, from Home ("/TG1/Cutoff" while Cutoff is edited, "/TG1" in TG1's
+-- list, "/" at Home; a TG's menu as "TGn", not the way to it through Tone
+-- and its group). M.go(M.path()) comes back to the same screen (the
+-- highlight in a list aside: menu.current() has it).
 function M.path()
   return "/" .. table.concat(stack_names(s.depth - 1, true), "/")
 end
@@ -2145,7 +2168,14 @@ function M.value_at(i, r)
     it, up, tg = at(s.parent, i), s.stack[s.depth - 1].parameter, this_tg()
   end
   local V = it and source_of(it)
-  return V and record(r or {}, V, it, up, tg) or nil
+  r = V and record(r or {}, V, it, up, tg) or nil
+  local asks = r and not s.current and i == s.item and Asks[it.handler]
+  local question = asks and asks(it, tg)
+  if question then
+    for k in pairs(r) do r[k] = nil end
+    r.text, r.kind = question, "text"
+  end
+  return r
 end
 
 function M.value(r)
@@ -2195,6 +2225,16 @@ function M.set_value(v)
   redraw()
   return true
 end
+
+-- What the menus do is the user's, also when a script turned them (twoknobs.lua): what they
+-- ask for does not go with that script, nor is its answer lost, for which undo waits
+local function users(fn)
+  return function(...)
+    if not hooks.owner_now() then return fn(...) end
+    return as_owner(false, fn, ...)
+  end
+end
+for _, name in ipairs { "event", "undo", "redo", "set_value" } do M[name] = users(M[name]) end
 
 ---------------------------------------------------------------------------
 -- Set from outside the menus (remote.lua)
@@ -2260,7 +2300,7 @@ function M.choices()
   local V = source_of(it)
   if V and V.choices then
     local c = V.choices(it, up, tg)
-    if c then c.title = it.name end
+    if c then c.title, c.choose = it.name, users(c.choose) end
     return c
   end
   local r = M.value()
@@ -2279,13 +2319,35 @@ end
 function M.reset()
   s.tgs = native.md_tg_count()
   build()
-  s.parent, s.current = menus.root, menus.main
-  s.item, s.selection, s.parameter, s.depth = 1, 1, 0, 0
+  home()
   s.input_active = nil
   cc_edit = nil
-  if s.tgs == 1 then
-    home()
+end
+
+-- The menus built again (a script added items, or went), and the same place in them shown: a
+-- knob being turned goes on. If it is gone, Home
+local function rebuild()
+  local names, last = stack_names(s.depth - 1), s.current and at(s.current, s.selection)
+  local typing = s.input_active
+  local function select(name)
+    for i, it in ipairs(s.current or {}) do
+      if it.name == name then s.selection = i return true end
+    end
   end
+  M.reset()
+  open_main()
+  s.input_active = typing               -- (a name being typed goes on: menu/text.lua)
+  for _, name in ipairs(names) do
+    local depth = s.depth
+    if select(name) then H.menu(Select) end
+    if s.depth == depth then
+      s.input_active = nil
+      home()
+      break
+    end
+  end
+  if last then select(last.name) end
+  handle(Update)
 end
 
 -- Called from the main loop: a message's end and the redraws asked for
@@ -2319,6 +2381,7 @@ do
   -- What was learnt, and what the CC did before (if anything). Line 1: the
   -- CC and "Learnt" (or what it did before), line 2: what it moves now
   local function learnt(ch, cc, t, previous, mode)
+    S.parameter_changed()               -- (Learn CC's screen, under the message: it waits no more)
     local rel = (mode == "relative" or mode == "offset") and " rel" or ""
     if previous and previous ~= t.name then
       M.message("CC" .. cc, "was " .. previous, t.name .. rel)
@@ -2352,12 +2415,8 @@ do
         awaiting = nil
       end
     end, { name = "menu.undo", owner = false, order = -1000 })
-    -- A script added or removed a menu.build hook: build the menus again
-    -- (back at the main menu)
-    hooks.watch("menu.build", function()
-      M.reset()
-      handle(Update)
-    end)
+    -- A script added or removed a menu.build hook
+    hooks.watch("menu.build", rebuild)
   end
 end
 

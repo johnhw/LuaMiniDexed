@@ -135,10 +135,12 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 
 ### Keys: the user's decisions
 
-- ↑ ↓ always move the highlight. → ← step a value, or open and go back.
+- ↑ ↓ always move the highlight. → ← step a value, or open and go back. What acts at once, with no question and no undo
+  (Save: `menu.Acts`), takes an Enter: three → from Performance overwrote a file.
 - Shift is finer, Ctrl is coarser. Alt with ↑ ↓ is the encoder turned with its switch held.
 - Esc and Backspace go back; Delete is the default; Home and End are the ends.
-- Digits never start typing: Enter opens the number field first (`64-12`, `*2`, `+5`).
+- Digits never start typing: Enter opens the number field first (`64-12`, `*2`, `+5`). Not a game pad's A, which has no digits
+  to type: it is Select there, so that a note limit can be set by playing it.
 - Ctrl never plays a note. Every other key stays a note, except while text is typed.
 - The keys are tables that a script or the `modules` setting can change.
 
@@ -146,6 +148,12 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 [`lineedit.lua`](../src/lua/lineedit.lua), [`screenconsole.lua`](../src/lua/screenconsole.lua)), or to how the menus or console are used, needs the
 same change in `help.Pages`. It says only how to use the screen, nothing of the menus'
 structure or the Lua API, which change.
+
+**What an item asks is on the screen too** (`Asks` in [`menu.lua`](../src/lua/menu.lua)): "Delete P2? No", "Play a key". A view
+that shows only the value hid the question, and → made its No a Yes.
+
+**The menus stay where they are** when a script's items come or go: a knob being turned through performances goes on, though
+one of them loads such a script.
 
 ### Undo
 
@@ -156,7 +164,7 @@ structure or the Lua API, which change.
 - A change of synth is undone as a voice is, with that synth's own settings of the TG: the synth keeps only the last voice
   a TG had there, which a later step may have replaced.
 - A whole state's new step is compared with the state after it, and dropped if they are the same. That is one more capture
-  a step (not one a detent).
+  a step (not one a detent). What the menus ask for is never a script's, also when the script turned them.
 - [`tests/host/menus`](../tests/host/menus/) makes changes at random, undoes and redoes them, in seconds.
 - A performance load is one step, and undoing it puts the whole performance back. Its
   checkpoint is taken by the load job, not in the key's event: it takes tens of ms with 32

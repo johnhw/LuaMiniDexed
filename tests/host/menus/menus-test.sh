@@ -2,11 +2,12 @@
 #
 # Host test of the menus: the real Lua (menus, performances, synths, MIDI, scripts) with four synth cores
 # over stand-in natives (world.lua), and a folder for the card.
+#   menus-test.lua   what was once wrong, each as it showed
 #   undo-fuzz.lua    changes at random through the menus (synths, voices, unison, every TG, loads, effects), each
 #                    undone to the state before it, and all made again
 #
 # Usage: tests/host/menus/menus-test.sh [FIRST LAST [ROUNDS]]
-#   FIRST LAST   these seeds (default: 1 to 6), ROUNDS each (20)
+#   FIRST LAST   the fuzz alone, with these seeds (default: the test, then seeds 1 to 6), ROUNDS each (20)
 #
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
@@ -16,6 +17,10 @@ g++ -std=c++17 -w -I"$OUT" -I"$SRC" -I"$SRC/core" -o "$OUT/api" "$HERE/api.cpp"
 "$OUT/api" > "$OUT/api.lua"
 
 status=0
+if [ $# -lt 2 ]; then
+	timeout 120 "$LUAJIT" "$HERE/menus-test.lua" "$REPO" "$OUT" || status=1
+	timeout 120 "$LUAJIT" "$HERE/menus-test.lua" "$REPO" "$OUT" 1 || status=1		# (a Pi with one TG)
+fi
 PIDS=()
 for seed in $(seq "${1:-1}" "${2:-6}"); do
 	timeout 300 "$LUAJIT" "$HERE/undo-fuzz.lua" "$REPO" "$OUT" "$seed" "${3:-20}" & PIDS+=($!)
