@@ -862,11 +862,11 @@ end)
 function M.start()
   -- at the boot only: not after a full reset (a "reset" in it reset for
   -- ever), nor in safe mode (a "reboot" in it would never be got past)
-  if MINIDEXED_SAFE or (MINIDEXED_START or 1) > 1 then
+  if native.safe or native.restarted then
     local f = io.open(script_path("boot.cmd"), "r")
     if f then
       f:close()
-      log("%s not run (%s)", script_path("boot.cmd"), MINIDEXED_SAFE and "safe mode" or "a reset, not a boot")
+      log("%s not run (%s)", script_path("boot.cmd"), native.safe and "safe mode" or "a reset, not a boot")
     end
     return
   end

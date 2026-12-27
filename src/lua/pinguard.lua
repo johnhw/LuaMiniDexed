@@ -159,7 +159,7 @@ end
 
 function M.start(cfg)
   local fault, sched = require "fault", require "sched"
-  if (MINIDEXED_START or 1) > 1 then           -- (a reset forgot the problems, and this is still one)
+  if native.restarted then           -- (a reset forgot the problems, and this is still one)
     for pin, why in pairs(config.pins_bad) do
       fault.warn("wiring", ("%s is %s: it is not used until the next start"):format(header.name(pin), why))
     end

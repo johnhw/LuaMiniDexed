@@ -85,10 +85,9 @@ function M.run(log)
     S.set(1, "mono", true)
     S.set(1, "note_high", 10)
     S.param(1, "expression", 0)
-    local start = MINIDEXED_START
-    rawset(_G, "MINIDEXED_START", 2)
+    require("native").restarted = true
     local ok, err = pcall(S.boot, config.current)
-    rawset(_G, "MINIDEXED_START", start)
+    require("native").restarted = false
     check("reset: no error", ok or err, true)
     for _, name in ipairs { "volume", "cutoff" } do
       check("reset: " .. name, curves.applied(name, 1), S.params[name].default)

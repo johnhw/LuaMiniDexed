@@ -154,20 +154,20 @@ end
 
 M.Latest = 3000                 -- ms: what comes after the start-up performance, at the latest
 
--- fn() once: wait ms (default 0) after the start-up performance plays,
--- or latest ms after this boot step, whichever is first. (Each task is
+-- A late boot step (below), run once: M[step.wait] ms (none: 0) after the start-up performance
+-- plays, or M[step.latest] ms after its place in the boot, whichever is first. (Each task is
 -- MiniDexed's own, kept through a System Reset.)
-local function once_playing(fn, latest, wait)
+local function once_playing(step, cfg)
   local done, applied = false, nil
   local function go()
     if done then return end
     done = true
     hooks.off("performance.applied", applied)
-    fn()
+    fault.call("boot " .. step[1], step[2], cfg)
   end
-  applied = function() sched.after(wait or 0, go).keep = true end
+  applied = function() sched.after(M[step.wait] or 0, go).keep = true end
   hooks.on("performance.applied", applied, { owner = false })
-  sched.after(latest, go).keep = true
+  sched.after(M[step.latest], go).keep = true
 end
 
 -- The start-up sequence. C++ has read the settings (config.lua) and made
@@ -175,6 +175,8 @@ end
 -- it set none of the state. Each step is { name, function(cfg) }, run in
 -- order (each a boot mark: the console's boot command lists them);
 -- SD:/lua/startup.lua may add, remove or replace steps before they run.
+-- One with latest = "NAME" is not needed for the first notes: it runs once the start-up
+-- performance plays, or M.NAME ms on (and wait = "NAME": so long after it plays).
 M.boot = {
   { "log", function(cfg)                -- debug.log; then the build
     logging.set_level(cfg.debug.log)
@@ -187,15 +189,15 @@ M.boot = {
     local without = bootmodes.missing(cfg.boot.mode)
     if without[1] then log("boot.mode %s: without %s", cfg.boot.mode, table.concat(without, ", ")) end
   end },
-  { "uploads", function() once_playing(function()       -- FTP uploads (or files written here) a power cut stopped
+  { "uploads", latest = "Latest", function()    -- FTP uploads (or files written here) a power cut stopped
     -- between their two renames, put back before the network's or the next
     -- boot's (config.txt, the kernel) are read. At power on only: at a
     -- reset an upload may be under way
-    if card.locked() or (MINIDEXED_START or 1) > 1 then return end
+    if card.locked() or native.restarted then return end
     local back, removed = datafile.recover_dir("SD:")
     for _, name in ipairs(back) do log.warn("%s put back (an upload a power cut stopped)", name) end
     if removed > 0 then log("%d uploads cut short removed", removed) end
-  end, M.Latest) end },
+  end },
   { "constants", function(cfg)  -- modules: module constants (before the steps that use them)
     M.set_constants(cfg.modules)
     config.on_change("modules", function(c) M.set_constants(c.modules) end)
@@ -232,9 +234,7 @@ M.boot = {
   { "menu", function(cfg)
     menu.start(cfg)
   end },
-  { "learn", function(cfg)      -- the CCs learnt before
-    once_playing(function() learn.start(cfg) end, M.Latest)
-  end },
+  { "learn", latest = "Latest", function(cfg) learn.start(cfg) end },   -- the CCs learnt before
   { "tempo", function(cfg)      -- tempo, MIDI clock
     tempo.configure(cfg)
   end },
@@ -251,14 +251,10 @@ M.boot = {
     scripts.start(cfg)
     live.configure(cfg)
   end },
-  { "dashboard", function(cfg)  -- screen.dashboard: a script lays the screen out
-    once_playing(function() screenui.dashboard(cfg) end, M.Latest)
-  end },
-  { "network", function(cfg)    -- once the start-up performance plays: USB
-    -- and Wi-Fi take a second each to start, which would hold up the
-    -- first notes. USB first (the Pi 3's Ethernet is on USB). Without
-    -- a performance applied, after M.NetworkDelay ms.
-    osc.configure(cfg)          -- (it opens its port once the network is up)
+  { "dashboard", latest = "Latest", function(cfg) screenui.dashboard(cfg) end },        -- screen.dashboard: a script lays the screen out
+  { "osc", function(cfg) osc.configure(cfg) end },      -- (it opens its port once the network is up)
+  { "network", latest = "NetworkDelay", function(cfg)   -- (late: USB and Wi-Fi take a second each to
+    -- start, which would hold up the first notes.) USB first: the Pi 3's Ethernet is on it
     local function start()
       if native.md_usb_started() == 0 then
         native.md_usb_start()           -- after this tick
@@ -270,7 +266,7 @@ M.boot = {
       end
       net.start(cfg)
     end
-    once_playing(start, M.NetworkDelay)
+    start()
   end },
   { "console", function()
     if config.has("console") then console.start() end
@@ -290,11 +286,10 @@ M.boot = {
   { "storage", function()       -- USB drives mounted as they come (storage.lua)
     if config.has("usb_other") then require("storage").boot() end
   end },
-  { "record", function(cfg)    -- recording the output (record.lua)
+  { "record", latest = not native.restarted and "Latest" or nil, function(cfg)  -- recording the output (record.lua)
     -- (it sets its memory aside: that waits, but at a reset a save may still
     -- run, to be watched from the start)
-    if (MINIDEXED_START or 1) > 1 then record.boot(cfg) return end
-    once_playing(function() record.boot(cfg) end, M.Latest)
+    record.boot(cfg)
   end },
   { "cpuguard", function(cfg)   -- engine.cpu_guard: fewer notes while the CPU is slowed
     cpuguard.configure(cfg)
@@ -306,19 +301,16 @@ M.boot = {
     fx.watch()
   end },
   { "venue", function() venue.start() end },    -- the EQ for the room (venue.lua)
-  { "problems", function(cfg)   -- what went wrong, without a serial console
+  { "problems", latest = "PlayingDelay", wait = "ProblemWait", function(cfg)    -- what went wrong, without a serial console
     -- (fault.problems: a setting, a performance or a script not
-    -- valid): M.ProblemWait ms after the start-up performance plays (or
-    -- after M.PlayingDelay ms), the log is written to the card
+    -- valid): the log is written to the card
     -- (logging.File; not a read-only one) and the display says how many,
     -- and the first
-    once_playing(function()
-      M.settled = true
-      fault.call("actions.check", actions.check, cfg)
-      if fault.problem_count == 0 then return end
-      if not card.locked() then logging.save() end
-      menu.show_problems()
-    end, M.PlayingDelay, M.ProblemWait)
+    M.settled = true
+    fault.call("actions.check", actions.check, cfg)
+    if fault.problem_count == 0 then return end
+    if not card.locked() then logging.save() end
+    menu.show_problems()
   end },
   { "last-boot", function(cfg)  -- why the boot before ended, if it did not end well
     -- (the boot-loop guard's record: a panic's message; a problem, shown)
@@ -336,9 +328,8 @@ M.boot = {
                  :format(cfg.boot.mode))
     end
   end },
-  { "blackbox", function()      -- what came before a crash, to the card; late sound said
-    blackbox.start(function(fn) once_playing(fn, M.PlayingDelay, M.ProblemWait) end)
-  end },
+  { "blackbox", function() blackbox.start() end },      -- late sound said
+  { "last-box", latest = "PlayingDelay", wait = "ProblemWait", function() blackbox.keep_last() end },   -- what came before a crash, to the card
   { "profile", function(cfg)    -- debug.profile: the longest audio chunk
     if cfg.debug.profile then
       sched.every(1000, function()
@@ -347,8 +338,7 @@ M.boot = {
     end
   end },
   -- the start-up performance, whole, before the main loop starts and takes
-  -- the first notes: what it need not wait for is above, for after it
-  -- (once_playing)
+  -- the first notes: what it need not wait for is a late step
   { "performance", function()
     performance.apply_startup()
   end },
@@ -408,7 +398,7 @@ function M.settled_down() M.keep_settings() end
 -- Not in a safe boot, which did not run the file, nor on a read-only card, nor
 -- after a full reset: C++ and the hardware still have the settings of the power on
 function M.keep_settings()
-  if native.md_boot_level() == 0 and not card.locked() and (MINIDEXED_START or 1) == 1 then
+  if native.md_boot_level() == 0 and not card.locked() and not native.restarted then
     config.keep()
   end
 end
@@ -443,7 +433,7 @@ function M.start()
   mark("lua main")
   run_startup()
   for _, step in ipairs(M.boot) do
-    fault.call("boot " .. step[1], step[2], cfg)
+    if step.latest then once_playing(step, cfg) else fault.call("boot " .. step[1], step[2], cfg) end
     mark(step[1])
   end
   log("Lua main started")

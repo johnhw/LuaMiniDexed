@@ -528,7 +528,7 @@ end
 
 function M.start(cfg)
   -- (not after a reset: the devices have their pins, and it was all said)
-  if (MINIDEXED_START or 1) > 1 or task then return end
+  if native.restarted or task then return end
   report, wifi, pi = require "pinsafe.report", require "pinsafe.wifi", require "pinsafe.pi"
   watch, net, ui, menu = require "pinsafe.watch", require "net", require "ui", require "menu"
   sched, hooks, fault, hardware = require "sched", require "hooks", require "fault", require "hardware"
