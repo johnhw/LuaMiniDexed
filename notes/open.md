@@ -166,6 +166,13 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
+- **What a card's error at the wrong moment still does** (the audit of races and transactions, 27 December 2026; each needs the card to fail for a moment, and then to go on):
+  - `md_fs_stat` says 0 for "cannot be read" as for "not there", so [`ownfile.lua`](../src/lua/ownfile.lua) takes what MIDI learn learnt for none if the card fails three times running at the start, and the next save writes over it.
+  - FatFs's window, a folder's or the FAT's sector still to be written, goes with whoever reads next. If that write fails, only the reader is told. Saves by `f_replace` see it,
+    and recordings look for their file at the end; a counter of lost windows, looked at by `f_sync` and `f_close`, would tell everyone.
+  - A deleted performance comes back if an `.md-old` of a kernel before December 2026 lies beside it and cannot be removed: remove that first, as `scripts.delete` does.
+- **The watchdog's stop may be lost once:** its interrupt sets Lua's hook while LuaJIT itself changes its dispatch table (a trace begins or ends), and the table is left without it until the next
+  trace. The restart after `lua.watchdog_reboot` ends it. Interrupts off in `lj_dispatch_update` would mend it (a diff to LuaJIT).
 - **A panic on an audio core** can draw while core 0 is inside a frame: garbled at worst.
 - **`md_tg_notes`** takes each TG's render lock at the frame rate. A snapshot from the audio
   core would avoid it.
