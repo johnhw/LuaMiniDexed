@@ -140,7 +140,9 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
 
 A synth for each TG ([`core-design.md`](core-design.md#a-synth-for-each-tg)) and what moves each note ([there too](core-design.md#what-moves-each-note)) are built.
 
-- **An electric piano,** the core `epiano`, cut out of another project ([`synthcores.md`](synthcores.md#the-first-an-electric-piano-after-frodhes)): planned in steps. Not begun.
+- **An electric piano,** the core `epiano`, cut out of Frodhes ([`synthcores.md`](synthcores.md#the-first-an-electric-piano-after-frodhes)): planned, **not begun, and paused by the user** (27 December 2026). The folders, scripts and tests that it needs are there. It begins with the
+  reference renders, then the exact cut, then its cost on a Pi, in a kernel of its own (`SYNTH_CORE=epiano`); report before going on.
+- **After the synth cores' move into their folders** (27 December 2026): the whole QEMU suite, a build for every Pi, and the other cores on a real one. Done so far: the same machine code in QEMU's kernels (the DX7 alone, all five), the tests of what changed, and the DX7's kernel on the Pi 4.
 - **How kernels with several cores are packaged:** not one with every core (the user, 27 December 2026); which, and whether `KERNEL_MAX_SIZE` is raised, later. Until then `releasing.md`'s run with all five has 10 KB to spare.
 - **Which synths the releases have:** the DX7 alone now. The pad, the SID and the sampler are no drafts since 26 December 2026, heard and found good, so what their files mean is fixed; the square is one still, as the one to copy.
   All five fit into one kernel, just. To do before a release has them: build it for every Pi, and measure on one that is no 4.
