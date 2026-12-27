@@ -228,9 +228,7 @@ function M.run(log)
     check(table_of(1, 2) == s2, "a slot let go but not reused: its table found again")
     restore()
   else
-    check(true, "every slot played: the next operator plays a sine")
-    check(true, "the slot unused longest is reused")
-    check(true, "a slot let go but not reused: its table found again")
+    check(true, "every slot played: not tried (too few TGs)")
   end
 
   -- a script's wave: a 1/k saw

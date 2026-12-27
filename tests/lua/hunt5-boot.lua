@@ -1,5 +1,5 @@
 -- hunt5-boot.lua: what the bug hunt of 24 December 2026 found at the boot, where it can
--- be seen in QEMU (the rest: tests/host/bootguard, safeboot, net, freplace).
+-- be seen in QEMU (the rest: tests/host/bootguard, safeboot, net, fatfs).
 
 local native = require "native"
 local ffi = require "ffi"

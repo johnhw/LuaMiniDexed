@@ -123,9 +123,9 @@ class Server:
 				say("451 Aborted" if path in self.broken else "226 Complete")
 			elif cmd == "BYE" or cmd == "SITE" and arg.upper().split()[:1] == ["REBOOT"]:
 				self.mode = arg.upper()[7:]
-				say("221 Goodbye. Rebooting")
 				self.reboots += 1
-				self.on_reboot()
+				self.on_reboot()	# (before the answer: the made-up clock goes on after it)
+				say("221 Goodbye. Rebooting")
 				if self.card.get("lua/startup.lua", b"").find(b"loadtest") >= 0:
 					self.card["loadtest.txt"] = b"done\n"	# (load.lua has run)
 				return
@@ -144,7 +144,7 @@ def run(*args):
 def script(name, *args, out):
 	"""A script of tests/hw against the fake; its exit status and text"""
 	os.makedirs(out, exist_ok=True)
-	env = dict(os.environ, DEPLOY=" ".join(Deploy), OUT=out, MINIDEXED_IP="127.0.0.1")
+	env = dict(os.environ, DEPLOY=" ".join(Deploy), OUT=out, MINIDEXED_IP="127.0.0.1", MINIDEXED_SERIAL="/nonexistent")
 	r = subprocess.run(["bash", os.path.join(REPO, "tests", "hw", name)] + list(args),
 			   capture_output=True, text=True, timeout=60, env=env)
 	return r.returncode, r.stdout + r.stderr
@@ -209,6 +209,14 @@ for name in ("load.sh", "run-hw.sh"):
 	check(f"{name}: a test's settings on the card refused", status == 1 and "cut short" in text and S.card == left)
 	with open(os.path.join(out, "card-minidexed.lua"), "rb") as f:
 		check(f"{name}: ... the card's own copy kept", f.read() == Own["minidexed.lua"])
+
+# run-hw.sh with no console (its test fails): the card is as it was, one with no performance.lua too
+for card in (dict(Own), {k: v for k, v in Own.items() if k != "performance.lua"}):
+	had = "its own performance.lua" if "performance.lua" in card else "none"
+	S.card = dict(card)
+	status, text = script("run-hw.sh", "eq", out=os.path.join(Work, "hw"))
+	left = {k: v for k, v in S.card.items() if not k.startswith(("lua/tests/", "examples/"))}
+	check(f"run-hw.sh: the card's own back ({had})", status == 1 and "FAILED: test eq" in text and left == card)
 
 # The next boot's mode (boot.mode, for that boot only)
 run("reboot")

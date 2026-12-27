@@ -18,25 +18,25 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | Changing | Read | Run |
 |---|---|---|
 | any Lua | [`coding.md`](coding.md#lua-srclua-examplesscripts-the-data-files) (Lua); the module's own header; [`src/lua/README.md`](../src/lua/README.md), the map | host `luasyntax`, `lualint`; the in-kernel tests named after the module |
-| the main loop, resets, faults, the watchdogs | [`design.md`](design.md) ([The main loop](design.md#the-main-loop-and-latency), [Robustness](design.md#robustness)) | `fault`, `watchdog`, `scripts`, `robust`, `recursion` |
-| the boot, safe boots, `boot.mode` | [`design.md`](design.md#robustness) (Robustness); [`performance.md`](performance.md#the-boot) (The boot); [`src/lua/bootmodes.lua`](../src/lua/bootmodes.lua) | `boot`, `bootguard`, `readonly`; host `bootguard`, `bootmodes`, `safeboot`, `blackbox` |
-| MIDI in and out, SysEx, asking the synth | [`design.md`](design.md); [`remote.md`](remote.md) (asking the synth); [`docs/using_lua.md`](../docs/using_lua.md) | `midi`, `parse`, `run-remote`, `extsysex`, `perfsysex`; host `sysex` |
+| the main loop, resets, faults, the watchdogs | [`design.md`](design.md) ([The main loop](design.md#the-main-loop-and-latency), [Robustness](design.md#robustness)) | `fault`, `watchdog`, `scripts`, `robust`, `recursion`, `hunt4`, `hunt5-runtime` |
+| the boot, safe boots, `boot.mode` | [`design.md`](design.md#robustness) (Robustness); [`performance.md`](performance.md#the-boot) (The boot); [`src/lua/bootmodes.lua`](../src/lua/bootmodes.lua) | `boot`, `bootguard`, `readonly`, `hunt5-boot`; host `bootguard`, `bootmodes`, `safeboot`, `blackbox` |
+| MIDI in and out, SysEx, asking the synth | [`design.md`](design.md); [`remote.md`](remote.md) (asking the synth); [`docs/using_lua.md`](../docs/using_lua.md) | `midi`, `parse`, `run-remote`, `extsysex`, `perfsysex`, `hunt5-midi`; host `sysex` |
 | a setting | [`coding.md`](coding.md#settings) (Settings); [`docs/configuring.md`](../docs/configuring.md) | [`tools/export-schema.sh`](../tools/export-schema.sh); `config`, `configlua`; host `schema`, `config-defaults`, `doclists` |
-| what a performance file holds | [`coding.md`](coding.md#settings) (Settings: what never changes); [`compatibility.md`](compatibility.md) | `perffile`, `perflua`, `perfjson`; host `kept`, `released`, `editor-schema` |
-| hooks, scripts, actions: what scripts use | [`design.md`](design.md) ([Scripts and hooks](design.md#scripts-and-hooks), [Conventions](design.md#conventions-scripts-side)); [`docs/lua_api.md`](../docs/lua_api.md) | `hooks`, `examples`, `scripts`, `actions`; host `hooks`, `doclists` |
+| what a performance file holds | [`coding.md`](coding.md#settings) (Settings: what never changes); [`compatibility.md`](compatibility.md) | `perffile`, `perflua`, `perfjson`, `hunt5-files`, `hunt5-synthlua`; host `kept`, `released`, `editor-schema` |
+| hooks, scripts, actions: what scripts use | [`design.md`](design.md) ([Scripts and hooks](design.md#scripts-and-hooks), [Conventions](design.md#conventions-scripts-side)); [`docs/lua_api.md`](../docs/lua_api.md) | `hooks`, `examples`, `scripts`, `actions`, `hunt`, `hunt2`, `hunt3`; host `hooks`, `doclists` |
 | a synth core, or the seam | [`src/cores/guide.md`](../src/cores/guide.md), [`api.md`](../src/cores/api.md); [`core-design.md`](core-design.md) for the reasons; [`engines.md`](engines.md) (SID, sampler, pad) | `SYNTH_CORE=NAME tests/run-core.sh`; host `cores`, `corespec` and the core's own |
 | the DX7's engine | [`performance.md`](performance.md#the-rule-the-users-22-december-2026) (the rule); [`synth.md`](synth.md); [`waves.md`](waves.md), [`oversampling.md`](oversampling.md); [`upstream_patches.md`](upstream_patches.md#synth_dexed) (Synth_Dexed) | the engine's host tests; [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) on the Pi, before and after |
 | effects, the mixer | [`design.md`](design.md#the-split) (The split); [`coding.md`](coding.md#concurrency) (Concurrency) | `fx` and the effect's own test; its host test |
 | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)) | its header; [`performance.md`](performance.md#the-loops-over-samples-25-december-2026) (The loops over samples) | `dsp`; host `dsp`; timed on the Pi |
-| the HDMI screen, panels, themes | [`hdmi.md`](hdmi.md) | `screen`, `panels`, `dashboard`, `themes`, `screenfault`; a picture: [`qemu/screenshot.sh`](../qemu/screenshot.sh) |
-| the menus, displays, encoders, buttons | [`hdmi.md`](hdmi.md#the-menus-on-the-screen) (The menus) for the screen's; [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua) | `menu`, `ui`, `gpio`, `menuwalk`, `display` |
+| the HDMI screen, panels, themes | [`hdmi.md`](hdmi.md) | `screen`, `panels`, `dashboard`, `themes`, `screenfault`, `hunt5-screenui`; a picture: [`qemu/screenshot.sh`](../qemu/screenshot.sh) |
+| the menus, displays, encoders, buttons | [`hdmi.md`](hdmi.md#the-menus-on-the-screen) (The menus) for the screen's; [`src/lua/menu/layout.lua`](../src/lua/menu/layout.lua) | `menu`, `ui`, `gpio`, `menuwalk`, `display`, `hunt5-screenui` |
 | the wiring's protection and its faults found ([`pinguard`](../src/lua/pinguard.lua), [`pinsafe`](../src/lua/pinsafe.lua)) | [`design.md`](design.md#bad-wiring) (Bad wiring); [`docs/wiring.md`](../docs/wiring.md) | `pinguard`, `run-pinsafe`; host `pinsafe`, `encoder` |
 | recording, USB drives | [`recording.md`](recording.md); [`memory.md`](memory.md) | `record`, `usbdrive`; host `recorder`, `bulkfile`; [`tests/hw/record.sh`](../tests/hw/record.sh) |
 | memory, large blocks | [`memory.md`](memory.md) | `memory`; host `arena` |
-| the network, FTP, telnet, OSC, mDNS | [`upstream_patches.md`](upstream_patches.md#circle) (Circle); [`testing.md`](testing.md#what-differs-from-qemu) (what differs from QEMU) | `net`, `osc`; host `tcpip`, `net`, `mdns`; [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) |
+| the network, FTP, telnet, OSC, mDNS | [`upstream_patches.md`](upstream_patches.md#circle) (Circle); [`testing.md`](testing.md#what-differs-from-qemu) (what differs from QEMU) | `net`, `osc`, `hunt5-net`; host `tcpip`, `net`, `mdns`; [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) |
 | Circle, LuaJIT or another submodule | [`upstream_patches.md`](upstream_patches.md): always as a diff | the diff's host test; every model's build; `deploy.py try` |
 | the patch editor, the live page | [`patch_editor.md`](patch_editor.md); [`docs/editor_format.md`](../docs/editor_format.md) | [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh); host `editor-schema` |
-| the build, tools, CI | [`build.md`](build.md); [`tools/README.md`](../tools/README.md) | a build in a fresh clone |
+| the build, tools, CI | [`build.md`](build.md); [`tools/README.md`](../tools/README.md) | a build in a fresh clone; host `deploy`, `release`, `ini2lua` |
 | only notes or docs | Keeping them neat, below | host `doclists`, `doclinks` |
 
 ## How it is built
