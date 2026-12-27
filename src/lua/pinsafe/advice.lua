@@ -313,21 +313,6 @@ local function misplaced(facts, gpio)
   end
 end
 
-local function add_misplaced(facts, fix, gpios)
-  for _, g in ipairs(gpios) do
-    local other, how = misplaced(facts, g)
-    if how == "counted" then
-      table.insert(fix, 1, ("GPIO %d is not pin %d of the header, but pin %d. Something is on pin %d (which is GPIO "
-        .. "%d): is it this wire? The numbers in the settings are GPIO numbers."):format(g, g, header.pin_of[g], g, other))
-      return true
-    elseif how == "beside" then
-      fix[#fix + 1] = ("Something is on %s, next to %s, and nothing uses it: is the wire one hole off?")
-        :format(name(other), name(g))
-      return true
-    end
-  end
-end
-
 function M.knob_name(e, slot)
   local turn = type(e.turn) == "table" and e.turn[1] or e.turn
   turn = tostring(turn or "")
@@ -336,163 +321,173 @@ function M.knob_name(e, slot)
   return "Knob " .. slot
 end
 
+---------------------------------------------------------------------------
+-- Rules: what is said of a part is the first row of its list that is so. A row:
+--   when = fn(k)      it is so. k: the part's facts; it may put more there, for the words
+--   level, text, short, fix, ask   the finding's (above). In the words {pin} is k.pin, a GPIO by both its
+--                     numbers, {#pin} its number alone, {wires} any text; a line of fix with one that k has not is left out
+
+local function fill(line, k)
+  local all = true
+  line = line:gsub("{(#?)(%w+)}", function(raw, key)
+    local v = k[key]
+    if v == nil or v == false then all = false return "" end
+    return type(v) == "number" and raw == "" and name(v) or tostring(v)
+  end)
+  return all and line or nil
+end
+
+local function first(rules, k, add)
+  for _, r in ipairs(rules) do
+    if r.when(k) then
+      local fix = {}
+      for _, line in ipairs(r.fix or {}) do fix[#fix + 1] = fill(line, k) end
+      add { id = k.id, area = k.area, level = r.level, ask = r.ask, text = fill(r.text, k), short = r.short and fill(r.short, k), fix = fix }
+      return
+    end
+  end
+end
+
+-- The first of the part's pins of which this is so: k.pin
+local function any(k, is)
+  for _, g in ipairs(k.gpios) do
+    if is(g) then k.pin = g return true end
+  end
+end
+
+-- Of a knob's pins and a button's alike
+local OnSupply = { when = function(k) return any(k, function(g) return tied(k.pins, g) == "the supply" end) end,
+  level = "bad", text = "{pin} is tied to the supply", short = "GPIO {#pin} is on the supply",
+  fix = { "Switch off at once: if that is 5 V it can break the Pi.", "{plus}", "{wires}" } }
+local Busy = { when = function(k) return any(k, function(g) return k.pins[g].state == "busy" end) end,
+  level = "bad", text = "a signal is on {pin}", short = "a signal is on GPIO {#pin}", fix = { "{touches}", "{wires}" } }
+
+local Again = "Turn it one click. If nothing happens:"
+
+-- A knob: what it did says more than what it looks like at rest
+local Knob = {
+  { when = function(k) return k.found and k.found.used end, level = "bad",
+    text = "it is wired to {on}, not to {both} as the settings have it", short = "on GPIO {#a} and {#b}, not {#clock} and {#data}",
+    fix = { "It works for now. To keep it so, change its pins in controls.encoders in minidexed.lua: {line}.", "Or move its wires. {wires}" } },
+  { when = function(k) return k.found end, level = "bad",
+    text = "it is wired to {on}, not to {both} as the settings have it", short = "on GPIO {#a} and {#b}, not {#clock} and {#data}",
+    fix = { "Change its pins in controls.encoders in minidexed.lua: {line}.", "Or move its wires. {wires}" } },
+  { when = function(k) return k.turned and k.switch and not k.pressed end, level = "ok",
+    text = "it turns. Press it, to test its switch", short = "now press it",
+    fix = { "If a press does nothing, look at the wire on {switch} (SW).", "If it turns the wrong way round, swap the clock and data wires." } },
+  { when = function(k) return k.turned and k.switch end, level = "ok", text = "it turns, and its switch works", short = "it works",
+    fix = { "If it turns the wrong way round, swap the clock and data wires." } },
+  { when = function(k) return k.turned end, level = "ok", text = "it turns", short = "it works",
+    fix = { "If it turns the wrong way round, swap the clock and data wires." } },
+  { when = function(k) return k.astray == "swapped" end, level = "bad",
+    text = "two of its wires are swapped: as it turns, {switch} moves in place of {quiet}", short = "swap GPIO {#quiet} and {#switch}",
+    fix = { "Swap the wires on {quiet} and {switch}." } },
+  { when = function(k) return k.astray == "elsewhere" end, level = "bad",
+    text = "as it turns only {live} moves, and {quiet} does not, but {at} does", short = "a wire is on GPIO {#at} not {#quiet}",
+    fix = { "Move the wire on {at} to {quiet}.", "{wires}" } },
+  { when = function(k) return k.quiet end, level = "bad",
+    text = "as it turns only {live} moves, and {quiet} does not", short = "GPIO {#quiet} does not move",
+    fix = { "The wire on {quiet} is loose, broken or in the wrong hole.", "{wires}" } },
+  OnSupply, Busy,
+  { when = function(k) return k.states == "low low" and not k.c.hard and not k.d.hard end, level = "bad",
+    text = "its + and GND wires are swapped", short = "+ and GND are swapped",
+    fix = { "Swap the two: + goes to " .. Supply .. ", GND to " .. Ground .. "." } },
+  { when = function(k)
+      k.open = k.c.state == "open" and k.clock or k.data
+      return k.s and k.s.state == "high" and (k.c.state == "open") ~= (k.d.state == "open")
+    end, level = "check", text = "the wires on {open} and {switch} look swapped", short = "swap GPIO {#open} and {#switch}?",
+    fix = { "Turn it: if it does nothing, swap those two.", "{wires}" } },
+  { when = function(k) return k.states == "low low" end, level = "check", ask = true,
+    text = "{both} are both held to ground: it may rest so between two clicks, or a wire touches ground", short = "turn it a click",
+    fix = { Again, "{wires}" } },
+  { when = function(k) return k.s and k.s.state == "low" and not k.pressed and k.moved(k.switch) < 2 end, level = "bad",
+    text = "its switch, {switch}, is held to ground: pressed since the start, or shorted. It is ignored until it is let go",
+    short = "its switch is held", fix = { "Is something pressing it? If not: {wires}" } },
+  { when = function(k)
+      return any(k, function(g)
+        for _, other in ipairs(k.pins[g].linked or {}) do
+          if other ~= k.clock and other ~= k.data and other ~= k.switch then k.other = other return true end
+        end
+      end)
+    end, level = "bad", text = "{pin} touches {other}", short = "GPIO {#pin} touches {#other}",
+    fix = { "Look for solder or a stray strand between the two." } },
+  { when = function(k) return linked(k.pins, k.clock, k.data) end, level = "check", short = "is its GND or + loose?",
+    text = "its clock and data wires are joined: its + is not connected, or its GND (the middle pin of a knob "
+      .. "with no board) is not, or the two wires touch",
+    fix = { "Turn it: if the menus or the volume move, all is well.", "{wires}" } },
+  { when = function(k) return k.c.state ~= "open" and k.d.state ~= "open" end, level = "check", ask = true,
+    text = "it seems to be there, and has power. Turn it, and press it", short = "there: now turn it",
+    fix = { "If nothing happens, its GND wire may be loose, or its clock or data in the wrong hole.", "{wires}" } },
+  { when = function(k)
+      k.low = k.c.state == "low" and k.clock or k.data
+      return k.c.state == "low" or k.d.state == "low"
+    end, level = "check", ask = true, short = "turn it a click",
+    text = "{low} is held low and its other wire is not: it rests between two clicks, or one wire is wrong", fix = { Again, "{wires}" } },
+  { when = function() return true end, level = "check", ask = true, text = "nothing has come from it yet", short = "not seen yet: turn it",
+    fix = { "{counted}", "Turn it, and press it: this changes at once if it works.", "{wires}",
+            "No knob there? Then this is as it should be.", "{beside}" } },
+}
+
+local Button = {
+  { when = function(k) return k.pressed end, level = "ok", text = "it works" },
+  OnSupply,
+  { when = function(k) return k.pins[k.gpio].state == "low" and k.moved(k.gpio) < 2 end, level = "bad",
+    text = "{gpio} is held to ground: pressed since the start, or shorted. It is ignored until it is let go", short = "held down, or shorted",
+    fix = { "A button with four legs: its legs are joined in pairs. Use two that are across from each other (diagonally).", "{wires}" } },
+  Busy,
+  { when = function() return true end, level = "check", ask = true, text = "it was not pressed yet", short = "not seen yet: press it",
+    fix = { "{counted}", "Press it: this changes at once if it works.", "{wires}", "No button there? Then this is as it should be.", "{beside}" } },
+}
+
+-- What every such part's k has: its pins, and a wire of its that may be in the next hole
+local function facts_of(facts, k, gpios)
+  k.pins, k.gpios = facts.survey.pins, gpios
+  k.moved = function(g) return facts.moved[g] or 0 end
+  for _, g in ipairs(gpios) do
+    local other, how = misplaced(facts, g)
+    if how == "counted" then
+      k.counted = ("GPIO %d is not pin %d of the header, but pin %d. Something is on pin %d (which is GPIO "
+        .. "%d): is it this wire? The numbers in the settings are GPIO numbers."):format(g, g, header.pin_of[g], g, other)
+    elseif how == "beside" then
+      k.beside = ("Something is on %s, next to %s, and nothing uses it: is the wire one hole off?"):format(name(other), name(g))
+    end
+    if how then break end
+  end
+  return k
+end
+
 local function encoder(facts, add, e, slot)
-  local pins, moved = facts.survey.pins, facts.moved
-  local area, id = M.knob_name(e, slot), "knob " .. slot
-  local c, d, s = pins[e.clock], pins[e.data], e.switch and pins[e.switch]
-  if not c or not d or c.state == "skipped" or d.state == "skipped" then return end
-  local both = names { e.clock, e.data }
-  local where = ("clock on %s, data on %s%s"):format(name(e.clock), name(e.data),
-    e.switch and ", switch on " .. name(e.switch) or "")
-  local wires = ("Its wires: %s, + to %s, GND to %s."):format(where:gsub("^clock", "clock (CLK, or A)")
-    :gsub("data on", "data (DT, or B) on"):gsub("switch on", "switch (SW) on"), Supply, Ground)
-  local pressed = e.switch and facts.pressed[e.switch]
-  local function say(level, text, short, fix, use)
-    add { id = id, level = level, area = area, text = text, short = short, fix = fix, use = use,
-          ask = short ~= nil and short:find("turn it") ~= nil }
+  local k = facts_of(facts, { id = "knob " .. slot, area = M.knob_name(e, slot), clock = e.clock, data = e.data, switch = e.switch },
+    { e.clock, e.data, e.switch })
+  k.c, k.d, k.s = k.pins[e.clock], k.pins[e.data], e.switch and k.pins[e.switch]
+  if not k.c or not k.d or k.c.state == "skipped" or k.d.state == "skipped" then return end
+  k.states, k.both = k.c.state .. " " .. k.d.state, names { e.clock, e.data }
+  k.turned, k.pressed = facts.turned[slot], e.switch and facts.pressed[e.switch]
+  k.wires = ("Its wires: clock (CLK, or A) on %s, data (DT, or B) on %s%s, + to %s, GND to %s."):format(name(e.clock), name(e.data),
+    e.switch and ", switch (SW) on " .. name(e.switch) or "", Supply, Ground)
+  k.plus = "Only the knob's + goes to a supply, and that to " .. Supply .. "."
+  k.touches = "The wire touches another that carries a signal, or it is long, and its other end is loose."
+  local t = facts.taken and facts.taken[slot]          -- (found elsewhere; not once the settings file has it)
+  if t and not (t[1] == e.clock and t[2] == e.data or t[1] == e.data and t[2] == e.clock) then
+    k.found, k.a, k.b, k.on = t, t[1], t[2], names { t[1], t[2] }
+    k.line = ("clock = %d, data = %d%s"):format(t[1], t[2], t[3] and ", switch = " .. t[3] or "")
   end
-
-  -- what it did since says more than what it looks like at rest
-  -- (not once the settings file has it)
-  local k = facts.taken and facts.taken[slot]
-  local same = k and (k[1] == e.clock and k[2] == e.data or k[1] == e.data and k[2] == e.clock)
-  if k and not same then
-    say("bad", ("it is wired to %s, not to %s as the settings have it"):format(names { k[1], k[2] }, both),
-      ("on GPIO %d and %d, not %d and %d"):format(k[1], k[2], e.clock, e.data),
-      { (k.used and "It works for now. To keep it so, change" or "Change") .. " its pins in controls.encoders in minidexed.lua: "
-        .. ("clock = %d, data = %d%s."):format(k[1], k[2], k[3] and ", switch = " .. k[3] or ""),
-        "Or move its wires. " .. wires })
-    return
+  local spare = {}
+  for g = 4, 27 do if not facts.used[g] then spare[#spare + 1] = g end end
+  local fields, what, quiet = watch.misfit(e, k.moved, function(g) return (facts.followed or facts.moved)[g] or 0 end, spare)
+  if quiet then
+    k.quiet, k.live = e[quiet], quiet == "clock" and e.data or e.clock
+    k.astray, k.at = what, fields and fields[quiet]
   end
-  if facts.turned[slot] then
-    if e.switch and not pressed then
-      say("ok", "it turns. Press it, to test its switch", "now press it", {
-        "If a press does nothing, look at the wire on " .. name(e.switch) .. " (SW).",
-        "If it turns the wrong way round, swap the clock and data wires." })
-    else
-      say("ok", e.switch and "it turns, and its switch works" or "it turns", "it works",
-        { "If it turns the wrong way round, swap the clock and data wires." })
-    end
-    return
-  end
-  local mc, md, ms = moved[e.clock] or 0, moved[e.data] or 0, e.switch and moved[e.switch] or 0
-  if (mc >= watch.Turned and md == 0) or (md >= watch.Turned and mc == 0) then
-    local quiet, live = mc == 0 and e.clock or e.data, mc == 0 and e.data or e.clock
-    local spare = {}
-    for g = 4, 27 do if not facts.used[g] then spare[#spare + 1] = g end end
-    local fields, what = watch.misfit(e, function(g) return moved[g] or 0 end,
-      function(g) return (facts.followed or moved)[g] or 0 end, spare)
-    if what == "swapped" then
-      say("bad", ("two of its wires are swapped: as it turns, %s moves in place of %s"):format(name(e.switch), name(quiet)),
-        ("swap GPIO %d and %d"):format(quiet, e.switch),
-        { ("Swap the wires on %s."):format(names { quiet, e.switch }) })
-    else
-      local on = fields and (fields.clock or fields.data)      -- (a pin nothing uses that moves with it: there it is)
-      say("bad", ("as it turns only %s moves, and %s does not%s"):format(name(live), name(quiet),
-        on and (", but %s does"):format(name(on)) or ""),
-        on and ("a wire is on GPIO %d not %d"):format(on, quiet) or ("GPIO %d does not move"):format(quiet),
-        { on and ("Move the wire on %s to %s."):format(name(on), name(quiet))
-          or ("The wire on %s is loose, broken or in the wrong hole."):format(name(quiet)), wires })
-    end
-    return
-  end
-
-  -- at rest
-  for _, pin in ipairs { e.clock, e.data, e.switch } do
-    if tied(pins, pin) == "the supply" then
-      say("bad", ("%s is tied to the supply"):format(name(pin)), ("GPIO %d is on the supply"):format(pin),
-        { "Switch off at once: if that is 5 V it can break the Pi.",
-          ("Only the knob's + goes to a supply, and that to %s."):format(Supply), wires })
-      return
-    end
-  end
-  for _, pin in ipairs { e.clock, e.data, e.switch } do
-    if pins[pin].state == "busy" then
-      say("bad", ("a signal is on %s"):format(name(pin)), ("a signal is on GPIO %d"):format(pin),
-        { "The wire touches another that carries a signal, or it is long, and its other end is loose.", wires })
-      return
-    end
-  end
-  if c.state == "low" and d.state == "low" and not c.hard and not d.hard then
-    say("bad", "its + and GND wires are swapped", "+ and GND are swapped",
-      { ("Swap the two: + goes to %s, GND to %s."):format(Supply, Ground) })
-    return
-  end
-  if s and s.state == "high" and (c.state == "open") ~= (d.state == "open") then
-    local open = c.state == "open" and e.clock or e.data
-    say("check", ("the wires on %s look swapped"):format(names { open, e.switch }),
-      ("swap GPIO %d and %d?"):format(open, e.switch),
-      { "Turn it: if it does nothing, swap those two.", wires })
-    return
-  end
-  if c.state == "low" and d.state == "low" then
-    say("check", ("%s are both held to ground: it may rest so between two clicks, or a wire touches ground")
-      :format(both), "turn it a click", { "Turn it one click. If nothing happens:", wires })
-    return
-  end
-  if s and s.state == "low" and not pressed and ms < 2 then
-    say("bad", ("its switch, %s, is held to ground: pressed since the start, or shorted. It is ignored until it is let go")
-      :format(name(e.switch)), "its switch is held", { "Is something pressing it? If not: " .. wires })
-    return
-  end
-  for _, pin in ipairs { e.clock, e.data, e.switch } do
-    for _, other in ipairs(pins[pin].linked or {}) do
-      if other ~= e.clock and other ~= e.data and other ~= e.switch then
-        say("bad", ("%s touches %s"):format(name(pin), name(other)), ("GPIO %d touches %d"):format(pin, other),
-          { "Look for solder or a stray strand between the two." })
-        return
-      end
-    end
-  end
-  if linked(pins, e.clock, e.data) then
-    say("check", "its clock and data wires are joined: its + is not connected, or its GND (the middle pin of a knob "
-      .. "with no board) is not, or the two wires touch", "is its GND or + loose?",
-      { "Turn it: if the menus or the volume move, all is well.", wires })
-    return
-  end
-  if c.state ~= "open" and d.state ~= "open" then
-    say("check", "it seems to be there, and has power. Turn it, and press it", "there: now turn it",
-      { "If nothing happens, its GND wire may be loose, or its clock or data in the wrong hole.", wires })
-    return
-  end
-  if c.state == "low" or d.state == "low" then
-    local low = c.state == "low" and e.clock or e.data
-    say("check", ("%s is held low and its other wire is not: it rests between two clicks, or one wire is wrong")
-      :format(name(low)), "turn it a click", { "Turn it one click. If nothing happens:", wires })
-    return
-  end
-  local fix = { "Turn it, and press it: this changes at once if it works.", wires,
-                "No knob there? Then this is as it should be." }
-  add_misplaced(facts, fix, { e.clock, e.data, e.switch })
-  say("check", "nothing has come from it yet", "not seen yet: turn it", fix)
+  first(Knob, k, add)
 end
 
 local function button(facts, add, b, i)
-  local pin = b.pin
-  local p = facts.survey.pins[pin]
+  local p = facts.survey.pins[b.pin]
   if not p or p.state == "skipped" then return end
-  local area, id = "Button " .. i, "button " .. pin
-  local to_ground = ("One side of it goes to %s, the other to %s, and to no supply."):format(name(pin), Ground)
-  if facts.pressed[pin] then
-    add { id = id, level = "ok", area = area, text = "it works" }
-  elseif tied(facts.survey.pins, pin) == "the supply" then
-    add { id = id, level = "bad", area = area, text = name(pin) .. " is tied to the supply",
-      short = ("GPIO %d is on the supply"):format(pin),
-      fix = { "Switch off at once: if that is 5 V it can break the Pi.", to_ground } }
-  elseif p.state == "low" and (facts.moved[pin] or 0) < 2 then
-    add { id = id, level = "bad", area = area,
-      text = name(pin) .. " is held to ground: pressed since the start, or shorted. It is ignored until it is let go",
-      short = "held down, or shorted",
-      fix = { "A button with four legs: its legs are joined in pairs. Use two that are across from each other "
-              .. "(diagonally).", to_ground } }
-  elseif p.state == "busy" then
-    add { id = id, level = "bad", area = area, text = "a signal is on " .. name(pin),
-      short = ("a signal is on GPIO %d"):format(pin), fix = { "Its wire touches another that carries a signal.", to_ground } }
-  else
-    local fix = { "Press it: this changes at once if it works.", to_ground, "No button there? Then this is as it should be." }
-    add_misplaced(facts, fix, { pin })
-    add { id = id, level = "check", area = area, text = "it was not pressed yet", short = "not seen yet: press it", ask = true, fix = fix }
-  end
+  first(Button, facts_of(facts, { id = "button " .. b.pin, area = "Button " .. i, gpio = b.pin, pressed = facts.pressed[b.pin],
+    wires = ("One side of it goes to %s, the other to %s, and to no supply."):format(name(b.pin), Ground),
+    touches = "Its wire touches another that carries a signal." }, { b.pin }), add)
 end
 
 local function controls(facts, add)
