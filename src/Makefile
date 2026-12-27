@@ -22,8 +22,8 @@ $(shell sh cores/cores.sh cores $(CORES) > cores/cores.h.new; \
 # the Lua modules are in lua/), midi/ (the MIDI devices), net/ (the network
 # protocols) and support/ (helpers)
 OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effects.o core/config.o \
-       core/userinterface.o core/encoder.o core/screenconsole.o core/consolefont.o \
-       audio/curves.o audio/nullsoundbasedevice.o audio/effect_platervbstereo.o audio/effect_dattorro.o \
+       core/secondoutput.o core/userinterface.o core/encoder.o core/screenconsole.o core/consolefont.o \
+       audio/curves.o audio/nullsoundbasedevice.o audio/usbsound.o audio/usbaudioformat.o audio/effect_platervbstereo.o audio/effect_dattorro.o \
        audio/effect_delay.o audio/effect_chorus.o audio/effect_eq.o audio/effect_stereo.o \
        audio/effect_compressor.o audio/venue_eq.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o lua_support/synthapi.o \

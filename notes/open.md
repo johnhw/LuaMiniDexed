@@ -52,7 +52,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 6. **By ear, the user's:** what is under "What the fixes of 27 December 2026 changed" below. Recordings of the DX7 before and after, the same names in both: `~/build/hunt-2026-12-26/fix/scratch-dx7/hear/`. Number 4 first: a held chord as its levels are turned.
 7. **Then tidy:** `~/build/review-2026-12-26` (14 GB) and `~/build/hunt-2026-12-26` may go, once the user agrees; the hunt's harnesses (`work/`) are worth keeping for the next hunt.
 
-Planned and not begun, whenever they are wanted: [sound to a USB audio interface](usb-audio.md), and [the patch editor for every synth](editor-cores.md).
+Planned and not begun, whenever it is wanted: [the patch editor for every synth](editor-cores.md).
 
 ## To judge by ear
 
@@ -80,6 +80,8 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
 
 ## Not tried on real hardware
 
+- **Sound to a USB audio interface** (`sound.also_usb`, built on 27 December 2026): on no real controller and no real interface. A C-Media dongle first, then a class 2.0 interface, then one
+  with MIDI; the steps, in order, are in [`usb-audio.md`](usb-audio.md#the-day-that-one-is-plugged-in). What decides is what its interrupts take from the notes under load.
 - **The card in RAM** (`boot.sdram`): tried on a Pi 4 on 27 December 2026 ([`performance.md`](performance.md#the-card-in-ram)). Not yet: a card with 200 MB to load; a sync with a new kernel in it, and
   `deploy.py try` with it on; the card really pulled out while it plays, put back, and a sync then (the driver takes it up again after one error: is that so for a card that was not asked anything for hours?);
   another card in, and a sync (refused?); the power cut in a sync. And undecided: whether the card's clock should be stopped as well.
@@ -256,7 +258,6 @@ knob that works with any core), a parameter shown only if another has some value
   and line.
 - **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
   its ACED.
-- **Sound to a USB audio interface,** as an experiment: planned in stages, with what is wrong in Circle's driver ([`usb-audio.md`](usb-audio.md)). Not begun.
 - **A performance changed with the old one's notes still sounding,** and its echoes: a study first (TGs to spare, pedals held,
   the effects the two share, the CPU).
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W

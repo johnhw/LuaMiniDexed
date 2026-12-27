@@ -59,10 +59,11 @@
 -- A safe boot (platform.SafeLevel: C++'s boot-loop guard, bootguard.h,
 -- after boots that did not finish; the reset button held at power-on is
 -- level 2): 1, the last good settings (M.LastGood) instead of the file's,
--- if there are any; 2, those too, with M.SafeOff turned off (what could
+-- if there are any, with M.SafeOffFirst turned off (a USB audio interface may
+-- have come since they were good; the card is not put in RAM, whatever the mode); 2, those too, with M.SafeOff turned off (what could
 -- have taken the boot down: the network, the HDMI screen); 3, every
 -- setting's default, M.SafeOff off too. Nothing is kept as the last good
--- settings then, and the card is not put in RAM (boot.sdram), whatever the mode.
+-- settings then.
 --
 -- The boot's mode (boot.mode: src/support/bootmode.h): platform.BootMode is
 -- the one asked for this boot, over the file's; platform.CanLock false says
@@ -93,7 +94,8 @@ for name, v in pairs(schema) do M[name] = v end         -- (schema, sections, Ha
 
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
-M.SafeOff = { "network.enabled", "screen.enabled" }     -- a safe boot's (level 2) off
+M.SafeOffFirst = { "sound.also_usb", "boot.sdram" }     -- a safe boot's off (level 1 and up)
+M.SafeOff = { "network.enabled", "screen.enabled" }     -- ... from level 2
 M.current = nil                 -- set when M.File is loaded
 
 -- A setting's schema row, by path (nil: none)
@@ -966,9 +968,8 @@ function M.load(path, platform)
       root.reset_button.pin = lookup(own, "reset_button.pin")
     end
   end
-  if level >= 1 then held["boot.sdram"] = false end
-  if level >= 2 then
-    for _, path in ipairs(M.SafeOff) do held[path] = false end
+  for i, paths in ipairs { M.SafeOffFirst, M.SafeOff } do
+    for _, path in ipairs(level >= i and paths or {}) do held[path] = false end
   end
   -- (after a Lua reset: what was found at power on. The pins are not tried again, as
   -- their devices have them)

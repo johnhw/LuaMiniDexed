@@ -41,6 +41,7 @@ enum { TASK_LEVEL, IRQ_LEVEL, FIQ_LEVEL };
 #define PeripheralEntry()
 #define PeripheralExit()
 #define CleanAndInvalidateDataCacheRange(a, n)
+#define DATA_CACHE_LINE_LENGTH_MAX 64
 #define DMA_BUFFER(type, name, num) \
 	type name[((num) * sizeof (type) + 63) / 64 * 64 / sizeof (type)] __attribute__ ((aligned (64)))
 #define IS_CACHE_ALIGNED(ptr, size) ((((uintptr) (ptr)) & 63) == 0 && ((size) & 63) == 0)

@@ -6,6 +6,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 ## After lua-1.6 (not released yet)
 
+- **Sound to a USB audio interface, as an experiment** (`sound.also_usb = true`, on a Pi 4 or 5): a class-compliant one plays beside the DAC or the headphone jack, or alone. It has been tried on no real interface yet: if you have one, please try it and tell us ([configuring.md](configuring.md#a-usb-audio-interface)). Off by default, and then nothing is different.
+- **An interface or synth is no longer refused with its MIDI** because one of its settings for sound has longer endpoint descriptors (an Allen & Heath Xone:23C, by its published descriptors).
 - **The SD card in RAM** (`boot.sdram = true`): soon after the start all files that matter are in memory, and the card is not used any more. Saves are kept there until
   you ask for a `sync` (the SD Card menu, a button's action, the console, FTP's `SITE SYNC`), which writes them all to the card, or none if the power goes. In `readonly`, `iron` and the lockdowns, which cannot sync, a
   save works now and lasts until the power goes; `iron` and the lockdowns always have the card in RAM ([configuring.md](configuring.md#the-card-in-ram)).

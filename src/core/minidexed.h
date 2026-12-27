@@ -28,7 +28,6 @@
 #include "pckeyboard.h"
 #include "gamepad.h"
 #include "serialmididevice.h"
-#include "driftresampler.h"
 #include "venue_eq.h"
 #include "recording.h"
 #include <circle/timer.h>
@@ -46,6 +45,7 @@
 #include "net/network.h"
 
 class CHDMIOutput;
+class CUSBOutput;
 
 class CMiniDexed
 #ifdef ARM_ALLOW_MULTI_CORE
@@ -130,7 +130,12 @@ public:
 	float GetOutputPeak (unsigned nChannel, bool bReset);
 	// The second output, HDMI (md_audio_hdmi): nothing set if it does not
 	// run (pInfo cleared by the caller)
-	void GetHDMIInfo (md_hdmi_info *pInfo);
+	void GetHDMIInfo (md_output_info *pInfo);
+	// The same of a USB audio interface (md_audio_usb), and its descriptors
+	void GetUSBAudioInfo (md_output_info *pOutput, md_usb_audio_info *pInfo);
+	unsigned GetUSBAudioDescriptors (void *pBuffer, unsigned nSize);
+	// Before the USB host starts: it makes the driver, if the setting is on
+	void StartUSBAudio (void);
 	// The parts of that longest chunk (GetChunkMax's, until nMode 1), in
 	// microseconds: core 1's TGs, core 2's, core 3's, then the mixing and
 	// effects on core 1 (0 for a part not taken: one core). Read while
@@ -208,22 +213,10 @@ private:
 	bool m_bChannelsSwapped;
 	unsigned m_nQueueSizeFrames;
 
-	// The second output (sound.also_hdmi): the device's sound resampled
-	// to HDMI's clock (notes/hdmi.md). Made at boot; then core 1
-	// writes it and owns the resampler and the buffers, and publishes the
-	// counts (volatile, each a word) that core 0 reads (GetHDMIInfo)
-	static const unsigned HDMIChunkSize = 2 * CDriftResampler::DMAFrames;	// samples
-	static const unsigned HDMIMaxOut = CDriftResampler::MaxOut (CConfig::MaxChunkSize / 2);
-	void WriteHDMI (const float *pStereo, unsigned nFrames);
-	CHDMIOutput *m_pHDMISound;		// (0 but on a multi-core Pi 1-4)
-	CDriftResampler m_HDMIDrift;
-	float m_HDMIResampled[HDMIMaxOut * CDriftResampler::Channels];
-	int32_t m_HDMIOut[HDMIMaxOut * CDriftResampler::Channels];
-	volatile unsigned m_nHDMIFill;		// the frames queued at the last write
-	volatile unsigned m_nHDMIFillAvg;	// m_HDMIDrift's, as published
-	volatile int m_nHDMIPPM;
-	volatile unsigned m_nHDMIDry;		// m_HDMIDrift's DrySpells ()
-	volatile unsigned m_nHDMIRefused;	// writes the queue had no room for
+	// Second outputs, each with the device's sound resampled to its own clock
+	// (secondoutput.h). Made at boot; then core 1 writes them
+	CHDMIOutput *m_pHDMISound;	// sound.also_hdmi (0 but on a multi-core Pi 1-4)
+	CUSBOutput *m_pUSBSound;	// sound.also_usb (0 but on a Pi 4 or 5)
 
 	// The sound device takes nothing (core 0 hangs with its interrupts
 	// off): its DMA would play the last two chunks round and round, loud,

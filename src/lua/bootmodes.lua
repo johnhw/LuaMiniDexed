@@ -38,7 +38,7 @@ M.Capabilities = {
   { "scripts", "scripts", off = { ["lua.scripts"] = false } },
   { "sysex", "SysEx" },                                 -- (C++: CMIDIDevice, as it comes in)
   -- PC keyboards, game pads, drives, network adapters (C++: CKernel)
-  { "usb_other", "USB devices but MIDI", off = { ["gamepad.enabled"] = false } },
+  { "usb_other", "USB devices but MIDI", off = { ["gamepad.enabled"] = false, ["sound.also_usb"] = false } },
   { "record", "recording", off = { ["record.mode"] = "off" } },
   { "tryout", "the demo and the look at the wiring",
     off = { ["debug.demo"] = false, ["debug.pinsafe"] = false, ["debug.walkthrough"] = false } },

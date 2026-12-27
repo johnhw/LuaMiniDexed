@@ -245,18 +245,43 @@ class CScreenConsole;
 		uint32_t lua_worst;	/* us: the Lua tick */		\
 	} md_loop_info;							\
 									\
-	/* The second sound output, HDMI (md_audio_hdmi; */		\
-	/* notes/hdmi.md); all 0 if it does not run */		\
-	typedef struct md_hdmi_info					\
+	/* A second sound output, HDMI or a USB audio interface */	\
+	/* (md_audio_hdmi, md_audio_usb; core/secondoutput.h) */	\
+	typedef struct md_output_info					\
 	{								\
-		uint32_t running;	/* 1: it runs (sound.also_hdmi) */ \
+		uint32_t running;	/* 1: it runs */		\
 		uint32_t queue;		/* its queue's frames */	\
 		uint32_t fill;		/* the frames in it at the last write */ \
 		uint32_t fill_avg;	/* their average, kept near a target */ \
 		int32_t ppm;		/* the rate's correction */	\
 		uint32_t dry;		/* times it ran dry (filled with silence) */ \
 		uint32_t refused;	/* writes it had no room for */	\
-	} md_hdmi_info;							\
+	} md_output_info;						\
+									\
+	/* The USB audio interface (md_audio_usb; audio/usbsound.h). */	\
+	/* The first six are of the last one seen, the others of the */	\
+	/* one that plays, but for rate, which one refused may have too */ \
+	typedef struct md_usb_audio_info				\
+	{								\
+		uint32_t wanted;	/* 1: sound.also_usb is on */	\
+		uint32_t events;	/* times one came, went or was refused */ \
+		uint32_t vendor;	/* its USB ID */		\
+		uint32_t product;					\
+		uint32_t high_speed;	/* 0: 12 Mbit/s */		\
+		const char *why;	/* it is not used, and why; else nil */ \
+		uint32_t rate;		/* what it says it runs at, Hz (0: nothing) */ \
+		uint32_t version;	/* of its Audio Class, 1 or 2 */ \
+		uint32_t channels;					\
+		uint32_t bits;		/* of a sample, in so many */	\
+		uint32_t bytes;						\
+		uint32_t sync;		/* 0 none, 1 asynchronous, 2 adaptive, 3 synchronous */ \
+		uint32_t feedback;	/* 1: it says how fast it runs */ \
+		int32_t feedback_ppm;	/* ... beside the sample rate */ \
+		uint32_t feedback_bad;	/* times it said nonsense, or nothing */ \
+		uint32_t errors;	/* transfers that failed */	\
+		uint32_t failing;	/* 1: ten and more in a row, up to now */ \
+		uint32_t stalls;	/* times nothing came back, and all was made again */ \
+	} md_usb_audio_info;						\
 									\
 	/* How the network came up so far (md_net_info) */		\
 	typedef struct md_net_status					\
@@ -505,7 +530,12 @@ extern "C"
 	/* 1: the sound device (sound.device) did not start: no sound */ \
 	X (int, md_audio_failed, (void)) \
 	/* The second output, HDMI (sound.also_hdmi; core/driftresampler.h) */ \
-	X (void, md_audio_hdmi, (md_hdmi_info *pInfo)) \
+	X (void, md_audio_hdmi, (md_output_info *pInfo)) \
+	/* ... or a USB audio interface (sound.also_usb; audio/usbsound.h), */ \
+	/* and its device and configuration descriptors: up to nSize bytes, */ \
+	/* returns how many there are */ \
+	X (void, md_audio_usb, (md_output_info *pOutput, md_usb_audio_info *pInfo)) \
+	X (unsigned, md_audio_usb_descriptors, (void *pBuffer, unsigned nSize)) \
 	/* The main loop's times since the last reset (bReset: then start */ \
 	/* again) */ \
 	X (void, md_loop_stats, (md_loop_info *pStats, int bReset)) \

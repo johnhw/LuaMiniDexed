@@ -92,10 +92,10 @@ index 351ccd58fd..e2f4f39557 100644
  	PeripheralEntry ();
  
 diff --git a/lib/usb/usbconfigparser.cpp b/lib/usb/usbconfigparser.cpp
-index f4ee2e6151..5a6b043432 100644
+index f3c6e46ebf..9c3e0879da 100644
 --- a/lib/usb/usbconfigparser.cpp
 +++ b/lib/usb/usbconfigparser.cpp
-@@ -127,6 +127,14 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
+@@ -129,6 +129,14 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
  			return;
  		}
  
