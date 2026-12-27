@@ -386,6 +386,17 @@ function Core.new(name, number_of)
       end
     end
     function store.waits(tg) return waiting[tg] == true end
+    -- The TG goes to another synth, and still plays this one: what its voice names is not its any more
+    function store.leave(tg)
+      for path, n in pairs(number) do
+        local p = by_path[path]
+        if p and prepared[p.row.list] then
+          prepared[p.row.list].want(path .. " " .. tg, tg, "")
+          native.md_tg_voice_param(tg, n, 0)
+        end
+      end
+      waiting[tg], dropped[tg] = nil, nil
+    end
     local beat = number["lfo1.sync"] and by_path["lfo1.sync"] ~= nil
     if next(prepared) or beat then
       function M.tick()
@@ -456,7 +467,7 @@ function Core.new(name, number_of)
     -- of this one
     function S.voice_drop(tg) if store.drop then store.drop(tg) end end
     -- Whether a TG plays this synth; its voice given to the engine again, if it has one (false: it
-    -- has none, in this performance); and none of it any more
+    -- has none, in this performance); it is about to play another; and none of its voice any more
     function M.plays(tg) return state(tg) ~= nil end
     function M.resume(tg)
       if not voices[tg] or not state(tg) then return false end
@@ -464,6 +475,7 @@ function Core.new(name, number_of)
       host.changed()
       return true
     end
+    function M.leave(tg) if store.leave then store.leave(tg) end end
     function M.forget(tg) voices[tg] = nil end
     function S.voice_waits(tg) return store.waits ~= nil and store.waits(tg) end  -- (tests)
 

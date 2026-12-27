@@ -7,6 +7,7 @@
 #   - each core has the files, and gives the functions, that the host uses; its
 #     description is right (tools/corecheck.lua), and the square's has the square's C++'s names;
 #   - the patch editor's modules import only core.js of site/js/core/;
+#   - a TG that goes to another synth gives back what its voice had named (leave-test.lua);
 #   - the core square's sound (cores-test.cpp): pitch, envelope, pedals, panic.
 # Needs g++ and a host LuaJIT.
 #
@@ -59,6 +60,8 @@ grep -nE '\b(Dexed::|FmCore|FmOpKernel|Dx7Note|synth_dexed\.h|dexed\.h|fm_[a-z_]
 # The patch editor: only core/core.js of its core's files
 grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patch_editor/site/js/ui/*.js | grep -v "core/core.js" &&
 	bad "the patch editor imports a core's own file"
+
+"$LUAJIT" "$HERE/leave-test.lua" || STATUS=1
 
 need_cores square
 g++ -O2 -std=c++14 -Wall -I"$HERE/../tgqueue/inc" -Icores/square -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport -I"$OUT" -I. \

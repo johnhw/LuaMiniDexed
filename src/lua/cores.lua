@@ -61,8 +61,11 @@ local listeners = {}
 function M.on_change(fn) listeners[#listeners + 1] = fn end
 
 function M.put(tg, c)
-  if M.of(tg) == c then return true end
+  local was = M.of(tg)
+  if was == c then return true end
+  was.leave(tg)                         -- (a soundfont that no TG has may go)
   if require("native").md_tg_core_set(tg, c.number) == 0 then
+    was.resume(tg)
     return nil, ("TG%d: there is no memory for %s"):format(tg, c.Label)
   end
   playing[tg] = c
