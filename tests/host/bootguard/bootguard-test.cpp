@@ -16,6 +16,14 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+static CBootMode::TMode ModeNamed (const char *pName)	// by its name in bootmodes.lua
+{
+	const char *Names[] = { BOOT_MODES };
+	int n = 0;
+	while (n < BOOT_MODE_COUNT && strcmp (Names[n], pName)) n++;
+	return (CBootMode::TMode) n;
+}
+
 void (*g_pHaltHook) (void) = 0;
 void (*g_pLogWriteHook) (const char *pText, unsigned nLength) = 0;
 char g_LastPanic[160] = "";
@@ -154,7 +162,7 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			s->Asked = Asked;
 			s->bLocked = CBootMode::IsLocked ();
 			g_nClock = (End == Quick ? 3 : 20) * 1000000;
-			if (End == Try) CBootMode::Request (CBootMode::HeadlessLockdown, 5);
+			if (End == Try) CBootMode::Request (ModeNamed ("headless-lockdown"), 5);
 			if (End == Unlock) CBootMode::Request (CBootMode::Normal);
 			if (End == Quick || End == Reboot || End == Try || End == Unlock) CBootGuard::Reboot ();
 			CBootGuard::Handover (false);
@@ -230,7 +238,7 @@ static const char *Levels (unsigned nBoots, bool bPower, CBootMode::TMode Mode, 
 
 int main (void)
 {
-	const CBootMode::TMode Normal = CBootMode::Normal, ReadOnly = CBootMode::ReadOnly;
+	const CBootMode::TMode Normal = CBootMode::Normal, ReadOnly = ModeNamed ("readonly");
 	s = (TShared *) mmap (0, sizeof *s, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 
 	NewCard ();
@@ -357,7 +365,7 @@ int main (void)
 
 	// The button set together with a mode that locks the card (and that may have no
 	// other use for it): known from the first such boot, though none ran a minute unlocked
-	const CBootMode::TMode Headless = CBootMode::HeadlessLockdown;
+	const CBootMode::TMode Headless = ModeNamed ("headless-lockdown");
 	NewCard ();
 	Boot (true, Normal, Ran);
 	Boot (false, Normal, Reboot);		// (this Pi keeps its RAM)
