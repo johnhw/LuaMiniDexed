@@ -130,6 +130,7 @@ private:
 	{
 		if (!isfinite (fValue)) return;
 		m_fSet[n] = fValue;
+		m_fMoved[n] = NAN;	// (a move that has ended gives way, as a TG's own settings have it; one that goes on moves it again)
 		Apply (n);
 	}
 	void Apply (unsigned n)

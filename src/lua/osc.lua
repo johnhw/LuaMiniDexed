@@ -461,10 +461,8 @@ end
 
 -- v (0-1) over target t's range
 local function denorm(t, v)
-  if type(v) ~= "number" or not t.min or not t.max then return v end
-  v = t.min + (v < 0 and 0 or v > 1 and 1 or v) * (t.max - t.min)
-  if t.whole then v = floor(v + 0.5) end
-  return v
+  if type(v) ~= "number" then return v end
+  return targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v) or v
 end
 
 -- A number for a switch or a choice: float says whether it came as a float
@@ -506,9 +504,7 @@ local function get(msg, segs, address)
   local tg = type(t.tg) == "number" and t.tg or t.per_tg and 1 or nil
   t = targets.at(t, tg) or t            -- (of "all": as on TG 1, which may play another synth)
   local v = t.get(tg)
-  if norm and type(v) == "number" and t.min and t.max and t.max > t.min then
-    v = (v - t.min) / (t.max - t.min)
-  end
+  if norm then v = targets.to_unit(t, v) or v end
   reply(msg, address, v)
 end
 

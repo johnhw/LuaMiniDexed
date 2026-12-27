@@ -70,7 +70,9 @@ int main (int nArgs, char **)
 	p->MoveVoiceParam (ParamWidth, 80);
 	Check (p->GetVoiceParam (ParamWidth) == 10 && p->GetVoiceParam (ParamWidth, true) == 80, "moved: what is set is kept apart");
 	p->SetVoiceParam (ParamWidth, 20);
-	Check (p->GetVoiceParam (ParamWidth, true) == 80, "set as it is moved: still where it is moved");
+	Check (p->GetVoiceParam (ParamWidth, true) == 20, "set after a move: what is set is heard");
+	p->MoveVoiceParam (ParamWidth, 80);
+	Check (p->GetVoiceParam (ParamWidth) == 20 && p->GetVoiceParam (ParamWidth, true) == 80, "and moved again");
 	p->MoveVoiceParam (ParamWidth, NAN);
 	Check (p->GetVoiceParam (ParamWidth, true) == 20, "and back at what was set");
 	p->SetVoiceParam (ParamWidth, NAN);

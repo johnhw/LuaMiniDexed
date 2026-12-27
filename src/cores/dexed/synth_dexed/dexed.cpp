@@ -105,6 +105,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
       voices[i].dx7_note->setOpTables(op_seq);
       if (over > 1)
         voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
+      voices[i].midi_note = voices[i].key = voices[i].velocity = 0;
       voices[i].porta = -1;
       voices[i].keydown = false;
       voices[i].sustained = false;

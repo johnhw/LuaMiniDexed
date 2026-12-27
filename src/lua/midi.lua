@@ -1157,7 +1157,7 @@ function M.input(device, status, d1, d2)
   if type(status) == "string" then
     local n = #status
     if n == 0 then return end
-    local data = ffi.new("uint8_t[?]", n)
+    local data = ffi.new("uint8_t[?]", math.max(n, 3))     -- (a short one's second byte is read, and is 0)
     ffi.copy(data, status, n)
     return input(device, data, n)
   end

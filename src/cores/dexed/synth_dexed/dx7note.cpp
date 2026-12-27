@@ -277,6 +277,7 @@ Dx7Note::Dx7Note() {
   random_offset_ = 0;
   pitch_sum_ = 0;
   peg_mul_ = 0;
+  freq_mod_ = freq_base_ = 0;
   noise_seed_ = (uint64_t) (uintptr_t) this << 8;
   op_ext_ = NULL;
   amount_offset_ = NULL;
@@ -289,6 +290,7 @@ Dx7Note::Dx7Note() {
     params_[op].phase = 0;
     params_[op].freq = 0;       // (an operator switched off sets none)
     params_[op].gain_out = 0;
+    params_[op].level_in = 0;   // (asked for before the note's first block: loudness)
     params_[op].wave = 0;
     params_[op].amount = 0;
     tables_[op].a = NULL;
