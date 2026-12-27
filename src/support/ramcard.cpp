@@ -92,6 +92,7 @@ struct TRun
 };
 static const unsigned MaxAreas = 4096, MaxPieces = 8192;
 
+// SHARED: every task that reads or writes the card, and the sync; guard: volume lock
 static uint8_t *s_pTables = 0;				// one block of the arena's, with all of these:
 static uint32_t *s_pGroups;				// a table's page, or 0
 static uint8_t *s_pUsed;				// a bit a cluster: in use on the card, as it is now
@@ -117,6 +118,7 @@ CRAMCard::TState CRAMCard::s_State = CRAMCard::Off;
 bool CRAMCard::s_bUnfinished = false;
 unsigned CRAMCard::s_nDirty = 0;
 
+// SHARED: who has one has what is here, and the card; guard: volume lock
 struct CVolumeLock
 {
 	CVolumeLock (void)	{ ff_mutex_take (Drive); }
@@ -592,6 +594,7 @@ static uint64_t CheckOf (const TJournal &J)
 // One is named in s_Journal, read from nSector: written where it belongs, then no longer named. If not all of it is there
 // nothing is written, and it stays: an earlier try may have written a part
 enum TReplay { Replayed, CardFailed, Damaged };
+// STEPS: 1 the journal read whole, 2 its data where it belongs, 3 its name off; cut after 1: the same again, from 1; retry: only while it is whole (Damaged: never)
 static TReplay Replay (LBA_t nSector, uint8_t *pBuffer)
 {
 	const TJournal &J = s_Journal;
@@ -656,6 +659,7 @@ static LBA_t FileSector (const FIL &rFile)
 	return pFS->database + (LBA_t) pFS->csize * (rFile.obj.sclust - 2);
 }
 
+// STEPS: 1 a journal looked for, 2 Replay; cut: the next start does it; retry: none in this boot: the card is locked (Unfinished)
 CRAMCard::TFinish CRAMCard::Finish (void)
 {
 	s_bUnfinished = false;
@@ -690,6 +694,7 @@ CRAMCard::TFinish CRAMCard::Finish (void)
 	return s_bUnfinished ? Unfinished : Finished;
 }
 
+// STEPS: 1 the journal's file made on the card, 2 what is in RAM taken for the card's, 3 On; cut after 1: an empty journal; retry: the card is used as ever
 const char *CRAMCard::LetGo (void)
 {
 	if (s_State != Loading)
@@ -970,6 +975,7 @@ static LBA_t FreePlace (uint32_t nSectors)
 	return 0;
 }
 
+// STEPS: 1 data on free clusters, 2 the rest to the journal, 3 its name, 4 the rest where it belongs, 5 the name off; cut after 3: Finish does 4 and 5 at the next start; retry: s_Cut says from where, and only on the card that was loaded
 static const char *SyncVolume (void)
 {
 	static const char Failed[] = "the SD card failed as it was written: nothing is lost here, try again";

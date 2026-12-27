@@ -87,7 +87,10 @@ private:
 	static uint8_t s_Buffer[4096];		// Read's (the file is read here by one at a time: Load)
 
 	tsf *m_pSynth = 0;
+
+	// SHARED: core 0 loads it, and says so; the rendering cores get it through their TG's lock; guard: flag m_bReady + lock m_SpinLock
 	bool m_bOpen = false, m_bReady = false;
+
 	FIL m_File, m_Tail;			// the same file, at two places: its samples, its tables
 	uint32_t m_nTailAt = 0;			// the tables' place (a buffer's start)
 	static const uint32_t WalkBytes = 4 << 20;	// gone through in a step, on the way there

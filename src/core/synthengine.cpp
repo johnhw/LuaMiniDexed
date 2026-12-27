@@ -133,6 +133,7 @@ CTG *CSynthEngine::GetSynth (unsigned nTG, unsigned nCore)
 	return m_pSynth[nTG][nCore];
 }
 
+// STEPS: 1 the old one's notes and curves end, 2 the new one is made and set, 3 core 1 is shown it; cut: no; retry: with no memory nothing has changed
 bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 {
 	if (nTG >= m_nToneGenerators || GetCoreInfo (nCore) == 0) return false;

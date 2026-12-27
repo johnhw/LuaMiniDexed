@@ -71,6 +71,7 @@ public:
 	bool WriteStart (const void *pData);
 
 	// It ends after nSize bytes, in the last sector written. Closed, also if that fails
+	// STEPS: 1 the clusters past its end given back, 2 the folder has its size; cut after 1: the size of the last Sync; retry: none, the file is closed
 	FRESULT End (uint64_t nSize);
 	// Closed as it is (the device has gone, or takes no more)
 	void Leave (void);

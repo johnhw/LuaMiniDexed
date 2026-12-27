@@ -504,7 +504,8 @@ private:
 	}
 
 	unsigned m_nTG;				// (for its trace lines)
-	CShared<float> m_fGainSet { 1.0f };	// SetGain's
+	CShared<float> m_fGainSet { 1.0f };	// SHARED: core 0 or 1 sets it (SetGain), the rendering core takes it; guard: atomic
+	// SHARED: core 0 asks for fewer, the rendering core does it; guard: lock m_SpinLock
 	uint8_t m_nVoicesTo = 0;	// SetVoices: fewer from the next render; 0: none
 	uint8_t m_nShrinkFrom = 0;
 };

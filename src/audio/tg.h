@@ -94,10 +94,11 @@ public:
 	virtual void SetFrame (uint32_t nFrame) = 0;
 	virtual unsigned GetDropped (void) const = 0;
 	virtual unsigned GetApplied (uint32_t *pOut, unsigned nMax) const = 0;
-	// An event that would have ended sound, of any TG, was dropped: set on core 0,
-	// cleared by who then lets every note go (md_ev_pop's MD_EV_LOST)
+	// An event that would have ended sound, of any TG, was dropped. (Whoever clears it lets every note go:
+	// md_ev_pop's MD_EV_LOST)
 	static volatile bool &EndLost (void)
 	{
+		// SHARED: core 0 and its interrupts set it, core 0 clears it; guard: irq off
 		static volatile bool bLost = false;
 		return bLost;
 	}

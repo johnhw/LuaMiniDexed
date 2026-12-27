@@ -180,18 +180,23 @@ private:
 
 	// the watchdog (see StartWatchdog)
 	bool m_bWatchdogStarted;
-	volatile bool m_bWatchdogEnabled;
+	volatile bool m_bWatchdogEnabled;	// SHARED: core 0 sets it, the watchdog's interrupt reads; guard: atomic
 	unsigned m_nLateUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs, m_nUnlockHoldMs;
 	CGPIOPin *m_pResetPin;
 	unsigned m_nResetPin;
 	unsigned m_nResetHeldMs;		// (NotSeenUp: down since the start)
 	static const unsigned NotSeenUp = 0x80000000;
+
+	// SHARED: the main loop as a pass begins and goes on, the watchdog's interrupt reads; guard: atomic
 	volatile bool m_bInTick;
 	volatile unsigned m_nTickStart;		// clock ticks (us), from the last kick
 	volatile unsigned m_nTickBegin;		// the tick's start (the log, the hard stop)
+
 	bool PastHardStop (unsigned nNow) const;
 	static bool Stopped (lua_State *L);
+	// SHARED: LuaJIT's hook, from here and from the watchdog's interrupt; guard: irq off
 	static void SetHookSafely (lua_State *L, bool bStop);
+
 	int StopCount (unsigned nNow) const;
 	// A limit (us) as the clock, of 32 bits, can count it at this scale
 	// (lua.watchdog_reboot of 3600 s at the boot's 10 never came: E12)
@@ -216,12 +221,15 @@ private:
 		return nMost != 0 && (nUs == 0 || nUs > nMost) ? nMost : nUs;
 	}
 	static void StopFromC (lua_State *L);
+	// SHARED: the main loop, and the watchdog's interrupt that says it is late; guard: atomic
 	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it
 	volatile bool m_bLate;			// this tick ran past m_nLateUs
 	volatile unsigned m_nStops;		// interruptions during this tick
 	unsigned m_nStoppedTicks;		// ticks in a row the watchdog stopped
 	unsigned m_nHungryTicks = 0;	// ... that ran out of memory
 	int m_nCollectRef;		// collectgarbage, to call when there is no memory
+
+	// SHARED: an interrupt asks (the button, SysEx), the main loop takes it; guard: atomic
 	volatile TResetRequest m_ResetRequest;
 	volatile bool m_bRebootRequest;
 	volatile unsigned m_nWatchScale;

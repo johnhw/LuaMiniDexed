@@ -49,6 +49,7 @@ M.waiting = {}
 M.doing = nil
 M.step_us = {}
 
+-- SHARED: the job that runs, over many passes: what it relies on may be another after each yield; guard: one context: the main loop
 local co = nil                  -- the coroutine of M.doing
 local busy_since = nil          -- when a step first found the card in another task's hands
 local yield = coroutine.yield
@@ -140,6 +141,7 @@ end)
 -- Written to path .. datafile.Tmp over several passes, then put in place of
 -- the old file in one pass: a reset (or a Lua failure) part way through
 -- leaves the old file whole, not cut short
+-- STEPS: 1 a sector a pass to PATH.md-tmp, 2 close, 3 replace; cut after 1: the old one is whole; retry: from 1
 function M.write_steps(path, text)
   local tmp = path .. datafile.Tmp
   local f, why = io.open(tmp, "wb")

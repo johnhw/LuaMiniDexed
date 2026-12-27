@@ -118,6 +118,7 @@ local function ended(t, frames, last)
 end
 
 -- The next that waits, if the writer is free: its path, or nil and why
+-- STEPS: 1 a recording that was cut there put right, 2 this one begun, 3 written, 4 its MIDI file and patch; cut after 2: 1 at the next start; retry: 1 once for each recording, else this one is refused
 local function go_on()
   while not now and not mending and waiting[1] do
     local t = waiting[1]

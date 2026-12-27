@@ -110,6 +110,7 @@ local function look(step)
   return files, kb
 end
 
+-- STEPS: 1 begun: what others write goes to both, 2 all read, 3 let go; cut: none (RAM); retry: again until nothing is left to read, else the card is used as ever
 local function load_all(step)
   local why = native.md_sdram_begin()
   if why ~= nil then return nil, ffi.string(why) end

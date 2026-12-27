@@ -286,7 +286,8 @@ private:
 	// never without one); the one it has now, as core 0 gives it notes; and the one the audio
 	// renders, which follows (BeginChunk): the other's notes have their last chunk first.
 	//
-	// Who has which: core 0 alone writes m_pSynth, m_pTG and m_pNext (SetCore). The audio's core
+	// SHARED: core 0 alone writes m_pSynth, m_pTG and m_pNext (SetCore), core 1 reads; guard: flag m_pTG + flag m_pNext
+	// The audio's core
 	// renders m_Played only, its own, taken from m_pNext as a chunk begins. It reads m_pTG in one
 	// place, the curves (Process, before that): a TG's setting goes on moving through a change of
 	// synth, on either of the two, which are both whole and stay; what is a core's own (a voice's
@@ -300,12 +301,14 @@ private:
 	TPlayed m_Played[CConfig::AllToneGenerators];
 	uint8_t m_uchControl[CConfig::AllToneGenerators][CTG::ControlUnknown] = { { 0 } };	// SetTGControl
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
-	// By ApplyTGParam, from core 0 and, for a curve, from the audio's. Each is one word, whole at any time (shared.h). What
+	// SHARED: core 0 sets, and core 1 for a curve (ApplyTGParam); both read; guard: atomic
+	// What
 	// is made of several is made again each chunk (the gain: BeginChunk), or read under the synth's lock
 	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];
 	// Tunings, as logfreq ((1 << 24) * log2 (Hz)): the TG's
 	// own (m_bTuned) and what it plays (with the offset)
 	int32_t m_TuningBase[CConfig::AllToneGenerators][128];
+	// SHARED: core 0 writes in place (ApplyTuning), the rendering cores read: a note may be of the old one; guard: atomic
 	int32_t m_Tuning[CConfig::AllToneGenerators][128];
 	bool m_bTuned[CConfig::AllToneGenerators];
 	int32_t m_nTuneOffset;		// logfreq
@@ -315,34 +318,39 @@ private:
 	// The pitch each key went down as (-1: up): its key up goes there, if
 	// the limits or the shift have changed since
 	int8_t m_nKeyPitch[CConfig::AllToneGenerators][128];
+	// SHARED: core 0 sets it, and core 1 for a curve, core 1 reads; guard: atomic
 	std::atomic<float> nMasterVolume;
 	float m_fMasterVolumeApplied;	// the gain of the last audio buffer: a
 						// change ramps over the next one
-	volatile unsigned m_nFramesToProcess;	// the last chunk's
-	// KeysTogether against BeginChunk: the frame the next chunk to begin
-	// starts at (the TGs' frames rendered then), and while KeysTogether
-	// runs, the frame its keys are due
-	CSpinLock m_KeysLock;
 
+	volatile unsigned m_nFramesToProcess;	// SHARED: core 1 sets it (BeginChunk), cores 2 and 3 read; guard: flag m_CoreStatus
+	// SHARED: core 0's keys for several TGs (KeysTogether) and core 1 as a chunk begins; guard: lock m_KeysLock
+	CSpinLock m_KeysLock;
+	uint32_t m_nNextChunkFrame = 0;		// the frame the next chunk to begin starts at (the TGs' frames rendered then)
+	bool m_bKeysTogether = false;		// KeysTogether runs, and
+	uint32_t m_nKeysFrame = 0;		// ... the frame its keys are due
+
+	// SHARED: core 0 sets it, core 0 and its interrupts call it; guard: atomic
 	TEventHook * volatile m_pEventHook = 0;
 	void *m_pEventParam = 0;
-	uint32_t m_nNextChunkFrame = 0;
-	bool m_bKeysTogether = false;
-	uint32_t m_nKeysFrame = 0;
+
 	// (its core's nChannels: 2, left then right)
 	float m_OutputLevel[CConfig::AllToneGenerators][2 * CConfig::MaxChunkSize];
-	volatile float m_fTGPeak[CConfig::AllToneGenerators] = { 0 };	// of the last chunk (GetTGPeak)
-	// RenderShare's: the next TG to take, each TG's ready flag (set when
-	// its samples are final), the next to mix (the mixing core's)
+	volatile float m_fTGPeak[CConfig::AllToneGenerators] = { 0 };	// SHARED: the rendering cores set the last chunk's, core 0 reads; guard: atomic
+	// RenderShare's: the next TG to take, each TG's ready flag, the next to mix (the mixing core's)
+	// SHARED: every audio core takes the next; m_OutputLevel is core 1's to mix once its flag is set; guard: atomic + flag m_bTGReady
 	unsigned m_nShareNext;
-	volatile unsigned m_nNotFinite = 0;	// (any audio core adds to it)
 	uint8_t m_bTGReady[CConfig::AllToneGenerators];
 	unsigned m_nMixNext;
-	uint8_t m_Response[CConfig::AllToneGenerators][4][128];	// SetResponse
+	volatile unsigned m_nNotFinite = 0;	// (any audio core adds to it, core 0 reads)
+
+	// SHARED: core 0 writes in place (SetResponse), the rendering cores read; guard: atomic
+	uint8_t m_Response[CConfig::AllToneGenerators][4][128];
 	bool m_bResponse[CConfig::AllToneGenerators][4] = { { false } };
 	CDelayLine m_TGDelay[CConfig::AllToneGenerators][2];	// (the second for a stereo core's)
 	unsigned m_nMaxTGDelay;
-	CShared<unsigned> m_nTGDelay[CConfig::AllToneGenerators];	// samples
+
+	CShared<unsigned> m_nTGDelay[CConfig::AllToneGenerators];	// SHARED: core 0 sets, and core 1 for a curve, the rendering core follows (samples); guard: atomic
 	// What the audio plays: a change crossfades from the old tap to the new
 	// over TGDelayFade samples (m_nTGDelayFade left; 0: steady at To)
 	unsigned m_nTGDelayFrom[CConfig::AllToneGenerators];
@@ -350,18 +358,21 @@ private:
 	unsigned m_nTGDelayFade[CConfig::AllToneGenerators];
 	unsigned m_nTGDelaySince[CConfig::AllToneGenerators];	// samples in the line since a panic
 	bool m_bTGDelayRest[CConfig::AllToneGenerators] = { false };	// a chunk of silence is still to come
-	bool m_bTGDelayEnds[CConfig::AllToneGenerators] = { false };	// a panic (core 0, or an IRQ), for the
-									// core that renders the TG
+	// SHARED: core 0 and its interrupts set it (a panic), the rendering core clears it; guard: flag m_bTGDelayEnds
+	bool m_bTGDelayEnds[CConfig::AllToneGenerators] = { false };
+
 	static constexpr float MaxFadeMs = 60000.0f;		// SetFade's longest
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	CEffects m_Effects;
 	float m_fMasterVolumeSetting;	// nMasterVolume without a curve
-	volatile bool m_bMute;
-	// SetFade's, guarded by m_KeysLock; as the audio core took them for this chunk; and the gain it is at, which
-	// GetFade reads
+
+	volatile bool m_bMute;		// SHARED: core 0 sets it, core 1 reads; guard: atomic
+
+	// SHARED: core 0 sets both (SetFade), core 1 takes them as a chunk begins; guard: lock m_KeysLock
 	float m_fFadeTargetSet = 1.0f, m_fFadeStepSet = 1.0f;	// (the step: per sample)
-	float m_fFadeTarget = 1.0f, m_fFadeStep = 1.0f;
-	volatile float m_fFade;
+
+	float m_fFadeTarget = 1.0f, m_fFadeStep = 1.0f;	// (as core 1 took them)
+	volatile float m_fFade;		// SHARED: the gain core 1 is at, core 0 reads (GetFade); guard: atomic
 	CCurves m_Curves;
 };
 

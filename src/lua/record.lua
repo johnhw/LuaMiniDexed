@@ -600,6 +600,7 @@ local function make_midi(base)
   making:go()
 end
 
+-- STEPS: 1 the MIDI file, 2 the patch, each at once under its own new name; cut: a part of one; retry: none, the user is told
 local function write_files(files)
   local all = true
   for _, file in ipairs(files) do

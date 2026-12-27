@@ -553,8 +553,12 @@ private:
 	uint32_t m_nAge = 0;
 	bool m_bEnding = false;			// a note is
 	unsigned m_nQuiet = 0;			// blocks with none
+
+	// SHARED: core 0 or 1 sets it, the rendering core ramps to it; guard: atomic
 	volatile float m_fGain = 1.0f;
+
 	float m_fGainNow = 0;			// as last rendered
+	// SHARED: core 0 sets, and core 1 for a curve, the rendering core plays by them; guard: lock m_SpinLock
 	const int32_t *m_pTuning = 0;
 	float m_fDetune = 0, m_fBend = 0;	// semitones; the wheel -1..1
 	float m_fBendRange = 2, m_fBendStep = 0;

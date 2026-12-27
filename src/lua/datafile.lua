@@ -161,6 +161,7 @@ end
 
 -- tmp (written whole) in place of path; true, or nil and an error (path
 -- is then as it was, and tmp removed)
+-- STEPS: 1 the new one in the place of the old (f_replace, in one), 2 tmp removed if that failed; cut: the old one or the new; retry: write it again
 function M.replace(tmp, path)
   local lfs = package.loaded.lfs                -- (not in the host's tools: rename replaces there)
   local ok, err = (lfs and lfs.replace or os.rename)(tmp, path)
@@ -188,6 +189,7 @@ end
 -- M.Tmp, then put in place of the old file (M.replace): a reset part way
 -- through leaves the old file whole, not cut short. ready, if given: a function run once
 -- the new one is whole, before it is put there; nil and why from it: it is not
+-- STEPS: 1 all of it to PATH.md-tmp, 2 ready (), 3 replace; cut after 1: the old one is whole, recover_dir removes the rest; retry: from 1
 function M.write(path, text, ready)
   local tmp = path .. M.Tmp
   local f, err = io.open(tmp, "wb")

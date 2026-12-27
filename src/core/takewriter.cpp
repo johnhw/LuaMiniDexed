@@ -163,6 +163,7 @@ bool CTakeWriter::Step (void)
 	return bMore;
 }
 
+// STEPS: 1 a note names the file, 2 room and a header of 0 frames, 3 sound, 4 now and then the header (its first sector, then the one that has data), 5 its end, 6 the note goes; cut after 2: Mend at the next start; retry: another file, not over a note that is there
 bool CTakeWriter::Work (void)
 {
 	if (m_bAbort)
@@ -390,6 +391,7 @@ bool CTakeWriter::GiveUp (TState State, int nError)
 // The note names the file, and is whole on the volume before there is a file: without it nobody would put the file
 // right after a power cut. 0, or why not: then nothing is recorded. One that is there is another recording's, which is
 // not put right yet, and is not written over
+// STEPS: 1 made, if there is none, 2 written, 3 closed; cut after 1: a note that names no file, which Mend takes away; retry: a new recording
 int CTakeWriter::Note (void)
 {
 	static const char Text[] = "\r\n(This recording is being written. If the power went, MiniDexed mends it at its next start.)\r\n";
@@ -430,6 +432,7 @@ void CTakeWriter::NoteGone (void)
 	m_bNoted = false;
 }
 
+// STEPS: 1 the header says the shortest that is certain, 2 the file cut to that, 3 the note goes; cut after 1 or 2: again from 1, with the same length; retry: an error keeps the note, for the next start or the next recording there
 bool CTakeWriter::Mend (void)
 {
 	FIL File;

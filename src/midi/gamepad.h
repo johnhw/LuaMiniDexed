@@ -74,6 +74,8 @@ private:
 
 private:
 	unsigned m_nIndex;
+
+	// SHARED: USB's interrupt gives the state, core 0 reads it and clears what was pressed; guard: irq off
 	CUSBGamePadDevice * volatile m_pDevice;
 	bool m_bStuck;			// it takes no commands: none sent (main loop)
 	boolean m_bPresent;		// a device, or a test's state

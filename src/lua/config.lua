@@ -1138,6 +1138,7 @@ end
 -- The new text is run and checked first, and not written if it brings a warning that the
 -- old one had not: true, or nil and why not
 M.Before = "SD:/minidexed.before.lua"
+-- STEPS: 1 the file as it is kept beside it, 2 the new one written, 3 what is loaded changed; cut after 1: the old one; retry: from 1
 function M.append(changes, comment)
   local text, why = datafile.read(M.File)
   if not text then return nil, why or M.File .. " is not there" end

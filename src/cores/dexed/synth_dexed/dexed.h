@@ -446,6 +446,7 @@ class Dexed
       73, 78, 73, 84, 32, 86, 79, 73, 67, 69                                              // 10 * char for name ("INIT VOICE")
     };
     FRAC_NUM samplerate;
+    // SHARED: core 0 writes the voice, a curve (core 1) an amount or gain, the rendering core plays it; guard: lock m_SpinLock + flag op_ext_serial; the lock is CToneGenerator's
     uint8_t data[NUM_VOICE_PARAMETERS];
     OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
     int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
@@ -492,7 +493,9 @@ class Dexed
     uint8_t phaseMode;  // MiniDexed: setPhaseMode
     uint32_t phaseRand; // MiniDexed: seedPhase
     bool noteRefreshMode;
+    // SHARED: core 0 sets it after the voice's bytes, the rendering core clears it before it reads them; guard: flag refreshVoice
     bool refreshVoice;
+
     uint8_t engineType;
     VoiceStatus voiceStatus;
     Lfo lfo;

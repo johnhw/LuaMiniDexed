@@ -732,6 +732,7 @@ end
 -- form, ready to apply. back: a table put back (an undo, a checkpoint), which has what
 -- its file had: not said again if it was the last thing said
 local last_said = nil
+-- STEPS: 1 the scripts it needs, 2 read and checked, 3 the hooks told; cut: none (RAM); retry: a mistake in 2 puts the scripts back
 local function prepare(root, where, back)
   local data, names = scriptdata.get(), M.load_scripts
   preparing = true
@@ -985,6 +986,7 @@ local function put_tg(t, tg)
   yield("apply TG")
 end
 
+-- STEPS: 1 the scripts, 2 a TG a pass; cut after 2 (an error): the TGs done so far stay, and no undo is given; retry: takes all again
 local function do_take(arg)
   local peek, list = arg[1], arg[2]
   local tgs, more = {}, M.load_scripts
@@ -1102,6 +1104,7 @@ end
 -- A new file for the performance: the current one once it is written. True,
 -- and the bank if it is another than the one listed (that is full); or nil
 -- and why
+-- STEPS: 1 a folder if there is none, 2 the file (write_steps), 3 it is the current one; cut after 1: an empty bank; retry: from 2, with the number that is free
 local function do_save_new(name)
   if not st.banks then return nil, NoBanks end
   if not st.banks.names[st.bank] then   -- (no folder for bank 1: files beside the folders are not listed)
@@ -1182,6 +1185,7 @@ end
 
 -- Deletes a performance's file; if it was the current one, the bank's first
 -- performance is loaded
+-- STEPS: 1 the file, 2 its .md-old, 3 the lists, 4 another loaded; cut after 1: it is gone; retry: "not there"
 local function do_delete(arg)
   if not st.banks then return nil, NoBanks end
   if arg.bank ~= st.bank then

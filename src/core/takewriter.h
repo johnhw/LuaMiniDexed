@@ -113,7 +113,7 @@ private:
 	uint8_t *m_pMemory;
 	uint8_t *m_pPiece;			// PieceBytes, on a boundary of as many: DMA takes it as it is
 
-	// The main loop sets these, the task reads them (both on core 0: no lock)
+	// SHARED: the main loop begins, ends and aborts, the task writes and says that it is done, last of all; guard: no yield
 	volatile TState m_State;
 	volatile bool m_bAbort;
 	volatile uint64_t m_nTo;

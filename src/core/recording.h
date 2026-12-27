@@ -121,8 +121,9 @@ private:
 	bool m_bBackground;
 	bool m_bTask;				// (it was started)
 	uint8_t *m_pStaging;			// Allocate's (made once, kept)
+	// SHARED: core 0's; an interrupt reads whether a save runs, and asks for its end (Panic); guard: atomic
 	volatile TSave m_Save;
-	volatile bool m_bAbort;			// RequestAbort (any context); the main loop clears it
+	volatile bool m_bAbort;
 	int m_nSaveError;
 	unsigned m_nSaveRuns;
 	unsigned m_nSaveStart;

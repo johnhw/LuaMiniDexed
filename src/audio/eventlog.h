@@ -74,6 +74,7 @@ public:
 	size_t Read (TLoggedEvent *pOut, size_t nMax) const;
 
 private:
+	// SHARED: core 0 adds and reads, its interrupts add (the panics); guard: irq off
 	TLoggedEvent *m_pEvents;
 	size_t m_nCapacity;
 	uint64_t m_nTotal;

@@ -36,7 +36,7 @@ enum TTraceCategory
 	TraceGPIO	= 1 << 7	// GPIO writes, the MIDI LED
 };
 
-extern volatile unsigned g_nTraceMask;
+extern volatile unsigned g_nTraceMask;		// SHARED: core 0 sets it, any core reads; guard: atomic
 
 // Writes "trace: <category name> <formatted text>" to the log
 void TraceWrite (unsigned nCategory, const char *pFormat, ...)

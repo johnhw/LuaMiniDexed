@@ -58,6 +58,7 @@ local M = {}
 M.Dir = "SD:/checkpoints"
 
 local slots = {}                -- [slot] = a checkpoint, as kept
+-- SHARED: a save that waits and a restore asked for meanwhile (2: restored once it is made); guard: one context: the main loop
 local making = {}               -- [slot] = 1: one is being made; 2: and is to be restored then
 
 function M.take(o)

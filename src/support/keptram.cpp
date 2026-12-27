@@ -51,6 +51,7 @@ void CKeptRAM::Out (const void *p, size_t nSize)
 	DataSyncBarrier ();
 }
 
+// SHARED: the record and the request: the main loop's, and an interrupt's request; guard: irq off
 void CKeptRAM::Seal (void)
 {
 	EnterCritical (IRQ_LEVEL);		// (a request may come from an IRQ meanwhile)

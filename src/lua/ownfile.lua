@@ -51,6 +51,7 @@ local function put_aside(path)
   return true
 end
 
+-- STEPS: 1 (one with a mistake) put aside as PATH.bad, 2 the new one written; cut after 1: none, and PATH.bad has it all; retry: from 2
 function M.save(path, text)
   local asked = waiting[path]
   waiting[path] = text

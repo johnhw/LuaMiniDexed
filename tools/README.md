@@ -31,6 +31,7 @@ QEMU's scripts are in [`qemu/`](../qemu/), and the tests' in [`tests/`](../tests
 | Script | What it does |
 |---|---|
 | [`lint.sh`](lint.sh) | the C++ looked through by clang-tidy ([`lint.py`](lint.py)) in under a minute, or one file in seconds; then [`audiopath.py`](audiopath.py). What was looked at and is no fault: [`lint-known.txt`](lint-known.txt) |
+| [`shared.py`](shared.py) | what two cores, tasks or interrupts touch, and work that a power cut can end between its steps: every `SHARED:` and `STEPS:` mark in the source, with its guard ([`notes/coding.md`](../notes/coding.md#concurrency)). `--changed` lists those that a change touches, `--check` finds what has no mark |
 | [`audiopath.py`](audiopath.py) | the calls followed in the built kernel from where the sound is made: none may allocate, log, wait for a task or touch a file |
 
 The Lua's are the host tests `luasyntax` and `lualint`.

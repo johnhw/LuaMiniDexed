@@ -341,9 +341,9 @@ public:
 // s_pLogTarget keeps its device. A NOLOG build (src/Makefile) is at level 0
 // from the start (CKernel::Initialize) and stays there.
 #ifndef MINIDEXED_NOLOG
-static volatile int s_nLogLevel = LogDebug;
+static int s_nLogLevel = LogDebug;
 #else
-static volatile int s_nLogLevel = 0;
+static int s_nLogLevel = 0;
 #endif
 static CLogSink s_LogSink;
 static CDevice *s_pLogTarget = 0;
@@ -701,6 +701,7 @@ unsigned md_boot_marks (char *pBuffer, unsigned nSize)
 	return pBuffer != 0 && nSize > 0 ? BootMarksText (pBuffer, nSize) : 0;
 }
 
+// SHARED: Lua asks, the kernel's loop starts it and says so; guard: one context: the main loop
 static volatile bool s_bUSBRequested = false;
 static volatile int s_nUSBStarted = 0;
 

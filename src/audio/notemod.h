@@ -99,9 +99,12 @@ private:
 	struct TTold { double fASecond, fBeats; bool bFollow, bNew; };
 	struct TBeat
 	{
-		CSpinLock SpinLock;		// guards Told: what core 0 says, until the audio has taken it
+		// SHARED: core 0 says, core 1 takes it before a chunk; guard: lock SpinLock
+		CSpinLock SpinLock;
 		TTold Told = { 2, 0, false, false };
-		double fNow = 0, fAFrame = 2.0 / 48000;	// the audio's
+
+		// SHARED: core 1 moves it before a chunk, every audio core reads it within; guard: flag m_CoreStatus
+		double fNow = 0, fAFrame = 2.0 / 48000;
 	};
 	static TBeat &Get (void)
 	{

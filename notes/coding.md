@@ -205,8 +205,15 @@ change to one follows the code around it.
 
 ### Concurrency
 
-- Every member shared between contexts (an IRQ, a Circle task, the main loop,
-  the audio cores) says in a comment which ones touch it and what guards it.
+- **What two contexts touch has a mark** where it is declared (contexts: an interrupt, a Circle task, the main loop, the audio cores), and so
+  has the function that does work in steps which a cut, an error or a retry can end in between. In Lua too, after `--`:
+  ```cpp
+  // SHARED: core 0 sets, core 1 reads; guard: lock m_SpinLock
+  // STEPS: 1 data, 2 its name; cut after 1: nothing is seen of it; retry: from 1
+  ```
+  The guards are few: `lock NAME`, `flag NAME`, `atomic`, `irq off`, `volume lock`, `no yield`, `one context: WHICH` ([`tools/shared.py`](../tools/shared.py)
+  says what each promises). It lists the marks, `--changed` those that a change touches: read these, both sides of each. The host
+  test `marks` finds a `volatile`, a lock or an atomic without one. Nothing else has a mark.
 - A spin lock is held for a copy, never for DSP or for clearing buffers. (The one exception is a TG's,
   held for its whole render, on purpose: [`tgevents.h`](../src/audio/tgevents.h).)
   Changes for the audio core go into a mailbox under the lock; the audio

@@ -107,8 +107,10 @@ public:
 	float getPanorama(uint8_t channel, unsigned side) const { return panorama[channel][side]; }	// tests
 
 private:
-	CShared<float> multiplier[NN];		// set from core 0, and by a curve from the audio's: each a word
-	CShared<float> panorama[NN][2];
+	// SHARED: core 0 sets, and core 1 for a curve; core 1 mixes with them; guard: atomic
+	CShared<float> multiplier[NN];
+	CShared<float> panorama[NN][2];		// (left and right of a change may be a chunk apart)
+
 	float applied[NN][2];	// the gains of the last buffer (ramps)
 	float* sumbufL;
 	float* sumbufR;

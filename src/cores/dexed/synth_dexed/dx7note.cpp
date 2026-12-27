@@ -50,8 +50,8 @@ const int32_t coarsemul[] = {
   81503396, 82323963, 83117622
 };
 
-// MiniDexed: an entry of the tuning (its owner may write it meanwhile: each is
-// a word, whole)
+// MiniDexed: an entry of the tuning
+// SHARED: core 0 writes in the table, the rendering cores read; guard: atomic
 static inline int32_t tuned(const int32_t *tuning, int note) {
   return __atomic_load_n(&tuning[note], __ATOMIC_RELAXED);
 }
@@ -263,6 +263,7 @@ static const uint32_t ampmodsenstab[] = {
 };
 
 // MiniDexed: the key curves (dx7_key_curve_set), every TG's
+// SHARED: core 0 writes in place, the rendering cores read: a note may have a part of both; guard: atomic
 static int8_t key_curves[DX7_KEY_CURVES][128];
 
 void dx7_key_curve_set(int n, const int8_t curve[128]) {
@@ -273,6 +274,7 @@ void dx7_key_curve_set(int n, const int8_t curve[128]) {
 }
 
 // MiniDexed: the random pitch's generator (xorshift32), every note's
+// SHARED: every rendering core draws from it (two may draw the same); guard: atomic
 static uint32_t random_pitch_state = 2463534242u;
 
 // MiniDexed: the pitch EG's spans (OP_EXT_PEG_RANGE), Q12

@@ -54,7 +54,7 @@ private:
 
 private:
 	unsigned m_nIndex;
-	CUSBKeyboardDevice * volatile m_pKeyboard;
+	CUSBKeyboardDevice * volatile m_pKeyboard;	// SHARED: set and cleared as it is plugged in and out; guard: one context: the main loop
 
 	static CPCKeyboard *s_pThis[MaxKeyboards];
 };

@@ -177,6 +177,7 @@ function M.look()
 end
 
 -- What the last boot left, to the card. why: its reason ("": none, then last_end's word). done(ok, err)
+-- STEPS: 1 the last file put aside, 2 the new one written; cut after 1: the last is in OldFile, this one is lost; retry: none
 function M.save_last(why, word, done)
   local found, build = pcall(require, "buildinfo")      -- (made at build time; that boot's too, most likely)
   local head = ("What came before MiniDexed stopped and started again.\nWhy: %s\nThis build: %s\n"

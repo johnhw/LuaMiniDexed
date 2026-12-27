@@ -137,10 +137,12 @@ static const unsigned MaxDeviceName = 32;
 static char s_DeviceNames[MaxDevices][MaxDeviceName];
 static unsigned s_nDevices = 0;
 
+// SHARED: interrupts, tasks and the main loop push, Lua takes; guard: irq off
 static md_event s_EventQueue[EventQueueSize];
 static unsigned s_nEventIn = 0;
 static unsigned s_nEventOut = 0;
 
+// SHARED: as the queue; guard: irq off
 static uint8_t s_LongBuffer[LongBufferSize];
 static unsigned s_nLongIn = 0;
 static unsigned s_nLongOut = 0;
@@ -152,6 +154,7 @@ static unsigned s_nDropped = 0;
 // behind a full queue; or CLuaAPI::TGEndLost): md_ev_pop says it, once the
 // queue is empty, as an event MD_EV_LOST, and Lua lets every note go. Not
 // again within LostEveryUs, as the TGs' queues may be full for a chunk yet.
+// SHARED: as the queue; guard: irq off
 static bool s_bEndLost = false;
 static unsigned s_nLastLost = 0;
 static const unsigned LostEveryUs = 50000;
@@ -507,7 +510,7 @@ int md_con_read (uint8_t *pBuffer, unsigned nSize)
 // ---------------------------------------------------------------------------
 // Tracing
 
-volatile unsigned g_nTraceMask = 0;
+volatile unsigned g_nTraceMask = 0;		// SHARED: core 0 sets it, any core reads; guard: atomic
 
 static const char *TraceCategoryName (unsigned nCategory)
 {
@@ -531,6 +534,7 @@ static const char *TraceCategoryName (unsigned nCategory)
 // image together must fit in KERNEL_MAX_SIZE.
 static const unsigned TraceBufferSize = 262144;		// power of 2
 static const unsigned MaxTraceLine = 200;
+// SHARED: interrupts and the main loop add a line, the main loop writes them out; guard: irq off
 static char *s_TraceBuffer = 0;
 static unsigned s_nTraceIn = 0;
 static unsigned s_nTraceOut = 0;
@@ -666,7 +670,7 @@ void md_exit (int nCode)
 	HostExit (nCode);
 #elif AARCH == 64
 	// SYS_EXIT (0x18) with { ADP_Stopped_ApplicationExit, code }
-	static volatile uint64_t Block[2];
+	static uint64_t Block[2];
 	Block[0] = 0x20026;
 	Block[1] = (uint64_t) nCode;
 	register uint64_t x0 asm ("x0") = 0x18;
@@ -813,11 +817,10 @@ int md_fs_replace (const char *pTemp, const char *pPath)
 }
 
 // The files others wrote or deleted, for Lua (lua/live.lua): a queue the
-// FTP server fills. It and the main loop run on core 0, as tasks of
-// Circle's scheduler, which switches only where a task yields: neither
-// does here, so no lock. When it is full, the oldest change goes.
+// FTP server fills. When it is full, the oldest change goes.
 static const unsigned FileChanges = 16;
 static const unsigned FileChangePath = 512;	// (NET-15: 128 lost deep folders' long names)
+// SHARED: FTP's task adds, the main loop takes; guard: no yield
 static struct { char nOp; char Path[FileChangePath]; } s_FileChange[FileChanges];
 static unsigned s_nFileChangeIn = 0, s_nFileChangeOut = 0;
 

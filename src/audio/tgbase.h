@@ -121,6 +121,7 @@ protected:
 
 	// What each parameter sounds at, as OnVoiceParam was told: as it came, so it is limited as it is used
 	static const unsigned Room = nVoiceParams > 0 ? nVoiceParams : 1;
+	// SHARED: written under the lock, core 0 asks without; guard: atomic
 	float m_fParam[Room] = { 0 };
 
 private:

@@ -25,6 +25,7 @@
 
 // The names are copied (Lua's go when its strings do), to 23 characters
 static const unsigned MaxMarks = 64;
+// SHARED: made and read in passes of the main loop; guard: one context: core 0, no interrupt
 static char s_Name[MaxMarks][24];
 static u64 s_nTicks[MaxMarks];
 static volatile unsigned s_nMarks = 0;

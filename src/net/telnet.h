@@ -70,7 +70,7 @@ private:
 
 private:
 	CSocket *m_pListen;
-	CSocket *volatile m_pConnection;
+	CSocket *volatile m_pConnection;	// SHARED: the console's task sets it, any context that logs reads whether there is one; guard: atomic
 	CSocket *m_pNext;		// a client that takes the console from this one
 	u8 m_NextData[256];		// what it sent while it was checked
 	unsigned m_nNextData;
@@ -78,14 +78,14 @@ private:
 
 	CTee m_Tee;
 
-	// The log for the client: \n made \r\n. Written from any context.
-	static const unsigned OutSize = 16384;
+	static const unsigned OutSize = 16384;	// (\n made \r\n)
+	// SHARED: any context adds to the log for the client, the console's task sends it; guard: lock m_OutLock
 	char m_Out[OutSize];
 	volatile unsigned m_nOutIn, m_nOutOut;
 	CSpinLock m_OutLock;
 
-	// What the client typed: whole lines, for Read (core 0, task level)
-	static const unsigned InSize = 4096;
+	static const unsigned InSize = 4096;	// (whole lines)
+	// SHARED: the console's task adds what the client typed, the main loop takes it (Read); guard: no yield
 	u8 m_In[InSize];
 	unsigned m_nInLength;
 

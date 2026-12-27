@@ -162,7 +162,7 @@ private:
 	static void Failed (const char *pReason);	// the record: this boot ends so
 	static bool Write (void);
 
-	static volatile unsigned s_nWatchdogS;
+	static volatile unsigned s_nWatchdogS;	// SHARED: core 0 sets it, core 1 and an interrupt read; guard: atomic
 	static unsigned s_nLevel;
 	static unsigned s_nUnfinished;
 	static bool s_bButton;

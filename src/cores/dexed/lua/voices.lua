@@ -906,6 +906,7 @@ end
 -- voice came with that no script has defined, if it is still to have it). Returns
 -- true, or nil and an error (the .syx may be written even so: the error
 -- says).
+-- STEPS: 1 the new bank to .md-tmp, 2 the old voice's part out of the sidecar, 3 the bank in place, 4 the new voice's part in; cut after 2: the voice there has no extension; retry: if 3 fails 2 is put back, if 4 does it is said
 function M.store(banks, bank, n, voice, ops, algorithm)
   if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
     return nil, "no such bank or voice"
