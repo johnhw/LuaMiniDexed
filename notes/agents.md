@@ -68,10 +68,7 @@ git diff, then git add PATHS, git commit
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
 - **The wrong tree was built.** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) syncs from the tree it is run from into the
   clone it is given. Run from inside the clone it syncs nothing. Check the version in the boot log.
-- **The wrong image was sent.** `deploy.py kernel FILE` keeps FILE's own name on the card, so
-  `new.img` arrives as a stray file and the old kernel boots. Name it `kernel8-rpi4.img`, in a
-  folder of its own, or use `try`. Scripts that change folder need absolute paths.
-- **`try` tells builds apart by `git describe`:** commit before building, or it refuses.
+- **`try` tells builds apart by `git describe`,** which it reads from the image: commit before building, or it refuses.
 - **The wrong synth core.** `make` builds `dexed` unless `SYNTH_CORE` says otherwise;
   the first line of `src/cores/cores.h` names those of the last build. The DX7's tests fail on another core.
 - **A build of old objects:** after a header is moved or deleted, `make` stops at a stale `.d` file

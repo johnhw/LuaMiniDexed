@@ -48,6 +48,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Nine morph waves that open like a filter,** each on one operator: `pdsaw`, `pdsquare`, `pdpulse`, `pddouble` and `pdsawpulse` (phase distortion, as the CZ-101's), `wsodd`, `wseven` and `wstilt` (waveshaping) and `wtscan`. Move `amount` from the sine and the high harmonics come in last ([configuring.md](configuring.md#operator-waves)). `waves.define_morph` takes up to 8 tables, and `waves.pd` and `waves.shape` make them ([Using Lua](using_lua.md)). The patch editor has the new waves too.
 - **Encoders:** steps missed, or made the wrong way, when a contact bounced at the wrong moment. Cheap KY-040s without capacitors gain the most.
 - **ANSI art can scroll on the HDMI screen:** a panel's `scroller` moves a picture of any height through a fixed area, at a speed you choose, round and round, to and fro or once ([configuring.md](configuring.md)).
+- **`tools/deploy.py`** knows which build a kernel is from the file itself, reads back what it put on the card, and counts only an answer from the new boot: `try` could say "installed" of a kernel that had never started.
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
 
 ## lua-1.6 (since lua-1.5)

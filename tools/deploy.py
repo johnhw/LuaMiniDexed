@@ -15,17 +15,20 @@
 #   kernel [FILE]      copy the Pi 4 kernel (default
 #                      ~/build/MiniDexed/sdcard/kernel8-rpi4.img), bring the
 #                      card's Lua modules up to date with it (lua-sync), and
-#                      reboot. --no-lua: the kernel only.
+#                      reboot, once the copy was read back whole. FILE keeps its
+#                      name on the card. --no-lua: the kernel only.
 #   try [FILE]         a kernel on trial first, for a Pi nobody can power-cycle:
 #                      copied as kernel8-try.img, with tryboot.txt (config.txt
 #                      naming it), then booted once by the firmware's tryboot
 #                      flag (native.md_tryboot, over the console). If it comes
-#                      up as the new build (buildinfo's describe), it is copied
-#                      as kernel8-rpi4.img and booted again; if it hangs, the
+#                      up as the new build (the describe that is in FILE), it is copied
+#                      as kernel8-rpi4.img, read back, and booted again. If it hangs, the
 #                      hardware watchdog's reset boots config.txt's kernel, the
 #                      old one, which skips the new modules lua-sync has put on
-#                      the card by then (kernel8-try.img and tryboot.txt stay too). Builds told apart by
-#                      describe: commit before. --wait S: how long to wait for
+#                      the card by then (kernel8-try.img and tryboot.txt stay too).
+#                      An answer counts only from a boot begun since the reboot was
+#                      asked for. Builds are told apart by describe: commit
+#                      before building. --wait S: how long to wait for
 #                      each boot (90). --no-lua as for kernel.
 #   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
 #                      with the build clone, then reboot (--no-reboot: not)
@@ -84,6 +87,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import zlib
 
 # FTP's user and password (--user, --password set them)
 User = os.environ.get("MINIDEXED_FTP_USER", "admin")
@@ -95,6 +99,9 @@ DefaultClone = os.path.expanduser("~/build/MiniDexed")
 DefaultKernel = os.path.join(DefaultClone, "sdcard", "kernel8-rpi4.img")
 NotThere = 3		# get's exit status for a file the card does not have
 BusyTries, BusyWait = 6, 5	# (s) a server with a session still closing
+PutTries = 3		# a kernel sent again, if the card's is not the same
+KernelName = re.compile(r"kernel[\w-]*\.img")
+PutAgain = "Do not reboot it or switch it off before this has worked: tools/deploy.py put FILE kernel8-rpi4.img"
 
 
 def connect(ip, port):
@@ -316,52 +323,79 @@ def console_lua(ip, code, seconds=5):
 	return r.stdout
 
 
-def running_build(ip):
-	"""The running build's describe, or None if the console does not answer"""
+def image_build(path):
+	"""The describe of the build a kernel image is, or None. (Its module buildinfo says it, which
+	src/lua/embed.py puts there deflated, after the module's name)"""
+	with open(path, "rb") as f:
+		image = f.read()
+	for name in re.finditer(rb"buildinfo\0", image):
+		try:
+			text = zlib.decompressobj(-15).decompress(image[name.end():name.end() + 4096], 4096)
+		except zlib.error:
+			continue
+		m = re.search(rb'describe = "([^"]+)"', text)
+		if m:
+			return m.group(1).decode()
+	return None
+
+
+def running(ip):
+	"""What runs: (its build's describe, its uptime in s), or None if the console does not answer"""
 	try:
-		out = console_lua(ip, 'print("BUILD=" .. require("buildinfo").describe)', 3)
+		out = console_lua(ip, 'print("BUILD=" .. require("buildinfo").describe .. " UP=" '
+				  '.. math.floor(require("sched").now() / 1e6))', 3)
 	except subprocess.TimeoutExpired:
 		return None
-	m = re.search(r"lua: BUILD=(\S+)", out)
-	return m.group(1) if m else None
+	m = re.search(r"lua: BUILD=(\S+) UP=(\d+)", out)
+	return (m.group(1), int(m.group(2))) if m else None
 
 
-def clone_build(clone):
-	"""The describe of the build in clone (src/lua/buildinfo.lua)"""
-	with open(os.path.join(clone, "src", "lua", "buildinfo.lua")) as f:
-		m = re.search(r'describe = "([^"]*)"', f.read())
-	return m.group(1) if m else None
-
-
-def wait_build(ip, seconds):
-	"""Waits for the console after a reboot: the build then running, or None"""
+def wait_boot(ip, seconds, asked):
+	"""Waits for a boot begun since asked (time.time()): the build then running, or None. The boot
+	before it answers too, until it goes down, and for good if it was never told to"""
 	time.sleep(8)
 	end = time.time() + seconds
 	while time.time() < end:
-		b = running_build(ip)
-		if b:
-			return b
+		now = running(ip)
+		if now and now[1] <= time.time() - asked + 2:
+			return now[0]
 		time.sleep(3)
 	return None
 
 
+def runs_now(ip):
+	now = running(ip)
+	return f"{now[0]} is running, for {now[1]} s" if now else "the Pi does not answer"
+
+
+def put_whole(ftp, local, rpath):
+	"""put, then the file read back: False if the card's is not the same, after a few tries"""
+	with open(local, "rb") as f:
+		sha = hashlib.sha1(f.read()).digest()
+	for _ in range(PutTries):
+		put(ftp, local, rpath)
+		if hashlib.sha1(fetch(ftp, rpath) or b"").digest() == sha:
+			return True
+		print(f"deploy: {rpath} is not what was sent")
+	return False
+
+
 def try_kernel(a):
-	clone = clone_of(a.file, a.clone)
-	new = clone_build(clone)
-	old = running_build(a.ip)
-	print(f"running: {old}; on trial: {new}")
+	new = image_build(a.file)
 	if not new:
-		sys.exit("deploy: the clone has no buildinfo")
-	if old == new:
+		sys.exit(f"deploy: {a.file} does not say which build it is, so its trial could not be told "
+			 "from the kernel there now: no trial")
+	was = running(a.ip)
+	if not was:
+		sys.exit("deploy: the console does not answer: no trial")
+	print(f"running: {was[0]}; on trial: {new}")
+	if was[0] == new:
 		sys.exit("deploy: that build is already running (commit first: builds are told apart by describe)")
 	ftp = connect(a.ip, a.port)
-	if not a.no_lua and not lua_sync(ftp, clone, a.file):
+	if not a.no_lua and not lua_sync(ftp, clone_of(a.file, a.clone), a.file):
 		close(ftp)
 		sys.exit(1)
-	put(ftp, a.file, remote("kernel8-try.img"))
-	buf = io.BytesIO()
-	ftp.retrbinary("RETR " + remote("config.txt"), buf.write)
-	config = buf.getvalue().decode("latin-1")
+	config = (fetch(ftp, remote("config.txt")) or b"").decode("latin-1")
 	# (the menus' Synth may have named another core's: lua/cores.lua. The one installed is the DX7's)
 	tryboot = re.sub(r"(?m)^kernel=kernel8-rpi4(-\w+)?\.img", "kernel=kernel8-try.img", config)
 	if re.search(r"(?m)^kernel=kernel8-rpi4-\w+\.img", config):
@@ -369,23 +403,42 @@ def try_kernel(a):
 	if tryboot == config:
 		close(ftp)
 		sys.exit("deploy: config.txt names no kernel8-rpi4.img: no trial")
+	put(ftp, a.file, remote("kernel8-try.img"))
 	ftp.storbinary("STOR " + remote("tryboot.txt"), io.BytesIO(tryboot.encode("latin-1")))
 	close(ftp)
+	asked = time.time()
 	out = console_lua(a.ip, 'print("TRY=" .. tostring(require("native").md_tryboot()))', 3)
 	# (a reboot leaves nothing printed; an old kernel has no md_tryboot)
 	if "TRY=0" in out or "missing declaration" in out or "attempt to call" in out:
 		sys.exit("deploy: the running kernel did not reboot for the trial:\n" + out)
 	print("trial boot ...")
-	got = wait_build(a.ip, a.wait)
+	got = wait_boot(a.ip, a.wait, asked)
 	if got != new:
-		sys.exit(f"deploy: the trial failed (now running: {got}); the card's kernel is unchanged")
+		sys.exit(f"deploy: the trial failed: " + (f"{got} started" if got else "no new boot answered")
+			 + f"; {runs_now(a.ip)}. The card's kernel is as it was, and the next boot is of it")
 	print(f"trial ok: {got}; installing it")
-	ftp = connect(a.ip, a.port)
-	put(ftp, a.file, remote("kernel8-rpi4.img"))
-	reboot(ftp)
-	got = wait_build(a.ip, a.wait)
+	try:
+		ftp = connect(a.ip, a.port)
+		whole = put_whole(ftp, a.file, remote("kernel8-rpi4.img"))
+	except ftplib.all_errors as e:
+		sys.exit(f"deploy: not installed: {e or type(e).__name__}. The trial kernel still runs; the card's "
+			 "own, kernel8-rpi4.img, may not be whole. " + PutAgain)
+	if not whole:
+		close(ftp)
+		sys.exit("deploy: not installed: the card's kernel8-rpi4.img is NOT whole. The trial kernel still runs. "
+			 + PutAgain)
+	got = None
+	for _ in range(2):		# (asked again, if the first was lost)
+		asked = time.time()
+		reboot(ftp)
+		got = wait_boot(a.ip, a.wait, asked)
+		if got or not running(a.ip):
+			break
+		print("deploy: it did not reboot")
+		ftp = connect(a.ip, a.port)
 	if got != new:
-		sys.exit(f"deploy: after installing, running: {got} (not {new})")
+		sys.exit(f"deploy: {new} is on the card, whole, but was not seen to start: "
+			 + (f"{got} started" if got else runs_now(a.ip)))
 	print(f"installed: {got}")
 
 
@@ -444,6 +497,9 @@ def main():
 			return
 		reboot(ftp, a.mode)
 		return
+	if a.cmd == "kernel" and not KernelName.fullmatch(os.path.basename(a.file)):
+		sys.exit(f"deploy: {os.path.basename(a.file)} is no kernel's name: the Pi would start the old one "
+			 "(a Pi 4's is kernel8-rpi4.img)")
 	ftp = connect(a.ip, a.port)
 	if a.cmd == "lua":
 		for f in a.files:
@@ -456,7 +512,9 @@ def main():
 		if not a.no_lua and not lua_sync(ftp, clone_of(a.file, a.clone), a.file):
 			close(ftp)
 			sys.exit(1)
-		put(ftp, a.file, remote(os.path.basename(a.file)))
+		if not put_whole(ftp, a.file, remote(os.path.basename(a.file))):
+			close(ftp)
+			sys.exit("deploy: the card's kernel is NOT whole, and was not rebooted: try again before it is")
 		reboot(ftp)
 	elif a.cmd == "lua-sync":
 		kernel = os.path.join(a.clone, "sdcard", "kernel8-rpi4.img")
