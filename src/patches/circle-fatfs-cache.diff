@@ -1,5 +1,11 @@
+circle-fatfs-cache: a cache of the single sectors that FatFs reads
+
+A cache of the single sectors FatFs reads one at a time.
+
+Why: listing folders of banks and performances read the same sectors again and again.
+
 diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
-index a94263b3..74a8258e 100644
+index a94263b30d..74a8258e98 100644
 --- a/addon/fatfs/diskio.cpp
 +++ b/addon/fatfs/diskio.cpp
 @@ -40,6 +40,61 @@ static CDevice *s_pVolume[FF_VOLUMES] = {0};

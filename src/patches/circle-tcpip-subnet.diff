@@ -1,5 +1,31 @@
+circle-tcpip-subnet: CNetConfig::SetLocalOnly, only our own network
+
+Why: `network.local_only`: the Pi is kept off the Internet.
+
+What `network.local_only` turns on (26 December 2026). `CNetConfig::IsReachable` decides, and `CNetworkLayer`
+asks it in two places, which every packet of every service passes:
+
+- Sending: to an address that is not on our subnet, a broadcast or a multicast group, `Send` fails, and
+  nothing is asked of the router. It is silent: `SendFailed` logs each packet, and with a syslog
+  server out there each line logged would be one more to send.
+- Receiving: what came to our own address, or to the subnet's broadcast address, from beyond the
+  subnet is dropped: no answer, no reset, no ping. What came to 255.255.255.255 or a multicast group is
+  taken from anyone, since routers do not pass it on as they do the rest. DHCP needs that (a server
+  behind a relay; another network's, when the cable has moved), and so do switches that ask for groups
+  from 0.0.0.0. A lease from a server beyond the subnet is renewed by broadcast, at 7/8 of its time.
+
+Not done: a ban on making connections. FTP's active mode is the only thing that makes one, to its own client,
+and what is on the local network is trusted.
+
+Looked at for it: nothing in MiniDexed uses the Internet. Circle's DNS, NTP, HTTP, MQTT and TFTP code
+is never called (`network.dns_server` is read, and used by nothing), and Circle has no IPv6.
+
+Checked by: `tests/host/tcpip` (`local-only`, `dhcp`, `dhcp-relay`).
+On the Pi 4, over Wi-Fi: a datagram to 1.1.1.1 left before and fails now; FTP, telnet, OSC, RTP-MIDI, mDNS and
+ping from the local network work, and `netstorm.py` ran for 40 s.
+
 diff --git a/include/circle/net/netconfig.h b/include/circle/net/netconfig.h
-index 90f5450..21474c2 100644
+index 90f5450981..21474c2329 100644
 --- a/include/circle/net/netconfig.h
 +++ b/include/circle/net/netconfig.h
 @@ -45,6 +45,10 @@ public:
@@ -22,7 +48,7 @@ index 90f5450..21474c2 100644
  	CIPAddress m_IPAddress;
  	CIPAddress m_NetMask;
 diff --git a/lib/net/netconfig.cpp b/lib/net/netconfig.cpp
-index 2aaa714..58b9c65 100644
+index 2aaa714865..58b9c65c48 100644
 --- a/lib/net/netconfig.cpp
 +++ b/lib/net/netconfig.cpp
 @@ -20,7 +20,8 @@
@@ -55,7 +81,7 @@ index 2aaa714..58b9c65 100644
  {
  	return &m_IPAddress;
 diff --git a/lib/net/networklayer.cpp b/lib/net/networklayer.cpp
-index 9ee1b53..c1458ff 100644
+index 9ee1b5319a..c1458fff50 100644
 --- a/lib/net/networklayer.cpp
 +++ b/lib/net/networklayer.cpp
 @@ -107,6 +107,17 @@ void CNetworkLayer::Process (void)

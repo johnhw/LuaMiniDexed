@@ -1,21 +1,15 @@
 #!/bin/bash
 #
 # Host test of our changes to Circle's FatFs (see fatfs-test.cpp, and
-# card-test.cpp for its diskio.cpp). Needs g++ and Circle checked out and patched.
+# card-test.cpp for its diskio.cpp). Needs g++ and Circle's git history.
 #
 # Usage: tests/host/fatfs/fatfs-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../../.." && pwd)
-FAT=${FAT:-$REPO/circle-stdlib/libs/circle/addon/fatfs}
-grep -q "f_replace" "$FAT/ff.h" 2>/dev/null || {
-	echo "Circle is not checked out and patched (qemu/build.sh)"
-	exit 77
-}
-OUT=${TMPDIR:-/tmp}/fatfs-test.$$
-mkdir -p "$OUT/fatfs"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
+need_circle
+"$PATCHES" copy circle "$OUT/copy" addon/fatfs
+FAT=$OUT/copy/addon/fatfs
+mkdir "$OUT/fatfs"
 
 # Circle's FatFs, with f_mkfs (its locks are the test's)
 cp "$FAT"/{ff.c,ff.h,ffunicode.c,diskio.h} "$OUT/fatfs/"

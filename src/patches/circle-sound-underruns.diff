@@ -1,5 +1,18 @@
+circle-sound-underruns: the chunks filled with silence are counted
+
+Why: the screen's Stats shows missed buffers (`md_audio_underruns`); Circle padded them without a
+trace.
+
+`CSoundBaseDevice::GetChunkInternal` fills the rest of a chunk with silence when the queue
+holds less than a chunk: the audio was late, and the gap is heard. The diff counts those
+chunks (`m_nUnderruns`, read with `GetUnderruns ()`). `CMiniDexed::GetUnderruns` counts
+from its first chunk written, so the start-up gap before the cores run is left out. Lua
+reads it as `md_audio_underruns`, which the layout's Stats panel shows (red above 0).
+Devices that override `GetChunk` do not count. Checked in QEMU (the null device pulls its
+chunks the same way).
+
 diff --git a/include/circle/sound/soundbasedevice.h b/include/circle/sound/soundbasedevice.h
-index 912845f..58fe413 100644
+index 912845fc25..58fe413d35 100644
 --- a/include/circle/sound/soundbasedevice.h
 +++ b/include/circle/sound/soundbasedevice.h
 @@ -158,6 +158,12 @@ public:
@@ -24,7 +37,7 @@ index 912845f..58fe413 100644
  	u8 m_uchIEC958Status[IEC958_STATUS_BYTES];
  
 diff --git a/lib/sound/soundbasedevice.cpp b/lib/sound/soundbasedevice.cpp
-index a529423..fb20652 100644
+index a5294235b7..fb20652489 100644
 --- a/lib/sound/soundbasedevice.cpp
 +++ b/lib/sound/soundbasedevice.cpp
 @@ -790,6 +790,11 @@ unsigned CSoundBaseDevice::GetChunkInternal (void *pBuffer, unsigned nChunkSize)

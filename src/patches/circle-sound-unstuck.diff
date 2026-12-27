@@ -1,5 +1,38 @@
+circle-sound-unstuck: the sound is silent at a halt, and in step after missed interrupts
+
+Why: a halt played the last two chunks round and round, loud, for 2 s; interrupts off for over a
+chunk left a buzz until a reboot; `sound.sample_rate = 64000` halted at every boot.
+
+The sound's DMA goes round two buffers by itself, and an interrupt on core 0 fills the one
+that has just been played. Four faults of that:
+
+- A halt was loud. The interrupts stop, the DMA does not: the last two chunks went round
+  (a 187 Hz buzz at full level) until the restart. `CSoundBaseDevice` now keeps the buffers
+  `GetChunk` is given, whatever the device (PWM, I2S, HDMI; both outputs; a Pi 5's too), and
+  `SilenceAll ()` fills them with that device's silence (PWM's is half way: no thump; HDMI's
+  keeps its status bits) and has every later chunk silent. It takes no lock and waits for
+  nothing, so any core may call it in any state. `g_pPanicHook` (`startup.h`) is called first
+  by a failed assertion, an exception and a panic's message, before the stack trace and the
+  log go out (tens of ms); the halt hook (`CBootGuard`) calls it again for a halt with no panic.
+- So was a hang of core 0 with its interrupts off, until the hardware watchdog (15 s).
+  Core 1 sees the queue stay full and calls `SilenceBuffers ()` (`CMiniDexed::CheckDevice`):
+  once, so the sound goes on if core 0 does.
+- Two chunk ends with the interrupts off make one interrupt. The buffer to fill was found
+  by counting, so from then on each fill went to the buffer that had just begun to play: a
+  buzz at the chunk rate until a reboot. Now the DMA is asked (`CONBLK_AD`: the control block
+  it is on): if it plays the buffer to be filled, the other one is filled instead, and an
+  underrun counted. It is read again for 10 us before it is believed, as the DMA loads
+  the next block a moment after the interrupt. In `CDMASoundBuffers` (PWM, I2S) and
+  `CDMAChannel` (HDMI). A Pi 5's I2S and PWM need nothing: its DMA stops at the end of each
+  buffer until the interrupt starts it again.
+- An assertion for a sample rate HDMI has no code for (64000, say) is "not indicated"
+  instead (`config.lua` does not ask for one).
+
+Checked by `tests/host/dmasound` (the patched code against a simulated DMA). QEMU has no
+sound DMA: the rest is for a Pi (`notes/open.md`).
+
 diff --git a/include/circle/sound/dmasoundbuffers.h b/include/circle/sound/dmasoundbuffers.h
-index 83f4daf..253e744 100644
+index 83f4daf4d2..253e744ab4 100644
 --- a/include/circle/sound/dmasoundbuffers.h
 +++ b/include/circle/sound/dmasoundbuffers.h
 @@ -81,6 +81,8 @@ private:
@@ -12,7 +45,7 @@ index 83f4daf..253e744 100644
  	static void InterruptStub (void *pParam);
  
 diff --git a/include/circle/sound/soundbasedevice.h b/include/circle/sound/soundbasedevice.h
-index 58fe413..9445202 100644
+index 58fe413d35..9445202658 100644
 --- a/include/circle/sound/soundbasedevice.h
 +++ b/include/circle/sound/soundbasedevice.h
 @@ -164,6 +164,16 @@ public:
@@ -60,7 +93,7 @@ index 58fe413..9445202 100644
  
  	// Input //////////////////////////////////////////////////////////////
 diff --git a/include/circle/startup.h b/include/circle/startup.h
-index 0ee78bf..def09ad 100644
+index 0ee78bf38e..def09ad985 100644
 --- a/include/circle/startup.h
 +++ b/include/circle/startup.h
 @@ -42,6 +42,10 @@ void halt (void) NORETURN;
@@ -75,7 +108,7 @@ index 0ee78bf..def09ad 100644
  extern char g_LastPanic[160];
  void error_halt (unsigned errnum) NORETURN;
 diff --git a/lib/assert.cpp b/lib/assert.cpp
-index 3e23e33..febe643 100644
+index 3e23e33c76..febe643678 100644
 --- a/lib/assert.cpp
 +++ b/lib/assert.cpp
 @@ -24,6 +24,7 @@
@@ -99,7 +132,7 @@ index 3e23e33..febe643 100644
  	CInterruptSystem::DisableFIQ ();
  	EnableFIQs ();
 diff --git a/lib/dmachannel.cpp b/lib/dmachannel.cpp
-index 7a697f7..790470c 100644
+index 7a697f7df3..790470c69f 100644
 --- a/lib/dmachannel.cpp
 +++ b/lib/dmachannel.cpp
 @@ -540,6 +540,32 @@ void CDMAChannel::InterruptHandler (void)
@@ -136,7 +169,7 @@ index 7a697f7..790470c 100644
  	TDMACompletionRoutine *pCompletionRoutine = m_pCompletionRoutine;
  	if (m_nBuffers == 1)
 diff --git a/lib/exceptionhandler.cpp b/lib/exceptionhandler.cpp
-index 5eb8172..1a7c4ee 100644
+index 5eb81727b6..1a7c4eec1d 100644
 --- a/lib/exceptionhandler.cpp
 +++ b/lib/exceptionhandler.cpp
 @@ -20,6 +20,7 @@
@@ -160,7 +193,7 @@ index 5eb8172..1a7c4ee 100644
  	CString FromExcept;
  	FromExcept.Format ("core%u", CMultiCoreSupport::ThisCore ());
 diff --git a/lib/exceptionhandler64.cpp b/lib/exceptionhandler64.cpp
-index afb99dd..271dcc7 100644
+index afb99dd90d..271dcc79cf 100644
 --- a/lib/exceptionhandler64.cpp
 +++ b/lib/exceptionhandler64.cpp
 @@ -21,6 +21,7 @@
@@ -184,10 +217,10 @@ index afb99dd..271dcc7 100644
  
  	u64 sp = pFrame->sp_el0;
 diff --git a/lib/logger.cpp b/lib/logger.cpp
-index 769f9fa..1135fba 100644
+index 87f554bafa..7231665aee 100644
 --- a/lib/logger.cpp
 +++ b/lib/logger.cpp
-@@ -159,6 +159,11 @@ void CLogger::Write (const char *pSource, TLogSeverity Severity, const char *pMe
+@@ -157,6 +157,11 @@ void CLogger::Write (const char *pSource, TLogSeverity Severity, const char *pMe
  
  void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pMessage, va_list Args)
  {
@@ -199,7 +232,7 @@ index 769f9fa..1135fba 100644
  	CString Message;
  	Message.FormatV (pMessage, Args);
  
-@@ -251,6 +256,11 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
+@@ -242,6 +247,11 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
  
  void CLogger::WriteNoAlloc (const char *pSource, TLogSeverity Severity, const char *pMessage)
  {
@@ -212,7 +245,7 @@ index 769f9fa..1135fba 100644
  	{
  		return;
 diff --git a/lib/sound/dmasoundbuffers.cpp b/lib/sound/dmasoundbuffers.cpp
-index a91d851..8178d67 100644
+index a91d851fa4..8178d67602 100644
 --- a/lib/sound/dmasoundbuffers.cpp
 +++ b/lib/sound/dmasoundbuffers.cpp
 @@ -292,6 +292,32 @@ boolean CDMASoundBuffers::PutChunk (void)
@@ -258,7 +291,7 @@ index a91d851..8178d67 100644
  			{
  				break;
 diff --git a/lib/sound/soundbasedevice.cpp b/lib/sound/soundbasedevice.cpp
-index fb20652..414f47b 100644
+index fb20652489..414f47b723 100644
 --- a/lib/sound/soundbasedevice.cpp
 +++ b/lib/sound/soundbasedevice.cpp
 @@ -19,9 +19,13 @@
@@ -430,7 +463,7 @@ index fb20652..414f47b 100644
  {
  	assert (m_nQueueSize > 1);
 diff --git a/lib/sysinit.cpp b/lib/sysinit.cpp
-index 85c0cdd..df879da 100644
+index 85c0cdd37d..df879dae85 100644
 --- a/lib/sysinit.cpp
 +++ b/lib/sysinit.cpp
 @@ -95,6 +95,7 @@ void set_qemu_exit_status (int nStatus)

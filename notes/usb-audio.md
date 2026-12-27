@@ -79,7 +79,7 @@ Each ends in a commit that works, with the setting off for everyone.
 
 ### 1. The driver cannot halt the Pi
 
-One diff, `circle-usb-xaudio.diff` (after `circle-usb-xsetup.diff` in name order), with its reasons in [`upstream_patches.md`](upstream_patches.md).
+One diff, `circle-usb-audio.diff`, after `circle-usb-setup.diff` ([`tools/patches.sh`](../tools/patches.sh)).
 
 - **The parser is given an end:** `wTotalLength`, held to the configuration's own length. Each descriptor must fit in it and in its own length. Anything that does not is refused, with a word, not asserted.
 - Limits on sources and channels; IDs that are there twice; a depth on `FindUpstream` (or a mark on each unit passed); at most 8 rate ranges asked for, in a buffer of fixed size.

@@ -1,23 +1,53 @@
-diff -ruN a/lib/sysinit.cpp b/lib/sysinit.cpp
---- a/lib/sysinit.cpp
-+++ b/lib/sysinit.cpp
-@@ -94,8 +94,15 @@
- 	s_nExitStatus = nStatus;
- }
+circle-panic-reboot: a halt has a hook, a panic's text is kept, and the scheduler can be frozen
+
+A halt hook (`g_pHaltHook`), the last panic's text (`g_LastPanic`) and `CScheduler::Freeze` (no more
+task switches).
+
+Why: a halt restarts the Pi (the watchdog), and the boot record and the panic screen say why; the
+card's driver yields as it waits, so the main loop went on while the halt wrote the record.
+
+diff --git a/include/circle/sched/scheduler.h b/include/circle/sched/scheduler.h
+index 389135a44d..1c970c53d1 100644
+--- a/include/circle/sched/scheduler.h
++++ b/include/circle/sched/scheduler.h
+@@ -100,6 +100,10 @@ public:
+ 	/// \return Pointer to the only scheduler object in the system
+ 	static CScheduler *Get (void);
  
-+void (*g_pHaltHook) (void) = 0;		// MiniDexed (startup.h)
++	/// \brief MiniDexed: no more task switches: Yield() returns at once, a sleep waits
++	/// \note For a halt that still uses a device whose driver yields (the SD card)
++	static void Freeze (void)	{ s_bFrozen = TRUE; }
 +
- void halt (void)
- {
-+	if (g_pHaltHook != 0)
-+	{
-+		(*g_pHaltHook) ();
-+	}
-+
- #ifdef ARM_ALLOW_MULTI_CORE
- 	static volatile boolean s_bCoreHalted[CORES] = {FALSE};
+ 	/// \return Is the scheduler available in the system?
+ 	/// \note The scheduler is optional in Circle.
+ 	static boolean IsActive (void)
+@@ -133,6 +137,7 @@ private:
+ 	CSpinLock m_SpinLock;
  
-diff -ruN a/lib/logger.cpp b/lib/logger.cpp
+ 	static CScheduler *s_pThis;
++	static boolean s_bFrozen;
+ };
+ 
+ #endif
+diff --git a/include/circle/startup.h b/include/circle/startup.h
+index 31b86d9bd7..0ee78bf38e 100644
+--- a/include/circle/startup.h
++++ b/include/circle/startup.h
+@@ -38,6 +38,12 @@ int main (void);
+ void sysinit (void) NORETURN;
+ 
+ void halt (void) NORETURN;
++
++// MiniDexed: called first by halt(), on the core that halts (each core that
++// does, so it must allow for that): an application may reboot instead
++extern void (*g_pHaltHook) (void);
++// MiniDexed: the last panic's "source: message" (CLogger; "" if none)
++extern char g_LastPanic[160];
+ void error_halt (unsigned errnum) NORETURN;
+ void reboot (void) NORETURN;
+ 
+diff --git a/lib/logger.cpp b/lib/logger.cpp
+index 8a2c62d001..87f554bafa 100644
 --- a/lib/logger.cpp
 +++ b/lib/logger.cpp
 @@ -28,6 +28,27 @@
@@ -48,7 +78,7 @@ diff -ruN a/lib/logger.cpp b/lib/logger.cpp
  struct TLogEvent
  {
  	TLogSeverity	Severity;
-@@ -207,6 +228,9 @@
+@@ -198,6 +219,9 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
  
  	if (Severity == LogPanic)
  	{
@@ -58,43 +88,8 @@ diff -ruN a/lib/logger.cpp b/lib/logger.cpp
  		if (m_pPanicHandler != 0)
  		{
  			(*m_pPanicHandler) ();
-diff -ruN a/include/circle/startup.h b/include/circle/startup.h
---- a/include/circle/startup.h
-+++ b/include/circle/startup.h
-@@ -38,6 +38,12 @@
- void sysinit (void) NORETURN;
- 
- void halt (void) NORETURN;
-+
-+// MiniDexed: called first by halt(), on the core that halts (each core that
-+// does, so it must allow for that): an application may reboot instead
-+extern void (*g_pHaltHook) (void);
-+// MiniDexed: the last panic's "source: message" (CLogger; "" if none)
-+extern char g_LastPanic[160];
- void error_halt (unsigned errnum) NORETURN;
- void reboot (void) NORETURN;
- 
---- a/include/circle/sched/scheduler.h
-+++ b/include/circle/sched/scheduler.h
-@@ -100,6 +100,10 @@
- 	/// \return Pointer to the only scheduler object in the system
- 	static CScheduler *Get (void);
- 
-+	/// \brief MiniDexed: no more task switches: Yield() returns at once, a sleep waits
-+	/// \note For a halt that still uses a device whose driver yields (the SD card)
-+	static void Freeze (void)	{ s_bFrozen = TRUE; }
-+
- 	/// \return Is the scheduler available in the system?
- 	/// \note The scheduler is optional in Circle.
- 	static boolean IsActive (void)
-@@ -133,6 +137,7 @@
- 	CSpinLock m_SpinLock;
- 
- 	static CScheduler *s_pThis;
-+	static boolean s_bFrozen;
- };
- 
- #endif
+diff --git a/lib/sched/scheduler.cpp b/lib/sched/scheduler.cpp
+index 68fd661fa8..0ec8eab09b 100644
 --- a/lib/sched/scheduler.cpp
 +++ b/lib/sched/scheduler.cpp
 @@ -27,6 +27,7 @@
@@ -105,7 +100,7 @@ diff -ruN a/include/circle/startup.h b/include/circle/startup.h
  
  CScheduler::CScheduler (void)
  :	m_nTasks (0),
-@@ -54,6 +55,11 @@
+@@ -54,6 +55,11 @@ CScheduler::~CScheduler (void)
  
  void CScheduler::Yield (void)
  {
@@ -117,7 +112,7 @@ diff -ruN a/include/circle/startup.h b/include/circle/startup.h
  	while ((m_nCurrent = GetNextTask ()) == MAX_TASKS)	// no task is ready
  	{
  		assert (m_nTasks > 0);
-@@ -105,6 +111,13 @@
+@@ -105,6 +111,13 @@ void CScheduler::MsSleep (unsigned nMilliSeconds)
  
  void CScheduler::usSleep (unsigned nMicroSeconds)
  {
@@ -131,3 +126,23 @@ diff -ruN a/include/circle/startup.h b/include/circle/startup.h
  	if (nMicroSeconds > 0)
  	{
  		unsigned nTicks = nMicroSeconds * (CLOCKHZ / 1000000);
+diff --git a/lib/sysinit.cpp b/lib/sysinit.cpp
+index 833c24f39b..85c0cdd37d 100644
+--- a/lib/sysinit.cpp
++++ b/lib/sysinit.cpp
+@@ -94,8 +94,15 @@ void set_qemu_exit_status (int nStatus)
+ 	s_nExitStatus = nStatus;
+ }
+ 
++void (*g_pHaltHook) (void) = 0;		// MiniDexed (startup.h)
++
+ void halt (void)
+ {
++	if (g_pHaltHook != 0)
++	{
++		(*g_pHaltHook) ();
++	}
++
+ #ifdef ARM_ALLOW_MULTI_CORE
+ 	static volatile boolean s_bCoreHalted[CORES] = {FALSE};
+ 

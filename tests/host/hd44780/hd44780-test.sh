@@ -13,15 +13,8 @@
 . "$(dirname "$0")/../lib.sh"
 need_circle
 
-mkdir -p "$OUT/old/addon/display" "$OUT/new/addon/display"
-
-for f in hd44780device.h hd44780device.cpp chardevice.h chardevice.cpp; do
-	git -C "$CIRCLE" show "HEAD:addon/display/$f" > "$OUT/old/addon/display/$f"
-	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
-done
-for p in display-failed hd44780-fast; do
-	patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-$p.diff"
-done
+"$PATCHES" upstream circle "$OUT/old" addon/display
+"$PATCHES" copy circle "$OUT/new" addon/display
 for v in old new; do
 	D=$OUT/$v/addon/display
 	Def=; [ $v = old ] || Def=-DPATCHED

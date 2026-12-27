@@ -1,21 +1,15 @@
 #!/bin/bash
 #
 # Host test of CBulkFile (src/support/bulkfile.cpp) on Circle's FatFs, as
-# patched (see bulkfile-test.cpp). Needs g++ and the built circle-stdlib.
+# patched (see bulkfile-test.cpp). Needs g++ and Circle's git history.
 #
 # Usage: tests/host/bulkfile/bulkfile-test.sh
 #
-set -e
-HERE=$(cd "$(dirname "$0")" && pwd)
-REPO=$(cd "$HERE/../../.." && pwd)
-FAT=$REPO/circle-stdlib/libs/circle/addon/fatfs
-grep -q "FF_USE_EXPAND.*1" "$FAT/ffconf.h" 2>/dev/null || {
-	echo "Circle is not checked out and patched (qemu/build.sh)"
-	exit 77
-}
-OUT=${TMPDIR:-/tmp}/bulkfile-test.$$
-mkdir -p "$OUT/fatfs"
-trap 'rm -rf "$OUT"' EXIT
+. "$(dirname "$0")/../lib.sh"
+need_circle
+"$PATCHES" copy circle "$OUT/circle" addon/fatfs
+FAT=$OUT/circle/addon/fatfs
+mkdir "$OUT/fatfs"
 
 # Circle's FatFs, with f_mkfs and no mutexes
 cp "$FAT"/{ff.c,ff.h,ffunicode.c,diskio.h} "$OUT/fatfs/"

@@ -1,5 +1,25 @@
+circle-dma-source-stride: a 2D copy's source has a stride, and its cache clean is optional
+
+What: `CDMAChannel::SetupMemCopy2D` (and DMA4's) gains two arguments, both with
+defaults that keep the old behaviour:
+
+- `nSourceStride`: bytes skipped after each block in the source, as `nBlockStride` is
+  in the destination (default 0: a continuous source);
+- `bCleanSource`: `FALSE` leaves the source's data cache alone, for a caller that has
+  written it back itself (default `TRUE`: cleaned and invalidated, as before, now over
+  the strided range).
+
+Why: the HDMI console scrolls a narrow log pane by one DMA move of its columns
+inside the off-screen pixels: both sides skip the rest of each row (`notes/hdmi.md`,
+The renderer). And it cleans the rows the CPU drew itself (`CleanChanged`), once
+before a frame's moves and its copy out: otherwise each copy cleaned the whole 4 MB
+screen, and the moves chained from the DMA's IRQ would clean in the IRQ.
+
+Checked by: `test screen` (two panes scrolling at once, every cell's pixels checked
+off-screen and in the framebuffer after each step), in QEMU and on a Pi 4.
+
 diff --git a/include/circle/dma4channel.h b/include/circle/dma4channel.h
-index 0ec1a76..2cecb60 100644
+index 0ec1a76641..2cecb60335 100644
 --- a/include/circle/dma4channel.h
 +++ b/include/circle/dma4channel.h
 @@ -67,9 +67,12 @@ public:
@@ -17,7 +37,7 @@ index 0ec1a76..2cecb60 100644
  	void SetCompletionRoutine (TDMACompletionRoutine *pRoutine, void *pParam);
  
 diff --git a/include/circle/dmachannel.h b/include/circle/dmachannel.h
-index 2e118ef..8a8bade 100644
+index 2e118efef8..8a8badee6e 100644
 --- a/include/circle/dmachannel.h
 +++ b/include/circle/dmachannel.h
 @@ -100,12 +100,15 @@ public:
@@ -38,7 +58,7 @@ index 2e118ef..8a8bade 100644
  	/// \brief Set completion routine to be called, when the transfer is finished
  	/// \param pRoutine Pointer to the completion routine
 diff --git a/lib/dma4channel.cpp b/lib/dma4channel.cpp
-index 476fd36..34e22e1 100644
+index 476fd36cad..34e22e13dd 100644
 --- a/lib/dma4channel.cpp
 +++ b/lib/dma4channel.cpp
 @@ -362,7 +362,8 @@ void CDMA4Channel::SetupCyclicIOWrite (uintptr ulIOAddress, const void *ppSource
@@ -81,7 +101,7 @@ index 476fd36..34e22e1 100644
  	m_nBuffers = 1;
  }
 diff --git a/lib/dmachannel.cpp b/lib/dmachannel.cpp
-index af6fb21..7a697f7 100644
+index af6fb2196e..7a697f7df3 100644
 --- a/lib/dmachannel.cpp
 +++ b/lib/dmachannel.cpp
 @@ -323,13 +323,15 @@ void CDMAChannel::SetupCyclicIOWrite (uintptr ulIOAddress, const void *ppSources

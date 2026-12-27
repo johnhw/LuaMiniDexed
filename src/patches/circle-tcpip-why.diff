@@ -1,5 +1,11 @@
+circle-tcpip-why: the DHCP client says how far it got
+
+The DHCP client counts what it sent, the offers and the refusals, and gives the server's address.
+
+Why: a router that gives no address looked like one out of reach.
+
 diff --git a/include/circle/net/dhcpclient.h b/include/circle/net/dhcpclient.h
-index 0490716..c69e74d 100644
+index 0490716fb5..c69e74d462 100644
 --- a/include/circle/net/dhcpclient.h
 +++ b/include/circle/net/dhcpclient.h
 @@ -36,6 +36,16 @@ enum TDHCPStatus
@@ -40,7 +46,7 @@ index 0490716..c69e74d 100644
  	u32 m_nServerIdentifier;	// IP address of the DHCP server to be used
  	u32 m_nIPAddressLeaseTime;	// times to be used
 diff --git a/include/circle/net/netsubsystem.h b/include/circle/net/netsubsystem.h
-index b04a6f0..c3e0af4 100644
+index b04a6f055f..c3e0af4ba7 100644
 --- a/include/circle/net/netsubsystem.h
 +++ b/include/circle/net/netsubsystem.h
 @@ -31,6 +31,7 @@
@@ -62,7 +68,7 @@ index b04a6f0..c3e0af4 100644
  
  private:
 diff --git a/lib/net/dhcpclient.cpp b/lib/net/dhcpclient.cpp
-index 310b5d8..494caef 100644
+index 310b5d8d6a..494caef75e 100644
 --- a/lib/net/dhcpclient.cpp
 +++ b/lib/net/dhcpclient.cpp
 @@ -110,7 +110,11 @@ CDHCPClient::CDHCPClient (CNetSubSystem *pNetSubSystem, const char *pHostname)
@@ -123,7 +129,7 @@ index 310b5d8..494caef 100644
  					}
  				}
 diff --git a/lib/net/netsubsystem.cpp b/lib/net/netsubsystem.cpp
-index 7950481..e79a91e 100644
+index 7950481e79..e79a91e5fb 100644
 --- a/lib/net/netsubsystem.cpp
 +++ b/lib/net/netsubsystem.cpp
 @@ -173,6 +173,18 @@ boolean CNetSubSystem::IsRunning (void) const

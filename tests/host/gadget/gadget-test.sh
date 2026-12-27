@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Host test of the Pi as a USB MIDI device (usb.gadget), which QEMU has no
-# controller for: Circle's gadget code with circle-usb-xgadget.diff, against a
+# controller for: Circle's gadget code with circle-usb-gadget.diff, against a
 # made-up controller and computer; see gadget-test.cpp. Needs g++ and Circle's
 # git history.
 #
@@ -10,12 +10,8 @@
 . "$(dirname "$0")/../lib.sh"
 need_circle
 
-git -C "$CIRCLE" archive HEAD include lib/usb lib/string.cpp lib/numberpool.cpp lib/ptrlist.cpp \
-	lib/devicenameservice.cpp lib/device.cpp | tar x -C "$OUT"
-git -C "$OUT" init -q
-for p in "$REPO"/src/patches/circle-usb-*.diff "$REPO"/src/patches/circle-string-compare.diff; do
-	git -C "$OUT" apply --include='lib/usb/*' --include='lib/string.cpp' --include='include/circle/*' "$p"
-done
+"$PATCHES" copy circle "$OUT" include lib/usb lib/string.cpp lib/numberpool.cpp lib/ptrlist.cpp \
+	lib/devicenameservice.cpp lib/device.cpp
 
 mkdir -p "$OUT/inc/circle/sched"
 for h in assert circle/types circle/sysconfig circle/synchronize circle/spinlock circle/classallocator \

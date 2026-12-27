@@ -19,15 +19,9 @@ git -C "$HOSTAP" cat-file -e HEAD:src/drivers/driver_circle.cpp 2>/dev/null ||
 	skip "Circle's hostap submodule is not checked out"
 
 # hostap, and the Wi-Fi driver's source, as the build has them
-mkdir "$OUT/hostap" "$OUT/circle" "$OUT/o" "$OUT/inc" "$OUT/inc/circle" "$OUT/inc/circle/sched" "$OUT/inc/wlan"
-git -C "$HOSTAP" archive HEAD src wpa_supplicant | tar x -C "$OUT/hostap"
-git -C "$CIRCLE" archive HEAD addon/wlan | tar x -C "$OUT/circle"
-for p in "$SRC"/patches/hostap-*.diff; do
-	(cd "$OUT/hostap" && git apply "$p") || { echo "FAILED: $p does not apply"; exit 1; }
-done
-for p in "$SRC"/patches/circle-wlan-*.diff; do
-	(cd "$OUT/circle" && git apply "$p") || { echo "FAILED: $p does not apply"; exit 1; }
-done
+mkdir "$OUT/o" "$OUT/inc" "$OUT/inc/circle" "$OUT/inc/circle/sched" "$OUT/inc/wlan"
+"$PATCHES" copy hostap "$OUT/hostap" src wpa_supplicant
+"$PATCHES" copy circle "$OUT/circle" addon/wlan
 for h in circle/{string,netdevice,macaddress,types,sched/synchronizationevent}.h wlan/{bcm4343,p9compat}.h; do
 	echo '#include "wpa-host.h"' > "$OUT/inc/$h"
 done

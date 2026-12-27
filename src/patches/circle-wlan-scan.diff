@@ -1,5 +1,22 @@
+circle-wlan-scan: a scan of every channel, 5 GHz too, that names hidden networks
+
+Why: with `hostap-wpa-scan.diff`: the only scan was of 2.4 GHz, for any name.
+
+The driver had one scan: the 14 channels of 2.4 GHz, for any name. The supplicant joins only what a scan has, so a network on 5 GHz
+alone, or one that hides its name, was never found.
+
+- Two kinds of scan take turns until a network is joined. The first is the one there always was, byte for byte (3 s), so a
+  network that was joined is joined as soon as before. The second (6 s) gives the chip an empty list of channels, which is every one
+  that the country allows (as Linux's brcmfmac asks), and names the hidden networks beside "any name".
+- A chip that refuses the second, or finds nothing with it, still has the first, every other time.
+- After a loss of the connection, the kind that found the network goes first.
+- The supplicant asks for one hidden name at a time, and "any" in between: the last two names are sent each time.
+
+Checked by: `tests/host/wpa` (`5ghz`, `hidden`, `hidden-fourth`, `no-scan-all`, `again`; `request`: the bytes for the chip).
+What a real chip makes of them has not been seen yet. To take it out: both diffs, together.
+
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 524f39dc..011b5a60 100644
+index 524f39dc02..011b5a6076 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
 @@ -179,6 +179,8 @@ struct Ctlr {

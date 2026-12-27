@@ -13,14 +13,8 @@ need_circle
 FILES=(include/circle/sound/soundbasedevice.h include/circle/sound/dmasoundbuffers.h include/circle/sound/soundcontroller.h
 	include/circle/dmachannel.h include/circle/dmacommon.h
 	lib/sound/soundbasedevice.cpp lib/sound/dmasoundbuffers.cpp lib/dmachannel.cpp)
-mkdir -p "$OUT/c" "$OUT/fake/circle"
-for f in "${FILES[@]}"; do
-	mkdir -p "$OUT/c/$(dirname "$f")"
-	git -C "$CIRCLE" show "HEAD:$f" > "$OUT/c/$f"
-done
-for p in dma-source-stride sound-underruns sound-unstuck; do
-	(cd "$OUT/c" && git apply "${FILES[@]/#/--include=}" "$SRC/patches/circle-$p.diff")
-done
+mkdir -p "$OUT/fake/circle"
+"$PATCHES" copy circle "$OUT/c" "${FILES[@]}"
 # Circle's other headers: all fake.h
 cp "$HERE/inc/circle/fake.h" "$OUT/fake/circle/"
 for h in device spinlock types interrupt machineinfo macros util synchronize \

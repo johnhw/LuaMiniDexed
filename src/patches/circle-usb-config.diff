@@ -1,5 +1,13 @@
+circle-usb-config: configuration descriptors of up to 4096 bytes; HDMI sound at 4K60 is refused, not asserted
+
+Configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 (on a Pi 1 to
+3 over 162 MHz).
+
+Why: a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI
+sound (DEV-D12).
+
 diff --git a/lib/sound/hdmisoundbasedevice.cpp b/lib/sound/hdmisoundbasedevice.cpp
-index 2f73a43..b1c4625 100644
+index 2f73a43d47..b1c46253c4 100644
 --- a/lib/sound/hdmisoundbasedevice.cpp
 +++ b/lib/sound/hdmisoundbasedevice.cpp
 @@ -202,6 +202,8 @@ boolean CHDMISoundBaseDevice::Start (void)
@@ -49,7 +57,7 @@ index 2f73a43..b1c4625 100644
  
  #ifdef HDMI_DEBUG
 diff --git a/lib/usb/usbconfigparser.cpp b/lib/usb/usbconfigparser.cpp
-index 9a8b5a8..f4ee2e6 100644
+index 9a8b5a8416..f4ee2e6151 100644
 --- a/lib/usb/usbconfigparser.cpp
 +++ b/lib/usb/usbconfigparser.cpp
 @@ -36,7 +36,7 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
@@ -62,7 +70,7 @@ index 9a8b5a8..f4ee2e6 100644
  		return;
  	}
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index 9a67da2..18d38dc 100644
+index 9a67da26bf..18d38dceb8 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -30,7 +30,8 @@

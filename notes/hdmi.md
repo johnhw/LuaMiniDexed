@@ -75,7 +75,7 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 ### The log, panics and resets
 
 - The log never draws. Circle's logger hands each line to a handler
-  ([`circle-log-lines.diff`](../src/patches/circle-log-lines.diff)), which puts it in a ring from any core; only core 0 reads it.
+  ([`circle-log-hooks.diff`](../src/patches/circle-log-hooks.diff)), which puts it in a ring from any core; only core 0 reads it.
 - A panic draws straight over the whole screen. A fault in that drawing draws no more.
 - A full reset puts back the default layout and colours (`CScreenConsole::Reset`) before
   Lua starts again. If Lua cannot start, the log fills the screen.

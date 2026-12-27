@@ -1,5 +1,114 @@
+circle-i2c-timeout: I2C waits have a limit
+
+What: Circle's I2C master (Pi 1–4) waited for the controller's DONE flag with no
+limit. Every wait now has one: 20 ms, plus 20 bit times a byte at the clock set. A
+transfer that runs out of time is aborted and returns `I2C_MASTER_TIMEOUT`. For the next
+second, every transfer fails at once, so a stuck bus costs about 20 ms a second. Reads
+no longer write past the count asked for.
+
+Why: a device holding SCL low, or a short, stopped the main loop (menus, MIDI and
+Lua) until the hardware watchdog reset the Pi.
+
+- The Lua watchdog cannot stop C code, so it could not help.
+- A script that touched the bus at boot turned this into a reset loop.
+- I2C displays had always been exposed to it; scripts with I2C access made it easy to
+  reach.
+
+The sound, on cores 1–3, never waited.
+
+Checked by:
+
+- On a Pi 4, with SCL held low from Lua: the first read timed out after 20 ms, and the
+  next in 21 µs. A task reading the stuck bus every 5 ms left MIDI notes playing, with
+  the longest audio chunk at 180 µs.
+- QEMU has no I2C controller, so every transfer there times out, as on a stuck bus.
+  `test uiapi` checks that a read and a scan end in time.
+
+SPI needs no such limit, because its clock is the Pi's own: a device cannot stall it.
+
+And a Pi 5's I2C waits have a limit.
+
+The same limits in the Pi 5's I2C driver (`i2cmaster-rp1.cpp`).
+
+Why: a stuck bus held the main loop half a second a transfer.
+
+diff --git a/lib/i2cmaster-rp1.cpp b/lib/i2cmaster-rp1.cpp
+index 31023bea1f..575a8e20b7 100644
+--- a/lib/i2cmaster-rp1.cpp
++++ b/lib/i2cmaster-rp1.cpp
+@@ -148,6 +148,33 @@ static unsigned s_GPIOConfig[DEVICES][CONFIGS][GPIOS] =
+ 
+ #define ALT_FUNC(device, config)	GPIOModeAlternateFunction3
+ 
++// MiniDexed: as i2cmaster.cpp's: a bus held low, or a device that stretches the
++// clock for good, costs one transfer's limit (20 ms and twice its bytes' time;
++// it was half a second each time), then each transfer to that address fails at
++// once for a second
++static const unsigned BaseTimeoutUs = 20000;
++static const unsigned StuckHoldUs = 1000000;
++static unsigned s_nStuckSince[DEVICES][128];
++static boolean s_bStuck[DEVICES][128];
++
++static void SetStuck (unsigned nDevice, u8 ucAddress)
++{
++	s_bStuck[nDevice][ucAddress & 0x7F] = TRUE;
++	s_nStuckSince[nDevice][ucAddress & 0x7F] = CTimer::GetClockTicks ();
++}
++
++static boolean BusStuck (unsigned nDevice, u8 ucAddress)
++{
++	boolean &bStuck = s_bStuck[nDevice][ucAddress & 0x7F];
++	if (   bStuck
++	    && CTimer::GetClockTicks () - s_nStuckSince[nDevice][ucAddress & 0x7F] >= StuckHoldUs)
++	{
++		bStuck = FALSE;
++	}
++
++	return bStuck;
++}
++
+ CI2CMaster::CI2CMaster (unsigned nDevice, boolean bFastMode, unsigned nConfig)
+ :	m_nDevice (nDevice),
+ 	m_nBaseAddress (0),
+@@ -341,6 +368,15 @@ boolean CI2CMaster::DisableAdapter (void)
+ 
+ int CI2CMaster::Transfer (boolean bRead, u8 ucAddress, void *pBuffer, unsigned nCount)
+ {
++	if (BusStuck (m_nDevice, ucAddress))		// MiniDexed
++	{
++		return -I2C_MASTER_TIMEOUT;
++	}
++
++	const unsigned nLimitUs =   BaseTimeoutUs
++				  + nCount * (20000000 / (m_BusTimings.bus_freq_hz > 0
++							  ? m_BusTimings.bus_freq_hz : 100000));
++
+ 	m_bRead = bRead;
+ 	m_pRXBufferPtr = m_pTXBufferPtr = static_cast<u8 *> (pBuffer);
+ 	m_nRXBufferLen = m_nTXBufferLen = nCount;
+@@ -350,6 +386,8 @@ int CI2CMaster::Transfer (boolean bRead, u8 ucAddress, void *pBuffer, unsigned n
+ 	int ret = wait_bus_not_busy ();
+ 	if (ret)
+ 	{
++		SetStuck (m_nDevice, ucAddress);
++
+ 		return ret;
+ 	}
+ 
+@@ -358,8 +396,10 @@ int CI2CMaster::Transfer (boolean bRead, u8 ucAddress, void *pBuffer, unsigned n
+ 	unsigned nStartTicks = CTimer::GetClockTicks ();
+ 	while (1)
+ 	{
+-		if (CTimer::GetClockTicks () - nStartTicks >= CLOCKHZ/2)
++		if (CTimer::GetClockTicks () - nStartTicks >= nLimitUs)
+ 		{
++			SetStuck (m_nDevice, ucAddress);
++
+ 			// TODO: Recover bus
+ 
+ 			m_nResult = -I2C_MASTER_TIMEOUT;
 diff --git a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
-index 537a44b..1576fbc 100644
+index 537a44bc6d..1576fbc119 100644
 --- a/lib/i2cmaster.cpp
 +++ b/lib/i2cmaster.cpp
 @@ -29,12 +29,52 @@

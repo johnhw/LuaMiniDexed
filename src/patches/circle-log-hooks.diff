@@ -1,0 +1,161 @@
+circle-log-hooks: each log line goes to a handler, and what is written to a hook
+
+What: `CLogger::RegisterLineHandler (pHandler, pParam)` registers one handler, which
+`Write` and `WriteNoAlloc` call with each line written (at the log level or above): its
+severity, source, message and time (empty from `WriteNoAlloc`), before the line goes to
+the log's device. The handler runs in the writer's context: any core, a task or an IRQ.
+
+Why: the HDMI console (`core/screenconsole.cpp`) shows the log in panes, filtered
+and coloured by severity and source (`notes/hdmi.md`). Circle's logger gave only
+the formatted text to its target device, which would have meant parsing it back.
+
+Checked by: every boot with the screen on: the log in its panes, in QEMU
+(`qemu/screenshot.sh`) and on a Pi 4. `test screen` checks the panes' filters by source
+and severity and the log's colours, on lines given to the console directly
+(`md_test_screen_line`), with the logger's held off.
+
+And a hook is given what the logger writes.
+
+A hook called with what the logger writes, under its lock (`g_pLogWriteHook`).
+
+Why: the black box (`support/blackbox.h`) keeps the end of the log where a reset leaves it. The line
+handler above has one user already, and does not see the text as written.
+
+diff --git a/include/circle/logger.h b/include/circle/logger.h
+index c62fae999b..bc8fcfb050 100644
+--- a/include/circle/logger.h
++++ b/include/circle/logger.h
+@@ -46,6 +46,10 @@ struct TLogEvent;
+ 
+ typedef void TLogEventNotificationHandler (void);
+ typedef void TLogPanicHandler (void);
++// Called with each line written (at the log level or above), from the
++// writer's context (any core, task or IRQ level); pTime may be empty
++typedef void TLogLineHandler (TLogSeverity Severity, const char *pSource,
++			      const char *pMessage, const char *pTime, void *pParam);
+ 
+ class CLogger		/// Writing logging messages to a target device
+ {
+@@ -103,6 +107,9 @@ public:
+ 	/// \brief Register handler which is called, before the system is halted
+ 	void RegisterPanicHandler (TLogPanicHandler *pHandler);
+ 
++	/// \brief Register a handler called with each line written
++	void RegisterLineHandler (TLogLineHandler *pHandler, void *pParam = 0);
++
+ 	/// \return Pointer to the (only) system object of CLogger
+ 	/// \note If no instance of CLogger exists, a dummy instance is created
+ 	static CLogger *Get (void);
+@@ -132,6 +139,9 @@ private:
+ 	TLogEventNotificationHandler *m_pEventNotificationHandler;
+ 	TLogPanicHandler *m_pPanicHandler;
+ 
++	TLogLineHandler *m_pLineHandler;
++	void *m_pLineParam;
++
+ 	static CLogger *s_pThis;
+ };
+ 
+diff --git a/include/circle/startup.h b/include/circle/startup.h
+index def09ad985..7a35a5359e 100644
+--- a/include/circle/startup.h
++++ b/include/circle/startup.h
+@@ -46,6 +46,9 @@ extern void (*g_pHaltHook) (void);
+ // message, on its core, before anything is written (which takes long, with the
+ // IRQs off perhaps): an application silences its sound there. More than once.
+ extern void (*g_pPanicHook) (void);
++// MiniDexed: called with what the logger writes, under its spin lock (any core and context):
++// an application may keep it where a reset leaves it
++extern void (*g_pLogWriteHook) (const char *pText, unsigned nLength);
+ // MiniDexed: the last panic's "source: message" (CLogger; "" if none)
+ extern char g_LastPanic[160];
+ void error_halt (unsigned errnum) NORETURN;
+diff --git a/lib/logger.cpp b/lib/logger.cpp
+index 7231665aee..222aa32062 100644
+--- a/lib/logger.cpp
++++ b/lib/logger.cpp
+@@ -59,6 +59,9 @@ struct TLogEvent
+ 	int		nTimeZone;			// minutes diff to UTC
+ };
+ 
++// MiniDexed (startup.h)
++void (*g_pLogWriteHook) (const char *pText, unsigned nLength) = 0;
++
+ CLogger *CLogger::s_pThis = 0;
+ 
+ CLogger::CLogger (unsigned nLogLevel, CTimer *pTimer, boolean bOverwriteOldest)
+@@ -72,7 +75,9 @@ CLogger::CLogger (unsigned nLogLevel, CTimer *pTimer, boolean bOverwriteOldest)
+ 	m_nEventInPtr (0),
+ 	m_nEventOutPtr (0),
+ 	m_pEventNotificationHandler (0),
+-	m_pPanicHandler (0)
++	m_pPanicHandler (0),
++	m_pLineHandler (0),
++	m_pLineParam (0)
+ {
+ 	m_pBuffer = new char[LOGGER_BUFSIZE];
+ 
+@@ -189,18 +194,25 @@ void CLogger::WriteV (const char *pSource, TLogSeverity Severity, const char *pM
+ 	}
+ #endif
+ 
++	CString Time;
+ 	if (m_pTimer != 0)
+ 	{
+ 		CString *pTimeString = m_pTimer->GetTimeString ();
+ 		if (pTimeString != 0)
+ 		{
+-			Buffer.Append (*pTimeString);
++			Time = *pTimeString;
++			Buffer.Append (Time);
+ 			Buffer.Append (" ");
+ 
+ 			delete pTimeString;
+ 		}
+ 	}
+ 
++	if (m_pLineHandler != 0)
++	{
++		(*m_pLineHandler) (Severity, pSource, Message, Time, m_pLineParam);
++	}
++
+ 	Buffer.Append (pSource);
+ 	Buffer.Append (": ");
+ 
+@@ -278,6 +290,11 @@ void CLogger::WriteNoAlloc (const char *pSource, TLogSeverity Severity, const ch
+ 
+ 	strcat (Buffer, "\n");
+ 
++	if (m_pLineHandler != 0)
++	{
++		(*m_pLineHandler) (Severity, pSource, pMessage, "", m_pLineParam);
++	}
++
+ 	Write (Buffer);
+ 
+ 	if (Severity == LogPanic)
+@@ -316,6 +333,11 @@ void CLogger::Write (const char *pString)
+ 
+ 	m_SpinLock.Acquire ();
+ 
++	if (g_pLogWriteHook != 0)
++	{
++		(*g_pLogWriteHook) (pString, nLength);
++	}
++
+ 	while (nLength--)
+ 	{
+ 		char c = *pString++;
+@@ -492,3 +514,12 @@ void CLogger::RegisterPanicHandler (TLogPanicHandler *pHandler)
+ {
+ 	m_pPanicHandler = pHandler;
+ }
++
++void CLogger::RegisterLineHandler (TLogLineHandler *pHandler, void *pParam)
++{
++	// the handler off while the parameter changes, so that it is set
++	// before the handler, and cleared after it
++	m_pLineHandler = 0;
++	m_pLineParam = pParam;
++	m_pLineHandler = pHandler;
++}

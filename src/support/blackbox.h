@@ -32,7 +32,7 @@
 //   * What repeats is counted: an event of the ring's last kind within RepeatMs of it adds one to
 //     its count, keeps the greater a and the newer b. A fault that comes with every chunk
 //     would else push out all that led to it.
-//   * The log: what the logger writes, as it writes it (circle-write-log.diff), under its lock.
+//   * The log: what the logger writes, as it writes it (circle-log-hooks.diff), under its lock.
 //
 // Not for what happens all the time (notes, controllers): the ring is for what explains trouble.
 //

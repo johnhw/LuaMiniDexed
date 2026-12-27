@@ -24,7 +24,7 @@ more than once, in December 2026. It adds to the other notes and does not repeat
   Ask of each change what a player hears if it fails.
 - **A sound people have saved does not change.** Defaults, names and kinds in performance files are
   promises once released ([`coding.md`](coding.md#settings), Settings). A new behaviour is a new setting.
-- **Submodules change only by a diff** in [`src/patches/`](../src/patches/), or in a synth core's `patches/`, with its reason in [`upstream_patches.md`](upstream_patches.md).
+- **Submodules change only by a diff** in [`src/patches/`](../src/patches/) (made by [`tools/patches.sh`](../tools/patches.sh)), or in a synth core's `patches/`, with its reason and its row in [`upstream_patches.md`](upstream_patches.md).
 - **Test what you touched, not everything.** The whole QEMU suite takes half an hour or more: for a
   release, or a change with wide effects. For a move, a comment or a note, say why no test is
   needed.
@@ -169,16 +169,11 @@ was there two or three times (Save over an unreadable performance, then the same
 
 ### Patches
 
-- **The build resets the submodule and applies every diff again** when one changes. An edit made in
-  the submodule and not yet in a diff is lost; a host test can do it as well. Regenerate the diff
-  first.
-- **Order matters.** Circle's diffs go on in the order of their names, a synth core's in the order of
-  `patches/series` ([`sid`'s](../src/cores/sid/patches/series)). A new one that touches the same file must come
-  after. Check where its hunks landed: one meant for `disk_write` was once applied, with no
-  complaint, inside `disk_read`.
-- **Diff in the right repository:** hostap is a submodule inside Circle, which is one inside
-  circle-stdlib.
-- **No `.orig` files in a regenerated diff,** and no changes that belong to another one.
+- **Circle's, hostap's and circle-stdlib's are worked on as commits:** `tools/patches.sh out`, commit in the submodule, `in` ([`upstream_patches.md`](upstream_patches.md#how-they-are-applied)).
+  An edit in a submodule that is neither committed on that branch nor in a diff is lost at the next build: it resets the tree.
+- **The order is `series`'s,** for a synth core's too ([`sid`'s](../src/cores/sid/patches/series)). `git apply` moves a hunk whose lines have moved, and may put it in the
+  wrong place: one meant for `disk_write` was once applied, with no complaint, inside `disk_read`. A commit rebased is not.
+- **Three repositories:** hostap is a submodule inside Circle, which is one inside circle-stdlib. Each has its own branch while the diffs are out.
 
 ### Git
 

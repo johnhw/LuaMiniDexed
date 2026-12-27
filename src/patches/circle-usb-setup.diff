@@ -1,5 +1,15 @@
+circle-usb-setup: a USB device's set-up is tried again, and has an end
+
+A device's set-up. One that fails by a transfer is tried again, three times in all (not one that
+refuses, or takes 2 s); a device that does not give its name within a second is not asked for more;
+a hub plugged in later is waited for as long as it says; what a control request did not bring is 0;
+no buffer across 64 KB (xHCI); a pad's longer reports are no error.
+
+Why: one bad transfer of some 20 left a device out until it was plugged in again; two devices that
+hang took the start of USB past the hardware watchdog, at every boot.
+
 diff --git a/include/circle/usb/usbhiddevice.h b/include/circle/usb/usbhiddevice.h
-index f475abc..e27cff0 100644
+index f475abc671..e27cff082f 100644
 --- a/include/circle/usb/usbhiddevice.h
 +++ b/include/circle/usb/usbhiddevice.h
 @@ -34,7 +34,9 @@ public:
@@ -14,7 +24,7 @@ index f475abc..e27cff0 100644
  	void SetGone (void) override	{ m_bGone = TRUE; }	// MiniDexed
  
 diff --git a/include/circle/usb/usbhostcontroller.h b/include/circle/usb/usbhostcontroller.h
-index 36eaed9..74f1752 100644
+index 36eaed9924..74f175233a 100644
 --- a/include/circle/usb/usbhostcontroller.h
 +++ b/include/circle/usb/usbhostcontroller.h
 @@ -75,9 +75,19 @@ public:
@@ -47,7 +57,7 @@ index 36eaed9..74f1752 100644
  	CSpinLock m_SpinLock;
  
 diff --git a/include/circle/usb/usbmidihost.h b/include/circle/usb/usbmidihost.h
-index e614168..a619586 100644
+index e6141680b1..a619586e38 100644
 --- a/include/circle/usb/usbmidihost.h
 +++ b/include/circle/usb/usbmidihost.h
 @@ -61,6 +61,7 @@ private:
@@ -59,7 +69,7 @@ index e614168..a619586 100644
  	TKernelTimerHandle m_hTimer;
  
 diff --git a/include/circle/usb/usbrequest.h b/include/circle/usb/usbrequest.h
-index 648c676..5ff87ee 100644
+index 648c676a0d..5ff87eea53 100644
 --- a/include/circle/usb/usbrequest.h
 +++ b/include/circle/usb/usbrequest.h
 @@ -25,6 +25,13 @@
@@ -77,7 +87,7 @@ index 648c676..5ff87ee 100644
  
  typedef void TURBCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
 diff --git a/include/circle/usb/usbstandardhub.h b/include/circle/usb/usbstandardhub.h
-index 30e1509..66ca3ec 100644
+index 30e15092bb..66ca3ec86b 100644
 --- a/include/circle/usb/usbstandardhub.h
 +++ b/include/circle/usb/usbstandardhub.h
 @@ -52,6 +52,9 @@ public:
@@ -91,7 +101,7 @@ index 30e1509..66ca3ec 100644
  	void DeleteDeviceAt (unsigned nPortIndex);	// MiniDexed
  	void OverCurrentAt (unsigned nPortIndex);
 diff --git a/include/circle/usb/xhcirootport.h b/include/circle/usb/xhcirootport.h
-index bbc65d6..fd34785 100644
+index bbc65d6c75..fd3478597e 100644
 --- a/include/circle/usb/xhcirootport.h
 +++ b/include/circle/usb/xhcirootport.h
 @@ -39,6 +39,9 @@ public:
@@ -113,7 +123,7 @@ index bbc65d6..fd34785 100644
  
  	CSpinLock	 m_SpinLock;
 diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
-index 8126483..29db7ca 100644
+index 8126483770..29db7ca645 100644
 --- a/lib/usb/dwhcidevice.cpp
 +++ b/lib/usb/dwhcidevice.cpp
 @@ -216,9 +216,21 @@ void CDWHCIDevice::ReScanDevices (void)
@@ -140,7 +150,7 @@ index 8126483..29db7ca 100644
  		}
  		else
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index 30ba99c..6ee325e 100644
+index 30ba99c6be..6ee325ef9b 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -24,6 +24,7 @@
@@ -179,7 +189,7 @@ index 30ba99c..6ee325e 100644
  		if (Product.GetLength () > 0)
  		{
 diff --git a/lib/usb/usbgamepad.cpp b/lib/usb/usbgamepad.cpp
-index 5244c99..d7390e5 100644
+index 5244c99079..d7390e5e90 100644
 --- a/lib/usb/usbgamepad.cpp
 +++ b/lib/usb/usbgamepad.cpp
 @@ -56,7 +56,7 @@ CUSBGamePadDevice::~CUSBGamePadDevice (void)
@@ -192,7 +202,7 @@ index 5244c99..d7390e5 100644
  		CLogger::Get ()->Write (FromUSBPad, LogError, "Cannot configure HID device");
  
 diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
-index dd8cc05..13713f7 100644
+index dd8cc05e28..13713f7fb0 100644
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
 @@ -59,7 +59,7 @@ CUSBHIDDevice::~CUSBHIDDevice (void)
@@ -218,7 +228,7 @@ index dd8cc05..13713f7 100644
  		m_pReportBuffer = new u8[m_nMaxReportSize];
  	}
 diff --git a/lib/usb/usbhostcontroller.cpp b/lib/usb/usbhostcontroller.cpp
-index a6343e9..203ea32 100644
+index a6343e9cb1..203ea324a8 100644
 --- a/lib/usb/usbhostcontroller.cpp
 +++ b/lib/usb/usbhostcontroller.cpp
 @@ -21,6 +21,7 @@
@@ -322,7 +332,7 @@ index a6343e9..203ea32 100644
  {
  	return m_bPlugAndPlay;
 diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
-index a5dcb9d..535333d 100644
+index a5dcb9df3a..535333d8eb 100644
 --- a/lib/usb/usbmidihost.cpp
 +++ b/lib/usb/usbmidihost.cpp
 @@ -41,6 +41,7 @@ CUSBMIDIHostDevice::CUSBMIDIHostDevice (CUSBFunction *pFunction)
@@ -366,7 +376,7 @@ index a5dcb9d..535333d 100644
  
  	unsigned nStartTicks = CTimer::Get ()->GetTicks ();
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index ed3d88f..aaaf0a2 100644
+index ed3d88f39b..aaaf0a2c8a 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
 @@ -339,15 +339,56 @@ boolean CUSBStandardHub::EnumeratePorts (void)
@@ -550,7 +560,7 @@ index ed3d88f..aaaf0a2 100644
  
  			if (m_pStatus[nPort]->wPortStatus & PORT_CONNECTION__MASK)
 diff --git a/lib/usb/xhciroothub.cpp b/lib/usb/xhciroothub.cpp
-index 780a58f..6578db9 100644
+index 780a58fdd5..6578db99fd 100644
 --- a/lib/usb/xhciroothub.cpp
 +++ b/lib/usb/xhciroothub.cpp
 @@ -71,6 +71,14 @@ boolean CXHCIRootHub::Initialize (void)
@@ -569,7 +579,7 @@ index 780a58f..6578db9 100644
  }
  
 diff --git a/lib/usb/xhcirootport.cpp b/lib/usb/xhcirootport.cpp
-index cd18d12..ef34873 100644
+index cd18d1245e..ef348736f5 100644
 --- a/lib/usb/xhcirootport.cpp
 +++ b/lib/usb/xhcirootport.cpp
 @@ -30,6 +30,7 @@ CXHCIRootPort::CXHCIRootPort (u8 uchPortID, CXHCIDevice *pXHCIDevice)
@@ -659,7 +669,7 @@ index cd18d12..ef34873 100644
  
  boolean CXHCIRootPort::RemoveDevice (void)
 diff --git a/lib/usb/xhciusbdevice.cpp b/lib/usb/xhciusbdevice.cpp
-index d61c56d..f77c9cf 100644
+index d61c56d93a..f77c9cf16f 100644
 --- a/lib/usb/xhciusbdevice.cpp
 +++ b/lib/usb/xhciusbdevice.cpp
 @@ -142,6 +142,8 @@ boolean CXHCIUSBDevice::Initialize (void)

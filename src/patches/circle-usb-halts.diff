@@ -1,5 +1,17 @@
+circle-usb-halts: what a USB device could still halt the Pi with
+
+What still halted. A key down as a PC keyboard goes; two tasks on one endpoint 0 (the second waits;
+`CXHCIEndpoint::Recover` gives way, else the wait looks like a device that does not answer); a third
+transfer on an endpoint that takes none (refused); endpoint 0 among a function's, a configuration of
+no length, a pad's fields over 32 bits or of none; the 17th request that waits, and intervals over
+0.5 s, on a Pi 1 to 3; a request refused is freed; no retry timer for a device that is going; the
+event of a command ring that stopped is no command's.
+
+Why: each was a halt, or memory lost to one, that a device can bring about (`tests/host/xhci`
+`plug-test.cpp`).
+
 diff --git a/include/circle/usb/xhci.h b/include/circle/usb/xhci.h
-index b5770c0..847aca1 100644
+index b5770c0bb7..847aca12ba 100644
 --- a/include/circle/usb/xhci.h
 +++ b/include/circle/usb/xhci.h
 @@ -335,6 +335,7 @@ PACKED;
@@ -11,7 +23,7 @@ index b5770c0..847aca1 100644
  // Link TRB
  #define XHCI_LINK_TRB_CONTROL_TC				(1 << 1)
 diff --git a/include/circle/usb/xhciendpoint.h b/include/circle/usb/xhciendpoint.h
-index 86b6fdd..4478a59 100644
+index 86b6fdde72..4478a59ffc 100644
 --- a/include/circle/usb/xhciendpoint.h
 +++ b/include/circle/usb/xhciendpoint.h
 @@ -61,6 +61,7 @@ public:
@@ -23,7 +35,7 @@ index 86b6fdd..4478a59 100644
  #ifndef NDEBUG
  	void DumpStatus (void);
 diff --git a/include/circle/usb/xhciusbdevice.h b/include/circle/usb/xhciusbdevice.h
-index 4140a58..1bb8e31 100644
+index 4140a58ad7..1bb8e3130d 100644
 --- a/include/circle/usb/xhciusbdevice.h
 +++ b/include/circle/usb/xhciusbdevice.h
 @@ -48,6 +48,10 @@ public:
@@ -38,7 +50,7 @@ index 4140a58..1bb8e31 100644
  	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID);
  
 diff --git a/lib/input/keyboardbehaviour.cpp b/lib/input/keyboardbehaviour.cpp
-index 23c2f82..aec23da 100644
+index 23c2f82f7b..aec23da571 100644
 --- a/lib/input/keyboardbehaviour.cpp
 +++ b/lib/input/keyboardbehaviour.cpp
 @@ -39,6 +39,13 @@ CKeyboardBehaviour::CKeyboardBehaviour (void)
@@ -56,7 +68,7 @@ index 23c2f82..aec23da 100644
  	m_pSelectConsoleHandler = 0;
  	m_pShutdownHandler = 0;
 diff --git a/lib/usb/dwhcidevice.cpp b/lib/usb/dwhcidevice.cpp
-index b28f16d..8126483 100644
+index b28f16d678..8126483770 100644
 --- a/lib/usb/dwhcidevice.cpp
 +++ b/lib/usb/dwhcidevice.cpp
 @@ -140,12 +140,13 @@ boolean CDWHCIDevice::Initialize (boolean bScanDevices)
@@ -80,7 +92,7 @@ index b28f16d..8126483 100644
  	PeripheralEntry ();
  
 diff --git a/lib/usb/usbconfigparser.cpp b/lib/usb/usbconfigparser.cpp
-index f4ee2e6..5a6b043 100644
+index f4ee2e6151..5a6b043432 100644
 --- a/lib/usb/usbconfigparser.cpp
 +++ b/lib/usb/usbconfigparser.cpp
 @@ -127,6 +127,14 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
@@ -99,7 +111,7 @@ index f4ee2e6..5a6b043 100644
  		pCurrentPosition = pDescEnd;
  	}
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
-index 72a6bcc..30ba99c 100644
+index 72a6bcc5f6..30ba99c6be 100644
 --- a/lib/usb/usbdevice.cpp
 +++ b/lib/usb/usbdevice.cpp
 @@ -319,6 +319,7 @@ boolean CUSBDevice::Initialize (void)
@@ -111,7 +123,7 @@ index 72a6bcc..30ba99c 100644
  	{
  		LogWrite (LogError, "Invalid configuration descriptor");
 diff --git a/lib/usb/usbendpoint.cpp b/lib/usb/usbendpoint.cpp
-index 88d7575..b125a0a 100644
+index 88d757538f..b125a0af53 100644
 --- a/lib/usb/usbendpoint.cpp
 +++ b/lib/usb/usbendpoint.cpp
 @@ -94,9 +94,9 @@ CUSBEndpoint::CUSBEndpoint (CUSBDevice *pDevice, const TUSBEndpointDescriptor *p
@@ -128,7 +140,7 @@ index 88d7575..b125a0a 100644
  
  			unsigned nValue = 1 << (ucInterval - 1);
 diff --git a/lib/usb/usbgamepadps4.cpp b/lib/usb/usbgamepadps4.cpp
-index 04b8924..e3e0dfe 100644
+index 04b8924d59..e3e0dfe6fb 100644
 --- a/lib/usb/usbgamepadps4.cpp
 +++ b/lib/usb/usbgamepadps4.cpp
 @@ -198,7 +198,8 @@ boolean CUSBGamePadPS4Device::Configure (void)
@@ -151,7 +163,7 @@ index 04b8924..e3e0dfe 100644
  	if (pReport->btn.triangle)
  		m_State.buttons |= GamePadButtonTriangle;
 diff --git a/lib/usb/usbgamepadstandard.cpp b/lib/usb/usbgamepadstandard.cpp
-index 7b1aa7f..d705d6a 100644
+index 7b1aa7f4ff..d705d6aee3 100644
 --- a/lib/usb/usbgamepadstandard.cpp
 +++ b/lib/usb/usbgamepadstandard.cpp
 @@ -130,7 +130,11 @@ boolean CUSBGamePadStandardDevice::Configure (void)
@@ -222,7 +234,7 @@ index 7b1aa7f..d705d6a 100644
  
  s32 CUSBGamePadStandardDevice::BitGetSigned (const void *buffer, u32 offset, u32 length)
 diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
-index 206a326..dd8cc05 100644
+index 206a326e2a..dd8cc05e28 100644
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
 @@ -176,7 +176,15 @@ boolean CUSBHIDDevice::SendToEndpointOutAsync (const void *pBuffer, unsigned nBu
@@ -269,7 +281,7 @@ index 206a326..dd8cc05 100644
  		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
  	}
 diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
-index 9a55139..a5dcb9d 100644
+index 9a55139ad3..a5dcb9df3a 100644
 --- a/lib/usb/usbmidihost.cpp
 +++ b/lib/usb/usbmidihost.cpp
 @@ -237,7 +237,14 @@ boolean CUSBMIDIHostDevice::StartRequest (void)
@@ -289,7 +301,7 @@ index 9a55139..a5dcb9d 100644
  
  void CUSBMIDIHostDevice::CompletionRoutine (CUSBRequest *pURB)
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index b6fc583..ed3d88f 100644
+index b6fc583743..ed3d88f39b 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
 @@ -559,7 +559,14 @@ boolean CUSBStandardHub::StartStatusChangeRequest (void)
@@ -321,7 +333,7 @@ index b6fc583..ed3d88f 100644
  
  void CUSBStandardHub::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
 diff --git a/lib/usb/xhcicommandmanager.cpp b/lib/usb/xhcicommandmanager.cpp
-index 51a2732..1d11163 100644
+index 51a2732973..1d1116331d 100644
 --- a/lib/usb/xhcicommandmanager.cpp
 +++ b/lib/usb/xhcicommandmanager.cpp
 @@ -287,6 +287,13 @@ void CXHCICommandManager::CommandCompleted (TXHCITRB *pCommandTRB, u8 uchComplet
@@ -339,7 +351,7 @@ index 51a2732..1d11163 100644
  	    || m_pCurrentCommandTRB != pCommandTRB)
  	{
 diff --git a/lib/usb/xhciendpoint.cpp b/lib/usb/xhciendpoint.cpp
-index 2f3bdf2..85abb50 100644
+index 2f3bdf2963..85abb50aff 100644
 --- a/lib/usb/xhciendpoint.cpp
 +++ b/lib/usb/xhciendpoint.cpp
 @@ -243,6 +243,15 @@ boolean CXHCIEndpoint::Transfer (CUSBRequest *pURB, unsigned nTimeoutMs)

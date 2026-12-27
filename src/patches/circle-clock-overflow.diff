@@ -1,5 +1,11 @@
+circle-clock-overflow: the microsecond clock without a 64-bit overflow
+
+The microsecond clock from the counter without a 64-bit overflow.
+
+Why: the clock jumped back to 0 after 95 hours at the Pi 4's 54 MHz.
+
 diff --git a/lib/timer.cpp b/lib/timer.cpp
-index b678339..b8d5910 100644
+index b678339377..b8d59109c7 100644
 --- a/lib/timer.cpp
 +++ b/lib/timer.cpp
 @@ -234,7 +234,9 @@ unsigned CTimer::GetClockTicks (void)

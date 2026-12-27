@@ -1,5 +1,15 @@
+circle-emmc-retry: a card transfer that failed is tried again from a clean state, and has an end
+
+Between the tries of a card transfer the lines are reset and the card stopped; at most 2 s for the
+card to get ready; 50 MHz only if the card says it switched; a card reset that failed half way is
+made again at the next access.
+
+Why: one CRC error of a transfer of several blocks failed all three tries; a card reset only in part
+was taken for ready, and took nothing until the Pi restarted; a card that died held the Pi for ever;
+one that refused high speed was clocked at 50 MHz.
+
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
-index c96266f..69bba35 100644
+index c96266f491..69bba35a27 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
 @@ -1708,8 +1708,16 @@ int CEMMCDevice::CardReset (void)

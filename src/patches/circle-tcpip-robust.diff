@@ -1,5 +1,42 @@
+circle-tcpip-robust: the TCP/IP stack against damaged packets and vanished peers
+
+Why: a client that connected and went, or one odd packet, halted the Pi; five halts in a few minutes
+end in a safe boot without a network.
+
+Bug hunt of 24 December 2026 (ME-1, ME-5, net, CONC, PATCHES, LONGRUN-6). Circle's stack
+asserts on much that comes from outside, and an assert is a halt.
+
+- Packets: an IP datagram with nothing in it (`nmap -sO`), a TCP option of length 0
+  (an endless loop), a TCP header past the packet's end, a frame of an odd size from the
+  Ethernet drivers: dropped. At most 200 frames a round, so a flood leaves the other
+  tasks their turn.
+- A connection that is over takes no more packets (one that only listened has no
+  foreign address: comparing it asserted). It is deleted a round later, once the tasks
+  that wait for it have run: they read freed memory.
+- Handles hold a count besides the place in the list. One kept after its connection had
+  gone was the next one's: FTP and telnet closed each other's connections and listeners.
+- `CSocket::Accept` looks at its listeners every 2 ms and takes a connection once its
+  handshake is done; `AcceptWithTimeout` gives up after a time. The SYN|ACK is sent again
+  (3 times), then the connection is freed: a client that vanished there kept 67 KB for ever.
+- Sending: a FIN sent again has its own number (the peer never saw the end); the count
+  of retransmissions is of losses in a row; the time-out is no longer backed off once
+  something got through; a shut window is asked again, so its owner's death or a lost
+  update does not hold the connection for ever.
+- `CSocket::Connect` gives up after 10 s. `TStatus::bPeerClosed`: the peer has gone.
+- ARP: a time-out's handle is forgotten once it has run (a late answer cancelled
+  whichever timer had its memory, such as the Lua watchdog's: CONC-1); a host's new MAC
+  address is taken; more than 20 absent hosts do not assert.
+- DHCP: asked again when the link comes back (it may be another network), the old
+  address kept until there is an answer; a server that names no router or DNS server is
+  taken. Listeners go on with the new address.
+- UDP: 500 datagrams at most wait for a reader; an ICMP error costs a socket with many
+  peers nothing.
+- Syslog does not take the panic handler: ours halts the other cores and shows why.
+
+Checked by: `tests/host/tcpip` (each of these fails without the patch).
+
 diff --git a/include/circle/net/dhcpclient.h b/include/circle/net/dhcpclient.h
-index 6bbd148..0490716 100644
+index 6bbd148916..0490716fb5 100644
 --- a/include/circle/net/dhcpclient.h
 +++ b/include/circle/net/dhcpclient.h
 @@ -77,6 +77,7 @@ private:
@@ -11,7 +48,7 @@ index 6bbd148..0490716 100644
  
  	u32 m_nOwnIPAddress;		// own IP address to be used
 diff --git a/include/circle/net/igmphandler.h b/include/circle/net/igmphandler.h
-index d9712de..79813e0 100644
+index d9712de2f3..79813e09ab 100644
 --- a/include/circle/net/igmphandler.h
 +++ b/include/circle/net/igmphandler.h
 @@ -58,6 +58,7 @@ private:
@@ -23,7 +60,7 @@ index d9712de..79813e0 100644
  	unsigned m_nV1RouterTimer;			// 0 if not heard
  
 diff --git a/include/circle/net/netconnection.h b/include/circle/net/netconnection.h
-index 2811f69..c26879c 100644
+index 2811f6983a..c26879cafa 100644
 --- a/include/circle/net/netconnection.h
 +++ b/include/circle/net/netconnection.h
 @@ -71,9 +71,16 @@ public:
@@ -63,7 +100,7 @@ index 2811f69..c26879c 100644
  
  #endif
 diff --git a/include/circle/net/netqueue.h b/include/circle/net/netqueue.h
-index 0a123e6..9cccf80 100644
+index 0a123e66e4..9cccf80eff 100644
 --- a/include/circle/net/netqueue.h
 +++ b/include/circle/net/netqueue.h
 @@ -32,17 +32,19 @@ public:
@@ -88,7 +125,7 @@ index 0a123e6..9cccf80 100644
  	CSpinLock m_SpinLock;
  };
 diff --git a/include/circle/net/retranstimeoutcalc.h b/include/circle/net/retranstimeoutcalc.h
-index c209ee1..9174756 100644
+index c209ee1cdf..917475611e 100644
 --- a/include/circle/net/retranstimeoutcalc.h
 +++ b/include/circle/net/retranstimeoutcalc.h
 @@ -46,6 +46,7 @@ private:
@@ -100,7 +137,7 @@ index c209ee1..9174756 100644
  
  	boolean m_bFirstMeasurement;
 diff --git a/include/circle/net/socket.h b/include/circle/net/socket.h
-index 4f1813b..35b0194 100644
+index 4f1813b12e..35b019482e 100644
 --- a/include/circle/net/socket.h
 +++ b/include/circle/net/socket.h
 @@ -63,6 +63,11 @@ public:
@@ -124,7 +161,7 @@ index 4f1813b..35b0194 100644
  };
  
 diff --git a/include/circle/net/tcpconnection.h b/include/circle/net/tcpconnection.h
-index 2cee9e3..a12add2 100644
+index 2cee9e3a02..a12add2a1e 100644
 --- a/include/circle/net/tcpconnection.h
 +++ b/include/circle/net/tcpconnection.h
 @@ -93,6 +93,7 @@ public:
@@ -136,7 +173,7 @@ index 2cee9e3..a12add2 100644
  	void Process (void);
  	
 diff --git a/include/circle/net/transportlayer.h b/include/circle/net/transportlayer.h
-index e74f541..5f6aa33 100644
+index e74f54116e..5f6aa332ca 100644
 --- a/include/circle/net/transportlayer.h
 +++ b/include/circle/net/transportlayer.h
 @@ -73,6 +73,8 @@ public:
@@ -166,7 +203,7 @@ index e74f541..5f6aa33 100644
  	CTCPRejector m_TCPRejector;
  };
 diff --git a/lib/bcm54213.cpp b/lib/bcm54213.cpp
-index 19b03a5..dc5fc42 100644
+index 19b03a5795..dc5fc42fe0 100644
 --- a/lib/bcm54213.cpp
 +++ b/lib/bcm54213.cpp
 @@ -857,8 +857,13 @@ boolean CBcm54213Device::ReceiveFrame (void *pBuffer, unsigned *pResultLength)
@@ -186,7 +223,7 @@ index 19b03a5..dc5fc42 100644
  
  		*pResultLength = nLength;
 diff --git a/lib/macb.cpp b/lib/macb.cpp
-index df2513a..ef6d867 100644
+index df2513a435..ef6d8676c6 100644
 --- a/lib/macb.cpp
 +++ b/lib/macb.cpp
 @@ -1023,9 +1023,6 @@ boolean CMACBDevice::IsSendFrameAdvisable (void)
@@ -200,7 +237,7 @@ index df2513a..ef6d867 100644
  	if (++m_tx_head == MACB_TX_RING_SIZE)
  	{
 diff --git a/lib/net/arphandler.cpp b/lib/net/arphandler.cpp
-index 20cea29..53da2a1 100644
+index 20cea29310..53da2a1675 100644
 --- a/lib/net/arphandler.cpp
 +++ b/lib/net/arphandler.cpp
 @@ -108,14 +108,27 @@ void CARPHandler::Process (void)
@@ -304,7 +341,7 @@ index 20cea29..53da2a1 100644
  	{
  		pThis->m_Entry[nEntry].State = ARPStateRetryRequest;
 diff --git a/lib/net/dhcpclient.cpp b/lib/net/dhcpclient.cpp
-index cad2177..310b5d8 100644
+index cad2177629..310b5d8d6a 100644
 --- a/lib/net/dhcpclient.cpp
 +++ b/lib/net/dhcpclient.cpp
 @@ -151,12 +151,19 @@ void CDHCPClient::Run (void)
@@ -394,7 +431,7 @@ index cad2177..310b5d8 100644
  		CLogger::Get ()->Write (FromDHCPClient, LogWarning,
  					"Not on same network with router (%x %x %x)",
 diff --git a/lib/net/icmphandler.cpp b/lib/net/icmphandler.cpp
-index 91ee0a0..f9d20e2 100644
+index 91ee0a0eb0..f9d20e28de 100644
 --- a/lib/net/icmphandler.cpp
 +++ b/lib/net/icmphandler.cpp
 @@ -208,8 +208,12 @@ void CICMPHandler::DestinationUnreachable (unsigned nCode, const void *pReturned
@@ -413,7 +450,7 @@ index 91ee0a0..f9d20e2 100644
  		(TICMPDataDatagramHeader *) ((u8 *) pIPHeader + nIPHeaderLength);
  
 diff --git a/lib/net/igmphandler.cpp b/lib/net/igmphandler.cpp
-index 3cf0b22..252d9ee 100644
+index 3cf0b221b5..252d9ee7b8 100644
 --- a/lib/net/igmphandler.cpp
 +++ b/lib/net/igmphandler.cpp
 @@ -49,6 +49,7 @@ CIGMPHandler::CIGMPHandler (CNetConfig *pNetConfig, CNetworkLayer *pNetworkLayer
@@ -454,7 +491,7 @@ index 3cf0b22..252d9ee 100644
  	unsigned nLength;
  	void *pParam;
 diff --git a/lib/net/linklayer.cpp b/lib/net/linklayer.cpp
-index c80e85a..ecc9a3c 100644
+index c80e85a568..ecc9a3c1d2 100644
 --- a/lib/net/linklayer.cpp
 +++ b/lib/net/linklayer.cpp
 @@ -298,7 +298,14 @@ boolean CLinkLayer::JoinLocalGroup (const CIPAddress &rGroupAddress)
@@ -488,7 +525,7 @@ index c80e85a..ecc9a3c 100644
  	}
  
 diff --git a/lib/net/netdevlayer.cpp b/lib/net/netdevlayer.cpp
-index 575b1a9..a90f33b 100644
+index 575b1a9b19..a90f33b808 100644
 --- a/lib/net/netdevlayer.cpp
 +++ b/lib/net/netdevlayer.cpp
 @@ -27,6 +27,12 @@
@@ -542,7 +579,7 @@ index 575b1a9..a90f33b 100644
 +	return m_pDevice != 0 && m_pDevice->SetMulticastFilter (Groups);
  }
 diff --git a/lib/net/netqueue.cpp b/lib/net/netqueue.cpp
-index aec3ce9..e48d53f 100644
+index aec3ce9499..e48d53f206 100644
 --- a/lib/net/netqueue.cpp
 +++ b/lib/net/netqueue.cpp
 @@ -34,6 +34,7 @@ struct TNetQueueEntry
@@ -590,7 +627,7 @@ index aec3ce9..e48d53f 100644
  		if (ppParam != 0)
  		{
 diff --git a/lib/net/networklayer.cpp b/lib/net/networklayer.cpp
-index 8a95473..9ee1b53 100644
+index 8a95473719..9ee1b5319a 100644
 --- a/lib/net/networklayer.cpp
 +++ b/lib/net/networklayer.cpp
 @@ -124,7 +124,8 @@ void CNetworkLayer::Process (void)
@@ -604,7 +641,7 @@ index 8a95473..9ee1b53 100644
  			continue;
  		}
 diff --git a/lib/net/retranstimeoutcalc.cpp b/lib/net/retranstimeoutcalc.cpp
-index fca557b..722acbc 100644
+index fca557b12b..722acbc789 100644
 --- a/lib/net/retranstimeoutcalc.cpp
 +++ b/lib/net/retranstimeoutcalc.cpp
 @@ -43,6 +43,7 @@ static const char FromRTO[] = "tcprto";
@@ -647,7 +684,7 @@ index fca557b..722acbc 100644
  #ifdef RTO_DEBUG
  	CLogger::Get ()->Write (FromRTO, LogDebug, "New RTO is %u (srtt %u, rttvar %u)",
 diff --git a/lib/net/routecache.cpp b/lib/net/routecache.cpp
-index 724affc..75857ce 100644
+index 724affc246..75857cef37 100644
 --- a/lib/net/routecache.cpp
 +++ b/lib/net/routecache.cpp
 @@ -71,6 +71,11 @@ void CRouteCache::AddRoute (const u8 *pDestIP, const u8 *pGatewayIP)
@@ -663,7 +700,7 @@ index 724affc..75857ce 100644
  		assert (pDestEntry != 0);
  
 diff --git a/lib/net/socket.cpp b/lib/net/socket.cpp
-index 1194b0a..140ac26 100644
+index 1194b0a29d..140ac26434 100644
 --- a/lib/net/socket.cpp
 +++ b/lib/net/socket.cpp
 @@ -20,6 +20,8 @@
@@ -809,7 +846,7 @@ index 1194b0a..140ac26 100644
  	assert (m_pTransportLayer != 0);
  
 diff --git a/lib/net/syslogdaemon.cpp b/lib/net/syslogdaemon.cpp
-index 98ea5da..b22e3c6 100644
+index 98ea5da321..b22e3c6f19 100644
 --- a/lib/net/syslogdaemon.cpp
 +++ b/lib/net/syslogdaemon.cpp
 @@ -109,7 +109,8 @@ void CSysLogDaemon::Run (void)
@@ -823,7 +860,7 @@ index 98ea5da..b22e3c6 100644
  	while (1)
  	{
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index 540181e..bbe0040 100644
+index 540181e6dc..bbe004042c 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
 @@ -58,6 +58,9 @@
@@ -1303,7 +1340,7 @@ index 540181e..bbe0040 100644
  
  #endif
 diff --git a/lib/net/tcprejector.cpp b/lib/net/tcprejector.cpp
-index 5a51148..b667a1d 100644
+index 5a51148f3b..b667a1dd72 100644
 --- a/lib/net/tcprejector.cpp
 +++ b/lib/net/tcprejector.cpp
 @@ -104,6 +104,11 @@ int CTCPRejector::PacketReceived (const void *pPacket, unsigned nLength,
@@ -1319,7 +1356,7 @@ index 5a51148..b667a1d 100644
  
  	// Current Segment Variables
 diff --git a/lib/net/transportlayer.cpp b/lib/net/transportlayer.cpp
-index 3d3936f..ce0a7c2 100644
+index 3d3936f805..ce0a7c2ff0 100644
 --- a/lib/net/transportlayer.cpp
 +++ b/lib/net/transportlayer.cpp
 @@ -34,6 +34,7 @@ CTransportLayer::CTransportLayer (CNetConfig *pNetConfig, CNetworkLayer *pNetwor
@@ -1721,7 +1758,7 @@ index 3d3936f..ce0a7c2 100644
  
  void CTransportLayer::ListConnections (CDevice *pTarget)
 diff --git a/lib/net/udpconnection.cpp b/lib/net/udpconnection.cpp
-index a9193e2..a13e23f 100644
+index a9193e28b7..a13e23f5f4 100644
 --- a/lib/net/udpconnection.cpp
 +++ b/lib/net/udpconnection.cpp
 @@ -34,6 +34,10 @@ struct TUDPHeader
@@ -1805,7 +1842,7 @@ index a9193e2..a13e23f 100644
  	if (!m_bOpen)
  	{
 diff --git a/lib/usb/lan7800.cpp b/lib/usb/lan7800.cpp
-index 1525086..f0238bf 100644
+index 15250864b3..f0238bf6fe 100644
 --- a/lib/usb/lan7800.cpp
 +++ b/lib/usb/lan7800.cpp
 @@ -469,9 +469,8 @@ boolean CLAN7800Device::ReceiveFrame (void *pBuffer, unsigned *pResultLength)
@@ -1821,7 +1858,7 @@ index 1525086..f0238bf 100644
  		return FALSE;
  	}
 diff --git a/lib/usb/smsc951x.cpp b/lib/usb/smsc951x.cpp
-index 7dd6ac4..77b7afb 100644
+index 7dd6ac485d..77b7afb82f 100644
 --- a/lib/usb/smsc951x.cpp
 +++ b/lib/usb/smsc951x.cpp
 @@ -298,9 +298,8 @@ boolean CSMSC951xDevice::ReceiveFrame (void *pBuffer, unsigned *pResultLength)

@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Host test of the network: Circle's TCP/IP stack with our patches
-# (circle-tcp-*.diff, circle-tcpip-robust.diff), and our FTP server, telnet
+# (circle-tcp*.diff), and our FTP server, telnet
 # console and RTP-MIDI on top of it, against a simulated host that sends
 # Ethernet frames, under the address sanitizer: damaged packets, clients that
 # vanish, reset or are killed at any moment, lost packets, hosts that do not
@@ -16,11 +16,8 @@
 need_circle
 
 # Circle as the build has it
-mkdir "$OUT/circle" "$OUT/inc" "$OUT/inc/circle" "$OUT/inc/circle/sched" "$OUT/inc/circle/net" "$OUT/inc/fatfs" "$OUT/o"
-git -C "$CIRCLE" archive HEAD include lib addon | tar x -C "$OUT/circle"
-for p in "$SRC"/patches/circle-*.diff; do
-	(cd "$OUT/circle" && git apply "$p") || { echo "FAILED: $p does not apply"; exit 1; }
-done
+mkdir "$OUT/inc" "$OUT/inc/circle" "$OUT/inc/circle/sched" "$OUT/inc/circle/net" "$OUT/inc/fatfs" "$OUT/o"
+"$PATCHES" copy circle "$OUT/circle" include lib addon
 for h in circle/{types,string,util,timer,logger,device,spinlock,synchronize,sysconfig,bcmrandom,bcm54213,macb,alloc}.h \
 	 circle/sched/{task,scheduler}.h circle/net/phytask.h fatfs/ff.h luaapi.h luaengine.h bootmode.h; do
 	echo '#include "circle-host.h"' > "$OUT/inc/$h"

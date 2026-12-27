@@ -1,6 +1,15 @@
+circle-task-canary: a task that ran its stack out is found at the next switch
+
+A canary in the last bytes of each task's stack, checked at each task switch.
+
+Why: a task that ran its stack out wrote over what is below it and failed somewhere else later; now
+a panic names it.
+
+diff --git a/include/circle/sched/task.h b/include/circle/sched/task.h
+index e3d78f091d..6a1470d8da 100644
 --- a/include/circle/sched/task.h
 +++ b/include/circle/sched/task.h
-@@ -100,8 +100,14 @@
+@@ -100,8 +100,14 @@ private:
  
  	friend class CScheduler;
  
@@ -15,9 +24,31 @@
  
  	static void TaskEntry (void *pParam);
  
+diff --git a/lib/sched/scheduler.cpp b/lib/sched/scheduler.cpp
+index 0ec8eab09b..412bc47d6f 100644
+--- a/lib/sched/scheduler.cpp
++++ b/lib/sched/scheduler.cpp
+@@ -73,6 +73,15 @@ void CScheduler::Yield (void)
+ 		return;
+ 	}
+ 	
++	// MiniDexed: a task that ran its stack out has written over what is
++	// below it (another's stack, the heap): stopped here, as a panic that
++	// names it, not left to fail somewhere else later (G2)
++	if (!m_pCurrent->IsStackIntact ())
++	{
++		CLogger::Get ()->Write (FromScheduler, LogPanic, "Task %s ran out of stack",
++					m_pCurrent->GetName ());
++	}
++
+ 	TTaskRegisters *pOldRegs = m_pCurrent->GetRegs ();
+ 	m_pCurrent = pNext;
+ 	TTaskRegisters *pNewRegs = m_pCurrent->GetRegs ();
+diff --git a/lib/sched/task.cpp b/lib/sched/task.cpp
+index e9f9c0f468..bf57ebcb18 100644
 --- a/lib/sched/task.cpp
 +++ b/lib/sched/task.cpp
-@@ -45,6 +45,13 @@
+@@ -45,6 +45,13 @@ CTask::CTask (unsigned nStackSize, boolean bCreateSuspended)
  		m_pStack = new u8[m_nStackSize];
  		assert (m_pStack != 0);
  
@@ -31,7 +62,7 @@
  		InitializeRegs ();
  	}
  
-@@ -53,6 +60,22 @@
+@@ -53,6 +60,22 @@ CTask::CTask (unsigned nStackSize, boolean bCreateSuspended)
  	CScheduler::Get ()->AddTask (this);
  }
  
@@ -54,21 +85,3 @@
  CTask::~CTask (void)
  {
  	assert (m_State == TaskStateTerminated);
---- a/lib/sched/scheduler.cpp
-+++ b/lib/sched/scheduler.cpp
-@@ -67,6 +67,15 @@
- 		return;
- 	}
- 	
-+	// MiniDexed: a task that ran its stack out has written over what is
-+	// below it (another's stack, the heap): stopped here, as a panic that
-+	// names it, not left to fail somewhere else later (G2)
-+	if (!m_pCurrent->IsStackIntact ())
-+	{
-+		CLogger::Get ()->Write (FromScheduler, LogPanic, "Task %s ran out of stack",
-+					m_pCurrent->GetName ());
-+	}
-+
- 	TTaskRegisters *pOldRegs = m_pCurrent->GetRegs ();
- 	m_pCurrent = pNext;
- 	TTaskRegisters *pNewRegs = m_pCurrent->GetRegs ();

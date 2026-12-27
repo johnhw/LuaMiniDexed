@@ -1,4 +1,4 @@
-// The xHCI endpoint and command code (Circle's, with circle-usb-xerrors.diff)
+// The xHCI endpoint and command code (Circle's, with circle-usb-errors.diff)
 // against a controller made up here, that does what the xHCI specification says
 // of the transfer and command rings, the states of an endpoint (4.8.3: an error
 // halts it, and it does nothing more until it is reset) and the data toggles.

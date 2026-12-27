@@ -18,12 +18,7 @@ need_circle
 
 Lib="lib/usb lib/input lib/fs lib/device.cpp lib/devicenameservice.cpp lib/macaddress.cpp
 	lib/netdevice.cpp lib/numberpool.cpp lib/ptrlist.cpp lib/string.cpp"
-git -C "$CIRCLE" archive HEAD include $Lib | tar x -C "$OUT"
-git -C "$OUT" init -q
-for p in "$REPO"/src/patches/circle-usb-*.diff "$REPO"/src/patches/circle-string-compare.diff; do
-	git -C "$OUT" apply --include='lib/usb/*' --include='lib/input/*' --include='lib/netdevice.cpp' \
-		--include='lib/string.cpp' --include='include/circle/*' "$p"
-done
+"$PATCHES" copy circle "$OUT" include $Lib
 U=$OUT/lib/usb
 g++ -g -O1 -std=c++17 -w -fpermissive -fsanitize=address,undefined -D__circle__ -DRASPPI=4 -DAARCH=64 -DUSE_XHCI_INTERNAL \
 	-I"$HERE/inc" -I"$OUT/include" -o "$OUT/xhci-test" "$HERE/xhci-test.cpp" \

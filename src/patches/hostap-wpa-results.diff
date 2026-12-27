@@ -1,5 +1,11 @@
+hostap-wpa-results: a scan has room for 512 networks
+
+512 networks a scan, each once (it was 128 results, and one network makes several).
+
+Why: with very many networks around, what came after the 128th was not seen, at any scan.
+
 diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
-index b7869582c..fe50ee098 100644
+index b7869582cd..fe50ee0985 100644
 --- a/src/drivers/driver_circle.cpp
 +++ b/src/drivers/driver_circle.cpp
 @@ -387,7 +387,37 @@ static int chanspec2freq (u16 chanspec)

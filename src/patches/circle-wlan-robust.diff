@@ -1,5 +1,28 @@
+circle-wlan-robust: the Wi-Fi driver's waits have a limit, and its errors an end
+
+Why: a chip that did not answer held up the main loop, or halted the Pi while it played.
+
+- A command waits 2.5 s for the chip's answer (and 3 s and 1 s for the driver's locks), then
+  fails; a join, 20 s. The main loop sends commands too (the mDNS group).
+  The locks give way once before they are taken, as Circle's do: the net task then sends
+  what waits. The last message of the WPA key handshake must go before the command that
+  sets the keys, or Wi-Fi never connects (seen on the Pi 4, 24 December 2026).
+- The reader task catches its errors (three SDIO errors in a row halted the Pi) and tries
+  again, after 1 s, then less and less often; after 5 the link is said to be down. The
+  packet lock is let go of on every path.
+- Each task has its own error stack: the net task and the main loop shared one, and an
+  error in one jumped into the other.
+- A driver whose start failed (no firmware file) is shut down without a command, which
+  nothing would answer. Command numbers past 32767 are compared as they are sent.
+- 500 frames at most wait for a chip that takes none (the oldest go: the newest may be the
+  key handshake's); scan results and frames bigger than
+  a buffer are dropped.
+
+Checked by: the Pi 4 connecting (WPA2); the errors by reading only: there is no Wi-Fi in
+QEMU or on the host.
+
 diff --git a/addon/wlan/bcm4343.cpp b/addon/wlan/bcm4343.cpp
-index 1432685..eedc48b 100644
+index 1432685c16..eedc48bc10 100644
 --- a/addon/wlan/bcm4343.cpp
 +++ b/addon/wlan/bcm4343.cpp
 @@ -118,6 +118,15 @@ boolean CBcm4343Device::SendFrame (const void *pBuffer, unsigned nLength)
@@ -49,7 +72,7 @@ index 1432685..eedc48b 100644
  
  void CBcm4343Device::OpenNetEventHandler (ether_event_type_t Type,
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 276dbad..1cf5261 100644
+index 6ca7652ff7..524f39dc02 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
 @@ -200,6 +200,7 @@ struct Ctlr {
@@ -310,7 +333,7 @@ index 276dbad..1cf5261 100644
  	wlsetvar(ctl, "join", params, chan? sizeof params : sizeof params - 4);
  	ctl->status = Connecting;
  	switch(waitjoin(ctl)){
-@@ -2599,7 +2674,11 @@ etherbcmshutdown(Ether*edev)
+@@ -2598,7 +2673,11 @@ etherbcmshutdown(Ether*edev)
  
  	ctlr = edev->ctlr;
  	qlock(&ctlr->alock);
@@ -324,7 +347,7 @@ index 276dbad..1cf5261 100644
  
  	sdioreset();
 diff --git a/addon/wlan/p9proc.cpp b/addon/wlan/p9proc.cpp
-index 8373507..817061d 100644
+index 8373507909..817061d5ca 100644
 --- a/addon/wlan/p9proc.cpp
 +++ b/addon/wlan/p9proc.cpp
 @@ -212,7 +212,12 @@ struct error_stack_t *get_error_stack (void)

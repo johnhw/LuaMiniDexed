@@ -1,5 +1,11 @@
+circle-usb-robust: USB descriptors are checked before use
+
+USB descriptors checked before use (sizes, counts, strings).
+
+Why: a device with a bad descriptor halted the Pi or overran the stack.
+
 diff --git a/lib/usb/usbdevicefactory.cpp b/lib/usb/usbdevicefactory.cpp
-index 75210581..ea3a4a15 100644
+index 7521058128..ea3a4a153f 100644
 --- a/lib/usb/usbdevicefactory.cpp
 +++ b/lib/usb/usbdevicefactory.cpp
 @@ -251,7 +251,15 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
@@ -32,7 +38,7 @@ index 75210581..ea3a4a15 100644
  
  		switch (ucItem & 0x03)
 diff --git a/lib/usb/usbgamepadstandard.cpp b/lib/usb/usbgamepadstandard.cpp
-index 6ca60f90..7b1aa7f4 100644
+index 6ca60f90b5..7b1aa7f4ff 100644
 --- a/lib/usb/usbgamepadstandard.cpp
 +++ b/lib/usb/usbgamepadstandard.cpp
 @@ -167,6 +167,12 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
@@ -80,7 +86,7 @@ index 6ca60f90..7b1aa7f4 100644
  				}
  			}
 diff --git a/lib/usb/usbmidihost.cpp b/lib/usb/usbmidihost.cpp
-index 75f7e542..6f8b94a3 100644
+index 75f7e5422e..6f8b94a3a4 100644
 --- a/lib/usb/usbmidihost.cpp
 +++ b/lib/usb/usbmidihost.cpp
 @@ -135,6 +135,12 @@ boolean CUSBMIDIHostDevice::Configure (void)
@@ -97,7 +103,7 @@ index 75f7e542..6f8b94a3 100644
  			assert (m_pPacketBuffer == 0);
  			m_pPacketBuffer = new u8[m_usBufferSize];
 diff --git a/lib/usb/usbmouse.cpp b/lib/usb/usbmouse.cpp
-index 040d60f6..afc007f1 100644
+index 040d60f64b..afc007f10d 100644
 --- a/lib/usb/usbmouse.cpp
 +++ b/lib/usb/usbmouse.cpp
 @@ -240,6 +240,12 @@ void CUSBMouseDevice::DecodeReport (void)
@@ -160,7 +166,7 @@ index 040d60f6..afc007f1 100644
  			}
  			break;
 diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
-index c8a78d87..82ef1ac5 100644
+index c8a78d8758..82ef1ac5b9 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
 @@ -310,8 +310,10 @@ boolean CUSBStandardHub::EnumeratePorts (void)
@@ -259,7 +265,7 @@ index c8a78d87..82ef1ac5 100644
  							nPort+1);
  			}
 diff --git a/lib/usb/usbstring.cpp b/lib/usb/usbstring.cpp
-index 54e9bd47..d58cea34 100644
+index 54e9bd471c..d58cea342a 100644
 --- a/lib/usb/usbstring.cpp
 +++ b/lib/usb/usbstring.cpp
 @@ -84,7 +84,7 @@ boolean CUSBString::GetFromDescriptor (u8 ucID, u16 usLanguageID)

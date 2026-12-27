@@ -1,5 +1,12 @@
+stdlib-newlib-O2: newlib is built with -O2
+
+Newlib built with `-O2 -ffp-contract=off`.
+
+Why: circle-stdlib's `configure` gave newlib no `-O`, so libc and libm were built unoptimised
+(`expf` about 150 cycles); no fused multiply-adds, so libm's results are the same bit for bit.
+
 diff --git a/configure b/configure
-index 78c0e87..291ec48 100755
+index 78c0e87e8b..291ec48f34 100755
 --- a/configure
 +++ b/configure
 @@ -202,7 +202,7 @@ if [ $DEBUG -eq 1 ]

@@ -11,7 +11,9 @@
 #   need_cores NAME...   cores/cores.h for a build with these synth cores, in OUT, which goes
 #                 before SRC among g++'s -I
 #   need_circle   the same for Circle, whose committed files a test reads
-#                 (its working tree is not touched)
+#                 (its working tree is not touched), with
+#   "$PATCHES" copy circle DIR PATH...    those files and folders of it as we build them, in DIR; or
+#   "$PATCHES" upstream circle ...        as they are without our diffs (tools/patches.sh)
 
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -19,6 +21,7 @@ REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SRC=$REPO/src
 DEXED=$REPO/src/cores/dexed/synth_dexed
 CIRCLE=$REPO/circle-stdlib/libs/circle
+PATCHES=$REPO/tools/patches.sh
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 HostFlags=(-O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hostinc" -I"$SRC/audio/dsp/compat" -I"$DEXED")

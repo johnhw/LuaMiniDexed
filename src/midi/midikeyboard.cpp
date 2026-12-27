@@ -69,7 +69,7 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 	ProcessSensing ();
 
 	// An IN endpoint halted by an error (a STALL): reset here, a task's work,
-	// not in Circle's interrupt (circle-usb-robust3.diff). Else the device's
+	// not in Circle's interrupt (circle-usb-errors.diff). Else the device's
 	// input stays dead until it is plugged in again (DEV-D6).
 	CUSBMIDIDevice *pDevice = m_pMIDIDevice;
 	if (pDevice != 0)

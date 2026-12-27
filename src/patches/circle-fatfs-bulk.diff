@@ -1,3 +1,14 @@
+circle-fatfs-bulk: FatFs has fast seek, f_expand and exFAT
+
+FatFs's fast seek (`FF_USE_FASTSEEK`), `f_expand` (`FF_USE_EXPAND`) and exFAT (`FF_FS_EXFAT`: USB
+drives of 64 GB and more).
+
+Why: recordings are written a run of clusters at a time straight to the card
+(`support/bulkfile.cpp`): `f_write` stops each write at a cluster's end, 0.4 MB/s on a card with
+512-byte clusters against 12-15 (`notes/recording.md`, step 1).
+
+diff --git a/addon/fatfs/ffconf.h b/addon/fatfs/ffconf.h
+index bd65f4c29a..136b84a30f 100644
 --- a/addon/fatfs/ffconf.h
 +++ b/addon/fatfs/ffconf.h
 @@ -34,11 +34,15 @@

@@ -10,7 +10,8 @@ Each script's header says how to use it.
 | [`sync-to-build-clone.sh`](sync-to-build-clone.sh) | this working tree into a build clone on a Linux filesystem |
 | [`submod.sh`](submod.sh) | the submodules, at the commits MiniDexed is built with |
 | [`build.sh`](build.sh) | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |
-| [`circle-build.sh`](circle-build.sh) | circle-stdlib's options and patches; sourced by [`build.sh`](build.sh), [`qemu/build.sh`](../qemu/build.sh) and [`submod.sh`](submod.sh) |
+| [`patches.sh`](patches.sh) | our diffs to Circle, hostap and circle-stdlib: put on, taken out as commits to work on, and written back ([`upstream_patches.md`](../notes/upstream_patches.md#how-they-are-applied)) |
+| [`circle-build.sh`](circle-build.sh) | circle-stdlib's options, its build and its stamp; sourced by [`build.sh`](build.sh), [`qemu/build.sh`](../qemu/build.sh) and [`submod.sh`](submod.sh) |
 | [`clone-built.sh`](clone-built.sh) | a built clone copied in seconds, with nothing built again: one for each agent, or for a suite |
 | [`slot.sh`](slot.sh) | runs a command when one of a few places is free: builds and QEMU of several agents on one computer |
 | [`build-hw-all.sh`](build-hw-all.sh) | the kernels for every Pi model, or one |

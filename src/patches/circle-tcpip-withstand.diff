@@ -1,5 +1,24 @@
+circle-tcpip-withstand: a SYN that comes twice, a reader that stopped, a move while the lease is renewed
+
+Why: a connection reset, a MIDI message not sent, 64 KB kept for good, no address for hours.
+
+Bug hunt of 26 December 2026.
+
+- A packet goes to the connections first, then to those that listen. A SYN repeated by the network went to a
+  listener with a lower place in the list than the connection it had made; the listener then answered for the client,
+  with a reset.
+- `CUDPConnection::Send` and `SendTo` send, whatever became of the datagram before: "port unreachable" was given back
+  by the next send, which then sent nothing (a note off, say). `Receive` still tells it.
+- A connection closed by its owner does not wait without end for a shut window: a telnet client that was stopped (Ctrl-Z)
+  kept one for good.
+- DHCP sees the link come back also while it renews: it slept for half of the time left, hours, and a Pi taken to
+  another network had no address there.
+
+Checked by: `tests/host/tcpip` (`repeated-syn`, `unreachable`, `unreading`, `dhcp-moved`: each fails
+without the patch), and 12 rounds of its random clients.
+
 diff --git a/include/circle/net/dhcpclient.h b/include/circle/net/dhcpclient.h
-index c69e74d4..7e355cd3 100644
+index c69e74d462..7e355cd353 100644
 --- a/include/circle/net/dhcpclient.h
 +++ b/include/circle/net/dhcpclient.h
 @@ -33,7 +33,8 @@ enum TDHCPStatus
@@ -22,7 +41,7 @@ index c69e74d4..7e355cd3 100644
  
  	// send DISCOVER or REQUEST and wait for reply
 diff --git a/lib/net/dhcpclient.cpp b/lib/net/dhcpclient.cpp
-index 494caef7..b0f16236 100644
+index 494caef75e..b0f1623643 100644
 --- a/lib/net/dhcpclient.cpp
 +++ b/lib/net/dhcpclient.cpp
 @@ -155,6 +155,7 @@ void CDHCPClient::Run (void)
@@ -103,7 +122,7 @@ index 494caef7..b0f16236 100644
  
  	if (!bReceiveOK)
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index bbe00404..34fa62b6 100644
+index bbe004042c..34fa62b687 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
 @@ -1292,10 +1292,14 @@ int CTCPConnection::PacketReceived (const void	*pPacket,
@@ -124,7 +143,7 @@ index bbe00404..34fa62b6 100644
  						else if (m_nSND_WND == 0)
  						{
 diff --git a/lib/net/transportlayer.cpp b/lib/net/transportlayer.cpp
-index ce0a7c2f..852ce51c 100644
+index ce0a7c2ff0..852ce51c0a 100644
 --- a/lib/net/transportlayer.cpp
 +++ b/lib/net/transportlayer.cpp
 @@ -96,22 +96,23 @@ void CTransportLayer::Process (void)
@@ -163,7 +182,7 @@ index ce0a7c2f..852ce51c 100644
  			// send RESET on not consumed TCP segment
  			m_TCPRejector.PacketReceived (Buffer, nResultLength,
 diff --git a/lib/net/udpconnection.cpp b/lib/net/udpconnection.cpp
-index a13e23f5..5fdf1461 100644
+index a13e23f5f4..5fdf146111 100644
 --- a/lib/net/udpconnection.cpp
 +++ b/lib/net/udpconnection.cpp
 @@ -121,13 +121,9 @@ int CUDPConnection::Close (void)

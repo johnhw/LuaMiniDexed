@@ -1,76 +1,15 @@
---- a/include/circle/usb/usbhiddevice.h
-+++ b/include/circle/usb/usbhiddevice.h
-@@ -24,6 +24,7 @@
- #include <circle/usb/usbendpoint.h>
- #include <circle/usb/usbrequest.h>
- #include <circle/usb/usbhostcontroller.h>
-+#include <circle/timer.h>
- #include <circle/types.h>
- 
- class CUSBHIDDevice : public CUSBFunction
-@@ -43,6 +44,10 @@
- 	virtual void ReportHandler (const u8 *pReport,
- 				    unsigned nReportSize) = 0;		// pReport is 0 on failure
- 
-+	// MiniDexed: is called after a transfer error: what is held down is let
-+	// go of (by default by a report of zeros: a keyboard's with no key down)
-+	virtual void ReleaseAll (void);
-+
- 	// cannot be called from ReportHandler() context
- 	boolean SendToEndpointOut (const void *pBuffer, unsigned nBufSize,
- 				   unsigned nTimeoutMs = USB_TIMEOUT_NONE);
-@@ -59,6 +64,9 @@
- 
- 	static void SendCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
- 
-+	// MiniDexed: after a transfer error, the request again a little later
-+	static void RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext);
-+
- private:
- 	unsigned m_nMaxReportSize;
- 
-@@ -66,6 +74,8 @@
- 	CUSBEndpoint *m_pEndpointOut;		// interrupt out EP (optional)
- 
- 	u8 *m_pReportBuffer;
-+
-+	TKernelTimerHandle m_hRetryTimer;	// MiniDexed
- };
- 
- #endif
---- a/include/circle/usb/usbstandardhub.h
-+++ b/include/circle/usb/usbstandardhub.h
-@@ -27,6 +27,7 @@
- #include <circle/usb/usbdevice.h>
- #include <circle/usb/usbhostcontroller.h>
- #include <circle/numberpool.h>
-+#include <circle/timer.h>
- #include <circle/types.h>
- 
- class CUSBStandardHub : public CUSBFunction
-@@ -56,6 +57,9 @@
- 	void HandlePortStatusChange (void);
- 	friend class CUSBHostController;
- 
-+	// MiniDexed: after a transfer error, the status request again later
-+	static void RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext);
-+
- private:
- 	TUSBHubDescriptor *m_pHubDesc;
- 
-@@ -74,6 +78,9 @@
- 
- 	unsigned m_nDeviceNumber;
- 	static CNumberPool s_DeviceNumberPool;
-+
-+	TKernelTimerHandle m_hRetryTimer;		// MiniDexed
-+	u8 m_nRepowered[USB_HUB_MAX_PORTS];		// after an over-current
- };
- 
- #endif
+circle-usb-retry: a HID device's and a hub's request is made again after an error
+
+A HID device's and a hub's request made again after a transfer error; what the device held let go of
+meanwhile (a keyboard's keys, a pad's buttons: its sticks stay).
+
+Why: one error left a keyboard or a hub dead until replugged (DEV-D4, D5).
+
+diff --git a/include/circle/usb/usbgamepad.h b/include/circle/usb/usbgamepad.h
+index 8d4b88eb10..6d8ddc2e5a 100644
 --- a/include/circle/usb/usbgamepad.h
 +++ b/include/circle/usb/usbgamepad.h
-@@ -211,6 +211,10 @@
+@@ -211,6 +211,10 @@ private:
  	/// \note Overwrite this if you have to do additional checks on received reports!
  	virtual void ReportHandler (const u8 *pReport, unsigned nReportSize);
  
@@ -81,9 +20,102 @@
  	/// \param pReportBuffer Pointer to report packet received via the USB status reporting endpoint
  	/// \note Updates the m_State member variable
  	/// \note m_usReportSize member has to be set here or in Configure() of the subclass.
+diff --git a/include/circle/usb/usbhiddevice.h b/include/circle/usb/usbhiddevice.h
+index 403c9e74d9..e42fa0bb5d 100644
+--- a/include/circle/usb/usbhiddevice.h
++++ b/include/circle/usb/usbhiddevice.h
+@@ -24,6 +24,7 @@
+ #include <circle/usb/usbendpoint.h>
+ #include <circle/usb/usbrequest.h>
+ #include <circle/usb/usbhostcontroller.h>
++#include <circle/timer.h>
+ #include <circle/types.h>
+ 
+ class CUSBHIDDevice : public CUSBFunction
+@@ -43,6 +44,10 @@ protected:
+ 	virtual void ReportHandler (const u8 *pReport,
+ 				    unsigned nReportSize) = 0;		// pReport is 0 on failure
+ 
++	// MiniDexed: is called after a transfer error: what is held down is let
++	// go of (by default by a report of zeros: a keyboard's with no key down)
++	virtual void ReleaseAll (void);
++
+ 	// cannot be called from ReportHandler() context
+ 	boolean SendToEndpointOut (const void *pBuffer, unsigned nBufSize,
+ 				   unsigned nTimeoutMs = USB_TIMEOUT_NONE);
+@@ -59,6 +64,9 @@ private:
+ 
+ 	static void SendCompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
+ 
++	// MiniDexed: after a transfer error, the request again a little later
++	static void RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext);
++
+ private:
+ 	unsigned m_nMaxReportSize;
+ 
+@@ -66,6 +74,8 @@ private:
+ 	CUSBEndpoint *m_pEndpointOut;		// interrupt out EP (optional)
+ 
+ 	u8 *m_pReportBuffer;
++
++	TKernelTimerHandle m_hRetryTimer;	// MiniDexed
+ };
+ 
+ #endif
+diff --git a/include/circle/usb/usbstandardhub.h b/include/circle/usb/usbstandardhub.h
+index 33a0733748..fb180b639c 100644
+--- a/include/circle/usb/usbstandardhub.h
++++ b/include/circle/usb/usbstandardhub.h
+@@ -27,6 +27,7 @@
+ #include <circle/usb/usbdevice.h>
+ #include <circle/usb/usbhostcontroller.h>
+ #include <circle/numberpool.h>
++#include <circle/timer.h>
+ #include <circle/types.h>
+ 
+ class CUSBStandardHub : public CUSBFunction
+@@ -56,6 +57,9 @@ private:
+ 	void HandlePortStatusChange (void);
+ 	friend class CUSBHostController;
+ 
++	// MiniDexed: after a transfer error, the status request again later
++	static void RetryStub (TKernelTimerHandle hTimer, void *pParam, void *pContext);
++
+ private:
+ 	TUSBHubDescriptor *m_pHubDesc;
+ 
+@@ -74,6 +78,9 @@ private:
+ 
+ 	unsigned m_nDeviceNumber;
+ 	static CNumberPool s_DeviceNumberPool;
++
++	TKernelTimerHandle m_hRetryTimer;		// MiniDexed
++	u8 m_nRepowered[USB_HUB_MAX_PORTS];		// after an over-current
+ };
+ 
+ #endif
+diff --git a/lib/usb/usbgamepad.cpp b/lib/usb/usbgamepad.cpp
+index f423357f3f..5244c99079 100644
+--- a/lib/usb/usbgamepad.cpp
++++ b/lib/usb/usbgamepad.cpp
+@@ -96,3 +96,12 @@ void CUSBGamePadDevice::ReportHandler (const u8 *pReport, unsigned nReportSize)
+ 		(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
+ 	}
+ }
++
++void CUSBGamePadDevice::ReleaseAll (void)
++{
++	m_State.buttons = 0;
++	if (m_pStatusHandler != 0)
++	{
++		(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
++	}
++}
+diff --git a/lib/usb/usbhiddevice.cpp b/lib/usb/usbhiddevice.cpp
+index 7ca87b11a6..4b2641b08e 100644
 --- a/lib/usb/usbhiddevice.cpp
 +++ b/lib/usb/usbhiddevice.cpp
-@@ -30,7 +30,8 @@
+@@ -30,7 +30,8 @@ CUSBHIDDevice::CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize)
  	m_nMaxReportSize (nMaxReportSize),
  	m_pReportEndpoint (0),
  	m_pEndpointOut (0),
@@ -93,7 +125,7 @@
  {
  	if (m_nMaxReportSize > 0)
  	{
-@@ -41,6 +42,12 @@
+@@ -41,6 +42,12 @@ CUSBHIDDevice::CUSBHIDDevice (CUSBFunction *pFunction, unsigned nMaxReportSize)
  
  CUSBHIDDevice::~CUSBHIDDevice (void)
  {
@@ -106,7 +138,7 @@
  	delete [] m_pReportBuffer;
  	m_pReportBuffer = 0;
  
-@@ -228,6 +235,18 @@
+@@ -228,6 +235,18 @@ void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
  			if (pURB->GetUSBError () != USBErrorFrameOverrun)
  			{
  				bRestart = FALSE;
@@ -125,12 +157,10 @@
  			}
  		}
  	}
-@@ -239,6 +258,27 @@
- 	{
- 		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
+@@ -241,6 +260,27 @@ void CUSBHIDDevice::CompletionRoutine (CUSBRequest *pURB)
  	}
-+}
-+
+ }
+ 
 +void CUSBHIDDevice::ReleaseAll (void)
 +{
 +	if (m_pReportBuffer != 0 && m_nMaxReportSize > 0)
@@ -150,12 +180,16 @@
 +	{
 +		CLogger::Get ()->Write (FromUSBHID, LogError, "Cannot restart request");
 +	}
- }
- 
++}
++
  void CUSBHIDDevice::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
+ {
+ 	CUSBHIDDevice *pThis = (CUSBHIDDevice *) pContext;
+diff --git a/lib/usb/usbstandardhub.cpp b/lib/usb/usbstandardhub.cpp
+index 82ef1ac5b9..333a4e7548 100644
 --- a/lib/usb/usbstandardhub.cpp
 +++ b/lib/usb/usbstandardhub.cpp
-@@ -44,17 +44,25 @@
+@@ -44,17 +44,25 @@ CUSBStandardHub::CUSBStandardHub (CUSBFunction *pFunction)
  	, m_pHubInfo (0)
  #endif
  	, m_nDeviceNumber (0)		// not assigned
@@ -181,7 +215,7 @@
  	if (m_nDeviceNumber != 0)
  	{
  		CDeviceNameService::Get ()->RemoveDevice (DevicePrefix, m_nDeviceNumber, FALSE);
-@@ -514,11 +522,29 @@
+@@ -514,11 +522,29 @@ void CUSBStandardHub::CompletionRoutine (CUSBRequest *pURB)
  		{
  			StartStatusChangeRequest ();
  		}
@@ -211,7 +245,7 @@
  void CUSBStandardHub::CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext)
  {
  	CUSBStandardHub *pThis = (CUSBStandardHub *) pContext;
-@@ -589,6 +615,21 @@
+@@ -589,6 +615,21 @@ void CUSBStandardHub::HandlePortStatusChange (void)
  			GetHost ()->ControlMessage (GetEndpoint0 (),
  				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
  				CLEAR_FEATURE, C_PORT_OVER_CURRENT, nPort+1, 0, 0);
@@ -233,18 +267,3 @@
  		}
  
  		if (usChangeStatus & C_PORT_ENABLE__MASK)
---- a/lib/usb/usbgamepad.cpp
-+++ b/lib/usb/usbgamepad.cpp
-@@ -96,3 +96,12 @@
- 		(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
- 	}
- }
-+
-+void CUSBGamePadDevice::ReleaseAll (void)
-+{
-+	m_State.buttons = 0;
-+	if (m_pStatusHandler != 0)
-+	{
-+		(*m_pStatusHandler) (m_nDeviceNumber-1, &m_State);
-+	}
-+}

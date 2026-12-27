@@ -21,16 +21,11 @@ all: $(O)/hostkernel
 CIRCLE := $(OUT)/circle
 LUAJIT := $(OUT)/luajit
 export GIT_CEILING_DIRECTORIES := $(OUT)
-CirclePatches := $(sort $(wildcard patches/circle-*.diff))
-HostapPatches := $(sort $(wildcard patches/hostap-*.diff))
-$(CIRCLE)/.done: $(CirclePatches) $(HostapPatches) $(HERE)/Makefile
+$(CIRCLE)/.done: $(wildcard patches/*) ../tools/patches.sh $(HERE)/Makefile
 	@echo "  COPY  Circle, patched"
-	@rm -rf $(CIRCLE) && mkdir -p $(CIRCLE)
-	@git -C ../circle-stdlib/libs/circle archive HEAD include lib addon | tar -x -C $(CIRCLE)
-	@cd $(CIRCLE) && for p in $(abspath $(CirclePatches)); do git apply $$p || exit 1; done
-	@mkdir -p $(CIRCLE)/addon/wlan/hostap
-	@git -C ../circle-stdlib/libs/circle/addon/wlan/hostap archive HEAD wpa_supplicant src | tar -x -C $(CIRCLE)/addon/wlan/hostap
-	@cd $(CIRCLE)/addon/wlan/hostap && for p in $(abspath $(HostapPatches)); do git apply $$p || exit 1; done
+	@rm -rf $(CIRCLE)
+	@../tools/patches.sh copy circle $(CIRCLE) include lib addon
+	@../tools/patches.sh copy hostap $(CIRCLE)/addon/wlan/hostap wpa_supplicant src
 	@sed -i 's/asm volatile ("mrs %0, mpidr_el1".*/nMPIDR = 0;/' $(CIRCLE)/include/circle/multicore.h
 	@touch $@
 $(LUAJIT)/src/libluajit.a: patches/luajit-baremetal.diff $(HERE)/Makefile

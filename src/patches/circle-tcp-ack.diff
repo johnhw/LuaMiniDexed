@@ -1,5 +1,17 @@
+circle-tcp-ack: an ACK of 1 byte of data is counted
+
+What: in the Established state, Circle took any ACK of exactly one byte to be the
+ACK of its SYN, and did not count it as data. Now it does so only for an ACK that really
+covers the SYN (`m_nSND_UNA == m_nISS`).
+
+Why: a download whose last segment was 1 byte never finished: over FTP, files of 1
+or 1461 bytes. This is a plain bug in Circle.
+
+Checked by: FTP round trips of 0 to 1,000,003 bytes on a Pi 4, including 1459–1462,
+2920 and 2921, all identical.
+
 diff --git a/lib/net/tcpconnection.cpp b/lib/net/tcpconnection.cpp
-index 539530e1..bff54a31 100644
+index 539530e10e..bff54a31c9 100644
 --- a/lib/net/tcpconnection.cpp
 +++ b/lib/net/tcpconnection.cpp
 @@ -1127,6 +1127,7 @@ int CTCPConnection::PacketReceived (const void	*pPacket,

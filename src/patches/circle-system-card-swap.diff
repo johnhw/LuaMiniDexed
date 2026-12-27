@@ -1,3 +1,18 @@
+circle-system-card-swap: a card written to on a PC and put back is mounted again
+
+What: after an access to the SD card failed, `disk_status` compares the sectors in the cache with
+the card, once (up to 1024, a quarter of a second). If one differs, FatFs mounts the volume again.
+
+Why: MiniDexed runs from RAM, so pulling the card to copy files onto it seems to work. The card's
+driver takes it back at the second access, and FatFs went on with the folders and the FAT as they were
+before the PC: the next save wrote them over the new ones. Of 100 made-up swaps 93 lost files.
+The first access after the card is back fails (a save says so: save again). An error that was no
+swap changes nothing.
+
+Checked by: `tests/host/fatfs` (`card-test.cpp`; the PC is another process). Not yet with a real card.
+
+diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
+index fd651010ef..7f221e6c1a 100644
 --- a/addon/fatfs/diskio.cpp
 +++ b/addon/fatfs/diskio.cpp
 @@ -97,6 +97,18 @@ static void cache_store (BYTE pdrv, LBA_t sector, const BYTE *pData)

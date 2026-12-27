@@ -1,5 +1,14 @@
+circle-usb-gadget: the Pi as a USB MIDI device takes a bus reset and an early message
+
+The Pi as a USB MIDI device (`usb.gadget`): a bus reset, another configuration and a message before
+the main loop's next pass are taken; what the computer does not read in 0.2 s is dropped, with one
+line in the log.
+
+Why: each of the first three halted the Pi; a program that opened the port later got 2049 old
+messages at once (`tests/host/gadget`).
+
 diff --git a/include/circle/usb/gadget/usbmidigadgetendpoint.h b/include/circle/usb/gadget/usbmidigadgetendpoint.h
-index 73c4674..d7d0ae9 100644
+index 73c4674961..d7d0ae9b31 100644
 --- a/include/circle/usb/gadget/usbmidigadgetendpoint.h
 +++ b/include/circle/usb/gadget/usbmidigadgetendpoint.h
 @@ -58,6 +58,11 @@ private:
@@ -15,7 +24,7 @@ index 73c4674..d7d0ae9 100644
  	u8 *m_pQueue;
  	volatile unsigned m_nInPtr;
 diff --git a/lib/usb/gadget/dwusbgadget.cpp b/lib/usb/gadget/dwusbgadget.cpp
-index f9e9065..24be0d5 100644
+index f9e9065177..24be0d55a5 100644
 --- a/lib/usb/gadget/dwusbgadget.cpp
 +++ b/lib/usb/gadget/dwusbgadget.cpp
 @@ -139,6 +139,7 @@ boolean CDWUSBGadget::UpdatePlugAndPlay (void)
@@ -37,7 +46,7 @@ index f9e9065..24be0d5 100644
  			}
  		}
 diff --git a/lib/usb/gadget/dwusbgadgetendpoint.cpp b/lib/usb/gadget/dwusbgadgetendpoint.cpp
-index 1e7a69b..e545de5 100644
+index 1e7a69b7c7..e545de57ee 100644
 --- a/lib/usb/gadget/dwusbgadgetendpoint.cpp
 +++ b/lib/usb/gadget/dwusbgadgetendpoint.cpp
 @@ -385,7 +385,10 @@ void CDWUSBGadgetEndpoint::HandleOutInterrupt (void)
@@ -65,7 +74,7 @@ index 1e7a69b..e545de5 100644
  }
  
 diff --git a/lib/usb/gadget/usbmidigadget.cpp b/lib/usb/gadget/usbmidigadget.cpp
-index 479e1e9..10c5c1a 100644
+index 479e1e9955..10c5c1aaa4 100644
 --- a/lib/usb/gadget/usbmidigadget.cpp
 +++ b/lib/usb/gadget/usbmidigadget.cpp
 @@ -239,7 +239,11 @@ void CUSBMIDIGadget::AddEndpoints (void)
@@ -82,7 +91,7 @@ index 479e1e9..10c5c1a 100644
  	assert (m_pInterface);
  
 diff --git a/lib/usb/gadget/usbmidigadgetendpoint.cpp b/lib/usb/gadget/usbmidigadgetendpoint.cpp
-index f3a1771..64a9506 100644
+index f3a17711de..64a9506224 100644
 --- a/lib/usb/gadget/usbmidigadgetendpoint.cpp
 +++ b/lib/usb/gadget/usbmidigadgetendpoint.cpp
 @@ -22,11 +22,15 @@

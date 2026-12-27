@@ -1,5 +1,13 @@
+circle-sector-ahead: a card read in order is read eight sectors at a time
+
+A card read in order (a folder, a file) reads eight sectors at once into the cache.
+
+Why: boot time: eight take three times as long as one. It must sort after `circle-readonly.diff`:
+before it, that patch's write check still applied, with its lines moved, but inside `disk_read`, and
+no card mounted.
+
 diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
-index 6d508112..4770d39a 100644
+index 6d50811275..fd651010ef 100644
 --- a/addon/fatfs/diskio.cpp
 +++ b/addon/fatfs/diskio.cpp
 @@ -97,6 +97,53 @@ static void cache_store (BYTE pdrv, LBA_t sector, const BYTE *pData)

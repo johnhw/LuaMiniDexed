@@ -4,7 +4,8 @@
 #   actions      docs/configuring.md's table (Controls) and actions.lua's,
 #                with those other modules register
 #   modules      src/lua/README.md and src/lua/; the core dexed's README and its lua/
-#   patches      notes/upstream_patches.md's table, and src/patches/*.diff and src/cores/*/patches/*.diff
+#   patches      notes/upstream_patches.md's table, and src/patches/*.diff and src/cores/*/patches/*.diff;
+#                src/patches/series names each diff that tools/patches.sh puts on
 #   notes        notes/README.md's tables and notes/*.md
 #   host tests   tests/README.md's table and tests/host/
 #   READMEs      each folder has a README.md, and each names the files it answers
@@ -63,6 +64,9 @@ compare "core modules" src/cores/dexed/README.md
 ls src/patches/*.diff src/cores/*/patches/*.diff | sed 's|.*/||' > "$T/code"
 grep '^| \[\?`' notes/upstream_patches.md | cut -d'|' -f2 | names | grep '\.diff$' > "$T/doc"
 compare patches notes/upstream_patches.md
+ls src/patches/*.diff | sed 's|.*/||' | grep -v '^luajit-' > "$T/code"
+cp src/patches/series "$T/doc"
+compare "patches in order" src/patches/series
 
 (cd notes && ls ./*.md) | sed 's|^\./||' | grep -vx README.md > "$T/code"
 sed -n '/^## How it is built/,/^## Elsewhere/p' notes/README.md | grep '^| \[\?`' | cut -d'|' -f2 | names > "$T/doc"

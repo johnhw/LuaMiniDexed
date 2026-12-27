@@ -1,6 +1,15 @@
+circle-system-card-wait: CEMMCDevice::IsBusy, a task is in a read or a write of the card
+
+`CEMMCDevice::IsBusy`: a task is in a read or a write of the SD card.
+
+Why: a card pauses for up to 2.5 s in a write: what the main loop does with it, a performance load's
+steps and the boot guard's writes, keeps off it then, or the notes would wait too.
+
+diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
+index 2a84e099fc..40e122d69f 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
-@@ -600,7 +600,10 @@
+@@ -600,7 +600,10 @@ int CEMMCDevice::Read (void *pBuffer, size_t nCount)
  
  	PeripheralEntry ();
  
@@ -12,7 +21,7 @@
  	{
  		PeripheralExit ();
  
-@@ -624,6 +627,7 @@
+@@ -624,6 +627,7 @@ int CEMMCDevice::Read (void *pBuffer, size_t nCount)
  
  volatile boolean CEMMCDevice::s_bReadOnly = FALSE;	// MiniDexed
  volatile unsigned CEMMCDevice::s_nWrites = 0;
@@ -20,7 +29,7 @@
  
  int CEMMCDevice::Write (const void *pBuffer, size_t nCount)
  {
-@@ -646,7 +650,10 @@
+@@ -646,7 +650,10 @@ int CEMMCDevice::Write (const void *pBuffer, size_t nCount)
  
  	PeripheralEntry ();
  
@@ -32,9 +41,11 @@
  	{
  		PeripheralExit ();
  
+diff --git a/addon/SDCard/emmc.h b/addon/SDCard/emmc.h
+index 38a19e108f..3f8685fe3c 100644
 --- a/addon/SDCard/emmc.h
 +++ b/addon/SDCard/emmc.h
-@@ -68,6 +68,8 @@
+@@ -68,6 +68,8 @@ public:
  	// calls it (CBootMode). GetWrites: the blocks written since the boot
  	static void SetReadOnly (boolean bOn)	{ s_bReadOnly = bOn; }
  	static unsigned GetWrites (void)	{ return s_nWrites; }
@@ -43,7 +54,7 @@
  
  	int Read (void *pBuffer, size_t nCount);
  	int Write (const void *pBuffer, size_t nCount);
-@@ -152,6 +154,7 @@
+@@ -152,6 +154,7 @@ private:
  	static boolean s_bHighSpeed;
  	static volatile boolean s_bReadOnly;	// MiniDexed
  	static volatile unsigned s_nWrites;

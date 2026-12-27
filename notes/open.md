@@ -105,7 +105,7 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
   follows a made-up one (97 bpm: Start, the beat, Stop, and back to the internal tempo).
 - **USB drives:** a real stick (FAT32 and exFAT), one plugged in while running or pulled out
   in a save or an FTP upload, an empty card reader, a write to one while the SD card is locked.
-- **USB errors on a Pi 4 or 5** ([`circle-usb-xerrors.diff`](../src/patches/circle-usb-xerrors.diff)). A port's power cut and back works on a
+- **USB errors on a Pi 4 or 5** ([`circle-usb-errors.diff`](../src/patches/circle-usb-errors.diff)). A port's power cut and back works on a
   Pi 4. A halted endpoint (a keyboard with a bad lead) and a transfer or command that hangs have
   met only a made-up controller (host test `xhci`), and a Pi 1 to 3's parts only QEMU.
 - **Errors hard to make:** the SD card's retries ([`circle-emmc-retry.diff`](../src/patches/circle-emmc-retry.diff)), the Pi 5's I2C

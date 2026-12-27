@@ -1,5 +1,14 @@
+circle-spi-rp1: a Pi 5's SPI loses no bytes, and its clock and mode can change
+
+A Pi 5's SPI: never more bytes under way than its receive FIFO has room for; the clock and the mode
+set while the controller is off, else they do not change; an ST7789 that misses a write is no
+assert.
+
+Why: a write of over 64 bytes failed when another task ran in between, and halted the Pi; a
+transfer's own clock did nothing. Tried on a made-up controller only (`tests/host/spi5`).
+
 diff --git a/addon/display/st7789display.cpp b/addon/display/st7789display.cpp
-index 7bd29ca..eaf8f70 100644
+index 7bd29cacc4..eaf8f708fb 100644
 --- a/addon/display/st7789display.cpp
 +++ b/addon/display/st7789display.cpp
 @@ -524,11 +524,8 @@ void CST7789Display::SendByte (u8 uchByte, boolean bIsData)
@@ -28,7 +37,7 @@ index 7bd29ca..eaf8f70 100644
 +	m_pSPIMaster->Write (m_nChipSelect, pData, nLength);	// (MiniDexed: as above)
  }
 diff --git a/lib/spimaster-rp1.cpp b/lib/spimaster-rp1.cpp
-index 9ed8c9e..13f1dd9 100644
+index 9ed8c9ed02..13f1dd91dd 100644
 --- a/lib/spimaster-rp1.cpp
 +++ b/lib/spimaster-rp1.cpp
 @@ -197,6 +197,7 @@ void CSPIMaster::SetClock (unsigned nClockSpeed)

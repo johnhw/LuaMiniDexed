@@ -9,9 +9,7 @@
 . "$(dirname "$0")/../lib.sh"
 need_circle
 
-git -C "$CIRCLE" archive HEAD lib/spimaster-rp1.cpp include/circle/spimaster-rp1.h addon/display | tar x -C "$OUT"
-git -C "$OUT" init -q
-git -C "$OUT" apply "$REPO/src/patches/circle-spi-rp1.diff"
+"$PATCHES" copy circle "$OUT" lib/spimaster-rp1.cpp include/circle/spimaster-rp1.h addon/display
 
 # Stand-ins for the headers it includes
 mkdir -p "$OUT/inc/circle/sched"

@@ -2,11 +2,11 @@
 # tools/submod.sh (bash, at the top of the repository, with set -e and the
 # toolchain on PATH): circle-stdlib with MiniDexed's changes and options. Sets CIRCLE_OPTIONS (every model's); then:
 #
-#   build_circle ARGS...      applies the patches, configures circle-stdlib
+#   build_circle ARGS...      puts our diffs on (tools/patches.sh), configures circle-stdlib
 #                             with ARGS and CIRCLE_OPTIONS, builds it and
 #                             Circle's addons, and keeps the stamp
 #   circle_is_built ARGS...   0 if the last build_circle had these ARGS,
-#                             these options and these patches
+#                             these options and these diffs
 #   circle_forget             the stamp gone: the next build is a whole one
 
 CIRCLE_OPTIONS=(
@@ -35,30 +35,14 @@ CIRCLE_OPTIONS=(
 	-o KERNEL_MAX_SIZE=0x600000
 )
 
-# The patches (src/patches, described in notes/upstream_patches.md): each
-# tree's tracked files are reset, then all applied in order: every change in
-# it is these patches', and a patch changed since a tree had it, or one on
-# top of another, could be neither taken off nor applied
-apply_circle_patches() {
-	local patches=$PWD/src/patches set dir p
-	for set in stdlib:circle-stdlib circle:circle-stdlib/libs/circle \
-		   hostap:circle-stdlib/libs/circle/addon/wlan/hostap; do
-		dir=${set#*:}
-		git -C "$dir" checkout -q -- .
-		for p in "$patches/${set%%:*}"-*.diff; do
-			git -C "$dir" apply "$p"
-		done
-	done
-}
-
 circle_stamp_file() { (cd circle-stdlib && realpath "$(git rev-parse --git-path minidexed-build)"); }
 
 circle_stamp() {
 	{
 		echo "$@" "${CIRCLE_OPTIONS[@]}"
 		git -C circle-stdlib rev-parse HEAD
-		git -C circle-stdlib/libs/circle rev-parse HEAD
-		cat src/patches/{stdlib,circle,hostap}-*.diff
+		git -C circle-stdlib/libs/circle rev-parse HEAD HEAD:addon/wlan/hostap
+		cat src/patches/{series,{stdlib,circle,hostap}-*.diff}
 	} | git hash-object --stdin
 }
 
@@ -71,7 +55,7 @@ circle_forget() { rm -f "$(circle_stamp_file)"; }
 
 build_circle() {
 	circle_forget
-	apply_circle_patches
+	tools/patches.sh apply
 	(cd circle-stdlib && (make mrproper || true) && ./configure "$@" "${CIRCLE_OPTIONS[@]}" && make -j)
 	local addon
 	for addon in display wlan Properties; do

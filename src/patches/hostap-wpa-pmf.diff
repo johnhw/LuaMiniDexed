@@ -1,5 +1,16 @@
+hostap-wpa-pmf: a key for protected management frames is refused, not asserted
+
+Why: `ieee80211w=1` in `wpa_supplicant.conf`, and a router that has them, halted the Pi at each join.
+
+The supplicant hands the driver the key for them (BIP) once a network asks for them, which `ieee80211w=1` in
+`wpa_supplicant.conf` lets it do: a line that WPA3 guides give. The driver asserted, 0.2 s after each join. It has no use for such a
+key, so it refuses it, and the network's own "optional" is taken as the supplicant takes the default `pmf=1` with such a driver: off.
+With `ieee80211w=2` ("always") the network is not joined, and pinsafe says why.
+
+Checked by: `tests/host/wpa`: the supplicant and the driver, as the kernel has them, against a made-up chip and access point.
+
 diff --git a/src/drivers/driver_circle.cpp b/src/drivers/driver_circle.cpp
-index 79906c26a..b7869582c 100644
+index 79906c26a3..b7869582cd 100644
 --- a/src/drivers/driver_circle.cpp
 +++ b/src/drivers/driver_circle.cpp
 @@ -188,6 +188,14 @@ static int wpa_driver_circle_set_key (void *priv, wpa_driver_set_key_params *par
@@ -26,7 +37,7 @@ index 79906c26a..b7869582c 100644
  
  	assert (key_len > 0);
 diff --git a/wpa_supplicant/wpa_supplicant.c b/wpa_supplicant/wpa_supplicant.c
-index 037bfa378..b2ba5d6c1 100644
+index 037bfa3786..b2ba5d6c1a 100644
 --- a/wpa_supplicant/wpa_supplicant.c
 +++ b/wpa_supplicant/wpa_supplicant.c
 @@ -8770,6 +8770,12 @@ int wpas_get_ssid_pmf(struct wpa_supplicant *wpa_s, struct wpa_ssid *ssid)

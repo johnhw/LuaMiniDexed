@@ -1,5 +1,12 @@
+circle-display-failed: CCharDevice::HasFailed, a display on I2C did not take what it was sent
+
+`CCharDevice::HasFailed`: a display on I2C did not take something it was sent.
+
+Why: an OLED whose power went came back switched off, an HD44780 half a byte out, and neither was
+started again; Lua now does (`md_lcd_failed`, `lua/display.lua`).
+
 diff --git a/addon/display/chardevice.cpp b/addon/display/chardevice.cpp
-index bcb03a98..349b6643 100644
+index bcb03a98f9..349b664394 100644
 --- a/addon/display/chardevice.cpp
 +++ b/addon/display/chardevice.cpp
 @@ -38,6 +38,7 @@ CCharDevice::CCharDevice (unsigned nColumns, unsigned nRows)
@@ -11,7 +18,7 @@ index bcb03a98..349b6643 100644
  {
  	assert (m_nColumns <= CHAR_MAX_COLUMNS);
 diff --git a/addon/display/chardevice.h b/addon/display/chardevice.h
-index e77a42df..b4afd744 100644
+index e77a42df3a..b4afd74412 100644
 --- a/addon/display/chardevice.h
 +++ b/addon/display/chardevice.h
 @@ -75,6 +75,14 @@ public:

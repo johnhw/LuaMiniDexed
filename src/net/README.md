@@ -22,7 +22,7 @@ Circle's.
   everything back. Scripts from network MIDI are refused unless a setting allows them.
 - **The local network is trusted, the Internet is not reached.** With `network.local_only` (on) a packet to or from an
   address beyond our subnet is dropped in Circle's IP layer
-  ([`circle-tcpip-subnet.diff`](../../notes/upstream_patches.md#circle-tcpip-subnetdiff-only-our-own-network)), so no service or script checks it again.
+  ([`circle-tcpip-subnet.diff`](../patches/circle-tcpip-subnet.diff)), so no service or script checks it again.
   What a service offers to the local network is its setting's to say, and FTP and telnet stay unencrypted.
 - **Nothing here makes a connection** but FTP in active mode, and that one only back to its client.
   Scripts have UDP and no TCP. The Pi forwards nothing between hosts, and has no IPv6.

@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Host test of circle-ssd1306-changes.diff and circle-ssd1306-sh1106.diff (notes/upstream_patches.md):
+# Host test of circle-ssd1306-changes.diff (notes/upstream_patches.md):
 # Circle's SSD1306 driver as released and as patched, each driven with the
 # same random screen writes at each size (ssd1306-test.cpp). The patched one
 # must leave the simulated display showing the same after every step, with at
@@ -16,15 +16,9 @@
 . "$(dirname "$0")/../lib.sh"
 need_circle
 
-mkdir -p "$OUT/old/addon/display" "$OUT/new/addon/display" "$OUT/whole"
-
-for f in ssd1306device.h ssd1306device.cpp chardevice.h chardevice.cpp font6x8.h; do
-	git -C "$CIRCLE" show "HEAD:addon/display/$f" > "$OUT/old/addon/display/$f"
-	cp "$OUT/old/addon/display/$f" "$OUT/new/addon/display/$f"
-done
-for p in display-failed ssd1306-changes ssd1306-sh1106; do
-	patch -s -p1 -d "$OUT/new" < "$REPO/src/patches/circle-$p.diff"
-done
+mkdir -p "$OUT/whole"
+"$PATCHES" upstream circle "$OUT/old" addon/display
+"$PATCHES" copy circle "$OUT/new" addon/display
 # (Circle's has 2 rows whatever the height: as many as the patched one's here)
 sed -i 's/SSD1306_ROWS)/nHeight \/ 16)/' "$OUT/old/addon/display/ssd1306device.cpp"
 cp -r "$OUT/new/addon" "$OUT/whole/"

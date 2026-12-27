@@ -1,5 +1,12 @@
+hostap-wpa-tries: the supplicant is started up to 5 times
+
+The supplicant is started up to 5 times, a second apart.
+
+Why: it sets the country as it starts: if the chip did not answer that one command, there was no
+Wi-Fi until a reboot.
+
 diff --git a/wpa_supplicant/main_circle.cpp b/wpa_supplicant/main_circle.cpp
-index 58f285fb0..d4d66780c 100644
+index 58f285fb01..d4d66780c0 100644
 --- a/wpa_supplicant/main_circle.cpp
 +++ b/wpa_supplicant/main_circle.cpp
 @@ -139,8 +139,15 @@ int wpa_supplicant_main (const char *confname)

@@ -1,8 +1,14 @@
+circle-wlan-default: a Wi-Fi network named "default" is joined
+
+A network named "default" is joined.
+
+Why: the driver took that name for none, and said that it had joined.
+
 diff --git a/addon/wlan/ether4330.c b/addon/wlan/ether4330.c
-index 1cf52617..524f39dc 100644
+index 276dbadb2c..6ca7652ff7 100644
 --- a/addon/wlan/ether4330.c
 +++ b/addon/wlan/ether4330.c
-@@ -2513,11 +2513,10 @@ etherbcmctl(Ether* edev, const void* buf, long n)
+@@ -2438,11 +2438,10 @@ etherbcmctl(Ether* edev, const void* buf, long n)
  		break;
  	case CMjoin:	/* join essid bssid channel wep|on|off|wpakey */
  		if(strcmp(cb->f[1], "") != 0){	/* empty string for no change */

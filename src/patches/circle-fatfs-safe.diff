@@ -1,5 +1,43 @@
+circle-fatfs-safe: files over power cuts, errors and other tasks
+
+Why: a power cut inside `f_rename` left two names on one file's clusters, and the clean-up freed the
+live file's.
+
+What, in FatFs (`ff.c`) and its glue (`ffsystem.cpp`, `diskio.cpp`):
+
+- `f_replace (tmp, path)`: `tmp`, written and closed, in place of `path` (or of none). The
+  order of the writes is the point: `tmp`'s name goes first, then `path`'s entry gets
+  its clusters and size (one sector), then the old file's clusters are freed. A power cut
+  at any write leaves `path` the old file or the new, never two names on one chain; at worst
+  some clusters that no name has. Every save (`datafile.replace`, `lfs.replace`) and FTP's
+  uploads use it. On exFAT (USB drives) an entry crossing two sectors can still be cut in two.
+- `f_unlink` looks for another name in the folder with the same first cluster, and then
+  removes only the name: what a cut `f_rename` leaves (FTP's RNTO, a rename by a script, an
+  older kernel). `f_replace` too, before it frees the old file's. Not `f_open`, which few use to
+  write over a file, nor a name in another folder.
+- A write that fails (`sync_window`): FatFs kept the sector to write it later, and could read
+  no other until it had. So a card that takes no more writes, as worn-out ones do, could not be read
+  either after the first save. The sector is forgotten now, and the volume mounted again at
+  the next call; what was open then fails, as some of its clusters may have been in that sector.
+- An exFAT entry cut in two (a power cut, a write error) ended the folder there: the files
+  after it could not be read, nor a new one saved. It is passed over: only its own file is lost.
+- A removed file's chain is freed in pieces of 4096 clusters, the volume's lock let go
+  between: 200 MB of 512-byte clusters is about 10000 sectors, seconds, in which the main loop
+  could open no file.
+- `f_close` closes the file though its last write failed: it stayed locked (`FF_FS_LOCK`)
+  until the reboot, and could not be saved again.
+- `f_write_sectors`: a recording's writes straight to the device, under the volume's lock
+  (FTP's transfers were in the driver at the same time), and refused once the volume is
+  mounted anew.
+- `f_mount` gives `FR_LOCKED` while a task is in the volume, or waits for it: it deleted the
+  mutex that task held (a halt).
+- One buffer for unaligned transfers for each volume, not one for all.
+
+Checked by: `tests/host/fatfs` (a cut after every sector written, in 32 folder layouts, on
+FAT16, FAT32 and exFAT; an error at each write, and at all of them; the locks), `test hunt5-files`.
+
 diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
-index 74a8258..f5c9a4f 100644
+index 74a8258e98..f5c9a4fa69 100644
 --- a/addon/fatfs/diskio.cpp
 +++ b/addon/fatfs/diskio.cpp
 @@ -37,8 +37,10 @@ static const char *s_pVolumeName[FF_VOLUMES] =
@@ -67,7 +105,7 @@ index 74a8258..f5c9a4f 100644
  
  	QWORD offset = sector;
 diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
-index 27c7917..e4aaf1c 100644
+index 27c7917eaa..e4aaf1cf22 100644
 --- a/addon/fatfs/ff.c
 +++ b/addon/fatfs/ff.c
 @@ -1070,6 +1070,11 @@ static FRESULT sync_window (	/* Returns FR_OK or FR_DISK_ERR */
@@ -390,7 +428,7 @@ index 27c7917..e4aaf1c 100644
  #endif /* FF_FS_MINIMIZE == 0 */
  #endif /* FF_FS_MINIMIZE <= 1 */
 diff --git a/addon/fatfs/ff.h b/addon/fatfs/ff.h
-index b1bd58d..30046c9 100644
+index b1bd58d8c1..30046c9840 100644
 --- a/addon/fatfs/ff.h
 +++ b/addon/fatfs/ff.h
 @@ -335,6 +335,8 @@ FRESULT f_findnext (DIR* dp, FILINFO* fno);							/* Find next file */
@@ -412,7 +450,7 @@ index b1bd58d..30046c9 100644
  
  
 diff --git a/addon/fatfs/ffsystem.cpp b/addon/fatfs/ffsystem.cpp
-index 3f94812..dfcd297 100644
+index 3f94812de3..dfcd297c1e 100644
 --- a/addon/fatfs/ffsystem.cpp
 +++ b/addon/fatfs/ffsystem.cpp
 @@ -18,6 +18,7 @@
