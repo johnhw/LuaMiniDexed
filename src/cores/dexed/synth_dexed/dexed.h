@@ -324,6 +324,14 @@ class Dexed
     float getFilterCutoff(void);
     void setFilterResonance(float resonance);
     float getFilterResonance(void);
+    // MiniDexed: the filter's mode (PluginFx::Mode), drive (0-1), the
+    // SVF's output and the ladder's poles (PluginFxNL)
+    void setFilterMode(uint8_t mode) {
+      __atomic_store_n(&fx_nl.Want, mode > 2 ? 0 : mode, __ATOMIC_RELAXED);
+    }
+    void setFilterDrive(float drive) { fx_nl.Drive = drive; }
+    void setFilterOutput(uint8_t output) { fx_nl.Output = output > 3 ? 0 : output; }
+    void setFilterPoles(uint8_t poles) { fx_nl.Poles = poles < 1 ? 1 : poles > 4 ? 4 : poles; }
     void setGain(float gain);
     float getGain(void);
 
@@ -458,6 +466,7 @@ class Dexed
 #ifndef TEENSYDUINO
     Compressor* compressor;
 #endif
+    PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
 };
 
 #endif

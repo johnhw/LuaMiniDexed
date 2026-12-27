@@ -59,6 +59,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   Env::init_sr(samplerate);
   Porta::init_sr(samplerate);
   fx.init(samplerate);
+  fx_nl.init(samplerate);
 
   currentNote = 0;
   resetControllers();
@@ -347,7 +348,20 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     }
   }
 
+  // MiniDexed: the filter mode set (setFilterMode, from another core), taken
+  // once a block: the block plays one mode throughout. A new mode starts
+  // from silence (PluginFxNL::start), and so does the classic, back to it
+  uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
+  if (mode != fx.Mode)
+  {
+    if (mode == 0)
+      fx.clearFilter();
+    fx_nl.reset();
+    fx.Mode = mode;
+  }
   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
+  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
+    fx_nl.process(fx, buffer, n_samples);
 
 #ifndef TEENSYDUINO
   if (use_compressor == true && !defer_compressor)

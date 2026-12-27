@@ -52,6 +52,12 @@ class PluginFx {
     // I am still keeping the 2pole w/multimode filter
     inline float NR(float sample, float g);
     bool bandPassSw;
+  public:
+    // MiniDexed: the filter's mode: 0 the classic (the OB-Xd's 4-pole,
+    // below), else PluginFxNL's (Dexed::fx_nl), which runs after this one.
+    // (In bandPassSw's padding: the class's layout, and Dexed's, as it was)
+    uint8_t Mode;
+  private:
     float rcor, rcorInv;
     int32_t R;
 
@@ -69,7 +75,45 @@ class PluginFx {
 
     float aGain;
 
+    // MiniDexed: the classic filter's state cleared (at a change back to
+    // it: its state from before the other mode would play a click)
+    void clearFilter(void) { s1 = s2 = s3 = s4 = c = d = 0; }
+
     void init(FRAC_NUM sampleRate);
     void process(float *work, uint16_t sampleSize);
     float getGain(void);
+};
+
+// MiniDexed: the filter's nonlinear modes (PluginFx::Mode 1, an SVF, and 2,
+// a single-saturator ladder), after PluginFx::process (its DC filter and
+// gain), at its Cutoff and Reso. A class of its own, at the end of Dexed, so
+// that nothing of Dexed's moves for it.
+class PluginFxNL {
+    float sampleRate;
+    float sampleRateInv;
+    float ns[4];                // the state (SVF: ns[0], ns[1])
+    float nG, nK, nD;           // the coefficients at the last block's end
+    float tG, tK, tD;           // and those wanted (smoothed over a block)
+    float nCutoff, nReso, nDrive;
+    uint8_t nMode;              // the mode the state is for
+    void targets(const PluginFx &fx);
+    void start(const PluginFx &fx);
+    void processSVF(float *work, uint16_t sampleSize);
+    void processSSL(float *work, uint16_t sampleSize);
+
+  public:
+    PluginFxNL();
+    // Drive 0-1 (0: linear), Output the SVF's (0 lowpass, 1 bandpass,
+    // 2 highpass, 3 notch), Poles the ladder's tap (1-4: -6 to -24 dB an
+    // octave)
+    float Drive;
+    uint8_t Output;
+    uint8_t Poles;
+    // the mode set (Dexed::setFilterMode, from another core): getSamples
+    // takes it into PluginFx::Mode at a block's start, so that a block
+    // plays one mode throughout
+    uint8_t Want;
+    void init(FRAC_NUM sampleRate);
+    void reset(void) { nMode = 0xff; }  // at a change of mode: the state cleared
+    void process(const PluginFx &fx, float *work, uint16_t sampleSize);
 };
