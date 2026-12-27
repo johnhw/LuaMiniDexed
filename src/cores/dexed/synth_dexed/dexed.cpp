@@ -1138,6 +1138,20 @@ void Dexed::setNoteRefreshMode(bool mode) {
   noteRefreshMode = mode;
 }
 
+// MiniDexed: a pedal that held this note is up: the note is let go, unless
+// its key is still down or another pedal holds it
+void Dexed::pedalUp(ProcessorVoice &v)
+{
+  if (v.keydown || v.sostenuted)
+    return;
+  if (sustain)
+    v.sustained = true;
+  else if (hold)
+    v.held = true;
+  else
+    v.dx7_note->keyup();
+}
+
 void Dexed::setSustain(bool s)
 {
   if (sustain == s)
@@ -1149,10 +1163,10 @@ void Dexed::setSustain(bool s)
   {
     for (uint8_t note = 0; note < getMaxNotes(); note++)
     {
-      if (voices[note].sustained && !voices[note].keydown)
+      if (voices[note].sustained)
       {
-        voices[note].dx7_note->keyup();
         voices[note].sustained = false;
+        pedalUp(voices[note]);
       }
     }
   }
@@ -1186,8 +1200,8 @@ void Dexed::setSostenuto(bool s)
     {
       if (voices[note].sostenuted)
       {
-        voices[note].dx7_note->keyup();
         voices[note].sostenuted = false;
+        pedalUp(voices[note]);
       }
     }
   }
@@ -1211,8 +1225,8 @@ void Dexed::setHold(bool h)
     {
       if (voices[note].held)
       {
-        voices[note].dx7_note->keyup();
         voices[note].held = false;
+        pedalUp(voices[note]);
       }
     }
   }
@@ -1223,23 +1237,32 @@ bool Dexed::getHold(void)
   return hold;
 }
 
+// MiniDexed: every note ended: also a key held under a mono note (not live,
+// but down: the next note let go fell back to it, and it hung)
+void Dexed::endNote(ProcessorVoice &v)
+{
+  v.keydown = false;
+  v.live = false;
+  v.sustained = false;
+  v.sostenuted = false;
+  v.held = false;
+}
+
+// MiniDexed: the pedals stay as they are (a voice loaded with one down must
+// not lose it; a MIDI panic puts them up: CDexedAdapter)
 void Dexed::panic(void)
 {
   for (uint8_t i = 0; i < max_notes; i++)
   {
-    if (voices[i].live == true) {
-      voices[i].keydown = false;
-      voices[i].live = false;
-      voices[i].sustained = false;
-      voices[i].sostenuted = false;
-      voices[i].held = false;
+    const bool live = voices[i].live;
+    endNote(voices[i]);
+    if (live) {
       voices[i].key_pressed_timer = 0;
       if ( voices[i].dx7_note != NULL ) {
         voices[i].dx7_note->oscSync();
       }
     }
   }
-  setSustain(0);
 }
 
 void Dexed::resetControllers(void)
@@ -1261,12 +1284,8 @@ void Dexed::resetControllers(void)
 }
 
 void Dexed::notesOff(void) {
-  for (uint8_t i = 0; i < max_notes; i++) {
-    if (voices[i].live == true) {
-      voices[i].keydown = false;
-      voices[i].live = false;
-    }
-  }
+  for (uint8_t i = 0; i < max_notes; i++)
+    endNote(voices[i]);
 }
 
 uint8_t Dexed::getMaxNotes(void)

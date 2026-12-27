@@ -477,6 +477,8 @@ class Dexed
     int16_t currentNote;
     uint32_t keyOrder;  // MiniDexed: counts key presses, for key_pressed_timer
     uint8_t chooseVoice(void);
+    void pedalUp(ProcessorVoice &v);   // MiniDexed: these two
+    void endNote(ProcessorVoice &v);
     void resetNoteControls(uint8_t v);
     bool sustain;
     bool sostenuto;
