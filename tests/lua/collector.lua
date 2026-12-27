@@ -22,13 +22,13 @@ function M.run(log)
 
   -- n passes, each with the same garbage made, then the collector's part: the most that was freed
   -- while garbage was made, and the most memory there was
-  local function passes(n, tick)
+  local function passes(n, tick, things)
     local freed, most = 0, 0
     for _ = 1, n do
       native.md_watchdog_kick()
       local before = collectgarbage "count"
       local t = {}
-      for i = 1, Things do t[i] = { fn = function() return i end, args = { n = 0 } } end
+      for i = 1, things or Things do t[i] = { fn = function() return i end, args = { n = 0 } } end
       local after = collectgarbage "count"
       freed, most = math.max(freed, before - after), math.max(most, after)
       if tick then tick() end
@@ -59,7 +59,7 @@ function M.run(log)
   collectgarbage "stop"
   local kept
   freed, most, kept = 0, 0, collectgarbage "count"
-  freed, most = passes(Passes / 3, collector.tick)
+  freed, most = passes(300, collector.tick, 300)
   check(not collectgarbage "isrunning" and most > 2 * kept and freed <= 0, "stopped", most)
   collectgarbage "restart"
   collectgarbage()
