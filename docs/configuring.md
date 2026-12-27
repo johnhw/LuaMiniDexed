@@ -1608,7 +1608,7 @@ setting `modules = { sdram = { LeaveOut = { ... } } }` gives another, as pattern
 **If it does not fit,** the card is used as ever, in every mode, and Problems says how much there is and how much memory for it. On a Pi with 1 GB that is some
 490 MB, less what recording and samples have taken; a quarter stays free for those and for what you save.
 
-**When:** a second or two after the start-up performance plays, while you play: a normal card takes about 20 s for 200 MB (reckoned, not measured). Until
+**When:** a second or two after the start-up performance plays, while you play: 12 MB are there before the network is up, about 10 s after the start; 200 MB take some 20 s (reckoned, not measured). Until
 it is done the card is in use, and a save goes to it (or is refused, if it is read-only).
 
 **With `boot.mode`:** `normal` as above. In `readonly` files can be written in RAM, but never synced: the card stays as it is, byte for byte. `iron` and the lockdowns
