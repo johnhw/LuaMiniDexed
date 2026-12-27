@@ -21,6 +21,8 @@
 //   default          its value at first, and on double-click
 //   unit             shown after the value: "ms", "Hz", "dB"
 //   log              steps multiply (frequencies, times)
+//   least            the least value but 0, which means something else (a
+//                    tempo's: "not set"): none between
 //   choices          names of the values 0, 1, ...; then store says what
 //                    the state holds: "index" (default), "name" or "bool",
 //                    or values gives it, a value for each choice. A value
@@ -69,6 +71,13 @@ let ending = null;
 export const endRun = () => { if (ending) ending(); };
 
 const pretty = name => String(name).replace(/_/g, ' ');
+
+// n, or what a move to it comes to if it is between 0 and least: a step (by: its direction) goes over
+// them, anything else to the nearer
+export function overGap(n, least, by) {
+	if (!least || n <= 0 || n >= least) return n;
+	return (by ? by > 0 : n >= least / 2) ? least : 0;
+}
 
 export function slider(spec, state, path) {
 	const choices = spec.choices ?? null;
@@ -205,7 +214,7 @@ export function slider(spec, state, path) {
 
 	// (a value not set is its default)
 	const number = () => { const v = state.get(path); return toNumber(v === undefined ? def : v); };
-	const set = n => state.set(path, fromNumber(quantise(n)));
+	const set = (n, by) => state.set(path, fromNumber(overGap(quantise(n), spec.least, by)));
 
 	function show() {
 		const n = number();
@@ -249,7 +258,7 @@ export function slider(spec, state, path) {
 		clearTimeout(burst);
 		burst = setTimeout(stopRun, 700);
 		const n = number();
-		set(log ? n * Math.pow(step, k) : choices ? n + k : n + k * step);
+		set(log ? n * Math.pow(step, k) : choices ? n + k : n + k * step, k);
 	}
 	function to(n) {
 		endRun();

@@ -27,6 +27,7 @@
 // An item: a path; or { path, label, format, expand, toggle, labels (a
 //   toggle's text, off and on: ["Off", "On"]; else its label), names (the
 //   choices' names to show, short: the state keeps the schema's values),
+//   least (the least value but 0: slider.js),
 //   weight (its share of a row), when: { path, is | not } (shown only
 //   then) }; or
 //   { row: [items] } (side by side); or
@@ -66,7 +67,7 @@ const RealStep = 0.1;		// a real number's step, if its field gives none
 function specOf(f, item) {
 	const spec = {
 		label: item.label ?? f.label ?? words(f.path), default: f.default,
-		min: f.min, max: f.max, step: f.step, unit: f.unit, log: f.log,
+		min: f.min, max: f.max, least: item.least, step: f.step, unit: f.unit, log: f.log,
 		format: item.format ?? f.format, expand: item.expand, toggle: item.toggle, labels: item.labels, hint: f.doc,
 	};
 	switch (f.type) {

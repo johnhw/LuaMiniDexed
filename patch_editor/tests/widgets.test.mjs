@@ -10,8 +10,17 @@ import { createList, labelFor, pasteInto, unison } from '../site/js/library.js';
 import { equal } from '../site/js/util.js';
 import { createState } from '../site/js/state.js';
 
+import { overGap } from '../site/js/ui/slider.js';
+
 const M = await createEngine();
 const alg = n => graph([0, 1, 2, 3, 4, 5].map(o => M._ed_algorithm_flags(n - 1, o)));
+
+test('a tempo is not set, or 20 and up (the Pi plays no slower)', () => {
+	assert.deepEqual([0, 0.1, 9.9, 10, 19.9, 20, 300].map(n => overGap(n, 20)), [0, 0, 0, 20, 20, 20, 300]);
+	assert.equal(overGap(0.1, 20, 1), 20);		// a step up from "not set"
+	assert.equal(overGap(19.9, 20, -1), 0);		// and one down from 20
+	assert.equal(overGap(5, undefined), 5);
+});
 
 test('the algorithms are the DX7\'s', () => {
 	// the carriers of each, 1 to 32, as the DX7's chart has them
