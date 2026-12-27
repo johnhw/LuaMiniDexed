@@ -256,7 +256,7 @@ end
 
 -- In the background: the recorder's loop, which then always runs, from empty
 local function begin_ring()
-  native.md_record_dry(settings.source == "dry" and 1 or 0)
+  recording_dry = native.md_record_dry(settings.source == "dry" and 1 or 0) == 1
   if settings.midi ~= "off" then recmidi.start(true) else recmidi.stop() end
   mark = 0
   if native.md_record_start() ~= 1 then return false end
@@ -269,7 +269,7 @@ end
 -- set the memory and start again (what was held is forgotten); the others
 -- apply to the next save.
 -- Another record.save lets nothing go: it holds once what is recorded now is saved.
-local memory_key, memory_save = nil, nil
+local memory_key, memory_save, memory_mode, memory_seconds
 local function unsaved(i)
   if background then
     return rectake.busy() or settings.mode == "loop" and not saved and i.total > mark
@@ -286,10 +286,12 @@ function M.configure(cfg)
   if waiting or rectake.busy() or i.save == 1 and i.take == 0   -- (the save reads the memory; if it
       or key == memory_key and unsaved(i) then                  -- fails, what is held is kept)
     waiting = cfg
+    settings.save = memory_save
+    if background then settings.mode, settings.seconds = memory_mode, memory_seconds end        -- (as it runs)
     log("the new mode, length or way of saving waits until what is held is saved")
     return
   end
-  memory_key, memory_save = key, settings.save
+  memory_key, memory_save, memory_mode, memory_seconds = key, settings.save, settings.mode, settings.seconds
   background = settings.mode ~= "off" and settings.save == "background"
   if settings.mode == "off" then
     recmidi.stop()
@@ -548,8 +550,7 @@ function M.next_file()
   return dir .. "/" .. next_name(dir) .. (first_extension(settings) or ".wav")
 end
 
--- A new file's path without its extension, its folder made, and its volume, whether it is one with a
--- number (counted), and that extension; or nil and why. name: nil for the next number
+-- A new file's path without its extension, its folder made; its volume, its folder and that extension; or nil and why. name: nil for the next number
 local function new_file(settings, name)
   local vol, why = volume(settings)
   if not vol then return nil, why end

@@ -11,7 +11,7 @@
 --   rectake.abort()         the one being written is given up and its file removed, if its end was
 --                           known from the start (a loop's save); true, or nil and why
 --   rectake.recording()     the t that goes on, or nil
---   rectake.busy()          a file is being written, or waits to be
+--   rectake.busy()          a file is being written, or waits to be; the MIDI file and the patch too
 --   rectake.state()         "recording" (one goes on), "saving" (one is being finished) or nil
 --   rectake.path()          the file being written, or nil
 --   rectake.poll()          looks how it goes (record.lua's poll, every record.PollMs)
@@ -53,11 +53,12 @@ local info = ffi.new("md_record_info")
 local waiting = {}              -- for the writer, in order
 local now = nil                 -- being written
 local open = nil                -- the one that goes on: now, or the last that waits
+local companions = 0            -- recordings whose MIDI file or patch is still to be written
 local mending = nil             -- the volume of a mend that runs
 local looked = {}               -- volume = true: nothing there is to be mended
 
 function M.recording() return open end
-function M.busy() return now ~= nil or #waiting > 0 end
+function M.busy() return now ~= nil or #waiting > 0 or companions > 0 end
 function M.path() return now and now.path end
 function M.state()
   if open then return "recording" end
@@ -75,9 +76,13 @@ end
 -- A take's MIDI file and patch, through the jobs (a little in each pass); then the drive may go
 local function beside(t, from, to, rate)
   local left = 1
+  companions = companions + 1
   local function done()
     left = left - 1
-    if left == 0 then storage.hold(t.volume, false) end
+    if left > 0 then return end
+    companions = companions - 1
+    -- (another file may be written there by now)
+    if not (now and now.volume == t.volume) then storage.hold(t.volume, false) end
   end
   local s = t.settings
   if s.midi ~= "off" and recmidi.keeping() then
