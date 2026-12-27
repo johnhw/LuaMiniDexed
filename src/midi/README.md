@@ -5,7 +5,7 @@ Lua know it.
 
 | File | What |
 |---|---|
-| [`mididevice`](mididevice.h) | the base of them all: a whole message goes through thru, the reset SysEx and the panics, then into Lua's queue; sending; what the device holds, let go when it is gone |
+| [`mididevice`](mididevice.h) | the base of them all: a whole message goes through thru, the reset SysEx and the panics, then into Lua's queue; the parser of a device that carries bytes; sending; what the device holds, let go when it is gone |
 | [`midiparser`](midiparser.h) | bytes into messages, as MIDI 1.0 says |
 | [`midikeyboard`](midikeyboard.h) | a USB MIDI device |
 | [`serialmididevice`](serialmididevice.h) | the serial port |

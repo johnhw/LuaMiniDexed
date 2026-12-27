@@ -74,7 +74,8 @@ void CMIDIDevice::SetThru (unsigned nRoute, const char *pFrom, const char *pTo, 
 
 CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 :	m_pSynthesizer (pSynthesizer),
-	m_bNetwork ((nFlags & Network) != 0),
+	m_nFlags (nFlags),
+	m_pParser (nullptr),
 	m_nEventDevice (0),
 	m_pSendRing (nullptr),
 	m_nSendIn (0),
@@ -87,6 +88,14 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 	m_SendLock (IRQ_LEVEL),
 	m_pHeld (nullptr)
 {
+	if (nFlags & Bytes)
+	{
+		m_pParser = new CMIDIParser ([] (const u8 *pMessage, size_t nLength, void *pThis)
+		{
+			static_cast<CMIDIDevice *> (pThis)->HandleParsed (pMessage, nLength);
+		}, this);
+	}
+
 	if (nFlags & SendQueued)
 	{
 		m_pSendRing = new u8[SendRingSize];
@@ -102,11 +111,27 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 
 CMIDIDevice::~CMIDIDevice (void)
 {
+	delete m_pParser;
 	delete [] m_pSendRing;
 	delete [] m_pSendBuffer;
 	delete m_pHeld;
 }
 
+// The SysEx taken here, so that it works even if Lua is stuck: F0 7D 4D 44 command value F7. Which one a
+// message is; 0: none, or its value is none
+static const u8 CommandReset = 0x05;	// a full reset. value: 1 in safe mode
+static const u8 CommandReboot = 0x0A;	// a reboot into a mode, that boot only: its number (bootmode.h). 0 is
+					// the way out of a locked card
+static u8 Command (const u8 *pMessage, size_t nLength)
+{
+	static const u8 Start[] = { 0xF0, 0x7D, 0x4D, 0x44 };
+	if (nLength != 7 || memcmp (pMessage, Start, sizeof Start) != 0 || pMessage[6] != 0xF7)
+	{
+		return 0;
+	}
+	return pMessage[4] == CommandReset || (pMessage[4] == CommandReboot && pMessage[5] < CBootMode::Unknown)
+	       ? pMessage[4] : 0;
+}
 
 void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
@@ -120,12 +145,8 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
 	}
 
-	// A reboot into a mode for the next boot only, F0 7D 4D 44 0A mode F7
-	// (its number: bootmode.h). 0 is the way out of a locked card
-	const bool bReboot =    nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
-			     && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x0A
-			     && pMessage[5] < CBootMode::Unknown && pMessage[6] == 0xF7;
-	if (!s_bSysEx && nLength != 0 && pMessage[0] == 0xF0 && !bReboot)
+	const u8 uchCommand = Command (pMessage, nLength);
+	if (!s_bSysEx && nLength != 0 && pMessage[0] == 0xF0 && uchCommand != CommandReboot)
 	{
 		return;
 	}
@@ -157,37 +178,18 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		}
 	}
 
-	// A full reset, F0 7D 4D 44 05 flags F7 (flags: 1 safe mode): taken
-	// here, so that it works even if Lua is stuck. From network MIDI only
-	// if allowed (s_bNetworkReset), as the other script commands.
-	if (   nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
-	    && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x05
-	    && pMessage[6] == 0xF7)
+	// From network MIDI only if allowed (s_bNetworkReset), as the other script commands
+	if (uchCommand != 0)
 	{
-		if (m_bNetwork && !s_bNetworkReset)
+		if ((m_nFlags & Network) && !s_bNetworkReset)
 		{
-			LOGWARN ("Reset SysEx from %s refused (lua.script_sysex_network)",
-				 m_DeviceName.c_str ());
+			LOGWARN ("%s SysEx from %s refused (lua.script_sysex_network)",
+				 uchCommand == CommandReset ? "Reset" : "Reboot", m_DeviceName.c_str ());
 		}
 		else if (CLuaEngine::Get () != 0)
 		{
-			CLuaEngine::Get ()->RequestReset (pMessage[5] & 1);
-		}
-
-		return;
-	}
-
-	// The reboot is taken as the reset is
-	if (bReboot)
-	{
-		if (m_bNetwork && !s_bNetworkReset)
-		{
-			LOGWARN ("Reboot SysEx from %s refused (lua.script_sysex_network)",
-				 m_DeviceName.c_str ());
-		}
-		else if (CLuaEngine::Get () != 0)
-		{
-			CLuaEngine::Get ()->RequestReboot ((CBootMode::TMode) pMessage[5]);
+			if (uchCommand == CommandReset) CLuaEngine::Get ()->RequestReset (pMessage[5] & 1);
+			else CLuaEngine::Get ()->RequestReboot ((CBootMode::TMode) pMessage[5]);
 		}
 
 		return;
@@ -241,30 +243,34 @@ bool CMIDIDevice::InjectMessage (const char *pDeviceName, const u8 *pMessage,
 	return true;
 }
 
-void CMIDIDevice::HandleRaw (unsigned nKind, const u8 *pData, size_t nLength)
+void CMIDIDevice::HandleRaw (const u8 *pData, size_t nLength)
 {
-	// MIDI bytes are parsed here, as they arrive (CMIDIParser); the rest
-	// (key reports) Lua parses
-	if (nKind == MD_EV_BYTES)
+	if (m_pParser != nullptr)
 	{
-		ParseRaw (pData, nLength);
+		StillThere ();
+		m_pParser->Parse (pData, nLength);
 	}
 	else
 	{
-		CLuaAPI::PushRaw (m_nEventDevice, nKind, pData, nLength);
+		CLuaAPI::PushRaw (m_nEventDevice, MD_EV_KEYS, pData, nLength);
 	}
+}
+
+void CMIDIDevice::InputLost (void)
+{
+	m_pParser->Reset ();
+	ReleaseHeld ();
 }
 
 bool CMIDIDevice::InjectRaw (const char *pDeviceName, const u8 *pData, size_t nLength)
 {
 	TDeviceMap::const_iterator Iterator = s_DeviceMap.find (pDeviceName);
-	if (Iterator == s_DeviceMap.end () || Iterator->second->GetRawKind () == 0)
+	if (Iterator == s_DeviceMap.end () || !(Iterator->second->m_nFlags & (Bytes | Keys)))
 	{
 		return false;
 	}
 
-	CMIDIDevice *pDevice = Iterator->second;
-	pDevice->HandleRaw (pDevice->GetRawKind (), pData, nLength);
+	Iterator->second->HandleRaw (pData, nLength);
 
 	return true;
 }
@@ -350,7 +356,12 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 	{
 		if (m_nSendLength != 0)
 		{
+			const size_t nBefore = m_nSendDone;
 			m_nSendDone = TransmitPart (m_pSendBuffer, m_nSendLength, m_nSendDone, m_nSendCable);
+			if (m_nSendDone == nBefore)
+			{
+				break;
+			}
 			if (m_nSendDone >= m_nSendLength)
 			{
 				m_nSendLength = 0;
@@ -361,7 +372,14 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 		m_SendLock.Acquire ();
 		if (m_nSendOut == m_nSendIn)
 		{
+			unsigned nDropped = m_nSendDropped;
+			m_nSendDropped = 0;
 			m_SendLock.Release ();
+			if (nDropped != 0)	// (now, and not a line for each one)
+			{
+				LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
+					 m_DeviceName.c_str (), nDropped);
+			}
 			break;
 		}
 		unsigned nCable = m_pSendRing[m_nSendOut];
@@ -372,15 +390,7 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 			m_pSendBuffer[i] = m_pSendRing[(m_nSendOut + 3 + i) % SendRingSize];
 		}
 		m_nSendOut = (m_nSendOut + 3 + nLength) % SendRingSize;
-		unsigned nDropped = m_nSendDropped;
-		m_nSendDropped = 0;
 		m_SendLock.Release ();
-
-		if (nDropped != 0)
-		{
-			LOGWARN ("%s: %u messages not sent (sent faster than the device takes them)",
-				 m_DeviceName.c_str (), nDropped);
-		}
 
 		m_nSendLength = nLength;
 		m_nSendDone = 0;
@@ -571,7 +581,7 @@ void CMIDIDevice::ProcessSensing (void)
 	{
 		if (   (m_pHeld->nSensing & 1 << nCable)
 		    &&    CTimer::GetClockTicks () - m_pHeld->nLastTicks[nCable]
-		       > (m_bNetwork ? SensingNetworkUs : SensingUs))
+		       > ((m_nFlags & Network) ? SensingNetworkUs : SensingUs))
 		{
 			nGone |= 1 << nCable;
 		}

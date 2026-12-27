@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Writes what a release's zips have beside the card's files into DEST (tools/package-release.sh):
-#   lua-modules/  the built-in Lua modules as card copies, with BUILD and MANIFEST
+#   lua-modules/  the built-in Lua modules as card copies
 #   examples/     the example scripts and pictures
 #   docs/         the user documentation, to read with no network, and the pin map it shows
 #   tools/        the tools that docs/ tells users to run, with what those need. (The host test

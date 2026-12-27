@@ -22,9 +22,8 @@
 // leaves them, so that the boot after a crash or a hang can say what came before it
 // (lua/blackbox.lua writes them to the card and names them).
 //
-// It is in the page of RAM that a reset leaves as it is (support/bootmode.h), after the 1 KB that is
-// CBootMode's. What is written goes out of the caches at once: a reset loses those, and nobody
-// says that a hang comes. A power cut loses it all.
+// It is in the page of RAM that a reset leaves as it is (support/keptram.h). What is written goes
+// out of the caches at once: nobody says that a hang comes. A power cut loses it all.
 //
 //   * Events: a time, a kind, two numbers. No text, no memory, no waiting, so an audio core
 //     may add one. Two rings, each written by one side only: the audio's (core 1; with a single
@@ -43,7 +42,21 @@
 #define _blackbox_h
 
 #include <circle/types.h>
+#include <circle/sysconfig.h>
 #include <circle/memorymap.h>
+
+// How a boot ended: the one answer to it (CKeptRAM::LastEnd), which the boot guard counts by and Lua
+// has as a word (md_box_last_end)
+enum TBootEnd
+{
+	EndCut,			// nothing says it, and no RAM came through: the power was cut
+	EndWell,		// as it should: a reboot on purpose
+	EndCrashed,		// with a reason written: a halt, a panic, the audio stopped
+	EndHung,		// a hang: marked (CBootGuard::Look) before the hardware watchdog ended it
+	EndPowerDip,		// the RAM came through with bits changed, as no reset leaves it: the power was away for a moment
+	EndUnsaid,		// a reset, and no word: by hand, or a hang that stopped every core
+	EndUnknown
+};
 
 class CBlackBox
 {
@@ -79,72 +92,61 @@ public:
 		s32 b;
 	};
 
-	static void Install (void);		// main(), first (after CBootMode's): the last boot's taken
+	static void Install (void);		// CKeptRAM::Install: this boot's begun
 	static void Add (TKind Kind, s32 a = 0, s32 b = 0);		// core 0, any context
 	static void AddAudio (TKind Kind, s32 a = 0, s32 b = 0);	// the audio's core
 	// This boot ends as it should. If the card is locked and the last one ended badly, what that
 	// one left is put back, for the boot that opens the card to write it down
 	static void Close (void);
-	// The hardware watchdog is about to end this boot, or does not after all (CBootGuard::Look).
-	// Any context, any core
-	static void SetHung (bool bHung);
 
 	// Of the last boot (bLast) or this one: up to nMax events, the oldest first in each ring;
 	// and the end of its log, up to nSize characters. How many
 	static unsigned GetEvents (bool bLast, TEvent *pOut, unsigned nMax);
 	static unsigned GetLog (bool bLast, char *pOut, unsigned nSize);
 
-	// 0: nothing came through (a power cut), 1: the last boot ended as it should, 2: it did not
-	static unsigned GetLastEnd (void);
-	// The last boot itself (none before it, put back) ended with no Close; and it hung (SetHung)
-	static bool LastCut (void);
-	static bool LastHung (void);
-	// ... and its RAM came through with bits changed, as no reset leaves it: the power was away for a moment
-	static bool LastPowerLost (void);
+	// How the boot ended whose box the last one left: its own, or one put back. EndCut: there is none
+	static TBootEnd GetLastEnd (void);
+	static const char *GetEndName (TBootEnd End);
 
 	static const char *GetKindName (unsigned nKind);	// 0: past the last
 	static TKind GetKind (const char *pName);		// KindNone: no such name
 
-	static const unsigned Offset = 1024;		// in the page
 	static const unsigned RepeatMs = 1000;
 	static const bool Large = PAGE_SIZE >= 0x10000;	// (a 32-bit Pi's page is 4 KB)
 	static const unsigned Events = Large ? 1024 : 64;
 	static const unsigned AudioEvents = Large ? 512 : 32;
 	static const unsigned LogSize = Large ? 32768 : 1280;
 
-private:
 	template <unsigned N> struct TRing
 	{
 		u32 nCount;			// events since the start
 		u32 nCountCheck;		// ~nCount
-		u32 Pattern[14];		// (a cache line of its own; what they are for: LastPowerLost)
+		u32 Pattern[14];		// (a cache line of its own; what they are for: Damaged)
 		TEvent Event[N];
 	};
 	struct TBox
 	{
-		u32 nMagic;			// (with the layout's size)
-		u32 nState;			// Running, Closed, Kept
 		u32 nLogIn;			// characters since the start
 		u32 nLogCheck;			// ~nLogIn
-		u32 nHung;			// Hung (SetHung)
-		u32 Pattern[11];
+		u32 nKept;			// put back by Close: the TBootEnd of the boot it is of. 0: this boot's own
+		u32 Pattern[13];
 		TRing<Events> Main;
 		TRing<AudioEvents> Audio;
 		char Log[LogSize];
 	};
 	static_assert (sizeof (TEvent) == 16, "an event is 16 bytes");
-	static_assert (sizeof (TBox) <= PAGE_SIZE - Offset, "the box is in the page");
-	enum { Running = 0x4E4E5552, Closed = 0x45534F4C, Kept = 0x5450454B, Hung = 0x474E5548 };
+	static bool Damaged (const TBox &rBox);			// bits of its patterns changed
+
+private:
 
 	template <unsigned N> static void Put (TRing<N> &rRing, TKind Kind, s32 a, s32 b);
 	template <unsigned N> static unsigned Get (const TRing<N> &rRing, TEvent *pOut, unsigned nMax);
-	static void Out (const void *p, size_t nSize);		// out of the caches
 	static u8 Check (const TEvent &rEvent);
 	template <unsigned N> static unsigned Flipped (const u32 (&rPattern)[N]);
 	static void LogWritten (const char *pText, unsigned nLength);
 
-	static TBox *s_pBox;		// 0 until Install
-	static TBox *s_pLast;		// the last boot's, copied; 0: none came through
+	static const TBox *Box (bool bLast);
+	static TBox *s_pBox;		// this boot's; 0 until Install, and once it is closed for another's
 };
 
 #endif

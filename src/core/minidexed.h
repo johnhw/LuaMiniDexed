@@ -158,13 +158,15 @@ public:
 	// effects, at the master volume: the stereo output only, as the 8-
 	// channel output has no mix and the mono none of the effects). Whether
 	// dry is what it records.
-	bool SetRecordDry (bool bDry)	{ m_bRecordDry = bDry && !m_bQuadDAC8Chan && m_nOutChannels == 2;
+	bool SetRecordDry (bool bDry)	{ m_bRecordDry = bDry && m_nOutChannels == 2;
 					  return m_bRecordDry; }
 	static const unsigned RecordSliceMicros = 250000;	// a slice of a save, then a main-loop pass
 
 private:
 	bool SetupSoundQueue (void);	// m_pSoundDevice's queue and format; false: no memory
-	void ProcessSound (void);
+	void ProcessSound (void);	// a chunk, if the device has room for one
+	void KickCores (void);
+	void WaitCores (void);
 	// Writes nFrames frames of nChannels interleaved samples to the sound
 	// device, as 24-bit (no channel ends the chunk at 0: PCM510x auto-mute)
 	void WriteOutput (const float *pSamples, unsigned nChannels, unsigned nFrames);
@@ -199,7 +201,6 @@ private:
 	CSerialMIDIDevice m_SerialMIDI;
 	bool m_bUseSerial;
 	enum TSoundDevice { DevicePWM, DeviceI2S, DeviceHDMI, DeviceNull } m_Device;
-	bool m_bQuadDAC8Chan;
 	int m_nDAC;
 	bool m_bSoundFailed;
 
@@ -224,26 +225,27 @@ private:
 	volatile unsigned m_nHDMIDry;		// m_HDMIDrift's DrySpells ()
 	volatile unsigned m_nHDMIRefused;	// writes the queue had no room for
 
-#ifdef ARM_ALLOW_MULTI_CORE
 	// The sound device takes nothing (core 0 hangs with its interrupts
 	// off): its DMA would play the last two chunks round and round, loud,
 	// till the hardware watchdog restarts the Pi. Core 1 silences them.
 	void CheckDevice (void);
 	unsigned m_nWriteTicks = 0;		// (core 1's) the last chunk's
-	unsigned m_nDeviceStuckTicks = 0;	// so long after it (set by Initialize)
+	unsigned m_nDeviceStuckTicks = 0;	// so long after it (set by Initialize; 0, one core: never)
 	bool m_bDeviceStuck = false;
 
+#ifdef ARM_ALLOW_MULTI_CORE
 	volatile TCoreStatus m_CoreStatus[CORES];
-	volatile unsigned m_nCoreMicros[CORES];	// core 2's and 3's TGs, this chunk
 #endif
-	volatile unsigned m_nFramesToProcess;
+	volatile unsigned m_nCoreMicros[4] = {};	// core 2's and 3's TGs, this chunk
 
 	// GetOutputPeak's: core 1 raises them as it writes, core 0 reads and
 	// resets them (no lock: a meter)
 	volatile float m_fOutPeak[MaxOutChannels];
-	unsigned m_nOutChannels;		// (set at Initialize)
+	// 2: stereo. 8: a Pi 5's quad DAC, 1: a Pi with one core; both have a TG on each channel, no effects,
+	// no dry recording and no HDMI beside it
+	unsigned m_nOutChannels;
 
-	void ChunkDone (unsigned nStartTicks, const unsigned *pParts = 0);
+	void ChunkDone (unsigned nStartTicks, const unsigned (&rParts)[ChunkParts]);
 	volatile unsigned m_nChunkMaxMicros;
 	volatile unsigned m_nChunksDone;
 	unsigned m_ChunkMaxParts[ChunkParts];

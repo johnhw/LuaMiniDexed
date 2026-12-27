@@ -21,10 +21,10 @@ print = function() end
 local read, rows = lib.read, lib.rows
 local Files = {}
 
--- The effects' parameters, from C++'s rows (audio/effect_*.h, core/effects.h, effects.cpp's Effects)
+-- The effects' parameters, from C++'s rows (audio/effect_*.h, core/effects.cpp's Effects)
 Files[1] = { "src/lua/fxparams.lua", kernel = true, make = function()
   local effects = read("src/core/effects.cpp")
-  local where = effects .. read("src/core/effects.h")
+  local where = effects .. read("src/audio/effect_reverb.h")
   for _, name in ipairs { "delay", "chorus", "eq", "stereo", "compressor", "dattorro" } do
     where = where .. read("src/audio/effect_" .. name .. ".h") .. read("src/audio/effect_" .. name .. ".cpp")
   end
@@ -57,7 +57,21 @@ return {]] }
   return table.concat(out, "\n") .. "\n}\n"
 end }
 
--- What C++ has of Lua's: the settings' defaults on each Pi (config.h's CONFIG_FIELDS), the boot's modes
+-- fx.lua's route, as text (the module asks the engine as it loads), by the numbers that effects.cpp's tables give
+local function default_route()
+  local effects, number, steps = read("src/core/effects.cpp"), {}, {}
+  for name in effects:gmatch('\n\t{ "(%w+)", "[%w.]+", %w+, %w+,') do number[name], number[#number + 1] = #number, name end
+  local buses, n = effects:match("BusNames%[[^{]+{(.-)}"), 0
+  for name in buses:gmatch('"(%w+)"') do number["bus " .. name], n = n, n + 1 end
+  local route = read("src/lua/fx.lua"):match("\nM%.DefaultRoute = (%b{})")
+  for effect, from, to in route:gmatch('effect = "(%w+)", from = "(%w+)", to = "(%w+)"') do
+    steps[#steps + 1] = ("{ %d, %d, %d }"):format(number[effect], number["bus " .. from], number["bus " .. to])
+  end
+  assert(#steps > 0, "no route")
+  return table.concat(steps, ", ")
+end
+
+-- What C++ has of Lua's: the settings' defaults on each Pi (config.h's CONFIG_FIELDS), the boot's modes, the effects' route
 Files[2] = { "src/core/fromlua.h", kernel = true, make = function()
   local config, util = require "config", require "util"
   local fields = rows(read("src/core/config.h"), "CONFIG_FIELDS", "NBS")
@@ -69,6 +83,8 @@ Files[2] = { "src/core/fromlua.h", kernel = true, make = function()
 
 // The boot's modes (bootmodes.lua), from 0]],
     '#define BOOT_MODES\t"' .. table.concat(require("bootmodes").names(), '", "') .. '"\n#define BOOT_MODE_COUNT\t' .. #require("bootmodes").names(),
+    "\n// The effects' route until the settings set one (fx.lua's DefaultRoute): CEffects::TStep's effect, from and to",
+    "#define DEFAULT_ROUTE\t" .. default_route(),
     "\n// The settings C++ reads, as config.lua has them with an empty file" }
   for model = 1, 5 do
     local c = config.resolve({}, { Model = model, AllToneGenerators = model == 1 and 1 or 64, MaxNotes = 64, MultiCore = model > 1 })

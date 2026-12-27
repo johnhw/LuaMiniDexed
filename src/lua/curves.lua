@@ -60,7 +60,7 @@ local native = require "native"
 
 local M = {}
 
-M.Slots = native.md_curve_slots()       -- (CCurves::MaxCurves)
+M.Slots = native.constants.CurveSlots    -- (CCurves::MaxCurves)
 M.MaxPoints = native.constants.CurveMaxPoints   -- (CCurves::MaxPoints)
 
 -- The engine's targets (CCurves::TTarget), in the engine's units (0 to

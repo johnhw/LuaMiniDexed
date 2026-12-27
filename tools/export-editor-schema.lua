@@ -43,7 +43,8 @@ package.preload.lfs = function() return {} end          -- (unused here)
 -- The engine's functions the modules call as they load: the ranges they
 -- ask for are the editor's to ask the engine (above)
 package.preload.native = function()
-  return setmetatable({}, { __index = function() return function() return 0 end end })
+  return setmetatable({ constants = setmetatable({}, { __index = function() return 0 end }) },
+    { __index = function() return function() return 0 end end })
 end
 -- The curves' interpolations by name, numbered as the engine numbers them
 -- (curves.h's TInterp, which native.constants gives curves.lua on the Pi)

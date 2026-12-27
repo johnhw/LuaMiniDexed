@@ -1,7 +1,5 @@
 # What tools/lint.sh finds and is no fault: FILE | CHECK | a part of the source line | why
 core/minidexed.cpp | clang-analyzer-security.ArrayBound | if (m_Out[nSamples - nChannels + c] == 0) | a chunk is never empty (nFrames is half the queue)
-core/screenconsole.cpp | clang-analyzer-security.ArrayBound | while (*p != 0 && n + 1 < nSize) | it stops at the text's end, which it takes for passed
-core/screenconsole.cpp | clang-analyzer-security.ArrayBound | (p[i] & 0xC0) == 0x80 | it stops at the text's '\0', which is no such byte
 core/synthengine.cpp | bugprone-signed-char-misuse | pitch = m_nKeyPitch[nTG][nKey]; | -1 is meant: the key did not go down
 core/synthengine.cpp | bugprone-signed-char-misuse | int nOld = m_nKeyPitch[nTG][nKey]; | the same
 lua_support/luaengine.h | clang-analyzer-core.DivideZero | / m_nWatchScale | it is 1 or more: BeginWatch's argument
@@ -10,7 +8,7 @@ lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Line[strcspn (L
 net/ftpworker.cpp | clang-analyzer-optin.core.EnumCastOutOfRange | (CBootMode::TMode) i | the enum's type is fixed, so any number is a value of it: only the first mode has a name in C++
 net/telnet.cpp | clang-analyzer-security.ArrayBound | m_In[m_nInLength++] = 3; | the line above asks for room for both
 support/sha1.cpp | clang-analyzer-unix.Stream | fread (Buffer, 1, sizeof Buffer, pFile) | read to its end, and ferror looked at after
-support/blackbox.cpp | clang-analyzer-optin.core.FixedAddressDereference | pBox->nMagic == nMagic | the page a reset leaves is at a fixed address
+support/keptram.cpp | clang-analyzer-optin.core.FixedAddressDereference | pPage->nMagic == nMagic | the page a reset leaves is at a fixed address
 cores/pad/wave.cpp | clang-analyzer-core.DivideZero | 512 / nPoints | 128, 256 or 512
 cores/pad/wave.cpp | bugprone-integer-division | nTop / 8 | whole on purpose: a wave's sound would change
 cores/sampler/font.cpp | clang-analyzer-security.PointerSub | BuiltinFontEnd - BuiltinFont | the linker's two ends of one block

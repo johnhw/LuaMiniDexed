@@ -103,7 +103,7 @@ public:
         reverb_level = constrain(n, 0.0f, 4.0f);	// (MiniDexed: up to +12 dB)
     }
 
-    float get_level(void) {return reverb_level;}
+    float get_level(void) const {return reverb_level;}
     void clear(void);            // silences the tail (MiniDexed)
     // Tests: the settings as stored (size, input attenuation, damping, low
     // pass, diffusion, level; the last was a bypass)

@@ -9,6 +9,7 @@
 #include "applemidi.h"
 #include "ftpdaemon.h"
 #include "midiparser.h"
+#include "openport.h"
 #include "telnet.h"
 
 extern unsigned g_nStep;
@@ -289,7 +290,7 @@ static void Damaged ()
 {
 	Start ();
 	g_Disk["SD:/a"] = Bytes (3000, 'a');
-	(new CFTPDaemon ("u", "p", "SD:w", 21, 9000, 9015))->Initialize ();
+	new CFTPDaemon (OpenPort (IPPROTO_TCP, 21), "u", "p", "SD:w", 9000, 9015);
 	CSocket Socket (s_pNet, IPPROTO_UDP);
 	Socket.Bind (5353);
 	THost h = Host (50);
@@ -911,8 +912,8 @@ static void StartFTP ()
 {
 	Start ();
 	g_Disk["SD:/a.lua"] = Bytes (50000, 'K');
-	(new CFTPDaemon ("u", "p", "SD:w.conf", 21, 9000, 9015))->Initialize ();
-	(new CTelnetConsole (23))->Initialize ();
+	new CFTPDaemon (OpenPort (IPPROTO_TCP, 21), "u", "p", "SD:w.conf", 9000, 9015);
+	new CTelnetConsole (OpenPort (IPPROTO_TCP, 23));
 	Run (20);
 }
 
@@ -1055,12 +1056,12 @@ static void Telnet ()
 // What the RTP-MIDI server gives on, and its sessions' ends
 static std::vector<Bytes> s_Played;
 static unsigned s_nEnds;
-static struct : CAppleMIDIHandler
+static struct : CNetMIDIHandler
 {
 	CMIDIParser Parser {[] (const u8 *p, size_t n, void *) { s_Played.push_back (Bytes ((const char *) p, n)); }, 0};
-	void OnAppleMIDIDataReceived (const u8 *p, size_t n) override { Parser.Parse (p, n); }
-	void OnAppleMIDISessionEnd () override { Parser.Reset (); s_nEnds++; }
-	void OnAppleMIDIPoll () override {}
+	void OnMIDIData (const u8 *p, size_t n) override { Parser.Parse (p, n); }
+	void OnMIDISessionEnd () override { Parser.Reset (); s_nEnds++; }
+	void OnMIDIPoll () override {}
 } s_Handler;
 static CAppleMIDIParticipant *s_pRTP;
 
@@ -1101,8 +1102,8 @@ struct CInitiator
 static void StartRTP ()
 {
 	Start ();
-	s_pRTP = new CAppleMIDIParticipant (new CBcmRandomNumberGenerator, &s_Handler, "md");
-	s_pRTP->Initialize (5004);
+	s_pRTP = new CAppleMIDIParticipant (OpenPort (IPPROTO_UDP, 5004), OpenPort (IPPROTO_UDP, 5005),
+					    new CBcmRandomNumberGenerator, &s_Handler, "md");
 	Run (10);
 }
 

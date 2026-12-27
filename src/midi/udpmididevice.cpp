@@ -22,9 +22,8 @@
 //
 
 #include "udpmididevice.h"
+#include "net/openport.h"
 #include <circle/logger.h>
-#include <circle/net/netsubsystem.h>
-#include <circle/net/in.h>
 #include <assert.h>
 
 LOGMODULE ("udpmididevice");
@@ -36,12 +35,33 @@ static const unsigned SendPassUs = 2000;
 // goes in parts this size (the receiver's parser joins them)
 static const size_t DatagramSize = 1000;
 
-CRTPMIDIDevice::CRTPMIDIDevice (CMiniDexed *pSynthesizer)
-:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld | Network),
-	m_pParticipant (nullptr),
-	m_Parser (MessageHandler, this)
+CNetMIDIDevice::CNetMIDIDevice (CMiniDexed *pSynthesizer, const char *pName)
+:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld | Network | Bytes)
 {
-	AddDevice ("rtp");
+	AddDevice (pName);
+}
+
+// (a stream: a SysEx may come in segments, a datagram may hold several messages or part of one)
+void CNetMIDIDevice::OnMIDIData (const u8 *pData, size_t nSize)
+{
+	HandleRaw (pData, nSize);
+}
+
+void CNetMIDIDevice::OnMIDIPoll (void)
+{
+	ProcessSend (SendPassUs);
+	ProcessSensing ();
+}
+
+void CNetMIDIDevice::OnMIDISessionEnd (void)
+{
+	InputLost ();
+}
+
+CRTPMIDIDevice::CRTPMIDIDevice (CMiniDexed *pSynthesizer)
+:	CNetMIDIDevice (pSynthesizer, "rtp"),
+	m_pParticipant (nullptr)
+{
 }
 
 CRTPMIDIDevice::~CRTPMIDIDevice (void)
@@ -55,43 +75,17 @@ bool CRTPMIDIDevice::Start (const char *pName, u16 nPort)
 	{
 		return true;
 	}
-	m_SessionName = pName;
-	m_pParticipant = new CAppleMIDIParticipant (&m_Random, this, m_SessionName);
-	if (!m_pParticipant->Initialize (nPort))
+	CSocket *pControl = OpenPort (IPPROTO_UDP, nPort);
+	CSocket *pMIDI = pControl != nullptr ? OpenPort (IPPROTO_UDP, nPort + 1) : nullptr;
+	if (pMIDI == nullptr)
 	{
-		LOGERR ("Failed to init RTP listener");
-		m_pParticipant = nullptr;	// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
+		delete pControl;
 		return false;
 	}
+	m_SessionName = pName;
+	m_pParticipant = new CAppleMIDIParticipant (pControl, pMIDI, &m_Random, this, m_SessionName);
 	LOGNOTE ("RTP Listener initialized");
 	return true;
-}
-
-void CRTPMIDIDevice::OnAppleMIDIDataReceived (const u8 *pData, size_t nSize)
-{
-	HandleRaw (MD_EV_BYTES, pData, nSize);
-}
-
-void CRTPMIDIDevice::OnAppleMIDISessionEnd (void)
-{
-	m_Parser.Reset ();
-	ReleaseHeld ();
-}
-
-void CRTPMIDIDevice::OnAppleMIDIPoll (void)
-{
-	ProcessSend (SendPassUs);
-	ProcessSensing ();
-}
-
-void CRTPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
-{
-	m_Parser.Parse (pData, nLength);
-}
-
-void CRTPMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
-{
-	static_cast<CRTPMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength);
 }
 
 // (no session: not sent, silently)
@@ -102,13 +96,11 @@ void CRTPMIDIDevice::Transmit (const u8 *pMessage, size_t nLength, unsigned nCab
 }
 
 CUDPMIDIDevice::CUDPMIDIDevice (CMiniDexed *pSynthesizer)
-:	CMIDIDevice (pSynthesizer, SendQueued | TrackHeld | Network),
+:	CNetMIDIDevice (pSynthesizer, "udp"),
 	m_pReceiver (nullptr),
 	m_pSendSocket (nullptr),
-	m_nDestPort (0),
-	m_Parser (MessageHandler, this)
+	m_nDestPort (0)
 {
-	AddDevice ("udp");
 }
 
 CUDPMIDIDevice::~CUDPMIDIDevice (void)
@@ -123,13 +115,12 @@ bool CUDPMIDIDevice::Start (u16 nPort, u32 nSendIP)
 	{
 		return true;
 	}
-	m_pReceiver = new CUDPMIDIReceiver (this);
-	if (!m_pReceiver->Initialize (nPort))
+	CSocket *pSocket = OpenPort (IPPROTO_UDP, nPort);
+	if (pSocket == nullptr)
 	{
-		LOGERR ("Failed to init UDP MIDI receiver");
-		m_pReceiver = nullptr;		// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
 		return false;
 	}
+	m_pReceiver = new CUDPMIDIReceiver (pSocket, this);
 	LOGNOTE ("UDP MIDI receiver initialized");
 
 	m_DestAddress.Set (nSendIP);
@@ -154,27 +145,6 @@ bool CUDPMIDIDevice::Start (u16 nPort, u32 nSendIP)
 	}
 
 	return true;
-}
-
-void CUDPMIDIDevice::OnUDPMIDIDataReceived (const u8 *pData, size_t nSize)
-{
-	HandleRaw (MD_EV_BYTES, pData, nSize);
-}
-
-void CUDPMIDIDevice::OnUDPMIDIPoll (void)
-{
-	ProcessSend (SendPassUs);
-	ProcessSensing ();
-}
-
-void CUDPMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
-{
-	m_Parser.Parse (pData, nLength);
-}
-
-void CUDPMIDIDevice::MessageHandler (const u8 *pMessage, size_t nLength, void *pParam)
-{
-	static_cast<CUDPMIDIDevice *> (pParam)->MIDIMessageHandler (pMessage, nLength);
 }
 
 // (a failure is the network's or the peer's: debug level)

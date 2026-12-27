@@ -181,8 +181,8 @@ static void ControllersWhole (void)
 	dexed::CToneGenerator *p = Synth (pEngine, 0);
 	pEngine->SetTGParam (TGParamMWRange, 99, 0);
 	pEngine->SetTGParam (TGParamMWAmplitude, 1, 0);
-	pEngine->SetTGControl (0, CSynthEngine::TGControlModWheel, 127);
-	pEngine->SetTGControl (0, CSynthEngine::TGControlRefresh, 0);
+	pEngine->SetTGControl (0, CTG::ControlModWheel, 127);
+	pEngine->SetTGControl (0, CTG::ControlRefresh, 0);
 	Run (pEngine, 1);
 	std::atomic<bool> bStop {false};
 	unsigned nLooks = 0, nHalf = 0;

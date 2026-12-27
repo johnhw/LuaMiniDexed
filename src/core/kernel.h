@@ -22,7 +22,6 @@
 
 #include "circle_stdlib_app.h"
 #include <circle/cputhrottle.h>
-#include <circle/bcmwatchdog.h>
 #include <circle/gpiomanager.h>
 #include <circle/i2cmaster.h>
 #include <circle/spimaster.h>
@@ -49,9 +48,7 @@ private:
 	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
 	void LuaFailed (const char *pWhy);	// Lua stays stopped: the Pi restarts soon
 	void LuaStopped (void);		// main.tick() failed: an automatic reset
-	void KickHardwareWatchdog (void);
-	static void KickHardwareWatchdogFromLua (void);	// (at most once a second)
-	void CheckAudio (unsigned nNow);
+	void CheckAudio (void);
 	static boolean USBWanted (u16 usVendor, u16 usProduct);
 	static boolean USBOnlyMIDI (const char *pName);
 
@@ -78,22 +75,25 @@ private:
 	bool		m_bStable;
 	bool		m_bSettled;		// and SettledSeconds
 
-	bool		m_bLuaFailed;		// LuaFailed(): no more automatic resets
-	const char	*m_pLuaFailed;		// why, and
-	unsigned	m_nLuaFailedTicks;	// when (us)
+	// What happens at a time, whatever else goes on: Run looks at each in every pass, and Due does it, once
+	enum TDeadline
+	{
+		DeadlineLuaFailed,	// LuaFailed: the restart
+		DeadlineAudio,		// CheckAudio: no chunk came till then
+		DeadlineReboot,		// a reboot asked for: Lua had its time to save
+		DeadlineTrial,		// a boot asked for with minutes: they are over
+		Deadlines
+	};
+	void Arm (TDeadline Deadline, u64 nMicros)	{ m_nDeadline[Deadline] = CTimer::GetClockTicks64 () + nMicros; }
+	bool IsArmed (TDeadline Deadline) const		{ return m_nDeadline[Deadline] != 0; }
+	void Due (TDeadline Deadline);
+	u64		m_nDeadline[Deadlines] = {};	// clock ticks (us); 0: not armed
+	const char	*m_pLuaFailed;		// why Lua stays stopped (no more automatic resets)
 	u64		m_nUSBStart;		// clock ticks (us): USBWanted
 	bool		m_bAutoReset;		// LuaStopped() reset it, and it has not been stable since
 
-	// The chip's watchdog restarts the Pi when the main loop has not run
-	// for lua.watchdog_hardware seconds (a hang outside Lua's watchdog)
-	CBcmWatchdog	m_HardwareWatchdog;
-	unsigned	m_nHardwareWatchdogS;	// 0: off
-	unsigned	m_nHardwareKickTicks;	// the last kick
-	unsigned	m_nAudioChunks;		// CheckAudio: the chunks written, at
-	unsigned	m_nAudioTicks;		// this time
-	bool		m_bAudioStopped;	// none for AudioStallMicros: no more kicks
-	bool		m_bRebootAsked;		// CLuaEngine::RequestReboot, at
-	unsigned	m_nRebootAskedTicks;	// this time (us)
+	unsigned	m_nAudioChunks;		// CheckAudio: the chunks written
+	bool		m_bAudioStopped;	// none for AudioStallMicros
 
 	// md_loop_stats (luaapi.h): the main loop's times (core 0 only)
 	md_loop_info	m_LoopStats;

@@ -159,7 +159,7 @@ function M.run(log)
   end)
 
   section("mono", function()
-    local cap = N.md_voices_get()
+    local cap = N.test.md_voices_get()
     N.md_voices_set(1)
     S.set(1, "mono", true)
     wait_ms(20)

@@ -21,50 +21,18 @@
 #include "bootmode.h"
 #include "bootguard.h"
 #include "diskio.h"
+#include "keptram.h"
 #include <SDCard/emmc.h>
 #include <circle/logger.h>
-#include <circle/memorymap.h>
-#include <circle/synchronize.h>
-#include <string.h>
 
 LOGMODULE ("bootmode");
 
-static const u32 Magic = 0x4B42444D;		// "MDBK"
-static const unsigned RecordSize = 512;
 static const unsigned CardDrive = 0;		// FatFs's "SD:"
-
-// What a reset leaves (all of it written by Store)
-struct TKept
-{
-	u32 nMagic;
-	u32 nNext;				// the next boot's mode, + 1; 0: no request.
-						// From bit 8: its minutes (none: 0)
-	u8 Record[RecordSize];
-	u32 nCheck;
-};
-
-// The page below the coherent region: Circle aligns that to a megabyte
-// after leaving one free, so nothing is there, and nor is the heap
-static TKept *const s_pPage = (TKept *) (uintptr) (MEM_COHERENT_REGION - PAGE_SIZE);
-
-static TKept s_Kept;				// (as in the page, or to be)
 
 volatile bool CBootMode::s_bLocked = false;
 CBootMode::TMode CBootMode::s_Mode = CBootMode::Unknown;
 CBootMode::TMode CBootMode::s_Request = CBootMode::Unknown;
 unsigned CBootMode::s_nMinutes = 0;
-bool CBootMode::s_bKept = false;
-
-static u32 Check (const TKept &K)
-{
-	const u8 *p = (const u8 *) &K;
-	u32 h = 2166136261u;				// FNV-1a
-	for (unsigned i = 0; i < sizeof K - sizeof K.nCheck; i++)
-	{
-		h = (h ^ p[i]) * 16777619u;
-	}
-	return h;
-}
 
 void CBootMode::Lock (bool bOn)
 {
@@ -73,35 +41,22 @@ void CBootMode::Lock (bool bOn)
 	s_bLocked = bOn;
 }
 
-// To the page, and out of the caches: a reset loses those
-void CBootMode::Store (void)
-{
-	s_Kept.nMagic = Magic;
-	s_Kept.nCheck = Check (s_Kept);
-	memcpy (s_pPage, &s_Kept, sizeof s_Kept);
-	CleanAndInvalidateDataCacheRange ((uintptr) s_pPage, sizeof s_Kept);
-	DataSyncBarrier ();
-}
-
 void CBootMode::Install (void)
 {
 	Lock (true);
 
-	memcpy (&s_Kept, s_pPage, sizeof s_Kept);
-	s_bKept = s_Kept.nMagic == Magic && s_Kept.nCheck == Check (s_Kept);
-	if (!s_bKept)
+	CKeptRAM::Install ();			// (without the request: it is this boot's only, however it ends)
+	if (!CKeptRAM::IsWhole ())
 	{
-		memset (&s_Kept, 0, sizeof s_Kept);
 		return;
 	}
-	const unsigned nMode = s_Kept.nNext & 0xFF, nMinutes = s_Kept.nNext >> 8;
+	const u32 nNext = CKeptRAM::Last ()->nNext;
+	const unsigned nMode = nNext & 0xFF, nMinutes = nNext >> 8;
 	if (nMode >= 1 && nMode <= Unknown && nMinutes <= MostMinutes)
 	{
 		s_Request = (TMode) (nMode - 1);
 		s_nMinutes = nMinutes;
 	}
-	s_Kept.nNext = 0;			// (this boot's only, however it ends)
-	Store ();
 }
 
 const char *CBootMode::GetName (TMode Mode)
@@ -110,35 +65,15 @@ const char *CBootMode::GetName (TMode Mode)
 	return Names[Mode <= Unknown ? Mode : Unknown];
 }
 
-// (Request may come from an IRQ while the main loop keeps the record)
 void CBootMode::Request (TMode Mode, unsigned nMinutes)
 {
-	EnterCritical (IRQ_LEVEL);
-	s_Kept.nNext = Mode < Unknown ? (Mode + 1) | nMinutes << 8 : 0;
-	Store ();
-	LeaveCritical ();
-}
-
-bool CBootMode::ReadRecord (void *pRecord)
-{
-	if (s_bKept)
-	{
-		memcpy (pRecord, s_Kept.Record, RecordSize);
-	}
-	return s_bKept;
-}
-
-void CBootMode::KeepRecord (const void *pRecord)
-{
-	EnterCritical (IRQ_LEVEL);
-	memcpy (s_Kept.Record, pRecord, RecordSize);
-	Store ();
-	LeaveCritical ();
+	CKeptRAM::This ()->nNext = Mode < Unknown ? (Mode + 1) | nMinutes << 8 : 0;
+	CKeptRAM::Seal ();
 }
 
 bool CBootMode::CanLock (void)
 {
-	return s_bKept || CBootGuard::GetRAMState () != CBootGuard::RAMTriedTwice;
+	return CKeptRAM::IsWhole () || CBootGuard::GetRAMState () != CBootGuard::RAMTriedTwice;
 }
 
 void CBootMode::Settle (TMode Configured, unsigned nResetPin)
@@ -148,7 +83,7 @@ void CBootMode::Settle (TMode Configured, unsigned nResetPin)
 		return;
 	}
 
-	const bool bSeen = s_bKept || CBootGuard::GetRAMState () == CBootGuard::RAMKept;
+	const bool bSeen = CKeptRAM::IsWhole () || CBootGuard::GetRAMState () == CBootGuard::RAMKept;
 	if (Configured != Normal && !bSeen)
 	{
 		Lock (false);
@@ -167,7 +102,7 @@ void CBootMode::Settle (TMode Configured, unsigned nResetPin)
 
 	// (written once a Pi and a card, by the first boot after a reset. In a
 	// locked boot, the last thing the card is written)
-	bool bNew = s_bKept && CBootGuard::GetRAMState () != CBootGuard::RAMKept;
+	bool bNew = CKeptRAM::IsWhole () && CBootGuard::GetRAMState () != CBootGuard::RAMKept;
 	if (bNew)
 	{
 		CBootGuard::SetRAMState (CBootGuard::RAMKept);

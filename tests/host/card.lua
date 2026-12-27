@@ -23,6 +23,7 @@ package.loaded.native = {
   md_boot_level = function() return boot.level end,
   md_reboot = note "reboot",
   md_reboot_as = note "reboot as",
+  constants = { RebootLatest = 330 },
 }
 package.loaded.sched = {
   now = function() return clock end,

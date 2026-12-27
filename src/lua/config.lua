@@ -839,7 +839,7 @@ local sound_now = nil
 -- settings, as it would be with them
 function M.audio_chunk(cfg)
   local s = cfg == M.current and sound_now or cfg.sound
-  local frames = s.chunk_size / (s.quad_dac_8chan and 8 or 2)
+  local frames = s.chunk_size / schema.channels(M.platform, s.quad_dac_8chan)
   return frames, frames * 1e6 / s.sample_rate
 end
 

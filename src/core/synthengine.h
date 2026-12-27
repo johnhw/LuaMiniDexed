@@ -43,10 +43,9 @@ SYNTH_CORES (DECLARE_CORE)
 //
 // A chunk, BeginChunk then either:
 // - on the Pi's cores, RenderShare (the TGs shared out; one core mixes
-//   them as they are ready: BeginMix, MixReady, FinishStereo), or Mix8
-//   after it for the quad DAC;
-// - in one place (the patch editor, a single-core Pi): RenderTG for each
-//   TG, then MixStereo, or MixMono, which renders its one TG itself.
+//   them as they are ready: BeginMix, MixReady, FinishStereo), or MixEach
+//   after it for an output of a channel for each TG;
+// - in one place (the patch editor): RenderTG for each TG, then MixStereo.
 class CSynthEngine
 {
 public:
@@ -103,23 +102,9 @@ public:
 	// A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): a
 	// table of 128 values 0..127, copied; NULL: none
 	void SetResponse (unsigned nTG, unsigned nSource, const uint8_t *pTable);
-	// A TG's performance controls (luaapi.h md_tg_control). The switches
+	// A TG's performance controls, CTG::TControl (luaapi.h md_tg_control). The switches
 	// take 0 or 1; Panic and NotesOff act on 0 only; Refresh applies the
 	// controller values to the voice.
-	enum TTGControl
-	{
-		TGControlSustain	= CTG::ControlSustain,
-		TGControlSostenuto	= CTG::ControlSostenuto,
-		TGControlHold		= CTG::ControlHold,
-		TGControlPanic		= CTG::ControlPanic,
-		TGControlNotesOff	= CTG::ControlNotesOff,
-		TGControlModWheel	= CTG::ControlModWheel,
-		TGControlBreath		= CTG::ControlBreath,
-		TGControlFoot		= CTG::ControlFoot,
-		TGControlAftertouch	= CTG::ControlAftertouch,
-		TGControlRefresh	= CTG::ControlRefresh,
-		TGControlUnknown	= CTG::ControlUnknown
-	};
 	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue);
 
 	// What the TGs are given, as it is given (an active TG's key down or
@@ -258,11 +243,10 @@ public:
 	// The TGs mixed and through the effects, at the master gain (ramped
 	// over the chunk), interleaved L R (bSwap: R L)
 	void MixStereo (float *pOut, unsigned nFrames, bool bSwap);
-	// Each of 8 TGs on its own channel, interleaved, at the master gain:
-	// no mixing, no effects (the Pi 5's quad DAC)
-	void Mix8 (float *pOut, unsigned nFrames);
-	// TG 1 alone, rendered and at the master gain (one core: the Pi 1)
-	void MixMono (float *pOut, unsigned nFrames);
+	// Each of the first nChannels TGs on its own channel, interleaved, at the
+	// master gain: no mixing, no effects (the Pi 5's quad DAC: 8; the one TG of a Pi 1: 1)
+	void MixEach (float *pOut, unsigned nChannels, unsigned nFrames);
+	unsigned GetChunkFrames (void) const	{ return m_nFramesToProcess; }	// BeginChunk's
 
 private:
 	int16_t ApplyNoteLimits (int16_t pitch, unsigned nTG);	// returns < 0 to ignore note
@@ -312,7 +296,7 @@ private:
 	CTG *m_pNext[CConfig::AllToneGenerators] = { 0 };	// (m_pTG, once it is ready)
 	struct TPlayed { CTG *pTG; bool bLast; };	// (bLast: this chunk is its last)
 	TPlayed m_Played[CConfig::AllToneGenerators];
-	uint8_t m_uchControl[CConfig::AllToneGenerators][TGControlUnknown] = { { 0 } };	// SetTGControl
+	uint8_t m_uchControl[CConfig::AllToneGenerators][CTG::ControlUnknown] = { { 0 } };	// SetTGControl
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
 	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];	// by ApplyTGParam
 	// Tunings, as logfreq ((1 << 24) * log2 (Hz)): the TG's

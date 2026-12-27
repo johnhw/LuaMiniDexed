@@ -47,7 +47,7 @@ public:
 	{
 		KindKeyUp,		// nA the key
 		KindKeyDown,		// nA the key, nB the velocity
-		KindControl,		// nA the control (CSynthEngine's TGControl...), nB the value
+		KindControl,		// nA the control (CTG::TControl), nB the value
 		KindParam,		// nA the parameter (tgparam.h), nB the value
 		KindUnknown
 	};

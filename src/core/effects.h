@@ -46,23 +46,14 @@
 #include "config.h"
 #include "common.h"
 #include "effect_param.h"
+#include "mailbox.h"
 #include "effect_mixer.hpp"
-#include "effect_plate.h"
-#include "effect_dattorro.h"
+#include "effect_reverb.h"
 #include "effect_delay.h"
 #include "effect_chorus.h"
 #include "effect_eq.h"
 #include "effect_stereo.h"
 #include "effect_compressor.h"
-
-#define REVERB_PARAMETERS(X)								\
-	X (Type, "type", 0.0f, 1.0f, 0.0f, 1.0f, "", "plate,dattorro", FlagNone, "plate, or dattorro (Jon Dattorro's, from his 1997 paper)") \
-	X (Size, "size", 0.0f, 1.0f, 0.7f, 0.01f, "", 0, FlagNone, "each of the reverb's settings (both types take them)") \
-	X (HighDamp, "high_damp", 0.0f, 1.0f, 0.5f, 0.01f, "", 0, FlagNone, "the loss of highs in the tail") \
-	X (LowDamp, "low_damp", 0.0f, 1.0f, 0.5f, 0.01f, "", 0, FlagNone, "the loss of lows in the tail: the plate only") \
-	X (LowPass, "low_pass", 0.0f, 1.0f, 0.3f, 0.01f, "", 0, FlagNone, "darkens the reverb: the plate's output filter, Dattorro's input bandwidth (lower is darker)") \
-	X (Diffusion, "diffusion", 0.0f, 1.0f, 0.65f, 0.01f, "", 0, FlagNone, "lower makes the tail more echoey (the plate's best: 0.65)") \
-	X (Level, "level", 0.0f, 4.0f, 1.0f, 0.01f, "", 0, FlagNone, "the tail's level (0: off)")
 
 class CEffects
 {
@@ -86,11 +77,6 @@ public:
 		BusDelay,
 		BusUnknown
 	};
-
-	// The reverb's own parameters (EffectReverb, before "enabled")
-#define REVERB_ENUM(id, ...) Reverb##id,
-	enum TReverbParameter { REVERB_PARAMETERS (REVERB_ENUM) ReverbParameterUnknown };
-	static const TEffectParameter ReverbParameters[ReverbParameterUnknown];
 
 	struct TStep
 	{
@@ -179,16 +165,13 @@ private:
 	void Post (unsigned nEffect, unsigned nParam, float fValue);
 	void TakeChanges (void);		// the audio core: the mailbox's changes applied
 	void ApplyRoute (const TStep *pSteps, unsigned nSteps);
-	bool IsIdle (unsigned nEffect);
 	bool Prepare (unsigned nEffect);
-	bool ClearEffect (unsigned nEffect);
 	float Clamp (const TEffectParameter *pInfo, float fValue) const;
 
 private:
-	CPlateReverb *m_pPlate;
-	CDattorroReverb *m_pDattorro;
+	CEffect *m_pEffect[EffectUnknown];
+	CReverb *m_pReverb;		// two of them once more, as what they are
 	CFeedbackDelay *m_pDelay;
-	CEffect *m_pEffect[EffectUnknown];	// all but the reverb, whose two are the plate and Dattorro's: 0
 	AudioStereoMixer<CConfig::AllToneGenerators> *m_pSend[BusUnknown];	// [BusMain]: 0
 
 	TParam m_Param[EffectUnknown][MaxParameters];	// (constant after the constructor)
@@ -202,10 +185,8 @@ private:
 	// The mailbox: written by Lua (and by curves, on the audio core), taken
 	// by Process; guarded by m_SpinLock
 	mutable CSpinLock m_SpinLock;	// (GetApplied, const, takes it too)
-	float m_fPending[EffectUnknown][MaxParameters];
-	bool m_bPending[EffectUnknown][MaxParameters];
-	bool m_bParamsPending;
-	float m_fTempoPending;		// 0: none
+	static const unsigned Tempo = EffectUnknown * MaxParameters;	// (the rest: effect * MaxParameters + parameter)
+	CMailbox<Tempo + 1> m_Pending;
 	TStep m_PendingRoute[MaxSteps];
 	unsigned m_nPendingSteps;
 	bool m_bRoutePending;
@@ -222,10 +203,6 @@ private:
 	// worst a buffer old.
 	float m_fSampleRate;
 	bool m_bEnabled[EffectUnknown];
-	unsigned m_nReverbType;		// that plays (the one set: m_fReverbApplied's)
-	bool m_bReverbUsed[2] = { false, false };	// since it was cleared
-	float m_fReverbApplied[ReverbParameterUnknown];
-	float m_fReverbLevelApplied;	// the ramp's start in the next buffer
 	TStep m_Route[MaxSteps];
 	unsigned m_nSteps;
 	float m_fIn[EffectUnknown];	// how much of it is in the sound as the last chunk ended: 0 or 1

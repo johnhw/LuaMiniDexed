@@ -201,7 +201,7 @@ bool ParseSyncPacket(const u8* pBuffer, size_t nSize, TAppleMIDISync* pOutPacket
 // it into messages, a SysEx sent in segments too. Every length is checked
 // against the section: a damaged or hostile packet ends the parse, it
 // never reads past the packet nor loops.
-bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler* pHandler)
+bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CNetMIDIHandler* pHandler)
 {
 	// Must have at least a header byte and a single status byte
 	if (nSize < 2)
@@ -253,7 +253,7 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 		{
 			++p;
 			if (nByte != 0xF9 && nByte != 0xFD)
-				pHandler->OnAppleMIDIDataReceived(&nByte, 1);
+				pHandler->OnMIDIData(&nByte, 1);
 			continue;
 		}
 
@@ -274,11 +274,11 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 			if (bOrphan)
 				LOGDBG("SysEx segment without its start: dropped");
 			if (nByte == 0xF0)
-				pHandler->OnAppleMIDIDataReceived(p, 1);
+				pHandler->OnMIDIData(p, 1);
 			if (!bOrphan && nTail != 0xF4 && q > p + 1)
-				pHandler->OnAppleMIDIDataReceived(p + 1, q - (p + 1));
+				pHandler->OnMIDIData(p + 1, q - (p + 1));
 			if (!bOrphan && nTail == 0xF7)
-				pHandler->OnAppleMIDIDataReceived(q, 1);
+				pHandler->OnMIDIData(q, 1);
 			// (going on: it ends in F0, or the packet ends first)
 			s_bSysExGoing = !bOrphan && (nTail == 0xF0 || nTail == 0);
 			nRunningStatus = 0;
@@ -324,7 +324,7 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 		}
 		p += nData;
 		s_bSysExGoing = false;		// (its end was lost)
-		pHandler->OnAppleMIDIDataReceived(Message, 1 + nData);
+		pHandler->OnMIDIData(Message, 1 + nData);
 	}
 
 	return true;
@@ -332,7 +332,7 @@ bool ParseMIDICommandSection(const u8* pBuffer, size_t nSize, CAppleMIDIHandler*
 
 static void FromJournal(const u8 Message[3], void* pParam)
 {
-	static_cast<CAppleMIDIHandler*>(pParam)->OnAppleMIDIDataReceived(Message, 1 + CMIDIParser::DataBytes(Message[0]));
+	static_cast<CNetMIDIHandler*>(pParam)->OnMIDIData(Message, 1 + CMIDIParser::DataBytes(Message[0]));
 }
 
 // Where the recovery journal starts in a MIDI command section (nullptr: none)
@@ -354,7 +354,7 @@ static const u8* JournalOf(const u8* pBuffer, size_t nSize, size_t* pJournalSize
 	return pBuffer + nHeader + nLength;
 }
 
-bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CAppleMIDIHandler* pHandler,
+bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CNetMIDIHandler* pHandler,
 		     int nExpectedSequence)
 {
 	assert(pHandler != nullptr);
@@ -418,13 +418,12 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CApp
 	return ParseMIDICommandSection(pMIDICommandSection, nRemaining, pHandler);
 }
 
-CAppleMIDIParticipant::CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom, CAppleMIDIHandler* pHandler, const char* pSessionName)
-	: CTask(TASK_STACK_SIZE, true),
+CAppleMIDIParticipant::CAppleMIDIParticipant(CSocket* pControlSocket, CSocket* pMIDISocket, CBcmRandomNumberGenerator* pRandom,
+					     CNetMIDIHandler* pHandler, const char* pSessionName)
+	: m_pRandom(pRandom),
 
-	  m_pRandom(pRandom),
-
-	  m_pControlSocket(nullptr),
-	  m_pMIDISocket(nullptr),
+	  m_pControlSocket(pControlSocket),
+	  m_pMIDISocket(pMIDISocket),
 
 	  m_nForeignControlPort(0),
 	  m_nForeignMIDIPort(0),
@@ -446,49 +445,12 @@ CAppleMIDIParticipant::CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom,
 
 CAppleMIDIParticipant::~CAppleMIDIParticipant()
 {
-	if (m_pControlSocket)
-		delete m_pControlSocket;
-
-	if (m_pMIDISocket)
-		delete m_pMIDISocket;
-}
-
-bool CAppleMIDIParticipant::Initialize(u16 nPort)
-{
-	assert(m_pControlSocket == nullptr);
-	assert(m_pMIDISocket == nullptr);
-
-	CNetSubSystem* const pNet = CNetSubSystem::Get();
-
-	if ((m_pControlSocket = new CSocket(pNet, IPPROTO_UDP)) == nullptr)
-		return false;
-
-	if ((m_pMIDISocket = new CSocket(pNet, IPPROTO_UDP)) == nullptr)
-		return false;
-
-	if (m_pControlSocket->Bind(nPort) != 0)
-	{
-		LOGERR("Couldn't bind to port %u", nPort);
-		return false;
-	}
-
-	if (m_pMIDISocket->Bind(nPort + 1) != 0)
-	{
-		LOGERR("Couldn't bind to port %u", nPort + 1);
-		return false;
-	}
-
-	// We started as a suspended task; run now that initialization is successful
-	Start();
-
-	return true;
+	delete m_pControlSocket;
+	delete m_pMIDISocket;
 }
 
 void CAppleMIDIParticipant::Run()
 {
-	assert(m_pControlSocket != nullptr);
-	assert(m_pMIDISocket != nullptr);
-
 	CScheduler* const pScheduler = CScheduler::Get();
 
 	while (true)
@@ -525,7 +487,7 @@ void CAppleMIDIParticipant::Run()
 				break;
 		}
 
-		m_pHandler->OnAppleMIDIPoll();
+		m_pHandler->OnMIDIPoll();
 
 		// Allow other tasks to run
 		pScheduler->Yield();
@@ -718,7 +680,7 @@ void CAppleMIDIParticipant::ConnectedState()
 	{
 		LOGNOTE("Initiator timed out");
 		s_bSysExGoing = false;
-		m_pHandler->OnAppleMIDISessionEnd();
+		m_pHandler->OnMIDISessionEnd();
 		m_State = TState::ControlInvitation;
 		m_bSequenceKnown = false;
 		m_bForgotten = true;
@@ -766,7 +728,7 @@ bool CAppleMIDIParticipant::InvitedAgain(const TAppleMIDISession& Packet)
 void CAppleMIDIParticipant::EndSession()
 {
 	s_bSysExGoing = false;
-	m_pHandler->OnAppleMIDISessionEnd();
+	m_pHandler->OnMIDISessionEnd();
 	Reset();
 }
 

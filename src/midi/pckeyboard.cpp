@@ -29,7 +29,7 @@
 CPCKeyboard *CPCKeyboard::s_pThis[MaxKeyboards];
 
 CPCKeyboard::CPCKeyboard (CMiniDexed *pSynthesizer, unsigned nIndex)
-:	CMIDIDevice (pSynthesizer),
+:	CMIDIDevice (pSynthesizer, Keys),
 	m_nIndex (nIndex),
 	m_pKeyboard (0)
 {
@@ -82,7 +82,7 @@ void CPCKeyboard::Report (unsigned char ucModifiers, const unsigned char RawKeys
 {
 	u8 Report[7] = { ucModifiers };
 	memcpy (Report + 1, RawKeys, 6);
-	HandleRaw (MD_EV_KEYS, Report, sizeof Report);
+	HandleRaw (Report, sizeof Report);
 }
 
 // Unplugged: a report with no key down, so that the keys held then are
@@ -94,5 +94,5 @@ void CPCKeyboard::DeviceRemovedHandler (CDevice *pDevice, void *pContext)
 	pThis->m_pKeyboard = 0;
 
 	u8 Report[7] = { 0 };
-	pThis->HandleRaw (MD_EV_KEYS, Report, sizeof Report);
+	pThis->HandleRaw (Report, sizeof Report);
 }

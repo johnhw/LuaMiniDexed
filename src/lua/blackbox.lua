@@ -6,7 +6,8 @@
 --                              oldest first: this boot's, or (last true) the last boot's
 --   blackbox.text([last])      the same as lines, then the end of the log
 --   blackbox.last_end()        how the last boot ended: "well", "badly", or nil (not known: a power
---                              cut leaves nothing)
+--                              cut leaves nothing). Then C++'s word for it: "crashed", "hung", "power dip"
+--                              or "unsaid" (a reset by hand, or a hang that nothing could mark)
 --   blackbox.chunk_times([since])  how the audio's chunks took: { count =, late =, p50 =, p99 =, p999 =,
 --                              bins = }: late: over the time there is; p99: the percent of that
 --                              time that 99% of them were under (200: more than one and a half). since:
@@ -66,8 +67,9 @@ function M.add(a, b)
 end
 
 function M.last_end()
-  local e = native.md_box_last_end()
-  return e == 1 and "well" or e == 2 and "badly" or nil
+  local e = ffi.string(native.md_box_last_end())
+  if e == "cut" then return nil end
+  return e == "well" and e or "badly", e
 end
 
 local function describe(kind, a, b)
@@ -174,12 +176,12 @@ function M.look()
   end
 end
 
--- What the last boot left, to the card: { why = , file = } (or why the file could not be written)
-function M.save_last(why, done)
+-- What the last boot left, to the card. why: its reason ("": none, then last_end's word). done(ok, err)
+function M.save_last(why, word, done)
   local found, build = pcall(require, "buildinfo")      -- (made at build time; that boot's too, most likely)
   local head = ("What came before MiniDexed stopped and started again.\nWhy: %s\nThis build: %s\n"
                 .. "(times: hours, minutes and seconds since that start)\n\n")
-               :format(why ~= "" and why or "not known: a hang, or a reset by hand", found and build.describe or "?")
+               :format(why ~= "" and why or word == "unsaid" and "not known: a hang, or a reset by hand" or word, found and build.describe or "?")
   if lfs.attributes(M.File) then lfs.replace(M.File, M.OldFile) end
   jobs.write_file(M.File, head .. M.text(true), done)
 end
@@ -187,12 +189,13 @@ end
 -- What came before the last boot's end, if that was a bad one, to the card (main.lua: once the
 -- start-up performance plays)
 function M.keep_last()
-  if native.restarted or M.last_end() ~= "badly" then return end
+  local how, word = M.last_end()
+  if native.restarted or how ~= "badly" then return end
   if card.locked() then
     log("what came before the last boot's end: the console's \"blackbox last\"")
     return
   end
-  M.save_last(ffi.string(native.md_boot_reason()), function(ok, err)
+  M.save_last(ffi.string(native.md_boot_reason()), word, function(ok, err)
     if ok then
       log("what came before the last boot's end: %s", M.File)
     else
@@ -205,7 +208,8 @@ end
 function M.start()
   if not native.restarted then
     native.md_box_add("boot", native.md_boot_level(), 0)
-    if M.last_end() == "badly" and ffi.string(native.md_boot_reason()) == "" then
+    local how, word = M.last_end()
+    if how == "badly" and word == "unsaid" then
       log.warn("the last boot ended with no word: a hang, or a reset by hand")
     end
   end

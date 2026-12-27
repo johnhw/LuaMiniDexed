@@ -106,7 +106,7 @@ local cores = require "cores"
 local floor = math.floor
 local M = {}
 
--- The control ids, from C++ (CMiniDexed::TTGControl)
+-- The control ids, from C++ (CTG::TControl)
 M.Control = {}
 do
   local i = 0

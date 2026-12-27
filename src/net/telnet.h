@@ -38,10 +38,8 @@
 class CTelnetConsole : protected CTask
 {
 public:
-	CTelnetConsole (unsigned nPort);
+	CTelnetConsole (CSocket *pListen);	// (OpenPort's. One only)
 	~CTelnetConsole (void);
-
-	bool Initialize (void);
 
 	void Run (void) override;
 
@@ -71,7 +69,6 @@ private:
 	bool Send (const char *pText, unsigned nLength);
 
 private:
-	unsigned m_nPort;
 	CSocket *m_pListen;
 	CSocket *volatile m_pConnection;
 	CSocket *m_pNext;		// a client that takes the console from this one

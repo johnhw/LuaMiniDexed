@@ -1406,7 +1406,7 @@ or a script crashes it at every boot, the next boots are safe ones:
 
 | After | The boot |
 |---|---|
-| 2 boots that did not run a minute | Safe mode (no user scripts or Lua files from the card), with the last good settings |
+| 2 crashes | Safe mode (no user scripts or Lua files from the card), with the last good settings |
 | 3, or the reset button held while powering on | That, with the network and the HDMI screen off, and USB started 30 s later |
 | 4 or more | Every setting's default (network and screen off too), and no USB |
 
@@ -1415,15 +1415,15 @@ row, or a supply that flickers, does not make a safe boot (it takes 4 such boots
 the first level). Switching off and on alone goes no further than the first level (once the
 Pi has restarted by itself or from a menu at least once, by which it knows a power cut from a
 reset). **An edit is always tried:** if `minidexed.lua`, `startup.lua` or a script was changed on a computer
-since the last boot, the count starts again. A crash or a hang that comes later than a minute each time counts too, until a boot has
-run 10 minutes; switching off after the minute never does. (A reset by a button on the Pi's RUN pin looks like a
-hang that left no trace: four in a row, each after 1 to 10 minutes, make a safe boot.) If Lua cannot run at all (nothing plays then), the Pi restarts by itself
+since the last boot, the count starts again. A crash or a hang counts whether it comes early or late, until a boot has
+run 10 minutes; switching off after the minute never does, and the next boot is a normal one. (A reset by a button on the Pi's RUN pin looks like a
+hang that left no trace: in the first 10 minutes it counts as half.) If Lua cannot run at all (nothing plays then), the Pi restarts by itself
 10 seconds later, and that boot counts. **A safe boot without the network restarts by itself**
 if nobody plays it or touches a control for its first 10 minutes, and the next boot is a normal one; not
 if the reset button asked for it. Once you have played it, it stays until you switch it off.
 
 The display says it is a safe boot and why the last boot ended (also in the log and the
-Problems menu). A boot that runs a minute is a good one: the count starts again. After 10 minutes
+Problems menu). Once a boot has run 10 minutes the count starts again, and
 its settings are kept as `minidexed.last-good.lua` (after the minute, if there is none yet). Fix the cause (the setting, the
 device, the script), then power the Pi off and on. A restart on purpose (FTP, the
 `reboot` action) is not counted, but one in the first 10 seconds counts as half: a script
