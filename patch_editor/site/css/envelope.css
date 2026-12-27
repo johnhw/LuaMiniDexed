@@ -41,6 +41,7 @@
 }
 .eg-graph svg { display: block; width: 100%; height: var(--eg-height); overflow: visible; touch-action: none; }	/* (on a handle alone, a browser ignores it) */
 
+.lfo-graph svg { height: calc(var(--eg-height) * 0.45); }
 .eg-lines line { stroke: var(--eg-line); stroke-width: 1; }
 .eg-lines line.zero { stroke: var(--eg-zero); stroke-width: 1.5; }
 .eg-area { fill: var(--eg-area); stroke: none; }

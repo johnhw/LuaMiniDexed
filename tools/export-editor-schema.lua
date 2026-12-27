@@ -38,9 +38,11 @@
 --        luajit tools/export-editor-schema.lua REPO rom > patch_editor/site/demo/rom.json
 --        luajit tools/export-editor-schema.lua REPO cores    (those synths, a name a line)
 --        luajit tools/export-editor-schema.lua REPO core NAME > patch_editor/site/cores/NAME.json
---        (one of them, by its description: { name, label, name_size, groups, omit, labels, banks }.
+--        (one of them, by its description: { name, label, name_size, code, groups, omit, labels, max_bank, layout, banks }.
 --        groups: its voice's, as remote.lua has them (describe.lua); omit: the TG settings that it does
---        nothing by; labels: what it calls some; banks: its factory voices, as described)
+--        nothing by; labels: what it calls some; banks: its factory voices, as described;
+--        layout: src/cores/NAME/editor/layout.json, if there is one; code: true if there is an
+--        editor/code.js, which is copied to site/cores/NAME.js)
 --        (the built-in bank, voices_rom.lua, as the editor's bank of voice
 --        tables: { name, voices }, a voice a line)
 
@@ -286,6 +288,20 @@ elseif arg[2] == "core" then
   io.write("{\n", '  "generated": "tools/export-editor-schema.lua: do not edit",\n')
   io.write(('  "name": %s,\n  "label": %s,\n  "name_size": %d,\n'):format(json(spec.name), json(spec.label or spec.name), spec.name_size))
   io.write('  "groups": ', lines(groups), ",\n")
+  local folder = ("%s/src/cores/%s/editor/"):format(repo, spec.name)
+  local file = io.open(folder .. "layout.json")
+  if file then
+    local layout, why = require("json").decode(file:read("*a"))
+    file:close()
+    assert(layout, folder .. "layout.json: " .. tostring(why))
+    io.write('  "layout": ', json(layout), ",\n")
+  end
+  file = io.open(folder .. "code.js")
+  if file then file:close() io.write('  "code": true,\n') end
+  -- (with banks on the card, how many there are the card says: synthcore.lua)
+  package.path = ("%s/src/cores/%s/lua/?.lua;%s"):format(repo, spec.name, package.path)
+  local banks = spec.code and require(spec.code).banks
+  io.write(('  "max_bank": %d,\n'):format(spec.max_bank or banks and 1024 or #(spec.banks or {})))
   io.write('  "omit": ', json(omit), ",\n")
   io.write('  "labels": ', json(require("json").object(labels)), ",\n")
   io.write('  "banks": ', lines(spec.banks or {}), "\n}\n")

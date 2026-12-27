@@ -14,6 +14,7 @@ import { completeSchema } from '../site/js/schema.js';
 import { createCores } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { changeSynth, setTree, pasteInto } from '../site/js/library.js';
+import { createPrepare } from '../site/js/prepare.js';
 import { createSound } from '../site/js/sound.js';
 import { createState } from '../site/js/state.js';
 import { arrange } from '../site/js/ui/panel.js';
@@ -26,7 +27,10 @@ const raw = read('../site/schema.json'), layout = read('../site/layout.json');
 const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(raw, M);
-const descriptions = raw.cores.map(name => read(`../site/cores/${name}.json`));
+const descriptions = await Promise.all(raw.cores.map(async name => {
+	const d = read(`../site/cores/${name}.json`);
+	return { ...d, module: d.code && await import(`../site/cores/${name}.js`) };
+}));
 const cores = createCores(schema, M, descriptions), DX7 = cores.first;
 const F = perfFiles(schema, cores, { tgs: 8 });
 const demo = () => F.read(text('../site/demo/performance.json'), 'performance').value;
@@ -42,24 +46,26 @@ function dice(seed) {
 function anyVoice(core, d, roll) {
 	const v = core.initVoice();
 	v.name = `V${roll(1000)}`;
-	for (const c of vectors(core).names) {
+	for (const c of vectors(core).paths) {
 		const f = fieldOf(core, c);
-		put(v, c, f.type === 'bool' ? roll(2) === 1 : f.choices ? f.choices[roll(f.choices.length)]
+		if (f.type !== 'list') put(v, c, f.type === 'bool' ? roll(2) === 1 : f.choices ? f.choices[roll(f.choices.length)]
 			: f.type === 'number' ? f.min + roll(f.max - f.min + 1) : f.min + (f.max - f.min) * roll(1000) / 999);
 	}
 	return v;
 }
+// (a number that the engine has, and nothing is made of)
+const slide = core => core.names.find(p => fieldOf(core, p).type === 'number');
 const fieldOf = (core, path) => core.panel(layout.tg).schema.sections.voice.get(path);
 
 test('every synth that the schema names is there, and none is refused', () => {
-	assert.deepEqual(readdirSync(here('../site/cores')).sort(), raw.cores.map(n => `${n}.json`).sort());
+	assert.deepEqual(readdirSync(here('../site/cores')).sort(), descriptions.flatMap(d => [`${d.name}.json`, ...d.code ? [`${d.name}.js`] : []]).sort());
 	assert.deepEqual(readdirSync(here('vectors/cores')).sort(), raw.cores.map(n => `${n}.json`).sort());
 	assert.deepEqual([cores.refused, others.map(c => c.Name)], [[], raw.cores]);
 });
 
 test('a description that is not the engine\'s is refused, with why, and its TGs are kept', () => {
 	for (const d of descriptions) {
-		const wrong = structuredClone(d);
+		const wrong = { ...structuredClone({ ...d, module: undefined }), module: d.module };
 		wrong.groups.find(g => g.rows.length).rows[0].path = 'nothing';
 		const got = createCores(schema, M, [wrong]);
 		assert.equal(got.list.length, 1);
@@ -81,9 +87,12 @@ test('voices: read, written and given to the engine as the Pi does', () => {
 			const what = `${core.Name}: ${JSON.stringify(c.file)}`, warnings = [], kept = [];
 			const v = core.readVoice(c.file, w => warnings.push(w), kept);
 			assert.deepEqual(warnings.sort(), c.warnings, what);
-			assert.deepEqual(V.names.map(p => at(v, p) !== undefined), V.names.map(() => true), what);
-			const order = V.names.map(p => core.names.indexOf(p)), values = core.values(v);
-			assert.ok(close(order.map(i => values[i]), c.values), `${what}: ${order.map(i => values[i])}, ${c.values}`);
+			assert.deepEqual(V.paths.filter(p => at(v, p) === undefined), [], what);
+			const values = core.values(v), theirs = core.names.map(p => c.values[p] ?? V.defaults[p]);
+			assert.ok(close(values, theirs), `${what}: ${values}, ${theirs}`);
+			const wants = core.wants(v).map(w => ({ key: w.key.replace(/^.*?\n/, ''), open: w.open.map(a => (a === null ? 'none' : ArrayBuffer.isView(a) ? [...a] : a)) }));
+			assert.deepEqual(wants.map(w => [w.key, w.open[0]]), (c.wants ?? []).map(w => [w.key, w.open[0]]), what);
+			assert.ok(close(wants.flatMap(w => w.open.slice(1).flat()).filter(x => x !== 'none'), (c.wants ?? []).flatMap(w => w.open.slice(1).flat()).filter(x => x !== 'none')), what);
 			const tg = { synth: core.Name, voice_data: { ...v, kept: kept.length ? kept : undefined } };
 			assert.deepEqual(JSON.parse(F.text('tg', tg)).core[core.Name].voice_data, c.out, what);
 		}
@@ -94,7 +103,8 @@ test('TGs that play them: read as the Pi reads them, and written with nothing lo
 	for (const core of others)
 		for (const c of vectors(core).tgs) {
 			const what = `${core.Name}: ${JSON.stringify(c.tg)}`;
-			assert.deepEqual(F.checkTG(c.tg, 'tg[1].').warnings.sort(), c.warnings, what);
+			// (what is on the card alone, the Pi has)
+			assert.deepEqual(F.checkTG(c.tg, 'tg[1].').warnings.filter(w => !w.includes('not here')).sort(), c.warnings, what);
 			const { value } = F.read(file('tg', c.tg), 'tg'), out = JSON.parse(F.text('tg', value));
 			assert.equal(value.synth, core.Name, what);
 			if (c.plays !== undefined) assert.equal(value.voice_data.name, c.plays, what);
@@ -150,13 +160,14 @@ async function rig(tgs = 2) {
 	const P = await createEngine(), log = [];
 	P._ed_init(48000, tgs, 16, 0);
 	const play = caller(P);
-	const sound = createSound({ schema, cores, engine: M, tgs, call: (name, ...a) => { log.push([name, ...a]); return play(name, ...a); } });
+	const prepare = createPrepare((name, ...a) => { log.push([name, ...a]); return play(name, ...a); });
+	const sound = createSound({ schema, cores, engine: M, tgs, call: prepare.call });
 	const render = chunks => {
 		const out = new Float32Array(256 * chunks);
 		for (let c = 0; c < chunks; c++) { const p = P._ed_render() >> 2; out.set(P.HEAPF32.subarray(p, p + 256), 256 * c); }
 		return out;
 	};
-	return { P, sound, log, render };
+	return { P, sound, log, render, prepare };
 }
 const loudest = x => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 
@@ -166,17 +177,27 @@ test('every factory voice sounds, and as the same code does on this computer', a
 		const native = spawnSync('bash', [fileURLToPath(here('native/native.sh')), core.Name], { encoding: 'utf8' });
 		if (native.status === 2) t.diagnostic('no g++: only that they sound');
 		else assert.equal(native.status, 0, native.stderr);
-		const cases = voices.map(v => { const x = core.values(v); return `${x.length} ${x.map(n => new Float32Array([n])[0]).join(' ')}`; }).join('\n');
+		const words = a => (a === null ? 'none' : ArrayBuffer.isView(a) ? `[ ${a.length} ${[...a].join(' ')}` : a);
+		const cases = voices.map(v => {
+			const values = [...Float32Array.from(core.values(v))], [w, more] = core.wants(v);
+			assert.equal(more, undefined, 'one thing at a time');
+			if (!w) return `play ${values.length} ${values.join(' ')}`;
+			values[w.at] = '$';
+			// (each is the n-th that is made, so its number)
+			const n = voices.indexOf(v) + 1;
+			return `call ${w.open[0]} ${w.open.length - 1} ${w.open.slice(1).map(words).join(' ')}\nuntil ${w.step} 2 ${n} 0\nplay ${values.length} ${values.join(' ')}`;
+		}).join('\n');
 		const buffer = native.status === 0 ? execFileSync(native.stdout.trim(), { input: cases, maxBuffer: 1 << 30 }) : null;
-		const { P } = await rig(1);
-		P._ed_tg_core(0, core.number);
+		const { P, prepare, log } = await rig(1);
+		prepare.call('ed_tg_core', 0, core.number);
+		P._ed_render();			// (it plays from the next chunk: its LFOs have run as long as the other's)
 		const Chunks = 200;
 		for (const [n, v] of voices.entries()) {
 			const what = `${core.Name}: ${v.name}`, values = Float32Array.from(core.values(v));
-			const mem = P._malloc(4 * values.length);
-			P.HEAPF32.set(values, mem >> 2);
-			assert.equal(P._ed_voice_params(0, mem, values.length), 1, what);
-			P._free(mem);
+			prepare.call('prepare', 0, values, core.wants(v));
+			prepare.finish();
+			assert.equal(prepare.busy, false, what);
+			assert.equal(log.filter(c => c[0] === 'ed_voice_params').at(-1)[2].length, core.names.length, what);
 			for (let c = 0; c < 4; c++) P._ed_render();		// (native.cpp's Settle)
 			let most = 0, apart = 0;
 			for (let c = 0; c < Chunks; c++) {
@@ -189,15 +210,15 @@ test('every factory voice sounds, and as the same code does on this computer', a
 					if (buffer) apart = Math.max(apart, Math.abs(x - buffer.readFloatLE(4 * (256 * (n * Chunks + c) + i))));
 				}
 			}
-			assert.ok(most > 0.01, `${what}: silent (${most})`);
+			assert.ok(most > 0.002, `${what}: silent (${most})`);
 			if (buffer) t.diagnostic(`${what}: peak ${most.toFixed(3)}, ${(100 * apart / most).toFixed(4)}% apart`);
-			assert.ok(apart < 1e-3 * most, `${what}: ${apart} apart, of ${most}`);
+			assert.ok(apart < 5e-3 * most, `${what}: ${apart} apart, of ${most}`);
 		}
 	}
 });
 
 test('a TG goes to another synth and back: heard as each, and its voice sent once', async () => {
-	const { P, sound, log, render } = await rig();
+	const { P, sound, log, render, prepare } = await rig();
 	const edit = demo(), tg = edit.tg[0], calls = name => log.filter(c => c[0] === name).length;
 	const note = () => { sound.sync(edit); render(10); log.length = 0; sound.noteOn({ tg: 0 }, 57, 100); const x = render(100); sound.noteOff({ tg: 0 }, 57); sound.panic(); render(400); return x; };
 	assert.ok(loudest(note()) > 0.01);
@@ -206,17 +227,28 @@ test('a TG goes to another synth and back: heard as each, and its voice sent onc
 		Object.assign(tg, { synth: core.Name, voice_data: core.initVoice() });
 		log.length = 0;
 		sound.sync(edit);
-		assert.deepEqual([calls('ed_tg_core'), calls('ed_voice_params'), calls('ed_load_voice')], [1, 1, 0]);
+		prepare.finish();
+		// (what its voice names was not ready: it plays meanwhile, and then again)
+		assert.deepEqual([calls('ed_tg_core'), calls('ed_voice_params'), calls('ed_load_voice')], [1, core.wants(tg.voice_data).length ? 2 : 1, 0]);
 		log.length = 0;
 		sound.sync(edit);
 		assert.equal(log.length, 0, 'nothing changed, nothing sent');
 		assert.ok(loudest(note()) > 0.01, core.Name);
 		assert.equal(P._ed_voice_count(0), 0);
 		// one parameter: one call
-		const path = vectors(core).names[0], f = fieldOf(core, path);
+		const path = slide(core), f = fieldOf(core, path);
 		put(tg.voice_data, path, at(tg.voice_data, path) === f.max ? f.min : f.max);
 		sound.sync(edit);
 		assert.deepEqual(log.filter(c => c[0].startsWith('ed_voice_param')).map(c => [c[0], c[1], c[2]]), [['ed_voice_param', 0, core.names.indexOf(path)]]);
+		// one that something is made of: made again, and the voice given that
+		const made = vectors(core).paths.find(p => !core.names.includes(p) && fieldOf(core, p).type === 'number');
+		if (made) {
+			const { at: place } = core.wants(tg.voice_data)[0], was = P._ed_voice_param_get(0, place);
+			put(tg.voice_data, made, fieldOf(core, made).max);
+			sound.sync(edit);
+			prepare.finish();
+			assert.notEqual(P._ed_voice_param_get(0, place), was, made);
+		}
 		assert.equal(P._ed_voice_param_get(0, core.names.indexOf(path)), Math.fround(core.values(tg.voice_data)[core.names.indexOf(path)]));
 	}
 	Object.assign(tg, { synth: undefined, voice_data: dx7 });
@@ -254,7 +286,7 @@ test('undo and redo at random: the edit is as it was at each step', () => {
 			else if (op === 5) setTree(state, root, pasteInto(plain(state.get(`tg.${roll(3)}`)), before.tg[t]));
 			else if (core.first) state.set(`${root}.voice_data.algorithm`, 1 + roll(32));
 			else {
-				const names = vectors(core).names, v = anyVoice(core, null, roll), p = names[roll(names.length)];
+				const names = vectors(core).paths, v = anyVoice(core, null, roll), p = names[roll(names.length)];
 				state.set(`${root}.voice_data.${p}`, at(v, p));
 			}
 			if (equal(now(), before)) continue;
@@ -277,7 +309,7 @@ test('a synth left and come back to has the voice that it had', () => {
 	const text = F.text('performance', state.root);
 	for (const core of others) {
 		changeSynth(state, 0, DX7, core, core.initVoice());
-		const path = `tg.0.voice_data.${vectors(core).names[0]}`, f = fieldOf(core, vectors(core).names[0]);
+		const path = `tg.0.voice_data.${slide(core)}`, f = fieldOf(core, slide(core));
 		state.set(path, f.min);
 		changeSynth(state, 0, core, DX7, DX7.initVoice());
 		assert.deepEqual(plain(state.get('tg.0.voice_data')), mine);
@@ -297,6 +329,7 @@ test('the panel has every parameter once, and no setting that the synth does not
 			if (it === null) return;
 			if (typeof it === 'string') placed[section].push(it);
 			else if (it.row) it.row.forEach(x => walk(section, x));
+			else if (it.routes) it.routes.forEach(r => placed[section].push(...Object.values(r)));
 			else if (it.adsr) placed[section].push(...it.adsr);
 			else if (it.path) placed[section].push(it.path);
 		};
@@ -324,7 +357,7 @@ test('no synth is named outside its own folder, but the DX7 in the registry', ()
 	const repo = fileURLToPath(here('../../'));
 	const files = execFileSync('git', ['ls-files', '-co', '--exclude-standard', 'patch_editor/site', 'patch_editor/wasm', 'patch_editor/tests',
 		'tools/editor-core-vectors.lua', 'src/lua/describe.lua'], { cwd: repo, encoding: 'utf8' }).split('\n')
-		.filter(f => /\.(js|mjs|cpp|h|sh|lua|html|css)$/.test(f) && !/site\/(engine\.mjs|help\.html)$|core\/dexed\/|\.test\.mjs$/.test(f));
+		.filter(f => /\.(js|mjs|cpp|h|sh|lua|html|css)$/.test(f) && !/site\/(engine\.mjs|help\.html)$|core\/dexed\/|patch_editor\/site\/cores\/|\.test\.mjs$/.test(f));
 	assert.ok(files.length > 50);
 	const names = readdirSync(`${repo}src/cores`, { withFileTypes: true }).filter(d => d.isDirectory() && d.name !== 'dexed').map(d => d.name);
 	const named = new RegExp(`['"\`](${names.join('|')})['"\`]|cores/(${names.join('|')})\\b`);

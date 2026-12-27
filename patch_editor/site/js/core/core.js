@@ -13,7 +13,7 @@
 // A core has:
 //   Name, Label, number       the Pi's name for it, what people read, and its place in the engine
 //   first                     true: the DX7's, which a TG plays that names none
-//   Parts                     what the Phone layout shows one at a time (index.html's #parts)
+//   Parts                     what the Phone layout shows one at a time: [[id, label], ...]
 //   initVoice()               a voice to start from, a table
 //   valid(v)                  whether v can be a voice of it at all (what the browser kept)
 //   VoiceKeys                 a TG's settings that a voice in voice_data replaces
@@ -23,11 +23,13 @@
 //                             before it is checked; what is not, in the list kept (kept.js)
 //   voiceOf(file, warnings, where, kept)   its voice as the edit has it, or null; what of it is not understood
 //                             in the list kept
-//   fileVoice(v)              a voice of the edit, as a file has it
+//   fileVoice(v)              a voice of the edit, as a file has it; played(v, path): (a described one's) what of it is at
+//                             path there, for kept.js
 //   voiceSync(call, tgs)      .sync(t, voice): the engine that plays kept in step; .leave(t): the TG goes to
 //                             another synth
 //   panel(tab)                { tab, schema }: the layout's TG tab as this synth has it, and the schema for it
-//   widgets(state)            its widgets for the layout's items: { name: fn (item, root, control) }
+//   widgets(state, { preparing, t })   its widgets for the layout's items: { name: fn (item, root, control) }; and a
+//                             described one's notes on its cards (ui/cardnote.js)
 //   voices                    voice files, as synths of its kind have them (.syx: dexed/dx7.js); null: none
 //   banks                     (a described one's) its factory voices: [{ name, voices }]
 //   OwnKeys                   (the DX7's) a TG's settings that are its alone, though beside the host's in a file

@@ -52,6 +52,27 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 				await p.eval(`T.pick(T.tab().querySelectorAll('.patch select')[1], '${i}')`);
 				assert.equal(await p.eval('T.name()'), v.name);
 			}
+			// what its text names and is not here: said, and kept; and what it waits for is got ready
+			const { listed, routes } = await p.eval(`(() => { const c = editor.cores.list.find(c => c.Name === '${name}');
+				return { listed: c.names.find(x => c.panel({ groups: [] }).schema.sections.voice.get(x).type === 'list'), routes: c.routes.length }; })()`);
+			if (listed) {
+				await p.eval(`new Promise((r, no) => { const t = Date.now(), look = () => (editor.preparing.get('0')?.state === 'ready' ? r() : Date.now() - t > 10000 ? no(new Error('not ready')) : setTimeout(look, 50)); look(); })`);
+				await p.eval(`editor.state.set('tg.0.voice_data.${listed}', 'mine/some_sound.x'), T.wait()`);
+				assert.deepEqual(await p.eval(`[T.control('${listed}').textContent.includes('some sound'), T.control('${listed}').closest('.listed').querySelector('.listnote').textContent.includes('not here')]`), [true, true]);
+				await p.eval('document.getElementById("undo").click(), T.wait()');
+				assert.equal(await p.eval(`T.control('${listed}').closest('.listed').querySelector('.listnote').hidden`), true);
+			}
+			// a route: one step to add, one to take out
+			if (routes) {
+				const count = () => p.eval('T.tab().querySelectorAll(".vroute:not([hidden])").length');
+				const was = await count();
+				await p.eval('T.tab().querySelector(".vroutes .add").click(), T.wait()');
+				assert.equal(await count(), was + 1);
+				await p.eval('[...T.tab().querySelectorAll(".vroute:not([hidden]) .out")].at(-1).click(), T.wait()');
+				assert.equal(await count(), was);
+				for (let i = 0; i < 2; i++) await p.eval('document.getElementById("undo").click(), T.wait()');
+				assert.equal(await count(), was);
+			}
 			// a drag is one step, and undo takes it back
 			const before = await p.eval('T.voice()'), steps = await p.eval('editor.state.history().length');
 			const slides = await p.eval(`${JSON.stringify(paths)}.find(x => !T.control(x).matches('.choice, .expand'))`);
@@ -84,7 +105,12 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 		for (const name of cores) {
 			await small.eval('document.querySelector("#parts [data-part=op3]").click()');
 			await small.eval(`T.pick(T.synth(), '${name}')`);
-			assert.deepEqual(await small.eval('[...document.querySelectorAll("#parts button:not([hidden])")].filter(e => e.offsetWidth).map(e => e.dataset.part)'), ['voice', 'tg']);
+			// (each part shows something, and all of the voice is in one)
+			const shown = await small.eval(`(async () => { const out = {}; for (const b of [...document.querySelectorAll('#parts button')]) { b.click(); await T.wait();
+				out[b.dataset.part] = [...T.tab().querySelectorAll('.group')].filter(g => g.offsetHeight).length; } document.querySelector('#parts button').click(); return out; })()`);
+			assert.equal(Object.keys(shown).at(-1), 'tg');
+			assert.ok(Object.values(shown).every(n => n > 0) && !Object.keys(shown).some(p => /^op/.test(p)), JSON.stringify(shown));
+			assert.equal(Object.values(shown).reduce((a, b) => a + b), await small.eval('T.tab().querySelectorAll(".group").length'));
 			const [bottom, height, voice] = await small.eval('[T.synth().getBoundingClientRect().bottom, innerHeight, T.tab().querySelector(".area-voice").offsetHeight]');
 			assert.ok(bottom > 0 && bottom < height / 2 && voice > 0, `the dropdown and the voice in sight: ${[bottom, height, voice]}`);
 			assert.ok(await small.eval('document.documentElement.scrollWidth <= innerWidth'), 'nothing sticks out at the side');

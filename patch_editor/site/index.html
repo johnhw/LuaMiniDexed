@@ -31,6 +31,7 @@
 <link rel="modulepreload" href="js/kept.js">
 <link rel="modulepreload" href="js/perffile.js">
 <link rel="modulepreload" href="js/player.js">
+<link rel="modulepreload" href="js/prepare.js">
 <link rel="modulepreload" href="js/remote.js">
 <link rel="modulepreload" href="js/saving.js">
 <link rel="modulepreload" href="js/schema.js">
@@ -38,13 +39,17 @@
 <link rel="modulepreload" href="js/state.js">
 <link rel="modulepreload" href="js/topi.js">
 <link rel="modulepreload" href="js/ui/adsr.js">
+<link rel="modulepreload" href="js/ui/cardnote.js">
+<link rel="modulepreload" href="js/ui/el.js">
 <link rel="modulepreload" href="js/ui/expr.js">
 <link rel="modulepreload" href="js/ui/field.js">
 <link rel="modulepreload" href="js/ui/formats.js">
+<link rel="modulepreload" href="js/ui/lfo.js">
 <link rel="modulepreload" href="js/ui/midiheader.js">
 <link rel="modulepreload" href="js/ui/panel.js">
 <link rel="modulepreload" href="js/ui/patch.js">
 <link rel="modulepreload" href="js/ui/render.js">
+<link rel="modulepreload" href="js/ui/routes.js">
 <link rel="modulepreload" href="js/ui/slider.js">
 <link rel="modulepreload" href="js/ui/tip.js">
 <link rel="modulepreload" href="js/ui/topidialog.js">
@@ -63,7 +68,7 @@
 	body { margin: 0; padding: 14px 24px 24px; }
 	header { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 10px; }
 	h1 { font-size: 14px; font-weight: 700; margin: 0; flex-basis: 100%; }
-	#status { color: var(--ink-dim); }
+	#status { color: var(--ink-dim); flex: 1 1 60px; line-height: 1; }	/* (it wraps in its own room: the header stays as it is) */
 	#unsaved { color: var(--bad); font-weight: 700; }
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
 	#livepage { color: inherit; padding: 0 4px; }
@@ -242,16 +247,7 @@
 <nav id="tabs" role="tablist"></nav>
 <main id="page"></main>
 <!-- the Phone layout's: the part of a TG's tab shown (css/phone.css) -->
-<div id="parts" role="group" aria-label="Part of the TG">
-	<button data-part="voice">Voice</button>
-	<button data-part="op1">OP1</button>
-	<button data-part="op2">OP2</button>
-	<button data-part="op3">OP3</button>
-	<button data-part="op4">OP4</button>
-	<button data-part="op5">OP5</button>
-	<button data-part="op6">OP6</button>
-	<button data-part="tg">TG</button>
-</div>
+<div id="parts" role="group" aria-label="Part of the TG"></div>
 <dialog id="topidialog" aria-labelledby="topititle">
 	<h2 id="topititle">The Pi, over MIDI</h2>
 	<p>For a Pi running LuaMiniDexed, connected both ways (USB, or a MIDI interface with both cables): it answers each message. The browser asks for MIDI with SysEx first.</p>

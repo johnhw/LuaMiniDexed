@@ -23,6 +23,8 @@
 //   another, in one place of its grid, as .stack),
 //   when: { path, is | not }
 //   (the group shown only then, as an item's when),
+//   part (what of the tab the Phone layout has it with: its element's data-part),
+//   note (something small in its title, made by the page: widgets.note (note, root)),
 //   items }
 // An item: a path; or { path, label, format, expand, toggle, labels (a
 //   toggle's text, off and on: ["Off", "On"]; else its label), names (the
@@ -36,6 +38,9 @@
 //   the field with a pitch envelope's range in octaves); or
 //   { adsr: [attack, decay, sustain, release], label } (the drawing of those
 //   four fields, adsr.js, and their sliders under it); or
+//   { lfo: { shape, rate, fade, ... } } (paths: the drawing of an LFO, lfo.js); or
+//   { routes: [{ source, by, target, depth }, ...] } (paths: what moves each note,
+//   a line each, routes.js); or
 //   { widget: name, path } (the page's widget; with a path, it wraps
 //   that value's slider); or
 //   { heading } (a line of text).
@@ -51,6 +56,8 @@ import { slider } from './slider.js';
 import { envelope, sliderSpecs } from '../core/core.js';
 import { adsr } from './adsr.js';
 import { field } from './field.js';
+import { lfoDrawing } from './lfo.js';
+import { routes } from './routes.js';
 import { Depends } from './formats.js';
 import { luaName } from '../names.js';
 
@@ -66,6 +73,7 @@ const eg = item => item.path ? `${item.path}.` : '';
 
 const HeaderToggle = { label: 'On', labels: ['Off', 'On'], toggle: true };	// a header given as a path
 const Across = 5;		// the groups side by side in a window of a common size (css/layout.css: 3 and 2)
+const AcrossWide = 9;		// and in the Wide layout's
 const RealStep = 0.1;		// a real number's step, if its field gives none
 
 // A field and the layout's item as the slider's spec
@@ -87,11 +95,17 @@ function specOf(f, item) {
 		spec.choices = f.choices;
 		if (f.values) spec.values = f.values;
 		else spec.store = 'name';
-		if (item.names) {
+		if (item.names ?? f.names) {
 			spec.values = f.values ?? f.choices;
-			spec.choices = item.names;
+			spec.choices = item.names ?? f.names;
 			spec.hint = [f.choices.join(', '), spec.hint].filter(Boolean).join('\n');
 		}
+		break;
+	case 'list':		// (a text that is one of a list, or a name that is not here: f.shown (v))
+		spec.choices = f.choices.map(f.shown);
+		spec.values = f.choices;
+		spec.custom = f.shown;
+		spec.expand = false;
 		break;
 	case 'channel':		// (its choices: the values, as channels.lua orders them)
 		spec.choices = f.choices.map(String);
@@ -108,7 +122,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		const across = Math.min(Across - 2, tab.cards.voice);
 		el.classList.add('fitted');
 		el.classList.toggle('slim', across < Across - 2);
-		for (const [k, v] of Object.entries({ voice: across, tg: Across - across, 'tg-all': tab.cards.tg })) el.style.setProperty(`--${k}-cols`, v);
+		for (const [k, v] of Object.entries({ voice: across, tg: Across - across, 'voice-all': Math.min(AcrossWide, tab.cards.voice), 'tg-all': tab.cards.tg })) el.style.setProperty(`--${k}-cols`, v);
 	}
 	const areas = new Map();
 	const area = name => {
@@ -133,6 +147,8 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			if (typeof it === 'string') use(section, it);
 			else if (it.row) walk(section, it.row);
 			else if (it.adsr) it.adsr.forEach(p => use(section, p));
+			else if (it.routes) it.routes.forEach(r => Object.values(r).forEach(p => use(section, p)));
+			else if (it.lfo) continue;	// (its rows are items too)
 			else if (it.envelope) for (const w of ['rates', 'levels'])
 				for (let i = 0; i < 4; i++) use(section, `${eg(it)}${w}.${i}`);
 			else if (it.path) use(section, it.path);
@@ -191,12 +207,19 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			});
 			return adsr({ label: item.label, stages }, state);
 		}
+		const fieldAt = p => { const f = schema.sections[s].get(p); return f && { ...f, path: join(root, p) }; };
+		if (item.lfo) return lfoDrawing({ label: item.label, shape: fieldAt(item.lfo.shape), fade: item.lfo.fade && fieldAt(item.lfo.fade) }, state);
+		if (item.routes) {
+			return routes({ targets: schema.targets, routes: item.routes.map(r => ({ source: fieldAt(r.source), by: r.by && fieldAt(r.by), target: fieldAt(r.target),
+				depth: { ...specOf(schema.sections[s].get(r.depth), {}), path: join(root, r.depth) } })) }, state);
+		}
 		if (item.row) {
 			const row = document.createElement('div');
 			row.className = 'row';
 			// each item's share of the width: its weight (default 1)
 			row.style.gridTemplateColumns = item.row.map(it => `minmax(0, ${it.weight ?? 1}fr)`).join(' ');
 			for (const it of item.row) row.append(control(it, s, root));
+			if (item.when) showWhen(row, item.when, root, s);
 			return row;
 		}
 		const f = schema.sections[s].get(item.path);
@@ -213,6 +236,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			? field({ ...spec, size: f.size ?? 64 }, state, path)
 			: slider(spec, state, path);
 		if (f.params) c = withParams(c, root, get);
+		if (f.type === 'list' && widgets.listed) c = widgets.listed(f, path, c);
 		if (item.widget) c = widgets[item.widget]?.(item, root, c) ?? c;
 		if (item.when) showWhen(c, item.when, root, s);
 		return c;
@@ -247,6 +271,8 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		h.textContent = fill(g.title ?? '', v);
 		head.append(h);
 		if (g.header) head.append(control(typeof g.header === 'string' ? { ...HeaderToggle, path: g.header } : g.header, g.schema, root));
+		if (g.note) head.append(widgets.note?.(g.note, root) ?? '');
+		if (g.part) sec.dataset.part = g.part;
 		const items = document.createElement('div');
 		items.className = 'items';
 		const list = [...(g.items ?? []), ...(g.rest ? rest.get(g.schema) : [])];
@@ -265,6 +291,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		if (!stacks.has(key)) {
 			const st = document.createElement('div');
 			st.className = 'stack';
+			if (g.part) st.dataset.part = g.part;
 			a.append(st);
 			stacks.set(key, st);
 		}

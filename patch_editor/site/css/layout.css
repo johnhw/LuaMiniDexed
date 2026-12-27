@@ -63,7 +63,7 @@
 	display: grid;
 	gap: 3px;
 }
-.row > [hidden], .group[hidden], .tab[hidden] { display: none; }
+.row[hidden], .row > [hidden], .group[hidden], .tab[hidden] { display: none; }
 /* groups stacked in one place of the grid (a group's stack, in
    layout.json); the last takes what height is left */
 .stack { display: flex; flex-direction: column; gap: var(--pad); min-width: 0; }
@@ -101,7 +101,11 @@
 	.tab-tg.fitted { grid-template-areas: "voice tg" "other other"; }
 	.tab-tg.fitted .area-tg { --cols: var(--tg-cols); }
 }
-[data-layout="wide"] .tab-tg.fitted .area-tg { --cols: var(--tg-all-cols); }
+[data-layout="wide"] .tab-tg.fitted .area-tg { --cols: var(--tg-all-cols); align-self: start; }
+/* (Wide: more than three are a row of their own, the TG's under them) */
+[data-layout="wide"] .tab-tg.fitted:not(.slim) { grid-template-columns: max-content; grid-template-areas: "voice" "tg" "other"; }
+[data-layout="wide"] .tab-tg.fitted:not(.slim) .area-voice { --cols: var(--voice-all-cols); }
+[data-layout="wide"] .tab-tg.fitted:not(.slim) .area-tg { justify-self: start; }
 
 /* narrower: the blocks one under another, then fewer columns */
 @media (max-width: 1380px) {

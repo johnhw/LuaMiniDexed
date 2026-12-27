@@ -102,6 +102,7 @@ const schema = completeSchema(rawSchema, engine);
 // the synths (core/core.js): the DX7, and those described in cores/. One whose description does not come, or is not
 // this engine's, is not offered; a TG that plays it is kept as it is
 const descriptions = await Promise.all((rawSchema.cores ?? []).map(name => fetched(`cores/${name}.json`, 'json')
+	.then(async d => ({ ...d, module: d.code && await import(`../cores/${name}.js`) }))
 	.catch(e => { console.warn(`the synth ${name}: ${e.message}`); return null; })));
 const cores = createCores(schema, engine, descriptions.filter(Boolean)), DX7 = cores.first;
 for (const { name, why } of cores.refused) console.warn(`the synth ${name} is not offered: ${why}`);
@@ -146,6 +147,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { end
 mark('ready');
 const audio = startAudio({ tgs: TGs });
 mark('audio');
+const preparing = createState({}, { flat: true, limit: 0 });	// (what a TG's voice waits for: prepare.js)
+audio.onPrepared((t, now) => preparing.put(`${t}`, now));
 const sound = createSound({ schema, cores, engine, call: audio.call, tgs: TGs });
 // What plays: the edit, but for a TG compared with its voice as it was (compare, below)
 const compared = new Map();		// TG -> { voice_data, volume }
@@ -451,7 +454,7 @@ function panelOf(t, on) {
 	const own = lists.get(core);
 	return renderTab(tab, fields, on, { tg: t, tgn: t + 1 }, {
 		patch: (item, root) => patchSelector(own.banks, own.kept, on, root),
-		...core.widgets(on),
+		...core.widgets(on, { preparing, t }),
 	});
 }
 
@@ -575,10 +578,19 @@ function addTab(id, make, className, ...content) {
 	nav.append(label);
 }
 // (the parts are those of the TG's synth)
+let fitted = null;
 function fitParts() {
 	const there = (coreOf(played) ?? DX7).Parts;
-	for (const b of parts.children) b.hidden = !there.includes(b.dataset.part);
-	if (!there.includes(document.documentElement.dataset.part)) showPart('voice');
+	if (there !== fitted) {
+		fitted = there;
+		parts.replaceChildren(...there.map(([id, text]) => {
+			const b = Object.assign(document.createElement('button'), { textContent: text });
+			b.dataset.part = id;
+			return b;
+		}));
+	}
+	const now = document.documentElement.dataset.part;
+	showPart(there.some(([id]) => id === now) ? now : there[0][0]);
 }
 function show(id) {
 	if (shown === id) return;
@@ -615,11 +627,18 @@ function phoneMenu(open) {
 function showPart(part) {
 	document.documentElement.dataset.part = part;
 	for (const b of parts.children) b.setAttribute('aria-pressed', b.dataset.part === part);
+	// (a synth whose panel is made for it: by its groups' parts, css/phone.css)
+	for (const tab of page.querySelectorAll('.tab-tg.fitted')) {
+		for (const el of tab.querySelectorAll('[data-part]')) el.classList.toggle('away', el.dataset.part !== part);
+		for (const area of tab.querySelectorAll('.area')) area.classList.toggle('away', [...area.children].every(el => el.dataset.part && el.classList.contains('away')));
+	}
 }
 // the part a control of the tab is in
 function partOf(el) {
 	const area = el.closest('.area');
 	if (!area) return document.documentElement.dataset.part;	// (the synth's dropdown: always in sight)
+	const made = el.closest('.group[data-part]');
+	if (made) return made.dataset.part;
 	if (area.classList.contains('area-voice')) return 'voice';
 	if (!area.classList.contains('area-ops')) return 'tg';
 	return `op${[...area.children].indexOf(el.closest('.group')) + 1}`;
@@ -737,7 +756,6 @@ parts.addEventListener('click', e => {
 	const b = e.target.closest('button');
 	if (b) showPart(b.dataset.part);
 });
-showPart('voice');
 show('tg0');
 mark('shown');
 requestAnimationFrame(() => setTimeout(() => {
@@ -835,4 +853,4 @@ for (const [key, first] of [['theme', pagePrefs.theme], ['layout', pagePrefs.lay
 	});
 }
 refresh();
-window.editor = { state, schema, cores, lists, playSynth, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn, library, compared, measured };
+window.editor = { state, schema, cores, lists, preparing, playSynth, show, session, kept, perfs, banks, sound, audio, keys, play, player, midiIn, library, compared, measured };

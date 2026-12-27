@@ -125,6 +125,12 @@
 [data-layout="phone"][data-part="op5"] .area-ops > :not(:nth-child(5)),
 [data-layout="phone"][data-part="op6"] .area-ops > :not(:nth-child(6)) { display: none; }
 
+/* (a synth whose panel is made for it: a part is what its groups say, js/editor.js's showPart) */
+[data-layout="phone"] .tab-tg.fitted :is(.area-voice, .area-tg, .area-other) { display: grid; }
+[data-layout="phone"] .tab-tg.fitted .away { display: none; }
+[data-layout="phone"] .stack { gap: var(--pad); }
+[data-layout="phone"] .vroute select.pick { font-size: 15px !important; }
+[data-layout="phone"] :is(.cardnote, .listnote, .vroutes .none) { font-size: 12px; }
 [data-layout="phone"] #parts:not([hidden]) {
 	position: fixed;
 	left: 0;

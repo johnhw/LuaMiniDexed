@@ -16,6 +16,7 @@
 //   (a measure takes some 40 ms, at once; a match lets the page go on between them)
 
 import { caller } from './enginecall.js';
+import { createPrepare } from './prepare.js';
 import { createSound } from './sound.js';
 import { clamp, plain } from './util.js';
 
@@ -54,7 +55,8 @@ export function loudest(...channels) {
 export async function createMeter({ createEngine, schema, cores, engine }) {
 	const M = await createEngine();
 	if (!M._ed_init(Rate, 1, 16, 0)) throw new Error('the measuring engine did not start');
-	const sound = createSound({ schema, cores, engine, call: caller(M), tgs: 1 });
+	const prepare = createPrepare(caller(M));
+	const sound = createSound({ schema, cores, engine, call: prepare.call, tgs: 1 });
 	const frames = M._ed_chunk_frames();
 	const known = new Map();			// (a TG's text -> its loudness: a match asks again)
 
@@ -75,6 +77,7 @@ export async function createMeter({ createEngine, schema, cores, engine }) {
 		const text = JSON.stringify(alone);
 		if (known.has(text)) return known.get(text);
 		sound.sync({ tg: [alone], effects: {} });
+		prepare.finish();		// (what its voice names is made now)
 		const low = Number(alone.note_low ?? 0), high = Number(alone.note_high ?? 127);
 		let notes = Notes.filter(n => n >= low && n <= high);
 		if (!notes.length) notes = [Math.round((low + high) / 2)];

@@ -14,6 +14,7 @@ In `src/cores/NAME/`. The name is small letters and digits, a letter first.
 | `core.mk` | adds its objects to `OBJS` (`.c`, `.cpp`, `.cc` and `.S` compile), and what they need to `DEFINE`; `$(call upstream,NAME)` puts our diffs on its submodule. No `INCLUDE`: that is the whole kernel's, and two cores may each have a `filter.h`. Include by path (`"upstream/src/sid.h"`, `"engine/epiano.h"`); included by [`src/Makefile`](../Makefile), so paths are from `src/`. The host's loops over samples ([`audio/dsp/dsp.h`](../audio/dsp/dsp.h)) are there for all |
 | more modules in `lua/` | [`code`](#code-what-is-not-data), and what it needs |
 | `coreapi.h`, `coreapi.cpp` | [natives](#natives) of its own for Lua, if it has any |
+| `editor/` | [the patch editor's part](#the-patch-editors-part): two files, each optional |
 | [`coreparams.h`](dexed/coreparams.h) | the DX7's only (`bare`, below), whose TG settings are among the host's: the check refuses another |
 
 Outside: `tests/host/NAME/` and `tests/core-NAME.sh` ([below](#what-every-core-must-do)).
@@ -195,6 +196,31 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 | `Dump (buffer, size)` | for the tests: its state as a line of text, the synth's name first; returns its length, as `snprintf` does |
 | `ClearSound` | silence, now: a sample that was no number came out, so forget it (filters, delays), or the TG comes back to this synth |
 
+## The patch editor's part
+
+The patch editor makes a panel for the core, its files and its sound, from the description and the C++ ([`notes/editor-cores.md`](../../notes/editor-cores.md)). By shape, a group of
+`attack`, `decay`, `sustain` and `release` is an envelope to drag, one of a `shape` and a `rate` an LFO, drawn, and numbered groups of `source`, `target` and `depth` a list of routes. So a
+core needs none of this. It may have two files in `editor/`; after a change to one, or to the description, `luajit tools/generate.lua`, and [`patch_editor/wasm/build.sh`](../../patch_editor/wasm/build.sh) after one to the C++.
+
+**`layout.json`: the order** ([`pad/editor/layout.json`](pad/editor/layout.json)). What it leaves out comes after, so a new parameter is always there.
+
+| Field | What |
+|---|---|
+| `groups` | the cards, in order. `group`: the group's name and number (`"eg1"`; `""`: the rows in none; `"route"`: all the routes). `title`, if not the group's label. `part`: where the Phone layout has it |
+| `items`, of a group | what is in it, if not all its rows as they come: paths (`"filter.cutoff"`), `{ "row": [...] }` side by side, `{ "path": ..., "when": { "path": ..., "is": ... } }` (or `not`) shown only then |
+| `parts` | the Phone layout's buttons, `[["sound", "Sound"], ...]` |
+
+**`code.js`: what is not data,** if a parameter is a text with a `list`, whose value is a file or something to be made ([`pad/editor/code.js`](pad/editor/code.js)). It is to
+`code`'s `lists` and `looks` what JavaScript is to Lua: written again, and held to them by the golden vectors. It can reach neither the page nor the engine.
+
+| Export | What |
+|---|---|
+| `lists.NAME` | `names()`: the texts that can be had without a card. `without`: what plays in place of one that cannot, as the page says it (the C++ is given 0) |
+| | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms |
+| `looks` | `{ "wave.root": (v, how) => text }`: how a value reads. `how.note(n)`: a key's name |
+
+The natives are the core's own (`coreapi.h`), compiled for the browser with a stand-in for what they use of the host ([`patch_editor/wasm/shim/`](../../patch_editor/wasm/shim/)): the large memory is the heap, no file opens, and there is no clock.
+
 ## Natives
 
 A core's Lua can call its own C++. The rows are in `coreapi.h`, in a macro with the core's name in capitals, as [`lua_support/luaapi.h`](../lua_support/luaapi.h) has the host's:
@@ -274,8 +300,6 @@ another's place, choices whose places changed.
   [`configschema.lua`](../lua/configschema.lua), so that a card's `minidexed.lua` is right for every kernel: another core ignores them.
 - **Data in a voice** (a list of steps, say): a voice holds single values. This, the beat and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
 - **The controllers** are the DX7's four, each with a range and three switches (pitch, amplitude, EG bias).
-- **The patch editor** makes a core's panel, files and sound from its description ([`notes/editor-cores.md`](../../notes/editor-cores.md)), but not yet of everything that a description may
-  have: no strings, no settings of `tg`, and what moves each note is not drawn. A core with those says `editor = false`. Its live page
-  ([`patch_editor/site/live.html`](../../patch_editor/site/live.html)) is made of what the kernel says it has, so it has every core's parameters.
+- **The patch editor** has no settings of `tg` yet, nor banks that are not in the description: a core with those says `editor = false`.
 - **A kernel without the DX7:** [`src/config/minidexed.lua`](../config/minidexed.lua) gives every default as the DX7 has them (CCs 71 and 74 too), so start such a kernel from an empty
   `minidexed.lua`. The example scripts [`dx7eg.lua`](../../examples/scripts/dx7eg.lua) and [`morph.lua`](../../examples/scripts/morph.lua) and the release's performances are the DX7's.

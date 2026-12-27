@@ -11,7 +11,7 @@ export { envelope, sliderSpecs } from './envelope.js';
 
 const Name = 'dexed';
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
-const Parts = ['voice', 'op1', 'op2', 'op3', 'op4', 'op5', 'op6', 'tg'];	// (index.html's #parts)
+const Parts = [['voice', 'Voice'], ...[1, 2, 3, 4, 5, 6].map(n => [`op${n}`, `OP${n}`]), ['tg', 'TG']];
 
 export function createDexed(schema, engine) {
 	const S = schema.sections;

@@ -58,6 +58,7 @@ same wave share it. A wave takes 5 MB, and is given back 10 seconds after nobody
 | [`lua/samples.lua`](lua/samples.lua) | the card's files; and what a wave is made with, given to [`wave.cpp`](wave.cpp) step by step by [`src/lua/prepare.lua`](../../lua/prepare.lua) |
 | [`wave.cpp`](wave.cpp) | a wave: the file read, its pitch and harmonics, the tables |
 | [`tonegenerator.cpp`](tonegenerator.cpp) | a note: the table read, the filter, the envelopes. Notes, pedals and glides are the host's ([`audio/tgnotes.h`](../../audio/tgnotes.h)) |
+| [`editor/`](editor/) | the patch editor's part: [`layout.json`](editor/layout.json), the order of its panel, and [`code.js`](editor/code.js), what [`samples.lua`](lua/samples.lua) says of a wave, in JavaScript |
 | [`coreapi.cpp`](coreapi.cpp) | the natives that [`samples.lua`](lua/samples.lua) uses |
 
 Why it is so, and what it costs: [`notes/engines.md`](../../../notes/engines.md). Tests: [`tests/host/pad`](../../../tests/host/pad/) (with `RENDER=FILE.wav` the factory voices, to

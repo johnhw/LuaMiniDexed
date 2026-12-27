@@ -73,7 +73,7 @@ layout() {	# (in src/ of a tree)
 	done
 	for c in $(git ls-files -s cores | cut -f2 | cut -d/ -f2-3 | grep / | cut -d/ -f1 | sort -u); do
 		for d in $(git ls-files -s "cores/$c" | cut -f2 | cut -d/ -f3- | sed 's|/.*|/|' | sort -u); do
-			case $d in lua/|patches/|engine/|upstream) ;; synth_dexed/) [ "$c" = dexed ] || bad "src/cores/$c/$d: the DX7's" ;; */) bad "src/cores/$c/$d: not a folder that a core has" ;; esac
+			case $d in lua/|patches/|engine/|editor/|upstream) ;; synth_dexed/) [ "$c" = dexed ] || bad "src/cores/$c/$d: the DX7's" ;; */) bad "src/cores/$c/$d: not a folder that a core has" ;; esac
 		done
 		d=" $(git ls-files -s "cores/$c" | cut -f2 | cut -d/ -f3 | sort -u | tr '\n' ' ')"
 		[[ $d == *" upstream "* && $d == *" engine "* ]] && bad "src/cores/$c has an upstream/ and an engine/"

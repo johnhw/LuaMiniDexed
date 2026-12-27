@@ -8,6 +8,7 @@
 | [`sound.test.mjs`](sound.test.mjs), [`idle.test.mjs`](idle.test.mjs) | the edit as the engine plays it; that an idle page costs nothing |
 | [`schema.test.mjs`](schema.test.mjs), [`names.test.mjs`](names.test.mjs), [`help.test.mjs`](help.test.mjs) | that the schema, the engine and the layout agree; the values' names on the Pi; that the Help tab and the preload links are current |
 | [`cores.test.mjs`](cores.test.mjs) | the synths that the editor has by their descriptions, each by the same tests: voices and files as the Pi has them, the sound as this computer makes it, a TG that changes synth, undo, the panel; that none is named outside its folder |
+| [`prepare.test.mjs`](prepare.test.mjs) | what a voice only names, got ready in steps: with an engine made up, and in the worklet |
 | [`page.test.mjs`](page.test.mjs) | the page itself in a headless Chromium, if there is one (else said, and left out): the synth's dropdown, its controls and voices, undo, the kept edit; no error anywhere |
 | [`dx7.test.mjs`](dx7.test.mjs), [`perffile.test.mjs`](perffile.test.mjs), [`voicelibrary.test.mjs`](voicelibrary.test.mjs) | files: the DX7's, the editor's, zips of banks; loudness |
 | [`midi.test.mjs`](midi.test.mjs), [`topi.test.mjs`](topi.test.mjs), [`remote.test.mjs`](remote.test.mjs), [`matrix.test.mjs`](matrix.test.mjs) | MIDI in and MIDI files; the Pi over MIDI; the live page's values and its modulation |

@@ -13,7 +13,9 @@
 -- not asked for. A row:
 --   { "path": "width", "label": "Width", "kind": "number" (whole), "real", "bool", "choice"
 --     or "string", "default", "min", "max", "step", "unit", "log", "choices", "list" (what a
---     string may be: one of lists), "size", "init" (what a new voice has), "doc",
+--     string may be: one of lists), "size", "init" (what a new voice has), "doc", "names" (the choices'
+--     as people read them), "made" (true: only what a string of its group names is made of it),
+--     "target" (true: its choices are what a route may move, by path),
 --     "fixed" (true: no route can move it) }
 -- each but path and kind only if there is something to say; default is a list, one for each
 -- of the group, if they differ. The user's synth.params are in it. A parameter's name is the
