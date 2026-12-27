@@ -1204,13 +1204,20 @@ static bool PushFile (lua_State *L, const char *pPath)
 	luaL_Buffer Buffer;
 	luaL_buffinit (L, &Buffer);
 	size_t nRead;
-	while ((nRead = fread (luaL_prepbuffer (&Buffer), 1, LUAL_BUFFERSIZE, pFile)) > 0)
+	do
 	{
+		nRead = fread (luaL_prepbuffer (&Buffer), 1, LUAL_BUFFERSIZE, pFile);
 		luaL_addsize (&Buffer, nRead);
 	}
+	while (nRead == LUAL_BUFFERSIZE);
+	const bool bOK = !ferror (pFile);
 	fclose (pFile);
 	luaL_pushresult (&Buffer);
-	return true;
+	if (!bOK)
+	{
+		lua_pop (L, 1);
+	}
+	return bOK;
 }
 
 // package.loaders entry: finds a module on the SD card (package.path, empty
@@ -1240,6 +1247,7 @@ int CLuaEngine::SDSearcher (lua_State *L)
 
 	if (!PushFile (L, pPath))
 	{
+		LOGERR ("%s cannot be read: the built-in module '%s' is used", pPath, pName);
 		lua_pushfstring (L, "\n\tcannot read %s", pPath);
 		return 1;
 	}

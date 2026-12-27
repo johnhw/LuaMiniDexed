@@ -600,7 +600,7 @@ void CMiniDexed::ProcessSound (void)
 	RecordAndMute (bDry ? m_Dry : m_Mix, m_Mix, m_nOutChannels, nFrames, bMix && m_bChannelsSwapped);
 	m_VenueEQ.Process (m_Mix, m_nOutChannels, nFrames);	// (not on 8 channels)
 	WriteOutput (m_Mix, m_nOutChannels, nFrames);
-	if (m_pHDMISound != 0)
+	if (bMix && m_pHDMISound != 0)
 	{
 		WriteHDMI (m_Mix, nFrames);		// (after the device's: it waits for nothing)
 	}

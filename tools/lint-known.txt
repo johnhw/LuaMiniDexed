@@ -6,6 +6,7 @@ core/synthengine.cpp | bugprone-signed-char-misuse | pitch = m_nKeyPitch[nTG][nK
 core/synthengine.cpp | bugprone-signed-char-misuse | int nOld = m_nKeyPitch[nTG][nKey]; | the same
 lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Buffer[strcspn (Buffer, "\r\n")] | strcspn stops at the end at the latest
 lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Line[strcspn (Line, "\r\n")] | the same
+lua_support/luaengine.h | clang-analyzer-core.DivideZero | * 1000000 / 3 * 2 / m_nWatchScale; | the scale is 1 or 10 (BeginWatch)
 net/telnet.cpp | clang-analyzer-security.ArrayBound | m_In[m_nInLength++] = 3; | the line above asks for room for both
 support/sha1.cpp | clang-analyzer-unix.Stream | fread (Buffer, 1, sizeof Buffer, pFile) | read to its end, and ferror looked at after
 support/keptram.cpp | clang-analyzer-optin.core.FixedAddressDereference | pPage->nMagic == nMagic | the page a reset leaves is at a fixed address
