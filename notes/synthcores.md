@@ -33,10 +33,10 @@ synthcores/
     upstream/               the submodule, pinned, never edited in place
     patches/                resid-*.diff, from src/patches/
 
-  tine/                     scavenge and wrap
+  epiano/                   scavenge and wrap
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
     engine/                 the scavenged part: a library, of nobody's but its own
-      README.md  LICENSE  PROVENANCE.md  tine.h  tine.c  tables.h  tools/
+      README.md  LICENSE  PROVENANCE.md  epiano.h  epiano.c  tables.h  tools/
 ```
 
 - **Always the same names:** `upstream/`, `patches/`, `engine/`. A script, a test or a reader finds them in any core without knowing it.
@@ -102,17 +102,17 @@ They make it usable in somebody else's synth, and they are what the contract ask
 5. **Any number of frames up to a stated most,** so any host's block fits.
 6. **Parameters are plain numbers with a unit,** each with its range in the header, and held to it by the engine.
 7. **The same input gives the same samples.** Noise has its seed in the voice.
-8. **All its names begin with its own** (`tine_`).
+8. **All its names begin with its own** (`epiano_`).
 
 The interface that comes of it is small, and about the same for every engine:
 
 ```c
-void tine_rate_init (tine_rate_t *, float sample_rate);			/* once for each rate, shared by all TGs */
-void tine_strike (tine_voice_t *, const tine_rate_t *, const tine_params_t *, float key, float velocity);
-void tine_pitch (tine_voice_t *, const tine_rate_t *, float key);	/* a bend, a glide, a tuning */
-void tine_damp (tine_voice_t *, float amount);				/* 0: free, 1: the felt is on it */
-float tine_render (tine_voice_t *, float *add_to, unsigned frames, float gain_from, float gain_to);	/* returns its level */
-void tine_body_render (tine_body_t *, float *samples, unsigned frames);	/* after the voices' sum */
+void epiano_rate_init (epiano_rate_t *, float sample_rate);			/* once for each rate, shared by all TGs */
+void epiano_strike (epiano_voice_t *, const epiano_rate_t *, const epiano_params_t *, float key, float velocity);
+void epiano_pitch (epiano_voice_t *, const epiano_rate_t *, float key);	/* a bend, a glide, a tuning */
+void epiano_damp (epiano_voice_t *, float amount);				/* 0: free, 1: the felt is on it */
+float epiano_render (epiano_voice_t *, float *add_to, unsigned frames, float gain_from, float gain_to);	/* returns its level */
+void epiano_body_render (epiano_body_t *, float *samples, unsigned frames);	/* after the voices' sum */
 ```
 
 **Rules 1, 2, 3 and 8 are checked by a script, not by a reader:** a host test compiles each `engine/` alone, with only its own folder to include from, and looks at the object with `nm`. A symbol in
@@ -152,13 +152,13 @@ every knob. A diff would touch nearly every function.
 **Why it is a good first one:** `rhodes.c` compiles by itself on a PC, and needs nothing but `memcpy`. Code and tables are 156 KB, its reed piano's among them; the largest kernel that we build (all five cores) has some 320 KB left. A voice is 568 bytes. On this PC a voice
 takes 0.8 us for 64 frames, ten at once. That says nothing sure of a Pi, hence step 3.
 
-| It has | The core `tine` |
+| It has | The core `epiano` |
 |---|---|
 | 10 voices, stealing, an event ring, load shedding | left out: `CTGNotes` |
-| 44.1 kHz, fixed in the tables (each mode's sine, cosine and decay for a sample) | tables with frequencies in Hz and decays in seconds, the coefficients worked out by `tine_rate_init`. The hammer's rate, the pickup's gain (it is a difference between two samples), the filters and the ramps go by the rate too |
+| 44.1 kHz, fixed in the tables (each mode's sine, cosine and decay for a sample) | tables with frequencies in Hz and decays in seconds, the coefficients worked out by `epiano_rate_init`. The hammer's rate, the pickup's gain (it is a difference between two samples), the filters and the ramps go by the rate too |
 | `int32` and `int64`, as its processor has no floats | kept for steps 2 and 3. In floats four voices or modes at once may be quicker on a Pi; a bass mode's slow decay needs care in 32 bits |
 | bend by a short series, good near the key | worked out from the pitch, once a block and only if it moved: our glides go over octaves |
-| the pickup's load and the cabinet, after the sum | `tine_body_render`, one for each TG, cleared in `OnClear` |
+| the pickup's load and the cabinet, after the sum | `epiano_body_render`, one for each TG, cleared in `OnClear` |
 | a seed of noise for all voices | one in each voice. So the reference has one note at a time where there is noise |
 | stereo by key (SPREAD) | mono first. `Channels` can become 2 later: no file knows of it |
 | compressor, drive, tremolo, phaser, chorus, delay, reverbs | left out: the host's effects and modulation. (A tremolo is a route to the level) |
@@ -177,9 +177,11 @@ key is struck, and act on the next note. Pitch and level get `move = "note"` at 
 
 **Names and licence:**
 
-- **It is GPL-3.0-only.** Our code is "or later", which goes together, but a kernel with this core may be passed on under version 3 alone. `engine/` and changes to it are GPL-3.0-only as well, so "anyone may use it" means anyone under that licence. The other cores set no such limit, so the README and the release say it.
-- **The name "Frodhes" and its logo are not free,** and a changed version may not have it in its name (the project's `LICENSING.md`); "Rhodes" is a trademark. So the core is `tine`, "Tine piano" in the menus, and its README says "based on Frodhes". The name is in every saved file for ever once
-  released, so the user has the last word before then.
+- **It is GPL-3.0-only,** where our own code is "version 3 or later". For who uses or passes on a kernel nothing changes: it is GPL-3 now. What goes is the "or later": a kernel with this core cannot move to a
+  later GPL. Leave the core out and that is back, so no other file changes its licence, the wrapper's neither.
+- **`engine/` is GPL-3.0-only too,** as it is a changed copy: only the author can allow more. So a GPL-3 project may use it, a closed one not, and one under MIT only if the whole goes out under GPL-3. If it is to be freer than that: ask the
+  author, whose `rhodes.c` is by the project's own account, or write the model anew from the physics, which is another project.
+- **The name "Frodhes" and its logo are not free,** and a changed version may not have it in its name (the project's `LICENSING.md`); "Rhodes" is a trademark. So the core is `epiano` (the user, 27 December 2026), and its README says "based on Frodhes".
 - **One function, `rh_retune`, is after another author's** (genkigenki). The upstream has its own version of it as well (`FR_OWN`). We need neither.
 - **The tables' scripts come along** in `engine/tools/` (some 150 KB with their numbers): they are the tables' source, and step 4 has to change what they write. They need numpy and scipy, so the tables are committed and the build does not run them.
 
