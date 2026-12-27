@@ -42,9 +42,10 @@ A. From the image (the easiest way; this erases the card)
    2. Write MiniDexed-@VERSION@.img to a microSD card of 8 GB or more with one
       of these (the image is 7.5 GB, nearly all of it empty: writing takes
       5-15 minutes, as the tools write every byte):
-      - Raspberry Pi Imager (https://www.raspberrypi.com/software/): choose
-        "Choose OS" > "Use custom", pick the .img file, then pick the card and
-        "Write". If it offers OS customisation, say "No": it does not apply.
+      - Raspberry Pi Imager (https://www.raspberrypi.com/software/): under
+        the operating systems choose "Use custom", pick the .img file, then
+        pick the card and write it. If it offers OS customisation, say "No":
+        it does not apply.
       - balenaEtcher (https://etcher.balena.io/): "Flash from file", pick the
         card, then "Flash".
       - On Linux or macOS, with dd. Make sure /dev/sdX is the card: dd will
@@ -70,24 +71,29 @@ B. From the files (for tinkering: to update a card, or to use the whole card)
    2. Unzip MiniDexed-@VERSION@-files.zip, and copy everything inside its
       sdcard/ folder to the root of the card.
    3. When updating a card, your own minidexed.lua, performance.lua,
-      performance/ and sysex/ are overwritten if you copy over them: copy only
-      the kernel*.img files (and anything new) to keep them.
+      performance/, sysex/ and wpa_supplicant.conf are overwritten if you copy
+      over them. To keep them copy only the kernel*.img files, and lua/library/
+      and boards/ (docs/quickstart.md, Updating to a newer release).
 
 Then, on the card:
 
    - Choose your hardware in minidexed.lua, a text file. The card is set up
      for the README's pinout (a DAC on I2S, a 16x2 LCD on an I2C backpack at
-     0x27, two encoders): the settings of boards/luaminidexed.lua, in their
-     places in minidexed.lua. Change sound.device ("pwm" for the headphone
-     jack, "hdmi"), the display and the encoders to match yours. If your
-     board has a preset in boards/, the line board = "NAME" sets all of
-     that.
+     0x27, two encoders) by one line in minidexed.lua, board =
+     "luaminidexed", which names the file boards/luaminidexed.lua. If your
+     board has a file there too, put its name in that line. Else add your own
+     settings at the end of minidexed.lua, which count over the board's:
+     sound.device = "pwm" for the headphone jack or "hdmi" (a Pi 5 needs a
+     DAC), display.type, controls.encoders.
+   - It starts quiet: sound.master_volume = 64 there starts it louder.
    - For more voices, run getsysex.sh on a computer, and copy the sysex/voice
      folder it makes onto the card.
    - For Wi-Fi, put your network's name and password in wpa_supplicant.conf,
      and your country's two letters after country= (with the wrong one the Pi
      may not join). The network is on, and waits for that. RTP-MIDI is on too;
      FTP, telnet and OSC each have a switch in minidexed.lua.
+   - If you built the hardware yourself, add debug.walkthrough = true: it
+     tries each part with you and finds wrong wires (docs/wiring.md).
    - The last 15 minutes played are always in memory: Record, Save in the menus
      writes them to the card or a USB drive (docs/quickstart.md).
 
@@ -145,13 +151,18 @@ says what each does. Copy one to SD:/lua/scripts/ to try it.
 
 Documentation (docs/ in the zip; plain text, any text editor reads it):
    docs/quickstart.md    getting started, the menus, when something goes wrong
-   docs/configuring.md   every setting in minidexed.lua, performances, voices,
-                         operator waves, response curves and modulation
+   docs/wiring.md        finding wiring faults (docs/lcd_guide.md: with only
+                         a small display)
+   docs/configuring.md   how to use the settings, the menus, performances,
+                         voices, operator waves, response curves, modulation
+   docs/settings.md      every setting in minidexed.lua, its default and range
    docs/using_lua.md     scripts, hooks, the module API
    docs/lua_api.md       the Lua functions at a glance
    docs/live_coding.md   changing scripts while you play
    docs/patch_editor.md  the browser patch editor (patch_editor/ in the
-                         files and editor zips)
+                         files and editor zips); docs/editor_format.md is
+                         its files
+   docs/changes.md       what changed, release by release
 
 
 3. Licences
