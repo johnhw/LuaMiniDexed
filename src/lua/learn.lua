@@ -151,9 +151,8 @@ local function save()
     if e and e.file_mode then x.mode = e.file_mode end
   end
   table.sort(list, function(a, b) return a.channel * 128 + a.cc < b.channel * 128 + b.cc end)
-  local ok, err = ownfile.save(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
+  ownfile.save(M.File, "-- MIDI learn (learn.lua): CCs and what they move\nreturn "
                .. datafile.serialize(list, "") .. "\n")
-  if not ok then fault.warn("learn", M.File .. ": " .. tostring(err)) end
 end
 
 function M.forget(ch, cc)

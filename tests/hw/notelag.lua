@@ -10,7 +10,7 @@
 -- A row's "wait" is the longest time between two looks at the queue: what a note that came at the
 -- worst moment would have waited (the notes, 10 ms apart, may miss it); then how many such times
 -- were over 2, 5 and 10 ms. "In" is what took most of the worst: a part of the main loop
--- (main.tasks; a job's step by its kind, a timed task or a hook by its file and line), "C++" what is outside Lua. "jit": the traces
+-- (main.tasks; a job's step by the name it ends with, a timed task or a hook by its file and line), "C++" what is outside Lua. "jit": the traces
 -- LuaJIT compiled, the longest in us, and how often it threw all away. The last column: the longest
 -- run of each part over 2 ms.
 -- A row whose name begins with "FTP" only waits: copy files both ways meanwhile, from a computer.
@@ -107,18 +107,21 @@ local function watch()
     task[2] = function()
       local t0 = now()
       if last_end then took("C++", t0 - last_end) last_end = nil end
-      local doing = name == "performance" and (jobs.doing or jobs.waiting[1])
+      local doing = name == "performance" and jobs.busy()
+      if doing then jobs.step_us = {} end
       inner, inner_us = nil, 0
       fn()
       local us = now() - t0
-      if doing then name = "job " .. doing.kind
-      elseif us > 1000 and inner_us > us / 2 then name = task[1] .. " " .. name_of(inner)
-      else name = task[1] end
+      local part = name
+      if doing then part = "job: " .. (next(jobs.step_us) or "waits")
+      elseif us > 1000 and inner_us > us / 2 then part = name .. " " .. name_of(inner) end
       inner_us = nil
-      if name ~= "events" then took(name, us) end
+      if name ~= "events" then took(part, us) end
       if i == #main.tasks then last_end = now() end
     end
   end
+  local step_us = jobs.step_us
+  undo_watch[#undo_watch + 1] = function() jobs.step_us = step_us end
   jit.attach(on_trace, "trace")
 end
 
@@ -201,7 +204,7 @@ M.Tests = {
   { "the voices of all TGs changed, undone", 5, 500, function(n)
     if n % 2 == 0 then menu.go "/TG1/Voice" event "bank_up" else menu.undo() end
   end },
-  { "MIDI learn", 5, 400, function(n)
+  { "MIDI learn", 6, 1000, function(n)
     menu.go "/TG1/Volume"
     learn.arm()
     midi.play(0xB0, 20 + n % 40, 10 + n % 100)
@@ -271,6 +274,7 @@ local function over(tests)
   os.remove(checkpoint.Dir .. "/notelag.lua")
   if learnt then datafile.write(learn.File, learnt) end
   say("Lua's memory: %d KB", collectgarbage "count")
+  for _, e in ipairs(require("blackbox").events()) do say("%.1f s: %s", e.time, e.text) end
   print "notelag done"
 end
 

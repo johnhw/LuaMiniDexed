@@ -16,6 +16,7 @@ local synth = require "synth"
 local targets = require "targets"
 local venue = require "venue"
 local hash = require "tests.hash"
+local jobs = require "jobs"
 
 local M = {}
 
@@ -93,7 +94,7 @@ function M.run(log)
   venue.set("low_gain", -4.5)
   venue.set("enabled", false)
   limit = N.md_clock_us() + 2000000
-  while not datafile.read(venue.File) and N.md_clock_us() < limit do N.md_watchdog_kick() sched.run() end
+  while not datafile.read(venue.File) and N.md_clock_us() < limit do N.md_watchdog_kick() sched.run() jobs.tick() end
   local text = datafile.read(venue.File) or ""
   h:add(text)
   venue.SaveMs = save
@@ -111,8 +112,9 @@ function M.run(log)
   venue.SaveMs = 20
   venue.set("low_gain", -2)
   limit = N.md_clock_us() + 2000000
-  while not datafile.read(venue.File .. ".bad") and N.md_clock_us() < limit do N.md_watchdog_kick() sched.run() end
+  while not datafile.read(venue.File .. ".bad") and N.md_clock_us() < limit do N.md_watchdog_kick() sched.run() jobs.tick() end
   venue.SaveMs = save
+  while jobs.busy() do N.md_watchdog_kick() jobs.tick() end
   check(datafile.read(venue.File .. ".bad") == "return {", "a wrong file: kept aside")
   venue.start()
   check(venue.get("low_gain") == -2, "... and a new one begun")

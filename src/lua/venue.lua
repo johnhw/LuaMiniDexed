@@ -56,9 +56,8 @@ local function save()
   for _, p in ipairs(M.params) do
     if values[p.name] ~= p.default then t[p.name] = kinds.from_number(p, values[p.name]) end
   end
-  local ok, why = ownfile.save(M.File, "-- The venue EQ (venue.lua): an equalizer of the output for the room\nreturn "
+  ownfile.save(M.File, "-- The venue EQ (venue.lua): an equalizer of the output for the room\nreturn "
     .. datafile.serialize(t, "") .. "\n")
-  if not ok then fault.warn("venue", M.File .. ": " .. tostring(why)) end
 end
 local function changed()
   if saving then saving:cancel() end
