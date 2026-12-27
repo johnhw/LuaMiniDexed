@@ -24,7 +24,7 @@ if [ ! -x "$OUT/native" ] || [ -n "$(find "$SRC/audio" "$SRC/core" "$SRC/cores/$
 	# (-ffp-contract=off: wasm has no fused multiply and add either)
 	# shellcheck disable=SC2086
 	printf '%s\n' "$HERE/native.cpp" "$WASM/engine.cpp" "$SRC/core/synthengine.cpp" "$SRC/core/effects.cpp" "$SRC/audio/curves.cpp" "$SRC"/audio/effect_*.cpp $FILES |
-		xargs -P 4 -n 4 g++ -c -O2 -w -ffp-contract=off -std=gnu++17 -D__circle__ "${DEFINES[@]}" -I"$WASM/shim" -include "$WASM/shim/config_wasm.h" \
+		xargs -P 4 -n 4 g++ -c -O2 -w -ffp-contract=off -std=gnu++17 -D__circle__ "${DEFINES[@]}" -I"$WASM/shim" -I"$WASM/shim/cores" -include "$WASM/shim/config_wasm.h" \
 		-I"$OUT" -I"$SRC" -I"$SRC/audio" -I"$SRC/audio/dsp/compat" -I"$SRC/core" -I"$SRC/support" >&2
 	g++ -o native ./*.o -lm
 fi
