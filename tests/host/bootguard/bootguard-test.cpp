@@ -41,6 +41,8 @@ struct TShared
 	CBootMode::TMode Asked;		// the mode asked for this boot, and its minutes
 	unsigned nMinutes;
 };
+static const CBootMode::TMode Headless = (CBootMode::TMode) 4;	// (bootmodes.lua's last)
+
 static TShared *s = 0;
 static bool s_bProtected = false;
 static FATFS s_FS = { 100, 64, 0 };
@@ -154,7 +156,7 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			s->Asked = Asked;
 			s->bLocked = CBootMode::IsLocked ();
 			g_nClock = (End == Quick ? 3 : 20) * 1000000;
-			if (End == Try) CBootMode::Request (CBootMode::HeadlessLockdown, 5);
+			if (End == Try) CBootMode::Request (Headless, 5);
 			if (End == Unlock) CBootMode::Request (CBootMode::Normal);
 			if (End == Quick || End == Reboot || End == Try || End == Unlock) CBootGuard::Reboot ();
 			CBootGuard::Handover (false);
@@ -230,7 +232,7 @@ static const char *Levels (unsigned nBoots, bool bPower, CBootMode::TMode Mode, 
 
 int main (void)
 {
-	const CBootMode::TMode Normal = CBootMode::Normal, ReadOnly = CBootMode::ReadOnly;
+	const CBootMode::TMode Normal = CBootMode::Normal, ReadOnly = (CBootMode::TMode) 1;
 	s = (TShared *) mmap (0, sizeof *s, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 
 	NewCard ();
@@ -357,7 +359,6 @@ int main (void)
 
 	// The button set together with a mode that locks the card (and that may have no
 	// other use for it): known from the first such boot, though none ran a minute unlocked
-	const CBootMode::TMode Headless = CBootMode::HeadlessLockdown;
 	NewCard ();
 	Boot (true, Normal, Ran);
 	Boot (false, Normal, Reboot);		// (this Pi keeps its RAM)
