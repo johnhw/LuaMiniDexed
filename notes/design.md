@@ -28,18 +28,7 @@ The larger parts have notes of their own: [`synth.md`](synth.md), [`waves.md`](w
 
 ### C++ (`src/`)
 
-| Folder | What |
-|---|---|
-| [`core/`](../src/core/) | start-up (`main`, `kernel`), the synth (`minidexed`, `synthengine`: the TGs, the TG parameter table [`tgparam.h`](../src/core/tgparam.h), the effects chain), the settings C++ needs at boot (`config`), the displays' drivers (`userinterface`: opened by [`lua/display.lua`](../src/lua/display.lua)), control encoders |
-| [`cores/`](../src/cores/) | the synth cores: how a TG sounds. `dexed`, the DX7's engine (its voices, natives and Lua modules, and the quick path `fm_fast.*`: [`performance.md`](performance.md)), and others, beside it or in its place ([`src/cores/README.md`](../src/cores/README.md)) |
-| [`audio/`](../src/audio/) | a TG's queue of notes and controls ([`tgevents.h`](../src/audio/tgevents.h)), the mixer, the effects (plate and Dattorro reverbs, feedback delay, chorus, EQ, stereo field, compressor), the shared delay line, curves, sample conversion, the null sound device, the recorder and its WAV files, the event log |
-| [`lua_support/`](../src/lua_support/) | the Lua engine (`luaengine`: modules, searchers, watchdog), executable memory for the JIT (`execmem`), the natives (`luaapi`, and by area `synthapi`, `sysapi`, `netapi`, `screenapi`, `recordapi`), in-kernel test natives (`luatest`) |
-| [`midi/`](../src/midi/) | USB, serial and UDP MIDI devices, the MIDI 1.0 byte parser, the PC keyboard's key reports, MIDI thru, the panics |
-| [`net/`](../src/net/) | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, telnet console, syslog (mDNS is [`lua/mdns.lua`](../src/lua/mdns.lua)) |
-| [`support/`](../src/support/) | [`common.h`](../src/support/common.h), tracing, GPIO and LEDs, the inflate decoder, SHA-1, boot marks, the boot-loop guard, whole-cluster file writes |
-
-[`src/patches/`](../src/patches/) holds the changes applied to the submodules (LuaJIT, Circle, hostap, circle-stdlib) at build time, and each
-synth core's `patches/` those to its own `upstream/`: [`upstream_patches.md`](upstream_patches.md) lists them all.
+[`src/README.md`](../src/README.md) has the folders, and each folder's README its files. The changes to other people's code are diffs, put on at build time: [`upstream_patches.md`](upstream_patches.md).
 
 What stays in C++ and why (the rule: only what is better in an interrupt handler,
 or for speed or concurrency, **and** has nothing a user would configure):
