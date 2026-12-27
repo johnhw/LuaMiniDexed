@@ -247,6 +247,13 @@ template <class TMake, class TCheck> void Keys (TMake Make, TCheck Check)
 	Fresh (); Pedal (G::ControlSustain, 127); Down (60); Up (60); Pedal (G::ControlSostenuto, 127); Pedal (G::ControlSustain, 0);
 	Check (Held () == 0, "sostenuto takes only the keys that are down", Held ());
 
+	Fresh (); Set (TGParamMono, 1); Down (40); Pedal (G::ControlSostenuto, 127); Down (60); Up (40); Up (60);
+	Check (Held () == 0, "mono: nor a key struck after it", Held ());
+	Fresh (); Set (TGParamMono, 1); Down (40); Pedal (G::ControlSostenuto, 127); Down (60); Up (60); Up (40);
+	Check (State (40) == 2, "but one that was down is held when it comes back to it", State (40));
+	Pedal (G::ControlSostenuto, 0); Down (40); Up (40);
+	Check (Held () == 0, "until the pedal is up", Held ());
+
 	// which note goes when there are too many
 	if (G::MaxVoices > 1)
 	{
@@ -254,6 +261,14 @@ template <class TMake, class TCheck> void Keys (TMake Make, TCheck Check)
 		Check (State (50) == 0 && State (52) == 3, "fewer voices: one let go is the first to end", State (52));
 		Fresh (); p->SetVoices (2); Down (50); Down (52); Up (52); Down (54);
 		Check (State (50) == 3 && State (52) < 2 && State (54) == 3, "a new note takes the place of one let go", State (50));
+		Fresh (); p->SetVoices (2); p->keydown (50, 100); p->keydown (52, 100); p->SetNoteGain (52, 0.1f); Play (2); p->keyup (52); p->keyup (50); p->keydown (54, 100);
+		Check (State (50) == 1 && State (52) == 0 && State (54) == 3, "of those let go the softest", State (50));
+		Fresh (); p->SetVoices (2); Pedal (G::ControlSustain, 127); Down (40); Down (60); Up (60); Down (70);
+		Check (State (40) == 3 && State (60) == 0 && State (70) == 3, "or of one that only the pedal holds", State (40));
+		Fresh (); p->SetVoices (3); Down (50); p->SetNoteGain (50, 2); Down (52); p->SetNoteGain (52, 0.1f); Down (54); p->SetVoices (2); Play (2);
+		Check (State (50) == 0 && State (52) == 3 && State (54) == 3, "all keys down, and fewer voices: the oldest goes", State (50));
+		Down (56);
+		Check (State (52) == 0 && State (54) == 3 && State (56) == 3, "and for a new note", State (52));
 	}
 
 	// each note's own gain and pitch are gone with it

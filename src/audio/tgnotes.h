@@ -126,27 +126,13 @@ public:
 		}
 	}
 
-	// The most notes at once, whichever they are. Fewer than sound: some are given up, those let
-	// go first, then those a pedal holds, then those whose key is down; of like ones the softest
+	// The most notes at once, whichever they are. Fewer than sound: some are given up (Least)
 	void SetVoices (uint8_t nVoices)
 	{
 		this->Locked ([&]
 		{
 			m_nVoices = nVoices < 1 ? 1 : nVoices > nMaxNotes ? nMaxNotes : nVoices;
-			for (unsigned nOver = Sounding (); nOver > m_nVoices; nOver--)
-			{
-				int nWorst = -1;
-				float fWorst = 0;
-				for (unsigned i = 0; i < nMaxNotes; i++)
-				{
-					const TNote &rN = m_Note[i];
-					if (!Sounds (rN)) continue;
-					float f = Synth ()->GetLevel (i);
-					f = (rN.State == NoteReleased ? 0 : rN.bDown ? 2 : 1) + (f < 0.99f ? f : 0.99f);
-					if (nWorst < 0 || f < fWorst) nWorst = i, fWorst = f;
-				}
-				Stop (nWorst);
-			}
+			while (Sounding () > m_nVoices) Stop (Least ());
 		});
 	}
 
@@ -226,6 +212,7 @@ protected:
 	struct TPlayed				// what its key gives a note: as it went down, and since
 	{
 		uint8_t uchVelocity = 0, uchPressure = 0;
+		bool bSostenuto = false;	// that pedal holds it: it was down as the pedal went down
 		float fKeyGain = 1, fOwn = 1;	// the gain it went down with; its own (SetNoteGain)
 		float fOffset = 0;		// its own pitch, semitones (SetNotePitch)
 
@@ -241,7 +228,6 @@ protected:
 		TState State = NoteOff;
 		uint8_t uchKey = 0;
 		bool bDown = false;		// its key is down
-		bool bSostenuto = false;	// held by that pedal
 		uint32_t nAge = 0;
 		float fGain = 1;		// fKeyGain and fOwn together: start at it, and ramp it
 		float fPitch = 0;		// semitones, as it glides
@@ -359,24 +345,15 @@ protected:
 			Start (0, uchKey, Played, m_Note[0].bDown);
 			return;
 		}
-		// a note at rest, or in its last block; if there are as many as there may be, the one let
-		// go longest ago; else the oldest
-		const bool bFull = Sounding () >= m_nVoices;
-		auto Rank = [bFull] (const TNote &rN)
+		// a note at rest, or in its last block; if there are as many as there may be, another's place
+		unsigned n = 0;
+		if (Sounding () >= m_nVoices) n = Least ();
+		else
 		{
-			if (Sounds (rN) != bFull) return 2;
-			return rN.State == NoteOff || rN.State == NoteReleased ? 0 : 1;
-		};
-		unsigned nBest = 0;
-		for (unsigned i = 1; i < nMaxNotes; i++)
-		{
-			const TNote &rN = m_Note[i], &rBest = m_Note[nBest];
-			if (Rank (rN) < Rank (rBest) || (Rank (rN) == Rank (rBest) && (int32_t) (rN.nAge - rBest.nAge) < 0))
-			{
-				nBest = i;
-			}
+			while (n < nMaxNotes && m_Note[n].State != NoteOff) n++;
+			if (n == nMaxNotes) for (n = 0; m_Note[n].State != NoteEnding;) n++;
 		}
-		Start (nBest, uchKey, Played, false);
+		Start (n, uchKey, Played, false);
 	}
 
 	void OnKeyUp (uint8_t uchKey)
@@ -424,6 +401,7 @@ protected:
 			{
 				m_bPedal[uchControl] = uchValue != 0;
 				for (TNote &rN : m_Note) rN.bSostenuto = uchValue != 0 && Sounds (rN) && rN.bDown;
+				for (unsigned i = 0; i < m_nHeld; i++) m_Key[m_uchHeld[i]].bSostenuto = uchValue != 0;
 				LetGo ();
 			}
 			break;
@@ -466,6 +444,26 @@ private:
 		return n;
 	}
 
+	// The note to go when there are too many, of those that sound: one let go, the softest; else the
+	// oldest that a pedal holds; else the oldest of all (not the softest: that may be one just struck)
+	unsigned Least (void)
+	{
+		unsigned nLeast = 0, nRank = 3;
+		float fLevel = 0;
+		for (unsigned i = 0; i < nMaxNotes; i++)
+		{
+			const TNote &rN = m_Note[i];
+			if (!Sounds (rN)) continue;
+			const unsigned n = rN.State == NoteReleased ? 0 : rN.bDown ? 2 : 1;
+			const float f = n == 0 ? Synth ()->GetLevel (i) : 0;
+			if (   n < nRank
+			    || (n == nRank && (n == 0 ? f < fLevel : (int32_t) (rN.nAge - m_Note[nLeast].nAge) < 0)))
+			{
+				nLeast = i, nRank = n, fLevel = f;
+			}
+		}
+		return nLeast;
+	}
 	// (bLegato: the note goes on, with its velocity, at another key)
 	void Start (unsigned i, uint8_t uchKey, const TPlayed &rPlayed, bool bLegato)
 	{
@@ -487,7 +485,6 @@ private:
 		const bool bIdle = rN.State == NoteOff;
 		rN.State = NoteOn;
 		if (bNoteMod) m_Mod.Start (m_NoteMod[i], bIdle);
-		rN.bSostenuto = false;
 		Synth ()->StartNote (i, bIdle);
 	}
 	void Release (unsigned i)	{ m_Note[i].State = NoteReleased; Synth ()->ReleaseNote (i); }
