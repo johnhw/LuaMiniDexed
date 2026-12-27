@@ -418,6 +418,20 @@ function M.run(log)
         and waves.define_morph("bad") == nil, "define_morph: 1 table, 9, and what is not one: refused")
   hooks.release("test.wavetables")
   check(#tables_of(1, 1) == 0, "released: the sine")
+  -- one two scripts define: the first's is back when the second goes
+  hooks.current = "test.wavetables"
+  local first = waves.define("shared", function() return { 1, 0.5 } end)
+  hooks.current = "test.wavetables2"
+  local second = waves.define("shared", function() return { 1, 0, 0.5 } end, nil, "Second")
+  waves.define("shared", function() return { 1, 0, 0.7 } end, nil, "Second")
+  hooks.current = nil
+  synth.set_wave(1, 1, "shared", {})
+  local label = waves.find("shared").label
+  hooks.release("test.wavetables2")
+  check(first == second and label == "Second" and waves.find("shared") ~= nil and waves.find("shared").label == "shared"
+        and #tables_of(1, 1) == 1, "a wave two scripts define: the first's is back")
+  hooks.release("test.wavetables")
+  check(waves.find("shared") == nil and waves.ById[first] == nil and #tables_of(1, 1) == 0, "and goes with it")
   -- the native: a list ends at the first slot there is not
   list[0], list[1], list[2] = 1, 0, 2
   N.md_tg_op_tables_set(1, 1, list, 3)

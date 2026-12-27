@@ -33,7 +33,8 @@
 --   waves.shape(curve, drives)   waveshaping: a table for each of drives,
 --                             curve(x, drive) of the sine x (-1 to 1)
 
-local log = require("util").logger("waves")
+local util = require "util"
+local log = util.logger("waves")
 -- Hooks, native and voices are required where used: the host tools load
 -- this module.
 
@@ -503,6 +504,8 @@ function M.define(name, harmonics, params, label, tables)
   local w = { id = id, name = name, label = label or name, params = params, harmonics = harmonics,
         tables = tables, gen = M.generation,
         owner = require("hooks").owner_now() or (old and old.owner) }
+  -- (another script's, back when this one goes; not its own from before)
+  w.replaced = w.owner and util.unstack(old, w.owner)
   if old then
     for i, x in ipairs(M.List) do if x == old then M.List[i] = w end end
   else
@@ -550,16 +553,17 @@ function M.define_morph(name, tables, param2, label, more)
   return M.define(name, fns[1], params, label, fns)
 end
 
--- A script's waves go with it (scripts.unload: hooks.release); operators
--- on them play a sine
+-- A script's waves go with it (scripts.unload: hooks.release), and what one took the place
+-- of is back; operators on a wave that is gone play a sine
 function M.release(owner)
   local ids = {}
   for i = #M.List, 1, -1 do
     local w = M.List[i]
-    if w.owner ~= nil and w.owner == owner then
-      table.remove(M.List, i)
+    local top = util.unstack(w, owner)
+    if top ~= w then
+      if top then M.List[i] = top else table.remove(M.List, i) end
       changed()
-      M.ById[w.id], M.ByName[w.name] = nil, nil
+      M.ById[w.id], M.ByName[w.name] = top, top
       ids[w.id] = true
     end
   end
