@@ -19,8 +19,17 @@
 
 // Computation of the DX7 pitch envelope
 
+// MiniDexed: the pitch envelope's rates and levels, apart from its state
+// (read only at a new stage)
+struct PitchEnvCold {
+  int32_t rates_[4];
+  int32_t levels_[4];
+};
+
 class PitchEnv {
   public:
+    // MiniDexed: where its rates and levels are (set once, before set)
+    void setCold(PitchEnvCold *c) { c_ = c; }
     static void init(FRAC_NUM sample_rate);
 
     // The rates and levels arrays are calibrated to match the Dx7 parameters
@@ -33,8 +42,6 @@ class PitchEnv {
     void getPosition(char *step);
   private:
     static int32_t unit_;
-    int32_t rates_[4];
-    int32_t levels_[4];
     int32_t level_;
     int32_t targetlevel_;
     bool rising_;
@@ -42,11 +49,32 @@ class PitchEnv {
     int32_t inc_;
 
     bool down_;
+    PitchEnvCold *c_;   // MiniDexed: rates_ and levels_
 
     void advance(int newix);
 };
 
 extern const uint8_t pitchenv_rate[];
 extern const int8_t pitchenv_tab[];
+
+// MiniDexed: inline (each operator of each note, each block)
+inline int32_t PitchEnv::getsample() {
+  if (ix_ < 3 || ((ix_ < 4) && !down_)) {
+    if (rising_) {
+      level_ += inc_;
+      if (level_ >= targetlevel_) {
+        level_ = targetlevel_;
+        advance(ix_ + 1);
+      }
+    } else {  // !rising
+      level_ -= inc_;
+      if (level_ <= targetlevel_) {
+        level_ = targetlevel_;
+        advance(ix_ + 1);
+      }
+    }
+  }
+  return level_;
+}
 
 #endif

@@ -390,6 +390,9 @@ class Dexed
     void getName(char buffer[11]);
 
     ProcessorVoice* voices;
+    // MiniDexed: where the notes are (Dexed::Dexed), and each one's size
+    uint8_t *notes_mem = NULL;
+    static const size_t NoteStride = (sizeof(Dx7Note) + 63) & ~(size_t) 63;
 
   protected:
     uint8_t init_voice[NUM_VOICE_PARAMETERS] = {
@@ -410,6 +413,10 @@ class Dexed
     OpExt op_ext[6];                // MiniDexed: setOpExt, OP1 first
     int8_t op_amount_offset[6];     // MiniDexed: setOpAmountOffset
     int8_t op_table[6];             // MiniDexed: setOpTable
+    // MiniDexed: counts the changes to the three above (never 0: the notes
+    // set their operators' waves and amounts again on a change)
+    uint32_t op_ext_serial = 1;
+    void opExtChanged(void) { if (++op_ext_serial == 0) op_ext_serial = 1; }
     uint8_t max_notes;
     uint8_t used_notes;
     PluginFx fx;
@@ -439,6 +446,7 @@ class Dexed
     void getSamples(int16_t* buffer, uint16_t n_samples);
     void compress(float* wav_in, float* wav_out, uint16_t n, float threshold, float slope, uint16_t sr,  float tla, float twnd, float tatt, float trel);
     bool use_compressor;
+    bool defer_compressor = false;   // MiniDexed: getSamples leaves the compressor to its caller
     uint8_t velocity_offset;
     uint8_t velocity_max;
     float velocity_diff;

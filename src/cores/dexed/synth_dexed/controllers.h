@@ -165,6 +165,26 @@ class Controllers {
     }
 
     class FmCore* core;
+
+    // MiniDexed: the amplitude modulation's exponential (Dx7Note::prepare)
+    // for sensamp, remembered: every note of a block, and each operator at
+    // the same sensitivity, take the same few (a slot for each by a hash:
+    // two blocks' values, a chunk's, fit together)
+    uint32_t amp_exp(uint32_t sensamp) const {
+      unsigned h = (sensamp * 2654435761u) >> (32 - AmpSlotsLog2);
+      if (amp_key_[h] == sensamp)
+        return amp_val_[h];
+      uint32_t pt = EXP_FUNC(((float)sensamp) / 262144 * 0.07 + 12.2);
+      amp_key_[h] = sensamp;
+      amp_val_[h] = pt;
+      return pt;
+    }
+  private:
+    // (no sensamp is ~0: it is at most 1 << 24)
+    static const int AmpSlotsLog2 = 4;
+    mutable uint32_t amp_key_[1 << AmpSlotsLog2] = { ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u,
+                                                     ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u };
+    mutable uint32_t amp_val_[1 << AmpSlotsLog2] = { 0 };
 };
 
 #endif

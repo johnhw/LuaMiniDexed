@@ -148,6 +148,77 @@ void neon_fm_kernel(const int32_t *in, const int32_t *busin, int32_t *out, int32
     }
   }
 }
+
+// MiniDexed: neon_fm_kernel for a whole block, 16 samples a pass, without
+// the input's loads and adds when there is none (In false: compute_pure),
+// and without the bus's when not adding (Add false): the same arithmetic,
+// in the same order, so the same samples
+template <bool In, bool Add>
+static inline void neon_fm_block(const int32_t *in, const int32_t *busin, int32_t *out,
+                                 int32_t phase0, int32_t freq_arg, int32_t gain1_arg, int32_t dgain_arg) {
+  static_assert(_N_ % 16 == 0, "a block is whole passes");
+  int32x4_t phase = vld1q_dup_s32(&phase0);
+  int32x4_t freq = vld1q_dup_s32(&freq_arg);
+  int32x4_t const_0_1_2_3 = vld1q_s32(const_0_1_2_3_arg);
+  phase = vmlaq_s32(phase, freq, const_0_1_2_3);
+  int32x4_t gain1 = vld1q_dup_s32(&gain1_arg);
+  int32x4_t dgain = vld1q_dup_s32(&dgain_arg);
+  gain1 = vmlaq_s32(gain1, dgain, const_0_1_2_3);
+  int32x4_t mask23 = vld1q_dup_s32(&mask23_arg);
+  float32x4_t coeffs = vld1q_f32(coeffs_arg);
+  float32x4_t gainf = vcvtq_n_f32_s32(gain1, 24);
+  int32x4_t freq4 = vshlq_n_s32(freq, 2);
+  float32x4_t dgainf = vcvtq_n_f32_s32(dgain, 22);
+  int32x4_t q15 = vmovq_n_s32(0x800000);
+  int32x4_t q7 = vmovq_n_s32(0x400000);
+  float32x4_t k1 = vdupq_lane_f32(vget_low_f32(coeffs), 1);
+  float32x4_t k2 = vdupq_lane_f32(vget_high_f32(coeffs), 0);
+  float32x4_t k3 = vdupq_lane_f32(vget_high_f32(coeffs), 1);
+  for (int i = 0; i < _N_; i += 16) {
+    int32x4_t ph[4];
+    float32x4_t g[4];
+    ph[0] = phase;
+    ph[1] = vaddq_s32(ph[0], freq4);
+    ph[2] = vaddq_s32(ph[1], freq4);
+    ph[3] = vaddq_s32(ph[2], freq4);
+    phase = vaddq_s32(ph[3], freq4);
+    g[0] = gainf;
+    g[1] = vaddq_f32(g[0], dgainf);
+    g[2] = vaddq_f32(g[1], dgainf);
+    g[3] = vaddq_f32(g[2], dgainf);
+    gainf = vaddq_f32(g[3], dgainf);
+    // stage by stage across the four (four chains in flight, as the
+    // original's three), every load before any store (in and out may be
+    // the same buffer)
+    int32x4_t d[4], sgn[4], r[4];
+    float32x4_t x[4], y[4];
+    for (int k = 0; k < 4; k++)
+      d[k] = In ? vaddq_s32(vld1q_s32(in + i + 4 * k), ph[k]) : ph[k];
+    for (int k = 0; k < 4; k++)
+      sgn[k] = (int32x4_t)vtstq_s32(d[k], q15);
+    for (int k = 0; k < 4; k++)
+      d[k] = vsubq_s32(vandq_s32(d[k], mask23), q7);
+    for (int k = 0; k < 4; k++)
+      x[k] = vcvtq_n_f32_s32(d[k], 22);
+    for (int k = 0; k < 4; k++)
+      x[k] = vmulq_f32(x[k], x[k]);
+    for (int k = 0; k < 4; k++)
+      y[k] = vmlaq_lane_f32(k1, x[k], vget_low_f32(coeffs), 0);
+    for (int k = 0; k < 4; k++)
+      y[k] = vmlaq_f32(k2, x[k], y[k]);
+    for (int k = 0; k < 4; k++)
+      y[k] = vmlaq_f32(k3, x[k], y[k]);
+    for (int k = 0; k < 4; k++)
+      y[k] = vmulq_f32(y[k], g[k]);
+    for (int k = 0; k < 4; k++)
+      r[k] = veorq_s32(vcvtq_n_s32_f32(y[k], 24), sgn[k]);
+    if (Add)
+      for (int k = 0; k < 4; k++)
+        r[k] = vaddq_s32(r[k], vld1q_s32(busin + i + 4 * k));
+    for (int k = 0; k < 4; k++)
+      vst1q_s32(out + i + 4 * k, r[k]);
+  }
+}
 #endif
 
 void FmOpKernel::compute(int32_t *output, const int32_t *input,
@@ -156,8 +227,10 @@ void FmOpKernel::compute(int32_t *output, const int32_t *input,
   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
   int32_t gain = gain1;
 #ifdef __ARM_NEON
-    neon_fm_kernel(input, add ? output : zeros, output, _N_,
-                   phase0, freq, gain, dgain);
+    if (add)
+      neon_fm_block<true, true>(input, output, output, phase0, freq, gain, dgain);
+    else
+      neon_fm_block<true, false>(input, zeros, output, phase0, freq, gain, dgain);
 #else
   int32_t phase = phase0;
     if (add) {
@@ -185,8 +258,10 @@ void FmOpKernel::compute_pure(int32_t *output, int32_t phase0, int32_t freq,
   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
   int32_t gain = gain1;
 #ifdef __ARM_NEON
-    neon_fm_kernel(zeros, add ? output : zeros, output, _N_,
-                   phase0, freq, gain, dgain);
+    if (add)
+      neon_fm_block<false, true>(zeros, output, output, phase0, freq, gain, dgain);
+    else
+      neon_fm_block<false, false>(zeros, zeros, output, phase0, freq, gain, dgain);
 #else
   int32_t phase = phase0;
     if (add) {

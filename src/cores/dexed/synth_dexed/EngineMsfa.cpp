@@ -37,7 +37,7 @@ int EngineMsfa::fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, i
     int32_t gain1 = param.gain_out;
     int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
     if (!(gain1 >= kLevelThresh || gain2 >= kLevelThresh)
-        || !FmOpKernel::is_sine_fb(param.wave, param.amount, param.table, &param.noise))
+        || !FmOpKernel::is_sine_fb(param.wave, param.amount, op_table(op, param.wave), &op_noise[op]))
       return -1;
     job->output = out;
     job->phase = param.phase;
@@ -77,18 +77,18 @@ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, 
             outptr[i] = add ? outptr[i] + fb_out[i] : fb_out[i];
         } else if ((flags & 0xc0) == 0xc0 && feedback_shift < 16) {
           // cout << op << " fb " << inbus << outbus << add << endl;
-          FmOpKernel::compute_fb_wave(param.wave, param.amount, param.table, outptr, param.phase, param.freq,
+          FmOpKernel::compute_fb_wave(param.wave, param.amount, op_table(op, param.wave), outptr, param.phase, param.freq,
                                       gain1, gain2,
-                                      fb_buf, feedback_shift, add, &param.noise, param.width);
+                                      fb_buf, feedback_shift, add, &op_noise[op], param.width);
         } else {
           // cout << op << " pure " << inbus << outbus << add << endl;
-          FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, NULL, param.phase, param.freq,
-                                   gain1, gain2, add, &param.noise, param.width);
+          FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, NULL, param.phase, param.freq,
+                                   gain1, gain2, add, &op_noise[op], param.width);
         }
       } else {
         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
-        FmOpKernel::compute_wave(param.wave, param.amount, param.table, outptr, buf_[inbus - 1].get(),
-                                 param.phase, param.freq, gain1, gain2, add, &param.noise, param.width);
+        FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, buf_[inbus - 1].get(),
+                                 param.phase, param.freq, gain1, gain2, add, &op_noise[op], param.width);
       }
       has_contents[outbus] = true;
     } else if (!add) {

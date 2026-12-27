@@ -34,16 +34,15 @@ struct FmOpParams {
   int32_t gain_out;      // computed value (gain[1] to gain[0])
   int32_t freq;
   int32_t phase;
+  // (MiniDexed: a table wave's table this block, and the noise wave's
+  // state, are the note's: FmCore::op_tables and op_noise, kept apart as
+  // only those waves read them)
   // MiniDexed: the operator's wave (0: the sine) and, for a blend, its
   // amount this block (0..99: the note's, plus the TG's offset)
   uint8_t wave;
   uint8_t amount;
-  // MiniDexed: for a table wave (16 and up), its table this block
-  // (FmOpKernel::table), else NULL
-  const int32_t *table;
-  // MiniDexed: the noise wave's width this block (0..99), and its state
+  // MiniDexed: the noise wave's width this block (0..99)
   uint8_t width;
-  FmNoise noise;
 };
 
 class FmOpKernel {

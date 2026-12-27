@@ -241,19 +241,23 @@ static const uint32_t ampmodsenstab[] = {
 };
 
 Dx7Note::Dx7Note() {
+  pitchenv_.setCold(&pitchenv_cold_);
   pitch_offset_ = 0;
   noise_seed_ = (uint64_t) (uintptr_t) this << 8;
   op_ext_ = NULL;
   amount_offset_ = NULL;
   op_table_ = NULL;
+  ext_serial_ = NULL;
+  ext_seen_ = 0;
   for (int op = 0; op < 6; op++) {
     params_[op].phase = 0;
     params_[op].gain_out = 0;
     params_[op].wave = 0;
     params_[op].amount = 0;
-    params_[op].table = NULL;
+    table_[op] = NULL;
     params_[op].width = 0;
-    FmOpKernel::seed_noise(&params_[op].noise, 0);
+    env_[op].setCold(&env_cold_[op]);  // MiniDexed: kept apart (cold)
+    FmOpKernel::seed_noise(&noise_[op], 0);
     note_amount_[op] = 0;
     eg_shift_[op] = 0;
     eg_top_[op] = 0;
@@ -266,6 +270,7 @@ Dx7Note::Dx7Note() {
 // velocity is lower, by the amount velocity sensitivity s (0..7):
 // p1 * (1 - s/7 * (1 - velocity/127))
 void Dx7Note::initAmounts(int velocity) {
+  ext_seen_ = 0;  // (the waves' amounts set again: prepare)
   for (int op = 0; op < 6; op++) {
     if (op_ext_ == NULL) {
       note_amount_[op] = 0;
@@ -332,7 +337,7 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
   porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
   initAmounts(velocity);
   for (int op = 0; op < 6; op++)  // MiniDexed: each note's own noise
-    FmOpKernel::seed_noise(&params_[op].noise, noise_seed_++);
+    FmOpKernel::seed_noise(&noise_[op], noise_seed_++);
 }
 
 void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
@@ -387,6 +392,11 @@ void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctr
   uint32_t amod_3 = (ctrls->eg_mod + 1) << 17;
   amd_mod = std::max((1 << 24) - amod_3, amd_mod);
 
+  // MiniDexed: the operators' waves and amounts, again only if the TG's
+  // extensions changed (or this note's amounts: initAmounts)
+  uint32_t ext_serial = ext_serial_ != NULL ? *ext_serial_ : 0;
+  const bool ext_set = op_ext_ != NULL && (ext_serial == 0 || ext_serial != ext_seen_);
+
   // ==== OP RENDER ====
   for (int op = 0; op < 6; op++) {
     // if ( ctrls->opSwitch[op] == '0' )  {
@@ -430,7 +440,7 @@ void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctr
 
         // TODO: mehhh.. this needs some real tuning.
         //uint32_t pt = exp(((float)sensamp) / 262144 * 0.07 + 12.2);
-        uint32_t pt = EXP_FUNC(((float)sensamp) / 262144 * 0.07 + 12.2);
+        uint32_t pt = ctrls->amp_exp(sensamp);  // MiniDexed: EXP_FUNC(...), remembered
         uint32_t ldiff = (uint32_t)(((uint64_t)level) * (((uint64_t)pt << 4)) >> 28);
         level -= ldiff;
       }
@@ -438,15 +448,20 @@ void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctr
     }
 
     // MiniDexed: the operator's wave and amount (OP1 first in op_ext_)
-    if (op_ext_ != NULL) {
+    if (ext_set) {
       int amount = note_amount_[op] + amount_offset_[5 - op];
       params_[op].wave = op_ext_[5 - op][OP_EXT_WAVE];
       params_[op].amount = (uint8_t) (amount < 0 ? 0 : (amount > 99 ? 99 : amount));
       params_[op].width = op_ext_[5 - op][OP_EXT_P2];
-      params_[op].table = params_[op].wave >= FmOpKernel::FirstTableWave
-                          ? FmOpKernel::table(op_table_[5 - op]) : NULL;
+      // (its table: kept apart, written only for a table wave; the
+      // engine reads it only then: op_tables)
+      if (params_[op].wave >= FmOpKernel::FirstTableWave)
+        table_[op] = FmOpKernel::table(op_table_[5 - op]);
     }
   }
+
+  if (ext_set)
+    ext_seen_ = ext_serial;
 
   // ==== PORTAMENTO ====
   int porta = porta_rateindex_;
@@ -586,3 +601,5 @@ void Dx7Note::oscSync() {
   // otherwise), so that a note in sync starts the same each time
   fb_buf_[0] = fb_buf_[1] = 0;
 }
+
+const size_t Dx7Note::HotBytes = offsetof(Dx7Note, eg_top_);

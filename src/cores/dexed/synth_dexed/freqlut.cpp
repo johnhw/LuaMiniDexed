@@ -25,13 +25,8 @@
 #include "freqlut.h"
 #include "synth.h"
 
-#define LG_N_SAMPLES 10
-#define N_SAMPLES (1 << LG_N_SAMPLES)
-#define SAMPLE_SHIFT (24 - LG_N_SAMPLES)
 
-#define MAX_LOGFREQ_INT 20
-
-TABLE_MEM int32_t lut[N_SAMPLES + 1];
+TABLE_MEM int32_t freqlut_lut[FREQLUT_N_SAMPLES + 1];
 
 bool Freqlut::initDone = false;
 void Freqlut::init(FRAC_NUM sample_rate) {
@@ -40,30 +35,12 @@ void Freqlut::init(FRAC_NUM sample_rate) {
 
   initDone = true;
   
-  FRAC_NUM y = (1LL << (24 + MAX_LOGFREQ_INT)) / sample_rate;
-  FRAC_NUM inc = pow(2, 1.0 / N_SAMPLES);
-  for (int i = 0; i < N_SAMPLES + 1; i++) {
-    lut[i] = (int32_t)floor(y + 0.5);
+  FRAC_NUM y = (1LL << (24 + FREQLUT_MAX_LOGFREQ_INT)) / sample_rate;
+  FRAC_NUM inc = pow(2, 1.0 / FREQLUT_N_SAMPLES);
+  for (int i = 0; i < FREQLUT_N_SAMPLES + 1; i++) {
+    freqlut_lut[i] = (int32_t)floor(y + 0.5);
     y *= inc;
   }
 }
 
-// Note: if logfreq is more than 20.0, the results will be inaccurate. However,
-// that will be many times the Nyquist rate.
-int32_t Freqlut::lookup(int32_t logfreq) {
-  int32_t ix = (logfreq & 0xffffff) >> SAMPLE_SHIFT;
-
-  int32_t y0 = lut[ix];
-  int32_t y1 = lut[ix + 1];
-  int32_t lowbits = logfreq & ((1 << SAMPLE_SHIFT) - 1);
-  int32_t y = y0 + ((((int64_t)(y1 - y0) * (int64_t)lowbits)) >> SAMPLE_SHIFT);
-  int32_t hibits = logfreq >> 24;
-  // MiniDexed: a shift of 0..31 (any other is undefined: the Pi shifts by
-  // the count mod 32, so an operator far above 1 MHz stopped dead, and
-  // one below 1/2048 Hz would have been a loud alias)
-  if (hibits > MAX_LOGFREQ_INT)
-    hibits = MAX_LOGFREQ_INT;
-  if (hibits < MAX_LOGFREQ_INT - 31)
-    return 0;
-  return y >> (MAX_LOGFREQ_INT - hibits);
-}
+// (Freqlut::lookup: freqlut.h, inline: MiniDexed)

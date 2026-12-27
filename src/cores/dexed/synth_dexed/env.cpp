@@ -50,54 +50,17 @@ void Env::init_sr(FRAC_NUM sampleRate) {
 
 void Env::init(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
   for (int i = 0; i < 4; i++) {
-    rates_[i] = r[i];
-    levels_[i] = l[i];
+    c_->rates_[i] = r[i];
+    c_->levels_[i] = l[i];
   }
-  outlevel_ = ol;
-  rate_scaling_ = rate_scaling;
+  c_->outlevel_ = ol;
+  c_->rate_scaling_ = rate_scaling;
   level_ = 0;
   down_ = true;
   advance(0);
 }
 
-int32_t Env::getsample() {
-#ifdef ACCURATE_ENVELOPE
-  if (staticcount_) {
-    staticcount_ -= _N_;
-    if (staticcount_ <= 0) {
-      staticcount_ = 0;
-      advance(ix_ + 1);
-    }
-  }
-#endif
-
-  if (ix_ < 3 || ((ix_ < 4) && !down_)) {
-    if (staticcount_) {
-      ;
-    }
-    else if (rising_) {
-      const int32_t jumptarget = 1716;
-      if (level_ < (jumptarget << 16)) {
-        level_ = jumptarget << 16;
-      }
-      level_ += (((17 << 24) - level_) >> 24) * inc_;
-      // TODO: should probably be more accurate when inc is large
-      if (level_ >= targetlevel_) {
-        level_ = targetlevel_;
-        advance(ix_ + 1);
-      }
-    }
-    else {  // !rising
-      level_ -= inc_;
-      if (level_ <= targetlevel_) {
-        level_ = targetlevel_;
-        advance(ix_ + 1);
-      }
-    }
-  }
-  // TODO: this would be a good place to set level to 0 when under threshold
-  return level_;
-}
+// (Env::getsample: env.h, inline: MiniDexed)
 
 void Env::keydown(bool d) {
   if (down_ != d) {
@@ -113,17 +76,17 @@ int32_t Env::scaleoutlevel(int32_t outlevel) {
 void Env::advance(int newix) {
   ix_ = newix;
   if (ix_ < 4) {
-    int32_t newlevel = levels_[ix_];
+    int32_t newlevel = c_->levels_[ix_];
     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
-    actuallevel = (actuallevel << 6) + outlevel_ - 4256;
+    actuallevel = (actuallevel << 6) + c_->outlevel_ - 4256;
     actuallevel = actuallevel < 16 ? 16 : actuallevel;
     // level here is same as Java impl
     targetlevel_ = actuallevel << 16;
     rising_ = (targetlevel_ > level_);
 
     // rate
-    int32_t qrate = (rates_[ix_] * 41) >> 6;
-    qrate += rate_scaling_;
+    int32_t qrate = (c_->rates_[ix_] * 41) >> 6;
+    qrate += c_->rate_scaling_;
     qrate = std::min(int(qrate), 63);
 
 #ifdef ACCURATE_ENVELOPE
@@ -131,8 +94,8 @@ void Env::advance(int newix) {
       // approximate number of samples at 44.100 kHz to achieve the time
       // empirically gathered using 2 TF1s, could probably use some double-checking
       // and cleanup, but it's pretty close for now.
-      int32_t staticrate = rates_[ix_];
-      staticrate += rate_scaling_; // needs to be checked, as well, but seems correct
+      int32_t staticrate = c_->rates_[ix_];
+      staticrate += c_->rate_scaling_; // needs to be checked, as well, but seems correct
       staticrate = std::min(int(staticrate), 99);
       staticcount_ = staticrate < 77 ? statics[staticrate] : 20 * (99 - staticrate);
       if (staticrate < 77 && (ix_ == 0 && newlevel == 0)) {
@@ -152,14 +115,14 @@ void Env::advance(int newix) {
 
 void Env::update(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
   for (int i = 0; i < 4; i++) {
-    rates_[i] = r[i];
-    levels_[i] = l[i];
+    c_->rates_[i] = r[i];
+    c_->levels_[i] = l[i];
   }
-  outlevel_ = ol;
-  rate_scaling_ = rate_scaling;
+  c_->outlevel_ = ol;
+  c_->rate_scaling_ = rate_scaling;
   if ( down_ ) {
     // for now we simply reset ourselves at level 3
-    int32_t newlevel = levels_[2];
+    int32_t newlevel = c_->levels_[2];
     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
     actuallevel = (actuallevel << 6) - 4256;
     actuallevel = actuallevel < 16 ? 16 : actuallevel;
@@ -174,11 +137,11 @@ void Env::getPosition(char *step) {
 
 void Env::transfer(Env &src) {
   for (int i = 0; i < 4; i++) {
-    rates_[i] = src.rates_[i];
-    levels_[i] = src.levels_[i];
+    c_->rates_[i] = src.c_->rates_[i];
+    c_->levels_[i] = src.c_->levels_[i];
   }
-  outlevel_ = src.outlevel_;
-  rate_scaling_ = src.rate_scaling_;
+  c_->outlevel_ = src.c_->outlevel_;
+  c_->rate_scaling_ = src.c_->rate_scaling_;
   level_ = src.level_;
   targetlevel_ = src.targetlevel_;
   rising_ = src.rising_;

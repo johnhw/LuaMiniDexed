@@ -27,6 +27,7 @@
 #include <cstdlib>
 #include <stdint.h>
 #include <unistd.h>
+#include <new>
 #include "dexed.h"
 #include "synth.h"
 #include "fm_core.h"
@@ -80,10 +81,14 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   if (max_notes > 0)
   {
     voices = new ProcessorVoice[max_notes]; // sizeof(ProcessorVoice) = 20
+    // MiniDexed: the notes together, each on whole cache lines (every
+    // block reads each live note's state, from memory with many TGs)
+    notes_mem = new uint8_t[NoteStride * max_notes + 63];
+    uint8_t *at = (uint8_t *) (((uintptr_t) notes_mem + 63) & ~(uintptr_t) 63);
     for (uint8_t i = 0; i < max_notes; i++)
     {
-      voices[i].dx7_note = new Dx7Note; // sizeof(Dx7Note) = 692
-      voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table);
+      voices[i].dx7_note = new (at + NoteStride * i) Dx7Note;
+      voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
       voices[i].keydown = false;
       voices[i].sustained = false;
       voices[i].sostenuted = false;
@@ -123,7 +128,8 @@ Dexed::~Dexed()
   currentNote = -1;
 
   for (uint8_t note = 0; note < max_notes; note++)
-    delete voices[note].dx7_note;
+    voices[note].dx7_note->~Dx7Note();
+  delete[] notes_mem;
   delete[] voices;
   delete engineMsfa;
   delete engineMkI;
@@ -202,30 +208,47 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
 
   arm_fill_f32(0.0, buffer, n_samples);
 
-  for (uint16_t i = 0; i < n_samples; i += _N_)
+  // MiniDexed: the blocks of a chunk two at a time, each note's two blocks
+  // one after the other (its state then read from memory once, not once a
+  // block: with many TGs it does not stay in the cache from one block to
+  // the next). Every note's block is computed from that note's state, the
+  // LFO's and the controllers' alone, and each block's sum is added up in
+  // the same order as before: the same output, bit for bit.
+  static const int MaxBlocks = 2;
+  for (uint16_t i = 0; i < n_samples; i += MaxBlocks * _N_)
   {
+    const int nb = (n_samples - i) >= MaxBlocks * _N_ ? MaxBlocks : 1;
     AlignedBuf<int32_t, _N_> audiobuf;
     // MiniDexed: the notes at full gain summed as integers, each limited as
     // below, then scaled once: the same sum (every note's samples are whole
     // multiples of 1 / 32768, which a float adds exactly up to 512)
-    AlignedBuf<int32_t, _N_> sum;
-    bool summed = false;
+    AlignedBuf<int32_t, _N_ * MaxBlocks> sum;
+    bool summed[MaxBlocks] = { false };
 
     for (uint8_t j = 0; j < _N_; ++j)
-    {
       audiobuf.get()[j] = 0;
+    for (int j = 0; j < _N_ * MaxBlocks; ++j)
       sum.get()[j] = 0;
+
+    int32_t lfovalue[MaxBlocks], lfodelay[MaxBlocks];
+    for (int b = 0; b < nb; b++)
+    {
+      lfovalue[b] = lfo.getsample();
+      lfodelay[b] = lfo.getdelay();
     }
 
-    int32_t lfovalue = lfo.getsample();
-    int32_t lfodelay = lfo.getdelay();
-
     // MiniDexed: with a note at a gain of its own, every note is added to
-    // the buffer in turn, as before (the integer sum would round apart)
-    bool by_note = false;
+    // the buffer in turn, as before (the integer sum would round apart);
+    // after a block, every note's gain_now is its gain
+    bool by_note[MaxBlocks] = { false };
     for (uint8_t note = 0; note < used_notes; note++)
-      if (voices[note].live && (voices[note].gain_now != 1.0f || voices[note].gain != 1.0f))
-        by_note = true;
+      if (voices[note].live)
+      {
+        if (voices[note].gain_now != 1.0f || voices[note].gain != 1.0f)
+          by_note[0] = true;
+        if (voices[note].gain != 1.0f)
+          by_note[1] = true;
+      }
 
     // MiniDexed: the live notes four at a time: their parameters, then their
     // feedback operators together (FmOpKernel::compute_fb_many), then each
@@ -239,76 +262,94 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
         if (voices[note].live)
           group[n++] = note;
 
-      AlignedBuf<int32_t, _N_ * Group> fbout;
-      FmOpKernel::FbJob jobs[Group];
-      int fbop[Group], fbjob[Group], njobs = 0;
-      for (int k = 0; k < n; k++)
+      for (int b = 0; b < nb; b++)
       {
-        Dx7Note *dx7 = voices[group[k]].dx7_note;
-        dx7->prepare(lfovalue, lfodelay, &controllers);
-        fbop[k] = dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
-        fbjob[k] = njobs;
-        if (fbop[k] >= 0)
-          njobs++;
-      }
-      if (njobs > 0)
-        FmOpKernel::compute_fb_many(jobs, njobs);
-
-      for (int k = 0; k < n; k++)
-      {
-        uint8_t note = group[k];
-        controllers.core->fb_op = fbop[k];
-        controllers.core->fb_out = fbout.get() + fbjob[k] * _N_;
-        voices[note].dx7_note->render(audiobuf.get(), &controllers);
-        controllers.core->fb_op = -1;
-        controllers.core->fb_out = NULL;
-
-        float g0 = voices[note].gain_now, g1 = voices[note].gain;
-        if (g0 == 1.0f && g1 == 1.0f && by_note)
+        float *out = buffer + i + b * _N_;
+        int32_t *s = sum.get() + b * _N_;
+        AlignedBuf<int32_t, _N_ * Group> fbout;
+        FmOpKernel::FbJob jobs[Group];
+        int fbop[Group], fbjob[Group], njobs = 0;
+        for (int k = 0; k < n; k++)
         {
-          for (uint8_t j = 0; j < _N_; ++j)
+          // the state of the note a group on, on its way to the L2 cache
+          // while these play (one note's at a time: a group's at once
+          // fills the queue of misses and some are dropped). Measured on
+          // the Pi 4 at 64 TGs: into L1, or two groups on, is slower.
+          if (b == 0 && group[k] + Group < used_notes)
           {
-            buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
-            audiobuf.get()[j] = 0;
+            const char *q = (const char *) voices[group[k] + Group].dx7_note;
+            for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
+              __builtin_prefetch(q + o, 0, 2);
           }
+          Dx7Note *dx7 = voices[group[k]].dx7_note;
+          dx7->prepare(lfovalue[b], lfodelay[b], &controllers);
+          fbop[k] = dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
+          fbjob[k] = njobs;
+          if (fbop[k] >= 0)
+            njobs++;
         }
-        else if (g0 == 1.0f && g1 == 1.0f)
+        if (njobs > 0)
+          FmOpKernel::compute_fb_many(jobs, njobs);
+
+        for (int k = 0; k < n; k++)
         {
-          int32_t *a = audiobuf.get(), *s = sum.get();
-          for (uint8_t j = 0; j < _N_; ++j)
+          uint8_t note = group[k];
+          controllers.core->fb_op = fbop[k];
+          controllers.core->fb_out = fbout.get() + fbjob[k] * _N_;
+          voices[note].dx7_note->render(audiobuf.get(), &controllers);
+          controllers.core->fb_op = -1;
+          controllers.core->fb_out = NULL;
+
+          float g0 = voices[note].gain_now, g1 = voices[note].gain;
+          if (g0 == 1.0f && g1 == 1.0f && by_note[b])
           {
-            int32_t v = a[j] >> 13;   // signed_saturate_rshift(a >> 4, 24, 9)
-            v = v < -(1 << 23) ? -(1 << 23) : (v > (1 << 23) - 1 ? (1 << 23) - 1 : v);
-            s[j] += v;
-            a[j] = 0;
+            for (uint8_t j = 0; j < _N_; ++j)
+            {
+              out[j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0;
+              audiobuf.get()[j] = 0;
+            }
           }
-          summed = true;
-        }
-        else
-        {
-          // MiniDexed: the note's gain, from where the last block ended
-          float step = (g1 - g0) / _N_;
-          for (uint8_t j = 0; j < _N_; ++j)
+          else if (g0 == 1.0f && g1 == 1.0f)
           {
-            g0 += step;
-            buffer[i + j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0 * g0;
-            audiobuf.get()[j] = 0;
+            int32_t *a = audiobuf.get();
+            for (uint8_t j = 0; j < _N_; ++j)
+            {
+              int32_t v = a[j] >> 13;   // signed_saturate_rshift(a >> 4, 24, 9)
+              v = v < -(1 << 23) ? -(1 << 23) : (v > (1 << 23) - 1 ? (1 << 23) - 1 : v);
+              s[j] += v;
+              a[j] = 0;
+            }
+            summed[b] = true;
           }
-          voices[note].gain_now = g1;
+          else
+          {
+            // MiniDexed: the note's gain, from where the last block ended
+            float step = (g1 - g0) / _N_;
+            for (uint8_t j = 0; j < _N_; ++j)
+            {
+              g0 += step;
+              out[j] += signed_saturate_rshift(audiobuf.get()[j] >> 4, 24, 9) / 32768.0 * g0;
+              audiobuf.get()[j] = 0;
+            }
+            voices[note].gain_now = g1;
+          }
         }
       }
     }
-    if (summed)
+    for (int b = 0; b < nb; b++)
     {
-      for (uint8_t j = 0; j < _N_; ++j)
-        buffer[i + j] += sum.get()[j] * (1.0f / 32768.0f);
+      if (summed[b])
+      {
+        for (uint8_t j = 0; j < _N_; ++j)
+          buffer[i + b * _N_ + j] += sum.get()[b * _N_ + j] * (1.0f / 32768.0f);
+      }
     }
   }
 
   fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
 
 #ifndef TEENSYDUINO
-  if (use_compressor == true)
+  if (use_compressor == true && !defer_compressor)
     compressor->doCompression(buffer, n_samples);
 #endif
 }
@@ -348,6 +389,7 @@ uint8_t Dexed::getOpExtMax(uint8_t field)
 
 void Dexed::setOpExt(uint8_t op, const uint8_t *ext)
 {
+  opExtChanged();
   if (op >= 6)
     return;
   for (uint8_t i = 0; i < OP_EXT_SIZE; i++)
@@ -365,6 +407,7 @@ void Dexed::getOpExt(uint8_t op, uint8_t *ext)
 
 void Dexed::resetOpExt(void)
 {
+  opExtChanged();
   memset(op_ext, 0, sizeof(op_ext));
   memset(op_amount_offset, 0, sizeof(op_amount_offset));
   memset(op_table, -1, sizeof(op_table));
@@ -372,12 +415,14 @@ void Dexed::resetOpExt(void)
 
 void Dexed::setOpTable(uint8_t op, int slot)
 {
+  opExtChanged();
   if (op < 6)
     op_table[op] = slot >= 0 && slot < FmOpKernel::TableSlots ? slot : -1;
 }
 
 void Dexed::setOpAmountOffset(uint8_t op, int offset)
 {
+  opExtChanged();
   if (op < 6)
     op_amount_offset[op] = offset < -99 ? -99 : (offset > 99 ? 99 : offset);
 }

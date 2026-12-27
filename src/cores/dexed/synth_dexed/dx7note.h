@@ -80,10 +80,17 @@ class Dx7Note {
     // (FmCore::fb_job) into *job with output out (-1: none)
     void prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
     void render(int32_t *buf, const Controllers *ctrls) {
+      sideData(ctrls);
       ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
     }
     int fbJob(int32_t *out, FmOpKernel::FbJob *job, const Controllers *ctrls) {
+      sideData(ctrls);
       return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
+    }
+    // MiniDexed: the engine told where this note's tables and noise are
+    void sideData(const Controllers *ctrls) {
+      ctrls->core->op_tables = table_;
+      ctrls->core->op_noise = noise_;
     }
 
     void keyup();
@@ -104,10 +111,13 @@ class Dx7Note {
     // MiniDexed: the TG's operator extensions (6, OP1 first) and amount
     // offsets (-99..99, OP1 first), and table slots (FmOpKernel::table;
     // -1: none; OP1 first), kept by Dexed; NULL: none
-    void setOpExt(const OpExt *ext, const int8_t *amount_offset, const int8_t *table) {
+    void setOpExt(const OpExt *ext, const int8_t *amount_offset, const int8_t *table,
+                  const uint32_t *serial = NULL) {
       op_ext_ = ext;
       amount_offset_ = amount_offset;
       op_table_ = table;
+      ext_serial_ = serial;
+      ext_seen_ = 0;
     }
     int32_t getPitchOffset(void) const { return pitch_offset_; }
     void transferState(Dx7Note& src);
@@ -119,6 +129,8 @@ class Dx7Note {
     // theirs (a jump in a sounding one would click); rand: the TG's
     // generator (xorshift32, not 0), moved on six steps
     void randomPhase(uint32_t &rand);
+    // MiniDexed: how much of a note every block reads (from its start)
+    static const size_t HotBytes;
 
   private:
     Env env_[6];
@@ -137,14 +149,17 @@ class Dx7Note {
 
     int porta_rateindex_;
     int porta_gliss_;
-    int32_t porta_curpitch_[6];
-    int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
     int32_t pitch_offset_;  // MiniDexed: setPitchOffset
     // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
     // note's velocity sets it (op 0 is OP6, as params_)
     const OpExt *op_ext_;
     const int8_t *amount_offset_;
     const int8_t *op_table_;
+    // MiniDexed: the count of the TG's changes to those (Dexed::setOpExt,
+    // never 0), and the one this note's operators' waves and amounts were
+    // last set at (0: to set): prepare sets them again only on a change
+    const uint32_t *ext_serial_;
+    uint32_t ext_seen_;
     uint8_t note_amount_[6];
     void initAmounts(int velocity);
     // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
@@ -159,9 +174,17 @@ class Dx7Note {
     // the key is released (then on to silence from the level it was at)
     void initEgShift(int op, int outlevel);
     uint8_t eg_shift_[6];
+    bool released_;
+    // MiniDexed: the rest is read only now and then (a new stage, EG shift,
+    // portamento, a noise wave): kept after what every block reads
     int32_t eg_top_[6];
     int32_t eg_level_[6];
-    bool released_;
+    EnvCold env_cold_[6];
+    PitchEnvCold pitchenv_cold_;
+    FmNoise noise_[6];
+    const int32_t *table_[6];
+    int32_t porta_curpitch_[6];
+    int32_t note_logfreq_;  // MiniDexed: the note's, in the tuning
 };
 
 #endif

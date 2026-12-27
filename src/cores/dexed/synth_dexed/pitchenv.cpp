@@ -44,32 +44,15 @@ const int8_t pitchenv_tab[] = {
 
 void PitchEnv::set(const int32_t r[4], const int32_t l[4]) {
   for (int i = 0; i < 4; i++) {
-    rates_[i] = r[i];
-    levels_[i] = l[i];
+    c_->rates_[i] = r[i];
+    c_->levels_[i] = l[i];
   }
   level_ = pitchenv_tab[l[3]] << 19;
   down_ = true;
   advance(0);
 }
 
-int32_t PitchEnv::getsample() {
-  if (ix_ < 3 || ((ix_ < 4) && !down_)) {
-    if (rising_) {
-      level_ += inc_;
-      if (level_ >= targetlevel_) {
-        level_ = targetlevel_;
-        advance(ix_ + 1);
-      }
-    } else {  // !rising
-      level_ -= inc_;
-      if (level_ <= targetlevel_) {
-        level_ = targetlevel_;
-        advance(ix_ + 1);
-      }
-    }
-  }
-  return level_;
-}
+// (PitchEnv::getsample: pitchenv.h, inline: MiniDexed)
 
 void PitchEnv::keydown(bool d) {
   if (down_ != d) {
@@ -81,10 +64,10 @@ void PitchEnv::keydown(bool d) {
 void PitchEnv::advance(int newix) {
   ix_ = newix;
   if (ix_ < 4) {
-    int32_t newlevel = levels_[ix_];
+    int32_t newlevel = c_->levels_[ix_];
     targetlevel_ = pitchenv_tab[newlevel] << 19;
     rising_ = (targetlevel_ > level_);
-    inc_ = pitchenv_rate[rates_[ix_]] * unit_;
+    inc_ = pitchenv_rate[c_->rates_[ix_]] * unit_;
   }
 }
 
