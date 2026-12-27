@@ -7,6 +7,7 @@ Each script's header says how to use it.
 | Script | What it does |
 |---|---|
 | [`toolchain.sh`](toolchain.sh) | where the Arm toolchains are, and their version; sourced by the others |
+| [`soundplantage.sh`](soundplantage.sh) | the performances that a release's card and the tests' have, fetched once at one commit |
 | [`sync-to-build-clone.sh`](sync-to-build-clone.sh) | this working tree into a build clone on a Linux filesystem |
 | [`submod.sh`](submod.sh) | the submodules, at the commits MiniDexed is built with |
 | [`build.sh`](build.sh) | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |

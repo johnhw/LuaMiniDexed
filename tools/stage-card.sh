@@ -136,8 +136,7 @@ if part library; then
 	echo "Collections of voices, as they come: .syx files, folders, zips. TG menu, Library." > "$DEST/sysex/library/README.txt"
 fi
 if part performances; then
-	[ -d "$SOUNDPLANTAGE/performance" ] ||
-		git clone -q --depth 1 https://github.com/Banana71/Soundplantage "$SOUNDPLANTAGE"
+	SOUNDPLANTAGE=$SOUNDPLANTAGE "$CLONE/tools/soundplantage.sh" >/dev/null
 	cp -r "$SOUNDPLANTAGE/performance" "$SOUNDPLANTAGE"/*.pdf "$DEST/"
 	# (ini files, as older versions read them: converted)
 	python3 "$CLONE/tools/ini2lua.py" performance "$DEST/performance" >/dev/null

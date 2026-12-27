@@ -52,7 +52,7 @@ circle_stamp() {
 # here emptied that one's C library: made this one's (with their times, or make builds it all again)
 circle_own_paths() {
 	local here=$PWD was f time
-	was=$(sed -n 's#^CIRCLEHOME = \(.*\)/circle-stdlib/libs/circle$#\1#p' circle-stdlib/Config.mk 2>/dev/null)
+	was=$(sed -n 's#^CIRCLEHOME = \(.*\)/circle-stdlib/libs/circle$#\1#p' circle-stdlib/Config.mk 2>/dev/null) || return 0	# (none yet: a fresh clone)
 	[ -n "$was" ] && [ ! "$was" -ef "$here" ] || return 0
 	echo "*** This clone was copied from $was: its paths made its own"
 	time=$(mktemp)
