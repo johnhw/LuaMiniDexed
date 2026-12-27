@@ -462,28 +462,17 @@ end
 
 -- A channel message for one TG (a note's key: add_key). Returns "system"
 -- for a CC that is not a TG's: it may be one for any channel (M.cc_any).
-local tgs = S.tgs
-local note_gains, velocity_gains = S.note_gains, S.velocity_gains       -- (soft layers: synth.lua)
+local note_gains, velocity_gains = S.note_gains, S.velocity_gains       -- (which notes, and how loud: synth.lua)
 local function tg_message(tg, tgch, kind, ch, data, n)
   local d1, d2 = data[1], data[2]
   if kind == NoteOn or kind == NoteOff then
     if n < 3 then return end
-    local s = tgs[tg]
     if kind == NoteOff or d2 == 0 then  -- (every key up: the engine knows
       add_key(tg, d1, 0, 1)             -- if it is down)
     elseif d2 <= 127 then
-      -- the note filter: every Nth note number only
-      local every = s["note_filter.every"]
-      if every > 1 and d1 % every ~= s["note_filter.offset"] then return end
-      local gain = 1
       local by_velocity, by_note = velocity_gains[tg], note_gains[tg]
-      if by_velocity then
-        gain = by_velocity[d2]
-      elseif d2 < s.velocity_low or d2 > s.velocity_high then           -- (its velocity range)
-        return
-      end
-      if by_note then gain = gain * by_note[d1] end
-      if gain < layers.Least then return end   -- (faded to nothing: no voice taken)
+      local gain = (by_velocity and by_velocity[d2] or 1) * (by_note and by_note[d1] or 1)
+      if gain < layers.Least then return end   -- (not its note, or faded to nothing: no voice taken)
       local curve = velocity_curves[tg]
       if curve then d2 = curve[d2] end
       add_key(tg, d1, d2, gain)         -- (a curve's 0: a key up, as the engine takes it)

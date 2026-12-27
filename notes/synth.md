@@ -81,9 +81,9 @@ through 1-6 operators. ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md
 - **The limit is the middle of the fade.** Two TGs split at a key then cross over with nothing but
   the width set, and the powers (or gains) add up to 1 at every key. With the fade inside or outside the limits a
   split would have needed its limits moved for every width.
-- [`synth.lua`](../src/lua/synth.lua) makes a table of 128 gains for the notes and one for the velocities, or none (`synth.note_gains`,
-  `velocity_gains`) when nothing fades: then the notes go the way they did. [`midi.lua`](../src/lua/midi.lua)
-  multiplies the two and drops a note below -60 dB. The engine's note limits are as wide as the fade.
+- [`synth.lua`](../src/lua/synth.lua) makes a table of 128 gains for the notes and one for the velocities, or none where all are 1 (`synth.note_gains`,
+  `velocity_gains`). The limits, the velocity range, the fades, the note filter and a script's own are all in them: 0 is a note not played.
+  [`midi.lua`](../src/lua/midi.lua) multiplies the two and drops a note below -60 dB. The engine's own note limits are left open; the browser's engine uses them.
 - **The gain goes with the key**, in `md_tg_keys` and the TG's queue of events, so the note has it from its first
   sample in every core. `md_tg_note_gain` (poly aftertouch, MPE) multiplies it.
 - The patch editor has the same sums in [`js/layers.js`](../patch_editor/site/js/layers.js), checked against the Pi's ([`tests/vectors/dx7.json`](../patch_editor/tests/vectors/dx7.json), `fades`).

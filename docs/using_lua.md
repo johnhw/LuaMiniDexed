@@ -964,7 +964,8 @@ print(synth.set(2, "channel", 17))        -- nil   channel: 17 is not a value of
 ### Play one TG
 
 `midi.note_on` plays the TGs on a channel. `synth.note_on` plays one TG, whatever its
-channel, for a script that shares the notes out itself (a round robin, a voice allocator):
+channel, for a script that shares the notes out itself (a round robin, a voice allocator). The TG's
+note limits, their fade, its note filter and its shift hold for these notes too:
 
 ```lua
 synth.note_on(3, 60, 100)                 -- TG 3 alone; its channel may be "off"

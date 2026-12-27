@@ -25,7 +25,7 @@
 -- allocator, a morph):
 --   synth.note_on(tg, note, velocity)   a key down on this TG alone, whatever
 --                                its channel (off too). Its note limits, their
---                                fade and its shift apply; its note filter, velocity range
+--                                fade, its note filter and its shift apply; its velocity range
 --                                and velocity response, which are of notes
 --                                that come in, do not. Velocity 0: note_off
 --   synth.note_off(tg, note)     the key up
@@ -391,7 +391,7 @@ function M.note_on(tg, note, velocity)
   velocity = clamp(whole(velocity), 0, 127)
   if velocity == 0 then return M.note_off(tg, note) end
   local gains = M.note_gains[tg]
-  if gains and gains[note] == 0 then return true end    -- (as outside its limits)
+  if gains and gains[note] == 0 then return true end    -- (outside its limits, or filtered out)
   one_key[0], one_key[1], one_key[2] = tg, note, velocity
   one_key[3] = gains and gains[note] * 32767 + 0.5 or 32767
   md_tg_keys(one_key, 1, 0)
@@ -529,17 +529,18 @@ function M.boot(cfg)
 end
 
 -- How loud a TG has each note and each velocity: M.note_gains[tg] and
--- M.velocity_gains[tg], 128 gains from 0 to 1, for midi.lua; nil while neither a fade nor
--- a script's own (M.layer_gain) is there: the limits and the range alone say
+-- M.velocity_gains[tg], 128 gains from 0 (not played) to 1, for midi.lua: its limits or range
+-- with their fades, a script's own (M.layer_gain), and the note filter. nil: all are 1
 M.note_gains, M.velocity_gains = {}, {}
 local own_gains = { note = {}, velocity = {} }  -- [tg] = { gains, owner, replaced }
 
 local Row = perf.by_path
 
-local function layer_gains(own, low, high, width, curve, row)
+local function layer_gains(own, low, high, width, curve, row, every, offset)
   own = own and own.gains
-  if width == 0 and not own then return nil end
   return (layers.gains(function(v)
+    if v < row.min then return 1 end            -- (velocity 0: a key up)
+    if every and v % every ~= offset then return 0 end
     return layers.range(v, low, high, width, curve, row.min, row.max) * (own and own[v] or 1)
   end))
 end
@@ -551,21 +552,19 @@ local Group = {
   ["note_fade.width"] = "note", ["note_fade.curve"] = "note",
   velocity_low = "velocity", velocity_high = "velocity",
   ["velocity_fade.width"] = "velocity", ["velocity_fade.curve"] = "velocity",
-  ["note_filter.every"] = "filter", ["note_filter.offset"] = "filter",
+  ["note_filter.every"] = "note", ["note_filter.offset"] = "note",
 }
 
--- (the engine has the limits, for the keys scripts play: as wide as the fade)
+-- The note limits, their fade and the shift; and the note filter (as the DX7II's odd/even notes,
+-- to share the notes of a channel among TGs for more polyphony): the TG plays only the notes
+-- whose number mod every is offset. every 1: all notes. (The engine is given the shift; its
+-- limits are for the browser's, which has not this)
 function Apply.note(tg, s)
-  local gains = layer_gains(own_gains.note[tg], s.note_low, s.note_high, s["note_fade.width"],
-                            s["note_fade.curve"], Row.note_low)
-  local low, high = s.note_low, s.note_high
-  if gains then
-    low, high = 0, 127
-    while low < 127 and gains[low] == 0 do low = low + 1 end
-    while high > 0 and gains[high] == 0 do high = high - 1 end
-  end
-  M.note_gains[tg] = gains
-  native.md_tg_note_limits(tg, low, high, s.note_shift)         -- (stored for inactive TGs too)
+  local every = s["note_filter.every"]
+  s["note_filter.offset"] = math.min(s["note_filter.offset"], every - 1)
+  M.note_gains[tg] = layer_gains(own_gains.note[tg], s.note_low, s.note_high, s["note_fade.width"],
+                                 s["note_fade.curve"], Row.note_low, every, s["note_filter.offset"])
+  native.md_tg_note_limits(tg, 0, 127, s.note_shift)            -- (stored for inactive TGs too)
 end
 
 -- The velocity range: the TG plays only the note ons whose velocity (as
@@ -574,13 +573,6 @@ end
 function Apply.velocity(tg, s)
   M.velocity_gains[tg] = layer_gains(own_gains.velocity[tg], s.velocity_low, s.velocity_high,
                                      s["velocity_fade.width"], s["velocity_fade.curve"], Row.velocity_low)
-end
-
--- The note filter (as the DX7II's odd/even notes, to share the notes of a
--- channel among TGs for more polyphony): the TG plays only the notes whose
--- number mod every is offset. every 1: all notes
-function Apply.filter(_, s)
-  s["note_filter.offset"] = math.min(s["note_filter.offset"], s["note_filter.every"] - 1)
 end
 
 function M.layer_gain(tg, what, fn)
