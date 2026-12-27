@@ -184,10 +184,7 @@ private:
 	AudioEffectPlateReverb *m_pPlate;
 	CDattorroReverb *m_pDattorro;
 	CFeedbackDelay *m_pDelay;
-	CChorus *m_pChorus;
-	CEqualizer *m_pEQ;
-	CStereo *m_pStereo;
-	CCompressor *m_pCompressor;
+	CEffect *m_pEffect[EffectUnknown];	// all but the reverb, whose two are the plate and Dattorro's: 0
 	AudioStereoMixer<CConfig::AllToneGenerators> *m_pSend[BusUnknown];	// [BusMain]: 0
 
 	TParam m_Param[EffectUnknown][MaxParameters];	// (constant after the constructor)

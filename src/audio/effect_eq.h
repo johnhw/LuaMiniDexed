@@ -29,7 +29,7 @@
 
 #include "effect_param.h"
 
-class CEqualizer
+class CEqualizer final : public CInsert
 {
 public:
 	// Each is clamped to its range. A gain of 0 dB turns its band off.
@@ -56,19 +56,20 @@ public:
 
 	CEqualizer (float fSampleRate);
 
-	void SetParameter (TParameter Parameter, float fValue);
-	float GetParameter (TParameter Parameter) const;
+	void SetParameter (unsigned nParam, float fValue) override;
+	float GetParameter (unsigned nParam) const override;
 
 	// Every band's gain is 0 dB: nothing is to be heard of it
 	bool IsFlat (void) const;
+	bool IsSet (void) const override { return !IsFlat (); }
 	// And has been for a block: Process need not be called
-	bool IsOff (void) const { return m_nBandsOn == 0; }
+	bool IsOff (void) const override { return m_nBandsOn == 0; }
 
 	// From silence: what is set is heard at once
-	void Clear (void);
+	void Clear (void) override;
 
 	// Filters pL and pR in place (nFrames in each)
-	void Process (float *pL, float *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames) override;
 
 private:
 	enum TBand { BandLow, BandMid1, BandMid2, BandMid3, BandHigh, BandUnknown };

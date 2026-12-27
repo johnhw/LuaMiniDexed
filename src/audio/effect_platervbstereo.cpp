@@ -170,12 +170,6 @@ void AudioEffectPlateReverb::doReverb(const float* inblockL, const float* inbloc
     int32_t y0, y1;
     int64_t y;
     uint32_t idx;
-    // bypassed: nothing (set_bypass has cleared the tail)
-    if (bypass)
-    {
-        return;
-    }
-
     rv_time = rv_time_k;
 
     for (uint16_t i=0; i < len; i++) 

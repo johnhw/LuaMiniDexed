@@ -35,7 +35,7 @@
 #include "effect_param.h"
 #include "delayline.h"
 
-class CChorus
+class CChorus final : public CInsert
 {
 public:
 	// Each is clamped to its range
@@ -56,20 +56,21 @@ public:
 	CChorus (float fSampleRate);
 	~CChorus (void);
 
-	void SetParameter (TParameter Parameter, float fValue);
-	float GetParameter (TParameter Parameter) const;
+	void SetParameter (unsigned nParam, float fValue) override;
+	float GetParameter (unsigned nParam) const override;
 
 	// Off: the level is 0 and has ramped there; Process need not be called.
 	// Turned on again, it starts from silence.
-	bool IsOff (void) const
+	bool IsOff (void) const override
 	{
 		return m_fLevel == 0.0f && m_fLevelApplied == 0.0f;
 	}
+	bool IsSet (void) const override { return m_fParameter[ParameterLevel] > 0.0f; }
 
-	void Clear (void);
+	void Clear (void) override;
 
 	// Adds the wet signal to pL and pR (nFrames in each)
-	void Process (float *pL, float *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames) override;
 
 private:
 	void ApplyDelay (void);

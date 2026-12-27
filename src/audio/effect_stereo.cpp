@@ -41,20 +41,20 @@ CStereo::CStereo (void)
 	Clear ();
 }
 
-void CStereo::SetParameter (TParameter Parameter, float fValue)
+void CStereo::SetParameter (unsigned nParam, float fValue)
 {
-	if (Parameter >= ParameterUnknown)
+	if (nParam >= ParameterUnknown)
 	{
 		return;
 	}
-	m_fParameter[Parameter] = Clamp (fValue, Parameters[Parameter].fMin,
-					 Parameters[Parameter].fMax);
+	m_fParameter[nParam] = Clamp (fValue, Parameters[nParam].fMin,
+					 Parameters[nParam].fMax);
 	Update ();
 }
 
-float CStereo::GetParameter (TParameter Parameter) const
+float CStereo::GetParameter (unsigned nParam) const
 {
-	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
+	return nParam < ParameterUnknown ? m_fParameter[nParam] : 0.0f;
 }
 
 // The matrix: the width (mid and side), then the position

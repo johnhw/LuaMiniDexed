@@ -111,7 +111,7 @@ CDattorroReverb::CDattorroReverb (float fSampleRate)
 	}
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		SetParameter ((TParameter) i, Parameters[i].fDefault);
+		SetParameter (i, Parameters[i].fDefault);
 	}
 
 	Clear ();
@@ -121,17 +121,17 @@ CDattorroReverb::~CDattorroReverb (void)
 {
 }
 
-void CDattorroReverb::SetParameter (TParameter Parameter, float fValue)
+void CDattorroReverb::SetParameter (unsigned nParam, float fValue)
 {
-	if (Parameter >= ParameterUnknown || !(fValue == fValue))	// also NAN
+	if (nParam >= ParameterUnknown || !(fValue == fValue))	// also NAN
 	{
 		return;
 	}
 
-	fValue = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
-	m_fParameter[Parameter] = fValue;
+	fValue = Clamp (fValue, Parameters[nParam].fMin, Parameters[nParam].fMax);
+	m_fParameter[nParam] = fValue;
 
-	switch (Parameter)
+	switch (nParam)
 	{
 	case ParameterPreDelay:
 		m_nLength[PreDelay] = (unsigned) (fValue * m_fSampleRate / 1000.0f + 0.5f);
@@ -178,7 +178,7 @@ void CDattorroReverb::SetParameter (TParameter Parameter, float fValue)
 		break;
 
 	case ParameterFreeze:		// a switch
-		m_fParameter[Parameter] = fValue >= 0.5f ? 1.0f : 0.0f;
+		m_fParameter[nParam] = fValue >= 0.5f ? 1.0f : 0.0f;
 		break;
 
 	default:
@@ -186,9 +186,9 @@ void CDattorroReverb::SetParameter (TParameter Parameter, float fValue)
 	}
 }
 
-float CDattorroReverb::GetParameter (TParameter Parameter) const
+float CDattorroReverb::GetParameter (unsigned nParam) const
 {
-	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
+	return nParam < ParameterUnknown ? m_fParameter[nParam] : 0.0f;
 }
 
 // The performance's settings. The size and diffusion are chosen to sound

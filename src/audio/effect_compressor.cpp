@@ -59,20 +59,20 @@ CCompressor::CCompressor (float fSampleRate)
 	Clear ();
 }
 
-void CCompressor::SetParameter (TParameter Parameter, float fValue)
+void CCompressor::SetParameter (unsigned nParam, float fValue)
 {
-	if (Parameter >= ParameterUnknown)
+	if (nParam >= ParameterUnknown)
 	{
 		return;
 	}
-	m_fParameter[Parameter] = Clamp (fValue, Parameters[Parameter].fMin,
-					 Parameters[Parameter].fMax);
+	m_fParameter[nParam] = Clamp (fValue, Parameters[nParam].fMin,
+					 Parameters[nParam].fMax);
 	Update ();
 }
 
-float CCompressor::GetParameter (TParameter Parameter) const
+float CCompressor::GetParameter (unsigned nParam) const
 {
-	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
+	return nParam < ParameterUnknown ? m_fParameter[nParam] : 0.0f;
 }
 
 void CCompressor::Update (void)

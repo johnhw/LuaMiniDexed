@@ -83,19 +83,19 @@ CEqualizer::CEqualizer (float fSampleRate)
 	Clear ();
 }
 
-void CEqualizer::SetParameter (TParameter Parameter, float fValue)
+void CEqualizer::SetParameter (unsigned nParam, float fValue)
 {
-	if (Parameter >= ParameterUnknown || isnan (fValue))
+	if (nParam >= ParameterUnknown || isnan (fValue))
 	{
 		return;
 	}
-	m_fParameter[Parameter] = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
-	ApplyBand ((TBand) ParameterBand[Parameter]);
+	m_fParameter[nParam] = Clamp (fValue, Parameters[nParam].fMin, Parameters[nParam].fMax);
+	ApplyBand ((TBand) ParameterBand[nParam]);
 }
 
-float CEqualizer::GetParameter (TParameter Parameter) const
+float CEqualizer::GetParameter (unsigned nParam) const
 {
-	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
+	return nParam < ParameterUnknown ? m_fParameter[nParam] : 0.0f;
 }
 
 bool CEqualizer::IsFlat (TBand Band) const

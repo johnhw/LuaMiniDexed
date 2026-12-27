@@ -52,7 +52,7 @@ CChorus::CChorus (float fSampleRate)
 	}
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		SetParameter ((TParameter) i, Parameters[i].fDefault);
+		SetParameter (i, Parameters[i].fDefault);
 	}
 	Clear ();
 }
@@ -61,16 +61,16 @@ CChorus::~CChorus (void)
 {
 }
 
-void CChorus::SetParameter (TParameter Parameter, float fValue)
+void CChorus::SetParameter (unsigned nParam, float fValue)
 {
-	if (Parameter >= ParameterUnknown || isnan (fValue))
+	if (nParam >= ParameterUnknown || isnan (fValue))
 	{
 		return;
 	}
-	fValue = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
-	m_fParameter[Parameter] = fValue;
+	fValue = Clamp (fValue, Parameters[nParam].fMin, Parameters[nParam].fMax);
+	m_fParameter[nParam] = fValue;
 
-	switch (Parameter)
+	switch (nParam)
 	{
 	case ParameterRate:
 		m_fLFOStep = 2.0f * sinf (Pi * fValue / m_fSampleRate);
@@ -94,9 +94,9 @@ void CChorus::SetParameter (TParameter Parameter, float fValue)
 	}
 }
 
-float CChorus::GetParameter (TParameter Parameter) const
+float CChorus::GetParameter (unsigned nParam) const
 {
-	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
+	return nParam < ParameterUnknown ? m_fParameter[nParam] : 0.0f;
 }
 
 // The taps stay at least 1 ms back

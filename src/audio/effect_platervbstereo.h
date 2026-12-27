@@ -103,24 +103,17 @@ public:
         reverb_level = constrain(n, 0.0f, 4.0f);	// (MiniDexed: up to +12 dB)
     }
 
-    float get_size(void) {return rv_time_k;}
-    bool get_bypass(void) {return bypass;}
-    // Bypassed, the tail is cleared, so it does not resume when the reverb
-    // is used again (MiniDexed)
-    void set_bypass(bool state) {if (state && !bypass) clear(); bypass = state;};
-    void tgl_bypass(void) {bypass ^=1;}
     float get_level(void) {return reverb_level;}
     void clear(void);            // silences the tail (MiniDexed)
     // Tests: the settings as stored (size, input attenuation, damping, low
-    // pass, diffusion, level, bypass)
+    // pass, diffusion, level; the last was a bypass)
     void get_state(float *p)
     {
         p[0] = rv_time_k; p[1] = input_attn; p[2] = lp_hidamp_k; p[3] = lp_lodamp_k;
         p[4] = rv_time_scaler; p[5] = master_lowpass_f; p[6] = in_allp_k;
-        p[7] = loop_allp_k; p[8] = reverb_level; p[9] = bypass;
+        p[7] = loop_allp_k; p[8] = reverb_level; p[9] = 0;
     }
 private:
-    bool bypass = false;
     float reverb_level;
     float input_attn;
 

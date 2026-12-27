@@ -44,29 +44,23 @@ static const struct
 	const char *pName;
 	const char *pSection;
 	bool bRouted;
+	bool bInsert;		// changes its input in place (a CInsert)
 	bool bOff;		// routed, and off until enabled
 	const TEffectParameter *pParams;
 	unsigned nParams;
 }
 Effects[CEffects::EffectUnknown] =
 {
-	{ "reverb", "reverb", true, false, CEffects::ReverbParameters, CEffects::ReverbParameterUnknown },
-	{ "dattorro", "reverb.dattorro", false, false, CDattorroReverb::Parameters, CDattorroReverb::ParameterUnknown },
-	{ "delay", "delay", true, false, CFeedbackDelay::Parameters, CFeedbackDelay::ParameterUnknown },
-	{ "chorus", "chorus", true, false, CChorus::Parameters, CChorus::ParameterUnknown },
-	{ "eq", "eq", true, false, CEqualizer::Parameters, CEqualizer::ParameterUnknown },
-	{ "stereo", "stereo", true, false, CStereo::Parameters, CStereo::ParameterUnknown },
-	{ "compressor", "compressor", true, true, CCompressor::Parameters, CCompressor::ParameterUnknown },
+	{ "reverb", "reverb", true, false, false, CEffects::ReverbParameters, CEffects::ReverbParameterUnknown },
+	{ "dattorro", "reverb.dattorro", false, false, false, CDattorroReverb::Parameters, CDattorroReverb::ParameterUnknown },
+	{ "delay", "delay", true, false, false, CFeedbackDelay::Parameters, CFeedbackDelay::ParameterUnknown },
+	{ "chorus", "chorus", true, true, false, CChorus::Parameters, CChorus::ParameterUnknown },
+	{ "eq", "eq", true, true, false, CEqualizer::Parameters, CEqualizer::ParameterUnknown },
+	{ "stereo", "stereo", true, true, false, CStereo::Parameters, CStereo::ParameterUnknown },
+	{ "compressor", "compressor", true, true, true, CCompressor::Parameters, CCompressor::ParameterUnknown },
 };
 
 static const char *BusNames[CEffects::BusUnknown] = { "main", "reverb", "delay" };
-
-// Inserts change their input in place
-static bool IsInsert (unsigned nEffect)
-{
-	return    nEffect == CEffects::EffectChorus || nEffect == CEffects::EffectEQ
-	       || nEffect == CEffects::EffectStereo || nEffect == CEffects::EffectCompressor;
-}
 
 CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 :	m_nSetSteps (0),
@@ -83,16 +77,16 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 	memset (m_bPending, 0, sizeof m_bPending);
 
 	m_pPlate = new AudioEffectPlateReverb (fSampleRate);
-	m_pDattorro = new CDattorroReverb (fSampleRate);
-	m_pDelay = new CFeedbackDelay (fSampleRate);
-	m_pChorus = new CChorus (fSampleRate);
-	m_pEQ = new CEqualizer (fSampleRate);
-	m_pStereo = new CStereo ();
-	m_pCompressor = new CCompressor (fSampleRate);
+	m_pEffect[EffectReverb] = 0;
+	m_pEffect[EffectDattorro] = m_pDattorro = new CDattorroReverb (fSampleRate);
+	m_pEffect[EffectDelay] = m_pDelay = new CFeedbackDelay (fSampleRate);
+	m_pEffect[EffectChorus] = new CChorus (fSampleRate);
+	m_pEffect[EffectEQ] = new CEqualizer (fSampleRate);
+	m_pEffect[EffectStereo] = new CStereo ();
+	m_pEffect[EffectCompressor] = new CCompressor (fSampleRate);
 	m_pSend[BusMain] = 0;
 	m_pSend[BusReverb] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
 	m_pSend[BusDelay] = new AudioStereoMixer<CConfig::AllToneGenerators> (nChunkFrames);
-	m_pPlate->set_bypass (false);
 
 	for (unsigned e = 0; e < EffectUnknown; e++)
 	{
@@ -129,12 +123,7 @@ CEffects::~CEffects (void)
 {
 	delete m_pSend[BusDelay];
 	delete m_pSend[BusReverb];
-	delete m_pCompressor;
-	delete m_pStereo;
-	delete m_pEQ;
-	delete m_pChorus;
-	delete m_pDelay;
-	delete m_pDattorro;
+	for (CEffect *p : m_pEffect) delete p;
 	delete m_pPlate;
 }
 
@@ -258,18 +247,11 @@ float CEffects::GetApplied (unsigned nEffect, unsigned nParam) const
 	{
 		return m_bEnabled[nEffect] ? 1.0f : 0.0f;
 	}
-	switch (nEffect)
+	if (nEffect == EffectReverb)
 	{
-	case EffectReverb:
 		return i == ReverbLevel ? m_pPlate->get_level () : m_fReverbApplied[i];
-	case EffectDattorro:	return m_pDattorro->GetParameter ((CDattorroReverb::TParameter) i);
-	case EffectDelay:	return m_pDelay->GetParameter ((CFeedbackDelay::TParameter) i);
-	case EffectChorus:	return m_pChorus->GetParameter ((CChorus::TParameter) i);
-	case EffectEQ:		return m_pEQ->GetParameter ((CEqualizer::TParameter) i);
-	case EffectStereo:	return m_pStereo->GetParameter ((CStereo::TParameter) i);
-	case EffectCompressor:	return m_pCompressor->GetParameter ((CCompressor::TParameter) i);
 	}
-	return NAN;
+	return m_pEffect[nEffect]->GetParameter (i);
 }
 
 // To the effect (on the audio core, or in the constructor)
@@ -287,84 +269,64 @@ void CEffects::Apply (unsigned nEffect, const TParam &Param, float fValue)
 		return;
 	}
 
-	switch (nEffect)
+	if (nEffect != EffectReverb)
 	{
-	case EffectReverb:
-		m_fReverbApplied[i] = fValue;
-		switch (i)
+		m_pEffect[nEffect]->SetParameter (i, fValue);
+		return;
+	}
+
+	// The reverb: two, which take the same as each can
+	m_fReverbApplied[i] = fValue;
+	switch (i)
+	{
+	case ReverbType:
+		if ((unsigned) fValue != m_nReverbType)
 		{
-		case ReverbType:
-			if ((unsigned) fValue != m_nReverbType)
-			{
-				m_nReverbType = (unsigned) fValue;
-				ClearEffect (EffectReverb);	// the new one's tail is stale
-			}
-			break;
-		case ReverbSize:
-			m_pPlate->size (fValue);
-			m_pDattorro->SetSize (fValue);
-			break;
-		case ReverbHighDamp:
-			m_pPlate->hidamp (fValue);
-			m_pDattorro->SetHighDamp (fValue);
-			break;
-		case ReverbLowDamp:
-			m_pPlate->lodamp (fValue);
-			break;
-		case ReverbLowPass:
-			m_pPlate->lowpass (fValue);
-			m_pDattorro->SetLowPass (fValue);
-			break;
-		case ReverbDiffusion:
-			m_pPlate->diffusion (fValue);
-			m_pDattorro->SetDiffusion (fValue);
-			break;
-		case ReverbLevel:
-			if (fValue > 0.0f && m_pPlate->get_level () == 0.0f
-			    && m_fReverbLevelApplied == 0.0f)
-			{
-				ClearEffect (EffectReverb);	// the tail stopped at 0: stale
-			}
-			m_pPlate->level (fValue);
-			break;
+			m_nReverbType = (unsigned) fValue;
+			ClearEffect (EffectReverb);	// the new one's tail is stale
 		}
 		break;
-
-	case EffectDattorro:
-		m_pDattorro->SetParameter ((CDattorroReverb::TParameter) i, fValue);
+	case ReverbSize:
+		m_pPlate->size (fValue);
+		m_pDattorro->SetSize (fValue);
 		break;
-	case EffectDelay:
-		m_pDelay->SetParameter ((CFeedbackDelay::TParameter) i, fValue);
+	case ReverbHighDamp:
+		m_pPlate->hidamp (fValue);
+		m_pDattorro->SetHighDamp (fValue);
 		break;
-	case EffectChorus:
-		m_pChorus->SetParameter ((CChorus::TParameter) i, fValue);
+	case ReverbLowDamp:
+		m_pPlate->lodamp (fValue);
 		break;
-	case EffectEQ:
-		m_pEQ->SetParameter ((CEqualizer::TParameter) i, fValue);
+	case ReverbLowPass:
+		m_pPlate->lowpass (fValue);
+		m_pDattorro->SetLowPass (fValue);
 		break;
-	case EffectStereo:
-		m_pStereo->SetParameter ((CStereo::TParameter) i, fValue);
+	case ReverbDiffusion:
+		m_pPlate->diffusion (fValue);
+		m_pDattorro->SetDiffusion (fValue);
 		break;
-	case EffectCompressor:
-		m_pCompressor->SetParameter ((CCompressor::TParameter) i, fValue);
+	case ReverbLevel:
+		if (fValue > 0.0f && m_pPlate->get_level () == 0.0f
+		    && m_fReverbLevelApplied == 0.0f)
+		{
+			ClearEffect (EffectReverb);	// the tail stopped at 0: stale
+		}
+		m_pPlate->level (fValue);
 		break;
 	}
 }
 
 void CEffects::ClearEffect (unsigned nEffect)
 {
-	switch (nEffect)
+	if (nEffect == EffectReverb)
 	{
-	case EffectReverb:
 		m_pPlate->clear ();
 		m_pDattorro->Clear ();
 		m_fReverbLevelApplied = 0.0f;
-		break;
-	case EffectDelay:	m_pDelay->Clear ();	break;
-	case EffectChorus:	m_pChorus->Clear ();	break;
-	case EffectEQ:		m_pEQ->Clear ();	break;
-	case EffectStereo:	m_pStereo->Clear ();	break;
-	case EffectCompressor:	m_pCompressor->Clear ();	break;
+	}
+	else if (nEffect != EffectDattorro)	// (it goes with the reverb)
+	{
+		m_pEffect[nEffect]->Clear ();
 	}
 }
 
@@ -388,7 +350,7 @@ bool CEffects::SetRoute (const TStep *pSteps, unsigned nSteps)
 		if (   s.nEffect >= EffectUnknown || !Effects[s.nEffect].bRouted
 		    || bUsed[s.nEffect]
 		    || s.nFrom >= BusUnknown || s.nTo >= BusUnknown
-		    || (IsInsert (s.nEffect) && s.nFrom != s.nTo))
+		    || (Effects[s.nEffect].bInsert && s.nFrom != s.nTo))
 		{
 			return false;
 		}
@@ -551,17 +513,11 @@ bool CEffects::IsActive (unsigned nEffect)
 	{
 		return false;
 	}
-	switch (nEffect)
+	if (nEffect == EffectReverb)
 	{
-	case EffectReverb:
 		return m_pPlate->get_level () > 0.0f || m_fReverbLevelApplied > 0.0f;
-	case EffectDelay:	return !m_pDelay->IsOff ();
-	case EffectChorus:	return !m_pChorus->IsOff ();
-	case EffectEQ:		return !m_pEQ->IsOff ();
-	case EffectStereo:	return !m_pStereo->IsOff ();
-	case EffectCompressor:	return true;
 	}
-	return false;
+	return !m_pEffect[nEffect]->IsOff ();
 }
 
 void CEffects::BeginSends (unsigned nFrames)
@@ -641,20 +597,8 @@ void CEffects::ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames)
 
 		switch (s.nEffect)
 		{
-		case EffectChorus:
-			m_pChorus->Process (pIn[0], pIn[1], nFrames);
-			break;
-
-		case EffectEQ:
-			m_pEQ->Process (pIn[0], pIn[1], nFrames);
-			break;
-
-		case EffectStereo:
-			m_pStereo->Process (pIn[0], pIn[1], nFrames);
-			break;
-
-		case EffectCompressor:
-			m_pCompressor->Process (pIn[0], pIn[1], nFrames);
+		default:			// an insert
+			static_cast<CInsert *> (m_pEffect[s.nEffect])->Process (pIn[0], pIn[1], nFrames);
 			break;
 
 		case EffectDelay: {
@@ -723,55 +667,21 @@ unsigned CEffects::Dump (char *pBuffer, unsigned nSize)
 	{
 		n += snprintf (pBuffer + n, nSize - n, " %d", Micro (Reverb[i]));
 	}
-	if (m_nReverbType == 1 && n < nSize)
+	for (unsigned e = EffectReverb + 1; e < EffectUnknown; e++)	// in thousandths
 	{
-		n += snprintf (pBuffer + n, nSize - n, " dattorro");	// in thousandths
-		for (unsigned i = 0; i < CDattorroReverb::ParameterUnknown && n < nSize; i++)
+		if (   !m_pEffect[e]->IsSet ()
+		    || (e == EffectDattorro && m_nReverbType != 1)
+		    || (e == EffectCompressor && !m_bEnabled[e]))
 		{
-			n += snprintf (pBuffer + n, nSize - n, " %d",
-				       Milli (m_pDattorro->GetParameter ((CDattorroReverb::TParameter) i)));
+			continue;
 		}
-	}
-	if (m_pDelay->GetParameter (CFeedbackDelay::ParameterLevel) > 0.0f && n < nSize)
-	{
-		n += snprintf (pBuffer + n, nSize - n, " delay");
-		for (unsigned i = 0; i < CFeedbackDelay::ParameterUnknown && n < nSize; i++)
+		if (n < nSize)
 		{
-			n += snprintf (pBuffer + n, nSize - n, " %d",
-				       Milli (m_pDelay->GetParameter ((CFeedbackDelay::TParameter) i)));
+			n += snprintf (pBuffer + n, nSize - n, " %s", Effects[e].pName);
 		}
-	}
-	if (m_pChorus->GetParameter (CChorus::ParameterLevel) > 0.0f && n < nSize)
-	{
-		n += snprintf (pBuffer + n, nSize - n, " chorus");
-		for (unsigned i = 0; i < CChorus::ParameterUnknown && n < nSize; i++)
+		for (unsigned i = 0; i < Effects[e].nParams && n < nSize; i++)
 		{
-			n += snprintf (pBuffer + n, nSize - n, " %d",
-				       Milli (m_pChorus->GetParameter ((CChorus::TParameter) i)));
-		}
-	}
-	if (!m_pEQ->IsFlat () && n < nSize)
-	{
-		n += snprintf (pBuffer + n, nSize - n, " eq");
-		for (unsigned i = 0; i < CEqualizer::ParameterUnknown && n < nSize; i++)
-		{
-			n += snprintf (pBuffer + n, nSize - n, " %d",
-				       Milli (m_pEQ->GetParameter ((CEqualizer::TParameter) i)));
-		}
-	}
-	if (!m_pStereo->IsOff () && n < nSize)
-	{
-		n += snprintf (pBuffer + n, nSize - n, " stereo %d %d",
-			       Milli (m_pStereo->GetParameter (CStereo::ParameterWidth)),
-			       Milli (m_pStereo->GetParameter (CStereo::ParameterPosition)));
-	}
-	if (m_bEnabled[EffectCompressor] && n < nSize)
-	{
-		n += snprintf (pBuffer + n, nSize - n, " compressor");
-		for (unsigned i = 0; i < CCompressor::ParameterUnknown && n < nSize; i++)
-		{
-			n += snprintf (pBuffer + n, nSize - n, " %d",
-				       Milli (m_pCompressor->GetParameter ((CCompressor::TParameter) i)));
+			n += snprintf (pBuffer + n, nSize - n, " %d", Milli (m_pEffect[e]->GetParameter (i)));
 		}
 	}
 	return n < nSize ? n : nSize - 1;

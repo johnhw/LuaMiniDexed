@@ -34,7 +34,7 @@
 #include "effect_param.h"
 #include "delayline.h"
 
-class CDattorroReverb
+class CDattorroReverb final : public CEffect
 {
 public:
 	// Each is clamped to its range
@@ -83,8 +83,8 @@ public:
 	CDattorroReverb (float fSampleRate);
 	~CDattorroReverb (void);
 
-	void SetParameter (TParameter Parameter, float fValue);
-	float GetParameter (TParameter Parameter) const;
+	void SetParameter (unsigned nParam, float fValue) override;
+	float GetParameter (unsigned nParam) const override;
 
 	// The performance's reverb settings, 0..1 as AudioEffectPlateReverb takes
 	// them, mapped onto the parameters above
@@ -93,7 +93,7 @@ public:
 	void SetLowPass (float fValue);		// the bandwidth
 	void SetDiffusion (float fValue);	// decay diffusion 1
 
-	void Clear (void);			// silences the tail
+	void Clear (void) override;			// silences the tail
 
 	// Writes the wet signal for the send's input (nFrames in each)
 	void Process (const float *pInL, const float *pInR,

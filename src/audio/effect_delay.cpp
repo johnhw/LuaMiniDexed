@@ -58,7 +58,7 @@ CFeedbackDelay::CFeedbackDelay (float fSampleRate)
 	memset (m_fParameter, 0, sizeof m_fParameter);
 	for (unsigned i = 0; i < ParameterUnknown; i++)
 	{
-		SetParameter ((TParameter) i, Parameters[i].fDefault);
+		SetParameter (i, Parameters[i].fDefault);
 	}
 	Clear ();
 }
@@ -67,16 +67,16 @@ CFeedbackDelay::~CFeedbackDelay (void)
 {
 }
 
-void CFeedbackDelay::SetParameter (TParameter Parameter, float fValue)
+void CFeedbackDelay::SetParameter (unsigned nParam, float fValue)
 {
-	if (Parameter >= ParameterUnknown || isnan (fValue))
+	if (nParam >= ParameterUnknown || isnan (fValue))
 	{
 		return;
 	}
-	fValue = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
-	m_fParameter[Parameter] = fValue;
+	fValue = Clamp (fValue, Parameters[nParam].fMin, Parameters[nParam].fMax);
+	m_fParameter[nParam] = fValue;
 
-	switch (Parameter)
+	switch (nParam)
 	{
 	case ParameterTimeLeft:
 	case ParameterSyncLeft:		SetTime (0, GlideTime);	break;
@@ -128,9 +128,9 @@ void CFeedbackDelay::SetTime (unsigned i, float fGlideTime)
 	m_Channel[i].fGlide = 1.0f - expf (-1.0f / (fGlideTime * m_fSampleRate));
 }
 
-float CFeedbackDelay::GetParameter (TParameter Parameter) const
+float CFeedbackDelay::GetParameter (unsigned nParam) const
 {
-	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
+	return nParam < ParameterUnknown ? m_fParameter[nParam] : 0.0f;
 }
 
 void CFeedbackDelay::Clear (void)

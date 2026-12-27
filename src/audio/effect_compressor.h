@@ -32,7 +32,7 @@
 
 #include "effect_param.h"
 
-class CCompressor
+class CCompressor final : public CInsert
 {
 public:
 	// Each is clamped to its range (the TGs' compressors have the same:
@@ -52,16 +52,16 @@ public:
 
 	CCompressor (float fSampleRate);
 
-	void SetParameter (TParameter Parameter, float fValue);
-	float GetParameter (TParameter Parameter) const;
+	void SetParameter (unsigned nParam, float fValue) override;
+	float GetParameter (unsigned nParam) const override;
 
 	// The gain now, in dB (0 or less; tests)
 	float GetGain (void) const { return m_fGain; }
 
-	void Clear (void);
+	void Clear (void) override;
 
 	// Compresses pL and pR in place (nFrames in each)
-	void Process (float *pL, float *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames) override;
 
 private:
 	void Update (void);
