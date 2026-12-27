@@ -145,7 +145,7 @@ local errors = {
   [17] = "not enough memory", [18] = "too many open files",
   [19] = "invalid parameter",
 }
-if files.Full then errors[files.Full], errors[files.Large] = "the card is full", "too large" end
+if files.Full then errors[files.Full], errors[files.Large] = "no space left", "too large" end
 
 -- A FatFs error code's text (as FRESULT: positive)
 function M.error_text(code)

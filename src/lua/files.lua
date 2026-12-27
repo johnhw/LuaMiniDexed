@@ -25,7 +25,9 @@ local native = require "native"
 
 local M = {}
 
-local Works = native.constants.files or {}
+-- (none: the natives of a test or a tool, where fn has its files at once)
+local Works = type(native.constants) == "table" and native.constants.files
+if type(Works) ~= "table" then Works = {} end
 M.Full, M.Large = Works.Full, Works.Large
 
 -- [coroutine] = in beside, as whose (hooks.current; false: MiniDexed's own)
@@ -45,7 +47,7 @@ end
 
 function M.beside(fn, ...)
   local co = running()
-  if not co or within[co] ~= nil then return fn(...) end
+  if not co or within[co] ~= nil or not Works.write then return fn(...) end
   within[co] = hooks.current or false
   return out(co, pcall(fn, ...))
 end
