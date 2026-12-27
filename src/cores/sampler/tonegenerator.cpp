@@ -234,22 +234,19 @@ void CToneGenerator::ReleaseNote (unsigned i)
 	}
 }
 
-// (10 ms, not a click)
+// Another takes its place: 10 ms, not a click. (One given up goes to its gain of 0 in its last block)
 void CToneGenerator::StopNote (unsigned i)
 {
+	if (m_Note[i].State == NoteEnding) return;
 	for (unsigned n = 0; n < SampleVoices; n++)
 	{
 		if (IsOn (m_pVoice[n]) && m_pVoice[n].nNote == (int) i) FadeVoice (m_pVoice[n]);
 	}
 }
 
-void CToneGenerator::ClearSound (void)
+void CToneGenerator::OnClear (void)
 {
-	Locked ([&]
-	{
-		for (unsigned n = 0; n < SampleVoices; n++) m_pVoice[n].V.playingPreset = -1;
-		for (unsigned i = 0; i < MaxVoices; i++) End (i);
-	});
+	for (unsigned n = 0; n < SampleVoices; n++) m_pVoice[n].V.playingPreset = -1;
 }
 
 float CToneGenerator::GetLevel (unsigned i)
@@ -312,6 +309,7 @@ void CToneGenerator::RenderBlock (float *pOut, unsigned nStride, unsigned n)
 			rVoice.V.move.gain = r.fGain;
 		}
 		tsf_voice_render (const_cast<tsf *> (rVoice.pFont->GetSynth ()), &rVoice.V, Work, n);
+		if (rVoice.nNote >= 0 && m_Note[rVoice.nNote].State == NoteEnding) rVoice.V.playingPreset = -1;
 		if (!IsOn (rVoice)) continue;
 		m_bSounds = true;
 		if (rVoice.nNote >= 0) Has[rVoice.nNote] = true;

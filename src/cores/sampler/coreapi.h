@@ -25,8 +25,8 @@
 #define _sampler_coreapi_h
 
 #define SAMPLER_FUNCTIONS(X)							\
-	/* A soundfont opened: its number (from 1); 0: it cannot be */ \
-	/* (md_font_error), -1: there are too many */ \
+	/* A soundfont opened: its number (from 1); -1: it cannot be */ \
+	/* (md_font_error), -2: there is no memory, or too many */ \
 	X (int, md_font_open, (const char *pPath)) \
 	/* A step on, of a few ms: its tables, then about nBytes of its samples: */ \
 	/* how much of them is there, 0 to 1 (1: ready to play); -1: it cannot */ \

@@ -146,6 +146,7 @@ bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 	m_pTG[nTG]->Control (CTG::ControlPanic, 0);
 	memset (m_nKeyPitch[nTG], -1, sizeof m_nKeyPitch[nTG]);
 	m_Curves.StopCores (nTG);
+	pNew->ClearSound ();			// (what its filters still had as the TG left it)
 	for (unsigned n = 0; n < pNew->GetInfo ()->nVoiceParams; n++) pNew->MoveVoiceParam (n, NAN);
 	for (unsigned n = 0; n < pNew->GetInfo ()->nCurveTargets; n++) pNew->ApplyCurveTarget (n, 0.0f);
 	m_nCore[nTG] = nCore;
@@ -770,6 +771,10 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	}
 	if (nControl == TGControlPanic && nValue == 0)
 		for (unsigned i = TGControlSustain; i <= TGControlHold; i++) m_uchControl[nTG][i] = 0;
+	// (their notes have ended: a key still held has none, and its key up must not end another key's
+	// that is at the same pitch by now)
+	if ((nControl == TGControlPanic || nControl == TGControlNotesOff) && nValue == 0)
+		memset (m_nKeyPitch[nTG], -1, sizeof m_nKeyPitch[nTG]);
 	m_uchControl[nTG][nControl] = nValue > 255 ? 255 : (uint8_t) nValue;
 	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue);
 	if (nControl == TGControlPanic && nValue == 0) __atomic_store_n (&m_bTGDelayEnds[nTG], true, __ATOMIC_RELEASE);

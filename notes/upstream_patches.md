@@ -909,7 +909,7 @@ a decibel to its resonance, and a gain, looked at once a block of 64 samples. **
 ### `tsf-render.diff`: a cleaner voice
 
 **What:** the gain goes in a straight line over a block, from where the last ended. The sample is read by a cubic (Catmull-Rom) through four points, of which
-those past a loop's end are the loop's first. The three ways out (interleaved, one side after the other, mono) share all but their last lines.
+those past a loop's end are the loop's first. A loop that ends with the file's last sample goes round (its end is held inside the file, so the voice ended there). The three ways out (interleaved, one side after the other, mono) share all but their last lines.
 
 **Measured:** a sine of 32 samples a cycle, played off its pitch: what is not the sine at -81 dB, against -57.
 **Offer upstream:** yes, if it may cost a little more.

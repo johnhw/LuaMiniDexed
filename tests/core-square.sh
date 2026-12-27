@@ -61,7 +61,8 @@ EOF2
 check "square: no menu of a control that it does not obey" "$OUT/fewer.log" "FEWER	nil.*nil.*true	nil"
 
 # A wrong one on the card: the kernel's own plays
-for bad in 's/label = "Width"/lable = "Width"/' 's/return {/return {{/' 's/"width", "number", 50/"width", "number", 500/'; do
+for bad in 's/label = "Width"/lable = "Width"/' 's/return {/return {{/' 's/"width", "number", 50/"width", "number", 500/' \
+	   's/^return {/error("a slip")\n&/' 's/^\(  *\)banks = {/\1banks = { 5,/'; do
 	fresh <<< 'return { tg = { { channel = 1 } } }'
 	sed -e "$bad" "$Own" > "$D/core.lua"
 	mcopy -o -i "$OUT/sd.img" "$D/core.lua" ::/lua/square.lua

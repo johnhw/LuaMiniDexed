@@ -72,21 +72,19 @@ M.lists = {
     key = M.key,
     names = function() return names end,
     open = function(key)
-      local ffi, native = require "ffi", require "native"
       local file, rest = key:match("^([^\n]*)\n(.*)$")
-      local spec, n = ffi.new("float[?]", #Fields), 0
+      local spec, n = require("ffi").new("float[?]", #Fields), 0
       for word in rest:gmatch("%S+") do
         n = n + 1
         spec[n - 1] = n == 1 and shape_number(word) or (tonumber(word) or 0) * (Fields[n][2] or 1)
       end
-      local wave = native.md_wave_open(file:sub(1, 1) ~= "/" and M.Dir .. "/" .. file or nil, spec, n)
-      if wave > 0 then return wave end
-      return nil, ffi.string(native.md_wave_error()), wave < 0
+      local native = require "native"
+      return require("prepare").result(native.md_wave_open(file:sub(1, 1) ~= "/" and M.Dir .. "/" .. file or nil, spec, n),
+        native.md_wave_error)
     end,
     step = function(n)
-      local done = require("native").md_wave_step(n, M.StepUs)
-      if done >= 0 then return done end
-      return nil, require("ffi").string(require("native").md_wave_error()), done == -2
+      local native = require "native"
+      return require("prepare").result(native.md_wave_step(n, M.StepUs), native.md_wave_error)
     end,
     close = function(n) return require("native").md_wave_close(n) ~= 0 end,
   },

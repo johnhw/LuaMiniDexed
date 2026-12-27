@@ -285,5 +285,6 @@ int main (int nArgs, char **ppArgs)
 	};
 	GivenUp (MakeTG, true, Check);
 	Obeys (MakeTG, Check);
+	Keys (MakeTG, Check);
 	return s_nFailed != 0;
 }

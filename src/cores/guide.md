@@ -177,7 +177,7 @@ route2 = { source = "lfo1", by = "mod_wheel", target = "fine", depth = 40 },
 
 - **Choose few targets:** pitch, cutoff, level, a width. A choice of thirty is no help. A pitch needs both a coarse one in semitones (for an envelope) and a fine one in cents (for a vibrato).
 - **What is worked out from a parameter** (a filter's coefficients) is worked out for each note then, in each block. That is right for a cutoff, and too dear for a table.
-- **It costs nothing until a voice has a route,** or nearly: [the numbers](../../notes/performance.md#the-cost-of-a-note-release-by-release). A core that does not ask for it has nothing of it, in its class, menus or files.
+- **It costs nothing until a voice has a route,** or nearly: [the numbers](../../notes/performance.md#the-cost-of-a-note-release-by-release). A core that does not ask for it has next to nothing of it in its class (some 300 bytes a TG), and nothing in its menus or files.
 - `square` does without, `pad` is the one to look at. The reference: [`api.md`](api.md#what-moves-each-note).
 
 ## What it may cost
@@ -263,7 +263,7 @@ A kernel may have several cores, and each TG its own. You need not do anything f
 | `SYNTH_CORE="dexed NAME" tests/run-core.sh` | some minutes | the same beside another |
 | the Pi | | the time it takes, and your ears |
 
-**Write the host test early.** [`tests/host/cores/everycore.h`](../../tests/host/cores/everycore.h) checks what is the same for all: that nothing clicks when notes are given up, which are, and that the pitch follows every control.
+**Write the host test early.** [`tests/host/cores/everycore.h`](../../tests/host/cores/everycore.h) checks what is the same for all: that nothing clicks when notes are given up, which are, that the pitch follows every control, and what the keys, the pedals, mono and the controllers do.
 Copy [`tests/host/sid/`](../../tests/host/sid/) and take out what is the SID's: you say how to make a TG with a plain voice, and add what is special to yours. Build it with `-fsanitize=undefined,address`, and
 send it wild values (NaN, infinity, 1e30, -1) for every parameter while notes play. Nothing finds more faults for less work.
 

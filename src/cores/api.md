@@ -91,14 +91,14 @@ host's modules, but only inside its functions: the host's tools load it with no 
 | `start()` | as Lua starts, a full reset too, before a voice is loaded, and before `synth` is there: what needs that goes in `api` |
 | `banks()` | voice banks after the description's, from the card: the same form, `{ name =, voices = { [n] = voice } }`, n from 1 to 128. Numbers may be left out: the menus step over them, and a program change to one plays the nearest below |
 | `lists` | `{ fonts = { names = fn, ... } }`: `names()` gives the texts that a string may be, the first the default's |
-| | with `label`, `open`, `step` and `close` too, what a string names is **got ready first** ([`src/lua/prepare.lua`](../lua/prepare.lua) says what each does): read in steps in the main loop, while the TG plays on with the voice it had, and shared by the TGs. The class is given the voice when it is ready, and for the string `open`'s number, from 1; 0 if it cannot be had |
+| | with `label`, `open`, `step` and `close` too, what a string names is **got ready first** ([`src/lua/prepare.lua`](../lua/prepare.lua) says what each does, and `prepare.result` makes it of what a native gave): read in steps in the main loop, while the TG plays on with the voice it had, and shared by the TGs. The class is given the voice when it is ready, and for the string `open`'s number, from 1; 0 if it cannot be had |
 | | `key(v, get)`, if what is got ready is not the text `v` alone: the name that `open` gets, made of others of the string's group too (`get("bandwidth")`). The same name is the same thing. What follows a line's end in it is not shown. `keep`: ms that one nobody wants is kept, if not a minute |
 | `looks` | `{ ["font.program"] = { format = fn (value, get) } }`: how a parameter shows and steps, as [`menu/layout.lua`](../lua/menu/layout.lua)'s `Looks` has it. `get (name)`: another of its group |
 | `menus(layout)` | what the description cannot say of the menus, after they are made of it ([`menu/layout.lua`](../lua/menu/layout.lua); `layout.insert` puts an item after the one that edits a path, never by a name shown) |
 | `live(tg, path, v)` | sets one of `live` |
 | `sysex(midi, synth)` | SysEx of its own: sets `midi.send_voice`, and returns `{ take(data, n, device, cable), commands, entries }` ([`dexed/lua/dx7sysex.lua`](dexed/lua/dx7sysex.lua)) |
 | `library()` | what [`src/lua/library.lua`](../lua/library.lua) asks of the core's files: where they are, their suffix, which voices are in one, one of them. The TG menu has Library then |
-| `api(synth, host)` | what needs `synth`: functions for scripts, put in it, some perhaps in place of the host's; and hooks (one on `tick` runs in each pass). `host`: `voice(tg)`, `play(tg, voice)`, `put(tg, voice)`, `state(tg)` (nil for a TG that plays another synth), `no_tg(tg)` (nil and why), `changed()`. Returns nil, or `{ bindings, start(settings), boot(tg, state) }`. A function takes the TG first. One that another core has too is that of the TG's synth |
+| `api(synth, host)` | what needs `synth`: functions for scripts, put in it, some perhaps in place of the host's; and hooks (one on `tick` runs in each pass). `host`: `voice(tg)`, `play(tg, voice)`, `put(tg, voice)`, `state(tg)` (nil for a TG that plays another synth), `no_tg(tg)` (nil and why), `changed()`, `whole(v)` (the nearest whole number). Returns nil, or `{ bindings, start(settings), boot(tg, state) }`. A function takes the TG first. One that another core has too is that of the TG's synth |
 
 Three more are for a core with a past, whose voices, files or banks have a form already. A new core needs none of
 them; the DX7 has all ([`dexed/lua/dx7.lua`](dexed/lua/dx7.lua)):
@@ -132,6 +132,7 @@ of `Render`, and all that the host asks about notes. The core has these, public,
 | `StartNote (i, idle)` | note i starts; `idle` false: it still sounds, and goes on from there |
 | `GetLevel (i)` | how loud it is now, 1 the most |
 | `ReleaseNote (i)`, `StopNote (i)` | if it is to know that a note is let go, or given up |
+| `OnClear ()` | if it has more to forget than its notes, which have all ended: a filter after them |
 
 As it renders it reads what a note is, `m_Note[i]`: `uchKey`, `uchVelocity`, `State` (`NoteReleased`: let go), and `fGain`, **to which it ramps the note over
 the block**: then nothing clicks, as a note given up (a panic, fewer voices) has a gain of 0 for one block more, and is ended. `NotePitch (i, SharedPitch (),
@@ -156,7 +157,7 @@ One without the other stops the core's host test, by the names (`corecheck`).
 | `VoiceParams`, `OwnParams` | all the parameters, the host's 50 among them; and the core's own. An array given to `LoadVoiceParams` has `VoiceParams` |
 | `TEnvelope`, `TEnvelopeTimes` | the envelope itself ([`audio/notemod.h`](../audio/notemod.h)), for a core's own amplitude |
 
-**The values in `NoteParams` may be past any range,** as a route adds to what is set: limit each where it is used, and ramp what is heard as a step. A route adds
+**The values in `NoteParams` may be past any range,** as a route adds to what is set: limit each where it is used (`Limit (f, min, max)`; `Param (n, min, max)` does it for one of `m_fParam`), and ramp what is heard as a step. A route adds
 source × by × depth, in the target's own units, once a block (1.3 ms).
 
 The voice then has these after the core's rows, in its files, menus, undo and CCs as any other ([`src/lua/notemod.lua`](../lua/notemod.lua)). Such a core cannot have groups `eg`, `lfo` or `route` of its own.
@@ -181,7 +182,8 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 | `Channels` | 1 if it is not there; 2: the TG is stereo, and `Render`'s buffer has `frames` of the left, then `frames` of the right. The TG's pan is then the balance of the two; an output that is one TG's alone (8 channels, the Pi 1) has their mean |
 | `VoiceParamName[]` | the names of the voice's parameters and of the TG's own settings, as the description has them, in the class's own order. `OnVoiceParam` gives that place. Nothing else of the description is written in C++ |
 | `OnVoiceParam (n, value)` | parameter `n` sounds at this value from now: a voice loaded, an edit, or a curve on its way. Under the lock. A choice is its place in the list from 0, a switch 0 or 1. The value is a number, but **keep it to what is safe**: a file's or a curve's may be past any range |
-| `OnKeyDown (key, velocity, gain)`, `OnKeyUp`, `OnControl` | called under the lock, on core 0 or a rendering core, and never from both at once. The gain, 0 to 1, is the note's from its first sample (a soft layer's), and `SetNoteGain` multiplies it: a core that cannot leaves it out, and `note_gain` out of its `uses`. Panic (0) is silence, within a block, and the pedals up; notes off (0) lets every key go |
+| `OnKeyDown (key, velocity, gain)`, `OnKeyUp`, `OnControl` | called under the lock, on core 0 or a rendering core, and never from both at once. The gain, 0 to 1, is the note's from its first sample (a soft layer's), and its own (`OnNoteOwn`) multiplies it: a core that cannot leaves it out, and `note_gain` out of its `uses`. Panic (0) is silence, within a block, and the pedals up; notes off (0) lets every key go, and every note that a pedal holds: the pedals stay as they are |
+| `OnNoteOwn (what, key, value)` | the same: the notes of this key have a gain (`OwnGain`), a pitch in semitones (`OwnPitch`) or a pressure (`OwnPressure`) of their own from now. For a key that was still waiting it comes right after `OnKeyDown` |
 | `Render (buffer, frames)` | on any audio core. Take the lock, call `Take ()`, then `RenderEvents ()`, whose parts are whole blocks. Mono, full scale 1.0. True: something is left for `FinishChunk`, or `FinishFour`, which takes four TGs at once (the DX7's compressors gain by it) |
 | `ApplyParam (n, values)` | parameter `n` of [`core/tgparam.h`](../core/tgparam.h) has changed; `values` has them all. From core 0, or from an audio core when a curve moves it. Leave out what the synth cannot do. The host keeps volume, pan, sends, delay and polyphony |
 | `SetGain` | volume and expression together. Ramp it, or a fader clicks |
@@ -189,7 +191,8 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 | `SetTuning` | a table of `log2 (Hz) * (1 << 24)` for the 128 keys, or 0: equal temperament |
 | `GetVoiceCount` | the notes sounding; the keys down and pedals as the events still waiting will leave them (`ReplayWaiting`). A TG that changes channel lets its notes go by it |
 | `CurveTarget`, `CurveTargets` | what a curve or a modulation route may move at audio rate that is no parameter of the voice or the TG (the DX7's `op3.gain`) |
-| `ClearSound` | a sample that was no number came out: forget it (filters, delays) |
+| `Dump (buffer, size)` | for the tests: its state as a line of text, the synth's name first; returns its length, as `snprintf` does |
+| `ClearSound` | silence, now: a sample that was no number came out, so forget it (filters, delays), or the TG comes back to this synth |
 
 ## Natives
 
@@ -218,7 +221,7 @@ It plays on: the rule of the whole project, for a core.
 | What fails | What happens |
 |---|---|
 | a value in `synth.params` | that one is left out, and Problems says so |
-| a description on the card that is wrong, or means something else than the kernel's | the kernel's own is used, and Problems says why |
+| a description on the card that is wrong, fails as it runs, or means something else than the kernel's | the kernel's own is used, and Problems says why |
 | `start`, `banks` | reported; the description's banks alone |
 | `lists`, or a file that one names | the name in the voice is kept, and saved. The class gets 0 for it, and plays what it always has (the sampler: the font in the kernel) |
 | `looks` | the menu shows the plain number; reported once |

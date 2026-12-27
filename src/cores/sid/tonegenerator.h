@@ -32,7 +32,7 @@ namespace sid
 {
 
 // The voice, in the order of VoiceParamName: an oscillator's, for each of three, then the
-// rest; and what is the TG's own (core.lua's tg)
+// rest; and what is the TG's own (lua/sid.lua's tg)
 enum TOscParam
 {
 	OscWave, OscWidth, OscCoarse, OscFine, OscSync, OscRing, OscFilter,
@@ -55,7 +55,6 @@ public:
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
-	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
 	// What the base calls, under the lock (a note's gate goes off as it is rendered)
@@ -63,6 +62,7 @@ public:
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void StopNote (unsigned i)	{ m_Chip[i].bReset = true; }
+	void OnClear (void);
 	float GetLevel (unsigned i);
 
 private:

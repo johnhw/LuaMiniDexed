@@ -18,6 +18,15 @@ for d in "$CORES/../lua" "$CORES"/*/lua; do
 	[ ! -e "$d/$NAME.lua" ] || { echo "$NAME: a Lua module has that name ($d)" >&2; exit 1; }
 done
 
+# (a library of LuaJIT's, which require would give; a name that C++'s own headers have)
+case " string table math os io bit debug package coroutine jit ffi native " in *" $NAME "*) taken=1 ;; esac
+if [ -n "$taken" ] || ! echo "namespace $NAME {}" |
+	g++ -include math.h -include stdio.h -include stdlib.h -include string.h -fsyntax-only -xc++ - 2> /dev/null; then
+	echo "$NAME: that name is Lua's or C++'s: another" >&2
+	exit 1
+fi
+LABEL=$(printf %s "$LABEL" | sed 's/[\\"]/\\&/g; s/[&/\\]/\\&/g')	# (as text in Lua, then as sed's)
+
 mkdir -p "$CORES/$NAME/lua"
 cd "$CORES/$NAME"
 cat > core.mk <<EOF
@@ -47,4 +56,4 @@ What it sounds like, what it is made of, and what it cannot do. It is a draft.
 | [\`lua/$NAME.lua\`](lua/$NAME.lua) | the description, and the factory voices |
 | [\`tonegenerator\`](tonegenerator.h) | the sound |
 EOF
-echo "src/cores/$NAME. Next: SYNTH_CORE=$NAME tests/run-core.sh"
+echo "src/cores/$NAME. To hear it: tools/hear/hear.sh $NAME; in the synth: SYNTH_CORE=$NAME tests/run-core.sh"

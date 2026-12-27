@@ -38,6 +38,8 @@
 //	float GetLevel (unsigned i)			how loud it is now, 1 the most
 //	void ReleaseNote (unsigned i)			if it is to know: its key and pedals let it go
 //	void StopNote (unsigned i)			the same: it is given up (below)
+//	void OnClear (void)				if it has more than its notes to forget, a filter
+//							after them: every note has ended (ClearSound)
 //
 // each called under the lock, and public. RenderBlock goes through the notes with IsOn (i),
 // reads m_Note[i], and says End (i) once one is silent.
@@ -126,40 +128,14 @@ public:
 		}
 	}
 
-	// The most notes at once, whichever they are. Fewer than sound: some are given up, those let
-	// go first, then those a pedal holds, then those whose key is down; of like ones the softest
+	// The most notes at once, whichever they are. Fewer than sound: some are given up (Least)
 	void SetVoices (uint8_t nVoices)
 	{
 		this->Locked ([&]
 		{
 			m_nVoices = nVoices < 1 ? 1 : nVoices > nMaxNotes ? nMaxNotes : nVoices;
-			for (unsigned nOver = Sounding (); nOver > m_nVoices; nOver--)
-			{
-				int nWorst = -1;
-				float fWorst = 0;
-				for (unsigned i = 0; i < nMaxNotes; i++)
-				{
-					const TNote &rN = m_Note[i];
-					if (!Sounds (rN)) continue;
-					float f = Synth ()->GetLevel (i);
-					f = (rN.State == NoteReleased ? 0 : rN.bDown ? 2 : 1) + (f < 0.99f ? f : 0.99f);
-					if (nWorst < 0 || f < fWorst) nWorst = i, fWorst = f;
-				}
-				Stop (nWorst);
-			}
+			while (Sounding () > m_nVoices) Stop (Least ());
 		});
-	}
-	void SetNoteGain (uint8_t uchKey, float fGain)
-	{
-		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.fGain = rN.fKeyGain * (rN.fOwn = fGain); });
-	}
-	void SetNotePitch (uint8_t uchKey, float fSemitones)
-	{
-		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.fOffset = fSemitones; });
-	}
-	void SetNotePressure (uint8_t uchKey, uint8_t uchValue)
-	{
-		this->Locked ([&] { for (TNote &rN : m_Note) if (Sounds (rN) && rN.uchKey == uchKey) rN.uchPressure = uchValue & 127; });
 	}
 
 	unsigned GetVoiceCount (unsigned &rDown, unsigned &rPedals)
@@ -217,9 +193,19 @@ public:
 			}
 		});
 	}
+	// Silence, now: a sample that was no number came out, or the TG comes back to this synth
+	void ClearSound (void)
+	{
+		this->Locked ([&]
+		{
+			for (unsigned i = 0; i < nMaxNotes; i++) End (i);
+			Synth ()->OnClear ();
+		});
+	}
 	// What a core may leave out
 	void ReleaseNote (unsigned i) {}
 	void StopNote (unsigned i) {}
+	void OnClear (void) {}
 
 	// How much the sources move the pitch, in 1/127ths, as the DX7's
 	unsigned GetModulation (void) const	{ return (unsigned) (Sourced (SourcePitch) * 127.0f + 0.5f) << 16; }
@@ -236,17 +222,28 @@ protected:
 	friend CBase;
 
 	enum TState : uint8_t { NoteOff, NoteOn, NoteReleased, NoteEnding };	// (Ending: its last block)
-	struct TNote
+	struct TPlayed				// what its key gives a note: as it went down, and since
+	{
+		uint8_t uchVelocity = 0, uchPressure = 0;
+		bool bSostenuto = false;	// that pedal holds it: it was down as the pedal went down
+		float fKeyGain = 1, fOwn = 1;	// the gain it went down with; its own (SetNoteGain)
+		float fOffset = 0;		// its own pitch, semitones (SetNotePitch)
+
+		void Set (unsigned nWhat, float f)
+		{
+			if (nWhat == CBase::OwnGain) fOwn = f;
+			else if (nWhat == CBase::OwnPitch) fOffset = f;
+			else uchPressure = (uint8_t) f;
+		}
+	};
+	struct TNote : TPlayed
 	{
 		TState State = NoteOff;
-		uint8_t uchKey = 0, uchVelocity = 0;
-		uint8_t uchPressure = 0;	// its key's own
+		uint8_t uchKey = 0;
 		bool bDown = false;		// its key is down
-		bool bSostenuto = false;	// held by that pedal
 		uint32_t nAge = 0;
-		float fGain = 1;		// the two below together: start at it, and ramp it
-		float fKeyGain = 1, fOwn = 1;	// what its key went down with; its own (SetNoteGain)
-		float fPitch = 0, fOffset = 0;	// semitones: as it glides, and its own offset
+		float fGain = 1;		// fKeyGain and fOwn together: start at it, and ramp it
+		float fPitch = 0;		// semitones, as it glides
 	};
 	TNote m_Note[nMaxNotes];
 
@@ -269,7 +266,12 @@ protected:
 	float SharedPitch (void) const
 	{
 		float f = m_fBend * m_fBendRange;
-		if (m_fBendStep > 0) f = truncf (f / m_fBendStep) * m_fBendStep;
+		if (m_fBendStep > 0)		// (the wheel's travel in equal parts: one for none, one for each step)
+		{
+			const float fSteps = floorf (m_fBendRange / m_fBendStep);
+			const float fPart = truncf (m_fBend * (8192.0f / 8191.0f) * (fSteps + 1));	// (its most is 8191)
+			f = (fPart > fSteps ? fSteps : fPart < -fSteps ? -fSteps : fPart) * m_fBendStep;
+		}
 		return f + m_fDetune;
 	}
 	float NotePitch (unsigned i, float fShared, unsigned nFrames)
@@ -299,6 +301,10 @@ protected:
 		m_Mod.Add (m_NoteMod[i], Played, m_fNoteParam);
 		return m_fNoteParam;
 	}
+	// A value from there, or parameter n as all the TG's notes have it, kept to what is safe
+	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
+	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (this->m_fParam[n], fMin, fMax); }
+
 	// Where the voice's LFO n (from 0) is in note i, -1 to 1
 	float NoteLFO (unsigned i, unsigned n) const	{ return m_Mod.GetLFO (m_NoteMod[bNoteMod ? i : 0], n); }
 
@@ -335,37 +341,41 @@ protected:
 	unsigned m_nVoices;			// the most now
 
 	// CTGEvents'
+	void OnNoteOwn (unsigned nWhat, uint8_t uchKey, float f)
+	{
+		if (uchKey > 127) return;
+		if (m_bMono) m_Key[uchKey].Set (nWhat, f);	// (it may come back to this key)
+		for (TNote &rN : m_Note)
+		{
+			if (!Sounds (rN) || rN.uchKey != uchKey) continue;
+			rN.Set (nWhat, f);
+			rN.fGain = rN.fKeyGain * rN.fOwn;
+		}
+	}
 	void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity, float fGain)
 	{
 		if (uchKey > 127) return;
 		if (uchVelocity == 0) { OnKeyUp (uchKey); return; }
+		TPlayed Played;
+		Played.uchVelocity = uchVelocity;
+		Played.fKeyGain = fGain;
 		if (m_bMono)
 		{
 			Unhold (uchKey);
 			m_uchHeld[m_nHeld++] = uchKey;
-			m_uchKeyVelocity[uchKey] = uchVelocity;
-			m_fKeyGain[uchKey] = fGain;
-			Start (0, uchKey, uchVelocity, fGain, m_Note[0].bDown);
+			m_Key[uchKey] = Played;
+			Start (0, uchKey, Played, m_Note[0].bDown);
 			return;
 		}
-		// a note at rest, or in its last block; if there are as many as there may be, the one let
-		// go longest ago; else the oldest
-		const bool bFull = Sounding () >= m_nVoices;
-		auto Rank = [bFull] (const TNote &rN)
+		// a note at rest, or in its last block; if there are as many as there may be, another's place
+		unsigned n = 0;
+		if (Sounding () >= m_nVoices) n = Least ();
+		else
 		{
-			if (Sounds (rN) != bFull) return 2;
-			return rN.State == NoteOff || rN.State == NoteReleased ? 0 : 1;
-		};
-		unsigned nBest = 0;
-		for (unsigned i = 1; i < nMaxNotes; i++)
-		{
-			const TNote &rN = m_Note[i], &rBest = m_Note[nBest];
-			if (Rank (rN) < Rank (rBest) || (Rank (rN) == Rank (rBest) && (int32_t) (rN.nAge - rBest.nAge) < 0))
-			{
-				nBest = i;
-			}
+			while (n < nMaxNotes && m_Note[n].State != NoteOff) n++;
+			if (n == nMaxNotes) for (n = 0; m_Note[n].State != NoteEnding;) n++;
 		}
-		Start (nBest, uchKey, uchVelocity, fGain, false);
+		Start (n, uchKey, Played, false);
 	}
 
 	void OnKeyUp (uint8_t uchKey)
@@ -378,7 +388,7 @@ protected:
 				if (m_nHeld > 0)		// back to the key held before it
 				{
 					const uint8_t uchLast = m_uchHeld[m_nHeld - 1];
-					Start (0, uchLast, m_uchKeyVelocity[uchLast], m_fKeyGain[uchLast], true);
+					Start (0, uchLast, m_Key[uchLast], true);
 					return;
 				}
 				m_Note[0].bDown = false;
@@ -413,6 +423,7 @@ protected:
 			{
 				m_bPedal[uchControl] = uchValue != 0;
 				for (TNote &rN : m_Note) rN.bSostenuto = uchValue != 0 && Sounds (rN) && rN.bDown;
+				for (unsigned i = 0; i < m_nHeld; i++) m_Key[m_uchHeld[i]].bSostenuto = uchValue != 0;
 				LetGo ();
 			}
 			break;
@@ -423,9 +434,9 @@ protected:
 			{
 				m_Note[i].bDown = false;
 				if (uchControl == CBase::ControlPanic) Stop (i);
+				else if (m_Note[i].State == NoteOn) Release (i);	// (whatever the pedals, which stay as they are)
 			}
 			if (uchControl == CBase::ControlPanic) m_bPedal[0] = m_bPedal[1] = m_bPedal[2] = false;
-			LetGo ();
 			break;
 		case CBase::ControlModWheel:	m_uchSource[0] = uchValue;	break;
 		case CBase::ControlFoot:	m_uchSource[1] = uchValue;	break;
@@ -455,7 +466,28 @@ private:
 		return n;
 	}
 
-	void Start (unsigned i, uint8_t uchKey, uint8_t uchVelocity, float fGain, bool bLegato)
+	// The note to go when there are too many, of those that sound: one let go, the softest; else the
+	// oldest that a pedal holds; else the oldest of all (not the softest: that may be one just struck)
+	unsigned Least (void)
+	{
+		unsigned nLeast = 0, nRank = 3;
+		float fLevel = 0;
+		for (unsigned i = 0; i < nMaxNotes; i++)
+		{
+			const TNote &rN = m_Note[i];
+			if (!Sounds (rN)) continue;
+			const unsigned n = rN.State == NoteReleased ? 0 : rN.bDown ? 2 : 1;
+			const float f = n == 0 ? Synth ()->GetLevel (i) : 0;
+			if (   n < nRank
+			    || (n == nRank && (n == 0 ? f < fLevel : (int32_t) (rN.nAge - m_Note[nLeast].nAge) < 0)))
+			{
+				nLeast = i, nRank = n, fLevel = f;
+			}
+		}
+		return nLeast;
+	}
+	// (bLegato: the note goes on, with its velocity, at another key)
+	void Start (unsigned i, uint8_t uchKey, const TPlayed &rPlayed, bool bLegato)
 	{
 		TNote &rN = m_Note[i];
 		const float fTo = KeyPitch (uchKey);
@@ -467,17 +499,14 @@ private:
 		if (!bGlide)		rN.fPitch = fTo;
 		else if (!bLegato)	rN.fPitch = m_fLastPitch;
 		m_fLastPitch = fTo;
-		rN.fKeyGain = fGain;
-		if (!bLegato) rN.fOwn = 1.0f;
-		rN.fGain = fGain * rN.fOwn;
+		const uint8_t uchVelocity = bLegato ? rN.uchVelocity : rPlayed.uchVelocity;
+		static_cast<TPlayed &> (rN) = rPlayed;
+		rN.uchVelocity = uchVelocity;
+		rN.fGain = rN.fKeyGain * rN.fOwn;
 		if (bLegato) return;
 		const bool bIdle = rN.State == NoteOff;
 		rN.State = NoteOn;
-		rN.uchVelocity = uchVelocity;
-		rN.fOffset = 0;
-		rN.uchPressure = 0;
 		if (bNoteMod) m_Mod.Start (m_NoteMod[i], bIdle);
-		rN.bSostenuto = false;
 		Synth ()->StartNote (i, bIdle);
 	}
 	void Release (unsigned i)	{ m_Note[i].State = NoteReleased; Synth ()->ReleaseNote (i); }
@@ -529,8 +558,7 @@ private:
 	bool m_bPedal[3] = { false, false, false };	// sustain, sostenuto, hold
 	uint8_t m_uchHeld[129];			// mono: the keys down, the last last
 	unsigned m_nHeld = 0;
-	uint8_t m_uchKeyVelocity[128];
-	float m_fKeyGain[128];
+	TPlayed m_Key[128];			// mono: what each was given
 
 	// the wheel, foot, breath, pressure: 0..127; their responses; and the range (0..99)
 	// and three switches of each

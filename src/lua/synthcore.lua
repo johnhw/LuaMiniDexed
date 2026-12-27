@@ -43,8 +43,10 @@ function Core.new(name, number_of)
   local File = name .. ".lua"           -- (where a problem is said to be)
 
   -- The description: the card's if there is one, it is right, and it says of every parameter
-  -- what the kernel's own does (corespec.unlike); else the kernel's own
-  local spec, refused = require(name), nil
+  -- what the kernel's own does (corespec.unlike); else the kernel's own. (One that raises an error
+  -- as it runs, or as it is looked through, is wrong like any other: the start does not end with it)
+  local read, spec = pcall(require, name)
+  local refused
   do
     local search = package.loaders        -- (the last: the kernel's modules)
     local on_card = false
@@ -54,8 +56,14 @@ function Core.new(name, number_of)
     end
     local found = on_card and search[#search](name)
     local own = type(found) == "function" and found(name)         -- (the host's tools have none)
-    local mistakes = spec_of.check(spec)
-    if own and #mistakes == 0 then mistakes = spec_of.unlike(spec, own) end
+    local mistakes = { not read and tostring(spec) or nil }
+    if read then
+      local ok, found = pcall(function()
+        local m = spec_of.check(spec)
+        return own and #m == 0 and spec_of.unlike(spec, own) or m
+      end)
+      mistakes = ok and found or { tostring(found) }
+    end
     if #mistakes > 0 then
       local more = #mistakes - 3
       refused = table.concat(mistakes, "; ", 1, math.min(3, #mistakes)) .. (more > 0 and ("; and %d more"):format(more) or "")
@@ -393,6 +401,17 @@ function Core.new(name, number_of)
       end
     end
     function store.waits(tg) return waiting[tg] == true end
+    -- The TG goes to another synth, and still plays this one: what its voice names is not its any more
+    function store.leave(tg)
+      for path, n in pairs(number) do
+        local p = by_path[path]
+        if p and prepared[p.row.list] then
+          prepared[p.row.list].want(path .. " " .. tg, tg, "")
+          native.md_tg_voice_param(tg, n, 0)
+        end
+      end
+      waiting[tg], dropped[tg] = nil, nil
+    end
     local beat = number["lfo1.sync"] and by_path["lfo1.sync"] ~= nil
     if next(prepared) or beat then
       function M.tick()
@@ -464,7 +483,7 @@ function Core.new(name, number_of)
     -- of this one
     function S.voice_drop(tg) if store.drop then store.drop(tg) end end
     -- Whether a TG plays this synth; its voice given to the engine again, if it has one (false: it
-    -- has none, in this performance); and none of it any more
+    -- has none, in this performance); it is about to play another; and none of its voice any more
     function M.plays(tg) return state(tg) ~= nil end
     function M.resume(tg)
       if not voices[tg] or not state(tg) then return false end
@@ -472,6 +491,7 @@ function Core.new(name, number_of)
       host.changed()
       return true
     end
+    function M.leave(tg) if store.leave then store.leave(tg) end end
     function M.forget(tg)
       voices[tg] = nil
       own_defaults(tg)

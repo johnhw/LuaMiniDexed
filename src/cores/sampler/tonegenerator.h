@@ -58,7 +58,6 @@ public:
 			unsigned nTG = 0, unsigned nType = 0);
 	~CToneGenerator (void);
 
-	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
 	// Core 0: whether any TG has the font, or a note that still sounds has it; and every TG
@@ -72,6 +71,7 @@ public:
 	void StartNote (unsigned i, bool bIdle);
 	void ReleaseNote (unsigned i);
 	void StopNote (unsigned i);
+	void OnClear (void);
 	float GetLevel (unsigned i);
 
 private:
@@ -84,8 +84,6 @@ private:
 	struct TMove { float fPlayed, fPitch, fCutoff, fQ, fGain; };	// a note's, for its voices
 	TMove MoveNote (unsigned i, float fShared, unsigned nFrames);
 	void FadeVoice (TVoice &rVoice);
-	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
-	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (m_fParam[n], fMin, fMax); }
 
 	TVoice *m_pVoice;			// SampleVoices of them
 	CFont *m_pFont;

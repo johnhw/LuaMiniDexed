@@ -399,16 +399,21 @@ int main (int argc, char **argv)
 		rTG.SetVoiceParam (ParamWave, 0), rTG.ClearSound ();
 		CWave::Close (n);
 	}
+	for (unsigned nFrames : { 600, 2048, 3000, 4096 })		// one cycle, whatever its pitch, with an offset
 	{
-		Sound X = Tone (100 * 48000 / 60000., 48000, 600, 0, Level);		// one cycle of 600, whatever its pitch
+		Sound X = Tone (48000. / nFrames, 48000, nFrames, 0, Level);
+		for (float &f : X) f += 0.05f;
 		const File F = WAV (X, 44100);
 		const unsigned n = Make (Saw, &F);
 		Harmonics (rTG, V, n, 69, 8, H);
 		double fOff = 0;
 		for (unsigned k = 2; k <= H.size (); k++) fOff = fmax (fOff, fabs (H[k - 1] - 20 * log10 (Level (k) / Level (1))));
-		Check (n > 0 && fOff < 0.6, "a file of one cycle: its harmonics, dB off", fOff);
+		snprintf (Text, sizeof Text, "a file of one cycle of %u: its harmonics, dB off", nFrames);
+		Check (n > 0 && fOff < 0.6, Text, fOff);
 		rTG.SetVoiceParam (ParamWave, 0), rTG.ClearSound ();
 		CWave::Close (n);
+	}
+	{
 		Sound Z (48000), N (96000);
 		File Quiet = WAV (Z, 48000);
 		Check (Refused (Saw, &Quiet, "it is silent"), "silence is refused");
@@ -709,5 +714,6 @@ int main (int argc, char **argv)
 	};
 	GivenUp (MakeTG, true, Check);
 	Obeys (MakeTG, Check);
+	Keys (MakeTG, Check);
 	return s_nFailed != 0;
 }

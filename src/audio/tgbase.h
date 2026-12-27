@@ -90,9 +90,7 @@ public:
 	void ApplyCurveTarget (unsigned n, float fValue) {}
 	float GetCurveTarget (unsigned n)		{ return 0.0f; }
 	void SetResponse (unsigned nSource, const uint8_t *pTable) {}
-	void SetNoteGain (uint8_t uchKey, float fGain) {}
-	void SetNotePitch (uint8_t uchKey, float fSemitones) {}
-	void SetNotePressure (uint8_t uchKey, uint8_t uchValue) {}
+	void OnNoteOwn (unsigned nWhat, uint8_t uchKey, float fValue) {}
 	void SetTuning (const int32_t *pLogFreq) {}
 	void FinishChunk (float *pBuffer, unsigned nFrames) {}
 	static void FinishFour (TCore *const pTG[4], float *const pBuffer[4], unsigned nFrames) {}

@@ -9,7 +9,7 @@
  	unsigned int playIndex, loopStart, loopEnd;
  	struct tsf_voice_envelope ampenv, modenv;
  	struct tsf_voice_lowpass lowpass;
-@@ -1300,10 +1302,62 @@
+@@ -1300,10 +1302,63 @@
  	v->pitchOutputFactor = v->region->sample_rate / (tsf_timecents2Secsd(v->region->pitch_keycenter * 100.0) * outSampleRate);
  }
  
@@ -20,7 +20,8 @@
 +	const unsigned int loopStart = v->loopStart, loopEnd = v->loopEnd, end = v->region->end;
 +	const TSF_BOOL isLooping = (loopStart < loopEnd);
 +	const unsigned int last = (isLooping ? loopEnd : end), loopLength = loopEnd - loopStart + 1;
-+	const double loopEndDbl = (double)loopEnd + 1.0, endDbl = (double)end;
++	const double loopEndDbl = (double)loopEnd + 1.0;
++	const double endDbl = (isLooping && loopEnd >= end ? loopEndDbl : (double)end);	// (a loop to the file's last sample goes round)
 +	double position = v->sourceSamplePosition;
 +	// Where all four are one after another: first to first + plain
 +	unsigned int first = (isLooping && v->looped ? loopStart + 1 : 1), plain = (last > first + 2 ? last - 2 - first : 0);
@@ -73,7 +74,7 @@
  	float* outL = outputBuffer;
  	float* outR = (f->outputmode == TSF_STEREO_UNWEAVED ? outL + numSamples : TSF_NULL);
  
-@@ -1311,10 +1365,6 @@
+@@ -1311,10 +1366,6 @@
  	TSF_BOOL updateModEnv = (region->modEnvToPitch || region->modEnvToFilterFc);
  	TSF_BOOL updateModLFO = (v->modlfo.delta && (region->modLfoToPitch || region->modLfoToFilterFc || region->modLfoToVolume));
  	TSF_BOOL updateVibLFO = (v->viblfo.delta && (region->vibLfoToPitch));
@@ -84,7 +85,7 @@
  	struct tsf_voice_lowpass tmpLowpass = v->lowpass;
  
  	TSF_BOOL dynamicLowpass = (region->modLfoToFilterFc || region->modEnvToFilterFc);
-@@ -1351,7 +1401,8 @@
+@@ -1351,7 +1402,8 @@
  
  	while (numSamples)
  	{
@@ -94,7 +95,7 @@
  		int blockSamples = (numSamples > TSF_RENDER_EFFECTSAMPLEBLOCK ? TSF_RENDER_EFFECTSAMPLEBLOCK : numSamples);
  		numSamples -= blockSamples;
  
-@@ -1369,7 +1420,9 @@
+@@ -1369,7 +1421,9 @@
  		if (dynamicGain)
  			noteGain = tsf_decibelsToGain(v->noteGainDB + (v->modlfo.level * tmpModLfoToVolume));
  
@@ -105,7 +106,7 @@
  
  		// Update EG.
  		tsf_voice_envelope_process(&v->ampenv, blockSamples, tmpSampleRate);
-@@ -1379,78 +1432,48 @@
+@@ -1379,78 +1433,48 @@
  		if (updateModLFO) tsf_voice_lfo_process(&v->modlfo, blockSamples);
  		if (updateVibLFO) tsf_voice_lfo_process(&v->viblfo, blockSamples);
  
@@ -204,7 +205,7 @@
  	if (tmpLowpass.active || dynamicLowpass) v->lowpass = tmpLowpass;
  }
  
-@@ -1676,6 +1699,8 @@
+@@ -1676,6 +1700,8 @@
  
  	// Offset/end.
  	voice->sourceSamplePosition = region->offset;

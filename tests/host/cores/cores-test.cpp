@@ -167,5 +167,6 @@ int main (int nArgs, char **)
 	};
 	GivenUp (MakeTG, false, Check);
 	Obeys (MakeTG, Check);
+	Keys (MakeTG, Check);
 	return s_nFailed != 0;
 }

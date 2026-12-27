@@ -54,7 +54,6 @@ public:
 	CToneGenerator (unsigned nMaxNotes, unsigned nSampleRate, unsigned nOversampling = 1,
 			unsigned nTG = 0, unsigned nType = 0);
 
-	void ClearSound (void);
 	unsigned Dump (char *pBuffer, unsigned nSize);
 
 	// Core 0: whether any TG has the wave, or a note that still sounds has it; and every TG
@@ -67,6 +66,7 @@ public:
 	void RenderBlock (float *pOut, unsigned nStride, unsigned nFrames);
 	void StartNote (unsigned i, bool bIdle);
 	void ReleaseNote (unsigned i)	{ m_Pad[i].bReleased = true; }
+	void OnClear (void)		{ for (CHalfBand &rDown : m_Down) rDown.Clear (); }
 	float GetLevel (unsigned i) const;
 
 private:
@@ -96,8 +96,6 @@ private:
 	void ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned nFrames);
 	void Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCutoff, float fResonance);
 	void RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float fShared);
-	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
-	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (m_fParam[n], fMin, fMax); }
 
 	const CWave *m_pWave;
 	TEnvelopeTimes m_Times;

@@ -26,8 +26,8 @@
 
 #define PAD_FUNCTIONS(X)							\
 	/* A wave to be made of a WAV file (0 or "": of a shape), and pSpec's */ \
-	/* nSpec numbers, as samples.lua's Fields: its number (from 1); 0: it */ \
-	/* cannot be (md_wave_error), -1: there is no memory, or too many */ \
+	/* nSpec numbers, as samples.lua's Fields: its number (from 1); -1: it */ \
+	/* cannot be (md_wave_error), -2: there is no memory, or too many */ \
 	X (int, md_wave_open, (const char *pPath, const float *pSpec, unsigned nSpec)) \
 	/* Steps on for about nMicros: how much is done, 0 to 1 (1: ready to */ \
 	/* play); -1: it cannot be (md_wave_error), -2: there is no memory */	\

@@ -9,15 +9,23 @@
 #
 . "$(dirname "$0")/../lib.sh"
 need_dexed
-need_cores dexed square pad
+need_cores dexed square pad sampler
+TSF=$REPO/TinySoundFont
+[ -f "$TSF/tsf.h" ] || skip "the submodule TinySoundFont is not checked out"
+DIFFS=$(sed -n 's/.*foreach p,\([^,]*\),.*tsf-.*/\1/p' "$SRC/cores/sampler/core.mk")		# (the build's)
+# shellcheck disable=SC2046
+[ -n "$DIFFS" ] && [ "$(sh "$SRC/patches/apply-patches.sh" -w "$TSF" $(printf "$SRC/patches/tsf-%s.diff " $DIFFS))" = yes ] ||
+	{ echo "FAILED: patches/tsf-*.diff do not apply"; exit 1; }
+python3 "$SRC/cores/sampler/builtin.py" "$OUT/builtin.sf2"
 
 SHIM=$REPO/patch_editor/wasm/shim
 FLAGS=(-O1 -g -std=c++17 -w -D__circle__ -fsanitize=address,undefined -fno-sanitize-recover=address -fno-sanitize=alignment,shift,signed-integer-overflow
 	-I"$REPO/tests/host/sampler/inc" -I"$SHIM" -include "$SHIM/config_wasm.h" -I"$DEXED/src" -I"$SRC/audio/dsp/compat"
-	-I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$OUT" -I"$SRC")
+	-I"$SRC/audio" -I"$SRC/core" -I"$SRC/support" -I"$TSF" -I"$OUT" -I"$SRC" -DBUILTIN_FONT="\"$OUT/builtin.sf2\"")
 PIDS=()
 N=0
-for f in "$HERE/synths-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{dexed,square,pad}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
+for f in "$HERE/synths-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{dexed,square,pad,sampler}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
+	 "$SRC"/cores/sampler/{font.cpp,builtin.S} \
 	 "$SRC/support/arena.cpp" "$DEXED"/src/*.cpp \
 	 "$SRC"/audio/{curves,effect_platervbstereo,effect_dattorro,effect_delay,effect_chorus,effect_eq,effect_stereo,effect_compressor}.cpp; do
 	N=$((N + 1))

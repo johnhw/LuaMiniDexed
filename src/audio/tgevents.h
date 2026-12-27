@@ -46,6 +46,9 @@
 //   void OnKeyDown (uint8_t uchKey, uint8_t uchVelocity, float fGain)	the note's gain, 0..1
 //   void OnKeyUp (uint8_t uchKey)
 //   void OnControl (uint8_t uchControl, uint8_t uchValue)	a TControl
+//   void OnNoteOwn (unsigned nWhat, uint8_t uchKey, float fValue)	what the key's notes have of their
+//							own from now: a TOwn (right after OnKeyDown, if it
+//							was set as the key waited)
 template <class TCore, unsigned nBlockFrames>
 class CTGEvents : public CTG
 {
@@ -86,6 +89,12 @@ public:
 		}
 	}
 
+	// A note's own gain (which its key's multiplies), pitch (semitones) and pressure (0..127): the
+	// notes of the key that sound have it at once, and one still waiting to begin has it as it does
+	void SetNoteGain (uint8_t uchKey, float fGain)			{ SetOwn (OwnGain, uchKey, fGain); }
+	void SetNotePitch (uint8_t uchKey, float fSemitones)		{ SetOwn (OwnPitch, uchKey, fSemitones); }
+	void SetNotePressure (uint8_t uchKey, uint8_t uchValue)		{ SetOwn (OwnPressure, uchKey, uchValue & 127); }
+
 	// The events dropped as the queue was full (a burst of over QueueSize
 	// in one chunk)
 	unsigned GetDropped (void) const { return m_nDropped; }
@@ -113,6 +122,8 @@ public:
 	}
 
 protected:
+	enum TOwn { OwnGain, OwnPitch, OwnPressure, Owns };
+
 	CTGEvents (void)
 	: m_nHead (0),
 	  m_nTail (0),
@@ -184,6 +195,8 @@ private:
 					// pending: the frame it is due
 		uint32_t nSeq;		// pending: the order it came in
 		float	 fGain;		// a key down's
+		float	 fOwn[Owns];	// and what its note was given as it waited:
+		uint8_t	 uchOwn;	// [bit]: it was
 	};
 
 	static const unsigned QueueSize = 256;		// a power of 2
@@ -221,6 +234,22 @@ private:
 		}
 	}
 
+	void SetOwn (unsigned nWhat, uint8_t uchKey, float fValue)
+	{
+		auto Give = [&] (TEvent &rEvent)
+		{
+			if (rEvent.Type != EventKeyDown || rEvent.A != uchKey) return;
+			rEvent.fOwn[nWhat] = fValue;
+			rEvent.uchOwn |= 1 << nWhat;
+		};
+		Locked ([&]		// (Take, which moves the queue's events, has it too)
+		{
+			for (unsigned i = 0; i < m_nPending; i++) Give (m_Pending[i]);
+			for (unsigned n = m_nHead; n != m_nTail; n++) Give (m_Queue[n & (QueueSize-1)]);
+			Core ()->OnNoteOwn (nWhat, uchKey, fValue);
+		});
+	}
+
 	// Core 0 (thread or IRQ): at once, or queued (bAt: nTime is the frame
 	// it is due, always queued)
 	void Event (uint8_t uchType, uint8_t uchA, uint8_t uchB, unsigned nTime, bool bAt = false,
@@ -229,7 +258,7 @@ private:
 		EnterCritical ();
 		if (!bAt && nTime == 0 && m_nTail == m_nDone)	// none waiting
 		{
-			TEvent Now = { uchType, uchA, uchB, false, 0, 0, fGain };
+			TEvent Now = { uchType, uchA, uchB, false, 0, 0, fGain, { 0 }, 0 };
 			m_SpinLock.Acquire ();
 			Apply (Now, m_nFrame);		// the next chunk's start
 			m_SpinLock.Release ();
@@ -261,6 +290,7 @@ private:
 			rEvent.nTime = nTime;
 			rEvent.bAt = bAt;
 			rEvent.fGain = fGain;
+			rEvent.uchOwn = 0;
 			DataMemBarrier ();		// the event before the index
 			m_nTail = nTail + 1;
 		}
@@ -298,8 +328,9 @@ protected:
 			}
 			Event.nSeq = m_nSeq++;
 
-			// A panic or notes off drops the note ons still waiting
-			// (queued before it, due later): a strum stops too. A
+			// A panic or notes off drops the keys still waiting
+			// (queued before it, due later): a strum stops too, and no
+			// key up of it ends a note struck afterwards. A
 			// panic (also a full reset's) drops every event due later:
 			// a delayed sustain or hold would come on after it, and
 			// every note then hang
@@ -310,7 +341,7 @@ protected:
 				for (unsigned i = 0; i < m_nPending; i++)
 				{
 					const TEvent &rOld = m_Pending[i];
-					if (!(   (bPanic || rOld.Type == EventKeyDown)
+					if (!(   (bPanic || rOld.Type != EventControl)
 					      && (int32_t) (rOld.nTime - Event.nTime) > 0))
 					{
 						m_Pending[j++] = rOld;
@@ -458,7 +489,13 @@ private:
 
 		switch (rEvent.Type)
 		{
-		case EventKeyDown:	Core ()->OnKeyDown (rEvent.A, rEvent.B, rEvent.fGain);	break;
+		case EventKeyDown:
+			Core ()->OnKeyDown (rEvent.A, rEvent.B, rEvent.fGain);
+			for (unsigned i = 0; i < Owns; i++)
+			{
+				if (rEvent.uchOwn & 1 << i) Core ()->OnNoteOwn (i, rEvent.A, rEvent.fOwn[i]);
+			}
+			break;
 		case EventKeyUp:	Core ()->OnKeyUp (rEvent.A);			break;
 		case EventControl:	Core ()->OnControl (rEvent.A, rEvent.B);	break;
 		}
