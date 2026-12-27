@@ -115,6 +115,7 @@ function M.announcement(s, host, ip, gone)
   for line in (s.text or ""):gmatch("[^\n]+") do
     if #texts < MaxTexts then table.insert(texts, 1, counted(line, MaxText)) end
   end
+  if #texts == 0 then texts[1] = "\0" end        -- (none: one empty string, RFC 6763 6.1)
   add(name_at(0), TXT, IN + Flush, long, table.concat(texts))
   return msg
 end
