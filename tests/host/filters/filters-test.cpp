@@ -91,9 +91,9 @@ static void classic_identity(void) {
 	long differ = 0;
 	for (int blk = 0; blk < 20000; blk++) {
 		if (blk % 100 == 0) {
-			float c = blk % 700 == 0 ? 1.0f : (rnd() + 1) / 2, r = (rnd() + 1) / 2, g = (rnd() + 1) / 2;
+			// (not the gain: how it moves is meant to differ, in 5 ms and not a step at each zero crossing)
+			float c = blk % 700 == 0 ? 1.0f : (rnd() + 1) / 2, r = (rnd() + 1) / 2;
 			a.Cutoff = b.Cutoff = c; a.Reso = b.Reso = r;
-			if (blk % 300 == 0) a.Gain = b.Gain = g;
 		}
 		for (int i = 0; i < N; i++) x[i] = y[i] = rnd() * 0.7f;
 		a.process(x, N); b.process(y, N);

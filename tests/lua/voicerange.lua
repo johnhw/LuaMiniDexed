@@ -90,7 +90,7 @@ function M.run(log)
   check(byte(134) == 127 and byte(135) == 7, "voice of 127s: algorithm 128, feedback 7")
   check(byte(0) == 99 and byte(18) == 31 and byte(20) == 14 and byte(144) == 48,
     "voice of 127s: rates, coarse, detune, transpose in range")
-  check(byte(145) == 127, "voice of 127s: name kept")
+  check(byte(145) == 32, "voice of 127s: a letter that cannot be shown is a space")
   plays("voice of 127s")
 
   -- a single voice dump with a good checksum (midi.lua: sysex_kind, then

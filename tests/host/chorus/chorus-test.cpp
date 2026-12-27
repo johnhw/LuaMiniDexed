@@ -49,6 +49,7 @@ int main ()
 		CChorus c (Rate);
 		Set (c, 1.0f, 0.0f, 10.0f, 1.0f);
 		in.assign (Rate / 10, 0.0f);
+		Run (c, in, l, r);			// (its level is there: turned on, it fades in)
 		in[0] = 1.0f;
 		Run (c, in, l, r);
 		unsigned at = (unsigned) (0.010f * Rate);

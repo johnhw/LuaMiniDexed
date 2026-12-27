@@ -58,7 +58,7 @@ import sys
 import time
 
 HEADER = [0xF0, 0x7D, 0x4D, 0x44]
-BEGIN, DATA, END, UNLOAD, RESET, REBOOT, PERF, GET, READ, REBOOT_AS, ASK = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+BEGIN, DATA, END, UNLOAD, RESET, REBOOT, PERF, GET, READ, REBOOT_MODE, ASK = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 MODES = ["normal", "readonly", "iron", "lockdown", "headless-lockdown"]	# (CBootMode::TMode)
 SEND, REPLY = 0x7E, 0x7F
 CHUNK = 256		# source bytes per DATA message
@@ -449,7 +449,7 @@ def main():
     elif a.cmd == "reset":
         msgs = [HEADER + [RESET, 1 if a.safe else 0, 0xF7]]
     else:
-        msgs = [HEADER + ([REBOOT_AS, MODES.index(a.mode)] if a.mode else [REBOOT]) + [0xF7]]
+        msgs = [HEADER + ([REBOOT_MODE, MODES.index(a.mode)] if a.mode else [REBOOT]) + [0xF7]]
 
     if a.port and a.cmd in ("reset", "reboot"):
         link(a.port).send(msgs[0])	# (no answer comes back)
