@@ -13,6 +13,13 @@
 --   sched.own                  the same functions, but what after, every and at make goes
 --                              on through a System Reset: for MiniDexed's own work (the CPU
 --                              guard, the network's start): local sched = require("sched").own
+--   sched.work(fn, done [, us])   long work in the background, a part in each pass: fn(step) runs
+--                              as a coroutine and calls step() every so often, which ends the
+--                              part once it has taken us (sched.StepUs). At its end done(true, its
+--                              results ...), or done(false, error); no done: an error is a fault's.
+--                              Returns the work: work:go() does a part now (true: ended),
+--                              work:finish() all the rest, work:cancel() drops it
+--   sched.budget(pause [, us]) a step() of that kind: pause() once us have gone since the last
 --   sched.list()               the pending tasks, soonest first
 --   sched.run()                runs the tasks due (main.tick)
 --   sched.run_task(runner, t, where, ...)  runs task t (sched's or
@@ -289,6 +296,53 @@ for _, name in ipairs { "after", "every", "at" } do
     t.keep = true
     return t
   end
+end
+
+M.StepUs = 2000                 -- us of a pass that long work takes, about
+
+function M.budget(pause, us)
+  local from = M.now()
+  return function()
+    if M.now() - from < (us or M.StepUs) then return end
+    pause()
+    from = M.now()
+  end
+end
+
+local Work = {}
+Work.__index = Work
+
+local function work_ended(work, ok, ...)
+  if coroutine.status(work.co) ~= "dead" then return false end
+  work.ended = true
+  work.task:cancel()
+  if work.done then
+    if ok then work.done(true, ...) else work.done(false, debug.traceback(work.co, (...))) end
+  elseif not ok then
+    error(debug.traceback(work.co, (...)), 0)
+  end
+  return true
+end
+
+function Work:go()
+  if self.ended then return true end
+  return work_ended(self, coroutine.resume(self.co))
+end
+
+function Work:finish()
+  while not self:go() do native.md_watchdog_kick() end
+end
+
+function Work:cancel()
+  self.ended = true
+  self.task:cancel()
+end
+
+function M.work(fn, done, us)
+  local work = setmetatable({ done = done }, Work)
+  work.co = coroutine.create(function() return fn(M.budget(coroutine.yield, us)) end)
+  work.task = M.own.every(1, function() return not work:go() end)
+  return work
 end
 
 hooks.on_release("sched", M.release, M.reset)   -- (no script's delayed note plays after a reset)

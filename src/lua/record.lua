@@ -101,7 +101,7 @@ local recording_dry = false      -- what the recorder takes: the dry mix (since 
 local saved = false             -- what is held was saved (since it was recorded)
 local recmidi = require "recmidi"
 local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
-local making = nil               -- the coroutine making it (make_midi)
+local making = nil               -- the work that makes it (make_midi)
 local patch_text = nil           -- the performance at the start (record.patch)
 local patch_pending = nil        -- { path, bytes }: as midi_pending
 
@@ -390,23 +390,10 @@ local function patch_file(base)         -- (the patch's, the same)
   return patch_text and { path = base .. ".lua", bytes = patch_text } or false
 end
 
--- midi_pending made in the next passes, a step in each (or by finish_midi)
+-- midi_pending made in the next passes (what is left of it, at the save's end)
 local function make_midi(base)
-  local co = coroutine.create(function() midi_pending = midi_file(base, coroutine.yield) end)
-  making = co
-  local function go()
-    if making ~= co then return end             -- (done, or the save's end)
-    coroutine.resume(co)
-    if coroutine.status(co) == "dead" then making = nil else sched.after(0, go) end
-  end
-  go()
-end
-local function finish_midi()
-  while making do
-    native.md_watchdog_kick()
-    coroutine.resume(making)
-    if coroutine.status(making) == "dead" then making = nil end
-  end
+  making = sched.work(function(step) midi_pending = midi_file(base, step) end)
+  making:go()
 end
 
 local function write_files(files)
@@ -505,7 +492,7 @@ function poll()
   if saving_file and i.save ~= 1 then
     if i.save == 2 then
       last_file = saving_file
-      finish_midi()
+      if making then making:finish() end
       local all = write_files({ midi_pending or false, patch_pending or false })
       if not all then
         fault.warn("record", ("%s: saved, but not its MIDI file or patch"):format(saving_file))
@@ -527,7 +514,7 @@ function poll()
     end
     require("storage").hold(saving_file:match("^(%w+:)"), false)
     saving_file = nil
-    making = nil
+    if making then making:cancel() making = nil end
     midi_pending = nil
     patch_pending = nil
     if i.save == 2 then

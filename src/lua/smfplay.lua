@@ -93,13 +93,11 @@ M.LeadIn = 100                  -- ms recorded before the start (opts.record): i
 ---------------------------------------------------------------------------
 -- Reading
 
--- In a big file's reading (a coroutine: read_in_steps), a yield once a step has lasted M.StepUs; else nothing
-local stepping, step_from = false, 0
+-- In a big file's reading (read_in_steps), its step; else nothing
+local reading, step_now = nil, nil      -- its coroutine, and that
+local function in_steps() return reading ~= nil and coroutine.running() == reading end
 local function breathe()
-  if not stepping or sched.now() - step_from < M.StepUs then return end
-  stepping = false
-  coroutine.yield()
-  stepping, step_from = true, sched.now()
+  if in_steps() then step_now() end
 end
 
 -- The bytes of each channel message by its status's high nibble
@@ -263,7 +261,7 @@ end
 
 -- A file's bytes, for a big one a part a step
 local function read_bytes(path)
-  if not stepping then return datafile.read(path) end
+  if not in_steps() then return datafile.read(path) end
   local f, why = io.open(path, "rb")
   if not f then return nil, why end
   local parts = {}
@@ -544,17 +542,14 @@ local function read_in_steps(path, opts)
   halt()
   listen()
   st.song, st.list, st.loop = { file = path }, nil, false
-  local job = coroutine.create(play)
-  local function go()
-    stepping, step_from = true, sched.now()
-    local ran, ok, why = coroutine.resume(job, path, opts)
-    stepping = false
-    if ran and coroutine.status(job) == "suspended" then return wait_for(sched.after(0, go)) end
+  st.task = sched.work(function(step)
+    reading, step_now = coroutine.running(), step
+    return play(path, opts)
+  end, function(ran, ok, why)
     if ran and ok then return end
     halt()
     fault.warn("play", ("%s: %s"):format(path, tostring(ran and why or ok)))
-  end
-  wait_for(sched.after(0, go))
+  end, M.StepUs)
   return true
 end
 

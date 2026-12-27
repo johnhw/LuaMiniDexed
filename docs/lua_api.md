@@ -59,6 +59,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `sched.after(ms, fn, ...)` | Runs `fn(...)` once, later |
 | `sched.every(ms, fn, ...)` | Runs it every `ms` until it returns `false` |
 | `sched.at(us, fn, ...)`, `sched.now()` | At a time; the time in µs since Lua started (a full reset starts it again) |
+| `sched.work(fn, done)` | Long work in the background: `fn(step)` calls `step()` every so often, `done(ok, result)` comes at its end. `work:cancel()` drops it |
 | `sched.cancel(task)` | Cancels one (or `task:cancel()`) |
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |

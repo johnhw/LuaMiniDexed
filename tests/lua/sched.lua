@@ -151,6 +151,29 @@ function M.run(log)
   end
   check(table.concat(order, " ") == take(), "random tasks in order of time")
 
+  -- long work, a part at a time (0 us each: every step ends one)
+  local parts, said = 0, nil
+  local function work(n, fail)
+    return sched.work(function(pause)
+      for _ = 1, n do parts = parts + 1 pause() end
+      if fail then error("no good") end
+      return "made", n
+    end, function(...) said = { ... } end, 0)
+  end
+  local w = work(3)
+  check(not w:go() and parts == 1 and not said, "work: a part")
+  check(not w:go() and not w:go() and w:go() and said[1] == true and said[2] == "made" and said[3] == 3, "work: its end")
+  check(w:go() and parts == 3, "work: ended")
+  said, parts = nil, 0
+  work(50):finish()
+  check(parts == 50 and said[3] == 50, "work: the rest at once")
+  said, w = nil, work(3)
+  w:go()
+  w:cancel()
+  check(w:go() and not said, "work: cancelled, nothing said")
+  work(1, true):finish()
+  check(said[1] == false and said[2]:find("no good", 1, true), "work: an error")
+
   log(("%d tasks ran, %d failed checks"):format(s.ran, failed))
   log("hash " .. h:hex())
   return failed == 0
