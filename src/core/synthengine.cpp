@@ -42,8 +42,6 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	m_Effects (nSampleRate, nChunkFrames),
 	m_fMasterVolumeSetting (1.0f),
 	m_bMute (false),
-	m_fFadeTarget (1.0f),
-	m_fFadeStep (1.0f),
 	m_fFade (1.0f),
 	m_Curves (ApplyCurveStub, this)
 {
@@ -172,8 +170,10 @@ void CSynthEngine::BeginChunk (unsigned nFrames)
 {
 	assert (nFrames <= CConfig::MaxChunkSize);
 	m_nFramesToProcess = nFrames;
-	m_KeysLock.Acquire ();		// (keys together: all before this chunk, or all after)
+	m_KeysLock.Acquire ();		// (keys together: all before this chunk, or all after. A fade's two likewise)
 	m_nNextChunkFrame += nFrames;
+	m_fFadeTarget = m_fFadeTargetSet;
+	m_fFadeStep = m_fFadeStepSet;
 	m_KeysLock.Release ();
 	m_Curves.Process (nFrames, m_nSampleRate);
 	CBeat::Advance (nFrames, m_nSampleRate);
@@ -861,8 +861,16 @@ void CSynthEngine::SetFade (float fTarget, float fMillis)
 
 	TRACE (TraceSynth, "fade v=%d ms=%d", (int) lrintf (fTarget * 1000.0f), (int) lrintf (fMillis));
 
-	m_fFadeStep = fSamples >= 1.0f ? 1.0f / fSamples : 1.0f;
-	m_fFadeTarget = fTarget;
+	GiveFade (fTarget, fSamples >= 1.0f ? 1.0f / fSamples : 1.0f);
+}
+
+// (together: the new target with the last fade's step was a click, a chunk long)
+void CSynthEngine::GiveFade (float fTarget, float fStep)
+{
+	m_KeysLock.Acquire ();
+	m_fFadeTargetSet = fTarget;
+	m_fFadeStepSet = fStep;
+	m_KeysLock.Release ();
 }
 
 // The master volume (0 muted), times the fade, which moves towards its
@@ -923,8 +931,7 @@ void CSynthEngine::Silence (void)
 	}
 
 	m_bMute = false;
-	m_fFadeStep = 1.0f;
-	m_fFadeTarget = 1.0f;
+	GiveFade (1.0f, 1.0f);
 
 	m_nTuneOffset = 0;
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)

@@ -255,6 +255,7 @@ private:
 	void TGKeyUp (unsigned nTG, int16_t pitch, unsigned nDelayUs);
 	void TGKeyDown (unsigned nTG, int16_t pitch, uint8_t velocity, unsigned nDelayUs, float fGain);
 	float OutputGain (unsigned nFrames);	// for this buffer
+	void GiveFade (float fTarget, float fStep);	// both at once, from the next chunk
 	unsigned TGVoices (unsigned nTG) const;
 	unsigned Voices (unsigned nTG, unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
@@ -355,9 +356,11 @@ private:
 	CEffects m_Effects;
 	float m_fMasterVolumeSetting;	// nMasterVolume without a curve
 	volatile bool m_bMute;
-	volatile float m_fFadeTarget;
-	volatile float m_fFadeStep;		// per sample
-	volatile float m_fFade;		// the audio core's
+	// SetFade's, guarded by m_KeysLock; as the audio core took them for this chunk; and the gain it is at, which
+	// GetFade reads
+	float m_fFadeTargetSet = 1.0f, m_fFadeStepSet = 1.0f;	// (the step: per sample)
+	float m_fFadeTarget = 1.0f, m_fFadeStep = 1.0f;
+	volatile float m_fFade;
 	CCurves m_Curves;
 };
 
