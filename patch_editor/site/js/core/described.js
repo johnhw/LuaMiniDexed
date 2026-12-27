@@ -9,7 +9,7 @@
 // (src/cores/NAME/editor/code.js, copied to site/cores/NAME.js), as on the Pi it is in the description's code.
 //
 //   described(d, { schema, engine, number, first })   throws if the engine's parameters are not the description's
-//   parametersOf(d)       its parameters: [{ path, row, default, group: { name, label, n } }], the groups spread out
+//   parametersOf(d)       its parameters: [{ path, row, default, group }], the groups spread out
 //   core.names            its parameters as the engine numbers them, its own settings of a TG among them;
 //                         core.values(voice, tg): a voice's, and the TG's, in that order
 //   core.settings         those settings, in a TG of the edit under the synth's name (tg.sid.chip): Map "sid.chip" -> field
@@ -20,17 +20,12 @@ import { cardNotes } from '../ui/cardnote.js';
 import { at, given, isObject, isTable, put } from '../util.js';
 import { drawing } from '../ui/curve.js';
 import { Formats } from '../ui/formats.js';
-import { fieldOf, targetsOf, tgTab, voiceTab } from '../ui/panel.js';
+import { pathIn, tgTab, voiceTab } from '../ui/panel.js';
+import { fieldOf, spread, targetsOf } from '../ui/rows.js';
 
-const TG = 'tg{tg}.voice.';			// (how the name of each of a voice's groups begins)
 const PerBank = 128;				// (corespec.lua's MostVoices)
 
-export function parametersOf(d) {
-	return d.groups.flatMap(g => Array.from({ length: g.count ?? 1 }, (_, i) => g.rows.map(row => ({
-		path: g.prefix.slice(TG.length).replace('{n}', i + 1) + row.path, row,
-		default: Array.isArray(row.default) ? row.default[i] : row.default,
-		group: { name: g.name, label: g.label.replace('{n}', i + 1), n: g.count ? i + 1 : 0 } }))).flat());
-}
+export const parametersOf = d => spread(d.groups).flatMap(group => group.rows.map(row => ({ path: pathIn(row), row, default: row.default, group })));
 
 // corespec.lua's fits: v if it is a value of the row; else the nearest one, if it is only past the range; undefined
 function fit(row, v) {
@@ -107,7 +102,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 			return got ?? 1;
 		};
 		const bank = one('bank', d.max_bank), n = one('voice', PerBank);
-		if (!banks[bank - 1]) warnings.push(`${where}bank: ${bank} is on the Pi's card, not here: ${banks[0].name}`);
+		if (!banks[bank - 1]) warnings.push(`${where}bank: ${bank} is on the Pi's card, not here: ${banks[0].name} plays; the bank is kept while the voice is not changed`);
 		const { voices } = banks[bank - 1] ?? banks[0];
 		return structuredClone(voices[Math.min(n, voices.length) - 1]);
 	}
@@ -123,6 +118,9 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		if (given(file.core) && !isObject(file.core)) out.core = file.core;	// (said, and kept)
 		for (const [name, t] of Object.entries(isObject(file.core) ? file.core : {})) {
 			if (name !== d.name || !isObject(t)) { kept.push([[`core.${name}`, t, null]]); continue; }
+			// (a bank of the card's: named again, with the voice left out, while what plays in its place is as it was)
+			if (Number.isInteger(t.bank) && t.bank > banks.length && t.bank <= d.max_bank && (!given(t.voice_data) || blank(t.voice_data)))
+				kept.push([[`core.${name}.voice_data`, {}, fileVoice(bankVoice(t, [], ''))], ...['bank', 'voice'].map(k => [`core.${name}.${k}`, t[k], null])]);
 			for (const [k, v] of Object.entries(t)) {
 				if (settings.some(s => s.path === k)) { out[name] = { ...(isObject(out[name]) ? out[name] : {}), [k]: v }; continue; }
 				if (VoiceKeys.has(k)) {
@@ -179,11 +177,11 @@ export function described(d, { schema, engine: M, number: place, first }) {
 	function wants(voice) {
 		return listed.flatMap(p => {
 			const v = valueOf(voice, p), { list } = p, of = p.path.slice(0, p.path.length - p.row.path.length);
-			if (!list.open || !list.names().includes(v)) return [];
-			const key = list.key ? list.key(v, name => valueOf(voice, byPath.get(of + name))) : v;
+			if (!list.open || !(list.file || list.names().includes(v))) return [];
+			const key = list.file ? list.file : list.key ? list.key(v, name => valueOf(voice, byPath.get(of + name))) : v;
 			if (key === '') return [];
 			const place = (name, x) => byPath.get(of + name).row.choices.indexOf(x);
-			return [{ at: p.at, key: `${p.row.list}\n${key}`, open: list.open(key, place), step: list.step, close: list.close, error: list.error, keep: list.keep }];
+			return [{ at: p.at, key: `${p.row.list}\n${key}`, open: list.open(key, place), step: list.step, close: list.close, error: list.error, keep: list.keep, file: list.file }];
 		});
 	}
 
@@ -193,11 +191,10 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		const sent = Array.from({ length: tgs }, () => null);
 		return {
 			sync(t, voice, tg) {
-				const now = values(voice, tg), was = sent[t], need = listed.length ? wants(voice) : [];
+				const now = values(voice, tg), was = sent[t], need = wants(voice);
 				const changed = was ? now.flatMap((v, i) => (v === was.now[i] ? [] : [i])) : [];
 				const keys = need.map(w => w.key).join('\0');
-				if (listed.length && (!was || keys !== was.keys || changed.length > LoadOver)) call('prepare', t, Float32Array.from(now), need);
-				else if (!was || changed.length > LoadOver) call('ed_voice_params', t, Float32Array.from(now), now.length);
+				if (!was || keys !== was.keys || changed.length > LoadOver) call('prepare', t, Float32Array.from(now), need);
 				else for (const i of changed) call('ed_voice_param', t, i, now[i]);
 				sent[t] = { now, keys };
 			},

@@ -261,7 +261,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square`, `pad` and `sid` are built; `sampler` is next, after the user has looked at the SID. Then: files dropped on the page (a WAV for the pad, a font).
+- **The editor for every synth** ([`editor-cores.md`](editor-cores.md)), all built: files dropped on the page (a WAV for the pad, a font), and the names of a card's banks and fonts asked of the Pi.
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.

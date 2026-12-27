@@ -24,7 +24,9 @@ const Tools = `
 	};`;
 
 test('the page: the synth of a TG, its voice and its controls', { skip: !path && 'no Chromium on this computer ($CHROME says where one is), or a Node before 22', timeout: 60000 }, async () => {
+	const fetched = [];
 	const server = createServer((q, a) => {
+		fetched.push(q.url);
 		const file = new URL(q.url.split('?')[0].slice(1) || 'index.html', site);
 		try {
 			const bytes = readFileSync(file);
@@ -41,6 +43,10 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 		assert.equal(await p.eval('T.synth().value'), 'dexed');
 		const dx7 = await p.eval('T.voice()'), first = await p.eval('T.name()');
 		for (const name of cores) {
+			// (what only it needs is not fetched before a TG plays it)
+			const { code } = JSON.parse(readFileSync(new URL(`cores/${name}.json`, site), 'utf8'));
+			const files = Object.values((code && (await import(new URL(`cores/${name}.js`, site))).lists) ?? {}).flatMap(l => l.file ?? []);
+			assert.deepEqual(fetched.filter(f => files.some(x => f.endsWith(x))), []);
 			await p.eval(`T.pick(T.synth(), '${name}')`);
 			const paths = await p.eval(`editor.cores.list.find(c => c.Name === '${name}').names`);
 			assert.deepEqual(await p.eval(`${JSON.stringify(paths)}.filter(x => !T.control(x))`), [], `${name}: a control for each parameter`);
@@ -58,6 +64,7 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 			if (listed) {
 				await p.eval(`new Promise((r, no) => { const t = Date.now(), look = () => (editor.preparing.get('0')?.state === 'ready' ? r() : Date.now() - t > 10000 ? no(new Error('not ready')) : setTimeout(look, 50)); look(); })`);
 				await p.eval(`editor.state.set('tg.0.voice_data.${listed}', 'mine/some_sound.x'), T.wait()`);
+				for (const f of files) assert.equal(fetched.filter(x => x.endsWith(f)).length, 1, f);
 				assert.deepEqual(await p.eval(`[T.control('${listed}').textContent.includes('some sound'), T.control('${listed}').closest('.listed').querySelector('.listnote').textContent.includes('not here')]`), [true, true]);
 				await p.eval('document.getElementById("undo").click(), T.wait()');
 				assert.equal(await p.eval(`T.control('${listed}').closest('.listed').querySelector('.listnote').hidden`), true);

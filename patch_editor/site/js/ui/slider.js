@@ -23,9 +23,8 @@
 //   log              steps multiply (frequencies, times)
 //   least            the least value but 0, which means something else (a
 //                    tempo's: "not set"): none between
-//   choices          names of the values 0, 1, ...; then store says what
-//                    the state holds: "index" (default), "name" or "bool",
-//                    or values gives it, a value for each choice. A value
+//   choices          names of the values 0, 1, ...; or of values, a
+//                    value for each choice. A value
 //                    the state holds that is none of them (a table, a name
 //                    a script gave) shows as "custom", which is not offered
 //   custom           choices: how to show a value that is none of them (value)
@@ -82,7 +81,6 @@ export function overGap(n, least, by) {
 
 export function slider(spec, state, path) {
 	const choices = spec.choices ?? null;
-	const store = spec.store ?? 'index';
 	const min = choices ? 0 : spec.min;
 	const max = choices ? choices.length - 1 : spec.max;
 	const step = spec.step ?? 1;
@@ -98,10 +96,8 @@ export function slider(spec, state, path) {
 	// the state's value to and from a number in min..max
 	const values = spec.values;
 	// (-1: none of the choices)
-	const toNumber = v => values ? values.indexOf(v) : !choices || store === 'index' ? v
-		: store === 'bool' ? (v ? 1 : 0) : choices.indexOf(v);
-	const fromNumber = n => values ? values[n] : !choices || store === 'index' ? n
-		: store === 'bool' ? n !== 0 : choices[n];
+	const toNumber = v => (values ? values.indexOf(v) : v);
+	const fromNumber = n => (values ? values[n] : n);
 	const toggle = !!spec.toggle && !!choices && choices.length === 2;
 	const shownAs = typeof spec.format === 'function' ? spec.format : Formats[spec.format];
 

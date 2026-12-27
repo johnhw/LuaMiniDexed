@@ -15,6 +15,7 @@
 // sent another since. An engine that does not start is told as { error }.
 // What takes long to have ready (a synth's wave: prepare.js) is made a little in each quantum, and how far it is
 // is told as { prepared: [TG, state] }; the engine does not sleep meanwhile.
+// A file that this needs is asked of the page ({ need: name }), as nothing can be fetched here: { file: name, bytes }, or why.
 // If its work takes so much of the time that it is about to come too late, or does, it says { late: true }, and
 // { late: false } once that is past.
 
@@ -46,6 +47,7 @@ class Engine extends AudioWorkletProcessor {
 			if (data.calls) { this.heard++; this.wake(); }
 			if (data.wasm) this.start(data.wasm, data.tgs);
 			else if (data.cancel) { if (this.M) this.timeline.cancel(); }
+			else if (data.file) this.prepare.file(data.file, data.bytes, data.why);
 			else if (data.ask !== undefined) this.port.postMessage({ answer: data.ask, voices: this.voices() });
 			else if (data.at !== undefined) { if (this.M) this.timeline.add(data.at, data.calls); }
 			else if (this.M) this.run(data.calls);
@@ -66,7 +68,7 @@ class Engine extends AudioWorkletProcessor {
 			return;
 		}
 		this.prepare = createPrepare(caller(M), { tell: (t, state) => this.port.postMessage({ prepared: [t, state] }),
-			now: this.now });
+			need: name => this.port.postMessage({ need: name }), now: this.now });
 		this.call = this.prepare.call;
 		this.tgs = tgs;
 		this.M = M;
