@@ -207,6 +207,7 @@ end
 
 -- { what, seconds, how often (ms), fn(count), before, after }
 local count = 0
+local bent                              -- the bends' times
 M.Tests = {
   { "nothing else", 5 },
   { "a voice loaded, each TG in turn", 5, 20, function(n)
@@ -248,6 +249,21 @@ M.Tests = {
     midi.play(0xB0, 20 + n % 40, 10 + n % 100)
   end },
   { "a control moved, 1 kHz", 5, 5, function(n) for i = 1, 5 do midi.play(0xB0, 1, (n * 5 + i) % 128) end end },
+  { "chords held, the pitch bent on 16 channels", 6, 10, function(n)     -- (each waits for a TG that is being played)
+    for ch = 0, 15 do
+      local t0 = now()
+      midi.play(0xE0 + ch, 0, (n * 3 + ch) % 128)
+      local us = now() - t0
+      bent.n, bent.us, bent.most = bent.n + 1, bent.us + us, math.max(bent.most, us)
+      if us > 20 then bent.over = bent.over + 1 end
+    end
+  end, function()
+    bent = { n = 0, us = 0, most = 0, over = 0 }
+    for ch = 0, 15 do for key = 40, 70, 2 do midi.play(0x90 + ch, key, 90) end end
+  end, function()
+    print(("  a bend: %.2f us on average, %d at most, %d of %d over 20"):format(bent.us / math.max(1, bent.n), bent.most, bent.over, bent.n))
+    for ch = 0, 15 do midi.play(0xE0 + ch, 0, 64) for key = 40, 70, 2 do midi.play(0x80 + ch, key, 0) end end
+  end },
   { "OSC, 32 messages at once", 5, 50, function(n)
     for i = 1, 32 do osc.run(("/tg%d/volume"):format(i % tgs + 1), (n + i) % 128) end
   end },
