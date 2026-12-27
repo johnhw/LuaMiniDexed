@@ -337,7 +337,7 @@ end
 --   a value's: after, and apply its own setter (note_value), or
 --   a whole state's: kind, and capture = fn() -> the state now; a move
 --     applies before and keeps what it replaced (note_whole): TGs' voices
---     (a program, a bank, Randomize: voice_states), All TGs' values, or a
+--     (a program, a bank, Randomize: voices_undo), All TGs' values, or a
 --     performance loaded (a checkpoint, taken by the load's job as it begins:
 --     load_step).
 -- Steps of one kind on one item less than M.UndoRun apart are one. A
@@ -475,31 +475,14 @@ local function note(undo, before, set, at)
   return note_whole(kind, capture, apply, at)
 end
 
--- A TG's voice, as the menus set it: its synth (and that one's own settings of the TG), its
--- bank and program, then the voice itself (edits and all); and what its file had that is not
--- understood (synth.kept: a change of synth ends some of it)
-local function voice_state(tg)
-  local own, schema = {}, perffile.schemas[cores.of(tg)]
-  for path in pairs(schema.mine) do own[path] = S.get(tg, path) end
-  own.bank, own.voice = nil, nil
-  return { tg = tg, synth = S.synth(tg), own = own, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"),
-           copy = S.voice_copy(tg), kept = util.copy((S.kept(tg))) }
-end
-local function set_voice_state(v)
-  local tg = v.tg
-  if S.synth(tg) ~= v.synth then
-    local ok, why = S.play_synth(tg, v.synth)
-    if not ok then return refused(why) end
-    for path, x in pairs(v.own) do S.set(tg, path, x) end
-  end
-  S.set(tg, "bank", v.bank)
-  S.set(tg, "voice", v.voice)
-  S.voice_paste(tg, v.copy)
-  S.keep(tg, util.copy(v.kept), select(2, S.kept(tg)))
+-- A TG's sound put back (synth.sound)
+local function set_sound(tg, x)
+  local ok, why = S.set_sound(tg, x)
+  if not ok then return refused(why) end
   midi.send_program(tg)
 end
-local function set_voice_states(list)
-  for _, v in ipairs(list) do set_voice_state(v) end
+local function set_sounds(list)
+  for _, x in ipairs(list) do set_sound(x[1], x[2]) end
   flush()
 end
 
@@ -509,9 +492,9 @@ local function voices_undo(first, last)
   last = last or first
   return ("voices %d-%d"):format(first, last), function()
     local list = {}
-    for tg = first, last do list[#list + 1] = voice_state(tg) end
+    for tg = first, last do list[#list + 1] = { tg, S.sound(tg) } end
     return list
-  end, set_voice_states
+  end, set_sounds
 end
 
 -- A performance loaded is undone with a checkpoint, and where the performance was (Save goes
@@ -1472,7 +1455,7 @@ do
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
     show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
-    next_valid = next_valid, redraw = redraw, is_redraw = function(event) return Redraw[event] end, voice_state = voice_state, set_voice_state = set_voice_state,
+    next_valid = next_valid, redraw = redraw, is_redraw = function(event) return Redraw[event] end, set_sound = set_sound,
     menu = M,
   }
   for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take" } do

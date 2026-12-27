@@ -42,13 +42,8 @@ function M.install(H, E)
   -- TG t made as TG tg: its voice and settings (every one but M.Skip's). True, or nil and
   -- why (no memory for tg's synth there): it is as it was
   local function copy(tg, t)
-    local ok, why = S.play_synth(t, S.synth(tg))
+    local ok, why = S.set_sound(t, S.sound(tg))
     if not ok then return nil, why end
-    S.set(t, "bank", S.get(tg, "bank"))
-    S.set(t, "voice", S.get(tg, "voice"))
-    S.voice_paste(t, S.voice_copy(tg))
-    local kept, of_voice = S.kept(tg)
-    S.keep(t, util.copy(kept), of_voice)
     for _, row in ipairs(perffile.schemas[cores.of(tg)]) do
       if not M.Skip[row[1]] then S.set(t, row[1], S.get(tg, row[1])) end
     end
@@ -92,7 +87,7 @@ function M.install(H, E)
     local state = { tg = tg, unison = util.copy(unison(tg)) }
     for t = tg, math.min(tg + M.Voices - 1, s.tgs) do
       local copied = whole and t > tg
-      local list = { voice = copied and E.voice_state(t) or nil }
+      local list = { sound = copied and S.sound(t) or nil }
       for _, row in ipairs(perffile.schemas[cores.of(t)]) do
         local path = row[1]
         if path == "detune" or path == "pan" or copied and not M.Skip[path] then
@@ -107,10 +102,10 @@ function M.install(H, E)
   -- since has forgotten how many there were. One that is as it was is left alone: its notes play on)
   local function restore(state)
     local tg = state.tg
-    local whole = state[2] and state[2].voice
+    local whole = state[2] and state[2].sound
     for i = 1, whole and #state or math.max(unison(tg).voices, state.unison.voices) do
-      local voice = state[i].voice
-      if voice and not util.same(voice, E.voice_state(tg + i - 1)) then E.set_voice_state(voice) end
+      local sound = state[i].sound
+      if sound and not util.same(sound, S.sound(tg + i - 1)) then E.set_sound(tg + i - 1, sound) end
       for _, x in ipairs(state[i]) do S.set(tg + i - 1, x[1], x[2]) end
     end
     s.unison[tg] = util.copy(state.unison)

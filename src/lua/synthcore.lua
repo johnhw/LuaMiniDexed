@@ -453,23 +453,13 @@ function Core.new(name, number_of)
     -- Another performance: what the TG plays belongs to the one before, and is not heard once it has a voice
     -- of this one
     function S.voice_drop(tg) if store.drop then store.drop(tg) end end
-    -- Whether a TG plays this synth; its voice given to the engine again, if it has one (false: it
-    -- has none, in this performance); it is about to play another; and none of its voice any more
+    -- Whether a TG plays this synth; and it is about to play another: it has no voice of this one any
+    -- more (a soundfont that no TG has may go)
     function M.plays(tg) return state(tg) ~= nil end
-    function M.resume(tg)
-      if not voices[tg] or not state(tg) then return false end
-      store.send(tg, voices[tg])
-      host.changed()
-      return true
-    end
     function M.leave(tg)
       if store.leave then store.leave(tg) end
-      moved[tg] = nil
+      voices[tg], moved[tg] = nil, nil
       for _, row in ipairs(own_rows) do S.heard[tg][row[1]] = nil end
-    end
-    function M.forget(tg)
-      voices[tg] = nil
-      for _, row in ipairs(own_rows) do S.tgs[tg][row[1]] = row[3] end
     end
     function S.voice_waits(tg) return store.waits ~= nil and store.waits(tg) end  -- (tests)
 

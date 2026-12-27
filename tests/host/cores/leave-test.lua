@@ -52,15 +52,20 @@ local function check(ok, what)
 end
 local function run(ms) for _ = 1, ms / 10 do clock = clock + 10000 sampler.tick() end end
 
-for tg = 1, 2 do
-  cores.put(tg, sampler)
+local function play(tg)
   local voice = require("corespec").read_voice(sampler.spec, { name = "x", font = { file = "big.sf2" } }, {})
   assert(sampler.functions.voice_paste(tg, { synth = "sampler", voice = voice }))
+end
+for tg = 1, 2 do
+  cores.put(tg, sampler)
+  play(tg)
 end
 run(2000)
 check(#opened == 1 and font_of[1] == 1 and font_of[2] == 1, "two TGs have a soundfont")
 room = false
-check(cores.put(1, square) == nil and font_of[1] == 1, "no memory for another synth: the TG has it still")
+check(cores.put(1, square) == nil and #closed == 0, "no memory for another synth")
+play(1)
+check(font_of[1] == 1, "the TG has it still")
 room = true
 cores.put(1, square)
 check(font_of[1] == 0 and font_of[2] == 1, "a TG goes to another synth, and leaves the font")
@@ -69,13 +74,13 @@ check(#closed == 0, "kept while the other has it")
 cores.put(2, square)
 run(30000)
 cores.put(1, sampler)
-sampler.resume(1)
+play(1)
 check(#opened == 1 and font_of[1] == 1, "back within the minute: there at once")
 cores.put(1, square)
 run(61000)
 check(#closed == 1, "nobody has it for a minute: its memory is given back")
 cores.put(1, sampler)
-sampler.resume(1)
+play(1)
 run(2000)
 check(#opened == 2 and font_of[1] == 2, "and it is read again for one that comes back later")
 check(warned == 0, "no problem said")

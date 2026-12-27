@@ -9,7 +9,7 @@
 --   cores.of_file(t)   that of a TG as a performance has it (its setting synth); cores.of_saved(t),
 --                      as a file does
 --   cores.put(tg, c)   the TG plays core c from now on, with no voice of its own yet (synth.play_synth
---                      is what scripts have): true, or nil and why
+--                      is what scripts have): true, or nil and why; it has none then either
 --   cores.on_change(fn)   fn(tg) after that
 --   cores.params(c, user)   what the setting synth.params has for core c
 --
@@ -63,9 +63,8 @@ function M.on_change(fn) listeners[#listeners + 1] = fn end
 function M.put(tg, c)
   local was = M.of(tg)
   if was == c then return true end
-  was.leave(tg)                         -- (a soundfont that no TG has may go)
+  was.leave(tg)
   if require("native").md_tg_core_set(tg, c.number) == 0 then
-    was.resume(tg)
     return nil, ("TG%d: there is no memory for %s"):format(tg, c.Label)
   end
   playing[tg] = c

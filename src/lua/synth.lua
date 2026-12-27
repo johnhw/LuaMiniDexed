@@ -42,6 +42,11 @@
 --   synth.play_synth(tg, name)   the TG plays another from now on: with the voice it had there, if this
 --                                performance has had one, else its first. Its notes end. The setting synth
 --                                ("tg2.synth") does this too, where there is more than one
+--   synth.sound(tg)              what a TG plays, as a value: its synth, that one's own settings of the TG, its
+--                                bank and voice number, and the voice itself, edits and all (nil and why: it
+--                                does not play)
+--   synth.set_sound(tg, x)       the TG plays that from now on: true, or nil and why (there is no
+--                                memory for its synth), and it is as it was. For an undo, a copy to another TG
 --
 -- What a voice is, how it is read and changed, and the banks, are synthcore.lua's: it adds
 -- its functions to this module (voice_get, voice_set, voice_name, bank_valid, ...), and each
@@ -289,9 +294,36 @@ function M.synths()
 end
 function M.synth(tg) return cores.of(tg).Name end
 
--- A TG's bank and voice on the synths it does not play now, for one it goes back to
-local places = {}               -- [core] = { [tg] = { bank, voice, voice_kept } }
-for _, c in ipairs(cores.list) do places[c] = {} end
+-- [tg][core] = the TG's sound on a synth that it has had in this performance and does not play now
+local sounds = {}
+
+function M.sound(tg)
+  local s, core = state(tg), cores.of(tg)
+  if not s then return no_tg(tg) end
+  local own = {}
+  for path in pairs(perf.schemas[core].mine) do
+    if not perf.VoicePaths[path] then own[path] = M.get(tg, path) end
+  end
+  return { synth = core.Name, own = own, bank = s.bank, voice = s.voice, copy = M.voice_copy(tg), kept = util.copy(s.kept) }
+end
+
+-- (on the synth it plays, which is x's)
+local function put_sound(tg, x)
+  local s = tgs[tg]
+  for path, v in pairs(x.own) do
+    if not util.same(M.get(tg, path), v) then M.set(tg, path, v) end
+  end
+  s.bank, s.voice = x.bank, x.voice
+  M.voice_paste(tg, x.copy)
+end
+
+function M.set_sound(tg, x)
+  local ok, why = M.play_synth(tg, x.synth)
+  if not ok then return nil, why end
+  put_sound(tg, x)
+  tgs[tg].kept = util.copy(x.kept)
+  return true
+end
 
 function M.play_synth(tg, name)
   local c, s = cores.by[name], state(tg)
@@ -299,10 +331,14 @@ function M.play_synth(tg, name)
   if not s then return no_tg(tg) end
   local was = cores.of(tg)
   if c == was then return true end
-  local place = { s.bank, s.voice, s.voice_kept }
+  local x = M.sound(tg)
   local ok, why = cores.put(tg, c)
-  if not ok then return nil, why end
-  places[was][tg] = place
+  if not ok then
+    put_sound(tg, x)
+    return nil, why
+  end
+  sounds[tg] = sounds[tg] or {}
+  sounds[tg][was] = x
   -- (what the file had for this one while another played is no more what plays)
   for _, e in ipairs(s.kept or {}) do
     if e.path[1] == "core" and type(e.raw) == "table" then
@@ -310,8 +346,7 @@ function M.play_synth(tg, name)
       c.drop_kept(e.raw)
     end
   end
-  local back = places[c][tg]
-  if back and c.resume(tg) then s.bank, s.voice, s.voice_kept = back[1], back[2], back[3]
+  if sounds[tg][c] then put_sound(tg, sounds[tg][c])
   else
     s.bank, s.voice_kept = 1, nil
     M.voice_drop(tg)
@@ -321,30 +356,19 @@ function M.play_synth(tg, name)
   return true
 end
 
--- The TG settings that only other synths have, and that are the engine's (the DX7's cutoff,
--- overdrive, ...): { [core] = { { name, its default } } }
-local not_its_own = {}
-for _, c in ipairs(cores.list) do
-  not_its_own[c] = {}
-  for name in pairs(cores.several and M.params or {}) do
-    if perf.by_path[name] and not perf.schemas[c].by_path[name] then
-      table.insert(not_its_own[c], { name, perf.to_number(name, perf.by_path[name][3]) })
+-- As a performance is loaded: what was on the others is of the one before, their settings are at their
+-- defaults, and the voice comes next
+function M.load_synth(tg, name)
+  sounds[tg] = nil
+  local ok, why = cores.put(tg, cores.by[name] or cores.first)
+  local own = perf.schemas[cores.of(tg)].by_path
+  for path in pairs(tgs[tg]) do
+    local row = perf.by_path[path]
+    if row and not own[path] then
+      if M.params[path] then M.param(tg, path, perf.to_number(row, row[3])) else tgs[tg][path] = row[3] end
     end
   end
-end
-
--- As a performance is loaded: what was on the others is of the one before, and the voice comes next
-function M.load_synth(tg, name)
-  M.voice_drop(tg)
-  for _, c in ipairs(cores.list) do
-    places[c][tg] = nil
-    if c ~= cores.of(tg) then c.forget(tg) end
-  end
-  local was = cores.of(tg)
-  local ok, why = cores.put(tg, cores.by[name] or cores.first)
-  if cores.of(tg) ~= was then was.forget(tg) end
-  for _, x in ipairs(not_its_own[cores.of(tg)]) do M.param(tg, x[1], x[2]) end
-  M.voice_drop(tg)                      -- (nor is what that one had)
+  M.voice_drop(tg)                      -- (nor is what was there to be heard)
   return ok, why
 end
 
