@@ -372,6 +372,13 @@ static void Many ()
 	Check (Runs (Block ("home")), "joined, after 300 others, each reported twice");
 }
 
+static void Country ()
+{
+	s_Networks = {Home (6)};
+	s_nCountryFails = 3;
+	Check (Runs (Block ("home")), "joined, though the chip failed the first commands");
+}
+
 static void Fuzz (unsigned nSeed)
 {
 	srand (nSeed);
@@ -383,6 +390,7 @@ static void Fuzz (unsigned nSeed)
 static const struct { const char *pName; void (*pCase) (); } Cases[] =
 {
 	{"plain", Plain}, {"pmf", PMF}, {"pmf-optional", PMFOptional}, {"pmf-required", PMFRequired}, {"many", Many},
+	{"country", Country},
 };
 
 static bool Case (const char *pName, std::function<void ()> f)
