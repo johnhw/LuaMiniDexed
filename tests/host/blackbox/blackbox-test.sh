@@ -16,6 +16,6 @@ for h in $(sed -n 's/^#include <\(.*\)>.*/\1/p' "$SRC"/support/blackbox.{h,cpp} 
 done
 for page in 65536 4096; do
 	g++ -O1 -g -std=c++14 -Wall -fsanitize=address,undefined -DPAGE_SIZE=$page -I"$OUT/inc" -I"$HERE/../bootguard" \
-		-I"$SRC/support" -o "$OUT/blackbox-test" "$HERE/blackbox-test.cpp" "$SRC/support/blackbox.cpp"
+		-I"$SRC/support" -I"$SRC/core" -o "$OUT/blackbox-test" "$HERE/blackbox-test.cpp" "$SRC/support/blackbox.cpp"
 	ASAN_OPTIONS=detect_leaks=0 "$OUT/blackbox-test" || exit 1	# (Install is once a boot: its copy stays)
 done
