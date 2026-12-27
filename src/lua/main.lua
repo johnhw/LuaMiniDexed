@@ -46,7 +46,7 @@ local net = require "net"
 local hooks = require "hooks"
 local scripts = require "scripts"
 local fault = require "fault"
-local sched = require "sched"
+local sched = require("sched").own
 local tempo = require "tempo"
 local modmatrix = require "modmatrix"
 local live = require "live"
@@ -165,9 +165,9 @@ local function once_playing(step, cfg)
     hooks.off("performance.applied", applied)
     fault.call("boot " .. step[1], step[2], cfg)
   end
-  applied = function() sched.after(M[step.wait] or 0, go).keep = true end
+  applied = function() sched.after(M[step.wait] or 0, go) end
   hooks.on("performance.applied", applied, { owner = false })
-  sched.after(M[step.latest], go).keep = true
+  sched.after(M[step.latest], go)
 end
 
 -- The start-up sequence. C++ has read the settings (config.lua) and made
@@ -258,7 +258,7 @@ M.boot = {
     local function start()
       if native.md_usb_started() == 0 then
         native.md_usb_start()           -- after this tick
-        sched.after(1, start).keep = true
+        sched.after(1, start)
         return
       end
       if native.md_usb_started() < 0 then
@@ -334,7 +334,7 @@ M.boot = {
     if cfg.debug.profile then
       sched.every(1000, function()
         log("GetChunk: Maximum duration was %dus", native.md_audio_chunk_max(0))
-      end).keep = true
+      end)
     end
   end },
   -- the start-up performance, whole, before the main loop starts and takes
@@ -379,7 +379,6 @@ function M.leave_safe_boot()
       card.reboot()
     end
   end)
-  task.keep = true
 end
 
 -- C++ calls it once the boot has run CBootGuard::StableSeconds (60 s)

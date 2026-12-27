@@ -33,7 +33,7 @@ local ffi = require "ffi"
 local native = require "native"
 local fault = require "fault"
 local hooks = require "hooks"
-local sched = require "sched"
+local sched = require("sched").own
 local trace = require "trace"
 local log = require("util").logger("mdns")
 
@@ -280,7 +280,7 @@ local function open()
   if native.md_udp_join(socket, Group) == 0 then
     log.warn("cannot join the mDNS group: another host with this name is not seen")
   end
-  sched.every(M.PollMs, function() fault.call("mdns", M.poll) end).keep = true
+  sched.every(M.PollMs, function() fault.call("mdns", M.poll) end)
   return true
 end
 

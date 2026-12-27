@@ -51,7 +51,7 @@ end
 function lfs.replace(tmp, path) return os.rename(here(tmp), here(path)) end
 local task
 package.preload.sched = function()
-  return { every = function(_, fn) task = fn return {} end, now = function() return clock end }
+  return { own = { every = function(_, fn) task = fn return {} end, now = function() return clock end } }
 end
 package.preload.trace = function() return { write = function() end, enabled = function() return false end } end
 local quiet = {}

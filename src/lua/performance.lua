@@ -86,7 +86,7 @@ local cores = require "cores"
 
 local fault = require "fault"
 local S = require "synth"
-local sched = require "sched"
+local sched = require("sched").own
 local scriptdata = require "scriptdata"
 local scripts = require "scripts"
 local tempo = require "tempo"
@@ -1302,7 +1302,6 @@ function M.start(cfg)
     if path:sub(1, #perf.Dir + 1):lower() ~= perf.Dir:lower() .. "/" then return end
     if listing then listing:cancel() end
     listing = sched.after(M.ListWaitMs, function() listing = nil request("list", true) end)
-    listing.keep = true
   end, { name = "performance", owner = false })
 end
 

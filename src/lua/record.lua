@@ -76,7 +76,7 @@ local native = require "native"
 local card = require "card"
 local config = require "config"
 local hooks = require "hooks"
-local sched = require "sched"
+local sched = require("sched").own
 local fault = require "fault"
 local lfs = require "lfs"
 local util = require "util"
@@ -184,7 +184,7 @@ local function take_patch(turn)
   if turn ~= patch_turn then return end         -- (another has started)
   local performance = require "performance"
   if performance.loading() then
-    sched.after(20, take_patch, turn).keep = true
+    sched.after(20, take_patch, turn)
     return
   end
   local ok, text = pcall(performance.text)
@@ -397,7 +397,7 @@ local function make_midi(base)
   local function go()
     if making ~= co then return end             -- (done, or the save's end)
     coroutine.resume(co)
-    if coroutine.status(co) == "dead" then making = nil else sched.after(0, go).keep = true end
+    if coroutine.status(co) == "dead" then making = nil else sched.after(0, go) end
   end
   go()
 end
@@ -606,7 +606,7 @@ function M.boot(cfg)
   memory_key, waiting = nil, nil
   saved = true                  -- (nothing held, though a save may still run)
   M.configure(cfg)
-  sched.every(M.PollMs, function() fault.call("record", poll) end).keep = true
+  sched.every(M.PollMs, function() fault.call("record", poll) end)
 end
 
 config.on_change("record", M.configure)

@@ -93,7 +93,7 @@ local util = require "util"
 local actions = require "actions"
 local fault = require "fault"
 local net = require "net"
-local sched = require "sched"
+local sched = require("sched").own
 local targets = require "targets"
 local tempo = require "tempo"
 local config = require "config"
@@ -579,7 +579,7 @@ local function control(spec, msg)
   elseif spec.note then
     if msg.args.n == 0 then
       midi_in(0x90 + c, spec.note, spec.velocity or 100)
-      sched.after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end).keep = true
+      sched.after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end)
     elseif pressed(msg) then
       -- the velocity: a float's (0-1), an int's above 1 (an int 1
       -- or true: a button's press, the spec's velocity)

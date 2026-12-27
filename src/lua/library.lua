@@ -42,7 +42,7 @@ local fault = require "fault"
 local hooks = require "hooks"
 local lfs = require "lfs"
 local native = require "native"
-local sched = require "sched"
+local sched = require("sched").own
 local util = require "util"
 local zipfile = require "zipfile"
 local log = util.logger("library")
@@ -342,7 +342,6 @@ function M.new(source, play)
           tonumber(native.md_clock_us() - began) / 1e6)
       return false
     end)
-    task.keep = true                    -- (a System Reset does not stop it)
   end
 
   -- What came or went over FTP: read again when it is next opened

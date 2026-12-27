@@ -158,7 +158,7 @@ function M.recall()
 end
 
 function M.start(cfg)
-  local fault, sched = require "fault", require "sched"
+  local fault, sched = require "fault", require("sched").own
   if native.restarted then           -- (a reset forgot the problems, and this is still one)
     for pin, why in pairs(config.pins_bad) do
       fault.warn("wiring", ("%s is %s: it is not used until the next start"):format(header.name(pin), why))
@@ -179,7 +179,7 @@ function M.start(cfg)
     elseif window >= M.LineSeconds then
       window, errors_then = 0, errors
     end
-  end).keep = true
+  end)
 end
 
 config.on_change("controls.guard", function(cfg)

@@ -88,7 +88,7 @@ local native = require "native"
 local fault = require "fault"
 local trace = require "trace"
 local config = require "config"
-local sched = require "sched"           -- (its clock)
+local sched = require("sched").own           -- (its clock)
 local hooks = require "hooks"
 local i2c = require "i2c"
 -- Menu is required where used: it requires this module.
@@ -540,7 +540,6 @@ end
 config.on_change({ "display.type", "display.columns", "display.rows", "hd44780", "ssd1306", "st7789" }, function()
   if reopening then reopening:cancel() end
   reopening = sched.after(M.ReopenMs, reopen)
-  reopening.keep = true
 end)
 
 -- The display lost something it was sent: started again once it answers
@@ -551,6 +550,6 @@ sched.every(M.RetryMs, function()
     log("%s: started again (it had not taken all it was sent)", cfg.display.type)
     write_again()
   end
-end).keep = true
+end)
 
 return M

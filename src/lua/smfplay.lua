@@ -64,7 +64,7 @@
 
 local bit = require "bit"
 local midi = require "midi"
-local sched = require "sched"
+local sched = require("sched").own
 local hooks = require "hooks"
 local datafile = require "datafile"
 local record = require "record"
@@ -338,7 +338,6 @@ end
 -- What is to come. (Kept over a System Reset's reset of the scheduler, which may come half a second after
 -- it: midi.ResetGapMs. The panic itself has stopped what played then)
 local function wait_for(task)
-  task.keep = true
   st.task = task
 end
 

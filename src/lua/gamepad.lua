@@ -426,8 +426,7 @@ local task = nil
 function M.start(cfg)
   M.configure(cfg)
   if task then return end
-  task = sched.every(M.Interval, M.poll)
-  task.keep = true
+  task = sched.own.every(M.Interval, M.poll)
 end
 
 hooks.on_release("gamepad", function(owner) M.set_bindings(nil, owner) end)

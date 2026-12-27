@@ -66,7 +66,7 @@ end
 -- where used: they load after this module.)
 local waiting                   -- the task that waits
 local function when_saved(go)
-  local fault, sched = require "fault", require "sched"
+  local fault, sched = require "fault", require("sched").own
   local function look()
     local ok, what = fault.call("card", saving)
     return ok and what
@@ -87,7 +87,6 @@ local function when_saved(go)
     goodbye()
     go()
   end)
-  waiting.keep = true
 end
 
 function M.reboot_asked() when_saved(native.md_reboot) end

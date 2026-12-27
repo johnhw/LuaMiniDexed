@@ -26,7 +26,7 @@
 local ffi = require "ffi"
 local native = require "native"
 local fault = require "fault"
-local sched = require "sched"
+local sched = require("sched").own
 local hooks = require "hooks"
 local config = require "config"
 local card = require "card"
@@ -210,7 +210,7 @@ function M.start()
     end
   end
   seen = {}
-  sched.every(M.WatchMs, function() fault.call("blackbox", M.look) end).keep = true
+  sched.every(M.WatchMs, function() fault.call("blackbox", M.look) end)
   hooks.on("performance.applied", function()
     local at = performance.where()
     native.md_box_add("load", at.bank or 0, at.id or 0)

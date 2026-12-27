@@ -1689,7 +1689,7 @@ A broken script can't take the instrument down:
   setting (`sound.master_volume`) and the tuning to its settings (`tuning.scale`,
   `tuning.keymap`, `tuning.offset`: a tuning sent over MIDI or set by a script goes),
   cancels the scheduled tasks and curves (not
-  MiniDexed's own tasks, such as the CPU guard's: a task with `task.keep = true` stays),
+  MiniDexed's own tasks, such as the CPU guard's),
   and puts the scripts back as they were at boot: every script is unloaded, those in
   `SD:/lua/scripts/` are loaded again, then those the performance needs
   (`load_scripts`), which get its data again (`performance.load`). A script that sets a

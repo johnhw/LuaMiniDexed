@@ -32,7 +32,7 @@ local native = require "native"
 local net = require "net"
 local pckeyboard = require "pckeyboard"
 local pinguard = require "pinguard"
-local sched = require "sched"
+local sched = require("sched").own
 local screen = require "screen"
 local ui = require "ui"
 local util = require "util"
@@ -233,7 +233,7 @@ function env.keep(again)
   if reboot then
     log("restarting, to use it")
     reboot = "now"
-    sched.after(M.RebootMs, function() net.goodbye() native.md_reboot() end).keep = true
+    sched.after(M.RebootMs, function() net.goodbye() native.md_reboot() end)
   end
   return true
 end
@@ -508,7 +508,6 @@ function M.start(with)
   log("each part is tried with you now. Answer with y, n or d; \"pinsafe off\" ends it")
   begin()
   task = sched.every(M.TickMs, tick)
-  task.keep = true
   return true
 end
 

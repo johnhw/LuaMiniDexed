@@ -22,7 +22,7 @@ local fault = require "fault"
 local fx = require "fx"
 local native = require "native"
 local ownfile = require "ownfile"
-local sched = require "sched"
+local sched = require("sched").own
 local synth = require "synth"
 
 local M = {}
@@ -62,7 +62,6 @@ end
 local function changed()
   if saving then saving:cancel() end
   saving = sched.after(M.SaveMs, save)
-  saving.keep = true
   synth.parameter_changed()
 end
 

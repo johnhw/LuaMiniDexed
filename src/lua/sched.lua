@@ -9,8 +9,10 @@
 --   sched.release(name)        every task of a script (scripts.unload)
 --   sched.cancel_all()         every task
 --   sched.reset()              every task but those marked task.keep
---                              (System Reset does this: MiniDexed's own,
---                              the CPU guard's or the network's start, go on)
+--                              (System Reset does this)
+--   sched.own                  the same functions, but what after, every and at make goes
+--                              on through a System Reset: for MiniDexed's own work (the CPU
+--                              guard, the network's start): local sched = require("sched").own
 --   sched.list()               the pending tasks, soonest first
 --   sched.run()                runs the tasks due (main.tick)
 --   sched.run_task(runner, t, where, ...)  runs task t (sched's or
@@ -22,7 +24,8 @@
 --   sched.describe(t)          "owner:#seq", for messages
 --
 -- Each returns a task: { due = us, period = us or nil, owner, name }.
--- Setting task.keep = true keeps it through a System Reset.
+-- Setting task.keep = true keeps it through a System Reset, which a script's does not
+-- come through all the same: the script goes, and its tasks with it.
 -- Times are fractional milliseconds; the tasks run from the main loop
 -- (main.tick, after the input events), so a task runs up to one main-loop
 -- pass late (task.late: by how much, in us). A periodic task keeps to its
@@ -278,6 +281,15 @@ for _, name in ipairs { "now", "after", "every", "at", "cancel", "release",
   M[name] = function(...) return default[name](default, ...) end
 end
 M.describe = describe
+
+M.own = setmetatable({}, { __index = M })
+for _, name in ipairs { "after", "every", "at" } do
+  M.own[name] = function(...)
+    local t = default[name](default, ...)
+    t.keep = true
+    return t
+  end
+end
 
 hooks.on_release("sched", M.release, M.reset)   -- (no script's delayed note plays after a reset)
 

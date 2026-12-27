@@ -14,7 +14,7 @@
 --                            menu.lua), and E.find_text (what is typed in Text: menu/text.lua)
 
 local actions = require "actions"
-local sched = require "sched"
+local sched = require("sched").own
 local S = require "synth"
 
 local M = {}
@@ -217,7 +217,6 @@ function M.install(H, E)
         return false
       end
     end)
-    waiting.keep = true
   end
 
   -- What is typed in Text, looked for (menu/text.lua)
