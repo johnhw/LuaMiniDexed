@@ -139,6 +139,7 @@ inkernel_names() {
 inkernel_limit() {
 	case $1 in
 	perffile) echo 300 ;;	# saves 816 performances, their voices as voice tables: about 90 s in QEMU
+	record) echo 300 ;;	# 17 s of sound as it is played, which a busy computer took seven times as long for
 	*) echo 120 ;;
 	esac
 }
