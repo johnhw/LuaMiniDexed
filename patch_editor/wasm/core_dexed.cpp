@@ -12,7 +12,8 @@
 #include <emscripten/emscripten.h>
 
 using dexed::CToneGenerator;
-static CToneGenerator *TG (unsigned nTG)	{ return static_cast<CToneGenerator *> (s_pEngine->GetTG (nTG)); }
+// (0: the TG plays another synth, or is not there)
+static CToneGenerator *TG (unsigned nTG)	{ return static_cast<CToneGenerator *> (s_pEngine->GetTG (nTG, dexed::Info)); }
 
 extern "C" {
 

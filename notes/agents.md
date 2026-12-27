@@ -1,12 +1,16 @@
 # For agents working on this
 
-How work is done here, and what has gone wrong before. Everything in the traps happened, most of it
-more than once, in December 2026. It adds to the other notes and does not repeat them: the index
-([`README.md`](README.md)) says which to read for what you are changing.
+> **Read it** before your first edit, whatever you change; [`README.md`](README.md) then says which note is about your subject.
+> **State:** binding. Every trap here happened, most more than once, in December 2026.
+> **In short:** never push; keep the real Pi reachable (`tools/deploy.py try` only); one job, one clone, one kernel, each with its own tools; `tests/test.sh light` after every
+> commit, `medium` after a run of them or a merge, `full` for a tagged release alone; the Lua is inside the kernel, so build after an edit; stop only what you started; say what was not tested.
+
+**Parts:** [Before the first edit](#before-the-first-edit), [The rules](#the-rules), [The working loop](#the-working-loop),
+[Faults that keep coming back](#faults-that-keep-coming-back), [Traps](#traps), [Working with other agents](#working-with-other-agents), [Reporting](#reporting).
 
 ## Before the first edit
 
-1. Read `CLAUDE.md` if there is one, [`coding.md`](coding.md), and the index's row for your change.
+1. Read [`claude.md`](../claude.md), [`coding.md`](coding.md), and the index's row for your change.
 2. Find where the code runs. **Lua** ([`src/lua/`](../src/lua/)) decides; **C++** makes sound and drives hardware;
    a **synth core** (a folder in [`src/cores/`](../src/cores/)) is reached only through `require "cores"` and
    `CToneGenerator`. If a user might want to change it, it belongs in Lua.
@@ -25,8 +29,7 @@ more than once, in December 2026. It adds to the other notes and does not repeat
 - **A sound people have saved does not change.** Defaults, names and kinds in performance files are
   promises once released ([`coding.md`](coding.md#settings), Settings). A new behaviour is a new setting.
 - **Submodules change only by a diff** in [`src/patches/`](../src/patches/) (made by [`tools/patches.sh`](../tools/patches.sh)), or in a synth core's `patches/`, with its reason and its row in [`upstream_patches.md`](upstream_patches.md).
-- **The tests are in tranches, always in this order** ([`testing.md`](testing.md#the-tranches)): `tests/test.sh light` after every commit, `medium` when a run
-  of commits that belong together is done or a branch is merged, `full` and `endurance` for a tagged release only. Mend all that one finds before the next. While you work, only the tests of what you touch.
+- **The tests are in [tranches](testing.md#the-tranches), always in this order,** and all that one finds is mended before the next: light after every commit, medium after a run of them or a merge, the others for a tagged release only.
 - **Stop only what you started,** by its PID or task id.
 - When asked a question, answer it before changing anything. When told to stop, stop.
 
@@ -55,9 +58,6 @@ tests/test.sh medium                             # as the last of a run of commi
   first.
 - **A bug fixed** gets a test that failed before; a decision gets a line in the subject's note, in
   the same commit.
-- **In a note, a file of ours is a link** ([`README.md`](README.md#keeping-them-neat), Keeping them neat):
-  `tests/host/run.sh doclinks` finds broken ones.
-- **When the schema or settings change:** [`tools/generate.lua`](../tools/generate.lua).
 
 ## Faults that keep coming back
 
@@ -118,8 +118,7 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
   from before, is real.
 - **"Flaky" is a guess until shown.** Twice it was a real bug: a panic applied out of order, and a
   freeze behind fuzz runs that "did not reach quit". Run it ten times, alone, on both versions.
-- **One clone, one job.** The suite, ad-hoc QEMU, [`make-sd.sh`](../qemu/make-sd.sh), builds and syncs share `qemu/out`
-  and the objects. Edit nothing in a clone while its suite runs. Use another clone.
+- **One clone, one job.** The suite, ad-hoc QEMU, builds and syncs share `qemu/out` and the objects. Edit nothing in a clone while its suite runs.
 - **A test that passes only on a busy host proves as little** as one that fails there. One passed for its author, with eleven others building, and never on an idle computer.
 - **A pass says what was tested.** 69 of 69 host tests passed on the code in which the review and the hunt of 26 December 2026 then found 390 things to mend, eighteen of them halts or lost work.
 - **An old log looks like a new result.** `ALL PASSED` at the end of a log may be yesterday's. A
@@ -174,7 +173,7 @@ In December 2026 a kernel of another clone was tested, or installed, at least fi
 - **`sound.chunk_size` counts both channels:** 256 is 128 frames, 2.7 ms at 48 kHz. Timings came out
   at half their cost because of it.
 - **Compile for the others.** A Pi 5 lacks some I2C calls and a Pi 1 and 2 are 32-bit
-  (`std::min (int, long)`). Before a merge, build every model.
+  (`std::min (int, long)`). After a change to such code build every model before the merge (`tools/build-hw-all.sh "$PWD"`, 20 minutes): the tranches do it only for a release.
 - **Speed is measured, not reasoned.** Estimates here were out by a factor of two and more. The same
   code at another address differs by up to 2%, and a Pi drifts from day to day: compare in one
   session, with a duplicate as the noise. A field added in the middle of `Dexed` cost 0.5%: new

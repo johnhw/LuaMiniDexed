@@ -1,4 +1,4 @@
-/* The small widgets: the algorithm's diagram (js/core/algorithm.js), the
+/* The small widgets: the algorithm's diagram (js/core/dexed/algorithm.js), the
    patch selector (js/ui/patch.js) and the performance's (the header's
    select.pick). */
 
@@ -63,7 +63,13 @@
 #librarylist li[aria-selected="true"] { background: var(--slider-fill); }
 .tgbar button.lit { background: var(--slider-fill); font-weight: 700; }
 
-/* a TG that plays another synth than the editor's: its voice is not here to edit */
+/* The synth of a TG (js/editor.js), over its panel */
+.synthpick { display: flex; gap: 8px; align-items: center; font-weight: 700; border-radius: var(--radius); }
+.synthpick select.pick { min-width: 150px; font-weight: 700; }
+.synthnote { color: var(--ink-dim); }
+.synthnote:empty { display: none; }
+
+/* a TG that plays a synth that is not here: its voice is not here to edit */
 .tablabel.foreign .voice { font-style: italic; opacity: 0.75; }
 .foreignnote { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); }
 .tabwrap.foreign :is(.area-voice, .area-ops) { opacity: 0.35; }	/* (inert too: editor.js) */

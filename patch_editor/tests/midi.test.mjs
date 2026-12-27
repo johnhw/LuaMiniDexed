@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
-import { createCore } from '../site/js/core/core.js';
+import { createCores } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { createSound } from '../site/js/sound.js';
 import { play, readMidiFile } from '../site/js/midi.js';
@@ -101,15 +101,15 @@ test('the messages: notes, the performance controls, the channel modes; the rest
 const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
-const core = createCore(schema, M), D = core.voices;
-const F = perfFiles(schema, core, { tgs: 8 });
+const cores = createCores(schema, M), core = cores.first, D = core.voices;
+const F = perfFiles(schema, cores, { tgs: 8 });
 const demo = () => F.read(readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8'), 'performance').value;
 const controlId = name => { for (let i = 0; ; i++) if (M.UTF8ToString(M._ed_control_name(i)) === name) return i; };
 const paramId = name => { for (let id = 0; ; id++) if (M.UTF8ToString(M._ed_tg_param_name(id)) === name) return id; };
 
 function rig() {
 	const log = [];
-	const sound = createSound({ schema, core, engine: M, call: (...c) => log.push(c), tgs: 8 });
+	const sound = createSound({ schema, cores, engine: M, call: (...c) => log.push(c), tgs: 8 });
 	const edit = demo();
 	for (const tg of edit.tg) tg.channel = 'off';
 	Object.assign(edit.tg[0], { channel: 1 });

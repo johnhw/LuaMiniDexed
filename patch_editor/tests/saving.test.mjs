@@ -100,8 +100,8 @@ test('what was kept, damaged: put aside, and the rest used', () => {
 
 	const voice = { name: 'A', ops: [] }, tg = { pan: 5, voice_data: voice }, edit = { name: 'P', tg: [tg, tg] };
 	const good = { edit, kept: [{ label: 'A', value: voice }], perfs: [{ label: 'P', value: edit }], banks: [{ name: 'B', voices: [voice] }] };
-	assert.deepEqual(checked(good, 2), { ...good, damaged: false });
-	assert.deepEqual(checked(null, 2), { edit: undefined, kept: [], perfs: undefined, banks: [], damaged: false });
+	assert.deepEqual(checked(good, 2), { ...good, synths: {}, damaged: false });
+	assert.deepEqual(checked(null, 2), { edit: undefined, kept: [], perfs: undefined, banks: [], synths: {}, damaged: false });
 	assert.equal(checked({ edit }, 2).damaged, false);
 	for (const bad of [undefined, {}, { tg: [tg] }, { tg: [tg, null] }, { tg: [tg, { pan: 1 }] }]) {
 		const got = checked({ ...good, edit: bad }, 2);
@@ -109,5 +109,5 @@ test('what was kept, damaged: put aside, and the rest used', () => {
 	}
 	const some = checked({ ...good, kept: [null, ...good.kept, { label: 'x' }], banks: [{ name: 'x' }, { name: 'y', voices: [null] }], perfs: 5 }, 2);
 	assert.deepEqual([some.edit, some.kept, some.banks, some.perfs, some.damaged], [edit, good.kept, [], [], true]);
-	assert.equal(checked(good, 2, t => ({ ...t, pan: 6 })).edit.tg[1].pan, 6);
+	assert.equal(checked(good, 2, { readTG: t => ({ ...t, pan: 6 }) }).edit.tg[1].pan, 6);
 });

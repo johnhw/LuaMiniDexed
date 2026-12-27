@@ -5,8 +5,8 @@ package.path = Repo .. "/src/lua/?.lua"
 local bit, ffi = require "bit", require "ffi"
 local band, rshift, char = bit.band, bit.rshift, string.char
 
-local Own, Other = 192 + 168 * 0x100 + 1 * 0x10000 + 233 * 0x1000000, 192 + 168 * 0x100 + 1 * 0x10000 + 117 * 0x1000000
-local OwnBytes, OtherBytes = "\192\168\1\233", "\192\168\1\117"
+local Own, Other = 192 + 168 * 0x100 + 1 * 0x10000 + 100 * 0x1000000, 192 + 168 * 0x100 + 1 * 0x10000 + 101 * 0x1000000
+local OwnBytes, OtherBytes = "\192\168\1\100", "\192\168\1\101"
 
 -- The natives, the clock, and the timer mdns.lua starts
 local sent, waiting, now, poll, udp, running = {}, {}, 0, nil, true, 0

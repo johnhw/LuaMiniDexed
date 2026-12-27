@@ -2,7 +2,7 @@
 // for JavaScript over CSynthEngine (src/core/synthengine.h), the code the
 // Pi runs. Everything here only passes values through; what they mean is
 // the engine's (and the Lua API's, src/lua_support/luaapi.h, which these
-// follow). The synth core's own (the voice) is in core_dexed.cpp.
+// follow). What is the DX7's alone (its voice) is in core_dexed.cpp.
 //
 // TGs, operators and effects count from 0 here (JavaScript's arrays), not
 // from 1 as in Lua. One thread: the AudioWorklet calls ed_render and takes
@@ -149,6 +149,51 @@ EMSCRIPTEN_KEEPALIVE
 void ed_master_volume (float fVolume)
 {
 	s_pEngine->SetMasterVolume (fVolume);
+}
+
+// The synth cores (cores/api.md): their names, in the engine's order (0 past the last), and which one a TG plays: 1 if
+// it does now. A TG's voice is given again after a change
+
+EMSCRIPTEN_KEEPALIVE
+const char *ed_core_name (unsigned nCore)
+{
+	const TCoreInfo *pInfo = CSynthEngine::GetCoreInfo (nCore);
+	return pInfo ? pInfo->pName : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE int ed_tg_core (unsigned nTG, unsigned nCore) { return s_pEngine->SetCore (nTG, nCore); }
+
+// A core's parameters by number (the voice's, and its own of a TG): their names, 0 past the last; and a TG's: all of
+// them, as many as its core has, or one
+
+EMSCRIPTEN_KEEPALIVE
+const char *ed_core_param_name (unsigned nCore, unsigned nParam)
+{
+	const TCoreInfo *pInfo = CSynthEngine::GetCoreInfo (nCore);
+	return pInfo ? pInfo->GetParamName (nParam) : 0;
+}
+
+EMSCRIPTEN_KEEPALIVE
+int ed_voice_params (unsigned nTG, const float *pValues, unsigned nCount)
+{
+	CTG *pTG = s_pEngine->GetTG (nTG);
+	if (pTG == 0 || pTG->GetInfo ()->nVoiceParams != nCount) return 0;
+	pTG->LoadVoiceParams (pValues);
+	return 1;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void ed_voice_param (unsigned nTG, unsigned nParam, float fValue)
+{
+	CTG *pTG = s_pEngine->GetTG (nTG);
+	if (pTG && nParam < pTG->GetInfo ()->nVoiceParams) pTG->SetVoiceParam (nParam, fValue);
+}
+
+EMSCRIPTEN_KEEPALIVE
+float ed_voice_param_get (unsigned nTG, unsigned nParam)
+{
+	CTG *pTG = s_pEngine->GetTG (nTG);
+	return pTG && nParam < pTG->GetInfo ()->nVoiceParams ? pTG->GetVoiceParam (nParam) : 0.0f;
 }
 
 // A curve's value at fTime (curves.cpp, as md_curve_eval: what

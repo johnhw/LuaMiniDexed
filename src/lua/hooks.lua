@@ -211,7 +211,7 @@ M.Builtin = {
   { "net.down", "tell", "",
     "the network went down" },
   { "system.stable", "tell", "",
-    "the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot)" },
+    "the boot has run 60 s without a halt or Lua failing (power cuts before it are forgotten; crashes only after ten minutes)" },
   { "screen.layout", "tell", "panes",
     "the HDMI screen was laid out and its frames drawn; draw what you keep on its background" },
   { "screen.reset", "tell", "",

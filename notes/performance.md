@@ -1,7 +1,14 @@
 # Performance
 
-What the synth costs on a Pi 4, the rule new features keep to, and what was learnt making it
-fast. The HDMI screen's costs are in [`hdmi.md`](hdmi.md), recording's in [`recording.md`](recording.md).
+> **Read it** before you change a loop over samples, the DX7's engine, the way of a note, the main loop's work or the boot; and to look up what something costs. The HDMI screen's costs are in [`hdmi.md`](hdmi.md), recording's in [`recording.md`](recording.md), the cores' in [`engines.md`](engines.md).
+> **State:** every measurement, on a Pi 4 where nothing else is said; a row more at each release.
+> **In short:** the DX7 must stay as fast as at lua-1.5, and what a TG does not use costs it nothing (5% at most). Measure, don't reckon: before and after, by turns, in one session. `synthbench`'s hash (`350aa0e4`) says whether the sound is still the same.
+
+**Parts:** [The rule (the user's, 22 December 2026)](#the-rule-the-users-22-december-2026), [The tools](#the-tools),
+[The cost of a note, release by release](#the-cost-of-a-note-release-by-release), [How much fits](#how-much-fits), [Latency, boot and memory](#latency-boot-and-memory),
+[The boot](#the-boot), [The card in RAM](#the-card-in-ram), [The loops over samples (25 December 2026)](#the-loops-over-samples-25-december-2026),
+[Effects that can be moved (27 December 2026)](#effects-that-can-be-moved-27-december-2026), [What made it fast](#what-made-it-fast),
+[The quick path (24 December 2026)](#the-quick-path-24-december-2026).
 
 ## The rule (the user's, 22 December 2026)
 

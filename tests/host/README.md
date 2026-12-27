@@ -1,12 +1,12 @@
 # The host tests
 
 What can be checked on a computer, with no kernel and no emulator: the sound measured, the drivers against a simulated device, the
-Lua modules with their natives stubbed, the tools, and whether the documents are current. They take minutes, one alone seconds.
+Lua modules with their natives stubbed, the tools, and whether the documents are current. They take minutes, one alone seconds; `tests/test.sh` runs them, the longer ones in the medium tranche.
 **[`tests/README.md`](../README.md#host-tests) lists them,** with what each checks.
 
 ```
 tests/host/run.sh                 # all
-tests/host/run.sh waves schema    # these
+tests/host/run.sh waves eq        # these
 ```
 
 ## How the folder works

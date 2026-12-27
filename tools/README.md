@@ -63,7 +63,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | [`corecode.sh`](corecode.sh) | the synth cores' C and C++: a scavenged `engine/` stands alone, and no two cores in a kernel define the same thing; `run-core.sh` and the host test `corecode` run it |
 | [`new-core.sh`](new-core.sh) | a new synth core, a copy of the square with its own names |
 | [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
-| [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua) | the patch editor's schema, and its tests' vectors |
+| [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua), [`editor-core-vectors.lua`](editor-core-vectors.lua) | the patch editor's schema and its synths' descriptions, and its tests' vectors |
 | [`blend-scale.py`](blend-scale.py) | the blend waves' scale table |
 | [`md2html.py`](md2html.py) | the patch editor's Help tab, from [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`gpio-pinmap.py`](gpio-pinmap.py) | the README's pin map |

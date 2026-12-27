@@ -1,0 +1,68 @@
+circle-usb-factory: the application may make a USB function's driver itself
+
+`CUSBDeviceFactory::SetUserFactory`: the application's function is asked first, by a device's or an interface's name, and
+may make a driver of its own. As Circle's `develop` has it since 10 November 2026 (774ef775): this diff goes with the
+Circle after Step 51.1.1.
+
+Why: sound to a USB audio interface has a driver of ours (src/audio/usbsound.h), in place of Circle's.
+
+diff --git a/include/circle/usb/usbdevicefactory.h b/include/circle/usb/usbdevicefactory.h
+index e9cfe06382..3376e830e4 100644
+--- a/include/circle/usb/usbdevicefactory.h
++++ b/include/circle/usb/usbdevicefactory.h
+@@ -49,6 +49,16 @@ private:
+ 	static boolean FindDeviceID (CString *pName, const TUSBDeviceID *pIDTable);
+ 
+ 	static boolean (*s_pWanted) (const char *pName);	// MiniDexed
++
++public:
++	// allow creating of user devices
++	typedef CUSBFunction *TUserFactory (CUSBFunction *pParent, CString *pName);
++
++	/// \param pUserFactory User factory function (0 to disable)
++	static void SetUserFactory (TUserFactory *pUserFactory);
++
++private:
++	static TUserFactory *s_pUserFactory;
+ };
+ 
+ #endif
+diff --git a/lib/usb/usbdevicefactory.cpp b/lib/usb/usbdevicefactory.cpp
+index 7484a620fa..c1d3d08427 100644
+--- a/lib/usb/usbdevicefactory.cpp
++++ b/lib/usb/usbdevicefactory.cpp
+@@ -58,6 +58,8 @@
+ 
+ boolean (*CUSBDeviceFactory::s_pWanted) (const char *pName) = 0;	// MiniDexed
+ 
++CUSBDeviceFactory::TUserFactory *CUSBDeviceFactory::s_pUserFactory = 0;
++
+ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pName)
+ {
+ 	assert (pParent != 0);
+@@ -84,8 +86,14 @@ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pNam
+ 
+ 	CUSBFunction *pResult = 0;
+ 
+-	if (   pName->Compare ("int9-0-0") == 0
+-	    || pName->Compare ("int9-0-2") == 0)
++	if (   s_pUserFactory != 0
++	    && (pResult = (*s_pUserFactory) (pParent, pName)) != 0)
++	{
++		CLogger::Get ()->Write ("ufactory", LogDebug, "User device created for %s",
++					(const char *) *pName);
++	}
++	else if (   pName->Compare ("int9-0-0") == 0
++		 || pName->Compare ("int9-0-2") == 0)
+ 	{
+ 		pResult = new CUSBStandardHub (pParent);
+ 	}
+@@ -415,3 +423,8 @@ boolean CUSBDeviceFactory::FindDeviceID (CString *pName, const TUSBDeviceID *pID
+ 
+ 	return FALSE;
+ }
++
++void CUSBDeviceFactory::SetUserFactory (TUserFactory *pUserFactory)
++{
++	s_pUserFactory = pUserFactory;
++}

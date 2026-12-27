@@ -44,7 +44,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 
 | Part | Script | Checks |
 |---|---|---|
-| Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the engine's patches, the tools and the schemas on the host: the table below |
+| Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the synth cores, the drivers, the tools and the documents on the host: the table below |
 | The host kernel | `tests/run-all.sh --host` | the in-kernel tests and most suites (the next rows) on this computer: [`hostkernel/`](hostkernel/README.md) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each says PASS or FAIL; some have data frozen as well |
 | A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | in the full tranche, not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do ([`tests/lua/core.lua`](lua/core.lua)) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then [`run-remote.sh`](run-remote.sh) ([`src/cores/README.md`](../src/cores/README.md)). With several names (`SYNTH_CORE="dexed pad sid"`) the first, and then all together, a synth for each TG ([`tests/lua/synths.lua`](lua/synths.lua)) |
@@ -59,7 +59,7 @@ A fuzz is random and slow, and may change the card: run [`qemu/make-sd.sh`](../q
 ### Host tests
 
 [`tests/host/run.sh`](host/run.sh) runs each of them (NAME: its folder or file), with a
-line per test and a summary. A test that cannot run here (the Synth_Dexed
+line per test and a summary. A test that cannot run here (a
 submodule not checked out) exits with 77 and is counted as skipped. The
 tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/luajit.sh)
 (`$LUAJIT`, else the one the build makes in `src/luajit-host/`).
@@ -69,7 +69,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `reverb` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost; the plate as long, loud and bright at 88.2 to 192 kHz; Dattorro's size moved with no click |
 | `dsp` | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)): the plain ones against what they should give, at any length and place, and the mixer's pan. Those by hand for a 64-bit Pi: the in-kernel test `dsp` |
 | `delay`, `chorus`, `eq`, `stereo`, `compressor` | the effects' measured responses, stability, cost; the master compressor against a TG's |
-| `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the patched Synth_Dexed: the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase (on each engine), the pitch bend's steps and portamento's modes, its glides in mono |
+| `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the DX7's engine ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md)): the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase (on each engine), the pitch bend's steps and portamento's modes, its glides in mono |
 | `voiceedit` | a voice edited while its notes sound: envelopes of six kinds go on as they were through edits that do not concern them, a level acts at once, a glide goes on |
 | `arena` | the memory for large blocks ([`src/support/arena.h`](../src/support/arena.h)): a million blocks taken and given back against a map of the memory; its list written over: nothing is given then |
 | `cores` | the seam between the host and the synth cores ([`src/cores/README.md`](../src/cores/README.md)): the host names nothing of a core's, each core has the files and gives the functions the host uses, and its description's names are its C++'s; the core `square`'s pitch, envelope, pedals, mono; and, with the other cores' own tests ([`everycore.h`](host/cores/everycore.h)), which notes are given up when there may be fewer, that nothing clicks, and that tunings, the bend, detune, a note's own pitch and glides are right to 5 cents, and what the pedals, mono, a note's own gain and pressure and the four controllers do |
@@ -96,6 +96,8 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `endurance` | the verdict of [`tests/hw/endurance.py`](hw/endurance.py), with no Pi: only a whole run with everything counted passes; what was not seen makes it "incomplete" |
 | `encoder` | the rotary encoders ([`src/core/encoder.cpp`](../src/core/encoder.cpp)) with Circle's own GPIO interrupt code, on pins whose contacts bounce: each detent of 3000, either way, slow and fast, is one step the right way, at each resolution; it fails with the interrupts acknowledged as Circle does it, after the pins are read; a signal without a pause on a pin as the knob is set up |
 | `xhci` | [`circle-usb-errors.diff`](../src/patches/circle-usb-errors.diff)'s part for a Pi 4 and 5, whose USB controller QEMU does not have: Circle's endpoint, ring and command code against a controller made up from the xHCI specification (rings, an endpoint's states, data toggles), under the sanitizers: after an error, a transfer or a command that hangs, the next ones work, nothing is lost by the toggle, no request is left behind. And Circle's whole USB stack (`plug-test.cpp`) with devices that can be pulled out, knocked, fail or hang at each transfer in turn: a MIDI keyboard, a PC keyboard, a pad, a drive that another task uses, hubs, a network adapter: found again, nothing left behind, no halt; thousands of plug cycles at random; 1600 devices with a few bytes of their descriptors wrong; the longest the main loop waits |
+| `usbaudio` | sound to a USB audio interface ([`src/audio/usbsound.cpp`](../src/audio/usbsound.cpp)): our driver through Circle's whole USB stack on `xhci`'s made-up controller, to made-up interfaces with real ones' [descriptors](host/usbaudio/devices/): the setting, rate and volume chosen, every frame once and in order, its MIDI; each transfer failing or the plug pulled in turn, bytes changed, feedback that lies ([`notes/usb-audio.md`](../notes/usb-audio.md#what-was-tested-and-how)) |
+| `usbaudio-long` | the same for longer: an hour of sound counted at four rates, for adaptive, synchronous and asynchronous interfaces on slow and fast USB; 10,000 damaged descriptors |
 | `gadget` | the Pi as a USB MIDI device (`usb.gadget`; [`circle-usb-gadget.diff`](../src/patches/circle-usb-gadget.diff)), which QEMU cannot be: Circle's gadget code against a made-up controller and a computer that resets the bus, configures it again, plays early, sleeps and does not read: a note goes both ways after each |
 | `spi5` | a Pi 5's SPI ([`circle-spi-rp1.diff`](../src/patches/circle-spi-rp1.diff)) on a made-up controller: long writes while other tasks take the CPU, a transfer's own clock and mode |
 | `tgqueue` | a TG's event queue keeps room for what ends sound: key ups, notes off, panic, a pedal let go, behind a flood of controls; its lock on Dexed's setters, from two threads; what each pedal holds, and that a panic, notes off, mono and a voice load do not click; a new volume is there in 5 ms; a panic leaves no gain reduction |
@@ -123,7 +125,8 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `hooks` | every hook point that a module runs is in `hooks.Builtin`, which the table in [`docs/using_lua.md`](../docs/using_lua.md) is made of |
 | `submodules` | the circle-stdlib that git records (and GitHub shows) is the one that [`tools/submod.sh`](../tools/submod.sh) checks out |
 | `sysex` | the script and performance SysEx's command numbers and statuses in [`tools/lua-sysex.py`](../tools/lua-sysex.py) are [`scripts.lua`](../src/lua/scripts.lua)'s (by the patch editor's schema, which `generated` checks) |
-| `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), these host tests; and that each folder has a `README.md` which names the files it answers for |
+| `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), each with its summary at the top, these host tests; and that each folder has a `README.md` which names the files it answers for |
+| `docsamples` | the examples in the documentation ([`docs/`](../docs/), the top-level README): each piece of Lua parses, and each that sets settings is taken by [`config.lua`](../src/lua/config.lua) without a word; and every item of the menus is in [`docs/configuring.md`](../docs/configuring.md#the-menus) |
 | `doclinks` | each relative link in the Markdown files leads to a file or folder in the repository, and to a heading that is there; so do the paths in the notes' diagrams |
 | `deploy` | [`tools/deploy.py`](../tools/deploy.py) against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then; a kernel on trial (`try`) on a made-up Pi: one that comes up, one that hangs, a copy that is not whole, a reboot that is not taken; `lua-sync` |
 | `release` | what a release's zips have beside the card ([`tools/stage-extras.sh`](../tools/stage-extras.sh)): every tool that the docs tell users to run is there, and starts |
@@ -146,7 +149,7 @@ passes its time limit. A fuzz's report ends with `NAME: verdict PASS` or `FAIL (
 the watchdog stopping Lua.
 
 The folders: [`host/`](host/README.md), [`lua/`](lua/README.md) (the in-kernel tests), [`hw/`](hw/README.md) (a real Pi),
-[`simusers/`](simusers/) (made-up users for the walkthrough, a help and no test: [`notes/simulated-users.md`](../notes/simulated-users.md)),
+[`simusers/`](simusers/) (made-up users for the walkthrough, 200 of them in the full tranche: [`notes/simulated-users.md`](../notes/simulated-users.md)),
 [`expected/`](expected/README.md), [`cmd/`](cmd/) (the console commands that the suites send) and [`data/`](data/) (the tests' start-up
 performance, and the last ini files of the C++ version). The `gen-*-tests.py` make test cases for the card.
 

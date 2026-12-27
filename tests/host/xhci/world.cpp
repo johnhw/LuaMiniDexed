@@ -13,6 +13,8 @@ int g_nRequests = 0;
 u64 g_nMoment = 0;
 std::function<void (u64)> g_AtMoment;
 std::function<int (TDevice *)> g_Fault;
+bool g_bIsochronous = false;
+std::function<void (void)> g_OtherCore;
 
 static TDevice *s_pRoot[XHCI_CONFIG_MAX_PORTS];
 
@@ -342,6 +344,8 @@ struct THostEndpoint
 	bool bDoorbell = false, bHangs = false, bNew = true;
 	u64 Next = 0;			// when it is looked at again
 	unsigned nInterval = 0;		// us, 0: bulk or control
+	bool bIsochronous = false;
+	int nMissed = 0;		// packets passed over still
 };
 struct TSlot { bool bUsed = false; TDevice *pDevice = 0; TXHCIDeviceContext *pContext = 0; THostEndpoint EP[32]; };
 
@@ -475,6 +479,8 @@ static int Command (TXHCITRB *p, unsigned &nSlot)
 			SetDequeue (S.EP[i], C.TRDequeuePointer);
 			S.EP[i].nMaxPacket = C.MaxPacketSize;
 			S.EP[i].nInterval = (C.EPType & 3) == 2 ? 0 : 125 << C.Interval;
+			S.EP[i].bIsochronous = (C.EPType & 3) == 1;
+			if (S.EP[i].bIsochronous && C.CErr != 0) assertion_failed ("an isochronous endpoint has an error count", "world.cpp", 0);
 			S.pContext->Endpoint[i - 1] = C;
 			SetState (S, i, EPRunning);
 		}
@@ -518,11 +524,69 @@ static void RunCommands (void)
 	Event (XHCI_TO_DMA (p), nCode, 0, XHCI_TRB_TYPE_EVENT_CMD_COMPLETION, nSlot);
 }
 
+// A packet each interval (4.10.3): nobody answers one that goes out; an error is an event of its own and halts
+// nothing; one with no request waiting is an underrun, and the endpoint sleeps until its doorbell rings
+static void RunIsochronous (unsigned nSlot, int nEP)
+{
+	TSlot &S = s_Slot[nSlot];
+	THostEndpoint &E = S.EP[nEP];
+	const bool bIn = nEP & 1;
+	auto Done = [&] (u64 nTRB, int nCode, u32 nLeft) { Event (nTRB, nCode, nLeft, XHCI_TRB_TYPE_EVENT_TRANSFER, nSlot, nEP); };
+	if ((E.pDequeue->Control & 1) != E.nCycle)
+	{
+		E.bDoorbell = false;
+		Done (0, bIn ? 15 : 14, 0);
+		return;
+	}
+	Moment ();
+	if (!S.bUsed || E.nState != EPRunning) return;
+
+	TXHCITRB *p = E.pDequeue;
+	const int nSize = p->Status & 0x1FFFF;
+	const bool bTell = p->Control & 0x20;
+	if (Type (p) != XHCI_TRB_TYPE_ISOCH || !(p->Control >> 31)) assertion_failed ("not an isochronous packet, as soon as possible", "world.cpp", 0);
+	if (p->Status >> 17 & 31) assertion_failed ("a TD size for a TD of one TRB", "world.cpp", 0);
+	if (nSize > E.nMaxPacket) assertion_failed ("a packet larger than its endpoint's", "world.cpp", 0);
+	if ((p->Parameter ^ (p->Parameter + nSize - 1)) & ~0xFFFFul) assertion_failed ("a TRB's buffer lies across 64 KB", "world.cpp", 0);
+
+	TDevice *d = S.pDevice;
+	const bool bThere = d && d->nSlot == (int) nSlot && d->Attached ();
+	g_bIsochronous = true;
+	const int nFault = g_Fault && bThere ? g_Fault (d) : 0;
+	g_bIsochronous = false;
+	if (nFault == Hang) { E.bHangs = true; return; }
+	Advance (E.pDequeue, E.nCycle);
+	E.Next += E.nInterval;
+	if (E.nMissed > 0) { E.nMissed--; return; }
+	if (nFault == Missed) { E.nMissed = 2; Done (XHCI_TO_DMA (p), 23, nSize); return; }
+	if (nFault) { Done (XHCI_TO_DMA (p), nFault == Babble && bIn ? 3 : 4, nSize); return; }
+
+	int nResult = bIn ? (int) NAK : nSize;
+	if (bThere && d->nConfiguration)
+	{
+		auto Found = d->Endpoint.find (nEP >> 1 | (bIn ? 0x80 : 0));
+		if (Found != d->Endpoint.end ())
+		{
+			static u8 Buffer[2048];
+			nResult = Found->second.Transfer (bIn ? Buffer : (u8 *) p->Parameter, nSize);
+			if (bIn && nResult > 0) memcpy ((void *) p->Parameter, Buffer, std::min (nResult, nSize));
+		}
+	}
+	if (nResult < 0) { Done (XHCI_TO_DMA (p), 4, nSize); return; }
+	if (nResult > nSize) { Done (XHCI_TO_DMA (p), 3, 0); return; }
+	if (bTell) Done (XHCI_TO_DMA (p), nResult < nSize ? 13 : 1, nSize - nResult);
+}
+
 static void RunEndpoint (unsigned nSlot, int nEP)
 {
 	TSlot &S = s_Slot[nSlot];
 	THostEndpoint &E = S.EP[nEP];
 	if (E.nState != EPRunning || !E.bDoorbell || E.bHangs || g_Now < E.Next) return;
+	if (E.bIsochronous)
+	{
+		while (E.nState == EPRunning && E.bDoorbell && !E.bHangs && g_Now >= E.Next) RunIsochronous (nSlot, nEP);
+		return;
+	}
 	if ((E.pDequeue->Control & 1) != E.nCycle) { E.bDoorbell = false; return; }
 	if (E.bNew)
 	{
@@ -619,8 +683,9 @@ static void RunEndpoint (unsigned nSlot, int nEP)
 
 void Step (unsigned nUs)
 {
-	static bool bIn = false;
+	static bool bIn = false, bOther = false;
 	g_Now += nUs;
+	if (g_OtherCore && !bOther) { bOther = true; g_OtherCore (); bOther = false; }
 	if (bIn) return;
 	bIn = true;
 	if (!(s_nStatus & XHCI_REG_OP_USBSTS_HCH))
@@ -639,7 +704,10 @@ void Step (unsigned nUs)
 		RunCommands ();
 		for (unsigned i = 1; i <= XHCI_CONFIG_MAX_SLOTS; i++)
 		{
-			for (int nEP = 1; s_Slot[i].bUsed && nEP < 32; nEP++) RunEndpoint (i, nEP);
+			for (int nEP = 1; s_Slot[i].bUsed && nEP < 32; nEP++)
+			{
+				if (s_Slot[i].EP[nEP].bDoorbell && g_Now >= s_Slot[i].EP[nEP].Next) RunEndpoint (i, nEP);
+			}
 		}
 	}
 	bIn = false;
@@ -742,8 +810,8 @@ void CXHCIMMIOSpace::db_write32 (unsigned nSlot, u32 nTarget)
 	if (nSlot == 0) { s_bCommandDoorbell = true; s_CommandAt = g_Now + 5; return; }
 	THostEndpoint &E = s_Slot[nSlot].EP[nTarget];
 	if (E.nState == EPStopped) SetState (s_Slot[nSlot], nTarget, EPRunning);
+	if (!E.bIsochronous || !E.bDoorbell) E.Next = std::max (E.Next, g_Now + 5);
 	E.bDoorbell = true;
-	E.Next = std::max (E.Next, g_Now + 5);
 }
 
 u32 CXHCIMMIOSpace::pt_read32 (unsigned nPort, u32) { return s_nPortSC[nPort]; }

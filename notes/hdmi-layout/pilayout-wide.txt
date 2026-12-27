@@ -1,7 +1,7 @@
 ├─────Audio─────────────────├───────────OSC─────────────────────────────────────────────────────────────────────────────Stats───────────────────────├──────────Network────────────
 │                           │ Path            Values      │                                                          │                              │
 │  123456789ABCDEF MIDI     │ /tg/volume/1    99          │                                                          │TG 32 Poly 32 bbins           ┤ Wifi Spoon Bobbins
-│  ■  ■ ■          Channels │ /tg/volume/1    100         │                    LuaMiniDexed                          │Voices    123 1.233           │ IP   192.168.1.233
+│  ■  ■ ■          Channels │ /tg/volume/1    100         │                    LuaMiniDexed                          │Voices    123 1.233           │ IP   192.168.1.100
 │                           │                             │                                                          │CPU       65%                 │ Telnet
 │  USB■ UART  KBD  Inputs   │                             │                    FM Synthesis                          │Temp      68C                 │ FTP
 │                           │                             │                                                          │SR      48KHz                 │ OSC    ■  ■

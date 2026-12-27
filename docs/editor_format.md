@@ -85,6 +85,10 @@ Voice item goes on from there.
 - `tx81z` with `"mode": "dx7"`, or no `tx81z` at all, is the DX7's own
   frequency. A `tx81z` with no `mode` is `"ratio"`.
 
+A TG that plays [another synth](configuring.md#other-synths) says so in `synth`, and has its voice in `core`, under the
+synth's name, as in a performance file: `{ "synth": "square", "core": { "square": { "voice_data": { "name": "Pluck", "decay": 45 } } } }`.
+What the voice leaves out has that synth's default.
+
 In JSON every key is text. A whole number (`"3"`, `"0"`, `"-1"`) is one again as MiniDexed reads
 it; a script that keeps other numbers as keys gets them back as text, and text that is a number as
 a number.

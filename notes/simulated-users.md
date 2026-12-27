@@ -1,12 +1,13 @@
 # Simulated users
 
-How to try something that people work with, a menu, a set-up, a question and its answers, on thousands of made-up people
-before a real one meets it. It was done for the walkthrough of new hardware ([`docs/wiring.md`](../docs/wiring.md#let-it-try-each-part-with-you), December 2026), and found in a
-day what reading, unit tests and QEMU had not. This is how, for the next such thing.
+> **Read it** before you try a menu, a set-up or a dialogue on made-up people, or change the walkthrough of new hardware ([`docs/wiring.md`](../docs/wiring.md#let-it-try-each-part-with-you)), for which it was done.
+> **State:** a method, and a rig that is kept: [`tests/simusers/`](../tests/simusers/).
+> **In short:** the real code, a made-up world with its own truth, a user who sees only what a person sees, a clock of its own and a seed. Begin with the careful user in a right world. Judge by whether everything works *at the next start*, not by what the screen said.
+> Half of the first failures are the simulator's. It does not see or hear: a person still must.
 
-The rig for the walkthrough is kept, in [`tests/simusers/`](../tests/simusers/): `tests/simusers/run.sh 40` plays 40 users in
-half a minute, `-k lcd` those of one kind, `-v SEED` one of them again with its log. It is a help for whoever works on the walkthrough, not
-part of any suite, and a start for another rig: its world, clock, hands and sums can be taken as they are. It replaces natives and modules by
+It found in a day what reading, unit tests and QEMU had not. The rig: `tests/simusers/run.sh 40` plays 40 users in
+half a minute, `-k lcd` those of one kind, `-v SEED` one of them again with its log. The full tranche plays 200 before a release. It is
+a start for another rig, too: its world, clock, hands and sums can be taken as they are. It replaces natives and modules by
 hand, so a new native that the code calls has to be added there (`no native md_...`).
 
 ## What it is
@@ -77,14 +78,8 @@ Some 5,000 users, in a day's work:
 
 All but the first are about people, and none was in a test beforehand: whoever writes the test knows what is meant.
 
-| Everything works at the next start | The first batch over several starts | The last, in a harder world |
-|---|---|---|
-| confused | 11 of 19 | 72 of 78 |
-| chaotic | 15 of 24 | 66 of 75 |
-| careful | 53 of 55 | 161 of 166 |
-
-Of the 20 left in the last batch, 7 had a locked card, and 9 had moved a wire after it was tested, or said yes to what did not work. The other
-four are chaotic ones who did the same in ways the count does not see. No careful, mild, leaving or confused user is among those four.
+Everything worked at the next start for 11 of 19 confused users in the first batch, and for 72 of 78 in the last, in a harder world; for 53 of 55 careful ones, and then 161 of 166.
+Of the 20 that were left, 16 had a locked card, had moved a wire after it was tested, or said yes to what did not work.
 
 ## Traps
 

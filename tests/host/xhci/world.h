@@ -15,7 +15,8 @@
 typedef std::vector<u8> TBytes;
 
 // What an endpoint's or a control request's handler gives beside a length
-enum { NAK = -1, Stall = -2, Error = -3, Babble = -4, Hang = -5 };
+// (Missed: isochronous: the controller had no time for this packet and the next two, and says so once)
+enum { NAK = -1, Stall = -2, Error = -3, Babble = -4, Hang = -5, Missed = -6 };
 
 struct TDevice
 {
@@ -23,7 +24,7 @@ struct TDevice
 	TBytes DeviceDesc, ConfigDesc, HubDesc;
 	std::map<int, std::string> Strings;
 
-	// By endpoint address: a transfer of up to n bytes, to p (IN) or from it
+	// By endpoint address: a transfer of up to n bytes, to p (IN) or from it; isochronous: a packet
 	struct TEndpoint { std::function<int (u8 *p, int n)> Transfer; bool bHalted = false; int nToggle = 0; };
 	std::map<int, TEndpoint> Endpoint;
 	// Before what every device answers; NAK: not one of its own
@@ -55,10 +56,13 @@ extern u64 g_nMoment;
 extern std::function<void (u64)> g_AtMoment;
 // Asked for each transaction and Address Device: 0, or what goes wrong
 extern std::function<int (TDevice *)> g_Fault;
+extern bool g_bIsochronous;			// (it is one of those that is asked for)
 // A second task, which gets its turn at each Yield of the first (and the other way round)
 void SetTask (void (*pTask) (void));
 // From now on blocks of 512 bytes and more lie across a 64 KB boundary
 extern bool g_bAcross64K;
 
 void Step (unsigned nUs);
+// Another core's part, at each step of the time, whatever this one does
+extern std::function<void (void)> g_OtherCore;
 unsigned SlotsUsed (void);

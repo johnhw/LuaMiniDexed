@@ -19,9 +19,9 @@ There is no framework and no build step for the pages: edit a file and reload.
 |---|---|
 | [`index.html`](site/index.html), [`editor.js`](site/js/editor.js) | the editor's page |
 | [`live.html`](site/live.html), [`live.js`](site/js/live.js), [`matrix.js`](site/js/matrix.js) | the live page, made of what the synth says it has; its modulation |
-| [`js/core/`](site/js/core/) | what is the DX7's, reached only through [`core.js`](site/js/core/core.js): [`dx7.js`](site/js/core/dx7.js) (files), [`voice.js`](site/js/core/voice.js), [`waves.js`](site/js/core/waves.js), [`algorithm.js`](site/js/core/algorithm.js), [`envelope.js`](site/js/core/envelope.js), [`egmodel.js`](site/js/core/egmodel.js) |
+| [`js/core/`](site/js/core/) | the synths, reached only through [`core.js`](site/js/core/core.js), which says which a TG plays: any by its description ([`described.js`](site/js/core/described.js)); and the DX7, `dexed/`: [`dexed.js`](site/js/core/dexed/dexed.js), [`dx7.js`](site/js/core/dexed/dx7.js) (files), [`voice.js`](site/js/core/dexed/voice.js), [`waves.js`](site/js/core/dexed/waves.js), [`algorithm.js`](site/js/core/dexed/algorithm.js), [`envelope.js`](site/js/core/dexed/envelope.js), [`egmodel.js`](site/js/core/dexed/egmodel.js) |
 | [`state.js`](site/js/state.js), [`schema.js`](site/js/schema.js), [`util.js`](site/js/util.js), [`saving.js`](site/js/saving.js) | the edit and its undo; what each value is; helpers; the edit kept by the browser |
-| [`js/ui/`](site/js/ui/) | the page from the layout ([`render.js`](site/js/ui/render.js)), the one control ([`slider.js`](site/js/ui/slider.js), [`expr.js`](site/js/ui/expr.js), [`formats.js`](site/js/ui/formats.js), [`field.js`](site/js/ui/field.js), [`tip.js`](site/js/ui/tip.js), [`el.js`](site/js/ui/el.js)), the voice picker ([`patch.js`](site/js/ui/patch.js)), the dialogs ([`librarydialog.js`](site/js/ui/librarydialog.js), [`topidialog.js`](site/js/ui/topidialog.js), [`midiheader.js`](site/js/ui/midiheader.js)) |
+| [`js/ui/`](site/js/ui/) | the page from the layout ([`render.js`](site/js/ui/render.js)), the one control ([`slider.js`](site/js/ui/slider.js), [`expr.js`](site/js/ui/expr.js), [`formats.js`](site/js/ui/formats.js), [`field.js`](site/js/ui/field.js), [`tip.js`](site/js/ui/tip.js), [`el.js`](site/js/ui/el.js)), a described synth's panel, made of its rows ([`panel.js`](site/js/ui/panel.js), with its envelope, [`adsr.js`](site/js/ui/adsr.js); the live page's too), the voice picker ([`patch.js`](site/js/ui/patch.js)), the dialogs ([`librarydialog.js`](site/js/ui/librarydialog.js), [`topidialog.js`](site/js/ui/topidialog.js), [`midiheader.js`](site/js/ui/midiheader.js)) |
 | [`sound.js`](site/js/sound.js), [`audio.js`](site/js/audio.js), [`worklet.js`](site/js/worklet.js), [`timeline.js`](site/js/timeline.js), [`enginecall.js`](site/js/enginecall.js) | the edit sent to the engine, and the engine run by the browser |
 | [`midi.js`](site/js/midi.js), [`midiin.js`](site/js/midiin.js), [`player.js`](site/js/player.js), [`keys.js`](site/js/keys.js), [`layers.js`](site/js/layers.js) | notes: MIDI in, MIDI files, the PC keyboard, soft layers |
 | [`topi.js`](site/js/topi.js), [`remote.js`](site/js/remote.js), [`names.js`](site/js/names.js) | the Pi over MIDI: performances sent and fetched, values asked and set, their names there |
@@ -36,11 +36,12 @@ There is no framework and no build step for the pages: edit a file and reload.
 | File | By | From |
 |---|---|---|
 | [`schema.json`](site/schema.json), [`demo/rom.json`](site/demo/rom.json) | [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) | the Pi's Lua |
+| [`cores/`](site/cores/) | [`tools/export-editor-schema.lua`](../tools/export-editor-schema.lua) | each synth's description, [`src/cores/`](../src/cores/) |
 | [`help.html`](site/help.html) | [`tools/md2html.py`](../tools/md2html.py) | [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`engine.wasm`](site/engine.wasm), [`engine.mjs`](site/engine.mjs) | [`wasm/build.sh`](wasm/build.sh) | the sound code in `src/` |
 
-They are committed, and tests fail when the first two are older than what they come from. **Nothing fails for the engine:** make it
-again after a change to the sound ([`notes/releasing.md`](../notes/releasing.md)).
+They are committed, and tests fail when one is older than what it comes from: [`engine-built-from.sh`](tests/engine-built-from.sh) says so of the engine (only a warning in
+[`tests/test.sh`](../tests/test.sh) and CI, as not everyone has Emscripten). Make it again after a change to the sound, and commit it.
 
 A new module gets its preload link in `index.html` or `live.html` (a test checks). What the Pi does in Lua is written again here in
 JavaScript, and held to the Pi's by golden vectors: change both.

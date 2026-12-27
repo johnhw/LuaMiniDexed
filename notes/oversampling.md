@@ -1,11 +1,13 @@
 # Oversampling
 
-`engine.oversampling`: the TGs' sound made at 2, 4, 8, 16 or 32 times the audio rate and
-brought back down to it, one TG at a time, before the compressors, the mix and the effects.
-FM makes harmonics without end, and at 48 kHz those above 24 kHz fold back as tones that are
-not in the chord. In `Dexed` ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`oversample`): `getSamplesOver`, `notesOver`)
+> **Read it** before you change `engine.oversampling`, the filters that bring the rate down, or the quick path's loops at a high rate.
+> **State:** built (24 December 2026), measured; 1x against 2x and 4x is still to be judged by ear on a Pi.
+> **In short:** each TG's sound can be made at 2 to 32 times the audio rate, against FM's aliasing. Only the operators, the drive and the filter run fast: envelopes, LFO and pitch are 1x's exactly. Feedback stays one 48 kHz sample late, or voices would
+> change. At 1x nothing changes, to the bit.
+
+It is brought back down one TG at a time, before the compressors, the mix and the effects. The code is in `Dexed` ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`oversample`): `getSamplesOver`, `notesOver`)
 and the quick path ([`fm_fast.h`](../src/cores/dexed/fm_fast.h)). Tests: [`tests/host/oversample`](../tests/host/oversample/), `test
-quicknotes`. (24 December 2026.)
+quicknotes`.
 
 ## What runs at which rate
 

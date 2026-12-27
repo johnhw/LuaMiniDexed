@@ -34,11 +34,14 @@
 //   { envelope: 'amp' | 'pitch', path } (the envelope, envelope.js, of
 //   the fields path.rates.0 .. path.levels.3; path '' for none; range:
 //   the field with a pitch envelope's range in octaves); or
+//   { adsr: [attack, decay, sustain, release], label } (the drawing of those
+//   four fields, adsr.js, and their sliders under it); or
 //   { widget: name, path } (the page's widget; with a path, it wraps
 //   that value's slider); or
 //   { heading } (a line of text).
 // A tab: { name (its element is .tab.tab-NAME, for the CSS), title, omit,
-//   groups }.
+//   groups, cards: { voice, tg } (how many groups those areas have, of a synth whose
+//   panel is made for it: as many columns, css/layout.css) }.
 // A field with params (the operator's wave) is followed by the chosen
 // wave's parameters, made again when the wave changes.
 // A section's fields the layout neither places nor omits are not lost:
@@ -46,6 +49,7 @@
 
 import { slider } from './slider.js';
 import { envelope, sliderSpecs } from '../core/core.js';
+import { adsr } from './adsr.js';
 import { field } from './field.js';
 import { Depends } from './formats.js';
 import { luaName } from '../names.js';
@@ -61,6 +65,7 @@ const words = path => {
 const eg = item => item.path ? `${item.path}.` : '';
 
 const HeaderToggle = { label: 'On', labels: ['Off', 'On'], toggle: true };	// a header given as a path
+const Across = 5;		// the groups side by side in a window of a common size (css/layout.css: 3 and 2)
 const RealStep = 0.1;		// a real number's step, if its field gives none
 
 // A field and the layout's item as the slider's spec
@@ -99,6 +104,12 @@ function specOf(f, item) {
 export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 	const el = document.createElement('div');
 	el.className = `tab tab-${tab.name ?? 'main'}`;
+	if (tab.cards) {
+		const across = Math.min(Across - 2, tab.cards.voice);
+		el.classList.add('fitted');
+		el.classList.toggle('slim', across < Across - 2);
+		for (const [k, v] of Object.entries({ voice: across, tg: Across - across, 'tg-all': tab.cards.tg })) el.style.setProperty(`--${k}-cols`, v);
+	}
 	const areas = new Map();
 	const area = name => {
 		if (!areas.has(name)) {
@@ -121,6 +132,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		for (const it of items) {
 			if (typeof it === 'string') use(section, it);
 			else if (it.row) walk(section, it.row);
+			else if (it.adsr) it.adsr.forEach(p => use(section, p));
 			else if (it.envelope) for (const w of ['rates', 'levels'])
 				for (let i = 0; i < 4; i++) use(section, `${eg(it)}${w}.${i}`);
 			else if (it.path) use(section, it.path);
@@ -171,6 +183,13 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			const at = eg(item) ? join(root, item.path) : root;
 			const range = item.range && { path: join(root, item.range), default: schema.sections[s].get(item.range).default };
 			return envelope({ kind, label: item.label, rates, levels, range }, state, at);
+		}
+		if (item.adsr) {
+			const stages = item.adsr.map(p => {
+				const f = schema.sections[s].get(p);
+				return { ...specOf(f, {}), path: join(root, p), control: control(p, s, root) };
+			});
+			return adsr({ label: item.label, stages }, state);
 		}
 		if (item.row) {
 			const row = document.createElement('div');

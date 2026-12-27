@@ -1,5 +1,10 @@
 # Recording
 
+> **Read it** before you change recording, the save of a recording, the MIDI file beside it, or USB drives.
+> **State:** built, and measured on a Pi 4.
+> **In short:** core 1 copies the output to RAM and does nothing else; the save is the main loop's, a slice at a time, with the sound muted. Large files go straight to the clusters, a run at a time: ten times as fast on a card with small ones.
+> A save that fails or is stopped keeps the take; a reset loses it.
+
 The output is recorded to RAM as it is played, and written to the card or a USB drive when
 the recording stops, with the sound muted meanwhile. The user's side is in
 [`docs/configuring.md`](../docs/configuring.md#recording) and [`docs/using_lua.md`](../docs/using_lua.md#recording) (Recording). This is the design and what was

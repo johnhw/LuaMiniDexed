@@ -1,8 +1,18 @@
 # Quick start
 
 This page gets MiniDexed playing: make an SD card, plug in, play. None of it
-needs programming. [Going further](#going-further), at the end, leads on to
-the rest.
+needs programming.
+
+**In this page:** [what you need](#what-you-need),
+[the SD card](#1-make-the-sd-card), [plugging in](#2-plug-in-and-play),
+[the menus](#3-find-your-way-round), [more sounds](#4-more-sounds),
+[keeping what you played](#5-keep-what-you-just-played),
+[your knobs](#6-use-your-knobs-midi-learn), [Wi-Fi](#wi-fi),
+[other outputs and displays](#other-sound-outputs),
+[when something is wrong](#if-something-goes-wrong),
+[updating](#updating-to-a-newer-release),
+[what is on the card](#whats-on-the-card).
+[Going further](#going-further) leads on to the rest.
 
 A few words first. MiniDexed is a Yamaha DX7-style FM synthesizer, many
 times over: it runs many *tone generators* (TGs) at once (16 on a Pi 4 as the
@@ -18,7 +28,7 @@ what every TG plays: its voice, its MIDI channel, its volume and so on.
 - **The Pi's power supply.**
 - **Headphones or speakers,** on an I2S DAC board (a PCM5102A or
   PCM5122): the card is set up for one. The sound also goes to an HDMI
-  monitor's speakers. For the Pi's own headphone socket (clean on a Pi 4,
+  monitor's speakers (not on a Pi 5, which needs the DAC). For the Pi's own headphone socket (clean on a Pi 4,
   noisy on older ones), change one setting: see
   [Other sound outputs](#other-sound-outputs). The Pi 5, Pi 400 and Zero
   have no headphone socket.
@@ -59,7 +69,9 @@ That's it: the card is complete. (balenaEtcher works too.)
 
 **It starts quiet on purpose,** so it doesn't blast your ears: the master
 volume is 27 of 127. Turn it up in the menus (Master Volume), or on your
-amplifier.
+amplifier. With neither a display nor an HDMI monitor, set it on the card: put it
+in your computer, open `minidexed.lua` in a text editor, and add the line
+`sound.master_volume = 64` at the end.
 
 **No sound?** Check the cable and the volume, and that the sound output is
 the one you use ([Other sound outputs](#other-sound-outputs)). If the Pi
@@ -76,42 +88,60 @@ With a display and a knob:
 | Click | Choose (go in) |
 | Long press | Back |
 | Double click | Back to the top |
-| Turn while pressed | Change program, bank or TG (shortcuts) |
+| Turn while pressed | In a TG's menus, go to the same item of the next TG (an operator's: of the next operator). In Performance → Load, change bank |
 
 The top menu starts with Tone, which has a menu per TG (its voice, volume,
 pan, MIDI channel, note range, voice editing...), in groups of eight (TG1-8,
 TG9-16, ...; groups of TGs not in use are passed over), then Effects,
-Master Volume, Performance (load, save, delete), All TGs, MIDI and Problems.
+Master Volume, Performance (load, save, delete), All TGs, MIDI, Venue EQ (for the
+room you play in), Problems and Record. One turn to the left of Tone is the last of
+them. [The menus](configuring.md#the-menus) has every item.
 
-A USB computer keyboard works the menus too: the arrow keys move, Enter
-chooses, Esc goes back, Home goes to the top, Page Up and Page Down change
-program, Tab changes TG, and the keypad's + and - set the master volume.
-The letter keys play notes, as the patch editor's: the Z row from C2 (MIDI 48),
-the Q row an octave above; the keypad's * and / move them an octave up and down.
+A USB computer keyboard works the menus too, and plays notes:
 
-With the menus on an HDMI screen (a layout with `panels.menu`, see
-[configuring](configuring.md)), the keys follow the screen: ↑ and ↓ always move the
-highlight (every list ends with Back). On a value, ← and → change it (Shift: by 1, Ctrl:
-10 steps), Home and End go to its ends, Delete sets its default, and Enter opens a field
-to type a number (`64`, `+5`, `*2`, `2.5k`), or flips a switch; on anything else → or
-Enter opens it and ← goes back (Save takes an Enter). Esc and Backspace go back. On a value with named steps (Channel, Mono/Poly) Enter opens their list. Ctrl+F searches: the items
-of the list shown, or on a voice the bank's voices, on a bank the banks, on a
-performance the bank's performances. In such a list typing narrows it to the names that
-hold the text, ↑ and ↓ move, Enter takes one, Esc closes it. A name (a voice's, a new
-performance's) is typed in place: ← and → move along it, Backspace and Delete delete,
-Enter saves (a new performance). The arrows, Backspace and Delete repeat while held.
-With Ctrl held, no key plays a note: Ctrl+Z undoes the last change made through the
-menus (and shows its item), Ctrl+Y makes it again. F12 gives the keys to the screen's
-Lua console, if the layout has one, and F12 again gives them back; F11 shows a Lua
-console over the whole screen, and F11 again the dashboard. Shift+Page Up and
-Shift+Page Down page the screen's log back and forward, and Shift+End shows the newest
-lines again. Ctrl+Page Up and Ctrl+Page Down page the dashboard's list of TGs. With no
-log on the screen, Shift+Page Up and Down change program, as Page Up and Down do.
+| Key | Does |
+|---|---|
+| ↑ and ↓ | as the knob turned: move, or change a value |
+| → or Enter, ← or Esc | choose (go in), go back |
+| Home | the top menu |
+| Page Up, Page Down | change program |
+| Tab, Shift+Tab | the next TG, the one before |
+| Keypad + and - | the master volume |
+| Z row, Q row | notes, as the patch editor's keys: from C2 (MIDI 48), and an octave above. The rows over them have the black keys |
+| Keypad * and / | the notes an octave up, down |
+
+### The menus on an HDMI screen
+
+The dashboard has the menus too, and there the keys follow the screen. **F1 shows a page with
+all of them.**
+
+| Key | Does |
+|---|---|
+| ↑ and ↓ | move the highlight, always (every list ends with Back) |
+| → and ← | on a value, change it (Shift: by 1, Ctrl: 10 steps); on anything else, open it and go back (Save takes an Enter) |
+| Enter | on a value, open a field to type a number (`64`, `+5`, `*2`, `2.5k`), flip a switch, or open the list of a value with named steps (Channel, Poly/Mono); on anything else, open it |
+| Home and End, Delete | on a value, its two ends, its default |
+| Esc, Backspace | go back |
+| Alt+↑ and Alt+↓ | the same item of the next TG or operator, or the one before |
+| Ctrl+F | search: the items of the list shown, or on a voice the bank's voices, on a bank the banks, on a performance the bank's performances |
+| Ctrl+Z, Ctrl+Y | undo the last change made through the menus (and show its item), make it again |
+| F12 | give the keys to the screen's Lua console, if the layout has one, and take them back |
+| F11 | a Lua console over the whole screen, and the dashboard again |
+| Shift+Page Up, Shift+Page Down, Shift+End | page the screen's log back and forward, show its newest lines again |
+| Ctrl+Page Up, Ctrl+Page Down | page the dashboard's list of TGs |
+
+- **In a list to choose from,** typing narrows it to the names that hold the text, ↑ and ↓ move, Enter
+  takes one, Esc closes it.
+- **A name** (a voice's, a new performance's) is typed in place: ← and → move along it, Backspace and
+  Delete delete, Enter saves (a new performance).
+- The arrows, Backspace and Delete repeat while held. With Ctrl held, no key plays a note. With no
+  log on the screen, Shift+Page Up and Down change program, as Page Up and Down do.
 
 ## 4. More sounds
 
-- **Performances:** Performance → Load in the menus. The card comes with a
-  set of them.
+- **Performances:** Performance → Load in the menus. Each one loads as you turn to
+  it; press and turn for another bank. The card comes with a set of them
+  (`Performance List.pdf` on it says what they are).
 - **Voices:** a TG's menu → Voice picks another voice from its bank. The
   card has the DX7's first ROM bank built in. For more, copy DX7 bank files
   (`.syx`, 32 voices each) into `sysex/voice/` on the card, named
@@ -227,7 +257,7 @@ knob, buttons and displays.
   keyboard (often a "panic" button), or switch off and on again.
 - **A mistake in a file** (a setting, a performance, a script): MiniDexed
   leaves it out and carries on. A few seconds after it starts, the display
-  says how many problems there were. The **Problems** menu, at the end of
+  says how many problems there were. **Problems**, near the end of
   the top menu, shows each one, and they are written to `minidexed.log` on
   the card for reading on a computer.
 
@@ -254,8 +284,7 @@ when you want it:
 `MiniDexed-VERSION-files.zip` holds the same card's files unpacked (in
 `sdcard/`), for tinkering. Use it to:
 
-- update a card without erasing it: copy only the `kernel*.img` files, to
-  keep your own settings and performances;
+- [update a card](#updating-to-a-newer-release) without erasing it;
 - use all of a card bigger than 8 GB (the image makes a 7.5 GB
   partition), or a card smaller than that. Format it as FAT32, with 32 KB
   clusters if you will record (the release's `README.txt` says how on each
@@ -266,6 +295,20 @@ It also holds the patch editor ([`patch_editor/`](../patch_editor/), as does the
 `-editor.zip`). It and the image zip both hold the documentation (`docs/`),
 example scripts ([`examples/`](../examples/)) and the source of every built-in Lua module
 (`lua-modules/`).
+
+### Updating to a newer release
+
+Writing the new image erases the card. To keep what is yours, copy files to it instead, from the
+new release's `MiniDexed-VERSION-files.zip`:
+
+1. Copy your card to a folder on your computer first, in case.
+2. Copy the `kernel*.img` files from the zip's `sdcard/` over the card's. That is the program.
+3. Copy `lua/library/` and `boards/` too, unless you have changed files in them: the dashboard,
+   the example scripts and the board presets are there.
+4. Leave `minidexed.lua`, `performance.lua`, `performance/`, `sysex/` and `wpa_supplicant.conf`
+   as they are: they are yours. A new setting has its default until you add it.
+
+[What changed](changes.md) says what is new.
 
 ### What's on the card
 
@@ -284,6 +327,18 @@ example scripts ([`examples/`](../examples/)) and the source of every built-in L
 | `firmware/`, `wpa_supplicant.conf` | Wi-Fi: the firmware, and your network (to fill in) |
 | `sysex/voice/` | Yours: voice banks (`.syx`); none ship (`getsysex.sh` fetches some) |
 | `sysex/library/` | Yours: collections of voices, with any names, in folders or zips |
+
+And what MiniDexed writes there as you use it:
+
+| Path | What it is |
+|---|---|
+| `recordings/` | [Recordings](configuring.md#recording) |
+| `midi-learn.lua`, `venue-eq.lua` | The knobs learnt; the venue EQ |
+| `checkpoints/`, `export/` | [Checkpoints](using_lua.md#performances-as-tables-and-checkpoints); performances exported for the patch editor |
+| `minidexed.log`, `minidexed-crash.log` | The log after a start with problems; what was known of a [crash](configuring.md#after-a-crash) |
+| `minidexed.last-good.lua` | The last settings that worked, used if a mistake in `minidexed.lua` stops it from being read |
+| `WIRING-REPORT.txt`, `minidexed.before.lua` | What [the look at the wiring](wiring.md) found; the settings from before it changed them |
+| `data/` | What the start itself remembers |
 
 ### Upgrading from an older MiniDexed
 

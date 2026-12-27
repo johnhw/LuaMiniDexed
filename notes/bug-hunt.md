@@ -1,9 +1,14 @@
 # Bug hunt guide
 
-How to run a bug hunt on this project, drawn from the seven hunts of December 2026 (tests
-`hunt` to `hunt4`, `hunt5-AREA`; the last one's harnesses are in `~/build/hunt-2026-12-26/work/`, to be copied
-and built on). A bug hunt is not a code review ([`code-review.md`](code-review.md)): it looks
-for behaviour that goes wrong, not for code that could be simpler.
+> **Read it** when asked for a bug hunt, or to brief a hunter; its list of what finds bugs, and what misleads, also serves whoever looks for one. For code that could be simpler: [`code-review.md`](code-review.md).
+> **State:** a guide, drawn from the seven hunts of December 2026 (their tests: `hunt` to `hunt4`, `hunt5-AREA`).
+> **In short:** the instrument must never crash, hang, go silent, boot-loop or lose work, whatever is done to it. Find first and fix nothing; then one list, by what a player would meet; then fix, each with a test that failed before.
+> Our newest code is the worst. Never leave the Pi unusable.
+
+**Parts:** [The goal](#the-goal), [The shape of a hunt](#the-shape-of-a-hunt), [What finds bugs](#what-finds-bugs),
+[Classes of failure to try](#classes-of-failure-to-try), [The tools](#the-tools), [The hunters' brief](#the-hunters-brief).
+
+The last hunt's harnesses are in `~/build/hunt-2026-12-26/work/`, to be copied and built on.
 
 ## The goal
 
@@ -36,7 +41,7 @@ user can answer go on a list for the morning.
 
 **Never leave the Pi unusable.** Nobody can power-cycle .233 while the user is away.
 - Install a kernel only with `tools/deploy.py try`, which boots it once on trial first.
-- Boot every kernel in QEMU before it goes to the Pi.
+- Before that, `tests/test.sh light` has passed on its commit; a kernel that changes the boot has booted in QEMU too.
 - Remove the test files left on its card afterwards. A file in `SD:/lua/tests/` overrides
   the built-in test.
 
@@ -112,21 +117,17 @@ LEFT line of what remains.
   - Give a fault that several reports name to one fixer, and tell the others. Two wrote the same
     FatFs function, and two the same GPIO native.
   - Each needs its own scratch folder and a git identity; [`tools/clone-built.sh`](../tools/clone-built.sh) makes its clone.
-  - Merge their commits into one integration clone as they come, and push that somewhere safe.
+  - Merge their commits into one integration clone as they come, and keep a copy of it (fetched into another clone: nothing is pushed).
     A hash that conflicts is made again at the end, never picked.
   - Builds and QEMU wait for a place ([`tools/slot.sh`](../tools/slot.sh), three on 8 cores). Even so timing tests failed for no fault, and only the run on an idle host at the end counts.
   - **What always conflicts:** `docs/changes.md` (`docs/changes.md merge=union` in `.git/info/attributes`, then read it through), the tables of the READMEs (row by row), the
     hashes (take either, keep a list, make them again at the end).
 - **Nothing in a clone changes while a suite runs there,** sources included: the SD card tests
   compare the tree with the kernel.
-- **A regression test.** Write `tests/lua/huntN.lua`, run on the device as `test huntN`,
-  which checks each fault as it would have shown. Its header lists what each section
-  checks. Freeze its hash in [`tests/expected/`](../tests/expected/) and add it to the suite. Where it can, run
-  each check against the unfixed code first and see it fail: a regression test that never
-  failed proves nothing.
-- **Full testing.** Fixes touch the whole system, so a hunt is one of the times the full
-  QEMU suite and the host tests are run: once before the merge into main, and again after
-  any re-freeze. Re-freeze a hash only after checking the diff. Bisect if a batch fails.
+- **A regression test,** `tests/lua/huntN-AREA.lua`, run on the device as `test huntN-AREA`, which checks each fault as it would have shown; its header lists what each section checks. Its checks go through
+  [`tests.check`](../tests/lua/check.lua), with no hash to freeze ([`tests/README.md`](../tests/README.md#adding-a-test)). See each fail against the unfixed code: a regression test that never failed proves nothing.
+- **All of it tested.** `light` after each commit, `medium` for the merge into main ([`testing.md`](testing.md#the-tranches)). Fixes touch the whole system, so run the QEMU suites of all that they touched as well, by name:
+  `medium` has none. The whole QEMU run is the next release's. Re-freeze a hash only after checking the diff. Bisect if a batch fails.
 - **The hardware.** Build for the hardware, install on .233 with `deploy.py try`, and run
   the hardware tests for what changed. Repeat a flaky reproduction several times.
 
@@ -252,24 +253,13 @@ What worked, with what each found on 24 December 2026.
   - `ui`: the HDMI screen's UI.
 
   `tests/run-all.sh NAME` runs single tests. `qemu/run.sh -t` gives a time limit.
-- **The Pi:**
-  - [`tests/hw/midifuzz.py`](../tests/hw/midifuzz.py) sends MIDI fuzz through the telnet console's `raw` command.
-  - [`tests/hw/netstorm.py`](../tests/hw/netstorm.py): badly behaved network clients. [`tests/hw/usbport.py`](../tests/hw/usbport.py): a USB port off
-    and on.
-  - [`tools/hwconsole.py`](../tools/hwconsole.py) and the console's `lua <code>` run code on the device.
-  - [`tools/lua-sysex.py`](../tools/lua-sysex.py) sends scripts by SysEx.
-  - `tests/hw/run-hw.sh NAME` runs a test on the device.
-  - [`tests/hw/load.sh`](../tests/hw/load.sh) and the benches measure performance.
-  - FTP for the card, within [`testing.md`](testing.md)'s rules.
-  - Telnet takes one client at a time: close one session before opening another.
+- **The Pi:** the tools and the rules are [`testing.md`](testing.md#hardware-tests-a-pi-4)'s. For a hunt above all [`midifuzz.py`](../tests/hw/midifuzz.py), [`netstorm.py`](../tests/hw/netstorm.py) (badly behaved network clients),
+  [`usbport.py`](../tests/hw/usbport.py) (a USB port off and on), the console's `lua CODE`, and `run-hw.sh NAME`.
   - **When its network is dead,** serial MIDI still answers: the reboot SysEx, and Lua sent as
-    SysEx ([`testing.md`](testing.md)). Check that this works before the first risky test, not after.
+    SysEx. Check that this works before the first risky test, not after.
 - **The console's watchdog stops any command that runs for more than a second.** Split long
   probes into lines with `wait`.
-- **QEMU must end.** Run every QEMU test under a time limit and kill a hung one by its
-  PID, never with a `pkill -f` pattern that can match your own shell. The same goes for
-  waiting: `until ! pgrep -f NAME` finds itself and never ends. Wait for a line in a log,
-  or a PID. Never run QEMU, [`make-sd.sh`](../qemu/make-sd.sh) or a build in a clone while a suite runs there.
+- **QEMU must end,** and nothing else runs in a clone while its suite does ([`agents.md`](agents.md#shells-and-background-work), Shells; Tests that mislead).
 - **After a hang or reboot on the Pi,** check that it came back: the console answers, the
   build is the one you installed, and the settings are the ones it had. The run-hw tests
   put the settings back; ad-hoc probes must do it themselves.
@@ -280,8 +270,8 @@ Adapt this. The tree is read-only for hunters, and a suite may be using it.
 
 > Project: MiniDexed, a bare-metal Raspberry Pi FM synth on Circle, converted so that
 > everything not at audio rate is LuaJIT. The source tree is TREE, and it is read-only for
-> you: `src/` holds the C++, `src/lua/` the Lua, and `src/patches/` our patches to Circle,
-> Synth_Dexed and LuaJIT. Lua reaches C++ through the FFI natives in
+> you: `src/` holds the C++, `src/lua/` the Lua, and `src/patches/` our patches to Circle
+> and LuaJIT, `src/cores/` the synths. Lua reaches C++ through the FFI natives in
 > `src/lua_support/luaapi.h`.
 >
 > Your area: AREA. FIND bugs; do not fix them. [The goal and the classes of failure, from

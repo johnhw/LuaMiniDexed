@@ -3,16 +3,20 @@
 // got, a script sent. The MIDI out, saving or not and where a script is
 // kept are the page's, kept by the browser.
 //
-//   piDialog({ Pi, files, state, perfs, pickPerf })
+// A performance with another synth than the DX7 is sent once the Pi has said that its kernel has it, or the user
+// that it is to go all the same.
+//
+//   piDialog({ Pi, files, state, cores, perfs, pickPerf })
 //     Pi        topi.js's piProtocol; files: perffile.js's
-//     state     the edit; perfs: the kept performances (library.js)
+//     state     the edit; cores: core/core.js's; perfs: the kept performances (library.js)
 //     pickPerf(value, label)   puts a performance got from the Pi in the edit
 
 import { pickFile } from '../files.js';
+import { connectSynth } from '../remote.js';
 import { outputOf } from '../topi.js';
 import { prefs } from '../util.js';
 
-export function piDialog({ Pi, files, state, perfs, pickPerf }) {
+export function piDialog({ Pi, files, state, cores, perfs, pickPerf }) {
 	const dialog = document.getElementById('topidialog');
 	const out = document.getElementById('topiout'), store = document.getElementById('topistore');
 	const send = document.getElementById('topisend'), get = document.getElementById('topiget');
@@ -69,14 +73,42 @@ export function piDialog({ Pi, files, state, perfs, pickPerf }) {
 			fill();
 		}
 	}
+	// Whether it is to be sent: the Pi's kernel has every synth of it, or the user says so
+	async function wanted() {
+		const played = new Map();	// a synth's name -> the TGs that play it
+		for (const [t, tg] of [...state.root.tg, ...(state.root.more_tgs ?? [])].entries()) {
+			const name = cores.saved(tg);
+			if (name !== cores.first.Name && tg?.channel !== 'off') played.set(name, [...(played.get(name) ?? []), t + 1]);
+		}
+		if (!played.size) return true;
+		say('Asking which synths it has…');
+		let there, why;
+		const described = prefs('minidexed-live', { hash: 0, size: 0, text: '' });	// (the live page's: what the last Pi had)
+		try {
+			const synth = await connectSynth(Pi, sender, out.value, { kept: described, progress: progress('Asking which synths it has') });
+			described.save();
+			const { synths, core } = synth.description;
+			there = new Set((synths ?? [core]).map(c => c.name));
+			await synth.close();
+		} catch (e) {
+			if (e.silent) throw e;
+			why = e.message;
+		}
+		const lacking = [...played].filter(([name]) => !there?.has(name));
+		if (!lacking.length) return true;
+		const list = lacking.map(([name, tgs]) => `${name} (TG ${tgs.join(', ')})`).join('; ');
+		return confirm(`${there ? 'The kernel on this Pi does not have every synth of this performance'
+			: `The Pi could not say which synths it has: ${why}. This performance needs another than the DX7`}: ${list}.\n\nWithout it, a DX7 voice plays there in its place; the Pi keeps the sound in the performance. (The releases have the DX7 alone: src/cores/README.md in the source says how to build a kernel with others.)\n\nSend it all the same?`);
+	}
 	send.addEventListener('click', () => busy(async () => {
 		const name = Pi.piName(state.root.name);
 		const text = files.text('performance', state.root);
 		const size = new TextEncoder().encode(text).length;
 		if (size > Pi.MaxPerformance) return say(`Not sent: the performance is too big (${Math.ceil(size / 1024)} KB; the Pi takes up to ${Pi.MaxPerformance / 1024} KB).`, true);
 		const msgs = Pi.perfMessages(text, name, store.checked);
-		say('Sending…');
 		try {
+			if (!await wanted()) return say('Not sent.');
+			say('Sending…');
 			await sender.send(out.value, msgs, progress('Sending'));
 			say(`Sent: “${name}” is playing on the Pi${store.checked ? ', and is saved there as a new performance' : ''}.`);
 		} catch (e) {

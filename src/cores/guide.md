@@ -187,11 +187,11 @@ A Pi 4 has three cores for the sound. A chunk of 128 frames plays for 2667 µs, 
 | A note of | Costs | Of one core's time |
 |---|---|---|
 | the DX7, six operators | 1.2 µs | 0.09% |
-| the sampler, one region | 1.7 µs | 0.13% |
+| the sampler, one region | 2 µs | 0.15% |
 | the pad, stereo, at twice the rate | 4.8 µs | 0.36% |
-| the SID, a chip for each note | 10 µs | 0.75% |
+| the SID, a chip for each note | 7 to 9 µs | 0.6% |
 
-So 16 TGs of 32 notes of the DX7 are half of one core, and as many of the SID four cores, which there are not.
+So 16 TGs of 32 notes of the DX7 are half of one core, and as many of the SID more than the three that there are ([more numbers](../../notes/engines.md)).
 
 - **Set `MaxVoices` by it.** It is the most notes that one TG plays, 1 to 64, and what a cautious user leaves alone. The host's CPU guard asks for fewer when it gets tight.
 - **Work per block, not per sample.** Pitch, envelopes and filter coefficients once in 64 frames, with ramps between.

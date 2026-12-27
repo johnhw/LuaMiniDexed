@@ -10,13 +10,15 @@
 <!-- every module at once, not an import level at a time (tests/help.test.mjs checks the list) -->
 <link rel="modulepreload" href="engine.mjs">
 <link rel="modulepreload" href="js/audio.js">
-<link rel="modulepreload" href="js/core/algorithm.js">
+<link rel="modulepreload" href="js/core/dexed/algorithm.js">
 <link rel="modulepreload" href="js/core/core.js">
-<link rel="modulepreload" href="js/core/dx7.js">
-<link rel="modulepreload" href="js/core/egmodel.js">
-<link rel="modulepreload" href="js/core/envelope.js">
-<link rel="modulepreload" href="js/core/voice.js">
-<link rel="modulepreload" href="js/core/waves.js">
+<link rel="modulepreload" href="js/core/described.js">
+<link rel="modulepreload" href="js/core/dexed/dexed.js">
+<link rel="modulepreload" href="js/core/dexed/dx7.js">
+<link rel="modulepreload" href="js/core/dexed/egmodel.js">
+<link rel="modulepreload" href="js/core/dexed/envelope.js">
+<link rel="modulepreload" href="js/core/dexed/voice.js">
+<link rel="modulepreload" href="js/core/dexed/waves.js">
 <link rel="modulepreload" href="js/editor.js">
 <link rel="modulepreload" href="js/enginecall.js">
 <link rel="modulepreload" href="js/files.js">
@@ -29,15 +31,18 @@
 <link rel="modulepreload" href="js/kept.js">
 <link rel="modulepreload" href="js/perffile.js">
 <link rel="modulepreload" href="js/player.js">
+<link rel="modulepreload" href="js/remote.js">
 <link rel="modulepreload" href="js/saving.js">
 <link rel="modulepreload" href="js/schema.js">
 <link rel="modulepreload" href="js/sound.js">
 <link rel="modulepreload" href="js/state.js">
 <link rel="modulepreload" href="js/topi.js">
+<link rel="modulepreload" href="js/ui/adsr.js">
 <link rel="modulepreload" href="js/ui/expr.js">
 <link rel="modulepreload" href="js/ui/field.js">
 <link rel="modulepreload" href="js/ui/formats.js">
 <link rel="modulepreload" href="js/ui/midiheader.js">
+<link rel="modulepreload" href="js/ui/panel.js">
 <link rel="modulepreload" href="js/ui/patch.js">
 <link rel="modulepreload" href="js/ui/render.js">
 <link rel="modulepreload" href="js/ui/slider.js">
@@ -135,8 +140,10 @@
 		font: inherit;
 	}
 	#perfname:focus-visible { outline: 1.5px solid var(--focus); }
-	.tgbar { display: flex; gap: var(--gap); align-items: center; margin: 0 0 10px; }
-	.tgbar .title { font-weight: 700; margin-right: 6px; }
+	.tghead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 10px; }
+	.tgbar { display: flex; gap: var(--gap); align-items: center; }
+	.tabwrap > .tgbar { margin: 0 0 10px; }
+	.tghead > .title { font-weight: 700; }
 	.tabwrap[hidden], .help[hidden] { display: none; }
 	.tablabel.help { min-width: 0; padding-right: 12px; }
 	.help { max-width: 760px; line-height: 1.5; }

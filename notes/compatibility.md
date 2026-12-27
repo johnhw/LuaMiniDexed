@@ -1,9 +1,9 @@
 # What people have saved stays right
 
-Performances, voices, names and CC numbers leave this repository and do not come back. This note says what may never change once it is released, what a file holds,
-how that is checked, and what other formats teach about it. It holds for the host's settings and effects, the DX7's voices and every synth core that is not a `draft`.
-
-The rules in short are in [`coding.md`](coding.md#settings) (Settings).
+> **Read it** before you change a parameter's name, kind, default, range or choices, what a performance or voice file holds, or the record of the releases. The rules in short are in [`coding.md`](coding.md#settings) (Settings).
+> **State:** in force, for the host's settings and effects, the DX7's voices and every synth core that is no `draft`.
+> **In short:** what people saved never changes its meaning. A path, kind and default stay for good; a range may only widen; a new meaning is a new name. What a file has that is not understood is said, and kept.
+> `draft = true` for what is on trial. The host test `released` refuses the rest, until a line in its record says that it is meant.
 
 ## What is really hard to change
 

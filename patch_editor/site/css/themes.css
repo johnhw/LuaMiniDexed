@@ -122,7 +122,7 @@
 :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .ms { gap: 0; }
 :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .ms button { width: 3ch; box-sizing: border-box; }
 :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tablabel .top { gap: 1ch; }
-:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tgbar .title { margin-right: 1ch; }
+:is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) .tghead { gap: 8px 2ch; }
 [data-theme="dos"] header select.pick, [data-theme="dos"] #topiout, [data-theme="dos"] #topikeep, [data-theme="dos"] #perfname { box-shadow: 3px 3px 0 #000000; }
 :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header button, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) header select.pick, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topiout, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #topikeep, :is([data-theme="dos"], [data-theme="amber"], [data-theme="bevel"]) #perfname {
 	line-height: var(--slider-height); padding-top: 0; padding-bottom: 0; vertical-align: top;
@@ -857,7 +857,7 @@
 [data-theme="console"] header select.pick, [data-theme="console"] #topiout, [data-theme="console"] #topikeep, [data-theme="console"] #perfname {
 	background: var(--c-window); color: var(--c-lamp); border: 1px solid var(--c-rule); border-radius: 2px; font-family: var(--mono);
 }
-[data-theme="console"] .patch select, [data-theme="console"] .field input { background: var(--c-window); color: var(--c-light); border: 1px solid var(--c-rule); font-family: var(--mono); }
+[data-theme="console"] :is(.patch, .synthpick) select, [data-theme="console"] .field input { background: var(--c-window); color: var(--c-light); border: 1px solid var(--c-rule); font-family: var(--mono); }
 [data-theme="console"] .menu { background: var(--c-enamel); color: var(--ink); border: 1px solid var(--c-rule); border-radius: 2px; box-shadow: 0 6px 16px rgba(58, 40, 30, 0.3); }
 [data-theme="console"] .menu li.hi { background: var(--c-chocolate); color: var(--c-light); }
 [data-theme="console"] .menu li.on { color: var(--c-rust); font-weight: 700; }

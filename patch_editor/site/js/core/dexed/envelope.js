@@ -23,9 +23,9 @@
 //   rates, levels   the eight sliders' specs (label, min, max, default ...)
 //   range        a pitch envelope's range in octaves: { path, default }
 
-import { slider, endRun } from '../ui/slider.js';
+import { slider, endRun } from '../../ui/slider.js';
 import { Amp, Pitch, segments, time } from './egmodel.js';
-import { clamp, coalesce } from '../util.js';
+import { clamp, coalesce } from '../../util.js';
 
 // a value kept to its field's range (the schema's: 0..99)
 const within = (f, v) => clamp(v, f.min ?? 0, f.max ?? 99);

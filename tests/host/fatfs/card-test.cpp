@@ -4,6 +4,7 @@
 // next is taken. The PC is another process, with a FatFs of its own.
 //
 //   what the PC wrote is there after the next saves, and the file system is whole
+//   a large transfer goes in pieces that the driver of the Pi (RASPPI) takes
 //   an error of the card alone: FatFs goes on, and a file open then too, or says that it failed
 //
 #include <fatfs/ff.h>
@@ -23,19 +24,21 @@ using namespace std;
 static const size_t MaxSize = 40 << 20;
 static uint8_t *s_pDisk;		// (shared with the PC)
 static size_t s_nSize;
-static CDevice s_Device;
+static CDevice s_Device;		// (its place is moved by Seek only, as the drivers have it)
 static int s_nFail = 0;			// so many accesses to the card fail
+static const size_t DriverMost = RASPPI == 3 ? 524288 : MaxSize;	// (sdhost.cpp: max_req_size)
 
 int CDevice::Read (void *p, size_t n)
 {
 	if (s_nFail > 0) { s_nFail--; return -1; }
-	if (m_nOffset + n > s_nSize) return -1;
+	if (m_nOffset + n > s_nSize || n > DriverMost) return -1;
 	memcpy (p, s_pDisk + m_nOffset, n);
 	return n;
 }
 int CDevice::Write (const void *p, size_t n)
 {
 	if (s_nFail > 0) { s_nFail--; return -1; }
+	if (n > DriverMost) return -1;
 	memcpy (s_pDisk + m_nOffset, p, n);
 	return n;
 }
@@ -97,6 +100,14 @@ int main (void)
 {
 	static BYTE Work[65536];
 	s_pDisk = (uint8_t *) mmap (0, MaxSize, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
+
+	// 2 MB and a bit, as a recording is written
+	s_nSize = MaxSize;
+	disk_initialize (0);
+	static uint32_t Out[(2 * 1024 * 1024 + 1024) / 4], In[sizeof Out / 4];
+	for (uint32_t &x : Out) x = rand ();
+	Check (disk_write (0, (BYTE *) Out, 100, sizeof Out / 512) == RES_OK, "2 MB written at once");
+	Check (disk_read (0, (BYTE *) In, 100, sizeof In / 512) == RES_OK && !memcmp (In, Out, sizeof In), "... and read");
 	for (BYTE nType : { FM_FAT | FM_SFD, FM_FAT32 })
 	{
 		const string What = nType == FM_FAT32 ? "FAT32" : "FAT16";

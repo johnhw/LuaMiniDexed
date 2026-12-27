@@ -53,9 +53,11 @@ struct CDeviceNameService
 };
 EOF
 echo '#include <circle/device.h>' | tee "$OUT/circle/types.h" > "$OUT/circle/util.h"
-g++ -O2 -std=c++14 -Wall -I"$OUT" -I"$SRC/support" -o "$OUT/card-test" "$HERE/card-test.cpp" "$SRC"/support/{diskio,ramcard,arena}.cpp \
-	"$OUT/ff.o" "$OUT/ffunicode.o"
-"$OUT/card-test"
+for pi in 4 3; do
+	g++ -DRASPPI=$pi -O2 -std=c++14 -Wall -I"$OUT" -I"$SRC/support" -o "$OUT/card-test" "$HERE/card-test.cpp" "$SRC"/support/{diskio,ramcard,arena}.cpp \
+		"$OUT/ff.o" "$OUT/ffunicode.o"
+	"$OUT/card-test"
+done
 g++ -O2 -g -std=c++14 -Wall -I"$OUT" -I"$SRC/support" -o "$OUT/ramcard-test" "$HERE/ramcard-test.cpp" \
 	"$SRC"/support/{diskio,ramcard,arena}.cpp "$OUT/ff.o" "$OUT/ffunicode.o"
 "$OUT/ramcard-test"

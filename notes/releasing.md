@@ -1,9 +1,12 @@
 # Making a release
 
-A release is a tag on `main` and three zip files made from it by
-[`tools/package-release.sh`](../tools/package-release.sh). The script runs in WSL or Linux with the toolchains
-[`notes/build.md`](build.md) sets up. The kernels are built in a separate clone on the Linux
-filesystem (default `~/build/MiniDexed`), as for hardware testing.
+> **Read it** when the user asks for a release, and follow it from top to bottom.
+> **State:** the checklist in force. Only here are the tranches `full` and `endurance` run.
+> **In short:** all tests pass on the very commit, on the Pi 4 too; then what no script does (a cold boot under 1 s, the screen, the per-voice cost); the docs; the tag `lua-MAJOR.MINOR` on `main`; three zips by
+> [`tools/package-release.sh`](../tools/package-release.sh); a look into them. **Pushing and publishing are the user's.**
+
+The script runs in WSL or Linux with the toolchains [`notes/build.md`](build.md) sets up. The kernels are built in a clone of their own on the Linux
+file system (default `~/build/MiniDexed`).
 
 ## 1. Before tagging
 

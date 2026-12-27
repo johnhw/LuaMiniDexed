@@ -20,7 +20,7 @@
 //
 //   scope(state)           the state for a control that may be taken away: get, set, begin, end and
 //                          watch, and stop(), which ends its watches and a step it has open (a drag's);
-//                          it sets nothing after
+//                          it sets nothing after. also(stop): what else to call then
 
 import { at, put as putAt } from './util.js';
 
@@ -32,6 +32,7 @@ export function scope(state) {
 	const end = () => { if (steps > 0) { steps--; state.end(); } };
 	return {
 		get: state.get, end,
+		also: stop => { watches.push(stop); },
 		set: (path, value) => { if (!stopped) state.set(path, value); },
 		begin: label => { if (!stopped) { steps++; state.begin(label); } },
 		watch(path, fn) {
