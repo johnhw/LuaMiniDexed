@@ -2,7 +2,7 @@
 core/minidexed.cpp | clang-analyzer-security.ArrayBound | if (m_Out[nSamples - nChannels + c] == 0) | a chunk is never empty (nFrames is half the queue)
 core/synthengine.cpp | bugprone-signed-char-misuse | pitch = m_nKeyPitch[nTG][nKey]; | -1 is meant: the key did not go down
 core/synthengine.cpp | bugprone-signed-char-misuse | int nOld = m_nKeyPitch[nTG][nKey]; | the same
-lua_support/luaengine.h | clang-analyzer-core.DivideZero | / m_nWatchScale | it is 1 or more: BeginWatch's argument
+lua_support/execmem.cpp | bugprone-casting-through-void | ARMV8MMUL2TABLEPTR | a macro of Circle's
 lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Buffer[strcspn (Buffer, "\r\n")] | strcspn stops at the end at the latest
 lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Line[strcspn (Line, "\r\n")] | the same
 net/ftpworker.cpp | clang-analyzer-optin.core.EnumCastOutOfRange | (CBootMode::TMode) i | the enum's type is fixed, so any number is a value of it: only the first mode has a name in C++
