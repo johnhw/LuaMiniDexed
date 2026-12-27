@@ -173,7 +173,7 @@ function M.run(log)
   local function rows() return ("%s %s %s %d"):format(r.cfg.mode, tostring(r.cfg.hold), r.cfg.gate_time, #r.cfg.steps) end
   check("rows: the defaults, not saved", rows() .. tostring(performance.capture().scripts), "Off false 50 0nil")
   check("rows: the menu", #r.menu.menu .. " " .. r.menu.menu[1].name .. " " .. r.menu.menu[3].name, "3 Mode Gate")
-  local item = r.menu.menu[1].source
+  local item = r.menu.menu[1].handler
   item.set()(3)
   local shown = item.get({})
   check("rows: set in the menu", rows() .. " " .. shown.value .. " " .. shown.text, "Down false 50 0 3 Down")
