@@ -304,11 +304,10 @@ bool CBootGuard::WriteFile (void)
 		return false;
 	}
 	UINT nWritten = 0;
-	bool bOK =    f_write (&File, &ForCard (), sizeof (TBootRecord), &nWritten) == FR_OK
-		   && nWritten == sizeof (TBootRecord);
-	f_close (&File);
+	const bool bWritten =    f_write (&File, &ForCard (), sizeof (TBootRecord), &nWritten) == FR_OK
+			      && nWritten == sizeof (TBootRecord);
 
-	return bOK;
+	return f_close (&File) == FR_OK && bWritten;		// (the sector goes to the card here)
 }
 
 static u32 FileStamp (const FILINFO &rInfo)

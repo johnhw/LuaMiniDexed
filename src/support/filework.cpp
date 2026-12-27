@@ -211,6 +211,7 @@ int CFileWork::Begin (void)
 	}
 }
 
+// STEPS: 1 (WorkWrite) all of it to m_Other, 2 closed, 3 m_Other in the place of m_Path (f_replace, in one); cut after 1: the old one is whole, datafile.lua's recover_dir removes the rest; retry: from 1
 int CFileWork::DoStep (void)
 {
 	if (!m_bBegun)

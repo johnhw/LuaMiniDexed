@@ -22,7 +22,7 @@ static void Entry (const FILINFO *pInfo, void *pEntry)
 
 // All below is core 0's, the main loop's and the task's, which take turns only where one yields (filework.h)
 static CFileWork s_Work (sizeof (md_fileinfo), Entry);
-static void (*volatile s_pCall) (void) = 0;		// set by the main loop, taken by the task
+static void (*volatile s_pCall) (void) = 0;		// SHARED: the main loop sets it, the task takes it; guard: no yield; the last one set is the one done
 
 bool CFileTask::Step (void)
 {

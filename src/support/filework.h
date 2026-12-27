@@ -88,8 +88,10 @@ private:
 
 private:
 	enum TState { StateIdle, StateRunning, StateDone };
+
+	// SHARED: the asker (the main loop) and the worker (a task), which take turns where the card makes one wait; guard: no yield; while it is StateRunning all below is the worker's, else the asker's
 	volatile TState m_State;
-	volatile bool m_bInStep;
+	volatile bool m_bInStep;	// SHARED: a step waits for the card, and Finish or the task would begin the next; guard: no yield; looked at and set in one
 
 	TWork m_Work;
 	char m_Path[MaxPath], m_Other[MaxPath];

@@ -174,7 +174,7 @@ private:
 	static bool s_bButton;
 	static bool s_bCardCounts;
 	static void (*s_pWriter) (void (*pWrite) (void));
-	static volatile bool s_bInWrite;	// (another task's Write waits for the card: core 0's alone)
+	static volatile bool s_bInWrite;	// SHARED: a Write of the main loop's, of the task for files or of a restart; guard: no yield; looked at and set in one, and WriteFile waits
 	static unsigned s_nCardPin;
 };
 
