@@ -406,15 +406,16 @@ local left_out = {}             -- pin -> why it is not used until then (M.leave
 -- Why nothing in the settings may have this pin until the next start, or nil
 function M.pin_off(pin) return M.pins_bad[pin] or left_out[pin] end
 
--- Each kind: function(value, row) -> resolved value (and true if it was
--- kept to the range), or nil if it is not one
-local check = setmetatable({
-  pin = function (v) if is_pin(v) then return v end end,
-  i2c = function (v)
+-- The settings' own kinds: { function(value, row) -> resolved value (and true if it was kept to the
+-- range, or what was left out of it), or nil if it is not one; what the values may be, for a
+-- warning }. The others are in kinds.lua
+local Kinds = {
+  pin = { function (v) if is_pin(v) then return v end end, ("a GPIO pin of the header, 1-%d"):format(M.MostPin) },
+  i2c = { function (v)
     if whole(v) and v >= M.I2CAddresses[1] and v <= M.I2CAddresses[2] then return v end
-  end,
-  ip = ip,
-  thru = function (v)
+  end, ("an I2C address, 0x%02X-0x%02X"):format(M.I2CAddresses[1], M.I2CAddresses[2]) },
+  ip = { ip, "an IP address (\"a.b.c.d\")" },
+  thru = { function (v)
     if type(v) ~= "table" or #v > limit("ThruRoutes") or next(v) ~= nil and #v == 0 then
       return nil
     end
@@ -427,8 +428,8 @@ local check = setmetatable({
       out[i] = { from = r.from, to = r.to }
     end
     return out
-  end,
-  nrpn_map = function (v)       -- lua/nrpn.lua checks the names
+  end, function() return ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")) end },
+  nrpn_map = { function (v)       -- lua/nrpn.lua checks the names
     return map_of(v, function(key, name)
       local high, low = tostring(key):match("^(%d+):(%d+)$")
       local n = high and tonumber(high) <= 127 and tonumber(low) <= 127 and tonumber(high) * 128 + tonumber(low)
@@ -437,15 +438,15 @@ local check = setmetatable({
         return name
       end
     end)
-  end,
-  cc_map = function (v)         -- lua/midi.lua checks the names
+  end, "{ [\"MSB:LSB\"] = \"setting\" or \"tgN.setting\", ... } (0:0 to 127:126)" },
+  cc_map = { function (v)         -- lua/midi.lua checks the names
     return map_of(v, function(cc, t)
       if not (whole(cc) and cc >= 0 and cc <= 119) then return nil end
       if type(t) == "string" and t ~= "" then return t end
       if cc >= 1 and button(t, true) then return copy(t) end    -- (CC 0: no button)
     end)
-  end,
-  route = function (v)          -- fx.route checks the names
+  end, "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)" },
+  route = { function (v)          -- fx.route checks the names
     if type(v) ~= "table" or #v > limit("MaxRouteSteps") then return nil end
     local out = {}
     for i, step in ipairs(v) do
@@ -458,35 +459,54 @@ local check = setmetatable({
       out[i] = { effect = effect, from = from, to = to }
     end
     return out
-  end,
-  panes = function (v)          -- screen.layout checks each pane
+  end, function()
+    return ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(limit("MaxRouteSteps"))
+  end },
+  panes = { function (v)          -- screen.layout checks each pane
     if type(v) ~= "table" or #v > limit("MaxPanes") or not util.is_list(v) then return nil end
     for _, p in ipairs(v) do
       if type(p) ~= "table" then return nil end
     end
     return v
-  end,
-  buttons = function (v) return list_of(v, button) end,
-  encoders = function (v)
+  end, function()
+    return ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }"):format(limit("MaxPanes"))
+  end },
+  buttons = { function (v) return list_of(v, button) end, "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)" },
+  encoders = { function (v)
     if type(v) ~= "table" or #v > limit("MaxEncoders") then return nil end
     return list_of(v, encoder)
-  end,
-  pad_bindings = function (v)   -- gamepad.lua checks the actions as they run
+  end, function()
+    return ("a list (%d at most) of "):format(limit("MaxEncoders")) .. describe_fields(M.EncoderFields)
+  end },
+  pad_bindings = { function (v)   -- gamepad.lua checks the actions as they run
     return map_of(v, function(k, t)
       if type(k) ~= "string" or not (k:match("^[%w_]+$") or k:match("^[%w_]+%+[%w_]+$")) then return nil end
       if t == false or type(t) == "string" and t ~= "" then return t end
       if type(t) == "table" and #t > 0 then return copy(t) end
     end)
-  end,
-  modules = function (v)
+  end, "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }" },
+  modules = { function (v)
     if type(v) ~= "table" then return nil end
     for k, t in pairs(v) do
       if type(k) ~= "string" or type(t) ~= "table" then return nil end
     end
     return v
-  end,
-}, { __index = kinds.check })
-check.core_params = check.modules       -- (what is in it: corespec.configure)
+  end, "{ module = { Name = value, ... }, ... }" },
+}
+Kinds.core_params = { Kinds.modules[1],          -- (what is in it: corespec.configure)
+  "{ parameter = { label = , init = , min = , max = , step = , hide = }, ... }" }
+
+local function check(s, v)
+  local kind = Kinds[s[2]]
+  return (kind and kind[1] or kinds.check[s[2]])(v, s)
+end
+
+-- What a row's values may be, for a warning
+local function expect(s)
+  local kind = Kinds[s[2]]
+  if not kind then return kinds.expect(s) end
+  return type(kind[2]) == "function" and kind[2]() or kind[2]
+end
 
 -- A value for a message (a table's address would change every run)
 local function describe(v)
@@ -501,28 +521,6 @@ local function place_of(c, path)
   for i, name in ipairs(M.row(path).choices) do
     if name == value then return i - 1 end
   end
-end
-
--- What a row's values may be, for a warning
-local function expect(s)
-  local kind = s[2]
-  return kinds.expect(s) or ({
-    pin = ("a GPIO pin of the header, 1-%d"):format(M.MostPin),
-    i2c = ("an I2C address, 0x%02X-0x%02X"):format(M.I2CAddresses[1], M.I2CAddresses[2]),
-    ip = "an IP address (\"a.b.c.d\")",
-    thru = ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")),
-    cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
-    nrpn_map = "{ [\"MSB:LSB\"] = \"setting\" or \"tgN.setting\", ... } (0:0 to 127:126)",
-    route = ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(limit("MaxRouteSteps")),
-    panes = ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }")
-            :format(limit("MaxPanes")),
-    buttons = "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)",
-    encoders = ("a list (%d at most) of "):format(limit("MaxEncoders"))
-               .. describe_fields(M.EncoderFields),
-    pad_bindings = "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }",
-    modules = "{ module = { Name = value, ... }, ... }",
-    core_params = "{ parameter = { label = , init = , min = , max = , step = , hide = }, ... }",
-  })[kind]
 end
 
 ---------------------------------------------------------------------------
@@ -714,7 +712,7 @@ end
 -- one out of range is not
 local function checked(s, v, warnings, strict)
   local path = s[1]
-  local value, kept, not_what = check[s[2]](v, s)
+  local value, kept, not_what = check(s, v)
   if kept == true and strict then value = nil end
   if value == nil then
     warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
