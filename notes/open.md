@@ -11,7 +11,7 @@ mechanisms written again in each module, and the price of the checks. **No featu
 | Step | What | State |
 |---|---|---|
 | 1 | tests on this computer ([`tests/hostkernel`](../tests/hostkernel/README.md)), hashes only where data is frozen, one generator ([`tools/generate.lua`](../tools/generate.lua)) | done |
-| 2 | the DX7's engine our own code: done. Circle 51.1.1, its diffs worked on as a branch, `diskio.cpp` our own | under way |
+| 2 | the DX7's engine our own code: done. Circle 51.1.1, its diffs worked on as a branch, `diskio.cpp` our own: built, not on a Pi yet ([below](#not-seen-on-a-pi-circle-51)) | under way |
 | 3 | one form for each fact in the synth's Lua: a TG's settings in one table, a setting and its moved value apart, every target a row, a TG's sound one value, a file's table built once; then the cores' parameters | under way |
 | 4 | settings: one ordered list of layers, cross-checks as fields of the rows, the shipped file's defaults as comments, a script's settings as rows | under way |
 | 5 | a menu item described once for both screens; undo noted by one function; one door for all controls | under way |
@@ -20,6 +20,20 @@ mechanisms written again in each module, and the price of the checks. **No featu
 **Decided by the user (27 December 2026):** a save of the effects writes what differs from the setting or from the built-in default (files there are load as before); two crashes, early or late, make a safe boot;
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
 a tagged release always has QEMU's whole run, whatever the host kernel said.
+
+## Not seen on a Pi: Circle 51
+
+The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) has passed the host tests and QEMU, which have no Wi-Fi, no sound DMA, no xHCI and no real card. On the Pi 4, first by `tools/deploy.py try`:
+
+1. **It comes back:** Wi-Fi joins as soon as before (the scan and the key handshake are both changed), FTP and telnet answer. A note over serial MIDI, whatever the network does.
+2. **The network under load:** a large upload and download by FTP, compared byte for byte, with their speed before and after; [`netstorm.py`](../tests/hw/netstorm.py); RTP-MIDI, mDNS, OSC; a telnet client stopped (Ctrl-Z) and gone.
+3. **The pitch.** Circle asks the firmware for the clock rate measured, and divides in fractions: a tuner on an A, over I2S and PWM, and `sound.sample_rate` other than 48000.
+4. **USB on the Pi 4's xHCI:** a keyboard and a pad, plugged, pulled with a key down, knocked; a hub; a stick (every buffer goes a new way if it lies across 64 KB). An adapter for the network.
+5. **The card:** a save, a recording and a card swapped on a PC (`support/diskio.cpp`); `sdfast=1`.
+6. **A Pi 1 to 3:** the first USB device is tried again later, from the main loop. With nothing plugged in, no half second without MIDI at the start.
+7. **Speed:** [`synthbench.lua`](../tests/hw/synthbench.lua) and the length of the boot, against the kernel before.
+
+Circle's own `boot/Makefile` names a newer firmware since (20 August 2025). Ours was not changed.
 
 ## First: to finish the round of 27 December 2026
 

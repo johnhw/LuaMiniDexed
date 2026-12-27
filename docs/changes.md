@@ -141,6 +141,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - `morph`: A and B of a performance saved with lua-1.5 are read again, and a key curve switches half-way instead of passing through the curves between;
   - `looper`: a DAW's Start while it records begins the recording again from its first beat (it had no end), and `loop_stop` ends a recording;
   - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded.
+- **The system underneath is newer** (Circle 51.1.1). Wi-Fi joins some routers that it refused before, and a transfer over a bad
+  Wi-Fi goes on where packets are lost.
 
 ## lua-1.6 (since lua-1.5)
 

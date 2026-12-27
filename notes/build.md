@@ -201,7 +201,7 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ### A good boot looks like this
 
 ```
-logger: Circle 50.0.1 started on Raspberry Pi 3 Model B 1GB (AArch64)
+logger: Circle 51.1.1 started on Raspberry Pi 3 Model B 1GB (AArch64)
 emmc: Found a valid version 2.00 SD card
 lua: LuaJIT 2.1.... initialized, JIT compiler on
 minidexed: Tone Generators=8, Polyphony=16
