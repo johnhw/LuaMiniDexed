@@ -167,6 +167,8 @@ Some details:
   `true`.
 - **Order:** `hooks.on(point, fn, { order = -10 })` runs a handler before the others. The
   default order is 0.
+- **After a script that changed the note,** `note` is still as it came: read `msg.data[1]`
+  for what the others made of it (`{ order = 10 }` puts your handler after theirs).
 
 ## Note filters
 
@@ -315,17 +317,26 @@ That suits strums, flams and humanising:
 -- Each key strums a major chord: its notes 15 ms apart, plus up to 3 ms
 -- at random, each softer than the last
 local function chord(note) return { note, note + 4, note + 7 } end
+local keys = {}    -- [ch * 128 + n] = how many keys play n: chords share notes
 hooks.on("midi.note_on", function(ch, note, vel)
   for i, n in ipairs(chord(note)) do
+    keys[ch * 128 + n] = (keys[ch * 128 + n] or 0) + 1
     local late = 15 * (i - 1) + math.random() * 3
     midi.note_on(ch, n, math.max(1, vel - 10 * (i - 1)), late)
   end
   return true    -- the key's own note is not played
 end)
 hooks.on("midi.note_off", function(ch, note)
-  for _, n in ipairs(chord(note)) do midi.note_off(ch, n) end
+  for _, n in ipairs(chord(note)) do
+    keys[ch * 128 + n] = (keys[ch * 128 + n] or 1) - 1
+    if keys[ch * 128 + n] < 1 then    -- the last key that plays it
+      keys[ch * 128 + n] = nil
+      midi.note_off(ch, n)
+    end
+  end
   return true
 end)
+hooks.on("midi.panic", function() keys = {} end)
 ```
 
 A panic, or All Notes Off, drops the note ons still waiting.

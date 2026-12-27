@@ -47,6 +47,12 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Encoders:** steps missed, or made the wrong way, when a contact bounced at the wrong moment. Cheap KY-040s without capacitors gain the most.
 - **ANSI art can scroll on the HDMI screen:** a panel's `scroller` moves a picture of any height through a fixed area, at a speed you choose, round and round, to and fro or once ([configuring.md](configuring.md)).
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
+- **The example scripts, mended:**
+  - `autochord`: chords played legato keep the notes they share, and with `transpose` loaded too the whole chord moves (its root could sound on);
+  - `spread`: Copies turned down gives the TGs their own sound back, a copy can be of any synth, and what you changed in a copy is there after a load. Detune and Width no longer copy the voice again: turn Copies for that;
+  - `morph`: A and B of a performance saved with lua-1.5 are read again, and a key curve switches half-way instead of passing through the curves between;
+  - `looper`: a DAW's Start while it records begins the recording again from its first beat (it had no end), and `loop_stop` ends a recording;
+  - `transpose`: no note hangs when a key is struck twice, or was down as the script loaded.
 
 ## lua-1.6 (since lua-1.5)
 

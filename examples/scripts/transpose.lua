@@ -9,6 +9,7 @@
 
 local hooks = require "hooks"
 local menu = require "menu"
+local midi = require "midi"
 
 local transpose = 0
 local playing = {}      -- [channel * 128 + note] = the note played
@@ -18,14 +19,16 @@ local function clamp(n)
 end
 
 hooks.on("midi.note_on", function(ch, note, _, msg)
-  local played = clamp(note + transpose)
-  playing[ch * 128 + note] = played
+  local key, played = ch * 128 + note, clamp(note + transpose)
+  local before = playing[key]   -- (struck again with no note off: two keyboards on a channel)
+  if before and before ~= played then midi.note_off(ch, before) end
+  playing[key] = played
   msg.data[1] = played
 end)
 
 hooks.on("midi.note_off", function(ch, note, _, msg)
   local key = ch * 128 + note
-  msg.data[1] = playing[key] or clamp(note + transpose)
+  msg.data[1] = playing[key] or note    -- (a key held since before this loaded: as it is)
   playing[key] = nil
 end)
 
@@ -41,7 +44,6 @@ end)
 return {
   -- When the script is unloaded or replaced: release the notes it moved
   unload = function()
-    local midi = require "midi"
     for key, played in pairs(playing) do
       midi.note_off(math.floor(key / 128), played)
     end

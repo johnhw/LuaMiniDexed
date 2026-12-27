@@ -9,7 +9,8 @@
 --   playing   -> overdub   what you play is added to the loop
 --   overdub   -> playing
 --   stopped   -> playing
--- loop_stop stops it (or plays it again), loop_clear throws it away.
+-- loop_stop stops it, also as it records (or plays it again), loop_clear
+-- throws it away.
 --
 -- It records the keys you play, and plays them back through the other
 -- scripts, so with autochord or arpeggio on, the loop plays chords or
@@ -96,6 +97,15 @@ local function add(on, ch, note, vel)
   elseif state == "overdub" then e.skip = true end
 end
 
+-- A recording armed or under way starts at this beat instead
+local function begin_at(beat)
+  start, events, held, nexti = beat, {}, {}, 1
+end
+
+local function next_bar()
+  return math.ceil(tempo.beat() / BeatsABar) * BeatsABar
+end
+
 local function recording()
   return state == "recording" or state == "overdub"
     or (state == "armed" and tempo.beat() >= start - Early)
@@ -145,6 +155,8 @@ end
 hooks.on("tick", function()
   if state == "empty" or state == "stopped" then return end
   local beat = tempo.beat()
+  -- (the beat went back, as a DAW does with Song Position: the bar line waited for would not come)
+  if (state == "armed" or state == "recording") and beat < start - BeatsABar then begin_at(next_bar()) end
   if state == "armed" then
     if beat < start then return end
     state = "recording"
@@ -174,9 +186,9 @@ hooks.on("tick", function()
   last = pos
 end)
 
--- Armed, then a DAW's start: from its first beat (the beat goes back to 0)
+-- Armed or recording, then a DAW's start: from its first beat (the beat goes back to 0)
 hooks.on("tempo.start", function()
-  if state == "armed" then start = 0 end
+  if state == "armed" or state == "recording" then begin_at(0) end
 end)
 
 ---------------------------------------------------------------------------
@@ -191,7 +203,7 @@ end
 local function loop()
   if state == "empty" then
     length = BarsChoices[cfg.bars] * BeatsABar
-    start = math.ceil(tempo.beat() / BeatsABar) * BeatsABar
+    begin_at(next_bar())
     last = nil
     state = "armed"
   elseif state == "armed" then
@@ -212,7 +224,9 @@ local function loop()
 end
 
 local function stop()
-  if state == "playing" or state == "overdub" then
+  if state == "armed" then
+    state = "empty"
+  elseif state == "playing" or state == "overdub" or state == "recording" then
     close()
     release()
     state = "stopped"
