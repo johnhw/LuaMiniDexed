@@ -298,7 +298,9 @@ private:
 	TPlayed m_Played[CConfig::AllToneGenerators];
 	uint8_t m_uchControl[CConfig::AllToneGenerators][CTG::ControlUnknown] = { { 0 } };	// SetTGControl
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
-	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];	// by ApplyTGParam
+	// By ApplyTGParam, from core 0 and, for a curve, from the audio's. Each is one word, whole at any time. What
+	// is made of several is made again each chunk (the gain: BeginChunk), or read under the synth's lock
+	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];
 	// Tunings, as logfreq ((1 << 24) * log2 (Hz)): the TG's
 	// own (m_bTuned) and what it plays (with the offset)
 	int32_t m_TuningBase[CConfig::AllToneGenerators][128];

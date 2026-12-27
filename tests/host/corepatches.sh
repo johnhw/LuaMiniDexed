@@ -16,7 +16,7 @@ expect() {	# WHAT TREE TEXT
 	local said; said=$(sh "$T/cores/apply-patches.sh" a "$2")
 	if [ "$said" = yes ] && [ "$(cat "$2/f.c")" = "$3" ]; then echo "ok: $1"
 	else echo "FAILED: $1: said $said, and the file is $(cat "$2/f.c")"; STATUS=1; fi
-	[ "$(cat "$2/new.c")" = "$3" ] || { echo "FAILED: $1: the file that a diff adds"; STATUS=1; }
+	[ "$(cat "$2/new.c")" = "${3% edited}" ] || { echo "FAILED: $1: the file that a diff adds"; STATUS=1; }
 }
 mkdir -p "$T/cores/a/patches"
 cp "$REPO/src/cores/apply-patches.sh" "$T/cores/"
@@ -34,6 +34,10 @@ cd "$T/clone" || exit 1
 patch_to ours
 expect "the diff goes on" "$T/clone/lib" ours
 expect "and stays" "$T/clone/lib" ours
+sed -i 's/$/ edited/' lib/f.c
+expect "an edit being worked on stays" "$T/clone/lib" "ours edited"
+sh "$T/cores/apply-patches.sh" a "$T/clone/lib" 2>&1 >/dev/null | grep -q "edits that are in no diff" && echo "ok: and is said" ||
+	{ echo "FAILED: an edit is not said"; STATUS=1; }
 git submodule update -q --init --recursive -f
 expect "it goes on again after submod.sh's checkout" "$T/clone/lib" ours
 patch_to other
