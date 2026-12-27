@@ -7,7 +7,8 @@
 # A row: tranche, lane, minutes, name, command. Lanes: "host" is this computer; "pi" the Pi 4, at the same time as the
 # host's; "qemu" after the host's, alone, as QEMU under load trips the watchdogs. In a lane one after another; the rest of
 # the lane needs a row whose name ends in "!". "@rest": every test the script has (--list) but those that
-# another row of the same script names, so a new test goes there by itself.
+# another row of the same script names, so a new test goes there by itself. What uses src/'s objects takes build.lock: two at
+# once in one clone undid each other for ever.
 
 # After every commit
 light  host  1.5  kernel      tests/run-all.sh --host --san
@@ -16,8 +17,8 @@ light  host  0.5  editor      patch_editor/tests/run.sh
 
 # After a run of commits, or a merge
 medium host  4    host-long   tests/host/run.sh controls effects encoder extalg fatfs inflate overdrive oversample pad phase reverb sampler sid sound synths tcpip tgqueue tgsafe voiceedit waves wpa xhci
-medium host  1    lint        tools/lint.sh
-medium pi    4    pi-kernel!  c=${PI_CLONE:-$HOME/build/MiniDexed}; tools/build-hw-all.sh "$c" 4 && python3 tools/deploy.py try --no-lua "$c/sdcard/kernel8-rpi4.img"
+medium host  1    lint        flock qemu/out/build.lock tools/lint.sh
+medium pi    4    pi-kernel!  flock qemu/out/build.lock tools/build-hw-all.sh "$PWD" 4 && python3 tools/deploy.py try --no-lua
 medium pi    0.1  pi-synth    tests/hw/synthbench.sh
 medium pi    2    pi-load     tests/hw/load.sh
 medium pi    6    pi-tests    QOUT=$PWD/qemu/out/pi tests/hw/run-hw.sh --one-boot
@@ -29,7 +30,7 @@ full   qemu  3    qemu-kernel! qemu/build.sh
 full   qemu  40   qemu        tests/run-all.sh
 full   qemu  6    fuzz        qemu/make-sd.sh && for f in "" api ui notes; do tests/run-fuzz.sh $f 60 || exit 1; done
 full   qemu  25   cores       s=0; for c in dexed square sid sampler pad "dexed pad sid sampler square"; do SYNTH_CORE=$c tests/run-core.sh || s=1; done; exit $s
-full   qemu  16   kernels     tools/build-hw-all.sh "${PI_CLONE:-$HOME/build/MiniDexed}" "5 3 2 1"
+full   qemu  16   kernels     tools/build-hw-all.sh "$PWD" "5 3 2 1"
 full   pi    60   pi-restarts QOUT=$PWD/qemu/out/pi tests/hw/run-hw.sh
 full   pi    4    pi-record   tests/hw/record.sh
 full   pi    3    pi-storm    tests/hw/netstorm.py 120

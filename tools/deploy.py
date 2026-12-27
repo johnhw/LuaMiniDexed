@@ -13,7 +13,8 @@
 #                      src/lua/ keep their folders (src/lua/a/b.lua:
 #                      SD:/lua/a/b.lua).
 #   kernel [FILE]      copy the Pi 4 kernel (default
-#                      ~/build/MiniDexed/sdcard/kernel8-rpi4.img), bring the
+#                      sdcard/kernel8-rpi4.img of the clone that this deploy.py
+#                      is in; one of another commit is refused, but for --any), bring the
 #                      card's Lua modules up to date with it (lua-sync), and
 #                      reboot, once the copy was read back whole. FILE keeps its
 #                      name on the card. --no-lua: the kernel only.
@@ -99,7 +100,7 @@ Password = os.environ.get("MINIDEXED_FTP_PASSWORD", "admin")
 Root = "/SD"
 HERE = os.path.dirname(os.path.abspath(__file__))
 SrcLua = os.path.normpath(os.path.join(HERE, "..", "src", "lua"))
-DefaultClone = os.path.expanduser("~/build/MiniDexed")
+DefaultClone = os.path.dirname(HERE)	# the clone that this is in: no other's kernel goes on by mistake
 DefaultKernel = os.path.join(DefaultClone, "sdcard", "kernel8-rpi4.img")
 NotThere = 3		# get's exit status for a file the card does not have
 BusyTries, BusyWait = 6, 5	# (s) a server with a session still closing
@@ -368,6 +369,19 @@ def image_build(path):
 	return None
 
 
+def right_build(a):
+	"""Stops if the kernel is of another commit than the tree this is run from (--any: no). The wrong one
+	went on the Pi more than once, and tests of another build were believed"""
+	if not os.path.exists(a.file):
+		sys.exit(f"deploy: {a.file}: no such kernel. Build one: tools/build-hw-all.sh {DefaultClone} 4")
+	built = image_build(a.file)
+	commit = re.search(r"\bg?([0-9a-f]{7,40})(-dirty)?$", built or "")
+	head = subprocess.run(["git", "-C", DefaultClone, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+	if commit and head and not a.any and not head.startswith(commit.group(1)):
+		sys.exit(f"deploy: {a.file} is {built}, but {DefaultClone} is at {head[:8]}: not this tree's kernel. "
+			 "Build it again, run the deploy.py of the kernel's own tree, or --any")
+
+
 def running(ip):
 	"""What runs: (its build's describe, its uptime in s), or None if the console does not answer"""
 	try:
@@ -492,6 +506,8 @@ def main():
 	s.add_argument("--no-lua", action="store_true")
 	s.add_argument("--clone")
 	s.add_argument("--wait", type=int, default=90)
+	for name in ("kernel", "try"):
+		sub.choices[name].add_argument("--any", action="store_true")
 	s = sub.add_parser("lua-sync")
 	s.add_argument("--clone", default=DefaultClone)
 	s.add_argument("--no-reboot", action="store_true")
@@ -525,6 +541,8 @@ def main():
 	User = a.user or User
 	Password = a.password or Password
 
+	if a.cmd in ("kernel", "try"):
+		right_build(a)
 	if a.cmd == "try":
 		try_kernel(a)
 		return

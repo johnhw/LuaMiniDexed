@@ -7,7 +7,8 @@
 # ones before it), so they are applied together: a stamp in the submodule's git directory records the set.
 # When it differs (a diff was added or changed), or the tree is as upstream has it (a checkout took them off:
 # git submodule update -f, tools/submod.sh), the submodule is put back as upstream has it and every diff goes
-# on again. Edits in the submodule that are in no diff are lost then, new files too.
+# on again. Edits in the submodule that are in no diff are lost then, new files too. Until then they are built
+# with, as one being worked on has to be, and that is said (stderr): the stamp has the tree's own diff too.
 #
 CORE=$(cd "$(dirname "$0")/$1" && pwd) || { echo no; exit; }
 ROOT=${2:-$CORE/upstream}
@@ -18,8 +19,10 @@ while read -r p; do
 done < "$CORE/patches/series"
 cd "$ROOT" || { echo no; exit; }
 STAMP=$(git rev-parse --git-path minidexed-patches) || { echo no; exit; }
-WANT=$(cat "$@" | git hash-object --stdin)
-if [ -f "$STAMP" ] && [ "$(cat "$STAMP")" = "$WANT" ] && ! git diff --quiet; then
+WANT="$(cat "$@" | git hash-object --stdin) $(git rev-parse HEAD)"
+tree() { git diff --no-ext-diff | git hash-object --stdin; }
+if [ -f "$STAMP" ] && [ "$(head -1 "$STAMP")" = "$WANT" ] && ! git diff --quiet; then
+	[ "$(tail -1 "$STAMP")" = "$(tree)" ] || echo "apply-patches.sh: $ROOT has edits that are in no diff: built with them" >&2
 	echo yes
 	exit
 fi
@@ -29,5 +32,5 @@ for p in "$@"; do
 	# (upstream's lines may end in CR LF, ours all end in LF)
 	git apply --ignore-whitespace "$p" >&2 || { echo no; exit; }
 done
-echo "$WANT" > "$STAMP"
+{ echo "$WANT"; tree; } > "$STAMP"
 echo yes

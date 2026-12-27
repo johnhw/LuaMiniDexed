@@ -23,6 +23,7 @@
 
 #include <synth_dexed.h>
 #include "tgbase.h"
+#include "tgparam.h"
 #include <stdint.h>
 #include <string.h>
 
@@ -101,17 +102,17 @@ public:
 		Locked ([&] { Dexed::setOpAmountOffset (op, offset); });
 	}
 
-	// The compressor's settings (dB, dBFS, the ratio, seconds), under the
-	// lock: the render reads them sample by sample
-	void setCompressorParameters (float fPreGain, float fThreshold, float fRatio,
-				      float fAttack, float fRelease)
+	// The compressor's settings, all five (dB, dBFS, the ratio, ms), under the
+	// lock: the render reads them sample by sample. Read under it too: of two set at once, by core 0
+	// and by a curve, the later one here has both
+	void setCompressorParameters (const float *pApplied)
 	{
 		m_SpinLock.Acquire ();
-		Dexed::setCompressorPreGain_dB (fPreGain);
-		Dexed::setCompressorThresh_dBFS (fThreshold);
-		Dexed::setCompressionRatio (fRatio);
-		Dexed::setCompressorAttack_sec (fAttack);
-		Dexed::setCompressorRelease_sec (fRelease);
+		Dexed::setCompressorPreGain_dB (pApplied[TGParamCompressorPreGain]);
+		Dexed::setCompressorThresh_dBFS (pApplied[TGParamCompressorThreshold]);
+		Dexed::setCompressionRatio (pApplied[TGParamCompressorRatio]);
+		Dexed::setCompressorAttack_sec (pApplied[TGParamCompressorAttack] / 1000.0f);
+		Dexed::setCompressorRelease_sec (pApplied[TGParamCompressorRelease] / 1000.0f);
 		m_SpinLock.Release ();
 	}
 
