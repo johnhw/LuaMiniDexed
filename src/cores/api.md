@@ -217,7 +217,7 @@ core needs none of this. It may have two files in `editor/`; after a change to o
 |---|---|
 | `lists.NAME` | `names()`: the texts that can be had without a card. `without`: what plays in place of one that cannot, as the page says it (the C++ is given 0) |
 | | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms |
-| `drawings.NAME` | how loud each frequency comes through a filter: `reads`, the paths that it hangs on, and `curve(get, native)`, which gives `{ points: [[Hz, dB], ...], text }`. `native(name, ...)` calls one of the core's natives, numbers only. Draw what the engine does, and hold it to that by a test ([`sid.test.mjs`](../../patch_editor/tests/sid.test.mjs)) |
+| `drawings.NAME` | how loud each frequency comes through a filter: `reads`, the paths that it hangs on, and `curve(get, native)`, which gives `{ db, text }`: `db(Hz)`, a function, and what is said under it. `native(name, ...)` calls one of the core's natives, numbers only. Draw what the engine does, and hold it to that by a test ([`sid.test.mjs`](../../patch_editor/tests/sid.test.mjs)) |
 | `looks` | `{ "wave.root": (v, how) => text }`: how a value reads. `how.note(n)`: a key's name |
 
 The natives are the core's own (`coreapi.h`), compiled for the browser with a stand-in for what they use of the host ([`patch_editor/wasm/shim/`](../../patch_editor/wasm/shim/)): the large memory is the heap, no file opens, and there is no clock.
