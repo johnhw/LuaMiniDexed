@@ -19,6 +19,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **The delay in time with the tempo:** each side a note, straight, dotted or a triplet's (`delay.sync_left = "1/8d"`), at the performance's tempo or a MIDI clock's, whose jitter does not reach the echoes ([configuring.md](configuring.md#effects)).
 - **MPE and other scripts that bend one note:** a bend, a level or a pressure that came with the note is there from the note's start, also where several TGs play it. Before, such a note began out of tune.
 - **All Notes Off (CC 123)** also stops the key ups of a strum or an arpeggio still to come: one of them could end a note struck just afterwards.
+- **A key held through a change of performance,** a panic or All Notes Off no longer cuts another key's note as it is let go, where an octave shift had put the two at one pitch.
 - **TGs of another performance:** Performance → Take TGs brings a TG's sound, or all of them, from another performance of the bank into TGs here, while the others play on ([configuring.md](configuring.md#performances)).
 - **RPN and NRPN:** the pitch bend range and the tuning as DAWs and keyboards send them, and a map of your own for a controller's NRPNs, in 16384 steps (`midi.nrpn`; [configuring.md](configuring.md#midi)).
 - **The patch editor:**

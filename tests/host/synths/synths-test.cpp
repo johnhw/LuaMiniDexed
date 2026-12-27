@@ -155,6 +155,33 @@ int main (void)
 		Run (rE, 2, 0);
 	}
 
+	// A key held through a panic or all notes off, let go after another is struck at the pitch that it had
+	for (unsigned nCore = 0; nCore < 4; nCore++)
+	{
+		for (unsigned nControl : { (unsigned) CSynthEngine::TGControlPanic, (unsigned) CSynthEngine::TGControlNotesOff })
+		{
+			rE.SetCore (0, nCore);
+			rE.SetNoteLimits (0, 127, 12, 0);
+			rE.KeyDown (48, 100, 0);
+			Run (rE, 4, 0);
+			rE.SetTGControl (0, nControl, 0);
+			rE.SetNoteLimits (0, 127, 0, 0);
+			rE.KeyDown (60, 100, 0);
+			Run (rE, 4, 0);
+			rE.KeyUp (48, 0);
+			Run (rE, 4, 0);
+			uint8_t State[128] = { 0 }, Level[128] = { 0 };
+			rE.GetTG (0)->GetNotes (State, Level);
+			Check (State[60] == 3, "a key held through a panic ends no other's note when it is let go");
+			rE.KeyUp (60, 0);
+			Run (rE, 4, 0);
+			unsigned nDown, nPedals;
+			rE.GetVoiceCount (0, nDown, nPedals);
+			Check (nDown == 0, "and the other is let go by its own");
+			rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+		}
+	}
+
 	// Far on in time: keys that wait for a frame, on a synth that is made only now
 	Run (rE, 2000, 0);
 	rE.SetCore (1, Pad);
