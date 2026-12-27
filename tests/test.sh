@@ -19,6 +19,7 @@
 #   --fetch-toolchain  first download the Arm GNU toolchain into ~/toolchains if it is missing (about 150 MB)
 #
 #   MINIDEXED_IP       the Pi 4 (FTP and telnet on). Without it, its tests are NOT TESTED
+#   PI_CLONE           the clone where the Pis' kernels are built (~/build/MiniDexed: tools/build-hw-all.sh)
 #
 # Exit status 0 if nothing failed; for full and endurance, only if nothing was left out either. Each test's output is in
 # qemu/out/tranche/, by its name.
@@ -109,6 +110,11 @@ lane() {
 		local id=${name%!}
 		grep -q "^$TREE $id$" "$OUT/passed" && { echo "$id: passed before, with the same files"; continue; }
 		[ -n "$off" ] && { echo "$id: NOT TESTED ($off)"; echo "$id" >> "$OUT/untested"; continue; }
+		# (the row before may have restarted the Pi, to put its settings back)
+		[ "$lane" = pi ] && for t in $(seq 40); do
+			python3 tools/hwconsole.py -p "${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}" send -t 3 -u "lua: up" "echo up" >/dev/null 2>&1 && break
+			sleep 2
+		done
 		begun=$SECONDS
 		bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null
 		status=$?

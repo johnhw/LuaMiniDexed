@@ -86,19 +86,8 @@ struct TRig
 	}
 };
 
-int main (int argc, char **argv)
+int main (void)
 {
-	if (argc > 1)			// the route of its own accord, for effects-test.sh
-	{
-		CEffects::TStep Step[CEffects::MaxSteps];
-		CEffects *p = new CEffects (Rate, Frames);
-		for (unsigned i = 0, n = p->GetRoute (Step, CEffects::MaxSteps); i < n; i++)
-		{
-			printf ("%s %s %s\n", CEffects::GetName (Step[i].nEffect), CEffects::GetBusName (Step[i].nFrom), CEffects::GetBusName (Step[i].nTo));
-		}
-		return 0;
-	}
-
 	// Turned on, turned off, another reverb, a level to 0: nothing clicks
 	static const struct { const char *pSection, *pName; float fFrom, fTo; } Switch[] =
 	{
@@ -144,7 +133,7 @@ int main (int argc, char **argv)
 		const float fBefore = R.Run (2);
 		R.Set ("reverb.dattorro", "freeze", r.fFreeze);
 		R.Run (0.1);
-		R.rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+		R.rE.SetTGControl (0, CTG::ControlPanic, 0);
 		R.rE.ClearEffects ();
 		R.Run (0.06);
 		const float fAfter = R.Run (3);
@@ -170,7 +159,7 @@ int main (int argc, char **argv)
 		R.Run (1.5);
 		const size_t nAt = R.Sound.size ();
 		const float fBefore = R.Run (0.3);
-		R.rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+		R.rE.SetTGControl (0, CTG::ControlPanic, 0);
 		R.rE.ClearEffects ();
 		R.Run (0.02);
 		const float fAfter = R.Run (0.3);
@@ -189,6 +178,28 @@ int main (int argc, char **argv)
 			const float fWant = f == 50 ? 50 : f == 5000 ? 100 : 0;
 			Check (p[7] == -fWant && p[8] == (fWant > 0 ? 0.1f : 0) && R.rE.GetTGPeak (0) == fWant, "a TG far too loud is held, or silent", p[7]);
 		}
+	}
+
+	// An output with a channel for each TG (a quad DAC's 8; one: a Pi 1): its own sound, at the master gain
+	{
+		TRig R;
+		R.rE.SetMasterVolume (0.5f);
+		R.rE.KeyDown (60, 100, 0);
+		R.rE.KeyDown (67, 100, 1);
+		R.Run (0.3);
+		bool bOK = true;
+		for (unsigned nChannels : { 2, 1 })
+		{
+			float Out[2 * Frames];
+			R.rE.BeginChunk (Frames);
+			R.rE.RenderShare (Frames, false);
+			std::vector<float> TG[2];
+			for (unsigned t = 0; t < 2; t++) TG[t].assign (R.rE.m_OutputLevel[t], R.rE.m_OutputLevel[t] + Frames);
+			R.rE.MixEach (Out, nChannels, Frames);
+			for (unsigned i = 0; i < nChannels * Frames; i++)
+				bOK = bOK && fabsf (Out[i] - TG[i % nChannels][i / nChannels] * R.rE.m_fMasterVolumeApplied) < 1e-6f && (i != 9 || Out[i] != 0);
+		}
+		Check (bOK && R.rE.m_fMasterVolumeApplied > 0, "each TG on a channel of its own", R.rE.m_fMasterVolumeApplied);
 	}
 
 	printf ("%d failed\n", s_nFailed);

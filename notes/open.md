@@ -15,7 +15,7 @@ mechanisms written again in each module, and the price of the checks. **No featu
 | 3 | one form for each fact in the synth's Lua: a TG's settings in one table, a setting and its moved value apart, every target a row, a TG's sound one value, a file's table built once: done, and to be timed on the Pi (a note's way: [`notelag.lua`](../tests/hw/notelag.lua); 32 TGs with a route to a DX7 operator's level each: `modmatrix.run`; a capture and a save of 32 TGs). Then the cores' parameters | under way |
 | 4 | settings: one ordered list of layers, cross-checks as fields of the rows, the shipped file's defaults as comments, a script's settings as rows | done |
 | 5 | a menu item described once for both screens; undo noted by one function; one door for all controls; the wiring's help as rules and rows; the screen's layouts, splash and cells in one place each | done. Left: settings on trial in a module of their own (INTERFACE-13, cut 4), after step 4. Looked at and left alone: one overlay for messages, the welcome and pages in turn, as each ends and is passed over in its own way (INTERFACE-6); shared checks for panes' and panels' options, until a script can make a widget (SCREEN-3) |
-| 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | not begun |
+| 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | done; not yet on a Pi |
 
 **Decided by the user (27 December 2026):** a save of the effects writes what differs from the setting or from the built-in default (files there are load as before); two crashes, early or late, make a safe boot;
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
@@ -84,6 +84,9 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
   meanwhile ([`notelag.lua`](../tests/hw/notelag.lua); `sdram.Sectors`); how long a sync is, with 1 MB and with a new kernel; a voice's and a performance's load before and after; the card really pulled out while it plays, put back,
   and a sync then (the driver takes it up again after one error: is that so for a card that was not asked anything for hours?); another card in, and a sync (refused?); the power cut in a sync;
   `deploy.py try` with it on. And undecided: whether the card's clock should be stopped as well.
+- **The recovery as it is counted now** (27 December 2026): safe boots after two crashes, the hardware watchdog under its one owner, the restart at once when the audio stops (seen in QEMU, on a kernel made to stop it),
+  the RAM page's new layout. The first start of a new kernel finds nothing of the last boot there, as after a power cut. And the serial port's sending through the devices' common queue, a note through thru to it timed.
+- **Mono (a Pi 1) and eight channels (a Pi 5)** on the common audio path: the same to the bit on a computer.
 - **An endurance run.** [`tests/hw/endurance.py`](../tests/hw/endurance.py) was tried for minutes only. A night of it (`-f 8`) is to come: what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
@@ -210,6 +213,12 @@ knob that works with any core), a parameter shown only if another has some value
 - Store Voice and Keep write the bank and its sidecar in the key's event. If notes wait: `jobs.write_file` ([`jobs.lua`](../src/lua/jobs.lua)).
 - One byte of a DX7 voice written makes every live note's update run whole; and `op_table`, whose place is in the middle of `Dexed`.
 - A very long MIDI file as it is read: single passes of 28 ms on a PC.
+
+## To take out in time
+
+- **Copies of modules without a mark** (lua-1.6 and before), known by the card's `BUILD` and `MANIFEST`: these are read for two more releases, so the reading may go with lua-1.9. What goes:
+  the marked part of [`luaengine.cpp`](../src/lua_support/luaengine.cpp) (`CheckBuild`, `IsOldCopy`), [`support/sha1`](../src/support/sha1.h), `BUILD` and `MANIFEST` in [`embed.py`](../src/lua/embed.py)
+  (the stamp stays in the kernel: `deploy.py` looks for it), `manifest` in [`deploy.py`](../tools/deploy.py), and the cases `stale` in [`run-sdlua.sh`](../tests/run-sdlua.sh).
 
 ## Undecided
 

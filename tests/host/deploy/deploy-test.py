@@ -393,33 +393,47 @@ clone = os.path.join(Work, "clone")
 os.makedirs(os.path.join(clone, "src", "lua", "menu"), exist_ok=True)
 os.makedirs(os.path.join(clone, "sdcard"), exist_ok=True)
 shutil.copy(os.path.join(REPO, "src", "lua", "embed.py"), os.path.join(clone, "src", "lua"))
-Modules = {"a.lua": b"new a", "b.lua": b"new b", "c.lua": b"new c", "menu/d.lua": b"new d"}
+Modules = {"a.lua": b"new a\n", "b.lua": b"new b\n", "c.lua": b"new c\n", "menu/d.lua": b"new d\n"}
 for name, data in Modules.items():
 	with open(os.path.join(clone, "src", "lua", name), "wb") as f:
 		f.write(data)
 stamp = deploy.build_modules(clone, os.path.join(Work, "sd")).encode()
 
 
+def copy(data):
+	return data + b"--@ as built: %08X\n" % deploy_fnv(data)
+
+
+def deploy_fnv(data):
+	h = 2166136261
+	for b in data:
+		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+	return h
+
+
 def sha(data):
 	return hashlib.sha1(data).hexdigest()
 
 
-def synced(img, *args):
+def synced(img, *args, card=None):
 	p = Pi({"config.txt": Config, "kernel8-rpi4.img": Old, "lua/a.lua": b"old a", "lua/b.lua": b"mine",
 		"lua/menu/d.lua": b"old d", "lua/BUILD": b"00000000\n",
-		"lua/MANIFEST": f"{sha(b'old a')}  a.lua\n{sha(b'old b')}  b.lua\n{sha(b'old d')}  menu/d.lua\n".encode()}, "old-1")
+		"lua/MANIFEST": f"{sha(b'old a')}  a.lua\n{sha(b'old b')}  b.lua\n{sha(b'old d')}  menu/d.lua\n".encode()} if card is None else
+	       {"config.txt": Config, "kernel8-rpi4.img": Old, **card}, "old-1")
 	return p, *deploy_here(p, *args, "--clone", clone, img)
 
 
 New_lua = image("kernel8-rpi4.img", kernel("new-2", stamp + b"\0"))
 p, got, text = synced(New_lua, "try")
 check("lua-sync: a trial's modules", got is None and "installed" in text)
-check("lua-sync: those as a release had them are replaced", (S.card["lua/a.lua"], S.card["lua/menu/d.lua"]) == (b"new a", b"new d"))
+check("lua-sync: those as a release had them are replaced", (S.card["lua/a.lua"], S.card["lua/menu/d.lua"]) == (copy(b"new a\n"), copy(b"new d\n")))
 check("lua-sync: an edited one is kept, and said", S.card["lua/b.lua"] == b"mine" and "b.lua is edited" in text)
 check("lua-sync: one that was not there is not there", "lua/c.lua" not in S.card)
-check("lua-sync: BUILD and MANIFEST are the new ones", S.card["lua/BUILD"].strip() == stamp and sha(b"new c").encode() in S.card["lua/MANIFEST"])
+check("lua-sync: BUILD and MANIFEST are the new ones", S.card["lua/BUILD"].strip() == stamp and sha(copy(b"new c\n")).encode() in S.card["lua/MANIFEST"])
 saved = [os.path.join(top, f) for top, _, files in os.walk(os.path.join(clone, "sdcard")) for f in files]
 check("lua-sync: the old ones are saved", sorted(os.path.basename(f) for f in saved) == ["a.lua", "d.lua"])
+p, got, text = synced(New_lua, "try", card={"lua/a.lua": copy(b"old a\n"), "lua/b.lua": copy(b"old b\n").replace(b"old", b"my"), "lua/BUILD": b"0\n"})
+check("lua-sync: copies that say themselves what they are", S.card["lua/a.lua"] == copy(b"new a\n") and S.card["lua/b.lua"].startswith(b"my b") and "b.lua is edited" in text)
 p, got, text = synced(image("kernel8-rpi4.img", New), "try")
 check("lua-sync: another clone's modules: nothing is sent", got == "1" and S.card["lua/a.lua"] == b"old a" and "kernel8-try.img" not in S.card)
 

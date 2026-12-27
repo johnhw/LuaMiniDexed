@@ -20,6 +20,7 @@
 #define _venue_eq_h
 
 #include "effect_eq.h"
+#include "mailbox.h"
 #include "config.h"
 #include <circle/spinlock.h>
 
@@ -41,9 +42,7 @@ private:
 	float m_Buffer[2][CConfig::MaxChunkSize];
 
 	CSpinLock m_SpinLock;			// guards what is pending
-	float m_fPending[CEqualizer::ParameterUnknown];
-	bool m_bPending[CEqualizer::ParameterUnknown];
-	volatile bool m_bAny;
+	CMailbox<CEqualizer::ParameterUnknown> m_Pending;
 };
 
 #endif

@@ -79,7 +79,7 @@ void ed_keyup (unsigned nTG, unsigned nNote)
 	s_pEngine->KeyUp ((int16_t) nNote, nTG);
 }
 
-// A performance control (CSynthEngine::TTGControl: sustain, mod wheel, ...)
+// A performance control (CTG::TControl: sustain, mod wheel, ...)
 EMSCRIPTEN_KEEPALIVE
 void ed_control (unsigned nTG, unsigned nControl, unsigned nValue)
 {
@@ -99,7 +99,7 @@ void ed_panic (void)
 	for (unsigned nTG = 0; nTG < s_pEngine->GetToneGenerators (); nTG++)
 	{
 		s_pEngine->ResetControllers (nTG);
-		s_pEngine->SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+		s_pEngine->SetTGControl (nTG, CTG::ControlPanic, 0);
 	}
 }
 

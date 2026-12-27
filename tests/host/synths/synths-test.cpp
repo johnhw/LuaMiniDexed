@@ -90,7 +90,7 @@ static std::vector<float> Watched (bool bOthers, unsigned nCore)
 				} break;
 			case 1:	rE.KeyUp (30 + Random (60), nTG);	break;
 			case 2:	rE.SetTGParam (Random (TGParamCount), (int) Random (128), nTG);	break;
-			case 3:	rE.SetTGControl (nTG, Random (CSynthEngine::TGControlUnknown), Random (2) * Random (128));	break;
+			case 3:	rE.SetTGControl (nTG, Random (CTG::ControlUnknown), Random (2) * Random (128));	break;
 			case 4: {	// (keys of several TGs together: each waits for its frame)
 				int16_t Keys[2 * CSynthEngine::KeyFields];
 				for (unsigned n = 0; n < 2; n++)
@@ -158,7 +158,7 @@ int main (void)
 	// A key held through a panic or all notes off, let go after another is struck at the pitch that it had
 	for (unsigned nCore = 0; nCore < 4; nCore++)
 	{
-		for (unsigned nControl : { (unsigned) CSynthEngine::TGControlPanic, (unsigned) CSynthEngine::TGControlNotesOff })
+		for (unsigned nControl : { (unsigned) CTG::ControlPanic, (unsigned) CTG::ControlNotesOff })
 		{
 			rE.SetCore (0, nCore);
 			rE.SetNoteLimits (0, 127, 12, 0);
@@ -178,7 +178,7 @@ int main (void)
 			unsigned nDown, nPedals;
 			rE.GetVoiceCount (0, nDown, nPedals);
 			Check (nDown == 0, "and the other is let go by its own");
-			rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+			rE.SetTGControl (0, CTG::ControlPanic, 0);
 		}
 	}
 

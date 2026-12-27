@@ -117,17 +117,16 @@ To change a built-in module:
    1. Find it in lua-modules/ in the zip. Keep its folder: lua-modules/menu.lua
       goes to SD:/lua/menu.lua, and lua-modules/menu/notes.lua goes to
       SD:/lua/menu/notes.lua.
-   2. Copy it to the card's lua/ folder, together with the BUILD and MANIFEST
-      files from lua-modules/.
-   3. Edit the copy on the card with a text editor.
+   2. Copy it to the card's lua/ folder.
+   3. Edit the copy on the card with a text editor. Leave its last line as it
+      is: by it the kernel can tell that you edited the rest.
    4. Restart the Pi.
 
 Copy only the modules you change: each one read from the card adds a little to
 the boot time.
 
-The BUILD and MANIFEST files let a later kernel tell your edited modules from
-copies you never changed. After an update, an unchanged copy gives way to the
-new kernel's own module. An edited one is still used, with a warning in the log.
+A copy that you did not change is not used: the kernel's own module is, also
+after an update. An edited one is still used then, with a warning in the log.
 
 If a module or script on the card fails, MiniDexed uses the built-in one and
 logs the error, so a mistake cannot stop it from playing. A mistake in a

@@ -76,18 +76,17 @@ local M = {}
 
 -- lua.restore_modules: each built-in module whose file is not in SD:/lua/
 -- at all is written there, as the release has it (lua/embed.py --sd), to
--- be edited; files that are there, changed or not, are left alone. If none
--- was there, SD:/lua/BUILD is written too. Returns how many were written.
+-- be edited; files that are there, changed or not, are left alone. Each one's
+-- last line lets C++ tell whether it was edited: it is used only then. Returns how many were written.
 function M.restore_modules()
   local root = "SD:/lua"
-  local written, count = 0, 0
+  local written = 0
   local i = 0
   while true do
     local cname = native.md_lua_builtin_name(i)
     if cname == nil then break end
     local name = ffi.string(cname)
     local path = root .. "/" .. name:gsub("%.", "/") .. ".lua"
-    count = count + 1
     if not lfs.attributes(path) then
       lfs.mkdirs(path:match("^(.*)/"))          -- (foo.bar: SD:/lua/foo/bar.lua)
       local size = native.md_lua_builtin_source(i, nil, 0)
@@ -104,9 +103,6 @@ function M.restore_modules()
       end
     end
     i = i + 1
-  end
-  if written == count and not lfs.attributes(root .. "/BUILD") then
-    datafile.write(root .. "/BUILD", ffi.string(native.md_lua_build()) .. "\n")
   end
   return written
 end

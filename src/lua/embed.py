@@ -31,10 +31,11 @@
 #   (no files: every module, lua/*.lua, lua/*/*.lua and the synth cores',
 #   cores/NAME/lua for each in $SYNTH_CORE (dexed), as src/LuaJIT.mk
 #   builds in; run in src/)
-#   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), DIR/BUILD, the build
-#   stamp: the kernel warns when it is not its own (other modules), and
-#   DIR/MANIFEST, each file's SHA-1 and path ("sha1  foo/bar.lua"), which
-#   tools/deploy.py uses to tell a release copy from an edited file
+#   (DIR/name.lua, DIR/foo/bar.lua for "foo.bar"), each with a last line that
+#   has the hash of the text before it: the kernel uses such a copy only once it is edited
+#   (luaengine.cpp's CopyMark). And for the kernels of lua-1.6 and before, which do not know
+#   that line (they go with what reads them, lua-1.9: notes/open.md): DIR/BUILD, the build stamp, and
+#   DIR/MANIFEST, each file's SHA-1 and path ("sha1  foo/bar.lua")
 
 import glob
 import hashlib
@@ -88,10 +89,11 @@ def write_sd(out_dir, files):
         name = module_name(path)
         target = os.path.join(out_dir, *name.split(".")) + ".lua"
         os.makedirs(os.path.dirname(target), exist_ok=True)
+        copy = data + f"--@ as built: {fnv1a(data):08X}\n".encode()
         with open(target, "wb") as f:
-            f.write(data)
+            f.write(copy)
         modules.append((name, data))
-        manifest.append(f"{hashlib.sha1(data).hexdigest()}  {name.replace('.', '/')}.lua\n")
+        manifest.append(f"{hashlib.sha1(copy).hexdigest()}  {name.replace('.', '/')}.lua\n")
     with open(os.path.join(out_dir, "BUILD"), "w") as f:
         f.write(f"{build_stamp(modules):08X}\n")
     with open(os.path.join(out_dir, "MANIFEST"), "w") as f:
@@ -152,6 +154,7 @@ def main():
     for i, path in enumerate(files):
         with open(path, "rb") as f:
             data = f.read()
+        assert data.endswith(b"\n"), f"{path}: no newline at its end"     # (a copy's last line comes after it)
         z = deflate(data)
         name = module_name(path)
         modules.append((name, data))

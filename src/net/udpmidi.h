@@ -26,26 +26,13 @@
 #include <circle/net/ipaddress.h>
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
-
-// Called in the receiver's task
-class CUDPMIDIHandler
-{
-public:
-	virtual void OnUDPMIDIDataReceived(const u8* pData, size_t nSize) = 0;
-	// Each turn of the task: the time to send
-	virtual void OnUDPMIDIPoll() = 0;
-
-protected:
-	~CUDPMIDIHandler() = default;		// (nobody deletes one as such)
-};
+#include "netmidi.h"
 
 class CUDPMIDIReceiver : protected CTask
 {
 public:
-	CUDPMIDIReceiver(CUDPMIDIHandler* pHandler);
+	CUDPMIDIReceiver(CSocket* pSocket, CNetMIDIHandler* pHandler);	// pSocket: OpenPort's
 	virtual ~CUDPMIDIReceiver() override;
-
-	bool Initialize(u16 nPort);	// the UDP port it receives on
 
 	virtual void Run() override;
 
@@ -53,14 +40,13 @@ private:
 	// read in one scheduler round at most (the rest wait for the next)
 	static const unsigned MaxDatagramsPerRound = 32;
 
-	// UDP sockets
 	CSocket* m_pMIDISocket;
 
 	// Socket receive buffer
 	u8 m_MIDIBuffer[FRAME_BUFFER_SIZE];
 
 	// Callback handler
-	CUDPMIDIHandler* m_pHandler;
+	CNetMIDIHandler* m_pHandler;
 };
 
 #endif

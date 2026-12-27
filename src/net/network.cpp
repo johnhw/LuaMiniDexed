@@ -19,6 +19,7 @@
 //
 #include "bootmark.h"
 #include "network.h"
+#include "openport.h"
 #include "minidexed.h"
 #include "trace.h"
 #include "ftpworker.h"
@@ -296,24 +297,15 @@ bool CNetwork::StartFTP (const char *pUser, const char *pPassword, u16 nPort,
 			 u16 nPassiveFirst, u16 nPassiveLast)
 {
 	assert (pUser && pPassword);
-	if (!m_pNet || m_pFTPDaemon)		// (there since before a Lua reset: it listens)
+	// (or there since before a Lua reset: it listens)
+	CSocket *pListen = m_pNet && !m_pFTPDaemon ? OpenPort (IPPROTO_TCP, nPort) : nullptr;
+	if (pListen)
 	{
-		TRACE (TraceNet, "ftp %d", m_pFTPDaemon != nullptr);
-		return m_pFTPDaemon != nullptr;
-	}
-
-	m_FTPUser = pUser;
-	m_FTPPassword = pPassword;
-	m_pFTPDaemon = new CFTPDaemon (m_FTPUser, m_FTPPassword, m_WPAConfig, nPort,
-				       nPassiveFirst, nPassiveLast);
-	if (!m_pFTPDaemon->Initialize())
-	{
-		LOGERR("Failed to init FTP daemon");
-		m_pFTPDaemon = nullptr;		// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
-	}
-	else 
-	{
-		LOGNOTE("FTP daemon initialized");
+		m_FTPUser = pUser;
+		m_FTPPassword = pPassword;
+		m_pFTPDaemon = new CFTPDaemon (pListen, m_FTPUser, m_FTPPassword, m_WPAConfig,
+					       nPassiveFirst, nPassiveLast);
+		LOGNOTE ("FTP daemon initialized");
 		BootMark ("ftp");
 	}
 
@@ -334,15 +326,11 @@ unsigned CNetwork::Clients (unsigned nService) const
 
 bool CNetwork::StartTelnet (unsigned nPort)
 {
-	if (!m_pNet || m_pTelnet)
+	CSocket *pListen = m_pNet && !m_pTelnet ? OpenPort (IPPROTO_TCP, nPort) : nullptr;
+	if (pListen)
 	{
-		TRACE (TraceNet, "telnet %u %d", nPort, m_pTelnet != nullptr);
-		return m_pTelnet != nullptr;
-	}
-	m_pTelnet = new CTelnetConsole (nPort);
-	if (!m_pTelnet->Initialize ())
-	{
-		m_pTelnet = nullptr;		// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
+		m_pTelnet = new CTelnetConsole (pListen);
+		LOGNOTE ("Console on port %u", nPort);
 	}
 	TRACE (TraceNet, "telnet %u %d", nPort, m_pTelnet != nullptr);
 	return m_pTelnet != nullptr;

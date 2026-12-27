@@ -27,35 +27,20 @@
 #include <circle/net/ipaddress.h>
 #include <circle/net/socket.h>
 #include <circle/sched/task.h>
-
-// Called in the participant's task
-class CAppleMIDIHandler
-{
-public:
-	virtual void OnAppleMIDIDataReceived(const u8* pData, size_t nSize) = 0;
-	// The session has ended (BY, a time-out, or the initiator starting
-	// a new one): what it held down must be let go
-	virtual void OnAppleMIDISessionEnd() = 0;
-	// Each turn of the task: the time to send (SendMIDIToHost)
-	virtual void OnAppleMIDIPoll() = 0;
-
-protected:
-	~CAppleMIDIHandler() = default;		// (nobody deletes one as such)
-};
+#include "netmidi.h"
 
 class CAppleMIDIParticipant : protected CTask
 {
 public:
-	CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom, CAppleMIDIHandler* pHandler, const char* pSessionName);
+	// The sockets: OpenPort's, on a port and the next one
+	CAppleMIDIParticipant(CSocket* pControlSocket, CSocket* pMIDISocket, CBcmRandomNumberGenerator* pRandom,
+			      CNetMIDIHandler* pHandler, const char* pSessionName);
 	virtual ~CAppleMIDIParticipant() override;
-
-	// Control on nPort, MIDI on nPort + 1: false if either is not free
-	bool Initialize(u16 nPort);
 
 	virtual void Run() override;
 
 public:
-	// In the participant's task (OnAppleMIDIPoll). False (silently) if
+	// In the participant's task (OnMIDIPoll). False (silently) if
 	// no session is connected.
 	bool SendMIDIToHost(const u8* pData, size_t nSize);
 	bool IsConnected() const { return m_State == TState::Connected; }
@@ -104,7 +89,7 @@ private:
 	int m_nMIDIResult;
 
 	// Callback handler
-	CAppleMIDIHandler* m_pHandler;
+	CNetMIDIHandler* m_pHandler;
 
 	// Participant state machine
 	enum class TState

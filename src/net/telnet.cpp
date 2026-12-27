@@ -45,10 +45,8 @@ static const unsigned SendTimeoutUs = 10000000;
 
 CTelnetConsole *CTelnetConsole::s_pThis = nullptr;
 
-CTelnetConsole::CTelnetConsole (unsigned nPort)
-:	CTask (TASK_STACK_SIZE, true),
-	m_nPort (nPort),
-	m_pListen (nullptr),
+CTelnetConsole::CTelnetConsole (CSocket *pListen)
+:	m_pListen (pListen),
 	m_pConnection (nullptr),
 	m_pNext (nullptr),
 	m_nNextData (0),
@@ -62,6 +60,9 @@ CTelnetConsole::CTelnetConsole (unsigned nPort)
 	m_nSB (0),
 	m_bCR (false)
 {
+	assert (s_pThis == nullptr);
+	m_Tee.m_pInner = LogInsertDevice (&m_Tee);
+	s_pThis = this;
 }
 
 CTelnetConsole::~CTelnetConsole (void)
@@ -69,30 +70,6 @@ CTelnetConsole::~CTelnetConsole (void)
 	// (never: the console lasts until the next boot; the logger writes
 	// through m_Tee)
 	delete m_pListen;
-}
-
-bool CTelnetConsole::Initialize (void)
-{
-	if (s_pThis != nullptr)
-	{
-		return false;
-	}
-
-	m_pListen = new CSocket (CNetSubSystem::Get (), IPPROTO_TCP);
-	if (m_pListen == nullptr || m_pListen->Bind (m_nPort) != 0 || m_pListen->Listen () != 0)
-	{
-		LOGERR ("Cannot listen on port %u", m_nPort);
-		delete m_pListen;
-		m_pListen = nullptr;
-		return false;
-	}
-
-	m_Tee.m_pInner = LogInsertDevice (&m_Tee);
-	s_pThis = this;
-	Start ();		// (made suspended)
-
-	LOGNOTE ("Console on port %u", m_nPort);
-	return true;
 }
 
 int CTelnetConsole::CTee::Write (const void *pBuffer, size_t nCount)

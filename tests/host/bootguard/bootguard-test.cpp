@@ -9,6 +9,7 @@
 //
 #include "bootguard.h"
 #include "bootmode.h"
+#include "keptram.h"
 #include <initializer_list>
 #include <stdio.h>
 #include <stdlib.h>
@@ -156,7 +157,6 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 		{
 			CBootMode::Install ();
 			CBootGuard::Install ();
-			CBlackBox::Install ();
 			s->nLevel = CBootGuard::Begin ();
 			s->bButton = CBootGuard::ButtonHeld ();
 			strcpy (s->Reason, CBootGuard::GetLastReason ());
@@ -172,8 +172,7 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			if (End == Try) CBootMode::Request (ModeNamed ("headless-lockdown"), 5);
 			if (End == Unlock) CBootMode::Request (CBootMode::Normal);
 			if (End == Quick || End == Reboot || End == Try || End == Unlock) CBootGuard::Reboot ();
-			CBootGuard::Handover (false);
-			CBootGuard::Alive (15);
+			CBootGuard::SetWatchdog (15);
 			auto Look = [] (unsigned nSeconds) { g_nClock += nSeconds * 1000000; CBootGuard::Look (); };
 			if (End == Audio)
 			{
@@ -187,11 +186,11 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			{
 				Look (10);
 				CBootGuard::Stable (nPin);
-				CBootGuard::Alive (15);
+				CBootGuard::Kick ();
 			}
 			if (bLong) CBootGuard::Settled ();
 			if (End == Hang || End == LateHang || End == Slow) Look (14);
-			if (End == Slow) CBootGuard::Alive (15), Look (1);
+			if (End == Slow) CBootGuard::Kick (), Look (1);
 			if (End == Halt || End == LateHalt || End == LongRun)
 			{
 				strcpy (g_LastPanic, "x: assertion failed");
@@ -212,6 +211,51 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 		exit (1);
 	}
 	return s->nLevel;
+}
+
+// The table of bootguard.h once more, for a row of boots that each end in one of nine ways: the level of
+// the boot after them
+struct TModel
+{
+	unsigned nCrashes, nCuts;
+	bool bKept;			// this Pi was seen to keep its RAM
+	unsigned After (char c)
+	{
+		if (c == 'S' || c == 'D') nCrashes = nCuts = 0;
+		bool bCount = strchr ("ELDcqX", c) != 0;
+		if (strchr ("ELD", c)) nCrashes += nCrashes < 4;
+		else if (!bCount) nCuts = 0;
+		else if (c != 'c' || !bKept || 2 * nCrashes + nCuts < 4) nCuts += nCuts < 8;
+		bKept = bKept || strchr ("ELDqRX", c);		// (as the boot that finds it goes on)
+		const unsigned nSum = bCount ? 2 * nCrashes + nCuts : 0;
+		return nSum >= 8 ? 3 : nSum >= 6 ? 2 : nSum >= 4 ? 1 : 0;
+	}
+};
+static const struct { char c; TEnd End; bool bPower; } Ways[] =
+{
+	{ 'E', Halt, false },	{ 'L', LateHalt, false },	{ 'D', LongRun, false },	// crashes: early, late, after ten minutes
+	{ 'c', Off, true },	{ 'C', Ran, true },		{ 'S', Long, true },		// the power cut then
+	{ 'q', Quick, false },	{ 'R', Reboot, false },		{ 'X', Ran, false }		// reboots; a reset with no word
+};
+static unsigned s_nModelled = 0, s_nWrong = 0;
+
+// Every row of nBoots, from here
+static void Rows (TModel Model, unsigned nBoots, bool bPower, unsigned nLevel, char *pRow, unsigned nLength)
+{
+	if (nBoots == 0) return;
+	const TShared Before = *s;
+	for (const auto &rWay : Ways)
+	{
+		*s = Before;
+		pRow[nLength] = rWay.c;
+		pRow[nLength + 1] = '\0';
+		s_nModelled++;
+		if (Boot (bPower, CBootMode::Normal, rWay.End) != nLevel && s_nWrong++ < 10)
+			printf ("  after %.*s: level %u, not %u\n", nLength, pRow, s->nLevel, nLevel);
+		TModel Next = Model;
+		Rows (Next, nBoots - 1, rWay.bPower, Next.After (rWay.c), pRow, nLength + 1);
+	}
+	*s = Before;
 }
 
 static unsigned s_nFailed = 0;
@@ -272,7 +316,7 @@ int main (void)
 	Check ("... and again", Boot (true, Normal, Off) == 3);
 	NewCard ();
 	Boot (true, Normal, Ran);
-	LEVELS ("resets that nothing foresaw go on to level 3", "000011223", 9, false, Normal, Off);
+	LEVELS ("resets that nothing foresaw go on to level 3", "000112233", 9, false, Normal, Off);
 	NewCard ();
 	LEVELS ("hangs count as halts do", "001233", 6, false, Normal, Hang);
 	Check ("... and say so", strstr (s->Reason, "a hang") != 0);
@@ -307,7 +351,7 @@ int main (void)
 	NewCard ();
 	LEVELS ("a slow moment is no hang", "00000000", 8, true, Normal, Slow);
 	NewCard ();
-	LEVELS ("resets with no mark after it: from the fourth", "0000123", 7, false, Normal, Ran);
+	LEVELS ("resets with no mark after it: from the fourth", "0000112233", 10, false, Normal, Ran);
 	NewCard ();
 	Boot (false, Normal, Ran);
 	Boot (false, Normal, Ran);
@@ -420,6 +464,20 @@ int main (void)
 	       Boot (false, Headless, Off, 5) == 2 && s->bButton && !s->bLocked);
 	g_nLowPin = 0;
 
+	// A card of lua-1.6: its count is dropped (it was of halves), its pin and what it says of the RAM are not
+	NewCard ();
+	Boot (true, Normal, Ran, 5);
+	Boot (false, Normal, Halt, 5);
+	Boot (false, Normal, Halt, 5);
+	TBootRecord &R = *(TBootRecord *) s->Card;
+	R.nVersion = 1;
+	R.nCheck = CKeptRAM::Hash (&R, offsetof (TBootRecord, nCheck));
+	Check ("a record of the last release: its reason, no count", Boot (true, ReadOnly, Ran, 5) == 0 && s->Reason[0] != '\0');
+	Check ("... and the RAM is not tried again", s->bSettled && s->bLocked);
+	g_nLowPin = 5;
+	Check ("... and the pin is known", Boot (true, ReadOnly, Off, 5) == 2 && s->bButton);
+	g_nLowPin = 0;
+
 	// A mode asked for, for so many minutes
 	NewCard ();
 	Boot (true, Normal, Ran);
@@ -466,6 +524,34 @@ int main (void)
 	g_nLowPin = 0;
 	s_bLetGo = false;
 
+	// Every row of up to four boots, and longer ones, against the table's model
+	char Row[32];
+	for (int bKept = 0; bKept < 2; bKept++)
+	{
+		NewCard ();
+		Boot (true, Normal, Ran);
+		if (bKept) Boot (false, Normal, Ran), Boot (true, Normal, Long);
+		Rows ({ 0, 0, bKept != 0 }, 4, true, 0, Row, 0);
+	}
+	srand (3);
+	for (unsigned nRow = 0; nRow < 300; nRow++)
+	{
+		NewCard ();
+		Boot (true, Normal, Ran);
+		TModel Model = { 0, 0, false };
+		bool bPower = true;
+		unsigned nLevel = 0;
+		for (unsigned i = 0; i < 12; i++, s_nModelled++)
+		{
+			const auto &rWay = Ways[rand () % 9];
+			if (Boot (bPower, Normal, rWay.End) != nLevel) s_nWrong++;
+			bPower = rWay.bPower;
+			nLevel = Model.After (rWay.c);
+		}
+	}
+	printf ("%u boots against the model, %u at another level\n", s_nModelled, s_nWrong);
+	Check ("as the table has it", s_nWrong == 0);
+
 	// Many boots. A fault that comes at every boot but a safe one: caught within 9, every time.
 	// (Level 1 leaves the scripts out, 2 the network and the screen, 3 USB)
 	unsigned nBoots = 0;
@@ -490,7 +576,7 @@ int main (void)
 	}
 	// No fault: the power cut at any time, and now and then so short that the RAM lives; reboots;
 	// edits. Those who let one run a minute now and then meet no safe boot but by four starts
-	// of under a minute in a row
+	// of under a minute, or resets that nobody asked for, in a row
 	unsigned nNeedless = 0, nHigh = 0;
 	srand (1);
 	for (unsigned nUser = 0; nUser < 400; nUser++)
@@ -508,8 +594,8 @@ int main (void)
 			nNeedless += nLevel > 0 && nShort < 4;
 			if (nLevel > 0 && nShort < 4) printf ("user %u boot %u level %u power %d short %u: %s\n", nUser, i, nLevel, bPower, nShort, s->Reason);
 			nHigh += nLevel > 1;
-			nShort = End == Off || End == Quick ? nShort + 1 : 0;
 			bPower = End != Quick && End != Reboot && rand () % 20 != 0;
+			nShort = End == Off || End == Quick || (!bPower && (End == Ran || End == Slow)) ? nShort + 1 : 0;
 		}
 	}
 	printf ("%u boots; of users with no fault, %u needless safe ones\n", nBoots, nNeedless);

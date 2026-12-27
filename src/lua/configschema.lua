@@ -74,6 +74,9 @@ M.HdmiRates = { 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000 
 M.Pi5DacRates = { 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: a Pi 5's I2S (Circle's gpioclock-rp1.cpp)
 M.HdmiChunkUnit = 384           -- samples (all channels): HDMI's chunk is a multiple (Circle's assert)
 M.HdmiChunks = 6                -- HDMI's default chunk, in those units
+-- The sound output's channels, as C++ has them (CMiniDexed): stereo; the quad DAC's eight; and mono on
+-- a Pi with one core
+function M.channels(platform, quad) return not platform.MultiCore and 1 or quad and 8 or 2 end
 M.MostChunk = 4096              -- samples: two chunks, the device's queue, are a second at most (Circle's assert)
 
 local function nearest(list, v)
@@ -280,7 +283,7 @@ M.schema = {
     init = function(c, platform)
       if c.sound.device == "hdmi" then return M.HdmiChunkUnit * M.HdmiChunks end
       if not platform.MultiCore then return 1024 end
-      return c.sound.quad_dac_8chan and 1024 or 256     -- (128 a channel)
+      return 128 * M.channels(platform, c.sound.quad_dac_8chan)
     end,
     -- Whole blocks a channel (a TG renders whole ones: the rest of the last was lost, its pitch was off
     -- and it clicked), and HDMI's unit (Circle's assert stops the kernel)
@@ -288,7 +291,7 @@ M.schema = {
       local hdmi, quad = c.sound.device == "hdmi", c.sound.quad_dac_8chan
       -- (a preset's is for stereo PWM or I2S: HDMI and the 8 channels keep theirs)
       if whose["sound.chunk_size"] == "preset" and (hdmi or quad) then return nil end
-      local unit = hdmi and M.HdmiChunkUnit or platform.BlockFrames * (not platform.MultiCore and 1 or quad and 8 or 2)
+      local unit = hdmi and M.HdmiChunkUnit or platform.BlockFrames * M.channels(platform, quad)
       local size = math.min(math.max(math.floor(v / unit + 0.5), 1), math.floor(M.MostChunk / unit)) * unit
       if size == v then return v end
       return size, ("%d is not a multiple of %d: %d is used"):format(v, unit, size)

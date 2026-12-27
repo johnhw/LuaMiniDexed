@@ -17,10 +17,10 @@
 #define be2le16(v) __builtin_bswap16 (v)
 #define be2le32(v) __builtin_bswap32 (v)
 struct CTimer { static u64 GetClockTicks64 () { return 0; } };
-struct CAppleMIDIHandler
+struct CNetMIDIHandler
 {
 	std::string Heard;
-	void OnAppleMIDIDataReceived (const u8 *p, size_t n)
+	void OnMIDIData (const u8 *p, size_t n)
 	{
 		char Hex[4];
 		for (size_t i = 0; i < n; i++)
@@ -35,7 +35,7 @@ struct CAppleMIDIHandler
 #include "parser.inc"
 
 static int s_nFailed = 0;
-static CAppleMIDIHandler s_Handler;
+static CNetMIDIHandler s_Handler;
 static int s_nExpected;		// as CAppleMIDIParticipant keeps it
 
 static std::vector<u8> Packet (u16 nSequence, const std::vector<u8> &MIDI)

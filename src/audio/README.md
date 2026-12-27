@@ -17,10 +17,11 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 | [`beats`](beats.h) | the notes that the delay and the LFOs may be in time with |
 | [`halfband`](halfband.h) | from twice the rate down to it, for a core that wants that, and up again |
 | [`effect_mixer`](effect_mixer.hpp) | the TGs summed by gain and pan; also the sends |
-| [`effect_platervbstereo`](effect_platervbstereo.h) and [`effect_plate`](effect_plate.h), which runs it at any rate, [`effect_dattorro`](effect_dattorro.h) | the two reverbs |
+| [`effect_platervbstereo`](effect_platervbstereo.h) and [`effect_plate`](effect_plate.h), which runs it at any rate, [`effect_dattorro`](effect_dattorro.h) | the two reverbs; [`effect_reverb`](effect_reverb.h) is the one that the route has, which plays either |
 | [`effect_delay`](effect_delay.h), [`effect_chorus`](effect_chorus.h) | the delay and the chorus; the line of samples that these and others read is [`delayline`](delayline.h) |
 | [`effect_eq`](effect_eq.h), [`effect_stereo`](effect_stereo.h), [`effect_compressor`](effect_compressor.h) | on the whole mix |
 | [`effect_param`](effect_param.h) | how an effect describes its parameters: name, range, default, unit |
+| [`mailbox`](mailbox.h) | values set on core 0, which the audio core takes at the start of a chunk |
 | [`ramp`](ramp.h) | a gain that moves over a chunk, so that nothing clicks |
 | [`recorder`](recorder.h) | the output copied to memory; [`wavsave`](wavsave.h) writes it as a WAV, [`eventlog`](eventlog.h) keeps the notes for the MIDI file beside it |
 | [`venue_eq`](venue_eq.h) | the EQ for the room, after the recorder |

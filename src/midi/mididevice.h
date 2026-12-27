@@ -29,6 +29,7 @@
 #include <circle/spinlock.h>
 
 class CMiniDexed;
+class CMIDIParser;
 
 class CMIDIDevice
 {
@@ -44,7 +45,11 @@ public:
 	//               pulled: ProcessSensing)
 	//   Network     anyone on the network can send to it (as
 	//               lua/scripts.lua's NetworkDevices)
-	static const unsigned SendQueued = 1, TrackHeld = 2, Network = 4;
+	//   Bytes       its input is a stream of MIDI bytes, which a parser of its
+	//               own (running status and a SysEx in progress are one
+	//               transport's) makes messages of
+	//   Keys        its input is a PC keyboard's reports, which Lua parses
+	static const unsigned SendQueued = 1, TrackHeld = 2, Network = 4, Bytes = 8, Keys = 16;
 
 	CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags = 0);
 	virtual ~CMIDIDevice (void);
@@ -102,12 +107,12 @@ protected:
 	void AddDevice (const char *pDeviceName);
 	const char *GetDeviceName (void) const { return m_DeviceName.c_str (); }
 
-	// Raw input of the transport (nKind: MD_EV_BYTES or MD_EV_KEYS). MIDI
-	// bytes go to ParseRaw, which passes the messages to
-	// MIDIMessageHandler; Lua parses key reports.
-	void HandleRaw (unsigned nKind, const u8 *pData, size_t nLength);
-	virtual void ParseRaw (const u8 *pData, size_t nLength) {}
-	virtual unsigned GetRawKind (void) const { return 0; }
+	// Raw input of the transport (Bytes, Keys). A message made of bytes goes to
+	// HandleParsed. InputLost: bytes are missing or wrong, or the sender is another. What is
+	// held is let go, and the parser waits for a status byte
+	void HandleRaw (const u8 *pData, size_t nLength);
+	virtual void HandleParsed (const u8 *pMessage, size_t nLength)	{ MIDIMessageHandler (pMessage, nLength); }
+	void InputLost (void);
 	virtual bool HandlePacket (const u8 *pData, size_t nLength, unsigned nCable) { return false; }
 
 	// Sends one message on the transport: at task level with SendQueued,
@@ -115,7 +120,8 @@ protected:
 	virtual void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) {}
 
 	// SendQueued: sends a message from nDone on, or a piece of it, and
-	// returns how much of it is done (nLength: all, or it is given up).
+	// returns how much of it is done (nLength: all, or it is given up; nDone: the
+	// device takes no more now, and the pass ends).
 	// For a transport that waits for a slow device: the main loop goes on
 	// between the pieces.
 	virtual size_t TransmitPart (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nCable)
@@ -153,7 +159,8 @@ private:
 
 private:
 	CMiniDexed *m_pSynthesizer;
-	const bool m_bNetwork;
+	const unsigned m_nFlags;
+	CMIDIParser *m_pParser;		// null without Bytes
 
 	std::string m_DeviceName;
 	unsigned m_nEventDevice;	// device id in the Lua event queue

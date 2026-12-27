@@ -108,7 +108,6 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_SerialMIDI (this, pInterrupt, pConfig),
 	m_bUseSerial (false),
 	m_Device (DevicePWM),
-	m_bQuadDAC8Chan (false),
 	m_nDAC (-1),
 	m_bSoundFailed (false),
 	m_pSoundDevice (0),
@@ -120,7 +119,11 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	m_nHDMIDry (0),
 	m_nHDMIRefused (0),
 	m_fOutPeak (),
-	m_nOutChannels (1),
+#ifdef ARM_ALLOW_MULTI_CORE
+	m_nOutChannels (2),
+#else
+	m_nOutChannels (1),			// (its one TG)
+#endif
 	m_nChunkMaxMicros (0),
 	m_nChunksDone (0),
 	m_ChunkMaxParts (),
@@ -169,26 +172,19 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 #if RASPPI==5
 		// 8 lanes of I2S: a Pi 5's only (config.lua's rule also asks
 		// for 8 TGs, and says why when it is not used)
-		m_bQuadDAC8Chan = pConfig->GetQuadDAC8Chan ();
-#endif
-		if (m_bQuadDAC8Chan)
+		if (pConfig->GetQuadDAC8Chan ())
 		{
+			m_nOutChannels = MaxOutChannels;
 			LOGNOTE ("Configured for Quad DAC 8-channel Mono audio");
 			LOGWARN ("The 8-channel output has no effects: each TG goes out as it is");
-			m_pSoundDevice = new CI2SSoundBaseDevice (pInterrupt, pConfig->GetSampleRate (),
-								  pConfig->GetChunkSize (), false,
-								  pI2CMaster, pConfig->GetDACI2CAddress (),
-								  CI2SSoundBaseDevice::DeviceModeTXOnly,
-								  8);  // 8 channels - L+R x4 across 4 I2S lanes
 		}
-		else
-		{
-			m_pSoundDevice = new CI2SSoundBaseDevice (pInterrupt, pConfig->GetSampleRate (),
-								  pConfig->GetChunkSize (), false,
-								  pI2CMaster, pConfig->GetDACI2CAddress (),
-								  CI2SSoundBaseDevice::DeviceModeTXOnly,
-								  2);  // 2 channels - L+R
-		}
+#endif
+		// (its channels: L+R, on 4 I2S lanes for 8. A mono sound goes to both)
+		m_pSoundDevice = new CI2SSoundBaseDevice (pInterrupt, pConfig->GetSampleRate (),
+							  pConfig->GetChunkSize (), false,
+							  pI2CMaster, pConfig->GetDACI2CAddress (),
+							  CI2SSoundBaseDevice::DeviceModeTXOnly,
+							  m_nOutChannels > 2 ? m_nOutChannels : 2);
 	}
 	else if (m_Device == DeviceHDMI)
 	{
@@ -229,7 +225,7 @@ CMiniDexed::CMiniDexed (CConfig *pConfig, CInterruptSystem *pInterrupt,
 	// being made whatever the setting says
 #if defined (ARM_ALLOW_MULTI_CORE) && RASPPI != 5
 	if (pConfig->GetAlsoHDMI () && (m_Device == DevicePWM || m_Device == DeviceI2S)
-	    && !m_bQuadDAC8Chan)
+	    && m_nOutChannels == 2)
 	{
 		LOGNOTE ("HDMI as well (resampled to its clock)");
 		m_pHDMISound = new CHDMIOutput (pInterrupt, pConfig->GetSampleRate (), HDMIChunkSize);
@@ -283,9 +279,6 @@ bool CMiniDexed::Initialize (void)
 	
 	
 	// setup and start the sound device
-#ifdef ARM_ALLOW_MULTI_CORE
-	m_nOutChannels = m_bQuadDAC8Chan ? MaxOutChannels : 2;
-#endif
 	if (!SetupSoundQueue ())
 	{
 		return false;
@@ -445,8 +438,7 @@ void CMiniDexed::Run (unsigned nCore)
 			// the TGs no core has taken yet, one at a time
 
 			unsigned nStartTicks = CTimer::GetClockTicks ();
-			assert (m_nFramesToProcess <= m_pConfig->MaxChunkSize);
-			m_Engine.RenderShare (m_nFramesToProcess, false);
+			m_Engine.RenderShare (m_Engine.GetChunkFrames (), false);
 			m_nCoreMicros[nCore] = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
 		}
 	}
@@ -491,7 +483,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 		if (bReset)
 		{
 			m_Engine.ResetControllers (nTG);
-			m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+			m_Engine.SetTGControl (nTG, CTG::ControlPanic, 0);
 			continue;
 		}
 
@@ -507,7 +499,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 		{
 		// (the value should be 0: any is taken, a panic must work)
 		case 120:	// All Sound Off
-			m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+			m_Engine.SetTGControl (nTG, CTG::ControlPanic, 0);
 			break;
 
 		case 121:	// Reset All Controllers
@@ -520,134 +512,110 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 				// device that sends it when it should not
 			if (!m_bIgnoreAllNotesOff)
 			{
-				m_Engine.SetTGControl (nTG, CSynthEngine::TGControlNotesOff, 0);
+				m_Engine.SetTGControl (nTG, CTG::ControlNotesOff, 0);
 			}
 			break;
 		}
 	}
 }
 
-#ifndef ARM_ALLOW_MULTI_CORE
+// The other cores render TGs of this chunk too, as each is free (none on a Pi with one core, nor
+// in tests/hostkernel)
+#if defined (ARM_ALLOW_MULTI_CORE) && !defined (HOST_KERNEL)
+#define OTHER_CORES
+#endif
 
-void CMiniDexed::ProcessSound (void)
+void CMiniDexed::KickCores (void)
 {
-	assert (m_pSoundDevice);
-
-	unsigned nFrames = m_nQueueSizeFrames - m_pSoundDevice->GetQueueFramesAvail ();
-	if (nFrames >= m_nQueueSizeFrames/2)
+#ifdef OTHER_CORES
+	DataMemBarrier ();			// (after what they read is written)
+	for (unsigned nCore = 2; nCore < CORES; nCore++)
 	{
-		// a chunk, as with more cores: the buffers (CConfig::MaxChunkSize)
-		// hold no more
-		nFrames = m_nQueueSizeFrames / 2;
-		assert (nFrames <= CConfig::MaxChunkSize);
-
-		unsigned nStartTicks = CTimer::GetClockTicks ();
-
-		m_Engine.BeginChunk (nFrames);
-
-		m_Engine.MixMono (m_Mix, nFrames);
-		RecordAndMute (m_Mix, m_Mix, 1, nFrames, false);	// (no effects: dry is the mix)
-
-		m_VenueEQ.Process (m_Mix, 1, nFrames);
-		WriteOutput (m_Mix, 1, nFrames);	// mono
-
-		ChunkDone (nStartTicks);
+		assert (m_CoreStatus[nCore] == CoreStatusIdle);
+		m_CoreStatus[nCore] = CoreStatusBusy;
 	}
+#endif
 }
 
-#else	// #ifdef ARM_ALLOW_MULTI_CORE
+void CMiniDexed::WaitCores (void)
+{
+#ifdef OTHER_CORES
+	for (unsigned nCore = 2; nCore < CORES; nCore++)
+	{
+		while (m_CoreStatus[nCore] != CoreStatusIdle)
+		{
+			// just wait
+		}
+	}
+	DataMemBarrier ();			// (then their output is read)
+#endif
+}
 
 void CMiniDexed::ProcessSound (void)
 {
 	assert (m_pSoundDevice);
-	assert (m_pConfig);
 
-	unsigned nFrames = m_nQueueSizeFrames - m_pSoundDevice->GetQueueFramesAvail ();
-	if (nFrames >= m_nQueueSizeFrames/2)
+	// a chunk at a time: the buffers (CConfig::MaxChunkSize) and the mixer hold no more
+	const unsigned nFrames = m_nQueueSizeFrames / 2;
+	if (m_nQueueSizeFrames - m_pSoundDevice->GetQueueFramesAvail () < nFrames)
 	{
-		// only process the minimum number of frames (== chunksize / 2)
-		// as the tg_mixer cannot process more
-		nFrames = m_nQueueSizeFrames / 2;
+		CheckDevice ();
+		return;
+	}
+	assert (nFrames * m_nOutChannels <= CConfig::MaxChunkSize);
 
-		unsigned nStartTicks = CTimer::GetClockTicks ();
+	// Stereo is the TGs mixed, with the effects. More channels, or one, are each a TG's
+	const bool bMix = m_nOutChannels == 2;
 
-		m_nFramesToProcess = nFrames;
+	// The TGs shared out among the cores as each is free (this one
+	// too): here, those ready mixed between this core's, in order,
+	// then the rest as they are ready
+	const unsigned nStartTicks = CTimer::GetClockTicks ();
+	m_Engine.BeginChunk (nFrames);
+	KickCores ();
+	if (bMix)
+	{
+		m_Engine.BeginMix (nFrames);
+	}
+	m_Engine.RenderShare (nFrames, bMix);
+	const unsigned nOwnTicks = CTimer::GetClockTicks ();
+	if (bMix)
+	{
+		m_Engine.MixReady (true);
+	}
+	WaitCores ();
+	const unsigned nMixTicks = CTimer::GetClockTicks ();
 
-		m_Engine.BeginChunk (nFrames);
-
-		// kick secondary cores (after what they read is written)
-		DataMemBarrier ();
-		for (unsigned nCore = 2; nCore < CORES; nCore++)
-		{
-			assert (m_CoreStatus[nCore] == CoreStatusIdle);
-			m_CoreStatus[nCore] = CoreStatusBusy;
-		}
-
-		// The TGs shared out among the cores as each is free (this one
-		// too): here, those ready mixed between this core's, in order,
-		// then the rest as they are ready
-		assert (nFrames <= CConfig::MaxChunkSize);
-		bool bMix = !m_bQuadDAC8Chan;
-		if (bMix)
-		{
-			m_Engine.BeginMix (nFrames);
-		}
-		m_Engine.RenderShare (nFrames, bMix);
-		unsigned nOwnTicks = CTimer::GetClockTicks ();
-		if (bMix)
-		{
-			m_Engine.MixReady (true);
-		}
-
-		// wait for cores 2 and 3 to complete their work
-		for (unsigned nCore = 2; nCore < CORES; nCore++)
-		{
-			while (m_CoreStatus[nCore] != CoreStatusIdle)
-			{
-				// just wait
-			}
-		}
-		DataMemBarrier ();			// (then their output is read)
-		unsigned nMixTicks = CTimer::GetClockTicks ();
-
-		// The mixing, the effects and the master gain (synthengine.h)
-		// (m_nOutChannels * nFrames is the chunk: at most MaxChunkSize)
-		if (m_bQuadDAC8Chan)
-		{
-			m_Engine.Mix8 (m_Mix, nFrames);		// one TG a channel
-			RecordAndMute (m_Mix, m_Mix, MaxOutChannels, nFrames, false);	// (no dry here)
-			WriteOutput (m_Mix, MaxOutChannels, nFrames);
-		}
-		else
-		{
-			// (dry: only while recording, the copy's cost then only)
-			bool bDry = m_bRecordDry && m_Recording.GetRecorder ()->GetState () == CRecorder::StateRecording;
-			m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped, bDry ? m_Dry : 0);
-			RecordAndMute (bDry ? m_Dry : m_Mix, m_Mix, 2, nFrames, m_bChannelsSwapped);
-			m_VenueEQ.Process (m_Mix, 2, nFrames);
-			WriteOutput (m_Mix, 2, nFrames);
-			if (m_pHDMISound != 0)
-			{
-				WriteHDMI (m_Mix, nFrames);	// (after the device's: it waits for nothing)
-			}
-		}
-
-		unsigned Parts[ChunkParts] = { (nOwnTicks - nStartTicks) / (CLOCKHZ / 1000000),
-					       m_nCoreMicros[2], CORES > 3 ? m_nCoreMicros[CORES - 1] : 0,
-					       (CTimer::GetClockTicks () - nMixTicks) / (CLOCKHZ / 1000000) };
-		ChunkDone (nStartTicks, Parts);
-		m_nWriteTicks = CTimer::GetClockTicks ();
-		m_bDeviceStuck = false;
+	// The effects and the master gain (synthengine.h)
+	// (dry: only while recording, the copy's cost then only)
+	const bool bDry = m_bRecordDry && m_Recording.GetRecorder ()->GetState () == CRecorder::StateRecording;
+	if (bMix)
+	{
+		m_Engine.FinishStereo (m_Mix, nFrames, m_bChannelsSwapped, bDry ? m_Dry : 0);
 	}
 	else
 	{
-		CheckDevice ();
+		m_Engine.MixEach (m_Mix, m_nOutChannels, nFrames);
 	}
+	RecordAndMute (bDry ? m_Dry : m_Mix, m_Mix, m_nOutChannels, nFrames, bMix && m_bChannelsSwapped);
+	m_VenueEQ.Process (m_Mix, m_nOutChannels, nFrames);	// (not on 8 channels)
+	WriteOutput (m_Mix, m_nOutChannels, nFrames);
+	if (bMix && m_pHDMISound != 0)
+	{
+		WriteHDMI (m_Mix, nFrames);		// (after the device's: it waits for nothing)
+	}
+
+	const unsigned Parts[ChunkParts] = { (nOwnTicks - nStartTicks) / (CLOCKHZ / 1000000), m_nCoreMicros[2], m_nCoreMicros[3],
+					     (CTimer::GetClockTicks () - nMixTicks) / (CLOCKHZ / 1000000) };
+	ChunkDone (nStartTicks, Parts);
+	m_nWriteTicks = CTimer::GetClockTicks ();
+	m_bDeviceStuck = false;
 }
 
 void CMiniDexed::CheckDevice (void)
 {
-	if (!m_bDeviceStuck && CTimer::GetClockTicks () - m_nWriteTicks >= m_nDeviceStuckTicks)
+	if (   m_nDeviceStuckTicks != 0 && !m_bDeviceStuck
+	    && CTimer::GetClockTicks () - m_nWriteTicks >= m_nDeviceStuckTicks)
 	{
 		m_bDeviceStuck = true;		// (once: it goes on by itself if core 0 does)
 		m_pSoundDevice->SilenceBuffers ();
@@ -657,8 +625,6 @@ void CMiniDexed::CheckDevice (void)
 		}
 	}
 }
-
-#endif
 
 unsigned CMiniDexed::GetUnderruns (void)
 {
@@ -706,7 +672,7 @@ void CMiniDexed::SilenceTGs (void)
 {
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
 	{
-		m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+		m_Engine.SetTGControl (nTG, CTG::ControlPanic, 0);
 	}
 }
 
@@ -852,7 +818,7 @@ void CMiniDexed::GetHDMIInfo (md_hdmi_info *pInfo)
 
 // The longest audio chunk (debug.profile, the console's stats), and the
 // longest since the CPU guard last looked
-void CMiniDexed::ChunkDone (unsigned nStartTicks, const unsigned *pParts)
+void CMiniDexed::ChunkDone (unsigned nStartTicks, const unsigned (&rParts)[ChunkParts])
 {
 	m_nChunksDone++;
 	unsigned nMicros = (CTimer::GetClockTicks () - nStartTicks) / (CLOCKHZ / 1000000);
@@ -861,7 +827,7 @@ void CMiniDexed::ChunkDone (unsigned nStartTicks, const unsigned *pParts)
 		m_nChunkMaxMicros = nMicros;
 		for (unsigned i = 0; i < ChunkParts; i++)
 		{
-			m_ChunkMaxParts[i] = pParts != 0 ? pParts[i] : 0;
+			m_ChunkMaxParts[i] = rParts[i];
 		}
 	}
 	if (nMicros > m_nChunkWindowMicros)

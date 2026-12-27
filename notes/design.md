@@ -51,7 +51,7 @@ The whole of the C++ outside the sound was read against this rule on 24 December
 mDNS, the display's set-up, the putting back of cut uploads and the word on a cleared effect
 went to Lua. Looked at and left, so as not to ask again without a new reason:
 
-- **Finding modules on the card** (`luaengine`: the index, `BUILD` and `MANIFEST`): it is
+- **Finding modules on the card** (`luaengine`: the index, a copy's last line): it is
   what loads Lua, safe mode included.
 - **The HDMI log panes' wrapping and history:** they show the log before Lua runs and in a
   panic. **The fault LED** (the Pi's red one too) and the reset button's settings: they work with Lua stopped.
@@ -65,8 +65,8 @@ went to Lua. Looked at and left, so as not to ask again without a new reason:
 Built into the kernel (compressed, with each module's bytecode, loaded on `require`).
 The card has no copies of them; one put in `SD:/lua/` is found first, so a user edits a
 module without a rebuild, and a card module that fails to load falls back to the built-in
-one. Copies of another build (`SD:/lua/BUILD`) are skipped if `SD:/lua/MANIFEST` shows
-them unedited, and used with a warning if edited ([`notes/build.md`](build.md#refreshing-a-pi-during-development), Refreshing a Pi).
+one. A copy says itself, by its last line with the hash of the rest, whether it was edited: only then is it
+used, so an update of the kernel never leaves an old build's code running ([`notes/build.md`](build.md#refreshing-a-pi-during-development), Refreshing a Pi).
 
 [`src/lua/README.md`](../src/lua/README.md) lists every module and what it does.
 
@@ -126,6 +126,9 @@ what a file means) is Lua's.
   minute, settings whose fault came later took the place of those that worked, and level 1 of
   a safe boot used them. A set of under 10 minutes keeps the ones before. Not after a full reset, as C++ still
   has the settings of the power on: the new file has only half run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
+- **What comes at a time, whatever else goes on, is a row of one table** (`CKernel::TDeadline`): the restart 10 s after Lua stopped for good, the
+  audio that wrote no chunk for 3 s, a reboot that was asked for and that Lua forgot, the end of a boot that was asked for with minutes. The main loop looks at each in every pass.
+  Audio that stopped restarts the Pi at once, with that as the reason; the hardware watchdog, which gets no kick any more, is behind it.
 - **A reboot asked for waits for a save** (`card.reboot`): a recording is only in memory until it is on the
   card. Five minutes at most, and asked again it comes at once. The guard's own restarts, `md_tryboot` and a Lua that is stuck
   do not wait.
@@ -146,25 +149,28 @@ what a file means) is Lua's.
   - **An audio core may add an event:** no text, no memory, no lock, as each of the two rings has one writer. So late sound has a time now, beside
     what else happened then. It could only be counted before.
   - **A power dip is told from a hang** by the RAM itself: a watchdog's reset leaves every bit as it was (0 of 260,000 changed, on a Pi 4), a moment without power does not (1 in 100, after a restart in an endurance run on a
-    supply that the Pi called too weak). So some words of the box are a fixed pattern, and `LastPowerLost` counts what has changed. It is no hang to the boot guard's count either.
+    supply that the Pi called too weak). So some words of the box are a fixed pattern, and `CBlackBox::Damaged` counts what has changed. It is no hang to the boot guard's count either.
   - **Repeats are counted, not kept,** or a fault in every chunk would push out what led to it. Notes are not events.
 - The boot-loop guard ([`support/bootguard.h`](../src/support/bootguard.h)): a halt restarts the Pi after 2 s, its message
-  kept in the boot record on the card. Boots that do not last 60 s are counted, and the next
-  is a safe one ([`config.lua`](../src/lua/config.lua)): after 2 of them level 1, the last good settings; after 3
+  kept in the boot record on the card. The next boot finds how the last one ended, once, as one word (`TBootEnd`,
+  [`support/keptram.h`](../src/support/keptram.h)), and counts it by a table: crashes, and cuts, two of which make as much as a crash.
+  After 2 crashes, early or late, the next is a safe one ([`config.lua`](../src/lua/config.lua)): level 1, the last good settings; after 3
   level 2, those with the network and the HDMI screen off; after 4 level 3, every setting's
-  default.
-  - **Half a count:** a boot that ended with no reason written (a power cut), and a reboot on
-    purpose within 10 s of the boot (a script that reboots as it loads).
+  default. Ten minutes of running clear it all.
+  - **A cut** is a boot whose power went in its first minute, a reboot on
+    purpose within 10 s of the boot (a script that reboots as it loads), and a reset with no word in the first ten minutes.
+    A boot switched off or rebooted after its minute takes the cuts off, and the next is a normal one, but the crashes stay counted.
+    (Until lua-1.6 crashes after the minute were a count of their own, and a boot that ran a minute cleared the early ones: a fault that came now early, now late, was
+    not seen for long. Mixed rows now make a safe boot sooner; rows of one kind are as they were, but resets with no word: levels 1, 2 and 3 after 4, 6 and 8, not 4, 5 and 6.)
   - **A hang leaves a mark** 1.5 s before the hardware watchdog ends the boot (`CBootGuard::Look`): core 0's timer interrupt
     makes it, or core 1 if core 0's interrupts are off. So it counts as a halt does, after the first minute too, and
     a switch-off never does. What nothing could mark (every core stuck, a button on the RUN pin, a cut of the power too short
-    to clear the RAM) cannot be told apart: four of those in a row, each after 1 to 10 minutes, count. Fewer would make safe boots for
-    someone with such a button; none would leave a loop that nobody ends.
+    to clear the RAM) cannot be told apart, so each is a cut and no crash. As a crash it would make safe boots for
+    someone with such a button; as nothing it would leave a loop that nobody ends.
   - **Power cuts alone stop at level 1,** where a cut can be told from a hang (the RAM page of
     `boot.mode`, below, on a Pi seen to keep it). A settings file, startup.lua, script or module changed since the last boot
     starts the count again: someone trying out settings must not lose the screen and USB, nor find that a script edited
     20 s a go is not run any more.
-  - **Halts after the 60 s** are counted apart, until a boot has run 10 minutes.
   - **From level 2 on nobody can reach the Pi,** so one that nobody uses for 10 minutes restarts normally
     (`main.leave_safe_boot`), unless the reset button asked for level 2. Once played or touched it
     stays: a break between two sets is no time to go back to the fault.
@@ -179,9 +185,9 @@ what a file means) is Lua's.
   and opened once the settings say `normal`, so what must write early (the boot record)
   waits for that. [`card.lua`](../src/lua/card.lua) says why in words, for every file opened,
   made or removed through Lua.
-  - **The way back is a request kept in RAM:** one page below Circle's coherent region, which
+  - **The way back is a request kept in RAM:** one page below Circle's coherent region ([`support/keptram.h`](../src/support/keptram.h)), which
     nothing else uses, written out of the caches. A reset leaves RAM as it is; a power cut
-    does not. It holds the next boot's mode, taken as that boot starts, and the boot record,
+    does not. It holds the next boot's mode, taken as that boot starts, the black box, and the boot record,
     so that crashes are counted while the card is locked. Nothing on the chip is made for this:
     the reset status register (`PM_RSTS`) has bits the firmware reads as the boot
     partition, and the firmware's tryboot flag needs a second `config.txt`.

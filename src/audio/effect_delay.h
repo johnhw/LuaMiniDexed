@@ -46,7 +46,7 @@
 	X (Level, "level", 0.0f, 4.0f, 0.0f, 0.01f, "", 0, FlagNone, "the echoes' level (0: off)") \
 	X (ReverbSend, "reverb_send", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, FlagNone, "how much of the echoes go on into the reverb")
 
-class CFeedbackDelay final : public CEffect
+class CFeedbackDelay final : public CReturn
 {
 public:
 	// Each is clamped to its range
@@ -77,7 +77,7 @@ public:
 
 	// Writes the wet signal for the send's input (nFrames in each)
 	void Process (const float *pInL, const float *pInR,
-		      float *pOutL, float *pOutR, unsigned nFrames);
+		      float *pOutL, float *pOutR, unsigned nFrames) override;
 
 private:
 	// One channel

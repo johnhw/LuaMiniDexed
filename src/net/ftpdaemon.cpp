@@ -33,14 +33,12 @@ LOGMODULE("ftpd");
 
 constexpr u8 MaxConnections = 1;
 
-CFTPDaemon::CFTPDaemon(const char* pUser, const char* pPassword, const char* pProtected, u16 nPort,
+CFTPDaemon::CFTPDaemon(CSocket* pListen, const char* pUser, const char* pPassword, const char* pProtected,
 		       u16 nPassiveFirst, u16 nPassiveLast)
-	: CTask(TASK_STACK_SIZE, true),
-	  m_pListenSocket(nullptr),
+	: m_pListenSocket(pListen),
 	  m_pUser(pUser),
 	  m_pPassword(pPassword),
 	  m_pProtected(pProtected),
-	  m_nPort(nPort),
 	  m_nPassiveFirst(nPassiveFirst),
 	  m_nPassiveLast(nPassiveLast)
 {
@@ -48,39 +46,11 @@ CFTPDaemon::CFTPDaemon(const char* pUser, const char* pPassword, const char* pPr
 
 CFTPDaemon::~CFTPDaemon()
 {
-	if (m_pListenSocket)
-		delete m_pListenSocket;
-}
-
-bool CFTPDaemon::Initialize()
-{
-	CNetSubSystem* const pNet = CNetSubSystem::Get();
-
-	if ((m_pListenSocket = new CSocket(pNet, IPPROTO_TCP)) == nullptr)
-		return false;
-
-	if (m_pListenSocket->Bind(m_nPort) != 0)
-	{
-		LOGERR("Couldn't bind to port %u", m_nPort);
-		return false;
-	}
-
-	if (m_pListenSocket->Listen() != 0)
-	{
-		LOGERR("Failed to listen on control socket");
-		return false;
-	}
-
-	// We started as a suspended task; run now that initialization is successful
-	Start();
-
-	return true;
+	delete m_pListenSocket;
 }
 
 void CFTPDaemon::Run()
 {
-	assert(m_pListenSocket != nullptr);
-
 	LOGNOTE("Listener task spawned");
 
 	while (true)

@@ -29,14 +29,12 @@
 class CFTPDaemon : protected CTask
 {
 public:
-	// On TCP port nPort. pProtected: a file never read (CFTPWorker).
+	// pListen: OpenPort's. pProtected: a file never read (CFTPWorker).
 	// Transfers use the ports nPassiveFirst to nPassiveLast. The strings
 	// are kept as pointers.
-	CFTPDaemon(const char* pUser, const char* pPassword, const char* pProtected, u16 nPort,
+	CFTPDaemon(CSocket* pListen, const char* pUser, const char* pPassword, const char* pProtected,
 		   u16 nPassiveFirst, u16 nPassiveLast);
 	virtual ~CFTPDaemon() override;
-
-	bool Initialize();
 
 	virtual void Run() override;
 
@@ -47,7 +45,6 @@ private:
 	const char* m_pUser;
 	const char* m_pPassword;
 	const char* m_pProtected;
-	u16 m_nPort;
 	u16 m_nPassiveFirst, m_nPassiveLast;
 };
 

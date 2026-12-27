@@ -154,7 +154,7 @@ function M.run(log)
   check(near(gain(), curves.setting("volume", 1) * 64 / 127 ^ 2, 1e-3), "the volume's setting again")
   cc11(127)
   -- (Lua offers no curve on a switch: the native itself)
-  local switch = native.md_curve_slots()
+  local switch = native.constants.CurveSlots
   native.md_curve_start(switch, curves.TargetTGParam, 1, synth.params["foot_control.pitch"].id,
                         0, 0, 1, ffi.new("float[1]", 0), ffi.new("float[1]", 1))
   wait_curve(switch, 1e9)

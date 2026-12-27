@@ -9,13 +9,14 @@ Small parts that need little of the rest. Several are tested on the host as they
 | [`bootmode`](bootmode.h) | whether the card may be written (`boot.mode`), and the request that survives a reset |
 | [`diskio`](diskio.h) | FatFs's way to the card and the USB drives: a cache of sectors, a card that was in a PC meanwhile, the lock |
 | [`ramcard`](ramcard.h) | the card's sectors in RAM (`boot.sdram`), and the sync that writes back what has changed |
+| [`keptram`](keptram.h) | the page of RAM that a reset leaves (the request, the boot record, the black box), and how the last boot ended |
 | [`blackbox`](blackbox.h) | the last things that went wrong and the end of the log, kept through a reset for the boot after a crash |
 | [`bootmark`](bootmark.h) | the time of each step of the boot |
 | [`runwriter`](runwriter.h), [`bulkfile`](bulkfile.h) | a large file written fast, straight to the card ([`notes/recording.md`](../../notes/recording.md)) |
 | [`gpio`](gpio.h) | pins for Lua, the MIDI LED and the fault LED |
 | [`trace.h`](trace.h) | the trace lines that the tests compare |
 | [`inflate`](inflate.c) | unpacks the built-in Lua modules |
-| [`sha1`](sha1.h) | whether a module on the card was edited |
+| [`sha1`](sha1.h) | whether a module on the card was edited, one of lua-1.6 or before ([`open.md`](../../notes/open.md): when it may go) |
 | [`common.h`](common.h) | small functions for numbers |
 | [`nolog.h`](nolog.h) | takes the log out of a build (`make NOLOG=1`) |
 

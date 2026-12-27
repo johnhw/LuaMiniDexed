@@ -111,6 +111,8 @@ void CLuaAPI::Register (lua_State *L)
 	lua_setfield (L, -2, "BoxEvents");
 	lua_pushnumber (L, CBlackBox::LogSize);
 	lua_setfield (L, -2, "BoxLogSize");
+	lua_pushnumber (L, CLuaEngine::RebootLatestSeconds);	// s; card.lua's RebootWait is within it
+	lua_setfield (L, -2, "RebootLatest");
 	SetConstants (L);
 	lua_setfield (L, -2, "constants");
 

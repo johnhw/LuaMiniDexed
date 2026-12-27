@@ -25,7 +25,7 @@ for f in tools/*.py; do
 	timeout 20 env -u PYTHONPATH python3 -B "$f" --help > "$T/help" 2>&1 || no "$f does not start: $(tail -1 "$T/help")"
 done
 for f in docs/quickstart.md docs/images/gpio-pinmap.svg examples/scripts/README.md examples/pictures/README.md \
-	lua-modules/main.lua lua-modules/BUILD lua-modules/MANIFEST tools/schema.json; do
+	lua-modules/main.lua tools/schema.json; do
 	[ -s "$f" ] || no "$f is not there"
 done
 [ -e docs/README.md ] && no "docs/README.md is there"

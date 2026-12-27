@@ -118,11 +118,12 @@ has none; nor have those [`tools/make-hw-sd.sh`](../tools/make-hw-sd.sh) and [`q
 - `lua.restore_modules = true`: at each boot, those not on the card, to be edited there;
 - `SD_LUA=copies qemu/make-sd.sh`: all of them.
 
-`SD:/lua/BUILD` says which build a card's copies came from, and `SD:/lua/MANIFEST` each one's
-SHA-1. A kernel of another build skips the copies the manifest shows unedited, and uses the edited
-ones, with a warning in the log. `deploy.py kernel`, `try` and `lua-sync` replace the unedited ones
-(saved in `~/build/MiniDexed/sdcard/lua-backup-TIME/`) and keep the edited ones. With no
-`MANIFEST`, every copy is used. To run only the built-in modules, delete `SD:/lua/*.lua` except
+A copy's last line (`--@ as built: 1A2B3C4D`) has the hash of the text before it. While it still fits, the copy is not
+used: the built-in module is. Once it is edited it is used, with a warning in the log if it was another build's. A file
+without that line is yours, and is used. `deploy.py kernel`, `try` and `lua-sync` replace the unedited ones
+(saved in `~/build/MiniDexed/sdcard/lua-backup-TIME/`) and keep the edited ones. Copies of lua-1.6 and before
+have no such line: `SD:/lua/BUILD` says which build they came from, and `SD:/lua/MANIFEST` each one's SHA-1 (with no
+`MANIFEST`, every one is used). To run only the built-in modules, delete `SD:/lua/*.lua` except
 `startup.lua`.
 
 ## Hardware build (all Pi models)

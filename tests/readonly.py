@@ -87,7 +87,7 @@ class Pi:
 
 	def state(self):
 		return self.lua('local n = require("native") print("=> " .. require("card").mode() .. " " '
-				'.. n.md_card_locked() .. " " .. n.md_card_writes())')
+				'.. n.md_card_locked() .. " " .. n.test.md_card_writes())')
 
 	def booted(self, seconds=90):
 		ok = self.wait(READY, seconds) is not None
@@ -250,8 +250,9 @@ def configured():
 	check("reboot normal: a file written", write_works(pi) == "true nil")
 	pi.type("reboot")
 	check("the boot after it: booted", pi.booted())
-	# (the open boot did not run its minute: if the card's record counted more than one half
-	# by then, that is cleared as the card is locked, one sector; the next boot writes nothing)
+	# (the open boot did not run its minute: if the card's record has more than that one cut,
+	# it is cleared as the card is locked, one sector; the next boot writes nothing. A reboot
+	# within 10 s of the start is a cut too, and how long a start takes here is the computer's)
 	check("the boot after it: locked again", pi.state() in ("readonly 1 0", "readonly 1 1"), pi.state())
 	pi.type("reboot")
 	check("the one after that: booted", pi.booted())
@@ -265,14 +266,14 @@ def configured():
 	time.sleep(0.5)
 	pi.type('lua require("menu").event("select")')		# (Unlock? No: nothing)
 	time.sleep(1)
-	check("the menu, No: still up", pi.state() == "readonly 1 1", pi.state())
+	check("the menu, No: still up", pi.state() in ("readonly 1 0", "readonly 1 1"), pi.state())
 	pi.type('lua require("menu").event("up") require("menu").event("select")')
 	check("the menu, Yes: booted", pi.booted())
 	check("the menu, Yes: open", (pi.state() or "").startswith("normal 0 "), pi.state())
 	pi.off()
 	pi = Pi()
 	check("a power cut: booted", pi.booted())
-	check("a power cut: locked", pi.state() == "readonly 1 1", pi.state())
+	check("a power cut: locked", pi.state() in ("readonly 1 0", "readonly 1 1"), pi.state())
 	pi.off()
 	subprocess.run(["mdeltree", "-i", CARD, "::/lua/scripts"], stderr=subprocess.DEVNULL)
 

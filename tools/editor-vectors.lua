@@ -50,7 +50,8 @@ if os.getenv("TX81Z_FREQS") then
   end
 end
 package.preload.native = function()
-  return setmetatable({ md_voice_byte_max = function(i) return maxes[i + 1] end,
+  return setmetatable({ constants = setmetatable({}, { __index = function() return 0 end }),
+            md_voice_byte_max = function(i) return maxes[i + 1] end,
             md_tx81z_freq = function(p) -- (voices.lua's Ext offsets)
         local key = ("%d %d %d %d"):format(p[4], p[5], p[6], p[7])
         return assert(freqs[key], "no TX81Z frequency for " .. key .. " ($TX81Z_FREQS)")

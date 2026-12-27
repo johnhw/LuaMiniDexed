@@ -57,19 +57,18 @@
 # A release has no Lua modules on the card: they are built into the kernel.
 # Copies in SD:/lua/ (put there with "lua", by qemu/make-sd.sh's
 # SD_LUA=copies, or by lua.restore_modules) take the place of the built-in
-# ones. With the copies, SD:/lua/BUILD and MANIFEST say which build they
-# came from. A kernel of another build warns, skips the copies that are as
-# that build shipped them (their SHA-1 is in MANIFEST: the built-in ones
-# are used), and uses the edited ones (CLuaEngine::CheckBuild); with a
-# BUILD but no MANIFEST it only warns, and uses them all.
+# ones, once they are edited: a copy's last line has the hash of the text before it.
+# (Those of lua-1.6 and before have no such line. With them, SD:/lua/BUILD and MANIFEST say which build they
+# came from, and each one's SHA-1; with a BUILD but no MANIFEST a kernel warns, and uses them all.
+# Reading these may go with lua-1.9: notes/open.md.)
 # lua-sync brings the copies on the card up to date with the clone the
 # kernel came from (--clone, default: the folder above the kernel's
 # sdcard/, or ~/build/MiniDexed), so that they are the kernel's own: it
 # checks their build stamp is the kernel's, then for each module on the
 # card:
-#   - a copy as a release has it (its hash is in the card's MANIFEST, or the
+#   - a copy as a release has it (its last line says so; or its hash is in the card's MANIFEST, or the
 #     card has no MANIFEST but has a BUILD): replaced;
-#   - edited (not as in the card's MANIFEST): kept, with a warning;
+#   - edited: kept, with a warning;
 #   - not there: left out (the built-in one, the same, is used).
 # Then the new BUILD and MANIFEST are copied. Each file replaced is saved
 # first in CLONE/sdcard/lua-backup-TIME/.
@@ -249,6 +248,15 @@ def build_modules(clone, out):
 		return f.read().strip()
 
 
+def unedited(data):
+	"""Whether a module's copy says that it is as it was built (src/lua/embed.py, --sd)"""
+	text, mark, hash_ = data.rstrip(b"\r\n").rpartition(b"--@ as built: ")
+	h = 2166136261			# (FNV-1a)
+	for b in text:
+		h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+	return bool(mark) and hash_ == b"%08X" % h
+
+
 def manifest(data):
 	"""MANIFEST's text as { path: sha1 }"""
 	m = {}
@@ -292,7 +300,10 @@ def lua_sync(ftp, clone, kernel):
 			if sha == new[path]:
 				same += 1
 				continue
-			release = old.get(path) == sha if old is not None else card_build is not None
+			if b"--@ as built: " in card:
+				release = unedited(card)
+			else:
+				release = old.get(path) == sha if old is not None else card_build is not None
 			if not release:
 				kept.append(path)
 				continue
