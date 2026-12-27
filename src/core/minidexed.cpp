@@ -19,6 +19,7 @@
 //
 #include "minidexed.h"
 #include "blackbox.h"
+#include "bootguard.h"
 #include "trace.h"
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
@@ -419,6 +420,7 @@ void CMiniDexed::Run (unsigned nCore)
 		while (true)
 		{
 			ProcessSound ();
+			CBootGuard::Look ();		// (core 0 may hang with its interrupts off)
 		}
 	}
 	else								// core 2 and 3

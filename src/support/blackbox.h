@@ -82,7 +82,12 @@ public:
 	static void Install (void);		// main(), first (after CBootMode's): the last boot's taken
 	static void Add (TKind Kind, s32 a = 0, s32 b = 0);		// core 0, any context
 	static void AddAudio (TKind Kind, s32 a = 0, s32 b = 0);	// the audio's core
-	static void Close (void);		// this boot ends as it should
+	// This boot ends as it should. If the card is locked and the last one ended badly, what that
+	// one left is put back, for the boot that opens the card to write it down
+	static void Close (void);
+	// The hardware watchdog is about to end this boot, or does not after all (CBootGuard::Look).
+	// Any context, any core
+	static void SetHung (bool bHung);
 
 	// Of the last boot (bLast) or this one: up to nMax events, the oldest first in each ring;
 	// and the end of its log, up to nSize characters. How many
@@ -91,6 +96,9 @@ public:
 
 	// 0: nothing came through (a power cut), 1: the last boot ended as it should, 2: it did not
 	static unsigned GetLastEnd (void);
+	// The last boot itself (none before it, put back) ended with no Close; and it hung (SetHung)
+	static bool LastCut (void);
+	static bool LastHung (void);
 
 	static const char *GetKindName (unsigned nKind);	// 0: past the last
 	static TKind GetKind (const char *pName);		// KindNone: no such name
@@ -113,17 +121,18 @@ private:
 	struct TBox
 	{
 		u32 nMagic;			// (with the layout's size)
-		u32 nState;			// Running, Closed
+		u32 nState;			// Running, Closed, Kept
 		u32 nLogIn;			// characters since the start
 		u32 nLogCheck;			// ~nLogIn
-		u32 Unused[12];
+		u32 nHung;			// Hung (SetHung)
+		u32 Unused[11];
 		TRing<Events> Main;
 		TRing<AudioEvents> Audio;
 		char Log[LogSize];
 	};
 	static_assert (sizeof (TEvent) == 16, "an event is 16 bytes");
 	static_assert (sizeof (TBox) <= PAGE_SIZE - Offset, "the box is in the page");
-	enum { Running = 0x4E4E5552, Closed = 0x45534F4C };
+	enum { Running = 0x4E4E5552, Closed = 0x45534F4C, Kept = 0x5450454B, Hung = 0x474E5548 };
 
 	template <unsigned N> static void Put (TRing<N> &rRing, TKind Kind, s32 a, s32 b);
 	template <unsigned N> static unsigned Get (const TRing<N> &rRing, TEvent *pOut, unsigned nMax);

@@ -33,7 +33,8 @@ class CGPIOPin;
 // require() finds modules on the SD card first (SD:/lua/name.lua or
 // SD:/lua/name/init.lua), then among the modules built into the kernel
 // (src/lua/*.lua), so any built-in module can be replaced from the SD card.
-// The release puts all of them there, to be edited (lua/embed.py --sd). A
+// The card has none of them: lua.restore_modules writes them there, to be edited, and
+// the release has them in lua-modules/ (lua/embed.py --sd). A
 // module on the SD card that does not load (a syntax error) is logged, and
 // the built-in one is used. SD:/lua/BUILD names the build the modules came
 // with. If it is not this kernel's, a warning is logged, and SD:/lua/MANIFEST
@@ -95,7 +96,8 @@ public:
 	// Called by KickWatchdog too: the kernel's hardware watchdog kick, so
 	// that long card work that Lua kicks for (with the Lua watchdog off: a
 	// test) does not restart the Pi. A Lua stuck elsewhere still does.
-	static void SetHardwareKick (void (*pKick) (void));
+	// nSeconds: the hardware watchdog's time (0: off)
+	static void SetHardwareKick (void (*pKick) (void), unsigned nSeconds);
 
 	// A full reset (a new Lua state, the default performance), done by the
 	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
@@ -106,10 +108,10 @@ public:
 
 	// A reboot into Mode, that boot only (bootmode.h: Normal is the way out
 	// of a locked card): as RequestReset, by the main loop after the tick, or
-	// at once if Lua is stuck. IRQ safe. RebootRequested: the main loop asks
+	// at once if Lua is stuck. IRQ safe. TakeRebootRequest: the main loop asks
 	// (Unknown: the settings' mode)
 	void RequestReboot (CBootMode::TMode Mode = CBootMode::Unknown);
-	bool RebootRequested (void) const	{ return m_bRebootRequest; }
+	bool TakeRebootRequest (void);
 
 	static CLuaEngine *Get (void)	{ return s_pThis; }
 
@@ -137,6 +139,7 @@ public:
 	bool HasStopped (void) const	{ return m_bTickFailed; }
 
 	lua_State *GetState (void)	{ return m_pState; }
+	static const char *ErrorText (lua_State *L, int nIndex);	// for a log: never 0
 
 private:
 	bool CollectAll (void);
@@ -181,7 +184,8 @@ private:
 	unsigned m_nLateUs, m_nStopUs, m_nRebootUs, m_nResetHoldMs, m_nUnlockHoldMs;
 	CGPIOPin *m_pResetPin;
 	unsigned m_nResetPin;
-	unsigned m_nResetHeldMs;
+	unsigned m_nResetHeldMs;		// (NotSeenUp: down since the start)
+	static const unsigned NotSeenUp = 0x80000000;
 	volatile bool m_bInTick;
 	volatile unsigned m_nTickStart;		// clock ticks (us), from the last kick
 	volatile unsigned m_nTickBegin;		// the tick's start (the log, the hard stop)
@@ -198,10 +202,18 @@ private:
 		return nUs < nMost ? nUs : nMost;
 	}
 	// lua.watchdog_stop, or the start's (ten times it: BeginWatch): never under
-	// ten times a second, whatever the setting (a start cut short is no Lua)
+	// ten times a second, whatever the setting (a start cut short is no Lua),
+	// nor (0 neither) so long that the hardware watchdog comes first: a script
+	// that loops as it loads is to be stopped, with a word, not restart the Pi
 	unsigned StopUs (void) const
 	{
-		return m_nWatchScale > 1 && m_nStopUs != 0 && m_nStopUs < 1000000 ? 1000000 : m_nStopUs;
+		if (m_nWatchScale == 1)
+		{
+			return m_nStopUs;
+		}
+		const unsigned nMost = s_nHardwareSeconds * 1000000 / 3 * 2 / m_nWatchScale;
+		const unsigned nUs = m_nStopUs != 0 && m_nStopUs < 1000000 ? 1000000 : m_nStopUs;
+		return nMost != 0 && (nUs == 0 || nUs > nMost) ? nMost : nUs;
 	}
 	static void StopFromC (lua_State *L);
 	volatile unsigned m_nStopStart;		// the same, or the last stop: the stop limit counts from it
@@ -213,6 +225,7 @@ private:
 	volatile TResetRequest m_ResetRequest;
 	volatile bool m_bRebootRequest;
 	static void (*s_pHardwareKick) (void);
+	static unsigned s_nHardwareSeconds;
 	volatile unsigned m_nWatchScale;
 
 	static CLuaEngine *s_pThis;

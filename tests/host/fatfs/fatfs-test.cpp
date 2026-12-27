@@ -10,6 +10,10 @@
 //   f_unlink    of a name that a cut f_rename left on another's clusters: that
 //               one keeps them
 //               of a large file: the volume's lock is let go between pieces
+//   both names  that a cut f_rename left, one of them saved over: the other's
+//               contents stay
+//   a torn entry of an exFAT folder hides no other file, nor stops a save
+//   a card that takes no more writes (worn out) can still be read
 //   f_close     after a card error: the file is closed, and can be saved again
 //
 #include <fatfs/ff.h>
@@ -27,6 +31,7 @@ static vector<uint8_t> s_Disk;
 static long s_nWrites = 0;
 static long s_nCut = -1;		// no sector is written after this many (-1: all are)
 static long s_nFail = -1;		// this write fails, once
+static bool s_bWorn = false;		// every write fails
 static bool s_bLocked[FF_VOLUMES + 1];
 static long s_nLocked = 0, s_nLongest = 0;	// sectors written while a volume is locked
 
@@ -74,7 +79,7 @@ DRESULT disk_write (BYTE, const BYTE *p, LBA_t nSector, UINT nCount)
 	for (UINT i = 0; i < nCount; i++)
 	{
 		s_nWrites++;
-		if (s_nWrites == s_nFail) return RES_ERROR;
+		if (s_nWrites == s_nFail || s_bWorn) return RES_ERROR;
 		if (s_nCut >= 0 && s_nWrites > s_nCut) continue;
 		memcpy (&s_Disk[((size_t) nSector + i) * 512], p + i * 512, 512);
 	}
@@ -279,6 +284,102 @@ int main (void)
 		}
 		Check (nTorn <= nCuts / 50, string (F.pName) + ": too many entries torn");
 		printf ("%s: %ld cuts (%ld in the middle of an entry)\n", F.pName, nCuts, nTorn);
+
+		// Both names of a cut rename, and one is saved over
+		int nBoth = 0;
+		for (int nBefore = 0; nBefore < 16; nBefore++)
+		{
+			for (long nCut = 0; nCut < 8; nCut++)
+			{
+				const string A = Dir + "/Alpha performance.lua", B = Dir + "/Beta performance.lua";
+				const string What = string (F.pName) + ", " + to_string (nBefore) + " files, a rename cut after "
+						  + to_string (nCut);
+				s_Disk = Blank;
+				Mount ();
+				f_mkdir (Dir.c_str ());
+				for (int i = 0; i < nBefore; i++) Put (Dir + "/z" + to_string (i), "q");
+				Put (A, Old);
+				s_nWrites = 0;
+				s_nCut = nCut;
+				f_rename (A.c_str (), B.c_str ());
+				s_nCut = -1;
+				Unmount ();
+				Mount ();
+				if (Exists (A) && Exists (B))
+				{
+					nBoth++;
+					Save (B, New);
+					Save (Dir + "/Gamma.lua", string (3000, 'X'));
+					Check (Get (A) == Old && Get (B) == New, What + ", then one saved over: the other's contents");
+				}
+				Unmount ();
+			}
+		}
+		Check (nBoth > 0, string (F.pName) + ": both names never there");
+
+		// An entry cut in two: every other file can still be read, and a new one saved
+		if (bExFAT)
+		{
+			int nTornSeen = 0;
+			for (int nBefore = 1; nBefore < 16; nBefore++)
+			{
+				s_Disk = Blank;
+				Mount ();
+				f_mkdir (Dir.c_str ());
+				for (int i = 0; i < 2 * nBefore; i++) Put (Dir + "/" + to_string (i) + " take.mid", Old);
+				Unmount ();
+				const vector<uint8_t> Start = s_Disk;
+				Mount ();
+				s_nWrites = 0;
+				Save (Dir + "/" + to_string (nBefore) + " take.mid", New);
+				const long nWrites = s_nWrites;
+				Unmount ();
+				for (long nCut = 0; nCut <= nWrites; nCut++)
+				{
+					s_Disk = Start;
+					Mount ();
+					s_nWrites = 0;
+					s_nCut = nCut;
+					Save (Dir + "/" + to_string (nBefore) + " take.mid", New);
+					s_nCut = -1;
+					Unmount ();
+					Mount ();
+					bool bOK = true;
+					for (int i = 0; i < 2 * nBefore; i++)
+					{
+						const string Text = Get (Dir + "/" + to_string (i) + " take.mid");
+						if (i != nBefore) bOK = bOK && Text == Old;
+						else nTornSeen += Text == "none";
+					}
+					bOK = bOK && Save (Dir + "/new.mid", New) && Get (Dir + "/new.mid") == New;
+					Check (bOK, to_string (2 * nBefore) + " files, cut after " + to_string (nCut)
+						+ ": a torn entry hides the files after it");
+					Unmount ();
+				}
+			}
+			Check (nTornSeen > 0, "no entry was torn");
+		}
+
+		// A worn-out card: what is refused is lost, and nothing else
+		s_Disk = Blank;
+		Mount ();
+		f_mkdir (Dir.c_str ());
+		for (int i = 0; i < 40; i++) Put (Dir + "/" + to_string (i) + ".lua", Old);
+		s_bWorn = true;
+		Check (!Save (Dir + "/3.lua", New), string (F.pName) + ": a save on a worn-out card");
+		for (int i = 0; i < 40; i++)
+		{
+			if (Get (Dir + "/" + to_string (i) + ".lua") != Old)
+			{
+				Check (false, string (F.pName) + ": a card that takes no writes cannot be read either");
+				break;
+			}
+		}
+		Check (f_unlink ((Dir + "/4.lua").c_str ()) != FR_OK && List (Dir).size () == 40,
+		       string (F.pName) + ": nor listed");
+		s_bWorn = false;
+		Check (Save (Dir + "/5.lua", New) && Get (Dir + "/5.lua") == New, string (F.pName) + ": and if it takes them again");
+		Unmount ();
 
 		// A large file removed, and replaced
 		s_Disk = Blank;

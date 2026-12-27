@@ -20,6 +20,7 @@
 #include "luaengine.h"
 #include "execmem.h"
 #include "luaapi.h"
+#include "bootguard.h"
 #include "inflate.h"
 #include "sha1.h"
 #include <circle/logger.h>
@@ -724,6 +725,9 @@ void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRe
 	m_nUnlockHoldMs = nUnlockHoldMs;
 	if (nResetPin != 0 && m_pResetPin == 0)
 	{
+		// (down already, it is still held from before the start (to open the
+		// card, say), or shorted: that is no reset asked for now)
+		m_nResetHeldMs = NotSeenUp;
 		m_pResetPin = new CGPIOPin (nResetPin, GPIOModeInputPullUp);
 		m_nResetPin = nResetPin;
 	}
@@ -745,6 +749,8 @@ void CLuaEngine::StartWatchdog (unsigned nLateMs, unsigned nStopMs, unsigned nRe
 // IRQ context, core 0: the main loop (and Lua) is interrupted here
 void CLuaEngine::Watchdog (void)
 {
+	CBootGuard::Look ();
+
 	if (m_pResetPin != 0)
 	{
 		if (m_pResetPin->Read () == LOW)
@@ -794,13 +800,14 @@ void CLuaEngine::Watchdog (void)
 
 	if (m_nRebootUs != 0 && nElapsed >= Limit (m_nRebootUs))
 	{
+		CBootGuard::Hung ();
 		reboot ();
 	}
 }
 
 // Lua's instructions to the next stop. Past the hard stop every one is
 // stopped: with 100, "while true do pcall (f) end" went on for ever, as each
-// error landed inside f again (RT-2)
+// error landed inside f again
 int CLuaEngine::StopCount (unsigned nNow) const
 {
 	return PastHardStop (nNow) ? 1 : 100;
@@ -809,7 +816,7 @@ int CLuaEngine::StopCount (unsigned nNow) const
 // The stop hook set (or taken away) from the main thread with IRQs off: the
 // watchdog's IRQ sets it too, and LuaJIT rewrites its dispatch table in
 // two steps (lj_dispatch_update): one interleaved with the other left the
-// table hooked while the mode said not, or the other way, for good (E8)
+// table hooked while the mode said not, or the other way, for good
 void CLuaEngine::SetHookSafely (lua_State *L, bool bStop)
 {
 	EnterCritical (IRQ_LEVEL);
@@ -839,6 +846,12 @@ bool CLuaEngine::Stopped (lua_State *L)
 		// stopped too, until the pass ends)
 		SetHookSafely (L, true);
 		return true;
+	}
+	// (Lua still answers. Code that catches each stop as it loads, and goes on,
+	// is ended by the hard stop: the boot's hardware watchdog came before it)
+	if (s_pHardwareKick != 0)
+	{
+		(*s_pHardwareKick) ();
 	}
 	return false;
 }
@@ -920,10 +933,12 @@ bool CLuaEngine::PastHardStop (unsigned nNow) const
 }
 
 void (*CLuaEngine::s_pHardwareKick) (void) = 0;
+unsigned CLuaEngine::s_nHardwareSeconds = 0;
 
-void CLuaEngine::SetHardwareKick (void (*pKick) (void))
+void CLuaEngine::SetHardwareKick (void (*pKick) (void), unsigned nSeconds)
 {
 	s_pHardwareKick = pKick;
+	s_nHardwareSeconds = nSeconds;
 }
 
 // Lua is stuck: the main loop cannot do what is asked. Stuck means past the
@@ -940,6 +955,7 @@ void CLuaEngine::RequestReset (bool bSafe)
 	m_ResetRequest = bSafe ? ResetSafe : ResetNormal;
 	if (IsStuck ())
 	{
+		CBootGuard::Hung ();
 		reboot ();
 	}
 }
@@ -953,6 +969,7 @@ void CLuaEngine::RequestReboot (CBootMode::TMode Mode)
 	m_bRebootRequest = true;
 	if (IsStuck ())
 	{
+		CBootGuard::Hung ();
 		reboot ();
 	}
 }
@@ -960,9 +977,30 @@ void CLuaEngine::RequestReboot (CBootMode::TMode Mode)
 CLuaEngine::TResetRequest CLuaEngine::TakeResetRequest (void)
 {
 	TResetRequest Request = m_ResetRequest;
-	m_ResetRequest = ResetNone;
+	if (Request != ResetNone)		// (else one that an IRQ asks for just now would be lost)
+	{
+		m_ResetRequest = ResetNone;
+	}
 
 	return Request;
+}
+
+bool CLuaEngine::TakeRebootRequest (void)
+{
+	if (!m_bRebootRequest)
+	{
+		return false;
+	}
+	m_bRebootRequest = false;
+
+	return true;
+}
+
+// An error's text: error () and error ({ ... }) give a value that has none
+const char *CLuaEngine::ErrorText (lua_State *L, int nIndex)
+{
+	const char *pText = lua_tostring (L, nIndex);
+	return pText != 0 ? pText : "(an error with no text)";
 }
 
 // Calls the function below the nArgs arguments on the stack
@@ -980,7 +1018,7 @@ bool CLuaEngine::Call (int nArgs, int nResults)
 
 	if (nResult != 0)
 	{
-		LOGERR ("%s", lua_tostring (L, -1));
+		LOGERR ("%s", ErrorText (L, -1));
 		lua_pop (L, 1);
 
 		return false;
@@ -1176,7 +1214,7 @@ int CLuaEngine::CardModule (lua_State *L)
 	const char *pName = lua_tostring (L, 1);
 	if (nStatus != 0)
 	{
-		LOGERR ("%s failed: %s", pPath, lua_tostring (L, 2));
+		LOGERR ("%s failed: %s", pPath, ErrorText (L, 2));
 		LOGERR ("%s: the built-in module '%s' is used", pPath, pName);
 	}
 	else

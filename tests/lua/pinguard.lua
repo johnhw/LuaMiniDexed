@@ -203,6 +203,10 @@ function M.run(log)
   -- The natives, given nonsense
   local words = ffi.new("uint32_t[40]")
   check("pull: no such pin", native.md_gpio_pull(28, 1) + native.md_gpio_pull(4000000000, 1), 0)
+  check("read, write: no such pin", native.md_gpio_read(28) + native.md_gpio_read(48) + native.md_gpio_write(28, 1)
+        + native.md_gpio_write(53, 1), -2)
+  check("a script's: none of the Pi's own", tostring((require("gpio").write(48, 1))) .. " "
+        .. select(2, require("gpio").read(53)), "nil GPIO 53: not a pin of the header (0..27)")
   check("try: no such pin", native.md_gpio_try(53, 1, 5, words), 0)
   check("try: nowhere to put it", native.md_gpio_try(27, 1, 5, nil), 0)
   check("watch: nowhere to put it", native.md_gpio_watch(10, nil), 0)

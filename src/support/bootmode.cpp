@@ -140,7 +140,7 @@ void CBootMode::KeepRecord (const void *pRecord)
 
 bool CBootMode::CanLock (void)
 {
-	return s_bKept || CBootGuard::GetRAMState () != CBootGuard::RAMTried;
+	return s_bKept || CBootGuard::GetRAMState () != CBootGuard::RAMTriedTwice;
 }
 
 void CBootMode::Settle (TMode Configured, unsigned nResetPin)
@@ -154,7 +154,9 @@ void CBootMode::Settle (TMode Configured, unsigned nResetPin)
 	if (Configured != Normal && !bSeen)
 	{
 		Lock (false);
-		if (   CanLock () && CBootGuard::SetRAMState (CBootGuard::RAMTried)
+		if (   CanLock ()
+		    && CBootGuard::SetRAMState (  CBootGuard::GetRAMState () == CBootGuard::RAMTried
+						? CBootGuard::RAMTriedTwice : CBootGuard::RAMTried)
 		    && CBootGuard::Commit ())
 		{
 			LOGNOTE ("The card is about to be locked (boot.mode): one reboot first, "

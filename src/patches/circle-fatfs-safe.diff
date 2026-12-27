@@ -67,10 +67,22 @@ index 74a8258..f5c9a4f 100644
  
  	QWORD offset = sector;
 diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
-index 27c7917..27dc4d4 100644
+index 27c7917..e4aaf1c 100644
 --- a/addon/fatfs/ff.c
 +++ b/addon/fatfs/ff.c
-@@ -1534,6 +1534,56 @@ static FRESULT remove_chain (	/* FR_OK(0):succeeded, !=0:error */
+@@ -1070,6 +1070,11 @@ static FRESULT sync_window (	/* Returns FR_OK or FR_DISK_ERR */
+ 				if (fs->n_fats == 2) disk_write(fs->pdrv, fs->win, fs->winsect + fs->fsize, 1);	/* Reflect it to 2nd FAT if needed */
+ 			}
+ 		} else {
++			/* MiniDexed: the window is forgotten: kept dirty, it had to be written
++			/  before any other sector could be read, and a card that takes no more
++			/  writes could then not be read either */
++			fs->wflag = 0;
++			fs->winsect = (LBA_t)0 - 1;
+ 			res = FR_DISK_ERR;
+ 		}
+ 	}
+@@ -1534,6 +1539,56 @@ static FRESULT remove_chain (	/* FR_OK(0):succeeded, !=0:error */
  
  
  
@@ -127,7 +139,19 @@ index 27c7917..27dc4d4 100644
  /*-----------------------------------------------------------------------*/
  /* FAT handling - Stretch a chain or Create a new chain                  */
  /*-----------------------------------------------------------------------*/
-@@ -3756,6 +3806,9 @@ FRESULT f_mount (
+@@ -2363,7 +2418,10 @@ static FRESULT dir_read (
+ 					if (res == FR_OK) {
+ 						dp->obj.attr = fs->dirbuf[XDIR_Attr] & AM_MASK;	/* Get attribute */
+ 					}
+-					break;
++					if (res != FR_INT_ERR) break;
++					/* MiniDexed: a block cut in two (a power cut, a write error) is passed
++					/  over: it hid every file after it. On from where it was found bad */
++					if (dp->sect && dp->dptr != dp->blk_ofs) continue;
+ 				}
+ 			}
+ 		} else
+@@ -3756,6 +3814,9 @@ FRESULT f_mount (
  	if (vol < 0) return FR_INVALID_DRIVE;
  
  	cfs = FatFs[vol];			/* Pointer to the filesystem object of the volume */
@@ -137,7 +161,7 @@ index 27c7917..27dc4d4 100644
  	if (cfs) {					/* Unregister current filesystem object */
  		FatFs[vol] = 0;
  #if FF_FS_LOCK					/* Clear file lock semaphores correspond to this volume */
-@@ -4295,6 +4348,35 @@ FRESULT f_sync (
+@@ -4295,6 +4356,35 @@ FRESULT f_sync (
  
  
  
@@ -173,7 +197,7 @@ index 27c7917..27dc4d4 100644
  /*-----------------------------------------------------------------------*/
  /* API: Close File                                                       */
  /*-----------------------------------------------------------------------*/
-@@ -4307,8 +4389,7 @@ FRESULT f_close (
+@@ -4307,8 +4397,7 @@ FRESULT f_close (
  	FATFS *fs;
  
  #if !FF_FS_READONLY
@@ -183,7 +207,7 @@ index 27c7917..27dc4d4 100644
  #endif
  	{
  		res = validate(&fp->obj, &fs);	/* Lock volume */
-@@ -4324,6 +4405,11 @@ FRESULT f_close (
+@@ -4324,6 +4413,11 @@ FRESULT f_close (
  #endif
  		}
  	}
@@ -195,24 +219,48 @@ index 27c7917..27dc4d4 100644
  	return res;
  }
  
-@@ -5152,13 +5238,28 @@ FRESULT f_unlink (
+@@ -5083,6 +5177,34 @@ FRESULT f_truncate (
+ 
+ 
+ 
++/*-----------------------------------------------------------------------*/
++/* MiniDexed: Another Name in the Folder for the Same Clusters?          */
++/*-----------------------------------------------------------------------*/
++/* A power cut inside f_rename leaves both names on them: they are freed only
++/  with the last. (One it left in another folder is not found.) */
++
++static FRESULT other_name (	/* FR_EXIST: there is one, FR_OK: none, else an error */
++	const DIR* dp,			/* The object's own entry */
++	DWORD clst				/* Its first cluster */
++)
++{
++	FRESULT res;
++	FATFS *fs = dp->obj.fs;
++	DIR dj = *dp;
++
++
++	res = dir_sdi(&dj, 0);
++	while (res == FR_OK && (res = DIR_READ_FILE(&dj)) == FR_OK) {
++		if (dj.dptr != dp->dptr
++			&& clst == (fs->fs_type == FS_EXFAT ? ld_32(fs->dirbuf + XDIR_FstClus) : ld_clust(fs, dj.dir))) return FR_EXIST;
++		res = dir_next(&dj, 0);
++	}
++	return res == FR_NO_FILE ? FR_OK : res;
++}
++
++
++
++
+ /*-----------------------------------------------------------------------*/
+ /* API: Delete a File/Directory                                          */
+ /*-----------------------------------------------------------------------*/
+@@ -5152,13 +5274,17 @@ FRESULT f_unlink (
  				}
  			}
  		}
 +		if (res == FR_OK && dclst != 0 && !(dj.obj.attr & AM_DIR)) {
-+			/* MiniDexed: another name in the folder for the same clusters (a
-+			/  power cut inside f_rename)? Then only this name goes */
-+			sdj = dj;
-+			res = dir_sdi(&sdj, 0);
-+			while (res == FR_OK && (res = DIR_READ_FILE(&sdj)) == FR_OK) {
-+				if (sdj.dptr != dj.dptr
-+					&& dclst == (fs->fs_type == FS_EXFAT ? ld_32(fs->dirbuf + XDIR_FstClus) : ld_clust(fs, sdj.dir))) {
-+					dclst = 0;
-+					break;
-+				}
-+				res = dir_next(&sdj, 0);
-+			}
-+			if (res == FR_NO_FILE) res = FR_OK;
++			res = other_name(&dj, dclst);		/* MiniDexed */
++			if (res == FR_EXIST) { dclst = 0; res = FR_OK; }	/* Only this name goes */
 +		}
  		if (res == FR_OK) {		/* It is ready to remove the object */
  			res = dir_remove(&dj);				/* Remove the directory entry */
@@ -226,7 +274,7 @@ index 27c7917..27dc4d4 100644
  #endif
  			}
  			if (res == FR_OK) res = sync_fs(fs);
-@@ -5373,6 +5474,113 @@ FRESULT f_rename (
+@@ -5373,6 +5499,114 @@ FRESULT f_rename (
  	LEAVE_FF(fs, res);
  }
  
@@ -328,7 +376,8 @@ index 27c7917..27dc4d4 100644
 +		}
 +		if (res == FR_OK) res = sync_window(fs);
 +		if (res == FR_OK) {						/* 3: the old file's clusters are free */
-+			if (old.sclust != 0 && old.sclust != nclst) free_chain(&old, old.sclust);	/* (an error: they stay taken) */
++			/* (an error, or another name has them: they stay taken) */
++			if (old.sclust != 0 && old.sclust != nclst && other_name(&djn, old.sclust) == FR_OK) free_chain(&old, old.sclust);
 +			res = sync_fs(fs);
 +		}
 +		FREE_NAMEBUFF();

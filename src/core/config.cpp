@@ -229,7 +229,7 @@ bool CConfig::CallLoad (CLuaEngine *pLua, bool bRunning)
 
 	if (lua_isstring (L, -1))
 	{
-		LOGWARN ("%s: %s", m_FileName.c_str (), lua_tostring (L, -1));
+		LOGWARN ("%s: %s", m_FileName.c_str (), CLuaEngine::ErrorText (L, -1));
 	}
 	lua_pop (L, 1);
 

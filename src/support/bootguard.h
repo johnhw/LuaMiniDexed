@@ -33,10 +33,17 @@
 //     and CKernel. A boot that ended with no reason written (a power cut,
 //     or a hang only the hardware watchdog saw) counts a half: power
 //     cycles alone take 4, 6 and 8. The reset button held at power-on is
-//     level 2 at once.
+//     level 2 at once (not if it was held to open a locked card: that boot
+//     is to have everything).
+//   * A hang is told from a power cut by a mark: when the hardware watchdog
+//     is about to end the boot, the timer's interrupt or the audio's core
+//     (Look), whichever still runs, puts one in the RAM that a reset leaves
+//     as it is (CBlackBox::SetHung). So does a restart because Lua is stuck
+//     (Hung). It is a reason as a halt's is, and counts as one.
 //   * Someone who tries things out (wires, settings) switches off and on
-//     within the minute. So a settings file changed since the last boot, at
-//     power-on, starts the count again (it is what should be tried); and
+//     within the minute. So a settings file, startup.lua, script or module
+//     changed since the last boot, at power-on, starts the count again (it
+//     is what should be tried); and
 //     power cuts alone go no further than level 1, on a Pi seen to keep its
 //     RAM through a reset (CBootMode): there a hang is told from a cut.
 //   * A boot that runs StableSeconds clears the count (Stable); so does a
@@ -46,6 +53,11 @@
 //   * A boot that ends in a halt after that: the count is of such boots
 //     (nLate), and it goes on until one has run SettledSeconds (Settled).
 //     So a fault that comes after 70 s each time makes safe boots too.
+//     One with no mark and no reason, after that minute, is a reset by hand
+//     (a button on the Pi's RUN pin), a power cut too short to clear the RAM,
+//     or a hang that stopped every core. It counts only from the
+//     SilentResets-th in a row, with no power cut, reboot on purpose or
+//     boot of SettledSeconds between them.
 //   * The record is kept in RAM too (CBootMode), which a reset leaves as it
 //     is: the count goes on while the card is locked (boot.mode), and from
 //     the boot's first moments, before the card is known not to be (Commit
@@ -55,6 +67,7 @@
 #ifndef _bootguard_h
 #define _bootguard_h
 
+#include "blackbox.h"
 #include <circle/types.h>
 
 class CBootGuard
@@ -65,10 +78,17 @@ public:
 	static const unsigned QuickSeconds = 10;	// a reboot on purpose so soon counts a half
 	static const unsigned WatchdogSeconds = 15;	// a boot step may take this long
 	static const unsigned HaltRebootSeconds = 2;	// the panic screen shown this long
+	static const unsigned SilentResets = 4;
 	static const unsigned MaxLevel = 3;
 
 	static void Install (void);		// main(): the watchdog, the halt hook
 	static void Kick (void);		// a boot step done (BootMark)
+	// The hardware watchdog was started for nSeconds (Kick, and then CKernel; 0: it is off)
+	static void Alive (unsigned nSeconds);
+	// Whether it is about to end the boot: then this is marked as a hang (above). Any
+	// context, any core, many times a second
+	static void Look (void);
+	static void Hung (void)			{ CBlackBox::SetHung (true); }	// before a reboot () for it
 	static void Handover (bool bStop);	// CKernel::Run has it now (bStop: the settings turn it off)
 
 	// SD mounted: counts this boot, returns the level (0 if !bLevels: the
@@ -80,7 +100,8 @@ public:
 	static bool Commit (bool bCleared = false);
 	// The card's record has a count or a reason, which only Commit takes off it
 	static bool CardCounts (void)		{ return s_bCardCounts; }
-	static void Stable (unsigned nResetPin);	// ran StableSeconds: the count cleared
+	// Ran StableSeconds: the count cleared (false: not, it is about to fail: Note)
+	static bool Stable (unsigned nResetPin);
 	// The reset button's pin as the settings have it, into the record now: a
 	// card about to be locked would not learn it from Stable. Not one that is
 	// low (held, or shorted: each power-on would be a safe boot). True if the
@@ -94,8 +115,7 @@ public:
 	static void Reboot (const char *pReason = 0);
 	// Why the system may be about to go down (the audio stopped): the next
 	// boot shows it, if this one does not end well. Not from an IRQ (it
-	// writes a file): the Lua watchdog's restart (lua.watchdog_reboot, a
-	// safe reset while Lua is stuck) leaves no reason, and counts a half
+	// writes a file: Hung)
 	static void Note (const char *pReason);
 
 	static unsigned GetLevel (void)		{ return s_nLevel; }
@@ -105,7 +125,7 @@ public:
 
 	// Whether this Pi's RAM was seen to live through a reset (CBootMode):
 	// as the card's record has it, for this Pi
-	enum TRAMState { RAMNotKnown, RAMTried, RAMKept };
+	enum TRAMState { RAMNotKnown, RAMTried, RAMKept, RAMTriedTwice };
 	static TRAMState GetRAMState (void);
 	static bool SetRAMState (TRAMState State);	// (false: no record. Commit writes it)
 

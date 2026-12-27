@@ -705,6 +705,11 @@ local function board_settings(name, platform, warnings)
   for _, p in ipairs(unknown(root, known_paths())) do
     if p ~= "board" then warnings[#warnings + 1] = ("%s: %s: not a setting"):format(path, p) end
   end
+  -- (the mode is worked out before the board is read, and the way back from one goes past the file)
+  if type(root.boot) == "table" and root.boot.mode ~= nil then
+    warnings[#warnings + 1] = path .. ": boot.mode: not a board's to set (put it in minidexed.lua): left out"
+    root.boot.mode = nil
+  end
   return root
 end
 
@@ -767,6 +772,7 @@ end
 M.Derived = {
   { "lua.watchdog_stop", off_or("lua.watchdog_stop", 100) },    -- (less stops what is only slow; ms, not s)
   { "lua.watchdog_hardware", off_or("lua.watchdog_hardware", 5) },      -- (less is over before the main loop's next kick)
+  { "lua.late_note", off_or("lua.late_note", 20) },             -- (ordinary passes take some ms: each would lose notes)
   -- the hostname as a DNS label (letters, digits, -): DHCP and mDNS take no
   -- other (a space or "!" was kept: D-O11)
   { "network.hostname", function(c, platform, warnings)
@@ -1078,6 +1084,9 @@ function M.audio_chunk(cfg)
   return frames, frames * 1e6 / s.sample_rate
 end
 
+-- What this boot's mode holds, [path] = value: nobody sets it while it runs (accept)
+local held_now = {}
+
 -- The settings scripts set: [path] = { owner, value, replaced = the one it
 -- was set over }, the last of them without an owner: what it was before
 local scripted = {}
@@ -1095,7 +1104,8 @@ local function boot_mode(root, own, platform, warn)
       if name == mode then return mode end
     end
   end
-  local mode = platform.BootMode or mode_of(own) or mode_of(root)
+  -- (a file that was read and has none means normal)
+  local mode = platform.BootMode or own and (mode_of(own) or "normal") or mode_of(root)
   if mode and mode ~= "normal" and platform.CanLock == false then
     warn("boot", ("boot.mode %s: not used: the card stays writable. A request to unlock it is kept in "
       .. "RAM through a reboot, and this Pi's was not: reboot to try again"):format(mode))
@@ -1178,7 +1188,7 @@ function M.load(path, platform)
     end
   end
 
-  local held = {}               -- (what derives from them follows: resolve)
+  local held, mode_held = {}, {}        -- (what derives from them follows: resolve)
   if system then
     local own = level >= 1 and run(M.File, platform) or nil
     root = root and copy(root) or {}
@@ -1186,7 +1196,7 @@ function M.load(path, platform)
     if mode then
       root.boot = type(root.boot) == "table" and root.boot or {}
       root.boot.mode = mode
-      held = bootmodes.held(mode)
+      held, mode_held = bootmodes.held(mode), bootmodes.held(mode)
     end
     if own then
       -- the reset button's pin is the file's: C++ keeps this boot's for the
@@ -1223,7 +1233,7 @@ function M.load(path, platform)
   M.warnings, M.error = warnings, err
 
   if system then
-    scripted, for_now = {}, {}
+    scripted, for_now, held_now = {}, {}, mode_held
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
     sound_now = platform.Sound or M.loaded.sound
@@ -1249,7 +1259,8 @@ end
 --                             A script's (hooks.owner_now) goes with it:
 --                             when it is unloaded (a System Reset unloads
 --                             them all) the setting is what it was, or as
---                             another script set it over or under it. One
+--                             another script set it over or under it. What
+--                             boot.mode holds (bootmodes.lua) is refused. One
 --                             set since by anyone else (the menus, the
 --                             console, a CC) stays.
 --   config.get(path)          the value in config.current
@@ -1424,6 +1435,10 @@ local function accept(s, value)
     log.warn("%s: %s left out, not valid (the rest is used)", path, kept)
   elseif kept then
     log.warn("%s: %s is not %s: %s", path, describe(value), expect(s), describe(v))
+  end
+  local hold = held_now[path]
+  if hold ~= nil and (hold == bootmodes.None or not same(v, hold)) then
+    return nil, ("%s: held by boot.mode %s"):format(path, M.get("boot.mode"))
   end
   return true, v
 end

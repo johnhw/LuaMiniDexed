@@ -63,7 +63,7 @@ class CScreenConsole;
 					/* long for Lua (lua.late_note): */	\
 					/* skip it */			\
 		uint8_t kind;		/* MD_EV_MIDI: a MIDI message; */	\
-					/* else raw input to parse (D2) */	\
+					/* else raw input to parse */	\
 	} md_event;							\
 									\
 	enum								\
@@ -382,7 +382,8 @@ extern "C"
 	X (int, md_midi_inject_packet, (const char *pDevice, const uint8_t *pData, \
 					unsigned nLength, unsigned nCable)) \
 									\
-	/* Synthesizer (synthapi.cpp). nTG: 1 to md_tg_max(), as Lua counts them (synthapi.cpp makes it the engine's 0-based index); an inactive TG's calls are only traced. */ \
+	/* Synthesizer (synthapi.cpp). nTG: 1 to md_tg_max(), as Lua counts them (synthapi.cpp makes it the engine's 0-based index). For a TG past md_tg_count () nothing is done; */ \
+	/* md_tg_param, md_tg_midi_channel and md_tg_tuning are traced all the same */ \
 	X (unsigned, md_tg_count, (void)) \
 	X (unsigned, md_tg_max, (void))		/* CConfig::AllToneGenerators */ \
 	X (void, md_tg_keydown, (unsigned nTG, int nNote, unsigned nVelocity)) \

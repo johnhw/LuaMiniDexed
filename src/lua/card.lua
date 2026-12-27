@@ -8,7 +8,11 @@
 --                            opens a locked card); nil and why if there is
 --                            no such mode. nil: as boot.mode has it. minutes (1 to
 --                            M.MostMinutes): so long after it has started, that boot
---                            reboots again by itself, as boot.mode has it
+--                            reboots again by itself, as boot.mode has it.
+--                            A recording or performance being saved is waited for,
+--                            M.RebootWait at most; asked again meanwhile: at once
+--   card.reboot_asked()      C++ was asked for a reboot (a SysEx, FTP, the reset
+--                            button; the mode is set): the same
 --   card.on_card(path)       true if path is on the SD card
 --   card.refusal(path, show) nil if path may be written; else why not, a
 --                            sentence, which the display shows too if show
@@ -20,12 +24,14 @@
 -- card.locked() first and does without, silently.
 
 local native = require "native"
+local log = require("util").logger("card")
 
 local M = {}
 
 M.Modes = require("bootmodes").names()          -- (CBootMode::TMode, from 0)
 M.MostMinutes = 1440
 M.ShowTime = 4000                               -- ms the display says a write was refused
+M.RebootWait = 300                              -- s (C++ waits 330 at most: kernel.cpp)
 
 -- (kept: the card is locked, or not, for the whole boot. Only its first
 -- moments, as config.load runs, are locked whatever the mode)
@@ -49,14 +55,54 @@ local function goodbye()
   if type(net) == "table" then require("fault").call("net", net.goodbye) end
 end
 
+-- What a reboot would cut off: a recording is in memory only until it is saved
+local function saving()
+  local record, performance = package.loaded.record, package.loaded.performance
+  if type(record) == "table" and record.status().saving then return "a recording" end
+  if type(performance) == "table" and performance.busy() then return "a performance" end
+end
+
+-- go() once nothing is being saved. (Sched, fault and the menus are required
+-- where used: they load after this module.)
+local waiting                   -- the task that waits
+local function when_saved(go)
+  local fault, sched = require "fault", require "sched"
+  local function look()
+    local ok, what = fault.call("card", saving)
+    return ok and what
+  end
+  local what = not waiting and look()
+  if waiting then sched.cancel(waiting) waiting = nil end
+  if not what then goodbye() go() return end
+  log("%s is being saved: the reboot waits for it (ask again for one at once)", what)
+  local menu = package.loaded.menu
+  if type(menu) == "table" then
+    fault.call("card", menu.message, "Restart", "Saving first", what, M.ShowTime)
+  end
+  local latest = sched.now() + M.RebootWait * 1e6
+  waiting = sched.every(100, function()
+    if look() and sched.now() < latest then return end
+    sched.cancel(waiting)
+    waiting = nil
+    goodbye()
+    go()
+  end)
+  waiting.keep = true
+end
+
+function M.reboot_asked() when_saved(native.md_reboot) end
+
 function M.reboot(mode, minutes)
   minutes = minutes or 0
   if minutes ~= math.floor(minutes) or minutes < 0 or minutes > M.MostMinutes then
     return nil, ("%s is not 1 to %d minutes"):format(tostring(minutes), M.MostMinutes)
   end
-  if mode == nil then goodbye() native.md_reboot() return true end
+  if mode == nil then when_saved(native.md_reboot) return true end
   for i, name in ipairs(M.Modes) do
-    if name == mode then goodbye() native.md_reboot_as(i - 1, minutes) return true end
+    if name == mode then
+      when_saved(function() native.md_reboot_as(i - 1, minutes) end)
+      return true
+    end
   end
   return nil, ("%s is not %s"):format(tostring(mode), table.concat(M.Modes, ", "))
 end

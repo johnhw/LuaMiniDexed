@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "blackbox.h"
+#include "bootmode.h"
 #include <circle/startup.h>
 #include <circle/synchronize.h>
 #include <circle/timer.h>
@@ -72,7 +73,8 @@ void CBlackBox::Install (void)
 	TBox *pBox = (TBox *) ((uintptr) MEM_COHERENT_REGION - PAGE_SIZE + Offset);
 	const u32 nMagic = Magic + sizeof (TBox);
 
-	if (pBox->nMagic == nMagic && (pBox->nState == Running || pBox->nState == Closed))
+	if (   pBox->nMagic == nMagic
+	    && (pBox->nState == Running || pBox->nState == Closed || pBox->nState == Kept))
 	{
 		s_pLast = new TBox;
 		memcpy ((void *) s_pLast, pBox, sizeof *s_pLast);
@@ -92,12 +94,46 @@ void CBlackBox::Install (void)
 
 void CBlackBox::Close (void)
 {
-	if (s_pBox != 0)
+	if (s_pBox == 0)
+	{
+		return;
+	}
+	if (CBootMode::IsLocked () && s_pLast != 0 && s_pLast->nState != Closed)
+	{
+		TBox *pBox = s_pBox;
+		g_pLogWriteHook = 0;		// (nothing more is added)
+		s_pBox = 0;
+		s_pLast->nState = Kept;
+		memcpy ((void *) pBox, s_pLast, sizeof *pBox);
+		Out (pBox, sizeof *pBox);
+	}
+	else
 	{
 		s_pBox->nState = Closed;
 		Out (s_pBox, 64);
+	}
+	DataSyncBarrier ();
+}
+
+void CBlackBox::SetHung (bool bHung)
+{
+	TBox *pBox = s_pBox;
+	if (pBox != 0)
+	{
+		pBox->nHung = bHung ? Hung : 0;
+		Out (pBox, 64);
 		DataSyncBarrier ();
 	}
+}
+
+bool CBlackBox::LastCut (void)
+{
+	return s_pLast != 0 && s_pLast->nState == Running;
+}
+
+bool CBlackBox::LastHung (void)
+{
+	return LastCut () && s_pLast->nHung == Hung;
 }
 
 // The event first, then the count that says it is there
@@ -187,6 +223,10 @@ unsigned CBlackBox::GetEvents (bool bLast, TEvent *pOut, unsigned nMax)
 void CBlackBox::LogWritten (const char *pText, unsigned nLength)
 {
 	TBox *pBox = s_pBox;
+	if (pBox == 0)
+	{
+		return;
+	}
 	const unsigned nSkip = nLength > LogSize ? nLength - LogSize : 0;
 	pText += nSkip;
 	nLength -= nSkip;

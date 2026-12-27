@@ -21,7 +21,9 @@
 #   - "reset": a new Lua state boots, the console goes on, notes play; the
 #     watchdog, turned off before it, is on again;
 #   - the reset SysEx (F0 7D 4D 44 05 01 F7): the same in safe mode, without
-#     startup.lua or the scripts (the settings are read).
+#     startup.lua or the scripts (the settings are read);
+#   - a script that loops as it loads is stopped after 10 s though lua.watchdog_stop is 0
+#     (on a Pi the boot's hardware watchdog would come at 15 s).
 # The synth note lines and the marked log lines are compared with
 # tests/expected/watchdog.gz.
 #
@@ -121,4 +123,14 @@ LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 300 "$OUT/watchdog.cmd" ||
 		grep -v "stopped N times"	# (after the hard stop: logged or not by where it landed)
 } > "$OUT/watchdog"
 expect watchdog "$OUT/watchdog" "watchdog: notes and log lines" || STATUS=1
+
+card lua.watchdog_stop=0
+echo "while true do end" > "$OUT/loops.lua"
+mmd -i "$OUT/sd.img" ::/lua/scripts 2>/dev/null
+mcopy -o -i "$OUT/sd.img" "$OUT/loops.lua" ::/lua/scripts/loops.lua
+printf 'lua print("STARTED", require("scripts").is_loaded("loops"))\nquit 0\n' > "$OUT/watchdog-start.cmd"
+LUA_ERRORS_OK=1 LUA_STOP_OK=1 "$TESTS/run-qemu.sh" -t 60 "$OUT/watchdog-start.cmd" > /dev/null || STATUS=1
+check "a loop as a script loads: stopped after 10 s" "$OUT/watchdog-start.log" "watchdog: Lua ran for over 10000 ms, stopped"
+check "... and the start goes on" "$OUT/watchdog-start.log" "STARTED	false"
+card
 exit $STATUS

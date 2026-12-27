@@ -91,6 +91,8 @@ private:
 	unsigned	m_nAudioChunks;		// CheckAudio: the chunks written, at
 	unsigned	m_nAudioTicks;		// this time
 	bool		m_bAudioStopped;	// none for AudioStallMicros: no more kicks
+	bool		m_bRebootAsked;		// CLuaEngine::RequestReboot, at
+	unsigned	m_nRebootAskedTicks;	// this time (us)
 
 	// md_loop_stats (luaapi.h): the main loop's times (core 0 only)
 	md_loop_info	m_LoopStats;

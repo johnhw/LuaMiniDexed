@@ -7,14 +7,15 @@
 --   gpio.pulse(pin, ms [, level])  level (default high) for ms, then the
 --                                  other; true
 --
--- Each returns nil and why for a pin that is not one (0..53), or one the
+-- Each returns nil and why for a pin that is not one (0..27), or one the
 -- hardware the settings name takes (config.pins_used: serial MIDI, the I2S
 -- DAC, I2C, the display, the controls, the LEDs), or to write one that was
 -- found shorted at power on (config.pins_bad): reading one made it an
 -- input and writing an output, and an I2S DAC's clock pin read stopped the
--- sound until a reboot (E11).
+-- sound until a reboot.
 --
--- Pins are Broadcom (BCM) numbers, 0..53. The MIDI LED is a setting
+-- Pins are Broadcom (BCM) numbers, 0..27: those of the header (the others are the Pi's own:
+-- its SD card, Wi-Fi, headphones). The MIDI LED is a setting
 -- (midi_led in minidexed.lua): C++'s MIDI handler flashes it.
 
 local native = require "native"
@@ -29,7 +30,7 @@ local function no_pin(pin)
   if used then return nil, ("GPIO %d: %s uses it"):format(pin, used) end
   local bad = type(pin) == "number" and config.pins_bad[pin]
   if bad then return nil, ("GPIO %d: %s, so it is not driven"):format(pin, bad) end
-  return nil, ("GPIO %s: not a pin (0..53)"):format(tostring(pin))
+  return nil, ("GPIO %s: not a pin of the header (0..%d)"):format(tostring(pin), config.MostPin)
 end
 
 local function in_use(pin)

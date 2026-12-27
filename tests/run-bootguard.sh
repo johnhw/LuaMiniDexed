@@ -4,11 +4,11 @@
 # halt (a data abort from Lua, through the FFI) are counted, and the next
 # boots are safe ones, level 1 then 2, each told why the last boot ended (the
 # exception, written to the boot record at the halt), and one at level 2 that
-# nobody uses restarts; the same for a halt in
+# nobody uses restarts, but not one that was played; the same for a halt in
 # another task, and for a task out of stack. Boots that end with no
 # reason (a power cut) count a half. Then a boot that runs
-# 60 s clears the count and keeps the settings as the last good ones (so do
-# 60 s after a full reset, which may have brought in others), and
+# 60 s clears the count and keeps the settings as the last good ones, as there are none
+# (not 60 s after a full reset, which may have brought in others that C++ does not have), and
 # the boot after it is a normal one. Lua that cannot run at all: the Pi
 # restarts by itself, that boot counted too.
 # (The counting itself, in every order: tests/host/bootguard.)
@@ -26,6 +26,7 @@ printf '%s\nwait 200\nlua local ffi=require("ffi"); ffi.cast("volatile int *", 0
 printf '%s\nwait 63000\nlua local f=io.open("SD:/minidexed.last-good.lua","rb"); print("KEPT", f ~= nil); if f then f:close() end\nlua os.remove("SD:/minidexed.last-good.lua")\nreset\nwait 100\nwait 63000\nlua print("KEPT AGAIN", io.open("SD:/minidexed.last-good.lua","rb") ~= nil)\nquit 0\n' "$STATE" > "$OUT/bootguard-stable.cmd"
 printf '%s\nquit 0\n' "$STATE" > "$OUT/bootguard-state.cmd"
 printf '%s\nlua require("main").SafeBootMs = 3000\nwait 9000\nquit 0\n' "$STATE" > "$OUT/bootguard-unused.cmd"
+printf '%s\nlua require("main").SafeBootMs = 3000\nmidi 90 45 64\nmidi 80 45 00\nwait 9000\necho STILL HERE\nquit 0\n' "$STATE" > "$OUT/bootguard-used.cmd"
 
 STATUS=0
 
@@ -34,7 +35,7 @@ for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous
 	     "2 3 except: Synchronous exception"; do
 	level=${want%% *}
 	run=crash
-	[ "$level" = 2 ] && run=unused		# (left alone, it restarts: main.SafeBootMs)
+	[ "$level" = 2 ] && run=used		# (once played, it does not restart: main.SafeBootMs)
 	# (a halt ends the run before its quit: not a failure here)
 	"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-$run.cmd" >/dev/null 2>&1 || true
 	log="$OUT/bootguard-$run.log"
@@ -44,7 +45,9 @@ for want in "0 0 $" "0 1 except: Synchronous exception" "1 2 except: Synchronous
 		check "level $level: the reason a problem" "$log" "boot: the last boot ended: except:"
 	fi
 done
-check "level 2, not used: a normal boot is tried" "$log" "a safe boot not used for 3 s"
+check "level 2, played: it stays" "$log" "lua: STILL HERE"
+"$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-unused.cmd" >/dev/null 2>&1 || true
+check "level 2, not used: a normal boot is tried" "$OUT/bootguard-unused.log" "a safe boot not used for 3 s"
 
 # A halt in a Circle task: no other task goes on while the reason is written
 # (the card's driver yields as it waits: the main loop ran on, and a task out
@@ -77,7 +80,7 @@ card
 "$TESTS/run-qemu.sh" -t 200 "$OUT/bootguard-stable.cmd" >/dev/null 2>&1 || STATUS=1
 check "a boot after one that halted" "$OUT/bootguard-stable.log" "BOOTSTATE 0 1 except:"
 check "60 s: the settings kept" "$OUT/bootguard-stable.log" "KEPT	true"
-check "60 s after a full reset: its settings kept" "$OUT/bootguard-stable.log" "KEPT AGAIN	true"
+check "60 s after a full reset: its settings not" "$OUT/bootguard-stable.log" "KEPT AGAIN	false"
 "$TESTS/run-qemu.sh" -t 40 "$OUT/bootguard-state.cmd" >/dev/null 2>&1 || STATUS=1
 check "after a stable boot: normal" "$OUT/bootguard-state.log" "BOOTSTATE 0 0 $"
 

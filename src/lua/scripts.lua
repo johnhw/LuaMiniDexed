@@ -485,9 +485,10 @@ local function bak_of(name)
   return path_of(name) .. ".bak"
 end
 
--- NAME.lua.bak := source, unless it is that already
+-- NAME.lua.bak := source, unless it is that already (or the card is read-only: nobody
+-- asked for this save, so nothing is said)
 local function keep_good(name, source)
-  if datafile.read(bak_of(name)) == source then return end
+  if card.locked() or datafile.read(bak_of(name)) == source then return end
   local ok, err = datafile.write(bak_of(name), source)
   if not ok then log.warn("%s: %s not written: %s", name, bak_of(name), tostring(err)) end
 end

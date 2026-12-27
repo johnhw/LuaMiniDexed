@@ -5,11 +5,16 @@
 //
 #include "blackbox.h"
 #include "stub.h"
+#include <stdint.h>
+#define private public		// (bootmode.cpp is not here: its lock is the test's)
+#include "bootmode.h"
+#undef private
 #include <stdio.h>
 #include <stdlib.h>
 
 void (*g_pLogWriteHook) (const char *pText, unsigned nLength) = 0;
 unsigned g_nClock = 0;
+volatile bool CBootMode::s_bLocked = false;
 alignas (PAGE_SIZE) u8 g_Page[PAGE_SIZE];
 
 static int s_nFailed = 0;
@@ -52,6 +57,42 @@ int main (void)
 	B::Close ();
 	B::Install ();
 	Check (B::GetLastEnd () == 1, "a reboot: as it should");
+	Check (!B::LastCut () && !B::LastHung (), "... no cut, no hang");
+
+	// The hardware watchdog is about to end it; or is not, after all
+	B::SetHung (true);
+	B::Install ();
+	Check (B::GetLastEnd () == 2 && B::LastCut () && B::LastHung (), "a hang");
+	B::SetHung (true);
+	B::SetHung (false);
+	B::Install ();
+	Check (B::LastCut () && !B::LastHung (), "slow, then a reset: no hang");
+
+	// A crash, then boots with the card locked, which cannot write it down: kept for
+	// the one that opens the card
+	Write ("the crash\n");
+	B::Add (B::KindScript, 42, 0);
+	for (int i = 0; i < 3; i++)
+	{
+		CBootMode::s_bLocked = true;
+		B::Install ();
+		Check (B::GetLastEnd () == 2 && B::LastCut () == (i == 0), "a crash before a locked boot");
+		Write ("the locked boot\n");
+		B::Add (B::KindScript, 1, 0);
+		B::Close ();
+		B::Add (B::KindScript, 2, 0);		// (nothing more: not over what is kept)
+		B::AddAudio (B::KindLate, 2, 0);
+		B::SetHung (true);
+		if (g_pLogWriteHook != 0) Write ("more\n");
+	}
+	CBootMode::s_bLocked = false;
+	B::Install ();
+	n = B::GetEvents (true, E, 9);
+	Check (B::GetLastEnd () == 2 && !B::LastCut () && !B::LastHung () && n == 1 && E[0].a == 42
+	       && B::GetLog (true, Log, sizeof Log) == 10 && !memcmp (Log, "the crash\n", 10), "... told once the card is open");
+	B::Close ();
+	B::Install ();
+	Check (B::GetLastEnd () == 1, "... and once only");
 
 	// Round, many times
 	for (int i = 0; i < 10000; i++)

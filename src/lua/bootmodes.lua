@@ -18,7 +18,9 @@
 -- Every mode plays: notes, controllers, program changes, pitch bend, (N)RPNs and the MIDI
 -- clock, from the serial port and USB, are nowhere in the table. Nor is the one SysEx message that
 -- is always taken, the reboot into a mode (CMIDIDevice): the way back.
--- A new mode is a row here and a name in src/support/bootmode.h and .cpp.
+-- A new mode is a row here, a name in src/support/bootmode.h and .cpp and in the lists of
+-- tools/deploy.py and tools/lua-sysex.py, and a column in docs/configuring.md (the host test
+-- bootmodes compares them all).
 -- This is data only: the host tools load it.
 
 local M = {}

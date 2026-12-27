@@ -10,7 +10,7 @@
 
 # (every header they include is the one that stands in for Circle and FatFs)
 for h in $(sed -n 's/^#include <\(.*\)>.*/\1/p' "$SRC"/support/{bootguard,bootmode,blackbox}.{h,cpp} | sort -u); do
-	case $h in string.h|exception) continue ;; esac
+	case $h in string.h|strings.h|exception) continue ;; esac
 	mkdir -p "$OUT/inc/$(dirname "$h")"
 	echo '#include "stub.h"' > "$OUT/inc/$h"
 done

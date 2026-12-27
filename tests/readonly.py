@@ -214,9 +214,15 @@ def configured():
 	check("readonly set: locked", (pi.state() or "").startswith("readonly 1 "), pi.state())
 	pi.off()
 
+	subprocess.run(["mmd", "-i", CARD, "::/lua/scripts"], stderr=subprocess.DEVNULL)
+	put("/lua/scripts/new.lua", "return {}")		# (it has no .bak: none is written, and nothing said)
 	before = card()
 	pi = Pi()
 	check("the next power on: booted", pi.booted())
+	said = pi.lua('print("=> " .. tostring(require("scripts").is_loaded("new")) .. " " .. tostring((require("menu").message_text())))')
+	check("the next power on: nobody is told of a script's copy that was not written",
+	      said is not None and said.startswith("true ") and "Not saved" not in said
+	      and not any("not written" in x for x in pi.lines), said)
 	check("the next power on: locked at once, nothing written", pi.state() == "readonly 1 0", pi.state())
 	check("the next power on: no reboot first", not any("one reboot first" in x for x in pi.lines))
 	pi.type("reboot")
@@ -234,9 +240,9 @@ def configured():
 	check("reboot normal: a file written", write_works(pi) == "true nil")
 	pi.type("reboot")
 	check("the boot after it: booted", pi.booted())
-	# (the open boot did not run its minute: what the card's record counted is
-	# cleared as the card is locked, one sector; the next boot writes nothing)
-	check("the boot after it: locked again", pi.state() == "readonly 1 1", pi.state())
+	# (the open boot did not run its minute: if the card's record counted more than one half
+	# by then, that is cleared as the card is locked, one sector; the next boot writes nothing)
+	check("the boot after it: locked again", pi.state() in ("readonly 1 0", "readonly 1 1"), pi.state())
 	pi.type("reboot")
 	check("the one after that: booted", pi.booted())
 	check("the one after that: nothing written", pi.state() == "readonly 1 0", pi.state())
@@ -258,6 +264,7 @@ def configured():
 	check("a power cut: booted", pi.booted())
 	check("a power cut: locked", pi.state() == "readonly 1 1", pi.state())
 	pi.off()
+	subprocess.run(["mdeltree", "-i", CARD, "::/lua/scripts"], stderr=subprocess.DEVNULL)
 
 
 def button():
@@ -265,6 +272,10 @@ def button():
 	settings('boot = { mode = "readonly" }\nreset_button = { pin = 5, hold = 1000, unlock_hold = 4000 }')
 	pi = Pi()
 	pi.booted()
+	time.sleep(2)				# (QEMU's pins are low: held from before the start is no reset asked for)
+	check("the button held as it starts: nothing", (pi.state() or "").startswith("readonly 1 "))
+	pi.type('lua require("native").md_gpio_write(5, 1)')
+	time.sleep(0.2)
 	pi.type('lua require("native").md_gpio_write(5, 0)')
 	check("the button held 1 s: a safe reset", pi.wait("Full reset in safe mode", 20) is not None)
 	check("the button held on: a reboot", pi.wait("Compile time", 30) is not None)
@@ -522,9 +533,10 @@ def trial():
 def no_ram():
 	"""A Pi whose RAM does not live through a reset is never locked"""
 	settings('boot = { mode = "readonly" }')
-	pi = Pi()
-	pi.wait("one reboot first", 60)
-	pi.off()				# (the power cut stands for RAM that was lost)
+	for _ in range(2):			# (once more, as it may have been the power that went)
+		pi = Pi()
+		check("RAM lost: a reboot to see", pi.wait("one reboot first", 60) is not None)
+		pi.off()			# (the power cut stands for RAM that was lost)
 	pi = Pi()
 	check("RAM lost: booted", pi.booted())
 	check("RAM lost: the card stays open", (pi.state() or "").startswith("normal 0 "), pi.state())

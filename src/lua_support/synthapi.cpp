@@ -510,7 +510,7 @@ void md_tg_voice_param (unsigned nTG, unsigned nParam, float fValue)
 void md_tg_voice_params (unsigned nTG, const float *pValues)
 {
 	CTG *pTG = s_pSynth != 0 ? s_pEngine->GetTG (nTG - 1) : 0;
-	if (pTG) pTG->LoadVoiceParams (pValues);
+	if (pTG != 0 && pValues != 0) pTG->LoadVoiceParams (pValues);
 }
 
 int md_curve_target_info (unsigned nTarget, md_target_info *pInfo)
@@ -650,7 +650,7 @@ unsigned md_test_tg_modulation (unsigned nTG)
 unsigned md_test_tg_applied (unsigned nTG, uint32_t *pOut, unsigned nMax)
 {
 	nTG--;			// Lua counts TGs from 1 (0 becomes no TG)
-	if (pOut == 0) return 0;			// (E13)
+	if (pOut == 0) return 0;
 	return s_pSynth != 0 ? s_pEngine->GetTGApplied (nTG, pOut, nMax) : 0;
 }
 

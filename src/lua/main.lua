@@ -360,38 +360,57 @@ M.settled = false               -- true once the boot's problems are shown (if a
                                 -- start-up done (tests: "wait until MS require('main').settled")
 M.ProblemWait = 500             -- ms after the start-up performance plays (its redraw first)
 
--- A safe boot from level 2 has no network: nobody can reach the Pi. Once it
--- has not been played or used for M.SafeBootMs it restarts, and the next boot
--- is a normal one (this one ran its minute: the count is back at 0). Not if
+-- A safe boot from level 2 has no network: nobody can reach the Pi. If nobody
+-- plays it or touches it for M.SafeBootMs it restarts, and the next boot
+-- is a normal one (this one ran its minute: the count is back at 0). Once
+-- somebody has, it stays until it is switched off: the fault may still be there,
+-- and a break between two sets is no time to go back to it. Nor if
 -- the reset button asked for it.
 M.SafeBootMs = 600000
 
 function M.leave_safe_boot()
-  local last, seen, input = sched.now(), midi.device_count(""), false
-  local function used() input = true end
-  for _, point in ipairs { "ui.input", "ui.event" } do  -- (first: it only watches)
+  local Points = { "ui.input", "ui.event", "midi.note_on" }
+  local last, seen, task = sched.now(), midi.device_count(""), nil
+  local function used()
+    sched.cancel(task)
+    for _, point in ipairs(Points) do hooks.off(point, used) end
+    log("the safe boot is used: it stays until MiniDexed is switched off")
+  end
+  for _, point in ipairs(Points) do     -- (first: it only watches)
     hooks.on(point, used, { name = "safe boot", owner = false, order = -2000 })
   end
-  sched.every(1000, function()
-    local n, down = midi.device_count(""), 0
-    for tg = 1, native.md_tg_count() do down = down + select(2, synth.voice_count(tg)) end
-    if input or n ~= seen or down > 0 then
-      last, seen, input = sched.now(), n, false
+  task = sched.every(1000, function()
+    local n = midi.device_count("")
+    if n ~= seen then
+      last, seen = sched.now(), n
     elseif sched.now() - last >= M.SafeBootMs * 1000 then
       log("a safe boot not used for %d s: a normal boot is tried", M.SafeBootMs / 1000)
-      native.md_reboot()
+      sched.cancel(task)
+      card.reboot()
     end
-  end).keep = true
+  end)
+  task.keep = true
 end
 
 -- C++ calls it once the boot has run CBootGuard::StableSeconds (60 s)
--- without a halt or Lua failing: the settings file that ran is kept as the
--- last good one (config.keep; not in a safe boot, which did not run it, nor
--- on a read-only card),
--- and the hook point "system.stable" runs
+-- without a halt or Lua failing: the hook point "system.stable" runs. And if
+-- there are no last good settings yet, those that ran are kept (config.keep)
 function M.stable()
-  if native.md_boot_level() == 0 and not card.locked() then config.keep() end
+  if not lfs.attributes(config.LastGood) then M.keep_settings() end
   hooks.run("system.stable")
+end
+
+-- And after CBootGuard::SettledSeconds (10 min): they take the place of the last
+-- good ones. (Not after the minute: a fault that comes later would find
+-- itself among those that a safe boot uses.)
+function M.settled_down() M.keep_settings() end
+
+-- Not in a safe boot, which did not run the file, nor on a read-only card, nor
+-- after a full reset: C++ and the hardware still have the settings of the power on
+function M.keep_settings()
+  if native.md_boot_level() == 0 and not card.locked() and (MINIDEXED_START or 1) == 1 then
+    config.keep()
+  end
 end
 
 -- SD:/lua/startup.lua, if it exists, runs before the boot steps: it may

@@ -1,8 +1,8 @@
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
-index 1677a11..2582eaa 100644
+index c96266f..69bba35 100644
 --- a/addon/SDCard/emmc.cpp
 +++ b/addon/SDCard/emmc.cpp
-@@ -1717,8 +1717,16 @@ int CEMMCDevice::CardReset (void)
+@@ -1708,8 +1708,16 @@ int CEMMCDevice::CardReset (void)
  
  	// Call initialization ACMD41
  	int card_is_busy = 1;
@@ -19,7 +19,7 @@ index 1677a11..2582eaa 100644
  		u32 v2_flags = 0;
  		if (v2_later)
  		{
-@@ -2113,6 +2121,11 @@ int CEMMCDevice::CardReset (void)
+@@ -2107,6 +2115,11 @@ int CEMMCDevice::CardReset (void)
  				{
  					LogWrite (LogError, "Switch to %s mode failed", m_card_supports_18v ? "SDR25" : "High Speed");
  				}
@@ -31,7 +31,18 @@ index 1677a11..2582eaa 100644
  				else
  				{
  					// Success; switch clock to 50MHz
-@@ -2341,7 +2354,7 @@ int CEMMCDevice::EnsureDataMode (void)
+@@ -2303,6 +2316,10 @@ int CEMMCDevice::EnsureDataMode (void)
+ 		int ret = CardReset ();
+ 		if (ret != 0)
+ 		{
++			// MiniDexed: reset again at the next access. One that failed half way
++			// left a card that looked ready, its block size 0: it took nothing more
++			m_card_rca = CARD_RCA_INVALID;
++
+ 			return ret;
+ 		}
+ 	}
+@@ -2335,7 +2352,7 @@ int CEMMCDevice::EnsureDataMode (void)
  			return -1;
  		}
  	}
@@ -40,7 +51,18 @@ index 1677a11..2582eaa 100644
  	{
  		// In the data transfer state - cancel the transmission
  		if(!IssueCommand (STOP_TRANSMISSION, 0))
-@@ -2450,9 +2463,25 @@ int CEMMCDevice::DoDataCommand (int is_write, u8 *buf, size_t buf_size, u32 bloc
+@@ -2357,6 +2374,10 @@ int CEMMCDevice::EnsureDataMode (void)
+ 		int ret = CardReset ();
+ 		if (ret != 0)
+ 		{
++			// MiniDexed: reset again at the next access. One that failed half way
++			// left a card that looked ready, its block size 0: it took nothing more
++			m_card_rca = CARD_RCA_INVALID;
++
+ 			return ret;
+ 		}
+ 	}
+@@ -2444,9 +2465,25 @@ int CEMMCDevice::DoDataCommand (int is_write, u8 *buf, size_t buf_size, u32 bloc
  
  	int retry_count = 0;
  	int max_retries = 3;
