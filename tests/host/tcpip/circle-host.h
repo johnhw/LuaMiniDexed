@@ -159,11 +159,10 @@ public:
 	void WakeTasks (CTask **ppList);
 };
 
-class CNetDevice;
 class CPHYTask
 {
 public:
-	CPHYTask (CNetDevice *) {}
+	template <class T> CPHYTask (T) {}	// (the device's type)
 };
 
 // FatFs, as much as the FTP worker uses

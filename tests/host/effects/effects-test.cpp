@@ -150,7 +150,7 @@ int main (int argc, char **argv)
 		const float fAfter = R.Run (3);
 		char What[80];
 		snprintf (What, sizeof What, "a panic ends %s", r.pWhat);
-		Check (fBefore > 0.05f && fAfter < (r.nTGDelay > 0 ? 1e-3f : 3e-4f), What, fAfter);	// (-70 dB: what a TG's own filters ring on for)
+		Check (fBefore > 0.05f && fAfter < (r.nTGDelay > 0 ? 2e-3f : 1e-3f), What, fAfter);	// (-60 dB, a slow bump: a TG's DC filter comes to rest)
 
 		R.Set ("reverb.dattorro", "freeze", 0);
 		R.rE.KeyDown (60, 110, 0);

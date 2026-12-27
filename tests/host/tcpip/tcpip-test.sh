@@ -33,7 +33,7 @@ L=$OUT/circle/lib
 	ls "$L"/net/{arphandler,checksumcalculator,icmphandler,igmphandler,ipaddress,linklayer,netconfig,netdevlayer}.cpp
 	ls "$L"/net/{networklayer,netqueue,netsocket,routecache,retransmissionqueue,retranstimeoutcalc,socket}.cpp
 	ls "$L"/net/{tcpconnection,tcprejector,transportlayer,udpconnection,netconnection,netsubsystem,nettask,dhcpclient}.cpp
-	ls "$L"/{sched/synchronizationevent,macaddress,ptrarray}.cpp
+	ls "$L"/{sched/synchronizationevent,macaddress,netdevice,ptrarray}.cpp
 	ls "$SRC"/net/{ftpworker,ftpdaemon,telnet,applemidi,rtpjournal}.cpp "$SRC/midi/midiparser.cpp"
 	ls "$HERE"/*.cpp
 } | xargs -P 8 -I{} sh -c 'o=$1/o/$(basename "$2" .cpp).o; shift 2; exec g++ "$@" -c {} -o "$o"' sh "$OUT" {} "${Flags[@]}"

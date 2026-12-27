@@ -165,12 +165,6 @@ void CScheduler::WakeTasks (CTask **ppList)
 }
 
 // The network device: the test's (tcpip-test.cpp)
-unsigned CNetDevice::s_nDeviceNumber = 0;
-CNetDevice *CNetDevice::s_pDevice[MAX_NET_DEVICES];
-void CNetDevice::AddNetDevice () { s_pDevice[s_nDeviceNumber++] = this; }
-CNetDevice *CNetDevice::GetNetDevice (TNetDeviceType) { return s_pDevice[0]; }
-CNetDevice *CNetDevice::GetNetDevice (unsigned) { return s_pDevice[0]; }
-const char *CNetDevice::GetSpeedString (TNetDeviceSpeed) { return ""; }
 CDNSClient::CDNSClient (CNetSubSystem *) {}
 CDNSClient::~CDNSClient () {}
 boolean CDNSClient::Resolve (const char *, CIPAddress *) { return FALSE; }
