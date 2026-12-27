@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createPrepare } from '../site/js/prepare.js';
+import { cores } from './site.mjs';
 
 const Steps = 5;
 function rig({ fail = () => 0, sounding = () => false } = {}) {
@@ -126,13 +127,6 @@ test('in the worklet: made while it plays, a little in each quantum, and the eng
 	Object.assign(globalThis, { sampleRate: 48000, currentTime: 0, registerProcessor: (_, c) => { Processor = c; },
 		AudioWorkletProcessor: class { constructor() { this.port = { posted: [], postMessage(m) { this.posted.push(m); } }; } } });
 	await import('../site/js/worklet.js');
-	const { createCores } = await import('../site/js/core/core.js'), { completeSchema } = await import('../site/js/schema.js');
-	const createEngine = (await import('../site/engine.mjs')).default, M = await createEngine();
-	const read = f => JSON.parse(readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8'));
-	M._ed_init(48000, 1, 16, 0);
-	const raw = read('schema.json');
-	const all = await Promise.all(raw.cores.map(async n => { const d = read(`cores/${n}.json`); return { ...d, module: d.code && await import(`../site/cores/${n}.js`) }; }));
-	const cores = createCores(completeSchema(raw, M), M, all);
 	const some = cores.list.filter(c => c.wants?.(c.initVoice()).length);
 	assert.ok(some.length > 0);
 	const bytes = readFileSync(new URL('../site/engine.wasm', import.meta.url));

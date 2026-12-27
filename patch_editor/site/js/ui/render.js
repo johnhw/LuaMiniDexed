@@ -37,14 +37,10 @@
 //   { path, bits: ["Tri", ...], alone: [...] } (a choice whose place among its choices is a
 //   sum of bits: a button for each, bits.js); or
 //   { row: [items] } (side by side); or
-//   { envelope: 'amp' | 'pitch', path } (the envelope, envelope.js, of
+//   { envelope: 'amp' | 'pitch', path } (the DX7's: its widget of that name, of
 //   the fields path.rates.0 .. path.levels.3; path '' for none; range:
 //   the field with a pitch envelope's range in octaves); or
-//   { form: "adsr", stages: [attack, decay, sustain, release], label } (the drawing of an
-//   envelope of that form, envelopes.js, and those fields' sliders under it); or
-//   { lfo: { shape, rate, fade, ... } } (paths: the drawing of an LFO, lfo.js); or
-//   { routes: [{ source, by, target, depth }, ...] } (paths: what moves each note,
-//   a line each, routes.js); or
+//   one of shapes.js's (an envelope, an LFO's drawing, the routes), of paths; or
 //   { widget: name, path } (the page's widget; with a path, it wraps
 //   that value's slider); or
 //   { heading } (a line of text).
@@ -57,68 +53,21 @@
 // they go to its rest group, or to one made for them ("Other").
 
 import { slider } from './slider.js';
-import { Forms } from './envelopes.js';
-import { envelope, sliderSpecs } from '../core/core.js';
 import { bits } from './bits.js';
 import { field } from './field.js';
-import { lfoDrawing } from './lfo.js';
-import { routes } from './routes.js';
 import { Depends } from './formats.js';
+import { specOf } from './rows.js';
+import { refsOf, shapeOf } from './shapes.js';
 import { luaName } from '../names.js';
 
 const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? `{${k}}`);
 const join = (root, path) => root ? `${root}.${path}` : path;
-// a path as words, for a field with no label: "note_filter.every" -> "Note filter every"
-const words = path => {
-	const s = path.replace(/[._]/g, ' ');
-	return s[0].toUpperCase() + s.slice(1);
-};
 // an envelope item's prefix: "pitch_eg." (or "" for none)
 const eg = item => item.path ? `${item.path}.` : '';
 
 const HeaderToggle = { label: 'On', labels: ['Off', 'On'], toggle: true };	// a header given as a path
 const Across = 5;		// the groups side by side in a window of a common size (css/layout.css: 3 and 2)
 const AcrossWide = 9;		// and in the Wide layout's
-const RealStep = 0.1;		// a real number's step, if its field gives none
-
-// A field and the layout's item as the slider's spec
-function specOf(f, item) {
-	const spec = {
-		label: item.label ?? f.label ?? words(f.path), default: f.default,
-		min: f.min, max: f.max, least: item.least, step: f.step, unit: f.unit, log: f.log,
-		format: item.format ?? f.format, expand: item.expand, toggle: item.toggle, labels: item.labels, hint: f.doc,
-	};
-	switch (f.type) {
-	case 'real':		// (a whole number's step is 1, the slider's own)
-		spec.step = f.step ?? RealStep;
-		break;
-	case 'bool':
-		spec.choices = ['off', 'on'];
-		spec.store = 'bool';
-		break;
-	case 'choice': case 'response':
-		spec.choices = f.choices;
-		if (f.values) spec.values = f.values;
-		else spec.store = 'name';
-		if (item.names ?? f.names) {
-			spec.values = f.values ?? f.choices;
-			spec.choices = item.names ?? f.names;
-			spec.hint = [f.choices.join(', '), spec.hint].filter(Boolean).join('\n');
-		}
-		break;
-	case 'list':		// (a text that is one of a list, or a name that is not here: f.shown (v))
-		spec.choices = f.choices.map(f.shown);
-		spec.values = f.choices;
-		spec.custom = f.shown;
-		spec.expand = false;
-		break;
-	case 'channel':		// (its choices: the values, as channels.lua orders them)
-		spec.choices = f.choices.map(String);
-		spec.values = f.choices;
-		break;
-	}
-	return spec;
-}
 
 export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 	const el = document.createElement('div');
@@ -154,12 +103,10 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		for (const it of items) {
 			if (typeof it === 'string') use(section, it);
 			else if (it.row) walk(section, it.row);
-			else if (it.form) it.stages.forEach(p => use(section, p));
-			else if (it.routes) it.routes.forEach(r => Object.values(r).forEach(p => use(section, p)));
-			else if (it.lfo) continue;	// (its rows are items too)
 			else if (it.envelope) for (const w of ['rates', 'levels'])
 				for (let i = 0; i < 4; i++) use(section, `${eg(it)}${w}.${i}`);
 			else if (it.path) use(it.schema ?? section, it.path);
+			else if (!it.widget && !it.heading) refsOf(it).forEach(p => use(section, p));
 		}
 	};
 	for (const g of tab.groups) walk(g.schema, [...(g.items ?? []), ...(g.header ? [g.header] : [])]);
@@ -194,34 +141,16 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 	function control(item, s, root) {
 		if (typeof item === 'string') item = { path: item };
 		if (item.schema) [s, root] = [item.schema, fill(item.root, vars)];
-		if (item.widget && !item.path) return widgets[item.widget]?.(item, root) ?? unknown(`no widget ${item.widget}`);
+		if (item.envelope) item = { ...item, widget: 'envelope' };
+		if (item.widget && (!item.path || item.envelope)) return widgets[item.widget]?.(item, root) ?? unknown(`no widget ${item.widget}`);
 		if (item.heading) {
 			const h = document.createElement('div');
 			h.className = 'heading';
 			h.textContent = item.heading;
 			return h;
 		}
-		if (item.envelope) {
-			const kind = item.envelope;
-			const [rates, levels] = sliderSpecs(p => schema.sections[s].get(p), eg(item),
-				kind === 'pitch' ? ' (50: no change)' : '');
-			const at = eg(item) ? join(root, item.path) : root;
-			const range = item.range && { path: join(root, item.range), default: schema.sections[s].get(item.range).default };
-			return envelope({ kind, label: item.label, rates, levels, range }, state, at);
-		}
-		if (item.form) {
-			const stages = item.stages.map(p => {
-				const f = schema.sections[s].get(p);
-				return { ...specOf(f, {}), path: join(root, p), control: control(p, s, root) };
-			});
-			return Forms[item.form].draw({ label: item.label, stages }, state);
-		}
-		const fieldAt = p => { const f = schema.sections[s].get(p); return f && { ...f, path: join(root, p) }; };
-		if (item.lfo) return lfoDrawing({ label: item.label, shape: fieldAt(item.lfo.shape), fade: item.lfo.fade && fieldAt(item.lfo.fade) }, state);
-		if (item.routes) {
-			return routes({ targets: schema.targets, routes: item.routes.map(r => ({ source: fieldAt(r.source), by: r.by && fieldAt(r.by), target: fieldAt(r.target),
-				depth: { ...specOf(schema.sections[s].get(r.depth), {}), path: join(root, r.depth) } })) }, state);
-		}
+		const shape = shapeOf(item, { targets: schema.targets, control: p => control(p, s, root), at: p => ({ ...schema.sections[s].get(p), path: join(root, p) }) }, state);
+		if (shape) return shape;
 		if (item.row) {
 			const row = document.createElement('div');
 			row.className = 'row';

@@ -9,34 +9,21 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import createEngine from '../site/engine.mjs';
-import { caller } from '../site/js/enginecall.js';
-import { completeSchema } from '../site/js/schema.js';
 import { createCores } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { changeSynth, setTree, pasteInto } from '../site/js/library.js';
-import { createPrepare } from '../site/js/prepare.js';
-import { createSound } from '../site/js/sound.js';
 import { createState } from '../site/js/state.js';
 import { bitOn, pressed } from '../site/js/ui/bits.js';
 import { arrange } from '../site/js/ui/panel.js';
+import { refsOf } from '../site/js/ui/shapes.js';
 import { createMeter } from '../site/js/loudness.js';
 import { checked } from '../site/js/saving.js';
 import { at, equal, leaves, plain, put } from '../site/js/util.js';
+import { DX7, F, M, cores, demo, descriptions, loudest, raw, read, rig, schema } from './site.mjs';
 
-const here = f => new URL(f, import.meta.url), text = f => readFileSync(here(f), 'utf8'), read = f => JSON.parse(text(f));
-const raw = read('../site/schema.json'), layout = read('../site/layout.json');
-const M = await createEngine();
-M._ed_init(48000, 8, 16, 0);
-const schema = completeSchema(raw, M);
-const descriptions = await Promise.all(raw.cores.map(async name => {
-	const d = read(`../site/cores/${name}.json`);
-	return { ...d, module: d.code && await import(`../site/cores/${name}.js`) };
-}));
-const cores = createCores(schema, M, descriptions), DX7 = cores.first;
-const F = perfFiles(schema, cores, { tgs: 8 });
-const demo = () => F.read(text('../site/demo/performance.json'), 'performance').value;
+const here = f => new URL(f, import.meta.url), layout = read('layout.json');
 const others = cores.list.slice(1);
-const vectors = core => read(`vectors/cores/${core.Name}.json`);
+const vectors = core => JSON.parse(readFileSync(here(`vectors/cores/${core.Name}.json`), 'utf8'));
 const file = (kind, body) => JSON.stringify({ format: 'minidexed', kind, version: 1, ...body });
 const close = (a, b) => a.length === b.length && a.every((v, i) => Math.abs(v - b[i]) <= 1e-9 * Math.max(1, Math.abs(v)));
 
@@ -157,21 +144,6 @@ test('what a page without the synth kept of it is this page\'s', () => {
 
 // ---- the sound
 
-async function rig(tgs = 2) {
-	const P = await createEngine(), log = [];
-	P._ed_init(48000, tgs, 16, 0);
-	const play = caller(P);
-	const prepare = createPrepare((name, ...a) => { log.push([name, ...a]); return play(name, ...a); });
-	const sound = createSound({ schema, cores, engine: M, tgs, call: prepare.call });
-	const render = chunks => {
-		const out = new Float32Array(256 * chunks);
-		for (let c = 0; c < chunks; c++) { const p = P._ed_render() >> 2; out.set(P.HEAPF32.subarray(p, p + 256), 256 * c); }
-		return out;
-	};
-	return { P, sound, log, render, prepare };
-}
-const loudest = x => x.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
-
 test('every factory voice sounds, and as the same code does on this computer', async t => {
 	for (const core of others) {
 		const voices = core.banks.flatMap(b => b.voices);
@@ -219,7 +191,7 @@ test('every factory voice sounds, and as the same code does on this computer', a
 });
 
 test('a TG goes to another synth and back: heard as each, and its voice sent once', async () => {
-	const { P, sound, log, render, prepare } = await rig();
+	const { P, sound, log, render, prepare } = await rig(2);
 	const edit = demo(), tg = edit.tg[0], calls = name => log.filter(c => c[0] === name).length;
 	const note = () => { sound.sync(edit); render(10); log.length = 0; sound.noteOn({ tg: 0 }, 57, 100); const x = render(100); sound.noteOff({ tg: 0 }, 57); sound.panic(); render(400); return x; };
 	assert.ok(loudest(note()) > 0.01);
@@ -330,9 +302,9 @@ test('the panel has every parameter once, and no setting that the synth does not
 			if (it === null) return;
 			if (typeof it === 'string') placed[section].push(it);
 			else if (it.row) it.row.forEach(x => walk(section, x));
-			else if (it.routes) it.routes.forEach(r => placed[section].push(...Object.values(r)));
-			else if (it.form) placed[section].push(...it.stages);
+			else if (it.lfo) return;			// (its rows are items too)
 			else if (it.path) placed[it.schema ?? section].push(it.path);
+			else if (!it.widget) placed[section].push(...refsOf(it));
 		};
 		for (const g of tab.groups) [...g.items, g.header ?? null].forEach(it => walk(g.schema, it));
 		for (const k of ['voice', 'tg']) {
@@ -346,7 +318,7 @@ test('the panel has every parameter once, and no setting that the synth does not
 test('a group is shown by its shape', () => {
 	const row = (path, kind = 'number') => ({ path, kind, label: path, min: 0, max: 9 });
 	const four = ['attack', 'decay', 'sustain', 'release'].map(p => row(p));
-	const shape = groups => arrange(groups).map(c => [c.label, c.items.map(i => (i.form ? i.stages.map(r => r.path[0]).join('') : i.path))]);
+	const shape = groups => arrange(groups).map(c => [c.label, c.items.map(i => (i.stages ? i.stages.map(r => r.path[0]).join('') : i.path))]);
 	assert.deepEqual(shape([{ name: '', label: 'Voice', rows: [row('a'), ...four, row('b')] }, { name: 'none', label: 'None', rows: [] }]),
 		[['Voice', ['a', 'b']], ['Envelope', ['adsr']]]);
 	assert.deepEqual(shape([{ name: 'eg', label: 'EG 1', rows: [row('a'), ...four, row('b')] }]), [['EG 1', ['a', 'adsr', 'b']]]);
@@ -377,7 +349,7 @@ test('a synth\'s own settings of a TG: in its table in a file, sent to the engin
 		const out = JSON.parse(F.text('performance', state.root)).tg[0];
 		assert.deepEqual([out.core[core.Name][key], core.Name in out], [v, false]);
 		assert.equal(at(F.read(file('tg', out), 'tg').value, path), v);
-		const { sound, P } = await rig(), place = core.names.indexOf(key);
+		const { sound, P } = await rig(2), place = core.names.indexOf(key);
 		sound.sync(state.root);
 		assert.equal(P._ed_voice_param_get(0, place), core.values(core.initVoice(), state.get('tg.0'))[place]);
 		assert.notEqual(P._ed_voice_param_get(0, place), core.values(core.initVoice(), {})[place]);

@@ -6,8 +6,8 @@ import { dx7 } from './dx7.js';
 import { voiceSync } from './voice.js';
 import { algorithmWidget } from './algorithm.js';
 import { useEngine } from './egmodel.js';
+import { envelope, sliderSpecs } from './envelope.js';
 import { isObject, isTable, given, plain } from '../../util.js';
-export { envelope, sliderSpecs } from './envelope.js';
 
 const Name = 'dexed';
 const VoiceKeys = new Set(['bank', 'voice', 'voice_data', 'ops', 'ops_on']);
@@ -132,6 +132,13 @@ export function createDexed(schema, engine) {
 		voiceSync: (call, tgs) => voiceSync({ schema, DX7, engine, call, tgs }),
 		voices: DX7,
 		panel: tab => ({ tab, schema }),
-		widgets: state => ({ algorithm: (item, root, control) => algorithmWidget(engine, control, state, root) }),
+		widgets: state => ({
+			algorithm: (item, root, control) => algorithmWidget(engine, control, state, root),
+			envelope: ({ envelope: kind, path, label, range }, root) => {	// (the pitch's: the voice's; an operator's)
+				const fields = kind === 'pitch' ? S.voice : S.op;
+				const [rates, levels] = sliderSpecs(p => fields.get(p), path ? `${path}.` : '', kind === 'pitch' ? ' (50: no change)' : '');
+				return envelope({ kind, label, rates, levels, range: range && { path: `${root}.${range}`, default: fields.get(range).default } }, state, path ? `${root}.${path}` : root);
+			},
+		}),
 	};
 }

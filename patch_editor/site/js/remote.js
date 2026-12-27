@@ -23,13 +23,13 @@
 //   synth.onLost       called with an Error if the Pi no longer answers
 //   await synth.close()
 //
-//   parameters(description, tg, synth)   the groups with each row's name for that
-//                      TG (from 1): [{ of, name, n, label, rows: [{ ...row,
-//                      name, group }] }], one for each of a group that has a
-//                      count. synth: the one the TG plays (its value tgN.synth), if there
+//   parameters(description, tg, synth)   the groups one by one (ui/rows.js's spread), with each row's name for that TG
+//                      (from 1). synth: the one the TG plays (its value tgN.synth), if there
 //                      are several: the groups of the others are left out
 //   sliderSpec(row, lists, format)  a row as slider.js's spec (a string that is
 //                      one of a list, as choices); null: a text (field.js)
+
+import { fieldOf, specOf, spread } from './ui/rows.js';
 
 export const MostNames = 16;		// in a get or a set (remote.lua's MostPaths)
 const Seconds = 10, Renew = 4000;	// a watch lasts, if it is not asked for again (ms)
@@ -99,28 +99,11 @@ export async function connectSynth(Pi, sender, output, { renew = Renew, timeout 
 	return synth;
 }
 
-export function parameters(description, tg, synth = description.core?.name) {
-	const out = [];
-	for (const g of description.groups) {
-		if (g.synth && g.synth !== synth) continue;
-		for (let n = 1; n <= (g.count ?? 1); n++) {
-			const fill = s => s.replace('{tg}', tg).replace('{n}', n);
-			out.push({ of: g.of, name: g.name, n: g.count ? n : 0, label: fill(g.label),
-				rows: g.rows.map(r => ({ ...r, name: fill(g.prefix) + r.path,
-					default: Array.isArray(r.default) ? r.default[n - 1] : r.default })) });
-		}
-	}
-	return out;
-}
+export const parameters = (description, tg, synth = description.core?.name) =>
+	spread(description.groups.filter(g => !g.synth || g.synth === synth), tg);
 
-const Step = 100;		// a real number's steps, if its row gives none
 export function sliderSpec(row, lists, format) {
-	const spec = { label: row.label, default: row.default, hint: row.doc, target: row.name, unit: row.unit };
 	const list = row.list && lists[row.list];
-	if (row.kind === 'bool') return { ...spec, choices: ['off', 'on'], store: 'bool' };
-	if (row.kind === 'choice') return { ...spec, choices: row.names ?? row.choices.map(String), values: row.choices };
-	if (list) return { ...spec, choices: list.map(s => s || '-'), values: list, expand: false };
-	if (row.kind === 'string') return null;
-	const step = row.step ?? (row.kind === 'number' ? 1 : row.log ? 1.05 : (row.max - row.min) / Step);
-	return { ...spec, min: row.min, max: row.max, step, log: row.log, format };
+	if (row.kind === 'string' && !list) return null;
+	return { ...specOf({ ...fieldOf(row), format, ...list && { type: 'list', choices: list, shown: v => v || '-' } }), target: row.name };
 }

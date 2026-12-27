@@ -4,16 +4,12 @@
 // lookahead, the loop, stopping) and midiin.js (Web MIDI, faked).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import createEngine from '../site/engine.mjs';
-import { completeSchema } from '../site/js/schema.js';
-import { createCores } from '../site/js/core/core.js';
-import { perfFiles } from '../site/js/perffile.js';
 import { createSound } from '../site/js/sound.js';
 import { play, readMidiFile } from '../site/js/midi.js';
 import { createTimeline } from '../site/js/timeline.js';
 import { createPlayer } from '../site/js/player.js';
 import { createMidiIn } from '../site/js/midiin.js';
+import { M, cores, demo, schema } from './site.mjs';
 
 // ---- a Standard MIDI File, written here
 
@@ -98,12 +94,6 @@ test('the messages: notes, the performance controls, the channel modes; the rest
 
 // ---- the sound's sources
 
-const M = await createEngine();
-M._ed_init(48000, 8, 16, 0);
-const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
-const cores = createCores(schema, M), core = cores.first, D = core.voices;
-const F = perfFiles(schema, cores, { tgs: 8 });
-const demo = () => F.read(readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8'), 'performance').value;
 const controlId = name => { for (let i = 0; ; i++) if (M.UTF8ToString(M._ed_control_name(i)) === name) return i; };
 const paramId = name => { for (let id = 0; ; id++) if (M.UTF8ToString(M._ed_tg_param_name(id)) === name) return id; };
 

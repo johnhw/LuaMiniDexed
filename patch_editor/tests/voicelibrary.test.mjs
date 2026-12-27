@@ -7,17 +7,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import createEngine from '../site/engine.mjs';
-import { completeSchema } from '../site/js/schema.js';
 import { createCores } from '../site/js/core/core.js';
 import { createVoiceLibrary, unzip, voicesIn } from '../site/js/voicelibrary.js';
 import { createMeter, loudest } from '../site/js/loudness.js';
+import { M, read, schema } from './site.mjs';
 
-const M = await createEngine();
-M._ed_init(48000, 8, 16, 0);
-const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
+// (a page with the DX7 alone: the others are synths that it does not have)
 const cores = createCores(schema, M), core = cores.first, D = core.voices;
 const S = schema.sections;
-const rom = JSON.parse(readFileSync(new URL('../site/demo/rom.json', import.meta.url), 'utf8')).voices;
+const rom = read('demo/rom.json').voices;
 const library = () => createVoiceLibrary({ unpack: D.unpacked });
 const single = v => D.toSysex(D.fromTable(v).bytes, 1);
 const named = (v, name) => ({ ...v, name });

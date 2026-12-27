@@ -9,46 +9,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import createEngine from '../site/engine.mjs';
-import { caller } from '../site/js/enginecall.js';
-import { completeSchema } from '../site/js/schema.js';
-import { createCores } from '../site/js/core/core.js';
-import { perfFiles } from '../site/js/perffile.js';
-import { createSound } from '../site/js/sound.js';
 import { gains } from '../site/js/layers.js';
 import { Harmonics, Morphs, MostTables, tableSlots } from '../site/js/core/dexed/waves.js';
+import { D, M, demo, loudest, read, rig as playing, schema } from './site.mjs';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
-const M = await createEngine();
-M._ed_init(48000, 8, 16, 0);
-const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
-const cores = createCores(schema, M), core = cores.first, D = core.voices;
-const F = perfFiles(schema, cores, { tgs: 8 });
-const rom = JSON.parse(readFileSync(new URL('../site/demo/rom.json', import.meta.url), 'utf8'));
-const demo = () => F.read(readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8'), 'performance').value;
+const rom = read('demo/rom.json');
 
 // a playing engine, and a sound on it that logs its calls
 async function rig() {
-	const P = await createEngine();
-	P._ed_init(48000, 8, 16, 0);
-	const play = caller(P);
-	const log = [];
-	const refused = [];	// (the slots the engine would not build: one an operator plays)
-	const call = (name, ...args) => {
-		log.push([name, ...args]);
-		const ret = play(name, ...args);
-		if (name === 'ed_wave_table' && !ret) refused.push(args[0]);
-	};
-	const sound = createSound({ schema, cores, engine: M, call, tgs: 8 });
-	const render = chunks => {		// the loudest sample of so many chunks
-		let peak = 0;
-		for (let c = 0; c < chunks; c++) {
-			const p = P._ed_render() >> 2;
-			for (let i = 0; i < 256; i++) peak = Math.max(peak, Math.abs(P.HEAPF32[p + i]));
-		}
-		return peak;
-	};
-	return { P, log, refused, sound, render, calls: name => log.filter(c => c[0] === name) };
+	const r = await playing();
+	return { ...r, render: chunks => loudest(r.render(chunks)) };
 }
 const param = name => {
 	for (let id = 0; id < M._ed_tg_param_count(); id++) if (M.UTF8ToString(M._ed_tg_param_name(id)) === name) return id;
