@@ -244,6 +244,7 @@ local function trial(seed)
     first_start = false
   end
   os.remove(config.LastGood)
+  local text_before = datafile.read(config.File)    -- (what an earlier start wrote, with its yes)
   config.load(config.File, platform)
   local original = util.copy(config.asked("controls.encoders"))
 
@@ -306,7 +307,7 @@ local function trial(seed)
     if world.telnet then c[#c + 1] = "word" end
     for _, line in ipairs(W.how or {}) do
       if line:find("turn to choose, press") then c[#c + 1] = "knob" end
-      if line:find("MIDI keyboard: any C") and world.usb_midi then c[#c + 1] = "note" end
+      if line:find("MIDI keyboard: any C") and (world.usb_midi or world.din) then c[#c + 1] = "note" end   -- (either keyboard)
     end
     return c
   end
@@ -331,7 +332,9 @@ local function trial(seed)
     W.said = (W.said or 0) + 1
     if how == "key" then key(Char[what])
     elseif how == "word" then commands[what == "yes" and "y" or what == "again" and "n" or "d"]()
-    elseif how == "note" then for i = 0, 2 do later(i * 350, function() note(({ yes = 60, again = 62, off = 64 })[what], "umidi1") end) end
+    elseif how == "note" then
+      local dev = world.usb_midi and "umidi1" or "ttyS1"
+      for i = 0, 2 do later(i * 350, function() note(({ yes = 60, again = 62, off = 64 })[what], dev) end) end
     else
       local k                    -- the knob that the lines name
       for _, line in ipairs(W.how) do
@@ -532,7 +535,7 @@ local function trial(seed)
     package.loaded.fault = nil
     local text = datafile.read(config.File)
     local changed = text:find("Found by the walkthrough", 1, true)
-    if changed and not yes_said.Finished and kind ~= "hostile" then fail("the file was changed without a yes") end
+    if changed and text ~= text_before and not yes_said.Finished and kind ~= "hostile" then fail("the file was changed without a yes") end
     local mode = config.load(dir .. "/s" .. first .. ".lua", platform)
     if #config.warnings > 0 then fail("the settings file: %s", config.warnings[1]) end
     local kept = config.asked("controls.encoders")
