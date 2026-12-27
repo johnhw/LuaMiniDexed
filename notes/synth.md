@@ -59,6 +59,12 @@ through 1-6 operators. ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md
   second LFO the DX7 lacks, or an operator's own tremolo or envelope.
 - `key_sync` restarts a matrix LFO at a note-on. All a TG's notes share a curve, as a DX7
   voice's share its LFO.
+- **What is set and what modulation makes of it are kept apart,** for every target the same way ([`targets.lua`](../src/lua/targets.lua)): `set` is the setting,
+  the only one that `get`, the menus, files, undo and an editor see; `move` is heard and seen by none of them, and `move (nil)`
+  gives the setting back; `targets.applied` is what is heard. A set ends a move, and what goes on moving it moves it again: the matrix compares the value it wants with the one
+  applied, and needs no memory of its own. Who keeps the moved value is who applies the target: the engine (a target with a curve), [`synthcore.lua`](../src/lua/synthcore.lua)
+  (a second voice, with the moved values in it: the DX7's), `synth.heard` (`note_shift` and the notes' limits), a macro itself. Until 27 December 2026 the matrix wrote over the setting, and each of 26 readers
+  had to put it back first: some forgot, each read dipped the sound for up to 5 ms, and an LFO on an operator stopped while a file was written.
 - **Macros** are kept in [`modmatrix.lua`](../src/lua/modmatrix.lua) and are targets of a kind of their own, moved in steps like a voice
   parameter: a route to a macro that moves others works, one update (5 ms) later. A save has the value set, not the moved one.
 - **A TG's level** is `md_tg_peak`, before the TG's volume, so a route from a TG's own level to its volume does not feed back.
@@ -81,9 +87,9 @@ through 1-6 operators. ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md
 - **The limit is the middle of the fade.** Two TGs split at a key then cross over with nothing but
   the width set, and the powers (or gains) add up to 1 at every key. With the fade inside or outside the limits a
   split would have needed its limits moved for every width.
-- [`synth.lua`](../src/lua/synth.lua) makes a table of 128 gains for the notes and one for the velocities, or none (`synth.note_gains`,
-  `velocity_gains`) when nothing fades: then the notes go the way they did. [`midi.lua`](../src/lua/midi.lua)
-  multiplies the two and drops a note below -60 dB. The engine's note limits are as wide as the fade.
+- [`synth.lua`](../src/lua/synth.lua) makes a table of 128 gains for the notes and one for the velocities, or none where all are 1 (`synth.note_gains`,
+  `velocity_gains`). The limits, the velocity range, the fades, the note filter and a script's own are all in them: 0 is a note not played.
+  [`midi.lua`](../src/lua/midi.lua) multiplies the two and drops a note below -60 dB. The engine's own note limits are left open; the browser's engine uses them.
 - **The gain goes with the key**, in `md_tg_keys` and the TG's queue of events, so the note has it from its first
   sample in every core. `md_tg_note_gain` (poly aftertouch, MPE) multiplies it.
 - The patch editor has the same sums in [`js/layers.js`](../patch_editor/site/js/layers.js), checked against the Pi's ([`tests/vectors/dx7.json`](../patch_editor/tests/vectors/dx7.json), `fades`).

@@ -17,7 +17,7 @@ set, and each change as it is made. As the parameters are data ([`core-design.md
 - **What is not known is answered** (no such path, no such choice, not from this port), never passed over in silence.
 - **A watch cannot flood or be left behind:** only the last value of each parameter, at a limited rate; it ends unless it is renewed, and at a reset. A change is not sent back to the one who
   set it, and our own answers that come back are ignored: two synths joined in a ring must not talk for ever.
-- **The value is the one that is saved,** not where the matrix has moved it at this moment (`modmatrix.setting`).
+- **The value is the one that is saved,** not where the matrix has moved it at this moment.
 - **Notes come first:** the answers are made in the main loop, in pieces. The settings that allow scripts over MIDI (`lua.script_sysex`, `lua.script_sysex_network`) hold for these too; the Identity Request is always answered.
 
 What building it showed:

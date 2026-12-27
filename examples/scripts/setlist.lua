@@ -82,12 +82,11 @@ local function choose(n)
       menu.message("Set List", "No bank", tostring(s.bank))
       return
     end
-    performance.bank_select(s.bank)
   elseif not performance.valid(s.perf) then
     menu.message("Set List", "No performance", tostring(s.perf))
     return
   end
-  performance.select(s.perf)
+  performance.select(s.perf, nil, nil, s.bank)
   announce = true
   show()
 end

@@ -13,8 +13,9 @@
 --
 -- A TG setting left out has its default (M.tg_schema), as does a TG left
 -- out; a file is saved with only what differs from the defaults. effects
--- lists only what differs from the settings (their reverb, delay, chorus,
--- eq, stereo and compressor sections, in the same units: fx.lua). scripts = { ... } holds
+-- lists what differs from the settings (their reverb, delay, chorus,
+-- eq, stereo and compressor sections, in the same units: fx.lua) or from
+-- their built-in defaults; what it leaves out is as the settings have it. scripts = { ... } holds
 -- what scripts save with a performance (the performance.save hook). Banks
 -- are directories on the SD card:
 --
@@ -28,7 +29,7 @@
 local datafile = require "datafile"
 local lfs = require "lfs"
 local bit = require "bit"
-local channels = require "channels"
+local kinds = require "kinds"
 local util = require "util"
 local keep = require "kept"
 local cores = require "cores"
@@ -129,9 +130,9 @@ do
   for _, row in ipairs(rows) do HostRows[#HostRows + 1] = row end
 end
 
--- (which synth the TG plays, where there is one to choose. The default is the one that no file of
--- lua-1.6's names)
-if cores.several then
+-- (which synth the TG plays: one, in most kernels, and then M.tg_schema has it not: there is nothing to
+-- choose. The default is the one that no file of lua-1.6's names)
+do
   local names = {}
   for i, c in ipairs(cores.list) do names[i] = c.Name end
   table.insert(HostRows, 1, { "synth", "choice", "dexed", choices = names, doc = "which synth the TG plays" })
@@ -168,7 +169,7 @@ do
   local seen = {}
   for _, core in ipairs(cores.list) do
     for _, row in ipairs(M.schemas[core]) do
-      if not seen[row[1]] then
+      if not seen[row[1]] and (row[1] ~= "synth" or cores.several) then
         seen[row[1]] = true
         M.tg_schema[#M.tg_schema + 1] = row
       end
@@ -199,7 +200,7 @@ for _, s in ipairs(M.extra_schema) do M.by_path[s[1]] = s end
 -- kinds.lua's.
 local check = setmetatable({
   response = function(v) if type(v) == "string" or type(v) == "table" then return v end end,
-}, { __index = require("kinds").check })
+}, { __index = kinds.check })
 check.voice = check.number
 for _, core in ipairs(cores.list) do for kind, fn in pairs(core.check) do check[kind] = fn end end
 
@@ -210,39 +211,9 @@ function M.check(s, v)
   return check[s[2]](v, s)
 end
 
--- A setting's value as a number and back: a choice's index from 0 and a
--- switch 0 or 1 (as C++'s parameters take them), a channel its place in
--- channels.All (1-18); anything else as it is. The menus step these
--- numbers, and MIDI learn scales a CC to them. s: the row (or its path).
-local channel_number = {}
-for i, ch in ipairs(channels.All) do channel_number[ch] = i end
-
-function M.to_number(s, v)
-  if type(s) == "string" then s = M.by_path[s] end
-  local kind = s[2]
-  if kind == "choice" then
-    for i, c in ipairs(s.choices) do if v == c then return i - 1 end end
-    return 0
-  elseif kind == "bool" then
-    return v and 1 or 0
-  elseif kind == "channel" then
-    return channel_number[v] or #channels.All
-  end
-  return v
-end
-
-function M.from_number(s, n)
-  if type(s) == "string" then s = M.by_path[s] end
-  local kind = s[2]
-  if kind == "choice" then
-    return s.choices[n + 1] or s.choices[1]
-  elseif kind == "bool" then
-    return n ~= 0 and n ~= false
-  elseif kind == "channel" then
-    return channels.All[n] or channels.Disabled
-  end
-  return n
-end
+-- A setting's value as a number and back (kinds.lua). s: its row, or its path
+function M.to_number(s, v) return kinds.to_number(type(s) == "string" and M.by_path[s] or s, v) end
+function M.from_number(s, n) return kinds.from_number(type(s) == "string" and M.by_path[s] or s, n) end
 
 -- The value at path ("pitch_bend.range") in t, or nil; and setting it,
 -- making the groups it needs (util.lua)
@@ -348,14 +319,7 @@ function M.parse(root, tg_count, step)
     local file = type(tgs[t]) == "table" and tgs[t] or {}
     local voice_kept
     local core = cores.of_saved(file)
-    local schema, named = M.schemas[core], file.synth
-    if named ~= (cores.several and core.Name or nil) and (named == nil or named == core.Name or not cores.several) then
-      -- (said, or not there: as this kernel has it. One that this kernel has not is the check's to say)
-      local copy = {}
-      for k, v in pairs(file) do copy[k] = v end
-      copy.synth = cores.several and core.Name or nil
-      file = copy
-    end
+    local schema = M.schemas[core]
     file, voice_kept = core.read_tg(file, where, warnings)
     voice_kept = voice_kept or {}
     for name in pairs(type(file.core) == "table" and file.core or {}) do
@@ -369,11 +333,7 @@ function M.parse(root, tg_count, step)
       elseif M.VoicePaths[s[1]] then voice_kept.tg = keep_given(voice_kept.tg, file, s)
       else tg.kept = keep_given(tg.kept, file, s) end
     end
-    if cores.several then tg.synth = core.Name  -- (one that is not in this kernel: the first's, and the name is kept)
-    elseif named ~= nil then
-      tg.kept = keep.add(tg.kept, { "synth" }, named)
-      if named ~= core.Name then others[tostring(named)] = true end
-    end
+    tg.synth = core.Name                -- (one that is not in this kernel: the first's, and the name is kept)
     tg.kept = unknown(file, schema.by_path, warnings, where, tg.kept)
     keep.settle(tg.kept, tg)
     keep.settle(voice_kept.tg, tg)
@@ -435,80 +395,39 @@ function M.load(path, tg_count)
   return M.parse(root, tg_count)
 end
 
--- values with what is kept of their file put back (kept.lua: lists), and the rows of
--- schema with one for each name it does not have
-local function with_kept(schema, values, ...)
-  local rows, all = schema, values
-  local known = {}
-  for _, s in ipairs(schema) do known[s[1]] = true end
-  for i = 1, select("#", ...) do
-    for _, e in ipairs(select(i, ...) or {}) do
-      if rows == schema then
-        rows, all = {}, util.copy(values)
-        for j, s in ipairs(schema) do rows[j] = s end
+---------------------------------------------------------------------------
+-- A performance as a file has it: a table, made here alone. The Lua file, the patch editor's
+-- JSON (perfjson.lua) and performance.capture are made of it
+
+-- What is kept of the file the values came from (kept.lua: a list) into out: a setting at its
+-- default is not in out, but in values
+local function put_kept(out, values, list)
+  if not list then return end
+  local all = util.copy(values)
+  keep.merge(list, all)
+  for _, e in ipairs(list) do
+    local k, k2 = e.path[1], e.path[2]
+    local v = all[k]
+    if k2 ~= nil and type(v) == "table" then v = v[k2] end
+    if same(v, e.raw) then
+      if k2 == nil then out[k] = e.raw
+      else
+        if type(out[k]) ~= "table" then out[k] = {} end
+        out[k][k2] = e.raw
       end
-      local path = e.path
-      local name = tostring(path[1]) .. (path[2] ~= nil and "." .. tostring(path[2]) or "")
-      if not known[name] then rows[#rows + 1] = { name, "kept", keys = path, raw = e.raw } end
     end
-    if all ~= values then keep.merge((select(i, ...)), all) end
   end
-  return rows, all
 end
 
--- [(key, value or { (key, value) })] in schema order, a group's settings
--- joined (pitch_bend = { range = 4 }); settings at their default left out
-local function items(schema, values, ...)
-  local out, groups = {}, {}
-  if select("#", ...) > 0 then schema, values = with_kept(schema, values, ...) end
+-- values' settings that are not at their default, and what is kept (lists)
+local function settings_table(schema, values, ...)
+  local out = {}
   for _, s in ipairs(schema) do
-    local group, key = s[1]:match("^([%w_]+)%.([%w_]+)$")
-    local v
-    if s.keys then                      -- (a kept one: any keys)
-      group, key = nil, nil
-      if s.keys[2] ~= nil then group, key = s.keys[1], s.keys[2] end
-      v = values[s.keys[1]]
-      if key ~= nil and type(v) == "table" then v = v[key] end
-      if v ~= s.raw then v = nil end    -- (not put back: another value is there)
-    elseif group and type(values[group]) ~= "table" then        -- (a kept one, in place of the group)
-      if values[group] ~= nil and not groups[group] then
-        groups[group] = {}
-        out[#out + 1] = { group, values[group] }
-      end
-    else
-      v = lookup(values, s[1])
-    end
-    if v == nil or same(v, s[3]) then
-      -- the default: left out
-    elseif not group then
-      if s.keys and groups[s.keys[1]] then v = nil end  -- (written above)
-      if v ~= nil then out[#out + 1] = { s.keys and s.keys[1] or s[1], v } end
-    else
-      if not groups[group] then
-        groups[group] = {}
-        out[#out + 1] = { group, groups[group], group = true }
-      end
-      local g = groups[group]
-      g[#g + 1] = { key, v }
-    end
+    local v = lookup(values, s[1])
+    if v ~= nil and not same(v, s[3]) then put(out, s[1], v) end
   end
+  for i = 1, select("#", ...) do put_kept(out, values, (select(i, ...))) end
   return out
-end
-
-local function value_text(v)
-  if type(v) == "table" then return (datafile.serialize(v):gsub("\n%s*", " ")) end
-  return datafile.value_text(v)
-end
-
-local function item_text(item)
-  local v, key = item[2], datafile.key_text(item[1])
-  if item.source then return key .. " = " .. item.source .. "," end
-  if item.group then
-    local fields = {}
-    for i, f in ipairs(v) do fields[i] = datafile.key_text(f[1]) .. " = " .. value_text(f[2]) end
-    return key .. " = { " .. table.concat(fields, ", ") .. " },"
-  end
-  return key .. " = " .. value_text(v) .. ","
 end
 
 -- A TG whose file had a voice that could not be used, as that file had it, while what
@@ -530,45 +449,118 @@ function M.whole_voice(tg)
   return out
 end
 
+-- A TG (M.parse's form) as a file has it. form: how its voice is there (core.write_tg):
+--   "hex"    as the synthesizer keeps it, which is quickest (the DX7's: hex; but for one that has
+--            something kept in it)
+--   "text"   a voice table, what differs from INIT VOICE, that knows its text (value_text)
+--   "json"   a voice table, whole
+function M.tg_table(tg, form)
+  tg = M.whole_voice(tg)
+  local kept = tg.voice_kept or {}
+  local out = settings_table(M.schema_of(tg), tg, tg.kept, kept.tg)
+  cores.of_file(tg).write_tg(out, tg, kept.voice, form)
+  return out
+end
+
+-- A performance's TGs 1 to tg_count, sections and settings; extra: the scripts' data. step, if
+-- given, is called after each TG (to yield). (Its values are p's own, not copies)
+function M.table(p, tg_count, extra, form, step)
+  local tgs = {}
+  for t = 1, tg_count do
+    tgs[t] = M.tg_table(p.tg[t] or {}, form)
+    if step then step() end
+  end
+  local out = settings_table(M.extra_schema, p, p.kept)
+  out.tg = tgs
+  for _, name in ipairs(M.Tables) do
+    if type(p[name]) == "table" and next(p[name]) ~= nil then out[name] = p[name] end
+  end
+  if extra and next(extra) ~= nil then out.scripts = extra end
+  return out
+end
+
+-- The names in t (a table of settings) in the order of a file: the schema's, then those that are kept, as
+-- they came (lists). And of each group: groups[name]
+local function in_order(t, schema, ...)
+  local list, seen, groups = {}, {}, {}
+  local function add(k, k2)
+    local v = t[k]
+    local group = k2 ~= nil and type(v) == "table"
+    if v == nil or group and v[k2] == nil then return end
+    if not seen[k] then seen[k], list[#list + 1] = true, k end
+    if not group then return end
+    local g = groups[k] or { seen = {} }
+    groups[k] = g
+    if not g.seen[k2] then g.seen[k2], g[#g + 1] = true, k2 end
+  end
+  for _, s in ipairs(schema) do
+    local group, key = s[1]:match("^([%w_]+)%.([%w_]+)$")
+    add(group or s[1], key)
+  end
+  for i = 1, select("#", ...) do
+    for _, e in ipairs((select(i, ...)) or {}) do add(e.path[1], e.path[2]) end
+  end
+  return list, groups
+end
+
+local function value_text(v)
+  local known = getmetatable(v)
+  if type(v) == "table" and known and known.source then return known.source end         -- (a voice's: patch.short)
+  if type(v) == "table" then return (datafile.serialize(v):gsub("\n%s*", " ")) end
+  return datafile.value_text(v)
+end
+
+-- Lines for t's settings but for those that has says are written: "pitch_bend = { range = 4 },"
+local function settings_text(out, indent, has, t, schema, ...)
+  local list, groups = in_order(t, schema, ...)
+  for _, name in ipairs(list) do
+    local v, group = t[name], groups[name]
+    local text = not group and not has[name] and value_text(v)
+    if group then
+      local fields = {}
+      for i, k in ipairs(group) do fields[i] = datafile.key_text(k) .. " = " .. value_text(v[k]) end
+      text = "{ " .. table.concat(fields, ", ") .. " }"
+    end
+    if text then out[#out + 1] = indent .. datafile.key_text(name) .. " = " .. text .. "," end
+  end
+end
+
 -- The text of a performance file for TGs 1..tg_count (tools/ini2lua.py
 -- writes the same, its voices as hex), with scripts = extra if extra has
--- anything in it. step, if given, is called after each TG (to yield).
+-- anything in it. step, if given, is called after each TG, twice (to yield).
 -- hex: the voices as hex, not voice tables (quicker: a voice table takes
 -- a few ms on a Pi), but for one that has something kept in it
-function M.serialize(perf, tg_count, extra, step, hex)
+function M.serialize(p, tg_count, extra, step, hex)
+  local root = M.table(p, tg_count, extra, hex and "hex" or "text", step)
   local out = { "-- MiniDexed performance", "return {", "  tg = {" }
-  for t = 1, tg_count do
-    local tg = M.whole_voice(perf.tg[t] or {})
-    local voice_kept = tg.voice_kept or {}
-    local list
-    local core, schema = cores.of_file(tg), M.schema_of(tg)
-    if tg.kept or voice_kept.tg then list = items(schema, tg, tg.kept, voice_kept.tg)
-    else list = items(schema, tg) end
-    core.write_tg(list, "      ", voice_kept.voice, hex)
-    if #list == 0 then
+  for t, settings in ipairs(root.tg) do
+    local tg = p.tg[t] or {}
+    if next(settings) == nil then
       out[#out + 1] = ("    {},  -- TG %d"):format(t)
     else
       out[#out + 1] = ("    {  -- TG %d"):format(t)
-      for _, item in ipairs(list) do
-        out[#out + 1] = "      " .. item_text(item)
+      -- (the synths' own tables, and what the DX7's has beside the host's, first)
+      local first, has = {}, {}
+      for name in pairs(settings) do if cores.of_file(tg).First[name] then first[#first + 1], has[name] = name, true end end
+      table.sort(first)
+      for _, name in ipairs(first) do
+        out[#out + 1] = "      " .. name .. " = " .. datafile.serialize(settings[name], "      ") .. ","
       end
+      settings_text(out, "      ", has, settings, M.schema_of(tg), tg.kept, tg.voice_kept and tg.voice_kept.tg)
       out[#out + 1] = "    },"
     end
     if step then step() end
   end
   out[#out + 1] = "  },"
+  local has = { scripts = extra and next(extra) ~= nil }
   for _, name in ipairs(M.Tables) do
-    local t = perf[name]
-    if t and next(t) ~= nil then
-      out[#out + 1] = "  " .. name .. " = " .. datafile.serialize(t, "  ") .. ","
+    if type(root[name]) == "table" then
+      has[name] = true
+      out[#out + 1] = "  " .. name .. " = " .. datafile.serialize(root[name], "  ") .. ","
     end
   end
-  for _, item in ipairs(perf.kept and items(M.extra_schema, perf, perf.kept) or items(M.extra_schema, perf)) do
-    out[#out + 1] = "  " .. item_text(item)
-  end
-  if extra and next(extra) ~= nil then
-    out[#out + 1] = "  scripts = " .. datafile.serialize(extra, "  ") .. ","
-  end
+  settings_text(out, "  ", has, root, M.extra_schema, p.kept)
+  if has.scripts then out[#out + 1] = "  scripts = " .. datafile.serialize(extra, "  ") .. "," end
   out[#out + 1] = "}"
   return table.concat(out, "\n") .. "\n"
 end

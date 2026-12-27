@@ -462,27 +462,17 @@ end
 
 -- A channel message for one TG (a note's key: add_key). Returns "system"
 -- for a CC that is not a TG's: it may be one for any channel (M.cc_any).
-local tgs = S.tgs
-local note_gains, velocity_gains = S.note_gains, S.velocity_gains       -- (soft layers: synth.lua)
+local note_gains, velocity_gains = S.note_gains, S.velocity_gains       -- (which notes, and how loud: synth.lua)
 local function tg_message(tg, tgch, kind, ch, data, n)
   local d1, d2 = data[1], data[2]
   if kind == NoteOn or kind == NoteOff then
     if n < 3 then return end
-    local s = tgs[tg]
     if kind == NoteOff or d2 == 0 then  -- (every key up: the engine knows
       add_key(tg, d1, 0, 1)             -- if it is down)
     elseif d2 <= 127 then
-      -- the note filter: every Nth note number only (synth.note_filter)
-      if s.note_every > 1 and d1 % s.note_every ~= s.note_offset then return end
-      local gain = 1
       local by_velocity, by_note = velocity_gains[tg], note_gains[tg]
-      if by_velocity then
-        gain = by_velocity[d2]
-      elseif d2 < s.velocity_low or d2 > s.velocity_high then           -- (synth.velocity_range)
-        return
-      end
-      if by_note then gain = gain * by_note[d1] end
-      if gain < layers.Least then return end   -- (faded to nothing: no voice taken)
+      local gain = (by_velocity and by_velocity[d2] or 1) * (by_note and by_note[d1] or 1)
+      if gain < layers.Least then return end   -- (not its note, or faded to nothing: no voice taken)
       local curve = velocity_curves[tg]
       if curve then d2 = curve[d2] end
       add_key(tg, d1, d2, gain)         -- (a curve's 0: a key up, as the engine takes it)
@@ -607,31 +597,14 @@ end
 
 -- Routing by device: [tg] = { [device name] = true }, or nil (any device).
 -- Messages played by scripts ("script") and the panic CCs reach every TG.
-local tg_devices = {}
-local tg_device_text = {}
+local tg_devices = S.devices
 local PanicCC = { [120] = true, [121] = true, [123] = true }
 
 -- midi.tg_device(tg, text): the TG takes channel messages only from these
--- devices ("umidi1" or "umidi1,ttyS1"); nil or "": from any. True, or nil
--- and why
-function M.tg_device(tg, text)
-  if type(tg) ~= "number" or tg < 1 or tg > MaxKeys then return nil, ("TG%s: not a TG"):format(tostring(tg)) end
-  if text == "" or text == "any" then text = nil end
-  if text ~= tg_device_text[tg] then S.release_notes(tg) end
-  if text == nil then
-    tg_devices[tg], tg_device_text[tg] = nil, nil
-    return true
-  end
-  local set = {}
-  for name in tostring(text):gmatch("[^,%s]+") do set[name] = true end
-  tg_devices[tg], tg_device_text[tg] = set, text
-  return true
-end
-
--- The TG's devices as set ("" for any)
-function M.tg_device_text(tg)
-  return tg_device_text[tg] or ""
-end
+-- devices ("umidi1" or "umidi1,ttyS1"); nil or "": from any (its setting device).
+-- True, or nil and why
+function M.tg_device(tg, text) return S.set(tg, "device", tostring(text or "")) end
+function M.tg_device_text(tg) return S.get(tg, "device") or "" end
 
 -- A panic message to the TGs (CMiniDexed::Panic, which has the same rule of which TG hears it), and the
 -- effects' tails with it, but for All Notes Off

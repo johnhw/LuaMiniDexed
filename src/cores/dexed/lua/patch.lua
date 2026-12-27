@@ -42,6 +42,8 @@
 --                                 saved performance writes: hex then).
 --                                 kept: what its file had that is not
 --                                 understood (unknown_fields'), put back
+--   patch.short(voice, ext, indent, kept)   the same as a table, which has that text as
+--                                 its metatable's source (not to be changed: it is kept)
 --
 -- A voice as a table. Operators are ops[1] (OP1) to ops[6]; every field is
 -- optional for from_table:
@@ -657,6 +659,10 @@ local cache, cached = {}, 0
 
 local text_of
 function M.text(voice, ext, indent, kept)
+  local t = M.short(voice, ext, indent, kept)
+  return t and getmetatable(t).source
+end
+function M.short(voice, ext, indent, kept)
   indent = indent or ""
   if type(voice) == "string" and #voice ~= voices.VoiceSize then
     voice = from_hex(voice)
@@ -667,13 +673,13 @@ function M.text(voice, ext, indent, kept)
   if kept then return text_of(v, ext, indent, kept) end
   local key = ffi.string(v, voices.VoiceSize) .. (ext and ffi.string(ext, 6 * ExtSize) or "")
         .. indent .. require("waves").generation                -- (a wave's name may change)
-  local text = cache[key]
-  if text == nil then
-    text = text_of(v, ext, indent) or false
+  local t = cache[key]
+  if t == nil then
+    t = text_of(v, ext, indent) or false
     if cached >= M.TextCache then cache, cached = {}, 0 end
-    cache[key], cached = text, cached + 1
+    cache[key], cached = t, cached + 1
   end
-  return text or nil
+  return t or nil
 end
 
 function text_of(v, ext, indent, kept)
@@ -726,13 +732,14 @@ function text_of(v, ext, indent, kept)
   -- it must read back as the same voice
   local chunk = loadstring("return " .. source)
   if not chunk then return nil end
-  local back, back_ext = M.from_table(chunk())
+  local short = setmetatable(chunk(), { source = source })
+  local back, back_ext = M.from_table(short)
   if not back or ffi.string(back, voices.VoiceSize) ~= ffi.string(v, voices.VoiceSize) then return nil end
-  if kept then return source end        -- (its waves' names may be known by now: a script loaded since)
+  if kept then return short end         -- (its waves' names may be known by now: a script loaded since)
   local n = 6 * ExtSize
   local none = ("\0"):rep(n)
   if (back_ext and ffi.string(back_ext, n) or none) ~= (ext and ffi.string(ext, n) or none) then return nil end
-  return source
+  return short
 end
 
 local buf = ffi.new("uint8_t[?]", voices.VoiceSize)

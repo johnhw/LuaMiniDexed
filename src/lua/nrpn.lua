@@ -86,7 +86,6 @@ local function parameter(t, own)
   local function step(tg, up)
     local on = targets.at(t, tg)
     if not on then return end
-    synth.settle(tg or nil, on.name)    -- (from the setting, not as a route moves it)
     local v, d = is_number(on) and on.get and on.get(tg), up and 1 or -1
     if type(v) ~= "number" then move(tg, up and 127 or 0)
     elseif on.whole then put(tg, on, v + d)

@@ -22,6 +22,7 @@ local curves = require "curves"
 local midi = require "midi"
 local hooks = require "hooks"
 local perf = require "perffile"
+local targets = require "targets"
 local hash = require "tests.hash"
 
 local M = {}
@@ -244,44 +245,69 @@ function M.run(log)
         "portamento.time: the route removed, the curve given back, the setting again")
   synth.set(1, "portamento.time", time0)
 
-  -- targets without an audio-rate form, at control rate: a voice
-  -- parameter and a TG setting the engine does not take as it is
-  -- (delay_ms), in their own steps, around their settings; a change
-  -- meanwhile is the new setting; a capture saves the settings;
-  -- removing the route puts them back
+  -- targets without an audio-rate form, at control rate: a DX7 voice's parameter and a TG
+  -- setting that is Lua's (note_shift), in their own steps, from their settings, which
+  -- stay as they are; a change meanwhile is the new setting; removing the route ends it
   local performance = require "performance"
-  local level0, delay0 = synth.voice_get(1, "op3.level"), synth.get(1, "delay_ms")
+  local level0, shift0, delay0 = synth.voice_get(1, "op3.level"), synth.get(1, "note_shift"), synth.get(1, "delay_ms")
   synth.voice_set(1, "op3.level", 60)
+  synth.set(1, "note_shift", 2)
   synth.set(1, "delay_ms", 30)
   local x = 0.5
+  local level, shift = targets.find("tg1.op3.level"), targets.find("tg1.note_shift")
+  local function heard() return targets.applied(level, 1) .. " " .. targets.applied(shift, 1) end
+  local function set() return level.get(1) .. " " .. shift.get(1) end
   local r1 = modmatrix.route { source = function() return x end, target = "tg1.op3.level", depth = 20 }
-  local r2 = modmatrix.route { source = function() return x end, target = "delay_ms", tg = 1, depth = -21 }
+  local r2 = modmatrix.route { source = function() return x end, target = "note_shift", tg = 1, depth = -21 }
   run()
-  check(synth.voice_get(1, "op3.level") == 70 and synth.get(1, "delay_ms") == 19.5,
-        ("control rate: 60 + 10, 30 - 10.5 (%s, %s)"):format(synth.voice_get(1, "op3.level"),
-                 synth.get(1, "delay_ms")))
+  check(heard() == "70 -8" and set() == "60 2", ("control rate: 60 + 10, 2 - 10.5 (%s, %s)"):format(heard(), set()))
   check(free_curves() == free, "control rate: no curve taken")
   local cap = performance.capture()
-  check(cap.tg[1].delay_ms == 30, "a capture saves the setting, not the modulated value")
-  check(synth.voice_get(1, "op3.level") == 60, "settled: the setting")
+  check(cap.tg[1].note_shift == 2, "a capture saves the setting, not the modulated value")
   run()
-  check(synth.voice_get(1, "op3.level") == 70, "moved again after the capture")
+  check(heard() == "70 -8", "and it stays moved")
   synth.voice_set(1, "op3.level", 40)           -- (a menu, a CC)
+  synth.set(1, "note_shift", 2)
   run()
-  check(synth.voice_get(1, "op3.level") == 50, "a change meanwhile: the new setting")
+  check(heard() == "50 -8", "a change meanwhile: the new setting")
   synth.sysex_voice_data(1, 3 * 21 + 16, 50)    -- (OP3's level: a DX7 editor)
   run()
-  check(synth.voice_get(1, "op3.level") == 60, "a parameter change that sends what the route has just made: the setting")
+  check(heard() == "60 -8", "a parameter change that sends what the route has just made: the setting")
   synth.voice_set(1, "op3.level", 40)
-  run()
   x = 10
   run()
-  check(synth.voice_get(1, "op3.level") == 99, "kept to the range")
+  check(heard() == "99 -24", "kept to the range")
   modmatrix.remove(r1)
   modmatrix.remove(r2)
-  check(synth.voice_get(1, "op3.level") == 40 and synth.get(1, "delay_ms") == 30,
-        "the route removed: the settings again")
+  check(heard() == "40 2" and set() == "40 2", "the route removed: the settings again")
+  -- (delay_ms has one, the engine's delay, in hundredths of a ms)
+  x = 0.5
+  local r3 = modmatrix.route { source = function() return x end, target = "delay_ms", tg = 1, depth = -21 }
+  run()
+  check(free_curves() == free - 1 and near(value("delay_ms", 1), 19.5) and synth.get(1, "delay_ms") == 30,
+        "delay_ms: on a curve", value("delay_ms", 1))
+  modmatrix.remove(r3)
+  -- (the bank: asked for at the next program change)
+  local bank0, voice0 = synth.get(1, "bank"), synth.get(1, "voice")
+  x = 1
+  local r4 = modmatrix.route { source = function() return x end, target = "bank", tg = 1, depth = 1 }
+  run()
+  check(synth.get(1, "bank") == bank0 and synth.applied(1, "bank") == bank0 + 1, "bank: moved")
+  modmatrix.remove(r4)
+  check(synth.applied(1, "bank") == bank0 and synth.get(1, "voice") == voice0, "bank: no more")
+  -- a macro moved by a route: its setting stays
+  modmatrix.set_macro(1, 10)
+  local r5 = modmatrix.route { source = function() return x end, target = "macro1", depth = 20 }
+  run()
+  check(modmatrix.macro(1) == 10 and near(modmatrix.value("macro1") * 127, 30), "a macro: moved, its value as set")
+  modmatrix.set_macro(1, 30)
+  run()
+  check(near(modmatrix.value("macro1") * 127, 50), "a macro: set meanwhile")
+  modmatrix.remove(r5)
+  check(near(modmatrix.value("macro1") * 127, 30), "a macro: the route removed")
+  modmatrix.set_macro(1, 0)
   synth.voice_set(1, "op3.level", level0)
+  synth.set(1, "note_shift", shift0)
   synth.set(1, "delay_ms", delay0)
 
   -- poly aftertouch: the most any key held is pressed (channel 2 here)
@@ -470,7 +496,6 @@ function M.run(log)
   check(modmatrix.macro(1) == 127, "macros: kept to the range")
   modmatrix.set_macro_name(1, "  A name that is far too long ")
   check(select(2, modmatrix.macro(1)) == "A name that is f", "macros: a name's size")
-  local targets = require "targets"
   local menu = require "menu"
   targets.cc(targets.find("macro3"))(99)
   check(modmatrix.macro(3) == 99, "macros: a CC's value as it is")
@@ -486,7 +511,7 @@ function M.run(log)
   -- (a route moves one: what is saved is as it was set)
   local rm = modmatrix.route { source = function() return 1 end, target = "macro3", depth = -9 }
   run()
-  check(modmatrix.macro(3) == 90 and modmatrix.get().macros[3].value == 99, "macros: a route moves one")
+  check(near(modmatrix.value("macro3") * 127, 90) and modmatrix.get().macros[3].value == 99, "macros: a route moves one")
   modmatrix.remove(rm)
   check(modmatrix.macro(3) == 99, "macros: and back")
   local mt = { tg = {}, midi_thru = { from = "", to = "" }, mod = modmatrix.get() }
@@ -594,7 +619,7 @@ function M.run(log)
   local hold = { macros = { { value = 40 } }, routes = { { source = function() return 1 end, target = "macro1", depth = -40 } } }
   modmatrix.set(hold)
   run()
-  check(modmatrix.macro(1) == 0, "macros: held at 0")
+  check(modmatrix.value("macro1") == 0, "macros: held at 0")
   modmatrix.set_macro(1, 0)
   check(modmatrix.get().macros == nil, "macros: set to what a route has made of it")
   modmatrix.set(hold)

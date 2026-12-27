@@ -17,7 +17,8 @@
 -- The edge is the middle of its fade: with a width of 12 a range up to note 59
 -- goes from full at 53.5 to nothing at 65.5, and a range from note 60 the other
 -- way. So two TGs split at a key cross over there, and with equal_power are
--- together as loud as either alone. Width 0: all or nothing.
+-- together as loud as either alone. Width 0: all or nothing. (The curve "s-curve" is not
+-- response.lua's shape of that name: files have both.)
 --
 -- What a TG makes of them is synth.lua's (synth.layer_gain has a script's own).
 

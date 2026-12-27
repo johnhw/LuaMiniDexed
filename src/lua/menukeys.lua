@@ -199,7 +199,6 @@ end
 function M.nudge(n, fine)
   local _, editing = menu.current()
   if not editing then return nil, "menukeys: no value is edited" end
-  if fine then menu.settle() end
   local r = menu.value(shown)
   if fine and r and r.value ~= nil and not r.p.next and (r.p.step or 1) > 1 then
     return menu.set_value(r.value + n)
@@ -230,8 +229,6 @@ local function field_key(code, mods)
   if code == Esc then
     close()
   elseif code == Enter or code == KeypadEnter then
-    menu.settle()                       -- ("+5": from the setting)
-    r = menu.value(shown)
     local v, err = M.parse(ed.text, r.value)
     if v and (v < r.p.min or v > r.p.max) then v, err = nil, "out of range" end
     if v then v, err = menu.set_value(v) end
@@ -447,7 +444,6 @@ local function enter(pad)
   if not it then return event("back") end
   if not (r and r.value ~= nil) then return event("select") end
   if not open() then return true end
-  menu.settle()
   r = menu.value(shown)
   local kind = r and r.value ~= nil and r.kind
   if kind == "number" and not pad then

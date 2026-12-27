@@ -18,7 +18,8 @@
 --   fx.effects, fx.find(e, p)          the effects: { name, section, params,
 --                                      by = { [name] = param } }; a param:
 --                                      { name, min, max, default, step, unit,
---                                      choices, log, switch }
+--                                      choices, log, switch }, and a row of
+--                                      kinds.lua's: { name, kind, default as a file has it }
 --   fx.label(name)                     a name as the menus show it
 --                                      ("high_damp": "High damp"; M.Labels)
 --   fx.text(param, v)                  a value as the menus show it
@@ -35,9 +36,10 @@
 --   fx.configure(cfg)       the settings, applied
 --   fx.apply(over)          the settings with a performance's overrides
 --   fx.overrides()          what differs from the settings
---   fx.saved()              the same for a save: with what the performance's file
---                           had that is not understood (kept.lua), unless it was
---                           set since
+--   fx.saved()              what a save writes: what differs from the settings or from the
+--                           built-in defaults (so it sounds the same on a Pi with other
+--                           settings), with what the performance's file had that is not
+--                           understood (kept.lua), unless it was set since
 --   fx.watch()              looks every M.WatchMs for an effect the audio core
 --                           had to clear, and says so
 --
@@ -59,6 +61,7 @@
 local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
+local kinds = require "kinds"
 local util = require "util"
 local keep = require "kept"
 local synth = require "synth"
@@ -122,6 +125,8 @@ do
         param.switch = param.choices[1] == "off" and param.choices[2] == "on"
             and #param.choices == 2
       end
+      param[1], param[2] = param.name, param.switch and "bool" or param.choices and "choice" or "real"
+      param[3] = kinds.from_number(param, param.default)
       effect.params[#effect.params + 1] = param
       effect.by[param.name] = param
       p = p + 1
@@ -149,28 +154,12 @@ function M.find(e, p)
   return effect, effect and effect.by[p]
 end
 
--- A value given for param as its number (nil: not one)
+-- A value given for param, a file's or its number, as its number (nil: not one)
 function M.to_number(param, v)
-  if param.choices then
-    if type(v) == "boolean" and param.switch then return v and 1 or 0 end
-    if type(v) == "string" then
-      for i, c in ipairs(param.choices) do
-        if c == v:lower() then return i - 1 end
-      end
-      return nil
-    end
-  end
-  if type(v) ~= "number" or v ~= v then return nil end
-  v = math.max(param.min, math.min(param.max, v))
-  if param.choices then v = math.floor(v + 0.5) end
-  return v
-end
-
--- A value as a file has it
-function M.to_file(param, v)
-  if param.switch then return v >= 0.5 end
-  if param.choices then return param.choices[v + 1] end
-  return v
+  if type(v) == "string" and param.switch then v = ({ off = false, on = true })[v:lower()] end
+  v = kinds.taken(param, v)
+  if v == nil then return nil end
+  return kinds.to_number(param, v)
 end
 
 local function near(a, b)               -- (floats: equal to a part in 10^9)
@@ -186,7 +175,7 @@ end
 function M.value(e, p)
   local _, param = M.find(e, p)
   if not param then return nil end
-  return M.to_file(param, values[e][p])
+  return kinds.from_number(param, values[e][p])
 end
 
 -- Set and applied, unless it is the value already (force: applied anyway)
@@ -206,23 +195,13 @@ end
 
 function M.set_unit(e, p, x)
   local _, param = M.find(e, p)
-  if not param then return nil, ("%s.%s: not an effect's parameter"):format(tostring(e), tostring(p)) end
-  if param.log and param.min > 0 then
-    return M.set(e, p, param.min * (param.max / param.min) ^ x)
-  end
-  return M.set(e, p, param.min + x * (param.max - param.min))
+  return M.set(e, p, param and kinds.from_unit(param, x))
 end
 
 -- A parameter's value as set_unit takes it (0..1), or nil
 function M.get_unit(e, p)
   local _, param = M.find(e, p)
-  if not param then return nil end
-  local v = values[e][p]
-  if param.max <= param.min then return 0 end
-  if param.log and param.min > 0 then
-    return math.log(v / param.min) / math.log(param.max / param.min)
-  end
-  return (v - param.min) / (param.max - param.min)
+  return param and kinds.to_unit(param, M.value(e, p))
 end
 
 -- The table at path ("reverb.dattorro") of t, or nil
@@ -300,38 +279,36 @@ function M.apply(over)
   return bad
 end
 
--- What differs from the settings: { reverb = { size = 0.8, dattorro = {...} }, ... },
--- or nil if nothing does
-function M.overrides()
-  local out
+-- The parameters' values as a file has them, those for which fn(value, param, the settings'
+-- value) is true: { reverb = { size = 0.8, dattorro = {...} }, ... }
+local function values_that(fn)
+  local out = {}
   for _, effect in ipairs(M.effects) do
     for _, param in ipairs(effect.params) do
       local v = values[effect.name][param.name]
-      if not near(v, settings[effect.name][param.name]) then
-        out = out or {}
-        util.put(out, effect.section .. "." .. param.name, M.to_file(param, v))
+      if fn(v, param, settings[effect.name][param.name]) then
+        util.put(out, effect.section .. "." .. param.name, kinds.from_number(param, v))
       end
     end
   end
   return out
 end
 
--- What a performance saves of them: these, and what its file had that is not understood
-function M.saved()
-  local out = M.overrides() or {}
-  keep.merge(kept, out)
+-- What differs from the settings, or nil if nothing does
+function M.overrides()
+  local out = values_that(function(v, _, setting) return not near(v, setting) end)
   return next(out) ~= nil and out or nil
 end
 
--- Every parameter's value, and what is not understood: for a file that is to sound the same
--- where the settings are others (the patch editor's)
-function M.whole()
-  local out = {}
-  for _, effect in ipairs(M.effects) do
-    for _, param in ipairs(effect.params) do
-      util.put(out, effect.section .. "." .. param.name, M.to_file(param, values[effect.name][param.name]))
-    end
-  end
+-- The performance's own: these, and what its file had that is not understood
+local function own()
+  local out = M.overrides() or {}
+  keep.merge(kept, out)
+  return out
+end
+
+-- out with the performance's own over it
+local function with_own(out)
   local function over(t, from)
     for k, v in pairs(from) do
       if type(t[k]) == "table" then
@@ -341,8 +318,21 @@ function M.whole()
       end
     end
   end
-  over(out, M.saved() or {})
+  over(out, own())
   return out
+end
+
+-- What a performance saves of them. (What is at a setting that is not the built-in default is
+-- written too: another Pi's setting is another)
+function M.saved()
+  local out = with_own(values_that(function(v, param) return not near(v, param.default) end))
+  return next(out) ~= nil and out or nil
+end
+
+-- Every parameter's value, and what is not understood: for a program that has not the
+-- settings (the patch editor's file)
+function M.whole()
+  return with_own(values_that(function() return true end))
 end
 
 -- The settings' value of a parameter
@@ -430,7 +420,8 @@ end
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
 on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor" }, function(cfg)
-  local over = M.saved()        -- the performance's own values stay
+  local over = own()            -- the performance's own values stay (not what a save writes:
+                                -- a value that is the setting's is to follow it)
   M.configure(cfg)
   M.apply(over)
 end)

@@ -70,8 +70,6 @@
 --                            with .item; nil in a list, or a screen that
 --                            edits no value (Store, the performances)
 --                            (r: a table to fill and return, not a new one)
---   menu.settle()            that value read next is its setting, not what a route
---                            makes of it now (modmatrix.lua): before a step from it
 --   menu.set_value(v)        sets that value to v (held to its range, whole
 --                            if its step is), through its own setter, as
 --                            one step to undo: true, or nil and why
@@ -341,7 +339,7 @@ end
 --   a value's: after, and apply its own setter (note_value), or
 --   a whole state's: kind, and capture = fn() -> the state now; a move
 --     applies before and keeps what it replaced (note_whole): TGs' voices
---     (a program, a bank, Randomize: voice_states), All TGs' values, or a
+--     (a program, a bank, Randomize: voices_undo), All TGs' values, or a
 --     performance loaded (a checkpoint, taken by the load's job as it begins:
 --     load_step).
 -- Steps of one kind on one item less than M.UndoRun apart are one. A
@@ -479,31 +477,14 @@ local function note(undo, before, set, at)
   return note_whole(kind, capture, apply, at)
 end
 
--- A TG's voice, as the menus set it: its synth (and that one's own settings of the TG), its
--- bank and program, then the voice itself (edits and all); and what its file had that is not
--- understood (synth.kept: a change of synth ends some of it)
-local function voice_state(tg)
-  local own, schema = {}, perffile.schemas[cores.of(tg)]
-  for path in pairs(schema.mine) do own[path] = S.get(tg, path) end
-  own.bank, own.voice = nil, nil
-  return { tg = tg, synth = S.synth(tg), own = own, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"),
-           copy = S.voice_copy(tg), kept = util.copy((S.kept(tg))) }
-end
-local function set_voice_state(v)
-  local tg = v.tg
-  if S.synth(tg) ~= v.synth then
-    local ok, why = S.play_synth(tg, v.synth)
-    if not ok then return refused(why) end
-    for path, x in pairs(v.own) do S.set(tg, path, x) end
-  end
-  S.set(tg, "bank", v.bank)
-  S.set(tg, "voice", v.voice)
-  S.voice_paste(tg, v.copy)
-  S.keep(tg, util.copy(v.kept), select(2, S.kept(tg)))
+-- A TG's sound put back (synth.sound)
+local function set_sound(tg, x)
+  local ok, why = S.set_sound(tg, x)
+  if not ok then return refused(why) end
   midi.send_program(tg)
 end
-local function set_voice_states(list)
-  for _, v in ipairs(list) do set_voice_state(v) end
+local function set_sounds(list)
+  for _, x in ipairs(list) do set_sound(x[1], x[2]) end
   flush()
 end
 
@@ -513,9 +494,9 @@ local function voices_undo(first, last)
   last = last or first
   return ("voices %d-%d"):format(first, last), function()
     local list = {}
-    for tg = first, last do list[#list + 1] = voice_state(tg) end
+    for tg = first, last do list[#list + 1] = { tg, S.sound(tg) } end
     return list
-  end, set_voice_states
+  end, set_sounds
 end
 
 -- A performance loaded is undone with a checkpoint, and where the performance was (Save goes
@@ -646,9 +627,6 @@ end
 local now_record = {}
 local function show_value(event, V)
   local it, up, tg = shown_where()
-  if event == StepDown or event == StepUp then
-    S.settle(tg)                        -- (a step from the setting, not as a route moves it)
-  end
   local r = V.get(now_record, it, up, tg)
   if not r then                         -- (a path that is no target)
     if Redraw[event] then screen(parent_name(), it.name, "?", false, false) end
@@ -697,7 +675,6 @@ local function undo_all(t, first, last)
   local function capture()
     local values = {}
     for tg = first, last or s.tgs do
-      S.settle(tg, t.name)              -- (a route's: its setting)
       values[tg] = { t.get(tg), other and S.get(tg, other) }
     end
     return values
@@ -1517,7 +1494,7 @@ do
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
     show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
-    next_valid = next_valid, redraw = redraw, is_redraw = function(event) return Redraw[event] end, voice_state = voice_state, set_voice_state = set_voice_state,
+    next_valid = next_valid, redraw = redraw, is_redraw = function(event) return Redraw[event] end, set_sound = set_sound,
     menu = M,
   }
   for _, name in ipairs { "menu.library", "menu.text", "menu.notes", "menu.unison", "menu.take" } do
@@ -2275,19 +2252,12 @@ function M.shown_text()
   return l[1], l[2], l[3]
 end
 
--- The value whose screen is shown, as its setting is, not as a route has moved it: before it is
--- read to be stepped, compared or changed
-function M.settle()
-  if not s.current then S.settle(this_tg()) end
-end
-
 local set_record = {}
 function M.set_value(v)
   if type(v) ~= "number" or v ~= v then
     return nil, ("menu: %s is not a number"):format(tostring(v))
   end
   M.dismiss()                   -- (as a key ends it)
-  M.settle()
   local r = M.value(set_record)
   if not r then return nil, "menu: no value is shown" end
   local it, p = r.item, r.p
@@ -2339,7 +2309,6 @@ function M.put(path, v)
   end
   if not D.range_of(t) then return t.set(tg, v) end     -- (a text: the devices it hears)
   local e = bind(path)
-  S.settle(tg, name)
   local u = note(e.undo, D.to_number(e.p, t.get(tg)), e.set, path)
   local ok
   ok, why = t.set(tg, v)

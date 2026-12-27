@@ -30,9 +30,9 @@ function M.run(log)
 
   -- What the engine has of TG 1's voice against what Lua has: the first place that differs
   local engine, ext, op_ext = ffi.new("uint8_t[?]", voices.VoiceSize), ffi.new("uint8_t[?]", AllExt), ffi.new("uint8_t[?]", ExtSize)
-  local function differs()
+  local function differs(mine, mine_ext)
     N.md_tg_voice_get(1, engine)
-    local mine, mine_ext = S.voice_bytes(1), (S.voice_ext(1))
+    mine, mine_ext = mine or S.voice_bytes(1), mine_ext or (S.voice_ext(1))
     for i = 0, voices.VoiceSize - 1 do
       if engine[i] ~= mine[i] then return ("byte %d: %d, the engine %d"):format(i, mine[i], engine[i]) end
     end
@@ -133,8 +133,49 @@ function M.run(log)
     if d then bad = ("step %d, %s: %s"):format(i, step[1], d) break end
     if i % 50 == 0 then N.md_watchdog_kick() end
   end
-  S.silence(1)
   check(not bad, "whatever is done to a voice: the engine has the same", bad)
+
+  -- The same with parameters moved for now, as the matrix moves them (synth.voice_move): the engine
+  -- has the voice with those in it, and Lua's voice has them not
+  local by_name = { waves = true }
+  local function as_heard()
+    local v = dx7.of_bytes(S.voice_bytes(1), (S.voice_ext(1)), true)
+    v.bytes[voices.OpsOn] = S.get(1, "ops_on")
+    for _, p in ipairs(params) do
+      local x = S.voice_applied(1, p.path)
+      if not by_name[p.row.list] and x ~= S.voice_number(1, p.path) then
+        if p.row[2] == "choice" then x = p.row.choices[x + 1] elseif p.row[2] == "bool" then x = x == 1 end
+        dx7.set(v, p.path, x)
+      end
+    end
+    v.bytes[voices.OpsOn] = 0
+    return v.bytes, v.ext
+  end
+  local movable = {}
+  local own = { mode = true, coarse = true, fine = true }       -- (on the TX81Z's frequencies the nearest to those: not heard)
+  for _, p in ipairs(params) do
+    if not by_name[p.row.list] and not own[p.row[1]] then movable[#movable + 1] = p end
+  end
+  local function move(p)
+    local t = targets.find("voice." .. p.path)
+    local get = t.get(1)
+    t.move(1, r(0, 2) > 0 and r(t.min, t.max) or nil)
+    if t.get(1) ~= get then bad = bad or p.path .. ": a move in the setting" end
+  end
+  bad = nil
+  for i = 1, 1500 do
+    for _ = 1, r(0, 2) do move(movable[r(1, #movable)]) end
+    local step = steps[r(1, #steps)]
+    step[2]()
+    local d = differs(as_heard())
+    if d then bad = ("step %d, %s: %s"):format(i, step[1], d) end
+    if bad then break end
+    if i % 50 == 0 then N.md_watchdog_kick() end
+  end
+  check(not bad, "and with some of it moved for now", bad)
+  for _, p in ipairs(movable) do targets.find("voice." .. p.path).move(1, nil) end
+  check(not differs(), "and no more moved", differs())
+  S.silence(1)
 
   -- A copy put back is the same, all of it
   S.voice_load(1, junk, junk_ext)

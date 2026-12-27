@@ -27,7 +27,7 @@ function M.run(log)
   local check = require("tests.check").new(log)
 
   local volume, cutoff, mono = S.get(1, "volume"), S.get(1, "cutoff"), S.get(1, "mono")
-  local delay, bank = S.tg_state(1).delay, S.get(1, "bank")
+  local delay, bank = S.get(1, "delay_ms"), S.get(1, "bank")
 
   -- The hook: each write of the display, with its lines
   local lines = {}
@@ -94,7 +94,7 @@ function M.run(log)
   -- The delay: in ms (its steps are hundredths)
   menu.go("/TG1/Delay")
   check("delay set in ms", menu.set_value(2.5), true)
-  check("delay: the TG's", S.tg_state(1).delay, 2.5)
+  check("delay: the TG's", S.get(1, "delay_ms"), 2.5)
   check("delay: its value", menu.value().value, 2.5)
   check("delay: its text", menu.value().text, "2.5 ms")
 

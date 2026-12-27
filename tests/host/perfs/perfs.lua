@@ -176,7 +176,7 @@ elseif part == "small" then
     local text = perf.export_text(nil, function()
       later = later + 7000
       modmatrix.run(tonumber(world.native.md_clock_us()) + later)
-      moved[S.tg_state(4).note_shift] = true
+      moved[S.applied(4, "note_shift")] = true
     end)
     local t = require("perfjson").read(text, "performance")
     if t.tg[4].note_shift ~= 3 or t.effects.delay.sync_left ~= "1/8" then
@@ -326,6 +326,9 @@ else
       for _, k in ipairs(list) do
         if k[1] == "bank" then listed = k[2]
         elseif k[1] == "first" then at = listed .. ":first"
+        elseif k[1] == "select" and type(k[2]) == "table" then       -- (as it waits)
+          listed = k[2].bank or listed
+          at = listed .. ":" .. (k[2].id or "first")
         elseif k[1] == "select" then at = listed .. ":" .. k[2]
         else saves[#saves + 1] = at end
       end

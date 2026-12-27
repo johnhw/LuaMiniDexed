@@ -964,7 +964,8 @@ print(synth.set(2, "channel", 17))        -- nil   channel: 17 is not a value of
 ### Play one TG
 
 `midi.note_on` plays the TGs on a channel. `synth.note_on` plays one TG, whatever its
-channel, for a script that shares the notes out itself (a round robin, a voice allocator):
+channel, for a script that shares the notes out itself (a round robin, a voice allocator). The TG's
+note limits, their fade, its note filter and its shift hold for these notes too:
 
 ```lua
 synth.note_on(3, 60, 100)                 -- TG 3 alone; its channel may be "off"
@@ -1284,7 +1285,6 @@ sets them through the menus, so the display, the encoder and the view stay in st
 |---|---|
 | `menu.value_at(i [, r])` | item `i` of the list shown: its record (below), or nil (a submenu, a command). While its own screen asks something, the question as text (`"Delete Main? No"`) |
 | `menu.value([r])` | while a value's screen is shown: its record, with `item` added; nil in a list, or on a screen that edits no value (Store, the performances) |
-| `menu.settle()` | the value shown reads as its setting next, not as a route moves it: before a step from it |
 | `menu.set_value(v)` | sets the value shown to `v` (held to its range, whole if its step is) through its own setter, as one step to undo, and redraws: `true`, or nil and why (no value shown, or one not set by number: a voice chosen by name) |
 | `menukeys.nudge(n [, fine])` | the value shown `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8): `true`, or nil and why |
 | `menukeys.set_default()` | the value shown back to its default, if it has one (TG settings, effects, `value_item`'s `default`): `true`, or nil and why |

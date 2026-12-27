@@ -10,7 +10,7 @@
 --   "linear"         as it comes (also nil)
 --   "soft"           more at the low end
 --   "hard"           more at the high end
---   "s-curve"        gentle at both ends, steep in the middle
+--   "s-curve"        gentle at both ends, steep in the middle (another than layers.lua's of that name)
 --   (any name added with response.define)
 --   { { x, y }, ..., interp = "linear" }
 --                    through the points (x ascending, 0-127; y 0-127):
@@ -26,9 +26,9 @@
 --   response.define("gentle", { { 0, 10 }, { 64, 80 }, { 127, 127 } }, "cubic")
 --
 --   response.set(tg, source, value)  source: one of M.Sources; nil, err
---                                    if value is not a response
---   response.get(tg, source)         the value ("linear" if none; a table
---                                    is a copy)
+--                                    if value is not a response. The TG's setting
+--                                    "response.SOURCE" (synth.set)
+--   response.get(tg, source)         the value (a table is a copy)
 --   response.table(value)            the 128 values (0-based), or nil
 --                                    for linear, or nil, err
 
@@ -38,6 +38,7 @@ local curves = require "curves"
 local util = require "util"
 local hooks = require "hooks"
 local perffile = require "perffile"
+-- Synth is required where used, as it requires this module.
 
 local M = {}
 
@@ -151,7 +152,7 @@ function M.table(v)
 end
 
 -- A copy of a response table (the caller may change theirs)
-local function copy(v)
+function M.copy(v)
   if type(v) ~= "table" then return v end
   local c = { interp = v.interp, power = v.power }
   for i, p in ipairs(v) do c[i] = { p[1], p[2] } end
@@ -161,15 +162,11 @@ end
 -- [tg] = the 128 velocities (lua/midi.lua), or nil: as played
 M.velocity = {}
 
-local values = {}       -- [tg][source] = the value, if not linear
 local buf = ffi.new("uint8_t[128]")
 
--- True, or nil and why
-function M.set(tg, source, value)
+-- The value given to the engine, or to midi.lua: synth.lua's, which keeps it. True, or nil and why
+function M.apply(tg, source, value)
   if type(tg) ~= "number" or tg < 1 or tg > native.md_tg_max() then return nil, ("TG%s: not a TG"):format(tostring(tg)) end
-  if source ~= "velocity" and not Engine[source] then
-    return nil, ("%s: not a response source"):format(tostring(source))
-  end
   local t, err = M.table(value)
   if err then return nil, err end
   if source == "velocity" then
@@ -185,13 +182,18 @@ function M.set(tg, source, value)
       native.md_tg_response(tg, Engine[source], nil)
     end
   end
-  values[tg] = values[tg] or {}
-  values[tg][source] = t and copy(value) or nil
   return true
 end
 
-function M.get(tg, source)
-  return copy(values[tg] and values[tg][source]) or "linear"
+function M.set(tg, source, value)
+  if source ~= "velocity" and not Engine[source] then
+    return nil, ("%s: not a response source"):format(tostring(source))
+  end
+  local _, err = M.table(value)
+  if err then return nil, err end
+  return require("synth").set(tg, "response." .. source, value or "linear")
 end
+
+function M.get(tg, source) return require("synth").get(tg, "response." .. source) end
 
 return M

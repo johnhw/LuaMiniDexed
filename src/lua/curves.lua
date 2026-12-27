@@ -37,7 +37,7 @@
 -- modulation route can move several). A setting whose steps are whole
 -- (portamento.time) moves in them. A parameter of a voice too, of a synth
 -- that describes them (not the DX7's: synthcore.lua). Other targets (a DX7 voice's parameter, a
--- switch, a choice, delay_ms) have no audio-rate form: a curve cannot move
+-- switch, a choice, note_shift) have no audio-rate form: a curve cannot move
 -- them (a modulation route can: modmatrix.lua).
 --
 -- The curve runs once per audio buffer (a few ms); levels are smoothed

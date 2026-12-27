@@ -275,7 +275,6 @@ function M.set(path, value, step)
   local function set_one(tg)
     local v, ok, err = value, nil, nil
     if step then
-      synth.settle(tg or nil, t.name)   -- (from the setting, not as a route moves it)
       local now = t.get and t.get(tg)
       v = type(now) == "number" and now + step or nil
     end
@@ -301,8 +300,7 @@ end
 
 local function select_bank(n)
   if n and performance.bank_valid(n) then
-    performance.bank_select(n)
-    performance.first()
+    performance.select(nil, nil, nil, n)
   else
     warn(("perf_bank: %s is not a performance bank"):format(tostring(n)))
   end

@@ -203,7 +203,7 @@ function M.run(log)
   local real = { targets.find, targets.at }
   local became = {}
   local function variant(max, value)
-    return { name = "depth", per_tg = true, min = 0, max = max, get = function() return value end,
+    return { name = "depth", per_tg = true, row = { "depth", "real", 0, min = 0, max = max }, min = 0, max = max, get = function() return value end,
              set = function(tg, v) became[tg] = v return true end }
   end
   local first, second = variant(10, 4), variant(200, 50)

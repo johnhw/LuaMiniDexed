@@ -11,7 +11,25 @@
 --   kinds.expect(row)          what the values may be, for a warning
 --                              (nil for a kind not here)
 --
+-- And the one place where a value becomes a number and back. An effect's parameters (fx.lua) and a
+-- voice's (synthcore.lua) are rows too; log = true: its steps are ratios; a string that is a
+-- name of a list has names() (the list), place(v) (its number) and named(n).
+--
+--   kinds.to_number(row, v)    a value, as a file has it, as the number that the menus, the engine and
+--                              a route have: a switch 0 or 1, a choice or a name its place from
+--                              0, a channel its place in channels.All (1-18); any other as it is
+--   kinds.from_number(row, n)  the other way; the nearest, if it goes in whole steps. What is
+--                              no number is given back: it is a value already
+--   kinds.taken(row, v)        a value given in either form, checked and held to the row's range,
+--                              as a file has it; nil: it is none
+--   kinds.from_unit(row, x [, of])   the value a part x of the row's range is, x from 0 to 1. With
+--                              of, x is one of the steps 0 to of: a CC's, with 127. Each choice has as much
+--                              of it as any other. nil: it has no range (M.ranged(row) says so)
+--   kinds.to_unit(row, v [, of])     the other way: of a choice the middle of its part
+--
 -- config.lua and perffile.lua add their own kinds to these.
+
+local channels = require "channels"
 
 local M = {}
 
@@ -52,6 +70,10 @@ M.check = {
   bool = function(v) if type(v) == "boolean" then return v end end,
   string = function(v, s)
     if type(v) ~= "string" then return nil end
+    if s.names then             -- only these
+      for _, name in ipairs(s.names()) do if name == v then return v end end
+      return nil
+    end
     if s.max_length and #v > s.max_length then return v:sub(1, s.max_length), true end
     return v
   end,
@@ -90,6 +112,71 @@ function M.expect(s)
   elseif kind == "string" then
     return s.max_length and ("a string of %d characters at most"):format(s.max_length) or "a string"
   end
+end
+
+---------------------------------------------------------------------------
+-- A value and its number
+
+local channel_number = {}
+for i, ch in ipairs(channels.All) do channel_number[ch] = i end
+
+function M.to_number(s, v)
+  local kind = s[2]
+  if kind == "bool" then return v and 1 or 0 end
+  if kind == "channel" then return channel_number[v] or #channels.All end
+  if s.place then return s.place(v) end
+  if kind ~= "choice" then return v end
+  for i, c in ipairs(s.choices) do if c == v then return i - 1 end end
+  return 0
+end
+
+function M.from_number(s, n)
+  if type(n) ~= "number" then return n end
+  local kind = s[2]
+  if kind == "bool" then return n >= 0.5 end
+  if kind == "real" then return n end
+  n = math.floor(n + 0.5)
+  if kind == "choice" then return s.choices[n + 1] end
+  if kind == "channel" then return channels.All[n] or channels.Disabled end
+  if s.named then return s.named(n) end
+  return n
+end
+
+function M.taken(s, v)
+  return (M.check[s[2]](M.from_number(s, v), s))
+end
+
+-- What a row's value is one of; nil: a number
+local function list_of(s)
+  if s[2] == "channel" then return channels.All end
+  return s.choices or s.names and s.names()
+end
+
+function M.ranged(s) return s[2] == "bool" or list_of(s) ~= nil or s.min ~= nil and s.max ~= nil end
+
+function M.from_unit(s, x, of)
+  local kind = s[2]
+  if kind == "bool" then return x >= (of and of + 1 or 1) / 2 end
+  local list = list_of(s)
+  if list then return list[math.min(math.floor(x * #list / (of and of + 1 or 1)), #list - 1) + 1] end
+  local min, max = s.min, s.max
+  if not min or not max then return nil end
+  of = of or 1
+  local v = s.log and min > 0 and min * (max / min) ^ (x / of) or min + x * (max - min) / of
+  return kind ~= "real" and math.floor(v + 0.5) or v
+end
+
+function M.to_unit(s, v, of)
+  if s[2] == "bool" then return v and of or v and 1 or 0 end
+  local list = list_of(s)
+  if list then
+    local place = M.to_number(s, v) - (s[2] == "channel" and 1 or 0)
+    return (place + 0.5) * (of and of + 1 or 1) / #list
+  end
+  local min, max = s.min, s.max
+  if type(v) ~= "number" or not min or not max or max <= min then return nil end
+  if s.log and min > 0 then return math.log(v / min) / math.log(max / min) * (of or 1) end
+  return (v - min) * (of or 1) / (max - min)
 end
 
 return M

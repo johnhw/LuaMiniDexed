@@ -6,7 +6,7 @@
 -- order asked, each in steps (one TG, one directory scan, one piece of a file),
 -- so that MIDI is handled between them. A newer request takes the place of one just
 -- before it that it makes needless, which is then not done:
---   a load (select, first)  takes that of the loads and all but the last bank select
+--   a load (select)         takes that of the loads and all but the last bank select
 --                           before it, back to anything else that was asked for;
 --   a bank select, a peek   one of its kind; so do a save and a reload like the one before,
 --                           and an apply_table (all of a performance either way).
@@ -20,12 +20,13 @@
 -- loaded (mended, then performance.reload) or is gone. Save as Default puts such a
 -- performance.lua aside first (performance.lua.bad).
 --
---   performance.select(id [, done [, before]])   load performance id of the bank listed. before():
+--   performance.select(id [, done [, before [, bank]]])   load performance id (nil: the first) of a
+--                                bank (nil: of the one asked for last, else the one listed). before():
 --                                run as its turn comes, while all is still as it was (it may
 --                                yield): what an undo of the load needs is taken there
---                                (where() and capture()). first and apply_table take one too
---   performance.bank_select(b [, done])  list bank b (from 1); performance.first([done]):
---                                and then load its first performance
+--                                (where() and capture()). apply_table takes one too
+--   performance.bank_select(b [, done])  list bank b (from 1), with no load; performance.first([done [,
+--                                before]]): and then load its first performance
 --   performance.reload([done])          load the current one's file again, as saved last
 --   performance.save_as(default [, done])   save to the current performance's
 --                                file, or as the default performance
@@ -95,8 +96,8 @@ local config = require "config"
 local fx = require "fx"
 local channels = require "channels"
 local log = util.logger("performance")
--- Midi and modmatrix are required where used, as they require this module;
--- perfjson too, as the boot does not load it.
+-- Midi is required where used, as it requires this module; modmatrix, for its hooks are to come
+-- after the others'; perfjson, as the boot does not load it.
 local M = {}
 
 local Omni, Disabled = channels.Omni, channels.Disabled
@@ -159,7 +160,7 @@ end
 
 function M.wanted()
   local asked = jobs.asked("select")
-  return asked and asked.arg or st.now.id
+  return asked and asked.arg.id or st.now.id
 end
 
 function M.where()
@@ -240,13 +241,13 @@ local Do                        -- [kind] = fn(arg): what each does (below)
 
 -- The kinds that put a performance, or part of one, into the synthesizer (delete: the
 -- bank's first one)
-local Loads = { apply = true, reload = true, first = true, select = true, delete = true, take = true, put_tgs = true }
+local Loads = { apply = true, reload = true, select = true, delete = true, take = true, put_tgs = true }
 
 -- What a request takes the place of (see the top): the places in jobs.waiting, last first
 local Same = { bank = "any", peek = "any", apply = "any", save = "alike", reload = "alike", list = "alike" }
 local function replaced(kind, arg)
   local list, out = jobs.waiting, {}
-  if kind ~= "select" and kind ~= "first" then
+  if kind ~= "select" then
     local top = list[#list]
     if top and top.kind == kind and (Same[kind] == "any" or Same[kind] and top.arg == arg) then out[1] = #list end
     return out
@@ -256,7 +257,7 @@ local function replaced(kind, arg)
     local k = list[i].kind
     if k == "bank" and not bank then
       bank = true
-    elseif k == "bank" or k == "select" or k == "first" then
+    elseif k == "bank" or k == "select" then
       out[#out + 1] = i
     else
       break
@@ -287,10 +288,10 @@ local function request(kind, arg, done, before, first)
   return true
 end
 
-function M.select(id, done, before)
-  strace("perf_set id=%u", id)
-  request("select", id, done, before)
-  return true
+function M.select(id, done, before, bank)
+  if id then strace("perf_set id=%u", id) end
+  local asked = jobs.asked("bank")
+  return request("select", { id = id, bank = bank or asked and asked.arg }, done, before)
 end
 
 function M.bank_select(b, done)
@@ -311,8 +312,7 @@ end
 -- and why (none is asked for)
 function M.first(done, before)
   if not jobs.asked("bank") then return nil, "no bank asked for" end
-  request("first", true, done, before)
-  return true
+  return M.select(nil, done, before)
 end
 
 -- Saves the performance: to its file, or as the default performance.
@@ -368,8 +368,12 @@ end
 
 -- The bank last chosen: the one listed, once it is
 function M.chosen_bank()
-  local asked = jobs.asked("bank")
-  return asked and asked.arg or st.bank
+  for i = #jobs.waiting, 1, -1 do
+    local job = jobs.waiting[i]
+    local bank = job.kind == "bank" and job.arg or job.kind == "select" and job.arg.bank
+    if bank then return bank end
+  end
+  return st.bank
 end
 
 function M.bank_msb(v)
@@ -611,8 +615,8 @@ local function on_another(tg, now)
     elseif e.path[1] ~= "synth" then kept[#kept + 1] = util.copy(e) end
   end
   local other = cores.of_file(tg)
-  if other.json_tg then
-    other.json_tg(sound)
+  if other.own_table then
+    other.own_table(sound)
     for name, t in pairs(sound.core or {}) do core[name] = t end
   else
     core["."] = sound                   -- (the DX7's: beside the host's)
@@ -632,7 +636,7 @@ end
 -- performance before, so that a file always sounds the same)
 local function apply_tg(t, tg)
   local playing = t <= native.md_tg_count()
-  local s, others = S.tg_state(t), nil
+  local others
   -- (the synth first: what the rest are is its)
   if playing then
     local ok, why = S.load_synth(t, tg.synth)
@@ -641,25 +645,20 @@ local function apply_tg(t, tg)
       tg = on_another(tg, cores.of(t))
     end
   end
-  for _, b in ipairs(S.bindings(t)) do
-    local values = {}
-    for i, path in ipairs(b) do values[i] = perf.lookup(tg, path) end
-    -- (one that fails is said, and does not stop the rest: half a performance)
-    local _, _, why = fault.call("performance: " .. b[1], b.set, t, unpack(values, 1, #b))
-    if why and playing then
-      if b[1] == "bank" then
-        S.bank_select(t, 1)
-        why = why .. ": bank 1 is used"
-      end
-      fault.warn("performance", ("TG%d: %s"):format(t, why))
+  S.set_all(t, tg, playing and function(path, why)
+    if path == "bank" then
+      S.bank_select(t, 1)
+      why = why .. ": bank 1 is used"
     end
-    if playing and not cores.of(t).VoiceKeys[b[1]] then       -- (what the synthesizer has now)
-      local got = { b.get(t, s) }
-      for i, path in ipairs(b) do
-        if got[i] ~= values[i] and not util.same(got[i], values[i]) then
-          others = others or {}
-          others[#others + 1] = { path, values[i], got[i] }
-        end
+    fault.warn("performance", ("TG%d: %s"):format(t, why))
+  end)
+  for _, row in ipairs(perf.schemas[cores.of(t)]) do
+    local path = row[1]
+    if playing and not cores.of(t).VoiceKeys[path] then       -- (what the synthesizer has now)
+      local want, got = perf.lookup(tg, path), S.get(t, path)
+      if got ~= want and not util.same(got, want) then
+        others = others or {}
+        others[#others + 1] = { path, want, got }
       end
     end
   end
@@ -668,15 +667,8 @@ end
 
 -- A TG's settings from the synthesizer, in perf.parse's form
 local function gather_tg(t)
-  -- (its settings, not the modulated values: again for each, as the matrix runs on between
-  -- the steps of an export)
-  require("modmatrix").settle(t)
-  local s = S.tg_state(t)
   local tg = {}
-  for _, b in ipairs(S.bindings(t)) do
-    local values = { b.get(t, s) }
-    for i, path in ipairs(b) do perf.put(tg, path, values[i]) end
-  end
+  for _, row in ipairs(perf.schemas[cores.of(t)]) do perf.put(tg, row[1], S.get(t, row[1])) end
   tg.kept, tg.voice_kept = S.kept(t)
   return tg
 end
@@ -822,7 +814,6 @@ local function gather(step)
     p.tg[t] = last_load[1].tg[t] or {}
   end
   count = #p.tg
-  require("modmatrix").settle()         -- (the effects' settings: the matrix ran on since the first TG)
   for _, section in ipairs(M.Sections) do p[section[1]] = section.gather() end
   p.kept = root_kept
   return p, scriptdata.gather(p), count
@@ -841,7 +832,8 @@ end
 -- table for each TG would hold up the main loop): to keep, change,
 -- serialize or apply
 function M.capture(step)
-  return assert(perf.run(M.text(step)))
+  local p, extra, count = gather(step)
+  return util.copy(perf.table(p, count, extra, "hex", step))
 end
 
 M.write_file = jobs.write_file
@@ -1155,9 +1147,29 @@ local function first_valid()
   end
 end
 
--- A file that does not load leaves the one loaded before as the current
+local function do_bank(id)
+  if not bank_valid(id) then
+    local why = ("no bank %d"):format(id)
+    log.warn("%s", why)
+    return nil, why, true
+  end
+  set_bank(id)
+  S.parameter_changed()                 -- (the menus show it)
+  return true
+end
+
+-- arg: M.select's. A file that does not load leaves the one loaded before as the current
 -- one (Save writes there, not over the file that failed)
-local function do_select(id)    -- (a select asked meanwhile is done after)
+local function do_select(arg)   -- (a select asked meanwhile is done after)
+  if arg.bank and arg.bank ~= st.bank then
+    local ok, why, said = do_bank(arg.bank)
+    if not ok then return nil, why, said end
+  end
+  local id = arg.id
+  if id == nil then
+    id = first_valid() or 1
+    strace("perf_set id=%u", id)
+  end
   if type(id) ~= "number" or not valid(id) then
     return nil, ("no performance %s in this bank"):format(tostring(id))
   end
@@ -1202,29 +1214,9 @@ local function do_delete(arg)
     -- (no other to load, or it does not load: what plays plays on, with no file)
     st.now.path = nil
     local first = first_valid()
-    if first then do_select(first) end
+    if first then do_select { id = first } end
   end
   return true
-end
-
-local function do_bank(id)
-  if not bank_valid(id) then
-    local why = ("no bank %d"):format(id)
-    local first = jobs.waiting[1]       -- (its first performance: not another bank's)
-    if first and first.kind == "first" then jobs.drop(1, why) end
-    log.warn("%s", why)
-    return nil, why, true
-  end
-  set_bank(id)
-  S.parameter_changed()                 -- (the menus show it)
-  return true
-end
-
--- The first performance of the bank listed
-local function do_first()
-  local id = first_valid() or 1
-  strace("perf_set id=%u", id)
-  return do_select(id)
 end
 
 local function do_apply(arg)
@@ -1260,7 +1252,6 @@ Do = {
   save = do_save,               -- (true: as the default performance)
   save_new = do_save_new,
   bank = do_bank,
-  first = do_first,
   select = do_select,
   delete = do_delete,
   startup = function()

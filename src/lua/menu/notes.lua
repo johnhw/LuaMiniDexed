@@ -25,7 +25,8 @@ function M.install(H, E)
   local learning                -- { tg, param, parent, item }, while waiting
   local function set_limits(tg, low, high)
     local st = S.tg_state(tg)
-    S.note_limits(tg, low or st.note_low, high or st.note_high, st.note_shift)
+    S.set(tg, "note_low", low or st.note_low)
+    S.set(tg, "note_high", high or st.note_high)
   end
 
   -- Every TG's limits, for undo (Split changes several)
