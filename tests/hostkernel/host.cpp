@@ -22,7 +22,6 @@
 #include <circle/machineinfo.h>
 #include <circle/sched/scheduler.h>
 #include <fatfs/ff.h>
-#include <fatfs/diskio.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdarg.h>
@@ -181,24 +180,20 @@ public:
 
 void HostExit (int nCode) { fflush (0); _exit (nCode); }
 
-// ---------------------------------------------------- the card: FatFs on the image
-static int s_nImage = -1;
-extern "C" {
-DSTATUS disk_initialize (BYTE d) { return d == 0 ? 0 : STA_NOINIT; }
-DSTATUS disk_status (BYTE d) { return d == 0 ? 0 : STA_NOINIT; }
-DRESULT disk_read (BYTE d, BYTE *p, LBA_t s, UINT n)
-{ return d == 0 && pread (s_nImage, p, n * 512, (off_t) s * 512) == (ssize_t) n * 512 ? RES_OK : RES_ERROR; }
-DRESULT disk_write (BYTE d, const BYTE *p, LBA_t s, UINT n)
-{ return d == 0 && pwrite (s_nImage, p, n * 512, (off_t) s * 512) == (ssize_t) n * 512 ? RES_OK : RES_ERROR; }
-DRESULT disk_ioctl (BYTE d, BYTE c, void *p)
+// ---------------------------------------------------- the card: the image, under support/diskio.cpp
+static class CCard : public CDevice
 {
-	if (d != 0) return RES_NOTRDY;
-	if (c == GET_SECTOR_COUNT) *(LBA_t *) p = lseek (s_nImage, 0, SEEK_END) / 512;
-	if (c == GET_SECTOR_SIZE) *(WORD *) p = 512;
-	if (c == GET_BLOCK_SIZE) *(DWORD *) p = 1;
-	return RES_OK;
+public:
+	int Read (void *p, size_t n) override { return Done (pread (m_f, p, n, m_nOffset), n); }
+	int Write (const void *p, size_t n) override { return Done (pwrite (m_f, p, n, m_nOffset), n); }
+	u64 Seek (u64 n) override { return m_nOffset = n; }
+	u64 GetSize (void) const override { return lseek (m_f, 0, SEEK_END); }
+	int Done (ssize_t r, size_t n) { return r == (ssize_t) n ? (int) n : -1; }
+	int m_f = -1;
+	u64 m_nOffset = 0;
 }
-void disk_protect (BYTE, int) {}
+s_Card;
+extern "C" {
 DWORD get_fattime (void) { return (DWORD) (2026 - 1980) << 25 | 12 << 21 | 27 << 16; }
 void *ff_memalloc (UINT n) { return malloc (n); }
 void ff_memfree (void *p) { free (p); }
@@ -327,13 +322,14 @@ static CScreenConsole *s_pScreen;
 int main (int argc, char **argv)
 {
 	setvbuf (stdout, 0, _IOLBF, 0);
-	if (argc < 3 || (s_nImage = open (argv[1], O_RDWR)) < 0) return 2;
+	if (argc < 3 || (s_Card.m_f = open (argv[1], O_RDWR)) < 0) return 2;
+	new CDeviceNameService;
+	CDeviceNameService::Get ()->AddDevice ("emmc1", &s_Card, TRUE);
 	static FATFS Volume;
 	if (f_mount (&Volume, "SD:", 1) != FR_OK) { printf ("no card\n"); return 2; }
 	CConsoleFile Console (argv[2]);
 	new CTimer (0);
 	CMemorySystem::s_pThis = (CMemorySystem *) calloc (1, sizeof (CMemorySystem));
-	new CDeviceNameService;
 	uintptr nKept = ((uintptr) MEM_COHERENT_REGION - PAGE_SIZE) & ~0xFFFul;	// (the RAM that lasts through a restart)
 	if (mmap ((void *) nKept, 2 * PAGE_SIZE + 0x400000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == MAP_FAILED) { perror ("kept"); return 2; }
 	CBlackBox::Install ();

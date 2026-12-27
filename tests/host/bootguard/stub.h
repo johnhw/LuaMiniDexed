@@ -122,7 +122,6 @@ inline FRESULT f_close (FIL *) { return FR_OK; }
 inline FRESULT f_mkdir (const char *) { return FR_OK; }
 DRESULT disk_read (BYTE, BYTE *pBuffer, LBA_t, UINT);
 DRESULT disk_write (BYTE, const BYTE *pBuffer, LBA_t, UINT);
-void disk_protect (BYTE, int bOn);
 struct CEMMCDevice { static void SetReadOnly (bool) {} };
 
 #endif

@@ -1,7 +1,7 @@
 #!/bin/bash
 #
-# Host test of our changes to Circle's FatFs (see fatfs-test.cpp, and
-# card-test.cpp for its diskio.cpp). Needs g++ and Circle's git history.
+# Host test of our changes to Circle's FatFs (see fatfs-test.cpp), and of what is
+# under it, support/diskio.cpp (card-test.cpp). Needs g++ and Circle's git history.
 #
 # Usage: tests/host/fatfs/fatfs-test.sh
 #
@@ -53,7 +53,6 @@ struct CDeviceNameService
 };
 EOF
 echo '#include <circle/device.h>' | tee "$OUT/circle/types.h" > "$OUT/circle/util.h"
-cp "$FAT/diskio.cpp" "$OUT/fatfs/"
-g++ -O2 -std=c++14 -w -I"$OUT" -I"$OUT/fatfs" -o "$OUT/card-test" "$HERE/card-test.cpp" "$OUT/fatfs/diskio.cpp" \
+g++ -O2 -std=c++14 -Wall -I"$OUT" -I"$SRC/support" -o "$OUT/card-test" "$HERE/card-test.cpp" "$SRC/support/diskio.cpp" \
 	"$OUT/ff.o" "$OUT/ffunicode.o"
 "$OUT/card-test"

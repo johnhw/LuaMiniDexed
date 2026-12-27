@@ -104,7 +104,7 @@ DRESULT disk_write (BYTE, const BYTE *pBuffer, LBA_t, UINT)
 	s->nWrites++;
 	return RES_OK;
 }
-void disk_protect (BYTE, int bOn)	{ s_bProtected = bOn; }
+void DiskProtect (unsigned, bool bOn)	{ s_bProtected = bOn; }
 
 enum TEnd
 {
@@ -123,6 +123,14 @@ enum TEnd
 	Try,		// the same, into headless-lockdown for 5 minutes
 	Unlock		// the same, into normal
 };
+
+// A mode by its name (lua/bootmodes.lua)
+static CBootMode::TMode ModeOf (const char *pName)
+{
+	unsigned n = 0;
+	while (n < CBootMode::Unknown && strcmp (CBootMode::GetName ((CBootMode::TMode) n), pName) != 0) n++;
+	return (CBootMode::TMode) n;
+}
 
 // One boot. bPower: from power on, else after a reset
 // (nPin: the settings' reset button)
@@ -154,7 +162,7 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			s->Asked = Asked;
 			s->bLocked = CBootMode::IsLocked ();
 			g_nClock = (End == Quick ? 3 : 20) * 1000000;
-			if (End == Try) CBootMode::Request (CBootMode::HeadlessLockdown, 5);
+			if (End == Try) CBootMode::Request (ModeOf ("headless-lockdown"), 5);
 			if (End == Unlock) CBootMode::Request (CBootMode::Normal);
 			if (End == Quick || End == Reboot || End == Try || End == Unlock) CBootGuard::Reboot ();
 			CBootGuard::Handover (false);
@@ -230,7 +238,7 @@ static const char *Levels (unsigned nBoots, bool bPower, CBootMode::TMode Mode, 
 
 int main (void)
 {
-	const CBootMode::TMode Normal = CBootMode::Normal, ReadOnly = CBootMode::ReadOnly;
+	const CBootMode::TMode Normal = CBootMode::Normal, ReadOnly = ModeOf ("readonly");
 	s = (TShared *) mmap (0, sizeof *s, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
 
 	NewCard ();
@@ -357,7 +365,7 @@ int main (void)
 
 	// The button set together with a mode that locks the card (and that may have no
 	// other use for it): known from the first such boot, though none ran a minute unlocked
-	const CBootMode::TMode Headless = CBootMode::HeadlessLockdown;
+	const CBootMode::TMode Headless = ModeOf ("headless-lockdown");
 	NewCard ();
 	Boot (true, Normal, Ran);
 	Boot (false, Normal, Reboot);		// (this Pi keeps its RAM)

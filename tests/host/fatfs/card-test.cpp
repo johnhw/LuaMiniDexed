@@ -1,7 +1,6 @@
 //
-// card-test.cpp: Circle's diskio.cpp with our cache (circle-fatfs-cache.diff) under its FatFs,
-// and the SD card taken out as MiniDexed runs, written to on a PC, and put back
-// (circle-system-card-swap.diff). As the driver has it: the first access after that fails, the
+// card-test.cpp: support/diskio.cpp under Circle's FatFs: what goes to the drives, and the
+// SD card taken out as MiniDexed runs, written to on a PC, and put back. As the driver has it: the first access after that fails, the
 // next is taken. The PC is another process, with a FatFs of its own.
 //
 //   what the PC wrote is there after the next saves, and the file system is whole

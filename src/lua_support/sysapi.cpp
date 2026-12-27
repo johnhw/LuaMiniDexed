@@ -25,6 +25,7 @@
 #include "bootmark.h"
 #include "bootguard.h"
 #include "bootmode.h"
+#include "diskio.h"
 #include "blackbox.h"
 #include "minidexed.h"
 #include "userinterface.h"
@@ -283,7 +284,7 @@ unsigned md_card_writes (void)
 
 int md_card_busy (void)
 {
-	return CEMMCDevice::IsBusy () || CFTPWorker::IsWithCard () ? 1 : 0;
+	return DiskCardBusy () || CFTPWorker::IsWithCard () ? 1 : 0;
 }
 
 // (tools/deploy.py's "try": a kernel that hangs is reset by the watchdog

@@ -189,8 +189,8 @@ the others with the release's settings and performance.
 - **A splash** (`screen.splash`, off by default since lua-1.6) adds 1.5 s with a monitor.
 - **Lua's collector** hardly runs until the start is over (`StartPause`): 5 ms of the modules' load.
 - **The card is slow to read,** 0.23 ms a 512-byte sector, and every name is looked for from the
-  root. [`circle-fatfs-cache.diff`](../src/patches/circle-fatfs-cache.diff) keeps 1024 sectors (90 ms less), and
-  [`circle-sector-ahead.diff`](../src/patches/circle-sector-ahead.diff) reads eight at a time where they are read in order; Lua lists `SD:/lua/` once and
+  root. [`support/diskio.cpp`](../src/support/diskio.cpp) keeps 1024 sectors (90 ms less), and
+  reads eight at a time where they are read in order; Lua lists `SD:/lua/` once and
   does not look for modules that are not there (0.1 s less).
 - **Circle waited:** 0.27 s for a delay loop's calibration (`NO_CALIBRATE_DELAY`), and 0.5 s
   at a time for the card to start ([`circle-emmc-poll.diff`](../src/patches/circle-emmc-poll.diff): every 1 ms).

@@ -3,7 +3,7 @@ circle-fatfs-safe: files over power cuts, errors and other tasks
 Why: a power cut inside `f_rename` left two names on one file's clusters, and the clean-up freed the
 live file's.
 
-What, in FatFs (`ff.c`) and its glue (`ffsystem.cpp`, `diskio.cpp`):
+What, in FatFs (`ff.c`) and its glue (`ffsystem.cpp`):
 
 - `f_replace (tmp, path)`: `tmp`, written and closed, in place of `path` (or of none). The
   order of the writes is the point: `tmp`'s name goes first, then `path`'s entry gets
@@ -31,79 +31,10 @@ What, in FatFs (`ff.c`) and its glue (`ffsystem.cpp`, `diskio.cpp`):
   mounted anew.
 - `f_mount` gives `FR_LOCKED` while a task is in the volume, or waits for it: it deleted the
   mutex that task held (a halt).
-- One buffer for unaligned transfers for each volume, not one for all.
 
 Checked by: `tests/host/fatfs` (a cut after every sector written, in 32 folder layouts, on
 FAT16, FAT32 and exFAT; an error at each write, and at all of them; the locks), `test hunt5-files`.
 
-diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
-index 74a8258e98..f5c9a4fa69 100644
---- a/addon/fatfs/diskio.cpp
-+++ b/addon/fatfs/diskio.cpp
-@@ -37,8 +37,10 @@ static const char *s_pVolumeName[FF_VOLUMES] =
- 
- static CDevice *s_pVolume[FF_VOLUMES] = {0};
- 
--static u8 *s_pBuffer = 0;
--static unsigned s_nBufferSize = 0;
-+/* MiniDexed: one a volume (one for all was deleted by a task while      */
-+/* another's transfer with another volume used it)                       */
-+static u8 *s_pBuffer[FF_VOLUMES] = {0};
-+static unsigned s_nBufferSize[FF_VOLUMES] = {0};
- 
- /* MiniDexed: a cache of single sectors, those FatFs reads one at a time  */
- /* (directories, the FAT, the ends of files). Each sector read from an SD */
-@@ -198,17 +200,17 @@ DRESULT disk_read (
- 	unsigned nSize = count * SECTOR_SIZE;
- 	if (((uintptr) pBuffer & 3) != 0)
- 	{
--		if (s_nBufferSize < nSize)
-+		if (s_nBufferSize[pdrv] < nSize)
- 		{
--			delete [] s_pBuffer;
-+			delete [] s_pBuffer[pdrv];
- 
--			s_nBufferSize = nSize;
-+			s_nBufferSize[pdrv] = nSize;
- 
--			s_pBuffer = new u8[s_nBufferSize];
--			assert (s_pBuffer != 0);
-+			s_pBuffer[pdrv] = new u8[nSize];
-+			assert (s_pBuffer[pdrv] != 0);
- 		}
- 
--		pBuffer = s_pBuffer;
-+		pBuffer = s_pBuffer[pdrv];
- 	}
- 
- 	QWORD offset = sector;
-@@ -264,19 +266,19 @@ DRESULT disk_write (
- 	unsigned nSize = count * SECTOR_SIZE;
- 	if (((uintptr) pBuffer & 3) != 0)
- 	{
--		if (s_nBufferSize < nSize)
-+		if (s_nBufferSize[pdrv] < nSize)
- 		{
--			delete [] s_pBuffer;
-+			delete [] s_pBuffer[pdrv];
- 
--			s_nBufferSize = nSize;
-+			s_nBufferSize[pdrv] = nSize;
- 
--			s_pBuffer = new u8[s_nBufferSize];
--			assert (s_pBuffer != 0);
-+			s_pBuffer[pdrv] = new u8[nSize];
-+			assert (s_pBuffer[pdrv] != 0);
- 		}
- 
--		memcpy (s_pBuffer, buff, nSize);
-+		memcpy (s_pBuffer[pdrv], buff, nSize);
- 
--		pBuffer = s_pBuffer;
-+		pBuffer = s_pBuffer[pdrv];
- 	}
- 
- 	QWORD offset = sector;
 diff --git a/addon/fatfs/ff.c b/addon/fatfs/ff.c
 index 27c7917eaa..e4aaf1cf22 100644
 --- a/addon/fatfs/ff.c

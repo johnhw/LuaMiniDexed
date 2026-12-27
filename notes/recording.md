@@ -52,7 +52,7 @@ measured.
 4. `f_sync` writes the directory entry.
 
 The header is padded to a whole sector, so every piece starts on one. This needs
-[`circle-fatfs-bulk.diff`](../src/patches/circle-fatfs-bulk.diff); [`circle-fatfs-cache.diff`](../src/patches/circle-fatfs-cache.diff) keeps the sector cache true.
+[`circle-fatfs-bulk.diff`](../src/patches/circle-fatfs-bulk.diff); [`support/diskio.cpp`](../src/support/diskio.cpp) keeps the sector cache true.
 
 ### Card speed
 

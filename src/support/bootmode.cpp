@@ -20,9 +20,8 @@
 //
 #include "bootmode.h"
 #include "bootguard.h"
+#include "diskio.h"
 #include <SDCard/emmc.h>
-#include <fatfs/ff.h>
-#include <fatfs/diskio.h>
 #include <circle/logger.h>
 #include <circle/memorymap.h>
 #include <circle/synchronize.h>
@@ -32,7 +31,7 @@ LOGMODULE ("bootmode");
 
 static const u32 Magic = 0x4B42444D;		// "MDBK"
 static const unsigned RecordSize = 512;
-static const BYTE CardDrive = 0;		// FatFs's "SD:"
+static const unsigned CardDrive = 0;		// FatFs's "SD:"
 
 // What a reset leaves (all of it written by Store)
 struct TKept
@@ -70,7 +69,7 @@ static u32 Check (const TKept &K)
 void CBootMode::Lock (bool bOn)
 {
 	CEMMCDevice::SetReadOnly (bOn);
-	disk_protect (CardDrive, bOn);
+	DiskProtect (CardDrive, bOn);
 	s_bLocked = bOn;
 }
 

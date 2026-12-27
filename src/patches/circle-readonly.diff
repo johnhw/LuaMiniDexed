@@ -1,10 +1,9 @@
-circle-readonly: the SD card and a FatFs volume can be locked against writes
+circle-readonly: the SD card can be locked against writes
 
-`CEMMCDevice::SetReadOnly` (every write to the card fails; `GetWrites` counts the blocks written)
-and `disk_protect` (FatFs's `STA_PROTECT` for a volume).
+`CEMMCDevice::SetReadOnly`: every write to the card fails; `GetWrites` counts the blocks written.
 
-Why: `boot.mode` (`support/bootmode.h`): FatFs refuses before it changes anything, and the driver
-refuses whoever goes round it (the boot record's and a recording's own sector writes).
+Why: `boot.mode` (`support/bootmode.h`). FatFs refuses by itself, before it changes anything (`DiskProtect`,
+`support/diskio.h`); this is the last word, for whoever goes round it.
 
 diff --git a/addon/SDCard/emmc.cpp b/addon/SDCard/emmc.cpp
 index 69bba35a27..2a84e099fc 100644
@@ -53,74 +52,3 @@ index 608a087887..38a19e108f 100644
  	u32 m_card_supports_18v;
  	u32 m_card_ocr;
  	u32 m_card_rca;
-diff --git a/addon/fatfs/diskio.cpp b/addon/fatfs/diskio.cpp
-index f5c9a4fa69..6d50811275 100644
---- a/addon/fatfs/diskio.cpp
-+++ b/addon/fatfs/diskio.cpp
-@@ -115,6 +115,24 @@ static void disk_removed (
- 
- 
- 
-+/*-----------------------------------------------------------------------*/
-+/* MiniDexed: a volume nothing writes to. FatFs asks disk_status before  */
-+/* anything that would write (a file opened to write, a folder made, a   */
-+/* rename, a removal) and refuses it with FR_WRITE_PROTECTED.            */
-+/*-----------------------------------------------------------------------*/
-+
-+static volatile bool s_bProtected[FF_VOLUMES] = {false};
-+
-+void disk_protect (BYTE pdrv, int on)
-+{
-+	if (pdrv < FF_VOLUMES)
-+	{
-+		s_bProtected[pdrv] = on != 0;
-+	}
-+}
-+
-+
-+
- /*-----------------------------------------------------------------------*/
- /* Get Drive Status                                                      */
- /*-----------------------------------------------------------------------*/
-@@ -126,7 +144,7 @@ DSTATUS disk_status (
- 	if (   pdrv < FF_VOLUMES
- 	    && s_pVolume[pdrv] != 0)
- 	{
--		return 0;
-+		return s_bProtected[pdrv] ? STA_PROTECT : 0;
- 	}
- 
- 	return STA_NOINIT;
-@@ -154,7 +172,7 @@ DSTATUS disk_initialize (
- 	{
- 		s_pVolume[pdrv]->RegisterRemovedHandler (disk_removed, &s_pVolume[pdrv]);
- 
--		return 0;
-+		return s_bProtected[pdrv] ? STA_PROTECT : 0;
- 	}
- 
- 	return STA_NOINIT;
-@@ -255,6 +273,11 @@ DRESULT disk_write (
- 		return RES_PARERR;
- 	}
- 
-+	if (s_bProtected[pdrv])
-+	{
-+		return RES_WRPRT;
-+	}
-+
- 	CDevice *pDevice = s_pVolume[pdrv];
- 	if (pDevice == 0)
- 	{
-diff --git a/addon/fatfs/diskio.h b/addon/fatfs/diskio.h
-index e4ead78380..06c4f1be71 100644
---- a/addon/fatfs/diskio.h
-+++ b/addon/fatfs/diskio.h
-@@ -31,6 +31,7 @@ DSTATUS disk_status (BYTE pdrv);
- DRESULT disk_read (BYTE pdrv, BYTE* buff, LBA_t sector, UINT count);
- DRESULT disk_write (BYTE pdrv, const BYTE* buff, LBA_t sector, UINT count);
- DRESULT disk_ioctl (BYTE pdrv, BYTE cmd, void* buff);
-+void disk_protect (BYTE pdrv, int on);	/* MiniDexed: write protected (FR_WRITE_PROTECTED), or not */
- 
- 
- /* Disk Status Bits (DSTATUS) */

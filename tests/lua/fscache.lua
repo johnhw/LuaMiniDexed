@@ -1,6 +1,5 @@
--- Test of the SD card's files as FatFs and its sector cache (Circle's
--- addon/fatfs/diskio.cpp, src/patches/circle-fatfs-cache.diff) keep them:
--- run with the console command "test fscache".
+-- Test of the SD card's files as FatFs and its sector cache (src/support/diskio.cpp)
+-- keep them: run with the console command "test fscache".
 --
 -- In SD:/test/fscache and three folders in it: files written, added to,
 -- renamed, removed and read back, in an order a seeded random generator
