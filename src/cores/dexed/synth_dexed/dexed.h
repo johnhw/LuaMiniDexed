@@ -224,6 +224,10 @@ class Dexed
     // an octave; 0: none), until they take a new note
     void setNoteGain(uint8_t pitch, float gain);
     void setNotePitch(uint8_t pitch, int32_t offset);
+    // MiniDexed: a response table for a controller (0 wheel, 1 foot, 2
+    // breath, 3 aftertouch): 128 entries, kept by the caller; NULL: none.
+    // Takes effect at the next ControllersRefresh.
+    void setControllerCurve(uint8_t source, const uint8_t *curve);
     void setSustain(bool sustain);
     bool getSustain(void);
     void setSostenuto(bool sostenuto);

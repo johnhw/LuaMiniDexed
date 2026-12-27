@@ -263,6 +263,17 @@ void Dexed::resetNoteControls(uint8_t v)
   voices[v].dx7_note->setPitchOffset(0);
 }
 
+void Dexed::setControllerCurve(uint8_t source, const uint8_t *curve)
+{
+  switch (source)
+  {
+    case 0: controllers.wheel.curve = curve; break;
+    case 1: controllers.foot.curve = curve; break;
+    case 2: controllers.breath.curve = curve; break;
+    case 3: controllers.at.curve = curve; break;
+  }
+}
+
 void Dexed::setNoteGain(uint8_t pitch, float gain)
 {
   pitch += data[144] - TRANSPOSE_FIX;

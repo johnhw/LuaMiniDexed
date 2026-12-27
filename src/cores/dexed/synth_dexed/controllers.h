@@ -38,11 +38,15 @@ class FmMod {
     bool amp;
     bool eg;
     uint8_t ctrl_mode;
+    // MiniDexed: the controller's response, 128 entries (0..127), applied to
+    // its value before the range and mode; NULL: as it comes
+    const uint8_t *curve;
 
     FmMod()
     {
       range = 0;
       ctrl_mode = 0;
+      curve = NULL;
       pitch = false;
       amp = false;
       eg = false;
@@ -82,6 +86,9 @@ class Controllers {
     {
       uint8_t total = 0;
       float range = mod.range / 100.0;
+
+      if (mod.curve)
+        cc = mod.curve[cc & 127];  // MiniDexed: the response table
 
       switch (mod.ctrl_mode)
       {
