@@ -110,7 +110,8 @@ public:
 	// A reboot into Mode, that boot only (bootmode.h: Normal is the way out
 	// of a locked card): as RequestReset, by the main loop after the tick, or
 	// at once if Lua is stuck. IRQ safe. TakeRebootRequest: the main loop asks
-	// (Unknown: the settings' mode)
+	// (Unknown: the settings' mode), and lets a save end first, for so long at the most
+	static const unsigned RebootLatestSeconds = 330;
 	void RequestReboot (CBootMode::TMode Mode = CBootMode::Unknown);
 	bool TakeRebootRequest (void);
 

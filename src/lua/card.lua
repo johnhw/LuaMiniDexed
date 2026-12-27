@@ -31,7 +31,7 @@ local M = {}
 M.Modes = require("bootmodes").names()          -- (CBootMode::TMode, from 0)
 M.MostMinutes = 1440
 M.ShowTime = 4000                               -- ms the display says a write was refused
-M.RebootWait = 300                              -- s (C++ waits 330 at most: kernel.cpp)
+M.RebootWait = native.constants.RebootLatest - 30       -- s (300: C++ waits no longer than RebootLatest)
 
 -- (kept: the card is locked, or not, for the whole boot. Only its first
 -- moments, as config.load runs, are locked whatever the mode)

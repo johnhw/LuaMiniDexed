@@ -48,7 +48,6 @@ static const unsigned SlowPassMicros = 50000;		// a pass of the main loop the bl
 static const unsigned CardWaitMicros = 30000000;	// the boot guard's card writes wait this long at the most for another task's
 static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
 static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
-static const unsigned RebootLatestMicros = 330000000;	// a reboot asked for, whatever Lua waits for (card.lua's RebootWait)
 
 CKernel *CKernel::s_pThis = 0;
 
@@ -64,16 +63,11 @@ CKernel::CKernel (void)
 	m_nStableStart (0),
 	m_bStable (false),
 	m_bSettled (false),
-	m_bLuaFailed (false),
 	m_pLuaFailed (0),
-	m_nLuaFailedTicks (0),
 	m_nUSBStart (0),
 	m_bAutoReset (false),
 	m_nAudioChunks (0),
-	m_nAudioTicks (0),
-	m_bAudioStopped (false),
-	m_bRebootAsked (false),
-	m_nRebootAskedTicks (0)
+	m_bAudioStopped (false)
 {
 	s_pThis = this;
 
@@ -380,7 +374,7 @@ void CKernel::Reset (bool bSafe)
 		return;
 	}
 
-	m_bLuaFailed = false;
+	m_nDeadline[DeadlineLuaFailed] = 0;
 	// (the new state's settings may be others: they too are kept as the
 	// last good ones only once they have run a while)
 	m_bStable = false;
@@ -398,9 +392,8 @@ void CKernel::LuaFailed (const char *pWhy)
 	LOGERR ("%s: MIDI is not played. The Pi restarts in %u s (the reset button or SysEx tries again)",
 		pWhy, LuaFailedMicros / 1000000);
 	m_pDexed->GetEngine ()->Silence ();	// (no note off comes any more)
-	m_bLuaFailed = true;
 	m_pLuaFailed = pWhy;
-	m_nLuaFailedTicks = CTimer::GetClockTicks ();
+	Arm (DeadlineLuaFailed, LuaFailedMicros);
 	CFaultLED::SetState (CFaultLED::StateFailed);
 }
 
@@ -451,9 +444,10 @@ void CKernel::Run (void)
 	}
 
 	// (a boot asked for with minutes: it ends after them, whatever goes on but a save)
-	const u64 nTrialTicks = (u64) CBootMode::GetMinutes () * 60 * CLOCKHZ;
-	const u64 nRunStart = CTimer::GetClockTicks64 ();
-	bool bTrial = nTrialTicks != 0;
+	if (CBootMode::GetMinutes () != 0)
+	{
+		Arm (DeadlineTrial, (u64) CBootMode::GetMinutes () * 60 * 1000000);
+	}
 
 	m_nStableStart = CTimer::GetClockTicks ();
 	unsigned nPassStart = m_nStableStart;
@@ -470,7 +464,6 @@ void CKernel::Run (void)
 			CBlackBox::Add (CBlackBox::KindSlowPass, (s32) nPass, (s32) nLuaTime);
 		}
 
-		CheckAudio (nNow);
 		CBootGuard::Kick ();
 
 		boolean bUpdated = FALSE;
@@ -502,18 +495,20 @@ void CKernel::Run (void)
 		nTime = CTimer::GetClockTicks () - nStart;
 		if (nTime > m_LoopStats.lua_worst) m_LoopStats.lua_worst = nTime;
 		nLuaTime = nTime;
-		if (m_Lua.HasStopped () && !m_bLuaFailed)
+		if (m_Lua.HasStopped () && !IsArmed (DeadlineLuaFailed))
 		{
 			CFaultLED::SetState (CFaultLED::StateFailed);	// until the reset
 			LuaStopped ();
 		}
 
-		if (bTrial && CTimer::GetClockTicks64 () - nRunStart >= nTrialTicks)
+		CheckAudio ();			// (just before: this pass may have been a long one)
+		for (unsigned i = 0; i < Deadlines; i++)
 		{
-			bTrial = false;
-			LOGNOTE ("boot.mode %s was asked for %u min: a reboot",
-				 CBootMode::GetName (CBootMode::Get ()), CBootMode::GetMinutes ());
-			m_Lua.RequestReboot ();
+			if (m_nDeadline[i] != 0 && CTimer::GetClockTicks64 () >= m_nDeadline[i])
+			{
+				m_nDeadline[i] = 0;
+				Due ((TDeadline) i);
+			}
 		}
 
 		CLuaEngine::TResetRequest Request = m_Lua.TakeResetRequest ();
@@ -525,26 +520,14 @@ void CKernel::Run (void)
 		{
 			// (CLuaEngine::RequestReboot: the mode is set.) card.lua lets a save
 			// end first, unless it is asked again; it does not hold it up for ever
-			if (!m_bRebootAsked)
+			if (!IsArmed (DeadlineReboot))
 			{
-				m_bRebootAsked = true;
-				m_nRebootAskedTicks = CTimer::GetClockTicks ();
+				Arm (DeadlineReboot, CLuaEngine::RebootLatestSeconds * 1000000ull);
 			}
-			if (m_bLuaFailed || !CLuaAPI::CallHook ("card", "reboot_asked"))
+			if (IsArmed (DeadlineLuaFailed) || !CLuaAPI::CallHook ("card", "reboot_asked"))
 			{
 				md_reboot ();
 			}
-		}
-		if (   m_bRebootAsked
-		    && CTimer::GetClockTicks () - m_nRebootAskedTicks >= RebootLatestMicros)
-		{
-			md_reboot ();
-		}
-
-		if (   m_bLuaFailed
-		    && CTimer::GetClockTicks () - m_nLuaFailedTicks >= LuaFailedMicros)
-		{
-			CBootGuard::Reboot (m_pLuaFailed);
 		}
 
 		mScreen.Update ();		// (its own times: md_screen_stats)
@@ -552,7 +535,7 @@ void CKernel::Run (void)
 		// Running CBootGuard::StableSeconds: this boot worked (the count of
 		// failed ones cleared; Lua keeps the settings as the last good ones)
 		// (nNow is from before a reset in this pass: not used here)
-		if (   !m_bStable && !m_bLuaFailed
+		if (   !m_bStable && !IsArmed (DeadlineLuaFailed)
 		    && CardWriteDue (CBootGuard::StableSeconds))
 		{
 			m_bStable = true;
@@ -574,7 +557,7 @@ void CKernel::Run (void)
 				CLuaAPI::CallHook ("main", "stable");
 			}
 		}
-		if (   m_bStable && !m_bSettled && !m_bLuaFailed
+		if (   m_bStable && !m_bSettled && !IsArmed (DeadlineLuaFailed)
 		    && CardWriteDue (CBootGuard::SettledSeconds))
 		{
 			m_bSettled = true;
@@ -591,33 +574,59 @@ void CKernel::Run (void)
 
 // The audio's heartbeat: once the first chunk is written, a chunk at least
 // every AudioStallMicros (multi-core: the audio core's loop; a single core
-// writes them from this loop, which the hardware watchdog watches anyway).
-// A stall (a TG core or the sound device stuck) stops the hardware
-// watchdog's kicks: the Pi restarts, saying why at the next boot.
-void CKernel::CheckAudio (unsigned nNow)
+// writes them from this loop, which the hardware watchdog watches anyway)
+void CKernel::CheckAudio (void)
 {
 #ifdef ARM_ALLOW_MULTI_CORE
 	// (armed once the audio has run a while: a device that never ran
 	// is not cured by a restart, and would restart at every boot)
 	unsigned nChunks = m_pDexed->GetChunksDone ();
-	if (nChunks != m_nAudioChunks || nChunks < AudioArmChunks)
+	if (nChunks != m_nAudioChunks)
 	{
 		m_nAudioChunks = nChunks;
-		m_nAudioTicks = nNow;
-		return;
+		m_bAudioStopped = false;
+		if (nChunks >= AudioArmChunks)
+		{
+			Arm (DeadlineAudio, AudioStallMicros);
+		}
 	}
-	if (!m_bAudioStopped && nNow - m_nAudioTicks >= AudioStallMicros)
+#endif
+}
+
+void CKernel::Due (TDeadline Deadline)
+{
+	switch (Deadline)
 	{
+	case DeadlineLuaFailed:
+		CBootGuard::Reboot (m_pLuaFailed);
+		break;
+
+	// A TG core or the sound device is stuck: the Pi restarts, and the next boot says why (not
+	// with lua.watchdog_hardware 0). If the restart hangs too, the hardware watchdog ends it: no kick comes any more
+	case DeadlineAudio:
 		m_bAudioStopped = true;
 		CBlackBox::Add (CBlackBox::KindAudioStopped);
 		LOGERR ("The audio stopped (no chunk for %u s)%s", AudioStallMicros / 1000000,
 			CBootGuard::GetWatchdog () != 0 ? ": restarting" : "");
 		if (CBootGuard::GetWatchdog () != 0)
 		{
-			CBootGuard::Note ("the audio stopped: restarted by the watchdog");
+			CBootGuard::Reboot ("the audio stopped");
 		}
+		break;
+
+	case DeadlineReboot:
+		md_reboot ();
+		break;
+
+	case DeadlineTrial:
+		LOGNOTE ("boot.mode %s was asked for %u min: a reboot",
+			 CBootMode::GetName (CBootMode::Get ()), CBootMode::GetMinutes ());
+		m_Lua.RequestReboot ();			// (once what is being saved is)
+		break;
+
+	case Deadlines:
+		break;
 	}
-#endif
 }
 
 // Lua asked for it (md_usb_start), or 2 s have gone since Lua started

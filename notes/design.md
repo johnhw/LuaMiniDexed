@@ -126,6 +126,9 @@ what a file means) is Lua's.
   minute, settings whose fault came later took the place of those that worked, and level 1 of
   a safe boot used them. A set of under 10 minutes keeps the ones before. Not after a full reset, as C++ still
   has the settings of the power on: the new file has only half run. The hardware watchdog (15 s) restarts a Pi that hangs outside Lua.
+- **What comes at a time, whatever else goes on, is a row of one table** (`CKernel::TDeadline`): the restart 10 s after Lua stopped for good, the
+  audio that wrote no chunk for 3 s, a reboot that was asked for and that Lua forgot, the end of a boot that was asked for with minutes. The main loop looks at each in every pass.
+  Audio that stopped restarts the Pi at once, with that as the reason; the hardware watchdog, which gets no kick any more, is behind it.
 - **A reboot asked for waits for a save** (`card.reboot`): a recording is only in memory until it is on the
   card. Five minutes at most, and asked again it comes at once. The guard's own restarts, `md_tryboot` and a Lua that is stuck
   do not wait.
