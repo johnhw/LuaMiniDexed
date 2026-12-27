@@ -252,6 +252,10 @@ class Dexed
     // operator plays, if its wave is a table wave (op 0..5 is OP1..OP6)
     void setOpTable(uint8_t op, int slot);
     int8_t getOpTable(uint8_t op) { return op < 6 ? op_table[op] : -1; }
+    // MiniDexed: an operator's second table (-1: none): with one, a table
+    // wave morphs from its table to this one by its amount (FmOpTables)
+    void setOpTable2(uint8_t op, int slot);
+    int8_t getOpTable2(uint8_t op) { return op < 6 ? op_table2[op] : -1; }
     // MiniDexed: added to every note's amount of an operator (op 0..5 is
     // OP1..OP6; -99..99), at each block
     void setOpAmountOffset(uint8_t op, int offset);
@@ -467,6 +471,7 @@ class Dexed
     Compressor* compressor;
 #endif
     PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
+    int8_t op_table2[6];  // MiniDexed: setOpTable2 (after the rest, likewise)
 };
 
 #endif

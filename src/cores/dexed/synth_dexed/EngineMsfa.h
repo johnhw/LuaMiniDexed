@@ -28,8 +28,8 @@ class EngineMsfa : public FmCore {
     void render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_gain) override;
     // MiniDexed: operator op's table this block (NULL: not a table wave;
     // the note's tables are read only for one)
-    const int32_t *op_table(int op, uint8_t wave) const {
-      return wave >= FmOpKernel::FirstTableWave ? op_tables[op] : NULL;
+    FmOpTables *op_table(int op, uint8_t wave) const {
+      return wave >= FmOpKernel::FirstTableWave ? op_tables + op : NULL;
     }
     int fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift,
                int32_t *out, FmOpKernel::FbJob *job) override;

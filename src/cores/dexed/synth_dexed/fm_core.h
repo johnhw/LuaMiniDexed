@@ -61,7 +61,7 @@ class FmCore {
     int fb_op = -1;
     // MiniDexed: the note being rendered's table for each operator on a
     // table wave this block, and its noise states (Dx7Note::render, fbJob)
-    const int32_t *const *op_tables = NULL;
+    FmOpTables *op_tables = NULL;
     FmNoise *op_noise = NULL;
   protected:
     AlignedBuf<int32_t, _N_>buf_[2];

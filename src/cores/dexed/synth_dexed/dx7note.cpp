@@ -268,6 +268,7 @@ Dx7Note::Dx7Note() {
   amount_offset_ = NULL;
   op_gain_ = no_gain_;
   op_table_ = NULL;
+  op_table2_ = NULL;
   ext_serial_ = NULL;
   ext_seen_ = 0;
   for (int op = 0; op < 6; op++) {
@@ -275,7 +276,9 @@ Dx7Note::Dx7Note() {
     params_[op].gain_out = 0;
     params_[op].wave = 0;
     params_[op].amount = 0;
-    table_[op] = NULL;
+    tables_[op].a = NULL;
+    tables_[op].b = NULL;
+    tables_[op].mix = -1;
     params_[op].width = 0;
     env_[op].setCold(&env_cold_[op]);  // MiniDexed: kept apart (cold)
     FmOpKernel::seed_noise(&noise_[op], 0);
@@ -388,8 +391,10 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
   porta_rateindex_ = (porta < 128) ? porta : 127;
   porta_gliss_ = ctrls->values_[kControllerPortamentoGlissando];
   initAmounts(velocity);
-  for (int op = 0; op < 6; op++)  // MiniDexed: each note's own noise
+  for (int op = 0; op < 6; op++) {  // MiniDexed: each note's own noise
     FmOpKernel::seed_noise(&noise_[op], noise_seed_++);
+    tables_[op].mix = -1;       // (its morph starts at its amount; update's glides on)
+  }
 }
 
 void Dx7Note::compute(int32_t *buf, int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls) {
@@ -526,8 +531,10 @@ void Dx7Note::prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctr
       params_[op].width = op_ext_[5 - op][OP_EXT_P2];
       // (its table: kept apart, written only for a table wave; the
       // engine reads it only then: op_tables)
-      if (params_[op].wave >= FmOpKernel::FirstTableWave)
-        table_[op] = FmOpKernel::table(op_table_[5 - op]);
+      if (params_[op].wave >= FmOpKernel::FirstTableWave) {
+        tables_[op].a = FmOpKernel::table(op_table_[5 - op]);
+        tables_[op].b = op_table2_ != NULL ? FmOpKernel::table(op_table2_[5 - op]) : NULL;
+      }
     }
   }
 

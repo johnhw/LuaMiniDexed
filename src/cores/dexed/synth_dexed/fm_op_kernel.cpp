@@ -676,6 +676,31 @@ struct Table {
   }
 };
 
+// MiniDexed: two tables mixed (FmOpTables' a and b), the mix moving each
+// sample from where the last block's ended to the amount's (Q16)
+struct Morph {
+  Table a, b;
+  mutable int32_t m;
+  int32_t dm;
+  Morph(FmOpTables *t, uint8_t amount) : a(t->a), b(t->b) {
+    int32_t to = ((int32_t) (amount > 99 ? 99 : amount) * 65536 + 49) / 99;
+    m = t->mix < 0 ? to : t->mix;
+    if (to - m < _N_ && to - m > -_N_)  // (the last of a glide: there exactly)
+      m = to;
+    dm = (to - m) / _N_;
+    t->mix = m + dm * _N_;
+  }
+  int32_t operator()(int32_t phase) const {
+    m += dm;
+    int32_t ya = a(phase);
+    return ya + (int32_t) (((int64_t) (b(phase) - ya) * m) >> 16);
+  }
+};
+
+static inline bool is_table(uint8_t wave, const FmOpTables *tables) {
+  return wave >= FmOpKernel::FirstTableWave && tables != NULL && tables->a != NULL;
+}
+
 // MiniDexed: the noise wave: a band of noise around the operator's
 // frequency, i sin p + q cos p, where i and q are two noises, independent,
 // as Csound's randi makes them: PCG (noise_values) draws a value rate
@@ -965,13 +990,17 @@ static inline bool is_blend(uint8_t wave, uint8_t amount) {
   return wave >= FmOpKernel::WaveEven && wave <= FmOpKernel::WaveRich && amount > 0 && amount <= 99;
 }
 
-void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, int32_t *output,
                               const int32_t *input, int32_t phase0, int32_t freq,
                               int32_t gain1, int32_t gain2, bool add,
                               FmNoise *noise, uint8_t width) {
   const int32_t *in = input ? input : zeros, *busin = add ? output : zeros;
-  if (wave >= FirstTableWave && table != NULL)
-    kernel(Table(table), in, busin, output, phase0, freq, gain1, gain2);
+  if (is_table(wave, tables)) {
+    if (tables->b == NULL)
+      kernel(Table(tables->a), in, busin, output, phase0, freq, gain1, gain2);
+    else
+      kernel(Morph(tables, amount), in, busin, output, phase0, freq, gain1, gain2);
+  }
   else if (is_noise(wave, amount, noise)) {
     float sn[_N_ + 4] __attribute__ ((aligned(16))), cs[_N_ + 4] __attribute__ ((aligned(16)));
     noise_scale(noise, freq, amount, width, sn, cs);
@@ -995,12 +1024,16 @@ void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, const int32_t *table
     compute_pure(output, phase0, freq, gain1, gain2, add);
 }
 
-void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table, int32_t *output,
+void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, int32_t *output,
                                  int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
                                  int32_t *fb_buf, int32_t fb_shift, bool add,
                                  FmNoise *noise, uint8_t width) {
-  if (wave >= FirstTableWave && table != NULL)
-    kernel_fb(Table(table), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+  if (is_table(wave, tables)) {
+    if (tables->b == NULL)
+      kernel_fb(Table(tables->a), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+    else
+      kernel_fb(Morph(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+  }
   else if (is_noise(wave, amount, noise)) {
     float sn[_N_ + 4], cs[_N_ + 4];
     noise_scale(noise, freq, amount, width, sn, cs);
@@ -1019,8 +1052,8 @@ void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *ta
 }
 
 // As compute_fb_wave chooses
-bool FmOpKernel::is_sine_fb(uint8_t wave, uint8_t amount, const int32_t *table, const FmNoise *noise) {
-  return !(wave >= FirstTableWave && table != NULL) && !is_noise(wave, amount, noise)
+bool FmOpKernel::is_sine_fb(uint8_t wave, uint8_t amount, const FmOpTables *tables, const FmNoise *noise) {
+  return !is_table(wave, tables) && !is_noise(wave, amount, noise)
          && !is_blend(wave, amount) && !(wave >= 1 && wave <= MaxWave);
 }
 

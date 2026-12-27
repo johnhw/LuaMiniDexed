@@ -29,12 +29,24 @@ struct FmNoise {
   bool primed;
 };
 
+// MiniDexed: a note's operator's tables, for a table wave: a, its table
+// (build_table's; NULL: none, the sine); b, a second table (NULL: none):
+// with one, the wave morphs from a to b by the operator's amount (0: a, 99:
+// b); mix, where the last block's mix ended (Q16 of 1; -1: none yet, this
+// block's from its start). Each block moves the mix in a line to the
+// amount's, so a changing amount does not step.
+struct FmOpTables {
+  const int32_t *a;
+  const int32_t *b;
+  int32_t mix;
+};
+
 struct FmOpParams {
   int32_t level_in;      // value to be computed (from level to gain[0])
   int32_t gain_out;      // computed value (gain[1] to gain[0])
   int32_t freq;
   int32_t phase;
-  // (MiniDexed: a table wave's table this block, and the noise wave's
+  // (MiniDexed: a table wave's tables this block, and the noise wave's
   // state, are the note's: FmCore::op_tables and op_noise, kept apart as
   // only those waves read them)
   // MiniDexed: the operator's wave (0: the sine) and, for a blend, its
@@ -67,20 +79,20 @@ class FmOpKernel {
     // MiniDexed: the operators' waves (notes/waves.md): the
     // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
     // at amount 1..99 (0: the sine), and from FirstTableWave on, the
-    // harmonic tables (table: build_table's; NULL: the sine); any other a
-    // sine. As compute (input NULL: as compute_pure) and compute_fb.
+    // harmonic tables (tables: FmOpTables; NULL, or its a NULL: the sine),
+    // morphing to its b if it has one; any other a sine. As compute (input NULL: as compute_pure) and compute_fb.
     // WaveNoise: a band of noise around the operator's frequency, mixed
     // with the sine by the amount (0: the sine, 99: the band alone), as
     // wide as width (0..99) says, from noise (NULL: the sine).
     static const uint8_t MaxWave = 7;
     static const uint8_t WaveEven = 8, WaveOdd = 9, WaveRich = 10, WaveNoise = 11;
     static const uint8_t FirstTableWave = 16;
-    static void compute_wave(uint8_t wave, uint8_t amount, const int32_t *table,
+    static void compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables,
                              int32_t *output, const int32_t *input,
                              int32_t phase0, int32_t freq,
                              int32_t gain1, int32_t gain2, bool add,
                              FmNoise *noise = NULL, uint8_t width = 0);
-    static void compute_fb_wave(uint8_t wave, uint8_t amount, const int32_t *table,
+    static void compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *tables,
                                 int32_t *output, int32_t phase0,
                                 int32_t freq, int32_t gain1, int32_t gain2,
                                 int32_t *fb_buf, int32_t fb_shift, bool add,
@@ -91,7 +103,7 @@ class FmOpKernel {
     // dependent steps, so one at a time keeps the core waiting. The same
     // results as compute_fb, one by one. Job k's output must be job 0's
     // plus k * _N_.
-    static bool is_sine_fb(uint8_t wave, uint8_t amount, const int32_t *table, const FmNoise *noise);
+    static bool is_sine_fb(uint8_t wave, uint8_t amount, const FmOpTables *tables, const FmNoise *noise);
     struct FbJob {
       int32_t *output;
       int32_t phase, freq, gain1, gain2;
