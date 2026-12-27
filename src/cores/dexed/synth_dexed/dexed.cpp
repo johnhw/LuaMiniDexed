@@ -85,6 +85,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
     // MiniDexed: the notes together, each on whole cache lines (every
     // block reads each live note's state, from memory with many TGs)
     notes_mem = new uint8_t[NoteStride * max_notes + 63];
+    loop_work = new LoopWork;
     uint8_t *at = (uint8_t *) (((uintptr_t) notes_mem + 63) & ~(uintptr_t) 63);
     for (uint8_t i = 0; i < max_notes; i++)
     {
@@ -133,6 +134,7 @@ Dexed::~Dexed()
   for (uint8_t note = 0; note < max_notes; note++)
     voices[note].dx7_note->~Dx7Note();
   delete[] notes_mem;
+  delete loop_work;
   delete[] voices;
   delete engineMsfa;
   delete engineMkI;
@@ -145,6 +147,13 @@ Dexed::~Dexed()
 void Dexed::setEngineType(uint8_t engine)
 {
   panic();
+  // MiniDexed: every voice's gains cleared, the silent ones too (panic's
+  // are the live ones): a gain_out in one engine's scale (the mki's, the
+  // opl's, the extended path's negative level: FmCore::gain_scale) is not
+  // another's
+  for (uint8_t i = 0; i < max_notes; i++)
+    if (voices[i].dx7_note != NULL)
+      voices[i].dx7_note->oscSync();
 
   switch(engine)
   {
@@ -272,6 +281,10 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
         AlignedBuf<int32_t, _N_ * Group> fbout;
         FmOpKernel::FbJob jobs[Group];
         int fbop[Group], fbjob[Group], njobs = 0;
+        // MiniDexed: an extended algorithm's loops, the same way
+        // (FmCore::loop_jobs; a note past the DX7's 32 only: loop_work)
+        bool past[Group];
+        int nljobs = 0;
         for (int k = 0; k < n; k++)
         {
           // the state of the note a group on, on its way to the L2 cache
@@ -286,22 +299,39 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
           }
           Dx7Note *dx7 = voices[group[k]].dx7_note;
           dx7->prepare(lfovalue[b], lfodelay[b], &controllers);
-          fbop[k] = dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
+          past[k] = dx7->pastClassic();
+          if (past[k])
+          {
+            LoopWork &w = *loop_work;
+            w.ahead[k].ext = -1;
+            if (nljobs <= FmCore::MaxLoopJobs - FmCore::ExtLoops)
+              nljobs += dx7->loopJobs(w.out.get() + nljobs * _N_, &w.jobs[nljobs], &w.ahead[k], &controllers);
+          }
+          // (a note on a script's algorithm has no feedback job of the DX7's
+          // kind, unless loop_jobs found none defined: algorithm 1's then)
+          fbop[k] = past[k] && loop_work->ahead[k].ext != 0 ? -1
+                    : dx7->fbJob(fbout.get() + njobs * _N_, &jobs[njobs], &controllers);
           fbjob[k] = njobs;
           if (fbop[k] >= 0)
             njobs++;
         }
         if (njobs > 0)
           FmOpKernel::compute_fb_many(jobs, njobs);
+        if (nljobs > 0)
+          FmOpKernel::compute_loop_many(loop_work->jobs, nljobs);
 
         for (int k = 0; k < n; k++)
         {
           uint8_t note = group[k];
           controllers.core->fb_op = fbop[k];
           controllers.core->fb_out = fbout.get() + fbjob[k] * _N_;
+          if (past[k])
+            controllers.core->ext_ahead = &loop_work->ahead[k];
           voices[note].dx7_note->render(audiobuf.get(), &controllers);
           controllers.core->fb_op = -1;
           controllers.core->fb_out = NULL;
+          if (past[k])
+            controllers.core->ext_ahead = NULL;
 
           float g0 = voices[note].gain_now, g1 = voices[note].gain;
           if (g0 == 1.0f && g1 == 1.0f && by_note[b])
@@ -659,7 +689,7 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
       // is drawn before init, while the operators' levels are the last note's
       bool sync = data[136] || phaseMode == PhaseSync;
       if (!sync)
-        voices[note].dx7_note->randomPhase(phaseRand);
+        voices[note].dx7_note->randomPhase(phaseRand, &controllers);
       voices[note].dx7_note->init(data, pitch, velo, srcnote, porta, &controllers);
       if (sync)
         voices[note].dx7_note->oscSync();
@@ -1983,7 +2013,7 @@ uint8_t Dexed::getPitchLevel(uint8_t step)
 
 void Dexed::setAlgorithm(uint8_t algorithm)
 {
-  algorithm  = constrain(algorithm, 0, 31);
+  algorithm  = constrain(algorithm, 0, FmCore::Algorithms - 1);  // MiniDexed: and a script's
 
   data[DEXED_VOICE_OFFSET + DEXED_ALGORITHM] = algorithm;
   doRefreshVoice();

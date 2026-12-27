@@ -1057,6 +1057,192 @@ bool FmOpKernel::is_sine_fb(uint8_t wave, uint8_t amount, const FmOpTables *tabl
          && !is_blend(wave, amount) && !(wave >= 1 && wave <= MaxWave);
 }
 
+// MiniDexed: compute_loop's operators, each its wave as compute_wave
+// chooses it, a sample at a time (the C kernels' functors, in one switch)
+namespace {
+struct LoopState {
+  enum Kind { Sine, Steps, Tab, Mor, BlendCos, BlendOdd, Noise } kind;
+  int w;
+  const int32_t *a, *b;
+  int32_t m, dm;
+  BlendCoeffs k;
+  const int32_t *in;
+  int32_t phase, freq, gain, dgain;
+  int32_t sn[_N_], cs[_N_];
+};
+}
+
+static inline int32_t steps_at(int w, int32_t phase) {
+  switch (w) {
+  case 1: return Wave<1>()(phase);
+  case 2: return Wave<2>()(phase);
+  case 3: return Wave<3>()(phase);
+  case 4: return Wave<4>()(phase);
+  case 5: return Wave<5>()(phase);
+  case 6: return Wave<6>()(phase);
+  default: return Wave<7>()(phase);
+  }
+}
+
+static inline int32_t loop_at(LoopState &s, int32_t phase, int i) {
+  switch (s.kind) {
+  case LoopState::Steps: return steps_at(s.w, phase);
+  case LoopState::Tab: return Table(s.a)(phase);
+  case LoopState::Mor: {
+    s.m += s.dm;
+    int32_t ya = Table(s.a)(phase);
+    return ya + (int32_t) (((int64_t) (Table(s.b)(phase) - ya) * s.m) >> 16);
+  }
+  case LoopState::BlendCos: return Blend<true>(s.k)(phase);
+  case LoopState::BlendOdd: return Blend<false>(s.k)(phase);
+  case LoopState::Noise: {
+    int64_t y = (int64_t) Sin::lookup(phase) * s.sn[i] + (int64_t) Sin::lookup(phase + (1 << 22)) * s.cs[i];
+    return (int32_t) (y >> 24);
+  }
+  default: return Sin::lookup(phase);
+  }
+}
+
+void FmOpKernel::compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
+                              int32_t *fb_buf, int32_t fb_shift) {
+  LoopState st[6];
+  if (n < 1 || n > 6)
+    return;
+  for (int k = 0; k < n; k++) {
+    const LoopOp &o = ops[k];
+    LoopState &s = st[k];
+    s.in = o.input;
+    s.phase = o.phase;
+    s.freq = o.freq;
+    s.gain = o.gain1;
+    s.dgain = gain_step(o.gain1, o.gain2);
+    if (is_table(o.wave, o.tables)) {
+      s.a = o.tables->a;
+      s.b = o.tables->b;
+      if (s.b == NULL) {
+        s.kind = LoopState::Tab;
+      } else {
+        const Morph morph(o.tables, o.amount);
+        s.kind = LoopState::Mor;
+        s.m = morph.m;
+        s.dm = morph.dm;
+      }
+    } else if (is_noise(o.wave, o.amount, o.noise)) {
+      float sn[_N_ + 4], cs[_N_ + 4];
+      noise_scale(o.noise, o.freq, o.amount, o.width, sn, cs);
+      for (int j = 0; j < _N_; j++) {
+        s.sn[j] = (int32_t) (sn[j] * (1 << 24));
+        s.cs[j] = (int32_t) (cs[j] * (1 << 24));
+      }
+      s.kind = LoopState::Noise;
+    } else if (is_blend(o.wave, o.amount)) {
+      s.k = blend_coeffs(o.wave, o.amount);
+      s.kind = o.wave != WaveOdd ? LoopState::BlendCos : LoopState::BlendOdd;
+    } else if (o.wave >= 1 && o.wave <= MaxWave) {
+      s.kind = LoopState::Steps;
+      s.w = o.wave;
+    } else {
+      s.kind = LoopState::Sine;
+    }
+  }
+  const bool fb = fb_shift < 16;
+  int32_t y0 = fb_buf[0], y = fb_buf[1];
+  for (int i = 0; i < _N_; i++) {
+    int32_t x = fb ? (y0 + y) >> (fb_shift + 1) : 0;
+    for (int k = 0; k < n; k++) {
+      LoopState &s = st[k];
+      s.gain += s.dgain;
+      // (the phase's sums wrap: in unsigned, where that is defined)
+      uint32_t p = (uint32_t) s.phase + (uint32_t) x + (uint32_t) (s.in ? s.in[i] : 0);
+      int32_t v = loop_at(s, (int32_t) p, i);
+      x = (int32_t) (((int64_t) v * (int64_t) s.gain) >> 24);
+      s.phase = (int32_t) ((uint32_t) s.phase + (uint32_t) s.freq);
+    }
+    y0 = y;
+    y = x;
+    output[i] = add ? output[i] + x : x;
+  }
+  fb_buf[0] = y0;
+  fb_buf[1] = y;
+}
+
+// compute_loop_many's K loops of N operators each, a sample of each in
+// turn (as compute_loop: the feedback off for a shift of 16)
+template <int K, int N>
+static void compute_loop_k(const FmOpKernel::LoopJob *const *jobs) {
+  int32_t gain[K][N], dgain[K][N];
+  uint32_t phase[K][N], freq[K][N];     // (they wrap: unsigned, where that is defined)
+  int32_t y0[K], y[K], shift[K], mask[K];
+  int32_t *out[K];
+  for (int k = 0; k < K; k++) {
+    const FmOpKernel::LoopJob &j = *jobs[k];
+    for (int o = 0; o < N; o++) {
+      gain[k][o] = j.gain1[o];
+      dgain[k][o] = gain_step(j.gain1[o], j.gain2[o]);
+      phase[k][o] = j.phase[o];
+      freq[k][o] = j.freq[o];
+    }
+    y0[k] = j.fb_buf[0];
+    y[k] = j.fb_buf[1];
+    bool fb = j.fb_shift < 16;
+    shift[k] = fb ? j.fb_shift + 1 : 0;
+    mask[k] = fb ? -1 : 0;
+    out[k] = j.output;
+  }
+  for (int i = 0; i < _N_; i++) {
+    int32_t x[K];
+    for (int k = 0; k < K; k++)
+      x[k] = ((y0[k] + y[k]) >> shift[k]) & mask[k];
+    for (int o = 0; o < N; o++) {
+      for (int k = 0; k < K; k++) {
+        gain[k][o] += dgain[k][o];
+        int32_t v = Sin::lookup((int32_t) (phase[k][o] + (uint32_t) x[k]));
+        x[k] = (int32_t) (((int64_t) v * (int64_t) gain[k][o]) >> 24);
+        phase[k][o] += freq[k][o];
+      }
+    }
+    for (int k = 0; k < K; k++) {
+      y0[k] = y[k];
+      y[k] = x[k];
+      out[k][i] = x[k];
+    }
+  }
+  for (int k = 0; k < K; k++) {
+    jobs[k]->fb_buf[0] = y0[k];
+    jobs[k]->fb_buf[1] = y[k];
+  }
+}
+
+template <int N>
+static void compute_loop_n(const FmOpKernel::LoopJob *const *jobs, int count) {
+  for (; count >= 4; count -= 4, jobs += 4)
+    compute_loop_k<4, N>(jobs);
+  if (count == 3)
+    compute_loop_k<3, N>(jobs);
+  else if (count == 2)
+    compute_loop_k<2, N>(jobs);
+  else if (count == 1)
+    compute_loop_k<1, N>(jobs);
+}
+
+void FmOpKernel::compute_loop_many(const LoopJob *jobs, int count) {
+  const LoopJob *by_n[24];               // (FmCore::MaxLoopJobs at most)
+  for (int n = 1; n <= 6; n++) {
+    int c = 0;
+    for (int i = 0; i < count && c < 24; i++)
+      if (jobs[i].n == n)
+        by_n[c++] = &jobs[i];
+    switch (n) {
+    case 1: compute_loop_n<1>(by_n, c); break;
+    case 2: compute_loop_n<2>(by_n, c); break;
+    case 3: compute_loop_n<3>(by_n, c); break;
+    case 4: compute_loop_n<4>(by_n, c); break;
+    case 5: compute_loop_n<5>(by_n, c); break;
+    default: compute_loop_n<6>(by_n, c); break;
+    }
+  }
+}
+
 // compute_fb (not adding) for K jobs, a sample of each in turn (their
 // outputs one after another: compute_fb_many)
 template <int K>

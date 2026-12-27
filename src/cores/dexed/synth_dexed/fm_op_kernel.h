@@ -111,6 +111,35 @@ class FmOpKernel {
       int32_t fb_shift;
     };
     static void compute_fb_many(const FbJob *jobs, int n);
+    // MiniDexed: a feedback loop through n operators (1..6), a sample at a
+    // time (FmCore's extended algorithms): ops[0]'s phase takes the last
+    // operator's output as compute_fb takes its own (the average of its
+    // last two samples, >> fb_shift + 1; none if fb_shift >= 16) and its
+    // input; each next operator the one before's output and its input. Each
+    // operator with its own wave, as compute_wave plays it. The last's
+    // output goes to output (added to it if add); fb_buf as compute_fb's.
+    struct LoopOp {
+      uint8_t wave, amount, width;
+      FmOpTables *tables;
+      FmNoise *noise;
+      const int32_t *input;               // NULL: none
+      int32_t phase, freq, gain1, gain2;
+    };
+    static void compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
+                             int32_t *fb_buf, int32_t fb_shift);
+    // MiniDexed: compute_loop (not adding) of operators on the sine with no
+    // inputs, for several loops at once (FmCore::loop_jobs: the notes of a
+    // group, and each note's loops), their samples interleaved four loops
+    // at a time, as compute_fb_many: each loop is a chain of dependent
+    // steps a sample long. The same results as compute_loop, one by one.
+    struct LoopJob {
+      int32_t *output;
+      int32_t *fb_buf;
+      int32_t fb_shift;
+      uint8_t n;
+      int32_t phase[6], freq[6], gain1[6], gain2[6];
+    };
+    static void compute_loop_many(const LoopJob *jobs, int count);
     // A note's noise state from seed (any value: a different one for each
     // note and operator gives a different noise)
     static void seed_noise(FmNoise *noise, uint64_t seed);

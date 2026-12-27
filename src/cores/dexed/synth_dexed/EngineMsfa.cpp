@@ -28,7 +28,7 @@ int EngineMsfa::fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, i
                        int32_t *out, FmOpKernel::FbJob *job) {
   if (feedback_shift >= 16)
     return -1;
-  const FmAlgorithm &alg = algorithms[algorithm];
+  const FmAlgorithm &alg = algorithms[algorithm < ClassicAlgorithms ? algorithm : 0];
   for (int op = 0; op < 6; op++) {
     int32_t flags = alg.ops[op];
     if ((flags & 0xc0) != 0xc0 || ((flags >> 4) & 3) != 0)
@@ -52,6 +52,11 @@ int EngineMsfa::fb_job(FmOpParams *params, int32_t algorithm, int32_t *fb_buf, i
 }
 
 void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
+  if (algorithm >= ClassicAlgorithms) {   // MiniDexed: a script's (FmCore::set_extended)
+    if (render_ext(output, params, algorithm, fb_buf, feedback_shift))
+      return;
+    algorithm = 0;        // (none defined there)
+  }
   const FmAlgorithm alg = algorithms[algorithm];
   bool has_contents[3] = { true, false, false };
   for (uint8_t op = 0; op < 6; op++) {

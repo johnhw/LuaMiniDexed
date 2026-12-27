@@ -409,6 +409,14 @@ class Dexed
     // MiniDexed: where the notes are (Dexed::Dexed), and each one's size
     uint8_t *notes_mem = NULL;
     static const size_t NoteStride = (sizeof(Dx7Note) + 63) & ~(size_t) 63;
+    // MiniDexed: a group's extended loops done ahead (getSamples,
+    // FmCore::loop_jobs), apart: the DX7's notes never touch it
+    struct LoopWork {
+      AlignedBuf<int32_t, _N_ * FmCore::MaxLoopJobs> out;
+      FmOpKernel::LoopJob jobs[FmCore::MaxLoopJobs];
+      FmCore::ExtAhead ahead[4];
+    };
+    LoopWork *loop_work = NULL;
 
   protected:
     uint8_t init_voice[NUM_VOICE_PARAMETERS] = {

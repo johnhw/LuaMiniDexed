@@ -68,6 +68,7 @@ static inline uint16_t sinLog(uint16_t phi) {
 }
 
 EngineMkI::EngineMkI() {
+    gain_scale = 1;     // MiniDexed: (FmCore::gain_scale)
     
     if (!initDone)
     {
@@ -440,7 +441,20 @@ void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, i
 
 void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {
     const int32_t kLevelThresh = ENV_MAX-100;
+    if (algorithm >= ClassicAlgorithms) {   // MiniDexed: a script's (FmCore::set_extended)
+      if (render_ext(output, params, algorithm, fb_buf, feedback_shift))
+        return;
+      algorithm = 0;        // (none defined there)
+    }
     FmAlgorithm alg = algorithms[algorithm];
+    // MiniDexed: an operator the extended path played last (its gain kept
+    // inverted: FmCore::gain_scale) starts the block at its level now, in
+    // this engine's scale (one test for the six, the usual case none)
+    if ((params[0].gain_out | params[1].gain_out | params[2].gain_out
+         | params[3].gain_out | params[4].gain_out | params[5].gain_out) < 0)
+      for (int op = 0; op < 6; op++)
+        if (params[op].gain_out < 0)
+          params[op].gain_out = ENV_MAX - (params[op].level_in >> (28 - ENV_BITDEPTH));
     bool has_contents[3] = { true, false, false };
     bool fb_on = feedback_shift < 16;
 

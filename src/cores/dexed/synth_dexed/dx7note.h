@@ -97,6 +97,13 @@ class Dx7Note {
       sideData(ctrls);
       return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
     }
+    // MiniDexed: on an algorithm past the DX7's 32 (perhaps extended:
+    // FmCore::loop_jobs), and its loops' jobs this block
+    bool pastClassic() const { return algorithm_ >= FmCore::ClassicAlgorithms; }
+    int loopJobs(int32_t *out, FmOpKernel::LoopJob *jobs, FmCore::ExtAhead *ahead, const Controllers *ctrls) {
+      sideData(ctrls);
+      return ctrls->core->loop_jobs(params_, algorithm_, fb_buf_, fb_shift_, out, jobs, ahead);
+    }
     // MiniDexed: the engine told where this note's tables and noise are
     void sideData(const Controllers *ctrls) {
       ctrls->core->op_tables = tables_;
@@ -148,7 +155,7 @@ class Dx7Note {
     // after its release) start at a random phase, the others go on from
     // theirs (a jump in a sounding one would click); rand: the TG's
     // generator (xorshift32, not 0), moved on six steps
-    void randomPhase(uint32_t &rand);
+    void randomPhase(uint32_t &rand, const Controllers *ctrls);
     // MiniDexed: how much of a note every block reads (from its start)
     static const size_t HotBytes;
 
@@ -217,6 +224,12 @@ class Dx7Note {
     // setOpTable2's
     const int8_t *op_table2_;
     FmOpTables tables_[6];
+    // MiniDexed: an extended algorithm's loops past the first, their last
+    // two samples each (FmCore::fb_more_offset; the first's is fb_buf_):
+    // read only by the extended path
+    int32_t fb_more_[2 * (FmCore::ExtLoops - 1)] = { 0 };
+  public:
+    static const int FbMoreOffset;
 };
 
 #endif

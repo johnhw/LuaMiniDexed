@@ -658,12 +658,12 @@ void Dx7Note::transferPortamento(Dx7Note &src) {
   }
 }
 
-void Dx7Note::randomPhase(uint32_t &rand) {
+void Dx7Note::randomPhase(uint32_t &rand, const Controllers *ctrls) {
   for (int i = 0; i < 6; i++) {
     rand ^= rand << 13;
     rand ^= rand >> 17;
     rand ^= rand << 5;
-    if (params_[i].gain_out <= VOICE_SILENCE_LEVEL)
+    if (ctrls->core->op_silent(params_[i]))
       params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
   }
 }
@@ -676,6 +676,10 @@ void Dx7Note::oscSync() {
   // MiniDexed: and the feedback's last samples (the voice's last note's
   // otherwise), so that a note in sync starts the same each time
   fb_buf_[0] = fb_buf_[1] = 0;
+  for (int i = 0; i < 2 * (FmCore::ExtLoops - 1); i++)
+    fb_more_[i] = 0;
 }
 
 const size_t Dx7Note::HotBytes = offsetof(Dx7Note, eg_top_);
+const int Dx7Note::FbMoreOffset = FmCore::fb_more_offset =
+    (int) ((offsetof(Dx7Note, fb_more_) - offsetof(Dx7Note, fb_buf_)) / sizeof(int32_t));
