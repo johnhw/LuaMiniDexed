@@ -168,6 +168,10 @@ void PluginFx::process(float *work, uint16_t sampleSize) {
     R24 = 3.5 * rReso;
 
     float cutoffNorm = logsc(Cutoff, 60, 19000);
+    // MiniDexed: held below Nyquist, as PluginFxNL's (past it tan is
+    // negative, and the filter blew up: below a 38 kHz sample rate)
+    if (cutoffNorm > 0.45f * sampleRate)
+      cutoffNorm = 0.45f * sampleRate;
     rCutoff = (float)tanf(cutoffNorm * sampleRateInv * M_PI);
 
     pCutoff = Cutoff;

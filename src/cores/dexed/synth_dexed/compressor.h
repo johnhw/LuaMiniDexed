@@ -214,15 +214,13 @@ class Compressor
     //here's the method that does all the work
     void doCompression(float *audio_block, uint16_t len) {
       //Serial.println("AudioEffectGain_F32: updating.");  //for debugging.
-      if (!audio_block) {
-        printf("No audio_block available for Compressor!\n");
+      if (!audio_block)
         return;
-      }
 
-      if (len > MAX_LEN) {
-        printf("Compressor::doCompression() parameter len = %d is larger than predefined %d\n", len, MAX_LEN);
-        return;
-      }
+      // MiniDexed: a longer block in parts (a single-core Pi's chunk may be
+      // 4096; it was not compressed, and printed here)
+      for (; len > MAX_LEN; audio_block += MAX_LEN, len -= MAX_LEN)
+        doCompression(audio_block, MAX_LEN);
 
       //apply a high-pass filter to get rid of the DC offset
       if (use_HP_prefilter)

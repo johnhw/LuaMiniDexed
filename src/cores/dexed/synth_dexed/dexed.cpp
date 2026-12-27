@@ -391,16 +391,31 @@ inline void Dexed::effects(float *buffer, uint16_t n_samples)
     fx_nl.process(fx, buffer, n_samples);
 }
 
-// MiniDexed: a voice's edit (doRefreshVoice), taken by the notes playing
+// MiniDexed: what a TG's notes go through (the compressor too), from
+// silence: a sound that is no number would stay in it for good. For the
+// core that renders, its chunk done
+void Dexed::clearSound(void)
+{
+  fx_drive.stop();
+  fx.clearAll();
+  fx_nl.reset();
+  fx_down.clear();
+#if !defined(TEENSYDUINO)
+  compressor->resetStates();
+#endif
+}
+
+// MiniDexed: a voice's edit (doRefreshVoice), taken by the notes playing.
+// The flag first: an edit that comes meanwhile (another core's) sets it again
 void Dexed::refreshNotes(void)
 {
+  __atomic_exchange_n(&refreshVoice, false, __ATOMIC_SEQ_CST);
   for (uint8_t i = 0; i < used_notes; i++)
   {
     if ( voices[i].live )
       voices[i].dx7_note->update(data, voices[i].midi_note, voices[i].velocity, voices[i].porta, &controllers);
   }
   lfo.reset(data + 137);
-  refreshVoice = false;
 }
 
 void Dexed::getSamples(float* buffer, uint16_t n_samples)
@@ -1099,7 +1114,7 @@ void Dexed::keyup(uint8_t pitch) {
 
 void Dexed::doRefreshVoice(void)
 {
-  refreshVoice = true;
+  __atomic_store_n(&refreshVoice, true, __ATOMIC_RELEASE);  // MiniDexed: (after the voice's bytes)
 }
 
 void Dexed::setOPAll(uint8_t ops)
@@ -1443,14 +1458,14 @@ bool Dexed::getVoiceData(uint8_t* data_copy)
 
 void Dexed::setVoiceDataElement(uint8_t address, uint8_t value)
 {
-  address = constrain(address, 0, NUM_VOICE_PARAMETERS);
+  address = constrain(address, 0, NUM_VOICE_PARAMETERS - 1);
   data[address] = value;
   doRefreshVoice();
 }
 
 uint8_t Dexed::getVoiceDataElement(uint8_t address)
 {
-  address = constrain(address, 0, NUM_VOICE_PARAMETERS);
+  address = constrain(address, 0, NUM_VOICE_PARAMETERS - 1);
   return (data[address]);
 }
 

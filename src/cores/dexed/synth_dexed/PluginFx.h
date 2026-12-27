@@ -78,6 +78,8 @@ class PluginFx {
     // MiniDexed: the classic filter's state cleared (at a change back to
     // it: its state from before the other mode would play a click)
     void clearFilter(void) { s1 = s2 = s3 = s4 = c = d = 0; }
+    // MiniDexed: and the DC filter's
+    void clearAll(void) { clearFilter(); dc_id = dc_od = 0; }
 
     void init(FRAC_NUM sampleRate);
     void process(float *work, uint16_t sampleSize);
@@ -167,4 +169,5 @@ class PluginFxDrive {
     // whether there is anything to do: when off, one test a chunk
     bool active(void) { return Want > 0 || mix > 0; }
     void process(float *work, uint16_t sampleSize);
+    void stop(void) { mix = 0; }        // at once (process starts it from silence)
 };

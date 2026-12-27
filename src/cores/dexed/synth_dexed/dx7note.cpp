@@ -347,7 +347,7 @@ inline int Dx7Note::outLevel(const uint8_t patch[156], int op, int midinote, int
   const uint8_t *p = patch + op * 21;
   int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
   int scaling = curve >= 1 && curve <= DX7_KEY_CURVES
-                ? key_curves[curve - 1][midinote & 127]
+                ? key_curves[curve - 1][midinote > 127 ? 127 : midinote]    // (a transpose: up to 151)
                 : ScaleLevel(midinote, p[8], p[9], p[10], p[11], p[12]);
   int level = std::min(127, (int) Env::scaleoutlevel(p[16]) + scaling) << 5;
   return std::max(0, level + ScaleVelocity(velocity, p[15]));

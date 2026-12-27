@@ -194,6 +194,7 @@ class Dexed
     void setNoteRefreshMode(bool mode);
     uint8_t getMaxNotes(void);
     void doRefreshVoice(void);
+    void clearSound(void);      // MiniDexed: the filters, drive and compressor from silence
     void setOPAll(uint8_t ops);
     bool decodeVoice(uint8_t* data, uint8_t* encoded_data);
     bool encodeVoice(uint8_t* encoded_data);
