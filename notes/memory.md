@@ -15,7 +15,7 @@ all but 256 MB of it in one block, and never gives it back. Nothing in Circle ha
 | Part | Who | How much |
 |---|---|---|
 | the heap | Lua, the synth, the network, USB, the screen: all that is not said below | 256 MB free after the start; more if `lua.memory_limit` asks for it; two thirds, on a Pi with little |
-| large blocks, `CArena::Large ()` ([`support/arena.h`](../src/support/arena.h)) | recordings; a synth core's samples | the rest: 654 MB on a Pi with 1 GB. On one with more, what is above 1 GB, if that is more |
+| large blocks, `CArena::Large ()` ([`support/arena.h`](../src/support/arena.h)) | recordings; a synth core's samples and waves; the card in RAM ([`support/ramcard.cpp`](../src/support/ramcard.cpp)) | the rest: 654 MB on a Pi with 1 GB. On one with more, what is above 1 GB, if that is more |
 
 Neither can take from the other, in whatever order things happen. It is what makes the rule true.
 
@@ -46,8 +46,6 @@ Then:
    anything is refused.
 2. If that made room, the main loop goes on, as after a stop by the watchdog, without the script that was running.
 3. If three passes in a row end so, Lua stops: a full reset, which on a Pi is a restart.
-
-Until December 2026 it was always 3: one greedy script restarted the Pi, though its memory was garbage a moment later.
 
 ## When C++ has none
 

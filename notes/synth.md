@@ -64,8 +64,8 @@ through 1-6 operators. ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md
   the only one that `get`, the menus, files, undo and an editor see; `move` is heard and seen by none of them, and `move (nil)`
   gives the setting back; `targets.applied` is what is heard. A set ends a move, and what goes on moving it moves it again: the matrix compares the value it wants with the one
   applied, and needs no memory of its own. Who keeps the moved value is who applies the target: the engine (a target with a curve), [`synthcore.lua`](../src/lua/synthcore.lua)
-  (a second voice, with the moved values in it: the DX7's), `synth.heard` (`note_shift` and the notes' limits), a macro itself. Until 27 December 2026 the matrix wrote over the setting, and each of 26 readers
-  had to put it back first: some forgot, each read dipped the sound for up to 5 ms, and an LFO on an operator stopped while a file was written.
+  (a second voice, with the moved values in it: the DX7's), `synth.heard` (`note_shift` and the notes' limits), a macro itself.
+  Were the setting itself moved, each of its 26 readers would have to put it back first: some forgot, and each read dipped the sound.
 - **Macros** are kept in [`modmatrix.lua`](../src/lua/modmatrix.lua) and are targets of a kind of their own, moved in steps like a voice
   parameter: a route to a macro that moves others works, one update (5 ms) later. A save has the value set, not the moved one.
 - **A TG's level** is `md_tg_peak`, before the TG's volume, so a route from a TG's own level to its volume does not feed back.

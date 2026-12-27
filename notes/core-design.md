@@ -32,8 +32,7 @@ keeps it so: it fails if the host names anything of a core's.
 
 ## A synth for each TG
 
-One kernel had one core at first, chosen as it was built, so that no call was virtual and no other core cost anything. Since 26 December 2026 it may have
-several. **The rule: whoever has one core notices nothing,** in the menus, in the files, in a script or in a core's code.
+A kernel may have several cores since 26 December 2026. **The rule: whoever has one core notices nothing,** in the menus, in the files, in a script or in a core's code.
 
 - **The calls from the engine are virtual** ([`audio/tg.h`](../src/audio/tg.h)): a few for a TG in each chunk, one for a note. Inside a core there is none, as before, and the loops are the same machine
   code. What it costs is in [`performance.md`](performance.md).
@@ -49,8 +48,6 @@ several. **The rule: whoever has one core notices nothing,** in the menus, in th
 - **`synth`'s functions are those of the TG's synth.** With one core they are that core's own, with nothing between. With several, [`cores.lua`](../src/lua/cores.lua) puts one in front that looks at the TG. A function that takes no TG
   (`bank_name(n)`) takes it last, and may be called without, so scripts of lua-1.6 work.
 - **Not done:** a voice of one core turned into another's, and a core loaded from the card.
-
-The restart into another core's kernel, chosen in the menus, had lasted a day, and went with this.
 
 ## What moves each note
 
@@ -169,6 +166,3 @@ no wave. (`set:op1.wave=17` means the 18th in the list now, not wave 17; a name,
 ## Left out for good
 
 A language for menu layouts (it is code: `menus`), C++ loaded from the card, extensions by third parties, and renaming what is released.
-
-(Two cores in one kernel were on this list, and a modulation of each note shared by the cores was left for later. Both were taken up again on 26 December 2026, and are above:
-[a synth for each TG](#a-synth-for-each-tg), [what moves each note](#what-moves-each-note).)

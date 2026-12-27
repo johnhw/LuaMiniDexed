@@ -11,7 +11,7 @@
 
 | | Taken | Because | Not taken |
 |---|---|---|---|
-| Retro | **reSID** 0.16 (GPL 2 or later) | the 6581 and the 8580: the TG setting `chip` that the plan needs to try; several cycles at a time, so it is cheap | floooh/chips: only a 6581, a simple filter, every cycle stepped. cSID-light: a player of tunes, to be cut up. game-music-emu: plays files, and has no SID |
+| Retro | **reSID** 0.16 (GPL 2 or later) | the 6581 and the 8580 (the TG setting `chip`); several cycles at a time, so it is cheap | floooh/chips: only a 6581, a simple filter, every cycle stepped. cSID-light: a player of tunes, to be cut up. game-music-emu: plays files, and has no SID |
 | Sampler | **TinySoundFont** (MIT) | one file; stereo, a filter, envelopes, LFOs; a set number of voices; TGs share the samples; presets are banks and programs | sfzq: takes no new note when its voices are used up, no filter, only WAV, and a bad number in its file would end the kernel. sfizz: 50,000 lines |
 
 SFZ files can come later: TinySoundFont descends from a player of them, by sfzq's author, and has much the same table of regions. Lua would read the SFZ, and fill it.
@@ -23,20 +23,13 @@ Each a submodule, pinned, with our changes as diffs: [`upstream_patches.md`](ups
 **reSID is pinned at 0.16, in its author's repository** (daglem/reSID, 03e31bc; its history has every version). Not 1.0, which has a model of the 6581's filter much
 nearer the chip: on a PC a 6581 takes 4 times as long (10.1 us a block against 2.6), from 17 MB of tables that no Pi's cache holds. An 8580 takes a quarter longer.
 
-## What they cost
+## What the trial decided
 
-On a Pi 4, one core, alone, at 48 kHz. A block of 64 frames lasts 1,333 µs.
+A trial with both engines in the DX7's kernel, 25 December 2026, on a Pi 4, one core, at 48 kHz (a block of 64 frames lasts 1,333 µs). What the cores cost as built is in the next parts.
 
-| | a block | of a core |
-|---|---|---|
-| reSID, a whole chip (3 oscillators, filter), `SAMPLE_FAST` | 9-10 µs | 0.7% |
-| reSID, `SAMPLE_INTERPOLATE` | 76 µs | 5.7% |
-| a voice of a soundfont, floats | 1.5 µs | 0.11% |
-| the same, 16-bit samples | 1.6-1.7 µs | 0.13% |
-| (a note of the DX7) | 1.2 µs | 0.09% |
-
-- **32 SIDs fit easily** in the fast mode: 8% of the three cores that render. In the other they would take 61%, effects not counted: tight. Neither is used: see below.
-- **The samples stay 16-bit.** TinySoundFont makes floats of them, twice the memory; as they are, a voice costs 9% more. The sound differs by its rounding only (0.0001).
+- **reSID's own two ways of making samples:** `SAMPLE_FAST`, 9-10 µs a block, aliases; `SAMPLE_INTERPOLATE`, 76, is too dear for a chip a note. So the core uses neither, but a render of ours
+  ([`resid-render.diff`](upstream_patches.md#resid-renderdiff-float-output-without-the-aliasing)).
+- **The samples stay 16-bit.** TinySoundFont makes floats of them, twice the memory; as they are, a voice costs 9% more (1.6-1.7 µs against 1.5). The sound differs by its rounding only (0.0001).
 - With each voice at a place of its own in 128 MB, where no cache helps, it is 4% more. A stereo piano takes two voices a note.
 
 ## The SID as built
@@ -50,7 +43,7 @@ On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua)), all it does
 | 32 TGs of 8 notes | 1,767 us |
 | 32 TGs of 16 notes | 3,500 us: too many. The CPU guard brings it to 12 a TG after 6 late chunks |
 
-So about 380 notes fit, at 6 times a DX7 note. That is a quarter less than the trial's 9-10 us a chip, with the aliasing 25 dB lower and the cutoff right
+So about 380 notes fit, at 6 times a DX7 note, with the aliasing 25 dB lower than `SAMPLE_FAST`'s and the cutoff right
 ([`upstream_patches.md`](upstream_patches.md)). Not done: a voice whose envelope does not move in a block still counts it sample by sample, and an oscillator that is off is still worked out.
 
 ## The sampler as built
@@ -76,7 +69,7 @@ So a TG has 32 notes and 64 voices, and about 1,400 voices fit in all. A voice c
 | **16,384** | 3.54 s | 9 ms |
 | 8,192 | 3.60 s | 9 ms |
 
-The 9 ms are the file's opening, once. The first version took 31: the tables are at a file's end, and FatFs goes there cluster by cluster. That is done in steps too now, of 4 MB.
+The 9 ms are the file's opening, once. (The tables are at a file's end, and FatFs goes there cluster by cluster: in steps too, of 4 MB, or it takes 31 ms.)
 
 **The built-in font** (520 KB of the kernel, made by [`builtin.py`](../src/cores/sampler/builtin.py)) is what plays when there is no file, so there is always a sound.
 
@@ -116,7 +109,7 @@ On a Pi 4 ([`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua); the waves wi
 | | |
 |---|---|
 | a wave made, every step at once | 0.12 s; 1.5 ms of each pass of the main loop, 2.8 ms at the most (a file's opening 3.9 ms) |
-| a note, a block of 64 frames | 4.8 us, 0.36% of a core. As first written, a sample at a time, 8.2 |
+| a note, a block of 64 frames | 4.8 us, 0.36% of a core |
 | 32 TGs of 8, 16, 20 notes | 1,089, 2,006, 2,460 us of the 2,666 there are, none late |
 | 32 TGs of 32 notes | 3,855 us: too many, the CPU guard takes some |
 | 32 waves made while 256 notes sound | the longest chunk 1,500 us, none late |
