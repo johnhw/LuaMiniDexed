@@ -15,12 +15,6 @@ FROM=${1%/}; TO=${2%/}
 [ ! -e "$TO" ] || { echo "clone-built.sh: $TO is there already" >&2; exit 1; }
 cp -a "$FROM" "$TO"
 rm -f "$TO/.git/synced-from"		# (its version is its own: buildinfo.py)
-TIME=$(mktemp)
-grep -rlIF "$FROM" "$TO/circle-stdlib" --include=Config.mk | while read -r f; do
-	touch -r "$f" "$TIME"
-	sed -i "s#$FROM#$TO#g" "$f"
-	touch -r "$TIME" "$f"		# (or make builds it all again)
-done
-rm -f "$TIME"
+(cd "$TO" && . tools/circle-build.sh)	# (its paths its own)
 [ -z "$3" ] || git -C "$TO" checkout -q -b "$3"
 echo "$TO"

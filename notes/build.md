@@ -29,7 +29,7 @@ Two clones help if you build both kernels:
 
 | Clone | Purpose |
 |---|---|
-| `~/build/MiniDexed` | hardware kernels for all Pi models (same steps as CI) |
+| `~/build/MiniDexed` | a release's kernels for all Pi models (same steps as CI). To try your work on a Pi, build in its own clone ([`agents.md`](agents.md#clones-and-kernels)) |
 | `~/build/MiniDexed-qemu` | QEMU kernel (Pi 3, circle-stdlib configured with `--qemu`) |
 
 circle-stdlib is configured in place, so switching one clone between hardware

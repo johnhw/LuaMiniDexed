@@ -15,6 +15,11 @@ LUAJIT_HOST := luajit-host/src/luajit
 SYNTH_CORE ?= dexed
 CORES := $(filter dexed,$(SYNTH_CORE)) $(filter-out dexed,$(SYNTH_CORE))
 
+# (made in the clone that this one was copied from: its .d files name that one's headers, and a change here built nothing)
+ifneq ($(shell cat $(OUT)/where 2>/dev/null),$(OUT))
+$(shell rm -rf $(OUT); mkdir -p $(OUT); echo $(OUT) > $(OUT)/where)
+endif
+
 all: $(O)/hostkernel
 
 # Circle and LuaJIT as they are committed, with our diffs, in out/: the submodules' own trees are not touched

@@ -25,6 +25,7 @@
 #   A test in tests/hw/known.txt is known not to match, for the reason there: said, and no failure.
 #   --no-upload  the tests, examples and performance as the card has them
 #   --one-boot   the Pi restarts once, not before each test: Lua alone starts again (run.sh). Minutes, not an hour
+#   ANY_BUILD=1  also if the Pi runs a kernel of another commit than these tests are of
 #   HASH_TRACE=1 logs each value a test hashes (to compare with QEMU's)
 #   needs $MINIDEXED_IP (tools/deploy.py) and the console: over telnet
 #   (network.telnet = true), or $MINIDEXED_SERIAL (tools/hwconsole.py)
@@ -54,6 +55,16 @@ done
 export ONE_BOOT
 NAMES=("$@")
 [ ${#NAMES[@]} -gt 0 ] || NAMES=($(for n in smoke queue $(inkernel_names); do [ -n "$ONE_BOOT" ] && grep -q "^$n boot " "$HERE/known.txt" || echo "$n"; done))
+
+# The kernel that runs is this tree's, or the results say nothing of it
+if [ -z "$ANY_BUILD" ]; then
+	runs=$(python3 "$REPO/tools/hwconsole.py" -p "$MINIDEXED_SERIAL" send -t 5 -u "lua: BUILD=" 'lua print("BUILD=" .. require("buildinfo").sha)' 2>/dev/null | sed -n 's/.*lua: BUILD=\([0-9a-f]*\).*/\1/p')
+	head=$(git -C "$REPO" rev-parse HEAD 2>/dev/null)
+	if [ -n "$runs" ] && [ "$runs" != "$head" ]; then
+		echo "run-hw.sh: the Pi runs a kernel of ${runs:0:8}, and these tests are of ${head:0:8}: put this tree's on (tools/deploy.py try), or ANY_BUILD=1" >&2
+		exit 1
+	fi
+fi
 
 # The card's settings with 8 TGs; nothing else changed. (The copy is marked:
 # lib.sh)
