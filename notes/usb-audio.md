@@ -1,5 +1,9 @@
 # Sound to a USB audio interface
 
+> **Read it** before you change sound to a USB audio interface, or on [the day that one is plugged in](#the-day-that-one-is-plugged-in).
+> **State:** built, an experiment, off by default; it has met made-up interfaces only.
+> **In short:** a second output beside the sound device, by our own driver, on a Pi 4 or 5. Off is off, a device can never halt the Pi, the engine never waits for it, and what cannot be used is said in Problems.
+
 `sound.also_usb = true` sends the stereo output to a class-compliant USB audio interface *as well as* to the sound device, on a Pi 4 or 5.
 **An experiment, and off by default: it has played to a made-up controller and made-up interfaces only.** No real one has been plugged in. The user's side is in
 [`docs/configuring.md`](../docs/configuring.md#a-usb-audio-interface); [the day that somebody plugs one in](#the-day-that-one-is-plugged-in) is below.
