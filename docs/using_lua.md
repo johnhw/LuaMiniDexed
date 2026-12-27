@@ -284,7 +284,8 @@ message as if it had come in, but without the hooks, so a script's own notes don
 back into it (`midi.play(status, d1, d2)` does the same from the message's bytes). `midi.input(device, status,
 d1, d2)` (or `midi.input(device, bytes)` for SysEx) is the other way: the message goes
 through the hooks and the device routing as if it had come in from `device`
-(`"virtual"` if nil), for bridges from other protocols and for tests.
+(`"virtual"` if nil), for bridges from other protocols and for tests. `midi.note_on` and the others return true, or nil
+and why; a velocity past 127 plays as 127.
 
 ```lua
 local hooks = require "hooks"
@@ -1580,7 +1581,8 @@ by such a list without changing the performance.
 When a script is unloaded or replaced, its hooks, scheduled tasks, curves, modulation
 routes, LFOs, actions, console commands, named responses, waves, algorithms, key curves,
 performance settings and SysEx handlers (`midi.add_sysex`) go with it, the notes it played
-(`midi.note_on`, `midi.play`) and had not ended are let go, and the settings it
+(`midi.note_on`, `midi.play`, `midi.input`, `synth.note_on`) and had not ended are let go, and the pedals it had
+down, and the settings it
 changed (`config.set`) go back to what they were. A module that keeps things for scripts
 registers its own
 clean-up with `hooks.on_release(name, fn(owner), reset)` (`fn` may be nil; `reset`, if given, clears
@@ -1588,8 +1590,8 @@ everything of its kind on a MIDI System Reset). What a thing belongs to is decid
 is made: the script running then. A module that makes something of MiniDexed's own,
 whichever script happens to call it, says so: `hooks.on(point, fn, { owner = false })`,
 `actions.register(name, fn, false)`, or `hooks.as(false, fn, ...)` around the code
-(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes played
-through `midi.input` or sent to other gear (`midi.send`), return a table with an `unload`
+(`hooks.as(owner, fn, ...)` runs it as a script's). For anything else, such as notes
+sent to other gear (`midi.send`), return a table with an `unload`
 function:
 
 ```lua

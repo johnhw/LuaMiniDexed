@@ -125,6 +125,29 @@ function M.run(log)
     sched.run()
     check(down() == 0, "notes: a task that fails after its note on, none held")
     scripts.unload("t_h5")
+    -- the same for one TG's notes, and those put in as from a device; a pedal too
+    local pedals = require("ffi").new("unsigned[1]")
+    local function holds()              -- a key or a pedal
+      local keys = down()
+      N.md_tg_voice_count(1, nil, pedals)
+      return keys > 0 or pedals[0] ~= 0
+    end
+    for _, x in ipairs {
+      { "synth.note_on", 'require("synth").note_on(1, 60, 100)' },
+      { "midi.input", 'require("midi").input("t_h5", 0x9F, 60, 100)' },
+      { "a pedal", 'require("midi").control(16, 64, 127)' },
+    } do
+      load(x[2])
+      check(holds(), "notes: " .. x[1] .. ": held")
+      scripts.unload("t_h5")
+      check(not holds(), "notes: " .. x[1] .. ": none held once it is unloaded")
+    end
+    -- what came in from a bridge, let go by its name
+    midi.input("t_bridge", 0x9F, 62, 100)
+    midi.input("t_bridge", 0xBF, 64, 127)
+    check(holds(), "notes: a bridge's held")
+    midi.release("t_bridge")
+    check(not holds(), "notes: a bridge's let go")
   end)
 
   section("globals", function()

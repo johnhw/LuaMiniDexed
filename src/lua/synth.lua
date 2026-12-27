@@ -55,6 +55,7 @@ local trace = require "trace"
 local cores = require "cores"
 local curves = require "curves"
 local fault = require "fault"
+local held = require "held"
 local hooks = require "hooks"
 local layers = require "layers"
 local response = require "response"
@@ -361,10 +362,18 @@ local one_key = ffi.new("int16_t[4]")
 local function no_note(note) return nil, ("note %s: not 0-127"):format(tostring(note)) end
 local function is_note(note) return type(note) == "number" and note >= 0 and note <= 127 end
 
+-- (a script's keys are let go when it goes or fails: held.lua, midi.lua)
+local function let_go(tg, _, note) M.note_off(tg, note) end
+local function keep(tg, status, note, velocity)
+  local owner = hooks.current
+  if owner then held.keep(owner, let_go, tg, status, note, velocity) end
+end
+
 function M.note_off(tg, note)
   if not state(tg) then return no_tg(tg) end
   if not is_note(note) then return no_note(note) end
   md_tg_keyup(tg, note)
+  keep(tg, 0x80, note, 0)
   return true
 end
 
@@ -378,6 +387,7 @@ function M.note_on(tg, note, velocity)
   one_key[0], one_key[1], one_key[2] = tg, note, velocity
   one_key[3] = gains and gains[note] * 32767 + 0.5 or 32767
   md_tg_keys(one_key, 1, 0)
+  keep(tg, 0x90, note, velocity)
   return true
 end
 

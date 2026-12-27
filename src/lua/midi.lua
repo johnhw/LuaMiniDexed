@@ -21,9 +21,15 @@
 --                                  them (channel 1's note on is 0x90)
 --   midi.note_on(ch, note, velocity [, delay_ms]), midi.note_off(ch, note
 --                                  [, delay_ms]), midi.control(ch, cc,
---                                  value)   the same, the channel 1-16
---                                  A script's notes still on are let go when
---                                  it is unloaded or something of it fails
+--                                  value)   the same, the channel 1-16, a velocity or value
+--                                  held to 0-127: true, or nil and why
+--                                  A script's notes still on, and pedals down, are let go when
+--                                  it is unloaded or something of it fails, those of
+--                                  midi.input and synth.note_on too
+--   midi.input(device, status, d1, d2), midi.input(device, bytes)   a message as if it came in
+--                                  from device, with the hooks (below)
+--   midi.release(device)           what came in by midi.input(device, ...), not from a script, and is
+--                                  still held, let go: for a bridge that has lost its other end (osc.lua)
 --   midi.panic()                   the panic: every TG silent, its controllers and the matrix's at
 --                                  rest, the effects' tails gone, and what makes notes told (the
 --                                  midi.panic hooks: an arpeggio, a file being played). A
@@ -82,6 +88,7 @@ local util = require "util"
 local channels = require "channels"
 local targets = require "targets"
 local fault = require "fault"
+local held = require "held"
 local scripts = require "scripts"
 local tempo = require "tempo"
 local layers = require "layers"
@@ -604,6 +611,7 @@ end
 local function silence(data, n)
   native.md_midi_panic(data, n)
   local ch = band(data[0], 15) + 1
+  if n == 1 then held.forget() end
   if n > 1 and data[1] ~= 120 then return end
   for tg = 1, md_tg_count() do
     local own = tg_channel(tg)
@@ -932,38 +940,29 @@ local function with_message(fn, device, status, d1, d2)
   if not ok then error(err, 0) end
 end
 
--- The notes on that each script played: owner -> [channel from 0 * 128 + note]:
--- 0 off, 1 on, 2 on and played with delay_ms (a key played twice is one note
--- to the engine: CSynthEngine::KeyDown).
--- They are let go when it is unloaded, or something of its fails: the note
--- offs were often tasks of the script's, and went with it (RT-4).
-local notes_on = {}
-local notes_due = {}            -- owner -> when the last of them played late (delay_ms) starts (us)
-local function keep_note(owner, data)
-  local kind = rshift(data[0], 4)
-  if kind ~= NoteOn and kind ~= NoteOff then return end
-  local on = notes_on[owner]
-  if not on then
-    on = ffi.new("uint8_t[2048]")
-    notes_on[owner] = on
-  end
-  local i = band(data[0], 15) * 128 + band(data[1], 127)
-  if kind == NoteOn and data[2] > 0 then
-    on[i] = play_delay > 0 and 2 or 1
-    if play_delay > 0 then
-      notes_due[owner] = math.max(notes_due[owner] or 0, tonumber(md_clock_us()) + play_delay)
-    end
-  else
-    on[i] = 0
-  end
+-- What a script holds (held.lua): let go when it is unloaded, or something of its
+-- fails, for the note offs were often tasks of the script's, and went with it.
+local function keep(who, way, place, data)
+  -- (an All Notes Off that the synthesizer ignores ends no notes)
+  if data[1] == 123 and rshift(data[0], 4) == ControlChange and settings.ignore_all_notes_off then return end
+  held.keep(who, way, place, data[0], data[1], data[2])
 end
+
+local notes_due = {}            -- owner -> when the last note it played late (delay_ms) starts (us)
+local late = 0                  -- us: let_go's delay
+local play_message
+local function let_go_played(_, status, d1) play_message(late, status, d1, 0) end
 
 local function play(device, data, n)
   base(device, data, n, 0)
   local owner = hooks.current
-  if owner then keep_note(owner, data) end
+  if not owner or n ~= 3 then return end
+  keep(owner, let_go_played, 0, data)
+  if play_delay > 0 and rshift(data[0], 4) == NoteOn then
+    notes_due[owner] = math.max(notes_due[owner] or 0, tonumber(md_clock_us()) + play_delay)
+  end
 end
-local function play_message(delay, status, d1, d2)
+function play_message(delay, status, d1, d2)
   local outer = play_delay
   play_delay = delay
   local ok, err = pcall(with_message, play, "script", status, d1, d2)
@@ -974,24 +973,19 @@ function M.play(status, d1, d2, delay_ms)
   play_message(delay_ms and delay_ms > 0 and floor(delay_ms * 1000 + 0.5) or 0, status, d1, d2)
 end
 
-local function let_go(owner)
-  local on = notes_on[owner]
-  if not on then return end
+local function let_go(who)
   -- (one played late not before it starts: it would then never end)
-  local late = notes_due[owner] and notes_due[owner] - tonumber(md_clock_us()) + 1000 or 0
-  notes_on[owner], notes_due[owner] = nil, nil
-  late = math.max(late, 0)
-  for i = 0, 2047 do
-    if on[i] > 0 then
-      play_message(on[i] == 2 and late or 0, 0x80 + rshift(i, 7), band(i, 127), 0)
-    end
-  end
+  local due = notes_due[who]
+  notes_due[who] = nil
+  late = due and math.max(due - tonumber(md_clock_us()) + 1000, 0) or 0
+  local ok, err = hooks.as(false, held.release, who)
+  if not ok then fault.report("midi: notes let go", err) end
 end
-hooks.on_release("midi notes", function(owner) hooks.as(false, let_go, owner) end)
+hooks.on_release("midi notes", let_go)
 do
   local failed = hooks.failed           -- (scripts.lua's)
   hooks.failed = function(owner, err)
-    hooks.as(false, let_go, owner)
+    let_go(owner)
     return failed(owner, err)
   end
 end
@@ -1002,21 +996,27 @@ function M.recover()
   play_delay, depth, msg_depth, panicking = 0, 0, 0, false
 end
 
--- midi.play's messages by channel (1-16), as everywhere in Lua
-local function status(kind, ch, what)
-  if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= math.floor(ch) then
-    error(("midi.%s: channel %s is not 1-16"):format(what, tostring(ch)), 3)
+-- midi.play's messages by channel (1-16), as everywhere in Lua: n the note or the
+-- CC, v its value, held to 0-127 (a velocity past it was lost, or a soft one)
+local function by_channel(kind, what, ch, n, v, delay_ms)
+  if type(ch) ~= "number" or ch < 1 or ch > 16 or ch ~= floor(ch) then
+    return nil, ("channel %s: not 1-16"):format(tostring(ch))
   end
-  return kind + ch - 1
+  if type(n) ~= "number" or not (n >= 0 and n <= 127) then
+    return nil, ("%s %s: not 0-127"):format(what, tostring(n))
+  end
+  if type(v) ~= "number" or v ~= v then return nil, ("value %s: not a number"):format(tostring(v)) end
+  M.play(kind + ch - 1, n, v < 0 and 0 or v > 127 and 127 or v, delay_ms)
+  return true
 end
 function M.note_on(ch, note, velocity, delay_ms)
-  M.play(status(0x90, ch, "note_on"), note, velocity, delay_ms)
+  return by_channel(0x90, "note", ch, note, velocity, delay_ms)
 end
 function M.note_off(ch, note, delay_ms)
-  M.play(status(0x80, ch, "note_off"), note, 0, delay_ms)
+  return by_channel(0x80, "note", ch, note, 0, delay_ms)
 end
 function M.control(ch, cc, value)
-  M.play(status(0xB0, ch, "control"), cc, value)
+  return by_channel(0xB0, "CC", ch, cc, value)
 end
 
 -- debug.midi_dump: each message in the log (not the clock or active
@@ -1101,9 +1101,23 @@ end
 -- as for a MIDI input (midi.play skips the hooks). bytes: a string, for
 -- SysEx. For bridges from other protocols, scripts whose notes other
 -- scripts should see, and tests.
+local inputs, input_names = {}, {}      -- [device] = { its place in input_names }: who holds what is no script's
+local function let_go_input(place, status, d1) M.input(input_names[place], status, d1, 0) end
+
 local function input(device, data, n)
   captured(device, native.md_clock_us() % 4294967296, data, n)
   message(device, data, n, 0)
+  if n ~= 3 then return end
+  local who = inputs[device]
+  if not who then
+    who = { #input_names + 1 }
+    input_names[who[1]], inputs[device] = device, who
+  end
+  keep(hooks.current or who, let_go_input, who[1], data)
+end
+
+function M.release(device)
+  if inputs[device] then let_go(inputs[device]) end
 end
 function M.input(device, status, d1, d2)
   device = device or "virtual"
