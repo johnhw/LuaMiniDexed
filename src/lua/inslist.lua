@@ -15,6 +15,7 @@ local cores = require "cores"
 local fx = require "fx"
 local lfs = require "lfs"
 local perffile = require "perffile"
+local jobs = require "jobs"
 local performance = require "performance"
 
 local M = {}
@@ -94,7 +95,7 @@ function M.write(path, done)
   path = path or M.File
   local folder = path:match("^(.*)/[^/]*$")
   if folder and not folder:match(":$") then lfs.mkdirs(folder) end
-  return performance.write_file(path, function() return M.text(function() coroutine.yield("instrument list") end) end, done)
+  return jobs.write_file(path, function() return M.text(function() coroutine.yield("instrument list") end) end, done)
 end
 
 return M

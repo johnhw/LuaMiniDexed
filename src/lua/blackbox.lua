@@ -31,6 +31,7 @@ local hooks = require "hooks"
 local config = require "config"
 local card = require "card"
 local lfs = require "lfs"
+local jobs = require "jobs"
 local performance = require "performance"
 local log = require("util").logger("blackbox")
 
@@ -180,7 +181,7 @@ function M.save_last(why, done)
                 .. "(times: hours, minutes and seconds since that start)\n\n")
                :format(why ~= "" and why or "not known: a hang, or a reset by hand", found and build.describe or "?")
   if lfs.attributes(M.File) then lfs.replace(M.File, M.OldFile) end
-  performance.write_file(M.File, head .. M.text(true), done)
+  jobs.write_file(M.File, head .. M.text(true), done)
 end
 
 -- The boot step. after(fn): runs fn once the start-up performance plays (main.lua)

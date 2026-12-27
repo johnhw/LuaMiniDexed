@@ -301,6 +301,13 @@ local function run(name, chunk, source, from)
   return true
 end
 
+-- A script that is there now, and was not when the performance was loaded: it gets what the
+-- performance has for it (not in M.reset, after which every script does)
+local resetting = false
+local function catch_up(name)
+  if not resetting then require("performance").script_loaded(name) end
+end
+
 -- What the globals were as the scripts first loaded. A script has globals of its
 -- own (run), but the console, or a _G.next = 1, can still set these, which
 -- every module reads
@@ -325,6 +332,7 @@ local function restore(s)
   if chunk then ok, err = run(s.name, chunk, s.source, s.from) end
   if ok then
     log("%s: the previous version is loaded again", s.name)
+    catch_up(s.name)
   else
     log.error("%s: the previous version failed too: %s", s.name, tostring(err))
   end
@@ -364,6 +372,7 @@ function M.load(name, source, from)
     loaded[name].previous = { name = name, source = old.source, from = old.from }
   end
   log("loaded %s%s", name, from and (" from " .. from) or "")
+  catch_up(name)
   return true
 end
 
@@ -963,12 +972,14 @@ function M.reset()
   outgoing, transfer, making = nil, nil, nil
   for i = #order, 1, -1 do M.unload(order[i]) end
   M.globals = {}
-  local count = M.boot_loads and M.load_all() or 0
-  log("reset: the scripts as at boot (%d loaded)", count)
+  resetting = true
+  local _, count = fault.call("scripts", function() return M.boot_loads and M.load_all() or 0 end)
+  log("reset: the scripts as at boot (%d loaded)", count or 0)
   for slot, want in pairs(again) do
     local problems = hold(slot, want, {})
     if problems[1] then fault.warn(slot, problems[1]) end
   end
+  resetting = false
   -- the performance's own (its load_scripts), and its data for them
   fault.call("performance scripts", require("performance").scripts_again)
 end

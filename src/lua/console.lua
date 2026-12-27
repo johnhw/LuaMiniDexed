@@ -47,6 +47,7 @@ local cpuguard = require "cpuguard"
 local blackbox = require "blackbox"
 local datafile = require "datafile"
 local fault = require "fault"
+local jobs = require "jobs"
 local logging = require "logging"
 local menu = require "menu"
 local modmatrix = require "modmatrix"
@@ -607,12 +608,12 @@ commands.perf = { function(args)
     return
   elseif what == "stats" then
     local names = {}
-    for k in pairs(performance.step_us) do names[#names + 1] = k end
+    for k in pairs(jobs.step_us) do names[#names + 1] = k end
     table.sort(names)
     for _, k in ipairs(names) do
-      log("longest step %-12s %6d us", k, performance.step_us[k])
+      log("longest step %-12s %6d us", k, jobs.step_us[k])
     end
-    if args[2] == "reset" then performance.step_us = {} end
+    if args[2] == "reset" then jobs.step_us = {} end
     return
   elseif what then
     return nil, Usage

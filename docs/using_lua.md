@@ -992,17 +992,21 @@ performance.save_as()            -- overwrite the current performance's file
 performance.save_as(true)        -- save as the default (performance.lua)
 performance.save_new("Wide")     -- save as a new performance, "Wide"
 performance.delete(5)
-print(performance.name(performance.current()))
+print(performance.name())         -- the current one's (performance.name(4): number 4 of the bank)
 ```
 
 These calls don't wait for the job to finish. A load or save then runs a step at a time
 over the next few main-loop passes, so MIDI keeps being handled meanwhile. To act when it
 is done, give a function as the last argument: it is called once, with `true`, or with nil
-and why (the card is full, say, or another request of the same kind came first):
+and why (the card is full, say, or a later load took its place before it began):
 
 ```lua
 performance.save_as(false, function(ok, why) print(ok and "saved" or why) end)
 ```
+
+They are done in the order they are asked for, so a load after a save cannot lose what is
+saved. A file that did not load is not written over: a save to it is refused, with a word,
+until it is mended and loaded again, or the performance is saved as a new one.
 
 `performance.wanted()` is the performance asked for last (`performance.current()` until
 one is), so a script that steps through them can count on while a load runs.
@@ -1528,7 +1532,9 @@ numbers, so is the value. The settings go when the script is unloaded.
 `performance.setting_range(cfg, "repeats")` gives the range and the default, for a menu item.
 
 For anything else (tables, notes, a pattern), use the hooks. Use the script's own name in
-`extra`: a performance saved while the script is not loaded then keeps its data.
+`extra`: a performance saved while the script is not loaded then keeps its data, and so does
+one whose handler failed. `performance.load` also runs as the script is loaded, for the
+performance that is playing.
 
 ```lua
 local hooks = require "hooks"

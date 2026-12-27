@@ -8,6 +8,7 @@
 --
 --   take.install(H, E)   adds H.take (E: the menu engine, menu.lua)
 
+local perffile = require "perffile"
 local perfs = require "performance"
 local S = require "synth"
 local util = require "util"
@@ -41,7 +42,7 @@ function M.install(H, E)
   -- The TGs it has, All (0) first
   local function tgs()
     local list = { 0 }
-    for t = 1, 32 do if peek and peek.tgs[t] then list[#list + 1] = t end end
+    for t = 1, perffile.MaxTGs do if peek and peek.tgs[t] then list[#list + 1] = t end end
     return list
   end
 
@@ -79,11 +80,13 @@ function M.install(H, E)
           if taken then
             for _, t in ipairs(here) do s.unison[t] = nil end
             -- (what they were, as one step to undo; when it is undone, what they are then)
-            E.note_whole("take", function()
+            E.note_whole("take " .. table.concat(here, " "), function()
               local first = was
               was = nil
               return first or perfs.tg_states(here)
-            end, function(states) perfs.put_tgs(states) end)
+            end, function(states)
+              E.applying(function(put) return perfs.put_tgs(states, put) end)
+            end)
           end
           done(taken, whynot)
         end)

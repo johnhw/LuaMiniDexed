@@ -429,7 +429,7 @@ M.Menus = {
     { "From", "@take", "from" }, { "TG", "@take", "tg" }, { "To", "@take", "to" }, { "Take", "@take", "take" },
   },
   save = {
-    { "Overwrite", "@save", "overwrite", detail = function() return perfs.name(perfs.current()) end },
+    { "Overwrite", "@save", "overwrite", detail = function() return perfs.name() end },
     { "New", "@text", "performance_name" }, { "Save as default", "@save", "default" },
     { "Export JSON", "@save", "export" },
   },

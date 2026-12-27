@@ -260,6 +260,18 @@ How it goes:
   past its range, a wave no script has defined, a voice or bank that cannot be used. It
   goes with its TG, or with its voice (undo, unison, checkpoints), and is written back
   until that very thing is set, or another voice loaded.
+- What is asked of the performances is done in the order asked ([`jobs.lua`](../src/lua/jobs.lua)): Save, then a load, saves
+  first. A newer load takes the place only of loads just before it, and a bank select only of
+  one with nothing after it, so that nothing ends elsewhere than one by one (host test `perfs`
+  tries every list of five).
+- What an undo of a load goes back to is taken by the load's own job as it begins (its
+  `before`), so that where the performance was, its sound, its scripts and their data and the TGs past the
+  count are of one moment. A step is noted only then: a load that never ran, or failed, leaves none.
+  A change made while a load is applied cannot be undone by itself.
+- No save writes over a file that did not load, nor puts there what could not be loaded again (too
+  large, too deep). Save as Default puts a `performance.lua` that did not load aside, as `.bad`.
+- A script's data in the file stays until the script itself says otherwise: its save handler ran, and
+  gave something else, or nothing.
 - The data files run sandboxed, with an instruction limit.
 - The old ini files are not read; [`tools/ini2lua.py`](../tools/ini2lua.py) converts a card, carrying the old
   loader's rules (its output is frozen, from when it was checked against that loader setting

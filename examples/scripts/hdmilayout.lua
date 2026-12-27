@@ -306,7 +306,7 @@ local Sounding = { { 0, 240 }, { 1e9, "bright_green" } }
 local Idle = P.named("idle", 243)        -- a TG's row while it sounds no notes (a grey)
 local Synth = { weight = 46, name = "synth", title = "Synth", align = "left", role = "synth",
                 widgets = {
-  P.value("Performance", function() return performance.name(performance.current()) end,
+  P.value("Performance", function() return performance.name() end,
           { label_width = 12, every = 500 }),
   P.row(P.value("Tempo", function() return tempo.bpm() end,
                 { label_width = 12, width = 22, every = 500, format = "%.0f bpm" }),

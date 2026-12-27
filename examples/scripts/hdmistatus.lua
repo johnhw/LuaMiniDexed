@@ -55,7 +55,7 @@ end
 local function draw()
   if not status then return end
   local volume = synth.master_volume()
-  status:field(0, Label:format("Performance"), performance.name(performance.current()))
+  status:field(0, Label:format("Performance"), performance.name())
   status:field(1, Label:format("Volume"), volume)
   status:put(0, 2, Label:format("Master"), screen.LabelColour)
   local at = #Label:format("") + 1                -- (after the label and a space, as field's)

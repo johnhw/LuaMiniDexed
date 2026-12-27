@@ -88,6 +88,7 @@ local cores = require "cores"
 local trace = require "trace"
 local perfs = require "performance"
 local hooks = require "hooks"
+local jobs = require "jobs"
 local learn = require "learn"
 local targets = require "targets"
 local sched = require "sched"           -- (its clock)
@@ -328,8 +329,8 @@ end
 --   a whole state's: kind, and capture = fn() -> the state now; a move
 --     applies before and keeps what it replaced (note_whole): TGs' voices
 --     (a program, a bank, Randomize: voice_states), All TGs' values, or a
---     performance loaded (a checkpoint, its performance taken by the load
---     job itself: before_load).
+--     performance loaded (a checkpoint, taken by the load's job as it begins:
+--     load_step).
 -- Steps of one kind on one item less than M.UndoRun apart are one. A
 -- performance loaded otherwise (MIDI, the console) clears the history;
 -- What is set over MIDI by name (remote.lua) is recorded as the menus' (M.put), its path
@@ -339,16 +340,37 @@ end
 M.UndoSteps = 200
 M.UndoRun = 700                 -- ms
 local undo, redo = {}, {}
+local pushed = 0                -- steps noted so far
 local checkpoint                -- (required when used: the boot does not load it)
 
--- The performances the menus asked for (a load, an undo) and not yet
--- done (load_done: the request's done): performance.applied is theirs, not
--- a load from elsewhere. awaiting: the checkpoint whose performance the
--- next load takes (before_load).
-local loads, awaiting = 0, nil
-local function load_done()
-  loads = loads - 1
-  if loads == 0 then awaiting = nil end
+-- The performances the menus asked for (a load, an undo) and not yet done: undo waits for
+-- them. mine: one is being applied, so performance.applied is theirs, not a load from elsewhere
+local loads, mine = 0, false
+
+-- Asks for one: ask(done, before) -> true, or nil and why, as performance.select and the like.
+-- before(): run as its turn comes, while all is as it was (steps noted after the number it
+-- returns, or after it, are dropped as the load is done); ended(ok): when it is done, or not
+-- to be. One that fails is said over the menus. (As MiniDexed's own: a script that turns the
+-- menus' knob may go with this very load, and its done with it)
+local function applying(ask, before, ended)
+  local it = at(s.parent, s.item)
+  local title = it and it.name or ""
+  loads = loads + 1
+  local begun                           -- the steps noted as it began (nil: it waits still)
+  local function done(ok, why)
+    loads = loads - 1
+    if begun then mine = false end
+    -- (a change made meanwhile was to what is half gone: it cannot be undone)
+    while ok and begun and undo[#undo] and undo[#undo].number > begun do undo[#undo] = nil end
+    if ended then ended(ok) end
+    S.parameter_changed()               -- (shown as it is now, whatever came of it)
+    if not ok and why ~= perfs.Replaced then M.message(title, "Not loaded", (tostring(why):gsub("^SD:.*/", "")), nil, true) end
+  end
+  local called, ok, why = hooks.as(false, ask, done, function()
+    begun, mine = pushed, true
+    begun = before and before() or pushed
+  end)
+  if not (called and ok) then done(nil, called and why or ok) end
 end
 
 local function clear_redo()
@@ -366,6 +388,8 @@ local function joins(path, kind, now)
 end
 
 local function push(step)
+  pushed = pushed + 1
+  step.number = pushed
   undo[#undo + 1] = step
   if #undo > M.UndoSteps then table.remove(undo, 1) end
 end
@@ -430,28 +454,43 @@ local function voices_undo(first, last)
   end, set_voice_states
 end
 
--- A performance loaded: a checkpoint of all but its performance now (the
--- settings restore applies at once) with where it is (Save goes on writing
--- to its file once the load is undone), and its performance taken by the
--- load job before it applies (the performance.load hook, M.start): a
--- whole capture is too slow for a key's event
-local function before_load()
+-- A performance loaded is undone with a checkpoint, and where the performance was (Save goes
+-- on writing to its file once the load is undone). It is taken by the load's own job, as it
+-- begins: all of it is then of one moment, before the scripts, the TGs past this Pi's count or
+-- anything else is the new performance's, whatever was loaded or changed while it waited.
+-- (And the whole takes too long for a key's event)
+local function whole_now(cp)
   checkpoint = checkpoint or require "checkpoint"
-  awaiting = checkpoint.take { performance = false }
-  awaiting.where = perfs.where()
-  return awaiting
+  local now = checkpoint.take { step = jobs.pause("checkpoint") }
+  now.where = perfs.where()
+  for k, v in pairs(now) do cp[k] = v end
 end
-local function load_checkpoint(cp)
-  if not cp.performance then return end         -- (its load never ran: nothing changed)
-  loads = loads + 1
-  checkpoint.restore(cp, load_done)
+local function apply_whole(cp, now)
+  local asked = pushed
+  applying(function(done, before) return checkpoint.restore(cp, done, before) end, function()
+    whole_now(now)
+    return asked                        -- (what was changed since goes too)
+  end)
 end
 
--- Notes a performance about to be loaded by the menus, as a step to undo
--- (its request's done: load_done)
-local function note_load()
-  note_whole("performance", before_load, load_checkpoint)
-  loads = loads + 1
+-- Loads a performance (ask: as applying's), as a step to undo: noted as it begins, after what
+-- was changed while it waited, and only if it does
+local function load_step(ask)
+  local path, t = M.path(), sched.now()
+  local step
+  applying(ask, function()
+    if joins(path, "performance", t) then return end
+    local cp = {}
+    whole_now(cp)
+    step = { path = path, t = t, kind = "performance", before = cp, apply = apply_whole,
+             capture = function() return {} end }       -- (filled in by apply_whole)
+    push(step)
+  end, function(ok)
+    if ok then return clear_redo() end
+    for i = #undo, 1, -1 do             -- (nothing changed)
+      if undo[i] == step then table.remove(undo, i) end
+    end
+  end)
 end
 
 local function move(from, to, what)
@@ -460,7 +499,7 @@ local function move(from, to, what)
   if not step then return nil, "menu: nothing to " .. what end
   if step.capture then          -- (the state it replaces: what the move back applies)
     local now = step.capture()
-    step.apply(step.before)
+    step.apply(step.before, now)
     step.before = now
   else
     step.apply(step.before)
@@ -991,7 +1030,7 @@ function H.save(event)
     return
   end
   local default = what == "default"
-  show_done(title, "Saved", default and perffile.DefaultName or perfs.name(perfs.current()),
+  show_done(title, "Saved", default and perffile.DefaultName or perfs.name(),
             function(done) return perfs.save_as(default, done) end)
 end
 
@@ -1033,16 +1072,12 @@ local function change_perf_bank(bank, list_only)
   s.selected_perf = 1           -- (what the bank change loads; not the old bank's place)
   perfs.choose_bank(bank)
   flush()
-  if not list_only then
-    note_load()
-    if not perfs.first(load_done) then load_done() end
-  end
+  if not list_only then load_step(perfs.first) end
 end
 
 -- A performance loaded from the menus: one step to undo
 local function load_perf(id)
-  note_load()
-  perfs.select(id, load_done)
+  load_step(function(done, before) return perfs.select(id, done, before) end)
 end
 
 -- The performance menu (H.performance) in three parts: browsing (and
@@ -1161,8 +1196,11 @@ end
 local function own_screen(it) return not s.current and at(s.parent, s.item) == it end
 Values[H.performance] = {
   get = function(r, it)
-    local id = own_screen(it) and s.selected_perf or perfs.current()
-    r.text = pad3(perfs.bank()) .. ":" .. pad3(id) .. " " .. perfs.name(id)
+    if own_screen(it) then
+      r.text = pad3(perfs.bank()) .. ":" .. pad3(s.selected_perf) .. " " .. perfs.name(s.selected_perf)
+    else
+      r.text = pad3(perfs.loaded_bank()) .. ":" .. pad3(perfs.current()) .. " " .. perfs.name()
+    end
     return r
   end,
   choices = function(it)
@@ -1350,7 +1388,7 @@ do
     value_handler = value_handler,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
-    note_value = note_value, noted = noted, note_whole = note_whole,
+    note_value = note_value, noted = noted, note_whole = note_whole, applying = applying,
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
     show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
@@ -2267,17 +2305,8 @@ do
     -- a performance loaded otherwise than by the menus (MIDI, the console):
     -- what could be undone is gone
     hooks.on("performance.applied", function()
-      if loads == 0 then M.undo_clear() end
+      if not mine then M.undo_clear() end
     end, { name = "menu.undo", owner = false })
-    -- a load the menus asked for: the performance it replaces, for undo
-    -- (note_load), taken in the load job before it applies (first of the
-    -- hooks: they may change it)
-    hooks.on("performance.load", function()
-      if awaiting then
-        awaiting.performance = perfs.capture()
-        awaiting = nil
-      end
-    end, { name = "menu.undo", owner = false, order = -1000 })
     -- A script added or removed a menu.build hook: build the menus again
     -- (back at the main menu)
     hooks.watch("menu.build", function()

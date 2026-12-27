@@ -40,6 +40,7 @@ local M = {}
 
 M.Banks = 128                   -- performance banks
 M.PerBank = 128                 -- performances in a bank
+M.MaxTGs = 64                   -- the most TGs read of a file
 M.Dir = "SD:/performance"
 M.DefaultFile = "SD:/performance.lua"
 M.DefaultName = "Default"
@@ -308,6 +309,15 @@ local function keep_given(kept, file, s)
   return keep.add(kept, M.keys_of(s[1]), lookup(file, s[1]))
 end
 
+-- How many TGs the TGs of a file go up to (one that has nothing in it is none), up to
+-- M.MaxTGs; at least least
+function M.tg_count(tgs, least)
+  for t = M.MaxTGs, least + 1, -1 do
+    if type(tgs) == "table" and type(tgs[t]) == "table" and next(tgs[t]) ~= nil then return t end
+  end
+  return least
+end
+
 -- Reads the settings from a performance file's table. Returns perf,
 -- has_channels, warnings. perf has the file's form, every setting there
 -- and valid: { tg = { { bank = 1, voice = 1, channel = 1, ...,
@@ -320,9 +330,10 @@ end
 -- own; each TG's kept; and its voice_kept: { tg = its voice's settings, voice = what is
 -- in its voice table, whole = the settings that are the voice (core.VoiceKeys) if no
 -- voice could be made of them }. M.serialize puts them back.
--- TGs 1..tg_count are read. has_channels is true if any TG has a MIDI
+-- TGs 1..tg_count are read, and those past them that the file has (M.tg_count). has_channels is true if any TG has a MIDI
 -- channel. step, if given, is called after each TG (to yield).
 function M.parse(root, tg_count, step)
+  tg_count = M.tg_count(root.tg, tg_count)
   local perf = { tg = {} }
   local has_channels = false
   local warnings = {}

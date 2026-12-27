@@ -8,7 +8,7 @@
 --                       across a full reset)
 --   logging.save([path] [, done])  writes it to a file (default M.File,
 --                       SD:/minidexed.log), in steps from the main loop
---                       (performance.write_file): the log without a serial
+--                       (jobs.write_file): the log without a serial
 --                       console, over FTP. done(ok), if given, after; a
 --                       failure is a problem (fault.warn)
 --
@@ -86,7 +86,7 @@ function M.recent()
 end
 
 function M.save(path, done)
-  require("performance").write_file(path or M.File, M.recent(), done)
+  require("jobs").write_file(path or M.File, M.recent(), done)
 end
 
 -- The settings this module applies at once when they change (config.set)

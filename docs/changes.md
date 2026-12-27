@@ -47,6 +47,15 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Encoders:** steps missed, or made the wrong way, when a contact bounced at the wrong moment. Cheap KY-040s without capacitors gain the most.
 - **ANSI art can scroll on the HDMI screen:** a panel's `scroller` moves a picture of any height through a fixed area, at a speed you choose, round and round, to and fro or once ([configuring.md](configuring.md)).
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
+- **Work that could be lost, and no longer is:**
+  - a performance loaded and undone, then saved, lost its scripts, what they keep, and the TGs past those this Pi plays;
+  - Save and then a load at once could save the performance just loaded;
+  - Save wrote over a performance that could not be read (a bracket missing, say). Now it says no, and the file waits for you to mend it; Save as Default puts such a `performance.lua` aside as `performance.lua.bad`;
+  - what a script keeps with a performance went with the next save if the script was loaded after it, or failed as it saved;
+  - on a Pi 1 or Zero a save dropped all TGs but the first;
+  - Delete could name one performance and delete another, after a turn to a bank whose first one is broken.
+- **A performance that does not load** says so on the display, and the knob goes on past it.
+- **A TG file** (`perf import FILE TG` on the console) changes that TG alone: the others play on.
 
 ## lua-1.6 (since lua-1.5)
 

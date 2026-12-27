@@ -72,6 +72,8 @@ edit).
 | [`prepare`](prepare.lua) | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |
 | [`targets`](targets.lua) | Every parameter a CC, MIDI learn, an action or a script can move, by name |
 | [`performance`](performance.lua) **S** | The performances and their banks: select, load, save, delete |
+| [`scriptdata`](scriptdata.lua) | What scripts keep with a performance: their settings, and what their save handlers give |
+| [`jobs`](jobs.lua) | Slow work, a step a pass, in the order asked: a performance loaded or saved, a file written |
 | [`fx`](fx.lua) **S** | The effects by name: their parameters, the route |
 | [`response`](response.lua) | Velocity and controller responses (128-value curves) |
 | [`curves`](curves.lua) **S** | A parameter following a curve in the audio loop |
