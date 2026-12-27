@@ -51,17 +51,19 @@
 --                             sets is not told back to it.
 --   { "error": "why" }        for what is not a request
 --
---   remote.description()      the description, as a table
+--   remote.description([step])   the description, as a table. step(): called often, to yield
 --   remote.groups()           its groups alone, without what is fixed marked (that
 --                             takes most of the time): for the names (complete.lua)
 --   remote.bank(n [, i])      the voices of bank n (of the i-th synth), as a table; nil: no such bank
 --   remote.ask(device, cable, number, text)   a request (scripts.lua): nil, or a status
---                             of scripts.Status by its name if it is not taken
+--                             of scripts.Status by its name if it is not taken ("ok": it is, and
+--                             answered later: a watch of thousands of values)
 --   remote.reset()            every watch ended
 
 local ffi = require "ffi"
 local config = require "config"
 local cores = require "cores"
+local fault = require "fault"
 local fx = require "fx"
 local hooks = require "hooks"
 local json = require "json"
@@ -161,9 +163,10 @@ local function matrix_groups(add)
 end
 
 -- Each row no route can move, marked so
-local function mark_fixed(g)
+local function mark_fixed(g, step)
   if g.of == "moved" or g.of == "mod" then return end
   for _, row in ipairs(g.rows) do
+    if step then step() end
     local t = targets.find((g.prefix .. row.path):gsub("^tg{tg}%.", ""):gsub("{n}", "1"))
     t = t and t.variants and t.variants[g.synth and cores.by[g.synth] or cores.first] or t
     if row.kind ~= "string" and not (t and modmatrix.movable(t)) then row.fixed = true end
@@ -266,9 +269,9 @@ function M.groups()
   return list
 end
 
-function M.description()
+function M.description(step)
   local lists, synths, groups = {}, {}, M.groups()
-  for _, g in ipairs(groups) do mark_fixed(g) end
+  for _, g in ipairs(groups) do mark_fixed(g, step) end
   for i, core in ipairs(cores.list) do
     for _, p in ipairs((spec_of.params(core.spec.voice))) do
       local list = p.row.list
@@ -436,7 +439,7 @@ end
 -- What is watched: values looked at in turn, and told if they are not as last told
 
 local watches = {}                      -- [link's key] = a watch
-local begin, others                     -- (below)
+local prepare, others                   -- (below)
 local task                              -- sched's, while there is one
 
 -- What a value last told looked like (its text, its range), as one text
@@ -489,11 +492,16 @@ local function step()
   if performance.busy() then return end -- (told as it is, once it is loaded)
   if others then
     others = false
-    for key, w in pairs(watches) do if not begin(w) then watches[key] = nil end end
+    for key, w in pairs(watches) do
+      if not w.preparing then
+        prepare(w, function(found) if not found and watches[key] == w then watches[key] = nil end end)
+      end
+    end
   end
   local now = sched.now()
   for key, w in pairs(watches) do
-    if now >= w.ends then watches[key] = nil
+    if w.preparing then                 -- (told once its values are known)
+    elseif now >= w.ends then watches[key] = nil
     elseif now >= w.next then
       local bytes = tell(w)
       -- (its device is gone, or a script's midi.out hook took it)
@@ -503,10 +511,12 @@ local function step()
   end
 end
 
--- What is watched of what is asked: its names, all there are; or nil and why
-local function expand(w, asked)
+-- What is watched of what is asked: its names, all there are; or nil and why (in steps: 32 TGs
+-- have thousands)
+local function expand(w, asked, step)
   local seen = {}
   local function add(path)
+    step()
     if seen[path] then return true end
     local at, tg = find(path)
     if not at then return nil, tg end
@@ -550,13 +560,30 @@ local function expand(w, asked)
 end
 
 -- A watch's values, all to be told; nil and why
-function begin(w)
+local function begin(w, step)
   w.paths, w.places, w.tgs, w.groups = {}, {}, {}, {}   -- the values, each at its number
   w.last, w.looks = {}, {}                              -- and as last told
   w.dirty, w.round, w.at = {}, 0, 0
   local why
-  w.index, why = expand(w, w.asked)
+  w.index, why = expand(w, w.asked, step)
   return w.index, why
+end
+
+-- begin, in the passes that it takes: then done(its result). A small one is done at once
+function prepare(w, done)
+  w.index = nil
+  w.preparing = select(2, hooks.as(false, sched.work, function(step) return begin(w, step) end, function(ok, found, why)
+    w.preparing = nil
+    if not ok then fault.report("watch", found) end
+    done(ok and found, ok and why or "failed")
+  end))
+  w.preparing:go()
+end
+
+local function drop(key)
+  local w = watches[key]
+  if w and w.preparing then w.preparing:cancel() end
+  watches[key] = nil
 end
 -- (a TG plays another synth: what all that begins with "tg2." is, is another)
 cores.on_change(function() others = next(watches) ~= nil end)
@@ -567,22 +594,47 @@ function Requests.watch(link, number, request, text)
   if type(request.watch) ~= "table" then return { error = "watch: a list of names" } end
   local seconds = util.clamp(tonumber(request.seconds) or 10, 1, 60)
   local w = watches[link.key]
-  if not (w and w.request == text) then
-    w = { link = link, request = text, asked = request.watch, text = request.text == true, next = 0 }
-    local ok, why = begin(w)
-    if not ok then return { error = why } end
+  local function answer()
+    w.ends = sched.now() + seconds * 1e6
+    if #w.paths == 0 then watches[link.key] = nil end
+    return { watching = #w.paths }
   end
-  w.number, w.ends = number, sched.now() + seconds * 1e6
-  watches[link.key] = #w.paths > 0 and w or nil
-  if #w.paths > 0 and not task then
+  if w and w.request == text then
+    w.number = number
+    if not w.preparing then return answer() end
+    w.numbers[#w.numbers + 1] = number  -- (answered with the first)
+    return nil, "ok"
+  end
+  w = { link = link, request = text, asked = request.watch, text = request.text == true, next = 0,
+        number = number, numbers = { number } }
+  local before = watches[link.key]
+  local later, a = false, nil
+  prepare(w, function(found, why)
+    if found then
+      if before and before.preparing then before.preparing:cancel() end
+      watches[link.key] = w
+      a = answer()
+    else
+      if watches[link.key] == w then watches[link.key] = nil end
+      a = { error = why }
+    end
+    if later then for _, n in ipairs(w.numbers) do say(link, n, a) end end
+  end)
+  if w.preparing then                   -- (its values are known in some passes: then the answer)
+    drop(link.key)
+    watches[link.key] = w
+    later = true
+  end
+  if watches[link.key] and not task then
     -- (MiniDexed's own, though a script's message asked for it)
     hooks.as(false, function() task = sched.every(M.StepMs, step) end)
   end
-  return { watching = #w.paths }
+  if later then return nil, "ok" end
+  return a
 end
 
 function M.reset()
-  watches = {}
+  for key in pairs(watches) do drop(key) end
   if task then sched.cancel(task) end
   task = nil
 end
@@ -603,7 +655,7 @@ local function read(link, answer, names)
       put(answer, "values", path, v)
       if text then put(answer, "texts", path, text) end
       if range then put(answer, "ranges", path, range) end
-      local i = w and w.index[path]
+      local i = w and w.index and w.index[path]
       if i then
         if not util.same(w.last[i], v) then w.dirty[w.groups[i]] = w.round + 1 end
         w.last[i], w.looks[i] = v, signature(text, range)
