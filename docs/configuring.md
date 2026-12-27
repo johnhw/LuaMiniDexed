@@ -148,7 +148,8 @@ presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add 
 ### Sound
 
 `sound.device` is where the sound goes: `"pwm"` (the headphone jack), `"i2s"` (a DAC) or `"hdmi"`; `sound.master_volume`
-how loud it is as it starts. The rest, with every default and range, is in [Every setting](settings.md#sound); what
+how loud it is as it starts. If left and right come out the wrong way round, set `sound.channels_swapped`.
+The rest, with every default and range, is in [Every setting](settings.md#sound); what
 `sound.chunk_size` costs and gains is under [Audio latency](#audio-latency).
 
 With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
@@ -177,7 +178,8 @@ at 48 kHz.
 ### Synth engine
 
 `engine.tone_generators` and `engine.polyphony` are how many TGs there are and how many notes each may play, unless a
-[TG preset](#tg-presets) (`engine.preset`) says so; more than 16 TGs are for layers, as MIDI has 16 channels. The rest is in
+[TG preset](#tg-presets) (`engine.preset`) says so; more than 16 TGs are for layers, as MIDI has 16 channels. `engine.type` is how the
+DX7's arithmetic is done: `"msfa"`, the modern way and the default, `"mki"`, as the first DX7 (the Mark I), or `"opl"`, as an OPL sound chip. The rest is in
 [Every setting](settings.md#engine), with the defaults for each Pi.
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
