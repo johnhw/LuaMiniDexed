@@ -45,7 +45,7 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - A pedal's release, a pitch bend or a wheel lost on the Wi-Fi is made good with the next packet, as a note's end was before: a lost pedal release left every note after it sounding.
   - A session goes on when its program plays but seldom syncs, and is taken up again when the computer comes back after minutes out of reach.
   - A second program on the same computer is refused while the first is there. It used to take the session, and the first played into nothing.
-- **Wi-Fi:** the line `ieee80211w=1` in `wpa_supplicant.conf`, which some guides give, halted the Pi each time it joined a router with protected management frames.
+- **Wi-Fi:** the line `ieee80211w=1` in `wpa_supplicant.conf`, which some guides give, halted the Pi each time it joined a router with protected management frames. Among very many networks (at a venue, say) yours is found.
 - **The network:** a Pi moved to another network finds its address there within a minute or two, also when it has been on for half a day (it could take hours). The first MIDI message to a program that has just been opened is sent (UDP MIDI).
 - **OSC:** the notes and pedals it holds are let go when the network drops, or OSC is turned off or moved to another port: they hung. A fader in a setting's own units works for the settings that are whole numbers (`/tg/1/volume 80.6` was refused).
 - **FTP:** dragging a file from the card to the USB drive is refused, with what to do instead: it said "File renamed" and left the file on the card under another name. A folder that is not there, or cannot be read to its end, is an error and not an empty list, so that a program that mirrors it deletes nothing.

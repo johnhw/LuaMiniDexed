@@ -365,6 +365,13 @@ static void PMFRequired ()			// (what we cannot do: no halt)
 	Check (Count ("join") > 0, "though it is tried", Count ("join"));
 }
 
+static void Many ()
+{
+	s_Networks = {Home (11)};
+	s_nOthers = 300;
+	Check (Runs (Block ("home")), "joined, after 300 others, each reported twice");
+}
+
 static void Fuzz (unsigned nSeed)
 {
 	srand (nSeed);
@@ -375,7 +382,7 @@ static void Fuzz (unsigned nSeed)
 
 static const struct { const char *pName; void (*pCase) (); } Cases[] =
 {
-	{"plain", Plain}, {"pmf", PMF}, {"pmf-optional", PMFOptional}, {"pmf-required", PMFRequired},
+	{"plain", Plain}, {"pmf", PMF}, {"pmf-optional", PMFOptional}, {"pmf-required", PMFRequired}, {"many", Many},
 };
 
 static bool Case (const char *pName, std::function<void ()> f)
