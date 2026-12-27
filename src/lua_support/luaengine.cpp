@@ -849,10 +849,7 @@ bool CLuaEngine::Stopped (lua_State *L)
 	}
 	// (Lua still answers. Code that catches each stop as it loads, and goes on,
 	// is ended by the hard stop: the boot's hardware watchdog came before it)
-	if (s_pHardwareKick != 0)
-	{
-		(*s_pHardwareKick) ();
-	}
+	CBootGuard::Kick ();
 	return false;
 }
 
@@ -910,10 +907,7 @@ void CLuaEngine::KickWatchdog (void)
 	{
 		SetHookSafely (m_pState, false);
 	}
-	if (s_pHardwareKick != 0)
-	{
-		(*s_pHardwareKick) ();
-	}
+	CBootGuard::Kick ();
 }
 
 void CLuaEngine::NewPass (void)
@@ -930,15 +924,6 @@ bool CLuaEngine::PastHardStop (unsigned nNow) const
 {
 	return    m_bInTick && m_bWatchdogEnabled
 	       && nNow - m_nTickBegin >= HardStopUs * (m_nWatchScale > 1 ? 3 : 1);
-}
-
-void (*CLuaEngine::s_pHardwareKick) (void) = 0;
-unsigned CLuaEngine::s_nHardwareSeconds = 0;
-
-void CLuaEngine::SetHardwareKick (void (*pKick) (void), unsigned nSeconds)
-{
-	s_pHardwareKick = pKick;
-	s_nHardwareSeconds = nSeconds;
 }
 
 // Lua is stuck: the main loop cannot do what is asked. Stuck means past the

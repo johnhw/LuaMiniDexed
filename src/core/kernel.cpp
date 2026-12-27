@@ -44,8 +44,6 @@ LOGMODULE ("kernel");
 static const unsigned LuaFailedMicros = 10000000;	// Lua cannot run: the Pi restarts after it
 static const unsigned USBStartMicros = 2000000;		// USB starts after it if Lua asks not sooner
 static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2), whatever Lua asks
-static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
-static const unsigned MinHardwareWatchdogS = 5;		// (USB's start alone holds the main loop up to 2 s)
 static const unsigned SlowPassMicros = 50000;		// a pass of the main loop the black box keeps (notes wait for it)
 static const unsigned CardWaitMicros = 30000000;	// the boot guard's card writes wait this long at the most for another task's
 static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
@@ -71,8 +69,6 @@ CKernel::CKernel (void)
 	m_nLuaFailedTicks (0),
 	m_nUSBStart (0),
 	m_bAutoReset (false),
-	m_nHardwareWatchdogS (0),
-	m_nHardwareKickTicks (0),
 	m_nAudioChunks (0),
 	m_nAudioTicks (0),
 	m_bAudioStopped (false),
@@ -168,10 +164,6 @@ bool CKernel::Initialize (void)
 	}
 
 	BootMark ("stdio");	// and the console (circle_stdlib_app.h)
-	// Until Run: Lua's kicks (each card access, each step) feed the boot's
-	// watchdog too (CBootGuard), as far as Lua's hard stop allows: a slow
-	// step (a big card) is no hang
-	CLuaEngine::SetHardwareKick (CBootGuard::Kick, CBootGuard::WatchdogSeconds);
 	if (!m_Lua.Initialize ())
 	{
 		return FALSE;
@@ -346,7 +338,7 @@ void CKernel::Reset (bool bSafe)
 {
 	LOGNOTE ("Full reset%s", bSafe ? " in safe mode" : "");
 	CBlackBox::Add (CBlackBox::KindReset, bSafe);
-	KickHardwareWatchdog ();	// the Lua start may take the boot's 10 s
+	CBootGuard::Kick ();		// the Lua start may take the boot's 10 s
 
 #ifndef LEAVE_QEMU_ON_HALT
 	// Only a restart gives the heap back (CLuaEngine::MemoryRanOut)
@@ -432,54 +424,21 @@ void CKernel::LuaStopped (void)
 	Reset (bRecent);
 }
 
-// Restarts the hardware watchdog's time (at most once a second: the loop
-// runs far more often). Not once the audio has stopped (CheckAudio): the
-// Pi restarts, as for a hang.
-void CKernel::KickHardwareWatchdog (void)
-{
-	if (m_nHardwareWatchdogS != 0 && !m_bAudioStopped)
-	{
-		m_HardwareWatchdog.Start (m_nHardwareWatchdogS);
-		CBootGuard::Alive (m_nHardwareWatchdogS);
-		m_nHardwareKickTicks = CTimer::GetClockTicks ();
-	}
-}
-
-// Lua kicked its own watchdog (CLuaEngine::SetHardwareKick)
-void CKernel::KickHardwareWatchdogFromLua (void)
-{
-	if (   s_pThis != 0
-	    && CTimer::GetClockTicks () - s_pThis->m_nHardwareKickTicks >= KickMicros)
-	{
-		s_pThis->KickHardwareWatchdog ();
-	}
-}
-
 void CKernel::Run (void)
 {
 	assert (m_pDexed);
 
 	// From here: the boot (and its Lua start, up to 10 s) is done
-	m_nHardwareWatchdogS = m_Config.GetLuaWatchdogHardware ();
+	// (what follows is to run at least so often: a hang outside Lua's watchdog restarts the Pi)
+	unsigned nWatchdogS = m_Config.GetLuaWatchdogHardware ();
 #ifdef LEAVE_QEMU_ON_HALT
-	m_nHardwareWatchdogS = 0;	// QEMU would restart at once
+	nWatchdogS = 0;			// QEMU would restart at once
 #endif
-	if (m_nHardwareWatchdogS != 0 && m_nHardwareWatchdogS < MinHardwareWatchdogS)
+	CBootGuard::SetWatchdog (nWatchdogS);
+	if (nWatchdogS != 0)
 	{
-		m_nHardwareWatchdogS = MinHardwareWatchdogS;
+		LOGNOTE ("Hardware watchdog: the Pi restarts if the main loop stops for %u s", CBootGuard::GetWatchdog ());
 	}
-	if (m_nHardwareWatchdogS > CBcmWatchdog::MaxTimeoutSeconds)
-	{
-		m_nHardwareWatchdogS = CBcmWatchdog::MaxTimeoutSeconds;
-	}
-	CBootGuard::Handover (m_nHardwareWatchdogS == 0);	// (the boot's, from main())
-	if (m_nHardwareWatchdogS != 0)
-	{
-		LOGNOTE ("Hardware watchdog: the Pi restarts if the main loop stops for %u s",
-			 m_nHardwareWatchdogS);
-		KickHardwareWatchdog ();
-	}
-	CLuaEngine::SetHardwareKick (KickHardwareWatchdogFromLua, m_nHardwareWatchdogS);
 
 	// A safe boot's USB: level 2 starts it late, level 3 not at all
 	unsigned nLevel = CBootGuard::GetLevel ();
@@ -512,11 +471,7 @@ void CKernel::Run (void)
 		}
 
 		CheckAudio (nNow);
-		if (   m_nHardwareWatchdogS != 0
-		    && CTimer::GetClockTicks () - m_nHardwareKickTicks >= KickMicros)
-		{
-			KickHardwareWatchdog ();
-		}
+		CBootGuard::Kick ();
 
 		boolean bUpdated = FALSE;
 		if (m_USBState == USBStarted)
@@ -656,8 +611,8 @@ void CKernel::CheckAudio (unsigned nNow)
 		m_bAudioStopped = true;
 		CBlackBox::Add (CBlackBox::KindAudioStopped);
 		LOGERR ("The audio stopped (no chunk for %u s)%s", AudioStallMicros / 1000000,
-			m_nHardwareWatchdogS != 0 ? ": restarting" : "");
-		if (m_nHardwareWatchdogS != 0)
+			CBootGuard::GetWatchdog () != 0 ? ": restarting" : "");
+		if (CBootGuard::GetWatchdog () != 0)
 		{
 			CBootGuard::Note ("the audio stopped: restarted by the watchdog");
 		}

@@ -20,6 +20,7 @@
 #ifndef _luaengine_h
 #define _luaengine_h
 
+#include "bootguard.h"
 #include "bootmode.h"
 
 struct lua_State;
@@ -91,15 +92,13 @@ public:
 	// For another task: the main loop is inside Lua, so it waits for something, the card most likely
 	bool IsInTick (void) const	{ return m_bInTick; }
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
+	// Its time starts again; the hardware watchdog's too (CBootGuard::Kick), so
+	// that long card work that Lua kicks for (with the Lua watchdog off: a
+	// test; or a slow step of the boot) does not restart the Pi. A Lua stuck elsewhere still does
 	void KickWatchdog (void);
 	// A new piece of work in the same pass (the console's next command):
 	// the hard stop counts from now, unless this pass is past it already
 	void NewPass (void);
-	// Called by KickWatchdog too: the kernel's hardware watchdog kick, so
-	// that long card work that Lua kicks for (with the Lua watchdog off: a
-	// test) does not restart the Pi. A Lua stuck elsewhere still does.
-	// nSeconds: the hardware watchdog's time (0: off)
-	static void SetHardwareKick (void (*pKick) (void), unsigned nSeconds);
 
 	// A full reset (a new Lua state, the default performance), done by the
 	// main loop after the tick (TakeResetRequest). If Lua is stuck, the
@@ -213,7 +212,7 @@ private:
 		{
 			return m_nStopUs;
 		}
-		const unsigned nMost = s_nHardwareSeconds * 1000000 / 3 * 2 / m_nWatchScale;
+		const unsigned nMost = CBootGuard::GetWatchdog () * 1000000 / 3 * 2 / m_nWatchScale;
 		const unsigned nUs = m_nStopUs != 0 && m_nStopUs < 1000000 ? 1000000 : m_nStopUs;
 		return nMost != 0 && (nUs == 0 || nUs > nMost) ? nMost : nUs;
 	}
@@ -226,8 +225,6 @@ private:
 	int m_nCollectRef;		// collectgarbage, to call when there is no memory
 	volatile TResetRequest m_ResetRequest;
 	volatile bool m_bRebootRequest;
-	static void (*s_pHardwareKick) (void);
-	static unsigned s_nHardwareSeconds;
 	volatile unsigned m_nWatchScale;
 
 	static CLuaEngine *s_pThis;

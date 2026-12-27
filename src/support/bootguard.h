@@ -100,20 +100,24 @@ public:
 	static const unsigned StableSeconds = 60;	// running this long: the boot worked
 	static const unsigned SettledSeconds = 600;	// and this long: no fault that comes late
 	static const unsigned QuickSeconds = 10;	// a reboot on purpose so soon counts as a cut
-	static const unsigned WatchdogSeconds = 15;	// a boot step may take this long
+	static const unsigned WatchdogSeconds = 15;	// the most that the chip can
 	static const unsigned HaltRebootSeconds = 2;	// the panic screen shown this long
 	static const unsigned MaxLevel = 3;
 	enum TStage { StageStarted, StageRan, StageSettled, StageUnknown };
 
 	static void Install (void);		// main(): the watchdog, the halt hook
-	static void Kick (void);		// a boot step done (BootMark)
-	// The hardware watchdog was started for nSeconds (Kick, and then CKernel; 0: it is off)
-	static void Alive (unsigned nSeconds);
+
+	// The hardware watchdog: this class's alone. It restarts the Pi unless Kick comes within
+	// its time, WatchdogSeconds from Install on (a boot step may take that long).
+	// Kick is cheap: once a second it does something, and nothing once the boot is failing (Note).
+	// SetWatchdog: another time, at most that; 0: off
+	static void SetWatchdog (unsigned nSeconds);
+	static unsigned GetWatchdog (void)	{ return s_nWatchdogS; }
+	static void Kick (void);
 	// Whether it is about to end the boot: then this is marked as a hang (above). Any
 	// context, any core, many times a second
 	static void Look (void);
 	static void Hung (void);		// before a reboot () for it
-	static void Handover (bool bStop);	// CKernel::Run has it now (bStop: the settings turn it off)
 
 	// SD mounted: counts this boot, returns the level (0 if !bLevels: the
 	// boots are counted, the reason kept, but none is a safe one)
@@ -158,6 +162,7 @@ private:
 	static void Failed (const char *pReason);	// the record: this boot ends so
 	static bool Write (void);
 
+	static volatile unsigned s_nWatchdogS;
 	static unsigned s_nLevel;
 	static unsigned s_nUnfinished;
 	static bool s_bButton;

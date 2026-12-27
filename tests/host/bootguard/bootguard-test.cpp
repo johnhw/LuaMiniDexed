@@ -159,8 +159,7 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			if (End == Try) CBootMode::Request (Headless, 5);
 			if (End == Unlock) CBootMode::Request (CBootMode::Normal);
 			if (End == Quick || End == Reboot || End == Try || End == Unlock) CBootGuard::Reboot ();
-			CBootGuard::Handover (false);
-			CBootGuard::Alive (15);
+			CBootGuard::SetWatchdog (15);
 			auto Look = [] (unsigned nSeconds) { g_nClock += nSeconds * 1000000; CBootGuard::Look (); };
 			if (End == Audio)
 			{
@@ -174,11 +173,11 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			{
 				Look (10);
 				CBootGuard::Stable (nPin);
-				CBootGuard::Alive (15);
+				CBootGuard::Kick ();
 			}
 			if (bLong) CBootGuard::Settled ();
 			if (End == Hang || End == LateHang || End == Slow) Look (14);
-			if (End == Slow) CBootGuard::Alive (15), Look (1);
+			if (End == Slow) CBootGuard::Kick (), Look (1);
 			if (End == Halt || End == LateHalt || End == LongRun)
 			{
 				strcpy (g_LastPanic, "x: assertion failed");

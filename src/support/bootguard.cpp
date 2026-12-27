@@ -54,7 +54,7 @@ static const u32 Version = 2;			// (1, until lua-1.6: another count, all else th
 static bool s_bRecord = false;			// this boot's is there (Begin), so it may be kept
 static LBA_t s_nSector = 0;			// its sector (0: not known: no raw write)
 static BYTE s_nDrive = 0;
-static bool s_bFailing = false;			// Note: it is about to end
+static volatile bool s_bFailing = false;	// Note: it is about to end
 static unsigned s_nBeginTicks = 0;		// us, at Begin
 static char s_LastReason[sizeof TBootRecord::Reason] = "";
 
@@ -100,12 +100,11 @@ static void WatchdogStart (unsigned nSeconds)
 #endif
 }
 
-static volatile bool s_bWatching = false;	// the boot's watchdog runs (till Run takes it)
-
 // The hardware watchdog as Look sees it (core 0's main context writes them, but s_bMarked)
-static volatile unsigned s_nAliveTicks = 0;	// us, when it was started last
-static volatile unsigned s_nAliveMicros = 0;	// for so long (0: off)
+volatile unsigned CBootGuard::s_nWatchdogS = 0;		// 0: off
+static volatile unsigned s_nKickTicks = 0;	// us, the last kick
 static volatile bool s_bMarked = false;		// any core: the hang marked
+static const unsigned KickMicros = 1000000;	// at most so often
 static const unsigned HangMicros = 1500000;	// marked so long before the end
 
 static void Terminate (void)
@@ -123,17 +122,36 @@ void CBootGuard::Install (void)
 	g_pHaltHook = HaltHook;
 	g_pPanicHook = CSoundBaseDevice::SilenceAll;
 	std::set_terminate (Terminate);
-	s_bWatching = true;
-	WatchdogStart (WatchdogSeconds);
-	Alive (WatchdogSeconds);
+	SetWatchdog (WatchdogSeconds);
 }
 
-void CBootGuard::Alive (unsigned nSeconds)
+void CBootGuard::SetWatchdog (unsigned nSeconds)
 {
-	s_nAliveMicros = 0;
-	s_nAliveTicks = CTimer::GetClockTicks ();
+	s_nWatchdogS = 0;			// (Look: not between the two)
+	s_nKickTicks = CTimer::GetClockTicks () - KickMicros;
 	DataSyncBarrier ();
-	s_nAliveMicros = nSeconds * 1000000;
+	if (nSeconds != 0)
+	{
+		s_nWatchdogS = nSeconds < WatchdogSeconds ? nSeconds : WatchdogSeconds;
+		Kick ();
+		return;
+	}
+#ifndef LEAVE_QEMU_ON_HALT
+	PeripheralEntry ();
+	write32 (ARM_PM_RSTC, ARM_PM_PASSWD | ARM_PM_RSTC_RESET);
+	PeripheralExit ();
+#endif
+}
+
+void CBootGuard::Kick (void)
+{
+	const unsigned nNow = CTimer::GetClockTicks ();
+	if (s_nWatchdogS == 0 || s_bFailing || nNow - s_nKickTicks < KickMicros)
+	{
+		return;
+	}
+	WatchdogStart (s_nWatchdogS);
+	s_nKickTicks = nNow;
 	if (s_bMarked)				// (it was slow, and goes on)
 	{
 		s_bMarked = false;
@@ -148,38 +166,14 @@ void CBootGuard::Hung (void)
 
 void CBootGuard::Look (void)
 {
-	const unsigned nMicros = s_nAliveMicros, nStart = s_nAliveTicks;
+	const unsigned nSeconds = s_nWatchdogS, nStart = s_nKickTicks;
 	// (signed: started anew just now, it may be a little after this core's clock)
-	if (   nMicros != 0 && !s_bMarked
-	    && (int) (CTimer::GetClockTicks () - nStart) >= (int) (nMicros - HangMicros))
+	if (   nSeconds != 0 && !s_bMarked
+	    && (int) (CTimer::GetClockTicks () - nStart) >= (int) (nSeconds * 1000000 - HangMicros))
 	{
-		s_bMarked = true;		// (one that Alive misses, it takes back a second later)
+		s_bMarked = true;		// (one that Kick misses, it takes back a second later)
 		CKeptRAM::SetHung (true);
 	}
-}
-
-void CBootGuard::Kick (void)
-{
-	if (s_bWatching)
-	{
-		WatchdogStart (WatchdogSeconds);
-		Alive (WatchdogSeconds);
-	}
-}
-
-void CBootGuard::Handover (bool bStop)
-{
-	s_bWatching = false;
-	if (!bStop)
-	{
-		return;
-	}
-	Alive (0);
-#ifndef LEAVE_QEMU_ON_HALT
-	PeripheralEntry ();
-	write32 (ARM_PM_RSTC, ARM_PM_PASSWD | ARM_PM_RSTC_RESET);
-	PeripheralExit ();
-#endif
 }
 
 // The last panic's text
@@ -209,6 +203,7 @@ void CBootGuard::HaltHook (void)
 	if (!s_bArmed)
 	{
 		s_bArmed = true;
+		s_bFailing = true;		// (no kick of a core that still runs puts it off)
 		WatchdogStart (HaltRebootSeconds);
 	}
 

@@ -22,7 +22,6 @@
 
 #include "circle_stdlib_app.h"
 #include <circle/cputhrottle.h>
-#include <circle/bcmwatchdog.h>
 #include <circle/gpiomanager.h>
 #include <circle/i2cmaster.h>
 #include <circle/spimaster.h>
@@ -49,8 +48,6 @@ private:
 	void Reset (bool bSafe);	// a full reset (CLuaEngine::RequestReset)
 	void LuaFailed (const char *pWhy);	// Lua stays stopped: the Pi restarts soon
 	void LuaStopped (void);		// main.tick() failed: an automatic reset
-	void KickHardwareWatchdog (void);
-	static void KickHardwareWatchdogFromLua (void);	// (at most once a second)
 	void CheckAudio (unsigned nNow);
 	static boolean USBWanted (u16 usVendor, u16 usProduct);
 	static boolean USBOnlyMIDI (const char *pName);
@@ -84,11 +81,6 @@ private:
 	u64		m_nUSBStart;		// clock ticks (us): USBWanted
 	bool		m_bAutoReset;		// LuaStopped() reset it, and it has not been stable since
 
-	// The chip's watchdog restarts the Pi when the main loop has not run
-	// for lua.watchdog_hardware seconds (a hang outside Lua's watchdog)
-	CBcmWatchdog	m_HardwareWatchdog;
-	unsigned	m_nHardwareWatchdogS;	// 0: off
-	unsigned	m_nHardwareKickTicks;	// the last kick
 	unsigned	m_nAudioChunks;		// CheckAudio: the chunks written, at
 	unsigned	m_nAudioTicks;		// this time
 	bool		m_bAudioStopped;	// none for AudioStallMicros: no more kicks
