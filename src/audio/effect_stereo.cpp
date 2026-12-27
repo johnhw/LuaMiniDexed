@@ -21,11 +21,7 @@
 #include "common.h"
 #include <math.h>
 
-const TEffectParameter CStereo::Parameters[CStereo::ParameterUnknown] =
-{
-	{ "width", 0.0f, 2.0f, 1.0f, 0.05f, "", 0, 0 },
-	{ "position", -1.0f, 1.0f, 0.0f, 0.05f, "", 0, 0 },
-};
+const TEffectParameter CStereo::Parameters[] = { STEREO_PARAMETERS (EFFECT_ROW) };
 
 static const float HalfPi = 1.5707963268f;
 

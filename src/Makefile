@@ -82,6 +82,9 @@ include ./Rules.mk
 # how a class is laid out, may change with them, which no .d file says)
 $(OBJS) $(OBJS:.o=.d): .build-options Makefile $(patsubst %,cores/%/core.mk,$(CORES))
 
+# (what is made from another file first: LuaJIT.mk)
+$(OBJS:.o=.d): | generated
+
 # (a header that has gone, which an older .d file names: no error, but what used
 # it is made again)
 %.h: ;

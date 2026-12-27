@@ -53,7 +53,7 @@ end
 
 -- What is in the code now: { [section] = { [path] = row } }, a row { kind, default,
 -- min =, max =, choices = }. From the patch editor's schema, which the Lua's tables make
--- (tests/host/editor-schema.sh checks that it is current), and the effects' tables
+-- (tests/host/generated.sh checks that it is current), and the effects' tables
 local function now()
   local out = {}
   local schema = assert(json.decode(read(repo .. "/patch_editor/site/schema.json")))

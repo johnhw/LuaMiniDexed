@@ -67,7 +67,7 @@ BRANCH below: now `main`):
    the Pi 5's has its own drivers (lua-1.1's I2C did not compile there until fixed).
 5. **The patch editor:** [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh) must pass. The release ships the
    committed [`patch_editor/site`](../patch_editor/site/), so it says so if the sound code changed since its engine was built:
-   build it again ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh)) and commit the result. ([`tests/host/editor-schema.sh`](../tests/host/editor-schema.sh) checks
+   build it again ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh)) and commit the result. ([`tests/host/generated.sh`](../tests/host/generated.sh) checks
    the schema.) The tests also fail if [`help.html`](../patch_editor/site/help.html) is older than
    [`docs/patch_editor.md`](../docs/patch_editor.md).
 6. **The docs:** [`README.md`](../README.md) and [`docs/`](../docs/) must describe what the release does. What is new

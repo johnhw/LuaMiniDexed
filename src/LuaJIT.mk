@@ -86,8 +86,15 @@ $(LUAJIT_HOST): $(LUAJIT_SRC)/lj_bcdump.h $(LUAJIT_SRC)/luajit_rolling.h
 	@echo "  MAKE  LuaJIT for the host (the modules' bytecode)"
 	@rm -rf $(LUAJIT_HOST_DIR) && mkdir -p $(LUAJIT_HOST_DIR)
 	@cd $(LUAJIT_DIR) && git archive HEAD src dynasm | tar -x -C $(abspath $(LUAJIT_HOST_DIR))
-	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -C $(LUAJIT_HOST_DIR)/src luajit \
+	@env -u MAKEFLAGS -u MAKELEVEL $(MAKE) -s -j8 -C $(LUAJIT_HOST_DIR)/src luajit \
 		CC=gcc BUILDMODE=static E=@:
+
+# What the kernel has that is made from another file (../tools/generate.lua: the effects' rows for the Lua, the settings'
+# defaults and the boot modes' names for the C++) is made again if it is stale, before anything is compiled, and said.
+# They are committed: the host test "generated" refuses a commit that forgot them
+generated: $(LUAJIT_HOST)
+	@$(LUAJIT_HOST) ../tools/generate.lua --kernel ..
+.PHONY: generated
 
 # Lua modules built into the kernel: every lua/*.lua (and lua/*/*.lua), and the synth
 # cores' (cores/NAME/lua),
@@ -105,7 +112,7 @@ LUA_MODULES = $(sort $(wildcard lua/*.lua lua/*/*.lua)) $(foreach c,$(CORES),$(s
 # LUA_BYTECODE=0: the sources only (each parsed when required)
 LUA_BYTECODE ?= 1
 ifeq ($(strip $(LUA_BYTECODE)),1)
-luamodules.S: FORCE $(LUAJIT_HOST)
+luamodules.S: FORCE $(LUAJIT_HOST) generated
 	@for c in $(CORES); do $(LUAJIT_HOST) ../tools/corecheck.lua . $$c || exit 1; done
 	@python3 lua/embed.py $@ luaz --bytecode $(LUAJIT_HOST) $(LUAJIT_BC_MODE) $(LUA_MODULES)
 else

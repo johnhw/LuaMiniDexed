@@ -279,8 +279,8 @@ How it goes:
 - `SD:/minidexed.lua` holds the settings in sections; anything left out has its default.
   The schema ([`configschema.lua`](../src/lua/configschema.lua): path, kind, default, comment) is the one source: the
   defaults file [`src/config/minidexed.lua`](../src/config/minidexed.lua), validation, the menus and [`tools/ini2lua.py`](../tools/ini2lua.py)
-  (via JSON) all come from it. C++'s defaults in [`config.h`](../src/core/config.h) are the fallback when Lua
-  fails, and [`tests/host/config-defaults.sh`](../tests/host/config-defaults.sh) checks they agree.
+  (via JSON) all come from it. C++'s, the fallback when Lua fails, are made from it too
+  ([`fromlua.h`](../src/core/fromlua.h), by [`tools/generate.lua`](../tools/generate.lua)).
 - Performances are Lua tables: `SD:/performance.lua` (the start-up one) and
   `SD:/performance/NNN_Bank/NNNNNN_Name.lua`. A TG or setting left out has its default.
   Scripts save their own data in a performance's `scripts` table

@@ -81,7 +81,7 @@ Each is a commit or a few, with the editor whole after each.
 
 ### 1. The description, and proof that JavaScript reads it as Lua does
 
-- `describe.lua` out of `remote.lua`; `site/cores/NAME.json` by [`tools/export-schema.sh`](../tools/export-schema.sh); [`editor-schema.sh`](../tests/host/editor-schema.sh) fails when one is old.
+- `describe.lua` out of `remote.lua`; `site/cores/NAME.json` by [`tools/generate.lua`](../tools/generate.lua); [`generated.sh`](../tests/host/generated.sh) fails when one is old.
 - `described.js`, with no page: a new voice, reading, checking, writing, what is not understood, the values for the engine.
 - **Golden vectors for every core by one loop** (`tools/editor-vectors.lua`): each factory voice, each parameter at both ends and past them, 200 random voices, and damaged ones; what Lua makes of each, and the array for the engine. A new core has them by being there.
 

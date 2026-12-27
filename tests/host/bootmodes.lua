@@ -29,10 +29,6 @@ end
 
 -- The names, everywhere the same
 local names = table.concat(modes.names(), " ")
-local cpp = quoted(read("src/support/bootmode.cpp"):match("Names%[%] = (%b{})"))
-check("bootmode.cpp's names: " .. cpp, cpp == names .. " unknown")
-local enum = read("src/support/bootmode.h"):match("enum TMode (%b{})"):gsub("%W+", " "):lower()
-check("bootmode.h's enum: " .. enum, enum == " " .. names:gsub("-", "") .. " unknown ")
 check("the schema's choices", table.concat(config.row("boot.mode").choices, " ") == names)
 check("deploy.py", quoted(read("tools/deploy.py"):match('"mode".-choices=(%b[])')) == names)
 check("lua-sysex.py", quoted(read("tools/lua-sysex.py"):match("MODES = (%b[])")) == names)

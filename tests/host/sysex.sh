@@ -3,7 +3,7 @@
 # Checks that tools/lua-sysex.py has the script and performance SysEx
 # protocol's numbers as src/lua/scripts.lua has them: against the patch
 # editor's schema (patch_editor/site/schema.json), which is made from
-# scripts.lua (editor-schema.sh checks that it is current), and that the
+# scripts.lua (generated.sh checks that it is current), and that the
 # editor's topi.js keeps no copy of its own. Exit status 0 if so.
 #
 # Usage: tests/host/sysex.sh

@@ -37,18 +37,17 @@
 
 #include "effect_param.h"
 
+// X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
+#define STEREO_PARAMETERS(X)								\
+	X (Width, "width", 0.0f, 2.0f, 1.0f, 0.05f, "", 0, FlagNone, "0 mono, 1 as it is, 2 twice as wide (the side signal's gain: a centred sound keeps its level)") \
+	X (Position, "position", -1.0f, 1.0f, 0.0f, 0.05f, "", 0, FlagNone, "-1 all left, 0 as it is, 1 all right: the field moved, the far channel crossing over at constant power")
+
 class CStereo final : public CInsert
 {
 public:
 	// Each is clamped to its range
-	enum TParameter
-	{
-		ParameterWidth,		// 0..2 (1: as it is)
-		ParameterPosition,	// -1..1 (0: as it is; -1 all left, 1 all right)
-		ParameterUnknown
-	};
+	enum TParameter { STEREO_PARAMETERS (EFFECT_ENUM) ParameterUnknown };
 
-	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CStereo (void);

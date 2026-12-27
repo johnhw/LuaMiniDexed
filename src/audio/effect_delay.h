@@ -34,28 +34,24 @@
 #include "effect_param.h"
 #include "delayline.h"
 
+// X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
+#define DELAY_PARAMETERS(X)								\
+	X (TimeLeft, "time_left", 1.0f, 2000.0f, 375.0f, 1.03f, "ms", 0, FlagLog, "ms") \
+	X (TimeRight, "time_right", 1.0f, 2000.0f, 500.0f, 1.03f, "ms", 0, FlagLog, "ms") \
+	X (SyncLeft, "sync_left", 0.0f, DelayBeats - 1.0f, 0.0f, 1.0f, "", DELAY_BEAT_NAMES, FlagNone, "in time with the tempo, in place of time_left: \"1/8\", \"1/8d\" (dotted), \"1/8t\" (triplet), ...") \
+	X (SyncRight, "sync_right", 0.0f, DelayBeats - 1.0f, 0.0f, 1.0f, "", DELAY_BEAT_NAMES, FlagNone, "the same for the right") \
+	X (Feedback, "feedback", 0.0f, 0.95f, 0.5f, 0.01f, "", 0, FlagNone, "each echo's gain from the last") \
+	X (Tone, "tone", 100.0f, 20000.0f, 10000.0f, 1.06f, "Hz", 0, FlagLog, "Hz, the low pass on each echo (20000: none)") \
+	X (PingPong, "ping_pong", 0.0f, 1.0f, 0.0f, 0.05f, "", 0, FlagNone, "1 bounces the echoes between left and right") \
+	X (Level, "level", 0.0f, 4.0f, 0.0f, 0.01f, "", 0, FlagNone, "the echoes' level (0: off)") \
+	X (ReverbSend, "reverb_send", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, FlagNone, "how much of the echoes go on into the reverb")
+
 class CFeedbackDelay final : public CEffect
 {
 public:
 	// Each is clamped to its range
-	enum TParameter
-	{
-		ParameterTimeLeft,	// ms, 1..2000
-		ParameterTimeRight,	// ms, 1..2000
-		ParameterSyncLeft,	// 0: the time above; else a note's (beats.h)
-		ParameterSyncRight,
-		ParameterFeedback,	// 0..0.95, each echo's gain from the last
-		ParameterTone,		// Hz, the loop's low pass, 100..20000
-					// (20000: none)
-		ParameterPingPong,	// 0..1: 1 crosses the feedback, so the
-					// echoes alternate left and right
-		ParameterLevel,		// 0..4, the wet output (0: off)
-		ParameterReverbSend,	// 0..1, how much of the output goes on into
-					// the reverb (CEffects mixes it in)
-		ParameterUnknown
-	};
+	enum TParameter { DELAY_PARAMETERS (EFFECT_ENUM) ParameterUnknown };
 
-	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CFeedbackDelay (float fSampleRate);

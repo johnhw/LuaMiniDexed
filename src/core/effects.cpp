@@ -25,16 +25,7 @@
 #include <string.h>
 #include <assert.h>
 
-const TEffectParameter CEffects::ReverbParameters[ReverbParameterUnknown] =
-{
-	{ "type", 0.0f, 1.0f, 0.0f, 1.0f, "", "plate,dattorro", 0 },
-	{ "size", 0.0f, 1.0f, 0.7f, 0.01f, "", 0, 0 },
-	{ "high_damp", 0.0f, 1.0f, 0.5f, 0.01f, "", 0, 0 },
-	{ "low_damp", 0.0f, 1.0f, 0.5f, 0.01f, "", 0, 0 },
-	{ "low_pass", 0.0f, 1.0f, 0.3f, 0.01f, "", 0, 0 },
-	{ "diffusion", 0.0f, 1.0f, 0.65f, 0.01f, "", 0, 0 },
-	{ "level", 0.0f, 4.0f, 1.0f, 0.01f, "", 0, 0 },	// up to +12 dB
-};
+const TEffectParameter CEffects::ReverbParameters[] = { REVERB_PARAMETERS (EFFECT_ROW) };
 
 static const TEffectParameter EnabledInfo = { "enabled", 0.0f, 1.0f, 1.0f, 1.0f, "", "off,on", 0 };
 static const TEffectParameter DisabledInfo = { "enabled", 0.0f, 1.0f, 0.0f, 1.0f, "", "off,on", 0 };

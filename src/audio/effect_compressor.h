@@ -32,22 +32,21 @@
 
 #include "effect_param.h"
 
+// X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
+#define COMPRESSOR_PARAMETERS(X)								\
+	X (PreGain, "pre_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, FlagNone, "dB before it") \
+	X (Threshold, "threshold", -60.0f, 0.0f, -12.0f, 0.5f, "dB", 0, FlagNone, "dBFS: compression starts above it (the mix's level, before the master volume)") \
+	X (Ratio, "ratio", 1.0f, 20.0f, 2.0f, 1.06f, "", 0, FlagLog, "dB in for each dB out above the threshold (1: none)") \
+	X (Attack, "attack", 1.0f, 1000.0f, 5.0f, 1.12f, "ms", 0, FlagLog, "ms, the gain's time constant down") \
+	X (Release, "release", 10.0f, 5000.0f, 200.0f, 1.12f, "ms", 0, FlagLog, "ms, and up")
+
 class CCompressor final : public CInsert
 {
 public:
 	// Each is clamped to its range (the TGs' compressors have the same:
 	// core/tgparam.h, in whole steps)
-	enum TParameter
-	{
-		ParameterPreGain,	// dB, -24..24, before the level is taken
-		ParameterThreshold,	// dBFS, -60..0, where compression starts
-		ParameterRatio,		// 1..20 (1: none): dB in over dB out above it
-		ParameterAttack,	// ms, 1..1000, the gain's time constant down
-		ParameterRelease,	// ms, 10..5000, and up
-		ParameterUnknown
-	};
+	enum TParameter { COMPRESSOR_PARAMETERS (EFFECT_ENUM) ParameterUnknown };
 
-	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CCompressor (float fSampleRate);

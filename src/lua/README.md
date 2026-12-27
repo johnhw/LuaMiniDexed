@@ -105,7 +105,7 @@ edit).
 | [`recmidi`](recmidi.lua) | The MIDI file beside a recording |
 | [`smfplay`](smfplay.lua) **S** | Plays a MIDI file in, as if it came in |
 | [`storage`](storage.lua) | USB drives: mounted as they are plugged in |
-| [`fxparams`](fxparams.lua) **G** | The effects' parameter tables, from the C++ ([`tools/export-schema.sh`](../../tools/export-schema.sh)) |
+| [`fxparams`](fxparams.lua) **G** | The effects' parameter tables, from the C++ ([`tools/generate.lua`](../../tools/generate.lua)) |
 
 ## The interface
 

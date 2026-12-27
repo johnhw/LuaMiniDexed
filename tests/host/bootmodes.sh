@@ -1,8 +1,8 @@
 #!/bin/bash
 #
 # Checks the table of the boot's modes (lua/bootmodes.lua) against what has to agree with it:
-#   - the names and their order: C++'s (support/bootmode.h's enum, bootmode.cpp), the
-#     schema's choices, tools/deploy.py and tools/lua-sysex.py;
+#   - the names and their order: the schema's choices, tools/deploy.py and tools/lua-sysex.py
+#     (C++ has them from the table: core/fromlua.h);
 #   - each setting it holds is one, and the value it is held at is valid;
 #   - each boot.has.NAME that C++ reads (core/config.h) and each config.has("NAME") in the
 #     Lua is a capability; each capability without settings is asked for by one of them;

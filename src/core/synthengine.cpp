@@ -58,7 +58,7 @@ CSynthEngine::CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsig
 	static_assert (CConfig::MaxNotes == 64, "tgparam.h's polyphony range");
 	if (m_nPolyphony < 1 || m_nPolyphony > CConfig::MaxNotes)
 	{
-		m_nPolyphony = CConfig::DefaultNotes;
+		m_nPolyphony = DEFAULT_Polyphony;
 	}
 
 	for (unsigned i = 0; i < CConfig::AllToneGenerators; i++)

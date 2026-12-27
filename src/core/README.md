@@ -24,8 +24,7 @@
 ## Before a change
 
 - **Little here decides anything.** What a display shows, what an encoder does, when to record: Lua's. A setting is read here
-  only if C++ needs it itself (`CONFIG_FIELDS`), and its default must be `config.lua`'s: the host test
-  `config-defaults` checks.
+  only if C++ needs it itself (`CONFIG_FIELDS`), and its default is made from `config.lua`'s ([`fromlua.h`](fromlua.h), by [`tools/generate.lua`](../../tools/generate.lua)).
 - **`synthengine` and `effects` are compiled for the browser too** ([`patch_editor/wasm/`](../../patch_editor/wasm/)): no more of Circle there than a spin lock.
 - **A row in `tgparam.h`** has the name of its setting in [`perffile.lua`](../lua/perffile.lua), and the same range and default.
 - **The order in `CKernel::Initialize` and of its members matters.** A halt here restarts the Pi, and too many make a safe boot

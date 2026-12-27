@@ -44,9 +44,9 @@ LOGMODULE ("config");
 CConfig::CConfig (const char *pFileName)
 :	m_FileName (pFileName)
 {
-#define DEF_VALUE(name, path, def)	m_##name = def;
-#define DEF_N(name, path, def)	m_n##name = def;
-#define DEF_B(name, path, def)	m_b##name = def;
+#define DEF_VALUE(name, path)	m_##name = DEFAULT_##name;
+#define DEF_N(name, path)	m_n##name = DEFAULT_##name;
+#define DEF_B(name, path)	m_b##name = DEFAULT_##name;
 	CONFIG_FIELDS (DEF_N, DEF_B, DEF_VALUE)
 #undef DEF_VALUE
 #undef DEF_N
@@ -161,9 +161,9 @@ bool CConfig::ReadLuaTable (lua_State *L)
 {
 	bool bOK = true;
 
-#define READ_N(name, path, def)	bOK &= LuaGet (L, path, &m_n##name);
-#define READ_B(name, path, def)	bOK &= LuaGetBool (L, path, &m_b##name);
-#define READ_S(name, path, def)	bOK &= LuaGet (L, path, &m_##name);
+#define READ_N(name, path)	bOK &= LuaGet (L, path, &m_n##name);
+#define READ_B(name, path)	bOK &= LuaGetBool (L, path, &m_b##name);
+#define READ_S(name, path)	bOK &= LuaGet (L, path, &m_##name);
 	CONFIG_FIELDS (READ_N, READ_B, READ_S)
 #undef READ_N
 #undef READ_B

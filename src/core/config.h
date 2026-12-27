@@ -25,13 +25,12 @@
 
 #include <circle/sysconfig.h>
 #include <string>
+#include "fromlua.h"		// (DEFAULT_...)
 
 class CLuaEngine;
 struct lua_State;
 
 #define SPI_INACTIVE	255
-#define SPI_DEF_CLOCK	15000	// kHz
-#define SPI_DEF_MODE	0		// Default mode (0,1,2,3)
 
 class CConfig		// Configuration for MiniDexed
 {
@@ -51,19 +50,6 @@ public:
 #endif
 	static const unsigned MaxNotes = 64;	// (a synth core may have fewer: TCoreInfo::nMaxVoices)
 
-// The defaults used only if Lua cannot run (lua/config.lua decides; these
-// are its defaults: tests/host/config-defaults.sh)
-#if RASPPI == 1
-	static const unsigned DefToneGenerators = 1;
-	static const unsigned DefaultNotes = 8;
-#elif RASPPI <= 3
-	static const unsigned DefToneGenerators = 8;
-	static const unsigned DefaultNotes = 16;
-#else
-	static const unsigned DefToneGenerators = 32;
-	static const unsigned DefaultNotes = 32;
-#endif
-
 	static const unsigned MaxChunkSize = 4096;
 
 #if RASPPI <= 3
@@ -72,62 +58,53 @@ public:
 	static const unsigned MaxUSBMIDIDevices = 4;
 #endif
 
-// The settings the C++ code reads, with their defaults (used only if no
-// config.lua loads: lua/config.lua reads the file, and reads, checks and
-// derives every setting, those of the Lua modules too). The defaults are
-// config.lua's on a Pi 4: tests/host/config-defaults.sh checks them.
-// N: unsigned, B: bool, S: string. Each
-// field: its C++ name, its path in config.load's table, its default. A
-// setting that is nil (a pin, an I2C address, the SPI bus: none) keeps
-// the default here, 0 or SPI_INACTIVE, which C++ reads as none.
-#ifdef ARM_ALLOW_MULTI_CORE
-#define CONFIG_DEF_CHUNKSIZE	256
-#else
-#define CONFIG_DEF_CHUNKSIZE	1024
-#endif
+// The settings the C++ code reads. N: unsigned, B: bool, S: string. Each: its C++ name and its path in
+// config.load's table, which has it checked and derived. Its default, used only if no config.lua loads, is
+// config.lua's own for this Pi (fromlua.h, made by tools/generate.lua). One that is nil (a pin, an I2C address,
+// the SPI bus: none) keeps it: 0 or SPI_INACTIVE, which C++ reads as none.
 #define CONFIG_FIELDS(N, B, S)							\
-	N  (ToneGenerators,               "engine.tone_generators",           DefToneGenerators) \
-	N  (Polyphony,                    "engine.polyphony",                 DefaultNotes) \
-	N  (Oversampling,                 "engine.oversampling",              1) \
-	N  (BootModeId,                   "boot.mode_id",                     0)	/* boot.mode: CBootMode::TMode */ \
-	N  (BootUSBSettle,                "boot.usb_settle",                  60)	/* s: without boot.has.usb_new */ \
-	B  (BootUSBNew,                   "boot.has.usb_new",                 true)	/* what boot.mode has: lua/bootmodes.lua */ \
-	B  (BootUSBOther,                 "boot.has.usb_other",               true) \
-	B  (BootSysEx,                    "boot.has.sysex",                   true) \
-	B  (BootScripts,                  "boot.has.scripts",                 true) \
-	B  (BootControls,                 "boot.has.controls",                true) \
-	B  (BootConsole,                  "boot.has.console",                 true) \
-	B  (USBGadget,                    "usb.gadget",                       false) \
-	N  (USBGadgetPin,                 "usb.gadget_pin",                   0) \
-	N  (USBGadgetVendor,              "usb.gadget_vendor",                0x1209) \
-	N  (USBGadgetProduct,             "usb.gadget_product",               0xF043) \
-	S  (USBGadgetMaker,               "usb.gadget_maker",                 "probonopd") \
-	S  (USBGadgetName,                "usb.gadget_name",                  "MiniDexed") \
-	S  (SoundDevice,                  "sound.device",                     "pwm") \
-	N  (SampleRate,                   "sound.sample_rate",                48000) \
-	N  (ChunkSize,                    "sound.chunk_size",                 CONFIG_DEF_CHUNKSIZE) \
-	N  (DACI2CAddress,                "sound.dac_i2c_address",            0)	/* 0: probe */ \
-	B  (ChannelsSwapped,              "sound.channels_swapped",           false) \
-	N  (EngineTypeId,                 "engine.type_id",                   0)	/* engine.type: 0 msfa, 1 mki, 2 opl */ \
-	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan",             false) \
-	B  (AlsoHDMI,                     "sound.also_hdmi",                  true)	/* as config.lua: the screen is on */ \
-	N  (MIDIBaudRate,                 "midi.baud_rate",                   31250) \
-	N  (SPIBus,                       "spi.bus",                          SPI_INACTIVE) \
-	N  (SPIMode,                      "spi.mode",                         SPI_DEF_MODE) \
-	N  (SPIClockKHz,                  "spi.clock_khz",                    SPI_DEF_CLOCK) \
-	N  (LuaLateNote,                  "lua.late_note",                    100)	/* ms, 0: never */ \
-	N  (LuaWatchdogStop,              "lua.watchdog_stop",                1000)	/* ms, 0: never */ \
-	N  (LuaMemoryLimit,               "lua.memory_limit",                 0)	/* MB, 0: the heap but 64 MB */ \
-	N  (LuaWatchdogReboot,            "lua.watchdog_reboot",              0)	/* s, 0: never */ \
-	N  (LuaWatchdogHardware,          "lua.watchdog_hardware",            15)	/* s, 0: off; at most 15 */ \
-	N  (ResetButtonPin,               "reset_button.pin",                 0) \
-	N  (ResetButtonHold,              "reset_button.hold",                3000)	/* ms */ \
-	N  (ResetButtonUnlockHold,        "reset_button.unlock_hold",         10000)	/* ms */ \
-	N  (FaultLEDPin,                  "fault_led.pin",                    0) \
-	N  (FaultLEDHold,                 "fault_led.hold",                   2000)	/* ms, 0: until a reset */ \
-	B  (FaultLEDActiveLow,            "fault_led.active_low",             false) \
-	B  (FaultLEDBoard,                "fault_led.board",                  true) \
-	B  (ScreenEnabled,                "screen.enabled",                   true)
+	N  (ToneGenerators,               "engine.tone_generators") \
+	N  (Polyphony,                    "engine.polyphony") \
+	N  (Oversampling,                 "engine.oversampling") \
+	N  (BootModeId,                   "boot.mode_id")	/* boot.mode: CBootMode::TMode */ \
+	N  (BootUSBSettle,                "boot.usb_settle")	/* s: without boot.has.usb_new */ \
+	B  (BootUSBNew,                   "boot.has.usb_new")	/* what boot.mode has: lua/bootmodes.lua */ \
+	B  (BootUSBOther,                 "boot.has.usb_other") \
+	B  (BootSysEx,                    "boot.has.sysex") \
+	B  (BootScripts,                  "boot.has.scripts") \
+	B  (BootControls,                 "boot.has.controls") \
+	B  (BootConsole,                  "boot.has.console") \
+	B  (USBGadget,                    "usb.gadget") \
+	N  (USBGadgetPin,                 "usb.gadget_pin") \
+	N  (USBGadgetVendor,              "usb.gadget_vendor") \
+	N  (USBGadgetProduct,             "usb.gadget_product") \
+	S  (USBGadgetMaker,               "usb.gadget_maker") \
+	S  (USBGadgetName,                "usb.gadget_name") \
+	S  (SoundDevice,                  "sound.device") \
+	N  (SampleRate,                   "sound.sample_rate") \
+	N  (ChunkSize,                    "sound.chunk_size") \
+	N  (DACI2CAddress,                "sound.dac_i2c_address")	/* 0: probe */ \
+	B  (ChannelsSwapped,              "sound.channels_swapped") \
+	N  (EngineTypeId,                 "engine.type_id")	/* engine.type: 0 msfa, 1 mki, 2 opl */ \
+	B  (QuadDAC8Chan,                 "sound.quad_dac_8chan") \
+	B  (AlsoHDMI,                     "sound.also_hdmi")	/* as config.lua: the screen is on */ \
+	N  (MIDIBaudRate,                 "midi.baud_rate") \
+	N  (SPIBus,                       "spi.bus") \
+	N  (SPIMode,                      "spi.mode") \
+	N  (SPIClockKHz,                  "spi.clock_khz") \
+	N  (LuaLateNote,                  "lua.late_note")	/* ms, 0: never */ \
+	N  (LuaWatchdogStop,              "lua.watchdog_stop")	/* ms, 0: never */ \
+	N  (LuaMemoryLimit,               "lua.memory_limit")	/* MB, 0: the heap but 64 MB */ \
+	N  (LuaWatchdogReboot,            "lua.watchdog_reboot")	/* s, 0: never */ \
+	N  (LuaWatchdogHardware,          "lua.watchdog_hardware")	/* s, 0: off; at most 15 */ \
+	N  (ResetButtonPin,               "reset_button.pin") \
+	N  (ResetButtonHold,              "reset_button.hold")	/* ms */ \
+	N  (ResetButtonUnlockHold,        "reset_button.unlock_hold")	/* ms */ \
+	N  (FaultLEDPin,                  "fault_led.pin") \
+	N  (FaultLEDHold,                 "fault_led.hold")	/* ms, 0: until a reset */ \
+	B  (FaultLEDActiveLow,            "fault_led.active_low") \
+	B  (FaultLEDBoard,                "fault_led.board") \
+	B  (ScreenEnabled,                "screen.enabled")
 
 public:
 	CConfig (const char *pFileName = "minidexed.lua");
@@ -144,9 +121,9 @@ public:
 	// the settings, but keeps the values read at boot here
 	bool Reload (CLuaEngine *pLua);
 
-#define CONFIG_GET_N(name, path, def)	unsigned Get##name (void) const { return m_n##name; }
-#define CONFIG_GET_B(name, path, def)	bool Get##name (void) const { return m_b##name; }
-#define CONFIG_GET_S(name, path, def)	const char *Get##name (void) const { return m_##name.c_str (); }
+#define CONFIG_GET_N(name, path)	unsigned Get##name (void) const { return m_n##name; }
+#define CONFIG_GET_B(name, path)	bool Get##name (void) const { return m_b##name; }
+#define CONFIG_GET_S(name, path)	const char *Get##name (void) const { return m_##name.c_str (); }
 	CONFIG_FIELDS (CONFIG_GET_N, CONFIG_GET_B, CONFIG_GET_S)
 #undef CONFIG_GET_N
 #undef CONFIG_GET_B
@@ -164,9 +141,9 @@ private:
 private:
 	std::string m_FileName;
 
-#define CONFIG_MEMBER_N(name, path, def)	unsigned m_n##name;
-#define CONFIG_MEMBER_B(name, path, def)	bool m_b##name;
-#define CONFIG_MEMBER_S(name, path, def)	std::string m_##name;
+#define CONFIG_MEMBER_N(name, path)	unsigned m_n##name;
+#define CONFIG_MEMBER_B(name, path)	bool m_b##name;
+#define CONFIG_MEMBER_S(name, path)	std::string m_##name;
 	CONFIG_FIELDS (CONFIG_MEMBER_N, CONFIG_MEMBER_B, CONFIG_MEMBER_S)
 #undef CONFIG_MEMBER_N
 #undef CONFIG_MEMBER_B

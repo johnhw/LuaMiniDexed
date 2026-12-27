@@ -107,8 +107,7 @@ void CBootMode::Install (void)
 
 const char *CBootMode::GetName (TMode Mode)
 {
-	static const char *const Names[] = { "normal", "readonly", "iron", "lockdown",
-					     "headless-lockdown", "unknown" };
+	static const char *const Names[] = { BOOT_MODES, "unknown" };		// (made from lua/bootmodes.lua)
 	return Names[Mode <= Unknown ? Mode : Unknown];
 }
 

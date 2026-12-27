@@ -20,7 +20,7 @@ FLAGS=(-O1 -std=c++17 -w -D__circle__ -I"$REPO/tests/host/tgqueue/inc" -I"$SHIM"
 PIDS=()
 # (-fno-access-control: the test puts a NaN in the filters' private state)
 for f in "$HERE/tgsafe-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC/cores/dexed/tonegenerator.cpp" "$DEXED"/*.cpp \
-	 "$SRC"/audio/{curves,effect_platervbstereo,effect_dattorro,effect_delay,effect_chorus,effect_eq,effect_stereo,effect_compressor}.cpp; do
+	 "$SRC"/audio/{curves,effect_*}.cpp; do
 	g++ "${FLAGS[@]}" -fno-access-control -c -o "$OUT/$(basename "$f" .cpp).o" "$f" & PIDS+=($!)
 done
 for p in "${PIDS[@]}"; do wait "$p" || { wait; exit 1; }; done

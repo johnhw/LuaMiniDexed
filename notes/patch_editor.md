@@ -113,7 +113,7 @@ It has the editor's controls and themes, and none of its engine, schema or layou
 
 | Risk | Guard |
 |---|---|
-| a setting added on the Pi | [`tests/host/editor-schema.sh`](../tests/host/editor-schema.sh) fails until the schema is made again |
+| a setting added on the Pi | [`tests/host/generated.sh`](../tests/host/generated.sh) fails until the schema is made again |
 | JavaScript drifting from the Lua | [`tests/make-vectors.sh`](../patch_editor/tests/make-vectors.sh), written by [`tools/editor-vectors.lua`](../tools/editor-vectors.lua) from the Pi's modules |
 | a file read differently | the same files through both readers; [`tests/lua/perfjson.lua`](../tests/lua/perfjson.lua) on the Pi's side |
 | the library and the measure of loudness | [`tests/voicelibrary.test.mjs`](../patch_editor/tests/voicelibrary.test.mjs): files and zips made there, a sine of known loudness, volumes that match |

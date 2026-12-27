@@ -27,18 +27,7 @@ static const float Pi = 3.14159265f;
 static const float GlideTime = 0.05f;	// s: a change of time takes about this,
 static const float TempoGlideTime = 0.5f;	// and one of the tempo this
 
-const TEffectParameter CFeedbackDelay::Parameters[CFeedbackDelay::ParameterUnknown] =
-{
-	{ "time_left", 1.0f, 2000.0f, 375.0f, 1.03f, "ms", 0, TEffectParameter::FlagLog },
-	{ "time_right", 1.0f, 2000.0f, 500.0f, 1.03f, "ms", 0, TEffectParameter::FlagLog },
-	{ "sync_left", 0.0f, DelayBeats - 1.0f, 0.0f, 1.0f, "", DELAY_BEAT_NAMES, 0 },
-	{ "sync_right", 0.0f, DelayBeats - 1.0f, 0.0f, 1.0f, "", DELAY_BEAT_NAMES, 0 },
-	{ "feedback", 0.0f, 0.95f, 0.5f, 0.01f, "", 0, 0 },
-	{ "tone", 100.0f, 20000.0f, 10000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },	// 20000: none
-	{ "ping_pong", 0.0f, 1.0f, 0.0f, 0.05f, "", 0, 0 },
-	{ "level", 0.0f, 4.0f, 0.0f, 0.01f, "", 0, 0 },		// off
-	{ "reverb_send", 0.0f, 1.0f, 0.0f, 0.01f, "", 0, 0 },
-};
+const TEffectParameter CFeedbackDelay::Parameters[] = { DELAY_PARAMETERS (EFFECT_ROW) };
 
 CFeedbackDelay::CFeedbackDelay (float fSampleRate)
 :	m_fSampleRate (fSampleRate),

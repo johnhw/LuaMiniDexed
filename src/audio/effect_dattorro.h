@@ -34,43 +34,29 @@
 #include "effect_param.h"
 #include "delayline.h"
 
+// X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
+#define DATTORRO_PARAMETERS(X)								\
+	X (PreDelay, "predelay", 0.0f, 500.0f, 0.0f, 5.0f, "ms", 0, FlagNone, "ms before the tail starts") \
+	X (Bandwidth, "bandwidth", 20.0f, 20000.0f, 20000.0f, 1.06f, "Hz", 0, FlagHidden, "Hz, the input's low pass (the paper's 'bandwidth'), 20..20000") \
+	X (Damping, "damping", 20.0f, 20000.0f, 20000.0f, 1.06f, "Hz", 0, FlagHidden, "Hz, the tank's low pass, 20..20000") \
+	X (Decay, "decay", 0.0f, 0.99f, 0.5f, 0.01f, "", 0, FlagHidden, "0..0.99, the tail's length") \
+	X (DecayDiffusion1, "decay_diffusion_1", 0.0f, 0.9f, 0.7f, 0.01f, "", 0, FlagHidden, "0..0.9, the tank's modulated allpasses") \
+	X (DecayDiffusion2, "decay_diffusion_2", -1.0f, 0.9f, -1.0f, 0.01f, "", 0, FlagHidden, "0..0.9, its other allpasses; < 0: from the decay, as the paper sets it") \
+	X (InputDiffusion1, "input_diffusion_1", 0.0f, 0.9f, 0.75f, 0.01f, "", 0, FlagNone, "the first two input allpasses: how much the input is smeared") \
+	X (InputDiffusion2, "input_diffusion_2", 0.0f, 0.9f, 0.625f, 0.01f, "", 0, FlagNone, "the other two") \
+	X (Modulation, "modulation", 0.0f, 4.0f, 1.0f, 0.05f, "", 0, FlagNone, "the depth of the tail's chorus (1: the paper's)") \
+	X (ModulationRate, "modulation_rate", 0.0f, 10.0f, 1.0f, 0.05f, "Hz", 0, FlagNone, "Hz") \
+	X (Size, "size", 0.25f, 2.0f, 1.0f, 0.05f, "", 0, FlagNone, "scales every delay (1: the paper's)") \
+	X (TankModulation, "tank_modulation", 0.0f, 8.0f, 0.0f, 0.1f, "", 0, FlagNone, "the depth of a slower chorus on the tank's long delays (0: none): a long tail rings less") \
+	X (LowCut, "low_cut", 0.0f, 1000.0f, 0.0f, 10.0f, "Hz", 0, FlagNone, "Hz, a high pass in the tank (0: none): a long tail does not boom") \
+	X (Freeze, "freeze", 0.0f, 1.0f, 0.0f, 1.0f, "", "off,on", FlagNone, "holds the tail (what comes in is not added) until it is false again")
+
 class CDattorroReverb final : public CEffect
 {
 public:
 	// Each is clamped to its range
-	enum TParameter
-	{
-		ParameterPreDelay,		// ms before the reverb starts, 0..500
-		ParameterBandwidth,		// Hz, the input's low pass (the paper's
-						// "bandwidth"), 20..20000
-		ParameterDamping,		// Hz, the tank's low pass, 20..20000
-		ParameterDecay,			// 0..0.99, the tail's length
-		ParameterDecayDiffusion1,	// 0..0.9, the tank's modulated allpasses
-		ParameterDecayDiffusion2,	// 0..0.9, its other allpasses; < 0: from
-						// the decay, as the paper sets it
-		ParameterInputDiffusion1,	// 0..0.9, the first two input allpasses
-		ParameterInputDiffusion2,	// 0..0.9, the other two
-		ParameterModulation,		// 0..4, the depth: 1 is the paper's
-						// excursion (16 samples at 29761 Hz)
-		ParameterModulationRate,	// Hz, 0..10
-		ParameterSize,			// 0.25..2, scales every delay
-		// Added for long, ambient tails; each off at its default, so the
-		// tail is the paper's unless they are set
-		ParameterTankModulation,	// 0..8, the depth of a second LFO (at
-						// 0.618 of the rate) on the tank's two
-						// long delays, in the same units: it
-						// keeps a long tail from ringing
-		ParameterLowCut,		// Hz, 0..1000, a high pass in the tank
-						// (0: none): a long tail stays clear of
-						// boom
-		ParameterFreeze,		// 0 or 1: holds the tail (the input
-						// is shut out of the tank, the decay
-						// is all but 1 and the filters stand
-						// aside)
-		ParameterUnknown
-	};
+	enum TParameter { DATTORRO_PARAMETERS (EFFECT_ENUM) ParameterUnknown };
 
-	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
 	// The output's gain after the paper's taps: set by ear on the Pi, so

@@ -27,13 +27,7 @@ static const float Centre = 0.70710678f;	// the centre tap, in each channel
 static const float WetGain = 1.0f / (1.0f + Centre);	// a steady input: unity
 static const float GlideTime = 0.05f;		// s, a change of delay or depth (its time constant)
 
-const TEffectParameter CChorus::Parameters[CChorus::ParameterUnknown] =
-{
-	{ "rate", 0.05f, 5.0f, 0.6f, 1.06f, "Hz", 0, TEffectParameter::FlagLog },
-	{ "depth", 0.0f, 10.0f, 2.0f, 0.1f, "ms", 0, 0 },
-	{ "delay", 5.0f, 30.0f, 12.0f, 0.5f, "ms", 0, 0 },
-	{ "level", 0.0f, 2.0f, 0.0f, 0.01f, "", 0, 0 },	// off
-};
+const TEffectParameter CChorus::Parameters[] = { CHORUS_PARAMETERS (EFFECT_ROW) };
 
 CChorus::CChorus (float fSampleRate)
 :	m_fSampleRate (fSampleRate),

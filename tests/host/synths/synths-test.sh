@@ -21,7 +21,7 @@ N=0
 for f in "$HERE/synths-test.cpp" "$SRC"/core/{synthengine,effects}.cpp "$SRC"/cores/{dexed,square,pad,sampler}/tonegenerator.cpp "$SRC/cores/pad/wave.cpp" \
 	 "$SRC"/cores/sampler/{font.cpp,builtin.S} \
 	 "$SRC/support/arena.cpp" "$DEXED"/*.cpp \
-	 "$SRC"/audio/{curves,effect_platervbstereo,effect_dattorro,effect_delay,effect_chorus,effect_eq,effect_stereo,effect_compressor}.cpp; do
+	 "$SRC"/audio/{curves,effect_*}.cpp; do
 	N=$((N + 1))
 	g++ "${FLAGS[@]}" -fno-access-control -c -o "$OUT/$N.o" "$f" & PIDS+=($!)
 done

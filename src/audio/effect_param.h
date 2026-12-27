@@ -37,10 +37,17 @@ struct TEffectParameter
 				// or 0; "off,on" is a switch
 	unsigned nFlags;
 
+	static const unsigned FlagNone = 0;
 	static const unsigned FlagHidden = 1;	// set by another parameter: not
 						// shown, not in the settings
 	static const unsigned FlagLog = 2;	// steps multiply (frequencies, times)
 };
+
+// An effect's rows, once, in its header (CHORUS_PARAMETERS): its enum and its table are made of them,
+// and Lua's settings, with doc (for people; not in the kernel): tools/generate.lua
+#define EFFECT_ENUM(id, ...)	Parameter##id,
+#define EFFECT_ROW(id, name, least, most, def, step, unit, choices, flags, doc) \
+	{ name, least, most, def, step, unit, choices, TEffectParameter::flags },
 
 // What the effects have in common, for core/effects.h: their own parameters by number (each
 // class's TParameter, in its Parameters)

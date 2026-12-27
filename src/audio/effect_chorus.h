@@ -35,22 +35,19 @@
 #include "effect_param.h"
 #include "delayline.h"
 
+// X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
+#define CHORUS_PARAMETERS(X)								\
+	X (Rate, "rate", 0.05f, 5.0f, 0.6f, 1.06f, "Hz", 0, FlagLog, "Hz, the sweep") \
+	X (Depth, "depth", 0.0f, 10.0f, 2.0f, 0.1f, "ms", 0, FlagNone, "ms, each voice's sweep either side of the delay") \
+	X (Delay, "delay", 5.0f, 30.0f, 12.0f, 0.5f, "ms", 0, FlagNone, "ms, the voices' centre") \
+	X (Level, "level", 0.0f, 2.0f, 0.0f, 0.01f, "", 0, FlagNone, "the voices' level (0: off; 1: as loud as the dry)")
+
 class CChorus final : public CInsert
 {
 public:
 	// Each is clamped to its range
-	enum TParameter
-	{
-		ParameterRate,		// Hz, the sweep, 0.05..5
-		ParameterDepth,		// ms, each tap's sweep either side of the
-					// delay, 0..10 (at most the delay less 1 ms)
-		ParameterDelay,		// ms, the taps' centre, 5..30
-		ParameterLevel,		// 0..2, the wet signal added (0: off; 1:
-					// as loud as the dry)
-		ParameterUnknown
-	};
+	enum TParameter { CHORUS_PARAMETERS (EFFECT_ENUM) ParameterUnknown };
 
-	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CChorus (float fSampleRate);

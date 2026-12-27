@@ -65,23 +65,7 @@ static const float FreezeTrim = 0.99f;		// frozen, while the tail is louder than
 						// more away (0.35 dB a loop)
 static const float EnergyTime = 0.5f;		// s, the tank's level's smoothing
 
-const TEffectParameter CDattorroReverb::Parameters[CDattorroReverb::ParameterUnknown] =
-{	// the defaults are the paper's (table 1)
-	{ "predelay", 0.0f, 500.0f, 0.0f, 5.0f, "ms", 0, 0 },
-	{ "bandwidth", 20.0f, 20000.0f, 20000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagHidden },	// reverb.low_pass
-	{ "damping", 20.0f, 20000.0f, 20000.0f, 1.06f, "Hz", 0, TEffectParameter::FlagHidden },	// reverb.high_damp
-	{ "decay", 0.0f, 0.99f, 0.5f, 0.01f, "", 0, TEffectParameter::FlagHidden },		// reverb.size
-	{ "decay_diffusion_1", 0.0f, 0.9f, 0.7f, 0.01f, "", 0, TEffectParameter::FlagHidden },	// reverb.diffusion
-	{ "decay_diffusion_2", -1.0f, 0.9f, -1.0f, 0.01f, "", 0, TEffectParameter::FlagHidden },	// < 0: from the decay
-	{ "input_diffusion_1", 0.0f, 0.9f, 0.75f, 0.01f, "", 0, 0 },
-	{ "input_diffusion_2", 0.0f, 0.9f, 0.625f, 0.01f, "", 0, 0 },
-	{ "modulation", 0.0f, 4.0f, 1.0f, 0.05f, "", 0, 0 },
-	{ "modulation_rate", 0.0f, 10.0f, 1.0f, 0.05f, "Hz", 0, 0 },
-	{ "size", 0.25f, 2.0f, 1.0f, 0.05f, "", 0, 0 },
-	{ "tank_modulation", 0.0f, 8.0f, 0.0f, 0.1f, "", 0, 0 },
-	{ "low_cut", 0.0f, 1000.0f, 0.0f, 10.0f, "Hz", 0, 0 },
-	{ "freeze", 0.0f, 1.0f, 0.0f, 1.0f, "", "off,on", 0 },
-};
+const TEffectParameter CDattorroReverb::Parameters[] = { DATTORRO_PARAMETERS (EFFECT_ROW) };
 
 // The coefficient k of a one-pole low pass (y += k * (x - y)) at fHz
 static float LowPassCoefficient (float fHz, float fSampleRate)

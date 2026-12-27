@@ -1183,7 +1183,15 @@ void CFTPWorker::Site(const char* pArgs)
 	}
 	if (!bValid)
 	{
-		SendStatus(TFTPStatus::SyntaxError, "SITE REBOOT, or SITE REBOOT NORMAL, READONLY, IRON, LOCKDOWN or HEADLESS-LOCKDOWN.");
+		CString Names;
+		for (unsigned i = CBootMode::Normal; i < CBootMode::Unknown; i++)
+		{
+			Names.Append(i == 0 ? "" : i + 1 < CBootMode::Unknown ? ", " : " or ");
+			Names.Append(CBootMode::GetName((CBootMode::TMode) i));
+		}
+		CString Text;
+		Text.Format("SITE REBOOT, or SITE REBOOT and a boot.mode: %s.", (const char *) Names);
+		SendStatus(TFTPStatus::SyntaxError, Text);
 		return;
 	}
 

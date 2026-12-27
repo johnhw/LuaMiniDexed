@@ -29,9 +29,7 @@ LIB=$OUT/librender.so
 
 [ $# -ge 3 ] || { sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 2; }
 
-SOURCES=("$HERE/render.cpp" "$SRC/core/effects.cpp" "$SRC/audio/effect_platervbstereo.cpp"
-	 "$SRC/audio/effect_dattorro.cpp" "$SRC/audio/effect_delay.cpp" "$SRC/audio/effect_chorus.cpp"
-	 "$SRC/audio/effect_eq.cpp" "$SRC/audio/effect_stereo.cpp" "$SRC/audio/effect_compressor.cpp")
+SOURCES=("$HERE/render.cpp" "$SRC/core/effects.cpp" "$SRC"/audio/effect_*.cpp)
 for f in "$DEXED"/*.cpp; do SOURCES+=("$f"); done
 STAMP=$(cat "${SOURCES[@]}" "$SRC"/audio/*.h* "$SRC"/audio/dsp/*.h "$SRC"/audio/dsp/compat/*.h "$HERE"/hostinc/circle/*.h "$DEXED"/*.h | md5sum | cut -c1-16)
 if [ ! -f "$LIB" ] || [ "$(cat "$OUT/stamp" 2>/dev/null)" != "$STAMP" ]; then

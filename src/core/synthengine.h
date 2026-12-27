@@ -51,7 +51,7 @@ class CSynthEngine
 {
 public:
 	// nToneGenerators 1..CConfig::AllToneGenerators; nPolyphony (notes per
-	// TG) 1..CConfig::MaxNotes, else CConfig::DefaultNotes; nChunkFrames:
+	// TG) 1..CConfig::MaxNotes, else DEFAULT_Polyphony (core/fromlua.h); nChunkFrames:
 	// the most frames a chunk has; nOversampling: how many times
 	// nSampleRate the TGs run at (1, 2, 4 ... 32: notes/oversampling.md)
 	CSynthEngine (unsigned nToneGenerators, unsigned nPolyphony, unsigned nSampleRate,

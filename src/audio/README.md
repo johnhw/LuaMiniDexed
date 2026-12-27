@@ -32,7 +32,7 @@ synth core's ([`cores/`](../cores/README.md)). Each class is one part. The engin
 - **This runs on the audio cores, against the clock.** No memory taken, no log, no lock held for work
   ([`notes/coding.md`](../../notes/coding.md#concurrency), Concurrency). Each header says which core calls what.
 - **An effect's parameter is a row in its class's table.** Settings, menus, MIDI learn and the patch editor are made from it:
-  run [`tools/export-schema.sh`](../../tools/export-schema.sh) after a change. A default or a range that was released is a promise.
+  run [`tools/generate.lua`](../../tools/generate.lua) after a change. A default or a range that was released is a promise.
 - **Most of it also runs elsewhere,** so it uses no more of Circle than a spin lock: in the browser
   ([`patch_editor/wasm/`](../../patch_editor/wasm/)), in the host tests and in [`tools/render/`](../../tools/render/).
 - The host tests measure the sound of each effect ([`tests/README.md`](../../tests/README.md#host-tests)). Costs are in [`notes/performance.md`](../../notes/performance.md), recording in

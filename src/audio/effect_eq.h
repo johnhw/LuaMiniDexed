@@ -29,29 +29,28 @@
 
 #include "effect_param.h"
 
+// X (id, name, least, most, default, step, unit, choices, flags, doc): effect_param.h
+#define EQ_PARAMETERS(X)								\
+	X (LowFreq, "low_freq", 20.0f, 20000.0f, 100.0f, 1.06f, "Hz", 0, FlagLog, "Hz, the low shelf's midpoint (half its gain)") \
+	X (LowGain, "low_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, FlagNone, "dB (0: off)") \
+	X (Mid1Freq, "mid1_freq", 20.0f, 20000.0f, 400.0f, 1.06f, "Hz", 0, FlagLog, "Hz, peak 1's centre") \
+	X (Mid1Gain, "mid1_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, FlagNone, "dB (0: off)") \
+	X (Mid1Q, "mid1_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, FlagLog, "higher is narrower (1: about 1.4 octaves)") \
+	X (Mid2Freq, "mid2_freq", 20.0f, 20000.0f, 1500.0f, 1.06f, "Hz", 0, FlagLog, "Hz, peak 2's centre") \
+	X (Mid2Gain, "mid2_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, FlagNone, "dB (0: off)") \
+	X (Mid2Q, "mid2_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, FlagLog, "higher is narrower (1: about 1.4 octaves)") \
+	X (Mid3Freq, "mid3_freq", 20.0f, 20000.0f, 5000.0f, 1.06f, "Hz", 0, FlagLog, "Hz, peak 3's centre") \
+	X (Mid3Gain, "mid3_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, FlagNone, "dB (0: off)") \
+	X (Mid3Q, "mid3_q", 0.1f, 10.0f, 1.0f, 1.12f, "", 0, FlagLog, "higher is narrower (1: about 1.4 octaves)") \
+	X (HighFreq, "high_freq", 20.0f, 20000.0f, 8000.0f, 1.06f, "Hz", 0, FlagLog, "Hz, the high shelf's midpoint (half its gain)") \
+	X (HighGain, "high_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, FlagNone, "dB (0: off)")
+
 class CEqualizer final : public CInsert
 {
 public:
 	// Each is clamped to its range. A gain of 0 dB turns its band off.
-	enum TParameter
-	{
-		ParameterLowFreq,	// Hz, the low shelf's midpoint, 20..20000
-		ParameterLowGain,	// dB, -24..24
-		ParameterMid1Freq,	// Hz, the first peak's centre, 20..20000
-		ParameterMid1Gain,	// dB, -24..24
-		ParameterMid1Q,		// its Q, 0.1..10 (1: about 1.4 octaves wide)
-		ParameterMid2Freq,
-		ParameterMid2Gain,
-		ParameterMid2Q,
-		ParameterMid3Freq,
-		ParameterMid3Gain,
-		ParameterMid3Q,
-		ParameterHighFreq,	// Hz, the high shelf's midpoint, 20..20000
-		ParameterHighGain,	// dB, -24..24
-		ParameterUnknown
-	};
+	enum TParameter { EQ_PARAMETERS (EFFECT_ENUM) ParameterUnknown };
 
-	// Each parameter's name, range, default, step and unit (effect_param.h)
 	static const TEffectParameter Parameters[ParameterUnknown];
 
 	CEqualizer (float fSampleRate);

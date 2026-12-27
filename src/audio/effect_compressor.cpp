@@ -23,14 +23,7 @@
 
 // The defaults are Synth_Dexed's Compressor's, but for a gentler
 // threshold and ratio (-12 dB, 2:1: the master's is on the whole mix)
-const TEffectParameter CCompressor::Parameters[CCompressor::ParameterUnknown] =
-{
-	{ "pre_gain", -24.0f, 24.0f, 0.0f, 0.5f, "dB", 0, 0 },
-	{ "threshold", -60.0f, 0.0f, -12.0f, 0.5f, "dB", 0, 0 },
-	{ "ratio", 1.0f, 20.0f, 2.0f, 1.06f, "", 0, TEffectParameter::FlagLog },
-	{ "attack", 1.0f, 1000.0f, 5.0f, 1.12f, "ms", 0, TEffectParameter::FlagLog },
-	{ "release", 10.0f, 5000.0f, 200.0f, 1.12f, "ms", 0, TEffectParameter::FlagLog },
-};
+const TEffectParameter CCompressor::Parameters[] = { COMPRESSOR_PARAMETERS (EFFECT_ROW) };
 
 static const double Pi = 3.14159265358979323846;
 static const float Silence = 1.0e-13f;		// -130 dBFS: the level's floor

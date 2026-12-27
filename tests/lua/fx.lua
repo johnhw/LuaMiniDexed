@@ -45,7 +45,7 @@ function M.run(log)
   check("dattorro has no enabled", fx.find("dattorro", "enabled") and select(2, fx.find("dattorro", "enabled")), nil)
 
   -- The settings rows (lua/configschema.lua, made from fxparams.lua,
-  -- which tools/gen-fxparams.py generates from these tables) match
+  -- which tools/generate.lua generates from these tables) match
   -- them: each parameter has one, of its kind, with its default and its
   -- range or choices (fxparams.lua not regenerated after a change fails
   -- here)

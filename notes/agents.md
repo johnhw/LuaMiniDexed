@@ -56,7 +56,7 @@ git diff, then git add PATHS, git commit
   the same commit.
 - **In a note, a file of ours is a link** ([`README.md`](README.md#keeping-them-neat), Keeping them neat):
   `tests/host/run.sh doclinks` finds broken ones.
-- **When the schema or settings change:** [`tools/export-schema.sh`](../tools/export-schema.sh).
+- **When the schema or settings change:** [`tools/generate.lua`](../tools/generate.lua).
 
 ## Faults that keep coming back
 
@@ -84,7 +84,7 @@ was there two or three times (Save over an unreadable performance, then the same
 - **The Lua is inside the kernel.** After an edit in [`src/lua/`](../src/lua/) run [`qemu/build.sh`](../qemu/build.sh);
   [`qemu/make-sd.sh`](../qemu/make-sd.sh) alone tests the old code. This is the commonest mistake of all. ([`tests/lua/`](../tests/lua/) is
   on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.)
-- **A generated file nobody made again.** After a change to the effects' or the settings' tables, or a merge: [`tools/export-schema.sh`](../tools/export-schema.sh), and
+- **A generated file nobody made again.** After a change to the effects' or the settings' tables, or a merge: [`tools/generate.lua`](../tools/generate.lua), and
   [`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh) after one to the engine. Read the diff: a generator that no longer understood its source once left two settings out without a word.
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
 - **The wrong tree was built.** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) syncs from the tree it is run from into the

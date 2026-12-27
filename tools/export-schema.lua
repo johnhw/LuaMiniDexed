@@ -4,7 +4,7 @@
 -- reads tools/schema.json rather than the Lua source.
 --
 -- Usage: luajit tools/export-schema.lua [REPO] > tools/schema.json
--- (tools/export-schema.sh runs it and remakes src/config/minidexed.lua)
+-- (tools/generate.lua runs it and remakes src/config/minidexed.lua)
 
 local repo = arg[1] or "."
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"

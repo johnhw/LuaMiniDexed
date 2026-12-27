@@ -67,7 +67,9 @@ FLAGS = -O1 -g -w -MMD -MP -D__circle__=1 -DRASPPI=3 -DAARCH=64 -DSTDLIB_SUPPORT
 	-I $(CIRCLE)/include -I $(CIRCLE)/addon -I $(LUAJIT)/src
 CXX = g++ -std=gnu++17 -fno-access-control -fno-rtti $(FLAGS)
 
-$(Objects): $(CIRCLE)/.done $(LUAJIT)/src/libluajit.a $(O)/cores/cores.h
+$(Objects): $(CIRCLE)/.done $(LUAJIT)/src/libluajit.a $(O)/cores/cores.h | generated
+generated: $(LUAJIT_HOST)
+	@$(LUAJIT_HOST) ../tools/generate.lua --kernel ..
 $(O)/cores/cores.h: FORCE
 	@mkdir -p $(@D); sh cores/cores.sh cores $(CORES) > $@.new; cmp -s $@.new $@ && rm $@.new || mv $@.new $@
 
@@ -102,6 +104,6 @@ $(O)/hostkernel: $(Objects) $(HERE)/stubs.lua
 	@g++ $(Sanitize) -no-pie -Wl,-Ttext-segment=0x20000000 -rdynamic -o $@ $(Objects) $(O)/stubs.o $(LUAJIT)/src/libluajit.a -ldl -lm -lpthread $(Wrap)
 
 FORCE:
-.PHONY: all FORCE
+.PHONY: all FORCE generated
 .SECONDARY:
 -include $(Objects:.o=.d)

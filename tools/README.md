@@ -56,13 +56,13 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | Script | What it does |
 |---|---|
 | [`ini2lua.py`](ini2lua.py) | an older MiniDexed's `.ini` files as Lua; it ships on the card, with [`schema.json`](schema.json) |
-| [`export-schema.sh`](export-schema.sh), [`export-schema.lua`](export-schema.lua) | [`schema.json`](schema.json) and [`src/config/minidexed.lua`](../src/config/minidexed.lua), from the settings' schema |
+| [`generate.lua`](generate.lua), [`genlib.lua`](genlib.lua) | **every file that is made from another and committed:** the schemas, the shipped `minidexed.lua`, the effects' rows for the Lua, the defaults and boot modes for the C++, code page 437, the Help page, the pins' picture. A row a file; `--check` says which are stale; the make runs it with `--kernel` |
+| [`export-schema.lua`](export-schema.lua) | [`schema.json`](schema.json), for `generate.lua` |
 | [`corecheck.lua`](corecheck.lua) | a synth core's description, checked; the build runs it |
 | [`corecode.sh`](corecode.sh) | the synth cores' C and C++: a scavenged `engine/` stands alone, and no two cores in a kernel define the same thing; `run-core.sh` and the host test `corecode` run it |
 | [`new-core.sh`](new-core.sh) | a new synth core, a copy of the square with its own names |
 | [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
 | [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua) | the patch editor's schema, and its tests' vectors |
-| [`gen-fxparams.py`](gen-fxparams.py) | [`src/lua/fxparams.lua`](../src/lua/fxparams.lua), from the effects' C++ tables |
 | [`blend-scale.py`](blend-scale.py) | the blend waves' scale table |
 | [`md2html.py`](md2html.py) | the patch editor's Help tab, from [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`gpio-pinmap.py`](gpio-pinmap.py) | the README's pin map |
