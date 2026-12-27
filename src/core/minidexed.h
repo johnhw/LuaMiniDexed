@@ -216,7 +216,7 @@ private:
 	// Second outputs, each with the device's sound resampled to its own clock
 	// (secondoutput.h). Made at boot; then core 1 writes them
 	CHDMIOutput *m_pHDMISound;	// sound.also_hdmi (0 but on a multi-core Pi 1-4)
-	CUSBOutput *m_pUSBSound;	// sound.also_usb (0 but on a Pi 4 or 5)
+	[[maybe_unused]] CUSBOutput *m_pUSBSound;	// sound.also_usb (0 but on a Pi 4 or 5: elsewhere nothing reads it)
 
 	// The sound device takes nothing (core 0 hangs with its interrupts
 	// off): its DMA would play the last two chunks round and round, loud,

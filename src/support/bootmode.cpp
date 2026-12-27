@@ -22,6 +22,7 @@
 #include "bootguard.h"
 #include "diskio.h"
 #include "keptram.h"
+#include "ramcard.h"
 #include <SDCard/emmc.h>
 #include <circle/logger.h>
 
@@ -36,6 +37,7 @@ unsigned CBootMode::s_nMinutes = 0;
 
 void CBootMode::Lock (bool bOn)
 {
+	bOn = bOn || CRAMCard::IsUnfinished ();	// (half written: whatever the mode)
 	CEMMCDevice::SetReadOnly (bOn);
 	DiskProtect (CardDrive, bOn);
 	s_bLocked = bOn;

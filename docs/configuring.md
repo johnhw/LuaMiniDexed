@@ -1741,6 +1741,8 @@ the card can be felt, and nothing on the card can be damaged. You could even pul
   notes you play meanwhile come late. A sync over FTP does not hold the notes up.
 - **A sync is whole or not at all.** If the power goes in the middle, the card is as before or as after it (the next start finishes the work). So
   start MiniDexed once before you put such a card in a computer.
+- **Leave the card alone while MiniDexed runs from RAM.** What it can tell is below, but not everything: a file changed on a computer without its size, date or place changing is not seen.
+- **If a sync that was cut cannot be finished** at the next start (the card fails, or is damaged), the card is read-only and Problems says so, until a later start finishes it. If it stays so, copy your files over FTP, check the card on a computer and delete `data/sync.dat`.
 - **It has to be the same card, and unchanged.** If you wrote to it on a computer meanwhile, or another card is in, the sync is refused and nothing is
   written; what you saved is still in RAM. Fetch it over FTP, if you need it.
 - **A new kernel sent over FTP needs a sync too,** or the restart does not find it. `tools/deploy.py kernel` and `try` do it.
