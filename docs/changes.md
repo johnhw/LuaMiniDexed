@@ -23,6 +23,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - a library: add `.syx` files and whole zips, find a voice by part of its name, and hear each in the TG as you step through;
   - Match levels makes the TGs as loud as each other, by measuring them;
   - a file keeps what the editor does not understand: a newer version's settings, a script's waves;
+  - the last change before the page is left or reloaded is kept, and with the editor open in two pages, neither
+    writes over what the other kept: the one that is behind says **Not saved**;
   - Compare plays a voice as it was before your edits, at the same loudness ([The patch editor](patch_editor.md#the-library)).
 - **A synth for each TG** (a kernel to build: the releases have the DX7 alone): one performance may have a DX7, a SID, a SoundFont and a pad side by side, each chosen in its TG's menu ([configuring.md](configuring.md#other-synths)).
 - **In those other synths each note has envelopes and LFOs of its own,** and eight routes from them, from velocity, the key, the wheel or that key's own pressure to its pitch, filter and level. The LFOs can keep to the tempo ([configuring.md](configuring.md#what-moves-each-note)).

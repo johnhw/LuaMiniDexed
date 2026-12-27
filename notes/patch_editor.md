@@ -57,6 +57,11 @@ which clamps it, writes it, records it and tells the engine and the controls. So
 everything, imports included. A gesture is one step, and the browser keeps the edit between
 visits.
 
+**What the browser keeps** ([`js/saving.js`](../patch_editor/site/js/saving.js)) is written 0.3 s after a change and as the page goes, but not while a step is
+open: the library puts each voice in the edit as it is come to, and a reload then has the edit from before. One page keeps
+it: another that finds something newer there stops, and says so. Merging two pages' lists was thought of and left, as
+nobody could tell which edit wins. What cannot be used of it is left out and put aside, so the page always starts.
+
 **Nothing picked over is lost** ([`js/library.js`](../patch_editor/site/js/library.js)): a voice or performance that another
 replaces is kept and listed.
 

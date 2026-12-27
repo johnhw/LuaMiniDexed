@@ -11,7 +11,7 @@
 //                          of root, dots and all ("tg1.voice", "tg1.voice.lfo.speed")
 //   s.get(path)            s.set(path, value)
 //   s.put(path, value)     set from elsewhere (the Pi): heard, but no step
-//   s.begin(label) ... s.end()
+//   s.begin(label) ... s.end()     s.open(): in between
 //   s.undo()  s.redo()     s.canUndo()  s.canRedo()
 //   s.forget()             nothing to undo or redo any more
 //   s.watch(path, fn)      fn(value, path) after each change of path;
@@ -99,6 +99,7 @@ export function createState(root, { limit = Limit, flat = false } = {}) {
 
 	return {
 		root, get, set, put, forget, begin, end, undo, redo, watch,
+		open: () => depth > 0,
 		canUndo: () => undos.length > 0,
 		canRedo: () => redos.length > 0,
 		history: () => undos,		// the steps undo takes, oldest first

@@ -2,7 +2,7 @@
 // performance (its settings and the effects), on one state, and Help
 // (help.html, made from docs/patch_editor.md by tools/md2html.py): undo and redo
 // cover every tab, and go to the tab of what they change. The edit is kept
-// in the browser (local storage), so a reload loses nothing; Reset goes
+// in the browser (saving.js), so a reload loses nothing; Reset goes
 // back to the demo performance (demo/performance.json: E.PIANO 1 in unison on
 // every TG, no effects).
 //
@@ -53,6 +53,7 @@ import { midiHeader } from './ui/midiheader.js';
 import { piDialog } from './ui/topidialog.js';
 import { libraryDialog } from './ui/librarydialog.js';
 import { createMeter } from './loudness.js';
+import { checked, keeper } from './saving.js';
 import { clamp, coalesce, equal, plain, prefs } from './util.js';
 
 const Store = 'minidexed-editor';	// local storage: { version, edit, kept, perfs, banks }
@@ -70,6 +71,18 @@ const LayoutFor = [
 ];
 const windowLayout = () => LayoutFor.find(([, query]) => matchMedia(query).matches)?.[0] ?? '';
 const TGs = 8;
+
+// what the browser keeps. Reset comes before all that could fail, as it is the way out if what was kept does
+const unsaved = document.getElementById('unsaved');
+const keeping = keeper({ key: Store, version: StoreVersion, contents: () => ({ edit: state.root, kept, perfs, banks }),
+	open: () => state.open(), tell: text => alert(text),
+	show: why => { unsaved.hidden = !why; unsaved.textContent = why ? 'Not saved' : ''; unsaved.title = why ?? ''; } });
+document.getElementById('reset').addEventListener('click', () => {
+	if (!confirm('Go back to the demo performance? The edit, its undo history, and the kept voices and performances are lost.')) return;
+	keeping.stop();
+	try { for (const key of [Store, `${Store}-damaged`]) localStorage.removeItem(key); } catch { /* (nothing was kept) */ }
+	location.reload();
+});
 
 // start-up: the engine and the files fetched at once; how long each part
 // took goes to the console (console.info if the start was slow)
@@ -90,49 +103,26 @@ const Pi = piProtocol(rawSchema.sysex);	// the Pi's upload protocol (scripts.lua
 
 // the editor's files (perffile.js): read as the Pi reads them
 const files = perfFiles(schema, core, { tgs: TGs });
-function stored() {
-	try {
-		const s = JSON.parse(localStorage.getItem(Store));
-		return s?.version === StoreVersion ? s : null;
-	} catch { return null; }
+const saved = checked(keeping.read(), TGs, core.readTG);
+if (saved.damaged) {
+	keeping.aside();
+	alert(`Part of what the browser kept of the last visit is damaged, and is left out${saved.edit ? '' : ': the edit is the demo\'s'}. All of it is put aside in the browser's local storage, as ${Store}-damaged, until Reset.`);
 }
-
-const saved = stored();
 const demo = files.read(demoText, 'performance').value;
 // the kept voices, and the performances to pick from
 // the banks to pick voices from: the ROM, and those loaded
-const banks = createBanks([rom], saved?.banks ?? []);
-const kept = createList(saved?.kept ?? [], { names: () => banks.voices().map(v => v.name.trimEnd()) });
-const perfs = createList(saved?.perfs ?? [{ label: demo.name, value: demo }]);
-const state = createState(saved?.edit ?? structuredClone(demo));
+const banks = createBanks([rom], saved.banks);
+const kept = createList(saved.kept, { names: () => banks.voices().map(v => v.name.trimEnd()) });
+const perfs = createList(saved.perfs ?? [{ label: demo.name, value: demo }]);
+const state = createState(saved.edit ?? structuredClone(demo));
 
-// kept, a moment after each change. If the browser will not keep it (its
-// storage full), the header says so until it does: a reload would lose
-// what was not kept.
-let saving = null, failed = false;
-const unsaved = document.getElementById('unsaved');
-function store() {
-	try {
-		localStorage.setItem(Store, JSON.stringify({ version: StoreVersion, edit: state.root, kept, perfs, banks }));
-	} catch (e) {
-		unsaved.textContent = 'Not saved';
-		unsaved.title = `The browser did not keep the edit (${e.name}: its storage is likely full), so a reload would lose the changes since. Remove a loaded bank, or forget kept voices and performances, then change something; or export the performance.`;
-		unsaved.hidden = false;
-		if (!failed) alert(`The browser did not keep the edit: ${e.message}\n\nA reload would lose the changes from now on. Remove a loaded bank, or forget kept voices and performances; or export the performance.`);
-		failed = true;
-		return;
-	}
-	failed = false;
-	unsaved.hidden = true;
-}
-const save = () => {
-	clearTimeout(saving);
-	saving = setTimeout(store, 300);
-};
-state.watch('*', save);
-banks.watch(save);
-kept.watch(save);
-perfs.watch(save);
+// kept, a moment after each change, and as the page goes (a run of steps ended, and a library looked through
+// left as by its Back)
+for (const what of [banks, kept, perfs]) what.watch(keeping.later);
+state.watch('*', keeping.later);
+addEventListener('storage', e => { if (e.key === Store || e.key === null) keeping.taken(); });
+addEventListener('pagehide', () => { endRun(); library.leave(); keeping.flush(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { endRun(); keeping.flush(); } });
 
 // ---- the sound: the engine follows the edit (a change at a time, or many
 // at once: one sync for them all)
@@ -726,12 +716,6 @@ document.addEventListener('paste', e => {
 	pasteTG(+t, pasteFrom(e.clipboardData.getData('text/plain')));
 });
 
-document.getElementById('reset').addEventListener('click', async () => {
-	if (!confirm('Go back to the demo performance? The edit, its undo history, and the kept voices and performances are lost.')) return;
-	clearTimeout(saving);
-	try { localStorage.removeItem(Store); } catch { /* (nothing was kept) */ }
-	location.reload();
-});
 // the look: Plain (theme.css, ''), or a theme in css/themes.css; the
 // layout of a TG's tab: Standard (''), Wide (css/layout.css) or Phone
 // (css/phone.css). One picked is kept; one not offered is the first offered.

@@ -9,7 +9,7 @@
 | [`schema.test.mjs`](schema.test.mjs), [`names.test.mjs`](names.test.mjs), [`help.test.mjs`](help.test.mjs) | that the schema, the engine and the layout agree; the values' names on the Pi; that the Help tab and the preload links are current |
 | [`dx7.test.mjs`](dx7.test.mjs), [`perffile.test.mjs`](perffile.test.mjs), [`voicelibrary.test.mjs`](voicelibrary.test.mjs) | files: the DX7's, the editor's, zips of banks; loudness |
 | [`midi.test.mjs`](midi.test.mjs), [`topi.test.mjs`](topi.test.mjs), [`remote.test.mjs`](remote.test.mjs), [`matrix.test.mjs`](matrix.test.mjs) | MIDI in and MIDI files; the Pi over MIDI; the live page's values and its modulation |
-| [`ui.test.mjs`](ui.test.mjs), [`widgets.test.mjs`](widgets.test.mjs) | what typed text means, undo; the widgets' logic |
+| [`ui.test.mjs`](ui.test.mjs), [`widgets.test.mjs`](widgets.test.mjs), [`saving.test.mjs`](saving.test.mjs) | what typed text means, undo; the widgets' logic; what the browser keeps |
 
 | Beside them | What |
 |---|---|

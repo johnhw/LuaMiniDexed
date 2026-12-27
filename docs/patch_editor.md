@@ -329,6 +329,10 @@ If the browser's storage fills up (with many loaded banks), the header
 shows **Not saved**: a reload would lose the changes since. Remove a
 loaded bank or forget kept things, or export the performance.
 
+One page at a time keeps the edit. With the editor open in two, the one that you change something in
+keeps it, and the other then shows **Not saved**: reload it to take up the edit there is now. You can still copy
+a TG from it, or export its performance.
+
 ## Files
 
 | Button | Where | Does |
