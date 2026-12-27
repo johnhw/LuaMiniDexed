@@ -11,7 +11,6 @@
 --                       its own, with no keys (they are guide.lua's)
 --   page.close()        both gone
 
-local config = require "config"
 local keycodes = require "keycodes"
 local panels = require "panels"
 local report = require "pinsafe.report"
@@ -66,7 +65,7 @@ local function bar(text)
 end
 -- A panel, and the header's picture beside it if that leaves the panel least columns
 local function beside(picture, least, left)
-  local columns = screen.size() - 2 * config.current.screen.margin_x
+  local _, _, columns = screen.area()
   if not picture or columns - M.RightColumns < least then return { cols = { left } } end
   local widgets = {}
   for i, line in ipairs(picture) do widgets[i] = panels.label(line) end
@@ -74,10 +73,8 @@ local function beside(picture, least, left)
 end
 
 function M.show(findings, summary, picture)
-  local columns, rows = screen.size()
-  if columns == 0 then return nil, "no screen" end
-  columns = columns - 2 * config.current.screen.margin_x
-  rows = rows - 2 * config.current.screen.margin_y
+  if screen.size() == 0 then return nil, "no screen" end
+  local _, _, columns, rows = screen.area()
   local wide = picture and columns - M.RightColumns >= M.LeftColumns
   local widgets = lines_of(findings, (wide and columns - M.RightColumns or columns) - 4, rows - 5)
   return found:update { rows = {
@@ -91,9 +88,8 @@ local step = panels.overlay()
 local walk_drawn
 
 function M.walk(v, picture)
-  local columns, rows = screen.size()
-  if columns == 0 then return nil, "no screen" end
-  local width = columns - 2 * config.current.screen.margin_x
+  if screen.size() == 0 then return nil, "no screen" end
+  local _, _, width = screen.area()
   local now, plain = {}, { v.n, v.at }
   local function add(list, text, colour, at)
     for _, line in ipairs(text == "" and { "" } or util.wrap(text, at or width - 6)) do

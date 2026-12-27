@@ -197,7 +197,7 @@ local function trial(seed)
       if #a + #b + 1 > 16 or #c > (lcd and lcd.oled and 19 or 15) then W.errors[#W.errors + 1] = "too long: " .. W.small end end, welcome = function() end,
     dismiss = function() end, event = function() end } end
   P.display = function() return { rows = function() return lcd and lcd.oled and lcd.height == 64 and 4 or 2 end, welcome_lines = function() end, columns = function() return lcd and lcd.oled and 20 or 16 end, answers = function() return lcd ~= nil and not lcd.gone end } end
-  P.screen = function() return { size = function() if world.monitor then return 192, 60 end return 0, 0 end, cells = function(s) return s end } end
+  P.screen = function() return { size = function() if world.monitor then return 192, 60 end return 0, 0 end, area = function() return 4, 2, 184, 56 end, cells = function(s) return s end } end
   P.panels = function()
     local function open(o, t) o.is_open, W.page = true, t return true end
     return { label = function(t) assert(type(t) == "string") return { t } end,
