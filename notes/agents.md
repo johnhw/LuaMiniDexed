@@ -58,6 +58,25 @@ git diff, then git add PATHS, git commit
 - **When the schema or settings change:** [`tools/export-schema.sh`](../tools/export-schema.sh), and the frozen hashes of
   `config` and `configlua` change with it, which is expected. Check that nothing else in them did.
 
+## Faults that keep coming back
+
+What the 390 findings of 26 December 2026 had in common. Look for these in your own change first; and when you find one, **look for its twins**: nearly each
+was there two or three times (Save over an unreadable performance, then the same in MIDI learn's file and the venue EQ's).
+
+| The pattern | As it was met | So |
+|---|---|---|
+| What could not be read is taken for empty, and the next save writes that | a bracket missing in `performance.lua`: Save replaced it with the defaults | tell "not there" from "not read"; the second is never written over |
+| A state taken or put back in parts, at different moments | a load undone brought the sound back, but not its scripts, its name, or the TGs this Pi does not play: then Save | one function takes the whole, one puts it back, and a test compares the whole |
+| Success is said before the work is done, or without a look | "Saved", "installed", "File renamed", "stored there": each was false | the word comes from the end of the job; what was written is read back where it matters |
+| Something shared is cleared, whoever has it | a panel that went took the PC keyboard from the walkthrough: nobody could answer it | what is given away has an owner, and only the owner's going frees it (a list, not one variable) |
+| One of several ways in was mended | a panic over MIDI ended the arpeggio; the panic button did not | list every way to ask for it (MIDI, button, OSC, menu, script, reset) and let all go through one function |
+| Each value is in its range, and together they are not | an LFO on a filter's cutoff with resonance, all as the menus allow: 600,000 times full scale | fuzz settings with modulation on them, and look at the output's level |
+| A device, a packet or a file supplies the value of an `assert` | a key down as a keyboard is plugged in; one line in `wpa_supplicant.conf`; a baud rate | an `assert` is for our own mistakes. All else is refused, with a word |
+| It is retried never, or for ever | a USB device whose set-up lost one transfer was gone until replugged; a script that caught its own stop restarted the Pi for ever | say what tries again, how often, and what is left at the end |
+| The failure is handled, and what comes after it is not | a card that refused one write: no file could be read any more | in the test, fail one step and then do ordinary things |
+| A conversion written twice | an OSC fader reached 2 of 15 choices; the venue EQ jumped by the way it was moved | one function there and back, and a test that every way in gives the same value |
+| Another thing's time is taken for one's own | the main loop waited for the card while FTP was in a write: 2.5 s without notes | ask of each call in the main loop whom it may wait for |
+
 ## Traps
 
 ### "My change does nothing"
@@ -65,6 +84,8 @@ git diff, then git add PATHS, git commit
 - **The Lua is inside the kernel.** After an edit in [`src/lua/`](../src/lua/) run [`qemu/build.sh`](../qemu/build.sh);
   [`qemu/make-sd.sh`](../qemu/make-sd.sh) alone tests the old code. This is the commonest mistake of all. ([`tests/lua/`](../tests/lua/) is
   on the card: there `make-sd.sh`, which [`run-all.sh`](../tests/run-all.sh) does itself, is enough.)
+- **A generated file nobody made again.** After a change to the effects' or the settings' tables, or a merge: [`tools/export-schema.sh`](../tools/export-schema.sh), and
+  [`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh) after one to the engine. Read the diff: a generator that no longer understood its source once left two settings out without a word.
 - **On the Pi, modules are indexed as Lua starts:** `put` a file, then `reset` on the console.
 - **The wrong tree was built.** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) syncs from the tree it is run from into the
   clone it is given. Run from inside the clone it syncs nothing. Check the version in the boot log.
@@ -85,8 +106,9 @@ git diff, then git add PATHS, git commit
 - **One clone, one job.** The suite, ad-hoc QEMU, [`make-sd.sh`](../qemu/make-sd.sh), builds and syncs share `qemu/out`
   and the objects. Edit nothing in a clone while its suite runs. Use another clone.
 - **A copied clone still builds in the old one.** `circle-stdlib/Config.mk` has absolute paths, so the first build in a `cp -a`
-  of a built clone deletes the original's C library (`make mrproper`). Delete `Config.mk` in the copy first, and `circle-stdlib/build/circle-newlib/*` (newlib's configure keeps the
-  old clone's paths, and stops); then `--full`.
+  of a built clone deletes the original's C library. Copy with [`tools/clone-built.sh`](../tools/clone-built.sh): seconds, and nothing is built again.
+- **A test that passes only on a busy host proves as little** as one that fails there. One passed for its author, with eleven others building, and never on an idle computer.
+- **A pass says what was tested.** 69 of 69 host tests passed on the code in which the review and the hunt of 26 December 2026 then found 390 things to mend, eighteen of them halts or lost work.
 - **An old log looks like a new result.** `ALL PASSED` at the end of a log may be yesterday's. A
   suite is over when its process has ended with status 0.
 - **A frozen hash is evidence.** Before `FREEZE=1`, explain every difference. To show that a hash
@@ -95,6 +117,9 @@ git diff, then git add PATHS, git commit
   week.
 - **Never hash what varies:** addresses, random names, times, the unit's name, floats from a race
   with the audio core, the card's contents. Hash pass or fail.
+- **What a harness puts to rest, it hides.** One rested the filters before it listened, and so missed that a DX7's volume took five seconds to come: found by hand.
+- **A stand-in goes old.** A host test's copy of a Circle class stops compiling, or worse still compiles, when a patch changes the real one. Compile the real file
+  and make up only what is beyond it (the registers, the wire, the card).
 - **Let things settle.** Voices, polyphony and effects take effect at the next audio chunk, and a
   performance load is a job of many passes. A note struck between a voice's load and the next chunk
   loses its attack. Wait for the state, with a time limit, not for a number of milliseconds.
@@ -197,6 +222,9 @@ If the repository is on a Windows drive or in Dropbox ([`build.md`](build.md#whe
 - **`421 Maximum number of connections`:** it takes one FTP session and one telnet client. It is
   rebooting, or your last session, or a background `hwconsole.py log`, is still there. Wait and try
   again; don't open another.
+- **The way back first.** Before a kernel that touches Wi-Fi, USB or the boot: a note over serial MIDI, seen in `trace midi on`. Then `try`.
+- **A long pass of the main loop** tells nothing by itself. What found the cause was a kernel that added up each task's time between two passes, in Circle's
+  `CScheduler::Yield`, and logged it again each minute (the log keeps 16 KB).
 - **Wait for it to go down, then to come up.** A check too soon after `reboot` reaches the old boot:
   look at the uptime.
 - **The console stops a command after 1 s,** and telnet takes lines of up to 1,000 bytes. Longer
@@ -210,12 +238,16 @@ If the repository is on a Windows drive or in Dropbox ([`build.md`](build.md#whe
 
 ## Working with other agents
 
-- **Give each its own clone, branch and scratch folder.** Shared folders lost work.
+- **Give each its own clone, branch and scratch folder** ([`tools/clone-built.sh`](../tools/clone-built.sh)). Shared folders lost work. Builds and QEMU go through [`tools/slot.sh`](../tools/slot.sh).
+- **An agent may be cut off at any moment,** and so may you: a commit for each thing done, a report kept as it goes, and a RESUME file with what is next. One fixer
+  ended in mid-sentence, and nothing was lost.
 - Pass on the rules above that matter to it: read-only or not, no `pgrep -f`, no Pi, no push. The
   briefs in [`bug-hunt.md`](bug-hunt.md) and [`code-review.md`](code-review.md) have them.
 - **A report is a claim.** Check the important findings against the code before acting on them, and
   run the merged result: clean merges have left a stray `end` behind.
 - Two fixing the same thing is common: compare the branches' files before merging.
+- **A merge without a conflict can be wrong.** Of twelve branches, three such: a constant renamed in one and used in another, a variable that had gone, two records of the same held
+  notes (each note off sent twice). After each merge: `luasyntax`, `lualint`, a build; then the tests.
 
 ## Reporting
 

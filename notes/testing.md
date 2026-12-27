@@ -35,7 +35,7 @@ the approach, the hardware tests, and what has and has not been tested.
 ## Hardware tests (a Pi 4)
 
 The tools reach the Pi over the network: set `network.ftp = true` and `network.telnet = true`
-on its card, and `MINIDEXED_IP`; for the console, `MINIDEXED_SERIAL=tcp:IP`.
+on its card, and `MINIDEXED_IP`; for [`hwconsole.py`](../tools/hwconsole.py) by itself, `MINIDEXED_SERIAL=tcp:IP`.
 
 | Tool | What |
 |---|---|

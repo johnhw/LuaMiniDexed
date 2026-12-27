@@ -24,9 +24,8 @@
 #        smoke jit)
 #   --no-upload  the tests, examples and performance as the card has them
 #   HASH_TRACE=1 logs each value a test hashes (to compare with QEMU's)
-#   needs $MINIDEXED_IP (tools/deploy.py) and the console
-#   (tools/hwconsole.py: $MINIDEXED_SERIAL, default /dev/ttyUSB0; or
-#   tcp:IP for the console over telnet, network.telnet = true)
+#   needs $MINIDEXED_IP (tools/deploy.py) and the console: over telnet
+#   (network.telnet = true), or $MINIDEXED_SERIAL (tools/hwconsole.py)
 #
 # Logs: qemu/out/hw/ (NAME.log, NAME.trace).
 #
@@ -36,6 +35,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 . "$HERE/../lib.sh"
 unset FREEZE
 export RUNNER=$HERE/run.sh
+export MINIDEXED_SERIAL=${MINIDEXED_SERIAL:-tcp:$MINIDEXED_IP}
 
 UPLOAD=1
 [ "$1" = --no-upload ] && { UPLOAD=; shift; }
