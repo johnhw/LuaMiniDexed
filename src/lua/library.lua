@@ -54,7 +54,7 @@ M.MaxVoices = 250000            -- (a search of so many takes a Pi 4 up to 80 ms
 M.MaxDepth = 8                  -- folders in folders
 M.MaxZipDepth = 32              -- the same within a zip (one made to do harm may have thousands)
 M.StepUs = 2000                 -- of each pass of the main loop, while it is read
-M.Piece = 32768                 -- bytes of a file read at once
+M.Piece = 8192                  -- bytes of a file read at once
 M.MostFound = 1000
 
 local band = bit.band
@@ -84,7 +84,7 @@ end
 
 -- A file of the library: { path = } or { zip =, entry = }
 local function read_one(f, pause)
-  if f.zip then return zipfile.read(f.zip, f.entry) end
+  if f.zip then return zipfile.read(f.zip, f.entry, pause) end
   return read_file(f.path, pause)
 end
 
@@ -260,6 +260,7 @@ function M.new(source, play)
     for n, i in ipairs(order) do
       local f = files[i]
       local data, why = read_one(f, pause)
+      pause()
       f.first = count + 1
       if data then source.read(data, add, f.side and read_one(f.side, pause)) end
       f.count = count - f.first + 1

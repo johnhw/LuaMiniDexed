@@ -144,14 +144,17 @@ function M.run(log)
   voices.Dir = dir
 
   -- what was learnt
+  local written = require "tests.written"
   datafile.write(learn.File, 'return { { channel = 1, cc = 20, path = "tg1.sparkle", name = "Sparkle" }, '
         .. '{ channel = 1, cc = 21, path = "tg1.cutoff", name = "Cutoff", mode = "pickup" } }')
   learn.start()
   check(learn.count() == 1, "a CC for a target that is not there moves nothing", learn.count())
   learn.forget(1, 99)                   -- (which saves)
+  written()
   t = datafile.run(datafile.read(learn.File), learn.File, {})
   check(#t == 2 and t[1].path == "tg1.sparkle" and t[2].mode == "pickup", "it stays in the file", datafile.serialize(t))
   learn.forget(1, 20)
+  written()
   t = datafile.run(datafile.read(learn.File), learn.File, {})
   check(#t == 1 and t[1].cc == 21, "until it is forgotten")
   if learnt then datafile.write(learn.File, learnt) else os.remove(learn.File) end

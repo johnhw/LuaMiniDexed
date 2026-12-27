@@ -865,7 +865,7 @@ function make.performance(_, more, step)
 end
 function make.description(_, more, step)
   if more > 0 then return nil end
-  return require("json").encode(require("remote").description(), nil, step)
+  return require("json").encode(require("remote").description(step), nil, step)
 end
 function make.bank(data, more)
   if more ~= 3 and more ~= 4 then return nil end        -- (and which synth's: remote.lua)

@@ -152,12 +152,13 @@ function M.write_steps(path, text)
     yield("write chunk")
   end
   local closed, close_why = f:close()
+  yield("close")                        -- (each of the two writes some sectors, 10 ms)
   if ok and not closed then ok, why = nil, close_why end
   if ok then
     ok, why = datafile.replace(tmp, path)       -- (removes tmp if it fails)
   end
   if not ok then os.remove(tmp) end
-  yield("close")
+  yield("replace")
   if not ok then return nil, why or "cannot be written" end
   return true
 end

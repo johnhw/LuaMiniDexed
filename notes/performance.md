@@ -128,9 +128,39 @@ at once. Since 27 December they are cleared 128 KB a chunk: not timed again yet.
 
 - **Notes through Lua:** 23-62 µs on average and about 1 ms at most; 108,418 serial messages
   in 131 s with none lost. (`run cmd/latency.cmd` on the console.)
-- **Main-loop steps** of 10-25 ms remain: a sector written, a performance parsed, a bank
-  listed, a voice bank's first read. Notes wait for them; not heard as a problem.
-- **How long a note waits while something else is done** ([`tests/hw/notelag.lua`](../tests/hw/notelag.lua), 25 December 2026, a Pi 4 with 32 TGs, a
+- **The longest that the main loop did not look at the queue** ([`tests/hw/notelag.lua`](../tests/hw/notelag.lua), 27 December 2026, a Pi 4 with 32 TGs,
+  the HDMI screen on; ms; before: the kernel of 27830ce9; both in one session, 5 to 12 s a row). A note that came at the worst moment waits so long. The table of 25 December below
+  has what the notes themselves met, one every 10 ms, and so missed most of it.
+
+  | | Before | After | Of the pass, now |
+  |---|---|---|---|
+  | nothing else; a voice loaded; a value turned in the menu; a setting changed; FTP both ways | 1.2-2.5 | 1.2-1.9 | |
+  | 80 KB of garbage made every 2 ms by a script | 93.6 | 2.6 | |
+  | the library read (1,304 banks in a zip) | 101.8 | 8.1 | one bank of it |
+  | voices of the library played | 88.8 | 5.6 | one read from the zip |
+  | every value of 32 TGs watched over MIDI | 62.2 | 3.1 | |
+  | 500 timed tasks made at once | 33.3 | 3.6 | making them |
+  | 32 OSC messages at once | 16.8 | 4.7 | the messages |
+  | the description asked for over MIDI | 11.9 | 4.3 | |
+  | the HDMI help page opened and closed | 54.7 | 21.8 | the dashboard laid out again: 10 ms, and LuaJIT compiling it |
+  | a performance loaded (60 KB) | 10.0 | 5.4 | its file run |
+  | performances turned through, each a step to undo | 9.6 | 10.3 | a file opened |
+  | a script of 25 KB loaded | 12.5 | 13.3 | compiled at once |
+  | MIDI learn (its file written) | 27.1 | 31.5 | the card (others: 11.3 to 14.9) |
+  | a performance saved | 64.2 | 12.0 | the card (others: 14.0 to 176.8) |
+  | a checkpoint saved | 15.7 | 10.8 | the card (others: 11.5, 318.7) |
+  | a performance exported | 18.0 | 38.9 | the card (others: 13.4 to 33.8) |
+
+- **What it was, but for the card: LuaJIT's garbage collector.** It works as memory is asked for: a step for each KB, once there is twice what the last cycle left. A step of the sweep looks at 200
+  objects, 0.14 ms if they are garbage. So a pass that made 100 KB freed 2.4 to 6 MB that others had left: 20 to 35 ms, for any code, some times a minute while much was done. With 24 MB in use
+  (the library read), a whole collection was forced besides (`CLuaEngine::CollectAll`): 90 ms. Now each pass of the main loop does a little, 0.1 ms while a cycle lasts and at most about 1 ms
+  ([`collector.lua`](../src/lua/collector.lua)). A cycle takes 14 us for each KB in use, 60 ms in all, and begins once memory has grown by a quarter; at rest nothing is done. An idle note's way is as it was: 54 to 78 us on average
+  in five runs, 59 and 66 before.
+- **What is left is the card.** Lua writes a sector a pass, and each write waits for the card: 2 to 15 ms, and six pauses of 100 to 419 ms, in two of eight runs (the card's own housekeeping;
+  the recorder's writes have met 2.7 s). Note ons that waited over `lua.late_note`, 100 ms, are skipped. No smaller step helps: the write has to leave the main loop ([`open.md`](open.md), Known problems).
+- **LuaJIT's compiler** takes 0.1 to 0.3 ms a trace, now and then 2 to 5; at 1,000 traces it throws all away and begins again, 8 times in these five minutes. `maxtrace=4000` was tried: once, but
+  5 MB more in use and no worst time better. Left as it is.
+- **How long a note waits while something else is done** (the same script, 25 December 2026, a Pi 4 with 32 TGs, a
   note on or off every 10 ms, µs; the audio was never late):
 
   | | DX7: mean | 99% under | the most | sampler: mean | 99% under | the most |
@@ -205,7 +235,7 @@ the others with the release's settings and performance.
 - **Voice banks** are listed at boot and read at their first use (8 ms each at first, 1.3 in a run of them).
   1,304 of them, in 117 folders: listed in 0.15 s.
 - **The library** ([`library.lua`](../src/lua/library.lua)) is no part of the boot. 1,304 banks in a zip (41,664 voices): read in 2.0 s when
-  first opened, notes meanwhile 1.5 ms late on average and 13 ms at most ([`notelag.lua`](../tests/hw/notelag.lua)); a search of three words
+  first opened, notes meanwhile 1.5 ms late on average and 7 ms at most ([`notelag.lua`](../tests/hw/notelag.lua)); a search of three words
   6 ms, of the letters most names have up to 13; a voice from it 1.4 ms; about 5 MB of Lua's memory.
 - **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
 - **The start-up performance** takes 0.05 s (the release's), read, checked and applied.

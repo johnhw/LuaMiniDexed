@@ -24,6 +24,7 @@ function M.run(log)
   local saved = { file = learn.File, pickup = learn.pickup, volume = S.get(1, "volume"), pan = S.get(1, "pan"),
       cutoff = S.get(1, "cutoff"), level = fx.get("delay", "level"),
       resonance = S.get(1, "resonance"), size = fx.get("reverb", "size") }
+  local written = require "tests.written"
   learn.File = "SD:/test/learn.txt"          -- (a Lua error in a .lua is a failure to run-qemu.sh)
   learn.pickup = false
   learn.set_mode(false)
@@ -157,6 +158,7 @@ function M.run(log)
 
   -- Kept with their modes; one forgotten
   local n = learn.count()
+  written()
   learn.start()
   check("kept", learn.count(), n)
   local modes = {}
@@ -308,6 +310,11 @@ function M.run(log)
   local fault = require "fault"
   local lfs = require "lfs"
   learn.forget()
+  local jobs = require "jobs"
+  check("written in steps, not in the player's event", jobs.busy(), true)
+  jobs.step_us = {}
+  written()
+  check("... its end in two: each takes the card 10 ms", (jobs.step_us.close and jobs.step_us.replace) ~= nil, true)
   local bad = learn.File .. ".bad"
   os.remove(bad)
   datafile.write(learn.File, 'return { { channel = 1, cc = 20, path = "cutoff" }, { channel = 1, cc = 21, path = "tg1.pan" } }')
@@ -321,16 +328,19 @@ function M.run(log)
   arm("tg1.volume", "TG1 Volume")
   cc(21, 1)
   learn.settle()
+  written()
   check("... and kept aside", datafile.read(bad), slip)
   learn.start()
   check("... the new one read", learn.count(), 1)
   cc(21, 2)
   learn.forget(3, 21)
+  written()
   check("... only once", lfs.attributes(bad .. "2"), nil)
   os.remove(bad)
 
   -- As it was
   learn.forget()
+  written()
   learn.target(nil)
   learn.File, learn.pickup = saved.file, saved.pickup
   hooks.off("learn.learnt", on_learnt)

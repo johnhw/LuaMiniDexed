@@ -160,7 +160,9 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
-- **Main-loop steps** of 10-25 ms remain, and notes wait for them ([`performance.md`](performance.md) has what each costs): the card's writes, a performance parsed.
+- **Notes wait while Lua writes to the card** (a performance, a checkpoint, what MIDI learn learnt): 2 to 15 ms a sector, and 100 to 419 ms when the card pauses, which it did in two
+  runs of eight ([`performance.md`](performance.md#latency-boot-and-memory)). A write of a whole text by a Circle task, as FTP's worker does it, would end that: `jobs.write_steps` hands over the text and
+  yields until it is done. Nothing else in Lua may want the card meanwhile (`md_card_busy`). Other main-loop steps are under 10 ms, but for a long script compiled (13) and the dashboard laid out again (20).
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.

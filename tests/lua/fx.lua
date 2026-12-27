@@ -228,11 +228,13 @@ function M.run(log)
   check("learn: log top", f3(fx.get("eq", "low_freq")), "20000.000")
   learn.cc(2, 31, 64)
   check("learn: log middle", math.floor(fx.get("eq", "low_freq") + 0.5), 650)
+  require "tests.written"()
   learn.start()         -- read back
   check("learn: kept", learn.count(), 2)
   learn.cc(2, 30, 0)
   check("learn: kept moves", f3(fx.get("delay", "level")), "0.000")
   learn.forget()
+  require "tests.written"()
   learn.File = saved_file
   learn.target(nil)
 
