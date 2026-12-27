@@ -284,10 +284,11 @@ function M.run(log)
     check("the frame without the mark", screen.background:read(lp.x, top, lp.w):find("paged", 1, true),
           nil)
     actions.run("log_page_up")
-    check("covered by panels with no log", panels.cover { name = "cover", title = "Cover" }, true)
+    local page = panels.overlay()
+    check("covered by panels with no log", page:open { name = "cover", title = "Cover" }, true)
     check("no mark on them", screen.background:read(lp.x, top, lp.w):find("paged", 1, true), nil)
     screenui.HoldMs = 300
-    check("uncovered", panels.uncover(), true)
+    check("uncovered", page:close(), true)
     lp = screen.pane("log.log")
     check("still paged", lp:back(), lp.h - 1)
     check("and its mark again", (screen.background:read(lp.x + lp.w - #text, lp.y - 1, #text)), text)

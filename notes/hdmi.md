@@ -101,6 +101,20 @@ never draws pixels and never scrolls, so the log keeps scrolling when Lua has st
 - **Far places are held off every pane**: the FFI takes a number of 2^32 or more modulo
   2^32, so [`screen.lua`](../src/lua/screen.lua) checks before C++ sees it.
 
+### Layouts over each other
+
+- **Each script has one layout, and they lie on each other** (the user's decision, 26 December 2026: when a script's goes, the
+  one before it is back). [`screen.lua`](../src/lua/screen.lua) keeps the list, the setting's at its foot; only the top one is
+  on the screen. A layout of panes that is under another keeps its pane objects, and what is written to them meanwhile, so a
+  script need not know. Panels are made again from their tree.
+- **A page over the rest** (`panels.overlay`: the help, the whole screen's console, the wiring's) is one more on that list.
+  Pages may lie over each other and are closed in any order. A script that lays the screen out closes them, as it expects its
+  panes to be there at once.
+- **The PC keyboard's keys** go by a list of the same kind (`pckeyboard.take`, `leave`): the last to take them has them,
+  and each lets go of its own only. Several modules each kept "who had them before me", and two that did so at once gave them
+  to a page that was gone, or took them from the walkthrough.
+- A layout that cannot be shown again (the margins changed) is dropped with a problem, and the next one is tried.
+
 ### Panels
 
 - A layout is a tree of columns and rows, each part a fixed size or a weight. It fills the
@@ -164,8 +178,8 @@ plays nothing. A line runs as the serial console's `lua` command does (`console.
 under the watchdog. A line starting with `:` is a console command. The history lasts the
 session and is not kept on the card (the user's decision).
 
-**There are two.** The dashboard's (F12), and one over the whole screen (F11, a cover as the
-help page is), apart from each other: their own lines, history and output (the user's
+**There are two.** The dashboard's (F12), and one over the whole screen (F11, a page as the
+help's is), apart from each other: their own lines, history and output (the user's
 decision). [`screenconsole.lua`](../src/lua/screenconsole.lua) has both; one is attached at a time.
 
 - The whole screen's shows nothing of the log (the user's decision). `print` in its lines is one

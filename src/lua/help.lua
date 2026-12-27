@@ -1,6 +1,6 @@
 -- help.lua: the HDMI screen's help page: the PC keyboard's keys, and how
 -- to get about the menus and the Lua console, over the whole screen
--- (panels.cover), until Esc, Enter or F1. While it is shown the keyboard's
+-- (panels.overlay), until Esc, Enter or F1. While it is shown the keyboard's
 -- keys do nothing else (no notes, no menus, no actions); a knob or
 -- button still works the menus (the LCD shows them).
 --
@@ -23,9 +23,8 @@
 local actions = require "actions"
 local keycodes = require "keycodes"
 local panels = require "panels"
-local pckeyboard = require "pckeyboard"
 local screen = require "screen"
-local fault = require "fault"
+local util = require "util"
 
 local M = {}
 
@@ -120,22 +119,28 @@ M.Pages = {
 
 M.KeyColumn = 22                -- the keys' column in a line { keys, what }
 
-local shown = false
-local focus_before              -- pckeyboard.focus when it was opened
-
--- A line of the page: text, or the keys padded to their column
-local function line(l)
-  if type(l) == "string" then return l end
-  local keys = l[1]
-  local pad = math.max(1, M.KeyColumn - #screen.cells(keys))
-  return "  " .. keys .. (" "):rep(pad) .. l[2]
+-- A line of the page as those it takes in width columns: text, or the keys padded to their
+-- column and what they do beside it
+local function lines_of(l, width)
+  if type(l) == "string" then return #screen.cells(l) > width and util.wrap(l, width) or { l } end
+  local keys = "  " .. l[1]
+  local at = math.max(#screen.cells(keys) + 1, M.KeyColumn + 2)
+  local out = util.wrap(l[2], math.max(width - at, 10))
+  for i, text in ipairs(out) do
+    out[i] = (i == 1 and keys .. (" "):rep(at - #screen.cells(keys)) or (" "):rep(at)) .. text
+  end
+  return out
 end
 
 local function tree()
   local cols = {}
+  local _, _, columns = screen.area()
+  local width = math.floor(columns / #M.Pages) - 4      -- (within the frame and its margin)
   for _, page in ipairs(M.Pages) do
     local widgets = {}
-    for _, l in ipairs(page[2]) do widgets[#widgets + 1] = panels.label(line(l)) end
+    for _, l in ipairs(page[2]) do
+      for _, text in ipairs(lines_of(l, width)) do widgets[#widgets + 1] = panels.label(text) end
+    end
     cols[#cols + 1] = { name = "help." .. page[1], title = page[1], align = "left",
                         role = "help", widgets = widgets }
   end
@@ -147,40 +152,24 @@ local function tree()
   } }
 end
 
--- The keyboard while it is shown: Esc, Enter, F1 close it, the rest do
--- nothing. If another layout took the screen meanwhile (the cover ended),
--- the keyboard is given back at the next key
-local Focus = {
+-- (the keyboard while it is open: Esc, Enter, F1 close it, the rest do nothing)
+local page = panels.overlay {
   key = function(code)
-    if M.Keys[code] or not panels.covered() then M.close() end
+    if M.Keys[code] then M.close() end
     return true
   end,
   repeats = function() return false end,
 }
 
-function M.shown() return shown and panels.covered() end
+function M.shown() return page:shown() end
 
 function M.open()
-  if M.shown() then return true end
+  if page:shown() then return true end
   if screen.size() == 0 then return nil, "help: no screen" end
-  local ok, err = panels.cover(tree())
-  if not ok then return nil, err end
-  shown = true
-  focus_before = pckeyboard.focus
-  pckeyboard.focus = Focus
-  return true
+  return page:open(tree())
 end
 
-function M.close()
-  if not shown then return end
-  shown = false
-  if pckeyboard.focus == Focus then pckeyboard.focus = focus_before end
-  focus_before = nil
-  if panels.covered() then
-    local ok, err = panels.uncover()
-    if not ok then fault.warn("help", tostring(err)) end
-  end
-end
+function M.close() page:close() end
 
 actions.register("help", function()
   if M.shown() then M.close() return true end

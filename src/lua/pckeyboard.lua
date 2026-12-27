@@ -49,8 +49,13 @@
 -- if it had none here: Page Up and Down then change the program.
 --
 -- While M.focus is set (a handler: key(code, mods), repeats(code); the
--- screen's Lua console) it has every key pressed, before the menus, the
--- actions and the notes; notes already sounding still end on release.
+-- screen's Lua console, a page over it) it has every key pressed, before the
+-- menus, the actions and the notes: one that key gives false for does what it
+-- does without it. Notes already sounding still end on release. Several may
+-- want the keys (MiniDexed's own): the last to take them has them, and each
+-- lets go of its own only.
+--   pckeyboard.take(handler)    the keys are handler's (again: it comes first)
+--   pckeyboard.leave(handler)   it wants them no more: they are the one's before
 --
 -- The modifiers held name the table of M.Bindings and M.BeforeMenus a key
 -- is looked up in: "ctrl", "ctrl_shift", "alt" (with Shift or not),
@@ -141,12 +146,23 @@ M.RepeatDelay = 400             -- ms before a held key repeats (0: never)
 M.RepeatEvery = 50              -- ms between repeats
 M.RepeatMax = 30000             -- ms: no repeats after (a release lost)
 
-M.focus = nil                   -- a handler with every key (above): set_focus
+M.focus = nil                   -- the handler with every key (above): take, leave
 M.menus = nil                   -- the menus' keys on the screen: menukeys.lua, once
                                 -- loaded (panels.menu); a handler as M.focus
 
--- The handler with every key (nil: none; the screen's Lua console)
-function M.set_focus(handler) M.focus = handler end
+local takers = {}               -- who wants every key, the last to ask last
+
+function M.leave(handler)
+  for i = #takers, 1, -1 do
+    if takers[i] == handler then table.remove(takers, i) end
+  end
+  M.focus = takers[#takers]
+end
+
+function M.take(handler)
+  M.leave(handler)
+  takers[#takers + 1], M.focus = handler, handler
+end
 
 local band = bit.band
 
@@ -249,10 +265,7 @@ function M.new(emit)
 
   local function press(code, mods)
     stop()                      -- (a key pressed: the one held stops repeating)
-    if M.focus then
-      use(M.focus, code, mods)
-      return
-    end
+    if M.focus and use(M.focus, code, mods) then return end
     local with = modifiers(mods)
     local before = not (M.menus and M.menus.modal()) and binding(M.BeforeMenus, with, code)
     if before and actions.run(before) then return end   -- (false: nothing to do)

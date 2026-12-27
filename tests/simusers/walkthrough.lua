@@ -196,16 +196,21 @@ local function trial(seed)
   P.display = function() return { rows = function() return lcd and lcd.oled and lcd.height == 64 and 4 or 2 end, welcome_lines = function() end, columns = function() return lcd and lcd.oled and 20 or 16 end, answers = function() return lcd ~= nil and not lcd.gone end } end
   P.screen = function() return { size = function() if world.monitor then return 192, 60 end return 0, 0 end, cells = function(s) return s end } end
   P.panels = function()
-    local covered = false
-    return { label = function(t) assert(type(t) == "string") return { t } end, covered = function() return covered end,
-             cover = function(t) covered = true W.page = t return true end, uncover = function() covered = false return true end }
+    local function open(o, t) o.is_open, W.page = true, t return true end
+    return { label = function(t) assert(type(t) == "string") return { t } end,
+             overlay = function() return { open = open, update = open, close = function(o) o.is_open = false end } end }
   end
   P.net = function() return { WPAConfig = dir .. "/none", status = function() return false, false, false end, name = function() return "MiniDexed" end,
                               clients = function() return world.telnet and 1 or 0 end, goodbye = function() end } end
   P.hardware = function() return { usb = function(k) if k == "midi" then return world.usb_midi, world.usb_midi and 1 or 0 end return k == "keyboard" and world.keyboard, 0 end,
                                    dac = function() return true end } end
   local menukeys = { "the menus" }
-  P.pckeyboard = function() return { focus = menukeys } end
+  P.pckeyboard = function()
+    local M = { focus = menukeys }
+    function M.take(h) M.focus = h end
+    function M.leave(h) if M.focus == h then M.focus = menukeys end end
+    return M
+  end
   P.card = function() return { locked = function() return world.locked end } end
   P.performance = function() return { busy = function() return false end, write_file = function(path, text, done) W.report = text done(true) end } end
   P.demo = function() return { start = function() W.playing = true return true end, stop = function() W.playing = false end } end

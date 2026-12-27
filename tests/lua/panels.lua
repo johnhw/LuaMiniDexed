@@ -555,11 +555,12 @@ function M.run(log)
     check(panels.show { rows = { { name = "tall", size = 50 }, { name = "low" } } }, "a tall layout")
     config.set("screen.margin_y", 10)
     check(panels.get("tall") ~= nil, "margins it does not fit in: kept")
-    check(panels.cover { name = "cover" }, "a cover")
-    local back, whynot = panels.uncover()
+    local page = panels.overlay()
+    check(page:open { name = "cover" }, "a cover")
+    local back, whynot = page:close()
     check(back == nil and tostring(whynot):find("cells", 1, true), "uncovered: nil and why: "
           .. tostring(whynot))
-    check(not panels.covered() and panels.get("cover") == nil and screen.pane("log") ~= nil,
+    check(not page.is_open and panels.get("cover") == nil and screen.pane("log") ~= nil,
           "the cover gone, the setting's layout shown")
     config.set("screen.margin_y", 0)
 

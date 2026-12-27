@@ -19,11 +19,21 @@
 --                           old layout stays). Every cell is cleared, then
 --                           the frames and titles drawn, then the hook
 --                           screen.layout run (below). The layout belongs
---                           to the script that sets it: when the script
---                           goes, the setting's layout is back
---   screen.pane(name)       a pane, by name or number (1 on), or nil
---   screen.layout_owner()   the script whose layout is shown (it set it,
---                           or panels.show did as it ran), or nil
+--                           to the script that sets it, and lies over those
+--                           before it: when the script goes, the one under it
+--                           is back, and under them all is the setting's. A
+--                           script has one: another takes its place. With nil
+--                           and no script (the console), the others are
+--                           forgotten
+--   screen.pane(name)       a pane, by name or number (1 on), or nil: of the
+--                           layout shown, or of the script's own while
+--                           another lies over it (the help page)
+--   screen.layout_owner()   the script whose layout is on top (it set it,
+--                           or panels.show did as it ran; a page over it, the
+--                           help's, does not count), or nil
+--   screen.put_layout(entry), screen.drop_layouts(out), screen.top_layout(),
+--   screen.again(), screen.set_panes(list)   for panels.lua: the layouts
+--                           beside those of screen.layout (at "Layouts")
 --   screen.panes            the layout's panes, in order
 --   screen.background       pane 0: every cell no pane has (places are the
 --                           screen's)
@@ -78,7 +88,9 @@
 --   pane:bar(col, row, width, fraction, fg, bg)  a bar, in half cells
 --   pane.gone               true once its layout has gone: then its
 --                           methods do nothing (a script's task may
---                           outlive the layout it drew in)
+--                           outlive the layout it drew in). While another
+--                           layout only lies over its own, what it is
+--                           given is kept, and shows when that one goes
 --   pane.name, kind, x, y, w, h, fg, bg   as laid out (x, y, w, h: its
 --                           inside, the screen's cells)
 --   pane.level, pane.source   a log pane's filter as C++ takes it: the
@@ -481,26 +493,40 @@ local shown_specs, shown_n = ffi.new("md_pane_spec[1]"), 0    -- C++'s layout no
 local Far = 0xFFFF
 local function near(v) return v < Far and v or Far end
 
--- text (or runs) at (col, row) of pane n in fg, bg; the column after it
-local function put(n, col, row, text, fg, bg)
+-- Cells s into pane p at (col, row), in the attribute a or attrs (one each): on the
+-- screen, or into what is kept of the pane (p.under) while another layout lies over its own
+local function write(p, col, row, s, attrs, a)
+  local under = p.under
+  if not under then
+    native.md_pane_put(p.index, near(col), near(row), s, #s, attrs, a)
+  elseif under.chars and row < p.h then
+    local at = row * p.w + col
+    for i = 0, min(#s, p.w - col) - 1 do
+      under.chars[at + i], under.attrs[at + i] = byte(s, i + 1), attrs and attrs[i] or a
+    end
+  end
+end
+
+-- text (or runs) at (col, row) of pane p in fg, bg; the column after it
+local function put(p, col, row, text, fg, bg)
   if type(text) == "table" and getmetatable(text) ~= Raw then
     for i = 1, #text, 2 do
       local s, c = M.cells(text[i]), text[i + 1]
       local f, b = fg, bg
       if type(c) == "table" then f, b = colour(c[1], fg), colour(c[2], bg)
       elseif c ~= nil then f = colour(c) end
-      native.md_pane_put(n, near(col), near(row), s, #s, nil, f + 256 * b)
+      write(p, col, row, s, nil, f + 256 * b)
       col = col + #s
     end
     return col
   end
   local s = M.cells(text)
-  native.md_pane_put(n, near(col), near(row), s, #s, nil, fg + 256 * bg)
+  write(p, col, row, s, nil, fg + 256 * bg)
   return col + #s
 end
 
 function Pane:put(col, row, text, fg, bg)
-  return put(self.index, whole(col, "col"), whole(row, "row"), text,
+  return put(self, whole(col, "col"), whole(row, "row"), text,
              colour(fg, self.fg), colour(bg, self.bg))
 end
 
@@ -520,11 +546,21 @@ end
 
 local MaxLineBytes = 4 * native.constants.ScreenMaxText   -- (a cell is 4 bytes at most)
 
+-- A line's cells into log pane p, or kept while another layout lies over its own (as many
+-- as it shows)
+local function print_line(p, s, a, key)
+  if not p.under then native.md_pane_print(p.index, s, a, key) return end
+  local lines = p.under.lines
+  if key ~= 0 and #lines > 0 and lines[#lines][3] == key then lines[#lines] = nil end
+  lines[#lines + 1] = { s, a, key }
+  if #lines > p.h then table.remove(lines, 1) end
+end
+
 function Pane:print(text, fg, bg, key)
   if self.kind ~= "log" then fail("pane %s is not a log pane", self.name or self.index) end
   local a = colour(fg, self.fg) + 256 * colour(bg, self.bg)
   if getmetatable(text) == Raw then
-    native.md_pane_print(self.index, text[1], a, key_of(key))
+    print_line(self, text[1], a, key_of(key))
     return
   end
   text = tostring(text)
@@ -532,20 +568,27 @@ function Pane:print(text, fg, bg, key)
   for line in (text .. "\n"):gmatch("([^\n]*)\n") do
     -- (more than C++ keeps is not made into cells: SC8)
     if #line > MaxLineBytes then line = line:sub(1, MaxLineBytes) end
-    native.md_pane_print(self.index, M.cells(line), a, k)
+    print_line(self, M.cells(line), a, k)
   end
 end
 
 function Pane:clear(fg, bg)
   self.fg, self.bg = colour(fg, self.fg), colour(bg, self.bg)
   local a = self.fg + 256 * self.bg
-  native.md_pane_clear(self.index, a)
-  -- (screen.splash lays the panes out again from these)
-  if self.index > 0 then shown_specs[self.index - 1].attr = a end
+  -- (the panes are laid out again from these: after a splash, or what lay over them)
+  if self.index > 0 then self.specs[self.index - 1].attr = a end
+  local under = self.under
+  if not under then native.md_pane_clear(self.index, a)
+  elseif under.lines then under.lines, under.cleared = {}, true
+  else
+    ffi.fill(under.chars, self.w * self.h, 32)
+    for i = 0, self.w * self.h - 1 do under.attrs[i] = a end
+  end
 end
 
 -- (md_pane_scroll: rows back, < 0 forward; it gives the rows back after)
 function Pane:page(pages)
+  if self.under then return 0 end
   if pages == nil then return native.md_pane_scroll(self.index, -Far) end  -- (past the newest)
   if type(pages) ~= "number" or pages % 1 ~= 0 then
     fail("pages: %s is not a whole number", tostring(pages))
@@ -554,11 +597,19 @@ function Pane:page(pages)
 end
 
 function Pane:back()
+  if self.under then return 0 end
   return native.md_pane_scroll(self.index, 0)
 end
 
 function Pane:read(col, row, n)
   n = min(whole(n or 1, "n"), MaxCells)
+  local under = self.under
+  if under then
+    local got = under.chars and whole(row, "row") < self.h and max(0, min(n, self.w - whole(col, "col"))) or 0
+    local at, attrs = row * self.w + col, {}
+    for i = 1, got do attrs[i] = under.attrs[at + i - 1] end
+    return got > 0 and ffi.string(under.chars + at, got) or "", attrs
+  end
   local c, a = ffi.new("char[?]", n + 1), ffi.new("uint16_t[?]", n + 1)
   local got = native.md_pane_read(self.index, near(whole(col, "col")), near(whole(row, "row")),
                                   c, a, n)
@@ -570,7 +621,7 @@ end
 function Pane:field(row, label, value, fg, bg)
   local l, v = M.cells(label) .. " ", M.cells(tostring(value))
   local b = colour(bg, self.bg)
-  return put(self.index, 0, whole(row, "row"),
+  return put(self, 0, whole(row, "row"),
              { l, { colour(M.LabelColour), b },
                v .. (" "):rep(self.w - #l - #v), { colour(fg, self.fg), b } },
              self.fg, b)
@@ -804,7 +855,7 @@ function M.blit(pane, x, y, art, first)
         abuf[k] = byte(attrs, 2 * k + 1) + 256 * byte(attrs, 2 * k + 2)
       end
     end
-    native.md_pane_put(pane.index, near(x), near(row), chars, n, abuf, 0)
+    write(pane, x, row, #chars > n and chars:sub(1, n) or chars, abuf, 0)
   end
 end
 
@@ -846,11 +897,81 @@ local Reasons = { [3] = "empty, or off the screen", [4] = "overlaps a pane befor
 
 M.panes = {}
 local by_name = {}
-local by_setting = true         -- the layout shown is the setting's (screen.panes)
-local layout_owner              -- else the script whose it is (nil: MiniDexed's)
 
--- A pane of a layout checked: its pane object; its md_pane_spec filled
-local function check(i, p, spec)
+-- The layouts asked for, the last on top. The top one is shown; under them all is the
+-- setting's (screen.panes). When one goes, the one before it is back. Each is
+--   { key = its script (false: MiniDexed), which has one, or a page over the rest itself,
+--     owner = its script (nil: none), cover = true: a page over the rest (panels.overlay),
+--     which another layout ends,
+--     show = fn(): laid out (again): true; or nil, why, and true if the screen is not as
+--                it was,
+--     gone = fn(): it is no more (called whatever ended it),
+--     setting = true: it shows the setting's,
+--     panes, names, specs: screen.layout's own, kept for when it is back }
+-- A change makes a new list, as one may come while another is shown (from a handler).
+--   screen.put_layout(entry)     on top, and shown (the one of its key goes): true, or nil
+--                                and why (the screen and the list as they were)
+--   screen.drop_layouts(out [, still])   those out(entry) says go; true, or nil and why the
+--                                one then on top could not be shown (the next one was).
+--                                still: nothing is shown in their place
+--   screen.top_layout()          the entry on top, or nil (the setting's)
+--   screen.again()               the one on top shown again; as drop_layouts
+--   screen.set_panes(list)       these panes on the screen: what a show does
+local layouts = {}
+local laid                      -- the one of them that M.panes is of (nil: the setting's, or panels')
+
+local function is_asked(e)
+  for _, other in ipairs(layouts) do if other == e then return true end end
+  return false
+end
+
+-- What is in the panes, for when they are back (p.under)
+local function contents(panes)
+  local out = {}
+  for i, p in ipairs(panes) do
+    local n = p.w * p.h
+    if p.kind == "text" then
+      local under = { chars = ffi.new("char[?]", n), attrs = ffi.new("uint16_t[?]", n) }
+      for r = 0, p.h - 1 do
+        native.md_pane_read(p.index, 0, r, under.chars + r * p.w, under.attrs + r * p.w, p.w)
+      end
+      out[i] = under
+    else out[i] = { lines = {} } end    -- (C++ keeps a log pane's lines for its place)
+  end
+  return out
+end
+
+local function put_back(panes)
+  for _, p in ipairs(panes) do
+    local under = p.under
+    p.under = nil
+    if under and under.lines then
+      if under.cleared then p:clear() end
+      for _, l in ipairs(under.lines) do native.md_pane_print(p.index, l[1], l[2], l[3]) end
+    elseif under then
+      for r = 0, p.h - 1 do
+        native.md_pane_put(p.index, 0, r, under.chars + r * p.w, p.w, under.attrs + r * p.w, 0)
+      end
+    end
+  end
+end
+
+-- These panes on the screen, entry's (nil: no one's to keep), in place of those there: 0,
+-- or C++'s reason why not
+local function lay(entry, panes, names, specs)
+  local kept = laid and is_asked(laid) and contents(M.panes)
+  local r = native.md_screen_layout(specs, #panes)
+  if r ~= 0 then return r end
+  for i, p in ipairs(M.panes) do
+    if kept then p.under = kept[i] else setmetatable(p, Gone) end
+  end
+  laid, M.panes, by_name, shown_specs, shown_n = entry, panes, names, specs, #panes
+  return 0
+end
+
+-- A pane of a layout checked: its pane object; its md_pane_spec (of specs) filled
+local function check(i, p, specs)
+  local spec = specs[i - 1]
   if type(p) ~= "table" then fail("not a table") end
   for k, v in pairs(p) do
     local f = Fields[k]
@@ -892,7 +1013,7 @@ local function check(i, p, spec)
   ffi.copy(spec.source, source)
   return setmetatable({ index = i, name = p.name, kind = p.kind or "log", fg = fg, bg = bg,
                         x = spec.x, y = spec.y, w = spec.w, h = spec.h,
-                        level = level, source = source,
+                        level = level, source = source, specs = specs,
                         spec = util.copy(p) }, Pane)    -- (redraw reads it: not the caller's)
 end
 
@@ -916,9 +1037,9 @@ function M.redraw()
   hooks.run("screen.layout", M.panes)
 end
 
--- A layout (nil: the default), the setting's or a script's: true, or nil
--- and why
-local function set_layout(list, from_setting)
+-- A list of panes on the screen (nil: the default), entry's (nil: the setting's, or
+-- panels'): true, or nil and why
+local function set_layout(list, entry)
   if list == nil then           -- one log pane, within the margins
     local x, y, w, h = M.area()
     list = { { name = "log", x = x, y = y, w = w, h = h } }
@@ -930,7 +1051,7 @@ local function set_layout(list, from_setting)
   local specs = ffi.new("md_pane_spec[?]", #list)
   local panes, names = {}, {}
   for i, p in ipairs(list) do
-    local ok, pane = pcall(check, i, p, specs[i - 1])
+    local ok, pane = pcall(check, i, p, specs)
     if not ok then
       local name = type(p) == "table" and type(p.name) == "string" and (" (" .. p.name .. ")") or ""
       return nil, ("pane %d%s: %s"):format(i, name, (tostring(pane):gsub("^screen: ", "")))
@@ -941,26 +1062,37 @@ local function set_layout(list, from_setting)
     end
     panes[i] = pane
   end
-  local r = native.md_screen_layout(specs, #list)
+  local r = lay(entry, panes, names, specs)
   if r ~= 0 then
     local n, why = r % 256, floor(r / 256)
     local name = list[n] and list[n].name
     return nil, ("pane %d%s: %s"):format(n, name and (" (" .. name .. ")") or "",
                                           Reasons[why] or ("refused (%d)"):format(why))
   end
-  for _, p in ipairs(M.panes) do setmetatable(p, Gone) end
-  M.panes, by_name, shown_specs, shown_n = panes, names, specs, #list
-  by_setting = from_setting
-  layout_owner = not from_setting and hooks.owner_now() or nil
+  if entry then entry.panes, entry.names, entry.specs = panes, names, specs end
   M.redraw()
   return true
 end
+M.set_panes = set_layout
 
-function M.layout_owner() return layout_owner end
+function M.top_layout() return layouts[#layouts] end
+
+function M.layout_owner()
+  for i = #layouts, 1, -1 do
+    if not layouts[i].cover then return layouts[i].owner end
+  end
+end
 
 function M.pane(name)
-  if type(name) == "number" then return M.panes[name] end
-  return by_name[name]
+  local owner = hooks.owner_now()
+  local panes, names = M.panes, by_name
+  if owner then                 -- (its own, also with another over it)
+    for _, e in ipairs(layouts) do
+      if e.key == owner and e.panes then panes, names = e.panes, e.names end
+    end
+  end
+  if type(name) == "number" then return panes[name] end
+  return names[name] or by_name[name]
 end
 
 -- The picture alone on the screen, centred, row rows down: C++'s panes
@@ -1050,20 +1182,102 @@ end
 
 -- The setting's layout: true, or nil and why (warned)
 local function apply_layout(cfg)
-  local ok, err = set_layout(cfg.screen.panes, true)
+  local ok, err = set_layout(cfg.screen.panes)
   if not ok then
     local kept = #M.panes > 0   -- (at the start: the default, which the panes match)
     fault.warn(config.File:match("[^/]*$"), ("screen.panes: %s (%s)"):format(err,
                kept and "the layout kept" or "the default layout"))
-    if not kept then set_layout(nil, true) end
+    if not kept then set_layout(nil) end
   end
   return ok, err
 end
 
+-- The list without those out(entry) says, and those
+local function sorted_out(out)
+  local kept, gone = {}, {}
+  for _, e in ipairs(layouts) do
+    local to = out(e) and gone or kept
+    to[#to + 1] = e
+  end
+  return kept, gone
+end
+
+local function ended(gone)
+  for _, e in ipairs(gone) do
+    if laid ~= e then           -- (its panes kept for it; those on the screen go as the next come)
+      for _, p in ipairs(e.panes or {}) do setmetatable(p, Gone) end
+    end
+    if e.gone then e.gone() end
+  end
+end
+
+function M.again()
+  local why
+  for _ = 1, #layouts do
+    local top = layouts[#layouts]
+    if not top then break end
+    local ok, done, err = hooks.as(top.owner, top.show)
+    if ok and done then
+      if why then return nil, why end
+      return true
+    end
+    err = tostring(ok and err or done)
+    fault.warn("screen", "a layout could not be shown again: " .. err)
+    why = why or err
+    local gone
+    layouts, gone = sorted_out(function(e) return e == top end)
+    ended(gone)
+  end
+  apply_layout(config.current)
+  if why then return nil, why end
+  return true
+end
+
+function M.put_layout(entry)
+  local before = layouts
+  local rest, gone = sorted_out(function(e)
+    return e.key == entry.key or e.cover and not entry.cover
+  end)
+  rest[#rest + 1] = entry
+  layouts = rest
+  local ok, err, broken = entry.show()
+  if not ok then
+    layouts = before
+    if broken then M.again() end
+    return nil, err
+  end
+  for i = #gone, 1, -1 do if gone[i] == entry then table.remove(gone, i) end end    -- (it was there already)
+  ended(gone)
+  return true
+end
+
+function M.drop_layouts(out, still)
+  local top, gone = layouts[#layouts], nil
+  layouts, gone = sorted_out(out)
+  ended(gone)
+  if layouts[#layouts] ~= top and not still then return M.again() end
+  return true
+end
+
 function M.layout(list)
-  local ok, err
-  if list == nil then ok, err = apply_layout(config.current)
-  else ok, err = set_layout(list, false) end
+  local owner, ok, err = hooks.owner_now(), nil, nil
+  if list == nil and not owner then
+    local gone
+    layouts, gone = {}, layouts
+    ended(gone)
+    ok, err = apply_layout(config.current)
+  else
+    local entry = { key = owner or false, owner = owner, setting = list == nil }
+    function entry.show()
+      if entry.setting then return apply_layout(config.current) end
+      if not entry.panes then return set_layout(list, entry) end
+      if lay(entry, entry.panes, entry.names, entry.specs) ~= 0 then return nil, "refused" end
+      M.redraw()
+      if laid == entry then put_back(entry.panes) end       -- (else a handler laid out another)
+      return true
+    end
+    ok, err = M.put_layout(entry)
+  end
   if not ok then return nil, "screen: " .. err end
   return true
 end
@@ -1092,6 +1306,9 @@ function M.reset()
   forget_defined()
   M.background.fg, M.background.bg = Fg, Bg
   hooks.run("screen.reset")
+  local gone
+  layouts, gone = {}, layouts
+  ended(gone)
   M.configure(config.current)
 end
 
@@ -1106,9 +1323,10 @@ hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 -- (a script's layout stays: the setting's comes back when the script goes)
 config.on_change({ "screen.panes", "screen.margin_x", "screen.margin_y" }, function(cfg)
-  if by_setting then apply_layout(cfg) end
+  local top = layouts[#layouts]
+  if not top or top.setting then apply_layout(cfg) end
 end)
--- A script's layout goes with it: the setting's is back. So do its colours.
+-- A script's layout goes with it: the one before is back. So do its colours.
 hooks.on_release("screen", function(owner)
   local mine = {}
   for name, by in pairs(definer) do
@@ -1121,7 +1339,7 @@ hooks.on_release("screen", function(owner)
       if not places[n] then native.md_screen_palette(n, 0xFFFFFFFF) end
     end
   end
-  if not by_setting and layout_owner == owner then apply_layout(config.current) end
+  M.drop_layouts(function(e) return e.owner == owner end)
 end)
 
 return M

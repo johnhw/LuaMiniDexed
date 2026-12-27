@@ -51,7 +51,7 @@ M.TelnetSeconds = 90            -- with nothing but the network to read it on: w
 M.RebootMs = 4000
 
 local w, a, shared              -- the walk, the answers, pinsafe's part
-local task, focus_before
+local task
 local counts, blocked           -- MIDI messages by kind; those ignored
 local later, reboot, restart    -- done as it ends; a kept setting needs a restart ("now": it comes); once more
 local knob_slot, knob_net       -- the proven knob, and where it was
@@ -437,7 +437,7 @@ function M.stop(why)
   hooks.off("ui.input", "walkthrough", false)
   hooks.off("display.draw", "walkthrough", false)
   if not next(blocked) then hooks.off("midi.in", "walkthrough", false) end      -- (nothing to do for it now)
-  if pckeyboard.focus == Focus then pckeyboard.focus = focus_before end
+  pckeyboard.leave(Focus)
   if screen.size() > 0 then require("pinsafe.page").close() end
   menu.dismiss()
   if config.current.display.type ~= "none" then
@@ -484,8 +484,7 @@ function M.start(with)
   menu.welcome(nil)             -- (it lies over all else until a control is used, and those are the walkthrough's now)
   hooks.on("midi.in", midi_in, { name = "walkthrough", owner = false, order = -3000 })
   shared.opening()              -- (pinsafe's own page goes, and gives the keyboard back)
-  focus_before = pckeyboard.focus
-  pckeyboard.focus = Focus
+  pckeyboard.take(Focus)
   local console = require "console"
   console.add("y", word("y"), "", "the walkthrough's question: yes, it works")
   console.add("n", word("n"), "", "the walkthrough's question: no, try again")

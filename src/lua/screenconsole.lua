@@ -256,7 +256,7 @@ local Handler = {
 
 function M.focus(on)
   is_focused = (on and place ~= nil) or false
-  pckeyboard.set_focus(is_focused and Handler or nil)
+  if is_focused then pckeyboard.take(Handler) else pckeyboard.leave(Handler) end
   if place and not is_focused then place.log_pane:page(nil) end  -- (nothing left to page it)
   draw()
 end

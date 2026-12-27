@@ -12,18 +12,22 @@
 --                           why (the screen and the panels as they were).
 --                           The panels belong to the script that shows
 --                           them: when it goes, so do they, and the
---                           setting's layout (screen.panes) comes back
---   panels.cover(tree)      tree shown over the panels shown now (MiniDexed's:
---                           the help page, help.lua), which come back
---                           with panels.uncover(); a layout shown
---                           meanwhile (panels.show, a script's own) ends
---                           the cover, and its owner going leaves the
---                           setting's layout to come back. true, or nil
---                           and why (the screen as it was)
---   panels.uncover()        what the cover hid, shown again (the setting's
---                           layout if none): true, or nil and why (it can
---                           no longer be shown: the setting's layout)
---   panels.covered()        true while a cover is shown
+--                           layout before them comes back (screen.layout)
+--   panels.overlay([keys])  a page over whatever is shown, which is back when
+--                           the page is closed (MiniDexed's: the help page,
+--                           the console's, the wiring's). keys: a handler for
+--                           the PC keyboard while it is open (as
+--                           pckeyboard.focus; it gives false for a key that
+--                           should do what it always does). Pages lie over
+--                           each other, the last opened on top. A layout
+--                           shown meanwhile (panels.show, a script's own)
+--                           closes them, and the keys go with each
+--     page:open(tree)       shown, on top: true, or nil and why (all as it was)
+--     page:update(tree)     another tree in its place, wherever it lies: as open
+--     page:close()          gone: true, or nil and why (what is under it can no
+--                           longer be shown: then what is under that)
+--     page:shown()          true while it is on top
+--     page.is_open          true until it is closed, shown or under another
 --   panels.stop()           the panels forgotten: no longer updated or laid
 --                           out again (what they drew stays until the next
 --                           layout)
@@ -242,6 +246,7 @@ local channels = require "channels"
 local themes = require "themes"
 local menuview = require "menuview"
 local screenconsole = require "screenconsole"
+local pckeyboard = require "pckeyboard"
 local actions = require "actions"
 require "menukeys"              -- (the PC keyboard's keys on the menus a view shows)
 
@@ -283,8 +288,6 @@ local MaxStepMs = 1000          -- the time a frame's work is given at most (aft
 local shown     -- the panels on the screen: { list, by_name, panes, tree, owner,
                 -- updates (the widgets that change: { w, s its surface, owed
                 -- the ms since its last update }), warned (step) }
-local covered   -- while a cover is shown (panels.cover): what it hid, { tree,
-                -- owner }, or false (no panels: the setting's layout)
 local off = {}  -- the panels switched off: name -> who did it, a chain { owner
                 -- (false: MiniDexed), replaced }, one entry an owner
 local task      -- the widgets' work at the frame rate
@@ -672,10 +675,11 @@ function M.set_theme(name)
   name = called
   local was, was_name = theme, theme_name
   local ok, err = try_theme(t, name)
-  if ok and shown then ok, err = show(shown.tree, shown.owner) end
+  local broken
+  if ok and shown then ok, err, broken = show(shown.tree, shown.owner) end
   if not ok then                                -- (the theme as it was)
     apply_theme(was, was_name)
-    if shown then relayout("the theme put back") end
+    if broken then screen.again() elseif shown then relayout("the theme put back") end
     return nil, err
   end
   themes_set = put_first(themes_set, { theme = t, name = name })
@@ -741,7 +745,7 @@ local function tick(w, s, ms)
   local why
   if not ok then
     why = "its update failed"
-  elseif fault.slow(w, fault.clock() - t0, M.SlowMs) then
+  elseif not w.parts and fault.slow(w, fault.clock() - t0, M.SlowMs) then      -- (a row's parts: each its own)
     why = ("stopped: its update took over %d ms, %d times in a row"):format(M.SlowMs,
                                                                             fault.SlowTimes)
     fault.report(w.where, why)
@@ -1815,7 +1819,11 @@ local function forget(relaid)
   shown = nil
   if not relaid then use_theme(false) end
 end
-function M.stop() forget() end
+function M.stop()
+  local top = shown and screen.top_layout()
+  forget()
+  if top then screen.drop_layouts(function(e) return e == top end, true) end
+end
 
 -- Each widget's update, from where the last frame's stopped: a frame's
 -- take StepMs at most together (many slow ones held up MIDI and the menus
@@ -1860,7 +1868,9 @@ local function arm()
     if not screen.blanked() then step(min((now - last) / 1000, MaxStepMs)) end  -- (black: no work)
     last = now
   end)
-  task.keep = true              -- (through a System Reset: the panels stay shown)
+  -- (kept through a System Reset: the panels stay shown. Not timed as one, or the script's
+  -- task would be stopped for one slow widget, all the others with it: tick times each)
+  task.keep, task.timed = true, false
 end
 
 -- The panels of a layout just made on the screen, their frames drawn
@@ -1897,8 +1907,8 @@ local function lay_out(tree, owner)
     arrive = nil
     drawn, why = pcall(take_on, list, by_name, tree, owner)
   end
-  local done, err = screen.layout(panes)
-  if not done then return nil, err end          -- (the screen and the panels as they were)
+  local done, err = screen.set_panes(panes)
+  if not done then return nil, "screen: " .. err end    -- (the screen and the panels as they were)
   if arrive then arrive() end           -- (a script's handler before ours ended the hook)
   if not drawn then error(why, 0) end
   arm()
@@ -1918,8 +1928,8 @@ local function lay_out(tree, owner)
 end
 
 -- The panels laid out as tree, made as owner's (the task, the layout,
--- whoever's call it was: a relayout); an error once the layout is made
--- leaves the setting's layout, not half of this one
+-- whoever's call it was: a relayout): true; or nil and why, and true after an
+-- error once the layout is made: half of it is there, and screen.again() is due
 show = function(tree, owner)
   if showing then return nil, "panels: shown again while being shown (from a widget?)" end
   showing = true
@@ -1927,61 +1937,72 @@ show = function(tree, owner)
   showing, arrive = false, nil
   if ok then return done, err end
   forget()
-  screen.layout()                       -- (the setting's)
   local shown_ok, text = pcall(tostring, done)  -- (its __tostring may fail too)
-  return nil, "panels: " .. (shown_ok and text or "an error that cannot be shown")
+  return nil, "panels: " .. (shown_ok and text or "an error that cannot be shown"), true
 end
 
 -- (tree shown, in the theme to use: there may have been no panels)
 local function show_new(tree, owner)
   use_theme(true)
-  local ok, err = show(tree, owner)
+  local ok, err, broken = show(tree, owner)
   if not ok then use_theme(shown ~= nil) end
-  return ok, err
+  return ok, err, broken
 end
 
 function M.show(tree)
-  local under, was = covered, shown
-  covered = nil                 -- (the cover gone: this is shown, not what it hid)
-  local ok, err = show_new(tree, hooks.owner_now())
-  if not ok and shown == was then covered = under end   -- (refused: the cover is still there)
-  return ok, err
+  local owner = hooks.owner_now()
+  return screen.put_layout { key = owner or false, owner = owner,
+                             show = function() return show_new(tree, owner) end }
 end
 
-function M.cover(tree)
-  local under = covered
-  if under == nil then under = shown and { tree = shown.tree, owner = shown.owner } or false end
-  local ok, err = show_new(tree, nil)
+-- A page over the rest: it is its own entry of the screen's layouts
+local Overlay = {}
+Overlay.__index = Overlay
+
+function M.overlay(keys)
+  local o = setmetatable({ keys = keys, cover = true, is_open = false }, Overlay)
+  o.key = o
+  function o.show() return show_new(o.tree, nil) end
+  function o.gone()
+    o.is_open, o.tree = false, nil
+    if keys then pckeyboard.leave(keys) end
+  end
+  return o
+end
+
+function Overlay:open(tree)
+  local before = self.tree
+  self.tree = tree
+  local ok, err = screen.put_layout(self)
   if not ok then
-    if under then show_new(under.tree, under.owner) end     -- (show's failure may have left none)
+    self.tree = self.is_open and before or nil
     return nil, err
   end
-  covered = under
+  self.is_open = true
+  if self.keys then pckeyboard.take(self.keys) end
   return true
 end
 
-function M.uncover()
-  if covered == nil then return nil, "panels: no cover shown" end
-  local under = covered
-  covered = nil
-  local ok, err = true, nil
-  if under then
-    ok, err = show(under.tree, under.owner)
-    if ok then return true end          -- (else it fits no more, say: the margins changed)
-  end
-  forget()
-  screen.layout()                       -- (the setting's)
-  return ok, err
+function Overlay:update(tree)
+  if not self.is_open or self:shown() then return self:open(tree) end
+  self.tree = tree              -- (shown once it is on top again)
+  return true
 end
 
-function M.covered() return covered ~= nil end
+function Overlay:close()
+  if not self.is_open then return true end
+  return screen.drop_layouts(function(e) return e == self end)
+end
+
+function Overlay:shown() return self.is_open and screen.top_layout() == self end
 
 -- The panels shown, laid out again (for its owner); a failure reported
 relayout = function(reason)
   if not shown then return nil, "panels: none shown" end
-  local ok, err = show(shown.tree, shown.owner)
+  local ok, err, broken = show(shown.tree, shown.owner)
   if not ok then
     fault.warn("panels", ("%s (%s)"):format(tostring(err):gsub("^panels: ", ""), reason))
+    if broken then screen.again() end
   end
   return ok, err
 end
@@ -1995,10 +2016,10 @@ function M.set_enabled(name, on)
   local before = off[name]
   if on then off[name] = nil else off[name] = put_first(before, {}) end
   if (before == nil) == (on and true or false) or not shown then return true end
-  local ok, err = show(shown.tree, shown.owner)
+  local ok, err, broken = show(shown.tree, shown.owner)
   if not ok then                                -- (as it was)
     off[name] = before
-    relayout("the panel's switch put back")
+    if broken then screen.again() else relayout("the panel's switch put back") end
   end
   return ok, err
 end
@@ -2045,7 +2066,7 @@ actions.register("table_page_down", paging(1), false)
 hooks.on("screen.layout", function(panes)
   if arrive then arrive()
   elseif shown and panes == shown.panes then fault.call("panels frames", draw_background)
-  elseif shown and not showing then covered = nil forget() end
+  elseif shown and not showing then forget() end
 end, { name = "panels", owner = false, order = -1000 })
 config.on_change({ "screen.margin_x", "screen.margin_y" }, function()
   if shown then relayout("the margins changed") end
@@ -2074,13 +2095,8 @@ hooks.on_release("panels", function(owner)
     use_theme(shown ~= nil)
     changed = true
   end
-  if covered and covered.owner == owner then covered = false end
-  if shown and shown.owner == owner then
-    forget()
-    screen.layout()                             -- (the setting's)
-  elseif shown and changed then
-    relayout("its script went")
-  end
+  -- (its layout: screen.lua has the one before it back)
+  if shown and shown.owner ~= owner and changed then relayout("its script went") end
 end)
 
 return M
