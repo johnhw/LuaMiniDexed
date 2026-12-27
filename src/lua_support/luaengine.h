@@ -37,11 +37,9 @@ class CGPIOPin;
 // The card has none of them: lua.restore_modules writes them there, to be edited, and
 // the release has them in lua-modules/ (lua/embed.py --sd). A
 // module on the SD card that does not load (a syntax error) is logged, and
-// the built-in one is used. SD:/lua/BUILD names the build the modules came
-// with. If it is not this kernel's, a warning is logged, and SD:/lua/MANIFEST
-// (each module's SHA-1 as shipped) tells the unedited modules: those are
-// not used (the built-in ones are), so an old card works with a new kernel;
-// edited ones are.
+// the built-in one is used. Such a copy says itself, by its last line (CopyMark in luaengine.cpp),
+// whether it was edited: if not, the built-in module is used, so a card with
+// copies works with a new kernel; edited ones are used, with a warning if they are another build's.
 class CLuaEngine
 {
 public:

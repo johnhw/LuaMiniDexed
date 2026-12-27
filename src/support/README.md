@@ -14,7 +14,7 @@ Small parts that need little of the rest. Several are tested on the host as they
 | [`gpio`](gpio.h) | pins for Lua, the MIDI LED and the fault LED |
 | [`trace.h`](trace.h) | the trace lines that the tests compare |
 | [`inflate`](inflate.c) | unpacks the built-in Lua modules |
-| [`sha1`](sha1.h) | whether a module on the card was edited |
+| [`sha1`](sha1.h) | whether a module on the card was edited, one of lua-1.6 or before ([`open.md`](../../notes/open.md): when it may go) |
 | [`common.h`](common.h) | small functions for numbers |
 | [`nolog.h`](nolog.h) | takes the log out of a build (`make NOLOG=1`) |
 

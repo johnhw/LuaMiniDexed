@@ -766,12 +766,11 @@ extern "C"
 	/* the console's next command (not if past it already) */ \
 	X (void, md_watchdog_pass, (void)) \
 	/* The built-in Lua modules (luaengine.cpp): the name of the nIndex-th */ \
-	/* (NULL after the last); its source, inflated into pBuffer if nSize is */ \
-	/* enough, returns its size (-1: corrupt or none); the build stamp (as */ \
-	/* SD:/lua/BUILD) */ \
+	/* (NULL after the last); its source as a copy for the card has it (its */ \
+	/* last line says which), inflated into pBuffer if nSize is enough, */ \
+	/* returns its size (-1: corrupt or none) */ \
 	X (const char *, md_lua_builtin_name, (unsigned nIndex)) \
 	X (int, md_lua_builtin_source, (unsigned nIndex, char *pBuffer, unsigned nSize)) \
-	X (const char *, md_lua_build, (void)) \
 	\
 	/* Network (netapi.cpp, lua/net.lua). IP addresses are uint32_t, the */ \
 	/* first byte lowest; 0 is none (DHCP for nIP). md_net_start returns -1 */ \

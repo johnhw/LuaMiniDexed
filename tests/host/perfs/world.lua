@@ -201,7 +201,6 @@ return function(repo, out, files, cores)
   N.md_gpio_read = function() return 1 end
   N.md_ev_device_name = function(i) return text(({ [0] = "ui", "ttyS1", "umidi1" })[i] or "") end
   N.md_boot_reason = function() return text "" end
-  N.md_lua_build = function() return text "host" end
   N.md_record_save_file = function() return text "" end
   package.preload.native = function() return N end
   world.native = N

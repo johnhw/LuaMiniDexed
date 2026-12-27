@@ -15,7 +15,7 @@ mechanisms written again in each module, and the price of the checks. **No featu
 | 3 | one form for each fact in the synth's Lua: a TG's settings in one table, a setting and its moved value apart, every target a row, a TG's sound one value, a file's table built once; then the cores' parameters | under way |
 | 4 | settings: one ordered list of layers, cross-checks as fields of the rows, the shipped file's defaults as comments, a script's settings as rows | under way |
 | 5 | a menu item described once for both screens; undo noted by one function; one door for all controls | under way |
-| 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | not begun |
+| 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | done; not yet on a Pi |
 
 **Decided by the user (27 December 2026):** a save of the effects writes what differs from the setting or from the built-in default (files there are load as before); two crashes, early or late, make a safe boot;
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
@@ -192,6 +192,12 @@ knob that works with any core), a parameter shown only if another has some value
 - Store Voice and Keep write the bank and its sidecar in the key's event. If notes wait: `jobs.write_file` ([`jobs.lua`](../src/lua/jobs.lua)).
 - One byte of a DX7 voice written makes every live note's update run whole; and `op_table`, whose place is in the middle of `Dexed`.
 - A very long MIDI file as it is read: single passes of 28 ms on a PC.
+
+## To take out in time
+
+- **Copies of modules without a mark** (lua-1.6 and before), known by the card's `BUILD` and `MANIFEST`: these are read for two more releases, so the reading may go with lua-1.9. What goes:
+  the marked part of [`luaengine.cpp`](../src/lua_support/luaengine.cpp) (`CheckBuild`, `IsOldCopy`), [`support/sha1`](../src/support/sha1.h), `BUILD` and `MANIFEST` in [`embed.py`](../src/lua/embed.py)
+  (the stamp stays in the kernel: `deploy.py` looks for it), `manifest` in [`deploy.py`](../tools/deploy.py), and the cases `stale` in [`run-sdlua.sh`](../tests/run-sdlua.sh).
 
 ## Undecided
 

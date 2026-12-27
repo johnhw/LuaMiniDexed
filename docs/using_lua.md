@@ -1775,8 +1775,9 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   - **All of them:** set `lua.restore_modules = true` once to write every built-in module
     there as a starting point.
   - **Safe mode** ignores these files.
-  - **Kernel updates:** modules written for an older release and never edited are
-    skipped, and the new kernel's own are used. Modules you edited are still used, with
-    a warning in the log.
+  - **Kernel updates:** a copy that you never edited is not used: the kernel's own module is. It is told
+    by the copy's last line (`--@ as built:` and a number; leave it there). Modules you edited are still used, with
+    a warning in the log. (Copies that `lua.restore_modules` of lua-1.6 or before wrote have no such line, and are used as they are: delete
+    those you did not edit.)
 - **Examples:** [`examples/scripts/`](../examples/scripts/) has complete scripts;
   [its list](../examples/scripts/README.md) says what each does.

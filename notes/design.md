@@ -51,7 +51,7 @@ The whole of the C++ outside the sound was read against this rule on 24 December
 mDNS, the display's set-up, the putting back of cut uploads and the word on a cleared effect
 went to Lua. Looked at and left, so as not to ask again without a new reason:
 
-- **Finding modules on the card** (`luaengine`: the index, `BUILD` and `MANIFEST`): it is
+- **Finding modules on the card** (`luaengine`: the index, a copy's last line): it is
   what loads Lua, safe mode included.
 - **The HDMI log panes' wrapping and history:** they show the log before Lua runs and in a
   panic. **The fault LED** (the Pi's red one too) and the reset button's settings: they work with Lua stopped.
@@ -65,8 +65,8 @@ went to Lua. Looked at and left, so as not to ask again without a new reason:
 Built into the kernel (compressed, with each module's bytecode, loaded on `require`).
 The card has no copies of them; one put in `SD:/lua/` is found first, so a user edits a
 module without a rebuild, and a card module that fails to load falls back to the built-in
-one. Copies of another build (`SD:/lua/BUILD`) are skipped if `SD:/lua/MANIFEST` shows
-them unedited, and used with a warning if edited ([`notes/build.md`](build.md#refreshing-a-pi-during-development), Refreshing a Pi).
+one. A copy says itself, by its last line with the hash of the rest, whether it was edited: only then is it
+used, so an update of the kernel never leaves an old build's code running ([`notes/build.md`](build.md#refreshing-a-pi-during-development), Refreshing a Pi).
 
 [`src/lua/README.md`](../src/lua/README.md) lists every module and what it does.
 

@@ -32,6 +32,7 @@
 #include <circle/memorymap.h>
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 extern "C"
@@ -68,19 +69,11 @@ extern "C" const char LuaEmbeddedBuild[];	// their build stamp (embed.py)
 static const char LuaPath[] = "SD:/lua/?.lua;SD:/lua/?/init.lua";
 static const char LuaDir[] = "SD:/lua/";
 
-// SD:/lua/MANIFEST of another build (CheckBuild): each module's SHA-1 as
-// that build wrote it. A module that still has it is not edited: the
-// built-in one is used instead (SDSearcher).
-struct TManifestEntry
-{
-	char Path[48];		// "midi.lua", "foo/bar.lua"
-	char Hex[41];
-};
-static const unsigned MaxManifest = 256;
-static TManifestEntry s_Manifest[MaxManifest];
-static unsigned s_nManifest = 0;
-static bool s_bOtherBuild = false;	// with a MANIFEST
-static char s_OtherBuild[16];
+// A copy of a built-in module (lua.restore_modules, embed.py --sd) says that it is one by its last
+// line, with the hash (TLuaModule::nHash) of the text before it. Unedited, it is not used:
+// the built-in module is, so that a kernel update never runs the code of the build it came from
+static const char CopyMark[] = "--@ as built: ";	// and 8 hex digits
+static const size_t CopyMarkSize = sizeof CopyMark - 1 + 8 + 1;		// (with its line's end)
 
 // The .lua files in SD:/lua/ and its folders when Lua started (IndexCard):
 // a module that is not among them is not looked for on the card, which
@@ -1062,6 +1055,19 @@ static uint32_t Hash (const char *pData, size_t nSize)
 	return nHash;
 }
 
+// A built-in module; 0: none has that name
+static const TLuaModule *BuiltIn (const char *pName)
+{
+	for (const TLuaModule *pModule = LuaEmbeddedModules; pModule->pName != 0; pModule++)
+	{
+		if (strcmp (pModule->pName, pName) == 0)
+		{
+			return pModule;
+		}
+	}
+	return 0;
+}
+
 // nSize bytes inflated from [pStart, pEnd) into pDest, with FNV-1a nHash
 static bool InflateChecked (char *pDest, size_t nSize, const char *pStart, const char *pEnd,
 			    uintptr_t nHash)
@@ -1076,14 +1082,7 @@ static bool InflateChecked (char *pDest, size_t nSize, const char *pStart, const
 // scripts.Compile is set)
 static bool IsCompiled (lua_State *L, const char *pName)
 {
-	for (const TLuaModule *pModule = LuaEmbeddedModules; pModule->pName != 0; pModule++)
-	{
-		if (strcmp (pModule->pName, pName) == 0)
-		{
-			return true;
-		}
-	}
-	if (strncmp (pName, "tests.", 6) == 0)
+	if (BuiltIn (pName) != 0 || strncmp (pName, "tests.", 6) == 0)
 	{
 		return true;
 	}
@@ -1099,6 +1098,119 @@ static bool IsCompiled (lua_State *L, const char *pName)
 	}
 	lua_settop (L, nTop);
 	return bCompile;
+}
+
+// ---- Copies without a mark, of releases up to lua-1.6. To go with the third release after it (lua-1.9;
+// notes/open.md has what goes with it). SD:/lua/BUILD is the build stamp of the copies on the card. If it is another
+// build's, SD:/lua/MANIFEST has each one's SHA-1 as that build wrote it: a module that still has it is not edited
+static struct
+{
+	char Path[48];		// "midi.lua", "foo/bar.lua"
+	char Hex[41];
+}
+s_Manifest[256];
+static unsigned s_nManifest = 0;
+
+void CLuaEngine::CheckBuild (void)
+{
+	s_nManifest = 0;
+
+	FILE *pFile = fopen ("SD:/lua/BUILD", "r");
+	if (pFile == 0)
+	{
+		return;		// none, or modules of the user's own
+	}
+	char Buffer[16] = "";
+	if (fgets (Buffer, sizeof Buffer, pFile) == 0)
+	{
+		Buffer[0] = '\0';
+	}
+	fclose (pFile);
+	Buffer[strcspn (Buffer, "\r\n")] = '\0';
+	if (strcmp (Buffer, LuaEmbeddedBuild) == 0)
+	{
+		return;
+	}
+
+	LOGWARN ("SD:/lua/ has the modules of another build (%s, this kernel's are %s): the edited ones are used. "
+		 "If they fail, start again from this release's", Buffer, LuaEmbeddedBuild);
+	pFile = fopen ("SD:/lua/MANIFEST", "r");
+	if (pFile == 0)
+	{
+		return;
+	}
+	char Line[128];				// "sha1  path"
+	while (fgets (Line, sizeof Line, pFile) != 0 && s_nManifest < sizeof s_Manifest / sizeof s_Manifest[0])
+	{
+		Line[strcspn (Line, "\r\n")] = '\0';
+		if (strlen (Line) > 42 && strlen (Line + 42) < sizeof s_Manifest[0].Path)
+		{
+			auto &rEntry = s_Manifest[s_nManifest++];
+			memcpy (rEntry.Hex, Line, 40);
+			rEntry.Hex[40] = '\0';
+			strcpy (rEntry.Path, Line + 42);
+		}
+	}
+	fclose (pFile);
+}
+
+static bool IsOldCopy (const char *pPath)
+{
+	for (unsigned i = 0; i < s_nManifest; i++)
+	{
+		char Hex[41];
+		if (strncmp (pPath, LuaDir, sizeof LuaDir - 1) == 0 && strcmp (s_Manifest[i].Path, pPath + sizeof LuaDir - 1) == 0)
+		{
+			return CSHA1::File (pPath, Hex) && strcmp (Hex, s_Manifest[i].Hex) == 0;
+		}
+	}
+	return false;
+}
+// ---- (so far)
+
+enum TCopy { NoCopy, CopyUnedited, CopyEdited };
+
+// Whether a module's text is a copy's; rHash: the one its mark gives
+static TCopy WhatCopy (const char *pText, size_t nSize, uint32_t &rHash)
+{
+	while (nSize > 0 && (pText[nSize - 1] == '\n' || pText[nSize - 1] == '\r'))	// (an editor's)
+	{
+		nSize--;
+	}
+	if (nSize < CopyMarkSize - 1)
+	{
+		return NoCopy;
+	}
+	nSize -= CopyMarkSize - 1;
+	const char *pMark = pText + nSize;
+	if ((nSize != 0 && pMark[-1] != '\n') || memcmp (pMark, CopyMark, sizeof CopyMark - 1) != 0)
+	{
+		return NoCopy;
+	}
+	char Hex[9] = "";
+	memcpy (Hex, pMark + sizeof CopyMark - 1, 8);
+	rHash = strtoul (Hex, 0, 16);
+	return Hash (pText, nSize) == rHash ? CopyUnedited : CopyEdited;
+}
+
+// A file's text pushed; false (nothing pushed): it cannot be read
+static bool PushFile (lua_State *L, const char *pPath)
+{
+	FILE *pFile = fopen (pPath, "r");
+	if (pFile == 0)
+	{
+		return false;
+	}
+	luaL_Buffer Buffer;
+	luaL_buffinit (L, &Buffer);
+	size_t nRead;
+	while ((nRead = fread (luaL_prepbuffer (&Buffer), 1, LUAL_BUFFERSIZE, pFile)) > 0)
+	{
+		luaL_addsize (&Buffer, nRead);
+	}
+	fclose (pFile);
+	luaL_pushresult (&Buffer);
+	return true;
 }
 
 // package.loaders entry: finds a module on the SD card (package.path, empty
@@ -1126,33 +1238,37 @@ int CLuaEngine::SDSearcher (lua_State *L)
 
 	const char *pPath = lua_tostring (L, -2);
 
-	// From another build's release: unedited, it is left for the built-in
-	// one (this build's); edited, it is used
-	if (s_bOtherBuild && strncmp (pPath, LuaDir, sizeof LuaDir - 1) == 0)
+	if (!PushFile (L, pPath))
 	{
-		const char *pRelative = pPath + sizeof LuaDir - 1;
-		for (unsigned i = 0; i < s_nManifest; i++)
+		lua_pushfstring (L, "\n\tcannot read %s", pPath);
+		return 1;
+	}
+	size_t nSize;
+	const char *pText = lua_tolstring (L, -1, &nSize);
+	const TLuaModule *pBuiltIn = BuiltIn (pName);
+	uint32_t nHash = 0;
+	const TCopy Copy = WhatCopy (pText, nSize, nHash);
+	if (pBuiltIn != 0 && (Copy == CopyUnedited || (Copy == NoCopy && IsOldCopy (pPath))))
+	{
+		static bool s_bSaid = false;
+		if (!s_bSaid)				// (there may be 150)
 		{
-			if (strcmp (s_Manifest[i].Path, pRelative) != 0)
-			{
-				continue;
-			}
-			char Hex[41];
-			if (CSHA1::File (pPath, Hex) && strcmp (Hex, s_Manifest[i].Hex) == 0)
-			{
-				LOGNOTE ("%s is build %s's, unedited: the built-in module '%s' is used",
-					 pPath, s_OtherBuild, pName);
-				lua_pushfstring (L, "\n\t%s is another build's, unedited", pPath);
-				return 1;
-			}
-			break;
+			LOGNOTE ("SD:/lua/ has unedited copies of built-in modules, %s first: the built-in ones are used", pPath);
+			s_bSaid = true;
 		}
-		LOGWARN ("%s is edited, or not build %s's: it is used", pPath, s_OtherBuild);
+		lua_pushfstring (L, "\n\t%s is an unedited copy of the built-in one", pPath);
+		return 1;
+	}
+	if (Copy == CopyEdited && pBuiltIn != 0 && nHash != (uint32_t) pBuiltIn->nHash)
+	{
+		LOGWARN ("%s was edited from another build's: if it fails, start again from this one's", pPath);
 	}
 
 	// (text only: LuaJIT does not check bytecode, which a corrupt file
-	// could look like)
-	if (luaL_loadfilex (L, pPath, "t") == 0)
+	// could look like. A first line with # is skipped, as loadfile does)
+	const size_t nSkip = pText[0] == '#' ? strcspn (pText, "\n") : 0;
+	lua_pushfstring (L, "@%s", pPath);
+	if (luaL_loadbufferx (L, pText + nSkip, nSize - nSkip, lua_tostring (L, -1), "t") == 0)
 	{
 		if (!IsCompiled (L, pName))
 		{
@@ -1326,67 +1442,7 @@ bool CLuaEngine::OnCard (lua_State *L, const char *pName)
 	return false;
 }
 
-// SD:/lua/BUILD: the build stamp of the modules on the SD card. If it is
-// another build's, SD:/lua/MANIFEST (lua/embed.py --sd) says which modules
-// are as that build shipped them.
-void CLuaEngine::CheckBuild (void)
-{
-	s_bOtherBuild = false;
-	s_nManifest = 0;
-
-	FILE *pFile = fopen ("SD:/lua/BUILD", "r");
-	if (pFile == 0)
-	{
-		return;		// none, or modules of the user's own
-	}
-
-	char Buffer[16] = "";
-	if (fgets (Buffer, sizeof Buffer, pFile) == 0)
-	{
-		Buffer[0] = '\0';
-	}
-	fclose (pFile);
-	Buffer[strcspn (Buffer, "\r\n")] = '\0';
-
-	if (strcmp (Buffer, LuaEmbeddedBuild) == 0)
-	{
-		return;
-	}
-
-	pFile = fopen ("SD:/lua/MANIFEST", "r");
-	if (pFile == 0)
-	{
-		LOGWARN ("SD:/lua/ has the modules of another build (%s, this kernel's are %s):"
-			 " if they fail, copy this release's lua/ folder", Buffer, LuaEmbeddedBuild);
-		return;
-	}
-
-	// "sha1  path" lines
-	char Line[128];
-	while (fgets (Line, sizeof Line, pFile) != 0 && s_nManifest < MaxManifest)
-	{
-		Line[strcspn (Line, "\r\n")] = '\0';
-		char *pPath = strstr (Line, "  ");
-		if (pPath == 0 || pPath - Line != 40 || strlen (pPath + 2) >= sizeof s_Manifest[0].Path)
-		{
-			continue;
-		}
-		TManifestEntry *pEntry = &s_Manifest[s_nManifest++];
-		memcpy (pEntry->Hex, Line, 40);
-		pEntry->Hex[40] = '\0';
-		strcpy (pEntry->Path, pPath + 2);
-	}
-	fclose (pFile);
-
-	strncpy (s_OtherBuild, Buffer, sizeof s_OtherBuild - 1);
-	s_OtherBuild[sizeof s_OtherBuild - 1] = '\0';
-	s_bOtherBuild = true;
-	LOGWARN ("SD:/lua/ has the modules of another build (%s, this kernel's are %s):"
-		 " the unedited ones are not used (%u in its MANIFEST)",
-		 Buffer, LuaEmbeddedBuild, s_nManifest);
-}
-
-// The built-in modules for lua/main.lua (lua.restore_modules)
+// The built-in modules for lua/main.lua (lua.restore_modules: the source as a copy, marked)
 static unsigned EmbeddedCount (void)
 {
 	unsigned n = 0;
@@ -1410,22 +1466,21 @@ int md_lua_builtin_source (unsigned nIndex, char *pBuffer, unsigned nSize)
 	}
 
 	const TLuaModule *pModule = &LuaEmbeddedModules[nIndex];
-	if (pBuffer == 0 || nSize < pModule->nSize)
+	const unsigned nTotal = pModule->nSize + CopyMarkSize;
+	if (pBuffer == 0 || nSize < nTotal)
 	{
-		return (int) pModule->nSize;
+		return (int) nTotal;
 	}
 
 	if (!InflateChecked (pBuffer, pModule->nSize, pModule->pStart, pModule->pEnd, pModule->nHash))
 	{
 		return -1;
 	}
+	char Mark[CopyMarkSize + 1];
+	snprintf (Mark, sizeof Mark, "%s%08X\n", CopyMark, (unsigned) pModule->nHash);
+	memcpy (pBuffer + pModule->nSize, Mark, CopyMarkSize);
 
-	return (int) pModule->nSize;
-}
-
-const char *md_lua_build (void)
-{
-	return LuaEmbeddedBuild;
+	return (int) nTotal;
 }
 
 // A built-in module's bytecode (lua/embed.py --bytecode), loaded: the
@@ -1466,31 +1521,29 @@ int CLuaEngine::EmbeddedSearcher (lua_State *L)
 {
 	const char *pName = luaL_checkstring (L, 1);
 
-	for (const TLuaModule *pModule = LuaEmbeddedModules; pModule->pName != 0; pModule++)
+	const TLuaModule *pModule = BuiltIn (pName);
+	if (pModule != 0)
 	{
-		if (strcmp (pModule->pName, pName) == 0)
+		if (LoadBytecode (L, pModule))
 		{
-			if (LoadBytecode (L, pModule))
-			{
-				return 1;
-			}
-
-			// The source lives only as long as it is being loaded
-			char *pSource = (char *) lua_newuserdata (L, pModule->nSize + 1);
-			if (!InflateChecked (pSource, pModule->nSize, pModule->pStart, pModule->pEnd,
-					     pModule->nHash))
-			{
-				return luaL_error (L, "built-in module '%s' is corrupt", pName);
-			}
-
-			lua_pushfstring (L, "@lua/%s.lua", pName);
-			if (luaL_loadbuffer (L, pSource, pModule->nSize, lua_tostring (L, -1)) != 0)
-			{
-				return lua_error (L);
-			}
-
-			return 1;	// the chunk (the userdata is collected later)
+			return 1;
 		}
+
+		// The source lives only as long as it is being loaded
+		char *pSource = (char *) lua_newuserdata (L, pModule->nSize + 1);
+		if (!InflateChecked (pSource, pModule->nSize, pModule->pStart, pModule->pEnd,
+				     pModule->nHash))
+		{
+			return luaL_error (L, "built-in module '%s' is corrupt", pName);
+		}
+
+		lua_pushfstring (L, "@lua/%s.lua", pName);
+		if (luaL_loadbuffer (L, pSource, pModule->nSize, lua_tostring (L, -1)) != 0)
+		{
+			return lua_error (L);
+		}
+
+		return 1;	// the chunk (the userdata is collected later)
 	}
 
 	lua_pushfstring (L, "\n\tno built-in module '%s'", pName);
