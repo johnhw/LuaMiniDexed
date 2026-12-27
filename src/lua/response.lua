@@ -10,7 +10,7 @@
 --   "linear"         as it comes (also nil)
 --   "soft"           more at the low end
 --   "hard"           more at the high end
---   "s-curve"        gentle at both ends, steep in the middle
+--   "s-curve"        gentle at both ends, steep in the middle (another than layers.lua's of that name)
 --   (any name added with response.define)
 --   { { x, y }, ..., interp = "linear" }
 --                    through the points (x ascending, 0-127; y 0-127):

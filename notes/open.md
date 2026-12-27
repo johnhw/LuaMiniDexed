@@ -12,7 +12,7 @@ mechanisms written again in each module, and the price of the checks. **No featu
 |---|---|---|
 | 1 | tests on this computer ([`tests/hostkernel`](../tests/hostkernel/README.md)), hashes only where data is frozen, one generator ([`tools/generate.lua`](../tools/generate.lua)) | done |
 | 2 | the DX7's engine our own code: done. Circle 51.1.1, its diffs worked on as a branch, `diskio.cpp` our own | under way |
-| 3 | one form for each fact in the synth's Lua: a TG's settings in one table, a setting and its moved value apart, every target a row, a TG's sound one value, a file's table built once; then the cores' parameters | under way |
+| 3 | one form for each fact in the synth's Lua: a TG's settings in one table, a setting and its moved value apart, every target a row, a TG's sound one value, a file's table built once: done, and to be timed on the Pi (a note's way: [`notelag.lua`](../tests/hw/notelag.lua); 32 TGs with a route to a DX7 operator's level each: `modmatrix.run`; a capture and a save of 32 TGs). Then the cores' parameters | under way |
 | 4 | settings: one ordered list of layers, cross-checks as fields of the rows, the shipped file's defaults as comments, a script's settings as rows | under way |
 | 5 | a menu item described once for both screens; undo noted by one function; one door for all controls | under way |
 | 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | not begun |
