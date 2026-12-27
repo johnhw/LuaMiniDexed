@@ -924,7 +924,7 @@ says how to get about them; what each has:
 | **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
 | **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
 | **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
-| **Record** | only if `record.mode` was not `"off"` at the start: Rec/Stop, File, Save ([Recording](#recording)) |
+| **Record** | only if `record.mode` was not `"off"` at the start: Rec/Stop, File, Save, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
 
 | In a TG's menu | |
 |---|---|
@@ -1409,10 +1409,12 @@ tuning.offset = 0                                -- cents, every TG (a MIDI Syst
 ### Recording
 
 MiniDexed can record its output: the whole mix, after the effects, as it plays. The
-recording is kept in memory, and written to a WAV file when it stops.
+recording is kept in memory, and written to a WAV file when it stops; or, if you choose so, it
+is written [while you play](#recording-in-the-background).
 
 ```lua
 record.mode = "once"          -- off (the default), once or loop
+record.save = "stop"          -- stop: the sound is muted while a file is written; background: play on
 record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
 record.source = "mix"         -- mix: the output; dry: the TGs before the effects
@@ -1433,11 +1435,12 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
   saves are consecutive pieces of the performance, with no overlap. If a save is stopped or
   fails, the loop waits, stopped, with what it holds: save it again, or start (which records
   over it).
-- **While a save runs** nothing is heard and notes are not played: the MIDI LED
+- **While a save runs** (with `record.save = "stop"`) nothing is heard and notes are not played: the MIDI LED
   (`midi_led.pin`), if there is one, stays lit until it is done.
 - **Changing a setting:** all of these can be changed while MiniDexed runs. A new `source`,
   `midi` or `patch` applies from the next start. A new `mode`, `seconds` or `reserve_mb` empties
-  the recorder, but if a save is running it waits until what is held is saved.
+  the recorder, but if a save is running it waits until what is held is saved. A new `save` holds from the
+  next recording: what is recorded now is still saved the old way.
 - **The files** are `0001.wav`, `0002.wav`, ... in a folder chosen by
   `record.naming`:
   - `auto`: `recordings/`, then the Pi's name, then the session's:
@@ -1525,6 +1528,29 @@ while it is plugged in, else to the card. Don't pull it out while a file is bein
 it (the save fails, and the recording is kept to save again). A drive that stops answering is
 given up after 5 seconds or so, and used again once it is taken out and put back. Scripts can read and write
 it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.
+
+#### Recording in the background
+
+With `record.save = "background"` (or Saving in the Record menu) nothing is muted, and nothing waits for a file. It is
+new, and off until you ask for it.
+
+- **once:** the file is begun at the start and written as you play, so a recording is as long as the card has room:
+  `record.seconds` is not used, nor is `save_on_stop`: a stop ends the file, and it is complete a moment later. A
+  start in the middle of a recording ends that file and goes on in the next, without a gap.
+- **loop:** a save writes the last `record.seconds` while the recording goes on. The next save begins where the last one
+  ended, so that nothing is lost between them.
+- A MIDI panic does not touch the recording. The MIDI file and the patch are written after the sound, in the moments that
+  follow.
+- **If the power goes,** the file has all but the last ten seconds at most. MiniDexed puts it right at its next start (or when the
+  drive is plugged in again), and Problems says how much there is. Until then it may look longer than it is; what it says of
+  its own length is right.
+- **If the card is full,** the recording ends there, complete, with a little room left for its MIDI file. A file of
+  4 GB (3 hours of stereo) is as long as a WAV file can be: the next one goes on with the next sample.
+- **If the card is too slow,** 16 MB of memory bridge its pauses: 43 seconds in stereo. If that is not enough, the file ends, another
+  begins, and Problems says so; after three of those the recording ends. **If it fails, or the drive is pulled out,** the recording ends,
+  and Problems says what the file has. Pulling a drive out in the middle can hold the notes for a few seconds.
+- **It needs** a Pi with more than one core (on a Pi 1 or Zero, `"stop"` is used). With the [card in RAM](#the-card-in-ram) it needs a
+  USB drive, and a start without one is refused.
 
 ### Safety
 

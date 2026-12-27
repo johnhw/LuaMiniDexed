@@ -2,19 +2,19 @@
 
 > **Read it** before you change recording, the save of a recording, the MIDI file beside it, or USB drives.
 > **State:** built, and measured on a Pi 4.
-> **In short:** core 1 copies the output to RAM and does nothing else; the save is the main loop's, a slice at a time, with the sound muted. Large files go straight to the clusters, a run at a time: ten times as fast on a card with small ones.
+> **In short:** core 1 copies the output to RAM and does nothing else; the save is the main loop's, a slice at a time, with the sound muted; or a task's, while one plays (`record.save`, [`background-saving.md`](background-saving.md)). Large files go straight to the clusters, a run at a time: ten times as fast on a card with small ones.
 > A save that fails or is stopped keeps the take; a reset loses it.
 
 The output is recorded to RAM as it is played, and written to the card or a USB drive when
 the recording stops, with the sound muted meanwhile. The user's side is in
 [`docs/configuring.md`](../docs/configuring.md#recording) and [`docs/using_lua.md`](../docs/using_lua.md#recording) (Recording). This is the design and what was
-measured. Whether it could be saved while it plays, with no mute: [`background-saving.md`](background-saving.md) (yes; not built).
+measured, with `record.save = "stop"`. The other way, written while it is played: [`background-saving.md`](background-saving.md).
 
 ## Rules
 
 - **Nothing new on the sound cores** beyond a copy of a buffer.
-- **One recording at a time**, and no saving while recording: a save stops it first.
-- **A save mutes the sound**, and is not for playing during.
+- **One recording at a time**, and no saving while recording: a save stops it first. (Not in the background.)
+- **A save mutes the sound**, and is not for playing during. (Not in the background.)
 - **A reset loses the recording.** It is meant to bring the instrument back as fast as it can.
 - **An aborted or failed save keeps the take** in RAM, to be saved again.
 - Every Pi may record. The memory to spare limits the length.
@@ -28,6 +28,7 @@ measured. Whether it could be saved while it plays, with no mute: [`background-s
 | `audio/wavsave.{h,cpp}` | the WAV's header and samples, a step at a time |
 | `support/bulkfile.{h,cpp}`, [`runwriter.h`](../src/support/runwriter.h) | large files written a run of clusters at a time |
 | `core/recording.{h,cpp}` | owns them; `CMiniDexed::RecordSlice` runs a save |
+| [`core/takewriter`](../src/core/takewriter.h), [`support/growfile`](../src/support/growfile.h), [`lua/rectake.lua`](../src/lua/rectake.lua) | the same in the background |
 | [`lua/record.lua`](../src/lua/record.lua), [`recmidi.lua`](../src/lua/recmidi.lua), [`smfplay.lua`](../src/lua/smfplay.lua), [`storage.lua`](../src/lua/storage.lua) | the API and names; the MIDI file; playing one; USB drives |
 
 ## The recorder

@@ -77,7 +77,7 @@ python3 -I - <<'PY' || STATUS=1
 import re
 from pathlib import Path
 
-NotYet = {"background-saving"}	# (being written: take a name out as its note gets one)
+NotYet = set()	# (being written: take a name out as its note gets one)
 bad = 0
 for f in sorted(Path("notes").glob("*.md")):
 	if f.stem == "README" or f.stem in NotYet:
