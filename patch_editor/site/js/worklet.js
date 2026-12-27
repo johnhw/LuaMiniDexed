@@ -13,13 +13,21 @@
 // to sleep is told to the page ({ idle: how many messages with calls have
 // come }), which may then suspend the AudioContext (audio.js), unless it has
 // sent another since. An engine that does not start is told as { error }.
+// What takes long to have ready (a synth's wave: prepare.js) is made a little in each quantum, and how far it is
+// is told as { prepared: [TG, state] }; the engine does not sleep meanwhile.
+// If its work takes so much of the time that it is about to come too late, or does, it says { late: true }, and
+// { late: false } once that is past.
 
 import createEngine from '../engine.mjs';
 import { caller } from './enginecall.js';
+import { createPrepare } from './prepare.js';
 import { createTimeline } from './timeline.js';
 
 const Quiet = 1e-5;			// a sample this small is silence (-100 dB)
 const QuietSeconds = 1;			// silence this long, then asleep
+const PrepareMs = 0.7;			// of a quantum's 2.7
+const Window = 0.5;			// s: the time that the work takes is told over this long, once it is
+const Much = 0.85, Fine = 0.6;		// more than this part of it: too much for the browser; until it is less than that
 
 class Engine extends AudioWorkletProcessor {
 	constructor() {
@@ -30,6 +38,10 @@ class Engine extends AudioWorkletProcessor {
 		this.quiet = 0;			// quanta of silence in a row
 		this.asleep = false;
 		this.heard = 0;			// messages with calls
+		this.now = globalThis.performance ? () => performance.now() : () => Date.now();	// (some browsers have only this one here:
+							// to a ms, but right in the mean)
+		this.spent = this.quanta = 0;	// of the window now: ms of work, and its quanta
+		this.late = false;
 		this.port.onmessage = ({ data }) => {
 			if (data.calls) { this.heard++; this.wake(); }
 			if (data.wasm) this.start(data.wasm, data.tgs);
@@ -53,7 +65,9 @@ class Engine extends AudioWorkletProcessor {
 			this.port.postMessage({ error: 'the engine did not start' });
 			return;
 		}
-		this.call = caller(M);
+		this.prepare = createPrepare(caller(M), { tell: (t, state) => this.port.postMessage({ prepared: [t, state] }),
+			now: this.now });
+		this.call = this.prepare.call;
 		this.tgs = tgs;
 		this.M = M;
 		for (const calls of this.waiting) this.run(calls);
@@ -72,13 +86,23 @@ class Engine extends AudioWorkletProcessor {
 		this.asleep = false;
 	}
 	process(inputs, outputs) {
-		const out = outputs[0];
+		const from = this.now(), going = this.work(outputs[0]);
+		this.spent += this.now() - from;
+		if (++this.quanta * outputs[0][0]?.length >= Window * sampleRate) {
+			const part = this.spent / (1000 * Window);
+			this.spent = this.quanta = 0;
+			if (this.late ? part < Fine : part > Much) this.port.postMessage({ late: this.late = !this.late });
+		}
+		return going;
+	}
+	work(out) {
 		if (!this.M || out.length < 2) return true;
 		if (this.asleep) {
 			if (!this.timeline.length) return true;	// (the outputs are silence)
 			this.wake();
 		}
 		this.timeline.due(currentTime + out[0].length / sampleRate);
+		this.prepare.tick(PrepareMs);
 		const p = this.M._ed_render() >> 2, H = this.M.HEAPF32;
 		const L = out[0], R = out[1];
 		let peak = 0;
@@ -88,7 +112,7 @@ class Engine extends AudioWorkletProcessor {
 			R[i] = r;
 			peak = Math.max(peak, Math.abs(l), Math.abs(r));
 		}
-		if (peak >= Quiet || this.timeline.length) this.quiet = 0;
+		if (peak >= Quiet || this.timeline.length || this.prepare.busy) this.quiet = 0;
 		else if (++this.quiet * L.length >= QuietSeconds * sampleRate) {
 			if (this.voices().every(n => n === 0)) {
 				this.asleep = true;

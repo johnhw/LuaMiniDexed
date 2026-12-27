@@ -198,3 +198,20 @@ test('audio: off stays off; a MIDI file playing keeps it awake; wake() before a 
 		assert.equal(a.context.state, 'running', 'wake() resumes it');
 	} finally { mock.timers.reset(); }
 });
+
+test('worklet: more than can be played in time is said, once, and that it is past', async () => {
+	const k = await worklet();
+	let clock = 0, takes = 2.5;		// (ms of each quantum's 2.67)
+	k.w.now = () => clock;
+	const work = k.w.work.bind(k.w);
+	k.w.work = out => { clock += takes; return work(out); };
+	const late = () => k.w.port.posted.filter(m => m.late !== undefined).map(m => m.late);
+	k.run(quantaPerSecond);
+	assert.deepEqual(late(), [true]);
+	takes = 2;
+	k.run(quantaPerSecond);
+	assert.deepEqual(late(), [true], 'not to and fro');
+	takes = 0.5;
+	k.run(2 * quantaPerSecond);
+	assert.deepEqual(late(), [true, false]);
+});

@@ -7,6 +7,7 @@
 // This file is part of MiniDexed (GPL v3 or later).
 //
 #include "diskio.h"
+#include "ramcard.h"
 #include <fatfs/ff.h>
 #include <fatfs/diskio.h>
 #include <circle/device.h>
@@ -47,6 +48,11 @@ void DiskProtect (unsigned nDrive, bool bOn)
 	{
 		s_Volume[nDrive].bProtected = bOn;
 	}
+}
+
+bool DiskProtected (unsigned nDrive)
+{
+	return nDrive < FF_VOLUMES && s_Volume[nDrive].bProtected;
 }
 
 bool DiskCardBusy (void)
@@ -108,6 +114,14 @@ static void CacheStore (BYTE nDrive, LBA_t nSector, const BYTE *pData)
 
 // ---- A transfer, word aligned
 
+// The most bytes that the SD card's driver takes at once (0: any). A Pi 3's and Zero 2's (USE_SDHOST, tools/build.sh) refuses
+// more (max_req_size, sdhost.cpp), and a recording is written 2 MB at a time (recording.h)
+#if RASPPI == 3
+static const size_t CardMost = 512 * 1024;
+#else
+static const size_t CardMost = 0;
+#endif
+
 static bool Transfer (BYTE nDrive, bool bWrite, void *pData, LBA_t nSector, UINT nCount)
 {
 	CDevice *pDevice = s_Volume[nDrive].pDevice;
@@ -118,9 +132,20 @@ static bool Transfer (BYTE nDrive, bool bWrite, void *pData, LBA_t nSector, UINT
 	const size_t nSize = nCount * SectorSize;
 	const bool bCard = nDrive == CardDrive;
 
-	pDevice->Seek ((u64) nSector * SectorSize);
 	if (bCard) s_nInCard = s_nInCard + 1;
-	const bool bOK = (bWrite ? pDevice->Write (pData, nSize) : pDevice->Read (pData, nSize)) >= 0;
+	bool bOK = true;
+	for (size_t nAt = 0; bOK && nAt < nSize;)
+	{
+		size_t n = nSize - nAt;
+		if (bCard && CardMost != 0 && n > CardMost)
+		{
+			n = CardMost;
+		}
+		u8 *p = (u8 *) pData + nAt;
+		pDevice->Seek ((u64) nSector * SectorSize + nAt);	// (a transfer does not move it)
+		bOK = (bWrite ? pDevice->Write (p, n) : pDevice->Read (p, n)) >= 0;
+		nAt += n;
+	}
 	if (bCard) s_nInCard = s_nInCard - 1;
 
 	if (!bOK && bCard)
@@ -128,6 +153,11 @@ static bool Transfer (BYTE nDrive, bool bWrite, void *pData, LBA_t nSector, UINT
 		s_bCardFailed = true;
 	}
 	return bOK;
+}
+
+bool DiskCard (bool bWrite, void *pData, unsigned nSector, unsigned nCount)
+{
+	return Transfer (CardDrive, bWrite, pData, nSector, nCount);
 }
 
 // The caller's buffer if it is word aligned, else the volume's
@@ -214,6 +244,10 @@ static bool CardChanged (void)
 
 DSTATUS disk_status (BYTE nDrive)
 {
+	if (nDrive == CardDrive && CRAMCard::IsOn ())
+	{
+		return 0;
+	}
 	if (nDrive >= FF_VOLUMES || s_Volume[nDrive].pDevice == 0 || (nDrive == CardDrive && CardChanged ()))
 	{
 		return STA_NOINIT;
@@ -240,11 +274,17 @@ DSTATUS disk_initialize (BYTE nDrive)
 		return STA_NOINIT;
 	}
 
+	if (nDrive == CardDrive && CRAMCard::IsOn ())
+	{
+		return 0;
+	}
+
 	TVolume &Volume = s_Volume[nDrive];
 	CacheForget (nDrive);		// (another card, perhaps)
 	Volume.bNoAhead = false;
 	if (nDrive == CardDrive)
 	{
+		CRAMCard::GiveUp ();
 		s_bCardFailed = false;
 	}
 	Volume.pDevice = FindDevice (nDrive);
@@ -261,6 +301,14 @@ DRESULT disk_read (BYTE nDrive, BYTE *pData, LBA_t nSector, UINT nCount)
 	if (nDrive >= FF_VOLUMES)
 	{
 		return RES_PARERR;
+	}
+	if (nDrive == CardDrive && CRAMCard::GetState () != CRAMCard::Off)
+	{
+		const int nHere = CRAMCard::Read (pData, nSector, nCount);
+		if (nHere != 0)
+		{
+			return nHere > 0 ? RES_OK : RES_ERROR;
+		}
 	}
 	TVolume &Volume = s_Volume[nDrive];
 	if (Volume.pDevice == 0)
@@ -294,6 +342,10 @@ DRESULT disk_write (BYTE nDrive, const BYTE *pData, LBA_t nSector, UINT nCount)
 	{
 		return RES_PARERR;
 	}
+	if (nDrive == CardDrive && CRAMCard::IsOn ())
+	{
+		return CRAMCard::Write (pData, nSector, nCount) ? RES_OK : RES_ERROR;
+	}
 	TVolume &Volume = s_Volume[nDrive];
 	if (Volume.bProtected)
 	{
@@ -310,6 +362,10 @@ DRESULT disk_write (BYTE nDrive, const BYTE *pData, LBA_t nSector, UINT nCount)
 		memcpy (pBuffer, pData, nCount * SectorSize);
 	}
 	const bool bOK = Transfer (nDrive, true, pBuffer, nSector, nCount);
+	if (nDrive == CardDrive && CRAMCard::GetState () == CRAMCard::Loading)
+	{
+		CRAMCard::Written (pData, nSector, nCount, bOK);
+	}
 
 	// The sectors cached: as written, or forgotten (as they are is not known)
 	for (UINT n = 0; n < nCount; n++)
@@ -332,6 +388,16 @@ DRESULT disk_ioctl (BYTE nDrive, BYTE nCommand, void *pData)
 	if (nCommand == GET_SECTOR_SIZE)
 	{
 		*(WORD *) pData = SectorSize;
+		return RES_OK;
+	}
+	if (nDrive == CardDrive && CRAMCard::GetState () != CRAMCard::Off && nCommand == CTRL_TRIM)
+	{
+		const LBA_t *pRange = (const LBA_t *) pData;
+		CRAMCard::Trim (pRange[0], pRange[1]);
+		return RES_OK;
+	}
+	if (nDrive == CardDrive && CRAMCard::IsOn () && nCommand == CTRL_SYNC)
+	{
 		return RES_OK;
 	}
 	if (nDrive >= FF_VOLUMES || (nCommand != GET_SECTOR_COUNT && nCommand != CTRL_SYNC))

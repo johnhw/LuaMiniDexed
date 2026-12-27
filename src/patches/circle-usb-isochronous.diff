@@ -1,0 +1,380 @@
+circle-usb-isochronous: a request of several isochronous packets ends when its last one does (xHCI)
+
+The event's place in the ring is handed on, so that a packet that fails in the middle of a request does not end it, and a
+request whose last packet had no event ends with the next one's. `CXHCIEndpoint::CancelAll` takes back what is pending. As the
+xHCI specification has it for these endpoints: TD size 0 (it was the number of packets after it), and no error count (CErr 0).
+A request of more packets than half the ring holds is refused.
+
+Why: sound to a USB audio interface goes as eight packets a request. With an error in the middle, its buffer was filled again
+while the controller still read it, and each later event was taken for the wrong request's.
+
+Checked by: the host test `xhci`, on a controller made up from the specification. On no hardware yet.
+
+diff --git a/include/circle/usb/xhciendpoint.h b/include/circle/usb/xhciendpoint.h
+index 4478a59ffc..49cb787818 100644
+--- a/include/circle/usb/xhciendpoint.h
++++ b/include/circle/usb/xhciendpoint.h
+@@ -48,7 +48,7 @@ public:
+ 	boolean Transfer (CUSBRequest *pURB, unsigned nTimeoutMs);
+ 	boolean TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs);
+ 
+-	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength);
++	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, TXHCITRB *pTRB);
+ 
+ 	boolean ResetFromHalted (void);
+ 
+@@ -63,6 +63,10 @@ public:
+ 	boolean Recover (void);
+ 	boolean IsInTransfer (void) const	{ return m_bInTransfer; }
+ 
++	// MiniDexed: the asynchronous requests pending are taken back from the
++	// controller, and each completed with status 0. From a task
++	void CancelAll (void);
++
+ #ifndef NDEBUG
+ 	void DumpStatus (void);
+ #endif
+@@ -70,6 +74,10 @@ public:
+ private:
+ 	void Cancel (CUSBRequest *pURB);	// MiniDexed: one that timed out
+ 
++	// MiniDexed: the first request taken off the list, or 0
++	CUSBRequest *Shift (void);
++	void IsochronousEvent (u8 uchCompletionCode, u32 nTransferLength, TXHCITRB *pTRB);
++
+ 	static void CompletionRoutine (CUSBRequest *pURB, void *pParam, void *pContext);
+ 
+ 	// Cycle bit and Interrupter Target are set automatically
+@@ -102,6 +110,11 @@ private:
+ 	CUSBRequest	*m_pURB[2];
+ 	volatile boolean m_bTransferCompleted;
+ 
++	// MiniDexed: isochronous: where each request's packets begin in the ring, and
++	// whether one of the first request's failed
++	TXHCITRB	*m_pFirstTRB[2];
++	boolean		 m_bPacketFailed;
++
+ 	// MiniDexed: halted by an error (set in the interrupt): a request is put on
+ 	// the ring, from m_pResumeTRB, but not started before Recover
+ 	volatile boolean m_bHalted;
+diff --git a/include/circle/usb/xhcislotmanager.h b/include/circle/usb/xhcislotmanager.h
+index e769f6cf30..d7097194fe 100644
+--- a/include/circle/usb/xhcislotmanager.h
++++ b/include/circle/usb/xhcislotmanager.h
+@@ -52,7 +52,7 @@ public:
+ 
+ private:
+ 	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength,
+-			    u8 uchSlotID, u8 uchEndpointID);
++			    u8 uchSlotID, u8 uchEndpointID, TXHCITRB *pTRB);
+ 	friend class CXHCIEventManager;
+ 
+ private:
+diff --git a/include/circle/usb/xhciusbdevice.h b/include/circle/usb/xhciusbdevice.h
+index 1bb8e3130d..90f934efc9 100644
+--- a/include/circle/usb/xhciusbdevice.h
++++ b/include/circle/usb/xhciusbdevice.h
+@@ -53,7 +53,8 @@ public:
+ 		return m_pEndpoint[0] != 0 && m_pEndpoint[0]->IsInTransfer ();
+ 	}
+ 
+-	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID);
++	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID,
++			    TXHCITRB *pTRB);
+ 
+ #ifndef NDEBUG
+ 	void DumpStatus (void);
+diff --git a/lib/usb/xhciendpoint.cpp b/lib/usb/xhciendpoint.cpp
+index 70d76342b9..fdec80bacb 100644
+--- a/lib/usb/xhciendpoint.cpp
++++ b/lib/usb/xhciendpoint.cpp
+@@ -45,6 +45,8 @@ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, CXHCIDevice *pXHCIDevice)
+ 	m_uchEndpointType (XHCI_EP_CONTEXT_EP_TYPE_CONTROL),
+ 	m_pURB {0, 0},
+ 	m_bTransferCompleted (TRUE),
++	m_pFirstTRB {0, 0},
++	m_bPacketFailed (FALSE),
+ 	m_bHalted (FALSE),
+ 	m_bInTransfer (FALSE),
+ 	m_bGivenUp (FALSE),
+@@ -78,6 +80,8 @@ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, const TUSBEndpointDescrip
+ 	m_uchEndpointType (0),
+ 	m_pURB {0, 0},
+ 	m_bTransferCompleted (TRUE),
++	m_pFirstTRB {0, 0},
++	m_bPacketFailed (FALSE),
+ 	m_bHalted (FALSE),
+ 	m_bInTransfer (FALSE),
+ 	m_bGivenUp (FALSE),
+@@ -331,6 +335,45 @@ void CXHCIEndpoint::Cancel (CUSBRequest *pURB)
+ 	ResetFromHalted ();		// (the ring goes on after it; if it was halted, reset)
+ }
+ 
++void CXHCIEndpoint::CancelAll (void)
++{
++	if (!m_bValid)
++	{
++		return;
++	}
++
++	m_pXHCIDevice->GetCommandManager ()->StopEndpoint (m_pDevice->GetSlotID (),
++							   m_uchEndpointID);
++
++	CUSBRequest *pURB[2];
++	pURB[0] = Shift ();
++	pURB[1] = Shift ();
++
++	ResetFromHalted ();
++	m_bPacketFailed = FALSE;
++
++	for (unsigned i = 0; i < 2; i++)
++	{
++		if (pURB[i] != 0)
++		{
++			pURB[i]->SetStatus (0);
++			pURB[i]->CallCompletionRoutine ();
++		}
++	}
++}
++
++CUSBRequest *CXHCIEndpoint::Shift (void)
++{
++	m_SpinLock.Acquire ();
++	CUSBRequest *pURB = m_pURB[0];
++	m_pURB[0] = m_pURB[1];
++	m_pURB[1] = 0;
++	m_pFirstTRB[0] = m_pFirstTRB[1];
++	m_SpinLock.Release ();
++
++	return pURB;
++}
++
+ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+ {
+ 	assert (pURB != 0);
+@@ -344,10 +387,18 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+ 	void *pBuffer = pURB->GetBuffer ();
+ 	u32 nBufLen = pURB->GetBufLen ();
+ 
++	// MiniDexed: two requests must fit in the ring
++	if (   (m_uchEndpointType & 3) == 1
++	    && pURB->GetNumIsoPackets () > (XHCI_CONFIG_TRANSFER_RING_SIZE - 2) / 2)
++	{
++		return FALSE;
++	}
++
+ 	m_SpinLock.Acquire ();
+ 	if (m_pURB[0] == 0)
+ 	{
+ 		m_pURB[0] = pURB;
++		m_pFirstTRB[0] = m_pTransferRing->GetEnqueueTRB ();	// MiniDexed
+ 	}
+ 	else
+ 	{
+@@ -359,6 +410,7 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+ 		}
+ 
+ 		m_pURB[1] = pURB;
++		m_pFirstTRB[1] = m_pTransferRing->GetEnqueueTRB ();
+ 	}
+ 	m_SpinLock.Release ();
+ 
+@@ -462,11 +514,13 @@ boolean CXHCIEndpoint::TransferAsync (CUSBRequest *pURB, unsigned nTimeoutMs)
+ 		{
+ 			u16 usPacketSize = pURB->GetIsoPacketSize (i);
+ 
++			// MiniDexed: each packet is a transfer descriptor of its own, so none
++			// has more to come (TD size 0; it was the number of packets after it)
+ 			if (!EnqueueTRB (  XHCI_TRB_TYPE_ISOCH << XHCI_TRB_CONTROL_TRB_TYPE__SHIFT
+ 					 | (i == nPackets-1 ? XHCI_TRANSFER_TRB_CONTROL_IOC : 0)
+ 					 | XHCI_TRANSFER_TRB_CONTROL_SIA,
+ 					   usPacketSize
+-					 | (nPackets-i-1) << XHCI_TRANSFER_TRB_STATUS_TD_SIZE__SHIFT,
++					 | 0 << XHCI_TRANSFER_TRB_STATUS_TD_SIZE__SHIFT,
+ 					 XHCI_TO_DMA_LO (pBuffer),
+ 					 XHCI_TO_DMA_HI (pBuffer)))
+ 			{
+@@ -505,7 +559,7 @@ EnqueueError:
+ 	return FALSE;
+ }
+ 
+-void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
++void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength, TXHCITRB *pTRB)
+ {
+ #ifdef XHCI_DEBUG2
+ 	CLogger::Get ()->Write (From, LogDebug,
+@@ -516,6 +570,13 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
+ 
+ 	DataMemBarrier ();
+ 
++	if ((m_uchEndpointType & 3) == 1)		// MiniDexed
++	{
++		IsochronousEvent (uchCompletionCode, nTransferLength, pTRB);
++
++		return;
++	}
++
+ 	CUSBRequest *pURB = m_pURB[0];
+ 	if (!pURB)
+ 	{
+@@ -544,13 +605,7 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
+ 			pURB->Received (pURB->GetResultLength ());
+ 		}
+ 	}
+-	else if (   uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_UNDERRUN
+-		 || uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_OVERRUN)
+-	{
+-		// these events are not URB related, so just ignore them
+-		return;
+-	}
+-	else if (pURB->GetEndpoint ()->GetType () != EndpointTypeIsochronous)
++	else
+ 	{
+ 		// MiniDexed: what the error was, and that it halted the endpoint
+ 		switch (uchCompletionCode)
+@@ -605,6 +660,79 @@ void CXHCIEndpoint::TransferEvent (u8 uchCompletionCode, u32 nTransferLength)
+ 	pURB->CallCompletionRoutine ();
+ }
+ 
++// MiniDexed. A packet that fails has an event of its own, also in the middle of a
++// request; one that the controller had no time for may have none (4.10.3.2). So the
++// event's place in the ring says how far it is, and a request before that is over
++void CXHCIEndpoint::IsochronousEvent (u8 uchCompletionCode, u32 nTransferLength, TXHCITRB *pTRB)
++{
++	if (   uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_UNDERRUN
++	    || uchCompletionCode == XHCI_TRB_COMPLETION_CODE_RING_OVERRUN)
++	{
++		return;					// (no packet's)
++	}
++
++	// (the last place in the ring is the link's)
++	const unsigned nCount = m_pTransferRing->GetTRBCount () - 1;
++	const TXHCITRB *pRing = m_pTransferRing->GetFirstTRB ();
++	if (   pTRB < pRing
++	    || pTRB >= pRing + nCount)
++	{
++		return;
++	}
++
++	unsigned i, nPacket = 0;
++	for (i = 0; i < 2; i++)
++	{
++		if (m_pURB[i] != 0)
++		{
++			nPacket = (unsigned) (pTRB - m_pFirstTRB[i] + nCount) % nCount;
++			if (nPacket < m_pURB[i]->GetNumIsoPackets ())
++			{
++				break;
++			}
++		}
++	}
++	if (i == 2)
++	{
++		return;					// (of one that was taken back)
++	}
++
++	if (i == 1)
++	{
++		CUSBRequest *pMissed = Shift ();
++		m_bPacketFailed = FALSE;
++
++		pMissed->SetStatus (0);
++		pMissed->CallCompletionRoutine ();
++	}
++
++	if (   !XHCI_TRB_SUCCESS (uchCompletionCode)
++	    && uchCompletionCode != XHCI_TRB_COMPLETION_CODE_SHORT_PACKET)
++	{
++		m_bPacketFailed = TRUE;
++	}
++
++	if (nPacket != m_pURB[0]->GetNumIsoPackets () - 1)
++	{
++		return;
++	}
++
++	CUSBRequest *pURB = Shift ();
++	const boolean bOK = !m_bPacketFailed;
++	m_bPacketFailed = FALSE;
++
++	if (bOK)
++	{
++		const u32 nBufLen = pURB->GetBufLen ();
++		CleanAndInvalidateDataCacheRange ((uintptr) pURB->GetBuffer (), nBufLen);
++
++		pURB->SetResultLen (nTransferLength <= nBufLen ? nBufLen - nTransferLength : 0);
++	}
++	pURB->SetStatus (bOK ? 1 : 0);
++
++	pURB->CallCompletionRoutine ();
++}
++
+ boolean CXHCIEndpoint::ResetFromHalted (void)
+ {
+ 	assert (m_pXHCIDevice);
+@@ -852,7 +980,7 @@ TXHCIInputContext *CXHCIEndpoint::GetInputContextConfigureEndpoint (void)
+ 	pEPContext->MaxPacketSize = m_usMaxPacketSize;
+ 	pEPContext->MaxBurstSize = 0;		// TODO
+ 	pEPContext->MaxPStreams = 0;
+-	pEPContext->CErr = 3;
++	pEPContext->CErr = (m_uchEndpointType & 3) == 1 ? 0 : 3;	// MiniDexed: 0 if isochronous (6.2.3)
+ 
+ 	switch (m_uchEndpointType)
+ 	{
+diff --git a/lib/usb/xhcieventmanager.cpp b/lib/usb/xhcieventmanager.cpp
+index 166eca889d..11aa64709a 100644
+--- a/lib/usb/xhcieventmanager.cpp
++++ b/lib/usb/xhcieventmanager.cpp
+@@ -99,7 +99,8 @@ TXHCITRB *CXHCIEventManager::HandleEvents (void)
+ 			pEventTRB->Status & XHCI_TRANSFER_EVENT_TRB_STATUS_TRB_TRANSFER_LENGTH__MASK,
+ 			pEventTRB->Control >> XHCI_CMD_COMPLETION_EVENT_TRB_CONTROL_SLOTID__SHIFT,
+ 			   (pEventTRB->Control & XHCI_TRANSFER_EVENT_TRB_CONTROL_ENDPOINTID__MASK)
+-			>> XHCI_TRANSFER_EVENT_TRB_CONTROL_ENDPOINTID__SHIFT);
++			>> XHCI_TRANSFER_EVENT_TRB_CONTROL_ENDPOINTID__SHIFT,
++			(TXHCITRB *) XHCI_FROM_DMA (pEventTRB->Parameter));	// (MiniDexed)
+ 		break;
+ 
+ 	case XHCI_TRB_TYPE_EVENT_CMD_COMPLETION:
+diff --git a/lib/usb/xhcislotmanager.cpp b/lib/usb/xhcislotmanager.cpp
+index 7906d2bf74..846688b80a 100644
+--- a/lib/usb/xhcislotmanager.cpp
++++ b/lib/usb/xhcislotmanager.cpp
+@@ -110,7 +110,7 @@ void CXHCISlotManager::AssignScratchpadBufferArray (u64 *pScratchpadBufferArray)
+ }
+ 
+ void CXHCISlotManager::TransferEvent (u8 uchCompletionCode, u32 nTransferLength,
+-				      u8 uchSlotID, u8 uchEndpointID)
++				      u8 uchSlotID, u8 uchEndpointID, TXHCITRB *pTRB)
+ {
+ 	assert (XHCI_IS_SLOTID (uchSlotID));
+ 	if (m_pUSBDevice[uchSlotID-1] == 0)
+@@ -118,7 +118,8 @@ void CXHCISlotManager::TransferEvent (u8 uchCompletionCode, u32 nTransferLength,
+ 		return;
+ 	}
+ 
+-	m_pUSBDevice[uchSlotID-1]->TransferEvent (uchCompletionCode, nTransferLength, uchEndpointID);
++	m_pUSBDevice[uchSlotID-1]->TransferEvent (uchCompletionCode, nTransferLength, uchEndpointID,
++						   pTRB);
+ }
+ 
+ #ifndef NDEBUG
+diff --git a/lib/usb/xhciusbdevice.cpp b/lib/usb/xhciusbdevice.cpp
+index f77c9cf16f..09a29f4488 100644
+--- a/lib/usb/xhciusbdevice.cpp
++++ b/lib/usb/xhciusbdevice.cpp
+@@ -209,12 +209,13 @@ boolean CXHCIUSBDevice::RecoverEndpoints (void)
+ 	return bResult;
+ }
+ 
+-void CXHCIUSBDevice::TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID)
++void CXHCIUSBDevice::TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID,
++				    TXHCITRB *pTRB)
+ {
+ 	assert (XHCI_IS_ENDPOINTID (uchEndpointID));
+ 	if (m_pEndpoint[uchEndpointID-1] != 0)		// MiniDexed: deleted, not asserted on
+ 	{
+-		m_pEndpoint[uchEndpointID-1]->TransferEvent (uchCompletionCode, nTransferLength);
++		m_pEndpoint[uchEndpointID-1]->TransferEvent (uchCompletionCode, nTransferLength, pTRB);
+ 	}
+ }
+ 

@@ -10,6 +10,9 @@
 #include "bootguard.h"
 #include "bootmode.h"
 #include "keptram.h"
+#define private public		// (s_bUnfinished: the boots here have no RAM card)
+#include "ramcard.h"
+#undef private
 #include <initializer_list>
 #include <stdio.h>
 #include <stdlib.h>
@@ -54,6 +57,8 @@ static const CBootMode::TMode Headless = (CBootMode::TMode) 4;	// (bootmodes.lua
 
 static TShared *s = 0;
 static bool s_bProtected = false;
+static bool s_bLetGo = false;		// boot.sdram: the card let go soon after Settle
+static bool s_bInRAM = false;		// it is: what is written does not come to it
 static FATFS s_FS = { 100, 64, 0 };
 
 void reboot (void)	{ throw TEnded { true }; }
@@ -98,9 +103,10 @@ FRESULT f_read (FIL *, void *pBuffer, UINT nBytes, UINT *pRead)
 }
 FRESULT f_write (FIL *, const void *pBuffer, UINT nBytes, UINT *pWritten)
 {
+	*pWritten = nBytes;
+	if (s_bInRAM) return FR_OK;
 	memcpy (s->Card, pBuffer, nBytes);
 	s->nWrites++;
-	*pWritten = nBytes;
 	return FR_OK;
 }
 DRESULT disk_read (BYTE, BYTE *pBuffer, LBA_t, UINT)
@@ -111,6 +117,7 @@ DRESULT disk_read (BYTE, BYTE *pBuffer, LBA_t, UINT)
 DRESULT disk_write (BYTE, const BYTE *pBuffer, LBA_t, UINT)
 {
 	if (s_bProtected) return RES_ERROR;
+	if (s_bInRAM) return RES_OK;
 	memcpy (s->Card, pBuffer, sizeof s->Card);
 	s->nWrites++;
 	return RES_OK;
@@ -137,6 +144,8 @@ enum TEnd
 
 // One boot. bPower: from power on, else after a reset
 // (nPin: the settings' reset button)
+bool CRAMCard::s_bUnfinished = false;
+
 static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPin = 0)
 {
 	s->nBoots++;
@@ -158,7 +167,8 @@ static unsigned Boot (bool bPower, CBootMode::TMode Mode, TEnd End, unsigned nPi
 			strcpy (s->Reason, CBootGuard::GetLastReason ());
 			CBootMode::TMode Asked = CBootMode::GetRequest ();
 			s->bSettled = false;
-			CBootMode::Settle (Asked != CBootMode::Unknown ? Asked : Mode, nPin);
+			CBootMode::Settle (Asked != CBootMode::Unknown ? Asked : Mode, nPin, s_bLetGo);
+			s_bInRAM = s_bLetGo;
 			s->bSettled = true;
 			s->nMinutes = CBootMode::GetMinutes ();
 			s->Asked = Asked;
@@ -504,6 +514,34 @@ int main (void)
 	for (int i = 0; i < 3; i++) Boot (true, ReadOnly, Ran);
 	Boot (true, ReadOnly, Off);
 	Check ("a Pi that loses its RAM: tried twice, then left open", !s->bLocked && s->nLevel == 0);
+
+	// A sync that could not be finished: nothing is written, whatever the mode (config.lua makes it ReadOnly), and no
+	// reboot after reboot to try the RAM
+	for (CBootMode::TMode Mode : { ReadOnly, (CBootMode::TMode) Normal })
+	{
+		NewCard ();
+		CRAMCard::s_bUnfinished = true;
+		for (int i = 0; i < 3; i++)
+		{
+			Boot (true, Mode, Ran);
+			Check ("a card half written: locked, and the boot goes on", s->bLocked && s->bSettled);
+		}
+		CRAMCard::s_bUnfinished = false;
+	}
+
+	// The card in RAM (boot.sdram): a boot cannot tell it that it went well
+	NewCard ();
+	s_bLetGo = true;
+	Check ("in RAM: power cuts after good boots make no safe one", !strcmp (Levels (12, true, Normal, Ran), "000000000000"));
+	Check ("... nor do short ones", !strcmp (Levels (8, true, Normal, Off), "00000000"));
+	Check ("... halts do", !strcmp (Levels (5, false, Normal, Halt), "00123"));
+	Boot (true, Normal, Ran);
+	Boot (true, Normal, Off, 7);
+	g_nLowPin = 7;
+	Boot (true, Normal, Ran, 7);
+	Check ("... and the card knows the reset button's pin", s->bButton);
+	g_nLowPin = 0;
+	s_bLetGo = false;
 
 	// Every row of up to four boots, and longer ones, against the table's model
 	char Row[32];

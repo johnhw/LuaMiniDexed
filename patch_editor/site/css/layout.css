@@ -49,6 +49,7 @@
 	padding: 10px 12px 12px;
 	min-width: 0;
 }
+.area-voice > .group { grid-row: span var(--rows, 1); }
 .group .title {
 	display: flex;
 	align-items: center;
@@ -56,14 +57,14 @@
 	gap: 8px;
 	margin-bottom: 8px;
 }
-.group h2 { font-size: 10.5px; font-weight: 700; margin: 0; }
+.group h2 { font-size: 10.5px; font-weight: 700; margin: 0; white-space: nowrap; flex: none; }
 .group .title .slider { width: 56px; flex: none; }
 .items { display: flex; flex-direction: column; gap: var(--gap); }
 .row {
 	display: grid;
 	gap: 3px;
 }
-.row > [hidden], .group[hidden], .tab[hidden] { display: none; }
+.row[hidden], .row > [hidden], .group[hidden], .tab[hidden] { display: none; }
 /* groups stacked in one place of the grid (a group's stack, in
    layout.json); the last takes what height is left */
 .stack { display: flex; flex-direction: column; gap: var(--pad); min-width: 0; }
@@ -92,10 +93,31 @@
 [data-layout="wide"] .tab-tg .area-tg { --cols: 6; }
 [data-layout="wide"] .tab-tg .area-other { align-self: start; }
 
+/* A synth whose panel is made for it (ui/panel.js): its voice has as many columns as it has groups, up to 3,
+   and the TG's settings have the others' room */
+@media (min-width: 861px) {
+	.tab-tg.fitted .area-voice { --cols: var(--voice-cols); }
+}
+@media (min-width: 1381px) {
+	.tab-tg.fitted { grid-template-areas: "voice tg" "other other"; }
+	.tab-tg.fitted .area-tg { --cols: var(--tg-cols); }
+}
+[data-layout="wide"] .tab-tg.fitted .area-tg { --cols: var(--tg-all-cols); align-self: start; }
+/* (Wide: more than three are a row of their own, the TG's under them; many are two rows, the TG's beside them) */
+[data-layout="wide"] .tab-tg.fitted:not(.slim) { grid-template-columns: max-content; grid-template-areas: "voice" "tg" "other"; }
+[data-layout="wide"] .tab-tg.fitted:not(.slim) .area-voice { --cols: var(--voice-all-cols); }
+[data-layout="wide"] .tab-tg.fitted:not(.slim) .area-tg { justify-self: start; }
+[data-layout="wide"] .tab-tg.fitted.many { grid-template-columns: max-content max-content; grid-template-areas: "voice tg" "other other"; }
+[data-layout="wide"] .tab-tg.fitted .area-voice > .group { grid-row: auto; }
+
 /* narrower: the blocks one under another, then fewer columns */
 @media (max-width: 1380px) {
 	.tab-tg { grid-template-columns: max-content; grid-template-areas: "voice" "ops" "tg" "other"; }
 	.tab-performance { grid-template-columns: max-content; grid-template-areas: "perf" "fx" "other"; }
+	.tab-tg.fitted { grid-template-areas: "voice" "tg" "other"; }
+}
+@media (min-width: 1130px) and (max-width: 1380px) {	/* (two columns of the voice: room for the TG's two beside them) */
+	.tab-tg.slim { grid-template-columns: max-content max-content; grid-template-areas: "voice tg" "other other"; }
 }
 @media (max-width: 860px) {
 	.area { --cols: 2; }

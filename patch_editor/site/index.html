@@ -10,13 +10,15 @@
 <!-- every module at once, not an import level at a time (tests/help.test.mjs checks the list) -->
 <link rel="modulepreload" href="engine.mjs">
 <link rel="modulepreload" href="js/audio.js">
-<link rel="modulepreload" href="js/core/algorithm.js">
+<link rel="modulepreload" href="js/core/dexed/algorithm.js">
 <link rel="modulepreload" href="js/core/core.js">
-<link rel="modulepreload" href="js/core/dx7.js">
-<link rel="modulepreload" href="js/core/egmodel.js">
-<link rel="modulepreload" href="js/core/envelope.js">
-<link rel="modulepreload" href="js/core/voice.js">
-<link rel="modulepreload" href="js/core/waves.js">
+<link rel="modulepreload" href="js/core/described.js">
+<link rel="modulepreload" href="js/core/dexed/dexed.js">
+<link rel="modulepreload" href="js/core/dexed/dx7.js">
+<link rel="modulepreload" href="js/core/dexed/egmodel.js">
+<link rel="modulepreload" href="js/core/dexed/envelope.js">
+<link rel="modulepreload" href="js/core/dexed/voice.js">
+<link rel="modulepreload" href="js/core/dexed/waves.js">
 <link rel="modulepreload" href="js/editor.js">
 <link rel="modulepreload" href="js/enginecall.js">
 <link rel="modulepreload" href="js/files.js">
@@ -29,17 +31,28 @@
 <link rel="modulepreload" href="js/kept.js">
 <link rel="modulepreload" href="js/perffile.js">
 <link rel="modulepreload" href="js/player.js">
+<link rel="modulepreload" href="js/prepare.js">
+<link rel="modulepreload" href="js/remote.js">
 <link rel="modulepreload" href="js/saving.js">
 <link rel="modulepreload" href="js/schema.js">
 <link rel="modulepreload" href="js/sound.js">
 <link rel="modulepreload" href="js/state.js">
 <link rel="modulepreload" href="js/topi.js">
+<link rel="modulepreload" href="js/ui/adsr.js">
+<link rel="modulepreload" href="js/ui/envelopes.js">
+<link rel="modulepreload" href="js/ui/bits.js">
+<link rel="modulepreload" href="js/ui/cardnote.js">
+<link rel="modulepreload" href="js/ui/curve.js">
+<link rel="modulepreload" href="js/ui/el.js">
 <link rel="modulepreload" href="js/ui/expr.js">
 <link rel="modulepreload" href="js/ui/field.js">
 <link rel="modulepreload" href="js/ui/formats.js">
+<link rel="modulepreload" href="js/ui/lfo.js">
 <link rel="modulepreload" href="js/ui/midiheader.js">
+<link rel="modulepreload" href="js/ui/panel.js">
 <link rel="modulepreload" href="js/ui/patch.js">
 <link rel="modulepreload" href="js/ui/render.js">
+<link rel="modulepreload" href="js/ui/routes.js">
 <link rel="modulepreload" href="js/ui/slider.js">
 <link rel="modulepreload" href="js/ui/tip.js">
 <link rel="modulepreload" href="js/ui/topidialog.js">
@@ -59,6 +72,7 @@
 	header { display: flex; align-items: center; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 10px; }
 	h1 { font-size: 14px; font-weight: 700; margin: 0; flex-basis: 100%; }
 	#status { color: var(--ink-dim); }
+	#status.step { flex: 1 1 60px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }	/* (a step's name: the header stays as it is) */
 	#unsaved { color: var(--bad); font-weight: 700; }
 	#keys { color: var(--ink-dim); align-self: center; white-space: nowrap; }
 	#livepage { color: inherit; padding: 0 4px; }
@@ -88,6 +102,8 @@
 	button:hover { background: var(--slider-hover); }
 	button:disabled { color: var(--ink-dim); cursor: default; }
 
+	#late { position: fixed; left: 24px; bottom: 10px; z-index: 7; margin: 0; padding: 6px 10px; max-width: min(90vw, 620px); box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); }
+	#late[hidden] { display: none; }
 	#midiname, #miditime { color: var(--ink-dim); white-space: nowrap; }
 	#midiname { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 	#midiin.on, #midiloop.on, #midiplay.on { background: var(--slider-fill); }
@@ -135,8 +151,10 @@
 		font: inherit;
 	}
 	#perfname:focus-visible { outline: 1.5px solid var(--focus); }
-	.tgbar { display: flex; gap: var(--gap); align-items: center; margin: 0 0 10px; }
-	.tgbar .title { font-weight: 700; margin-right: 6px; }
+	.tghead { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 10px; }
+	.tgbar { display: flex; gap: var(--gap); align-items: center; }
+	.tabwrap > .tgbar { margin: 0 0 10px; }
+	.tghead > .title { font-weight: 700; }
 	.tabwrap[hidden], .help[hidden] { display: none; }
 	.tablabel.help { min-width: 0; padding-right: 12px; }
 	.help { max-width: 760px; line-height: 1.5; }
@@ -234,17 +252,9 @@
 </header>
 <nav id="tabs" role="tablist"></nav>
 <main id="page"></main>
+<p id="late" role="status" hidden>Too much for this browser to play in time: fewer notes at once, or fewer TGs.</p>
 <!-- the Phone layout's: the part of a TG's tab shown (css/phone.css) -->
-<div id="parts" role="group" aria-label="Part of the TG">
-	<button data-part="voice">Voice</button>
-	<button data-part="op1">OP1</button>
-	<button data-part="op2">OP2</button>
-	<button data-part="op3">OP3</button>
-	<button data-part="op4">OP4</button>
-	<button data-part="op5">OP5</button>
-	<button data-part="op6">OP6</button>
-	<button data-part="tg">TG</button>
-</div>
+<div id="parts" role="group" aria-label="Part of the TG"></div>
 <dialog id="topidialog" aria-labelledby="topititle">
 	<h2 id="topititle">The Pi, over MIDI</h2>
 	<p>For a Pi running LuaMiniDexed, connected both ways (USB, or a MIDI interface with both cables): it answers each message. The browser asks for MIDI with SysEx first.</p>

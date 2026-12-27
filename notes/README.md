@@ -1,26 +1,40 @@
 # Development notes: the index
 
 For people, and agents, working on this MiniDexed. Users want [`docs/`](../docs/) and the top-level
-[`README.md`](../README.md).
+[`README.md`](../README.md). **Each note opens with a summary:** when to read it, its state, and what you must know.
 
-- **New here?** [`philosophy.md`](philosophy.md), then [`architecture.md`](architecture.md) (the whole, drawn), [`design.md`](design.md), [`coding.md`](coding.md) and [`build.md`](build.md).
-- **An agent?** [`agents.md`](agents.md) first: how work is done here, and the traps others fell into.
+## With one minute
+
+What binds every change, in this order:
+
+1. [**The rules**](agents.md#the-rules): never push; the real Pi stays reachable; a sound people have saved does not change; submodules change only by a diff.
+2. [**The working loop**](agents.md#the-working-loop): the commands, from the edit to the commit. The Lua is inside the kernel: build after an edit.
+3. [**The tranches**](testing.md#the-tranches): `tests/test.sh light` after every commit, `medium` after a run of them or a merge, `full` and `endurance` for a tagged release only.
+4. [**The coding standard**](coding.md), its part for your language.
+5. [**The traps**](agents.md#traps): skim the headings now, and read the part when something is odd. [Clones and kernels](agents.md#clones-and-kernels) before you build for a Pi.
+6. **The row of the table below** for what you are changing.
+
+Then, as it applies:
+
+- **New here?** [`philosophy.md`](philosophy.md), [`architecture.md`](architecture.md) (the whole, drawn), [`design.md`](design.md), [`build.md`](build.md).
+- **Before you touch the Pi:** [its rules](testing.md#rules-so-that-the-pi-stays-reachable).
 - **Sending a pull request?** [`CONTRIBUTING.md`](../CONTRIBUTING.md): the AI policy, and the form. **Reviewing one?** [`pr-review.md`](pr-review.md).
-- **About to change something?** The table below: what to read, and what to run after.
 - **Looking for something to do?** [`open.md`](open.md).
 
 ## By what you are changing
 
 Read the row's notes before the first edit. The tests are the least to run, by the names
 [`tests/run-all.sh`](../tests/run-all.sh) takes; "host" is `tests/host/run.sh NAME`. [`tests/README.md`](../tests/README.md) says what each checks,
-[`testing.md`](testing.md) when the whole suites are due.
+[`testing.md`](testing.md#the-tranches) when more is due.
 
 | Changing | Read | Run |
 |---|---|---|
 | any Lua | [`coding.md`](coding.md#lua-srclua-examplesscripts-the-data-files) (Lua); the module's own header; [`src/lua/README.md`](../src/lua/README.md), the map | host `luasyntax`, `lualint`; the in-kernel tests named after the module |
 | the main loop, resets, faults, the watchdogs | [`design.md`](design.md) ([The main loop](design.md#the-main-loop-and-latency), [Robustness](design.md#robustness)) | `fault`, `watchdog`, `scripts`, `robust`, `recursion`, `hunt4`, `hunt5-runtime` |
-| the boot, safe boots, `boot.mode` | [`design.md`](design.md#robustness) (Robustness); [`performance.md`](performance.md#the-boot) (The boot); [`src/lua/bootmodes.lua`](../src/lua/bootmodes.lua) | `boot`, `bootguard`, `readonly`, `hunt5-boot`; host `bootguard`, `bootmodes`, `safeboot`, `blackbox` |
+| the boot, safe boots, `boot.mode` | [`design.md`](design.md#after-a-crash-the-black-box-the-boot-guard-safe-boots) (After a crash; [The boot's modes](design.md#the-boots-modes)); [`performance.md`](performance.md#the-boot) (The boot); [`src/lua/bootmodes.lua`](../src/lua/bootmodes.lua) | `boot`, `bootguard`, `readonly`, `hunt5-boot`; host `bootguard`, `bootmodes`, `safeboot`, `blackbox` |
+| the SD card: its lock, the card in RAM (`boot.sdram`), files saved whole | [`design.md`](design.md#the-card-in-ram) (The card in RAM); [`src/support/README.md`](../src/support/README.md) | `sdram`, `readonly`, `fscache`; host `fatfs`, `card` |
 | MIDI in and out, SysEx, asking the synth | [`design.md`](design.md); [`remote.md`](remote.md) (asking the synth); [`docs/using_lua.md`](../docs/using_lua.md) | `midi`, `parse`, `run-remote`, `extsysex`, `perfsysex`, `hunt5-midi`; host `sysex` |
+| a MIDI or USB device's C++ | [`src/midi/README.md`](../src/midi/README.md); [`upstream_patches.md`](upstream_patches.md#circle) (Circle) | `midi`, `run-usbmidi`; host `helddevice`, `applemidi`, `xhci`, `gadget` |
 | a setting | [`coding.md`](coding.md#settings) (Settings); [`docs/configuring.md`](../docs/configuring.md); [`docs/settings.md`](../docs/settings.md) is made from the schema | [`tools/generate.lua`](../tools/generate.lua); `config`, `configlua`; host `generated`, `doclists` |
 | what a performance file holds | [`coding.md`](coding.md#settings) (Settings: what never changes); [`compatibility.md`](compatibility.md) | `perffile`, `perflua`, `perfjson`, `hunt5-files`, `hunt5-synthlua`; host `kept`, `released`, `generated` |
 | hooks, scripts, actions: what scripts use | [`design.md`](design.md) ([Scripts and hooks](design.md#scripts-and-hooks), [Conventions](design.md#conventions-scripts-side)); [`docs/lua_api.md`](../docs/lua_api.md) | `hooks`, `examples`, `scripts`, `actions`, `hunt`, `hunt2`, `hunt3`; host `hooks`, `doclists` |
@@ -33,11 +47,12 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | the wiring's protection and its faults found ([`pinguard`](../src/lua/pinguard.lua), [`pinsafe`](../src/lua/pinsafe.lua)) | [`design.md`](design.md#bad-wiring) (Bad wiring); [`docs/wiring.md`](../docs/wiring.md) | `pinguard`, `run-pinsafe`; host `pinsafe`, `encoder` |
 | recording, USB drives | [`recording.md`](recording.md); [`memory.md`](memory.md) | `record`, `usbdrive`; host `recorder`, `bulkfile`; [`tests/hw/record.sh`](../tests/hw/record.sh) |
 | memory, large blocks | [`memory.md`](memory.md) | `memory`; host `arena` |
-| the network, FTP, telnet, OSC, mDNS | [`upstream_patches.md`](upstream_patches.md#circle) (Circle); [`testing.md`](testing.md#what-differs-from-qemu) (what differs from QEMU) | `net`, `osc`, `hunt5-net`; host `tcpip`, `net`, `mdns`; [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) |
+| the network, FTP, telnet, OSC, mDNS | [`src/net/README.md`](../src/net/README.md); [`upstream_patches.md`](upstream_patches.md#circle) (Circle); [`testing.md`](testing.md#what-differs-from-qemu) (what differs from QEMU) | `net`, `osc`, `hunt5-net`; host `tcpip`, `net`, `mdns`, `wpa` (Wi-Fi); [`tests/hw/netstorm.py`](../tests/hw/netstorm.py) |
 | Circle, LuaJIT or another submodule | [`upstream_patches.md`](upstream_patches.md): always as a diff | the diff's host test; every model's build; `deploy.py try` |
 | the patch editor, the live page | [`patch_editor.md`](patch_editor.md); [`docs/editor_format.md`](../docs/editor_format.md) | [`patch_editor/tests/run.sh`](../patch_editor/tests/run.sh); host `generated` |
+| a test, or the host kernel | [`tests/README.md`](../tests/README.md#adding-a-test); [`tests/hostkernel/README.md`](../tests/hostkernel/README.md); [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead) | the test, seen to fail on the fault; host `doclists` |
 | the build, tools, CI | [`build.md`](build.md); [`tools/README.md`](../tools/README.md) | a build in a fresh clone; host `deploy`, `release`, `ini2lua` |
-| only notes or docs | Keeping them neat, below | host `doclists`, `doclinks` |
+| only notes or docs | [Keeping them neat](#keeping-them-neat) | host `doclists`, `doclinks` |
 
 ## How it is built
 
@@ -56,10 +71,11 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`waves.md`](waves.md) | the operator waves and TX81Z features (the code cites its section numbers: do not renumber) |
 | [`oversampling.md`](oversampling.md) | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | [`hdmi.md`](hdmi.md) | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
-| [`usb-audio.md`](usb-audio.md) | a plan, not built: sound to a USB audio interface, and what is wrong in Circle's driver for them |
+| [`usb-audio.md`](usb-audio.md) | sound to a USB audio interface (experimental): how it is built, what was tested, and what to do on the day that a real one is plugged in |
 | [`recording.md`](recording.md) | recording to RAM, the fast save, the files beside it |
+| [`background-saving.md`](background-saving.md) | recordings written while they are played (`record.save = "background"`): why a task, the order of the writes, how each ends |
 | [`patch_editor.md`](patch_editor.md) | the editor in the browser, and how it is kept in step with the Pi |
-| [`editor-cores.md`](editor-cores.md) | a plan, not built: the patch editor for every synth core, made from its description |
+| [`editor-cores.md`](editor-cores.md) | the patch editor for every synth core, made from its description: what is built, what each next one needs, and the plan |
 | [`upstream_patches.md`](upstream_patches.md) | our changes to Circle, Synth_Dexed, LuaJIT, reSID and TinySoundFont, one by one. Long: the summary table finds the diff |
 
 ## How to work on it
@@ -94,13 +110,17 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`tests/README.md`](../tests/README.md) | running and adding tests, and what each checks |
 | [`tools/README.md`](../tools/README.md) | the scripts; each one's header says how to use it |
 | [`patch_editor/README.md`](../patch_editor/README.md) | the patch editor's files |
-| [`docs/`](../docs/) | the user's side: [`configuring.md`](../docs/configuring.md) (settings), [`using_lua.md`](../docs/using_lua.md) and [`lua_api.md`](../docs/lua_api.md) (scripts), [`live_coding.md`](../docs/live_coding.md), [`patch_editor.md`](patch_editor.md), [`editor_format.md`](../docs/editor_format.md), [`quickstart.md`](../docs/quickstart.md), [`changes.md`](../docs/changes.md) (what each release brought) |
+| [`docs/`](../docs/) | the user's side: [`configuring.md`](../docs/configuring.md) (settings), [`using_lua.md`](../docs/using_lua.md) and [`lua_api.md`](../docs/lua_api.md) (scripts), [`live_coding.md`](../docs/live_coding.md), [`patch_editor.md`](../docs/patch_editor.md), [`editor_format.md`](../docs/editor_format.md), [`quickstart.md`](../docs/quickstart.md), [`changes.md`](../docs/changes.md) (what each release brought) |
 | [`hdmi-layout/`](hdmi-layout/) | the user's sketch of the dashboard |
 
 ## Keeping them neat
 
+- **Each note opens with its summary,** a quote right under the title, of 40 to 130 words, a few lines: `> **Read it**` when, and what else to read in its place; `**State:**` built, a plan, a guide, a record;
+  `**In short:**` what one must know, so that whoever reads only this acts rightly. Put in it what would do harm if it were missed, not a list of the contents. `doclists` checks the form. A note with many
+  headings has a line `**Parts:**` after it. A README of a folder says what the folder is for in its first sentence, and needs no more.
 - **One note a subject, saying what is so now.** Rewrite the paragraph; don't add a dated one
   below it.
+- **Said once.** One place has it, the others link to it. What the code or a header says better is left to them. What stays, always: a decision and its reason, a trap, a measurement that something still rests on.
 - **What is unfinished goes in [`open.md`](open.md)** only, and comes out when it is done.
 - **Measurements go in [`performance.md`](performance.md)**, unless they belong to one subject's note.
 - **A trap that cost an hour goes in [`agents.md`](agents.md)**, in a line or two, and comes out when the code no

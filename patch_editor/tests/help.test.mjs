@@ -34,6 +34,6 @@ test('the pages preload every module they import', async () => {
 		for (const f of before) reached.add(f);
 	}
 	// none is left over (the worklet's are its own)
-	const all = ['', 'core/', 'ui/'].flatMap(d => readdirSync(new URL(`js/${d}`, site)).filter(f => f.endsWith('.js')).map(f => `js/${d}${f}`));
+	const all = ['', 'core/', 'core/dexed/', 'ui/'].flatMap(d => readdirSync(new URL(`js/${d}`, site)).filter(f => f.endsWith('.js')).map(f => `js/${d}${f}`));
 	assert.deepEqual(all.filter(f => !reached.has(f)).sort(), ['js/timeline.js', 'js/worklet.js']);
 });

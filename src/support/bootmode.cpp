@@ -22,6 +22,7 @@
 #include "bootguard.h"
 #include "diskio.h"
 #include "keptram.h"
+#include "ramcard.h"
 #include <SDCard/emmc.h>
 #include <circle/logger.h>
 
@@ -36,6 +37,7 @@ unsigned CBootMode::s_nMinutes = 0;
 
 void CBootMode::Lock (bool bOn)
 {
+	bOn = bOn || CRAMCard::IsUnfinished ();	// (half written: whatever the mode)
 	CEMMCDevice::SetReadOnly (bOn);
 	DiskProtect (CardDrive, bOn);
 	s_bLocked = bOn;
@@ -76,7 +78,7 @@ bool CBootMode::CanLock (void)
 	return CKeptRAM::IsWhole () || CBootGuard::GetRAMState () != CBootGuard::RAMTriedTwice;
 }
 
-void CBootMode::Settle (TMode Configured, unsigned nResetPin)
+void CBootMode::Settle (TMode Configured, unsigned nResetPin, bool bLetGo)
 {
 	if (s_Mode != Unknown)
 	{
@@ -113,10 +115,10 @@ void CBootMode::Settle (TMode Configured, unsigned nResetPin)
 	// (and a reset button the card's record does not know yet would not be
 	// looked at at power on, which may be the way back)
 	const bool bLock = Configured != Normal;
-	const bool bPin = bLock && CBootGuard::KeepResetPin (nResetPin);
+	const bool bPin = (bLock || bLetGo) && CBootGuard::KeepResetPin (nResetPin);
 	s_Mode = Configured;
 	Lock (bLock && !bNew && !bPin && !CBootGuard::CardCounts ());
-	CBootGuard::Commit (bLock);
+	CBootGuard::Commit (bLock || bLetGo);
 	Lock (bLock);
 
 	if (s_bLocked)

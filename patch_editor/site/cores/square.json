@@ -1,0 +1,16 @@
+{
+  "generated": "tools/export-editor-schema.lua: do not edit",
+  "name": "square",
+  "label": "Pulse wave",
+  "name_size": 10,
+  "groups": [
+    {"label": "Voice", "name": "", "of": "voice", "prefix": "tg{tg}.voice.", "rows": [{"default": 5, "kind": "number", "label": "Attack", "max": 99, "min": 0, "path": "attack"}, {"default": 60, "kind": "number", "label": "Decay", "max": 99, "min": 0, "path": "decay"}, {"default": 70, "kind": "number", "label": "Sustain", "max": 99, "min": 0, "path": "sustain"}, {"default": 30, "kind": "number", "label": "Release", "max": 99, "min": 0, "path": "release"}, {"default": 50, "kind": "number", "label": "Width", "max": 99, "min": 1, "path": "width", "unit": "%"}]}
+  ],
+  "max_bank": 1,
+  "settings": [],
+  "omit": ["mod_wheel.amplitude", "mod_wheel.eg_bias", "foot_control.amplitude", "foot_control.eg_bias", "breath_control.amplitude", "breath_control.eg_bias", "aftertouch.amplitude", "aftertouch.eg_bias"],
+  "labels": {"aftertouch.pitch": "Vibrato", "breath_control.pitch": "Vibrato", "foot_control.pitch": "Vibrato", "mod_wheel.pitch": "Vibrato"},
+  "banks": [
+    {"name": "Square", "voices": [{"name": "Square"}, {"name": "Pulse", "width": 20}, {"attack": 10, "decay": 0, "name": "Organ", "release": 15, "sustain": 99}, {"attack": 0, "decay": 45, "name": "Pluck", "release": 40, "sustain": 0, "width": 30}, {"attack": 65, "decay": 70, "name": "Pad", "release": 65, "sustain": 80, "width": 40}]}
+  ]
+}

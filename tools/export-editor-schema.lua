@@ -16,6 +16,8 @@
 --                 operators on): what a voice table leaves out
 --   ext           an operator's extension's bytes (voices.lua's ExtFields):
 --                 size, and at: each field's offset by its name
+--   cores         the other synths that the editor has (src/cores/, but for one whose description
+--                 says editor = false), by name: each has a file of its own, below
 --   sysex         the Pi's upload protocol (scripts.lua): the header, the
 --                 command numbers, what GET may ask for (texts), the answers' statuses by name, and the
 --                 largest script, performance and names it takes
@@ -34,12 +36,42 @@
 --        luajit tools/export-editor-schema.lua REPO voice N    (ROM voice N,
 --        1-32, as a voice table in JSON: the mock-ups' example)
 --        luajit tools/export-editor-schema.lua REPO rom > patch_editor/site/demo/rom.json
+--        luajit tools/export-editor-schema.lua REPO cores    (those synths, a name a line)
+--        luajit tools/export-editor-schema.lua REPO core NAME > patch_editor/site/cores/NAME.json
+--        (one of them, by its description: { name, label, name_size, code, groups, settings, omit, labels, max_bank, layout, banks }.
+--        groups: its voice's, as remote.lua has them (describe.lua); settings: its own of a TG, as rows; omit: the TG settings that it does
+--        nothing by; labels: what it calls some; banks: its factory voices, as described;
+--        layout: src/cores/NAME/editor/layout.json, if there is one; code: true if there is an
+--        editor/code.js, which is copied to site/cores/NAME.js)
 --        (the built-in bank, voices_rom.lua, as the editor's bank of voice
 --        tables: { name, voices }, a voice a line)
 
 local repo = arg[1] or "."
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua;" .. repo .. "/tools/?.lua"
 package.preload.lfs = function() return {} end          -- (unused here)
+
+-- The synths but the DX7, which is all the rest of this file
+local synths, synth_names = {}, {}
+do
+  local corespec, list = require "corespec", io.popen(("ls -1 '%s/src/cores'"):format(repo))
+  for name in list:lines() do
+    local path = ("%s/src/cores/%s/lua/%s.lua"):format(repo, name, name)
+    local f = io.open(path)
+    if f then
+      f:close()
+      local spec = dofile(path)
+      local mistakes = corespec.check(spec)
+      assert(#mistakes == 0, path .. ": " .. table.concat(mistakes, "; "))
+      if spec.editor ~= false and not spec.bare then synth_names[#synth_names + 1], synths[name] = name, spec end
+    end
+  end
+  list:close()
+end
+if arg[2] == "cores" then
+  for _, name in ipairs(synth_names) do print(name) end
+  return
+end
+
 -- The engine's functions the modules call as they load: the ranges they
 -- ask for are the editor's to ask the engine (above)
 package.preload.native = function()
@@ -235,6 +267,46 @@ end
 if arg[2] == "voice" then
   io.write(json(rom_voice(tonumber(arg[3]) or 1)), "\n")
   return
+elseif arg[2] == "core" then
+  local describe, spec = require "describe", assert(synths[arg[3]], "no such synth in the editor")
+  local groups, omit, labels = {}, {}, {}
+  describe.voice(function(g)
+    g.rows = {}
+    groups[#groups + 1] = g
+    return g
+  end, spec)
+  for _, row in ipairs(perf.HostRows) do
+    local obeyed, label = describe.obeyed(spec, row[1])
+    if not obeyed then omit[#omit + 1] = row[1] else labels[row[1]] = label end
+  end
+  -- (a line for each group, and each bank: a change reads as one)
+  local function lines(list)
+    local out = {}
+    for i, v in ipairs(list) do out[i] = "    " .. json(v) end
+    return "[\n" .. table.concat(out, ",\n") .. "\n  ]"
+  end
+  io.write("{\n", '  "generated": "tools/export-editor-schema.lua: do not edit",\n')
+  io.write(('  "name": %s,\n  "label": %s,\n  "name_size": %d,\n'):format(json(spec.name), json(spec.label or spec.name), spec.name_size))
+  io.write('  "groups": ', lines(groups), ",\n")
+  local folder = ("%s/src/cores/%s/editor/"):format(repo, spec.name)
+  local file = io.open(folder .. "layout.json")
+  if file then
+    local layout, why = require("json").decode(file:read("*a"))
+    file:close()
+    assert(layout, folder .. "layout.json: " .. tostring(why))
+    io.write('  "layout": ', json(layout), ",\n")
+  end
+  file = io.open(folder .. "code.js")
+  if file then file:close() io.write('  "code": true,\n') end
+  -- (with banks on the card, how many there are the card says: synthcore.lua)
+  package.path = ("%s/src/cores/%s/lua/?.lua;%s"):format(repo, spec.name, package.path)
+  local banks = spec.code and require(spec.code).banks
+  io.write(('  "max_bank": %d,\n'):format(spec.max_bank or banks and 1024 or #(spec.banks or {})))
+  io.write('  "settings": ', json(describe.settings(spec)), ",\n")
+  io.write('  "omit": ', json(omit), ",\n")
+  io.write('  "labels": ', json(require("json").object(labels)), ",\n")
+  io.write('  "banks": ', lines(spec.banks or {}), "\n}\n")
+  return
 elseif arg[2] == "rom" then
   local rom = require "voices_rom"
   io.write('{"name": "ROM 1", "voices": [\n')
@@ -257,6 +329,7 @@ section("waves", wave_list)
 section("responses", responses)
 section("tg", tg)
 section("performance", performance)
+io.write('  "cores": ', json(synth_names), ",\n")
 io.write('  "init_voice": ', json(init_voice), ",\n")
 io.write('  "ext": ', json(ext), ",\n")
 io.write('  "sysex": ', json(sysex), "\n")

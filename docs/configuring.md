@@ -9,6 +9,23 @@ MiniDexed reads two kinds of file from the SD card:
 
 Both are plain Lua, but you don't need to know Lua to edit them.
 
+**In this page**
+
+| To | See |
+|---|---|
+| edit the settings | [The settings file](#the-settings-file), [board presets](#board-presets), [what applies at once](#changing-settings-while-running); [every setting](settings.md) has a page of its own |
+| set up the sound | [Sound](#sound), [latency](#audio-latency), [how many TGs and notes](#synth-engine), [TG presets](#tg-presets), [oversampling](#oversampling), [effects](#effects), [the venue EQ](#the-venue-eq) |
+| see and control it | [Displays](#displays), [HDMI screen](#hdmi-screen), [the menus](#the-menus), [buttons and knobs](#controls), [game controllers](#game-controllers) |
+| connect it | [MIDI](#midi), [network](#network), [OSC](#osc) |
+| record | [Recording](#recording) |
+| keep it running | [Safety](#safety), [after a crash](#after-a-crash), [read-only, iron and lockdown](#read-only-iron-and-lockdown), [the card in RAM](#the-card-in-ram) |
+| write performances | [Performances](#performances), [the format](#the-format), [voices as tables](#voices-as-tables), [operator waves](#operator-waves), [beyond the DX7](#beyond-the-dx7), [soft layers](#soft-layers), [response curves](#response-curves), [modulation](#modulation), [microtuning](#microtuning) |
+| add voices | [Voices](#voices), [the library](#the-library) |
+| write a program that talks to it | [SysEx](#sysex), [Identity Request](#identity-request), [operator waves over SysEx](#operator-waves-over-sysex) |
+| come from an older version | [Converting old `.ini` files](#converting-old-ini-files) |
+
+Performance → Load is an item of [the menus](#the-menus); `sound.device` is a setting.
+
 ## The settings file
 
 `minidexed.lua` is a list of `section.name = value` lines:
@@ -71,6 +88,21 @@ board in such a file, a value that is the default, or what the release's card ha
 own hardware, gives way to the board's, since it cannot be told from one you chose; the log names each. If you
 meant one, keep only the settings you want in the file: then what is there counts.
 
+The boards there are, by the name to write:
+
+| `board =` | The board |
+|---|---|
+| `"luaminidexed"` | the README's [pinout](../README.md#pinout): the release's card has it |
+| `"pirate_audio"` | Pimoroni's Pirate Audio |
+| `"DT-DX"` | DTronics DT-DX |
+| `"serdaco_mp32l"` | Serdaco's MP32L |
+| `"chrissy-mt32-pi-midi-hat"` | Chrissy's mt32-pi MIDI hat |
+| `"dxeus_machina_eurorack"`, `"genxnoise_desktop_module"` | genXnoise's Eurorack and desktop modules |
+| `"diyelectromusic-RpiMiniDexedHD44780"`, `"diyelectromusic-RpiMiniDexedSSD1306"` | diyelectromusic's IO module, with an LCD or an OLED |
+| `"diyelectromusic-RPi400MIDIAudio"` | its MIDI and audio module for a Pi 400 |
+| `"diyelectromusic-RpiQuadDACMiniDexed"` | its board with four DACs (a Pi 5) |
+| `"diyelectromusic-RpiV1MiniDexedIOBoard"` | its IO board for a Pi 1 |
+
 To add a board, put a file of its settings in `boards/` (and send it to
 [`hwconfig/`](../hwconfig/) upstream).
 
@@ -116,13 +148,35 @@ presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add 
 ### Sound
 
 `sound.device` is where the sound goes: `"pwm"` (the headphone jack), `"i2s"` (a DAC) or `"hdmi"`; `sound.master_volume`
-how loud it is as it starts. The rest, with every default and range, is in [Every setting](settings.md#sound); what
+how loud it is as it starts. If left and right come out the wrong way round, set `sound.channels_swapped`.
+The rest, with every default and range, is in [Every setting](settings.md#sound); what
 `sound.chunk_size` costs and gains is under [Audio latency](#audio-latency).
 
 With `sound.also_hdmi`, the device (the DAC or the headphone jack) keeps its sound
 exactly as before. HDMI gets the same mix, resampled very slightly to follow HDMI's own
 clock, which can run a few parts per million away from the device's. HDMI's sound is
 about 8 ms behind the device's. It costs about 15 us of every 2.7 ms chunk.
+
+#### A USB audio interface
+
+**Experimental: it has been tried on no real interface yet,** only on made-up ones with the descriptors of real ones. If
+you try it, please tell what happened, also when it works.
+
+On a Pi 4 or 5, `sound.also_usb = true` sends the sound to a USB audio interface as well, a few ms behind the device's.
+`sound.device = "null"` beside it leaves the USB one alone. The device and the notes never wait for the interface: it may
+be plugged in and pulled out as you like, but plug it in before you play, as its set-up holds the notes for a moment.
+
+- **It must be class-compliant:** one that needs no driver on a Mac, nor on an iPad. It plays 16, 24 or 32 bits, in stereo, on
+  the interface's first two outputs. Its inputs are not used. If it has a MIDI port, that works with or without the setting.
+- **It must have your `sound.sample_rate`.** 48000 is the default, and nearly every interface has it.
+- **It is set to its full volume** (0 dB), unmuted. Turn down headphones that are plugged into it first; `sound.master_volume` is the synth's own.
+- One interface at a time: a second is not used until the first is out and it is plugged in again.
+- It is off in a safe boot, and in the lockdowns ([`boot.mode`](#read-only-iron-and-lockdown)).
+
+An interface that cannot be used is named in the menu's Problems, with the reason. On the console, `stats` shows whether it ran dry or
+transfers failed, and `usbaudio` prints all there is to know about it, with its descriptors: **please send these lines with a report.**
+If it clicks, try `sound.usb_transfer = 2` (or 3): more sound waits in the USB controller, 1 ms later each. If `stats` shows
+nothing wrong and it clicks every some seconds, it is one that takes its rhythm from its inputs, which is not built.
 
 #### Audio latency
 
@@ -138,14 +192,15 @@ at 48 kHz.
   more, because the engine works a block at a time instead of two at a time. On a Pi
   4 it is safe up to about 32 TGs; 64 TGs come too close to the limit.
 - A bigger chunk gives more room for CPU spikes, at the cost of a longer delay.
-- To measure your own setup on a Pi, run `tests/hw/load.sh -x 'sound.chunk_size = 128'
+- To measure your own setup on a Pi, run, from the source, `tests/hw/load.sh -x 'sound.chunk_size = 128'
   TGS POLYPHONY`. The CPU guard (`engine.cpu_guard`) also sheds notes if chunks come
   near their time.
 
 ### Synth engine
 
 `engine.tone_generators` and `engine.polyphony` are how many TGs there are and how many notes each may play, unless a
-[TG preset](#tg-presets) (`engine.preset`) says so; more than 16 TGs are for layers, as MIDI has 16 channels. The rest is in
+[TG preset](#tg-presets) (`engine.preset`) says so; more than 16 TGs are for layers, as MIDI has 16 channels. `engine.type` is how the
+DX7's arithmetic is done: `"msfa"`, the modern way and the default, `"mki"`, as the first DX7 (the Mark I), or `"opl"`, as an OPL sound chip. The rest is in
 [Every setting](settings.md#engine), with the defaults for each Pi.
 
 The defaults are what each Pi plays comfortably (a Pi 4 was measured; the table is
@@ -259,7 +314,7 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
 - **Everything else is the same for each:** MIDI, channels, layers, pan, sends, effects, modulation, recording. Bank select and program changes reach the banks of the TG's own
   synth. The CCs 71 to 74 are each synth's own (filter and envelope), unless you map them in `midi.cc`.
 - **The console** has `synths`, which lists them and the TGs that play each, and `synths 2 pad`; a script has `synth.play_synth(2, "pad")`.
-- **The patch editor** edits and plays the DX7 alone. It keeps a TG of another synth as it is, and its [live page](patch_editor.md#the-live-page) has all of
+- **The patch editor** edits and plays the DX7, the `square`, the `pad` and the `sid` ([Other synths](patch_editor.md#other-synths)). It keeps a TG of another synth as it is, and its [live page](patch_editor.md#the-live-page) has all of
   them, as the Pi plays them.
 
 #### What moves each note
@@ -853,6 +908,52 @@ its own by RGB. To change the look, edit a theme there or add one
 rearrange it: the keyboard and the title have sizes, the other panels share the screen
 by weight, so it fits any screen size and margins.
 
+### The menus
+
+They are the same on an LCD or OLED and on the HDMI screen. [Quick start](quickstart.md#3-find-your-way-round)
+says how to get about them; what each has:
+
+| In the top menu | |
+|---|---|
+| **Tone** | a menu for each TG, in groups of eight: below |
+| **Effects** | Reverb, Delay, Chorus, EQ, Stereo and Compressor: every parameter ([Effects](#effects)) |
+| **Master Volume** | the whole output. At the next start it is `sound.master_volume` again |
+| **Performance** | Load; Save (Overwrite, New, Save as default, Export JSON); Delete; Bank; PCCH, the channel whose program changes pick performances; Randomize, a random voice on every TG; [Macros](#modulation); [Take TGs](#where-they-live) |
+| **All TGs** | one value set on every TG at once: voice, bank, volume, pan, cutoff, channel and others (Porta Time is the portamento's) |
+| **MIDI** | Thru In and Thru Out; Learn CC, Learn Mode, Learnt CCs and Forget CCs ([MIDI learn](#midi)); Tempo and Clock |
+| **Venue EQ** | an equalizer for the room ([The venue EQ](#the-venue-eq)) |
+| **Problems** | what MiniDexed left out or could not do ([Safety](#safety)) |
+| **SD Card** | only with a card that is [read-only](#read-only-iron-and-lockdown) or [in RAM](#the-card-in-ram): unlock it, or write to it |
+| **Record** | only if `record.mode` was not `"off"` at the start: Rec/Stop, File, Save, Saving (mute, or in the background: `record.save`) ([Recording](#recording)) |
+
+| In a TG's menu | |
+|---|---|
+| **Voice**, **Bank** | each is loaded as you turn to it |
+| **Synth** | only in a kernel with [other synths](#other-synths): which one the TG plays |
+| **Library** | your collections of voices ([The library](#the-library)) |
+| **Volume**, **Pan**, **Reverb-Send**, **Delay-Send**, **Detune** | the mix |
+| **Overdrive**, **Cutoff**, **Resonance**, **Filter** | Filter has Mode, Drive, Output and Poles as well ([The format](#the-format), `filter`) |
+| **Pitch Bend**, **Portamento** | Bend Range and Bend Step; Mode, Glissando and Time |
+| **Poly/Mono**, **Polyphony**, **Phase** | one note at a time or many, how many at most, and where each note's wave begins |
+| **Modulation** | for each of Mod. Wheel, Foot Control, Breath Control and Aftertouch: how far it goes (Range), and which of the DX7's three it moves (Pitch, Amplitude, EG Bias) |
+| **Channel**, **Device** | the MIDI channel, and the inputs the TG plays from |
+| **Edit Voice** | every parameter of the voice: OP1 to OP6, then the algorithm, the pitch envelope and the LFO. Name; Store, into a bank; Keep, into your favourites; Randomize |
+| **Note Limits** | the key range (Low, High, Split: Select, then play the key), Shift, every Nth note (Filter, Filter Pos), the velocity range (Vel Low, Vel High), and the [fades](#soft-layers) of both (Fade, Fade Curve, Vel Fade, Vel Curve) |
+| **Unison** | Voices: this TG and up to seven after it play the same voice, in place of what they had. Detune and Spread: how far apart in pitch, and left to right |
+| **Delay** | the whole TG sounds this many ms late |
+| **Compressor** | the TG's own: On, Pre-gain, Threshold, Ratio, Attack, Release |
+| **Response** | [curves](#response-curves) for the velocity and each controller |
+
+**What is kept.** All that you change in the TGs' menus and Effects, the macros, the tempo and the first thru route belong to the
+performance: Performance → Save keeps them, and loading another without saving loses them. Venue EQ and the CCs learnt keep
+themselves. PCCH, Clock and Master Volume last until the Pi restarts: to keep those, change the
+[settings file](#the-settings-file).
+
+**To enter a name with a knob** (Edit Voice → Name, Performance → Save → New): turn for the letter, press and turn to move along
+the name, and click to save a new performance. Long press goes back. A PC keyboard types it.
+
+**Save as default** writes `performance.lua`, the performance that the Pi starts with.
+
 ### Controls
 
 (A knob or button that does nothing: [Wiring](wiring.md) finds out why.)
@@ -860,7 +961,9 @@ by weight, so it fits any screen size and margins.
 Buttons and encoders run **actions**. Each control has triggers: `click`,
 `double_click`, `long_press`, `hold`, `press`, `release` and, for encoders, `turn`
 and `press_turn`. Each trigger names an action. `press` and `release` fire at once
-(a foot switch as a sustain pedal: `press = "set:sustain=127", release = "set:sustain=0"`).
+(a foot switch as a sustain pedal: `press = "set:sustain=127", release = "set:sustain=0"`). A
+`hold` fires after `hold_time` ms, whatever the press did before; how quick a double click and how long a
+long press are, `controls.double_click` and `controls.long_press` say (400 ms).
 
 ```lua
 controls.encoders = {
@@ -880,6 +983,11 @@ controls.midi_channel = 16      -- the channel they come on (default: any)
 midi.cc[46] = "action:down"     -- a click
 midi.cc[20] = { click = "mute", long_press = "panic" }
 ```
+
+Each button goes from its pin to ground, and so does an encoder's switch. **The menu knob, held down for two
+minutes, restarts the Pi** (as it comes: `hold = "reboot", hold_time = 120000`). An encoder that takes two clicks of the knob to move
+one step needs `resolution = "half"`; one that takes four, `"quarter"`. Encoders and buttons are lists: `controls.encoders = { ... }`
+replaces the whole list, the menu knob too, so give all you have.
 
 A MIDI button is pressed at 64 and more, and let go below. Its controller must send both: one that sends 127 at each press and
 never a 0 (some foot controllers do, if they are not set otherwise) is held down for ever after the first.
@@ -905,7 +1013,7 @@ The actions:
 | Voices | `voice_keep`: the voice of the TG whose menus are open (else TG 1) into the [favourites](#the-library); `voice_keep:N`: TG N's |
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
-| System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `reboot_normal` `reboot_readonly` `reboot_iron` `reboot_lockdown` `reboot_headless_lockdown` (restart in that [mode](#read-only-iron-and-lockdown), for that boot only) |
+| System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `sync` (what has changed in [RAM](#the-card-in-ram) written to the card), `reboot_normal` `reboot_readonly` `reboot_iron` `reboot_lockdown` `reboot_headless_lockdown` (restart in that [mode](#read-only-iron-and-lockdown), for that boot only) |
 | HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `console_view` (a Lua console over the whole screen, or the dashboard again), `wiring` (what was found of the wiring, or gone again, while [pinsafe](wiring.md) runs), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
@@ -986,8 +1094,28 @@ midi.program_out = "ttyS1"       -- send menu voice changes out here
 performance.select_channel = 16  -- program changes on ch 16 pick performances ("omni", "off")
 ```
 
-**What CCs do:** `midi.cc` is one map, `[CC] = what`, for CCs 0-119 (120-127
-are always the channel mode messages). The shipped file lists the default map;
+**Program changes and banks.** On a TG's channel a program change picks a voice: 0-31 one of the bank's 32, and 32-127 those of
+the next three banks (`midi.expand_pc_across_banks = false`: 0-31 only). Bank select, CC 0 and CC 32, picks the bank first: bank 1 is
+0 and 0, bank 2 is 0 and 1. On the channel `performance.select_channel`, a program change picks a performance instead (0 the
+first), bank select the performance bank, and CC 7 is the master volume.
+
+**What CCs do.** As it comes:
+
+| CC | Does | CC | Does |
+|---|---|---|---|
+| 0, 32 | bank select | 64 | sustain |
+| 1 | mod wheel | 65 | portamento off or on |
+| 2 | breath control | 66 | sostenuto |
+| 4 | foot control | 69 | hold |
+| 5 | portamento time | 71 | resonance |
+| 7 | volume | 74 | cutoff |
+| 10 | pan | 91 | reverb send |
+| 11 | expression | 94 | detune |
+| 46, 47 | the menus: down, up | 51, 52 | program up, down |
+| 48, 49, 50 | back, select, home | 53, 54 and 55, 56 | bank up, down, and TG up, down |
+
+`midi.cc` is that map, `[CC] = what`, for CCs 0-119 (120-127
+are always the channel mode messages). The shipped file lists it;
 change one entry with `midi.cc[21] = "resonance"`, or give the whole table. What a
 CC can do:
 
@@ -1107,6 +1235,22 @@ What is learnt is kept in `midi-learn.lua` on the card, one line a CC; it can be
 left out, is said in Problems and not lost: the next CC learnt puts it aside as
 `midi-learn.lua.bad` before it writes a new one (the venue EQ's `venue-eq.lua` the same). The actions `learn` and `learn_mode`
 do the same as the menu items, from a button.
+
+### SysEx
+
+What MiniDexed understands, from any input, besides [its own messages](#operator-waves-over-sysex) and those of
+[scripts and parameters](using_lua.md#asking-the-synth-over-midi):
+
+| Message | Does |
+|---|---|
+| A DX7 voice (`F0 43 0n 00 ...`) | plays it on the TGs of channel `n` (0-15) |
+| A DX7 bank (`F0 43 0n 09 ...`) | saves it as a new voice bank ([Voices](#voices)) |
+| A DX7 parameter change (`F0 43 1n ...`) | changes the voice as it plays |
+| A DX7 voice request (`F0 43 2n 00 F7`) | answered with the voice of the first TG on the channel |
+| A TX816's performance parameters (`F0 43 1n 04 pp vv F7`) | mono, pitch bend, portamento, controllers, volume, tuning |
+| Universal Master Volume (`F0 7F 7F 04 01 ll hh F7`) | the master volume |
+| MIDI Tuning Standard: a bulk dump, or changes of single notes | tunes every TG, until a System Reset |
+| Identity Request | [answered](#identity-request) |
 
 ### Network
 
@@ -1265,10 +1409,12 @@ tuning.offset = 0                                -- cents, every TG (a MIDI Syst
 ### Recording
 
 MiniDexed can record its output: the whole mix, after the effects, as it plays. The
-recording is kept in memory, and written to a WAV file when it stops.
+recording is kept in memory, and written to a WAV file when it stops; or, if you choose so, it
+is written [while you play](#recording-in-the-background).
 
 ```lua
 record.mode = "once"          -- off (the default), once or loop
+record.save = "stop"          -- stop: the sound is muted while a file is written; background: play on
 record.seconds = 600          -- once: the longest; loop: what a save keeps
 record.format = "float"       -- float (32-bit) or 16
 record.source = "mix"         -- mix: the output; dry: the TGs before the effects
@@ -1289,11 +1435,12 @@ record.reserve_mb = 0         -- MB of the memory for large blocks left for othe
   saves are consecutive pieces of the performance, with no overlap. If a save is stopped or
   fails, the loop waits, stopped, with what it holds: save it again, or start (which records
   over it).
-- **While a save runs** nothing is heard and notes are not played: the MIDI LED
+- **While a save runs** (with `record.save = "stop"`) nothing is heard and notes are not played: the MIDI LED
   (`midi_led.pin`), if there is one, stays lit until it is done.
 - **Changing a setting:** all of these can be changed while MiniDexed runs. A new `source`,
   `midi` or `patch` applies from the next start. A new `mode`, `seconds` or `reserve_mb` empties
-  the recorder, but if a save is running it waits until what is held is saved.
+  the recorder, but if a save is running it waits until what is held is saved. A new `save` holds from the
+  next recording: what is recorded now is still saved the old way.
 - **The files** are `0001.wav`, `0002.wav`, ... in a folder chosen by
   `record.naming`:
   - `auto`: `recordings/`, then the Pi's name, then the session's:
@@ -1382,6 +1529,29 @@ it (the save fails, and the recording is kept to save again). A drive that stops
 given up after 5 seconds or so, and used again once it is taken out and put back. Scripts can read and write
 it too (`io.open("USB:/...")`), and learn of it with the hook point `storage.changed`.
 
+#### Recording in the background
+
+With `record.save = "background"` (or Saving in the Record menu) nothing is muted, and nothing waits for a file. It is
+new, and off until you ask for it.
+
+- **once:** the file is begun at the start and written as you play, so a recording is as long as the card has room:
+  `record.seconds` is not used, nor is `save_on_stop`: a stop ends the file, and it is complete a moment later. A
+  start in the middle of a recording ends that file and goes on in the next, without a gap.
+- **loop:** a save writes the last `record.seconds` while the recording goes on. The next save begins where the last one
+  ended, so that nothing is lost between them.
+- A MIDI panic does not touch the recording. The MIDI file and the patch are written after the sound, in the moments that
+  follow.
+- **If the power goes,** the file has all but the last ten seconds at most. MiniDexed puts it right at its next start (or when the
+  drive is plugged in again), and Problems says how much there is. Until then it may look longer than it is; what it says of
+  its own length is right.
+- **If the card is full,** the recording ends there, complete, with a little room left for its MIDI file. A file of
+  4 GB (3 hours of stereo) is as long as a WAV file can be: the next one goes on with the next sample.
+- **If the card is too slow,** 16 MB of memory bridge its pauses: 43 seconds in stereo. If that is not enough, the file ends, another
+  begins, and Problems says so; after three of those the recording ends. **If it fails, or the drive is pulled out,** the recording ends,
+  and Problems says what the file has. Pulling a drive out in the middle can hold the notes for a few seconds.
+- **It needs** a Pi with more than one core (on a Pi 1 or Zero, `"stop"` is used). With the [card in RAM](#the-card-in-ram) it needs a
+  USB drive, and a start without one is refused.
+
 ### Safety
 
 **Problems** are what MiniDexed left out or could not do: a setting, a performance
@@ -1392,7 +1562,7 @@ not connected after 30 s). Each is logged. They are kept to be seen without a se
 - once the start-up performance plays, the display shows how many there were and the
   first (often the cause of the rest), and the log is written to `minidexed.log` on the
   card;
-- the **Problems** item at the end of the top menu shows the first and the latest 31,
+- the **Problems** item, near the end of the top menu, shows the first and the latest 31,
   oldest first: turn to go through them, Select writes the log to the card again (as the
   `save_log` action does).
 
@@ -1488,7 +1658,8 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 
 - **`readonly`: nothing writes to the SD card,** from power on to power off. The card's driver refuses, so no script,
   upload or fault can get round it, and a power cut cannot damage the card.
-- **`iron`** is that, without FTP, live reload, scripts over MIDI, and USB devices plugged in later.
+- **`iron`** is that, without FTP, live reload, scripts over MIDI, and USB devices plugged in later. And once the card's
+  files are [in RAM](#the-card-in-ram), some seconds after the start, the card is not read any more either: it could be taken out.
 - **`lockdown`** is an instrument with its own controls and nothing else: it takes MIDI from the serial port and USB, its
   buttons and encoders, and shows its LCD or OLED.
 - **`headless-lockdown`** is a box that turns MIDI into sound. It has no display, no controls and no menus, and starts none of
@@ -1498,6 +1669,7 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 |---|---|---|---|---|---|
 | Notes, CCs, program changes, bend, pressure, RPNs and NRPNs, the MIDI clock: serial and USB | on | on | on | on | on |
 | The SD card written <!-- card restore --> | on | off | off | off | off |
+| The SD card in use after the start, not only its files in RAM ([below](#the-card-in-ram)) <!-- sdcard --> | on | on | off | off | off |
 | FTP; scripts loaded as they are sent <!-- ftp live_reload --> | on | on | off | off | off |
 | Scripts and performances over MIDI <!-- script_sysex --> | on | on | off | off | off |
 | USB devices plugged in later <!-- usb_new --> | on | on | off | off | off |
@@ -1505,7 +1677,7 @@ boot.mode = "readonly"          -- or "iron", "lockdown", "headless-lockdown"; "
 | The HDMI screen, and sound there as well (`sound.also_hdmi`) <!-- screen --> | on | on | on | off | off |
 | Scripts, `startup.lua`, Lua modules on the card <!-- scripts --> | on | on | on | off | off |
 | SysEx, but for the reboot below <!-- sysex --> | on | on | on | off | off |
-| USB drives, PC keyboards, game controllers, all but MIDI <!-- usb_other --> | on | on | on | off | off |
+| USB drives, PC keyboards, game controllers, audio interfaces, all but MIDI <!-- usb_other --> | on | on | on | off | off |
 | Recording <!-- record --> | on | on | on | off | off |
 | The demo, and the look at the wiring at boot <!-- tryout --> | on | on | on | off | off |
 | Buttons and encoders, and the reset button while running <!-- controls --> | on | on | on | on | off |
@@ -1521,8 +1693,8 @@ your own can have other modes.
 
 What you will notice:
 
-- **A save says "Not saved", and that the card is read-only.** An upload over FTP is refused with the same
-  reason. What MiniDexed writes by itself (the log after a boot with problems, the last good
+- **In `readonly` a save says "Not saved", and that the card is read-only.** An upload over FTP is refused with the same
+  reason. With the files in RAM (`boot.sdram`; always in `iron` and the lockdowns), a save works, and lasts until the power goes. What MiniDexed writes by itself (the log after a boot with problems, the last good
   settings) is left out without a word.
 - **Recordings go to a USB drive.** Without one, you are told when a recording starts that there is no drive
   to save it to. It is kept in memory, and can be saved once a drive is plugged in (in iron, one that was there
@@ -1556,7 +1728,7 @@ these, then edit `minidexed.lua`.
 | The reset button (`reset_button.pin`), as you power on | Hold it down, then switch on: a safe boot, with the card open | every mode |
 | The card, in a computer | Edit `minidexed.lua` | every mode |
 | The reset button, while running | Hold it for 10 s (`reset_button.unlock_hold`; it makes a safe reset on the way, at 3 s). It does not matter if it is still down as the Pi restarts | all but `headless-lockdown` |
-| The menus | **SD Card**, at the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select | all but `headless-lockdown` |
+| The menus | **SD Card**, near the end of the top menu while the card is locked: turn to `Unlock? Yes`, then Select | all but `headless-lockdown` |
 | A button or an encoder | Give it the action `reboot_normal`: `{ pin = 5, hold = "reboot_normal", hold_time = 10000 }` | all but `headless-lockdown` |
 | The serial console | `reboot normal` | all but `headless-lockdown` |
 | Telnet | `reboot normal` | `readonly`, `iron` |
@@ -1570,6 +1742,49 @@ iron is on if you have it on: it is a way back, and anyone on that network can u
 The first time a card is locked on a Pi, the Pi may reboot once by itself (twice, if the power goes just then). The request to unlock is kept in the Pi's
 memory (RAM), not on the card, and this checks that it lives through a reboot. If it did not, the card is
 left open with everything on, and the Problems menu says so.
+
+### The card in RAM
+
+```lua
+boot.sdram = true
+```
+
+MiniDexed then reads the card's files into its memory soon after it has started, and from then on does not use the card at all. All
+goes on as before: the menus, FTP, scripts, saves. But they work on the files in RAM, so voices and performances load faster, no pause of
+the card can be felt, and nothing on the card can be damaged. You could even pull it out.
+
+**What you save is lost at power off or a restart, unless you ask for a sync.** That writes all that has changed to the card, and lets go of the card again:
+
+| From | How |
+|---|---|
+| The menus | **SD Card**, near the end of the top menu, which also says how much is not saved yet: turn to `Sync? Yes`, then Select |
+| A button, a PC key, a game controller | the action `sync`: `{ pin = 5, hold = "sync" }` |
+| The console, Telnet | `sync`; `sync state` says how much there is to write |
+| FTP | `SITE SYNC`, or `tools/deploy.py sync` |
+| A script | [`sdram.sync()`](using_lua.md#the-card-in-ram) |
+
+- **From the menus, a button or the console, MiniDexed waits while it writes,** a second or so for a few performances: what sounds goes on, and the
+  notes you play meanwhile come late. A sync over FTP does not hold the notes up.
+- **A sync is whole or not at all.** If the power goes in the middle, the card is as before or as after it (the next start finishes the work). So
+  start MiniDexed once before you put such a card in a computer.
+- **Leave the card alone while MiniDexed runs from RAM.** What it can tell is below, but not everything: a file changed on a computer without its size, date or place changing is not seen.
+- **If a sync that was cut cannot be finished** at the next start (the card fails, or is damaged), the card is read-only and Problems says so, until a later start finishes it. If it stays so, copy your files over FTP, check the card on a computer and delete `data/sync.dat`.
+- **It has to be the same card, and unchanged.** If you wrote to it on a computer meanwhile, or another card is in, the sync is refused and nothing is
+  written; what you saved is still in RAM. Fetch it over FTP, if you need it.
+- **A new kernel sent over FTP needs a sync too,** or the restart does not find it. `tools/deploy.py kernel` and `try` do it.
+
+**What is left out:** kernels, the Pi's boot firmware and `overlays/`, and recordings (`recordings/`, or `record.path`). They are in the listings, but
+cannot be read; written anew, they can. The list is `LeaveOut` in [`sdram.lua`](../src/lua/sdram.lua): the
+setting `modules = { sdram = { LeaveOut = { ... } } }` gives another, as patterns of Lua's.
+
+**If it does not fit,** the card is used as ever, in every mode, and Problems says how much there is and how much memory for it. On a Pi with 1 GB that is some
+490 MB, less what recording and samples have taken; a quarter stays free for those and for what you save.
+
+**When:** a second or two after the start-up performance plays, while you play: 12 MB are there before the network is up, about 10 s after the start; 200 MB take some 20 s (reckoned, not measured). Until
+it is done the card is in use, and a save goes to it (or is refused, if it is read-only).
+
+**With `boot.mode`:** `normal` as above. In `readonly` files can be written in RAM, but never synced: the card stays as it is, byte for byte. `iron` and the lockdowns
+always have it, whatever `boot.sdram` says. Recordings go to a USB drive in all of those. A [safe boot](#safety) uses the card itself.
 
 ### Changing settings while running
 
@@ -1842,7 +2057,7 @@ ops = { { level = 99, wave = "pdsaw", amount = 0, count = 16 }, ... }
 mod = {
   egs = { { rates = { 80, 40, 30, 60 }, levels = { 99, 30, 30, 0 } } },
   routes = { { source = "eg1", target = "op1.amount", depth = 99, tg = 1 } },
-},
+}
 ```
 
 ### Soft layers

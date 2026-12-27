@@ -14,6 +14,7 @@ In `src/cores/NAME/`. The name is small letters and digits, a letter first.
 | `core.mk` | adds its objects to `OBJS` (`.c`, `.cpp`, `.cc` and `.S` compile), and what they need to `DEFINE`; `$(call upstream,NAME)` puts our diffs on its submodule. No `INCLUDE`: that is the whole kernel's, and two cores may each have a `filter.h`. Include by path (`"upstream/src/sid.h"`, `"engine/epiano.h"`); included by [`src/Makefile`](../Makefile), so paths are from `src/`. The host's loops over samples ([`audio/dsp/dsp.h`](../audio/dsp/dsp.h)) are there for all |
 | more modules in `lua/` | [`code`](#code-what-is-not-data), and what it needs |
 | `coreapi.h`, `coreapi.cpp` | [natives](#natives) of its own for Lua, if it has any |
+| `editor/` | [the patch editor's part](#the-patch-editors-part): two files, each optional |
 | [`coreparams.h`](dexed/coreparams.h) | the DX7's only (`bare`, below), whose TG settings are among the host's: the check refuses another |
 
 Outside: `tests/host/NAME/` and `tests/core-NAME.sh` ([below](#what-every-core-must-do)).
@@ -42,6 +43,7 @@ starts, and makes of it the voice's files, targets, menus, undo and CCs
 | `live` | what is only moved, never saved: rows as a voice's, numbers, each a curve target of that name in the C++ (`CurveTarget`): the DX7's `op3.gain`. A value set without a curve goes through `code`'s `live` |
 | `code` | the name of a module in the core's `lua/`, for what is not data (below) |
 | `draft` | `true`: on trial. Files of it are promised nothing |
+| `editor` | `false`: the patch editor's page does not offer this synth, and keeps its TGs as a file has them. Left out, it does, with nothing more written ([`notes/editor-cores.md`](../../notes/editor-cores.md)) |
 | `bare` | `true`: its names have no `voice.` or `NAME.` before them, and its TG settings are among the host's, each a TG parameter of the C++'s ([`coreparams.h`](dexed/coreparams.h)). Only the DX7's, as lua-1.6's files have them: the check refuses another |
 
 A row is `{ path, kind, default, ... }`. Rows may be in a group, which is a menu of its own in the voice editor:
@@ -194,6 +196,32 @@ compiler says what is missing. What it cannot say (`CTGNotes` has done those fro
 | `Dump (buffer, size)` | for the tests: its state as a line of text, the synth's name first; returns its length, as `snprintf` does |
 | `ClearSound` | silence, now: a sample that was no number came out, so forget it (filters, delays), or the TG comes back to this synth |
 
+## The patch editor's part
+
+The patch editor makes a panel for the core, its files and its sound, from the description and the C++ ([`notes/editor-cores.md`](../../notes/editor-cores.md)). By shape, a group of
+`attack`, `decay`, `sustain` and `release` is an envelope to drag, one of a `shape` and a `rate` an LFO, drawn, and numbered groups of `source`, `target` and `depth` a list of routes. So a
+core needs none of this. It may have two files in `editor/`; after a change to one, or to the description, `luajit tools/generate.lua`, and [`patch_editor/wasm/build.sh`](../../patch_editor/wasm/build.sh) after one to the C++.
+
+**`layout.json`: the order** ([`pad/editor/layout.json`](pad/editor/layout.json)). What it leaves out comes after, so a new parameter is always there.
+
+| Field | What |
+|---|---|
+| `groups` | the cards, in order. `group`: the group's name and number (`"eg1"`; `"osc"`, of a group with a count: one for each, `{n}` in it being which; `""`: the rows in none; `"route"`: all the routes). `title`, if not the group's label. `part`: where the Phone layout has it. `rows`: how many rows of cards it is high |
+| `items`, of a group | what is in it, if not all its rows as they come: paths (`"filter.cutoff"`), `{ "row": [...] }` side by side, `{ "path": ..., "when": { "path": ..., "is": ... } }` (or `not`) shown only then; `{ "path": ..., "toggle": true, "label": ... }` a switch as a button; `{ "envelope": "osc1" }` that group's, drawn; `{ "setting": "chip" }` one of the TG's own (`tg`); `{ "drawing": "filter" }` one of `code.js`'s; `{ "path": ..., "bits": ["Tri", "Saw", "Pulse"], "alone": ["Noise"] }` a choice whose place among its choices is a sum of bits, a button for each |
+| `parts` | the Phone layout's buttons, `[["sound", "Sound"], ...]` |
+
+**`code.js`: what is not data:** what a text with a `list` names, a file or something to be made ([`pad/editor/code.js`](pad/editor/code.js)); a drawing of the core's own ([`sid/editor/code.js`](sid/editor/code.js)). It is to
+`code`'s `lists` and `looks` what JavaScript is to Lua: written again, and held to them by the golden vectors. It can reach neither the page nor the engine.
+
+| Export | What |
+|---|---|
+| `lists.NAME` | `names()`: the texts that can be had without a card. `without`: what plays in place of one that cannot, as the page says it (the C++ is given 0) |
+| | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms |
+| `drawings.NAME` | how loud each frequency comes through a filter: `reads`, the paths that it hangs on, and `curve(get, native)`, which gives `{ points: [[Hz, dB], ...], text }`. `native(name, ...)` calls one of the core's natives, numbers only. Draw what the engine does, and hold it to that by a test ([`sid.test.mjs`](../../patch_editor/tests/sid.test.mjs)) |
+| `looks` | `{ "wave.root": (v, how) => text }`: how a value reads. `how.note(n)`: a key's name |
+
+The natives are the core's own (`coreapi.h`), compiled for the browser with a stand-in for what they use of the host ([`patch_editor/wasm/shim/`](../../patch_editor/wasm/shim/)): the large memory is the heap, no file opens, and there is no clock.
+
 ## Natives
 
 A core's Lua can call its own C++. The rows are in `coreapi.h`, in a macro with the core's name in capitals, as [`lua_support/luaapi.h`](../lua_support/luaapi.h) has the host's:
@@ -273,7 +301,6 @@ another's place, choices whose places changed.
   [`configschema.lua`](../lua/configschema.lua), so that a card's `minidexed.lua` is right for every kernel: another core ignores them.
 - **Data in a voice** (a list of steps, say): a voice holds single values. This, the beat and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
 - **The controllers** are the DX7's four, each with a range and three switches (pitch, amplitude, EG bias).
-- **The patch editor** plays and edits the DX7 ([`notes/patch_editor.md`](../../notes/patch_editor.md#for-another-synth), For another synth). Its live page
-  ([`patch_editor/site/live.html`](../../patch_editor/site/live.html)) is made of what the kernel says it has, so it has every core's parameters.
+- **The patch editor** has no banks yet that are not in the description: a core with none in it says `editor = false`.
 - **A kernel without the DX7:** [`src/config/minidexed.lua`](../config/minidexed.lua) gives every default as the DX7 has them (CCs 71 and 74 too), so start such a kernel from an empty
   `minidexed.lua`. The example scripts [`dx7eg.lua`](../../examples/scripts/dx7eg.lua) and [`morph.lua`](../../examples/scripts/morph.lua) and the release's performances are the DX7's.

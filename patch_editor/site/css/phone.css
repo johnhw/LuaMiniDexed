@@ -39,7 +39,10 @@
 #phonetitle { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; text-align: center; white-space: pre; overflow: hidden; text-overflow: ellipsis; }
 #phonemenu[aria-expanded="true"] { background: var(--ink); color: var(--panel); }
 [data-layout="phone"]:not([data-menu]) header,
-[data-layout="phone"]:not([data-menu]) .tgbar { display: none; }
+[data-layout="phone"]:not([data-menu]) .tgbar,
+[data-layout="phone"]:not([data-menu]) .tghead > .title { display: none; }
+[data-layout="phone"] .synthpick { flex: 1 1 100%; font-size: 14px; }
+[data-layout="phone"] .synthpick select { flex: 1; }
 [data-layout="phone"]:not([data-menu]) nav#tabs {
 	position: sticky;
 	top: calc(46px + env(safe-area-inset-top));
@@ -98,7 +101,8 @@
 [data-layout="phone"][data-menu] .ms { gap: 6px; }
 [data-layout="phone"][data-menu] .ms button { width: 34px; height: 30px; font-size: 12px; }
 [data-layout="phone"][data-menu] .tgbar { flex-wrap: wrap; gap: 8px; }
-[data-layout="phone"][data-menu] .tgbar .title { flex: 1 1 100%; }
+[data-layout="phone"][data-menu] .tghead > .title { flex: 1 1 100%; }
+[data-layout="phone"][data-menu] :is(.synthpick, .synthnote, .foreignnote) { display: none; }
 
 /* ---- one column, a part at a time ---- */
 [data-layout="phone"] :is(.tab-tg, .tab-performance):not([hidden]) {
@@ -121,6 +125,12 @@
 [data-layout="phone"][data-part="op5"] .area-ops > :not(:nth-child(5)),
 [data-layout="phone"][data-part="op6"] .area-ops > :not(:nth-child(6)) { display: none; }
 
+/* (a synth whose panel is made for it: a part is what its groups say, js/editor.js's showPart) */
+[data-layout="phone"] .tab-tg.fitted :is(.area-voice, .area-tg, .area-other) { display: grid; }
+[data-layout="phone"] .tab-tg.fitted .away { display: none; }
+[data-layout="phone"] .stack { gap: var(--pad); }
+[data-layout="phone"] .vroute select.pick { font-size: 15px !important; }
+[data-layout="phone"] :is(.cardnote, .listnote, .vroutes .none) { font-size: 12px; }
 [data-layout="phone"] #parts:not([hidden]) {
 	position: fixed;
 	left: 0;
@@ -136,6 +146,8 @@
 #parts button { flex: 1; min-width: 0; height: var(--parts-height); padding: 0; font-size: 13px; letter-spacing: 0; }
 #parts button:first-child { flex: 1.3; }
 #parts button[aria-pressed="true"] { background: var(--ink); color: var(--panel); }
+
+[data-layout="phone"] #late { left: 8px; right: 8px; max-width: none; bottom: calc(var(--parts-height) + 20px + env(safe-area-inset-bottom)); }
 
 /* ---- fingers ---- */
 [data-layout="phone"] .menu li { padding: 10px 14px; }

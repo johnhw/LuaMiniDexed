@@ -12,9 +12,8 @@
 # Test data: generated config, performance and voice bank test cases
 # (SD:/test/, SD:/performance/), the Lua equivalence tests (tests/lua/ as
 # SD:/lua/tests/; examples/scripts/ as SD:/examples/ and, as a release
-# has them, SD:/lua/library/; examples/pictures/ as SD:/pictures/) and, if a clone of
-# https://github.com/Banana71/Soundplantage is found in $SOUNDPLANTAGE (default ~/build/Soundplantage), its
-# performances, as CI puts them on the SD card (converted to Lua with
+# has them, SD:/lua/library/; examples/pictures/ as SD:/pictures/) and Soundplantage's
+# performances (tools/soundplantage.sh: fetched the first time), as a release has them (converted to Lua with
 # tools/ini2lua.py, as a user would).
 #
 # Usage: qemu/make-sd.sh [key=value ...]
@@ -77,20 +76,18 @@ done
 rm -rf "$OUT/perftests" && python3 "$REPO/tests/gen-perf-tests.py" "$OUT/perftests" --lua
 cp -r "$OUT/perftests/test/perf" "$OUT/test/"
 mcopy -s -i "$MT" "$OUT/test" ::/	# config and performance test cases
-SOUNDPLANTAGE=${SOUNDPLANTAGE:-$HOME/build/Soundplantage}
-if [ -d "$SOUNDPLANTAGE/performance" ]; then
-	# converted to Lua once (again when the porting script or perffile.lua
-	# changes)
-	SP=$QDIR/out/soundplantage
-	if [ ! -f "$SP/.stamp" ] || [ "$REPO/tools/ini2lua.py" -nt "$SP/.stamp" ] \
-	   || [ "$REPO/src/lua/perffile.lua" -nt "$SP/.stamp" ]; then
-		rm -rf "$SP" && cp -r "$SOUNDPLANTAGE/performance" "$SP"
-		python3 "$REPO/tools/ini2lua.py" performance "$SP" >/dev/null
-		find "$SP" -type f ! -name '*.lua' -delete
-		touch "$SP/.stamp"
-	fi
-	mcopy -s -i "$MT" "$SP"/* ::/performance/
+SOUNDPLANTAGE=$("$REPO/tools/soundplantage.sh") || exit 1
+# converted to Lua once (again when the porting script or perffile.lua
+# changes)
+SP=$QDIR/out/soundplantage
+if [ ! -f "$SP/.stamp" ] || [ "$REPO/tools/ini2lua.py" -nt "$SP/.stamp" ] \
+   || [ "$REPO/src/lua/perffile.lua" -nt "$SP/.stamp" ]; then
+	rm -rf "$SP" && cp -r "$SOUNDPLANTAGE/performance" "$SP"
+	python3 "$REPO/tools/ini2lua.py" performance "$SP" >/dev/null
+	find "$SP" -type f ! -name '*.lua' -delete
+	touch "$SP/.stamp"
 fi
+mcopy -s -i "$MT" "$SP"/* ::/performance/
 # copy_ordered DIR [STRIP]: the generated files in DIR on the card one by
 # one, in DIR/order.txt's order (directory order decides duplicates), and
 # DIR/hidden.txt's hidden; STRIP is taken off the front of each card path

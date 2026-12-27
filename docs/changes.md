@@ -6,6 +6,14 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 ## After lua-1.6 (not released yet)
 
+- **Recording in the background** (`record.save = "background"`, or Saving in the Record menu): a recording is written to the card or a USB drive while you play, with no mute and as long as there is room, and a loop is saved while it goes on. If the power goes, all but the last ten seconds are there. The way it was, `"stop"`, stays the default. Not on a Pi 1 or Zero; on a Pi 3 or Zero 2 nobody has tried it yet ([configuring.md](configuring.md#recording-in-the-background)).
+- **On a Pi 3 and Zero 2** the notes no longer wait for the SD card while a file is copied over FTP: its driver gives way now, as the other Pis' does.
+- **Sound to a USB audio interface, as an experiment** (`sound.also_usb = true`, on a Pi 4 or 5): a class-compliant one plays beside the DAC or the headphone jack, or alone. It has been tried on no real interface yet: if you have one, please try it and tell us ([configuring.md](configuring.md#a-usb-audio-interface)). Off by default, and then nothing is different.
+- **An interface or synth is no longer refused with its MIDI** because one of its settings for sound has longer endpoint descriptors (an Allen & Heath Xone:23C, by its published descriptors).
+- **The SD card in RAM** (`boot.sdram = true`): soon after the start all files that matter are in memory, and the card is not used any more. Saves are kept there until
+  you ask for a `sync` (the SD Card menu, a button's action, the console, FTP's `SITE SYNC`), which writes them all to the card, or none if the power goes. In `readonly`, `iron` and the lockdowns, which cannot sync, a
+  save works now and lasts until the power goes; `iron` and the lockdowns always have the card in RAM ([configuring.md](configuring.md#the-card-in-ram)).
+- **A recording can be saved to the card of a Pi 3 and a Zero 2.** By the code, one of more than 512 KB was refused by their card's driver where the free space lay together. It has not been tried on one yet.
 - **What your settings file says counts over a board's,** also when it is the default: with `board = "pirate_audio"`, `display.type = "none"` or `sound.device = "pwm"` used to be passed over without a word. `false` takes a pin or an address of the board's away. A file of an earlier release, which lists every setting, works as before ([configuring.md](configuring.md#board-presets)).
 - **The settings file on the card is short to read:** each default is a comment, and only what this card sets is not. The release's hardware is the line `board = "luaminidexed"`: change that one line for another board.
 - **A setting changed while it plays** (`set` on the console, a CC, a script) is held to what the settings file's is: a host name with a space, more notes than there are. `config.get` and a checkpoint showed values that could not be.

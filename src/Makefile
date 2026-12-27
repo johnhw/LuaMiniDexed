@@ -22,8 +22,8 @@ $(shell sh cores/cores.sh cores $(CORES) > cores/cores.h.new; \
 # the Lua modules are in lua/), midi/ (the MIDI devices), net/ (the network
 # protocols) and support/ (helpers)
 OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effects.o core/config.o \
-       core/userinterface.o core/encoder.o core/screenconsole.o core/consolefont.o \
-       audio/curves.o audio/nullsoundbasedevice.o audio/effect_platervbstereo.o audio/effect_dattorro.o \
+       core/secondoutput.o core/userinterface.o core/encoder.o core/screenconsole.o core/consolefont.o \
+       audio/curves.o audio/nullsoundbasedevice.o audio/usbsound.o audio/usbaudioformat.o audio/effect_platervbstereo.o audio/effect_dattorro.o \
        audio/effect_delay.o audio/effect_chorus.o audio/effect_eq.o audio/effect_stereo.o \
        audio/effect_compressor.o audio/venue_eq.o \
        lua_support/luaengine.o lua_support/execmem.o lua_support/luaapi.o lua_support/synthapi.o \
@@ -33,8 +33,8 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effect
        midi/pckeyboard.o midi/gamepad.o midi/udpmididevice.o \
        net/network.o net/ftpdaemon.o net/ftpworker.o net/applemidi.o net/udpmidi.o \
        net/rtpjournal.o net/telnet.o \
-       support/sha1.o support/bootmark.o support/bootguard.o support/bootmode.o support/keptram.o support/diskio.o support/blackbox.o support/gpio.o support/arena.o support/bulkfile.o \
-       audio/recorder.o audio/eventlog.o audio/wavsave.o core/recording.o
+       support/sha1.o support/bootmark.o support/bootguard.o support/bootmode.o support/keptram.o support/diskio.o support/ramcard.o support/blackbox.o support/gpio.o support/arena.o support/bulkfile.o support/growfile.o \
+       audio/recorder.o audio/eventlog.o audio/wavsave.o core/recording.o core/takewriter.o
 
 INCLUDE += -I core -I audio -I lua_support -I midi -I support -I .
 

@@ -22,19 +22,22 @@
 -- The boot's mode: whether anything may write to the SD card, and what is left out so that it cannot disturb a performance (docs/configuring.md, Read-only, iron and lockdown, says how to get back)
 
 -- boot.mode = "normal"  -- normal; readonly: nothing writes to the SD card, from power on to power off (USB drives can still be written); iron: that, and less that could go wrong on a stage: no FTP, no live reload, no scripts or performances over MIDI, and a USB device not seen soon after the boot is ignored; lockdown: only MIDI without SysEx (serial and USB), the buttons, encoders and LCD or OLED: no network, HDMI, scripts or other USB devices; headless-lockdown: MIDI in and sound out, and nothing else. To write to the card again: the console's reboot normal, for one boot; from the lockdowns also MIDI, and the reset button held at power on. Try it first: reboot lockdown 5 on the console is that mode for 5 minutes
+-- boot.sdram = false    -- true: the card's files are read into RAM after the start, and the SD card is not used any more: a save is lost at power off, unless sync (the console, an action, the SD Card menu, FTP's SITE SYNC) has written it to the card. Not kernels, firmware and recordings (sdram.lua's LeaveOut). With boot.mode readonly it can be saved to RAM but not synced; iron and the lockdowns always have it
 -- boot.usb_settle = 60  -- 5 to 3600; iron and the lockdowns: s after the USB starts in which its devices are found; those may be unplugged and come back, others are ignored
 
 ---------------------------------------------------------------------------
 -- Sound output
 
 -- sound.compressor = nil          -- nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)
--- sound.device = "pwm"            -- pwm (headphone jack), i2s (DAC), hdmi or null
+-- sound.device = "pwm"            -- pwm (the headphone jack), i2s (a DAC board), hdmi (not on a Pi 5), or null (none: for a USB interface alone, or tests)
 -- sound.sample_rate = nil         -- 22050 to 192000; Hz; nil: engine.preset's, else 48000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000 (the nearest is used), a DAC on a Pi 5 the same but for 24000
 -- sound.chunk_size = nil          -- 64 to 4096; samples per audio buffer, all channels counted: smaller is less latency and more CPU; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
 -- sound.dac_i2c_address = nil     -- the I2C address of a DAC that needs setting up over I2C (a PCM5122, say); nil: it is looked for
 -- sound.channels_swapped = false  -- left and right swapped
 -- sound.quad_dac_8chan = false    -- eight channels, one per TG (a Pi 5 only, with engine.tone_generators = 8 and the i2s device)
 -- sound.also_hdmi = nil           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan, nor at a sample rate HDMI has not); nil: when the screen is on
+-- sound.also_usb = false          -- experimental, tried on no hardware yet: the sound to a USB audio interface as well as to the device, resampled to its clock (a class-compliant one, on a Pi 4 or 5, at sound.sample_rate). For USB alone: sound.device = "null" with it
+-- sound.usb_transfer = 1          -- 1 to 3; with sound.also_usb, ms of sound in a USB transfer, two of which wait: more if it clicks (the console's stats: errors, or it ran dry), at the price of latency
 -- sound.master_volume = 27        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
 -- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
 
@@ -49,15 +52,15 @@
 -- engine.cpu_guard = true       -- fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed
 
 ---------------------------------------------------------------------------
--- The synth core's own (src/cores/README.md)
+-- The voices' parameters: what the menus call them, how far they go, what a new voice starts with (docs/configuring.md, The voice's parameters)
 
--- synth.params = {}  -- the parameters your way: { width = { label = "Duty", init = 20, min = 5, max = 60, step = 5, hide = true } }
+-- synth.params = {}  -- by a parameter's name (an operator's: op.NAME), any of label, init, min, max, step and hide, e.g. { ["op.level"] = { label = "Volume", init = 90 }, ["op.coarse"] = { max = 8 } }
 
 ---------------------------------------------------------------------------
 -- Reverb: the type, what both types take (0-1), and Dattorro's own; each performance may override any effect setting
 
 -- reverb.type = "plate"                      -- plate, or dattorro (Jon Dattorro's, from his 1997 paper)
--- reverb.size = 0.7                          -- 0 to 1; each of the reverb's settings (both types take them)
+-- reverb.size = 0.7                          -- 0 to 1; how long the tail is: higher is longer
 -- reverb.high_damp = 0.5                     -- 0 to 1; the loss of highs in the tail
 -- reverb.low_damp = 0.5                      -- 0 to 1; the loss of lows in the tail: the plate only
 -- reverb.low_pass = 0.3                      -- 0 to 1; darkens the reverb: the plate's output filter, Dattorro's input bandwidth (lower is darker)
@@ -199,7 +202,8 @@
 -- Recording: the output kept in memory as it plays, saved as a WAV file when it stops (the sound waits while it is written: about 2 s a minute of stereo, half that as 16-bit); the actions record_toggle, record_save and record_abort, and the Record menu
 
 -- record.mode = "off"           -- off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds
--- record.seconds = 600          -- 1 to 10800; the longest recording (once), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)
+-- record.seconds = 600          -- 1 to 10800; the longest recording (once; not with record.save = "background"), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)
+-- record.save = "stop"          -- stop: the sound is muted while a recording is written, once it has stopped; background: it is written while you play, and nothing waits for it. Once: as it is recorded, so it is as long as the card has room (record.seconds, save_on_stop and abort_on_panic do not matter then); loop: a save writes the last record.seconds, and the next goes on where it ended. From the next recording. Not on a Pi with one core
 -- record.format = "float"       -- float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time
 -- record.source = "mix"         -- mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start
 -- record.target = "auto"        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that
@@ -226,7 +230,7 @@
 ---------------------------------------------------------------------------
 -- HDMI screen: panes of the log and of scripts' text, at a fixed frame rate (lua/screen.lua)
 
--- screen.enabled = true            -- the HDMI screen (1920x1080) shows the log; false: no framebuffer at all, no cost to the sound (at the next boot)
+-- screen.enabled = true            -- the HDMI screen (1920x1080): the dashboard, or the log without one (screen.dashboard); false: no framebuffer at all, no cost to the sound (at the next boot)
 -- screen.fps = 30                  -- 1 to 60; frames a second the screen is drawn at
 -- screen.budget_us = 4000          -- 200 to 30000; us a frame may spend drawing; what is left waits for the next frame
 -- screen.margin_x = 4              -- 0 to 40; columns kept clear at the left and the right (a TV may not show the picture's edges: overscan); the default layout and panels keep inside
@@ -246,7 +250,7 @@
 -- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack
 
 -- hd44780.i2c_address = nil        -- nil: on GPIO pins; an I2C backpack is often 0x27
--- hd44780.pin_enable = 17          -- without a backpack, the LCD's E
+-- hd44780.pin_enable = 17          -- without a backpack: the pin of the LCD's E
 -- hd44780.pin_register_select = 4  -- its RS
 -- hd44780.pin_read_write = nil     -- nil: not connected
 -- hd44780.pin_data4 = 22           -- its D4 to D7: the LCD is driven by four data lines
@@ -275,7 +279,7 @@
 -- ST7789 colour display on SPI (display.type = "st7789")
 
 -- st7789.data = nil          -- the D/C pin
--- st7789.select = 0          -- 0 to 1; CE0 or CE1
+-- st7789.select = 0          -- 0 to 1; the chip select: 0 is CE0 (GPIO 8 on bus 0), 1 is CE1 (GPIO 7)
 -- st7789.reset = nil         -- nil: none
 -- st7789.backlight = nil     -- nil: none
 -- st7789.width = 240         -- 1 to 480; pixels
@@ -286,12 +290,12 @@
 ---------------------------------------------------------------------------
 -- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
 
--- controls.double_click = 400     -- 10 to 5000; ms
--- controls.long_press = 400       -- 10 to 5000; ms
+-- controls.double_click = 400     -- 10 to 5000; ms from the first press in which a second one makes it a double click
+-- controls.long_press = 400       -- 10 to 5000; ms a button is held for a long press
 -- controls.midi_channel = "omni"  -- the channel of midi.cc's actions and buttons
 -- controls.midi_notes = false     -- midi.cc's actions and buttons are notes of those numbers (note on is pressed), not CCs
 -- controls.guard = true           -- bad wiring kept from doing harm: a shorted LED's or display's pin is not driven, a button that chatters or an encoder pin with a signal on it is switched off (each is a problem: the menu's Problems); false: nothing is looked at
--- rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: full (default), half or quarter
+-- rotary encoders: each detent runs the turn action with +1 or -1 steps, or press_turn while the switch is held; the switch is a button. resolution: "full" (the default); "half" for a knob that takes two detents to move one step, "quarter" for one that takes four
 -- controls.encoders = {
 --   { clock = 10, data = 9, turn = "menu", switch = 11, press_turn = "menu_press", click = "select", double_click = "home", long_press = "back", hold = "reboot", hold_time = 120000 },
 -- }
@@ -301,7 +305,7 @@
 -- Network
 
 -- network.enabled = false         -- the master switch: false, no network at all (the device is not started, nor any service below)
--- network.type = "wlan"           -- wlan or ethernet
+-- network.type = "wlan"           -- wlan (Wi-Fi) or ethernet (a cable)
 -- network.hostname = "MiniDexed"  -- the name on the network (DHCP, mDNS): letters, digits and -
 -- network.dhcp = true             -- false: the addresses below
 -- network.ip_address = nil        -- the Pi's address, with dhcp = false
@@ -363,7 +367,7 @@
 -- Reset button: held, it resets the system in safe mode; held on while the SD card is read-only (boot.mode), it reboots so that it can be written
 
 -- reset_button.pin = nil            -- to ground; nil: none. Held down as the Pi is switched on, the boot is a safe one
--- reset_button.hold = 3000          -- 100 to 60000; ms
+-- reset_button.hold = 3000          -- 100 to 60000; ms it is held to reset
 -- reset_button.unlock_hold = 10000  -- 0 to 60000; ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never
 
 ---------------------------------------------------------------------------

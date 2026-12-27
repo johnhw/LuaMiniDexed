@@ -8,14 +8,14 @@ import { readFileSync } from 'node:fs';
 import { deflateRawSync } from 'node:zlib';
 import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
-import { createCore } from '../site/js/core/core.js';
+import { createCores } from '../site/js/core/core.js';
 import { createVoiceLibrary, unzip, voicesIn } from '../site/js/voicelibrary.js';
 import { createMeter, loudest } from '../site/js/loudness.js';
 
 const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
-const core = createCore(schema, M), D = core.voices;
+const cores = createCores(schema, M), core = cores.first, D = core.voices;
 const S = schema.sections;
 const rom = JSON.parse(readFileSync(new URL('../site/demo/rom.json', import.meta.url), 'utf8')).voices;
 const library = () => createVoiceLibrary({ unpack: D.unpacked });
@@ -121,7 +121,7 @@ test('the measure: a sine of 1 kHz at full scale is -3 LUFS, on both sides 0', (
 });
 
 test('how loud a TG is, and the volumes that match', async () => {
-	const meter = await createMeter({ createEngine, schema, core, engine: M });
+	const meter = await createMeter({ createEngine, schema, cores, engine: M });
 	const tg = (v, volume, more) => ({ voice_data: structuredClone(rom[v]), volume, compressor: { enabled: false }, ...more });
 	const Strings = 5;		// (a steady one: others beat, each time their own way)
 	const loud = meter.tg(tg(Strings, 100)), soft = meter.tg(tg(Strings, 50));

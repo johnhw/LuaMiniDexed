@@ -48,17 +48,19 @@ public:
 	void Put (unsigned n, float fValue)
 	{
 		m_fValue[n] = fValue;
-		m_bSet[n] = m_bAny = true;
+		m_bSet[n] = true;
+		__atomic_store_n (&m_bAny, true, __ATOMIC_RELAXED);
 	}
 	CMailbox Take (void)
 	{
 		const CMailbox All = *this;
 		for (bool &r : m_bSet) r = false;
-		m_bAny = false;
+		__atomic_store_n (&m_bAny, false, __ATOMIC_RELAXED);
 		return All;
 	}
 
-	bool Any (void) const			{ return m_bAny; }	// (without the lock: at worst a chunk late)
+	// (without the lock: at worst a chunk late. What there is, is read under it)
+	bool Any (void) const			{ return __atomic_load_n (&m_bAny, __ATOMIC_RELAXED); }
 	bool Has (unsigned n) const		{ return m_bSet[n]; }
 	float Get (unsigned n) const		{ return m_fValue[n]; }
 

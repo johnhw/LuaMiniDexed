@@ -162,6 +162,9 @@ What `minidexed.lua` may have: each setting, its default and what it may be. `fa
 setting with no default takes a [board's](configuring.md#board-presets) away. How to use them, with examples, is in
 [Configuring](configuring.md). A nil below means that the file does not set it.
 ]] }
+  local links = {}
+  for i, section in ipairs(schema.sections) do links[i] = ("[%s](#%s)"):format(section[1], section[1]) end
+  out[#out + 1] = "**In this page:** " .. table.concat(links, ", ") .. ".\n"
   for _, section in ipairs(schema.sections) do
     out[#out + 1] = ("## %s\n\n%s.\n\n| Setting | Default | It may be | What it is |\n|---|---|---|---|"):format(section[1], plain(section[2]))
     for _, s in ipairs(schema.schema) do
@@ -178,6 +181,17 @@ local function printed(path, command) Files[#Files + 1] = { path, make = functio
 printed("tools/schema.json", lua .. " tools/export-schema.lua .")
 printed("src/config/minidexed.lua", "python3 tools/ini2lua.py config --defaults -o /dev/stdout")
 printed("patch_editor/site/schema.json", lua .. " tools/export-editor-schema.lua .")
+if not only then                        -- (each synth core that the editor has, but the DX7: src/cores/)
+  for name in lib.output(lua .. " tools/export-editor-schema.lua . cores"):gmatch("%S+") do
+    printed(("patch_editor/site/cores/%s.json"):format(name), lua .. " tools/export-editor-schema.lua . core " .. name)
+    local code = ("src/cores/%s/editor/code.js"):format(name)
+    local there = io.open(repo .. "/" .. code)
+    if there then
+      there:close()
+      Files[#Files + 1] = { ("patch_editor/site/cores/%s.js"):format(name), make = function() return read(code) end }
+    end
+  end
+end
 printed("patch_editor/site/demo/rom.json", lua .. " tools/export-editor-schema.lua . rom")
 printed("patch_editor/site/help.html", "python3 tools/md2html.py docs/patch_editor.md /dev/stdout")
 printed("src/lua/cp437.lua", "python3 tools/cp437.py /dev/stdout /dev/null")

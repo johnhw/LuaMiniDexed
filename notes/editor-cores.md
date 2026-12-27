@@ -1,7 +1,55 @@
 # The patch editor for every synth: the plan
 
-**Nothing of this is built.** Today the editor is the DX7's; a TG of another synth is kept as its file has it, silent, and the [live page](patch_editor.md#the-live-page) alone can change it.
-Written on 27 December 2026, from reading; what is guessed is said.
+> **Read it** before you give a synth core an editor, or change what the page makes of a description. The editor as a whole: [`patch_editor.md`](patch_editor.md).
+> **State:** built for `square`, `pad` and `sid`; `sampler` is next, once the user has looked at the one before it.
+> **In short:** a synth's editor is made of its description in `src/cores/NAME/lua/`; only what a description cannot say, and an order of its own, are files in its `editor/`. No file outside its folder names it. If a core needs a line elsewhere, the framework is wrong, not the core.
+> `editor = false` in a description keeps the synth out: its TGs are kept as files have them, silent. Each test is a loop over the synths there are.
+
+[What is built](#what-is-built) says how it came out, and what the next ones need. The rest is the plan as it was written on 27 December 2026, from reading; what is guessed is said.
+
+## What is built
+
+| Part | Where |
+|---|---|
+| the description as JSON, by the function that makes the live page's | [`describe.lua`](../src/lua/describe.lua), [`export-editor-schema.lua`](../tools/export-editor-schema.lua), [`site/cores/`](../patch_editor/site/cores/) |
+| which synth a TG plays; one made of its description; the DX7 | [`core.js`](../patch_editor/site/js/core/core.js), [`described.js`](../patch_editor/site/js/core/described.js), [`dexed.js`](../patch_editor/site/js/core/dexed/dexed.js) |
+| the panel from the rows; the envelopes, LFOs and routes, the live page's too | [`panel.js`](../patch_editor/site/js/ui/panel.js), [`adsr.js`](../patch_editor/site/js/ui/adsr.js), [`lfo.js`](../patch_editor/site/js/ui/lfo.js), [`routes.js`](../patch_editor/site/js/ui/routes.js) |
+| what a voice only names, got ready beside the sound (`prepare.lua`'s part) | [`prepare.js`](../patch_editor/site/js/prepare.js), and the core's [`editor/code.js`](../src/cores/pad/editor/code.js) |
+| a core's own order, and a filter's curve of its own | [`editor/layout.json`](../src/cores/pad/editor/layout.json), [`curve.js`](../patch_editor/site/js/ui/curve.js) with [`sid/editor/code.js`](../src/cores/sid/editor/code.js); both files: [`api.md`](../src/cores/api.md#the-patch-editors-part) |
+| the engine with every synth offered: what to compile is each `core.mk`'s word | [`engine.cpp`](../patch_editor/wasm/engine.cpp), [`build.sh`](../patch_editor/wasm/build.sh), [`coremk.sh`](../patch_editor/wasm/coremk.sh) |
+| the tests, each a loop over the synths there are | [`cores.test.mjs`](../patch_editor/tests/cores.test.mjs), [`page.test.mjs`](../patch_editor/tests/page.test.mjs), [`editor-core-vectors.lua`](../tools/editor-core-vectors.lua) |
+
+Where it differs from the plan below:
+
+- **Which synths are offered** a description says itself: `editor = false` keeps one out, and that line goes when its turn comes. Not `draft`, as planned: the square is a draft and the first wanted, and the other three are none.
+- **In the edit, a voice is in `voice_data` whichever synth it is of,** and the voices that a TG had on others are in `sounds.NAME`, which no file has. So the picker, Compare, copy and undo needed no change. Files have it in `core.NAME`, as the Pi's do.
+- **A kernel without the synth does not leave the TG silent:** it plays a DX7 voice there. The page says so, asks the Pi what it has before it sends, and sends nothing without a yes.
+- **The live page and the editor share the cards, the drawings and the routes,** not every control: the live page's wait for the Pi's values, and it has the description's order, not `layout.json`'s.
+- **A second file for a core, `code.js`,** where the plan has `widgets.js`: a core whose text names a wave or a font must say how that is made, which on the Pi is Lua. The golden vectors hold the one to the other. It has the core's own drawing too, the SID's filter, which takes the cutoff in Hz from the engine (`md_sid_cutoff`) and the rest from reSID's
+  equations, as [`resid-render.diff`](../src/cores/sid/patches/resid-render.diff) solves them: a test sends noise through the filter and past it, and finds the curve right to 0.4 dB but deep in a notch.
+- **An envelope is drawn by its form,** which is known by its rows' names ([`envelopes.js`](../patch_editor/site/js/ui/envelopes.js)): another form is a line there and its drawing.
+- **A voice whose file is not here plays what the Pi plays when a file is missing** (the pad: a plain saw), not silence, and the panel says so under the file's name. So its filter, envelopes and routes can still be heard as they are edited. The name is kept.
+- **The wave is made in the audio thread,** 0.7 ms of each quantum of 2.7, so that the page never waits, and the old one plays on until it is there: about 0.4 s from the last move of a slider. A thread of its own would have to hand over 5 MB.
+- **The voices kept and the banks** are each synth's own list.
+
+**Measured** on one thread of a 4 GHz i7-6700K with other work running, so at the least. The engine went from 236 KB to 256 with the square, 303 with the pad and 366 with the SID.
+
+| 16 notes a TG, every effect | 4 TGs | 8 TGs |
+|---|---|---|
+| DX7 | 9 times real time | 6 to 7 |
+| `square` | 30 | 12 to 30 |
+| `pad` | 3.1 | 1.6 |
+| `sid` | 4.4 | 1.5 |
+
+So eight pads or SIDs with 16 notes each are near what a common computer can do, and past a slow one: it crackles, as nothing takes notes away here (the Pi has its CPU guard). The worklet times its own work, and
+over 85% of the time there is a line on the page says so, until it is under 60%. WebAssembly's SIMD gave 18% in all, and would keep out browsers of before
+2023: not used. A pad's wave takes 55 ms of work. The DX7's samples are the same bit for bit as before, over 28 of its 29 waves and every effect; the noise wave's seed is an address.
+
+**What the last one needs:**
+
+| For | What |
+|---|---|
+| `sampler` | banks that are not in the description; its native that opens a font takes a path, and is to be given the built-in font, fetched when it is first played |
 
 ## The aim, and how it is judged
 
@@ -72,7 +120,7 @@ These two files lie beside the core, not in the editor: the core's folder is who
 
 ### Texts that name a file
 
-The sampler's font and the pad's sample are files on the Pi's card. **At first** they are shown, changed among the built-in ones, and kept in the file; a TG whose file the browser has not is silent and says so. **Later** a file can be
+The sampler's font and the pad's sample are files on the Pi's card. **At first** they are shown, changed among the built-in ones, and kept in the file; a TG whose file the browser has not says so. **Later** a file can be
 dropped on the page: the core's own code makes the sound of it as on the Pi, in steps (`prepare.lua`'s part, written once for both). Nothing is sent to the card.
 
 ## The stages
@@ -116,7 +164,7 @@ Each is a commit or a few, with the editor whole after each.
 
 ### 6. The SID, as the first to use what is optional
 
-A layout, and one widget: the filter's three switches and its curve for the two chips. The waves as buttons need nothing. It shows whether steps 2 and 3 of the panel are enough; how it looks is the user's to say.
+A layout, and one widget: the filter's three switches and its curve for the two chips. The waves as buttons need nothing (they are a sum of the chip's bits: any of three together, or noise; that took a small control, [`bits.js`](../patch_editor/site/js/ui/bits.js)). It shows whether steps 2 and 3 of the panel are enough; how it looks is the user's to say.
 
 ### Later
 

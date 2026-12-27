@@ -14,13 +14,15 @@
 --   recmidi.pause()            no more kept (what is kept stays)
 --   recmidi.stop()             no more kept, and forgotten
 --   recmidi.count()            the messages kept
---   recmidi.smf(from, to, rate [, tgs [, step]])  the Standard MIDI File, as a string, of what
+--   recmidi.smf(from, to, rate [, tgs [, step [, tracks]]])  the Standard MIDI File, as a string, of what
 --                              was kept between frames from and to (what the
 --                              WAV holds), its time 0 the WAV's first sample:
 --                              the input's track if it was kept, then the
 --                              TGs' if they were (tgs: how many). step, if
 --                              given, is called every M.StepEvents events
---                              (to yield: a full log's takes a second)
+--                              (to yield: a full log's takes a second). tracks: "in", "out"
+--                              or "both", of what was kept. It may go on being kept meanwhile.
+--                              Then true if the oldest of it were no longer kept
 --
 -- The file: format 1, SMPTE time, 25 frames a second of 40 ticks (a tick a
 -- millisecond: absolute time with no tempo map, as a DAW lines it up with
@@ -163,6 +165,12 @@ function M.stop()
   sysex, sysex_bytes, sysex_from = {}, 0, 0
 end
 
+-- Whether something is being kept
+function M.keeping()
+  local midi = package.loaded.midi
+  return midi ~= nil and midi.capture == capture
+end
+
 function M.count()
   return math.min(count, M.Capacity)
 end
@@ -266,6 +274,7 @@ local function tg_lists(from, to, count)
   if n == 0 then return lists end
   local log = ffi.new("md_tg_logged[?]", n)
   n = native.md_record_tg_log_read(log, n)
+  lists.short = n >= M.Capacity and log[0].frame > from
   local char = string.char
   for i = 0, n - 1 do
     tick_step()
@@ -313,14 +322,16 @@ local function tg_lists(from, to, count)
   return lists
 end
 
-function M.smf(from, to, rate, tg_count, step)
+function M.smf(from, to, rate, tg_count, step, tracks_of)
   step_fn, step_left = step, M.StepEvents
+  local with_in = keeping_in and tracks_of ~= "out"
+  local short = with_in and count > M.Capacity and buf[count % M.Capacity].frame > from
   local list = { { 0, meta(3, "MIDI in") } }
   local ports, names = {}, {}
   local port = nil
   local body = {}
   -- what falls in [from, to), from the oldest kept (in order of time: capture)
-  for k = count - M.count(), count - 1 do
+  for k = count - M.count(), with_in and count - 1 or -1 do
     tick_step()
     local slot = k % M.Capacity
     local e = buf[slot]
@@ -350,8 +361,8 @@ function M.smf(from, to, rate, tg_count, step)
   for _, b in ipairs(body) do list[#list + 1] = b end
   local last = math.max(floor((to - from) * 1000 / rate + 0.5), 0)
   closing(list, last)
-  local tracks = { keeping_in and track(list) or nil }
-  tg_count = keeping_out and (tg_count or native.md_tg_count()) or 0
+  local tracks = { with_in and track(list) or nil }
+  tg_count = keeping_out and tracks_of ~= "in" and (tg_count or native.md_tg_count()) or 0
   local lists = tg_count > 0 and tg_lists(from, to, tg_count) or {}
   for tg = 1, tg_count do
     local t = { { 0, meta(3, "TG " .. tg) } }
@@ -364,7 +375,7 @@ function M.smf(from, to, rate, tg_count, step)
   end
   -- the header: format 1, the tracks, SMPTE -25 fps x 40 ticks
   return "MThd" .. u32(6) .. "\0\1" .. string.char(rshift(#tracks, 8), band(#tracks, 255))
-         .. "\231\40" .. table.concat(tracks)
+         .. "\231\40" .. table.concat(tracks), short or lists.short or false
 end
 
 return M

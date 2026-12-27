@@ -1,10 +1,12 @@
 circle-usb-config: configuration descriptors of up to 4096 bytes; HDMI sound at 4K60 is refused, not asserted
 
-Configuration descriptors up to 4096 bytes; HDMI sound refused, not asserted, at 4K60 (on a Pi 1 to
+Configuration descriptors up to 4096 bytes, and endpoint descriptors of 9 bytes also in a maker's own interface; HDMI sound refused, not asserted, at 4K60 (on a Pi 1 to
 3 over 162 MHz).
 
 Why: a synth with USB audio and MIDI was refused (DEV-D8); a 4K60 display halted the boot with HDMI
-sound (DEV-D12).
+sound (DEV-D12). An Allen & Heath Xone:23C has its audio's endpoints a second time in a setting of its maker's own class,
+with the 9 bytes of Audio Class 1.0: its whole configuration was refused, and so its MIDI (its published descriptors, in the
+host test `usbaudio`).
 
 diff --git a/lib/sound/hdmisoundbasedevice.cpp b/lib/sound/hdmisoundbasedevice.cpp
 index 2f73a43d47..b1c46253c4 100644
@@ -57,7 +59,7 @@ index 2f73a43d47..b1c46253c4 100644
  
  #ifdef HDMI_DEBUG
 diff --git a/lib/usb/usbconfigparser.cpp b/lib/usb/usbconfigparser.cpp
-index 9a8b5a8416..f4ee2e6151 100644
+index 9a8b5a8416..f3c6e46ebf 100644
 --- a/lib/usb/usbconfigparser.cpp
 +++ b/lib/usb/usbconfigparser.cpp
 @@ -36,7 +36,7 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
@@ -69,6 +71,19 @@ index 9a8b5a8416..f4ee2e6151 100644
  	{
  		return;
  	}
+@@ -94,8 +94,10 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned
+ 				return;
+ 			}
+ 			ucExpectedLen = sizeof (TUSBInterfaceDescriptor);
+-			// Audio class 1.0
+-			bInAudio10Interface =    pCurrentPosition->Interface.bInterfaceClass == 0x01
++			// Audio class 1.0 (MiniDexed: or its maker's own, which another setting
++			// of the same interface may be: an Allen & Heath Xone:23C)
++			bInAudio10Interface =    (   pCurrentPosition->Interface.bInterfaceClass == 0x01
++						  || pCurrentPosition->Interface.bInterfaceClass == 0xFF)
+ 					      && pCurrentPosition->Interface.bInterfaceProtocol != 0x20;
+ 			break;
+ 
 diff --git a/lib/usb/usbdevice.cpp b/lib/usb/usbdevice.cpp
 index dbc710c359..eeb2a27639 100644
 --- a/lib/usb/usbdevice.cpp

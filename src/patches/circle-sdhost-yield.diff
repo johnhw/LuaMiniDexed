@@ -1,0 +1,31 @@
+circle-sdhost-yield: a Pi 3's card driver gives way to the other tasks while it waits
+
+Circle's SDHOST driver (a Pi 3 and Zero 2, whose other controller has the Wi-Fi) yields until a transfer is done.
+
+Why: `NO_BUSY_WAIT` has the other card driver and USB do so; this one went round until all was written, and an FTP
+upload or a recording's save held the main loop, and the notes, as long as the card took.
+
+Checked by: nothing but the compiler. **No Pi 3 has run it.**
+
+diff --git a/addon/SDCard/mmchost.cpp b/addon/SDCard/mmchost.cpp
+index 1670084088..f8c86fefec 100644
+--- a/addon/SDCard/mmchost.cpp
++++ b/addon/SDCard/mmchost.cpp
+@@ -23,6 +23,7 @@
+ #include "mmchost.h"
+ #include "mmcerror.h"
+ #include <circle/synchronize.h>
++#include <circle/sched/scheduler.h>
+ #include <circle/util.h>
+ #include <assert.h>
+ 
+@@ -111,6 +112,9 @@ void CMMCHost::RequestSync (mmc_request *pRequest)
+ 
+ 	do
+ 	{
++#ifdef NO_BUSY_WAIT
++		CScheduler::Get ()->Yield ();		// MiniDexed: as emmc.cpp does while it waits
++#endif
+ 		DataMemBarrier ();
+ 	}
+ 	while (!pRequest->done);

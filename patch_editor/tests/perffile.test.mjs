@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
 import { completeSchema } from '../site/js/schema.js';
-import { createCore } from '../site/js/core/core.js';
+import { createCores } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
 import { setTree } from '../site/js/library.js';
 import { createState } from '../site/js/state.js';
@@ -18,9 +18,9 @@ const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 
 const M = await createEngine();
 M._ed_init(48000, 8, 16, 0);
 const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
-const core = createCore(schema, M), D = core.voices;
+const cores = createCores(schema, M), core = cores.first, D = core.voices;
 const S = schema.sections;
-const F = perfFiles(schema, core, { tgs: 8 });
+const F = perfFiles(schema, cores, { tgs: 8 });
 const demoText = readFileSync(new URL('../site/demo/performance.json', import.meta.url), 'utf8');
 
 test('voices as the Pi keeps them', () => {
@@ -53,7 +53,7 @@ test('a TG that plays another synth is kept as it is', () => {
 	const { value, warnings, note } = F.read(JSON.stringify({ format: 'minidexed', kind: 'performance', version: 1, tg: [{ channel: 1 }, pad] }), 'performance');
 	assert.deepEqual(warnings.filter(w => w.startsWith('tg[2]')), []);		// (nothing of it is wrong)
 	assert.match(note, /^TG 2 plays the synth pad/);
-	assert.deepEqual([core.foreign(value.tg[1]), core.foreign(value.tg[0]), core.foreign({ synth: 'dexed' })], ['pad', null, null]);
+	assert.deepEqual([cores.foreign(value.tg[1]), cores.foreign(value.tg[0]), cores.foreign({ synth: 'dexed' })], ['pad', null, null]);
 	assert.equal(value.tg[1].cutoff, 99, 'the edit gives it every setting');
 	const back = JSON.parse(F.text('performance', value)).tg[1];
 	assert.deepEqual([back.synth, back.core, back.volume, back.channel], ['pad', pad.core, 80, 3]);

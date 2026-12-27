@@ -101,6 +101,8 @@
 	white-space: nowrap;
 }
 .slider.expand .cell.on { background: var(--slider-fill); }
+.slider.expand.bits .cells { left: 22%; }	/* (js/ui/bits.js) */
+.slider.bits .cell:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
 .slider.expand:not(.squeezed) .value { display: none; }
 .slider.expand.squeezed .cells { visibility: hidden; }
 
@@ -189,7 +191,7 @@
 	from { box-shadow: 0 0 0 3px var(--focus); }
 	to { box-shadow: 0 0 0 3px transparent; }
 }
-.slider.flash, .field.flash { animation: flash 0.9s ease-out; }
+.slider.flash, .field.flash, .synthpick.flash { animation: flash 0.9s ease-out; }
 
 /* the sliders' tooltip (js/ui/tip.js): the Pi's name for the value in
    bold, what it is, then its OSC address after a gap */

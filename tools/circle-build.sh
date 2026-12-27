@@ -20,9 +20,9 @@ CIRCLE_OPTIONS=(
 	# the main loop keeps playing during an FTP upload or a file save (all
 	# of MiniDexed's file and USB work is in tasks on core 0)
 	-o NO_BUSY_WAIT
-	# USB audio is not used: left out of Circle (some audio interfaces'
-	# descriptors reach asserts in Circle's USB audio parser: a halt, at
-	# every boot while plugged in)
+	# Circle's USB audio driver is left out: some interfaces' descriptors
+	# reach asserts in it (a halt, at every boot while plugged in). Ours is
+	# src/audio/usbsound.h (notes/usb-audio.md)
 	-o EXCLUDE_USB_AUDIO
 	# nor is any of these: a mouse's or a touch panel's descriptors reach
 	# asserts as well (a monitor with a touch panel, its USB lead plugged in)
@@ -52,7 +52,7 @@ circle_stamp() {
 # here emptied that one's C library: made this one's (with their times, or make builds it all again)
 circle_own_paths() {
 	local here=$PWD was f time
-	was=$(sed -n 's#^CIRCLEHOME = \(.*\)/circle-stdlib/libs/circle$#\1#p' circle-stdlib/Config.mk 2>/dev/null)
+	was=$(sed -n 's#^CIRCLEHOME = \(.*\)/circle-stdlib/libs/circle$#\1#p' circle-stdlib/Config.mk 2>/dev/null) || return 0	# (none yet: a fresh clone)
 	[ -n "$was" ] && [ ! "$was" -ef "$here" ] || return 0
 	echo "*** This clone was copied from $was: its paths made its own"
 	time=$(mktemp)

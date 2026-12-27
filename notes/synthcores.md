@@ -1,16 +1,13 @@
 # Synth cores: where they live, and how new ones come in
 
-How the synth cores are kept in this repository, the two ways to bring in somebody else's synth, and a plan for the first by the second way, an electric piano (**not begun**).
+> **Read it** before you add a synth core, move a file of one, or bring in somebody else's synth. What a core must do is in [`api.md`](../src/cores/api.md), how to write one in [`guide.md`](../src/cores/guide.md), why it is so in [`core-design.md`](core-design.md).
+> **State:** the layout and its tests are built. The electric piano is a plan, not begun, and paused by the user (27 December 2026).
+> **In short:** all of a synth in one folder of [`src/cores/`](../src/cores/): our code, the upstream's, our changes to it. Two ways in: a submodule with diffs, if the project is a library already; else what makes the sound is cut out into `engine/`,
+> which knows nothing of MiniDexed: first bit for bit as the original, then better. Tests keep it tidy, not good intentions.
 
-What a core must do is not repeated here: [`src/cores/api.md`](../src/cores/api.md) is the contract, [`guide.md`](../src/cores/guide.md) how to write one,
-[`core-design.md`](core-design.md) why it is so.
-
-## In short
-
-- **One folder a synth,** in [`src/cores/`](../src/cores/), with everything of that synth: our code, the upstream's code, and our changes to it.
-- **Two ways in.** *Submodule and diff*, if the project is already a library: the SID, the sampler. *Scavenge and wrap*, if the synth has to be cut out of an
-  application: the part that makes the sound becomes a small library of its own, `engine/`, that knows nothing of MiniDexed.
-- **What keeps it tidy is tests,** not good intentions.
+**Parts:** [The layout](#the-layout), [Which way](#which-way), [Submodule and diff](#submodule-and-diff), [Scavenge and wrap](#scavenge-and-wrap),
+[The first: an electric piano, after Frodhes](#the-first-an-electric-piano-after-frodhes), [What is shared by all in a kernel](#what-is-shared-by-all-in-a-kernel),
+[Keeping it from sprawling](#keeping-it-from-sprawling).
 
 ## The layout
 
@@ -46,8 +43,7 @@ src/cores/
 
 **Not a folder at the top** (`synthcores/`), which was the first plan: it would have changed 134 files for a name, and [`lint.py`](../tools/lint.py) takes what is outside `src/` for other people's code.
 
-**A clone from before 27 December 2026** needs [`tools/submod.sh`](../tools/submod.sh) once after it has the new tree. It has the old `Synth_Dexed/`, `reSID/` and `TinySoundFont/` left over, which can be deleted.
-A build clone that is only synced to has old commits of its own: [`sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh) then stops, and says how to bring it up to date.
+**A clone from before 27 December 2026** needs [`tools/submod.sh`](../tools/submod.sh) once; its old `Synth_Dexed/`, `reSID/` and `TinySoundFont/` can be deleted.
 
 ## Which way
 

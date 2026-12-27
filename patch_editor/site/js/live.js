@@ -16,6 +16,10 @@ import { outputOf, piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
 import { el } from './ui/el.js';
+import { Forms } from './ui/envelopes.js';
+import { lfoDrawing } from './ui/lfo.js';
+import { arrange, targetsOf } from './ui/panel.js';
+import { routes } from './ui/routes.js';
 import { endRun, slider } from './ui/slider.js';
 import { field } from './ui/field.js';
 import { coalesce, prefs } from './util.js';
@@ -207,15 +211,41 @@ function createLive(synth) {
 		return el('div', 'pickers', bank, voice);
 	}
 
-	// (which voice it is goes first, with the voice: not with the TG's settings)
-	function group(g, t, groups, on) {
-		const items = el('div', 'items');
+	// What is made of several parameters: pale until the Pi has said them all
+	function waits(box, rows, s) {
+		const known = () => { box.inert = rows.some(r => state.get(r.name) === undefined); box.classList.toggle('waiting', box.inert); };
+		for (const r of rows) s.watch(r.name, known);
+		known();
+		return box;
+	}
+	const at = r => ({ ...r, path: r.name });
+	function lfo({ lfo: g, label }, on) {
+		const s = scope(state), of = path => g.rows.find(r => r.path === path);
+		on.push(s.stop);
+		return waits(lfoDrawing({ label, shape: at(of('shape')), fade: of('fade') && at(of('fade')) }, s), [of('shape')], s);
+	}
+	function routing({ routes: groups }, params, on) {
+		const s = scope(state), of = (g, path) => g.rows.find(r => r.path === path);
+		on.push(s.stop);
+		const list = groups.map(g => ({ source: at(of(g, 'source')), by: of(g, 'by') && at(of(g, 'by')), target: at(of(g, 'target')),
+			depth: { ...sliderSpec(of(g, 'depth'), lists), path: of(g, 'depth').name } }));
+		return waits(routes({ routes: list, targets: targetsOf(params), name: path => path }, s), groups.flatMap(g => g.rows), s);
+	}
+	// An envelope's drawing, over its controls
+	function drawn({ form, stages: rows, label }, on) {
+		const s = scope(state), stages = rows.map(r => ({ ...sliderSpec(r, lists), path: r.name, control: control(r, on) }));
+		const box = Forms[form].draw({ label, stages }, s), graph = box.firstChild;
+		waits(graph, rows, s);
+		on.push(s.stop);
+		return box;
+	}
+
+	// A card of the page (panel.js's arrange), of a group. top: what goes first in it. (Which voice it is
+	// goes there, with the voice: not with the TG's settings)
+	function card({ label, items }, t, on, params, top = []) {
 		const [bank, voice, name] = ['bank', 'voice', 'voice_name'].map(x => `tg${t}.${x}`);
-		if (g === groups.find(x => x.of === 'voice'))
-			items.append(pickers(t, on), control(groups.flatMap(x => x.rows).find(r => r.name === name), on));
-		for (const row of g.rows)
-			if (![bank, voice, name].includes(row.name)) items.append(control(row, on));
-		return el('section', 'group', el('div', 'title', el('h2', '', g.label)), items);
+		return el('section', 'group', el('div', 'title', el('h2', '', label)), el('div', 'items', ...top,
+			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => (it.form ? drawn(it, on) : it.lfo ? lfo(it, on) : it.routes ? routing(it, params, on) : control(it, on)))));
 	}
 
 	// ---- the tabs: what each has (the kinds of group), and watches
@@ -234,8 +264,11 @@ function createLive(synth) {
 	}
 	const made = (t, kinds, on) => {
 		const groups = parameters(description, t, played(t)).filter(g => g.rows.length);
+		// (as panel.js's targetsOf has them: by their names within the voice)
+		const params = groups.filter(g => g.of === 'voice').flatMap(g => g.rows.map(row => ({ row, group: g, path: row.name.replace(`tg${t}.voice.`, '') })));
 		return el('div', 'tab', ...kinds.map(kind => el('div', `area area-${kind}`,
-			...groups.filter(g => g.of === kind).map(g => group(g, t, groups, on)))));
+			...arrange(groups.filter(g => g.of === kind)).map((c, i) => card(c, t, on, params, kind === 'voice' && i === 0
+				? [pickers(t, on), control(groups.flatMap(x => x.rows).find(r => r.name === `tg${t}.voice_name`), on)] : [])))));
 	};
 	async function show(id) {
 		const tab = tabs.get(id);

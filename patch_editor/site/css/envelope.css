@@ -1,4 +1,4 @@
-/* The envelope (js/core/envelope.js): its graph, and its sliders under it. */
+/* The envelopes (js/core/dexed/envelope.js, and js/ui/adsr.js): the graph, and its sliders under it. */
 
 :root {
 	--eg-height: 120px;
@@ -41,6 +41,7 @@
 }
 .eg-graph svg { display: block; width: 100%; height: var(--eg-height); overflow: visible; touch-action: none; }	/* (on a handle alone, a browser ignores it) */
 
+.lfo-graph svg { height: calc(var(--eg-height) * 0.45); }
 .eg-lines line { stroke: var(--eg-line); stroke-width: 1; }
 .eg-lines line.zero { stroke: var(--eg-zero); stroke-width: 1.5; }
 .eg-area { fill: var(--eg-area); stroke: none; }
@@ -77,4 +78,5 @@
 .eg-caption { color: var(--ink-dim); font-size: 9px; }
 
 .eg-sliders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 3px; }
-.eg-sliders .slider.linked { box-shadow: 0 0 0 1.5px var(--focus); }
+.eg-adsr .eg-sliders { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap) 3px; }
+.eg-sliders .linked { box-shadow: 0 0 0 1.5px var(--focus); }

@@ -51,7 +51,7 @@ local function whole(v) return finite(v) and v % 1 == 0 end
 local Fields = { name = "string", label = "string", draft = "boolean", name_size = "number",
   uses = "table", controllers = "table", tg = "table", voice = "table", cc = "table", banks = "table",
   live = "table", code = "string", bare = "boolean", per_bank = "number", max_bank = "number",
-  detune_cents = "number" }
+  detune_cents = "number", editor = "boolean" }
 local Planned = { settings = 1 }
 local RowFields = { min = 1, max = 1, step = 1, unit = 1, choices = 1, label = 1, doc = 1, each = 1,
   init = 1, move = 1, draft = 1, list = 1, size = 1, affects = 1, after = 1, made = 1, target = 1 }
@@ -383,7 +383,7 @@ end
 local function take(t, path)
   local group, rest = path:match("^([^.]+)%.(.+)$")
   if not group then t[path] = nil return end
-  if type(t[group]) ~= "table" then return end
+  if type(t[group]) ~= "table" then t[group] = nil return end    -- (a file's "bad" for a group: gone once one of it is set)
   take(t[group], rest)
   if next(t[group]) == nil then t[group] = nil end
 end

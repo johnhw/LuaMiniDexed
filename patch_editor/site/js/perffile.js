@@ -4,13 +4,17 @@
 // reads and writes. Read as the Pi reads them: each value checked as
 // perffile.lua checks it (a bad one warned of, and its default used; a
 // number past its range kept to it), each voice as the Pi keeps it
-// (core.voiceOf), each effect's parameter as fx.lua takes it
+// (each synth core's voiceOf: core/core.js), each effect's parameter as fx.lua takes it
 // (schema.js fxNumber). The warnings are worded as the Pi's ("tg[2].pan
 // (kept to its range)"). The golden vectors (tests/vectors/dx7.json)
 // check that the two read TGs the same. A performance is written with
 // every effect's parameter: one left out would be the Pi's settings'.
 //
-//   const f = perfFiles(schema, core, { tgs: 8 })   core: core/core.js's
+// A TG of the edit has its voice in voice_data, whichever synth plays it; in a
+// file, a synth but the DX7 has it in its own table (core.NAME.voice_data). The
+// voices that a TG had on other synths are the edit's alone (sounds.NAME).
+//
+//   const f = perfFiles(schema, cores, { tgs: 8 })   cores: core/core.js's
 //   f.fullTG(file)          a TG of the edit: every setting, the file's
 //                           over the defaults
 //   f.editOf(perf)          the edit, from a performance file's table
@@ -20,7 +24,9 @@
 //                           note }; throws if the text is not a file of
 //                           kind. note: what else to say of it, or '':
 //                           the TGs past the editor's that play, and
-//                           those of another synth
+//                           those of a synth that is not here
+//   f.older(tg)             a TG that the browser kept, by a page that did not have
+//                           its synth yet: as this page has it
 //   f.checkTG(tg, where)    { tg: a file's TG, checked, as the Pi exports
 //                           it (perfjson.tg: what is not the default, the
 //                           voice a table), warnings, kept, voiceKept: what
@@ -34,12 +40,12 @@ export const Format = 'minidexed', FormatVersion = 1;
 const Kinds = { performance: 'a performance', tg: 'a TG' };
 
 
-export function perfFiles(schema, core, { tgs = 8 } = {}) {
-	const S = schema.sections;
+export function perfFiles(schema, cores, { tgs = 8 } = {}) {
+	const S = schema.sections, DX7 = cores.first;
 	const known = new Set([...S.tg.keys(), ...S.performance.keys()]);	// (perffile's by_path)
 	// perffile.lua's check (kinds.lua's): [value, kept to its range], or
 	// null if it is not one
-	function check(f, v) {
+	function check(f, v, core = DX7) {
 		const range = x => (f.min !== undefined && x < f.min ? [f.min, true]
 			: f.max !== undefined && x > f.max ? [f.max, true] : [x, false]);
 		switch (f.type) {
@@ -58,10 +64,10 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	}
 	// One setting of a file: its value, checked, or undefined (the default);
 	// warnings as perffile.lua's get; kept: a list for what it is not
-	function setting(file, f, warnings, where, kept) {
+	function setting(file, f, warnings, where, kept, core) {
 		const v = at(file, f.path);
 		if (!given(v)) return undefined;
-		const c = check(f, v);
+		const c = check(f, v, core);
 		if (!c || c[1]) kept.push([[f.path, v, c ? c[0] : f.default ?? null]]);
 		if (!c) { warnings.push(where + f.path); return undefined; }
 		if (c[1]) warnings.push(`${where}${f.path} (kept to its range)`);
@@ -70,7 +76,7 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 
 	// perffile.lua's unknown: the settings a TG's table has that are not
 	// settings
-	function unknown(file, warnings, where, kept) {
+	function unknown(file, warnings, where, kept, core) {
 		const no = (path, v) => {
 			warnings.push(`${where}${path} (not a setting)`);
 			if (given(v)) kept.push([[path, v, null]]);
@@ -78,33 +84,38 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		for (const [k, v] of Object.entries(file)) {
 			if (isObject(v) && !core.VoiceKeys.has(k)) {
 				for (const [k2, v2] of Object.entries(v))
-					if (!known.has(`${k}.${k2}`)) no(`${k}.${k2}`, v2);
+					if (!known.has(`${k}.${k2}`) && !core.settings?.has(`${k}.${k2}`)) no(`${k}.${k2}`, v2);
 			} else if (!known.has(k)) no(k, v);
 		}
 	}
 
-	// A TG that plays another synth than the editor's: kept as it is, but for this one's settings,
-	// which the edit gives every TG
-	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !core.OwnKeys.has(k)));
+	// A TG that plays another synth than the DX7: without the DX7's settings, which are beside the host's, and the edit
+	// gives every TG; nor what is the edit's alone
+	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !DX7.OwnKeys.has(k) && k !== 'sounds' && !(others.has(k) && k !== tg.synth)));
+	const others = new Set(cores.list.filter(c => c !== DX7).map(c => c.Name));	// (their settings of a TG that plays another now: the edit's)
 
 	function checkTG(file, where = '') {
 		const warnings = [], kept = [], voiceKept = [];
 		file = isObject(file) ? file : {};
-		if (core.foreign(file)) {
-			const { synth, core: own, ...rest } = without(file);
+		const synth = cores.saved(file), core = cores.of({ synth });
+		if (!core) {				// (kept as it is)
+			const { synth: name, core: own, ...rest } = without(file);
 			const { tg, warnings, kept } = checkTG(rest, where);
 			if (own !== undefined) tg.core = structuredClone(own);
+			for (const [k, v] of Object.entries(file)) if (DX7.OwnKeys.has(k) && given(v)) kept.push([[k, v, null]]);
 			return { tg: { ...tg, synth }, warnings, kept, voiceKept };
 		}
-		file = core.readTG(file);
+		if (core === DX7) file = Object.fromEntries(Object.entries(file).filter(([k, v]) => k !== 'synth' || v !== DX7.Name));	// (it need not be said)
+		file = core.readTG(file, warnings, where, kept);
 		const voice = core.voiceOf(file, warnings, where, voiceKept);
 		const tg = {};
-		for (const f of S.tg.values()) {
-			if (f.path === 'voice_data') continue;
-			const v = setting(file, f, warnings, where, kept);
+		for (const f of [...S.tg.values(), ...core.settings?.values() ?? []]) {
+			if (f.path === 'voice_data' || (core !== DX7 && f.own)) continue;
+			const v = setting(file, f, warnings, where, kept, core);
 			if (v !== undefined && !equal(v, f.default) && !(voice && core.VoiceKeys.has(f.path))) put(tg, f.path, v);
 		}
-		unknown(file, warnings, where, kept);
+		unknown(file, warnings, where, kept, core);
+		if (core !== DX7) tg.synth = core.Name;
 		if (voice) tg.voice_data = voice;
 		else if (given(file.voice_data) && file.voice_data !== '') kept.push([['voice_data', file.voice_data, core.initVoice()]]);
 		return { tg, warnings, kept, voiceKept };
@@ -132,6 +143,16 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 			if (plays !== v) kept.push([[`effects.${path}`, v, plays]]);
 		}
 		return out;
+	}
+
+	// (a TG whose synth this page did not have: its voice in core, as a file has it, and the DX7's settings the edit's)
+	function older(tg) {
+		const core = cores.of(tg);
+		if (core && core !== DX7 && isObject(tg.core?.[core.Name])) {
+			const { kept = [], ...rest } = without(tg), c = checkTG(rest);
+			return fullTG(tgOf({ ...c, kept: [...(Array.isArray(kept) ? kept : []), ...c.kept] }));
+		}
+		return core === DX7 ? DX7.readTG(tg) : tg;
 	}
 
 	// ---- the edit
@@ -176,8 +197,10 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	// table replaces, and no empty tables
 	function fileTG(tg) {
 		const out = {};
-		if (core.foreign(tg)) return putBack(without(plain(tg)), tg.kept);
+		const core = cores.of(tg);
+		if (core !== DX7) return otherTG(core, tg);
 		for (const [k, v] of Object.entries(plain(tg ?? {}))) {
+			if (k === 'sounds' || others.has(k)) continue;
 			if (core.VoiceKeys.has(k) && isObject(tg.voice_data)) continue;
 			if (isObject(v) && !Object.keys(v).length) continue;
 			out[k] = v;
@@ -187,6 +210,23 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		// (the voice as it plays, without its own list; none: INIT VOICE)
 		const voice = () => (isObject(v) ? { ...v, kept: undefined } : core.initVoice());
 		return putBack(out, tg?.kept, path => (path === 'voice_data' ? voice() : played(tg, path, S.tg)));
+	}
+	// The same of one that another synth plays: its voice in that one's table. core null: not here, as the file had it (or
+	// as this page had it, when it had the synth)
+	function otherTG(core, tg) {
+		const { synth, core: tables, ...rest } = without(plain(tg)), v = tg.voice_data;
+		const out = { synth, ...rest };
+		if (tables !== undefined) out.core = tables;
+		if (core ? isObject(v) : isObject(v) && !DX7.valid(v) && !isObject(tables?.[synth])) {
+			const voice = core ? putBack(core.fileVoice(v), v.kept, path => core.played(v, path)) : plain(v);
+			out.core = { ...out.core, [synth]: { ...out.core?.[synth], voice_data: voice } };
+		}
+		if (!core) return putBack(out, tg.kept);
+		putBack(out, tg.kept, path => (DX7.OwnKeys.has(path.split('.')[0]) || path.startsWith('core.')
+			? at(out, path) : played(tg, path, S.tg) ?? core.settings.get(path)?.default));
+		// (its own settings: in its table too)
+		const { [synth]: own, ...all } = out;
+		return isObject(own) ? { ...all, core: { ...out.core, [synth]: { ...own, ...out.core?.[synth] } } } : out;
 	}
 	// What o plays at path, for putBack: a group with every value at its default is nothing (the edit makes it,
 	// where a file may have had a value that was none)
@@ -227,7 +267,7 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 	// ---- reading
 
 	// (what to say of the TGs that play another synth: numbered, but for a TG file's)
-	const foreign = tgs => tgs.flatMap((tg, t) => (core.foreign(tg)
+	const foreign = tgs => tgs.flatMap((tg, t) => (cores.foreign(tg)
 		? [`${tgs.length > 1 ? `TG ${t + 1}` : 'This TG'} plays the synth ${tg.synth}, which only the Pi has: its voice is kept as it is.`] : [])).join(' ');
 
 	function read(textIn, kind) {
@@ -253,8 +293,8 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 			const c = checkTG(list[t], `tg[${t + 1}].`);
 			warnings.push(...c.warnings);
 			if (!c.tg.voice_data) {		// (the Pi would play the bank's)
-				if (isObject(list[t]) && !core.foreign(c.tg)) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
-				c.tg.voice_data = core.initVoice();
+				if (isObject(list[t]) && !cores.foreign(c.tg)) warnings.push(`tg[${t + 1}].voice_data: none: INIT VOICE`);
+				c.tg.voice_data = DX7.initVoice();
 			}
 			tg.push(tgOf(c));
 		}
@@ -282,5 +322,5 @@ export function perfFiles(schema, core, { tgs = 8 } = {}) {
 		return { value: editOf({ ...withKept(body, kept), tg: [...tg, ...more] }), warnings, note };
 	}
 
-	return { fullTG, editOf, text, read, checkTG };
+	return { fullTG, editOf, text, read, checkTG, older };
 }

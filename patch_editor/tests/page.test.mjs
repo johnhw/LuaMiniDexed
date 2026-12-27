@@ -1,0 +1,125 @@
+// The page itself (site/index.html) in a headless Chromium, if this computer has one (browser.mjs): a TG's synth chosen
+// from the dropdown, each one's controls, voices and undo, and the edit kept over a reload. Nothing may be thrown, or
+// logged as an error, on the way.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { findBrowser, startBrowser } from './browser.mjs';
+
+const Types = { html: 'text/html', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', wasm: 'application/wasm', css: 'text/css' };
+const site = new URL('../site/', import.meta.url), cores = JSON.parse(readFileSync(new URL('schema.json', site), 'utf8')).cores;
+const path = findBrowser();
+
+// (in the page) the part of TG 1's tab that is shown, and what a person does with it
+const Tools = `
+	window.T = {
+		tab: () => document.querySelector('.tabwrap:not([hidden])'),
+		wait: () => new Promise(r => setTimeout(() => requestAnimationFrame(() => setTimeout(r, 0)), 0)),
+		async pick(select, value) { select.value = value; select.dispatchEvent(new Event('change')); await T.wait(); await T.wait(); },
+		synth: () => T.tab().querySelector('.synthpick select'),
+		control: p => T.tab().querySelector('[data-path="tg.0.voice_data.' + p + '"]') ?? T.tab().querySelector('[data-path="tg.0.' + T.synth().value + '.' + p + '"]'),
+		name: () => document.querySelector('.tablabel.on .voice').textContent,
+		voice: () => JSON.stringify(Object.entries(editor.state.get('tg.0.voice_data')).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))),
+	};`;
+
+test('the page: the synth of a TG, its voice and its controls', { skip: !path && 'no Chromium on this computer ($CHROME says where one is), or a Node before 22', timeout: 60000 }, async () => {
+	const server = createServer((q, a) => {
+		const file = new URL(q.url.split('?')[0].slice(1) || 'index.html', site);
+		try {
+			const bytes = readFileSync(file);
+			a.setHeader('Content-Type', Types[file.pathname.split('.').at(-1)] ?? 'application/octet-stream');
+			a.end(bytes);
+		} catch { a.statusCode = 404; a.end(); }
+	});
+	await new Promise(r => server.listen(0, '127.0.0.1', r));
+	const url = `http://127.0.0.1:${server.address().port}/index.html`, b = await startBrowser(path);
+	try {
+		const p = await b.page(url);
+		await p.eval(Tools);
+		assert.deepEqual(await p.eval('[...T.synth().options].map(o => o.value)'), ['dexed', ...cores]);
+		assert.equal(await p.eval('T.synth().value'), 'dexed');
+		const dx7 = await p.eval('T.voice()'), first = await p.eval('T.name()');
+		for (const name of cores) {
+			await p.eval(`T.pick(T.synth(), '${name}')`);
+			const paths = await p.eval(`editor.cores.list.find(c => c.Name === '${name}').names`);
+			assert.deepEqual(await p.eval(`${JSON.stringify(paths)}.filter(x => !T.control(x))`), [], `${name}: a control for each parameter`);
+			assert.deepEqual(await p.eval('[...T.tab().querySelectorAll(".unknown, .area-ops, .area-other")].length'), 0);
+			assert.deepEqual(await p.eval(`['Library…', 'Export voice…'].map(x => [...T.tab().querySelectorAll('.tgbar button')].find(e => e.textContent === x).hidden)`), [true, true]);
+			// each factory voice, by the picker
+			const voices = JSON.parse(readFileSync(new URL(`cores/${name}.json`, site), 'utf8')).banks[0].voices;
+			for (const [i, v] of voices.entries()) {
+				await p.eval(`T.pick(T.tab().querySelectorAll('.patch select')[1], '${i}')`);
+				assert.equal(await p.eval('T.name()'), v.name);
+			}
+			// what its text names and is not here: said, and kept; and what it waits for is got ready
+			const { listed, routes } = await p.eval(`(() => { const c = editor.cores.list.find(c => c.Name === '${name}');
+				return { listed: c.names.find(x => c.panel({ groups: [] }).schema.sections.voice.get(x)?.type === 'list'), routes: c.routes.length }; })()`);
+			if (listed) {
+				await p.eval(`new Promise((r, no) => { const t = Date.now(), look = () => (editor.preparing.get('0')?.state === 'ready' ? r() : Date.now() - t > 10000 ? no(new Error('not ready')) : setTimeout(look, 50)); look(); })`);
+				await p.eval(`editor.state.set('tg.0.voice_data.${listed}', 'mine/some_sound.x'), T.wait()`);
+				assert.deepEqual(await p.eval(`[T.control('${listed}').textContent.includes('some sound'), T.control('${listed}').closest('.listed').querySelector('.listnote').textContent.includes('not here')]`), [true, true]);
+				await p.eval('document.getElementById("undo").click(), T.wait()');
+				assert.equal(await p.eval(`T.control('${listed}').closest('.listed').querySelector('.listnote').hidden`), true);
+			}
+			// a route: one step to add, one to take out
+			if (routes) {
+				const count = () => p.eval('T.tab().querySelectorAll(".vroute:not([hidden])").length');
+				const was = await count();
+				await p.eval('T.tab().querySelector(".vroutes .add").click(), T.wait()');
+				assert.equal(await count(), was + 1);
+				await p.eval('[...T.tab().querySelectorAll(".vroute:not([hidden]) .out")].at(-1).click(), T.wait()');
+				assert.equal(await count(), was);
+				for (let i = 0; i < 2; i++) await p.eval('document.getElementById("undo").click(), T.wait()');
+				assert.equal(await count(), was);
+			}
+			// a drag is one step, and undo takes it back
+			const before = await p.eval('T.voice()'), steps = await p.eval('editor.state.history().length');
+			const slides = await p.eval(`${JSON.stringify(paths)}.find(x => !T.control(x).matches('.choice, .expand, select'))`);
+			const middle = await p.eval(`+T.control('${slides}').getAttribute('aria-valuenow') > (+T.control('${slides}').getAttribute('aria-valuemax')) / 2`);
+			await p.drag(`T.control('${slides}')`, middle ? -40 : 40);
+			assert.notEqual(await p.eval('T.voice()'), before, `${slides} dragged`);
+			assert.equal(await p.eval('editor.state.history().length'), steps + 1);
+			await p.eval('document.getElementById("undo").click(), T.wait()');
+			assert.equal(await p.eval('T.voice()'), before);
+			// back over the choice of synth itself, and again
+			for (let i = 0; i < voices.length - 1; i++) await p.eval('document.getElementById("undo").click(), T.wait()');
+			await p.eval('document.getElementById("undo").click(), T.wait()');
+			assert.deepEqual([await p.eval('T.synth().value'), await p.eval('T.voice()'), await p.eval('!!T.control("ops.0.level")')], ['dexed', dx7, true]);
+			await p.eval('document.getElementById("redo").click(), T.wait()');
+			assert.deepEqual([await p.eval('T.synth().value'), await p.eval(`!!T.control('${paths[0]}')`)], [name, true]);
+			// kept over a reload; and the DX7 has the voice that it had
+			await p.eval(`T.pick(T.tab().querySelectorAll('.patch select')[1], '${voices.length - 1}')`);
+			await p.load(url);
+			await p.eval(Tools);
+			assert.deepEqual([await p.eval('T.synth().value'), await p.eval('T.name()')], [name, voices.at(-1).name]);
+			await p.eval(`T.pick(T.synth(), 'dexed')`);
+			assert.deepEqual([await p.eval('T.name()'), await p.eval('T.voice()')], [first, dx7]);
+		}
+		assert.deepEqual([p.errors, p.dialogs], [[], []]);
+
+		// on a phone: the dropdown in sight, and the parts that there are
+		const small = await b.page(url, { width: 393, height: 852, mobile: true });
+		await small.eval(Tools);
+		await small.eval(`T.pick(T.synth(), 'dexed')`);	// (the browser may have kept the last page's edit a moment before its last change)
+		for (const name of cores) {
+			await small.eval('document.querySelector("#parts [data-part=op3]").click()');
+			await small.eval(`T.pick(T.synth(), '${name}')`);
+			// (each part shows something, and all of the voice is in one)
+			const shown = await small.eval(`(async () => { const out = {}; for (const b of [...document.querySelectorAll('#parts button')]) { b.click(); await T.wait();
+				out[b.dataset.part] = [...T.tab().querySelectorAll('.group')].filter(g => g.offsetHeight).length; } document.querySelector('#parts button').click(); return out; })()`);
+			assert.equal(Object.keys(shown).at(-1), 'tg');
+			assert.ok(Object.values(shown).every(n => n > 0) && !Object.keys(shown).some(p => /^op/.test(p)), JSON.stringify(shown));
+			assert.equal(Object.values(shown).reduce((a, b) => a + b), await small.eval('T.tab().querySelectorAll(".group").length'));
+			const [bottom, height, voice] = await small.eval('[T.synth().getBoundingClientRect().bottom, innerHeight, T.tab().querySelector(".area-voice").offsetHeight]');
+			assert.ok(bottom > 0 && bottom < height / 2 && voice > 0, `the dropdown and the voice in sight: ${[bottom, height, voice]}`);
+			assert.ok(await small.eval('document.documentElement.scrollWidth <= innerWidth'), 'nothing sticks out at the side');
+			await small.eval(`T.pick(T.synth(), 'dexed')`);
+			assert.equal(await small.eval('[...document.querySelectorAll("#parts button:not([hidden])")].length'), 8);
+		}
+		assert.deepEqual(small.errors, []);
+	} finally {
+		await b.close();
+		server.close();
+	}
+});

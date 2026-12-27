@@ -19,9 +19,12 @@
 //
 #include "recording.h"
 #include "arena.h"
+#include "net/ftpworker.h"
 #include <circle/timer.h>
 #include <circle/logger.h>
 #include <circle/synchronize.h>
+#include <circle/sched/scheduler.h>
+#include <circle/sched/task.h>
 #include <new>
 
 LOGMODULE ("recording");
@@ -38,6 +41,9 @@ CRecording::CRecording (void)
 #endif
 	m_pBuffer (0),
 	m_nBufferBytes (0),
+	m_Take (&m_Recorder),
+	m_bBackground (false),
+	m_bTask (false),
 	m_pStaging (0),
 	m_Save (SaveNone),
 	m_bAbort (false),
@@ -50,7 +56,7 @@ CRecording::CRecording (void)
 
 size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserveBytes)
 {
-	if (   m_Recorder.GetState () == CRecorder::StateRecording || IsSaving ()
+	if (   m_Recorder.GetState () == CRecorder::StateRecording || IsReading ()
 	    || nChannels == 0)
 	{
 		return m_Recorder.GetCapacity ();
@@ -101,7 +107,7 @@ size_t CRecording::Allocate (unsigned nChannels, size_t nFrames, size_t nReserve
 int CRecording::BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate,
 			     CWavSave::TBroadcast *pBroadcast)
 {
-	if (IsSaving ())
+	if (IsBusy ())
 	{
 		return ErrorBusy;
 	}
@@ -139,9 +145,90 @@ int CRecording::BeginSave (const char *pPath, CWavSave::TFormat Format, unsigned
 	m_nSaveError = 0;
 	m_nSaveMicros = 0;
 	m_bAbort = false;
+	m_bBackground = false;
 	DataMemBarrier ();
 	m_Save = SaveRunning;
 
+	return 0;
+}
+
+// Writes the takes, for good once one was begun. The card's and USB's drivers give way to the main loop as they
+// wait. With the SD card it steps aside while Lua is at work with files, as FTP's does (CWithCard); a USB drive
+// has a lock of its own, and nobody waits for it
+#ifndef HOST_KERNEL
+class CTakeTask : public CTask
+{
+public:
+	CTakeTask (CRecording *pRecording) : m_pRecording (pRecording) { SetName ("recording"); }
+
+	void Run (void)
+	{
+		while (true)
+		{
+			CTakeWriter *pTake = m_pRecording->GetTake ();
+			bool bMore = false;
+			if (pTake->IsRunning ())
+			{
+				if (pTake->IsOnCard ())
+				{
+					CFTPWorker::CWithCard Card;
+					bMore = m_pRecording->TakeStep ();
+				}
+				else
+				{
+					bMore = m_pRecording->TakeStep ();
+				}
+			}
+			if (bMore)
+			{
+				CScheduler::Get ()->Yield ();
+			}
+			else
+			{
+				CScheduler::Get ()->MsSleep (10);
+			}
+		}
+	}
+
+private:
+	CRecording *m_pRecording;
+};
+#endif
+
+int CRecording::BeginTake (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate,
+			   uint64_t nFrom, uint64_t nTo, CWavSave::TBroadcast *pBroadcast)
+{
+	if (IsBusy ())
+	{
+		return ErrorBusy;
+	}
+	pBroadcast->nTimeReference = m_Recorder.GetStartClock () + nFrom;
+	const int nResult = m_Take.Begin (pPath, Format, m_Recorder.GetChannels (), nSampleRate, nFrom, nTo, pBroadcast);
+
+	return nResult == 0 ? BeginTask () : nResult;
+}
+
+int CRecording::BeginMend (const char *pVolume)
+{
+	if (IsBusy ())
+	{
+		return ErrorBusy;
+	}
+	const int nResult = m_Take.BeginMend (pVolume);
+
+	return nResult == 0 ? BeginTask () : nResult;
+}
+
+int CRecording::BeginTask (void)
+{
+	m_bBackground = true;
+#ifndef HOST_KERNEL
+	if (!m_bTask)
+	{
+		m_bTask = true;
+		new CTakeTask (this);
+	}
+#endif
 	return 0;
 }
 

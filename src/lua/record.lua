@@ -5,7 +5,9 @@
 --   record.configure(cfg)      the record section (config.lua): the mode, its
 --                              length and the memory for it; a loop starts
 --   record.start()             once: from empty; loop: from empty again.
---                              true, or nil and why
+--                              true, or nil and why. In the background, while
+--                              one is recorded: it ends, and another file goes
+--                              on with the next sample
 --   record.stop([save])        stops recording; once: then saves, if
 --                              record.save_on_stop (save true: saves whatever
 --                              the mode and that say). true, or nil and why
@@ -20,6 +22,8 @@
 --                              card with large clusters; half that as
 --                              16-bit). true and the file's path, or nil
 --                              and why
+--   record.finish()            what is written as it is recorded ends here
+--                              (a reboot asks for it, then waits for the file)
 --   record.abort()             stops a save; its file is removed, what was
 --                              recorded is kept (save it again)
 --   record.status()            { mode, state, seconds (held), max_seconds,
@@ -32,13 +36,21 @@
 --                              50 with cmdline.txt's sdfast=1), saving =
 --                              { done, total, file, preparing (0-1: the
 --                              file's space reserved so far, before the first
---                              byte is written; else nil) } while saving };
+--                              byte is written; else nil) } while saving,
+--                              writing: the file that a recording goes to
+--                              as it is made (record.save = "background") };
 --                              state:
 --                              "off", "idle", "recording", "full" (once:
 --                              the memory filled), "held" (stopped, not saved
 --                              since), "saving", "saved"
 --
--- A loop goes on, from empty, once a save is done. After one aborted or failed
+-- record.save = "background" (rectake.lua): nothing is muted, and nobody waits for a save. Once: the file is begun
+-- at the start and written as it is recorded, as long as there is room; a stop ends it, and there is no other
+-- save. Loop: a save writes the last record.seconds while the recorder goes on; the next save begins where
+-- it ended, with no gap. The recorder is then always a loop, M.BackgroundMB larger, which bridges the card's
+-- pauses. A panic does not touch it. A change of the setting holds from the next recording.
+--
+-- With "stop", a loop goes on, from empty, once a save is done. After one aborted or failed
 -- it waits, stopped, holding what was recorded, until that is saved or
 -- record.start() starts it from empty.
 --
@@ -56,7 +68,7 @@
 --
 -- Where: record.target "auto" uses the first USB drive if one is plugged in
 -- (USB:, mounted at the first save), else the card; "SD:" or "USB:" that
--- one only. While the card is read-only (boot.mode) a save needs a drive;
+-- one only. While the card is read-only (boot.mode), or has no room in RAM (boot.sdram), a save needs a drive;
 -- without one it is refused, and what was recorded is kept until there is.
 --
 -- With record.midi, the MIDI that came in ("in"), what each TG was given
@@ -85,10 +97,13 @@ local log = util.logger("record")
 
 local M = {}
 
+M.MendMs = 5000                 -- after the start: a recording that the power cut off is looked for
 M.PollMs = 100                  -- how often a save and the state are looked at
 M.Root = "recordings"           -- record.naming auto and basic: the folder they are in
 M.Prefix = ""                   -- before the files' numbers: 0001.wav, ...
 M.Digits = 4                    -- (more past 9999)
+M.BackgroundMB = 16             -- memory beside a loop's own, for the card's pauses (stereo: 43 s, and one
+                                -- on a Pi 4 paused for up to 2.7)
 
 local info = ffi.new("md_record_info")
 local settings = { mode = "off" }
@@ -99,7 +114,11 @@ local waiting = nil             -- the settings (configure's cfg) whose mode, le
 local saving_file = nil
 local recording_dry = false      -- what the recorder takes: the dry mix (since its start)
 local saved = false             -- what is held was saved (since it was recorded)
+local background = false        -- record.save, as the recorder was set up
+local held_seconds = 0          -- background, a loop: what a save keeps
+local mark = 0                  -- background, a loop: the frame that a save goes back to at the most
 local recmidi = require "recmidi"
+local rectake = require "rectake"
 local midi_pending = nil         -- { path, bytes }: the MIDI file, written when the WAV is
 local making = nil               -- the work that makes it (make_midi)
 local patch_text = nil           -- the performance at the start (record.patch)
@@ -132,6 +151,13 @@ local RecorderStates = { [0] = "idle", "recording", "full", "held" }
 
 local function state_of(i)
   if settings.mode == "off" then return "off" end
+  if background then
+    local s = rectake.state()
+    if s then return s end
+    if settings.mode == "loop" and i.state == 1 then return "recording" end
+    return saved and (last_file and "saved" or "idle") or settings.mode == "loop" and "held" or "idle"
+  end
+  if saving_file == nil and i.take ~= 0 then i.save = 0 end     -- (not a save of this kind: a mend)
   -- (a save just ended is one until poll has seen how: not "held" meanwhile)
   if i.save == 1 or saving_file then return "saving" end
   local s = RecorderStates[i.state] or "idle"
@@ -142,6 +168,7 @@ end
 -- While a save's file has its space reserved (slow on a card of small
 -- clusters), before the first byte: how far, 0-1; else nil
 local function preparing(i)
+  if i.take ~= 0 then return end
   if i.save == 1 and i.save_done == 0 and i.save_reserved < i.save_total then
     return i.save_reserved / i.save_total
   end
@@ -164,7 +191,24 @@ function M.status()
     next_file = M.next_file(),
     card_mhz = native.md_card_mhz(),
   }
-  if i.save == 1 or saving_file then
+  if background then
+    local open = rectake.recording()
+    if open then
+      t.seconds, t.max_seconds = math.max(i.total - open.from, 0) / rate, 0     -- (0: while there is room)
+      t.writing = rectake.path()
+    else
+      if settings.mode == "loop" then
+        t.seconds = math.min((i.total - mark) / rate, held_seconds)
+        t.max_seconds = held_seconds
+      else
+        t.seconds, t.max_seconds = i.take == 1 and i.take_good / rate or 0, 0
+      end
+      if rectake.busy() then
+        t.saving = { done = i.save_done, total = math.max(i.save_total, i.save_done), file = rectake.path() }
+      end
+    end
+    if settings.mode == "once" then t.recorded = t.seconds end
+  elseif i.save == 1 or saving_file then
     t.saving = { done = i.save_done, total = i.save_total, file = saving_file,
                  preparing = preparing(i) }
   end
@@ -180,15 +224,17 @@ end
 -- The performance as the recording starts, kept for its .lua file; one being
 -- loaded, once it is (part of each till then). turn: the recording it is for
 local patch_turn = 0
-local function take_patch(turn)
-  if turn ~= patch_turn then return end         -- (another has started)
+local function take_patch(turn, of)     -- (of: a take in the background, whose patch field gets it)
+  if not of and turn ~= patch_turn then return end      -- (another has started)
   local performance = require "performance"
   if performance.loading() then
-    sched.after(20, take_patch, turn)
+    sched.after(20, take_patch, turn, of)
     return
   end
   local ok, text = pcall(performance.text)
-  if ok then patch_text = text else log.warn("the patch: %s", tostring(text)) end
+  if not ok then log.warn("the patch: %s", tostring(text))
+  elseif of then of.patch = text
+  else patch_text = text end
 end
 
 -- The recorder started (from empty), from the source set now: a change of
@@ -208,21 +254,45 @@ local function begin()
   return native.md_record_start() == 1
 end
 
+-- In the background: the recorder's loop, which then always runs, from empty
+local function begin_ring()
+  recording_dry = native.md_record_dry(settings.source == "dry" and 1 or 0) == 1
+  if settings.midi ~= "off" then recmidi.start(true) else recmidi.stop() end
+  mark = 0
+  if native.md_record_start() ~= 1 then return false end
+  patch_text, patch_turn = nil, patch_turn + 1
+  if settings.mode == "loop" and settings.patch then take_patch(patch_turn) end
+  return true
+end
+
 -- The settings (resolved: config.lua). The mode, the length and the reserve
 -- set the memory and start again (what was held is forgotten); the others
 -- apply to the next save.
-local memory_key = nil
+-- Another record.save lets nothing go: it holds once what is recorded now is saved.
+local memory_key, memory_save, memory_mode, memory_seconds
+local function unsaved(i)
+  if background then
+    return rectake.busy() or settings.mode == "loop" and not saved and i.total > mark
+  end
+  return not saved and i.frames > 0
+end
+
 function M.configure(cfg)
   settings = util.copy(cfg.record)
   native.md_record_abort_on_panic(settings.abort_on_panic and 1 or 0)
   local key = ("%s %s %s"):format(settings.mode, settings.seconds, settings.reserve_mb)
-  if key == memory_key then waiting = nil return end
-  if waiting or status_now().save == 1 then     -- (the save reads the memory; if it fails,
-    waiting = cfg                               -- what is held is kept)
-    log("the new mode and length wait until what is held is saved")
+  if key == memory_key and settings.save == memory_save then waiting = nil return end
+  local i = status_now()
+  if waiting or rectake.busy() or i.save == 1 and i.take == 0   -- (the save reads the memory; if it
+      or key == memory_key and unsaved(i) then                  -- fails, what is held is kept)
+    waiting = cfg
+    settings.save = memory_save
+    if background then settings.mode, settings.seconds = memory_mode, memory_seconds end        -- (as it runs)
+    log("the new mode, length or way of saving waits until what is held is saved")
     return
   end
-  memory_key = key
+  memory_key, memory_save, memory_mode, memory_seconds = key, settings.save, settings.mode, settings.seconds
+  background = settings.mode ~= "off" and settings.save == "background"
   if settings.mode == "off" then
     recmidi.stop()
     native.md_record_clear()
@@ -235,6 +305,26 @@ function M.configure(cfg)
   -- or length while it runs, and a loop always runs)
   recmidi.stop()
   native.md_record_clear()
+  if background then
+    local i = status_now()
+    local extra = M.BackgroundMB * 1048576 / 4 / i.channels / math.max(i.rate, 1)
+    local want = settings.mode == "loop" and settings.seconds or 0
+    local got = native.md_record_alloc(want + extra, settings.reserve_mb)
+    held_seconds = math.max(math.min(got - extra, want), 0)
+    if got < extra or want > 0 and held_seconds == 0 then
+      fault.warn("record", "no memory for recording (record.reserve_mb)")
+    elseif held_seconds + 0.5 < want then
+      log.warn("%d s of memory, not record.seconds' %d", held_seconds, want)
+    end
+    native.md_record_configure(1, 0)
+    saved = true                -- (nothing is, yet: a loop's first frames change that)
+    log("%s, in the background, %s", settings.mode == "loop" and ("loop, %g s"):format(held_seconds) or settings.mode,
+        settings.format)
+    begin_ring()
+    if settings.mode == "loop" then saved = false end
+    changed(state_of(status_now()))
+    return
+  end
   local got = native.md_record_alloc(settings.seconds, settings.reserve_mb)
   if got <= 0 then
     fault.warn("record", "no memory for recording (record.reserve_mb)")
@@ -268,13 +358,83 @@ local function done()
   end
 end
 
-local poll                      -- (below)
+local poll, volume              -- (below)
+
+-- In the background. A take's end (rectake.lua): what is told of it, and the settings that waited
+local function take_ended(t, frames, last)
+  if frames > 0 then last_file = t.path or t.base .. (t.settings.midi ~= "off" and ".mid" or ".lua") end
+  if t.window and frames == 0 then
+    mark = math.min(mark, t.mark)       -- (what is still held of it can be saved again)
+    return
+  end
+  if last then saved = true end
+end
+
+local function start_take()
+  if status_now().state ~= 1 and (rectake.busy() or not begin_ring()) then
+    return nil, rectake.busy() and "a save is running" or "no memory for recording"
+  end
+  if settings.midi ~= "off" and not recmidi.keeping() then recmidi.start(true) end
+  local was = recording_dry
+  recording_dry = native.md_record_dry(settings.source == "dry" and 1 or 0) == 1
+  local from = native.md_record_mark()
+  if recording_dry ~= was then from = from + config.audio_chunk(config.current) end     -- (one may be under way)
+  if settings.mode == "loop" then
+    mark = from
+    patch_text, patch_turn = nil, patch_turn + 1
+    if settings.patch then take_patch(patch_turn) end
+    saved = false
+    return true
+  end
+  local t = { from = from, settings = util.copy(settings), dry = recording_dry, ended = take_ended }
+  if settings.patch then take_patch(0, t) end
+  -- (first: a start with nowhere to write leaves the one that runs alone)
+  local ok, why = volume(settings)
+  if not ok then return nil, why end
+  rectake.finish(from)
+  ok, why = rectake.begin(t)
+  if not ok then return nil, why end
+  saved = false
+  return true
+end
+
+local function save_window(name)
+  if settings.mode ~= "loop" then
+    if rectake.recording() then return nil, "it is saved as it is recorded: a stop ends it" end
+    return nil, rectake.busy() and "a save is running" or "nothing recorded"
+  end
+  if rectake.busy() then return nil, "a save is running" end
+  local i = status_now()
+  local from = math.max(mark, i.total - math.floor(held_seconds * i.rate))
+  if i.total <= from then return nil, "nothing recorded" end
+  local t = { from = from, to = i.total, settings = util.copy(settings), dry = recording_dry, patch = patch_text,
+              name = name, window = true, mark = mark, ended = take_ended }
+  local ok, path = rectake.begin(t)
+  if not ok then return nil, path end
+  mark = i.total                -- (the next has no overlap, and no gap)
+  patch_text, patch_turn = nil, patch_turn + 1
+  if settings.patch then take_patch(patch_turn) end
+  return true, path
+end
+
 
 function M.start()
   if settings.mode == "off" then return nil, "recording is off (record.mode)" end
-  if status_now().save == 1 then return nil, "a save is running" end
+  if background then
+    if waiting and not rectake.busy() then apply_waiting() end
+    if background then
+      local ok, why = start_take()
+      changed(state_of(status_now()))
+      return ok, why
+    end
+  end
+  local i = status_now()
+  if i.save == 1 and i.take == 0 then return nil, "a save is running" end
   if saving_file then poll() end        -- (a save just ended: its files and its end first)
-  if waiting then apply_waiting() end
+  if waiting then
+    apply_waiting()
+    if background then return M.start() end
+  end
   if not begin() then return nil, "no memory for recording" end
   saved = false
   changed("recording")
@@ -283,21 +443,33 @@ end
 
 function M.stop(save)
   local i = status_now()
+  if background and settings.mode ~= "loop" then
+    if not rectake.recording() then return nil, "not recording" end
+    rectake.finish(i.total)
+    changed(state_of(i))
+    return true
+  end
   if i.state ~= 1 and i.state ~= 2 then return nil, "not recording" end
   native.md_record_stop()
-  recmidi.pause()
+  if not background then recmidi.pause() end
   changed(state_of(status_now()))
   if save or (settings.mode == "once" and settings.save_on_stop) then return M.save() end
   return true
 end
 
+function M.finish()
+  if background then rectake.finish(status_now().total) end
+end
+
 function M.toggle()
-  if status_now().state == 1 then return M.stop() end
+  if background and settings.mode ~= "loop" then
+    if rectake.recording() then return M.stop() end
+  elseif status_now().state == 1 then return M.stop() end
   return M.start()
 end
 
 -- The volume to write to: "SD:" or a USB drive's, mounted
-local function volume()
+function volume(settings)
   local want = settings.target
   if want == "auto" or want == "USB:" then
     local mounted, why = require("storage").mounted("USB:")
@@ -306,13 +478,17 @@ local function volume()
       return nil, mounted == false and "the USB drive: " .. tostring(why) or "no USB drive"
     end
   end
-  if card.locked() then return nil, "read-only SD card: plug in a USB drive" end
+  -- (in RAM too: it would be gone at power off)
+  if card.mode() ~= "normal" then return nil, "read-only SD card: plug in a USB drive" end
+  if settings.save == "background" and native.md_sdram_state() ~= 0 then
+    return nil, "the SD card is in RAM (boot.sdram): plug in a USB drive"
+  end
   return "SD:"
 end
 
 -- The folder on the volume: by record.naming. A custom path: its parts as
 -- names are (letters, digits, "-", "_", ".", " "), none ".." or empty.
-local function folder()
+local function folder(settings)
   if settings.naming == "basic" then return M.Root end
   if settings.naming == "custom" then
     local parts = {}
@@ -352,7 +528,7 @@ end
 
 -- The first file a save writes: .wav, or with record.audio off .mid,
 -- else .lua (nil: none)
-local function first_extension()
+local function first_extension(settings)
   if settings.audio then return ".wav" end
   if settings.midi ~= "off" then return ".mid" end
   if settings.patch then return ".lua" end
@@ -368,11 +544,39 @@ end
 
 -- Where the next save goes (nil and why if nowhere): its first file
 function M.next_file()
-  local vol, why = volume()
+  local vol, why = volume(settings)
   if not vol then return nil, why end
-  local dir = vol .. "/" .. folder()
-  return dir .. "/" .. next_name(dir) .. (first_extension() or ".wav")
+  local dir = vol .. "/" .. folder(settings)
+  return dir .. "/" .. next_name(dir) .. (first_extension(settings) or ".wav")
 end
+
+-- A new file's path without its extension, its folder made; its volume, its folder and that extension; or nil and why. name: nil for the next number
+local function new_file(settings, name)
+  local vol, why = volume(settings)
+  if not vol then return nil, why end
+  local dir = vol .. "/" .. folder(settings)
+  if name and not name:match("^[%w%-_ %.]+$") then return nil, "not a file name: " .. name end
+  lfs.mkdirs(dir)
+  local ext = first_extension(settings)
+  if not ext then return nil, "nothing to save (record.audio, record.midi and record.patch are off)" end
+  local base = ("%s/%s"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
+  if name and taken(base) then return nil, base .. " is there already" end
+  -- (a numbered name is never one there: files put in since it was asked)
+  while not name and taken(base) do
+    next_cache[dir] = (next_cache[dir] or 0) + 1
+    base = ("%s/%s"):format(dir, next_name(dir))
+  end
+  return base, vol, dir, ext
+end
+
+-- (rectake.lua's: the number is taken with it)
+local function place(settings, name)
+  local base, vol, dir = new_file(settings, name)
+  if base and not name then next_cache[dir] = (next_cache[dir] or 0) + 1 end
+  return base, vol
+end
+rectake.place = place
+function rectake.say(line1, line2, line3) say(line1, line2, line3, 3000) end
 
 -- The MIDI file of what is held (the recorder stopped: the window fixed),
 -- for base (the path without its extension): { path, bytes }, or false. A
@@ -418,25 +622,18 @@ local function write_files(files)
 end
 
 function M.save(name)
+  if background then
+    local ok, path = save_window(name)
+    changed(state_of(status_now()))
+    return ok, path
+  end
   local i = status_now()
-  if i.save == 1 then return nil, "a save is running" end
+  if i.save == 1 and i.take == 0 then return nil, "a save is running" end
   if saving_file then poll() i = status_now() end       -- (as M.start)
   if i.frames == 0 then return nil, "nothing recorded" end
-  local vol, why = volume()
-  if not vol then return nil, why end
-  local dir = vol .. "/" .. folder()
-  if name and not name:match("^[%w%-_ %.]+$") then return nil, "not a file name: " .. name end
-  lfs.mkdirs(dir)
+  local base, vol, dir, ext = new_file(settings, name)
+  if not base then return nil, vol end
   local numbered = not name
-  local ext = first_extension()
-  if not ext then return nil, "nothing to save (record.audio, record.midi and record.patch are off)" end
-  local base = ("%s/%s"):format(dir, (name or next_name(dir)):gsub("%.[Ww][Aa][Vv]$", ""))
-  if name and taken(base) then return nil, base .. " is there already" end
-  -- (a numbered name is never one there: files put in since it was asked)
-  while numbered and taken(base) do
-    next_cache[dir] = (next_cache[dir] or 0) + 1
-    base = ("%s/%s"):format(dir, next_name(dir))
-  end
   local path = base .. ext
   if not settings.audio then
     -- no WAV: the window fixed (stopped), the files written now
@@ -456,6 +653,11 @@ function M.save(name)
   -- (a Broadcast WAV bext chunk: the time reference, the first sample in
   -- samples since the boot, places consecutive saves on a DAW's timeline)
   local build = package.loaded.buildinfo or require "buildinfo"
+  -- (a file is written whole, or not begun)
+  local kb = i.frames * i.channels * (settings.format == "16" and 2 or 4) / 1024
+  if card.in_ram() and vol == "SD:" and kb > native.md_sdram_kb(1) then
+    return nil, ("no room in RAM (boot.sdram) for %.0f MB: plug in a USB drive"):format(kb / 1024)
+  end
   local r = native.md_record_save(path, settings.format == "16" and 1 or 0,
     -- (the Pi and the session in the description too: a file copied out
     -- of its folder still says where it came from)
@@ -480,6 +682,7 @@ function M.save(name)
 end
 
 function M.abort()
+  if background then return rectake.abort() end
   if status_now().save ~= 1 then return nil, "no save is running" end
   native.md_record_abort()
   return true
@@ -488,7 +691,18 @@ end
 -- A save's end (one M.save began: saving_file), and the states C++ changes
 -- (once: full)
 function poll()
+  rectake.poll()
   local i = status_now()
+  if background then
+    if waiting and saved and not rectake.busy() then
+      apply_waiting()
+    elseif settings.mode == "loop" and saved and not rectake.busy() then
+      saved = false             -- (a loop goes on; one that was stopped, from empty)
+      if i.state ~= 1 then begin_ring() end
+    end
+    changed(state_of(status_now()))
+    return
+  end
   if saving_file and i.save ~= 1 then
     if i.save == 2 then
       last_file = saving_file
@@ -522,7 +736,7 @@ function poll()
       i = status_now()
     end
   end
-  if waiting and saved and i.save ~= 1 then     -- (nothing unsaved is held: they need not wait)
+  if waiting and saved and not rectake.busy() and (i.save ~= 1 or i.take ~= 0) then     -- (nothing unsaved is held: they need not wait)
     apply_waiting()
     i = status_now()
   end
@@ -554,6 +768,7 @@ end)
 
 -- The Record menu, in the main menu when record.mode is not off (at the
 -- boot: a mode set while running shows it after a reset)
+local Ways = config.row("record.save").choices
 local function time_text(sec) return ("%d:%02d"):format(math.floor(sec / 60), sec % 60) end
 hooks.on("menu.build", function(menus)
   local mode = ((config.current or {}).record or {}).mode
@@ -571,13 +786,21 @@ hooks.on("menu.build", function(menus)
     -- where the next save goes (read only): its file's name
     menu.command_item { name = "File", run = function() end, format = function()
       local st = M.status()
-      local f = (st.saving and st.saving.file) or st.next_file
+      local f = st.writing or (st.saving and st.saving.file) or st.next_file
       return f and f:match("[^/]*$"):gsub("%.%a+$", "") or "-"
     end },
     menu.command_item { name = "Save", run = function()
       local ok, why = M.save()
       if not ok then say("Record", "Not saved", why, 3000) end
     end, format = function() return last_file and last_file:match("[^/]*$") or "" end },
+    -- record.save: whether the sound waits for a file, or the file for nobody
+    menu.value_item { name = "Saving", min = 1, max = #Ways,
+      get = function() return config.current.record.save == Ways[2] and 2 or 1 end,
+      set = function(n)
+        local ok, why = config.set("record.save", Ways[n])
+        if not ok then say("Record", "Not here", tostring(why), 4000) end
+      end,
+      format = function(n) return n == 2 and "Background" or "Mute, then save" end },
   })
 end)
 
@@ -585,15 +808,23 @@ end)
 -- running goes on, and is watched (its MIDI file and patch are lost)
 function M.boot(cfg)
   local file = ffi.string(native.md_record_save_file())
-  if file ~= "" then
+  local i = status_now()
+  rectake.place = place
+  if i.take ~= 0 then           -- (written as it was recorded: whole up to here)
+    if i.take == 1 and i.save == 1 then
+      native.md_record_take_end(i.total)
+      rectake.adopt(file)
+    end
+  elseif file ~= "" then
     saving_file = file
     require("storage").hold(file:match("^(%w+:)"), true)
   end
   native.md_record_clear()
-  memory_key, waiting = nil, nil
+  memory_key, memory_save, waiting, background = nil, nil, nil, false
   saved = true                  -- (nothing held, though a save may still run)
   M.configure(cfg)
   sched.every(M.PollMs, function() fault.call("record", poll) end)
+  sched.after(M.MendMs, function() rectake.mend("SD:") end)
 end
 
 config.on_change("record", M.configure)

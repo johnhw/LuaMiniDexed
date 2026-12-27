@@ -28,6 +28,7 @@
 //                    or values gives it, a value for each choice. A value
 //                    the state holds that is none of them (a table, a name
 //                    a script gave) shows as "custom", which is not offered
+//   custom           choices: how to show a value that is none of them (value)
 //   format           how to show it: a name in formats.js ("pan": L 20,
 //                    C, R 20), or a function (value, get); undefined from
 //                    it: as with none
@@ -120,7 +121,7 @@ export function slider(spec, state, path) {
 	}
 
 	function format(n) {
-		if (choices) return n < 0 ? Custom : pretty(choices[n]);
+		if (choices) return n < 0 ? spec.custom?.(state.get(path)) ?? Custom : pretty(choices[n]);
 		const shown = shownAs?.(n, spec.get);
 		if (shown !== undefined) return shown;
 		let text, unit = spec.unit ?? '';
@@ -229,7 +230,7 @@ export function slider(spec, state, path) {
 			// the chosen choice's cell
 			const w = 100 / (max + 1);
 			fill.style.left = `${n * w}%`;
-			fill.style.width = n < 0 ? '0' : `${w}%`;
+			fill.style.width = n < 0 || max === 0 ? '0' : `${w}%`;
 		} else {
 			const t0 = signed ? toT(0) : 0;
 			fill.style.left = `${100 * Math.min(t, t0)}%`;

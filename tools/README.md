@@ -7,6 +7,7 @@ Each script's header says how to use it.
 | Script | What it does |
 |---|---|
 | [`toolchain.sh`](toolchain.sh) | where the Arm toolchains are, and their version; sourced by the others |
+| [`soundplantage.sh`](soundplantage.sh) | the performances that a release's card and the tests' have, fetched once at one commit |
 | [`sync-to-build-clone.sh`](sync-to-build-clone.sh) | this working tree into a build clone on a Linux filesystem |
 | [`submod.sh`](submod.sh) | the submodules, at the commits MiniDexed is built with |
 | [`build.sh`](build.sh) | the kernel for one Pi model (`RPI=4 tools/build.sh`), as CI builds it |
@@ -63,7 +64,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 | [`corecode.sh`](corecode.sh) | the synth cores' C and C++: a scavenged `engine/` stands alone, and no two cores in a kernel define the same thing; `run-core.sh` and the host test `corecode` run it |
 | [`new-core.sh`](new-core.sh) | a new synth core, a copy of the square with its own names |
 | [`released.lua`](released.lua) | what performances may have, against the record of every release ([`notes/releasing.md`](../notes/releasing.md)) |
-| [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua) | the patch editor's schema, and its tests' vectors |
+| [`export-editor-schema.lua`](export-editor-schema.lua), [`editor-vectors.lua`](editor-vectors.lua), [`editor-core-vectors.lua`](editor-core-vectors.lua) | the patch editor's schema and its synths' descriptions, and its tests' vectors |
 | [`blend-scale.py`](blend-scale.py) | the blend waves' scale table |
 | [`md2html.py`](md2html.py) | the patch editor's Help tab, from [`docs/patch_editor.md`](../docs/patch_editor.md) |
 | [`gpio-pinmap.py`](gpio-pinmap.py) | the README's pin map |

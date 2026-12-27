@@ -99,8 +99,14 @@ public:
 	static void MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampleRate,
 				TFormat Format, uint64_t nFrames, const TBroadcast *pBroadcast = 0);
 
+	// The samples as they are in a file, from one that Begin was not called for (core/takewriter.h:
+	// written while it is recorded). Start: the clips counted, and the dither, from the beginning
+	void Start (TFormat Format)		{ m_Format = Format; m_nClips = 0; m_nRandom = 0x12345678; }
+	void Convert (uint8_t *pTo, const float *pFrom, size_t nSamples);
+	static unsigned SampleBytes (TFormat Format)	{ return Format == FormatPCM16 ? 2 : 4; }
+
 private:
-	unsigned SampleBytes (void) const	{ return m_Format == FormatPCM16 ? 2 : 4; }
+	unsigned SampleBytes (void) const	{ return SampleBytes (m_Format); }
 	// Converts up to nSamples into pTo; the samples taken
 	size_t Fill (uint8_t *pTo, size_t nSamples);
 	int16_t ToPCM16 (float fSample);

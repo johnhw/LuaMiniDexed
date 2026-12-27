@@ -252,25 +252,27 @@ size_t CWavSave::Fill (uint8_t *pTo, size_t nSamples)
 			nRun = (size_t) nLeft;
 		}
 		const float *pFrom = m_pPiece[m_nPiece] + m_nSampleInPiece;
-		if (m_Format == FormatFloat32)
-		{
-			memcpy (pTo + nDone * 4, pFrom, nRun * 4);	// (little-endian, as WAV)
-		}
-		else
-		{
-			uint8_t *p = pTo + nDone * 2;
-			for (size_t i = 0; i < nRun; i++)
-			{
-				int16_t n = ToPCM16 (pFrom[i]);
-				p[2*i] = (uint8_t) n;
-				p[2*i + 1] = (uint8_t) ((uint16_t) n >> 8);
-			}
-		}
+		Convert (pTo + nDone * SampleBytes (), pFrom, nRun);
 		m_nSampleInPiece += nRun;
 		nDone += nRun;
 	}
 
 	return nDone;
+}
+
+void CWavSave::Convert (uint8_t *pTo, const float *pFrom, size_t nSamples)
+{
+	if (m_Format == FormatFloat32)
+	{
+		memcpy (pTo, pFrom, nSamples * 4);	// (little-endian, as WAV)
+		return;
+	}
+	for (size_t i = 0; i < nSamples; i++)
+	{
+		int16_t n = ToPCM16 (pFrom[i]);
+		pTo[2*i] = (uint8_t) n;
+		pTo[2*i + 1] = (uint8_t) ((uint16_t) n >> 8);
+	}
 }
 
 // TPDF dither: two uniform randoms of one step each, so the error is the

@@ -13,7 +13,9 @@
 -- not asked for. A row:
 --   { "path": "width", "label": "Width", "kind": "number" (whole), "real", "bool", "choice"
 --     or "string", "default", "min", "max", "step", "unit", "log", "choices", "list" (what a
---     string may be: one of lists), "size", "init" (what a new voice has), "doc",
+--     string may be: one of lists), "size", "init" (what a new voice has), "doc", "names" (the choices'
+--     as people read them), "made" (true: only what a string of its group names is made of it),
+--     "target" (true: its choices are what a route may move, by path),
 --     "fixed" (true: no route can move it) }
 -- each but path and kind only if there is something to say; default is a list, one for each
 -- of the group, if they differ. The user's synth.params are in it. A parameter's name is the
@@ -63,6 +65,7 @@
 local ffi = require "ffi"
 local config = require "config"
 local cores = require "cores"
+local describe = require "describe"
 local fault = require "fault"
 local fx = require "fx"
 local hooks = require "hooks"
@@ -94,36 +97,6 @@ M.PerStep = 32                  -- and how many of them (a Pi 4: 3 us each)
 
 ---------------------------------------------------------------------------
 -- What there is
-
--- What a core must obey (its description's uses) for a TG's setting to do something
-local Needs = { detune = "detune", pitch_bend = "pitch_bend", portamento = "portamento", mono = "mono" }
-for _, name in ipairs(perf.Controllers) do
-  Needs[name], Needs["response." .. name] = "controllers", "controllers"
-end
-
-local function voice_row(row)
-  if spec_of.own(row, "hide") then return nil end
-  return { path = row[1], label = cores.first.label { row = row }, kind = row[2], default = row.each or row[3],
-           min = spec_of.own(row, "min"), max = spec_of.own(row, "max"), step = spec_of.own(row, "step"),
-           init = spec_of.own(row, "init"), unit = row.unit, choices = row.choices, list = row.list,
-           size = row.size, doc = row.doc }
-end
-
-local function voice_groups(add, core)
-  local spec = core.spec
-  local plain = add { of = "voice", name = "", label = "Voice", prefix = "tg{tg}.voice." }
-  for _, row in ipairs(spec.voice) do
-    if row.group then
-      local label = row.label or row.group
-      if row.count then label = label:find("%d", 1, true) and label:gsub("%%d", "{n}") or label .. " {n}" end
-      local g = add { of = "voice", name = row.group, label = label, count = row.count,
-        prefix = (spec.bare and row.count and "tg{tg}." or "tg{tg}.voice.") .. row.group .. (row.count and "{n}." or ".") }
-      for _, r in ipairs(row) do g.rows[#g.rows + 1] = voice_row(r) end
-    else
-      plain.rows[#plain.rows + 1] = voice_row(row)
-    end
-  end
-end
 
 -- What only a route moves: the wheel, and the core's (a level moved from the voice's)
 local function wheel_group(add)
@@ -197,13 +170,8 @@ local function tg_groups(add, core, own)
     if own ~= nil and own ~= (schema.mine[name] == true) or name == "synth" and not cores.several then goto continue end
     local group, last = name:match("^(.-)%.([^.]+)$")
     group, last = group or "", last or name
-    local need = Needs[name] or Needs[group]
-    local label = kind ~= "bool" and labels["tg{tg}." .. name] or nil
-    local obeyed = not need or core.uses(need)
-    if obeyed and Needs[group] == "controllers" and last ~= "range" then
-      label = core.spec.controllers[last]
-      obeyed = label ~= nil
-    end
+    local obeyed, label = describe.obeyed(core.spec, name)
+    label = label or kind ~= "bool" and labels["tg{tg}." .. name] or nil
     if obeyed and not core.VoiceKeys[name] then
       local choices = row.choices
       if kind == "response" then kind, choices = "choice", response.Shapes
@@ -254,7 +222,7 @@ function M.groups()
       end, core, ...)
     end
   end
-  each(voice_groups)
+  each(function(add_to, core) describe.voice(add_to, core.spec) end)
   if cores.several then
     tg_groups(add, cores.first, false)
     each(tg_groups, true)

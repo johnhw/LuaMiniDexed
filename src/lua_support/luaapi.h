@@ -124,6 +124,12 @@ class CScreenConsole;
 					/* (frames since the boot) */	\
 		double clock;		/* the session's clock: frames */ \
 					/* through the recorder so far */ \
+		uint32_t take;		/* 1: save and its fields are of */ \
+					/* md_record_take (save_total 0 while */ \
+					/* it has no end), 2: md_record_mend */ \
+		double take_from;	/* the take's first frame, */	\
+		double take_frames;	/* how many are written, */	\
+		double take_good;	/* and how many its file plays */ \
 	} md_record_info;						\
 									\
 	/* What a TG was given, kept while recording (md_record_tg_log_read, */ \
@@ -245,18 +251,43 @@ class CScreenConsole;
 		uint32_t lua_worst;	/* us: the Lua tick */		\
 	} md_loop_info;							\
 									\
-	/* The second sound output, HDMI (md_audio_hdmi; */		\
-	/* notes/hdmi.md); all 0 if it does not run */		\
-	typedef struct md_hdmi_info					\
+	/* A second sound output, HDMI or a USB audio interface */	\
+	/* (md_audio_hdmi, md_audio_usb; core/secondoutput.h) */	\
+	typedef struct md_output_info					\
 	{								\
-		uint32_t running;	/* 1: it runs (sound.also_hdmi) */ \
+		uint32_t running;	/* 1: it runs */		\
 		uint32_t queue;		/* its queue's frames */	\
 		uint32_t fill;		/* the frames in it at the last write */ \
 		uint32_t fill_avg;	/* their average, kept near a target */ \
 		int32_t ppm;		/* the rate's correction */	\
 		uint32_t dry;		/* times it ran dry (filled with silence) */ \
 		uint32_t refused;	/* writes it had no room for */	\
-	} md_hdmi_info;							\
+	} md_output_info;						\
+									\
+	/* The USB audio interface (md_audio_usb; audio/usbsound.h). */	\
+	/* The first six are of the last one seen, the others of the */	\
+	/* one that plays, but for rate, which one refused may have too */ \
+	typedef struct md_usb_audio_info				\
+	{								\
+		uint32_t wanted;	/* 1: sound.also_usb is on */	\
+		uint32_t events;	/* times one came, went or was refused */ \
+		uint32_t vendor;	/* its USB ID */		\
+		uint32_t product;					\
+		uint32_t high_speed;	/* 0: 12 Mbit/s */		\
+		const char *why;	/* it is not used, and why; else nil */ \
+		uint32_t rate;		/* what it says it runs at, Hz (0: nothing) */ \
+		uint32_t version;	/* of its Audio Class, 1 or 2 */ \
+		uint32_t channels;					\
+		uint32_t bits;		/* of a sample, in so many */	\
+		uint32_t bytes;						\
+		uint32_t sync;		/* 0 none, 1 asynchronous, 2 adaptive, 3 synchronous */ \
+		uint32_t feedback;	/* 1: it says how fast it runs */ \
+		int32_t feedback_ppm;	/* ... beside the sample rate */ \
+		uint32_t feedback_bad;	/* times it said nonsense, or nothing */ \
+		uint32_t errors;	/* transfers that failed */	\
+		uint32_t failing;	/* 1: ten and more in a row, up to now */ \
+		uint32_t stalls;	/* times nothing came back, and all was made again */ \
+	} md_usb_audio_info;						\
 									\
 	/* How the network came up so far (md_net_info) */		\
 	typedef struct md_net_status					\
@@ -505,7 +536,12 @@ extern "C"
 	/* 1: the sound device (sound.device) did not start: no sound */ \
 	X (int, md_audio_failed, (void)) \
 	/* The second output, HDMI (sound.also_hdmi; core/driftresampler.h) */ \
-	X (void, md_audio_hdmi, (md_hdmi_info *pInfo)) \
+	X (void, md_audio_hdmi, (md_output_info *pInfo)) \
+	/* ... or a USB audio interface (sound.also_usb; audio/usbsound.h), */ \
+	/* and its device and configuration descriptors: up to nSize bytes, */ \
+	/* returns how many there are */ \
+	X (void, md_audio_usb, (md_output_info *pOutput, md_usb_audio_info *pInfo)) \
+	X (unsigned, md_audio_usb_descriptors, (void *pBuffer, unsigned nSize)) \
 	/* The main loop's times since the last reset (bReset: then start */ \
 	/* again) */ \
 	X (void, md_loop_stats, (md_loop_info *pStats, int bReset)) \
@@ -648,13 +684,29 @@ extern "C"
 	/* The boot's mode (boot.mode), its place in lua/bootmodes.lua's */ \
 	/* table from 0 (normal). md_reboot_as: a reboot into a mode, that */ \
 	/* boot only, which reboots by itself after nMinutes (0: it does */ \
-	/* not); 0: no such mode, or too long. md_card_locked: 1 if nothing can write to the SD card; */ \
+	/* not); 0: no such mode, or too long. md_card_locked: 1 if nothing can write to the SD card */ \
+	/* (its files in RAM can be written all the same); */ \
 	/* md_card_busy: 1 while another */ \
 	/* task is in a read or a write of it (a card may pause for seconds in one) */ \
 	X (unsigned, md_boot_mode, (void)) \
 	X (int, md_reboot_as, (unsigned nMode, unsigned nMinutes)) \
 	X (int, md_card_locked, (void)) \
 	X (int, md_card_busy, (void)) \
+	/* The card in RAM (support/ramcard.h, driven by lua/sdram.lua). md_sdram_state: 0 off, 1 loading, 2 on: */ \
+	/* the card is let go, and all its files are in RAM. md_sdram_begin, md_sdram_let_go and md_sdram_sync: 0, or */ \
+	/* why not. md_sdram_hold: the folder or file to load next ("": the file system's own, first): its size in KB */ \
+	/* or a FatFs error, negative; then md_sdram_step reads up to so many sectors of it: how many, 0 it is all */ \
+	/* there, -1 the card failed, -2 no memory. md_sdram_holds: 0 for a file that was left out. In KB: what it */ \
+	/* takes (0), can still take (1), what the card has not yet (2). md_sdram_sync holds the main loop up */ \
+	X (int, md_sdram_state, (void)) \
+	X (const char *, md_sdram_begin, (void)) \
+	X (int, md_sdram_hold, (const char *pPath)) \
+	X (int, md_sdram_step, (unsigned nSectors)) \
+	X (const char *, md_sdram_let_go, (void)) \
+	X (void, md_sdram_give_up, (void)) \
+	X (int, md_sdram_holds, (const char *pPath)) \
+	X (unsigned, md_sdram_kb, (unsigned nWhat)) \
+	X (const char *, md_sdram_sync, (void)) \
 	/* As md_reboot, the next boot only from tryboot.txt (the firmware's */ \
 	/* one-shot flag: a kernel on trial; any later reset boots */ \
 	/* config.txt's again). 0 if the firmware refused the flag (no */ \
@@ -711,7 +763,22 @@ extern "C"
 	/* sample in samples since the boot). 0, or an error as */ \
 	/* md_record_info's save_error */ \
 	X (int, md_record_save, (const char *pPath, int b16, const char *pDescription, const char *pReference)) \
-	/* The file being saved ("" if none is) */ \
+	/* In the background: the recorder's frames fFrom to fTo (below 0: */ \
+	/* until md_record_take_end) written to pPath by a task, while the */ \
+	/* recorder, a loop, goes on and nothing is muted; frames as */ \
+	/* md_record_info's total counts them. 0, or an error as for */ \
+	/* md_record_save; how it goes: md_record_info. Done with a save_error: */ \
+	/* it ended early, -7 no room, -105 too slow, -106 4 GB. */ \
+	/* md_record_mark: total, where a take begins; its peak and clips from 0 */ \
+	X (int, md_record_take, (const char *pPath, int b16, const char *pDescription, const char *pReference, \
+				 double fFrom, double fTo)) \
+	X (void, md_record_take_end, (double fTo)) \
+	X (double, md_record_mark, (void)) \
+	/* The take that was being written on a volume ("SD:") as the power */ \
+	/* went is cut to the sound it has, by the same task: save 2, and */ \
+	/* save_file, take_good and rate say of what. 0 if there was none */ \
+	X (int, md_record_mend, (const char *pVolume)) \
+	/* The file being saved, or mended last ("" if none is) */ \
 	X (const char *, md_record_save_file, (void)) \
 	X (void, md_record_abort, (void)) \
 	/* A panic message (CC 120 or 123, System Reset) aborts a save */ \
@@ -729,7 +796,7 @@ extern "C"
 	/* its frame: nMode 1 from empty (room for nEvents, the oldest */ \
 	/* going when it is full; 0 if there is no memory), 0 no more kept. */ \
 	/* md_record_tg_log_read: up to nMax of what is kept, the oldest */ \
-	/* first (once it is no longer kept): how many. */ \
+	/* first: how many. */ \
 	X (int, md_record_tg_log, (int nMode, unsigned nEvents)) \
 	X (unsigned, md_record_tg_log_count, (void)) \
 	X (unsigned, md_record_tg_log_read, (md_tg_logged *pOut, unsigned nMax)) \

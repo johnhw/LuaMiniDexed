@@ -33,7 +33,7 @@ is, and whether one is silent or gives a sample that is no number.
 ```
 SYNTH_CORE=reed tests/run-core.sh             # a kernel with it alone, started in QEMU: what every core must do
 SYNTH_CORE="dexed reed" qemu/build.sh         # a kernel with the DX7 and yours
-SYNTH_CORE="dexed reed" tools/build-hw-all.sh ~/build/MiniDexed 4      # the same for a Pi 4
+SYNTH_CORE="dexed reed" tools/build-hw-all.sh "$PWD" 4      # the same for a Pi 4
 ```
 
 On the Pi ([`notes/build.md`](../../notes/build.md) says how a kernel gets there) turn to a TG's menu, then **Synth**. The voice editor, the program changes, the modulation matrix, MIDI learn, undo and

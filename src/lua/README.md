@@ -35,6 +35,7 @@ edit).
 | [`config`](config.lua) | Reads and checks the settings (`SD:/minidexed.lua`) |
 | [`configschema`](configschema.lua) | The settings as data: sections, kinds, defaults, ranges, comments |
 | [`bootmodes`](bootmodes.lua) | The boot's modes (`boot.mode`) as data: what each has, and the settings it holds |
+| [`sdram`](sdram.lua) **S** | The card's files read into RAM, and synced to it (`boot.sdram`) |
 | [`kinds`](kinds.lua) | The kinds of value the settings and the performance files share, checked once |
 | [`datafile`](datafile.lua) | Runs a Lua data file (settings, performances) in a sandbox |
 | [`scripts`](scripts.lua) | User scripts: loaded from the card at boot and over SysEx while running |
@@ -69,6 +70,7 @@ edit).
 | [`cores`](cores.lua) | The synth cores in the kernel, which of them each TG plays, and their functions put together |
 | [`notemod`](notemod.lua) | The rows of a voice that move each note by itself: envelopes, LFOs, routes |
 | [`corespec`](corespec.lua) | What a core's description may say, and what a voice is by it |
+| [`describe`](describe.lua) | The description as other programs have it, in groups of rows: `remote`'s, and the patch editor's files |
 | [`library`](library.lua) | The library of voices: files of any name, folders and zips, found by name and played |
 | [`prepare`](prepare.lua) | What a core's voices name and that takes long (a soundfont): got ready in steps, shared by the TGs |
 | [`targets`](targets.lua) | Every parameter a CC, MIDI learn, an action or a script can move, by name |
@@ -83,6 +85,7 @@ edit).
 | [`expression`](expression.lua) **S** | Per-note gain and pitch |
 | [`tuning`](tuning.lua) | Microtuning: Scala files, the MIDI Tuning Standard, master tune |
 | [`venue`](venue.lua) | The venue EQ: the output's, for the room, kept by the unit |
+| [`usbsound`](usbsound.lua) | What the USB audio interface does (`sound.also_usb`), or why it is not used, in words |
 | [`sched`](sched.lua) **S** | Timed tasks: arpeggios, note delays, slow LFOs |
 | [`tempo`](tempo.lua) **S** | Musical time: tempo, beats, MIDI clock, tasks timed in beats |
 | [`learn`](learn.lua) | MIDI learn: a CC moves the parameter the menus show |
@@ -104,6 +107,7 @@ edit).
 | [`record`](record.lua) **S** | Recording the output to memory, and saving it as a WAV |
 | [`held`](held.lua) | The notes and pedals a stream of MIDI leaves held, to be let go |
 | [`recmidi`](recmidi.lua) | The MIDI file beside a recording |
+| [`rectake`](rectake.lua) | Recordings written while they are played (`record.save = "background"`): the files one after another, how each ended, what a power cut left |
 | [`smfplay`](smfplay.lua) **S** | Plays a MIDI file in, as if it came in |
 | [`storage`](storage.lua) | USB drives: mounted as they are plugged in |
 | [`fxparams`](fxparams.lua) **G** | The effects' parameter tables, from the C++ ([`tools/generate.lua`](../../tools/generate.lua)) |

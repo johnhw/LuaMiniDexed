@@ -2,8 +2,8 @@
 // driftresampler.h
 //
 // A second sound output's drift: the synth runs to the first output's
-// clock (the DAC's), and a second (HDMI) runs to its own, a few parts
-// per million away. Its samples go through this: a cubic (Catmull-Rom)
+// clock (the DAC's), and a second (HDMI, a USB audio interface) runs to
+// its own, a few parts per million away. Its samples go through this: a cubic (Catmull-Rom)
 // resampler whose rate follows the second output's queue, kept near a
 // target fill by a slow PI loop on its average. The first output's
 // samples are not touched (notes/hdmi.md).
@@ -35,27 +35,27 @@ class CDriftResampler
 public:
 	static const unsigned Channels = 2;
 
-	// The output's sizes, in frames. Its DMA takes DMAFrames at a time
-	// (HDMI's: one IEC958 block). For writes of nWriteFrames, the fill
-	// kept is a DMA chunk and as many frames as a write may come late (its
-	// own length, at full load; at least a DMA chunk's worth), and the
+	// The output's sizes, in frames. It takes nTake at a time (HDMI's DMA:
+	// DMAFrames, one IEC958 block). For writes of nWriteFrames, the fill
+	// kept is one of those and as many frames as a write may come late (its
+	// own length, at full load; at least DMAFrames), and the
 	// queue twice what it holds after a write (the loop's swings)
 	static const unsigned DMAFrames = 192;
-	static constexpr unsigned TargetFrames (unsigned nWriteFrames)
+	static constexpr unsigned TargetFrames (unsigned nWriteFrames, unsigned nTake = DMAFrames)
 	{
-		return DMAFrames + (nWriteFrames > DMAFrames ? nWriteFrames : DMAFrames);
+		return nTake + (nWriteFrames > DMAFrames ? nWriteFrames : DMAFrames);
 	}
-	static constexpr unsigned QueueFrames (unsigned nWriteFrames)
+	static constexpr unsigned QueueFrames (unsigned nWriteFrames, unsigned nTake = DMAFrames)
 	{
-		return 2 * (TargetFrames (nWriteFrames) + nWriteFrames);
+		return 2 * (TargetFrames (nWriteFrames, nTake) + nWriteFrames);
 	}
 
 	// What the loop sees: the frames still to play, those queued (nFill)
-	// and what is left of the DMA chunk playing, nPlayed frames since it
-	// was taken (smooth, where the queue alone steps by a chunk)
-	static constexpr unsigned SmoothFill (unsigned nFill, unsigned nPlayed)
+	// and what is left of those taken last, nPlayed frames ago
+	// (smooth, where the queue alone steps)
+	static constexpr unsigned SmoothFill (unsigned nFill, unsigned nPlayed, unsigned nTake = DMAFrames)
 	{
-		return nFill + DMAFrames - (nPlayed < DMAFrames ? nPlayed : DMAFrames);
+		return nFill + nTake - (nPlayed < nTake ? nPlayed : nTake);
 	}
 
 	// The loop. The fill's error e (frames) follows

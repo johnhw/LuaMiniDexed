@@ -1,7 +1,8 @@
 # What is open
 
-Everything unfinished, untried or undecided, in one place. Take an item out when it is
-done; the commit says how. How things came to be is in [`history.md`](history.md).
+> **Read it** before you begin something (it may be known, or waiting for the user), and when you look for something to do.
+> **State:** the one list of everything unfinished, untried or undecided. Take an item out when it is done; the commit says how. What was done is in [`history.md`](history.md).
+> **In short:** first what is under way, then what is to be judged by ear, tried on hardware, known to be wrong, measured, taken out in time or decided, and last the ideas. A paused or undecided item waits for the user's word.
 
 ## Under way: fewer ideas, the same features (from 27 December 2026)
 
@@ -11,27 +12,27 @@ mechanisms written again in each module, and the price of the checks. **No featu
 | Step | What | State |
 |---|---|---|
 | 1 | tests on this computer ([`tests/hostkernel`](../tests/hostkernel/README.md)), hashes only where data is frozen, one generator ([`tools/generate.lua`](../tools/generate.lua)) | done |
-| 2 | the DX7's engine our own code: done. Circle 51.1.1, its diffs worked on as a branch, `diskio.cpp` our own: built, not on a Pi yet ([below](#not-seen-on-a-pi-circle-51)) | under way |
+| 2 | the DX7's engine our own code: done. Circle 51.1.1, its diffs worked on as a branch, `diskio.cpp` our own: runs on a Pi 4, not all of it tried ([below](#circle-51-on-a-pi-what-is-left-to-see)) | under way |
 | 3 | one form for each fact in the synth's Lua: a TG's settings in one table, a setting and its moved value apart, every target a row, a TG's sound one value, a file's table built once: done, and to be timed on the Pi (a note's way: [`notelag.lua`](../tests/hw/notelag.lua); 32 TGs with a route to a DX7 operator's level each: `modmatrix.run`; a capture and a save of 32 TGs). Then the cores' parameters | under way |
 | 4 | settings: one ordered list of layers, cross-checks as fields of the rows, the shipped file's defaults as comments, a script's settings as rows | done |
 | 5 | a menu item described once for both screens; undo noted by one function; one door for all controls; the wiring's help as rules and rows; the screen's layouts, splash and cells in one place each | done. Left: settings on trial in a module of their own (INTERFACE-13, cut 4), after step 4. Looked at and left alone: one overlay for messages, the welcome and pages in turn, as each ends and is passed over in its own way (INTERFACE-6); shared checks for panes' and panels' options, until a script can make a widget (SCREEN-3) |
-| 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | done; not yet on a Pi |
+| 6 | the boot guard's count as a table; one owner each for the kept RAM and the watchdog; one table of deadlines | done; runs on a Pi 4, its faults not tried there ([below](#not-tried-on-real-hardware)) |
 
 **Decided by the user (27 December 2026):** a save of the effects writes what differs from the setting or from the built-in default (files there are load as before); two crashes, early or late, make a safe boot;
 choices under a CC have equal slices everywhere; the note filter holds for `synth.note_on` too; a card's copies of modules are known by their MANIFEST for two more releases after lua-1.6;
 a tagged release always has QEMU's whole run, whatever the host kernel said.
 
-## Not seen on a Pi: Circle 51
+## Circle 51 on a Pi: what is left to see
 
-The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) has passed the host tests and QEMU, which have no Wi-Fi, no sound DMA, no xHCI and no real card. On the Pi 4, first by `tools/deploy.py try`:
+The move ([`upstream_patches.md`](upstream_patches.md#the-move-to-circle-51)) has passed the host tests and QEMU, and on 27 December 2026 the Pi 4 (6a31f2cd): it comes up by `tools/deploy.py try`, with Wi-Fi, telnet and FTP (850 files read whole), the medium tranche's 109 tests and its load. Not yet:
 
-1. **It comes back:** Wi-Fi joins as soon as before (the scan and the key handshake are both changed), FTP and telnet answer. A note over serial MIDI, whatever the network does.
+1. **Wi-Fi:** whether it joins as soon as before (the scan and the key handshake are both changed). A note over serial MIDI, whatever the network does.
 2. **The network under load:** a large upload and download by FTP, compared byte for byte, with their speed before and after; [`netstorm.py`](../tests/hw/netstorm.py); RTP-MIDI, mDNS, OSC; a telnet client stopped (Ctrl-Z) and gone.
 3. **The pitch.** Circle asks the firmware for the clock rate measured, and divides in fractions: a tuner on an A, over I2S and PWM, and `sound.sample_rate` other than 48000.
 4. **USB on the Pi 4's xHCI:** a keyboard and a pad, plugged, pulled with a key down, knocked; a hub; a stick (every buffer goes a new way if it lies across 64 KB). An adapter for the network.
 5. **The card:** a save, a recording and a card swapped on a PC (`support/diskio.cpp`); `sdfast=1`.
 6. **A Pi 1 to 3:** the first USB device is tried again later, from the main loop. With nothing plugged in, no half second without MIDI at the start.
-7. **Speed:** [`synthbench.lua`](../tests/hw/synthbench.lua) and the length of the boot, against the kernel before.
+7. **Speed:** the length of the boot, against the kernel before. (`synthbench`: 1215 ns a note, the hash the same; an older kernel an hour before, c5d15f93: 1200. Not by turns.)
 
 Circle's own `boot/Makefile` names a newer firmware since (20 August 2025). Ours was not changed.
 
@@ -51,8 +52,6 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
    the rest of "Of the fixes of 27 December 2026" [below](#not-tried-on-real-hardware).
 6. **By ear, the user's:** what is under "What the fixes of 27 December 2026 changed" below. Recordings of the DX7 before and after, the same names in both: `~/build/hunt-2026-12-26/fix/scratch-dx7/hear/`. Number 4 first: a held chord as its levels are turned.
 7. **Then tidy:** `~/build/review-2026-12-26` (14 GB) and `~/build/hunt-2026-12-26` may go, once the user agrees; the hunt's harnesses (`work/`) are worth keeping for the next hunt.
-
-Planned and not begun, whenever they are wanted: [sound to a USB audio interface](usb-audio.md), and [the patch editor for every synth](editor-cores.md).
 
 ## To judge by ear
 
@@ -80,10 +79,24 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
 
 ## Not tried on real hardware
 
+- **Sound to a USB audio interface** (`sound.also_usb`, built on 27 December 2026): on no real controller and no real interface. A C-Media dongle first, then a class 2.0 interface, then one
+  with MIDI; the steps, in order, are in [`usb-audio.md`](usb-audio.md#the-day-that-one-is-plugged-in). What decides is what its interrupts take from the notes under load.
+- **Recordings in the background** (`record.save = "background"`; why and how: [`background-saving.md`](background-saving.md)): on no Pi yet. On the Pi 4, in this order:
+  1. `test rectake` on the console, then [`tests/hw/record.sh`](../tests/hw/record.sh) as ever (`"stop"` is to be as it was).
+  2. `set record.mode once`, `set record.save background`, and play for 10 minutes to the SD card (.233's has room for 5, with `record.format 16`): no gap by ear in what is heard, nor in the file; Problems empty; `perf stats` for the longest pass. Then with
+     [`notelag.lua`](../tests/hw/notelag.lua) while it records, and an FTP upload at the same time.
+  3. A loop saved three times while playing: the three files, end to end in a DAW, have no seam.
+  4. The plug pulled in the middle: the next start's Problems, and the file on a PC.
+  5. The same to a USB stick, a cheap one too; one pulled out in the middle, with notes held; a USB keyboard on the same hub.
+  6. If all is well: is `"background"` to be the default, and the release's (which records a loop)?
+  7. A Pi 3 or Zero 2, whose card driver gives way since [`circle-sdhost-yield.diff`](../src/patches/circle-sdhost-yield.diff): first that it starts and saves a performance, then the above.
+- **The card in RAM** (`boot.sdram`): tried on a Pi 4 on 27 December 2026 ([`performance.md`](performance.md#the-card-in-ram)). Not yet: a card with 200 MB to load; a sync with a new kernel in it, and
+  `deploy.py try` with it on; the card really pulled out while it plays, put back, and a sync then (the driver takes it up again after one error: is that so for a card that was not asked anything for hours?);
+  another card in, and a sync (refused?); the power cut in a sync. And undecided: whether the card's clock should be stopped as well.
 - **The recovery as it is counted now** (27 December 2026): safe boots after two crashes, the hardware watchdog under its one owner, the restart at once when the audio stops (seen in QEMU, on a kernel made to stop it),
   the RAM page's new layout. The first start of a new kernel finds nothing of the last boot there, as after a power cut. And the serial port's sending through the devices' common queue, a note through thru to it timed.
 - **Mono (a Pi 1) and eight channels (a Pi 5)** on the common audio path: the same to the bit on a computer.
-- **An endurance run.** [`tests/hw/endurance.py`](../tests/hw/endurance.py) was tried for minutes only. A night of it (`-f 8`) is to come: what is late in "busy",
+- **An endurance run** of a night (`tests/test.sh endurance`; the longest so far, 0.8 hours, is [above](#first-to-finish-the-round-of-27-december-2026)): what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
   page is small (some 100 events, 1 KB of the log); it is known to compile only.
@@ -140,6 +153,7 @@ Planned and not begun, whenever they are wanted: [sound to a USB audio interface
   a chunk (notes taken away, none late, and back after 30 s, without flapping), and a Pi
   taken past 72 °C (it cools before 78 °C and the clock never drops).
 - **The patch editor's Phone layout** on a phone, and in Safari.
+- **The patch editor's synths** ([`editor-cores.md`](editor-cores.md)): how the SID's panel looks and plays (the square's and the pad's: approved); eight pads or SIDs at once on a slower computer or a phone; a performance with one sent to a Pi, whose kernel has it and has not.
 
 ## Known problems
 
@@ -245,7 +259,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth,** made from the cores' descriptions: planned in stages ([`editor-cores.md`](editor-cores.md)). Not begun.
+- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square`, `pad` and `sid` are built; `sampler` is next, after the user has looked at the SID. Then: files dropped on the page (a WAV for the pad, a font).
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.
@@ -255,7 +269,6 @@ knob that works with any core), a parameter shown only if another has some value
   and line.
 - **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
   its ACED.
-- **Sound to a USB audio interface,** as an experiment: planned in stages, with what is wrong in Circle's driver ([`usb-audio.md`](usb-audio.md)). Not begun.
 - **A performance changed with the old one's notes still sounding,** and its echoes: a study first (TGs to spare, pedals held,
   the effects the two share, the CPU).
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W

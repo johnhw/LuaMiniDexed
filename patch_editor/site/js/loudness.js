@@ -5,17 +5,18 @@
 // mean. So a slow pad and a pluck come out as they seem.
 //
 //   loudest(left, right)            the loudest 0.4 s of a sound at 48 kHz, in LUFS (-Infinity: silent)
-//   const m = await createMeter({ createEngine, schema, core, engine })
+//   const m = await createMeter({ createEngine, schema, cores, engine })
 //     m.tg(tg)                      a TG (as the edit has it) in LUFS
 //     m.volume(tg, lufs)            the volume (0-127) that makes it that loud, or as near as it
 //                                   goes: { volume, lufs }
 //     await m.match(tgs, on)        the volumes that make TGs alike: as loud as their mean, or as the
 //                                   softest can be: [{ volume, was, lufs }], null for a silent one, and for
-//                                   one that plays another synth, which cannot be heard here.
+//                                   one that plays a synth that is not here, which cannot be heard here.
 //                                   on(done, of) hears how far it is
 //   (a measure takes some 40 ms, at once; a match lets the page go on between them)
 
 import { caller } from './enginecall.js';
+import { createPrepare } from './prepare.js';
 import { createSound } from './sound.js';
 import { clamp, plain } from './util.js';
 
@@ -51,10 +52,11 @@ export function loudest(...channels) {
 	return most > 1e-10 ? -0.691 + 10 * Math.log10(most) : -Infinity;
 }
 
-export async function createMeter({ createEngine, schema, core, engine }) {
+export async function createMeter({ createEngine, schema, cores, engine }) {
 	const M = await createEngine();
 	if (!M._ed_init(Rate, 1, 16, 0)) throw new Error('the measuring engine did not start');
-	const sound = createSound({ schema, core, engine, call: caller(M), tgs: 1 });
+	const prepare = createPrepare(caller(M));
+	const sound = createSound({ schema, cores, engine, call: prepare.call, tgs: 1 });
 	const frames = M._ed_chunk_frames();
 	const known = new Map();			// (a TG's text -> its loudness: a match asks again)
 
@@ -75,6 +77,7 @@ export async function createMeter({ createEngine, schema, core, engine }) {
 		const text = JSON.stringify(alone);
 		if (known.has(text)) return known.get(text);
 		sound.sync({ tg: [alone], effects: {} });
+		prepare.finish();		// (what its voice names is made now)
 		const low = Number(alone.note_low ?? 0), high = Number(alone.note_high ?? 127);
 		let notes = Notes.filter(n => n >= low && n <= high);
 		if (!notes.length) notes = [Math.round((low + high) / 2)];
@@ -100,7 +103,7 @@ export async function createMeter({ createEngine, schema, core, engine }) {
 		known.set(text, lufs);
 		return lufs;
 	}
-	const volumeOf = edit => Number(edit.volume ?? schema.tg.get('volume').default);
+	const volumeOf = edit => Number(edit.volume ?? schema.sections.tg.get('volume').default);
 
 	// (the TG's compressor comes after its volume, so a dB of one is not a dB of the other: tried
 	// again a few times)
@@ -127,7 +130,7 @@ export async function createMeter({ createEngine, schema, core, engine }) {
 			}
 			return out;
 		};
-		const now = await each(t => (volumeOf(t) > 0 && !core.foreign(t) ? tg(t) : -Infinity));
+		const now = await each(t => (volumeOf(t) > 0 && !cores.foreign(t) ? tg(t) : -Infinity));
 		const heard = now.filter(Number.isFinite);
 		if (!heard.length) return tgs.map(() => null);
 		// as loud as they are together; no louder than the softest goes

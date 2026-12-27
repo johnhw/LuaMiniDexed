@@ -1,13 +1,7 @@
 // Circle's whole USB host stack for a Pi 4, with our patches, in a made-up world
 // (world.h): each scene is a process of its own, and one that halts or takes
 // over a minute fails. What was done to it, and what for, stands at each.
-#include "devices.h"
-#include <stdio.h>
-#include <sys/wait.h>
-#include <unistd.h>
-
-static int s_nFailed = 0;		// in a scene's process
-#define CHECK(c, ...) do { if (!(c)) { s_nFailed++; printf ("%s: ", #c); printf (__VA_ARGS__); printf ("\n"); } } while (0)
+#include "scenes.h"
 
 static CApp *Begin (bool bStart = true)
 {
@@ -15,13 +9,6 @@ static CApp *Begin (bool bStart = true)
 	CApp *a = new CApp;
 	if (bStart) { a->Start (); a->Run (300); a->m_Longest = 0; }
 	return a;
-}
-
-// Nothing plugged in: the hub's slot and its request are left, and nothing else
-static void CheckNothingLeft (void)
-{
-	CHECK (SlotsUsed () == 1, "%u", SlotsUsed ());
-	CHECK (g_nRequests == 1, "%d", g_nRequests);
 }
 
 // The other task of the kernel (the FTP server's, say): a drive read and written
@@ -149,22 +136,6 @@ static void Random (int nSeed, int, int)
 
 static void BadDescriptors (int nFirst, int nLast, int)
 {
-	auto Odd = [] { static const u8 v[] = { 0, 1, 2, 7, 8, 9, 0x20, 0x21, 0x40, 0x7F, 0x80, 0x81, 0xFF }; return rand () % 3 ? v[rand () % sizeof v] : (u8) rand (); };
-	auto Damage = [&] (TBytes &v, int nFrom)
-	{
-		for (int n = 1 + rand () % 3; n > 0 && (int) v.size () > nFrom; n--)
-		{
-			int i = nFrom + rand () % (v.size () - nFrom);
-			switch (rand () % 5)
-			{
-			case 0: v.erase (v.begin () + i); break;
-			case 1: v.insert (v.begin () + i, Odd ()); break;
-			case 2: v[i] ^= 1 << rand () % 8; break;
-			default: v[i] = Odd ();
-			}
-		}
-	};
-
 	CApp *a = Begin ();
 	for (int nSeed = nFirst; nSeed < nLast; nSeed++)
 	{
@@ -186,7 +157,7 @@ static void BadDescriptors (int nFirst, int nLast, int)
 		}
 		if (nKind != Disk && nKind != HubOfTwo) for (auto &E : d->Endpoint)
 		{
-			if (E.first & 0x80) E.second.Transfer = [Odd] (u8 *p, int n)
+			if (E.first & 0x80) E.second.Transfer = [] (u8 *p, int n)
 			{
 				if (rand () % 4) return (int) NAK;
 				if (rand () % 3 == 0) n = rand () % (n + 1);
@@ -417,10 +388,6 @@ static void Adapter (int nSeed, int bAcross64K, int)
 
 // ---- the scenes
 
-typedef void TScene (int, int, int);
-struct TRun { const char *pName; TScene *pScene; int a, b, c; };
-struct TCount { int nRuns = 0, nFailed = 0; };
-
 int main (int argc, char **argv)
 {
 	std::vector<TRun> Runs;
@@ -447,51 +414,5 @@ int main (int argc, char **argv)
 	Runs.push_back ({ "buffers across 64 KB", Across64K, 0, 0, 0 });
 	for (int i = 1; i <= 3; i++) Runs.push_back ({ "a network adapter", Adapter, i, i == 1, 0 });
 
-	// (plug-test N: that one, with its log)
-	const bool bOne = argc > 1;
-	std::map<pid_t, std::pair<size_t, int>> Running;	// the run, the pipe its words come through
-	std::map<std::string, TCount> Counts;
-	int nFailed = 0;
-	for (size_t i = bOne ? atoi (argv[1]) : 0, nEnd = bOne ? i + 1 : Runs.size (); i < nEnd || !Running.empty ();)
-	{
-		if (i < nEnd && Running.size () < 6)
-		{
-			int Pipe[2];
-			assert (pipe (Pipe) == 0);
-			fflush (stdout);
-			pid_t nPID = fork ();
-			if (nPID == 0)
-			{
-				alarm (60);
-				if (!bOne) dup2 (Pipe[1], 1);
-				g_bLog = bOne;
-				Runs[i].pScene (Runs[i].a, Runs[i].b, Runs[i].c);
-				fflush (stdout);
-				_exit (s_nFailed != 0);
-			}
-			close (Pipe[1]);
-			Running[nPID] = { i++, Pipe[0] };
-			continue;
-		}
-		int nStatus;
-		pid_t nPID = wait (&nStatus);
-		auto [nRun, nPipe] = Running[nPID];
-		Running.erase (nPID);
-		char Text[4000];
-		int n = read (nPipe, Text, sizeof Text - 1);
-		close (nPipe);
-		const TRun &R = Runs[nRun];
-		TCount &C = Counts[R.pName];
-		C.nRuns++;
-		if (nStatus == 0) continue;
-		C.nFailed++;
-		if (++nFailed <= 12)
-		{
-			Text[std::max (n, 0)] = 0;
-			printf ("FAILED %s (%zu: %d %d %d)%s\n%s", R.pName, nRun, R.a, R.b, R.c,
-				WIFSIGNALED (nStatus) ? ": it does not end, or crashed" : "", Text);
-		}
-	}
-	for (auto &C : Counts) printf ("%s: %s, %d of %d\n", C.second.nFailed ? "FAILED" : "ok", C.first.c_str (), C.second.nRuns - C.second.nFailed, C.second.nRuns);
-	return nFailed != 0;
+	return RunScenes (Runs, argc, argv);
 }

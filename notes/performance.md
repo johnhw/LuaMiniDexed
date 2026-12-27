@@ -1,7 +1,14 @@
 # Performance
 
-What the synth costs on a Pi 4, the rule new features keep to, and what was learnt making it
-fast. The HDMI screen's costs are in [`hdmi.md`](hdmi.md), recording's in [`recording.md`](recording.md).
+> **Read it** before you change a loop over samples, the DX7's engine, the way of a note, the main loop's work or the boot; and to look up what something costs. The HDMI screen's costs are in [`hdmi.md`](hdmi.md), recording's in [`recording.md`](recording.md), the cores' in [`engines.md`](engines.md).
+> **State:** every measurement, on a Pi 4 where nothing else is said; a row more at each release.
+> **In short:** the DX7 must stay as fast as at lua-1.5, and what a TG does not use costs it nothing (5% at most). Measure, don't reckon: before and after, by turns, in one session. `synthbench`'s hash (`350aa0e4`) says whether the sound is still the same.
+
+**Parts:** [The rule (the user's, 22 December 2026)](#the-rule-the-users-22-december-2026), [The tools](#the-tools),
+[The cost of a note, release by release](#the-cost-of-a-note-release-by-release), [How much fits](#how-much-fits), [Latency, boot and memory](#latency-boot-and-memory),
+[The boot](#the-boot), [The card in RAM](#the-card-in-ram), [The loops over samples (25 December 2026)](#the-loops-over-samples-25-december-2026),
+[Effects that can be moved (27 December 2026)](#effects-that-can-be-moved-27-december-2026), [What made it fast](#what-made-it-fast),
+[The quick path (24 December 2026)](#the-quick-path-24-december-2026).
 
 ## The rule (the user's, 22 December 2026)
 
@@ -232,6 +239,15 @@ the others with the release's settings and performance.
   6 ms, of the letters most names have up to 13; a voice from it 1.4 ms; about 5 MB of Lua's memory.
 - **USB and Wi-Fi** start after the start-up performance plays: 1.2 s and 1.1 s of work.
 - **The start-up performance** takes 0.05 s (the release's), read, checked and applied.
+
+## The card in RAM
+
+`boot.sdram` on a Pi 4 with 32 TGs, 27 December 2026, a card with 12 MB to load (860 files, a library of 41,664 voices among them):
+
+- **It was loaded before Wi-Fi was up,** 10.7 s after the start. Whether notes are late while it loads was not measured: it was over before a note could be sent.
+- **Notes with it on** ([`notelag.lua`](../tests/hw/notelag.lua), a note every 10 ms): 17 ms late at most as performances are written or sent over MIDI, 14 ms as the library is read; no chunk of audio late.
+- **A sync:** 1 MB in 0.43 s over FTP, 3 KB in 0.3 s from the console.
+- **The same files:** all 850 read over FTP from RAM were the card's, byte for byte. What was synced was there after a restart, on the card and in RAM; what was not was gone.
 
 ## The loops over samples (25 December 2026)
 
