@@ -81,6 +81,9 @@ CMIDIDevice::CMIDIDevice (CMiniDexed *pSynthesizer, unsigned nFlags)
 	m_nSendOut (0),
 	m_nSendDropped (0),
 	m_pSendBuffer (nullptr),
+	m_nSendLength (0),
+	m_nSendDone (0),
+	m_nSendCable (0),
 	m_SendLock (IRQ_LEVEL),
 	m_pHeld (nullptr)
 {
@@ -345,6 +348,16 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 	unsigned nPassStart = CTimer::GetClockTicks ();
 	while (CTimer::GetClockTicks () - nPassStart < nMaxUs)
 	{
+		if (m_nSendLength != 0)
+		{
+			m_nSendDone = TransmitPart (m_pSendBuffer, m_nSendLength, m_nSendDone, m_nSendCable);
+			if (m_nSendDone >= m_nSendLength)
+			{
+				m_nSendLength = 0;
+			}
+			continue;
+		}
+
 		m_SendLock.Acquire ();
 		if (m_nSendOut == m_nSendIn)
 		{
@@ -369,7 +382,9 @@ void CMIDIDevice::ProcessSend (unsigned nMaxUs)
 				 m_DeviceName.c_str (), nDropped);
 		}
 
-		Transmit (m_pSendBuffer, nLength, nCable);
+		m_nSendLength = nLength;
+		m_nSendDone = 0;
+		m_nSendCable = nCable;
 	}
 }
 
@@ -402,10 +417,7 @@ void CMIDIDevice::NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable)
 	{
 		m_pHeld->nSensing = m_pHeld->nSensing | 1 << nCable;
 	}
-	if (m_pHeld->nSensing & 1 << nCable)
-	{
-		m_pHeld->nLastTicks[nCable] = CTimer::GetClockTicks ();
-	}
+	StillThere (nCable);
 
 	if (nLength < 2 || nLength > 3 || pMessage[1] >= 0x80)
 	{
@@ -463,6 +475,14 @@ void CMIDIDevice::NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable)
 			}
 		}
 		break;
+	}
+}
+
+void CMIDIDevice::StillThere (unsigned nCable)
+{
+	if (m_pHeld != nullptr && nCable < MaxCables && (m_pHeld->nSensing & 1 << nCable))
+	{
+		m_pHeld->nLastTicks[nCable] = CTimer::GetClockTicks ();
 	}
 }
 

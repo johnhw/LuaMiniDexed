@@ -2,20 +2,33 @@
 // the stand-ins below for Circle and the synthesizer): when it is unplugged,
 // its notes, pedals and controllers are let go, once; when it sent active
 // sensing (FE) and falls silent, the same, by itself, for that cable only;
-// one that never sends FE holds a note for as long as it likes.
+// one that never sends FE holds a note for as long as it likes. And what is
+// sent to a USB device (src/midi/midikeyboard.cpp): each message whole and in
+// order, a long SysEx in pieces, so that a slow one does not hold the caller.
 
 #include <stdint.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdarg.h>
+#include <assert.h>
 #include <string>
+#include <vector>
 typedef uint8_t u8;
 typedef uint16_t u16;
 typedef uint32_t u32;
+typedef uint64_t u64;
+typedef bool boolean;
+#define TRUE true
+#define FALSE false
 
 static unsigned s_nNow = 0xFFFF0000;		// (the clock wraps in the test)
 static std::string s_Heard;
 
-struct CTimer { static unsigned GetClockTicks (void) { return s_nNow; } };
+struct CTimer
+{
+	static unsigned GetClockTicks (void) { return s_nNow; }
+	static u64 GetClockTicks64 (void) { return s_nNow; }
+};
 struct CSpinLock { CSpinLock (unsigned) {} void Acquire (void) {} void Release (void) {} };
 #define IRQ_LEVEL 1
 static void EnterCritical (unsigned = IRQ_LEVEL) {}
@@ -54,13 +67,73 @@ struct CLuaAPI
 	}
 };
 
+// A USB device: takes nPerMs bytes of MIDI a ms, the caller waiting, as an
+// interface to a DIN socket does
+class CDevice;
+struct CString
+{
+	char Text[32];
+	template <typename... T> void Format (const char *p, T... a) { snprintf (Text, sizeof Text, p, a...); }
+	operator const char * (void) const { return Text; }
+};
+struct CUSBMIDIDevice
+{
+	unsigned nPerMs = 3;
+	bool bFails = false;
+	std::vector<u8> Got;				// the packets' MIDI bytes
+	unsigned nCables = 0;
+
+	bool SendEventPackets (const u8 *p, unsigned n)
+	{
+		if (bFails)
+		{
+			s_nNow += 3000000;
+			return false;
+		}
+		assert (n % 4 == 0);
+		for (unsigned i = 0; i < n; i += 4)
+		{
+			unsigned nKind = p[i] & 15, nBytes = nKind == 5 ? 1 : nKind == 6 ? 2 : 3;
+			Got.insert (Got.end (), p + i + 1, p + i + 1 + nBytes);
+			nCables |= 1 << (p[i] >> 4);
+			s_nNow += nBytes * 1000 / nPerMs;
+		}
+		return true;
+	}
+	bool SendPlainMIDI (unsigned nCable, const u8 *p, unsigned n)
+	{
+		if (bFails)
+		{
+			s_nNow += 3000000;
+			return false;
+		}
+		Got.insert (Got.end (), p, p + n);
+		nCables |= 1 << nCable;
+		s_nNow += n * 1000 / nPerMs;
+		return true;
+	}
+	bool RecoverHalted (void) { return false; }
+	void RegisterPacketHandler (void (*) (unsigned, u8 *, unsigned, unsigned, void *), void *) {}
+	void SetAllSoundOffOnUSBError (bool) {}
+	void RegisterRemovedHandler (void (*) (CDevice *, void *), void *) {}
+};
+static CUSBMIDIDevice s_USB;
+struct CDeviceNameService
+{
+	static CDeviceNameService *Get (void) { static CDeviceNameService s; return &s; }
+	void *GetDevice (const char *, bool) { return &s_USB; }
+};
+
 #include "midiparser.cpp"
 #include "mididevice.cpp"
+#undef LOGMODULE
+#define LOGMODULE(name)
+#include "midikeyboard.cpp"
 
-class CDevice : public CMIDIDevice
+class CInput : public CMIDIDevice
 {
 public:
-	CDevice (CMiniDexed *p, const char *pName, unsigned nFlags) : CMIDIDevice (p, nFlags) { AddDevice (pName); }
+	CInput (CMiniDexed *p, const char *pName, unsigned nFlags) : CMIDIDevice (p, nFlags) { AddDevice (pName); }
 	void In (unsigned nCable, u8 a, int b = -1, int c = -1)
 	{
 		u8 Message[3] = { a, (u8) b, (u8) c };
@@ -94,8 +167,8 @@ static void Is (const std::string &Got, const char *pWant, const char *pWhat)
 int main (void)
 {
 	CMiniDexed Synth;
-	CDevice USB (&Synth, "umidi1", CMIDIDevice::TrackHeld);
-	CDevice Net (&Synth, "udp", CMIDIDevice::TrackHeld | CMIDIDevice::Network);
+	CInput USB (&Synth, "umidi1", CMIDIDevice::TrackHeld);
+	CInput Net (&Synth, "udp", CMIDIDevice::TrackHeld | CMIDIDevice::Network);
 
 	auto Gone = [&] (const char *pName)
 	{
@@ -161,6 +234,68 @@ int main (void)
 	Net.In (0, 0x90, 60, 100);
 	Is (Net.Wait (1200), "", "the network: a gap of 1.2 s is its own");
 	Is (Net.Wait (600), "0:803C00 ", "... 1.8 s is not");
+
+	// a bank dump from a DIN socket is no message until its end
+	CMIDIKeyboard Keyboard (&Synth, 1);
+	auto Bytes = [&] (std::vector<u8> Data) { CMIDIDevice::InjectPacket ("umidi2", Data.data (), Data.size (), 0); };
+	Bytes ({ 0xFE });
+	Bytes ({ 0x90, 60, 100 });
+	Bytes ({ 0xF0, 0x43, 0 });
+	s_Heard.clear ();
+	for (unsigned i = 0; i < 1300; i++)
+	{
+		Bytes ({ 1, 2, 3 });
+		s_nNow += 1000;
+		Keyboard.Process (false);
+	}
+	Is (s_Heard, "", "1.3 s in the middle of a SysEx: what is held stays");
+	for (unsigned i = 0; i < 600; i++)
+	{
+		s_nNow += 1000;
+		Keyboard.Process (false);
+	}
+	Is (s_Heard, "0:803C00 ", "... then silence: let go");
+
+	// ---- sending
+	Keyboard.Process (true);
+	std::vector<u8> Want;
+	unsigned nWorst = 0;
+	auto Drain = [&] (void)
+	{
+		nWorst = 0;
+		for (unsigned i = 0; i < 5000; i++)
+		{
+			unsigned nStart = s_nNow;
+			Keyboard.Process (false);
+			if (s_nNow - nStart > nWorst) nWorst = s_nNow - nStart;
+			s_nNow += 100;
+		}
+	};
+	for (unsigned nSize : std::vector<unsigned> { 2, 3, 11, 12, 13, 14, 15, 24, 25, 26, 1000, 4104 })
+	{
+		std::vector<u8> SysEx (nSize);
+		SysEx[0] = 0xF0;
+		for (unsigned i = 1; i < nSize; i++) SysEx[i] = i * 7 & 0x7F;
+		SysEx[nSize - 1] = 0xF7;
+		Keyboard.Send (SysEx.data (), nSize, 2);
+		Want.insert (Want.end (), SysEx.begin (), SysEx.end ());
+		const u8 Note[3] = { 0x90, 60, 100 };
+		Keyboard.Send (Note, 3, 2);
+		Want.insert (Want.end (), Note, Note + 3);
+	}
+	Drain ();
+	Is (s_USB.Got == Want && s_USB.nCables == 4 ? "all" : "not all", "all",
+	    "SysEx of 2 to 4104 bytes and notes between: whole, in order, on their cable");
+	Is (nWorst <= 8000 ? "ok" : std::to_string (nWorst), "ok",
+	    "... and to a DIN socket 8 ms a pass at most");
+	s_USB.bFails = true;
+	std::vector<u8> Dump (4104, 1);
+	Dump.front () = 0xF0;
+	Dump.back () = 0xF7;
+	unsigned nBefore = s_nNow;
+	for (unsigned i = 0; i < 5; i++) Keyboard.Send (Dump.data (), Dump.size (), 0);
+	Drain ();
+	Is (s_nNow - nBefore < 5000000 ? "once" : "again", "once", "a device that takes nothing: waited for once");
 
 	printf (s_nFailed == 0 ? "all ok\n" : "%d FAILED\n", s_nFailed);
 	return s_nFailed != 0;

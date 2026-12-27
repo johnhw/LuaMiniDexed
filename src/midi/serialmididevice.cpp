@@ -178,6 +178,7 @@ void CSerialMIDIDevice::Receive (void)
 
 void CSerialMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
 {
+	StillThere ();
 	m_Parser.Parse (pData, nLength);
 }
 

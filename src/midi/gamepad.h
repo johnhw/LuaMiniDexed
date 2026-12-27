@@ -70,10 +70,12 @@ private:
 	static void RemovedHandler (CDevice *pDevice, void *pContext);
 
 	void Update (const md_pad_state &State);
+	boolean Sent (boolean bOK, unsigned nStartTicks);	// bOK; and whether it is stuck
 
 private:
 	unsigned m_nIndex;
 	CUSBGamePadDevice * volatile m_pDevice;
+	bool m_bStuck;			// it takes no commands: none sent (main loop)
 	boolean m_bPresent;		// a device, or a test's state
 	md_pad_state m_State;		// pressed, released: since the last read
 

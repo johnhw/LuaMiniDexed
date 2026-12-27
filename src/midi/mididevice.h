@@ -114,6 +114,16 @@ protected:
 	// else from Send in its caller's context
 	virtual void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) {}
 
+	// SendQueued: sends a message from nDone on, or a piece of it, and
+	// returns how much of it is done (nLength: all, or it is given up).
+	// For a transport that waits for a slow device: the main loop goes on
+	// between the pieces.
+	virtual size_t TransmitPart (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nCable)
+	{
+		Transmit (pMessage, nLength, nCable);
+		return nLength;
+	}
+
 	// SendQueued: sends what is queued, for nMaxUs at most (the rest next
 	// time). Task level only.
 	void ProcessSend (unsigned nMaxUs);
@@ -129,6 +139,11 @@ protected:
 	// sends FE is left alone. Task level, called often, and after what has
 	// come in was read (else the main loop held up looks like silence).
 	void ProcessSensing (void);
+
+	// Bytes have come on a cable, a whole message or not: a bank dump on a
+	// serial line takes 1.3 s, and is a sign of life all along. In the
+	// context of the parser.
+	void StillThere (unsigned nCable = 0);
 
 private:
 	void NoteHeld (const u8 *pMessage, size_t nLength, unsigned nCable);
@@ -153,6 +168,9 @@ private:
 	unsigned m_nSendOut;		// where ProcessSend reads next
 	unsigned m_nSendDropped;	// messages that did not fit
 	u8 *m_pSendBuffer;		// the message being sent (ProcessSend)
+	size_t m_nSendLength;		// its length, 0: none
+	size_t m_nSendDone;		// what of it was sent
+	unsigned m_nSendCable;
 	CSpinLock m_SendLock;
 
 	// What the device holds down (TrackHeld), by cable and channel: the
