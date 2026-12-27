@@ -99,6 +99,8 @@ public:
 	// The last boot itself (none before it, put back) ended with no Close; and it hung (SetHung)
 	static bool LastCut (void);
 	static bool LastHung (void);
+	// ... and its RAM came through with bits changed, as no reset leaves it: the power was away for a moment
+	static bool LastPowerLost (void);
 
 	static const char *GetKindName (unsigned nKind);	// 0: past the last
 	static TKind GetKind (const char *pName);		// KindNone: no such name
@@ -115,7 +117,7 @@ private:
 	{
 		u32 nCount;			// events since the start
 		u32 nCountCheck;		// ~nCount
-		u32 Unused[14];			// (a cache line of its own)
+		u32 Pattern[14];		// (a cache line of its own; what they are for: LastPowerLost)
 		TEvent Event[N];
 	};
 	struct TBox
@@ -125,7 +127,7 @@ private:
 		u32 nLogIn;			// characters since the start
 		u32 nLogCheck;			// ~nLogIn
 		u32 nHung;			// Hung (SetHung)
-		u32 Unused[11];
+		u32 Pattern[11];
 		TRing<Events> Main;
 		TRing<AudioEvents> Audio;
 		char Log[LogSize];
@@ -138,6 +140,7 @@ private:
 	template <unsigned N> static unsigned Get (const TRing<N> &rRing, TEvent *pOut, unsigned nMax);
 	static void Out (const void *p, size_t nSize);		// out of the caches
 	static u8 Check (const TEvent &rEvent);
+	template <unsigned N> static unsigned Flipped (const u32 (&rPattern)[N]);
 	static void LogWritten (const char *pText, unsigned nLength);
 
 	static TBox *s_pBox;		// 0 until Install

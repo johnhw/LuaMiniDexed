@@ -433,6 +433,7 @@ unsigned CBootGuard::Begin (bool bLevels)
 	// watchdog: it cannot tell.)
 	unsigned nHalves = s_Record.nUnfinished;
 	const bool bSilent =    bReset && nHalves == 0 && s_LastReason[0] == '\0' && CBlackBox::LastCut ()
+			     && !CBlackBox::LastPowerLost ()
 			     && s_Record.nSilent != NotSilent;
 	s_Record.nSilent = !bSilent ? 0 : s_Record.nSilent < SilentResets + 2 ? s_Record.nSilent + 1
 									       : s_Record.nSilent;
@@ -456,6 +457,10 @@ unsigned CBootGuard::Begin (bool bLevels)
 	}
 	s_Record.nSettings = nSettings;
 	s_nUnfinished = (nHalves + 1) / 2;
+	if (s_LastReason[0] == '\0' && CBlackBox::LastPowerLost ())	// (told, and counted as any power cut)
+	{
+		strcpy (s_LastReason, "the power was lost for a moment: a weak supply or cable?");
+	}
 
 	// The reset button held at power-on (its pin as the last stable boot
 	// had it: the settings are not read yet). Held to open a locked card

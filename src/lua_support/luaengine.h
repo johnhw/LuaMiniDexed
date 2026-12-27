@@ -88,6 +88,8 @@ public:
 			    unsigned nResetPin, unsigned nResetHoldMs, unsigned nUnlockHoldMs);
 	unsigned GetResetPin (void) const	{ return m_nResetPin; }		// 0: none
 	void EnableWatchdog (bool bEnable);	// on: its time starts again
+	// For another task: the main loop is inside Lua, so it waits for something, the card most likely
+	bool IsInTick (void) const	{ return m_bInTick; }
 	bool IsWatchdogEnabled (void) const	{ return m_bWatchdogEnabled; }
 	void KickWatchdog (void);
 	// A new piece of work in the same pass (the console's next command):

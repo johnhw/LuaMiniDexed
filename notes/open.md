@@ -7,8 +7,8 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 
 The fixes of the review and the hunt of the 26th are in main, tested on the host, in QEMU and by the hardware suite on the Pi 4. What was left when other work came first, in this order:
 
-1. **The endurance run's result.** 0.8 hours with files over FTP and resets, started at 09:10 on the 27th on the Pi 4: `~/build/hunt-2026-12-26/pi/end5.log`. The one before it failed on a
-   pass of the main loop of 2.7 s, a minute after a start; the boot guard's card write was the cause and is mended. **Passed** if no pass is over 0.5 s. If one is: `blackbox.events()` has its time and Lua's part ([`agents.md`](agents.md#the-pi)).
+1. **An endurance run that passes.** The last (0.8 hours, 27 December 2026) failed twice. The Pi 4 restarted once: the power dipped, by the state of its RAM ([`design.md`](design.md#robustness), Robustness), on a supply that it had called too weak; **it needs a better supply
+   before a long run says anything.** And a System Reset took 1.3 s as a file came over FTP: mended. What is left of that is the card's own: with resets every 2 s and uploads without a pause, 2 of 120 took 0.6 and 1.9 s, in one read of a folder that nothing else held up.
 2. **The whole QEMU suite once more,** on an idle computer: [`tests/run-all.sh`](../tests/run-all.sh). Since the last whole run only the tests of what changed were run (the boot guard's wait, three tests, the MIDI suite's comparison).
 3. **Speed on the Pi 4, against the kernel from before** (`c6819e04`, to be built), by turns in one session: [`synthbench.lua`](../tests/hw/synthbench.lua) for the DX7 (nothing should differ), and [`load.sh`](../tests/hw/load.sh) at 48 and at
    192 kHz. New and never timed there: the equalizer's filters (both EQs with every band on), the plate at 96 and 192 kHz, 32 filtered notes of the sampler. [`notelag.lua`](../tests/hw/notelag.lua) with 32 TGs while turning through performances, as a load

@@ -123,9 +123,9 @@ def quarters(values):
 	return tuple(sorted(part)[len(part) // 2] for part in (values[n:2 * n], values[-n:]))
 
 
-def judge(runs, restarts, files):
-	"""What is wrong, in words. runs: the last status of each time the Pi ran"""
-	wrong = ["the Pi restarted %d times (crash-N.log)" % restarts] if restarts else []
+def judge(runs, restarts, files, whys=()):
+	"""What is wrong, in words. runs: the last status of each time the Pi ran; whys: what it said of each restart"""
+	wrong = ["the Pi restarted %d times (crash-N.log)%s" % (restarts, ": " + "; ".join(whys) if whys else "")] if restarts else []
 	for run in runs:
 		seed = run.get("seed")
 		if run.get("hung"):
@@ -142,6 +142,15 @@ def judge(runs, restarts, files):
 	if files and files.wrong:
 		wrong.append("%d files of %d came back changed" % (files.wrong, files.done))
 	return wrong
+
+
+def why(path):
+	"""What the Pi wrote of why it restarted (blackbox.lua)"""
+	try:
+		with open(path, errors="replace") as f:
+			return re.search("^Why: (.*)", f.read(4096), re.M).group(1)
+	except (OSError, AttributeError):
+		return "it did not say"
 
 
 def gates(phase):
@@ -207,10 +216,10 @@ def memory(history):
 	return lua, heap, len(rounds), wrong
 
 
-def report(path, a, build, hours, runs, history, restarts, unanswered, files, ended=None):
+def report(path, a, build, hours, runs, history, restarts, unanswered, files, ended=None, whys=()):
 	"""The report written and shown; passed, failed or incomplete"""
 	lua, heap, rounds, leaks = memory(history)
-	wrong = judge(runs, restarts, files) + leaks
+	wrong = judge(runs, restarts, files, whys) + leaks
 	missing = lacking(a, hours, runs, history, unanswered, files, rounds, ended)
 	verdict = "failed" if wrong else "incomplete" if missing else "passed"
 	hot = [s["temperature"] for s in history if s.get("temperature")]
@@ -236,6 +245,8 @@ def report(path, a, build, hours, runs, history, restarts, unanswered, files, en
 					       if lua and heap else "too few to tell a leak (%d are enough)" % MemoryRounds))
 	if hot:
 		out.append("Temperature: %d to %d C." % (min(hot), max(hot)))
+	if any("voltage" in (s.get("problem") or "") for s in history):
+		out.append("**The supply's voltage was too low** at some time: a restart may be its doing.")
 	if files:
 		out.append("Files: %d there and back, %d changed, %d not carried." % (files.done, files.wrong, files.failed))
 	out.append("Asked %d times, no answer %d times." % (len(history) + unanswered, unanswered))
@@ -285,7 +296,7 @@ def main():
 
 	signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
 	began, seed = time.time(), a.seed
-	runs, history, restarts, unanswered, last, ended = [], [], 0, 0, None, None
+	runs, history, restarts, unanswered, last, ended, whys = [], [], 0, 0, None, None, []
 	files = Files(pi, a.out) if a.files else None
 	print("endurance: %s for %g hours, to %s" % (build, a.hours, a.out), flush=True)
 	log = open(os.path.join(a.out, "counts.jsonl"), "w")
@@ -308,6 +319,7 @@ def main():
 				print("endurance: the Pi restarted, up %s s, the last boot ended %s" % tuple(up.split()[1:3]), flush=True)
 				time.sleep(10)			# (it writes what came before)
 				pi.deploy("get", "minidexed-crash.log", os.path.join(a.out, "crash-%d.log" % restarts))
+				whys.append(why(os.path.join(a.out, "crash-%d.log" % restarts)))
 				if last:
 					runs.append(last)
 				last, seed = None, seed + 1
@@ -339,7 +351,7 @@ def main():
 	for name in "lua/tests/endurance.lua", "lua/tests/fuzznotes.lua":
 		pi.deploy("rm", name)
 	pi.lua('print("RESETTING") require("native").md_system_reset(0)', "RESETTING", 5)
-	verdict = report(os.path.join(a.out, "report.md"), a, build, hours, runs, history, restarts, unanswered, files, ended)
+	verdict = report(os.path.join(a.out, "report.md"), a, build, hours, runs, history, restarts, unanswered, files, ended, whys)
 	return {"passed": 0, "failed": 1, "incomplete": 2}[verdict]
 
 

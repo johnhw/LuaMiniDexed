@@ -226,6 +226,24 @@ function M.run(log)
     check(playing == "down" and ended, "a song stopped after an All Notes Off that is ignored: its note let go")
   end)
 
+  section("a System Reset while a file goes up", function()
+    local scripts, sched, busy = require "scripts", require "sched", N.md_card_busy
+    local function turn(ms)
+      local t = N.md_clock_us()
+      while N.md_clock_us() - t < ms * 1000 do sched.run() end
+    end
+    turn(midi.ResetGapMs + 50)            -- (long after the last)
+    N.md_card_busy = function() return 1 end
+    assert(scripts.load("t_since", "return true"))
+    N.md_midi_inject("umidi1", ffi.new("uint8_t[1]", 0xFF), 1, 0)
+    events.drain()
+    turn(100)
+    local waited = scripts.is_loaded("t_since")
+    N.md_card_busy = busy
+    turn(100)
+    check(waited and not scripts.is_loaded("t_since"), "its scripts read again once the card is free")
+  end)
+
   section("a pedal for every TG", function()
     if N.md_tg_count() < 2 then return end
     local other, map = S.get(2, "channel"), config.get("midi.cc")

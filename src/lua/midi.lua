@@ -91,6 +91,7 @@ local targets = require "targets"
 local fault = require "fault"
 local held = require "held"
 local scripts = require "scripts"
+local jobs = require "jobs"
 local tempo = require "tempo"
 local layers = require "layers"
 local modmatrix = require "modmatrix"
@@ -817,6 +818,18 @@ end
 M.ResetGapMs = 500
 local last_reset, reset_waiting = nil, nil
 
+-- The steps, ms from now; and once no other task (FTP) is in a transfer with the card, which they
+-- read: it may pause for over a second in a write, and every note would wait there (jobs.lua)
+local function steps_after(ms, asked)
+  reset_waiting = require("sched").after(ms, function()
+    reset_waiting = nil
+    local now = tonumber(md_clock_us())
+    if native.md_card_busy() ~= 0 and now - asked < jobs.CardWaitUs then return steps_after(10, asked) end
+    last_reset = now
+    reset_steps()
+  end)
+end
+
 local function panic(device, data, n)
   local status = data[0]
   -- (a device's was applied as it arrived, before the messages ahead of
@@ -832,18 +845,12 @@ local function panic(device, data, n)
   end
   if status == SystemReset then
     local now = tonumber(md_clock_us())
-    if last_reset and now - last_reset < M.ResetGapMs * 1000 then
-      last_reset = now
-      if not reset_waiting or reset_waiting.cancelled then   -- (a reset of the scheduler)
-        reset_waiting = require("sched").after(M.ResetGapMs, function()
-          reset_waiting = nil
-          last_reset = tonumber(md_clock_us())
-          reset_steps()
-        end)
-      end
-    else
-      last_reset = now
+    local soon = last_reset and now - last_reset < M.ResetGapMs * 1000
+    last_reset = now
+    if not soon and native.md_card_busy() == 0 then
       reset_steps()
+    elseif not reset_waiting or reset_waiting.cancelled then   -- (a reset of the scheduler)
+      steps_after(soon and M.ResetGapMs or 10, now)
     end
   end
   if status == SystemReset then

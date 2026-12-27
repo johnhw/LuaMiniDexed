@@ -27,7 +27,8 @@
 CBlackBox::TBox *CBlackBox::s_pBox = 0;
 CBlackBox::TBox *CBlackBox::s_pLast = 0;
 
-static const u32 Magic = 0x58424400;		// "\0DBX", and the layout's version added
+static const u32 Magic = 0x58424400 + 0x1000000;	// "\1DBX", and the layout's size added
+static const u32 Pattern = 0x5A3CC3A5;
 
 const char *CBlackBox::GetKindName (unsigned nKind)
 {
@@ -85,6 +86,9 @@ void CBlackBox::Install (void)
 	pBox->nState = Running;
 	pBox->nLogCheck = ~0u;
 	pBox->Main.nCountCheck = pBox->Audio.nCountCheck = ~0u;
+	for (u32 &r : pBox->Pattern) r = Pattern;
+	for (u32 &r : pBox->Main.Pattern) r = Pattern;
+	for (u32 &r : pBox->Audio.Pattern) r = Pattern;
 	Out (pBox, sizeof *pBox);
 	DataSyncBarrier ();
 	s_pBox = pBox;
@@ -134,6 +138,20 @@ bool CBlackBox::LastCut (void)
 bool CBlackBox::LastHung (void)
 {
 	return LastCut () && s_pLast->nHung == Hung;
+}
+
+template <unsigned N> unsigned CBlackBox::Flipped (const u32 (&rPattern)[N])
+{
+	unsigned n = 0;
+	for (u32 v : rPattern) n += __builtin_popcount (v ^ Pattern);
+	return n;
+}
+
+// (measured on a Pi 4: after a hang that the watchdog ended not one bit of 260,000; after the power was away, one in 100)
+bool CBlackBox::LastPowerLost (void)
+{
+	return    s_pLast != 0 && s_pLast->nState != Closed
+	       && Flipped (s_pLast->Pattern) + Flipped (s_pLast->Main.Pattern) + Flipped (s_pLast->Audio.Pattern) >= 2;
 }
 
 // The event first, then the count that says it is there

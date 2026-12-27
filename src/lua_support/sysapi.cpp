@@ -21,6 +21,7 @@
 // the watchdog, the display and its buses, the board, USB devices.
 //
 #include "luaapi.h"
+#include "net/ftpworker.h"
 #include "bootmark.h"
 #include "bootguard.h"
 #include "bootmode.h"
@@ -290,7 +291,7 @@ unsigned md_card_writes (void)
 
 int md_card_busy (void)
 {
-	return CEMMCDevice::IsBusy () ? 1 : 0;
+	return CEMMCDevice::IsBusy () || CFTPWorker::IsWithCard () ? 1 : 0;
 }
 
 // (tools/deploy.py's "try": a kernel that hangs is reset by the watchdog

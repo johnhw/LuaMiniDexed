@@ -89,7 +89,7 @@ bool CKernel::CardWriteDue (unsigned nSeconds) const
 {
 	const unsigned nTicks = CTimer::GetClockTicks () - m_nStableStart;
 	return    nTicks >= nSeconds * 1000000
-	       && (!CEMMCDevice::IsBusy () || nTicks >= nSeconds * 1000000 + CardWaitMicros);
+	       && (md_card_busy () == 0 || nTicks >= nSeconds * 1000000 + CardWaitMicros);
 }
 
 CKernel::~CKernel(void)

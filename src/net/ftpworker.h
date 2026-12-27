@@ -90,6 +90,18 @@ public:
 
 	virtual void Run() override;
 
+	// A piece of work with the card, while this lives. The main loop goes first: it lets this task run while Lua
+	// reads or writes a file only as it waits for the card, and each block of a transfer in between held it, and
+	// the notes, up again (a System Reset took 4.5 s during an upload, not 50 ms). And what wants the card
+	// there, and can wait, asks whether one is under way (IsWithCard, md_card_busy)
+	class CWithCard
+	{
+	public:
+		CWithCard();
+		~CWithCard()	{ s_nWithCard--; }
+	};
+	static bool IsWithCard()	{ return s_nWithCard != 0; }
+
 	static u8 GetInstanceCount() { return s_nInstanceCount; }
 
 private:
@@ -186,6 +198,7 @@ private:
 
 	static const TFTPCommand Commands[];
 	static u8 s_nInstanceCount;
+	static unsigned s_nWithCard;
 	static u16 s_nPassivePorts;	// used so far (one a transfer)
 };
 

@@ -1489,7 +1489,8 @@ wrong in the time before it (late sound, slow moments, errors, what was loaded),
 log. Send it with a report of the crash. The one before it is `minidexed-crash-old.log`. If the card is
 read-only, `blackbox last` on the console shows the same. It is kept in the Pi's memory, which a restart leaves and a
 power cut does not: let the Pi restart by itself, which takes 2 to 15 seconds, and do not pull the plug. (Restarting with a
-button on the Pi's RUN pins looks like a hang, and writes the file too.)
+button on the Pi's RUN pins looks like a hang, and writes the file too.) If it says that the power was lost for a moment, the Pi did not crash:
+use a stronger supply or a shorter, thicker cable.
 
 ### Read-only, iron and lockdown
 

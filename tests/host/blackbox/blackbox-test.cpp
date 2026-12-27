@@ -49,6 +49,7 @@ int main (void)
 	B::Install ();
 	unsigned n = B::GetEvents (true, E, 9);
 	Check (B::GetLastEnd () == 2 && n == 3, "a reset: kept");
+	Check (!B::LastPowerLost (), "... and its power was never away");
 	Check (E[0].nKind == B::KindLoad && E[0].nTime == 5000 && E[0].a == 1 && E[0].b == 2, "an event");
 	Check (E[1].nKind == B::KindLate && E[1].nCount == 2 && E[1].a == 3000 && E[1].b == 2, "repeats together");
 	Check (E[2].nCount == 1 && E[2].b == 3, "after a second: another");
@@ -119,6 +120,18 @@ int main (void)
 	memcpy (Long + sizeof Long - 5, "end\n", 5);
 	Write (Long);
 	Check (B::GetLog (false, Log, sizeof Log) == B::LogSize && !memcmp (Log + B::LogSize - 4, "end\n", 4), "a line longer than the log");
+
+	// The power away for a moment: one bit in 100 changed, but for the first words, without which nothing is read
+	for (int nClosed = 0; nClosed < 2; nClosed++)
+	{
+		B::Install ();
+		if (nClosed) B::Close ();
+		srand (2);
+		for (unsigned i = 1024 + 8; i < PAGE_SIZE; i++)
+			for (int nBit = 0; nBit < 8; nBit++) if (rand () % 100 == 0) g_Page[i] ^= 1 << nBit;
+		B::Install ();
+		Check (B::LastPowerLost () == !nClosed, nClosed ? "... after a reboot: no matter" : "the power was away for a moment");
+	}
 
 	// Bits that changed (RAM a moment without power): never a wrong event, nor a read outside
 	srand (1);

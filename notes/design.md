@@ -145,6 +145,8 @@ what a file means) is Lua's.
   than it is worth.
   - **An audio core may add an event:** no text, no memory, no lock, as each of the two rings has one writer. So late sound has a time now, beside
     what else happened then. It could only be counted before.
+  - **A power dip is told from a hang** by the RAM itself: a watchdog's reset leaves every bit as it was (0 of 260,000 changed, on a Pi 4), a moment without power does not (1 in 100, after a restart in an endurance run on a
+    supply that the Pi called too weak). So some words of the box are a fixed pattern, and `LastPowerLost` counts what has changed. It is no hang to the boot guard's count either.
   - **Repeats are counted, not kept,** or a fault in every chunk would push out what led to it. Notes are not events.
 - The boot-loop guard ([`support/bootguard.h`](../src/support/bootguard.h)): a halt restarts the Pi after 2 s, its message
   kept in the boot record on the card. Boots that do not last 60 s are counted, and the next

@@ -48,6 +48,7 @@ constexpr size_t TextBufferSize = 512;
 // for this long (TCP's Send waits for ever otherwise: FTP, one session at a
 // time, was gone until a reboot)
 constexpr unsigned int SocketTimeout = 60;
+constexpr unsigned int MainLoopSeconds = 10;		// (CWithCard waits no longer)
 // Not logged in this long after connecting: closed (the one session would
 // otherwise be held by anyone who connects and keeps sending)
 constexpr unsigned int LoginTimeout = 30;
@@ -676,6 +677,17 @@ void CFTPWorker::Type(const char* pArgs)
 		SendStatus(TFTPStatus::SyntaxError, "Syntax error.");
 }
 
+unsigned CFTPWorker::s_nWithCard = 0;
+
+CFTPWorker::CWithCard::CWithCard()
+{
+	const unsigned nStart = CTimer::GetClockTicks();
+	while (   CLuaEngine::Get()->IsInTick()
+	       && CTimer::GetClockTicks() - nStart < MainLoopSeconds * CLOCKHZ)
+		CScheduler::Get()->Yield();
+	s_nWithCard++;
+}
+
 void CFTPWorker::Retrieve(const char* pArgs)
 {
 	CString Path;
@@ -712,7 +724,12 @@ void CFTPWorker::Retrieve(const char* pArgs)
 	while (true)
 	{
 		UINT nBytesRead;
-		if (f_read(&File, m_DataBuffer, sizeof(m_DataBuffer), &nBytesRead) != FR_OK)
+		FRESULT nResult;
+		{
+			CWithCard Card;
+			nResult = f_read(&File, m_DataBuffer, sizeof(m_DataBuffer), &nBytesRead);
+		}
+		if (nResult != FR_OK)
 		{
 			bSuccess = false;
 			break;
@@ -768,7 +785,12 @@ void CFTPWorker::Store(const char* pArgs)
 		return;
 	}
 
-	if (f_open(&File, PartPath, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK)
+	FRESULT nOpened;
+	{
+		CWithCard Card;
+		nOpened = f_open(&File, PartPath, FA_CREATE_ALWAYS | FA_WRITE);
+	}
+	if (nOpened != FR_OK)
 	{
 		SendStatus(TFTPStatus::FileActionNotTaken, "Could not open file for writing.");
 		return;
@@ -795,6 +817,7 @@ void CFTPWorker::Store(const char* pArgs)
 	auto WriteBuffered = [&]() -> bool
 	{
 		UINT nWritten;
+		CWithCard Card;
 		FRESULT nResult = f_write(&File, m_WriteBuffer, nBuffered, &nWritten);
 		if (nResult != FR_OK || nWritten != nBuffered)
 		{
@@ -879,19 +902,22 @@ void CFTPWorker::Store(const char* pArgs)
 	}
 
 	delete pDataSocket;
-	if (f_close(&File) != FR_OK)
 	{
-		LOGERR("Close FAILED");
-		bSuccess = false;
-	}
+		CWithCard Card;
+		if (f_close(&File) != FR_OK)
+		{
+			LOGERR("Close FAILED");
+			bSuccess = false;
+		}
 
-	if (bSuccess && f_replace(PartPath, Path) != FR_OK)
-	{
-		LOGERR("Could not replace %s", static_cast<const char*>(Path));
-		bSuccess = false;
+		if (bSuccess && f_replace(PartPath, Path) != FR_OK)
+		{
+			LOGERR("Could not replace %s", static_cast<const char*>(Path));
+			bSuccess = false;
+		}
+		if (!bSuccess)
+			f_unlink(PartPath);
 	}
-	if (!bSuccess)
-		f_unlink(PartPath);
 
 	if (bSuccess)
 	{
@@ -1038,6 +1064,7 @@ void CFTPWorker::ListFolder(const char* pArgs, bool bNamesOnly)
 		}
 
 		CScheduler::Get()->Yield();
+		{ CWithCard Card; }		// (only to wait: the folder is read on between these)
 		return pDataSocket->Send(Buffer, nLength, 0) >= 0;
 	};
 

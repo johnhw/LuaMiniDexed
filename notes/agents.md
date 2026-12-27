@@ -225,6 +225,9 @@ If the repository is on a Windows drive or in Dropbox ([`build.md`](build.md#whe
 - **The way back first.** Before a kernel that touches Wi-Fi, USB or the boot: a note over serial MIDI, seen in `trace midi on`. Then `try`.
 - **A long pass of the main loop:** `blackbox.events()` has each over 50 ms, with its time and Lua's part. Look at the *time* first: one of 2.7 s was blamed on performance loads, and the
   fix changed nothing; it came 60 s after each start, which is when the boot guard writes to the card. Which tasks ran meanwhile, a count in Circle's `CScheduler::Yield` says.
+- **A restart with no reason may be the power.** Compare the clocks first: a log's times run from the start, `sched.now()` from the last full reset, 15 s apart in one run, which made a sudden reset look like a hang that the watchdog ended.
+  Then make the fault on purpose, and compare: `ffi.cast("void(*)(unsigned)", ADDRESS)(40000)` with `CTimer::SimpleMsDelay`'s address (`nm` on the kernel's `.elf`) is a hang of the main loop.
+- **The main loop waits for the card in every read of Lua's,** and lets FTP on meanwhile: what works with the card in another task does so inside a `CFTPWorker::CWithCard`, and what can wait asks `md_card_busy`.
 - **Wait for it to go down, then to come up.** A check too soon after `reboot` reaches the old boot:
   look at the uptime.
 - **The console stops a command after 1 s,** and telnet takes lines of up to 1,000 bytes. Longer
