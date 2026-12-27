@@ -120,6 +120,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `generated` | every file made from another and committed is as [`tools/generate.lua`](../tools/generate.lua) makes it now, which also makes them; and it stops at a row that it does not understand |
 | `i2c` | [`lua/i2c.lua`](../src/lua/i2c.lua) and [`lua/spi.lua`](../src/lua/spi.lua): what they send from a string and a table, the buffer long enough, a transfer too long refused |
 | `net` | [`lua/net.lua`](../src/lua/net.lua): each service's ports (moved, a script's own), one refused or failed not published, a link that drops while a new mDNS name is chosen |
+| `ble` | Bluetooth LE MIDI ([`src/ble`](../src/ble/README.md), a probe): NimBLE with our port and services, on a made-up controller: found, connected, played, sent to; thousands of links of bad packets and bad controllers under the sanitizers |
 | `applemidi` | the RTP-MIDI packet parser: packets late, repeated, lost or from a new count, a SysEx in segments (some lost), mutated packets under the sanitizers |
 | `tgpresets` | each TG preset and alias as [`config.lua`](../src/lua/config.lua) resolves it, the file's own settings replacing a preset's; the sample rates that HDMI and a Pi 5's DAC have |
 | `hooks` | every hook point that a module runs is in `hooks.Builtin`, which the table in [`docs/using_lua.md`](../docs/using_lua.md) is made of |

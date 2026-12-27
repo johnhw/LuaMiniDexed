@@ -22,7 +22,8 @@ The submodules are pinned:
   from v17.2 and a Circle of 10 January: [below](#the-move-to-circle-51);
 - LuaJIT: b82d612 (2.1);
 - reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: [`engines.md`](engines.md);
-- TinySoundFont: a3621a1 (16 November 2026).
+- TinySoundFont: a3621a1 (16 November 2026);
+- NimBLE: aadc1b1 (1.11.0, 17 December 2026), for the probe of [`ble.md`](ble.md) only (`make BLE=1`).
 
 (Synth_Dexed, the DX7's engine, was a fifth until 27 December 2026. It is ours now, in [`src/cores/dexed/synth_dexed`](../src/cores/dexed/synth_dexed/README.md), which says what differs from upstream's.)
 
@@ -87,6 +88,7 @@ applies and still does what it says.
 | [`resid-tables.diff`](../src/cores/sid/patches/resid-tables.diff) | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
 | [`resid-render.diff`](../src/cores/sid/patches/resid-render.diff) | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
 | [`resid-notes.diff`](../src/cores/sid/patches/resid-notes.diff) | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
+| [`nimble-stale-answer.diff`](../src/ble/patches/nimble-stale-answer.diff) | NimBLE | **a fix:** an answer to an HCI command that nobody waited for is let go | noise on the serial line left one behind: the next command failed, or the host read through a null pointer (host test `ble`) |
 | [`tsf-check.diff`](../src/cores/sampler/patches/tsf-check.diff) | TinySoundFont | **a fix:** a file's tables checked before they are used, regions held inside the samples, compressed samples refused where they cannot be decoded | with a few bytes changed a file made it read and write outside its memory |
 | [`tsf-level.diff`](../src/cores/sampler/patches/tsf-level.diff) | TinySoundFont | **a fix:** the attenuation of a region in decibels, and 0.4 of it as FluidSynth has it | it was a tenth of what the format says: quiet layers were as loud as the rest |
 | [`tsf-samples.diff`](../src/cores/sampler/patches/tsf-samples.diff) | TinySoundFont | the samples as they are, 16 bits (`TSF_SHORT_SAMPLES`), in memory that the caller gives and fills | half the memory; a file read in steps while the notes go on |

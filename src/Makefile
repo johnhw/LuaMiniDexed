@@ -58,7 +58,7 @@ endif
 ifeq ($(DSP_BACKEND),portable)
 DEFINE += -DDSP_PORTABLE
 endif
-BUILD_OPTIONS := $(or $(DSP_BACKEND),by-hand) $(if $(filter 1,$(NOLOG)),nolog,log)
+BUILD_OPTIONS := $(or $(DSP_BACKEND),by-hand) $(if $(filter 1,$(NOLOG)),nolog,log) $(if $(filter 1,$(BLE)),ble)
 ifneq ($(shell cat .build-options 2>/dev/null),$(BUILD_OPTIONS))
 $(shell echo $(BUILD_OPTIONS) > .build-options)
 endif
@@ -68,6 +68,10 @@ upstream = $(if $(filter yes,$(shell sh cores/apply-patches.sh $(1))),,\
 	$(error cores/$(1): the diffs do not go on its upstream/ (is the submodule there? tools/submod.sh)))
 
 include $(patsubst %,cores/%/core.mk,$(CORES))
+# make BLE=1: with the Bluetooth LE probe (ble/README.md); no kernel has it otherwise
+ifeq ($(BLE),1)
+include ble/ble.mk
+endif
 include ./LuaJIT.mk
 include ./Rules.mk
 

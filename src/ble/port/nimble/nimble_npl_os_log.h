@@ -1,0 +1,8 @@
+// NimBLE's log goes nowhere: what it writes is what a radio sent (its errors come back as return values)
+#ifndef _NIMBLE_NPL_OS_LOG_H_
+#define _NIMBLE_NPL_OS_LOG_H_
+
+#define BLE_NPL_LOG_IMPL(lvl) \
+	static inline void _BLE_NPL_LOG_CAT (BLE_NPL_LOG_MODULE, _BLE_NPL_LOG_CAT (_, lvl)) (const char *fmt, ...) { (void) fmt; }
+
+#endif

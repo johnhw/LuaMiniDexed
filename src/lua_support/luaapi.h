@@ -867,6 +867,9 @@ extern "C"
 	/* 1 FTP, 2 telnet (CNetwork::TService) */ \
 	X (unsigned, md_net_clients, (unsigned nService)) \
 	X (void, md_net_ready, (int bInit, int bReady)) \
+	/* The Bluetooth probe (ble/probe.h): nSteps 1 to 3, 0 stops it. 1 if */ \
+	/* it has begun; -1: this kernel has none (make BLE=1) */ \
+	X (int, md_ble_probe, (unsigned nSteps, const uint8_t *pFirmware, unsigned nFirmware)) \
 	/* UDP for Lua (lua/osc.lua, lua/mdns.lua, any protocol a script */ \
 	/* speaks): a socket bound to nPort, read without waiting (from the */ \
 	/* main loop), closed at a full reset; opening a port open already */ \
