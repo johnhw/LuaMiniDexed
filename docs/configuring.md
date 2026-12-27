@@ -32,7 +32,7 @@ Rules:
   `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, and the
   shipped file has every section so: a line such as `network.enabled = true` goes **below**
   its section, at the file's end, say.
-- **A wrong value** is logged and its default used; a number out of its range becomes the
+- **A wrong value** is logged, and its default used (or your [board](#board-presets)'s); a number out of its range becomes the
   nearest in it (but `sound.master_volume`, whose default is used: 300 is not
   meant as full volume). In `midi.cc`, `controls.buttons`
   and `controls.encoders`, only the entry that is wrong is left out: the others
@@ -53,23 +53,23 @@ Restart after editing.
 
 `board = "NAME"` applies `SD:/boards/NAME.lua` (from [`hwconfig/`](../hwconfig/) in the source): a
 file of settings like this one, with only what the board fixes (sound device,
-display, buttons and encoders). A setting in `minidexed.lua` replaces the board's,
-so a board's file can be updated without losing your own changes, **unless it is
-the setting's default**: the shipped `minidexed.lua` gives every setting its
-default, and those give way to the board's (else naming a board there did
-nothing). So:
+display, buttons and encoders). A setting in `minidexed.lua` replaces the board's, whatever
+its value, so a board's file can be updated without losing your own changes:
 
 ```lua
 board = "serdaco_mp32l"
-ssd1306.height = 64             -- this one is the taller display: kept
-ssd1306.rotate = false          -- the default: the board's (true) is used
+ssd1306.height = 64             -- this one is the taller display
+ssd1306.rotate = false          -- not turned, though the board's file says so
 ```
 
-The release's card has its own hardware's settings (`boards/luaminidexed.lua`) written in
-its `minidexed.lua`: with another board named, those you left as they were give way too.
+To take away what a board has and there is no value for (a pin, an address: `nil` is
+as if you had not written it), copy its file to `SD:/boards/mine.lua`, take the line out there,
+and set `board = "mine"`.
 
-To undo a board's setting with the default value, copy its file to
-`SD:/boards/mine.lua`, change it there, and set `board = "mine"`.
+**The files of releases up to lua-1.6** list every setting, most of them as they came. If you name a
+board in such a file, a value that is the default, or what the release's card had for its
+own hardware, gives way to the board's, since it cannot be told from one you chose; the log names each. If you
+meant one, keep only the settings you want in the file: then what is there counts.
 
 To add a board, put a file of its settings in `boards/` (and send it to
 [`hwconfig/`](../hwconfig/) upstream).

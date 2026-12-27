@@ -9,7 +9,7 @@
 --   if platform.MultiCore then engine.tone_generators = 16 end
 -- tools/ini2lua.py converts the minidexed.ini of older versions.
 
--- Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default
+-- Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's
 -- e.g. "pirate_audio"; nil: none
 board = nil
 

@@ -26,12 +26,15 @@
 -- board names a preset for the hardware, a file of settings like this one
 -- (M.BoardDir .. "/" .. NAME .. ".lua": SD:/boards, from hwconfig/ in the
 -- source) for what the board fixes: the sound device, the display, the
--- controls. Each setting this file gives replaces the board's.
+-- controls.
 --
 -- engine.preset names a TG preset (lua/tgpresets.lua: "TG16 96kHz",
 -- "default", "super-safe", ...): the TG count, sample rate, chunk size and
--- maybe polyphony, for each of them the file leaves out. It comes before
--- the board's (which seldom sets them).
+-- maybe polyphony.
+--
+-- So a value comes from a layer: the default, the board's file, the preset, this file, or
+-- what boot.mode holds. The last of them that gives a valid one counts, whatever it is
+-- (value_of, below).
 --
 -- If the file cannot be run (a syntax error, say), the last one that could
 -- is used (M.LastGood, kept by M.keep), so a typo does not cost the
@@ -649,13 +652,19 @@ local function run(path, platform, text)
   local pf = {}
   for k, v in pairs(platform or {}) do pf[k] = v end
   local env, unset, warnings = new_env(), {}, {}
-  local replaced = {}
+  local replaced, own = {}, {}
+  for _, s in ipairs(M.schema) do own[s[1]] = type(s[3]) == "table" and lookup(env, s[1]) or nil end
   local root, err = datafile.run(text, path, env, {
     replaced = function(name, old) replaced[#replaced + 1] = { name, old } end,
     lib = { platform = pf },
     unset = function(name) unset[tostring(name)] = true end,
   })
-  if root then lost(root, env, replaced, unset, warnings) end
+  if root then
+    lost(root, env, replaced, unset, warnings)
+    for path, t in pairs(own) do        -- (a default's table that the file left alone: not given)
+      if lookup(root, path) == t and same(t, M.default(path)) then set(root, path, nil) end
+    end
+  end
   return root, err, text, warnings
 end
 
@@ -687,8 +696,6 @@ M.DisplayMost = {
 }
 
 M.BoardDir = "SD:/boards"
-M.CardBoard = "luaminidexed"    -- the board whose settings tools/stage-card.sh writes into the release's file
-
 -- The settings of board preset name (a settings file), or nil
 local function board_settings(name, platform, warnings)
   if type(name) ~= "string" then return nil end -- (the row's check warns)
@@ -766,9 +773,9 @@ end
 
 -- The settings whose default (when the file leaves them nil) depends on
 -- the platform or on other settings, and their checks against the
--- platform: { path, function(settings, platform, warnings, from_preset) },
--- in order, after every row is read (from_preset: { [path] = true } for
--- the values engine.preset gave)
+-- platform: { path, function(settings, platform, warnings, whose) },
+-- in order, after every row is read (whose: { [path] = the layer that gave
+-- the value })
 M.Derived = {
   { "lua.watchdog_stop", off_or("lua.watchdog_stop", 100) },    -- (less stops what is only slow; ms, not s)
   { "lua.watchdog_hardware", off_or("lua.watchdog_hardware", 5) },      -- (less is over before the main loop's next kick)
@@ -864,10 +871,10 @@ M.Derived = {
   -- to a whole number of blocks a channel (a TG renders whole blocks: the
   -- rest of the last was lost, its pitch was off and it clicked), and to
   -- HDMI's 384 (Circle's assert stops the kernel)
-  { "sound.chunk_size", function(c, platform, warnings, from_preset)
+  { "sound.chunk_size", function(c, platform, warnings, whose)
     local sound = c.sound
     -- (a preset's is for stereo PWM or I2S: HDMI and the 8 channels keep theirs)
-    if from_preset["sound.chunk_size"] and (sound.device == "hdmi" or sound.quad_dac_8chan) then
+    if whose["sound.chunk_size"] == "preset" and (sound.device == "hdmi" or sound.quad_dac_8chan) then
       sound.chunk_size = nil
     end
     if sound.chunk_size then
@@ -962,63 +969,98 @@ local function preset_settings(name, warnings)
   return settings, found
 end
 
--- held: { [path] = value } that no file, board or preset changes (bootmodes.None: nil)
+---------------------------------------------------------------------------
+-- Where a value comes from
+
+-- The settings in a file's table: { [path] = value }
+local function flat(root)
+  local values = {}
+  for _, s in ipairs(M.schema) do values[s[1]] = lookup(root, s[1]) end
+  return values
+end
+
+-- The files of releases up to lua-1.6 have every setting, most of them as they came: which
+-- of those their owner meant, nobody can tell. With a board named, a value that is the
+-- default, or the one the release's card has of its own board (M.CardBoard), is taken out
+-- of such a file, so that the board's is used. A file is one if it gives M.WholeList
+-- settings their defaults
+M.WholeList = 100
+M.CardBoard = "luaminidexed"
+local function without_shipped(file, board, platform)
+  local defaults = 0
+  for _, s in ipairs(M.schema) do
+    if file[s[1]] ~= nil and same(file[s[1]], s[3]) then defaults = defaults + 1 end
+  end
+  if defaults < M.WholeList then return end
+  local card = file.board ~= M.CardBoard and flat(board_settings(M.CardBoard, platform, {})) or {}
+  card["engine.preset"] = nil           -- (not the hardware's: it stays)
+  for _, s in ipairs(M.schema) do
+    local path = s[1]
+    local v = file[path]
+    if v ~= nil and path ~= "board" and (same(v, s[3]) or same(v, card[path])) then
+      if board[path] ~= nil and not same(v, board[path]) then
+        log("%s: %s is as the card came: the board's %s is used", path, describe(v), describe(board[path]))
+      end
+      file[path] = nil
+    end
+  end
+end
+
+-- v as a value of row s, warned of if it had to be changed; nil if it is not one
+local function checked(s, v, warnings)
+  local path = s[1]
+  local value, kept = check[s[2]](v, s)
+  if kept == true and s.strict then value = nil end
+  if value == nil then
+    warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
+  elseif type(kept) == "string" then            -- (items left out: list_of, cc_map)
+    warnings[#warnings + 1] = ("%s: %s left out, not valid (the rest is used); the form: %s")
+      :format(path, kept, expect(s))
+  elseif kept then
+    warnings[#warnings + 1] = ("%s: %s is not %s: %s"):format(path, describe(v), expect(s), describe(value))
+  end
+  return value
+end
+
+-- Row s's value, and whose it is. layers: { { name, { [path] = value } }, ... }, the lowest
+-- first; bootmodes.None there is no value (nil)
+local function value_of(s, layers, warnings)
+  for i = #layers, 1, -1 do
+    local whose, v = layers[i][1], layers[i][2][s[1]]
+    if v == bootmodes.None then return nil, whose end
+    if v ~= nil then v = checked(s, v, warnings) end
+    if v ~= nil then return copy(v), whose end
+  end
+  return copy(s[3]), "default"
+end
+
+-- held: { [path] = value } that no file, board or preset changes
 local function resolve(root, platform, warnings, held)
   root = root or {}
   platform = platform or Pi1
   platform_now = platform
-  local board = board_settings(root.board, platform, warnings)
-  -- (the release's card has its own board's settings written in the file:
-  -- with another board named, those left as they were give way to it)
-  local card = board and root.board ~= M.CardBoard and board_settings(M.CardBoard, platform, {}) or {}
-  local from_preset = {}        -- the paths taken from engine.preset
-  local preset, preset_name = preset_settings(lookup(root, "engine.preset")
-                                              or board and lookup(board, "engine.preset"), warnings)
-  local c = {}
+  local file = flat(root)
+  local board = board_settings(file.board, platform, warnings)
+  if board then
+    board = flat(board)
+    board.board = nil
+    without_shipped(file, board, platform)
+  end
+  local preset, preset_name = preset_settings(file["engine.preset"] or board and board["engine.preset"], warnings)
+  local layers = { { "board", board or {} }, { "preset", preset or {} }, { "file", file }, { "held", held or {} } }
+  local c, whose = {}, {}
   for _, s in ipairs(M.schema) do
-    local path, kind, default = s[1], s[2], s[3]
-    local v = lookup(root, path)
-    -- (a table default the file left as it was: not given)
-    if type(default) == "table" and same(v, default) then v = nil end
-    if v ~= nil and same(v, lookup(card, path)) then v = nil end
-    if preset and preset[path] ~= nil then
-      if v == nil then
-        v = preset[path]
-        from_preset[path] = true
-      elseif v ~= preset[path] then             -- (the file's own: noted, not a problem)
-        log("%s = %s, not engine.preset %s's %s", path, describe(v), preset_name, describe(preset[path]))
-      end
-    end
-    if v == nil and board and path ~= "board" then v = lookup(board, path) end
-    -- (a value the file gives that is the default gives way to the board's:
-    -- the shipped minidexed.lua gives every default, and a board named in it
-    -- did nothing, DOC-D1)
-    if board and path ~= "board" and type(default) ~= "table" and v == default then
-      local b = lookup(board, path)
-      if b ~= nil then v = b end
-    end
-    local value, kept = nil, false
-    if v ~= nil then
-      value, kept = check[kind](v, s)
-      if kept == true and s.strict then value = nil end
-      if value == nil then
-        warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
-      elseif type(kept) == "string" then        -- (items left out: list_of, cc_map)
-        warnings[#warnings + 1] = ("%s: %s left out, not valid (the rest is used); the form: %s")
-          :format(path, kept, expect(s))
-      elseif kept then
-        warnings[#warnings + 1] = ("%s: %s is not %s: %s"):format(path, describe(v), expect(s), describe(value))
-      end
-    end
-    if value == nil then value = copy(default) end
-    local hold = held and held[path]
-    if hold == bootmodes.None then value = nil elseif hold ~= nil then value = copy(hold) end
+    local path, value = s[1]
+    value, whose[path] = value_of(s, layers, warnings)
     set(c, path, value)
+    if preset and preset[path] ~= nil and file[path] ~= nil and file[path] ~= preset[path] then     -- (noted, not a problem)
+      log("%s = %s, not engine.preset %s's %s", path, describe(file[path]), preset_name, describe(preset[path]))
+    end
   end
 
   asked[c] = {}
   for _, path in ipairs(Yielding) do asked[c][path] = copy(lookup(c, path)) end
-  for _, d in ipairs(M.Derived) do d[2](c, platform, warnings, from_preset) end
+  for _, d in ipairs(M.Derived) do d[2](c, platform, warnings, whose) end
   controls_pins(c, warnings)
 
   for _, path in ipairs(unknown(root, known_paths())) do

@@ -46,7 +46,7 @@ end
 
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
-  { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default" },
+  { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's" },
   { "unit", "This Pi: its name" },
   { "boot", "The boot's mode: whether anything may write to the SD card, and what is left out so that it cannot disturb a performance (docs/configuring.md, Read-only, iron and lockdown, says how to get back)" },
   { "sound", "Sound output" },
