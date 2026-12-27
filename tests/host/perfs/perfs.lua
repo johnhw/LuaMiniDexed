@@ -164,6 +164,30 @@ elseif part == "small" then
   settle()
   check("effects: back from the editor", perf.capture().effects, nil)
 
+  -- What is gathered in steps is the settings, though the matrix runs on between them
+  local modmatrix = require "modmatrix"
+  perf.apply_table { tg = { { channel = 1 }, {}, {}, { channel = 4, note_shift = 3 } }, effects = { delay = { sync_left = "1/8" } },
+    mod = { lfos = { { rate = 9, shape = "square" } }, routes = {
+      { source = "lfo1", target = "tg4.note_shift", depth = 90 }, { source = "lfo1", target = "delay.sync_left", depth = 90 } } } }
+  settle()
+  local moved, later, wrong = {}, 0, nil
+  for _ = 1, 40 do
+    world.wait(7)
+    local text = perf.export_text(nil, function()
+      later = later + 7000
+      modmatrix.run(tonumber(world.native.md_clock_us()) + later)
+      moved[S.tg_state(4).note_shift] = true
+    end)
+    local t = require("perfjson").read(text, "performance")
+    if t.tg[4].note_shift ~= 3 or t.effects.delay.sync_left ~= "1/8" then
+      wrong = wrong or ("%s %s"):format(tostring(t.tg[4].note_shift), tostring(t.effects.delay.sync_left))
+    end
+  end
+  check("a matrix that runs on: the settings", wrong or "all", "all")
+  check("a matrix that runs on: it did", next(moved, next(moved)) ~= nil)
+  perf.apply_table { tg = { { channel = 1 } } }
+  settle()
+
   -- Files that come over FTP are listed; one by its short name; what a cut save left goes
   world.write(Bank .. "000020_Ftp.lua", tgs(20))
   world.write(Bank .. "000021~1.LUA", tgs(21))

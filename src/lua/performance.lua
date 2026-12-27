@@ -810,7 +810,6 @@ end
 -- made for 16 TGs, saved on a Pi that plays 8, keeps its 16). step, if given,
 -- is called after each TG (to yield).
 local function gather(step)
-  require("modmatrix").settle() -- (the settings, not the modulated values)
   local p, count = { tg = {} }, native.md_tg_count()
   for t = 1, count do
     p.tg[t] = gather_tg(t)
@@ -821,6 +820,7 @@ local function gather(step)
     p.tg[t] = last_load[1].tg[t] or {}
   end
   count = #p.tg
+  require("modmatrix").settle()         -- (the effects' settings: the matrix ran on since the first TG)
   for _, section in ipairs(M.Sections) do p[section[1]] = section.gather() end
   p.kept = root_kept
   return p, scriptdata.gather(p), count
@@ -856,7 +856,6 @@ end
 function M.export_text(tg, step)
   if tg then
     local perfjson = require "perfjson"
-    require("modmatrix").settle()
     return perfjson.text("tg", perfjson.tg(gather_tg(tg)))
   end
   local p, extra, count = gather(step)
@@ -937,7 +936,6 @@ function M.take(peek, list, done)
 end
 
 function M.tg_states(tgs)
-  require("modmatrix").settle()
   local states = { load_scripts = M.load_scripts }
   for _, t in ipairs(tgs) do states[t] = gather_tg(t) end
   return states
