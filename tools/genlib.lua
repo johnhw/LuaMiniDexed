@@ -8,11 +8,12 @@ function M.read(path)
   return text
 end
 
--- A made file: written if it is not so already; or (M.check) only said to be stale
-function M.write(path, text)
+-- A made file: written if it is not so already; or (M.check) only said to be stale. binary: no text, whose line ends may vary
+function M.write(path, text, binary)
   local f = io.open(M.repo .. "/" .. path, "rb")
-  local old = f and f:read("*a"):gsub("\r\n", "\n")
+  local old = f and f:read("*a")
   if f then f:close() end
+  if old and not binary then old = old:gsub("\r\n", "\n") end
   if old == text then return end
   M.stale[#M.stale + 1] = path
   if M.check then return end

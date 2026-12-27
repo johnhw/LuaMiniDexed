@@ -1,0 +1,19 @@
+{
+	"parts": [["sound", "Sound"], ["envelopes", "Envelopes"], ["movement", "LFOs, routes"]],
+	"groups": [
+		{ "group": "", "part": "sound", "items": [
+			"level", "width",
+			{ "row": ["coarse", "fine"] },
+			"velocity" ] },
+		{ "group": "font", "part": "sound", "items": [
+			"font.file",
+			{ "row": ["font.program", "font.bank"] } ] },
+		{ "group": "filter", "part": "sound" },
+		{ "group": "env", "title": "The font's envelope", "part": "envelopes" },
+		{ "group": "eg1", "part": "envelopes" },
+		{ "group": "eg2", "part": "envelopes" },
+		{ "group": "lfo1", "part": "movement" },
+		{ "group": "lfo2", "part": "movement" },
+		{ "group": "route", "part": "movement" }
+	]
+}

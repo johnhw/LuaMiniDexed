@@ -5,7 +5,8 @@
 // mean. So a slow pad and a pluck come out as they seem.
 //
 //   loudest(left, right)            the loudest 0.4 s of a sound at 48 kHz, in LUFS (-Infinity: silent)
-//   const m = await createMeter({ createEngine, schema, cores, engine })
+//   const m = await createMeter({ createEngine, schema, cores, engine, file })     file: prepare.js's coreFile, if no other
+//     await m.ready(tgs)            what the TGs' voices need fetched is here: before these two
 //     m.tg(tg)                      a TG (as the edit has it) in LUFS
 //     m.volume(tg, lufs)            the volume (0-127) that makes it that loud, or as near as it
 //                                   goes: { volume, lufs }
@@ -16,7 +17,7 @@
 //   (a measure takes some 40 ms, at once; a match lets the page go on between them)
 
 import { caller } from './enginecall.js';
-import { createPrepare } from './prepare.js';
+import { coreFile, createPrepare } from './prepare.js';
 import { createSound } from './sound.js';
 import { clamp, plain } from './util.js';
 
@@ -52,7 +53,7 @@ export function loudest(...channels) {
 	return most > 1e-10 ? -0.691 + 10 * Math.log10(most) : -Infinity;
 }
 
-export async function createMeter({ createEngine, schema, cores, engine }) {
+export async function createMeter({ createEngine, schema, cores, engine, file = coreFile }) {
 	const M = await createEngine();
 	if (!M._ed_init(Rate, 1, 16, 0)) throw new Error('the measuring engine did not start');
 	const prepare = createPrepare(caller(M));
@@ -103,6 +104,14 @@ export async function createMeter({ createEngine, schema, cores, engine }) {
 		known.set(text, lufs);
 		return lufs;
 	}
+	const here = new Set();
+	async function ready(tgs) {
+		for (const { file: name } of tgs.flatMap(t => cores.of(t)?.wants?.(t.voice_data) ?? [])) {
+			if (!name || here.has(name)) continue;
+			prepare.file(name, await file(name));
+			here.add(name);
+		}
+	}
 	const volumeOf = edit => Number(edit.volume ?? schema.sections.tg.get('volume').default);
 
 	// (the TG's compressor comes after its volume, so a dB of one is not a dB of the other: tried
@@ -120,6 +129,7 @@ export async function createMeter({ createEngine, schema, cores, engine }) {
 		return best;
 	}
 	async function match(tgs, on = () => {}) {
+		await ready(tgs);
 		let done = 0;
 		const each = async fn => {
 			const out = [];
@@ -139,5 +149,5 @@ export async function createMeter({ createEngine, schema, cores, engine }) {
 		const to = Math.min(mean, ...most);
 		return each((t, i) => (Number.isFinite(now[i]) ? { was: volumeOf(t), ...volume(t, to) } : null));
 	}
-	return { tg, volume, match };
+	return { ready, tg, volume, match };
 }

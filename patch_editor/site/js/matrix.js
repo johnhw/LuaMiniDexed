@@ -244,7 +244,7 @@ export function matrixTab(description, state, say = () => {}) {
 					: bar(p('rate'), { label: 'Rate', min: 0.01, max: 50, step: 1.05, log: true, unit: 'Hz', default: 1 }),
 				time,
 				bar(p('phase'), { label: 'Phase', min: 0, max: 1, step: 0.01, default: 0, hint: 'Where in its cycle it starts' }),
-				bar(p('key_sync'), { label: 'Key sync', choices: ['off', 'on'], store: 'bool', default: false, toggle: true, hint: 'Each note starts it again' }),
+				bar(p('key_sync'), { label: 'Key sync', choices: ['off', 'on'], values: [false, true], default: false, toggle: true, hint: 'Each note starts it again' }),
 				channel(p('channel'))];
 		}));
 	};

@@ -96,6 +96,8 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **The recovery as it is counted now** (27 December 2026): safe boots after two crashes, the hardware watchdog under its one owner, the restart at once when the audio stops (seen in QEMU, on a kernel made to stop it),
   the RAM page's new layout. The first start of a new kernel finds nothing of the last boot there, as after a power cut. And the serial port's sending through the devices' common queue, a note through thru to it timed.
 - **Mono (a Pi 1) and eight channels (a Pi 5)** on the common audio path: the same to the bit on a computer.
+- **What Lua had at most is never given back** to the rest: Circle's heap keeps freed blocks in lists by size, and joins none. Seen on a Pi 4 (`test buttons` makes so much garbage in one pass that 87 MB of 230 go there for good,
+  the first time; the next Lua uses them again). It takes such work, of several kinds, to come near the limit, and then the Pi restarts. If it is ever met in playing: free blocks at the heap's end given back, or LuaJIT's large blocks from the arena.
 - **An endurance run** of a night (`tests/test.sh endurance`; the longest so far, 0.8 hours, is [above](#first-to-finish-the-round-of-27-december-2026)): what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
@@ -259,7 +261,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square`, `pad` and `sid` are built; `sampler` is next, after the user has looked at the SID. Then: files dropped on the page (a WAV for the pad, a font).
+- **The editor for every synth** ([`editor-cores.md`](editor-cores.md)), all built: files dropped on the page (a WAV for the pad, a font), and the names of a card's banks and fonts asked of the Pi.
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.

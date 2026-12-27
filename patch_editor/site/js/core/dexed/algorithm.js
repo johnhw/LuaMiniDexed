@@ -9,6 +9,7 @@
 //     then the slider; it follows root.algorithm, root.feedback and each
 //     operator's on (root.ops.N.on)
 
+import { svgEl as make } from '../../ui/graph.js';
 import { coalesce } from '../../util.js';
 
 const InOne = 1 << 4, InTwo = 1 << 5, OutOne = 1 << 0, OutTwo = 1 << 1, Add = 1 << 2;
@@ -62,13 +63,6 @@ export function place(g) {
 	return out;
 }
 
-const Svg = 'http://www.w3.org/2000/svg';
-const make = (tag, attrs = {}, parent) => {
-	const e = document.createElementNS(Svg, tag);
-	for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-	if (parent) parent.append(e);
-	return e;
-};
 const Box = 20, Step = { x: 32, y: 30 }, Pad = 12;
 
 export function algorithmWidget(engine, control, state, root) {

@@ -3,14 +3,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import createEngine from '../site/engine.mjs';
-import { completeSchema } from '../site/js/schema.js';
 import { dx7, nearestDX7 } from '../site/js/core/dexed/dx7.js';
+import { M, schema } from './site.mjs';
 
 const V = JSON.parse(readFileSync(new URL('vectors/dx7.json', import.meta.url), 'utf8'));
-const M = await createEngine();
-M._ed_init(48000, 8, 16, 0);
-const schema = completeSchema(JSON.parse(readFileSync(new URL('../site/schema.json', import.meta.url), 'utf8')), M);
+
 const scratch = M._malloc(16);
 const D = dx7(schema, { tx81zFreq: ext => { M.HEAPU8.set(ext, scratch); return M._ed_tx81z_freq(scratch); } });
 

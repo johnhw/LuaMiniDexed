@@ -22,15 +22,14 @@ if [ ! -x "$OUT/native" ] || [ -n "$(find "$SRC/audio" "$SRC/core" "$SRC/cores/$
 	sh "$SRC/cores/cores.sh" "$SRC/cores" "$NAME" > "$OUT/cores/cores.h"
 	echo '#define EMSCRIPTEN_KEEPALIVE' > "$OUT/emscripten/emscripten.h"
 	. "$WASM/coremk.sh"
-	FILES=$(core_files "$NAME")
+	mapfile -t FILES < <(core_files "$NAME")
 	read -ra DEFINES <<< "$(core_mk "$NAME" DEFINE)"
-	rm -f "$OUT"/*.o
+	FILES+=("$HERE/native.cpp" "${ENGINE_FILES[@]}")
 	cd "$OUT"
 	# (-ffp-contract=off: wasm has no fused multiply and add either)
-	# shellcheck disable=SC2086
-	printf '%s\n' "$HERE/native.cpp" "$WASM/engine.cpp" "$SRC/core/synthengine.cpp" "$SRC/core/effects.cpp" "$SRC/audio/curves.cpp" "$SRC"/audio/effect_*.cpp $FILES |
-		xargs -P 4 -n 4 g++ -c -O2 -w -ffp-contract=off -std=gnu++17 -D__circle__ "${DEFINES[@]}" -I"$WASM/shim" -I"$WASM/shim/cores" -include "$WASM/shim/config_wasm.h" \
-		-I"$OUT" -I"$SRC" -I"$SRC/audio" -I"$SRC/audio/dsp/compat" -I"$SRC/core" -I"$SRC/support" >&2
-	g++ -o native ./*.o -lm
+	printf '%s\n' "${FILES[@]}" | xargs -P 4 -n 4 g++ -c -O2 -w -ffp-contract=off "${ENGINE_FLAGS[@]}" "${DEFINES[@]}" >&2
+	# (the objects of these files alone: one of a file that has gone may lie beside them)
+	OBJS=("${FILES[@]##*/}")
+	g++ -o native "${OBJS[@]/%.*/.o}" -lm
 fi
 echo "$OUT/native"

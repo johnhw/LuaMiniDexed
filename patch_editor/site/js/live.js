@@ -16,10 +16,9 @@ import { outputOf, piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
 import { el } from './ui/el.js';
-import { Forms } from './ui/envelopes.js';
-import { lfoDrawing } from './ui/lfo.js';
-import { arrange, targetsOf } from './ui/panel.js';
-import { routes } from './ui/routes.js';
+import { arrange } from './ui/panel.js';
+import { fieldOf, targetsOf } from './ui/rows.js';
+import { refsOf, shapeOf } from './ui/shapes.js';
 import { endRun, slider } from './ui/slider.js';
 import { field } from './ui/field.js';
 import { coalesce, prefs } from './util.js';
@@ -218,25 +217,11 @@ function createLive(synth) {
 		known();
 		return box;
 	}
-	const at = r => ({ ...r, path: r.name });
-	function lfo({ lfo: g, label }, on) {
-		const s = scope(state), of = path => g.rows.find(r => r.path === path);
+	// (an envelope's controls wait each for its own; its drawing for all)
+	function shape(it, params, on) {
+		const s = scope(state), box = shapeOf(it, { at: r => fieldOf(r), control: r => control(r, on), targets: targetsOf(params), name: path => path }, s);
 		on.push(s.stop);
-		return waits(lfoDrawing({ label, shape: at(of('shape')), fade: of('fade') && at(of('fade')) }, s), [of('shape')], s);
-	}
-	function routing({ routes: groups }, params, on) {
-		const s = scope(state), of = (g, path) => g.rows.find(r => r.path === path);
-		on.push(s.stop);
-		const list = groups.map(g => ({ source: at(of(g, 'source')), by: of(g, 'by') && at(of(g, 'by')), target: at(of(g, 'target')),
-			depth: { ...sliderSpec(of(g, 'depth'), lists), path: of(g, 'depth').name } }));
-		return waits(routes({ routes: list, targets: targetsOf(params), name: path => path }, s), groups.flatMap(g => g.rows), s);
-	}
-	// An envelope's drawing, over its controls
-	function drawn({ form, stages: rows, label }, on) {
-		const s = scope(state), stages = rows.map(r => ({ ...sliderSpec(r, lists), path: r.name, control: control(r, on) }));
-		const box = Forms[form].draw({ label, stages }, s), graph = box.firstChild;
-		waits(graph, rows, s);
-		on.push(s.stop);
+		if (box) waits(it.stages ? box.firstChild : box, refsOf(it), s);
 		return box;
 	}
 
@@ -245,7 +230,7 @@ function createLive(synth) {
 	function card({ label, items }, t, on, params, top = []) {
 		const [bank, voice, name] = ['bank', 'voice', 'voice_name'].map(x => `tg${t}.${x}`);
 		return el('section', 'group', el('div', 'title', el('h2', '', label)), el('div', 'items', ...top,
-			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => (it.form ? drawn(it, on) : it.lfo ? lfo(it, on) : it.routes ? routing(it, params, on) : control(it, on)))));
+			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => shape(it, params, on) ?? control(it, on))));
 	}
 
 	// ---- the tabs: what each has (the kinds of group), and watches

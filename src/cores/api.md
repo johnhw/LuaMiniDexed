@@ -216,8 +216,8 @@ core needs none of this. It may have two files in `editor/`; after a change to o
 | Export | What |
 |---|---|
 | `lists.NAME` | `names()`: the texts that can be had without a card. `without`: what plays in place of one that cannot, as the page says it (the C++ is given 0) |
-| | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms |
-| `drawings.NAME` | how loud each frequency comes through a filter: `reads`, the paths that it hangs on, and `curve(get, native)`, which gives `{ points: [[Hz, dB], ...], text }`. `native(name, ...)` calls one of the core's natives, numbers only. Draw what the engine does, and hold it to that by a test ([`sid.test.mjs`](../../patch_editor/tests/sid.test.mjs)) |
+| | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms. `file`: a file of the page's own that all of them open, fetched when a TG first has the synth ([`files.txt`](sampler/editor/files.txt): a line for each, and what prints it) |
+| `drawings.NAME` | how loud each frequency comes through a filter: `reads`, the paths that it hangs on, and `curve(get, native)`, which gives `{ db, text }`: `db(Hz)`, a function, and what is said under it. `native(name, ...)` calls one of the core's natives, numbers only. Draw what the engine does, and hold it to that by a test ([`sid.test.mjs`](../../patch_editor/tests/sid.test.mjs)) |
 | `looks` | `{ "wave.root": (v, how) => text }`: how a value reads. `how.note(n)`: a key's name |
 
 The natives are the core's own (`coreapi.h`), compiled for the browser with a stand-in for what they use of the host ([`patch_editor/wasm/shim/`](../../patch_editor/wasm/shim/)): the large memory is the heap, no file opens, and there is no clock.
@@ -301,6 +301,5 @@ another's place, choices whose places changed.
   [`configschema.lua`](../lua/configschema.lua), so that a card's `minidexed.lua` is right for every kernel: another core ignores them.
 - **Data in a voice** (a list of steps, say): a voice holds single values. This, the beat and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
 - **The controllers** are the DX7's four, each with a range and three switches (pitch, amplitude, EG bias).
-- **The patch editor** has no banks yet that are not in the description: a core with none in it says `editor = false`.
 - **A kernel without the DX7:** [`src/config/minidexed.lua`](../config/minidexed.lua) gives every default as the DX7 has them (CCs 71 and 74 too), so start such a kernel from an empty
   `minidexed.lua`. The example scripts [`dx7eg.lua`](../../examples/scripts/dx7eg.lua) and [`morph.lua`](../../examples/scripts/morph.lua) and the release's performances are the DX7's.
