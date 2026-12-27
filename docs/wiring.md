@@ -125,7 +125,8 @@ at most, to tell a wire to ground from a resistor. It takes about a fifth of a s
 This is for everyone, demo or not (`controls.guard`, on unless you set it to `false`):
 
 - **A shorted pin is not driven.** An LED's or a GPIO display's pin that is shorted is found at power on, and that LED or display
-  stays off: driving it could break the Pi.
+  stays off until the next power on, also through a reset: driving it could break the Pi. Scripts and the walkthrough cannot
+  drive it either.
 - **A button that is down at power on does nothing** until it is let go, so a wire to ground presses nothing.
 - **A button that chatters** (20 presses in a second, which no hand does) is switched off until it has been quiet for 3 seconds.
 - **A signal on a knob's pin** would take all of the Pi's time. The knob is switched off, and tried again later.

@@ -80,6 +80,11 @@ int md_gpio_try (unsigned nPin, int bHigh, unsigned nMicros, uint32_t *pLevels)
 	return 1;
 }
 
+uint32_t md_gpio_shorted (uint32_t nPins)
+{
+	return CGPIO::Shorted (nPins);
+}
+
 unsigned md_gpio_watch (unsigned nMicros, uint32_t *pChanges)
 {
 	if (pChanges == 0)

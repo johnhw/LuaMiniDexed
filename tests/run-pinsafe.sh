@@ -38,6 +38,7 @@ local circuit = require("tests.circuit").new { threshold = 1.3 }
 $1
 circuit:solve(100)
 M.circuit, M.io = circuit, circuit.io
+M.io.shorted = function(pins) return native.md_gpio_shorted(pins) end	-- (C++'s: a Lua reset keeps it)
 return M
 LUA
 	} > "$OUT/pinguard-sim.lua"
@@ -63,6 +64,8 @@ check "the report: a line to copy" "$R" "^ +hd44780.i2c_address = 0x3F"
 check "the report: the knob" "$R" "clock = 22, data = 23"
 check "the report: the header" "$R" "GPIO 5 29 \| 30 ground"
 check "it ends when told" "$L" "pinsafe-check running false"
+check "the shorted pin: C++ does not drive it" "$L" "pinsafe-check driven 0"
+check "the shorted pin: nor after a Lua reset" "$L" "pinsafe-check after reset nil shorted"
 no "no error" "$L" "lua: fault:|panic|assert"
 
 # The walkthrough: keeps what it found in minidexed.lua, and turns itself off; the next

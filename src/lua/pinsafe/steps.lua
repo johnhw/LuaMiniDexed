@@ -20,7 +20,9 @@
 --     usb_midi()             how many USB MIDI devices are plugged in
 --     errors()               the serial input's damaged bytes; nil: it is the console's
 --     block(kind)            that MIDI input ignored until the next start
---     led(pin, high)         the pin driven; led_back(setting): it is the LED's again
+--     pin(setting)           the pin that "midi_led" or "fault_led" has; nil: none, as it is shorted
+--                            or something else has it (get gives the one asked for)
+--     led(setting, high)     its pin driven, if it has one; led_back(setting): it is the LED's again
 --     play(on)               the scale
 --     advice(id)             pinsafe's steps for "knob 1", "dac", ...: a list of lines
 --     brief(id)              the same for a small display: a few words, or nil
@@ -439,13 +441,15 @@ local function led_step(env, setting, title)
   local s = { title = title, asks = true }
   local pin = env.get(setting .. ".pin")
   local was = env.get(setting .. ".active_low") == true
-  function s:skip() if not env.get(setting .. ".pin") then return "its pin is shorted: see the report" end end
+  function s:skip()
+    if not env.pin(setting) then return "its pin is shorted, or something else has it: see the report", "off" end
+  end
   function s:start() self.low, self.tried = was, false end
   function s:tick(now)
     local lit = now % 1000 < 850
     if lit ~= self.lit then
       self.lit = lit
-      env.led(pin, lit ~= self.low)
+      env.led(setting, lit ~= self.low)
     end
   end
   function s:finish() env.led_back(setting) end

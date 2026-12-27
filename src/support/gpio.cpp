@@ -28,6 +28,7 @@ static CGPIOPin *s_pPins[CGPIO::MaxPins];
 static bool s_bInput[CGPIO::MaxPins];		// set up as one (Read)
 static bool s_bOutput[CGPIO::MaxPins];
 static volatile bool s_bLevel[CGPIO::MaxPins];	// an output's level
+static u32 s_nShorted = 0;			// not to be driven (the main loop only)
 
 int CGPIO::Read (unsigned nPin)
 {
@@ -59,7 +60,7 @@ int CGPIO::Read (unsigned nPin)
 
 bool CGPIO::Write (unsigned nPin, bool bHigh)
 {
-	if (nPin >= MaxPins)
+	if (nPin >= MaxPins || (nPin < 32 && (s_nShorted >> nPin & 1)))
 	{
 		return false;
 	}
@@ -158,6 +159,17 @@ bool CGPIO::Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels)
 	pPin->SetMode (GPIOModeInput, FALSE);
 	LeaveCritical ();
 	return true;
+}
+
+u32 CGPIO::Shorted (u32 nPins)
+{
+	nPins &= HeaderPins;
+	s_nShorted |= nPins;
+	for (; nPins != 0; nPins &= nPins - 1)
+	{
+		Release (__builtin_ctz (nPins));	// (if it was an output)
+	}
+	return s_nShorted;
 }
 
 unsigned CGPIO::Watch (unsigned nMicros, u32 *pChanges)
@@ -360,7 +372,10 @@ void CMIDILED::Configure (unsigned nPin, unsigned nFlashMs, bool bActiveLow)
 		return;
 	}
 
-	CGPIO::Write (nPin, bActiveLow);	// an output, off
+	if (!CGPIO::Write (nPin, bActiveLow))	// an output, off
+	{
+		return;
+	}
 
 	EnterCritical ();
 	s_nLEDPin = nPin;
@@ -449,7 +464,10 @@ void CFaultLED::Configure (unsigned nPin, unsigned nHoldMs, bool bActiveLow)
 
 	s_nHoldTicks = nHoldMs * (CLOCKHZ / 1000);
 	s_bFaultActiveLow = bActiveLow;
-	CGPIO::Write (nPin, bActiveLow);	// an output, off
+	if (!CGPIO::Write (nPin, bActiveLow))	// an output, off
+	{
+		return;
+	}
 	s_nFaultPin = nPin;
 	s_bFaultLit = false;
 	Update ();

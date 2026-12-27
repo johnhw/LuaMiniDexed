@@ -14,5 +14,9 @@ pinsafe
 wait 7000
 pinsafe off
 lua print("pinsafe-check running " .. tostring(require("pinsafe").running()))
+lua print("pinsafe-check driven " .. require("native").md_gpio_write(7, 1))
+reset
+wait until 30000 require('main').settled
+lua print("pinsafe-check after reset " .. tostring(require("config").current.midi_led.pin) .. " " .. tostring(require("config").pins_bad[7]))
 wait 500
 quit

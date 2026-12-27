@@ -38,7 +38,8 @@ return function(check)
     function env.usb_midi() return p.usb end
     function env.errors() return p.errors end
     function env.block(kind) p.blocked = kind end
-    function env.led(pin, high) p.leds[pin] = high p.leds[#p.leds + 1] = high end
+    function env.pin(setting) return not p.no_pin and p.set[setting .. ".pin"] or nil end
+    function env.led(setting, high) p.leds[p.set[setting .. ".pin"]] = high p.leds[#p.leds + 1] = high end
     function env.led_back(setting) p.back = setting end
     function env.play(on) p.playing = on end
     function env.advice(id) return { "advice on " .. id } end

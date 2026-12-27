@@ -27,7 +27,8 @@
 --   * the console command pinsafe, and the action wiring (the page);
 --   * the Pi's own green LED, for someone with nothing else that works (pinsafe/blink.lua).
 --
--- What it does by itself, until the next start, never in the settings file: a
+-- What it does by itself, until the next start, never in the settings file nor in a
+-- checkpoint (config.set_for_now): a
 -- display that answers at another address, or is of the other kind, is used (its
 -- finding's use); a knob that turns on pins nothing uses takes the place of
 -- one that nothing came from.
@@ -231,7 +232,7 @@ local function picture()
     whose = whose:gsub("^controls%.", ""):gsub("encoders%[", "knob ["):gsub("buttons%[", "button [")
     local p = result.pins[gpio]
     local state = p and StateWords[p.state] or ""
-    if config.pins_bad[gpio] then state = config.pins_bad[gpio]
+    if config.pin_off(gpio) then state = config.pin_off(gpio)
     elseif p and (p.state == "high" or p.state == "low") and p.hard then
       state = p.state == "low" and "to ground" or "to supply"
     end
@@ -343,7 +344,7 @@ local function take_knob()
         if i ~= own and not taken[i] and not ui.encoder_seen(i) then
           list[i] = watch.rewired(x, { clock = list[own].clock, data = list[own].data, switch = first[3] })
           list[own] = watch.rewired(list[own], { clock = e.clock, data = e.data, switch = e.switch })
-          if config.set("controls.encoders", list) then
+          if config.set_for_now("controls.encoders", list) then
             first.slot, taken[i], taken[own], k.slot = i, first, nil, own
             watching:use(spares())
           end
@@ -361,7 +362,7 @@ local function take_knob()
   -- (its two once: the walkthrough may have changed them round since)
   list[slot] = watch.rewired(list[slot], { clock = not k.slot and k[1] or nil, data = not k.slot and k[2] or nil, switch = k[3] })
   k.given = k[3] ~= nil
-  local ok, why = config.set("controls.encoders", list)
+  local ok, why = config.set_for_now("controls.encoders", list)
   if not ok then log.warn("%s", tostring(why)) return end
   k.slot, taken[slot], M.kept["controls.encoders"] = slot, k, true
   watching:use(spares())
@@ -450,7 +451,7 @@ local function take_wire()
       local fields = watch.misfit(e, function(g) return watching.moved[g] - base[g] end, spare)
       if fields then
         local new = watch.take(list, slot, fields)
-        if config.set("controls.encoders", new) then
+        if config.set_for_now("controls.encoders", new) then
           M.kept["controls.encoders"] = true
           for o, x in ipairs(new) do
             if x.clock ~= list[o].clock or x.data ~= list[o].data or x.switch ~= list[o].switch then
@@ -578,7 +579,7 @@ function M.start(cfg)
   for _, f in ipairs(result and advice.wiring(wiring_facts()) or {}) do
     if f.id == "display" and f.use then
       for _, path in ipairs { "display.type", "hd44780.i2c_address", "ssd1306.i2c_address" } do
-        if f.use[path] then config.set(path, f.use[path]) M.kept[path] = true end
+        if f.use[path] then config.set_for_now(path, f.use[path]) M.kept[path] = true end
       end
       log("%s: used so until the next start", f.text)
     end

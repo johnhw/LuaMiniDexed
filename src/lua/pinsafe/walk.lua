@@ -27,7 +27,7 @@
 --                            each does, as short
 --   early                    true: a question that is put off to the others if nothing can answer it yet
 --   optional                 true (or a function): it may not be there: less time, and no one is missed
---   skip()                   a reason not to do it at all, or nil
+--   skip()                   a reason not to do it at all, or nil; and its state, if not "skipped"
 --   start(), tick(), finish()   as it begins, at each pass, and as it ends, however it does
 --   check()                  what was seen: "works", a text and a brief one; "active": something moves; or nil
 --   yes(), again(), off()    the answers; each may give a text and a brief one (or two lines, a list).
@@ -80,9 +80,10 @@ function M:next(now)
     step = self:step()
   end
   if not step then self.ended = "done" return end
-  local why = step.skip and step:skip(now)
+  local why, state
+  if step.skip then why, state = step:skip(now) end
   if why then
-    self.results[#self.results + 1] = { title = step.title, state = "skipped", text = why }
+    self.results[#self.results + 1] = { title = step.title, state = state or "skipped", text = why }
     return self:next(now)
   end
   self.seen = false

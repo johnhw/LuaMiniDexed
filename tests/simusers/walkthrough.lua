@@ -19,6 +19,11 @@
 -- user (say: an answer; silly: a slip; user: what they do next), the main loop, the checks.
 --
 -- lcd and lcdslip have a small display and nothing else: they act only on words it showed (W.lcd).
+--
+-- SCRIPT=FILE in the environment: one user who does as FILE says, for the host test pinsafe
+-- (tests/host/pinsafe/users has them). It returns { settings = the settings file's text, setup = fn(hw) (the
+-- hardware changed: hw.knobs, button, led, lcd, world, shorts), pass = fn(c) (each pass, in the user's place;
+-- c.check(name, got, want), c.done()) }.
 local repo, dir, first, count, only, verbose = arg[1], arg[2], tonumber(arg[3]), tonumber(arg[4]), arg[5], arg[6]
 if only == "any" then only = nil end
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
@@ -30,6 +35,8 @@ local real_print, io_open, pristine = print, io.open, {}
 for k in pairs(package.loaded) do pristine[k] = true end
 local Kinds = { "good", "good", "mild", "confused", "chaos", "absent", "leaves", "hostile", "lcd", "lcdslip" }
 local Rate = { lcd = 0, lcdslip = 0.15, good = 0, mild = 0.12, confused = 0.35, chaos = 0.7, hostile = 1, absent = 0, leaves = 0.1 }
+
+local script = os.getenv("SCRIPT") and dofile(os.getenv("SCRIPT"))
 
 local function trial(seed)
   math.randomseed(seed)
@@ -79,6 +86,13 @@ local function trial(seed)
   end
   world.monitor = world.monitor or not (lcd and lcd.works) and not world.telnet and not world.serial
 
+  if led and seed % 8 == 0 then W.shorts[led.pin] = true end    -- (until they mend it, after the first start)
+  if script and script.setup then
+    local hw = { knobs = knobs, button = button, led = led, lcd = lcd, world = world, shorts = W.shorts }
+    script.setup(hw)
+    button, led, lcd = hw.button, hw.led, hw.lcd
+  end
+
   local function contacts(k)     -- which contacts are closed: a Gray code by position (4 a cycle)
     local p = k.pos % 4
     return p == 1 or p == 2, p == 2 or p == 3        -- (right: clock closes first)
@@ -114,7 +128,7 @@ local function trial(seed)
     try = function(p, l) return levels(p, l) end,
     watch = function() local n = {} for p = 0, 27 do n[p] = 0 end return n end,
     probe = function(sda, scl, a) return lcd and sda == 2 and scl == 3 and a == lcd.address and not lcd.gone and 1 or 0 end,
-    recover = function() return 0 end, wait = function(us) W.us = W.us + us end,
+    recover = function() return 0 end, shorted = function() return 0 end, wait = function(us) W.us = W.us + us end,
   }
 
   local first_start, starts, config = true, 0, nil
@@ -135,7 +149,13 @@ local function trial(seed)
   rawset(N, "md_midi_led", function(pin) W.led_back = pin end)
   rawset(N, "md_gpio_read", function(p) W.pulls[p] = 1 return level(p) end)
   rawset(N, "md_gpio_levels", function() return levels() end)
-  rawset(N, "md_gpio_write", function(p, l) W.out[p] = l return 1 end)
+  rawset(N, "md_gpio_write", function(p, l)
+    local whose = config.pins_used[p]
+    if W.shorts[p] then fail("GPIO %d is shorted, and was driven", p)
+    elseif whose ~= "midi_led.pin" and whose ~= "fault_led.pin" then fail("GPIO %d was driven, and is %s's", p, tostring(whose)) end
+    W.out[p] = l
+    return 1
+  end)
   rawset(N, "md_device_present", function() return 0 end)
   rawset(N, "md_power_low", function() return 0 end)
   rawset(N, "md_audio_failed", function() return 0 end)
@@ -208,7 +228,7 @@ local function trial(seed)
   if button then lines[#lines + 1] = ("controls.buttons = { { pin = %d, click = \"panic\" } }"):format(button.pin) end
   if led then lines[#lines + 1] = "midi_led.pin = " .. led.pin end
   if first_start then
-    original_text = table.concat(lines, "\n") .. "\n"
+    original_text = script and script.settings or table.concat(lines, "\n") .. "\n"
     local f = io_open(config.File, "wb") f:write(original_text) f:close()
     first_start = false
   end
@@ -447,7 +467,20 @@ local function trial(seed)
   while W.us - start < limit do
     W.us = W.us + 10000
     if W.us >= cut_at then W.cut = true break end
-    user()
+    if script then
+      for i = #q, 1, -1 do if W.us >= q[i][1] then local fn = q[i][2] table.remove(q, i) fn() end end
+      script.pass { W = W, w = w, guide = guide, config = config, commands = commands, knobs = knobs, turn = turn, press = press,
+                    note = note, busy = busy, ms = W.us / 1000, io = io, bad = bad, pinsafe = pinsafe, natives = N,
+        check = function(name, got, want)
+          script.checks = (script.checks or 0) + 1
+          if got ~= want then fail("%s: got %s, want %s", name, tostring(got), tostring(want)) end
+        end,
+        done = function()
+          for _, b in ipairs(bad) do real_print("FAILED: " .. b) end
+          real_print(("%d checks, %d failed"):format(script.checks or 0, #bad))
+          os.exit(#bad == 0 and (script.checks or 0) > 0 and 0 or 1)
+        end }
+    else user() end
     encoders()
     ui.tick()
     sched.run()

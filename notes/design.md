@@ -191,7 +191,8 @@ what a file means) is Lua's.
 A new user's hardware is wired by hand, and some of it wrongly. Two modules, apart on purpose:
 
 - **[`pinguard`](../src/lua/pinguard.lua) protects, always, for everyone** (`controls.guard`). It does as little as it can: each check is for
-  something that harms the Pi or the sound, and costs nothing while all is well. A shorted output is not driven; an I2C
+  something that harms the Pi or the sound, and costs nothing while all is well. A shorted output is not driven, by anyone: C++ keeps
+  which pins are (`md_gpio_shorted`), as a Lua reset forgets them and cannot try the pins again while their devices run; an I2C
   device cut off in a transfer is clocked free; a button that is down as it is set up, or chatters, does nothing
   ([`ui.lua`](../src/lua/ui.lua)); an encoder's pin with a signal on it is switched off in its interrupt handler
   ([`core/encoder.cpp`](../src/core/encoder.cpp)). That last one must be C++'s: GPIO interrupts come back as soon as they are served, so a few MHz

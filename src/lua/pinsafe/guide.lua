@@ -94,11 +94,11 @@ env.get = config.asked
 function env.set(path, value)
   shared.kept[path] = true
   local was = config.asked(path)
-  local how, why = config.set(path, value)
+  local how, why = config.set_for_now(path, value)
   -- (a list that lost one, as two of its pins were the same: rather as it was)
   if type(value) == "table" and #value > #(config.asked(path) or {}) then
     log.warn("%s: not taken: left as it was", path)
-    config.set(path, was)
+    config.set_for_now(path, was)
   end
   if not how then log.warn("%s", tostring(why)) end
   if how == "reboot" and path == "sound.device" then reboot = true end
@@ -111,7 +111,7 @@ function env.set_for_now(path, value)
     if kept:find(section, 1, true) == 1 then shared.kept[kept] = nil end
   end
   local was = config.asked(path)
-  later[#later + 1] = { function() config.set(path, value) end, function() config.set(path, was) end }
+  later[#later + 1] = { function() config.set_for_now(path, value) end, function() config.set_for_now(path, was) end }
 end
 function env.leave_out(pins)
   later[#later + 1] = { function() config.leave_out(pins, "switched off in the walkthrough") end,
@@ -125,8 +125,8 @@ function env.leave_switch(slot)
     local e = list[slot]
     if not e then return end
     list[slot] = { clock = e.clock, data = e.data, turn = e.turn, resolution = e.resolution }
-    config.set("controls.encoders", list)
-  end, function() if was then config.set("controls.encoders", was) end end }
+    config.set_for_now("controls.encoders", list)
+  end, function() if was then config.set_for_now("controls.encoders", was) end end }
 end
 function env.state(pin)
   local p = shared.result() and shared.result().pins[pin]
@@ -145,7 +145,11 @@ function env.midi(kind) return counts[kind] end
 function env.usb_midi() return select(2, hardware.usb("midi")) or 0 end
 env.errors = function() return shared.serial_errors() end
 function env.block(kind) blocked[kind] = true end
-function env.led(pin, high) native.md_gpio_write(pin, high and 1 or 0) end
+function env.pin(setting) return config.current[setting].pin end
+function env.led(setting, high)
+  local pin = env.pin(setting)
+  if pin then native.md_gpio_write(pin, high and 1 or 0) end
+end
 function env.led_back(setting)
   local led = config.current[setting]
   if not led.pin then return end
