@@ -185,6 +185,11 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 		Set (p, TGParamPitchBendRange, fRange); Set (p, TGParamPitchBendStep, fStep); p->keydown (60, 100); Set (p, TGParamPitchBend, fBend);
 	}; };
 	Do ("the bend in steps", 67, Steps (12, 7, 8191));
+	Do ("its top step", 72, Steps (12, 1, 8191));
+	Do ("the same, from a wheel of 7 bits", 72, Steps (12, 1, 8064));
+	Do ("and the lowest", 48, Steps (12, 1, -8064));
+	Do ("half way", 66, Steps (12, 1, 4096));
+	Do ("one step, as wide as the range", 62, Steps (2, 2, 8191));
 	auto Glide = [&] (unsigned nParam, float f, bool bMono, uint8_t uchTo) { return [=, &Set, &Pitch] (G *p)
 	{
 		Set (p, TGParamPortaTime, 99); Set (p, TGParamMono, bMono); Set (p, nParam, f);

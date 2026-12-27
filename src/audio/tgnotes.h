@@ -253,7 +253,12 @@ protected:
 	float SharedPitch (void) const
 	{
 		float f = m_fBend * m_fBendRange;
-		if (m_fBendStep > 0) f = truncf (f / m_fBendStep) * m_fBendStep;
+		if (m_fBendStep > 0)		// (the wheel's travel in equal parts: one for none, one for each step)
+		{
+			const float fSteps = floorf (m_fBendRange / m_fBendStep);
+			const float fPart = truncf (m_fBend * (8192.0f / 8191.0f) * (fSteps + 1));	// (its most is 8191)
+			f = (fPart > fSteps ? fSteps : fPart < -fSteps ? -fSteps : fPart) * m_fBendStep;
+		}
 		return f + m_fDetune;
 	}
 	float NotePitch (unsigned i, float fShared, unsigned nFrames)
