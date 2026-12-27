@@ -322,15 +322,15 @@ function M.check(spec)
   if spec.banks and #spec.banks == 0 then bad("banks", "one at least") end
   for b, bank in ipairs(spec.banks or {}) do
     local where = "bank " .. b
-    if type(bank.name) ~= "string" or type(bank.voices) ~= "table" or #bank.voices == 0 then
+    if type(bank) ~= "table" or type(bank.name) ~= "string" or type(bank.voices) ~= "table" or #bank.voices == 0 then
       bad(where, "a name, and voices")
     else
       if #bank.voices > M.MostVoices then bad(where, ("%d voices at most"):format(M.MostVoices)) end
       for n, voice in ipairs(bank.voices) do
         local warnings = {}
-        local v = M.read_voice(spec, voice, warnings)
+        local v = type(voice) == "table" and M.read_voice(spec, voice, warnings)
         if v and #v.name > spec.name_size then warnings[1] = "its name is too long" end
-        if not v or warnings[1] then bad(("%s, voice %d"):format(where, n), warnings[1] or "another synth's") end
+        if not v or warnings[1] then bad(("%s, voice %d"):format(where, n), warnings[1] or "not a table, or another synth's") end
       end
     end
   end

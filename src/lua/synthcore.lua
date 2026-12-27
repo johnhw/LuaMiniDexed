@@ -43,8 +43,10 @@ function Core.new(name, number_of)
   local File = name .. ".lua"           -- (where a problem is said to be)
 
   -- The description: the card's if there is one, it is right, and it says of every parameter
-  -- what the kernel's own does (corespec.unlike); else the kernel's own
-  local spec, refused = require(name), nil
+  -- what the kernel's own does (corespec.unlike); else the kernel's own. (One that raises an error
+  -- as it runs, or as it is looked through, is wrong like any other: the start does not end with it)
+  local read, spec = pcall(require, name)
+  local refused
   do
     local search = package.loaders        -- (the last: the kernel's modules)
     local on_card = false
@@ -54,8 +56,14 @@ function Core.new(name, number_of)
     end
     local found = on_card and search[#search](name)
     local own = type(found) == "function" and found(name)         -- (the host's tools have none)
-    local mistakes = spec_of.check(spec)
-    if own and #mistakes == 0 then mistakes = spec_of.unlike(spec, own) end
+    local mistakes = { not read and tostring(spec) or nil }
+    if read then
+      local ok, found = pcall(function()
+        local m = spec_of.check(spec)
+        return own and #m == 0 and spec_of.unlike(spec, own) or m
+      end)
+      mistakes = ok and found or { tostring(found) }
+    end
     if #mistakes > 0 then
       local more = #mistakes - 3
       refused = table.concat(mistakes, "; ", 1, math.min(3, #mistakes)) .. (more > 0 and ("; and %d more"):format(more) or "")

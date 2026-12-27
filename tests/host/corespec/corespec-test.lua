@@ -85,6 +85,8 @@ local Mistakes = {
   { "a CC to nothing", "cc 74", function(s) s.cc[74] = "voice.cutof" end },
   { "a control the host has not", "uses", function(s) s.uses[1] = "bend" end },
   { "a factory voice's misspelling", "osc1.wdith", function(s) s.banks[1].voices[1].osc1.wdith = 3 end },
+  { "a bank that is no table", "bank 2", function(s) s.banks[2] = 5 end },
+  { "a voice that is no table", "bank 1, voice 2", function(s) s.banks[1].voices[2] = 5 end },
   { "a factory voice past the range", "osc1.width", function(s) s.banks[1].voices[1].osc1.width = 5000 end },
 }
 for _, m in ipairs(Mistakes) do
@@ -188,6 +190,35 @@ local perf = require "perffile"
 local perfjson = require "perfjson"
 local core = require("cores").first
 check(core.Name == "square", "the core square")
+
+-- A copy on the card that is wrong in any way: the kernel's own is used, and Lua starts
+do
+  local synthcore, loaders, card = require "synthcore", package.loaders, nil
+  local kernels = assert(loadfile(src .. "/cores/square/lua/square.lua"))
+  table.insert(loaders, 2, function(name) return name == "square" and card or nil end)
+  loaders[#loaders + 1] = function(name) return name == "square" and kernels or nil end    -- (the last: the kernel's)
+  local function with(change)
+    card = function() local s = kernels() change(s) return s end
+    package.loaded.square = nil
+    local ok, c = pcall(synthcore.new, "square", 1)
+    return ok and c.spec.banks[1].name or tostring(c)
+  end
+  local ours = kernels().banks[1].name
+  check(with(function(s) s.banks[1].name = "Mine" end) == "Mine", "a right one on the card")
+  check(with(function() error("a slip") end) == ours, "one that fails as it runs", with(function() error("a slip") end))
+  for what, change in pairs {
+    ["a bank that is a number"] = function(s) s.banks = { 5 } end,
+    ["a voice that is one"] = function(s) s.banks[1].voices = { 5 } end,
+    ["choices that are tables"] = function(s) s.voice[#s.voice + 1] = { "q", "choice", "a", choices = { "a", {} } } end,
+    ["a count that is a text"] = function(s) s.voice[#s.voice + 1] = { group = "x", count = "3", { "y", "bool", false } } end,
+    ["a row of texts"] = function(s) s.voice[#s.voice + 1] = { group = "x", "abc" } end,
+  } do
+    local got = with(change)
+    check(got == ours, what, got)
+  end
+  table.remove(loaders, 2)
+  loaders[#loaders] = nil
+end
 
 -- text saved, and read back as a table; what was said
 local function through(tg, change)
