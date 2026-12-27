@@ -76,7 +76,8 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 {
 	memset (m_bPending, 0, sizeof m_bPending);
 
-	m_pPlate = new AudioEffectPlateReverb (fSampleRate);
+	static_assert (CPlateReverb::MaxFrames >= CConfig::MaxChunkSize, "the plate's buffers");
+	m_pPlate = new CPlateReverb (fSampleRate);
 	m_pEffect[EffectReverb] = 0;
 	m_pEffect[EffectDattorro] = m_pDattorro = new CDattorroReverb (fSampleRate);
 	m_pEffect[EffectDelay] = m_pDelay = new CFeedbackDelay (fSampleRate);
@@ -320,7 +321,7 @@ void CEffects::ClearEffect (unsigned nEffect)
 {
 	if (nEffect == EffectReverb)
 	{
-		m_pPlate->clear ();
+		m_pPlate->Clear ();
 		m_pDattorro->Clear ();
 		m_fReverbLevelApplied = 0.0f;
 	}
@@ -626,7 +627,7 @@ void CEffects::ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames)
 			}
 			else
 			{
-				m_pPlate->doReverb (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
+				m_pPlate->Process (pIn[0], pIn[1], Wet[0], Wet[1], nFrames);
 			}
 			// by the level (a change ramps over the buffer)
 			float fLevel = m_pPlate->get_level ();

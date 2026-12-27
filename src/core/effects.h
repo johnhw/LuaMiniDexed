@@ -47,7 +47,7 @@
 #include "common.h"
 #include "effect_param.h"
 #include "effect_mixer.hpp"
-#include "effect_platervbstereo.h"
+#include "effect_plate.h"
 #include "effect_dattorro.h"
 #include "effect_delay.h"
 #include "effect_chorus.h"
@@ -181,7 +181,7 @@ private:
 	float Clamp (const TEffectParameter *pInfo, float fValue) const;
 
 private:
-	AudioEffectPlateReverb *m_pPlate;
+	CPlateReverb *m_pPlate;
 	CDattorroReverb *m_pDattorro;
 	CFeedbackDelay *m_pDelay;
 	CEffect *m_pEffect[EffectUnknown];	// all but the reverb, whose two are the plate and Dattorro's: 0

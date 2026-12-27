@@ -33,6 +33,7 @@ PY
 done
 
 "$OUT/reverb-test" props || STATUS=1
+"$OUT/reverb-test" rates || STATUS=1
 "$OUT/reverb-test" level
 "$OUT/reverb-test" bench
 exit $STATUS
