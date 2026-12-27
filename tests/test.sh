@@ -115,8 +115,12 @@ lane() {
 			sleep 2
 		done
 		begun=$SECONDS
-		bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null
+		# (three times what the table says it takes, and never under 5 minutes: then it hangs, and is ended. TERM first:
+		# the Pi's scripts put its card back)
+		timeout -k 120 "$(awk -v m="$minutes" 'BEGIN { print int((m * 3 > 5 ? m * 3 : 5) * 60) }')" \
+			bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null
 		status=$?
+		[ $status = 124 ] && echo "FAILED: ended: it took three times its $minutes minutes (tests/tranches.txt), or hung" >> "$OUT/$id.log"
 		local took; took=$(printf '%d:%02d' $(((SECONDS - begun) / 60)) $(((SECONDS - begun) % 60)))
 		case $status in
 		0) echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed" ;;
