@@ -112,6 +112,52 @@ Files[3] = part("docs/using_lua.md", "hook points", function()
   return table.concat(out, "\n") .. "\n"
 end)
 
+-- Every setting, for the documentation
+Files[4] = { "docs/settings.md", make = function()
+  local schema, datafile = require "configschema", require "datafile"
+  local function code(v) return "`" .. datafile.value_text(v) .. "`" end
+  local function default(s)
+    local v = s[3]
+    if v == nil then return "not set" end
+    if type(v) == "table" then return next(v) == nil and "`{}`" or "a list: `minidexed.lua` has it" end
+    if s[2] == "i2c" or s[1]:match("^usb%.gadget_[vp]") and type(v) == "number" then return ("`0x%02X`"):format(v) end
+    return code(v)
+  end
+  local function range(s)
+    local list = s.choices or s.values
+    if list then
+      local out = {}
+      for i, c in ipairs(list) do out[i] = code(c) end
+      return table.concat(out, ", ")
+    elseif s.min and s.max then
+      return ("%s to %s"):format(datafile.value_text(s.min), datafile.value_text(s.max))
+    end
+    return ({ bool = "`true` or `false`", pin = "a GPIO pin, 1-27", i2c = "an address, 0x03-0x77", ip = '`"a.b.c.d"`',
+              channel = '1-16, `"omni"` or `"off"`', string = "a text" })[s[2]] or ""
+  end
+  -- (a doc's text is plain: what Markdown would take for its own is not)
+  local function plain(text) return (text:gsub("[*|<\\]", "\\%0")) end
+  local out = { [[
+# Every setting
+
+<!-- Made by tools/generate.lua from src/lua/configschema.lua: change a setting's text there. -->
+
+What `minidexed.lua` may have: each setting, its default and what it may be. `false` for a pin, an address or another
+setting with no default takes a [board's](configuring.md#board-presets) away. How to use them, with examples, is in
+[Configuring](configuring.md). A nil below means that the file does not set it.
+]] }
+  for _, section in ipairs(schema.sections) do
+    out[#out + 1] = ("## %s\n\n%s.\n\n| Setting | Default | It may be | What it is |\n|---|---|---|---|"):format(section[1], plain(section[2]))
+    for _, s in ipairs(schema.schema) do
+      if s[1]:match("^[^.]+") == section[1] then
+        out[#out + 1] = ("| `%s` | %s | %s | %s |"):format(s[1], default(s), range(s), plain(s[4] or ""))
+      end
+    end
+    out[#out + 1] = ""
+  end
+  return (table.concat(out, "\n"):gsub("%s+$", "\n"))
+end }
+
 local function printed(path, command) Files[#Files + 1] = { path, make = function() return lib.output(command) end } end
 printed("tools/schema.json", lua .. " tools/export-schema.lua .")
 printed("src/config/minidexed.lua", "python3 tools/ini2lua.py config --defaults -o /dev/stdout")

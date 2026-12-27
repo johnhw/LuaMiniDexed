@@ -278,7 +278,7 @@ How it goes:
 
 - `SD:/minidexed.lua` holds the settings in sections; anything left out has its default.
   The schema ([`configschema.lua`](../src/lua/configschema.lua): path, kind, default, comment) is the one source: the
-  defaults file [`src/config/minidexed.lua`](../src/config/minidexed.lua), validation, the menus and [`tools/ini2lua.py`](../tools/ini2lua.py)
+  defaults file [`src/config/minidexed.lua`](../src/config/minidexed.lua), the list in [`docs/settings.md`](../docs/settings.md), validation, the menus and [`tools/ini2lua.py`](../tools/ini2lua.py)
   (via JSON) all come from it. C++'s, the fallback when Lua fails, are made from it too
   ([`fromlua.h`](../src/core/fromlua.h), by [`tools/generate.lua`](../tools/generate.lua)).
 - A value comes from a layer: the default, the board's file, `engine.preset`, the settings file, what `boot.mode`

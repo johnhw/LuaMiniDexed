@@ -812,7 +812,7 @@ def write_config(sections, entries, values, given, notes):
         "-- minidexed.lua: MiniDexed's settings",
         "--",
         "-- What starts with -- is a comment. Below is every setting with its default",
-        "-- as one (docs/configuring.md, in the release's docs/, says more): to change",
+        "-- as one (the release's docs/configuring.md says how to use them): to change",
         "-- a setting, take the dashes before it away and write your value.",
         "-- A setting that is not a comment counts, over the board's (board = ...) too.",
         "-- This is Lua: platform (MultiCore, AllToneGenerators, ...) says what Pi it is:",

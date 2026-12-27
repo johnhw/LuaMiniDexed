@@ -1,7 +1,7 @@
 -- minidexed.lua: MiniDexed's settings
 --
 -- What starts with -- is a comment. Below is every setting with its default
--- as one (docs/configuring.md, in the release's docs/, says more): to change
+-- as one (the release's docs/configuring.md says how to use them): to change
 -- a setting, take the dashes before it away and write your value.
 -- A setting that is not a comment counts, over the board's (board = ...) too.
 -- This is Lua: platform (MultiCore, AllToneGenerators, ...) says what Pi it is:
@@ -29,19 +29,19 @@
 
 -- sound.compressor = nil          -- nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)
 -- sound.device = "pwm"            -- pwm (headphone jack), i2s (DAC), hdmi or null
--- sound.sample_rate = nil         -- 22050 to 192000; Hz; nil: engine.preset's, else 48000 (HDMI: 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 or 192000)
--- sound.chunk_size = nil          -- 64 to 4096; samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
--- sound.dac_i2c_address = nil     -- nil: find it
--- sound.channels_swapped = false
+-- sound.sample_rate = nil         -- 22050 to 192000; Hz; nil: engine.preset's, else 48000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000 (the nearest is used), a DAC on a Pi 5 the same but for 24000
+-- sound.chunk_size = nil          -- 64 to 4096; samples per audio buffer, all channels counted: smaller is less latency and more CPU; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1
+-- sound.dac_i2c_address = nil     -- the I2C address of a DAC that needs setting up over I2C (a PCM5122, say); nil: it is looked for
+-- sound.channels_swapped = false  -- left and right swapped
 -- sound.quad_dac_8chan = false    -- eight channels, one per TG (a Pi 5 only, with engine.tone_generators = 8 and the i2s device)
--- sound.also_hdmi = nil           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan); nil: when the screen is on
+-- sound.also_hdmi = nil           -- the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan, nor at a sample rate HDMI has not); nil: when the screen is on
 -- sound.master_volume = 27        -- 0 to 127; the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full
 -- sound.effects_route = nil       -- the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = "chorus", from = "main", to = "main" }, { effect = "reverb", from = "reverb", to = "main" } }; nil: chorus, delay, reverb, eq, stereo, then compressor
 
 ---------------------------------------------------------------------------
 -- Synthesizer
 
--- engine.type = "msfa"          -- msfa (modern), mki (Mark I) or opl
+-- engine.type = "msfa"          -- msfa (modern), mki (Mark I) or opl; mki and opl play the operator waves W1-W8 only, the others as a sine
 -- engine.preset = nil           -- a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: "16x32x2x48", "16x32x4x48", "32x32x2x48", "8x16x16x48", "8x32x8x48", "TG16 192kHz", "TG16 48kHz", "TG16 48kHz safe", "TG16 96kHz", "TG32 48kHz", "TG32 96kHz", "TG64 48kHz", "TG64x32 48kHz", "default", "risky", "super-safe"; nil: none
 -- engine.tone_generators = nil  -- 1 to 64 (1 on a Pi 1); nil: engine.preset's, else 32 on a Pi 4 or 5, 8 on a Pi 2 or 3, 1 on a Pi 1
 -- engine.polyphony = nil        -- notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil or 0: engine.preset's if it has one, else 32 (1536 / TGs above 48 TGs) on a Pi 4 or 5, 16 (128 / TGs above 8 TGs) on a Pi 2 or 3, 8 on a Pi 1
@@ -137,14 +137,14 @@
 
 -- midi.baud_rate = 31250                   -- 300 to 3000000; serial MIDI
 -- midi.thru = {}                           -- routes, each message from one device sent on to another as it arrives, e.g. { { from = "umidi1", to = "ttyS1" } }
--- midi.thru_ignore_clock = false
--- midi.thru_ignore_active_sensing = false
+-- midi.thru_ignore_clock = false           -- true: the thru routes leave out the MIDI clock
+-- midi.thru_ignore_active_sensing = false  -- true: the thru routes leave out active sensing
 -- midi.program_change = true               -- false: ignore program changes
--- midi.expand_pc_across_banks = true       -- program changes 0-127 select from four banks (else 0-31 only)
--- midi.ignore_all_notes_off = false
+-- midi.expand_pc_across_banks = true       -- program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)
+-- midi.ignore_all_notes_off = false        -- true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not
 -- midi.auto_voice_dump_on_pc = false       -- a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel
 -- midi.voice_dump_device = "ttyS1"         -- the device auto_voice_dump_on_pc sends it out of
--- midi.headerless_sysex_voices = false
+-- midi.headerless_sysex_voices = false     -- true: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too. Read at boot
 -- midi.program_out = nil                   -- a device (e.g. "ttyS1") that voice changes made in the menus go out of, as bank select and program change; nil: not sent
 -- what each CC (0-119) does, [CC] = what: a TG setting ("cutoff", "pitch_bend.range"; docs/configuring.md, MIDI) on the TGs of the CC's channel; "tg3.volume" (TG 3's) or "all.expression" (every TG's) or an effect's ("reverb.size") on any channel a TG listens to; "action:NAME" or a button { click = "action", long_press = ... } on controls.midi_channel
 -- midi.cc = {
@@ -246,30 +246,30 @@
 -- HD44780 character LCD (display.type = "hd44780"): on GPIO pins, or on an I2C backpack
 
 -- hd44780.i2c_address = nil        -- nil: on GPIO pins; an I2C backpack is often 0x27
--- hd44780.pin_enable = 17
--- hd44780.pin_register_select = 4
+-- hd44780.pin_enable = 17          -- without a backpack, the LCD's E
+-- hd44780.pin_register_select = 4  -- its RS
 -- hd44780.pin_read_write = nil     -- nil: not connected
--- hd44780.pin_data4 = 22
--- hd44780.pin_data5 = 23
--- hd44780.pin_data6 = 24
--- hd44780.pin_data7 = 25
+-- hd44780.pin_data4 = 22           -- its D4 to D7: the LCD is driven by four data lines
+-- hd44780.pin_data5 = 23           -- D5
+-- hd44780.pin_data6 = 24           -- D6
+-- hd44780.pin_data7 = 25           -- D7
 
 ---------------------------------------------------------------------------
 -- SSD1306 OLED on I2C (display.type = "ssd1306")
 
--- ssd1306.i2c_address = 0x3C
+-- ssd1306.i2c_address = 0x3C      -- 0x3C on most; 0x3D on some
 -- ssd1306.controller = "ssd1306"  -- sh1106: the display has that one (many of 1.3 inches; 128 x 64 only: set the height too)
 -- ssd1306.width = 128             -- 128 to 132; 128, or 132 (SSD1305)
 -- ssd1306.height = 32             -- 32 to 64; 32 or 64
--- ssd1306.rotate = false
--- ssd1306.mirror = false
+-- ssd1306.rotate = false          -- turned by 180 degrees
+-- ssd1306.mirror = false          -- left and right the other way round
 
 ---------------------------------------------------------------------------
 -- SPI bus (for the ST7789)
 
 -- spi.bus = nil          -- 0 to 6; 0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none
--- spi.mode = 0           -- 0 to 3
--- spi.clock_khz = 15000  -- 1000 to 125000
+-- spi.mode = 0           -- 0 to 3; the SPI mode: some ST7789s need 3
+-- spi.clock_khz = 15000  -- 1000 to 125000; kHz, the bus's speed
 
 ---------------------------------------------------------------------------
 -- ST7789 colour display on SPI (display.type = "st7789")
@@ -278,10 +278,10 @@
 -- st7789.select = 0          -- 0 to 1; CE0 or CE1
 -- st7789.reset = nil         -- nil: none
 -- st7789.backlight = nil     -- nil: none
--- st7789.width = 240         -- 1 to 480
--- st7789.height = 240        -- 1 to 480
+-- st7789.width = 240         -- 1 to 480; pixels
+-- st7789.height = 240        -- 1 to 480; pixels
 -- st7789.rotation = 0        -- degrees: 0, 90, 180 or 270
--- st7789.small_font = false
+-- st7789.small_font = false  -- twice as many letters a line
 
 ---------------------------------------------------------------------------
 -- Controls: buttons and rotary encoders whose triggers (click, double_click, long_press, hold, turn, press_turn) run actions (docs/configuring.md, Controls: select, menu, mute, volume_up, tune_down:5, ...), or a list of them in order ({ "perf:2", "set:reverb.level=0.6" })
@@ -304,19 +304,19 @@
 -- network.type = "wlan"           -- wlan or ethernet
 -- network.hostname = "MiniDexed"  -- the name on the network (DHCP, mDNS): letters, digits and -
 -- network.dhcp = true             -- false: the addresses below
--- network.ip_address = nil
--- network.subnet_mask = nil
--- network.default_gateway = nil
--- network.dns_server = nil
+-- network.ip_address = nil        -- the Pi's address, with dhcp = false
+-- network.subnet_mask = nil       -- and its network's mask
+-- network.default_gateway = nil   -- the router's address: needed only with local_only = false
+-- network.dns_server = nil        -- the DNS server's address
 -- network.local_only = true       -- only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too
--- network.ftp = false             -- the FTP server (port 21): the SD card's files, for anyone on the network
+-- network.ftp = false             -- the FTP server (port 21; transfers on ports 9000-9015): the SD card's files, for anyone on the network; SITE REBOOT reboots, SITE REBOOT NORMAL into a boot that can write a read-only card
 -- network.ftp_user = "admin"      -- its user name
 -- network.ftp_password = "admin"  -- and password (sent in plain text: FTP has no encryption)
 -- network.mdns = true             -- announce the services on (mDNS, as HOSTNAME.local)
 -- network.telnet = false          -- the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log
 -- network.telnet_port = 23        -- 1 to 65535; its TCP port
--- network.syslog = false          -- the log, sent to a syslog server
--- network.syslog_server = nil
+-- network.syslog = false          -- the log, sent to a syslog server (python3 tools/syslogserver.py on that computer shows it)
+-- network.syslog_server = nil     -- that server's address
 -- network.syslog_port = 8514      -- 1 to 65535; its UDP port
 -- network.osc = false             -- Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network
 -- network.osc_port = 8000         -- 1 to 65535; its UDP port
@@ -329,12 +329,12 @@
 ---------------------------------------------------------------------------
 -- USB
 
--- usb.gadget = false              -- the Pi is a USB MIDI device
--- usb.gadget_pin = nil            -- held low, it chooses gadget mode; nil: none
+-- usb.gadget = false              -- the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), in place of a host for USB keyboards. Not on a Pi 5
+-- usb.gadget_pin = nil            -- with usb.gadget, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode; nil: none
 -- usb.gadget_vendor = 4617        -- 1 to 65535; the USB ID a computer sees, its vendor half (0x1209: pid.codes)
--- usb.gadget_product = 61507      -- 1 to 65535; and its product half (0xF043: MiniDexed)
+-- usb.gadget_product = 61507      -- 1 to 65535; and its product half (0xF043: MiniDexed): a computer may remember a name by the ID, so change this if a new name does not show
 -- usb.gadget_maker = "probonopd"  -- the maker's name it sees (letters without accents)
--- usb.gadget_name = "MiniDexed"   -- the device's: what its MIDI port is called
+-- usb.gadget_name = "MiniDexed"   -- the device's: what its MIDI port is called (letters without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it
 
 ---------------------------------------------------------------------------
 -- USB game controllers (lua/gamepad.lua): the D-pad, A and B work the menus, Start is panic; each button can be bound to an action, a note or a CC
@@ -347,29 +347,29 @@
 ---------------------------------------------------------------------------
 -- Lua scripts and the watchdog
 
--- lua.scripts = true                -- load SD:/lua/scripts/*.lua at boot
--- lua.script_sysex = true           -- accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)
+-- lua.scripts = true                -- load SD:/lua/scripts/*.lua at boot; false: no user scripts
+-- lua.script_sysex = true           -- accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system
 -- lua.live_reload = true            -- load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)
 -- lua.live_sync = 0                 -- 0 to 64; beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once
--- lua.script_sysex_network = false  -- also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card
+-- lua.script_sysex_network = false  -- also from network MIDI (RTP-MIDI, UDP) and OSC's /midi/raw: anyone on the network could then run code and store it on the card
 -- lua.restore_modules = false       -- at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)
 -- lua.late_note = 100               -- 0 to 10000; ms a note on may wait while Lua is busy; later, it is skipped; 0: never; else at least 20
--- lua.watchdog_stop = 1000          -- 0 to 10000; ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is); else 100 at least
+-- lua.watchdog_stop = 1000          -- 0 to 10000; ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s, or a script that has not loaded after 10 s, is stopped whatever this is); else 100 at least
 -- lua.watchdog_reboot = 0           -- 0 to 3600; s before the system reboots; 0: never
--- lua.watchdog_hardware = 15        -- 0 to 15; s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off; else 5 at least
--- lua.memory_limit = 0              -- 0 to 4096; MB Lua may use (past it, a script gets "not enough memory"); 0: all but 64 MB of the heap
+-- lua.watchdog_hardware = 15        -- 0 to 15; s the main loop may stop (a hang outside Lua), before the chip's watchdog restarts the Pi, as it does if no audio is written for 3 s; 0: off; else 5 at least. Read at boot
+-- lua.memory_limit = 0              -- 0 to 4096; MB Lua may use; 0: all but 64 MB of the heap, about 190. Past it, a script gets "not enough memory", its garbage is freed and Lua goes on; one block (a table's values, a string) may be up to 16 MB
 
 ---------------------------------------------------------------------------
 -- Reset button: held, it resets the system in safe mode; held on while the SD card is read-only (boot.mode), it reboots so that it can be written
 
--- reset_button.pin = nil            -- to ground; nil: none
+-- reset_button.pin = nil            -- to ground; nil: none. Held down as the Pi is switched on, the boot is a safe one
 -- reset_button.hold = 3000          -- 100 to 60000; ms
 -- reset_button.unlock_hold = 10000  -- 0 to 60000; ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never
 
 ---------------------------------------------------------------------------
 -- MIDI LED: flashes when a MIDI message comes in (not clock or active sensing)
 
--- midi_led.pin = nil           -- nil: none
+-- midi_led.pin = nil           -- nil: none. Lit all the while a recording is saved, as notes are not played then
 -- midi_led.flash = 30          -- 1 to 1000; ms it stays lit after a message
 -- midi_led.active_low = false  -- lit when the pin is low
 -- midi_led.board = true        -- the Pi's own green LED flashes too; false: it stays dark
@@ -393,9 +393,9 @@
 -- Debugging
 
 -- debug.log = "notice"       -- the log lines written: off (none, C++'s neither), error, warning, notice or debug
--- debug.midi_dump = false
--- debug.profile = false
--- debug.demo = false         -- at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)
+-- debug.midi_dump = false    -- each MIDI message in the log (not the clock or active sensing)
+-- debug.profile = false      -- the longest audio chunk of each second in the log
+-- debug.demo = false         -- at boot, play a C major scale until the first note on arrives, to check the sound with nothing plugged in (its scale, channel and step: modules.demo), and look for wiring faults (debug.pinsafe)
 -- debug.pinsafe = nil        -- at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on
 -- debug.walkthrough = false  -- for new hardware: at boot, after pinsafe's look at the wiring, each knob, button, MIDI input, LED, display and the sound tried with you, step by step (docs/wiring.md); it can keep what it finds in this file, and turn itself off
 

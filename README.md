@@ -116,7 +116,7 @@ The **[Quick start](docs/quickstart.md)** has all this step by step, with the me
 | To | Read |
 |---|---|
 | set it up and play | [Quick start](docs/quickstart.md) |
-| change settings, controls, performances and voices | [Configuring](docs/configuring.md) |
+| change settings, controls, performances and voices | [Configuring](docs/configuring.md), and [every setting](docs/settings.md) |
 | make sounds in a browser | [The patch editor](docs/patch_editor.md) |
 | write scripts | [Using Lua](docs/using_lua.md), and the [Lua API at a glance](docs/lua_api.md) |
 | change scripts while you play | [Live coding](docs/live_coding.md) |
