@@ -114,6 +114,14 @@ static void CacheStore (BYTE nDrive, LBA_t nSector, const BYTE *pData)
 
 // ---- A transfer, word aligned
 
+// The most bytes that the SD card's driver takes at once (0: any). A Pi 3's and Zero 2's (USE_SDHOST, tools/build.sh) refuses
+// more (max_req_size, sdhost.cpp), and a recording is written 2 MB at a time (recording.h)
+#if RASPPI == 3
+static const size_t CardMost = 512 * 1024;
+#else
+static const size_t CardMost = 0;
+#endif
+
 static bool Transfer (BYTE nDrive, bool bWrite, void *pData, LBA_t nSector, UINT nCount)
 {
 	CDevice *pDevice = s_Volume[nDrive].pDevice;
@@ -124,9 +132,20 @@ static bool Transfer (BYTE nDrive, bool bWrite, void *pData, LBA_t nSector, UINT
 	const size_t nSize = nCount * SectorSize;
 	const bool bCard = nDrive == CardDrive;
 
-	pDevice->Seek ((u64) nSector * SectorSize);
 	if (bCard) s_nInCard = s_nInCard + 1;
-	const bool bOK = (bWrite ? pDevice->Write (pData, nSize) : pDevice->Read (pData, nSize)) >= 0;
+	bool bOK = true;
+	for (size_t nAt = 0; bOK && nAt < nSize;)
+	{
+		size_t n = nSize - nAt;
+		if (bCard && CardMost != 0 && n > CardMost)
+		{
+			n = CardMost;
+		}
+		u8 *p = (u8 *) pData + nAt;
+		pDevice->Seek ((u64) nSector * SectorSize + nAt);	// (a transfer does not move it)
+		bOK = (bWrite ? pDevice->Write (p, n) : pDevice->Read (p, n)) >= 0;
+		nAt += n;
+	}
 	if (bCard) s_nInCard = s_nInCard - 1;
 
 	if (!bOK && bCard)
