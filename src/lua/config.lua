@@ -300,102 +300,79 @@ function M.place(setting, i) return places[setting] and places[setting][i] end
 -- device, the SPI bus, the gadget pin), if c has the next boot's
 local function controls_pins(c, warnings, fixed_by)
   fixed_by = fixed_by or c
-  local used = {}
-  local function take(pin, what)
-    used[pin] = used[pin] or what
-  end
+  local used, hw = {}, M.HardwarePins           -- used: [pin] = whose
+  local function say(text, ...) warnings[#warnings + 1] = text:format(...) end
 
-  local function fixed(what, pins)
-    local seen = {}
-    for _, pin in pairs(pins) do
+  -- The hardware, the first to come first
+  local i2s, bus = fixed_by.sound.device == "i2s", fixed_by.spi.bus     -- (bus: a display's or a script's: spi.lua)
+  local spi = bus and hw["spi" .. bus]
+  local hardware = {
+    { "serial MIDI", hw.serial_midi }, { "the I2S DAC", i2s and hw.i2s },
+    { "the I2S DAC", i2s and c.sound.quad_dac_8chan and hw.i2s_quad }, { "I2C", i2s and hw.i2c },
+    { "SPI " .. tostring(bus), spi },
+  }
+  for _, p in ipairs(M.display_pins(c)) do hardware[#hardware + 1] = p end
+  hardware[#hardware + 1] = { "usb.gadget_pin", { fixed_by.usb.gadget_pin } }
+  for _, h in ipairs(hardware) do
+    local whose, seen = h[1], {}
+    for _, pin in ipairs(h[2] or {}) do
       if seen[pin] then
-        warnings[#warnings + 1] = ("%s: pin %d is given twice"):format(what, pin)
-      elseif used[pin] and used[pin] ~= what then
-        warnings[#warnings + 1] = ("%s: pin %d is also used by %s")
-          :format(what, pin, used[pin])
+        say("%s: pin %d is given twice", whose, pin)
+      elseif used[pin] and used[pin] ~= whose then
+        say("%s: pin %d is also used by %s", whose, pin, used[pin])
       end
-      seen[pin] = true
-      take(pin, what)
-    end
-  end
-  local hw = M.HardwarePins
-  fixed("serial MIDI", hw.serial_midi)
-  if fixed_by.sound.device == "i2s" then
-    fixed("the I2S DAC", hw.i2s)
-    if c.sound.quad_dac_8chan then fixed("the I2S DAC", hw.i2s_quad) end
-    fixed("I2C", hw.i2c)
-  end
-  local bus = fixed_by.spi.bus          -- (a display's or a script's: spi.lua)
-  if bus and hw["spi" .. bus] then fixed("SPI " .. bus, hw["spi" .. bus]) end
-  for _, p in ipairs(M.display_pins(c)) do fixed(p[1], p[2]) end
-  local gadget = fixed_by.usb.gadget_pin
-  if gadget then fixed("usb.gadget_pin", { gadget }) end
-  -- (I2C's pins are taken with any I2S DAC, though many have no I2C: a
-  -- reset button there, as a Pi's usual one on pin 3, is only warned of)
-  for _, setting in ipairs { "reset_button", "midi_led" } do
-    local pin = c[setting].pin
-    if pin and used[pin] and used[pin] ~= "I2C" then
-      warnings[#warnings + 1] = ("%s.pin: pin %d is used by %s (left out)")
-        :format(setting, pin, used[pin])
-      c[setting].pin = nil
-    elseif pin then
-      if used[pin] then
-        warnings[#warnings + 1] = ("%s.pin: pin %d is also used by %s")
-          :format(setting, pin, used[pin])
-      end
-      take(pin, setting .. ".pin")
-    end
-  end
-  -- (one that is shorted: not driven, pinguard.lua's word on it given already)
-  for _, setting in ipairs { "midi_led", "fault_led" } do
-    if M.pin_off(c[setting].pin or 0) then c[setting].pin = nil end
-  end
-  local led = c.fault_led
-  if led.pin then
-    if used[led.pin] then
-      warnings[#warnings + 1] = ("fault_led.pin: pin %d is used by %s (no fault LED)")
-        :format(led.pin, used[led.pin])
-      led.pin = nil
-    else
-      take(led.pin, "fault_led.pin")
+      seen[pin], used[pin] = true, used[pin] or whose
     end
   end
 
-  local function keep(list, setting, fields)    -- (their pins: M.ButtonFields, ...)
+  -- Whether setting name can have the pin. shares: whose pins it may have too, with a warning
+  local function free(name, pin, shares, else_what)
+    local by = used[pin]
+    if by and by ~= shares then
+      say("%s: pin %d is used by %s (%s)", name, pin, by, else_what or "left out")
+      return false
+    end
+    if by then say("%s: pin %d is also used by %s", name, pin, by) end
+    return true
+  end
+
+  -- (I2C's pins are taken with any I2S DAC, though many have no I2C: a reset button there, as a Pi's
+  -- usual one on pin 3, is only warned of. An LED on a pin that is shorted is not driven,
+  -- pinguard.lua's word on it given already; the button is an input)
+  for _, g in ipairs { { "reset_button", shares = "I2C", input = true }, { "midi_led", shares = "I2C" },
+                       { "fault_led", else_what = "no fault LED" } } do
+    local setting, name = c[g[1]], g[1] .. ".pin"
+    local pin = setting.pin
+    if pin and (not g.input and M.pin_off(pin) or not free(name, pin, g.shares, g.else_what)) then
+      setting.pin = nil
+    elseif pin then
+      used[pin] = used[pin] or name
+    end
+  end
+
+  for _, list in ipairs { { "encoders", M.EncoderFields }, { "buttons", M.ButtonFields } } do
+    local setting, kept = "controls." .. list[1], {}
     places[setting] = {}
-    if not list then return nil end
-    local kept = {}
-    for i, item in ipairs(list) do
-      local free = true
-      for _, f in ipairs(fields) do
+    for i, item in ipairs(c.controls[list[1]] or {}) do
+      local pins, ok = {}, true
+      for _, f in ipairs(list[2]) do
         local pin = f[2] == "pin" and item[f[1]]
-        if pin and used[pin] then
-          warnings[#warnings + 1] = ("%s[%d].%s: pin %d is used by %s (left out)")
-            :format(setting, i, f[1], pin, used[pin])
-          free = false
-          break
-        elseif pin and M.pin_off(pin) then      -- (its word on it was given)
-          free = false
-          break
+        if pin and ok then
+          pins[pin] = ("%s[%d].%s"):format(setting, i, f[1])
+          ok = free(pins[pin], pin) and not M.pin_off(pin)      -- (its word on that was given)
         end
       end
-      if free then
-        for _, f in ipairs(fields) do
-          local pin = f[2] == "pin" and item[f[1]]
-          if pin then take(pin, ("%s[%d].%s"):format(setting, i, f[1])) end
-        end
+      if ok then
+        for pin, name in pairs(pins) do used[pin] = name end
         kept[#kept + 1] = item
         places[setting][i] = #kept
       end
     end
-    return kept
+    if c.controls[list[1]] then c.controls[list[1]] = kept end
   end
-  local controls = c.controls
-  controls.encoders = keep(controls.encoders, "controls.encoders", M.EncoderFields)
-  controls.buttons = keep(controls.buttons, "controls.buttons", M.ButtonFields)
   -- (if nothing else has it. Beside an ST7789, which needs it not, a script may have it)
-  local miso = bus and hw["spi" .. bus] and c.display.type ~= "st7789" and hw.spi_miso[bus]
-  if miso then take(miso, "SPI " .. bus .. "'s input") end
+  local miso = spi and c.display.type ~= "st7789" and hw.spi_miso[bus]
+  if miso then used[miso] = used[miso] or "SPI " .. bus .. "'s input" end
   M.pins_used = used            -- (gpio.lua refuses them: E11)
 end
 M.pins_used = {}                -- pin -> what takes it, as the settings have it
