@@ -40,7 +40,7 @@ Left so (27 December 2026), as saved performances and players' habits rest on th
 
 `algorithms.define` takes a graph; `algorithms.compile` makes a program of it: steps in any
 order, up to six sums held, an operator heard and modulating at once, and feedback loops
-through 1-6 operators. ([`synth-dexed-extalg.diff`](../src/cores/dexed/patches/synth-dexed-extalg.diff); [`docs/using_lua.md`](../docs/using_lua.md).)
+through 1-6 operators. ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`extalg`); [`docs/using_lua.md`](../docs/using_lua.md).)
 
 - **One way to play them:** every script's algorithm is such a program. The DX7's 32 stay
   the engine's own table; the test is the algorithm's number.
@@ -93,7 +93,7 @@ through 1-6 operators. ([`synth-dexed-extalg.diff`](../src/cores/dexed/patches/s
 
 `filter.mode`: `classic`, `svf` (two poles: low, band, high, notch) or `ladder` (four, with
 the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
-([`synth-dexed-filters.diff`](../src/cores/dexed/patches/synth-dexed-filters.diff); [`tests/host/filters`](../tests/host/filters/).)
+([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`filters`); [`tests/host/filters`](../tests/host/filters/).)
 
 - Both are trapezoidal filters solved in closed form, one square root a sample. They cost
   less than the classic one.
@@ -105,7 +105,7 @@ the tap at 1-4 poles), with `filter.drive`. One a TG, never one a voice.
 
 ## The TG overdrive
 
-`overdrive`, 0-60 dB: `PluginFxDrive` ([`synth-dexed-overdrive.diff`](../src/cores/dexed/patches/synth-dexed-overdrive.diff)), on the TG's notes
+`overdrive`, 0-60 dB: `PluginFxDrive` ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`overdrive`)), on the TG's notes
 together, before the volume and the filter. Tests: [`tests/host/overdrive`](../tests/host/overdrive/), `test overdrive`.
 The user chose the sound by ear from three (24 December 2026; the prototype and the samples
 are in `~/build/overdrive`): the warm one, voiced; and then, playing it, 60 dB for 40.

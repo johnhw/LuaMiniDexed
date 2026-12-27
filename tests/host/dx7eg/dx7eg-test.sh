@@ -8,7 +8,6 @@
 #
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
-need_dexed
 
-g++ "${HostFlags[@]}" -o "$OUT/dx7eg-env" "$HERE/dx7eg-env.cpp" "$DEXED/src/env.cpp"
+g++ "${HostFlags[@]}" -o "$OUT/dx7eg-env" "$HERE/dx7eg-env.cpp" "$DEXED/env.cpp"
 "$LUAJIT" "$HERE/dx7eg-test.lua" "$REPO/examples/scripts/dx7eg.lua" "$OUT/dx7eg-env" "$SRC/lua" "$SRC/cores/dexed/lua"

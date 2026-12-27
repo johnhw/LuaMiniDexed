@@ -50,7 +50,7 @@ submodules .
 pin circle-stdlib $CircleStdlib
 pin circle-stdlib/libs/circle $Circle
 
-# (they went into the synth cores' folders, src/cores/NAME/upstream; git leaves the old checkouts)
-for old in Synth_Dexed reSID TinySoundFont; do
+# (they went into the synth cores' folders, the DX7's engine as our own code; git leaves the old checkouts)
+for old in Synth_Dexed reSID TinySoundFont src/cores/dexed/upstream; do
 	[ ! -e $old/.git ] || echo "submod.sh: $old/ is not used any more: it can be deleted" >&2
 done

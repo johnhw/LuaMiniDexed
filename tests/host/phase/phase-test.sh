@@ -7,7 +7,6 @@
 # Usage: tests/host/phase/phase-test.sh
 #
 . "$(dirname "$0")/../lib.sh"
-need_dexed
 
-g++ "${HostFlags[@]}" -o "$OUT/phase-test" "$HERE/phase-test.cpp" "$DEXED"/src/*.cpp
+g++ "${HostFlags[@]}" -o "$OUT/phase-test" "$HERE/phase-test.cpp" "$DEXED"/*.cpp
 "$OUT/phase-test"

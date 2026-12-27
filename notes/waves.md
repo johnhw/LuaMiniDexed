@@ -279,7 +279,7 @@ A morph wave has two harmonic tables and plays them mixed:
   higher ones in later, as the long morphs do (§2.7).
 - **Scripts:** `waves.define_morph(name, a, b, param2, label)`; a and b are lists of
   amplitudes or functions of p2.
-- **The engine** ([`synth-dexed-morph.diff`](../src/cores/dexed/patches/synth-dexed-morph.diff)): a note's operator's tables are one `FmOpTables` (the
+- **The engine** ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`morph`)): a note's operator's tables are one `FmOpTables` (the
   table, the second, the mix), in `Dx7Note::tables_` at the end of the note (the bare
   table pointers were among its cold fields), and the kernels take a pointer to it in
   place of the table's: the calls keep their arguments. A first version passed the
@@ -318,7 +318,7 @@ waxing and waning, do not.
   the 17th is 25 dB down. Longer tables would help every wave.
 - **On high notes the top of a sweep aliases,** as any bright wave: take the amount down by key (the matrix source
   `note`, the TG's last, to `opN.amount`), or lower p2.
-- **The engine** ([`synth-dexed-sequence.diff`](../src/cores/dexed/patches/synth-dexed-sequence.diff)): the list is the operator's (`Dexed::setOpTables`), last in its class; a note
+- **The engine** ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`sequence`)): the list is the operator's (`Dexed::setOpTables`), last in its class; a note
   has a pointer to it. A list of two plays the morph of §2.6, which is as it was; a longer one a loop of its own
   (`SeqState`), which goes on to the next pair as the glide passes a table. A list made shorter under a held note
   holds its place to the new one.
@@ -351,10 +351,10 @@ waxing and waning, do not.
   Blends and tables are msfa-only at first. On mki and opl they play as a sine, with
   one log line per voice load.
 
-## 4. The engine (C++, `src/cores/dexed/patches/synth-dexed-waves.diff`)
+## 4. The engine (C++, `src/cores/dexed/synth_dexed, waves`)
 
 The steps below were first separate patches (`synth-dexed-ops`, `-waves`, `-tx81z`,
-`-blends`, `-tables`, `-logwaves`, `-noise`). They are now one, [`synth-dexed-waves.diff`](../src/cores/dexed/patches/synth-dexed-waves.diff),
+`-blends`, `-tables`, `-logwaves`, `-noise`). They are now one, [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`waves`),
 so a fix to an early step doesn't mean regenerating every later patch.
 
 ### 4.1 msfa, the default engine

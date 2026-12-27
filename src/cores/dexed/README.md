@@ -1,6 +1,6 @@
 # The core `dexed`
 
-The DX7's engine: Synth_Dexed (the submodule `upstream/`, with our changes in `patches/`),
+The DX7's engine: Synth_Dexed, our own copy with what is ours in it ([`synth_dexed/`](synth_dexed/README.md)),
 and what was added to it ([`notes/synth.md`](../../../notes/synth.md), [`notes/waves.md`](../../../notes/waves.md)).
 
 | File | What |

@@ -1,4 +1,4 @@
-// Host test of a script's algorithms (33-128) (synth-dexed-extalg.diff:
+// Host test of a script's algorithms (33-128) (synth_dexed's extalg:
 // FmCore::set_extended, render_ext, FmOpKernel::compute_loop), with the
 // programs lua/algorithms.lua compiles (extalg-gen.lua, on stdin):
 //

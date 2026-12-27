@@ -1,5 +1,5 @@
 -- expression.lua: per-note expression. Each note playing on a TG can have
--- its own gain and pitch (Synth_Dexed, cores/dexed/patches/synth-dexed-notes.diff),
+-- its own gain and pitch (Synth_Dexed, cores/dexed/synth_dexed, notes),
 -- set by key, until its voice takes a new note:
 --
 --   expression.note_gain(tg, note, gain)       1: as played

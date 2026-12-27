@@ -173,8 +173,8 @@ was there two or three times (Save over an unreadable performance, then the same
 - **The build resets the submodule and applies every diff again** when one changes. An edit made in
   the submodule and not yet in a diff is lost; a host test can do it as well. Regenerate the diff
   first.
-- **Order matters.** Circle's diffs go on in the order of their names, Synth_Dexed's in the order of
-  `patches/series` ([`dexed`'s](../src/cores/dexed/patches/series), as any core's). A new one that touches the same file must come
+- **Order matters.** Circle's diffs go on in the order of their names, a synth core's in the order of
+  `patches/series` ([`sid`'s](../src/cores/sid/patches/series)). A new one that touches the same file must come
   after. Check where its hunks landed: one meant for `disk_write` was once applied, with no
   complaint, inside `disk_read`.
 - **Diff in the right repository:** hostap is a submodule inside Circle, which is one inside

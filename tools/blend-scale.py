@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 #
 # Prints the blend waves' scale table (BlendScale in
-# src/cores/dexed/patches/synth-dexed-waves.diff: 1 / the peak of the sine plus its
+# src/cores/dexed/synth_dexed, waves: 1 / the peak of the sine plus its
 # harmonics, for each amount 0..99 of the even, odd and rich blends), as C
 # rows to paste there. Run it after changing a blend's shape.
 #

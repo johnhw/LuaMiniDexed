@@ -8,7 +8,7 @@ What a core must do is not repeated here: [`src/cores/api.md`](../src/cores/api.
 ## In short
 
 - **One folder a synth,** in [`src/cores/`](../src/cores/), with everything of that synth: our code, the upstream's code, and our changes to it.
-- **Two ways in.** *Submodule and diff*, if the project is already a library: the SID, the sampler, the DX7. *Scavenge and wrap*, if the synth has to be cut out of an
+- **Two ways in.** *Submodule and diff*, if the project is already a library: the SID, the sampler. *Scavenge and wrap*, if the synth has to be cut out of an
   application: the part that makes the sound becomes a small library of its own, `engine/`, that knows nothing of MiniDexed.
 - **What keeps it tidy is tests,** not good intentions.
 
@@ -21,10 +21,14 @@ src/cores/
   square/                   our own code: nothing of others in it (pad/ too)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
 
-  sid/                      submodule and diff (sampler/ and dexed/ too)
+  sid/                      submodule and diff (sampler/ too)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
     upstream/               the submodule, pinned, never edited in place
     patches/                our diffs to it, resid-*.diff, and series, their order
+
+  dexed/                    a fork that is ours: Synth_Dexed, in the tree since its diffs touched most of it
+    README.md  core.mk  tonegenerator.h  tonegenerator.cpp  coreapi.*  fm_fast*  lua/
+    synth_dexed/            edited as any code of ours; its README says what differs from upstream's
 
   epiano/                   scavenge and wrap (planned)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
@@ -56,7 +60,7 @@ Ask in this order. The first that fits decides.
 | has the sound inside an application or a firmware: global state, its own voices, MIDI, effects, screens | scavenge and wrap |
 | takes a framework along (JUCE, a plugin SDK), and the sound cannot be had without it | neither, unless the sound comes loose |
 
-In doubt, sketch the diff. **If it would touch most functions of the files we use, it is no diff:** it breaks with every new upstream version, so we would have the work of a fork and none of its freedom.
+In doubt, sketch the diff. **If it would touch most functions of the files we use, it is no diff:** it breaks with every new upstream version, so we would have the work of a fork and none of its freedom. That is what became of Synth_Dexed: 26 diffs, 5,300 lines in 28 of 33 files, of which only two could be left out alone, and 25 stopped at upstream's next three commits. So its source is ours now.
 
 | | Submodule and diff | Scavenge and wrap |
 |---|---|---|

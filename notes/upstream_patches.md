@@ -1,7 +1,7 @@
 # Changes to upstream sources
 
-MiniDexed builds five projects it does not own: Circle (bare-metal Raspberry Pi
-support, through circle-stdlib), Synth_Dexed (the DX7 sound engine), LuaJIT, for the
+MiniDexed builds four projects it does not own: Circle (bare-metal Raspberry Pi
+support, through circle-stdlib), LuaJIT, for the
 synth core `sid` reSID (the C64's sound chip), and for `sampler` TinySoundFont. Their
 code is never edited in place. Each change is a diff in [`src/patches/`](../src/patches/), or for a synth core's submodule
 (`src/cores/NAME/upstream`) in that core's `patches/`, applied at build time to the submodule's checkout. The table below lists every diff
@@ -11,10 +11,11 @@ ones: what each changes, why it was needed, and what it was checked with.
 The submodules are pinned:
 
 - circle-stdlib: v17.2, with Circle at b42d060 ([`tools/submod.sh`](../tools/submod.sh));
-- Synth_Dexed: a02b5c0;
 - LuaJIT: b82d612 (2.1);
 - reSID: 03e31bc (0.16, of 2004), in its author's repository. Why not 1.0: [`engines.md`](engines.md);
 - TinySoundFont: a3621a1 (16 November 2026).
+
+(Synth_Dexed, the DX7's engine, was a fifth until 27 December 2026. It is ours now, in [`src/cores/dexed/synth_dexed`](../src/cores/dexed/synth_dexed/README.md), which says what differs from upstream's.)
 
 A diff is written against that tree. Moving a pin means checking that every diff still
 applies and still does what it says.
@@ -34,15 +35,6 @@ applies and still does what it says.
 | [`circle-dma-source-stride.diff`](../src/patches/circle-dma-source-stride.diff) | Circle | `SetupMemCopy2D` with a source stride, and the source's cache clean made optional | the HDMI console scrolls a narrow pane by a DMA move inside its pixels; it cleans the rows it drew itself, not the whole screen each copy |
 | [`circle-i2c-timeout.diff`](../src/patches/circle-i2c-timeout.diff) | Circle | a time limit on every I2C wait; after it, each transfer to that address on that bus fails at once for a second | a stuck bus hung the main loop until the hardware watchdog reset the Pi; one hold for all addresses failed the DAC's probe at boot after an LCD's |
 | [`circle-spi-rp1.diff`](../src/patches/circle-spi-rp1.diff) | Circle | a Pi 5's SPI: never more bytes under way than its receive FIFO has room for; the clock and the mode set while the controller is off, else they do not change; an ST7789 that misses a write is no assert | a write of over 64 bytes failed when another task ran in between, and halted the Pi; a transfer's own clock did nothing. Tried on a made-up controller only ([`tests/host/spi5`](../tests/host/spi5/)) |
-| [`synth-dexed-tuning.diff`](../src/cores/dexed/patches/synth-dexed-tuning.diff) | Synth_Dexed | a tuning table per instance | microtuning (Scala, MIDI Tuning Standard) |
-| [`synth-dexed-voices.diff`](../src/cores/dexed/patches/synth-dexed-voices.diff) | Synth_Dexed | a better choice of voice for a new note; a fixed steal | a new note cut off a release still sounding while a silent voice was free; the steal's clock wrapped every 72 minutes |
-| [`synth-dexed-notes.diff`](../src/cores/dexed/patches/synth-dexed-notes.diff) | Synth_Dexed | a gain and a pitch offset per note | per-note expression (MPE, poly aftertouch, drift) |
-| [`synth-dexed-curves.diff`](../src/cores/dexed/patches/synth-dexed-curves.diff) | Synth_Dexed | a response table per controller | response curves for the mod wheel, foot, breath and aftertouch |
-| [`synth-dexed-waves.diff`](../src/cores/dexed/patches/synth-dexed-waves.diff) | Synth_Dexed | an extension of each operator | operator waves and the TX81Z's operator features |
-| [`synth-dexed-phase.diff`](../src/cores/dexed/patches/synth-dexed-phase.diff) | Synth_Dexed | the phase a note's oscillators start at: random, or zero | a unison's sound changed after its voices were first used, and all notes off changed it back |
-| [`synth-dexed-compressor.diff`](../src/cores/dexed/patches/synth-dexed-compressor.diff) | Synth_Dexed | the compressor's DC blocker computed for any sample rate | its table had 96 kHz's a2 mistyped (a TG's compressor gave NaN) and nothing for rates it did not list |
-| [`synth-dexed-controls.diff`](../src/cores/dexed/patches/synth-dexed-controls.diff) | Synth_Dexed | the pitch bend's steps up to its range; portamento's fingered and full-time modes, and its switch | with a step set, the bend ignored its range (always an octave, in 12 / step pieces, the top one only at the wheel's very end); "fingered" turned portamento off (upstream #916, #917) |
-| [`synth-dexed-speed.diff`](../src/cores/dexed/patches/synth-dexed-speed.diff) | Synth_Dexed | the same output, bit for bit, about a third less time a note at 32 notes on a Pi 4 | the amplitude modulation's `expf` called for every operator of every note each block; the sine kernel waited on its own chains (notes/testing.md) |
 | [`stdlib-newlib-O2.diff`](../src/patches/stdlib-newlib-O2.diff) | circle-stdlib | newlib built with `-O2 -ffp-contract=off` | circle-stdlib's `configure` gave newlib no `-O`, so libc and libm were built unoptimised (`expf` about 150 cycles); no fused multiply-adds, so libm's results are the same bit for bit |
 | [`circle-clock-overflow.diff`](../src/patches/circle-clock-overflow.diff) | Circle | the microsecond clock from the counter without a 64-bit overflow | the clock jumped back to 0 after 95 hours at the Pi 4's 54 MHz |
 | [`circle-panic-reboot.diff`](../src/patches/circle-panic-reboot.diff) | Circle | a halt hook (`g_pHaltHook`), the last panic's text (`g_LastPanic`) and `CScheduler::Freeze` (no more task switches) | a halt restarts the Pi (the watchdog), and the boot record and the panic screen say why; the card's driver yields as it waits, so the main loop went on while the halt wrote the record |
@@ -88,23 +80,6 @@ applies and still does what it says.
 | [`hostap-wpa-tries.diff`](../src/patches/hostap-wpa-tries.diff) | hostap | the supplicant is started up to 5 times, a second apart | it sets the country as it starts: if the chip did not answer that one command, there was no Wi-Fi until a reboot |
 | [`circle-tcpip-why.diff`](../src/patches/circle-tcpip-why.diff) | Circle | the DHCP client counts what it sent, the offers and the refusals, and gives the server's address | the same: a router that gives no address looked like one out of reach |
 | [`circle-tcpip-withstand.diff`](../src/patches/circle-tcpip-withstand.diff) | Circle | a SYN that comes twice, a datagram no one listened for, a reader that stopped, and a move to another network while the lease is renewed (below) | a connection reset, a MIDI message not sent, 64 KB kept for good, no address for hours |
-| [`synth-dexed-fixes.diff`](../src/cores/dexed/patches/synth-dexed-fixes.diff) | Synth_Dexed | small fixes: mono mode set at the start; mono with more keys down than voices; a key transposed below 0 silent; operator frequencies whose shift was out of range; the LFO's state set at the start | mono at random; a new key that took no voice; a thump or a high note where a low note was asked; a sound that differed from boot to boot |
-| [`synth-dexed-keys.diff`](../src/cores/dexed/patches/synth-dexed-keys.diff) | Synth_Dexed | each note keeps the key it went down as | a transpose changed while a key was down left the note hanging |
-| [`synth-dexed-perf.diff`](../src/cores/dexed/patches/synth-dexed-perf.diff) | Synth_Dexed | the feedback operator done ahead; the notes summed as integers | speed, with the output the same bit for bit |
-| [`synth-dexed-dx7ii.diff`](../src/cores/dexed/patches/synth-dexed-dx7ii.diff) | Synth_Dexed | the DX7II's and TX802's voice features, in the operators' extension: key curves, the pitch EG's range and velocity, random pitch | features of the later DX7s, off (and costing nothing) in a DX7 voice ([`tests/host/dx7ii`](../tests/host/dx7ii/)) |
-| [`synth-dexed-gain.diff`](../src/cores/dexed/patches/synth-dexed-gain.diff) | Synth_Dexed | a gain for each operator of a TG, added to every note's level at each block (`setOpGain`) | an operator's level as a modulation target (`op1.gain` to `op6.gain`) |
-| [`synth-dexed-filters.diff`](../src/cores/dexed/patches/synth-dexed-filters.diff) | Synth_Dexed | the TG filter's nonlinear modes (`PluginFx::Mode`): an SVF and a single-saturator ladder, each in a loop of its own | more filter sounds; the classic filter as it was ([`tests/host/filters`](../tests/host/filters/)) |
-| [`synth-dexed-morph.diff`](../src/cores/dexed/patches/synth-dexed-morph.diff) | Synth_Dexed | a second table for a table wave (`setOpTable2`), the two mixed by its amount, the mix moving in a line across each block | morph waves ([`notes/waves.md`](waves.md#26-morph-waves-p1-the-mix-p2-the-tables-parameter) §2.6) |
-| [`synth-dexed-extalg.diff`](../src/cores/dexed/patches/synth-dexed-extalg.diff) | Synth_Dexed | extended algorithms (`FmCore::set_extended`): a program of steps with up to six sums, any order, and feedback loops through several operators | any shape of algorithm; a mark in the algorithm's flags picks it, so the others pay nothing ([`tests/host/extalg`](../tests/host/extalg/)) |
-| [`synth-dexed-serial.diff`](../src/cores/dexed/patches/synth-dexed-serial.diff) | Synth_Dexed | the count of changes to the operators' extensions bumped after the change is written (release), and read with acquire | a note that saw the count before the change kept the old settings until the next one |
-| [`synth-dexed-quick.diff`](../src/cores/dexed/patches/synth-dexed-quick.diff) | Synth_Dexed | the DX7's algorithms on the msfa engine handed to the quick path ([`fm_fast.h`](../src/cores/dexed/fm_fast.h)); a note's block and its start prepared with less work | the same output, bit for bit, in about a third less time a note, and half the time a key down, on a Pi 4 |
-| [`synth-dexed-overdrive.diff`](../src/cores/dexed/patches/synth-dexed-overdrive.diff) | Synth_Dexed | the TG's overdrive (`PluginFxDrive`), on its notes' sum, before the volume and the filter | a warm saturation, 0-60 dB; at 0 one test a chunk, and the output as it was ([`tests/host/overdrive`](../tests/host/overdrive/), `test overdrive`) |
-| [`synth-dexed-oversample.diff`](../src/cores/dexed/patches/synth-dexed-oversample.diff) | Synth_Dexed | the notes, the overdrive and the filter at 2 to 32 times the audio rate, and down to it again (`Dexed::getSamplesOver`, `PluginFxDown`); a feedback operator still hears itself a 1x sample late | less aliasing; at 1x one test a chunk, and the same samples: [`oversampling.md`](oversampling.md) |
-| [`synth-dexed-guards.diff`](../src/cores/dexed/patches/synth-dexed-guards.diff) | Synth_Dexed | the classic filter's cutoff held below Nyquist; `Dexed::clearSound` (the filters, drive and compressor from silence); a voice's edit during a refresh not missed; a key curve above note 127; a voice byte's address held below 156 (it could be 156, one past the voice: found by [`tools/lint.sh`](../tools/lint.sh)); the compressor on a block over 2048 samples | below a 38 kHz sample rate the filter blew up, and its NaN silenced every TG for good. The same samples otherwise ([`tests/host/tgsafe`](../tests/host/tgsafe/)) |
-| [`synth-dexed-pedals.diff`](../src/cores/dexed/patches/synth-dexed-pedals.diff) | Synth_Dexed | a panic and all notes off end every voice, also a key held under a mono note; a pedal let go leaves a note its key or another pedal holds; a voice load keeps the pedals | after a panic in mono the next note let go fell back to the old key and hung; sostenuto up cut notes under the fingers; a program change with the pedal down lost it ([`tests/host/tgqueue`](../tests/host/tgqueue/)) |
-| [`synth-dexed-sequence.diff`](../src/cores/dexed/patches/synth-dexed-sequence.diff) | Synth_Dexed | an operator's tables as a list of up to 8 (`setOpTables`, in place of `setOpTable2`), a longer morph's loop, which goes from pair to pair; the sines `build_table` sums worked out once | long morphs ([`notes/waves.md`](waves.md#27-long-morphs-up-to-8-tables-p1-the-place-among-them-p2-the-tables-parameter) §2.7); a morph of two plays as before |
-| [`synth-dexed-layers.diff`](../src/cores/dexed/patches/synth-dexed-layers.diff) | Synth_Dexed | a gain that a key goes down with (`keydown`'s third argument), which `setNoteGain` multiplies; in mono the gain goes from the key let go to the one that takes over in a line | soft layers ([`synth.md`](synth.md)); set after the key, the gain was heard to change, and mono jumped from one key's to the next |
-| [`synth-dexed-held.diff`](../src/cores/dexed/patches/synth-dexed-held.diff) | Synth_Dexed | a held note goes through an edit of its voice, a glide through a change of key, what ends every note at once does it without a click; the volume is there in 5 ms, and a panic starts the compressor afresh | [below](#synth-dexed-helddiff-held-notes-edits-and-ends) ([`tests/host/voiceedit`](../tests/host/voiceedit/), [`controls`](../tests/host/controls/), [`tgqueue`](../tests/host/tgqueue/)) |
 | [`resid-tables.diff`](../src/cores/sid/patches/resid-tables.diff) | reSID | the cutoff tables shared by all chips | 16 KB a chip, and the core `sid` has 512 |
 | [`resid-render.diff`](../src/cores/sid/patches/resid-render.diff) | reSID | float output at any rate: each wave's mean over the cycles between samples, a filter with no limit on its cutoff, filters started at rest | `SAMPLE_FAST` aliased at -20 dB and held the cutoff at 4 kHz; clocking every cycle costs eight times as much |
 | [`resid-notes.diff`](../src/cores/sid/patches/resid-notes.diff) | reSID | attacks that start at once, the envelopes read, notes above 4 kHz | the chip's attack may be 33 ms late |
@@ -123,7 +98,7 @@ applies and still does what it says.
   does it for [`tools/build.sh`](../tools/build.sh) and [`qemu/build.sh`](../qemu/build.sh) alike: a stamp records the set applied, and when a diff is added or
   changed, the tracked files are reset, all of them are applied again and Circle is
   rebuilt. **Local edits to Circle are lost then.**
-- **The synth cores** (Synth_Dexed, reSID, TinySoundFont), all in one way: a core's `core.mk` says `$(call upstream,NAME)`, and [`src/cores/apply-patches.sh`](../src/cores/apply-patches.sh)
+- **The synth cores** (reSID, TinySoundFont), all in one way: a core's `core.mk` says `$(call upstream,NAME)`, and [`src/cores/apply-patches.sh`](../src/cores/apply-patches.sh)
   puts the diffs of `src/cores/NAME/patches/` on `src/cores/NAME/upstream/` as make starts, before anything is compiled, if that core is built. The host tests (`need_upstream NAME`), the render tool and the
   patch editor's build use the same script, so all play the same engine.
   - **`patches/series` is the one list,** a diff's name in each line, in the order they go on. They stack: each is against the tree with the ones before it.
@@ -567,279 +542,6 @@ command of its own. 128x64 only, as they are made. `ssd1306.controller = "sh1106
 
 Checked on the host ([`tests/host/ssd1306`](../tests/host/ssd1306/)): a simulated SH1106, which stops at a command that it does not have, shows the same as a
 simulated SSD1306 after each of 3000 random writes, some lost on the way. **Not on a real one.**
-
-## Synth_Dexed
-
-Every Synth_Dexed change follows the same rule: **with the feature unused, the original
-code runs, sample for sample.**
-
-- A DX7 voice renders exactly as before.
-- The cost of an unused feature is a pointer test or a branch per block, not per sample.
-- Every addition is marked `// MiniDexed:` in the code.
-
-### `synth-dexed-tuning.diff`: a tuning table per instance
-
-**What:**
-
-- `Controllers::tuning` points to 128 logfreqs, one per MIDI note, or is NULL for equal
-  temperament (the original `midinote_to_logfreq`). `Dexed::setTuning` sets it, and new
-  notes use it.
-- Each note keeps its own logfreq (`note_logfreq_`).
-- Glissando snaps to the table's notes, as the operator plays them, not to equal
-  temperament's.
-
-**Why:** Synth_Dexed computed pitch from a fixed equal temperament. Microtuning (Scala
-`.scl` and `.kbm` files, MIDI Tuning Standard dumps and single-note changes, a tune
-offset in cents) needs any pitch per key. The table belongs to the caller
-(`CMiniDexed` keeps one per TG) and must stay valid while it is set.
-
-**Checked by:** `test tuning` (33 checks), and `test hunt`'s tuning section for damaged
-`.kbm` files.
-
-### `synth-dexed-voices.diff`: which voice a new note takes
-
-**What:** in polyphonic mode, a new note now takes, among the voices whose key is up
-(and not held by sostenuto):
-
-1. a voice that has never played;
-2. otherwise, a released one (not sustained or held);
-3. otherwise, any.
-
-Within each group it takes the quietest, judged by the loudest of its carriers as last
-computed (`Dx7Note`). The carriers are the operators that write to neither bus:
-`get_carrier_operators` took a modulator that adds to a bus for one too, in 15 of the 32
-algorithms, so a finished note with a modulator held up looked louder than one ringing
-(and went on being counted as playing). Ties go round robin from `currentNote`. When
-every key is down, the oldest note is stolen, as before.
-
-The steal itself is fixed. It recorded the key-press time on the wrong voice, and its
-clock was `millis()`, which wrapped every 72 minutes; it is now a key-press counter
-(`keyOrder`).
-
-**Why:** the original took the first voice from `currentNote` on whose key was up, even
-one still sounding its release while a silent voice was free, and cut that release
-short. When every voice was down, the steal judged age by `millis()`, so after 72
-minutes the oldest note could look the newest.
-
-**Checked by:** the QEMU suite's voice tests, and [`tests/host/extalg`](../tests/host/extalg/) (the carriers of
-the 32, and the voice taken). The Pi 4 load test (32 TGs × 24 notes) was
-unchanged: 1986 µs against 1962 µs.
-
-### `synth-dexed-notes.diff`: a gain and a pitch offset per note
-
-**What:** `setNoteGain` and `setNotePitch` give the voices playing a key their own gain
-and pitch offset. The pitch offset is a logfreq; 1 << 24 is an octave. Both stay until
-the voice takes a new note.
-
-- The gain ramps over a 64-frame block, so a change does not click.
-- At a gain of 1 the original mix loop runs.
-- The pitch offset is added to the pitch modulation.
-
-**Why:** per-note expression, which the DX7 model has no place for:
-
-- MPE (each channel's bend and pressure on its own notes);
-- poly aftertouch swelling its own note (`expression.poly_pressure`);
-- scripted per-note bends and "analogue" drift.
-
-Lua reaches these through `md_tg_note_gain` and `md_tg_note_pitch`, which honour the TG's note
-limits and shift.
-
-**Checked by:** `test expression`. On the Pi 4 the load changed by at most 1–2%, within
-the noise.
-
-### `synth-dexed-curves.diff`: a response table per controller
-
-**What:** `setControllerCurve` gives the mod wheel, foot, breath or aftertouch a
-128-entry table. The table is applied to the controller's value before its range and
-mode, at controller refresh only, so it costs nothing per sample. NULL means the value
-is used as it comes. The caller keeps the table.
-
-**Why:** response curves per TG (soft, hard, S-curve, power, or the user's own points),
-so a controller can be made to suit a player or a pedal. Velocity curves need no patch:
-Lua applies them as each note starts.
-
-**Checked by:** `test response`, and the menu walk, which covers the Response submenu.
-
-### `synth-dexed-waves.diff`: the operator extension
-
-**What:** the largest change. Each operator gains an extension beyond the DX7 voice
-(`setOpExt`, `getOpExt`, `resetOpExt`; tables with `setOpTable`, modulation with
-`setOpAmountOffset`). It covers:
-
-- its **wave**: the TX81Z's W1–W8 in every engine (msfa, mki, opl). On msfa there are
-  also the harmonic blends (even, odd, rich), harmonic tables (series, resonance, or a
-  script's own) and band noise.
-- the **TX81Z's frequency system**: its ratio table, FINE and the fixed-frequency
-  ranges.
-- **EG shift**: an operator's envelope kept within its top 48, 24 or 12 dB.
-
-The render loop picks each operator's kernel once per block, so an operator on the
-sine runs the original kernel.
-
-**Why:** new timbres from the same FM engine, at little cost. [`notes/waves.md`](waves.md) is the
-full design; the code cites its section numbers.
-
-The extension is kept beside the voice, not in it. DX7 voices, banks and SysEx are
-unchanged, and a voice using none of the extension renders exactly as the DX7 engine
-does, sample for sample.
-
-**History:** this was seven stacked diffs (ops, waves, tx81z, blends, tables, logwaves,
-noise). A fix to an early one meant regenerating every later one. They were merged into
-one diff made from the same trees, and the test hashes were unchanged by the merge.
-
-**Checked by:**
-
-- the in-kernel wave tests (`test waves`, `test wavetables`, `test opext`, `test
-  opstore`);
-- the host tests `waves`, `tx81z` and `logwaves` in [`tests/host/`](../tests/host/), which need the
-  Synth_Dexed submodule.
-
-### `synth-dexed-phase.diff`: where a note's oscillators start
-
-**What:** `setPhaseMode` sets, per instance (a TG), the phase each new note's
-oscillators start at:
-
-- `PhaseRandom` (the default): a random phase, unless the voice has oscillator key
-  sync on (then zero, as before). Only the operators already silent are moved; one
-  still sounding (a voice stolen in its release) keeps its phase, since a jump would
-  click. (Silent in the engine's own scale: `FmCore::op_silent`, since extalg; before,
-  mki and opl clicked.) The generator is the instance's own (xorshift32, `seedPhase`): CSynthEngine
-  and the render tool give each TG a different seed, so a render is repeatable.
-- `PhaseSync`: zero, as with key sync, whatever the voice has.
-
-`oscSync` (key sync, `PhaseSync`, and a panic) now also clears the feedback's last two
-samples, which otherwise carried the voice's last note into the new one, so a note in
-sync starts exactly the same each time.
-
-**Why:** with key sync off, a voice that had never played started at phase zero, and a
-reused one wherever its oscillators had stopped. A unison (several TGs, one voice,
-detuned) started every TG at zero, all in phase, until each TG had used all its voices
-once (20-30 notes); then its sound changed suddenly to a chorus, and all notes off (a
-panic: every voice back to zero) changed it back. A real DX7's oscillators run freely,
-so the random start is the faithful one; `PhaseSync` is for a unison meant to start in
-phase. The TG setting is `phase` ("random" or "sync"). In sync, TGs playing one note
-must also start it in the same chunk: `CSynthEngine::KeysTogether` (`md_tg_keys`) gives
-a note's keys for all its TGs one start frame, under a lock that `BeginChunk` takes.
-
-**Checked by:** the host test [`tests/host/phase/`](../tests/host/phase/) (two TGs with different histories:
-alike in sync to 4e-9, the DC blocker's remainder; 0.3 apart at random; without the
-feedback cleared, 3e-5 apart; on each engine, a voice restruck in its release with no
-step at the join), and `test phase` in QEMU (the setting; four TGs take each
-key at the same frame).
-
-### `synth-dexed-compressor.diff`: the compressor's DC blocker at any rate
-
-**What:** `Compressor::setHPFilterCoeff` computes its 20 Hz high pass (a second-order
-Butterworth, as Matlab's `butter(2, 20/(fs/2), 'high')`, by the RBJ cookbook's formula)
-for the rate it is given, in place of a table of rates.
-
-**Why:** the table's 96000 entry had a2 written `9.981505111919150e-0` (9.98, for
-0.998): the filter was unstable, and a TG with its compressor on (the default) gave
-NaN at `sound.sample_rate = 96000`. A rate not in the table (32000, say) left the filter
-out, with a message on the console. The master compressor
-([`src/audio/effect_compressor.cpp`](../src/audio/effect_compressor.cpp)) has the same filter.
-
-**Checked:** [`tests/host/compressor`](../tests/host/compressor/): a TG's compressor at 96000 and 32000 Hz blocks DC and
-stays finite (without the diff: NaN, and DC through); and the master compressor compresses as
-a TG's does with the same settings, within 0.01 dB. At 44100 and 48000 the formula gives the
-table's coefficients to double precision (checked once, by hand), so the usual rates sound as
-before.
-
-### `synth-dexed-controls.diff`: the pitch bend's steps and portamento's modes
-
-**What:** with a pitch bend step (1-12), `Dx7Note::compute` bends in steps of exactly
-that many semitones, up to the bend range. The wheel's travel each way is cut into
-equal parts, one per step and one for none, so a wheel that sends only 7 bits (8064 at
-most) reaches the top step. Portamento has a mode, `portamento_full_time` (fingered:
-in mono, a glide only from a key still held; full time: always; in poly, always), and
-a switch, `portamento_switch` (`setPortamentoSwitch`: CC 65); it glides when its time
-is above 0 and the switch is on. `setPortamentoMode` sets the mode only.
-
-**Why:** upstream MiniDexed #917 and #916, reported against a TX816. The stepped bend
-was `pb * (12 / step) / 8191` steps of `8191 / (12 / step)`: the range was ignored (an
-octave whatever it said), steps that do not divide 12 came out wrong (step 7 gave 12
-semitones), each step was 0.1% short of a semitone, and the top step came only at
-16383 exactly, so a 7-bit wheel stopped at the 11th semitone. `setPortamentoMode`
-turned portamento off for fingered (0) and on for full time, and setting the time
-turned it on again: there was no fingered mode, and which won depended on the order.
-CC 65, the portamento switch in MIDI, was mapped to the mode.
-
-**Checked by:** the host test [`tests/host/controls/`](../tests/host/controls/) (the bend's pitch measured for
-ranges and steps, a 7-bit wheel's ends, the dead zone; glides measured 10-30 ms into a
-note for each mode, legato and not, mono and poly, time 0 and the switch off). Not
-checked against a TX816: the zones a real one gives each step are not known here.
-
-### `synth-dexed-speed.diff`: the same output, faster
-
-**What:** nothing the sound shows; the output is the same bit for bit.
-
-- The amplitude modulation's `expf` values are remembered, a slot each by a hash (a
-  chunk's few all fit): every note of a block asks for the same ones.
-- The sine kernel runs a block at a time in four chains, without the input or bus it does
-  not have. The envelopes' and the frequency table's lookups are inline.
-- A note's state that is read every block is kept together, on whole cache lines, its
-  envelopes' rates, noise and wave tables apart; a note's two blocks of a chunk run one
-  after the other, and the notes a group on are fetched ahead into the L2 cache. With many
-  TGs the state comes from memory.
-- The operators' waves and amounts are set again only after a change to them (a count of
-  the changes: [`synth-dexed-serial.diff`](../src/cores/dexed/patches/synth-dexed-serial.diff) orders it).
-- The compressor's `expf` and `frexpf` are inline, four at a time where they can be, with
-  newlib's operations; its block arrays are out of each other's cache sets; and four TGs'
-  compressors run at once (`Compressor::doCompression4`, left to it by `getSamples`), the
-  `exp` that is 1 (below 2^-26) not computed.
-
-### `synth-dexed-quick.diff`: the DX7's algorithms, the quick way
-
-**What:** nothing the sound shows; the output is the same bit for bit.
-
-- `Dexed::getSamples` sorts the live notes: those with every operator on the sine and one
-  of the DX7's 32 algorithms go to the quick path (`Dexed::playQuick`), the others play as
-  before. The quick path itself is not in the diff: it is [`fm_fast.h`](../src/cores/dexed/fm_fast.h),
-  [`fm_fast.cpp`](../src/cores/dexed/fm_fast.cpp) and [`fm_fast_loops.py`](../src/cores/dexed/fm_fast_loops.py), which writes the assembly at build time.
-  `fm_core.h` includes it where a build has it: the 64-bit kernels, not the 32-bit ones,
-  the host tests or the patch editor, which play every note as before.
-- What a block's modulation is for every note of a TG (the LFO's, the bend, the amplitude
-  modulation's exponentials) is worked out once a block (`BlockMod`), and a note's
-  frequencies only when its pitch changes.
-- What a note reads every block is 348 bytes, not 508: six cache lines, not eight. An
-  envelope's settings are passed to it, not pointed at.
-- A key down works out the detune once a note, not once an operator, takes each fine
-  tuning from a table, and seeds the noise only if a wave needs it.
-- The TG's DC filter holds its state in registers through a chunk.
-
-**Checked by:** `test quicknotes` (random voices, notes and changes, played the quick way
-and the old way, sample for sample: in QEMU and on a Pi), [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua)'s
-hashes, and 313 random cases against the engine before it (`~/build/opt/run.sh`).
-
-### `synth-dexed-held.diff`: held notes, edits and ends
-
-- **A voice edited under a note.** `Env::update` threw every held envelope to its sustain ("for now we simply reset
-  ourselves at level 3"), at any byte written, a letter of the name too: attacks and decays were cut short, and notes
-  whose level 3 is 0 died. One edit by hand is one glitch; a route of the matrix that moves a voice parameter writes one
-  every 5 ms. Now an envelope goes on in its stage, towards that stage's new level, and a rest between two stages goes
-  on from where it was. An edit that changes nothing for a note leaves its samples as they were, bit for bit.
-- **An operator's output level acts at once** on a held note (the user's decision, 26 December 2026): the envelope's
-  level moves by as much as the output level does, in whatever stage. It used to go there at rate 3, which may be
-  seconds; without the move, a level edited in a decay was not heard at all, and a route on a level ended a rest. The
-  gains go there in a line over a block. An operator at the envelope's floor in a stage before its sustain comes up at that
-  stage's rate. A note already let go keeps its release.
-- **Glides.** `ProcessorVoice::porta` was read by an edit and never written: whatever the heap held was the glide's rate.
-  In mono the pitch reached was not handed on: a key let go jumped back to the one still held, and a key struck in a
-  glide first jumped to the last key's own pitch. An operator's frequency edited moves the glide with it, so that the
-  edit is heard at once with portamento on.
-- **Ends.** A panic, all notes off, mono on or off and a voice load stopped the notes from one sample to the next, a click
-  as loud as the sound was. Their sum now goes from where it was to 0 over a block (1.3 ms at 48 kHz; `smoothCut`): the last
-  sample kept, as the voice may be another by then. A block with nothing cut is as it was.
-- **The volume** went to a new one by a 254th at each zero crossing of the sound: a pedal or a fade lagged by up to 5 s on
-  a bass (key 28), and while the TG was silent it stood still, so that the first notes of a performance had the one before's.
-  It goes in a line now, 5 ms from nothing to full at any rate. Only the samples while a volume moves differ.
-- **The compressor.** A panic (each performance load has one) resets it: the last performance's gain reduction held the next
-  notes down, by 20 dB at the worst. It is done a chunk later, once the notes' end is through it, and not under a note struck
-  since. And it starts from silence: `resetStates` took full scale for the level before, so a new TG's first 0.4 s was 6 dB down.
-- **Hold (CC 69)** let its notes go at the next key though sustain or sostenuto held them too.
-
-New state is at the end of `Dexed`. The quick path and the plain one still give the same samples: 200 random runs with edits
-in them on a PC, with C++ in place of the NEON loops.
 
 ## reSID
 

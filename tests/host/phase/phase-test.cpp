@@ -1,5 +1,5 @@
 // Host test of the phase a note's oscillators start at (Synth_Dexed with
-// MiniDexed's patches: synth-dexed-phase.diff, Dexed::setPhaseMode). Two
+// MiniDexed's patches: synth_dexed's phase, Dexed::setPhaseMode). Two
 // TGs (Dexed instances) with their own random generators (seedPhase), the
 // same voice (every operator sounding, OP6 with feedback, oscillator key
 // sync off), each with its own history of notes before the one compared:

@@ -69,7 +69,7 @@ static inline float RoundedProduct (float fA, float fB)
 	return f;
 }
 
-// (the sum's order is the one of Synth_Dexed's four compressors at once, synth-dexed-speed.diff: a TG's
+// (the sum's order is the one of Synth_Dexed's four compressors at once, synth_dexed's speed: a TG's
 // chunk may go either way)
 static inline void Biquad (float *pOut, const float *pIn, const float *pCoeffs, float *pState, unsigned n)
 {

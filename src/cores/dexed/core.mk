@@ -2,8 +2,7 @@
 # The core dexed: the DX7's engine, Synth_Dexed (included by ../../Makefile)
 #
 
-$(call upstream,dexed)
-SYNTH_DEXED_DIR = cores/dexed/upstream/src
+SYNTH_DEXED_DIR = cores/dexed/synth_dexed
 
 OBJS += cores/dexed/tonegenerator.o cores/dexed/coreapi.o cores/dexed/coretest.o
 OBJS += \

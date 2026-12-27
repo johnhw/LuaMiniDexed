@@ -9,8 +9,7 @@
 #
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
-need_dexed
 
 "$LUAJIT" "$HERE/extalg-gen.lua" "$SRC" "$REPO/tests/lua" > "$OUT/programs"
-g++ "${HostFlags[@]}" -o "$OUT/extalg-test" "$HERE/extalg-test.cpp" "$DEXED"/src/*.cpp -pthread
+g++ "${HostFlags[@]}" -o "$OUT/extalg-test" "$HERE/extalg-test.cpp" "$DEXED"/*.cpp -pthread
 "$OUT/extalg-test" < "$OUT/programs"

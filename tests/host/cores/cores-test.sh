@@ -59,7 +59,7 @@ grep -nE "op%d|in_operator|[\"']OP[%\"']|\{op\}" lua/*.lua lua/menu/*.lua | grep
 grep -nE '\b(Dexed::|FmCore|FmOpKernel|Dx7Note|synth_dexed\.h|dexed\.h|fm_[a-z_]+\.h)' $HOST_CPP && bad "the host names Synth_Dexed's"
 
 # Where things are (notes/synthcores.md): a core's submodule is its upstream/, our diffs to it its patches/, and
-# scavenged code its engine/; what is not a core's is none of these
+# scavenged code its engine/ (the DX7's engine, ours since, is synth_dexed/); what is not a core's is none of these
 layout() {	# (in src/ of a tree)
 	local c d p
 	while read -r p; do
@@ -73,7 +73,7 @@ layout() {	# (in src/ of a tree)
 	done
 	for c in $(git ls-files -s cores | cut -f2 | cut -d/ -f2-3 | grep / | cut -d/ -f1 | sort -u); do
 		for d in $(git ls-files -s "cores/$c" | cut -f2 | cut -d/ -f3- | sed 's|/.*|/|' | sort -u); do
-			case $d in lua/|patches/|engine/|upstream) ;; */) bad "src/cores/$c/$d: not a folder that a core has" ;; esac
+			case $d in lua/|patches/|engine/|upstream) ;; synth_dexed/) [ "$c" = dexed ] || bad "src/cores/$c/$d: the DX7's" ;; */) bad "src/cores/$c/$d: not a folder that a core has" ;; esac
 		done
 		d=" $(git ls-files -s "cores/$c" | cut -f2 | cut -d/ -f3 | sort -u | tr '\n' ' ')"
 		[[ $d == *" upstream "* && $d == *" engine "* ]] && bad "src/cores/$c has an upstream/ and an engine/"

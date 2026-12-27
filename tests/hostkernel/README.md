@@ -21,7 +21,7 @@ toolchain and no QEMU. Each run has a folder and a card of its own in `out/runs/
 | [`stubs.lua`](stubs.lua) | writes a function that returns 0 for each driver's that is still missing. `STUBS=1` in the environment says which are called |
 | [`run.sh`](run.sh) | `qemu/run.sh`'s options, for `tests/run-qemu.sh` |
 | [`valgrind.supp`](valgrind.supp) | what valgrind says that is harmless |
-| `inc/` | two headers in place of Circle's: C's string functions, and no barriers |
+| [`util.h`](inc/circle/util.h), [`synchronize.h`](inc/circle/synchronize.h) (in `inc/circle/`) | in place of Circle's: C's string functions, and no barriers |
 
 **Its clock is its own.** Time goes on when the code reads the clock, waits, or ends a pass of the main loop; audio is rendered when it is due.
 So a run is the same each time, a wait costs next to nothing, and a busy computer fails no test. A loop that never reads the clock never ends: the

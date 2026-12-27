@@ -14,9 +14,9 @@
 // threads each count as a change (Dexed::opExtChanged: one that did not left
 // the notes on the old settings).
 
-// And the pedals and what ends notes (synth-dexed-pedals.diff): no key, pedal
+// And the pedals and what ends notes (synth_dexed's pedals): no key, pedal
 // or note is left held by them, and none is cut while something
-// holds it. What ends every note at once does it without a click (synth-dexed-held.diff).
+// holds it. What ends every note at once does it without a click (synth_dexed's held).
 
 #include "tonegenerator.h"
 

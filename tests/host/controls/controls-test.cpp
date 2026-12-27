@@ -1,5 +1,5 @@
 // Host test of the pitch bend's steps and portamento's modes (Synth_Dexed
-// with MiniDexed's patches: synth-dexed-controls.diff). INIT VOICE (one
+// with MiniDexed's patches: synth_dexed's controls). INIT VOICE (one
 // sine carrier), its pitch measured from the zero crossings:
 //
 //   bend steps   with a step, the bend goes in steps of that many
@@ -11,7 +11,7 @@
 //                full time: always; poly: always; the switch (CC 65) off:
 //                none; the mode no longer turns it off (it did: the time
 //                was kept, but no glide)
-//   in mono      (synth-dexed-held.diff) a glide starts from the pitch heard:
+//   in mono      (synth_dexed's held) a glide starts from the pitch heard:
 //                back to a key still held when the one above it is let go
 //                (it jumped), and on from where a glide was cut short (it
 //                started from that key's own pitch)

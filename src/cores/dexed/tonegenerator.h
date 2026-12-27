@@ -399,7 +399,7 @@ private:
 	void ApplyController (unsigned nParam, int nValue, const float *pApplied);
 
 	// A live voice, for GetVoiceInfo and GetNotes (under m_SpinLock),
-	// found by its key (ProcessorVoice::key, synth-dexed-keys.diff: as it
+	// found by its key (ProcessorVoice::key, synth_dexed's keys: as it
 	// went down, before the transpose): held by sustain, sostenuto or
 	// hold; its level (log2, 0 silent); and as Dexed::getNumNotesPlaying,
 	// sounding unless every carrier is at the end of its release and below

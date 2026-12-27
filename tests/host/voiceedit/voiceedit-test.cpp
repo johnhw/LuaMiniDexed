@@ -1,5 +1,5 @@
 // Host test of a voice edited while its notes sound, by hand or by a route of
-// the matrix (Synth_Dexed with MiniDexed's patches: synth-dexed-held.diff).
+// the matrix (Synth_Dexed with MiniDexed's patches: synth_dexed's held).
 // One sine carrier with an envelope of each kind, two copies side by side:
 //
 //   an edit that changes nothing for the note (a letter of the name, another

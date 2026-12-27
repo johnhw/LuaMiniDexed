@@ -1,22 +1,14 @@
 #!/bin/bash
 #
 # Host tests of the master compressor (src/audio/effect_compressor.cpp):
-# its levels, timing, linked channels, DC blocker and cost; and, with the
-# Synth_Dexed submodule checked out (MiniDexed's patches applied, as the
-# build applies them), that it compresses as each TG's compressor does
+# its levels, timing, linked channels, DC blocker and cost; and that it compresses as each TG's compressor does
 # with the same settings. Needs g++.
 #
 # Usage: tests/host/compressor/compressor-test.sh
 #
 . "$(dirname "$0")/../lib.sh"
 
-FLAGS=()
-if [ -f "$DEXED/src/compressor.h" ]; then
-	need_dexed
-	FLAGS=(-DWITH_DEXED -D__circle__ -DRASPPI=4 -I"$SRC/audio/dsp/compat" -I"$DEXED/src")
-else
-	echo "(the Synth_Dexed submodule is not checked out: no comparison with the TGs' compressor)"
-fi
+FLAGS=(-DWITH_DEXED -D__circle__ -DRASPPI=4 -I"$SRC/audio/dsp/compat" -I"$DEXED")
 
 # (the render tool's host headers stand in for Circle's)
 g++ -O2 -std=c++14 -Wall -Wno-unused-function -I"$REPO/tools/render/hostinc" -I"$SRC/audio" -I"$SRC/support" "${FLAGS[@]}" \

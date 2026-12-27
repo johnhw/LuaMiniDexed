@@ -262,7 +262,7 @@ int main (void)
 	}
 
 	// the TGs' DC blocker at a rate its table had wrong (96000) and one it
-	// did not have (32000): stable, and blocking (synth-dexed-compressor.diff)
+	// did not have (32000): stable, and blocking (synth_dexed's compressor)
 	for (float fRate : { 96000.0f, 32000.0f })
 	{
 		Compressor d (fRate);

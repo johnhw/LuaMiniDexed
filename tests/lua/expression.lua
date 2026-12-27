@@ -1,5 +1,5 @@
 -- Test of per-note expression (lua/expression.lua, md_tg_note_gain,
--- md_tg_note_pitch; Synth_Dexed cores/dexed/patches/synth-dexed-notes.diff). Run with the
+-- md_tg_note_pitch; Synth_Dexed cores/dexed/synth_dexed, notes). Run with the
 -- console command "test expression".
 --
 -- A note on TG 1: its own gain halves the TG's output (md_tg_peak) and
