@@ -67,10 +67,10 @@ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, 
     int32_t outbus = flags & 3;
     int32_t *outptr = (outbus == 0) ? output : buf_[outbus - 1].get();
     int32_t gain1 = param.gain_out;
-    int32_t gain2 = Exp2::lookup(param.level_in - (14 * (1 << 24)));
+    int32_t gain2 = this->gain2(params, op);
     param.gain_out = gain2;
 
-    if (gain1 >= kLevelThresh || gain2 >= kLevelThresh) {
+    if (run != NULL ? run->sounding >> op & 1 : gain1 >= kLevelThresh || gain2 >= kLevelThresh) {
       if (!has_contents[outbus]) {
         add = false;
       }
@@ -84,16 +84,16 @@ void EngineMsfa::render(int32_t *output, FmOpParams *params, int32_t algorithm, 
           // cout << op << " fb " << inbus << outbus << add << endl;
           FmOpKernel::compute_fb_wave(param.wave, param.amount, op_table(op, param.wave), outptr, param.phase, param.freq,
                                       gain1, gain2,
-                                      fb_buf, feedback_shift, add, &op_noise[op], param.width);
+                                      fb_buf, feedback_shift, add, &op_noise[op], param.width, over);
         } else {
           // cout << op << " pure " << inbus << outbus << add << endl;
           FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, NULL, param.phase, param.freq,
-                                   gain1, gain2, add, &op_noise[op], param.width);
+                                   gain1, gain2, add, &op_noise[op], param.width, over);
         }
       } else {
         // cout << op << " normal " << inbus << outbus << " " << param.freq << add << endl;
         FmOpKernel::compute_wave(param.wave, param.amount, op_table(op, param.wave), outptr, buf_[inbus - 1].get(),
-                                 param.phase, param.freq, gain1, gain2, add, &op_noise[op], param.width);
+                                 param.phase, param.freq, gain1, gain2, add, &op_noise[op], param.width, over);
       }
       has_contents[outbus] = true;
     } else if (!add) {

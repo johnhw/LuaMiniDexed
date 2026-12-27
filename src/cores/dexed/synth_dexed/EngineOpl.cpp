@@ -170,34 +170,42 @@ static void opl_wave_kernel(int32_t *output, const int32_t *input, int32_t phase
     }
 }
 
-template <int W>
-static void opl_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
-                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder) {
+template <class Last, int W>
+static void opl_fb_block(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                         int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
     int32_t gain = gain1;
     int32_t phase = phase0;
-    int32_t y0 = fb_buf[0];
-    int32_t y = fb_buf[1];
+    Last last(fb_buf, over);
     for (uint8_t i = 0; i < _N_; i++) {
         gain += dgain;
-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-        y0 = y;
-        y = oplWave<W>((phase + scaled_fb) >> 14, gain) << 14;
+        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+        int32_t y = oplWave<W>((phase + scaled_fb) >> 14, gain) << 14;
+        last.next(i, y);
         output[i] = y + adder[i];
         phase += freq;
     }
-    fb_buf[0] = y0;
-    fb_buf[1] = y;
+    last.done();
+}
+
+// (over: FmLast)
+template <int W>
+static void opl_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
+    if (over == 1)
+        opl_fb_block<FmLast, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
+    else
+        opl_fb_block<FmLastOver, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
 }
 
 typedef void (*OplKernel)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, const int32_t *);
-typedef void (*OplKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *);
+typedef void (*OplKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *, int);
 static const OplKernel oplKernels[FmOpKernel::MaxWave + 1] = {
     0, opl_wave_kernel<1>, opl_wave_kernel<2>, opl_wave_kernel<3>,
     opl_wave_kernel<4>, opl_wave_kernel<5>, opl_wave_kernel<6>, opl_wave_kernel<7>
 };
 static const OplKernelFb oplKernelsFb[FmOpKernel::MaxWave + 1] = {
-    0, opl_wave_kernel_fb<1>, opl_wave_kernel_fb<2>, opl_wave_kernel_fb<3>,
+    opl_wave_kernel_fb<0>, opl_wave_kernel_fb<1>, opl_wave_kernel_fb<2>, opl_wave_kernel_fb<3>,
     opl_wave_kernel_fb<4>, opl_wave_kernel_fb<5>, opl_wave_kernel_fb<6>, opl_wave_kernel_fb<7>
 };
 
@@ -216,12 +224,7 @@ void EngineOpl::compute_wave(uint8_t w, int32_t *output, const int32_t *input, i
 
 void EngineOpl::compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
                                 int32_t *fb_buf, int32_t fb_shift, bool add) {
-    w = oplWaveOf(w);
-    if (w == 0) {
-        compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
-        return;
-    }
-    oplKernelsFb[w](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros);
+    oplKernelsFb[oplWaveOf(w)](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
 }
 
 void EngineOpl::compute(int32_t *output, const int32_t *input, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, bool add) {
@@ -255,24 +258,7 @@ void EngineOpl::compute_pure(int32_t *output, int32_t phase0, int32_t freq, int3
 void EngineOpl::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
                                     int32_t gain1, int32_t gain2,
                               int32_t *fb_buf, int32_t fb_shift, bool add) {
-    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
-    int32_t gain = gain1;
-    int32_t phase = phase0;
-    const int32_t *adder = add ? output : zeros;
-    int32_t y0 = fb_buf[0];
-    int32_t y = fb_buf[1];
-    
-    for (uint8_t i = 0; i < _N_; i++) {
-        gain += dgain;
-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-        y0 = y;
-        y = oplSin((phase+scaled_fb) >> 14, gain) << 14;
-        output[i] = y + adder[i];
-        phase += freq;
-    }
-    
-    fb_buf[0] = y0;
-    fb_buf[1] = y;
+    oplKernelsFb[0](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
 }
 
 

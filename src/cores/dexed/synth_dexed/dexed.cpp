@@ -24,6 +24,7 @@
 */
 #include <arm_math.h>
 #include <limits.h>
+#include <string.h>
 #include <cstdlib>
 #include <stdint.h>
 #include <unistd.h>
@@ -40,7 +41,7 @@
 #include "compressor.h"
 
 
-Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
+Dexed::Dexed(uint8_t maxnotes, uint32_t rate, int n_over)
  : voices{nullptr},
    samplerate{float32_t(rate)},
    max_notes{maxnotes},
@@ -58,9 +59,11 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   PitchEnv::init(samplerate);
   Env::init_sr(samplerate);
   Porta::init_sr(samplerate);
-  fx.init(samplerate);
-  fx_nl.init(samplerate);
-  fx_drive.init(samplerate);
+  for (over = 1, lg_over = 0; over < n_over && over < MaxOver; over *= 2)
+    lg_over++;
+  fx.init(samplerate * over);
+  fx_nl.init(samplerate * over);
+  fx_drive.init(samplerate * over);
 
   currentNote = 0;
   resetControllers();
@@ -87,6 +90,11 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
     // block reads each live note's state, from memory with many TGs)
     notes_mem = new uint8_t[NoteStride * max_notes + 63];
     loop_work = new LoopWork;
+    if (over > 1)
+    {
+      fb_over = new int32_t[max_notes * Dx7Note::OverState(over)];
+      memset(fb_over, 0, max_notes * Dx7Note::OverState(over) * sizeof(int32_t));
+    }
     uint8_t *at = (uint8_t *) (((uintptr_t) notes_mem + 63) & ~(uintptr_t) 63);
     for (uint8_t i = 0; i < max_notes; i++)
     {
@@ -94,6 +102,8 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
       voices[i].dx7_note->setOpExt(op_ext, op_amount_offset, op_table, &op_ext_serial);
       voices[i].dx7_note->setOpGain(op_gain);
       voices[i].dx7_note->setOpTable2(op_table2);
+      if (over > 1)
+        voices[i].dx7_note->setOver(fb_over + i * Dx7Note::OverState(over), over);
       voices[i].keydown = false;
       voices[i].sustained = false;
       voices[i].sostenuted = false;
@@ -121,6 +131,7 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   engineMsfa = new EngineMsfa;
   engineMkI = new EngineMkI;
   engineOpl = new EngineOpl;
+  engineMsfa->over = engineMkI->over = engineOpl->over = over;
   setEngineType(MKI);
 #ifndef TEENSYDUINO
   compressor = new Compressor(samplerate);
@@ -135,6 +146,7 @@ Dexed::~Dexed()
   for (uint8_t note = 0; note < max_notes; note++)
     voices[note].dx7_note->~Dx7Note();
   delete[] notes_mem;
+  delete[] fb_over;
   delete loop_work;
   delete[] voices;
   delete engineMsfa;
@@ -270,6 +282,70 @@ void Dexed::playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, co
   }
 }
 
+// MiniDexed: the same oversampled, one block: each four notes planned once
+// for it, then played in Runs runs
+template <int Over>
+void Dexed::playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note,
+                          int32_t *sum, float *out)
+{
+  typedef FastUnitOver<Over> Unit;
+  AlignedBuf<int32_t, Unit::Run * 3> bus;
+  Unit units[2], *now = NULL, *next = &units[0];
+  FastRuns runs[FastUnit::Notes];
+  const uint8_t *now_notes = NULL;
+  int now_run = 0;
+  for (int at = 0, run = 0; ; )
+  {
+    const int n = count - at < FastUnit::Notes ? count - at : FastUnit::Notes;
+    const bool more = n > 0;
+    if (more)
+    {
+      next->clear();
+      shapes.unit++;
+      for (int k = 0; k < n; k++)
+      {
+        if (run == 0)
+        {
+          if (at + FastUnit::Notes + k < count)  // (as playQuick)
+          {
+            const char *q = (const char *) voices[notes[at + FastUnit::Notes + k]].dx7_note;
+            for (size_t o = 0; o < Dx7Note::HotBytes; o += 64)
+              __builtin_prefetch(q + o, 0, 2);
+          }
+          voices[notes[at + k]].dx7_note->planRuns(mod, &controllers, runs[k], lg_over);
+        }
+        voices[notes[at + k]].dx7_note->planRun(*next, runs[k], shapes, !by_note, lg_over);
+      }
+      next->start();
+    }
+    if (now != NULL)
+    {
+      Unit *ahead = more ? next : NULL;
+      if (!by_note)
+        now->play(0, now->notes, sum + now_run * Unit::Run, ahead, bus.get());
+      else
+        for (int k = 0; k < now->notes; k++)
+        {
+          now->play(k, k + 1, NULL, ahead, bus.get());
+          ProcessorVoice &voice = voices[now_notes[k]];
+          addRun(voice, now->heard(k, bus.get()), now_run * Unit::Run, Unit::Run, sum, out);
+        }
+    }
+    if (!more)
+      return;
+    next->finish();
+    now = next;
+    next = &units[now == &units[0]];
+    now_run = run;
+    now_notes = notes + at;
+    if (++run == Unit::Runs)
+    {
+      run = 0;
+      at += n;
+    }
+  }
+}
+
 // MiniDexed: a note's block (NULL: silent) added to out at its gain, from
 // where the last block ended (>> 13: as signed_saturate_rshift(x >> 4, 24,
 // 9), which has nothing to limit in 32 bits)
@@ -292,17 +368,49 @@ void Dexed::addNote(ProcessorVoice &voice, const int32_t *in, float *out)
 }
 #endif
 
+// MiniDexed: what a TG's notes go through, together: the overdrive, the
+// volume and the filter
+inline void Dexed::effects(float *buffer, uint16_t n_samples)
+{
+  if (fx_drive.active())        // MiniDexed: the overdrive
+    fx_drive.process(buffer, n_samples);
+
+  // MiniDexed: the filter mode set (setFilterMode, from another core), taken
+  // once a block: the block plays one mode throughout. A new mode starts
+  // from silence (PluginFxNL::start), and so does the classic, back to it
+  uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
+  if (mode != fx.Mode)
+  {
+    if (mode == 0)
+      fx.clearFilter();
+    fx_nl.reset();
+    fx.Mode = mode;
+  }
+  fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
+  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
+    fx_nl.process(fx, buffer, n_samples);
+}
+
+// MiniDexed: a voice's edit (doRefreshVoice), taken by the notes playing
+void Dexed::refreshNotes(void)
+{
+  for (uint8_t i = 0; i < used_notes; i++)
+  {
+    if ( voices[i].live )
+      voices[i].dx7_note->update(data, voices[i].midi_note, voices[i].velocity, voices[i].porta, &controllers);
+  }
+  lfo.reset(data + 137);
+  refreshVoice = false;
+}
+
 void Dexed::getSamples(float* buffer, uint16_t n_samples)
 {
   if (refreshVoice)
+    refreshNotes();
+  if (over > 1)         // MiniDexed: (oversampled)
   {
-    for (uint8_t i = 0; i < used_notes; i++)
-    {
-      if ( voices[i].live )
-        voices[i].dx7_note->update(data, voices[i].midi_note, voices[i].velocity, voices[i].porta, &controllers);
-    }
-    lfo.reset(data + 137);
-    refreshVoice = false;
+    getSamplesOver(buffer, n_samples);
+    return;
   }
 
   arm_fill_f32(0.0, buffer, n_samples);
@@ -496,28 +604,119 @@ void Dexed::getSamples(float* buffer, uint16_t n_samples)
     }
   }
 
-  if (fx_drive.active())        // MiniDexed: the overdrive
-    fx_drive.process(buffer, n_samples);
-
-  // MiniDexed: the filter mode set (setFilterMode, from another core), taken
-  // once a block: the block plays one mode throughout. A new mode starts
-  // from silence (PluginFxNL::start), and so does the classic, back to it
-  uint8_t mode = __atomic_load_n(&fx_nl.Want, __ATOMIC_RELAXED);
-  if (mode != fx.Mode)
-  {
-    if (mode == 0)
-      fx.clearFilter();
-    fx_nl.reset();
-    fx.Mode = mode;
-  }
-  fx.process(buffer, n_samples); // Needed for fx.Gain()!!!
-  if (fx.Mode != 0)     // MiniDexed: a nonlinear mode (PluginFxNL)
-    fx_nl.process(fx, buffer, n_samples);
+  effects(buffer, n_samples);
 
 #ifndef TEENSYDUINO
   if (use_compressor == true && !defer_compressor)
     compressor->doCompression(buffer, n_samples);
 #endif
+}
+
+// MiniDexed: oversampled: each block of _N_ made at over times the rate, the
+// overdrive and the filter too, then down to it
+void Dexed::getSamplesOver(float *buffer, uint16_t n_samples)
+{
+  float __attribute__ ((aligned(16))) work[_N_ * MaxOver];
+  for (uint16_t i = 0; i < n_samples; i += _N_)
+  {
+    notesOver(work);
+    effects(work, _N_ * over);
+    fx_down.process(work, buffer + i, _N_, lg_over);
+  }
+#ifndef TEENSYDUINO
+  if (use_compressor == true && !defer_compressor)
+    compressor->doCompression(buffer, n_samples);
+#endif
+}
+
+// A note's run, n samples from at on (NULL: silent), into the block's: at full gain into sum, in
+// 1 / 32768, else to out at its gain, which moves over all the block's runs
+void Dexed::addRun(ProcessorVoice &voice, const int32_t *in, int at, int n, int32_t *sum, float *out)
+{
+  const float gain0 = voice.gain_now, gain1 = voice.gain;
+  if (in == NULL)
+    ;
+  else if (gain0 == 1.0f && gain1 == 1.0f)
+    for (int j = 0; j < n; j++)
+      sum[at + j] += in[j] >> 13;
+  else
+  {
+    const float step = (gain1 - gain0) / (_N_ * over);
+    for (int j = 0; j < n; j++)
+      out[at + j] += (in[j] >> 13) * (1.0f / 32768.0f) * (gain0 + step * (at + j + 1));
+  }
+  if (at + n == _N_ * over)
+    voice.gain_now = gain1;
+}
+
+// A block's notes. What moves once a block at 1x (the pitch, the envelopes,
+// the LFO) does here too; the gains are lines between, over all its runs.
+void Dexed::notesOver(float *out)
+{
+  int32_t __attribute__ ((aligned(16))) sum[_N_ * MaxOver];     // (as getSamples': the
+                                                // notes at full gain, in 1 / 32768)
+  const int size = _N_ * over;
+  memset(sum, 0, size * sizeof *sum);
+  memset(out, 0, size * sizeof *out);
+  const int32_t lfo_val = lfo.getsample();
+  BlockMod mod(lfo_val, lfo.getdelay(), &controllers);
+
+  // the live notes, those the quick path plays first (as getSamples; with a
+  // note at a gain of its own and one the quick path cannot play, none)
+  int slow = 0;
+  uint8_t slow_notes[256];
+  bool by_note = false;
+#ifdef FM_FAST
+  int quick = 0;
+  uint8_t quick_notes[256];
+#endif
+  for (uint8_t note = 0; note < used_notes; note++)
+    if (voices[note].live)
+    {
+      voices[note].dx7_note->refreshExt();
+#ifdef FM_FAST
+      if (engineType == MSFA && use_quick && voices[note].dx7_note->quick())
+        quick_notes[quick++] = note;
+      else
+#endif
+        slow_notes[slow++] = note;
+      if (voices[note].gain_now != 1.0f || voices[note].gain != 1.0f)
+        by_note = true;
+    }
+#ifdef FM_FAST
+  if (quick > 0 && slow > 0 && by_note)
+  {
+    quick = slow = 0;
+    for (uint8_t note = 0; note < used_notes; note++)
+      if (voices[note].live)
+        slow_notes[slow++] = note;
+  }
+  if (quick > 0)
+    switch (over)
+    {
+      case 2: playQuickOver<2>(quick_notes, quick, mod, by_note, sum, out); break;
+      case 4: playQuickOver<4>(quick_notes, quick, mod, by_note, sum, out); break;
+      case 8: playQuickOver<8>(quick_notes, quick, mod, by_note, sum, out); break;
+      case 16: playQuickOver<16>(quick_notes, quick, mod, by_note, sum, out); break;
+      default: playQuickOver<32>(quick_notes, quick, mod, by_note, sum, out);
+    }
+#endif
+
+  for (int i = 0; i < slow; i++)
+  {
+    ProcessorVoice &voice = voices[slow_notes[i]];
+    NoteRuns runs;
+    voice.dx7_note->prepareRuns(mod, &controllers, runs);
+    for (int part = 0; part < over; part++)
+    {
+      AlignedBuf<int32_t, _N_> buf;
+      memset(buf.get(), 0, _N_ * sizeof(int32_t));
+      voice.dx7_note->renderPart(buf.get(), &controllers, runs, part, lg_over);
+      addRun(voice, buf.get(), part * _N_, _N_, sum, out);
+    }
+  }
+  for (int j = 0; j < size; j++)
+    out[j] += sum[j] * (1.0f / 32768.0f);
 }
 
 void Dexed::getSamples(int16_t* buffer, uint16_t n_samples)

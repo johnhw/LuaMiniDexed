@@ -14,6 +14,9 @@
    limitations under the License.
 */
 
+#ifndef __EXP2_H
+#define __EXP2_H
+
 class Exp2 {
   public:
     Exp2();
@@ -81,3 +84,5 @@ int32_t Tanh::lookup(int32_t x) {
     return y ^ signum;
   }
 }
+
+#endif

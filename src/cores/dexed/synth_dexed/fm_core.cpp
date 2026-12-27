@@ -161,9 +161,18 @@ int32_t FmCore::ext_gain1(const FmOpParams &p) const
   if (g < 0)                            // (render_ext's own: ~gain)
     return ~g;
   // the engine's own: its level back (approximately), as the msfa's gain
-  int32_t level = gain_scale == 1 ? ((1 << 14) - (g == 0 ? (1 << 14) - 1 : g)) << (28 - 14)
-                                  : (512 - (g == 0 ? 511 : g)) << 19;
-  return Exp2::lookup(level - (14 * (1 << 24)));
+  return Exp2::lookup(level_now(p) - (14 * (1 << 24)));
+}
+
+int32_t FmCore::level_now(const FmOpParams &p) const
+{
+  const int32_t g = p.gain_out;
+  if (gain_scale == 0)
+    return 0;
+  if (g < 0)                            // (render_ext's: the engine starts at the level now)
+    return p.level_in;
+  return gain_scale == 1 ? ((1 << 14) - (g == 0 ? (1 << 14) - 1 : g)) << (28 - 14)
+                         : (512 - (g == 0 ? 511 : g)) << 19;
 }
 
 // A loop's feedback shift (16: none), from its level and trim
@@ -186,7 +195,9 @@ static inline bool step_bad(const FmCore::ExtStep &st) {
 }
 
 // Loop j's last two samples (j 0: fb_buf, the DX7's)
-static inline int32_t *loop_state(int32_t *fb_buf, int j) {
+static inline int32_t *loop_state(int32_t *fb_buf, int j, int over = 1) {
+  if (over > 1)         // (oversampled, they are together: Dx7Note::setOver)
+    return fb_buf + 2 * over * j;
   return j == 0 ? fb_buf : fb_buf + FmCore::fb_more_offset + 2 * (j - 1);
 }
 
@@ -258,7 +269,7 @@ bool FmCore::render_ext(int32_t *output, FmOpParams *params, int32_t algorithm, 
       continue;
     int32_t *state = NULL, shift = 16;
     if (st.loop) {
-      state = loop_state(fb_buf, loop++);
+      state = loop_state(fb_buf, loop++, over);
       shift = loop_shift(st, fb_shift);
     }
     int32_t g1[6], g2[6];
@@ -266,7 +277,7 @@ bool FmCore::render_ext(int32_t *output, FmOpParams *params, int32_t algorithm, 
     for (int k = 0; k < st.n; k++) {
       FmOpParams &p = params[st.ops[k]];
       g1[k] = ext_gain1(p);
-      g2[k] = Exp2::lookup(p.level_in - (14 * (1 << 24)));
+      g2[k] = gain2(params, st.ops[k]);
       p.gain_out = gain_scale == 0 ? g2[k] : ~g2[k];
       audible = audible || g1[k] >= kExtLevelThresh || g2[k] >= kExtLevelThresh;
     }
@@ -289,12 +300,12 @@ bool FmCore::render_ext(int32_t *output, FmOpParams *params, int32_t algorithm, 
         int in = st.in[0];
         FmOpKernel::compute_wave(p.wave, p.amount, op_table(op, p.wave), dst,
                                  in && has[in] ? sig[in - 1].get() : NULL, p.phase, p.freq,
-                                 g1[0], g2[0], add, &op_noise[op], p.width);
+                                 g1[0], g2[0], add, &op_noise[op], p.width, over);
       } else if (st.n == 1 && !(st.in[0] && has[st.in[0]])) {
         int op = st.ops[0];
         FmOpParams &p = params[op];
         FmOpKernel::compute_fb_wave(p.wave, p.amount, op_table(op, p.wave), dst, p.phase, p.freq,
-                                    g1[0], g2[0], state, shift, add, &op_noise[op], p.width);
+                                    g1[0], g2[0], state, shift, add, &op_noise[op], p.width, over);
       } else {
         FmOpKernel::LoopOp lo[6];
         for (int k = 0; k < st.n; k++) {
@@ -311,7 +322,7 @@ bool FmCore::render_ext(int32_t *output, FmOpParams *params, int32_t algorithm, 
           lo[k].gain1 = g1[k];
           lo[k].gain2 = g2[k];
         }
-        FmOpKernel::compute_loop(st.n, lo, dst, add, state, shift);
+        FmOpKernel::compute_loop(st.n, lo, dst, add, state, shift, over);
       }
       if (several) {
         for (int t = 0; t <= ExtSignals; t++) {

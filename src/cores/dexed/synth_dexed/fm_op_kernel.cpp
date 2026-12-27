@@ -287,37 +287,45 @@ void FmOpKernel::compute_pure(int32_t *output, int32_t phase0, int32_t freq,
 #define noDOUBLE_ACCURACY
 #define HIGH_ACCURACY
 
-void FmOpKernel::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
-                            int32_t gain1, int32_t gain2,
-                            int32_t *fb_buf, int32_t fb_shift, bool add) {
+template <class Last>
+static void fb_block(int32_t *output, int32_t phase0, int32_t freq,
+                     int32_t gain1, int32_t gain2,
+                     int32_t *fb_buf, int32_t fb_shift, bool add, int over) {
   int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
   int32_t gain = gain1;
   int32_t phase = phase0;
-  int32_t y0 = fb_buf[0];
-  int32_t y = fb_buf[1];
+  Last last(fb_buf, over);
   if (add) {
     for (int i = 0; i < _N_; i++) {
       gain += dgain;
-      int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-      y0 = y;
-      y = Sin::lookup(phase + scaled_fb);
+      int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+      int32_t y = Sin::lookup(phase + scaled_fb);
       y = ((int64_t)y * (int64_t)gain) >> 24;
+      last.next(i, y);
       output[i] += y;
       phase += freq;
     }
   } else {
     for (int i = 0; i < _N_; i++) {
       gain += dgain;
-      int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-      y0 = y;
-      y = Sin::lookup(phase + scaled_fb);
+      int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+      int32_t y = Sin::lookup(phase + scaled_fb);
       y = ((int64_t)y * (int64_t)gain) >> 24;
+      last.next(i, y);
       output[i] = y;
       phase += freq;
     }
   }
-  fb_buf[0] = y0;
-  fb_buf[1] = y;
+  last.done();
+}
+
+void FmOpKernel::compute_fb(int32_t *output, int32_t phase0, int32_t freq,
+                            int32_t gain1, int32_t gain2,
+                            int32_t *fb_buf, int32_t fb_shift, bool add, int over) {
+  if (over == 1)
+    fb_block<FmLast>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+  else
+    fb_block<FmLastOver>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
 }
 
 // MiniDexed: the operators' waves (notes/waves.md). Each kernel
@@ -349,23 +357,32 @@ static void kernel(const L &lookup, const int32_t *in, const int32_t *busin, int
 }
 
 // As compute_fb
-template <class L>
-static void kernel_fb(const L &lookup, int32_t *output, int32_t phase, int32_t freq,
-                      int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add) {
+template <class Last, class L>
+static void fb_wave_block(const L &lookup, int32_t *output, int32_t phase, int32_t freq,
+                          int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add,
+                          int over) {
   int32_t gain = gain1, dgain = gain_step(gain1, gain2);
-  int32_t y0 = fb_buf[0];
-  int32_t y = fb_buf[1];
+  Last last(fb_buf, over);
   for (int i = 0; i < _N_; i++) {
     gain += dgain;
-    int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-    y0 = y;
-    y = lookup(phase + scaled_fb);
+    int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+    int32_t y = lookup(phase + scaled_fb);
     y = ((int64_t) y * (int64_t) gain) >> 24;
+    last.next(i, y);
     output[i] = add ? output[i] + y : y;
     phase += freq;
   }
-  fb_buf[0] = y0;
-  fb_buf[1] = y;
+  last.done();
+}
+
+template <class L>
+static void kernel_fb(const L &lookup, int32_t *output, int32_t phase, int32_t freq,
+                      int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add,
+                      int over) {
+  if (over == 1)
+    fb_wave_block<FmLast>(lookup, output, phase, freq, gain1, gain2, fb_buf, fb_shift, add, over);
+  else
+    fb_wave_block<FmLastOver>(lookup, output, phase, freq, gain1, gain2, fb_buf, fb_shift, add, over);
 }
 
 // The TX81Z's waves, W2..W8. Each is the sine with up to four steps,
@@ -453,14 +470,14 @@ static void wave_kernel(const int32_t *in, const int32_t *busin, int32_t *out,
 
 template <int W>
 static void wave_kernel_fb(int32_t *output, int32_t phase, int32_t freq, int32_t gain1, int32_t gain2,
-                           int32_t *fb_buf, int32_t fb_shift, bool add) {
-  kernel_fb(Wave<W>(), output, phase, freq, gain1, gain2, fb_buf, fb_shift, add);
+                           int32_t *fb_buf, int32_t fb_shift, bool add, int over) {
+  kernel_fb(Wave<W>(), output, phase, freq, gain1, gain2, fb_buf, fb_shift, add, over);
 }
 
 typedef void (*WaveKernel)(const int32_t *, const int32_t *, int32_t *,
                            int32_t, int32_t, int32_t, int32_t);
 typedef void (*WaveKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t,
-                             int32_t *, int32_t, bool);
+                             int32_t *, int32_t, bool, int);
 static const WaveKernel wave_kernels[] = {
   0, wave_kernel<1>, wave_kernel<2>, wave_kernel<3>,
   wave_kernel<4>, wave_kernel<5>, wave_kernel<6>, wave_kernel<7>
@@ -687,7 +704,7 @@ struct Morph {
     m = t->mix < 0 ? to : t->mix;
     if (to - m < _N_ && to - m > -_N_)  // (the last of a glide: there exactly)
       m = to;
-    dm = (to - m) / _N_;
+    dm = t->runs > 1 ? (to - m) / (_N_ * t->runs) : (to - m) / _N_;
     t->mix = m + dm * _N_;
   }
   int32_t operator()(int32_t phase) const {
@@ -714,6 +731,7 @@ static inline bool is_table(uint8_t wave, const FmOpTables *tables) {
 // The rate is the operator's frequency times 0.02 * 2^(width / 9) (width
 // 0: 2%, 99: 40 times), at most a value every 2 samples (a hiss: down 3 dB
 // at about a fifth of the sample rate, 10 kHz at 48 kHz). The band is
+// (oversampled, over times as rarely: the same noise)
 // scaled to the sine's level (its RMS, whatever the width). The values are
 // drawn four at a time, the noises filled four at a time where their lines
 // are long, and the sines and the products are NEON's.
@@ -890,7 +908,8 @@ static void noise_samples(FmNoise *n, float rate, float dry, float g, float *sn,
 }
 
 // A block's multipliers of the sine (sn) and the cosine (cs)
-static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *sn, float *cs) {
+static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width, float *sn, float *cs,
+                        int over) {
   // the band's RMS: the sine's (1 / sqrt(2)); each noise's is 1 / sqrt(2)
   // times uniform values' (variance 1/3) between them, 2/9 on average
   const float Gain = 0.70710678f * 2.1213203f;  // (1 / sqrt(2/9))
@@ -914,7 +933,8 @@ static void noise_scale(FmNoise *n, int32_t freq, uint8_t amount, uint8_t width,
   // * 2^(width / 9)
   float rate = (float) (freq < 0 ? -freq : freq) * (0.02f / (1 << 24))
                * (float) (1 << (width / 9)) * Ninth[width % 9];
-  rate = rate > 0.5f ? 0.5f : (rate < 1e-6f ? 1e-6f : rate);
+  const float most = 0.5f / over;
+  rate = rate > most ? most : (rate < 1e-6f ? 1e-6f : rate);
   if (rate < 0.1f)
     noise_lines(n, rate, dry, wet * Gain, sn, cs);
   else
@@ -993,7 +1013,7 @@ static inline bool is_blend(uint8_t wave, uint8_t amount) {
 void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, int32_t *output,
                               const int32_t *input, int32_t phase0, int32_t freq,
                               int32_t gain1, int32_t gain2, bool add,
-                              FmNoise *noise, uint8_t width) {
+                              FmNoise *noise, uint8_t width, int over) {
   const int32_t *in = input ? input : zeros, *busin = add ? output : zeros;
   if (is_table(wave, tables)) {
     if (tables->b == NULL)
@@ -1003,7 +1023,7 @@ void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, 
   }
   else if (is_noise(wave, amount, noise)) {
     float sn[_N_ + 4] __attribute__ ((aligned(16))), cs[_N_ + 4] __attribute__ ((aligned(16)));
-    noise_scale(noise, freq, amount, width, sn, cs);
+    noise_scale(noise, freq, amount, width, sn, cs, over);
 #ifdef __ARM_NEON
     noise_kernel(in, busin, output, phase0, freq, gain1, gain2, sn, cs);
 #else
@@ -1027,28 +1047,28 @@ void FmOpKernel::compute_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, 
 void FmOpKernel::compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *tables, int32_t *output,
                                  int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
                                  int32_t *fb_buf, int32_t fb_shift, bool add,
-                                 FmNoise *noise, uint8_t width) {
+                                 FmNoise *noise, uint8_t width, int over) {
   if (is_table(wave, tables)) {
     if (tables->b == NULL)
-      kernel_fb(Table(tables->a), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+      kernel_fb(Table(tables->a), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
     else
-      kernel_fb(Morph(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+      kernel_fb(Morph(tables, amount), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
   }
   else if (is_noise(wave, amount, noise)) {
     float sn[_N_ + 4], cs[_N_ + 4];
-    noise_scale(noise, freq, amount, width, sn, cs);
-    kernel_fb(Quadrature(sn, cs), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+    noise_scale(noise, freq, amount, width, sn, cs, over);
+    kernel_fb(Quadrature(sn, cs), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
   }
   else if (is_blend(wave, amount)) {
     BlendCoeffs k = blend_coeffs(wave, amount);
     if (wave != WaveOdd)
-      kernel_fb(Blend<true>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+      kernel_fb(Blend<true>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
     else
-      kernel_fb(Blend<false>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+      kernel_fb(Blend<false>(k), output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
   } else if (wave >= 1 && wave <= MaxWave)
-    wave_kernels_fb[wave](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+    wave_kernels_fb[wave](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
   else
-    compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
+    compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add, over);
 }
 
 // As compute_fb_wave chooses
@@ -1103,8 +1123,31 @@ static inline int32_t loop_at(LoopState &s, int32_t phase, int i) {
   }
 }
 
+// Its samples: each operator in turn, the feedback as Last has it
+template <class Last>
+static void loop_block(int n, LoopState *st, int32_t *output, bool add,
+                       int32_t *fb_buf, int32_t fb_shift, int over) {
+  const bool fb = fb_shift < 16;
+  Last last(fb_buf, over);
+  for (int i = 0; i < _N_; i++) {
+    int32_t x = fb ? last.sum(i) >> (fb_shift + 1) : 0;
+    for (int k = 0; k < n; k++) {
+      LoopState &s = st[k];
+      s.gain += s.dgain;
+      // (the phase's sums wrap: in unsigned, where that is defined)
+      uint32_t p = (uint32_t) s.phase + (uint32_t) x + (uint32_t) (s.in ? s.in[i] : 0);
+      int32_t v = loop_at(s, (int32_t) p, i);
+      x = (int32_t) (((int64_t) v * (int64_t) s.gain) >> 24);
+      s.phase = (int32_t) ((uint32_t) s.phase + (uint32_t) s.freq);
+    }
+    last.next(i, x);
+    output[i] = add ? output[i] + x : x;
+  }
+  last.done();
+}
+
 void FmOpKernel::compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
-                              int32_t *fb_buf, int32_t fb_shift) {
+                              int32_t *fb_buf, int32_t fb_shift, int over) {
   LoopState st[6];
   if (n < 1 || n > 6)
     return;
@@ -1129,7 +1172,7 @@ void FmOpKernel::compute_loop(int n, const LoopOp *ops, int32_t *output, bool ad
       }
     } else if (is_noise(o.wave, o.amount, o.noise)) {
       float sn[_N_ + 4], cs[_N_ + 4];
-      noise_scale(o.noise, o.freq, o.amount, o.width, sn, cs);
+      noise_scale(o.noise, o.freq, o.amount, o.width, sn, cs, over);
       for (int j = 0; j < _N_; j++) {
         s.sn[j] = (int32_t) (sn[j] * (1 << 24));
         s.cs[j] = (int32_t) (cs[j] * (1 << 24));
@@ -1145,25 +1188,10 @@ void FmOpKernel::compute_loop(int n, const LoopOp *ops, int32_t *output, bool ad
       s.kind = LoopState::Sine;
     }
   }
-  const bool fb = fb_shift < 16;
-  int32_t y0 = fb_buf[0], y = fb_buf[1];
-  for (int i = 0; i < _N_; i++) {
-    int32_t x = fb ? (y0 + y) >> (fb_shift + 1) : 0;
-    for (int k = 0; k < n; k++) {
-      LoopState &s = st[k];
-      s.gain += s.dgain;
-      // (the phase's sums wrap: in unsigned, where that is defined)
-      uint32_t p = (uint32_t) s.phase + (uint32_t) x + (uint32_t) (s.in ? s.in[i] : 0);
-      int32_t v = loop_at(s, (int32_t) p, i);
-      x = (int32_t) (((int64_t) v * (int64_t) s.gain) >> 24);
-      s.phase = (int32_t) ((uint32_t) s.phase + (uint32_t) s.freq);
-    }
-    y0 = y;
-    y = x;
-    output[i] = add ? output[i] + x : x;
-  }
-  fb_buf[0] = y0;
-  fb_buf[1] = y;
+  if (over == 1)
+    loop_block<FmLast>(n, st, output, add, fb_buf, fb_shift, over);
+  else
+    loop_block<FmLastOver>(n, st, output, add, fb_buf, fb_shift, over);
 }
 
 // compute_loop_many's K loops of N operators each, a sample of each in

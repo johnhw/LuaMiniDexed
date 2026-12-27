@@ -294,6 +294,7 @@ Dx7Note::Dx7Note() {
     tables_[op].a = NULL;
     tables_[op].b = NULL;
     tables_[op].mix = -1;
+    tables_[op].runs = 1;
     params_[op].width = 0;
     FmOpKernel::seed_noise(&noise_[op], 0);
     note_amount_[op] = 0;
@@ -655,6 +656,58 @@ inline void Dx7Note::preparePorta() {
 
 }
 
+static const int32_t LevelThresh = 1120;        // (EngineMsfa's kLevelThresh)
+
+void Dx7Note::prepareRuns(BlockMod &m, const Controllers *ctrls, NoteRuns &runs) {
+  for (int op = 0; op < 6; op++) {
+    runs.gain1[op] = ctrls->core->gain_now(params_[op]);
+    runs.level1[op] = ctrls->core->level_now(params_[op]);
+  }
+  prepare(m, ctrls);
+  for (int op = 0; op < 6; op++) {
+    runs.phase[op] = params_[op].phase;
+    runs.freq[op] = params_[op].freq;
+    runs.gain2[op] = Exp2::lookup(params_[op].level_in - (14 * (1 << 24)));
+    runs.level2[op] = params_[op].level_in;
+  }
+}
+
+void Dx7Note::renderPart(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over) {
+  FmCore &core = *ctrls->core;
+  const int lg_run = LG_N + 1, lg_runs = lg_over - 1;   // (LongestRun)
+  const int run = part >> 1, in = (part & 1) * _N_;     // (the run, and where in it these start)
+  FmCore::Run r;
+  r.sounding = 0;
+  for (int op = 0; op < 6; op++) {
+    FmOpParams &p = params_[op];
+    p.freq = NoteRuns::freqAt(runs.freq[op], lg_over);
+    p.phase = (int32_t) ((uint32_t) NoteRuns::phaseAt(runs.phase[op], runs.freq[op], run << lg_run, lg_over)
+                         + (uint32_t) p.freq * in);
+    p.level_in = NoteRuns::between(runs.level1[op], runs.level2[op], part + 1, lg_over);
+    const int32_t gain1 = NoteRuns::between(runs.gain1[op], runs.gain2[op], run, lg_runs);
+    const int32_t gain2 = NoteRuns::between(runs.gain1[op], runs.gain2[op], run + 1, lg_runs);
+    const int32_t dgain = (gain2 - gain1 + _N_) >> lg_run;
+    r.gain2[op] = gain1 + dgain * (in + _N_);
+    if (gain1 >= LevelThresh || gain2 >= LevelThresh)
+      r.sounding |= 1 << op;
+    if (core.gain_scale == 0)
+      p.gain_out = gain1 + dgain * in;
+    if (p.wave >= FmOpKernel::FirstTableWave)
+      tables_[op].runs = (1 << lg_over) - part;
+  }
+  sideData(ctrls);
+  core.run = &r;
+  core.render(buf, params_, algorithm_, fb_over_, fb_shift_);
+  core.run = NULL;
+  if (part + 1 == 1 << lg_over)         // (as a block at 1x leaves them)
+    for (int op = 0; op < 6; op++) {
+      params_[op].phase = (int32_t) ((uint32_t) runs.phase[op] + ((uint32_t) runs.freq[op] << LG_N));
+      params_[op].freq = runs.freq[op];
+      if (core.gain_scale == 0)
+        params_[op].gain_out = runs.gain2[op];
+    }
+}
+
 #ifdef FM_FAST
 // Exp2::lookup (level - 14 << 24), from FastUnit's table
 static inline int32_t levelGain(int32_t level) {
@@ -668,7 +721,6 @@ static inline int32_t levelGain(int32_t level) {
 // operator moved on to the next block; returns those that sound, a bit each
 template <int Levels>
 inline unsigned Dx7Note::planOps(BlockMod &m, const Controllers *ctrls, FastUnit::Op *ops) {
-  static const int32_t LevelThresh = 1120;      // (EngineMsfa's kLevelThresh)
   const uint32_t *const amp = Levels == LevelsAmp ? ampMod(m, ctrls) : NULL;
   unsigned sounding = 0;
   for (int op = 0; op < 6; op++) {
@@ -693,24 +745,24 @@ inline unsigned Dx7Note::planOps(BlockMod &m, const Controllers *ctrls, FastUnit
   return sounding;
 }
 
+// (the levels: the envelopes' alone, or with the amplitude modulation, but
+// for what is rarely used; the operators into ops)
+inline unsigned Dx7Note::planLevels(BlockMod &m, const Controllers *ctrls, FastUnit::Op *ops) {
+  uint64_t gains;
+  memcpy(&gains, op_gain_, sizeof(gains));
+  if (__builtin_expect(eg_shift_any_ || gains != 0 || ctrls->opSwitch != 0x3f, 0)) {
+    prepareLevels(m, ctrls);
+    return planOps<LevelsSet>(m, ctrls, ops);
+  }
+  return amp_any_ ? planOps<LevelsAmp>(m, ctrls, ops) : planOps<LevelsEnv>(m, ctrls, ops);
+}
+
 // MiniDexed: prepare, and the note's steps this block put into unit: the
 // same as prepare and then EngineMsfa::render, in one walk over the operators
 void Dx7Note::plan(BlockMod &m, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix) {
   preparePitch(m, ctrls);
-  // the levels: the envelopes' alone, or with the amplitude modulation, but
-  // for what is rarely used
-  uint64_t gains;
-  memcpy(&gains, op_gain_, sizeof(gains));
   FastUnit::Note &note = unit.note[unit.notes++];
-  unsigned sounding;
-  if (__builtin_expect(eg_shift_any_ || gains != 0 || ctrls->opSwitch != 0x3f, 0)) {
-    prepareLevels(m, ctrls);
-    sounding = planOps<LevelsSet>(m, ctrls, note.op);
-  } else if (amp_any_) {
-    sounding = planOps<LevelsAmp>(m, ctrls, note.op);
-  } else {
-    sounding = planOps<LevelsEnv>(m, ctrls, note.op);
-  }
+  const unsigned sounding = planLevels(m, ctrls, note.op);
   preparePorta();
   const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12,
                                       unit.spare[&note - unit.note]);
@@ -718,6 +770,53 @@ void Dx7Note::plan(BlockMod &m, const Controllers *ctrls, FastUnit &unit, FastSh
   if (shape.fb >= 0)
     note.fbout = unit.chain(note.op[shape.fb], fb_buf_, fb_shift_);
 }
+
+void Dx7Note::planRuns(BlockMod &m, const Controllers *ctrls, FastRuns &runs, int lg_over) {
+  preparePitch(m, ctrls);
+  FastUnit::Op ops[6];
+  planLevels(m, ctrls, ops);
+  preparePorta();
+  for (int op = 0; op < 6; op++) {
+    FastRuns::Op &r = runs.op[op];
+    const int32_t gain2 = params_[op].gain_out;
+    r.phase = ops[op].phase;
+    r.freq = NoteRuns::freqAt(ops[op].freq, lg_over);
+    r.phase_step = (int64_t) ops[op].freq * FmCore::LongestRun;
+    r.phase_on = r.gain_on = 0;
+    r.gain = r.gain_now = ops[op].gain;
+    r.dgain = gain2 - r.gain;
+  }
+}
+
+template <int Over>
+void Dx7Note::planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over) {
+  FastUnitBase::Note &note = unit.note[unit.notes++];
+  unsigned sounding = 0;
+  for (int op = 0; op < 6; op++) {
+    FastRuns::Op &r = runs.op[op];
+    FastUnitBase::Op &s = note.op[op];
+    const int32_t gain1 = r.gain_now;
+    r.gain_on += r.dgain;
+    const int32_t gain2 = r.gain + (int32_t) (r.gain_on >> (LG_N + lg_over - unit.LgRun));
+    r.gain_now = gain2;
+    s.gain = gain1;
+    s.dgain = (gain2 - gain1 + (unit.Run >> 1)) >> unit.LgRun;
+    s.phase = (int32_t) ((uint32_t) r.phase + (uint32_t) (r.phase_on >> lg_over));
+    s.freq = r.freq;
+    r.phase_on += r.phase_step;
+    sounding |= (unsigned) (gain1 >= LevelThresh || gain2 >= LevelThresh) << op;
+  }
+  const FastShape &shape = shapes.get(0x8000 | algorithm_ | sounding << 5 | (fb_shift_ < 16) << 11 | mix << 12,
+                                      unit.spare[&note - unit.note]);
+  note.shape = &shape;
+  if (shape.fb >= 0)
+    note.fbout = unit.chain(note.op[shape.fb], fb_over_, fb_shift_);
+}
+template void Dx7Note::planRun(FastUnitOver<2> &, FastRuns &, FastShapes &, bool, int);
+template void Dx7Note::planRun(FastUnitOver<4> &, FastRuns &, FastShapes &, bool, int);
+template void Dx7Note::planRun(FastUnitOver<8> &, FastRuns &, FastShapes &, bool, int);
+template void Dx7Note::planRun(FastUnitOver<16> &, FastRuns &, FastShapes &, bool, int);
+template void Dx7Note::planRun(FastUnitOver<32> &, FastRuns &, FastShapes &, bool, int);
 #endif
 
 void Dx7Note::keyup() {
@@ -827,6 +926,8 @@ void Dx7Note::oscSync() {
   fb_buf_[0] = fb_buf_[1] = 0;
   for (int i = 0; i < 2 * (FmCore::ExtLoops - 1); i++)
     fb_more_[i] = 0;
+  if (fb_over_ != NULL)
+    memset(fb_over_, 0, OverState(over_) * sizeof(int32_t));
 }
 
 const size_t Dx7Note::HotBytes = offsetof(Dx7Note, basepitch_);

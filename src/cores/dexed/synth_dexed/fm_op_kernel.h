@@ -39,6 +39,30 @@ struct FmOpTables {
   const int32_t *a;
   const int32_t *b;
   int32_t mix;
+  int32_t runs;         // oversampled: the block's runs of _N_ left, this one too, that
+                        // the line is over (0, 1: this one alone)
+};
+
+// MiniDexed: a feedback operator's last two samples, as its loop keeps them
+// (sum: what it hears for sample i; next: sample i made; done: at the end).
+// At 1x, two in registers: buf[0] and [1] between blocks. Oversampled (over,
+// a power of 2 up to _N_ / 2), one and two samples of the 1x rate ago: over
+// and 2 * over back, so that the feedback sounds as at 1x. buf then has the
+// last 2 * over samples, a ring by the sample's number.
+struct FmLast {
+  int32_t y0, y, *const buf;
+  FmLast(int32_t *b, int) : y0(b[0]), y(b[1]), buf(b) {}
+  int32_t sum(int) const { return y0 + y; }
+  void next(int, int32_t v) { y0 = y; y = v; }
+  void done() { buf[0] = y0; buf[1] = y; }
+};
+struct FmLastOver {
+  int32_t *const buf;
+  const int over;
+  FmLastOver(int32_t *b, int n) : buf(b), over(n) {}
+  int32_t sum(int i) const { i &= over - 1; return buf[i] + buf[i + over]; }
+  void next(int i, int32_t v) { i &= over - 1; buf[i] = buf[i + over]; buf[i + over] = v; }
+  void done() {}
 };
 
 struct FmOpParams {
@@ -72,9 +96,11 @@ class FmOpKernel {
                              int32_t gain1, int32_t gain2, bool add);
 
     // One op with feedback, no add.
+    // MiniDexed: over, here and below: how many times the audio rate the
+    // block is at (FmLast; and a noise's highest rate)
     static void compute_fb(int32_t *output, int32_t phase0, int32_t freq,
                            int32_t gain1, int32_t gain2,
-                           int32_t *fb_buf, int32_t fb_gain, bool add);
+                           int32_t *fb_buf, int32_t fb_gain, bool add, int over = 1);
 
     // MiniDexed: the operators' waves (notes/waves.md): the
     // TX81Z's W2..W8 (wave 1..7), and the blends even, odd and rich (8..10)
@@ -91,12 +117,12 @@ class FmOpKernel {
                              int32_t *output, const int32_t *input,
                              int32_t phase0, int32_t freq,
                              int32_t gain1, int32_t gain2, bool add,
-                             FmNoise *noise = NULL, uint8_t width = 0);
+                             FmNoise *noise = NULL, uint8_t width = 0, int over = 1);
     static void compute_fb_wave(uint8_t wave, uint8_t amount, FmOpTables *tables,
                                 int32_t *output, int32_t phase0,
                                 int32_t freq, int32_t gain1, int32_t gain2,
                                 int32_t *fb_buf, int32_t fb_shift, bool add,
-                                FmNoise *noise = NULL, uint8_t width = 0);
+                                FmNoise *noise = NULL, uint8_t width = 0, int over = 1);
     // MiniDexed: whether compute_fb_wave takes compute_fb (the sine) for
     // these, and compute_fb (not adding) for n notes' operators at once,
     // their samples interleaved: each note's feedback is a chain of
@@ -126,7 +152,7 @@ class FmOpKernel {
       int32_t phase, freq, gain1, gain2;
     };
     static void compute_loop(int n, const LoopOp *ops, int32_t *output, bool add,
-                             int32_t *fb_buf, int32_t fb_shift);
+                             int32_t *fb_buf, int32_t fb_shift, int over = 1);
     // MiniDexed: compute_loop (not adding) of operators on the sine with no
     // inputs, for several loops at once (FmCore::loop_jobs: the notes of a
     // group, and each note's loops), their samples interleaved four loops

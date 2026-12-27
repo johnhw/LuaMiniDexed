@@ -625,3 +625,52 @@ void PluginFxDrive::block(float *work, float to, bool on) {
   memcpy(at0, at0 + Block, Late * sizeof at0[0]);
   memcpy(at1, at1 + Block, Late * sizeof at1[0]);
 }
+
+/*
+  MiniDexed: the way down (PluginFx.h). The sections' coefficients, those of
+  the two chains in turn: elliptic half-band filters by Valenzuela and
+  Constantinides's method, as Laurent de Soras's HIIR designs them. The last
+  halving's transition is from 20 to 28 kHz (at 48), so 24-28 kHz folds onto
+  20-24; before it, only what would fold onto 0-20 kHz matters.
+*/
+static const float Halve1[7] = { 0.033397508f, 0.126292939f, 0.260582948f, 0.415885886f, 0.577350269f, 0.739707378f, 0.908403154f };  // -112 dB
+static const float Halve2[3] = { 0.063787837f, 0.266780962f, 0.668548793f };  // -102 dB
+static const float Halve4[2] = { 0.110301210f, 0.536772124f };  // -102 dB
+static const float Halve8[2] = { 0.106725608f, 0.530058306f };  // -133 dB
+static const float Halve16[1] = { 0.333891961f };  // -95 dB
+
+void PluginFxDown::clear(void) {
+  memset(stage, 0, sizeof stage);
+}
+
+// 2n samples of work into its first n. A section's last output is the next
+// one's last input, so each chain needs one state more than it has sections.
+template <int N>
+void PluginFxDown::halve(const float (&c)[N], Stage &s, float *work, int n) {
+  float z[N + 2];
+  memcpy(z, s.z, sizeof z);
+  for (int i = 0; i < n; i++) {
+    float at[2] = { work[2 * i + 1], work[2 * i] };
+    for (int k = 0; k < N; k++) {
+      const float x = at[k & 1];
+      at[k & 1] = z[k] + c[k] * (x - z[k + 2]);
+      z[k] = x;
+    }
+    z[N] = at[N & 1];
+    z[N + 1] = at[~N & 1];
+    work[i] = 0.5f * (at[0] + at[1]);
+  }
+  for (int k = 0; k < N + 2; k++)               // (a sound long gone)
+    s.z[k] = fabsf(z[k]) < 1e-15f ? 0 : z[k];
+}
+
+void PluginFxDown::process(float *work, float *out, int n, int lg_over) {
+  switch (lg_over) {
+    case 5: halve(Halve16, stage[4], work, n * 16);  // fall through
+    case 4: halve(Halve8, stage[3], work, n * 8);    // fall through
+    case 3: halve(Halve4, stage[2], work, n * 4);    // fall through
+    case 2: halve(Halve2, stage[1], work, n * 2);    // fall through
+    case 1: halve(Halve1, stage[0], work, n);
+  }
+  memcpy(out, work, n * sizeof *out);
+}

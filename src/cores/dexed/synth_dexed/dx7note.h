@@ -91,6 +91,37 @@ struct BlockMod {
   BlockMod(int32_t lfo, int32_t delay, const Controllers *ctrls);
 };
 
+// MiniDexed: a note's block oversampled (Dexed::over): what prepare set for
+// it, as at 1x, for its runs (FmCore::LongestRun) to share out. Each run's
+// phase is worked out from the 1x frequency (its own is rounded), and its
+// gains are on the line from the last block's to this one's
+struct NoteRuns {
+  int32_t phase[6], freq[6];            // at the block's start; a 1x sample's
+  int32_t gain1[6], gain2[6];           // the msfa's scale
+  int32_t level1[6], level2[6];         // (the mki's and opl's: their gains are logs)
+  static int32_t phaseAt(int32_t phase, int32_t freq, int sample, int lg_over) {
+    return (int32_t) ((uint32_t) phase + (uint32_t) (((int64_t) freq * sample) >> lg_over));
+  }
+  static int32_t freqAt(int32_t freq, int lg_over) { return (freq + (1 << lg_over >> 1)) >> lg_over; }
+  static int32_t between(int32_t a, int32_t b, int run, int lg_runs) {
+    return a + (int32_t) (((int64_t) (b - a) * run) >> lg_runs);
+  }
+};
+
+#ifdef FM_FAST
+// MiniDexed: NoteRuns for the quick path: each operator's place in the block
+// at the next run, times over
+struct FastRuns {
+  struct Op {
+    int32_t phase, gain, dgain;         // at the block's start; the gain's change over it
+    int32_t freq;                       // an oversampled sample's (freqAt)
+    int64_t phase_on, phase_step;       // (so far, and a run's: << lg_over)
+    int64_t gain_on;
+    int32_t gain_now;
+  } op[6];
+};
+#endif
+
 struct NoteFreq;
 
 class Dx7Note {
@@ -115,6 +146,13 @@ class Dx7Note {
       sideData(ctrls);
       return ctrls->core->fb_job(params_, algorithm_, fb_buf_, fb_shift_, out, job);
     }
+    // MiniDexed: the same oversampled, 1 << lg_over times: prepareRuns, then
+    // renderPart for each _N_ samples of the block, in order
+    void prepareRuns(BlockMod &mod, const Controllers *ctrls, NoteRuns &runs);
+    void renderPart(int32_t *buf, const Controllers *ctrls, const NoteRuns &runs, int part, int lg_over);
+    // the feedback's last samples then (FmLastOver): OverState(over) of them
+    static int OverState(int over) { return 2 * over * FmCore::ExtLoops; }
+    void setOver(int32_t *fb_over, int over) { fb_over_ = fb_over; over_ = over; }
     // MiniDexed: on an algorithm past the DX7's 32 (perhaps extended:
     // FmCore::loop_jobs), and its loops' jobs this block
     bool pastClassic() const { return algorithm_ >= FmCore::ClassicAlgorithms; }
@@ -128,6 +166,11 @@ class Dx7Note {
     // steps this block (a unit's: FastUnit)
     bool quick() const { return plain_ && algorithm_ < FmCore::ClassicAlgorithms; }
     void plan(BlockMod &mod, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix);
+    // the same oversampled: planRuns, then planRun for each run of the
+    // block, in order (as prepareRuns and renderPart)
+    void planRuns(BlockMod &mod, const Controllers *ctrls, FastRuns &runs, int lg_over);
+    template <int Over>
+    void planRun(FastUnitOver<Over> &unit, FastRuns &runs, FastShapes &shapes, bool mix, int lg_over);
 #endif
     // MiniDexed: the engine told where this note's tables and noise are
     void sideData(const Controllers *ctrls) {
@@ -195,6 +238,7 @@ class Dx7Note {
     enum { LevelsSet, LevelsEnv, LevelsAmp };   // (planOps: the levels as they are, or set here)
     template <int Levels>
     unsigned planOps(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
+    unsigned planLevels(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
 #endif
     void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
     Env env_[6];
@@ -272,6 +316,8 @@ class Dx7Note {
     // two samples each (FmCore::fb_more_offset; the first's is fb_buf_):
     // read only by the extended path
     int32_t fb_more_[2 * (FmCore::ExtLoops - 1)] = { 0 };
+    int32_t *fb_over_ = NULL;   // MiniDexed: oversampled, those and fb_buf_ (setOver)
+    int over_ = 1;
   public:
     static const int FbMoreOffset;
 };

@@ -170,7 +170,11 @@ enum ENGINES {
 class Dexed
 {
   public:
-    Dexed(uint8_t maxnotes, uint32_t rate);
+    // MiniDexed: over: the notes, the overdrive and the filter at that many
+    // times rate (1, 2, 4 ... MaxOver), and down to it again (getSamplesOver)
+    enum { MaxOver = 32 };
+    Dexed(uint8_t maxnotes, uint32_t rate, int over = 1);
+    int getOver(void) const { return over; }
     ~Dexed();
 
     // Global methods
@@ -459,6 +463,8 @@ class Dexed
                    int32_t *sum, float *out);
     FastShapes shapes;
     static void addNote(ProcessorVoice &voice, const int32_t *in, float *out);
+    template <int Over>
+    void playQuickOver(const uint8_t *notes, int count, BlockMod &mod, bool by_note, int32_t *sum, float *out);
 #endif
     uint8_t max_notes;
     uint8_t used_notes;
@@ -499,6 +505,16 @@ class Dexed
     PluginFxNL fx_nl;   // MiniDexed: last, so that nothing above moves
     int8_t op_table2[6];  // MiniDexed: setOpTable2 (after the rest, likewise)
     PluginFxDrive fx_drive;     // MiniDexed: the overdrive (likewise)
+    // MiniDexed: oversampled (over > 1): a block's notes are prepared as at
+    // 1x and played in over runs of _N_ samples
+    void refreshNotes(void);
+    void effects(float *buffer, uint16_t n_samples);
+    void getSamplesOver(float *buffer, uint16_t n_samples);
+    void notesOver(float *out);
+    void addRun(ProcessorVoice &voice, const int32_t *in, int at, int n, int32_t *sum, float *out);
+    int over, lg_over;
+    int32_t *fb_over = NULL;    // (the notes' feedback: Dx7Note::setOver)
+    PluginFxDown fx_down;
 };
 
 #endif

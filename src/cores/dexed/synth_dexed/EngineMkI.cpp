@@ -205,34 +205,42 @@ static void mki_wave_kernel(int32_t *output, const int32_t *input, int32_t phase
     }
 }
 
-template <int W>
-static void mki_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
-                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder) {
+template <class Last, int W>
+static void mki_fb_block(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                         int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
     int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
     int32_t gain = gain1;
     int32_t phase = phase0;
-    int32_t y0 = fb_buf[0];
-    int32_t y = fb_buf[1];
+    Last last(fb_buf, over);
     for (uint8_t i = 0; i < _N_; i++) {
         gain += dgain;
-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-        y0 = y;
-        y = mkiWave<W>(phase + scaled_fb, gain);
+        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
+        int32_t y = mkiWave<W>(phase + scaled_fb, gain);
+        last.next(i, y);
         output[i] = y + adder[i];
         phase += freq;
     }
-    fb_buf[0] = y0;
-    fb_buf[1] = y;
+    last.done();
+}
+
+// (over: FmLast)
+template <int W>
+static void mki_wave_kernel_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
+                               int32_t *fb_buf, int32_t fb_shift, const int32_t *adder, int over) {
+    if (over == 1)
+        mki_fb_block<FmLast, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
+    else
+        mki_fb_block<FmLastOver, W>(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, adder, over);
 }
 
 typedef void (*MkiKernel)(int32_t *, const int32_t *, int32_t, int32_t, int32_t, int32_t, const int32_t *);
-typedef void (*MkiKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *);
+typedef void (*MkiKernelFb)(int32_t *, int32_t, int32_t, int32_t, int32_t, int32_t *, int32_t, const int32_t *, int);
 static const MkiKernel mkiKernels[FmOpKernel::MaxWave + 1] = {
     0, mki_wave_kernel<1>, mki_wave_kernel<2>, mki_wave_kernel<3>,
     mki_wave_kernel<4>, mki_wave_kernel<5>, mki_wave_kernel<6>, mki_wave_kernel<7>
 };
 static const MkiKernelFb mkiKernelsFb[FmOpKernel::MaxWave + 1] = {
-    0, mki_wave_kernel_fb<1>, mki_wave_kernel_fb<2>, mki_wave_kernel_fb<3>,
+    mki_wave_kernel_fb<0>, mki_wave_kernel_fb<1>, mki_wave_kernel_fb<2>, mki_wave_kernel_fb<3>,
     mki_wave_kernel_fb<4>, mki_wave_kernel_fb<5>, mki_wave_kernel_fb<6>, mki_wave_kernel_fb<7>
 };
 
@@ -251,12 +259,7 @@ void EngineMkI::compute_wave(uint8_t w, int32_t *output, const int32_t *input, i
 
 void EngineMkI::compute_fb_wave(uint8_t w, int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2,
                                 int32_t *fb_buf, int32_t fb_shift, bool add) {
-    w = mkiWaveOf(w);
-    if (w == 0) {
-        compute_fb(output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add);
-        return;
-    }
-    mkiKernelsFb[w](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros);
+    mkiKernelsFb[mkiWaveOf(w)](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
 }
 
 void EngineMkI::compute(int32_t *output, const int32_t *input,
@@ -290,33 +293,16 @@ void EngineMkI::compute_pure(int32_t *output, int32_t phase0, int32_t freq, int3
 }
 
 void EngineMkI::compute_fb(int32_t *output, int32_t phase0, int32_t freq, int32_t gain1, int32_t gain2, int32_t *fb_buf, int32_t fb_shift, bool add) {
-    int32_t dgain = (gain2 - gain1 + (_N_ >> 1)) >> LG_N;
-    int32_t gain = gain1;
-    int32_t phase = phase0;
-    const int32_t *adder = add ? output : zeros;
-    int32_t y0 = fb_buf[0];
-    int32_t y = fb_buf[1];
-    
-    for (uint8_t i = 0; i < _N_; i++) {
-        gain += dgain;
-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
-        y0 = y;
-        y = mkiSin((phase+scaled_fb), gain);
-        output[i] = y + adder[i];
-        phase += freq;
-    }
-    
-    fb_buf[0] = y0;
-    fb_buf[1] = y;
+    mkiKernelsFb[0](output, phase0, freq, gain1, gain2, fb_buf, fb_shift, add ? output : zeros, over);
 }
 
 // exclusively used for ALGO 6 with feedback
-void EngineMkI::compute_fb2(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
+template <class Last>
+static void fb2_block(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift, int over) {
     int32_t dgain[2];
     int32_t gain[2];
     int32_t phase[2];
-    int32_t y0 = fb_buf[0];
-    int32_t y = fb_buf[1];
+    Last last(fb_buf, over);
     
     phase[0] = parms[0].phase;
     phase[1] = parms[1].phase;
@@ -330,12 +316,11 @@ void EngineMkI::compute_fb2(int32_t *output, FmOpParams *parms, int32_t gain01, 
     dgain[1] = (parms[1].gain_out - (parms[1].gain_out == 0 ? (ENV_MAX-1) : parms[1].gain_out));
     
     for (uint8_t i = 0; i < _N_; i++) {
-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
         
         // op 0
         gain[0] += dgain[0];
-        y0 = y;
-        y = mkiSin(phase[0]+scaled_fb, gain[0]);
+        int32_t y = mkiSin(phase[0]+scaled_fb, gain[0]);
         phase[0] += parms[0].freq;
         
         // op 1
@@ -343,19 +328,26 @@ void EngineMkI::compute_fb2(int32_t *output, FmOpParams *parms, int32_t gain01, 
         y = mkiSin(phase[1]+y, gain[1]);
         phase[1] += parms[1].freq;
         
+        last.next(i, y);
         output[i] = y;
     }
-    fb_buf[0] = y0;
-    fb_buf[1] = y;
+    last.done();
+}
+
+void EngineMkI::compute_fb2(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
+    if (over == 1)
+        fb2_block<FmLast>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
+    else
+        fb2_block<FmLastOver>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
 }
 
 // exclusively used for ALGO 4 with feedback
-void EngineMkI::compute_fb3(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
+template <class Last>
+static void fb3_block(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift, int over) {
     int32_t dgain[3];
     int32_t gain[3];
     int32_t phase[3];
-    int32_t y0 = fb_buf[0];
-    int32_t y = fb_buf[1];
+    Last last(fb_buf, over);
     
     phase[0] = parms[0].phase;
     phase[1] = parms[1].phase;
@@ -374,12 +366,11 @@ void EngineMkI::compute_fb3(int32_t *output, FmOpParams *parms, int32_t gain01, 
     
     
     for (uint8_t i = 0; i < _N_; i++) {
-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
         
         // op 0
         gain[0] += dgain[0];
-        y0 = y;
-        y = mkiSin(phase[0]+scaled_fb, gain[0]);
+        int32_t y = mkiSin(phase[0]+scaled_fb, gain[0]);
         phase[0] += parms[0].freq;
         
         // op 1
@@ -392,20 +383,27 @@ void EngineMkI::compute_fb3(int32_t *output, FmOpParams *parms, int32_t gain01, 
         y = mkiSin(phase[2]+y, gain[2]);
         phase[2] += parms[2].freq;
         
+        last.next(i, y);
         output[i] = y;
     }
-    fb_buf[0] = y0;
-    fb_buf[1] = y;
+    last.done();
+}
+
+void EngineMkI::compute_fb3(int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
+    if (over == 1)
+        fb3_block<FmLast>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
+    else
+        fb3_block<FmLastOver>(output, parms, gain01, gain02, fb_buf, fb_shift, over);
 }
 
 // As compute_fb2 (nOps 2) and compute_fb3 (3), with each operator's wave
-void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
+template <class Last>
+static void fbn_block(int nOps, int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift, int over) {
     int32_t dgain[3];
     int32_t gain[3];
     int32_t phase[3];
     MkiWaveFn fn[3];
-    int32_t y0 = fb_buf[0];
-    int32_t y = fb_buf[1];
+    Last last(fb_buf, over);
 
     for (int k = 0; k < nOps; k++) {
         phase[k] = parms[k].phase;
@@ -420,11 +418,10 @@ void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, i
     }
 
     for (uint8_t i = 0; i < _N_; i++) {
-        int32_t scaled_fb = (y0 + y) >> (fb_shift + 1);
+        int32_t scaled_fb = last.sum(i) >> (fb_shift + 1);
 
         gain[0] += dgain[0];
-        y0 = y;
-        y = fn[0](phase[0]+scaled_fb, gain[0]);
+        int32_t y = fn[0](phase[0]+scaled_fb, gain[0]);
         phase[0] += parms[0].freq;
 
         for (int k = 1; k < nOps; k++) {
@@ -433,10 +430,17 @@ void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, i
             phase[k] += parms[k].freq;
         }
 
+        last.next(i, y);
         output[i] = y;
     }
-    fb_buf[0] = y0;
-    fb_buf[1] = y;
+    last.done();
+}
+
+void EngineMkI::compute_fbn_wave(int nOps, int32_t *output, FmOpParams *parms, int32_t gain01, int32_t gain02, int32_t *fb_buf, int32_t fb_shift) {
+    if (over == 1)
+        fbn_block<FmLast>(nOps, output, parms, gain01, gain02, fb_buf, fb_shift, over);
+    else
+        fbn_block<FmLastOver>(nOps, output, parms, gain01, gain02, fb_buf, fb_shift, over);
 }
 
 void EngineMkI::render(int32_t *output, FmOpParams *params, int32_t algorithm, int32_t *fb_buf, int32_t feedback_shift) {

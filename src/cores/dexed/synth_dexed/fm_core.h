@@ -22,6 +22,7 @@
 #include "fm_op_kernel.h"
 #include "synth.h"
 #include "controllers.h"
+#include "exp2.h"
 
 class FmOperatorInfo {
   public:
@@ -135,6 +136,24 @@ class FmCore {
     // table wave this block, and its noise states (Dx7Note::render, fbJob)
     FmOpTables *op_tables = NULL;
     FmNoise *op_noise = NULL;
+    // MiniDexed: how many times the audio rate the blocks rendered are at
+    // (1, 2, 4 ... 32: Dexed::over; FmLast). Then a block is played in runs
+    // of LongestRun samples, each with one frequency and one line for a gain
+    // (the quick path's loops are that long: 256 fell out of a Pi 4's
+    // instruction cache), here _N_ at a time: run has the gains the
+    // operators end these _N_ at, in the msfa's scale, and which of them
+    // sound in the run (NoteRuns; NULL: as their levels are)
+    enum { LongestRun = 2 * _N_ };
+    struct Run { int32_t gain2[6]; uint8_t sounding; };
+    int over = 1;
+    const Run *run = NULL;
+    int32_t gain2(const FmOpParams *params, int op) const {
+      return run != NULL ? run->gain2[op] : Exp2::lookup(params[op].level_in - (14 * (1 << 24)));
+    }
+    // MiniDexed: an operator's gain now, in the msfa's scale; and in the
+    // engine's own, the level it came from (as level_in; 0 for the msfa's)
+    int32_t gain_now(const FmOpParams &p) const { return ext_gain1(p); }
+    int32_t level_now(const FmOpParams &p) const;
     // MiniDexed: operator op's table this block (NULL: not a table wave;
     // the note's tables are read only for one)
     FmOpTables *op_table(int op, uint8_t wave) const {
@@ -158,6 +177,7 @@ class FmCore {
     // render_ext's, starts the block at the operator's level now. So a voice
     // moving between the two paths does not jump in level
     uint8_t gain_scale = 0;
+    friend class Dx7Note;       // (renderPart)
     int32_t ext_gain1(const FmOpParams &p) const;
 };
 
