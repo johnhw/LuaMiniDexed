@@ -675,13 +675,14 @@ extern "C"
 	/* The black box (support/blackbox.h; lua/blackbox.lua): an event of */ \
 	/* a kind, by its name (one it does not know: nothing); the kinds' */ \
 	/* names (NULL: no more); the events and the log's end, of the last */ \
-	/* boot (bLast) or this one: how many; and how the last boot ended: */ \
-	/* 0 not known (a power cut), 1 as it should, 2 not */	\
+	/* boot (bLast) or this one: how many; and how the boot ended whose */ \
+	/* box that is: "cut" (none is left), "well", "crashed", "hung", */ \
+	/* "power dip", "unsaid" (support/blackbox.h's TBootEnd) */ \
 	X (void, md_box_add, (const char *pKind, int nA, int nB)) \
 	X (const char *, md_box_kind, (unsigned nKind)) \
 	X (unsigned, md_box_events, (int bLast, md_box_event *pOut, unsigned nMax)) \
 	X (unsigned, md_box_log, (int bLast, char *pBuffer, unsigned nSize)) \
-	X (unsigned, md_box_last_end, (void)) \
+	X (const char *, md_box_last_end, (void)) \
 	/* The log. md_log: a line at nSeverity (1 error, 2 warning, 3 */ \
 	/* notice, 4 debug: Circle's TLogSeverity), written if the level */ \
 	/* allows it (Lua's print is a notice). md_log_level_set: 0 off (nothing */ \

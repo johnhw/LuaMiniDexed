@@ -36,8 +36,8 @@
 // THE WAY BACK. Request (Normal), then a reboot: the next boot, and only
 // that one, is normal whatever boot.mode says. (Request (Iron) makes one
 // boot iron, and with minutes that boot reboots by itself after so long: a way
-// back from a mode on trial that needs nobody.) The request is kept in RAM, in a page nothing else uses: a
-// reset leaves the RAM as it is, a power cut does not, and no card is
+// back from a mode on trial that needs nobody.) The request is kept in RAM (support/keptram.h): a
+// reset leaves it as it is, a power cut does not, and no card is
 // written. It is taken as the next boot starts, so a crash or a reboot
 // after that is boot.mode's again.
 //
@@ -62,7 +62,7 @@ public:
 	// what the others have is their capabilities, boot.has)
 	enum TMode { Normal, Unknown = BOOT_MODE_COUNT };
 
-	static void Install (void);		// main(), first: the card locked, the page read
+	static void Install (void);		// main(), first: the card locked, what the last boot left read
 
 	// The settings are read: Configured is this boot's mode, but for the
 	// request (config.lua has allowed for it: GetRequest). Opens the
@@ -85,20 +85,13 @@ public:
 	static void Request (TMode Mode, unsigned nMinutes = 0);
 	static unsigned GetMinutes (void)	{ return s_nMinutes; }	// this boot's
 
-	// The boot-loop guard's record, kept in the page too (the card may be
-	// locked): 512 bytes. ReadRecord: false if the page did not come through
-	static bool ReadRecord (void *pRecord);
-	static void KeepRecord (const void *pRecord);
-
 private:
 	static void Lock (bool bOn);
-	static void Store (void);
 
 	static volatile bool s_bLocked;
 	static TMode s_Mode;
 	static TMode s_Request;
 	static unsigned s_nMinutes;
-	static bool s_bKept;			// the page came through the last reset
 };
 
 #endif

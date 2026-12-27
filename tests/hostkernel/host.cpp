@@ -8,7 +8,7 @@
 #include "config.h"
 #include "bootguard.h"
 #include "bootmark.h"
-#include "blackbox.h"
+#include "keptram.h"
 #include "execmem.h"
 #include "arena.h"
 #include "trace.h"
@@ -336,7 +336,7 @@ int main (int argc, char **argv)
 	new CDeviceNameService;
 	uintptr nKept = ((uintptr) MEM_COHERENT_REGION - PAGE_SIZE) & ~0xFFFul;	// (the RAM that lasts through a restart)
 	if (mmap ((void *) nKept, 2 * PAGE_SIZE + 0x400000, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED_NOREPLACE, -1, 0) == MAP_FAILED) { perror ("kept"); return 2; }
-	CBlackBox::Install ();
+	CKeptRAM::Install ();
 	static CLogger Logger (getenv ("LOGLEVEL") ? atoi (getenv ("LOGLEVEL")) : 3, CTimer::Get ());
 	Logger.Initialize (&Console);
 	Logger.Write ("logger", LogNotice, "Circle (host) started");

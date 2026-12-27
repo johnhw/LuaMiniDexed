@@ -237,9 +237,9 @@ unsigned md_box_log (int bLast, char *pBuffer, unsigned nSize)
 	return CBlackBox::GetLog (bLast != 0, pBuffer, nSize);
 }
 
-unsigned md_box_last_end (void)
+const char *md_box_last_end (void)
 {
-	return CBlackBox::GetLastEnd ();
+	return CBlackBox::GetEndName (CBlackBox::GetLastEnd ());
 }
 
 // The other tasks run for a moment first, so the network sends what is

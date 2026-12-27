@@ -27,38 +27,42 @@
 //     The sound is silenced first of all (circle-sound-unstuck.diff).
 //   * The boot record (RecordFile: 512 bytes in a folder, never in the
 //     card's root; rewritten in place, its sectors written directly at a
-//     halt) counts the boots that did not get to StableSeconds of running.
-//     After 2 of them the next boot is safe (level 1), after 3 safer
-//     (level 2), after 4 the safest (level 3): see config.lua (SafeLevel)
-//     and CKernel. A boot that ended with no reason written (a power cut,
-//     or a hang only the hardware watchdog saw) counts a half: power
-//     cycles alone take 4, 6 and 8. The reset button held at power-on is
-//     level 2 at once (not if it was held to open a locked card: that boot
-//     is to have everything).
-//   * A hang is told from a power cut by a mark: when the hardware watchdog
-//     is about to end the boot, the timer's interrupt or the audio's core
-//     (Look), whichever still runs, puts one in the RAM that a reset leaves
-//     as it is (CBlackBox::SetHung). So does a restart because Lua is stuck
-//     (Hung). It is a reason as a halt's is, and counts as one.
+//     halt) has how far this boot came (nStage) and why it ends, if it is
+//     known. The next boot finds how it ended (CKeptRAM::LastEnd, or the
+//     card's record of a halt), once, and counts it by the table
+//     (Counts, bootguard.cpp):
+//
+//                                  in the first    after it, till    later
+//                                  minute          ten minutes
+//       crashed, or hung           a crash         a crash           a crash
+//       a reset with no word       a cut           a cut             nothing
+//       the power cut, or away     a cut           nothing           nothing
+//         for a moment
+//       a reboot on purpose        a cut*          nothing           nothing
+//
+//     (* within QuickSeconds: nobody is so quick time after time, but a script or a boot.cmd
+//     that reboots is. Later it is as one that ran its minute.)
+//     Two crashes, early or late, or four cuts make the next boot safe (level 1), three safer
+//     (level 2), four the safest (level 3): 2 * crashes + cuts from 4, 6 and 8; see config.lua
+//     (SafeLevel) and CKernel. "Nothing" takes the cuts off, and that next boot is a normal one,
+//     whatever crashes there were. Only SettledSeconds of running (Settled) takes those off, so a fault that
+//     comes after 70 s each time makes safe boots too.
 //   * Someone who tries things out (wires, settings) switches off and on
 //     within the minute. So a settings file, startup.lua, script or module
 //     changed since the last boot, at power-on, starts the count again (it
 //     is what should be tried); and
-//     power cuts alone go no further than level 1, on a Pi seen to keep its
+//     cuts of the power add nothing from level 1 on, on a Pi seen to keep its
 //     RAM through a reset (CBootMode): there a hang is told from a cut.
-//   * A boot that runs StableSeconds clears the count (Stable); so does a
-//     reboot on purpose (Clean: md_reboot), but one within QuickSeconds of
-//     the boot counts a half, as a power cut: nobody is so quick time after
-//     time, but a script or a boot.cmd that reboots is.
-//   * A boot that ends in a halt after that: the count is of such boots
-//     (nLate), and it goes on until one has run SettledSeconds (Settled).
-//     So a fault that comes after 70 s each time makes safe boots too.
-//     One with no mark and no reason, after that minute, is a reset by hand
+//   * The reset button held at power-on is level 2 at once (not if it was
+//     held to open a locked card: that boot is to have everything).
+//   * A hang is told from a power cut by a mark: when the hardware watchdog
+//     is about to end the boot, the timer's interrupt or the audio's core
+//     (Look), whichever still runs, puts one in the RAM that a reset leaves
+//     as it is (CKeptRAM::SetHung). So does a restart because Lua is stuck
+//     (Hung). A reset with no mark and no reason is one by hand
 //     (a button on the Pi's RUN pin), a power cut too short to clear the RAM,
-//     or a hang that stopped every core. It counts only from the
-//     SilentResets-th in a row, with no power cut, reboot on purpose or
-//     boot of SettledSeconds between them.
-//   * The record is kept in RAM too (CBootMode), which a reset leaves as it
+//     or a hang that stopped every core: it counts as a cut, also after the minute.
+//   * The record is kept in RAM too (CKeptRAM), which a reset leaves as it
 //     is: the count goes on while the card is locked (boot.mode), and from
 //     the boot's first moments, before the card is known not to be (Commit
 //     writes it there). There a power cut forgets it: the card's is cleared
@@ -67,19 +71,39 @@
 #ifndef _bootguard_h
 #define _bootguard_h
 
-#include "blackbox.h"
 #include <circle/types.h>
+
+// One sector on the card, rewritten in place; and in the RAM that a reset leaves (CKeptRAM)
+struct TBootRecord
+{
+	u32 nMagic;
+	u32 nVersion;
+	u32 nCrashes;			// as this boot began (the table above)
+	u32 nBoots;
+	u32 nResetPin;			// the reset button's (0: none), from the last stable boot
+	char Reason[160];		// why this boot ends ("": nothing has said so)
+	u32 nRAMState;			// CBootGuard::TRAMState, of the Pi
+	u32 nRAMSerial;			// with this serial number (its low word)
+	u32 nCuts;
+	u32 nSettings;			// the settings' and scripts' stamp, as this boot found it (0: none)
+	u32 nStage;			// how far this boot came: CBootGuard::TStage
+	u8 Unused[512 - 10 * 4 - 160 - 4];
+	u32 nCheck;			// (on the card only)
+}
+PACKED;
+
+static_assert (sizeof (TBootRecord) == 512, "a boot record is one sector");
 
 class CBootGuard
 {
 public:
 	static const unsigned StableSeconds = 60;	// running this long: the boot worked
 	static const unsigned SettledSeconds = 600;	// and this long: no fault that comes late
-	static const unsigned QuickSeconds = 10;	// a reboot on purpose so soon counts a half
+	static const unsigned QuickSeconds = 10;	// a reboot on purpose so soon counts as a cut
 	static const unsigned WatchdogSeconds = 15;	// a boot step may take this long
 	static const unsigned HaltRebootSeconds = 2;	// the panic screen shown this long
-	static const unsigned SilentResets = 4;
 	static const unsigned MaxLevel = 3;
+	enum TStage { StageStarted, StageRan, StageSettled, StageUnknown };
 
 	static void Install (void);		// main(): the watchdog, the halt hook
 	static void Kick (void);		// a boot step done (BootMark)
@@ -88,7 +112,7 @@ public:
 	// Whether it is about to end the boot: then this is marked as a hang (above). Any
 	// context, any core, many times a second
 	static void Look (void);
-	static void Hung (void)			{ CBlackBox::SetHung (true); }	// before a reboot () for it
+	static void Hung (void);		// before a reboot () for it
 	static void Handover (bool bStop);	// CKernel::Run has it now (bStop: the settings turn it off)
 
 	// SD mounted: counts this boot, returns the level (0 if !bLevels: the
@@ -100,7 +124,7 @@ public:
 	static bool Commit (bool bCleared = false);
 	// The card's record has a count or a reason, which only Commit takes off it
 	static bool CardCounts (void)		{ return s_bCardCounts; }
-	// Ran StableSeconds: the count cleared (false: not, it is about to fail: Note)
+	// Ran StableSeconds (false: not, it is about to fail: Note)
 	static bool Stable (unsigned nResetPin);
 	// The reset button's pin as the settings have it, into the record now: a
 	// card about to be locked would not learn it from Stable. Not one that is
@@ -119,7 +143,7 @@ public:
 	static void Note (const char *pReason);
 
 	static unsigned GetLevel (void)		{ return s_nLevel; }
-	static unsigned GetUnfinished (void)	{ return s_nUnfinished; }
+	static unsigned GetUnfinished (void)	{ return s_nUnfinished; }	// (boots, two cuts being one)
 	static const char *GetLastReason (void);	// why the last boot ended, or ""
 	static bool ButtonHeld (void)		{ return s_bButton; }
 
@@ -131,7 +155,7 @@ public:
 
 private:
 	static void HaltHook (void);
-	static void Failed (const char *pReason);	// s_Record: this boot ends so
+	static void Failed (const char *pReason);	// the record: this boot ends so
 	static bool Write (void);
 
 	static unsigned s_nLevel;
