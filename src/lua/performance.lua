@@ -6,7 +6,7 @@
 -- order asked, each in steps (one TG, one directory scan, one piece of a file),
 -- so that MIDI is handled between them. A newer request takes the place of one just
 -- before it that it makes needless, which is then not done:
---   a load (select, first)  takes that of the loads and all but the last bank select
+--   a load (select)         takes that of the loads and all but the last bank select
 --                           before it, back to anything else that was asked for;
 --   a bank select, a peek   one of its kind; so do a save and a reload like the one before,
 --                           and an apply_table (all of a performance either way).
@@ -20,12 +20,13 @@
 -- loaded (mended, then performance.reload) or is gone. Save as Default puts such a
 -- performance.lua aside first (performance.lua.bad).
 --
---   performance.select(id [, done [, before]])   load performance id of the bank listed. before():
+--   performance.select(id [, done [, before [, bank]]])   load performance id (nil: the first) of a
+--                                bank (nil: of the one asked for last, else the one listed). before():
 --                                run as its turn comes, while all is still as it was (it may
 --                                yield): what an undo of the load needs is taken there
---                                (where() and capture()). first and apply_table take one too
---   performance.bank_select(b [, done])  list bank b (from 1); performance.first([done]):
---                                and then load its first performance
+--                                (where() and capture()). apply_table takes one too
+--   performance.bank_select(b [, done])  list bank b (from 1), with no load; performance.first([done [,
+--                                before]]): and then load its first performance
 --   performance.reload([done])          load the current one's file again, as saved last
 --   performance.save_as(default [, done])   save to the current performance's
 --                                file, or as the default performance
@@ -158,7 +159,7 @@ end
 
 function M.wanted()
   local asked = jobs.asked("select")
-  return asked and asked.arg or st.now.id
+  return asked and asked.arg.id or st.now.id
 end
 
 function M.where()
@@ -239,13 +240,13 @@ local Do                        -- [kind] = fn(arg): what each does (below)
 
 -- The kinds that put a performance, or part of one, into the synthesizer (delete: the
 -- bank's first one)
-local Loads = { apply = true, reload = true, first = true, select = true, delete = true, take = true, put_tgs = true }
+local Loads = { apply = true, reload = true, select = true, delete = true, take = true, put_tgs = true }
 
 -- What a request takes the place of (see the top): the places in jobs.waiting, last first
 local Same = { bank = "any", peek = "any", apply = "any", save = "alike", reload = "alike", list = "alike" }
 local function replaced(kind, arg)
   local list, out = jobs.waiting, {}
-  if kind ~= "select" and kind ~= "first" then
+  if kind ~= "select" then
     local top = list[#list]
     if top and top.kind == kind and (Same[kind] == "any" or Same[kind] and top.arg == arg) then out[1] = #list end
     return out
@@ -255,7 +256,7 @@ local function replaced(kind, arg)
     local k = list[i].kind
     if k == "bank" and not bank then
       bank = true
-    elseif k == "bank" or k == "select" or k == "first" then
+    elseif k == "bank" or k == "select" then
       out[#out + 1] = i
     else
       break
@@ -286,10 +287,10 @@ local function request(kind, arg, done, before, first)
   return true
 end
 
-function M.select(id, done, before)
-  strace("perf_set id=%u", id)
-  request("select", id, done, before)
-  return true
+function M.select(id, done, before, bank)
+  if id then strace("perf_set id=%u", id) end
+  local asked = jobs.asked("bank")
+  return request("select", { id = id, bank = bank or asked and asked.arg }, done, before)
 end
 
 function M.bank_select(b, done)
@@ -310,8 +311,7 @@ end
 -- and why (none is asked for)
 function M.first(done, before)
   if not jobs.asked("bank") then return nil, "no bank asked for" end
-  request("first", true, done, before)
-  return true
+  return M.select(nil, done, before)
 end
 
 -- Saves the performance: to its file, or as the default performance.
@@ -367,8 +367,12 @@ end
 
 -- The bank last chosen: the one listed, once it is
 function M.chosen_bank()
-  local asked = jobs.asked("bank")
-  return asked and asked.arg or st.bank
+  for i = #jobs.waiting, 1, -1 do
+    local job = jobs.waiting[i]
+    local bank = job.kind == "bank" and job.arg or job.kind == "select" and job.arg.bank
+    if bank then return bank end
+  end
+  return st.bank
 end
 
 function M.bank_msb(v)
@@ -1141,9 +1145,29 @@ local function first_valid()
   end
 end
 
--- A file that does not load leaves the one loaded before as the current
+local function do_bank(id)
+  if not bank_valid(id) then
+    local why = ("no bank %d"):format(id)
+    log.warn("%s", why)
+    return nil, why, true
+  end
+  set_bank(id)
+  S.parameter_changed()                 -- (the menus show it)
+  return true
+end
+
+-- arg: M.select's. A file that does not load leaves the one loaded before as the current
 -- one (Save writes there, not over the file that failed)
-local function do_select(id)    -- (a select asked meanwhile is done after)
+local function do_select(arg)   -- (a select asked meanwhile is done after)
+  if arg.bank and arg.bank ~= st.bank then
+    local ok, why, said = do_bank(arg.bank)
+    if not ok then return nil, why, said end
+  end
+  local id = arg.id
+  if id == nil then
+    id = first_valid() or 1
+    strace("perf_set id=%u", id)
+  end
   if type(id) ~= "number" or not valid(id) then
     return nil, ("no performance %s in this bank"):format(tostring(id))
   end
@@ -1188,29 +1212,9 @@ local function do_delete(arg)
     -- (no other to load, or it does not load: what plays plays on, with no file)
     st.now.path = nil
     local first = first_valid()
-    if first then do_select(first) end
+    if first then do_select { id = first } end
   end
   return true
-end
-
-local function do_bank(id)
-  if not bank_valid(id) then
-    local why = ("no bank %d"):format(id)
-    local first = jobs.waiting[1]       -- (its first performance: not another bank's)
-    if first and first.kind == "first" then jobs.drop(1, why) end
-    log.warn("%s", why)
-    return nil, why, true
-  end
-  set_bank(id)
-  S.parameter_changed()                 -- (the menus show it)
-  return true
-end
-
--- The first performance of the bank listed
-local function do_first()
-  local id = first_valid() or 1
-  strace("perf_set id=%u", id)
-  return do_select(id)
 end
 
 local function do_apply(arg)
@@ -1246,7 +1250,6 @@ Do = {
   save = do_save,               -- (true: as the default performance)
   save_new = do_save_new,
   bank = do_bank,
-  first = do_first,
   select = do_select,
   delete = do_delete,
   startup = function()

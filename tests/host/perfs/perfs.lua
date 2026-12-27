@@ -326,6 +326,9 @@ else
       for _, k in ipairs(list) do
         if k[1] == "bank" then listed = k[2]
         elseif k[1] == "first" then at = listed .. ":first"
+        elseif k[1] == "select" and type(k[2]) == "table" then       -- (as it waits)
+          listed = k[2].bank or listed
+          at = listed .. ":" .. (k[2].id or "first")
         elseif k[1] == "select" then at = listed .. ":" .. k[2]
         else saves[#saves + 1] = at end
       end

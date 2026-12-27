@@ -145,7 +145,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 
 | Function | Does |
 |---|---|
-| `performance.select(n)`, `performance.bank_select(n)` | Loads a performance, a bank (in the background) |
+| `performance.select(n)`, `performance.select(n, nil, nil, bank)`, `performance.bank_select(bank)` | Loads a performance (`nil`: the first) of the bank listed, or of another; lists a bank, and loads nothing (in the background) |
 | `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves, saves as new, deletes. These and the loads take a last argument `done(ok, why)`, called when it has ended |
 | `performance.current()`, `performance.wanted()`, `performance.name(n)` | Which one; the one asked for last; a name (`performance.name()`: the current one's) |
 | `performance.capture()`, `performance.apply_table(t [, where])` | The current performance as a table; apply one (`where`, from `performance.where()`: go back to its file too) |

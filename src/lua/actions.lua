@@ -300,8 +300,7 @@ end
 
 local function select_bank(n)
   if n and performance.bank_valid(n) then
-    performance.bank_select(n)
-    performance.first()
+    performance.select(nil, nil, nil, n)
   else
     warn(("perf_bank: %s is not a performance bank"):format(tostring(n)))
   end
