@@ -141,7 +141,8 @@ local function trial(seed)
   W = { lcd = {}, sent = {}, may_drive = {}, us = W.us, log = {}, pulls = {}, enc = {}, out = {}, problems = {}, errors = {}, shorts = W.shorts, touched = W.touched }
   for k in pairs(package.loaded) do if not pristine[k] then package.loaded[k] = nil end end
   ---- the natives and the modules left out
-  local native = setmetatable({ constants = {}, test = {} }, { __index = function(_, k) error("no native " .. tostring(k), 2) end })
+  -- (as native.lua has them: each start is a power on, MINIDEXED_START = 1, and not a safe one)
+  local native = setmetatable({ constants = {}, test = {}, safe = false, restarted = false }, { __index = function(_, k) error("no native " .. tostring(k), 2) end })
   local N = native
   rawset(N, "md_clock_us", function() return W.us end)
   rawset(N, "md_log", function(sev, text) W.log[#W.log + 1] = text if text:find("^fault:") then W.errors[#W.errors + 1] = text end end)
