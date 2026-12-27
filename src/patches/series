@@ -42,4 +42,6 @@ circle-tcpip-subnet.diff
 circle-tcpip-why.diff
 circle-tcpip-withstand.diff
 circle-usb-net.diff
+circle-usb-factory.diff
+circle-usb-isochronous.diff
 stdlib-newlib-O2.diff

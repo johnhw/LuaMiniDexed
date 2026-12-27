@@ -57,7 +57,7 @@ static void Next (TXHCITRB *&p, u32 &nCycle)
 
 static void Event (unsigned nEP, int nCode)
 {
-	if (s_pDevice->m_pEndpoint[nEP]) s_pDevice->m_pEndpoint[nEP]->TransferEvent (nCode, 0);
+	if (s_pDevice->m_pEndpoint[nEP]) s_pDevice->m_pEndpoint[nEP]->TransferEvent (nCode, 0, 0);
 }
 
 void ControllerRun ()
