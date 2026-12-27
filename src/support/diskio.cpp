@@ -231,9 +231,14 @@ static bool CardChanged (void)
 	static u32 Sector[SectorSize / 4];
 	for (unsigned i = 0; i < CacheSectors; i++)
 	{
-		if (   s_Cached[i].bValid && s_Cached[i].nDrive == CardDrive
-		    && (   !Transfer (CardDrive, false, Sector, s_Cached[i].nSector, 1)
-			|| memcmp (Sector, CacheData (i), SectorSize) != 0))
+		if (!s_Cached[i].bValid || s_Cached[i].nDrive != CardDrive)
+		{
+			continue;
+		}
+		const LBA_t nSector = s_Cached[i].nSector;
+		if (   !Transfer (CardDrive, false, Sector, nSector, 1)
+		    // (as this waited, another drive's sector may have taken its place)
+		    || (CacheFind (CardDrive, nSector) == (int) i && memcmp (Sector, CacheData (i), SectorSize) != 0))
 		{
 			return true;		// (until disk_initialize)
 		}
