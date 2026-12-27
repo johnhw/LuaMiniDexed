@@ -98,8 +98,9 @@ Fix what is at the top first. **Switch off before you touch a wire.** When all i
 | HDMI | no monitor found, the wrong one of a Pi 4's two sockets, a monitor that takes no sound |
 | The power | a supply that is too weak: the cause of many strange faults |
 
-**What it does by itself,** until you switch off: it uses a display that answers at another address, and a knob
-that it finds on other pins. The report has the lines for `minidexed.lua` that make it so for good.
+**What it does by itself,** until you switch off: it uses a display that answers at another address. The report has the lines
+for `minidexed.lua` that make it so for good. A knob on other pins, or with a wire in the wrong hole, it only tells you of:
+the report has the lines for that too, and the [walkthrough](#let-it-try-each-part-with-you) uses it where it is.
 
 **What it cannot tell:** most DAC boards (a PCM5102A) and SPI displays only listen, so it cannot ask if they are there. A bare
 knob looks like no knob until it is turned. And it cannot tell 5 V from 3.3 V: see below.

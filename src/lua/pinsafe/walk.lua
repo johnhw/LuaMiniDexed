@@ -8,7 +8,7 @@
 --   w:answer(what, now)      "yes", "again" or "off": to the step shown
 --   w:active(now)            someone is there (a knob moved): the step's time starts again
 --   w:stop(why)
---   w:view(now)              what to show: { n, count, title, text, help, asks, labels, left (s), note };
+--   w:view(now)              what to show: { n, count, title, text, help, asks, labels, note };
 --                            and for a small display small, brief, hints, words, means, optional
 --   w.results                { { title, state, text }, ... }: state "works", "off", "unsure" (no one
 --                            said) or "skipped"
@@ -164,9 +164,9 @@ end
 
 function M:stop(why)
   if self.ended then return end
+  self.ended = why
   local step = self:step()
   if step and not self.note and step.finish then step:finish(0) end
-  self.ended = why
 end
 
 function M:rest()
@@ -186,7 +186,6 @@ function M:view(now)
     v.text, v.help = of(step, "text", now), of(step, "help", now)
     v.brief, v.hints, v.words, v.means = of(step, "brief", now), of(step, "hints", now), step.words, step.means
     v.optional = of(step, "optional", now) and true or false
-    v.left = math.max(0, math.ceil((self.till - now) / 1000))
   end
   return v
 end

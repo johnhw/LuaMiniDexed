@@ -251,12 +251,16 @@ local function encoder(e) return by_fields(M.EncoderFields, e) end
 M.HardwarePins = {
   serial_midi = { 14, 15 },
   i2s = { 18, 19, 20, 21 },     -- the I2S DAC
+  i2s_quad = { 23, 25, 27 },    -- sound.quad_dac_8chan: its data lines 2 to 4 (Circle's i2ssoundbasedevice-rp1.cpp)
   i2c = { 2, 3 },                       -- the DAC's control, and I2C displays
-  spi0 = { 7, 8, 10, 11 },      -- (not 9, MISO: the ST7789 is only written; Pirate Audio's takes it for D/C)
-  spi3 = { 0, 2, 3, 24 },       -- a Pi 4's others (Circle's spimaster.cpp), without their MISO too
+  spi0 = { 7, 8, 10, 11 },      -- (not 9, MISO: spi_miso)
+  spi3 = { 0, 2, 3, 24 },       -- a Pi 4's others (Circle's spimaster.cpp)
   spi4 = { 4, 6, 7, 25 },
   spi5 = { 12, 14, 15, 26 },
   spi6 = { 18, 20, 21, 27 },
+  -- the buses' inputs. They give way: the ST7789 is only written, and a board may have
+  -- something else there (Pirate Audio's takes it for D/C, a knob works there too)
+  spi_miso = { [0] = 9, [3] = 1, [4] = 5, [5] = 13, [6] = 19 },
 }
 
 -- The pins each display takes, as the settings have it: [type] =
@@ -292,6 +296,13 @@ local function given(c, path)
   return lookup(c or {}, path)
 end
 
+-- [setting] = { [place in the list asked for] = place in the one in use }
+local places = {}
+
+-- Where control i of "controls.encoders" or "controls.buttons", as asked for, is in the list
+-- in use (an encoder's slot); nil: it is left out
+function M.place(setting, i) return places[setting] and places[setting][i] end
+
 -- The controls' GPIO pins, the reset button's and the LEDs' must be free:
 -- not the hardware's the settings use (serial MIDI, the I2S DAC, I2C, the
 -- display, the USB gadget pin) or another's (the reset button's and the
@@ -322,6 +333,7 @@ local function controls_pins(c, warnings)
   fixed("serial MIDI", hw.serial_midi)
   if c.sound.device == "i2s" then
     fixed("the I2S DAC", hw.i2s)
+    if c.sound.quad_dac_8chan then fixed("the I2S DAC", hw.i2s_quad) end
     fixed("I2C", hw.i2c)
   end
   local spi = c.spi.bus and hw["spi" .. c.spi.bus]      -- (a display's or a script's: spi.lua)
@@ -361,6 +373,7 @@ local function controls_pins(c, warnings)
   end
 
   local function keep(list, setting, fields)    -- (their pins: M.ButtonFields, ...)
+    places[setting] = {}
     if not list then return nil end
     local kept = {}
     for i, item in ipairs(list) do
@@ -383,6 +396,7 @@ local function controls_pins(c, warnings)
           if pin then take(pin, ("%s[%d].%s"):format(setting, i, f[1])) end
         end
         kept[#kept + 1] = item
+        places[setting][i] = #kept
       end
     end
     return kept
@@ -390,6 +404,9 @@ local function controls_pins(c, warnings)
   local controls = c.controls
   controls.encoders = keep(controls.encoders, "controls.encoders", M.EncoderFields)
   controls.buttons = keep(controls.buttons, "controls.buttons", M.ButtonFields)
+  -- (if nothing else has it. Beside an ST7789, which needs it not, a script may have it)
+  local miso = spi and c.display.type ~= "st7789" and hw.spi_miso[c.spi.bus]
+  if miso then take(miso, "SPI " .. c.spi.bus .. "'s input") end
   M.pins_used = used            -- (gpio.lua refuses them: E11)
 end
 M.pins_used = {}                -- pin -> what takes it, as the settings have it

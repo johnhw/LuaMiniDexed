@@ -2,7 +2,7 @@
 -- pinsafe. Only data in and out; the findings are as advice.lua's.
 --
 --   pi.board(revision)       from the board's revision code: { name = "Pi 4B",
---                            memory (MB), wifi, fast_wifi (5 GHz too), ethernet,
+--                            wifi, fast_wifi (5 GHz too), ethernet,
 --                            headphones (each true or false) }; nil if not known
 --   pi.edid(blocks)          a monitor's own description (its EDID: the 128-byte
 --                            blocks, joined): { name, maker, width, height, audio };
@@ -36,8 +36,7 @@ function M.board(revision)
   if not revision or bit.band(revision, 0x800000) == 0 then return nil end      -- (old-style codes: the first Pis)
   local b = Boards[bit.band(bit.rshift(revision, 4), 0xFF)]
   if not b then return nil end
-  return { name = b[1], wifi = b[2], fast_wifi = b[3], ethernet = b[4], headphones = b[5],
-           memory = 256 * 2 ^ bit.band(bit.rshift(revision, 20), 7) }
+  return { name = b[1], wifi = b[2], fast_wifi = b[3], ethernet = b[4], headphones = b[5] }
 end
 
 function M.edid(data)

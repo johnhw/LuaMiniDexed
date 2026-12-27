@@ -43,7 +43,7 @@ return function(check, circuit, survey)
     end
     local w = watch.new(spare, controls, c.io.levels())
     if hands then hands(c, w) end
-    local facts = { cfg = cfg, used = used, bad = {}, survey = r, moved = w.moved, turned = {}, pressed = w.pressed, knob = w.knobs[1] }
+    local facts = { cfg = cfg, used = used, bad = {}, survey = r, moved = w.moved, followed = w.followed, turned = {}, pressed = w.pressed, knob = w.knobs[1] }
     for k, v in pairs(more or {}) do facts[k] = v end
     local by_id = {}
     for _, f in ipairs(advice.wiring(facts)) do
@@ -166,6 +166,16 @@ return function(check, circuit, survey)
   f, _, w = found(new(), nil, nil, function(c, w) press(c, w, 24, turn(c, w, 22, 23, 5)) end)
   check("a knob elsewhere: its pins", w.knobs[1] and table.concat(w.knobs[1], " "), "22 23 24")
   is("a knob elsewhere", f, "new knob", "check", "clock = 22, data = 23, switch = 24")
+  -- a loose data wire, turned, and pressed as the guide says to: the switch did not turn with it
+  local loose = found(new(), nil, nil, function(c, w)
+    for _ = 1, 4 do
+      for _, l in ipairs { 0, 1 } do c.now = (c.now or 0) + 50000 w:step(l * 2 ^ 5 + 2 ^ 6 + 2 ^ 13, c.now) end
+    end
+    for _ = 1, 2 do
+      for _, l in ipairs { 0, 1 } do c.now = c.now + 50000 w:step(2 ^ 5 + 2 ^ 6 + l * 2 ^ 13, c.now) end
+    end
+  end)
+  is("a loose data wire, and two presses", loose, "knob 1", "bad", "only GPIO 5 (pin 29) moves, and GPIO 6 (pin 31) does not")
   f = found(new(), nil, { taken = { w.knobs[1] } })
   is("a knob elsewhere, taken for knob 1", f, "knob 1", "bad", "clock = 22, data = 23, switch = 24")
   _, _, w = found(new(), nil, nil, function(c, w) press(c, w, 22, 1e6) press(c, w, 23, 3e6) press(c, w, 22, 6e6) end)

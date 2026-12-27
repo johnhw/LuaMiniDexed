@@ -1,7 +1,9 @@
 # Made-up users
 
 Thousands of people who are not there try the walkthrough of new hardware ([`docs/wiring.md`](../../docs/wiring.md#let-it-try-each-part-with-you)) on Pis that are
-not there either, wired in every wrong way. A help while it is worked on: no suite runs it, and it can be out of step with the code.
+not there either, wired in every wrong way. A help while it is worked on, and one of the checks before a release
+([`notes/releasing.md`](../../notes/releasing.md)): no suite runs all of them. The host test `pinsafe` runs a few users who do as a file says
+([`tests/host/pinsafe/users`](../host/pinsafe/users/)), so it stays in step with the code.
 
 ```
 tests/simusers/run.sh 40              # 40 users of every kind, half a minute

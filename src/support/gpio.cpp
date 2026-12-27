@@ -163,7 +163,7 @@ bool CGPIO::Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels)
 
 u32 CGPIO::Shorted (u32 nPins)
 {
-	nPins &= HeaderPins;
+	nPins &= (1u << WatchPins) - 1;		// (the header's)
 	s_nShorted |= nPins;
 	for (; nPins != 0; nPins &= nPins - 1)
 	{

@@ -1,3 +1,4 @@
+-- lualint: globals _NATIVE MINIDEXED_START (as the kernel has them)
 -- guard.lua (pinsafe-test.lua runs it): what pinguard found at power on, in the settings:
 -- the real config.lua and pinguard.lua, on natives that remember what is shorted as C++
 -- does, through a Lua reset; and what the walkthrough does to it.
@@ -63,6 +64,26 @@ return function(check)
   check("set by the user since: theirs", config.changes()["controls.encoders"][1].clock, 9)
   config.restore(undo)
   check("and undone", clock(), 5)
+
+  -- The pins of what is not in the lists above it: the quad DAC's, and SPI's input, which gives way
+  local function used(settings, model)
+    local c = config.resolve(settings, { Model = model or 5, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true,
+      MaxEncoders = 16, ThruRoutes = 32, MaxRouteSteps = 16, MaxPanes = 16, BlockFrames = 64 })
+    return config.pins_used, c
+  end
+  local quad = used { sound = { device = "i2s", quad_dac_8chan = true }, engine = { tone_generators = 8 } }
+  check("the quad DAC's other data lines", ("%s, %s, %s"):format(quad[23], quad[25], quad[27]), "the I2S DAC, the I2S DAC, the I2S DAC")
+  check("without it they are free", used({ sound = { device = "i2s" } })[25], nil)
+  check("SPI's input", used({ spi = { bus = 0 } }, 4)[9], "SPI 0's input")
+  check("beside a display that is only written, a script may have it", used({ display = { type = "st7789" }, controls = { encoders = {}, buttons = {} } }, 4)[9], nil)
+  local pins, c = used({ spi = { bus = 0 }, controls = { encoders = { { clock = 9, data = 6, turn = "menu" } }, buttons = {} } }, 4)
+  check("a knob on it stays", #c.controls.encoders .. " " .. pins[9], "1 controls.encoders[1].clock")
+
+  -- Which encoder is which, once one is left out
+  used({ sound = { device = "i2s" }, controls = { encoders = { { clock = 18, data = 6, turn = "menu" },
+    { clock = 5, data = 12, turn = "volume" } }, buttons = {} } }, 4)
+  check("left out", config.place("controls.encoders", 1), nil)
+  check("the second is the first slot", config.place("controls.encoders", 2), 1)
 
   os.remove(file)
   os.remove(file .. ".good")

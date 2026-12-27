@@ -115,6 +115,9 @@ function M.outputs(cfg)
   if cfg.sound.device == "i2s" then
     -- (18 the bit clock, 19 the word clock, 21 the data; 20 is an input)
     for _, pin in ipairs { 18, 19, 21 } do out[#out + 1] = { pin, "the I2S DAC" } end
+    for _, pin in ipairs(cfg.sound.quad_dac_8chan and config.HardwarePins.i2s_quad or {}) do
+      out[#out + 1] = { pin, "the I2S DAC" }
+    end
   end
   return out
 end

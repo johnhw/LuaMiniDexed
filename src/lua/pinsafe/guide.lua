@@ -7,10 +7,10 @@
 --   guide.start(pinsafe)     begins: true, or false and why not (nothing to read it on).
 --                            pinsafe: what it works with there (pinsafe.lua's Shared)
 --   guide.running()
---   guide.slot()             the encoder slot of the knob asked of now, or nil: one found
+--   guide.slot()             which encoder is asked of now (its place in controls.encoders as
+--                            asked for, as every slot here), or nil: one found
 --                            on other pins meanwhile is that one
 --   guide.tried(slot)        true: that encoder has been seen to work
---   guide.waiting()          true until there is something to read it on (telnet comes late)
 --   guide.say_again()        what is asked now is logged again
 --   guide.stop(why)          ends it: what was switched off is off from here on
 --   guide.report()           lines for the report: how each step went, and what to copy
@@ -27,6 +27,7 @@ local hooks = require "hooks"
 local keycodes = require "keycodes"
 local log = require("util").logger("walkthrough")
 local menu = require "menu"
+local midi = require "midi"
 local native = require "native"
 local net = require "net"
 local pckeyboard = require "pckeyboard"
@@ -90,6 +91,8 @@ end
 
 local env = {}
 
+local function kind_of(device) return device:find("^umidi") and "usb" or device == "ttyS1" and "serial" or nil end
+
 env.get = config.asked
 function env.set(path, value)
   shared.kept[path] = true
@@ -138,13 +141,23 @@ function env.spare()
   for g in pairs(shared.watching().spare) do out[#out + 1] = g end
   return out
 end
-env.net = ui.encoder_net
+function env.net(slot)
+  local place = config.place("controls.encoders", slot)
+  return place and ui.encoder_net(place) or 0
+end
+function env.in_use(setting, i) return config.place(setting, i) ~= nil end
 function env.moved(pin) return shared.watching().moved[pin] or 0 end
+function env.followed(pin) return shared.watching().followed[pin] or 0 end
 function env.level(pin) return math.floor(pinguard.io.levels() / 2 ^ pin) % 2 end
 function env.midi(kind) return counts[kind] end
 function env.usb_midi() return select(2, hardware.usb("midi")) or 0 end
 env.errors = function() return shared.serial_errors() end
-function env.block(kind) blocked[kind] = true end
+function env.block(kind)
+  for device in pairs(midi.counts.device) do            -- (what it holds: its note offs come no more)
+    if kind_of(device) == kind then native.md_midi_release(device) end
+  end
+  blocked[kind] = true
+end
 function env.pin(setting) return config.current[setting].pin end
 function env.led(setting, high)
   local pin = env.pin(setting)
@@ -180,10 +193,10 @@ end
 function env.proven(kind, name, x)
   if kind == "knob" then tried[x] = true end
   if kind == "knob" and not a.knob then
-    a.knob, knob_slot, knob_net = name, x, ui.encoder_net(x)
+    a.knob, knob_slot, knob_net = name, x, env.net(x)
   elseif kind == "switch" then
     if a.knob ~= name and not a.knob_switch then        -- (rather one that can be pressed)
-      a.knob, knob_slot, knob_net = name, M.slot(), ui.encoder_net(M.slot())
+      a.knob, knob_slot, knob_net = name, M.slot(), env.net(M.slot())
     end
     if a.knob == name then a.knob_switch, switch_pin = true, x end
   elseif kind == "button" and not a.knob then
@@ -231,9 +244,15 @@ end
 -- The small display's frames from the first again, at once
 local function small_again() frame_at, frame_till = 0, 0 end
 
+-- (a fault of ours must not hold anyone here: it ends, and all is given back)
+local function guarded(fn, ...)
+  if not fault.call("walkthrough", fn, ...) and w then M.stop("a fault of its own (the log has it)") end
+end
+
 local function answer(what)
   if not (w and what) then return end
-  w:answer(what, now_ms())
+  guarded(w.answer, w, what, now_ms())
+  if not w then return end
   -- (asked again: from the first choice, for someone who cannot read a display that shows nonsense)
   if what == "again" then
     a:begin()
@@ -246,7 +265,7 @@ end
 local function on_control(source) return w ~= nil and source == "control" end
 
 local function midi_in(device, data, n)
-  local kind = device:find("^umidi") and "usb" or device == "ttyS1" and "serial"
+  local kind = kind_of(device)
   if not kind then return false end
   if blocked and blocked[kind] then return true end
   if w and data[0] < 0xF0 then
@@ -364,6 +383,7 @@ end
 local function begin()
   w, restart = walk.new(steps.build(env), { can_answer = can_answer }), false
   view_text, told, how_told, tried = nil, nil, nil, {}
+  later, blocked = {}, {}       -- (all is tried again: what the last round was to switch off is not)
 end
 
 local last_step
@@ -372,10 +392,10 @@ local function pass()
   if w:step() ~= last_step then
     last_step = w:step()
     a:begin()
-    if knob_slot then knob_net = ui.encoder_net(knob_slot) end
+    if knob_slot then knob_net = env.net(knob_slot) end
   end
   if knob_slot then
-    local n = ui.encoder_net(knob_slot)
+    local n = env.net(knob_slot)
     if n ~= knob_net then
       if w:step() and w:step().asks and not w.note then
         a:turn(n - knob_net, now)
@@ -403,10 +423,7 @@ local function pass()
   show(now)
 end
 
--- (a fault of ours must not hold anyone here: it ends, and all is given back)
-local function tick()
-  if not fault.call("walkthrough", pass) and w then M.stop("a fault of its own (the log has it)") end
-end
+local function tick() guarded(pass) end
 
 local Ends = { done = "all tried", nobody = "nothing came in for a while, so it stops here. The report has what to look at" }
 -- (on the small display, where the last question did not say it)
@@ -430,10 +447,11 @@ end
 
 function M.stop(why)
   if not w then return end
-  w:stop(why)
-  report_lines = M.course()
-  w = nil
+  local last = w
   if task then task:cancel() task = nil end
+  fault.call("walkthrough", last.stop, last, why)       -- (a step's own end may fail: the rest is given back)
+  fault.call("walkthrough", function() report_lines = M.course() end)
+  w = nil
   hooks.off("ui.input", "walkthrough", false)
   hooks.off("display.draw", "walkthrough", false)
   if not next(blocked) then hooks.off("midi.in", "walkthrough", false) end      -- (nothing to do for it now)
@@ -458,8 +476,6 @@ end
 -- What is asked now, in the log again (the console's pinsafe)
 function M.say_again() view_text, how_told = nil, nil end
 
-function M.waiting() return began ~= nil and w == nil end
-
 -- Called twice a second until it says true (it runs), or false and why not
 function M.start(with)
   shared = with
@@ -476,7 +492,7 @@ function M.start(with)
   undo = {}
   a = answers.new()
   a:begin()
-  counts, blocked, later, reboot = { usb = 0, serial = 0 }, {}, {}, false
+  counts, reboot = { usb = 0, serial = 0 }, false
   knob_slot, switch_pin, last_step, ending, below = nil, nil, nil, nil, {}
   shared.rewired()
   hooks.on("ui.input", on_control, { name = "walkthrough", owner = false, order = -3000 })

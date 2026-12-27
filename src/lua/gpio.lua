@@ -36,7 +36,10 @@ local function in_use(pin)
   return config.pins_used[pin] ~= nil
 end
 
+M.taken = {}                    -- [pin] = true: read or written since the start (pinsafe.lua leaves it alone)
+
 function M.read(pin)
+  if type(pin) == "number" then M.taken[pin] = true end
   local v = type(pin) == "number" and not in_use(pin) and native.md_gpio_read(pin) or -1
   if v < 0 then return no_pin(pin) end
   return v
@@ -52,6 +55,7 @@ function M.write(pin, level)
      or native.md_gpio_write(pin, is_high(level) and 1 or 0) == 0 then
     return no_pin(pin)
   end
+  M.taken[pin] = true
   return true
 end
 

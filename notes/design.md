@@ -212,13 +212,17 @@ How it goes:
   may have.
 - **It says only what it knows.** A pin that nothing holds may have nothing on it, a knob at rest, or a DAC, which only listens.
   Those are "to try", never "wrong", and moving the knob settles it.
-- **What it changes** (a display's address, a knob's pins) lasts until the next start, and never goes into the settings file: the
-  report has the lines to copy. Someone who fixes the wire instead must not have to undo anything.
+- **What it changes** (a display's address) lasts until the next start, and never goes into the settings file, a checkpoint or an
+  undo (`config.set_for_now`): the report has the lines to copy. Someone who fixes the wire instead must not have to undo anything.
+  A knob on other pins, or with a wire in another hole, it only tells of: whether two pins are swapped is a guess, and only the
+  walkthrough asks before it believes one (decided 27 December 2026).
 - **The walkthrough** (`debug.walkthrough`) comes after the survey and builds on it; `pinsafe` alone is as it was. Its rules, found by playing
   thousands of made-up users on the host, most of them confused (26 December 2026: what they broke is in the host test `pinsafe`):
   - **What can be seen is not asked.** An answer is needed only for what the Pi cannot sense: light, a readable display, sound.
   - **Any part that works can answer,** as the parts that would answer are the ones being tried.
   - **Nothing is changed on one sign.** A knob that counts backwards may only have been turned to the left: it is asked for again first.
+  - **A press is not a turn.** A wire is astray only if its pin moves in turn with the one that is right (`watch.lua`'s `followed`):
+    a loose wire and a few presses once looked like two wires swapped.
   - **Nothing takes effect half way.** What is switched off goes as it ends (an encoder taken out of the list would renumber the others); what is found
     is written only at a yes, whole, after it was run and checked, with the old file kept beside it.
   - **A small display may be all there is.** It says one thing that stands still, in at most 15 letters, and never a sentence in

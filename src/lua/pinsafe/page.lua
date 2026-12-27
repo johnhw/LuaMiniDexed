@@ -59,24 +59,31 @@ found = panels.overlay {
 
 function M.shown() return found.is_open end
 
+local function panel(name, title, widgets, size)
+  return { name = name, title = title, align = "left", role = "help", widgets = widgets, size = size }
+end
+local function bar(text)
+  return { size = 3, name = "wiring", border = "double", role = "title", widgets = { panels.label(text, { align = "centre" }) } }
+end
+-- A panel, and the header's picture beside it if that leaves the panel least columns
+local function beside(picture, least, left)
+  local columns = screen.size() - 2 * config.current.screen.margin_x
+  if not picture or columns - M.RightColumns < least then return { cols = { left } } end
+  local widgets = {}
+  for i, line in ipairs(picture) do widgets[i] = panels.label(line) end
+  return { cols = { left, panel("wiring.header", "The header, as it was found", widgets, M.RightColumns) } }
+end
+
 function M.show(findings, summary, picture)
   local columns, rows = screen.size()
   if columns == 0 then return nil, "no screen" end
   columns = columns - 2 * config.current.screen.margin_x
   rows = rows - 2 * config.current.screen.margin_y
-  local right = {}
-  for i, line in ipairs(picture or {}) do right[i] = panels.label(line) end
-  local wide = columns - M.RightColumns >= M.LeftColumns and #right > 0
-  local cols = { { name = "wiring.findings", title = "What was found", align = "left", role = "help",
-                   widgets = lines_of(findings, (wide and columns - M.RightColumns or columns) - 4, rows - 5) } }
-  if wide then
-    cols[2] = { size = M.RightColumns, name = "wiring.header", title = "The header, as it was found", align = "left",
-                role = "help", widgets = right }
-  end
+  local wide = picture and columns - M.RightColumns >= M.LeftColumns
+  local widgets = lines_of(findings, (wide and columns - M.RightColumns or columns) - 4, rows - 5)
   return found:update { rows = {
-    { size = 3, name = "wiring", border = "double", role = "title", widgets = {
-      panels.label(("The wiring: %s.  Esc or Enter to close."):format(summary), { align = "centre" }) } },
-    { cols = cols } } }
+    bar(("The wiring: %s.  Esc or Enter to close."):format(summary)),
+    beside(picture, M.LeftColumns, panel("wiring.findings", "What was found", widgets)) } }
 end
 
 -- The walkthrough: what to do now, large and alone at the top; how to answer; what
@@ -126,19 +133,12 @@ function M.walk(v, picture)
     add(done, ("%s%s%s"):format(StateMarks[r.state], r.title, r.text and ": " .. r.text or ""), StateColours[r.state],
       math.max(width - M.RightColumns - 4, 40))
   end
-  plain = table.concat(plain, "\n")
-  local right = {}
-  for i, line in ipairs(picture or {}) do right[i] = panels.label(line) plain = plain .. line end
+  plain = table.concat(plain, "\n") .. table.concat(picture or {})
   if plain == walk_drawn and step.is_open then return true end
-  local below = { { name = "wiring.done", title = "So far", align = "left", role = "help", widgets = done } }
-  if width - M.RightColumns >= 40 and #right > 0 then
-    below[2] = { size = M.RightColumns, name = "wiring.header", title = "The header", align = "left", role = "help", widgets = right }
-  end
   local ok, err = step:update { rows = {
-    { size = 3, name = "wiring", border = "double", role = "title", widgets = {
-      panels.label(("Step %d of %d: %s"):format(v.n, v.count, v.title), { align = "centre" }) } },
-    { size = 26, name = "wiring.step", title = "Now", align = "left", role = "help", widgets = now },
-    { cols = below } } }
+    bar(("Step %d of %d: %s"):format(v.n, v.count, v.title)),
+    panel("wiring.step", "Now", now, 26),
+    beside(picture, 40, panel("wiring.done", "So far", done)) } }
   if not ok then return nil, err end
   walk_drawn = plain
   return true

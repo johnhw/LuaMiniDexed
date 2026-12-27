@@ -138,7 +138,7 @@ local function trial(seed)
   local original_text
   local function session()
   starts = starts + 1
-  W = { lcd = {}, us = W.us, log = {}, pulls = {}, enc = {}, out = {}, problems = {}, errors = {}, shorts = W.shorts, touched = W.touched }
+  W = { lcd = {}, sent = {}, may_drive = {}, us = W.us, log = {}, pulls = {}, enc = {}, out = {}, problems = {}, errors = {}, shorts = W.shorts, touched = W.touched }
   for k in pairs(package.loaded) do if not pristine[k] then package.loaded[k] = nil end end
   ---- the natives and the modules left out
   local native = setmetatable({ constants = {}, test = {} }, { __index = function(_, k) error("no native " .. tostring(k), 2) end })
@@ -146,13 +146,14 @@ local function trial(seed)
   rawset(N, "md_clock_us", function() return W.us end)
   rawset(N, "md_log", function(sev, text) W.log[#W.log + 1] = text if text:find("^fault:") then W.errors[#W.errors + 1] = text end end)
   for _, k in ipairs { "md_fault_led", "md_control_storm", "md_watchdog_kick", "md_midi_led", "md_gpio_input", "md_act_led", "md_box_add" } do rawset(N, k, function() end) end
+  rawset(N, "md_midi_release", function(device) W.released = device return 1 end)
   rawset(N, "md_midi_led", function(pin) W.led_back = pin end)
   rawset(N, "md_gpio_read", function(p) W.pulls[p] = 1 return level(p) end)
   rawset(N, "md_gpio_levels", function() return levels() end)
   rawset(N, "md_gpio_write", function(p, l)
     local whose = config.pins_used[p]
     if W.shorts[p] then fail("GPIO %d is shorted, and was driven", p)
-    elseif whose ~= "midi_led.pin" and whose ~= "fault_led.pin" then fail("GPIO %d was driven, and is %s's", p, tostring(whose)) end
+    elseif whose ~= "midi_led.pin" and whose ~= "fault_led.pin" and not W.may_drive[p] then fail("GPIO %d was driven, and is %s's", p, tostring(whose)) end
     W.out[p] = l
     return 1
   end)
@@ -178,11 +179,13 @@ local function trial(seed)
   end)
   local P = package.preload
   P.logging = function() return { save = function() W.saved_log = true end } end
+  P.midi = nil
   for _, k in ipairs { "native", "events", "trace", "actions", "menu", "display", "screen", "panels", "net", "hardware", "pckeyboard", "card", "performance",
                        "demo", "console", "main", "buildinfo" } do P[k] = nil end
   local raw
   P.native = function() return native end
   P.events = function() return { on = function(_, fn) raw = fn end } end
+  P.midi = function() return { counts = { device = W.sent } } end
   P.trace = function() return { enabled = function() return false end } end
   P.actions = function() return { register = function() end, run = function(a) if package.loaded['pinsafe.guide'] and package.loaded['pinsafe.guide'].running() then W.acted = a end return true end } end
   P.menu = function() return {
@@ -213,7 +216,9 @@ local function trial(seed)
   end
   P.card = function() return { locked = function() return world.locked end } end
   P.performance = function() return { busy = function() return false end, write_file = function(path, text, done) W.report = text done(true) end } end
-  P.demo = function() return { start = function() W.playing = true return true end, stop = function() W.playing = false end } end
+  P.demo = function()
+    return { start = function() W.playing = true return true end, stop = function() W.playing = false if W.demo_fails then error("made up") end end }
+  end
   local commands = {}
   P.console = function() return { add = function(n, fn) commands[n] = fn end } end
   P.main = function() return { settled = true } end
@@ -279,6 +284,7 @@ local function trial(seed)
   end
   local function note(n, dev)
     local d = ffi.new("uint8_t[3]", 0x90, n, 90)
+    W.sent[dev] = 1
     hooks.run("midi.in", dev, d, 3, 0)
     d[0], d[2] = 0x80, 0
     hooks.run("midi.in", dev, d, 3, 0)
@@ -482,6 +488,7 @@ local function trial(seed)
         end,
         done = function()
           for _, b in ipairs(bad) do real_print("FAILED: " .. b) end
+          if verbose then for _, l in ipairs(W.log) do real_print("  " .. l) end end
           real_print(("%d checks, %d failed"):format(script.checks or 0, #bad))
           os.exit(#bad == 0 and (script.checks or 0) > 0 and 0 or 1)
         end }
