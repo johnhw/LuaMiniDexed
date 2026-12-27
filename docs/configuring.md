@@ -18,6 +18,7 @@ sound.device = "i2s"
 sound.master_volume = 100
 engine.tone_generators = 24
 network.enabled = true
+network.dhcp = false                    -- a fixed address, not the router's
 network.ip_address = "192.168.1.20"
 ```
 
@@ -31,7 +32,9 @@ Rules:
   `sound = { device = "i2s", sample_rate = 48000 }`. It replaces what stands above it, and the
   shipped file has every section so: a line such as `network.enabled = true` goes **below**
   its section, at the file's end, say.
-- **A wrong value** is logged and its default used. In `midi.cc`, `controls.buttons`
+- **A wrong value** is logged and its default used; a number out of its range becomes the
+  nearest in it (but `sound.master_volume`, whose default is used: 300 is not
+  meant as full volume). In `midi.cc`, `controls.buttons`
   and `controls.encoders`, only the entry that is wrong is left out: the others
   still work. A few seconds after boot the
   display says how many problems there were and shows the first, the log is written
@@ -194,6 +197,7 @@ warm room or a case, or a fan (`gpiofanpin=` in `cmdline.txt` switches one).
 `tests/hw/load.sh -s MINUTES TGS NOTES` checks a Pi: it plays every note for that
 long and logs the temperature and clock each minute.
 
+### The voice's parameters
 
 `synth.params` has the voice's parameters your way: what the menus call them, how far knobs, menus and CCs
 reach, how they step, and what `synth.voice_init(tg)` starts a new voice with. It is read at boot.
@@ -229,7 +233,7 @@ engine.preset = "16x32x4x48"    -- 16 TGs of 32 notes, 4x, 48 kHz out
   nearly all of it; more is for the extreme (much modulation, high ratios, high notes, a
   hard overdrive).
 - **What it costs:** a note costs nearly N times the CPU, so there are fewer of them. On a Pi 4
-  the four presets take 51 to 67% of the time at worst (every effect on, every key struck at
+  four of the presets (all but `"16x32x2x48"`, half of `"32x32x2x48"`) take 51 to 67% of the time at worst (every effect on, every key struck at
   once, plain DX7 voices); other waves and the TG filters take more. If you set it without a
   preset or `engine.polyphony`, each TG gets a share of the default notes.
 - **The top of the band** (at 48 kHz): flat to 23 kHz, and 3 dB down at 24. What folds back
@@ -1154,7 +1158,7 @@ moves on to the next name in the same way.
 For a fixed address:
 
 ```lua
-network.dhcp = false
+network.dhcp = false             -- (with it true, the address is not used, and a problem says so)
 network.ip_address = "192.168.1.50"
 network.subnet_mask = "255.255.255.0"
 network.default_gateway = "192.168.1.1"
@@ -2134,7 +2138,7 @@ each operator, OP1 first (the DX7's own order is OP6 first):
   bytes) is still read, with bytes 9-12 as 0.
 - `lua.script_sysex = false` does not turn these messages off: they change voices, not
   code. A `midi.in` hook sees them as it sees a DX7 dump.
-- `synth.ExtSysEx` (in [`lua/synth.lua`](../src/lua/synth.lua)) has the command bytes, for a tool to use.
+- `synth.ExtSysEx` (in [`dx7voice.lua`](../src/cores/dexed/lua/dx7voice.lua)) has the command bytes, for a tool to use.
 
 ## Converting old `.ini` files
 

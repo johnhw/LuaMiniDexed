@@ -52,6 +52,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - a script stopped while it was being unloaded can be loaded again (it was "being unloaded" until Lua was reset);
   - a System Reset puts back the functions of Lua's libraries that a script replaced (`table.remove = ...`);
   - `layout.remove(menu, "volume")` takes an item out of a menu.
+- **Notes given up for no reason:** with another chunk size or sample rate in the settings than the sound was started with (a file changed over FTP, then a Lua reset), the CPU guard took the notes away.
+- **Settings:** more slips are in Problems: a section given twice, whose first is lost; an address (`network.ip_address`) that is not used as `network.dhcp` is true; a control bound to an action that is not there. `sound.master_volume` out of its range is its default, not full volume. The release's settings no longer override an `engine.preset` you set, and a knob on the SPI pins works until the restart that `spi.bus` waits for.
 - **The example scripts, mended:**
   - `autochord`: chords played legato keep the notes they share, and with `transpose` loaded too the whole chord moves (its root could sound on);
   - `spread`: Copies turned down gives the TGs their own sound back, a copy can be of any synth, and what you changed in a copy is there after a load. Detune and Width no longer copy the voice again: turn Copies for that;

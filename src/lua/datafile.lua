@@ -13,6 +13,8 @@
 --
 -- opts.unset(name): called for each name the file reads that nothing has set
 -- (a value without its quotes: device = i2s), whose value is nil.
+-- opts.replaced(name, old): called when the file gives a name that env had, or that
+-- it gave before, another value (sound = { ... } twice): old is what it had.
 --
 -- A file that runs more than opts.max_instructions (default
 -- M.MaxInstructions; false: no limit but the Lua watchdog) is stopped: it
@@ -59,11 +61,24 @@ function M.run(source, name, env, opts)
     lib[k] = v
   end
   for k, v in pairs(opts.lib or {}) do lib[k] = v end
-  local unset = opts.unset
-  setmetatable(env, { __index = unset and function(_, name)
-    if lib[name] == nil then unset(name) end
-    return lib[name]
-  end or lib })
+  local unset, replaced = opts.unset, opts.replaced
+  local given = {}              -- (with opts.replaced: env's values, kept out of it while it runs)
+  if replaced then
+    for k, v in pairs(env) do given[k] = v end
+    for k in pairs(given) do env[k] = nil end
+  end
+  setmetatable(env, {
+    __index = (unset or replaced) and function(_, name)
+      local v = given[name]
+      if v ~= nil then return v end
+      if unset and lib[name] == nil then unset(name) end
+      return lib[name]
+    end or lib,
+    __newindex = replaced and function(_, name, v)
+      if given[name] ~= nil and given[name] ~= v then replaced(name, given[name]) end
+      given[name] = v
+    end or nil,
+  })
   setfenv(chunk, env)
   jit.off(chunk, true)
 
@@ -78,6 +93,7 @@ function M.run(source, name, env, opts)
     ok, result = pcall(chunk)
   end
   setmetatable(env, nil)
+  for k, v in pairs(given) do env[k] = v end
   if not ok then return nil, tostring(result) end
   if type(result) == "table" then return result end
   return env

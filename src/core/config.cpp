@@ -174,7 +174,7 @@ bool CConfig::ReadLuaTable (lua_State *L)
 
 // Calls config.load (path, platform). On success leaves its settings table
 // on the stack (and logs its message), else leaves the stack as it was.
-bool CConfig::CallLoad (CLuaEngine *pLua)
+bool CConfig::CallLoad (CLuaEngine *pLua, bool bRunning)
 {
 	assert (pLua != 0);
 	lua_State *L = pLua->GetState ();
@@ -211,6 +211,14 @@ bool CConfig::CallLoad (CLuaEngine *pLua)
 	}
 	lua_pushboolean (L, CBootMode::CanLock ());	lua_setfield (L, -2, "CanLock");
 	lua_pushnumber (L, CTG::BlockFrames);			lua_setfield (L, -2, "BlockFrames");
+	if (bRunning)						// (what the sound was started with)
+	{
+		lua_createtable (L, 0, 3);
+		lua_pushnumber (L, GetSampleRate ());		lua_setfield (L, -2, "sample_rate");
+		lua_pushnumber (L, GetChunkSize ());		lua_setfield (L, -2, "chunk_size");
+		lua_pushboolean (L, GetQuadDAC8Chan ());	lua_setfield (L, -2, "quad_dac_8chan");
+		lua_setfield (L, -2, "Sound");
+	}
 
 	if (!pLua->CallFunction ("config", "load", 2, 2))
 	{
@@ -297,7 +305,7 @@ bool CConfig::Reload (CLuaEngine *pLua)
 	lua_State *L = pLua->GetState ();
 	int nTop = lua_gettop (L);
 
-	bool bOK = CallLoad (pLua);
+	bool bOK = CallLoad (pLua, true);
 	lua_settop (L, nTop);
 
 	return bOK;
