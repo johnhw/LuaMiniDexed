@@ -82,7 +82,7 @@ public:
 	void Clear (void) override;			// silences the tail
 	// The same a part at a time, as its lines are up to 2 MB (at 192 kHz) and a chunk is short:
 	// true once all is done. Not to be processed until then
-	bool ClearSome (void);
+	bool ClearSome (void) override;
 
 	// Writes the wet signal for the send's input (nFrames in each)
 	void Process (const float *pInL, const float *pInR,

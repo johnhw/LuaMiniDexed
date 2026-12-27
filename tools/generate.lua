@@ -21,10 +21,10 @@ print = function() end
 local read, rows = lib.read, lib.rows
 local Files = {}
 
--- The effects' parameters, from C++'s rows (audio/effect_*.h, core/effects.h, effects.cpp's Effects)
+-- The effects' parameters, from C++'s rows (audio/effect_*.h, core/effects.cpp's Effects)
 Files[1] = { "src/lua/fxparams.lua", kernel = true, make = function()
   local effects = read("src/core/effects.cpp")
-  local where = effects .. read("src/core/effects.h")
+  local where = effects .. read("src/audio/effect_reverb.h")
   for _, name in ipairs { "delay", "chorus", "eq", "stereo", "compressor", "dattorro" } do
     where = where .. read("src/audio/effect_" .. name .. ".h") .. read("src/audio/effect_" .. name .. ".cpp")
   end
