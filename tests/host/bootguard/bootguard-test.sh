@@ -14,6 +14,6 @@ for h in $(sed -n 's/^#include <\(.*\)>.*/\1/p' "$SRC"/support/{bootguard,bootmo
 	mkdir -p "$OUT/inc/$(dirname "$h")"
 	echo '#include "stub.h"' > "$OUT/inc/$h"
 done
-g++ -O1 -std=c++14 -Wall -I"$OUT/inc" -I"$HERE" -I"$SRC/support" -o "$OUT/bootguard-test" \
+g++ -O1 -std=c++14 -Wall -I"$OUT/inc" -I"$HERE" -I"$SRC/support" -I"$SRC/core" -o "$OUT/bootguard-test" \
 	"$HERE/bootguard-test.cpp" "$SRC/support/bootguard.cpp" "$SRC/support/bootmode.cpp" "$SRC/support/blackbox.cpp"
 "$OUT/bootguard-test"
