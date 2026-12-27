@@ -153,6 +153,11 @@ structure or the Lua API, which change.
   are not recorded. 200 steps, in memory. Steps on one item within 0.7 s are one.
 - A step puts back only what it changed. A program, a bank, Randomize or a value of All TGs
   keeps each TG's own inverse; an operator's wave keeps the whole operator.
+- A change of synth is undone as a voice is, with that synth's own settings of the TG: the synth keeps only the last voice
+  a TG had there, which a later step may have replaced.
+- A whole state's new step is compared with the state after it, and dropped if they are the same. That is one more capture
+  a step (not one a detent).
+- [`tests/host/menus`](../tests/host/menus/) makes changes at random, undoes and redoes them, in seconds.
 - A performance load is one step, and undoing it puts the whole performance back. Its
   checkpoint is taken by the load job, not in the key's event: it takes tens of ms with 32
   TGs. A performance loaded over MIDI or from the console clears the history.

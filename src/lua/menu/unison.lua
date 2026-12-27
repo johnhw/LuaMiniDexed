@@ -39,16 +39,20 @@ function M.install(H, E)
     return u
   end
 
-  -- TG t made as TG tg: its voice and settings (every one but M.Skip's)
+  -- TG t made as TG tg: its voice and settings (every one but M.Skip's). True, or nil and
+  -- why (no memory for tg's synth there): it is as it was
   local function copy(tg, t)
-    S.play_synth(t, S.synth(tg))
+    local ok, why = S.play_synth(t, S.synth(tg))
+    if not ok then return nil, why end
     S.set(t, "bank", S.get(tg, "bank"))
     S.set(t, "voice", S.get(tg, "voice"))
     S.voice_paste(t, S.voice_copy(tg))
-    S.keep(t, S.kept(tg))
+    local kept, of_voice = S.kept(tg)
+    S.keep(t, util.copy(kept), of_voice)
     for _, row in ipairs(perffile.schemas[cores.of(tg)]) do
       if not M.Skip[row[1]] then S.set(t, row[1], S.get(tg, row[1])) end
     end
+    return true
   end
 
   -- Detunes and pans tg's voices (no more than that: they play on)
@@ -64,14 +68,21 @@ function M.install(H, E)
   end
 
   -- voices TGs, was before: those that join copy tg; those left out go
-  -- silent, not detuned or panned
+  -- silent, not detuned or panned. Returns how many there are
   local function set_voices(tg, was, n)
-    for t = tg + was, tg + n - 1 do copy(tg, t) end
+    for t = tg + was, tg + n - 1 do
+      local ok, why = copy(tg, t)
+      if not ok then
+        E.refused(why)
+        return t - tg
+      end
+    end
     for t = tg + n, tg + was - 1 do
       S.set(t, "channel", "off")
       S.set(t, "detune", Detune0)
       S.set(t, "pan", Centre)
     end
+    return n
   end
 
   -- Undo (menu.lua's note_whole): what the items change of the TGs the
@@ -92,10 +103,14 @@ function M.install(H, E)
     end
     return state
   end
+  -- (Voices stepped: every TG that it could take, as those it passed over are copies too, and a load
+  -- since has forgotten how many there were. One that is as it was is left alone: its notes play on)
   local function restore(state)
     local tg = state.tg
-    for i = 1, math.max(unison(tg).voices, state.unison.voices) do
-      if state[i].voice then E.set_voice_state(state[i].voice) end
+    local whole = state[2] and state[2].voice
+    for i = 1, whole and #state or math.max(unison(tg).voices, state.unison.voices) do
+      local voice = state[i].voice
+      if voice and not util.same(voice, E.voice_state(tg + i - 1)) then E.set_voice_state(voice) end
       for _, x in ipairs(state[i]) do S.set(tg + i - 1, x[1], x[2]) end
     end
     s.unison[tg] = util.copy(state.unison)
@@ -126,7 +141,7 @@ function M.install(H, E)
       local key = it.param
       return function(v)
         local u = unison(tg)
-        if key == "voices" then set_voices(tg, u.voices, v) end
+        if key == "voices" then v = set_voices(tg, u.voices, v) end
         u[key] = v
         spread(tg)
         flush()                 -- one redraw, not one a parameter

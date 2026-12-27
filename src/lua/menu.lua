@@ -66,6 +66,8 @@
 --                            with .item; nil in a list, or a screen that
 --                            edits no value (Store, the performances)
 --                            (r: a table to fill and return, not a new one)
+--   menu.settle()            that value read next is its setting, not what a route
+--                            makes of it now (modmatrix.lua): before a step from it
 --   menu.set_value(v)        sets that value to v (held to its range, whole
 --                            if its step is), through its own setter, as
 --                            one step to undo: true, or nil and why
@@ -80,7 +82,6 @@
 -- The hook menu.shown (line1, line2, line3) runs after each write of the
 -- display: a view redraws then.
 
-local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local card = require "card"
@@ -149,6 +150,13 @@ local function screen(menu, param, value, ...)
   shown_lines[1], shown_lines[2], shown_lines[3] = menu, param, value
   shown_again()
   return r
+end
+
+---------------------------------------------------------------------------
+-- Something the user asked for that cannot be: said on the display, and in the Problems
+local function refused(why)
+  fault.warn("menu", why)
+  M.message("", "Not possible", why)
 end
 
 ---------------------------------------------------------------------------
@@ -351,7 +359,10 @@ local function load_done()
   if loads == 0 then awaiting = nil end
 end
 
-local function clear_redo()
+-- (a step noted ends it; it comes back if the step turns out to have changed nothing: noted)
+local cleared = {}              -- { the step, what could be redone }
+local function clear_redo(step)
+  cleared[1], cleared[2] = step, step and redo[1] and { unpack(redo) } or nil
   for k in pairs(redo) do redo[k] = nil end
 end
 
@@ -370,9 +381,20 @@ local function push(step)
   if #undo > M.UndoSteps then table.remove(undo, 1) end
 end
 
+-- The script whose setter a step has: when it goes, or is loaded again, so do the step
+-- (what it sets are the old one's variables). [set] = the script
+local set_owner = setmetatable({}, { __mode = "k" })
+hooks.on_release("menu.undo", function(owner)
+  for _, list in ipairs { undo, redo } do
+    for i = #list, 1, -1 do
+      if set_owner[list[i].apply] == owner then table.remove(list, i) end
+    end
+  end
+end)
+
 -- Notes a change about to be made to the item shown's value: before its
--- number now, set its setter. Returns the step to note the value after in
--- (noted). at: what it is a change of, if not of the item shown (M.put)
+-- number now, set its setter. Returns the step, for noted. at: what it is a
+-- change of, if not of the item shown (M.put)
 local function note_value(before, set, at)
   local path, now = at or M.path(), sched.now()
   local step = joins(path, nil, now)
@@ -382,36 +404,73 @@ local function note_value(before, set, at)
   return step
 end
 
--- After a value's change: its value after (a step that changed nothing
--- is dropped)
+-- Notes a change of a whole state about to be made (kind: a name, the
+-- same for each change a run joins): capture() the state now, apply(state)
+-- to put one back (at: as note_value's). Returns the step, for noted
+local function note_whole(kind, capture, apply, at)
+  local path, now = at or M.path(), sched.now()
+  local step = joins(path, kind, now)
+  if step then
+    clear_redo()
+    return step
+  end
+  step = { path = path, t = now, kind = kind, before = capture(), capture = capture, apply = apply, new = true }
+  push(step)
+  clear_redo(step)
+  return step
+end
+
+-- After the change that step was noted for (after: the value now, if it is a value's). A step
+-- that changed nothing is dropped
 local function noted(step, after)
-  step.after = after
-  if after ~= step.before then clear_redo() end
-  if step.new and after == step.before and undo[#undo] == step then undo[#undo] = nil end
+  local same
+  if step.capture then
+    same = step.new and util.same(step.before, step.capture())
+  else
+    step.after = after
+    same = after == step.before
+    if not same then clear_redo() end
+    same = same and step.new
+  end
+  if same and undo[#undo] == step then
+    undo[#undo] = nil
+    if cleared[1] == step then
+      for i, x in ipairs(cleared[2] or {}) do redo[i] = x end
+    end
+  end
+  cleared[1], cleared[2] = nil, nil
   step.new = nil
 end
 
--- Notes a change of a whole state about to be made (kind: a name, the
--- same for each change a run joins): capture() the state now, apply(state)
--- to put one back (at: as note_value's)
-local function note_whole(kind, capture, apply, at)
-  clear_redo()
-  local path, now = at or M.path(), sched.now()
-  if joins(path, kind, now) then return end
-  push { path = path, t = now, kind = kind, before = capture(), capture = capture, apply = apply }
+-- Notes a change of a value about to be made: of the value alone (before, set: note_value's), or, if there is an
+-- undo (a source's: fn() -> note_whole's arguments), of the whole state. Returns the step, for noted
+local function note(undo, before, set, at)
+  if not undo then return note_value(before, set, at) end
+  local kind, capture, apply = undo()
+  return note_whole(kind, capture, apply, at)
 end
 
--- A TG's voice, as the menus set it: its bank and program, then the
--- voice itself (edits and all)
+-- A TG's voice, as the menus set it: its synth (and that one's own settings of the TG), its
+-- bank and program, then the voice itself (edits and all); and what its file had that is not
+-- understood (synth.kept: a change of synth ends some of it)
 local function voice_state(tg)
-  return { tg = tg, synth = S.synth(tg), bank = S.get(tg, "bank"), voice = S.get(tg, "voice"), copy = S.voice_copy(tg) }
+  local own, schema = {}, perffile.schemas[cores.of(tg)]
+  for path in pairs(schema.mine) do own[path] = S.get(tg, path) end
+  own.bank, own.voice = nil, nil
+  return { tg = tg, synth = S.synth(tg), own = own, bank = S.get(tg, "bank"), voice = S.get(tg, "voice"),
+           copy = S.voice_copy(tg), kept = util.copy((S.kept(tg))) }
 end
 local function set_voice_state(v)
   local tg = v.tg
-  S.play_synth(tg, v.synth)
+  if S.synth(tg) ~= v.synth then
+    local ok, why = S.play_synth(tg, v.synth)
+    if not ok then return refused(why) end
+    for path, x in pairs(v.own) do S.set(tg, path, x) end
+  end
   S.set(tg, "bank", v.bank)
   S.set(tg, "voice", v.voice)
   S.voice_paste(tg, v.copy)
+  S.keep(tg, util.copy(v.kept), select(2, S.kept(tg)))
   midi.send_program(tg)
 end
 local function set_voice_states(list)
@@ -490,12 +549,10 @@ end
 -- Returns the value to show, or nil if there is nothing more to do.
 local function edit(event, p, value, set, undo)
   if event == StepDown or event == StepUp then
-    local u
-    undo = undo or p.undo
-    if undo then note_whole(undo()) else u = note_value(value, set) end
+    local u = note(undo or p.undo, value, set)
     value = step(value, p, event)
     set(value)
-    if u then noted(u, value) end
+    noted(u, value)
     return value
   elseif Redraw[event] then
     return value
@@ -583,19 +640,26 @@ end
 --   { t = the target, path, tg (all.: 1), p = its range (layout.range_of),
 --     get = its part's other parameters (an operator's), set = fn(v), undo = a source's }
 
--- "all.": every TG's, undone as a whole state (each TG's value before is
--- its own)
-local function undo_all(t)
+-- A setting that changes another when it is set (synth.lua holds that one to the range it leaves)
+local Moves = { ["note_filter.every"] = "note_filter.offset" }
+
+-- "all.", every TG's (first to last), undone as a whole state (each TG's value before is
+-- its own); and one of Moves', with the other
+local function undo_all(t, first, last)
+  local other = Moves[t.name]
   local function capture()
     local values = {}
-    for tg = 1, s.tgs do
+    for tg = first, last or s.tgs do
       S.settle(tg, t.name)              -- (a route's: its setting)
-      values[tg] = t.get(tg)
+      values[tg] = { t.get(tg), other and S.get(tg, other) }
     end
     return values
   end
   local function apply(values)
-    for tg = 1, s.tgs do if values[tg] ~= nil then t.set(tg, values[tg]) end end
+    for tg, v in pairs(values) do
+      if v[1] ~= nil then t.set(tg, v[1]) end
+      if other then S.set(tg, other, v[2]) end
+    end
     flush()
   end
   return function() return t.path, capture, apply end
@@ -626,14 +690,17 @@ local function bind(path)
   local e = { t = t, path = path, tg = all and 1 or t.tg, p = p }
   if t.part then e.get = D.part_getter(e.tg, t.part.prefix) end
   local part = t.kind == "voice" and t.core.functions.voice_part((t.name:gsub("^voice%.", "")))
-  if all then e.undo = undo_all(t)
+  if t.name == "synth" then             -- (its voice there too: what another step plays on that synth takes its place)
+    e.undo = function() return voices_undo(e.tg, all and s.tgs or e.tg) end
+  elseif all then e.undo = undo_all(t, 1)
+  elseif Moves[t.name] then e.undo = undo_all(t, e.tg, e.tg)
   elseif part then e.undo = undo_part(e.tg, part) end
   function e.set(v)
     local x, ok, err = D.from_number(e.p, v), nil, nil
     for tg = e.tg or 1, all and s.tgs or e.tg or 1 do
       if not all or targets.at(t, tg) then ok, err = t.set(tg, x) end       -- (or its synth has none)
     end
-    if not ok then log.warn("%s", err) end
+    if not ok then refused(err) end
     flush()
   end
   bound[path] = e
@@ -804,6 +871,7 @@ function M.value_item(spec)
               default = spec.default, format = format }
   local owner = hooks.owner_now()
   local function set(v) as_owner(owner, spec.set, v) end
+  set_owner[set] = owner
   local function read()
     local v = spec.get()
     return v, tostring(format(v))
@@ -956,9 +1024,10 @@ Values[H.program] = {
     local names, ids = voices_of(tg, S.get(tg, "bank"))
     return { names = names, ids = ids, current = place(ids, S.get(tg, "voice")),
       choose = function(k)
-        note_whole(voices_undo(tg))
+        local u = note_whole(voices_undo(tg))
         tg_set(tg, "voice", ids[k])
         midi.send_program(tg)
+        noted(u)
         redraw()
       end }
   end,
@@ -1350,7 +1419,7 @@ do
     value_handler = value_handler,
     handle = function(event) return handle(event) end,
     flush = function() return flush() end,
-    note_value = note_value, noted = noted, note_whole = note_whole,
+    note_value = note_value, noted = noted, note_whole = note_whole, refused = refused,
     voices_undo = voices_undo, item = function() return (shown_where()) end,
     items_to_choose = function() return items_to_choose() end,
     show_done = show_done, place = place, pick_banks = pick_banks, valid_to = valid_to,
@@ -1460,9 +1529,11 @@ H.response = value_handler(names_source(function() return response.Shapes end,
 -- The voice ("voice") or bank ("bank") of all TGs: TG1's, stepped, copied
 local function all_as_tg1()
   for t = 2, s.tgs do
-    if cores.several then S.play_synth(t, S.synth(1)) end
-    S.set(t, "bank", S.get(1, "bank"))
-    S.set(t, "voice", S.get(1, "voice"))
+    local ok, why = S.play_synth(t, S.synth(1))
+    if ok then
+      S.set(t, "bank", S.get(1, "bank"))
+      S.set(t, "voice", S.get(1, "voice"))
+    else refused(why) end               -- (it stays as it is)
   end
   flush()
   midi.send_program(1)
@@ -1484,9 +1555,10 @@ end
 Values[H.all_voice] = { choices = function(it)
   local c = (it.param == "voice" and Values[H.program] or Bank).choices(nil, nil, 1)
   c.choose = function(k)
-    note_whole(voices_undo(1, s.tgs))
+    local u = note_whole(voices_undo(1, s.tgs))
     tg_set(1, it.param, c.ids[k])
     all_as_tg1()
+    noted(u)
     redraw(Update)
   end
   return c
@@ -1696,9 +1768,10 @@ local function pgm_up_down(event)
   else
     local tg = list_tg() or 1
     if tg <= s.tgs then
-      note_whole(voices_undo(tg))
+      local u = note_whole(voices_undo(tg))
       step_program(tg, event == PgmUp)
       midi.send_program(tg)
+      noted(u)
     end
   end
 end
@@ -1711,8 +1784,9 @@ local function bank_up_down(event)
   else
     local tg = list_tg() or 1
     if tg <= s.tgs then
-      note_whole(voices_undo(tg))
+      local u = note_whole(voices_undo(tg))
       set_bank(tg, S.bank_next(S.get(tg, "bank"), event == BankUp, tg))
+      noted(u)
     end
   end
 end
@@ -2090,12 +2164,19 @@ function M.shown_text()
   return l[1], l[2], l[3]
 end
 
+-- The value whose screen is shown, as its setting is, not as a route has moved it: before it is
+-- read to be stepped, compared or changed
+function M.settle()
+  if not s.current then S.settle(this_tg()) end
+end
+
 local set_record = {}
 function M.set_value(v)
   if type(v) ~= "number" or v ~= v then
     return nil, ("menu: %s is not a number"):format(tostring(v))
   end
   M.dismiss()                   -- (as a key ends it)
+  M.settle()
   local r = M.value(set_record)
   if not r then return nil, "menu: no value is shown" end
   local it, p = r.item, r.p
@@ -2108,11 +2189,9 @@ function M.set_value(v)
   local _, up, tg = shown_where()
   local V = source_of(it)
   local set = V.set(it, up, tg)
-  local undo = V.undo and V.undo(it, up, tg) or p.undo
-  local u
-  if undo then note_whole(undo()) else u = note_value(r.value, set) end
+  local u = note(V.undo and V.undo(it, up, tg) or p.undo, r.value, set)
   set(v)
-  if u then noted(u, v) end
+  noted(u, v)
   redraw()
   return true
 end
@@ -2127,29 +2206,24 @@ function M.put(path, v)
   if tg == "all" then return nil, path .. ": one TG at a time" end
   if tg and (name == "voice" or name == "bank") then
     if name == "bank" and not S.bank_valid(v, tg) then return nil, ("bank %s: not on the card"):format(tostring(v)) end
-    local kind, capture, apply = voices_undo(tg)
-    note_whole(kind, capture, apply, path)
+    local u = note(function() return voices_undo(tg) end, nil, nil, path)
     if name == "bank" then set_bank(tg, v)
     else
       S.set(tg, "voice", v)
       midi.send_program(tg)
     end
     flush()
+    noted(u)
     return true
   end
   if not D.range_of(t) then return t.set(tg, v) end     -- (a text: the devices it hears)
-  local e, step = bind(path), nil
+  local e = bind(path)
   S.settle(tg, name)
-  if e.undo then
-    local kind, capture, apply = e.undo()
-    note_whole(kind, capture, apply, path)
-  else
-    step = note_value(D.to_number(e.p, t.get(tg)), e.set, path)
-  end
+  local u = note(e.undo, D.to_number(e.p, t.get(tg)), e.set, path)
   local ok
   ok, why = t.set(tg, v)
-  if step then noted(step, D.to_number(e.p, t.get(tg))) end
   flush()
+  noted(u, D.to_number(e.p, t.get(tg)))
   if not ok then return nil, why end
   return true
 end
