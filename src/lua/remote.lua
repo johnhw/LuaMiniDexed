@@ -191,7 +191,7 @@ local function tg_groups(add, core, own)
   end
   for _, row in ipairs(schema) do
     local name, kind = row[1], row[2]
-    if own ~= nil and own ~= (schema.mine[name] == true) then goto continue end
+    if own ~= nil and own ~= (schema.mine[name] == true) or name == "synth" and not cores.several then goto continue end
     local group, last = name:match("^(.-)%.([^.]+)$")
     group, last = group or "", last or name
     local need = Needs[name] or Needs[group]

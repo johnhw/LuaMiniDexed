@@ -45,7 +45,7 @@ several. **The rule: whoever has one core notices nothing,** in the menus, in th
   memory, at most 0.2 MB for each TG and core.
 - **A change of synth** is seen by the audio as a chunk begins: the old one's notes, which core 0 has told to stop, get one chunk more to fade, then the new one is rendered. Core 0 gives the new one
   everything the TG has (parameters, tuning, responses, pedals and wheels) before that.
-- **In a file** `synth = "pad"` names it, and the DX7's is not named, as no file of lua-1.6 does. A kernel with one core writes no name at all: a TG that has only another core's table is read as that core's.
+- **In a file** `synth = "pad"` names it, and the DX7's is not named, as no file of lua-1.6 does. So a kernel with the DX7 alone writes no name, and one with another core alone writes that. A file of before 27 December 2026 may lack it: a TG that has only another core's table is read as that core's.
 - **A name can be several cores' parameter** (`voice.filter.cutoff`, 135 at the most on the pad and 2047 on the SID). So what the menus, routes and CCs have of it, a target, is asked for by TG
   (`targets.at`), and a TG whose synth has none is passed over.
 - **`synth`'s functions are those of the TG's synth.** With one core they are that core's own, with nothing between. With several, [`cores.lua`](../src/lua/cores.lua) puts one in front that looks at the TG. A function that takes no TG

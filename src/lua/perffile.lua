@@ -130,9 +130,9 @@ do
   for _, row in ipairs(rows) do HostRows[#HostRows + 1] = row end
 end
 
--- (which synth the TG plays, where there is one to choose. The default is the one that no file of
--- lua-1.6's names)
-if cores.several then
+-- (which synth the TG plays: one, in most kernels, and then M.tg_schema has it not: there is nothing to
+-- choose. The default is the one that no file of lua-1.6's names)
+do
   local names = {}
   for i, c in ipairs(cores.list) do names[i] = c.Name end
   table.insert(HostRows, 1, { "synth", "choice", "dexed", choices = names, doc = "which synth the TG plays" })
@@ -169,7 +169,7 @@ do
   local seen = {}
   for _, core in ipairs(cores.list) do
     for _, row in ipairs(M.schemas[core]) do
-      if not seen[row[1]] then
+      if not seen[row[1]] and (row[1] ~= "synth" or cores.several) then
         seen[row[1]] = true
         M.tg_schema[#M.tg_schema + 1] = row
       end
@@ -319,14 +319,7 @@ function M.parse(root, tg_count, step)
     local file = type(tgs[t]) == "table" and tgs[t] or {}
     local voice_kept
     local core = cores.of_saved(file)
-    local schema, named = M.schemas[core], file.synth
-    if named ~= (cores.several and core.Name or nil) and (named == nil or named == core.Name or not cores.several) then
-      -- (said, or not there: as this kernel has it. One that this kernel has not is the check's to say)
-      local copy = {}
-      for k, v in pairs(file) do copy[k] = v end
-      copy.synth = cores.several and core.Name or nil
-      file = copy
-    end
+    local schema = M.schemas[core]
     file, voice_kept = core.read_tg(file, where, warnings)
     voice_kept = voice_kept or {}
     for name in pairs(type(file.core) == "table" and file.core or {}) do
@@ -340,11 +333,7 @@ function M.parse(root, tg_count, step)
       elseif M.VoicePaths[s[1]] then voice_kept.tg = keep_given(voice_kept.tg, file, s)
       else tg.kept = keep_given(tg.kept, file, s) end
     end
-    if cores.several then tg.synth = core.Name  -- (one that is not in this kernel: the first's, and the name is kept)
-    elseif named ~= nil then
-      tg.kept = keep.add(tg.kept, { "synth" }, named)
-      if named ~= core.Name then others[tostring(named)] = true end
-    end
+    tg.synth = core.Name                -- (one that is not in this kernel: the first's, and the name is kept)
     tg.kept = unknown(file, schema.by_path, warnings, where, tg.kept)
     keep.settle(tg.kept, tg)
     keep.settle(voice_kept.tg, tg)
