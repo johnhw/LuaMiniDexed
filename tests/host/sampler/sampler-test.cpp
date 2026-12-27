@@ -458,5 +458,6 @@ int main (int argc, char **argv)
 	};
 	GivenUp (MakeTG, true, Check);
 	Obeys (MakeTG, Check);
+	Keys (MakeTG, Check);
 	return s_nFailed != 0;
 }

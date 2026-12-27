@@ -1,7 +1,9 @@
 // Every core on audio/tgnotes.h, for the cores' own tests:
 //	GivenUp (Make, bSmooth, Check)	what is heard when notes are given up (fewer voices, a
 //					panic) and when a note takes another's place
-//	Obeys (Make, Check)		the pitch, and what moves it: what core.lua's uses says
+//	Obeys (Make, Check)		the pitch, and what moves it: what the description's uses says
+//	Keys (Make, Check)		the keys, the pedals, mono, each note's own gain, pitch and
+//					pressure, the wheel, foot, breath and pressure
 // Make () gives a new TG, whose notes hold their level and end soon; bSmooth: its sound has no steps
 // of its own, so a click shows in the difference from one sample to the next.
 #ifndef _everycore_h
@@ -9,6 +11,18 @@
 #include "tgparam.h"
 #include <math.h>
 #include <vector>
+
+// The playing parameters of a TG, at their defaults to begin with
+struct TPlaying
+{
+	float f[TGParamCount] = {
+#define DEFAULT(id, name, min, max, def, setting) def,
+		TG_PARAMETERS (DEFAULT)
+#undef DEFAULT
+	};
+	void Apply (CToneGenerator *p) const			{ for (unsigned i = 0; i < TGParamCount; i++) p->ApplyParam (i, f); }
+	void Set (CToneGenerator *p, unsigned n, float fValue)	{ f[n] = fValue; p->ApplyParam (n, f); }
+};
 
 template <class TMake, class TCheck> void GivenUp (TMake Make, bool bSmooth, TCheck Check)
 {
@@ -116,11 +130,6 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 {
 	typedef CToneGenerator G;
 	static const unsigned Chunk = 64;
-	static const int Defaults[] = {
-#define DEFAULT(id, name, min, max, def, setting) def,
-		TG_PARAMETERS (DEFAULT)
-#undef DEFAULT
-	};
 	// what is heard after a while, by its autocorrelation: as a key's number
 	auto Pitch = [] (G *p, unsigned nWait)
 	{
@@ -149,19 +158,13 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 		const double d = 0.5 * (R[l - 1] - R[l + 1]) / (R[l - 1] - 2 * R[l] + R[l + 1]);
 		return 69 + 12 * log2 (48000 / (l + d) / 440);
 	};
-	auto Set = [] (G *p, unsigned n, float f)
-	{
-		float Values[TGParamCount];
-		for (unsigned i = 0; i < TGParamCount; i++) Values[i] = Defaults[i];
-		Values[n] = f;
-		p->ApplyParam (n, Values);
-	};
+	TPlaying Now;
+	auto Set = [&] (G *p, unsigned n, float f) { Now.Set (p, n, f); };
 	auto Do = [&] (const char *pWhat, float fWant, auto F)
 	{
 		G *p = Make ();
-		float Values[TGParamCount];
-		for (unsigned i = 0; i < TGParamCount; i++) Values[i] = Defaults[i];
-		for (unsigned i = 0; i < TGParamCount; i++) p->ApplyParam (i, Values);
+		Now = TPlaying ();
+		Now.Apply (p);
 		F (p);
 		const float f = Pitch (p, 12000);
 		Check (fabsf (f - fWant) < 0.06f, pWhat, f);
@@ -177,5 +180,106 @@ template <class TMake, class TCheck> void Obeys (TMake Make, TCheck Check)
 	Do ("a note's own pitch", 60.5f, [&] (G *p) { p->keydown (64, 100); p->SetNotePitch (64, -3.5f); });
 	Do ("a glide's end", 64, [&] (G *p) { Set (p, TGParamPortaTime, 30); p->keydown (52, 100); Pitch (p, 0); p->keydown (64, 100); p->keyup (52); Pitch (p, 48000); });
 	Do ("a very slow glide, a third of a second on", 53.85f, [&] (G *p) { Set (p, TGParamPortaTime, 99); p->keydown (52, 100); Pitch (p, 0); p->keyup (52); p->Control (G::ControlPanic, 0); p->keydown (64, 100); });
+	auto Steps = [&] (float fRange, float fStep, float fBend) { return [=, &Set] (G *p)
+	{
+		Set (p, TGParamPitchBendRange, fRange); Set (p, TGParamPitchBendStep, fStep); p->keydown (60, 100); Set (p, TGParamPitchBend, fBend);
+	}; };
+	Do ("the bend in steps", 67, Steps (12, 7, 8191));
+	auto Glide = [&] (unsigned nParam, float f, bool bMono, uint8_t uchTo) { return [=, &Set, &Pitch] (G *p)
+	{
+		Set (p, TGParamPortaTime, 99); Set (p, TGParamMono, bMono); Set (p, nParam, f);
+		p->keydown (52, 100); Pitch (p, 0); p->keyup (52); p->Control (G::ControlPanic, 0); p->keydown (uchTo, 100);
+	}; };
+	Do ("a glide in semitones (glissando)", 53, Glide (TGParamPortaGliss, 1, false, 57));
+	Do ("the portamento switch off: none", 64, Glide (TGParamPortaSwitch, 0, false, 64));
+	Do ("mono: none between notes apart", 64, Glide (TGParamPortaMode, 0, true, 64));
+	Do ("mono, always: one", 53.85f, Glide (TGParamPortaMode, 1, true, 64));
+
+	// a key's own pressure, where a route takes it (audio/notemod.h): to the fine tuning
+	if (G::VoiceParams == G::OwnParams) return;
+	auto Press = [&] (G *p)
+	{
+		auto Param = [&] (const char *pName, float f)
+		{
+			for (unsigned n = 0; n < G::VoiceParams; n++)
+				if (!strcmp (n < G::OwnParams ? G::VoiceParamName[n] : CNoteMod::Name (n - G::OwnParams), pName)) p->SetVoiceParam (n, n < G::OwnParams ? 0 : f);
+		};
+		unsigned nFine = 0;
+		while (strcmp (G::VoiceParamName[nFine], "fine")) nFine++;
+		Param ("route1.source", CNoteMod::SourceControllers + 3); Param ("route1.target", nFine + 1); Param ("route1.depth", 500);
+	};
+	Do ("a key's pressure moves its note", 65, [&] (G *p) { Press (p); p->keydown (60, 100); Pitch (p, 0); p->SetNotePressure (60, 127); });
+	Do ("and no other", 60, [&] (G *p) { Press (p); p->keydown (60, 100); Pitch (p, 0); p->SetNotePressure (62, 127); });
+	Do ("nor the note that takes its place", 62, [&] (G *p) { Press (p); p->SetVoices (1); p->keydown (60, 100); Pitch (p, 0); p->SetNotePressure (60, 127); p->keydown (62, 100); });
+}
+
+template <class TMake, class TCheck> void Keys (TMake Make, TCheck Check)
+{
+	typedef CToneGenerator G;
+	G *p = 0;
+	TPlaying Now;
+	auto Fresh = [&] { delete p; p = Make (); Now = TPlaying (); Now.Apply (p); };
+	auto Set = [&] (unsigned n, float f) { Now.Set (p, n, f); };
+	auto Play = [&] (unsigned nChunks) { float B[128]; while (nChunks--) if (p->Render (B, 64)) p->FinishChunk (B, 64); };
+	auto Down = [&] (uint8_t k) { p->keydown (k, 100); Play (2); };
+	auto Up = [&] (uint8_t k) { p->keyup (k); Play (2); };
+	auto Pedal = [&] (unsigned n, uint8_t uch) { p->Control (n, uch); Play (2); };
+	auto State = [&] (uint8_t k) { uint8_t S[128] = { 0 }; p->GetNotes (S, 0); return S[k]; };	// 3 down, 2 held, 1 let go
+	auto Held = [&] { unsigned n = 0; for (unsigned k = 0; k < 128; k++) n += State (k) >= 2; return n; };
+
+	// mono: what is held under the key that sounds
+	Fresh (); Set (TGParamMono, 1); Down (48); Down (60); Set (TGParamMono, 0); Set (TGParamMono, 1); Down (64); Up (64);
+	Check (Held () == 0, "mono set again: the keys down before are forgotten", Held ());
+	Fresh (); Set (TGParamMono, 1); Down (48); Down (60); Pedal (G::ControlNotesOff, 0); Down (64); Up (64);
+	Check (Held () == 0, "and at all notes off", Held ());
+
+	// the pedals
+	for (unsigned nPedal : { (unsigned) G::ControlSustain, (unsigned) G::ControlHold })
+	{
+		Fresh (); Pedal (nPedal, 127); Down (60); Up (60);
+		Check (State (60) == 2, "a pedal holds a note", State (60));
+		Pedal (nPedal, 0);
+		Check (Held () == 0, "and lets it go", Held ());
+		Pedal (nPedal, 127); Pedal (G::ControlPanic, 0); Down (60); Up (60);
+		Check (Held () == 0, "a panic puts it up", Held ());
+	}
+	Fresh (); Pedal (G::ControlSustain, 127); Down (60); Up (60); Pedal (G::ControlSostenuto, 127); Pedal (G::ControlSustain, 0);
+	Check (Held () == 0, "sostenuto takes only the keys that are down", Held ());
+
+	// which note goes when there are too many
+	if (G::MaxVoices > 1)
+	{
+		Fresh (); p->keydown (50, 127); p->keydown (52, 20); Play (20); p->keyup (50); p->SetVoices (1); Play (2);
+		Check (State (50) == 0 && State (52) == 3, "fewer voices: one let go is the first to end", State (52));
+		Fresh (); p->SetVoices (2); Down (50); Down (52); Up (52); Down (54);
+		Check (State (50) == 3 && State (52) < 2 && State (54) == 3, "a new note takes the place of one let go", State (50));
+	}
+
+	// each note's own gain and pitch are gone with it
+	int nKey; bool bDown, bHeld, bSounds; float f, fGain = 0, fPitch = 0;		// (it reads what it has written: three, not one)
+	auto Own = [&] { p->GetVoiceInfo (0, nKey, bDown, bHeld, bSounds, f, fGain, fPitch); };
+	Fresh (); p->SetVoices (1); Down (60); p->SetNoteGain (60, 0.25f); p->SetNotePitch (60, 3); Down (62); Own ();
+	Check (nKey == 62 && fGain == 1 && fPitch == 0, "a note that takes another's place has a gain and a pitch of its own", fGain);
+
+	// the wheel, foot, breath, pressure: each by its own range, switch and response
+	static const struct { unsigned nControl, nParam; } Sources[] =
+	{
+		{ G::ControlModWheel, TGParamMWRange }, { G::ControlFoot, TGParamFCRange },
+		{ G::ControlBreath, TGParamBCRange }, { G::ControlAftertouch, TGParamATRange }
+	};
+	uint8_t Half[128];
+	for (unsigned i = 0; i < 128; i++) Half[i] = i / 2;
+	for (unsigned s = 0; s < 4; s++)
+	{
+		Fresh ();
+		for (unsigned i = 0; i < 4; i++) Set (Sources[i].nParam + 1, 0);
+		auto Moves = [&] (int nWant) { Play (1); return abs ((int) (p->GetModulation () >> 16) - nWant) <= 1; };
+		Pedal (Sources[s].nControl, 127); bool bGood = Moves (0);
+		Set (Sources[s].nParam, 50); Set (Sources[s].nParam + 1, 1); bGood = bGood && Moves (64);
+		p->SetResponse (s, Half); bGood = bGood && Moves (32);
+		Pedal (Sources[s].nControl, 0); bGood = bGood && Moves (0);
+		Check (bGood, "a controller, by its own range, switch and response", s);
+	}
+	delete p;
 }
 #endif

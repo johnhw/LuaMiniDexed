@@ -263,7 +263,7 @@ A kernel may have several cores, and each TG its own. You need not do anything f
 | `SYNTH_CORE="dexed NAME" tests/run-core.sh` | some minutes | the same beside another |
 | the Pi | | the time it takes, and your ears |
 
-**Write the host test early.** [`tests/host/cores/everycore.h`](../../tests/host/cores/everycore.h) checks what is the same for all: that nothing clicks when notes are given up, which are, and that the pitch follows every control.
+**Write the host test early.** [`tests/host/cores/everycore.h`](../../tests/host/cores/everycore.h) checks what is the same for all: that nothing clicks when notes are given up, which are, that the pitch follows every control, and what the keys, the pedals, mono and the controllers do.
 Copy [`tests/host/sid/`](../../tests/host/sid/) and take out what is the SID's: you say how to make a TG with a plain voice, and add what is special to yours. Build it with `-fsanitize=undefined,address`, and
 send it wild values (NaN, infinity, 1e30, -1) for every parameter while notes play. Nothing finds more faults for less work.
 
