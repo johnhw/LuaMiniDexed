@@ -108,7 +108,7 @@ local Kinds = {
   mode = function(f) f.type = "choice"; f.choices = { "ratio", "fixed" } end,
 }
 
--- A parameter's label (core.lua)
+-- A parameter's label (the core's NAME.lua)
 local _, described = require("corespec").params(require("cores").first.spec.voice)
 local function label(name) return (described[name] or described["op1." .. name]).row.label end
 

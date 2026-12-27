@@ -96,8 +96,6 @@ private:
 	void ReadTable (TSource &rSource, float fHz, V2 *pOut, unsigned nFrames);
 	void Filter (TPad &rPad, V2 *pSound, unsigned nFrames, float fCutoff, float fResonance);
 	void RenderNote (unsigned i, V2 *pWork, unsigned nFrames, float fShared);
-	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
-	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (m_fParam[n], fMin, fMax); }
 
 	const CWave *m_pWave;
 	TEnvelopeTimes m_Times;

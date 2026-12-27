@@ -84,8 +84,6 @@ private:
 	struct TMove { float fPlayed, fPitch, fCutoff, fQ, fGain; };	// a note's, for its voices
 	TMove MoveNote (unsigned i, float fShared, unsigned nFrames);
 	void FadeVoice (TVoice &rVoice);
-	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
-	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (m_fParam[n], fMin, fMax); }
 
 	TVoice *m_pVoice;			// SampleVoices of them
 	CFont *m_pFont;

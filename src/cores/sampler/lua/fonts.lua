@@ -106,15 +106,12 @@ M.lists = {
     label = "Soundfont",
     names = function() return names end,
     open = function(name)
-      local ffi, native = require "ffi", require "native"
-      local n = native.md_font_open(M.Dir .. "/" .. name)
-      if n > 0 then return n end
-      return nil, ffi.string(native.md_font_error()), n < 0
+      local native = require "native"
+      return require("prepare").result(native.md_font_open(M.Dir .. "/" .. name), native.md_font_error)
     end,
     step = function(n)
-      local done = require("native").md_font_step(n, M.StepBytes)
-      if done >= 0 then return done end
-      return nil, require("ffi").string(require("native").md_font_error()), done == -2
+      local native = require "native"
+      return require("prepare").result(native.md_font_step(n, M.StepBytes), native.md_font_error)
     end,
     close = function(n) return require("native").md_font_close(n) ~= 0 end,
   },

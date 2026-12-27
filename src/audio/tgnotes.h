@@ -300,6 +300,10 @@ protected:
 		m_Mod.Add (m_NoteMod[i], Played, m_fNoteParam);
 		return m_fNoteParam;
 	}
+	// A value from there, or parameter n as all the TG's notes have it, kept to what is safe
+	static float Limit (float f, float fMin, float fMax)	{ return f < fMin ? fMin : f > fMax ? fMax : f; }
+	float Param (unsigned n, float fMin, float fMax) const	{ return Limit (this->m_fParam[n], fMin, fMax); }
+
 	// Where the voice's LFO n (from 0) is in note i, -1 to 1
 	float NoteLFO (unsigned i, unsigned n) const	{ return m_Mod.GetLFO (m_NoteMod[bNoteMod ? i : 0], n); }
 

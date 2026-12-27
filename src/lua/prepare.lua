@@ -15,6 +15,8 @@
 --   p.want(key, tg, name)  -> n if it is ready, 0 if it cannot be had; nil: ready(tg) comes
 --                     later. key: who wants it, one name at a time. "" is no name: 0
 --   p.tick()          one step
+--   prepare.result(n, why)   what a native gave, as open or step returns it: n; or, if it is below
+--                     0, nil, the text of the native why, and true for -2 (memory)
 --   p.state(name)     "waiting", "loading", "ready" or "failed", how much is done, and why not
 --
 -- A name may have more after a line's end, which is not shown (what is made of a file, and how).
@@ -31,6 +33,11 @@ M.ShowAfter = 400       -- ms after which a load shows how far it is, and how of
 
 local function shown_name(it) return it.name:match("^[^\n]*") end
 local function now() return fault.clock() / 1000 end
+
+function M.result(n, why)
+  if n >= 0 then return n end
+  return nil, require("ffi").string(why()), n == -2
+end
 
 function M.new(what, kind, ready)
   local P = {}

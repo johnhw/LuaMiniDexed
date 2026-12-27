@@ -177,7 +177,7 @@ route2 = { source = "lfo1", by = "mod_wheel", target = "fine", depth = 40 },
 
 - **Choose few targets:** pitch, cutoff, level, a width. A choice of thirty is no help. A pitch needs both a coarse one in semitones (for an envelope) and a fine one in cents (for a vibrato).
 - **What is worked out from a parameter** (a filter's coefficients) is worked out for each note then, in each block. That is right for a cutoff, and too dear for a table.
-- **It costs nothing until a voice has a route,** or nearly: [the numbers](../../notes/performance.md#the-cost-of-a-note-release-by-release). A core that does not ask for it has nothing of it, in its class, menus or files.
+- **It costs nothing until a voice has a route,** or nearly: [the numbers](../../notes/performance.md#the-cost-of-a-note-release-by-release). A core that does not ask for it has next to nothing of it in its class (some 300 bytes a TG), and nothing in its menus or files.
 - `square` does without, `pad` is the one to look at. The reference: [`api.md`](api.md#what-moves-each-note).
 
 ## What it may cost

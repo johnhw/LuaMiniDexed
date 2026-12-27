@@ -28,7 +28,7 @@ using namespace sampler;
 int md_font_open (const char *pPath)
 {
 	const unsigned n = pPath != 0 ? CFont::Open (pPath) : 0;
-	return n > 0 ? (int) n : CFont::NoMemory () ? -1 : 0;
+	return n > 0 ? (int) n : CFont::NoMemory () ? -2 : -1;
 }
 
 float md_font_step (int nFont, unsigned nBytes)

@@ -30,8 +30,8 @@ static const unsigned SpecFields = 9;		// (TWaveSpec's)
 
 int md_wave_open (const char *pPath, const float *pSpec, unsigned nSpec)
 {
-	if (pSpec == 0 || nSpec != SpecFields) return 0;
-	for (unsigned i = 0; i < nSpec; i++) if (!(pSpec[i] > -1e6f && pSpec[i] < 1e6f)) return 0;
+	if (pSpec == 0 || nSpec != SpecFields) return -1;
+	for (unsigned i = 0; i < nSpec; i++) if (!(pSpec[i] > -1e6f && pSpec[i] < 1e6f)) return -1;
 	TWaveSpec Spec;
 	Spec.nShape = (int) pSpec[0];
 	Spec.fPlace = pSpec[1];
@@ -43,7 +43,7 @@ int md_wave_open (const char *pPath, const float *pSpec, unsigned nSpec)
 	Spec.fOdd = pSpec[7];
 	Spec.fFormants = pSpec[8];
 	const unsigned n = CWave::Open (pPath, Spec);
-	return n > 0 ? (int) n : CWave::NoMemory () ? -1 : 0;
+	return n > 0 ? (int) n : CWave::NoMemory () ? -2 : -1;
 }
 
 float md_wave_step (int nWave, unsigned nMicros)
