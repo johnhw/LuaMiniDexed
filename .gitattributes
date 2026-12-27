@@ -6,6 +6,7 @@
 # Binary files (git also detects these; listed so they are never touched)
 *.gz binary
 *.syx binary
+*.sf2 binary
 *.img binary
 *.bin binary
 *.ans binary

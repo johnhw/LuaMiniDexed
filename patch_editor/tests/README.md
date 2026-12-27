@@ -21,6 +21,7 @@
 | [`vectors/dx7.json`](vectors/dx7.json) | **golden vectors:** what the Pi's own Lua gives, written by [`make-vectors.sh`](make-vectors.sh). Make them again when that Lua changes, never by hand |
 | [`vectors/cores/`](vectors/cores/) | the same for each described synth, by [`tools/editor-core-vectors.lua`](../../tools/editor-core-vectors.lua) |
 | [`native/`](native/) | the engine with one synth built by this computer's `g++`, for its samples ([`native.sh`](native/native.sh), [`native.cpp`](native/native.cpp)) |
+| [`site.mjs`](site.mjs) | the site's modules on a started engine, as the page has them, and an engine that plays: for the tests that need them |
 | [`browser.mjs`](browser.mjs) | the browser found, started and driven, for `page.test.mjs` |
 | [`vectors/responses.json`](vectors/responses.json) | response curves as a real Pi made them |
 | [`engine-api.mjs`](engine-api.mjs) | the engine's functions wrapped for the tests |

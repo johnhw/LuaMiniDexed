@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
-import { drawings, response } from '../site/cores/sid.js';
+import { drawings } from '../site/cores/sid.js';
 
 const d = JSON.parse(readFileSync(new URL('../site/cores/sid.json', import.meta.url), 'utf8'));
 
@@ -43,12 +43,6 @@ function power(x, hz) {
 	return sum;
 }
 
-// (between two points of the drawing, as its line goes)
-function curveAt(points, f) {
-	const i = Math.max(1, points.findIndex(p => p[0] >= f)), [a, b] = [points[i - 1], points[i]];
-	return 10 ** ((a[1] + (b[1] - a[1]) * Math.log(f / a[0]) / Math.log(b[0] / a[0])) / 20);
-}
-
 test('the filter\'s curve is what the filter does, on both chips', async t => {
 	const { out: past, M } = await noise({ 'osc1.filter': 0 });
 	const native = (name, ...a) => M[`_${name}`](...a);
@@ -58,11 +52,11 @@ test('the filter\'s curve is what the filter does, on both chips', async t => {
 		const { out } = await noise({ 'osc1.filter': 1, chip: chip === '8580' ? 1 : 0, 'filter.cutoff': cutoff, 'filter.resonance': resonance,
 			'filter.low': low, 'filter.band': band, 'filter.high': high });
 		const get = path => ({ chip, 'filter.cutoff': cutoff, 'filter.resonance': resonance, 'filter.low': !!low, 'filter.band': !!band, 'filter.high': !!high })[path];
-		const { points } = drawings.filter.curve(get, native), hz = native('md_sid_cutoff', chip === '8580' ? 1 : 0, cutoff);
+		const { db } = drawings.filter.curve(get, native), hz = native('md_sid_cutoff', chip === '8580' ? 1 : 0, cutoff);
 		assert.ok(hz > 100 && hz < 20000, `${hz}`);
 		for (const f of [200, 500, 1000, 2000, 4000, 8000, hz]) {
 			// (over the band that is measured: a notch is narrower)
-			const drawn = 10 * Math.log10([-4, -3, -2, -1, 0, 1, 2, 3, 4].reduce((a, j) => a + curveAt(points, f * 2 ** (j / 60)) ** 2, 0) / 9);
+			const drawn = 10 * Math.log10([-4, -3, -2, -1, 0, 1, 2, 3, 4].reduce((a, j) => a + 10 ** (db(f * 2 ** (j / 60)) / 10), 0) / 9);
 			const is = 10 * Math.log10(power(out, f) / power(past, f));
 			if (drawn < -30) continue;
 			// (deep down, in a notch or far past the cutoff, what is heard is told less well)
@@ -73,5 +67,6 @@ test('the filter\'s curve is what the filter does, on both chips', async t => {
 	}
 	t.diagnostic(`at the most ${apart.toFixed(2)} dB apart`);
 	assert.ok(apart > 0);
-	assert.ok(Math.abs(response(1000, 0, { low: true }, 1000) - 0.707) < 0.01);
+	const shut = path => ({ chip: '6581', 'filter.cutoff': 500, 'filter.resonance': 0 })[path] ?? false;
+	assert.equal(drawings.filter.curve(shut, native).db, undefined, 'no way out');
 });

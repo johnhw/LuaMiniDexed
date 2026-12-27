@@ -11,6 +11,7 @@
 #include "engine.h"
 #include "curves.h"
 #include "luaapi.h"
+#include <fatfs/ff.h>
 #include "minidexed.h"
 #include <emscripten/emscripten.h>
 #include <string.h>
@@ -147,6 +148,11 @@ void ed_response (unsigned nTG, unsigned nSource, const uint8_t *pTable)
 {
 	s_pEngine->SetResponse (nTG, nSource, pTable);
 }
+
+// A file for the synth cores' natives, by its name (shim/cores/fatfs/ff.h), read where a card would be: its bytes stay
+// where they are
+EMSCRIPTEN_KEEPALIVE
+void ed_file (const char *pName, const uint8_t *pBytes, unsigned nBytes) { GivenFiles ()[pName] = { pBytes, nBytes }; }
 
 // The master volume, 0..1 (squared for loudness, as on the Pi)
 EMSCRIPTEN_KEEPALIVE

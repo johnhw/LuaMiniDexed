@@ -243,6 +243,20 @@ Most cores need none. In the order in which to reach for it:
 
 Write it to [`notes/coding.md`](../../notes/coding.md): LuaJIT is Lua 5.1, with no `//` and no bitwise operators. Require the host's modules inside functions, not at the top: tools load yours without a kernel.
 
+## Its patch editor
+
+The patch editor makes a panel for the core with nothing written for it. When it can be better, ask what the thing is that you want to say:
+
+- **Is it true of the parameter, whoever shows it?** Then it goes into the description: a range, a unit, a step, a label, a text of help, what a new voice has. The Pi's menus,
+  the live page and the editor have it at once, and nothing else may say it again.
+- **Is it how this panel is laid out?** An order, two controls side by side, one that shows only with another, three switches as buttons: `editor/layout.json`. It names parameters
+  and adds nothing about them. Begin without it, and look at what comes; a voice of ten parameters needs none.
+- **Is it something worked out?** What a text names and how that is made, a curve: `editor/code.js`. It is Lua or C++ of yours said again, so it wants a test that holds the two together, or a native that gives
+  the number ([`sid`](sid/coreapi.h)'s cutoff in Hz).
+- **Would the next core want it too?** Then it is the framework's: a form of envelope is a line in [`envelopes.js`](../../patch_editor/site/js/ui/envelopes.js) and a drawing, found by its rows' names.
+
+The fields of each: [api.md](api.md#the-patch-editors-part).
+
 ## Beside other cores
 
 A kernel may have several cores, and each TG its own. You need not do anything for it, if you keep to this:

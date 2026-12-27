@@ -3,25 +3,36 @@
 // worklet, which gives it a little of each quantum; the measure of loudness, which waits for it). How each is made
 // the synth core says: natives of its own by name (src/cores/NAME/editor/code.js, described.js).
 //
-//   const P = createPrepare(call, { tell, now })    call: enginecall.js's
+//   const P = createPrepare(call, { tell, need, now })    call: enginecall.js's
 //     P.call(name, ...args)    a call to the engine, passed on; and these of its own:
 //        'prepare', t, values, wants     TG t's voice, all its parameters, once what it wants is ready. The TG plays on
 //                 with the voice it had; if that was another synth's, with this one, and 0 for what is not ready.
 //                 wants: [{ at: the parameter that is given its number, key: what it is known by, open: [native, ...args],
-//                 step, close, error: natives' names, keep: ms }]. One key is one thing, which the TGs share
+//                 step, close, error: natives' names, keep: ms, file }]. One key is one thing, which the TGs share.
+//                 file: one of site/cores/ that is to be here first, for the natives to open by its name
+//     P.file(name, bytes, why)    that file, asked for by need(name); bytes null: it did not come, and why
 //     P.tick(ms)               a step of what there is to do, for about ms
 //     P.finish()               all of it, now
 //     P.busy                   there is something to do
-//     tell(t, state)           TG t's wants: { state: 'making', done: 0 to 1 }, 'ready' or 'failed' (why)
+//     tell(t, state)           TG t's wants: { state: 'making', done: 0 to 1 }, 'ready' or 'failed' (why); loads: true, if
+//                              there is a file to it
+//   coreFile(name)             the page's need: a file of site/cores/, fetched (a promise of its bytes)
 
 const Settle = 100;		// ms a key stays wanted before it is begun: a slider goes past many
 const Most = 16;		// steps at a time, where the clock is too coarse to tell
 const TellEvery = 100;		// ms
 
-export function createPrepare(call, { tell = () => {}, now = () => Date.now() } = {}) {
+export async function coreFile(name) {
+	const r = await fetch(new URL(`../cores/${name}`, import.meta.url));
+	if (!r.ok) throw new Error(`${name}: ${r.status}`);
+	return new Uint8Array(await r.arrayBuffer());
+}
+
+export function createPrepare(call, { tell = () => {}, need = () => {}, now = () => Date.now() } = {}) {
 	const items = new Map();	// key -> { how: a want, state: 'waiting' | 'making' | 'ready' | 'failed', n, since, done, why }
 	const voices = new Map();	// t -> { values, wants, waits }
 	const fresh = new Set();	// the TGs that have been given another synth, and no voice yet
+	const files = new Map();	// name -> whether it is here (else it is on its way)
 	let making = null, told = 0;
 
 	const wanted = key => [...voices.values()].some(v => v.wants.some(w => w.key === key));
@@ -29,8 +40,9 @@ export function createPrepare(call, { tell = () => {}, now = () => Date.now() } 
 	const states = (t, v) => {
 		const its = v.wants.map(w => items.get(w.key)), failed = its.find(i => i.state === 'failed');
 		const left = its.filter(i => i.state === 'waiting' || i.state === 'making');
-		tell(t, left.length ? { state: 'making', done: 1 - left.reduce((a, i) => a + 1 - i.done, 0) / its.length }
-			: failed ? { state: 'failed', why: failed.why } : { state: 'ready' });
+		const loads = v.wants.some(w => w.file);
+		tell(t, left.length ? { state: 'making', loads, done: 1 - left.reduce((a, i) => a + 1 - i.done, 0) / its.length }
+			: failed ? { state: 'failed', loads, why: failed.why } : { state: 'ready' });
 	};
 	// TG t's voice, if all that it wants is ready, or cannot be had
 	function settle(t) {
@@ -66,7 +78,7 @@ export function createPrepare(call, { tell = () => {}, now = () => Date.now() } 
 	const why = it => call.text(it.how.error);
 	function ended(it, state, reason) {
 		Object.assign(it, { state, since: now(), why: reason });
-		making = null;
+		if (making === it) making = null;
 		for (const [t, v] of voices) if (v.wants.some(w => items.get(w.key) === it)) { settle(t); states(t, v); }
 	}
 	// One that nobody wants given back: true if there was one that could be
@@ -81,6 +93,15 @@ export function createPrepare(call, { tell = () => {}, now = () => Date.now() } 
 		return false;
 	}
 	const NoMemory = -2;
+	function file(name, bytes, reason) {
+		if (bytes) {
+			call.file(name, bytes);
+			files.set(name, true);
+			return;
+		}
+		files.delete(name);			// (asked for again when it is wanted anew)
+		for (const it of items.values()) if (it.how.file === name && it.state === 'waiting') ended(it, 'failed', reason);
+	}
 	// One step: false if there is nothing to do yet
 	function step(settled) {
 		if (making && !wanted(making.how.key)) {	// (passed over: another is wanted by now)
@@ -105,6 +126,12 @@ export function createPrepare(call, { tell = () => {}, now = () => Date.now() } 
 			if (it.state !== 'waiting') continue;
 			if (!wanted(key)) { items.delete(key); continue; }
 			if (!settled && now() - it.since < Settle) continue;
+			const from = it.how.file;
+			if (from && !files.has(from)) { files.set(from, false); need(from); }
+			if (from && !files.get(from)) {
+				if (settled && it.state === 'waiting') file(from, null, `${from} is not here`);
+				continue;
+			}
 			const n = call(...it.how.open);
 			if (n > 0) making = Object.assign(it, { n, state: 'making' });
 			else if (!(n === NoMemory && drop(0))) ended(it, 'failed', why(it));
@@ -132,6 +159,7 @@ export function createPrepare(call, { tell = () => {}, now = () => Date.now() } 
 			told = from;
 			for (const [t, v] of voices) if (v.waits) states(t, v);
 		},
+		file,
 		finish() { while ([...voices.values()].some(v => v.waits)) step(true); },
 		get busy() { return !!making || [...items.values()].some(i => i.state === 'waiting'); },
 	};

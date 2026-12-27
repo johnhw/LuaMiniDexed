@@ -131,11 +131,21 @@ fi
 mkdir -p "$QOUT"
 if [ -n "$ONE_BOOT" ]; then	# (once, for the settings and the performance)
 	console() { python3 "$REPO/tools/hwconsole.py" send "$@" >/dev/null 2>&1; }
-	console -t 1 reboot || true
-	sleep 8
-	for try in $(seq 20); do console -t 4 -u "lua: up" "echo up" && break; sleep 2; done
+	restart() {
+		console -t 1 reboot || true
+		sleep 8
+		for try in $(seq 20); do console -t 4 -u "lua: up" "echo up" && break; sleep 2; done
+	}
+	restart
+	# (what Lua had at most stays in Circle's lists of free blocks, each for its own size: some tests make so much garbage
+	# at once that fifty of them in a boot leave too little. Then one more restart)
+	low_memory() {
+		python3 "$REPO/tools/hwconsole.py" send -t 5 -u "lua: memory (low|enough)" \
+			'lua print("memory " .. (require("native").md_heap_free() < 110000 and "low" or "enough"))' 2>/dev/null | grep -q "lua: memory low"
+	}
 fi
 for name in "${NAMES[@]}"; do
+	[ -z "$ONE_BOOT" ] || ! low_memory || { echo "run-hw.sh: little memory is left: the Pi restarts"; restart; }
 	set +e
 	check_run "$name"
 	set -e

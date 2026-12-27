@@ -34,12 +34,10 @@
 //   voices                    voice files, as synths of its kind have them (.syx: dexed/dx7.js); null: none
 //   banks                     (a described one's) its factory voices: [{ name, voices }]
 //   OwnKeys                   (the DX7's) a TG's settings that are its alone, though beside the host's in a file
-//   envelope, sliderSpecs     the drawing of the DX7's envelopes (ui/render.js)
 
 import { createDexed } from './dexed/dexed.js';
 import { described } from './described.js';
 import { isObject } from '../util.js';
-export { envelope, sliderSpecs } from './dexed/envelope.js';
 
 export function createCores(schema, engine, descriptions = []) {
 	const numbers = new Map();

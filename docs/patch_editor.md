@@ -121,13 +121,13 @@ Phone for a phone or a window as narrow, Wide where all of it fits (about
 ### Other synths
 
 **Synth**, at the top of a TG's tab, chooses what the TG plays: the DX7, **Pulse wave (square)**, a plain pulse wave with one
-envelope, **Pad**, long soft waves made of a sound's harmonics, or **SID**, the C64's sound chip, a whole one for each note. (The sampler is not here yet.) Each TG has its own, so one performance can have several.
+envelope, **Pad**, long soft waves made of a sound's harmonics, **SID**, the C64's sound chip, a whole one for each note, or **Sampler**, a player of SoundFonts. Each TG has its own, so one performance can have several.
 
 - The voice you leave stays with the TG: choose the DX7 again, and it is back with its edits. Undo takes the choice back too.
 - The panel is the synth's own: its voice, with its factory voices to pick from, and the TG's settings, without those
   that it does nothing by. In an **envelope**, drag A, D and R along for how long the attack, decay and release take, and S, or D, up and down for the
   sustain. The drawing shows no times: a longer stage is a higher value.
-- **The Pad and the SID** have two more envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
+- **The Pad, the SID and the Sampler** have two envelopes, **EG 1** and **EG 2**, and two **LFOs**, for each note by itself. They do nothing until a **route** takes one to what it is to move:
   **Add a route**, then choose the source, what it moves (→) and how far, in that thing's own units. A second source (×) scales it: vibrato as far as the mod wheel is up,
   say. Each envelope and LFO says in its title what it moves. × at the right takes a route out ([What moves each note](configuring.md#what-moves-each-note)).
 - **A change in the Pad's Wave** makes the wave anew, which is heard about half a second after the slider rests; until then the old one plays. If it takes longer the title says how far it is.
@@ -135,6 +135,10 @@ envelope, **Pad**, long soft waves made of a sound's harmonics, or **SID**, the 
 - **The SID's waves** are buttons: triangle, saw and pulse, any of them together as the chip has them, or noise alone; none is silent, but still
   synchronizes and rings the next oscillator. **Width** is the pulse's. **Chip**, over the filter, is the TG's own, not the voice's: it stays as you pick others.
   The curve is the filter as it is set, on that chip; what a route moves is not in it.
+- **The Sampler** plays the soundfont that is in the Pi's kernel, half a megabyte, fetched when a TG first plays it: until it is here the TG is silent, and **Soundfont** says how far it is. **Preset** is counted from 1, as program changes are; one
+  that the font has not plays the nearest below it. The filter and **The font's envelope** add to what the font has: 0 is as it was made, and 10 steps of a time are twice as long.
+- **A soundfont on the Pi's card** keeps its name, bank and preset, and the page says that it is not here: the built-in font plays in its place. A file that names a bank of the card's plays a built-in voice, and has its bank still
+  when you export it, unless you change the voice.
 - Eight Pads or SIDs with many notes each are hard work for a computer. If it is too much for the browser, a line at the foot of the page says so: play fewer notes, or fewer TGs.
 - Compare, Mark, Copy, Paste, Unison and Match levels are the same for all. The library, **Export voice…** and **Export bank…** are for DX7 voices.
 - **On a Pi it needs a kernel that has the synth,** and the releases have the DX7 alone ([Other synths](configuring.md#other-synths)). The editor
@@ -379,7 +383,7 @@ replaced by its default, and a number out of range is kept to its range. What th
 back into it when you export, unless you have changed that value: a newer version's settings and a
 script's waves pass through the editor unharmed.
 
-A TG that plays a synth which the editor does not have (the sampler, for now) has the synth's name on its tab. Only the Pi plays it:
+A TG that plays a synth which the editor does not have (a newer version's) has the synth's name on its tab. Only the Pi plays it:
 its volume, channel, sends and other settings can be changed here, and its voice stays as it is. The
 [live page](#the-live-page) has its voice's parameters. No DX7 voice can be put in it, and Match levels leaves it out.
 

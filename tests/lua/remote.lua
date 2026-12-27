@@ -77,12 +77,22 @@ function M.run(log)
     if m.bytes:byte(5) ~= C.send or m.bytes:byte(6) ~= C.ask then return nil end
     return json.decode(m.bytes:sub(9, -2)), m.bytes:byte(7) + 128 * m.bytes:byte(8), m
   end
+  local passes = 0                      -- how many more passes the last answer took (a large watch)
+  local early = {}
   local function ask(request, device, cable)
-    sent, number = {}, number + 1
+    sent, number, early = {}, number + 1, {}
     local text = type(request) == "string" and request or json.ascii(json.encode(request))
     message(device or "test", cable or 0, Header, { C.ask, number % 128, math.floor(number / 128) }, text)
-    local m = sent[#sent]
+    passes = 0
+    while not sent[1] and type(request) == "table" and request.watch and passes < 1000 do
+      N.md_watchdog_kick()
+      sched.run()
+      passes = passes + 1
+    end
+    local m = sent[1]
     if not m then return nil end
+    early = {}                  -- (a watch's first values, if they came in the same pass: told's)
+    for i = 2, #sent do early[i - 1] = sent[i] end
     if m.bytes:byte(5) == C.reply then return m.bytes:byte(7) end
     local a, n = answer_of(m)
     if n ~= number then return nil end
@@ -298,7 +308,7 @@ function M.run(log)
   local function told(ms, device, cable)
     local values, texts, n = {}, {}, 0
     local limit = N.md_clock_us() + ms * 1000
-    sent = {}
+    sent, early = early, {}
     while N.md_clock_us() < limit do
       N.md_watchdog_kick()
       sched.run()
@@ -407,7 +417,8 @@ function M.run(log)
   -- everything, as fast as a USB link has it
   remote.reset()
   a = ask { watch = { "" }, seconds = 60 }
-  local all, first_at = a.watching, N.md_clock_us()
+  check(passes > 0, "looked up over several passes", passes)
+  local all, first_at = a and a.watching, N.md_clock_us()
   n = 0
   while all and n < all and N.md_clock_us() - first_at < 40000000 do n = n + select(2, told(100)) end
   log(("everything: %s values, %d ms"):format(tostring(all), tonumber(N.md_clock_us() - first_at) / 1000))

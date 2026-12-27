@@ -30,6 +30,8 @@
 // open editor then costs next to nothing). The next call, or a key or click
 // in the page, resumes it. The sound stays "on" all the while.
 
+import { coreFile } from './prepare.js';
+
 const SleepAfter = 5000;
 
 export function startAudio({ tgs }) {
@@ -84,6 +86,8 @@ export function startAudio({ tgs }) {
 				if (data.idle !== undefined) { if (data.idle === posted && !queued) { resting = true; countdown(); } }
 				else if (data.answer !== undefined) { asked.get(data.answer)?.(data.voices); asked.delete(data.answer); }
 				else if (data.prepared) for (const fn of prepared) fn(...data.prepared);
+				else if (data.need) coreFile(data.need).then(bytes => node.port.postMessage({ file: data.need, bytes }, [bytes.buffer]),
+					e => node.port.postMessage({ file: data.need, bytes: null, why: e.message }));
 				else if (data.late !== undefined) for (const fn of late) fn(data.late);
 				else if (data.error) reject(new Error(data.error));
 				else resolve(data.started);

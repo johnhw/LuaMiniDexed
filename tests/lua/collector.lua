@@ -1,0 +1,72 @@
+-- Test of the garbage collected in the main loop's passes (collector.lua). Run with the console command
+-- "test collector".
+--
+-- A pass that makes garbage must not pay for what others left: LuaJIT, on its own, frees megabytes within
+-- one such pass now and then (20 to 35 ms on a Pi 4). Counted in KB, not in time.
+
+local collector = require "collector"
+local native = require "native"
+
+local M = {}
+
+-- (15 KB or so a pass: a pass's part of the collecting, 1 ms at the most, keeps up with it on a Pi 4 too)
+local Things, Passes = 50, 3600
+
+function M.run(log)
+  local failed = 0
+  local function check(ok, what, more)
+    if ok then return end
+    failed = failed + 1
+    log(("FAILED %s: %s"):format(what, tostring(more)))
+  end
+
+  -- n passes, each with the same garbage made, then the collector's part: the most that was freed
+  -- while garbage was made, and the most memory there was
+  local function passes(n, tick, things)
+    local freed, most = 0, 0
+    for _ = 1, n do
+      native.md_watchdog_kick()
+      local before = collectgarbage "count"
+      local t = {}
+      for i = 1, things or Things do t[i] = { fn = function() return i end, args = { n = 0 } } end
+      local after = collectgarbage "count"
+      freed, most = math.max(freed, before - after), math.max(most, after)
+      if tick then tick() end
+    end
+    return freed, most
+  end
+
+  collectgarbage()
+  local start = collectgarbage "count"
+  local freed, most = passes(Passes, collector.tick)
+  log(("%d KB in use; at most %d with garbage; at most %d freed as more was made"):format(start, most, freed))
+  check(freed <= 0, "nothing freed where garbage is made", freed)
+  check(most < 1.9 * start, "a cycle is over before LuaJIT begins its own", most)
+
+  -- nothing is done when there is nothing to do
+  collectgarbage()
+  collector.tick()
+  local count = collectgarbage "count"
+  for _ = 1, 1000 do collector.tick() end
+  check(math.abs(collectgarbage "count" - count) < 8, "at rest, no garbage of its own", collectgarbage "count" - count)
+
+  -- LuaJIT's settings are as they were, and a stop holds
+  passes(Passes / 6, collector.tick)
+  local pause = collectgarbage("setpause", 200)
+  check(pause == 200, "the pause", pause)
+  collectgarbage()
+  collector.tick()
+  while collectgarbage "count" < 1.3 * collector.base do passes(1) end
+  collector.tick()                      -- (it has begun a cycle, and is not through)
+  collectgarbage "stop"
+  local kept
+  freed, most, kept = 0, 0, collectgarbage "count"
+  freed, most = passes(300, collector.tick, 300)
+  check(not collectgarbage "isrunning" and most > 2 * kept and freed <= 0, "stopped", most)
+  collectgarbage "restart"
+  collectgarbage()
+
+  return failed == 0
+end
+
+return M

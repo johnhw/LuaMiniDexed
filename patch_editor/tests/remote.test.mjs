@@ -198,7 +198,7 @@ test('what a slider is made of', () => {
 	assert.equal(spec({ kind: 'real', min: 0, max: 1, step: 0.05 }).step, 0.05);
 	assert.ok(spec({ kind: 'real', min: 20, max: 20000, log: true }).step > 1);
 	assert.deepEqual(spec({ kind: 'choice', choices: [96, 48] }).values, [96, 48]);
-	assert.equal(spec({ kind: 'bool' }).store, 'bool');
+	assert.deepEqual(spec({ kind: 'bool' }).values, [false, true]);
 	assert.deepEqual(spec({ kind: 'string', list: 'fonts' }, { fonts: ['', 'a.sf2'] }).choices, ['-', 'a.sf2']);
 	assert.equal(spec({ kind: 'string', size: 10 }), null);
 });
