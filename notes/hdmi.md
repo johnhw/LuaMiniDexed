@@ -1,9 +1,9 @@
 # The HDMI screen, and sound over HDMI
 
-A 1920×1080 text screen of 192×60 cells: the log, a dashboard of panels, the menus, a Lua
-console and a keyboard strip. The user's side is in [`docs/configuring.md`](../docs/configuring.md#hdmi-screen) (HDMI screen);
-each module's header has its API. This note is the design, the reasons, and what was
-measured. What is unfinished is in [`open.md`](open.md).
+> **Read it** before you change the HDMI screen (console, panels, menus on it, Lua console) or the sound over HDMI. The user's side is in [`docs/configuring.md`](../docs/configuring.md#hdmi-screen) (HDMI screen); each module's header has its API.
+> **State:** built, and seen on a real monitor. What is unfinished is in [`open.md`](open.md).
+> **In short:** a text screen of 192 x 60 cells at 1920 x 1080. The audio goes first: the screen gives way, in bytes moved and in core 0's time. Off means off: no framebuffer, no drawing. C++ moves pixels and works without Lua; Lua says what is shown.
+> Show the user a picture after each change ([`qemu/screenshot.sh`](../qemu/screenshot.sh)).
 
 ## Three rules over everything else
 

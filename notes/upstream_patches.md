@@ -1,5 +1,13 @@
 # Changes to upstream sources
 
+> **Read it** before you change anything of Circle, circle-stdlib, hostap, LuaJIT, reSID or TinySoundFont, move a pin, or report something upstream. Long: [the table](#summary) finds the diff, and the diff itself begins with its reason.
+> **State:** every diff there is; the host test `doclists` checks it.
+> **In short:** never edit a submodule in place, as the next build throws that away. For Circle's, `tools/patches.sh out`, commit in the submodule, `in`; for a synth core's and LuaJIT's, make the diff again. Each gets a row here and, if it can run on a computer, a host test.
+> Synth_Dexed is our own code now. Nothing is sent upstream from here: the user does that.
+
+**Parts:** [Summary](#summary), [How they are applied](#how-they-are-applied), [The move to Circle 51](#the-move-to-circle-51), [LuaJIT](#luajit), [Circle](#circle),
+[reSID](#resid), [TinySoundFont](#tinysoundfont), [Reporting upstream](#reporting-upstream).
+
 MiniDexed builds four projects it does not own: Circle (bare-metal Raspberry Pi
 support, through circle-stdlib), LuaJIT, for the
 synth core `sid` reSID (the C64's sound chip), and for `sampler` TinySoundFont. Their

@@ -4,7 +4,7 @@ What the tests in QEMU must give, gzipped, a file for each. **Nobody writes thes
 
 | Files | From | What is in them |
 |---|---|---|
-| `test-NAME.gz` | the in-kernel test NAME ([`tests/lua/`](../lua/README.md)) | one line, a hash of all it checked |
+| `test-NAME.gz` | the in-kernel test NAME ([`tests/lua/`](../lua/README.md)) | one line, a hash of the data that it freezes; or, as `config`'s, the data as text. A test that only checks has no file |
 | `NAME-CATEGORY.gz` (`midi-1-menu`, `boot-default` ...) | the suites `tests/run-*.sh` | the trace lines of a run: what the synth was told, what the display showed |
 | `ini2lua-*.gz` | the host test `ini2lua` | the old ini files converted |
 

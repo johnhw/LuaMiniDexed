@@ -1,11 +1,11 @@
 # Coding standard
 
-Written down from what most of the code already does (the review of 18 December
-2026 counted the patterns), so that new code, and old code when it is touched, is
-consistent. These are defaults, not laws: break one when the reason is better
-than the rule, and say why in a comment. The conventions scripts see (numbering,
-units, names of settable things) are in [`design.md`](design.md#conventions-scripts-side), Conventions; they are not
-repeated here.
+> **Read it** before writing code, Lua or C++, and follow it.
+> **State:** the standard. Old code follows as it is touched. Defaults, not laws: break one when the reason is better than the rule, and say why in a comment.
+> **In short:** Lua: two spaces, the API at the top of the module, `nil, why` for a failure, no globals, all that runs by itself through `fault.call`, no garbage for each note. C++: Circle's style;
+> a native checks all that Lua gives it, and counts from 1. Tables, not if-chains; a default is written once; what a release's files may have never changes.
+
+The conventions that scripts see (numbering, units, names of settable things) are in [`design.md`](design.md#conventions-scripts-side), Conventions.
 
 ## Lua (`src/lua/`, `examples/scripts/`, the data files)
 

@@ -25,6 +25,6 @@ Lua modules that run inside MiniDexed, in QEMU or on a Pi, and test it from ther
 ## Writing one
 
 - **Hash only what is the same every time,** in QEMU and on a Pi: no times, addresses, random names or counts from the audio core.
-- **Put everything back.** The next test runs in a new kernel, but on a Pi the card and the settings are somebody's.
+- **Put everything back.** In the medium tranche a Pi runs them all in one boot, with Lua alone started again between; and the card and the settings there are somebody's.
 - **Wait for a state, with a limit,** not for a number of milliseconds: voices and effects are taken at the next chunk.
 - They are on the card, not in the kernel: `qemu/make-sd.sh` alone brings a change to one.

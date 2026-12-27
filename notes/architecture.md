@@ -1,10 +1,10 @@
 # The architecture, drawn
 
-The parts of MiniDexed and what goes between them, on one screen, then the way of a note. The reasons are in
-[`design.md`](design.md), and what each file is in the READMEs of the folders, from [`src/README.md`](../src/README.md) on.
+> **Read it** to see the whole at once, before [`design.md`](design.md), which has the reasons. What each file is: the folders' READMEs, from [`src/README.md`](../src/README.md) on.
+> **State:** as built; a change that moves a part named here changes the diagram in the same commit.
+> **In short:** Lua decides, on core 0, C++ sounds, on cores 1 to 3, and between them there are only the natives. A note waits in two places: the event queue, until the main loop's next pass, and the TG, until the next chunk.
 
-**How it is kept:** the diagrams are text ([Mermaid](https://mermaid.js.org/), which GitHub draws). A change that adds, removes or
-moves a part named here changes the diagram in the same commit. Each box names its folder or files, as a path from the top of
+**How it is kept:** the diagrams are text ([Mermaid](https://mermaid.js.org/), which GitHub draws). Each box names its folder or files, as a path from the top of
 the repository, and the host test `doclinks` checks that they are there. So a `/` is in a box only as part of a path.
 
 ## The whole

@@ -1,7 +1,13 @@
 # Building MiniDexed and running it in QEMU
 
-The commands assume Linux (or WSL2) on x86_64, Debian or Ubuntu. To just run the tests,
-[`tests/test.sh`](../tests/test.sh) does all of this ([`tests/README.md`](../tests/README.md)). [`tools/README.md`](../tools/README.md) lists the scripts.
+> **Read it** to set up a computer, to build for QEMU or a Pi, to put a kernel on one, or to debug. To run the tests alone, [`tests/README.md`](../tests/README.md) is enough: [`tests/test.sh`](../tests/test.sh) fetches and builds what it needs.
+> **State:** as it is done now, on Linux or WSL2 (x86_64, Debian or Ubuntu). [`tools/README.md`](../tools/README.md) lists the scripts.
+> **In short:** build in a clone on a Linux file system, one for each job, with that clone's own scripts: `qemu/build.sh`, or `tools/build-hw-all.sh "$PWD" 4` and then `tools/deploy.py try`.
+> A Lua module copied to the card and edited there takes the built-in one's place.
+
+**Parts:** [Where to build](#where-to-build), [One-time setup](#one-time-setup), [Refreshing a Pi during development](#refreshing-a-pi-during-development),
+[Hardware build (all Pi models)](#hardware-build-all-pi-models), [QEMU (headless boot, startup and debug testing)](#qemu-headless-boot-startup-and-debug-testing),
+[What QEMU needs of the source](#what-qemu-needs-of-the-source), [LuaJIT](#luajit), [Debugging](#debugging).
 
 ## Where to build
 
@@ -11,31 +17,26 @@ Build in a clone on a Linux filesystem, with LF line endings:
   Windows, or kept in a Windows folder, usually has them.
 * Building on a Windows drive from WSL (`/mnt/c/...`) is slow.
 
-If you edit in a Windows checkout, keep a Linux clone for building and copy
-your edits into it:
+**One clone for each job,** made in seconds from one that is built, and everything run with its own scripts:
 
 ```
-tools/sync-to-build-clone.sh                       # -> ~/build/MiniDexed-qemu
-tools/sync-to-build-clone.sh ~/build/MiniDexed     # -> hardware clone
+tools/clone-built.sh ~/build/MiniDexed-qemu ~/build/w-NAME w-NAME     # FROM TO BRANCH
 ```
 
-The sync script copies tracked files and untracked files that aren't ignored,
-uncommitted changes included. It converts CRLF to LF and rewrites only files
-whose content changed. It doesn't touch submodules. If the script itself has
-CRLF line endings, run it with
-`tr -d '\r' < tools/sync-to-build-clone.sh | bash -s -- [DEST]`.
+FROM is one whose last build is of the kind you want, QEMU's or that Pi's. Why so strictly: [`agents.md`](agents.md#clones-and-kernels). `~/build/MiniDexed` is
+for a release's kernels (same steps as CI).
 
-Two clones help if you build both kernels:
+If you must edit in a Windows checkout, copy it into a Linux clone and build there:
 
-| Clone | Purpose |
-|---|---|
-| `~/build/MiniDexed` | a release's kernels for all Pi models (same steps as CI). To try your work on a Pi, build in its own clone ([`agents.md`](agents.md#clones-and-kernels)) |
-| `~/build/MiniDexed-qemu` | QEMU kernel (Pi 3, circle-stdlib configured with `--qemu`) |
+```
+tools/sync-to-build-clone.sh ~/build/w-NAME        # (with nothing said: ~/build/MiniDexed-qemu)
+```
+
+It copies tracked files and untracked ones that aren't ignored, uncommitted changes included, turns CRLF into LF, writes only what differs, deletes what this tree has
+deleted, and leaves the submodules alone. If the script itself has CRLF line endings: `tr -d '\r' < tools/sync-to-build-clone.sh | bash -s -- [DEST]`.
 
 circle-stdlib is configured in place, so switching one clone between hardware
-and QEMU forces a full circle-stdlib rebuild every time. The paths are only
-defaults: every script takes the clone as an argument or works from its own
-checkout.
+and QEMU builds all of it again each time.
 
 ## One-time setup
 
@@ -76,37 +77,26 @@ git clone <this repository> MiniDexed
 cp -a MiniDexed MiniDexed-qemu                 # second clone, submodules included
 ```
 
-### LuaJIT submodule
-
-[`tools/submod.sh`](../tools/submod.sh) fetches LuaJIT with the other submodules. To follow a new LuaJIT
-pin in an existing clone, check it out directly:
-
-```
-git -C LuaJIT checkout <pinned commit>   # git ls-tree HEAD LuaJIT shows it
-```
-
-`make` applies [`src/patches/luajit-baremetal.diff`](../src/patches/luajit-baremetal.diff) to the checkout
-automatically. The checkout then shows as modified; that's expected.
+The builds put our diffs on the submodules, which then show as modified: that's expected. To follow a pin that has moved, run
+[`tools/submod.sh`](../tools/submod.sh) again.
 
 ## Refreshing a Pi during development
 
-1. Build from a clone that matches the repository exactly. The sync script removes files
-   deleted from the repository; a stray file in [`src/lua/`](../src/lua/) is built into the kernel.
+1. Commit (builds are told apart by `git describe`, read from the image), then build in the job's own clone. A stray file in [`src/lua/`](../src/lua/) is built into the kernel.
    ```
-   tools/sync-to-build-clone.sh ~/build/MiniDexed
-   ~/build/MiniDexed/tools/build-hw-all.sh ~/build/MiniDexed 4
+   cd ~/build/w-NAME && tools/build-hw-all.sh "$PWD" 4
    ```
-2. Put the kernel on the card, with the Lua modules that match it, and reboot:
+2. Put the kernel on the card with **the same clone's** `deploy.py`, which refuses one of another commit:
    ```
-   MINIDEXED_IP=<address> tools/deploy.py kernel      # or: try
+   MINIDEXED_IP=<address> tools/deploy.py try      # or, at a Pi beside you: kernel
    ```
    On a Pi nobody can power-cycle use `try`: the kernel boots once on trial (the
    firmware's tryboot), and becomes the card's only if it comes up as the new build.
-   Commit first: builds are told apart by `git describe`, read from the image. The kernel is then copied to its
+   The kernel is then copied to its
    place, read back, and seen to start; if any of that fails it says what runs and what is on the card.
    A card that is read-only (`boot.mode`) refuses the copy: `tools/deploy.py reboot normal`
    first, which opens it for one boot (`try` keeps it open through its trial).
-   With other synths beside the DX7: `SYNTH_CORE="dexed pad sid" tools/build-hw-all.sh CLONE 4`, and the same `SYNTH_CORE` for `deploy.py`, which compares
+   With other synths beside the DX7: `SYNTH_CORE="dexed pad sid" tools/build-hw-all.sh "$PWD" 4`, and the same `SYNTH_CORE` for `deploy.py`, which compares
    the Lua modules. The kernel has the usual name ([`src/cores/README.md`](../src/cores/README.md)).
 3. After a change to the Lua modules only, `tools/deploy.py lua FILE...` puts them on the card
    and resets Lua, with no kernel build.
@@ -121,7 +111,7 @@ has none; nor have those [`tools/make-hw-sd.sh`](../tools/make-hw-sd.sh) and [`q
 A copy's last line (`--@ as built: 1A2B3C4D`) has the hash of the text before it. While it still fits, the copy is not
 used: the built-in module is. Once it is edited it is used, with a warning in the log if it was another build's. A file
 without that line is yours, and is used. `deploy.py kernel`, `try` and `lua-sync` replace the unedited ones
-(saved in `~/build/MiniDexed/sdcard/lua-backup-TIME/`) and keep the edited ones. Copies of lua-1.6 and before
+(saved in the clone's `sdcard/lua-backup-TIME/`) and keep the edited ones. Copies of lua-1.6 and before
 have no such line: `SD:/lua/BUILD` says which build they came from, and `SD:/lua/MANIFEST` each one's SHA-1 (with no
 `MANIFEST`, every one is used). To run only the built-in modules, delete `SD:/lua/*.lua` except
 `startup.lua`.
@@ -129,13 +119,13 @@ have no such line: `SD:/lua/BUILD` says which build they came from, and `SD:/lua
 ## Hardware build (all Pi models)
 
 ```
-~/build/MiniDexed/tools/build-hw-all.sh            # all models, ~20 min
-~/build/MiniDexed/tools/build-hw-all.sh ~/build/MiniDexed 4   # Pi 4 only
+tools/build-hw-all.sh "$PWD"          # all models, ~20 min, in this clone
+tools/build-hw-all.sh "$PWD" 4        # Pi 4 only
 ```
 
 This calls [`tools/build.sh`](../tools/build.sh) once per model, as CI does. `tools/build.sh` rebuilds
-circle-stdlib from scratch each time. The kernels end up in
-`~/build/MiniDexed/sdcard/`:
+circle-stdlib from scratch each time. Given another clone (with nothing said, `~/build/MiniDexed`), it copies this tree into that one first. The kernels end up in
+the clone's `sdcard/`:
 
 | Model | Kernel |
 |---|---|
@@ -204,6 +194,7 @@ qemu/run.sh -t 30        # boot for 30 s; log on the terminal
 ```
 logger: Circle 51.1.1 started on Raspberry Pi 3 Model B 1GB (AArch64)
 emmc: Found a valid version 2.00 SD card
+execmem: 2048 KB at 0x8d0000
 lua: LuaJIT 2.1.... initialized, JIT compiler on
 minidexed: Tone Generators=8, Polyphony=16
 minidexed: Null sound device (no audio output)
@@ -267,9 +258,6 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   callbacks. Enabling the JIT there needs execmem support for the 32-bit
   page tables, and a real cache sync: `__clear_cache` does nothing on
   bare-metal `arm-none-eabi`.
-* **FFI:** `ffi.C.name` can't find symbols (no `dlopen`). C++ hands
-  function pointers to Lua instead (the natives: `CLuaAPI::Register`,
-  [`lua/native.lua`](../src/lua/native.lua)).
 * **Engine:** `CLuaEngine` (`src/lua_support/luaengine.{h,cpp}`) is a member of
   `CKernel` and is set up right after logging and the SD card, before
   config loading. Lua's `print` goes to the Circle log (module `lua`).
@@ -279,13 +267,6 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   callback. `SD:/lua/startup.lua`, if it exists, runs at the start of `main.start` and may
   change the boot steps. To try scripts in QEMU, put them in `qemu/extra/lua/` and rerun
   [`qemu/make-sd.sh`](../qemu/make-sd.sh). `io.open("SD:/...")` works from Lua.
-* **Expected log in QEMU:**
-
-  ```
-  execmem: 2048 KB at 0x8d0000
-  lua: LuaJIT 2.1.... initialized, JIT compiler on
-  ```
-
 * **Kernel size:** [`tools/circle-build.sh`](../tools/circle-build.sh) sets `KERNEL_MAX_SIZE`
   (0x600000, 6 MB), which covers code, data and
   bss. The build checks it and prints what is left (`kernelcheck`). A change to it
@@ -351,9 +332,7 @@ Both work on a real Pi too: without a DAC, and for a serial log on GPIO14 (TX) a
   `screendump /path/x.ppm` with a small Python unix-socket client. `socat`
   isn't installed.
 * **Stopping QEMU from a script:**
-  * Use `timeout`, which `qemu/run.sh -t` does for you.
-  * Never `pkill -f` a name that is in your own command line (it kills its own shell), nor wait
-    with `pgrep -f` (it finds itself): use the PID.
+  * Use `timeout`, which `qemu/run.sh -t` does for you, or the PID: never `pkill -f` ([`agents.md`](agents.md#shells-and-background-work), Shells).
   * A wedged QEMU only dies with `-9`.
 * **Boot time:** `BootMark(name)` ([`src/support/bootmark.h`](../src/support/bootmark.h); `md_boot_mark` in Lua) marks a step on
   the system timer, and the console's `boot` lists them. The figures: [`performance.md`](performance.md).

@@ -1,7 +1,9 @@
 # Testing
 
-[`tests/README.md`](../tests/README.md) says how to run the QEMU suite and the host tests. This file covers
-the approach, the hardware tests, and what has and has not been tested.
+> **Read it** to know which tests to run when, and before you touch the real Pi: its [rules](#rules-so-that-the-pi-stays-reachable) are binding. How to run and add tests, and what each checks: [`tests/README.md`](../tests/README.md).
+> **State:** the user's rule for the tranches, of 27 December 2026; what the Pi 4 has shown so far is at the end.
+> **In short:** while you work, test what you touch, on this computer first. `tests/test.sh light` after every commit, `medium` after a run of commits or a merge, `full` and `endurance` for a tagged release only, always in that order.
+> A frozen output changes only on purpose. A kernel goes on the Pi by `tools/deploy.py try` alone.
 
 ## The approach
 
@@ -17,17 +19,12 @@ the approach, the hardware tests, and what has and has not been tested.
 - **On this computer first.** `tests/run-all.sh --host` runs the in-kernel tests and most suites in the kernel built as a program
   ([`tests/hostkernel`](../tests/hostkernel/README.md)): a minute for all, so run all. `--san` after a change to C++. A new test is an in-kernel one
   ([`tests/lua/`](../tests/lua/README.md)): it then runs here, in QEMU and on a Pi.
-- **While you work, test what you touch,** by name: a host test, an in-kernel one. Then the tranches, below.
 - **Look before you run.** The static checks cost the kernel nothing and find what no test happens to run: [`tools/lint.sh`](../tools/lint.sh)
   for the C++ (all of it in under a minute, a file in seconds; `--fetch` first), the host tests `luasyntax` and `lualint` for the Lua. Both start from
   nothing found, so whatever they say is new. A false alarm goes into [`tools/lint-known.txt`](../tools/lint-known.txt) with its reason, not into a habit of
   reading past it. Tried and left out: cppcheck (201 findings, no fault), and clang's `nonblocking` attribute, which would have to be put on some 50 functions,
   Circle's among them, to say what [`audiopath.py`](../tools/audiopath.py) reads from the kernel.
-- **QEMU runs must end.** Each run stops at its `quit`, or is killed at its time limit
-  (`qemu/run.sh -t`). Never `pkill -f` a pattern that matches your own shell, nor wait with
-  `pgrep -f`, which finds itself; never run another QEMU, [`make-sd.sh`](../qemu/make-sd.sh) or build in a clone
-  while its suite runs. Run the suite on an idle host: QEMU under load can trip the real-time
-  Lua watchdog.
+- **QEMU runs must end,** and the suite wants an idle computer and a clone to itself: [`agents.md`](agents.md#tests-that-mislead) (Tests that mislead; [Shells](agents.md#shells-and-background-work)).
 
 ## The tranches
 
@@ -111,7 +108,7 @@ frozen output, not its checks: keep it short.
 - In a clone where the QEMU suite runs, give it a folder of its own (`QOUT=$PWD/qemu/out/pi`, as `tranches.txt` does): both write `test-NAME.log`.
 - A card left from an older version fails many more: refresh it first.
 
-The last whole run was on 27 December 2026, after the fixes of the review and the hunt: only those in `known.txt`.
+The last run was on 27 December 2026, in one boot, of the kernel with Circle 51 and the card in RAM (6a31f2cd): 109 tests, and only those in `known.txt` differed.
 
 ## What the Pi 4 has shown (December 2026)
 

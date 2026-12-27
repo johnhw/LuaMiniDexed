@@ -1,21 +1,13 @@
 # Operator waves and TX81Z operator features
 
-Each of a voice's 6 operators can have a waveform other than the sine:
+> **Read it** before you change an operator's waves, their tables, the TX81Z's features, or the operator extension in files, banks and SysEx. The user's side is in [`docs/using_lua.md`](../docs/using_lua.md#operator-waves) (operator waves) and [`docs/configuring.md`](../docs/configuring.md).
+> **State:** all built. **The code cites the section numbers: do not renumber.**
+> **In short:** each operator has a wave and two parameters, `(wave, p1, p2)`, listed once in [`waves.lua`](../src/cores/dexed/lua/waves.lua). They are in 13 bytes an operator beside the DX7's 156 (§5), which go wherever the voice goes. A DX7 voice loaded sets them all back.
+> With everything off the sound is the DX7's, sample for sample. An id is never used again.
 
-- the TX81Z's 8 waveforms (W1–W8);
-- three **harmonic blends** with an amount: even, odd and rich;
-- **harmonic tables** built from a list of harmonics: all-harmonic and odd-harmonic
-  series, an even series, an FS1R-style resonance, and any a script defines;
-- **noise**: a band of noise around the operator's frequency.
-
-The same extension adds the TX81Z's other per-operator features (§2.4): its frequency
-system (the ratio table, FINE, the fixed-frequency ranges) and EG shift.
-
-W1, with every new feature off, is the DX7's operator: a voice with every operator set
-that way renders exactly as the DX7 engine does, sample for sample. DX7 voices, banks and
-SysEx are unchanged. The user's side is in [`docs/configuring.md`](../docs/configuring.md) (banks, SysEx) and
-[`docs/using_lua.md`](../docs/using_lua.md#operator-waves) (operator waves); this is the design. Section numbers are cited in the
-code; keep them.
+**Parts:** [2. The waves](#2-the-waves), [3. Sound, levels and compatibility](#3-sound-levels-and-compatibility), [4. The engine (C++)](#4-the-engine-c),
+[5. The operator extension: one format, everywhere](#5-the-operator-extension-one-format-everywhere), [6. Storage and control (Lua)](#6-storage-and-control-lua),
+[7. SysEx](#7-sysex), [8. Performance: budgets and measurements](#8-performance-budgets-and-measurements), [9. Still open, and later](#9-still-open-and-later).
 
 ## 1. In short
 
@@ -23,7 +15,7 @@ code; keep them.
 |---|---|---|---|
 | Shaped sines | W1–W8 | computed: the sine with a few cheap steps | no (no parameters) |
 | Harmonic blends | even, odd, rich | computed: from sin p and cos p | yes: the amount, per block, and velocity |
-| Harmonic tables | all, odd, even series, res, script-defined | a table built on the main core from up to 16 harmonic amplitudes | no: a new table per change |
+| Harmonic tables | all, odds, evens, res, script-defined | a table built on the main core from up to 16 harmonic amplitudes | no: a new table per change |
 | Noise | noise | a band of noise in quadrature around the operator | the amount and width |
 | Morphs | czsaw, czsquare, czpulse, czdouble; script-defined | two tables mixed by the amount (§2.6) | yes: the amount, as a blend's |
 | Long morphs | pdsaw, pdsquare, pdpulse, pddouble, pdsawpulse, wsodd, wseven, wstilt, wtscan; script-defined | 3 to 8 tables gone through by the amount (§2.7) | yes: the amount, as a blend's |
@@ -34,8 +26,7 @@ code; keep them.
 - A voice's waves and TX81Z features live in an "operator extension" block next to the
   DX7's 156 bytes (§5), never inside them. Everywhere a voice goes, the block goes with
   it or is reset.
-- Names in text (performances store `"odd"`), ids on the wire (SysEx, natives). Ids are
-  never reused or renumbered.
+- Names in text (performances store `"odd"`), ids on the wire (SysEx, natives).
 - Modulation never edits the voice: velocity and scripts move a blend's amount through an
   offset applied as it plays.
 
@@ -112,8 +103,8 @@ Each wave is a list of harmonic amplitudes, made into one cycle by the engine:
 | Wave | Harmonics k, amplitude | p1 | p2 |
 |---|---|---|---|
 | all | 1, 2, 3 … N: r^(k−1) | the slope r | the count N |
-| odd series | 1, 3, 5 …: r^((k−1)/2) | the slope r | the count N |
-| even series | 1, then 2, 4, 6 …: r^(k/2) | the slope r | the count N |
+| odds | 1, 3, 5 …: r^((k−1)/2) | the slope r | the count N |
+| evens | 1, then 2, 4, 6 …: r^(k/2) | the slope r | the count N |
 | res | 1 … N: exp(−((k − c)/w)²) | the centre c | the width w |
 | a script's | anything | its own | its own |
 
@@ -128,13 +119,11 @@ Two design choices:
 - **N is at most 16** (`waves.MaxHarmonics`), for scripts' waves too, and the built-in
   waves default to 8. A higher count only adds aliasing on all but the lowest notes:
   the 16th harmonic of C6 (1047 Hz) is already at 16.7 kHz.
-  - It's one constant, so it can come down to 12 or 8 if 16 proves too much, by ear or
-    on the CPU.
 
 **The amplitude formulas live in Lua**, in [`waves.lua`](../src/cores/dexed/lua/waves.lua). The engine only turns a list of
 amplitudes (and optional phases) into a table. So a script can add a wave with
 `waves.define("organ", function(p1, p2) return { 1, 0.5, 0, 0.25 } end)` and nothing in
-C++ changes. This fits the project's rule of Lua-first, with generic C++ primitives.
+C++ changes.
 
 ### 2.4 The TX81Z's other operator features
 
@@ -282,10 +271,8 @@ A morph wave has two harmonic tables and plays them mixed:
 - **The engine** ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`morph`)): a note's operator's tables are one `FmOpTables` (the
   table, the second, the mix), in `Dx7Note::tables_` at the end of the note (the bare
   table pointers were among its cold fields), and the kernels take a pointer to it in
-  place of the table's: the calls keep their arguments. A first version passed the
-  morph's state as one more argument and set one more pointer a note a block: synthbench
-  read about 0.2% slower (1871-1877 ns against 1867-1876); this one reads the same
-  (1867-1870 against 1869-1871, same session, hash unchanged). The morph kernel is the
+  place of the table's: the calls keep their arguments. (One more argument and one more pointer set a
+  note a block cost every voice 0.2%; this costs nothing.) The morph kernel is the
   table kernel's loop reading both tables (`Morph`, as `Table`), taken only when an
   operator on a table wave has a second table. [`tests/host/waves`](../tests/host/waves/) pins it: without a
   second table the table's kernel exactly, at 0 the first table, at 99 the second, the
@@ -340,22 +327,16 @@ waxing and waning, do not.
 - **A DC offset only comes with W3, W4, W7 and W8.**
   - As a modulator it's a constant phase offset, which is part of the sound.
   - As a carrier it shifts the voice's offset with its envelope, which can click on
-    release. Measure it on the Pi (§8). If it's audible, add a DC blocker to a TG only
-    while one of its carriers uses such a wave.
+    release. If that is heard, a DC blocker for a TG while one of its carriers has such a wave would end it.
 - **Aliasing.** W3–W8 have corners. Blends add up to the 3rd harmonic and tables up to
-  the 16th (or the 32nd), all before FM's own sidebands.
-  - Nothing is filtered. FM aliases anyway, and the TX81Z and FS1R did too.
-  - The tests listen for it. A table could later be chosen per octave (mipmaps) if it
-    turns out to matter.
-- **Engines other than msfa** (§4.2): mki and opl get W1–W8, as planned.
-  Blends and tables are msfa-only at first. On mki and opl they play as a sine, with
-  one log line per voice load.
+  the 16th, all before FM's own sidebands. Nothing is filtered: FM aliases anyway, and the TX81Z and FS1R did
+  too. `engine.oversampling` lessens it ([`oversampling.md`](oversampling.md)).
+- **Engines other than msfa** (§4.2): mki and opl have W1–W8. The other waves are
+  msfa's alone, and play as a sine there.
 
-## 4. The engine (C++, `src/cores/dexed/synth_dexed, waves`)
+## 4. The engine (C++)
 
-The steps below were first separate patches (`synth-dexed-ops`, `-waves`, `-tx81z`,
-`-blends`, `-tables`, `-logwaves`, `-noise`). They are now one, [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md) (`waves`),
-so a fix to an early step doesn't mean regenerating every later patch.
+In [`synth_dexed`](../src/cores/dexed/synth_dexed/README.md), by its subjects `waves`, `morph` and `sequence`.
 
 ### 4.1 msfa, the default engine
 
@@ -363,29 +344,18 @@ On the Pi, msfa's `compute` and `compute_pure` call `neon_fm_kernel`. It compute
 sine with an even polynomial of the distance from the peak, then flips the sign. Only
 `compute_fb` uses the sine table (`Sin::lookup`, 1024 points with deltas, 8 KB).
 
-- **Shaped sines:** a template version of the NEON kernel, with the four steps of §2.1
-  as template parameters.
-  - Each step is a few vector instructions on the phase or on the sine.
-  - None of them branches per sample.
-  - W1 keeps calling today's kernel unchanged.
-- **Blends:** one more template kernel.
-  - It adds an odd polynomial on the same input for cos p, and multiplies in the
-    harmonics (§2.2).
-  - The amount and its scale are a per-block argument, as `gain1` and `dgain` are.
-- **Tables:** a third kernel that reads a table in the same format as `sintab`.
-  - NEON can't gather, so each sample is two lane loads (the value and its delta).
-  - This is the dearest kernel. §8 sets a budget for it.
-  - 1024 points is about −58 dB of interpolation error at the 16th harmonic, the most
-    any wave has.
+- **Shaped sines:** a template of the NEON kernel, with the four steps of §2.1 as template parameters: a few
+  vector instructions each, on the phase or on the sine, with no branch a sample. W1 calls the original kernel, unchanged.
+- **Blends:** one more template kernel. It adds an odd polynomial on the same input for cos p, and multiplies in the
+  harmonics (§2.2). The amount and its scale are a per-block argument, as `gain1` and `dgain` are.
+- **Tables:** a third kernel, reading a table in the same format as `sintab`. NEON can't gather, so each sample is two lane
+  loads (the value and its delta). 1024 points is about −58 dB of interpolation error at the 16th harmonic, the most any wave has.
 - **The feedback path** (`compute_fb`, one sample at a time):
   - shaped sines apply their steps to the sine table's lookup (`Wave<W>::lookup`), so
     they need no tables of their own;
   - blends compute from two `Sin::lookup` calls;
   - tables use their own table.
-- **The engine's interface:**
-  - `FmOpParams` gains `wave` and the block's amount (or `p1`, `p2`), and for tables a
-    table pointer;
-  - the render loop picks the kernel once per operator per block.
+- **The render loop picks the kernel** once per operator per block, by `FmOpParams`' wave.
 
 ### 4.2 mki and opl
 
@@ -400,13 +370,12 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
   | Squared | double the log value, clamped at silence |
   | Second half silent | return silence when the phase's top bit is set |
 
-  This is ymfm's construction, so mki becomes the closest to the chip. It costs one
+  This is ymfm's construction, so mki is the closest to the chip. It costs one
   template `mkiSin`/`oplSin` per wave and no per-sample branch.
 - mki's special code for algorithms 4 and 6 (`compute_fb2`, `compute_fb3`) needs each
   operator's wave.
-- **Later, if wanted:** a harmonic table can also be built as a log table (log of |x|
-  plus a sign bit). That would give mki the table waves too, but not the blends, whose
-  sums don't stay in the log domain.
+- A harmonic table could be built as a log table too (log of |x| plus a sign bit), which would give mki the table
+  waves, but not the blends, whose sums don't stay in the log domain. Not built.
 
 ### 4.3 Per note and per voice
 
@@ -420,7 +389,7 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
 
   | Function | What it does |
   |---|---|
-  | `md_tg_op_ext_set (tg, op, bytes)` | sets one operator's 9 extension bytes (§5); each is held to its range |
+  | `md_tg_op_ext_set (tg, op, bytes)` | sets one operator's 13 extension bytes (§5); each is held to its range |
   | `md_tg_op_ext_get (tg, op, bytes)` | reads them |
   | `md_op_ext_max (field)` | a byte's largest value (0 past them), for Lua's schema to check against |
   | `md_tg_op_amount_offset (tg, op, x)` | the modulation offset of §2.2 (−99 to 99) |
@@ -428,7 +397,7 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
   | `md_tg_op_tables_set (tg, op, slots, n)`, `md_tg_op_tables_get (tg, op, slots)` | the tables an operator plays, up to 8 (none: the sine; 2 or more: a morph) |
 
 - **A DX7 voice loaded into a TG resets its whole extension:** W1, the DX7
-  frequency, no EG shift and a zero offset. That's `CMiniDexed::LoadVoice`,
+  frequency, no EG shift and a zero offset. That's `LoadVoice` in [`tonegenerator.cpp`](../src/cores/dexed/tonegenerator.cpp),
   under every path: program changes, voice dumps and a performance's voice data. Lua then
   applies the extension if the source carries it (§6). This is the rule that keeps every
   existing path compatible.
@@ -442,16 +411,13 @@ Both compute in logarithms (`sinLog`, then an exp table), as the TX81Z chip did.
 - **Built off the audio cores.** A table is built on the main core (Lua's), at a voice
   load or an edit. It's published to the audio cores with a memory barrier: the pointer
   goes in last.
-  - Building takes 1024 × N sines, well under a millisecond, but it's never done on an
-    audio core.
 - **Freeing waits a block.** A slot is reused only once no TG has referenced it for a
   full block. That way a note on another core can't read a table that's being rewritten.
-- **Cache size is a risk.** The Pi 4's L2 is 1 MB, shared by four cores. Many different
-  tables in play at once compete with the engine for it. §8 measures this.
+- **They compete for the cache:** the Pi 4's L2 is 1 MB, shared by four cores. 32 different tables at once cost a fifth more than one (§8).
 
 ## 5. The operator extension: one format, everywhere
 
-A voice is now **the DX7's 156 bytes plus an extension of 79 bytes**: a format version
+A voice is **the DX7's 156 bytes plus an extension of 79 bytes**: a format version
 (2), then 13 bytes per operator, OP1 first. (Format 1, MiniDexed 1.5's, had bytes 0-8:
 it is still read, the rest as 0.)
 
@@ -478,7 +444,7 @@ it is still read, the rest as 0.)
   `OpFields`, with name, offset, range, default and the Lua field name. Packing, voice
   tables, performances, sidecars, SysEx, the menus and validation all read that list.
   The conversion from OP1-first to OP6-first is also done there, in one place.
-- **Room for later:** a later version adds bytes after each operator's 9, and says so
+- **Room for later:** a later version adds bytes after each operator's 13, and says so
   in byte 0. A reader given a newer version reads the bytes it knows. A writer always
   writes its own version.
 - **An operator with every byte at its default has no extension**, and every format
@@ -491,10 +457,13 @@ it is still read, the rest as 0.)
 | 0–7 | W1–W8 (0 is the sine) |
 | 8–10 | even, odd, rich |
 | 11 | noise (§2.5) |
-| 16–19 | all, odd series, even series, res |
+| 16–19 | all, odds, evens, res |
+| 20–23 | czsaw, czsquare, czpulse, czdouble (§2.6) |
+| 24–28 | pdsaw, pdsquare, pdpulse, pddouble, pdsawpulse (§2.7) |
+| 29–32 | wsodd, wseven, wstilt, wtscan (§2.7) |
 | 64–127 | scripts' waves |
 
-- The gaps are left for future built-ins.
+- An id is never reused or renumbered. The gaps are left for future built-ins.
 - **A script's wave is portable by name only.** In Lua files it's stored as its name.
   On the wire (SysEx), its id only means something to a unit that has defined the same
   wave. A voice that names an unknown wave plays a sine and logs it once.
@@ -528,38 +497,24 @@ it is still read, the rest as 0.)
 - **Voice paths** (`synth.voice_field`): `"op3.wave"`, `"op3.amount"`, `"op3.eg_shift"`,
   `"op3.tx81z.fine"` and so on join `"op3.level"`. They're stored in the extension rather than
   in a byte of the 156.
-  - Because they're on the same path system, the menus, MIDI learn, `show_midi_edits`
-    and `modmatrix` targets reach them with little new code.
-  - **The only modulation target among them is a blend's amount**, and modulation
-    moves its offset (§2.2), not the stored amount. Each of the others is refused as a
-    target, for its own reason:
-    - a table's parameter rebuilds a table;
-    - the frequency fields are taken at note-on;
-    - EG shift isn't meant to move while a note plays.
+  - **At audio rate only a wave's amount moves** (`op3.amount`), by its offset (§2.2), and an operator's gain. Any other but the wave itself is moved
+    in steps, and neither way changes the stored value ([`synth.md`](synth.md#modulation), Modulation).
 - **`synth.voice_load(tg, voice, ext)`** is the one place a voice gets into a TG. With no
-  `ext` it resets the extension (§4.3). `synth.voice(tg)` returns both parts. Everything that
+  `ext` it resets the extension (§4.3). `synth.voice_bytes(tg)` and `synth.voice_ext(tg)` give the two parts. Everything that
   copies a voice from one TG to another goes through these, so nothing copies half a
   voice. That includes unison, performance copy and checkpoints.
 
 ### 6.2 Performances
 
-- A TG's entry gains `ops`. It's written only when some operator has an extension,
-  and lists only those operators. It uses the same field names as a voice table's
-  operators:
+- **A save writes a TG's voice as a voice table,** the extension's fields in its operators, only what differs from INIT VOICE.
+- A voice given as hex, or the bank's own, has them beside it in the TG's `ops`: only the operators that have an extension, by the same names:
 
   ```lua
   ops = { [3] = { wave = "odd", amount = 40, amount_velocity = 5 },
           [5] = { wave = "W5", eg_shift = 24 } },
   ```
 
-- **Old performances load unchanged.**
-- **New performances in old firmware** load with a warning ("ops (not a setting)")
-  and play as DX7 voices. That's a graceful degradation, since `perf.lua` already treats an
-  unknown field as a warning.
-- **A bug to fix along the way:** `voice_data` given as a voice table is turned into hex
-  (`perf.lua`), which would drop its extension. Its extension fields must move to the
-  TG's `ops` when that happens. Extension fields in both places is an error, reported
-  like any other.
+- In both places at once, `ops` counts, and Problems says so.
 
 ### 6.3 Voice banks: sidecar files
 
@@ -585,21 +540,13 @@ other tool. So:
 
 ### 6.4 Menus, scripts, checkpoints
 
-- **The operator page** gets "Wave" after "Level". When the wave has parameters, their
-  items follow it ("Amount", "Amt Vel", "Centre", "Width"). The catalogue gives the
-  names and ranges, so a script's wave gets its items too.
-  - Then "Freq Sys" (DX7, TX81Z ratio, TX81Z fixed). In a TX81Z mode, its coarse, FINE
-    and range replace the DX7's frequency items.
-  - Then "EG Shift".
-- **Scripts:**
-  - `synth.set_wave(tg, op, "odd", { amount = 40 })` and `synth.wave(tg, op)`;
-  - `synth.amount_offset(tg, op, x)`, for modulation (§2.2);
-  - `waves.define(name, fn, params)`;
-  - an action for bindings, so a button or CC can step an operator's wave.
+- **The operator's menu** has the wave after the level, and its parameters after it by the catalogue's names and ranges, so a script's wave has its items too. In a TX81Z
+  mode ("Freq System") the TX81Z's frequency items replace the DX7's.
+- **Scripts:** `synth.set_wave(tg, op, "odd", { amount = 40 })` and `synth.wave(tg, op)`; `synth.amount_offset(tg, op, x)` (§2.2); `waves.define(name, fn, params)`. An action
+  (`set:op3.wave=...`) binds a button or a CC to an operator's wave.
 - **Checkpoints and the full reset** keep or restore the extension with the voice.
   `reset` returns every operator to its defaults.
-- **A voice "changed" check, or a compare, must include the extension.** Two voices
-  with the same 156 bytes but different extensions are different voices.
+- **A check for "changed", or a compare, must include the extension:** the 156 bytes alone do not make a voice.
 
 ## 7. SysEx
 
@@ -607,7 +554,7 @@ The DX7's formats can't be extended without breaking other gear, and borrowing a
 unused group of Yamaha's parameter-change (F0 43 1n gg …) risks a collision with real
 Yamaha units on the same chain. So the extension uses MiniDexed's own messages. They
 follow the script upload's header, **F0 7D 4D 44** (non-commercial ID 7D, then "MD").
-Its commands are 1–6 and 7F; these take 10–13:
+Its other commands are [`scripts.lua`](../src/lua/scripts.lua)'s (`Commands`); these take 10–13 (hex):
 
 | Message | Bytes |
 |---|---|
@@ -626,39 +573,30 @@ Its commands are 1–6 and 7F; these take 10–13:
 - **Dumps out:** a voice dump request is answered with the DX7 dump. When the voice has
   an extension, a 10 follows it. Bank dumps work the same way, followed by a 13. Other
   gear ignores the 7D messages.
-- **Dispatch:** [`midi.lua`](../src/lua/midi.lua) sends F0 7D 4D 44 to [`scripts.lua`](../src/lua/scripts.lua) today. Commands 10–13 go
-  to the waves code instead, even when `lua.script_sysex` is off. They change a voice,
-  not the code that runs.
-- **For editors**, [`docs/`](../docs/) describes the format. Since it's our own, it's also offered
-  as a small Lua table (`synth.ExtSysEx`) that a host tool can read.
+- **Commands 10–13 are taken even when `lua.script_sysex` is off:** they change a voice, not the code that runs.
+- **For editors**, [`docs/`](../docs/) describes the format, and `synth.ExtSysEx` has it as a small Lua table.
 
 ## 8. Performance: budgets and measurements
 
-The estimates made for planning, with what the Pi 4 measured ([`tests/hw/load.sh`](../tests/hw/load.sh),
-16 TGs × 32 voices, effects on; the peak chunk against its budget, 47% before this
-work). The mki and opl engines: 84% with every operator on W1 or on W8 (mki), 91% and
-89% (opl); the waves cost them nothing, those engines were already scalar where msfa is
-NEON.
+What the Pi 4 measured when the waves were made ([`tests/hw/load.sh`](../tests/hw/load.sh), 16 TGs × 32 voices, effects on; the
+peak chunk against its budget, 48% with every operator on the sine). The DX7's own algorithms on the sine have a quicker path since, so the
+sine's share is lower now ([`performance.md`](performance.md#the-quick-path-24-december-2026)); one operator on a wave sends its note down the path measured here.
 
-| Operator kernel | Estimated cost against the sine's | Notes |
+| Every operator on | An operator's kernel against the sine's | Peak |
 |---|---|---|
-| W1 | 1× | today's kernel, unchanged; measured: 48% peak |
-| W2–W8 | about 1.1–1.3× | a few vector instructions; measured: 60% peak on W5, 64% on W8 |
-| blends | about 1.5–2× | measured: 1.3–1.4× the sine's kernel, feedback 1.4×; 78–87% peak with every operator on one |
-| tables | about 2–3× | measured: 1.15× the sine's kernel, feedback 1×; 62% peak with every operator on one table, 74% with 32 different tables |
+| W2–W8 | a few vector instructions more | 60% on W5, 64% on W8 |
+| a blend | 1.3–1.4×, feedback 1.4× | 78–87% |
+| a table | 1.15×, feedback 1× | 62% on one table, 74% with 32 different ones |
+| the noise | §2.5 | 96% |
 
-- **Only operators that use a wave pay for it**, and the operator kernels are part of a
-  voice's cost, not all of it (the envelopes, LFO and mixing aren't affected).
-- **The gate for each engine step:** the worst case is every operator of every voice on
-  the dearest wave of that step. It must stay inside the Pi 4's budget at the default
-  TG count. If it doesn't:
-  - the docs state the polyphony it reaches;
-  - [`cpuguard.lua`](../src/lua/cpuguard.lua) stays the safety net (it halves voices when chunks run late);
-  - the kernel gets optimised before the step is done. Nothing gets silently slower.
-- **Code size:** each template kernel is a few hundred bytes. Ten or so of them are fine
-  for the instruction cache. Avoid one kernel per (wave × feedback × add) combination
-  where a runtime argument does the job.
+mki and opl: 84% on W1 or on W8 (mki), 91% and 89% (opl). The waves cost them nothing, as they were scalar already.
+
+- **Only operators that use a wave pay for it.**
+- **The worst case, every operator of every voice on the dearest wave, stays inside the Pi 4's budget** at the default TG count. A new wave
+  keeps to that, or the docs say what polyphony it reaches. [`cpuguard.lua`](../src/lua/cpuguard.lua) is the safety net.
+- **Code size:** a kernel is a few hundred bytes, and some ten of them are fine for the instruction cache. Avoid one for each
+  (wave × feedback × add) where a runtime argument does the job.
 
 ## 9. Still open, and later
 
-In [`open.md`](open.md); the longer morphs that follow from §2.6 are designed in [`synth.md`](synth.md).
+In [`open.md`](open.md).

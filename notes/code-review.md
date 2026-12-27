@@ -1,8 +1,9 @@
 # Code review guide
 
-What a code review on this project is for, what it looks for, and how one is run. It is
-drawn from the reviews asked for in December 2026, so that "a code review, you know the
-drill" means the same thing to every agent. Read [`coding.md`](coding.md) first: a review applies it.
+> **Read it** when asked for a code review ("you know the drill"), with [`coding.md`](coding.md), which a review applies. For faults in what the program does: [`bug-hunt.md`](bug-hunt.md). For a stranger's pull request: [`pr-review.md`](pr-review.md).
+> **State:** a guide, drawn from the reviews of December 2026.
+> **In short:** a good review leaves the code shorter and gives a user more control, and loses nothing. Areas are read by reviewers who edit nothing; sceptics then try each finding *and its fix*, as one fix in seven
+> was wrong; the user decides what is fixed. A short report is a good result.
 
 ## The purpose
 
@@ -126,13 +127,10 @@ Areas the user excludes (for example "excluding the patch editor") stay out.
    round, give each fix agent its own build clone and branch and its own files. A change
    one agent needs in another's file goes to the integrator, not into the file. Each fix
    gets its targeted tests (the QEMU tests and host tests that cover it). The integrator
-   merges the branches, fixes what crosses them, and runs the full QEMU suite and the host
-   tests before the merge into main. Re-freeze an expected hash only after checking that
-   the difference is the change, and run `gzip -t` on a committed hash. Bisect if the suite
+   merges the branches, fixes what crosses them, and runs `light` after each commit and `medium` for the merge
+   ([`testing.md`](testing.md#the-tranches)), with the QEMU suites of what the fixes touch, by name. The whole QEMU run comes with the next release. Bisect if a test
    fails after a batch. A fix keeps the behaviour unless the finding was about the
-   behaviour: a frozen output that changes must be explained by the fix. Lua is LuaJIT
-   (Lua 5.1): no `//` or bitwise operators; check each edited file with the host LuaJIT's
-   `loadfile`.
+   behaviour: a frozen output that changes must be explained by the fix ([`agents.md`](agents.md#tests-that-mislead), Tests that mislead).
 6. **Record it.** The worst findings and the user's decisions go in [`history.md`](history.md), what is
    left in [`open.md`](open.md), and what the fixes changed in the subject's note and the docs. Expect
    another round: reviews have usually been repeated until one turns up only small things.
