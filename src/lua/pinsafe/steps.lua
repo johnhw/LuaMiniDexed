@@ -14,13 +14,17 @@
 --     unused_dac()           true: a DAC is there, and the sound goes elsewhere
 --     state(pin)             what the survey found there ("open", "high", ...)
 --     net(slot)              an encoder's detents to the right less those to the left
---     moved(pin), level(pin)   a pin's changes so far, and its level (1, 0)
+--     moved(pin), followed(pin), level(pin)   a pin's changes so far, those that came after another
+--                            pin's (watch.lua), and its level (1, 0)
+--     in_use(setting, i)     false: that encoder or button is left out, as something else has a pin of it
 --     spare()                the pins that nothing uses: a list
 --     midi(kind)             the messages so far from "usb" or "serial"
 --     usb_midi()             how many USB MIDI devices are plugged in
 --     errors()               the serial input's damaged bytes; nil: it is the console's
 --     block(kind)            that MIDI input ignored until the next start
---     led(pin, high)         the pin driven; led_back(setting): it is the LED's again
+--     pin(setting)           the pin that "midi_led" or "fault_led" has; nil: none, as it is shorted
+--                            or something else has it (get gives the one asked for)
+--     led(setting, high)     its pin driven, if it has one; led_back(setting): it is the LED's again
 --     play(on)               the scale
 --     advice(id)             pinsafe's steps for "knob 1", "dac", ...: a list of lines
 --     brief(id)              the same for a small display: a few words, or nil
@@ -38,6 +42,7 @@
 
 local advice = require "pinsafe.advice"
 local header = require "pinsafe.header"
+local util = require "util"
 local watch = require "pinsafe.watch"
 
 local M = {}
@@ -75,15 +80,6 @@ M.Finished = {                  -- the words, and what each does; how it ended, 
 }
 M.Changed = "Works, changed"    -- (the settings were made to fit the wires)
 
-local function copy_list(list)
-  local out = {}
-  for i, e in ipairs(list or {}) do
-    out[i] = {}
-    for k, v in pairs(e) do out[i][k] = v end
-  end
-  return out
-end
-
 -- What moved on the pins nothing uses since they were noted: a wire in the wrong hole
 -- shows itself so. stray(least): the one that moved the most, at least so often
 local function strays(env)
@@ -108,6 +104,16 @@ local function hints(env, step, now, pins, id)
   return out
 end
 
+-- lines (the wires), and once nothing has come for a while (or at once, now is nil) what is found of them
+local function with_advice(env, step, now, id, lines)
+  if step.shown or not now or now - step.since >= M.WarnMs then
+    for _, l in ipairs(env.advice(id)) do lines[#lines + 1] = l end
+  end
+  return lines
+end
+
+local LeftOut = "something else has a pin of it: see the report"
+
 ---------------------------------------------------------------------------
 -- A knob: to the right, then pressed
 
@@ -116,7 +122,7 @@ local function knob_step(env, slot, first, tried)
   local s = { title = advice.knob_name(first, slot), slot = slot }
   local function e() return (env.get("controls.encoders") or {})[slot] or first end
   local function change(fields)
-    local list = copy_list(env.get("controls.encoders"))
+    local list = util.copy(env.get("controls.encoders") or {})
     if not list[slot] then return end
     env.set("controls.encoders", watch.take(list, slot, fields))
   end
@@ -126,9 +132,12 @@ local function knob_step(env, slot, first, tried)
   local function mark(now)      -- (counted from here)
     local k = e()
     s.net = env.net(slot)
-    local was = {}
-    for g = 4, 27 do was[g] = env.moved(g) end
-    s.since_mark = function(g) return env.moved(g) - (was[g] or 0) end
+    local function since(count)
+      local was = {}
+      for g = 4, 27 do was[g] = count(g) end
+      return function(g) return count(g) - (was[g] or 0) end
+    end
+    s.since_mark, s.followed = since(env.moved), since(env.followed)
     s.switch = k.switch and env.moved(k.switch) or 0
     s.pins, s.since, s.seen_net, s.shown = { k.clock, k.data, k.switch }, now, s.net, nil
     s.rests, s.rest_of, s.rest_at = { [0] = 0, 0, 0, 0 }, nil, now
@@ -138,6 +147,7 @@ local function knob_step(env, slot, first, tried)
       if o ~= slot then s.others[o] = { net = env.net(o), switch = x.switch and env.moved(x.switch) or 0 } end
     end
   end
+  function s:skip() if not env.in_use("controls.encoders", slot) then return LeftOut, "off" end end
   function s:start(now)
     self.phase, self.left, self.mistaken, self.pause = "turn", false, {}, nil
     say()
@@ -155,7 +165,7 @@ local function knob_step(env, slot, first, tried)
         local its = advice.knob_name(x, o)
         s.mistaken[o] = (s.mistaken[o] or 0) + 1
         if s.mistaken[o] >= 2 and not tried[o] then
-          list = copy_list(list)
+          list = util.copy(list)
           for _, wire in ipairs(wires) do list[slot][wire], list[o][wire] = x[wire], k[wire] end
           env.set("controls.encoders", list)
           s.mistaken[o] = 0
@@ -266,7 +276,7 @@ local function knob_step(env, slot, first, tried)
           for _, g in ipairs { x.clock, x.data, x.switch } do holes[#holes + 1] = g end
         end
       end
-      local fields, what = watch.misfit(k, self.since_mark, holes)
+      local fields, what = watch.misfit(k, self.since_mark, self.followed, holes)
       if fields then
         change(fields)
         self.elsewhere, self.adapted = self.elsewhere or what == "elsewhere", true
@@ -311,12 +321,9 @@ local function knob_step(env, slot, first, tried)
   end
   function s:help(now)
     local k = e()
-    local lines = { ("Its wires: clock (CLK) on %s, data (DT) on %s%s; + to 3.3 V, GND to ground."):format(name(k.clock),
-      name(k.data), k.switch and ", switch (SW) on " .. name(k.switch) or "") }
-    if self.shown or now - self.since >= M.WarnMs then
-      for _, l in ipairs(env.advice("knob " .. slot)) do lines[#lines + 1] = l end
-    end
-    return lines
+    return with_advice(env, self, now, "knob " .. slot, {
+      ("Its wires: clock (CLK) on %s, data (DT) on %s%s; + to 3.3 V, GND to ground."):format(name(k.clock),
+        name(k.data), k.switch and ", switch (SW) on " .. name(k.switch) or "") })
   end
   function s:yes()
     if self.phase == "turn" then return false end       -- (it must be seen to turn: what it does is asked of it later)
@@ -346,6 +353,7 @@ end
 
 local function button_step(env, i, b)
   local s = { title = "Button " .. i, pin = b.pin, brief = M.Briefs.button }
+  function s:skip() if not env.in_use("controls.buttons", i) then return LeftOut, "off" end end
   function s:start(now) self.base, self.since, self.stray = env.moved(b.pin), now, strays(env) end
   function s:check()
     if env.moved(b.pin) - self.base >= 2 and env.level(b.pin) == 1 then
@@ -354,7 +362,7 @@ local function button_step(env, i, b)
     end
     local g = env.moved(b.pin) == self.base and self.stray(2)
     if g and env.level(g) == 1 then
-      local list = copy_list(env.get("controls.buttons"))
+      local list = util.copy(env.get("controls.buttons"))
       list[i].pin = g
       env.set("controls.buttons", list)
       env.proven("button", self.title, g)
@@ -365,11 +373,8 @@ local function button_step(env, i, b)
   function s:text() return "Press it, and let go." end
   function s:hints(now) return hints(env, self, now, { b.pin }, "button " .. b.pin) end
   function s:help(now)
-    local lines = { ("One side of it to %s, the other to ground."):format(name(b.pin)) }
-    if self.shown or now - self.since >= M.WarnMs then
-      for _, l in ipairs(env.advice("button " .. b.pin)) do lines[#lines + 1] = l end
-    end
-    return lines
+    return with_advice(env, self, now, "button " .. b.pin,
+      { ("One side of it to %s, the other to ground."):format(name(b.pin)) })
   end
   function s:again(now) self:start(now) self.shown = true end
   function s:off() env.leave_out { b.pin } end
@@ -419,11 +424,8 @@ local function serial_step(env)
     return "Join your keyboard's MIDI OUT to the MIDI IN socket (the round one), and play some notes."
   end
   function s:help(now)
-    local lines = { ("Its circuit (an optocoupler) gives its output to %s."):format(name(15)) }
-    if self.damaged or self.shown or now - self.since >= M.WarnMs then
-      for _, l in ipairs(env.advice("midi in")) do lines[#lines + 1] = l end
-    end
-    return lines
+    return with_advice(env, self, not self.damaged and now or nil, "midi in",
+      { ("Its circuit (an optocoupler) gives its output to %s."):format(name(15)) })
   end
   function s:brief() return self.damaged and M.Briefs.damaged or M.Briefs.serial end
   function s:hints(now) return hints(env, self, now, { 15 }, "midi in") end
@@ -439,13 +441,15 @@ local function led_step(env, setting, title)
   local s = { title = title, asks = true }
   local pin = env.get(setting .. ".pin")
   local was = env.get(setting .. ".active_low") == true
-  function s:skip() if not env.get(setting .. ".pin") then return "its pin is shorted: see the report" end end
+  function s:skip()
+    if not env.pin(setting) then return "its pin is shorted, or something else has it: see the report", "off" end
+  end
   function s:start() self.low, self.tried = was, false end
   function s:tick(now)
     local lit = now % 1000 < 850
     if lit ~= self.lit then
       self.lit = lit
-      env.led(pin, lit ~= self.low)
+      env.led(setting, lit ~= self.low)
     end
   end
   function s:finish() env.led_back(setting) end
@@ -589,6 +593,7 @@ local function sound_step(env)
       self.volume, self.louder = math.min(self.volume + M.VolumeStep, M.LoudestVolume), true
       env.set("sound.master_volume", self.volume)
     end
+    env.play(true)              -- (again: a note, as an answer is, has ended it)
   end
   function s:off() return "no sound heard: see the report for its wires", "No sound yet" end
   return s

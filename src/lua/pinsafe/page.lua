@@ -1,20 +1,19 @@
 -- page.lua: pinsafe's findings on the HDMI screen, over the dashboard
--- (panels.cover), as the help page is: until Esc or Enter, or page.close().
+-- (panels.overlay), as the help page is: until Esc or Enter, or page.close().
 -- The knobs and buttons go on working, so that they can be tried with it
 -- there, and so does a PC keyboard, but for those two keys.
 --
 --   page.show(findings, summary, picture)   shown, or drawn again: true, or nil and
 --                       why (no screen). picture: the header's, a list of lines
---   page.walk(view, picture)   the walkthrough's step in its place (guide.lua: walk.lua's
---                       view, with results, how, at, chooses), drawn when it has changed
---   page.shown()        true while it is shown
---   page.close()
+--   page.shown()        true until it is closed
+--   page.walk(view, picture)   the walkthrough's step (guide.lua: walk.lua's view, with
+--                       results, how, at, chooses), drawn when it has changed; a page of
+--                       its own, with no keys (they are guide.lua's)
+--   page.close()        both gone
 
 local config = require "config"
-local fault = require "fault"
 local keycodes = require "keycodes"
 local panels = require "panels"
-local pckeyboard = require "pckeyboard"
 local report = require "pinsafe.report"
 local screen = require "screen"
 local util = require "util"
@@ -26,9 +25,6 @@ M.Colours = { bad = "bright_red", check = "bright_yellow", ok = "bright_green", 
 M.Marks = { bad = "WRONG ", check = "TRY   ", ok = "WORKS ", info = "      " }
 M.RightColumns = 94             -- the header's picture, its frame included; left out
 M.LeftColumns = 80              -- if it does not leave the findings so many
-
-local shown = false
-local focus_before
 
 local function lines_of(findings, width, rows)
   local by, out = report.sorted(findings), {}
@@ -51,46 +47,48 @@ local function lines_of(findings, width, rows)
   return out
 end
 
-local Focus = {
+local found                     -- the findings' page (a panels.overlay)
+found = panels.overlay {
   key = function(code)
-    if M.Keys[code] and panels.covered() then M.close() return true end
-    if not panels.covered() then M.close() end          -- (another layout took the screen)
-    return false
+    if not M.Keys[code] then return false end           -- (it does what it always does)
+    found:close()
+    return true
   end,
   repeats = function() return false end,
 }
 
-function M.shown() return shown and panels.covered() end
+function M.shown() return found.is_open end
+
+local function panel(name, title, widgets, size)
+  return { name = name, title = title, align = "left", role = "help", widgets = widgets, size = size }
+end
+local function bar(text)
+  return { size = 3, name = "wiring", border = "double", role = "title", widgets = { panels.label(text, { align = "centre" }) } }
+end
+-- A panel, and the header's picture beside it if that leaves the panel least columns
+local function beside(picture, least, left)
+  local columns = screen.size() - 2 * config.current.screen.margin_x
+  if not picture or columns - M.RightColumns < least then return { cols = { left } } end
+  local widgets = {}
+  for i, line in ipairs(picture) do widgets[i] = panels.label(line) end
+  return { cols = { left, panel("wiring.header", "The header, as it was found", widgets, M.RightColumns) } }
+end
 
 function M.show(findings, summary, picture)
   local columns, rows = screen.size()
   if columns == 0 then return nil, "no screen" end
   columns = columns - 2 * config.current.screen.margin_x
   rows = rows - 2 * config.current.screen.margin_y
-  local right = {}
-  for i, line in ipairs(picture or {}) do right[i] = panels.label(line) end
-  local wide = columns - M.RightColumns >= M.LeftColumns and #right > 0
-  local cols = { { name = "wiring.findings", title = "What was found", align = "left", role = "help",
-                   widgets = lines_of(findings, (wide and columns - M.RightColumns or columns) - 4, rows - 5) } }
-  if wide then
-    cols[2] = { size = M.RightColumns, name = "wiring.header", title = "The header, as it was found", align = "left",
-                role = "help", widgets = right }
-  end
-  local ok, err = panels.cover { rows = {
-    { size = 3, name = "wiring", border = "double", role = "title", widgets = {
-      panels.label(("The wiring: %s.  Esc or Enter to close."):format(summary), { align = "centre" }) } },
-    { cols = cols } } }
-  if not ok then return nil, err end
-  if pckeyboard.focus ~= Focus then
-    shown = true
-    focus_before = pckeyboard.focus
-    pckeyboard.focus = Focus
-  end
-  return true
+  local wide = picture and columns - M.RightColumns >= M.LeftColumns
+  local widgets = lines_of(findings, (wide and columns - M.RightColumns or columns) - 4, rows - 5)
+  return found:update { rows = {
+    bar(("The wiring: %s.  Esc or Enter to close."):format(summary)),
+    beside(picture, M.LeftColumns, panel("wiring.findings", "What was found", widgets)) } }
 end
 
 -- The walkthrough: what to do now, large and alone at the top; how to answer; what
 -- was done so far; the header
+local step = panels.overlay()
 local walk_drawn
 local StateColours = { works = "bright_green", off = "bright_yellow", unsure = "bright_yellow", skipped = "white" }
 local StateMarks = { works = "[x] ", off = "[-] ", unsure = "[?] ", skipped = "[ ] " }
@@ -135,33 +133,20 @@ function M.walk(v, picture)
     add(done, ("%s%s%s"):format(StateMarks[r.state], r.title, r.text and ": " .. r.text or ""), StateColours[r.state],
       math.max(width - M.RightColumns - 4, 40))
   end
-  plain = table.concat(plain, "\n")
-  local right = {}
-  for i, line in ipairs(picture or {}) do right[i] = panels.label(line) plain = plain .. line end
-  if plain == walk_drawn and shown and panels.covered() then return true end
-  local below = { { name = "wiring.done", title = "So far", align = "left", role = "help", widgets = done } }
-  if width - M.RightColumns >= 40 and #right > 0 then
-    below[2] = { size = M.RightColumns, name = "wiring.header", title = "The header", align = "left", role = "help", widgets = right }
-  end
-  local ok, err = panels.cover { rows = {
-    { size = 3, name = "wiring", border = "double", role = "title", widgets = {
-      panels.label(("Step %d of %d: %s"):format(v.n, v.count, v.title), { align = "centre" }) } },
-    { size = 26, name = "wiring.step", title = "Now", align = "left", role = "help", widgets = now },
-    { cols = below } } }
+  plain = table.concat(plain, "\n") .. table.concat(picture or {})
+  if plain == walk_drawn and step.is_open then return true end
+  local ok, err = step:update { rows = {
+    bar(("Step %d of %d: %s"):format(v.n, v.count, v.title)),
+    panel("wiring.step", "Now", now, 26),
+    beside(picture, 40, panel("wiring.done", "So far", done)) } }
   if not ok then return nil, err end
-  shown, walk_drawn = true, plain
+  walk_drawn = plain
   return true
 end
 
 function M.close()
-  if not shown then return end
-  shown = false
-  if pckeyboard.focus == Focus then pckeyboard.focus = focus_before end
-  focus_before = nil
-  if panels.covered() then
-    local ok, err = panels.uncover()
-    if not ok then fault.warn("wiring", tostring(err)) end
-  end
+  found:close()
+  step:close()
 end
 
 return M

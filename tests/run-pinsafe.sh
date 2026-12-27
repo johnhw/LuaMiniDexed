@@ -6,7 +6,7 @@
 # at another address, one knob on other pins, the other's + and ground swapped, the
 # MIDI LED's pin to ground. Checked: what the log, the display and
 # SD:/WIRING-REPORT.txt say; that the display is used where it is; that the knob is
-# found as it is turned, and then works; that the shorted pin is left alone.
+# found as it is turned; that the shorted pin is left alone, also after a Lua reset.
 #
 # Then QEMU as it is, with no pins: nothing is said of the wiring, and nothing
 # fails. And with the demo off: no report, and pinsafe is not loaded.
@@ -38,6 +38,7 @@ local circuit = require("tests.circuit").new { threshold = 1.3 }
 $1
 circuit:solve(100)
 M.circuit, M.io = circuit, circuit.io
+M.io.shorted = function(pins) return native.md_gpio_shorted(pins) end	-- (C++'s: a Lua reset keeps it)
 return M
 LUA
 	} > "$OUT/pinguard-sim.lua"
@@ -58,11 +59,13 @@ check "it is used there" "$L" "pinsafe-check display 63"
 check "the swapped knob" "$L" "Volume knob: its \+ and GND wires are swapped"
 check "the small display says it" "$L" "pinsafe-check lcd (Display|Volume knob|LED|Menu knob|Sound|MIDI IN)"
 check "the knob found where it is" "$L" "Menu knob: it is wired to GPIO 22 \(pin 15\) and GPIO 23 \(pin 16\)"
-check "it works there" "$L" "pinsafe-check knob 22 23 turned true"
+check "it is only said: the settings' pins stay" "$L" "pinsafe-check knob 5 6"
 check "the report: a line to copy" "$R" "^ +hd44780.i2c_address = 0x3F"
 check "the report: the knob" "$R" "clock = 22, data = 23"
 check "the report: the header" "$R" "GPIO 5 29 \| 30 ground"
 check "it ends when told" "$L" "pinsafe-check running false"
+check "the shorted pin: C++ does not drive it" "$L" "pinsafe-check driven 0"
+check "the shorted pin: nor after a Lua reset" "$L" "pinsafe-check after reset nil shorted"
 no "no error" "$L" "lua: fault:|panic|assert"
 
 # The walkthrough: keeps what it found in minidexed.lua, and turns itself off; the next

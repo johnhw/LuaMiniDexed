@@ -9,7 +9,7 @@ return function(check)
 
   -- A Pi: its settings, and what a user's hands do to it. change: other settings
   local function pi(change)
-    local p = { now = 0, moved = {}, level = {}, net = { 0, 0, 0 }, midi = { usb = 0, serial = 0 }, usb = 1, errors = 0,
+    local p = { now = 0, moved = {}, followed = {}, level = {}, net = { 0, 0, 0 }, midi = { usb = 0, serial = 0 }, usb = 1, errors = 0,
                 log = {}, later = {}, kept = {}, state = {}, a = answers.new(), leds = {} }
     p.file = { ["controls.encoders"] = { { clock = 5, data = 6, switch = 13, turn = "menu" } }, ["controls.buttons"] = {},
                ["display.type"] = "none", ["sound.device"] = "i2s", ["sound.master_volume"] = 27 }
@@ -26,6 +26,8 @@ return function(check)
     function env.state(pin) return p.state[pin] or "open" end
     function env.net(slot) return p.net[slot] end
     function env.moved(pin) return p.moved[pin] or 0 end
+    function env.followed(pin) return p.followed[pin] or 0 end
+    function env.in_use(setting, i) return not (p.left_out and p.left_out[setting .. i]) end
     function env.spare()
       local out, used = {}, {}
       for _, e in ipairs(p.set["controls.encoders"]) do used[e.clock], used[e.data], used[e.switch or 0] = true, true, true end
@@ -38,7 +40,8 @@ return function(check)
     function env.usb_midi() return p.usb end
     function env.errors() return p.errors end
     function env.block(kind) p.blocked = kind end
-    function env.led(pin, high) p.leds[pin] = high p.leds[#p.leds + 1] = high end
+    function env.pin(setting) return not p.no_pin and p.set[setting .. ".pin"] or nil end
+    function env.led(setting, high) p.leds[p.set[setting .. ".pin"]] = high p.leds[#p.leds + 1] = high end
     function env.led_back(setting) p.back = setting end
     function env.play(on) p.playing = on end
     function env.advice(id) return { "advice on " .. id } end
@@ -69,11 +72,15 @@ return function(check)
   end
   local function answer(p, what) run(p, walk.GraceMs + 40) p.w:answer(what, p.now) end
   local function step(p) local s = p.w:step() return s and s.title end
+  local function moves(p, pin, level)
+    p.moved[pin], p.level[pin] = (p.moved[pin] or 0) + 1, level
+    if p.latest ~= pin then p.followed[pin], p.latest = (p.followed[pin] or 0) + 1, pin end
+  end
   -- n clicks: the pins that move, and the way the settings now have it count
   local function turn(p, slot, n, clock, data, way)
     for _ = 1, n do
       for _, x in ipairs { { clock, 0 }, { data, 0 }, { clock, 1 }, { data, 1 } } do
-        p.moved[x[1]], p.level[x[1]] = (p.moved[x[1]] or 0) + 1, x[2]
+        moves(p, x[1], x[2])
         run(p, 20)
       end
       local e = p.set["controls.encoders"][slot]
@@ -83,9 +90,9 @@ return function(check)
     end
   end
   local function press(p, pin)
-    p.moved[pin], p.level[pin] = (p.moved[pin] or 0) + 1, 0
+    moves(p, pin, 0)
     run(p, 100)
-    p.moved[pin], p.level[pin] = p.moved[pin] + 1, 1
+    moves(p, pin, 1)
     run(p, 40)
   end
   local function pause(p) run(p, steps.PauseMs + 100) end
@@ -161,6 +168,33 @@ return function(check)
   press(p, 13)
   has("swapped wires", select(2, result(p, "Menu knob")), "changed round")
   check("the settings' own table is as it was", p.file["controls.encoders"][1].clock, 5)
+
+  -- The scale answered by MIDI: the first note of the answer ends it, so "try again" starts it again
+  p = pi { ["controls.encoders"] = {} }
+  p.can = true
+  run(p, 40)
+  while step(p) ~= "Sound" do answer(p, "off") next_step(p) end
+  check("the scale plays", p.playing, true)
+  p.playing = false                     -- (demo.lua's own, at a note on)
+  answer(p, "again")
+  check("louder, and it plays again", p.playing and p.set["sound.master_volume"] > 27, true)
+
+  -- A loose data wire, turned and pressed as docs/wiring.md says: no wires are swapped
+  p = pi()
+  run(p, 40)
+  for _ = 1, 3 do
+    for _ = 1, 3 do moves(p, 5, 0) run(p, 100) moves(p, 5, 1) run(p, 100) end
+    press(p, 13)
+  end
+  local loose = p.set["controls.encoders"][1]
+  check("a loose data wire and presses: the pins stay", loose.clock .. " " .. loose.data .. " " .. loose.switch, "5 6 13")
+
+  -- An encoder with a pin that something else has: passed over, and the next is asked of
+  p = pi { ["controls.encoders"] = { { clock = 18, data = 19, turn = "menu" }, { clock = 5, data = 6, turn = "volume:4" } } }
+  p.left_out = { ["controls.encoders1"] = true }
+  run(p, 40)
+  check("an encoder left out is passed over", step(p), "Volume knob")
+  check("and is not working yet", (result(p, "Menu knob")), "off")
 
   -- Wired rightly, but turned to the left at first
   p = pi()

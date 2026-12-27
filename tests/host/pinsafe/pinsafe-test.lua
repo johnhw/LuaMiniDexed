@@ -122,7 +122,7 @@ do
   check("a supply's wires are no bus", c.driven_against > 0, true)
 end
 
-for _, part in ipairs { "advice", "wifi", "screens", "walkthrough", "lcd" } do
+for _, part in ipairs { "advice", "wifi", "screens", "walkthrough", "lcd", "guard" } do
   require(part)(check, circuit, survey, run)
 end
 

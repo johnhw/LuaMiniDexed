@@ -92,6 +92,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Buttons over MIDI** that send their press and release at once are heard. A game pad's A no longer opens a field to type a number in, and on a note limit it waits for the key to play.
 - **The tools are in the release:** the image and files zips have a `tools/` folder with what the documentation tells you to run on a computer: `live.py` for live coding, `lua-sysex.py`, `osc.py`, `syslogserver.py` and the others.
 - **`tools/deploy.py`** knows which build a kernel is from the file itself, reads back what it put on the card, and counts only an answer from the new boot: `try` could say "installed" of a kernel that had never started.
+- **What was on the HDMI screen comes back.** When a script that laid the screen out is unloaded, the layout before it (the dashboard, say) is shown again; it was the plain log. F1 or F11 no longer lose a script's own layout. And one widget that is always slow stops alone, not the whole dashboard.
+- **The HDMI screen, smaller things:** the help page (F1) no longer cuts off the ends of lines; what was printed in the dashboard's OSC log is still there after F11 and back; a misspelt field in a layout of panels or in a theme is refused by name, where it was passed over; a colour that a script gave another value has its own again when the script goes.
 - **The HDMI dashboard's heartbeat is a heart.** A panel's `indicators` and `channels` take another character than the square: `char = "♥"`.
 - **Work that could be lost, and no longer is:**
   - a performance loaded and undone, then saved, lost its scripts, what they keep, and the TGs past those this Pi plays;

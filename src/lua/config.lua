@@ -273,12 +273,16 @@ local function encoder(e) return by_fields(M.EncoderFields, e) end
 M.HardwarePins = {
   serial_midi = { 14, 15 },
   i2s = { 18, 19, 20, 21 },     -- the I2S DAC
+  i2s_quad = { 23, 25, 27 },    -- sound.quad_dac_8chan: its data lines 2 to 4 (Circle's i2ssoundbasedevice-rp1.cpp)
   i2c = { 2, 3 },                       -- the DAC's control, and I2C displays
-  spi0 = { 7, 8, 10, 11 },      -- (not 9, MISO: the ST7789 is only written; Pirate Audio's takes it for D/C)
-  spi3 = { 0, 2, 3, 24 },       -- a Pi 4's others (Circle's spimaster.cpp), without their MISO too
+  spi0 = { 7, 8, 10, 11 },      -- (not 9, MISO: spi_miso)
+  spi3 = { 0, 2, 3, 24 },       -- a Pi 4's others (Circle's spimaster.cpp)
   spi4 = { 4, 6, 7, 25 },
   spi5 = { 12, 14, 15, 26 },
   spi6 = { 18, 20, 21, 27 },
+  -- the buses' inputs. They give way: the ST7789 is only written, and a board may have
+  -- something else there (Pirate Audio's takes it for D/C, a knob works there too)
+  spi_miso = { [0] = 9, [3] = 1, [4] = 5, [5] = 13, [6] = 19 },
 }
 
 -- The pins each display takes, as the settings have it: [type] =
@@ -314,6 +318,13 @@ local function given(c, path)
   return lookup(c or {}, path)
 end
 
+-- [setting] = { [place in the list asked for] = place in the one in use }
+local places = {}
+
+-- Where control i of "controls.encoders" or "controls.buttons", as asked for, is in the list
+-- in use (an encoder's slot); nil: it is left out
+function M.place(setting, i) return places[setting] and places[setting][i] end
+
 -- The controls' GPIO pins, the reset button's and the LEDs' must be free:
 -- not the hardware's the settings use (serial MIDI, the I2S DAC, I2C, the
 -- display, the USB gadget pin) or another's (the reset button's and the
@@ -347,6 +358,7 @@ local function controls_pins(c, warnings, fixed_by)
   fixed("serial MIDI", hw.serial_midi)
   if fixed_by.sound.device == "i2s" then
     fixed("the I2S DAC", hw.i2s)
+    if c.sound.quad_dac_8chan then fixed("the I2S DAC", hw.i2s_quad) end
     fixed("I2C", hw.i2c)
   end
   local bus = fixed_by.spi.bus          -- (a display's or a script's: spi.lua)
@@ -373,7 +385,7 @@ local function controls_pins(c, warnings, fixed_by)
   end
   -- (one that is shorted: not driven, pinguard.lua's word on it given already)
   for _, setting in ipairs { "midi_led", "fault_led" } do
-    if M.pins_bad[c[setting].pin or 0] then c[setting].pin = nil end
+    if M.pin_off(c[setting].pin or 0) then c[setting].pin = nil end
   end
   local led = c.fault_led
   if led.pin then
@@ -387,6 +399,7 @@ local function controls_pins(c, warnings, fixed_by)
   end
 
   local function keep(list, setting, fields)    -- (their pins: M.ButtonFields, ...)
+    places[setting] = {}
     if not list then return nil end
     local kept = {}
     for i, item in ipairs(list) do
@@ -398,7 +411,7 @@ local function controls_pins(c, warnings, fixed_by)
             :format(setting, i, f[1], pin, used[pin])
           free = false
           break
-        elseif pin and M.pins_bad[pin] then     -- (M.leave_out: its word on it was given)
+        elseif pin and M.pin_off(pin) then      -- (its word on it was given)
           free = false
           break
         end
@@ -409,6 +422,7 @@ local function controls_pins(c, warnings, fixed_by)
           if pin then take(pin, ("%s[%d].%s"):format(setting, i, f[1])) end
         end
         kept[#kept + 1] = item
+        places[setting][i] = #kept
       end
     end
     return kept
@@ -416,10 +430,18 @@ local function controls_pins(c, warnings, fixed_by)
   local controls = c.controls
   controls.encoders = keep(controls.encoders, "controls.encoders", M.EncoderFields)
   controls.buttons = keep(controls.buttons, "controls.buttons", M.ButtonFields)
+  -- (if nothing else has it. Beside an ST7789, which needs it not, a script may have it)
+  local miso = spi and c.display.type ~= "st7789" and hw.spi_miso[c.spi.bus]
+  if miso then take(miso, "SPI " .. c.spi.bus .. "'s input") end
   M.pins_used = used            -- (gpio.lua refuses them: E11)
 end
 M.pins_used = {}                -- pin -> what takes it, as the settings have it
 M.pins_bad = {}                 -- pin -> why it is not to be driven, until the next start (pinguard.lua)
+local left_out = {}             -- pin -> why it is not used until then (M.leave_out): apart, so that
+                                -- what is there again is never one that is shorted
+
+-- Why nothing in the settings may have this pin until the next start, or nil
+function M.pin_off(pin) return M.pins_bad[pin] or left_out[pin] end
 
 -- Each kind: function(value, row) -> resolved value (and true if it was
 -- kept to the range), or nil if it is not one
@@ -1059,6 +1081,7 @@ end
 -- The settings scripts set: [path] = { owner, value, replaced = the one it
 -- was set over }, the last of them without an owner: what it was before
 local scripted = {}
+local for_now = {}              -- [path] = true: set by M.set_for_now
 
 -- This boot's mode: the one asked for, else the settings file's own (own: in a safe
 -- boot, which may use other settings), else that of root; nil: none is set, or it is
@@ -1176,11 +1199,15 @@ function M.load(path, platform)
   if level >= 2 then
     for _, path in ipairs(M.SafeOff) do held[path] = false end
   end
+  -- (after a Lua reset: what was found at power on. The pins are not tried again, as
+  -- their devices have them)
+  local started = system and rawget(_G, "_NATIVE") and rawget(_G, "MINIDEXED_START")
+  if started and started ~= 1 then require("pinguard").recall() end
   local warnings = {}
   local c = resolve(root, platform, warnings, held)
   -- At power on, before any device has its pins: the wiring looked at, by those
   -- that need the hardware (not the host's tools). An error there costs nothing
-  if system and rawget(_G, "_NATIVE") and rawget(_G, "MINIDEXED_START") == 1 then
+  if started == 1 then
     M.current = c
     local ok, again = pcall(function() return require("pinguard").boot(c) end)
     if not ok then warn("wiring", "pinguard: " .. tostring(again)) end
@@ -1196,7 +1223,7 @@ function M.load(path, platform)
   M.warnings, M.error = warnings, err
 
   if system then
-    scripted = {}
+    scripted, for_now = {}, {}
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
     sound_now = platform.Sound or M.loaded.sound
@@ -1230,8 +1257,12 @@ end
 --   config.default(path)      the default the schema gives (a copy)
 --   config.given(path)        what the settings file gives (a copy)
 --   config.asked(path)        what is asked for now (a copy), whatever has its place
+--   config.set_for_now(path, value)   as config.set, for what was found of the wiring:
+--                             config.changes() has it not, so no checkpoint keeps it, and
+--                             config.restore() (an undo) leaves it. Until it is set otherwise
 --   config.leave_out(pins, why)   what is on these pins left out until the next start, or
---                             (why nil) there again
+--                             (why nil) there again, unless they are shorted
+--   config.pin_off(pin)       why nothing may have it until then (shorted, left out), or nil
 --   config.append(changes, comment)   { [path] = value } written at the end of the
 --                             settings file, checked first: true, or nil and why
 --   config.changes()          { [path] = value } of the settings set since
@@ -1348,11 +1379,11 @@ function M.append(changes, comment)
   local root, err = run(M.File, platform_now, new)
   if not root then return nil, "the settings file cannot be added to: " .. tostring(err) end
   local warnings, before, known = {}, {}, {}
-  local bad = M.pins_bad
-  M.pins_bad = {}                       -- (what is left out now is there at the next start)
+  local bad, out = M.pins_bad, left_out
+  M.pins_bad, left_out = {}, {}         -- (what is left out now is there at the next start)
   local c = resolve(root, platform_now, warnings)
   resolve(run(M.File, platform_now, text) or {}, platform_now, before)
-  M.pins_bad = bad
+  M.pins_bad, left_out = bad, out
   for _, w in ipairs(before) do known[w] = true end
   local wrong
   for _, w in ipairs(warnings) do wrong = wrong or not known[w] and w end       -- (two on one pin, say)
@@ -1368,6 +1399,7 @@ function M.append(changes, comment)
   for _, path in ipairs(paths) do       -- (the file has them now)
     if yielding[path] then asked[M.loaded][path] = copy(changes[path]) end
     set(M.loaded, path, copy(changes[path]))
+    for_now[path] = nil
   end
   return true
 end
@@ -1432,7 +1464,7 @@ end
 -- What uses these pins (a control, an LED) is left out until the next start: why says so;
 -- nil: not any more
 function M.leave_out(pins, why)
-  for _, pin in ipairs(pins) do M.pins_bad[pin] = why end
+  for _, pin in ipairs(pins) do left_out[pin] = why end
   for _, path in ipairs(yield_again()) do changed(path) end
 end
 
@@ -1456,13 +1488,19 @@ local function assign(path, value, owner)
     end
     top.value = v
   else
-    scripted[path] = nil
+    scripted[path], for_now[path] = nil, nil
   end
   return put(path, v) and "live" or "reboot"
 end
 
 function M.set(path, value)
   return assign(path, value, hooks.owner_now())
+end
+
+function M.set_for_now(path, value)
+  local how, why = assign(path, value)
+  if how then for_now[path] = true end
+  return how, why
 end
 
 -- A script goes: its handlers, and the settings it set
@@ -1495,7 +1533,7 @@ function M.changes()
   for _, s in ipairs(M.schema) do
     local path, now = s[1], nil
     if scripted[path] then now = before_scripts(scripted[path]).value else now = given(M.current, path) end
-    if not same(now, given(M.loaded, path)) then out[path] = copy(now) end
+    if not for_now[path] and not same(now, given(M.loaded, path)) then out[path] = copy(now) end
   end
   return out
 end
@@ -1515,7 +1553,7 @@ function M.restore(changes)
   for path in pairs(M.changes()) do
     if changes[path] == nil then back(path, nil) end
   end
-  for path, v in pairs(changes) do back(path, v) end
+  for path, v in pairs(changes) do if not for_now[path] then back(path, v) end end
   return problems
 end
 

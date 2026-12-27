@@ -9,7 +9,8 @@
 --
 -- Each returns nil and why for a pin that is not one (0..53), or one the
 -- hardware the settings name takes (config.pins_used: serial MIDI, the I2S
--- DAC, I2C, the display, the controls, the LEDs): reading one made it an
+-- DAC, I2C, the display, the controls, the LEDs), or to write one that was
+-- found shorted at power on (config.pins_bad): reading one made it an
 -- input and writing an output, and an I2S DAC's clock pin read stopped the
 -- sound until a reboot (E11).
 --
@@ -26,6 +27,8 @@ local M = {}
 local function no_pin(pin)
   local used = type(pin) == "number" and config.pins_used[pin]
   if used then return nil, ("GPIO %d: %s uses it"):format(pin, used) end
+  local bad = type(pin) == "number" and config.pins_bad[pin]
+  if bad then return nil, ("GPIO %d: %s, so it is not driven"):format(pin, bad) end
   return nil, ("GPIO %s: not a pin (0..53)"):format(tostring(pin))
 end
 
@@ -33,7 +36,10 @@ local function in_use(pin)
   return config.pins_used[pin] ~= nil
 end
 
+M.taken = {}                    -- [pin] = true: read or written since the start (pinsafe.lua leaves it alone)
+
 function M.read(pin)
+  if type(pin) == "number" then M.taken[pin] = true end
   local v = type(pin) == "number" and not in_use(pin) and native.md_gpio_read(pin) or -1
   if v < 0 then return no_pin(pin) end
   return v
@@ -45,10 +51,11 @@ local function is_high(level)
 end
 
 function M.write(pin, level)
-  if type(pin) ~= "number" or in_use(pin)
+  if type(pin) ~= "number" or in_use(pin) or config.pins_bad[pin]
      or native.md_gpio_write(pin, is_high(level) and 1 or 0) == 0 then
     return no_pin(pin)
   end
+  M.taken[pin] = true
   return true
 end
 

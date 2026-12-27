@@ -11,6 +11,9 @@
 --                          device that a restart cut off in a transfer, which
 --                          holds the bus, is freed. True if a pin is bad (the
 --                          settings are then resolved again, without it)
+--   pinguard.recall()      from config.load after a Lua reset: the pins found shorted at
+--                          power on in config.pins_bad again. C++ has them, and drives
+--                          none of them, whoever asks (md_gpio_shorted)
 --   pinguard.start(cfg)    main.lua's boot step: from here on, the serial MIDI
 --                          input looked at every M.SerialMs, and how often an
 --                          encoder's pins may change set (M.StormEdges)
@@ -20,7 +23,8 @@
 --                          few us, stays there; nil if not
 --   pinguard.io            how the pins are reached: the natives, or what a test
 --                          puts here (levels, pull, try, watch, probe,
---                          recover, wait, kick: survey.lua says what each is)
+--                          recover, wait, kick: survey.lua says what each is;
+--                          shorted(pins): these are, a bit each: all that are)
 --
 -- The inputs' protection is where they are read:
 --   * a button that is down as it is set up does nothing until it is let go,
@@ -69,6 +73,7 @@ M.io = {
   end,
   probe = function(sda, scl, address) return native.md_i2c_probe(sda, scl, address) end,
   recover = function() return native.md_i2c_recover() end,
+  shorted = function(pins) return native.md_gpio_shorted(pins) end,
   wait = function(us)
     local start = clock()
     while clock() - start < us do end
@@ -110,6 +115,9 @@ function M.outputs(cfg)
   if cfg.sound.device == "i2s" then
     -- (18 the bit clock, 19 the word clock, 21 the data; 20 is an input)
     for _, pin in ipairs { 18, 19, 21 } do out[#out + 1] = { pin, "the I2S DAC" } end
+    for _, pin in ipairs(cfg.sound.quad_dac_8chan and config.HardwarePins.i2s_quad or {}) do
+      out[#out + 1] = { pin, "the I2S DAC" }
+    end
   end
   return out
 end
@@ -123,6 +131,7 @@ function M.boot(cfg)
     local to = M.shorted(M.io, pin)
     if to then
       config.pins_bad[pin] = "shorted to " .. to
+      M.io.shorted(bit.lshift(1, pin))
       bad = true
       fault.warn("wiring", ("%s, %s, is shorted to %s: %s"):format(header.name(pin), whose, to,
         whose == "the I2S DAC" and "expect no sound; switch off and look at its wires"
@@ -142,8 +151,20 @@ function M.boot(cfg)
   return bad
 end
 
+function M.recall()
+  local pins = M.io.shorted(0)
+  for pin = 0, 27 do
+    if bit.band(pins, bit.lshift(1, pin)) ~= 0 then config.pins_bad[pin] = "shorted, as the Pi started" end
+  end
+end
+
 function M.start(cfg)
   local fault, sched = require "fault", require "sched"
+  if (MINIDEXED_START or 1) > 1 then           -- (a reset forgot the problems, and this is still one)
+    for pin, why in pairs(config.pins_bad) do
+      fault.warn("wiring", ("%s is %s: it is not used until the next start"):format(header.name(pin), why))
+    end
+  end
   native.md_control_storm(cfg.controls.guard ~= false and M.StormEdges or 0, M.StormMs)
   if not M.on() then return end
 

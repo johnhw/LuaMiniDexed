@@ -2,7 +2,7 @@
 -- pins are nodes, joined to each other, the supply and ground by resistors, with
 -- capacitors on them; the Pi pulls a pin by 50 kOhm or drives it by 50 Ohm, and
 -- reads it with the threshold of a real one. What the circuit offers is
--- pinguard.io's (levels, pull, try, watch, probe, recover, wait, kick).
+-- pinguard.io's (levels, pull, try, watch, probe, recover, wait, kick, shorted).
 --
 --   local c = circuit.new { threshold = 1.3 }
 --   c:wire(5, "ground", 0)     a resistor (Ohm; 0: a wire) from a GPIO to another,
@@ -175,6 +175,8 @@ function M:make_io()
     return bits + (v[2] <= c.threshold and 4 or 0) + (v[3] <= c.threshold and 8 or 0)
   end
   function io.kick() end
+  local shorted = 0
+  function io.shorted(pins) shorted = require("bit").bor(shorted, pins) return shorted end
   return io
 end
 

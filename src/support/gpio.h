@@ -37,7 +37,8 @@ public:
 	// gives the level last written. Returns 0 or 1, -1 for an invalid pin.
 	static int Read (unsigned nPin);
 
-	// Makes the pin an output (if it is not); false for an invalid pin
+	// Makes the pin an output (if it is not); false for an invalid pin, or
+	// one that is shorted (Shorted): it is never driven
 	static bool Write (unsigned nPin, bool bHigh);
 
 	// The pin is let go: an output becomes an input, without a pull-up until
@@ -61,6 +62,10 @@ public:
 	// harm comes of it, and with interrupts off so that it stays short.
 	static const unsigned MaxTryMicros = 20;
 	static bool Try (unsigned nPin, bool bHigh, unsigned nMicros, u32 *pLevels);
+
+	// The pins (a bit each) are shorted, and not driven from now on until the
+	// next start, by anything here: Write, the LEDs. All those that are
+	static u32 Shorted (u32 nPins);
 
 	// How often GPIO 0 to 27 change in nMicros (MaxWatchMicros at most), as
 	// fast as they can be read: added to pChanges[WatchPins]. The times read

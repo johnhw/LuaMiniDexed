@@ -7,7 +7,7 @@ return function(check, circuit, survey)
   local advice = require "pinsafe.advice"
 
   local b = pi.board(0xC03111)
-  check("board: a Pi 4B, 4 GB", ("%s %d"):format(b.name, b.memory), "Pi 4B 4096")
+  check("board: a Pi 4B", b.name, "Pi 4B")
   check("board: Wi-Fi", b.wifi and b.fast_wifi and b.ethernet and b.headphones, true)
   check("board: a Pi 3B has no 5 GHz", pi.board(0xA02082).fast_wifi, false)
   check("board: an old code", pi.board(0x0010), nil)

@@ -6,7 +6,7 @@
 --
 -- The panes fill the screen within its margins (screen.area()), laid out
 -- again when they change (screen.margin_x, screen.margin_y). Unloaded,
--- the screen goes back to the setting's layout (screen.panes). The same
+-- the layout before it is back (the dashboard, say). The same
 -- layout can be the setting itself, in minidexed.lua:
 --
 --   screen.panes = {

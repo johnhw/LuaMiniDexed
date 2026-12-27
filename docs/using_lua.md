@@ -1423,7 +1423,7 @@ The screen, its panes, panels, themes and Lua console are set up in
 [configuring.md](configuring.md#hdmi-screen). For scripts, the headers of the modules
 list every call: [`lua/screen.lua`](../src/lua/screen.lua) (panes, text in colours, boxes, pictures,
 `screen.layout(panes)` for a layout of the script's own, `screen.layout()` for the
-setting's again), [`lua/panels.lua`](../src/lua/panels.lua) (framed panels of widgets, the way
+setting's again; when a script goes, the layout before its own is back), [`lua/panels.lua`](../src/lua/panels.lua) (framed panels of widgets, the way
 [`examples/scripts/hdmilayout.lua`](../examples/scripts/hdmilayout.lua), the default dashboard, fills the screen), [`lua/themes.lua`](../src/lua/themes.lua) (the colours by
 role) and [`lua/keycodes.lua`](../src/lua/keycodes.lua) (a PC keyboard's key codes by name). Whatever a script lays
 out or colours goes when it is unloaded.

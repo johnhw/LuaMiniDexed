@@ -558,7 +558,7 @@ extern "C"
 	\
 	/* Hardware (sysapi.cpp). GPIO (support/gpio.h): read: an input with */ \
 	/* pull-up (an output reads back its level), -1: bad pin; write: makes */ \
-	/* it an output, 1, or 0: bad pin */ \
+	/* it an output, 1, or 0: bad pin, or a shorted one (md_gpio_shorted) */ \
 	X (int, md_gpio_read, (unsigned nPin)) \
 	X (int, md_gpio_write, (unsigned nPin, int bHigh)) \
 	/* No longer an output: the next read sets it up as an input again, */ \
@@ -575,6 +575,10 @@ extern "C"
 	X (int, md_gpio_pull, (unsigned nPin, int nPull)) \
 	X (int, md_gpio_try, (unsigned nPin, int bHigh, unsigned nMicros, uint32_t *pLevels)) \
 	X (unsigned, md_gpio_watch, (unsigned nMicros, uint32_t *pChanges)) \
+	/* These pins (GPIO 0 to 27, a bit each) are shorted: C++ drives none of */ \
+	/* them until the next start (md_gpio_write gives 0, md_midi_led none). */ \
+	/* All that are, also those told before a Lua reset (0: only asked) */ \
+	X (uint32_t, md_gpio_shorted, (uint32_t nPins)) \
 	/* I2C by hand on any two pins, slowly: 1 a device answers at nAddress, */ \
 	/* 0 none does, -1 the lines are not both high at rest. md_i2c_recover: */ \
 	/* the bus's own pins (GPIO 2, 3), a device that holds SDA clocked until */ \

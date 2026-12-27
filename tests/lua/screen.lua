@@ -249,6 +249,12 @@ function M.run(log)
     check(not text(4, 50, 30):find("printed to pane 4", 1, true), "pane 4 elsewhere: no printed line")
     four[4].y = 1
     check(layout(four) == 0, "pane 4 back")
+    settled("pane 4 back")
+    check(text(4, 50, 30):find("printed to pane 4", 1, true), "pane 4 back: its line again")
+    check(layout { four[1], four[4] } == 0, "pane 4 as another layout's second")
+    settled("pane 4 as another layout's second")
+    check(text(2, 50, 30):find("printed to pane 4", 1, true), "the same place, whatever its number")
+    check(layout(four) == 0, "the four once more")
 
     -- two panes scrolling at once (warnings from alpha: panes 1 and 2)
     N.md_screen_stats(s, 1)

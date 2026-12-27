@@ -584,8 +584,8 @@ a MIDI button. While the Lua console has the keys (F12), Page Up and Down page i
 instead.
 
 `screen.panes` splits the screen into panes, up to 16. A script's layout
-(`screen.layout(panes)`) replaces it until the script goes; `screen.layout()` puts the
-setting's back. A **log pane** shows the log's
+(`screen.layout(panes)`, or panels) lies over it, and over the dashboard: when the script
+goes, what was there before it is back. `screen.layout()` puts the setting's back. A **log pane** shows the log's
 lines, scrolling by itself; it can take only some sources and severities. A **text
 pane** shows what scripts write into it. Places and sizes are in cells, counted from 0.
 Panes may have a frame and a title; neighbouring frames may share a line, and where

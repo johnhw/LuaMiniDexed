@@ -19,6 +19,11 @@
 -- user (say: an answer; silly: a slip; user: what they do next), the main loop, the checks.
 --
 -- lcd and lcdslip have a small display and nothing else: they act only on words it showed (W.lcd).
+--
+-- SCRIPT=FILE in the environment: one user who does as FILE says, for the host test pinsafe
+-- (tests/host/pinsafe/users has them). It returns { settings = the settings file's text, setup = fn(hw) (the
+-- hardware changed: hw.knobs, button, led, lcd, world, shorts), pass = fn(c) (each pass, in the user's place;
+-- c.check(name, got, want), c.done()) }.
 local repo, dir, first, count, only, verbose = arg[1], arg[2], tonumber(arg[3]), tonumber(arg[4]), arg[5], arg[6]
 if only == "any" then only = nil end
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
@@ -30,6 +35,8 @@ local real_print, io_open, pristine = print, io.open, {}
 for k in pairs(package.loaded) do pristine[k] = true end
 local Kinds = { "good", "good", "mild", "confused", "chaos", "absent", "leaves", "hostile", "lcd", "lcdslip" }
 local Rate = { lcd = 0, lcdslip = 0.15, good = 0, mild = 0.12, confused = 0.35, chaos = 0.7, hostile = 1, absent = 0, leaves = 0.1 }
+
+local script = os.getenv("SCRIPT") and dofile(os.getenv("SCRIPT"))
 
 local function trial(seed)
   math.randomseed(seed)
@@ -79,6 +86,13 @@ local function trial(seed)
   end
   world.monitor = world.monitor or not (lcd and lcd.works) and not world.telnet and not world.serial
 
+  if led and seed % 8 == 0 then W.shorts[led.pin] = true end    -- (until they mend it, after the first start)
+  if script and script.setup then
+    local hw = { knobs = knobs, button = button, led = led, lcd = lcd, world = world, shorts = W.shorts }
+    script.setup(hw)
+    button, led, lcd = hw.button, hw.led, hw.lcd
+  end
+
   local function contacts(k)     -- which contacts are closed: a Gray code by position (4 a cycle)
     local p = k.pos % 4
     return p == 1 or p == 2, p == 2 or p == 3        -- (right: clock closes first)
@@ -114,7 +128,7 @@ local function trial(seed)
     try = function(p, l) return levels(p, l) end,
     watch = function() local n = {} for p = 0, 27 do n[p] = 0 end return n end,
     probe = function(sda, scl, a) return lcd and sda == 2 and scl == 3 and a == lcd.address and not lcd.gone and 1 or 0 end,
-    recover = function() return 0 end, wait = function(us) W.us = W.us + us end,
+    recover = function() return 0 end, shorted = function() return 0 end, wait = function(us) W.us = W.us + us end,
   }
 
   local first_start, starts, config = true, 0, nil
@@ -124,7 +138,7 @@ local function trial(seed)
   local original_text
   local function session()
   starts = starts + 1
-  W = { lcd = {}, us = W.us, log = {}, pulls = {}, enc = {}, out = {}, problems = {}, errors = {}, shorts = W.shorts, touched = W.touched }
+  W = { lcd = {}, sent = {}, may_drive = {}, us = W.us, log = {}, pulls = {}, enc = {}, out = {}, problems = {}, errors = {}, shorts = W.shorts, touched = W.touched }
   for k in pairs(package.loaded) do if not pristine[k] then package.loaded[k] = nil end end
   ---- the natives and the modules left out
   local native = setmetatable({ constants = {}, test = {} }, { __index = function(_, k) error("no native " .. tostring(k), 2) end })
@@ -132,10 +146,17 @@ local function trial(seed)
   rawset(N, "md_clock_us", function() return W.us end)
   rawset(N, "md_log", function(sev, text) W.log[#W.log + 1] = text if text:find("^fault:") then W.errors[#W.errors + 1] = text end end)
   for _, k in ipairs { "md_fault_led", "md_control_storm", "md_watchdog_kick", "md_midi_led", "md_gpio_input", "md_act_led", "md_box_add" } do rawset(N, k, function() end) end
+  rawset(N, "md_midi_release", function(device) W.released = device return 1 end)
   rawset(N, "md_midi_led", function(pin) W.led_back = pin end)
   rawset(N, "md_gpio_read", function(p) W.pulls[p] = 1 return level(p) end)
   rawset(N, "md_gpio_levels", function() return levels() end)
-  rawset(N, "md_gpio_write", function(p, l) W.out[p] = l return 1 end)
+  rawset(N, "md_gpio_write", function(p, l)
+    local whose = config.pins_used[p]
+    if W.shorts[p] then fail("GPIO %d is shorted, and was driven", p)
+    elseif whose ~= "midi_led.pin" and whose ~= "fault_led.pin" and not W.may_drive[p] then fail("GPIO %d was driven, and is %s's", p, tostring(whose)) end
+    W.out[p] = l
+    return 1
+  end)
   rawset(N, "md_device_present", function() return 0 end)
   rawset(N, "md_power_low", function() return 0 end)
   rawset(N, "md_audio_failed", function() return 0 end)
@@ -158,11 +179,13 @@ local function trial(seed)
   end)
   local P = package.preload
   P.logging = function() return { save = function() W.saved_log = true end } end
+  P.midi = nil
   for _, k in ipairs { "native", "events", "trace", "actions", "menu", "display", "screen", "panels", "net", "hardware", "pckeyboard", "card", "performance",
                        "demo", "console", "main", "buildinfo" } do P[k] = nil end
   local raw
   P.native = function() return native end
   P.events = function() return { on = function(_, fn) raw = fn end } end
+  P.midi = function() return { counts = { device = W.sent } } end
   P.trace = function() return { enabled = function() return false end } end
   P.actions = function() return { register = function() end, run = function(a) if package.loaded['pinsafe.guide'] and package.loaded['pinsafe.guide'].running() then W.acted = a end return true end } end
   P.menu = function() return {
@@ -176,19 +199,26 @@ local function trial(seed)
   P.display = function() return { rows = function() return lcd and lcd.oled and lcd.height == 64 and 4 or 2 end, welcome_lines = function() end, columns = function() return lcd and lcd.oled and 20 or 16 end, answers = function() return lcd ~= nil and not lcd.gone end } end
   P.screen = function() return { size = function() if world.monitor then return 192, 60 end return 0, 0 end, cells = function(s) return s end } end
   P.panels = function()
-    local covered = false
-    return { label = function(t) assert(type(t) == "string") return { t } end, covered = function() return covered end,
-             cover = function(t) covered = true W.page = t return true end, uncover = function() covered = false return true end }
+    local function open(o, t) o.is_open, W.page = true, t return true end
+    return { label = function(t) assert(type(t) == "string") return { t } end,
+             overlay = function() return { open = open, update = open, close = function(o) o.is_open = false end } end }
   end
   P.net = function() return { WPAConfig = dir .. "/none", status = function() return false, false, false end, name = function() return "MiniDexed" end,
                               clients = function() return world.telnet and 1 or 0 end, goodbye = function() end } end
   P.hardware = function() return { usb = function(k) if k == "midi" then return world.usb_midi, world.usb_midi and 1 or 0 end return k == "keyboard" and world.keyboard, 0 end,
                                    dac = function() return true end } end
   local menukeys = { "the menus" }
-  P.pckeyboard = function() return { focus = menukeys } end
+  P.pckeyboard = function()
+    local M = { focus = menukeys }
+    function M.take(h) M.focus = h end
+    function M.leave(h) if M.focus == h then M.focus = menukeys end end
+    return M
+  end
   P.card = function() return { locked = function() return world.locked end } end
   P.performance = function() return { busy = function() return false end, write_file = function(path, text, done) W.report = text done(true) end } end
-  P.demo = function() return { start = function() W.playing = true return true end, stop = function() W.playing = false end } end
+  P.demo = function()
+    return { start = function() W.playing = true return true end, stop = function() W.playing = false if W.demo_fails then error("made up") end end }
+  end
   local commands = {}
   P.console = function() return { add = function(n, fn) commands[n] = fn end } end
   P.main = function() return { settled = true } end
@@ -208,7 +238,7 @@ local function trial(seed)
   if button then lines[#lines + 1] = ("controls.buttons = { { pin = %d, click = \"panic\" } }"):format(button.pin) end
   if led then lines[#lines + 1] = "midi_led.pin = " .. led.pin end
   if first_start then
-    original_text = table.concat(lines, "\n") .. "\n"
+    original_text = script and script.settings or table.concat(lines, "\n") .. "\n"
     local f = io_open(config.File, "wb") f:write(original_text) f:close()
     first_start = false
   end
@@ -254,6 +284,7 @@ local function trial(seed)
   end
   local function note(n, dev)
     local d = ffi.new("uint8_t[3]", 0x90, n, 90)
+    W.sent[dev] = 1
     hooks.run("midi.in", dev, d, 3, 0)
     d[0], d[2] = 0x80, 0
     hooks.run("midi.in", dev, d, 3, 0)
@@ -447,7 +478,21 @@ local function trial(seed)
   while W.us - start < limit do
     W.us = W.us + 10000
     if W.us >= cut_at then W.cut = true break end
-    user()
+    if script then
+      for i = #q, 1, -1 do if W.us >= q[i][1] then local fn = q[i][2] table.remove(q, i) fn() end end
+      script.pass { W = W, w = w, guide = guide, config = config, commands = commands, knobs = knobs, turn = turn, press = press,
+                    note = note, busy = busy, ms = W.us / 1000, io = io, bad = bad, pinsafe = pinsafe, natives = N,
+        check = function(name, got, want)
+          script.checks = (script.checks or 0) + 1
+          if got ~= want then fail("%s: got %s, want %s", name, tostring(got), tostring(want)) end
+        end,
+        done = function()
+          for _, b in ipairs(bad) do real_print("FAILED: " .. b) end
+          if verbose then for _, l in ipairs(W.log) do real_print("  " .. l) end end
+          real_print(("%d checks, %d failed"):format(script.checks or 0, #bad))
+          os.exit(#bad == 0 and (script.checks or 0) > 0 and 0 or 1)
+        end }
+    else user() end
     encoders()
     ui.tick()
     sched.run()

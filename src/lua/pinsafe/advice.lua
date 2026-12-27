@@ -10,10 +10,13 @@
 --       led_pins  { [gpio] = "midi_led.pin" or "fault_led.pin" }
 --       survey    survey.run's result
 --       moved     { [gpio] = changes seen since }: by hand, mostly
+--       followed  { [gpio] = those that came after another pin's } (watch.lua)
+--       encoders  the encoders, as the settings file has them (nil: cfg's), and left_out
+--                 { [slot] = true }: those that something else has a pin of
 --       turned    { [slot] = true }: encoders that gave a detent
 --       pressed   { [gpio] = true }: buttons and switches pressed
---       taken     { [slot] = { clock, data [, switch] } }: knobs that turned on pins
---                 nothing used, given to that slot for now
+--       taken     { [slot] = { clock, data [, switch], used } }: knobs that turned on pins
+--                 nothing used, and are that slot's; used: it has them for now
 --       knob      one more such, with no slot left for it
 --       serial    { bytes =, errors = }: the serial MIDI input's, or nil
 --       dac       true: a DAC answered on I2C as the sound started
@@ -33,6 +36,7 @@
 --           display's for now, and the report has them as lines to copy)
 
 local header = require "pinsafe.header"
+local watch = require "pinsafe.watch"
 
 local M = {}
 
@@ -355,7 +359,7 @@ local function encoder(facts, add, e, slot)
   if k and not same then
     say("bad", ("it is wired to %s, not to %s as the settings have it"):format(names { k[1], k[2] }, both),
       ("on GPIO %d and %d, not %d and %d"):format(k[1], k[2], e.clock, e.data),
-      { "It works for now. To keep it so, change its pins in controls.encoders in minidexed.lua: "
+      { (k.used and "It works for now. To keep it so, change" or "Change") .. " its pins in controls.encoders in minidexed.lua: "
         .. ("clock = %d, data = %d%s."):format(k[1], k[2], k[3] and ", switch = " .. k[3] or ""),
         "Or move its wires. " .. wires })
     return
@@ -372,17 +376,18 @@ local function encoder(facts, add, e, slot)
     return
   end
   local mc, md, ms = moved[e.clock] or 0, moved[e.data] or 0, e.switch and moved[e.switch] or 0
-  if (mc >= 6 and md == 0) or (md >= 6 and mc == 0) then
+  if (mc >= watch.Turned and md == 0) or (md >= watch.Turned and mc == 0) then
     local quiet, live = mc == 0 and e.clock or e.data, mc == 0 and e.data or e.clock
-    if e.switch and ms >= 4 then
+    local spare = {}
+    for g = 4, 27 do if not facts.used[g] then spare[#spare + 1] = g end end
+    local fields, what = watch.misfit(e, function(g) return moved[g] or 0 end,
+      function(g) return (facts.followed or moved)[g] or 0 end, spare)
+    if what == "swapped" then
       say("bad", ("two of its wires are swapped: as it turns, %s moves in place of %s"):format(name(e.switch), name(quiet)),
         ("swap GPIO %d and %d"):format(quiet, e.switch),
         { ("Swap the wires on %s."):format(names { quiet, e.switch }) })
     else
-      local on                  -- (a pin nothing uses that moves with it: there it is)
-      for g = 4, 27 do
-        if not facts.used[g] and g ~= live and g ~= e.switch and (moved[g] or 0) >= 4 and (not on or moved[g] > moved[on]) then on = g end
-      end
+      local on = fields and (fields.clock or fields.data)      -- (a pin nothing uses that moves with it: there it is)
       say("bad", ("as it turns only %s moves, and %s does not%s"):format(name(live), name(quiet),
         on and (", but %s does"):format(name(on)) or ""),
         on and ("a wire is on GPIO %d not %d"):format(on, quiet) or ("GPIO %d does not move"):format(quiet),
@@ -491,7 +496,10 @@ local function button(facts, add, b, i)
 end
 
 local function controls(facts, add)
-  for slot, e in ipairs(facts.cfg.controls.encoders or {}) do encoder(facts, add, e, slot) end
+  for slot, e in ipairs(facts.encoders or facts.cfg.controls.encoders or {}) do
+    -- (one left out: the start's warning says why)
+    if not (facts.left_out and facts.left_out[slot]) then encoder(facts, add, e, slot) end
+  end
   for i, b in ipairs(facts.cfg.controls.buttons or {}) do button(facts, add, b, i) end
   local k = facts.knob
   if k then

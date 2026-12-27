@@ -48,6 +48,7 @@ local function pins(tied)
     probe = function(sda, scl, address) return sda == 2 and scl == 3 and address == 0x3F and 1 or 0 end,
     recover = function() calls.recovered = calls.recovered + 1 return calls.bus or 0 end,
     wait = function() end, kick = function() end,
+    shorted = function(pins) calls.shorted = bit.bor(calls.shorted or 0, pins) return calls.shorted end,
   }, calls
 end
 
@@ -92,6 +93,12 @@ function M.run(log)
   check("driven for a few us at most", calls.longest <= 10, true)
   cfg = config.resolve { midi_led = { pin = 24 }, fault_led = { pin = 23 } }
   check("the shorted LED is off, the other on", tostring(cfg.midi_led.pin) .. " " .. tostring(cfg.fault_led.pin), "nil 23")
+  check("C++ is told of it", calls.shorted, 2 ^ 24)
+  fresh()
+  pinguard.recall()
+  check("known again after a Lua reset", config.pins_bad[24] ~= nil and config.pins_bad[23] == nil, true)
+  config.pins_used = {}
+  check("a script does not drive it", require("gpio").write(24, 1), nil)
   fresh()
   cfg = config.resolve { display = { type = "hd44780" }, hd44780 = { pin_enable = 17 } }
   check("an LCD's data pin tied to the supply", pinguard.boot(cfg), true)

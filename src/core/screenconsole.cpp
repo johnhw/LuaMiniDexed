@@ -167,6 +167,7 @@ CScreenConsole::CScreenConsole (void)
 	m_nHistory (0),
 	m_nHistoryIn (0),
 	m_nPlaces (0),
+	m_nLayouts (0),
 	m_nPanes (0),
 	m_nNextFrame (0),
 	m_nFrameStart (0),
@@ -182,10 +183,8 @@ CScreenConsole::CScreenConsole (void)
 {
 	ResetColours ();
 	memset (m_Pane, 0, sizeof m_Pane);
-	memset (m_PlaceKey, 0, sizeof m_PlaceKey);	// (no pane's: its w is 0)
-	memset (m_Kept, 0, sizeof m_Kept);
+	memset (m_Places, 0, sizeof m_Places);
 	memset (m_nPrinted, 0, sizeof m_nPrinted);
-	memset (m_PlaceId, 0, sizeof m_PlaceId);
 	memset (&m_Stats, 0, sizeof m_Stats);
 	m_Stats.columns = Columns;
 	m_Stats.rows = Rows;
@@ -320,7 +319,7 @@ void CScreenConsole::PushLine (unsigned nSeverity, unsigned nPane, unsigned nAtt
 	Line.Pane = (u8) nPane;
 	Line.Attr = (u16) nAttr;
 	Line.Key = nPane != 0 ? nKey : 0;
-	Line.Place = nPane != 0 ? m_PlaceId[nPane] : 0;
+	Line.Place = nPane != 0 ? m_Pane[nPane].Place : 0;
 	CopyString (Line.Time, pTime, MaxTime);
 	CopyCells (Line.Source, pSource, MaxSource);
 	if (nPane == 0)
@@ -381,6 +380,34 @@ void CScreenConsole::InjectLine (unsigned nSeverity, const char *pTime, const ch
 // drawn again: a pixel move of the old layout may still be running). Log
 // panes show the history their filters take, and the lines printed to a
 // pane in the same place (the same rectangle and kind) before.
+// The place a log pane takes: the one there, or a new one instead of that
+// unused the longest (a layout has at most half of them)
+CScreenConsole::TPlace &CScreenConsole::GetPlace (const md_pane_spec &rSpec)
+{
+	const u64 nKey =   (u64) rSpec.x | (u64) rSpec.y << 8		// (each < 256: cells)
+			 | (u64) rSpec.w << 16 | (u64) rSpec.h << 24;
+	unsigned nOldest = 0;
+	for (unsigned i = 0; i < MaxPlaces; i++)
+	{
+		if (m_Places[i].Key == nKey)
+		{
+			m_Places[i].nLayout = m_nLayouts;
+			return m_Places[i];
+		}
+		if (m_nLayouts - m_Places[i].nLayout > m_nLayouts - m_Places[nOldest].nLayout)
+		{
+			nOldest = i;
+		}
+	}
+	TPlace &rPlace = m_Places[nOldest];
+	rPlace.Key = nKey;
+	if (++m_nPlaces == 0) m_nPlaces = 1;			// (0: none)
+	rPlace.Id = m_nPlaces;
+	rPlace.nLayout = m_nLayouts;
+	rPlace.Kept = TKept ();
+	return rPlace;
+}
+
 int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 {
 	if (nCount > MaxPanes)
@@ -414,6 +441,17 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 		}
 	}
 
+	for (unsigned i = 1; i <= m_nPanes; i++)	// (for the same place again: SC4)
+	{
+		for (unsigned k = 0; m_Pane[i].Kind == KindLog && k < MaxPlaces; k++)
+		{
+			if (m_Places[k].Id == m_Pane[i].Place)
+			{
+				m_Places[k].Kept = m_Pane[i].Kept;
+			}
+		}
+	}
+	m_nLayouts++;
 	m_nPanes = nCount;
 	memset (m_Owner, 0, sizeof m_Owner);
 	for (unsigned y = 0; y < Rows; y++)
@@ -427,27 +465,17 @@ int CScreenConsole::SetLayout (const md_pane_spec *pSpecs, unsigned nCount)
 	for (unsigned i = 1; i <= MaxPanes; i++)
 	{
 		TPane &rPane = m_Pane[i];
-		if (rPane.Kind == KindLog)	// (kept for the same place again: SC4)
-		{
-			m_Kept[i] = rPane.Kept;
-		}
 		memset (&rPane, 0, sizeof rPane);
 		if (i > nCount)
 		{
 			continue;
 		}
 		const md_pane_spec &r = pSpecs[i - 1];
-		u64 nPlace =   r.kind | (u64) r.x << 8 | (u64) r.y << 16	// (each < 256: cells)
-			     | (u64) r.w << 24 | (u64) r.h << 32;
-		if (nPlace != m_PlaceKey[i])
-		{
-			m_PlaceKey[i] = nPlace;
-			m_PlaceId[i] = ++m_nPlaces;
-			m_Kept[i] = TKept ();
-		}
-		else if (r.kind == KindLog)	// the same log pane: its clear, paging
+		if (r.kind == KindLog)		// a log pane there before: its clear, paging
 		{				// and last line stay (SC4)
-			rPane.Kept = m_Kept[i];
+			const TPlace &rPlace = GetPlace (r);
+			rPane.Place = rPlace.Id;
+			rPane.Kept = rPlace.Kept;
 		}
 		rPane.Kind = r.kind;
 		rPane.Attr = r.attr;
@@ -640,7 +668,7 @@ int CScreenConsole::ScrollBack (unsigned nPane, int nRows)
 		{
 			break;
 		}
-		if (Takes (rPane, nPane, rLine))
+		if (Takes (rPane, rLine))
 		{
 			nTotal += CountRows (rPane, rLine);
 		}
@@ -668,7 +696,10 @@ void CScreenConsole::Reset (void)
 	for (unsigned i = 1; i <= MaxPanes; i++)
 	{
 		m_Pane[i].Kept.Back = 0;	// (paged back: the new start would not show)
-		m_Kept[i].Back = 0;
+	}
+	for (unsigned i = 0; i < MaxPlaces; i++)
+	{
+		m_Places[i].Kept.Back = 0;
 	}
 	DefaultLayout ();			// (every cell drawn again)
 }
@@ -930,11 +961,11 @@ void CScreenConsole::RedrawLogPanes (void)
 // Whether a log pane takes a line: one printed to it (or to a pane in its
 // place before), or one of the log's at its level or more severe, from one
 // of its sources
-bool CScreenConsole::Takes (const TPane &rPane, unsigned nPane, const TLine &rLine) const
+bool CScreenConsole::Takes (const TPane &rPane, const TLine &rLine) const
 {
 	if (rLine.Pane != 0)
 	{
-		return rLine.Pane == nPane && rLine.Place == m_PlaceId[nPane];
+		return rLine.Place != 0 && rLine.Place == rPane.Place;
 	}
 	if (rPane.Level == 0 || rLine.Severity > rPane.Level)
 	{
@@ -1139,7 +1170,7 @@ void CScreenConsole::DrainLog (void)
 		for (unsigned i = 1; i <= m_nPanes; i++)
 		{
 			TPane &rPane = m_Pane[i];
-			if (rPane.Kind != KindLog || !Takes (rPane, i, rLine))
+			if (rPane.Kind != KindLog || !Takes (rPane, rLine))
 			{
 				continue;
 			}
@@ -1168,7 +1199,7 @@ bool CScreenConsole::Replaces (const TLine &rLine)
 	}
 	TPane &rPane = m_Pane[rLine.Pane];
 	if (   rPane.Kind != KindLog || rPane.Kept.LastKey != rLine.Key
-	    || !Takes (rPane, rLine.Pane, rLine))
+	    || !Takes (rPane, rLine))
 	{
 		return false;
 	}
@@ -1226,7 +1257,7 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 		{
 			break;
 		}
-		if (Takes (rPane, nPane, rLine))
+		if (Takes (rPane, rLine))
 		{
 			nRows += CountRows (rPane, rLine);
 		}
@@ -1248,7 +1279,7 @@ void CScreenConsole::RedrawPane (unsigned nPane)
 	for (unsigned n = nFirst; n < m_nHistory && y < rPane.H; n++)
 	{
 		const TLine &rLine = m_History[m_Order[n]];
-		if (!Takes (rPane, nPane, rLine))
+		if (!Takes (rPane, rLine))
 		{
 			continue;
 		}

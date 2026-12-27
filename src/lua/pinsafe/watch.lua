@@ -7,6 +7,8 @@
 --                                uses, and the controls'; levels: as they are now
 --   w:step(levels, now)          the pins' levels at now (us)
 --   w.moved[gpio]                its changes so far
+--   w.followed[gpio]             those of them that came after another pin's change, as a turned knob's
+--                                do: of a press's two, one at most
 --   w.pressed[gpio]              true: it went low and came back (a button)
 --   w.knobs                      a list of { clock, data }: two spare pins that turned
 --                                as a knob's do, one after the other, watch.Alternate
@@ -14,9 +16,9 @@
 --                                one that goes low first is the clock, as when it
 --                                is turned to the right; then also a third, its
 --                                switch, if one is pressed next
---   watch.misfit(e, moved, spare)   an encoder ({ clock, data, switch }) one wire of
---                                which is on another pin, by what moved (moved(pin):
---                                its changes) as it was turned: the fields that fit,
+--   watch.misfit(e, moved, followed, spare)   an encoder ({ clock, data, switch }) one wire of
+--                                which is on another pin, by what moved (moved(pin),
+--                                followed(pin): its changes) as it was turned: the fields that fit,
 --                                and "swapped" (its own pins) or "elsewhere" (one of
 --                                the list spare); nil if there is nothing to say
 --   watch.rewired(e, fields)     a copy of the encoder with these pins. One that another of
@@ -41,16 +43,18 @@ local band, bxor, lshift = bit.band, bit.bxor, bit.lshift
 
 M.Turned, M.Still = 6, 4        -- changes of the wire that is right; and of the one astray
 
-function M.misfit(e, moved, spare)
+function M.misfit(e, moved, followed, spare)
   local mc, md = moved(e.clock), moved(e.data)
   local quiet = mc >= M.Turned and md == 0 and "data" or md >= M.Turned and mc == 0 and "clock"
   if not quiet then return nil end
-  if e.switch and moved(e.switch) >= M.Still then
+  -- (in turn with the wire that is right, that is: a switch pressed a few times moves too)
+  local function astray(g) return moved(g) >= M.Still and followed(g) * 4 >= moved(g) * 3 end
+  if e.switch and astray(e.switch) then
     return { [quiet] = e.switch, switch = e[quiet] }, "swapped"
   end
   local best
   for _, g in ipairs(spare) do
-    if moved(g) >= M.Still and (not best or moved(g) > moved(best)) then best = g end
+    if astray(g) and (not best or moved(g) > moved(best)) then best = g end
   end
   if best then return { [quiet] = best }, "elsewhere" end
 end
@@ -89,8 +93,8 @@ function M.take(list, slot, fields)
 end
 
 function M.new(spare, used, levels)
-  local w = setmetatable({ moved = {}, pressed = {}, at = {}, last = levels, turns = {}, before = -1, before_at = 0, knobs = {}, with = {}, leads = {} }, M)
-  for g = 0, 27 do w.moved[g], w.at[g] = 0, -math.huge end
+  local w = setmetatable({ moved = {}, followed = {}, pressed = {}, at = {}, last = levels, turns = {}, before = -1, before_at = 0, knobs = {}, with = {}, leads = {} }, M)
+  for g = 0, 27 do w.moved[g], w.followed[g], w.at[g] = 0, 0, -math.huge end
   w:use(spare, used)
   return w
 end
@@ -146,6 +150,7 @@ function M:step(levels, now)
     if band(changed, lshift(1, g)) ~= 0 and now - self.at[g] >= M.SettleUs then
       self.at[g] = now
       self.moved[g] = self.moved[g] + 1
+      if self.latest ~= g then self.followed[g], self.latest = self.followed[g] + 1, g end
       local up = band(levels, lshift(1, g)) ~= 0
       if up and self.moved[g] >= 2 then self.pressed[g] = true end
       if self.spare[g] then

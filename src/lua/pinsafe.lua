@@ -27,10 +27,11 @@
 --   * the console command pinsafe, and the action wiring (the page);
 --   * the Pi's own green LED, for someone with nothing else that works (pinsafe/blink.lua).
 --
--- What it does by itself, until the next start, never in the settings file: a
+-- What it does by itself, until the next start, never in the settings file nor in a
+-- checkpoint (config.set_for_now): a
 -- display that answers at another address, or is of the other kind, is used (its
--- finding's use); a knob that turns on pins nothing uses takes the place of
--- one that nothing came from.
+-- finding's use). A knob on other pins, or with a wire in another hole, is only said, with
+-- what to do: the walkthrough uses it there, as it asks first.
 --
 -- The parts, all of them data in and out, tested on the host with made-up
 -- circuits (tests/host/pinsafe): pinsafe/header.lua (the header's pins),
@@ -95,7 +96,7 @@ end
 -- What is known now
 
 local report, wifi, pi, watch, page                     -- (M.start's requires)
-local net, ui, menu, sched, hooks, fault, hardware, screen, card, performance, display
+local net, ui, menu, sched, hooks, fault, hardware, screen, card, performance, display, gpio
 local log
 
 local watching                  -- watch.new's
@@ -165,9 +166,11 @@ local function network_facts()
 end
 
 local function wiring_facts()
-  local turned, pressed = {}, {}
-  for slot in ipairs(config.current.controls.encoders or {}) do
-    if ui.encoder_turns(slot) > 0 then turned[slot] = true end
+  local turned, pressed, left_out = {}, {}, {}
+  local encoders = config.given("controls.encoders") or {}
+  for i in ipairs(encoders) do
+    local slot = config.place("controls.encoders", i)
+    if not slot then left_out[i] = true elseif ui.encoder_turns(slot) > 0 then turned[i] = true end
   end
   for pin in pairs(watching.pressed) do pressed[pin] = true end
   local knob
@@ -176,7 +179,7 @@ local function wiring_facts()
   if native.md_serial_received(words, words + 1) ~= 0 then serial = { bytes = words[0], errors = words[1] } end
   -- (as the settings file has it: what is used in its place until the next start
   -- is still to be put right)
-  return { cfg = config.loaded, used = config.pins_used, bad = config.pins_bad, survey = result, moved = watching.moved,
+  return { cfg = config.loaded, encoders = encoders, left_out = left_out, followed = watching.followed, used = config.pins_used, bad = config.pins_bad, survey = result, moved = watching.moved,
            turned = turned, pressed = pressed, knob = knob, taken = taken, serial = serial, dac = hardware.dac() == true, led_pins = led_pins }
 end
 
@@ -231,7 +234,7 @@ local function picture()
     whose = whose:gsub("^controls%.", ""):gsub("encoders%[", "knob ["):gsub("buttons%[", "button [")
     local p = result.pins[gpio]
     local state = p and StateWords[p.state] or ""
-    if config.pins_bad[gpio] then state = config.pins_bad[gpio]
+    if config.pin_off(gpio) then state = config.pin_off(gpio)
     elseif p and (p.state == "high" or p.state == "low") and p.hard then
       state = p.state == "low" and "to ground" or "to supply"
     end
@@ -260,6 +263,7 @@ function M.report() return report.text(M.findings(), about()) end
 -- Shown
 
 local task, sign_task
+local latest                    -- the findings, as look last made them
 local shown_as = {}             -- [id] = level .. text: what was said of each
 local last_change = 0
 local written_at, unwritten, writing = -math.huge, false, false
@@ -313,37 +317,48 @@ local function next_page(now)
   page_next = now + M.PageMs * 1000
 end
 
+-- The pins that nothing uses, and the controls'
 local function spares()
-  local spare, used = {}, {}
+  local spare, used, scripts = {}, {}, gpio.taken
+  local miso = config.HardwarePins.spi_miso[config.current.spi.bus or -1]        -- (a script may read by it)
   for g = 4, 27 do
     local whose, p = config.pins_used[g], result.pins[g]
     if p.state ~= "skipped" and p.state ~= "busy" then
-      if not whose then spare[g] = true elseif whose:find("^controls") then used[g] = true end
+      if not whose then spare[g] = not scripts[g] and g ~= miso or nil elseif whose:find("^controls") then used[g] = true end
     end
   end
   return spare, used
 end
 
--- A knob on pins nothing uses, and one in the settings that nothing came from: that
--- one is there, until the next start. (By encoder_seen, not its count: the walkthrough may have
--- given a slot other pins, and what came from the ones before says nothing of these)
+-- Whether encoder i, as asked for, is in use and nothing has come from it. (By encoder_seen, not
+-- its count: the walkthrough may have given it other pins, and what came from the ones before
+-- says nothing of these)
+local function unseen(i)
+  local slot = config.place("controls.encoders", i)
+  return slot ~= nil and not ui.encoder_seen(slot)
+end
+
+-- A knob on pins nothing uses, and one in the settings that nothing came from: that one it is.
+-- The report says so; the walkthrough, which asks before it believes, uses it there
+-- until the next start
 local function take_knob()
+  local walking = guide and guide.running()
   local k
   for _, one in ipairs(watching.knobs) do
-    if not one.slot or (one[3] and not one.given) then k = k or one end
+    if (watching.spare[one[1]] or one.used) and (not one.slot or walking and one[3] and not one.given) then k = k or one end
   end
   if not k then return end
-  local list = config.asked("controls.encoders")
+  local list = config.asked("controls.encoders") or {}
   -- (on a slot's own pins, by the settings file: this is that one, and the knob that was
   -- found first, and taken for it, is another)
   for own, e in ipairs(config.given("controls.encoders") or {}) do
     local first = taken[own]
-    if first and first ~= k and not (guide and guide.tried(own)) and (e.clock == k[1] and e.data == k[2] or e.clock == k[2] and e.data == k[1]) then
+    if first and first ~= k and walking and not guide.tried(own) and (e.clock == k[1] and e.data == k[2] or e.clock == k[2] and e.data == k[1]) then
       for i, x in ipairs(list) do
-        if i ~= own and not taken[i] and not ui.encoder_seen(i) then
+        if i ~= own and not taken[i] and unseen(i) then
           list[i] = watch.rewired(x, { clock = list[own].clock, data = list[own].data, switch = first[3] })
           list[own] = watch.rewired(list[own], { clock = e.clock, data = e.data, switch = e.switch })
-          if config.set("controls.encoders", list) then
+          if config.set_for_now("controls.encoders", list) then
             first.slot, taken[i], taken[own], k.slot = i, first, nil, own
             watching:use(spares())
           end
@@ -353,17 +368,21 @@ local function take_knob()
     end
   end
   local slot, asked = k.slot, guide and guide.slot()
-  if not slot and asked and not taken[asked] and not ui.encoder_seen(asked) then slot = asked end
+  if not slot and asked and not taken[asked] and unseen(asked) then slot = asked end
   for i, e in ipairs(list) do
-    if not slot and not taken[i] and not ui.encoder_seen(i) and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then slot = i end
+    if not slot and not taken[i] and unseen(i) and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then slot = i end
   end
   if not slot then return end
+  if not walking then
+    k.slot, taken[slot] = slot, k
+    return
+  end
   -- (its two once: the walkthrough may have changed them round since)
   list[slot] = watch.rewired(list[slot], { clock = not k.slot and k[1] or nil, data = not k.slot and k[2] or nil, switch = k[3] })
   k.given = k[3] ~= nil
-  local ok, why = config.set("controls.encoders", list)
+  local ok, why = config.set_for_now("controls.encoders", list)
   if not ok then log.warn("%s", tostring(why)) return end
-  k.slot, taken[slot], M.kept["controls.encoders"] = slot, k, true
+  k.slot, k.used, taken[slot], M.kept["controls.encoders"] = slot, true, k, true
   watching:use(spares())
 end
 
@@ -372,7 +391,7 @@ local Shared = {
   kept = M.kept,
   result = function() return result end,
   watching = function() return watching end,
-  findings = function() return M.findings() end,
+  findings = function() return latest or M.findings() end,
   picture = function() return picture() end,
   report_lines = function(changes) return report.settings(changes) end,
   serial_console = function() return serial_console or native.md_serial_received(words, words + 1) == 0 end,
@@ -381,7 +400,12 @@ local Shared = {
   end,
   changed = function() unwritten = true end,
   rewired = function() watching:use(spares()) end,
-  opening = function() if page then page.close() end end,
+  opening = function()
+    if page then page.close() end
+    for slot, k in pairs(taken) do      -- (those only said: the walkthrough finds out)
+      if not k.used then taken[slot], k.slot = nil, nil end
+    end
+  end,
   ended = function()
     unwritten, last_change, page_wanted = true, sched.now(), false
     page_next = last_change + M.EndMs * 1000
@@ -426,50 +450,14 @@ local function sign()
   end
 end
 
--- One wire of a knob in another hole: used there as well (while the walkthrough runs, it
--- does so itself, and says so as it goes)
-local wire_base = {}            -- [slot] = the pins' changes as its wires were last taken
-local function take_wire()
-  if guide and guide.running() then wire_base = {} return end
-  local list = config.asked("controls.encoders") or {}
-  for slot, e in ipairs(list) do
-    local base = wire_base[slot]
-    if not base then
-      base = {}
-      for g = 0, 27 do base[g] = watching.moved[g] end
-      wire_base[slot] = base
-    end
-    if ui.encoder_turns(slot) == 0 then
-      local spare = {}
-      for g in pairs(watching.spare) do spare[#spare + 1] = g end
-      for o, x in ipairs(list) do
-        if o ~= slot and ui.encoder_turns(o) == 0 then
-          for _, g in ipairs { x.clock, x.data, x.switch } do spare[#spare + 1] = g end
-        end
-      end
-      local fields = watch.misfit(e, function(g) return watching.moved[g] - base[g] end, spare)
-      if fields then
-        local new = watch.take(list, slot, fields)
-        if config.set("controls.encoders", new) then
-          M.kept["controls.encoders"] = true
-          for o, x in ipairs(new) do
-            if x.clock ~= list[o].clock or x.data ~= list[o].data or x.switch ~= list[o].switch then
-              taken[o] = { x.clock, x.data, x.switch }
-            end
-          end
-          watching:use(spares())
-        end
-        wire_base = {}
-        return
-      end
-    end
-  end
-end
-
 local function look()
   local now = sched.now()
-  if result then take_knob() take_wire() end
+  if result then
+    watching:use(spares())      -- (a script may have begun to use one)
+    take_knob()
+  end
   local findings = M.findings()
+  latest = findings
   if tell(findings) then
     last_change, unwritten = now, true
     pages, rounds = report.pages(findings, display.columns() - 1), 0      -- (the line begins with a space)
@@ -544,6 +532,7 @@ function M.start(cfg)
   watch, net, ui, menu = require "pinsafe.watch", require "net", require "ui", require "menu"
   sched, hooks, fault, hardware = require "sched", require "hooks", require "fault", require "hardware"
   screen, card, performance, display = require "screen", require "card", require "performance", require "display"
+  gpio = require "gpio"
   log = require("util").logger("wiring")
   board, monitor = read_board(), read_monitor()
   if cfg.network.enabled and cfg.network.type == "wlan" then
@@ -565,7 +554,7 @@ function M.start(cfg)
     for g in pairs(watching.spare) do pinguard.io.pull(g, 1) end        -- (so that a knob or a button there is seen)
     hooks.on("tick", watch_pins, { name = "pinsafe", owner = false })
   else
-    watching = { moved = {}, pressed = {}, spare = {}, knobs = {} }
+    watching = { moved = {}, followed = {}, pressed = {}, spare = {}, knobs = {} }
   end
   hooks.on("ui.input", used_control, { name = "pinsafe", owner = false, order = -1500 })
   if screen.size() > 0 then
@@ -578,7 +567,7 @@ function M.start(cfg)
   for _, f in ipairs(result and advice.wiring(wiring_facts()) or {}) do
     if f.id == "display" and f.use then
       for _, path in ipairs { "display.type", "hd44780.i2c_address", "ssd1306.i2c_address" } do
-        if f.use[path] then config.set(path, f.use[path]) M.kept[path] = true end
+        if f.use[path] then config.set_for_now(path, f.use[path]) M.kept[path] = true end
       end
       log("%s: used so until the next start", f.text)
     end

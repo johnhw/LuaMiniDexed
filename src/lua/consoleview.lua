@@ -1,5 +1,5 @@
 -- consoleview.lua: a Lua console over the whole HDMI screen, instead of the
--- dashboard: one panel (panels.cover) within the screen's margins. It is a
+-- dashboard: one panel (panels.overlay) within the screen's margins. It is a
 -- console of its own (screenconsole.lua): what is typed and shown here is not
 -- in the dashboard's, nor the other way round, and of the log only what its
 -- lines print is shown. It keeps its text while the dashboard is shown.
@@ -14,7 +14,6 @@
 -- other. A script that lays the screen out meanwhile takes it away.
 
 local actions = require "actions"
-local fault = require "fault"
 local help = require "help"
 local panels = require "panels"
 local screen = require "screen"
@@ -41,6 +40,7 @@ function M.banner()
   }
 end
 
+local view = panels.overlay()   -- (its keys: screenconsole.lua's own)
 local begun = false             -- the banner is there
 local focused_before = false    -- the dashboard's console had the keys
 
@@ -48,12 +48,13 @@ function M.open()
   if screenconsole.viewing() then return true end
   if screen.size() == 0 then return nil, "consoleview: no screen" end
   help.close()
+  if screenconsole.viewing() then return true end       -- (it was under the help)
   local focused = screenconsole.focused()
   if not begun then
     begun = true
     for _, l in ipairs(M.banner()) do screenconsole.say(l[1], l[2]) end
   end
-  local ok, err = panels.cover { rows = { { name = "console_view", title = M.Title, align = "left",
+  local ok, err = view:open { rows = { { name = "console_view", title = M.Title, align = "left",
     role = "console", widgets = { panels.console { view = true } } } } }
   if not ok then return nil, err end
   focused_before = focused
@@ -62,8 +63,7 @@ end
 
 function M.close()
   if not screenconsole.viewing() then return end
-  local ok, err = panels.uncover()
-  if not ok then fault.warn("console", tostring(err)) end
+  view:close()
   screenconsole.focus(focused_before)
 end
 
