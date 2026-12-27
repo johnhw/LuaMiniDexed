@@ -22,37 +22,28 @@
 #include <string.h>
 
 CVenueEQ::CVenueEQ (float fSampleRate)
-:	m_EQ (fSampleRate),
-	m_bAny (false)
+:	m_EQ (fSampleRate)
 {
-	memset (m_bPending, 0, sizeof m_bPending);
 }
 
 void CVenueEQ::SetParameter (unsigned nParam, float fValue)
 {
 	if (nParam >= CEqualizer::ParameterUnknown || isnan (fValue)) return;
 	m_SpinLock.Acquire ();
-	m_fPending[nParam] = fValue;
-	m_bPending[nParam] = true;
-	m_bAny = true;
+	m_Pending.Put (nParam, fValue);
 	m_SpinLock.Release ();
 }
 
 void CVenueEQ::Process (float *pSamples, unsigned nChannels, unsigned nFrames)
 {
-	if (m_bAny)
+	if (m_Pending.Any ())
 	{
-		float fValue[CEqualizer::ParameterUnknown];
-		bool bValue[CEqualizer::ParameterUnknown];
 		m_SpinLock.Acquire ();
-		memcpy (fValue, m_fPending, sizeof fValue);
-		memcpy (bValue, m_bPending, sizeof bValue);
-		memset (m_bPending, 0, sizeof m_bPending);
-		m_bAny = false;
+		const auto Changes = m_Pending.Take ();
 		m_SpinLock.Release ();
 		for (unsigned i = 0; i < CEqualizer::ParameterUnknown; i++)
 		{
-			if (bValue[i]) m_EQ.SetParameter ((CEqualizer::TParameter) i, fValue[i]);
+			if (Changes.Has (i)) m_EQ.SetParameter (i, Changes.Get (i));
 		}
 	}
 	if (m_EQ.IsOff () || nChannels > 2 || nFrames == 0 || nFrames > CConfig::MaxChunkSize) return;

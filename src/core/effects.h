@@ -46,6 +46,7 @@
 #include "config.h"
 #include "common.h"
 #include "effect_param.h"
+#include "mailbox.h"
 #include "effect_mixer.hpp"
 #include "effect_reverb.h"
 #include "effect_delay.h"
@@ -184,10 +185,8 @@ private:
 	// The mailbox: written by Lua (and by curves, on the audio core), taken
 	// by Process; guarded by m_SpinLock
 	mutable CSpinLock m_SpinLock;	// (GetApplied, const, takes it too)
-	float m_fPending[EffectUnknown][MaxParameters];
-	bool m_bPending[EffectUnknown][MaxParameters];
-	bool m_bParamsPending;
-	float m_fTempoPending;		// 0: none
+	static const unsigned Tempo = EffectUnknown * MaxParameters;	// (the rest: effect * MaxParameters + parameter)
+	CMailbox<Tempo + 1> m_Pending;
 	TStep m_PendingRoute[MaxSteps];
 	unsigned m_nPendingSteps;
 	bool m_bRoutePending;

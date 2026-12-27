@@ -55,8 +55,6 @@ static const char *BusNames[CEffects::BusUnknown] = { "main", "reverb", "delay" 
 
 CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 :	m_nSetSteps (0),
-	m_bParamsPending (false),
-	m_fTempoPending (0.0f),
 	m_nPendingSteps (0),
 	m_bRoutePending (false),
 	m_bClearPending (false),
@@ -66,7 +64,6 @@ CEffects::CEffects (float fSampleRate, unsigned nChunkFrames)
 	m_nSteps (0),
 	m_nRest (0)
 {
-	memset (m_bPending, 0, sizeof m_bPending);
 	memset (m_fIn, 0, sizeof m_fIn);
 	memset (m_bStale, 0, sizeof m_bStale);
 
@@ -181,7 +178,7 @@ void CEffects::SetTempo (float fBPM)
 {
 	if (!(fBPM > 0.0f)) return;
 	m_SpinLock.Acquire ();
-	m_fTempoPending = fBPM;
+	m_Pending.Put (Tempo, fBPM);
 	m_SpinLock.Release ();
 }
 
@@ -189,9 +186,7 @@ void CEffects::SetTempo (float fBPM)
 void CEffects::Post (unsigned nEffect, unsigned nParam, float fValue)
 {
 	m_SpinLock.Acquire ();
-	m_fPending[nEffect][nParam] = fValue;
-	m_bPending[nEffect][nParam] = true;
-	m_bParamsPending = true;
+	m_Pending.Put (nEffect * MaxParameters + nParam, fValue);
 	m_SpinLock.Release ();
 }
 
@@ -229,8 +224,8 @@ float CEffects::GetApplied (unsigned nEffect, unsigned nParam) const
 		return NAN;
 	}
 	m_SpinLock.Acquire ();
-	bool bPending = m_bPending[nEffect][nParam];
-	float fPending = m_fPending[nEffect][nParam];
+	const bool bPending = m_Pending.Has (nEffect * MaxParameters + nParam);
+	const float fPending = m_Pending.Get (nEffect * MaxParameters + nParam);
 	m_SpinLock.Release ();
 	if (bPending)
 	{
@@ -331,45 +326,40 @@ void CEffects::ApplyRoute (const TStep *pSteps, unsigned nSteps)
 // without it
 void CEffects::TakeChanges (void)
 {
-	float fValue[EffectUnknown][MaxParameters];
-	bool bValue[EffectUnknown][MaxParameters];
 	TStep Route[MaxSteps];
 	unsigned nSteps = 0;
 
 	m_SpinLock.Acquire ();
-	bool bParams = m_bParamsPending;
+	if (!m_Pending.Any () && !m_bRoutePending && !m_bClearPending)
+	{
+		m_SpinLock.Release ();
+		return;
+	}
+	const auto Changes = m_Pending.Take ();
 	bool bRoute = m_bRoutePending;
 	bool bClear = m_bClearPending;
 	const bool bClearAll = m_bClearAllPending;
-	if (bParams)
-	{
-		memcpy (fValue, m_fPending, sizeof fValue);
-		memcpy (bValue, m_bPending, sizeof bValue);
-		memset (m_bPending, 0, sizeof m_bPending);
-	}
 	if (bRoute)
 	{
 		nSteps = m_nPendingSteps;
 		memcpy (Route, m_PendingRoute, nSteps * sizeof *Route);
 	}
-	const float fTempo = m_fTempoPending;
-	m_fTempoPending = 0.0f;
-	m_bParamsPending = m_bRoutePending = m_bClearPending = m_bClearAllPending = false;
+	m_bRoutePending = m_bClearPending = m_bClearAllPending = false;
 	m_SpinLock.Release ();
 
-	if (fTempo > 0.0f)
+	if (Changes.Has (Tempo))
 	{
-		m_pDelay->SetTempo (fTempo);
+		m_pDelay->SetTempo (Changes.Get (Tempo));
 	}
-	if (bParams)
+	if (Changes.Any ())
 	{
 		for (unsigned e = 0; e < EffectUnknown; e++)
 		{
 			for (unsigned p = 0; p < m_nParams[e]; p++)
 			{
-				if (bValue[e][p])
+				if (Changes.Has (e * MaxParameters + p))
 				{
-					Apply (e, m_Param[e][p], fValue[e][p]);
+					Apply (e, m_Param[e][p], Changes.Get (e * MaxParameters + p));
 				}
 			}
 		}
