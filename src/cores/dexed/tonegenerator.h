@@ -23,6 +23,7 @@
 
 #include <synth_dexed.h>
 #include "tgbase.h"
+#include "tgparam.h"
 #include <stdint.h>
 #include <string.h>
 
