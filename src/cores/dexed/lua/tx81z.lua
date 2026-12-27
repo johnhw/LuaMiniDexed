@@ -19,7 +19,7 @@
 --
 -- Coarse (0-63) is one of the TX81Z's ratios, a multiple times the
 -- YM2151's detune 2; fine (0-15) adds sixteenths of the multiple. The
--- tables are the engine's (src/patches/synth-dexed-waves.diff), asked
+-- tables are the engine's (src/cores/dexed/patches/synth-dexed-waves.diff), asked
 -- through md_tx81z_freq.
 
 local ffi = require "ffi"

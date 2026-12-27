@@ -1,5 +1,5 @@
 -- Test of the responses (lua/response.lua; Synth_Dexed
--- patches/synth-dexed-curves.diff). Run with the console command "test
+-- cores/dexed/patches/synth-dexed-curves.diff). Run with the console command "test
 -- response".
 --
 -- The shapes and the tables (and errors); velocity through TG 0's

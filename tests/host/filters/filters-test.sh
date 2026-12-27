@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Host tests of the TG filter's modes (Synth_Dexed's PluginFx, as
-# src/patches/synth-dexed-filters.diff leaves it): the classic filter's
+# src/cores/dexed/patches/synth-dexed-filters.diff leaves it): the classic filter's
 # output bit for bit as before the patch; the nonlinear SVF's and the
 # ladder's responses at a low level against their linear transfer functions;
 # self-oscillation held to a level; no NaN or runaway at any setting; and

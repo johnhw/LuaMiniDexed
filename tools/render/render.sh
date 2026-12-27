@@ -23,7 +23,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 SRC=$REPO/src
-DEXED=$REPO/Synth_Dexed
+DEXED=$REPO/src/cores/dexed/upstream
 . "$REPO/tests/host/luajit.sh"
 OUT=${TMPDIR:-/tmp}/minidexed-render
 LIB=$OUT/librender.so
@@ -32,7 +32,7 @@ LIB=$OUT/librender.so
 [ -f "$DEXED/src/fm_op_kernel.cpp" ] || { echo "render.sh: the Synth_Dexed submodule is not checked out" >&2; exit 1; }
 
 # MiniDexed's patches, as the build applies them (src/cores/dexed/core.mk)
-[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED")" = yes ] || {
+[ "$(sh "$SRC/cores/dexed/apply-patches.sh" "$DEXED")" = yes ] || {
 	echo "render.sh: the Synth_Dexed patches do not apply" >&2
 	exit 1
 }

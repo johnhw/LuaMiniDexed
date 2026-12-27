@@ -2,7 +2,7 @@
 #
 # Builds MiniDexed's sound for the browser, into ../site: engine.mjs and
 # engine.wasm; and the Help tab, help.html (tools/md2html.py). The Pi's own
-# code: Synth_Dexed with MiniDexed's patches (src/patches/synth-dexed-*.diff,
+# code: Synth_Dexed with MiniDexed's patches (src/cores/dexed/patches/synth-dexed-*.diff,
 # applied here as the Pi build applies them), src/cores/dexed, src/core/synthengine.cpp,
 # src/core/effects.cpp and src/audio; only engine.cpp and core_dexed.cpp (the C API) and shim/
 # are the browser's. Needs Emscripten (emcc on PATH, or EMSDK, default
@@ -26,11 +26,11 @@ sh "$SRC/cores/cores.sh" "$SRC/cores" dexed > "$OUT/cores/cores.h"	# (the one sy
 # Synth_Dexed at the submodule's commit, with the patches
 DEXED_ROOT=${SYNTH_DEXED:-}
 if [ -z "$DEXED_ROOT" ]; then
-	if [ -f "$REPO/Synth_Dexed/src/dexed.cpp" ]; then
-		DEXED_ROOT=$REPO/Synth_Dexed
+	if [ -f "$REPO/src/cores/dexed/upstream/src/dexed.cpp" ]; then
+		DEXED_ROOT=$REPO/src/cores/dexed/upstream
 	else
 		DEXED_ROOT=$HOME/build/Synth_Dexed-editor
-		COMMIT=$(git -C "$REPO" ls-tree HEAD Synth_Dexed | awk '{print $3}')
+		COMMIT=$(git -C "$REPO" ls-tree HEAD src/cores/dexed/upstream | awk '{print $3}')
 		URL=$(git -C "$REPO" config -f .gitmodules submodule.Synth_Dexed.url)
 		if [ ! -d "$DEXED_ROOT/.git" ]; then
 			git clone -q "$URL" "$DEXED_ROOT"
@@ -44,9 +44,9 @@ if [ -z "$DEXED_ROOT" ]; then
 fi
 PATCHES=()
 for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/cores/dexed/core.mk"); do
-	PATCHES+=("$SRC/patches/synth-dexed-$p.diff")
+	PATCHES+=("$SRC/cores/dexed/patches/synth-dexed-$p.diff")
 done
-[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED_ROOT" "${PATCHES[@]}")" = yes ] || {
+[ "$(sh "$SRC/cores/dexed/apply-patches.sh" "$DEXED_ROOT" "${PATCHES[@]}")" = yes ] || {
 	echo "the Synth_Dexed patches do not apply to $DEXED_ROOT" >&2
 	exit 1
 }
@@ -83,7 +83,7 @@ ls -la "$SITE"/engine.*
 # compiled or included (the compiler's own list), and of the patches
 (cd "$REPO" && {
 	sed 's/^[^:]*://; s/\\$//' "$OUT"/obj/*.d | tr -s ' ' '\n' | grep . | xargs realpath --relative-base="$REPO" |
-		grep -v '^/\|^Synth_Dexed/\|/out/'
+		grep -v '^/\|^src/cores/dexed/upstream/\|/out/'
 	realpath --relative-base="$REPO" "${PATCHES[@]}" "$HERE/build.sh"
 } | LC_ALL=C sort -u | xargs sha256sum > "$HERE/built-from")
 echo "built from $(wc -l < "$HERE/built-from") files"

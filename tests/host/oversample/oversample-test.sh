@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Host tests of the oversampled TGs (engine.oversampling; Synth_Dexed as
-# src/patches/synth-dexed-oversample.diff leaves it): the way down
+# src/cores/dexed/patches/synth-dexed-oversample.diff leaves it): the way down
 # (PluginFxDown) passes 0-20 kHz and lets nothing fold onto it; a TG at 2 to
 # 32 times the rate has 1x's pitch, level and envelopes; its aliasing is
 # gone, and its feedback keeps 1x's harmonics; and any voice, engine, wave,

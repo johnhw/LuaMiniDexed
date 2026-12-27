@@ -3,7 +3,7 @@
 `engine.oversampling`: the TGs' sound made at 2, 4, 8, 16 or 32 times the audio rate and
 brought back down to it, one TG at a time, before the compressors, the mix and the effects.
 FM makes harmonics without end, and at 48 kHz those above 24 kHz fold back as tones that are
-not in the chord. In `Dexed` ([`synth-dexed-oversample.diff`](../src/patches/synth-dexed-oversample.diff): `getSamplesOver`, `notesOver`)
+not in the chord. In `Dexed` ([`synth-dexed-oversample.diff`](../src/cores/dexed/patches/synth-dexed-oversample.diff): `getSamplesOver`, `notesOver`)
 and the quick path ([`fm_fast.h`](../src/cores/dexed/fm_fast.h)). Tests: [`tests/host/oversample`](../tests/host/oversample/), `test
 quicknotes`. (24 December 2026.)
 

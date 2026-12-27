@@ -6,8 +6,9 @@ The submodules are never edited in place: each change is a diff here, put on whe
 | Files | Of | Applied by |
 |---|---|---|
 | `circle-*.diff`, `hostap-*.diff`, `stdlib-*.diff` | Circle, its Wi-Fi's hostap, circle-stdlib | [`tools/circle-build.sh`](../../tools/circle-build.sh), in the order of their names |
-| `synth-dexed-*.diff` | Synth_Dexed | [`apply-synth-dexed.sh`](apply-synth-dexed.sh), in the order of the list in [`core.mk`](../cores/dexed/core.mk) |
 | `luajit-baremetal.diff` | LuaJIT | [`LuaJIT.mk`](../LuaJIT.mk) |
+
+The synth cores' submodules and the diffs to them are in the cores' own folders ([`cores/README.md`](../cores/README.md)).
 
 The diffs of one submodule stack: each is against the tree with those before it. **When one changes, the submodule is reset and
 all of them are put on again, so an edit there that is in no diff is lost.** A new diff gets its row in the note's table (the host test

@@ -60,8 +60,8 @@ Of a library, look at first:
 - **Its licence.** The kernel is GPL-3.0-or-later as a whole.
 - **Global state.** Two TGs render at the same moment on two processor cores, so tables may be shared and state may not.
 
-Bring it in as a git submodule at the top, untouched, with your changes as diffs in [`src/patches/`](../patches/) that the core's `core.mk` applies
-([`sid/core.mk`](sid/core.mk); [`notes/upstream_patches.md`](../../notes/upstream_patches.md)).
+Bring it in as a git submodule, `upstream/` in the core's folder, untouched, with your changes as diffs in `patches/` beside it, which the core's `core.mk` applies
+([`sid/core.mk`](sid/core.mk); [`notes/upstream_patches.md`](../../notes/upstream_patches.md)). If the sound has to be cut out of an application, there is another way: [`notes/synthcores.md`](../../notes/synthcores.md#scavenge-and-wrap).
 
 ## The voice
 

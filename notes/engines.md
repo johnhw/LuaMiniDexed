@@ -15,7 +15,7 @@ SFZ files can come later: TinySoundFont descends from a player of them, by sfzq'
 
 ## How their code is kept
 
-As Synth_Dexed's is ([`upstream_patches.md`](upstream_patches.md)): each a submodule, pinned, never edited in place; each change of ours a diff in [`src/patches/`](../src/patches/), one a subject, applied by the
+As Synth_Dexed's is ([`upstream_patches.md`](upstream_patches.md)): each a submodule, pinned, never edited in place; each change of ours a diff in the core's `patches/`, one a subject, applied by the
 core's build, with its row in the table there and its own section (what, why, checked by). So a newer upstream can be taken in, and a fix offered back: fixes are kept
 apart from what only suits us.
 

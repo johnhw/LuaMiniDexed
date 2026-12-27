@@ -31,8 +31,8 @@ Lua, and why. [`architecture.md`](architecture.md) has it drawn. The user's side
 | [`net/`](../src/net/) | the network bring-up steps (decided in Lua) and its services: RTP-MIDI, UDP MIDI, FTP, telnet console, syslog (mDNS is [`lua/mdns.lua`](../src/lua/mdns.lua)) |
 | [`support/`](../src/support/) | [`common.h`](../src/support/common.h), tracing, GPIO and LEDs, the inflate decoder, SHA-1, boot marks, the boot-loop guard, whole-cluster file writes |
 
-[`src/patches/`](../src/patches/) holds the changes applied to the submodules (LuaJIT, Synth_Dexed, Circle,
-circle-stdlib) at build time: [`upstream_patches.md`](upstream_patches.md) lists them.
+[`src/patches/`](../src/patches/) holds the changes applied to the submodules (LuaJIT, Circle, circle-stdlib) at build time, and each
+synth core's `patches/` those to its own `upstream/`: [`upstream_patches.md`](upstream_patches.md) lists them all.
 
 What stays in C++ and why (Step 9's rule: only what is better in an interrupt handler,
 or for speed or concurrency, **and** has nothing a user would configure):

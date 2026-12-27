@@ -24,7 +24,7 @@ more than once, in December 2026. It adds to the other notes and does not repeat
   Ask of each change what a player hears if it fails.
 - **A sound people have saved does not change.** Defaults, names and kinds in performance files are
   promises once released ([`coding.md`](coding.md#settings), Settings). A new behaviour is a new setting.
-- **Submodules change only by a diff** in [`src/patches/`](../src/patches/), with its reason in [`upstream_patches.md`](upstream_patches.md).
+- **Submodules change only by a diff** in [`src/patches/`](../src/patches/), or in a synth core's `patches/`, with its reason in [`upstream_patches.md`](upstream_patches.md).
 - **Test what you touched, not everything.** The whole QEMU suite takes half an hour or more: for a
   release, or a change with wide effects. For a move, a comment or a note, say why no test is
   needed.

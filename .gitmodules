@@ -2,7 +2,7 @@
 	path = circle-stdlib
 	url = https://github.com/smuehlst/circle-stdlib
 [submodule "Synth_Dexed"]
-	path = Synth_Dexed
+	path = src/cores/dexed/upstream
 	url = https://codeberg.org/dcoredump/Synth_Dexed.git
 [submodule "LuaJIT"]
 	path = LuaJIT

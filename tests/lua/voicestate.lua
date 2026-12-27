@@ -1,5 +1,5 @@
 -- Test of the voice state (synth.voice_count, synth.voice_info), and through
--- it Synth_Dexed's voice choice (patches/synth-dexed-voices.diff): a note
+-- it Synth_Dexed's voice choice (cores/dexed/patches/synth-dexed-voices.diff): a note
 -- takes the quietest voice whose key is up, and with every key down, the
 -- oldest note's voice. Also lua/channels.lua. Run with the console command
 -- "test voicestate". The hash covers each check's name and result. Leaves

@@ -17,7 +17,7 @@ set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 SRC=$REPO/src
-DEXED=$REPO/Synth_Dexed
+DEXED=$REPO/src/cores/dexed/upstream
 CIRCLE=$REPO/circle-stdlib/libs/circle
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
@@ -27,7 +27,7 @@ skip() { echo "skipped: $1"; exit 77; }
 
 need_dexed() {
 	[ -f "$DEXED/src/dexed.cpp" ] || skip "the Synth_Dexed submodule is not checked out"
-	[ "$(sh "$SRC/patches/apply-synth-dexed.sh" "$DEXED")" = yes ] || {
+	[ "$(sh "$SRC/cores/dexed/apply-patches.sh" "$DEXED")" = yes ] || {
 		echo "FAILED: the Synth_Dexed patches do not apply"
 		exit 1
 	}

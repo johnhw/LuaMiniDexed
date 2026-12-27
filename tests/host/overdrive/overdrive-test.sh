@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Host tests of the TG's overdrive (Synth_Dexed's PluginFxDrive, as
-# src/patches/synth-dexed-overdrive.diff leaves it): off, the engine's output
+# src/cores/dexed/patches/synth-dexed-overdrive.diff leaves it): off, the engine's output
 # is untouched; the harmonics, the aliasing and the level of driven sines; the
 # made-up level of DX7 voices; no click as it comes and goes or as the drive
 # moves; silence after silence; and any setting at any rate. Needs g++ and the

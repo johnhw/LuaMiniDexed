@@ -91,7 +91,7 @@ test('changing a TG\'s delay does not click', () => {
 });
 
 // The voice's transpose changed while a key is down: its key up still
-// finds the note (patches/synth-dexed-keys.diff). Before, the note stuck.
+// finds the note (cores/dexed/patches/synth-dexed-keys.diff). Before, the note stuck.
 test('a key up after a change of transpose releases the note', () => {
 	quiet();
 	E.loadVoice(0, ROM[0]);				// 1: BRASS 1, which sustains
