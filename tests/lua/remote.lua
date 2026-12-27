@@ -347,12 +347,12 @@ function M.run(log)
   while not moved and N.md_clock_us() < limit do
     N.md_watchdog_kick()
     modmatrix.run()
-    moved = synth.get(1, "note_shift") ~= 0
+    moved = synth.applied(1, "note_shift") ~= 0
   end
   now, n = told(200)
   log(("a route: %s, %d told, %s asked, %s now"):format(tostring(moved), n, tostring(get("tg1.note_shift")),
-    tostring(synth.get(1, "note_shift"))))
-  check(moved and n == 0 and get("tg1.note_shift") == 0 and synth.get(1, "note_shift") ~= 0, "as it is set, not as a route moves it", n)
+    tostring(synth.applied(1, "note_shift"))))
+  check(moved and n == 0 and get("tg1.note_shift") == 0 and synth.get(1, "note_shift") == 0, "as it is set, not as a route moves it", n)
   modmatrix.clear()
   -- a performance loaded
   checkpoint.restore(cp)

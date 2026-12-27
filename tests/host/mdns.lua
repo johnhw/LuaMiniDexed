@@ -27,7 +27,7 @@ local native = {
 local owner = nil
 package.preload.native = function() return native end
 package.preload.sched = function()
-  return { now = function() return now end, every = function(_, fn) poll = fn return {} end }
+  return { own = { now = function() return now end, every = function(_, fn) poll = fn return {} end } }
 end
 package.preload.fault = function() return { call = function(_, fn, ...) return true, fn(...) end } end
 package.preload.trace = function() return { write = function() end } end

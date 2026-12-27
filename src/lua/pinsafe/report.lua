@@ -1,6 +1,9 @@
 -- report.lua: pinsafe's findings (advice.lua) as text: the report on the SD
 -- card, the lines of the log, a small display's pages. No natives.
 --
+--   report.Levels               the findings' levels, the worst first: { id, title = in the
+--                               report, mark and colour = on the screen, todo = true: with
+--                               something to do about it }
 --   report.sorted(findings)     { bad = { ... }, check = , ok = , info = }
 --   report.text(findings, about)   the whole report. about: { title lines ... ,
 --                               header = the header's picture, tried = how the walkthrough
@@ -20,8 +23,16 @@ local M = {}
 
 M.Width = 96                    -- the report's columns
 
+M.Levels = {
+  { id = "bad", title = "WRONG", mark = "WRONG ", colour = "bright_red", todo = true },
+  { id = "check", title = "TO TRY, OR TO LOOK AT", mark = "TRY   ", colour = "bright_yellow", todo = true },
+  { id = "ok", title = "WORKS", mark = "WORKS ", colour = "bright_green" },
+  { id = "info", title = "ALSO", mark = "      ", colour = "white" },
+}
+
 function M.sorted(findings)
-  local by = { bad = {}, check = {}, ok = {}, info = {} }
+  local by = {}
+  for _, level in ipairs(M.Levels) do by[level.id] = {} end
   for _, f in ipairs(findings) do table.insert(by[f.level], f) end
   return by
 end
@@ -95,10 +106,7 @@ function M.text(findings, about)
       if indent ~= "" then out[#out + 1] = "      " .. line else paragraph(out, "  - ", "    ", line) end
     end
   end
-  part("WRONG", by.bad, true)
-  part("TO TRY, OR TO LOOK AT", by.check, true)
-  part("WORKS", by.ok)
-  part("ALSO", by.info)
+  for _, level in ipairs(M.Levels) do part(level.title, by[level.id], level.todo) end
   if about.header then
     out[#out + 1] = ""
     out[#out + 1] = "THE HEADER, as it was found"
@@ -114,14 +122,14 @@ end
 
 function M.lines(findings)
   local by, out = M.sorted(findings), {}
-  for _, level in ipairs { "bad", "check", "ok", "info" } do
-    for _, f in ipairs(by[level]) do
+  for _, level in ipairs(M.Levels) do
+    for _, f in ipairs(by[level.id]) do
       local text = ("%s: %s"):format(f.area, f.text)
-      if (level == "bad" or level == "check") and f.fix and f.fix[1] then
+      if level.todo and f.fix and f.fix[1] then
         text = ("%s. %s"):format(text, f.private and "The names are in the report on the SD card" or sentence(f.fix[1]))
       end
       for _, line in ipairs(f.use and M.settings(f.use) or {}) do text = ("%s  %s"):format(text, line) end
-      out[#out + 1] = { level, text }
+      out[#out + 1] = { level.id, text }
     end
   end
   return out

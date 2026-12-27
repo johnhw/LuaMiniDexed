@@ -7,7 +7,6 @@
 local ffi = require "ffi"
 local native = require "native"
 local fault = require "fault"
-local sched = require "sched"
 local box = require "blackbox"
 
 local M = {}
@@ -25,7 +24,7 @@ function M.run(log)
   local e = latest()
   check(e.kind == "script" and e.count == 3 and e.a == 9 and e.b == 300, "repeats: counted, the greatest a, the newest b")
   check(e.text == "a script's: 9, 300", "the text")
-  check(math.abs(e.time - sched.now() / 1e6) < 5, "the time")
+  check(math.abs(e.time - native.md_clock_us() / 1e6) < 5, "the time")
   native.md_box_add("reset", 1, 0)
   check(latest().text == "a full reset, in safe mode", "a text by a function")
   local n = #box.events()
@@ -56,7 +55,7 @@ function M.run(log)
   local sense, every = box.sense, box.SayEvery
   local now = { late = 5, refused = 0, lost = 0 }
   box.sense = function() return now end
-  box.start(function() end)             -- (from the start: what was counted before is not new)
+  box.start()             -- (from the start: what was counted before is not new)
   local function said() local d = fault.problem_count - problems problems = fault.problem_count return d end
   said()
   box.look()

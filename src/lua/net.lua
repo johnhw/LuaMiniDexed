@@ -32,6 +32,11 @@
 --   net.started_at        when the device was started (sched.now), or tried; nil:
 --                         not yet
 --   net.failed            true if it did not start
+--   net.state()           how far it is: { up, address, name, seconds = since it was
+--                         started, started = false if it did not; info = the driver's
+--                         and DHCP's own { wifi, networks, refused, link, dhcp, asked,
+--                         offers, refusals }; heard = the Wi-Fi networks heard, while
+--                         it is not up: { ssid, wanted, security, level, freq } }
 --   net.goodbye()         before a reboot: the services withdrawn (card.reboot;
 --                         and the kernel's main loop, for FTP, SysEx and the button)
 
@@ -43,7 +48,7 @@ local hooks = require "hooks"
 local log = require("util").logger("net")
 local hardware = require "hardware"
 local mdns = require "mdns"
-local sched = require "sched"
+local sched = require("sched").own
 
 local M = {}
 
@@ -381,7 +386,7 @@ function M.start(settings)
   if started then
     sched.after(M.UpWait * 1000, function()
       if not init then fault.warn("net", not_up()) end
-    end).keep = true
+    end)
   else
     fault.warn("net", (cfg.network.type == "wlan"
       and "Wi-Fi did not start (network.type): is it on this Pi, and its firmware in " .. M.FirmwarePath .. "?"
@@ -431,6 +436,27 @@ function M.goodbye() mdns.goodbye() end
 -- For the console: started, services started, up, and the IP address
 function M.status()
   return started, init, ready, started and M.format_ip(native.md_net_ip()) or nil
+end
+
+function M.state()
+  local info, one = ffi.new("md_net_status"), ffi.new("md_wifi_network")
+  local _, _, up, address = M.status()
+  local state = { up = up, address = address, name = M.name(),
+                  seconds = M.started_at and (sched.now() - M.started_at) / 1e6 or 0 }
+  if M.failed then state.started = false end
+  if started and native.md_net_info(info) ~= 0 then
+    state.info = { wifi = info.wifi, networks = info.networks, refused = info.refused, link = info.link,
+                   dhcp = info.dhcp, asked = info.asked, offers = info.offers, refusals = info.refusals }
+    if not up then
+      state.heard = {}
+      for i = 0, 63 do
+        if native.md_net_heard(i, one) == 0 then break end
+        state.heard[i + 1] = { ssid = ffi.string(one.ssid), wanted = one.wanted ~= 0, security = one.security,
+                               level = one.level, freq = one.freq }
+      end
+    end
+  end
+  return state
 end
 
 -- How many are connected to a service now: "rtp" (an RTP-MIDI session),

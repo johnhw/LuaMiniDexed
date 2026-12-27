@@ -106,14 +106,15 @@ end
 ---------------------------------------------------------------------------
 
 -- M: synth.lua's table, with every core's functions in it; host: synthcore.lua's (voice (tg):
--- the TG's, or INIT VOICE; play (tg, v): another; put (tg, v): the same one changed).
+-- the TG's, or INIT VOICE; heard (tg [, path]): that with what the matrix has moved for now, asked
+-- for once it is changed, and sent; play (tg, v): another; put (tg, v): the same one changed).
 -- Returns the performance settings that are the voice's, and what is to be done at the start
 function D.api(M, host)
   local state, changed, no_tg, whole = host.state, host.changed, host.no_tg, host.whole
-  local voice_of = host.voice
+  local voice_of, heard = host.voice, host.heard
   local function no_op(op) return nil, ("OP%s: not an operator (1-6)"):format(tostring(op)) end
   local function is_op(op) return type(op) == "number" and op >= 1 and op <= 6 end
-  -- The TG's voice, as set (no route's), if it plays and op is one: else nil and why
+  -- The TG's voice, if it plays and op is one: else nil and why
   local function operator(tg, op)
     if not state(tg) then return no_tg(tg) end
     if not is_op(op) then return no_op(op) end
@@ -133,7 +134,7 @@ function D.api(M, host)
       native.md_tg_param(tg, c.id, forced)
       local s = state(tg)
       if s then
-        s["compressor.enabled"] = v
+        s["compressor.enabled"] = v == 1
         changed()
       end
     end
@@ -164,9 +165,8 @@ function D.api(M, host)
   -- voice_bytes gives it: left as they are); ext: as voice_load's. True, or nil and why
   function M.voice_update(tg, voice, ext)
     if not state(tg) then return no_tg(tg) end
-    M.settle(tg)
-    local now, v = voice_of(tg), dx7.of_bytes(voice, ext, true)
-    v.bytes[OpsOn] = band(voice[OpsOn] ~= 0 and voice[OpsOn] or now.bytes[OpsOn], voices.AllOps)
+    local now, v = heard(tg), dx7.of_bytes(voice, ext, true)
+    v.bytes[OpsOn] = band(voice[OpsOn] ~= 0 and voice[OpsOn] or voice_of(tg).bytes[OpsOn], voices.AllOps)
     host.put(tg, v)
     if dx7.update(tg, now, v) then M.display_changed() end
     return true
@@ -175,14 +175,12 @@ function D.api(M, host)
   -- A TG's voice into out (VoiceSize bytes, the last 0; new if nil): INIT VOICE for one that
   -- does not play. And its extension (6 * voices.ExtSize bytes), and whether it has any
   function M.voice_bytes(tg, out)
-    M.settle(tg)
     out = out or ffi.new("uint8_t[?]", VoiceSize)
     ffi.copy(out, voice_of(tg).bytes, VoiceSize)
     out[OpsOn] = 0
     return out
   end
   function M.voice_ext(tg, out)
-    M.settle(tg)
     out = out or ffi.new("uint8_t[?]", ExtVoiceSize)
     local v = voice_of(tg)
     ffi.copy(out, v.ext, ExtVoiceSize)
@@ -199,11 +197,10 @@ function D.api(M, host)
     local op, name = M.voice_field(path)
     if not op then return nil, tostring(path) .. " is not a voice parameter" end
     if not state(tg) then return nil, ("TG%s is not playing"):format(tostring(tg)) end
-    M.settle(tg, path)
     local v = voice_of(tg)
     local field = op > 0 and voices.OpField[path:sub(5)] or voices.VoiceField[path]
     dx7.set_raw(v, path, clamp(whole(value), 0, voices.field_max(field)))
-    dx7.send_one(tg, v, path)
+    dx7.send_one(tg, heard(tg, path), path)
     return true
   end
 
@@ -211,9 +208,8 @@ function D.api(M, host)
   function M.op_mask(tg, mask)
     if not state(tg) then return no_tg(tg) end
     mask = clamp(whole(mask), 0, voices.AllOps)
-    M.settle(tg)
     voice_of(tg).bytes[OpsOn] = mask
-    native.md_tg_op_mask(tg, mask)
+    native.md_tg_op_mask(tg, heard(tg).bytes[OpsOn])
     return true
   end
 
@@ -222,6 +218,7 @@ function D.api(M, host)
     ffi.copy(v.ext + (op - 1) * ExtSize, bytes, ExtSize)
     dx7.clamp(v)
     dx7.nearest(v, op)
+    v = heard(tg)
     dx7.send_ext(tg, v, op)
     dx7.send_nearest(tg, v, op)
   end
@@ -433,10 +430,9 @@ function D.api(M, host)
     trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, offset, value)
     if offset >= 0 and offset < OpsOn then
       if offset >= voices.NameOffset and (value < 32 or value > 126) then value = 32 end
-      M.settle(tg, M.voice_path(offset))        -- (a route's value there is no setting)
       local bytes = voice_of(tg).bytes
       bytes[offset] = math.min(value, voices.Max[offset])
-      native.md_tg_voice_write(tg, offset, bytes + offset, 1)
+      native.md_tg_voice_write(tg, offset, heard(tg, M.voice_path(offset)).bytes + offset, 1)
       hooks.run("voice.edited", tg, offset, bytes[offset])
     end
     changed()
@@ -451,7 +447,6 @@ function D.api(M, host)
   function M.voice_dump(tg, out)
     local s = M.tgs[tg]
     if not s then return end
-    M.settle(tg)
     ffi.copy(out + 6, voice_of(tg).bytes, OpsOn)
     out[0], out[1], out[2], out[3], out[4], out[5] = voices.voice_header(channels.sysex(s.channel))
     out[6 + OpsOn], out[7 + OpsOn] = checksum(out, 6, OpsOn), 0xF7
@@ -521,7 +516,6 @@ function D.api(M, host)
   -- An extension message (checked: M.ext_stride) given to a TG's voice
   function M.sysex_ext_load(tg, msg, stride)
     if not state(tg) then return end
-    M.settle(tg)
     ext_read(msg + 7, stride)
     trace.write("synth", "ext_load tg=%d", tg)
     for op = 1, 6 do set_ext(tg, voice_of(tg), op, ext_buf + (op - 1) * ExtSize) end
@@ -532,7 +526,6 @@ function D.api(M, host)
   function M.sysex_ext_param(tg, op, offset, value)
     if not state(tg) or op < 1 or op > 6 or offset < 0 or offset >= ExtSize then return end
     trace.write("synth", "ext_param tg=%d op=%d n=%d v=%d", tg, op, offset, value)
-    M.settle(tg)
     op_ext(tg, op)[offset] = band(value, 0x7F)
     set_ext(tg, voice_of(tg), op, op_buf)
     changed()
@@ -567,15 +560,14 @@ function D.api(M, host)
   end
 
   ---------------------------------------------------------------------------
-  -- The performance's settings that are the voice's (synth.Bindings)
+  -- The performance's settings that are the voice's (synthcore.lua: settings)
 
   local text_buf = ffi.new("uint8_t[?]", VoiceSize)
   local of_bank = {}            -- [tg]: a performance gives it its bank's voice (voice_data "")
-  local bindings = {
-    { "compressor.enabled", set = set_compressor,
-      get = function(_, s) return s["compressor.enabled"] ~= 0 end },
+  local settings = {
+    ["compressor.enabled"] = { set = set_compressor },
     -- its bytes as hex, "AB 01 ..." (the last not used: ops_on is the operators on)
-    { "voice_data",
+    voice_data = {
       set = function(tg, text)
         of_bank[tg] = text == "" or nil
         if text == "" or not state(tg) then return end
@@ -590,7 +582,7 @@ function D.api(M, host)
     -- the operators' extension (after voice_data: a voice load resets
     -- it), as patch.ops_from_ext has it: { [op] = { wave = , ... } }; none
     -- (empty): the voice's own (its bank's sidecar's, if any)
-    { "ops",
+    ops = {
       set = function(tg, ops)
         if not state(tg) or ops == nil or next(ops) == nil then return end
         local ext, err = require("patch").ops_to_ext(ops)
@@ -603,7 +595,7 @@ function D.api(M, host)
       get = function(tg) return state(tg) and require("patch").ops_from_ext((M.voice_ext(tg))) or {} end },
     -- (after voice_data and ops: a voice load turns them all on). A performance that has its
     -- bank's voice and says nothing of them: the voice's own (its bank's sidecar's, if any)
-    { "ops_on",
+    ops_on = {
       set = function(tg, mask)
         local own = of_bank[tg] and mask == voices.AllOps
         of_bank[tg] = nil
@@ -613,7 +605,7 @@ function D.api(M, host)
   }
 
   return {
-    bindings = bindings,
+    settings = settings,
     start = function(cfg)
       banks = voices.load(nil, cfg.midi.headerless_sysex_voices)  -- (at boot only)
       for _, line in ipairs(banks.log) do log.warn("%s", line) end

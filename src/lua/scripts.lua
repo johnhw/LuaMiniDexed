@@ -874,21 +874,10 @@ function make.bank(data, more)
   return require("json").encode(bank)
 end
 
-local making = nil              -- the GET whose text is being made: { co, what, device, cable }
-local MakeUs = 2000             -- how long a pass may take of it
+local making = nil              -- the work that makes GET's text
 
--- Goes on with it: the status of its answer when it is done, else nil
-local function make_on()
-  local m = making
-  if m.what == "performance" and require("performance").busy() then     -- (it is another by now)
-    making = nil
-    return St.busy
-  end
-  m.from = tonumber(native.md_clock_us())
-  local _, ok, text, why = coroutine.resume(m.co)
-  if coroutine.status(m.co) ~= "dead" then return nil end
-  making = nil
-  if not (ok and text) then return ok and why or St.bad_message end
+-- text made, and said how long it is
+local function announce(what, device, cable, text)
   outgoing = text
   local hash = fnv1a(ffi.cast("const uint8_t *", text), #text)
   if hash < 0 then hash = hash + 4294967296 end
@@ -896,34 +885,39 @@ local function make_on()
   i = put_number(send_buf, i, #text, 3)
   i = put_number(send_buf, i, hash, 5)
   send_buf[i] = 0xF7
-  require("midi").send(m.device, send_buf, i + 1, m.cable)
-  log("%s sent (%d bytes)", m.what, #text)
-  return St.ok
+  require("midi").send(device, send_buf, i + 1, cable)
+  log("%s sent (%d bytes)", what, #text)
 end
 
 local function get(device, cable, data, n)
   local what
   for name, k in pairs(M.Texts) do if k == data[5] then what = name end end
   if not what or n < 7 then return St.bad_message end
-  local m = { what = what, device = device, cable = cable }
-  local function step()
-    if tonumber(native.md_clock_us()) - m.from > MakeUs then coroutine.yield() end
-  end
-  -- (data is gone after the first pass: only a bank's number is in it, and is read at once)
-  m.co = coroutine.create(function() return fault.call("GET", make[what], data, n - 7, step) end)
-  making, outgoing = m, nil
-  local status = make_on()
-  if status then return status end
-  hooks.as(false, function()
-    sched.every(1, function()
-      if making ~= m then return false end      -- (another was asked for)
-      local done = make_on()
-      if not done then return end
-      if done ~= St.ok then answer(device, cable, Get, done) end
-      return false
+  if making then making:cancel() end
+  outgoing = nil
+  local later, status = false, St.ok            -- (later: the answer to this message has gone)
+  local performance = what == "performance" and require "performance"
+  local gone = false                            -- (another performance: the text would be of two)
+  making = select(2, hooks.as(false, sched.work, function(step)
+    -- (data is gone after the first pass: only a bank's number is in it, and is read at once)
+    return make[what](data, n - 7, function()
+      step()
+      gone = performance and performance.busy()
+      if gone then error("busy", 0) end
     end)
-  end)
-  return St.ok
+  end, function(ok, text, why)
+    making = nil
+    if ok and text then
+      announce(what, device, cable, text)
+      return
+    end
+    if not ok and not gone then fault.report("GET", text) end
+    status = gone and St.busy or ok and why or St.bad_message
+    if later then answer(device, cable, Get, status) end
+  end))
+  making:go()
+  later = true
+  return status
 end
 
 local function read(device, cable, data, n)
@@ -1036,6 +1030,7 @@ function M.reset()
     end
     held[slot] = nil
   end
+  if making then making:cancel() end
   outgoing, transfer, making = nil, nil, nil
   for i = #order, 1, -1 do M.unload(order[i]) end
   M.globals = {}

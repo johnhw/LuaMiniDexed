@@ -59,7 +59,8 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `sched.after(ms, fn, ...)` | Runs `fn(...)` once, later |
 | `sched.every(ms, fn, ...)` | Runs it every `ms` until it returns `false` |
 | `sched.at(us, fn, ...)`, `sched.now()` | At a time; the time in µs since Lua started (a full reset starts it again) |
-| `sched.cancel(task)` | Cancels one (or `task:cancel()`); `task.keep = true`: a System Reset leaves it |
+| `sched.work(fn, done)` | Long work in the background: `fn(step)` calls `step()` every so often, `done(ok, result)` comes at its end. `work:cancel()` drops it |
+| `sched.cancel(task)` | Cancels one (or `task:cancel()`) |
 | `tempo.every(beats, fn, ...)` | `fn(beat, ...)` on every multiple of `beats` (1/4: sixteenths) |
 | `tempo.at(beat, fn, ...)`, `tempo.after(beats, fn, ...)` | Once |
 | `tempo.beat()`, `tempo.bpm()`, `tempo.set_bpm(bpm)` | Where the beat is; the tempo (`set_bpm` gives the tempo set, held to the range) |
@@ -96,6 +97,7 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 | `require("layers")`: `fade(x, curve)`, `range(v, low, high, width, curve)` | The gains of a fade and of a range with soft edges |
 | `synth.voice_update(tg, voice, ext)` | Changes the voice's bytes that differ, the notes playing on |
 | `synth.voice_name(tg)`, `synth.tg_count()` | The voice's name; how many TGs |
+| `synth.sound(tg)`, `synth.set_sound(tg, x)` | What a TG plays, as a value (its synth, bank, voice and every edit), and played again, by it or another TG: for an undo, or a copy |
 | `synth.synths()`, `synth.synth(tg)`, `synth.play_synth(tg, name)` | The synths in this kernel (`{ { name = "pad", label = "Pad" }, ... }`); the one a TG plays, by name; another for it ([Other synths](configuring.md#other-synths)). The functions here for voices are then of the synth that the TG plays |
 | `synth.keep_voice(tg)` | The TG's voice into the first free place of the favourites: its bank and number |
 | `synth.library()` | The library of voices: `L.open()` reads it (in the background; `L.ready()`), `L.find(text)` gives voices, `L.name(id)`, `L.play(tg, id)` ([`library.lua`](../src/lua/library.lua) has the rest) |
@@ -144,12 +146,12 @@ and their arguments are listed in [Hook points](using_lua.md#hook-points).
 
 | Function | Does |
 |---|---|
-| `performance.select(n)`, `performance.bank_select(n)` | Loads a performance, a bank (in the background) |
+| `performance.select(n)`, `performance.select(n, nil, nil, bank)`, `performance.bank_select(bank)` | Loads a performance (`nil`: the first) of the bank listed, or of another; lists a bank, and loads nothing (in the background) |
 | `performance.save_as([default])`, `performance.save_new(name)`, `performance.delete(n)` | Saves, saves as new, deletes. These and the loads take a last argument `done(ok, why)`, called when it has ended |
 | `performance.current()`, `performance.wanted()`, `performance.name(n)` | Which one; the one asked for last; a name (`performance.name()`: the current one's) |
 | `performance.capture()`, `performance.apply_table(t [, where])` | The current performance as a table; apply one (`where`, from `performance.where()`: go back to its file too) |
 | `performance.peek(n, done)`, `performance.take(peek, { { tg = 2, to = 1 } } [, done])` | Looks into a performance without loading it: `done(peek)`; takes some of its TGs into TGs here |
-| `performance.script_settings(name, spec, apply)` | A script's settings, saved with the performance |
+| `performance.script_settings(name, rows, apply, changed)` | A script's settings, saved with the performance; `menu.settings(title, cfg)` is a menu made of them, `menu.setting_item(cfg, key)` one item |
 | `performance.export(path [, tg])` | Writes it, or one TG, as JSON for the patch editor |
 | `checkpoint.save(slot)`, `checkpoint.load(slot)` | Keeps and restores the whole configuration |
 | `checkpoint.take()`, `checkpoint.restore(cp)` | The same, as a table |

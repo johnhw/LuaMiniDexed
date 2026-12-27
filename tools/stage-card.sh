@@ -6,12 +6,9 @@
 # shares. CLONE is the build clone (its Circle, src/config, tools, examples).
 #
 # Usage: tools/stage-card.sh [-b BOARD] [-p PARTS] CLONE DEST
-#   -b BOARD  the card's minidexed.lua with board preset hwconfig/BOARD.lua's
-#             settings in place (its "path = value" lines, one setting
-#             each), and its lines after the last of them appended: the
-#             release's hardware is -b luaminidexed; and a new user's settings
-#             (below). Without, the defaults
-#             (src/config/minidexed.lua) as they are
+#   -b BOARD  the card's minidexed.lua with board = "BOARD" (hwconfig/BOARD.lua: the
+#             release's hardware is luaminidexed) and a new user's settings
+#             (below). Without, src/config/minidexed.lua as it is (the defaults)
 #   -p PARTS  only these (a comma list; default all of them):
 #     boot          Circle's boot files (built in CLONE if missing: the
 #                   firmware downloaded, the armstub built), the Pi 4's
@@ -101,21 +98,13 @@ fi
 if part settings; then
 	cp "$CLONE/src/config/performance.lua" "$DEST/"
 	if [ -n "$BOARD" ]; then
-		preset=$CLONE/hwconfig/$BOARD.lua
-		[ -f "$preset" ] || { echo "stage-card.sh: no board preset $preset" >&2; exit 1; }
-		sets=()
-		while IFS= read -r line; do
-			sets+=(--set "${line/ = /=}")
-		done < <(grep -E '^[a-z_][a-z0-9_.]* = ' "$preset")
+		[ -f "$CLONE/hwconfig/$BOARD.lua" ] || { echo "stage-card.sh: no board preset hwconfig/$BOARD.lua" >&2; exit 1; }
 		# and what a new user is best served by: the network (Wi-Fi waits
 		# for wpa_supplicant.conf to be filled in), the last 15 minutes
 		# always there to save, MIDI seen on the LCD
-		sets+=(--set network.enabled=true --set 'record.mode="loop"' --set record.seconds=900
-		       --set display.midi_activity=true)
-		[ ${#sets[@]} -gt 0 ] || { echo "stage-card.sh: no settings in $preset" >&2; exit 1; }
-		python3 "$CLONE/tools/ini2lua.py" config --defaults "${sets[@]}" -o "$DEST/minidexed.lua"
-		last=$(grep -nE '^[a-z_][a-z0-9_.]* = ' "$preset" | tail -1 | cut -d: -f1)
-		tail -n +$((last + 1)) "$preset" >> "$DEST/minidexed.lua"
+		python3 "$CLONE/tools/ini2lua.py" config --defaults --set "board=\"$BOARD\"" \
+			--set network.enabled=true --set 'record.mode="loop"' --set record.seconds=900 \
+			--set display.midi_activity=true -o "$DEST/minidexed.lua"
 	else
 		cp "$CLONE/src/config/minidexed.lua" "$DEST/"
 	fi

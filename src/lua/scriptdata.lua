@@ -2,8 +2,9 @@
 -- script's name): their settings (performance.script_settings), and what their
 -- performance.save handlers give.
 --
---   scriptdata.settings(name, spec, apply), .range(cfg, key)   performance.script_settings and
---                                setting_range (below)
+--   scriptdata.settings(name, rows, apply, changed), .range(cfg, key), .put(cfg, key, v)
+--                                performance.script_settings, setting_range, set_setting (below)
+--   scriptdata.rows(cfg), .row(cfg, key)   the rows, for a menu made of them
 --   scriptdata.set(data)         a performance's data, as its file has it (nil: none)
 --   scriptdata.get()             the same: what the scripts were given, or as saved since
 --   scriptdata.gather(p)         what a save of the performance p writes: a new table. What a
@@ -15,6 +16,7 @@
 local datafile = require "datafile"
 local fault = require "fault"
 local hooks = require "hooks"
+local kinds = require "kinds"
 local util = require "util"
 
 local M = {}
@@ -24,37 +26,72 @@ local data = {}
 function M.set(t) data = type(t) == "table" and t or {} end
 function M.get() return data end
 
--- A script's settings that go with the performance:
+-- A script's settings that go with the performance, a row each, like the settings file's (kinds.lua):
 --
 --   local cfg = performance.script_settings("spread", {
---     copies = { 0, 0, 63 }, width = { 80, 0, 127 },      -- { default, min, max }
---   }, apply)
+--     { "copies", "number", 0, min = 0, max = 63 },
+--     { "mode", "choice", "Off", choices = { "Off", "Up", "Down" } },
+--     { "hold", "bool", false },
+--     { "pattern", "data" },                  -- any table (nil: none)
+--   }, apply, changed)
 --
--- cfg.copies, cfg.width: their values, for the script (its menu, an action) to
+-- A row: { name, kind, default, min = , max = , choices = }, and for the menu its label (else
+-- the name), step and format(value). cfg.copies, cfg.mode: their values, for the script to
 -- read and set. When a performance is applied, each is what the performance
--- has for it (scripts.spread.width), held to its range, else its default; then
+-- has for it (scripts.spread.mode), held to its range, else its default; then
 -- apply(cfg), if given, is run (before the performance.applied hook), as after
 -- a System Reset. A save writes those that differ from their defaults, beside
 -- anything the script's own performance.save handler puts in extra.spread.
--- A default, min and max that are all whole: whole numbers only (rounded). A
--- default of true or false: a switch, { false }. As the script loads, cfg has
--- the current performance's values; apply is not run then.
--- It goes when the script is unloaded.
-local settings = {}             -- { name, spec, cfg, apply, owner } each
-local spec_of = setmetatable({}, { __mode = "k" })      -- [cfg] = its spec
+-- As the script loads, cfg has the current performance's values; apply is not run then.
+-- changed(cfg, name), if given, runs after one is set by a menu (menu.setting_item) or
+-- performance.set_setting(cfg, name, value). It goes when the script is unloaded.
+--
+-- { copies = { 0, 0, 63 }, hold = { false } } is read too, as scripts up to lua-1.6 have it: a default,
+-- min and max (whole: whole numbers only), or a switch. And in a performance a choice may be its place,
+-- a switch 0 or 1, as such scripts saved them.
+local settings = {}             -- { name, rows, cfg, apply, changed, owner } each
+local of = setmetatable({}, { __mode = "k" })   -- [cfg] = its entry in settings
 
--- A value of a setting (row: { default, min, max }) from v, or its default
-local function setting_value(row, v)
-  if type(v) ~= type(row[1]) or v ~= v then return row[1] end
-  if type(v) ~= "number" then return v end
-  v = util.clamp(v, row[2], row[3])
-  if row[1] % 1 == 0 and row[2] % 1 == 0 and row[3] % 1 == 0 then v = util.round(v) end
-  return v
+-- The rows of a spec: as they are, or made from { name = { default, min, max } }
+local function rows_of(spec)
+  if #spec > 0 or next(spec) == nil then return spec end
+  local rows = {}
+  for key, r in pairs(spec) do
+    assert(type(key) == "string" and type(r) == "table", "script_settings (name, { row, ... }, apply)")
+    local bool = type(r[1]) == "boolean"
+    assert(bool or type(r[1]) == "number" and type(r[2]) == "number" and type(r[3]) == "number",
+      ("script_settings: %s: { default, min, max } or { true or false }"):format(key))
+    rows[#rows + 1] = bool and { key, "bool", r[1] }
+      or { key, r[1] % 1 == 0 and r[2] % 1 == 0 and r[3] % 1 == 0 and "number" or "real", r[1], min = r[2], max = r[3] }
+  end
+  table.sort(rows, function(a, b) return a[1] < b[1] end)
+  return rows
+end
+
+-- v as a value of a row, or nil
+local function valid(row, v)
+  local kind = row[2]
+  if kind == "data" then return type(v) == "table" and util.copy(v) or nil end
+  if kind == "choice" then              -- (its name, in any case; or its place)
+    for _, c in ipairs(row.choices) do
+      if v == c or type(v) == "string" and tostring(c):lower() == v:lower() then return c end
+    end
+    return row.choices[v]
+  end
+  if type(v) == "number" and v == v and math.abs(v) < math.huge then
+    if kind == "number" then v = util.round(v) elseif kind == "bool" then return v ~= 0 end
+  end
+  if v == nil then return nil end
+  return (kinds.check[kind](v, row))
 end
 
 local function read_settings(s)
   local saved = type(data[s.name]) == "table" and data[s.name] or {}
-  for key, row in pairs(s.spec) do s.cfg[key] = setting_value(row, saved[key]) end
+  for _, row in ipairs(s.rows) do
+    local v = valid(row, saved[row[1]])
+    if v == nil then v = util.copy(row[3]) end
+    s.cfg[row[1]] = v
+  end
 end
 
 function M.apply()
@@ -68,28 +105,55 @@ function M.apply()
   end
 end
 
-function M.settings(name, spec, apply)
-  assert(type(name) == "string" and type(spec) == "table", "script_settings (name, { key = row }, apply)")
+function M.settings(name, spec, apply, changed)
+  assert(type(name) == "string" and type(spec) == "table", "script_settings (name, { row, ... }, apply, changed)")
   assert(apply == nil or type(apply) == "function", "script_settings: apply must be a function")
-  for key, row in pairs(spec) do
-    assert(type(key) == "string" and type(row) == "table" and (type(row[1]) == "boolean"
-      or (type(row[1]) == "number" and type(row[2]) == "number" and type(row[3]) == "number")),
-      ("script_settings: %s: { default, min, max } or { true or false }"):format(tostring(key)))
+  assert(changed == nil or type(changed) == "function", "script_settings: changed must be a function")
+  local rows = rows_of(spec)
+  for i, row in ipairs(rows) do
+    local kind = type(row) == "table" and type(row[1]) == "string" and row[2]
+    assert(kind == "data" or kinds.check[kind], ("script_settings: row %d: { name, kind, default, ... }"):format(i))
+    assert(kind ~= "choice" or type(row.choices) == "table", "script_settings: " .. row[1] .. ": no choices")
+    assert(kind == "data" or valid(row, row[3]) ~= nil, "script_settings: " .. row[1] .. ": its default is not valid")
   end
-  local s = { name = name, spec = spec, cfg = {}, apply = apply, owner = hooks.owner_now(), timed = false }
+  local s = { name = name, rows = rows, cfg = {}, apply = apply, changed = changed, owner = hooks.owner_now(), timed = false }
   for i = #settings, 1, -1 do           -- (set again: the new ones)
     if settings[i].name == name and settings[i].owner == s.owner then table.remove(settings, i) end
   end
   settings[#settings + 1] = s
-  spec_of[s.cfg] = spec
+  of[s.cfg] = s
   read_settings(s)
   return s.cfg
 end
 
+-- The rows of cfg (of M.settings), or nil and why
+function M.rows(cfg)
+  if not of[cfg] then return nil, "not a script's settings" end
+  return of[cfg].rows
+end
+
+function M.row(cfg, key)
+  for _, row in ipairs(M.rows(cfg) or {}) do
+    if row[1] == key then return row end
+  end
+  return nil, tostring(key) .. ": not a script's setting"
+end
+
 function M.range(cfg, key)
-  local row = spec_of[cfg] and spec_of[cfg][key]
-  if not row then return nil, tostring(key) .. ": not a script's setting" end
-  return row[2], row[3], row[1]
+  local row, why = M.row(cfg, key)
+  if not row then return nil, why end
+  return row.min, row.max, row[3]
+end
+
+-- cfg's setting key put to v: true, or nil and why
+function M.put(cfg, key, v)
+  local row, why = M.row(cfg, key)
+  if not row then return nil, why end
+  local value = valid(row, v)
+  if value == nil then return nil, ("%s: %s is not %s"):format(key, tostring(v), kinds.expect(row) or "a table") end
+  cfg[key] = value
+  if of[cfg].changed then of[cfg].changed(cfg, key) end
+  return true
 end
 
 hooks.on_release("scriptdata", function(owner)
@@ -129,9 +193,10 @@ function M.gather(p)
   for _, s in ipairs(settings) do       -- (over what else there is, not into the script's own table)
     local own, out = extra[s.name], {}
     for k, v in pairs(type(own) == "table" and own or {}) do out[k] = v end
-    for k, row in pairs(s.spec) do
-      out[k] = nil
-      if s.cfg[k] ~= row[1] then out[k] = s.cfg[k] end
+    for _, row in ipairs(s.rows) do
+      local v = s.cfg[row[1]]
+      out[row[1]] = nil
+      if not util.same(v, row[3]) then out[row[1]] = util.copy(v) end
     end
     if next(out) ~= nil then extra[s.name] = out
     elseif type(own) == "table" and next(own) ~= nil then extra[s.name] = nil end

@@ -4,6 +4,7 @@
 return function(check)
   local small = require "pinsafe.small"
   local steps = require "pinsafe.steps"
+  local walk = require "pinsafe.walk"
   local header = require "pinsafe.header"
   local f = assert(io.open(arg[1] .. "/docs/lcd_guide.md", "rb"))
   local guide = f:read("*a")
@@ -13,7 +14,9 @@ return function(check)
   local function each(t, fn)
     if type(t) == "string" then fn(t) elseif type(t) == "table" then for _, v in pairs(t) do each(v, fn) end end
   end
-  local all = { steps.Briefs, steps.Finished, steps.Changed, small.States, small.Words, small.Means, "Turns, no press", "No sound yet" }
+  local states = {}
+  for state, says in pairs(walk.States) do states[state] = says.small end
+  local all = { steps.Briefs, steps.Finished, steps.Changed, states, small.Words, small.Means, "Turns, no press", "No sound yet" }
   each(all, function(text)
     check(("%q fits"):format(text), #text <= small.Width, true)
     -- (the means and the two-line ends are said in the guide in either of their parts)
@@ -85,6 +88,6 @@ return function(check)
       end
     end
     each(steps.Briefs, function(text) seen({ n = 1, count = 9, small = "Volume knob", brief = text, optional = true }, {}, size[1], size[2]) end)
-    for state in pairs(small.States) do seen({ note = { state = state }, small = "Volume knob" }, {}, size[1], size[2]) end
+    for state in pairs(states) do seen({ note = { state = state }, small = "Volume knob" }, {}, size[1], size[2]) end
   end
 end

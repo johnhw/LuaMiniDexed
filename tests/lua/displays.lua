@@ -66,9 +66,10 @@ function M.run(log)
   config.set("display.type", "ssd1306")
   check("the display's own again", size(), "20x4")
   config.set("display.type", "st7789")
-  local ok, why = display.open(cfg)
-  check("st7789: no D/C pin set", tostring(ok) .. " " .. tostring(why),
-        "nil st7789: a pin, address or size is not set, or not valid")
+  check("st7789: no D/C pin set", cfg.display.type .. " " .. config.asked("display.type"), "none st7789")
+  config.set("st7789.data", 25)
+  check("st7789: with it", cfg.display.type .. " " .. size(), "st7789 15x2")
+  config.set("st7789.data", nil)
   config.set("display.type", "none")
   check("none, from the settings", (display.open(cfg)), true)
 

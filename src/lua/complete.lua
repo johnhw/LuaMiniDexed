@@ -26,6 +26,7 @@ local config = require "config"
 local console = require "console"
 local cores = require "cores"
 local hooks = require "hooks"
+local osc = require "osc"
 local perffile = require "perffile"
 local remote = require "remote"
 local send = require "send"
@@ -120,17 +121,19 @@ M.Lists = {
     return out, "."
   end,
   osc = function(word)
+    local get = word:lower():match("^/get/") and "/get" or ""
+    word = word:sub(#get + 1)
     local tg = word:lower():match("^/tg/?%d+/") or word:lower():match("^/tg/all/")
     if tg then
       local out = target_names("")
-      for i, name in ipairs(out) do out[i] = tg .. name:gsub("%.", "/") end
+      for i, name in ipairs(out) do out[i] = get .. tg .. name:gsub("%.", "/") end
       return out, "/"
     end
-    local out = tg_names("/tg%d/")
-    append(out, { "/midi/note", "/midi/note_off", "/midi/cc", "/midi/program", "/midi/bend",
-                  "/midi/aftertouch", "/midi/poly_aftertouch", "/midi/raw",
-                  "/tempo/bpm", "/tempo/start", "/tempo/stop", "/tempo/continue" })
-    for _, name in ipairs(target_names("", true)) do out[#out + 1] = "/param/" .. name:gsub("%.", "/") end
+    local out = tg_names(get .. "/tg%d/")
+    for _, name in ipairs(target_names("", true)) do out[#out + 1] = get .. "/param/" .. name:gsub("%.", "/") end
+    if get ~= "" then return out, "/" end
+    out[#out + 1] = "/get/"
+    append(out, osc.addresses())
     for _, name in ipairs(actions.list()) do out[#out + 1] = "/action/" .. name end
     return out, "/"
   end,

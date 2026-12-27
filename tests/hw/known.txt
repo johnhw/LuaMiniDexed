@@ -1,0 +1,16 @@
+# The in-kernel tests that do not match QEMU's on the Pi 4 at hand, and why. run-hw.sh says so, and fails for the others only.
+# "differs": its output, but it must still pass its own checks; "fails": its checks too;
+# "boot": it needs a boot of its own, so --one-boot leaves it out unless it is named.
+config differs a Pi 4's defaults are 32 TGs of 32 notes, and the card's own minidexed.lua is there (network, sound device, display, log)
+cpuguard differs a Pi 4's defaults are 32 TGs of 32 notes
+voices differs FTP cannot hide the files qemu/make-sd.sh hides, and writes the files in another order: of two banks with one number the first found wins
+perffile differs as voices; and FTP leaves out empty folders
+patch differs of two banks with one number the first found wins, and FTP writes them in another order
+menuview differs TG 1's voice, of another bank as patch's
+smoke differs a USB keyboard and a gamepad are plugged in
+queue differs a USB keyboard and a gamepad are plugged in
+gamepad fails a gamepad is plugged in
+hunt5-net fails the network is up: five checks
+hardware fails a USB keyboard and a gamepad are plugged in
+remote fails the supply is too weak (its warning is a problem that the test does not expect), and only on some runs
+record boot it takes all the memory that is left, and only a restart gives it back

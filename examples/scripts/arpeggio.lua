@@ -35,7 +35,7 @@ local pos = 0                   -- the step in the pattern
 local sounding = nil            -- { ch, note } playing now
 local task = nil                -- the step task
 
-local function on() return cfg.mode > 1 end
+local function on() return cfg.mode ~= "Off" end
 
 local function release()
   if sounding then
@@ -48,7 +48,7 @@ end
 local function pattern()
   local keys = {}
   for i, k in ipairs(held) do keys[i] = k end
-  local mode = Modes[cfg.mode]
+  local mode = cfg.mode
   if mode ~= "Played" then
     table.sort(keys, function(a, b) return a.note < b.note end)
   end
@@ -82,7 +82,7 @@ local function step(beat)
   if #held == 0 then return end
   local notes = pattern()
   local n
-  if Modes[cfg.mode] == "Random" then
+  if cfg.mode == "Random" then
     n = notes[math.random(#notes)]
   else
     n = notes[pos % #notes + 1]
@@ -119,7 +119,7 @@ end
 
 hooks.on("midi.note_on", function(ch, note, vel)
   if not on() then return end
-  if cfg.hold == 1 and not any_down() then held = {} end        -- a new chord
+  if cfg.hold and not any_down() then held = {} end        -- a new chord
   for _, k in ipairs(held) do
     if k.note == note then              -- (kept by Hold, played again)
       k.down, k.vel, k.ch, channel = true, vel, ch, ch
@@ -139,7 +139,7 @@ end)
 hooks.on("midi.note_off", function(ch, note)
   for i, k in ipairs(held) do
     if k.note == note and k.down then
-      if cfg.hold == 1 then k.down = false else table.remove(held, i) end
+      if cfg.hold then k.down = false else table.remove(held, i) end
       return true
     end
   end
@@ -154,41 +154,28 @@ hooks.on("midi.panic", function(ch)
   if sounding and (ch == nil or sounding[1] == ch) then sounding = nil end
 end)
 
--- Saved with the performance: each its default, lowest and highest
+-- The settings, saved with the performance; the menu is made of them
 cfg = performance.script_settings("arpeggio", {
-  mode = { 1, 1, #Modes }, steps = { 2, 1, 4 }, octaves = { 1, 1, 4 },
-  gate = { 50, 5, 100 }, hold = { 0, 0, 1 },
-}, function()
+  { "mode", "choice", "Off", choices = Modes },
+  { "steps", "number", 2, min = 1, max = 4 },
+  { "octaves", "number", 1, min = 1, max = 4 },
+  { "gate", "number", 50, min = 5, max = 100, format = function(v) return v .. "%" end },
+  { "hold", "bool", false },
+}, function()                   -- a performance is loaded
   held = {}
+  restart()
+end, function(_, key)           -- one is set in the menu
+  if key == "hold" then
+    if not cfg.hold then unhold() end
+    return
+  end
+  if key == "mode" and not on() then held = {} end
   restart()
 end)
 restart()                       -- (loaded while a performance that has it on plays)
 
-local function item(name, key, format)
-  local min, max = performance.setting_range(cfg, key)
-  return menu.value_item {
-    name = name, min = min, max = max, format = format,
-    get = function() return cfg[key] end,
-    set = function(v)
-      cfg[key] = v
-      if key == "mode" and not on() then held = {} end
-      if key == "hold" then
-        if v == 0 then unhold() end
-        return
-      end
-      restart()
-    end,
-  }
-end
-
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.submenu_item("Arpeggio", {
-    item("Mode", "mode", function(v) return Modes[v] end),
-    item("Steps", "steps"),
-    item("Octaves", "octaves"),
-    item("Gate", "gate", function(v) return v .. "%" end),
-    item("Hold", "hold", function(v) return v == 1 and "On" or "Off" end),
-  }))
+  table.insert(menus.main, menu.settings("Arpeggio", cfg))
 end)
 
 return { unload = release }

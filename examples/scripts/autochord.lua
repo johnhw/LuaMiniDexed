@@ -15,22 +15,15 @@
 local hooks = require "hooks"
 local menu = require "menu"
 local midi = require "midi"
+local performance = require "performance"
 
 -- The notes added above the root, in semitones
 local Chords = {
-  { "Off",    {} },
-  { "Major",  { 4, 7 } },
-  { "Minor",  { 3, 7 } },
-  { "7th",    { 4, 7, 10 } },
-  { "Maj7",   { 4, 7, 11 } },
-  { "Min7",   { 3, 7, 10 } },
-  { "Sus4",   { 5, 7 } },
-  { "Power",  { 7, 12 } },
-  { "Octave", { 12 } },
+  Off = {}, Major = { 4, 7 }, Minor = { 3, 7 }, ["7th"] = { 4, 7, 10 }, Maj7 = { 4, 7, 11 },
+  Min7 = { 3, 7, 10 }, Sus4 = { 5, 7 }, Power = { 7, 12 }, Octave = { 12 },
 }
 
-local chord = 1                 -- index into Chords
-local hold = false              -- Chord Hold
+local cfg                       -- the settings: below
 local down = {}                 -- [ch * 128 + key] = true: the keys down
 local plays = {}                -- [ch * 128 + key] = { the notes it plays, its own first }
 local kept = {}                 -- [ch * 128 + key] = true: let go, kept sounding by Hold
@@ -52,14 +45,21 @@ local function release_kept()
   for key in pairs(kept) do let_go(key) end
 end
 
+-- The settings, saved with the performance; the menu's items are made of them
+local function hold_off() if not cfg.hold then release_kept() end end
+cfg = performance.script_settings("autochord", {
+  { "chord", "choice", "Off", choices = { "Off", "Major", "Minor", "7th", "Maj7", "Min7", "Sus4", "Power", "Octave" } },
+  { "hold", "bool", false, label = "Chord Hold" },
+}, hold_off, hold_off)
+
 -- (after the scripts that move a note, which leave it in msg)
 hooks.on("midi.note_on", function(ch, note, vel, msg)
   local key, root = ch * 128 + note, msg.data[1]
-  if hold and next(down) == nil then release_kept() end -- the next chord
+  if cfg.hold and next(down) == nil then release_kept() end -- the next chord
   let_go(key)                           -- (the key played again)
   down[key] = true
   local notes = { root }
-  for _, step in ipairs(Chords[chord][2]) do
+  for _, step in ipairs(Chords[cfg.chord]) do
     local n = root + step
     if n <= 127 then
       midi.note_on(ch, n, vel)
@@ -74,7 +74,7 @@ hooks.on("midi.note_off", function(ch, note)
   local key = ch * 128 + note
   if not down[key] then return end      -- (not a key played since this loaded)
   down[key] = nil
-  if hold and chord > 1 then kept[key] = true else let_go(key) end
+  if cfg.hold and cfg.chord ~= "Off" then kept[key] = true else let_go(key) end
   return true                           -- (its own note is among them)
 end, { order = 10 })
 
@@ -87,39 +87,8 @@ hooks.on("midi.panic", function(ch)      -- the channel's notes ended (all: ch n
 end)
 
 hooks.on("menu.build", function(menus)
-  table.insert(menus.main, menu.value_item {
-    name = "Chord", min = 1, max = #Chords,
-    get = function() return chord end,
-    set = function(v) chord = v end,
-    format = function(v) return Chords[v][1] end,
-  })
-  table.insert(menus.main, menu.value_item {
-    name = "Chord Hold", min = 0, max = 1,
-    get = function() return hold and 1 or 0 end,
-    set = function(v)
-      hold = v == 1
-      if not hold then release_kept() end
-    end,
-    format = function(v) return v == 1 and "On" or "Off" end,
-  })
-end)
-
--- Saved with the performance: { chord = "Major", hold = true }
-hooks.on("performance.save", function(_, extra)
-  if chord > 1 or hold then
-    extra.autochord = { chord = chord > 1 and Chords[chord][1] or nil, hold = hold or nil }
-  end
-end)
-
-hooks.on("performance.load", function(_, data)
-  local saved = data.scripts and data.scripts.autochord
-  saved = type(saved) == "table" and saved or {}
-  chord = 1
-  if hold and saved.hold ~= true then release_kept() end
-  hold = saved.hold == true
-  for i, c in ipairs(Chords) do
-    if c[1] == saved.chord then chord = i end
-  end
+  table.insert(menus.main, menu.setting_item(cfg, "chord"))
+  table.insert(menus.main, menu.setting_item(cfg, "hold"))
 end)
 
 return {

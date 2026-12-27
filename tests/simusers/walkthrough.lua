@@ -197,16 +197,16 @@ local function trial(seed)
       if #a + #b + 1 > 16 or #c > (lcd and lcd.oled and 19 or 15) then W.errors[#W.errors + 1] = "too long: " .. W.small end end, welcome = function() end,
     dismiss = function() end, event = function() end } end
   P.display = function() return { rows = function() return lcd and lcd.oled and lcd.height == 64 and 4 or 2 end, welcome_lines = function() end, columns = function() return lcd and lcd.oled and 20 or 16 end, answers = function() return lcd ~= nil and not lcd.gone end } end
-  P.screen = function() return { size = function() if world.monitor then return 192, 60 end return 0, 0 end, cells = function(s) return s end } end
+  P.screen = function() return { size = function() if world.monitor then return 192, 60 end return 0, 0 end, area = function() return 4, 2, 184, 56 end, cells = function(s) return s end } end
   P.panels = function()
     local function open(o, t) o.is_open, W.page = true, t return true end
     return { label = function(t) assert(type(t) == "string") return { t } end,
              overlay = function() return { open = open, update = open, close = function(o) o.is_open = false end } end }
   end
-  P.net = function() return { WPAConfig = dir .. "/none", status = function() return false, false, false end, name = function() return "MiniDexed" end,
+  P.net = function() return { WPAConfig = dir .. "/none", state = function() return { name = "MiniDexed", seconds = 0 } end, name = function() return "MiniDexed" end,
                               clients = function() return world.telnet and 1 or 0 end, goodbye = function() end } end
   P.hardware = function() return { usb = function(k) if k == "midi" then return world.usb_midi, world.usb_midi and 1 or 0 end return k == "keyboard" and world.keyboard, 0 end,
-                                   dac = function() return true end } end
+                                   dac = function() return true end, board = function() end, monitor = function() return { asked = false } end } end
   local menukeys = { "the menus" }
   P.pckeyboard = function()
     local M = { focus = menukeys }
@@ -250,8 +250,8 @@ local function trial(seed)
   local pinguard = require "pinguard"
   pinguard.io = io
   if pinguard.boot(config.current) then config.load(config.File, platform) end
+  require("pinsafe.early").survey(config.current)
   local pinsafe = require "pinsafe"
-  pinsafe.survey(config.current)
   local sched, ui, hooks, fault = require "sched", require "ui", require "hooks", require "fault"
   local walk, pckeyboard = require "pinsafe.walk", require "pckeyboard"
   ui.start(config.current)

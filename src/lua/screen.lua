@@ -394,12 +394,6 @@ end
 ---------------------------------------------------------------------------
 -- Text
 
-local ToByte = {}               -- Unicode -> code page 437 (above 0x7F)
-for b = 255, 1, -1 do
-  local u = cp437.chars[b + 1]
-  if u >= 0x80 then ToByte[u] = b end
-end
-
 local Raw = {}
 function M.raw(bytes)
   return setmetatable({ tostring(bytes) }, Raw)
@@ -409,28 +403,8 @@ function M.cells(s)
   if getmetatable(s) == Raw then return s[1] end
   s = tostring(s)
   if not s:find("[^\32-\126]") then return s end
-  local out, i, n = {}, 1, #s
-  while i <= n do
-    local c = byte(s, i)
-    local u, len
-    if c < 0x80 then u, len = c, 1
-    elseif c >= 0xC2 and c < 0xE0 then u, len = c - 0xC0, 2
-    elseif c >= 0xE0 and c < 0xF0 then u, len = c - 0xE0, 3
-    elseif c >= 0xF0 and c < 0xF5 then u, len = c - 0xF0, 4
-    else len = 1 end
-    for k = 1, len - 1 do       -- (a sequence cut short: the bytes after it go on)
-      local d = byte(s, i + k)
-      if not d or d < 0x80 or d > 0xBF then u, len = nil, k; break end
-      u = u * 64 + d - 0x80
-    end
-    if u and len > 1 and u < 0x80 then out[#out + 1] = M.Missing   -- (overlong: as C++, SC11)
-    elseif u and (u < 0x20 or u == 0x7F) then out[#out + 1] = " "   -- (a tab, say)
-    elseif u and u < 0x80 then out[#out + 1] = char(u)
-    elseif u and ToByte[u] then out[#out + 1] = char(ToByte[u])
-    else out[#out + 1] = M.Missing end
-    i = i + len
-  end
-  return table.concat(out)
+  local cells = ffi.new("char[?]", #s)
+  return ffi.string(cells, native.md_cells(s, #s, cells, #s, byte(M.Missing)))
 end
 
 ---------------------------------------------------------------------------
@@ -508,8 +482,6 @@ end
 
 local Pane = {}
 Pane.__index = Pane
-
-local shown_specs, shown_n = ffi.new("md_pane_spec[1]"), 0    -- C++'s layout now
 
 -- A place given to C++ (unsigned: 2^32 would become 0): one far past every
 -- edge stays past it
@@ -598,7 +570,7 @@ end
 function Pane:clear(fg, bg)
   self.fg, self.bg = colour(fg, self.fg), colour(bg, self.bg)
   local a = self.fg + 256 * self.bg
-  -- (the panes are laid out again from these: after a splash, or what lay over them)
+  -- (the panes are laid out again from these, after what lay over them)
   if self.index > 0 then self.specs[self.index - 1].attr = a end
   local under = self.under
   if not under then native.md_pane_clear(self.index, a)
@@ -953,10 +925,12 @@ local by_name = {}
 --                                still: nothing is shown in their place
 --   screen.top_layout()          the entry on top, or nil (the setting's)
 --   screen.again()               the one on top shown again; as drop_layouts
---   screen.set_panes(list)       these panes on the screen: what a show does
+--   screen.set_panes(list, on)   these panes on the screen: what panels' show does. on:
+--                                { frames = fn(panes): their frames drawn on the background,
+--                                each time it is cleared, covered = fn(): another's are there }
 local layouts = {}
 local foot = {}                 -- the setting's: its panes, names and specs, kept in the same way
-local laid                      -- the one that M.panes is of: one of layouts, or foot (nil: panels')
+local laid = {}                 -- the one that M.panes is of: one of layouts, foot, or what set_panes was given
 
 local function is_asked(e)
   for _, other in ipairs(layouts) do if other == e then return true end end
@@ -998,13 +972,13 @@ end
 -- or C++'s reason why not
 local function lay(entry, panes, names, specs)
   local replaced = entry == laid and panes ~= M.panes   -- (its own, by others)
-  local kept = laid and not replaced and is_asked(laid) and contents(M.panes)
+  local kept = not replaced and is_asked(laid) and contents(M.panes)
   local r = native.md_screen_layout(specs, #panes)
   if r ~= 0 then return r end
   for i, p in ipairs(M.panes) do
     if kept then p.under = kept[i] else setmetatable(p, Gone) end
   end
-  laid, M.panes, by_name, shown_specs, shown_n = entry, panes, names, specs, #panes
+  laid, M.panes, by_name = entry, panes, names
   return 0
 end
 
@@ -1056,28 +1030,31 @@ local function check(i, p, specs)
                         spec = util.copy(p) }, Pane)    -- (redraw reads it: not the caller's)
 end
 
--- The background: cleared, the frames (joined, in order), the titles, the
--- hook
-function M.redraw()
-  local b = M.background
-  native.md_pane_clear(0, b.fg + 256 * b.bg)
-  for _, pane in ipairs(M.panes) do
+-- The frames of a list of panes (joined, in order), and their titles
+local function pane_frames(panes)
+  for _, pane in ipairs(panes) do
     local p = pane.spec
     if p.border and p.border ~= "none" then
       M.box(p.x, p.y, p.w, p.h, { style = p.border, fg = p.border_fg, bg = p.border_bg })
     end
   end
-  for _, pane in ipairs(M.panes) do
+  for _, pane in ipairs(panes) do
     local p = pane.spec
     if p.title then
       title(p.x, p.y, p.w, p.title, p.align, p.title_fg or M.TitleColour, p.border_bg)
     end
   end
+end
+
+-- The background: cleared, the frames, the hook. before: the layout there was, if it is another's now
+function M.redraw(before)
+  native.md_pane_clear(0, M.background.fg + 256 * M.background.bg)
+  fault.call("screen frames", laid.frames or pane_frames, M.panes)
+  if before and before.covered then fault.call("screen", before.covered) end
   hooks.run("screen.layout", M.panes)
 end
 
--- A list of panes on the screen (nil: the default), entry's (nil: panels'): true, or
--- nil and why
+-- A list of panes on the screen (nil: the default), entry's: true, or nil and why
 local function set_layout(list, entry)
   if list == nil then           -- one log pane, within the margins
     local x, y, w, h = M.area()
@@ -1101,6 +1078,7 @@ local function set_layout(list, entry)
     end
     panes[i] = pane
   end
+  local before = laid
   local r = lay(entry, panes, names, specs)
   if r ~= 0 then
     local n, why = r % 256, floor(r / 256)
@@ -1108,11 +1086,11 @@ local function set_layout(list, entry)
     return nil, ("pane %d%s: %s"):format(n, name and (" (" .. name .. ")") or "",
                                           Reasons[why] or ("refused (%d)"):format(why))
   end
-  if entry then entry.panes, entry.names, entry.specs = panes, names, specs end
-  M.redraw()
+  entry.panes, entry.names, entry.specs = panes, names, specs
+  M.redraw(before ~= entry and before or nil)
   return true
 end
-M.set_panes = set_layout
+function M.set_panes(list, on) return set_layout(list, on or {}) end
 
 function M.top_layout() return layouts[#layouts] end
 
@@ -1134,13 +1112,11 @@ function M.pane(name)
   return names[name] or by_name[name]
 end
 
--- The picture alone on the screen, centred, row rows down: C++'s panes
--- taken away (the pane objects stay), the background cleared
-local function show_alone(art, row)
+-- The picture alone on pane (the size of the screen), centred, row rows down
+local function alone(pane, art, row)
   local _, w = M.art(art)
-  native.md_screen_layout(nil, 0)
-  native.md_pane_clear(0, M.background.fg + 256 * M.background.bg)
-  M.blit(nil, max(0, floor((Columns - w) / 2)), row, art)
+  pane:clear(M.background.fg, M.background.bg)
+  M.blit(pane, max(0, floor((Columns - w) / 2)), row, art)
 end
 
 function M.splash(art, ms, row)
@@ -1157,31 +1133,13 @@ function M.splash(art, ms, row)
   if not ok then return nil, err end
   local cols, rows = M.size()
   if cols == 0 then return nil, "no screen" end
-  -- every cell kept (pane 0 reads them all), for the background and the
-  -- text panes after (log panes take their lines from the log again)
-  local snap, chars = {}, ffi.new("char[?]", cols)
-  for y = 0, rows - 1 do
-    local a = ffi.new("uint16_t[?]", cols)
-    native.md_pane_read(0, 0, y, chars, a, cols)
-    snap[y] = { ffi.string(chars, cols), a }
-  end
-  ok, err = pcall(show_alone, art, row)
-  if ok then native.md_screen_freeze(ms) end
-  native.md_screen_layout(shown_specs, shown_n)
-  for y = 0, rows - 1 do
-    native.md_pane_put(0, 0, y, snap[y][1], cols, snap[y][2], 0)
-  end
-  for _, p in ipairs(M.panes) do
-    if p.kind == "text" then
-      for r = 0, p.h - 1 do
-        local c = snap[p.y + r]
-        if c then
-          native.md_pane_put(p.index, 0, r, c[1]:sub(p.x + 1, p.x + p.w), p.w, c[2] + p.x, 0)
-        end
-      end
-    end
-  end
+  -- (made beside the screen: what is on it, and changes meanwhile, is not touched)
+  local n = cols * rows
+  local sheet = setmetatable({ w = cols, h = rows, fg = Fg, bg = Bg, index = 0,
+                               under = { chars = ffi.new("char[?]", n), attrs = ffi.new("uint16_t[?]", n) } }, Pane)
+  ok, err = pcall(alone, sheet, art, row)
   if not ok then return nil, err end
+  native.md_screen_freeze(ms, sheet.under.chars, sheet.under.attrs, n)
   return true
 end
 
@@ -1190,7 +1148,10 @@ function M.boot_splash()
   if s.splash == "" or M.size() == 0 then return end
   local art, err = M.picture(s.splash)
   local ok = art ~= nil
-  if ok then ok, err = pcall(show_alone, art, s.splash_row) end
+  if ok then
+    native.md_screen_layout(nil, 0)     -- (C++'s first layout: the setting's comes after)
+    ok, err = pcall(alone, M.background, art, s.splash_row)
+  end
   if not ok then
     fault.warn(config.File:match("[^/]*$"), ("screen.splash: %s"):format(tostring(err)))
     return
@@ -1220,8 +1181,9 @@ end
 
 -- entry's panes on the screen again, with what was in them, and put there since
 local function lay_again(entry)
+  local before = laid
   if lay(entry, entry.panes, entry.names, entry.specs) ~= 0 then return nil, "refused" end
-  M.redraw()
+  M.redraw(before ~= entry and before or nil)
   if laid == entry then put_back(entry.panes) end       -- (else a handler laid out another)
   return true
 end
@@ -1368,7 +1330,6 @@ function M.stats(reset)
   return s
 end
 
-hooks.point("screen.reset", "tell")
 hooks.watch("screen.layout", function() M.redraw() end)
 config.on_change({ "screen.fps", "screen.budget_us" }, rate)
 -- (a script's layout stays: the setting's comes back when the script goes)

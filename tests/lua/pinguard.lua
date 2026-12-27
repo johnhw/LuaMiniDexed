@@ -215,12 +215,12 @@ function M.run(log)
 
   -- pinsafe, whole: a made-up header with a display at another address
   fresh()
-  local pinsafe = require "pinsafe"
+  local early = require "pinsafe.early"
   local function clean() config.set("hd44780.i2c_address", nil) config.set("display.type", nil) end
   pinguard.io = pins {}
   config.pins_used = {}
   cfg = config.resolve { display = { type = "hd44780" }, hd44780 = { i2c_address = 0x27 } }
-  local ran, err = pcall(pinsafe.survey, cfg)
+  local ran, err = pcall(early.survey, cfg)
   check("pinsafe: the survey", ran or err, true)
 
   clean()

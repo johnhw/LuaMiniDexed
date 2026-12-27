@@ -140,6 +140,20 @@ function M.run(log)
     S.set(tg, "note_high", 127)
   end
   check(not S.note_gains[1], "width 0 again: nothing to ask")
+
+  -- the note filter: of notes that come in and of those scripts play
+  S.set(1, "note_filter.every", 2)
+  S.set(1, "note_filter.offset", 1)
+  for _, play in ipairs { function(n) S.note_on(1, n, 100) end, function(n) midi.input(nil, 0x9F, n, 100) end } do
+    play(60)
+    play(61)
+    wait_ms(15)
+    check(not voice(1, 60) and voice(1, 61) ~= nil, "the note filter")
+    for tg = 1, 2 do S.silence(tg) end
+    wait_ms(15)
+  end
+  S.set(1, "note_filter.every", 1)
+  check(not S.note_gains[1] and S.get(1, "note_filter.offset") == 0, "and off again")
   S.set(1, "velocity_high", 63)
   S.set(2, "velocity_low", 64)
   for tg = 1, 2 do
@@ -208,7 +222,7 @@ function M.run(log)
 
   -- the time a table takes (for the notes, not checked)
   local t0 = N.md_clock_us()
-  for i = 1, 100 do S.note_fade(1, 12 + i % 2, "equal_power") end
+  for i = 1, 100 do S.set(1, "note_fade.width", 12 + i % 2) end
   log(("a TG's fade set: %.0f us"):format((N.md_clock_us() - t0) / 100))
 
   for tg = 1, 2 do

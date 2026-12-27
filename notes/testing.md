@@ -17,14 +17,7 @@ the approach, the hardware tests, and what has and has not been tested.
 - **On this computer first.** `tests/run-all.sh --host` runs the in-kernel tests and most suites in the kernel built as a program
   ([`tests/hostkernel`](../tests/hostkernel/README.md)): a minute for all, so run all. `--san` after a change to C++. A new test is an in-kernel one
   ([`tests/lua/`](../tests/lua/README.md)): it then runs here, in QEMU and on a Pi.
-- **Before each commit, test what it touches:** the host tests, the QEMU tests and the
-  hardware tests that cover the change. Run the whole QEMU suite (`qemu/build.sh &&
-  qemu/make-sd.sh && tests/run-all.sh`, ends with `ALL PASSED`) and the whole hardware
-  suite only before a release, or for a change likely to have wide effects (a bug hunt's
-  fixes, a merge of a big branch): they take too long for every commit. The host tests
-  (listed in [`tests/README.md`](../tests/README.md)) run in a Linux build clone: [`tests/host/run.sh`](../tests/host/run.sh), which ends with
-  a summary and fails if any failed. A test it reports as skipped did not run (the Synth_Dexed
-  submodule is not checked out there).
+- **While you work, test what you touch,** by name: a host test, an in-kernel one. Then the tranches, below.
 - **Look before you run.** The static checks cost the kernel nothing and find what no test happens to run: [`tools/lint.sh`](../tools/lint.sh)
   for the C++ (all of it in under a minute, a file in seconds; `--fetch` first), the host tests `luasyntax` and `lualint` for the Lua. Both start from
   nothing found, so whatever they say is new. A false alarm goes into [`tools/lint-known.txt`](../tools/lint-known.txt) with its reason, not into a habit of
@@ -35,6 +28,28 @@ the approach, the hardware tests, and what has and has not been tested.
   `pgrep -f`, which finds itself; never run another QEMU, [`make-sd.sh`](../qemu/make-sd.sh) or build in a clone
   while its suite runs. Run the suite on an idle host: QEMU under load can trip the real-time
   Lua watchdog.
+
+## The tranches
+
+The user's rule (27 December 2026). [`tests/test.sh`](../tests/test.sh) runs them, in a Linux build clone; [`tests/tranches.txt`](../tests/tranches.txt) is the one list of what is in
+each, with its time (`tests/test.sh --list`). No test is in two.
+
+| | When | At most | What |
+|---|---|---|---|
+| `light` | after every commit | 5 minutes | the quick host tests, the kernel's own tests in the host kernel with the memory checked, the patch editor's |
+| `medium` | when asked for; when a run of commits that belong together is done; after a merge | 15 minutes | the longer host tests, the static checks; on the Pi 4 the new kernel, its speed and load, and the in-kernel tests |
+| `full` | for a tagged release, in its [checklist](releasing.md) | 2 hours | all the rest: the whole QEMU suite, every synth core, the fuzz, valgrind, every Pi's kernel, every in-kernel test on the Pi, each after a restart of its own |
+| `endurance` | for a tagged release, after full | 24 hours | the Pi 4 played for a night and loaded for hours, with files and hostile clients on the network; long fuzz runs here |
+
+- **In this order, always,** and each only when the one before has nothing left to mend: `test.sh full` begins with light and stops at the first tranche with a failure.
+  So a slow test never finds what a quick one would have.
+- **What has passed is not run again** while no file has changed (`--again` does). After a mend, all of light runs again.
+- **A new test** goes into light by itself, or, on the Pi, into full. One that takes over some 10 seconds of a processor goes into medium: name it there in `tranches.txt`.
+  A tranche that takes longer than its budget says so: move something.
+- **Where a test can run in several places** (an in-kernel test: here, in QEMU, on a Pi), light has it here.
+- **On the Pi, medium runs every in-kernel test in one boot** (`run-hw.sh --one-boot`: Lua starts again before each, in a second); full restarts the Pi before each (30 s), so that
+  C++ and the drivers are new too. One that fails in medium only: look at what ran before it.
+- What needs somebody there is in no tranche: the release's checklist has it.
 
 ## Hardware tests (a Pi 4)
 
@@ -49,7 +64,7 @@ on its card, and `MINIDEXED_IP`; for [`hwconsole.py`](../tools/hwconsole.py) by 
 | `tests/hw/midibridge.py SERIAL` | that adapter both ways, as MIDI over UDP on this computer, for [`tools/lua-sysex.py`](../tools/lua-sysex.py) and [`patch_editor/tests/live-pi.mjs`](../patch_editor/tests/live-pi.mjs) |
 | `tests/hw/run-hw.sh [NAME...]` | smoke, queue and the in-kernel tests, compared with QEMU's outputs (below); all of them take an hour |
 | `tests/hw/load.sh [TGS [NOTES]]` | the longest audio chunk with every note and effect on, against the time it plays for; each engine, wave, and a soak with FTP traffic. It needs `fast=true` in `cmdline.txt` |
-| [`tests/hw/synthbench.lua`](../tests/hw/synthbench.lua) | the engine alone: ns a note, and a hash of its output ([`performance.md`](performance.md)) |
+| [`tests/hw/synthbench.sh`](../tests/hw/synthbench.sh) | the engine alone: ns a note, and a hash of its output ([`performance.md`](performance.md)) |
 | [`tests/hw/chunkbench.lua`](../tests/hw/chunkbench.lua) | what any synth core costs: each factory voice, then every TG with all its notes (the script says how) |
 | [`tests/hw/notelag.lua`](../tests/hw/notelag.lua) | how long a note waits while voices, performances and soundfonts are loaded, and whether the audio came late: for any synth core (the script says how) |
 | [`tests/hw/record.sh`](../tests/hw/record.sh) | recording: saved, fetched and checked; an abort, loop mode, underruns |
@@ -66,7 +81,7 @@ on its card, and `MINIDEXED_IP`; for [`hwconsole.py`](../tools/hwconsole.py) by 
 - Never write `wpa_supplicant.conf`, `firmware/`, `cmdline.txt` or the network settings, never
   print the first, and keep Wi-Fi names and keys out of logs. `config.txt` only with the
   card's own backed up and put back.
-- A kernel goes on the card only after it has booted in QEMU, and by `deploy.py try`. QEMU has no
+- A kernel goes on the card only by `deploy.py try`, and after `test.sh light` has passed on its commit. QEMU has no
   Wi-Fi: a change to its driver is known to work only once `try` has passed.
 - Settings changed for a test start from the card's own file, which is put back after. So
   are files left by a test: one in `SD:/lua/tests/` overrides the built-in test.
@@ -87,23 +102,16 @@ performance go back after. On a card refreshed from `tools/make-hw-sd.sh -t`'s i
 differ all the same, and pass their own checks but where said. Each value they hash was compared
 with QEMU's (`HASH_TRACE=1`).
 
-| Because | Tests |
-|---|---|
-| a Pi 4's defaults are 32 TGs of 32 notes | `config`, `cpuguard` |
-| the card's own `minidexed.lua` (network, sound device, display, log) | `config` |
-| FTP cannot hide the files [`qemu/make-sd.sh`](../qemu/make-sd.sh) hides | `voices`, `perffile` |
-| FTP writes the files in another order, and of two banks with one number the first found wins | `patch`, `voices`, `perffile`; and by TG 1's voice `menuview` |
-| FTP leaves out empty folders | `perffile` |
-| the network is up: five checks fail | `hunt5-net` |
-| a USB keyboard and a gamepad are plugged in | `smoke`, `queue`; `gamepad` fails |
+[`known.txt`](../tests/hw/known.txt) is the list of the tests that do not match for all that, each with its reason; `run-hw.sh` fails for the others only. A line there hides a test's
+frozen output, not its checks: keep it short.
 
 - **"Did not reach 'quit'"** may still be a pass: the Pi restarts before TCP sends the last line
   again. Look at the test's log, then at the uptime on the next test's `> reboot` line: about
   96 s means a restart at once, as after `quit`; some 15 s less, the watchdog after a hang.
-- Don't run it in a clone where the QEMU suite runs: both write `qemu/out/test-NAME.log`.
+- In a clone where the QEMU suite runs, give it a folder of its own (`QOUT=$PWD/qemu/out/pi`, as `tranches.txt` does): both write `test-NAME.log`.
 - A card left from an older version fails many more: refresh it first.
 
-The last whole run was on 27 December 2026, after the fixes of the review and the hunt: only these.
+The last whole run was on 27 December 2026, after the fixes of the review and the hunt: only those in `known.txt`.
 
 ## What the Pi 4 has shown (December 2026)
 

@@ -208,7 +208,7 @@ return function(repo, out, files, cores)
 
   ---------------------------------------------------------------------------
   -- The boot (main.lua's steps that matter here), and the main loop
-  _G.MINIDEXED_START = 1
+  N.restarted = false
   local config = require "config"
   local platform = { Model = 4, AllToneGenerators = 16, MaxNotes = 64, MultiCore = true, SafeLevel = 0, ThruRoutes = 32,
                      MaxEncoders = 16, MaxRouteSteps = 8, MaxPanes = 16, BlockFrames = 64 }

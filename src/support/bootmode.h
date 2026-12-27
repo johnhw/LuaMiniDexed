@@ -60,7 +60,7 @@ class CBootMode
 public:
 	// (lua/bootmodes.lua's, by their place in it: core/fromlua.h has their names. C++ knows the first, the way back;
 	// what the others have is their capabilities, boot.has)
-	enum TMode { Normal, Unknown = BOOT_MODE_COUNT };
+	enum TMode : unsigned { Normal, Unknown = BOOT_MODE_COUNT };
 
 	static void Install (void);		// main(), first: the card locked, the page read
 

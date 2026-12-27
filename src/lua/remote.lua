@@ -191,7 +191,7 @@ local function tg_groups(add, core, own)
   end
   for _, row in ipairs(schema) do
     local name, kind = row[1], row[2]
-    if own ~= nil and own ~= (schema.mine[name] == true) then goto continue end
+    if own ~= nil and own ~= (schema.mine[name] == true) or name == "synth" and not cores.several then goto continue end
     local group, last = name:match("^(.-)%.([^.]+)$")
     group, last = group or "", last or name
     local need = Needs[name] or Needs[group]
@@ -224,8 +224,8 @@ local function effect_groups(add)
     local g = add { of = "effects", name = e.name, label = fx.label(e.name),
                     prefix = (e.name == "compressor" and "master." or "") .. e.name .. "." }
     for i, p in ipairs(e.params) do
-      g.rows[i] = { path = p.name, label = fx.label(p.name), default = fx.to_file(p, p.default),
-        kind = p.switch and "bool" or p.choices and "choice" or "real", choices = not p.switch and p.choices or nil }
+      g.rows[i] = { path = p.name, label = fx.label(p.name), default = p[3],
+        kind = p[2], choices = not p.switch and p.choices or nil }
       if not p.choices then
         local r = g.rows[i]
         r.min, r.max, r.unit, r.log = p.min, p.max, p.unit ~= "" and p.unit or nil, p.log or nil
@@ -378,8 +378,7 @@ end
 local function value(at, tg)
   local t = targets.at(at.t, tg)
   if not t then return nil end          -- (the TG plays another synth by now)
-  local n = modmatrix.setting(t, tg)
-  if n == nil then n = t.get(tg) end
+  local n = t.get(tg)
   return targets.value(t, tg, n), n
 end
 

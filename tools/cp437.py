@@ -3,8 +3,8 @@
 # cp437.py: code page 437, the PC's character set, which the HDMI screen
 # draws: each byte's Unicode character, and the line characters' arms. Used
 # by tools/psf2c.py (the font) and tools/ansi2lua.py. Run, it writes them
-# as tables, for screen.lua (each byte's character, and the arms) and for
-# the console's C++ (each byte's character: the log's UTF-8 into cells).
+# as tables, for screen.lua (the arms) and for the console's C++ (each
+# byte's character: UTF-8 into cells).
 #
 # Usage: tools/cp437.py src/lua/cp437.lua src/core/cp437.h
 
@@ -40,13 +40,7 @@ ARMS = {
 def write_lua(path):
     out = ["-- cp437.lua: code page 437 for the HDMI console (screen.lua, notes/hdmi.md).",
            "-- Made by tools/cp437.py; do not edit.",
-           "return {",
-           "  -- the Unicode character of each byte, 0x00 to 0xFF (0x00 blank;",
-           "  -- 0x01-0x1F and 0x7F the PC's symbols)",
-           "  chars = {"]
-    for i in range(0, 256, 8):
-        out.append("    " + " ".join("0x%04X," % c for c in CP437[i:i + 8]) + "  -- %02X" % i)
-    out.append("  },")
+           "return {"]
     out.append("  -- the line characters' arms: up, down, left, right (0 none, 1 single,")
     out.append("  -- 2 double)")
     out.append("  arms = {")

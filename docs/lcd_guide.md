@@ -86,6 +86,7 @@ Without such a knob:
 - `1x Yes 2x No` `Hold: Skip` With a button: press once, press twice quickly, or hold.
 - `C, C, C: Yes` `D: No E: Skip` With a MIDI keyboard: the same key three times, any C, D or E.
 - `Y=Yes N=No` `D=Skip` With a computer keyboard.
+- `A=Yes B=No` With a game controller.
 - `Look, and wait` Nothing works yet that could answer. Look, remember it, and it goes on by itself.
 
 The questions:

@@ -20,18 +20,21 @@
 -- defaults filled in (those that depend on the platform too), choices in
 -- lower case. A value of the wrong kind is logged and its default used; a
 -- number out of range is logged and kept to the range. nil is "none" (no
--- pin, no address). C++ reads its settings from this table by path
+-- pin, no address); a file writes false for that where a layer below has one. C++ reads its settings from this table by path
 -- (CONFIG_FIELDS in config.h; nil there: its own default, which is none).
 --
 -- board names a preset for the hardware, a file of settings like this one
 -- (M.BoardDir .. "/" .. NAME .. ".lua": SD:/boards, from hwconfig/ in the
 -- source) for what the board fixes: the sound device, the display, the
--- controls. Each setting this file gives replaces the board's.
+-- controls.
 --
 -- engine.preset names a TG preset (lua/tgpresets.lua: "TG16 96kHz",
 -- "default", "super-safe", ...): the TG count, sample rate, chunk size and
--- maybe polyphony, for each of them the file leaves out. It comes before
--- the board's (which seldom sets them).
+-- maybe polyphony.
+--
+-- So a value comes from a layer: the default, the board's file, the preset, this file, or
+-- what boot.mode holds. The last of them that gives a valid one counts, whatever it is
+-- (value_of, below).
 --
 -- If the file cannot be run (a syntax error, say), the last one that could
 -- is used (M.LastGood, kept by M.keep), so a typo does not cost the
@@ -86,24 +89,22 @@ local hooks = require "hooks"
 -- Fault is required where used: the host tools load this module.
 
 local M = {}
+for name, v in pairs(schema) do M[name] = v end         -- (schema, sections, HardwarePins, Displays, model_defaults, ...)
 
 M.File = "SD:/minidexed.lua"
 M.LastGood = "SD:/minidexed.last-good.lua"
 M.SafeOff = { "network.enabled", "screen.enabled" }     -- a safe boot's (level 2) off
 M.current = nil                 -- set when M.File is loaded
 
--- The sections and settings (lua/configschema.lua)
-M.sections, M.schema = schema.sections, schema.schema
+-- A setting's schema row, by path (nil: none)
+local by_path = {}
+for _, s in ipairs(M.schema) do by_path[s[1]] = s end
+function M.row(path) return by_path[path] end
 
 M.LogLevels = { off = 0, error = 1, warning = 2, notice = 3, debug = 4 }        -- (md_log_level_set)
 -- An encoder's resolution: the transitions of its two pins in a detent
 -- (CControlEncoder)
 M.EncoderResolutions = { full = 4, half = 2, quarter = 1 }
-M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
-M.HdmiRates = { 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: all that HDMI has
-M.Pi5DacRates = { 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: a Pi 5's I2S (Circle's gpioclock-rp1.cpp)
-M.HdmiChunkUnit = 384           -- samples (all channels): HDMI's chunk is a multiple (Circle's assert)
-M.HdmiChunks = 6                -- HDMI's default chunk, in those units
 M.I2CAddresses = { 0x03, 0x77 } -- the 7-bit addresses a device may have (i2c.lua too)
 
 -- The platform when none was given (tests on the host): a Pi 1's, and C++'s
@@ -114,7 +115,7 @@ local Pi1 = { Model = 1, AllToneGenerators = 1, MaxNotes = 64, MultiCore = false
 
 -- The platform the checks go by: the one resolved last
 local platform_now = Pi1
-local function limit(name) return platform_now[name] or Pi1[name] end
+local function limit(name) return platform_now[name] end
 
 ---------------------------------------------------------------------------
 -- Checking values
@@ -122,11 +123,6 @@ local function limit(name) return platform_now[name] or Pi1[name] end
 local log = util.logger("config")
 local copy, same, lookup, set = util.copy, util.same, util.lookup, util.put
 local whole = kinds.whole
-
-local function hdmi_rate(rate)
-  for _, r in ipairs(M.HdmiRates) do if r == rate then return true end end
-  return false
-end
 
 local function ip(v)
   local parts
@@ -269,44 +265,12 @@ end
 local function button(b, midi) return by_fields(M.ButtonFields, b, midi) end
 local function encoder(e) return by_fields(M.EncoderFields, e) end
 
--- The GPIO pins the hardware the settings use takes: [kind] = pins
-M.HardwarePins = {
-  serial_midi = { 14, 15 },
-  i2s = { 18, 19, 20, 21 },     -- the I2S DAC
-  i2s_quad = { 23, 25, 27 },    -- sound.quad_dac_8chan: its data lines 2 to 4 (Circle's i2ssoundbasedevice-rp1.cpp)
-  i2c = { 2, 3 },                       -- the DAC's control, and I2C displays
-  spi0 = { 7, 8, 10, 11 },      -- (not 9, MISO: spi_miso)
-  spi3 = { 0, 2, 3, 24 },       -- a Pi 4's others (Circle's spimaster.cpp)
-  spi4 = { 4, 6, 7, 25 },
-  spi5 = { 12, 14, 15, 26 },
-  spi6 = { 18, 20, 21, 27 },
-  -- the buses' inputs. They give way: the ST7789 is only written, and a board may have
-  -- something else there (Pirate Audio's takes it for D/C, a knob works there too)
-  spi_miso = { [0] = 9, [3] = 1, [4] = 5, [5] = 13, [6] = 19 },
-}
-
--- The pins each display takes, as the settings have it: [type] =
--- function(settings) -> { { what, pins }, ... } (a display not here takes
--- none)
-M.DisplayPins = {
-  ssd1306 = function() return { { "I2C", M.HardwarePins.i2c } } end,
-  hd44780 = function(c)
-    local h = c.hd44780
-    if h.i2c_address then return { { "I2C", M.HardwarePins.i2c } } end
-    return { { "the HD44780", { h.pin_enable, h.pin_register_select, h.pin_read_write,
-               h.pin_data4, h.pin_data5, h.pin_data6, h.pin_data7 } } }
-  end,
-  st7789 = function(c)
-    return { { "the ST7789", { c.st7789.data, c.st7789.reset, c.st7789.backlight } } }
-  end,
-}
-
 -- Settings that others can take the place of: the controls, the reset button
--- and the LEDs give way to what has their pins, the display's size to what
--- the display can show (nil: its own). As asked for, for each resolved
+-- and the LEDs give way to what has their pins, the display to a pin it lacks, its size to what
+-- it can show (nil: its own). As asked for, for each resolved
 -- settings table ([settings] = { [path] = value }), so that they come back
 -- when what took their place goes.
-local Yielding = { "display.columns", "display.rows", "reset_button.pin", "midi_led.pin", "fault_led.pin",
+local Yielding = { "display.type", "display.columns", "display.rows", "reset_button.pin", "midi_led.pin", "fault_led.pin",
                    "controls.encoders", "controls.buttons" }
 local yielding = {}
 for _, path in ipairs(Yielding) do yielding[path] = true end
@@ -336,103 +300,79 @@ function M.place(setting, i) return places[setting] and places[setting][i] end
 -- device, the SPI bus, the gadget pin), if c has the next boot's
 local function controls_pins(c, warnings, fixed_by)
   fixed_by = fixed_by or c
-  local used = {}
-  local function take(pin, what)
-    used[pin] = used[pin] or what
-  end
+  local used, hw = {}, M.HardwarePins           -- used: [pin] = whose
+  local function say(text, ...) warnings[#warnings + 1] = text:format(...) end
 
-  local function fixed(what, pins)
-    local seen = {}
-    for _, pin in pairs(pins) do
+  -- The hardware, the first to come first
+  local i2s, bus = fixed_by.sound.device == "i2s", fixed_by.spi.bus     -- (bus: a display's or a script's: spi.lua)
+  local spi = bus and hw["spi" .. bus]
+  local hardware = {
+    { "serial MIDI", hw.serial_midi }, { "the I2S DAC", i2s and hw.i2s },
+    { "the I2S DAC", i2s and c.sound.quad_dac_8chan and hw.i2s_quad }, { "I2C", i2s and hw.i2c },
+    { "SPI " .. tostring(bus), spi },
+  }
+  for _, p in ipairs(M.display_pins(c)) do hardware[#hardware + 1] = p end
+  hardware[#hardware + 1] = { "usb.gadget_pin", { fixed_by.usb.gadget_pin } }
+  for _, h in ipairs(hardware) do
+    local whose, seen = h[1], {}
+    for _, pin in ipairs(h[2] or {}) do
       if seen[pin] then
-        warnings[#warnings + 1] = ("%s: pin %d is given twice"):format(what, pin)
-      elseif used[pin] and used[pin] ~= what then
-        warnings[#warnings + 1] = ("%s: pin %d is also used by %s")
-          :format(what, pin, used[pin])
+        say("%s: pin %d is given twice", whose, pin)
+      elseif used[pin] and used[pin] ~= whose then
+        say("%s: pin %d is also used by %s", whose, pin, used[pin])
       end
-      seen[pin] = true
-      take(pin, what)
-    end
-  end
-  local hw = M.HardwarePins
-  fixed("serial MIDI", hw.serial_midi)
-  if fixed_by.sound.device == "i2s" then
-    fixed("the I2S DAC", hw.i2s)
-    if c.sound.quad_dac_8chan then fixed("the I2S DAC", hw.i2s_quad) end
-    fixed("I2C", hw.i2c)
-  end
-  local bus = fixed_by.spi.bus          -- (a display's or a script's: spi.lua)
-  if bus and hw["spi" .. bus] then fixed("SPI " .. bus, hw["spi" .. bus]) end
-  local display_pins = M.DisplayPins[c.display.type]
-  for _, p in ipairs(display_pins and display_pins(c) or {}) do fixed(p[1], p[2]) end
-  local gadget = fixed_by.usb.gadget_pin
-  if gadget then fixed("usb.gadget_pin", { gadget }) end
-  -- (I2C's pins are taken with any I2S DAC, though many have no I2C: a
-  -- reset button there, as a Pi's usual one on pin 3, is only warned of)
-  for _, setting in ipairs { "reset_button", "midi_led" } do
-    local pin = c[setting].pin
-    if pin and used[pin] and used[pin] ~= "I2C" then
-      warnings[#warnings + 1] = ("%s.pin: pin %d is used by %s (left out)")
-        :format(setting, pin, used[pin])
-      c[setting].pin = nil
-    elseif pin then
-      if used[pin] then
-        warnings[#warnings + 1] = ("%s.pin: pin %d is also used by %s")
-          :format(setting, pin, used[pin])
-      end
-      take(pin, setting .. ".pin")
-    end
-  end
-  -- (one that is shorted: not driven, pinguard.lua's word on it given already)
-  for _, setting in ipairs { "midi_led", "fault_led" } do
-    if M.pin_off(c[setting].pin or 0) then c[setting].pin = nil end
-  end
-  local led = c.fault_led
-  if led.pin then
-    if used[led.pin] then
-      warnings[#warnings + 1] = ("fault_led.pin: pin %d is used by %s (no fault LED)")
-        :format(led.pin, used[led.pin])
-      led.pin = nil
-    else
-      take(led.pin, "fault_led.pin")
+      seen[pin], used[pin] = true, used[pin] or whose
     end
   end
 
-  local function keep(list, setting, fields)    -- (their pins: M.ButtonFields, ...)
+  -- Whether setting name can have the pin. shares: whose pins it may have too, with a warning
+  local function free(name, pin, shares, else_what)
+    local by = used[pin]
+    if by and by ~= shares then
+      say("%s: pin %d is used by %s (%s)", name, pin, by, else_what or "left out")
+      return false
+    end
+    if by then say("%s: pin %d is also used by %s", name, pin, by) end
+    return true
+  end
+
+  -- (I2C's pins are taken with any I2S DAC, though many have no I2C: a reset button there, as a Pi's
+  -- usual one on pin 3, is only warned of. An LED on a pin that is shorted is not driven,
+  -- pinguard.lua's word on it given already; the button is an input)
+  for _, g in ipairs { { "reset_button", shares = "I2C", input = true }, { "midi_led", shares = "I2C" },
+                       { "fault_led", else_what = "no fault LED" } } do
+    local setting, name = c[g[1]], g[1] .. ".pin"
+    local pin = setting.pin
+    if pin and (not g.input and M.pin_off(pin) or not free(name, pin, g.shares, g.else_what)) then
+      setting.pin = nil
+    elseif pin then
+      used[pin] = used[pin] or name
+    end
+  end
+
+  for _, list in ipairs { { "encoders", M.EncoderFields }, { "buttons", M.ButtonFields } } do
+    local setting, kept = "controls." .. list[1], {}
     places[setting] = {}
-    if not list then return nil end
-    local kept = {}
-    for i, item in ipairs(list) do
-      local free = true
-      for _, f in ipairs(fields) do
+    for i, item in ipairs(c.controls[list[1]] or {}) do
+      local pins, ok = {}, true
+      for _, f in ipairs(list[2]) do
         local pin = f[2] == "pin" and item[f[1]]
-        if pin and used[pin] then
-          warnings[#warnings + 1] = ("%s[%d].%s: pin %d is used by %s (left out)")
-            :format(setting, i, f[1], pin, used[pin])
-          free = false
-          break
-        elseif pin and M.pin_off(pin) then      -- (its word on it was given)
-          free = false
-          break
+        if pin and ok then
+          pins[pin] = ("%s[%d].%s"):format(setting, i, f[1])
+          ok = free(pins[pin], pin) and not M.pin_off(pin)      -- (its word on that was given)
         end
       end
-      if free then
-        for _, f in ipairs(fields) do
-          local pin = f[2] == "pin" and item[f[1]]
-          if pin then take(pin, ("%s[%d].%s"):format(setting, i, f[1])) end
-        end
+      if ok then
+        for pin, name in pairs(pins) do used[pin] = name end
         kept[#kept + 1] = item
         places[setting][i] = #kept
       end
     end
-    return kept
+    if c.controls[list[1]] then c.controls[list[1]] = kept end
   end
-  local controls = c.controls
-  controls.encoders = keep(controls.encoders, "controls.encoders", M.EncoderFields)
-  controls.buttons = keep(controls.buttons, "controls.buttons", M.ButtonFields)
   -- (if nothing else has it. Beside an ST7789, which needs it not, a script may have it)
-  local miso = bus and hw["spi" .. bus] and c.display.type ~= "st7789" and hw.spi_miso[bus]
-  if miso then take(miso, "SPI " .. bus .. "'s input") end
+  local miso = spi and c.display.type ~= "st7789" and hw.spi_miso[bus]
+  if miso then used[miso] = used[miso] or "SPI " .. bus .. "'s input" end
   M.pins_used = used            -- (gpio.lua refuses them: E11)
 end
 M.pins_used = {}                -- pin -> what takes it, as the settings have it
@@ -443,15 +383,16 @@ local left_out = {}             -- pin -> why it is not used until then (M.leave
 -- Why nothing in the settings may have this pin until the next start, or nil
 function M.pin_off(pin) return M.pins_bad[pin] or left_out[pin] end
 
--- Each kind: function(value, row) -> resolved value (and true if it was
--- kept to the range), or nil if it is not one
-local check = setmetatable({
-  pin = function (v) if is_pin(v) then return v end end,
-  i2c = function (v)
+-- The settings' own kinds: { function(value, row) -> resolved value (and true if it was kept to the
+-- range, or what was left out of it), or nil if it is not one; what the values may be, for a
+-- warning }. The others are in kinds.lua
+local Kinds = {
+  pin = { function (v) if is_pin(v) then return v end end, ("a GPIO pin of the header, 1-%d"):format(M.MostPin) },
+  i2c = { function (v)
     if whole(v) and v >= M.I2CAddresses[1] and v <= M.I2CAddresses[2] then return v end
-  end,
-  ip = ip,
-  thru = function (v)
+  end, ("an I2C address, 0x%02X-0x%02X"):format(M.I2CAddresses[1], M.I2CAddresses[2]) },
+  ip = { ip, "an IP address (\"a.b.c.d\")" },
+  thru = { function (v)
     if type(v) ~= "table" or #v > limit("ThruRoutes") or next(v) ~= nil and #v == 0 then
       return nil
     end
@@ -464,8 +405,8 @@ local check = setmetatable({
       out[i] = { from = r.from, to = r.to }
     end
     return out
-  end,
-  nrpn_map = function (v)       -- lua/nrpn.lua checks the names
+  end, function() return ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")) end },
+  nrpn_map = { function (v)       -- lua/nrpn.lua checks the names
     return map_of(v, function(key, name)
       local high, low = tostring(key):match("^(%d+):(%d+)$")
       local n = high and tonumber(high) <= 127 and tonumber(low) <= 127 and tonumber(high) * 128 + tonumber(low)
@@ -474,15 +415,15 @@ local check = setmetatable({
         return name
       end
     end)
-  end,
-  cc_map = function (v)         -- lua/midi.lua checks the names
+  end, "{ [\"MSB:LSB\"] = \"setting\" or \"tgN.setting\", ... } (0:0 to 127:126)" },
+  cc_map = { function (v)         -- lua/midi.lua checks the names
     return map_of(v, function(cc, t)
       if not (whole(cc) and cc >= 0 and cc <= 119) then return nil end
       if type(t) == "string" and t ~= "" then return t end
       if cc >= 1 and button(t, true) then return copy(t) end    -- (CC 0: no button)
     end)
-  end,
-  route = function (v)          -- fx.route checks the names
+  end, "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)" },
+  route = { function (v)          -- fx.route checks the names
     if type(v) ~= "table" or #v > limit("MaxRouteSteps") then return nil end
     local out = {}
     for i, step in ipairs(v) do
@@ -495,35 +436,54 @@ local check = setmetatable({
       out[i] = { effect = effect, from = from, to = to }
     end
     return out
-  end,
-  panes = function (v)          -- screen.layout checks each pane
+  end, function()
+    return ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(limit("MaxRouteSteps"))
+  end },
+  panes = { function (v)          -- screen.layout checks each pane
     if type(v) ~= "table" or #v > limit("MaxPanes") or not util.is_list(v) then return nil end
     for _, p in ipairs(v) do
       if type(p) ~= "table" then return nil end
     end
     return v
-  end,
-  buttons = function (v) return list_of(v, button) end,
-  encoders = function (v)
+  end, function()
+    return ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }"):format(limit("MaxPanes"))
+  end },
+  buttons = { function (v) return list_of(v, button) end, "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)" },
+  encoders = { function (v)
     if type(v) ~= "table" or #v > limit("MaxEncoders") then return nil end
     return list_of(v, encoder)
-  end,
-  pad_bindings = function (v)   -- gamepad.lua checks the actions as they run
+  end, function()
+    return ("a list (%d at most) of "):format(limit("MaxEncoders")) .. describe_fields(M.EncoderFields)
+  end },
+  pad_bindings = { function (v)   -- gamepad.lua checks the actions as they run
     return map_of(v, function(k, t)
       if type(k) ~= "string" or not (k:match("^[%w_]+$") or k:match("^[%w_]+%+[%w_]+$")) then return nil end
       if t == false or type(t) == "string" and t ~= "" then return t end
       if type(t) == "table" and #t > 0 then return copy(t) end
     end)
-  end,
-  modules = function (v)
+  end, "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }" },
+  modules = { function (v)
     if type(v) ~= "table" then return nil end
     for k, t in pairs(v) do
       if type(k) ~= "string" or type(t) ~= "table" then return nil end
     end
     return v
-  end,
-}, { __index = kinds.check })
-check.core_params = check.modules       -- (what is in it: corespec.configure)
+  end, "{ module = { Name = value, ... }, ... }" },
+}
+Kinds.core_params = { Kinds.modules[1],          -- (what is in it: corespec.configure)
+  "{ parameter = { label = , init = , min = , max = , step = , hide = }, ... }" }
+
+local function check(s, v)
+  local kind = Kinds[s[2]]
+  return (kind and kind[1] or kinds.check[s[2]])(v, s)
+end
+
+-- What a row's values may be, for a warning
+local function expect(s)
+  local kind = Kinds[s[2]]
+  if not kind then return kinds.expect(s) end
+  return type(kind[2]) == "function" and kind[2]() or kind[2]
+end
 
 -- A value for a message (a table's address would change every run)
 local function describe(v)
@@ -532,26 +492,12 @@ local function describe(v)
   return tostring(v)
 end
 
--- What a row's values may be, for a warning
-local function expect(s)
-  local kind = s[2]
-  return kinds.expect(s) or ({
-    pin = ("a GPIO pin of the header, 1-%d"):format(M.MostPin),
-    i2c = ("an I2C address, 0x%02X-0x%02X"):format(M.I2CAddresses[1], M.I2CAddresses[2]),
-    ip = "an IP address (\"a.b.c.d\")",
-    thru = ("a list (%d at most) of { from = , to = }"):format(limit("ThruRoutes")),
-    cc_map = "{ [CC] = \"setting\", \"tgN.setting\", \"action:NAME\" or { click = \"action\", ... }, ... } (CC 0-119)",
-    nrpn_map = "{ [\"MSB:LSB\"] = \"setting\" or \"tgN.setting\", ... } (0:0 to 127:126)",
-    route = ("a list (%d at most) of { effect = , from = , to = } (or { effect, from, to })"):format(limit("MaxRouteSteps")),
-    panes = ("a list (%d at most) of panes, { name = , kind = , x = , y = , w = , h = , ... }")
-            :format(limit("MaxPanes")),
-    buttons = "a list of " .. describe_fields(M.ButtonFields) .. " (a trigger at least)",
-    encoders = ("a list (%d at most) of "):format(limit("MaxEncoders"))
-               .. describe_fields(M.EncoderFields),
-    pad_bindings = "{ button = \"action\", \"note:N\", \"cc:N\" or false, [\"held+button\"] = ... }",
-    modules = "{ module = { Name = value, ... }, ... }",
-    core_params = "{ parameter = { label = , init = , min = , max = , step = , hide = }, ... }",
-  })[kind]
+-- A choice's place in its row's choices, from 0 (C++'s number for it)
+local function place_of(c, path)
+  local value = lookup(c, path)
+  for i, name in ipairs(M.row(path).choices) do
+    if name == value then return i - 1 end
+  end
 end
 
 ---------------------------------------------------------------------------
@@ -649,46 +595,23 @@ local function run(path, platform, text)
   local pf = {}
   for k, v in pairs(platform or {}) do pf[k] = v end
   local env, unset, warnings = new_env(), {}, {}
-  local replaced = {}
+  local replaced, own = {}, {}
+  for _, s in ipairs(M.schema) do own[s[1]] = type(s[3]) == "table" and lookup(env, s[1]) or nil end
   local root, err = datafile.run(text, path, env, {
     replaced = function(name, old) replaced[#replaced + 1] = { name, old } end,
     lib = { platform = pf },
     unset = function(name) unset[tostring(name)] = true end,
   })
-  if root then lost(root, env, replaced, unset, warnings) end
+  if root then
+    lost(root, env, replaced, unset, warnings)
+    for path, t in pairs(own) do        -- (a default's table that the file left alone: not given)
+      if lookup(root, path) == t and same(t, M.default(path)) then set(root, path, nil) end
+    end
+  end
   return root, err, text, warnings
 end
 
--- Each display's size in characters when display.columns or .rows is nil:
--- [type] = function(settings) -> { columns, rows }
-M.DisplaySizes = {
-  none = function () return { 16, 2 } end,
-  hd44780 = function () return { 16, 2 } end,
-  ssd1306 = function (c)                -- (a 6x8 font, double height)
-    return { math.min(20, math.floor(c.ssd1306.width / 6)), math.floor(c.ssd1306.height / 16) }
-  end,
-  st7789 = function (c)         -- (an 8x16 font, doubled unless small_font)
-    local s = c.st7789
-    local width = (s.rotation == 90 or s.rotation == 270) and s.height or s.width
-    return { math.min(40, math.floor(width / (s.small_font and 8 or 16))), 2 }
-  end,
-}
-
--- The most columns and rows a display can have, by display.type (one not
--- here: the settings' ranges)
-M.DisplayMost = {
-  hd44780 = function() return { 40, 4 } end,
-  ssd1306 = function(c) return { 20, math.floor(c.ssd1306.height / 16) } end,
-  st7789 = function(c)          -- (its size's columns: M.DisplaySizes)
-    local s = c.st7789
-    local height = (s.rotation == 90 or s.rotation == 270) and s.width or s.height
-    return { M.DisplaySizes.st7789(c)[1], math.max(math.floor(height / (s.small_font and 16 or 32)), 1) }
-  end,
-}
-
 M.BoardDir = "SD:/boards"
-M.CardBoard = "luaminidexed"    -- the board whose settings tools/stage-card.sh writes into the release's file
-
 -- The settings of board preset name (a settings file), or nil
 local function board_settings(name, platform, warnings)
   if type(name) ~= "string" then return nil end -- (the row's check warns)
@@ -713,246 +636,9 @@ local function board_settings(name, platform, warnings)
   return root
 end
 
--- The TGs and the notes per TG when the settings leave them out, for each
--- Pi model (platform.Model): tone_generators, and the polyphony that
--- engine.tone_generators TGs get, polyphony for any count up to notes /
--- polyphony TGs, and notes / TGs (rounded down) for more. On a Pi 4, as
--- measured (tests/hw/load.sh, every effect on, every note struck at once):
--- the worst chunk of 32 TGs of 32 notes takes 48% of the time a chunk
--- lasts, of 64 of 24 72%, and of 64 of 32 90%: 1536 notes in all leaves
--- room (64 TGs: 24 notes each; 48 TGs: 32).
--- A Pi 5 is not measured yet: as a Pi 4. Any TG count up to
--- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
--- be set: these are only the defaults (engine.cpu_guard sheds notes if the
--- CPU slows).
--- (The table is configschema.lua's, which documents the defaults by it.)
-M.ModelDefaults = schema.ModelDefaults
-
--- The defaults for platform (a model with none: the nearest older one)
-function M.model_defaults(platform)
-  local model = platform.Model or 1
-  while model > 1 and not M.ModelDefaults[model] do model = model - 1 end
-  return M.ModelDefaults[model] or M.ModelDefaults[1]
-end
-
--- The default notes per TG for tgs TGs on platform: the model's
--- polyphony, or fewer to keep the model's notes in all (oversampled N
--- times, a note costs nearly N, so a share of them)
-function M.default_polyphony(platform, tgs, oversampling)
-  local d = M.model_defaults(platform)
-  local n = math.min(d.polyphony, math.floor(d.notes / math.max(tgs or 1, 1) / (oversampling or 1)))
-  return math.max(1, math.min(n, platform.MaxNotes))
-end
-
--- A number that is 0 (off) or least at the least (CKernel and CLuaEngine
--- hold them to it too)
-local function off_or(path, least)
-  return function(c, platform, warnings)
-    local v = lookup(c, path)
-    if v > 0 and v < least then
-      warnings[#warnings + 1] = ("%s: %s is not 0 (off), or %d or more: %d is used"):format(path, tostring(v), least, least)
-      set(c, path, least)
-    end
-  end
-end
-
--- A choice's place in its row's choices, from 0 (C++'s number for it)
-local function place_of(c, path)
-  local value = lookup(c, path)
-  for i, name in ipairs(M.row(path).choices) do
-    if name == value then return i - 1 end
-  end
-end
-
--- The settings whose default (when the file leaves them nil) depends on
--- the platform or on other settings, and their checks against the
--- platform: { path, function(settings, platform, warnings, from_preset) },
--- in order, after every row is read (from_preset: { [path] = true } for
--- the values engine.preset gave)
-M.Derived = {
-  { "lua.watchdog_stop", off_or("lua.watchdog_stop", 100) },    -- (less stops what is only slow; ms, not s)
-  { "lua.watchdog_hardware", off_or("lua.watchdog_hardware", 5) },      -- (less is over before the main loop's next kick)
-  { "lua.late_note", off_or("lua.late_note", 20) },             -- (ordinary passes take some ms: each would lose notes)
-  -- the hostname as a DNS label (letters, digits, -): DHCP and mDNS take no
-  -- other (a space or "!" was kept: D-O11)
-  { "network.hostname", function(c, platform, warnings)
-    local h = c.network.hostname
-    if h == nil or h == "" then c.network.hostname = M.default("network.hostname") return end
-    local fixed = h:gsub("%.local$", ""):gsub("[^%w%-]", "-")
-    if fixed == "" then fixed = M.default("network.hostname") end
-    if fixed ~= h then
-      warnings[#warnings + 1] = ("network.hostname: %q has characters a name on the network cannot: %q")
-        :format(h, fixed)
-      c.network.hostname = fixed
-    end
-  end },
-  { "network.ip_address", function(c, platform, warnings)
-    if c.network.dhcp and c.network.ip_address then
-      warnings[#warnings + 1] = "network.ip_address: not used, as network.dhcp is true (for a fixed address: network.dhcp = false)"
-    end
-  end },
-  -- the sample rate: the file's, the preset's (resolve), else 48 kHz. HDMI
-  -- has only its own (M.HdmiRates: another halted the kernel, at each boot),
-  -- and so has a Pi 5's I2S (another gave no sound)
-  { "sound.sample_rate", function(c, platform, warnings)
-    local sound = c.sound
-    if sound.sample_rate == nil then sound.sample_rate = M.SampleRate end
-    local rates = sound.device == "hdmi" and M.HdmiRates
-      or sound.device == "i2s" and platform.Model == 5 and M.Pi5DacRates
-    if not rates then return end
-    local nearest = rates[1]
-    for _, rate in ipairs(rates) do
-      if math.abs(rate - sound.sample_rate) < math.abs(nearest - sound.sample_rate) then nearest = rate end
-    end
-    if nearest == sound.sample_rate then return end
-    warnings[#warnings + 1] = ("sound.sample_rate: %s has no %s Hz: %d is used")
-      :format(rates == M.HdmiRates and "HDMI" or "a Pi 5's I2S", tostring(sound.sample_rate), nearest)
-    sound.sample_rate = nearest
-  end },
-  -- any number of TGs from 1 to the platform's most
-  { "engine.tone_generators", function(c, platform, warnings)
-    local engine = c.engine
-    local tgs = engine.tone_generators
-    local most = platform.AllToneGenerators
-    -- (kept to the range, as the docs say: it fell back to the default, DOC-D7)
-    if tgs ~= nil and (tgs < 1 or tgs > most) then
-      warnings[#warnings + 1] = (most == 1 and "engine.tone_generators: %s is not 1"   -- (%s: 1e300, F12)
-        or "engine.tone_generators: %s is not 1 to %d: %d"):format(tostring(tgs), most, most)
-      tgs = tgs < 1 and 1 or most
-    end
-    engine.tone_generators = tgs or math.min(M.model_defaults(platform).tone_generators, most)
-  end },
-  -- the oversampling: a power of 2 (else the one below)
-  { "engine.oversampling", function(c, platform, warnings)
-    local engine = c.engine
-    local n = engine.oversampling or 1
-    local power = 1
-    while power * 2 <= n do power = power * 2 end
-    if power ~= n then
-      warnings[#warnings + 1] = ("engine.oversampling: %s is not 1, 2, 4, 8, 16 or 32: %d is used"):format(tostring(n), power)
-    end
-    engine.oversampling = power
-  end },
-  -- polyphony: the notes per TG (a performance can set a TG's own); by
-  -- default fewer for many TGs or oversampled (M.default_polyphony)
-  { "engine.polyphony", function(c, platform, warnings)
-    local engine = c.engine
-    -- (0 is the default, as a performance's polyphony: it gave one note
-    -- per TG; more than the most is kept to it: DOC-D7)
-    if engine.polyphony == 0 then engine.polyphony = nil end
-    if engine.polyphony ~= nil and engine.polyphony > platform.MaxNotes then
-      warnings[#warnings + 1] = ("engine.polyphony: %s is more than %d: %d")
-        :format(tostring(engine.polyphony), platform.MaxNotes, platform.MaxNotes)
-      engine.polyphony = platform.MaxNotes
-    end
-    engine.polyphony = engine.polyphony or M.default_polyphony(platform, engine.tone_generators, engine.oversampling)
-  end },
-  -- the 8 channels of four I2S DACs: only a Pi 5 has the lanes, and each
-  -- of the 8 TGs goes to its own channel
-  { "sound.quad_dac_8chan", function(c, platform, warnings)
-    local sound = c.sound
-    if not sound.quad_dac_8chan then return end
-    local why = platform.Model ~= 5 and "only a Pi 5 has it"
-      or sound.device ~= "i2s" and "sound.device is not i2s"
-      or c.engine.tone_generators ~= 8 and "it needs 8 tone generators"
-    if why then
-      warnings[#warnings + 1] = ("sound.quad_dac_8chan: %s: not used"):format(why)
-      sound.quad_dac_8chan = false
-    end
-  end },
-  -- the audio chunk: by the device and the core count. One given is held
-  -- to a whole number of blocks a channel (a TG renders whole blocks: the
-  -- rest of the last was lost, its pitch was off and it clicked), and to
-  -- HDMI's 384 (Circle's assert stops the kernel)
-  { "sound.chunk_size", function(c, platform, warnings, from_preset)
-    local sound = c.sound
-    -- (a preset's is for stereo PWM or I2S: HDMI and the 8 channels keep theirs)
-    if from_preset["sound.chunk_size"] and (sound.device == "hdmi" or sound.quad_dac_8chan) then
-      sound.chunk_size = nil
-    end
-    if sound.chunk_size then
-      local unit = sound.device == "hdmi" and M.HdmiChunkUnit
-        or (platform.BlockFrames or Pi1.BlockFrames) * (not platform.MultiCore and 1 or sound.quad_dac_8chan and 8 or 2)
-      local size = math.floor(sound.chunk_size / unit + 0.5) * unit
-      size = math.min(math.max(size, unit), math.floor(M.row("sound.chunk_size").max / unit) * unit)
-      -- (Circle asserts that the device's queue, two chunks, is a second at
-      -- most: the most frames at the least rate are)
-      if size ~= sound.chunk_size then
-        warnings[#warnings + 1] = ("sound.chunk_size: %d is not a multiple of %d: %d is used")
-          :format(sound.chunk_size, unit, size)
-        sound.chunk_size = size
-      end
-      return
-    end
-    if sound.device == "hdmi" then
-      sound.chunk_size = M.HdmiChunkUnit * M.HdmiChunks
-    elseif platform.MultiCore then
-      sound.chunk_size = sound.quad_dac_8chan and 1024 or 256   -- 128 per channel
-    else
-      sound.chunk_size = 1024
-    end
-  end },
-  -- HDMI as a second output: only beside pwm or i2s, in stereo, where
-  -- Circle has HDMI sound (not a Pi 5) and on more than one core; nil:
-  -- wherever it can be, if the screen is on
-  { "sound.also_hdmi", function(c, platform, warnings)
-    local sound = c.sound
-    if sound.also_hdmi == false then return end
-    local why = (sound.device == "hdmi" or sound.device == "null") and ("the device is " .. sound.device)
-      or sound.quad_dac_8chan and "quad_dac_8chan has no stereo"
-      or platform.Model == 5 and "a Pi 5 has no HDMI sound"
-      or not platform.MultiCore and "this Pi has one core"
-      or not hdmi_rate(sound.sample_rate) and ("HDMI has no %s Hz"):format(tostring(sound.sample_rate))
-    if sound.also_hdmi == nil then
-      sound.also_hdmi = not why and c.screen.enabled and true or false
-    elseif why then
-      warnings[#warnings + 1] = ("sound.also_hdmi: %s: not used"):format(why)
-      sound.also_hdmi = false
-    end
-  end },
-  -- an ST7789 needs its D/C pin (none: GPIO 0 was taken, and the screen
-  -- stayed blank with no word why)
-  { "display.type", function(c, platform, warnings)
-    if c.display.type == "st7789" and c.st7789.data == nil then
-      warnings[#warnings + 1] = "display: an ST7789 needs st7789.data (its D/C pin): no display"
-      c.display.type = "none"
-    end
-  end },
-  -- the display's size (M.DisplaySizes)
-  { "display.columns", function(c, platform, warnings)
-    local display = c.display
-    local size = M.DisplaySizes[display.type](c)
-    display.columns = display.columns or size[1]
-    display.rows = display.rows or size[2]
-    -- (more than it can: Circle's HD44780 driver halted, at every boot, and
-    -- an SSD1306's wrote rows over others)
-    local most = M.DisplayMost[display.type]
-    most = most and most(c) or {}
-    for i, name in ipairs { "columns", "rows" } do
-      local max = most[i]
-      if max and display[name] > max then
-        warnings[#warnings + 1] = ("display.%s: %d, but this %s has at most %d (%d used)")
-          :format(name, display[name], display.type, max, max)
-        display[name] = max
-      end
-    end
-  end },
-  -- the SPI bus an ST7789 is on
-  { "spi.bus", function(c)
-    if c.display.type == "st7789" and c.spi.bus == nil then c.spi.bus = 0 end
-  end },
-  -- boot.mode as C++ takes it: its place in the schema's choices, from 0; and what the mode has
-  { "boot.mode_id", function(c)
-    c.boot.mode_id = place_of(c, "boot.mode")
-    c.boot.has = bootmodes.has(c.boot.mode)
-  end },
-  -- and engine.type
-  { "engine.type_id", function(c) c.engine.type_id = place_of(c, "engine.type") end },
-}
-
 -- The settings of the TG preset name (tgpresets.lua) by path, or nil
 local function preset_settings(name, warnings)
-  if name == nil then return nil end
+  if not name then return nil end       -- (false: none, whatever the board has)
   local found, settings = require("tgpresets").find(name)
   if not found then
     warnings[#warnings + 1] = ("engine.preset: %s is not a preset (%s)")
@@ -962,76 +648,149 @@ local function preset_settings(name, warnings)
   return settings, found
 end
 
--- held: { [path] = value } that no file, board or preset changes (bootmodes.None: nil)
+---------------------------------------------------------------------------
+-- Where a value comes from
+
+-- The settings in a file's table: { [path] = value }
+local function flat(root)
+  local values = {}
+  for _, s in ipairs(M.schema) do values[s[1]] = lookup(root, s[1]) end
+  return values
+end
+
+-- The files of releases up to lua-1.6 have every setting, most of them as they came: which
+-- of those their owner meant, nobody can tell. With a board named, a value that is the
+-- default, or the one the release's card has of its own board (M.CardBoard), is taken out
+-- of such a file, so that the board's is used. A file is one if it gives M.WholeList
+-- settings their defaults
+M.WholeList = 100
+M.CardBoard = "luaminidexed"
+local function without_shipped(file, board, platform)
+  local defaults = 0
+  for _, s in ipairs(M.schema) do
+    if file[s[1]] ~= nil and same(file[s[1]], s[3]) then defaults = defaults + 1 end
+  end
+  if defaults < M.WholeList then return end
+  local card = file.board ~= M.CardBoard and flat(board_settings(M.CardBoard, platform, {})) or {}
+  card["engine.preset"] = nil           -- (not the hardware's: it stays)
+  for _, s in ipairs(M.schema) do
+    local path = s[1]
+    local v = file[path]
+    if v ~= nil and path ~= "board" and (same(v, s[3]) or same(v, card[path])) then
+      if board[path] ~= nil and not same(v, board[path]) then
+        log("%s: %s is as the card came: the board's %s is used", path, describe(v), describe(board[path]))
+      end
+      file[path] = nil
+    end
+  end
+end
+
+-- v as a value of row s, warned of if it had to be changed; nil if it is not one. strict:
+-- one out of range is not
+local function checked(s, v, warnings, strict)
+  local path = s[1]
+  local value, kept, not_what = check(s, v)
+  if kept == true and strict then value = nil end
+  if value == nil then
+    warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
+  elseif type(kept) == "string" then            -- (items left out: list_of, cc_map)
+    warnings[#warnings + 1] = ("%s: %s left out, not valid (the rest is used); the form: %s")
+      :format(path, kept, expect(s))
+  elseif kept then
+    warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v),
+      not_what or expect(s) .. ": " .. describe(value))
+  end
+  return value
+end
+
+-- Whether v, for row s, says "none": false, for a setting that may have no value (one with no
+-- default) and is no switch. (nil would be: not given, and a pin of the board's stayed)
+local function is_none(s, v) return v == false and s[3] == nil and s[2] ~= "bool" end
+
+-- Row s's value, and whose it is. layers: { { name, { [path] = value } }, ... }, the lowest first
+local function value_of(s, layers, warnings)
+  for i = #layers, 1, -1 do
+    local whose, v = layers[i][1], layers[i][2][s[1]]
+    if is_none(s, v) then return nil, whose end
+    if v ~= nil then v = checked(s, v, warnings, s.strict) end
+    if v ~= nil then return copy(v), whose end
+  end
+  return copy(s[3]), "default"
+end
+
+-- The rows whose value depends on the Pi or on other settings, in the order they are settled:
+-- M.First's, then as they are in the schema
+local settled
+local function rows_to_settle()
+  if settled then return settled end
+  settled = {}
+  local first = {}
+  for i, path in ipairs(M.First) do settled[i], first[path] = M.row(path), true end
+  for _, s in ipairs(M.schema) do
+    if (s.fix or s.init or s.unless) and not first[s[1]] then settled[#settled + 1] = s end
+  end
+  return settled
+end
+
+-- What row s has for v, by its fix, init and unless (configschema.lua says what they are)
+local function settle(s, v, c, platform, warnings, whose)
+  local function say(text) warnings[#warnings + 1] = ("%s: %s"):format(s[1], text) end
+  if v ~= nil and s.fix then
+    local text
+    v, text = s.fix(v, c, platform, whose or {})
+    if text then say(text) end
+  end
+  local given = v
+  if v == nil and s.init then v = s.init(c, platform) end
+  local why = v and s.unless and s.unless(c, platform)
+  if why then
+    if given then say(why) end
+    if s[2] == "bool" then v = false else v = copy(s[3]) end
+  end
+  return v
+end
+
+-- held: { [path] = value } that no file, board or preset changes
 local function resolve(root, platform, warnings, held)
   root = root or {}
-  platform = platform or Pi1
-  platform_now = platform
-  local board = board_settings(root.board, platform, warnings)
-  -- (the release's card has its own board's settings written in the file:
-  -- with another board named, those left as they were give way to it)
-  local card = board and root.board ~= M.CardBoard and board_settings(M.CardBoard, platform, {}) or {}
-  local from_preset = {}        -- the paths taken from engine.preset
-  local preset, preset_name = preset_settings(lookup(root, "engine.preset")
-                                              or board and lookup(board, "engine.preset"), warnings)
-  local c = {}
+  platform_now = copy(Pi1)
+  for name, v in pairs(platform or {}) do platform_now[name] = v end
+  platform = platform_now
+  local file = flat(root)
+  local board = board_settings(file.board, platform, warnings)
+  if board then
+    board = flat(board)
+    board.board = nil
+    without_shipped(file, board, platform)
+  end
+  local named = file["engine.preset"]
+  if named == nil and board then named = board["engine.preset"] end
+  local preset, preset_name = preset_settings(named, warnings)
+  local layers = { { "board", board or {} }, { "preset", preset or {} }, { "file", file }, { "held", held or {} } }
+  local c, whose = {}, {}
   for _, s in ipairs(M.schema) do
-    local path, kind, default = s[1], s[2], s[3]
-    local v = lookup(root, path)
-    -- (a table default the file left as it was: not given)
-    if type(default) == "table" and same(v, default) then v = nil end
-    if v ~= nil and same(v, lookup(card, path)) then v = nil end
-    if preset and preset[path] ~= nil then
-      if v == nil then
-        v = preset[path]
-        from_preset[path] = true
-      elseif v ~= preset[path] then             -- (the file's own: noted, not a problem)
-        log("%s = %s, not engine.preset %s's %s", path, describe(v), preset_name, describe(preset[path]))
-      end
-    end
-    if v == nil and board and path ~= "board" then v = lookup(board, path) end
-    -- (a value the file gives that is the default gives way to the board's:
-    -- the shipped minidexed.lua gives every default, and a board named in it
-    -- did nothing, DOC-D1)
-    if board and path ~= "board" and type(default) ~= "table" and v == default then
-      local b = lookup(board, path)
-      if b ~= nil then v = b end
-    end
-    local value, kept = nil, false
-    if v ~= nil then
-      value, kept = check[kind](v, s)
-      if kept == true and s.strict then value = nil end
-      if value == nil then
-        warnings[#warnings + 1] = ("%s: %s is not %s"):format(path, describe(v), expect(s))
-      elseif type(kept) == "string" then        -- (items left out: list_of, cc_map)
-        warnings[#warnings + 1] = ("%s: %s left out, not valid (the rest is used); the form: %s")
-          :format(path, kept, expect(s))
-      elseif kept then
-        warnings[#warnings + 1] = ("%s: %s is not %s: %s"):format(path, describe(v), expect(s), describe(value))
-      end
-    end
-    if value == nil then value = copy(default) end
-    local hold = held and held[path]
-    if hold == bootmodes.None then value = nil elseif hold ~= nil then value = copy(hold) end
+    local path, value = s[1]
+    value, whose[path] = value_of(s, layers, warnings)
     set(c, path, value)
+    if preset and preset[path] ~= nil and file[path] ~= nil and file[path] ~= preset[path] then     -- (noted, not a problem)
+      log("%s = %s, not engine.preset %s's %s", path, describe(file[path]), preset_name, describe(preset[path]))
+    end
   end
 
   asked[c] = {}
   for _, path in ipairs(Yielding) do asked[c][path] = copy(lookup(c, path)) end
-  for _, d in ipairs(M.Derived) do d[2](c, platform, warnings, from_preset) end
+  for _, s in ipairs(rows_to_settle()) do
+    set(c, s[1], settle(s, lookup(c, s[1]), c, platform, warnings, whose))
+  end
+  -- The modes as C++ takes them, their places in the choices from 0; and what boot.mode has
+  c.boot.mode_id, c.engine.type_id = place_of(c, "boot.mode"), place_of(c, "engine.type")
+  c.boot.has = bootmodes.has(c.boot.mode)
   controls_pins(c, warnings)
 
   for _, path in ipairs(unknown(root, known_paths())) do
     warnings[#warnings + 1] = ("%s: not a setting"):format(path)
   end
-  return c
-end
-
--- Whether the wiring is looked at for its owner (pinsafe.lua), by settings c
-function M.pinsafe_on(c)
-  if c.debug.walkthrough then return true end           -- (it begins with that)
-  if c.debug.pinsafe ~= nil then return c.debug.pinsafe end
-  return c.debug.demo
+  return c, whose
 end
 
 -- Keeps a copy of a settings file that ran (its text), for when a later
@@ -1087,10 +846,11 @@ end
 -- What this boot's mode holds, [path] = value: nobody sets it while it runs (accept)
 local held_now = {}
 
--- The settings scripts set: [path] = { owner, value, replaced = the one it
--- was set over }, the last of them without an owner: what it was before
-local scripted = {}
-local for_now = {}              -- [path] = true: set by M.set_for_now
+-- What was set over the settings file's since it was read: [path] = { { value = , owner = a
+-- script's name, now = true (M.set_for_now's) }, ... }, the last on top. One that is nobody's is
+-- the first, as it takes the scripts' away
+local over = {}
+local origin = {}               -- [path] = the layer its value comes from (value_of), else
 
 -- This boot's mode: the one asked for, else the settings file's own (own: in a safe
 -- boot, which may use other settings), else that of root; nil: none is set, or it is
@@ -1214,7 +974,7 @@ function M.load(path, platform)
   local started = system and rawget(_G, "_NATIVE") and rawget(_G, "MINIDEXED_START")
   if started and started ~= 1 then require("pinguard").recall() end
   local warnings = {}
-  local c = resolve(root, platform, warnings, held)
+  local c, whose = resolve(root, platform, warnings, held)
   -- At power on, before any device has its pins: the wiring looked at, by those
   -- that need the hardware (not the host's tools). An error there costs nothing
   if started == 1 then
@@ -1223,8 +983,8 @@ function M.load(path, platform)
     if not ok then warn("wiring", "pinguard: " .. tostring(again)) end
     if ok and again then c = resolve(root, platform, {}, held) end
     M.current = c
-    if level == 0 and M.pinsafe_on(c) then
-      local ran, why = pcall(function() require("pinsafe").survey(c) end)
+    if level == 0 and c.debug.pinsafe then
+      local ran, why = pcall(function() require("pinsafe.early").survey(c) end)
       if not ran then warn("wiring", "pinsafe: " .. tostring(why)) end
     end
   end
@@ -1233,7 +993,7 @@ function M.load(path, platform)
   M.warnings, M.error = warnings, err
 
   if system then
-    scripted, for_now, held_now = {}, {}, mode_held
+    over, origin, held_now = {}, whose, mode_held
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
     sound_now = platform.Sound or M.loaded.sound
@@ -1255,7 +1015,8 @@ end
 --                             the next boot (C++ and the hardware read it
 --                             then: the sound device, the TG count, the
 --                             displays, pins...); nil and an error if it is
---                             not valid. value nil: back to the file's.
+--                             not valid. value nil: back to the file's; false, for a pin,
+--                             an address or another with no default: none.
 --                             A script's (hooks.owner_now) goes with it:
 --                             when it is unloaded (a System Reset unloads
 --                             them all) the setting is what it was, or as
@@ -1279,6 +1040,7 @@ end
 --   config.changes()          { [path] = value } of the settings set since
 --                             the file was read (checkpoint.lua keeps
 --                             them), without what the scripts set
+--   config.whose(path)        whose the value is, in words: "the board's", "the script x's"
 --   config.set_by_scripts()   { [path] = the script } of the settings as a
 --                             script set them
 --   config.restore(changes)   the settings as changes() gave them, the
@@ -1296,16 +1058,6 @@ end
 --                             A script's go when it is unloaded.
 --
 -- A change is not written to the settings file.
-
-local by_path
-local function schema_row(path)
-  if not by_path then
-    by_path = {}
-    for _, s in ipairs(M.schema) do by_path[s[1]] = s end
-  end
-  return by_path[path]
-end
-M.row = schema_row              -- a setting's schema row, by path (nil: none)
 
 -- { paths, fn, owner }. Never changed: a change makes a new list, so that
 -- a handler may add or remove some while they run
@@ -1399,7 +1151,8 @@ function M.append(changes, comment)
   local wrong
   for _, w in ipairs(warnings) do wrong = wrong or not known[w] and w end       -- (two on one pin, say)
   for _, path in ipairs(paths) do
-    if not wrong and not same(given(c, path), changes[path]) then wrong = path .. ": cannot be set at the end of the settings file" end
+    local v = given(c, path)
+    if not wrong and not same(v, changes[path]) and not (v == nil and is_none(M.row(path), changes[path])) then wrong = path .. ": cannot be set at the end of the settings file" end
   end
   controls_pins(M.current, {}, M.loaded)        -- (pins_used is the last resolved settings': these)
   if wrong then return nil, wrong end
@@ -1408,16 +1161,18 @@ function M.append(changes, comment)
   if ok then ok, why = datafile.write(M.File, new) end
   if not ok then return nil, why end
   for _, path in ipairs(paths) do       -- (the file has them now)
-    if yielding[path] then asked[M.loaded][path] = copy(changes[path]) end
-    set(M.loaded, path, copy(changes[path]))
-    for_now[path] = nil
+    if yielding[path] then asked[M.loaded][path] = copy(given(c, path)) end
+    set(M.loaded, path, copy(given(c, path)))
+    if over[path] and over[path][1].now then table.remove(over[path], 1) end
+    if over[path] and not over[path][1] then over[path] = nil end
+    origin[path] = "file"
   end
   return true
 end
 
 -- A setting's default (a copy), as the schema has it
 function M.default(path)
-  local s = schema_row(path)
+  local s = M.row(path)
   return s and copy(s[3])
 end
 
@@ -1426,18 +1181,17 @@ end
 local function accept(s, value)
   local path = s[1]
   if value == nil then return true, copy(given(M.loaded, path)) end
+  local v, warnings = nil, {}
   local looped = type(value) == "table" and cycle(value, path, {})
   if looped then return nil, ("%s contains itself"):format(looped) end
-  local v, kept = check[s[2]](value, s)
-  if v == nil then
-    return nil, ("%s: %s is not %s"):format(path, describe(value), expect(s))
-  elseif type(kept) == "string" then          -- (as load warns)
-    log.warn("%s: %s left out, not valid (the rest is used)", path, kept)
-  elseif kept then
-    log.warn("%s: %s is not %s: %s", path, describe(value), expect(s), describe(v))
+  if not is_none(s, value) then
+    v = checked(s, value, warnings)
+    if v == nil then return nil, warnings[1] end
   end
+  if not yielding[path] then v = settle(s, v, M.current, platform_now, warnings) end    -- (else yield_again)
+  for _, w in ipairs(warnings) do log.warn("%s", w) end
   local hold = held_now[path]
-  if hold ~= nil and (hold == bootmodes.None or not same(v, hold)) then
+  if hold ~= nil and not same(v, hold) and not (v == nil and is_none(s, hold)) then
     return nil, ("%s: held by boot.mode %s"):format(path, M.get("boot.mode"))
   end
   return true, v
@@ -1451,9 +1205,7 @@ local function yield_again()
     was[path] = lookup(c, path)
     set(c, path, copy(asked[c][path]))
   end
-  for _, d in ipairs(M.Derived) do
-    if d[1] == "display.columns" then d[2](c, platform_now, warnings) end
-  end
+  for _, path in ipairs(Yielding) do set(c, path, settle(M.row(path), lookup(c, path), c, platform_now, warnings)) end
   controls_pins(c, warnings, M.loaded)
   for _, w in ipairs(warnings) do log.warn("%s", w) end
   local other = {}
@@ -1468,8 +1220,8 @@ local function put(path, v)
   local section = path:match("^[^.]+")
   if yielding[path] then asked[M.current][path] = copy(v) else set(M.current, path, v) end
   local others = {}
-  if yielding[path] or M.DisplayPins[section] or path == "display.type" then others = yield_again() end
-  local applied = changed(path) or schema_row(path).live
+  if yielding[path] or M.Displays[section] then others = yield_again() end
+  local applied = changed(path) or M.row(path).live
   for _, other in ipairs(others) do             -- (the LEDs first: they let their pins go)
     if other ~= path then changed(other) end
   end
@@ -1483,72 +1235,72 @@ function M.leave_out(pins, why)
   for _, path in ipairs(yield_again()) do changed(path) end
 end
 
-local function before_scripts(node)
-  while node.replaced do node = node.replaced end
-  return node
+-- list (one of over's, or nil) without owner's
+local function without_owner(list, owner)
+  local out = {}
+  for _, e in ipairs(list or {}) do
+    if e.owner ~= owner then out[#out + 1] = e end
+  end
+  return out
 end
 
--- config.set by owner (nil: not a script)
-local function assign(path, value, owner)
-  local s = schema_row(path)
+-- config.set by owner (nil: not a script); now: set_for_now
+local function assign(path, value, owner, now)
+  local s = M.row(path)
   if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
   if not M.current then return nil, "no settings loaded" end
   local ok, v = accept(s, value)
   if not ok then return nil, v end
-  if owner then
-    local top = scripted[path] or { value = given(M.current, path) }
-    if top.owner ~= owner then
-      top = { owner = owner, replaced = util.unstack(top, owner) }
-      scripted[path] = top
-    end
-    top.value = v
-  else
-    scripted[path], for_now[path] = nil, nil
-  end
+  local list = owner and without_owner(over[path], owner) or {}
+  if owner or value ~= nil then list[#list + 1] = { value = v, owner = owner, now = now } end
+  over[path] = list[1] and list
   return put(path, v) and "live" or "reboot"
 end
 
-function M.set(path, value)
-  return assign(path, value, hooks.owner_now())
-end
-
-function M.set_for_now(path, value)
-  local how, why = assign(path, value)
-  if how then for_now[path] = true end
-  return how, why
-end
+function M.set(path, value) return assign(path, value, hooks.owner_now()) end
+function M.set_for_now(path, value) return assign(path, value, nil, true) end
 
 -- A script goes: its handlers, and the settings it set
 hooks.on_release("config", function(owner)
   without(function(h) return h.owner == owner end)
   local mine = {}
-  for path, top in pairs(scripted) do
-    if top.owner == owner then mine[#mine + 1] = path else util.unstack(top, owner) end
+  for path, list in pairs(over) do
+    if list[#list].owner == owner then mine[#mine + 1] = path else over[path] = without_owner(list, owner) end
   end
   table.sort(mine)
   for _, path in ipairs(mine) do
-    local top = util.unstack(scripted[path], owner)
-    if top then                 -- (nil: set by a handler of one before it)
-      put(path, top.value)      -- (first: if it is stopped, a release again does it)
-      top = util.unstack(scripted[path], owner)
-      scripted[path] = top and top.owner and top or nil
+    local rest = without_owner(over[path], owner)
+    if over[path] then          -- (nil: set by a handler of one before it)
+      -- (first: if it is stopped, a release again does it)
+      if rest[1] then put(path, rest[#rest].value) else put(path, copy(given(M.loaded, path))) end
+      rest = without_owner(over[path], owner)
+      over[path] = rest[1] and rest
     end
   end
 end)
 
 function M.set_by_scripts()
   local out = {}
-  for path, top in pairs(scripted) do out[path] = top.owner end
+  for path, list in pairs(over) do out[path] = list[#list].owner end
   return out
+end
+
+local Whose = { default = "the default", board = "the board's", preset = "engine.preset's",
+                file = "the settings file's", held = "held: boot.mode, or a safe boot" }
+function M.whose(path)
+  local list = over[path]
+  if not list then return Whose[origin[path]] or "the default" end
+  local owner = list[#list].owner
+  return owner and ("the script %s's"):format(owner) or "set since the start"
 end
 
 function M.changes()
   local out = {}
-  if not (M.current and M.loaded) then return out end
-  for _, s in ipairs(M.schema) do
-    local path, now = s[1], nil
-    if scripted[path] then now = before_scripts(scripted[path]).value else now = given(M.current, path) end
-    if not for_now[path] and not same(now, given(M.loaded, path)) then out[path] = copy(now) end
+  for path, list in pairs(over) do
+    local e = list[1]
+    if not e.owner and not e.now and not same(e.value, given(M.loaded, path)) then
+      if e.value == nil then out[path] = false else out[path] = copy(e.value) end       -- (is_none)
+    end
   end
   return out
 end
@@ -1557,9 +1309,11 @@ function M.restore(changes)
   local problems = {}
   local function back(path, value)
     local ok, v
-    if scripted[path] then
-      ok, v = accept(schema_row(path), value)
-      if ok then before_scripts(scripted[path]).value = v end
+    local list = over[path]
+    if list and list[#list].owner then          -- (under what the scripts have set)
+      ok, v = accept(M.row(path), value)
+      if ok and not list[1].owner then table.remove(list, 1) end
+      if ok and value ~= nil then table.insert(list, 1, { value = v }) end
     else
       ok, v = assign(path, value)
     end
@@ -1568,7 +1322,9 @@ function M.restore(changes)
   for path in pairs(M.changes()) do
     if changes[path] == nil then back(path, nil) end
   end
-  for path, v in pairs(changes) do if not for_now[path] then back(path, v) end end
+  for path, v in pairs(changes) do
+    if not (over[path] and over[path][1].now) then back(path, v) end
+  end
   return problems
 end
 

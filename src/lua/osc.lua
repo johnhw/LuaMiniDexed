@@ -79,6 +79,8 @@
 --                                 boolean T or F
 --   osc.send(ip, port, address, ...)   sends one (ip as md_net_ip): true,
 --                                 or nil and why
+--   osc.addresses()               those there are (for Tab: complete.lua), but the
+--                                 settings' and the actions'
 --   osc.run(address, ...)         what a message from outside with these
 --                                 arguments (as osc.message's) would do,
 --                                 done now: true, or nil and why (send.lua's
@@ -92,8 +94,9 @@ local hooks = require "hooks"
 local util = require "util"
 local actions = require "actions"
 local fault = require "fault"
+local kinds = require "kinds"
 local net = require "net"
-local sched = require "sched"
+local sched = require("sched").own
 local targets = require "targets"
 local tempo = require "tempo"
 local config = require "config"
@@ -136,7 +139,6 @@ local function complain(fmt, ...)
   log("%s", (fmt:format(...):gsub("[%z\1-\31\127-\255]", "?")))
 end
 
-hooks.point("osc.message")
 
 ---------------------------------------------------------------------------
 -- Parsing
@@ -459,20 +461,16 @@ local function target_path(segs)
   return path_of("", segs, 2)           -- /param/...
 end
 
--- v (0-1) over target t's range
-local function denorm(t, v)
+-- A number that came for target t, as t.set takes it: over its range (0-1), if that is asked for (norm) or
+-- it came as a float (a fader's) for a switch or a choice
+local function given(t, v, norm, float)
   if type(v) ~= "number" then return v end
-  return targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v) or v
-end
-
--- A number for a switch or a choice: float says whether it came as a float
-local function coerce(t, v, float)
-  if type(v) ~= "number" then return v end
-  if not t.choice then return t.whole and int(v) or v end       -- (a fader's 33.3)
-  local kind = t.row and t.row[2]       -- (a setting's; a voice's or an effect's takes the place itself)
-  if float and (kind or v <= 1) then return targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v) end
-  if kind == "bool" then return v ~= 0 end
-  return kind == "choice" and t.row.choices[v + 1] or v
+  if norm or float and t.choice and (v <= 1 or not t.numbers) then
+    local x = targets.from_unit(t, v < 0 and 0 or v > 1 and 1 or v)
+    if x ~= nil then return x end               -- (it has a range)
+  end
+  if t.choice and not t.numbers then return kinds.from_number(t.row, v) end
+  return t.whole and int(v) or v                -- (a fader's 33.3)
 end
 
 -- Sets path to the message's first argument (ty: its type tag)
@@ -487,9 +485,7 @@ local function set(path, norm, v, ty)
     return true
   end
   if t then
-    local float = ty == "f" or ty == "d"
-    if norm and not t.choice then v = denorm(t, v) end
-    v = coerce(t, v, float or norm)
+    v = given(t, v, norm, ty == "f" or ty == "d")
   end
   local ok
   if t then ok, why = actions.set(path, v) end
@@ -515,12 +511,28 @@ local function setting(msg, segs)
   return set(path, norm, msg.args[1], sub(msg.types, 1, 1))
 end
 
-local Spaces = {
-  midi = function(msg, segs)
-    local fn = Midi[segs[2] or ""]
+local Tempo = {
+  bpm = function(msg)
+    local bpm = msg.args[1]
+    if type(bpm) ~= "number" or bpm ~= bpm then return false end
+    tempo.set_bpm(bpm)
+  end,
+}
+for _, what in ipairs { "start", "stop", "continue" } do
+  Tempo[what] = function(msg) if pressed(msg) then tempo[what]() end end
+end
+
+-- /midi/NAME, /tempo/NAME: one of a table
+local function one_of(list)
+  return function(msg, segs)
+    local fn = list[segs[2] or ""]
     if not fn or segs[3] then return false end
     return fn(msg)
-  end,
+  end
+end
+
+local Spaces = {
+  midi = one_of(Midi),
   tg = setting,
   param = setting,
   action = function(msg, segs)
@@ -535,18 +547,7 @@ local Spaces = {
     local ok, why = actions.run(spec)
     if ok == nil then complain("%s", why) end    -- (false: nothing to do)
   end,
-  tempo = function(msg, segs)
-    local what = segs[2]
-    if what == "bpm" then
-      local bpm = msg.args[1]
-      if type(bpm) ~= "number" or bpm ~= bpm then return false end
-      tempo.set_bpm(bpm)
-    elseif what == "start" or what == "stop" or what == "continue" then
-      if pressed(msg) then tempo[what]() end
-    else
-      return false
-    end
-  end,
+  tempo = one_of(Tempo),
   get = function(msg, segs)
     local rest = {}
     for k = 2, #segs do rest[k - 1] = segs[k] end
@@ -557,6 +558,16 @@ local Spaces = {
     reply(msg, "/pong")
   end,
 }
+
+-- The addresses there are, but for the settings' (/tg/N/..., /param/...) and the actions'
+function M.addresses()
+  local out = { "/ping" }
+  for name in pairs(Midi) do out[#out + 1] = "/midi/" .. name end
+  for name in pairs(Tempo) do out[#out + 1] = "/tempo/" .. name end
+  for address in pairs(M.map) do out[#out + 1] = address end
+  table.sort(out)
+  return out
+end
 
 -- A control of osc.map
 local function control(spec, msg)
@@ -579,7 +590,7 @@ local function control(spec, msg)
   elseif spec.note then
     if msg.args.n == 0 then
       midi_in(0x90 + c, spec.note, spec.velocity or 100)
-      sched.after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end).keep = true
+      sched.after(M.NoteMs, function() midi_in(0x80 + c, spec.note, 0) end)
     elseif pressed(msg) then
       -- the velocity: a float's (0-1), an int's above 1 (an int 1
       -- or true: a button's press, the spec's velocity)

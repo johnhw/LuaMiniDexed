@@ -68,143 +68,14 @@
 --
 -- hooks.run calls each handler with the arguments. At a "used" point the
 -- first that returns a true value ends the run, and run returns that value:
--- used up (marked "true:" below). At a "tell" point (the others) every
+-- used up. At a "tell" point (the others) every
 -- handler runs, whatever they return, and run returns nil. A handler that raises an error
 -- is logged and removed; the others, and the built-in handling, go on. So
 -- is a script's handler that is too slow time after time (fault.slow). With
 -- a script's handler of a MIDI message go its others (every midi. point but
 -- midi.panic): half a transpose would leave every note held.
 --
--- The points that MiniDexed runs (scripts may run their own as well):
---
---   midi.in (device, data, n, cable)
---       every MIDI message but the panic ones (below), before anything
---       else. data is a uint8_t pointer, valid only during the call; its
---       bytes may be changed in place (a change that leaves no message, a
---       data byte over 127 say, is undone and reported: midi.lua's repair).
---       true: the message is used up.
---   midi.note_on, midi.note_off (channel, note, velocity, msg)
---   midi.poly_aftertouch (channel, note, value, msg)
---   midi.cc (channel, controller, value, msg)
---   midi.program (channel, program, msg)
---   midi.aftertouch (channel, value, msg)
---   midi.pitch_bend (channel, value -8192..8191, msg)
---   midi.sysex, midi.system (msg)
---       after midi.in, by message type (a note on with velocity 0 is a
---       note off). Channels are 1-16; program 0-127, as sent. msg = { device, data, n, cable },
---       reused for each message. true: used up.
---   midi.after (device, data, n, cable)
---       after the built-in handling of a message that was not used up
---   midi.panic (channel, cc, device)
---       notes were ended by a panic message (always handled, before any
---       hook): All Sound Off or All Notes Off (cc 120, 123) on channel, or
---       System Reset (channel and cc nil: every channel; the scripts are as
---       at boot by then: scripts.reset); or by midi.panic (the panic action:
---       nil too); or by a flood that lost note offs
---       (nil too), or the script's MIDI handlers went, as one failed (channel
---       and cc nil too, only that script's run, with device "script").
---       Drop the notes held on channel. Not
---       run for Reset All Controllers (cc 121), nor for an All Notes Off
---       that midi.ignore_all_notes_off ignores: they end no note
---   midi.out (device, data, n, cable)
---       a message Lua sends (midi.send). true: not sent.
---   ui.event (name)
---       a menu event (menu.lua's M.Events: "select", "up", "press_up",
---       ...), before the menus. true: used up.
---   ui.input (source)
---       someone at the controls: "control" (a button's trigger, an
---       encoder's detent, a MIDI button: before its action) or "keyboard"
---       (a PC keyboard's report with a key down, before the keys hook).
---       For a welcome message or a screen saver. true: used up (the input
---       does nothing; a button's press fires nothing more).
---   keys (report, n, device)
---       a USB PC keyboard's key report (pckeyboard.lua plays it, unless
---       used up): report[0] the modifier bits (0x01 left Ctrl, 0x02 left
---       Shift, 0x04 left Alt, 0x08 left GUI, 0x10-0x80 the right ones),
---       report[1..6] the USB HID codes of the keys down (0: none); a
---       uint8_t pointer, valid only during the call. Each report is the
---       whole state: a key is pressed when its code first appears.
---       true: used up.
---   gamepad (n, name, down, state)
---       a USB game controller's button pressed (down true) or let go:
---       pad n (1-4), the button's name ("a", "start", "up", ...: a
---       generic pad's "b1", ...), state as gamepad.state(n) (gamepad.lua
---       runs its binding, unless used up). true: used up.
---   display.draw (rows, columns)
---       a screen is about to be shown (display.lua): rows[1] and rows[2]
---       are the menu's two lines, rows[3..#rows] blank (#rows: the
---       display.rows setting). Set any of them to a string: each is cut
---       or padded to columns. display.redraw() draws again.
---   menu.build (menus)
---       the menus were built (menu.lua, M.menus): add or change items.
---       Adding a handler here rebuilds the menus.
---   menu.shown (line1, line2, line3)
---       the menus wrote the display (menu.lua): another view of them (the
---       HDMI screen's, menuview.lua) redraws from menu.list(),
---       menu.value_at(i) and menu.shown_text()
---   performance.load (perf, data)
---       a performance file was read, before it is applied; perf may be
---       changed. data: the file's table (perffile.lua), with what scripts
---       saved in data.scripts (also perf.scripts).
---   performance.applied (perf)
---       a performance was applied
---   performance.save (perf, extra)
---       before a performance is written: what a script puts in the table
---       extra (extra.myscript = { rate = 4 }, say: values, strings,
---       booleans and tables of them) is saved as the file's scripts
---   tempo.start, tempo.stop, tempo.continue ()
---       the transport started, stopped or continued (tempo.lua), from MIDI
---       or from tempo.start() and the like
---   tick (now_us)
---       every pass of the main loop: return quickly
---   file.changed (path, op)
---       a file was written (op "write") or deleted ("delete") from
---       outside: over FTP (live.lua). path: "SD:/lua/x.lua", say
---   system.stable ()
---       the boot has run 60 s without a halt or Lua failing (main.stable:
---       C++'s boot-loop guard counts it a good boot)
---   net.up (ip, name)
---       the network came up, came back after going down, or its mDNS name
---       or address changed (net.lua; and once after a full reset): ip the address as text ("192.168.1.20"), name
---       the name on the network (net.name(): network.hostname, or
---       "MiniDexed-Llama" if another host has that)
---   net.down ()
---       the network went down (the notes and pedals held over it are let go)
---   osc.message (address, args, msg)
---       an OSC message (osc.lua), before osc.map and the built-in
---       addresses. true: used up.
---   screen.layout (panes)
---       the HDMI screen's background was cleared and its frames drawn
---       (screen.lua): draw what a script keeps there (headers, pictures).
---       Run after each layout, and again whenever its handlers change
---   print (text)
---       a line printed (logging.lua: print's arguments joined by tabs, as
---       print writes them), also when the log level is off: the screen's
---       Lua console shows them. Return quickly; what a handler prints
---       runs no handler
---   voice.edited (tg, offset, value)
---       a TG's voice byte was changed by a DX7 parameter change over
---       SysEx (synth.lua): offset 0..155, the value the engine kept
---   target.moved (t, tg)
---       a CC (the midi.cc map, MIDI learn) moved a target (targets.lua:
---       t as targets.find gives it; tg the TG, "all" or nil), but not a
---       playing control (the wheel, a pedal) or the pitch bend
---   learn.learnt (ch, cc, t, previous, mode)
---       MIDI learn learnt a CC (learn.lua): t the target, previous what
---       the CC did before (a name, or nil), mode "absolute", "relative"
---       or "offset"
---   learn.several ()
---       several controls moved while learning, each already doing
---       something: nothing was learnt
---   storage.changed (volume, mounted)
---       a USB drive plugged in or taken out (storage.lua): volume "USB:"
---       (or "USB2:", "USB3:"); mounted true, false (not mountable) or nil
---       (taken out)
---   record.changed (state, status)
---       recording's state changed (record.lua): "off", "idle",
---       "recording", "full", "held", "saving" or "saved"; status as
---       record.status() gives it
---
+-- The points that MiniDexed runs are M.Builtin's, with what each gives a handler; scripts may run their own.
 -- hooks.on warns of a point that is none of these and was not declared
 -- (hooks.point) or run before: a misspelt name would otherwise do nothing.
 -- It adds the handler all the same (the script that runs the point may
@@ -282,20 +153,88 @@ M.lists = lists
 local watchers = {}
 local seq = 0
 
--- The points MiniDexed runs (above), and those declared or run since
-M.Points = {}
-for _, p in ipairs { "midi.in", "midi.note_on", "midi.note_off", "midi.poly_aftertouch",
-        "midi.cc", "midi.program", "midi.aftertouch", "midi.pitch_bend",
-        "midi.sysex", "midi.system", "midi.out", "ui.event", "ui.input", "keys", "gamepad",
-        "osc.message" } do
-  M.Points[p] = "used"
-end
-for _, p in ipairs { "midi.after", "midi.panic", "net.up", "net.down", "voice.edited", "target.moved",
-        "learn.learnt", "learn.several", "display.draw", "menu.build", "menu.shown",
-        "performance.load", "performance.applied", "performance.save", "tempo.start",
-        "tempo.stop", "tempo.continue", "tick", "file.changed", "screen.layout",
-        "system.stable", "print", "record.changed", "storage.changed" } do
-  M.Points[p] = "tell"
+-- The points MiniDexed runs: { "point ...", "used" or "tell", a handler's arguments, what it is about,
+-- means = what a handler's true does, if not "Used up" }. The table in docs/using_lua.md is made of these
+-- (tools/generate.lua). A MIDI point's msg is { device, data, n, cable }, reused for each message;
+-- channels are 1-16
+M.Builtin = {
+  { "midi.in", "used", "device, data, n, cable",
+    "every message but the panic ones, before anything else. `data` is a `uint8_t` pointer, valid only during the call; its bytes may be changed in place" },
+  { "midi.note_on midi.note_off", "used", "channel, note, velocity, msg",
+    "a note, struck or let go" },
+  { "midi.cc", "used", "channel, controller, value, msg",
+    "a control change" },
+  { "midi.program", "used", "channel, program, msg",
+    "a program change, 0-127 as sent" },
+  { "midi.pitch_bend", "used", "channel, value (-8192..8191), msg",
+    "the pitch bend" },
+  { "midi.aftertouch midi.poly_aftertouch", "used", "channel, [note,] value, msg",
+    "a channel's pressure, or a key's" },
+  { "midi.sysex midi.system", "used", "msg",
+    "a SysEx message, or a system one (clock, start, stop, ...)" },
+  { "midi.after", "tell", "device, data, n, cable",
+    "after the built-in handling of a message that was not used up" },
+  { "midi.out", "used", "device, data, n, cable",
+    "a message about to be sent", means = "Not sent" },
+  { "midi.panic", "tell", "channel, cc, device",
+    "All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores)" },
+  { "ui.event", "used", "name",
+    "a menu event such as `\"select\"` or `\"up\"`" },
+  { "ui.input", "used", "source",
+    "`\"control\"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `\"keyboard\"` (a PC keyboard report with a key down) or `\"gamepad\"` (a game controller's button pressed)" },
+  { "menu.build", "tell", "menus",
+    "the menus were built: add or change items. Adding a handler rebuilds them" },
+  { "menu.shown", "tell", "line1, line2, value",
+    "the menus wrote the display (a view of them redraws)" },
+  { "display.draw", "tell", "rows, columns",
+    "a screen is about to be shown: set any of `rows[1]` to `rows[#rows]` to a string (1 and 2 are the menu's two lines). `display.redraw()` draws again" },
+  { "keys", "used", "report, n, device",
+    "a USB PC keyboard's key report, the whole state: `report[0]` the modifier keys' bits, `report[1]` to `report[6]` the USB codes of the keys down (0: none); valid only during the call" },
+  { "gamepad", "used", "n, name, down, state",
+    "a game controller's button pressed (`down` true) or let go: pad `n` (1-4), the button's name (`\"a\"`, `\"start\"`), `state` as `gamepad.state(n)` gives it" },
+  { "performance.load", "tell", "perf, data",
+    "a performance file was read, before it is applied: `perf` may be changed; `data` is the file's table, with what scripts saved in `data.scripts`" },
+  { "performance.applied", "tell", "perf",
+    "a performance was applied" },
+  { "performance.save", "tell", "perf, extra",
+    "before a performance is written: put your own data in `extra` (`extra.myscript = { rate = 4 }`: numbers, strings, booleans, tables of them)" },
+  { "tick", "tell", "now_us",
+    "every pass of the main loop. Keep it short." },
+  { "tempo.start tempo.stop tempo.continue", "tell", "",
+    "the transport (MIDI or `tempo.start()`)" },
+  { "osc.message", "used", "address, args, msg",
+    "an OSC message, before `osc.map` and the built-in addresses" },
+  { "file.changed", "tell", "path, op",
+    "a file written (`\"write\"`) or deleted (`\"delete\"`) over FTP" },
+  { "net.up", "tell", "ip, name",
+    "the network came up, came back, or its name or address changed; or Lua was reset with it up (`ip` as text; `name` as `net.name()`)" },
+  { "net.down", "tell", "",
+    "the network went down" },
+  { "system.stable", "tell", "",
+    "the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot)" },
+  { "screen.layout", "tell", "panes",
+    "the HDMI screen was laid out and its frames drawn; draw what you keep on its background" },
+  { "screen.reset", "tell", "",
+    "`screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`)" },
+  { "print", "tell", "text",
+    "a line printed, also when the log is off (the screen's Lua console shows them). Keep it short; what a handler prints runs no handler" },
+  { "learn.learnt", "tell", "channel, cc, target, previous, mode",
+    "MIDI learn bound a CC (`previous`: what it did before)" },
+  { "learn.several", "tell", "",
+    "several controls moved while learning, each already doing something; nothing was learnt" },
+  { "storage.changed", "tell", "volume, mounted",
+    "a USB drive plugged in or taken out (`\"USB:\"`, `\"USB2:\"`, `\"USB3:\"`); `mounted` true, false (not mountable) or nil (taken out)" },
+  { "record.changed", "tell", "state, status",
+    "recording's state changed (`\"off\"`, `\"idle\"`, `\"recording\"`, `\"full\"`, `\"held\"`, `\"saving\"`, `\"saved\"`); `status` as `record.status()` gives it" },
+  { "voice.edited", "tell", "tg, offset, value",
+    "a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept)" },
+  { "target.moved", "tell", "target, tg",
+    "a CC (the CC map, MIDI learn) moved a target, on TG `tg` (nil: not a TG's)" },
+}
+
+M.Points = {}                   -- those, and any declared or run since
+for _, row in ipairs(M.Builtin) do
+  for name in row[1]:gmatch("%S+") do M.Points[name] = row[2] end
 end
 
 function M.point(name, kind)

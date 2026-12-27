@@ -1,5 +1,5 @@
 -- See card.sh. Argument: the repository
--- lualint: globals print MINIDEXED_START (what the modules print is left out)
+-- lualint: globals print (what the modules print is left out)
 local repo = arg[1]
 package.path = repo .. "/src/lua/?.lua;" .. repo .. "/src/cores/dexed/lua/?.lua"
 print = function() end
@@ -33,6 +33,7 @@ package.loaded.sched = {
   end,
   cancel = function(t) t.gone = true end,
 }
+package.loaded.sched.own = package.loaded.sched
 package.loaded.fault = { call = function(_, fn, ...) return pcall(fn, ...) end }
 package.loaded.net = { goodbye = note "goodbye" }
 package.loaded.menu = { message = function(a, b, c) did[#did + 1] = table.concat({ a, b, c }, " ") end }
@@ -106,7 +107,7 @@ local source = assert(io.open(repo .. "/src/lua/main.lua")):read("*a")
 for name in source:gmatch('require "([%w_.]+)"') do
   if not real[name] and not package.loaded[name] then package.loaded[name] = setmetatable({}, Any) end
 end
-MINIDEXED_START = 1
+package.loaded.native.restarted = false
 local main = require "main"
 
 main.stable()
@@ -124,7 +125,7 @@ for what, set in pairs { ["a safe boot"] = { level = 1 }, ["a locked card"] = { 
   check(what .. ": never", done() == "hook system.stable")
   boot.level, boot.locked = 0, false
 end
-MINIDEXED_START = 2
+package.loaded.native.restarted = true
 main.stable()
 main.settled_down()
 check("after a full reset: never (C++ has the old ones)", done() == "hook system.stable")

@@ -18,9 +18,18 @@ local bootmodes = require "bootmodes"
 
 local M = {}
 
--- The TGs and notes used by default on each Pi model: config.lua's
--- ModelDefaults (it says how they were chosen); the rows' comments below
--- are made from it
+-- The TGs and the notes per TG when the settings leave them out, for each
+-- Pi model (platform.Model): tone_generators, and the polyphony that
+-- engine.tone_generators TGs get, polyphony for any count up to notes /
+-- polyphony TGs, and notes / TGs (rounded down) for more. On a Pi 4, as
+-- measured (tests/hw/load.sh, every effect on, every note struck at once):
+-- the worst chunk of 32 TGs of 32 notes takes 48% of the time a chunk
+-- lasts, of 64 of 24 72%, and of 64 of 32 90%: 1536 notes in all leaves
+-- room (64 TGs: 24 notes each; 48 TGs: 32).
+-- A Pi 5 is not measured yet: as a Pi 4. Any TG count up to
+-- platform.AllToneGenerators and any polyphony up to platform.MaxNotes can
+-- be set: these are only the defaults (engine.cpu_guard sheds notes if the
+-- CPU slows).
 M.ModelDefaults = {
   [1] = { tone_generators = 1, polyphony = 8, notes = 8 },
   [2] = { tone_generators = 8, polyphony = 16, notes = 128 },
@@ -44,9 +53,38 @@ local function by_model(text)
   return table.concat(parts, ", ")
 end
 
+-- The defaults for the platform (a model with none: the nearest older one)
+function M.model_defaults(platform)
+  local model = platform.Model or 1
+  while model > 1 and not M.ModelDefaults[model] do model = model - 1 end
+  return M.ModelDefaults[model] or M.ModelDefaults[1]
+end
+
+-- The default notes per TG for tgs TGs on platform: the model's
+-- polyphony, or fewer to keep the model's notes in all (oversampled N
+-- times, a note costs nearly N, so a share of them)
+function M.default_polyphony(platform, tgs, oversampling)
+  local d = M.model_defaults(platform)
+  local n = math.min(d.polyphony, math.floor(d.notes / math.max(tgs or 1, 1) / (oversampling or 1)))
+  return math.max(1, math.min(n, platform.MaxNotes))
+end
+
+M.SampleRate = 48000            -- Hz: sound.sample_rate when nothing sets it
+M.HdmiRates = { 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: all that HDMI has
+M.Pi5DacRates = { 22050, 32000, 44100, 48000, 88200, 96000, 176400, 192000 }       -- Hz: a Pi 5's I2S (Circle's gpioclock-rp1.cpp)
+M.HdmiChunkUnit = 384           -- samples (all channels): HDMI's chunk is a multiple (Circle's assert)
+M.HdmiChunks = 6                -- HDMI's default chunk, in those units
+M.MostChunk = 4096              -- samples: two chunks, the device's queue, are a second at most (Circle's assert)
+
+local function nearest(list, v)
+  local best = list[1]
+  for _, x in ipairs(list) do if math.abs(x - v) < math.abs(best - v) then best = x end end
+  return best
+end
+
 -- The sections, in the order of src/config/minidexed.lua: { name, comment }
 M.sections = {
-  { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's, unless it is the default" },
+  { "board", "Hardware preset: SD:/boards/NAME.lua sets what the board fixes (sound device, display, controls); a setting in this file replaces the board's (false takes a pin or an address of it away)" },
   { "unit", "This Pi: its name" },
   { "boot", "The boot's mode: whether anything may write to the SD card, and what is left out so that it cannot disturb a performance (docs/configuring.md, Read-only, iron and lockdown, says how to get back)" },
   { "sound", "Sound output" },
@@ -82,7 +120,8 @@ M.sections = {
 }
 
 -- The settings: { path, kind, default, comment, min = , max = , values =,
--- choices =, channels =, max_length =, live = }
+-- choices =, channels =, max_length =, off_below =, strict =, live =, and what
+-- depends on others: fix =, init =, unless = }
 --   path:    where it is in the file and the resolved table (section.name)
 --   kind:    "number" (whole), "real" (decimals allowed): from min to max
 --              (a value out of range is kept to it, with a warning);
@@ -102,6 +141,16 @@ M.sections = {
 --   values:  the only numbers it may be, of those from min to max
 --   max_length: a string's longest (a longer one is cut, with a warning;
 --            network.hostname: DHCP's limit)
+--   off_below: 0 is off, and a number under this one is that (with a warning)
+--   strict:  a value out of range in a file is not valid, rather than kept to it
+--   What depends on the Pi or on other settings. Each function is given the settings (c), each value
+--   checked by itself, and the platform (config.lua says what is in it); M.First has the few that
+--   are settled before the rest, which go in the rows' order: one may look only at those before it.
+--   fix:     function(v, c, platform, whose) -> the value to use in place of v (nil: as if none was
+--            given), and what to say of it, or nil. whose[path]: the layer a value came from
+--   init:    function(c, platform) -> the value where there is none
+--   unless:  function(c, platform) -> why the setting is off (false, or its default), or nil or
+--            false; said if it was asked for
 --   live:    true for a setting read each time it is used, so config.set
 --            changes it at once with no module's on_change to apply it
 --
@@ -127,6 +176,82 @@ local CC_MAP = {
 }
 for cc, what in pairs(cores.CC) do CC_MAP[cc] = what end        -- (the synths': as it comes, each TG's own)
 local NONE = {}
+local HOSTNAME = "MiniDexed"
+
+-- The GPIO pins the hardware the settings use takes: [kind] = pins
+M.HardwarePins = {
+  serial_midi = { 14, 15 },
+  i2s = { 18, 19, 20, 21 },     -- the I2S DAC
+  i2s_quad = { 23, 25, 27 },    -- sound.quad_dac_8chan: its data lines 2 to 4 (Circle's i2ssoundbasedevice-rp1.cpp)
+  i2c = { 2, 3 },                       -- the DAC's control, and I2C displays
+  spi0 = { 7, 8, 10, 11 },      -- (not 9, MISO: spi_miso)
+  spi3 = { 0, 2, 3, 24 },       -- a Pi 4's others (Circle's spimaster.cpp)
+  spi4 = { 4, 6, 7, 25 },
+  spi5 = { 12, 14, 15, 26 },
+  spi6 = { 18, 20, 21, 27 },
+  -- the buses' inputs. They give way: the ST7789 is only written, and a board may have
+  -- something else there (Pirate Audio's takes it for D/C, a knob works there too)
+  spi_miso = { [0] = 9, [3] = 1, [4] = 5, [5] = 13, [6] = 19 },
+}
+
+-- The displays: size(c) gives the { columns, rows } it has where display.columns and .rows are nil, most(c) the
+-- most it can have (nil: those settings' ranges), i2c(c) whether it is on I2C: else it has
+-- the pins that its section's settings name (M.display_pins)
+M.Displays = {
+  none = { size = function() return { 16, 2 } end },
+  hd44780 = {
+    size = function() return { 16, 2 } end,
+    most = function() return { 40, 4 } end,
+    i2c = function(c) return c.hd44780.i2c_address ~= nil end,
+  },
+  ssd1306 = {                   -- (a 6x8 font, double height)
+    size = function(c)
+      return { math.min(20, math.floor(c.ssd1306.width / 6)), math.floor(c.ssd1306.height / 16) }
+    end,
+    most = function(c) return { 20, math.floor(c.ssd1306.height / 16) } end,
+    i2c = function() return true end,
+  },
+  st7789 = {                    -- (an 8x16 font, doubled unless small_font)
+    size = function(c)
+      local s = c.st7789
+      local width = (s.rotation == 90 or s.rotation == 270) and s.height or s.width
+      return { math.min(40, math.floor(width / (s.small_font and 8 or 16))), 2 }
+    end,
+    most = function(c)
+      local s = c.st7789
+      local height = (s.rotation == 90 or s.rotation == 270) and s.width or s.height
+      return { M.Displays.st7789.size(c)[1], math.max(math.floor(height / (s.small_font and 16 or 32)), 1) }
+    end,
+  },
+}
+
+-- The pins the display of settings c takes, { { what, pins }, ... }
+function M.display_pins(c)
+  local kind, pins = c.display.type, {}
+  local display = M.Displays[kind]
+  if display.i2c and display.i2c(c) then return { { "I2C", M.HardwarePins.i2c } } end
+  for _, s in ipairs(M.schema) do
+    local name = s[2] == "pin" and s[1]:match("^" .. kind .. "%.(.+)$")
+    if name then pins[#pins + 1] = c[kind][name] end
+  end
+  return pins[1] and { { "the " .. kind:upper(), pins } } or {}
+end
+
+-- One of a display's columns (1) or rows (2): what it has, and at most
+-- (more: Circle's HD44780 driver halted, at every boot, and an SSD1306's wrote rows over others)
+local function shown(i)
+  return function(c) return M.Displays[c.display.type].size(c)[i] end
+end
+local function at_most(i)
+  return function(v, c)
+    local display = M.Displays[c.display.type]
+    local most = display.most and display.most(c)[i] or v
+    if v <= most then return v end
+    return most, ("%d, but this %s has at most %d (%d used)"):format(v, c.display.type, most, most)
+  end
+end
+
+M.First = { "engine.tone_generators", "engine.oversampling", "engine.polyphony", "sound.quad_dac_8chan" }
 
 -- (the effects' switches; what their other rows say is C++'s, with the row: fxparams.lua)
 local Switch = { reverb = "false: out of the route (the TGs' reverb sends go nowhere)", compressor = "true: on (off by default)" }
@@ -140,26 +265,90 @@ M.schema = {
 
   { "sound.compressor",                 "bool",   nil,          "nil: each TG's compressor as the performance has it; true or false: every TG's on or off (off helps a Pi 2 with many TGs)" },
   { "sound.device",                     "choice", "pwm",        "pwm (headphone jack), i2s (DAC), hdmi or null", choices = { "pwm", "i2s", "hdmi", "null" } },
-  { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000 (HDMI: 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 or 192000)", min = 22050, max = 192000 },
-  { "sound.chunk_size",                 "number", nil,          "samples per audio buffer; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = 4096 },
-  { "sound.dac_i2c_address",            "i2c",    nil,          "nil: find it" },
-  { "sound.channels_swapped",           "bool",   false },
-  { "sound.quad_dac_8chan",             "bool",   false,        "eight channels, one per TG (a Pi 5 only, with engine.tone_generators = 8 and the i2s device)" },
-  { "sound.also_hdmi",                  "bool",   nil,          "the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan); nil: when the screen is on" },
+  { "sound.sample_rate",                        "number", nil,          "Hz; nil: engine.preset's, else 48000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000 (the nearest is used), a DAC on a Pi 5 the same but for 24000", min = 22050, max = 192000,
+    init = function() return M.SampleRate end,
+    -- (another halted the kernel with HDMI, at each boot, and gave no sound with a Pi 5's I2S)
+    fix = function(v, c, platform)
+      local device = c.sound.device
+      local rates = device == "hdmi" and M.HdmiRates or device == "i2s" and platform.Model == 5 and M.Pi5DacRates
+      local best = rates and nearest(rates, v) or v
+      if best == v then return v end
+      return best, ("%s has no %s Hz: %d is used"):format(rates == M.HdmiRates and "HDMI" or "a Pi 5's I2S", tostring(v), best)
+    end },
+  { "sound.chunk_size",                 "number", nil,          "samples per audio buffer, all channels counted: smaller is less latency and more CPU; nil: engine.preset's, else 2304 for hdmi, else 256 on Pi 2 and up (1024 for quad_dac_8chan), 1024 on Pi 1", min = 64, max = M.MostChunk,
+    init = function(c, platform)
+      if c.sound.device == "hdmi" then return M.HdmiChunkUnit * M.HdmiChunks end
+      if not platform.MultiCore then return 1024 end
+      return c.sound.quad_dac_8chan and 1024 or 256     -- (128 a channel)
+    end,
+    -- Whole blocks a channel (a TG renders whole ones: the rest of the last was lost, its pitch was off
+    -- and it clicked), and HDMI's unit (Circle's assert stops the kernel)
+    fix = function(v, c, platform, whose)
+      local hdmi, quad = c.sound.device == "hdmi", c.sound.quad_dac_8chan
+      -- (a preset's is for stereo PWM or I2S: HDMI and the 8 channels keep theirs)
+      if whose["sound.chunk_size"] == "preset" and (hdmi or quad) then return nil end
+      local unit = hdmi and M.HdmiChunkUnit or platform.BlockFrames * (not platform.MultiCore and 1 or quad and 8 or 2)
+      local size = math.min(math.max(math.floor(v / unit + 0.5), 1), math.floor(M.MostChunk / unit)) * unit
+      if size == v then return v end
+      return size, ("%d is not a multiple of %d: %d is used"):format(v, unit, size)
+    end },
+  { "sound.dac_i2c_address",            "i2c",    nil,          "the I2C address of a DAC that needs setting up over I2C (a PCM5122, say); nil: it is looked for" },
+  { "sound.channels_swapped",           "bool",   false,        "left and right swapped" },
+  { "sound.quad_dac_8chan",             "bool",   false,        "eight channels, one per TG (a Pi 5 only, with engine.tone_generators = 8 and the i2s device)",
+    -- (only a Pi 5 has the lanes, and each of the 8 TGs goes to its own channel)
+    unless = function(c, platform)
+      return platform.Model ~= 5 and "only a Pi 5 has it: not used"
+        or c.sound.device ~= "i2s" and "sound.device is not i2s: not used"
+        or c.engine.tone_generators ~= 8 and "it needs 8 tone generators: not used"
+    end },
+  { "sound.also_hdmi",                  "bool",   nil,          "the sound to HDMI as well as to the device (pwm or i2s), resampled to HDMI's clock; the device's own sound is untouched (not on a Pi 5 or a single-core Pi: 1 or Zero; nor with quad_dac_8chan, nor at a sample rate HDMI has not); nil: when the screen is on",
+    init = function(c) return c.screen.enabled end,
+    unless = function(c, platform)
+      local device, rate = c.sound.device, c.sound.sample_rate
+      return (device == "hdmi" or device == "null") and ("the device is %s: not used"):format(device)
+        or c.sound.quad_dac_8chan and "quad_dac_8chan has no stereo: not used"
+        or platform.Model == 5 and "a Pi 5 has no HDMI sound: not used"
+        or not platform.MultiCore and "this Pi has one core: not used"
+        or nearest(M.HdmiRates, rate) ~= rate and ("HDMI has no %s Hz: not used"):format(tostring(rate))
+    end },
   { "sound.master_volume",              "number", 27,           "the gain is its square: 27 is -27 dB, 64 -12 dB, 127 full", min = 0, max = 127, strict = true },
   { "sound.effects_route",              "route",  nil,          "the effects' order, each from one bus (main, reverb, delay) to another, e.g. { { effect = \"chorus\", from = \"main\", to = \"main\" }, { effect = \"reverb\", from = \"reverb\", to = \"main\" } }; nil: chorus, delay, reverb, eq, stereo, then compressor" },
 
-  { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl", choices = { "msfa", "mki", "opl" } },
+  { "engine.type",                      "choice", "msfa",       "msfa (modern), mki (Mark I) or opl; mki and opl play the operator waves W1-W8 only, the others as a sine", choices = { "msfa", "mki", "opl" } },
   { "engine.preset",                    "string", nil,          "a TG preset (lua/tgpresets.lua): its TG count, sample rate, chunk size and maybe polyphony and oversampling, for each of them this file leaves out: \"" .. table.concat(tgpresets.names(), "\", \"") .. "\"; nil: none" },
   { "engine.tone_generators",           "number", nil,          "1 to 64 (1 on a Pi 1); nil: engine.preset's, else "
-                                                                .. by_model(function(d) return d.tone_generators end), min = 1 },
+                                                                .. by_model(function(d) return d.tone_generators end), min = 1,
+    init = function(_, platform)
+      return math.min(M.model_defaults(platform).tone_generators, platform.AllToneGenerators)
+    end,
+    fix = function(v, _, platform)
+      local most = platform.AllToneGenerators
+      if v <= most then return v end
+      return most, (most == 1 and "%s is not 1" or "%s is not 1 to %d: %d"):format(tostring(v), most, most)
+    end },
   { "engine.polyphony",                 "number", nil,          "notes per TG, up to 64 (a performance can set a TG's own: polyphony); nil or 0: engine.preset's if it has one, else "
                                                                 .. by_model(function(d)
                                                                   local most = math.floor(d.notes / d.polyphony)
                                                                   return most <= 1 and tostring(d.polyphony)
                                                                     or ("%d (%d / TGs above %d TGs)"):format(d.polyphony, d.notes, most)
-                                                                end), min = 0 },
-  { "engine.oversampling",              "number", nil,          "the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32 },
+                                                                end), min = 0,
+    init = function(c, platform)
+      return M.default_polyphony(platform, c.engine.tone_generators, c.engine.oversampling)
+    end,
+    fix = function(v, _, platform)
+      local most = platform.MaxNotes
+      if v == 0 then return nil end
+      if v <= most then return v end
+      return most, ("%s is more than %d: %d"):format(tostring(v), most, most)
+    end },
+  { "engine.oversampling",              "number", nil,          "the TGs' sound (the notes, the overdrive and the filter) made at this many times sound.sample_rate and brought back down to it: 1, 2, 4, 8, 16 or 32; less aliasing, and as many times the CPU a note; nil: engine.preset's, else 1", min = 1, max = 32,
+    init = function() return 1 end,
+    fix = function(v)
+      local power = 1
+      while power * 2 <= v do power = power * 2 end
+      if power == v then return v end
+      return power, ("%s is not 1, 2, 4, 8, 16 or 32: %d is used"):format(tostring(v), power)
+    end },
   { "engine.cpu_guard",                 "bool",   true,         "fewer notes per TG before the sound can break up: as the Pi nears socmaxtemp (cmdline.txt), when audio chunks near their time, and half while the CPU is slowed" },
   { "synth.params",                     "core_params", NONE,    "the parameters your way: { width = { label = \"Duty\", init = 20, min = 5, max = 60, step = 5, hide = true } }" },
 
@@ -167,14 +356,14 @@ M.schema = {
 
   { "midi.baud_rate",                   "number", 31250,        "serial MIDI", min = 300, max = 3000000 },
   { "midi.thru",                                "thru",   NONE,         "routes, each message from one device sent on to another as it arrives, e.g. { { from = \"umidi1\", to = \"ttyS1\" } }" },
-  { "midi.thru_ignore_clock",           "bool",   false },
-  { "midi.thru_ignore_active_sensing",  "bool",   false },
+  { "midi.thru_ignore_clock",           "bool",   false,        "true: the thru routes leave out the MIDI clock" },
+  { "midi.thru_ignore_active_sensing",  "bool",   false,        "true: the thru routes leave out active sensing" },
   { "midi.program_change",              "bool",   true,         "false: ignore program changes" },
-  { "midi.expand_pc_across_banks",      "bool",   true,         "program changes 0-127 select from four banks (else 0-31 only)" },
-  { "midi.ignore_all_notes_off",                "bool",   false },
+  { "midi.expand_pc_across_banks",      "bool",   true,         "program changes 0-127 select from four banks in a row (false: 0-31 only, in the bank selected)" },
+  { "midi.ignore_all_notes_off",                "bool",   false,        "true: All Notes Off (CC 123) is ignored, for a keyboard or DAW that sends it when it should not" },
   { "midi.auto_voice_dump_on_pc",               "bool",   false,        "a voice selected (program change, the menus) is sent out as a voice dump, on the TG's channel" },
   { "midi.voice_dump_device",           "string", "ttyS1",      "the device auto_voice_dump_on_pc sends it out of" },
-  { "midi.headerless_sysex_voices",     "bool",   false },
+  { "midi.headerless_sysex_voices",     "bool",   false,        "true: a bank file of exactly 4096 bytes (the voice data with no SysEx header) is loaded too. Read at boot" },
   { "midi.program_out",                 "string", nil,          "a device (e.g. \"ttyS1\") that voice changes made in the menus go out of, as bank select and program change; nil: not sent" },
   { "midi.cc",                          "cc_map", CC_MAP,       "what each CC (0-119) does, [CC] = what: a TG setting (\"cutoff\", \"pitch_bend.range\"; docs/configuring.md, MIDI) on the TGs of the CC's channel; \"tg3.volume\" (TG 3's) or \"all.expression\" (every TG's) or an effect's (\"reverb.size\") on any channel a TG listens to; \"action:NAME\" or a button { click = \"action\", long_press = ... } on controls.midi_channel" },
   { "midi.nrpn",                        "nrpn_map", NONE,       "what each NRPN moves, [\"MSB:LSB\"] = what (or by its number, MSB * 128 + LSB): a setting named as in midi.cc, e.g. { [\"1:20\"] = \"cutoff\", [\"1:21\"] = \"tg2.volume\" }. (The RPNs for the bend range and the tuning need nothing here)" },
@@ -201,9 +390,13 @@ M.schema = {
   { "record.abort_on_panic",            "bool",   true,         "a panic message (All Sound Off, All Notes Off, System Reset) stops a save; what was recorded is kept" },
   { "record.reserve_mb",                "number", 0,            "MB left for others of the memory for large blocks (a synth core's samples), when the recording's is set aside", min = 0, max = 4096 },
 
-  { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" } },
-  { "display.columns",                  "number", nil,          "nil: the display's (config.DisplaySizes): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40 },
-  { "display.rows",                     "number", nil,          "nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8 },
+  { "display.type",                     "choice", "none",       "none, hd44780, ssd1306 or st7789", choices = { "none", "hd44780", "ssd1306", "st7789" },
+    -- (none: GPIO 0 was taken, and the screen stayed blank with no word why)
+    unless = function(c)
+      return c.display.type == "st7789" and c.st7789.data == nil and "an ST7789 needs st7789.data (its D/C pin): no display"
+    end },
+  { "display.columns",                  "number", nil,          "nil: the display's (config.Displays): 16 on an HD44780, 20 on a 128-pixel SSD1306, 15 on a 240-pixel ST7789 (30 with small_font)", min = 1, max = 40, init = shown(1), fix = at_most(1) },
+  { "display.rows",                     "number", nil,          "nil: 2 (an SSD1306: a row per 16 pixels)", min = 1, max = 8, init = shown(2), fix = at_most(2) },
   { "display.midi_activity",            "bool",   false,        "the last column of line 1 flashes * for a note, ~ for a CC" },
   { "display.show_midi_edits",          "bool",   true,         "a voice parameter changed by SysEx (an editor) is shown for a moment" },
   { "display.show_cc_edits",            "bool",   true,         "a value a CC moves (the CC map, MIDI learn) is shown for a moment" },
@@ -226,33 +419,34 @@ M.schema = {
   { "screen.theme",                     "string", "",           "the colour theme of the dashboard and every layout of panels: plain, midnight, neon, ember, or one a script adds (lua/themes.lua); one a script sets (panels.set_theme) stands over it while the script is loaded; one not known is a problem; \"\": the default theme (themes.Default)" },
 
   { "hd44780.i2c_address",              "i2c",    nil,          "nil: on GPIO pins; an I2C backpack is often 0x27" },
-  { "hd44780.pin_enable",                       "pin",    17 },
-  { "hd44780.pin_register_select",      "pin",    4 },
+  { "hd44780.pin_enable",                       "pin",    17,        "without a backpack, the LCD's E" },
+  { "hd44780.pin_register_select",      "pin",    4,        "its RS" },
   { "hd44780.pin_read_write",           "pin",    nil,          "nil: not connected" },
-  { "hd44780.pin_data4",                        "pin",    22 },
-  { "hd44780.pin_data5",                        "pin",    23 },
-  { "hd44780.pin_data6",                        "pin",    24 },
-  { "hd44780.pin_data7",                        "pin",    25 },
+  { "hd44780.pin_data4",                        "pin",    22,        "its D4 to D7: the LCD is driven by four data lines" },
+  { "hd44780.pin_data5",                        "pin",    23,        "D5" },
+  { "hd44780.pin_data6",                        "pin",    24,        "D6" },
+  { "hd44780.pin_data7",                        "pin",    25,        "D7" },
 
-  { "ssd1306.i2c_address",              "i2c",    0x3C },
+  { "ssd1306.i2c_address",              "i2c",    0x3C,        "0x3C on most; 0x3D on some" },
   { "ssd1306.controller",               "choice", "ssd1306",    "sh1106: the display has that one (many of 1.3 inches; 128 x 64 only: set the height too)", choices = { "ssd1306", "sh1106" } },
   { "ssd1306.width",                    "number", 128,          "128, or 132 (SSD1305)", min = 128, max = 132, values = { 128, 132 } },
   { "ssd1306.height",                   "number", 32,           "32 or 64", min = 32, max = 64, values = { 32, 64 } },
-  { "ssd1306.rotate",                   "bool",   false },
-  { "ssd1306.mirror",                   "bool",   false },
+  { "ssd1306.rotate",                   "bool",   false,        "turned by 180 degrees" },
+  { "ssd1306.mirror",                   "bool",   false,        "left and right the other way round" },
 
-  { "spi.bus",                          "number", nil,          "0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", min = 0, max = 6 },
-  { "spi.mode",                         "number", 0,            nil, min = 0, max = 3 },
-  { "spi.clock_khz",                    "number", 15000,        nil, min = 1000, max = 125000 },
+  { "spi.bus",                          "number", nil,          "0 for any Pi (GPIO 10, 11, 8, 7), 3-6 on a Pi 4; nil: 0 for an ST7789, else none", min = 0, max = 6,
+    init = function(c) if c.display.type == "st7789" then return 0 end end },
+  { "spi.mode",                         "number", 0,            "the SPI mode: some ST7789s need 3", min = 0, max = 3 },
+  { "spi.clock_khz",                    "number", 15000,        "kHz, the bus's speed", min = 1000, max = 125000 },
 
   { "st7789.data",                      "pin",    nil,          "the D/C pin" },
   { "st7789.select",                    "number", 0,            "CE0 or CE1", min = 0, max = 1 },
   { "st7789.reset",                     "pin",    nil,          "nil: none" },
   { "st7789.backlight",                 "pin",    nil,          "nil: none" },
-  { "st7789.width",                     "number", 240,          nil, min = 1, max = 480 },
-  { "st7789.height",                    "number", 240,          nil, min = 1, max = 480 },
+  { "st7789.width",                     "number", 240,          "pixels", min = 1, max = 480 },
+  { "st7789.height",                    "number", 240,          "pixels", min = 1, max = 480 },
   { "st7789.rotation",                  "choice", 0,            "degrees: 0, 90, 180 or 270", choices = { 0, 90, 180, 270 } },
-  { "st7789.small_font",                        "bool",   false },
+  { "st7789.small_font",                        "bool",   false,        "twice as many letters a line" },
 
   { "controls.double_click",            "number", 400,          "ms", min = 10, max = 5000 },
   { "controls.long_press",              "number", 400,          "ms", min = 10, max = 5000 },
@@ -264,21 +458,32 @@ M.schema = {
 
   { "network.enabled",                  "bool",   false,        "the master switch: false, no network at all (the device is not started, nor any service below)" },
   { "network.type",                     "choice", "wlan",       "wlan or ethernet", choices = { "wlan", "ethernet" } },
-  { "network.hostname",                 "string", "MiniDexed",    "the name on the network (DHCP, mDNS): letters, digits and -", max_length = 30 },
+  { "network.hostname",                 "string", HOSTNAME,    "the name on the network (DHCP, mDNS): letters, digits and -", max_length = 30,
+    -- a DNS label: DHCP and mDNS take no other (a space or "!" was kept: D-O11)
+    fix = function(v)
+      if v == "" then return HOSTNAME end
+      local fixed = v:gsub("%.local$", ""):gsub("[^%w%-]", "-")
+      if fixed == "" then fixed = HOSTNAME end
+      if fixed == v then return v end
+      return fixed, ("%q has characters a name on the network cannot: %q"):format(v, fixed)
+    end },
   { "network.dhcp",                     "bool",   true,         "false: the addresses below" },
-  { "network.ip_address",                       "ip",     nil },
-  { "network.subnet_mask",              "ip",     nil },
-  { "network.default_gateway",          "ip",     nil },
-  { "network.dns_server",                       "ip",     nil },
+  { "network.ip_address",                       "ip",     nil,        "the Pi's address, with dhcp = false",
+    fix = function(v, c)
+      return v, c.network.dhcp and "not used, as network.dhcp is true (for a fixed address: network.dhcp = false)" or nil
+    end },
+  { "network.subnet_mask",              "ip",     nil,        "and its network's mask" },
+  { "network.default_gateway",          "ip",     nil,        "the router's address: needed only with local_only = false" },
+  { "network.dns_server",                       "ip",     nil,        "the DNS server's address" },
   { "network.local_only",               "bool",   true,         "only this network: nothing is sent to the router, nor taken that came through it (the Internet). false: beyond it too" },
-  { "network.ftp",                      "bool",   false,        "the FTP server (port 21): the SD card's files, for anyone on the network" },
+  { "network.ftp",                      "bool",   false,        "the FTP server (port 21; transfers on ports 9000-9015): the SD card's files, for anyone on the network; SITE REBOOT reboots, SITE REBOOT NORMAL into a boot that can write a read-only card" },
   { "network.ftp_user",                 "string", "admin",      "its user name" },
   { "network.ftp_password",             "string", "admin",      "and password (sent in plain text: FTP has no encryption)" },
   { "network.mdns",                     "bool",   true,         "announce the services on (mDNS, as HOSTNAME.local)" },
   { "network.telnet",                   "bool",   false,        "the console over the network (telnet HOST): every command of the serial console, Lua included, for anyone on the network; and the log" },
   { "network.telnet_port",              "number", 23,           "its TCP port", min = 1, max = 65535 },
-  { "network.syslog",                   "bool",   false,        "the log, sent to a syslog server" },
-  { "network.syslog_server",            "ip",     nil },
+  { "network.syslog",                   "bool",   false,        "the log, sent to a syslog server (python3 tools/syslogserver.py on that computer shows it)" },
+  { "network.syslog_server",            "ip",     nil,        "that server's address" },
   { "network.syslog_port",              "number", 8514,         "its UDP port", min = 1, max = 65535 },
   { "network.osc",                      "bool",   false,        "Open Sound Control over UDP (osc.lua): MIDI, every setting and the actions, for anyone on the network" },
   { "network.osc_port",                 "number", 8000,         "its UDP port", min = 1, max = 65535 },
@@ -288,34 +493,34 @@ M.schema = {
   { "network.udp_midi_port",            "number", 1999,         "its UDP port: received on, and sent to", min = 1, max = 65535 },
   { "network.udp_midi_address",         "ip",     nil,          "where it sends; nil: broadcast, 0.0.0.0: does not send" },
 
-  { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device" },
-  { "usb.gadget_pin",                   "pin",    nil,          "held low, it chooses gadget mode; nil: none" },
+  { "usb.gadget",                               "bool",   false,        "the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), in place of a host for USB keyboards. Not on a Pi 5" },
+  { "usb.gadget_pin",                   "pin",    nil,          "with usb.gadget, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode; nil: none" },
   { "usb.gadget_vendor",                "number", 0x1209,       "the USB ID a computer sees, its vendor half (0x1209: pid.codes)", min = 1, max = 0xFFFF },
-  { "usb.gadget_product",               "number", 0xF043,       "and its product half (0xF043: MiniDexed)", min = 1, max = 0xFFFF },
+  { "usb.gadget_product",               "number", 0xF043,       "and its product half (0xF043: MiniDexed): a computer may remember a name by the ID, so change this if a new name does not show", min = 1, max = 0xFFFF },
   { "usb.gadget_maker",                 "string", "probonopd",  "the maker's name it sees (letters without accents)", max_length = 32 },
-  { "usb.gadget_name",                  "string", "MiniDexed",  "the device's: what its MIDI port is called", max_length = 32 },
+  { "usb.gadget_name",                  "string", "MiniDexed",  "the device's: what its MIDI port is called (letters without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it", max_length = 32 },
   { "gamepad.enabled",                  "bool",   true,         "the buttons do what they are bound to (false: nothing; the sticks are still mod matrix sources)" },
   { "gamepad.bindings",                 "pad_bindings", NONE,   "over the default, e.g. { x = \"mute\", lb = \"cc:64\", a = \"note:60\", [\"y+start\"] = \"reset\", guide = false }: an action, \"note:N\", \"cc:N\" or false; \"held+button\" with another held" },
   { "gamepad.dead_zone",                "real",   0.12,         "of a stick's travel either side of the middle, read as 0", min = 0, max = 0.9 },
   { "gamepad.channel",                  "number", 1,            "the channel of the notes and CCs the buttons play", min = 1, max = 16 },
 
-  { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot" },
-  { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx (tools/lua-sysex.py, the patch editor's Pi over MIDI)" },
+  { "lua.scripts",                      "bool",   true,         "load SD:/lua/scripts/*.lua at boot; false: no user scripts" },
+  { "lua.script_sysex",                 "bool",   true,         "accept scripts and performances over MIDI SysEx, the performance asked for, and values asked for and set by name (tools/lua-sysex.py, the patch editor's Pi over MIDI); false: the full reset and reboot messages still work, the way back from a stuck system" },
   { "lua.live_reload",                  "bool",   true,         "load a user script again as soon as it is sent to SD:/lua/scripts over FTP (live coding: tools/live.py)" },
   { "lua.live_sync",                    "number", 0,            "beats a script sent over FTP waits for: it loads at the next bar line, a whole multiple of these beats on tempo.lua's beat (4: a bar of 4/4); 0: at once", min = 0, max = 64 },
-  { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP): anyone on the network could then run code and store it on the card" },
+  { "lua.script_sysex_network",         "bool",   false,        "also from network MIDI (RTP-MIDI, UDP) and OSC's /midi/raw: anyone on the network could then run code and store it on the card" },
   { "lua.restore_modules",              "bool",   false,        "at boot, write the built-in modules missing from SD:/lua/ there (files that are there are kept)" },
-  { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never; else at least 20", min = 0, max = 10000 },
-  { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s is stopped whatever this is); else 100 at least", min = 0, max = 10000 },
+  { "lua.late_note",                    "number", 100,          "ms a note on may wait while Lua is busy; later, it is skipped; 0: never; else at least 20", min = 0, max = 10000, off_below = 20 },
+  { "lua.watchdog_stop",                        "number", 1000,         "ms before the Lua code is stopped; 0: only by the hard stop (one pass of over 10 s, or a script that has not loaded after 10 s, is stopped whatever this is); else 100 at least", min = 0, max = 10000, off_below = 100 },
   { "lua.watchdog_reboot",              "number", 0,            "s before the system reboots; 0: never", min = 0, max = 3600 },
-  { "lua.watchdog_hardware",            "number", 15,           "s the main loop may stop (a hang outside Lua) before the Pi restarts; 0: off; else 5 at least", min = 0, max = 15 },
-  { "lua.memory_limit",                 "number", 0,            "MB Lua may use (past it, a script gets \"not enough memory\"); 0: all but 64 MB of the heap", min = 0, max = 4096 },
+  { "lua.watchdog_hardware",            "number", 15,           "s the main loop may stop (a hang outside Lua), before the chip's watchdog restarts the Pi, as it does if no audio is written for 3 s; 0: off; else 5 at least. Read at boot", min = 0, max = 15, off_below = 5 },
+  { "lua.memory_limit",                 "number", 0,            "MB Lua may use; 0: all but 64 MB of the heap, about 190. Past it, a script gets \"not enough memory\", its garbage is freed and Lua goes on; one block (a table's values, a string) may be up to 16 MB", min = 0, max = 4096 },
 
-  { "reset_button.pin",                 "pin",    nil,          "to ground; nil: none" },
+  { "reset_button.pin",                 "pin",    nil,          "to ground; nil: none. Held down as the Pi is switched on, the boot is a safe one" },
   { "reset_button.hold",                        "number", 3000,         "ms", min = 100, max = 60000 },
   { "reset_button.unlock_hold",         "number", 10000,        "ms, with the SD card read-only: a reboot into boot.mode normal, for one boot; 0: never", min = 0, max = 60000 },
 
-  { "midi_led.pin",                     "pin",    nil,          "nil: none" },
+  { "midi_led.pin",                     "pin",    nil,          "nil: none. Lit all the while a recording is saved, as notes are not played then" },
   { "midi_led.flash",                   "number", 30,           "ms it stays lit after a message", min = 1, max = 1000 },
   { "midi_led.active_low",              "bool",   false,        "lit when the pin is low" },
   { "midi_led.board",                   "bool",   true,         "the Pi's own green LED flashes too; false: it stays dark" },
@@ -330,10 +535,12 @@ M.schema = {
   { "tuning.offset",                    "real",   0,            "cents: moves every TG (master tune)", min = -2400, max = 2400 },
 
   { "debug.log",                                "choice", "notice",     "the log lines written: off (none, C++'s neither), error, warning, notice or debug", choices = { "off", "error", "warning", "notice", "debug" } },
-  { "debug.midi_dump",                  "bool",   false },
-  { "debug.profile",                    "bool",   false },
-  { "debug.demo",                               "bool",   false,        "at boot, play a C major scale until the first note on arrives (its scale, channel and step: modules.demo)" },
-  { "debug.pinsafe",                    "bool",   nil,          "at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on" },
+  { "debug.midi_dump",                  "bool",   false,        "each MIDI message in the log (not the clock or active sensing)" },
+  { "debug.profile",                    "bool",   false,        "the longest audio chunk of each second in the log" },
+  { "debug.demo",                               "bool",   false,        "at boot, play a C major scale until the first note on arrives, to check the sound with nothing plugged in (its scale, channel and step: modules.demo), and look for wiring faults (debug.pinsafe)" },
+  { "debug.pinsafe",                    "bool",   nil,          "at boot, look for wiring faults and say what to do: on the displays, in the log, and in SD:/WIRING-REPORT.txt (the network, HDMI and the power too); nil: when the demo is on",
+    init = function(c) return c.debug.demo or c.debug.walkthrough end,
+    fix = function(v, c) return v or c.debug.walkthrough end },
   { "debug.walkthrough",                "bool",   false,        "for new hardware: at boot, after pinsafe's look at the wiring, each knob, button, MIDI input, LED, display and the sound tried with you, step by step (docs/wiring.md); it can keep what it finds in this file, and turn itself off" },
   { "modules",                          "modules", NONE,        "e.g. { pckeyboard = { Velocity = 90 }, cpuguard = { Slow = 0.7 } }" },
 }

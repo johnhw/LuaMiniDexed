@@ -10,7 +10,7 @@
 # Usage: tools/lint.sh [--all] [FILE...]   (in a clone that has been built; FILE: src/core/minidexed.cpp, say)
 #        tools/lint.sh --changed           the files that differ from origin/main (and what is not committed)
 #        tools/lint.sh --fetch             gets clang-tidy, into $TOOLCHAIN_DIR (from PyPI, 45 MB)
-#   --all: the synth cores' submodules too (cores/NAME/upstream), which are others' with our patches: to read, it fails for ours alone
+#   --all: the synth cores' submodules too (cores/NAME/upstream), and cores/dexed/synth_dexed, which others wrote and we changed: to read, it fails for ours alone
 # clang-tidy: $CLANG_TIDY, or --fetch's, or the one on PATH (another version finds other things).
 #
 # A finding that was looked at and is no fault goes into tools/lint-known.txt, with why. Else mend it.

@@ -107,9 +107,9 @@ function M.run(log)
   local modmatrix, sched = require "modmatrix", require "sched"
   modmatrix.set { macros = { { value = 20 } }, routes = { { source = function() return 1 end, target = "macro1", depth = 40 } } }
   modmatrix.run(sched.now() + 1e9)
-  local moved = modmatrix.macro(1)
+  local moved = modmatrix.value("macro1") * 127
   cc(7, 98, 3, 96, 0)
-  check(moved == 60 and modmatrix.get().macros[1].value == 21, "a step of what a route moves: from its setting")
+  check(math.abs(moved - 60) < 1e-6 and modmatrix.get().macros[1].value == 21, "a step of what a route moves: from its setting")
   modmatrix.set(matrix)
   cc(7, 99, 2, 98, 2, 6, 127)
   check(synth.get(1, "mono") == true, "a switch")

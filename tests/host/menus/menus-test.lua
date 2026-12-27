@@ -29,6 +29,7 @@ local menukeys = require "menukeys"
 local midi = require "midi"
 local performance = require "performance"
 local pckeyboard = require "pckeyboard"
+local screen = require "screen"
 local synth = require "synth"
 local view = require "menuview"
 
@@ -77,7 +78,11 @@ local function shown(name)
 end
 local style, state = view.style {}, {}
 local function on_screen(text)
-  for _, row in ipairs(view.rows(44, 14, style, state)) do if row.key:find(text, 1, true) then return true end end
+  for _, row in ipairs(view.rows(44, 14, style, state)) do
+    local line = {}
+    for i = 1, #row.runs, 2 do line[#line + 1] = screen.cells(row.runs[i]) end
+    if table.concat(line):find(text, 1, true) then return true end
+  end
   return false
 end
 local function key(name, mods, pad) return menukeys.key(keycodes[name], mods or 0, pad) end
@@ -179,11 +184,8 @@ modmatrix.source("one", function() return 1 end)
 modmatrix.route { source = "one", target = "tg1.note_shift", depth = 5 }
 world.tick(20)
 menu.undo_clear()
-check("a route moves it", synth.get(1, "note_shift"), 5)
-local function setting()
-  synth.settle(1)
-  return synth.get(1, "note_shift")
-end
+check("a route moves it, not the setting", synth.applied(1, "note_shift") .. " " .. synth.get(1, "note_shift"), "5 0")
+local function setting() return synth.get(1, "note_shift") end
 go "/TG1/Note Limits/Shift"
 menu.set_value(3)
 check("set", setting(), 3)
@@ -448,6 +450,21 @@ for _ = 1, 100 do world.wait(10) end
 check("a menu come to under it is not opened", menu.path(), path)
 hold(nil)
 world.wait(20)
+
+---------------------------------------------------------------------------
+-- The HDMI screen says which one, as the LCD does: a CC learnt (Enter forgets it; the one learnt above), a problem
+
+fault.warn("controls.encoders[1]", "pin 18")
+go "/MIDI/Learnt CCs"
+check("a CC learnt", shown "Learnt CCs", "CC21 ch1 TG1 Cutoff")
+check("and no value of a list's", menu.value(), nil)
+menu.event "back"
+check("not while it is closed", shown "Learnt CCs", nil)
+go "/Problems"
+menu.event "up"
+for _ = 1, 50 do menu.event "up" end
+check("a problem", shown "Problems":match(", (.*)"), "controls.encoders[1]: pin 18")
+menu.event "home"
 
 ---------------------------------------------------------------------------
 -- Randomize: an algorithm of the DX7's

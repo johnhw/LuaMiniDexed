@@ -7,6 +7,9 @@
 #
 #   RUNNER=tests/hw/run.sh tests/run-qemu.sh -t 120 FILE [EXPECTED]
 #
+# With ONE_BOOT=1 the Pi is not restarted: Lua is (the console's "reset"), and "quit" is left out. A second in place
+# of 30, but what C++ and the drivers hold is as the test before left it (the traces: off).
+#
 # Takes qemu/run.sh's options: -t and -i are used; -a cannot be (the
 # Pi's kernel command line is cmdline.txt on its card) and stops the run;
 # the others (-l -g -d -m -L -n) are ignored. The Pi's card must hold what
@@ -25,4 +28,15 @@ while getopts "t:l:gdm:L:i:a:n:" opt; do
 	esac
 done
 [ -n "$INPUT" ] || { echo "tests/hw/run.sh: needs -i FILE" >&2; exit 1; }
-exec python3 "$HERE/../../tools/hwconsole.py" run -t "$TIMEOUT" "$INPUT"
+# (a Pi on a weak supply says so when it dips: in the middle of a test that counts the problems. It looks at the start only)
+T=$(mktemp)
+trap 'rm -f "$T"' EXIT
+sed '/^wait until /a lua require("cpuguard").PowerEvery = math.huge' "$INPUT" > "$T"
+INPUT=$T
+if [ -n "$ONE_BOOT" ]; then
+	mapfile -t lines < <(grep -v "^quit" "$INPUT")
+	python3 "$HERE/../../tools/hwconsole.py" send -t "$TIMEOUT" -u "lua: one boot: done" reset "trace all off" "${lines[@]}" "echo one boot: done" &&
+		echo "lua: > quit (not: one boot for all)"	# (what tests/run-qemu.sh looks for)
+	exit
+fi
+python3 "$HERE/../../tools/hwconsole.py" run -t "$TIMEOUT" "$INPUT"

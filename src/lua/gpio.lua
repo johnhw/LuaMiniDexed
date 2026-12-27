@@ -21,7 +21,7 @@
 local native = require "native"
 local config = require "config"
 local hooks = require "hooks"
-local sched = require "sched"
+local sched = require("sched").own
 
 local M = {}
 
@@ -68,7 +68,6 @@ function M.pulse(pin, ms, level)
   -- the script's, its release cancelled it: the pin stayed set)
   local ok2, t = hooks.as(nil, sched.after, ms, function() M.write(pin, not high) end)
   if not ok2 then M.write(pin, not high); error(t, 2) end
-  t.keep = true
   return true
 end
 

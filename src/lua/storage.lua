@@ -14,7 +14,7 @@
 
 local native = require "native"
 local hooks = require "hooks"
-local sched = require "sched"
+local sched = require("sched").own
 local fault = require "fault"
 local lfs = require "lfs"
 local util = require "util"
@@ -76,7 +76,7 @@ end
 
 function M.boot()
   M.poll()
-  sched.every(M.PollMs, function() fault.call("storage", M.poll) end).keep = true
+  sched.every(M.PollMs, function() fault.call("storage", M.poll) end)
 end
 
 return M

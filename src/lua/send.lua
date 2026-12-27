@@ -23,7 +23,7 @@
 
 local midi = require "midi"
 local osc = require "osc"
-local sched = require "sched"
+local sched = require("sched").own
 
 local M = {}
 
@@ -103,7 +103,7 @@ function M.midi(t)
     return nil, "send.midi: length is in ms"
   end
   midi.input(nil, status + ch - 1, a, b)
-  if ms then sched.after(ms, midi.input, nil, 0x80 + ch - 1, a, 0).keep = true end
+  if ms then sched.after(ms, midi.input, nil, 0x80 + ch - 1, a, 0) end
   return true
 end
 

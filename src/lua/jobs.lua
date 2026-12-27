@@ -32,6 +32,7 @@ local native = require "native"
 local datafile = require "datafile"
 local fault = require "fault"
 local hooks = require "hooks"
+local sched = require "sched"
 
 local M = {}
 
@@ -122,12 +123,7 @@ function M.tick()
 end
 
 function M.pause(name)
-  local from = tonumber(native.md_clock_us())
-  return function()
-    if tonumber(native.md_clock_us()) - from < M.StepUs then return end
-    yield(name)
-    from = tonumber(native.md_clock_us())
-  end
+  return sched.budget(function() yield(name) end, M.StepUs)
 end
 
 -- (nobody left to tell)

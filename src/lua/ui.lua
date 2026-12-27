@@ -36,7 +36,7 @@ local hooks = require "hooks"
 local actions = require "actions"
 local config = require "config"
 local channels = require "channels"
-local sched = require "sched"
+local sched = require("sched").own
 local fault = require "fault"
 local util = require "util"
 local header = require "pinsafe.header"
@@ -69,11 +69,13 @@ local by_cc = {}                -- MIDI button (midi.cc) -> button; its level: b
                                 -- come in the same pass)
 local forced = {}               -- GPIO pin -> level set by M.force (tests)
 local encoders = {}             -- encoder slot -> { turn, press_turn, switch, pins }
-local moves = {}                -- encoder slot -> its detents and presses so far (M.encoder_count)
-local turns = {}                -- encoder slot -> its detents (M.encoder_turns)
-local net = {}                  -- encoder slot -> those to the right less those to the left
-local seen = {}                 -- encoder slot -> its pins ("clock,data") once a detent or its
-                                -- switch came from it (M.encoder_seen)
+local counts = {}               -- encoder slot -> what came from it so far (M.encoder_count, ...):
+                                -- { turns = detents, presses, net = those to the right less
+                                -- those to the left, seen = its pins ("clock,data") at the last }
+setmetatable(counts, { __index = function(t, slot)
+  t[slot] = { turns = 0, presses = 0, net = 0 }
+  return t[slot]
+end })
 local midi_channel = Disabled
 local midi_notes = false        -- MIDI buttons are notes, not CCs
 local last_step = 0                     -- us (sched.now: it does not wrap)
@@ -310,8 +312,8 @@ function M.tick()
     if e.switch then
       local down = buttons.pressed(e.switch) and true or false
       if down and not e.down then
-        seen[slot] = e.pins
-        moves[slot] = (moves[slot] or 0) + 1
+        local n = counts[slot]
+        n.seen, n.presses = e.pins, n.presses + 1
       end
       e.down = down
     end
@@ -324,18 +326,18 @@ end
 function M.encoder_seen(slot)
   local e = encoders[slot]
   if not e then return nil end
-  return seen[slot] == e.pins
+  return counts[slot].seen == e.pins
 end
 
 -- How often encoder slot was turned or its switch pressed (a count that only
 -- goes up)
-function M.encoder_count(slot) return moves[slot] or 0 end
+function M.encoder_count(slot) return counts[slot].turns + counts[slot].presses end
 
 -- How often it was turned, its presses left out
-function M.encoder_turns(slot) return turns[slot] or 0 end
+function M.encoder_turns(slot) return counts[slot].turns end
 
 -- Its detents to the right less those to the left
-function M.encoder_net(slot) return net[slot] or 0 end
+function M.encoder_net(slot) return counts[slot].net end
 
 -- A note or CC that may be a MIDI button (from midi.lua). Returns true if
 -- it is one (it then plays nothing).
@@ -369,10 +371,8 @@ end
 local function turned(slot, steps)
   local e = encoders[slot]
   if not e then return end
-  seen[slot] = e.pins
-  moves[slot] = (moves[slot] or 0) + 1
-  turns[slot] = (turns[slot] or 0) + 1
-  net[slot] = (net[slot] or 0) + steps
+  local n = counts[slot]
+  n.seen, n.turns, n.net = e.pins, n.turns + 1, n.net + steps
   local switch = e.switch
   if e.press_turn and switch and buttons.pressed(switch) then
     buttons.cancel(switch)      -- the press fires nothing more
@@ -395,7 +395,7 @@ local function storm(slot)
   if again then
     sched.after(again, function()
       if encoders[slot] == e then native.md_control_encoder(slot, e.clock, e.data, e.transitions) end
-    end).keep = true
+    end)
   end
 end
 

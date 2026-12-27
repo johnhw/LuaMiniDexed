@@ -48,14 +48,6 @@
 --                             keys' pressures gone. For who ends the notes with no panic (midi.lua)
 --   modmatrix.targets()       the targets moved now: { { target, tg, value,
 --                             setting }, ... } (in the targets' units)
---   modmatrix.settle([tg [, name]])
---                             the targets moved at control rate back at
---                             their settings until the next update (TG tg's
---                             only, the one named only: a macro, whatever tg); before anything
---                             reads a setting to keep or step it, or sets it
---                             (synth.settle)
---   modmatrix.setting(t, tg)  the setting of a target (targets.find's) moved at control
---                             rate now, which goes on moving; nil if it is not
 --
 -- A route: { source = "mod_wheel", target = "cutoff", depth = 0.4, tg = 1 }
 --   source   what moves it, 0 to 1 unless said:
@@ -132,10 +124,10 @@
 -- audio-rate form (curves.lua: the numeric TG settings the engine takes,
 -- pitch_bend, the amounts, the effects' parameters) glides there in the
 -- audio loop, on a curve, so it does not step; at most curves.Slots (256)
--- of those at a time, shared with scripts' curves. Any other (a voice
--- parameter, delay_ms) is set at each update, in its own steps. Saving a
--- performance saves the settings, not the modulated
--- values, and the matrix as set. When no route moves a target any more,
+-- of those at a time, shared with scripts' curves. Any other (a DX7 voice's
+-- parameter, note_shift, a macro) is moved at each update, in its own steps (the target's move:
+-- targets.lua). A setting stays what it is: the menus show it and a performance
+-- saves it, not the modulated value; and the matrix is saved as set. When no route moves a target any more,
 -- its setting applies again.
 --
 -- A performance keeps its matrix as mod = { lfos = { ... }, egs = { ... },
@@ -147,7 +139,6 @@ local curves = require "curves"
 local native = require "native"
 local ffi = require "ffi"
 local fault = require "fault"
-local performance = require "performance"
 local sched = require "sched"
 local synth = require "synth"
 local tempo = require "tempo"
@@ -180,7 +171,7 @@ local Shapes = {}
 for _, name in ipairs(M.Shapes) do Shapes[name] = true end
 
 local perf = nil                -- the performance's matrix, as set (a copy; a route taken out: false)
-local macros = {}               -- [n] = { value (0-127), name, target (its name as one) }
+local macros = {}               -- [n] = { value (0-127), name, moved (its value as a route has it now) }
 local lfos = {}                 -- [n] = { shape, rate or beats, phase, cycle, value }: the one
         -- playing (of those made: make_slots)
 local egs = {}                  -- [n] = { rates, levels, trigger, channel, stage, from, t0,
@@ -188,8 +179,7 @@ local egs = {}                  -- [n] = { rates, levels, trigger, channel, stag
 local routes = {}               -- every route: { spec, source fn, by (fn or nil), keys, depth, owner,
         -- slot (its number in the performance's) }
 local targets = {}              -- key -> { t (targets.find's), tg, name, lo, hi, sum; at audio
-        -- rate: id, arg, scale, slot, last, times, values; else
-        -- base, written }
+        -- rate: id, arg, scale, slot, last, times, values }
 local cc = {}                   -- [cc] = value 0..1, any channel; cc_ch[ch][cc]
 local cc_ch = {}
 local last = { aftertouch = 0, poly_aftertouch = 0, pitch_bend = 0, velocity = 0, note = 0 }
@@ -198,7 +188,7 @@ local pressed = {}              -- [ch][note] = the key's poly aftertouch 0..1, 
 local next_due = 0
 local sources = {}              -- [name] = a script's source: { name, fn, owner, max_us, off }
 
-for n = 1, M.Macros do macros[n] = { value = 0, name = "", target = "macro" .. n } end
+for n = 1, M.Macros do macros[n] = { value = 0, name = "" } end
 
 for ch = 1, 16 do
   cc_ch[ch] = {}
@@ -345,6 +335,39 @@ local function call_source(src, now)
   return 0
 end
 
+-- The built-in sources with a number in their name, a row each: { the name, what may stand there, fn(n, ch, more)
+-- -> its function (now -> value), or nil and why; how many are listed (M.source_names) }
+local function cc_source(n, ch)
+  if n > 119 then return nil end
+  local t = ch and cc_ch[ch] or cc
+  return function() return t[n] or 0 end
+end
+local Numbered = {
+  { "cc(%d+)", "a CC 0-119", cc_source },
+  { "pad(%d+)_([%w_]+)", "a pad's", function(n, _, control) return require("gamepad").source(n, control) end },
+  { "lfo(%d+)", "an LFO 1-" .. M.LFOs, function(n)
+    return n >= 1 and n <= M.LFOs and function(now) return lfos[n] and lfo_value(lfos[n], now) or 0 end
+  end, M.LFOs },
+  { "eg(%d+)", "an envelope 1-" .. M.EGs, function(n)
+    return n >= 1 and n <= M.EGs and function(now) return egs[n] and eg_value(egs[n], now) or 0 end
+  end, M.EGs },
+  { "macro(%d+)", "a macro 1-" .. M.Macros, function(n)
+    local macro = macros[n]
+    return macro and function() return (macro.moved or macro.value) / 127 end
+  end, M.Macros },
+  { "tg(%d+)_level", "a TG", function(n)        -- (one past the TG count: silent)
+    if n > native.md_tg_max() then return function() return 0 end end
+    return n >= 1 and function(now) return tg_level(n, now) end
+  end, native.md_tg_count() },
+}
+-- The row of a name, its number and what comes after; nil: it is none of these
+local function numbered(name)
+  for _, row in ipairs(Numbered) do
+    local n, more = name:match("^" .. row[1] .. "$")
+    if n then return row, tonumber(n), more end
+  end
+end
+
 -- A source's function (now -> value), or nil and the error
 local function source_fn(name, ch, owner)
   if type(name) == "function" then
@@ -353,47 +376,16 @@ local function source_fn(name, ch, owner)
     return function(now) return call_source(src, now) end
   end
   if type(name) ~= "string" then return nil, "no source" end
-  local n = M.NamedCCs[name] or tonumber(name:match("^cc(%d+)$"))   -- (M.: modules may set it)
-  if n then
-    if n > 119 then return nil, "not a CC 0-119: " .. name end
-    local t = ch and cc_ch[ch] or cc
-    return function() return t[n] or 0 end
-  end
+  if M.NamedCCs[name] then return cc_source(M.NamedCCs[name], ch) end   -- (M.: modules may set it)
   if last[name] then
     local t = ch and last_ch[ch] or last
     return function() return t[name] end
   end
-  local pad, control = name:match("^pad(%d+)_([%w_]+)$")
-  if pad then                           -- a game controller's (gamepad.lua)
-    return require("gamepad").source(tonumber(pad), control)
-  end
-  local g = tonumber(name:match("^eg(%d+)$"))
-  if g then
-    if g < 1 or g > M.EGs then return nil, ("not an envelope 1-%d: %s"):format(M.EGs, name) end
-    return function(now)
-      local e = egs[g]
-      return e and eg_value(e, now) or 0
-    end
-  end
-  local k = tonumber(name:match("^macro(%d+)$"))
-  if k then
-    local macro = macros[k]
-    if not macro then return nil, ("not a macro 1-%d: %s"):format(M.Macros, name) end
-    return function() return macro.value / 127 end
-  end
-  local tg = tonumber(name:match("^tg(%d+)_level$"))
-  if tg then                            -- (a TG past the TG count: silent)
-    if tg < 1 then return nil, "no such TG: " .. name end
-    if tg > native.md_tg_max() then return function() return 0 end end
-    return function(now) return tg_level(tg, now) end
-  end
-  local l = tonumber(name:match("^lfo(%d+)$"))
-  if l then
-    if l < 1 or l > M.LFOs then return nil, ("not an LFO 1-%d: %s"):format(M.LFOs, name) end
-    return function(now)
-      local x = lfos[l]
-      return x and lfo_value(x, now) or 0
-    end
+  local row, n, more = numbered(name)
+  if row then
+    local fn, why = row[3](n, ch, more)
+    if not fn then return nil, why or ("not %s: %s"):format(row[2], name) end
+    return fn
   end
   if not name:match("^[%a_][%w_]*$") then return nil, "not a source name: " .. name end
   -- a script's source, looked up each time: it may come later, or go
@@ -408,18 +400,11 @@ function M.value(name, ch, now)
   return fn and fn(now or now_us()) or nil
 end
 
--- A built-in source's name: these cannot be a script's
-local function builtin(name)
-  return M.NamedCCs[name] or last[name] or name:match("^cc%d+$") or name:match("^lfo%d+$")
-    or name:match("^eg%d+$") or name:match("^pad%d+_") or name:match("^macro%d+$")
-    or name:match("^tg%d+_level$")
-end
-
 function M.source(name, fn)
   if type(name) ~= "string" or not name:match("^[%a_][%w_]*$") then
     return nil, "a name: letters, digits and _"
   end
-  if builtin(name) then return nil, "a built-in source: " .. name end
+  if M.NamedCCs[name] or last[name] or numbered(name) then return nil, "a built-in source: " .. name end
   if fn == nil then sources[name] = nil return true end
   if type(fn) ~= "function" then return nil, "not a function" end
   sources[name] = { name = name, where = "modmatrix source " .. name, fn = fn,
@@ -433,11 +418,9 @@ function M.source_names()
   for name in pairs(M.NamedCCs) do list[#list + 1] = name end
   table.sort(list, function(a, b) return M.NamedCCs[a] < M.NamedCCs[b] end)
   for _, name in ipairs(Played) do list[#list + 1] = name end
-  local function add(form, count) for n = 1, count do list[#list + 1] = form:format(n) end end
-  add("lfo%d", M.LFOs)
-  add("eg%d", M.EGs)
-  add("macro%d", M.Macros)
-  add("tg%d_level", native.md_tg_count())
+  for _, row in ipairs(Numbered) do
+    for n = 1, row[4] or 0 do list[#list + 1] = (row[1]:gsub("%(%%d%+%)", n)) end
+  end
   for _, src in ipairs(M.sources()) do list[#list + 1] = src.name end
   return list
 end
@@ -586,16 +569,13 @@ end
 -- Targets
 --
 -- A target with an audio-rate form (targets.curve) takes a curve slot
--- and glides; any other numeric one is set every update (rounded, for
--- whole numbers), around its setting kept here (base): a change made
--- meanwhile (a menu, a CC, a performance loaded) is the new setting.
--- While a performance is saved or loaded, and before one is captured
--- (M.settle), those targets are back at their settings, so what is saved
--- is the setting, not the modulated value.
-
+-- and glides; any other numeric one is moved at every update (rounded, for
+-- whole numbers), from its setting as it is then: one changed meanwhile (a menu, a CC, a
+-- performance loaded) counts at once, and what ended the move (a set, another voice) is seen by the
+-- value applied.
 
 function M.movable(t)
-  if not t.curve and not (t.min and t.get and t.set) then return nil, "not a number a route can move" end
+  if not t.curve and not (t.min and t.move) then return nil, "not a number a route can move" end
   if t.fixed or t.name == "polyphony" then
     return nil, "a route cannot move it (each change would end notes, or lose the wave's parameters)"
   end
@@ -644,22 +624,8 @@ local function glide(x, v)
   x.last = v
 end
 
--- A control-rate target back at its setting, unless it was changed
--- meanwhile (then that is its setting); the next update reads it again
-local moving = false            -- this module is setting a target (M.settle has no part in it)
-local function settle(x)
-  local written, base = x.written, x.base
-  x.written, x.base = nil, nil
-  if written ~= nil and base ~= nil and x.t.get(x.tg) == written then
-    moving = true
-    x.t.set(x.tg, base)
-    moving = false
-  end
-end
-
 -- The targets the routes name now: new ones get a curve (if they move at
 -- audio rate), ones no route names any more give theirs back
-local stepped = 0               -- the targets moved at control rate
 local unmoved = 0               -- targets without a curve, as last logged
 local report = nil              -- { first, missed }: logged by the next M.run
 local function rebuild()
@@ -669,18 +635,15 @@ local function rebuild()
   end
   for k, x in pairs(targets) do
     if not want[k] then
-      if x.slot then curves.stop(x.slot) else settle(x) end     -- the setting applies again
+      if x.slot then curves.stop(x.slot) else x.t.move(x.tg, nil) end   -- the setting applies again
       targets[k] = nil
     end
   end
   local missed, first = 0, nil
-  stepped = 0
   for k, w in pairs(want) do
     if not targets[k] then
       local t, tg = w[2], w[3]
-      local x = { t = t, tg = tg, name = t.name, sum = 0,
-            lo = t.min, hi = t.max,
-            path = t.name:gsub("^voice%.", "") }        -- (as synth.voice_set has it)
+      local x = { t = t, tg = tg, name = t.name, sum = 0, lo = t.min, hi = t.max }
       if t.curve then
         x.id, x.ctg, x.arg, x.scale = targets_mod.curve(t, tg)
         x.slot = curves.claim(M.Owner)
@@ -697,7 +660,6 @@ local function rebuild()
         targets[k] = x
       end
     end
-    if targets[k] and not targets[k].slot then stepped = stepped + 1 end
   end
   -- one line, not one a target, and in the next tick: a script adding
   -- routes one by one rebuilds each time. Again when the number changes.
@@ -719,28 +681,6 @@ require("cores").on_change(function(tg)
   for _, r in ipairs(routes) do r.keys = route_keys(r.spec) or {} end
   rebuild()
 end)
-
--- Every control-rate target back at its setting (performance.lua calls
--- this before it gathers the settings), or those of a TG, or one; the next
--- update moves them again
-function M.settle(tg, name)
-  if stepped == 0 or moving then return end
-  for _, x in pairs(targets) do
-    if not x.slot and (tg == nil or x.tg == tg or name ~= nil and x.tg == nil)
-       and (name == nil or x.path == name or x.name == name) then
-      settle(x)
-    end
-  end
-end
-synth.settle = M.settle
-
--- The setting of target t (of TG tg, or nil) while a route moves it in steps, with no settle:
--- it goes on moving. nil if none moves it now: its value is the setting
-function M.setting(t, tg)
-  if stepped == 0 then return nil end
-  local x = targets[tg and t.name .. "@" .. tg or t.path]
-  if x and not x.slot and x.written ~= nil and x.t.get(tg) == x.written then return x.base end
-end
 
 ---------------------------------------------------------------------------
 -- Routes and LFOs
@@ -930,10 +870,11 @@ function M.set_macro(n, v)
   local ok, why = is_macro(n)
   if not ok then return nil, why end
   if not finite(v) then return nil, "a macro: 0-127" end
-  if stepped > 0 then M.settle(nil, macros[n].target) end       -- (its setting, not as a route moves it)
-  macros[n].value = util.clamp(v, 0, 127)
+  macros[n].value, macros[n].moved = util.clamp(v, 0, 127), nil
   return true
 end
+-- (its target's move: targets.lua)
+function M.move_macro(n, v) macros[n].moved = v end
 
 function M.set_macro_name(n, name)
   local ok, why = is_macro(n)
@@ -943,16 +884,8 @@ function M.set_macro_name(n, name)
   return true
 end
 
--- Its value as it was set, if a route moves it now
-local function macro_setting(n)
-  local x, macro = targets["macro" .. n], macros[n]
-  if x and x.written ~= nil and x.written == macro.value then return x.base end
-  return macro.value
-end
-
 local function set_macros(list, warnings)
-  M.settle()                            -- (a route's hold on a macro of the matrix before)
-  for n = 1, M.Macros do macros[n].value, macros[n].name = 0, "" end
+  for _, macro in ipairs(macros) do macro.value, macro.name, macro.moved = 0, "", nil end
   if list == nil then return end
   if type(list) ~= "table" then warnings[#warnings + 1] = "macros: not a table" return end
   for n, x in pairs(list) do
@@ -1032,7 +965,7 @@ function M.get()
   end
   local last_one = 0
   for n = 1, M.Macros do
-    local v, name = macro_setting(n), macros[n].name
+    local v, name = macros[n].value, macros[n].name
     list[n] = { value = v ~= 0 and v or nil, name = name ~= "" and name or nil }
     if next(list[n]) ~= nil then last_one = n end
   end
@@ -1114,7 +1047,7 @@ function M.targets()
       value = x.last and x.last * x.scale
       setting = tonumber(native.md_curve_target(x.id, x.ctg, x.arg, 0)) * x.scale
     else
-      value, setting = x.written, x.base
+      value, setting = x.t.applied(x.tg), x.t.get(x.tg)
     end
     list[#list + 1] = { x.name, x.tg, value, setting }
   end
@@ -1144,7 +1077,6 @@ function M.run(now)
   now = now or now_us()
   if now < next_due then return end
   next_due = now + M.Interval * 1000
-  moving = false                -- (a target's setter that failed left it)
 
   for _, x in pairs(targets) do x.sum = 0 end
   for _, r in ipairs(routes) do
@@ -1156,7 +1088,6 @@ function M.run(now)
       if x then x.sum = x.sum + v end
     end
   end
-  local busy = performance.busy()
   for _, x in pairs(targets) do
     if x.slot then
       local setting = tonumber(native.md_curve_target(x.id, x.ctg, x.arg, 0))
@@ -1178,21 +1109,13 @@ function M.run(now)
           end
         end
       end
-    elseif busy then
-      settle(x)
     else
-      local now_v = x.t.get(x.tg)
-      if type(now_v) == "number" then
-        if x.written == nil or now_v ~= x.written then x.base = now_v end
-        local v = x.base + x.sum
+      local v = x.t.get(x.tg)
+      if type(v) == "number" then
+        v = v + x.sum
         if x.t.whole then v = floor(v + 0.5) end
         if v < x.lo then v = x.lo elseif v > x.hi then v = x.hi end
-        if v ~= now_v then
-          moving = true
-          x.t.set(x.tg, v)
-          moving = false
-        end
-        x.written = x.t.get(x.tg)
+        if v ~= x.t.applied(x.tg) then x.t.move(x.tg, v) end
       end
     end
   end

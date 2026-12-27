@@ -159,6 +159,39 @@ function M.run(log)
   settle()
   check("settings: a performance without them", values(), "0 0.5 false")
 
+  -- the same in rows, with a menu made of them
+  check("rows: the script", scripts.load("t_rows", [[
+    local performance, menu = require "performance", require "menu"
+    _G.test_rows = { changed = "" }
+    _G.test_rows.cfg = performance.script_settings("t_rows", {
+      { "mode", "choice", "Off", choices = { "Off", "Up", "Down" } }, { "hold", "bool", false },
+      { "gate_time", "number", 50, min = 5, max = 100, label = "Gate" }, { "steps", "data", {} } },
+      nil, function(_, key) _G.test_rows.changed = _G.test_rows.changed .. key .. " " end)
+    _G.test_rows.menu = menu.settings("Rows", _G.test_rows.cfg)
+  ]]), true)
+  local r = _G.test_rows
+  local function rows() return ("%s %s %s %d"):format(r.cfg.mode, tostring(r.cfg.hold), r.cfg.gate_time, #r.cfg.steps) end
+  check("rows: the defaults, not saved", rows() .. tostring(performance.capture().scripts), "Off false 50 0nil")
+  check("rows: the menu", #r.menu.menu .. " " .. r.menu.menu[1].name .. " " .. r.menu.menu[3].name, "3 Mode Gate")
+  local item = r.menu.menu[1].handler
+  item.set()(3)
+  local shown = item.get({})
+  check("rows: set in the menu", rows() .. " " .. shown.value .. " " .. shown.text, "Down false 50 0 3 Down")
+  check("rows: set by name", performance.set_setting(r.cfg, "gate_time", 500) and r.cfg.gate_time .. " " .. r.changed, "100 mode gate_time ")
+  check("rows: not one", select(2, performance.set_setting(r.cfg, "mode", "Sideways")), "mode: Sideways is not one of Off, Up, Down")
+  r.cfg.steps[1] = 7
+  local kept = performance.capture().scripts.t_rows
+  r.cfg.steps[1] = 8
+  check("rows: saved by name, the data as it was", kept.mode .. " " .. kept.steps[1], "Down 7")
+  performance.apply_table { scripts = { t_rows = { mode = 2, hold = 1, steps = "none" } } }
+  settle()
+  check("rows: a choice and a switch as scripts of lua-1.6 saved them", rows(), "Up true 50 0")
+  performance.apply_table { scripts = { t_rows = { mode = "DOWN", steps = { 1, 2 } } } }
+  settle()
+  check("rows: read again", rows(), "Down false 50 2")
+  scripts.unload("t_rows")
+  _G.test_rows = nil
+
   -- data that cannot be written: dropped, and named; the rest saved
   cfg.copies = 4
   local n0 = fault.problem_count

@@ -1,150 +1,159 @@
 #!/bin/bash
 #
-# Runs every test from a fresh clone: checks what is needed, builds the
-# QEMU kernel, then runs the host tests (tests/host/run.sh), the patch editor's
-# (patch_editor/tests/run.sh: with Node 20 or later) and the QEMU
-# suite (tests/run-all.sh). Not run here: another synth core's (tests/run-core.sh),
-# the fuzz runs and the hardware's. See tests/README.md.
+# Runs the tests, in four tranches that share none. What is in each, and its time: tests/tranches.txt.
 #
-# Usage: tests/test.sh [options]
-#   --fetch-toolchain  download the Arm GNU toolchain into ~/toolchains if
-#                      it is missing (about 150 MB)
-#   --host             the host tests, the patch editor's, and the kernel's own tests in the host kernel
-#                      (tests/hostkernel) only: no QEMU, no Arm toolchain
-#   --no-host          skip the host tests
-#   --no-build         use the kernel already built
-#   --full             rebuild circle-stdlib even if nothing in it changed
+#   light    after every commit (5 minutes): what runs quickly on this computer
+#   medium   when asked for, after a run of commits that belong together, or a merge (15 minutes): the longer
+#            host tests, and on the Pi 4 what only a Pi can show
+#   full     for a tagged release (2 hours): all the rest, the whole QEMU suite among it
+#   endurance  for a tagged release too, after full (24 hours): the Pi 4 played and loaded for hours, long fuzz runs
 #
-# Exit status 0 if everything passed. The QEMU logs are in qemu/out/, and
-# the suite's own log in qemu/out/run-all.log.
+# Each is begun only when the ones before it have passed: "full" is light, then medium, then full, and it stops at the
+# first with a failure. Mend that, and run it again. What has passed is not run again while no file
+# has changed (--again: it is), so a run cut short, or one failure of the network's, costs little.
+#
+# Usage: tests/test.sh [options] [light | medium | full | endurance]     (default: light)
+#   --list             what would run, and how long it takes
+#   --host             only what needs no Pi, no QEMU and no Arm toolchain
+#   --again            also what has passed with the files as they are
+#   --fetch-toolchain  first download the Arm GNU toolchain into ~/toolchains if it is missing (about 150 MB)
+#
+#   MINIDEXED_IP       the Pi 4 (FTP and telnet on). Without it, its tests are NOT TESTED
+#
+# Exit status 0 if nothing failed; for full and endurance, only if nothing was left out either. Each test's output is in
+# qemu/out/tranche/, by its name.
 #
 set -u
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-cd "$REPO"
+cd "$REPO" || exit 1
+die() { echo "test.sh: $*" >&2; exit 1; }
 
-FETCH=0 HOST=1 QEMU=1 BUILD=1 FULL=
+WANT=light LIST= HOSTONLY= AGAIN= FETCH=
 for a in "$@"; do
 	case $a in
+	light|medium|full|endurance) WANT=$a ;;
+	--list) LIST=1 ;;
+	--host) HOSTONLY=1 ;;
+	--again) AGAIN=1 ;;
 	--fetch-toolchain) FETCH=1 ;;
-	--host) QEMU=0; BUILD=0 ;;
-	--no-host) HOST=0 ;;
-	--no-build) BUILD=0 ;;
-	--full) FULL=--full ;;
 	*) sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"; exit 1 ;;
 	esac
 done
 
-. tools/toolchain.sh
-export TOOLCHAIN_DIR
-die() { echo "test.sh: $*" >&2; exit 1; }
-
 # A checkout with CRLF line endings (git on Windows) cannot run the scripts
-if grep -q $'\r' "$0"; then
-	die "this checkout has CRLF line endings: clone it in Linux (or WSL's own filesystem, not /mnt/c), with core.autocrlf off"
+grep -q $'\r' "$0" && die "this checkout has CRLF line endings: clone it in Linux (or WSL's own filesystem, not /mnt/c), with core.autocrlf off"
+
+# The table: tranche|lane|minutes|name|command
+mapfile -t ROWS < <(sed -E '/^(#|$)/d; s/^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(.*)$/\1|\2|\3|\4|\5/' tests/tranches.txt)
+
+# "SCRIPT ... @rest": the names SCRIPT --list gives that no other row of SCRIPT's has. So a test is in one row
+# only, and a new one is in the row with @rest
+command_of() {
+	local command=$1 script=${1%% *} named="" row c n rest=""
+	case $command in *" @rest") ;; *) echo "$command"; return ;; esac
+	for row in "${ROWS[@]}"; do
+		c=${row#*|*|*|*|}
+		[ "${c%% *}" = "$script" ] && [ "$c" != "$command" ] && named+=" ${c#* } "
+	done
+	for n in $("$script" --list); do [[ $named == *" $n "* ]] || rest+=" $n"; done
+	echo "${command% @rest}$rest"
+}
+
+if [ -n "$LIST" ]; then
+	for row in "${ROWS[@]}"; do
+		IFS='|' read -r tranche lane minutes name command <<< "$row"
+		printf '%-7s %-5s %4s min  %-10s %s\n' "$tranche" "$lane" "$minutes" "$name" "$(command_of "$command")"
+	done
+	exit 0
 fi
 
 # The tools
 missing=()
 need() { command -v "$1" >/dev/null 2>&1 || missing+=("$2"); }
-need python3 python3
-need gzip gzip
-need g++ g++
-need gcc gcc
-need make make
-need git git
-if [ $QEMU = 1 ]; then
-	need qemu-system-aarch64 qemu-system-arm
-	need mkfs.vfat dosfstools
-	need mcopy mtools
+for t in python3 gzip g++ gcc make git; do need $t $t; done
+need mkfs.vfat dosfstools
+need mcopy mtools
+if [ $WANT != light ] && [ -z "$HOSTONLY" ]; then
 	need makeinfo texinfo
-	[ $FETCH = 1 ] && need wget wget
+	[ $WANT != medium ] && need qemu-system-aarch64 qemu-system-arm && need valgrind valgrind
 fi
-if [ ${#missing[@]} -gt 0 ]; then
-	die "missing: ${missing[*]}
+[ ${#missing[@]} -eq 0 ] || die "missing: ${missing[*]}
   on Debian or Ubuntu: sudo apt-get install ${missing[*]}"
+. tools/toolchain.sh
+export TOOLCHAIN_DIR
+if [ -n "$FETCH" ] && ! (use_toolchain aarch64-none-elf); then
+	fetch_toolchain aarch64-none-elf || die "the toolchain download failed"
 fi
-
-if [ $QEMU = 1 ]; then
-	# The cross compiler
-	if ! (use_toolchain aarch64-none-elf); then
-		if [ $FETCH = 1 ]; then
-			echo "*** Downloading the Arm GNU toolchain $TC_VERSION"
-			fetch_toolchain aarch64-none-elf || die "the toolchain download failed"
-		else
-			die "aarch64-none-elf-gcc not found: rerun with --fetch-toolchain, put it in $TOOLCHAIN_DIR, set TOOLCHAIN_DIR, or put it on PATH"
-		fi
-	fi
-fi
-
-# The submodules: the host tests need them too
 if [ ! -f circle-stdlib/configure ] || [ ! -f LuaJIT/src/lj_def.h ]; then
 	echo "*** Fetching the submodules"
 	bash tools/submod.sh >/dev/null 2>&1 || die "tools/submod.sh failed (run it by hand to see why)"
 fi
-
-FAILED=()
-
-if [ $BUILD = 1 ]; then
-	echo "*** Building the QEMU kernel (the first build takes several minutes)"
-	mkdir -p qemu/out
-	if ! bash qemu/build.sh $FULL > qemu/out/build.log 2>&1; then
-		grep -i -m 10 "error" qemu/out/build.log
-		die "the build failed: see qemu/out/build.log"
-	fi
+if [ ! -x src/luajit-host/src/luajit ] && [ -z "${LUAJIT:-}" ]; then	# (the rest of the target's build may fail without its toolchain)
+	make -s -C src luajit-host/src/luajit >/dev/null 2>&1
 fi
 
-if [ $HOST = 1 ]; then
-	# (the build makes the host LuaJIT; without a build, only it is made: the
-	# rest of the target's build may fail here without its toolchain)
-	if [ ! -x src/luajit-host/src/luajit ] && [ -z "${LUAJIT:-}" ]; then
-		make -s -C src luajit-host/src/luajit >/dev/null 2>&1
-	fi
-	echo "*** Host tests"
-	bash tests/host/run.sh || FAILED+=("host")
-	if command -v mkfs.vfat >/dev/null 2>&1 && command -v mcopy >/dev/null 2>&1; then
-		echo "*** The kernel's tests on this computer, with the sanitizers (tests/hostkernel)"
-		mkdir -p qemu/out
-		if bash tests/run-all.sh --host --san > qemu/out/run-host.log 2>&1; then
-			tail -1 qemu/out/run-host.log
-		else
-			grep -a "DIFFERS\|FAILED\|memory:\|does not build" qemu/out/run-host.log | sed 's/^/  /'
-			FAILED+=("host kernel")
+OUT=$REPO/qemu/out/tranche
+mkdir -p "$OUT"
+# The files as they are: what passed with them need not be run again
+TREE=$({ git rev-parse HEAD; git diff --ignore-submodules=dirty HEAD; git ls-files -o --exclude-standard -z | xargs -0r sha1sum; } | sha1sum | cut -c1-16)
+touch "$OUT/passed"
+sed -i "/^$TREE /!d" "$OUT/passed"
+[ -n "$AGAIN" ] && : > "$OUT/passed"
+
+# One lane's rows, one after another. A row "NAME!" is one that the rest of its lane needs
+lane() {
+	local tranche=$1 lane=$2 row t l minutes name command status begun off=""
+	for row in "${ROWS[@]}"; do
+		IFS='|' read -r t l minutes name command <<< "$row"
+		[ "$t" = "$tranche" ] && [ "$l" = "$lane" ] || continue
+		local id=${name%!}
+		grep -q "^$TREE $id$" "$OUT/passed" && { echo "$id: passed before, with the same files"; continue; }
+		[ -n "$off" ] && { echo "$id: NOT TESTED ($off)"; echo "$id" >> "$OUT/untested"; continue; }
+		begun=$SECONDS
+		bash -c "$(command_of "$command")" > "$OUT/$id.log" 2>&1 < /dev/null
+		status=$?
+		local took; took=$(printf '%d:%02d' $(((SECONDS - begun) / 60)) $(((SECONDS - begun) % 60)))
+		case $status in
+		0) echo "$id: passed ($took)"; echo "$TREE $id" >> "$OUT/passed" ;;
+		77) echo "$id: NOT TESTED ($(tail -1 "$OUT/$id.log"))"; echo "$id" >> "$OUT/untested" ;;
+		*)
+			echo "$id: FAILED ($took): $OUT/$id.log"
+			{ grep -aE "FAILED|DIFFERS|^✖|^not ok|memory:|error:|does not build" "$OUT/$id.log" || tail -15 "$OUT/$id.log"; } | head -30 | sed 's/^/  /'
+			echo "$id" >> "$OUT/failed"
+			;;
+		esac
+		[ $status != 0 ] && [ "$name" != "$id" ] && off="it needs $id"
+	done
+}
+
+: > "$OUT/untested"
+for tranche in light medium full endurance; do
+	: > "$OUT/failed"
+	budget=$(sed -n "s/^# budget $tranche //p" tests/tranches.txt)
+	echo "*** test-$tranche (at most $budget minutes)"
+	begun=$SECONDS
+	# (the Pi's at the same time as this computer's: they do not disturb each other. QEMU's have this computer to themselves)
+	PI=
+	if [ -z "$HOSTONLY" ]; then
+		if [ -n "${MINIDEXED_IP:-}" ]; then
+			lane $tranche pi & PI=$!
+		elif grep -Eq "^$tranche +pi " tests/tranches.txt; then
+			echo "the Pi's: NOT TESTED (MINIDEXED_IP is not set)"; echo "the Pi's" >> "$OUT/untested"
 		fi
-	else
-		echo "host kernel: NOT TESTED (no dosfstools or mtools)"
 	fi
-	if command -v node >/dev/null 2>&1; then
-		echo "*** The patch editor's tests"
-		mkdir -p qemu/out
-		if EDITOR_ENGINE=warn bash patch_editor/tests/run.sh > qemu/out/editor-tests.log 2>&1; then
-			echo "patch editor: passed"
-			grep "^engine: OLDER" qemu/out/editor-tests.log
-		else
-			grep -A 12 "^✖\|^not ok\|^golden" qemu/out/editor-tests.log | head -60 | sed 's/^/  /'
-			FAILED+=("patch editor")
-		fi
-	else
-		echo "patch editor: NOT TESTED (no node)"
+	lane $tranche host
+	[ -z "$HOSTONLY" ] && lane $tranche qemu
+	[ -n "$PI" ] && wait "$PI"
+	took=$((SECONDS - begun))
+	if [ -s "$OUT/failed" ]; then
+		echo "test-$tranche FAILED: $(sort "$OUT/failed" | paste -sd' ')" >&2
+		exit 1
 	fi
+	echo "test-$tranche passed, in $((took / 60)):$(printf %02d $((took % 60)))$([ $took -gt $((budget * 60)) ] && echo ", OVER its $budget minutes: move something (tests/tranches.txt)")"
+	[ $tranche = "$WANT" ] && break
+done
+if [ -s "$OUT/untested" ]; then
+	echo "NOT TESTED: $(paste -sd, "$OUT/untested")"
+	case $WANT in full|endurance) exit 1 ;; esac
 fi
-
-if [ $QEMU = 1 ]; then
-	[ -f src/kernel8.img ] || die "no kernel: run without --no-build"
-	if [ -d qemu/extra ]; then
-		echo "note: qemu/extra/ exists; its files go on the test card and may change the results"
-	fi
-	echo "*** The QEMU suite (about 30 minutes; progress in qemu/out/run-all.log)"
-	if bash tests/run-all.sh > qemu/out/run-all.log 2>&1; then
-		echo "qemu suite: passed"
-	else
-		grep -a "DIFFERS\|FAILED\|no expected" qemu/out/run-all.log | sed 's/^/  /'
-		FAILED+=("qemu")
-	fi
-fi
-
-if [ ${#FAILED[@]} -eq 0 ]; then
-	echo "ALL PASSED"
-else
-	echo "FAILED: ${FAILED[*]}" >&2
-	exit 1
-fi
+exit 0

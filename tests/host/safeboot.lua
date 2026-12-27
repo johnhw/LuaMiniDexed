@@ -173,22 +173,29 @@ warned = {}
 c = config.load(config.File, { Model = 4, AllToneGenerators = 64, MaxNotes = 64, MultiCore = true, SafeLevel = 0 })
 check("no file: the last good one, said", c.network.hostname == "Good" and said("not there: the last good"))
 
--- A board named on the release's card, whose file has its own board's settings written in
+-- A board named in a file with every setting, as releases up to lua-1.6 had them, their own board's
+-- written in: what is as it came gives way. In a short file what is written counts
 config.BoardDir = repo .. "/hwconfig"
 config.File = dir .. "/minidexed.lua"
-local card = 'sound = { device = "i2s" }\ndisplay = { type = "hd44780" }\nhd44780 = { i2c_address = 0x27 }\nnetwork = { enabled = true }\n'
-c = file('board = "pirate_audio"\n' .. card)
+local every = {}
+for _, s in ipairs(config.schema) do every[#every + 1] = s[3] ~= nil and s[1] .. " = " .. require("datafile").serialize(s[3]) or nil end
+local card = 'sound.device = "i2s" display.type = "hd44780" hd44780.i2c_address = 0x27 network.enabled = true\n'
+local whole = table.concat(every, "\n") .. "\n" .. card
+c = file(whole .. 'board = "pirate_audio"')
 check("the card's display gives way to the board's", c.display.type == "st7789" and c.network.enabled)
-c = file('board = "luaminidexed"\n' .. card)
+c = file(whole .. 'board = "luaminidexed"')
 check("its own board: as written", c.display.type == "hd44780" and c.hd44780.i2c_address == 0x27)
-c = file('board = "pirate_audio"\n' .. card:gsub("hd44780", "ssd1306", 1))
+c = file(whole)
+check("no board: as written", c.display.type == "hd44780" and c.sound.device == "i2s")
+c = file(whole .. 'board = "pirate_audio" display.type = "ssd1306"')
 check("one changed is the user's", c.display.type == "ssd1306")
+c = file('board = "pirate_audio"\n' .. card)
+check("a short file: its own", c.display.type == "hd44780")
 
--- The release's card: the board's lines after the file's (tools/stage-card.sh)
-local lines = io.open(repo .. "/hwconfig/luaminidexed.lua", "rb"):read("*a")
-c = file("engine = { preset = nil }\n" .. lines)
-check("the release's preset", c.engine.preset == "16x32x2x48")
-c = file("engine = { preset = 'TG32 48kHz' }\n" .. lines)
+-- The release's card: its board named
+c = file('board = "luaminidexed"')
+check("the release's preset", c.engine.preset == "16x32x2x48" and c.engine.tone_generators == 16 and #c.controls.encoders == 2)
+c = file('board = "luaminidexed" engine.preset = "TG32 48kHz"')
 check("the user's preset over the release's", c.engine.preset == "TG32 48kHz" and c.engine.tone_generators == 32)
 
 -- What the sound runs with is the boot's: neither config.set nor a file read by a full reset

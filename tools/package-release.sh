@@ -104,8 +104,8 @@ for k in $KERNELS; do
 done
 
 # 4. The card's files (tools/stage-card.sh, as CI's), with the release's
-# hardware (the board preset hwconfig/luaminidexed.lua: README.md's
-# pinout) in its minidexed.lua
+# hardware named in its minidexed.lua (the board preset hwconfig/luaminidexed.lua:
+# README.md's pinout)
 step "card files"
 rm -rf "$OUT" && mkdir -p "$OUT"
 STAGE=$OUT/stage
@@ -113,14 +113,13 @@ CARD=$STAGE/sdcard
 HW_CACHE=$CACHE SOUNDPLANTAGE=$SOUNDPLANTAGE CMDLINE_EXTRA= \
 	bash "$CLONE/tools/stage-card.sh" -b luaminidexed "$CLONE" "$CARD"
 cp "$CLONE"/sdcard/kernel*.img "$CARD/"
-grep -q '^\s*enabled = true,.*master switch' "$CARD/minidexed.lua" &&
-grep -q '^\s*mode = "loop",' "$CARD/minidexed.lua" ||
+grep -q '^network.enabled = true ' "$CARD/minidexed.lua" &&
+grep -q '^record.mode = "loop" ' "$CARD/minidexed.lua" ||
 	{ echo "package-release.sh: the card's minidexed.lua lacks a new user's settings (tools/stage-card.sh)" >&2; exit 1; }
 grep -q 'ssid="my-ssid"' "$CARD/wpa_supplicant.conf" ||
 	{ echo "package-release.sh: the card's wpa_supplicant.conf is not the template" >&2; exit 1; }
-grep -q '^\s*device = "i2s",' "$CARD/minidexed.lua" &&
-grep -q '^if platform.Model == 4 then engine.preset = "16x32x2x48" end$' "$CARD/minidexed.lua" ||
-	{ echo "package-release.sh: the card's minidexed.lua lacks the release's hardware (hwconfig/luaminidexed.lua)" >&2; exit 1; }
+grep -q '^board = "luaminidexed" ' "$CARD/minidexed.lua" && cmp -s "$REPO/hwconfig/luaminidexed.lua" "$CARD/boards/luaminidexed.lua" ||
+	{ echo "package-release.sh: the card lacks the release's hardware (board, hwconfig/luaminidexed.lua)" >&2; exit 1; }
 
 # 5. What is beside the card's files: lua-modules/ (BUILD matches the
 # kernels), examples/, docs/, tools/

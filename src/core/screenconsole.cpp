@@ -103,14 +103,13 @@ static void CopyString (char *pTo, const char *pFrom, unsigned nSize)
 	pTo[i] = '\0';
 }
 
-// The log's text (UTF-8) as cells: each character code page 437 has its
-// byte, any other (or a broken sequence) '?', a control character a
-// space, as screen.lua's cells()
-static void CopyCells (char *pTo, const char *pFrom, unsigned nSize)
+unsigned CScreenConsole::Cells (char *pTo, unsigned nSize, const char *pFrom, unsigned nBytes,
+				char chMissing)
 {
 	unsigned n = 0;
-	const u8 *p = (const u8 *) (pFrom != 0 ? pFrom : "");
-	while (*p != 0 && n + 1 < nSize)
+	const u8 *p = (const u8 *) pFrom;
+	const u8 *pEnd = p + nBytes;
+	while (p < pEnd && n < nSize)
 	{
 		u8 c = *p;
 		if (c < 0x80)
@@ -124,11 +123,11 @@ static void CopyCells (char *pTo, const char *pFrom, unsigned nSize)
 				   : c >= 0xF0 && c < 0xF5 ? 4 : 1;
 		u32 nChar = c & (nLength == 2 ? 0x1F : nLength == 3 ? 0x0F : 0x07);
 		unsigned i = 1;
-		for (; i < nLength && (p[i] & 0xC0) == 0x80; i++)	// (stops at the '\0')
+		for (; i < nLength && p + i < pEnd && (p[i] & 0xC0) == 0x80; i++)
 		{
 			nChar = nChar << 6 | (p[i] & 0x3F);
 		}
-		char Cell = '?';
+		char Cell = chMissing;
 		if (nLength > 1 && i == nLength && nChar >= 0x80)
 		{
 			for (unsigned b = 1; b < 256; b++)
@@ -143,7 +142,15 @@ static void CopyCells (char *pTo, const char *pFrom, unsigned nSize)
 		pTo[n++] = Cell;
 		p += i;
 	}
-	pTo[n] = '\0';
+	return n;
+}
+
+// The log's text as cells
+static void CopyCells (char *pTo, const char *pFrom, unsigned nSize)
+{
+	unsigned nCells = pFrom != 0
+			? CScreenConsole::Cells (pTo, nSize - 1, pFrom, strlen (pFrom), '?') : 0;
+	pTo[nCells] = '\0';
 }
 
 CScreenConsole::CScreenConsole (void)
@@ -740,6 +747,25 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 	if (fEase < 0.1f) fEase = 0.1f;
 	if (fEase > MaxEase) fEase = MaxEase;
 
+	auto ShowAll = [this] ()		// (drawn, and sent out: the boot waits)
+	{
+		MarkAllDirty ();
+		DrawDirty (0, true);
+		m_bNeedCopy = true;
+		StartCopy ();
+		WaitDMA ();
+		m_Stats.frames++;
+		CBootGuard::Kick ();		// (the boot's watchdog: the splash is no hang)
+	};
+	auto HoldFor = [] (unsigned nMillis)
+	{
+		unsigned nFrom = CTimer::GetClockTicks ();
+		while (CTimer::GetClockTicks () - nFrom < nMillis * 1000)
+		{
+			CBootGuard::Kick ();
+		}
+	};
+
 	Settle ();				// (what is waiting, before the colours change)
 	u16 Saved[Colours];
 	memcpy (Saved, m_Palette, sizeof Saved);
@@ -749,17 +775,8 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 		{
 			m_Palette[i] = RGB565 (0xFFFFFF);
 		}
-		MarkAllDirty ();
-		DrawDirty (0, true);
-		m_bNeedCopy = true;
-		StartCopy ();
-		WaitDMA ();
-		m_Stats.frames++;
-		unsigned nWhite = CTimer::GetClockTicks ();
-		while (CTimer::GetClockTicks () - nWhite < nWhiteMillis * 1000)
-		{
-			CBootGuard::Kick ();	// (the boot's watchdog: the splash is no hang)
-		}
+		ShowAll ();
+		HoldFor (nWhiteMillis);
 	}
 	unsigned nStart = CTimer::GetClockTicks ();
 	unsigned nFade = nFadeMillis * 1000;
@@ -772,31 +789,20 @@ bool CScreenConsole::FadeIn (unsigned nFadeMillis, unsigned nHoldMillis, unsigne
 		{
 			m_Palette[i] = FromWhite (m_PaletteRGB[i], ne);
 		}
-		MarkAllDirty ();
-		DrawDirty (0, true);
-		m_bNeedCopy = true;
-		StartCopy ();
-		WaitDMA ();
-		m_Stats.frames++;
-		CBootGuard::Kick ();
+		ShowAll ();
 		if (t >= 1.0f)
 		{
 			break;
 		}
 	}
 	memcpy (m_Palette, Saved, sizeof Saved);	// (exactly as they were)
-	unsigned nHeld = CTimer::GetClockTicks ();
-	while (CTimer::GetClockTicks () - nHeld < nHoldMillis * 1000)
-	{
-		// (the boot waits: the sound starts after the splash)
-		CBootGuard::Kick ();
-	}
+	HoldFor (nHoldMillis);			// (the sound starts after the splash)
 	return true;
 }
 
-// The cells kept as they are now; the frames draw them, and once they are
-// sent out (Update), the hold begins
-void CScreenConsole::Freeze (unsigned nMillis)
+// The cells kept as they are now, or as given; the frames draw them, and once
+// they are sent out (Update), the hold begins
+void CScreenConsole::Freeze (unsigned nMillis, const char *pChars, const u16 *pAttrs)
 {
 	CancelFreeze ();
 	if (nMillis == 0 || IsBlank ())
@@ -804,6 +810,12 @@ void CScreenConsole::Freeze (unsigned nMillis)
 		return;
 	}
 	memcpy (m_FreezeCells, m_Cells, sizeof m_FreezeCells);
+	for (unsigned i = 0; pChars != 0 && pAttrs != 0 && i < Rows * Columns; i++)
+	{
+		TCell &rCell = m_FreezeCells[i / Columns][i % Columns];
+		rCell.Char = pChars[i];
+		rCell.Attr = pAttrs[i];
+	}
 	m_nFreezeMillis = nMillis < MaxFreezeMillis ? nMillis : MaxFreezeMillis;
 	m_Freeze = FreezeDrawing;
 	m_nFreezeDeadline = CTimer::GetClockTicks () + MaxFreezeDrawMicros;

@@ -228,7 +228,12 @@ local function through(tg, change)
   local root, err = perf.run(text, "test.lua")
   check(root, "it reads", err)
   local json = perfjson.read(perfjson.text("tg", perfjson.tg(p.tg[1])), "tg")
-  return root and root.tg[1] or {}, table.concat(warnings, "; "), p.tg[1], json, text
+  local out = root and root.tg[1] or {}
+  if tg.synth == nil then               -- (a save says whose it is, as it is not the DX7's)
+    check(out.synth == "square" and json.synth == "square", "its synth named", out.synth)
+    out.synth, json.synth = nil, nil
+  end
+  return out, table.concat(warnings, "; "), p.tg[1], json, text
 end
 
 local own = { channel = 1, core = { square = { voice = 3, voice_data = { name = "Mine", width = 12 } } } }

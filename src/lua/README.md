@@ -147,6 +147,7 @@ edit).
 | [`card`](card.lua) **S** | The SD card's lock (`boot.mode`): whether it is read-only, and the reboot that opens it |
 | [`pinguard`](pinguard.lua) | Bad wiring kept from doing harm, always: shorted pins, a stuck I2C bus, the supply's voltage |
 | [`pinsafe`](pinsafe.lua) | Wiring faults found for the Pi's owner, with what to do (with the demo): when each part runs, and where it is said |
+| [`pinsafe/early`](pinsafe/early.lua) | That survey as the Pi is powered on, before a device has its pins (`config.load` runs it) |
 | [`pinsafe/survey`](pinsafe/survey.lua) | What is on each GPIO, found by pulling it up and down |
 | [`pinsafe/watch`](pinsafe/watch.lua) | What moves on the header as the knobs are tried |
 | [`pinsafe/advice`](pinsafe/advice.lua) | What that says of the wiring the settings expect, and what to do |

@@ -4,8 +4,10 @@ core/screenconsole.cpp | clang-analyzer-security.ArrayBound | while (*p != 0 && 
 core/screenconsole.cpp | clang-analyzer-security.ArrayBound | (p[i] & 0xC0) == 0x80 | it stops at the text's '\0', which is no such byte
 core/synthengine.cpp | bugprone-signed-char-misuse | pitch = m_nKeyPitch[nTG][nKey]; | -1 is meant: the key did not go down
 core/synthengine.cpp | bugprone-signed-char-misuse | int nOld = m_nKeyPitch[nTG][nKey]; | the same
+lua_support/luaengine.h | clang-analyzer-core.DivideZero | / m_nWatchScale | it is 1 or more: BeginWatch's argument
 lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Buffer[strcspn (Buffer, "\r\n")] | strcspn stops at the end at the latest
 lua_support/luaengine.cpp | clang-analyzer-security.ArrayBound | Line[strcspn (Line, "\r\n")] | the same
+net/ftpworker.cpp | clang-analyzer-optin.core.EnumCastOutOfRange | (CBootMode::TMode) i | the enum's type is fixed, so any number is a value of it: only the first mode has a name in C++
 net/telnet.cpp | clang-analyzer-security.ArrayBound | m_In[m_nInLength++] = 3; | the line above asks for room for both
 support/sha1.cpp | clang-analyzer-unix.Stream | fread (Buffer, 1, sizeof Buffer, pFile) | read to its end, and ferror looked at after
 support/blackbox.cpp | clang-analyzer-optin.core.FixedAddressDereference | pBox->nMagic == nMagic | the page a reset leaves is at a fixed address

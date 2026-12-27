@@ -35,6 +35,7 @@ return function(check)
       for _, g in ipairs { 9, 17, 22, 23, 24, 27 } do if not used[g] then out[#out + 1] = g end end
       return out
     end
+    function env.knobs() return p.knobs or {} end
     function env.level(pin) return p.level[pin] or 1 end
     function env.midi(kind) return p.midi[kind] end
     function env.usb_midi() return p.usb end
@@ -110,7 +111,7 @@ return function(check)
   run(p, 100)
   check("first, the knob", step(p), "Menu knob")
   has("the knob: what to do", p.w:view(p.now).text, "to the right")
-  has("the knob: where its wires go", table.concat(p.w:view(p.now).help, " "), "clock (CLK) on GPIO 5 (pin 29)")
+  has("the knob: where its wires go", table.concat(p.w:view(p.now).help, " "), "clock (CLK, or A) on GPIO 5 (pin 29)")
   turn(p, 1, 2, 5, 6, 1)
   check("two clicks are not enough", p.w:step().phase, "turn")
   turn(p, 1, 3, 5, 6, 1)
@@ -217,15 +218,19 @@ return function(check)
   press(p, 6)
   check("data and switch swapped: it works", (result(p, "Menu knob")), "works")
 
-  -- Found on other pins (pinsafe.lua changes the settings), its switch too
+  -- On other pins, that nothing uses; its switch too. One found before is not taken until it turns
   p = pi()
+  p.knobs = { { clock = 22, data = 23 } }
   run(p, 40)
-  p.set["controls.encoders"] = { { clock = 22, data = 23, switch = 13, turn = "menu" } }
+  check("elsewhere: not before it turns", p.set["controls.encoders"][1].clock, 5)
+  moves(p, 22, 1) moves(p, 23, 1) moves(p, 22, 1) moves(p, 23, 1)
   run(p, 40)
+  e = p.set["controls.encoders"][1]
+  check("elsewhere: used there", e.clock .. " " .. e.data .. " " .. e.switch, "22 23 13")
   has("elsewhere: said", p.w:view(p.now).text, "Found it, on GPIO 22 (pin 15) and GPIO 23 (pin 16)")
   turn(p, 1, 4, 22, 23, 1)
-  p.set["controls.encoders"] = { { clock = 22, data = 23, switch = 24, turn = "menu" } }
-  run(p, 40)
+  press(p, 24)
+  check("elsewhere: its switch's pin", p.set["controls.encoders"][1].switch, 24)
   check("elsewhere: its switch found", (result(p, "Menu knob")), "works")
 
   -- One wire in another hole: used there; and the switch's, and a button's

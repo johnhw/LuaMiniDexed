@@ -13,7 +13,7 @@
 --                 steps). Another item: → opens it (a submenu, or a
 --                 screen of its own: Store, Learn CC...), ← goes back; on
 --                 that screen they step it, as the encoder turns. What acts
---                 at once (Save: menu.Acts) takes an Enter
+--                 at once (Save: menu.acts) takes an Enter
 --   Enter         a number: type one (below); a switch: flip it; a choice
 --                 (named steps): its list (below); the Back row: back;
 --                 anything else: open it, or Select on its own screen
@@ -199,7 +199,6 @@ end
 function M.nudge(n, fine)
   local _, editing = menu.current()
   if not editing then return nil, "menukeys: no value is edited" end
-  if fine then menu.settle() end
   local r = menu.value(shown)
   if fine and r and r.value ~= nil and not r.p.next and (r.p.step or 1) > 1 then
     return menu.set_value(r.value + n)
@@ -230,8 +229,6 @@ local function field_key(code, mods)
   if code == Esc then
     close()
   elseif code == Enter or code == KeypadEnter then
-    menu.settle()                       -- ("+5": from the setting)
-    r = menu.value(shown)
     local v, err = M.parse(ed.text, r.value)
     if v and (v < r.p.min or v > r.p.max) then v, err = nil, "out of range" end
     if v then v, err = menu.set_value(v) end
@@ -366,13 +363,14 @@ local on_back = false
 
 -- What is highlighted: the list (menu.list()), the item (nil: the Back
 -- row), and its value's record if it is a value (a name typed is not:
--- Enter or → opens it)
+-- Enter or → opens it; nor is a screen of its own)
 local function highlighted()
   local l = menu.list()
   if on_back then return l end
   local it = l.items[l.highlight]
   if not it or it.handler == menu.handlers.text then return l, it end
-  return l, it, menu.value_at(l.highlight, shown)
+  local r = menu.value_at(l.highlight, shown)
+  return l, it, r and not r.own and r or nil
 end
 
 -- An item's screen open: true while one is (the menus' "editing")
@@ -433,7 +431,7 @@ local function side(n, mods)
   local _, it, r = highlighted()
   if not it then return event("back") end
   if r or open_now() then return step(n, mods) end
-  if n > 0 and menu.Acts[it.handler] then return said(nil, "Enter or A does it") end
+  if n > 0 and menu.acts(it) then return said(nil, "Enter or A does it") end
   return event(n > 0 and "select" or "back")
 end
 
@@ -447,7 +445,6 @@ local function enter(pad)
   if not it then return event("back") end
   if not (r and r.value ~= nil) then return event("select") end
   if not open() then return true end
-  menu.settle()
   r = menu.value(shown)
   local kind = r and r.value ~= nil and r.kind
   if kind == "number" and not pad then

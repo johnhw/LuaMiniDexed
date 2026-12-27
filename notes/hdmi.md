@@ -143,14 +143,15 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 
 - The view is an outline: the path (→), then the current list with its highlight. Each
   value has its widget on the next row, with the LCD's own text for the value.
-- Every value is described by one record (`menu.value`, `menu.value_at`), which both the
-  handlers and the view read: its kind, range, names, default. The widget is chosen from it.
+- Every item says once what it is (`menu.lua`, "What an item is"): what it shows, and what each event does. The LCD's three lines
+  and the view's record (`menu.value`, `menu.value_at`: its kind, range, names, default) are both made from that, so neither
+  screen can say less than the other. The widget is chosen from the record. A script may still draw an item by itself.
 - Every list but the top one ends in a Back row, on the screen only.
 
 ### Keys: the user's decisions
 
 - ↑ ↓ always move the highlight. → ← step a value, or open and go back. What acts at once, with no question and no undo
-  (Save: `menu.Acts`), takes an Enter: three → from Performance overwrote a file.
+  (Save: `menu.acts`), takes an Enter: three → from Performance overwrote a file.
 - Shift is finer, Ctrl is coarser. Alt with ↑ ↓ is the encoder turned with its switch held.
 - Esc and Backspace go back; Delete is the default; Home and End are the ends.
 - Digits never start typing: Enter opens the number field first (`64-12`, `*2`, `+5`). Not a game pad's A, which has no digits
@@ -163,8 +164,8 @@ turn redraws the screen and a key redraws the LCD, in the same pass.
 same change in `help.Pages`. It says only how to use the screen, nothing of the menus'
 structure or the Lua API, which change.
 
-**What an item asks is on the screen too** (`Asks` in [`menu.lua`](../src/lua/menu.lua)): "Delete P2? No", "Play a key". A view
-that shows only the value hid the question, and → made its No a Yes.
+**What an item asks is on the screen too,** and which one it means: "Delete P2? No", "Play a key", "CC21 ch3 TG2 Cutoff". A view
+that showed only the value hid the question, and → made its No a Yes.
 
 **The menus stay where they are** when a script's items come or go: a knob being turned through performances goes on, though
 one of them loads such a script.

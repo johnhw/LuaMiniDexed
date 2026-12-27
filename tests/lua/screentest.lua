@@ -40,6 +40,7 @@ end
 function M.settled(check, what)
   local off, on
   for _ = 1, 15 do
+    N.md_watchdog_kick()                -- (at 1080p a Pi's reset would come before a long test's end)
     T.md_test_screen_run(200, 0)
     off, on = T.md_test_screen_verify(0), T.md_test_screen_verify(1)
     if off == 0 and on == 0 then break end

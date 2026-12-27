@@ -225,7 +225,7 @@ local Step = { __index = function(p, k) if k == "step" then return p.step_now() 
 local function make_range(L, t, name)
   local p = { min = t.min, max = t.max, step = 1 }
   local _, field = L.core.functions.voice_field(t.name:match("^voice%.(.+)$") or t.name)
-  if t.row then
+  if t.row and not t.numbers then
     if not row_range(p, t.row) then return false end
     -- (the default's value, not its number: to_number; a TG's channel has
     -- none here: "off" would silence it)
@@ -339,8 +339,8 @@ end
 --                               the TG whose menu it is in; {op}, {ctl}, {n}
 --                               (any other name) its list's param
 --   "level"                     the same, with the target's own name
---   { "Store", "@store", param }   a screen of its own: a handler of menu.lua's
---                               (menu.handlers), which has the param
+--   { "Store", "@store", param }   what menu.lua has by that name (menu.handlers:
+--                               "What an item is"), which has the param
 --   { "Filter", menu = "filter", param = }   opens a menu: by its name here,
 --                               or a list
 -- and it may have
@@ -352,7 +352,7 @@ end
 --   locked = true               only while the SD card is read-only (boot.mode)
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
---   handler = "note_key"        for a target with a handler of its own
+--   handler = "note_key"        for a target that does more than step
 -- A menu may have
 --   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu),
 --                               each time it is opened

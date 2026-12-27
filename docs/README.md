@@ -7,7 +7,8 @@ For people who play MiniDexed or write scripts for it. How it is built is in [`n
 | [`quickstart.md`](quickstart.md) | from nothing to a first sound; what is on the card; what to do when something is wrong |
 | [`wiring.md`](wiring.md) | wiring faults: how MiniDexed finds them, the rules of wiring, the protection that is always on |
 | [`lcd_guide.md`](lcd_guide.md) | the walkthrough with only a small display: what each of its words means, to have beside you |
-| [`configuring.md`](configuring.md) | the reference: the settings (the shipped `minidexed.lua` lists every one), performances, voices, effects, the screen, safety |
+| [`configuring.md`](configuring.md) | the reference: how to use the settings, performances, voices, effects, the screen, safety |
+| [`settings.md`](settings.md) | every setting, its default and range (made from the code by [`tools/generate.lua`](../tools/generate.lua)) |
 | [`using_lua.md`](using_lua.md) | scripts, explained with examples; the table of hook points |
 | [`lua_api.md`](lua_api.md) | the functions scripts use most, at a glance |
 | [`live_coding.md`](live_coding.md) | changing scripts while you play |

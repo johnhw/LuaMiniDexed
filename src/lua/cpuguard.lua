@@ -49,7 +49,7 @@
 --                     (nil while it is off): the audio's load, for a screen
 
 local native = require "native"
-local sched = require "sched"
+local sched = require("sched").own
 local config = require "config"
 local hooks = require "hooks"
 local fault = require "fault"
@@ -267,7 +267,6 @@ function M.start(cfg)
   -- a measured clock: the load and the heat are watched still)
   if native.md_cpu_clock(1) == 0 and native.md_cpu_clock(0) == 0 then return end
   task = sched.every(M.Period, function() M.step(M.sense()) end)
-  task.keep = true              -- (through a System Reset)
 end
 
 function M.stop()

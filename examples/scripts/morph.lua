@@ -43,11 +43,7 @@ local performance = require "performance"
 local VoiceSize, ExtSize = voices.VoiceSize, voices.ExtSize
 local OpSize, OpsOn = voices.OpSize, voices.OpsOn
 
--- Saved with the performance: each its default, lowest and highest
-local cfg = performance.script_settings("morph", {
-  tg = { 1, 1, synth.tg_count() }, morph = { 0, 0, 100 }, vary = { 0, 0, 100 },
-  seed = { 1, 1, 999 }, cc = { 0, 0, 119 },
-})
+local cfg                       -- the settings: below
 local A, B = nil, nil           -- { v = 156-byte string, ext = the operators' extension, a string }
 
 ---------------------------------------------------------------------------
@@ -115,6 +111,22 @@ local function rng(seed)
   end
 end
 
+local function hex(s) return util.hex(ffi.cast("const uint8_t *", s), #s) end
+local function unhex(h)                         -- (spaces or none)
+  if type(h) ~= "string" then return nil end
+  h = h:gsub("%s+", "")
+  if #h % 2 ~= 0 or h:find("[^%x]") then return nil end
+  return (h:gsub("%x%x", function(x) return string.char(tonumber(x, 16)) end))
+end
+-- (an older version had fewer bytes an operator, 9 in lua-1.5: the rest are 0)
+local function unsnap(t)
+  if type(t) ~= "table" then return nil end
+  local v, ext = unhex(t.v), unhex(t.ext)
+  local size = ext and #ext / 6
+  if not v or #v ~= VoiceSize or size < 1 or size > ExtSize or size % 1 ~= 0 then return nil end
+  return { v = v, ext = (ext:gsub(("."):rep(size), "%0" .. ("\0"):rep(ExtSize - size))) }
+end
+
 local clamp = util.clamp
 
 -- The voice to play: A and B blended, then varied, into out and ext_out
@@ -177,14 +189,27 @@ local function keep(which)
   if not tg_ok() then return end
   local snap = snapshot(cfg.tg)
   if which == "a" then A = snap else B = snap end
+  cfg[which] = { v = hex(snap.v), ext = hex(snap.ext) }
   menu.message("Morph", "Kept as " .. which:upper(), name_of(snap))
 end
 
-local function set(key, v)
-  cfg[key] = v
+-- The settings, and A and B, saved with the performance; the menu's items are made of them
+local function off(v) return v == 0 and "Off" or tostring(v) end
+cfg = performance.script_settings("morph", {
+  { "tg", "number", 1, min = 1, max = synth.tg_count(), label = "TG" },
+  { "morph", "number", 0, min = 0, max = 100 },
+  { "vary", "number", 0, min = 0, max = 100, format = function(v) return v .. "%" end },
+  { "seed", "number", 1, min = 1, max = 999 },
+  { "cc", "number", 0, min = 0, max = 119, label = "CC", format = off },
+  { "a", "data" }, { "b", "data" },
+}, function()                   -- (the voice saved is already the one A, B and the settings make)
+  A, B, dirty = unsnap(cfg.a), unsnap(cfg.b), false
+end, function(_, key)
   if key == "cc" or key == "tg" or (key == "morph" and not B) then return end
   changed()
-end
+end)
+A, B = unsnap(cfg.a), unsnap(cfg.b)
+local function set(key, v) performance.set_setting(cfg, key, v) end
 
 ---------------------------------------------------------------------------
 -- Controls
@@ -213,60 +238,16 @@ end)
 ---------------------------------------------------------------------------
 -- The menu
 
-local function item(name, key, format)
-  local min, max = performance.setting_range(cfg, key)
-  return menu.value_item {
-    name = name, min = min, max = max, format = format,
-    get = function() return cfg[key] end,
-    set = function(v) set(key, v) end,
-  }
-end
-
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.submenu_item("Morph", {
-    item("TG", "tg"),
+    menu.setting_item(cfg, "tg"),
     menu.command_item { name = "Keep A", run = function() keep("a") end,
       format = function() return "A: " .. name_of(A) end },
     menu.command_item { name = "Keep B", run = function() keep("b") end,
       format = function() return "B: " .. name_of(B) end },
-    item("Morph", "morph"),
-    item("Vary", "vary", function(v) return v .. "%" end),
-    item("Seed", "seed"),
-    item("CC", "cc", function(v) return v == 0 and "Off" or tostring(v) end),
+    menu.setting_item(cfg, "morph"),
+    menu.setting_item(cfg, "vary"),
+    menu.setting_item(cfg, "seed"),
+    menu.setting_item(cfg, "cc"),
   }))
 end)
-
----------------------------------------------------------------------------
--- A and B, saved with the performance beside the settings
-
-local function hex(s) return util.hex(ffi.cast("const uint8_t *", s), #s) end
-local function unhex(h)                         -- (spaces or none)
-  if type(h) ~= "string" then return nil end
-  h = h:gsub("%s+", "")
-  if #h % 2 ~= 0 or h:find("[^%x]") then return nil end
-  return (h:gsub("%x%x", function(x) return string.char(tonumber(x, 16)) end))
-end
--- (an older version had fewer bytes an operator, 9 in lua-1.5: the rest are 0)
-local function unsnap(t)
-  if type(t) ~= "table" then return nil end
-  local v, ext = unhex(t.v), unhex(t.ext)
-  local size = ext and #ext / 6
-  if not v or #v ~= VoiceSize or size < 1 or size > ExtSize or size % 1 ~= 0 then return nil end
-  return { v = v, ext = (ext:gsub(("."):rep(size), "%0" .. ("\0"):rep(ExtSize - size))) }
-end
-local unread = {}               -- what the file has for A and B and this version cannot read
-
-hooks.on("performance.save", function(_, extra)
-  local a = A and { v = hex(A.v), ext = hex(A.ext) } or unread.a
-  local b = B and { v = hex(B.v), ext = hex(B.ext) } or unread.b
-  if a or b then extra.morph = { a = a, b = b } end
-end)
-
--- (the voice saved is already the one A, B and the settings make)
-hooks.on("performance.load", function(_, data)
-  local saved = data.scripts and data.scripts.morph
-  if type(saved) ~= "table" then saved = {} end
-  A, B, dirty = unsnap(saved.a), unsnap(saved.b), false
-  unread = { a = saved.a, b = saved.b }
-end)
-
