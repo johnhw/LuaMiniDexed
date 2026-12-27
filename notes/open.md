@@ -23,14 +23,14 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 - **The pad core:** its 16 voices (`RENDER=FILE.wav tests/host/pad/pad-test.sh`): their levels, the formants of its choirs, how wide 40 cents
   sounds; and pads from samples of your own, with the pitch it finds in them.
 - **HDMI sound** through a monitor's speakers.
+- **What the fixes of 27 December 2026 changed:** the held notes of a DX7 voice as its levels are turned; its volume pedal on a bass (5 ms now); how
+  its notes end at a panic (1.3 ms), and the sampler's (one block); the equalizer's and the sampler's new filters; the plate at 96 and 192 kHz, as at 48; an example's sound with
+  [`spread.lua`](../examples/scripts/spread.lua) and [`morph.lua`](../examples/scripts/morph.lua).
 
 ## Not tried on real hardware
 
 - **An endurance run.** [`tests/hw/endurance.py`](../tests/hw/endurance.py) was tried for minutes only. A night of it (`-f 8`) is to come: what is late in "busy",
   and whether its limits for a leak (`LuaGrowth`, `HeapLoss`) are right, only that shows.
-  In a trial of 3 minutes with `-f` (26 December 2026, Pi 4) one pass of the main loop took 2.9 s, 21 us of it Lua's, as files went to the card over
-  FTP: the sound was never late, but notes wait for that long. The card's own pause in a write, perhaps: not looked into. A run fails
-  on a pass of over 0.5 s now, so a night with `-f` may well fail on this until it is understood.
 - **The black box** ([`support/blackbox.h`](../src/support/blackbox.h)) on any Pi but the 4, where a crash and a hang were both told of after the restart. A 32-bit Pi's
   page is small (some 100 events, 1 KB of the log); it is known to compile only.
 - **The static checks in GitHub's CI:** the step is there, and has not run yet.
@@ -71,7 +71,13 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
   met only a made-up controller (host test `xhci`), and a Pi 1 to 3's parts only QEMU.
 - **Errors hard to make:** the SD card's retries ([`circle-emmc-retry.diff`](../src/patches/circle-emmc-retry.diff)), the Pi 5's I2C
   limit, Wi-Fi's error paths.
-- **USB gadget mode** (`usb.gadget`: the Pi as a USB MIDI device) was never tried in this fork.
+- **USB gadget mode** (`usb.gadget`: the Pi as a USB MIDI device) was never tried on a Pi: its code runs against a made-up controller and computer
+  (host test `gadget`). A Pi 5's SPI (`spi5`) and its DAC's sample rates likewise.
+- **Of the fixes of 27 December 2026:** Wi-Fi on 5 GHz alone, or hidden; a router that protects its management frames; a Mac's RTP session after
+  2 minutes away; a USB network adapter pulled out (is mDNS there after it is back?); the card taken out, changed on a PC and put back while MiniDexed runs; the mark that a hang
+  leaves for the boot guard; a restart that waits for a recording's save; a game controller's Guide held.
+- **Does a Pi 4's USB controller tell of a short control read?** Ask a device for 255 bytes of its device descriptor: if it says 255, the data stage wants
+  "interrupt on short packet" (`xhciendpoint.cpp`), else a descriptor cut short is only seen as zeros.
 - **`sdfast=1`** on .233: a card that failed at 50 MHz there could not be recovered with
   nobody at the Pi.
 - **The CPU guard on a hot or overloaded Pi.** Still to do with [`load.sh`](../tests/hw/load.sh): a load past 90% of
@@ -92,7 +98,6 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
 - **`md_tg_notes`** takes each TG's render lock at the frame rate. A snapshot from the audio
   core would avoid it.
 - **A response or wave no script here defines** is saved as linear or sine.
-- **After the help page falls back** to a plain layout, the dashboard has to be loaded again.
 - **Raspberry Pi firmware:** only the Pi 4's is new on the release's card (1.4 s off the
   boot); that for the other models is untried. Nor has a newer EEPROM bootloader been, which is
   most of the 4.2 s before the Pi's clock starts (.233's is of January 2023).
@@ -101,6 +106,16 @@ done; the commit says how. How things came to be is in [`history.md`](history.md
   (24 December 2026: the address never shown), not reproduced, not even with every core busy.
 - **QEMU's console** takes 2 KB a command file (Circle's receive ring).
 - **.233's card** has a 256 MB file system with 512-byte clusters, so recordings save slowly.
+
+- **Plugging in a USB device holds the main loop** for 0.2 s or more, and notes wait: "plug in before you play" ([`docs/configuring.md`](../docs/configuring.md)). A task of its own for the
+  set-up, with waits that yield, would end it.
+- **Two names on one file:** a power cut inside a rename to another folder leaves both, and deleting one frees the other's clusters.
+- **On a Pi that loses its RAM in a reset** a hang after the first minute is not counted by the boot guard: its mark is in RAM only.
+- **A `.json` performance** whose name has letters that code page 850 has not is not listed (a `.lua` one is).
+- **The DX7 TG's own** compressor, filter mode, output and poles click as they are switched; a change of the effects' route cuts what goes out of it; the plate is too long below 44.1 kHz.
+- **A change of Mono** ends a TG's notes, but the engine keeps the pitches of the keys held: with a shift changed in between, their key up may end another key's note (read, not tried).
+- **A thru route that changes** lets notes go on cable 0 of the USB device it sent to, not on its other cables.
+- **A script's algorithm whose script is not loaded** is kept by a bank, not by a performance.
 
 ## Synth cores
 
@@ -131,6 +146,9 @@ knob that works with any core), a parameter shown only if another has some value
 - Finished notes are retired only when Lua asks (ENGINE-10).
 - FTP downloads are read in pieces that do not line up with sectors (net-12).
 - `display.Chunk`, for the quicker HD44780.
+- Store Voice and Keep write the bank and its sidecar in the key's event. If notes wait: `jobs.write_file` ([`jobs.lua`](../src/lua/jobs.lua)).
+- One byte of a DX7 voice written makes every live note's update run whole; and `op_table`, whose place is in the middle of `Dexed`.
+- A very long MIDI file as it is read: single passes of 28 ms on a PC.
 
 ## Undecided
 
@@ -141,7 +159,7 @@ knob that works with any core), a parameter shown only if another has some value
 - **A script's MIDI handler that fails** takes the script's other MIDI handlers, not the script.
 - **An edited built-in module** is compiled (quick), so a loop in it cannot be stopped as a
   script's can. The hardware watchdog ends it.
-- **exFAT:** an entry that lies across two sectors can be cut in half by a power cut. FAT32, the
+- **exFAT:** an entry that lies across two sectors can be cut in half by a power cut, and that file is lost. FAT32, the
   card's own, cannot.
 - **The presets' notes:** 16 TGs at 192 kHz and 32 at 96 kHz play 16 notes a TG as 32 took all
   the time; 32 now take about 80%. The same for the 24 notes of 64 TGs (81% with 32).
@@ -175,5 +193,8 @@ knob that works with any core), a parameter shown only if another has some value
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W
   plugged in at power on (its issue 1042), a Komplete Kontrol A49 (discussion 1032), Arturia keyboards' chords on a Pi 1 to 3
   (Circle's issue 676: notes lost).
+- **Eight in-kernel tests on the host** (`sched`, `tempo`, `nrpn`, `osc`, `buttons`, `delay`, `display`, `eq`) with the natives stubbed: they passed so, hashes and all.
+- **Tidying, for when next in there:** `synthcore.lua`'s one function of 800 lines; `scripts.lua`'s SysEx half, `config.lua`'s pins and `console.lua`'s commands in files of their own; undo out of the menus;
+  the kept values put back by two walks (`perffile.lua`, `perfjson.lua`); a core's constructor with five arguments of which it uses two; `panels.lua` in two, with a widget that a script may add.
 - **Tidying that saves nothing by itself:** [`menu.lua`](../src/lua/menu.lua) split into modules (MENUS-21); the
   stacked Synth_Dexed and Circle diffs folded (ENGINE-13, net-11).
