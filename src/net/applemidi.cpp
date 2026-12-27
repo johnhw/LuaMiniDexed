@@ -418,13 +418,12 @@ bool ParseMIDIPacket(const u8* pBuffer, size_t nSize, TRTPMIDI* pOutPacket, CNet
 	return ParseMIDICommandSection(pMIDICommandSection, nRemaining, pHandler);
 }
 
-CAppleMIDIParticipant::CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom, CNetMIDIHandler* pHandler, const char* pSessionName)
-	: CTask(TASK_STACK_SIZE, true),
+CAppleMIDIParticipant::CAppleMIDIParticipant(CSocket* pControlSocket, CSocket* pMIDISocket, CBcmRandomNumberGenerator* pRandom,
+					     CNetMIDIHandler* pHandler, const char* pSessionName)
+	: m_pRandom(pRandom),
 
-	  m_pRandom(pRandom),
-
-	  m_pControlSocket(nullptr),
-	  m_pMIDISocket(nullptr),
+	  m_pControlSocket(pControlSocket),
+	  m_pMIDISocket(pMIDISocket),
 
 	  m_nForeignControlPort(0),
 	  m_nForeignMIDIPort(0),
@@ -446,49 +445,12 @@ CAppleMIDIParticipant::CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom,
 
 CAppleMIDIParticipant::~CAppleMIDIParticipant()
 {
-	if (m_pControlSocket)
-		delete m_pControlSocket;
-
-	if (m_pMIDISocket)
-		delete m_pMIDISocket;
-}
-
-bool CAppleMIDIParticipant::Initialize(u16 nPort)
-{
-	assert(m_pControlSocket == nullptr);
-	assert(m_pMIDISocket == nullptr);
-
-	CNetSubSystem* const pNet = CNetSubSystem::Get();
-
-	if ((m_pControlSocket = new CSocket(pNet, IPPROTO_UDP)) == nullptr)
-		return false;
-
-	if ((m_pMIDISocket = new CSocket(pNet, IPPROTO_UDP)) == nullptr)
-		return false;
-
-	if (m_pControlSocket->Bind(nPort) != 0)
-	{
-		LOGERR("Couldn't bind to port %u", nPort);
-		return false;
-	}
-
-	if (m_pMIDISocket->Bind(nPort + 1) != 0)
-	{
-		LOGERR("Couldn't bind to port %u", nPort + 1);
-		return false;
-	}
-
-	// We started as a suspended task; run now that initialization is successful
-	Start();
-
-	return true;
+	delete m_pControlSocket;
+	delete m_pMIDISocket;
 }
 
 void CAppleMIDIParticipant::Run()
 {
-	assert(m_pControlSocket != nullptr);
-	assert(m_pMIDISocket != nullptr);
-
 	CScheduler* const pScheduler = CScheduler::Get();
 
 	while (true)

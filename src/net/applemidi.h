@@ -32,11 +32,10 @@
 class CAppleMIDIParticipant : protected CTask
 {
 public:
-	CAppleMIDIParticipant(CBcmRandomNumberGenerator* pRandom, CNetMIDIHandler* pHandler, const char* pSessionName);
+	// The sockets: OpenPort's, on a port and the next one
+	CAppleMIDIParticipant(CSocket* pControlSocket, CSocket* pMIDISocket, CBcmRandomNumberGenerator* pRandom,
+			      CNetMIDIHandler* pHandler, const char* pSessionName);
 	virtual ~CAppleMIDIParticipant() override;
-
-	// Control on nPort, MIDI on nPort + 1: false if either is not free
-	bool Initialize(u16 nPort);
 
 	virtual void Run() override;
 

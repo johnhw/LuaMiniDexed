@@ -26,10 +26,8 @@
 
 #ifdef ARM_ALLOW_MULTI_CORE
 
-#include <circle/net/socket.h>
-#include <circle/net/in.h>
 #include <circle/net/ipaddress.h>
-#include <circle/net/netsubsystem.h>
+#include "net/openport.h"
 
 static CMiniDexed *Synth (void)	{ return CLuaAPI::GetSynthesizer (); }
 
@@ -142,7 +140,6 @@ int md_udp_open (unsigned nPort)
 	{
 		return -1;
 	}
-	CNetSubSystem *pNet = CNetSubSystem::Get ();
 	int nFree = -1;
 	for (unsigned i = 0; i < UDPSockets; i++)
 	{
@@ -159,14 +156,9 @@ int md_udp_open (unsigned nPort)
 	{
 		return -1;
 	}
-	CSocket *pSocket = new CSocket (pNet, IPPROTO_UDP);
+	CSocket *pSocket = OpenPort (IPPROTO_UDP, (u16) nPort);
 	if (pSocket == 0)
 	{
-		return -1;
-	}
-	if (pSocket->Bind ((u16) nPort) != 0)
-	{
-		delete pSocket;
 		return -1;
 	}
 	s_UDP[nFree].pSocket = pSocket;

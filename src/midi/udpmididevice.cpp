@@ -22,9 +22,8 @@
 //
 
 #include "udpmididevice.h"
+#include "net/openport.h"
 #include <circle/logger.h>
-#include <circle/net/netsubsystem.h>
-#include <circle/net/in.h>
 #include <assert.h>
 
 LOGMODULE ("udpmididevice");
@@ -76,14 +75,15 @@ bool CRTPMIDIDevice::Start (const char *pName, u16 nPort)
 	{
 		return true;
 	}
-	m_SessionName = pName;
-	m_pParticipant = new CAppleMIDIParticipant (&m_Random, this, m_SessionName);
-	if (!m_pParticipant->Initialize (nPort))
+	CSocket *pControl = OpenPort (IPPROTO_UDP, nPort);
+	CSocket *pMIDI = pControl != nullptr ? OpenPort (IPPROTO_UDP, nPort + 1) : nullptr;
+	if (pMIDI == nullptr)
 	{
-		LOGERR ("Failed to init RTP listener");
-		m_pParticipant = nullptr;	// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
+		delete pControl;
 		return false;
 	}
+	m_SessionName = pName;
+	m_pParticipant = new CAppleMIDIParticipant (pControl, pMIDI, &m_Random, this, m_SessionName);
 	LOGNOTE ("RTP Listener initialized");
 	return true;
 }
@@ -115,13 +115,12 @@ bool CUDPMIDIDevice::Start (u16 nPort, u32 nSendIP)
 	{
 		return true;
 	}
-	m_pReceiver = new CUDPMIDIReceiver (this);
-	if (!m_pReceiver->Initialize (nPort))
+	CSocket *pSocket = OpenPort (IPPROTO_UDP, nPort);
+	if (pSocket == nullptr)
 	{
-		LOGERR ("Failed to init UDP MIDI receiver");
-		m_pReceiver = nullptr;		// (a task never started cannot be deleted: Circle asserts. It stays, suspended)
 		return false;
 	}
+	m_pReceiver = new CUDPMIDIReceiver (pSocket, this);
 	LOGNOTE ("UDP MIDI receiver initialized");
 
 	m_DestAddress.Set (nSendIP);

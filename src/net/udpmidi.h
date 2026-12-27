@@ -31,10 +31,8 @@
 class CUDPMIDIReceiver : protected CTask
 {
 public:
-	CUDPMIDIReceiver(CNetMIDIHandler* pHandler);
+	CUDPMIDIReceiver(CSocket* pSocket, CNetMIDIHandler* pHandler);	// pSocket: OpenPort's
 	virtual ~CUDPMIDIReceiver() override;
-
-	bool Initialize(u16 nPort);	// the UDP port it receives on
 
 	virtual void Run() override;
 
@@ -42,7 +40,6 @@ private:
 	// read in one scheduler round at most (the rest wait for the next)
 	static const unsigned MaxDatagramsPerRound = 32;
 
-	// UDP sockets
 	CSocket* m_pMIDISocket;
 
 	// Socket receive buffer

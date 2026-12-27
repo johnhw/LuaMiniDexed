@@ -22,16 +22,14 @@
 
 #include <circle/logger.h>
 #include <circle/net/in.h>
-#include <circle/net/netsubsystem.h>
 #include <circle/sched/scheduler.h>
 
 #include "udpmidi.h"
 
 LOGMODULE("udpmidi");
 
-CUDPMIDIReceiver::CUDPMIDIReceiver(CNetMIDIHandler* pHandler)
-	: CTask(TASK_STACK_SIZE, true),
-	  m_pMIDISocket(nullptr),
+CUDPMIDIReceiver::CUDPMIDIReceiver(CSocket* pSocket, CNetMIDIHandler* pHandler)
+	: m_pMIDISocket(pSocket),
 	  m_MIDIBuffer{0},
 	  m_pHandler(pHandler)
 {
@@ -39,36 +37,11 @@ CUDPMIDIReceiver::CUDPMIDIReceiver(CNetMIDIHandler* pHandler)
 
 CUDPMIDIReceiver::~CUDPMIDIReceiver()
 {
-	if (m_pMIDISocket)
-		delete m_pMIDISocket;
-}
-
-bool CUDPMIDIReceiver::Initialize(u16 nPort)
-{
-	assert(m_pMIDISocket == nullptr);
-
-	CNetSubSystem* const pNet = CNetSubSystem::Get();
-
-	if ((m_pMIDISocket = new CSocket(pNet, IPPROTO_UDP)) == nullptr)
-		return false;
-
-	if (m_pMIDISocket->Bind(nPort) != 0)
-	{
-		LOGERR("Couldn't bind to port %u", nPort);
-		return false;
-	}
-
-	// We started as a suspended task; run now that initialization is successful
-	Start();
-
-	return true;
+	delete m_pMIDISocket;
 }
 
 void CUDPMIDIReceiver::Run()
 {
-	assert(m_pHandler != nullptr);
-	assert(m_pMIDISocket != nullptr);
-
 	CScheduler* const pScheduler = CScheduler::Get();
 
 	while (true)
