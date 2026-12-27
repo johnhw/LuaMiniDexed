@@ -48,24 +48,24 @@ void Env::init_sr(FRAC_NUM sampleRate) {
   sr_multiplier = (44100.0 / sampleRate) * (1 << 24);
 }
 
-void Env::init(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
+void Env::init(EnvCold &c, const uint8_t rl[8], int32_t ol, int32_t rate_scaling) {
   for (int i = 0; i < 4; i++) {
-    c_->rates_[i] = r[i];
-    c_->levels_[i] = l[i];
+    c.rates_[i] = rl[i];
+    c.levels_[i] = rl[4 + i];
   }
-  c_->outlevel_ = ol;
-  c_->rate_scaling_ = rate_scaling;
+  c.outlevel_ = ol;
+  c.rate_scaling_ = rate_scaling;
   level_ = 0;
   down_ = true;
-  advance(0);
+  advance(c, 0);
 }
 
 // (Env::getsample: env.h, inline: MiniDexed)
 
-void Env::keydown(bool d) {
+void Env::keydown(const EnvCold &c, bool d) {
   if (down_ != d) {
     down_ = d;
-    advance(d ? 0 : 3);
+    advance(c, d ? 0 : 3);
   }
 }
 
@@ -73,20 +73,20 @@ int32_t Env::scaleoutlevel(int32_t outlevel) {
   return outlevel >= 20 ? 28 + outlevel : levellut[outlevel];
 }
 
-void Env::advance(int newix) {
+void Env::advance(const EnvCold &c, int newix) {
   ix_ = newix;
   if (ix_ < 4) {
-    int32_t newlevel = c_->levels_[ix_];
+    int32_t newlevel = c.levels_[ix_];
     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
-    actuallevel = (actuallevel << 6) + c_->outlevel_ - 4256;
+    actuallevel = (actuallevel << 6) + c.outlevel_ - 4256;
     actuallevel = actuallevel < 16 ? 16 : actuallevel;
     // level here is same as Java impl
     targetlevel_ = actuallevel << 16;
     rising_ = (targetlevel_ > level_);
 
     // rate
-    int32_t qrate = (c_->rates_[ix_] * 41) >> 6;
-    qrate += c_->rate_scaling_;
+    int32_t qrate = (c.rates_[ix_] * 41) >> 6;
+    qrate += c.rate_scaling_;
     qrate = std::min(int(qrate), 63);
 
 #ifdef ACCURATE_ENVELOPE
@@ -94,8 +94,8 @@ void Env::advance(int newix) {
       // approximate number of samples at 44.100 kHz to achieve the time
       // empirically gathered using 2 TF1s, could probably use some double-checking
       // and cleanup, but it's pretty close for now.
-      int32_t staticrate = c_->rates_[ix_];
-      staticrate += c_->rate_scaling_; // needs to be checked, as well, but seems correct
+      int32_t staticrate = c.rates_[ix_];
+      staticrate += c.rate_scaling_; // needs to be checked, as well, but seems correct
       staticrate = std::min(int(staticrate), 99);
       staticcount_ = staticrate < 77 ? statics[staticrate] : 20 * (99 - staticrate);
       if (staticrate < 77 && (ix_ == 0 && newlevel == 0)) {
@@ -113,21 +113,21 @@ void Env::advance(int newix) {
   }
 }
 
-void Env::update(const int32_t r[4], const int32_t l[4], int32_t ol, int32_t rate_scaling) {
+void Env::update(EnvCold &c, const uint8_t rl[8], int32_t ol, int32_t rate_scaling) {
   for (int i = 0; i < 4; i++) {
-    c_->rates_[i] = r[i];
-    c_->levels_[i] = l[i];
+    c.rates_[i] = rl[i];
+    c.levels_[i] = rl[4 + i];
   }
-  c_->outlevel_ = ol;
-  c_->rate_scaling_ = rate_scaling;
+  c.outlevel_ = ol;
+  c.rate_scaling_ = rate_scaling;
   if ( down_ ) {
     // for now we simply reset ourselves at level 3
-    int32_t newlevel = c_->levels_[2];
+    int32_t newlevel = c.levels_[2];
     int32_t actuallevel = scaleoutlevel(newlevel) >> 1;
     actuallevel = (actuallevel << 6) - 4256;
     actuallevel = actuallevel < 16 ? 16 : actuallevel;
     targetlevel_ = actuallevel << 16;
-    advance(2);
+    advance(c, 2);
   }
 }
 
@@ -135,13 +135,13 @@ void Env::getPosition(char *step) {
   *step = ix_;
 }
 
-void Env::transfer(Env &src) {
+void Env::transfer(EnvCold &c, const Env &src, const EnvCold &src_c) {
   for (int i = 0; i < 4; i++) {
-    c_->rates_[i] = src.c_->rates_[i];
-    c_->levels_[i] = src.c_->levels_[i];
+    c.rates_[i] = src_c.rates_[i];
+    c.levels_[i] = src_c.levels_[i];
   }
-  c_->outlevel_ = src.c_->outlevel_;
-  c_->rate_scaling_ = src.c_->rate_scaling_;
+  c.outlevel_ = src_c.outlevel_;
+  c.rate_scaling_ = src_c.rate_scaling_;
   level_ = src.level_;
   targetlevel_ = src.targetlevel_;
   rising_ = src.rising_;

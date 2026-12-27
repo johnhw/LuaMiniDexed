@@ -22,55 +22,52 @@
 // MiniDexed: the pitch envelope's rates and levels, apart from its state
 // (read only at a new stage)
 struct PitchEnvCold {
-  int32_t rates_[4];
-  int32_t levels_[4];
+  uint8_t rates_[4];
+  uint8_t levels_[4];
 };
 
 class PitchEnv {
   public:
-    // MiniDexed: where its rates and levels are (set once, before set)
-    void setCold(PitchEnvCold *c) { c_ = c; }
+    // (MiniDexed: c: its rates and levels, the same at every call)
     static void init(FRAC_NUM sample_rate);
 
     // The rates and levels arrays are calibrated to match the Dx7 parameters
     // (ie, value 0..99).
-    void set(const int32_t rates[4], const int32_t levels[4]);
+    void set(PitchEnvCold &c, const uint8_t rates_levels[8]);
 
     // Result is in Q24/octave
-    int32_t getsample();
-    void keydown(bool down);
+    int32_t getsample(const PitchEnvCold &c);
+    void keydown(const PitchEnvCold &c, bool down);
     void getPosition(char *step);
   private:
     static int32_t unit_;
     int32_t level_;
     int32_t targetlevel_;
-    bool rising_;
-    int32_t ix_;
     int32_t inc_;
-
+    int8_t ix_;
+    bool rising_;
     bool down_;
-    PitchEnvCold *c_;   // MiniDexed: rates_ and levels_
 
-    void advance(int newix);
+    void advance(const PitchEnvCold &c, int newix);
 };
 
 extern const uint8_t pitchenv_rate[];
 extern const int8_t pitchenv_tab[];
 
 // MiniDexed: inline (each operator of each note, each block)
-inline int32_t PitchEnv::getsample() {
+inline int32_t PitchEnv::getsample(const PitchEnvCold &c) {
   if (ix_ < 3 || ((ix_ < 4) && !down_)) {
     if (rising_) {
       level_ += inc_;
       if (level_ >= targetlevel_) {
         level_ = targetlevel_;
-        advance(ix_ + 1);
+        advance(c, ix_ + 1);
       }
     } else {  // !rising
       level_ -= inc_;
       if (level_ <= targetlevel_) {
         level_ = targetlevel_;
-        advance(ix_ + 1);
+        advance(c, ix_ + 1);
       }
     }
   }

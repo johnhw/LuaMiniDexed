@@ -143,6 +143,8 @@ class FmCore {
     // MiniDexed: whether an operator is silent, in any engine (gain_out is
     // in the engine's own scale: gain_scale)
     bool op_silent(const FmOpParams &p) const { return ext_gain1(p) <= VOICE_SILENCE_LEVEL; }
+    // MiniDexed: a DX7 algorithm (n 0..31)
+    static const FmAlgorithm &classic(int n) { return algorithms[n]; }
   protected:
     AlignedBuf<int32_t, _N_>buf_[2];
     const static FmAlgorithm algorithms[32];
@@ -158,5 +160,13 @@ class FmCore {
     uint8_t gain_scale = 0;
     int32_t ext_gain1(const FmOpParams &p) const;
 };
+
+// MiniDexed: the DX7's algorithms the quick way (FM_FAST: 64-bit NEON), in
+// the builds that have it (src/audio/fm_fast.h)
+#if defined(__ARM_NEON) && defined(__aarch64__) && defined(__has_include)
+#if __has_include("fm_fast.h")
+#include "fm_fast.h"
+#endif
+#endif
 
 #endif

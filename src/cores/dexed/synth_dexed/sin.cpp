@@ -28,6 +28,7 @@ TABLE_MEM int32_t sintab[SIN_N_SAMPLES << 1];
 TABLE_MEM int32_t sintab[SIN_N_SAMPLES + 1];
 #endif
 
+#include "fm_core.h"       // MiniDexed: (FM_FAST)
 bool Sin::initDone = false;
 void Sin::init() {
   if (initDone)
@@ -59,6 +60,9 @@ void Sin::init() {
     sintab[i << 1] = sintab[(i << 1) + 3] - sintab[(i << 1) + 1];
   }
   sintab[(SIN_N_SAMPLES << 1) - 2] = -sintab[(SIN_N_SAMPLES << 1) - 1];
+#ifdef FM_FAST
+  FastUnit::init();
+#endif
 #else
   sintab[SIN_N_SAMPLES] = 0;
 #endif

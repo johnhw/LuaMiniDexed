@@ -111,16 +111,18 @@ inline float PluginFx::NR(float sample, float g) {
 
 void PluginFx::process(float *work, uint16_t sampleSize) {
   // very basic DC filter
-  float t_fd = work[0];
-  work[0] = work[0] - dc_id + dc_r * dc_od;
-  dc_id = t_fd;
-  for (int i = 1; i < sampleSize; i++) {
-    t_fd = work[i];
-    work[i] = work[i] - dc_id + dc_r * work[i - 1];
-    dc_id = t_fd;
+  // (MiniDexed: its state held here meanwhile: written back at each sample,
+  // as the compiler must with a member, it took twice the time)
+  const float r = dc_r;
+  float in = dc_id, out = dc_od;
+  for (int i = 0; i < sampleSize; i++) {
+    const float x = work[i];
+    out = x - in + r * out;
+    work[i] = out;
+    in = x;
   }
-
-  dc_od = work[sampleSize - 1];
+  dc_id = in;
+  dc_od = out;
 
   // Gain ramp and zero cross detection
   if (Gain != aGain)

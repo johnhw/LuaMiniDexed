@@ -19,6 +19,7 @@
 
 #include "synth.h"
 #include "exp2.h"
+#include "fm_core.h"       // MiniDexed: (FM_FAST)
 
 //#include <stdio.h>
 
@@ -45,6 +46,9 @@ void Exp2::init() {
     exp2tab[i << 1] = exp2tab[(i << 1) + 3] - exp2tab[(i << 1) + 1];
   }
   exp2tab[(EXP2_N_SAMPLES << 1) - 2] = (1U << 31) - exp2tab[(EXP2_N_SAMPLES << 1) - 1];
+#ifdef FM_FAST
+  FastUnit::init();
+#endif
 }
 
 

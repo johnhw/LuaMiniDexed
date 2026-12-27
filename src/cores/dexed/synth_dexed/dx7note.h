@@ -77,6 +77,22 @@ static inline int32_t eg_shift_level(int32_t level, int32_t top, int shift) {
   return drop > 0 ? top - (drop >> shift) : level;
 }
 
+// MiniDexed: a block's modulation, the same for every note of a TG
+struct BlockMod {
+  int32_t lfo_val, lfo_delay;
+  int32_t pitch_base;           // the bend and the master tune
+  uint32_t amp;                 // the controllers' amplitude modulation
+  // (the last note's depths, and what they came to: the same for them all,
+  // nearly always)
+  int pitch_depth, pitch_sens, amp_depth;
+  int32_t pitch_mod;
+  uint32_t amp_part[4];
+  BlockMod() {}
+  BlockMod(int32_t lfo, int32_t delay, const Controllers *ctrls);
+};
+
+struct NoteFreq;
+
 class Dx7Note {
   public:
     Dx7Note();
@@ -88,7 +104,9 @@ class Dx7Note {
     // MiniDexed: compute in two: the operators' parameters this block, then
     // the engine's render; between them, its feedback operator's job
     // (FmCore::fb_job) into *job with output out (-1: none)
-    void prepare(int32_t lfo_val, int32_t lfo_delay, const Controllers *ctrls);
+    // (refreshExt first, once for a block or two)
+    void refreshExt();
+    void prepare(BlockMod &mod, const Controllers *ctrls);
     void render(int32_t *buf, const Controllers *ctrls) {
       sideData(ctrls);
       ctrls->core->render(buf, params_, algorithm_, fb_buf_, fb_shift_);
@@ -104,6 +122,13 @@ class Dx7Note {
       sideData(ctrls);
       return ctrls->core->loop_jobs(params_, algorithm_, fb_buf_, fb_shift_, out, jobs, ahead);
     }
+#ifdef FM_FAST
+    // MiniDexed: whether the quick path can play it (FastUnit; the msfa
+    // engine only: the caller's to know), as refreshExt left it, and its
+    // steps this block (a unit's: FastUnit)
+    bool quick() const { return plain_ && algorithm_ < FmCore::ClassicAlgorithms; }
+    void plan(BlockMod &mod, const Controllers *ctrls, FastUnit &unit, FastShapes &shapes, bool mix);
+#endif
     // MiniDexed: the engine told where this note's tables and noise are
     void sideData(const Controllers *ctrls) {
       ctrls->core->op_tables = tables_;
@@ -162,14 +187,22 @@ class Dx7Note {
   private:
     static const int8_t no_gain_[8];
     void applyOpGains(const Controllers *ctrls);
+    void preparePitch(BlockMod &mod, const Controllers *ctrls);
+    void prepareLevels(BlockMod &mod, const Controllers *ctrls);
+    void preparePorta();
+    const uint32_t *ampMod(BlockMod &mod, const Controllers *ctrls) const;
+#ifdef FM_FAST
+    enum { LevelsSet, LevelsEnv, LevelsAmp };   // (planOps: the levels as they are, or set here)
+    template <int Levels>
+    unsigned planOps(BlockMod &mod, const Controllers *ctrls, FastUnit::Op *ops);
+#endif
+    void setFreqs(int32_t pitch_mod, int32_t pitch_base, const Controllers *ctrls);
     Env env_[6];
     FmOpParams params_[6];
     PitchEnv pitchenv_;
-    int32_t basepitch_[6];
     int32_t fb_buf_[2]={0 ,0};
     int32_t fb_shift_;
-    int32_t ampmodsens_[6];
-    int32_t opMode[6];
+    uint8_t amp_sens_[6];       // MiniDexed: 0..3 (ampmodsenstab)
 
     int ampmoddepth_;
     int algorithm_;
@@ -177,40 +210,51 @@ class Dx7Note {
     int pitchmodsens_;
 
     int porta_rateindex_;
-    int porta_gliss_;
     // MiniDexed: setPitchOffset's and the random pitch's sum (one add a
     // block), and the pitch EG's scale (Q12; 0: as the DX7, not scaled)
     int32_t pitch_sum_;
     int32_t peg_mul_;
-    // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
-    // note's velocity sets it (op 0 is OP6, as params_)
-    const OpExt *op_ext_;
-    const int8_t *amount_offset_;
+    const OpExt *op_ext_;       // MiniDexed: setOpExt's
     const int8_t *op_gain_;
-    const int8_t *op_table_;
     // MiniDexed: the count of the TG's changes to those (Dexed::setOpExt,
     // never 0), and the one this note's operators' waves and amounts were
     // last set at (0: to set): prepare sets them again only on a change
     const uint32_t *ext_serial_;
     uint32_t ext_seen_;
-    uint8_t note_amount_[6];
     void initAmounts(int velocity);
     int outLevel(const uint8_t patch[156], int op, int midinote, int velocity) const;
-    // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
-    // each note of this voice, and each of its operators, a new one
-    uint64_t noise_seed_;
     // MiniDexed: operator op's frequency (logfreq) for midinote, and its
     // mode (1: fixed): from the DX7's bytes, or the TX81Z's (the operator
     // extension's frequency system)
-    int32_t opFreq(const uint8_t patch[156], int op, int midinote, const Controllers *ctrls, int *mode);
+    int32_t opFreq(const uint8_t patch[156], int op, const NoteFreq &note, int *mode) const;
     // MiniDexed: EG shift (the operator extension's): the envelope's level
     // kept within the top 96 >> shift dB below its peak (eg_top_), until
     // the key is released (then on to silence from the level it was at)
     void initEgShift(int op, int outlevel);
+    bool plain_;        // MiniDexed: every operator on the sine
+    bool eg_shift_any_; // MiniDexed: an operator with EG shift
+    bool amp_any_;      // MiniDexed: an operator the amplitude modulation moves
+    // MiniDexed: what the frequencies were last set for (setFreqs)
+    uint16_t freq_switch_;
+    int32_t freq_mod_, freq_base_;
+    // MiniDexed: the rest is read only now and then (a new pitch, a new
+    // stage, EG shift, portamento, a noise wave): kept after what every
+    // block reads
+    int32_t basepitch_[6];
+    uint8_t opMode[6];
     uint8_t eg_shift_[6];
     bool released_;
-    // MiniDexed: the rest is read only now and then (a new stage, EG shift,
-    // portamento, a noise wave): kept after what every block reads
+    int porta_gliss_;
+    // MiniDexed: setOpExt's, and each operator's amount (0..99) as the
+    // note's velocity sets it (op 0 is OP6, as params_)
+    const int8_t *amount_offset_;
+    const int8_t *op_table_;
+    uint8_t note_amount_[6];
+    // MiniDexed: the next operator's noise seed (FmOpKernel::seed_noise):
+    // each note of this voice, and each of its operators, a new one
+    uint64_t noise_seed_;
+    uint64_t noise_from_;       // (this note's first, and whether noise_ is set from it)
+    bool noise_seeded_;
     int32_t eg_top_[6];
     int32_t eg_level_[6];
     EnvCold env_cold_[6];

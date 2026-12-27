@@ -443,11 +443,20 @@ class Dexed
     uint32_t op_ext_serial = 1;
     // MiniDexed: after the change is written (another core's notes read the
     // count first, acquire, then what it guards: a note that sees the new
-    // count sees the change, and it is set once for it: Dx7Note::prepare)
+    // count sees the change, and it is set once for it: Dx7Note::refreshExt)
     void opExtChanged(void) {
       uint32_t s = op_ext_serial + 1;
       __atomic_store_n(&op_ext_serial, s == 0 ? 1 : s, __ATOMIC_RELEASE);
     }
+    // MiniDexed: whether notes play the quick way where they can (FastUnit);
+    // false: as every other note (the tests: the same samples either way)
+    bool use_quick = true;
+#ifdef FM_FAST
+    void playQuick(const uint8_t *notes, int count, BlockMod *mod, int nb, const bool *by_note,
+                   int32_t *sum, float *out);
+    FastShapes shapes;
+    static void addNote(ProcessorVoice &voice, const int32_t *in, float *out);
+#endif
     uint8_t max_notes;
     uint8_t used_notes;
     PluginFx fx;

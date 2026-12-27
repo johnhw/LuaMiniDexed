@@ -26,42 +26,38 @@
 
 // MiniDexed: an envelope's settings (its rates and levels: read only when
 // it moves to a new stage), kept apart from its state, which every block
-// reads: a note's envelopes' state then fits in three cache lines
+// reads: a note's envelopes' state then fits in two cache lines
 struct EnvCold {
-  int32_t rates_[4];
-  int32_t levels_[4];
+  uint8_t rates_[4];
+  uint8_t levels_[4];
   int32_t outlevel_;
   int32_t rate_scaling_;
 };
 
 class Env {
   public:
-    // MiniDexed: where this envelope's settings are (set once, before init)
-    void setCold(EnvCold *c) { c_ = c; }
-
+    // (MiniDexed: c: this envelope's settings, the same at every call)
     // The rates and levels arrays are calibrated to match the Dx7 parameters
     // (ie, value 0..99). The outlevel parameter is calibrated in microsteps
     // (ie units of approx .023 dB), with 99 * 32 = nominal full scale. The
     // rate_scaling parameter is in qRate units (ie 0..63).
-    void init(const int32_t rates[4], const int32_t levels[4], int32_t outlevel,
-              int32_t rate_scaling);
+    void init(EnvCold &c, const uint8_t rates_levels[8], int32_t outlevel, int32_t rate_scaling);
 
-    void update(const int32_t rates[4], const int32_t levels[4], int32_t outlevel,
-                int32_t rate_scaling);
+    void update(EnvCold &c, const uint8_t rates_levels[8], int32_t outlevel, int32_t rate_scaling);
     // Result is in Q24/doubling log format. Also, result is subsampled
     // for every N samples.
     // A couple more things need to happen for this to be used as a gain
     // value. First, the # of outputs scaling needs to be applied. Also,
     // modulation.
     // Then, of course, log to linear.
-    int32_t getsample();
+    int32_t getsample(const EnvCold &c);
 
-    void keydown(bool down);
+    void keydown(const EnvCold &c, bool down);
     static int32_t scaleoutlevel(int32_t outlevel);
     void getPosition(char *step);
 
     static void init_sr(FRAC_NUM sample_rate);
-    void transfer(Env &src);
+    void transfer(EnvCold &c, const Env &src, const EnvCold &src_c);
     // MiniDexed: the level from here on (as getsample gives it), for EG
     // shift's release (Dx7Note::keyup)
     void setLevel(int32_t level) { level_ = level; }
@@ -75,26 +71,25 @@ class Env {
     // (the state first: read every block; MiniDexed)
     int32_t level_;
     int32_t targetlevel_;
-    int32_t ix_;
     int32_t inc_;
 #ifdef ACCURATE_ENVELOPE
     int32_t staticcount_;
 #endif
+    int8_t ix_;
     bool rising_;
     bool down_;
-    EnvCold *c_;   // MiniDexed: the rates and levels (rates_ ... rate_scaling_)
 
-    void advance(int newix);
+    void advance(const EnvCold &c, int newix);
 };
 
 // MiniDexed: inline (each operator of each note, each block)
-inline int32_t Env::getsample() {
+inline int32_t Env::getsample(const EnvCold &c) {
 #ifdef ACCURATE_ENVELOPE
   if (staticcount_) {
     staticcount_ -= _N_;
     if (staticcount_ <= 0) {
       staticcount_ = 0;
-      advance(ix_ + 1);
+      advance(c, ix_ + 1);
     }
   }
 #endif
@@ -112,14 +107,14 @@ inline int32_t Env::getsample() {
       // TODO: should probably be more accurate when inc is large
       if (level_ >= targetlevel_) {
         level_ = targetlevel_;
-        advance(ix_ + 1);
+        advance(c, ix_ + 1);
       }
     }
     else {  // !rising
       level_ -= inc_;
       if (level_ <= targetlevel_) {
         level_ = targetlevel_;
-        advance(ix_ + 1);
+        advance(c, ix_ + 1);
       }
     }
   }
