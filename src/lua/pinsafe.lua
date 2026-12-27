@@ -3,14 +3,16 @@
 -- or the sound does not come up. It runs with the demo (the settings debug.demo
 -- and debug.pinsafe). What protects the Pi, always, is pinguard.lua.
 --
---   pinsafe.survey(cfg)     from config.load, at power on, before any device has
---                           its pins: the header surveyed (pinsafe/survey.lua)
+-- The header was looked at as the Pi was powered on (pinsafe/early.lua).
+--
 --   pinsafe.start(cfg)      main.lua's boot step: the findings shown, and kept up
 --                           to date for pinsafe.WatchMs after the last change, as
 --                           the knobs are tried and the network comes up
 --   pinsafe.stop()          no more of that; the pins nothing uses as at power on
 --   pinsafe.running()
 --   pinsafe.findings()      the findings now (pinsafe/advice.lua says what one is)
+--   pinsafe.Checks          what makes them: a list of fn(add, cfg), each of which calls
+--                           add(finding) for what it finds. A script may add one
 --   pinsafe.report()        the report as text
 --   pinsafe.show()          the page on the HDMI screen, or away again
 --   pinsafe.walk()          the walkthrough, now (pinsafe/guide.lua): with the setting
@@ -33,21 +35,40 @@
 -- finding's use). A knob on other pins, or with a wire in another hole, is only said, with
 -- what to do: the walkthrough uses it there, as it asks first.
 --
--- The parts, all of them data in and out, tested on the host with made-up
+-- The parts, most of them data in and out, tested on the host with made-up
 -- circuits (tests/host/pinsafe): pinsafe/header.lua (the header's pins),
 -- survey.lua, watch.lua (what moves), advice.lua (the wiring), wifi.lua (the
 -- network), pi.lua (the board, the power, the monitor), report.lua (the text).
 
-local bit = require "bit"
 local ffi = require "ffi"
 local native = require "native"
-local config = require "config"
-local pinguard = require "pinguard"
-local header = require "pinsafe.header"
-local survey = require "pinsafe.survey"
+local actions = require "actions"
 local advice = require "pinsafe.advice"
 local blink = require "pinsafe.blink"
--- The rest is required by M.start: config.load runs M.survey before it is there.
+local card = require "card"
+local config = require "config"
+local console = require "console"
+local display = require "display"
+local early = require "pinsafe.early"
+local fault = require "fault"
+local gpio = require "gpio"
+local hardware = require "hardware"
+local header = require "pinsafe.header"
+local hooks = require "hooks"
+local menu = require "menu"
+local net = require "net"
+local performance = require "performance"
+local pi = require "pinsafe.pi"
+local pinguard = require "pinguard"
+local report = require "pinsafe.report"
+local sched = require "sched"
+local screen = require "screen"
+local ui = require "ui"
+local watch = require "pinsafe.watch"
+local wifi = require "pinsafe.wifi"
+local log = require("util").logger("wiring")
+-- The walkthrough (pinsafe/guide.lua) and the page on the screen are required where used, if
+-- they are wanted; and main, which requires this module.
 
 local M = {}
 
@@ -66,40 +87,11 @@ M.UsbSeconds = 8                -- a USB keyboard is there by then
 M.BlinkMs = 40                  -- the green LED looked after so often
 M.WalkSeconds = 4               -- the walkthrough begins so long after the start, at the earliest
 
-local result                    -- survey.run's
-local opts                      -- what it was run with
-local serial_console            -- the log has GPIO 14 and 15
-
----------------------------------------------------------------------------
--- Before the devices
-
-function M.survey(cfg)
-  if not pinguard.on() then return end
-  serial_console = native.md_device_present("ttyS1") ~= 0       -- (only the log has it yet)
-  opts = { used = {}, skip = {}, elsewhere = function(found) return advice.missing(cfg, found) end }
-  for pin, whose in pairs(config.pins_used) do opts.used[pin] = whose end
-  if serial_console then opts.skip[14], opts.skip[15] = "the serial console", "the serial console" end
-  for pin, why in pairs(config.pins_bad) do opts.skip[pin] = why end
-  -- (GPIO 2 and 3 are a bus unless a button or a knob is on them)
-  opts.i2c = (opts.used[2] or "I2C") == "I2C" and (opts.used[3] or "I2C") == "I2C"
-  -- (the green LED flickers meanwhile: the Pi is alive)
-  local io = setmetatable({}, { __index = pinguard.io })
-  function io.kick()
-    native.md_act_led(blink.lit("look", tonumber(native.md_clock_us()) / 1000) and 1 or 0)
-    pinguard.io.kick()
-  end
-  result = survey.run(io, opts)
-  survey.leave(io, result, opts)
-  native.md_act_led(-1)
-end
-
 ---------------------------------------------------------------------------
 -- What is known now
 
-local report, wifi, pi, watch, page                     -- (M.start's requires)
-local net, ui, menu, sched, hooks, fault, hardware, screen, card, performance, display, gpio
-local log
-
+local result = early.result     -- the header as it was found; nil: not looked at
+local page                      -- pinsafe/page.lua, if there is a screen
 local watching                  -- watch.new's
 local taken = {}                -- [slot] = the knob found elsewhere that it was given
 local guide                     -- pinsafe/guide.lua, once the walkthrough is wanted
@@ -108,61 +100,11 @@ M.kept = {}                     -- [path] = true: the settings changed here, tha
 local led_pins = {}             -- the LEDs' pins as the settings file has them
 local wifi_file, board, monitor -- read once
 local power_low, power_at = false, 0
-local net_info = ffi.new("md_net_status")
-local one_network = ffi.new("md_wifi_network")
-local words = ffi.new("uint32_t[36]")
-
-local function read_board()
-  words[0] = 0
-  return native.md_firmware_get(0x00010002, words, 0, 1) ~= 0 and pi.board(tonumber(words[0])) or nil
-end
-
--- The monitor's EDID: by the display's number on a Pi with two sockets
-local function read_monitor()
-  local m = { asked = true }
-  words[0] = 0
-  if native.md_firmware_get(0x00040013, words, 0, 1) ~= 0 then
-    m.displays = words[0]
-    words[0] = 0
-    if m.displays > 0 and native.md_firmware_get(0x00040016, words, 1, 1) ~= 0 then
-      m.socket = words[0] == 7 and 1 or words[0] == 2 and 0 or nil
-    end
-  end
-  local blocks = {}
-  for block = 0, 1 do
-    words[0], words[1] = 0, block
-    if native.md_firmware_get(0x00030023, words, 2, 35) ~= 0 and words[2] == 0 then
-      blocks[#blocks + 1] = ffi.string(words + 3, 128)
-    else
-      words[0] = block
-      if native.md_firmware_get(0x00030020, words, 1, 34) ~= 0 then
-        if words[1] == 0 then blocks[#blocks + 1] = ffi.string(words + 2, 128) end
-      elseif block == 0 then
-        m.asked = false
-      end
-    end
-  end
-  m.edid = pi.edid(table.concat(blocks))
-  return m
-end
+local words = ffi.new("uint32_t[2]")
 
 local function network_facts()
-  local started, _, up, address = net.status()
-  local facts = { cfg = config.current, file = wifi_file, board = board, up = up, address = address, name = net.name(),
-                  seconds = net.started_at and (sched.now() - net.started_at) / 1e6 or 0 }
-  if net.failed then facts.started = false end
-  if started and native.md_net_info(net_info) ~= 0 then
-    facts.info = { wifi = net_info.wifi, networks = net_info.networks, refused = net_info.refused, link = net_info.link,
-                   dhcp = net_info.dhcp, asked = net_info.asked, offers = net_info.offers, refusals = net_info.refusals }
-    if not up then
-      facts.heard = {}
-      for i = 0, 63 do
-        if native.md_net_heard(i, one_network) == 0 then break end
-        facts.heard[i + 1] = { ssid = ffi.string(one_network.ssid), wanted = one_network.wanted ~= 0,
-                               security = one_network.security, level = one_network.level, freq = one_network.freq }
-      end
-    end
-  end
+  local facts = net.state()
+  facts.cfg, facts.file, facts.board = config.current, wifi_file, board
   return facts
 end
 
@@ -184,44 +126,61 @@ local function wiring_facts()
            turned = turned, pressed = pressed, knob = knob, taken = taken, serial = serial, dac = hardware.dac() == true, led_pins = led_pins }
 end
 
-local function add_all(list, more)
-  for _, f in ipairs(more) do list[#list + 1] = f end
-end
-
 local started_at = 0
-function M.findings()
-  local list, cfg = {}, config.current
-  local now = sched.now()
-  if now - power_at >= M.SlowMs * 1000 or power_at == 0 then
-    power_low, power_at = pinguard.on() and native.md_power_low() ~= 0, now
-  end
-  if pinguard.on() then list[#list + 1] = pi.power(power_low) end
-  if result then
-    add_all(list, advice.wiring(wiring_facts()))
-  else
-    list[#list + 1] = { id = "pins", level = "info", area = "Wiring", text = pinguard.on()
+
+local function each(findings, add) for _, f in ipairs(findings) do add(f) end end
+M.Checks = {
+  function(add)                         -- the power
+    if not pinguard.on() then return end
+    local now = sched.now()
+    if now - power_at >= M.SlowMs * 1000 or power_at == 0 then
+      power_low, power_at = native.md_power_low() ~= 0, now
+    end
+    add(pi.power(power_low))
+  end,
+  function(add)                         -- the wiring
+    if result then return each(advice.wiring(wiring_facts()), add) end
+    add { id = "pins", level = "info", area = "Wiring", text = pinguard.on()
       and "looked at only as the Pi starts: restart it" or "not looked at (controls.guard is off, or this is no Pi)" }
-  end
-  list[#list + 1] = pi.sound(cfg, board, native.md_audio_failed() ~= 0)
-  add_all(list, pi.display { cfg = cfg, screen = screen.size() > 0, monitor = monitor.edid, asked = monitor.asked,
-                             socket = monitor.socket, two = board and (board.name == "Pi 4B" or board.name == "Pi 5"
-                               or board.name == "Pi 400") })
-  add_all(list, wifi.network(network_facts()))
-  local there, n = hardware.usb("midi")
-  if there then
-    list[#list + 1] = { id = "usb", level = "ok", area = "USB", text = n == 1 and "a MIDI device is there"
-      or n .. " MIDI devices are there" }
-  elseif now - started_at >= M.UsbSeconds * 1e6 then
-    list[#list + 1] = { id = "usb", level = "info", area = "USB", text = "no USB MIDI keyboard is plugged in",
-      fix = { "There is one? Try another lead (some only charge) and another socket, and see that it is on." } }
-  end
-  for i, w in ipairs(config.warnings or {}) do
-    if i > 8 then break end
-    list[#list + 1] = { id = "setting " .. w, level = "bad", area = "Settings", text = w, short = "see the report",
-                          told = true }
-  end
-  if card.locked() then
-    list[#list + 1] = { id = "card", level = "info", area = "SD card", text = "read-only (boot.mode): no report is written on it" }
+  end,
+  function(add, cfg)                    -- the sound
+    local f = pi.sound(cfg, board, native.md_audio_failed() ~= 0)
+    if f then add(f) end
+  end,
+  function(add, cfg)                    -- the HDMI screen
+    each(pi.display { cfg = cfg, screen = screen.size() > 0, monitor = monitor.edid, asked = monitor.asked, socket = monitor.socket,
+                      two = board and (board.name == "Pi 4B" or board.name == "Pi 5" or board.name == "Pi 400") }, add)
+  end,
+  function(add) each(wifi.network(network_facts()), add) end,
+  function(add)                         -- USB MIDI
+    local there, n = hardware.usb("midi")
+    if there then
+      add { id = "usb", level = "ok", area = "USB", text = n == 1 and "a MIDI device is there" or n .. " MIDI devices are there" }
+    elseif sched.now() - started_at >= M.UsbSeconds * 1e6 then
+      add { id = "usb", level = "info", area = "USB", text = "no USB MIDI keyboard is plugged in",
+        fix = { "There is one? Try another lead (some only charge) and another socket, and see that it is on." } }
+    end
+  end,
+  function(add)                         -- the settings file
+    for i, w in ipairs(config.warnings or {}) do
+      if i > 8 then break end
+      add { id = "setting " .. w, level = "bad", area = "Settings", text = w, short = "see the report", told = true }
+    end
+  end,
+  function(add)                         -- the SD card
+    if card.locked() then
+      add { id = "card", level = "info", area = "SD card", text = "read-only (boot.mode): no report is written on it" }
+    end
+  end,
+}
+
+function M.findings()
+  local list = {}
+  local function add(f) list[#list + 1] = f end
+  for _, check in ipairs { unpack(M.Checks) } do
+    if not fault.call("pinsafe", check, add, config.current) then     -- (it fails: no more of it)
+      for i, c in ipairs(M.Checks) do if c == check then table.remove(M.Checks, i) break end end
+    end
   end
   return list
 end
@@ -395,7 +354,7 @@ local Shared = {
   findings = function() return latest or M.findings() end,
   picture = function() return picture() end,
   report_lines = function(changes) return report.settings(changes) end,
-  serial_console = function() return serial_console or native.md_serial_received(words, words + 1) == 0 end,
+  serial_console = function() return early.serial_console or native.md_serial_received(words, words + 1) == 0 end,
   serial_errors = function()
     return native.md_serial_received(words, words + 1) ~= 0 and tonumber(words[1]) or nil
   end,
@@ -529,13 +488,7 @@ end
 function M.start(cfg)
   -- (not after a reset: the devices have their pins, and it was all said)
   if (MINIDEXED_START or 1) > 1 or task then return end
-  report, wifi, pi = require "pinsafe.report", require "pinsafe.wifi", require "pinsafe.pi"
-  watch, net, ui, menu = require "pinsafe.watch", require "net", require "ui", require "menu"
-  sched, hooks, fault, hardware = require "sched", require "hooks", require "fault", require "hardware"
-  screen, card, performance, display = require "screen", require "card", require "performance", require "display"
-  gpio = require "gpio"
-  log = require("util").logger("wiring")
-  board, monitor = read_board(), read_monitor()
+  board, monitor = hardware.board(), hardware.monitor()
   if cfg.network.enabled and cfg.network.type == "wlan" then
     local f = io.open(net.WPAConfig, "rb")
     local text = f and f:read("*a")
@@ -561,7 +514,7 @@ function M.start(cfg)
   if screen.size() > 0 then
     page = require "pinsafe.page"
     page_wanted = true
-    require("actions").register("wiring", M.show, false)
+    actions.register("wiring", M.show, false)
   end
 
   -- a display that is not as the settings say: used as it is, until the next start
@@ -574,7 +527,7 @@ function M.start(cfg)
     end
   end
 
-  require("console").add("pinsafe", function(args)
+  console.add("pinsafe", function(args)
     local what = args[1]
     if what == "off" then M.stop() log("off") return end
     if what == "walk" then

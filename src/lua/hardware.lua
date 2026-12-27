@@ -34,6 +34,12 @@
 --   hardware.animal          its animal (animals.lua: "Llama"), or nil:
 --                            its name on the network if another unit has
 --                            the hostname (net.lua)
+--   hardware.board()         which Pi it is: { name = "Pi 4B", wifi, ... }
+--                            (pinsafe/pi.lua: board); nil if unknown
+--   hardware.monitor()       what is on the HDMI socket, asked now: { edid = what it
+--                            says of itself (pi.lua: edid), or nil; asked = false if
+--                            it could not be asked; displays = how many there are;
+--                            socket = 0 or 1, on a Pi with two }
 --   hardware.name()          this Pi's name: unit.name if set, else its
 --                            animal in lower case ("llama"), else
 --                            "minidexed" (QEMU): recordings' folders
@@ -78,6 +84,44 @@ function M.name()
   if given and given ~= "" and M.clean(given) ~= "" then return M.clean(given) end
   if M.animal then return M.animal:lower() end
   return "minidexed"
+end
+
+local firmware = ffi.new("uint32_t[36]")        -- (a request to the firmware, and its answer)
+
+function M.board()
+  firmware[0] = 0
+  if native.md_firmware_get(0x00010002, firmware, 0, 1) == 0 then return nil end
+  return require("pinsafe.pi").board(tonumber(firmware[0]))     -- (here: the boot does without it)
+end
+
+-- (its EDID: by the display's number on a Pi with two sockets)
+function M.monitor()
+  local words, get = firmware, native.md_firmware_get
+  local m = { asked = true }
+  words[0] = 0
+  if get(0x00040013, words, 0, 1) ~= 0 then
+    m.displays = words[0]
+    words[0] = 0
+    if m.displays > 0 and get(0x00040016, words, 1, 1) ~= 0 then
+      m.socket = words[0] == 7 and 1 or words[0] == 2 and 0 or nil
+    end
+  end
+  local blocks = {}
+  for block = 0, 1 do
+    words[0], words[1] = 0, block
+    if get(0x00030023, words, 2, 35) ~= 0 and words[2] == 0 then
+      blocks[#blocks + 1] = ffi.string(words + 3, 128)
+    else
+      words[0] = block
+      if get(0x00030020, words, 1, 34) ~= 0 then
+        if words[1] == 0 then blocks[#blocks + 1] = ffi.string(words + 2, 128) end
+      elseif block == 0 then
+        m.asked = false
+      end
+    end
+  end
+  m.edid = require("pinsafe.pi").edid(table.concat(blocks))
+  return m
 end
 
 M.DisplayMs = 3000              -- the display asked again after this

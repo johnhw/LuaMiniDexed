@@ -4,7 +4,7 @@
 what they say. [`src/lua/README.md`](../README.md#hardware-and-network) has a line for each. Why it is so: [`notes/design.md`](../../../notes/design.md#bad-wiring).
 For its users: [`docs/wiring.md`](../../../docs/wiring.md).
 
-- **The pins:** [`header.lua`](header.lua) (which GPIO is where), [`survey.lua`](survey.lua) (what is on each, at power on), [`watch.lua`](watch.lua) (what
+- **The pins:** [`header.lua`](header.lua) (which GPIO is where), [`survey.lua`](survey.lua) (what is on each) and [`early.lua`](early.lua) (that look, at power on, which `config.load` runs), [`watch.lua`](watch.lua) (what
   moves since), [`advice.lua`](advice.lua) (what that means for the wiring in the settings).
 - **The rest:** [`wifi.lua`](wifi.lua) (the network), [`pi.lua`](pi.lua) (the board, the power, the monitor).
 - **Said:** [`report.lua`](report.lua) (as text), [`page.lua`](page.lua) (on the HDMI screen), [`blink.lua`](blink.lua) (by the Pi's green LED).

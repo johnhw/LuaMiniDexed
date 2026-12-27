@@ -203,10 +203,10 @@ local function trial(seed)
     return { label = function(t) assert(type(t) == "string") return { t } end,
              overlay = function() return { open = open, update = open, close = function(o) o.is_open = false end } end }
   end
-  P.net = function() return { WPAConfig = dir .. "/none", status = function() return false, false, false end, name = function() return "MiniDexed" end,
+  P.net = function() return { WPAConfig = dir .. "/none", state = function() return { name = "MiniDexed", seconds = 0 } end, name = function() return "MiniDexed" end,
                               clients = function() return world.telnet and 1 or 0 end, goodbye = function() end } end
   P.hardware = function() return { usb = function(k) if k == "midi" then return world.usb_midi, world.usb_midi and 1 or 0 end return k == "keyboard" and world.keyboard, 0 end,
-                                   dac = function() return true end } end
+                                   dac = function() return true end, board = function() end, monitor = function() return { asked = false } end } end
   local menukeys = { "the menus" }
   P.pckeyboard = function()
     local M = { focus = menukeys }
@@ -250,8 +250,8 @@ local function trial(seed)
   local pinguard = require "pinguard"
   pinguard.io = io
   if pinguard.boot(config.current) then config.load(config.File, platform) end
+  require("pinsafe.early").survey(config.current)
   local pinsafe = require "pinsafe"
-  pinsafe.survey(config.current)
   local sched, ui, hooks, fault = require "sched", require "ui", require "hooks", require "fault"
   local walk, pckeyboard = require "pinsafe.walk", require "pckeyboard"
   ui.start(config.current)

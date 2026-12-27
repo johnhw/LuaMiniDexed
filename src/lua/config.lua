@@ -1224,7 +1224,7 @@ function M.load(path, platform)
     if ok and again then c = resolve(root, platform, {}, held) end
     M.current = c
     if level == 0 and M.pinsafe_on(c) then
-      local ran, why = pcall(function() require("pinsafe").survey(c) end)
+      local ran, why = pcall(function() require("pinsafe.early").survey(c) end)
       if not ran then warn("wiring", "pinsafe: " .. tostring(why)) end
     end
   end
