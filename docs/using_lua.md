@@ -101,28 +101,29 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 
 ## Hook points
 
+<!-- hook points: made by tools/generate.lua from src/lua/hooks.lua -->
 | Point | Arguments | `true` means |
 |---|---|---|
-| `midi.in` | `device, data, n, cable`: every message, raw | Used up |
-| `midi.note_on`, `midi.note_off` | `channel, note, velocity, msg` | Used up |
-| `midi.cc` | `channel, controller, value, msg` | Used up |
-| `midi.program` | `channel, program, msg` | Used up |
-| `midi.pitch_bend` | `channel, value (-8192..8191), msg` | Used up |
-| `midi.aftertouch`, `midi.poly_aftertouch` | `channel, [note,] value, msg` | Used up |
-| `midi.sysex`, `midi.system` | `msg` | Used up |
-| `midi.after` | `device, data, n, cable`, after the built-in handling | |
+| `midi.in` | `device, data, n, cable`: every message but the panic ones, before anything else. `data` is a `uint8_t` pointer, valid only during the call; its bytes may be changed in place | Used up |
+| `midi.note_on`, `midi.note_off` | `channel, note, velocity, msg`: a note, struck or let go | Used up |
+| `midi.cc` | `channel, controller, value, msg`: a control change | Used up |
+| `midi.program` | `channel, program, msg`: a program change, 0-127 as sent | Used up |
+| `midi.pitch_bend` | `channel, value (-8192..8191), msg`: the pitch bend | Used up |
+| `midi.aftertouch`, `midi.poly_aftertouch` | `channel, [note,] value, msg`: a channel's pressure, or a key's | Used up |
+| `midi.sysex`, `midi.system` | `msg`: a SysEx message, or a system one (clock, start, stop, ...) | Used up |
+| `midi.after` | `device, data, n, cable`: after the built-in handling of a message that was not used up | |
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
 | `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
-| `menu.build` | `menus`: add items to the menus | |
+| `menu.build` | `menus`: the menus were built: add or change items. Adding a handler rebuilds them | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
-| `display.draw` | `rows, columns`: the screen about to be shown; change any row | |
-| `keys` | `report, n, device`: a USB PC keyboard's key report | Used up |
-| `gamepad` | `n, name, down, state`: a game controller's button pressed or let go | Used up |
-| `performance.load` | `perf, data`: before a performance is applied | |
-| `performance.applied` | `perf` | |
-| `performance.save` | `perf, extra`: put your own data in `extra` | |
+| `display.draw` | `rows, columns`: a screen is about to be shown: set any of `rows[1]` to `rows[#rows]` to a string (1 and 2 are the menu's two lines). `display.redraw()` draws again | |
+| `keys` | `report, n, device`: a USB PC keyboard's key report, the whole state: `report[0]` the modifier keys' bits, `report[1]` to `report[6]` the USB codes of the keys down (0: none); valid only during the call | Used up |
+| `gamepad` | `n, name, down, state`: a game controller's button pressed (`down` true) or let go: pad `n` (1-4), the button's name (`"a"`, `"start"`), `state` as `gamepad.state(n)` gives it | Used up |
+| `performance.load` | `perf, data`: a performance file was read, before it is applied: `perf` may be changed; `data` is the file's table, with what scripts saved in `data.scripts` | |
+| `performance.applied` | `perf`: a performance was applied | |
+| `performance.save` | `perf, extra`: before a performance is written: put your own data in `extra` (`extra.myscript = { rate = 4 }`: numbers, strings, booleans, tables of them) | |
 | `tick` | `now_us`: every pass of the main loop. Keep it short. | |
 | `tempo.start`, `tempo.stop`, `tempo.continue` | none: the transport (MIDI or `tempo.start()`) | |
 | `osc.message` | `address, args, msg`: an OSC message, before `osc.map` and the built-in addresses | Used up |
@@ -132,18 +133,17 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `system.stable` | none: the boot has run 60 s without a halt or Lua failing (the boot-loop guard counts it a good boot) | |
 | `screen.layout` | `panes`: the HDMI screen was laid out and its frames drawn; draw what you keep on its background | |
 | `screen.reset` | none: `screen.reset()` forgot the colours scripts defined; the layout is not back yet. Define yours again (`screen.define`) | |
-| `print` | `text`: a line printed (the screen's Lua console shows them). Keep it short | |
+| `print` | `text`: a line printed, also when the log is off (the screen's Lua console shows them). Keep it short; what a handler prints runs no handler | |
 | `learn.learnt` | `channel, cc, target, previous, mode`: MIDI learn bound a CC (`previous`: what it did before) | |
 | `learn.several` | none: several controls moved while learning, each already doing something; nothing was learnt | |
 | `storage.changed` | `volume, mounted`: a USB drive plugged in or taken out (`"USB:"`, `"USB2:"`, `"USB3:"`); `mounted` true, false (not mountable) or nil (taken out) | |
 | `record.changed` | `state, status`: recording's state changed (`"off"`, `"idle"`, `"recording"`, `"full"`, `"held"`, `"saving"`, `"saved"`); `status` as `record.status()` gives it | |
 | `voice.edited` | `tg, offset, value`: a voice parameter changed by SysEx (the byte at `offset`, 0-155, as kept) | |
 | `target.moved` | `target, tg`: a CC (the CC map, MIDI learn) moved a target, on TG `tg` (nil: not a TG's) | |
+<!-- end -->
 
-This table is the list of hook points: the other docs link here, and
-[`tests/host/hooks.sh`](../tests/host/hooks.sh) checks it against the code (`hooks.Points` in
-[`src/lua/hooks.lua`](../src/lua/hooks.lua), which says of each whether it can be used up, and the points the
-modules declare or run).
+This table is the list of hook points: the other docs link here. It is made from the code's own,
+`hooks.Builtin` in [`src/lua/hooks.lua`](../src/lua/hooks.lua).
 
 A script may run hook points of its own (`hooks.run("myscript.step", n)`), for other
 scripts to hook. `hooks.on` warns of a point that nothing has run or declared, as a

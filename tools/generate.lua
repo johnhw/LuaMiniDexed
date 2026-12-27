@@ -93,6 +93,25 @@ Files[2] = { "src/core/fromlua.h", kernel = true, make = function()
   return table.concat(out, "\n") .. "\n\n#endif\n"
 end }
 
+-- The part of a document between <!-- NAME: ... --> and <!-- end -->
+local function part(path, name, text)
+  return { path, make = function()
+    local whole = read(path)
+    local _, from = whole:find("<!%-%- " .. name .. ":[^\n]*%-%->\n")
+    local to = whole:find("<!-- end -->", assert(from, path .. ": no " .. name), true)
+    return whole:sub(1, from) .. text() .. whole:sub(to)
+  end }
+end
+
+Files[3] = part("docs/using_lua.md", "hook points", function()
+  local out = { "| Point | Arguments | `true` means |", "|---|---|---|" }
+  for _, p in ipairs(require("hooks").Builtin) do
+    out[#out + 1] = ("| %s | %s: %s | %s|"):format(p[1]:gsub("%S+", "`%0`"):gsub(" ", ", "),
+      p[3] == "" and "none" or "`" .. p[3] .. "`", p[4], p[2] == "used" and (p.means or "Used up") .. " " or "")
+  end
+  return table.concat(out, "\n") .. "\n"
+end)
+
 local function printed(path, command) Files[#Files + 1] = { path, make = function() return lib.output(command) end } end
 printed("tools/schema.json", lua .. " tools/export-schema.lua .")
 printed("src/config/minidexed.lua", "python3 tools/ini2lua.py config --defaults -o /dev/stdout")

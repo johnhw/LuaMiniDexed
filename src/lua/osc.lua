@@ -136,7 +136,6 @@ local function complain(fmt, ...)
   log("%s", (fmt:format(...):gsub("[%z\1-\31\127-\255]", "?")))
 end
 
-hooks.point("osc.message")
 
 ---------------------------------------------------------------------------
 -- Parsing
