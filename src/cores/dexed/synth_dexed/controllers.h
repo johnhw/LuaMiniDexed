@@ -88,7 +88,7 @@ class Controllers {
       float range = mod.range / 100.0;
 
       if (mod.curve)
-        cc = mod.curve[cc & 127];  // MiniDexed: the response table
+        cc = __atomic_load_n(&mod.curve[cc & 127], __ATOMIC_RELAXED);  // MiniDexed: the response table (its owner may write it meanwhile)
 
       switch (mod.ctrl_mode)
       {

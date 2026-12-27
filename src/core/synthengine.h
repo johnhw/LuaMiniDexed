@@ -26,6 +26,7 @@
 #include "effects.h"		// (and effect_mixer.hpp, after common.h)
 #include "curves.h"
 #include "delayline.h"
+#include "shared.h"
 #include "eventlog.h"
 #include <stdint.h>
 #include <atomic>
@@ -262,7 +263,7 @@ private:
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
 	float TGGain (unsigned nTG) const	// its volume and expression, as applied
 	{
-		return m_fTGApplied[nTG][TGParamVolume] * m_fTGApplied[nTG][TGParamExpression] / (127.0f * 127.0f);
+		return ReadShared (m_fTGApplied[nTG][TGParamVolume]) * ReadShared (m_fTGApplied[nTG][TGParamExpression]) / (127.0f * 127.0f);
 	}
 	void ToMono (unsigned nTG, unsigned nFrames);
 	CTG *GetSynth (unsigned nTG, unsigned nCore);
@@ -299,7 +300,7 @@ private:
 	TPlayed m_Played[CConfig::AllToneGenerators];
 	uint8_t m_uchControl[CConfig::AllToneGenerators][CTG::ControlUnknown] = { { 0 } };	// SetTGControl
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
-	// By ApplyTGParam, from core 0 and, for a curve, from the audio's. Each is one word, whole at any time. What
+	// By ApplyTGParam, from core 0 and, for a curve, from the audio's. Each is one word, whole at any time (shared.h). What
 	// is made of several is made again each chunk (the gain: BeginChunk), or read under the synth's lock
 	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];
 	// Tunings, as logfreq ((1 << 24) * log2 (Hz)): the TG's
@@ -341,7 +342,7 @@ private:
 	bool m_bResponse[CConfig::AllToneGenerators][4] = { { false } };
 	CDelayLine m_TGDelay[CConfig::AllToneGenerators][2];	// (the second for a stereo core's)
 	unsigned m_nMaxTGDelay;
-	unsigned m_nTGDelay[CConfig::AllToneGenerators];	// samples
+	CShared<unsigned> m_nTGDelay[CConfig::AllToneGenerators];	// samples
 	// What the audio plays: a change crossfades from the old tap to the new
 	// over TGDelayFade samples (m_nTGDelayFade left; 0: steady at To)
 	unsigned m_nTGDelayFrom[CConfig::AllToneGenerators];

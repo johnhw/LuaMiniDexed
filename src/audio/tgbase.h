@@ -22,6 +22,7 @@
 #define _tgbase_h
 
 #include "tgevents.h"
+#include "shared.h"
 #include <math.h>
 #include <stdint.h>
 
@@ -79,7 +80,7 @@ public:
 
 	float GetVoiceParam (unsigned n, bool bMoved = false) const
 	{
-		return n < nVoiceParams ? bMoved ? m_fParam[n] : m_fSet[n] : 0.0f;
+		return n < nVoiceParams ? bMoved ? ReadShared (m_fParam[n]) : m_fSet[n] : 0.0f;
 	}
 
 	// What a core may leave out: curve targets that are no parameter of a voice (0 is
@@ -136,7 +137,7 @@ private:
 	void Apply (unsigned n)
 	{
 		TCore *pCore = static_cast<TCore *> (this);
-		m_fParam[n] = isnan (m_fMoved[n]) ? m_fSet[n] : m_fMoved[n];
+		WriteShared (m_fParam[n], isnan (m_fMoved[n]) ? m_fSet[n] : m_fMoved[n]);	// (GetVoiceParam has no lock)
 		if (n < TCore::OwnParams) pCore->OnVoiceParam (n, m_fParam[n]);
 		else pCore->OnNoteMod (n - TCore::OwnParams, m_fParam[n]);
 	}

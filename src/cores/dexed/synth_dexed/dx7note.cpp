@@ -50,12 +50,18 @@ const int32_t coarsemul[] = {
   81503396, 82323963, 83117622
 };
 
+// MiniDexed: an entry of the tuning (its owner may write it meanwhile: each is
+// a word, whole)
+static inline int32_t tuned(const int32_t *tuning, int note) {
+  return __atomic_load_n(&tuning[note], __ATOMIC_RELAXED);
+}
+
 // MiniDexed: a note's logfreq in the tuning (Controllers::tuning)
 static int32_t note_logfreq(int midinote, const Controllers *ctrls) {
   if (ctrls != NULL && ctrls->tuning != NULL) {
     // above 127 (a transpose up): the octaves below's, an octave up each
     int octaves = midinote > 127 ? (midinote - 116) / 12 : 0;
-    return ctrls->tuning[(midinote - 12 * octaves) & 127] + octaves * (1 << 24);
+    return tuned(ctrls->tuning, (midinote - 12 * octaves) & 127) + octaves * (1 << 24);
   }
   return midinote_to_logfreq(midinote);
 }
@@ -65,11 +71,11 @@ static int32_t logfreq_round2tuning(int32_t freq, const int32_t *tuning) {
   int lo = 0, hi = 127;
   while (lo < hi) {
     int mid = (lo + hi) / 2;
-    if (tuning[mid] < freq) lo = mid + 1; else hi = mid;
+    if (tuned(tuning, mid) < freq) lo = mid + 1; else hi = mid;
   }
-  if (lo > 0 && freq - tuning[lo - 1] < tuning[lo] - freq)
+  if (lo > 0 && freq - tuned(tuning, lo - 1) < tuned(tuning, lo) - freq)
     lo--;
-  return tuning[lo];
+  return tuned(tuning, lo);
 }
 
 // MiniDexed: a note's logfreq in the tuning and the DX7's detune there (what
@@ -263,7 +269,7 @@ void dx7_key_curve_set(int n, const int8_t curve[128]) {
   if (n < 1 || n > DX7_KEY_CURVES)
     return;
   for (int i = 0; i < 128; i++)
-    key_curves[n - 1][i] = curve != NULL ? (curve[i] < -127 ? -127 : curve[i]) : 0;
+    __atomic_store_n(&key_curves[n - 1][i], (int8_t) (curve != NULL ? (curve[i] < -127 ? -127 : curve[i]) : 0), __ATOMIC_RELAXED);
 }
 
 // MiniDexed: the random pitch's generator (xorshift32), every note's
@@ -350,7 +356,7 @@ inline int Dx7Note::outLevel(const uint8_t patch[156], int op, int midinote, int
   const uint8_t *p = patch + op * 21;
   int curve = op_ext_ != NULL ? op_ext_[5 - op][OP_EXT_KEY_CURVE] : 0;
   int scaling = curve >= 1 && curve <= DX7_KEY_CURVES
-                ? key_curves[curve - 1][midinote > 127 ? 127 : midinote]    // (a transpose: up to 151)
+                ? __atomic_load_n(&key_curves[curve - 1][midinote > 127 ? 127 : midinote], __ATOMIC_RELAXED)    // (a transpose: up to 151)
                 : ScaleLevel(midinote, p[8], p[9], p[10], p[11], p[12]);
   int level = std::min(127, (int) Env::scaleoutlevel(p[16]) + scaling) << 5;
   return std::max(0, level + ScaleVelocity(velocity, p[15]));
@@ -390,9 +396,9 @@ void Dx7Note::init(const uint8_t patch[156], int midinote, int velocity, int src
     const OpExt &v = op_ext_[0];
     int depth = v[OP_EXT_RANDOM_PITCH] & 7;
     if (depth) {
-      uint32_t x = random_pitch_state;
+      uint32_t x = __atomic_load_n(&random_pitch_state, __ATOMIC_RELAXED);  // (two cores' may be the same)
       x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-      random_pitch_state = x;
+      __atomic_store_n(&random_pitch_state, x, __ATOMIC_RELAXED);
       // up to depth x 1.2 cents either way (1 cent: 2^24 / 1200)
       int32_t most = depth * 16777;
       random_offset_ = (int32_t) (x % (uint32_t) (2 * most + 1)) - most;

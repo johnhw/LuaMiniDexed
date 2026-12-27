@@ -21,6 +21,7 @@
 #define _notemod_h
 
 #include "beats.h"
+#include <circle/spinlock.h>
 #include <math.h>
 #include <stdint.h>
 
@@ -73,36 +74,34 @@ public:
 	static void Set (float fBPM, double fBeats, bool bFollow)
 	{
 		TBeat &r = Get ();
-		const unsigned n = (r.nTold + 1) & 1;		// (the one that the audio does not read)
-		r.Told[n].fASecond = fBPM * (1.0 / 60);
-		r.Told[n].fBeats = fBeats;
-		r.Told[n].bFollow = bFollow;
-		__atomic_store_n (&r.nTold, r.nTold + 1, __ATOMIC_RELEASE);
+		r.SpinLock.Acquire ();
+		r.Told = { fBPM * (1.0 / 60), fBeats, bFollow, true };
+		r.SpinLock.Release ();
 	}
 	// The audio, before a chunk
 	static void Advance (unsigned nFrames, unsigned nSampleRate)
 	{
 		TBeat &r = Get ();
-		const unsigned nTold = __atomic_load_n (&r.nTold, __ATOMIC_ACQUIRE);
-		const TTold &rTold = r.Told[nTold & 1];
+		r.SpinLock.Acquire ();
+		const TTold Told = r.Told;
+		r.Told.bNew = false;
+		r.SpinLock.Release ();
 		r.fNow += nFrames * r.fAFrame;
-		r.fAFrame = rTold.fASecond / nSampleRate;
-		if (nTold == r.nTaken) return;
-		r.nTaken = nTold;
-		if (!rTold.bFollow) return;
-		const double fOff = rTold.fBeats - r.fNow;
-		r.fNow = fabs (fOff) > 0.125 ? rTold.fBeats : r.fNow + 0.05 * fOff;
+		r.fAFrame = Told.fASecond / nSampleRate;
+		if (!Told.bNew || !Told.bFollow) return;
+		const double fOff = Told.fBeats - r.fNow;
+		r.fNow = fabs (fOff) > 0.125 ? Told.fBeats : r.fNow + 0.05 * fOff;
 	}
 	static double Now (void)	{ return Get ().fNow; }		// (at the chunk's first frame)
 	static double AFrame (void)	{ return Get ().fAFrame; }
 
 private:
-	struct TTold { double fASecond = 2, fBeats = 0; bool bFollow = false; };
+	struct TTold { double fASecond, fBeats; bool bFollow, bNew; };
 	struct TBeat
 	{
-		TTold Told[2];
-		unsigned nTold = 0, nTaken = 0;
-		double fNow = 0, fAFrame = 2.0 / 48000;
+		CSpinLock SpinLock;		// guards Told: what core 0 says, until the audio has taken it
+		TTold Told = { 2, 0, false, false };
+		double fNow = 0, fAFrame = 2.0 / 48000;	// the audio's
 	};
 	static TBeat &Get (void)
 	{
