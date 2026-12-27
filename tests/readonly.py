@@ -106,6 +106,16 @@ class Pi:
 		s.close()
 		return reply
 
+	def reset(self):
+		"""A reset nobody asked for. Not while USB starts: QEMU then leaves its interrupt on, and
+		one time in five the next boot hangs in it, before main()"""
+		begun = max(i for i, x in enumerate(self.lines) if re.search(READY, x))
+		end = time.time() + 20
+		while time.time() < end and not any("net: " in x for x in self.lines[begun:]):
+			time.sleep(0.1)
+		time.sleep(0.5)
+		self.monitor("system_reset")
+
 	def off(self):
 		"""The power cut"""
 		os.killpg(self.p.pid, 9)
@@ -198,7 +208,7 @@ def one_boot():
 
 	# a reset nobody asked for (the watchdog's, on a Pi): the mode was for one
 	# boot; the boot that did not finish is counted, in RAM
-	pi.monitor("system_reset")
+	pi.reset()
 	check("a reset: booted", pi.booted())
 	check("a reset: normal again", (pi.state() or "").startswith("normal 0 "))
 	check("a reset: counted", pi.lua('print("=> " .. require("native").test.md_test_boot_unfinished())') == "1")
@@ -557,7 +567,7 @@ def blackbox():
 	check("nothing left by a power cut", pi.lua('print("=> " .. tostring(require("blackbox").last_end()))') == "nil")
 	pi.type('lua require("blackbox").add(41, 42) print("BLACKBOX-" .. "MARK")')
 	time.sleep(1)
-	pi.monitor("system_reset")		# (as a hang ends: nothing is told)
+	pi.reset()		# (as a hang ends: nothing is told)
 	check("black box, a reset: booted", pi.booted())
 	check("a reset: ended badly", pi.lua('print("=> " .. tostring(require("blackbox").last_end()))') == "badly")
 	check("a reset: written", pi.wait("what came before the last boot's end: " + log, 10) is not None
@@ -573,7 +583,7 @@ def blackbox():
 	check("black box, readonly: booted", pi.booted())
 	pi.type('lua require("blackbox").add(45, 46)')
 	time.sleep(1)
-	pi.monitor("system_reset")
+	pi.reset()
 	check("black box, reset again: booted", pi.booted())
 	pi.type("blackbox last")
 	check("the console shows it", pi.wait("a script's: 45, 46", 20) is not None)
