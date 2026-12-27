@@ -179,11 +179,8 @@ modmatrix.source("one", function() return 1 end)
 modmatrix.route { source = "one", target = "tg1.note_shift", depth = 5 }
 world.tick(20)
 menu.undo_clear()
-check("a route moves it", synth.get(1, "note_shift"), 5)
-local function setting()
-  synth.settle(1)
-  return synth.get(1, "note_shift")
-end
+check("a route moves it, not the setting", synth.applied(1, "note_shift") .. " " .. synth.get(1, "note_shift"), "5 0")
+local function setting() return synth.get(1, "note_shift") end
 go "/TG1/Note Limits/Shift"
 menu.set_value(3)
 check("set", setting(), 3)

@@ -69,8 +69,6 @@
 --                            with .item; nil in a list, or a screen that
 --                            edits no value (Store, the performances)
 --                            (r: a table to fill and return, not a new one)
---   menu.settle()            that value read next is its setting, not what a route
---                            makes of it now (modmatrix.lua): before a step from it
 --   menu.set_value(v)        sets that value to v (held to its range, whole
 --                            if its step is), through its own setter, as
 --                            one step to undo: true, or nil and why
@@ -644,9 +642,6 @@ end
 local now_record = {}
 local function show_value(event, V)
   local it, up, tg = shown_where()
-  if event == StepDown or event == StepUp then
-    S.settle(tg)                        -- (a step from the setting, not as a route moves it)
-  end
   local r = V.get(now_record, it, up, tg)
   if not r then                         -- (a path that is no target)
     if Redraw[event] then screen(parent_name(), it.name, "?", false, false) end
@@ -695,7 +690,6 @@ local function undo_all(t, first, last)
   local function capture()
     local values = {}
     for tg = first, last or s.tgs do
-      S.settle(tg, t.name)              -- (a route's: its setting)
       values[tg] = { t.get(tg), other and S.get(tg, other) }
     end
     return values
@@ -2236,19 +2230,12 @@ function M.shown_text()
   return l[1], l[2], l[3]
 end
 
--- The value whose screen is shown, as its setting is, not as a route has moved it: before it is
--- read to be stepped, compared or changed
-function M.settle()
-  if not s.current then S.settle(this_tg()) end
-end
-
 local set_record = {}
 function M.set_value(v)
   if type(v) ~= "number" or v ~= v then
     return nil, ("menu: %s is not a number"):format(tostring(v))
   end
   M.dismiss()                   -- (as a key ends it)
-  M.settle()
   local r = M.value(set_record)
   if not r then return nil, "menu: no value is shown" end
   local it, p = r.item, r.p
@@ -2300,7 +2287,6 @@ function M.put(path, v)
   end
   if not D.range_of(t) then return t.set(tg, v) end     -- (a text: the devices it hears)
   local e = bind(path)
-  S.settle(tg, name)
   local u = note(e.undo, D.to_number(e.p, t.get(tg)), e.set, path)
   local ok
   ok, why = t.set(tg, v)

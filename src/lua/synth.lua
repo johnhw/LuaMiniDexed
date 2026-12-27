@@ -77,12 +77,7 @@ local function midi() return require "midi" end   -- (midi requires this module)
 
 local M = {}
 
--- synth.settle([tg [, name]]): the settings and voice parameters a
--- modulation route moves in steps (every TG's, a TG's or the one named) back as they
--- were set, until its next update: before they are read to be kept, stepped or
--- compared, or set (a value set that is the modulated one was not seen as a
--- change). modmatrix.lua's, once it is loaded (it requires this module).
-function M.settle() end
+function M.settle() end         -- (does nothing: lua-1.6's scripts may call it. What a route moves is not in the settings)
 
 local bor, lshift = bit.bor, bit.lshift
 
@@ -94,6 +89,10 @@ local Omni, Disabled = channels.Omni, channels.Disabled
 -- (1 .. md_tg_max())
 local tgs = {}
 M.tgs = tgs
+-- [tg] = the same as they are heard: with what a route of the matrix has moved for now
+-- (M.move) over them. What a setting does is done with these
+local heard = {}
+M.heard = heard
 local active = 0                        -- md_tg_count(): the TGs that store
 local expand_pc = true                  -- midi.expand_pc_across_banks
 local auto_dump = false                 -- midi.auto_voice_dump_on_pc
@@ -205,7 +204,7 @@ function init_state()
       local path = row[1]
       if path == "bank" or path == "voice" or path ~= "synth" and not perf.VoicePaths[path] then s[path] = row[3] end
     end
-    tgs[tg] = s
+    tgs[tg], heard[tg] = s, setmetatable({}, { __index = s })
   end
 end
 
@@ -300,7 +299,6 @@ function M.play_synth(tg, name)
   if not s then return no_tg(tg) end
   local was = cores.of(tg)
   if c == was then return true end
-  M.settle(tg)
   local place = { s.bank, s.voice, s.voice_kept }
   local ok, why = cores.put(tg, c)
   if not ok then return nil, why end
@@ -419,7 +417,7 @@ local function bank_select(tg, bank)
   local s = state(tg)
   if not s then return no_tg(tg) end
   if not M.bank_valid(bank, tg) then return nil, ("bank %d: not on the card"):format(bank) end
-  s.bank = bank
+  s.bank, heard[tg].bank = bank, nil
   changed()
   return true
 end
@@ -445,7 +443,7 @@ local function voice_select(tg, voice, offset)
   local s = state(tg)
   if not s then return end
   s.voice = voice
-  local bank = s.bank + (offset or 0)
+  local bank = heard[tg].bank + (offset or 0)
   M.load_bank_voice(tg, bank, voice)
   -- the voice back out (midi.voice_dump_device), if the TG has a channel
   if auto_dump and type(s.channel) == "number" then
@@ -545,27 +543,28 @@ local function layer_gains(own, low, high, width, curve, row, every, offset)
   end))
 end
 
--- What some of the settings do together, once they are set: Apply[Group[path]](tg, its state)
+-- What some of the settings do together, once they are set or moved: Apply[Group[path]](tg, heard[tg])
 local Apply = {}
 local Group = {
-  note_low = "note", note_high = "note", note_shift = "note",
+  note_low = "note", note_high = "note", note_shift = "shift",
   ["note_fade.width"] = "note", ["note_fade.curve"] = "note",
   velocity_low = "velocity", velocity_high = "velocity",
   ["velocity_fade.width"] = "velocity", ["velocity_fade.curve"] = "velocity",
   ["note_filter.every"] = "note", ["note_filter.offset"] = "note",
 }
 
--- The note limits, their fade and the shift; and the note filter (as the DX7II's odd/even notes,
+-- The note limits and their fade; and the note filter (as the DX7II's odd/even notes,
 -- to share the notes of a channel among TGs for more polyphony): the TG plays only the notes
--- whose number mod every is offset. every 1: all notes. (The engine is given the shift; its
--- limits are for the browser's, which has not this)
+-- whose number mod every is offset. every 1: all notes
 function Apply.note(tg, s)
-  local every = s["note_filter.every"]
-  s["note_filter.offset"] = math.min(s["note_filter.offset"], every - 1)
-  M.note_gains[tg] = layer_gains(own_gains.note[tg], s.note_low, s.note_high, s["note_fade.width"],
-                                 s["note_fade.curve"], Row.note_low, every, s["note_filter.offset"])
-  native.md_tg_note_limits(tg, 0, 127, s.note_shift)            -- (stored for inactive TGs too)
+  local set, every = tgs[tg], s["note_filter.every"]
+  set["note_filter.offset"] = math.min(set["note_filter.offset"], set["note_filter.every"] - 1)
+  M.note_gains[tg] = layer_gains(own_gains.note[tg], s.note_low, s.note_high, s["note_fade.width"], s["note_fade.curve"],
+                                 Row.note_low, every, math.min(s["note_filter.offset"], every - 1))
 end
+
+-- (the engine's note limits are for the browser's, which has not the above)
+function Apply.shift(tg, s) native.md_tg_note_limits(tg, 0, 127, s.note_shift) end
 
 -- The velocity range: the TG plays only the note ons whose velocity (as
 -- played, before the response curve) is from low to high, for velocity
@@ -587,7 +586,7 @@ function M.layer_gain(tg, what, fn)
     entry = { gains = gains, owner = owner, replaced = entry }
   end
   own[tg] = entry
-  Apply[what](tg, s)
+  Apply[what](tg, heard[tg])
   return true
 end
 
@@ -595,7 +594,7 @@ hooks.on_release("synth layers", function(owner)
   for what, own in pairs(own_gains) do
     for tg, entry in pairs(own) do
       own[tg] = util.unstack(entry, owner)
-      if own[tg] ~= entry then Apply[what](tg, tgs[tg]) end
+      if own[tg] ~= entry then Apply[what](tg, heard[tg]) end
     end
   end
 end)
@@ -606,7 +605,8 @@ end)
 --
 -- What setting one does: Set[path] = fn(tg, value, path), which keeps it itself and gives
 -- nil and why if it was not set; else it is kept, and Apply[Group[path]] run. The
--- TG's synth comes first, with its own (cores.lua: settings[path] = { set =, get = }).
+-- TG's synth comes first, with its own (cores.lua: settings[path] = { set =, get = }, or
+-- { apply = }).
 -- A setting's range is perffile.lua's; the engine parameter's is
 -- what the engine takes, and the setting's must be in it (checked here,
 -- once).
@@ -658,10 +658,23 @@ local function change(tg, path, v)
   local own = cores.of(tg).settings[path]
   local set = own and own.set or Set[path]
   if set then return set(tg, v, path) end
-  local s = tgs[tg]
-  s[path] = v
-  Apply[Group[path]](tg, s)
+  tgs[tg][path], heard[tg][path] = v, nil
+  if own then
+    own.apply(tg)
+    changed()
+  else Apply[Group[path]](tg, heard[tg]) end
 end
+
+-- A setting that no curve can move (targets.lua) moved for now: heard, and seen by no getter, menu or
+-- file; v nil: as it is set again. Setting it ends that too: what goes on moving it moves it again.
+-- And as it is heard now
+function M.move(tg, path, v)
+  heard[tg][path] = v
+  local own = cores.of(tg).settings[path]
+  local apply = own and own.apply or Apply[Group[path]]
+  if apply then apply(tg, heard[tg]) end        -- (bank: asked for when a voice is)
+end
+function M.applied(tg, path) return heard[tg][path] end
 
 -- All of a TG's settings: values as perffile.parse has a TG, a setting that is not there at its
 -- default. In the order of its synth's schema, those that work together at once. One that is not
@@ -674,7 +687,7 @@ function M.set_all(tg, values, refused)
     return v
   end
   for _, row in ipairs(schema) do
-    if Group[row[1]] then s[row[1]] = value(row) end
+    if Group[row[1]] then s[row[1]], heard[tg][row[1]] = value(row), nil end
   end
   local done = {}
   for _, row in ipairs(schema) do
@@ -698,7 +711,6 @@ function M.set(tg, path, v)
   local value = perf.check(row, v)
   if value == nil then return nil, ("%s: %s is not a value of it"):format(path, tostring(v)) end
   if not state(tg) then return nil, ("TG%s is not playing"):format(tostring(tg)) end
-  M.settle(tg, path)
   trace.write("synth", "tg_set tg=%d %s=%s", tg, path,
         type(value) == "table" and "{...}" or tostring(value))
   local _, why = change(tg, path, value)

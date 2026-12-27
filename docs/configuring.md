@@ -2021,9 +2021,10 @@ and a route.
   numeric TG settings but `polyphony`; `pitch_bend` (the wheel, -1 to 1); `op1.amount` to `op6.amount`
   (a wave's amount moved from the voice's own, -99 to 99); `op1.gain` to `op6.gain`
   (an operator's level, -99 to 99 steps of 0.75 dB: a tremolo or a fade of one
-  operator, a carrier's loudness or a modulator's brightness). These move at audio rate.
-- **A voice parameter** (`"op3.level"`, `"voice.feedback"`; not `"op3.wave"`) or
-  `delay_ms`: set every 5 ms in their own steps, so use them for slow movement. On the DX7 the notes held go on
+  operator, a carrier's loudness or a modulator's brightness). These move at audio rate, but for the notes'
+  (`note_shift`, `note_low`, `velocity_high`, ...), which are for the next note.
+- **A voice parameter** (`"op3.level"`, `"voice.feedback"`; not `"op3.wave"`): on the DX7 it is
+  moved every 5 ms in its own steps, so use it for slow movement. On the DX7 the notes held go on
   through it, each envelope from where it is, and an operator's level is heard at once.
 - **Global:** `master_volume` (0-127), and any effect parameter by its path, in its own
   units: `"reverb.level"`, `"eq.low_gain"` (dB), `"dattorro.predelay"` (ms); the master
@@ -2033,7 +2034,7 @@ and a route.
 channel, or for every channel without `channel`. A change made while a route moves a
 target (from the menu or a CC) becomes its new setting, and saving the performance or
 the voice saves the settings, not the modulated values. A MIDI System Reset sets the matrix
-back to the current performance's (what a script set goes). At most 64 targets move at audio rate at once.
+back to the current performance's (what a script set goes). At most 256 targets move at audio rate at once.
 
 For a slow drift, an LFO of shape `smooth` at a low rate: `{ shape = "smooth", rate =
 0.2 }`.

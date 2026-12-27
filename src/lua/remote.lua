@@ -378,8 +378,7 @@ end
 local function value(at, tg)
   local t = targets.at(at.t, tg)
   if not t then return nil end          -- (the TG plays another synth by now)
-  local n = modmatrix.setting(t, tg)
-  if n == nil then n = t.get(tg) end
+  local n = t.get(tg)
   return targets.value(t, tg, n), n
 end
 

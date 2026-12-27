@@ -40,8 +40,10 @@
 --                         voice: { n, label = "OP2", prefix = "op2." }) and key
 --                         (one name for that parameter of them all, "op.level",
 --                         layout.Looks'),
---                         get = fn(tg) -> value, set = fn(tg, value) ->
---                         true or nil, why; from_cc = fn(v 0-127) -> value }
+--                         get = fn(tg) -> value, the setting, always; set = fn(tg, value) ->
+--                         true or nil, why; move = fn(tg, value), if a route can move it and it
+--                         has no curve: heard, and seen by no get, menu or file, until value nil;
+--                         a set ends it too, and what goes on moving it moves it again; from_cc = fn(v 0-127) -> value }
 --                         (tg is ignored by the kinds that are not per
 --                         TG). A name may be both a setting and a control
 --                         ("detune"): a CC moves the control, set:PATH the
@@ -62,6 +64,7 @@
 --   targets.from_unit(t, x [, of])   the value a part x of 0 to 1 (0 to of) of its range is, as
 --                         t.set takes it; nil if it has no range
 --   targets.to_unit(t, v [, of])   the other way, for a number (v: as t.get gives it)
+--   targets.applied(t, tg)   t's value as it is heard now, a curve or a move and all (nil: not known)
 --   targets.curve(t, tg)  t's audio-rate form: the curve's id, the
 --                         engine's argument and the scale; nil if none
 --   targets.cc(t)         t moved by a CC's value (0-127): fn(tg, v,
@@ -232,10 +235,12 @@ function Kinds.setting(name, core)      -- a TG setting of the performance file
      min = numeric and row.min or nil, max = numeric and row.max or nil,
      whole = row[2] == "number", choice = row[2] == "bool" or row[2] == "choice" or nil,
      -- (polyphony: the engine takes none from a curve, as each change ends notes)
-     curve = numeric and name ~= "polyphony" and (own or curve_of(name)) or nil,
+     curve = numeric and name ~= "polyphony" and (own or name == "delay_ms" and curve_of("delay", 0.01) or curve_of(name)) or nil,
      fixed = fixed or nil,
      get = function(tg) return S().get(tg, name) end,
      set = function(tg, v) return S().set(tg, name, v) end,
+     move = numeric and function(tg, v) S().move(tg, name, v) end or nil,
+     applied = function(tg) return S().applied(tg, name) end,
      to_file = function(v) return v end,
      from_file = function(v)
       if row[2] == "response" and v ~= "linear" and not require("response").Named[v] then return nil end
@@ -347,7 +352,9 @@ function Kinds.macro(name)              -- a macro of the performance's (modmatr
   if not n or not matrix.macro(n) then return nil end
   return { kind = "macro", macro = n, min = 0, max = 127,
      get = function() return (matrix.macro(n)) end,
-     set = function(_, v) return matrix.set_macro(n, v) end }
+     set = function(_, v) return matrix.set_macro(n, v) end,
+     move = function(_, v) matrix.move_macro(n, v) end,
+     applied = function() return matrix.value("macro" .. n) * 127 end }
 end
 
 function Kinds.config(name)             -- a setting (configschema.lua)
@@ -441,6 +448,12 @@ function M.from_file(t, v)
   end
   if x == nil then return nil, ("%s: %s is not a value of it"):format(t.name, tostring(v)) end
   return x
+end
+
+function M.applied(t, tg)
+  local c = t.curve
+  if c then return curves.value(c.id, t.per_tg and tg or 0, c.param or c.arg or 0, c.scale, true) end
+  return t.applied and t.applied(tg)
 end
 
 -- A target's curve (curves.lua) for TG tg (per-TG targets): the curve's

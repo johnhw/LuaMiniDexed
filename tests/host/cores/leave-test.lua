@@ -41,7 +41,7 @@ package.loaded.notemod = setmetatable({ tick = function() end }, { __index = dof
 
 local cores = require "cores"
 local states = { {}, {} }
-local S = { settle = function() end, display_changed = function() end }
+local S = { heard = { {}, {} }, display_changed = function() end }
 cores.voice(S, { state = function(tg) return states[tg] end, no_tg = function() return nil, "no" end, changed = function() end })
 local square, sampler = cores.by.square, cores.by.sampler
 

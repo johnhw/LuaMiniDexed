@@ -94,8 +94,8 @@ local config = require "config"
 local fx = require "fx"
 local channels = require "channels"
 local log = util.logger("performance")
--- Midi and modmatrix are required where used, as they require this module;
--- perfjson too, as the boot does not load it.
+-- Midi is required where used, as it requires this module; modmatrix, for its hooks are to come
+-- after the others'; perfjson, as the boot does not load it.
 local M = {}
 
 local Omni, Disabled = channels.Omni, channels.Disabled
@@ -661,9 +661,6 @@ end
 
 -- A TG's settings from the synthesizer, in perf.parse's form
 local function gather_tg(t)
-  -- (its settings, not the modulated values: again for each, as the matrix runs on between
-  -- the steps of an export)
-  require("modmatrix").settle(t)
   local tg = {}
   for _, row in ipairs(perf.schemas[cores.of(t)]) do perf.put(tg, row[1], S.get(t, row[1])) end
   tg.kept, tg.voice_kept = S.kept(t)
@@ -811,7 +808,6 @@ local function gather(step)
     p.tg[t] = last_load[1].tg[t] or {}
   end
   count = #p.tg
-  require("modmatrix").settle()         -- (the effects' settings: the matrix ran on since the first TG)
   for _, section in ipairs(M.Sections) do p[section[1]] = section.gather() end
   p.kept = root_kept
   return p, scriptdata.gather(p), count

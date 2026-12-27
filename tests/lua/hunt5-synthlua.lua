@@ -125,24 +125,38 @@ function M.run(log)
     S.voice_set(1, "op3.level", 50)
     local r = assert(modmatrix.route { source = source, target = "op3.level", tg = 1, depth = 30 })
     passes(20)
-    check("setting: moved", S.voice_get(1, "op3.level"), 80)
+    check("setting: moved", S.voice_applied(1, "op3.level"), 80)
     check("setting: the voice's bytes", S.voice_bytes(1)[Level], 50)
     passes(20)
     require("actions").run("set:tg1.op3.level+1")
     passes(20)
-    check("setting: stepped", S.voice_get(1, "op3.level"), 81)
+    check("setting: stepped", S.voice_applied(1, "op3.level"), 81)
     S.voice_set(1, "op3.level", 81)
     passes(20)
-    check("setting: set to the value moved", S.voice_get(1, "op3.level"), 99)
+    check("setting: set to the value moved", S.voice_applied(1, "op3.level"), 99)
     local voice = S.voice_bytes(1)
     passes(20)
     voice[Level] = 99
     S.voice_load(1, voice)
     passes(20)
+    check("setting: a voice loaded, moved again", S.voice_applied(1, "op3.level"), 99)
     x = 0
     passes(20)
-    check("setting: a voice of the value moved", S.voice_get(1, "op3.level"), 99)
+    check("setting: a voice of the value moved", S.voice_applied(1, "op3.level"), 99)
+    -- (a write to the card, or anything else that is done in steps, does not stop it)
+    S.voice_set(1, "op3.level", 50)
+    x = 1
+    local done = false
+    require("jobs").add { kind = "test", fn = function()
+      while not done do coroutine.yield("test") end
+      return true
+    end }
+    passes(20)
+    check("setting: moved while a job runs", performance.busy() and S.voice_applied(1, "op3.level"), 80)
+    done = true
+    passes(20)
     modmatrix.remove(r)
+    check("setting: the route gone", S.voice_applied(1, "op3.level"), 50)
   end)
 
   section("wave", function()

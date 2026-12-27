@@ -330,9 +330,9 @@ function Core.new(name, number_of)
 
   local number = {}                       -- [path] = the engine's number for it
 
-  -- tgs: the TGs' states (synth.tgs), with the core's own settings (own_rows);
+  -- settings: the TGs' (synth.heard), with the core's own (own_rows);
   -- ready(tg): what the TG's voice names is ready now, and it may be sent
-  local function plain_store(tgs, ready)
+  local function plain_store(settings, ready)
     local ffi, native = require "ffi", require "native"
     local count = 0
     while true do
@@ -380,7 +380,7 @@ function Core.new(name, number_of)
           values[n] = got or 0
         else
           values[n] = p and spec_of.to_engine(p.row, voice.values[path], number)
-            or own_of[path] and spec_of.to_engine(own_of[path], tgs[tg][own_of[path][1]], number) or 0
+            or own_of[path] and spec_of.to_engine(own_of[path], settings[tg][own_of[path][1]], number) or 0
         end
       end
       if not held(tg) then native.md_tg_voice_params(tg, values) end
@@ -397,7 +397,7 @@ function Core.new(name, number_of)
     -- The TG's own setting, beside the voice's in the engine
     function store.send_own(tg, name)
       if number[name] and not held(tg) then
-        native.md_tg_voice_param(tg, number[name], spec_of.to_engine(own_of[name], tgs[tg][own_of[name][1]], number))
+        native.md_tg_voice_param(tg, number[name], spec_of.to_engine(own_of[name], settings[tg][own_of[name][1]], number))
       end
     end
     function store.waits(tg) return waiting[tg] == true end
@@ -464,7 +464,11 @@ function Core.new(name, number_of)
   function M.voice(S, host)
     local native, fault, trace = require "native", require "fault", require "trace"
     local state, no_tg = host.state, host.no_tg
-    local voices = {}                     -- [tg] = its voice
+    local voices = {}                     -- [tg] = its voice, as it is set
+    -- What the matrix has moved of it for now (S.voice_move): [tg] = { values = { [path] = a number },
+    -- voice = its voice with those, as the engine has it }
+    local moved = {}
+    local heard                           -- (below)
     -- (now, not at the start: the menus are made before it)
     local cfg = require("config").current
     local not_theirs = cfg and spec_of.configure(spec, require("cores").params(M, cfg.synth.params)) or {}
@@ -472,7 +476,7 @@ function Core.new(name, number_of)
     local store
     if code.store then store = code.store(by_path)
     else
-      store = plain_store(S.tgs, function(tg) if state(tg) and voices[tg] then store.send(tg, voices[tg]) end end)
+      store = plain_store(S.heard, function(tg) if state(tg) and voices[tg] then store.send(tg, heard(tg)) end end)
     end
     -- Another performance: what the TG plays belongs to the one before, and is not heard once it has a voice
     -- of this one
@@ -486,7 +490,11 @@ function Core.new(name, number_of)
       host.changed()
       return true
     end
-    function M.leave(tg) if store.leave then store.leave(tg) end end
+    function M.leave(tg)
+      if store.leave then store.leave(tg) end
+      moved[tg] = nil
+      for _, row in ipairs(own_rows) do S.heard[tg][row[1]] = nil end
+    end
     function M.forget(tg)
       voices[tg] = nil
       for _, row in ipairs(own_rows) do S.tgs[tg][row[1]] = row[3] end
@@ -499,12 +507,27 @@ function Core.new(name, number_of)
       voices[tg] = voices[tg] or store.fresh()
       return voices[tg]
     end
+    -- The voice as the engine is to have it: who changes a TG's (voice_of) asks after it, and sends from
+    -- this. path: the parameter set, which is no more moved
+    function heard(tg, path)
+      local m = moved[tg]
+      if m and path then m.values[path] = nil end
+      if not m or next(m.values) == nil then
+        moved[tg] = nil
+        return voice_of(tg)
+      end
+      m.voice = store.copy(voice_of(tg))
+      for p, v in pairs(m.values) do store.set(m.voice, p, from_number(by_path[p].row, v)) end
+      return m.voice
+    end
+    -- Another voice in the place of a TG's, all of it, once the engine is told
+    local function put(tg, voice) voices[tg], moved[tg] = voice, nil end
+
     local library
     -- Another voice for a TG; kept: what its file had that is not understood (synth.keep)
     local function play(tg, voice, kept)
       if not state(tg) then return no_tg(tg) end
-      S.settle(tg)
-      voices[tg] = voice
+      put(tg, voice)
       store.send(tg, voice)
       state(tg).voice_kept = kept
       if library then library.forget(tg) end
@@ -544,7 +567,6 @@ function Core.new(name, number_of)
       if not banks.store then return nil, "this synth's banks are built in: save the performance" end
       local s = state(tg)
       if not s then return no_tg(tg) end
-      S.settle(tg)
       local ok, err = banks.store(b, n, voice_of(tg), s.voice_kept, tg)
       if not ok then return nil, err end
       s.bank, s.voice = b, n
@@ -558,7 +580,6 @@ function Core.new(name, number_of)
       if not banks.keep then return nil, "this synth's banks are built in: save the performance" end
       local s = state(tg)
       if not s then return no_tg(tg) end
-      S.settle(tg)
       local b, n, there = banks.keep(voice_of(tg), s.voice_kept)
       if not b then return nil, n end
       s.bank, s.voice = b, n
@@ -596,15 +617,29 @@ function Core.new(name, number_of)
       local p = by_path[path]
       if not p then return nil, tostring(path) .. " is not a voice parameter" end
       if not state(tg) then return no_tg(tg) end
-      S.settle(tg, path)
       local x = from_number(p.row, v)
       local ok, near = spec_of.fits(p.row, x)
       if not ok then x = near end
       if x == nil or not store.set(voice_of(tg), path, x) then
         return nil, ("%s: %s is not a value of it"):format(outside(p), tostring(v))
       end
-      store.send_one(tg, voice_of(tg), path)
+      store.send_one(tg, heard(tg, path), path)
       return true
+    end
+    -- One moved for now (a number; nil: as it is set again): heard, and in no getter, menu or file. A set
+    -- ends it: what goes on moving it moves it again. And its value as it is heard. (targets.lua's)
+    function S.voice_move(tg, path, v)
+      if not state(tg) then return end
+      if v == nil then return store.send_one(tg, heard(tg, path), path) end
+      local m = moved[tg] or { values = {}, voice = store.copy(voice_of(tg)) }
+      moved[tg] = m
+      m.values[path] = v
+      store.set(m.voice, path, from_number(by_path[path].row, v))
+      store.send_one(tg, m.voice, path)
+    end
+    function S.voice_applied(tg, path)
+      local m = moved[tg]
+      return m and m.values[path] or S.voice_number(tg, path)
     end
     S.voice_get, S.voice_set = S.voice_number, S.voice_put
 
@@ -618,7 +653,6 @@ function Core.new(name, number_of)
     -- The whole voice, with what its file had that is not understood: put back whole (its
     -- notes may end), or a part of it, the notes playing on
     function S.voice_copy(tg)
-      S.settle(tg)
       return { synth = name, voice = store.copy(voice_of(tg)), kept = state(tg) and state(tg).voice_kept,
                from = library and library.current(tg), generation = library and library.generation }
     end
@@ -630,10 +664,9 @@ function Core.new(name, number_of)
         return ok, why
       end
       if not state(tg) then return no_tg(tg) end
-      S.settle(tg)
-      local was, voice = voice_of(tg), store.copy(voice_of(tg))
+      local was, voice = heard(tg), store.copy(voice_of(tg))
       store.part(voice, copy.voice, part)
-      voices[tg] = voice
+      put(tg, voice)
       store.update(tg, was, voice)
       S.display_changed()
       return true
@@ -673,7 +706,8 @@ function Core.new(name, number_of)
     end
 
     -- What setting one of the TG's settings that are the core's does, and how it is got if not
-    -- from the state (synth.lua's Set): [path] = { set = fn(tg, v), get = fn(tg) }
+    -- from the state (synth.lua's Set): [path] = { set = fn(tg, v), get = fn(tg) }; or if it is
+    -- in the state, { apply = fn(tg) }
     local settings = {}
     if not code.file then
       settings.voice_data = {
@@ -686,13 +720,7 @@ function Core.new(name, number_of)
         get = function(tg) return state(tg) and voices[tg] and spec_of.write_voice(spec, voices[tg]) or {} end }
     end
     for _, row in ipairs(own_rows) do
-      settings[row[1]] = { set = function(tg, v)
-        S.tgs[tg][row[1]] = v
-        if state(tg) then
-          store.send_own(tg, row.name)
-          host.changed()
-        end
-      end }
+      settings[row[1]] = { apply = function(tg) if state(tg) then store.send_own(tg, row.name) end end }
     end
 
     -- The core's own functions, some in place of these
@@ -700,7 +728,7 @@ function Core.new(name, number_of)
     if code.api then
       -- (one that fails is said, and the rest of it goes on without)
       local ok, own_api = fault.call(File, code.api, S, { state = state, no_tg = no_tg, changed = host.changed,
-        whole = host.whole, voice = voice_of, play = play, put = function(tg, voice) voices[tg] = voice end })
+        whole = host.whole, voice = voice_of, heard = heard, play = play, put = put })
       more = ok and own_api or more
       for path, x in pairs(more.settings or {}) do settings[path] = x end
     end
@@ -828,6 +856,8 @@ function Core.new(name, number_of)
          and { id = curves.TargetVoiceParam, param = number[path], scale = 1 } or nil,
        get = function(tg) return S.voice_number(tg, path) end,
        set = function(tg, v) return S.voice_put(tg, path, v) end,
+       move = function(tg, v) S.voice_move(tg, path, v) end,
+       applied = function(tg) return S.voice_applied(tg, path) end,
        to_file = function(v) return from_number(row, v) end,
        from_file = function(v) return from_file(row, v, lo, hi) end }
   end
