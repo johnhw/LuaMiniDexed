@@ -47,6 +47,7 @@ static const unsigned SafeUSBStartMicros = 30000000;	// a safe boot's (level 2),
 static const unsigned KickMicros = 1000000;		// the hardware watchdog's kicks, at most so often
 static const unsigned MinHardwareWatchdogS = 5;		// (USB's start alone holds the main loop up to 2 s)
 static const unsigned SlowPassMicros = 50000;		// a pass of the main loop the black box keeps (notes wait for it)
+static const unsigned CardWaitMicros = 30000000;	// the boot guard's card writes wait this long at the most for another task's
 static const unsigned AudioStallMicros = 3000000;	// no chunk written so long: the audio stopped
 static const unsigned AudioArmChunks = 1000;		// (a few seconds of audio first)
 static const unsigned RebootLatestMicros = 330000000;	// a reboot asked for, whatever Lua waits for (card.lua's RebootWait)
@@ -80,6 +81,15 @@ CKernel::CKernel (void)
 {
 	s_pThis = this;
 
+}
+
+// nSeconds after the start, what is then written to the card is due: once no other task (FTP) is in a
+// transfer with it. A card may pause for over 2 s in a write, and the main loop, and the notes, would wait there
+bool CKernel::CardWriteDue (unsigned nSeconds) const
+{
+	const unsigned nTicks = CTimer::GetClockTicks () - m_nStableStart;
+	return    nTicks >= nSeconds * 1000000
+	       && (!CEMMCDevice::IsBusy () || nTicks >= nSeconds * 1000000 + CardWaitMicros);
 }
 
 CKernel::~CKernel(void)
@@ -583,7 +593,7 @@ void CKernel::Run (void)
 		// failed ones cleared; Lua keeps the settings as the last good ones)
 		// (nNow is from before a reset in this pass: not used here)
 		if (   !m_bStable && !m_bLuaFailed
-		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::StableSeconds * 1000000)
+		    && CardWriteDue (CBootGuard::StableSeconds))
 		{
 			m_bStable = true;
 			m_bAutoReset = false;
@@ -605,7 +615,7 @@ void CKernel::Run (void)
 			}
 		}
 		if (   m_bStable && !m_bSettled && !m_bLuaFailed
-		    && CTimer::GetClockTicks () - m_nStableStart >= CBootGuard::SettledSeconds * 1000000)
+		    && CardWriteDue (CBootGuard::SettledSeconds))
 		{
 			m_bSettled = true;
 			CBootGuard::Settled ();

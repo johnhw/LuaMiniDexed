@@ -68,6 +68,7 @@ private:
 	TUSBState	m_USBState;		// StartUSB(): after the boot's performance
 	unsigned	m_nLuaStartTicks;	// for the latest time to start USB
 	bool StartUSB (void);
+	bool CardWriteDue (unsigned nSeconds) const;
 	CScheduler	m_Scheduler;
 	CLuaEngine	m_Lua;
 
