@@ -13,6 +13,8 @@
 -- (main.tasks; a job's step by the name it ends with, a timed task or a hook by its file and line), "C++" what is outside Lua. "jit": the traces
 -- LuaJIT compiled, the longest in us, and how often it threw all away. The last column: the longest
 -- run of each part over 2 ms.
+-- A line below it: how long the jobs took, all told (a save, a load), so that notes are not served by a save that
+-- takes for ever.
 -- A row whose name begins with "FTP" only waits: copy files both ways meanwhile, from a computer.
 -- The core sampler: soundfonts on the card whose names begin with notelag (large ones) are read
 -- as the notes play.
@@ -43,7 +45,7 @@ local now = function() return tonumber(native.md_clock_us()) end
 local S = {}                            -- this row's
 local function clear()
   S = { looked = nil, part = "", part_us = 0, worst = 0, worst_in = "", over2 = 0, over5 = 0, over10 = 0,
-        parts = {}, traces = 0, trace_us = 0, flushes = 0 }
+        parts = {}, jobs = 0, jobs_us = 0, traces = 0, trace_us = 0, flushes = 0 }
 end
 clear()
 
@@ -67,6 +69,10 @@ local function look()
   drain()
   S.looked = now()
   S.part, S.part_us = "", 0
+  if jobs.busy() then S.job_from = S.job_from or S.looked
+  elseif S.job_from then
+    S.jobs, S.jobs_us, S.job_from = S.jobs + 1, S.jobs_us + S.looked - S.job_from, nil
+  end
 end
 
 local trace_from
@@ -331,6 +337,7 @@ local function run(tests, i)
           l.sum / math.max(1, l.count), "<" .. midi.percentile(0.99), l.max, S.worst, S.over2, S.over5, S.over10,
           S.worst_in, S.traces, S.trace_us, S.flushes, native.md_audio_chunk_max(0),
           native.md_audio_underruns() - late, table.concat(parts, ", "))
+      if S.jobs > 0 then say("  %d times at work with jobs, %.0f ms each", S.jobs, S.jobs_us / S.jobs / 1000) end
       for _, text in ipairs(slow) do say("  %s", text) end
       if t[6] then t[6]() end
       if i == #tests - 1 then compiled() end
