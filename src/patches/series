@@ -42,4 +42,5 @@ circle-tcpip-subnet.diff
 circle-tcpip-why.diff
 circle-tcpip-withstand.diff
 circle-usb-net.diff
+circle-fatfs-trim.diff
 stdlib-newlib-O2.diff

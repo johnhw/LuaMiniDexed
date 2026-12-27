@@ -6,6 +6,9 @@ The newest first. What LuaMiniDexed does as a whole is in the
 
 ## After lua-1.6 (not released yet)
 
+- **The SD card in RAM** (`boot.sdram = true`): soon after the start all files that matter are in memory, and the card is not used any more. Saves are kept there until
+  you ask for a `sync` (the SD Card menu, a button's action, the console, FTP's `SITE SYNC`), which writes them all to the card, or none if the power goes. In `readonly`, `iron` and the lockdowns, which cannot sync, a
+  save works now and lasts until the power goes; `iron` and the lockdowns always have the card in RAM ([configuring.md](configuring.md#the-card-in-ram)).
 - **What your settings file says counts over a board's,** also when it is the default: with `board = "pirate_audio"`, `display.type = "none"` or `sound.device = "pwm"` used to be passed over without a word. `false` takes a pin or an address of the board's away. A file of an earlier release, which lists every setting, works as before ([configuring.md](configuring.md#board-presets)).
 - **The settings file on the card is short to read:** each default is a comment, and only what this card sets is not. The release's hardware is the line `board = "luaminidexed"`: change that one line for another board.
 - **A setting changed while it plays** (`set` on the console, a CC, a script) is held to what the settings file's is: a host name with a space, more notes than there are. `config.get` and a checkpoint showed values that could not be.

@@ -206,6 +206,13 @@ struct CBootMode
 	static TMode Get () { return Normal; }
 	static const char *GetName (TMode) { return "normal"; }
 };
+struct CRAMCard
+{
+	static bool IsOn () { return false; }
+	static bool Holds (const FIL &) { return true; }
+	static unsigned GetUnwritten () { return 0; }
+};
+static inline const char *md_sdram_sync () { return 0; }
 struct CLuaEngine
 {
 	static CLuaEngine *Get () { static CLuaEngine s; return &s; }

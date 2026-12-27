@@ -67,8 +67,10 @@ public:
 	// The settings are read: Configured is this boot's mode, but for the
 	// request (config.lua has allowed for it: GetRequest). Opens the
 	// card, or not; may reboot, once (above). nResetPin: the settings'
-	// reset button, 0: none (CBootGuard::KeepResetPin)
-	static void Settle (TMode Configured, unsigned nResetPin = 0);
+	// reset button, 0: none (CBootGuard::KeepResetPin). bLetGo: the card
+	// will be in RAM (CRAMCard): the boot guard cannot tell it later that
+	// this boot went well, so its count is RAM's, as on a locked card
+	static void Settle (TMode Configured, unsigned nResetPin = 0, bool bLetGo = false);
 
 	static TMode Get (void)			{ return s_Mode; }	// Unknown until Settle
 	static const char *GetName (TMode Mode);
