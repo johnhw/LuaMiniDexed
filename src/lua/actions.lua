@@ -240,7 +240,7 @@ function M.set(path, value, step)
   local function set_one(tg)
     local v, ok, err = value, nil, nil
     if step then
-      if tg then synth.settle(tg, t.name) end      -- (from the setting, not as a route moves it)
+      synth.settle(tg or nil, t.name)   -- (from the setting, not as a route moves it)
       local now = t.get and t.get(tg)
       v = type(now) == "number" and now + step or nil
     end

@@ -556,6 +556,47 @@ function M.run(log)
   modmatrix.set_part("lfo", 3, false)
   check(modmatrix.get() == nil and #modmatrix.routes() == 0, "part: none left")
 
+  -- edited while a key is held: it goes on from where it is
+  local eg = { rates = { 99, 99, 99, 50 }, levels = { 99, 99, 99, 0 } }
+  modmatrix.set { egs = { eg }, lfos = { { shape = "saw", rate = 0.1, key_sync = true } },
+                  routes = { { source = "eg1", target = "pan", tg = 2, depth = 5 } } }
+  midi.input("virtual", 0x90, 60, 100)
+  modmatrix.value("eg1")                -- (it starts when it is first looked at)
+  wait(100)
+  local up, swung = modmatrix.value("eg1"), modmatrix.value("lfo1")
+  eg.rates[4] = 60
+  modmatrix.set_part("eg", 1, eg)
+  modmatrix.set_part("lfo", 1, { shape = "saw", rate = 0.1, key_sync = true })
+  local after, swings = modmatrix.value("eg1"), modmatrix.value("lfo1")
+  wait(100)
+  check(up == 1 and after == 1 and modmatrix.value("eg1") == 1, "an envelope edited, the key down: it stays")
+  check(math.abs(swings - swung) < 0.05, "an LFO that starts with the key: set again, it goes on")
+  -- (a script's over it, the key let go meanwhile: the performance's is not left open)
+  hooks.as("t_eg", modmatrix.eg, 1, eg)
+  midi.input("virtual", 0x80, 60, 0)
+  modmatrix.release("t_eg")
+  modmatrix.value("eg1")
+  wait(600)
+  check(modmatrix.value("eg1") < 0.6, "a script's envelope gone, the key up: the other falls")
+  modmatrix.set(nil)
+
+  -- a CC moved with no route set is known to the next matrix
+  midi.input("virtual", 0xB0, 74, 127)
+  check(modmatrix.value("cc74") == 1, "a CC with no routes: known")
+  midi.input("virtual", 0xB0, 74, 0)
+
+  -- a macro that a route holds: the next matrix has none of it, and what is set meanwhile is its setting
+  local hold = { macros = { { value = 40 } }, routes = { { source = function() return 1 end, target = "macro1", depth = -40 } } }
+  modmatrix.set(hold)
+  run()
+  check(modmatrix.macro(1) == 0, "macros: held at 0")
+  modmatrix.set_macro(1, 0)
+  check(modmatrix.get().macros == nil, "macros: set to what a route has made of it")
+  modmatrix.set(hold)
+  run()
+  modmatrix.set { lfos = { { rate = 1 } } }
+  check(modmatrix.macro(1) == 0, "macros: none left over from the matrix before")
+
   -- System Reset: the performance's matrix again, the scripts' gone
   modmatrix.set { routes = { { source = "mod_wheel", target = "cutoff", tg = 2 } } }
   modmatrix.route { source = "mod_wheel", target = "pan", tg = 2 }
