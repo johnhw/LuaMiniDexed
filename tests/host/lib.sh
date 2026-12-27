@@ -6,8 +6,8 @@
 #   HostFlags   g++'s for code that needs Circle's headers: the render tool's
 #               (tools/render/hostinc) stand in for them; and Synth_Dexed's
 # Then:
-#   need_dexed    Synth_Dexed, patched as the build does (src/cores/dexed/core.mk);
-#                 the test is skipped (77) if it is not checked out
+#   need_upstream CORE   that core's submodule, src/cores/CORE/upstream, patched as the build does;
+#                 the test is skipped (77) if it is not checked out. need_dexed: the DX7's
 #   need_cores NAME...   cores/cores.h for a build with these synth cores, in OUT, which goes
 #                 before SRC among g++'s -I
 #   need_circle   the same for Circle, whose committed files a test reads
@@ -26,9 +26,13 @@ HostFlags=(-O2 -std=c++14 -w -D__circle__ -DRASPPI=4 -I"$REPO/tools/render/hosti
 skip() { echo "skipped: $1"; exit 77; }
 
 need_dexed() {
-	[ -f "$DEXED/src/dexed.cpp" ] || skip "the Synth_Dexed submodule is not checked out"
-	[ "$(sh "$SRC/cores/dexed/apply-patches.sh" "$DEXED")" = yes ] || {
-		echo "FAILED: the Synth_Dexed patches do not apply"
+	need_upstream dexed
+}
+
+need_upstream() {
+	[ -e "$SRC/cores/$1/upstream/.git" ] || skip "the submodule src/cores/$1/upstream is not checked out"
+	[ "$(sh "$SRC/cores/apply-patches.sh" "$1")" = yes ] || {
+		echo "FAILED: src/cores/$1: the diffs do not go on its upstream/"
 		exit 1
 	}
 }

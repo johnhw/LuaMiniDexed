@@ -2,21 +2,10 @@
 # The core dexed: the DX7's engine, Synth_Dexed (included by ../../Makefile)
 #
 
+$(call upstream,dexed)
 SYNTH_DEXED_DIR = cores/dexed/upstream/src
 
 OBJS += cores/dexed/tonegenerator.o cores/dexed/coreapi.o cores/dexed/coretest.o
-
-# MiniDexed's changes to Synth_Dexed (cores/dexed/patches/synth-dexed-*.diff), applied in
-# this order when make starts, before anything that includes dexed.h is
-# compiled (see cores/dexed/apply-patches.sh). What each is for:
-# notes/upstream_patches.md
-SYNTH_DEXED_PATCHES := $(foreach p,tuning voices notes curves waves keys phase compressor controls fixes perf speed dx7ii gain filters morph extalg serial quick overdrive oversample guards pedals sequence layers held,$(abspath cores/dexed/patches/synth-dexed-$(p).diff))
-SYNTH_DEXED_PATCHED := $(shell sh $(abspath cores/dexed/apply-patches.sh) \
-	$(SYNTH_DEXED_DIR)/.. $(SYNTH_DEXED_PATCHES))
-ifneq ($(SYNTH_DEXED_PATCHED),yes)
-$(error Synth_Dexed: cores/dexed/patches/synth-dexed-*.diff do not apply (is the submodule there? git submodule update --init src/cores/dexed/upstream))
-endif
-
 OBJS += \
        $(SYNTH_DEXED_DIR)/PluginFx.o \
        $(SYNTH_DEXED_DIR)/dexed.o \

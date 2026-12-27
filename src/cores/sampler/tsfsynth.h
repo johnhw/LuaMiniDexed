@@ -43,7 +43,7 @@ namespace sampler { void *FontAllocate (size_t nBytes); void FontFree (void *p);
 #define TSF_IMPLEMENTATION
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
-#include "tsf.h"
+#include "upstream/tsf.h"
 #pragma GCC diagnostic pop
 
 #endif

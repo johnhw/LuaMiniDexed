@@ -1,24 +1,30 @@
 #!/bin/bash
 #
 # How a synth core's submodule gets our diffs (src/cores/apply-patches.sh), in small repositories made here:
-# they go on, once; and again if a checkout has taken them off (tools/submod.sh), if a diff changed, or if the submodule
+# they go on in the order of patches/series, once; and again if a checkout has taken them off (tools/submod.sh), if a diff changed, or if the submodule
 # moved. And tools/sync-to-build-clone.sh stops at a clone that has not the submodules of the tree.
 #
 # Usage: tests/host/corepatches.sh
 #
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
-APPLY=$REPO/src/cores/apply-patches.sh
 T=$(mktemp -d)
 trap 'rm -rf "$T"' EXIT
 STATUS=0
 export GIT_CONFIG_COUNT=3 GIT_CONFIG_KEY_0=protocol.file.allow GIT_CONFIG_VALUE_0=always \
 	GIT_CONFIG_KEY_1=user.name GIT_CONFIG_VALUE_1=test GIT_CONFIG_KEY_2=user.email GIT_CONFIG_VALUE_2=test@localhost
 expect() {	# WHAT TREE TEXT
-	local said; said=$(sh "$APPLY" "$2" "$T/a.diff")
+	local said; said=$(sh "$T/cores/apply-patches.sh" a "$2")
 	if [ "$said" = yes ] && [ "$(cat "$2/f.c")" = "$3" ]; then echo "ok: $1"
 	else echo "FAILED: $1: said $said, and the file is $(cat "$2/f.c")"; STATUS=1; fi
+	[ "$(cat "$2/new.c")" = "$3" ] || { echo "FAILED: $1: the file that a diff adds"; STATUS=1; }
 }
-patch_to() { (cd "$T/lib" && echo "$1" > f.c && git diff > "$T/a.diff"; git checkout -q .); }
+mkdir -p "$T/cores/a/patches"
+cp "$REPO/src/cores/apply-patches.sh" "$T/cores/"
+printf 'z.diff\na.diff\n' > "$T/cores/a/patches/series"		# (the order is its, not the names')
+patch_to() {
+	(cd "$T/lib" && echo first > f.c && echo "$1" > new.c && git add -N new.c && git diff > "$T/cores/a/patches/z.diff" &&
+		git add . && echo "$1" > f.c && git diff > "$T/cores/a/patches/a.diff"; git reset -q --hard)
+}
 {
 	git init -q "$T/lib" && cd "$T/lib" && echo upstream > f.c && git add . && git commit -qm 1
 	git init -q "$T/tree" && cd "$T/tree" && git submodule add -q --name lib "$T/lib" lib && git commit -qm 1

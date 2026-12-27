@@ -15,9 +15,7 @@ SFZ files can come later: TinySoundFont descends from a player of them, by sfzq'
 
 ## How their code is kept
 
-As Synth_Dexed's is ([`upstream_patches.md`](upstream_patches.md)): each a submodule, pinned, never edited in place; each change of ours a diff in the core's `patches/`, one a subject, applied by the
-core's build, with its row in the table there and its own section (what, why, checked by). So a newer upstream can be taken in, and a fix offered back: fixes are kept
-apart from what only suits us.
+Each a submodule, pinned, with our changes as diffs: [`upstream_patches.md`](upstream_patches.md#how-they-are-applied). Fixes are kept apart from what only suits us, so that they can be offered back.
 
 **reSID is pinned at 0.16, in its author's repository** (daglem/reSID, 03e31bc; its history has every version). Not 1.0, which has a model of the 6581's filter much
 nearer the chip: on a PC a 6581 takes 4 times as long (10.1 us a block against 2.6), from 17 MB of tables that no Pi's cache holds. An 8580 takes a quarter longer.

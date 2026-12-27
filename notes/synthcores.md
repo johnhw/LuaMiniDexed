@@ -24,12 +24,12 @@ src/cores/
   sid/                      submodule and diff (sampler/ and dexed/ too)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
     upstream/               the submodule, pinned, never edited in place
-    patches/                our diffs to it: resid-*.diff
+    patches/                our diffs to it, resid-*.diff, and series, their order
 
   epiano/                   scavenge and wrap (planned)
     README.md  core.mk  tonegenerator.h  tonegenerator.cpp  lua/
     engine/                 the scavenged part: a library, that needs nothing of ours
-      README.md  LICENSE  PROVENANCE.md  epiano.h  epiano.c  tables.h  tools/
+      README.md (names each file here, tools/ too)  LICENSE  PROVENANCE.md  epiano.h  epiano.c  tables.h  tools/
 ```
 
 - **Always the same names:** `upstream/`, `patches/`, `engine/`. A script, a test or a reader finds them in any core without knowing it.
@@ -102,7 +102,8 @@ They make it usable in somebody else's synth, and they are what the contract ask
 5. **Any number of frames up to a stated most,** so any host's block fits.
 6. **Parameters are plain numbers with a unit,** each with its range in the header, and held to it by the engine.
 7. **The same input gives the same samples.** Noise has its seed in the voice.
-8. **All its names begin with its own** (`epiano_`).
+8. **All its names begin with its own** (`epiano_`, or in C++ a namespace `epiano`). The header of a C engine has `extern "C"` for C++, or the kernel does not link.
+9. **It does not `assert`:** on a Pi that stops the synth. It limits what it is given.
 
 The interface that comes of it is small, and about the same for every engine:
 
@@ -115,7 +116,7 @@ float epiano_render (epiano_voice_t *, float *add_to, unsigned frames, float gai
 void epiano_body_render (epiano_body_t *, float *samples, unsigned frames);	/* after the voices' sum */
 ```
 
-**Rules 1, 2, 3 and 8 are checked by a script, not by a reader:** [`tools/corecode.sh`](../tools/corecode.sh), which the host test `corecode` runs on every `engine/` there is. It compiles it alone, with only its own folder to
+**Rules 1, 2, 3 and 8 are checked by a script, not by a reader:** [`tools/corecode.sh`](../tools/corecode.sh), which the host test `corecode` runs on every `engine/` there is. It compiles it alone, for this computer and for a Pi, with only its own folder to
 include from, and looks at the objects with `nm`. A symbol in `.data` or `.bss` is state. An undefined one that is not on a short list (`memcpy`, `sinf`, `expf` ...) is a dependency. A public name without the prefix is a clash to come.
 
 ### Where it came from
@@ -149,7 +150,7 @@ electrical load and the cabinet's filters. There are no samples in it: the table
 **Why it cannot be a submodule:** the sound is one file of 2,900 lines (`firmware/src/rhodes.c`) inside 1,357 files of firmware, plugins, effects and screens, and it has 60 variables outside any function, among them its voices and
 every knob. A diff would touch nearly every function.
 
-**Why it is a good first one:** `rhodes.c` compiles by itself on a PC, and needs nothing but `memcpy`. Code and tables are 156 KB, its reed piano's among them. **That does not fit beside the other five cores** ([below](#what-is-shared-by-all-in-a-kernel)): it should if the sampler, whose own font is 520 KB, is left out (reckoned, not built). A voice is 568 bytes. On this PC a voice
+**Why it is a good first one:** `rhodes.c` compiles by itself on a PC, and needs nothing but `memcpy`. Code and tables are 156 KB, its reed piano's among them. It gets a kernel of its own to begin with. A voice is 568 bytes. On this PC a voice
 takes 0.8 us for 64 frames, ten at once. That says nothing sure of a Pi, hence step 3.
 
 | It has | The core `epiano` |
@@ -189,9 +190,9 @@ key is struck, and act on the next note. Pitch and level get `move = "note"` at 
 
 | Shared | So | Checked by |
 |---|---|---|
-| **the size:** 6 MB with its static data (`KERNEL_MAX_SIZE`) | **all five cores leave 10 KB** (QEMU's kernel, 27 December 2026; the DX7 alone leaves 1.2 MB). The next core needs the limit raised, which builds Circle anew and has to be tried on every Pi, or the kernel of every core given up: a release needs neither. Large tables go on the card, or are made as the core starts | the build |
+| **the size:** 6 MB with its static data (`KERNEL_MAX_SIZE`) | all five cores leave 10 KB, the DX7 alone 1.2 MB (QEMU's kernel, 27 December 2026). **There will be no kernel with every core in it** (the user, that day); how they are packaged is decided later. A new core is made and tried in a kernel of its own (`SYNTH_CORE=NAME`) | the build |
 | **the names in C++:** the linker takes one of two classes' inline functions of the same name, without a word. reSID has a `Filter` and a `Voice` outside any namespace | our code is in the core's namespace, an `engine/`'s names have its prefix. Two upstreams that clash: one is included inside its core's namespace, as TinySoundFont is | [`corecode.sh`](../tools/corecode.sh) `clash`, in `run-core.sh` with several cores |
-| **the include folders:** one list for the whole kernel | a core adds as few as it can; two headers of one name are the wrong one for somebody | nothing yet: there are none (looked at on 27 December 2026) |
+| **the include folders:** one list for the whole kernel | a core adds none: with two headers of one name one core gets the other's (tried: it did not compile) | review: only the DX7 adds any (its upstream needs them); the others include by path |
 | **the names of the Lua modules** | another name | host test `cores` |
 
 ## Keeping it from sprawling
@@ -201,9 +202,10 @@ key is struck, and act on the next note. Pitch and level get `move = "note"` at 
 | a core's folder has the names above and its own sources, and not both `upstream/` and `engine/` | `cores` |
 | a submodule of a synth is `src/cores/NAME/upstream`; none new at the top; no diff of a core's in `src/patches/` | `cores` |
 | each diff has its row, each core its README | `doclists` |
+| `patches/series` names each diff, and no other | `cores` |
 | the diffs are on, whatever a checkout did | `corepatches`, and each build |
 | `engine/` stands alone, and has `PROVENANCE.md` (with a commit) and `LICENSE` | `corecode` |
-| the host names nothing of a core's, and no core another's files | `cores` |
+| the host names nothing of a core's; no core includes, builds or requires another's files | `cores` |
 | code goes to the host only when two cores need it | review |
 | a core is a `draft` until heard, measured and played; one that nobody finishes is deleted, and [`history.md`](history.md) says where it was | review |
 | a release has the DX7 unless decided otherwise: a core in the repository is no promise of one in the kernel | [`open.md`](open.md#synth-cores) |

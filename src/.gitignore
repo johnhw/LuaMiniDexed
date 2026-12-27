@@ -2,4 +2,3 @@ luamodules.S
 luaz/
 lua/buildinfo.lua
 luajit-host/
-cores/dexed/fm_fast_loops.S

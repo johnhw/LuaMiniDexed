@@ -38,7 +38,8 @@ OBJS = core/main.o core/kernel.o core/minidexed.o core/synthengine.o core/effect
 
 INCLUDE += -I core -I audio -I lua_support -I midi -I support -I .
 
-EXTRACLEAN = $(OBJS) $(OBJS:.o=.d)
+# (every core's, not this kernel's alone: they are compiled for one Pi)
+EXTRACLEAN = $(OBJS) $(OBJS:.o=.d) $(shell find cores -name '*.[od]')
 
 OPTIMIZE = -O3
 
@@ -62,9 +63,20 @@ ifneq ($(shell cat .build-options 2>/dev/null),$(BUILD_OPTIONS))
 $(shell echo $(BUILD_OPTIONS) > .build-options)
 endif
 
+# For a core.mk: $(call upstream,NAME) puts our diffs on its submodule, cores/NAME/upstream, before anything is compiled
+upstream = $(if $(filter yes,$(shell sh cores/apply-patches.sh $(1))),,\
+	$(error cores/$(1): the diffs do not go on its upstream/ (is the submodule there? tools/submod.sh)))
+
 include $(patsubst %,cores/%/core.mk,$(CORES))
 include ./LuaJIT.mk
 include ./Rules.mk
+
+# (as Circle's for .cpp)
+%.o: %.cc
+	@echo "  CPP   $@"
+	@$(CPP) $(CPPFLAGS) -c -o $@ $<
+%.d: %.cc
+	@$(CPP) $(CPPFLAGS) -M -MG -MT $*.o -MT $@ -MF $@ $<
 
 # (the include paths and the defines are here and in the cores' core.mk: what is found by __has_include, and with it
 # how a class is laid out, may change with them, which no .d file says)

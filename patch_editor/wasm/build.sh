@@ -42,11 +42,8 @@ if [ -z "$DEXED_ROOT" ]; then
 		fi
 	fi
 fi
-PATCHES=()
-for p in $(sed -n 's/^SYNTH_DEXED_PATCHES := $(foreach p,\([^,]*\),.*/\1/p' "$SRC/cores/dexed/core.mk"); do
-	PATCHES+=("$SRC/cores/dexed/patches/synth-dexed-$p.diff")
-done
-[ "$(sh "$SRC/cores/dexed/apply-patches.sh" "$DEXED_ROOT" "${PATCHES[@]}")" = yes ] || {
+PATCHES=("$SRC/cores/dexed/patches/series" "$SRC"/cores/dexed/patches/*.diff)
+[ "$(sh "$SRC/cores/apply-patches.sh" dexed "$DEXED_ROOT")" = yes ] || {
 	echo "the Synth_Dexed patches do not apply to $DEXED_ROOT" >&2
 	exit 1
 }

@@ -173,7 +173,7 @@ was there two or three times (Save over an unreadable performance, then the same
   the submodule and not yet in a diff is lost; a host test can do it as well. Regenerate the diff
   first.
 - **Order matters.** Circle's diffs go on in the order of their names, Synth_Dexed's in the order of
-  `SYNTH_DEXED_PATCHES` ([`src/cores/dexed/core.mk`](../src/cores/dexed/core.mk)). A new one that touches the same file must come
+  `patches/series` ([`dexed`'s](../src/cores/dexed/patches/series), as any core's). A new one that touches the same file must come
   after. Check where its hunks landed: one meant for `disk_write` was once applied, with no
   complaint, inside `disk_read`.
 - **Diff in the right repository:** hostap is a submodule inside Circle, which is one inside

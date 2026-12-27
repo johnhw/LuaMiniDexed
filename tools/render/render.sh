@@ -32,7 +32,7 @@ LIB=$OUT/librender.so
 [ -f "$DEXED/src/fm_op_kernel.cpp" ] || { echo "render.sh: the Synth_Dexed submodule is not checked out" >&2; exit 1; }
 
 # MiniDexed's patches, as the build applies them (src/cores/dexed/core.mk)
-[ "$(sh "$SRC/cores/dexed/apply-patches.sh" "$DEXED")" = yes ] || {
+[ "$(sh "$SRC/cores/apply-patches.sh" dexed)" = yes ] || {
 	echo "render.sh: the Synth_Dexed patches do not apply" >&2
 	exit 1
 }

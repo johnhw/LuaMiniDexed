@@ -78,8 +78,13 @@ layout() {	# (in src/ of a tree)
 		d=" $(git ls-files -s "cores/$c" | cut -f2 | cut -d/ -f3 | sort -u | tr '\n' ' ')"
 		[[ $d == *" upstream "* && $d == *" engine "* ]] && bad "src/cores/$c has an upstream/ and an engine/"
 		[[ $d == *" patches "* && $d != *" upstream "* ]] && bad "src/cores/$c has patches/ and no upstream/"
-		git grep -hoE "cores/[a-z0-9]+/" -- "cores/$c/*.h" "cores/$c/*.cpp" "cores/$c/*.mk" "cores/$c/*.S" "cores/$c/*.c" | grep -vx "cores/$c/" &&
-			bad "the core $c names another's files"
+		git grep -hE '^[ \t]*#[ \t]*include' -- "cores/$c/*.h" "cores/$c/*.cpp" "cores/$c/*.S" "cores/$c/*.c" | grep -oE '(cores|\.\.)/[a-z0-9]+/' |
+			grep -vx "cores/$c/" && bad "the core $c includes another's files"
+		git grep -hoE "cores/[a-z0-9]+/" -- "cores/$c/core.mk" | grep -vx "cores/$c/" && bad "the core $c builds another's files"
+		p=$(git ls-files "cores/*/lua/*.lua" | grep -v "^cores/$c/" | sed 's|.*/||; s|\.lua$||' | paste -sd '|')
+		[ -n "$p" ] && git grep -nE "require *\\(?[\"']($p)[\"']" -- "cores/$c/lua/*.lua" && bad "the core $c requires another's module"
+		[[ $d == *" patches "* && "$(git ls-files "cores/$c/patches/*.diff" | sed 's|.*/||' | sort)" != "$(sort "cores/$c/patches/series" 2>/dev/null)" ]] &&
+			bad "src/cores/$c/patches/series does not name each diff there, and no other"
 	done
 	return 0
 }
@@ -87,10 +92,10 @@ layout
 # (it finds what is wrong: in a small tree, one of each)
 W=$OUT/layout; mkdir -p "$W/src/patches" "$W"/src/cores/{a/{engine,patches,stuff},b/patches}
 (cd "$W" && git init -q . && touch src/patches/{circle-x,a-x}.diff src/cores/a/{engine,patches,stuff}/x src/cores/b/patches/x &&
-	echo '#include "cores/a/x.h"' > src/cores/b/b.cpp && git add . &&
+	mkdir -p src/cores/{a,b}/lua && echo '#include "../a/x.h"' > src/cores/b/b.cpp && echo 'require "amod"' > src/cores/b/lua/b.lua && touch src/cores/a/lua/amod.lua src/cores/b/patches/x.diff && git add . &&
 	for p in LuaJIT a-lib src/cores/a/upstream; do git update-index --add --cacheinfo "160000,$(printf '%040d' 1),$p"; done)
 FOUND=$(cd "$W/src" && layout | grep -c '^FAILED')
-[ "$FOUND" = 6 ] || bad "the layout's check finds $FOUND of 6 mistakes"
+[ "$FOUND" = 8 ] || bad "the layout's check finds $FOUND of 8 mistakes"
 
 # The patch editor: only core/core.js of its core's files
 grep -nE "from '(\./|\.\./)core/" "$REPO"/patch_editor/site/js/*.js "$REPO"/patch_editor/site/js/ui/*.js | grep -v "core/core.js" &&

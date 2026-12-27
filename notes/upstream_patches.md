@@ -123,22 +123,13 @@ applies and still does what it says.
   does it for [`tools/build.sh`](../tools/build.sh) and [`qemu/build.sh`](../qemu/build.sh) alike: a stamp records the set applied, and when a diff is added or
   changed, the tracked files are reset, all of them are applied again and Circle is
   rebuilt. **Local edits to Circle are lost then.**
-- **Synth_Dexed:** [`src/cores/dexed/core.mk`](../src/cores/dexed/core.mk) runs [`src/cores/dexed/apply-patches.sh`](../src/cores/dexed/apply-patches.sh) when make
-  starts, before anything that includes `dexed.h` is compiled. `SYNTH_DEXED_PATCHES`,
-  there, is the list, in the order they are applied.
-  - The diffs stack: each is against the tree with the ones before it applied, so they
-    are applied as a set.
-  - A stamp in the submodule's git directory records the set applied. When any diff
-    changes, the submodule's tracked files are reset and all of them are applied again.
-  - **Local edits to Synth_Dexed are lost then.** Make a change in the submodule, then
-    regenerate the diff it belongs to (`git diff` in the submodule, less the diffs
-    before it).
-  - The patch editor's WebAssembly build ([`patch_editor/wasm/build.sh`](../patch_editor/wasm/build.sh)) applies the
-    same diffs the same way, so the browser plays the same engine.
-- **reSID:** [`src/cores/sid/core.mk`](../src/cores/sid/core.mk), in the same way ([`src/cores/apply-patches.sh`](../src/cores/apply-patches.sh), which
-  Synth_Dexed's script uses too), only when the core `sid` is built. Its patches stack too.
-- **TinySoundFont:** [`src/cores/sampler/core.mk`](../src/cores/sampler/core.mk), the same way, only for the core `sampler`. Its one
-  file has CR LF line ends; the diffs have LF, as all our files, and are applied without regard to that (`-w`).
+- **The synth cores** (Synth_Dexed, reSID, TinySoundFont), all in one way: a core's `core.mk` says `$(call upstream,NAME)`, and [`src/cores/apply-patches.sh`](../src/cores/apply-patches.sh)
+  puts the diffs of `src/cores/NAME/patches/` on `src/cores/NAME/upstream/` as make starts, before anything is compiled, if that core is built. The host tests (`need_upstream NAME`), the render tool and the
+  patch editor's build use the same script, so all play the same engine.
+  - **`patches/series` is the one list,** a diff's name in each line, in the order they go on. They stack: each is against the tree with the ones before it.
+  - A stamp in the submodule's git directory records the set applied. When a diff changes, or a checkout has taken them off, the submodule is put back as upstream has it, new files too, and all are applied again.
+  - **Edits in the submodule are lost then.** Make a change there, then regenerate the diff it belongs to (`git diff` in the submodule, less the diffs before it).
+  - TinySoundFont's file has CR LF line ends; the diffs have LF, as all our files, and are applied without regard to that.
 - **LuaJIT:** [`src/LuaJIT.mk`](../src/LuaJIT.mk) applies the diff before building the static library, and
   rebuilds when the diff changes.
 

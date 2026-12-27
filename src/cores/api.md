@@ -11,7 +11,7 @@ In `src/cores/NAME/`. The name is small letters and digits, a letter first.
 |---|---|
 | `lua/NAME.lua` | the [description](#the-description-luanamelua): what the core is and what it can do, data only |
 | `tonegenerator.h`, `tonegenerator.cpp` | the [class](#the-class-ctonegenerator) `CToneGenerator` |
-| `core.mk` | adds its objects to `OBJS`, and what they need to `INCLUDE` and `DEFINE`; included by [`src/Makefile`](../Makefile), so paths are from `src/`. The host's loops over samples ([`audio/dsp/dsp.h`](../audio/dsp/dsp.h)) are there for all |
+| `core.mk` | adds its objects to `OBJS` (`.c`, `.cpp`, `.cc` and `.S` compile), and what they need to `DEFINE`; `$(call upstream,NAME)` puts our diffs on its submodule. No `INCLUDE`: that is the whole kernel's, and two cores may each have a `filter.h`. Include by path (`"upstream/src/sid.h"`, `"engine/epiano.h"`); included by [`src/Makefile`](../Makefile), so paths are from `src/`. The host's loops over samples ([`audio/dsp/dsp.h`](../audio/dsp/dsp.h)) are there for all |
 | more modules in `lua/` | [`code`](#code-what-is-not-data), and what it needs |
 | `coreapi.h`, `coreapi.cpp` | [natives](#natives) of its own for Lua, if it has any |
 | [`coreparams.h`](dexed/coreparams.h) | the DX7's only (`bare`, below), whose TG settings are among the host's: the check refuses another |

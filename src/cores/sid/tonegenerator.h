@@ -26,7 +26,7 @@
 
 #include "tgnotes.h"
 #include "halfband.h"
-#include "sid.h"
+#include "upstream/src/sid.h"
 
 namespace sid
 {

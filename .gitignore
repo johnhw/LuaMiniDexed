@@ -23,4 +23,3 @@ __pycache__/
 /src/cores/cores.h
 /src/cores/cores.h.new
 /src/.build-options
-/src/cores/sampler/builtin.sf2

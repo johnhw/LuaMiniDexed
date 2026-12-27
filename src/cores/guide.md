@@ -57,11 +57,11 @@ Of a library, look at first:
 
 - **Does it take memory, lock or do file work as it renders?** It must not, on the audio cores. Give it its memory as it is made.
 - **What does a note cost, in the worst voice a user can make?** See [What it may cost](#what-it-may-cost).
-- **Its licence.** The kernel is GPL-3.0-or-later as a whole.
+- **Its licence.** The kernel is GPL-3.0-or-later as a whole, or version 3 only with a core that is.
 - **Global state.** Two TGs render at the same moment on two processor cores, so tables may be shared and state may not.
 
-Bring it in as a git submodule, `upstream/` in the core's folder, untouched, with your changes as diffs in `patches/` beside it, which the core's `core.mk` applies
-([`sid/core.mk`](sid/core.mk); [`notes/upstream_patches.md`](../../notes/upstream_patches.md)). If the sound has to be cut out of an application, there is another way: [`notes/synthcores.md`](../../notes/synthcores.md#scavenge-and-wrap).
+Bring it in as a git submodule, `upstream/` in the core's folder, untouched, with your changes as diffs in `patches/` beside it, their order in `patches/series`, and
+`$(call upstream,NAME)` in `core.mk` ([`sid/core.mk`](sid/core.mk); [`notes/upstream_patches.md`](../../notes/upstream_patches.md#how-they-are-applied)). Include its headers by path (`"upstream/src/sid.h"`), not by an `-I`. If the sound has to be cut out of an application, there is another way: [`notes/synthcores.md`](../../notes/synthcores.md#scavenge-and-wrap).
 
 ## The voice
 

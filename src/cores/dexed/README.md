@@ -1,6 +1,6 @@
 # The core `dexed`
 
-The DX7's engine: Synth_Dexed (the submodule `upstream/`, with our changes in `patches/`, which [`apply-patches.sh`](apply-patches.sh) puts on in the order of the list in [`core.mk`](core.mk)),
+The DX7's engine: Synth_Dexed (the submodule `upstream/`, with our changes in `patches/`),
 and what was added to it ([`notes/synth.md`](../../../notes/synth.md), [`notes/waves.md`](../../../notes/waves.md)).
 
 | File | What |

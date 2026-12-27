@@ -15,16 +15,14 @@
 . "$(dirname "$0")/../lib.sh"
 . "$REPO/tests/host/luajit.sh"
 TSF=$REPO/src/cores/sampler/upstream
-[ -f "$TSF/tsf.h" ] || skip "the submodule TinySoundFont is not checked out"
 cd "$SRC" || exit 1
-[ "$(sh cores/apply-patches.sh -w "$TSF" "$PWD"/cores/sampler/patches/tsf-{check,level,samples,voices,render,filter}.diff)" = yes ] ||
-	{ echo "FAILED: cores/sampler/patches/tsf-*.diff do not apply"; exit 1; }
+need_upstream sampler
 git -C "$TSF" show HEAD:tsf.h > "$OUT/tsf-upstream.h"
 python3 cores/sampler/builtin.py "$OUT/builtin.sf2"
 python3 cores/sampler/builtin.py "$OUT/again.sf2"
 cmp "$OUT/builtin.sf2" "$OUT/again.sf2" || { echo "FAILED: builtin.py: not the same twice"; exit 1; }
 need_cores sampler
-INC="-I$HERE/inc -I$REPO/tests/host/tgqueue/inc -Icores/sampler -I$TSF -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
+INC="-I$HERE/inc -I$REPO/tests/host/tgqueue/inc -Icores/sampler -I$REPO/tools/render/hostinc -Iaudio -Icore -Isupport -I$OUT -I."
 SAN="-fsanitize=undefined,address -fno-sanitize-recover=all"
 [ -z "$RENDER" ] || SAN=
 # (upstream's is not held to the sanitisers: it is what we compare with)

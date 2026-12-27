@@ -2,8 +2,8 @@
 #
 # A synth core heard on this computer, in seconds, without a kernel or a Pi: each of its factory
 # voices plays the same phrase, one after another, into a WAV; and the peak of each is said, and
-# what is wrong with it: silent, clipping, a sample that is no number. For a core that is its own C++
-# alone (as the square is, and what tools/new-core.sh makes); the SID, the sampler and the pad are heard by their
+# what is wrong with it: silent, clipping, a sample that is no number. For a core that is its own C++,
+# with an engine/ or none (as the square is, and what tools/new-core.sh makes); the SID, the sampler and the pad are heard by their
 # host tests (RENDER=FILE.wav tests/host/NAME/NAME-test.sh).
 #
 # Usage: tools/hear/hear.sh NAME [OUT.wav]		(default: NAME.wav, here)
@@ -21,6 +21,12 @@ cd "$REPO/src"
 mkdir "$OUT/cores"
 sh cores/cores.sh cores "$NAME" > "$OUT/cores/cores.h"
 SOURCES=$(ls cores/"$NAME"/*.cpp | grep -v 'coreapi\.cpp$')
+for f in cores/"$NAME"/engine/*.c cores/"$NAME"/engine/*.cpp; do
+	[ -f "$f" ] || continue
+	case $f in *.c) CC="gcc -std=c99" ;; *) CC="g++ -std=c++14" ;; esac
+	$CC -O2 -Wall -c -o "$OUT/$(basename "$f").o" "$f"
+	SOURCES="$SOURCES $OUT/$(basename "$f").o"
+done
 # shellcheck disable=SC2086
 g++ -O2 -std=c++14 -Wall -DCORE="$NAME" -I"$REPO/tests/host/tgqueue/inc" -Icores/"$NAME" -I"$REPO/tools/render/hostinc" -Iaudio -Icore -Isupport \
 	-I"$OUT" -I. -o "$OUT/hear" "$HERE/hear.cpp" $SOURCES
