@@ -19,6 +19,9 @@ repo = sys.argv[1] if len(sys.argv) > 1 else os.path.join(os.path.dirname(__file
 src = os.path.join(repo, "src")
 sources = glob.glob(os.path.join(src, "core", "*.cpp")) + glob.glob(os.path.join(src, "audio", "*.cpp"))
 text = {path: open(path).read() for path in sources}
+# (the notes a delay's side may last: named once, for the effect and the curves)
+beats = re.search(r'#define DELAY_BEAT_NAMES ("[^"]*")', open(os.path.join(src, "audio", "beats.h")).read()).group(1)
+names = {"DELAY_BEAT_NAMES": beats, "DelayBeats - 1.0f": "%d.0f" % beats.count(",")}
 
 NUM = r"(-?[\d.]+)f?"
 ROW = re.compile(r'\{\s*"(\w+)",\s*' + r",\s*".join([NUM] * 4) + r',\s*"([^"]*)",\s*(0|"[^"]*"),\s*([\w:|\s]+?)\s*\}')
@@ -30,7 +33,13 @@ def table(symbol):
     for body in text.values():
         m = pat.search(body)
         if m:
-            return ROW.findall(m.group(1))
+            body = m.group(1)
+            for name, value in names.items():
+                body = body.replace(name, value)
+            rows = ROW.findall(body)
+            if len(rows) != len(re.findall(r'^\s*\{', body, re.M)):
+                sys.exit("gen-fxparams: a row of %s that is not understood" % symbol)
+            return rows
     sys.exit("gen-fxparams: no table " + symbol)
 
 
@@ -44,7 +53,7 @@ enabled = re.search(r"EnabledInfo = (\{[^;]*\});", effects_cpp).group(1)
 enabled_row = ROW.findall(enabled)[0]
 disabled = re.search(r"DisabledInfo = (\{[^;]*\});", effects_cpp).group(1)
 disabled_row = ROW.findall(disabled)[0]         # (an effect off until enabled)
-effects = re.findall(r'\{\s*"(\w+)",\s*"([\w.]+)",\s*(true|false),\s*(true|false),\s*([\w:]+),\s*[\w:]+\s*\}', effects_cpp)
+effects = re.findall(r'\{\s*"(\w+)",\s*"([\w.]+)",\s*(true|false),\s*(?:true|false),\s*(true|false),\s*([\w:]+),\s*[\w:]+\s*\}', effects_cpp)
 if not effects:
     sys.exit("gen-fxparams: no Effects table in effects.cpp")
 
