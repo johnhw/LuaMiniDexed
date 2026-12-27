@@ -48,8 +48,11 @@
 -- Y held; it comes before the name alone. Bindings are by button name, the
 -- same on every pad.
 --
--- The default (with the menus on the HDMI screen, menukeys.lua has the
--- buttons of M.MenuKeys first, as the keyboard's keys):
+-- A button pressed takes a keyboard's way: the hook ui.input first (a welcome is
+-- ended, a blank screen shown), then the buttons of M.MenuKeys are the keyboard's
+-- keys for whoever has them (a page that is open, then the menus on the HDMI
+-- screen: pckeyboard.offer). The rest, and those that nobody used, do what
+-- they are bound to. The default:
 --   D-pad up, down     the menus up and down (as an encoder turned)
 --   D-pad right, A     select
 --   D-pad left, B      back
@@ -76,6 +79,7 @@ local ffi = require "ffi"
 local bit = require "bit"
 local native = require "native"
 local actions = require "actions"
+local pckeyboard = require "pckeyboard"
 local keycodes = require "keycodes"
 local hooks = require "hooks"
 local sched = require "sched"
@@ -121,7 +125,7 @@ M.Bindings = {
   start = "panic", guide = "help",
   ["y+up"] = "press_up", ["y+down"] = "press_down",
 }
--- With the menus on the screen: [name] = the key it is there (menukeys.lua)
+-- While a page or the screen's menus take keys: [name] = the key it is
 local K = keycodes
 M.MenuKeys = { up = K.Up, down = K.Down, right = K.Right, left = K.Left,
                a = K.Enter, b = K.Escape, back = K.Home }
@@ -135,7 +139,8 @@ local held = {}                 -- [n] = { [name] = what it started (a note or C
 local overrides = {}            -- owner -> bindings (set_bindings)
 local order = {}                -- owners, the latest last
 local settings_bindings = nil   -- the settings' gamepad.bindings
-local repeating = nil           -- { task, n, name }
+local repeats = pckeyboard.repeater()
+local repeating = nil           -- the button that repeats: its pad's number and name
 
 local function warn(why) fault.warn("gamepad", why) end
 
@@ -165,30 +170,13 @@ local function send(n, a, b, c)
   native.md_midi_inject("upad" .. n, msg, 3, 0)
 end
 
-local menus                     -- pckeyboard.menus (menukeys.lua, once loaded)
-local function menu_key(name)
-  local code = M.MenuKeys[name]
-  menus = require("pckeyboard").menus
-  if not code or not menus then return false, false end
-  local repeats = menus.repeats(code)
-  if menus.key(code, 0, true) then return true, repeats end
-  return false, false
-end
-
-local function stop_repeat()
-  if repeating then
-    sched.cancel(repeating.task)
-    repeating = nil
-  end
-end
-
--- A button pressed: what it is bound to starts (true: something did)
+-- A button pressed: the key it is, or what it is bound to
 local function press(n, name, down)
-  local used, repeats = menu_key(name)
-  local again = nil
-  if used then
-    again = repeats and function() return menus.repeats(M.MenuKeys[name]) and menu_key(name) end
-  else
+  if hooks.run("ui.input", "gamepad") then return end
+  local code = M.MenuKeys[name]
+  local used, again
+  if code then used, again = pckeyboard.offer(code, 0, true) end
+  if not used then
     local what = binding(name, down)
     if what == nil or what == false then return end
     if type(what) == "string" then
@@ -212,25 +200,15 @@ local function press(n, name, down)
     if ok == nil then warn(("%s: %s"):format(name, tostring(why))) end
     again = M.Repeats[name] and function() return actions.run(what) ~= nil end
   end
-  if again and M.RepeatDelay > 0 then
-    stop_repeat()
-    local r = { n = n, name = name }
-    r.task = sched.after(M.RepeatDelay, function()
-      if repeating ~= r then return end
-      r.task = sched.every(M.RepeatEvery, function()
-        if repeating ~= r or not pads[n] or not pads[n].buttons[name] or not again() then
-          if repeating == r then repeating = nil end
-          return false
-        end
-      end)
-    end)
-    repeating = r
+  if again then
+    repeating = n .. name
+    repeats.start(M.RepeatDelay, M.RepeatEvery, again)
   end
 end
 
 -- A button let go: the note or CC it started ends
 local function release(n, name)
-  if repeating and repeating.n == n and repeating.name == name then stop_repeat() end
+  if repeating == n .. name then repeats.stop() end
   local h = held[n] and held[n][name]
   if type(h) == "table" then send(n, h[1], h[2], h[3]) end
   if held[n] then held[n][name] = nil end
@@ -296,7 +274,7 @@ local function poll_pad(n)
   local c = state_c
   if native.md_pad_read(n - 1, c) == 0 then
     if pads[n] then                     -- unplugged: let go of all
-      for name in pairs(held[n] or {}) do fault.call("gamepad", release, n, name) end
+      for name in pairs(pads[n].buttons) do fault.call("gamepad", release, n, name) end
       pads[n], held[n] = nil, nil
     end
     return

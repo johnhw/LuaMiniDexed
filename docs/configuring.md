@@ -953,7 +953,8 @@ a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
 The buttons are named the same on every known pad (Cross is `a` on a PS4 pad). With
 the menus on the HDMI screen, the D-pad, A, B and Back move through them as the PC
 keyboard's arrows, Enter, Esc and Home do. On a number, though, A opens no field to type in: ← and → change it, and A
-on a note limit waits for a key to be played.
+on a note limit waits for a key to be played. A page over the menus (the help, the Lua console, the walkthrough) has those
+buttons while it is open: B closes the first two, and is "try again" in the walkthrough, where A is "yes".
 
 Bindings change any button: an action (as for [Controls](#controls)), a note while it
 is held, a CC (127 held, 0 let go), or `false` for nothing. `"held+button"` is a

@@ -113,8 +113,9 @@
 --       ...), before the menus. true: used up.
 --   ui.input (source)
 --       someone at the controls: "control" (a button's trigger, an
---       encoder's detent, a MIDI button: before its action) or "keyboard"
---       (a PC keyboard's report with a key down, before the keys hook).
+--       encoder's detent, a MIDI button: before its action), "keyboard"
+--       (a PC keyboard's report with a key down, before the keys hook) or
+--       "gamepad" (a button pressed, after the gamepad hook).
 --       For a welcome message or a screen saver. true: used up (the input
 --       does nothing; a button's press fires nothing more).
 --   keys (report, n, device)

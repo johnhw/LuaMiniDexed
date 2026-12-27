@@ -53,9 +53,16 @@
 -- menus, the actions and the notes: one that key gives false for does what it
 -- does without it. Notes already sounding still end on release. Several may
 -- want the keys (MiniDexed's own): the last to take them has them, and each
--- lets go of its own only.
+-- lets go of its own only. A game pad's buttons that are keys come the same way
+-- (gamepad.lua).
 --   pckeyboard.take(handler)    the keys are handler's (again: it comes first)
 --   pckeyboard.leave(handler)   it wants them no more: they are the one's before
+--   pckeyboard.offer(code, mods, pad)   a key for whoever has the keys (M.focus), then
+--           for the menus on the screen: true if one used it, and, if it repeats while
+--           held, a function that gives it once more (true to go on). pad: from a game pad
+--   pckeyboard.repeater()    what repeats a key or button held, one for each keyboard or
+--           pad: r.start(delay, every, again) calls again() after delay ms and then each
+--           every ms, until it is false or M.RepeatMax has gone by; r.stop()
 --
 -- The modifiers held name the table of M.Bindings and M.BeforeMenus a key
 -- is looked up in: "ctrl", "ctrl_shift", "alt" (with Shift or not),
@@ -164,6 +171,43 @@ function M.take(handler)
   takers[#takers + 1], M.focus = handler, handler
 end
 
+-- The key to handler h (menukeys, or the focus)
+local function give(h, code, mods, pad)
+  if not h then return false end
+  local repeats = h.repeats(code)       -- (asked first: the key may change what is shown)
+  if not h.key(code, mods, pad) then return false end
+  return true, repeats and function(now) return h.repeats(code) and h.key(code, now or mods, pad) end or nil
+end
+
+function M.offer(code, mods, pad)
+  local used, again = give(M.focus, code, mods, pad)
+  if not used then used, again = give(M.menus, code, mods, pad) end
+  return used, again
+end
+
+function M.repeater()
+  local r, task, since = {}, nil, 0
+  function r.stop()
+    if task then task:cancel() end
+    task = nil
+  end
+  local function once(again)
+    if (sched.now() - since) / 1000 <= M.RepeatMax and again() then return true end
+    r.stop()
+    return false
+  end
+  function r.start(delay, every, again)
+    r.stop()
+    if delay <= 0 then return end
+    since = sched.now()
+    task = sched.after(delay, function()
+      task = nil
+      if once(again) then task = sched.every(every, once, again) end
+    end)
+  end
+  return r
+end
+
 local band = bit.band
 
 -- The octave up or down (the keypad's * and /), held to its range; a
@@ -228,49 +272,24 @@ function M.new(emit)
     send(0x80, ch, notes[code], 0)
   end
 
-  -- The key held and repeating (0: none), its modifiers, the handler it
-  -- goes to, when it was pressed, and the task that repeats it
-  local held, held_mods, held_by, held_since, task = 0, 0, nil, 0, nil
-  local function stop()
-    held = 0
-    if task then
-      sched.cancel(task)
-      task = nil
+  local held, held_mods = 0, 0  -- the key that repeats, and the modifiers held now
+  local repeats = M.repeater()
+  local function used(code, was_used, again)
+    if again then
+      held = code
+      repeats.start(M.RepeatDelay, M.RepeatEvery, function() return again(held_mods) end)
     end
-  end
-  -- The key held, once again: true to go on repeating; else it stops
-  -- (and the task repeating it is cancelled)
-  local function repeat_once()
-    if held ~= 0 and (sched.now() - held_since) / 1000 <= M.RepeatMax
-       and held_by.repeats(held) and held_by.key(held, held_mods) then
-      return true
-    end
-    stop()
-    return false
-  end
-  local function start()          -- (M.RepeatDelay after the press: task is this one)
-    task = nil
-    if repeat_once() then task = sched.every(M.RepeatEvery, repeat_once) end
-  end
-  -- The key goes to handler h (menukeys, or the focus); true if used
-  local function use(h, code, mods)
-    local repeats = h.repeats(code)     -- (asked first: the key may change what is shown)
-    if not h.key(code, mods) then return false end
-    if repeats and M.RepeatDelay > 0 then
-      held, held_mods, held_by, held_since = code, mods, h, sched.now()
-      task = sched.after(M.RepeatDelay, start)
-    end
-    return true
+    return was_used
   end
 
   local function press(code, mods)
     if not M.Enabled then return end    -- (here, not where the reports come in: what a key began before still ends)
-    stop()                      -- (a key pressed: the one held stops repeating)
-    if M.focus and use(M.focus, code, mods) then return end
+    repeats.stop()              -- (a key pressed: the one held stops repeating)
+    if used(code, give(M.focus, code, mods)) then return end
     local with = modifiers(mods)
     local before = not (M.menus and M.menus.modal()) and binding(M.BeforeMenus, with, code)
     if before and actions.run(before) then return end   -- (false: nothing to do)
-    if M.menus and use(M.menus, code, mods) then return end
+    if used(code, give(M.menus, code, mods)) then return end
     local action = binding(M.Bindings, with, code)
     if not action and with ~= "ctrl" and with ~= "ctrl_shift" then
       action = binding(M.Bindings, "", code)
@@ -303,7 +322,7 @@ function M.new(emit)
     for i = 1, Slots do         -- released keys
       local code = last[i]
       if code ~= 0 and not find(keys, code) then
-        if held == code then stop() end
+        if held == code then repeats.stop() end
         note_off(code)
       end
     end

@@ -277,7 +277,9 @@ local function midi_in(device, data, n)
 end
 
 local Focus = {
-  key = function(code, mods)
+  key = function(code, mods, pad)
+    -- (a game pad's B: "again". Ending it all is too much for a button that means "no")
+    if code == keycodes.Escape and pad then answer("again") return true end
     if code == keycodes.Escape then M.stop("ended at the keyboard") return true end
     local char = (code == keycodes.Enter or code == keycodes.KeypadEnter) and "\n" or keycodes.char(code, mods or 0)
     answer(a:key(char))
