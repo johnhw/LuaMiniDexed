@@ -20,6 +20,7 @@
 --   a.knob = "Menu knob"     proven: it chooses; a.knob_switch true: a press takes it
 --   a.button = "Button 1"    proven, if there is no knob: once yes, twice again, held off
 --   a.midi = true            a MIDI keyboard is proven: C, D, E, each three times
+--   a.pad = true             a game controller is plugged in: A and B, the keys Enter and Esc (gamepad.lua)
 -- Times are in ms.
 
 local buttons = require "buttons"
@@ -108,6 +109,7 @@ function M:how()
     out[1] = ("%s: press once for yes, twice to try again, hold to switch off"):format(self.button)
   end
   if self.midi then out[#out + 1] = "MIDI keyboard: any C three times is yes, any D three times try again, any E three times switch off" end
+  if self.pad then out[#out + 1] = "Game controller: A is yes, B try again" end
   out[#out + 1] = "PC keyboard: Y yes, N try again, D switch off (Esc ends the walkthrough)"
   out[#out + 1] = "Serial or telnet console: type y, n or d, and Enter (pinsafe off ends it)"
   out[#out + 1] = "You can switch the Pi off at any time: nothing breaks, and it begins again at the next start"

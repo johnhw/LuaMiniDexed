@@ -8,15 +8,23 @@
 -- press and release between two reads is seen, a button with another held
 -- ("y+up"), the bindings over the default (settings, a performance's,
 -- a script's, false), notes and CCs while held and let go when unplugged,
--- the "gamepad" hook first, M.Enabled, the mod matrix sources, rumble and
--- LEDs refused without a device.
+-- the "gamepad" hook first, M.Enabled, the way of a PC keyboard's keys (the
+-- welcome ended by a button that does nothing else, a page that has the keys,
+-- which has its repeats too), the mod matrix sources, rumble and LEDs refused
+-- without a device.
 
 local ffi = require "ffi"
 local native = require "native"
 local gamepad = require "gamepad"
 local actions = require "actions"
+local config = require "config"
 local hooks = require "hooks"
 local modmatrix = require "modmatrix"
+local display = require "display"
+local keycodes = require "keycodes"
+local menu = require "menu"
+local pckeyboard = require "pckeyboard"
+local sched = require "sched"
 local hash = require "tests.hash"
 
 local M = {}
@@ -208,6 +216,39 @@ function M.run(log)
     record_all()
     gamepad.configure({ gamepad = { enabled = true } })
 
+    -- 6b. as a keyboard's keys: the welcome, then a page that has the keys
+    local quiet = menu.WelcomeQuiet
+    menu.WelcomeQuiet = 0
+    menu.welcome("Hello")
+    local type0 = config.current.display.type
+    config.current.display.type = "hd44780"     -- (someone sees it)
+    tap("down")
+    check("the welcome is ended, and that is all", tostring(display.welcome_lines()) .. took(), "nil")
+    config.current.display.type = type0
+    tap("down")
+    check("then it is the menus' again", took(), "down")
+    menu.WelcomeQuiet = quiet
+    local got = {}
+    local page = { repeats = function(code) return code == keycodes.Down end,
+                   key = function(code, _, pad) got[#got + 1] = code .. tostring(pad) return code ~= keycodes.Home end }
+    pckeyboard.take(page)
+    tap("down") tap("b") tap("back") tap("start")
+    check("a page has the pad's keys", table.concat(got, " "),
+          ("%dtrue %dtrue %dtrue"):format(keycodes.Down, keycodes.Escape, keycodes.Home))
+    check("what it does not use is as bound", took(), "home panic")
+    got, gamepad.RepeatDelay = {}, 5
+    push(1, B.down) poll()
+    local till = sched.now() + (5 + 2.5 * gamepad.RepeatEvery) * 1000
+    while sched.now() < till do sched.run() end
+    check("held, it repeats there", #got, 4)
+    push(1, 0) poll()
+    till = sched.now() + 2 * gamepad.RepeatEvery * 1000
+    while sched.now() < till do sched.run() end
+    check("let go, no more", #got, 4)
+    gamepad.RepeatDelay = 0
+    pckeyboard.leave(page)
+    took()
+
     -- 7. a generic pad, and a second pad
     push(2, 1 + 4, { [2] = 255 }, 0)
     poll()
@@ -253,7 +294,7 @@ function M.run(log)
   native.md_midi_inject = inject
   gamepad.RepeatDelay, gamepad.Enabled = repeat_delay, enabled
   gamepad.set_bindings(nil, "performance")
-  gamepad.configure(require("config").current)
+  gamepad.configure(config.current)
   hooks.release("test")
   log(("%d checks, %d failed"):format(count, failed))
   log("hash " .. h:hex())

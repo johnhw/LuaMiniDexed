@@ -153,13 +153,19 @@ public:
 	// The log panes' colours (md_screen_log_colours): LogColours of them,
 	// in TLogColour's order; nCount given, the rest kept
 	void SetLogColours (const u16 *pAttrs, unsigned nCount);
-	// The screen as it is now held for nMillis (at most MaxFreezeMillis;
+	// Text (UTF-8, nBytes) as cells: each character code page 437 has its
+	// byte, any other (or a broken sequence) chMissing, a control character
+	// a space. How many there are, nSize at most
+	static unsigned Cells (char *pTo, unsigned nSize, const char *pFrom, unsigned nBytes,
+			       char chMissing);
+	// The screen as it is now, or (pChars and pAttrs, not 0) these cells,
+	// Rows * Columns of them, held for nMillis (at most MaxFreezeMillis;
 	// 0: let go now), once the frames have drawn it (within their budget;
 	// not drawn within MaxFreezeDrawMicros: let go) and sent it out: the
 	// cells, the log and layouts change as ever behind it, and show when
 	// it ends (a splash)
 	// (While blanked: no freeze; while being shown again, one may start.)
-	void Freeze (unsigned nMillis);
+	void Freeze (unsigned nMillis, const char *pChars = 0, const u16 *pAttrs = 0);
 	// The screen black (bBlank; burn-in on a stage TV or an OLED panel):
 	// the frames draw it black (within their budget), send that out, and
 	// then draw and send nothing; the cells, the log and layouts change as

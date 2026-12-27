@@ -818,8 +818,8 @@ next one, or the one being saved.
 name, and `P.set_enabled("midi", true)` switches it back on. A panel that is off keeps
 its frame, with "(off)" after its title, and is blank inside. It has no panes and no
 widgets, so nothing of it is drawn or updated, and prints to its log are dropped. The
-screen is laid out again at once: log panes show the log's lines again, but lines a
-script printed to a panel (the MIDI and OSC messages) start afresh. A panel stays off in
+screen is laid out again at once: log panes show the log's lines again, and lines a
+script printed to a panel (the MIDI and OSC messages) are back with it. A panel stays off in
 later layouts too, until switched back on or the script that switched it off goes (if
 several did, once all have).
 `P.enabled(name)` tells whether a panel is on. From the console: `lua
@@ -827,7 +827,7 @@ require("panels").set_enabled("osc", false)`. A layout's own hooks can check `P.
 too: [`hdmilayout.lua`](../examples/scripts/hdmilayout.lua)'s MIDI and OSC hooks do no work for a panel that is off.
 
 The panels belong to the script that shows them: when it is unloaded, they go with it,
-and the layout of `screen.panes` comes back. The script need not clean up.
+and the layout before them comes back (`screen.panes`', if there was none). The script need not clean up.
 
 **Colour themes.** The colours are kept apart from the layout, in [`lua/themes.lua`](../src/lua/themes.lua):
 `plain` (grey), `midnight` (navy), `neon` (purple, pink and cyan) and `ember` (charcoal,
@@ -906,7 +906,7 @@ The actions:
 | Recording | `record_start` `record_stop` `record_toggle` `record_save` `record_abort` (see [Recording](#recording)), `play_recording` (the last recording's MIDI file, or stop it) |
 | PC keyboard | `octave_up` `octave_down` (the notes its keys play; the keypad's * and /) |
 | System | `reset` `safe_reset` `reboot` `save_log` (the recent log to `minidexed.log` on the card), `reboot_normal` `reboot_readonly` `reboot_iron` `reboot_lockdown` `reboot_headless_lockdown` (restart in that [mode](#read-only-iron-and-lockdown), for that boot only) |
-| HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `console_view` (a Lua console over the whole screen, or the dashboard again), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
+| HDMI screen | `help` (the keys' help over the screen, or gone again), `console` (the screen's Lua console takes the keys, or gives them back), `console_view` (a Lua console over the whole screen, or the dashboard again), `wiring` (what was found of the wiring, or gone again, while [pinsafe](wiring.md) runs), `screen_off` `screen_on` `screen` (black, shown, or the other), `log_page_up` `log_page_down` (a screen of the log back or forward; an encoder: one a detent) `log_follow` (the newest lines again), `table_page_up` `table_page_down` (a page of the screen's tables back or on; an encoder: one a detent) |
 | MIDI learn | `learn` (the next control moved moves the parameter shown) `learn_mode` (on or off) |
 | Checkpoints | `checkpoint_save:N` `checkpoint_restore:N`: keep the whole configuration in slot N (1 if not given), and go back to it |
 | Settings | `set:cutoff+5`, `set:tg2.volume=100`, `set:tg1.voice=5`, `set:tg3.channel=omni`, `set:portamento.mode=full_time`, `set:reverb.level-0.05`: set any TG setting of the performance file, in its form (every TG, `all.` too, or `tgN.` for one), or an effect's parameter, or step it (on an encoder, each detent steps it) |
@@ -941,7 +941,8 @@ a wireless receiver, nor Bluetooth). Up to four (`upad1` to `upad4`).
 The buttons are named the same on every known pad (Cross is `a` on a PS4 pad). With
 the menus on the HDMI screen, the D-pad, A, B and Back move through them as the PC
 keyboard's arrows, Enter, Esc and Home do. On a number, though, A opens no field to type in: ← and → change it, and A
-on a note limit waits for a key to be played.
+on a note limit waits for a key to be played. A page over the menus (the help, the Lua console, the walkthrough) has those
+buttons while it is open: B closes the first two, and is "try again" in the walkthrough, where A is "yes".
 
 Bindings change any button: an action (as for [Controls](#controls)), a note while it
 is held, a CC (127 held, 0 let go), or `false` for nothing. `"held+button"` is a

@@ -79,6 +79,8 @@
 --                                 boolean T or F
 --   osc.send(ip, port, address, ...)   sends one (ip as md_net_ip): true,
 --                                 or nil and why
+--   osc.addresses()               those there are (for Tab: complete.lua), but the
+--                                 settings' and the actions'
 --   osc.run(address, ...)         what a message from outside with these
 --                                 arguments (as osc.message's) would do,
 --                                 done now: true, or nil and why (send.lua's
@@ -509,12 +511,28 @@ local function setting(msg, segs)
   return set(path, norm, msg.args[1], sub(msg.types, 1, 1))
 end
 
-local Spaces = {
-  midi = function(msg, segs)
-    local fn = Midi[segs[2] or ""]
+local Tempo = {
+  bpm = function(msg)
+    local bpm = msg.args[1]
+    if type(bpm) ~= "number" or bpm ~= bpm then return false end
+    tempo.set_bpm(bpm)
+  end,
+}
+for _, what in ipairs { "start", "stop", "continue" } do
+  Tempo[what] = function(msg) if pressed(msg) then tempo[what]() end end
+end
+
+-- /midi/NAME, /tempo/NAME: one of a table
+local function one_of(list)
+  return function(msg, segs)
+    local fn = list[segs[2] or ""]
     if not fn or segs[3] then return false end
     return fn(msg)
-  end,
+  end
+end
+
+local Spaces = {
+  midi = one_of(Midi),
   tg = setting,
   param = setting,
   action = function(msg, segs)
@@ -529,18 +547,7 @@ local Spaces = {
     local ok, why = actions.run(spec)
     if ok == nil then complain("%s", why) end    -- (false: nothing to do)
   end,
-  tempo = function(msg, segs)
-    local what = segs[2]
-    if what == "bpm" then
-      local bpm = msg.args[1]
-      if type(bpm) ~= "number" or bpm ~= bpm then return false end
-      tempo.set_bpm(bpm)
-    elseif what == "start" or what == "stop" or what == "continue" then
-      if pressed(msg) then tempo[what]() end
-    else
-      return false
-    end
-  end,
+  tempo = one_of(Tempo),
   get = function(msg, segs)
     local rest = {}
     for k = 2, #segs do rest[k - 1] = segs[k] end
@@ -551,6 +558,16 @@ local Spaces = {
     reply(msg, "/pong")
   end,
 }
+
+-- The addresses there are, but for the settings' (/tg/N/..., /param/...) and the actions'
+function M.addresses()
+  local out = { "/ping" }
+  for name in pairs(Midi) do out[#out + 1] = "/midi/" .. name end
+  for name in pairs(Tempo) do out[#out + 1] = "/tempo/" .. name end
+  for address in pairs(M.map) do out[#out + 1] = address end
+  table.sort(out)
+  return out
+end
 
 -- A control of osc.map
 local function control(spec, msg)

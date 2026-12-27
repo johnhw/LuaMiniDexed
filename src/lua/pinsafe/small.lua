@@ -5,7 +5,7 @@
 --   small.frames(v, say, columns, rows)   what to show, one after another: a list of
 --                { menu, param, value, extra = { row 3, ... }, ms = how long }; the first
 --                three as menu.message has them. v: walk.lua's view. say: what can answer now:
---                { knob, switch, button, midi, keyboard: true if so; at = the knob's choice;
+--                { knob, switch, button, midi, keyboard, pad: true if so; at = the knob's choice;
 --                  moved = true: it was just moved; hold = "knob" or "button": what passes over
 --                  a part when it is held }
 --   small.Width  the letters that a line of a step's brief, hints and means has at most
@@ -16,12 +16,12 @@
 -- below, all at once.
 
 local util = require "util"
+local walk = require "pinsafe.walk"
 
 local M = {}
 
 M.Width = 15                    -- (16 columns: the menus' second line begins with a space)
 M.FirstMs, M.PageMs = 4000, 2500        -- what to do stands longer than the rest
-M.States = { works = "Works!", off = "Off for now", unsure = "Not tried", skipped = "Not there" }
 M.Words = { "Yes", "No", "Skip" }
 M.Means = { "It works", "Try again", "Off for now" }
 
@@ -52,6 +52,7 @@ local function answers(say, words, width)
   end
   if say.midi then return { "C, C, C: " .. y, ("D: %s E: %s"):format(n, d) } end
   if say.keyboard then return { ("Y=%s N=%s"):format(y, n), "D=" .. d } end
+  if say.pad then return { ("A=%s B=%s"):format(y, n) } end
   return { "Look, and wait" }
 end
 
@@ -68,7 +69,7 @@ function M.frames(v, say, columns, rows)
   local out = {}
   if v.note then
     local n = v.note
-    local brief = n.brief or M.States[n.state]
+    local brief = n.brief or walk.States[n.state].small
     if type(brief) == "table" then return { frame("", brief[1], brief[2], {}, rows) } end
     return { frame("", v.small, brief, {}, rows) }
   end

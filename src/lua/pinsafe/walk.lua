@@ -12,6 +12,8 @@
 --                            and for a small display small, brief, hints, words, means, optional
 --   w.results                { { title, state, text }, ... }: state "works", "off", "unsure" (no one
 --                            said) or "skipped"
+--   walk.States[state]       how it is said: { log = in the log and the report, small = on a small
+--                            display, note = on the screen as it ends, mark and colour = in its list }
 --   w:rest()                 the titles of the steps not reached
 --   w.ended                  why it is over: "done", "nobody", or what stop was given
 --
@@ -49,6 +51,13 @@ M.GraceMs = 700                 -- an answer so soon after a step begins was mea
 M.Quiet = 3
 
 M.Labels = { yes = "Yes, it works", again = "No, try again", off = "No, switch it off for now" }
+
+M.States = {
+  works = { log = "works", small = "Works!", note = "it works", mark = "[x] ", colour = "bright_green" },
+  off = { log = "SWITCHED OFF", small = "Off for now", note = "switched off for now", mark = "[-] ", colour = "bright_yellow" },
+  unsure = { log = "not known", small = "Not tried", note = "not tried", mark = "[?] ", colour = "bright_yellow" },
+  skipped = { log = "not tried", small = "Not there", note = "not tried", mark = "[ ] ", colour = "white" },
+}
 
 local function of(step, field, now)
   local v = step[field]

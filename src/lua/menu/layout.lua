@@ -339,8 +339,8 @@ end
 --                               the TG whose menu it is in; {op}, {ctl}, {n}
 --                               (any other name) its list's param
 --   "level"                     the same, with the target's own name
---   { "Store", "@store", param }   a screen of its own: a handler of menu.lua's
---                               (menu.handlers), which has the param
+--   { "Store", "@store", param }   what menu.lua has by that name (menu.handlers:
+--                               "What an item is"), which has the param
 --   { "Filter", menu = "filter", param = }   opens a menu: by its name here,
 --                               or a list
 -- and it may have
@@ -352,7 +352,7 @@ end
 --   locked = true               only while the SD card is read-only (boot.mode)
 --   alone = true                its name alone on line 1
 --   detail = fn() -> text       shown on line 1 while it is highlighted
---   handler = "note_key"        for a target with a handler of its own
+--   handler = "note_key"        for a target that does more than step
 -- A menu may have
 --   fill = "library_fill"       a function of menu.handlers' that makes its items, fn(menu),
 --                               each time it is opened

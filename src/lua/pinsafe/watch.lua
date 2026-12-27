@@ -20,7 +20,9 @@
 --                                which is on another pin, by what moved (moved(pin),
 --                                followed(pin): its changes) as it was turned: the fields that fit,
 --                                and "swapped" (its own pins) or "elsewhere" (one of
---                                the list spare); nil if there is nothing to say
+--                                the list spare), nil and nil if none does; then the
+--                                field that is still, "clock" or "data"; nil alone
+--                                if there is nothing to say
 --   watch.rewired(e, fields)     a copy of the encoder with these pins. One that another of
 --                                its wires had goes to that one in exchange: no two are
 --                                ever the same (config.lua leaves out one with such)
@@ -50,13 +52,13 @@ function M.misfit(e, moved, followed, spare)
   -- (in turn with the wire that is right, that is: a switch pressed a few times moves too)
   local function astray(g) return moved(g) >= M.Still and followed(g) * 4 >= moved(g) * 3 end
   if e.switch and astray(e.switch) then
-    return { [quiet] = e.switch, switch = e[quiet] }, "swapped"
+    return { [quiet] = e.switch, switch = e[quiet] }, "swapped", quiet
   end
   local best
   for _, g in ipairs(spare) do
     if astray(g) and (not best or moved(g) > moved(best)) then best = g end
   end
-  if best then return { [quiet] = best }, "elsewhere" end
+  return best and { [quiet] = best } or nil, best and "elsewhere" or nil, quiet
 end
 
 local Wires = { "clock", "data", "switch" }

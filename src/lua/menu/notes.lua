@@ -1,5 +1,5 @@
 -- menu/notes.lua: the menus' note limits of a TG set from a key played: Low
--- and High (H.note_key: items with a path too, stepped as any), Split.
+-- and High (H.note_key: items with a path, stepped as any), Split.
 --
 --   notes.install(H, E)   adds H.note_key, H.split (E: the menu engine,
 --                         menu.lua)
@@ -11,11 +11,10 @@ local util = require "util"
 
 local M = {}
 
--- Adds the handlers to H; E: the menu engine (menu.lua). The events are
--- menu.lua's (menu.Events: each named as it is).
+-- Adds the items to H; E: the menu engine (menu.lua, "What an item is")
 function M.install(H, E)
   local Omni, Disabled = channels.Omni, channels.Disabled
-  local s, screen, item_name, this_tg = E.s, E.screen, E.item_name, E.tg
+  local s, this_tg = E.s, E.tg
   local handle, flush = E.handle, E.flush
 
   -- Note limits from a key: Select on Low, High or Split waits for the next
@@ -72,59 +71,59 @@ function M.install(H, E)
     if s.parent ~= l.parent or s.item ~= l.item or this_tg() ~= l.tg then
       return                    -- the menu moved on: the note plays
     end
-    E.note_whole("note limits", every_limits, set_every_limits)
-    local tg = l.tg
-    local st = S.tg_state(tg)
-    if l.param == "low" then
-      set_limits(tg, key, math.max(key, st.note_high))
-    elseif l.param == "high" then
-      set_limits(tg, math.min(key, st.note_low), key)
-    else
-      set_limits(tg, key, math.max(key, st.note_high))
-      local ch = S.channel(tg)
-      for t = 1, s.tgs do
-        local o = S.tg_state(t)
-        local och = S.channel(t)
-        if t ~= tg and (och == ch or och == Omni or ch == Omni) and och ~= Disabled
-           and o.note_low < key and o.note_high >= key then
-          set_limits(t, o.note_low, key - 1)
+    E.changing(function()
+      local tg = l.tg
+      local st = S.tg_state(tg)
+      if l.param == "low" then
+        set_limits(tg, key, math.max(key, st.note_high))
+      elseif l.param == "high" then
+        set_limits(tg, math.min(key, st.note_low), key)
+      else
+        set_limits(tg, key, math.max(key, st.note_high))
+        local ch = S.channel(tg)
+        for t = 1, s.tgs do
+          local o = S.tg_state(t)
+          local och = S.channel(t)
+          if t ~= tg and (och == ch or och == Omni or ch == Omni) and och ~= Disabled
+             and o.note_low < key and o.note_high >= key then
+            set_limits(t, o.note_low, key - 1)
+          end
         end
       end
-    end
+    end, "note limits", every_limits, set_every_limits)
     handle("update")
     flush()
     return true         -- used: not played
   end
 
-  -- Low, High (param "low", "high"): a value, or the key played
-  function H.note_key(event)
-    local tg, param = this_tg(), s.parameter
-    if event == "select" then
-      toggle_learning(tg, param)
-      event = "update"
-    elseif waiting(tg, param) and (event == "down" or event == "up") then
-      stop_learning()
-    end
-    H.target(event)
-    if waiting(tg, param) then screen("TG" .. tg, item_name(), "Play a key", false, false) end
+  -- What it shows while it waits
+  local function play_a_key(r, tg)
+    r.title, r.text = "TG" .. tg, "Play a key"
+    return r
   end
 
-  E.Asks[H.note_key] = function(it, tg)
-    if waiting(tg, it.param) then return "Play a key" end
-  end
+  -- Low, High (param "low", "high"): a value, or the key played. A step ends the wait
+  H.note_key = setmetatable({
+    get = function(r, it, up, tg)
+      if E.is_open(it) and waiting(tg, it.param) then return play_a_key(r, tg) end
+      return H.target.get(r, it, up, tg)
+    end,
+    step = function(more, it, tg)
+      if waiting(tg, it.param) then stop_learning() end
+      E.step_value(H.note_key, more, it, nil, tg)
+    end,
+    select = function(it, tg) toggle_learning(tg, it.param) end,
+  }, { __index = H.target })
 
-  function H.split(event)
-    local tg = this_tg()
-    if event == "select" then
-      toggle_learning(tg, "split")
-    elseif not E.is_redraw(event) then
-      if event ~= "down" and event ~= "up" then E.shortcut(event) end
-      return
-    end
-    local st = S.tg_state(tg)
-    screen("TG" .. tg, item_name(), waiting(tg, "split") and "Play a key"
-           or util.note_name(st.note_low) .. ".." .. util.note_name(st.note_high), false, false)
-  end
+  H.split = { own = true,
+    get = function(r, it, _, tg)
+      if waiting(tg, "split") then return play_a_key(r, tg) end
+      local st = S.tg_state(tg)
+      r.text = util.note_name(st.note_low) .. ".." .. util.note_name(st.note_high)
+      return r
+    end,
+    select = function(_, tg) toggle_learning(tg, "split") end,
+  }
 end
 
 return M

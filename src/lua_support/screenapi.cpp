@@ -67,9 +67,18 @@ void md_screen_reset (void)
 	if (s_pScreenConsole != 0) s_pScreenConsole->Reset ();
 }
 
-void md_screen_freeze (unsigned nMillis)
+void md_screen_freeze (unsigned nMillis, const char *pChars, const uint16_t *pAttrs, unsigned nCells)
 {
-	if (s_pScreenConsole != 0) s_pScreenConsole->Freeze (nMillis);
+	bool bCells = nCells == CScreenConsole::Rows * CScreenConsole::Columns;
+	if (s_pScreenConsole != 0)
+	{
+		s_pScreenConsole->Freeze (nMillis, bCells ? pChars : 0, bCells ? pAttrs : 0);
+	}
+}
+
+unsigned md_cells (const char *pText, unsigned nBytes, char *pCells, unsigned nSize, int nMissing)
+{
+	return pText != 0 && pCells != 0 ? CScreenConsole::Cells (pCells, nSize, pText, nBytes, nMissing) : 0;
 }
 
 void md_screen_blank (int bBlank)

@@ -115,7 +115,7 @@ Every hook a script adds belongs to that script. Unloading the script removes th
 | `midi.out` | `device, data, n, cable`: a message about to be sent | Not sent |
 | `midi.panic` | `channel, cc, device`: All Sound Off or All Notes Off ended the notes of a channel, or System Reset, the action `panic`, `midi.panic()` or a flood that lost note offs (`channel` nil), every note; or this script's MIDI handlers went, as one failed (`channel` nil too). Not run when no note was ended (Reset All Controllers, an All Notes Off that `midi.ignore_all_notes_off` ignores) | |
 | `ui.event` | `name`: a menu event such as `"select"` or `"up"` | Used up |
-| `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran) or `"keyboard"` (a PC keyboard report with a key down) | Used up |
+| `ui.input` | `source`: `"control"` (a button, encoder or MIDI button, before its action; not the release of a press whose action ran), `"keyboard"` (a PC keyboard report with a key down) or `"gamepad"` (a game controller's button pressed) | Used up |
 | `menu.build` | `menus`: the menus were built: add or change items. Adding a handler rebuilds them | |
 | `menu.shown` | `line1, line2, value`: the menus wrote the display (a view of them redraws) | |
 | `display.draw` | `rows, columns`: a screen is about to be shown: set any of `rows[1]` to `rows[#rows]` to a string (1 and 2 are the menu's two lines). `display.redraw()` draws again | |
@@ -1283,7 +1283,7 @@ sets them through the menus, so the display, the encoder and the view stay in st
 
 | Call | Does |
 |---|---|
-| `menu.value_at(i [, r])` | item `i` of the list shown: its record (below), or nil (a submenu, a command). While its own screen asks something, the question as text (`"Delete Main? No"`) |
+| `menu.value_at(i [, r])` | item `i` of the list shown: its record (below), or nil (a submenu, a command). What has a screen of its own (Store, a command, a question) has one while that is open, with `own` true: its text (`"Delete Main? No"`) |
 | `menu.value([r])` | while a value's screen is shown: its record, with `item` added; nil in a list, or on a screen that edits no value (Store, the performances) |
 | `menu.set_value(v)` | sets the value shown to `v` (held to its range, whole if its step is) through its own setter, as one step to undo, and redraws: `true`, or nil and why (no value shown, or one not set by number: a voice chosen by name) |
 | `menukeys.nudge(n [, fine])` | the value shown `n` steps up (down if `n < 0`), as `n` turns; `fine`: by 1 where a step is larger (Volume's 8): `true`, or nil and why |

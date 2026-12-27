@@ -13,7 +13,7 @@
 --                 steps). Another item: → opens it (a submenu, or a
 --                 screen of its own: Store, Learn CC...), ← goes back; on
 --                 that screen they step it, as the encoder turns. What acts
---                 at once (Save: menu.Acts) takes an Enter
+--                 at once (Save: menu.acts) takes an Enter
 --   Enter         a number: type one (below); a switch: flip it; a choice
 --                 (named steps): its list (below); the Back row: back;
 --                 anything else: open it, or Select on its own screen
@@ -363,13 +363,14 @@ local on_back = false
 
 -- What is highlighted: the list (menu.list()), the item (nil: the Back
 -- row), and its value's record if it is a value (a name typed is not:
--- Enter or → opens it)
+-- Enter or → opens it; nor is a screen of its own)
 local function highlighted()
   local l = menu.list()
   if on_back then return l end
   local it = l.items[l.highlight]
   if not it or it.handler == menu.handlers.text then return l, it end
-  return l, it, menu.value_at(l.highlight, shown)
+  local r = menu.value_at(l.highlight, shown)
+  return l, it, r and not r.own and r or nil
 end
 
 -- An item's screen open: true while one is (the menus' "editing")
@@ -430,7 +431,7 @@ local function side(n, mods)
   local _, it, r = highlighted()
   if not it then return event("back") end
   if r or open_now() then return step(n, mods) end
-  if n > 0 and menu.Acts[it.handler] then return said(nil, "Enter or A does it") end
+  if n > 0 and menu.acts(it) then return said(nil, "Enter or A does it") end
   return event(n > 0 and "select" or "back")
 end
 

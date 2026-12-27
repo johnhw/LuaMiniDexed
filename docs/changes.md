@@ -19,6 +19,8 @@ The newest first. What LuaMiniDexed does as a whole is in the
 - **Modulation of a DX7 voice's parameters goes on while a file is written.** An LFO on an operator's level stood still during a save or an export, and dipped for a moment at each step in the menus. The menus now show the setting there, as they do for the cutoff, not where the LFO is. A route to `delay_ms` glides.
 - **A choice under a CC has equal parts of its travel everywhere.** For a voice's and an effect's choices (an LFO's wave, the reverb's type) the first and the last had half as much as the others; a knob learnt for one may now switch a little earlier or later. OSC's `/get/.../norm` gives a switch or a choice as 0-1 too.
 - **A TG's note filter holds for `synth.note_on` too,** as its note limits do: a script that plays a TG itself gets only the notes that the TG plays.
+- **A game controller ends the welcome,** as every other control does, and works the page that is open (B closes the help) and not the menus behind it.
+- **The HDMI screen's menu says as much as the LCD:** Learnt CCs says which CC it is, Problems where, All TGs' voice its number.
 - **A System Reset while a file is copied over FTP** no longer holds the notes up: up to 4.5 s before, now as long as without (some 30 ms), but for a rare pause of the SD card itself.
 - **A restart by a weak power supply is named as one,** at the next start and in `minidexed-crash.log`. It looked like a hang.
 - **A panic ends everything.** The action `panic` (a button, a game controller's Start, OSC) stops a latched arpeggio and a MIDI file being played too, as a panic over MIDI does. It, All Sound Off and System Reset now also end the tails of the reverb, the delay and the chorus; All Notes Off lets them ring.
