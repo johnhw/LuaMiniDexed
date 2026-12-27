@@ -42,7 +42,8 @@
 --   midi.length(status)            the bytes of a message with this status
 --                                  (3 if it has no fixed length)
 --   midi.set_thru(route, from, to) MIDI thru route 1 to config.platform.ThruRoutes
---                                  ("" or nil: off)
+--                                  ("" or nil: off). What the route sent to is let go
+--                                  first, on every channel: CC 64 at 0, All Notes Off
 --   midi.thru[route]               { from, to } as set now
 --   midi.thru_settings[route]      ... and as the settings have them
 --   midi.counts                    what came in, for status lights:
@@ -133,14 +134,28 @@ M.thru_ignore = 0
 M.thru, M.thru_settings = {}, {}
 for route = 1, config.platform.ThruRoutes do M.thru[route], M.thru_settings[route] = { "", "" }, { "", "" } end
 
+-- A device whose route goes: the note offs and pedal ups of what is down there would no longer reach it, so
+-- its pedals are let go, and its notes, on every channel (those another route holds there too)
+local quiet_msg = ffi.new("uint8_t[3]")
+local function quiet(device)
+  for ch = 0, 15 do
+    quiet_msg[0], quiet_msg[1], quiet_msg[2] = 0xB0 + ch, 64, 0
+    native.md_midi_send(device, quiet_msg, 3, 0)
+    quiet_msg[1] = 123
+    native.md_midi_send(device, quiet_msg, 3, 0)
+  end
+end
+
 function M.set_thru(route, from, to)
   if not M.thru[route] then
     return nil, ("route %s: 1-%d"):format(tostring(route), config.platform.ThruRoutes)
   end
   from, to = from or "", to or ""
   if from == "" or to == "" then from, to = "", "" end
+  local was = M.thru[route]
   M.thru[route] = { from, to }
   native.md_midi_thru(route, from, to, M.thru_ignore)
+  if was[2] ~= "" and (was[1] ~= from or was[2] ~= to) then quiet(was[2]) end
   return true
 end
 

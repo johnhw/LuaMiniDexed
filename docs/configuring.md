@@ -1064,7 +1064,8 @@ byte garbled on the serial line lets go too, as it may have been a note off. A
 keyboard that sends no active sensing is left alone: if its lead comes out with keys
 down, plug it in again and press them, or send a panic.
 
-The MIDI menu can also set the thru route, and so can each performance.
+The MIDI menu can also set the thru route, and so can each performance. When a route changes, the device it sent to
+gets pedal up and All Notes Off on every channel, as the note offs of keys still down would go elsewhere.
 
 | Setting | Default | Meaning |
 |---|---|---|
