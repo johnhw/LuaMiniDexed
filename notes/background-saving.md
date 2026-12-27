@@ -9,7 +9,7 @@
 
 - **What muted the sound was not the card:** the main loop itself makes the save, 250 ms a pass. Circle's drivers yield while they wait (`NO_BUSY_WAIT`), so a task can write
   beside it, as FTP's uploads do. A Pi 3's card driver did not: [`circle-sdhost-yield.diff`](../src/patches/circle-sdhost-yield.diff).
-- **Not in small steps from the main loop:** a card's pause would be the notes'. **Not on another core:** 1 to 3 make the sound, and the scheduler, FatFs's locks and the drivers are core 0's.
+- **Not in small steps from the main loop:** a card's pause would be the notes'. (Lua's small files go by a task of their own, [`filework.h`](../src/support/filework.h): whole, and one at a time.) **Not on another core:** 1 to 3 make the sound, and the scheduler, FatFs's locks and the drivers are core 0's.
   **No driver with DMA or interrupts:** the copying is about 3% of core 0's time at stereo's 384 KB/s.
 - **One setting, two ways.** `"stop"` is the code it was. It needs no more memory than the recording, and works on a Pi with one core, where `"background"` is refused: the sound is made between
   the blocks there.

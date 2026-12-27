@@ -162,9 +162,10 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
-- **Notes wait while Lua writes to the card** (a performance, a checkpoint, what MIDI learn learnt): 2 to 15 ms a sector, and 100 to 419 ms when the card pauses, which it did in two
-  runs of eight ([`performance.md`](performance.md#latency-boot-and-memory)). A write of a whole text by a Circle task, as FTP's worker does it, would end that: `jobs.write_steps` hands over the text and
-  yields until it is done. Nothing else in Lua may want the card meanwhile (`md_card_busy`). Other main-loop steps are under 10 ms, but for a long script compiled (13) and the dashboard laid out again (20).
+- **Notes wait while the main loop itself uses a file and the card pauses** ([`performance.md`](performance.md#latency-boot-and-memory)). The jobs' files go by a task ([`files.lua`](../src/lua/files.lua)). At once, still:
+  a voice stored or kept, and its sidecar; a script stored over SysEx; a recording of `record.save = "stop"` (the sound is muted then); a bank's voices, a checkpoint and a script read for the first time; what a script opens
+  itself. Such a one also waits if the task is in a write that the card holds up: FatFs lets one in at a time.
+- **Other main-loop steps** are under 10 ms, but for a long script compiled (13) and the dashboard laid out again (20).
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
@@ -224,7 +225,7 @@ knob that works with any core), a parameter shown only if another has some value
 - Finished notes are retired only when Lua asks (ENGINE-10).
 - FTP downloads are read in pieces that do not line up with sectors (net-12).
 - `display.Chunk`, for the quicker HD44780.
-- Store Voice and Keep write the bank and its sidecar in the key's event. If notes wait: `jobs.write_file` ([`jobs.lua`](../src/lua/jobs.lua)).
+- Store Voice and Keep write the bank and its sidecar in the key's event, and say at once how it went. In a job (`files.beside`) notes would not wait, and the menu would say so a moment later.
 - One byte of a DX7 voice written makes every live note's update run whole; and `op_table`, whose place is in the middle of `Dexed`.
 - A very long MIDI file as it is read: single passes of 28 ms on a PC.
 

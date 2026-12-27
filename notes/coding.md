@@ -147,7 +147,8 @@ The conventions that scripts see (numbering, units, names of settable things) ar
   `util.unstack`. When a third module needs a helper, it goes into `util`.
 - Files through `datafile.read`/`write` (a power cut leaves the old file or the
   new, whole);
-  long writes through `performance.write_file` (in steps).
+  what is written as somebody plays through `jobs.write_file`, and a job's other files within
+  `files.beside` (a task's work: the card pauses for seconds).
 
 ### Comments
 
