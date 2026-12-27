@@ -111,7 +111,7 @@
 	{"path": "compressor.attack", "kind": "real", "default": 5, "comment": "ms, the gain's time constant down", "min": 1, "max": 1000},
 	{"path": "compressor.release", "kind": "real", "default": 200, "comment": "ms, and up", "min": 10, "max": 5000},
 	{"path": "compressor.enabled", "kind": "bool", "default": false, "comment": "true: on (off by default)"},
-	{"path": "midi.baud_rate", "kind": "number", "default": 31250, "comment": "serial MIDI", "min": 300, "max": 4000000},
+	{"path": "midi.baud_rate", "kind": "number", "default": 31250, "comment": "serial MIDI", "min": 300, "max": 3000000},
 	{"path": "midi.thru", "kind": "thru", "default": [], "comment": "routes, each message from one device sent on to another as it arrives, e.g. { { from = \"umidi1\", to = \"ttyS1\" } }"},
 	{"path": "midi.thru_ignore_clock", "kind": "bool", "default": false},
 	{"path": "midi.thru_ignore_active_sensing", "kind": "bool", "default": false},

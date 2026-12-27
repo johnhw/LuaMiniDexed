@@ -49,6 +49,7 @@ private:
 	bool HandlePacket (const u8 *pData, size_t nLength, unsigned nCable) override;
 
 	void Transmit (const u8 *pMessage, size_t nLength, unsigned nCable) override;
+	size_t TransmitPart (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nCable) override;
 
 private:
 	// A packet's bytes go to its cable's parser (CMIDIParser, without
@@ -68,6 +69,7 @@ private:
 	CUSBMIDIDevice * volatile m_pMIDIDevice;
 
 	static const unsigned SendPassUs = 2000;	// sending in one Process at most
+	static const size_t SysExPiece = 12;		// (4 ms of a DIN socket; a multiple of 3)
 	static const unsigned StuckUs = 1000000;	// a send that failed after this long
 	boolean m_bSendStuck;		// the device took nothing: not sent to
 

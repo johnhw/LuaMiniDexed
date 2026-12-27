@@ -9,6 +9,7 @@ public:
 	CXHCIUSBDevice () : m_pEndpoint0 (0) { for (auto &p : m_pEndpoint) p = 0; }
 	TUSBSpeed GetSpeed () { return USBSpeedHigh; }
 	u8 GetSlotID () { return 1; }
+	boolean IsEndpoint0Busy () { return m_pEndpoint[1] != 0 && m_pEndpoint[1]->IsInTransfer (); }
 	void RegisterEndpoint (u8 nID, CXHCIEndpoint *p) { m_pEndpoint[nID] = p; }
 	TXHCIDeviceContext *GetDeviceContext () { return &m_Context; }
 	CUSBEndpoint *GetEndpoint0 () { return m_pEndpoint0; }

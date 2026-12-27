@@ -472,11 +472,14 @@ static CSPIMaster *SPIBus (void)	{ return 0; }
 static CSPIMaster *SPIBus (void)	{ return s_pUI != 0 ? s_pUI->GetSPIMaster () : 0; }
 #endif
 
+// (a longer one is a mistake, and the main loop waits: 23 us a byte at 400 kHz)
+static const unsigned I2CMaxCount = 4096;
+
 int md_i2c_write (unsigned nAddress, const uint8_t *pData, unsigned nCount)
 {
 	CI2CMaster *pI2C = I2CBus ();
 	if (pI2C == 0) return NoBus;
-	if (nAddress > 0x7F || pData == 0 || nCount == 0) return -I2C_MASTER_INALID_PARM;
+	if (nAddress > 0x7F || pData == 0 || nCount == 0 || nCount > I2CMaxCount) return -I2C_MASTER_INALID_PARM;
 	return pI2C->Write ((u8) nAddress, pData, nCount);
 }
 
@@ -484,7 +487,7 @@ int md_i2c_read (unsigned nAddress, uint8_t *pData, unsigned nCount)
 {
 	CI2CMaster *pI2C = I2CBus ();
 	if (pI2C == 0) return NoBus;
-	if (nAddress > 0x7F || pData == 0 || nCount == 0) return -I2C_MASTER_INALID_PARM;
+	if (nAddress > 0x7F || pData == 0 || nCount == 0 || nCount > I2CMaxCount) return -I2C_MASTER_INALID_PARM;
 	return pI2C->Read ((u8) nAddress, pData, nCount);
 }
 
@@ -493,7 +496,8 @@ int md_i2c_write_read (unsigned nAddress, const uint8_t *pWrite, unsigned nWrite
 {
 	CI2CMaster *pI2C = I2CBus ();
 	if (pI2C == 0) return NoBus;
-	if (nAddress > 0x7F || pWrite == 0 || nWrite == 0 || pRead == 0 || nRead == 0)
+	if (   nAddress > 0x7F || pWrite == 0 || nWrite == 0 || pRead == 0 || nRead == 0
+	    || nWrite > I2CMaxCount || nRead > I2CMaxCount)
 	{
 		return -I2C_MASTER_INALID_PARM;
 	}

@@ -108,23 +108,64 @@ void CMIDIKeyboard::Process (boolean bPlugAndPlayUpdated)
 
 void CMIDIKeyboard::Transmit (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
-	if (m_pMIDIDevice && !m_bSendStuck)
+	TransmitPart (pMessage, nLength, 0, nCable);
+}
+
+// A long SysEx goes in pieces of SysExPiece bytes: an interface to a DIN socket
+// takes 3 bytes a ms, a bank dump 1.3 s
+size_t CMIDIKeyboard::TransmitPart (const u8 *pMessage, size_t nLength, size_t nDone, unsigned nCable)
+{
+	if (m_pMIDIDevice == 0 || m_bSendStuck)
 	{
-		unsigned nStart = CTimer::GetClockTicks ();
-		if (   !m_pMIDIDevice->SendPlainMIDI (nCable, pMessage, nLength)
-		    && CTimer::GetClockTicks () - nStart >= StuckUs)
+		return nLength;
+	}
+
+	bool bSent;
+	unsigned nStart = CTimer::GetClockTicks ();
+	if (nLength <= SysExPiece || pMessage[0] != 0xF0 || pMessage[nLength-1] != 0xF7)
+	{
+		bSent = m_pMIDIDevice->SendPlainMIDI (nCable, pMessage, nLength);
+		nDone = nLength;
+	}
+	else
+	{
+		// (USB MIDI 1.0, 4: three bytes a packet, of the kind 4; the last,
+		// of one to three, of 5 to 7)
+		u8 Packets[SysExPiece / 3 * 4];
+		unsigned nSize = 0;
+		while (nDone < nLength && nSize < sizeof Packets)
+		{
+			unsigned nBytes = nLength - nDone < 3 ? nLength - nDone : 3;
+			bool bLast = nDone + nBytes == nLength;
+			Packets[nSize++] = nCable << 4 | (bLast ? 4 + nBytes : 4);
+			for (unsigned i = 0; i < 3; i++)
+			{
+				Packets[nSize++] = i < nBytes ? pMessage[nDone + i] : 0;
+			}
+			nDone += nBytes;
+		}
+		bSent = m_pMIDIDevice->SendEventPackets (Packets, nSize);
+	}
+
+	if (!bSent)
+	{
+		if (CTimer::GetClockTicks () - nStart >= StuckUs)
 		{
 			m_bSendStuck = TRUE;
 			LOGWARN ("%s: takes no messages, none sent until it is plugged in again",
 				 GetDeviceName ());
 		}
+		return nLength;			// (its rest would mean nothing)
 	}
+
+	return nDone;
 }
 
 void CMIDIKeyboard::USBMIDIMessageHandler (const u8 *pPacket, unsigned nLength, unsigned nCable)
 {
 	if (nCable < MaxCables)
 	{
+		StillThere (nCable);
 		m_Cable[nCable].pParser->Parse (pPacket, nLength);
 	}
 }

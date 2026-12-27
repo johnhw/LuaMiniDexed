@@ -136,7 +136,7 @@ compressor = {
 
 -- MIDI
 midi = {
-  baud_rate = 31250,                   -- 300 to 4000000; serial MIDI
+  baud_rate = 31250,                   -- 300 to 3000000; serial MIDI
   thru = {},                           -- routes, each message from one device sent on to another as it arrives, e.g. { { from = "umidi1", to = "ttyS1" } }
   thru_ignore_clock = false,
   thru_ignore_active_sensing = false,

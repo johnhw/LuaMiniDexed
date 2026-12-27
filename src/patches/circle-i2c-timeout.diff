@@ -1,7 +1,8 @@
-diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
+diff --git a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
+index 537a44b..1576fbc 100644
 --- a/lib/i2cmaster.cpp
 +++ b/lib/i2cmaster.cpp
-@@ -29,6 +29,43 @@
+@@ -29,12 +29,52 @@
  #include <circle/timer.h>
  #include <assert.h>
  
@@ -13,9 +14,6 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
 +// next second fails at once, so a stuck bus costs about 20 ms a second.
 +static const unsigned BaseTimeoutUs = 20000;
 +static const unsigned StuckHoldUs = 1000000;
-+static unsigned s_nStuckSince = 0;
-+static boolean s_bStuck = FALSE;
-+
 +static unsigned TransferLimitUs (unsigned nCount, unsigned nClockSpeed)
 +{
 +	return BaseTimeoutUs + nCount * (20000000 / (nClockSpeed > 0 ? nClockSpeed : 100000));
@@ -26,30 +24,42 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
 +	return CTimer::GetClockTicks () - nStart > nLimitUs;
 +}
 +
-+static boolean BusStuck (void)
-+{
-+	if (s_bStuck && CTimer::GetClockTicks () - s_nStuckSince < StuckHoldUs)
-+	{
-+		return TRUE;
-+	}
-+	s_bStuck = FALSE;
-+	return FALSE;
-+}
-+
-+static void SetStuck (void)
-+{
-+	s_bStuck = TRUE;
-+	s_nStuckSince = CTimer::GetClockTicks ();
-+}
-+
  #if RASPPI < 4
  	#define DEVICES		2
  #else
-@@ -189,12 +226,20 @@
+ 	#define DEVICES		7
+ #endif
+ 
++// (kept for each bus and address: a display that does not answer must not cost
++// the DAC its probe. i2cmaster-rp1.cpp has the same)
++static unsigned s_nStuckSince[DEVICES][128];
++static boolean s_bStuck[DEVICES][128];
++
++static boolean BusStuck (unsigned nDevice, u8 ucAddress)
++{
++	if (   s_bStuck[nDevice][ucAddress & 0x7F]
++	    && CTimer::GetClockTicks () - s_nStuckSince[nDevice][ucAddress & 0x7F] >= StuckHoldUs)
++	{
++		s_bStuck[nDevice][ucAddress & 0x7F] = FALSE;
++	}
++
++	return s_bStuck[nDevice][ucAddress & 0x7F];
++}
++
++static void SetStuck (unsigned nDevice, u8 ucAddress)
++{
++	s_bStuck[nDevice][ucAddress & 0x7F] = TRUE;
++	s_nStuckSince[nDevice][ucAddress & 0x7F] = CTimer::GetClockTicks ();
++}
++
+ #define CONFIGS			3
+ 
+ #define GPIOS			2
+@@ -189,12 +229,20 @@ int CI2CMaster::Read (u8 ucAddress, void *pBuffer, unsigned nCount)
  		return -I2C_MASTER_INALID_PARM;
  	}
  
-+	if (BusStuck ())
++	if (BusStuck (m_nDevice, ucAddress))
 +	{
 +		return -I2C_MASTER_TIMEOUT;
 +	}
@@ -66,7 +76,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  
  	PeripheralEntry ();
  
-@@ -211,13 +256,20 @@
+@@ -211,13 +259,20 @@ int CI2CMaster::Read (u8 ucAddress, void *pBuffer, unsigned nCount)
  	// transfer active
  	while (!(read32 (m_nBaseAddress + ARM_BSC_S__OFFSET) & S_DONE))
  	{
@@ -88,7 +98,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  	}
  
  	// transfer has finished, grab any remaining stuff from FIFO
-@@ -231,7 +283,15 @@
+@@ -231,7 +286,15 @@ int CI2CMaster::Read (u8 ucAddress, void *pBuffer, unsigned nCount)
  	}
  
  	u32 nStatus = read32 (m_nBaseAddress + ARM_BSC_S__OFFSET);
@@ -97,7 +107,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
 +	{
 +		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
 +		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
-+		SetStuck ();
++		SetStuck (m_nDevice, ucAddress);
 +
 +		nResult = -I2C_MASTER_TIMEOUT;
 +	}
@@ -105,11 +115,11 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  	{
  		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_ERR);
  
-@@ -269,11 +329,19 @@
+@@ -269,11 +332,19 @@ int CI2CMaster::Write (u8 ucAddress, const void *pBuffer, unsigned nCount)
  		return -I2C_MASTER_INALID_PARM;
  	}
  
-+	if (BusStuck ())
++	if (BusStuck (m_nDevice, ucAddress))
 +	{
 +		return -I2C_MASTER_TIMEOUT;
 +	}
@@ -125,7 +135,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  
  	PeripheralEntry ();
  
-@@ -308,11 +376,25 @@
+@@ -308,11 +379,25 @@ int CI2CMaster::Write (u8 ucAddress, const void *pBuffer, unsigned nCount)
  			nCount--;
  			nResult++;
  		}
@@ -144,7 +154,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
 +	{
 +		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
 +		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
-+		SetStuck ();
++		SetStuck (m_nDevice, ucAddress);
 +
 +		nResult = -I2C_MASTER_TIMEOUT;
 +	}
@@ -152,11 +162,11 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  	{
  		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_ERR);
  
-@@ -354,8 +436,17 @@
+@@ -354,8 +439,17 @@ int CI2CMaster::WriteReadRepeatedStart (u8 ucAddress,
  		return -I2C_MASTER_INALID_PARM;
  	}
  
-+	if (BusStuck ())
++	if (BusStuck (m_nDevice, ucAddress))
 +	{
 +		return -I2C_MASTER_TIMEOUT;
 +	}
@@ -170,7 +180,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  	u8 *pWriteData = (u8 *) pWriteBuffer;
  
  	PeripheralEntry ();
-@@ -384,6 +475,12 @@
+@@ -384,6 +478,12 @@ int CI2CMaster::WriteReadRepeatedStart (u8 ucAddress,
  		{
  			break;
  		}
@@ -183,7 +193,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  	}
  
  	u8 *pReadData = (u8 *) pReadBuffer;
-@@ -399,15 +496,23 @@
+@@ -399,15 +499,23 @@ int CI2CMaster::WriteReadRepeatedStart (u8 ucAddress,
  	CTimer::SimpleusDelay ((nWriteCount + 1) * 9 * 1000000 / m_nClockSpeed);
  
  	// transfer active
@@ -209,7 +219,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
  	}
  
  	// transfer has finished, grab any remaining stuff from FIFO
-@@ -421,7 +526,15 @@
+@@ -421,7 +529,15 @@ int CI2CMaster::WriteReadRepeatedStart (u8 ucAddress,
  	}
  
  	u32 nStatus = read32 (m_nBaseAddress + ARM_BSC_S__OFFSET);
@@ -218,7 +228,7 @@ diff -ruN a/lib/i2cmaster.cpp b/lib/i2cmaster.cpp
 +	{
 +		write32 (m_nBaseAddress + ARM_BSC_C__OFFSET, C_CLEAR);	// abort: disabled, FIFO cleared
 +		write32 (m_nBaseAddress + ARM_BSC_S__OFFSET, S_CLKT | S_ERR);
-+		SetStuck ();
++		SetStuck (m_nDevice, ucAddress);
 +
 +		nResult = -I2C_MASTER_TIMEOUT;
 +	}

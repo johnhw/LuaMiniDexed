@@ -4,12 +4,13 @@
 # patches, midikeyboard.cpp): QEMU with tests/usbmididev.py as the keyboard.
 # Its notes arrive; after a transfer error, a STALL, or its plug knocked, the
 # next notes do; one pulled out lets go of the notes it held; it can be
-# plugged in and out 30 times; and MIDI sent to it when it refuses it, or
+# plugged in and out 30 times; it is found though a request of its set-up
+# fails; and MIDI sent to it when it refuses it, or
 # never answers, holds nothing up for good.
 # (QEMU's USB controller is the Pi 3's: a Pi 4's and 5's, the xHCI one, has a
 # driver of its own, which nothing here runs.)
 #
-# Usage: tests/run-usbmidi.sh   (after qemu/build.sh; CASES="in cycles out" for some)
+# Usage: tests/run-usbmidi.sh   (after qemu/build.sh; CASES="in cycles setup out" for some)
 #
 . "$(dirname "$0")/lib.sh"
 
@@ -24,7 +25,7 @@ trap '[ -n "$DEV" ] && kill $DEV 2>/dev/null; rm -f "$SOCK"' EXIT
 usbmidi() {
 	local name=$1 limit=$2
 	shift 2
-	case " ${CASES:-in cycles out} " in *" $name "*) ;; *) return 1 ;; esac
+	case " ${CASES:-in cycles setup out} " in *" $name "*) ;; *) return 1 ;; esac
 	LOG=$OUT/usbmidi-$name.log
 	rm -f "$SOCK" "$LOG"
 	python3 -u "$TESTS/usbmididev.py" "$SOCK" "${@/#LOG/$LOG}" > "$OUT/usbmidi-$name.dev" 2>&1 &
@@ -89,6 +90,20 @@ cp "$OUT/usbmidi-in.cmd" "$OUT/usbmidi-cycles.cmd"
 # shellcheck disable=SC2086
 usbmidi cycles 300 $READY "${STEPS[@]}" midi 09907F01 &&
 same "30 times in and out" "$NOTES" "$WANTED+127 "
+
+# Each request of its set-up fails once, in turn: it is there all the same
+STEPS=()
+WANTED=
+for n in $(seq 9); do
+	STEPS+=(unplug wait 300 setup "$n" ioerror plug until LOG umidi1:_ready midi "$(printf '0990%02x64' $((n + 30)))" midi "$(printf '0880%02x00' $((n + 30)))")
+	WANTED="$WANTED+$((n + 30)) -$((n + 30)) "
+done
+cp "$OUT/usbmidi-in.cmd" "$OUT/usbmidi-setup.cmd"
+# shellcheck disable=SC2086
+usbmidi setup 300 $READY "${STEPS[@]}" midi 09907F01 && {
+	same "a request of its set-up fails, each in turn" "$NOTES" "$WANTED+127 "
+	same "... and did fail" "$(grep -c "^control request .* fails" "$OUT/usbmidi-setup.dev")" 9
+}
 
 # MIDI to it: taken, refused, taken, never answered (the first such send costs
 # 3 s, the next nothing), and after it is plugged in again taken once more

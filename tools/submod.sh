@@ -41,10 +41,11 @@ pin() {
 	submodules "$1"
 }
 
+# (the checkouts take MiniDexed's patches off, so before them, as a fetch may
+# fail: the next build applies them and is a whole one)
+. tools/circle-build.sh
+[ ! -e circle-stdlib/.git ] || circle_forget
+
 submodules .
 pin circle-stdlib $CircleStdlib
 pin circle-stdlib/libs/circle $Circle
-
-# (the checkouts took MiniDexed's patches off: the next build applies them)
-. tools/circle-build.sh
-circle_forget

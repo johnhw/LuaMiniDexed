@@ -25,7 +25,10 @@
 #include <circle/timer.h>
 #include <cstring>
 #include "serialmididevice.h"
+#include "baudrate.h"
+#include <circle/bcmpropertytags.h>
 #include <circle/devicenameservice.h>
+#include <circle/machineinfo.h>
 #include <assert.h>
 
 LOGMODULE("serialmididevice");
@@ -77,7 +80,20 @@ boolean CSerialMIDIDevice::Initialize (void)
 		return FALSE;
 	}
 
-	boolean res = m_pSerial->Initialize (m_pConfig->GetMIDIBaudRate ());
+	// (Circle asserts a rate that the UART's clock cannot be divided to)
+#if RASPPI >= 5
+	const unsigned nClock = 50000000;
+#else
+	const unsigned nClock = CMachineInfo::Get ()->GetClockRate (CLOCK_ID_UART);
+#endif
+	const unsigned nWanted = m_pConfig->GetMIDIBaudRate ();
+	const unsigned nBaudRate = NearestBaudRate (nWanted, nClock);
+	if (nBaudRate != nWanted)
+	{
+		LOGWARN ("%u baud is not to be had: %u (midi.baud_rate)", nWanted, nBaudRate);
+	}
+
+	boolean res = m_pSerial->Initialize (nBaudRate);
 	unsigned ser_options = m_pSerial->GetOptions();
 	// Ensure CR->CRLF translation is disabled for MIDI links
 	ser_options &= ~(SERIAL_OPTION_ONLCR);
@@ -178,6 +194,7 @@ void CSerialMIDIDevice::Receive (void)
 
 void CSerialMIDIDevice::ParseRaw (const u8 *pData, size_t nLength)
 {
+	StillThere ();
 	m_Parser.Parse (pData, nLength);
 }
 

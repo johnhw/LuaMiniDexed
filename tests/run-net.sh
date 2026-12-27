@@ -14,6 +14,8 @@
 #   minimal    static address, FTP off, syslog on without a server
 #   nodevice   ethernet, but no network device
 #   disabled   NetworkEnabled=0
+#   pulled     the USB adapter pulled out while the network runs, and put back:
+#              the link goes and comes, and the log says so (no hash)
 #
 # An unknown network.type is refused by the settings (lua/config.lua, the
 # configlua test), and so never reaches the bring-up.
@@ -29,7 +31,7 @@ STATIC="NetworkIPAddress=10.0.2.15 NetworkSubnetMask=255.255.255.0 NetworkDefaul
 
 settings() {
 	case $1 in
-	static)   echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC NetworkFTPEnabled=1 NetworkSyslogEnabled=1 NetworkSyslogServerIPAddress=10.0.2.2 UDPMIDIEnabled=1" ;;
+	static|pulled) echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC NetworkFTPEnabled=1 NetworkSyslogEnabled=1 NetworkSyslogServerIPAddress=10.0.2.2 UDPMIDIEnabled=1" ;;
 	dhcp)     echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=1 NetworkFTPEnabled=1" ;;
 	noaddr)   echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 NetworkIPAddress= NetworkSubnetMask=" ;;
 	minimal)  echo "NetworkEnabled=1 NetworkType=ethernet NetworkDHCP=0 $STATIC NetworkFTPEnabled=0 NetworkSyslogEnabled=1 NetworkSyslogServerIPAddress=" ;;
@@ -40,6 +42,7 @@ settings() {
 
 STATUS=0
 for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
+	[ $case != pulled ] || continue
 	OPTS="-a trace=68"			# net and lcd
 	[ $case == nodevice ] || OPTS="$OPTS -n none"
 	CMD=$TESTS/cmd/net-link.cmd
@@ -54,5 +57,47 @@ for case in ${CASES:-static dhcp noaddr minimal nodevice disabled}; do
 	} > "$OUT/net-$case"
 	expect "net-$case" "$OUT/net-$case" "net $case" || STATUS=1
 done
+
+# Pulled out and put back three times: what the hub's driver does then, called at its
+# address in the kernel, as tests/hw/usbport.py does. (QEMU itself ends, on an assert,
+# when a device goes that is being polled, by its device_del too: so the adapter is taken
+# from the network first. While frames come and go: tests/host/xhci)
+case " ${CASES:-pulled} " in *" pulled "*)
+	# shellcheck disable=SC2046
+	card $(settings pulled)
+	LOG=$OUT/net-pulled.log
+	. "$TESTS/../tools/toolchain.sh"
+	use_toolchain aarch64-none-elf || STATUS=1
+	SYMBOLS=$(aarch64-none-elf-nm -C "$TESTS/../src/kernel8.elf")
+	at() { echo "0x$(grep -F " T $1" <<< "$SYMBOLS" | head -1 | cut -d' ' -f1)"; }
+	{
+		echo 'wait until 30000 require("native").md_net_running() ~= 0'
+		cat <<EOF
+lua local c = require("ffi").cast _G.hub = c("void *(*) (void *, const char *, bool)", $(at "CDeviceNameService::GetDevice(char const*, bool)")) (c("void *(*) (void)", $(at "CDeviceNameService::Get()")) (), "uhub1", false)
+lua function _G.drop() local c = require("ffi").cast c("void (*) (void *, bool)", $(at "CNetDevice::RemoveNetDevice(bool)")) (c("void *(*) (int)", $(at "CNetDevice::GetNetDevice(TNetDeviceType)")) (0), true) end
+lua function _G.pull() local f = require("ffi").cast("bool (*) (void *, unsigned)", $(at "CUSBStandardHub::RemoveDeviceAt(unsigned int)")) for i = 0, 7 do f(hub, i) end end
+lua function _G.plug() require("ffi").cast("bool (*) (void *)", $(at "CUSBStandardHub::ReScanDevices()")) (hub) end
+EOF
+		for i in 1 2 3; do
+			echo 'lua drop()'
+			echo 'wait 300'
+			echo 'lua pull()'
+			echo 'wait until 5000 require("native").md_net_running() == 0'
+			echo "lua print(\"NETGONE\" .. \"$i\", require(\"native\").md_net_running() == 0)"
+			echo 'wait 1000'
+			echo 'lua plug()'
+			echo 'wait until 20000 require("native").md_net_running() ~= 0'
+			echo "lua print(\"NETBACK\" .. \"$i\", require(\"native\").md_net_running() ~= 0)"
+			echo 'wait 1000'
+		done
+		echo 'quit 0'
+	} > "$OUT/net-pulled.cmd"
+	RUN_OPTS="-n none" "$TESTS/run-qemu.sh" -t 150 "$OUT/net-pulled.cmd" >/dev/null || STATUS=1
+	for i in 1 2 3; do
+		check "the adapter pulled out, $i" "$LOG" "NETGONE$i	true"
+		check "... and put back" "$LOG" "NETBACK$i	true"
+	done
+	;;
+esac
 card	# back to the default settings
 exit $STATUS

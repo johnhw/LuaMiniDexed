@@ -29,6 +29,43 @@ static int s_nForward, s_nBack;			// the steps made
 static int s_nStorms;				// times it said that it is off
 static u32 s_nEnabled;				// the pins whose edges are looked for
 
+// Edges without a pause on a pin as its interrupt is switched on: as many
+// interrupts as it takes, at once or as soon as they are let in
+static bool s_bStorm;
+static unsigned s_nCritical;
+static CGPIOPin *s_pStorm;
+
+void EnterCritical (void)
+{
+	s_nCritical++;
+}
+
+void LeaveCritical (void)
+{
+	assert (s_nCritical > 0);
+	if (--s_nCritical == 0 && s_pStorm != 0)
+	{
+		CGPIOPin *pPin = s_pStorm;
+		s_pStorm = 0;
+		for (unsigned i = 0; i < 1000 && (pPin->m_bOn[0] || pPin->m_bOn[1]); i++)
+		{
+			s_nCritical++;		// (an interrupt handler's)
+			pPin->InterruptHandler ();
+			s_nCritical--;
+		}
+	}
+}
+
+void CGPIOPin::Storm (CGPIOPin *pPin)
+{
+	if (s_bStorm)
+	{
+		s_pStorm = pPin;
+		EnterCritical ();
+		LeaveCritical ();
+	}
+}
+
 static void RunTo (double Time)
 {
 	for (; s_nNext < s_Edges.size () && s_Edges[s_nNext].Time <= Time; s_nNext++)
@@ -240,6 +277,13 @@ int main (void)
 		nFailed += Check ("set again, it turns", nWrong <= 1);	(void) nWrong;
 		CControlEncoder::Set (0, 0, 0, 4);
 		nFailed += Check ("nothing is left on", s_nEnabled == 0);
+		s_nStorms = 0;
+		s_bStorm = true;
+		CControlEncoder::Set (0, ClockPin, DataPin, 4);
+		s_bStorm = false;
+		nFailed += Check ("edges without a pause as it is set up: off", s_nStorms == 1 && s_nEnabled == 0);
+		CControlEncoder::Set (0, 0, 0, 4);
+		s_nStorms = 1;
 		CControlEncoder::SetStorm (0, 10);
 		CControlEncoder::Set (0, ClockPin, DataPin, 4);
 		nFailed += Check ("with no limit: never off", Signal (&Interrupt, 10, 50) > 4000 && s_nStorms == 1);

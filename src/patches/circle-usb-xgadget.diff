@@ -1,0 +1,209 @@
+diff --git a/include/circle/usb/gadget/usbmidigadgetendpoint.h b/include/circle/usb/gadget/usbmidigadgetendpoint.h
+index 73c4674..d7d0ae9 100644
+--- a/include/circle/usb/gadget/usbmidigadgetendpoint.h
++++ b/include/circle/usb/gadget/usbmidigadgetendpoint.h
+@@ -58,6 +58,11 @@ private:
+ 
+ 	volatile boolean m_bInActive;
+ 
++	// MiniDexed (under m_SpinLock)
++	volatile boolean m_bConfigured = FALSE;	// else nothing is sent
++	unsigned m_nInStart = 0;		// when the transfer under way began (clock ticks)
++	boolean m_bWarned = FALSE;		// that it is not taken
++
+ 	static const size_t QueueSize = 8192+1;
+ 	u8 *m_pQueue;
+ 	volatile unsigned m_nInPtr;
+diff --git a/lib/usb/gadget/dwusbgadget.cpp b/lib/usb/gadget/dwusbgadget.cpp
+index f9e9065..24be0d5 100644
+--- a/lib/usb/gadget/dwusbgadget.cpp
++++ b/lib/usb/gadget/dwusbgadget.cpp
+@@ -139,6 +139,7 @@ boolean CDWUSBGadget::UpdatePlugAndPlay (void)
+ 	if (m_bPnPEvent[PnPEventSuspend])
+ 	{
+ 		m_bPnPEvent[PnPEventSuspend] = FALSE;
++		m_bPnPEvent[PnPEventConfigured] = FALSE;	// MiniDexed: from before it
+ 		bResult = TRUE;
+ 
+ 		// Remove EPs
+@@ -703,8 +704,7 @@ void CDWUSBGadget::HandleOutEPInterrupt (void)
+ 			else
+ 			{
+ 				CDWHCIRegister OutEPIntAck (DWHCI_DEV_OUT_EP_INT (nEP));
+-				OutEPIntAck.Set (  DWHCI_DEV_OUT_EP_INT_SETUP_DONE
+-						 | DWHCI_DEV_OUT_EP_INT_XFER_COMPLETE);
++				OutEPIntAck.Read ();	// MiniDexed: all there is, else it comes again
+ 				OutEPIntAck.Write ();
+ 			}
+ 		}
+diff --git a/lib/usb/gadget/dwusbgadgetendpoint.cpp b/lib/usb/gadget/dwusbgadgetendpoint.cpp
+index 1e7a69b..e545de5 100644
+--- a/lib/usb/gadget/dwusbgadgetendpoint.cpp
++++ b/lib/usb/gadget/dwusbgadgetendpoint.cpp
+@@ -385,7 +385,10 @@ void CDWUSBGadgetEndpoint::HandleOutInterrupt (void)
+ 
+ 	if (OutEPInt.Get () & DWHCI_DEV_OUT_EP_INT_EP_DISABLED)
+ 	{
+-		LOGPANIC ("EP%u disabled", m_nEP);
++		// MiniDexed: by CancelTransfer: acknowledged, no panic
++		CDWHCIRegister OutEPIntAck (DWHCI_DEV_OUT_EP_INT (m_nEP));
++		OutEPIntAck.Set (DWHCI_DEV_OUT_EP_INT_EP_DISABLED);
++		OutEPIntAck.Write ();
+ 	}
+ }
+ 
+@@ -424,7 +427,10 @@ void CDWUSBGadgetEndpoint::HandleInInterrupt (void)
+ 
+ 	if (InEPInt.Get () & DWHCI_DEV_IN_EP_INT_EP_DISABLED)
+ 	{
+-		LOGPANIC ("EP%u disabled", m_nEP);
++		// MiniDexed: by CancelTransfer: acknowledged, no panic
++		CDWHCIRegister InEPIntAck (DWHCI_DEV_IN_EP_INT (m_nEP));
++		InEPIntAck.Set (DWHCI_DEV_IN_EP_INT_EP_DISABLED);
++		InEPIntAck.Write ();
+ 	}
+ }
+ 
+diff --git a/lib/usb/gadget/usbmidigadget.cpp b/lib/usb/gadget/usbmidigadget.cpp
+index 479e1e9..10c5c1a 100644
+--- a/lib/usb/gadget/usbmidigadget.cpp
++++ b/lib/usb/gadget/usbmidigadget.cpp
+@@ -239,7 +239,11 @@ void CUSBMIDIGadget::AddEndpoints (void)
+ 
+ void CUSBMIDIGadget::CreateDevice (void)
+ {
+-	assert (!m_pInterface);
++	// MiniDexed: a bus reset, or configured once more: it is the same one
++	if (m_pInterface)
++	{
++		return;
++	}
+ 	m_pInterface = new CUSBMIDIDevice;
+ 	assert (m_pInterface);
+ 
+diff --git a/lib/usb/gadget/usbmidigadgetendpoint.cpp b/lib/usb/gadget/usbmidigadgetendpoint.cpp
+index f3a1771..64a9506 100644
+--- a/lib/usb/gadget/usbmidigadgetendpoint.cpp
++++ b/lib/usb/gadget/usbmidigadgetendpoint.cpp
+@@ -22,11 +22,15 @@
+ #include <circle/usb/usbmidi.h>
+ #include <circle/logger.h>
+ #include <circle/atomic.h>
++#include <circle/timer.h>
+ #include <circle/debug.h>
+ #include <assert.h>
+ 
+ LOGMODULE ("midigadgetep");
+ 
++// MiniDexed: a transfer that waits longer: nobody reads
++static const unsigned MaxWaitTicks = CLOCKHZ / 5;
++
+ CUSBMIDIGadgetEndpoint::CUSBMIDIGadgetEndpoint (const TUSBEndpointDescriptor *pDesc,
+ 						CUSBMIDIGadget *pGadget)
+ :	CDWUSBGadgetEndpoint (pDesc, pGadget),
+@@ -63,6 +67,8 @@ void CUSBMIDIGadgetEndpoint::AttachInterface (CUSBMIDIDevice *pInterface)
+ 
+ void CUSBMIDIGadgetEndpoint::OnActivate (void)
+ {
++	m_bConfigured = TRUE;			// MiniDexed
++
+ 	if (GetDirection () == DirectionOut)
+ 	{
+ 		BeginTransfer (TransferDataOut, m_OutBuffer, MaxOutMessageSize);
+@@ -71,10 +77,11 @@ void CUSBMIDIGadgetEndpoint::OnActivate (void)
+ 
+ void CUSBMIDIGadgetEndpoint::OnDeactivate (void)
+ {
+-	if (GetDirection () == DirectionOut)
+-	{
+-		CancelTransfer ();
+-	}
++	// MiniDexed: the other direction too: what was to be sent has gone with its transfer
++	m_bConfigured = FALSE;
++
++	CancelTransfer ();
++	OnSuspend ();
+ }
+ 
+ void CUSBMIDIGadgetEndpoint::OnTransferComplete (boolean bIn, size_t nLength)
+@@ -85,9 +92,9 @@ void CUSBMIDIGadgetEndpoint::OnTransferComplete (boolean bIn, size_t nLength)
+ 		//debug_hexdump (m_OutBuffer, nLength, From);
+ #endif
+ 
+-		if (!(nLength % CUSBMIDIDevice::EventPacketSize))
++		if (   !(nLength % CUSBMIDIDevice::EventPacketSize)
++		    && m_pInterface)		// MiniDexed: none yet: the main loop makes it
+ 		{
+-			assert (m_pInterface);
+ 			m_pInterface->CallPacketHandler (m_OutBuffer, nLength);
+ 		}
+ 
+@@ -97,6 +104,8 @@ void CUSBMIDIGadgetEndpoint::OnTransferComplete (boolean bIn, size_t nLength)
+ 	{
+ 		m_SpinLock.Acquire ();
+ 
++		m_bWarned = FALSE;
++
+ 		if (m_bInActive)
+ 		{
+ 			unsigned nBytesAvail = GetQueueBytesAvail ();
+@@ -110,6 +119,7 @@ void CUSBMIDIGadgetEndpoint::OnTransferComplete (boolean bIn, size_t nLength)
+ 				Dequeue (m_InBuffer, nBytesAvail);
+ 
+ 				BeginTransfer (TransferDataIn, m_InBuffer, nBytesAvail);
++				m_nInStart = CTimer::GetClockTicks ();
+ 			}
+ 			else
+ 			{
+@@ -143,12 +153,35 @@ boolean CUSBMIDIGadgetEndpoint::SendEventsHandler (const u8 *pData, unsigned nLe
+ 
+ 	m_SpinLock.Acquire ();
+ 
+-	unsigned nBytesFree = GetQueueBytesFree ();
+-	if (nLength > nBytesFree)
++	if (!m_bConfigured)			// MiniDexed: no computer
+ 	{
+ 		m_SpinLock.Release ();
+ 
+-		LOGWARN ("Trying to send %u bytes (max %u)", nLength, nBytesFree);
++		return FALSE;
++	}
++
++	// MiniDexed: no program at the computer reads: what waits is dropped, else it
++	// gets old notes and clocks all at once when it does
++	const boolean bStuck =    m_bInActive
++			       && CTimer::GetClockTicks () - m_nInStart > MaxWaitTicks;
++	if (bStuck)
++	{
++		m_nInPtr = 0;
++		m_nOutPtr = 0;
++	}
++
++	if (   bStuck
++	    || nLength > GetQueueBytesFree ())
++	{
++		const boolean bWarned = m_bWarned;
++		m_bWarned = TRUE;
++
++		m_SpinLock.Release ();
++
++		if (!bWarned)			// (once, until it takes something)
++		{
++			LOGWARN ("The computer does not take what is sent (no program has the port open?): dropped");
++		}
+ 
+ 		return FALSE;
+ 	}
+@@ -172,9 +205,10 @@ boolean CUSBMIDIGadgetEndpoint::SendEventsHandler (const u8 *pData, unsigned nLe
+ 
+ 	Dequeue (m_InBuffer, nBytesAvail);
+ 
+-	m_SpinLock.Release ();
+-
+ 	BeginTransfer (TransferDataIn, m_InBuffer, nBytesAvail);
++	m_nInStart = CTimer::GetClockTicks ();
++
++	m_SpinLock.Release ();		// MiniDexed: after it: a bus reset between left it half begun
+ 
+ 	return TRUE;
+ }

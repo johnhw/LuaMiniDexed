@@ -15,6 +15,8 @@
 #                      at most 2 minutes (_ in TEXT: a space)
 #   midi HEX           4-byte USB MIDI event packets (e.g. 09903C64: a note on)
 #   error KIND         the next IN transfer fails: stall, ioerror, babble or timeout
+#   setup N KIND       once it is plugged in next, the Nth control request (from 1)
+#                      fails, as above (a poor lead, a plug pushed in slowly)
 #   out KIND           from now on, transfers to the device: ok, stall, ioerror, hang
 #   unplug / plug      out, and in again (plug waits until it is configured)
 #   replug             out and in again at once (a knock on the plug)
@@ -78,6 +80,8 @@ class Keyboard:
 		self.queue = []			# data (bytes) or a status (int) for them
 		self.out = 0			# the status of OUT transfers; None: never answered
 		self.hung = {}			# OUT transfers never answered: their endpoints
+		self.fails = {}			# control requests to come that fail: number, status
+		self.controls = 0		# since it was plugged in
 		self.configured = False
 		self.heard = None		# called with what the host sends (bridge)
 		self.send(HELLO, 0, b"tests/usbmididev.py".ljust(64, b"\0") + struct.pack("<I", 0))
@@ -86,6 +90,7 @@ class Keyboard:
 		self.s.sendall(struct.pack("<III", kind, len(data), ident) + data)
 
 	def plug(self):
+		self.controls = 0
 		self.send(IFACES, 0, struct.pack("<I", 2) + bytes([0, 1]).ljust(32, b"\0") + bytes([1, 1]).ljust(32, b"\0")
 			  + bytes([1, 3]).ljust(32, b"\0") + bytes(32))
 		types, ifaces = bytearray([255] * 32), bytearray(32)
@@ -134,6 +139,10 @@ class Keyboard:
 				status = 4
 			reply = reply[:length]
 			length = len(reply)
+		self.controls += 1
+		if self.controls in self.fails:
+			status, reply, length = self.fails.pop(self.controls), b"", 0
+			print("control request", self.controls, "fails", flush=True)
 		self.send(CONTROL, ident, struct.pack("<BBBBHHH", ep, request, rtype, status, value, index, length) + reply)
 
 	def packet(self, kind, ident, data):
@@ -247,7 +256,7 @@ def main():
 			print("again", flush=True)
 	while steps:
 		step = steps.pop(0)
-		arg = steps.pop(0) if step in ("wait", "midi", "error", "out", "until", "bridge") else None
+		arg = steps.pop(0) if step in ("wait", "midi", "error", "out", "until", "bridge", "setup") else None
 		print("step", step, arg or "", flush=True)
 		if step == "wait":
 			k.run(int(arg) / 1000)
@@ -261,6 +270,8 @@ def main():
 		elif step == "error":
 			k.queue.append(Status[arg])
 			k.run(20, lambda: not k.queue)
+		elif step == "setup":
+			k.fails = {int(arg): Status[steps.pop(0)]}
 		elif step == "out":
 			k.out = None if arg == "hang" else Status[arg]
 		elif step == "unplug":

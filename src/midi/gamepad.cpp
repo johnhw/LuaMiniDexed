@@ -23,6 +23,7 @@
 #include <circle/synchronize.h>
 #include <circle/string.h>
 #include <circle/logger.h>
+#include <circle/timer.h>
 #include <circle/util.h>
 #include <assert.h>
 
@@ -34,6 +35,7 @@ CGamePad::CGamePad (CMiniDexed *pSynthesizer, unsigned nIndex)
 :	CMIDIDevice (pSynthesizer),
 	m_nIndex (nIndex),
 	m_pDevice (0),
+	m_bStuck (false),
 	m_bPresent (FALSE)
 {
 	assert (nIndex < MaxPads);
@@ -74,6 +76,7 @@ void CGamePad::Process (boolean bPlugAndPlayUpdated)
 	m_State.product = pDesc != 0 ? pDesc->idProduct : 0;
 	m_bPresent = TRUE;
 	m_pDevice = pDevice;
+	m_bStuck = false;
 	LeaveCritical ();
 
 	// The controls' numbers and ranges as plugged in, until a report
@@ -185,30 +188,50 @@ boolean CGamePad::Read (md_pad_state *pState)
 	return bPresent;
 }
 
+// A command to the pad that failed after so long: it takes none (each would hold
+// the main loop up 3 s: a script's rumble on the beat)
+static const unsigned StuckUs = 1000000;
+
+boolean CGamePad::Sent (boolean bOK, unsigned nStartTicks)
+{
+	if (!bOK && CTimer::GetClockTicks () - nStartTicks >= StuckUs)
+	{
+		m_bStuck = true;
+		LOGWARN ("%s: takes no commands, none sent until it is plugged in again",
+			 GetDeviceName ());
+	}
+
+	return bOK;
+}
+
 boolean CGamePad::SetRumble (unsigned nMode)
 {
 	CUSBGamePadDevice *pDevice = m_pDevice;
 	if (   pDevice == 0
+	    || m_bStuck
 	    || nMode >= GamePadRumbleModeUnknown	// (a driver asserts on another)
 	    || !(pDevice->GetProperties () & GamePadPropertyHasRumble))
 	{
 		return FALSE;
 	}
 
-	return pDevice->SetRumbleMode ((TGamePadRumbleMode) nMode);
+	unsigned nStart = CTimer::GetClockTicks ();
+	return Sent (pDevice->SetRumbleMode ((TGamePadRumbleMode) nMode), nStart);
 }
 
 boolean CGamePad::SetLED (unsigned nMode)
 {
 	CUSBGamePadDevice *pDevice = m_pDevice;
 	if (   pDevice == 0
+	    || m_bStuck
 	    || nMode >= GamePadLEDModeUnknown
 	    || !(pDevice->GetProperties () & GamePadPropertyHasLED))
 	{
 		return FALSE;
 	}
 
-	return pDevice->SetLEDMode ((TGamePadLEDMode) nMode);
+	unsigned nStart = CTimer::GetClockTicks ();
+	return Sent (pDevice->SetLEDMode ((TGamePadLEDMode) nMode), nStart);
 }
 
 void CGamePad::Inject (const md_pad_state *pState)

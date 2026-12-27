@@ -45,6 +45,12 @@ for _, n in ipairs { 0, 1, 8, 15, 16, 17, 32 } do
 end
 check("write_read", table.concat(i2c.write_read(0x20, "\1\2", 3), " "), "7 7 7")
 check("write_read sent", sent, "1 2")
+-- (over 4096 bytes: the main loop would wait a second and more)
+sent = nil
+check("write too long", select(2, i2c.write(0x20, ("x"):rep(4097))), "bad parameter")
+check("read too long", select(2, i2c.read(0x20, 65535)), "bad parameter")
+check("write_read too long", select(2, i2c.write_read(0x20, "\1", 4097)), "bad parameter")
+check("nothing sent", sent, nil)
 check("spi string", table.concat(spi.transfer("\1\0\2"), " "), "1 0 2")
 check("spi settings", sent, "15000000 0: 1 0 2")
 check("spi table", table.concat(spi.transfer({ 9, 8 }, { clock = 5000, mode = 3 }), " "), "9 8")

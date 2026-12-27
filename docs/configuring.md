@@ -118,7 +118,7 @@ presets are a Lua table in [`lua/tgpresets.lua`](../src/lua/tgpresets.lua): add 
 | Setting | Default | Meaning |
 |---|---|---|
 | `sound.device` | `"pwm"` | `"pwm"` (headphone jack), `"i2s"` (DAC), `"hdmi"`, `"null"` |
-| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | Hz, 22050 to 192000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000: with `sound.device = "hdmi"` the nearest is used. |
+| `sound.sample_rate` | `48000` (or the [TG preset](#tg-presets)'s) | Hz, 22050 to 192000. HDMI has only 22050, 24000, 32000, 44100, 48000, 88200, 96000, 176400 and 192000: with `sound.device = "hdmi"` the nearest is used. A DAC on a Pi 5 has the same but for 24000. |
 | `sound.chunk_size` | the [TG preset](#tg-presets)'s, else `256` on a Pi 2 and up (`1024` with `quad_dac_8chan`), `1024` on a Pi 1, `2304` for HDMI | Samples per audio buffer, all channels counted. Smaller means less latency but more CPU (see [Audio latency](#audio-latency)). |
 | `sound.master_volume` | `27` | 0-127. The gain is the square, so 27 is -27 dB, 64 is -12 dB and 127 is full. |
 | `sound.channels_swapped` | `false` | Swap left and right |
@@ -1065,6 +1065,11 @@ The device names are:
 - `udp`: MIDI over UDP;
 - `ukbd1`: a USB PC keyboard.
 
+**Plug in before you play.** While a USB device is being set up, the notes wait: 0.2 s for a
+keyboard, 0.3 s for a drive (up to 2 s for a slow one), 0.5 s for a PS4 pad, most of a second for a hub
+with two devices in it. What is played meanwhile sounds after it. A device that does not answer
+costs 3 s and more, and the log names it.
+
 When a device goes, what it left held is let go: its notes and pedals, and the pitch
 bend, mod wheel, breath, foot, expression and aftertouch it moved go back to rest. For
 USB that is when it is unplugged; for the network, when the network goes down (and for
@@ -1090,7 +1095,7 @@ gets pedal up and All Notes Off on every channel, as the note offs of keys still
 | `midi.voice_dump_device` | `"ttyS1"` | Where those voice dumps go |
 | `usb.gadget` | `false` | `true`: the Pi is a USB MIDI device for a computer (on its USB OTG port: a Pi 4's USB-C), instead of a host for USB keyboards. Not on a Pi 5 |
 | `usb.gadget_pin` | not set | With `usb.gadget`, a pin read at boot: low (grounded) gives gadget mode, high (left open) host mode |
-| `usb.gadget_name`, `usb.gadget_maker` | `"MiniDexed"`, `"probonopd"` | In gadget mode, what the computer calls it (at most 32 letters, without accents) |
+| `usb.gadget_name`, `usb.gadget_maker` | `"MiniDexed"`, `"probonopd"` | In gadget mode, what the computer calls it (at most 32 letters, without accents). Notes from other inputs wait 0.17 s each time the computer lets go of it (unplugged, asleep) |
 | `usb.gadget_vendor`, `usb.gadget_product` | `0x1209`, `0xF043` | And its USB ID. A computer may remember a name by it: change the product half if a new name does not show |
 
 **MIDI learn** maps a knob, fader or encoder to anything the menus edit: a TG setting, a

@@ -9,12 +9,14 @@
 . "$(dirname "$0")/../lib.sh"
 
 # Stand-ins for what mididevice.cpp includes: helddevice-test.cpp has them all
-mkdir -p "$OUT/inc/circle"
+mkdir -p "$OUT/inc/circle/usb"
 for h in minidexed luaapi luaengine bootmode trace gpio circle/logger circle/timer \
-	 circle/types circle/spinlock circle/synchronize; do
+	 circle/types circle/spinlock circle/synchronize circle/device circle/string \
+	 circle/devicenameservice circle/usb/usbmidi; do
 	echo "#pragma once" > "$OUT/inc/$h.h"
 done
-cp "$SRC"/midi/mididevice.{h,cpp} "$SRC"/midi/midiparser.{h,cpp} "$OUT"	# (away from the real headers)
+cp "$SRC"/midi/mididevice.{h,cpp} "$SRC"/midi/midiparser.{h,cpp} \
+	"$SRC"/midi/midikeyboard.{h,cpp} "$OUT"	# (away from the real headers)
 g++ -O1 -g -std=c++14 -Wall -Wno-unused -fsanitize=address,undefined -fno-sanitize-recover=all \
 	-I"$OUT" -I"$OUT/inc" -o "$OUT/helddevice-test" "$HERE/helddevice-test.cpp"
 "$OUT/helddevice-test"
