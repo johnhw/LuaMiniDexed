@@ -44,7 +44,7 @@ endings and bash can't run them. In WSL, clone into the Linux filesystem
 
 | Part | Script | Checks |
 |---|---|---|
-| Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the engine's patches, the tools and the schemas on the host: the table below |
+| Host tests | [`tests/host/run.sh`](host/run.sh) | the effects, the synth cores, the drivers, the tools and the documents on the host: the table below |
 | The host kernel | `tests/run-all.sh --host` | the in-kernel tests and most suites (the next rows) on this computer: [`hostkernel/`](hostkernel/README.md) |
 | In-kernel tests | `tests/lua/*.lua` | one per area: config, performances, curves, hooks, effects' controls... `hunt` to `hunt4` and `hunt5-AREA` check the faults each bug hunt found. Each says PASS or FAIL; some have data frozen as well |
 | A synth core | `SYNTH_CORE=NAME tests/run-core.sh` | in the full tranche, not in the suite: builds the kernel with that core (`square`, `sid`, `sampler`, `pad`, `dexed`), and runs what every core must do ([`tests/lua/core.lua`](lua/core.lua)) and what is the core's own (`tests/core-NAME.sh`), notes, programs, a save and a reset with it, then [`run-remote.sh`](run-remote.sh) ([`src/cores/README.md`](../src/cores/README.md)). With several names (`SYNTH_CORE="dexed pad sid"`) the first, and then all together, a synth for each TG ([`tests/lua/synths.lua`](lua/synths.lua)) |
@@ -59,7 +59,7 @@ A fuzz is random and slow, and may change the card: run [`qemu/make-sd.sh`](../q
 ### Host tests
 
 [`tests/host/run.sh`](host/run.sh) runs each of them (NAME: its folder or file), with a
-line per test and a summary. A test that cannot run here (the Synth_Dexed
+line per test and a summary. A test that cannot run here (a
 submodule not checked out) exits with 77 and is counted as skipped. The
 tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/luajit.sh)
 (`$LUAJIT`, else the one the build makes in `src/luajit-host/`).
@@ -69,7 +69,7 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `reverb` | Dattorro's impulse response against a reference written from the paper (within 1e-8); the plate's and Dattorro's levels, extremes, cost; the plate as long, loud and bright at 88.2 to 192 kHz; Dattorro's size moved with no click |
 | `dsp` | the loops over samples ([`src/audio/dsp`](../src/audio/dsp/)): the plain ones against what they should give, at any length and place, and the mixer's pan. Those by hand for a 64-bit Pi: the in-kernel test `dsp` |
 | `delay`, `chorus`, `eq`, `stereo`, `compressor` | the effects' measured responses, stability, cost; the master compressor against a TG's |
-| `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the patched Synth_Dexed: the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase (on each engine), the pitch bend's steps and portamento's modes, its glides in mono |
+| `waves`, `logwaves`, `tx81z`, `dx7ii`, `phase`, `controls` | the DX7's engine ([`synth_dexed`](../src/cores/dexed/synth_dexed/README.md)): the operator waves' shapes against the ideal, the log-domain engines, the TX81Z frequency tables, the DX7II's key curves and pitch EG range and the TX802's random pitch, the operators' phase (on each engine), the pitch bend's steps and portamento's modes, its glides in mono |
 | `voiceedit` | a voice edited while its notes sound: envelopes of six kinds go on as they were through edits that do not concern them, a level acts at once, a glide goes on |
 | `arena` | the memory for large blocks ([`src/support/arena.h`](../src/support/arena.h)): a million blocks taken and given back against a map of the memory; its list written over: nothing is given then |
 | `cores` | the seam between the host and the synth cores ([`src/cores/README.md`](../src/cores/README.md)): the host names nothing of a core's, each core has the files and gives the functions the host uses, and its description's names are its C++'s; the core `square`'s pitch, envelope, pedals, mono; and, with the other cores' own tests ([`everycore.h`](host/cores/everycore.h)), which notes are given up when there may be fewer, that nothing clicks, and that tunings, the bend, detune, a note's own pitch and glides are right to 5 cents, and what the pedals, mono, a note's own gain and pressure and the four controllers do |
@@ -145,7 +145,7 @@ passes its time limit. A fuzz's report ends with `NAME: verdict PASS` or `FAIL (
 the watchdog stopping Lua.
 
 The folders: [`host/`](host/README.md), [`lua/`](lua/README.md) (the in-kernel tests), [`hw/`](hw/README.md) (a real Pi),
-[`simusers/`](simusers/) (made-up users for the walkthrough, a help and no test: [`notes/simulated-users.md`](../notes/simulated-users.md)),
+[`simusers/`](simusers/) (made-up users for the walkthrough, 200 of them in the full tranche: [`notes/simulated-users.md`](../notes/simulated-users.md)),
 [`expected/`](expected/README.md), [`cmd/`](cmd/) (the console commands that the suites send) and [`data/`](data/) (the tests' start-up
 performance, and the last ini files of the C++ version). The `gen-*-tests.py` make test cases for the card.
 
