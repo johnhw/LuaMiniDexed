@@ -36,9 +36,10 @@ function lfs.attributes(p, what)
   local f = io.popen("stat -c %F " .. quoted(p) .. " 2>/dev/null")
   local kind = f:read "*l"
   f:close()
-  if not kind then return nil end
+  if not kind then return nil, "none", 4 end
   return kind == "directory" and "directory" or "file"
 end
+function lfs.absent(p) return lfs.attributes(p) == nil end
 function lfs.each(p, fn, pause)
   local list = {}
   for line in io.popen("find " .. quoted(p) .. " -mindepth 1 -maxdepth 1 -printf '%y %s %f\\n'"):lines() do
