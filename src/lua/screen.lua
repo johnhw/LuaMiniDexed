@@ -953,10 +953,12 @@ local by_name = {}
 --                                still: nothing is shown in their place
 --   screen.top_layout()          the entry on top, or nil (the setting's)
 --   screen.again()               the one on top shown again; as drop_layouts
---   screen.set_panes(list)       these panes on the screen: what a show does
+--   screen.set_panes(list, on)   these panes on the screen: what panels' show does. on:
+--                                { frames = fn(panes): their frames drawn on the background,
+--                                each time it is cleared, covered = fn(): another's are there }
 local layouts = {}
 local foot = {}                 -- the setting's: its panes, names and specs, kept in the same way
-local laid                      -- the one that M.panes is of: one of layouts, or foot (nil: panels')
+local laid = {}                 -- the one that M.panes is of: one of layouts, foot, or what set_panes was given
 
 local function is_asked(e)
   for _, other in ipairs(layouts) do if other == e then return true end end
@@ -998,7 +1000,7 @@ end
 -- or C++'s reason why not
 local function lay(entry, panes, names, specs)
   local replaced = entry == laid and panes ~= M.panes   -- (its own, by others)
-  local kept = laid and not replaced and is_asked(laid) and contents(M.panes)
+  local kept = not replaced and is_asked(laid) and contents(M.panes)
   local r = native.md_screen_layout(specs, #panes)
   if r ~= 0 then return r end
   for i, p in ipairs(M.panes) do
@@ -1056,28 +1058,31 @@ local function check(i, p, specs)
                         spec = util.copy(p) }, Pane)    -- (redraw reads it: not the caller's)
 end
 
--- The background: cleared, the frames (joined, in order), the titles, the
--- hook
-function M.redraw()
-  local b = M.background
-  native.md_pane_clear(0, b.fg + 256 * b.bg)
-  for _, pane in ipairs(M.panes) do
+-- The frames of a list of panes (joined, in order), and their titles
+local function pane_frames(panes)
+  for _, pane in ipairs(panes) do
     local p = pane.spec
     if p.border and p.border ~= "none" then
       M.box(p.x, p.y, p.w, p.h, { style = p.border, fg = p.border_fg, bg = p.border_bg })
     end
   end
-  for _, pane in ipairs(M.panes) do
+  for _, pane in ipairs(panes) do
     local p = pane.spec
     if p.title then
       title(p.x, p.y, p.w, p.title, p.align, p.title_fg or M.TitleColour, p.border_bg)
     end
   end
+end
+
+-- The background: cleared, the frames, the hook. before: the layout there was, if it is another's now
+function M.redraw(before)
+  native.md_pane_clear(0, M.background.fg + 256 * M.background.bg)
+  fault.call("screen frames", laid.frames or pane_frames, M.panes)
+  if before and before.covered then fault.call("screen", before.covered) end
   hooks.run("screen.layout", M.panes)
 end
 
--- A list of panes on the screen (nil: the default), entry's (nil: panels'): true, or
--- nil and why
+-- A list of panes on the screen (nil: the default), entry's: true, or nil and why
 local function set_layout(list, entry)
   if list == nil then           -- one log pane, within the margins
     local x, y, w, h = M.area()
@@ -1101,6 +1106,7 @@ local function set_layout(list, entry)
     end
     panes[i] = pane
   end
+  local before = laid
   local r = lay(entry, panes, names, specs)
   if r ~= 0 then
     local n, why = r % 256, floor(r / 256)
@@ -1108,11 +1114,11 @@ local function set_layout(list, entry)
     return nil, ("pane %d%s: %s"):format(n, name and (" (" .. name .. ")") or "",
                                           Reasons[why] or ("refused (%d)"):format(why))
   end
-  if entry then entry.panes, entry.names, entry.specs = panes, names, specs end
-  M.redraw()
+  entry.panes, entry.names, entry.specs = panes, names, specs
+  M.redraw(before ~= entry and before or nil)
   return true
 end
-M.set_panes = set_layout
+function M.set_panes(list, on) return set_layout(list, on or {}) end
 
 function M.top_layout() return layouts[#layouts] end
 
@@ -1220,8 +1226,9 @@ end
 
 -- entry's panes on the screen again, with what was in them, and put there since
 local function lay_again(entry)
+  local before = laid
   if lay(entry, entry.panes, entry.names, entry.specs) ~= 0 then return nil, "refused" end
-  M.redraw()
+  M.redraw(before ~= entry and before or nil)
   if laid == entry then put_back(entry.panes) end       -- (else a handler laid out another)
   return true
 end
