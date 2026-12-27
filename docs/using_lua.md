@@ -1532,26 +1532,44 @@ end, "", "show the transposition")
 
 ## Saving a script's settings in the performance
 
-A script can keep its settings in each performance file, so they change with it:
+A script can keep its settings in each performance file, so they change with it, and have a menu made of them:
 
 ```lua
 local performance = require "performance"
+local menu = require "menu"
+local hooks = require "hooks"
 
-local cfg = performance.script_settings("echo", {     -- { default, min, max }
-  repeats = { 0, 0, 8 }, beats = { 0.5, 0.125, 4 }, dotted = { false },
-}, function(cfg)
+local cfg = performance.script_settings("echo", {
+  { "mode", "choice", "Off", choices = { "Off", "Up", "Down" } },      -- name, kind, default
+  { "repeats", "number", 3, min = 0, max = 8 },
+  { "beats", "real", 0.5, min = 0.125, max = 4, step = 0.125 },
+  { "dotted", "bool", false },
+}, function(cfg)                -- a performance is loaded
   print("echo: " .. cfg.repeats .. " repeats")
+end, function(cfg, key)         -- one is changed in the menu
+  print("echo: " .. key .. " is " .. tostring(cfg[key]))
+end)
+
+hooks.on("menu.build", function(menus)
+  table.insert(menus.main, menu.settings("Echo", cfg))
 end)
 ```
 
 Read and set `cfg.repeats` as any table's field. When a performance is applied, each
 setting becomes what the performance has for it, held to its range, or its default if it
-has none; then the function runs. A save writes only the settings that differ from their
-defaults, as `scripts = { echo = { repeats = 3 } }`. If a default and its range are whole
-numbers, so is the value. The settings go when the script is unloaded.
-`performance.setting_range(cfg, "repeats")` gives the range and the default, for a menu item.
+has none; then the first function runs. A save writes only the settings that differ from their
+defaults, as `scripts = { echo = { repeats = 5 } }`. The settings go when the script is unloaded.
 
-For anything else (tables, notes, a pattern), use the hooks. Use the script's own name in
+- **The kinds** are the settings file's: `number` (whole), `real`, `bool`, `choice`, `string`, `channel`; and `data`, any
+  table (a pattern, a scene), which has no menu item.
+- **For the menu** a row may have a `label` (else it is the name: `gate_time` is Gate time), a `step`, and a
+  `format = function(value)` that gives the text shown.
+- `menu.setting_item(cfg, "repeats")` is one item, to put among others of your own.
+- `performance.set_setting(cfg, "repeats", 4)` sets one as the menu does (held to its range; the second function runs), for an action or a CC.
+- The older form, `{ repeats = { 0, 0, 8 }, dotted = { false } }` (default, least, most), works as before.
+  `performance.setting_range(cfg, "repeats")` gives a setting's range and default.
+
+For anything else (something gathered as the file is saved), use the hooks. Use the script's own name in
 `extra`: a performance saved while the script is not loaded then keeps its data, and so does
 one whose handler failed. `performance.load` also runs as the script is loaded, for the
 performance that is playing.

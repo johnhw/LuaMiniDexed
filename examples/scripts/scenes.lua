@@ -34,13 +34,26 @@ local Step = 10                 -- ms between the steps of a glide
 local TGSettings = { "volume", "pan", "detune", "cutoff", "resonance",
          "reverb_send", "delay_send", "portamento.time" }
 
--- Saved with the performance: each its default, lowest and highest
-local cfg = performance.script_settings("scenes", {
-  glide = { 2000, 0, 10000 }, cc = { 0, 0, 119 },
-})
-local scene = 1                 -- the scene Store and Go use
-local scenes = {}               -- [n] = a scene (below), or nil
 local task = nil                -- the glide
+local crossfade = nil           -- the diff from scene 1 to 2, for the CC
+
+local function stop()
+  if task then task:cancel() task = nil end
+end
+
+-- The settings and the scenes, saved with the performance
+local cfg = performance.script_settings("scenes", {
+  { "glide", "number", 2000, min = 0, max = 10000, step = 100, format = function(v) return v .. " ms" end },
+  { "cc", "number", 0, min = 0, max = 119, label = "CC", format = function(v) return v == 0 and "Off" or tostring(v) end },
+  { "scenes", "data", {} },     -- ["1"] = a scene (below), ...
+}, function() stop() crossfade = nil end)
+local scene = 1                 -- the scene Store and Go use
+
+-- Scene n, or nil: not stored, or not one (a file's)
+local function stored(n)
+  local s = cfg.scenes[tostring(n)] or cfg.scenes[n]
+  return type(s) == "table" and type(s.tg) == "table" and type(s.fx) == "table" and s or nil
+end
 
 -- The effect parameters that are numbers, as "effect.param"
 local function fx_params()
@@ -113,12 +126,8 @@ local function put(d, x)
   end
 end
 
-local function stop()
-  if task then task:cancel() task = nil end
-end
-
 local function go(n)
-  local target = scenes[n]
+  local target = stored(n)
   if not target then
     menu.message("Scenes", "Scene " .. n, "Not stored")
     return
@@ -135,19 +144,17 @@ local function go(n)
   end)
 end
 
-local crossfade = nil           -- the diff from scene 1 to 2, for the CC
-
 local function store(n)
-  scenes[n] = take()
+  cfg.scenes[tostring(n)] = take()
   crossfade = nil
   menu.message("Scenes", "Scene " .. n, "Stored")
 end
 
 hooks.on("midi.cc", function(_, cc, value)
   if cfg.cc > 0 and cc == cfg.cc then
-    if scenes[1] and scenes[2] then
+    if stored(1) and stored(2) then
       stop()
-      crossfade = crossfade or diff(scenes[1], scenes[2])
+      crossfade = crossfade or diff(stored(1), stored(2))
       put(crossfade, value / 127)
     end
     return true
@@ -173,53 +180,19 @@ end)
 ---------------------------------------------------------------------------
 -- The menu
 
-local function item(name, key, step, format)
-  local min, max = performance.setting_range(cfg, key)
-  return menu.value_item {
-    name = name, min = min, max = max, step = step, format = format,
-    get = function() return cfg[key] end,
-    set = function(v) cfg[key] = v end,
-  }
-end
-
 hooks.on("menu.build", function(menus)
   table.insert(menus.main, menu.submenu_item("Scenes", {
     menu.value_item { name = "Scene", min = 1, max = Count,
       get = function() return scene end,
       set = function(v) scene = v end,
-      format = function(v) return v .. (scenes[v] and "" or " (empty)") end },
+      format = function(v) return v .. (stored(v) and "" or " (empty)") end },
     menu.command_item { name = "Store", run = function() store(scene) end,
       format = function() return "Select: to " .. scene end },
     menu.command_item { name = "Go", run = function() go(scene) end,
       format = function() return "Select: to " .. scene end },
-    item("Glide", "glide", 100, function(v) return v .. " ms" end),
-    item("CC", "cc", 1, function(v) return v == 0 and "Off" or tostring(v) end),
+    menu.setting_item(cfg, "glide"),
+    menu.setting_item(cfg, "cc"),
   }))
-end)
-
----------------------------------------------------------------------------
--- The scenes, saved with the performance beside the settings
-
-hooks.on("performance.save", function(_, extra)
-  local saved = {}
-  for n = 1, Count do
-    if scenes[n] then saved[tostring(n)] = scenes[n] end
-  end
-  if next(saved) then extra.scenes = { scenes = saved } end
-end)
-
-hooks.on("performance.load", function(_, data)
-  stop()
-  scenes, crossfade = {}, nil
-  local saved = data.scripts and data.scripts.scenes
-  if type(saved) == "table" and type(saved.scenes) == "table" then
-    for n = 1, Count do
-      local s = saved.scenes[tostring(n)] or saved.scenes[n]
-      if type(s) == "table" and type(s.tg) == "table" and type(s.fx) == "table" then
-        scenes[n] = s
-      end
-    end
-  end
 end)
 
 return { unload = stop }
