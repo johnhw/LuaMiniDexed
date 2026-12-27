@@ -64,7 +64,9 @@ M.StepInterval = 0.1                    -- ms between button steps at least
 
 local list = {}                 -- the buttons, in step order
 local by_pin = {}               -- GPIO pin -> button
-local by_cc = {}                -- MIDI button (midi.cc) -> button; its level: b.level
+local by_cc = {}                -- MIDI button (midi.cc) -> button; its level: b.level;
+                                -- b.tapped: a press not yet stepped (its release may
+                                -- come in the same pass)
 local forced = {}               -- GPIO pin -> level set by M.force (tests)
 local encoders = {}             -- encoder slot -> { turn, press_turn, switch, pins }
 local moves = {}                -- encoder slot -> its detents and presses so far (M.encoder_count)
@@ -121,7 +123,7 @@ local function fire(b, t)
 end
 
 local function level_of(b)
-  if b.cc then return b.level end
+  if b.cc then return b.tapped and 0 or b.level end
   return forced[b.pin] or native.md_gpio_read(b.pin)
 end
 
@@ -282,6 +284,7 @@ function M.tick()
       wait_quiet(b, level, now_ms)
     else
       local t1, t2 = buttons.trigger(b, level, now_ms)
+      if b.last == 0 then b.tapped = false end          -- (the press was seen: its level again)
       if b.down_from then
         if not b.stale then
           b.down_from = nil
@@ -349,12 +352,13 @@ function M.midi_button(ch, kind, d1, d2)
     if kind == NoteOff or (kind == NoteOn and d2 == 0) then
       b.level = 1
     elseif kind == NoteOn then
-      b.level = 0
+      b.level, b.tapped = 0, true
     else
       return false
     end
   elseif kind == ControlChange then
     b.level = d2 >= 64 and 0 or 1
+    b.tapped = b.tapped or b.level == 0
   else
     return false
   end

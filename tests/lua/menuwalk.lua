@@ -3,7 +3,8 @@
 -- tested with no change here (tests/gen-menu-tests.py's walk names the
 -- items it visits). Run with the console command "test menuwalk".
 --
--- Each menu is opened once (TG1's for every TG, OP1's for every operator).
+-- Each menu is opened once (the first TG's of each synth that plays, OP1's
+-- for every operator).
 -- Each item must have a name. One that has a value is opened by its name,
 -- set to its range's ends and stepped up and down with the keys; it must
 -- hold a value in its range and show text, with nothing thrown; then its
@@ -86,9 +87,13 @@ function M.run(log)
       items = items + 1
       local where = path .. "/" .. tostring(it.name)
       check("named", type(it.name) == "string" and it.name ~= "", where)
-      if M.Skip[where:match("[^/]+/[^/]+$")] then     -- (above)
+      if M.Skip[(where:gsub("/TG%d+/", "/TG1/"):match("[^/]+/[^/]+$"))] then       -- (above)
       elseif type(it.menu) == "table" then
-        walk(it.menu, where)
+        local list = it.menu
+        if list.of_tg then      -- (a TG in use: its synth's menu, which menu.menus has only of the first)
+          list = menu.go(where) and menu.list().items or {}
+        end
+        walk(list, where)
       else
         menu.go(path == "" and "/" or path)
         if menu.value_at(i) then

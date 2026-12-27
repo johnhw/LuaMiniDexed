@@ -85,7 +85,8 @@ def zipped(name, files, method=zipfile.ZIP_DEFLATED, comment=b""):
 zipped("Pack.zip", [("Pack/", b""), ("Pack/A/one.syx", bank(2000)), ("Pack/A/three.syx", bank(2100)),
 	("Pack/B/two.syx", bank(2050)), ("Pack/readme.txt", b"hello"), ("__MACOSX/Pack/A/._one.syx", b"\0" * 174)],
 	comment=b"a comment with PK\5\6 in it" + b"x" * 3000)
-zipped("Stored.zip", [("s.syx", bank(2200))], zipfile.ZIP_STORED)
+# (with one that is in folders in folders, past all sense: passed over)
+zipped("Stored.zip", [("s.syx", bank(2200)), ("f/" * 20000 + "far.syx", bank(2250))], zipfile.ZIP_STORED)
 p = zipped("Damaged.zip", [("d%d.syx" % i, bank(2300 + 40 * i)) for i in range(3)])
 with open(p, "r+b") as f:		# (the second's data)
 	with zipfile.ZipFile(p) as z:

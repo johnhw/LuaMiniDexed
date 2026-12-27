@@ -1,7 +1,7 @@
 -- util.lua: small helpers the modules share.
 --
 --   util.copy(v)              a deep copy (v itself if not a table)
---   util.same(a, b)           deep equality of plain data
+--   util.same(a, b)           deep equality of plain data (two arrays of C: byte for byte)
 --   util.lookup(t, path)      the value at "a.b.c" in t, or nil
 --   util.put(t, path, v)      sets it, making the tables on the way
 --   util.clamp(v, lo, hi)
@@ -24,6 +24,8 @@
 --                             may fail too, or give no string)
 --   util.heap_kb()            the C heap's free KB (nil on the host: no native)
 
+local ffi = require "ffi"
+
 local M = {}
 
 function M.copy(v)
@@ -34,7 +36,10 @@ function M.copy(v)
 end
 
 function M.same(a, b)
-  if type(a) ~= "table" or type(b) ~= "table" then return a == b end
+  if type(a) ~= "table" or type(b) ~= "table" then
+    if type(a) ~= "cdata" or type(b) ~= "cdata" or a == b then return a == b end
+    return ffi.typeof(a) == ffi.typeof(b) and ffi.string(a, ffi.sizeof(a)) == ffi.string(b, ffi.sizeof(b))
+  end
   for k, v in pairs(a) do if not M.same(v, b[k]) then return false end end
   for k in pairs(b) do if a[k] == nil then return false end end
   return true
