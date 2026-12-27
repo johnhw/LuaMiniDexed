@@ -750,7 +750,7 @@ unsigned CEffects::Dump (char *pBuffer, unsigned nSize)
 				       Milli (m_pChorus->GetParameter ((CChorus::TParameter) i)));
 		}
 	}
-	if (!m_pEQ->IsOff () && n < nSize)
+	if (!m_pEQ->IsFlat () && n < nSize)
 	{
 		n += snprintf (pBuffer + n, nSize - n, " eq");
 		for (unsigned i = 0; i < CEqualizer::ParameterUnknown && n < nSize; i++)

@@ -81,8 +81,8 @@ private:
 	float m_fParameter[ParameterUnknown];
 
 	// The values the audio uses (from the parameters)
-	float m_fDelay;		// samples
-	float m_fExcursion;		// samples
+	float m_fDelay, m_fDelayTo;		// samples: now, and where it glides to
+	float m_fExcursion, m_fExcursionTo;
 	float m_fLFOStep;		// 2 sin (pi f / fs)
 	float m_fLevel;
 	float m_fLevelApplied;	// ramps to m_fLevel over a block

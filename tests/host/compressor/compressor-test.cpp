@@ -199,6 +199,21 @@ int main (void)
 		printf ("  cost: %.1f ns a frame (host)\n", ns);
 	}
 
+	// The pre-gain moved: it goes over a block (the largest second difference between samples)
+	{
+		Set (c, 0, 0, 1, 5, 200);
+		std::vector<float> l = Sine (0.3f, 200 * Block, 100.0f), r = l;
+		float fMost = 0;
+		for (unsigned b = 0; b < 200; b++)
+		{
+			if (b % 20 == 0) c.SetParameter (CCompressor::ParameterPreGain, b % 40 ? 6.0f : 0.0f);
+			c.Process (&l[b * Block], &r[b * Block], Block);
+		}
+		for (size_t i = 20 * Block; i < l.size (); i++) fMost = fmaxf (fMost, fabsf (l[i] - 2 * l[i - 1] + l[i - 2]));
+		printf ("  pre-gain of 0 and 6 dB in turn: largest second difference %.4f\n", fMost);
+		check (fMost < 0.005f, "a pre-gain set does not click");
+	}
+
 #ifdef WITH_DEXED
 	// as a TG's compressor (mono: both channels alike), same settings
 	{

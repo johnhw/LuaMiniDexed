@@ -93,6 +93,7 @@ void CCompressor::Clear (void)
 	m_z[0][0] = m_z[0][1] = m_z[1][0] = m_z[1][1] = 0.0f;
 	m_fPower = Silence;
 	m_fGain = 0.0f;
+	m_fPreGainApplied = m_fPreGain;
 }
 
 void CCompressor::Process (float *pL, float *pR, unsigned nFrames)
@@ -102,18 +103,21 @@ void CCompressor::Process (float *pL, float *pR, unsigned nFrames)
 	const float c1 = m_fLevelConst, c2 = 1.0f - m_fLevelConst;
 	float fPower = m_fPower;
 	float fGain = m_fGain;
+	float fPreGain = m_fPreGainApplied;
+	const float fPreGainStep = nFrames > 0 ? (m_fPreGain - fPreGain) / nFrames : 0.0f;
 
 	for (unsigned n = 0; n < nFrames; n++)
 	{
 		// DC blocked, pre-gain, and the mean power of the two
 		float fSum = 0.0f;
+		fPreGain += fPreGainStep;
 		for (unsigned c = 0; c < 2; c++)
 		{
 			float x = pChannel[c][n];
 			float y = m_b0 * x + m_z[c][0];
 			m_z[c][0] = m_b1 * x - m_a1 * y + m_z[c][1];
 			m_z[c][1] = m_b2 * x - m_a2 * y;
-			y *= m_fPreGain;
+			y *= fPreGain;
 			pChannel[c][n] = y;
 			fSum += y * y;
 		}
@@ -136,4 +140,5 @@ void CCompressor::Process (float *pL, float *pR, unsigned nFrames)
 
 	m_fPower = fPower;
 	m_fGain = fGain;
+	m_fPreGainApplied = m_fPreGain;
 }

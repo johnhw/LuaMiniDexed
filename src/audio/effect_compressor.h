@@ -72,6 +72,7 @@ private:
 
 	// derived (Update)
 	float m_fPreGain;		// linear
+	float m_fPreGainApplied;	// goes to it over a block
 	float m_fSlope;			// 1 / ratio - 1: dB of gain per dB above
 	float m_fAttack;		// the one-pole constants: the gain's
 	float m_fRelease;

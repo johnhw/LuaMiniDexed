@@ -25,6 +25,7 @@ static const float Pi = 3.14159265f;
 static const float Sin120 = 0.8660254f;		// sin (120 degrees)
 static const float Centre = 0.70710678f;	// the centre tap, in each channel
 static const float WetGain = 1.0f / (1.0f + Centre);	// a steady input: unity
+static const float GlideTime = 0.05f;		// s, a change of delay or depth (its time constant)
 
 const TEffectParameter CChorus::Parameters[CChorus::ParameterUnknown] =
 {
@@ -107,8 +108,8 @@ void CChorus::ApplyDelay (void)
 	{
 		fDepth = fDelay - 1.0f;
 	}
-	m_fDelay = fDelay * m_fSampleRate / 1000.0f;
-	m_fExcursion = fDepth * m_fSampleRate / 1000.0f;
+	m_fDelayTo = fDelay * m_fSampleRate / 1000.0f;
+	m_fExcursionTo = fDepth * m_fSampleRate / 1000.0f;
 }
 
 void CChorus::Clear (void)
@@ -117,6 +118,14 @@ void CChorus::Clear (void)
 	m_Line[1].Clear ();
 	m_fSin = 0.0f;
 	m_fCos = 1.0f;
+	m_fDelay = m_fDelayTo;			// silent: nothing to glide
+	m_fExcursion = m_fExcursionTo;
+}
+
+// Where a value on its way to fTo is, fShare of the way on: there, once within a hundredth of a sample
+static float Towards (float fFrom, float fTo, float fShare)
+{
+	return fabsf (fTo - fFrom) < 0.01f ? fTo : fFrom + fShare * (fTo - fFrom);
 }
 
 void CChorus::Process (float *pL, float *pR, unsigned nFrames)
@@ -130,6 +139,18 @@ void CChorus::Process (float *pL, float *pR, unsigned nFrames)
 	float fLevel = m_fLevelApplied * WetGain;
 	float fLevelStep = (m_fLevel - m_fLevelApplied) * WetGain / nFrames;
 
+	// The taps glide, in a line over each block (moved at once they click)
+	float fDelay = m_fDelay, fExcursion = m_fExcursion;
+	float fDelayStep = 0.0f, fExcursionStep = 0.0f;
+	if (fDelay != m_fDelayTo || fExcursion != m_fExcursionTo)
+	{
+		const float fShare = 1.0f - expf (-(float) nFrames / (GlideTime * m_fSampleRate));
+		m_fDelay = Towards (fDelay, m_fDelayTo, fShare);
+		m_fExcursion = Towards (fExcursion, m_fExcursionTo, fShare);
+		fDelayStep = (m_fDelay - fDelay) / nFrames;
+		fExcursionStep = (m_fExcursion - fExcursion) / nFrames;
+	}
+
 	for (unsigned i = 0; i < nFrames; i++)
 	{
 		m_Line[0].Write (pL[i]);
@@ -141,10 +162,12 @@ void CChorus::Process (float *pL, float *pR, unsigned nFrames)
 		// The three phases: 0, 120 and 240 degrees
 		float fHalf = -0.5f * m_fSin;
 		float fSkew = Sin120 * m_fCos;
-		float fMiddleDelay = m_fDelay + m_fExcursion * (fHalf + fSkew);
-		float fLeft = m_Line[0].TapLinear (m_fDelay + m_fExcursion * m_fSin)
+		fDelay += fDelayStep;
+		fExcursion += fExcursionStep;
+		float fMiddleDelay = fDelay + fExcursion * (fHalf + fSkew);
+		float fLeft = m_Line[0].TapLinear (fDelay + fExcursion * m_fSin)
 				+ Centre * m_Line[0].TapLinear (fMiddleDelay);
-		float fRight = m_Line[1].TapLinear (m_fDelay + m_fExcursion * (fHalf - fSkew))
+		float fRight = m_Line[1].TapLinear (fDelay + fExcursion * (fHalf - fSkew))
 				 + Centre * m_Line[1].TapLinear (fMiddleDelay);
 		m_Line[0].Advance ();
 		m_Line[1].Advance ();
