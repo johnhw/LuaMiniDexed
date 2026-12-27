@@ -21,17 +21,17 @@ From Raspberry Pi's [device trees](https://github.com/raspberrypi/linux/tree/rpi
 
 - **The UART.** Linux gives the chip the full one, which is our serial MIDI's (GPIO 14 and 15). The mini UART, which we do not use, reaches it too, and Raspberry Pi OS can run it so at 460,800. **Serial MIDI and the log stay as they are.** Its rate follows the core's clock, so `config.txt` must hold that still (`enable_uart=1`; to be seen on a Pi 4).
 - **The firmware** (64 KB on a Pi 4) goes over that line at each start. We may ship it, for use with their chips: [Cypress's licence](https://github.com/RPi-Distro/bluez-firmware/blob/master/debian/firmware/broadcom/LICENSE.cypress), as for the Wi-Fi's, and Synaptics's for a Zero 2 W.
-- **Wi-Fi** shares chip and antenna. On a Pi 3 and Zero W people report lost packets and links ([Linux 1444](https://github.com/raspberrypi/linux/issues/1444)). RTP-MIDI and FTP beside it are to be measured.
-- **A USB dongle** does without all that. Circle's driver (left out of our build) has commands and events only; the data is to be written.
+- **Wi-Fi** shares chip and antenna. People report lost packets and links on a Pi 3 ([Linux 1444](https://github.com/raspberrypi/linux/issues/1444)): RTP-MIDI and FTP beside it are to be measured.
+- **A USB dongle** does without all that. Circle's driver has commands and events only; the data is to be written.
 
 ## The software
 
-**Others** ([Circle, issue 203](https://github.com/rsta2/circle/issues/203)): rsta2 had NimBLE's example answer a PC with a dongle on a Pi 4 (2021); with the Pi's own chip it worked on a 400, not on his 4 B, and he stopped. (A guess: the chip had no firmware loaded.) sebastienNEC plays BLE MIDI as the central on a Zero W, with a Nordic UART
-beside it, on NimBLE 1.0. omersiar loaded the firmware on a 3 A+ (2025), once the handshake pins were set. Their code (`omersiar/libbt`) is no longer public.
+**Others** ([Circle, issue 203](https://github.com/rsta2/circle/issues/203)): rsta2 had NimBLE's example answer a PC with a dongle on a Pi 4; with the Pi's own chip a 400 worked and his 4 B did not (a guess: no firmware loaded), and he stopped.
+sebastienNEC has BLE MIDI as the central on a Zero W, with a Nordic UART beside it, on NimBLE 1.0. omersiar loaded the firmware on a 3 A+ (2025). Their code (`omersiar/libbt`) is no longer public.
 
-**NimBLE** ([Apache 2.0](https://github.com/apache/mynewt-nimble), 1.11.0 of this month) may go into a GPL 3 program. **BTstack may not:** its licence forbids commercial use. **Our own** would be 900 to 1,200 lines (a guess) for a peripheral with no pairing; but all of it reads what a radio sends, and pairing or a keyboard would triple it. So NimBLE, its host only. The probe showed:
+**NimBLE** ([Apache 2.0](https://github.com/apache/mynewt-nimble), 1.11.0 of this month) may go into a GPL 3 program. **BTstack may not:** its licence forbids commercial use. **Our own** would be 900 to 1,200 lines (a guess) with no pairing, all of it reading what a radio sends, and three times that with it. So NimBLE, its host only. The probe showed:
 
-- It compiles for 64 and 32 bits with no change, on 210 lines of ours ([`npl.c`](../src/ble/npl.c)). One task runs all of it, and reads the line itself while it waits for an answer.
+- It compiles for 64 and 32 bits with no change, on 210 lines of ours ([`npl.c`](../src/ble/npl.c)). One task runs all of it.
 - Its asserts end Bluetooth, not the synth. Its reader of the line asserts on noise, so ours takes its place ([`h4.h`](../src/ble/h4.h)).
 - The host test [`ble`](../tests/host/ble/): a made-up phone finds the service, plays, is sent to, goes, comes back. 30,000 links of bad packets under the sanitizers: nothing found. A chip that sends nonsense made it read a null pointer: [one diff](../src/ble/patches/nimble-stale-answer.diff).
 - In QEMU, which has the mini UART, the whole kernel loaded a firmware file into [a made-up chip](../tests/fakebluetooth.py), advertised, took 100 notes from its phone, lost no byte, and fell silent when told.
@@ -39,10 +39,10 @@ beside it, on NimBLE 1.0. omersiar loaded the firmware on a 3 A+ (2025), once th
 ## Is it good for playing?
 
 A packet waits for the next connection event, and the other side chooses how often: iOS 11.25 ms at the least, macOS 7.5 ([CME](https://www.cme-pro.com/the-truth-about-bluetooth-midi/)); Windows has only been seen to give 15, where 3% of one keyboard's notes came a whole turn late ([Microsoft](https://microsoft.github.io/MIDI/kb/ble-midi-transport-architecture/)).
-Key to sound, [measured in 2019](https://www.nime.org/proceedings/2019/nime2019_paper006.pdf): USB MIDI 4.1 ms (deviation 0.4), BLE MIDI 7.5 (1.8), RTP-MIDI by Wi-Fi 8.5 (8.0). So each note is 0 to 15 ms late, by another amount: fine for pads, sequences and knobs, felt in fast playing. The packets' timestamps can even it out, at the price of a whole turn for every note; we would play at once.
+Key to sound, [measured in 2019](https://www.nime.org/proceedings/2019/nime2019_paper006.pdf): USB MIDI 4.1 ms (deviation 0.4), BLE MIDI 7.5 (1.8), RTP-MIDI by Wi-Fi 8.5 (8.0). So each note is 0 to 15 ms late, by another amount: fine for pads, sequences and knobs, felt in fast playing. Their timestamps can even that out, for a whole turn's delay on each; we would play at once.
 
 - **The Pi connected to** (peripheral): iPhone, iPad, Mac, Android, Linux, a WIDI dongle, Windows 11 25H2 (a preview). The easier, and what most want. That these come without pairing is what others report.
-- **The Pi connects** (central) to a Bluetooth keyboard: search, a menu to choose, remember, try again, most likely pair. Twice the work. A WIDI dongle on USB or serial does it today.
+- **The Pi connects** (central) to a Bluetooth keyboard: twice the work, most likely with pairing. A WIDI dongle on USB or serial does it today.
 
 ## What it costs
 
@@ -54,9 +54,9 @@ Key to sound, [measured in 2019](https://www.nime.org/proceedings/2019/nime2019_
 
 **MIDI without pairing:** anybody in range can play it, as anybody on the network can with RTP-MIDI. Off by default; scripts by SysEx refused, as from the network.
 
-**A Lua console** can do anything. It would need a passkey on the display, Secure Connections only, a window after a button, and bonds in a file (forgotten on a read-only card): NimBLE's security part (23 KB) and Mbed TLS, one more submodule. It helps only where there is neither network nor cable.
+**A Lua console** can do anything. It would need a passkey on the display, Secure Connections only, a window after a button, and bonds in a file (forgotten on a read-only card): NimBLE's security part (23 KB) and Mbed TLS, one more submodule. It helps only with neither network nor cable.
 
-**The name:** only members of the Bluetooth SIG may sell what bears it, and a design not yet qualified costs [12,000 dollars](https://www.bluetooth.com/fee-schedule/). Rsta2 took his own code out because, as he reads it, only members may work from the specification; with NimBLE we work from its code. The user has to decide whether this is acceptable; who sells boxes with it on must be told.
+**The name:** only members of the Bluetooth SIG may sell what bears it, and a design not yet qualified costs [12,000 dollars](https://www.bluetooth.com/fee-schedule/). Rsta2 took his own out because, as he reads it, only members may work from the specification. Whether we go near this is the user's to decide.
 
 ## The verdict
 
