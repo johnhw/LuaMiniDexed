@@ -23,6 +23,7 @@
 //   another, in one place of its grid, as .stack),
 //   when: { path, is | not }
 //   (the group shown only then, as an item's when),
+//   rows (how many rows of its area's grid it takes),
 //   part (what of the tab the Phone layout has it with: its element's data-part),
 //   note (something small in its title, made by the page: widgets.note (note, root)),
 //   items }
@@ -32,12 +33,15 @@
 //   least (the least value but 0: slider.js),
 //   weight (its share of a row), when: { path, is | not } (shown only
 //   then) }; or
+//   any with a path may have schema and root, if they are not its group's; or
+//   { path, bits: ["Tri", ...], alone: [...] } (a choice whose place among its choices is a
+//   sum of bits: a button for each, bits.js); or
 //   { row: [items] } (side by side); or
 //   { envelope: 'amp' | 'pitch', path } (the envelope, envelope.js, of
 //   the fields path.rates.0 .. path.levels.3; path '' for none; range:
 //   the field with a pitch envelope's range in octaves); or
-//   { adsr: [attack, decay, sustain, release], label } (the drawing of those
-//   four fields, adsr.js, and their sliders under it); or
+//   { form: "adsr", stages: [attack, decay, sustain, release], label } (the drawing of an
+//   envelope of that form, envelopes.js, and those fields' sliders under it); or
 //   { lfo: { shape, rate, fade, ... } } (paths: the drawing of an LFO, lfo.js); or
 //   { routes: [{ source, by, target, depth }, ...] } (paths: what moves each note,
 //   a line each, routes.js); or
@@ -53,8 +57,9 @@
 // they go to its rest group, or to one made for them ("Other").
 
 import { slider } from './slider.js';
+import { Forms } from './envelopes.js';
 import { envelope, sliderSpecs } from '../core/core.js';
-import { adsr } from './adsr.js';
+import { bits } from './bits.js';
 import { field } from './field.js';
 import { lfoDrawing } from './lfo.js';
 import { routes } from './routes.js';
@@ -146,12 +151,12 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		for (const it of items) {
 			if (typeof it === 'string') use(section, it);
 			else if (it.row) walk(section, it.row);
-			else if (it.adsr) it.adsr.forEach(p => use(section, p));
+			else if (it.form) it.stages.forEach(p => use(section, p));
 			else if (it.routes) it.routes.forEach(r => Object.values(r).forEach(p => use(section, p)));
 			else if (it.lfo) continue;	// (its rows are items too)
 			else if (it.envelope) for (const w of ['rates', 'levels'])
 				for (let i = 0; i < 4; i++) use(section, `${eg(it)}${w}.${i}`);
-			else if (it.path) use(section, it.path);
+			else if (it.path) use(it.schema ?? section, it.path);
 		}
 	};
 	for (const g of tab.groups) walk(g.schema, [...(g.items ?? []), ...(g.header ? [g.header] : [])]);
@@ -185,6 +190,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 	// one item: its control, under the group's root
 	function control(item, s, root) {
 		if (typeof item === 'string') item = { path: item };
+		if (item.schema) [s, root] = [item.schema, fill(item.root, vars)];
 		if (item.widget && !item.path) return widgets[item.widget]?.(item, root) ?? unknown(`no widget ${item.widget}`);
 		if (item.heading) {
 			const h = document.createElement('div');
@@ -200,12 +206,12 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 			const range = item.range && { path: join(root, item.range), default: schema.sections[s].get(item.range).default };
 			return envelope({ kind, label: item.label, rates, levels, range }, state, at);
 		}
-		if (item.adsr) {
-			const stages = item.adsr.map(p => {
+		if (item.form) {
+			const stages = item.stages.map(p => {
 				const f = schema.sections[s].get(p);
 				return { ...specOf(f, {}), path: join(root, p), control: control(p, s, root) };
 			});
-			return adsr({ label: item.label, stages }, state);
+			return Forms[item.form].draw({ label: item.label, stages }, state);
 		}
 		const fieldAt = p => { const f = schema.sections[s].get(p); return f && { ...f, path: join(root, p) }; };
 		if (item.lfo) return lfoDrawing({ label: item.label, shape: fieldAt(item.lfo.shape), fade: item.lfo.fade && fieldAt(item.lfo.fade) }, state);
@@ -232,7 +238,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		spec.get = get;
 		spec.depends = (Depends[spec.format] ?? []).map(p => join(root, p));
 		const path = join(root, f.path);
-		let c = f.type === 'text' || f.type === 'string'
+		let c = item.bits ? bits({ ...spec, choices: f.choices, bits: item.bits, alone: item.alone }, state, path) : f.type === 'text' || f.type === 'string'
 			? field({ ...spec, size: f.size ?? 64 }, state, path)
 			: slider(spec, state, path);
 		if (f.params) c = withParams(c, root, get);
@@ -273,6 +279,7 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		if (g.header) head.append(control(typeof g.header === 'string' ? { ...HeaderToggle, path: g.header } : g.header, g.schema, root));
 		if (g.note) head.append(widgets.note?.(g.note, root) ?? '');
 		if (g.part) sec.dataset.part = g.part;
+		if (g.rows) sec.style.setProperty('--rows', g.rows);
 		const items = document.createElement('div');
 		items.className = 'items';
 		const list = [...(g.items ?? []), ...(g.rest ? rest.get(g.schema) : [])];

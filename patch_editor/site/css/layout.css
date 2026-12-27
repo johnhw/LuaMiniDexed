@@ -49,6 +49,7 @@
 	padding: 10px 12px 12px;
 	min-width: 0;
 }
+.area-voice > .group { grid-row: span var(--rows, 1); }
 .group .title {
 	display: flex;
 	align-items: center;

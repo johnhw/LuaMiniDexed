@@ -1,6 +1,7 @@
 // A headless Chromium for the tests: found, started, and driven over its DevTools protocol, with no packages.
 //
-//   findBrowser()             its path: $CHROME, one on PATH, or Playwright's newest; null: none
+//   findBrowser()             its path: $CHROME, one on PATH, or Playwright's newest; null: none, or a Node
+//                             that cannot talk to it (before 22)
 //   const b = await startBrowser(path)
 //   const p = await b.page(url, { width, height, mobile, scale })     once the page has made its window.editor
 //     p.errors, p.dialogs     what the page threw or logged as an error or a warning; what it asked (each is agreed to)
@@ -15,6 +16,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 
 export function findBrowser() {
+	if (typeof WebSocket !== 'function') return null;	// (Node 22 has it)
 	if (process.env.CHROME) return process.env.CHROME;
 	for (const name of ['chromium', 'chromium-browser', 'google-chrome', 'chrome']) {
 		const r = spawnSync('which', [name], { encoding: 'utf8' });

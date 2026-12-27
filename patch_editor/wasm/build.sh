@@ -27,7 +27,7 @@ sh "$SRC/cores/cores.sh" "$SRC/cores" dexed $CORES > "$OUT/cores/cores.h"
 
 DEXED=$SRC/cores/dexed/synth_dexed
 
-FLAGS="-O3 -D__circle__ -I$HERE/shim -include $HERE/shim/config_wasm.h
+FLAGS="-O3 -D__circle__ -I$HERE/shim -I$HERE/shim/cores -include $HERE/shim/config_wasm.h
 	-I$DEXED -I$OUT -I$SRC -I$SRC/audio -I$SRC/audio/dsp/compat -I$SRC/core -I$SRC/support
 	-Wno-unused-command-line-argument ${EXTRA_FLAGS}"
 SOURCES="$HERE/engine.cpp $HERE/core_dexed.cpp $SRC/core/synthengine.cpp $SRC/cores/dexed/tonegenerator.cpp $SRC/core/effects.cpp

@@ -101,6 +101,8 @@
 	white-space: nowrap;
 }
 .slider.expand .cell.on { background: var(--slider-fill); }
+.slider.expand.bits .cells { left: 22%; }	/* (js/ui/bits.js) */
+.slider.bits .cell:focus-visible { outline: 1.5px solid var(--focus); outline-offset: -1.5px; }
 .slider.expand:not(.squeezed) .value { display: none; }
 .slider.expand.squeezed .cells { visibility: hidden; }
 

@@ -144,7 +144,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   a chunk (notes taken away, none late, and back after 30 s, without flapping), and a Pi
   taken past 72 °C (it cools before 78 °C and the clock never drops).
 - **The patch editor's Phone layout** on a phone, and in Safari.
-- **The patch editor's synths** ([`editor-cores.md`](editor-cores.md)): how the pad's panel looks and plays (the square's: approved); eight pads at once on a slower computer or a phone; a performance with one sent to a Pi, whose kernel has it and has not.
+- **The patch editor's synths** ([`editor-cores.md`](editor-cores.md)): how the SID's panel looks and plays (the square's and the pad's: approved); eight pads or SIDs at once on a slower computer or a phone; a performance with one sent to a Pi, whose kernel has it and has not.
 
 ## Known problems
 
@@ -248,7 +248,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square` and `pad` are built; `sid` and `sampler` next, in that order, each after the user has looked at the one before. Then: files dropped on the page (a WAV for the pad, a font).
+- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square`, `pad` and `sid` are built; `sampler` is next, after the user has looked at the SID. Then: files dropped on the page (a WAV for the pad, a font).
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.

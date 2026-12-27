@@ -147,6 +147,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { end
 mark('ready');
 const audio = startAudio({ tgs: TGs });
 mark('audio');
+// (one quiet line, over the page: nothing moves for it)
+audio.onLate(late => { document.getElementById('late').hidden = !late; });
 const preparing = createState({}, { flat: true, limit: 0 });	// (what a TG's voice waits for: prepare.js)
 audio.onPrepared((t, now) => preparing.put(`${t}`, now));
 const sound = createSound({ schema, cores, engine, call: audio.call, tgs: TGs });

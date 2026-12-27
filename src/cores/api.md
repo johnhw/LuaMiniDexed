@@ -206,17 +206,18 @@ core needs none of this. It may have two files in `editor/`; after a change to o
 
 | Field | What |
 |---|---|
-| `groups` | the cards, in order. `group`: the group's name and number (`"eg1"`; `""`: the rows in none; `"route"`: all the routes). `title`, if not the group's label. `part`: where the Phone layout has it |
-| `items`, of a group | what is in it, if not all its rows as they come: paths (`"filter.cutoff"`), `{ "row": [...] }` side by side, `{ "path": ..., "when": { "path": ..., "is": ... } }` (or `not`) shown only then |
+| `groups` | the cards, in order. `group`: the group's name and number (`"eg1"`; `"osc"`, of a group with a count: one for each, `{n}` in it being which; `""`: the rows in none; `"route"`: all the routes). `title`, if not the group's label. `part`: where the Phone layout has it. `rows`: how many rows of cards it is high |
+| `items`, of a group | what is in it, if not all its rows as they come: paths (`"filter.cutoff"`), `{ "row": [...] }` side by side, `{ "path": ..., "when": { "path": ..., "is": ... } }` (or `not`) shown only then; `{ "path": ..., "toggle": true, "label": ... }` a switch as a button; `{ "envelope": "osc1" }` that group's, drawn; `{ "setting": "chip" }` one of the TG's own (`tg`); `{ "drawing": "filter" }` one of `code.js`'s; `{ "path": ..., "bits": ["Tri", "Saw", "Pulse"], "alone": ["Noise"] }` a choice whose place among its choices is a sum of bits, a button for each |
 | `parts` | the Phone layout's buttons, `[["sound", "Sound"], ...]` |
 
-**`code.js`: what is not data,** if a parameter is a text with a `list`, whose value is a file or something to be made ([`pad/editor/code.js`](pad/editor/code.js)). It is to
+**`code.js`: what is not data:** what a text with a `list` names, a file or something to be made ([`pad/editor/code.js`](pad/editor/code.js)); a drawing of the core's own ([`sid/editor/code.js`](sid/editor/code.js)). It is to
 `code`'s `lists` and `looks` what JavaScript is to Lua: written again, and held to them by the golden vectors. It can reach neither the page nor the engine.
 
 | Export | What |
 |---|---|
 | `lists.NAME` | `names()`: the texts that can be had without a card. `without`: what plays in place of one that cannot, as the page says it (the C++ is given 0) |
 | | with `open`, `step`, `close`, `error`: it is got ready first, in steps, beside the sound. `key(v, get)`: as `code`'s. `open(key, place)`: the native to call and its arguments (`place(name, v)`: a choice's place in its list); the others are natives' names: `step` and `close` take what `open` gave, `step` a time as well, of which 0 is one step. `keep`: ms |
+| `drawings.NAME` | how loud each frequency comes through a filter: `reads`, the paths that it hangs on, and `curve(get, native)`, which gives `{ points: [[Hz, dB], ...], text }`. `native(name, ...)` calls one of the core's natives, numbers only. Draw what the engine does, and hold it to that by a test ([`sid.test.mjs`](../../patch_editor/tests/sid.test.mjs)) |
 | `looks` | `{ "wave.root": (v, how) => text }`: how a value reads. `how.note(n)`: a key's name |
 
 The natives are the core's own (`coreapi.h`), compiled for the browser with a stand-in for what they use of the host ([`patch_editor/wasm/shim/`](../../patch_editor/wasm/shim/)): the large memory is the heap, no file opens, and there is no clock.
@@ -300,6 +301,6 @@ another's place, choices whose places changed.
   [`configschema.lua`](../lua/configschema.lua), so that a card's `minidexed.lua` is right for every kernel: another core ignores them.
 - **Data in a voice** (a list of steps, say): a voice holds single values. This, the beat and what else is not built: [`notes/open.md`](../../notes/open.md#synth-cores).
 - **The controllers** are the DX7's four, each with a range and three switches (pitch, amplitude, EG bias).
-- **The patch editor** has no settings of `tg` yet, nor banks that are not in the description: a core with those says `editor = false`.
+- **The patch editor** has no banks yet that are not in the description: a core with none in it says `editor = false`.
 - **A kernel without the DX7:** [`src/config/minidexed.lua`](../config/minidexed.lua) gives every default as the DX7 has them (CCs 71 and 74 too), so start such a kernel from an empty
   `minidexed.lua`. The example scripts [`dx7eg.lua`](../../examples/scripts/dx7eg.lua) and [`morph.lua`](../../examples/scripts/morph.lua) and the release's performances are the DX7's.
