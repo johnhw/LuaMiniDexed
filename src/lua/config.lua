@@ -790,7 +790,7 @@ local function resolve(root, platform, warnings, held)
   for _, path in ipairs(unknown(root, known_paths())) do
     warnings[#warnings + 1] = ("%s: not a setting"):format(path)
   end
-  return c
+  return c, whose
 end
 
 -- Keeps a copy of a settings file that ran (its text), for when a later
@@ -846,10 +846,11 @@ end
 -- What this boot's mode holds, [path] = value: nobody sets it while it runs (accept)
 local held_now = {}
 
--- The settings scripts set: [path] = { owner, value, replaced = the one it
--- was set over }, the last of them without an owner: what it was before
-local scripted = {}
-local for_now = {}              -- [path] = true: set by M.set_for_now
+-- What was set over the settings file's since it was read: [path] = { { value = , owner = a
+-- script's name, now = true (M.set_for_now's) }, ... }, the last on top. One that is nobody's is
+-- the first, as it takes the scripts' away
+local over = {}
+local origin = {}               -- [path] = the layer its value comes from (value_of), else
 
 -- This boot's mode: the one asked for, else the settings file's own (own: in a safe
 -- boot, which may use other settings), else that of root; nil: none is set, or it is
@@ -973,7 +974,7 @@ function M.load(path, platform)
   local started = system and rawget(_G, "_NATIVE") and rawget(_G, "MINIDEXED_START")
   if started and started ~= 1 then require("pinguard").recall() end
   local warnings = {}
-  local c = resolve(root, platform, warnings, held)
+  local c, whose = resolve(root, platform, warnings, held)
   -- At power on, before any device has its pins: the wiring looked at, by those
   -- that need the hardware (not the host's tools). An error there costs nothing
   if started == 1 then
@@ -992,7 +993,7 @@ function M.load(path, platform)
   M.warnings, M.error = warnings, err
 
   if system then
-    scripted, for_now, held_now = {}, {}, mode_held
+    over, origin, held_now = {}, whose, mode_held
     M.current = c       -- the system configuration, for other modules
     M.loaded = copy(c)  -- as the file gave it (M.changes)
     sound_now = platform.Sound or M.loaded.sound
@@ -1039,6 +1040,7 @@ end
 --   config.changes()          { [path] = value } of the settings set since
 --                             the file was read (checkpoint.lua keeps
 --                             them), without what the scripts set
+--   config.whose(path)        whose the value is, in words: "the board's", "the script x's"
 --   config.set_by_scripts()   { [path] = the script } of the settings as a
 --                             script set them
 --   config.restore(changes)   the settings as changes() gave them, the
@@ -1161,7 +1163,9 @@ function M.append(changes, comment)
   for _, path in ipairs(paths) do       -- (the file has them now)
     if yielding[path] then asked[M.loaded][path] = copy(given(c, path)) end
     set(M.loaded, path, copy(given(c, path)))
-    for_now[path] = nil
+    if over[path] and over[path][1].now then table.remove(over[path], 1) end
+    if over[path] and not over[path][1] then over[path] = nil end
+    origin[path] = "file"
   end
   return true
 end
@@ -1231,73 +1235,71 @@ function M.leave_out(pins, why)
   for _, path in ipairs(yield_again()) do changed(path) end
 end
 
-local function before_scripts(node)
-  while node.replaced do node = node.replaced end
-  return node
+-- list (one of over's, or nil) without owner's
+local function without_owner(list, owner)
+  local out = {}
+  for _, e in ipairs(list or {}) do
+    if e.owner ~= owner then out[#out + 1] = e end
+  end
+  return out
 end
 
--- config.set by owner (nil: not a script)
-local function assign(path, value, owner)
+-- config.set by owner (nil: not a script); now: set_for_now
+local function assign(path, value, owner, now)
   local s = M.row(path)
   if not s then return nil, ("%s: not a setting"):format(tostring(path)) end
   if not M.current then return nil, "no settings loaded" end
   local ok, v = accept(s, value)
   if not ok then return nil, v end
-  if owner then
-    local top = scripted[path] or { value = given(M.current, path) }
-    if top.owner ~= owner then
-      top = { owner = owner, replaced = util.unstack(top, owner) }
-      scripted[path] = top
-    end
-    top.value = v
-  else
-    scripted[path], for_now[path] = nil, nil
-  end
+  local list = owner and without_owner(over[path], owner) or {}
+  if owner or value ~= nil then list[#list + 1] = { value = v, owner = owner, now = now } end
+  over[path] = list[1] and list
   return put(path, v) and "live" or "reboot"
 end
 
-function M.set(path, value)
-  return assign(path, value, hooks.owner_now())
-end
-
-function M.set_for_now(path, value)
-  local how, why = assign(path, value)
-  if how then for_now[path] = true end
-  return how, why
-end
+function M.set(path, value) return assign(path, value, hooks.owner_now()) end
+function M.set_for_now(path, value) return assign(path, value, nil, true) end
 
 -- A script goes: its handlers, and the settings it set
 hooks.on_release("config", function(owner)
   without(function(h) return h.owner == owner end)
   local mine = {}
-  for path, top in pairs(scripted) do
-    if top.owner == owner then mine[#mine + 1] = path else util.unstack(top, owner) end
+  for path, list in pairs(over) do
+    if list[#list].owner == owner then mine[#mine + 1] = path else over[path] = without_owner(list, owner) end
   end
   table.sort(mine)
   for _, path in ipairs(mine) do
-    local top = util.unstack(scripted[path], owner)
-    if top then                 -- (nil: set by a handler of one before it)
-      put(path, top.value)      -- (first: if it is stopped, a release again does it)
-      top = util.unstack(scripted[path], owner)
-      scripted[path] = top and top.owner and top or nil
+    local rest = without_owner(over[path], owner)
+    if over[path] then          -- (nil: set by a handler of one before it)
+      -- (first: if it is stopped, a release again does it)
+      if rest[1] then put(path, rest[#rest].value) else put(path, copy(given(M.loaded, path))) end
+      rest = without_owner(over[path], owner)
+      over[path] = rest[1] and rest
     end
   end
 end)
 
 function M.set_by_scripts()
   local out = {}
-  for path, top in pairs(scripted) do out[path] = top.owner end
+  for path, list in pairs(over) do out[path] = list[#list].owner end
   return out
+end
+
+local Whose = { default = "the default", board = "the board's", preset = "engine.preset's",
+                file = "the settings file's", held = "held: boot.mode, or a safe boot" }
+function M.whose(path)
+  local list = over[path]
+  if not list then return Whose[origin[path]] or "the default" end
+  local owner = list[#list].owner
+  return owner and ("the script %s's"):format(owner) or "set since the start"
 end
 
 function M.changes()
   local out = {}
-  if not (M.current and M.loaded) then return out end
-  for _, s in ipairs(M.schema) do
-    local path, now = s[1], nil
-    if scripted[path] then now = before_scripts(scripted[path]).value else now = given(M.current, path) end
-    if not for_now[path] and not same(now, given(M.loaded, path)) then
-      if now == nil then out[path] = false else out[path] = copy(now) end       -- (is_none)
+  for path, list in pairs(over) do
+    local e = list[1]
+    if not e.owner and not e.now and not same(e.value, given(M.loaded, path)) then
+      if e.value == nil then out[path] = false else out[path] = copy(e.value) end       -- (is_none)
     end
   end
   return out
@@ -1307,9 +1309,11 @@ function M.restore(changes)
   local problems = {}
   local function back(path, value)
     local ok, v
-    if scripted[path] then
+    local list = over[path]
+    if list and list[#list].owner then          -- (under what the scripts have set)
       ok, v = accept(M.row(path), value)
-      if ok then before_scripts(scripted[path]).value = v end
+      if ok and not list[1].owner then table.remove(list, 1) end
+      if ok and value ~= nil then table.insert(list, 1, { value = v }) end
     else
       ok, v = assign(path, value)
     end
@@ -1318,7 +1322,9 @@ function M.restore(changes)
   for path in pairs(M.changes()) do
     if changes[path] == nil then back(path, nil) end
   end
-  for path, v in pairs(changes) do if not for_now[path] then back(path, v) end end
+  for path, v in pairs(changes) do
+    if not (over[path] and over[path][1].now) then back(path, v) end
+  end
   return problems
 end
 

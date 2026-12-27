@@ -1632,6 +1632,7 @@ These apply at once:
 The others (the sound device, the TG count, the SPI bus, the rest of the network, USB)
 are read only at boot, and `set` does not write the file: `set` takes them (and says "not
 applied"), but to change one, edit `SD:/minidexed.lua` and restart. `set` alone lists what changed, and
+`set PATH` says what a setting is and where that comes from (the default, the board, the settings file, a script), and
 `set PATH default` goes back to the file's value. A checkpoint (`checkpoint_save`) keeps
 the changed settings.
 

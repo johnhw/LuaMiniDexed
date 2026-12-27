@@ -665,7 +665,7 @@ commands.set = { function(args, rest)
   end
   local text = rest:match("^%S+%s+(.-)%s*$")
   if not text or text == "" then
-    log("%s = %s", path, datafile.serialize(config.get(path)))
+    log("%s = %s (%s)", path, datafile.serialize(config.get(path)), config.whose(path))
     return
   end
   local value

@@ -282,7 +282,8 @@ How it goes:
   (via JSON) all come from it. C++'s, the fallback when Lua fails, are made from it too
   ([`fromlua.h`](../src/core/fromlua.h), by [`tools/generate.lua`](../tools/generate.lua)).
 - A value comes from a layer: the default, the board's file, `engine.preset`, the settings file, what `boot.mode`
-  holds. The topmost that gives a valid one counts (`value_of` in [`config.lua`](../src/lua/config.lua)); no rule looks at what the value is. But
+  holds. The topmost that gives a valid one counts (`value_of` in [`config.lua`](../src/lua/config.lua)); no rule looks at what the value is. What is set over them while it
+  plays is one list a setting (`over`): the menus', a CC's or the console's value, then one for each script, the last on top. But
   the files of releases up to lua-1.6 list every setting: with a board named, what in such a file is as it came is
   taken out first (`without_shipped`), since nobody can tell whether it was meant.
 - Performances are Lua tables: `SD:/performance.lua` (the start-up one) and
