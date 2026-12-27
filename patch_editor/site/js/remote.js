@@ -118,7 +118,7 @@ export function sliderSpec(row, lists, format) {
 	const spec = { label: row.label, default: row.default, hint: row.doc, target: row.name, unit: row.unit };
 	const list = row.list && lists[row.list];
 	if (row.kind === 'bool') return { ...spec, choices: ['off', 'on'], store: 'bool' };
-	if (row.kind === 'choice') return { ...spec, choices: row.choices.map(String), values: row.choices };
+	if (row.kind === 'choice') return { ...spec, choices: row.names ?? row.choices.map(String), values: row.choices };
 	if (list) return { ...spec, choices: list.map(s => s || '-'), values: list, expand: false };
 	if (row.kind === 'string') return null;
 	const step = row.step ?? (row.kind === 'number' ? 1 : row.log ? 1.05 : (row.max - row.min) / Step);

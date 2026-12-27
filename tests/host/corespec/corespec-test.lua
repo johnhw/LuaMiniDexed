@@ -115,6 +115,12 @@ check(w.cutoff == 500 and w.filter.mode == "bandpass" and w.filter.drive == 4, "
 corespec.set(v, "filter.mode", "lowpass")
 w = corespec.write_voice(spec, v)
 check(w.filter.mode == nil and w.filter.drive == 4, "at its default: not in the file", w)
+-- (a value in a group's place: kept, but it is not to stand in the way of what is set in the group)
+local bad = corespec.read_voice(spec, { name = "Bad", osc1 = "x" }, {})
+check(corespec.write_voice(spec, bad).osc1 == "x", "kept", corespec.write_voice(spec, bad))
+corespec.set(bad, "osc1.width", 7)
+w = corespec.write_voice(spec, bad)
+check(type(w.osc1) == "table" and w.osc1.width == 7, "what is set in the group is saved", w)
 check(corespec.read_voice(spec, { core = "square", name = "X" }, {}) == nil, "another synth's voice")
 
 -- A new voice: init, where there is one

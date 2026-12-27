@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { engine, ROM } from './engine-api.mjs';
 import { completeSchema } from '../site/js/schema.js';
 import { createCores } from '../site/js/core/core.js';
+import { caller } from '../site/js/enginecall.js';
+import { createPrepare } from '../site/js/prepare.js';
 
 const type = +(process.argv[2] ?? 0);		// 0 msfa, 1 mki, 2 opl
 const voices = +(process.argv[3] ?? 16);
@@ -15,12 +17,15 @@ async function run(tgs) {
 	const E = await engine(rate, tgs, voices, type);
 	const P = E.tgParams();
 	const read = f => JSON.parse(readFileSync(new URL(`../site/${f}`, import.meta.url), 'utf8'));
-	const core = synth && createCores(completeSchema(read('schema.json'), E.M), E.M, [read(`cores/${synth}.json`)]).of({ synth });
+	const d = synth && read(`cores/${synth}.json`);
+	const core = d && createCores(completeSchema(read('schema.json'), E.M), E.M, [{ ...d, module: d.code && await import(`../site/cores/${synth}.js`) }]).of({ synth });
+	const prepare = createPrepare(caller(E.M));
 	for (let tg = 0; tg < tgs; tg++) {
 		if (core) {
-			const { voices: list } = core.banks[0], values = core.values(list[tg % list.length]);
-			E.M._ed_tg_core(tg, core.number);
-			E.M._ed_voice_params(tg, E.floats(values), values.length);
+			const { voices: list } = core.banks[0], voice = list[tg % list.length];
+			prepare.call('ed_tg_core', tg, core.number);
+			prepare.call('prepare', tg, Float32Array.from(core.values(voice)), core.wants(voice));
+			prepare.finish();
 		} else E.loadVoice(tg, ROM[tg % ROM.length]);
 		E.M._ed_tg_param(tg, P.reverb_send.id, 50);
 		E.M._ed_tg_param(tg, P.delay_send.id, 30);

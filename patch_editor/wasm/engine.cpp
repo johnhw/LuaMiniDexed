@@ -10,12 +10,16 @@
 
 #include "engine.h"
 #include "curves.h"
+#include "luaapi.h"
+#include "minidexed.h"
 #include <emscripten/emscripten.h>
 #include <string.h>
 
 static const unsigned Chunk = 128;	// frames (an AudioWorklet's quantum)
 
 CSynthEngine *s_pEngine;
+static CMiniDexed s_MiniDexed;			// (what a synth core's natives ask for: shim/)
+CMiniDexed *CLuaAPI::GetSynthesizer (void) { return &s_MiniDexed; }
 unsigned s_nRate;
 static float s_Out[2 * Chunk];	// interleaved L R
 

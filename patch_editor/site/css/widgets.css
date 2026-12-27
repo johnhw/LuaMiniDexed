@@ -69,6 +69,27 @@
 .synthnote { color: var(--ink-dim); }
 .synthnote:empty { display: none; }
 
+/* What moves each note (js/ui/routes.js): a line a route */
+.vroutes { display: flex; flex-direction: column; gap: var(--gap); align-items: stretch; }
+.vroute { display: grid; gap: 3px; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) var(--slider-height); padding-bottom: var(--gap); border-bottom: 1px solid var(--line); }
+.vroute[hidden], .vroutes .none[hidden] { display: none; }
+.vroute .depth { grid-column: 2 / -1; }
+.vroute select.pick { width: 100%; padding: 0 2px; font-size: var(--slider-font-size); }
+.vroute select.pick.none { color: var(--ink-dim); }
+.vroute .out { padding: 0; }
+.vroutes .none { margin: 0; color: var(--ink-dim); line-height: 1.4; }
+.vroutes .add { align-self: start; }
+select.pick.flash { animation: flash 0.9s ease-out; }
+
+/* The small texts of a card (js/ui/cardnote.js) */
+.cardnote { opacity: 0.75; font-size: 9px; font-weight: 500; letter-spacing: normal; text-transform: none; text-align: right; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cardnote.none { opacity: 0.55; }
+.cardnote.bad { opacity: 1; font-weight: 700; }
+.cardnote.making { opacity: 1; animation: later 0.25s step-end; }	/* (a moment's work is not worth a word) */
+@keyframes later { from { visibility: hidden; } to { visibility: visible; } }
+.listnote { margin: 4px 0 0; color: var(--ink-dim); font-size: 9px; line-height: 1.4; }
+.listnote[hidden] { display: none; }
+
 /* a TG that plays a synth that is not here: its voice is not here to edit */
 .tablabel.foreign .voice { font-style: italic; opacity: 0.75; }
 .foreignnote { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); color: var(--ink); }

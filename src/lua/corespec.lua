@@ -383,7 +383,7 @@ end
 local function take(t, path)
   local group, rest = path:match("^([^.]+)%.(.+)$")
   if not group then t[path] = nil return end
-  if type(t[group]) ~= "table" then return end
+  if type(t[group]) ~= "table" then t[group] = nil return end    -- (a file's "bad" for a group: gone once one of it is set)
   take(t[group], rest)
   if next(t[group]) == nil then t[group] = nil end
 end

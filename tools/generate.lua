@@ -184,6 +184,12 @@ printed("patch_editor/site/schema.json", lua .. " tools/export-editor-schema.lua
 if not only then                        -- (each synth core that the editor has, but the DX7: src/cores/)
   for name in lib.output(lua .. " tools/export-editor-schema.lua . cores"):gmatch("%S+") do
     printed(("patch_editor/site/cores/%s.json"):format(name), lua .. " tools/export-editor-schema.lua . core " .. name)
+    local code = ("src/cores/%s/editor/code.js"):format(name)
+    local there = io.open(repo .. "/" .. code)
+    if there then
+      there:close()
+      Files[#Files + 1] = { ("patch_editor/site/cores/%s.js"):format(name), make = function() return read(code) end }
+    end
   end
 end
 printed("patch_editor/site/demo/rom.json", lua .. " tools/export-editor-schema.lua . rom")

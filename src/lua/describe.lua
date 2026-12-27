@@ -7,6 +7,7 @@
 --   describe.obeyed(spec, name)    whether the core does anything by a TG's setting of the host's
 --                                  ("mod_wheel.pitch"); and what it calls it, if it has a name for it
 
+local notemod = require "notemod"
 local perf = require "perffile"
 local spec_of = require "corespec"
 
@@ -30,12 +31,16 @@ function M.obeyed(spec, name)
   return false
 end
 
+local source_names = {}
+for i, name in ipairs(notemod.Sources) do source_names[i] = notemod.source_label(name) end
+
 local function voice_row(row)
   if spec_of.own(row, "hide") then return nil end
   return { path = row[1], label = spec_of.own(row, "label") or row[1], kind = row[2], default = row.each or row[3],
            min = spec_of.own(row, "min"), max = spec_of.own(row, "max"), step = spec_of.own(row, "step"),
            init = spec_of.own(row, "init"), unit = row.unit, choices = row.choices, list = row.list,
-           size = row.size, doc = row.doc }
+           size = row.size, doc = row.doc, made = row.made, target = row.target,
+           names = row.choices == notemod.Sources and source_names or nil }
 end
 
 function M.voice(add, spec)

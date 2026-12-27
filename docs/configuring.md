@@ -314,7 +314,7 @@ With such a kernel **each TG plays the synth you choose for it,** so one perform
 - **Everything else is the same for each:** MIDI, channels, layers, pan, sends, effects, modulation, recording. Bank select and program changes reach the banks of the TG's own
   synth. The CCs 71 to 74 are each synth's own (filter and envelope), unless you map them in `midi.cc`.
 - **The console** has `synths`, which lists them and the TGs that play each, and `synths 2 pad`; a script has `synth.play_synth(2, "pad")`.
-- **The patch editor** edits and plays the DX7 and the `square` ([Other synths](patch_editor.md#other-synths)). It keeps a TG of another synth as it is, and its [live page](patch_editor.md#the-live-page) has all of
+- **The patch editor** edits and plays the DX7, the `square` and the `pad` ([Other synths](patch_editor.md#other-synths)). It keeps a TG of another synth as it is, and its [live page](patch_editor.md#the-live-page) has all of
   them, as the Pi plays them.
 
 #### What moves each note

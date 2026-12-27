@@ -19,6 +19,7 @@
 //                            (below); a.setOn(on) turns it on or off (the
 //                            Sound button), a.onChange(fn) is told
 //   a.wake()                 asleep: the context resumed (a promise)
+//   a.onPrepared(fn)         fn(t, state): how far it is with what TG t's voice only names (prepare.js)
 //   a.keepAwake(fn)          never asleep while fn() is true (a MIDI file
 //                            playing: the context's clock must run)
 //
@@ -35,7 +36,7 @@ export function startAudio({ tgs }) {
 	let node = null, batch = [], queued = false;
 	let off = false, asleep = false, sleepTimer = null, busy = () => false;
 	let resting = false;		// the worklet asleep (it said so; no call since)
-	const told = new Set();
+	const told = new Set(), prepared = new Set();
 	const tell = () => { for (const fn of told) fn(); };
 	const sleep = () => {
 		sleepTimer = null;
@@ -81,6 +82,7 @@ export function startAudio({ tgs }) {
 				// had not heard of the last, and wakes for it)
 				if (data.idle !== undefined) { if (data.idle === posted && !queued) { resting = true; countdown(); } }
 				else if (data.answer !== undefined) { asked.get(data.answer)?.(data.voices); asked.delete(data.answer); }
+				else if (data.prepared) for (const fn of prepared) fn(...data.prepared);
 				else if (data.error) reject(new Error(data.error));
 				else resolve(data.started);
 			};
@@ -128,6 +130,7 @@ export function startAudio({ tgs }) {
 		get node() { return node; },
 		get on() { return context.state === 'running' || (asleep && !off); },
 		onChange: fn => told.add(fn),
+		onPrepared: fn => prepared.add(fn),
 		keepAwake: fn => { busy = fn; },
 		resume: () => { off = false; asleep = false; return context.state !== 'running' && context.resume(); },
 	};

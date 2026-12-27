@@ -217,7 +217,7 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 		const out = { synth, ...rest };
 		if (tables !== undefined) out.core = tables;
 		if (core ? isObject(v) : isObject(v) && !DX7.valid(v) && !isObject(tables?.[synth])) {
-			const voice = core ? putBack(core.fileVoice(v), v.kept, path => at(v, path)) : plain(v);
+			const voice = core ? putBack(core.fileVoice(v), v.kept, path => core.played(v, path)) : plain(v);
 			out.core = { ...out.core, [synth]: { ...out.core?.[synth], voice_data: voice } };
 		}
 		if (!core) return putBack(out, tg.kept);

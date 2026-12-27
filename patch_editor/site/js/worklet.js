@@ -13,13 +13,17 @@
 // to sleep is told to the page ({ idle: how many messages with calls have
 // come }), which may then suspend the AudioContext (audio.js), unless it has
 // sent another since. An engine that does not start is told as { error }.
+// What takes long to have ready (a synth's wave: prepare.js) is made a little in each quantum, and how far it is
+// is told as { prepared: [TG, state] }; the engine does not sleep meanwhile.
 
 import createEngine from '../engine.mjs';
 import { caller } from './enginecall.js';
+import { createPrepare } from './prepare.js';
 import { createTimeline } from './timeline.js';
 
 const Quiet = 1e-5;			// a sample this small is silence (-100 dB)
 const QuietSeconds = 1;			// silence this long, then asleep
+const PrepareMs = 0.7;			// of a quantum's 2.7
 
 class Engine extends AudioWorkletProcessor {
 	constructor() {
@@ -53,7 +57,9 @@ class Engine extends AudioWorkletProcessor {
 			this.port.postMessage({ error: 'the engine did not start' });
 			return;
 		}
-		this.call = caller(M);
+		this.prepare = createPrepare(caller(M), { tell: (t, state) => this.port.postMessage({ prepared: [t, state] }),
+			now: globalThis.performance ? () => performance.now() : () => Date.now() });
+		this.call = this.prepare.call;
 		this.tgs = tgs;
 		this.M = M;
 		for (const calls of this.waiting) this.run(calls);
@@ -79,6 +85,7 @@ class Engine extends AudioWorkletProcessor {
 			this.wake();
 		}
 		this.timeline.due(currentTime + out[0].length / sampleRate);
+		this.prepare.tick(PrepareMs);
 		const p = this.M._ed_render() >> 2, H = this.M.HEAPF32;
 		const L = out[0], R = out[1];
 		let peak = 0;
@@ -88,7 +95,7 @@ class Engine extends AudioWorkletProcessor {
 			R[i] = r;
 			peak = Math.max(peak, Math.abs(l), Math.abs(r));
 		}
-		if (peak >= Quiet || this.timeline.length) this.quiet = 0;
+		if (peak >= Quiet || this.timeline.length || this.prepare.busy) this.quiet = 0;
 		else if (++this.quiet * L.length >= QuietSeconds * sampleRate) {
 			if (this.voices().every(n => n === 0)) {
 				this.asleep = true;

@@ -1,0 +1,29 @@
+{
+	"parts": [["sound", "Sound"], ["envelopes", "Envelopes"], ["movement", "LFOs, routes"]],
+	"groups": [
+		{ "group": "", "part": "sound", "items": [
+			"level", "width",
+			{ "row": ["coarse", "fine"] },
+			"velocity" ] },
+		{ "group": "wave", "part": "sound", "items": [
+			{ "path": "wave.file", "when": { "path": "wave.file", "not": "" } },
+			{ "path": "wave.shape", "when": { "path": "wave.file", "is": "" } },
+			{ "row": ["wave.place", "wave.root"], "when": { "path": "wave.file", "not": "" } },
+			"wave.bandwidth",
+			{ "row": ["wave.spread", "wave.stretch"] },
+			{ "row": ["wave.tilt", "wave.odd"] },
+			"wave.formants" ] },
+		{ "group": "filter", "part": "sound", "items": [
+			"filter.type",
+			"filter.cutoff",
+			"filter.resonance",
+			"filter.track",
+			"filter.velocity" ] },
+		{ "group": "env", "title": "Amplitude envelope", "part": "envelopes" },
+		{ "group": "eg1", "part": "envelopes" },
+		{ "group": "eg2", "part": "envelopes" },
+		{ "group": "lfo1", "part": "movement" },
+		{ "group": "lfo2", "part": "movement" },
+		{ "group": "route", "part": "movement" }
+	]
+}
