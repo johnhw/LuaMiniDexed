@@ -47,7 +47,7 @@
 #include "common.h"
 #include "effect_param.h"
 #include "effect_mixer.hpp"
-#include "effect_platervbstereo.h"
+#include "effect_plate.h"
 #include "effect_dattorro.h"
 #include "effect_delay.h"
 #include "effect_chorus.h"
@@ -157,8 +157,11 @@ public:
 	void AddSends (unsigned nTG, float *pLeft, float *pRight);	// (a mono TG: the same)
 	void ProcessSteps (float *pMainL, float *pMainR, unsigned nFrames);
 
-	// Silences every tail (from the next buffer)
-	void Clear (void);
+	// Silences the reverb's and the delay's tails, from the next buffer: they fade over it, and
+	// hear nothing for RestTime, in which notes that were stopped just before end. bInserts: the
+	// state of the others too, which a sound that goes on would show (its compressor's gain)
+	void Clear (bool bInserts);
+	static constexpr float RestTime = 0.015f;	// s (the longest a stopped note takes: the sampler's 10 ms)
 
 	// The effects' state for the engine dump (tests): " reverb ..." and
 	// each effect that is on
@@ -176,18 +179,16 @@ private:
 	void Post (unsigned nEffect, unsigned nParam, float fValue);
 	void TakeChanges (void);		// the audio core: the mailbox's changes applied
 	void ApplyRoute (const TStep *pSteps, unsigned nSteps);
-	bool IsActive (unsigned nEffect);
-	void ClearEffect (unsigned nEffect);
+	bool IsIdle (unsigned nEffect);
+	bool Prepare (unsigned nEffect);
+	bool ClearEffect (unsigned nEffect);
 	float Clamp (const TEffectParameter *pInfo, float fValue) const;
 
 private:
-	AudioEffectPlateReverb *m_pPlate;
+	CPlateReverb *m_pPlate;
 	CDattorroReverb *m_pDattorro;
 	CFeedbackDelay *m_pDelay;
-	CChorus *m_pChorus;
-	CEqualizer *m_pEQ;
-	CStereo *m_pStereo;
-	CCompressor *m_pCompressor;
+	CEffect *m_pEffect[EffectUnknown];	// all but the reverb, whose two are the plate and Dattorro's: 0
 	AudioStereoMixer<CConfig::AllToneGenerators> *m_pSend[BusUnknown];	// [BusMain]: 0
 
 	TParam m_Param[EffectUnknown][MaxParameters];	// (constant after the constructor)
@@ -209,6 +210,7 @@ private:
 	unsigned m_nPendingSteps;
 	bool m_bRoutePending;
 	bool m_bClearPending;
+	bool m_bClearAllPending;
 public:
 	// Effects cleared as a NaN or inf reached them (ProcessSteps)
 	unsigned GetNotFinite (void) const { return m_nNotFinite; }
@@ -218,13 +220,20 @@ private:
 	// The audio core's (Process, TakeChanges; the constructor before it
 	// runs). GetApplied and Dump read them from core 0: single words, at
 	// worst a buffer old.
+	float m_fSampleRate;
 	bool m_bEnabled[EffectUnknown];
-	unsigned m_nReverbType;
+	unsigned m_nReverbType;		// that plays (the one set: m_fReverbApplied's)
+	bool m_bReverbUsed[2] = { false, false };	// since it was cleared
 	float m_fReverbApplied[ReverbParameterUnknown];
 	float m_fReverbLevelApplied;	// the ramp's start in the next buffer
 	TStep m_Route[MaxSteps];
 	unsigned m_nSteps;
+	float m_fIn[EffectUnknown];	// how much of it is in the sound as the last chunk ended: 0 or 1
+	float m_fTo[EffectUnknown];	// and as this one does (Prepare)
+	bool m_bStale[EffectUnknown];	// what it holds is from before: it is cleared before it is heard
+	unsigned m_nRest;		// frames until it may be (Clear)
 	float m_Wet[2][CConfig::MaxChunkSize];	// a reverb's or delay's output
+	float m_Before[2][CConfig::MaxChunkSize];	// an effect's input, as it comes or goes
 	// BeginSends' for this chunk: the effects that run, the buses needed
 	bool m_bActiveNow[EffectUnknown];
 	bool m_bNeedNow[BusUnknown];

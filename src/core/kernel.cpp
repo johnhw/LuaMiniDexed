@@ -77,7 +77,6 @@ CKernel::CKernel (void)
 {
 	s_pThis = this;
 
-	// mActLED.Blink (5);	// show we are alive
 }
 
 CKernel::~CKernel(void)

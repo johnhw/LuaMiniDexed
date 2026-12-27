@@ -90,7 +90,7 @@ public:
 	virtual void keydown (int16_t pitch, uint8_t velo, unsigned nDelay = 0, float fGain = 1.0f) = 0;
 	virtual void keyupAt (int16_t pitch, uint32_t nFrame) = 0;
 	virtual void keydownAt (int16_t pitch, uint8_t velo, uint32_t nFrame, float fGain = 1.0f) = 0;
-	virtual void Control (unsigned nControl, uint8_t uchValue, unsigned nDelay = 0) = 0;
+	virtual void Control (unsigned nControl, uint8_t uchValue) = 0;
 	virtual void SetFrame (uint32_t nFrame) = 0;
 	virtual unsigned GetDropped (void) const = 0;
 	virtual unsigned GetApplied (uint32_t *pOut, unsigned nMax) const = 0;
@@ -132,7 +132,6 @@ public:
 	virtual bool GetVoiceInfo (unsigned nVoice, int &rNote, bool &rDown, bool &rSustained,
 				   bool &rSounding, float &rLevel, float &rGain, float &rPitch) = 0;
 	virtual void GetNotes (uint8_t *pState, uint8_t *pLevel) = 0;
-	virtual unsigned GetOversampling (void) const = 0;
 	virtual unsigned GetModulation (void) const = 0;		// (tests)
 	virtual unsigned Dump (char *pBuffer, unsigned nSize) = 0;	// (tests)
 

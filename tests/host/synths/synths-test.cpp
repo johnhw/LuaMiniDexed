@@ -158,6 +158,58 @@ int main (void)
 	Run (rE, 40, 0, Peaks);
 	Check (Peaks[0] > 0.001f && Peaks[1] > 0.001f, "keys together, on a synth new to the TG");
 
+	// Curves: a volume that one has faded out stays so through a change of synth; and a full reset
+	// takes away what one has done to a voice's parameter, which the voice's own value does not
+	{
+		auto Move = [&] (unsigned nTarget, unsigned nParam, float fTo)
+		{
+			const float Times[2] = { 0, 0.01f }, Values[2] = { fTo, fTo };
+			return rE.GetCurves ()->Start (0, nTarget, nParam << 8, CCurves::InterpLinear, false, 2, Times, Values);
+		};
+		rE.SetCore (0, Pad);
+		Voice (rE, 0);
+		rE.SetTGParam (TGParamVolume, 100, 0);
+		Check (Move (CCurves::TargetTGParam, TGParamVolume, 0), "a curve");
+		Run (rE, 10, 0);
+		rE.SetCore (0, Square);
+		Run (rE, 3, 0);
+		Check (rE.GetCurveTarget (CCurves::TargetTGParam, TGParamVolume << 8, true) == 0, "a faded TG stays so with another synth");
+		rE.GetCurves ()->Stop (0, 0, 0);
+
+		rE.SetCore (0, Pad);
+		Voice (rE, 0);
+		unsigned nCutoff = 0;
+		while (!strstr (rE.GetTG (0)->GetInfo ()->GetParamName (nCutoff), "cutoff")) nCutoff++;
+		Move (CCurves::TargetVoiceParam, nCutoff, 10);
+		Run (rE, 10, 0);
+		Check (rE.GetTG (0)->GetVoiceParam (nCutoff, true) == 10, "a curve on the cutoff");
+		rE.Silence ();
+		Check (rE.GetTG (0)->GetVoiceParam (nCutoff, true) == 100, "a full reset gives the voice its cutoff again");
+
+		// A note louder than +12 dB is the loudest on the keyboard shown, not the softest
+		rE.SetCore (0, Square);
+		Voice (rE, 0);
+		for (unsigned n = 0; n < rE.GetTG (0)->GetInfo ()->nVoiceParams; n++)
+		{
+			if (strstr (rE.GetTG (0)->GetInfo ()->GetParamName (n), "sustain")) rE.GetTG (0)->SetVoiceParam (n, 99);
+		}
+		rE.SetTGParam (TGParamVolume, 127, 0);
+		rE.KeyDown (60, 127, 0);
+		rE.SetNoteGain (60, 0, 8);
+		Run (rE, 10, 0);
+		uint8_t State[128] = { 0 }, Level[128] = { 0 };
+		rE.GetNotes (0, State, Level);
+		int nNote;
+		bool bDown, bSustained, bSounding;
+		float fLevel = 0, fMost = 0, fGain, fPitch;
+		for (unsigned v = 0; rE.GetVoiceInfo (0, v, nNote, bDown, bSustained, bSounding, fLevel, fGain, fPitch); v++)
+		{
+			if (bSounding && nNote == 60) fMost = std::max (fMost, fLevel);
+		}
+		printf ("a note of level %.2f, shown as %.2f\n", fMost, Level[60] / 16.0f);
+		Check (fMost > 16.0f && Level[60] == 255, "a very loud note is shown so");
+	}
+
 	printf ("%d failed\n", s_nFailed);
 	return s_nFailed != 0;
 }

@@ -69,9 +69,10 @@ public:
 
 	bool IsAllocated (void) const	{ return m_pBuffer != 0; }
 
-	void Clear (void)
+	void Clear (void)		{ Clear (0, m_nMask + 1); }
+	void Clear (unsigned nFrom, unsigned nCount)	// a part of it: 0 to Size ()
 	{
-		memset (m_pBuffer, 0, (m_nMask + 1) * sizeof *m_pBuffer);
+		memset (m_pBuffer + nFrom, 0, nCount * sizeof *m_pBuffer);
 	}
 
 	float Tap (unsigned nAgo) const
@@ -107,16 +108,6 @@ public:
 	void Advance (void)
 	{
 		m_nWrite++;
-	}
-
-	// A Schroeder allpass of nDelay samples, x fed back with -g (as
-	// Dattorro draws it); writes this sample's value
-	float Allpass (float x, float g, unsigned nDelay)
-	{
-		float fDelayed = Tap (nDelay);
-		float v = x - g * fDelayed;
-		Write (v);
-		return fDelayed + g * v;
 	}
 
 private:

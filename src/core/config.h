@@ -23,7 +23,6 @@
 #ifndef _config_h
 #define _config_h
 
-#include <fatfs/ff.h>
 #include <circle/sysconfig.h>
 #include <string>
 
@@ -46,7 +45,7 @@ public:
 #else
 	// Cores 1 to 3 play the TGs (each takes the next not yet taken:
 	// CSynthEngine::RenderShare).
-	// A slot not used costs memory only (about 80 KB: its 16 KB output
+	// A slot not used costs memory only (about 96 KB: its 32 KB output
 	// buffer and 64 KB delay line), not time
 	static const unsigned AllToneGenerators = 64;
 #endif

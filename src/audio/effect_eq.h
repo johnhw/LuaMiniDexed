@@ -29,7 +29,7 @@
 
 #include "effect_param.h"
 
-class CEqualizer
+class CEqualizer final : public CInsert
 {
 public:
 	// Each is clamped to its range. A gain of 0 dB turns its band off.
@@ -56,33 +56,46 @@ public:
 
 	CEqualizer (float fSampleRate);
 
-	void SetParameter (TParameter Parameter, float fValue);
-	float GetParameter (TParameter Parameter) const;
+	void SetParameter (unsigned nParam, float fValue) override;
+	float GetParameter (unsigned nParam) const override;
 
-	// Every band's gain is 0 dB: Process need not be called
-	bool IsOff (void) const { return m_nBandsOn == 0; }
+	// Every band's gain is 0 dB: nothing is to be heard of it
+	bool IsFlat (void) const;
+	bool IsSet (void) const override { return !IsFlat (); }
+	// And has been for a block: Process need not be called
+	bool IsOff (void) const override { return m_nBandsOn == 0; }
 
-	void Clear (void);
+	// From silence: what is set is heard at once
+	void Clear (void) override;
 
 	// Filters pL and pR in place (nFrames in each)
-	void Process (float *pL, float *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames) override;
 
 private:
 	enum TBand { BandLow, BandMid1, BandMid2, BandMid3, BandHigh, BandUnknown };
 
-	struct TBiquad
+	// A band: a state variable filter (Andrew Simper's, cytomic.com/technical-papers). Its state
+	// is of the signal's own size, so the filter may change at any time (a biquad's means
+	// something else to the next coefficients: a jump of the frequency was a thump far over full
+	// scale). What comes out is so much of the input and of each state; a change of those
+	// shares goes in a line over a block.
+	struct TOutput { float fIn, fState1, fState2; };
+	struct TFilter
 	{
-		bool bOn;
-		float b0, b1, b2, a1, a2;	// normalized: a0 is 1
-		float z[2][2];		// the state, per channel
+		bool bOn;			// to be processed: heard, or about to stop
+		float a, b, c;			// how the state goes on
+		TOutput Output, Applied;	// as set, and as the last block ended
+		float z[2][2];			// the state, per channel
 	};
 
+	bool IsFlat (TBand Band) const;
 	void ApplyBand (TBand Band);
+	template <bool bMoving> static void Filter (TFilter &rFilter, float *pL, float *pR, unsigned nFrames);
 
 private:
 	float m_fSampleRate;
 	float m_fParameter[ParameterUnknown];
-	TBiquad m_Band[BandUnknown];
+	TFilter m_Band[BandUnknown];
 	unsigned m_nBandsOn;
 };
 

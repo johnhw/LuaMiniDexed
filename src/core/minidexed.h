@@ -32,10 +32,7 @@
 #include "venue_eq.h"
 #include "recording.h"
 #include <circle/timer.h>
-#include <fatfs/ff.h>
 #include <stdint.h>
-#include <string>
-#include <atomic>
 #include <circle/types.h>
 #include <circle/interrupt.h>
 #include <circle/gpiomanager.h>
@@ -43,8 +40,6 @@
 #include <circle/spimaster.h>
 #include <circle/multicore.h>
 #include <circle/sound/soundbasedevice.h>
-#include <circle/sched/scheduler.h>
-#include <circle/spinlock.h>
 #include "common.h"
 #include "luaapi.h"
 #include "synthengine.h"
@@ -183,9 +178,7 @@ private:
 	{
 		CoreStatusInit,
 		CoreStatusIdle,
-		CoreStatusBusy,
-		CoreStatusExit,
-		CoreStatusUnknown
+		CoreStatusBusy
 	};
 #endif
 

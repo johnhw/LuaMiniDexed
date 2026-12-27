@@ -42,4 +42,24 @@ struct TEffectParameter
 	static const unsigned FlagLog = 2;	// steps multiply (frequencies, times)
 };
 
+// What the effects have in common, for core/effects.h: their own parameters by number (each
+// class's TParameter, in its Parameters)
+class CEffect
+{
+public:
+	virtual ~CEffect (void) {}
+	virtual void SetParameter (unsigned nParam, float fValue) = 0;	// (held to its range)
+	virtual float GetParameter (unsigned nParam) const = 0;
+	virtual void Clear (void) = 0;				// from silence, and as set
+	virtual bool IsOff (void) const	{ return false; }	// it need not be processed
+	virtual bool IsSet (void) const	{ return true; }	// its settings do something
+};
+
+// One that changes a bus's sound in place
+class CInsert : public CEffect
+{
+public:
+	virtual void Process (float *pL, float *pR, unsigned nFrames) = 0;
+};
+
 #endif

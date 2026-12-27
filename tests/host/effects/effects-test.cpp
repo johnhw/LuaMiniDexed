@@ -1,0 +1,196 @@
+// effects-test.cpp: the effects as the engine has them (effects-test.sh)
+#include <stdio.h>
+#include <string.h>
+#include <math.h>
+#include <vector>
+#include "synthengine.h"
+#include "cores/dexed/tonegenerator.h"
+
+volatile unsigned g_nTraceMask = 0;
+void TraceWrite (unsigned, const char *, ...) {}
+
+static int s_nFailed = 0;
+static void Check (bool bOK, const char *pWhat, double fGot)
+{
+	printf ("%s: %s (%g)\n", bOK ? "ok" : "FAILED", pWhat, fGot);
+	if (!bOK) s_nFailed++;
+}
+
+static const unsigned Frames = 128, Rate = 48000;
+
+struct TRig
+{
+	CSynthEngine &rE;
+	std::vector<float> Sound;		// the left
+
+	// Two TGs with a sine each, by the DX7's algorithm 32
+	TRig (void)
+	:	rE (*new CSynthEngine (2, 16, Rate, Frames, 0))
+	{
+		rE.SetMasterVolume (1.0f);
+		uint8_t Voice[156] = { 0 };
+		for (unsigned o = 0; o < 6; o++)
+		{
+			uint8_t *p = Voice + 21 * o;
+			memset (p, 99, 7);
+			p[16] = o == 5 ? 99 : 0;
+			p[18] = 1;
+			p[20] = 7;
+		}
+		for (unsigned i = 0; i < 4; i++) Voice[126 + i] = 99, Voice[130 + i] = 50;
+		Voice[134] = 31, Voice[144] = 24, Voice[155] = 63;
+		for (unsigned t = 0; t < 2; t++)
+		{
+			static_cast<dexed::CToneGenerator *> (rE.GetTG (t))->loadVoiceParameters (Voice);
+			rE.SetTGParam (TGParamDelaySend, 99, t);
+			rE.SetTGParam (TGParamReverbSend, 99, t);
+		}
+		Run (0.05);
+	}
+
+	void Set (const char *pSection, const char *pName, float fValue)
+	{
+		CEffects *p = rE.GetEffects ();
+		for (unsigned e = 0; e < CEffects::EffectUnknown; e++)
+		{
+			for (unsigned i = 0; !strcmp (CEffects::GetSection (e), pSection) && i < p->GetParameterCount (e); i++)
+			{
+				if (!strcmp (p->GetParameterInfo (e, i)->pName, pName)) { p->SetParameter (e, i, fValue); return; }
+			}
+		}
+		Check (false, pName, 0);
+	}
+
+	// The peak of what it adds
+	float Run (double fSeconds)
+	{
+		float Out[2 * Frames], fPeak = 0;
+		for (unsigned n = 0; n < fSeconds * Rate; n += Frames)
+		{
+			rE.BeginChunk (Frames);
+			rE.BeginMix (Frames);
+			rE.RenderShare (Frames, true);
+			rE.MixReady (true);
+			rE.FinishStereo (Out, Frames, false);
+			for (unsigned i = 0; i < Frames; i++) Sound.push_back (Out[2 * i]), fPeak = fmaxf (fPeak, fabsf (Out[2 * i]));
+		}
+		return fPeak;
+	}
+
+	// The largest second difference between samples since nFrom: a click has it, a low sine next to none
+	float Click (size_t nFrom)
+	{
+		float f = 0;
+		for (size_t i = nFrom; i < Sound.size (); i++) f = fmaxf (f, fabsf (Sound[i] - 2 * Sound[i - 1] + Sound[i - 2]));
+		return f;
+	}
+};
+
+int main (int argc, char **argv)
+{
+	if (argc > 1)			// the route of its own accord, for effects-test.sh
+	{
+		CEffects::TStep Step[CEffects::MaxSteps];
+		CEffects *p = new CEffects (Rate, Frames);
+		for (unsigned i = 0, n = p->GetRoute (Step, CEffects::MaxSteps); i < n; i++)
+		{
+			printf ("%s %s %s\n", CEffects::GetName (Step[i].nEffect), CEffects::GetBusName (Step[i].nFrom), CEffects::GetBusName (Step[i].nTo));
+		}
+		return 0;
+	}
+
+	// Turned on, turned off, another reverb, a level to 0: nothing clicks
+	static const struct { const char *pSection, *pName; float fFrom, fTo; } Switch[] =
+	{
+		{ "reverb", "enabled", 1, 0 }, { "reverb", "type", 0, 1 }, { "reverb", "level", 1, 0 },
+		{ "delay", "enabled", 1, 0 }, { "chorus", "enabled", 1, 0 }, { "chorus", "level", 1, 0 },
+		{ "eq", "enabled", 1, 0 }, { "stereo", "enabled", 1, 0 }, { "compressor", "enabled", 0, 1 },
+	};
+	for (const auto &r : Switch)
+	{
+		TRig R;
+		R.Set ("delay", "level", strcmp (r.pSection, "delay") ? 0 : 1);
+		R.Set ("chorus", "level", strcmp (r.pSection, "chorus") ? 0 : 1);
+		R.Set ("eq", "low_gain", strcmp (r.pSection, "eq") ? 0 : 12);
+		R.Set ("stereo", "width", strcmp (r.pSection, "stereo") ? 1 : 0);
+		R.rE.KeyDown (45, 100, 0);
+		R.rE.SetTGParam (TGParamPan, 20, 0);
+		R.Run (1.5);
+		const size_t nAt = R.Sound.size ();
+		for (unsigned i = 0; i < 8; i++)
+		{
+			R.Set (r.pSection, r.pName, i % 2 ? r.fFrom : r.fTo);
+			R.Run (0.15);
+		}
+		char What[80];
+		snprintf (What, sizeof What, "%s.%s does not click", r.pSection, r.pName);
+		Check (R.Click (nAt) < 0.003f, What, R.Click (nAt));
+	}
+
+	// A panic, with the effects cleared as Lua does it: silence at once, whatever had the sound
+	static const struct { const char *pWhat; float fType, fDelay, fFreeze; int nTGDelay; } Panic[] =
+	{
+		{ "the plate", 0, 0, 0, 0 }, { "the delay at its longest", 0, 1, 0, 0 },
+		{ "dattorro, frozen", 1, 0, 1, 0 }, { "a TG 200 ms late", 0, 0, 0, 20000 },
+	};
+	for (const auto &r : Panic)
+	{
+		TRig R;
+		R.Set ("reverb", "type", r.fType);
+		R.Set ("delay", "level", r.fDelay);
+		R.Set ("delay", "feedback", 0.95f);
+		R.rE.SetTGParam (TGParamDelay, r.nTGDelay, 0);
+		for (int nKey : { 48, 55, 60 }) R.rE.KeyDown (nKey, 110, 0);
+		const float fBefore = R.Run (2);
+		R.Set ("reverb.dattorro", "freeze", r.fFreeze);
+		R.Run (0.1);
+		R.rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+		R.rE.ClearEffects ();
+		R.Run (0.06);
+		const float fAfter = R.Run (3);
+		char What[80];
+		snprintf (What, sizeof What, "a panic ends %s", r.pWhat);
+		Check (fBefore > 0.05f && fAfter < (r.nTGDelay > 0 ? 1e-3f : 3e-4f), What, fAfter);	// (-70 dB: what a TG's own filters ring on for)
+
+		R.Set ("reverb.dattorro", "freeze", 0);
+		R.rE.KeyDown (60, 110, 0);
+		R.Run (0.5);
+		R.rE.KeyUp (60, 0);
+		R.Run (0.3);
+		Check (R.Run (0.05) > 1e-4f, "and what is played then has its effects", R.Run (0.05));
+	}
+
+	// The same for one TG while another plays on: that one is not disturbed
+	{
+		TRig R;
+		R.Set ("compressor", "enabled", 1);
+		R.Set ("compressor", "threshold", -40);
+		R.Set ("eq", "low_gain", 12);
+		R.rE.KeyDown (45, 100, 1);
+		R.Run (1.5);
+		const size_t nAt = R.Sound.size ();
+		const float fBefore = R.Run (0.3);
+		R.rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+		R.rE.ClearEffects ();
+		R.Run (0.02);
+		const float fAfter = R.Run (0.3);
+		Check (R.Click (nAt) < 0.003f && fAfter < 1.3f * fBefore && fAfter > 0.5f * fBefore, "another TG plays on through a panic", fAfter / fBefore);
+	}
+
+	// Far too loud, but a number: held to +40 dB; past that no sound
+	{
+		TRig R;
+		const unsigned nTG = 0;
+		for (float f : { 50.0f, 5000.0f, 5e6f, (float) NAN })
+		{
+			float *p = R.rE.m_OutputLevel[0];
+			for (unsigned i = 0; i < Frames; i++) p[i] = i == 7 ? -f : 0.1f;
+			R.rE.FinishTGs (&nTG, 1, Frames, false);
+			const float fWant = f == 50 ? 50 : f == 5000 ? 100 : 0;
+			Check (p[7] == -fWant && p[8] == (fWant > 0 ? 0.1f : 0) && R.rE.GetTGPeak (0) == fWant, "a TG far too loud is held, or silent", p[7]);
+		}
+	}
+
+	printf ("%d failed\n", s_nFailed);
+	return s_nFailed != 0;
+}

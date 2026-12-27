@@ -495,6 +495,13 @@ static void TestWavFloat (void)
 	CWavSave S;
 	Check (!S.Begin ((const float *) 16, (size_t) 600000000, 0, 0, 2, 48000, CWavSave::FormatFloat32,
 			 Staging.data (), H), "float: over 4 GB refused");
+	for (unsigned nChannels : { 1, 2 })
+	{
+		const size_t nMost = CWavSave::MostFrames (nChannels);
+		Check (   S.Begin ((const float *) 16, nMost, 0, 0, nChannels, 96000, CWavSave::FormatFloat32, Staging.data (), H)
+		       && !S.Begin ((const float *) 16, nMost + 1, 0, 0, nChannels, 96000, CWavSave::FormatFloat32, Staging.data (), H),
+		       "float: the most frames there may be (what a recording's memory is held to)");
+	}
 	Check (!S.Begin (0, 0, 0, 0, 2, 48000, CWavSave::FormatFloat32, Staging.data (), 500),
 	       "a staging buffer not whole sectors refused");
 

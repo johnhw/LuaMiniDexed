@@ -61,7 +61,7 @@ public:
 	unsigned GetToneGenerators (void) const { return m_nToneGenerators; }
 	unsigned GetPolyphony (void) const { return m_nPolyphony; }
 	unsigned GetSampleRate (void) const { return m_nSampleRate; }
-	unsigned GetOversampling (void) const { return m_pTG[0]->GetOversampling (); }
+	unsigned GetOversampling (void) const { return m_nOversampling; }	// of the cores that do
 
 	// The synth cores there are, in the build's order; 0: past the last
 	static const TCoreInfo *GetCoreInfo (unsigned nCore);
@@ -215,7 +215,8 @@ public:
 	// The chunks in which a TG's sound was not finite, and the TG's
 	// filters and compressor were cleared for it
 	unsigned GetNotFinite (void) const	{ return m_nNotFinite; }
-	// Silences every effect's tail, and the TGs' delays
+	// Silences the reverb's and the delay's tails (CEffects::Clear). With a panic of the TGs, whose
+	// own delays it ends too, nothing goes on
 	void ClearEffects (void);
 	// Curves (curves.h, lua/curves.lua). ApplyCurve sets a target (audio
 	// core), not its setting; RestoreCurveTarget applies the setting again.
@@ -274,12 +275,16 @@ private:
 	unsigned Voices (unsigned nTG, unsigned nPolyphony) const;
 	void ApplyTuning (unsigned nTG);
 	void ApplyTGParam (unsigned nParam, unsigned nTG, float fValue);
+	float TGGain (unsigned nTG) const	// its volume and expression, as applied
+	{
+		return m_fTGApplied[nTG][TGParamVolume] * m_fTGApplied[nTG][TGParamExpression] / (127.0f * 127.0f);
+	}
 	void ToMono (unsigned nTG, unsigned nFrames);
 	CTG *GetSynth (unsigned nTG, unsigned nCore);
 	unsigned GetChannels (unsigned nTG) const { return m_Played[nTG].pTG->GetInfo ()->nChannels; }
 	// Each TG's output delay (TGParamDelay): a delay line on its samples,
 	// on the core that makes them
-	void DelayTG (unsigned nTG, float *pSamples, unsigned nFrames);
+	bool DelayTG (unsigned nTG, float *pSamples, unsigned nFrames);
 	// RenderShare's TGs rendered: finished (bFinish, CTG::Render's: four at
 	// once if there are four), delayed, then marked ready to mix
 	void FinishTGs (const unsigned *pTG, unsigned nCount, unsigned nFrames, bool bFinish);
@@ -355,6 +360,10 @@ private:
 	unsigned m_nTGDelayFrom[CConfig::AllToneGenerators];
 	unsigned m_nTGDelayTo[CConfig::AllToneGenerators];
 	unsigned m_nTGDelayFade[CConfig::AllToneGenerators];
+	unsigned m_nTGDelaySince[CConfig::AllToneGenerators];	// samples in the line since a panic
+	bool m_bTGDelayRest[CConfig::AllToneGenerators] = { false };	// a chunk of silence is still to come
+	bool m_bTGDelayEnds[CConfig::AllToneGenerators] = { false };	// a panic (core 0, or an IRQ), for the
+									// core that renders the TG
 	static constexpr float MaxFadeMs = 60000.0f;		// SetFade's longest
 	AudioStereoMixer<CConfig::AllToneGenerators>* tg_mixer;
 	CEffects m_Effects;

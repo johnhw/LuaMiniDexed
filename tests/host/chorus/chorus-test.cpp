@@ -141,6 +141,35 @@ int main ()
 		check (peak == 0.0f, "on again, nothing from before");
 	}
 
+	// The delay and the depth moved, a menu's step and far: no click (the largest second difference
+	// between samples: a low sine has next to none)
+	{
+		CChorus c (Rate);
+		Set (c, 0.6f, 2.0f, 12.0f, 1.0f);
+		in.resize (3 * Rate);
+		for (size_t i = 0; i < in.size (); i++)
+			in[i] = 0.3f * sinf (2.0f * 3.14159265f * 220.0f * i / Rate);
+		l = in, r = in;
+		float fSteady = 0, fMoved = 0;
+		for (size_t i = 0, n = 0; i + Block <= in.size (); i += Block, n++)
+		{
+			if (i > Rate && n % 20 == 0)
+			{
+				static const float Delay[] = { 12.5f, 12.5f, 30.0f, 5.0f }, Depth[] = { 2.0f, 2.1f, 10.0f, 0.0f };
+				c.SetParameter (CChorus::ParameterDelay, Delay[n / 20 % 4]);
+				c.SetParameter (CChorus::ParameterDepth, Depth[n / 20 % 4]);
+			}
+			c.Process (&l[i], &r[i], Block);
+			for (size_t k = i < 2 * Block ? 2 * Block : i; k < i + Block; k++)
+			{
+				float &f = i > Rate ? fMoved : fSteady;
+				if (k > Rate / 10) f = fmaxf (f, fabsf (l[k] - 2 * l[k - 1] + l[k - 2]));
+			}
+		}
+		printf ("largest second difference: steady %.5f, moved %.5f\n", fSteady, fMoved);
+		check (fMoved < 0.005f, "a change of the delay or the depth glides (no click)");
+	}
+
 	// A sound panned hard to one side keeps its chorus there: nothing
 	// reaches the other channel, and the side it is on is chorused
 	for (unsigned side = 0; side < 2; side++)

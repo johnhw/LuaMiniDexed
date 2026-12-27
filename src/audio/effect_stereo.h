@@ -37,7 +37,7 @@
 
 #include "effect_param.h"
 
-class CStereo
+class CStereo final : public CInsert
 {
 public:
 	// Each is clamped to its range
@@ -53,18 +53,19 @@ public:
 
 	CStereo (void);
 
-	void SetParameter (TParameter Parameter, float fValue);
-	float GetParameter (TParameter Parameter) const;
+	void SetParameter (unsigned nParam, float fValue) override;
+	float GetParameter (unsigned nParam) const override;
 
 	// The field is as it is, and no change is ramping: Process need not
 	// be called
-	bool IsOff (void) const { return m_bIdentity && m_bSettled; }
+	bool IsOff (void) const override { return m_bIdentity && m_bSettled; }
+	bool IsSet (void) const override { return !IsOff (); }
 
 	// The matrix in use jumps to the settings' (nothing to ramp from)
-	void Clear (void);
+	void Clear (void) override;
 
 	// pL and pR in place (nFrames in each)
-	void Process (float *pL, float *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames) override;
 
 private:
 	void Update (void);

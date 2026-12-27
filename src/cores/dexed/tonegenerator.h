@@ -55,7 +55,6 @@ public:
 		activate ();
 	}
 
-	unsigned GetOversampling (void) const	{ return getOver (); }
 
 	// Dexed's load ends every note and leaves the LFO's settings to the next
 	// render's refresh (refreshNotes): done here, as there is no note to refresh

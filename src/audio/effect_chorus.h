@@ -35,7 +35,7 @@
 #include "effect_param.h"
 #include "delayline.h"
 
-class CChorus
+class CChorus final : public CInsert
 {
 public:
 	// Each is clamped to its range
@@ -56,20 +56,21 @@ public:
 	CChorus (float fSampleRate);
 	~CChorus (void);
 
-	void SetParameter (TParameter Parameter, float fValue);
-	float GetParameter (TParameter Parameter) const;
+	void SetParameter (unsigned nParam, float fValue) override;
+	float GetParameter (unsigned nParam) const override;
 
 	// Off: the level is 0 and has ramped there; Process need not be called.
 	// Turned on again, it starts from silence.
-	bool IsOff (void) const
+	bool IsOff (void) const override
 	{
 		return m_fLevel == 0.0f && m_fLevelApplied == 0.0f;
 	}
+	bool IsSet (void) const override { return m_fParameter[ParameterLevel] > 0.0f; }
 
-	void Clear (void);
+	void Clear (void) override;
 
 	// Adds the wet signal to pL and pR (nFrames in each)
-	void Process (float *pL, float *pR, unsigned nFrames);
+	void Process (float *pL, float *pR, unsigned nFrames) override;
 
 private:
 	void ApplyDelay (void);
@@ -81,11 +82,12 @@ private:
 	float m_fParameter[ParameterUnknown];
 
 	// The values the audio uses (from the parameters)
-	float m_fDelay;		// samples
-	float m_fExcursion;		// samples
+	float m_fDelay, m_fDelayTo;		// samples: now, and where it glides to
+	float m_fExcursion, m_fExcursionTo;
 	float m_fLFOStep;		// 2 sin (pi f / fs)
 	float m_fLevel;
 	float m_fLevelApplied;	// ramps to m_fLevel over a block
+	bool m_bFresh;		// cleared: the lines' input comes in over a block
 
 	// The LFO, in quadrature
 	float m_fSin;

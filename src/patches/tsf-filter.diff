@@ -1,0 +1,42 @@
+--- a/tsf.h
++++ b/tsf.h
+@@ -439,7 +439,7 @@
+ struct tsf_riffchunk { tsf_fourcc id; tsf_u32 size; };
+ struct tsf_envelope { float delay, attack, hold, decay, sustain, release, keynumToHold, keynumToDecay; };
+ struct tsf_voice_envelope { unsigned char segment, segmentIsExponential : 1, isAmpEnv : 1; short midiVelocity; float level, slope; int samplesUntilNextSegment; struct tsf_envelope parameters; };
+-struct tsf_voice_lowpass { double QInv, a0, a1, b1, b2, z1, z2; float Fc, Q; TSF_BOOL active; };
++struct tsf_voice_lowpass { double QInv, a, b, c, z1, z2; float Fc, Q; TSF_BOOL active; };
+ struct tsf_voice_lfo { int samplesUntil; float level, delta; };
+ 
+ struct tsf_region
+@@ -1228,18 +1228,22 @@
+ 
+ static void tsf_voice_lowpass_setup(struct tsf_voice_lowpass* e, float Fc)
+ {
+-	// Lowpass filter from http://www.earlevel.com/main/2012/11/26/biquad-c-source-code/
+-	double K = TSF_TAN(TSF_PI * Fc), KK = K * K;
+-	double norm = 1 / (1 + K * e->QInv + KK);
+-	e->a0 = KK * norm;
+-	e->a1 = 2 * e->a0;
+-	e->b1 = 2 * (KK - 1) * norm;
+-	e->b2 = (1 - K * e->QInv + KK) * norm;
++	// A state variable filter (Andrew Simper's, cytomic.com/technical-papers). What it keeps, z1 and
++	// z2, is of the signal's own size, so the cutoff may move at any time: a biquad's memory means
++	// something else to its next coefficients, and it blew up
++	double K = TSF_TAN(TSF_PI * Fc);
++	double g = 2 / (1 + K * (K + e->QInv));
++	e->a = g - 1;
++	e->b = g * K;
++	e->c = e->b * K;
+ }
+ 
+ static float tsf_voice_lowpass_process(struct tsf_voice_lowpass* e, double In)
+ {
+-	double Out = In * e->a0 + e->z1; e->z1 = In * e->a1 + e->z2 - e->b1 * Out; e->z2 = In * e->a0 - e->b2 * Out; return (float)Out;
++	double In2 = In - e->z2, z2 = e->z2;
++	e->z2 = z2 + e->b * e->z1 + e->c * In2;
++	e->z1 = e->a * e->z1 + e->b * In2;
++	return (float)(0.5 * (z2 + e->z2));
+ }
+ 
+ static void tsf_voice_lfo_setup(struct tsf_voice_lfo* e, float delay, int freqCents, float outSampleRate)

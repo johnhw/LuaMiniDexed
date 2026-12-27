@@ -91,7 +91,8 @@ The longest chunk as a share of its time, every effect on, all notes sounding:
 
 The worst chunk is the one in which every key of every TG goes down at once: with the notes
 held, 32 × 32 takes 31% (43% before). At 192 kHz two single chunks are over whatever plays:
-the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67.
+the effects switched on (1.9 ms) and the reverb's type changed (1.1 ms), of 0.67. (That was Dattorro's 2 MB cleared
+at once. Since 27 December they are cleared 128 KB a chunk: not timed again yet.)
 
 - **Oversampling** costs less than its factor: a note takes 1220 ns a block at 1x, 2333 at 2x,
   4345 at 4x, 8492 at 8x (`synthbench`, `SYNTHBENCH_OVER`), and the effects and the mix stay
@@ -237,6 +238,22 @@ chunks, everything moving; the loops with neither gave the same bits):
 - **The pan's sine** is the C library's. CMSIS's was a line between 512 points a turn, up to 0.00002 off, and slower.
 
 A Pi 3 and 5 build it, and have not been timed: there is none here.
+
+## Effects that can be moved (27 December 2026)
+
+On a PC (x86, g++ -O3), us for a chunk of 128 frames, before and after. **None of it is timed on a Pi yet.**
+
+| | before | after |
+|---|---|---|
+| the EQ, five bands (a state variable filter in place of the biquads, both channels in one loop) | 4.8 | 2.5 |
+| the plate at 48 kHz | 10.8 | the same |
+| the plate at 96, 192 kHz (it runs at 48) | 10.8 | 7.4, 5.7 |
+| Dattorro; the one chunk in which its size moves | 8.0 | 8.0; 19 |
+| the chorus, the compressor | 1.8, 2.8 | the same |
+| 32 TGs' own part of a chunk, without their notes (`BeginChunk`, `FinishTGs`) | 9.6 | 10.1 |
+| 16 notes of the sampler with its filter, 50 ms | 630 | 640 |
+
+A filter waits for its own last sample, so two channels side by side cost little more than one.
 
 ## What made it fast
 

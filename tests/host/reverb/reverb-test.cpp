@@ -15,12 +15,13 @@
 // Exit status 0 if every property holds.
 
 #include "effect_dattorro.h"
-#include "effect_platervbstereo.h"
+#include "effect_plate.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <vector>
 
 typedef CDattorroReverb R;
 static const unsigned Block = 256;
@@ -303,6 +304,7 @@ static int Props (void)
 	{
 		R r (fRate);
 		r.SetParameter (R::ParameterPreDelay, 100.0f);
+		r.Clear ();			// (else it goes there over the first block)
 		float in[Block] = { 1.0f }, l[Block], rr[Block], zero[Block] = { 0 };
 		unsigned nFirst = 0;
 		for (unsigned n = 0; n < fRate && !nFirst; n += Block)
@@ -459,12 +461,93 @@ static int Bench (void)
 	return 0;
 }
 
+// The plate at a rate: its tail from a burst of noise that is the same sound at each rate (below 12
+// kHz), as the time to -60 dB, and its energy and its share above 3 kHz
+struct TTail { double fSeconds, fEnergy, fHigh; };
+static TTail Tail (float fRate)
+{
+	CPlateReverb *p = new CPlateReverb (fRate);
+	Defaults (*p);
+	const unsigned nFrames = 5 * (unsigned) fRate / Block * Block;
+	std::vector<double> Energy;
+	double fAll = 0, fHigh = 0;
+	float fLow = 0;
+	const unsigned nHalvings = CPlateReverb::Halvings (fRate);	// (all is measured at the same rate)
+	CHalfBand Down[2];
+	const float k = 1.0f - expf (-2.0f * (float) M_PI * 3000.0f / (fRate / (1 << nHalvings)));
+	for (unsigned n = 0; n < nFrames; n += Block)
+	{
+		float in[Block], outL[Block], outR[Block];
+		for (unsigned i = 0; i < Block; i++)
+		{
+			const double t = (n + i) / (double) fRate;
+			in[i] = 0;
+			for (unsigned h = 1; t < 0.1 && h < 60; h++) in[i] += 0.01 * sin (2 * M_PI * 200.0 * h * t + h * h);
+		}
+		p->Process (in, in, outL, outR, Block);
+		for (unsigned h = 0; h < nHalvings; h++) Down[h].Process (outL, outL, Block >> (h + 1));
+		double fSum = 0;
+		for (unsigned i = 0; i < Block >> nHalvings; i++)
+		{
+			fSum += outL[i] * outL[i];
+			fLow += k * (outL[i] - fLow);
+			fHigh += (outL[i] - fLow) * (outL[i] - fLow);
+		}
+		fAll += fSum;
+		Energy.push_back (fSum);
+	}
+	delete p;
+	double fSum = 0;
+	unsigned nLast = Energy.size ();
+	while (nLast > 0 && fSum < 1e-6 * fAll) fSum += Energy[--nLast];
+	return { nLast * Block / (double) fRate, fAll / fRate * (1 << nHalvings), fHigh / fAll };
+}
+
+static int Rates (void)
+{
+	for (float fRate : { 88200.0f, 96000.0f, 176400.0f, 192000.0f })
+	{
+		const TTail t = Tail (fRate), At48 = Tail (fmodf (fRate, 48000.0f) == 0 ? 48000.0f : 44100.0f);
+		printf ("the plate at %.0f Hz: %.2f s to -60 dB, energy %.2f dB, %.3f of it high\n", fRate, t.fSeconds,
+			10 * log10 (t.fEnergy / At48.fEnergy), t.fHigh);
+		Check (fabs (t.fSeconds / At48.fSeconds - 1) < 0.02 && fabs (10 * log10 (t.fEnergy / At48.fEnergy)) < 0.1
+		       && fabs (t.fHigh / At48.fHigh - 1) < 0.02, "the plate is as long, as loud and as bright as at 44.1 or 48 kHz");
+	}
+
+	// Its size moved, or its predelay: no click (the largest second difference between samples)
+	R r (48000);
+	Defaults (r);
+	float fMost[2] = { 0, 0 }, a = 0, b = 0;
+	for (unsigned n = 0; n < 1500; n++)
+	{
+		float in[Block], outL[Block], outR[Block];
+		for (unsigned i = 0; i < Block; i++) in[i] = 0.3f * sinf (2.0f * (float) M_PI * 110.0f * (n * Block + i) / 48000.0f);
+		if (n >= 700 && n % 25 == 0)
+		{
+			r.SetParameter (R::ParameterSize, n % 50 ? 1.0f : 1.05f);
+			r.SetParameter (R::ParameterPreDelay, n % 100 ? 20.0f : 0.0f);
+			r.SetParameter (R::ParameterModulation, n % 75 ? 1.0f : 3.0f);
+			r.SetParameter (R::ParameterTankModulation, n % 125 ? 0.0f : 3.0f);
+		}
+		r.Process (in, in, outL, outR, Block);
+		for (unsigned i = 0; i < Block; i++)
+		{
+			if (n >= 500) fMost[n >= 700] = fmaxf (fMost[n >= 700], fabsf (outL[i] - 2 * a + b));
+			b = a, a = outL[i];
+		}
+	}
+	printf ("dattorro: largest second difference %.5f steady, %.5f as its size is moved\n", fMost[0], fMost[1]);
+	Check (fMost[1] < 0.002f, "dattorro's size, predelay and modulations do not click");
+	return s_nFailed != 0;
+}
+
 int main (int argc, char **argv)
 {
+	if (argc >= 2 && strcmp (argv[1], "rates") == 0) return Rates ();
 	if (argc >= 2 && strcmp (argv[1], "ir") == 0) return IR (argc, argv);
 	if (argc >= 2 && strcmp (argv[1], "props") == 0) return Props ();
 	if (argc >= 2 && strcmp (argv[1], "level") == 0) return Level ();
 	if (argc >= 2 && strcmp (argv[1], "bench") == 0) return Bench ();
-	fprintf (stderr, "usage: reverb-test ir|props|level|bench\n");
+	fprintf (stderr, "usage: reverb-test ir|props|rates|level|bench\n");
 	return 2;
 }

@@ -80,11 +80,13 @@ int main ()
 		       && eq.GetParameter (E::ParameterHighFreq) == 8000.0f
 		       && eq.GetParameter (E::ParameterMid1Q) == 1.0f, "the defaults");
 		eq.SetParameter (E::ParameterMid1Gain, 3.0f);
-		check (!eq.IsOff (), "a gain turns it on");
+		check (!eq.IsOff () && !eq.IsFlat (), "a gain turns it on");
 		eq.SetParameter (E::ParameterMid1Freq, 800.0f);
 		eq.SetParameter (E::ParameterMid1Q, 2.0f);
 		eq.SetParameter (E::ParameterMid1Gain, 0.0f);
-		check (eq.IsOff (), "0 dB turns it off again");
+		std::vector<float> l (Block, 0.0f), r (Block, 0.0f);
+		Run (eq, l, r);
+		check (eq.IsOff () && eq.IsFlat (), "0 dB turns it off again, after a block");
 		eq.SetParameter (E::ParameterHighGain, 50.0f);
 		eq.SetParameter (E::ParameterLowFreq, 5.0f);
 		eq.SetParameter (E::ParameterMid3Q, 100.0f);
@@ -175,6 +177,60 @@ int main ()
 		check (finite && tail < 1e-6f, "the extremes are stable");
 	}
 
+	// Anything set in one go: no thump (a biquad's was up to 28 times full scale), and no click
+	{
+		static const struct { E::TParameter P; float fA, fB, fGain; } Jump[] =
+		{
+			{ E::ParameterMid1Freq, 8000.0f, 60.0f, 6.0f },
+			{ E::ParameterMid1Freq, 8000.0f, 60.0f, 12.0f },
+			{ E::ParameterMid1Freq, 12000.0f, 40.0f, -12.0f },
+			{ E::ParameterMid1Freq, 60.0f, 8000.0f, 12.0f },
+			{ E::ParameterLowFreq, 60.0f, 8000.0f, 12.0f },
+			{ E::ParameterHighFreq, 60.0f, 8000.0f, 12.0f },
+		};
+		float fMost = 0;
+		for (const auto &j : Jump)
+		{
+			E eq (Rate);
+			eq.SetParameter (j.P, j.fA);
+			eq.SetParameter ((E::TParameter) (j.P + 1), j.fGain);
+			std::vector<float> l (2 * Rate), r;
+			for (size_t i = 0; i < l.size (); i++)
+			{
+				l[i] = 0;
+				for (float f : { 110.0f, 220.0f, 554.0f, 1760.0f }) l[i] += 0.12f * sinf (2.0f * (float) M_PI * fmodf (f * i / Rate, 1.0f) + f);
+			}
+			r = l;
+			for (size_t i = 0; i + Block <= l.size (); i += Block)
+			{
+				if (i % (10 * Block) == 0) eq.SetParameter (j.P, i / (10 * Block) % 2 ? j.fB : j.fA);
+				eq.Process (&l[i], &r[i], Block);
+				for (unsigned n = 0; n < Block; n++) fMost = fmaxf (fMost, fabsf (l[i + n]));
+			}
+		}
+		printf ("  a sound of 0.48, a band's frequency jumping: peak %.2f\n", fMost);
+		check (fMost < 0.48f * 4.0f, "a jump of a band's frequency does not thump");	// (+12 dB)
+
+		// (the largest second difference between samples: what a click has and a low sine has not)
+		float fClick = 0;
+		for (E::TParameter g : { E::ParameterLowGain, E::ParameterMid1Gain, E::ParameterHighGain })
+		{
+			E eq (Rate);
+			eq.SetParameter (E::ParameterHighFreq, 200.0f);
+			std::vector<float> l (Rate), r;
+			for (size_t i = 0; i < l.size (); i++) l[i] = 0.3f * sinf (2.0f * (float) M_PI * 220.0f * i / Rate);
+			r = l;
+			for (size_t i = 0; i + Block <= l.size (); i += Block)
+			{
+				if (i % (10 * Block) == 0) eq.SetParameter (g, i / (10 * Block) % 2 ? 6.0f : 0.0f);
+				eq.Process (&l[i], &r[i], Block);
+			}
+			for (size_t i = 2; i + Block <= l.size (); i++) fClick = fmaxf (fClick, fabsf (l[i] - 2.0f * l[i - 1] + l[i - 2]));
+		}
+		printf ("  a gain of 0 and 6 dB in turn: largest second difference %.4f\n", fClick);
+		check (fClick < 0.01f, "a gain set does not click, nor a band turned on or off");
+	}
+
 	// Off: bypassed exactly; a band turned on again starts from silence
 	{
 		E eq (Rate);
@@ -183,6 +239,7 @@ int main ()
 		eq.SetParameter (E::ParameterMid2Gain, 12.0f);
 		Run (eq, l, r);				// fills the state
 		eq.SetParameter (E::ParameterMid2Gain, 0.0f);
+		Run (eq, l, r);				// (it goes over a block)
 		std::vector<float> l2 (Block, 0.0f), r2 (Block, 0.0f);
 		l2[0] = 1.0f;
 		Run (eq, l2, r2);

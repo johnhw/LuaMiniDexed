@@ -34,7 +34,7 @@
 #include "effect_param.h"
 #include "delayline.h"
 
-class CFeedbackDelay
+class CFeedbackDelay final : public CEffect
 {
 public:
 	// Each is clamped to its range
@@ -42,7 +42,7 @@ public:
 	{
 		ParameterTimeLeft,	// ms, 1..2000
 		ParameterTimeRight,	// ms, 1..2000
-		ParameterSyncLeft,	// 0: the time above; else a note's (Notes)
+		ParameterSyncLeft,	// 0: the time above; else a note's (beats.h)
 		ParameterSyncRight,
 		ParameterFeedback,	// 0..0.95, each echo's gain from the last
 		ParameterTone,		// Hz, the loop's low pass, 100..20000
@@ -61,22 +61,23 @@ public:
 	CFeedbackDelay (float fSampleRate);
 	~CFeedbackDelay (void);
 
-	void SetParameter (TParameter Parameter, float fValue);
+	void SetParameter (unsigned nParam, float fValue) override;
 	// The tempo the synced times are at (120 at first)
 	void SetTempo (float fBPM);
-	float GetParameter (TParameter Parameter) const;
+	float GetParameter (unsigned nParam) const override;
 
 	// Off: the level is 0 and has ramped there; Process need not be called.
 	// Turned on again, it starts silent (the echoes from before are cleared).
-	bool IsOff (void) const
+	bool IsOff (void) const override
 	{
 		return m_fLevel == 0.0f && m_fLevelApplied == 0.0f;
 	}
+	bool IsSet (void) const override { return m_fParameter[ParameterLevel] > 0.0f; }
 
 	// Silences the echoes; the time is set at once. On the audio core, so
 	// the lines (4 MB at 192 kHz) are not zeroed: Process takes what was
 	// written before as silent
-	void Clear (void);
+	void Clear (void) override;
 
 	// Writes the wet signal for the send's input (nFrames in each)
 	void Process (const float *pInL, const float *pInR,

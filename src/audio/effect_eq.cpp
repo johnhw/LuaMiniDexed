@@ -20,6 +20,7 @@
 #include "effect_eq.h"
 #include "common.h"
 #include <math.h>
+#include <string.h>
 
 static const double Pi = 3.14159265358979323846;
 
@@ -70,133 +71,164 @@ CEqualizer::CEqualizer (float fSampleRate)
 	{
 		m_fParameter[i] = Parameters[i].fDefault;
 	}
+	for (TFilter &r : m_Band)
+	{
+		r.bOn = false;
+		r.Applied = { 1.0f, 0.0f, 0.0f };
+	}
 	for (unsigned i = 0; i < BandUnknown; i++)
 	{
-		m_Band[i].bOn = false;
 		ApplyBand ((TBand) i);
 	}
 	Clear ();
 }
 
-void CEqualizer::SetParameter (TParameter Parameter, float fValue)
+void CEqualizer::SetParameter (unsigned nParam, float fValue)
 {
-	if (Parameter >= ParameterUnknown || isnan (fValue))
+	if (nParam >= ParameterUnknown || isnan (fValue))
 	{
 		return;
 	}
-	m_fParameter[Parameter] = Clamp (fValue, Parameters[Parameter].fMin, Parameters[Parameter].fMax);
-	ApplyBand ((TBand) ParameterBand[Parameter]);
+	m_fParameter[nParam] = Clamp (fValue, Parameters[nParam].fMin, Parameters[nParam].fMax);
+	ApplyBand ((TBand) ParameterBand[nParam]);
 }
 
-float CEqualizer::GetParameter (TParameter Parameter) const
+float CEqualizer::GetParameter (unsigned nParam) const
 {
-	return Parameter < ParameterUnknown ? m_fParameter[Parameter] : 0.0f;
+	return nParam < ParameterUnknown ? m_fParameter[nParam] : 0.0f;
 }
 
-// The band's coefficients, from the cookbook (in double: a low band's poles
-// sit close to 1). The shelves have slope 1, the steepest without a bump.
+bool CEqualizer::IsFlat (TBand Band) const
+{
+	return fabsf (m_fParameter[BandParameters[Band].nGain]) < 0.01f;
+}
+
+bool CEqualizer::IsFlat (void) const
+{
+	for (unsigned i = 0; i < BandUnknown; i++)
+	{
+		if (!IsFlat ((TBand) i)) return false;
+	}
+	return true;
+}
+
+// The band's filter (in double: a low band's poles sit close to 1), with the responses of the RBJ
+// cookbook's peak and shelves. The shelves have slope 1, the steepest without a bump.
 void CEqualizer::ApplyBand (TBand Band)
 {
-	TBiquad &b = m_Band[Band];
-	double fGain = m_fParameter[BandParameters[Band].nGain];
-	bool bOn = fabs (fGain) >= 0.01;		// 0 dB: off
-
-	if (bOn && !b.bOn)			// what the state holds is stale
+	TFilter &r = m_Band[Band];
+	if (IsFlat (Band))
 	{
-		b.z[0][0] = b.z[0][1] = b.z[1][0] = b.z[1][1] = 0.0f;
+		r.Output = { 1.0f, 0.0f, 0.0f };	// (Process ends it)
+		return;
 	}
-	m_nBandsOn += (int) bOn - (int) b.bOn;
-	b.bOn = bOn;
+	if (!r.bOn)				// what the state holds is stale
+	{
+		r.z[0][0] = r.z[0][1] = r.z[1][0] = r.z[1][1] = 0.0f;
+		r.bOn = true;
+		m_nBandsOn++;
+	}
 
-	// At most 0.45 of the sample rate: a cookbook filter bends near Nyquist
+	// At most 0.45 of the sample rate: the filter bends near Nyquist
 	double fFreq = m_fParameter[BandParameters[Band].nFreq];
 	if (fFreq > 0.45 * m_fSampleRate)
 	{
 		fFreq = 0.45 * m_fSampleRate;
 	}
 
-	double A = pow (10.0, fGain / 40.0);
-	double w0 = 2.0 * Pi * fFreq / m_fSampleRate;
-	double c = cos (w0);
-	double s = sin (w0);
-	double b0, b1, b2, a0, a1, a2;
-
-	int nQ = BandParameters[Band].nQ;
-	if (nQ >= 0)					// a peak
+	const double A = pow (10.0, m_fParameter[BandParameters[Band].nGain] / 40.0);
+	double g = tan (Pi * fFreq / m_fSampleRate);
+	double k = sqrt (2.0);				// 1 / Q
+	double fIn, fBand, fLow;			// the output's shares of the input, band and low pass
+	if (BandParameters[Band].nQ >= 0)		// a peak
 	{
-		double alpha = s / (2.0 * m_fParameter[nQ]);
-		b0 = 1.0 + alpha * A;
-		b1 = -2.0 * c;
-		b2 = 1.0 - alpha * A;
-		a0 = 1.0 + alpha / A;
-		a1 = -2.0 * c;
-		a2 = 1.0 - alpha / A;
+		k = 1.0 / (m_fParameter[BandParameters[Band].nQ] * A);
+		fIn = 1.0, fBand = k * (A * A - 1.0), fLow = 0.0;
+	}
+	else if (Band == BandLow)
+	{
+		g /= sqrt (A);
+		fIn = 1.0, fBand = k * (A - 1.0), fLow = A * A - 1.0;
 	}
 	else
 	{
-		double k = 2.0 * sqrt (A) * s / sqrt (2.0);	// 2 sqrt(A) alpha
-		if (Band == BandLow)
-		{
-			b0 = A * ((A + 1.0) - (A - 1.0) * c + k);
-			b1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * c);
-			b2 = A * ((A + 1.0) - (A - 1.0) * c - k);
-			a0 = (A + 1.0) + (A - 1.0) * c + k;
-			a1 = -2.0 * ((A - 1.0) + (A + 1.0) * c);
-			a2 = (A + 1.0) + (A - 1.0) * c - k;
-		}
-		else
-		{
-			b0 = A * ((A + 1.0) + (A - 1.0) * c + k);
-			b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * c);
-			b2 = A * ((A + 1.0) + (A - 1.0) * c - k);
-			a0 = (A + 1.0) - (A - 1.0) * c + k;
-			a1 = 2.0 * ((A - 1.0) - (A + 1.0) * c);
-			a2 = (A + 1.0) - (A - 1.0) * c - k;
-		}
+		g *= sqrt (A);
+		fIn = A * A, fBand = k * (1.0 - A) * A, fLow = 1.0 - A * A;
 	}
 
-	b.b0 = b0 / a0;
-	b.b1 = b1 / a0;
-	b.b2 = b2 / a0;
-	b.a1 = a1 / a0;
-	b.a2 = a2 / a0;
+	// The band and low pass are the means of each state before and after the sample (Filter)
+	const double h = 1.0 / (1.0 + g * (g + k));
+	r.a = 2.0 * h - 1.0;
+	r.b = 2.0 * h * g;
+	r.c = 2.0 * h * g * g;
+	r.Output.fIn = fIn + fBand * h * g + fLow * h * g * g;
+	r.Output.fState1 = fBand * h + fLow * h * g;
+	r.Output.fState2 = fLow - fBand * h * g - fLow * h * g * g;
 }
 
 void CEqualizer::Clear (void)
 {
+	m_nBandsOn = 0;
 	for (unsigned i = 0; i < BandUnknown; i++)
 	{
-		TBiquad &b = m_Band[i];
-		b.z[0][0] = b.z[0][1] = b.z[1][0] = b.z[1][1] = 0.0f;
+		TFilter &r = m_Band[i];
+		r.z[0][0] = r.z[0][1] = r.z[1][0] = r.z[1][1] = 0.0f;
+		r.Applied = r.Output;
+		r.bOn = !IsFlat ((TBand) i);
+		m_nBandsOn += r.bOn;
 	}
 }
 
-// Each band that is on, in turn, over the block (transposed direct form II)
+// A band over the block, both channels in step (each waits for its own last sample: together they
+// take little longer than one)
+template <bool bMoving> void CEqualizer::Filter (TFilter &rFilter, float *pL, float *pR, unsigned nFrames)
+{
+	const float a = rFilter.a, b = rFilter.b, c = rFilter.c;
+	TOutput Out = bMoving ? rFilter.Applied : rFilter.Output;
+	const TOutput Step = { (rFilter.Output.fIn - Out.fIn) / nFrames, (rFilter.Output.fState1 - Out.fState1) / nFrames,
+			       (rFilter.Output.fState2 - Out.fState2) / nFrames };
+	float l1 = rFilter.z[0][0], l2 = rFilter.z[0][1], r1 = rFilter.z[1][0], r2 = rFilter.z[1][1];
+	for (unsigned n = 0; n < nFrames; n++)
+	{
+		if (bMoving)
+		{
+			Out.fIn += Step.fIn;
+			Out.fState1 += Step.fState1;
+			Out.fState2 += Step.fState2;
+		}
+		const float l = pL[n], r = pR[n];
+		pL[n] = Out.fIn * l + Out.fState1 * l1 + Out.fState2 * l2;
+		pR[n] = Out.fIn * r + Out.fState1 * r1 + Out.fState2 * r2;
+		const float dl = l - l2, dr = r - r2;
+		l2 += b * l1 + c * dl;
+		r2 += b * r1 + c * dr;
+		l1 = a * l1 + b * dl;
+		r1 = a * r1 + b * dr;
+	}
+	rFilter.z[0][0] = l1, rFilter.z[0][1] = l2, rFilter.z[1][0] = r1, rFilter.z[1][1] = r2;
+}
+
+// Each band that is on, in turn, over the block
 void CEqualizer::Process (float *pL, float *pR, unsigned nFrames)
 {
+	if (nFrames == 0) return;
 	for (unsigned i = 0; i < BandUnknown; i++)
 	{
-		TBiquad &b = m_Band[i];
-		if (!b.bOn)
+		TFilter &r = m_Band[i];
+		if (!r.bOn) continue;
+		if (memcmp (&r.Applied, &r.Output, sizeof r.Output) != 0)
 		{
-			continue;
+			Filter<true> (r, pL, pR, nFrames);
+			r.Applied = r.Output;
 		}
-
-		for (unsigned ch = 0; ch < 2; ch++)
+		else
 		{
-			float *p = ch == 0 ? pL : pR;
-			float z1 = b.z[ch][0];
-			float z2 = b.z[ch][1];
-			for (unsigned n = 0; n < nFrames; n++)
-			{
-				float x = p[n];
-				float y = b.b0 * x + z1;
-				z1 = b.b1 * x - b.a1 * y + z2;
-				z2 = b.b2 * x - b.a2 * y;
-				p[n] = y;
-			}
-			b.z[ch][0] = z1;
-			b.z[ch][1] = z2;
+			Filter<false> (r, pL, pR, nFrames);
+		}
+		if (IsFlat ((TBand) i))
+		{
+			r.bOn = false;
+			m_nBandsOn--;
 		}
 	}
 }
