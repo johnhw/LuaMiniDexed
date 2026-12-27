@@ -302,6 +302,8 @@ def tried(what, status, config=Config, img=New_img, installed=False, sent=True, 
 
 
 check("the build that an image is", deploy.image_build(New_img) == "new-2")
+r = run("build", New_img, image("not.img", b"buildinfo\0 nothing"))
+check("build: each image's, and one that does not say", r.returncode == 1 and r.stdout == f"{New_img}: new-2\n{Work}/not.img: does not say\n")
 p, text = tried("one that comes up is installed", None, installed=True)
 check("try: ... and started", p.build == "new-2" and S.reboots == 1 and "installed: new-2" in text)
 check("try: ... by a tryboot.txt that is config.txt but for the name",

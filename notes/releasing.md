@@ -114,11 +114,11 @@ name then gets the commit's hash, for test builds. It works in this order:
 1. **Sync:** copies the working tree into the build clone ([`sync-to-build-clone.sh`](../tools/sync-to-build-clone.sh)).
 2. **Version stamp:** nothing to do: the boot text shows `LuaMiniDexed` and, under it,
    buildinfo's `stamp` ([`tools/buildinfo.py`](../tools/buildinfo.py), run by every build): the tag, as the tree is
-   clean and at it. After the build the script checks that the stamp is the version.
-3. **Kernels:** builds them for every Pi model (`RPI=5 4 3 2 1`) in the clone, as
+   clean and at it.
+3. **Kernels:** [`tools/build-hw-all.sh`](../tools/build-hw-all.sh) builds them for every Pi model in the clone, as
    `.github/workflows/build.yml` does. This takes about 20 minutes. With `-k` the
-   kernels already in `CLONE/sdcard/` are kept; they must have been built from the same
-   tree.
+   kernels already in `CLONE/sdcard/` are kept. Either way the script reads from each image which
+   build it is (`tools/deploy.py build`), and stops at one of another.
 4. **Card files:** `tools/stage-card.sh -b luaminidexed` stages the SD card's files, as
    CI does (CI without `-b`):
    - Circle's boot files, but for the Pi 4 family's firmware, a newer one (`Pi4Firmware` in
@@ -152,7 +152,9 @@ name then gets the commit's hash, for test builds. It works in this order:
 5. **Lua modules:** writes the module sources as an SD card copy, with `BUILD` and
    `MANIFEST` (`src/lua/embed.py --sd`), into `lua-modules/`. They come from the same
    tree, so `BUILD` matches the kernels. After a kernel update, unedited copies give way
-   to the new built-in modules.
+   to the new built-in modules. With them, by the same script ([`tools/stage-extras.sh`](../tools/stage-extras.sh)): the
+   examples, the documentation, and the tools that it tells users to run, in `tools/`. The host test `release` fails
+   if the docs name a tool that is not there.
 6. **SD card image:** makes a 7 GiB image (it fits any card sold as 8 GB) with one bootable
    FAT32 partition at 1 MiB, 32 KB clusters (recordings are saved fast: [`notes/recording.md`](recording.md)),
    labelled `MINIDEXED` (`tools/make-image.sh -p`), holding the card files. It boots every Pi
@@ -160,9 +162,9 @@ name then gets the commit's hash, for test builds. It works in this order:
 7. **Readme:** fills in [`tools/release-readme.txt`](../tools/release-readme.txt) with the version.
 8. **Zips:** writes these to `OUT` (default `~/build/release/VERSION/`):
    - `MiniDexed-VERSION-image.zip`: the image, `README.txt`, [`docs/`](../docs/) (the user
-     documentation, `docs/*.md`), `lua-modules/` and [`examples/`](../examples/).
+     documentation, `docs/*.md`), `lua-modules/`, [`examples/`](../examples/) and `tools/`.
    - `MiniDexed-VERSION-files.zip`: the card files under `sdcard/`, `README.txt`,
-     [`docs/`](../docs/), `lua-modules/`, [`examples/`](../examples/) and [`patch_editor/`](../patch_editor/). These are for updating a
+     [`docs/`](../docs/), `lua-modules/`, [`examples/`](../examples/), `tools/` and [`patch_editor/`](../patch_editor/). These are for updating a
      card, or for formatting one yourself.
    - `MiniDexed-VERSION-editor.zip`: the patch editor alone, [`patch_editor/`](../patch_editor/): the
      committed [`patch_editor/site`](../patch_editor/site/) (as `site/`), [`serve.py`](../patch_editor/serve.py) (opens it in the browser) and a

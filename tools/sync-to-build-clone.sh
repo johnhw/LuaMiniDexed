@@ -20,6 +20,8 @@ DST=${1:-$HOME/build/MiniDexed-qemu}
 [ -f "$SRC/tools/sync-to-build-clone.sh" ] && [ -d "$SRC/src/lua" ] ||
 	{ echo "sync: $SRC is not MiniDexed (run it from the repo)" >&2; exit 1; }
 [ -d "$DST/.git" ] || { echo "$DST is not a git clone (see notes/build.md)" >&2; exit 1; }
+# (run from the clone itself: nothing to do, and where it was last synced from stays known)
+[ "$SRC" -ef "$DST" ] && { echo "sync: $DST is this tree"; exit 0; }
 
 python3 - "$SRC" "$DST" <<'PY'
 import os, subprocess, sys

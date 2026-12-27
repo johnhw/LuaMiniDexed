@@ -24,7 +24,8 @@ runs everything. It ends with `ALL PASSED` or a list of what failed.
 - The first build takes several minutes (it builds circle-stdlib); later ones
   about a minute.
 - The QEMU suite takes about 30 minutes, depending on the machine.
-- The host tests take a few minutes: `tests/test.sh --host` runs only those
+- The host tests take a few minutes: `tests/test.sh --host` runs only those, and the patch editor's
+  ([`patch_editor/tests/`](../patch_editor/tests/README.md)) if there is a `node`
   (and builds the host LuaJIT if there is none); after a build,
   `tests/host/run.sh [NAME...]` runs them, or the ones named.
 
@@ -109,7 +110,8 @@ tests that run Lua find the host LuaJIT through [`tests/host/luajit.sh`](host/lu
 | `sysex` | the script and performance SysEx's command numbers and statuses in [`tools/lua-sysex.py`](../tools/lua-sysex.py) are [`scripts.lua`](../src/lua/scripts.lua)'s (by the patch editor's schema, which `editor-schema` checks) |
 | `doclists` | the lists the docs keep by hand are the code's: the actions and the settings that apply at once ([`docs/configuring.md`](../docs/configuring.md)), the modules ([`src/lua/README.md`](../src/lua/README.md)), the patches ([`notes/upstream_patches.md`](../notes/upstream_patches.md)), the notes ([`notes/README.md`](../notes/README.md)), these host tests; and that each folder has a `README.md` which names the files it answers for |
 | `doclinks` | each relative link in the Markdown files leads to a file or folder in the repository, and to a heading that is there; so do the paths in the notes' diagrams |
-| `deploy` | [`tools/deploy.py`](../tools/deploy.py) against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then |
+| `deploy` | [`tools/deploy.py`](../tools/deploy.py) against a small fake FTP server: a server still busy tried again, a file that is not there told apart from one that could not be fetched, and what the hardware scripts do then; a kernel on trial (`try`) on a made-up Pi: one that comes up, one that hangs, a copy that is not whole, a reboot that is not taken; `lua-sync` |
+| `release` | what a release's zips have beside the card ([`tools/stage-extras.sh`](../tools/stage-extras.sh)): every tool that the docs tell users to run is there, and starts |
 | `prform` | [`tools/pr-form.py`](../tools/pr-form.py), which CI runs on each pull request: a complete form passes; one with any heading or field missing or empty, no model version or effort, nobody named, or opened by a bot does not |
 | `bootguard` | the boot-loop guard and the boot's modes ([`support/bootguard.cpp`](../src/support/bootguard.cpp), [`bootmode.cpp`](../src/support/bootmode.cpp)), each boot a process: the levels after halts, power cuts, halts after the first minute and quick reboots on purpose; a count left on a card that is then locked; the reset button's pin, also one set together with a mode that locks the card; a mode asked for with minutes |
 | `blackbox` | the black box ([`support/blackbox.cpp`](../src/support/blackbox.cpp)) with a 64-bit Pi's page and a 32-bit one's: read back after a reset, its rings and its log going round, repeats counted, and bits changed in it, under the sanitizers |

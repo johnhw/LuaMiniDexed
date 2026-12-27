@@ -1742,6 +1742,5 @@ found, the log shows `Running SD:/test/boot.cmd`. Rename or delete it to stop it
   - **Kernel updates:** modules written for an older release and never edited are
     skipped, and the new kernel's own are used. Modules you edited are still used, with
     a warning in the log.
-- **Examples:** [`examples/scripts/`](../examples/scripts/) has complete scripts: transpose, spread, autochord
-  and arpeggio (each with a hold), MPE, two encoders, a voice morph, mix scenes, a set
-  list, a phrase looper, the DX7's envelopes in Lua, and several LFOs at once.
+- **Examples:** [`examples/scripts/`](../examples/scripts/) has complete scripts;
+  [its list](../examples/scripts/README.md) says what each does.

@@ -30,6 +30,8 @@
 #                      asked for. Builds are told apart by describe: commit
 #                      before building. --wait S: how long to wait for
 #                      each boot (90). --no-lua as for kernel.
+#   build FILE...      which build each kernel image is (no Pi needed): its describe.
+#                      Exit status 1 if one does not say
 #   lua-sync           bring the card's Lua modules (SD:/lua/) up to date
 #                      with the build clone, then reboot (--no-reboot: not)
 #   put LOCAL REMOTE   copy a file (REMOTE from the card's root, e.g.
@@ -464,6 +466,8 @@ def main():
 	s = sub.add_parser("lua-sync")
 	s.add_argument("--clone", default=DefaultClone)
 	s.add_argument("--no-reboot", action="store_true")
+	s = sub.add_parser("build")
+	s.add_argument("files", nargs="+")
 	s = sub.add_parser("put")
 	s.add_argument("local")
 	s.add_argument("remote")
@@ -480,6 +484,11 @@ def main():
 	s = sub.add_parser("reboot")
 	s.add_argument("mode", nargs="?", choices=["normal", "readonly", "iron", "lockdown", "headless-lockdown"])
 	a = p.parse_args()
+	if a.cmd == "build":
+		builds = [image_build(f) for f in a.files]
+		for f, b in zip(a.files, builds):
+			print(f"{f}: {b or 'does not say'}")
+		sys.exit(0 if all(builds) else 1)
 	if not a.ip:
 		sys.exit("deploy: no address: --ip or $MINIDEXED_IP")
 	global User, Password

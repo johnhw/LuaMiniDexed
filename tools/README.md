@@ -14,6 +14,7 @@ Each script's header says how to use it.
 | [`build-hw-all.sh`](build-hw-all.sh) | the kernels for every Pi model, or one |
 | [`buildinfo.py`](buildinfo.py) | the version, commit and date built into the kernel; every build runs it |
 | [`stage-card.sh`](stage-card.sh) | a card's files, all but the kernels: the release's, CI's and [`make-hw-sd.sh`](make-hw-sd.sh)'s |
+| [`stage-extras.sh`](stage-extras.sh) | what a release has beside the card's files: the Lua modules, examples, documentation, and the tools for users |
 | [`make-image.sh`](make-image.sh) | an empty SD card image |
 | [`make-hw-sd.sh`](make-hw-sd.sh) | a Pi 4 development card's image |
 | [`package-release.sh`](package-release.sh) | a release's zips ([`notes/releasing.md`](../notes/releasing.md)); [`release-readme.txt`](release-readme.txt) and [`editor-readme.txt`](editor-readme.txt) go in them |
@@ -40,7 +41,7 @@ The Lua's are the host tests `luasyntax` and `lualint`.
 
 | Script | What it does |
 |---|---|
-| [`deploy.py`](deploy.py) | files to and from the card over FTP; a kernel, also on trial (`try`) |
+| [`deploy.py`](deploy.py) | files to and from the card over FTP; a kernel, also on trial (`try`); which build an image is (`build`) |
 | [`hwconsole.py`](hwconsole.py) | the Lua console, over a serial adapter or telnet |
 | [`live.py`](live.py) | live coding: scripts sent as they are saved |
 | [`lua-sysex.py`](lua-sysex.py) | scripts and performances over MIDI SysEx; the synth's parameters listed, read, set and watched |

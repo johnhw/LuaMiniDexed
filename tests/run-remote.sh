@@ -80,6 +80,8 @@ check "the performance, with it" "$OUT/remote-perf.json" '"pan": 21'
 if command -v node > /dev/null; then	# (the live page's side: patch_editor/site/js/remote.js)
 	timeout 90 node "$REPO/patch_editor/tests/live-pi.mjs" 21996 21997 > "$OUT/remote-live.txt" 2>&1
 	check "the patch editor's live page" "$OUT/remote-live.txt" "^live: PASS"
+else
+	echo "remote: the patch editor's live page: not checked (no node)"
 fi
 sed -i 's/"pan": 21/"pan": 22/' "$OUT/remote-perf.json"
 pi perf perf "$OUT/remote-perf.json"

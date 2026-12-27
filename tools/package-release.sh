@@ -3,9 +3,10 @@
 # Package a release (notes/releasing.md): build every Pi model's kernel from
 # the checked-out tag, and write to OUT:
 #   MiniDexed-VERSION-image.zip  an SD card image (MiniDexed-VERSION.img),
-#                                README.txt, docs/, lua-modules/, examples/
+#                                README.txt, docs/, lua-modules/, examples/,
+#                                tools/
 #   MiniDexed-VERSION-files.zip  the card's files (sdcard/), README.txt,
-#                                docs/, lua-modules/, examples/,
+#                                docs/, lua-modules/, examples/, tools/,
 #                                patch_editor/
 #   MiniDexed-VERSION-editor.zip the patch editor alone (patch_editor/:
 #                                site/, serve.py, README.txt)
@@ -80,7 +81,7 @@ step() { echo "== $*"; }
 
 # 1-2. The tree. The version on the boot screen is buildinfo's stamp
 # (tools/buildinfo.py, at build time): the tag, as the tree is clean and at
-# it (checked below)
+# it (that the kernels are of it is checked below)
 step "sync to $CLONE, version $VERSION"
 sync
 
@@ -88,21 +89,19 @@ sync
 mkdir -p "$CLONE/sdcard"
 if [ -z "$KEEP" ]; then
 	rm -f "$CLONE"/sdcard/kernel*.img
-	for RPI in 5 4 3 2 1; do
-		if [ $RPI -gt 2 ]; then T=aarch64-none-elf; else T=arm-none-eabi; fi
-		step "kernel for RPI=$RPI (log: $CLONE/build-rpi$RPI.log)"
-		(cd "$CLONE" && . tools/toolchain.sh && use_toolchain $T &&
-		 RPI=$RPI bash -ex tools/build.sh > "build-rpi$RPI.log" 2>&1) ||
-			{ echo "package-release.sh: build failed: $CLONE/build-rpi$RPI.log" >&2; exit 1; }
-		cp "$CLONE"/src/kernel*.img "$CLONE/sdcard/"
-	done
-fi
-if [ -z "$FORCE" ]; then
-	grep -qF "stamp = \"${VERSION:0:16}\"," "$CLONE/src/lua/buildinfo.lua" ||
-		{ echo "package-release.sh: the kernels' version stamp is not $VERSION ($CLONE/src/lua/buildinfo.lua)" >&2; exit 1; }
+	step "kernels for every model (log: $CLONE/build-hw-all.log)"
+	SYNTH_CORE=dexed bash "$CLONE/tools/build-hw-all.sh" "$CLONE" > "$CLONE/build-hw-all.log" 2>&1 ||
+		{ echo "package-release.sh: build failed: $CLONE/build-hw-all.log" >&2; exit 1; }
 fi
 KERNELS=$(cd "$CLONE/sdcard" && ls kernel*.img)
 [ "$(echo "$KERNELS" | wc -l)" -ge 5 ] || { echo "package-release.sh: kernels missing in $CLONE/sdcard: $KERNELS" >&2; exit 1; }
+# (each image says which build it is: tools/buildinfo.py's describe)
+BUILD=$(git -C "$REPO" describe --tags --dirty --always)
+for k in $KERNELS; do
+	is=$(python3 -B "$CLONE/tools/deploy.py" build "$CLONE/sdcard/$k" || true)
+	[ "$is" = "$CLONE/sdcard/$k: $BUILD" ] ||
+		{ echo "package-release.sh: not a kernel of $BUILD: $is" >&2; exit 1; }
+done
 
 # 4. The card's files (tools/stage-card.sh, as CI's), with the release's
 # hardware (the board preset hwconfig/luaminidexed.lua: README.md's
@@ -123,15 +122,10 @@ grep -q '^\s*device = "i2s",' "$CARD/minidexed.lua" &&
 grep -q '^if platform.Model == 4 then engine.preset = "16x32x2x48" end$' "$CARD/minidexed.lua" ||
 	{ echo "package-release.sh: the card's minidexed.lua lacks the release's hardware (hwconfig/luaminidexed.lua)" >&2; exit 1; }
 
-# 5. The Lua modules as card copies (BUILD matches the stamped kernels)
-step "lua-modules"
-(cd "$CLONE/src" && python3 lua/embed.py --sd "$STAGE/lua-modules")
-mkdir -p "$STAGE/examples"
-cp -r "$CLONE/examples/scripts" "$STAGE/examples/"
-cp -r "$CLONE/examples/pictures" "$STAGE/examples/"
-mkdir -p "$STAGE/docs"			# the user documentation, to read offline
-cp "$CLONE"/docs/*.md "$STAGE/docs/"
-rm -f "$STAGE/docs/README.md"		# (the folder's own, for who works on it)
+# 5. What is beside the card's files: lua-modules/ (BUILD matches the
+# kernels), examples/, docs/, tools/
+step "lua-modules, examples, docs, tools"
+bash "$CLONE/tools/stage-extras.sh" "$CLONE" "$STAGE"
 
 # 5b. The patch editor: the committed site (its engine built by
 # patch_editor/wasm/build.sh), with its help up to date, and its launcher
@@ -166,8 +160,8 @@ sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$COMMIT/g" -e "s/@DATE@/$(date +%
 
 # 8. The zips
 step "zips in $OUT"
-(cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt docs lua-modules examples)
-(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs lua-modules examples patch_editor)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-image.zip" "$NAME.img" README.txt docs lua-modules examples tools)
+(cd "$STAGE" && zip -qr "$OUT/$NAME-files.zip" sdcard README.txt docs lua-modules examples tools patch_editor)
 (cd "$STAGE" && zip -qr "$OUT/$NAME-editor.zip" patch_editor)
 (cd "$OUT" && sha256sum "$NAME-image.zip" "$NAME-files.zip" "$NAME-editor.zip" > SHA256SUMS.txt)
 ls -la "$OUT"
