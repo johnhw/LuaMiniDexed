@@ -89,7 +89,7 @@ with QEMU's (`HASH_TRACE=1`).
 | a Pi 4's defaults are 32 TGs of 32 notes | `config`, `configlua`, `cpuguard` |
 | the card's own `minidexed.lua` (network, sound device, display, log) | `config` |
 | FTP cannot hide the files [`qemu/make-sd.sh`](../qemu/make-sd.sh) hides | `voices`, `perffile` |
-| FTP writes the files in another order, and of two banks with one number the first found wins | `patch`, `voices`, `perffile`; and by TG 1's voice `menuview`, `menuundo`, `menuvalue` |
+| FTP writes the files in another order, and of two banks with one number the first found wins | `patch`, `voices`, `perffile`; and by TG 1's voice `menuview`, `menuundo`, `menuvalue`, `library` |
 | FTP leaves out empty folders | `perffile` |
 | the network is up: five checks fail | `hunt5-net` |
 | a USB keyboard and a gamepad are plugged in | `smoke`, `queue`, `hardware`; `gamepad` fails |
@@ -100,7 +100,7 @@ with QEMU's (`HASH_TRACE=1`).
 - Don't run it in a clone where the QEMU suite runs: both write `qemu/out/test-NAME.log`.
 - A card left from an older version fails many more: refresh it first.
 
-The last whole run was on 24 December 2026, before lua-1.6: only these.
+The last whole run was on 27 December 2026, after the fixes of the review and the hunt: only these.
 
 ## What the Pi 4 has shown (December 2026)
 

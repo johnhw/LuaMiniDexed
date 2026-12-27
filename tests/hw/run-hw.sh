@@ -94,6 +94,10 @@ trap restore EXIT
 if [ -n "$UPLOAD" ]; then
 	$DEPLOY put-dir "$TESTS/lua" lua/tests >/dev/null || exit 1
 	$DEPLOY put-dir "$REPO/examples/scripts" examples >/dev/null || exit 1
+	# ("test library"'s files, as qemu/make-sd.sh has them)
+	rm -rf "$OUT/library"
+	python3 "$REPO/tests/host/library/make-files.py" "$OUT/library" || exit 1
+	$DEPLOY put-dir "$OUT/library/sysex/library" test/library >/dev/null || exit 1
 	TestsPerf=1
 	$DEPLOY put "$TESTS/data/performance.lua" performance.lua >/dev/null || exit 1
 	echo "run-hw.sh: the tests, the examples and the tests' performance are on the card"

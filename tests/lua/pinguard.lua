@@ -75,7 +75,7 @@ function M.run(log)
 
   -- No pins at all (QEMU): nothing is looked at
   fresh()
-  check("no pins: off", pinguard.on(), false)
+  check("no pins: off", real_io.levels() == 0 and pinguard.on(), false)         -- (a Pi has some)
   check("no pins: nothing done", pinguard.boot(config.current), false)
 
   -- Shorted outputs
