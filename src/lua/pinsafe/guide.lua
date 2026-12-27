@@ -7,10 +7,6 @@
 --   guide.start(pinsafe)     begins: true, or false and why not (nothing to read it on).
 --                            pinsafe: what it works with there (pinsafe.lua's Shared)
 --   guide.running()
---   guide.slot()             which encoder is asked of now (its place in controls.encoders as
---                            asked for, as every slot here), or nil: one found
---                            on other pins meanwhile is that one
---   guide.tried(slot)        true: that encoder has been seen to work
 --   guide.say_again()        what is asked now is logged again
 --   guide.stop(why)          ends it: what was switched off is off from here on
 --   guide.report()           lines for the report: how each step went, and what to copy
@@ -69,14 +65,12 @@ local screen_told               -- why the page could not be shown, logged once
 local how_told
 local listeners = 0             -- on telnet
 local undo = {}                 -- what the last walkthrough switched off, on again
-local tried = {}                -- [encoder slot] = true
 
 local function now_ms() return sched.now() / 1000 end
 
 function M.running() return w ~= nil end
 function M.report() return w and M.course() or report_lines end
-function M.tried(slot) return w ~= nil and tried[slot] == true end
-function M.slot()
+local function slot_now()
   local step = w and not w.note and w:step()
   return step and step.slot or nil
 end
@@ -141,6 +135,13 @@ function env.spare()
   for g in pairs(shared.watching().spare) do out[#out + 1] = g end
   return out
 end
+function env.knobs()
+  local out, spare = {}, shared.watching().spare
+  for _, k in ipairs(shared.watching().knobs) do
+    if spare[k[1]] and spare[k[2]] then out[#out + 1] = { clock = k[1], data = k[2], switch = spare[k[3] or 0] and k[3] or nil } end
+  end
+  return out
+end
 function env.net(slot)
   local place = config.place("controls.encoders", slot)
   return place and ui.encoder_net(place) or 0
@@ -191,12 +192,11 @@ function env.unused_dac()
   return false
 end
 function env.proven(kind, name, x)
-  if kind == "knob" then tried[x] = true end
   if kind == "knob" and not a.knob then
     a.knob, knob_slot, knob_net = name, x, env.net(x)
   elseif kind == "switch" then
     if a.knob ~= name and not a.knob_switch then        -- (rather one that can be pressed)
-      a.knob, knob_slot, knob_net = name, M.slot(), env.net(M.slot())
+      a.knob, knob_slot, knob_net = name, slot_now(), env.net(slot_now())
     end
     if a.knob == name then a.knob_switch, switch_pin = true, x end
   elseif kind == "button" and not a.knob then
@@ -384,7 +384,7 @@ end
 
 local function begin()
   w, restart = walk.new(steps.build(env), { can_answer = can_answer }), false
-  view_text, told, how_told, tried = nil, nil, nil, {}
+  view_text, told, how_told = nil, nil, nil
   later, blocked = {}, {}       -- (all is tried again: what the last round was to switch off is not)
 end
 

@@ -93,7 +93,7 @@ M.WalkSeconds = 4               -- the walkthrough begins so long after the star
 local result = early.result     -- the header as it was found; nil: not looked at
 local page                      -- pinsafe/page.lua, if there is a screen
 local watching                  -- watch.new's
-local taken = {}                -- [slot] = the knob found elsewhere that it was given
+local guessed = {}              -- [slot] = the knob found elsewhere that seems to be it (guess)
 local guide                     -- pinsafe/guide.lua, once the walkthrough is wanted
 local walk_wanted = false       -- it is to begin
 M.kept = {}                     -- [path] = true: the settings changed here, that a user may want to keep
@@ -108,16 +108,27 @@ local function network_facts()
   return facts
 end
 
+local function place(list, x) for i, y in pairs(list) do if x == y then return i end end end
+
 local function wiring_facts()
   local turned, pressed, left_out = {}, {}, {}
   local encoders = config.given("controls.encoders") or {}
-  for i in ipairs(encoders) do
+  local asked, taken, has = config.asked("controls.encoders") or {}, {}, {}
+  for i, e in ipairs(encoders) do
     local slot = config.place("controls.encoders", i)
     if not slot then left_out[i] = true elseif ui.encoder_turns(slot) > 0 then turned[i] = true end
+    -- (on other pins, both of them: the walkthrough uses it there)
+    local x = asked[i]
+    if x and x.clock ~= e.clock and x.clock ~= e.data and x.data ~= e.clock and x.data ~= e.data then
+      taken[i] = { x.clock, x.data, x.switch, used = true }
+      has[x.clock] = true
+    else taken[i] = guessed[i] end
   end
   for pin in pairs(watching.pressed) do pressed[pin] = true end
   local knob
-  for _, k in ipairs(watching.knobs) do if not k.slot then knob = knob or k end end
+  for _, k in ipairs(watching.knobs) do
+    if not has[k[1]] and not has[k[2]] and not place(guessed, k) then knob = knob or k end
+  end
   local serial
   if native.md_serial_received(words, words + 1) ~= 0 then serial = { bytes = words[0], errors = words[1] } end
   -- (as the settings file has it: what is used in its place until the next start
@@ -298,52 +309,21 @@ local function unseen(i)
   return slot ~= nil and not ui.encoder_seen(slot)
 end
 
--- A knob on pins nothing uses, and one in the settings that nothing came from: that one it is.
--- The report says so; the walkthrough, which asks before it believes, uses it there
--- until the next start
-local function take_knob()
-  local walking = guide and guide.running()
-  local k
-  for _, one in ipairs(watching.knobs) do
-    if (watching.spare[one[1]] or one.used) and (not one.slot or walking and one[3] and not one.given) then k = k or one end
-  end
-  if not k then return end
-  local list = config.asked("controls.encoders") or {}
-  -- (on a slot's own pins, by the settings file: this is that one, and the knob that was
-  -- found first, and taken for it, is another)
-  for own, e in ipairs(config.given("controls.encoders") or {}) do
-    local first = taken[own]
-    if first and first ~= k and walking and not guide.tried(own) and (e.clock == k[1] and e.data == k[2] or e.clock == k[2] and e.data == k[1]) then
-      for i, x in ipairs(list) do
-        if i ~= own and not taken[i] and unseen(i) then
-          list[i] = watch.rewired(x, { clock = list[own].clock, data = list[own].data, switch = first[3] })
-          list[own] = watch.rewired(list[own], { clock = e.clock, data = e.data, switch = e.switch })
-          if config.set_for_now("controls.encoders", list) then
-            first.slot, taken[i], taken[own], k.slot = i, first, nil, own
-            watching:use(spares())
-          end
-          return
+-- A knob on pins nothing uses, and one in the settings that nothing came from: that one it
+-- is, says the report. No more than that: the walkthrough asks before it believes, and
+-- finds it again (steps.lua)
+local function guess()
+  local encoders = config.given("controls.encoders") or {}
+  for _, k in ipairs(watching.knobs) do
+    if watching.spare[k[1]] and not place(guessed, k) then
+      for i, e in ipairs(encoders) do
+        if not guessed[i] and unseen(i) and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then
+          guessed[i] = k
+          break
         end
       end
     end
   end
-  local slot, asked = k.slot, guide and guide.slot()
-  if not slot and asked and not taken[asked] and unseen(asked) then slot = asked end
-  for i, e in ipairs(list) do
-    if not slot and not taken[i] and unseen(i) and watching.moved[e.clock] < 2 and watching.moved[e.data] < 2 then slot = i end
-  end
-  if not slot then return end
-  if not walking then
-    k.slot, taken[slot] = slot, k
-    return
-  end
-  -- (its two once: the walkthrough may have changed them round since)
-  list[slot] = watch.rewired(list[slot], { clock = not k.slot and k[1] or nil, data = not k.slot and k[2] or nil, switch = k[3] })
-  k.given = k[3] ~= nil
-  local ok, why = config.set_for_now("controls.encoders", list)
-  if not ok then log.warn("%s", tostring(why)) return end
-  k.slot, k.used, taken[slot], M.kept["controls.encoders"] = slot, true, k, true
-  watching:use(spares())
 end
 
 -- What the walkthrough works with here
@@ -362,9 +342,7 @@ local Shared = {
   rewired = function() watching:use(spares()) end,
   opening = function()
     if page then page.close() end
-    for slot, k in pairs(taken) do      -- (those only said: the walkthrough finds out)
-      if not k.used then taken[slot], k.slot = nil, nil end
-    end
+    guessed = {}                        -- (the walkthrough finds out)
   end,
   ended = function()
     unwritten, last_change, page_wanted = true, sched.now(), false
@@ -414,7 +392,7 @@ local function look()
   local now = sched.now()
   if result then
     watching:use(spares())      -- (a script may have begun to use one)
-    take_knob()
+    if not (guide and guide.running()) then guess() end
   end
   local findings = M.findings()
   latest = findings
@@ -447,9 +425,7 @@ local function look()
 end
 
 local function watch_pins()
-  local found = #watching.knobs
   watching:step(pinguard.io.levels(), sched.now())
-  if #watching.knobs > found then take_knob() end       -- (at once: its next clicks count)
 end
 
 local function used_control() page_next = sched.now() + M.PauseMs * 1000 end

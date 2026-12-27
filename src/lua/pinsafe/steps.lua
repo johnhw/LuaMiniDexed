@@ -18,6 +18,7 @@
 --                            pin's (watch.lua), and its level (1, 0)
 --     in_use(setting, i)     false: that encoder or button is left out, as something else has a pin of it
 --     spare()                the pins that nothing uses: a list
+--     knobs()                the knobs that turned on such pins: { { clock, data, switch }, ... }
 --     midi(kind)             the messages so far from "usb" or "serial"
 --     usb_midi()             how many USB MIDI devices are plugged in
 --     errors()               the serial input's damaged bytes; nil: it is the console's
@@ -139,7 +140,7 @@ local function knob_step(env, slot, first, tried)
     end
     s.since_mark, s.followed = since(env.moved), since(env.followed)
     s.switch = k.switch and env.moved(k.switch) or 0
-    s.pins, s.since, s.seen_net, s.shown = { k.clock, k.data, k.switch }, now, s.net, nil
+    s.since, s.seen_net, s.shown = now, s.net, nil
     s.rests, s.rest_of, s.rest_at = { [0] = 0, 0, 0, 0 }, nil, now
     s.stray = strays(env)
     s.others = {}
@@ -237,12 +238,6 @@ local function knob_step(env, slot, first, tried)
     if pausing(now) then return end
     local k = e()
     if self.phase == "turn" then
-      if k.clock ~= self.pins[1] or k.data ~= self.pins[2] then        -- (found elsewhere: pinsafe.lua)
-        say("found", ("Found it, on %s. Go on turning it to the right."):format(names { k.clock, k.data }))
-        self.elsewhere, self.adapted = true, true
-        mark(now)
-        return "active"
-      end
       rest(k, now)
       local net = env.net(slot) - self.net
       if net >= M.Clicks or (net <= -M.Clicks and self.left) then
@@ -268,6 +263,16 @@ local function knob_step(env, slot, first, tried)
         mark(now)
         return "active"
       end
+      -- (it does nothing, and a knob turns on pins that nothing uses: there it is)
+      for _, x in ipairs(net == 0 and env.knobs() or {}) do
+        if self.since_mark(x.clock) >= 2 and self.since_mark(x.data) >= 2 then
+          change(x)
+          self.elsewhere, self.adapted = true, true
+          say("found", ("Found it, on %s. Go on turning it to the right."):format(names { x.clock, x.data }))
+          mark(now)
+          return "active"
+        end
+      end
       -- (one wire in another hole, its own switch's, one that nothing uses or another knob's
       -- not tried yet: that pin turns with the one that is right)
       local holes = env.spare()
@@ -292,8 +297,7 @@ local function knob_step(env, slot, first, tried)
         return "active"
       end
     else
-      if k.switch and (k.switch ~= self.pins[3] and self.pins[3] ~= nil
-                       or env.moved(k.switch) - self.switch >= 2 and env.level(k.switch) == 1) then
+      if k.switch and env.moved(k.switch) - self.switch >= 2 and env.level(k.switch) == 1 then
         env.proven("switch", self.title, k.switch)
         return "works", self.found .. ", and its switch works", self.adapted and M.Changed
       end
