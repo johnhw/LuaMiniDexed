@@ -3,7 +3,7 @@
 The output is recorded to RAM as it is played, and written to the card or a USB drive when
 the recording stops, with the sound muted meanwhile. The user's side is in
 [`docs/configuring.md`](../docs/configuring.md#recording) and [`docs/using_lua.md`](../docs/using_lua.md#recording) (Recording). This is the design and what was
-measured.
+measured. Whether it could be saved while it plays, with no mute: [`background-saving.md`](background-saving.md) (yes; not built).
 
 ## Rules
 

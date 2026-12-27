@@ -254,6 +254,8 @@ knob that works with any core), a parameter shown only if another has some value
 - **Waves:** tables chosen by octave, if aliasing matters; importing TX81Z voices; more of
   its ACED.
 - **Sound to a USB audio interface,** as an experiment: planned in stages, with what is wrong in Circle's driver ([`usb-audio.md`](usb-audio.md)). Not begun.
+- **A recording saved while it plays,** with no mute and as long as the card has room: it can be done, from a task on core 0 ([`background-saving.md`](background-saving.md)). Not begun, not urgent; one measurement on a Pi first.
+  Found on the way, by reading: on a Pi 3 and Zero 2 a save of over 512 KB to the card must fail, as their card's driver takes no more at once.
 - **A performance changed with the old one's notes still sounding,** and its echoes: a study first (TGs to spare, pedals held,
   the effects the two share, the CPU).
 - **Upstream's reports of USB devices,** to try if one comes to hand: a Korg nanoKEY2 and an Akai SynthStation25 on a Pi Zero W

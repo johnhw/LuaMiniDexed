@@ -58,6 +58,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`hdmi.md`](hdmi.md) | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
 | [`usb-audio.md`](usb-audio.md) | a plan, not built: sound to a USB audio interface, and what is wrong in Circle's driver for them |
 | [`recording.md`](recording.md) | recording to RAM, the fast save, the files beside it |
+| [`background-saving.md`](background-saving.md) | a study, not built: a recording saved while it plays, to the card or a USB drive; what stands in the way (little) |
 | [`patch_editor.md`](patch_editor.md) | the editor in the browser, and how it is kept in step with the Pi |
 | [`editor-cores.md`](editor-cores.md) | a plan, not built: the patch editor for every synth core, made from its description |
 | [`upstream_patches.md`](upstream_patches.md) | our changes to Circle, Synth_Dexed, LuaJIT, reSID and TinySoundFont, one by one. Long: the summary table finds the diff |
