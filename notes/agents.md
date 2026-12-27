@@ -75,7 +75,7 @@ was there two or three times (Save over an unreadable performance, then the same
 | It is retried never, or for ever | a USB device whose set-up lost one transfer was gone until replugged; a script that caught its own stop restarted the Pi for ever | say what tries again, how often, and what is left at the end |
 | The failure is handled, and what comes after it is not | a card that refused one write: no file could be read any more | in the test, fail one step and then do ordinary things |
 | A conversion written twice | an OSC fader reached 2 of 15 choices; the venue EQ jumped by the way it was moved | one function there and back, and a test that every way in gives the same value |
-| Another thing's time is taken for one's own | the main loop waited for the card while FTP was in a write: 2.5 s without notes | ask of each call in the main loop whom it may wait for |
+| Another thing's time is taken for one's own | the boot guard wrote to the card from the main loop while FTP was in a write: 2.7 s without notes | ask of each call in the main loop whom it may wait for |
 
 ## Traps
 
@@ -223,8 +223,8 @@ If the repository is on a Windows drive or in Dropbox ([`build.md`](build.md#whe
   rebooting, or your last session, or a background `hwconsole.py log`, is still there. Wait and try
   again; don't open another.
 - **The way back first.** Before a kernel that touches Wi-Fi, USB or the boot: a note over serial MIDI, seen in `trace midi on`. Then `try`.
-- **A long pass of the main loop** tells nothing by itself. What found the cause was a kernel that added up each task's time between two passes, in Circle's
-  `CScheduler::Yield`, and logged it again each minute (the log keeps 16 KB).
+- **A long pass of the main loop:** `blackbox.events()` has each over 50 ms, with its time and Lua's part. Look at the *time* first: one of 2.7 s was blamed on performance loads, and the
+  fix changed nothing; it came 60 s after each start, which is when the boot guard writes to the card. Which tasks ran meanwhile, a count in Circle's `CScheduler::Yield` says.
 - **Wait for it to go down, then to come up.** A check too soon after `reboot` reaches the old boot:
   look at the uptime.
 - **The console stops a command after 1 s,** and telnet takes lines of up to 1,000 bytes. Longer
