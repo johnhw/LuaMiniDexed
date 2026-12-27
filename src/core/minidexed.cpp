@@ -483,7 +483,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 		if (bReset)
 		{
 			m_Engine.ResetControllers (nTG);
-			m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+			m_Engine.SetTGControl (nTG, CTG::ControlPanic, 0);
 			continue;
 		}
 
@@ -499,7 +499,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 		{
 		// (the value should be 0: any is taken, a panic must work)
 		case 120:	// All Sound Off
-			m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+			m_Engine.SetTGControl (nTG, CTG::ControlPanic, 0);
 			break;
 
 		case 121:	// Reset All Controllers
@@ -512,7 +512,7 @@ void CMiniDexed::Panic (const u8 *pMessage, size_t nLength)
 				// device that sends it when it should not
 			if (!m_bIgnoreAllNotesOff)
 			{
-				m_Engine.SetTGControl (nTG, CSynthEngine::TGControlNotesOff, 0);
+				m_Engine.SetTGControl (nTG, CTG::ControlNotesOff, 0);
 			}
 			break;
 		}
@@ -672,7 +672,7 @@ void CMiniDexed::SilenceTGs (void)
 {
 	for (unsigned nTG = 0; nTG < m_nToneGenerators; nTG++)
 	{
-		m_Engine.SetTGControl (nTG, CSynthEngine::TGControlPanic, 0);
+		m_Engine.SetTGControl (nTG, CTG::ControlPanic, 0);
 	}
 }
 

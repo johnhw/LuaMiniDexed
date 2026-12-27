@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include "effects.h"
+#include "fromlua.h"
 #include "ramp.h"
 #include "trace.h"
 #include <math.h>
@@ -383,15 +384,7 @@ void CEffects::TakeChanges (void)
 
 void CEffects::SetDefaultRoute (void)
 {
-	static const TStep Default[] =
-	{
-		{ EffectChorus, BusMain, BusMain },
-		{ EffectDelay, BusDelay, BusMain },
-		{ EffectReverb, BusReverb, BusMain },
-		{ EffectEQ, BusMain, BusMain },
-		{ EffectStereo, BusMain, BusMain },
-		{ EffectCompressor, BusMain, BusMain },
-	};
+	static const TStep Default[] = { DEFAULT_ROUTE };	// (made from lua/fx.lua)
 	SetRoute (Default, sizeof Default / sizeof Default[0]);
 }
 

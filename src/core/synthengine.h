@@ -102,23 +102,9 @@ public:
 	// A controller's response (0 wheel, 1 foot, 2 breath, 3 aftertouch): a
 	// table of 128 values 0..127, copied; NULL: none
 	void SetResponse (unsigned nTG, unsigned nSource, const uint8_t *pTable);
-	// A TG's performance controls (luaapi.h md_tg_control). The switches
+	// A TG's performance controls, CTG::TControl (luaapi.h md_tg_control). The switches
 	// take 0 or 1; Panic and NotesOff act on 0 only; Refresh applies the
 	// controller values to the voice.
-	enum TTGControl
-	{
-		TGControlSustain	= CTG::ControlSustain,
-		TGControlSostenuto	= CTG::ControlSostenuto,
-		TGControlHold		= CTG::ControlHold,
-		TGControlPanic		= CTG::ControlPanic,
-		TGControlNotesOff	= CTG::ControlNotesOff,
-		TGControlModWheel	= CTG::ControlModWheel,
-		TGControlBreath		= CTG::ControlBreath,
-		TGControlFoot		= CTG::ControlFoot,
-		TGControlAftertouch	= CTG::ControlAftertouch,
-		TGControlRefresh	= CTG::ControlRefresh,
-		TGControlUnknown	= CTG::ControlUnknown
-	};
 	void SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue);
 
 	// What the TGs are given, as it is given (an active TG's key down or
@@ -310,7 +296,7 @@ private:
 	CTG *m_pNext[CConfig::AllToneGenerators] = { 0 };	// (m_pTG, once it is ready)
 	struct TPlayed { CTG *pTG; bool bLast; };	// (bLast: this chunk is its last)
 	TPlayed m_Played[CConfig::AllToneGenerators];
-	uint8_t m_uchControl[CConfig::AllToneGenerators][TGControlUnknown] = { { 0 } };	// SetTGControl
+	uint8_t m_uchControl[CConfig::AllToneGenerators][CTG::ControlUnknown] = { { 0 } };	// SetTGControl
 	int m_nTGParam[CConfig::AllToneGenerators][TGParamCount];
 	float m_fTGApplied[CConfig::AllToneGenerators][TGParamCount];	// by ApplyTGParam
 	// Tunings, as logfreq ((1 << 24) * log2 (Hz)): the TG's

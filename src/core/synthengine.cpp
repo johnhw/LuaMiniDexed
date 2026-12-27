@@ -156,8 +156,8 @@ bool CSynthEngine::SetCore (unsigned nTG, unsigned nCore)
 	for (unsigned p = 0; p < TGParamCount; p++) ApplyTGParam (p, nTG, m_fTGApplied[nTG][p]);	// (as a curve left it)
 	for (unsigned i = 0; i < 4; i++) pNew->SetResponse (i, m_bResponse[nTG][i] ? m_Response[nTG][i] : 0);
 	ApplyTuning (nTG);
-	static const unsigned Kept[] = { TGControlSustain, TGControlHold, TGControlModWheel, TGControlBreath,
-					 TGControlFoot, TGControlAftertouch, TGControlRefresh };
+	static const unsigned Kept[] = { CTG::ControlSustain, CTG::ControlHold, CTG::ControlModWheel, CTG::ControlBreath,
+					 CTG::ControlFoot, CTG::ControlAftertouch, CTG::ControlRefresh };
 	for (unsigned nControl : Kept) pNew->Control (nControl, m_uchControl[nTG][nControl]);
 	__atomic_store_n (&m_pNext[nTG], pNew, __ATOMIC_RELEASE);	// (it is ready for BeginChunk)
 	return true;
@@ -479,8 +479,8 @@ void CSynthEngine::ApplyTGParam (unsigned nParam, unsigned nTG, float fValue)
 void CSynthEngine::ResetControllers (unsigned nTG)
 {
 	static const unsigned Rest[] = {
-		TGControlModWheel, TGControlFoot, TGControlBreath, TGControlAftertouch,
-		TGControlSustain, TGControlSostenuto, TGControlHold
+		CTG::ControlModWheel, CTG::ControlFoot, CTG::ControlBreath, CTG::ControlAftertouch,
+		CTG::ControlSustain, CTG::ControlSostenuto, CTG::ControlHold
 	};
 
 	SetTGParam (TGParamPitchBend, 0, nTG);
@@ -490,7 +490,7 @@ void CSynthEngine::ResetControllers (unsigned nTG)
 	}
 	SetTGParam (TGParamExpression, 127, nTG);
 	SetTGParam (TGParamPortaSwitch, 1, nTG);
-	SetTGControl (nTG, TGControlRefresh, 0);
+	SetTGControl (nTG, CTG::ControlRefresh, 0);
 }
 
 // A delay in us as frames
@@ -708,13 +708,13 @@ int16_t CSynthEngine::ApplyNoteLimits (int16_t pitch, unsigned nTG)
 	return pitch;
 }
 
-// The trace name of each TTGControl, and whether it is a switch
+// The trace name of each CTG::TControl, and whether it is a switch
 static const struct
 {
 	const char *pName;
 	bool bSwitch;
 }
-TGControls[CSynthEngine::TGControlUnknown] =
+TGControls[CTG::ControlUnknown] =
 {
 	{"sustain", true}, {"sostenuto", true}, {"hold", true},
 	{"panic", false}, {"notes_off", false}, {"mod_wheel", false},
@@ -724,17 +724,17 @@ TGControls[CSynthEngine::TGControlUnknown] =
 
 const char *CSynthEngine::GetTGControlName (unsigned nControl)
 {
-	return nControl < TGControlUnknown ? TGControls[nControl].pName : 0;
+	return nControl < CTG::ControlUnknown ? TGControls[nControl].pName : 0;
 }
 
 void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValue)
 {
-	if (nControl >= TGControlUnknown)
+	if (nControl >= CTG::ControlUnknown)
 	{
 		return;
 	}
 
-	if (nControl == TGControlRefresh)
+	if (nControl == CTG::ControlRefresh)
 		TRACE (TraceSynth, "%s tg=%u", TGControls[nControl].pName, nTG + 1);
 	else if (TGControls[nControl].bSwitch)
 		TRACE (TraceSynth, "%s tg=%u on=%d", TGControls[nControl].pName, nTG + 1, nValue ? 1 : 0);
@@ -747,15 +747,15 @@ void CSynthEngine::SetTGControl (unsigned nTG, unsigned nControl, unsigned nValu
 	{
 		(*m_pEventHook) (m_pEventParam, CEventLog::KindControl, nTG, nControl, (int) nValue, 0);
 	}
-	if (nControl == TGControlPanic && nValue == 0)
-		for (unsigned i = TGControlSustain; i <= TGControlHold; i++) m_uchControl[nTG][i] = 0;
+	if (nControl == CTG::ControlPanic && nValue == 0)
+		for (unsigned i = CTG::ControlSustain; i <= CTG::ControlHold; i++) m_uchControl[nTG][i] = 0;
 	// (their notes have ended: a key still held has none, and its key up must not end another key's
 	// that is at the same pitch by now)
-	if ((nControl == TGControlPanic || nControl == TGControlNotesOff) && nValue == 0)
+	if ((nControl == CTG::ControlPanic || nControl == CTG::ControlNotesOff) && nValue == 0)
 		memset (m_nKeyPitch[nTG], -1, sizeof m_nKeyPitch[nTG]);
 	m_uchControl[nTG][nControl] = nValue > 255 ? 255 : (uint8_t) nValue;
 	m_pTG[nTG]->Control (nControl, nValue > 255 ? 255 : (uint8_t) nValue);
-	if (nControl == TGControlPanic && nValue == 0) __atomic_store_n (&m_bTGDelayEnds[nTG], true, __ATOMIC_RELEASE);
+	if (nControl == CTG::ControlPanic && nValue == 0) __atomic_store_n (&m_bTGDelayEnds[nTG], true, __ATOMIC_RELEASE);
 }
 
 void CSynthEngine::ClearEffects (void)
@@ -919,7 +919,7 @@ void CSynthEngine::Silence (void)
 
 	for (unsigned i = 0; i < m_nToneGenerators; i++)
 	{
-		SetTGControl (i, TGControlPanic, 0);
+		SetTGControl (i, CTG::ControlPanic, 0);
 	}
 
 	m_bMute = false;

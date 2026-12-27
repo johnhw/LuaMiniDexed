@@ -86,19 +86,8 @@ struct TRig
 	}
 };
 
-int main (int argc, char **argv)
+int main (void)
 {
-	if (argc > 1)			// the route of its own accord, for effects-test.sh
-	{
-		CEffects::TStep Step[CEffects::MaxSteps];
-		CEffects *p = new CEffects (Rate, Frames);
-		for (unsigned i = 0, n = p->GetRoute (Step, CEffects::MaxSteps); i < n; i++)
-		{
-			printf ("%s %s %s\n", CEffects::GetName (Step[i].nEffect), CEffects::GetBusName (Step[i].nFrom), CEffects::GetBusName (Step[i].nTo));
-		}
-		return 0;
-	}
-
 	// Turned on, turned off, another reverb, a level to 0: nothing clicks
 	static const struct { const char *pSection, *pName; float fFrom, fTo; } Switch[] =
 	{
@@ -144,7 +133,7 @@ int main (int argc, char **argv)
 		const float fBefore = R.Run (2);
 		R.Set ("reverb.dattorro", "freeze", r.fFreeze);
 		R.Run (0.1);
-		R.rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+		R.rE.SetTGControl (0, CTG::ControlPanic, 0);
 		R.rE.ClearEffects ();
 		R.Run (0.06);
 		const float fAfter = R.Run (3);
@@ -170,7 +159,7 @@ int main (int argc, char **argv)
 		R.Run (1.5);
 		const size_t nAt = R.Sound.size ();
 		const float fBefore = R.Run (0.3);
-		R.rE.SetTGControl (0, CSynthEngine::TGControlPanic, 0);
+		R.rE.SetTGControl (0, CTG::ControlPanic, 0);
 		R.rE.ClearEffects ();
 		R.Run (0.02);
 		const float fAfter = R.Run (0.3);

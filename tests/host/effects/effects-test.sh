@@ -22,8 +22,4 @@ done
 for p in "${PIDS[@]}"; do wait "$p" || { wait; exit 1; }; done
 g++ -fsanitize=address,undefined -o "$OUT/effects-test" "$OUT"/*.o
 export ASAN_OPTIONS=detect_leaks=0		# (the engines are for ever)
-# The default route is in fx.lua too
-"$OUT/effects-test" route > "$OUT/route"
-sed -n '/^M.DefaultRoute/,/^}/s/.*effect = "\(.*\)", from = "\(.*\)", to = "\(.*\)".*/\1 \2 \3/p' "$SRC/lua/fx.lua" | diff "$OUT/route" - ||
-	{ echo "FAILED: the default route of effects.cpp and fx.lua"; exit 1; }
 "$OUT/effects-test"

@@ -6,6 +6,9 @@
 #define BOOT_MODES	"normal", "readonly", "iron", "lockdown", "headless-lockdown"
 #define BOOT_MODE_COUNT	5
 
+// The effects' route until the settings set one (fx.lua's DefaultRoute): CEffects::TStep's effect, from and to
+#define DEFAULT_ROUTE	{ 3, 0, 0 }, { 2, 2, 0 }, { 0, 1, 0 }, { 4, 0, 0 }, { 5, 0, 0 }, { 6, 0, 0 }
+
 // The settings C++ reads, as config.lua has them with an empty file
 #define DEFAULT_ToneGenerators	(RASPPI <= 1 ? 1 : (RASPPI <= 3 ? 8 : (32)))
 #define DEFAULT_Polyphony	(RASPPI <= 1 ? 8 : (RASPPI <= 3 ? 16 : (32)))
