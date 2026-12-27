@@ -104,6 +104,11 @@ class Dx7Note {
     void transferSignal(Dx7Note &src);
     void transferPortamento(Dx7Note &src);
     void oscSync();
+    // MiniDexed: the operators that are silent (as a note's first, or
+    // after its release) start at a random phase, the others go on from
+    // theirs (a jump in a sounding one would click); rand: the TG's
+    // generator (xorshift32, not 0), moved on six steps
+    void randomPhase(uint32_t &rand);
 
   private:
     Env env_[6];

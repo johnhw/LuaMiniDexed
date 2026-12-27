@@ -64,6 +64,8 @@ Dexed::Dexed(uint8_t maxnotes, uint32_t rate)
   controllers.masterTune = 0;
   controllers.tuning = NULL;
   keyOrder = 0;
+  phaseMode = PhaseRandom;
+  phaseRand = 1;
   controllers.opSwitch = 0x3f; // enable all operators
   lastKeyDown = -1;
   lfo.reset(data + 137);
@@ -480,8 +482,13 @@ void Dexed::keydown(uint8_t pitch, uint8_t velo) {
       voices[note].held = hold;
       voices[note].keydown = true;
       int32_t srcnote = (previousKeyDown >= 0) ? previousKeyDown : pitch;
+      // MiniDexed: the oscillators' phase (setPhaseMode); the random one
+      // is drawn before init, while the operators' levels are the last note's
+      bool sync = data[136] || phaseMode == PhaseSync;
+      if (!sync)
+        voices[note].dx7_note->randomPhase(phaseRand);
       voices[note].dx7_note->init(data, pitch, velo, srcnote, porta, &controllers);
-      if ( data[136] )
+      if (sync)
         voices[note].dx7_note->oscSync();
       voices[note].key_pressed_timer = ++keyOrder;
       resetNoteControls(note);

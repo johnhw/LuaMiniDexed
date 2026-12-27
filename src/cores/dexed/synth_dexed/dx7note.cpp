@@ -551,9 +551,22 @@ void Dx7Note::transferPortamento(Dx7Note &src) {
   }
 }
 
+void Dx7Note::randomPhase(uint32_t &rand) {
+  for (int i = 0; i < 6; i++) {
+    rand ^= rand << 13;
+    rand ^= rand >> 17;
+    rand ^= rand << 5;
+    if (params_[i].gain_out <= VOICE_SILENCE_LEVEL)
+      params_[i].phase = (int32_t) (rand & ((1 << 24) - 1));
+  }
+}
+
 void Dx7Note::oscSync() {
   for (int i = 0; i < 6; i++) {
     params_[i].gain_out = 0;
     params_[i].phase = 0;
   }
+  // MiniDexed: and the feedback's last samples (the voice's last note's
+  // otherwise), so that a note in sync starts the same each time
+  fb_buf_[0] = fb_buf_[1] = 0;
 }

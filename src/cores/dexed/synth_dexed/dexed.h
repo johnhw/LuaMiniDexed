@@ -178,6 +178,15 @@ class Dexed
     void deactivate(void);
     bool getMonoMode(void);
     void setMonoMode(bool mode);
+    // MiniDexed: the phase each note's oscillators start at. PhaseRandom
+    // (the default): random (Dx7Note::randomPhase), unless the voice's
+    // oscillator key sync is on (zero). PhaseSync: zero, as with key sync,
+    // whatever the voice has: TGs that play a note together stay in phase.
+    // seedPhase: the generator's seed (TGs given different ones differ)
+    enum { PhaseRandom, PhaseSync };
+    void setPhaseMode(uint8_t mode) { phaseMode = mode; }
+    uint8_t getPhaseMode(void) { return phaseMode; }
+    void seedPhase(uint32_t seed) { phaseRand = seed ? seed : 1; }
     void setNoteRefreshMode(bool mode);
     uint8_t getMaxNotes(void);
     void doRefreshVoice(void);
@@ -414,6 +423,8 @@ class Dexed
     bool sostenuto;
     bool hold;
     bool monoMode;
+    uint8_t phaseMode;  // MiniDexed: setPhaseMode
+    uint32_t phaseRand; // MiniDexed: seedPhase
     bool noteRefreshMode;
     bool refreshVoice;
     uint8_t engineType;
