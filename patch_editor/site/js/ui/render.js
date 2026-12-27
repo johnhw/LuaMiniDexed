@@ -127,7 +127,10 @@ export function renderTab(tab, schema, state, vars = {}, widgets = {}) {
 		const across = Math.min(Across - 2, tab.cards.voice);
 		el.classList.add('fitted');
 		el.classList.toggle('slim', across < Across - 2);
-		for (const [k, v] of Object.entries({ voice: across, tg: Across - across, 'voice-all': Math.min(AcrossWide, tab.cards.voice), 'tg-all': tab.cards.tg })) el.style.setProperty(`--${k}-cols`, v);
+		// (Wide: all in a row; or, of more than that, two rows, with the TG's beside them)
+		const all = tab.cards.voice > AcrossWide ? Math.ceil(tab.cards.voice / 2) : tab.cards.voice;
+		el.classList.toggle('many', tab.cards.voice > AcrossWide);
+		for (const [k, v] of Object.entries({ voice: across, tg: Across - across, 'voice-all': all, 'tg-all': tab.cards.voice > AcrossWide ? Math.ceil(tab.cards.tg / 2) : tab.cards.tg })) el.style.setProperty(`--${k}-cols`, v);
 	}
 	const areas = new Map();
 	const area = name => {
