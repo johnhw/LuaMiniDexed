@@ -91,7 +91,6 @@ public:
 	void resetOpExt (void)			{ Locked ([&] { Dexed::resetOpExt (); }); }
 	// an operator's tables: once these return no block reads the old one
 	// (lua/waves.lua may then have it rebuilt)
-	void setOpTable (uint8_t op, int slot)	{ Locked ([&] { Dexed::setOpTable (op, slot); }); }
 	void setOpTables (uint8_t op, const int8_t *slots, int n)
 	{
 		Locked ([&] { Dexed::setOpTables (op, slots, n); });
@@ -134,14 +133,10 @@ public:
 		ControllersRefreshNow ();
 	}
 	// The voices of a key: a gain of their own, a pitch offset in semitones
-	// (under the lock: the audio core moves the voices about: BeginShrink)
-	void SetNoteGain (uint8_t uchKey, float fGain)
-	{
-		Locked ([&] { setNoteGain (uchKey, fGain); });
-	}
+	void SetNoteGain (uint8_t uchKey, float fGain)	{ setNoteGain (uchKey, fGain); }
 	void SetNotePitch (uint8_t uchKey, float fSemitones)
 	{
-		Locked ([&] { setNotePitch (uchKey, (int32_t) lrintf (fSemitones * (16777216.0f / 12.0f))); });
+		setNotePitch (uchKey, (int32_t) lrintf (fSemitones * (16777216.0f / 12.0f)));
 	}
 	// Each note's log2 (Hz) * (1 << 24), kept by the caller; 0: equal temperament
 	void SetTuning (const int32_t *pLogFreq)	{ setTuning (pLogFreq); }

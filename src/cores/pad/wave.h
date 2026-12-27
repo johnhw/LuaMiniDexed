@@ -43,7 +43,7 @@ namespace pad
 static const double Pi = 3.14159265358979;	// (newlib has no M_PI)
 static const float HalfPi = 1.57079633f;
 
-// What a wave is made of (lua/core.lua's group "wave" has the same, after the file's name)
+// What a wave is made of (lua/pad.lua's group "wave" has the same, after the file's name)
 struct TWaveSpec
 {
 	int nShape;		// TShape: with no file
