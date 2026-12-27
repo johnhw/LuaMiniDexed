@@ -824,6 +824,36 @@ static void FTPData ()
 	}
 }
 
+// Names: a rename to another volume, the folder itself by any other name; a
+// folder that is not there, or cannot be read to its end
+static void FTPFiles ()
+{
+	StartFTP ();
+	g_Disk["SD:/lua/b.lua"] = g_Disk["SD:/lua/c.lua"] = "x";
+	CFTPClient c;
+	Check (c.Do ("RNFR /SD/a.lua") == "350" && c.Do ("RNTO /USB/b.lua") == "553", "a rename to another volume is refused");
+	Check (g_Disk.count ("SD:/a.lua") && !g_Disk.count ("SD:/b.lua"), "and the file is where it was");
+	Check (c.Do ("RNFR /SD/a.lua") == "350" && c.Do ("RNTO /sd/z.lua") == "250" && g_Disk.count ("SD:/z.lua"), "renamed");
+	c.Do ("CWD /SD");
+	for (const char *p : {"lua/.", "lua\\.", "lua\\x\\..", "lua\\", "lua/", "", "."})
+		Check (c.Do ((Bytes ("RNFR ") + p).c_str ()) == "550", p);
+	Check (c.Do ("RNFR lua\\b.lua") == "350", "a file, with a backslash");
+
+	auto List = [&] (const char *pFolder) {
+		CClient d (c.h, c.PASV ());
+		d.Send (SYN);
+		Run ({&c, &d}, 20);
+		c.Do ((Bytes ("NLST ") + pFolder).c_str (), 20);
+		Run ({&c, &d}, 500);
+		size_t n = c.Got.find ("\r\n");
+		return d.Got + (n == Bytes::npos ? "" : c.Got.substr (n + 2, 3));
+	};
+	Check (List ("/SD/lua") == "b.lua\r\nc.lua\r\n226", "a folder listed");
+	Check (List ("/SD/nowhere") == "451", "one that is not there is no empty folder");
+	g_BadFile = "SD:/lua/c.lua";
+	Check (List ("/SD/lua") == "b.lua\r\n451", "one read half way is not whole");
+}
+
 // A client resets as it takes the console over, at each ms of the end
 static void Telnet ()
 {
@@ -1110,7 +1140,7 @@ static const struct { const char *pName; void (*pCase) (); } Cases[] =
 	{"packets", Packets}, {"damaged", Damaged}, {"closed-listener", ClosedListener}, {"vanish", Vanish},
 	{"lost-synack", LostSYNACK}, {"stale-handle", StaleHandle}, {"reset-in-send", ResetInSend}, {"lost-fin", LostFIN},
 	{"losses", Losses}, {"shut-window", ShutWindow}, {"connect", Connect}, {"arp", AddressResolution},
-	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"telnet", Telnet}, {"rtp", RTP}, {"rtp-sync", RTPSync},
+	{"unread", Unread}, {"dhcp", DHCP}, {"dhcp-relay", DHCPRelay}, {"local-only", LocalOnly}, {"ftp-upload", FTPUpload}, {"ftp-data", FTPData}, {"ftp-files", FTPFiles}, {"telnet", Telnet}, {"rtp", RTP}, {"rtp-sync", RTPSync},
 	{"rtp-losses", RTPLosses},
 };
 

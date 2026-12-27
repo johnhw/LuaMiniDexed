@@ -176,6 +176,7 @@ CDNSClient::~CDNSClient () {}
 boolean CDNSClient::Resolve (const char *, CIPAddress *) { return FALSE; }
 
 std::map<std::string, std::string> g_Disk;
+std::string g_BadFile;
 void md_fs_note (char, const char *) {}
 
 FRESULT f_open (FIL *p, const char *pName, int nMode)
@@ -212,10 +213,33 @@ FRESULT f_unlink (const char *pName) { return g_Disk.erase (pName) ? FR_OK : FR_
 FRESULT f_rename (const char *pFrom, const char *pTo)
 {
 	if (!g_Disk.count (pFrom)) return FR_NO_FILE;
-	if (g_Disk.count (pTo)) return FR_EXIST;
-	g_Disk[pTo] = g_Disk[pFrom];
+	// (as FatFs: the new name's volume is not looked at)
+	std::string From = pFrom, To = From.substr (0, From.find (':')) + strchr (pTo, ':');
+	if (g_Disk.count (To)) return FR_EXIST;
+	g_Disk[To] = g_Disk[pFrom];
 	g_Disk.erase (pFrom);
 	return FR_OK;
+}
+
+FRESULT f_findnext (DIR *pDir, FILINFO *p)
+{
+	auto i = g_Disk.upper_bound (pDir->After);
+	p->fname[0] = 0;
+	if (i == g_Disk.end () || i->first.compare (0, pDir->Path.size (), pDir->Path) != 0) return FR_OK;
+	if (i->first == g_BadFile) return FR_DISK_ERR;
+	pDir->After = i->first;
+	strcpy (p->fname, i->first.c_str () + pDir->Path.size ());
+	p->fattrib = p->fdate = p->ftime = 0;
+	p->fsize = i->second.size ();
+	return FR_OK;
+}
+
+FRESULT f_findfirst (DIR *pDir, FILINFO *p, const char *pPath, const char *)
+{
+	pDir->Path = pDir->After = std::string (pPath) + (pPath[strlen (pPath) - 1] == '/' ? "" : "/");
+	auto i = g_Disk.upper_bound (pDir->Path);
+	if (i == g_Disk.end () || i->first.compare (0, pDir->Path.size (), pDir->Path) != 0) return FR_NO_PATH;
+	return f_findnext (pDir, p);
 }
 
 FRESULT f_replace (const char *pFrom, const char *pTo)
