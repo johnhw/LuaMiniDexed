@@ -5,7 +5,8 @@
 --                                 have it) as a table (below), with its
 --                                 operators' extension (ext: 6 *
 --                                 voices.ExtSize bytes, OP1 first; nil:
---                                 none)
+--                                 none); a third argument: the operators on,
+--                                 else the last byte's (0: it does not say, all)
 --   patch.from_table(t)           the 156 bytes (uint8_t[156]) of a table,
 --                                 and its extension (nil if none); what it
 --                                 leaves out is INIT VOICE's. nil, err if a
@@ -350,8 +351,9 @@ local function bytes_of(voice)
   return voice
 end
 
-function M.to_table(voice, ext)
+function M.to_table(voice, ext, ops_on)
   local v = assert(bytes_of(voice), "a voice is 156 bytes")
+  ops_on = ops_on or v[OpsOn] ~= 0 and v[OpsOn] or voices.AllOps
   local t = { lfo = {}, pitch_eg = { rates = {}, levels = {} }, ops = {} }
   for op = 1, 6 do
     local base = (6 - op) * OpSize      -- OP6 first
@@ -361,7 +363,7 @@ function M.to_table(voice, ext)
       o.levels[k] = v[base + 3 + k]
     end
     for _, f in ipairs(OpFields) do o[f[1]] = from_byte(v[base + f[2]], f[3]) end
-    o.on = band(v[OpsOn], lshift(1, 6 - op)) ~= 0
+    o.on = band(ops_on, lshift(1, 6 - op)) ~= 0
     local x = ext and M.op_ext_to_table(ext + (op - 1) * ExtSize)
     if x then for k, value in pairs(x) do o[k] = value end end
     t.ops[op] = o
@@ -676,7 +678,7 @@ end
 
 function text_of(v, ext, indent, kept)
   Init = Init or M.to_table((M.from_table {}))
-  local t = M.to_table(v, ext)
+  local t = M.to_table(v, ext, v[OpsOn])
   keep.merge(kept, t)
 
   local top = changed(t, Init)
@@ -737,10 +739,8 @@ function M.get(tg)
   local S = require "synth"
   local ok, why = S.is_tg(tg)
   if not ok then return nil, why end
-  S.voice_bytes(tg, buf)
-  buf[OpsOn] = S.get(tg, "ops_on")      -- (the engine's byte is 0)
   local ext, any = S.voice_ext(tg)
-  return M.to_table(buf, any and ext or nil)
+  return M.to_table(S.voice_bytes(tg, buf), any and ext or nil, S.get(tg, "ops_on"))
 end
 
 function M.set(tg, t)
@@ -755,7 +755,10 @@ function M.set(tg, t)
   end
   local ok, why = S.voice_load(tg, v, ext)
   if not ok then return nil, why end
-  if v[OpsOn] ~= voices.AllOps then S.op_mask(tg, v[OpsOn]) end
+  -- (bytes with 0 do not say, as synth.voice_bytes gives them: all on, as they are loaded)
+  if v[OpsOn] ~= voices.AllOps and (type(t) == "table" or v[OpsOn] ~= 0) then
+    S.op_mask(tg, v[OpsOn])
+  end
   return true
 end
 

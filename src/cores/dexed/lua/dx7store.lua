@@ -7,7 +7,8 @@
 --   raw(v, path), set_raw(v, path, byte)   a parameter as the voice keeps it (synth.voice_get)
 --   of_bytes(bytes, ext, as_is)  a voice of these (copied); ext nil: a DX7's own. as_is: with
 --                                the DX7's frequencies it has, though on the TX81Z's
---   clamp(v)                     bytes put in it by hand, held to their ranges
+--   clamp(v)                     bytes put in it by hand, held to their ranges; the name's that
+--                                cannot be shown, and all from a NUL on, spaces
 --   nearest(v, op)               the DX7's frequency nearest the TX81Z's, if it is on that
 --   send_ext(tg, v, op), send_nearest(tg, v, op)   an operator's extension to the engine, and
 --                                that frequency
@@ -63,6 +64,12 @@ end
 function M.clamp(v)
   for i = 0, OpsOn - 1 do if v.bytes[i] > voices.Max[i] then v.bytes[i] = voices.Max[i] end end
   v.bytes[OpsOn] = band(v.bytes[OpsOn], voices.AllOps)
+  local ended = false
+  for i = NameOffset, NameOffset + NameSize - 1 do
+    local c = v.bytes[i]
+    ended = ended or c == 0
+    if ended or c < 32 or c > 126 then v.bytes[i] = 32 end
+  end
   for i = 0, AllExt - 1 do
     local max = ext_max[i % ExtSize]
     if v.ext[i] > max then v.ext[i] = max end
@@ -133,17 +140,14 @@ end
 ---------------------------------------------------------------------------
 -- The name
 
--- (a control character or a byte above 126 shown as a space: an ESC would reach the display
--- as a command)
-function M.name(v)
-  local n = 0
-  while n < NameSize and v.bytes[NameOffset + n] ~= 0 do n = n + 1 end
-  return (ffi.string(v.bytes + NameOffset, n):gsub("[\1-\31\127-\255]", " "))
-end
+function M.name(v) return ffi.string(v.bytes + NameOffset, NameSize) end
 
+-- (with spaces after it, as the DX7's are: with NULs a save took the voice for one it cannot
+-- write as a table)
 function M.rename(tg, v, name)
-  ffi.fill(v.bytes + NameOffset, NameSize)
-  for i = 1, math.min(#name, NameSize) do v.bytes[NameOffset + i - 1] = math.min(name:byte(i), 127) end
+  ffi.fill(v.bytes + NameOffset, NameSize, 32)
+  ffi.copy(v.bytes + NameOffset, name, math.min(#name, NameSize))
+  M.clamp(v)
   native.md_tg_voice_write(tg, NameOffset, v.bytes + NameOffset, NameSize)
 end
 

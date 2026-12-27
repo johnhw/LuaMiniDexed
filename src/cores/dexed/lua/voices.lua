@@ -15,7 +15,8 @@
 -- files are skipped.
 --
 -- A voice can be stored into a bank (M.store), and a bank received over
--- MIDI saved as a new file (M.add); either is written as a plain bulk dump.
+-- MIDI saved as a new file (M.add); either is written as a plain bulk dump, but
+-- for a file with more in it than its bank, whose other messages stay.
 --
 -- A bank may have a sidecar, a Lua file of the same name but ".ops.lua"
 -- in the same directory, with the operators' extensions (waves, the
@@ -62,7 +63,7 @@ M.Fixed = { VoiceSize = true }          -- (the DX7's: modules may not set it)
 -- Where things are in an unpacked voice (the DX7's VCED order): 6
 -- operators of OpSize bytes, OP6 first (op k of 1..6 at (6 - k) * OpSize),
 -- then the voice's own parameters from Common (the pitch EG, the
--- algorithm, ...), the name, and the operators on (bit 0: OP1)
+-- algorithm, ...), the name, and the operators on (bit 5: OP1 ... bit 0: OP6)
 M.OpSize = 21
 M.Common = 126                  -- the pitch EG rates and levels: 8 bytes
 M.Algorithm = 134
@@ -98,7 +99,7 @@ M.InitVoice = string.char(
   73, 78, 73, 84, 32, 86, 79, 73, 67, 69)       -- "INIT VOICE"
 
 -- The largest value of each unpacked byte (0..155): the engine's, which it
--- holds every byte loaded or written to (CMiniDexed::VoiceByteMax)
+-- holds every byte loaded or written to (CToneGenerator::VoiceByteMax)
 local maxes = {}
 do
   local native = require "native"
@@ -252,6 +253,14 @@ function M.check_voice_dump(msg, n)
   return true
 end
 
+-- The same for a 32-voice bank dump, but for its F0 (its header, as synth.sysex_kind has it)
+function M.check_bank_dump(msg, n)
+  if n ~= M.FileSize or msg[1] ~= 0x43 or band(msg[3], 0x7F) ~= 9 then return nil, "not a bank bulk upload" end
+  if bor(lshift(msg[4], 7), msg[5]) ~= M.BankSize then return nil, "wrong bank bulk upload length" end
+  if checksum(msg, 6, M.BankSize) ~= msg[n - 2] then return nil, "bank checksum error" end
+  return true
+end
+
 -- An unpacked voice from text, "AB 01 ..." (M.VoiceSize bytes as hex, as a
 -- performance's voice_data has them), into out (new if nil); nil if the
 -- text is not that
@@ -359,8 +368,8 @@ local function scan_number(name)
 end
 
 -- The voice data of the first bank bulk dump in data (a string): the
--- 4096 bytes and the checksum byte, or nil. A dump starts at the file's
--- start or after another message's F7.
+-- 4096 bytes, the checksum byte and where in data they begin (from 1), or nil. A
+-- dump starts at the file's start or after another message's F7.
 local BankHeader = { M.bank_header(0) }
 function M.find_bank(data)
   local at = 1
@@ -368,7 +377,7 @@ function M.find_bank(data)
     local b1, b2, b3, b4, b5, b6 = data:byte(at, at + 5)
     if b1 == BankHeader[1] and b2 == BankHeader[2] and b3 < 0x10 and b4 == BankHeader[4]
        and b5 == BankHeader[5] and b6 == BankHeader[6] and data:byte(at + M.FileSize - 1) == 0xF7 then
-      return data:sub(at + 6, at + 5 + M.BankSize), data:byte(at + M.FileSize - 2)
+      return data:sub(at + 6, at + 5 + M.BankSize), data:byte(at + M.FileSize - 2), at + 6
     end
     if b1 ~= 0xF0 then return nil end
     local stop = data:find("\247", at + 1, true)        -- this message's F7
@@ -410,8 +419,8 @@ function M.dumps(data, headerless)
 end
 
 -- Loads one bank file; returns its voice data (4096 bytes), or nil, and why
--- if the file could not be read (else it is not a bank). warn: for a wrong
--- checksum.
+-- if the file could not be read (else it is not a bank); then the file's text, and
+-- where in it they begin, if it is a dump. warn: for a wrong checksum.
 local function read_bank(path, headerless, warn)
   local f, err = io.open(path, "rb")
   if not f then return nil, err or "cannot be opened" end
@@ -420,18 +429,19 @@ local function read_bank(path, headerless, warn)
   f:close()
   if not data and err then return nil, err end
   data = data or ""
-  local voices, sum = M.find_bank(data)
+  local voices, sum, at = M.find_bank(data)
   if voices then
     if checksum(voices) ~= sum then
       warn("%s: checksum error (loaded all the same)", path)
     end
-    return voices
+    return voices, nil, data, at
   end
   if headerless and #data == M.BankSize then
     return data
   end
   return nil
 end
+
 -- Scans dir (default M.Dir) for banks. Returns a table:
 --   data[bank]      the voice data (4096 bytes, packed) of each bank, read
 --                   from its file when first asked for (so the boot does
@@ -446,8 +456,8 @@ end
 -- then on.
 function M.load(dir, headerless)
   dir = dir or M.Dir
-  -- (taken: every bank number a .syx file on the card has, a bank or not:
-  -- M.add gives none of them)
+  -- (taken: every bank number a .syx file on the card has, a bank or not, or a
+  -- sidecar: M.add gives none of them)
   local banks = { data = {}, file = {}, dir = {}, highest = 0, count = 0, log = {}, taken = {} }
   local listed = false
   local function warn(fmt, ...)
@@ -478,7 +488,10 @@ function M.load(dir, headerless)
     end
     local suffix = #M.SidecarSuffix
     if attrs.mode == "file" and #name > suffix and name:sub(-suffix):lower() == M.SidecarSuffix then
-      sidecars[#sidecars + 1] = { path, name, scan_number(name) }
+      -- (one whose bank is gone would be the next bank's of that name)
+      local bank = scan_number(name)
+      if bank then banks.taken[bank] = true end
+      sidecars[#sidecars + 1] = { path, name, bank }
       return
     end
     local bank = #name >= 5 and name:sub(-4):lower() == ".syx" and scan_number(name)
@@ -636,11 +649,12 @@ function M.put_own(bytes, x)
   return bytes
 end
 
--- What the sidecar is to have of a voice's bytes, or nil (ops_on 0 is a dump's, which does not say)
-local function own_of(bytes)
+-- What the sidecar is to have of a voice's bytes, or nil (ops_on 0 is a dump's, which does not say).
+-- unknown: the algorithm that it has in the bank, of a script that is not loaded (M.unknown_algorithm)
+local function own_of(bytes, unknown)
   local on, algorithm = bytes[M.OpsOn], bytes[M.Algorithm]
   if on == 0 or on == M.AllOps then on = nil end
-  algorithm = algorithm > 31 and algorithm + 1 or nil
+  algorithm = algorithm > 31 and algorithm + 1 or unknown
   return (on or algorithm) and { ops_on = on, algorithm = algorithm } or nil
 end
 
@@ -698,6 +712,15 @@ function M.get_ops(banks, bank, voice)
   return banks.file[bank] and bank_ops(banks, bank)[voice] or nil
 end
 
+-- The algorithm a voice has in its bank that no script has defined (put_own left it out), or nil
+function M.unknown_algorithm(banks, bank, voice)
+  if not banks.file[bank] then return nil end
+  bank_ops(banks, bank)
+  local own = banks.own[bank][voice]
+  local n = own and own.algorithm
+  if type(n) == "number" and n > 32 and n <= 128 and n % 1 == 0 and not require("algorithms").defined[n] then return n end
+end
+
 -- A sidecar's text: { [voice] = ops }, in order, then what was not valid in the one
 -- it replaces (refused: a newer version's, say), as it was, and the voices' own
 local function sidecar_text(ops, refused, own)
@@ -753,9 +776,10 @@ function M.bank_name(banks, index)
   return M.DefaultName
 end
 
-local function clean(name)              -- (as synth.voice_name)
-  return (name:match("^[^%z]*"):gsub("[\1-\31\127-\255]", " "))
-end
+-- A name's characters as they are shown: up to a NUL, a control character or a byte above 126 as
+-- a space (an ESC would reach the display as a command)
+local function clean(name) return (name:match("^[^%z]*"):gsub("[\1-\31\127-\255]", " ")) end
+M.clean_name = clean
 
 -- The voice's name (M.NameSize characters, up to a NUL), as get_voice
 -- gives the voice: bank 1 without a file is the built-in bank's
@@ -806,22 +830,30 @@ function M.get_voice(banks, bank, voice, out)
   return out
 end
 
--- Writes a bank's voice data as a bulk dump file; true, or nil and an error
-local function write_bank(path, data)
-  return datafile.write(path,
-    string.char(M.bank_header(0)) .. data .. string.char(checksum(data)) .. "\247")
+-- Writes a bank's voice data as a bulk dump file; true, or nil and an error. text, at: the file
+-- as it is, and where its bank is in it: what else it has (another bank, a DX7II's messages) stays
+local function write_bank(path, data, text, at)
+  local sum = string.char(checksum(data))
+  if text and #text > M.FileSize then
+    return datafile.write(path, text:sub(1, at - 1) .. data .. sum .. text:sub(at + M.BankSize + 1))
+  end
+  return datafile.write(path, string.char(M.bank_header(0)) .. data .. sum .. "\247")
 end
 
 -- The voice data of a bank as it is now: its file's (read again: it may
 -- have come over FTP since), the built-in bank's (bank 1 without a file) or
--- init voices. Nil and why if its file is not a bank now, or cannot be read:
--- a bank written from anything else would lose its other voices.
+-- init voices. Then its file's text, and where the bank is in it (write_bank). Nil and why if
+-- its file is not a bank now, or cannot be read, or not whole: a bank written from anything
+-- else would lose its other voices.
 local function bank_data(banks, bank)
   if banks.file[bank] then
     local path = banks.dir[bank] .. "/" .. banks.file[bank]
-    local data, err = read_bank(path, banks.headerless, banks.warn)
+    local data, err, text, at = read_bank(path, banks.headerless, banks.warn)
     if not data then return nil, ("%s: %s"):format(path, err and "cannot be read: " .. err or "not a bank") end
-    return data
+    if #(text or "") == M.MaxFileSize and lfs.attributes(path, "size") ~= M.MaxFileSize then
+      return nil, ("%s: over %d KB: no voice is stored in it"):format(path, M.MaxFileSize / 1024)
+    end
+    return data, text, at
   end
   local out, parts = ffi.new("uint8_t[?]", M.VoiceSize), {}
   for v = 1, M.PerBank do
@@ -852,19 +884,32 @@ local function write_sidecar(banks, bank, ops, refused, own)
   return true
 end
 
+-- A bank's sidecar as it is on the card now (it may have come over FTP since: as bank_data);
+-- nil and why if it cannot be read
+local function bank_ops_now(banks, bank)
+  local path = sidecar_path(banks.dir[bank], banks.file[bank])
+  banks.sidecar = banks.sidecar or {}
+  if banks.ops then banks.ops[bank] = nil end
+  if lfs.attributes(path, "mode") == "file" then banks.sidecar[bank] = path:match("[^/]*$") end
+  local ops, unread = bank_ops(banks, bank)
+  if unread then return nil, unread end
+  return ops
+end
+
 -- Stores an unpacked voice (M.VoiceSize bytes) as voice n (1-32) of a bank,
 -- and writes the bank's file (a bank without a file gets a new one in
 -- M.Dir, "NNNNNN_user.syx"), and its sidecar with the voice's operators'
 -- extension, ops (as patch.ops_from_ext: nil or {} if none), and what else the
--- .syx has no room for: operators that are off, an algorithm of a script's. Returns
+-- .syx has no room for: operators that are off, an algorithm of a script's (algorithm: one the
+-- voice came with that no script has defined, if it is still to have it). Returns
 -- true, or nil and an error (the .syx may be written even so: the error
 -- says).
-function M.store(banks, bank, n, voice, ops)
+function M.store(banks, bank, n, voice, ops, algorithm)
   if bank < 1 or bank > M.MaxBank or n < 1 or n > M.PerBank then
     return nil, "no such bank or voice"
   end
-  local data, why = bank_data(banks, bank)
-  if not data then return nil, why end
+  local data, text, place = bank_data(banks, bank)
+  if not data then return nil, text end
   local at = (n - 1) * M.PackedSize
   data = data:sub(1, at) .. M.pack(voice) .. data:sub(at + M.PackedSize + 1)
   local dir, file = banks.dir[bank], banks.file[bank]
@@ -874,17 +919,17 @@ function M.store(banks, bank, n, voice, ops)
       return nil, dir .. "/" .. file .. ": there already, and not listed (reset to list it)"
     end
   end
-  local old, unread = {}, nil
-  if banks.file[bank] then              -- (its sidecar as it is now, as its voices: bank_data)
-    local path = sidecar_path(dir, file)
-    banks.sidecar = banks.sidecar or {}
-    if banks.ops then banks.ops[bank] = nil end
-    if lfs.attributes(path, "mode") == "file" then banks.sidecar[bank] = path:match("[^/]*$") end
-    old, unread = bank_ops(banks, bank)
+  local old, leftover = {}, false
+  if banks.file[bank] then
+    local unread
+    old, unread = bank_ops_now(banks, bank)
+    if not old then return nil, unread end
+  else                                  -- (a sidecar whose bank is gone: not this one's)
+    leftover = lfs.attributes(sidecar_path(dir, file), "mode") ~= nil
   end
-  if unread then return nil, unread end
-  local ok, err = write_bank(dir .. "/" .. file, data)
+  local ok, err = write_bank(dir .. "/" .. file, data, text, place)
   if not ok then return nil, err end
+  if not banks.file[bank] then banks.count = banks.count + 1 end
   banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
   if bank > banks.highest then banks.highest = bank end
 
@@ -895,8 +940,8 @@ function M.store(banks, bank, n, voice, ops)
   local none = banks.refused == nil or banks.refused[bank] == nil or banks.refused[bank][n] == nil
   local own, own_old = {}, banks.own and banks.own[bank] or {}
   for v, x in pairs(own_old) do own[v] = x end
-  own[n] = own_of(voice)
-  if old[n] == nil and ops == nil and none and own_old[n] == nil and own[n] == nil then return true end
+  own[n] = own_of(voice, algorithm)
+  if not leftover and old[n] == nil and ops == nil and none and own_old[n] == nil and own[n] == nil then return true end
   local new = {}                                -- (old as it was, if the write fails)
   for v, o in pairs(old) do new[v] = o end
   new[n] = ops
@@ -910,7 +955,8 @@ end
 -- written, or removed if ops is empty. true, or nil and an error.
 function M.set_ops(banks, bank, ops)
   if not banks.file[bank] then return nil, "no such bank" end
-  bank_ops(banks, bank)
+  local now, why = bank_ops_now(banks, bank)
+  if not now then return nil, why end
   return write_sidecar(banks, bank, ops, nil, banks.own and banks.own[bank] or {})
 end
 
@@ -920,14 +966,12 @@ end
 function M.add(banks, data, name)
   -- the same bank again (a librarian sending it twice, a loop): the bank
   -- that has it (each was a new file, without end). (Lua's strings are
-  -- kept once each: comparing them is quick. Of the files not read yet, only
-  -- those written here before are: all of a big card's at once held up the
-  -- main loop, and the notes with it)
+  -- kept once each: comparing them is quick. Only with those written here
+  -- before: a bank of the user's own is not this one, whose waves may follow
+  -- it (set_ops); and to read all of a big card's held up the notes)
   local ending = "_" .. name .. ".syx"
   for i = 1, banks.highest do
-    local read = rawget(banks.data, i)
-    if not read and (banks.file[i] or ""):sub(-#ending) == ending then read = banks.data[i] end
-    if read == data then return i end
+    if (banks.file[i] or ""):sub(-#ending) == ending and banks.data[i] == data then return i end
   end
   -- after the highest, else the first free; never bank 1, the built-in
   -- one (the first received on a card with no banks hid it)
@@ -938,7 +982,9 @@ function M.add(banks, data, name)
   for i in pairs(banks.taken or {}) do taken[i] = true end
   if lfs.attributes(M.Dir) then
     local ok, err = lfs.each(M.Dir, function(file)
-      if file:sub(-4):lower() == ".syx" then taken[scan_number(file) or 0] = true end
+      if file:sub(-4):lower() == ".syx" or file:sub(-#M.SidecarSuffix):lower() == M.SidecarSuffix then
+        taken[scan_number(file) or 0] = true
+      end
     end)
     if not ok then return nil, err end
   end
@@ -958,13 +1004,13 @@ function M.add(banks, data, name)
   return bank
 end
 
--- Keeps a voice (ops: as M.store's) in the first free place of the favourites: the banks whose
+-- Keeps a voice (ops, algorithm: as M.store's) in the first free place of the favourites: the banks whose
 -- name begins with M.Favourites; a new one if they are full. One of the same sound and name
 -- there already stays the only one. Returns its bank and number, and true if it was there; or nil
 -- and why.
-function M.keep(banks, voice, ops)
+function M.keep(banks, voice, ops, algorithm)
   if ops and next(ops) == nil then ops = nil end
-  local packed, own = M.pack(voice), own_of(voice)
+  local packed, own = M.pack(voice), own_of(voice, algorithm)
   local want, free = M.Favourites:lower(), nil
   for _, bank in ipairs(M.numbers(banks)) do
     local data = M.bank_name(banks, bank):lower():sub(1, #want) == want and banks.data[bank]
@@ -985,7 +1031,7 @@ function M.keep(banks, voice, ops)
     if not bank then return nil, why end
     free = { bank, 1 }
   end
-  local ok, why = M.store(banks, free[1], free[2], voice, ops)
+  local ok, why = M.store(banks, free[1], free[2], voice, ops, algorithm)
   if not ok then return nil, why end
   return free[1], free[2]
 end

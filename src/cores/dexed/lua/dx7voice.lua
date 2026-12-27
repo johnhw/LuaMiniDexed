@@ -53,6 +53,13 @@ local function ops_of(v, kept)
   return ops
 end
 
+-- The algorithm a voice came with that no script has defined, if it has the one it plays in its
+-- place still
+local function algorithm_of(v, kept)
+  local a = kept and kept.algorithm
+  return a and v.bytes[voices.Algorithm] == a.used and a.raw or nil
+end
+
 D.banks = {
   valid = function(bank) return voices.is_valid(banks, bank) end,
   numbers = function() return voices.numbers(banks) end,
@@ -64,27 +71,29 @@ D.banks = {
   name = function(bank) return in_range(bank) and voices.bank_name(banks, bank) or "" end,
   voice_name = function(bank, n) return voices.voice_name(banks, bank, n) end,
 
-  -- Voice n (1-32), with its sidecar's extension; and its waves that no script has defined
+  -- Voice n (1-32), with its sidecar's extension; and its waves and its algorithm that no
+  -- script has defined
   load = function(bank, n)
     local ext = voices.get_ext(banks, bank, n, ext_buf)
     local v = dx7.of_bytes(voices.get_voice(banks, bank, n, voice_buf), ext)
     if voice_buf[OpsOn] ~= 0 then v.bytes[OpsOn] = voice_buf[OpsOn] end     -- (of_bytes: all on)
-    local ops = voices.get_ops(banks, bank, n)
-    if not ops then return v end
-    local _, in_voice = require("patch").unknown_fields({ ops = ops })
-    return v, in_voice and { voice = in_voice }
+    local ops, algorithm = voices.get_ops(banks, bank, n), voices.unknown_algorithm(banks, bank, n)
+    local _, in_voice
+    if ops then _, in_voice = require("patch").unknown_fields({ ops = ops }) end
+    return v, (in_voice or algorithm)
+      and { voice = in_voice, algorithm = algorithm and { raw = algorithm, used = v.bytes[voices.Algorithm] } } or nil
   end,
 
   -- A TG's voice as voice n, in the bank's file, and its extension in the bank's sidecar
   store = function(bank, n, v, kept, tg)
     local ops = ops_of(v, kept)
-    local ok, err = voices.store(banks, bank, n, v.bytes, ops)
+    local ok, err = voices.store(banks, bank, n, v.bytes, ops, algorithm_of(v, kept))
     trace.write("synth", "store_voice tg=%d bank=%d voice=%d ok=%d", tg, bank, n, ok and 1 or 0)
     return ok, err
   end,
 
   -- The same in the first free place of the favourites (voices.keep)
-  keep = function(v, kept) return voices.keep(banks, v.bytes, ops_of(v, kept)) end,
+  keep = function(v, kept) return voices.keep(banks, v.bytes, ops_of(v, kept), algorithm_of(v, kept)) end,
 }
 
 -- opN.amount and opN.gain, as a value set (a curve moves them in the engine)
@@ -202,6 +211,7 @@ function D.api(M, host)
   function M.op_mask(tg, mask)
     if not state(tg) then return no_tg(tg) end
     mask = clamp(whole(mask), 0, voices.AllOps)
+    M.settle(tg)
     voice_of(tg).bytes[OpsOn] = mask
     native.md_tg_op_mask(tg, mask)
     return true
@@ -395,38 +405,35 @@ function D.api(M, host)
       local ok, why = voices.check_voice_dump(msg, n)
       if not ok then return nil, why end
       return "voice"
-    elseif n == 4104 then                 -- a bank
-      if band(msg[3], 0x7F) ~= 9 then return nil, "not a bank bulk upload" end
-      if bor(lshift(msg[4], 7), msg[5]) ~= 0x1000 then return nil, "wrong bank bulk upload length" end
-      if checksum(msg, 6, 4096) ~= msg[n - 2] then return nil, "bank checksum error" end
+    elseif n == voices.FileSize then      -- a bank
+      local ok, why = voices.check_bank_dump(msg, n)
+      if not ok then return nil, why end
       return "bank"
     end
     return nil, "unknown message"
   end
 
-  -- A single voice dump (voices.VoiceDumpSize bytes, checked) loaded into a TG; name
-  -- characters above 126 become spaces
+  -- A single voice dump (voices.VoiceDumpSize bytes, checked) loaded into a TG
   local dump_buf = ffi.new("uint8_t[?]", voices.VoiceDumpSize)
   function M.sysex_voice_load(tg, msg)
     if not state(tg) then return end
     ffi.copy(voice_buf, msg + 6, OpsOn)
-    local at = voices.NameOffset
-    for i = at, at + voices.NameSize - 1 do
-      if voice_buf[i] > 126 then voice_buf[i] = 32 end
-    end
-    trace.write("synth", "voice_load tg=%d name=%s", tg, ffi.string(voice_buf + at, voices.NameSize):match("^[^%z]*"))
+    trace.write("synth", "voice_load tg=%d name=%s", tg,
+      voices.clean_name(ffi.string(voice_buf + voices.NameOffset, voices.NameSize)))
     M.voice_load(tg, voice_buf)
     changed()
   end
 
   -- A voice parameter change: the byte at offset (0..155), held to its range (an algorithm
-  -- to 127, a feedback to 7, a name character to 127); the hook point voice.edited (tg,
+  -- to 127, a feedback to 7, a name character that cannot be shown to a space); the hook point voice.edited (tg,
   -- offset, value) is told the value kept (the menus show it).
   function M.sysex_voice_data(tg, offset, value)
     if not state(tg) then return end
     offset, value = whole(offset), band(whole(value), 0x7F)       -- (a SysEx byte)
     trace.write("synth", "voice_data tg=%d n=%d v=%d", tg, offset, value)
     if offset >= 0 and offset < OpsOn then
+      if offset >= voices.NameOffset and (value < 32 or value > 126) then value = 32 end
+      M.settle(tg, M.voice_path(offset))        -- (a route's value there is no setting)
       local bytes = voice_of(tg).bytes
       bytes[offset] = math.min(value, voices.Max[offset])
       native.md_tg_voice_write(tg, offset, bytes + offset, 1)
@@ -525,6 +532,7 @@ function D.api(M, host)
   function M.sysex_ext_param(tg, op, offset, value)
     if not state(tg) or op < 1 or op > 6 or offset < 0 or offset >= ExtSize then return end
     trace.write("synth", "ext_param tg=%d op=%d n=%d v=%d", tg, op, offset, value)
+    M.settle(tg)
     op_ext(tg, op)[offset] = band(value, 0x7F)
     set_ext(tg, voice_of(tg), op, op_buf)
     changed()
