@@ -636,15 +636,18 @@ static TReplay Replay (LBA_t nSector, uint8_t *pBuffer)
 	return DiskCard (true, &s_Journal, nSector, 1) ? Replayed : CardFailed;
 }
 
-// s_Journal read from nSector: whether it names one
-static bool ReadJournal (LBA_t nSector, bool *pNamed)
+// s_Journal read from nSector: whether it names a journal. One of ours whose check is wrong, or of a later version, is not
+// "none": what it named may be half written
+enum TNamed { NotNamed, Named, NameUnread, NameDamaged };
+static TNamed ReadJournal (LBA_t nSector)
 {
 	if (!DiskCard (false, &s_Journal, nSector, 1))
 	{
-		return false;
+		return NameUnread;
 	}
-	*pNamed =    s_Journal.nMagic == Magic && s_Journal.nVersion == 1 && s_Journal.nCheck == CheckOf (s_Journal);
-	return true;
+	return   s_Journal.nMagic != Magic						? NotNamed
+	       : s_Journal.nVersion == 1 && s_Journal.nCheck == CheckOf (s_Journal)	? Named
+											: NameDamaged;
 }
 
 static LBA_t FileSector (const FIL &rFile)
@@ -669,12 +672,12 @@ CRAMCard::TFinish CRAMCard::Finish (void)
 	}
 	const LBA_t nSector = f_size (&File) == SectorSize ? FileSector (File) : 0;
 	f_close (&File);
-	bool bNamed = false;
-	if (nSector == 0 || (ReadJournal (nSector, &bNamed) && !bNamed))
+	const TNamed Is = nSector != 0 ? ReadJournal (nSector) : NotNamed;
+	if (Is == NotNamed)
 	{
 		return NoSync;
 	}
-	if (bNamed)
+	if (Is == Named)
 	{
 		uint32_t *pBuffer = new uint32_t[MaxRun * SectorSize / 4];
 		s_bUnfinished = Replay (nSector, (uint8_t *) pBuffer) != Replayed;
@@ -706,7 +709,7 @@ const char *CRAMCard::LetGo (void)
 		{
 			return "SD:/data/sync.dat cannot be made";
 		}
-		bool bNamed = false;
+		TNamed Is = NotNamed;
 		if (f_size (&s_SyncFile) != SectorSize)
 		{
 			memset (&s_Journal, 0, sizeof s_Journal);
@@ -717,12 +720,13 @@ const char *CRAMCard::LetGo (void)
 		else
 		{
 			CVolumeLock Lock;
-			nWritten = ReadJournal (FileSector (s_SyncFile), &bNamed) ? SectorSize : 0;
+			Is = ReadJournal (FileSector (s_SyncFile));
+			nWritten = Is != NameUnread ? SectorSize : 0;
 		}
-		if (nWritten != SectorSize || bNamed)
+		if (nWritten != SectorSize || Is != NotNamed)
 		{
 			f_close (&s_SyncFile);
-			return bNamed ? "a sync that was cut could not be finished" : "SD:/data/sync.dat cannot be written";
+			return nWritten == SectorSize ? "a sync that was cut could not be finished" : "SD:/data/sync.dat cannot be written";
 		}
 		s_nSyncSector = FileSector (s_SyncFile);
 	}
@@ -979,19 +983,24 @@ static const char *SyncVolume (void)
 	// it was finished though the card said that it failed. Same tells)
 	if (s_Cut == CutReplay)
 	{
-		bool bNamed;
-		if (!ReadJournal (s_nSyncSector, &bNamed))
+		static const char HalfWritten[] = "the last sync is half written, and the SD card has damaged the rest: fetch what you saved over FTP";
+		const TNamed Is = ReadJournal (s_nSyncSector);
+		if (Is == NameUnread)
 		{
 			return Failed;
 		}
-		if (bNamed && s_Journal.nCheck == s_nCutCheck)
+		if (Is == NameDamaged)
+		{
+			return HalfWritten;
+		}
+		if (Is == Named && s_Journal.nCheck == s_nCutCheck)
 		{
 			switch (Replay (s_nSyncSector, s_pBuffer))
 			{
 			case CardFailed:
 				return Failed;
 			case Damaged:
-				return "the last sync is half written, and the SD card has damaged the rest: fetch what you saved over FTP";
+				return HalfWritten;
 			case Replayed:
 				break;
 			}
