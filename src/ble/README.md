@@ -17,4 +17,4 @@ BLE MIDI on the Pi's own Bluetooth chip, by Apache NimBLE's host. **No kernel ha
 
 - **All of NimBLE runs in one task,** and nothing else may call it: no interrupt, no main loop.
 - **Bytes from the radio are anybody's.** The host test `ble` sends thousands of bad ones under the sanitizers; run it after any change here.
-- In QEMU: `BLE=1 qemu/build.sh`, then [`tests/fakebluetooth.py`](../../tests/fakebluetooth.py), a made-up chip and phone.
+- In QEMU: `BLE=1 qemu/build.sh`, then [`tests/fakebluetooth.py`](../../tests/fakebluetooth.py), a made-up chip and phone, while the console has `ble on FILE` and later `ble off`.

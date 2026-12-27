@@ -2,7 +2,7 @@
 """A made-up Bluetooth chip for the probe in QEMU (src/ble/probe.h; needs a kernel of BLE=1 qemu/build.sh).
 
 It is on the mini UART, QEMU's second serial port, as the Pi's own chip is. It answers HCI commands, takes a firmware file,
-and once the kernel advertises is a phone too: connects, finds the MIDI service, plays 100 notes 15 ms apart, and goes.
+and once the kernel advertises is a phone too: connects, finds the MIDI service, plays 100 notes 15 ms apart, and goes. Then "ble off" has to silence it.
 
 Usage: tests/fakebluetooth.py SOCKET [FIRMWARE]
   SOCKET    a unix socket that QEMU listens on: qemu/run.sh ... -- -serial unix:SOCKET,server=on,wait=off
@@ -58,6 +58,8 @@ class Chip:
             self.loaded += struct.pack("<HB", op, len(p)) + p
         if op == 0x200A:
             self.advertising = p[0] == 1
+        if op == 0x0C03:
+            self.advertising = False
         if op in (0x2013, 0x2016):
             self.event(0x0F, struct.pack("<BBH", 0, 1, op))
         else:
@@ -138,8 +140,10 @@ def main():
     played = chip.phone()
     print("played" if played else "the phone was not served")
     print("advertises again" if chip.run(3, lambda: chip.advertising) else "does not advertise again")
-    chip.run(5)
-    sys.exit(not played or (made != b"" and chip.loaded != made))
+    silent = chip.run(60, lambda: not chip.advertising)
+    print("silent after ble off" if silent else "it went on advertising")
+    chip.run(1)
+    sys.exit(not played or not silent or (made != b"" and chip.loaded != made))
 
 
 main()

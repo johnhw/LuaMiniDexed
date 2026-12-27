@@ -185,7 +185,11 @@ void CBLEProbe::Steps (void)
 	{
 		Serve ();
 	}
-	Command (0x0C03, 0, 0);				// silent again
+	s_bStop = false;				// (it would end the wait for this answer too)
+	if (Command (0x0C03, 0, 0))
+	{
+		LOGNOTE ("The chip is silent again");
+	}
 	CScheduler::Get ()->MsSleep (1000);
 	LOGNOTE ("Core clock %u kHz", CBTUART::GetCoreClock () / 1000);
 }
