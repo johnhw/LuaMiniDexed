@@ -35,9 +35,10 @@
 --   fx.configure(cfg)       the settings, applied
 --   fx.apply(over)          the settings with a performance's overrides
 --   fx.overrides()          what differs from the settings
---   fx.saved()              the same for a save: with what the performance's file
---                           had that is not understood (kept.lua), unless it was
---                           set since
+--   fx.saved()              what a save writes: what differs from the settings or from the
+--                           built-in defaults (so it sounds the same on a Pi with other
+--                           settings), with what the performance's file had that is not
+--                           understood (kept.lua), unless it was set since
 --   fx.watch()              looks every M.WatchMs for an effect the audio core
 --                           had to clear, and says so
 --
@@ -300,15 +301,14 @@ function M.apply(over)
   return bad
 end
 
--- What differs from the settings: { reverb = { size = 0.8, dattorro = {...} }, ... },
--- or nil if nothing does
-function M.overrides()
-  local out
+-- The parameters' values as a file has them, those for which fn(value, param, the settings'
+-- value) is true: { reverb = { size = 0.8, dattorro = {...} }, ... }
+local function values_that(fn)
+  local out = {}
   for _, effect in ipairs(M.effects) do
     for _, param in ipairs(effect.params) do
       local v = values[effect.name][param.name]
-      if not near(v, settings[effect.name][param.name]) then
-        out = out or {}
+      if fn(v, param, settings[effect.name][param.name]) then
         util.put(out, effect.section .. "." .. param.name, M.to_file(param, v))
       end
     end
@@ -316,22 +316,21 @@ function M.overrides()
   return out
 end
 
--- What a performance saves of them: these, and what its file had that is not understood
-function M.saved()
-  local out = M.overrides() or {}
-  keep.merge(kept, out)
+-- What differs from the settings, or nil if nothing does
+function M.overrides()
+  local out = values_that(function(v, _, setting) return not near(v, setting) end)
   return next(out) ~= nil and out or nil
 end
 
--- Every parameter's value, and what is not understood: for a file that is to sound the same
--- where the settings are others (the patch editor's)
-function M.whole()
-  local out = {}
-  for _, effect in ipairs(M.effects) do
-    for _, param in ipairs(effect.params) do
-      util.put(out, effect.section .. "." .. param.name, M.to_file(param, values[effect.name][param.name]))
-    end
-  end
+-- The performance's own: these, and what its file had that is not understood
+local function own()
+  local out = M.overrides() or {}
+  keep.merge(kept, out)
+  return out
+end
+
+-- out with the performance's own over it
+local function with_own(out)
   local function over(t, from)
     for k, v in pairs(from) do
       if type(t[k]) == "table" then
@@ -341,8 +340,21 @@ function M.whole()
       end
     end
   end
-  over(out, M.saved() or {})
+  over(out, own())
   return out
+end
+
+-- What a performance saves of them. (What is at a setting that is not the built-in default is
+-- written too: another Pi's setting is another)
+function M.saved()
+  local out = with_own(values_that(function(v, param) return not near(v, param.default) end))
+  return next(out) ~= nil and out or nil
+end
+
+-- Every parameter's value, and what is not understood: for a program that has not the
+-- settings (the patch editor's file)
+function M.whole()
+  return with_own(values_that(function() return true end))
 end
 
 -- The settings' value of a parameter
@@ -431,7 +443,8 @@ end
 -- The settings this module applies at once when they change (config.set)
 local on_change = config.on_change
 on_change({ "reverb", "delay", "chorus", "eq", "stereo", "compressor" }, function(cfg)
-  local over = M.saved()        -- the performance's own values stay
+  local over = own()            -- the performance's own values stay (not what a save writes:
+                                -- a value that is the setting's is to follow it)
   M.configure(cfg)
   M.apply(over)
 end)

@@ -134,6 +134,36 @@ function M.run(log)
   check("back to the settings", f3(fx.get("delay", "level")), f3(fx.setting("delay", "level")))
   check("none again", fx.overrides(), nil)
 
+  -- What a save writes: what is not the setting's, or not the built-in default's (0.7), so
+  -- that it sounds the same elsewhere; and what the file had past its range
+  check("saved: nothing", fx.saved(), nil)
+  local other = config.resolve({ reverb = { size = 0.9 } })
+  fx.configure(other)
+  local function size(over)
+    fx.apply(over)
+    local s = fx.saved()
+    return tostring(s and s.reverb and s.reverb.size)
+  end
+  check("saved: the setting's, not the default", size(nil), "0.9")
+  check("saved: no override", fx.overrides(), nil)
+  check("saved: the default, not the setting's", size { reverb = { size = 0.7 } }, "0.7")
+  check("saved: neither", size { reverb = { size = 0.5 } }, "0.5")
+  check("saved: past its range", size { reverb = { size = 7 } }, "7")
+  -- (a setting changed while the performance plays: what is not the performance's follows it)
+  local was = config.get("reverb.size")
+  fx.configure(cfg)
+  fx.apply(nil)
+  config.set("reverb.size", 0.9)
+  config.set("reverb.size", 0.8)
+  check("a setting is followed", f3(fx.get("reverb", "size")), "0.800")
+  fx.apply { reverb = { size = 7 } }
+  config.set("reverb.size", 1)
+  config.set("reverb.size", 0.9)
+  check("the file's own is not", tostring(fx.saved().reverb.size) .. " " .. f3(fx.get("reverb", "size")), "7 1.000")
+  config.set("reverb.size", was)
+  fx.configure(cfg)
+  fx.apply(nil)
+
   -- Curve targets: an effect parameter by its path, in its units
   fx.set("eq", "low_gain", 4.5)
   check("curve setting", f3(curves.setting("eq.low_gain")), "4.500")

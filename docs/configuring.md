@@ -1638,7 +1638,7 @@ the changed settings.
 ## Performances
 
 A performance holds every TG's voice, MIDI channel, volume, pan and so on, plus any
-effect settings that differ from the settings file. The menus load and save them (Performance → Load / Save). You can also
+effect settings that differ from the settings file, or from the built-in defaults. The menus load and save them (Performance → Load / Save). You can also
 edit the files by hand.
 
 ### Where they live
@@ -1688,7 +1688,9 @@ return {
 ```
 
 Anything left out has its default. An effect setting left out is as the settings file
-has it (see [Effects](#effects)). Saving writes only the effect settings that differ.
+has it (see [Effects](#effects)). Saving writes the effect settings that differ from the
+settings file's or from the built-in defaults: where `minidexed.lua` has `reverb.size = 0.9`, a performance saved
+with it says so, sounds the same on another Pi, and stays at 0.9 if you change the setting later.
 A TG's `compressor = true` or `false`, as earlier versions wrote it,
 loads as `compressor = { enabled = ... }`. A name that isn't a setting, a
 performance's section or a voice's field is ignored, and said (in the Problems menu), so
