@@ -43,10 +43,11 @@ M.Unfinished = "recording-unfinished.txt"       -- (C++'s: at the volume's root 
 
 local Done, Aborted, Failed = 2, 4, 3           -- md_record_info's save
 local NoRoom, Slow, Length = -7, -105, -106     -- and its save_error, done,
-local Nothing = -100                            -- or failed
+local Nothing, Unfinished = -100, -107          -- or failed
 M.Errors = {
   [NoRoom] = "no room", [Slow] = "the card is too slow", [-104] = "a write failed (a card or drive taken out)",
   [Nothing] = "nothing recorded", [-101] = "a save is running", [-102] = "a bad name or format", [-103] = "no memory for the save",
+  [Unfinished] = "a recording there that the power cut off is not put right yet",
 }
 
 local info = ffi.new("md_record_info")
@@ -55,7 +56,6 @@ local now = nil                 -- being written
 local open = nil                -- the one that goes on: now, or the last that waits
 local companions = 0            -- recordings whose MIDI file or patch is still to be written
 local mending = nil             -- the volume of a mend that runs
-local looked = {}               -- volume = true: nothing there is to be mended
 
 function M.recording() return open end
 function M.busy() return now ~= nil or #waiting > 0 or companions > 0 end
@@ -102,15 +102,12 @@ local function beside(t, from, to, rate)
   done()
 end
 
+-- Whether a recording that the power cut off is to be put right there, and its mend has begun. (Looked at each time: the
+-- note may be there still after a mend that failed)
 local function look(volume)
-  if looked[volume] then return false end
-  looked[volume] = true
   if card.on_card(volume) and (card.mode() ~= "normal" or native.md_sdram_state() ~= 0) then return false end
   if not lfs.attributes(volume .. "/" .. M.Unfinished) then return false end
-  if native.md_record_mend(volume) ~= 0 then
-    looked[volume] = nil
-    return false
-  end
+  if native.md_record_mend(volume) ~= 0 then return false end
   mending = volume
   return true
 end
@@ -126,7 +123,11 @@ local function go_on()
     local t = waiting[1]
     local s = t.settings
     local base, volume = M.place(s, t.name)
-    if base and look(volume) then return end    -- (first: this one's note would go over it)
+    -- (first what was cut there. Once for each: if its note is there still, C++ does not begin this one, and says so)
+    if base and s.audio and t.looked ~= volume and look(volume) then
+      t.looked = volume
+      return
+    end
     table.remove(waiting, 1)
     local why = volume
     if base and t.to and t.to <= t.from then why, t.told = "nothing recorded", false     -- (a stop at once)
@@ -190,7 +191,7 @@ local function another(t, from)
 end
 
 local function written(t, i)
-  local rate, good, code = i.rate, i.take_good, i.save_error
+  local rate, good, code = i.take_rate, i.take_good, i.save_error
   local name = t.path:match("[^/]*$")
   if t.adopted then
     storage.hold(t.volume, false)
@@ -210,6 +211,9 @@ local function written(t, i)
     another(t, t.from + good)
   elseif code == Nothing then
     log("%s: nothing recorded, no file", t.path)
+  elseif i.save == Failed and good == 0 then    -- (not begun, or nothing of it is certain)
+    fault.warn("record", ("not recorded: %s: %s"):format(t.path, error_text(code)))
+    M.say("Record", "Not recorded", error_text(code))
   else
     local text = ("%s ended early: %s. It has %s"):format(t.path, error_text(code), time_text(good, rate))
     if code == Slow and i.save == Done and open == t and (t.restarts or 0) < M.Restarts then
@@ -237,7 +241,7 @@ function M.poll()
     if info.take == 2 and info.save == Done then
       local file = ffi.string(native.md_record_save_file())
       fault.warn("record", info.take_good > 0
-        and ("%s: the power went while it was recorded: it has %s"):format(file, time_text(info.take_good, info.rate))
+        and ("%s: the power went while it was recorded: it has %s"):format(file, time_text(info.take_good, info.take_rate))
         or ("%s: the power went as it began: removed"):format(file))
     elseif info.take == 2 and info.save == Failed then
       fault.warn("record", ("%s: a recording that the power cut off is not put right: %s"):format(mending, error_text(info.save_error)))
@@ -270,7 +274,6 @@ function M.mend(volume)
 end
 
 hooks.on("storage.changed", function(volume, mounted)
-  looked[volume] = nil
   if mounted then M.mend(volume) end
 end)
 

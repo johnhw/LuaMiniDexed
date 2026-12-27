@@ -186,8 +186,12 @@ FRESULT CBulkFile::Close (void)
 		return FR_INVALID_OBJECT;
 	}
 	m_bOpen = false;
+	const FSIZE_t nSize = f_size (&m_File);
+	FRESULT r = f_close (&m_File);		// (it syncs the volume: the space reserved changed the file)
+	FILINFO Info;
+	if (r == FR_OK) r = f_stat (m_Path, &Info);	// (it is there: CGrowFile::End)
 
-	return f_close (&m_File);		// (it syncs the volume: the space reserved changed the file)
+	return r == FR_OK && Info.fsize != nSize ? FR_DISK_ERR : r;
 }
 
 void CBulkFile::Abort (void)

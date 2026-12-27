@@ -190,7 +190,8 @@ static void Play (unsigned nChunks)
 
 static uint32_t Ld32 (const string &s, size_t n)	{ uint32_t v; memcpy (&v, &s[n], 4); return v; }
 
-// The frames a player finds, and whether they are those from nFrom on; -1: no recording
+// The frames a player finds, and whether they are those from nFrom on; -1: no recording. pSize: the file is to be whole, and
+// all that its header says of its length to agree with that; its size
 static long Plays (const string &Path, uint64_t nFrom, const string &At, uint64_t *pSize = 0)
 {
 	FIL File;
@@ -201,7 +202,15 @@ static long Plays (const string &Path, uint64_t nFrom, const string &At, uint64_
 	if (f_read (&File, &Text[0], 1024, &n) == FR_OK && n == 1024 && Text.compare (0, 4, "RIFF") == 0)
 	{
 		const uint32_t nData = Ld32 (Text, 1020);
-		if (pSize != 0) *pSize = f_size (&File);
+		const uint32_t nRIFF = Ld32 (Text, 4), nFact = Ld32 (Text, 46);	// (fmt of 18 bytes, then fact)
+		Check (nRIFF >= 1016 + nData && nFact >= nData / FrameBytes, At + ": the data goes past what the file says it has");
+		if (pSize != 0)
+		{
+			*pSize = f_size (&File);
+			Check (*pSize == 1024 + (uint64_t) nData && nRIFF == 1016 + nData && nFact == nData / FrameBytes,
+			       At + ": its lengths: RIFF " + to_string (nRIFF) + ", fact " + to_string (nFact) + ", data " + to_string (nData) + ", the file " + to_string (*pSize));
+			Check (Text.find (string ("bext\x5a\x02\0\0A test", 14)) == 50 && Ld32 (Text, 58 + 338) == nFrom % 1000003, At + ": who made it, and when");
+		}
 		Text.assign (nData, 0);
 		Check (f_read (&File, &Text[0], nData, &n) == FR_OK && n == nData, At + ": not all that the header says can be read");
 		const float *p = (const float *) Text.data ();
@@ -217,6 +226,8 @@ static long Plays (const string &Path, uint64_t nFrom, const string &At, uint64_
 static CWavSave::TBroadcast s_Broadcast;
 static int Begin (CTakeWriter &T, const string &Path, uint64_t nFrom, uint64_t nTo)
 {
+	strcpy (s_Broadcast.Description, "A test");
+	s_Broadcast.nTimeReference = nFrom % 1000003;
 	return T.Begin (Path.c_str (), CWavSave::FormatFloat32, Channels, Rate, nFrom, nTo, &s_Broadcast);
 }
 static void Finish (CTakeWriter &T)
@@ -304,7 +315,7 @@ static void TestCuts (const TFormat &F, bool bLong)
 
 	// Every state that the disk went through (each sector on its own, the next on top)
 	s_Disk = Start;
-	long nCuts = 0, nNone = 0, nMended = 0;
+	long nCuts = 0, nNone = 0, nMended = 0, nAgains = 0;
 	DWORD nLost = 0;
 	for (size_t nCut = 0; nCut <= Journal.size (); nCut++)
 	{
@@ -346,6 +357,33 @@ static void TestCuts (const TFormat &F, bool bLong)
 			if (nCut <= nEnding && F.nType != FM_EXFAT && nFree - nHas - nNowFree > nLost) nLost = nFree - nHas - nNowFree;
 		}
 		if (bNote && nPlays == 0) Check (!Exists (Take), At + ": an empty one stays");
+		bool bHeader = false;
+		for (auto &S : Said) if (nCut + 3 > S.first && nCut <= S.first) bHeader = true;
+		if (bNote && nPlays > 0 && bHeader)
+		{
+			// The power goes again, after each sector of the mend
+			const vector<TWritten> Mending = Undo;
+			auto Back = [&] { for (size_t i = Undo.size (); i-- > 0; ) memcpy (&s_Disk[(size_t) Undo[i].nSector * 512], Undo[i].Was, 512); Undo.clear (); };
+			for (size_t nAgain = 0; nAgain <= Mending.size (); nAgain++)
+			{
+				Unmount ();
+				Back ();
+				for (size_t i = 0; i < nAgain; i++)
+				{
+					uint8_t *pTo = &s_Disk[(size_t) Mending[i].nSector * 512];
+					Undo.push_back (Mending[i]);
+					memcpy (Undo.back ().Was, pTo, 512);
+					memcpy (pTo, Mending[i].Is, 512);
+				}
+				Mount ();
+				const string Again = At + ", and its mend after " + to_string (nAgain);
+				Mender.BeginMend ("SD:");
+				Finish (Mender);
+				uint64_t nThen = 0;
+				Check (Plays (Take, nFrom, Again, &nThen) == nPlays && !Exists (Note), Again);
+				nAgains++;
+			}
+		}
 		if (nCuts % 5 == 0)
 		{
 			const string Before = Get (Take);
@@ -361,6 +399,7 @@ static void TestCuts (const TFormat &F, bool bLong)
 		s_pJournal = 0;
 		for (size_t i = Undo.size (); i-- > 0; ) memcpy (&s_Disk[(size_t) Undo[i].nSector * 512], Undo[i].Was, 512);
 	}
+	Check (nAgains > 20, Name + ": no mend was cut");
 	Check (nLost <= 256, Name + ": " + to_string (nLost) + " clusters lost");
 	printf ("%-10s %zu sectors, %ld cuts: %ld before there is a file, %ld mended, at most %u clusters lost; at most %ld sectors under one lock\n",
 		F.pName, Journal.size (), nCuts, nNone, nMended, (unsigned) nLost, nLocked);
@@ -446,6 +485,7 @@ static void TestEnds (const TFormat &F, bool bLong)
 			{
 				if (nHow > 0 && s_nWrites >= nAt) (nHow == 1 ? s_bWorn : s_bGone) = true;
 				T.Step ();
+				Check (i > 8 || !T.IsRunning () || !Exists (Take) || Get (Note).compare (0, Take.size (), Take) == 0, At + ": a file, and no note names it");
 				Play (4);
 				if (i == 300) T.EndAt (s_nFrame);
 			}
@@ -482,9 +522,10 @@ static void TestEnds (const TFormat &F, bool bLong)
 		Unmount ();
 		uint64_t nLeft = 0, nMended = 0;	// the file's size, as the power left it and as it is to be
 		long nLast = 1;
+		for (int bWrites = 0; bWrites < 2; bWrites++)
 		for (long nAt = 0; nAt <= nLast; nAt++)	// (0: none fails)
 		{
-			const string At = Name + ": the read " + to_string (nAt) + " of a mend fails";
+			const string At = Name + ": the " + (bWrites ? "write " : "read ") + to_string (nAt) + " of a mend fails";
 			s_Disk = Cut;
 			Mount ();
 			FILINFO Info;
@@ -494,14 +535,24 @@ static void TestEnds (const TFormat &F, bool bLong)
 			Mount ();
 			static CTakeWriter Mender (&s_Recorder);
 			s_nReads = 0;
-			s_nReadFails = nAt > 0 ? nAt : -1;
+			s_nWrites = 0;
+			(bWrites ? s_nFail : s_nReadFails) = nAt > 0 ? nAt : -1;
 			Mender.BeginMend ("SD:");
 			Finish (Mender);
-			s_nReadFails = -1;
-			if (nAt == 0) nLast = s_nReads;
+			s_nReadFails = s_nFail = -1;
+			if (nAt == 0) nLast = bWrites ? s_nWrites : s_nReads;
 			const bool bFailed = Mender.GetState () == CTakeWriter::StateFailed;
 			Unmount ();
 			Mount ();
+			Check (!bFailed || Exists (Note), At + ": it failed, and its note is gone");
+			if (bFailed && nAt > 0)		// (nor does another recording take the note)
+			{
+				const string Was = Get (Note);
+				Check (Begin (T, "SD:r/0002.wav", s_nFrame - 100, s_nFrame) == 0, At + ": another");
+				Finish (T);
+				Check (T.GetState () == CTakeWriter::StateFailed && T.GetError () == CTakeWriter::ErrorUnfinished && Get (Note) == Was
+				       && !Exists ("SD:r/0002.wav"), At + ": another recording is begun over its note");
+			}
 			if (nAt > 0) Mender.BeginMend ("SD:"), Finish (Mender);
 			f_stat (Take.c_str (), &Info);
 			if (nAt == 0) nMended = Info.fsize, Check (nMended < nLeft, At + ": nothing to mend");
@@ -519,6 +570,16 @@ static void TestEnds (const TFormat &F, bool bLong)
 	s_bProtected = false;
 	Unmount ();
 
+	// A take given up before it began leaves another's note
+	Mount ();
+	Put (Note, "SD:r/other.wav");
+	Begin (T, Take, s_nFrame - 100, CTakeWriter::Open);
+	T.Abort ();
+	Finish (T);
+	Check (Get (Note) == "SD:r/other.wav", Name + ": an abort takes another recording's note away");
+	f_unlink (Note.c_str ());
+	Unmount ();
+
 	// A note of somebody else's names no file of ours
 	Mount ();
 	for (const char *pText : { "SD:r/h0", "SD:r/none.wav", "USB:r/h0", "", "\xff\xff\xff" })
@@ -532,6 +593,57 @@ static void TestEnds (const TFormat &F, bool bLong)
 	Finish (T);
 	Check (T.GetState () == CTakeWriter::StateNone, Name + ": nothing to mend");
 	Unmount ();
+}
+
+// A header whose two sectors are of two times, in every format; and lengths that no writer of ours has
+static void TestHeaders (void)
+{
+	CWavSave::TBroadcast B;
+	memset (&B, 0, sizeof B);
+	strcpy (B.Description, "Who");
+	B.nTimeReference = 0x123456789ull;
+	for (CWavSave::TFormat Format : { CWavSave::FormatFloat32, CWavSave::FormatPCM16 })
+	{
+		for (unsigned nChannels : { 1u, 2u, 3u, 8u })
+		{
+			const unsigned nAlign = nChannels * CWavSave::SampleBytes (Format);
+			const string At = string (Format == CWavSave::FormatPCM16 ? "PCM16, " : "floats, ") + to_string (nChannels) + " channels";
+			uint8_t Old[1024], New[1024], Mixed[1024];
+			CWavSave::MakeHeader (Old, nChannels, 96000, Format, 1000, &B);
+			CWavSave::MakeHeader (New, nChannels, 96000, Format, 3000, &B);
+			struct { const uint8_t *p0, *p1; uint64_t nFrames, nBytes; } Cases[] =	// (the file's frames, and bytes over)
+			{
+				{ Old, Old, 1000, 1000 }, { New, Old, 1000, 5000 }, { Old, New, 1000, 5000 }, { New, New, 700, 700 }
+			};
+			for (auto &C : Cases)
+			{
+				memcpy (Mixed, C.p0, 512);
+				memcpy (Mixed + 512, C.p1 + 512, 512);
+				for (unsigned nOver : { 0u, nAlign - 1 })	// (nor a part of a frame)
+				{
+					CWavSave::THeader H;
+					uint8_t Is[1024], To[1024];
+					memcpy (Is, Mixed, 1024);
+					const bool bRead = CWavSave::ReadHeader (Is, 1024 + C.nBytes * nAlign + nOver, &H);
+					Check (bRead && H.nFrames == C.nFrames && !H.bEmpty
+					       && H.nRate == 96000 && H.nAlign == nAlign, At + ": " + to_string (H.nFrames) + ", not " + to_string (C.nFrames));
+					CWavSave::MakeHeader (To, nChannels, 96000, Format, H.nFrames, &B);
+					const bool bChanged = CWavSave::SetFrames (Is, H.nFrames);
+					Check (!memcmp (Is, To, 1024) && bChanged == (memcmp (Mixed, To, 1024) != 0), At + ": not all of it as it is to be");
+				}
+			}
+			CWavSave::THeader H;
+			memcpy (Mixed, Old, 1024);
+			Mixed[1020]++;				// (a byte more: no whole number of frames)
+			CWavSave::ReadHeader (Mixed, 1 << 20, &H);
+			Check (H.nFrames == 1000, At + ": a length that is no number of frames");
+			memset (Mixed + 1020, 0, 4);
+			Check (CWavSave::ReadHeader (Mixed, 1 << 20, &H) && H.bEmpty, At + ": empty");
+			Check (!CWavSave::ReadHeader (Old, 1000, &H), At + ": a file shorter than a header");
+			Mixed[32] = Mixed[33] = 0;
+			Check (!CWavSave::ReadHeader (Mixed, 1 << 20, &H), At + ": frames of no size");
+		}
+	}
 }
 
 // WAV's 4 GB: the file ends, whole pieces, and the next frame is another's
@@ -571,6 +683,7 @@ int main (int argc, char **argv)
 	TestEnds (Formats[0], bLong);
 	TestEnds (Formats[2], bLong);
 	TestLength ();
+	TestHeaders ();
 	printf ("%s\n", s_nFailed ? "FAILED" : "passed");
 	return s_nFailed != 0;
 }

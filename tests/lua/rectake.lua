@@ -277,6 +277,53 @@ function M.run(log)
   check("cut: as long as its sound", size(Dir .. "/cut.wav"), size(first))
   check("cut: no note left", size(Note), -1)
 
+  -- One of another rate: that is the file's, and the recorder keeps its own (a loop's length is reckoned with it)
+  native.md_record_status(info)
+  local own, other = info.rate, info.rate == 48000 and 96000 or 48000
+  local function bytes(n) return string.char(n % 256, math.floor(n / 256) % 256, math.floor(n / 65536) % 256, 0) end
+  f, g = io.open(Dir .. "/other.wav", "wb"), io.open(first, "rb")
+  local head = g:read(1024)
+  f:write(head:sub(1, 24), bytes(other), head:sub(29), g:read(w.frames * frame), ("\255"):rep(70000))
+  f:close()
+  g:close()
+  f = io.open(Note, "wb") f:write(Dir .. "/other.wav\r\n(...)") f:close()
+  hooks.run("storage.changed", "SD:", true)
+  pump(30000, function() return size(Note) == -1 end)
+  pump(20000, settled)
+  native.md_record_status(info)
+  check("another rate: the recorder's", info.rate, own)
+  check("another rate: the file's", info.take_rate, other)
+  local text = tostring(fault.problems[#fault.problems] and (fault.problems[#fault.problems].text or fault.problems[#fault.problems]))
+  local s = math.floor(w.frames / other)
+  check("another rate: how long it is", text:find(("it has 0:%02d"):format(s), 1, true) ~= nil, true)
+  record.configure(cfg({ mode = "loop", seconds = 1, midi = "off", patch = false }))
+  played(1.5)
+  ok, path = record.save()
+  pump(20000, settled)
+  check("another rate: a second is a second", wav(path).frames, own)
+
+  -- One that cannot be put right (its note is held open here): nothing is recorded over its note, and it is said
+  record.configure(cfg({ midi = "off", patch = false }))
+  record.save()
+  pump(20000, function() return settled() and record.status().mode == "once" end)
+  f = io.open(Note, "wb") f:write(Dir .. "/other.wav\r\n(...)") f:close()
+  local before = size(Note)
+  f = io.open(Note, "rb")
+  local count = #fault.problems
+  record.start()
+  pump(20000, settled)
+  local all = {}
+  for i = count + 1, #fault.problems do all[#all + 1] = tostring(fault.problems[i].text or fault.problems[i]) end
+  all = table.concat(all, " / ")
+  check("not put right: said", all:find("a recording that the power cut off is not put right", 1, true) ~= nil
+        and all:find("not recorded", 1, true) ~= nil or all, true)
+  check("not put right: its note is as it was", size(Note), before)
+  f:close()
+  record.start()
+  played(0.2)
+  check("then it is: another is recorded", record.stop() and pump(20000, settled) and (wav(record.status().file).frames or 0) > 0, true)
+  check("then it is: no note left", size(Note), -1)
+
   -- The setting where it cannot be
   local function resolved(platform, file)
     local r, warnings = config.resolve(file, platform)

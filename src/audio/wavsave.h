@@ -99,6 +99,18 @@ public:
 	static void MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampleRate,
 				TFormat Format, uint64_t nFrames, const TBroadcast *pBroadcast = 0);
 
+	// A header of MakeHeader's as a file has it whose writing was cut: false, if it is none. It says how long the sound is
+	// in three places, two of them in its first sector, which is written first: they may be of two times
+	struct THeader
+	{
+		unsigned nRate, nAlign;		// (nAlign: a frame's bytes)
+		bool bEmpty;			// it says that there is no sound
+		uint64_t nFrames;		// the fewest that any of them says, and that a file of nFileBytes has
+	};
+	static bool ReadHeader (const uint8_t *pHeader, uint64_t nFileBytes, THeader *pInfo);
+	// All of them made nFrames; the rest stays as it is. Whether that changed anything
+	static bool SetFrames (uint8_t *pHeader, uint64_t nFrames);
+
 	// The samples as they are in a file, from one that Begin was not called for (core/takewriter.h:
 	// written while it is recorded). Start: the clips counted, and the dither, from the beginning
 	void Start (TFormat Format)		{ m_Format = Format; m_nClips = 0; m_nRandom = 0x12345678; }

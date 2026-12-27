@@ -99,7 +99,7 @@ class CScreenConsole;
 					/* 3 stopped (CRecorder's) */	\
 		uint32_t loop;						\
 		uint32_t channels;					\
-		uint32_t rate;						\
+		uint32_t rate;		/* the output's */		\
 		double capacity;	/* frames the memory holds */	\
 		double limit;		/* frames: once, the most; loop, */	\
 					/* the length */		\
@@ -130,6 +130,7 @@ class CScreenConsole;
 		double take_from;	/* the take's first frame, */	\
 		double take_frames;	/* how many are written, */	\
 		double take_good;	/* and how many its file plays */ \
+		uint32_t take_rate;	/* the file's (a mend's: another's) */ \
 	} md_record_info;						\
 									\
 	/* What a TG was given, kept while recording (md_record_tg_log_read, */ \
@@ -776,7 +777,7 @@ extern "C"
 	X (double, md_record_mark, (void)) \
 	/* The take that was being written on a volume ("SD:") as the power */ \
 	/* went is cut to the sound it has, by the same task: save 2, and */ \
-	/* save_file, take_good and rate say of what. 0 if there was none */ \
+	/* save_file, take_good and take_rate say of what. 0 if there was none */ \
 	X (int, md_record_mend, (const char *pVolume)) \
 	/* The file being saved, or mended last ("" if none is) */ \
 	X (const char *, md_record_save_file, (void)) \

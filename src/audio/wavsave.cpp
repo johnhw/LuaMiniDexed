@@ -148,6 +148,54 @@ void CWavSave::MakeHeader (uint8_t *pHeader, unsigned nChannels, unsigned nSampl
 	Put32 (p, nDataBytes);
 }
 
+static uint32_t Get32 (const uint8_t *p)
+{
+	return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24;
+}
+
+// Where MakeHeader has them: fmt, then fact if the samples are floats
+static const unsigned AtFormat = 12, AtData = CWavSave::HeaderBytes - 8;
+static uint8_t *Fact (uint8_t *pHeader)
+{
+	const uint32_t nFormat = Get32 (pHeader + AtFormat + 4);
+	uint8_t *p = pHeader + AtFormat + 8 + (nFormat <= 40 ? nFormat : 0);
+	return memcmp (p, "fact", 4) == 0 ? p + 8 : 0;
+}
+
+bool CWavSave::ReadHeader (const uint8_t *pHeader, uint64_t nFileBytes, THeader *pInfo)
+{
+	const unsigned nAlign = pHeader[AtFormat + 20] | pHeader[AtFormat + 21] << 8;
+	if (   memcmp (pHeader, "RIFF", 4) != 0 || memcmp (pHeader + 8, "WAVEfmt ", 8) != 0
+	    || memcmp (pHeader + AtData, "data", 4) != 0 || nAlign == 0 || nFileBytes < HeaderBytes)
+	{
+		return false;
+	}
+	const uint32_t nRIFF = Get32 (pHeader + 4), nData = Get32 (pHeader + AtData + 4);
+	const uint8_t *pFact = Fact (const_cast<uint8_t *> (pHeader));
+	uint64_t n = nData / nAlign;
+	auto Most = [&n] (uint64_t nMost) { if (n > nMost) n = nMost; };
+	Most (nRIFF > AtData ? (nRIFF - AtData) / nAlign : 0);
+	if (pFact != 0) Most (Get32 (pFact));
+	Most ((nFileBytes - HeaderBytes) / nAlign);
+	pInfo->nRate = Get32 (pHeader + AtFormat + 12);
+	pInfo->nAlign = nAlign;
+	pInfo->bEmpty = nData == 0;
+	pInfo->nFrames = n;
+	return true;
+}
+
+bool CWavSave::SetFrames (uint8_t *pHeader, uint64_t nFrames)
+{
+	const uint32_t nData = (uint32_t) (nFrames * (pHeader[AtFormat + 20] | pHeader[AtFormat + 21] << 8));
+	uint8_t *pFact = Fact (pHeader);
+	const bool bSame =    Get32 (pHeader + 4) == AtData + nData && Get32 (pHeader + AtData + 4) == nData
+			   && (pFact == 0 || Get32 (pFact) == nFrames);
+	Put32 (pHeader + 4, AtData + nData);
+	Put32 (pHeader + AtData + 4, nData);
+	if (pFact != 0) Put32 (pFact, (uint32_t) nFrames);
+	return !bSame;
+}
+
 bool CWavSave::Begin (const float *pPiece0, size_t nFrames0, const float *pPiece1, size_t nFrames1,
 		      unsigned nChannels, unsigned nSampleRate, TFormat Format,
 		      uint8_t *pStaging, size_t nStagingBytes, const TBroadcast *pBroadcast)
