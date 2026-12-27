@@ -349,136 +349,153 @@ local function knob_step(env, slot, first, tried)
 end
 
 ---------------------------------------------------------------------------
--- A button
+-- What the parts' steps have in common; each is then a row
+
+-- One that is seen to work: s.pins (its GPIOs) and s.id (its finding, advice.lua), s.wires (a line);
+-- begin(s) as it starts, seen(s) as walk.lua's check
+local function seen_step(env, s)
+  function s:start(now)
+    self.since, self.stray = now, strays(env)
+    if self.begin then self:begin() end
+  end
+  s.check = s.seen
+  if s.id then
+    function s:help(now) return with_advice(env, self, not self.damaged and now or nil, self.id, { self.wires }) end
+    function s:hints(now) return hints(env, self, now, self.pins, self.id) end
+    function s:again(now) self:start(now) self.shown = true end
+  end
+  if s.midi then
+    function s:off() env.block(self.midi) return "ignored until the next start" end
+  else
+    s.off = s.off or function(self) env.leave_out(self.pins) end
+  end
+  return s
+end
+
+-- One that is asked of, with a list of ways to try: s.tries, { { [path] = value }, ... }; "try again" takes the
+-- next (after the last: the first; the last again if s.once). It begins at the one the settings have. Yes keeps
+-- the one it is at (s.works, a text); any other end puts back what was
+local function asked_step(env, s)
+  local tries = s.tries
+  s.asks = true
+  local function set(t) for path, v in pairs(t) do env.set(path, v) end end
+  function s:start()
+    self.tried, self.read, self.was, self.first = 0, false, {}, self.first
+    for path in pairs(tries[1] or {}) do self.was[path] = env.get(path) end
+    for i, t in ipairs(tries) do if util.same(t, self.was) then self.first = self.first or i end end
+    self.at = self.first or #tries
+    if self.begin then self:begin() end
+  end
+  function s:again()
+    self.tried = self.tried + 1
+    self.at = self.once and math.min(self.at + 1, #tries) or self.at % #tries + 1
+    set(tries[self.at])
+    if self.next then self:next() end
+  end
+  function s:yes()
+    self.read = true
+    if self.tried > 0 and self.at ~= self.first then return self.works, M.Changed end
+    return self.as_it_was
+  end
+  function s:finish()
+    if not self.read and self.tried > 0 and self.at ~= self.first then set(self.was) end
+    if self.done then self:done() end
+  end
+  return s
+end
+
+---------------------------------------------------------------------------
+-- The rows
 
 local function button_step(env, i, b)
-  local s = { title = "Button " .. i, pin = b.pin, brief = M.Briefs.button }
-  function s:skip() if not env.in_use("controls.buttons", i) then return LeftOut, "off" end end
-  function s:start(now) self.base, self.since, self.stray = env.moved(b.pin), now, strays(env) end
-  function s:check()
-    if env.moved(b.pin) - self.base >= 2 and env.level(b.pin) == 1 then
-      env.proven("button", self.title, b.pin)
-      return "works", "it works"
-    end
-    local g = env.moved(b.pin) == self.base and self.stray(2)
-    if g and env.level(g) == 1 then
+  local base
+  return seen_step(env, { title = "Button " .. i, pin = b.pin, pins = { b.pin }, id = "button " .. b.pin,
+    brief = M.Briefs.button, text = "Press it, and let go.",
+    wires = ("One side of it to %s, the other to ground."):format(name(b.pin)),
+    skip = function() if not env.in_use("controls.buttons", i) then return LeftOut, "off" end end,
+    begin = function() base = env.moved(b.pin) end,
+    seen = function(s)
+      local g = env.moved(b.pin) == base and s.stray(2) or b.pin
+      if env.level(g) ~= 1 or g == b.pin and env.moved(g) - base < 2 then return end
+      env.proven("button", s.title, g)
+      if g == b.pin then return "works", "it works" end
       local list = util.copy(env.get("controls.buttons"))
       list[i].pin = g
       env.set("controls.buttons", list)
-      env.proven("button", self.title, g)
-      b, s.pin = list[i], g
+      b, s.pin, s.pins = list[i], g, { g }
       return "works", "it works, on " .. name(g), M.Changed
-    end
-  end
-  function s:text() return "Press it, and let go." end
-  function s:hints(now) return hints(env, self, now, { b.pin }, "button " .. b.pin) end
-  function s:help(now)
-    return with_advice(env, self, now, "button " .. b.pin,
-      { ("One side of it to %s, the other to ground."):format(name(b.pin)) })
-  end
-  function s:again(now) self:start(now) self.shown = true end
-  function s:off() env.leave_out { b.pin } end
-  return s
+    end })
 end
 
----------------------------------------------------------------------------
--- MIDI in
+local function notes_come(env, s)
+  if env.midi(s.midi) > s.base then
+    env.proven("midi", s.small or s.title)
+    return "works", "notes come in"
+  end
+end
 
 local function usb_step(env)
-  local s = { title = "USB MIDI" }
-  function s:start() self.base = env.midi("usb") end
-  function s:optional() return env.usb_midi() == 0 end
-  function s:check()
-    if env.midi("usb") > self.base then
-      env.proven("midi", "USB MIDI")
-      return "works", "notes come in"
-    end
-  end
-  function s:text()
-    return env.usb_midi() > 0 and "A USB MIDI device is there. Play some notes on it."
-      or "Plug your MIDI keyboard into one of the Pi's USB sockets, and play some notes."
-  end
-  function s:brief() return env.usb_midi() > 0 and M.Briefs.usb or M.Briefs.plug end
-  s.help = { "Any of the Pi's large USB sockets. Some leads only charge: if nothing comes, try another." }
-  function s:off() env.block("usb") return "ignored until the next start" end
-  return s
+  local function there() return env.usb_midi() > 0 end
+  return seen_step(env, { title = "USB MIDI", midi = "usb",
+    optional = function() return not there() end,
+    begin = function(s) s.base = env.midi("usb") end,
+    seen = function(s) return notes_come(env, s) end,
+    text = function() return there() and "A USB MIDI device is there. Play some notes on it."
+      or "Plug your MIDI keyboard into one of the Pi's USB sockets, and play some notes." end,
+    brief = function() return there() and M.Briefs.usb or M.Briefs.plug end,
+    help = { "Any of the Pi's large USB sockets. Some leads only charge: if nothing comes, try another." } })
 end
 
 local function serial_step(env)
-  local s = { title = "MIDI IN socket", small = "MIDI IN" }
-  function s:skip() if env.errors() == nil then return "the serial console has its pins" end end
-  function s:start(now) self.base, self.bad, self.since = env.midi("serial"), env.errors() or 0, now end
-  function s:optional() return env.state(15) == "open" and env.state(14) ~= "high" end
-  function s:check()
-    if env.midi("serial") > self.base then
-      env.proven("midi", "MIDI IN")
-      return "works", "notes come in"
-    end
-    if (env.errors() or 0) > self.bad then
-      self.bad, self.damaged = env.errors(), true
-      return "active"
-    end
-  end
-  function s:text()
-    if self.damaged then return "Something comes in, but damaged. Look at the circuit, and play again." end
-    return "Join your keyboard's MIDI OUT to the MIDI IN socket (the round one), and play some notes."
-  end
-  function s:help(now)
-    return with_advice(env, self, not self.damaged and now or nil, "midi in",
-      { ("Its circuit (an optocoupler) gives its output to %s."):format(name(15)) })
-  end
-  function s:brief() return self.damaged and M.Briefs.damaged or M.Briefs.serial end
-  function s:hints(now) return hints(env, self, now, { 15 }, "midi in") end
-  function s:again(now) self:start(now) self.shown = true end
-  function s:off() env.block("serial") return "ignored until the next start" end
-  return s
+  return seen_step(env, { title = "MIDI IN socket", small = "MIDI IN", midi = "serial", pins = { 15 }, id = "midi in",
+    wires = ("Its circuit (an optocoupler) gives its output to %s."):format(name(15)),
+    skip = function() if env.errors() == nil then return "the serial console has its pins" end end,
+    optional = function() return env.state(15) == "open" and env.state(14) ~= "high" end,
+    begin = function(s) s.base, s.bad = env.midi("serial"), env.errors() or 0 end,
+    seen = function(s)
+      if (env.errors() or 0) > s.bad and env.midi("serial") == s.base then
+        s.bad, s.damaged = env.errors(), true
+        return "active"
+      end
+      return notes_come(env, s)
+    end,
+    text = function(s) return s.damaged and "Something comes in, but damaged. Look at the circuit, and play again."
+      or "Join your keyboard's MIDI OUT to the MIDI IN socket (the round one), and play some notes." end,
+    brief = function(s) return s.damaged and M.Briefs.damaged or M.Briefs.serial end })
 end
 
----------------------------------------------------------------------------
 -- An LED: lit, but for a short gap each second, so that its polarity shows
-
 local function led_step(env, setting, title)
-  local s = { title = title, asks = true }
-  local pin = env.get(setting .. ".pin")
-  local was = env.get(setting .. ".active_low") == true
-  function s:skip()
-    if not env.pin(setting) then return "its pin is shorted, or something else has it: see the report", "off" end
-  end
-  function s:start() self.low, self.tried = was, false end
-  function s:tick(now)
-    local lit = now % 1000 < 850
-    if lit ~= self.lit then
-      self.lit = lit
-      env.led(setting, lit ~= self.low)
-    end
-  end
-  function s:finish() env.led_back(setting) end
-  function s:text()
-    return self.low ~= was and "Taken the other way round. Is it lit now, going out for a moment each second?"
-      or "Is it lit, going out for a moment each second? (Dark, with short flashes, is a no.)"
-  end
-  function s:brief()
-    if not self.tried then return { title .. ":", unpack(M.Briefs.led) } end
-    return { M.Briefs.led_again[1], M.Briefs.led_again[2], "GPIO " .. pin }
-  end
-  s.help = { ("%s, a resistor (330 Ohm), the LED's long leg; its short leg to ground."):format(name(pin)),
-             "Dark whatever you try: turn the LED round, then look at the resistor." }
-  function s:again() self.low, self.lit, self.tried = not self.low, nil, true end
-  function s:yes()
-    if self.low ~= was then
-      env.set(setting .. ".active_low", self.low)
-      return "it works, the other way round", M.Changed
-    end
-    return "it works"
-  end
-  function s:off() env.leave_out { pin } end
-  return s
+  local pin, low = env.get(setting .. ".pin"), setting .. ".active_low"
+  local was = env.get(low) == true
+  return asked_step(env, { title = title, tries = { { [low] = was }, { [low] = not was } }, first = 1,
+    works = "it works, the other way round", as_it_was = "it works",
+    skip = function()
+      if not env.pin(setting) then return "its pin is shorted, or something else has it: see the report", "off" end
+    end,
+    tick = function(s, now)
+      local lit = now % 1000 < 850
+      if lit ~= s.lit then
+        s.lit = lit
+        env.led(setting, lit ~= s.tries[s.at][low])
+      end
+    end,
+    next = function(s) s.lit = nil end,
+    done = function() env.led_back(setting) end,
+    text = function(s) return s.at == 2 and "Taken the other way round. Is it lit now, going out for a moment each second?"
+      or "Is it lit, going out for a moment each second? (Dark, with short flashes, is a no.)" end,
+    brief = function(s)
+      if s.tried == 0 then return { title .. ":", unpack(M.Briefs.led) } end
+      return { M.Briefs.led_again[1], M.Briefs.led_again[2], "GPIO " .. pin }
+    end,
+    help = { ("%s, a resistor (330 Ohm), the LED's long leg; its short leg to ground."):format(name(pin)),
+             "Dark whatever you try: turn the LED round, then look at the resistor." },
+    off = function() env.leave_out { pin } end })
 end
 
----------------------------------------------------------------------------
--- The display: what can be tried of each kind if it cannot be read
-
+-- The display: what can be tried of each kind if it cannot be read (an LCD: opened again)
 M.Tries = {
+  hd44780 = { { ["display.type"] = "hd44780" } },
   ssd1306 = { { ["ssd1306.height"] = 64, ["ssd1306.controller"] = "ssd1306" },
               { ["ssd1306.height"] = 32, ["ssd1306.controller"] = "ssd1306" },
               { ["ssd1306.height"] = 64, ["ssd1306.controller"] = "sh1106" } },
@@ -487,115 +504,77 @@ M.Tries = {
 local Said = { hd44780 = "LCD", ssd1306 = "OLED", st7789 = "screen" }
 
 local function display_step(env)
-  local s = { title = "Display", asks = true, early = true }
   local kind = env.get("display.type")
-  local tries = M.Tries[kind] or {}
-  function s:skip() return kind == "none" and "none is set up, and none was found" or nil end
-  function s:start()
-    self.tried, self.read, self.was = 0, false, {}
-    for path in pairs(tries[1] or {}) do self.was[path] = env.get(path) end
-    for i, t in ipairs(tries) do                -- (from the one it has)
-      local same = true
-      for path, v in pairs(t) do same = same and env.get(path) == v end
-      if same then self.at = i end
-    end
-    self.at = self.at or #tries
-  end
-  function s:yes()
-    self.read = true
-    if self.tried > 0 and #tries > 0 then return "it can be read, driven another way", M.Changed end
-  end
-  -- (not one of them could be read, or no one said: the settings have what they had)
-  function s:finish()
-    if self.read or self.tried == 0 then return end
-    for path in pairs(tries[1] or {}) do env.set(path, self.was[path]) end
-  end
-  function s:brief() return self.tried > 0 and M.Briefs.display_again or M.Briefs.display end
-  function s:text()
-    return ("Can you read this on the small %s, clearly and the right way up?%s"):format(Said[kind] or "display",
-      self.tried > 0 and #tries > 0 and " (Another way of driving it: " .. self.tried .. ")" or "")
-  end
-  function s:help()
-    local lines = {}
-    if kind == "hd44780" then
-      lines[1] = "Lit, but empty or with a row of blocks: turn the small screw on the board behind it (the contrast)."
-    end
-    for _, l in ipairs(env.advice("display")) do if l ~= lines[1] then lines[#lines + 1] = l end end
-    return lines
-  end
-  function s:again()
-    self.tried = self.tried + 1
-    if #tries == 0 then return env.set("display.type", kind) end        -- (opened again)
-    self.at = self.at % #tries + 1
-    for path, v in pairs(tries[self.at]) do env.set(path, v) end
-  end
-  function s:off()
-    env.set_for_now("display.type", "none")
-  end
-  return s
+  return asked_step(env, { title = "Display", early = true, tries = M.Tries[kind] or {},
+    works = "it can be read, driven another way",
+    skip = function() return kind == "none" and "none is set up, and none was found" or nil end,
+    brief = function(s) return s.tried > 0 and M.Briefs.display_again or M.Briefs.display end,
+    text = function(s)
+      return ("Can you read this on the small %s, clearly and the right way up?%s"):format(Said[kind] or "display",
+        s.tried > 0 and #s.tries > 1 and " (Another way of driving it: " .. s.tried .. ")" or "")
+    end,
+    help = function()
+      local lines = {}
+      if kind == "hd44780" then
+        lines[1] = "Lit, but empty or with a row of blocks: turn the small screw on the board behind it (the contrast)."
+      end
+      for _, l in ipairs(env.advice("display")) do if l ~= lines[1] then lines[#lines + 1] = l end end
+      return lines
+    end,
+    off = function() env.set_for_now("display.type", "none") end })
 end
 
----------------------------------------------------------------------------
--- The sound
-
+-- The sound: louder at each try. A DAC that is not used is asked of first
 local Outputs = { i2s = "the DAC", pwm = "the Pi's headphone socket", hdmi = "the monitor's speakers" }
-
+local SoundHelp = {
+  i2s = { ("The DAC: BCK to %s, LCK to %s, DIN to %s, GND to ground, VIN to 5 V (pin 2)."):format(name(18), name(19), name(21)),
+          "A PCM5102A: its SCK to ground. Is the amplifier on, and turned up?" },
+  pwm = { "Headphones or an amplifier in the Pi's own socket. A Pi 5, 400 and Zero have none." },
+  hdmi = { "The monitor's own volume, and whether it has speakers." },
+}
 local function sound_step(env)
-  local s = { title = "Sound", asks = true }
-  local device = env.get("sound.device")
-  function s:skip() if not Outputs[device] then return "sound.device is " .. tostring(device) end end
-  function s:start()
-    self.volume = env.get("sound.master_volume")
-    self.first_volume, self.heard = self.volume, false
-    self.use_dac = device ~= "i2s" and env.unused_dac()
-    if not self.use_dac then env.play(true) end
+  local device, volume = env.get("sound.device"), env.get("sound.master_volume")
+  local tries = { { ["sound.master_volume"] = volume } }
+  while volume < M.LoudestVolume do
+    volume = math.min(volume + M.VolumeStep, M.LoudestVolume)
+    tries[#tries + 1] = { ["sound.master_volume"] = volume }
   end
-  -- (turned up and not heard, as its wire is off: once that is mended it must not be so loud)
-  function s:finish()
-    env.play(false)
-    if not self.heard and self.volume ~= self.first_volume then env.set("sound.master_volume", self.first_volume) end
-  end
-  function s:brief()
-    if self.use_dac then return M.Briefs.dac end
-    if not self.again_said then return M.Briefs.sound end
-    return device == "i2s" and { M.Briefs.sound_again, "GPIO 18 19 21" } or M.Briefs.sound_again
-  end
+  local s = asked_step(env, { title = "Sound", tries = tries, once = true,
+    skip = function() if not Outputs[device] then return "sound.device is " .. tostring(device) end end,
+    begin = function(s)
+      s.use_dac = device ~= "i2s" and env.unused_dac()
+      if not s.use_dac then env.play(true) end
+    end,
+    next = function() env.play(true) end,       -- (again: a note, as an answer is, has ended it)
+    done = function() env.play(false) end,
+    brief = function(s)
+      if s.use_dac then return M.Briefs.dac end
+      if s.tried == 0 then return M.Briefs.sound end
+      return device == "i2s" and { M.Briefs.sound_again, "GPIO 18 19 21" } or M.Briefs.sound_again
+    end,
+    text = function(s)
+      if s.use_dac then
+        return ("A DAC is there, but the sound goes to %s. Use the DAC, from the next start?"):format(Outputs[device])
+      end
+      return ("Do you hear a slow scale from %s?%s"):format(Outputs[device], s.at > 1 and " (Louder now.)" or "")
+    end,
+    help = function()
+      local lines = { unpack(SoundHelp[device]) }
+      if device == "i2s" then for _, l in ipairs(env.advice("dac")) do lines[#lines + 1] = l end end
+      return lines
+    end,
+    off = function() return "no sound heard: see the report for its wires", "No sound yet" end })
+  local louder = s.again
   function s:yes()
-    self.heard = true
-    if not self.use_dac then return end
+    if not self.use_dac then self.read = true return end
     env.set("sound.device", "i2s")
     return "to the DAC, from the next start"
   end
-  function s:text()
-    if self.use_dac then
-      return ("A DAC is there, but the sound goes to %s. Use the DAC, from the next start?"):format(Outputs[device])
-    end
-    return ("Do you hear a slow scale from %s?%s"):format(Outputs[device], self.louder and " (Louder now.)" or "")
-  end
-  function s:help()
-    if device == "i2s" then
-      return { ("The DAC: BCK to %s, LCK to %s, DIN to %s, GND to ground, VIN to 5 V (pin 2)."):format(name(18), name(19), name(21)),
-               "A PCM5102A: its SCK to ground. Is the amplifier on, and turned up?",
-               unpack(env.advice("dac")) }
-    elseif device == "pwm" then
-      return { "Headphones or an amplifier in the Pi's own socket. A Pi 5, 400 and Zero have none." }
-    end
-    return { "The monitor's own volume, and whether it has speakers." }
-  end
   function s:again()
-    if self.use_dac then                -- (then what it has is tried)
-      self.use_dac = false
-      env.play(true)
-      return
-    end
-    self.again_said = true
-    if self.volume < M.LoudestVolume then
-      self.volume, self.louder = math.min(self.volume + M.VolumeStep, M.LoudestVolume), true
-      env.set("sound.master_volume", self.volume)
-    end
-    env.play(true)              -- (again: a note, as an answer is, has ended it)
+    if not self.use_dac then return louder(self) end
+    self.use_dac = false                -- (then what it has is tried)
+    env.play(true)
   end
-  function s:off() return "no sound heard: see the report for its wires", "No sound yet" end
   return s
 end
 
