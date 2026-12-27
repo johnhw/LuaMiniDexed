@@ -4,7 +4,21 @@ The newest first. What LuaMiniDexed does as a whole is in the
 [README](../README.md); where it differs from the original MiniDexed is
 [there too](../README.md#coming-from-minidexed).
 
-## After lua-1.6 (not released yet)
+## lua-1.7 (since lua-1.6)
+
+**If you are upgrading:**
+
+- **The network:** the Pi answers only its own network. A computer on another subnet (a second router, a VPN) no longer reaches it: set `network.local_only = false` for that ([configuring.md](configuring.md#network)). A second program on the same computer is refused an RTP-MIDI session while the first has it.
+- **Your settings file counts over a board's,** also where it gives the default: with `board = ...`, a `display.type`, `sound.device` or pin that you set is used now. A file of an earlier release, which lists every setting, works as before; one written by hand may now turn off what the board turned on.
+- **Copies of modules on the card** that you never edited are no longer used once the kernel is updated: the built-in ones are. One you edited is used, as before. `BUILD` and `MANIFEST` need not be copied any more.
+- **Knobs and CCs:** a choice under a CC (an LFO's wave, a reverb's type) has equal parts of its travel, so a knob learnt for one may switch a little earlier or later. A TG's note filter now holds for `synth.note_on` too.
+- **The plate reverb at 88.2 kHz and up** is as long and as bright as at 48 kHz: a performance set by ear there should be set again.
+- **Panic** (a button, a game controller's Start, OSC), All Sound Off and System Reset also stop a latched arpeggio, a MIDI file being played and the effects' tails.
+- **Safe boots:** two crashes, early or late, make a safe boot, and the last good settings are those that ran for 10 minutes, not one.
+- **Scripts:** a module that a script requires is its own copy, and goes with it: to share one between scripts, require it in `startup.lua` too. GPIO pins are 0 to 27. `midi.note_on`, `midi.note_off` and `midi.control` hold their values to 0-127, and return true, or nil and why.
+- **The Pi's green LED** shows MIDI coming in, not the SD card's work (`midi_led.board` turns it off). **`midi.baud_rate`** is 3,000,000 at most, and an odd one is moved to the nearest there is.
+
+**What is new:**
 
 - **Recording in the background** (`record.save = "background"`, or Saving in the Record menu): a recording is written to the card or a USB drive while you play, with no mute and as long as there is room, and a loop is saved while it goes on. If the power goes, all but the last ten seconds are there. The way it was, `"stop"`, stays the default. Not on a Pi 1 or Zero; on a Pi 3 or Zero 2 nobody has tried it yet ([configuring.md](configuring.md#recording-in-the-background)).
 - **On a Pi 3 and Zero 2** the notes no longer wait for the SD card while a file is copied over FTP: its driver gives way now, as the other Pis' does.
