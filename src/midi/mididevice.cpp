@@ -107,6 +107,21 @@ CMIDIDevice::~CMIDIDevice (void)
 	delete m_pHeld;
 }
 
+// The SysEx taken here, so that it works even if Lua is stuck: F0 7D 4D 44 command value F7. Which one a
+// message is; 0: none, or its value is none
+static const u8 CommandReset = 0x05;	// a full reset. value: 1 in safe mode
+static const u8 CommandReboot = 0x0A;	// a reboot into a mode, that boot only: its number (bootmode.h). 0 is
+					// the way out of a locked card
+static u8 Command (const u8 *pMessage, size_t nLength)
+{
+	static const u8 Start[] = { 0xF0, 0x7D, 0x4D, 0x44 };
+	if (nLength != 7 || memcmp (pMessage, Start, sizeof Start) != 0 || pMessage[6] != 0xF7)
+	{
+		return 0;
+	}
+	return pMessage[4] == CommandReset || (pMessage[4] == CommandReboot && pMessage[5] < CBootMode::Unknown)
+	       ? pMessage[4] : 0;
+}
 
 void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsigned nCable)
 {
@@ -120,12 +135,8 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		TraceWrite (TraceMIDI, "%s %u %s", m_DeviceName.c_str (), nCable, Hex);
 	}
 
-	// A reboot into a mode for the next boot only, F0 7D 4D 44 0A mode F7
-	// (its number: bootmode.h). 0 is the way out of a locked card
-	const bool bReboot =    nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
-			     && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x0A
-			     && pMessage[5] < CBootMode::Unknown && pMessage[6] == 0xF7;
-	if (!s_bSysEx && nLength != 0 && pMessage[0] == 0xF0 && !bReboot)
+	const u8 uchCommand = Command (pMessage, nLength);
+	if (!s_bSysEx && nLength != 0 && pMessage[0] == 0xF0 && uchCommand != CommandReboot)
 	{
 		return;
 	}
@@ -157,37 +168,18 @@ void CMIDIDevice::MIDIMessageHandler (const u8 *pMessage, size_t nLength, unsign
 		}
 	}
 
-	// A full reset, F0 7D 4D 44 05 flags F7 (flags: 1 safe mode): taken
-	// here, so that it works even if Lua is stuck. From network MIDI only
-	// if allowed (s_bNetworkReset), as the other script commands.
-	if (   nLength == 7 && pMessage[0] == 0xF0 && pMessage[1] == 0x7D
-	    && pMessage[2] == 0x4D && pMessage[3] == 0x44 && pMessage[4] == 0x05
-	    && pMessage[6] == 0xF7)
+	// From network MIDI only if allowed (s_bNetworkReset), as the other script commands
+	if (uchCommand != 0)
 	{
 		if (m_bNetwork && !s_bNetworkReset)
 		{
-			LOGWARN ("Reset SysEx from %s refused (lua.script_sysex_network)",
-				 m_DeviceName.c_str ());
+			LOGWARN ("%s SysEx from %s refused (lua.script_sysex_network)",
+				 uchCommand == CommandReset ? "Reset" : "Reboot", m_DeviceName.c_str ());
 		}
 		else if (CLuaEngine::Get () != 0)
 		{
-			CLuaEngine::Get ()->RequestReset (pMessage[5] & 1);
-		}
-
-		return;
-	}
-
-	// The reboot is taken as the reset is
-	if (bReboot)
-	{
-		if (m_bNetwork && !s_bNetworkReset)
-		{
-			LOGWARN ("Reboot SysEx from %s refused (lua.script_sysex_network)",
-				 m_DeviceName.c_str ());
-		}
-		else if (CLuaEngine::Get () != 0)
-		{
-			CLuaEngine::Get ()->RequestReboot ((CBootMode::TMode) pMessage[5]);
+			if (uchCommand == CommandReset) CLuaEngine::Get ()->RequestReset (pMessage[5] & 1);
+			else CLuaEngine::Get ()->RequestReboot ((CBootMode::TMode) pMessage[5]);
 		}
 
 		return;
