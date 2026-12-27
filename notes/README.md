@@ -72,6 +72,7 @@ Read the row's notes before the first edit. The tests are the least to run, by t
 | [`oversampling.md`](oversampling.md) | the TGs' sound at 2 to 32 times the rate and back: how, and what it does |
 | [`hdmi.md`](hdmi.md) | the HDMI screen: console, panels, menus, Lua console; the sound over HDMI |
 | [`usb-audio.md`](usb-audio.md) | sound to a USB audio interface (experimental): how it is built, what was tested, and what to do on the day that a real one is plugged in |
+| [`ble.md`](ble.md) | Bluetooth LE, for MIDI and a console: a study, not built. What is workable on which Pi, what it is worth, and the probe for the real one |
 | [`recording.md`](recording.md) | recording to RAM, the fast save, the files beside it |
 | [`background-saving.md`](background-saving.md) | recordings written while they are played (`record.save = "background"`): why a task, the order of the writes, how each ends |
 | [`patch_editor.md`](patch_editor.md) | the editor in the browser, and how it is kept in step with the Pi |

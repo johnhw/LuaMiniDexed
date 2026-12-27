@@ -251,6 +251,8 @@ knob that works with any core), a parameter shown only if another has some value
   - The cheap middle way: write the TG parameter changes the MIDI file leaves out, which are
     in the ring already, as text beside it.
 - **HDMI sound on whenever the screen is on:** a policy for the user.
+- **Bluetooth LE MIDI** ([`ble.md`](ble.md)): a study says workable on a Pi 3 and 4, for a tablet without a cable; the console over it not worth it. Undecided: whether to go on, and the Bluetooth SIG's terms for who sells one.
+  First [the probe](ble.md#the-probe) on the real Pi 4, on the branch `w-ble`, when somebody can pull its plug.
 - **EG shift at release, and the fixed mode at the 0.5 multiples** (TX81Z): no source found,
   so ours are choices.
 
