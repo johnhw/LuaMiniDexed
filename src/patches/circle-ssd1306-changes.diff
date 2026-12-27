@@ -1,5 +1,5 @@
 diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
-index 9e581cdb..91e4ddf3 100644
+index 9e581cd..81418ce 100644
 --- a/addon/display/ssd1306device.cpp
 +++ b/addon/display/ssd1306device.cpp
 @@ -113,7 +113,7 @@ constexpr auto FontDouble = Font<FONT_SIZE, decltype(DoubleColumn)>(Font6x8, Dou
@@ -32,7 +32,7 @@ index 9e581cdb..91e4ddf3 100644
  }
  
  void CSSD1306Device::DevSetCursorMode (boolean bVisible)
-@@ -198,16 +199,110 @@ void CSSD1306Device::DevSetCursor (unsigned nCursorX, unsigned nCursorY)
+@@ -198,16 +199,111 @@ void CSSD1306Device::DevSetCursor (unsigned nCursorX, unsigned nCursorY)
  }
  
  void CSSD1306Device::DevUpdateDisplay (void) {
@@ -48,7 +48,8 @@ index 9e581cdb..91e4ddf3 100644
 +{
 +	if (!m_bShownValid)
 +	{
-+		WriteFrameBuffer(true);
++		m_bShownValid = true;			// (not if it fails)
++		WriteWindow(0, m_nHeight / 8 - 1, 0, m_nWidth - 1);
 +		return;
 +	}
 +
@@ -147,29 +148,7 @@ index 9e581cdb..91e4ddf3 100644
  {
  	// Reset start line
  	WriteCommand(SetStartLine | 0x00);
-@@ -216,9 +311,19 @@ void CSSD1306Device::WriteFrameBuffer(bool bForceFullUpdate) const
- 	const size_t nFrameBufferSize = m_nWidth * m_nHeight / 8;
- 	const bool bNeedsUpdate = bForceFullUpdate || memcmp(m_FrameBuffers[0].FrameBuffer, m_FrameBuffers[1].FrameBuffer, nFrameBufferSize) != 0;
- 
--	// Copy entire framebuffer
-+	// Copy entire framebuffer (into the whole display: a change may have
-+	// left a smaller window)
- 	if (bNeedsUpdate)
--		m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], sizeof(TFrameBufferUpdatePacket::DataControlByte) + nFrameBufferSize);
-+	{
-+		const u8 Window[] = { SetColumnAddress, 0, (u8) (m_nWidth - 1),
-+				      SetPageAddress, 0, (u8) (m_nHeight / 8 - 1) };
-+		const int nPacket = sizeof(TFrameBufferUpdatePacket::DataControlByte) + nFrameBufferSize;
-+		m_bShownValid = WriteCommands(Window, sizeof Window)
-+				&& m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], nPacket) == nPacket;
-+		memcpy(m_Shown, m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer, nFrameBufferSize);
-+		if (!m_bShownValid)
-+			SetFailed ();
-+	}
- }
- 
- void CSSD1306Device::SwapFrameBuffers()
-@@ -237,7 +342,8 @@ void CSSD1306Device::DrawChar(char chChar, u8 nCursorX, u8 nCursorY, bool bInver
+@@ -237,7 +333,8 @@ void CSSD1306Device::DrawChar(char chChar, u8 nCursorX, u8 nCursorY, bool bInver
  	if (chChar == '\xFF')
  		chChar = '\x80';
  
@@ -180,7 +159,7 @@ index 9e581cdb..91e4ddf3 100644
  
  	for (u8 i = 0; i < 6; ++i)
 diff --git a/addon/display/ssd1306device.h b/addon/display/ssd1306device.h
-index 1d7978f6..76a5ea37 100644
+index 1d7978f..76a5ea3 100644
 --- a/addon/display/ssd1306device.h
 +++ b/addon/display/ssd1306device.h
 @@ -28,7 +28,7 @@

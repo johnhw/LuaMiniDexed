@@ -1,6 +1,8 @@
+diff --git a/addon/display/ssd1306device.cpp b/addon/display/ssd1306device.cpp
+index 81418ce..3281dd7 100644
 --- a/addon/display/ssd1306device.cpp
 +++ b/addon/display/ssd1306device.cpp
-@@ -39,6 +39,7 @@
+@@ -39,6 +39,7 @@ enum TSSD1306Command : u8
  	EntireDisplayOnResume      = 0xA4,
  	SetNormalDisplay           = 0xA6,
  	SetMultiplexRatio          = 0xA8,
@@ -8,7 +10,7 @@
  	SetDisplayOff              = 0xAE,
  	SetDisplayOn               = 0xAF,
  	SetDisplayOffset           = 0xD3,
-@@ -112,7 +113,7 @@
+@@ -112,7 +113,7 @@ constexpr auto FontDouble = Font<FONT_SIZE, decltype(DoubleColumn)>(Font6x8, Dou
  
  CSSD1306Device::CSSD1306Device (unsigned nWidth, unsigned nHeight,
  				CI2CMaster *pI2CMaster, u8 nAddress,
@@ -17,7 +19,7 @@
  :	CCharDevice (SSD1306_COLUMNS, nHeight / 16),
  	m_nWidth (nWidth),
  	m_nHeight (nHeight),
-@@ -120,6 +121,7 @@
+@@ -120,6 +121,7 @@ CSSD1306Device::CSSD1306Device (unsigned nWidth, unsigned nHeight,
  	m_nAddress (nAddress),
  	m_bRotated (rotated),
  	m_bMirrored (mirrored),
@@ -25,7 +27,7 @@
  	m_FrameBuffers{{0x40, {0}}, {0x40, {0}}},
  	m_nCurrentFrameBuffer(0),
  	m_bShownValid(false)
-@@ -138,6 +140,9 @@
+@@ -138,6 +140,9 @@ boolean CSSD1306Device::Initialize (void)
  	if (!(m_nHeight == 32 || m_nHeight == 64) || !(m_nWidth == 128 || m_nWidth == 132))
  		return false;
  
@@ -35,7 +37,7 @@
  	const bool bIsSSD1305 = m_nWidth == 132;
  	const u8 nMultiplexRatio  = m_nHeight - 1;
  	const u8 nCOMPins         = (m_nHeight == 32 && !bIsSSD1305) ? 0x02 : 0x12;
-@@ -172,8 +177,36 @@
+@@ -172,8 +177,36 @@ boolean CSSD1306Device::Initialize (void)
  		SetPageAddress,			0x00,	nPageAddrRange,
  	};
  
@@ -74,7 +76,7 @@
  
  	return CCharDevice::Initialize();
  }
-@@ -256,10 +289,45 @@
+@@ -257,10 +290,45 @@ void CSSD1306Device::WriteChanges()
  	}
  }
  
@@ -120,19 +122,11 @@
  	const u8 Window[] = { SetColumnAddress, (u8) nColumn0, (u8) nColumn1,
  			      SetPageAddress, (u8) nPage0, (u8) nPage1 };
  	const bool bWindow = WriteCommands(Window, sizeof Window);
-@@ -318,7 +386,8 @@
- 		const u8 Window[] = { SetColumnAddress, 0, (u8) (m_nWidth - 1),
- 				      SetPageAddress, 0, (u8) (m_nHeight / 8 - 1) };
- 		const int nPacket = sizeof(TFrameBufferUpdatePacket::DataControlByte) + nFrameBufferSize;
--		m_bShownValid = WriteCommands(Window, sizeof Window)
-+		m_bShownValid = m_bSH1106 ? WritePages(0, m_nHeight / 8 - 1, 0, m_nWidth - 1)
-+				: WriteCommands(Window, sizeof Window)
- 				&& m_pI2CMaster->Write(m_nAddress, &m_FrameBuffers[m_nCurrentFrameBuffer], nPacket) == nPacket;
- 		memcpy(m_Shown, m_FrameBuffers[m_nCurrentFrameBuffer].FrameBuffer, nFrameBufferSize);
- 		if (!m_bShownValid)
+diff --git a/addon/display/ssd1306device.h b/addon/display/ssd1306device.h
+index 76a5ea3..f1be158 100644
 --- a/addon/display/ssd1306device.h
 +++ b/addon/display/ssd1306device.h
-@@ -39,9 +39,10 @@
+@@ -39,9 +39,10 @@ public:
  	/// \param nAddress I2C slave address of the display controller
  	/// \param rotated Display rotated?
  	/// \param mirrored Display mirrored?
@@ -144,7 +138,7 @@
  	~CSSD1306Device (void);
  
  	/// \return Operation successful?
-@@ -72,6 +73,7 @@
+@@ -72,6 +73,7 @@ private:
  	bool m_bBacklightEnabled;
      bool m_bRotated;
      bool m_bMirrored;
@@ -152,7 +146,7 @@
  
  	struct TFrameBufferUpdatePacket
  	{
-@@ -84,6 +86,7 @@
+@@ -84,6 +86,7 @@ private:
  	bool WriteCommands(const u8 *pCommands, unsigned nCount);
  	void WriteFrameBuffer(bool bForceFullUpdate = false);
  	void WriteChanges();
