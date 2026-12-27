@@ -70,7 +70,9 @@ The TG's settings and `voice_data`, at the top level:
 
 `voice_data` is always a voice table ([configuring.md, Voices as
 tables](configuring.md#voices-as-tables)): never a bank and number, which
-only the Pi could look up. A file carries its voices.
+only the Pi could look up, and another Pi would find another voice at. A file
+carries its voices. So a TG loaded from one is at bank 1, voice 1: a step of its
+Voice item goes on from there.
 
 - The operators are a list of six, OP1 first.
 - Each operator's extension is in its table: `wave` and the wave's
@@ -83,6 +85,10 @@ only the Pi could look up. A file carries its voices.
 - `tx81z` with `"mode": "dx7"`, or no `tx81z` at all, is the DX7's own
   frequency. A `tx81z` with no `mode` is `"ratio"`.
 
+In JSON every key is text. A whole number (`"3"`, `"0"`, `"-1"`) is one again as MiniDexed reads
+it; a script that keeps other numbers as keys gets them back as text, and text that is a number as
+a number.
+
 ## What a file may leave out
 
 As in a performance file, a field left out has its default, and so does a
@@ -93,7 +99,9 @@ give it (`reverb`, `delay`, `eq` and the other effects' sections of
 different on two Pis. The editor writes every setting of every TG, and
 every effect's parameter, so its files are easy to read and to compare,
 and play the same on any Pi. MiniDexed writes only what
-differs from the defaults (for the effects, from its settings).
+differs from the defaults, but every effect's parameter in what it sends the
+editor or exports. (A performance that it saves as `.json` has only the effects that differ
+from its settings, as its `.lua` ones do.)
 
 A value that isn't valid is warned of and its default used. A number past
 its range is kept to the range. MiniDexed and the editor check values the

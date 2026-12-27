@@ -258,6 +258,15 @@ function M.find(x)
 end
 
 -- The highest id there is
+-- The same, or the one that had this id or name and went with its script (nothing plays it: a
+-- sine is heard), so that a voice on it is written with its name, and plays once it is back
+local gone = {}                 -- [id] = it, until the id is another's
+function M.known(x)
+  local w = M.find(x)
+  if w or type(x) == "number" then return w or gone[x] end
+  for _, g in pairs(gone) do if g.name == x then return g end end
+end
+
 function M.max_id()
   local hi = 0
   for _, w in ipairs(M.List) do if w.id > hi then hi = w.id end end
@@ -492,8 +501,13 @@ function M.define(name, harmonics, params, label, tables)
   end
   local id = old and old.id
   if not id then
+    local was = M.known(name)           -- (its own again; else one that nobody had, if there is one)
+    id = was and was.id
     for i = M.FirstScript, M.LastScript do
-      if not M.ById[i] then id = i break end
+      if not id and not M.ById[i] and not gone[i] then id = i end
+    end
+    for i = M.FirstScript, M.LastScript do
+      if not id and not M.ById[i] then id = i end
     end
     if not id then return nil, "no wave id free" end
   end
@@ -508,7 +522,7 @@ function M.define(name, harmonics, params, label, tables)
   else
     M.List[#M.List + 1] = w
   end
-  M.ById[id], M.ByName[name] = w, w
+  M.ById[id], M.ByName[name], gone[id] = w, w, nil
   reassign { [id] = true }
   return id
 end
@@ -559,7 +573,7 @@ function M.release(owner)
     if w.owner ~= nil and w.owner == owner then
       table.remove(M.List, i)
       changed()
-      M.ById[w.id], M.ByName[w.name] = nil, nil
+      M.ById[w.id], M.ByName[w.name], gone[w.id] = nil, nil, w
       ids[w.id] = true
     end
   end

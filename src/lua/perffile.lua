@@ -264,11 +264,7 @@ local function get(t, s, warnings, where)
 end
 
 -- A path as a list of its keys: { "pitch_bend", "range" }
-function M.keys_of(path)
-  local keys = {}
-  for k in path:gmatch("[^.]+") do keys[#keys + 1] = k end
-  return keys
-end
+M.keys_of = util.keys_of
 
 -- The settings a table has that are not settings (known: those that are, by
 -- path); kept: the list they are kept in (kept.lua), or nil. Returns that list
@@ -407,7 +403,8 @@ function M.parse(root, tg_count, step)
   if type(root.scripts) == "table" then perf.scripts = root.scripts end
   local top = { tg = true, scripts = true, name = true }        -- (name: the editor's)
   for _, s in ipairs(M.extra_schema) do top[s[1]] = true end
-  for _, name in ipairs(M.Tables) do top[name] = true end
+  for _, name in ipairs(M.Tables) do top[name] = type(root[name]) == "table" or nil end        -- (else said, and kept)
+  if root.scripts ~= nil and type(root.scripts) ~= "table" then top.scripts = nil end
   perf.kept = unknown(root, top, warnings, "", perf.kept)
   keep.settle(perf.kept, perf)
   return perf, has_channels, warnings
@@ -671,6 +668,7 @@ function M.list_performances(banks, bank, log)
   end
   local ini, unnumbered, first = 0, 0, nil
   local olds, seen = {}, {}     -- files a reset left as their .md-old only (datafile.recover)
+  local tmps = {}               -- and never put in place
   local function entry(name, attrs)
     -- hidden (0x02) and system (0x04) entries and directories are
     -- skipped
@@ -680,6 +678,9 @@ function M.list_performances(banks, bank, log)
     end
     local number, title = name:match("^(%d+)_(.*)%.[lL][uU][aA]$")
     if not number then number, title = name:match("^(%d+)_(.*)%.[jJ][sS][oO][nN]$") end
+    -- (a name with letters that the card's code page has not comes as its short one: 000007~1.LUA)
+    if not number then number, title = name:match("^(%d%d%d%d%d%d)~%d+(%.)[lL][uU][aA]$") end
+    if title == "." then title = "" end
     if not hidden and attrs.mode ~= "directory" and number then
       local n = tonumber(number)
       if n < 1 or n > M.PerBank then
@@ -700,6 +701,8 @@ function M.list_performances(banks, bank, log)
   local ok, err = lfs.each(dir, function(name, attrs)
     if attrs.mode ~= "directory" and name:sub(-#datafile.Old) == datafile.Old then
       olds[#olds + 1] = { name:sub(1, -#datafile.Old - 1), attrs }
+    elseif attrs.mode ~= "directory" and name:sub(-#datafile.Tmp) == datafile.Tmp then
+      tmps[#tmps + 1] = name
     else
       seen[name:lower()] = true
       entry(name, attrs)
@@ -717,6 +720,7 @@ function M.list_performances(banks, bank, log)
       entry(o[1], o[2])
     end
   end
+  for _, name in ipairs(tmps) do os.remove(dir .. "/" .. name) end      -- (one being written is open: it stays)
   tell_unread(dir, ini, unnumbered, first)
   return perfs
 end

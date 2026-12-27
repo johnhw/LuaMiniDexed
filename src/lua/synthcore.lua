@@ -439,10 +439,11 @@ function Core.new(name, number_of)
     local native, fault, trace = require "native", require "fault", require "trace"
     local state, no_tg = host.state, host.no_tg
     local voices = {}                     -- [tg] = its voice
-    for tg = 1, native.md_tg_max() do
+    local function own_defaults(tg)
       own[tg] = {}
       for _, row in ipairs(own_rows) do own[tg][row.name] = row[3] end
     end
+    for tg = 1, native.md_tg_max() do own_defaults(tg) end
     -- (now, not at the start: the menus are made before it)
     local cfg = require("config").current
     local not_theirs = cfg and spec_of.configure(spec, require("cores").params(M, cfg.synth.params)) or {}
@@ -464,7 +465,10 @@ function Core.new(name, number_of)
       host.changed()
       return true
     end
-    function M.forget(tg) voices[tg] = nil end
+    function M.forget(tg)
+      voices[tg] = nil
+      own_defaults(tg)
+    end
     function S.voice_waits(tg) return store.waits ~= nil and store.waits(tg) end  -- (tests)
 
     -- A TG's voice; a new one for a TG that has none yet, or does not play

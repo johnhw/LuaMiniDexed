@@ -198,7 +198,7 @@ for k in pairs(VoiceExt) do ExtKeys[k] = true; M.VoiceExtKeys[k] = true end
 function M.op_ext_to_table(p)
   local waves = require "waves"
   local o, any = {}, false
-  local w = waves.find(p[voices.ExtWave])
+  local w = waves.known(p[voices.ExtWave])
   if p[voices.ExtWave] ~= 0 then
     o.wave = w and w.name or p[voices.ExtWave]  -- (an id no wave has: kept)
     any = true
@@ -231,7 +231,7 @@ end
 -- An operator's table's extension fields into ExtSize bytes at p (all 0
 -- first). what: the operator, for errors ("ops[3]."). strict: a field
 -- that is not one of the extension's is an error. true, or nil, err.
--- A wave no wave has (a script's not loaded, or gone) is logged, once a
+-- A wave no wave has (a script's not loaded; one gone is known still: waves.known) is logged, once a
 -- wave, and plays the sine; the rest of the operator is kept, and any
 -- field may be that wave's parameter.
 local unknown_waves = {}
@@ -245,7 +245,7 @@ function M.op_ext_from_table(o, p, what, strict)
     if type(o.wave) ~= "string" and type(o.wave) ~= "number" or o.wave ~= o.wave then
       return nil, ("%swave: %s is not a wave"):format(what, tostring(o.wave))
     end
-    w = waves.find(o.wave)
+    w = waves.known(o.wave)
     if w then
       p[voices.ExtWave] = w.id
     elseif not unknown_waves[o.wave] then
@@ -726,6 +726,7 @@ function text_of(v, ext, indent, kept)
   if not chunk then return nil end
   local back, back_ext = M.from_table(chunk())
   if not back or ffi.string(back, voices.VoiceSize) ~= ffi.string(v, voices.VoiceSize) then return nil end
+  if kept then return source end        -- (its waves' names may be known by now: a script loaded since)
   local n = 6 * ExtSize
   local none = ("\0"):rep(n)
   if (back_ext and ffi.string(back_ext, n) or none) ~= (ext and ffi.string(ext, n) or none) then return nil end
@@ -737,6 +738,7 @@ function M.get(tg)
   local S = require "synth"
   local ok, why = S.is_tg(tg)
   if not ok then return nil, why end
+  if not S.get(tg, "ops_on") then return nil, ("TG%d plays %s, not the DX7"):format(tg, S.synth(tg)) end
   S.voice_bytes(tg, buf)
   buf[OpsOn] = S.get(tg, "ops_on")      -- (the engine's byte is 0)
   local ext, any = S.voice_ext(tg)

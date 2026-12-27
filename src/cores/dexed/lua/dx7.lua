@@ -124,6 +124,7 @@ local function write_tg(list, indent, kept, hex)
     elseif item[1] == "ops_on" then on = item end
   end
   if not voice or type(voice[2]) ~= "string" then return end
+  if on and type(on[2]) ~= "number" then return end   -- (a kept one: beside the voice, as it was)
   local patch, voices = require "patch", require "voices"
   local ext = nil
   if ops then

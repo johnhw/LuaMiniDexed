@@ -807,9 +807,10 @@ function M.get_voice(banks, bank, voice, out)
 end
 
 -- Writes a bank's voice data as a bulk dump file; true, or nil and an error
-local function write_bank(path, data)
+-- (ready: datafile.write's)
+local function write_bank(path, data, ready)
   return datafile.write(path,
-    string.char(M.bank_header(0)) .. data .. string.char(checksum(data)) .. "\247")
+    string.char(M.bank_header(0)) .. data .. string.char(checksum(data)) .. "\247", ready)
 end
 
 -- The voice data of a bank as it is now: its file's (read again: it may
@@ -883,7 +884,17 @@ function M.store(banks, bank, n, voice, ops)
     old, unread = bank_ops(banks, bank)
   end
   if unread then return nil, unread end
-  local ok, err = write_bank(dir .. "/" .. file, data)
+  -- (what the voice stored there before has beside the bank goes just before the bank is put in
+  -- place: a power cut between the two files would leave it to the new voice)
+  local ok, err = write_bank(dir .. "/" .. file, data, function()
+    local was = banks.own and banks.own[bank] or {}
+    if not (old[n] or was[n]) then return true end
+    local others, own = {}, {}
+    for v, o in pairs(old) do if v ~= n then others[v] = o end end
+    for v, o in pairs(was) do if v ~= n then own[v] = o end end
+    old = others
+    return write_sidecar(banks, bank, others, banks.refused and banks.refused[bank], own)
+  end)
   if not ok then return nil, err end
   banks.data[bank], banks.file[bank], banks.dir[bank] = data, file, dir
   if bank > banks.highest then banks.highest = bank end

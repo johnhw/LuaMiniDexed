@@ -329,6 +329,18 @@ function M.play_synth(tg, name)
   return true
 end
 
+-- The TG settings that only other synths have, and that are the engine's (the DX7's cutoff,
+-- overdrive, ...): { [core] = { { name, its default } } }
+local not_its_own = {}
+for _, c in ipairs(cores.list) do
+  not_its_own[c] = {}
+  for name in pairs(cores.several and M.params or {}) do
+    if perf.by_path[name] and not perf.schemas[c].by_path[name] then
+      table.insert(not_its_own[c], { name, perf.to_number(name, perf.by_path[name][3]) })
+    end
+  end
+end
+
 -- As a performance is loaded: what was on the others is of the one before, and the voice comes next
 function M.load_synth(tg, name)
   M.voice_drop(tg)
@@ -336,7 +348,10 @@ function M.load_synth(tg, name)
     places[c][tg] = nil
     if c ~= cores.of(tg) then c.forget(tg) end
   end
+  local was = cores.of(tg)
   local ok, why = cores.put(tg, cores.by[name] or cores.first)
+  if cores.of(tg) ~= was then was.forget(tg) end
+  for _, x in ipairs(not_its_own[cores.of(tg)]) do M.param(tg, x[1], x[2]) end
   M.voice_drop(tg)                      -- (nor is what that one had)
   return ok, why
 end

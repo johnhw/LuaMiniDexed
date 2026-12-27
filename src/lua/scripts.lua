@@ -227,6 +227,16 @@ do
   end
 end
 
+-- The name a script is loaded by, if one is by this name in other case (the card ignores case, so
+-- "Transpose" is transpose.lua too); else the name given
+function M.known(name)
+  if type(name) ~= "string" or M.loaded[name] then return name end
+  for other in pairs(M.loaded) do
+    if other:lower() == name:lower() then return other end
+  end
+  return name
+end
+
 local function valid_name(name)
   return type(name) == "string" and #name > 0 and #name <= M.NameMax
          and name:match("^[%w_%-]+$") ~= nil
@@ -240,7 +250,7 @@ function M.list()
 end
 
 function M.is_loaded(name)
-  return name ~= nil and loaded[name] ~= nil
+  return name ~= nil and loaded[M.known(name)] ~= nil
 end
 
 -- Everything a script hooked in or started goes with it (each module's
@@ -250,6 +260,7 @@ local release = hooks.release
 local undo = {}         -- name -> the error that undoes it at M.poll (see M.load)
 
 function M.unload(name)
+  name = M.known(name)
   local s = loaded[name]
   if not s then return nil, "not loaded: " .. tostring(name) end
   if s.unloading then return nil, name .. ": being unloaded" end        -- (by its own unload())
@@ -344,6 +355,7 @@ end
 -- still loaded, or loaded again: see the top).
 function M.load(name, source, from)
   if not valid_name(name) then return nil, "bad script name: " .. tostring(name) end
+  name = M.known(name)
   if not config.has("scripts") then
     return nil, ("%s: not loaded (boot.mode %s)"):format(name, config.get("boot.mode"))
   end
@@ -560,11 +572,14 @@ end
 -- Names apart by spaces into a list that is also a set (want[name] true),
 -- each named once; a bad one is added to problems
 local function wanted(names, problems)
-  local want = {}
+  local want, seen = {}, {}
   for name in tostring(names or ""):gmatch("%S+") do
+    local lower = name:lower()
+    name = M.known(name)
     if not valid_name(name) then
       problems[#problems + 1] = name .. ": not a script name"
-    elseif not want[name] then
+    elseif not seen[lower] then
+      seen[lower] = true
       want[name] = true
       want[#want + 1] = name
     end
@@ -715,8 +730,8 @@ local function data_message(data, n)
 end
 
 -- A performance file received: played, and saved as a new performance
--- if asked
-local function performance_received(t, text)
+-- if asked. Nil: it is answered once that is done
+local function performance_received(t, text, device, cable)
   local root, err = require("perfjson").read(text, "performance")
   if not root then
     log("performance %s: %s", t.name, err)
@@ -727,14 +742,14 @@ local function performance_received(t, text)
   -- file, or be taken for it)
   if performance.busy() then return St.busy end
   performance.apply_table(root)
-  log("performance %s received (%d bytes)%s", t.name, t.size, t.store and ", saved" or "")
-  if t.store and not performance.save_new(t.name) then
-    return St.store_failed
-  end
-  return St.ok
+  log("performance %s received (%d bytes)", t.name, t.size)
+  if not t.store then return St.ok end
+  if not performance.save_new(t.name, function(saved)
+    answer(device, cable, End, saved and St.ok or St.store_failed)
+  end) then return St.store_failed end
 end
 
-local function finish(data, n)
+local function finish(data, n, device, cable)
   local t = transfer
   transfer = nil
   if not t then return St.no_transfer end
@@ -745,7 +760,7 @@ local function finish(data, n)
     return St.bad_data
   end
   local source = ffi.string(t.buf, t.size)
-  if t.performance then return performance_received(t, source) end
+  if t.performance then return performance_received(t, source, device, cable) end
   if not M.load(t.name, source, "SysEx") then return St.lua_error end
   if t.store then
     if not M.store(t.name, source, t.library) then return St.store_failed end
@@ -893,7 +908,7 @@ local function ask(device, cable, data, n)
 end
 
 -- A script SysEx message (midi.lua passes F0 7D 4D 44 ... here, before
--- the hooks see it). Returns the status sent back.
+-- the hooks see it). Returns the status sent back (nil: it comes later, or none does).
 local network_warned = false
 function M.sysex(device, data, n, cable)
   local command = data[4]
@@ -922,7 +937,8 @@ function M.sysex(device, data, n, cable)
   elseif command == Data then
     status, seq = data_message(data, n)
   elseif command == End then
-    status = finish(data, n)
+    status = finish(data, n, device, cable)
+    if not status then return nil end           -- (answered later)
   elseif command == Unload then
     status = unload(data, n)
   elseif command == Get or command == Read or command == Ask then

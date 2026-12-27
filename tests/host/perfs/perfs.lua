@@ -1,15 +1,16 @@
 -- perfs.lua: performances loaded, saved, undone and taken from, over world.lua. Usage: luajit
--- perfs.lua REPO OUT [broken|few]: the most of it; a card whose performance.lua cannot be read;
--- a Pi that plays one TG.
+-- perfs.lua REPO OUT [broken|few|two|small]: the most of it; a card whose performance.lua cannot
+-- be read; a Pi that plays one TG; two synths in the kernel; and smaller things.
 
 local repo, out, part = arg[1], arg[2], arg[3] or ""
 local exit = os.exit                    -- (the Lua here has another)
 local new_world = dofile(repo .. "/tests/host/perfs/world.lua")
 
 local count, failed = 0, 0
-local function check(name, got, want)
+local function check(name, got, ...)     -- (what is wanted: true if it is not said)
   count = count + 1
-  if want == nil then want = true end
+  local want = ...
+  if select("#", ...) == 0 then want = true end
   if got ~= want then
     failed = failed + 1
     print(("FAILED %s: got %s, want %s"):format(name, tostring(got), tostring(want)))
@@ -39,7 +40,11 @@ local files = {
     hooks.on("performance.save", function(_, extra) if n then extra.keeper = { n = n } end end)]],
   ["SD:/lua/library/other.lua"] = "return {}",
 }
-local world = new_world(repo, out, files)
+if part == "two" then
+  files[Bank .. "000010_Pad.lua"] = [[return { tg = { { channel = 1 },
+    { channel = 2, synth = "pad", volume = 66, core = { pad = { voice_data = { name = "My Pad", cutoff = 55 } } } } } }]]
+end
+local world = new_world(repo, out, files, part == "two" and { "dexed", "pad", "sid" } or nil)
 if part == "few" then world.tgs = 1 end
 
 local S = require "synth"
@@ -92,6 +97,182 @@ elseif part == "few" then               -- a Pi 1 or Zero plays one TG
   local tg = file(Bank .. "000008_Six.lua").tg
   check("few: its TG", tg[1].volume, 12)
   check("few: the TGs it does not play", #tg == 6 and tg[5].volume == 55 and tg[6].volume, 66)
+elseif part == "two" then
+  -- No memory for a TG's synth: another plays, and a save has the file's sound
+  world.no_memory = true
+  load(10)
+  check("no memory: the DX7", S.synth(2), "dexed")
+  check("no memory: the rest is the file's", S.get(2, "volume"), 66)
+  save()
+  local tg = file(Bank .. "000010_Pad.lua").tg[2]
+  local pad = tg.core and tg.core.pad and tg.core.pad.voice_data or {}
+  check("no memory, saved: its synth", tg.synth, "pad")
+  check("no memory, saved: its voice", tostring(pad.name) .. " " .. tostring(pad.cutoff), "My Pad 55")
+  world.no_memory = false
+  load(2)
+  load(10)
+  check("with memory again", S.synth(2) == "pad" and S.voice_name(2):match("^My Pad"), "My Pad")
+  -- (the other way: the TG has the pad, and the DX7 is refused)
+  perf.apply_table { tg = { { channel = 1, synth = "pad" } } }
+  settle()
+  world.no_memory = true
+  perf.apply_table { tg = { { channel = 1, cutoff = 40, voice_data = { name = "FM", algorithm = 7 } } } }
+  settle()
+  check("the DX7 refused", S.synth(1), "pad")
+  tg = perf.capture().tg[1]
+  world.no_memory = false
+  perf.apply_table { tg = { tg } }
+  settle()
+  check("the DX7 refused, saved: its voice", S.synth(1) == "dexed" and S.voice_name(1):match("^FM"), "FM")
+  check("the DX7 refused, saved: its settings", S.get(1, "cutoff"), 40)
+
+  -- A synth's own setting is not the performance's before
+  perf.apply_table { tg = { {}, { channel = 2, synth = "sid", core = { sid = { chip = "8580" } } } } }
+  settle()
+  check("the chip", S.get(2, "sid.chip"), "8580")
+  load(2)
+  S.play_synth(2, "sid")
+  check("the chip of another performance", S.get(2, "sid.chip"), "6581")
+  local cutoff = S.get(2, "cutoff")             -- (a SID's TG has none)
+  perf.apply_table { tg = { {}, { channel = 2, cutoff = 3, overdrive = 40 } } }
+  settle()
+  check("the DX7's", cutoff == nil and S.get(2, "cutoff") .. " " .. S.get(2, "overdrive"), "3 40")
+  perf.apply_table { tg = { {}, { channel = 2, synth = "sid" } } }
+  settle()
+  S.play_synth(2, "dexed")
+  check("the DX7's of another performance", S.get(2, "cutoff") .. " " .. S.get(2, "overdrive"), "99 0")
+
+  S.play_synth(2, "sid")
+  local got, why = require("patch").get(2)
+  check("the DX7's voice of a TG that is none", got == nil and type(why) == "string")
+elseif part == "small" then
+  local fx = require "fx"
+  -- Effects: what the file has that is no value stays until a value is set; the editor's file has all
+  perf.apply_table { tg = { { channel = 1 } }, effects = { reverb = "big", delay = { level = 0.4, woosh = 3 } } }
+  settle()
+  local saved = perf.capture().effects
+  check("effects: kept", saved.reverb == "big" and saved.delay.woosh == 3 and saved.delay.level, 0.4)
+  fx.set("reverb", "size", 0.2)
+  check("effects: one set where the file had none", type(perf.capture().effects.reverb) == "table"
+        and perf.capture().effects.reverb.size, 0.2)
+  load(2)
+  check("effects: as the settings have them, not saved", perf.capture().effects, nil)
+  local sent = require("perfjson").read(perf.export_text(), "performance")
+  check("effects: all of them for the editor", type(sent.effects.reverb.size) == "number"
+        and type(sent.effects.compressor.enabled), "boolean")
+  perf.apply_table(sent)
+  settle()
+  check("effects: back from the editor", perf.capture().effects, nil)
+
+  -- Files that come over FTP are listed; one by its short name; what a cut save left goes
+  world.write(Bank .. "000020_Ftp.lua", tgs(20))
+  world.write(Bank .. "000021~1.LUA", tgs(21))
+  world.write(Bank .. "000022_Cut.lua.md-tmp", "half")
+  world.write(Bank .. "000023_Same.lua", tgs(23))
+  hooks.run("file.changed", Bank .. "000020_Ftp.lua", "write")
+  world.wait(700)
+  settle()
+  check("over FTP: listed", perf.name(20), "Ftp")
+  check("a short name: listed", perf.name(21), "Perf000021")
+  load(21)
+  check("a cut save's rest", world.exists(Bank .. "000022_Cut.lua.md-tmp"), false)
+
+  -- A script's name in other case is the same script
+  scripts.load("arp", "return {}")
+  perf.apply_table { tg = { { channel = 1 } }, load_scripts = "Arp" }
+  settle()
+  check("a script in other case", table.concat(scripts.list(), " "), "arp")
+  scripts.load("ARP", "return {}")
+  check("a script in other case, sent", table.concat(scripts.list(), " "), "arp")
+  scripts.unload("Arp")
+  check("a script in other case, unloaded", #scripts.list(), 0)
+
+  -- With select_to_load, a bank that has not the number that plays shows its first
+  local config = require "config"
+  load(6)
+  config.set("performance.select_to_load", true)
+  menu.go("/Performance/Load")
+  key "press_up"
+  settle()
+  check("another bank: its first", table.concat({ menu.shown_text() }, "|"):match("%d+:%d+"), "002:001")
+  config.set("performance.select_to_load", nil)
+  menu.event("home")
+  perf.bank_select(1)
+  settle()
+
+  -- A checkpoint, asked back as it is still being made; a file that is none, mended
+  local checkpoint = require "checkpoint"
+  load(2)
+  S.set(1, "volume", 44)
+  checkpoint.save("t")
+  checkpoint.load("t")
+  settle()
+  check("a checkpoint at once", volume(), 44)
+  world.write("SD:/checkpoints/u.lua", "return { nothing = true }")
+  check("no checkpoint", (checkpoint.load("u")), nil)
+  world.write("SD:/checkpoints/u.lua", checkpoint.text(checkpoint.take()))
+  check("mended", checkpoint.load("u"), true)
+  settle()
+
+  -- A performance sent over SysEx to be kept is answered once it is on the card
+  local midi, answers = require "midi", {}
+  local ffi = require "ffi"
+  local send = midi.send
+  midi.send = function(_, data) answers[#answers + 1] = data[6] return true end
+  local function message(...)
+    local t = { 0xF0, 0x7D, 0x4D, 0x44, ... }
+    t[#t + 1] = 0xF7
+    return scripts.sysex("umidi1", ffi.new("uint8_t[?]", #t, t), #t, 0)
+  end
+  local function num(v, k)
+    local t = {}
+    for i = 1, k do t[i], v = v % 128, math.floor(v / 128) end
+    return unpack(t)
+  end
+  local function store()
+    local text = '{"format":"minidexed","kind":"performance","version":1}'
+    local size = { num(#text, 3) }
+    message(7, 1, size[1], size[2], size[3], ("Sent"):byte(1, -1))
+    for i = 1, #text, 7 do message(2, math.floor(i / 7), 0, 0, text:byte(i, i + 6)) end
+    local h = 2166136261
+    for i = 1, #text do
+      h = require("bit").bxor(h, text:byte(i)) % 4294967296
+      h = (h * 403 + (h % 256) * 16777216) % 4294967296
+    end
+    answers = {}
+    message(3, num(h, 5))
+    return #answers
+  end
+  check("sent, to be kept: not answered yet", store(), 0)
+  settle()
+  check("sent, and kept: answered", answers[1] == scripts.Status.ok and #answers, 1)
+  world.fail = function(path) return path:find("SD:/performance/", 1, true) end
+  store()
+  settle()
+  check("sent, and not kept: said", answers[1], scripts.Status.store_failed)
+  world.fail = nil
+  midi.send = send
+
+  -- Store Voice cut between its two files does not give the new voice the old one's operators
+  local patch = require "patch"
+  S.set(1, "bank", 1)
+  patch.set(1, { name = "WAVY", ops = { { level = 90, wave = "W5" } } })
+  check("stored", S.store_voice(1, 5, 3), true)
+  local side = "SD:/sysex/voice/000005_user.ops.lua"
+  check("its operators beside it", read(side):find("W5", 1, true) ~= nil)
+  patch.set(1, { name = "PLAIN", ops = { { level = 90 } } })
+  local replace = datafile.replace
+  datafile.replace = function(tmp, path)        -- (the power goes as the bank is in its place)
+    local ok, err = replace(tmp, path)
+    if path:find("%.syx$") then
+      world.cut = read(side)
+      world.bank = read(path)
+    end
+    return ok, err
+  end
+  S.store_voice(1, 5, 3)
+  datafile.replace = replace
+  check("cut between the two", world.bank:find("PLAIN", 1, true) ~= nil and (world.cut or ""):find("W5", 1, true), nil)
 else
   -- What is asked for is done in the order asked
   do

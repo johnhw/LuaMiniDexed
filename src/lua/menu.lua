@@ -1153,6 +1153,10 @@ function H.performance(event)
     s.delete_mode = false
     s.selected_perf = perfs.wanted()
   end
+  if not perfs.valid(s.selected_perf) then      -- (the number is another bank's: this one's first)
+    s.selected_perf = next_valid(0, perfs.last() + 1, perfs.last(), true, perfs.valid)
+    if not perfs.valid(s.selected_perf) then s.selected_perf = perfs.wanted() end
+  end
   local value = s.selected_perf
   local handled
   if s.delete_mode then

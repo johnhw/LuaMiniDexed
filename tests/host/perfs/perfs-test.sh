@@ -11,6 +11,6 @@
 need_cores dexed
 g++ "${HostFlags[@]}" -I"$OUT" -I"$SRC" -I"$SRC/core" "$HERE/api.cpp" -o "$OUT/api"
 "$OUT/api" > "$OUT/api.lua"
-for part in "" broken few; do
+for part in "" broken few two small; do
 	"$LUAJIT" "$HERE/perfs.lua" "$REPO" "$OUT" $part
 done

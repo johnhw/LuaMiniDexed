@@ -56,6 +56,12 @@ The newest first. What LuaMiniDexed does as a whole is in the
   - Delete could name one performance and delete another, after a turn to a bank whose first one is broken.
 - **A performance that does not load** says so on the display, and the knob goes on past it.
 - **A TG file** (`perf import FILE TG` on the console) changes that TG alone: the others play on.
+- **More that a save keeps:** a script's wave when its script is loaded, or goes, after the performance; a section of the file that is not a table; a performance with `ops_on` or script data that cannot be written could not be saved at all. Undoing Take TGs takes back the scripts it brought.
+- **From the Pi to the editor and back** keeps the effects as `minidexed.lua` sets them: they were left out, and the editor put its own defaults.
+- **In a kernel with several synths,** a TG's synth changed after a load had the DX7's cutoff or a SID's chip of the performance before; and a TG whose synth there was no memory for lost its sound with the next save.
+- **Send to the Pi, to be saved,** says so only once it is on the card, and says when it is not.
+- **Performances sent over FTP** are listed without choosing the bank again, and so is one with letters in its name that the card's short names replace (by its number).
+- **A script's name** is the same in capitals and small letters, as on the card: `load_scripts = "Transpose"` loaded a second copy.
 
 ## lua-1.6 (since lua-1.5)
 

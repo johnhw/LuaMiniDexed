@@ -106,6 +106,9 @@ M.ReadChunk = 512
 -- loop's passes, and Lua's memory, for minutes)
 M.MaxFileSize = 1024 * 1024
 
+-- ms after the last file that came over FTP before the bank is listed again
+M.ListWaitMs = 500
+
 -- ms the output fades out before a performance is applied, and in after
 -- (a mirror of performance.fade_ms: M.configure); 0: no fade, and the
 -- notes go on
@@ -589,6 +592,39 @@ local function keep_tg(t, tg, others)
   S.keep(t, lists.settings, next(lists.voice) and lists.voice or nil)
 end
 
+-- tg (perf.parse's form) for a TG that plays core now, not its own: now's voice and settings at
+-- their defaults, and what the file has of its own synth kept, as that of a synth this kernel
+-- has not, so that a save has it
+local function on_another(tg, now)
+  local own, sound = perf.schemas[cores.of_file(tg)], {}
+  local was = perf.whole_voice(tg)
+  for _, row in ipairs(own) do
+    local v = perf.lookup(was, row[1])
+    if own.mine[row[1]] and not util.same(v, row[3]) then perf.put(sound, row[1], v) end
+  end
+  keep.merge(tg.voice_kept and tg.voice_kept.tg, sound)
+  local core, kept = {}, {}             -- (with the sounds of others that it had)
+  for _, e in ipairs(tg.kept or {}) do
+    if e.path[1] == "core" and type(e.raw) == "table" then core = util.copy(e.raw)
+    elseif e.path[1] ~= "synth" then kept[#kept + 1] = util.copy(e) end
+  end
+  local other = cores.of_file(tg)
+  if other.json_tg then
+    other.json_tg(sound)
+    for name, t in pairs(sound.core or {}) do core[name] = t end
+  else
+    core["."] = sound                   -- (the DX7's: beside the host's)
+  end
+  local out = util.copy(tg)
+  out.synth, out.voice_kept = now.Name, nil
+  out.kept = keep.add(keep.add(kept, { "core" }, core), { "synth" }, other.Name)
+  for _, row in ipairs(perf.schemas[now]) do
+    if perf.schemas[now].mine[row[1]] then perf.put(out, row[1], util.copy(row[3])) end
+  end
+  keep.settle(out.kept, out)
+  return out
+end
+
 -- A TG's settings (perf.parse's form) into the synthesizer. One that cannot
 -- be set is said; a bank not on the card is bank 1 (not the bank of the
 -- performance before, so that a file always sounds the same)
@@ -598,12 +634,9 @@ local function apply_tg(t, tg)
   -- (the synth first: what the rest are is its)
   if playing then
     local ok, why = S.load_synth(t, tg.synth)
-    if not ok then                      -- (no memory: the one it had, every setting of it at its default)
-      fault.warn("performance", why)
-      tg = setmetatable({}, { __index = tg })
-      for _, row in ipairs(perf.schemas[cores.of(t)]) do
-        if perf.lookup(tg, row[1]) == nil then perf.put(tg, row[1], row[3]) end
-      end
+    if not ok then
+      fault.warn("performance", why)    -- (no memory: the one it had plays)
+      tg = on_another(tg, cores.of(t))
     end
   end
   for _, b in ipairs(S.bindings(t)) do
@@ -824,6 +857,7 @@ function M.export_text(tg, step)
     return perfjson.text("tg", perfjson.tg(gather_tg(tg)))
   end
   local p, extra, count = gather(step)
+  p.effects = fx.whole()                -- (its settings are not the editor's, nor another Pi's)
   return json_text(p, extra, count, M.name(), step)
 end
 
@@ -1259,6 +1293,14 @@ function M.start(cfg)
   set_performance(1)
   request("list", true)
   M.configure(cfg)
+  -- What came or went over FTP is listed, once no more of it has come for a moment
+  local listing
+  hooks.on("file.changed", function(path)
+    if path:sub(1, #perf.Dir + 1):lower() ~= perf.Dir:lower() .. "/" then return end
+    if listing then listing:cancel() end
+    listing = sched.after(M.ListWaitMs, function() listing = nil request("list", true) end)
+    listing.keep = true
+  end, { name = "performance", owner = false })
 end
 
 -- The settings this module reads (again when they change: config.set)

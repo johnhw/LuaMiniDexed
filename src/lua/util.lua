@@ -4,6 +4,7 @@
 --   util.same(a, b)           deep equality of plain data
 --   util.lookup(t, path)      the value at "a.b.c" in t, or nil
 --   util.put(t, path, v)      sets it, making the tables on the way
+--   util.keys_of(path)        its keys: { "a", "b", "c" }
 --   util.clamp(v, lo, hi)
 --   util.hex(data, n [, first])  n bytes of a uint8_t pointer as "90 3C 64"
 --   util.logger(prefix)       log(fmt, ...) prints "prefix: ..." (a notice,
@@ -25,6 +26,12 @@
 --   util.heap_kb()            the C heap's free KB (nil on the host: no native)
 
 local M = {}
+
+function M.keys_of(path)
+  local keys = {}
+  for k in path:gmatch("[^.]+") do keys[#keys + 1] = k end
+  return keys
+end
 
 function M.copy(v)
   if type(v) ~= "table" then return v end

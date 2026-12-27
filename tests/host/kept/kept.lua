@@ -67,6 +67,36 @@ for _, hex in ipairs { false, true } do
   same("a voice that is no voice" .. how, { channel = 1, voice_data = "not a voice", ops = { { wave = "W5" } }, ops_on = 3 }, hex)
   same("a voice of another kind" .. how, { channel = 1, voice_data = 12 }, hex)
 end
+same("operators on, of another kind", voice(function() end))
+for _, on in ipairs { true, "all", { 1 } } do
+  local tg = voice(function() end)
+  tg.ops_on = on
+  out = through(tg)
+  check("operators on, " .. type(on), util.same(out.ops_on, on) and out.voice_data ~= nil, out.ops_on)
+end
+-- a wave whose script comes after the performance, and one whose script goes
+do
+  local waves, hooks = require "waves", require "hooks"
+  local function define()
+    hooks.as("saws", function()
+      waves.define("saw", function(n) return { 1, 1 / n } end, { { name = "count", slot = 1, min = 1, max = 16, default = 16 } })
+    end)
+  end
+  local tg = voice(function(v) v.ops[1].wave, v.ops[1].count = "saw", 8 end)
+  out = through(tg, define)
+  check("a wave defined since is still the voice's", type(out.voice_data) == "table" and out.voice_data.ops[1].wave == "saw"
+        and out.voice_data.ops[1].count == 8, type(out.voice_data))
+  local loaded = parse({ tg = { util.copy(tg) } })
+  waves.release("saws")
+  out = saved(loaded).tg[1]
+  check("a wave whose script went", type(out.voice_data) == "table" and out.voice_data.ops[1].wave == "saw"
+        and out.voice_data.ops[1].count == 8, type(out.voice_data) == "table" and out.voice_data.ops[1].wave)
+  hooks.as("zigs", function() waves.define("zig", function() return { 1 } end) end)
+  define()
+  check("the same script again: its number", waves.find("saw").id == 64 and waves.find("zig").id == 65, waves.find("saw").id)
+  waves.release("saws")
+  waves.release("zigs")
+end
 local my = voice(function(v) v.ops[1].wave, v.ops[1].amount, v.glow = "my_wave", 20, 2 end)
 local _, w2, p = through(my)
 check("a wave no script has defined is said", #w2 == 2 and table.concat(w2):find("my_wave", 1, true), table.concat(w2, ", "))
@@ -86,11 +116,22 @@ check("the performance's: a tempo past the range, a name that is not known", uti
 p.tempo = 100
 check("  the tempo set", saved(p).tempo == 100 and saved(p).glitter ~= nil)
 
+for name, value in pairs { effects = 5, mod = true, gamepad = "x", scripts = "y" } do
+  root = { tg = { { channel = 1 } }, [name] = value }
+  local w
+  p, w = parse(util.copy(root))
+  check("the performance's: " .. name .. " of another kind, kept and said", util.same(saved(p), root) and #w == 1, perf.serialize(p, 1))
+end
+
 -- the JSON
 p = parse({ tg = { util.copy(my) } })
 p.tg[1].kept = require("kept").add(nil, { "sparkle" }, 5)
 local back = perfjson.read(perfjson.text("tg", perfjson.tg(p.tg[1])), "tg")
 check("the JSON has them too", back.sparkle == 5 and back.voice_data.glow == 2 and back.voice_data.ops[1].wave == "my_wave", back.voice_data.ops[1].wave)
+
+local keys = perfjson.read('{"format":"minidexed","kind":"tg","version":1,"x":{"0":1,"-1":2,"7":3,"1.5":4,"-0":5,"07":6}}', "tg").x
+check("whole numbers as JSON's keys", keys[0] == 1 and keys[-1] == 2 and keys[7] == 3 and keys["1.5"] == 4 and keys["-0"] == 5
+      and keys["07"] == 6)
 
 print(("kept: %d checks, %d failed"):format(count, failed))
 os.exit(failed == 0 and 0 or 1)
