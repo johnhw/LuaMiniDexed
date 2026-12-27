@@ -122,8 +122,14 @@ function M.run(log)
   t:midi(0xFE, 0)
   check(t:source() == "internal", "Active Sensing is not a clock")
   t:midi(0xFA, 0)
-  check(t:source() == "midi" and t:running(), "Start: MIDI drives, running")
+  check(t:source() == "internal" and t:running(), "Start: running, and no clock yet")
   check(near(t:beat(), 0), "beat 0 before the first clock")
+  now = 15000                           -- (a DAW's first clock comes a moment later)
+  t:midi(0xF8, now)
+  check(t:source() == "midi" and near(t:beat(), 0), "its first clock: MIDI drives, from beat 0")
+  t = tempo.new(function() return now end, function() end)
+  now, transport = 0, {}
+  t:midi(0xFA, 0)
   for k = 0, 24 do clock(k) end
   check(near(t:bpm(), 120, 0.01), ("120 bpm measured: %g"):format(t:bpm()))
   check(near(t:beat(), 1), "24 clocks: a beat")
@@ -163,6 +169,71 @@ function M.run(log)
   t.source_set = "internal"
   t:midi(0xF8, now)
   check(t:source() == "internal", "internal ignores the clock")
+
+  -- a DAW that sends its clock to two ports: the first is followed, until it falls silent
+  local function fresh()
+    now = 1e6
+    t = tempo.new(function() return now end, function(s) sent[#sent + 1] = s end)
+    t.source_set = "auto"
+  end
+  fresh()
+  local starts = 0
+  hooks.on("tempo.start", function() starts = starts + 1 end, "test")
+  for k = 0, 48 do
+    now = 1e6 + k * period
+    t:midi(0xF8, now, nil, nil, "umidi1")
+    now = now + 3000
+    if k == 4 then t:midi(0xFA, now, nil, nil, "ttyS1") end
+    t:midi(0xF8, now, nil, nil, "ttyS1")
+  end
+  check(near(t:bpm(), 120, 0.01) and starts == 0, ("two devices' clocks: the tempo of one: %g"):format(t:bpm()))
+  now = now + tempo.ClockTimeout * 1000
+  t:midi(0xFA, now, nil, nil, "ttyS1")
+  check(starts == 1, "the first silent: the other is heard")
+  hooks.off("tempo.start", "test")
+
+  -- a keyboard's Play and Stop buttons, with no clock: on the internal beat, with no gap in it
+  fresh()
+  sent = {}
+  t.out = "test"
+  local hits = {}
+  t:every(0.25, function() hits[#hits + 1] = math.floor((now - 2e6) / 1000 + 0.5) end)
+  while now < 2e6 do step(now + 1000) end
+  hits, sent = {}, {}
+  now = now + 60000                     -- (between two steps)
+  t:midi(0xFA, now, nil, nil, "umidi1")
+  while now < 2.7e6 do step(now + 1000) end
+  local after_start = table.concat(hits, " ")
+  check(after_start == "61 185 310 435 560 685", "Start with no clock: from beat 0 at once: " .. after_start)
+  local only_clocks = true
+  for _, s in ipairs(sent) do only_clocks = only_clocks and s == 0xF8 end
+  check(only_clocks and #sent >= 30, "... and the clock out goes on, no Start in it")
+  hits = {}
+  t:midi(0xFC, now, nil, nil, "umidi1")
+  while now < 3.2e6 do step(now + 1000) end
+  check(#hits == 4 and not t:running() and t:source() == "internal", "Stop with no clock: the beat goes on")
+  t:midi(0xF2, now, 16, 0, "umidi1")
+  now = now + 2e6
+  t:midi(0xFB, now, nil, nil, "umidi1")
+  check(near(t:beat(), 4) and t:running(), "Continue: from the Song Position before it")
+  now = now + 20000
+  t:midi(0xF8, now, nil, nil, "umidi1")
+  check(near(t:beat(), 4) and t:source() == "midi", "... and a clock then: at that position")
+
+  -- whether the beat moves: with clocks and no Start too (we were switched on after the DAW)
+  fresh()
+  check(t:moving(), "moving: internal")
+  for _ = 1, 10 do now = now + period t:midi(0xF8, now, nil, nil, "umidi1") end
+  check(t:moving() and not t:running(), "moving: a clock with no Start")
+  t:midi(0xFC, now, nil, nil, "umidi1")
+  check(not t:moving(), "moving: not once stopped")
+  t.source_set = "midi"
+  t:midi(0xFB, now, nil, nil, "umidi1")
+  t:midi(0xF8, now, nil, nil, "umidi1")
+  local moved = t:moving()
+  now = now + 1e6
+  t:run()
+  check(moved and not t:moving(), "moving: not when the clock has vanished with no Stop")
 
   -- clock out: 24 a beat, Start first
   now = 0

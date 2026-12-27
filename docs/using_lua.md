@@ -359,6 +359,7 @@ end)
 | `tempo.ms(beats)` | how long that is now, in ms (for gates) |
 | `tempo.source()` | `"internal"` or `"midi"`: what drives the beat now |
 | `tempo.start()`, `stop()`, `continue()`, `running()` | the transport (sent out of `tempo.clock_out`) |
+| `tempo.moving()` | whether the beat moves on by itself: not while a MIDI Stop holds it, nor when `"midi"` is the source and no clock comes |
 
 The hooks `tempo.start`, `tempo.stop` and `tempo.continue` run on the transport, from MIDI
 or from the functions. `tempo.swing` (50-75) delays every second step of a task that

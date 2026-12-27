@@ -1038,7 +1038,10 @@ the tempo and the beat, and sets the bpm or starts and stops the transport.
 
 With `"auto"`, a clock coming in from the `clock_out` device is ignored: it is our own
 clock echoed back (a DAW's MIDI thru, a merge box), which would otherwise take the beat
-and stop the clock going out.
+and stop the clock going out. Of several devices that send a clock (a DAW may send its own to
+every port), the first is followed until it has been silent for half a second. Start and Stop
+from a device that sends no clock, such as a keyboard's Play button, act on the internal
+tempo; they are not sent out of `clock_out`.
 
 A MIDI channel is 1-16, `"omni"` or `"off"`. A pin or address that is not
 connected is left out (`nil`), never 0. A number out of its range is kept to the

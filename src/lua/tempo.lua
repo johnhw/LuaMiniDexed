@@ -9,6 +9,9 @@
 --   tempo.beat()                 the position in beats (quarter notes) since
 --                                the last Start; it has a fraction
 --   tempo.running()              true from Start (or Continue) to Stop
+--   tempo.moving()               whether the beat moves on by itself: always with the internal clock
+--                                (tempo.stop() stops no beat), with MIDI's while its clocks come
+--                                and no Stop holds it (it may have started before we did)
 --   tempo.start(), tempo.stop(), tempo.continue()
 --                                the transport, as MIDI's Start, Stop and
 --                                Continue; start goes back to beat 0. Only
@@ -29,11 +32,14 @@
 -- tempo): bpm, source, swing, clock_out.
 --
 -- Where the beat comes from (tempo.source): "internal", the tempo set;
--- "midi", the MIDI clock that comes in (24 clocks a beat, from any device;
--- Start goes to beat 0, Song Position moves it, Stop holds it until
+-- "midi", the MIDI clock that comes in (24 clocks a beat; Start goes to
+-- beat 0, Song Position moves it, Stop holds it until
 -- Continue or Start); "auto", the MIDI clock while one comes in and the
 -- internal tempo when it has stopped for tempo.ClockTimeout ("auto" takes
--- no clock from the clock_out device: its echo). The MIDI clock's
+-- no clock from the clock_out device: its echo). Of several devices that send
+-- a clock the first is followed, and its Start and Stop, until it has been silent
+-- for tempo.ClockTimeout (a DAW sends its clock to every port). In "auto" only a clock takes the beat: a Start
+-- with none, from a keyboard's Play button, acts on the internal tempo (it is not sent to clock_out). The MIDI clock's
 -- tempo is measured over the last tempo.ClockAverage clocks, from the times
 -- the messages came in (not when Lua saw them), and the beat moves on
 -- smoothly between clocks.
@@ -80,6 +86,7 @@ local M = {}
 
 M.PPQ = 24                      -- MIDI clocks a beat
 M.ClockTimeout = 500            -- ms without a MIDI clock before "auto" goes internal
+M.StartWait = 200               -- ms from a Start to its first clock, at most: that clock is then beat 0
 M.ClockAverage = 24             -- MIDI clock intervals the tempo is measured over
 M.Change, M.Drift = 0.02, 0.005 -- (the steady tempo's: parts of it)
 M.Pause = 3                     -- (a clock this many times late is one that had stopped)
@@ -121,6 +128,8 @@ function M.new(clock, send)
     last = nil, seen = nil,             -- the last clock's time; any clock message's
     from = nil,                 -- when the beat was at the last clock's
     halted = false,                     -- MIDI Stop: the clocks do not move the beat
+    leader = nil, led = nil,            -- the device whose clock is followed, and when its last came
+    cue = nil, cued = nil,              -- internal: the beat a Start or a Song Position said, and when
     gaps = {}, gap_i = 0, gap_sum = 0, gap_n = 0,
     running_ = false,
     tasks = {}, seq = 0, ran = 0, errors = 0,
@@ -170,6 +179,11 @@ end
 
 function Tempo:running()
   return self.running_
+end
+
+function Tempo:moving(now)
+  if self.driving == "internal" then return true end
+  return not self.halted and self.last ~= nil and (now or self.clock()) - self.last < M.ClockTimeout * 1000
 end
 
 function Tempo:ms(beats)
@@ -326,7 +340,9 @@ end
 
 function Tempo:take_midi(now)
   if self.driving == "midi" then return end
-  self.base, self.count = self:beat(now), -1
+  local cued = self.cue and now - self.cued < M.StartWait * 1000
+  self.base, self.count = cued and self.cue or self:beat(now), -1
+  self.cue = nil
   self.last, self.halted = nil, false
   self.gaps, self.gap_i, self.gap_sum, self.gap_n = {}, 0, 0, 0
   self.clocks, self.held = 0, nil
@@ -382,6 +398,24 @@ function Tempo:steady_clock(t)
   self.steady_ = clamp_bpm(60e6 / (self.held * M.PPQ))
 end
 
+local function song_beat(d1, d2) return ((d1 or 0) + (d2 or 0) * 128) / 4 end   -- (in sixteenths)
+
+-- The transport of a device that sends no clock (yet: a DAW's Start comes just before its first), on
+-- the internal one
+function Tempo:midi_transport(status, t, d1, d2)
+  local what = status == Start and "start" or status == Stop and "stop" or status == Continue and "continue"
+  local from, to = self:beat(t), nil
+  if status == Stop then self.cue = nil
+  elseif status == Continue then to = self.cue          -- (from the Song Position before it)
+  else to = status == Start and 0 or song_beat(d1, d2) end
+  if to then
+    self:anchor(t, to)
+    self.cue, self.cued, self.out_next = to, t, nil
+    if what ~= "start" then self:realign(to, from) end  -- (transport does a start's)
+  end
+  if what then self:transport(what, t, from) end
+end
+
 -- A MIDI real-time or song position message that came in at time t (us,
 -- this clock's time). d1, d2: Song Position's data.
 local Timing = { [Clock] = true, [Start] = true, [Continue] = true, [Stop] = true,
@@ -393,6 +427,12 @@ function Tempo:midi(status, t, d1, d2, device)
   -- a DAW's MIDI thru or a merge, took the beat, which stopped the clock
   -- out; it went back to internal after M.ClockTimeout, and so on)
   if self.source_set == "auto" and device and device == self.out then return end
+  if self.leader and device ~= self.leader and t - self.led < M.ClockTimeout * 1000 then return end
+  if status == Clock then
+    self.leader, self.led = device, t
+  elseif self.source_set == "auto" and self.driving == "internal" then
+    return self:midi_transport(status, t, d1, d2)
+  end
   self:take_midi(t)
   self.seen = t
   if status == Clock then
@@ -425,7 +465,7 @@ function Tempo:midi(status, t, d1, d2, device)
   elseif status == SongPosition then
     -- in sixteenths; the next clock is at that position
     local from = self:beat(t)
-    self.base, self.count = ((d1 or 0) + (d2 or 0) * 128) / 4, -1
+    self.base, self.count = song_beat(d1, d2), -1
     self:realign(self.base, from)
   end
 end
@@ -496,7 +536,7 @@ local default = M.new(sched.now, send_out)
 M.default = default
 
 for _, name in ipairs { "bpm", "set_bpm", "source", "beat", "running", "ms",
-      "steady", "every", "at", "after", "cancel", "release",
+      "moving", "steady", "every", "at", "after", "cancel", "release",
       "cancel_all", "list" } do
   M[name] = function(...) return default[name](default, ...) end
 end
