@@ -10,6 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import createEngine from '../site/engine.mjs';
+import { caller } from '../site/js/enginecall.js';
 import { completeSchema } from '../site/js/schema.js';
 import { createCore } from '../site/js/core/core.js';
 import { perfFiles } from '../site/js/perffile.js';
@@ -30,21 +31,12 @@ const demo = () => F.read(readFileSync(new URL('../site/demo/performance.json', 
 async function rig() {
 	const P = await createEngine();
 	P._ed_init(48000, 8, 16, 0);
-	const arena = P._malloc(65536);
+	const play = caller(P);
 	const log = [];
 	const refused = [];	// (the slots the engine would not build: one an operator plays)
 	const call = (name, ...args) => {
 		log.push([name, ...args]);
-		let at = arena;
-		const ret = P[`_${name}`](...args.map(a => {
-			if (a === null) return 0;
-			if (!ArrayBuffer.isView(a)) return a;
-			const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
-			P.HEAPU8.set(b, at);
-			const p = at;
-			at += (b.length + 7) & ~7;
-			return p;
-		}));
+		const ret = play(name, ...args);
 		if (name === 'ed_wave_table' && !ret) refused.push(args[0]);
 	};
 	const sound = createSound({ schema, core, engine: M, call, tgs: 8 });

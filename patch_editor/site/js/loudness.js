@@ -15,6 +15,7 @@
 //                                   on(done, of) hears how far it is
 //   (a measure takes some 40 ms, at once; a match lets the page go on between them)
 
+import { caller } from './enginecall.js';
 import { createSound } from './sound.js';
 import { clamp, plain } from './util.js';
 
@@ -53,19 +54,7 @@ export function loudest(...channels) {
 export async function createMeter({ createEngine, schema, core, engine }) {
 	const M = await createEngine();
 	if (!M._ed_init(Rate, 1, 16, 0)) throw new Error('the measuring engine did not start');
-	const arena = M._malloc(65536);
-	function call(name, ...args) {			// (as the tests' rig, and worklet.js, make it)
-		let at = arena;
-		return M[`_${name}`](...args.map(a => {
-			if (a === null) return 0;
-			if (!ArrayBuffer.isView(a)) return a;
-			const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength), p = at;
-			M.HEAPU8.set(b, p);
-			at += (b.length + 7) & ~7;
-			return p;
-		}));
-	}
-	const sound = createSound({ schema, core, engine, call, tgs: 1 });
+	const sound = createSound({ schema, core, engine, call: caller(M), tgs: 1 });
 	const frames = M._ed_chunk_frames();
 	const known = new Map();			// (a TG's text -> its loudness: a match asks again)
 

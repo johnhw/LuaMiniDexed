@@ -12,19 +12,14 @@
 // too. How a value reads is the Pi's text for it, once it has come.
 
 import { createState, scope } from './state.js';
-import { piProtocol } from './topi.js';
+import { outputOf, piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
+import { el } from './ui/el.js';
 import { endRun, slider } from './ui/slider.js';
 import { field } from './ui/field.js';
 import { coalesce, prefs } from './util.js';
 
-const el = (tag, className, ...content) => {
-	const e = document.createElement(tag);
-	if (className) e.className = className;
-	e.append(...content);
-	return e;
-};
 const by = id => document.getElementById(id);
 const out = by('out'), connect = by('connect'), page = by('page'), nav = by('tabs');
 const undo = by('undo'), redo = by('redo');
@@ -41,7 +36,7 @@ function fill() {
 	const names = sender.outputs;
 	const was = out.value || kept.output;
 	out.replaceChildren(...names.map(n => new Option(n, n)));
-	if (names.length) out.value = names.includes(was) ? was : names.find(n => /minidexed|pi\b/i.test(n)) ?? names[0];
+	if (names.length) out.value = outputOf(names, was);
 	out.disabled = !names.length;
 }
 sender.onChange = fill;

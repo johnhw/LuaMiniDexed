@@ -18,19 +18,13 @@
 
 import { scope } from './state.js';
 import { at, plain, put } from './util.js';
+import { el } from './ui/el.js';
 import { slider } from './ui/slider.js';
 import { field } from './ui/field.js';
 
 const Steps = 100;		// of a real number's depth, over its range
 const NewLfo = { shape: 'sine', rate: 1 };
 const NewEg = { rates: [80, 50, 50, 50], levels: [99, 70, 70, 0] };
-
-const el = (tag, className, ...content) => {
-	const e = document.createElement(tag);
-	if (className) e.className = className;
-	e.append(...content);
-	return e;
-};
 
 export function routeTargets(description) {
 	const out = new Map();

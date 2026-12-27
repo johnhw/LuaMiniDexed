@@ -45,15 +45,16 @@
 //   d.fromSysex(data)   the 156 bytes of a single voice dump; throws if it
 //                       is not one, or a byte is past its range
 //   d.unpacked(p)       a bank's voice (128 bytes), or a single dump's (155), as 156, each in its range
-//   d.bank(data)        the 32 voices of a bank (a 32-voice dump anywhere
-//                       in data, or 4096 bare bytes) as tables; throws
 //   d.toBank(list, ch)  a 32-voice dump (4104 bytes) of up to 32 tables or
 //                       156-byte voices (INIT VOICE for the rest)
-//   d.read(data)        a .syx file: { voice: table } or { bank: [tables] }
+//   d.read(data)        a .syx file: { voice: table }, or { bank: [tables] } of
+//                       all the voices in it (voicelibrary.js's voicesIn: banks and
+//                       single dumps, or 4096 bare bytes); throws if it has none
 //   (data and bytes: Uint8Array)
 //
 //   nearestDX7(mode, x)  tx81z.lua's nearest_dx7: [coarse, fine]
 
+import { voicesIn } from '../voicelibrary.js';
 import { at, clamp, given, isTable, put, whole } from '../util.js';
 
 export const OpSize = 21, Common = 126, NameOffset = 145, NameSize = 10, OpsOn = 155;
@@ -322,19 +323,6 @@ export function dx7(schema, { tx81zFreq } = {}) {
 			if (v[k] > maxes[k]) throw new Error(`byte ${k} is out of range`);
 		return v;
 	}
-	function bank(d) {
-		let offset = -1;
-		if (d.length === BankSize) offset = 0;
-		else {
-			for (let i = 0; i + 5 < d.length; i++)
-				if (d[i] === 0xF0 && d[i + 1] === 0x43 && d[i + 2] <= 15 && d[i + 3] === 0x09 && d[i + 4] === 0x20 && d[i + 5] === 0x00) {
-					if (d.length >= i + 7 + BankSize) offset = i + 6;
-					break;
-				}
-			if (offset < 0) throw new Error('not a 32-voice dump');
-		}
-		return Array.from({ length: PerBank }, (_, i) => toTable(unpack(d, offset + i * PackedSize, maxes)));
-	}
 	function toBank(list, ch = 1) {
 		const data = new Uint8Array(BankSize);
 		for (let i = 0; i < PerBank; i++) {
@@ -352,12 +340,9 @@ export function dx7(schema, { tx81zFreq } = {}) {
 	}
 	function read(d) {
 		if (d.length === 163 && d[0] === 0xF0) return { voice: toTable(fromSysex(d)) };
-		try {
-			return { bank: bank(d) };
-		} catch {
-			throw new Error(d.length === 163 ? 'not a DX7 single voice dump' :
-				`not a DX7 voice or bank (${d.length} bytes${d.length ? `, starting ${[...d.subarray(0, 6)].map(hex).join(' ')}` : ''})`);
-		}
+		const some = voicesIn(d).map(v => toTable(unpacked(v.packed ?? v.data)));
+		if (!some.length) throw new Error(`not a DX7 voice or bank (${d.length} bytes${d.length ? `, starting ${[...d.subarray(0, 6)].map(hex).join(' ')}` : ''})`);
+		return some.length === 1 ? { voice: some[0] } : { bank: some };
 	}
 
 	// (as patch.lua: strict of a wave's parameters and of tx81z's fields; a
@@ -392,5 +377,5 @@ export function dx7(schema, { tx81zFreq } = {}) {
 	}
 
 	const unpacked = p => unpack(p.length === PackedSize ? p : pack(p), 0, maxes);
-	return { initVoice: InitVoice, maxes, unpacked, toTable, fromTable, lost, extBytes, normalize, toSysex, fromSysex, bank, toBank, read };
+	return { initVoice: InitVoice, maxes, unpacked, toTable, fromTable, lost, extBytes, normalize, toSysex, fromSysex, toBank, read };
 }

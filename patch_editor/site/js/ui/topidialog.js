@@ -9,6 +9,7 @@
 //     pickPerf(value, label)   puts a performance got from the Pi in the edit
 
 import { pickFile } from '../files.js';
+import { outputOf } from '../topi.js';
 import { prefs } from '../util.js';
 
 export function piDialog({ Pi, files, state, perfs, pickPerf }) {
@@ -26,8 +27,7 @@ export function piDialog({ Pi, files, state, perfs, pickPerf }) {
 	function fill() {
 		const names = sender.outputs;
 		out.replaceChildren(...names.map(n => new Option(n, n)));
-		if (names.includes(kept.output)) out.value = kept.output;
-		else if (names.length) out.value = names.find(n => /minidexed|pi\b/i.test(n)) ?? names[0];
+		if (names.length) out.value = outputOf(names, kept.output);
 		send.disabled = get.disabled = script.disabled = sending || !opened || !names.length;
 		out.disabled = store.disabled = keepIn.disabled = sending;
 		close.disabled = sending;

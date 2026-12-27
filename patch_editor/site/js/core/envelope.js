@@ -25,7 +25,7 @@
 
 import { slider, endRun } from '../ui/slider.js';
 import { Amp, Pitch, segments, time } from './egmodel.js';
-import { clamp } from '../util.js';
+import { clamp, coalesce } from '../util.js';
 
 // a value kept to its field's range (the schema's: 0..99)
 const within = (f, v) => clamp(v, f.min ?? 0, f.max ?? 99);
@@ -230,12 +230,7 @@ export function envelope(spec, state, root) {
 		return `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(Math.abs(s) < 10 ? 1 : 0)} st`;
 	};
 
-	let queued = false;
-	const redraw = () => {
-		if (queued) return;
-		queued = true;
-		requestAnimationFrame(() => { queued = false; draw(); });
-	};
+	const redraw = coalesce(draw, requestAnimationFrame);
 	for (let i = 0; i < 4; i++) { state.watch(rp(i), redraw); state.watch(lp(i), redraw); }
 	if (spec.range) state.watch(spec.range.path, redraw);
 

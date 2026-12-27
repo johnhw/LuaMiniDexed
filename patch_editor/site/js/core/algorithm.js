@@ -9,6 +9,8 @@
 //     then the slider; it follows root.algorithm, root.feedback and each
 //     operator's on (root.ops.N.on)
 
+import { coalesce } from '../util.js';
+
 const InOne = 1 << 4, InTwo = 1 << 5, OutOne = 1 << 0, OutTwo = 1 << 1, Add = 1 << 2;
 const FbIn = 1 << 6, FbOut = 1 << 7;
 
@@ -118,12 +120,7 @@ export function algorithmWidget(engine, control, state, root) {
 				.textContent = op;
 		}
 	}
-	let queued = false;
-	const redraw = () => {
-		if (queued) return;
-		queued = true;
-		requestAnimationFrame(() => { queued = false; draw(); });
-	};
+	const redraw = coalesce(draw, requestAnimationFrame);
 	for (const p of ['algorithm', 'feedback', ...[0, 1, 2, 3, 4, 5].map(i => `ops.${i}.on`)])
 		state.watch(`${root}.${p}`, redraw);
 	draw();

@@ -31,6 +31,7 @@
 //
 //   fnv1a(bytes), pack(bytes), unpack(data)   the hash and the 7-in-8
 //                                     packing
+//   outputOf(names, last)             which MIDI output to offer: the last used, or one like a Pi's
 //   const p = piProtocol(schema.sysex)
 //   p.Status                          the statuses by name (scripts.lua's
 //                                     M.Status: p.Status.busy)
@@ -113,6 +114,9 @@ export function unpack(data) {
 	}
 	return new Uint8Array(out);
 }
+
+// The output to offer of those there: the one used last, else one that sounds like a Pi, else the first
+export const outputOf = (names, last) => (names.includes(last) ? last : names.find(n => /minidexed|pi\b/i.test(n)) ?? names[0]);
 
 export function piProtocol(sysex) {
 	const Header = sysex.header, C = sysex.commands, Status = sysex.status;
