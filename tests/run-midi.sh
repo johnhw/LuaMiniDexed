@@ -5,10 +5,10 @@
 # compares the trace with the expected one (tests/expected/midi-N-*.gz,
 # frozen from the C++ dispatch it replaced; see tests/lib.sh).
 #
-# The menu lines are compared on their own, and "menu event back" only
-# by its count: QEMU's GPIO inputs read low, and button pin 11 (Back on a
-# long press) used to fire once at a time that varied. A button held when
-# it is configured now waits for its release, so the count is 0.
+# The menu lines are compared on their own: what reaches the MIDI buttons,
+# not the clicks ("menu event") that are made of it. Those go by the clock
+# (two presses are one double click if they are near enough), so among
+# random messages they differ from run to run; tests/lua/buttons.lua has them.
 #
 # Usage: tests/run-midi.sh   (after qemu/build.sh; FREEZE=1 to accept)
 #
@@ -30,9 +30,8 @@ for i in "${!CONFIGS[@]}"; do
 	T=$OUT/midi.trace
 	# (the Identity Reply's last four bytes: the build's version)
 	grep -v "^menu " "$T" | sed -E 's/( F0 7E 7F 06 02 7D 4D 44 00 00)( ..){4} F7/\1 VERSION F7/' > "$OUT/midi-$n-other"
-	grep "^menu " "$T" | grep -v "^menu event back$" > "$OUT/midi-$n-menu"
-	grep -c "^menu event back$" "$T" > "$OUT/midi-$n-redraws"	# how many
-	for part in other menu redraws; do
+	grep "^menu " "$T" | grep -v "^menu event " > "$OUT/midi-$n-menu"
+	for part in other menu; do
 		expect "midi-$n-$part" "$OUT/midi-$n-$part" "midi $n: $part lines" || STATUS=1
 	done
 done
