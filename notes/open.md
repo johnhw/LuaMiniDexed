@@ -165,7 +165,7 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
 - **Notes wait while the main loop itself uses a file and the card pauses** ([`performance.md`](performance.md#latency-boot-and-memory)). The jobs' files go by a task ([`files.lua`](../src/lua/files.lua)). At once, still:
   a voice stored or kept, and its sidecar; a script stored over SysEx; a recording of `record.save = "stop"` (the sound is muted then); a bank's voices, a checkpoint and a script read for the first time; what a script opens
   itself. Such a one also waits if the task is in a write that the card holds up: FatFs lets one in at a time.
-- **Other main-loop steps** are under 10 ms, but for a long script compiled (13) and the dashboard laid out again (20).
+- **Other main-loop steps** are under 10 ms, but for a long script compiled (13) and the dashboard laid out again as the help page closes (10; 20 to 48 in a long run, as LuaJIT compiles it anew).
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.

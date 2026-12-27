@@ -142,7 +142,7 @@ at once. Since 27 December they are cleared 128 KB a chunk: not timed again yet.
   | 500 timed tasks made at once | 33.3 | 3.6 | making them |
   | 32 OSC messages at once | 16.8 | 4.7 | the messages |
   | the description asked for over MIDI | 11.9 | 4.3 | |
-  | the HDMI help page opened and closed | 54.7 | 21.8 | the dashboard laid out again: 10 ms, and LuaJIT compiling it |
+  | the HDMI help page opened and closed | 54.7 | 21.8, 47.7 later: no gain | the dashboard laid out again: 10 ms, and LuaJIT compiling it, in a long run most of it |
   | a performance loaded (60 KB) | 10.0 | 5.4 | its file run |
   | performances turned through, each a step to undo | 9.6 | 10.3 | a file opened |
   | a script of 25 KB loaded | 12.5 | 13.3 | compiled at once |
