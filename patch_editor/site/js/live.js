@@ -15,8 +15,8 @@ import { createState, scope } from './state.js';
 import { outputOf, piProtocol } from './topi.js';
 import { MostNames, connectSynth, parameters, sliderSpec } from './remote.js';
 import { matrixNames, matrixTab } from './matrix.js';
-import { adsr } from './ui/adsr.js';
 import { el } from './ui/el.js';
+import { Forms } from './ui/envelopes.js';
 import { lfoDrawing } from './ui/lfo.js';
 import { arrange, targetsOf } from './ui/panel.js';
 import { routes } from './ui/routes.js';
@@ -232,9 +232,9 @@ function createLive(synth) {
 		return waits(routes({ routes: list, targets: targetsOf(params), name: path => path }, s), groups.flatMap(g => g.rows), s);
 	}
 	// An envelope's drawing, over its controls
-	function drawn({ adsr: rows, label }, on) {
+	function drawn({ form, stages: rows, label }, on) {
 		const s = scope(state), stages = rows.map(r => ({ ...sliderSpec(r, lists), path: r.name, control: control(r, on) }));
-		const box = adsr({ label, stages }, s), graph = box.firstChild;
+		const box = Forms[form].draw({ label, stages }, s), graph = box.firstChild;
 		waits(graph, rows, s);
 		on.push(s.stop);
 		return box;
@@ -245,7 +245,7 @@ function createLive(synth) {
 	function card({ label, items }, t, on, params, top = []) {
 		const [bank, voice, name] = ['bank', 'voice', 'voice_name'].map(x => `tg${t}.${x}`);
 		return el('section', 'group', el('div', 'title', el('h2', '', label)), el('div', 'items', ...top,
-			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => (it.adsr ? drawn(it, on) : it.lfo ? lfo(it, on) : it.routes ? routing(it, params, on) : control(it, on)))));
+			...items.filter(it => ![bank, voice, name].includes(it.name)).map(it => (it.form ? drawn(it, on) : it.lfo ? lfo(it, on) : it.routes ? routing(it, params, on) : control(it, on)))));
 	}
 
 	// ---- the tabs: what each has (the kinds of group), and watches

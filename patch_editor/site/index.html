@@ -39,7 +39,10 @@
 <link rel="modulepreload" href="js/state.js">
 <link rel="modulepreload" href="js/topi.js">
 <link rel="modulepreload" href="js/ui/adsr.js">
+<link rel="modulepreload" href="js/ui/envelopes.js">
+<link rel="modulepreload" href="js/ui/bits.js">
 <link rel="modulepreload" href="js/ui/cardnote.js">
+<link rel="modulepreload" href="js/ui/curve.js">
 <link rel="modulepreload" href="js/ui/el.js">
 <link rel="modulepreload" href="js/ui/expr.js">
 <link rel="modulepreload" href="js/ui/field.js">
@@ -99,6 +102,8 @@
 	button:hover { background: var(--slider-hover); }
 	button:disabled { color: var(--ink-dim); cursor: default; }
 
+	#late { position: fixed; left: 24px; bottom: 10px; z-index: 7; margin: 0; padding: 6px 10px; max-width: min(90vw, 620px); box-sizing: border-box; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: var(--radius); }
+	#late[hidden] { display: none; }
 	#midiname, #miditime { color: var(--ink-dim); white-space: nowrap; }
 	#midiname { max-width: 260px; overflow: hidden; text-overflow: ellipsis; }
 	#midiin.on, #midiloop.on, #midiplay.on { background: var(--slider-fill); }
@@ -247,6 +252,7 @@
 </header>
 <nav id="tabs" role="tablist"></nav>
 <main id="page"></main>
+<p id="late" role="status" hidden>Too much for this browser to play in time: fewer notes at once, or fewer TGs.</p>
 <!-- the Phone layout's: the part of a TG's tab shown (css/phone.css) -->
 <div id="parts" role="group" aria-label="Part of the TG"></div>
 <dialog id="topidialog" aria-labelledby="topititle">

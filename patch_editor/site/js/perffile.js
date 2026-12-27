@@ -84,14 +84,15 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 		for (const [k, v] of Object.entries(file)) {
 			if (isObject(v) && !core.VoiceKeys.has(k)) {
 				for (const [k2, v2] of Object.entries(v))
-					if (!known.has(`${k}.${k2}`)) no(`${k}.${k2}`, v2);
+					if (!known.has(`${k}.${k2}`) && !core.settings?.has(`${k}.${k2}`)) no(`${k}.${k2}`, v2);
 			} else if (!known.has(k)) no(k, v);
 		}
 	}
 
 	// A TG that plays another synth than the DX7: without the DX7's settings, which are beside the host's, and the edit
 	// gives every TG; nor what is the edit's alone
-	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !DX7.OwnKeys.has(k) && k !== 'sounds'));
+	const without = tg => Object.fromEntries(Object.entries(tg).filter(([k]) => !DX7.OwnKeys.has(k) && k !== 'sounds' && !(others.has(k) && k !== tg.synth)));
+	const others = new Set(cores.list.filter(c => c !== DX7).map(c => c.Name));	// (their settings of a TG that plays another now: the edit's)
 
 	function checkTG(file, where = '') {
 		const warnings = [], kept = [], voiceKept = [];
@@ -108,7 +109,7 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 		file = core.readTG(file, warnings, where, kept);
 		const voice = core.voiceOf(file, warnings, where, voiceKept);
 		const tg = {};
-		for (const f of S.tg.values()) {
+		for (const f of [...S.tg.values(), ...core.settings?.values() ?? []]) {
 			if (f.path === 'voice_data' || (core !== DX7 && f.own)) continue;
 			const v = setting(file, f, warnings, where, kept, core);
 			if (v !== undefined && !equal(v, f.default) && !(voice && core.VoiceKeys.has(f.path))) put(tg, f.path, v);
@@ -199,7 +200,7 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 		const core = cores.of(tg);
 		if (core !== DX7) return otherTG(core, tg);
 		for (const [k, v] of Object.entries(plain(tg ?? {}))) {
-			if (k === 'sounds') continue;
+			if (k === 'sounds' || others.has(k)) continue;
 			if (core.VoiceKeys.has(k) && isObject(tg.voice_data)) continue;
 			if (isObject(v) && !Object.keys(v).length) continue;
 			out[k] = v;
@@ -221,8 +222,11 @@ export function perfFiles(schema, cores, { tgs = 8 } = {}) {
 			out.core = { ...out.core, [synth]: { ...out.core?.[synth], voice_data: voice } };
 		}
 		if (!core) return putBack(out, tg.kept);
-		return putBack(out, tg.kept, path => (DX7.OwnKeys.has(path.split('.')[0]) || path.startsWith('core.')
-			? at(out, path) : played(tg, path, S.tg)));
+		putBack(out, tg.kept, path => (DX7.OwnKeys.has(path.split('.')[0]) || path.startsWith('core.')
+			? at(out, path) : played(tg, path, S.tg) ?? core.settings.get(path)?.default));
+		// (its own settings: in its table too)
+		const { [synth]: own, ...all } = out;
+		return isObject(own) ? { ...all, core: { ...out.core, [synth]: { ...own, ...out.core?.[synth] } } } : out;
 	}
 	// What o plays at path, for putBack: a group with every value at its default is nothing (the edit makes it,
 	// where a file may have had a value that was none)

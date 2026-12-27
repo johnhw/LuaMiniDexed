@@ -18,12 +18,12 @@ const Tools = `
 		wait: () => new Promise(r => setTimeout(() => requestAnimationFrame(() => setTimeout(r, 0)), 0)),
 		async pick(select, value) { select.value = value; select.dispatchEvent(new Event('change')); await T.wait(); await T.wait(); },
 		synth: () => T.tab().querySelector('.synthpick select'),
-		control: p => T.tab().querySelector('[data-path="tg.0.voice_data.' + p + '"]'),
+		control: p => T.tab().querySelector('[data-path="tg.0.voice_data.' + p + '"]') ?? T.tab().querySelector('[data-path="tg.0.' + T.synth().value + '.' + p + '"]'),
 		name: () => document.querySelector('.tablabel.on .voice').textContent,
 		voice: () => JSON.stringify(Object.entries(editor.state.get('tg.0.voice_data')).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1))),
 	};`;
 
-test('the page: the synth of a TG, its voice and its controls', { skip: !path && 'no Chromium on this computer ($CHROME says where one is)', timeout: 60000 }, async () => {
+test('the page: the synth of a TG, its voice and its controls', { skip: !path && 'no Chromium on this computer ($CHROME says where one is), or a Node before 22', timeout: 60000 }, async () => {
 	const server = createServer((q, a) => {
 		const file = new URL(q.url.split('?')[0].slice(1) || 'index.html', site);
 		try {
@@ -54,7 +54,7 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 			}
 			// what its text names and is not here: said, and kept; and what it waits for is got ready
 			const { listed, routes } = await p.eval(`(() => { const c = editor.cores.list.find(c => c.Name === '${name}');
-				return { listed: c.names.find(x => c.panel({ groups: [] }).schema.sections.voice.get(x).type === 'list'), routes: c.routes.length }; })()`);
+				return { listed: c.names.find(x => c.panel({ groups: [] }).schema.sections.voice.get(x)?.type === 'list'), routes: c.routes.length }; })()`);
 			if (listed) {
 				await p.eval(`new Promise((r, no) => { const t = Date.now(), look = () => (editor.preparing.get('0')?.state === 'ready' ? r() : Date.now() - t > 10000 ? no(new Error('not ready')) : setTimeout(look, 50)); look(); })`);
 				await p.eval(`editor.state.set('tg.0.voice_data.${listed}', 'mine/some_sound.x'), T.wait()`);
@@ -75,7 +75,7 @@ test('the page: the synth of a TG, its voice and its controls', { skip: !path &&
 			}
 			// a drag is one step, and undo takes it back
 			const before = await p.eval('T.voice()'), steps = await p.eval('editor.state.history().length');
-			const slides = await p.eval(`${JSON.stringify(paths)}.find(x => !T.control(x).matches('.choice, .expand'))`);
+			const slides = await p.eval(`${JSON.stringify(paths)}.find(x => !T.control(x).matches('.choice, .expand, select'))`);
 			const middle = await p.eval(`+T.control('${slides}').getAttribute('aria-valuenow') > (+T.control('${slides}').getAttribute('aria-valuemax')) / 2`);
 			await p.drag(`T.control('${slides}')`, middle ? -40 : 40);
 			assert.notEqual(await p.eval('T.voice()'), before, `${slides} dragged`);

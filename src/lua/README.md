@@ -44,6 +44,7 @@ edit).
 | [`events`](events.lua) | Takes the input events from C++ and passes them on (MIDI, keys) |
 | [`fault`](fault.lua) | Errors in the built-in code, logged, never fatal |
 | [`filelist`](filelist.lua) | The files of a kind in a folder of the card, for a synth core |
+| [`collector`](collector.lua) | Lua's garbage collected a little in each pass of the main loop, so that no note waits for a whole cycle |
 | [`cpuguard`](cpuguard.lua) | Gives up voices before the audio would break up |
 | [`blackbox`](blackbox.lua) **S** | What went wrong lately, what came before a crash (to the card), and late sound said |
 | [`checkpoint`](checkpoint.lua) | The whole configuration as data, to keep and restore |
@@ -97,7 +98,7 @@ edit).
 | Module | What it does |
 |---|---|
 | [`perffile`](perffile.lua) | Performance files and performance banks (the Pi's format) |
-| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's): one with a mistake is put aside, not written over |
+| [`ownfile`](ownfile.lua) | The files MiniDexed writes and people edit too (MIDI learn's, the venue EQ's): one with a mistake is put aside, not written over; written in steps |
 | [`kept`](kept.lua) | What a file has that is not understood here, kept for a save to put back |
 | [`tgpresets`](tgpresets.lua) | The TG presets (`engine.preset`): the TGs, the rate and the chunk size by one name |
 | [`remote`](remote.lua) | The synth asked over MIDI: what it has, its values by name, set and watched |

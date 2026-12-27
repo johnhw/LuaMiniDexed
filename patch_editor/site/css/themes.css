@@ -857,7 +857,7 @@
 [data-theme="console"] header select.pick, [data-theme="console"] #topiout, [data-theme="console"] #topikeep, [data-theme="console"] #perfname {
 	background: var(--c-window); color: var(--c-lamp); border: 1px solid var(--c-rule); border-radius: 2px; font-family: var(--mono);
 }
-[data-theme="console"] :is(.patch, .synthpick) select, [data-theme="console"] .field input { background: var(--c-window); color: var(--c-light); border: 1px solid var(--c-rule); font-family: var(--mono); }
+[data-theme="console"] :is(.patch, .synthpick, .vroute) select, [data-theme="console"] .field input { background: var(--c-window); color: var(--c-light); border: 1px solid var(--c-rule); font-family: var(--mono); }
 [data-theme="console"] .cardnote { color: var(--c-light); }
 [data-theme="console"] .menu { background: var(--c-enamel); color: var(--ink); border: 1px solid var(--c-rule); border-radius: 2px; box-shadow: 0 6px 16px rgba(58, 40, 30, 0.3); }
 [data-theme="console"] .menu li.hi { background: var(--c-chocolate); color: var(--c-light); }

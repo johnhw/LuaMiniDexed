@@ -4,6 +4,7 @@
 --
 --   describe.voice(add, spec)      the groups of a voice's parameters, each given to add(group), which
 --                                  returns it with its rows, a list
+--   describe.settings(spec)        the rows of its own settings of a TG (not a bare core's: among the host's)
 --   describe.obeyed(spec, name)    whether the core does anything by a TG's setting of the host's
 --                                  ("mod_wheel.pitch"); and what it calls it, if it has a name for it
 
@@ -41,6 +42,12 @@ local function voice_row(row)
            init = spec_of.own(row, "init"), unit = row.unit, choices = row.choices, list = row.list,
            size = row.size, doc = row.doc, made = row.made, target = row.target,
            names = row.choices == notemod.Sources and source_names or nil }
+end
+
+function M.settings(spec)
+  local rows = {}
+  for _, row in ipairs(not spec.bare and spec.tg or {}) do rows[#rows + 1] = voice_row(row) end
+  return rows
 end
 
 function M.voice(add, spec)

@@ -10,12 +10,15 @@
 //
 //   described(d, { schema, engine, number, first })   throws if the engine's parameters are not the description's
 //   parametersOf(d)       its parameters: [{ path, row, default, group: { name, label, n } }], the groups spread out
-//   core.names            its parameters as the engine numbers them; core.values(voice): a voice's, in that order
+//   core.names            its parameters as the engine numbers them, its own settings of a TG among them;
+//                         core.values(voice, tg): a voice's, and the TG's, in that order
+//   core.settings         those settings, in a TG of the edit under the synth's name (tg.sid.chip): Map "sid.chip" -> field
 //   core.wants(voice)     what of the voice is to be got ready first (prepare.js's wants), and core.missing(path, v): why what
 //                         a text names cannot be had here (undefined: it can)
 
 import { cardNotes } from '../ui/cardnote.js';
 import { at, given, isObject, isTable, put } from '../util.js';
+import { drawing } from '../ui/curve.js';
 import { Formats } from '../ui/formats.js';
 import { fieldOf, targetsOf, tgTab, voiceTab } from '../ui/panel.js';
 
@@ -48,8 +51,9 @@ const number = (row, v, places) => (row.kind === 'bool' ? +v : row.target ? (pla
 
 export function described(d, { schema, engine: M, number: place, first }) {
 	const params = parametersOf(d), byPath = new Map(params.map(p => [p.path, p]));
-	const { lists = {}, looks = {} } = d.module ?? {};
-	for (const { path, row } of params) {
+	const { lists = {}, looks = {}, drawings = {} } = d.module ?? {};
+	const settings = d.settings.map(row => ({ path: row.path, row, default: row.default, setting: `${d.name}.${row.path}` }));
+	for (const { path, row } of [...params, ...settings]) {
 		if (!['number', 'real', 'bool', 'choice', 'string'].includes(row.kind)) throw new Error(`${path}: the editor has no ${row.kind} yet`);
 		if (row.list && !lists[row.list]) throw new Error(`${path}: its editor/code.js has no list ${row.list}`);
 	}
@@ -57,9 +61,9 @@ export function described(d, { schema, engine: M, number: place, first }) {
 	if (place === undefined) throw new Error('this engine has no such synth');
 	const theirs = [];
 	for (let i = 0, p; (p = M._ed_core_param_name(place, i)); i++) theirs.push(M.UTF8ToString(p));
-	const mine = params.filter(p => !p.row.made).map(p => p.path);		// (made: the engine has only what is made of them)
+	const mine = [...params.filter(p => !p.row.made), ...settings].map(p => p.path);		// (made: the engine has only what is made of them)
 	if ([...theirs].sort().join() !== [...mine].sort().join()) throw new Error('its description is not that of this engine');
-	const order = theirs.map(path => byPath.get(path)), places = new Map(theirs.map((path, i) => [path, i]));
+	const order = theirs.map(path => byPath.get(path) ?? settings.find(s => s.path === path)), places = new Map(theirs.map((path, i) => [path, i]));
 
 	// A voice of a file's table, as the edit has it (corespec.read_voice)
 	function readVoice(t, warn = () => {}, kept = []) {
@@ -120,6 +124,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		for (const [name, t] of Object.entries(isObject(file.core) ? file.core : {})) {
 			if (name !== d.name || !isObject(t)) { kept.push([[`core.${name}`, t, null]]); continue; }
 			for (const [k, v] of Object.entries(t)) {
+				if (settings.some(s => s.path === k)) { out[name] = { ...(isObject(out[name]) ? out[name] : {}), [k]: v }; continue; }
 				if (VoiceKeys.has(k)) {
 					out[k] = v;
 					// (what is no voice at all, while the bank's plays in its place)
@@ -162,7 +167,7 @@ export function described(d, { schema, engine: M, number: place, first }) {
 		return group.length && group.every(p => valueOf(v, p) === p.default) ? undefined : x;
 	}
 	const valueOf = (voice, p) => at(voice, p.path) ?? p.default;
-	const values = voice => order.map(p => number(p.row, valueOf(voice, p), places));
+	const values = (voice, tg) => order.map(p => number(p.row, p.setting ? at(tg, p.setting) ?? p.default : valueOf(voice, p), places));
 
 	// ---- what a text names (synthcore.lua's plain_store, prepare.lua)
 
@@ -187,8 +192,8 @@ export function described(d, { schema, engine: M, number: place, first }) {
 	function voiceSync(call, tgs) {
 		const sent = Array.from({ length: tgs }, () => null);
 		return {
-			sync(t, voice) {
-				const now = values(voice), was = sent[t], need = listed.length ? wants(voice) : [];
+			sync(t, voice, tg) {
+				const now = values(voice, tg), was = sent[t], need = listed.length ? wants(voice) : [];
 				const changed = was ? now.flatMap((v, i) => (v === was.now[i] ? [] : [i])) : [];
 				const keys = need.map(w => w.key).join('\0');
 				if (listed.length && (!was || keys !== was.keys || changed.length > LoadOver)) call('prepare', t, Float32Array.from(now), need);
@@ -208,11 +213,12 @@ export function described(d, { schema, engine: M, number: place, first }) {
 			if (!p.row.list) return [p.path, { ...f, format: look }];
 			return [p.path, { ...f, type: 'list', choices: lists[p.row.list].names(), shown: look ?? String }];
 		})]);
-	const tg = new Map([...schema.sections.tg].filter(([path, f]) => !f.own && !d.omit.includes(path)));
+	const own = new Map(settings.map(s => [s.setting, fieldOf(s.row, s.setting, s.default)]));
+	const tg = new Map([...[...schema.sections.tg].filter(([path, f]) => !f.own && !d.omit.includes(path)), ...own]);
 
 	const voice = voiceTab(d);
 	const core = {
-		Name: d.name, Label: d.label, number: place, Parts: [...voice.parts, ['tg', 'TG']], VoiceKeys, banks, voices: null, values, names: theirs, wants, missing, targets, routes: voice.routes,
+		Name: d.name, Label: d.label, number: place, Parts: [...voice.parts, ['tg', 'TG']], VoiceKeys, banks, voices: null, values, names: theirs, wants, missing, settings: own, targets, routes: voice.routes,
 		initVoice: () => structuredClone(banks[0].voices[0]),
 		valid: v => isObject(v) && typeof v.name === 'string' && !first.valid(v),
 		check: () => null, readTG, voiceOf, fileVoice, played, voiceSync, readVoice,
@@ -221,7 +227,13 @@ export function described(d, { schema, engine: M, number: place, first }) {
 			return { tab: { ...settings, groups: [...voice.groups, ...settings.groups], cards: { voice: voice.groups.length, tg: settings.groups.length } },
 				schema: { ...schema, sections: { ...schema.sections, voice: fields, tg }, targets } };
 		},
-		widgets: (state, page) => cardNotes({ core, state, ...page }),
+		widgets: (state, page) => ({ ...cardNotes({ core, state, ...page }),
+			drawing: ({ name }, root) => {
+				const { reads, curve } = drawings[name], of = path => (byPath.has(path) ? [`${root}.${path}`, byPath.get(path)]
+					: [`tg.${page.t}.${d.name}.${path}`, settings.find(s => s.path === path)]);
+				return drawing({ paths: reads.map(p => of(p)[0]), curve: () => curve(path => { const [p, row] = of(path); return state.get(p) ?? row.default; },
+					(native, ...a) => M[`_${native}`](...a)) }, state);
+			} }),
 	};
 	return core;
 }

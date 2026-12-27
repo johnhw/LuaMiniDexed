@@ -153,14 +153,16 @@ The fixes of the review and the hunt of the 26th are in main, tested on the host
   a chunk (notes taken away, none late, and back after 30 s, without flapping), and a Pi
   taken past 72 °C (it cools before 78 °C and the clock never drops).
 - **The patch editor's Phone layout** on a phone, and in Safari.
-- **The patch editor's synths** ([`editor-cores.md`](editor-cores.md)): how the pad's panel looks and plays (the square's: approved); eight pads at once on a slower computer or a phone; a performance with one sent to a Pi, whose kernel has it and has not.
+- **The patch editor's synths** ([`editor-cores.md`](editor-cores.md)): how the SID's panel looks and plays (the square's and the pad's: approved); eight pads or SIDs at once on a slower computer or a phone; a performance with one sent to a Pi, whose kernel has it and has not.
 
 ## Known problems
 
 - **Large soundfonts and the boot** (the core sampler): each file's presets are listed as Lua starts, and to find them FatFs goes through the file's clusters: 14 ms for 17 MB on .233's card.
   With many files of hundreds of MB a list kept on the card would be quicker.
 - **Two fonts that do not fit together** (the core sampler): the new one is refused while the TG has the old one.
-- **Main-loop steps** of 10-25 ms remain, and notes wait for them ([`performance.md`](performance.md) has what each costs): the card's writes, a performance parsed.
+- **Notes wait while Lua writes to the card** (a performance, a checkpoint, what MIDI learn learnt): 2 to 15 ms a sector, and 100 to 419 ms when the card pauses, which it did in two
+  runs of eight ([`performance.md`](performance.md#latency-boot-and-memory)). A write of a whole text by a Circle task, as FTP's worker does it, would end that: `jobs.write_steps` hands over the text and
+  yields until it is done. Nothing else in Lua may want the card meanwhile (`md_card_busy`). Other main-loop steps are under 10 ms, but for a long script compiled (13) and the dashboard laid out again (20).
 - **Network MIDI waits while Lua holds up the loop:** it runs in Circle's tasks there.
 - **A flooded log runs behind** on the screen while the flood lasts: `MaxCellsPerFrame` is a
   constant. A setting beside `screen.budget_us`, measured at a few values, would settle it.
@@ -257,7 +259,7 @@ knob that works with any core), a parameter shown only if another has some value
 ## Ideas
 
 - **The Grand Tourer theme** for the editor: on the branch `theme-grand-tourer`, needs work.
-- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square` and `pad` are built; `sid` and `sampler` next, in that order, each after the user has looked at the one before. Then: files dropped on the page (a WAV for the pad, a font).
+- **The editor for every synth,** made from the cores' descriptions ([`editor-cores.md`](editor-cores.md)): `square`, `pad` and `sid` are built; `sampler` is next, after the user has looked at the SID. Then: files dropped on the page (a WAV for the pad, a font).
 - **The editor:** playing key curves and scripts' algorithms.
 - **The live page** ([`live.html`](../patch_editor/site/live.html)): the DX7's envelopes and algorithm drawn, as the editor has them; the
   performance's name; a voice stored in a bank from there.

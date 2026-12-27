@@ -5,7 +5,7 @@
 --                       size, packed (its bytes in the archive), method, at }, ... }; or nil
 --                       and why. pause: called every so often (M.Piece bytes read, M.Some
 --                       files), for a coroutine to yield in
---   zipfile.read(path, entry)   what one of them holds, or nil and why
+--   zipfile.read(path, entry [, pause])   what one of them holds, or nil and why
 --
 -- Left out of the list: folders, what is encrypted, packed in another way than zip's own
 -- (deflate; or not packed), or larger than M.MaxSize; and archives over 4 GB (zip64).
@@ -17,7 +17,7 @@ local M = {}
 
 M.MaxSize = 1024 * 1024         -- the largest file read out of one
 M.MaxDirectory = 16 * 1024 * 1024       -- the largest list of files read
-M.Piece = 16384                 -- bytes read at once
+M.Piece = 8192                  -- bytes read at once
 M.Some = 100                    -- files listed at once
 
 local EndSize, HeadSize, LocalSize = 22, 46, 30         -- the records' fixed parts
@@ -28,13 +28,20 @@ local function u16(s, at) local a, b = s:byte(at, at + 1) return a + b * 256 end
 local function u32(s, at) return u16(s, at) + u16(s, at + 2) * 65536 end
 
 -- n bytes from at (from 0), or nil and why
-local function read_at(f, at, n)
+local function read_at(f, at, n, pause)
   local ok, why = f:seek("set", at)
   if not ok then return nil, why end
-  local data
-  data, why = f:read(n)
-  if not data or #data < n then return nil, why or "cut short" end
-  return data
+  local parts = {}
+  for from = 0, n - 1, M.Piece do
+    local want = math.min(M.Piece, n - from)
+    local data
+    data, why = f:read(want)
+    if not data or #data < want then return nil, why or "cut short" end
+    if from == 0 and want == n then return data end
+    parts[#parts + 1] = data
+    if pause then pause() end
+  end
+  return table.concat(parts)
 end
 
 -- Where the list of files is: how many, its size and its place. It is said at the end, before
@@ -64,16 +71,13 @@ function M.list(path, pause)
   local f, why = io.open(path, "rb")
   if not f then return nil, why end
   local function list()
+    pause()
     local count, bytes, at = find_list(f)
     if not count then return nil, bytes end
-    local parts = {}
-    for from = 0, bytes - 1, M.Piece do
-      local data, err = read_at(f, at + from, math.min(M.Piece, bytes - from))
-      if not data then return nil, err end
-      parts[#parts + 1] = data
-      pause()
-    end
-    local dir, files, p = table.concat(parts), {}, 1
+    pause()
+    local dir, err = read_at(f, at, bytes, pause)
+    if not dir then return nil, err end
+    local files, p = {}, 1
     for i = 1, count do
       if p + HeadSize - 1 > #dir or dir:sub(p, p + 3) ~= "PK\1\2" then return nil, "its list of files is damaged" end
       local flags, method = u16(dir, p + 8), u16(dir, p + 10)
@@ -97,7 +101,7 @@ end
 
 local out, room = nil, 0        -- (what is unpacked, kept for the next)
 
-function M.read(path, entry)
+function M.read(path, entry, pause)
   local f, why = io.open(path, "rb")
   if not f then return nil, why end
   local data
@@ -105,10 +109,11 @@ function M.read(path, entry)
   head, why = read_at(f, entry.at, LocalSize)
   if head and head:sub(1, 4) ~= "PK\3\4" then head, why = nil, "damaged, or another archive now" end
   if head then          -- (its name and more come again here, not always as long as in the list)
-    data, why = read_at(f, entry.at + LocalSize + u16(head, 27) + u16(head, 29), entry.packed)
+    data, why = read_at(f, entry.at + LocalSize + u16(head, 27) + u16(head, 29), entry.packed, pause)
   end
   f:close()
   if not data then return nil, why end
+  if pause then pause() end
   if entry.method == Stored then return data end
   if room < entry.size then
     out, room = ffi.new("uint8_t[?]", entry.size), entry.size

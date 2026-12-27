@@ -17,6 +17,7 @@ import { changeSynth, setTree, pasteInto } from '../site/js/library.js';
 import { createPrepare } from '../site/js/prepare.js';
 import { createSound } from '../site/js/sound.js';
 import { createState } from '../site/js/state.js';
+import { bitOn, pressed } from '../site/js/ui/bits.js';
 import { arrange } from '../site/js/ui/panel.js';
 import { createMeter } from '../site/js/loudness.js';
 import { checked } from '../site/js/saving.js';
@@ -175,7 +176,7 @@ test('every factory voice sounds, and as the same code does on this computer', a
 	for (const core of others) {
 		const voices = core.banks.flatMap(b => b.voices);
 		const native = spawnSync('bash', [fileURLToPath(here('native/native.sh')), core.Name], { encoding: 'utf8' });
-		if (native.status === 2) t.diagnostic('no g++: only that they sound');
+		if (native.status === 2) t.diagnostic(`${core.Name}: only that they sound (${native.stderr.trim() || 'no g++'})`);
 		else assert.equal(native.status, 0, native.stderr);
 		const words = a => (a === null ? 'none' : ArrayBuffer.isView(a) ? `[ ${a.length} ${[...a].join(' ')}` : a);
 		const cases = voices.map(v => {
@@ -330,8 +331,8 @@ test('the panel has every parameter once, and no setting that the synth does not
 			if (typeof it === 'string') placed[section].push(it);
 			else if (it.row) it.row.forEach(x => walk(section, x));
 			else if (it.routes) it.routes.forEach(r => placed[section].push(...Object.values(r)));
-			else if (it.adsr) placed[section].push(...it.adsr);
-			else if (it.path) placed[section].push(it.path);
+			else if (it.form) placed[section].push(...it.stages);
+			else if (it.path) placed[it.schema ?? section].push(it.path);
 		};
 		for (const g of tab.groups) [...g.items, g.header ?? null].forEach(it => walk(g.schema, it));
 		for (const k of ['voice', 'tg']) {
@@ -345,7 +346,7 @@ test('the panel has every parameter once, and no setting that the synth does not
 test('a group is shown by its shape', () => {
 	const row = (path, kind = 'number') => ({ path, kind, label: path, min: 0, max: 9 });
 	const four = ['attack', 'decay', 'sustain', 'release'].map(p => row(p));
-	const shape = groups => arrange(groups).map(c => [c.label, c.items.map(i => (i.adsr ? i.adsr.map(r => r.path[0]).join('') : i.path))]);
+	const shape = groups => arrange(groups).map(c => [c.label, c.items.map(i => (i.form ? i.stages.map(r => r.path[0]).join('') : i.path))]);
 	assert.deepEqual(shape([{ name: '', label: 'Voice', rows: [row('a'), ...four, row('b')] }, { name: 'none', label: 'None', rows: [] }]),
 		[['Voice', ['a', 'b']], ['Envelope', ['adsr']]]);
 	assert.deepEqual(shape([{ name: 'eg', label: 'EG 1', rows: [row('a'), ...four, row('b')] }]), [['EG 1', ['a', 'adsr', 'b']]]);
@@ -365,4 +366,34 @@ test('no synth is named outside its own folder, but the DX7 in the registry', ()
 	assert.deepEqual(found, []);
 	const dexed = files.filter(f => f.startsWith('patch_editor/site/js/') && /dexed\/|['"`]dexed['"`]/.test(readFileSync(repo + f, 'utf8').replace(/^\s*\/\/.*$/gm, '')));
 	assert.deepEqual(dexed, ['patch_editor/site/js/core/core.js']);
+});
+
+test('a synth\'s own settings of a TG: in its table in a file, sent to the engine, and there when it is back', async () => {
+	for (const core of others.filter(c => c.settings.size)) {
+		const [path, f] = [...core.settings][0], key = path.split('.')[1], v = f.choices?.at(-1) ?? f.max;
+		const state = createState(demo()), text = F.text('performance', state.root);
+		changeSynth(state, 0, DX7, core, core.initVoice());
+		state.set(`tg.0.${path}`, v);
+		const out = JSON.parse(F.text('performance', state.root)).tg[0];
+		assert.deepEqual([out.core[core.Name][key], core.Name in out], [v, false]);
+		assert.equal(at(F.read(file('tg', out), 'tg').value, path), v);
+		const { sound, P } = await rig(), place = core.names.indexOf(key);
+		sound.sync(state.root);
+		assert.equal(P._ed_voice_param_get(0, place), core.values(core.initVoice(), state.get('tg.0'))[place]);
+		assert.notEqual(P._ed_voice_param_get(0, place), core.values(core.initVoice(), {})[place]);
+		changeSynth(state, 0, core, DX7, DX7.initVoice());
+		assert.equal(F.text('performance', state.root), text);
+		changeSynth(state, 0, DX7, core, core.initVoice());
+		assert.equal(state.get(`tg.0.${path}`), v);
+	}
+});
+
+test('a choice that is a sum of bits: each button', () => {
+	// (three bits, then one alone: the choices' places 0 to 8)
+	const on = at => [0, 1, 2, 3].map(i => +bitOn(at, i, 3)).join('');
+	assert.deepEqual([0, 1, 3, 7, 8].map(on), ['0000', '1000', '1100', '1110', '0001']);
+	assert.deepEqual([pressed(0, 1, 3), pressed(2, 0, 3), pressed(3, 1, 3), pressed(5, 3, 3), pressed(8, 3, 3), pressed(8, 2, 3)], [2, 3, 1, 8, 0, 4]);
+	for (const core of others)
+		for (const g of core.panel(layout.tg).tab.groups) for (const it of g.items.filter(i => i.bits))
+			assert.equal(fieldOf(core, it.path).choices.length, 2 ** it.bits.length + (it.alone?.length ?? 0), it.path);
 });

@@ -74,6 +74,7 @@ what a file means) is Lua's.
 - Slow work runs in steps that let the queue drain: performance load and save, listing
   banks, display writes (only changed characters, a few bytes a pass), SD writes in
   32 KB blocks, I2C transfers with a time limit.
+- Lua's garbage is collected a little in each pass ([`collector.lua`](../src/lua/collector.lua)), not by whoever asks for memory at the wrong moment.
 - `lua.late_note` (100 ms): note ons that waited longer than that (Lua held up) are
   skipped; their note offs and everything else play.
 - The audio runs on its own core(s); Lua and the audio core share curves, ramps and
