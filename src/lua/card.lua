@@ -74,6 +74,9 @@ local function when_saved(go)
     local ok, what = fault.call("card", saving)
     return ok and what
   end
+  -- (a recording that is written as it is made ends here: it would go on for ever)
+  local record = package.loaded.record
+  if type(record) == "table" and record.finish then fault.call("card", record.finish) end
   local what = not waiting and look()
   if waiting then sched.cancel(waiting) waiting = nil end
   if not what then goodbye() go() return end

@@ -84,7 +84,18 @@ public:
 	// the first Write (every chunk is written, recording or not: the
 	// session's clock). Only when not recording.
 	uint64_t GetHeldStart (void) const;
+	uint64_t GetStartClock (void) const	{ return m_nStartClock; }	// (its first frame on that clock)
 	uint64_t GetClock (void) const		{ return m_nClock; }	// (frames so far)
+
+	// What a loop holds, while it goes on (core/takewriter.h). Frames are counted from Start, as
+	// GetTotalFrames has them. GetSpan: those there from nFrame on, up to nMost, as far as they lie
+	// together; how many (0: none yet). They are good if Holds (nFrame) is still true after they were
+	// read: the audio core goes on writing, MostWrite frames at a time, over the oldest
+	size_t GetSpan (uint64_t nFrame, size_t nMost, const float **ppSamples) const;
+	bool Holds (uint64_t nFrame) const;
+	static const unsigned MostWrite = 4096;
+	// The peak and the clips counted from the next chunk on, as a new take begins
+	void ResetPeak (void)			{ m_bResetPeak = true; }
 
 	// The audio core's: a chunk of the mix, interleaved, nChannels as the
 	// buffer's (else nothing is recorded). bSwapped: the left and right of
@@ -124,6 +135,7 @@ private:
 	volatile uint64_t m_nTotal;		// frames written since Start
 	volatile unsigned m_nClips;
 	volatile float m_fPeak;
+	volatile bool m_bResetPeak;		// the main loop asks, the audio core does it
 	volatile uint64_t m_nClock;		// the audio core's alone: frames through Write
 	volatile uint64_t m_nStartClock;	// the clock at the recording's first frame
 

@@ -127,6 +127,7 @@ local function clock(sec) return ("%d:%02d"):format(math.floor(sec / 60), math.f
 local function rec_time()
   local r = recording()
   if r.state == "off" then return "" end
+  if r.max_seconds == 0 then return ("%13s"):format(clock(r.seconds)) end       -- (as long as the card has room)
   local most = clock(r.max_seconds)
   if r.mode == "loop" and r.recorded > r.seconds + 1 then return ("%13s"):format("last " .. most) end
   return ("%13s"):format(clock(r.seconds) .. "/" .. most)
@@ -150,7 +151,7 @@ end
 local function rec_file()
   local r = recording()
   if r.state == "off" then return "off" end
-  local f = r.saving and r.saving.file or r.next_file
+  local f = r.writing or r.saving and r.saving.file or r.next_file
   return f and f:gsub("^%w+:/", ""):gsub("^" .. record.Root .. "/", "")
     or card.locked() and "nowhere: no USB drive" or "-"
 end

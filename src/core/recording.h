@@ -7,6 +7,9 @@
 // format are Lua's (record.lua); this does what it is told and says how
 // it went.
 //
+// Or in the background (CTakeWriter): from a loop that goes on, by a task beside the
+// main loop. Nothing is muted. One of the two at a time.
+//
 // MiniDexed - Dexed FM synthesizer for bare metal Raspberry Pi
 // Copyright (C) 2026  The MiniDexed Team
 //
@@ -30,6 +33,7 @@
 #include "eventlog.h"
 #include "wavsave.h"
 #include "bulkfile.h"
+#include "takewriter.h"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -78,7 +82,19 @@ public:
 	// panic from a USB IRQ); taken at the next write
 	void RequestAbort (void)		{ m_bAbort = true; }
 
-	bool IsSaving (void) const		{ return m_Save == SaveRunning; }
+	// In the background: the frames nFrom to nTo (CTakeWriter::Open: until GetTake ()->EndAt) of the
+	// recorder, a loop. 0, or an error (CTakeWriter's are these)
+	int BeginTake (const char *pPath, CWavSave::TFormat Format, unsigned nSampleRate,
+		       uint64_t nFrom, uint64_t nTo, CWavSave::TBroadcast *pBroadcast);
+	int BeginMend (const char *pVolume);
+	CTakeWriter *GetTake (void)		{ return &m_Take; }
+	bool IsBackground (void) const		{ return m_bBackground; }	// (the last begun)
+	// The task's: a piece of it; false: nothing to do for a moment. (Tests call it too)
+	bool TakeStep (void)			{ return m_Take.Step (); }
+
+	bool IsSaving (void) const		{ return m_Save == SaveRunning; }	// (with the sound muted)
+	bool IsReading (void) const		{ return IsSaving () || (m_Take.IsRunning () && !m_Take.IsMend ()); }
+	bool IsBusy (void) const		{ return IsSaving () || m_Take.IsRunning (); }
 	TSave GetSave (void) const		{ return m_Save; }
 	const char *GetSavePath (void) const	{ return m_File.GetPath (); }
 	int GetSaveError (void) const		{ return m_nSaveError; }
@@ -91,6 +107,7 @@ public:
 
 private:
 	void EndSave (TSave Result, int nError);
+	int BeginTask (void);
 
 private:
 	CRecorder m_Recorder;
@@ -100,6 +117,9 @@ private:
 
 	CWavSave m_WavSave;
 	CBulkFile m_File;
+	CTakeWriter m_Take;
+	bool m_bBackground;
+	bool m_bTask;				// (it was started)
 	uint8_t *m_pStaging;			// Allocate's (made once, kept)
 	volatile TSave m_Save;
 	volatile bool m_bAbort;			// RequestAbort (any context); the main loop clears it

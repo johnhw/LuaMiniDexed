@@ -200,7 +200,8 @@
 -- Recording: the output kept in memory as it plays, saved as a WAV file when it stops (the sound waits while it is written: about 2 s a minute of stereo, half that as 16-bit); the actions record_toggle, record_save and record_abort, and the Record menu
 
 -- record.mode = "off"           -- off (no memory used); once: from a start until a stop (or the memory is full), then saved; loop: always recording, a save keeps the last record.seconds
--- record.seconds = 600          -- 1 to 10800; the longest recording (once), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)
+-- record.seconds = 600          -- 1 to 10800; the longest recording (once; not with record.save = "background"), or what a save keeps (loop); less if the memory has not the room (stereo: 23 MB a minute)
+-- record.save = "stop"          -- stop: the sound is muted while a recording is written, once it has stopped; background: it is written while you play, and nothing waits for it. Once: as it is recorded, so it is as long as the card has room (record.seconds, save_on_stop and abort_on_panic do not matter then); loop: a save writes the last record.seconds, and the next goes on where it ended. From the next recording. Not on a Pi with one core
 -- record.format = "float"       -- float: 32-bit, as the mix is; 16: 16-bit, dithered, written in half the time
 -- record.source = "mix"         -- mix: the output, effects and all; dry: the TGs before the effects (at the master volume; the stereo output only). From the next start
 -- record.target = "auto"        -- where files go: auto, a USB drive if one is plugged in, else the card; SD: or USB: only that

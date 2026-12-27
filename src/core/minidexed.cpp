@@ -690,6 +690,9 @@ int CMiniDexed::RecordSave (const char *pPath, CWavSave::TFormat Format, CWavSav
 // The kernel's main loop, each pass: a slice of a save that runs
 void CMiniDexed::RecordSlice (void)
 {
+#ifdef HOST_KERNEL
+	m_Recording.TakeStep ();		// (no tasks there)
+#endif
 	if (!m_Recording.IsSaving ())
 	{
 		return;

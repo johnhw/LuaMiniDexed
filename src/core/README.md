@@ -11,6 +11,7 @@
 | [`tgparam.h`](tgparam.h) | the parameters of a TG, a row each |
 | [`effects`](effects.h) | the effects and the route between them |
 | [`recording`](recording.h) | a recording's memory, and its save a slice at a time |
+| [`takewriter`](takewriter.h) | a recording written while it is played, by a task beside the main loop: from the recorder's loop to a file that is whole at any moment |
 | [`driftresampler.h`](driftresampler.h) | the sound for HDMI beside a DAC, whose clocks differ |
 | [`userinterface`](userinterface.h) | the text display: opened and written as Lua says |
 | [`encoder`](encoder.h) | the rotary encoders, turned into events for Lua |

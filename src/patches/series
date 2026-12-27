@@ -43,4 +43,6 @@ circle-tcpip-why.diff
 circle-tcpip-withstand.diff
 circle-usb-net.diff
 circle-fatfs-trim.diff
+circle-fatfs-grow.diff
+circle-sdhost-yield.diff
 stdlib-newlib-O2.diff

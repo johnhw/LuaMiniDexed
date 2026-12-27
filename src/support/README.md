@@ -13,6 +13,7 @@ Small parts that need little of the rest. Several are tested on the host as they
 | [`blackbox`](blackbox.h) | the last things that went wrong and the end of the log, kept through a reset for the boot after a crash |
 | [`bootmark`](bootmark.h) | the time of each step of the boot |
 | [`runwriter`](runwriter.h), [`bulkfile`](bulkfile.h) | a large file written fast, straight to the card ([`notes/recording.md`](../../notes/recording.md)) |
+| [`growfile`](growfile.h) | a file that grows as it is written, straight to the card, and is whole if the power goes |
 | [`gpio`](gpio.h) | pins for Lua, the MIDI LED and the fault LED |
 | [`trace.h`](trace.h) | the trace lines that the tests compare |
 | [`inflate`](inflate.c) | unpacks the built-in Lua modules |
